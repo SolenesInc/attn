@@ -9,12 +9,13 @@ import (
 )
 
 type bridgeSession struct {
-	life          *lifetime
-	conn          *bridge.Conn
-	host          string
-	ctx           context.Context
-	cancel        context.CancelFunc
-	stopConnWatch func() bool
+	life            *lifetime
+	conn            *bridge.Conn
+	host            string
+	parent          context.Context
+	ctx             context.Context
+	cancel          context.CancelFunc
+	stopParentWatch func() bool
 
 	mu     sync.Mutex
 	closed bool
@@ -22,16 +23,23 @@ type bridgeSession struct {
 }
 
 func newBridgeSession(life *lifetime, parent context.Context, conn *bridge.Conn, host string) *bridgeSession {
-	ctx, cancel := context.WithCancel(parent)
-	s := &bridgeSession{
-		life:          life,
-		conn:          conn,
-		host:          host,
-		ctx:           ctx,
-		cancel:        cancel,
-		stopConnWatch: context.AfterFunc(conn.Context(), cancel),
+	ctx, cancel := context.WithCancel(conn.Context())
+	stopParentWatch := func() bool { return false }
+	if parent.Err() != nil {
+		cancel()
+	} else if ctx.Err() == nil {
+		stopParentWatch = context.AfterFunc(parent, cancel)
+		context.AfterFunc(ctx, func() { stopParentWatch() })
 	}
-	return s
+	return &bridgeSession{
+		life:            life,
+		conn:            conn,
+		host:            host,
+		parent:          parent,
+		ctx:             ctx,
+		cancel:          cancel,
+		stopParentWatch: stopParentWatch,
+	}
 }
 
 func (s *bridgeSession) Context() context.Context { return s.ctx }
@@ -46,7 +54,7 @@ func (s *bridgeSession) Host() string {
 }
 
 func (s *bridgeSession) Active() bool {
-	return s != nil && s.ctx.Err() == nil
+	return s != nil && s.ctx.Err() == nil && s.parent.Err() == nil
 }
 
 func (s *bridgeSession) Cancel() {
@@ -56,7 +64,7 @@ func (s *bridgeSession) Cancel() {
 	s.mu.Lock()
 	s.closed = true
 	s.mu.Unlock()
-	s.stopConnWatch()
+	s.stopParentWatch()
 	s.cancel()
 }
 
@@ -71,7 +79,7 @@ func (s *bridgeSession) Close() {
 
 func (s *bridgeSession) Start(name string, fn func(context.Context)) bool {
 	s.mu.Lock()
-	if s.closed || s.ctx.Err() != nil {
+	if s.closed || s.ctx.Err() != nil || s.parent.Err() != nil {
 		s.mu.Unlock()
 		return false
 	}
@@ -92,7 +100,7 @@ func (s *bridgeSession) Serve(name string, fn func(context.Context)) (admitted, 
 		return false, false
 	}
 	s.mu.Lock()
-	if s.closed || s.ctx.Err() != nil {
+	if s.closed || s.ctx.Err() != nil || s.parent.Err() != nil {
 		s.mu.Unlock()
 		return false, s.life.Ended()
 	}

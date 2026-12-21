@@ -156,6 +156,10 @@ func (d *Daemon) updateOutpostListenerState(run *outpostListener, session *bridg
 		r.mu.Unlock()
 		return
 	}
+	if session != nil && state == "bridged" && !session.Active() {
+		r.mu.Unlock()
+		return
+	}
 	if session == nil && run != nil && run.session.Active() {
 		state = r.state
 	}
@@ -270,6 +274,9 @@ func (d *Daemon) acceptOutpostBridge(run *outpostListener, conn *bridge.Conn) {
 			}
 			switch state {
 			case bridge.StateConnected:
+				if !session.Active() {
+					continue
+				}
 				d.updateOutpostListenerState(run, session, "bridged", nil)
 				if d.dialsHome() {
 					d.sendLocalAppsToHome()
@@ -279,6 +286,9 @@ func (d *Daemon) acceptOutpostBridge(run *outpostListener, conn *bridge.Conn) {
 				d.retryPendingAdoptions()
 				pausepoint.At(pausepoint.OutpostBridgeConnected)
 			case bridge.StateStalled:
+				if !session.Active() {
+					continue
+				}
 				d.updateOutpostListenerState(run, session, "bridged", nil)
 			case bridge.StateLost:
 				pausepoint.At(pausepoint.OutpostBridgeLost)
