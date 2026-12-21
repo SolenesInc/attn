@@ -68,6 +68,7 @@ func (s bgTestSessions) Get(id harness.SessionID) *protocol.Session {
 }
 func (bgTestSessions) Remote(harness.SessionID) bool                         { return false }
 func (bgTestSessions) BeginLaunch(harness.SessionID, string, string, string) {}
+func (bgTestSessions) RestoreRun(harness.SessionID, string)                  {}
 func (bgTestSessions) Instructions(harness.SessionID, bool) string           { return "" }
 func (bgTestSessions) InstructionsVersion(harness.SessionID) int             { return 0 }
 

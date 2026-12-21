@@ -38,6 +38,7 @@ func (s stubSessions) Get(harness.SessionID) *protocol.Session               { r
 func (s stubSessions) Remote(harness.SessionID) bool                         { return false }
 func (s stubSessions) InstructionsVersion(harness.SessionID) int             { return 0 }
 func (s stubSessions) BeginLaunch(harness.SessionID, string, string, string) {}
+func (s stubSessions) RestoreRun(harness.SessionID, string)                  {}
 
 type settledRing struct {
 	id     string

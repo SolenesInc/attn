@@ -110,6 +110,7 @@ type HostSessions interface {
 	Evidence(id SessionID) (SessionEvidence, bool)
 	TraceServerStatus(id SessionID, turn Turn, at time.Time)
 	BeginLaunch(id SessionID, owner, run, route string)
+	RestoreRun(id SessionID, run string)
 }
 
 type NoShellMarksError struct {

@@ -562,9 +562,9 @@ func TestMirrorDBVersionedMigrationsUpgradeAndRebuildOnSchemaMismatch(t *testing
 		if err := rebuilt.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&maxVersion); err != nil || maxVersion != LatestMirrorSchemaVersion() {
 			t.Fatalf("rebuilt mirror.db schema version = (%d, %v), want %d", maxVersion, err, LatestMirrorSchemaVersion())
 		}
-		var rows int
-		if err := rebuilt.QueryRow(`SELECT COUNT(*) FROM mirror_meta`).Scan(&rows); err != nil || rows != 0 {
-			t.Fatalf("rebuilt mirror.db still had stale rows: count=%d err=%v", rows, err)
+		var homeID string
+		if err := rebuilt.QueryRow(`SELECT home_id FROM mirror_meta`).Scan(&homeID); err != nil || homeID != "stale-home" {
+			t.Fatalf("rebuilt mirror.db names home %q (%v), want the stale-home it held before", homeID, err)
 		}
 	})
 
@@ -596,9 +596,9 @@ func TestMirrorDBVersionedMigrationsUpgradeAndRebuildOnSchemaMismatch(t *testing
 		if err := rebuilt.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&maxVersion); err != nil || maxVersion != LatestMirrorSchemaVersion() {
 			t.Fatalf("rebuilt mirror.db schema version = (%d, %v), want %d", maxVersion, err, LatestMirrorSchemaVersion())
 		}
-		var rows int
-		if err := rebuilt.QueryRow(`SELECT COUNT(*) FROM mirror_meta`).Scan(&rows); err != nil || rows != 0 {
-			t.Fatalf("rebuilt mirror.db kept unversioned rows: count=%d err=%v", rows, err)
+		var homeID string
+		if err := rebuilt.QueryRow(`SELECT home_id FROM mirror_meta`).Scan(&homeID); err != nil || homeID != "unversioned-home" {
+			t.Fatalf("rebuilt mirror.db names home %q (%v), want the unversioned-home it held before", homeID, err)
 		}
 	})
 
@@ -629,9 +629,9 @@ func TestMirrorDBVersionedMigrationsUpgradeAndRebuildOnSchemaMismatch(t *testing
 		if err := verifyMirrorSchemaParity(rebuilt); err != nil {
 			t.Fatalf("rebuilt mirror.db failed parity check: %v", err)
 		}
-		var rows int
-		if err := rebuilt.QueryRow(`SELECT COUNT(*) FROM mirror_meta`).Scan(&rows); err != nil || rows != 0 {
-			t.Fatalf("rebuilt mirror.db kept drifted rows: count=%d err=%v", rows, err)
+		var homeID string
+		if err := rebuilt.QueryRow(`SELECT home_id FROM mirror_meta`).Scan(&homeID); err != nil || homeID != "drifted-home" {
+			t.Fatalf("rebuilt mirror.db names home %q (%v), want the drifted-home it held before", homeID, err)
 		}
 	})
 
@@ -642,6 +642,11 @@ func TestMirrorDBVersionedMigrationsUpgradeAndRebuildOnSchemaMismatch(t *testing
 			t.Fatal(err)
 		}
 		if _, err := db.Exec(`INSERT INTO mirror_meta (singleton, home_id) VALUES (1, 'index-drifted-home')`); err != nil {
+			db.Close()
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO sessions (id, user_label, directory) VALUES ('chat-1', 'Fix the flaky test', '/work/shop');
+			INSERT INTO session_runtime (session_id, state, agent_driver_run_id, session_cost_json, turn_opened_at) VALUES ('chat-1', 'idle', 'chat-1', '{"sources":{}}', '2026-12-21T02:48:52Z')`); err != nil {
 			db.Close()
 			t.Fatal(err)
 		}
@@ -662,9 +667,16 @@ func TestMirrorDBVersionedMigrationsUpgradeAndRebuildOnSchemaMismatch(t *testing
 		if err := verifyMirrorSchemaParity(rebuilt); err != nil {
 			t.Fatalf("rebuilt mirror.db failed parity check: %v", err)
 		}
-		var rows int
-		if err := rebuilt.QueryRow(`SELECT COUNT(*) FROM mirror_meta`).Scan(&rows); err != nil || rows != 0 {
-			t.Fatalf("rebuilt mirror.db kept drifted rows: count=%d err=%v", rows, err)
+		var homeID string
+		if err := rebuilt.QueryRow(`SELECT home_id FROM mirror_meta`).Scan(&homeID); err != nil || homeID != "index-drifted-home" {
+			t.Fatalf("rebuilt mirror.db names home %q (%v), want the index-drifted-home it held before", homeID, err)
+		}
+		var state, run, cost, opened string
+		if err := rebuilt.QueryRow(`SELECT state, agent_driver_run_id, session_cost_json, turn_opened_at FROM sessions_with_runtime WHERE id = 'chat-1'`).Scan(&state, &run, &cost, &opened); err != nil {
+			t.Fatalf("rebuilt mirror.db lost the chat: %v", err)
+		}
+		if state != "idle" || run != "chat-1" || cost != `{"sources":{}}` || opened != "2026-12-21T02:48:52Z" {
+			t.Fatalf("rebuilt mirror.db holds state %q, run %q, cost %q, turn opened %q; want what the outpost knew before", state, run, cost, opened)
 		}
 	})
 }

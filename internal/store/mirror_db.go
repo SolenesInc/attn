@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -282,12 +283,14 @@ func openMirrorDBWithMigrations(dbPath string, writes *tableWrites, migs []auxMi
 		return nil, err
 	}
 	if err := migrateMirrorDB(db, dbPath, migs); err != nil {
-		_ = db.Close()
 		if dbPath == ":memory:" || !errors.Is(err, errMirrorSchemaMismatch) {
+			_ = db.Close()
 			return nil, err
 		}
-		log.Printf("[store] rebuilding ephemeral mirror.db at %s after schema mismatch: %v", dbPath, err)
-		removeSQLiteFiles(dbPath)
+		log.Printf("[store] rebuilding mirror.db at %s with this build's schema: %v", dbPath, err)
+		if err := rebuildMirrorDB(db, dbPath, migs); err != nil {
+			return nil, fmt.Errorf("rebuild mirror.db at %s: %w", dbPath, err)
+		}
 		db, err = connectAuxSQLite(dbPath, onUpdate)
 		if err != nil {
 			return nil, err
@@ -298,6 +301,47 @@ func openMirrorDBWithMigrations(dbPath string, writes *tableWrites, migs []auxMi
 		}
 	}
 	return db, nil
+}
+
+func rebuildMirrorDB(previous *sql.DB, dbPath string, migs []auxMigration) error {
+	staging := dbPath + ".migrating"
+	removeSQLiteFiles(staging)
+	defer removeSQLiteFiles(staging)
+	rebuilt, err := connectAuxSQLite(staging, nil)
+	if err != nil {
+		_ = previous.Close()
+		return err
+	}
+	err = migrateMirrorDB(rebuilt, staging, migs)
+	if err == nil {
+		if carryErr := carryMirrorRows(previous, rebuilt); carryErr != nil {
+			log.Printf("[store] the rebuilt mirror.db at %s starts empty: %v", dbPath, carryErr)
+		}
+	}
+	if err := errors.Join(err, rebuilt.Close(), previous.Close()); err != nil {
+		return err
+	}
+	for _, sidecar := range []string{"-wal", "-shm", "-journal"} {
+		_ = os.Remove(dbPath + sidecar)
+	}
+	return os.Rename(staging, dbPath)
+}
+
+func carryMirrorRows(previous, rebuilt *sql.DB) error {
+	tx, err := rebuilt.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := copyTableRows(previous, tx, "mirror_meta", "mirror_meta", ""); err != nil {
+		return fmt.Errorf("carry mirror_meta: %w", err)
+	}
+	for _, spec := range slices.Backward(mirrorTableSpecs) {
+		if err := copyTableRows(previous, tx, spec.name, spec.name, ""); err != nil {
+			return fmt.Errorf("carry %s: %w", spec.name, err)
+		}
+	}
+	return tx.Commit()
 }
 
 func migrateMirrorDB(db *sql.DB, dbPath string, migs []auxMigration) error {

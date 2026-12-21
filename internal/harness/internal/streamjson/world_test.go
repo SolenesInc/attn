@@ -187,6 +187,7 @@ func (s sessions) Instructions(harness.SessionID, bool) string { return s.instru
 func (s sessions) InstructionsVersion(harness.SessionID) int { return 0 }
 
 func (sessions) BeginLaunch(harness.SessionID, string, string, string) {}
+func (sessions) RestoreRun(harness.SessionID, string)                  {}
 
 type host struct {
 	harness.Host

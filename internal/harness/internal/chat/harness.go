@@ -226,10 +226,14 @@ func (h *Harness) Recover(ctx context.Context, point harness.RecoverPoint) {
 		}
 		c, err := h.chat(session.ID)
 		if err == nil {
+			h.host.Sessions().RestoreRun(session.ID, c.epoch())
 			err = c.recover(ctx)
 		}
 		if err == nil {
 			err = c.claim(ctx)
+		}
+		if err == nil {
+			err = c.reportRested(ctx)
 		}
 		if err == nil {
 			c.syncCompactTimer(ctx)

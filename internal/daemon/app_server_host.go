@@ -205,6 +205,10 @@ func (h hostSessions) BeginLaunch(id harness.SessionID, owner, run, route string
 	h.d.sessionMonitor(id).BeginLaunch(owner, run, route)
 }
 
+func (h hostSessions) RestoreRun(id harness.SessionID, run string) {
+	h.d.sessionMonitor(id).RestoreRun(sessionmonitor.RunRecord{ID: run})
+}
+
 func (h hostSessions) Get(id harness.SessionID) *protocol.Session {
 	session := h.d.store.Get(id)
 	if session != nil {

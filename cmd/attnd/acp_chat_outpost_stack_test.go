@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -14,8 +15,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -458,4 +461,81 @@ func TestAnAlwaysAnsweredInAChatOnAnOutpostIsKeptAtTheHomeAndHoldsInEveryChatOfT
 		t.Fatalf("after the revoke at the home, git push origin again in the outpost's chat shows %+v, want it waiting on its card", *again.Approval)
 	}
 	t.Log("(3) after the revoke at the home the outpost's next push waits on its card")
+}
+
+func changeMirror(t *testing.T, outpost *testworld.Stack, change string) {
+	t.Helper()
+	db, err := sql.Open("sqlite3", filepath.Join(outpost.Dir, store.MirrorDBFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(change); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func answerAnAskAcrossAnUpdateFrom(t *testing.T, pair *testworld.OutpostPair, session, earlierMirror string) {
+	t.Helper()
+	app := pair.App
+	requireStdout(t, pair.Home.Attn("settings", "set", "asks_enabled", "true"), "asks_enabled = true")
+	asked, err := pair.Home.Client().AskOpen(protocol.SessionID(session), "", "Deploys empty the cache.\n\n:::question\nWhich store should keep the cache?\n- [ ] Postgres\n- [ ] Redis\n:::\n", "", pair.Home.Path())
+	if err != nil {
+		t.Fatalf("ask from the chat on the outpost: %v", err)
+	}
+	mark := app.EventCount()
+	pair.Disconnect()
+	outpostReachSince(app, mark, "outpost", protocol.OutpostReachUnreachable)
+	pair.Outpost.Stop()
+	changeMirror(t, pair.Outpost, earlierMirror)
+	pair.Outpost.Start()
+	mark = app.EventCount()
+	pair.Reconnect()
+	stopRetries := pair.Home.FireTimers(bridge.RetryTimer)
+	outpostReachSince(app, mark, "outpost", protocol.OutpostReachReachable)
+	stopRetries()
+	app.Send(protocol.AskAnswerMessage{Cmd: protocol.CmdAskAnswer, RequestID: "answer", AskID: asked.ID, Answers: []protocol.AskAnswer{{Key: "q1", Picked: []string{"Postgres"}}}})
+}
+
+const mirrorThatLostWhatChatsWereDoing = `DELETE FROM session_runtime`
+
+func TestAnAnswerReachesAChatOnAnOutpostAfterAnUpdate(t *testing.T) {
+	t.Parallel()
+	for name, earlierMirror := range map[string]string{
+		"from a build whose mirror had another schema":   `DROP INDEX idx_sessions_member_key; DROP INDEX idx_sessions_succeeds`,
+		"from a build that lost what the chat was doing": mirrorThatLostWhatChatsWereDoing,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			pair := acpChatOutpostPair(t)
+			session := pair.Home.Spawn(pair.App, fakeagent.Codex, pair.Outpost.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
+			testworld.AwaitSession(pair.App, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+			answerAnAskAcrossAnUpdateFrom(t, pair, session, earlierMirror)
+			if got := pair.Outpost.AwaitACPRead(acpPrompt).Text; !strings.Contains(got, "Answer: Postgres") {
+				t.Fatalf("after the update the outpost's agent took %q, want a turn that starts with the answer", got)
+			}
+		})
+	}
+}
+
+func TestAnAnswerStartsARestedClaudeChatOnAnOutpostAfterAnUpdateFromABuildThatLostWhatTheChatWasDoing(t *testing.T) {
+	t.Parallel()
+	pair := testworld.PrepareOutpostPair(t, testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude)), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude)))
+	rested := pair.Outpost.PassesOf(pausepoint.ChatAgentEndHandled)
+	pair.Start()
+	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+	requireStdout(t, pair.Home.Attn("settings", "set", "chat_agents_enabled", "true"), "true")
+	awaitAgentAvailable(pair.Outpost.App(), fakeagent.Claude)
+	session := pair.Home.Spawn(pair.App, fakeagent.Claude, pair.Outpost.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
+	testworld.AwaitSession(pair.App, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	sendToChat(t, pair.App, session, "words-1", "find the flaky test")
+	pair.Outpost.HeadlessTask().Answer("found it")
+	pair.Outpost.AwaitArmed(harness.ChatIdleTimer)
+	pair.Outpost.FirePending(harness.ChatIdleTimer)
+	<-rested
+
+	answerAnAskAcrossAnUpdateFrom(t, pair, session, mirrorThatLostWhatChatsWereDoing)
+	if got := pair.Outpost.HeadlessTask().Prompt; !strings.Contains(got, "Answer: Postgres") {
+		t.Fatalf("after the update the rested chat's Claude took %q, want a turn that starts with the answer", got)
+	}
 }

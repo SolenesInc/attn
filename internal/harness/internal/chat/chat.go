@@ -346,6 +346,24 @@ func (c *Chat) recover(ctx context.Context) error {
 	return nil
 }
 
+func (c *Chat) reportRested(ctx context.Context) error {
+	c.mu.Lock()
+	running := c.agent != nil
+	c.mu.Unlock()
+	if running {
+		return nil
+	}
+	if s := c.h.host.Sessions().Get(c.id); s == nil || s.State != protocol.SessionStateLaunching {
+		return nil
+	}
+	head, err := c.log.Head(ctx)
+	if err != nil || head.Journal.Host == "" {
+		return err
+	}
+	c.report(head.Position, false, false, false)
+	return nil
+}
+
 func (c *Chat) close() {
 	c.mu.Lock()
 	c.closing = true
