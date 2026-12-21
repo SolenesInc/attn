@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: A second daemon that starts before the first writes its PID waits on the live daemon's lock",
+  "at": "2026-12-21T23:10:26.408Z",
+  "fixesBug": "905c81d435521c9bed159b91f2a3d888fe165c9d"
+}
