@@ -27,7 +27,6 @@ pub const COMMANDS: &[Command] = &[
             Arg { name: "title", cli: Cli::Flag("title"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "id", cli: Cli::Flag("id"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "no_focus", cli: Cli::Flag("no-focus"), value: Value::Bool, source: Source::Given, required: false, list: false },
-            Arg { name: "plain", cli: Cli::Flag("plain"), value: Value::Bool, source: Source::Given, required: false, list: false },
         ],
     },
     Command {

@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
@@ -193,11 +194,11 @@ func (d *Daemon) surfacesSettingChanged(on bool) {
 	}
 	d.surfaces.mu.Unlock()
 	for _, s := range all {
-		d.closeSessionSurface(s, true)
+		d.closeSessionSurface(s)
 	}
 }
 
-func (d *Daemon) closeSessionSurface(s *sessionSurface, removeTile bool) {
+func (d *Daemon) closeSessionSurface(s *sessionSurface) {
 	d.surfaces.mu.Lock()
 	held, exists := d.surfaces.byID[s.id]
 	if !exists || held != s {
@@ -207,49 +208,100 @@ func (d *Daemon) closeSessionSurface(s *sessionSurface, removeTile bool) {
 	delete(d.surfaces.byID, s.id)
 	stream := s.stream
 	s.stream = nil
-	desktopID, tileID := s.desktopID, s.tileID
 	profileID := s.profileID
-	closedName := s.name
-	if closedName == "" {
-		closedName = s.id
-	}
+	closedName := cmp.Or(s.name, s.id)
 	d.surfaces.mu.Unlock()
 
 	if stream != nil {
 		stream.notifyClosed(closedName)
 	}
 	d.broadcastSurfaceChanges(profileID, []modules.Change{{Path: []string{s.id}}})
-	if removeTile && desktopID != "" && tileID != "" {
-		d.removeSurfaceTile(desktopID, tileID)
-	}
+	d.sweepOrphanSurfaceTiles(profileID)
 }
 
-func (d *Daemon) removeSurfaceTile(desktopID, tileID string) {
-	removed := false
-	desktop, err := d.store.EditDesktopArrangement(desktopID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
-		if _, found := tileLeafByID(desktop.Tree, tileID); found {
-			desktop.Tree, _ = layouttree.Remove(desktop.Tree, tileID)
-			removed = true
+func (d *Daemon) isLiveSurface(profileID, surfaceID string) bool {
+	d.surfaces.mu.Lock()
+	defer d.surfaces.mu.Unlock()
+	s := d.surfaces.byID[surfaceID]
+	return s != nil && s.profileID == profileID
+}
+
+func (d *Daemon) sweepOrphanSurfaceTiles(profileID string) {
+	var profileIDs []string
+	if profileID != "" {
+		profileIDs = []string{profileID}
+	} else {
+		liveProfiles, err := d.store.ListProfiles(false)
+		if err != nil {
+			return
 		}
-		return desktop, nil
-	})
-	if err == nil && removed {
-		d.publishArrangementChanged(desktop.ProfileID)
+		for _, p := range liveProfiles {
+			profileIDs = append(profileIDs, p.ID)
+		}
+	}
+	for _, pid := range profileIDs {
+		_, desktops, err := d.store.ProfileArrangement(pid)
+		if err != nil {
+			continue
+		}
+		changed := false
+		for _, desktop := range desktops {
+			var orphans []string
+			for _, leaf := range layouttree.TileLeaves(desktop.Tree) {
+				if leaf.TileKind != string(layouttree.TileKindSurface) {
+					continue
+				}
+				tile, parseErr := parseSurfaceTileParams(leaf.TileParams)
+				if parseErr != nil || !d.isLiveSurface(pid, tile.Surface) {
+					orphans = append(orphans, leaf.TileID)
+				}
+			}
+			if len(orphans) == 0 {
+				continue
+			}
+			removed := false
+			_, editErr := d.store.EditDesktopArrangement(desktop.ID, func(cur profiles.Desktop) (profiles.Desktop, error) {
+				for _, leaf := range layouttree.TileLeaves(cur.Tree) {
+					if leaf.TileKind != string(layouttree.TileKindSurface) {
+						continue
+					}
+					tile, parseErr := parseSurfaceTileParams(leaf.TileParams)
+					if parseErr != nil || !d.isLiveSurface(pid, tile.Surface) {
+						cur.Tree, _ = layouttree.Remove(cur.Tree, leaf.TileID)
+						removed = true
+					}
+				}
+				return cur, nil
+			})
+			if editErr == nil && removed {
+				changed = true
+			}
+		}
+		if changed {
+			d.publishArrangementChanged(pid)
+		}
 	}
 }
 
-func (d *Daemon) surfaceTileClosed(desktopID, leafID string) {
+func (d *Daemon) surfaceTileClosed(profileID, desktopID, leafID, surfaceID string) {
 	d.surfaces.mu.Lock()
 	var match *sessionSurface
-	for _, s := range d.surfaces.byID {
-		if s.tileID == leafID && (desktopID == "" || s.desktopID == "" || s.desktopID == desktopID) {
+	if surfaceID != "" {
+		if s := d.surfaces.byID[surfaceID]; s != nil && (profileID == "" || s.profileID == profileID) {
 			match = s
-			break
+		}
+	}
+	if match == nil {
+		for _, s := range d.surfaces.byID {
+			if s.tileID == leafID && (desktopID == "" || s.desktopID == "" || s.desktopID == desktopID) {
+				match = s
+				break
+			}
 		}
 	}
 	d.surfaces.mu.Unlock()
 	if match != nil {
-		d.closeSessionSurface(match, false)
+		d.closeSessionSurface(match)
 	}
 }
 
@@ -269,20 +321,33 @@ func (d *Daemon) surfaceTilesMoved(moved []protocol.LeafMoved) {
 	}
 }
 
-func (d *Daemon) closeDesktopSurfaces(desktopID string) {
-	if desktopID == "" {
+func (d *Daemon) closeDesktopSurfaces(desktop profiles.Desktop) {
+	if desktop.ID == "" {
 		return
+	}
+	surfaceIDs := map[string]struct{}{}
+	for _, leaf := range layouttree.TileLeaves(desktop.Tree) {
+		if leaf.TileKind != string(layouttree.TileKindSurface) {
+			continue
+		}
+		if tile, err := parseSurfaceTileParams(leaf.TileParams); err == nil {
+			surfaceIDs[tile.Surface] = struct{}{}
+		}
 	}
 	d.surfaces.mu.Lock()
 	var owned []*sessionSurface
 	for _, s := range d.surfaces.byID {
-		if s.desktopID == desktopID {
+		if s.desktopID == desktop.ID {
+			owned = append(owned, s)
+			continue
+		}
+		if _, onDesktop := surfaceIDs[s.id]; onDesktop && s.profileID == desktop.ProfileID {
 			owned = append(owned, s)
 		}
 	}
 	d.surfaces.mu.Unlock()
 	for _, s := range owned {
-		d.closeSessionSurface(s, false)
+		d.closeSessionSurface(s)
 	}
 }
 
@@ -299,7 +364,7 @@ func (d *Daemon) closeProfileSurfaces(profileID string) {
 	}
 	d.surfaces.mu.Unlock()
 	for _, s := range owned {
-		d.closeSessionSurface(s, false)
+		d.closeSessionSurface(s)
 	}
 }
 
@@ -316,7 +381,7 @@ func (d *Daemon) closeSessionSurfaces(sessionID protocol.SessionID) {
 	}
 	d.surfaces.mu.Unlock()
 	for _, s := range owned {
-		d.closeSessionSurface(s, true)
+		d.closeSessionSurface(s)
 	}
 }
 
@@ -338,6 +403,7 @@ func (d *Daemon) handleSurfaceAction(client *wsClient, msg *protocol.SurfaceActi
 	}
 	d.surfaces.mu.Lock()
 	stream := s.stream
+	surfaceName := cmp.Or(s.name, s.id)
 	d.surfaces.mu.Unlock()
 
 	if stream != nil {
@@ -345,13 +411,7 @@ func (d *Daemon) handleSurfaceAction(client *wsClient, msg *protocol.SurfaceActi
 		for k, v := range msg.Args {
 			args[k] = v
 		}
-		if _, has := args["surface"]; !has {
-			name := s.name
-			if name == "" {
-				name = s.id
-			}
-			args["surface"] = name
-		}
+		args["surface"] = surfaceName
 		if _, has := args["id"]; !has {
 			args["id"] = msg.NodeID
 		}
@@ -365,14 +425,21 @@ func (d *Daemon) handleSurfaceAction(client *wsClient, msg *protocol.SurfaceActi
 		return
 	}
 
-	d.deliverSurfaceAnswers(s, msg.Action, msg.NodeID, msg.Args)
+	if err := d.deliverSurfaceAnswers(s, msg.Action, msg.NodeID, msg.Args); err != nil {
+		refused := protocol.ModuleCommandOutcomeRefused
+		event.Success = true
+		event.Outcome = &refused
+		event.Reason = protocol.Ptr(err.Error())
+		d.sendToClient(client, event)
+		return
+	}
 	ok := protocol.ModuleCommandOutcomeOk
 	event.Success = true
 	event.Outcome = &ok
 	d.sendToClient(client, event)
 }
 
-func (d *Daemon) deliverSurfaceAnswers(s *sessionSurface, action, nodeID string, args map[string]any) {
+func (d *Daemon) deliverSurfaceAnswers(s *sessionSurface, action, nodeID string, args map[string]any) error {
 	recorded := map[string]any{}
 	for k, v := range args {
 		if k == "surface" || k == "id" {
@@ -386,21 +453,17 @@ func (d *Daemon) deliverSurfaceAnswers(s *sessionSurface, action, nodeID string,
 	}
 
 	d.surfaces.mu.Lock()
-	s.answers = recorded
 	sessionID := s.sessionID
-	title := s.title
-	if title == "" {
-		title = s.id
-	}
+	title := cmp.Or(s.title, s.id)
 	id := s.id
 	d.surfaces.mu.Unlock()
 
 	if sessionID == "" {
-		return
+		return fmt.Errorf("no script or session is listening for answers from surface %s", id)
 	}
 	to, reachable := d.workMailOf(sessionID)
 	if !reachable {
-		return
+		return fmt.Errorf("session %s is not reachable to receive answers from surface %s", sessionID, id)
 	}
 	summary := formatSurfaceAnswers(recorded)
 	text := prompts.RenderText("surface", "answers-sent", prompts.Values{
@@ -410,11 +473,15 @@ func (d *Daemon) deliverSurfaceAnswers(s *sessionSurface, action, nodeID string,
 	})
 	if _, err := d.sendToInbox(inbox.Item{To: to, Kind: inbox.SurfaceAnswers, Source: title, Text: text}); err != nil {
 		d.logf("surface %s: sending answers to inbox: %v", id, err)
-		return
+		return fmt.Errorf("could not deliver answers to session %s: %v", sessionID, err)
 	}
+	d.surfaces.mu.Lock()
+	s.answers = recorded
+	d.surfaces.mu.Unlock()
 	if holder := d.inboxHolder(to); holder != nil && holder.State != protocol.SessionStatePendingApproval {
 		d.handBackTurn(holder.ID)
 	}
+	return nil
 }
 
 func formatSurfaceAnswers(recorded map[string]any) string {

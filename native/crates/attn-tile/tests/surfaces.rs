@@ -971,3 +971,59 @@ fn nested_steps_and_digit_press_preserve_multiple_initial_value_and_dispatch_cha
         said(&window)
     );
 }
+
+#[test]
+fn press_surface_key_runs_bound_keys_and_ignores_inactive_steps() {
+    let _turn = pointer();
+    let mut window = boards(&["board"]);
+    apply(
+        &mut window,
+        vec![
+            node(
+                "review",
+                "steps",
+                "",
+                "a",
+                map(&[("submit", Data::from("Finish"))]),
+            ),
+            node(
+                "item1",
+                "col",
+                "review",
+                "a",
+                map(&[
+                    ("head", Data::from("Step 1")),
+                    ("keys", map(&[("x", Data::from("act_one"))])),
+                ]),
+            ),
+            node(
+                "item2",
+                "col",
+                "review",
+                "b",
+                map(&[
+                    ("head", Data::from("Step 2")),
+                    ("keys", map(&[("y", Data::from("act_two"))])),
+                ]),
+            ),
+        ],
+    );
+
+    window.update(|w| {
+        let inactive = KeyEvent {
+            key: Key::Text("y".into()),
+            mods: Mods::default(),
+        };
+        assert!(!w.scripts.press_surface_key(&"board".to_owned(), &inactive));
+        let active = KeyEvent {
+            key: Key::Text("x".into()),
+            mods: Mods::default(),
+        };
+        assert!(w.scripts.press_surface_key(&"board".to_owned(), &active));
+    });
+    window.frames(2);
+
+    let runs = calls(&mut window);
+    assert_eq!(runs.len(), 1, "expected 1 bound key call: {runs:?}");
+    assert_eq!(runs[0].command, "act_one");
+}

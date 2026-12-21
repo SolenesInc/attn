@@ -62,7 +62,6 @@ fn run_open(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let mut profile: Option<String> = None;
     let mut session: Option<String> = None;
     let mut no_focus = false;
-    let mut plain = false;
     let mut json_out = false;
 
     let mut i = 0;
@@ -85,7 +84,6 @@ fn run_open(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
                 session = args.get(i).cloned();
             }
             "--no-focus" => no_focus = true,
-            "--plain" => plain = true,
             "--json" => json_out = true,
             arg if arg.starts_with("--title=") => {
                 title = Some(arg.trim_start_matches("--title=").to_string());
@@ -119,12 +117,14 @@ fn run_open(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     }
 
     let client = Client::new(run.paths, "", &run.terminal);
-    if plain || !client.is_running() {
+    let is_stream = matches!(path.as_deref(), None | Some("-"));
+    let has_session =
+        session.as_deref().is_some_and(|s| !s.trim().is_empty()) || !run.terminal.is_empty();
+    if !client.is_running() || (!is_stream && !has_session) {
         let file = path.as_deref().filter(|p| *p != "-");
         return run_plain_offline(file);
     }
 
-    let is_stream = matches!(path.as_deref(), None | Some("-"));
     if !is_stream {
         let mut forwarded = vec!["open".to_string()];
         forwarded.extend_from_slice(args);

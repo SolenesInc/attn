@@ -679,6 +679,7 @@ func (d *Daemon) Start() error {
 	d.emptyDesktops.grace = emptyDesktopGraceFromEnv()
 	d.store.OnEmptyDesktop(d.desktopEmptied)
 	d.listHomeDesktops()
+	d.sweepOrphanSurfaceTiles("")
 	d.removeLegacyStateFile()
 	d.ensurePluginSupervisor()
 	if err := d.startEventBus(); err != nil {

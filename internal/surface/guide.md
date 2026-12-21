@@ -16,7 +16,7 @@ Write a JSON file (one object with `title` and `nodes`, or JSON Lines with `{"no
 attn surface open review.surface.json
 ```
 
-`attn surface open` opens the tile beside your session and prints its id (such as `sf-7k3f9m`) and address (`attn://surface/sf-7k3f9m`). Pass `--id sf-7k3f9m` to update that surface in place without opening a second tile. Outside attn, `attn surface open review.surface.json` prints the surface's plain form to standard output.
+`attn surface open` opens the tile beside your session and prints its id (such as `sf-7k3f9m`) and address (`attn://surface/sf-7k3f9m`). Pass `--id sf-7k3f9m` to update that surface in place without opening a second tile. Outside attn (when attn is not running, or when opening a surface file outside an attn session), `attn surface open review.surface.json` prints the surface's plain form to standard output.
 
 When the person submits a `form` or finishes a `steps` surface (and no live script is attached), attn delivers their answers directly to your session's inbox and saves them so `attn surface read <id>` shows them too.
 
@@ -95,6 +95,7 @@ Pipe JSON Lines into `attn surface open` (with no file, or `-`) to drive a live 
 - Write `{"surface": "main", "nodes": [...]}` or `{"surface": "main", "ops": [...]}` to update the tree atomically.
 - Read `{"call": "<run>", "command": "<action>", "args": {...}}` when the person acts, then write `{"done": "<run>", "outcome": "ok"}` (or `"refused"` with `"reason"`).
 - Read `{"closed": "<surface>"}` followed by EOF when the person closes the tile.
+- If attn restarts while a stream is attached, the stream ends with EOF (without `{"closed": ...}`) and its tile is removed on startup.
 
 ## Linking a surface from an ask
 

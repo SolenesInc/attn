@@ -120,3 +120,40 @@ func TestSurfaceCLIOpensSubmitsToInboxAndPrintsPlainFormOutsideAttn(t *testing.T
 		}
 	}
 }
+
+func TestSurfaceCLIFileOpenWithoutSessionPrintsPlainForm(t *testing.T) {
+	s := testworld.NewStack(t, testworld.WithoutAgentKit())
+	s.Start()
+	if res := s.Run(testworld.Invocation{Args: []string{"settings", "set", "surfaces_enabled", "true"}}); res.Code != 0 {
+		t.Fatalf("enable surfaces_enabled: code=%d stdout=%q stderr=%q", res.Code, res.Stdout, res.Stderr)
+	}
+
+	file := filepath.Join(t.TempDir(), "plain.surface.json")
+	doc := `{"title":"Cron report","nodes":[{"id":"fa","k":"facts","p":{"rows":[["Status","ok"]]}}]}`
+	if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	res := s.Run(testworld.Invocation{
+		Args: []string{"surface", "open", file},
+		Env:  []string{"ATTN_SESSION_ID="},
+	})
+	if res.Code != 0 {
+		t.Fatalf("surface open without session failed: code=%d stdout=%q stderr=%q", res.Code, res.Stdout, res.Stderr)
+	}
+	if !strings.Contains(res.Stdout, "Status: ok") {
+		t.Fatalf("expected plain form when opening file without session, got:\n%s", res.Stdout)
+	}
+
+	lsRes := s.Run(testworld.Invocation{Args: []string{"surface", "ls", "--json"}})
+	if lsRes.Code != 0 {
+		t.Fatalf("surface ls failed: code=%d stderr=%q", lsRes.Code, lsRes.Stderr)
+	}
+	var listed protocol.SurfaceListResult
+	if err := json.Unmarshal([]byte(lsRes.Stdout), &listed); err != nil {
+		t.Fatalf("decode surface ls: %v (%s)", err, lsRes.Stdout)
+	}
+	if len(listed.Surfaces) != 0 {
+		t.Fatalf("expected 0 open surfaces after sessionless file open, got %+v", listed.Surfaces)
+	}
+}

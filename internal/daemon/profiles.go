@@ -527,7 +527,7 @@ func (d *Daemon) handleDesktopClose(client *wsClient, msg *protocol.DesktopClose
 					failures = append(failures, d.desktopSessionName(tile.SessionID)+": "+err.Error())
 				}
 			}
-			d.closeDesktopSurfaces(msg.DesktopID)
+			d.closeDesktopSurfaces(desktop)
 			d.publishArrangementChanged(profile.ID)
 		})
 		if err != nil {
@@ -741,9 +741,17 @@ func layoutDockEdge(edge protocol.LayoutDockEdge) (layouttree.Direction, bool) {
 
 func (d *Daemon) handleDesktopRemoveLeaf(client *wsClient, msg *protocol.DesktopRemoveLeafMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
+		var closedSurfaceID string
+		if before, err := d.store.GetDesktop(msg.DesktopID); err == nil {
+			if leaf, found := tileLeafByID(before.Tree, msg.LeafID); found && leaf.TileKind == string(layouttree.TileKindSurface) {
+				if tile, err := parseSurfaceTileParams(leaf.TileParams); err == nil {
+					closedSurfaceID = tile.Surface
+				}
+			}
+		}
 		desktop, err := d.store.RemoveLeaf(msg.DesktopID, msg.LeafID)
 		if err == nil {
-			d.surfaceTileClosed(msg.DesktopID, msg.LeafID)
+			d.surfaceTileClosed(desktop.ProfileID, msg.DesktopID, msg.LeafID, closedSurfaceID)
 		}
 		return d.desktopChanged(desktop), err
 	})

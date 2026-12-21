@@ -9,6 +9,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/protocol"
@@ -23,17 +24,81 @@ type surfaceCallOutcome struct {
 }
 
 type surfaceStream struct {
-	conn    net.Conn
-	writing sync.Mutex
-	mu      sync.Mutex
-	closed  bool
-	calls   map[string]chan surfaceCallOutcome
+	conn         net.Conn
+	writeTimeout time.Duration
+	out          chan []byte
+	closeSignal  chan struct{}
+	drainSignal  chan struct{}
+	writerDone   chan struct{}
+
+	mu           sync.Mutex
+	closed       bool
+	closePayload []byte
+	calls        map[string]chan surfaceCallOutcome
 }
 
-func newSurfaceStream(conn net.Conn) *surfaceStream {
-	return &surfaceStream{
-		conn:  conn,
-		calls: map[string]chan surfaceCallOutcome{},
+func (d *Daemon) newSurfaceStream(conn net.Conn, writeTimeout time.Duration) *surfaceStream {
+	st := &surfaceStream{
+		conn:         conn,
+		writeTimeout: writeTimeout,
+		out:          make(chan []byte),
+		closeSignal:  make(chan struct{}),
+		drainSignal:  make(chan struct{}),
+		writerDone:   make(chan struct{}),
+		calls:        map[string]chan surfaceCallOutcome{},
+	}
+	if !d.life.Go("surfaceStreamWrite", st.writeLoop) {
+		st.closed = true
+		close(st.closeSignal)
+		close(st.drainSignal)
+		close(st.writerDone)
+		_ = conn.Close()
+	}
+	return st
+}
+
+func (st *surfaceStream) writeLine(payload []byte) error {
+	if st.writeTimeout > 0 {
+		_ = st.conn.SetWriteDeadline(time.Now().Add(st.writeTimeout))
+	}
+	_, err := st.conn.Write(payload)
+	return err
+}
+
+func (st *surfaceStream) writeLoop() {
+	defer func() {
+		_ = st.conn.Close()
+		close(st.writerDone)
+	}()
+	for {
+		select {
+		case <-st.closeSignal:
+			st.mu.Lock()
+			payload := st.closePayload
+			st.mu.Unlock()
+			if len(payload) > 0 {
+				_ = st.writeLine(payload)
+			}
+			return
+		default:
+		}
+		select {
+		case <-st.closeSignal:
+			st.mu.Lock()
+			payload := st.closePayload
+			st.mu.Unlock()
+			if len(payload) > 0 {
+				_ = st.writeLine(payload)
+			}
+			return
+		case payload := <-st.out:
+			if err := st.writeLine(payload); err != nil {
+				st.abort("the script stopped reading")
+				return
+			}
+		case <-st.drainSignal:
+			return
+		}
 	}
 }
 
@@ -42,10 +107,21 @@ func (st *surfaceStream) say(line any) error {
 	if err != nil {
 		return err
 	}
-	st.writing.Lock()
-	defer st.writing.Unlock()
-	_, err = st.conn.Write(append(encoded, '\n'))
-	return err
+	payload := append(encoded, '\n')
+	st.mu.Lock()
+	closed := st.closed
+	st.mu.Unlock()
+	if closed {
+		return net.ErrClosed
+	}
+	select {
+	case st.out <- payload:
+		return nil
+	case <-st.closeSignal:
+		return net.ErrClosed
+	case <-st.drainSignal:
+		return net.ErrClosed
+	}
 }
 
 func (st *surfaceStream) call(ctx context.Context, runID, action string, args map[string]any) (protocol.ModuleCommandOutcome, string) {
@@ -97,21 +173,61 @@ func (st *surfaceStream) done(runID, outcome, reason string) {
 	ch <- surfaceCallOutcome{outcome: parsed, reason: reason}
 }
 
-func (st *surfaceStream) failPending(reason string) {
+func (st *surfaceStream) abort(reason string) {
 	st.mu.Lock()
+	alreadyClosed := st.closed
 	st.closed = true
 	pending := st.calls
 	st.calls = map[string]chan surfaceCallOutcome{}
+	if !alreadyClosed {
+		close(st.closeSignal)
+	}
 	st.mu.Unlock()
 	for _, ch := range pending {
 		ch <- surfaceCallOutcome{outcome: protocol.ModuleCommandOutcomeUnknown, reason: reason}
 	}
+	_ = st.conn.Close()
+}
+
+func (st *surfaceStream) finish(reason string) {
+	st.mu.Lock()
+	alreadyClosed := st.closed
+	st.closed = true
+	pending := st.calls
+	st.calls = map[string]chan surfaceCallOutcome{}
+	if !alreadyClosed {
+		close(st.drainSignal)
+	}
+	st.mu.Unlock()
+	for _, ch := range pending {
+		ch <- surfaceCallOutcome{outcome: protocol.ModuleCommandOutcomeUnknown, reason: reason}
+	}
+	<-st.writerDone
 }
 
 func (st *surfaceStream) notifyClosed(name string) {
-	st.failPending("the surface tile closed")
-	_ = st.say(map[string]string{"closed": name})
-	_ = st.conn.Close()
+	encoded, _ := json.Marshal(map[string]string{"closed": name})
+	payload := append(encoded, '\n')
+	st.mu.Lock()
+	alreadyClosed := st.closed
+	st.closed = true
+	pending := st.calls
+	st.calls = map[string]chan surfaceCallOutcome{}
+	if !alreadyClosed {
+		st.closePayload = payload
+		close(st.closeSignal)
+	}
+	st.mu.Unlock()
+	for _, ch := range pending {
+		ch <- surfaceCallOutcome{outcome: protocol.ModuleCommandOutcomeUnknown, reason: "the surface tile closed"}
+	}
+}
+
+func writeSurfaceStreamAckError(conn net.Conn, timeout time.Duration, message string) {
+	if timeout > 0 {
+		_ = conn.SetWriteDeadline(time.Now().Add(timeout))
+	}
+	_ = json.NewEncoder(conn).Encode(surfaceStreamAck{OK: false, Error: message})
 }
 
 type surfaceStreamAck struct {
@@ -136,24 +252,24 @@ type surfaceStreamLine struct {
 }
 
 func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader *bufio.Reader, msg *protocol.SurfaceStreamMessage, caller protocol.SessionID, callerProfile string) {
+	writeTimeout := d.wsWriteTimeoutDuration()
 	if !d.on(setting.SurfacesEnabled) {
-		_ = json.NewEncoder(conn).Encode(surfaceStreamAck{OK: false, Error: setting.SurfacesEnabled.Refusal().Error()})
+		writeSurfaceStreamAckError(conn, writeTimeout, setting.SurfacesEnabled.Refusal().Error())
 		return
 	}
 	sessionID := cmp.Or(protocol.TrimID(protocol.Deref(msg.SessionID)), caller)
 	profileRef := cmp.Or(strings.TrimSpace(protocol.Deref(msg.ProfileID)), callerProfile)
 	profile, err := d.resolveGardenProfile(sessionID, profileRef, "")
 	if err != nil {
-		_ = json.NewEncoder(conn).Encode(surfaceStreamAck{OK: false, Error: err.Error()})
+		writeSurfaceStreamAckError(conn, writeTimeout, err.Error())
 		return
 	}
 	loc, err := d.currentAgentInProfile(sessionID, profile.ID)
 	if err != nil {
-		_ = json.NewEncoder(conn).Encode(surfaceStreamAck{OK: false, Error: err.Error()})
+		writeSurfaceStreamAckError(conn, writeTimeout, err.Error())
 		return
 	}
 	host := callerHost(ctx)
-	stream := newSurfaceStream(conn)
 	dir := strings.TrimSpace(protocol.Deref(msg.Directory))
 	noFocus := protocol.Deref(msg.NoFocus)
 
@@ -169,7 +285,7 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 		held := d.surfaces.byID[existingID]
 		if held == nil || held.profileID != profile.ID {
 			d.surfaces.mu.Unlock()
-			_ = json.NewEncoder(conn).Encode(surfaceStreamAck{OK: false, Error: fmt.Sprintf("no surface %s in this profile", existingID)})
+			writeSurfaceStreamAckError(conn, writeTimeout, fmt.Sprintf("no surface %s in this profile", existingID))
 			return
 		}
 		s = held
@@ -184,7 +300,7 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 			id:        id,
 			name:      strings.TrimSpace(protocol.Deref(msg.Surface)),
 			profileID: profile.ID,
-			sessionID: loc.sessionID,
+			sessionID: sessionID,
 			title:     title,
 			host:      host,
 			tileID:    "tile-surface-" + id,
@@ -202,7 +318,7 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 		tileID:    tileID,
 		tileKind:  string(layouttree.TileKindSurface),
 		params:    encodeSurfaceTileParams(id, title, host),
-		sessionID: loc.sessionID,
+		sessionID: sessionID,
 	}, !noFocus)
 	if err != nil {
 		if created {
@@ -212,14 +328,19 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 			}
 			d.surfaces.mu.Unlock()
 		}
-		_ = json.NewEncoder(conn).Encode(surfaceStreamAck{OK: false, Error: err.Error()})
+		writeSurfaceStreamAckError(conn, writeTimeout, err.Error())
 		return
 	}
+
+	stream := d.newSurfaceStream(conn, writeTimeout)
+	stopCancel := context.AfterFunc(ctx, func() { stream.abort("attn stopped") })
+	defer stopCancel()
 
 	d.surfaces.mu.Lock()
 	if d.surfaces.byID[id] != s {
 		d.surfaces.mu.Unlock()
-		_ = json.NewEncoder(conn).Encode(surfaceStreamAck{OK: false, Error: fmt.Sprintf("surface %s closed while opening", id)})
+		_ = stream.say(surfaceStreamAck{OK: false, Error: fmt.Sprintf("surface %s closed while opening", id)})
+		stream.finish("surface closed while opening")
 		return
 	}
 	prevStream = s.stream
@@ -240,8 +361,9 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 		DesktopID: desktop.ID,
 		TileID:    dockedTile,
 	}); err != nil {
+		stream.finish("the script stopped reading")
 		if created {
-			d.closeSessionSurface(s, true)
+			d.closeSessionSurface(s)
 		} else {
 			d.surfaces.mu.Lock()
 			if s.stream == stream {
@@ -253,7 +375,6 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 	}
 
 	defer func() {
-		stream.failPending("the script ended before it answered")
 		d.surfaces.mu.Lock()
 		wasOwner := s.stream == stream
 		if wasOwner {
@@ -261,8 +382,9 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 		}
 		empty := s.tree.Count() == 0
 		d.surfaces.mu.Unlock()
+		stream.finish("the script ended before it answered")
 		if wasOwner && empty {
-			d.closeSessionSurface(s, true)
+			d.closeSessionSurface(s)
 		}
 	}()
 
@@ -276,7 +398,7 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 		var line surfaceStreamLine
 		if err := json.Unmarshal([]byte(raw), &line); err != nil {
 			_ = stream.say(surfaceRefused{Refused: surfaceRefusal{
-				Surface: cmp.Or(s.name, id),
+				Surface: d.surfaceName(s),
 				Refusal: surface.Refusal{Reason: fmt.Sprintf("not valid JSON: %v", err)},
 			}})
 			continue
@@ -293,7 +415,7 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 		case line.Nodes != nil || line.Ops != nil:
 			if line.Nodes != nil && line.Ops != nil {
 				_ = stream.say(surfaceRefused{Refused: surfaceRefusal{
-					Surface: cmp.Or(line.Surface, s.name, id),
+					Surface: cmp.Or(line.Surface, d.surfaceName(s)),
 					Refusal: surface.Refusal{Reason: "a surface line gives ops or nodes, not both"},
 				}})
 				continue
@@ -325,9 +447,15 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 			}
 		default:
 			_ = stream.say(surfaceRefused{Refused: surfaceRefusal{
-				Surface: cmp.Or(s.name, id),
+				Surface: d.surfaceName(s),
 				Refusal: surface.Refusal{Reason: "expected hello, surface (ops or nodes), or done"},
 			}})
 		}
 	}
+}
+
+func (d *Daemon) surfaceName(s *sessionSurface) string {
+	d.surfaces.mu.Lock()
+	defer d.surfaces.mu.Unlock()
+	return cmp.Or(s.name, s.id)
 }

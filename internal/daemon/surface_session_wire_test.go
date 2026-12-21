@@ -4,11 +4,13 @@ import (
 	"bufio"
 	"encoding/json"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/client"
@@ -303,5 +305,230 @@ func TestSessionSurfacesStayIsolatedAcrossProfilesAndRefuseWhenDisabled(t *testi
 		if strings.Contains(string(ev), opened.Surface) {
 			t.Fatalf("surface %s leaked to other profile's app: %s", opened.Surface, string(ev))
 		}
+	}
+}
+
+func TestSurfaceStreamWithStalledReaderNeverBlocksAppTileClose(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "surfaces_enabled", "true")
+
+	conn, err := w.DialUnix()
+	if err != nil {
+		t.Fatalf("dial socket: %v", err)
+	}
+	defer conn.Close()
+
+	start := protocol.SurfaceStreamMessage{
+		Cmd:       protocol.CmdSurfaceStream,
+		ProfileID: protocol.Ptr(app.SelectedProfile()),
+		SessionID: protocol.Ptr(protocol.SessionID("s1")),
+		Surface:   protocol.Ptr("stalled"),
+		Title:     protocol.Ptr("Stalled stream"),
+	}
+	rawStart, _ := json.Marshal(start)
+	if _, err := conn.Write(append(rawStart, '\n')); err != nil {
+		t.Fatalf("write stream header: %v", err)
+	}
+	reader := bufio.NewReader(conn)
+	ackLine, err := reader.ReadString('\n')
+	if err != nil {
+		t.Fatalf("read ack: %v", err)
+	}
+	var ack struct {
+		OK        bool   `json:"ok"`
+		Surface   string `json:"surface"`
+		DesktopID string `json:"desktop_id"`
+		TileID    string `json:"tile_id"`
+	}
+	if err := json.Unmarshal([]byte(ackLine), &ack); err != nil || !ack.OK {
+		t.Fatalf("stream ack failed: %q (%v)", ackLine, err)
+	}
+
+	nodeMark := len(app.Log())
+	if _, err := io.WriteString(conn, "{\"nodes\":[{\"id\":\"t\",\"k\":\"text\",\"p\":{\"text\":\"stay\"}}]}\n"); err != nil {
+		t.Fatalf("write initial node: %v", err)
+	}
+	testworld.AwaitSince(app, nodeMark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		return m.Module == "_surface" && slices.ContainsFunc(m.Changes, func(c protocol.ModuleDataChange) bool {
+			return len(c.Path) >= 3 && c.Path[0] == ack.Surface && c.Path[2] == "t"
+		})
+	})
+
+	if uc, ok := conn.(*net.UnixConn); ok {
+		_ = uc.SetReadBuffer(4096)
+	}
+	chunk := strings.Repeat("{\"hello\":1}\n", 256)
+	for range 512 {
+		_ = conn.SetWriteDeadline(time.Now().Add(200 * time.Millisecond))
+		if _, err := io.WriteString(conn, chunk); err != nil {
+			break
+		}
+	}
+	_ = conn.SetWriteDeadline(time.Time{})
+
+	listed := runSurface[protocol.SurfaceListResult](t, cli, "", "surface ls", command.SurfaceLsArgs{})
+	if len(listed.Surfaces) != 1 || !protocol.Deref(listed.Surfaces[0].Streaming) {
+		t.Fatalf("expected stalled stream to still be attached before tile close, got %+v", listed.Surfaces)
+	}
+
+	reqID := "rm-stalled-1"
+	mark := len(app.Log())
+	app.Send(protocol.DesktopRemoveLeafMessage{
+		Cmd:       protocol.CmdDesktopRemoveLeaf,
+		DesktopID: ack.DesktopID,
+		LeafID:    ack.TileID,
+		RequestID: reqID,
+	})
+	res := testworld.AwaitSince(app, mark, protocol.EventProfileActionResult, func(m protocol.ProfileActionResultMessage) bool {
+		return m.RequestID == reqID
+	})
+	if !res.Success {
+		t.Fatalf("DesktopRemoveLeaf failed: %+v", res)
+	}
+}
+
+func TestSurfaceTilesAreSweptOnDaemonRestartAndAcrossAllDockedCopies(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "surfaces_enabled", "true")
+
+	file := filepath.Join(t.TempDir(), "copy.json")
+	if err := os.WriteFile(file, []byte(`{"title":"Copies","nodes":[{"id":"t","k":"text","p":{"text":"hello"}}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	opened := runSurface[protocol.SurfaceOpenResult](t, cli, "s1", "surface open", command.SurfaceOpenArgs{Path: file})
+
+	secondTileID := "tile-surface-copy-" + opened.Surface
+	dockReqID := "dock-copy-1"
+	dockMark := len(app.Log())
+	app.Send(protocol.DesktopDockTileMessage{
+		Cmd:        protocol.CmdDesktopDockTile,
+		DesktopID:  opened.DesktopID,
+		TileID:     secondTileID,
+		TileKind:   string(layouttree.TileKindSurface),
+		TileParams: protocol.Ptr(`{"surface":"` + opened.Surface + `","title":"Copies"}`),
+		RequestID:  dockReqID,
+	})
+	dockRes := testworld.AwaitSince(app, dockMark, protocol.EventProfileActionResult, func(m protocol.ProfileActionResultMessage) bool {
+		return m.RequestID == dockReqID
+	})
+	if !dockRes.Success {
+		t.Fatalf("dock second tile failed: %+v", dockRes)
+	}
+
+	rmMark := len(app.Log())
+	app.Send(protocol.DesktopRemoveLeafMessage{
+		Cmd:       protocol.CmdDesktopRemoveLeaf,
+		DesktopID: opened.DesktopID,
+		LeafID:    secondTileID,
+		RequestID: "rm-second-copy",
+	})
+	testworld.AwaitSince(app, rmMark, protocol.EventProfileArrangementChanged, func(m protocol.ProfileArrangementChangedMessage) bool {
+		for _, d := range m.Desktops {
+			var tree layouttree.Node
+			if json.Unmarshal([]byte(d.TreeJson), &tree) != nil {
+				continue
+			}
+			for _, leaf := range layouttree.TileLeaves(tree) {
+				if leaf.TileKind == string(layouttree.TileKindSurface) {
+					return false
+				}
+			}
+		}
+		return true
+	})
+
+	opened2 := runSurface[protocol.SurfaceOpenResult](t, cli, "s1", "surface open", command.SurfaceOpenArgs{Path: file})
+	if opened2.Surface == "" {
+		t.Fatal("expected opened surface id")
+	}
+	w.restart()
+	freshApp := w.App()
+	for _, d := range freshApp.Initial.Desktops {
+		var tree layouttree.Node
+		if json.Unmarshal([]byte(d.TreeJson), &tree) != nil {
+			continue
+		}
+		for _, leaf := range layouttree.TileLeaves(tree) {
+			if leaf.TileKind == string(layouttree.TileKindSurface) {
+				t.Fatalf("orphan surface tile %s survived daemon restart on desktop %s", leaf.TileID, d.ID)
+			}
+		}
+	}
+}
+
+func TestOwnerlessSurfaceSubmitRefusesWhenNoStreamOrSessionListens(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "surfaces_enabled", "true")
+
+	conn, err := w.DialUnix()
+	if err != nil {
+		t.Fatalf("dial socket: %v", err)
+	}
+	start := protocol.SurfaceStreamMessage{
+		Cmd:       protocol.CmdSurfaceStream,
+		ProfileID: protocol.Ptr(app.SelectedProfile()),
+		Title:     protocol.Ptr("Ownerless form"),
+	}
+	rawStart, _ := json.Marshal(start)
+	if _, err := conn.Write(append(rawStart, '\n')); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(conn)
+	ackLine, err := reader.ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ack struct {
+		OK      bool   `json:"ok"`
+		Surface string `json:"surface"`
+	}
+	if err := json.Unmarshal([]byte(ackLine), &ack); err != nil || !ack.OK {
+		t.Fatalf("ack failed: %q (%v)", ackLine, err)
+	}
+
+	mark := len(app.Log())
+	if _, err := io.WriteString(conn, "{\"nodes\":[{\"id\":\"f\",\"k\":\"form\",\"p\":{\"submit\":\"Send\"},\"c\":[{\"id\":\"t\",\"k\":\"field\",\"p\":{\"label\":\"Note\"}}]}]}\n"); err != nil {
+		t.Fatal(err)
+	}
+	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		return m.Module == "_surface" && slices.ContainsFunc(m.Changes, func(c protocol.ModuleDataChange) bool {
+			return len(c.Path) >= 3 && c.Path[0] == ack.Surface && c.Path[2] == "f"
+		})
+	})
+
+	if uc, ok := conn.(*net.UnixConn); ok {
+		_ = uc.CloseWrite()
+	}
+	_, _ = io.ReadAll(reader)
+	_ = conn.Close()
+
+	reqID := "ownerless-submit-1"
+	actMark := len(app.Log())
+	app.Send(protocol.SurfaceActionMessage{
+		Cmd:       protocol.CmdSurfaceAction,
+		ProfileID: app.SelectedProfile(),
+		Surface:   ack.Surface,
+		Action:    "submit",
+		NodeID:    "f",
+		RunID:     "run-ownerless",
+		RequestID: protocol.Ptr(reqID),
+		Args: protocol.RecordUnknown{
+			"surface": ack.Surface,
+			"id":      "f",
+			"values":  map[string]any{"t": "hello"},
+		},
+	})
+	res := testworld.AwaitSince(app, actMark, protocol.EventSurfaceActionResult, func(m protocol.SurfaceActionResultEvent) bool {
+		return protocol.Deref(m.RequestID) == reqID
+	})
+	if res.Outcome == nil || *res.Outcome != protocol.ModuleCommandOutcomeRefused {
+		t.Fatalf("ownerless submit without live stream = %+v, want outcome=refused", res)
 	}
 }

@@ -73,7 +73,11 @@ func (d *Daemon) runSurfaceOpen(ctx context.Context, c command.Caller, a command
 		return nil, command.Refuse("bad_value", "%s: %v", path, err)
 	}
 
-	loc, err := d.currentAgentInProfile(c.Session, profile.ID)
+	callerSession := protocol.TrimID(c.Session)
+	if callerSession == "" {
+		return nil, command.Refuse(command.CodeNoTarget, "opening a surface file requires a calling session; pass --session or run from an attn session")
+	}
+	loc, err := d.currentAgentInProfile(callerSession, profile.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +108,7 @@ func (d *Daemon) runSurfaceOpen(ctx context.Context, c command.Caller, a command
 		s = &sessionSurface{
 			id:        id,
 			profileID: profile.ID,
-			sessionID: loc.sessionID,
+			sessionID: callerSession,
 			title:     title,
 			filePath:  path,
 			host:      host,
@@ -325,7 +329,7 @@ func (d *Daemon) runSurfaceClose(_ context.Context, c command.Caller, a command.
 	if err != nil {
 		return nil, err
 	}
-	d.closeSessionSurface(s, true)
+	d.closeSessionSurface(s)
 	return protocol.SurfaceCloseResult{Surface: a.Surface, Closed: true}, nil
 }
 

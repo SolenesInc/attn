@@ -27,7 +27,7 @@ pub(crate) type Edit<S> = Rc<dyn Fn(&mut S) -> &mut rune::TextEdit>;
 pub(crate) type Hook<S> = Rc<dyn Fn(&mut S)>;
 pub(crate) type Pick<S> = Rc<dyn Fn(&mut S, &mut Tx, String)>;
 pub(crate) type Jump<S> = Rc<dyn Fn(&mut S, &mut Tx, usize)>;
-pub(crate) type StepKey<S> = Rc<dyn Fn(&mut S, &KeyEvent, &mut Tx) -> bool>;
+pub(crate) type KeyAction<S> = Rc<dyn Fn(&mut S, &KeyEvent, &mut Tx) -> bool>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StepVerdict {
@@ -38,6 +38,7 @@ pub(crate) enum StepVerdict {
 pub(crate) struct ChoiceParts<S> {
     pub(crate) picked: Vec<String>,
     pub(crate) on_pick: Pick<S>,
+    pub(crate) on_key: KeyAction<S>,
 }
 
 pub(crate) struct StepsParts<S> {
@@ -49,7 +50,7 @@ pub(crate) struct StepsParts<S> {
     pub(crate) on_skip: On<S>,
     pub(crate) on_submit: On<S>,
     pub(crate) on_jump: Jump<S>,
-    pub(crate) on_key: StepKey<S>,
+    pub(crate) on_key: KeyAction<S>,
 }
 
 /// A node's props, from a screen's call or from a surface's stored node.
@@ -386,27 +387,10 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                 }
                 stack = stack.child(row);
             }
-            if let Some(pick) = on_pick.filter(|_| !busy) {
-                let opts = options;
+            if let Some(on_key) = choice.map(|c| c.on_key).filter(|_| !busy) {
                 stack
                     .focusable(true)
-                    .on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
-                        let Some(name) = crate::nodes::key_name(k) else {
-                            return false;
-                        };
-                        if let Some(d) = name
-                            .chars()
-                            .next()
-                            .filter(|_| name.len() == 1)
-                            .and_then(|c| c.to_digit(10))
-                            && d >= 1
-                            && let Some(opt) = opts.get((d - 1) as usize)
-                        {
-                            pick(s, tx, opt.clone());
-                            return true;
-                        }
-                        false
-                    })
+                    .on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| on_key(s, k, tx))
             } else {
                 stack
             }
@@ -656,23 +640,9 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
 
 /// A node that takes the keyboard when pressed or tabbed to, and runs the action each of its
 /// bound keys names, with the key's name.
-pub(crate) fn keyed<S: 'static>(el: El, bound: Vec<(String, On<S>)>) -> El {
+pub(crate) fn keyed<S: 'static>(el: El, on_key: KeyAction<S>) -> El {
     el.focusable(true)
-        .on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
-            let Some(name) = crate::nodes::key_name(k) else {
-                return false;
-            };
-            match bound
-                .iter()
-                .find(|(key, _)| key.eq_ignore_ascii_case(&name))
-            {
-                Some((key, on)) => {
-                    on(s, tx, vec![("key", Data::from(key.clone()))]);
-                    true
-                }
-                None => false,
-            }
-        })
+        .on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| on_key(s, k, tx))
 }
 
 /// What a drag carries: the node's id, and the surface or tile it came from, so only that one

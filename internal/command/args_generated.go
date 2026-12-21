@@ -1471,7 +1471,6 @@ type SurfaceOpenArgs struct {
 	Title   string `json:"title,omitempty"`
 	ID      string `json:"id,omitempty"`
 	NoFocus bool   `json:"no_focus,omitempty"`
-	Plain   bool   `json:"plain,omitempty"`
 }
 
 type SurfaceLsArgs struct {
