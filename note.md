@@ -1,0 +1,1 @@
+Serialize per-session monitor save, apply, and reactions in one monotonic commit lane backed by a single canonical committed snapshot updated atomically before SQLite unlocks, and fence durable bus consumers at the announced watermark so consumers never overtake an uncommitted snapshot or run out-of-order reactions.
