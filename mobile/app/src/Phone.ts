@@ -171,6 +171,8 @@ const parseInlineReplyAction = (
         questionKey: stringField(raw?.question_key),
         text: stringField(raw?.text),
       }
+    case 'ask_dismiss':
+      return { kind: 'ask_dismiss', askId: stringField(raw?.ask_id) }
     case 'waiting_text':
       return {
         kind: 'waiting_text',

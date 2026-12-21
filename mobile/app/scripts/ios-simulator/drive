@@ -41,7 +41,7 @@ Steps, always run in this order (default: pair relaunch push asks garden termina
             than it shows), long-presses its banner and checks its actions:
             Now, Always and Refuse, then Now and Refuse, then Refuse alone.
             Refuse sends at once with no text box; the unpaired app answers
-            Reply not sent. simctl push never runs the NotificationService
+            Not sent. simctl push never runs the NotificationService
             extension, so the payload carries what it sets; not in the
             default steps
   notifications

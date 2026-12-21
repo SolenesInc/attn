@@ -1,6 +1,7 @@
 import { Locator, type TestHost } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import type { CommandBlock, CommandRun, Part, PhoneAsk, Question } from 'attn-phone-core/asks/ask'
+import { homeAskDismissApi } from 'attn-phone-core/link'
 import type { Pairing } from 'attn-phone-core/pairing'
 import { Effect } from 'effect'
 import { askCommandTerminalId } from './terminal/Island'
@@ -331,7 +332,7 @@ describe('asks on the phone', () => {
           yield* arrive(w, personal, [
             {
               ...runnable([commandBlock(1, runs)]),
-              reply: { answers: [], note: 'Done', files: [], answeredAt: now },
+              reply: { answers: [], note: 'Done', files: [], dismissed: false, answeredAt: now },
             },
           ])
           assert.deepStrictEqual(yield* w.texts(testId('ask-command-run-line')), lines)
@@ -653,7 +654,10 @@ describe('asks on the phone', () => {
           ])
           yield* arrive(w, personal, [
             storeAsk,
-            { ...ask('a-done', 30, []), reply: { answers: [], note: 'done', files: [], answeredAt: now } },
+            {
+              ...ask('a-done', 30, []),
+              reply: { answers: [], note: 'done', files: [], dismissed: false, answeredAt: now },
+            },
           ])
           yield* loadStoreVisuals(w)
           const asks = yield* w.texts(testId('ask-entry'))
@@ -700,7 +704,7 @@ describe('asks on the phone', () => {
           yield* w.expect(role('header', 'Queue')).toExist()
           yield* w.expect(testId('ask-entry')).toHaveCount(1)
           yield* arrive(w, personal, [
-            { ...storeAsk, reply: { answers: [], note: '', files: [], answeredAt: now } },
+            { ...storeAsk, reply: { answers: [], note: '', files: [], dismissed: false, answeredAt: now } },
           ])
           yield* w.expect(testId('ask-entry')).toBeAbsent()
         }),
@@ -816,6 +820,7 @@ describe('asks on the phone', () => {
                 ],
                 note: '',
                 files: ['Pasted screenshot.png'],
+                dismissed: false,
                 answeredAt: now,
               },
             },
@@ -863,6 +868,91 @@ describe('asks on the phone', () => {
         yield* w.expect(Locator.text('Not sent: Mac is not connected')).toExist()
         assert.strictEqual(yield* w.prop(textbox('What should the flag be called?'), 'value'), 'phone_asks')
         assert.strictEqual(yield* w.prop(textbox('Note'), 'value'), 'Short is fine.')
+      }),
+    ),
+  )
+
+  it.effect(
+    'dismisses an ask without questions with one tap, and sends a reply instead once the note holds one',
+    () =>
+      onPhone((w) =>
+        Effect.gen(function* () {
+          const told = (id: string, minutesAgo: number, subject: string) =>
+            ask(id, minutesAgo, [{ markdown: 'Landed. The checks passed.', question: null }], subject)
+          const unit3 = told('a-unit3', 9, 'Unit 3')
+          yield* w.home(personal).welcome(homeAskDismissApi)
+          yield* arrive(w, personal, [unit3, told('a-unit4', 8, 'Unit 4')])
+          yield* openFirstAsk(w)
+          yield* w.expect(testId('ask-dismiss')).toHaveText('Dismiss')
+          yield* w.type(textbox('Note'), 'Which checks?')
+          yield* w.expect(testId('ask-dismiss')).toBeAbsent()
+          yield* w.expect(testId('ask-send')).toHaveText('Send')
+          yield* w.type(textbox('Note'), '')
+          yield* w.expect(testId('ask-send')).toBeAbsent()
+
+          yield* w.press(testId('ask-dismiss'))
+          yield* w.expect(testId('ask-dismiss')).toHaveText('Dismissing…')
+          assert.deepStrictEqual(yield* w.prop(testId('ask-dismiss'), 'accessibilityState'), {
+            disabled: true,
+          })
+          assert.deepStrictEqual(
+            w.sent('ask_dismiss').map((sent) => sent.command),
+            [{ cmd: 'ask_dismiss', ask_id: 'a-unit3' }],
+          )
+          assert.deepStrictEqual(w.sent('ask_answer'), [])
+          yield* w.refuse(w.home(personal).request('ask_dismiss'), 'Mac is not connected')
+          yield* w.expect(Locator.text('Not dismissed: Mac is not connected')).toExist()
+
+          yield* w.press(testId('ask-dismiss'))
+          yield* w.replyTo(w.home(personal).request('ask_dismiss'), { event: 'ask_dismiss_result' })
+          yield* w.expect(testId('ask-screen')).toBeAbsent()
+          yield* arrive(w, personal, [
+            {
+              ...unit3,
+              reply: { answers: [], note: '', files: [], dismissed: true, answeredAt: now },
+            },
+            told('a-unit4', 8, 'Unit 4'),
+          ])
+          assert.deepStrictEqual(yield* w.texts(Locator.inside(testId('ask-entry'), Locator.text('Unit'))), [
+            'Unit 4',
+          ])
+        }),
+      ),
+  )
+
+  it.effect('says a dismissed ask was dismissed when it closes while on screen', () =>
+    onPhone((w) =>
+      Effect.gen(function* () {
+        const told = ask('a-told', 1, [{ markdown: 'Landed.', question: null }])
+        yield* arrive(w, personal, [told])
+        yield* openFirstAsk(w)
+        yield* arrive(w, personal, [
+          {
+            ...told,
+            reply: { answers: [], note: '', files: [], dismissed: true, answeredAt: now - 60_000 },
+          },
+        ])
+        yield* w.expect(Locator.text('Dismissed 1m ago')).toExist()
+        yield* w.expect(testId('ask-dismiss')).toBeAbsent()
+      }),
+    ),
+  )
+
+  it.effect('offers no Dismiss for an ask with questions, or when the home is too old to take one', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        const told = ask('a-told', 2, [{ markdown: 'Landed.', question: null }])
+        yield* w.home(personal).welcome(homeAskDismissApi - 1)
+        yield* w.online(personal)
+        yield* arrive(w, personal, [told])
+        yield* openFirstAsk(w)
+        yield* w.expect(testId('ask-dismiss')).toBeAbsent()
+        assert.deepStrictEqual(yield* w.prop(testId('ask-send'), 'accessibilityState'), { disabled: true })
+        yield* w.press(role('button', '‹ Queue'))
+        yield* w.home(personal).welcome(homeAskDismissApi)
+        yield* arrive(w, personal, [ask('a-asks', 1, [{ markdown: null, question: choiceQuestion }])])
+        yield* openFirstAsk(w)
+        yield* w.expect(testId('ask-dismiss')).toBeAbsent()
       }),
     ),
   )
@@ -1144,6 +1234,7 @@ describe('asks on the phone', () => {
               answers: [],
               note: 'See the shot.',
               files: ['Pasted screenshot.png', 'hit-rate.txt'],
+              dismissed: false,
               answeredAt: now,
             },
           },
@@ -1176,6 +1267,7 @@ describe('asks on the phone', () => {
               ],
               note: '',
               files: [],
+              dismissed: false,
               answeredAt: now,
             },
           },
@@ -1304,6 +1396,7 @@ describe('asks on the phone', () => {
                 answers: [{ key: 'mode', picked: ['Simple'], other: '', text: '', condition: '', files: [] }],
                 note: '',
                 files: [],
+                dismissed: false,
                 answeredAt: now,
               },
             },

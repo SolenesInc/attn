@@ -349,6 +349,7 @@ const gatewayAsk = (ask: PhoneAsk): HomeGatewayAsk => ({
           })),
           note: ask.reply.note,
           attachment_names: [...ask.reply.files],
+          ...(ask.reply.dismissed ? { dismissed: true } : {}),
           answered_at: date(ask.reply.answeredAt),
         },
       }),

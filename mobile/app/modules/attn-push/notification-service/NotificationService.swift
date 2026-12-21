@@ -107,6 +107,7 @@ class NotificationService: UNNotificationServiceExtension {
   private static let categoryTextReply = "ATTN_TEXT_REPLY"
   private static let categoryAskYesNo = "ATTN_ASK_YES_NO"
   private static let categoryAskRecommended = "ATTN_ASK_RECOMMENDED"
+  private static let categoryAskDismiss = "ATTN_ASK_DISMISS"
   private static let categoryApproval = "ATTN_APPROVAL"
   private static let categoryApprovalOnce = "ATTN_APPROVAL_ONCE"
   private static let categoryApprovalRefuse = "ATTN_APPROVAL_REFUSE"
@@ -171,8 +172,14 @@ class NotificationService: UNNotificationServiceExtension {
     case "ask":
       guard let askId = note.ask_id, !askId.isEmpty,
         let ask = note.ask,
-        ask.inline_reply == true,
-        ask.question_count == 1,
+        ask.inline_reply == true
+      else { return }
+      if ask.question_count == 0 {
+        content.categoryIdentifier = categoryAskDismiss
+        userInfo["inline_action_kind"] = "ask_dismiss"
+        return
+      }
+      guard ask.question_count == 1,
         let questionKey = ask.question_key, !questionKey.isEmpty,
         let questionKind = ask.question_kind
       else { return }
@@ -232,7 +239,7 @@ class NotificationService: UNNotificationServiceExtension {
     let label: String
     switch note.kind {
     case "needs_approval": label = "needs approval"
-    case "ask": label = "asks"
+    case "ask": label = note.ask?.question_count == 0 ? "says" : "asks"
     case "run_failed": label = "run failed"
     default: label = "waiting"
     }

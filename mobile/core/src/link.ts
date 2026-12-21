@@ -27,6 +27,7 @@ export const homePushBellApi = 16
 export const homePushReconcileApi = 17
 export const homeArtifactsApi = 18
 export const homePushRulesApi = 24
+export const homeAskDismissApi = 32
 const outputFrame = 0x01
 const partFrame = 0x05
 const firstRetryMs = 100
@@ -389,6 +390,7 @@ const openSocket = (
       case 'submit_result':
       case 'chat_approve_result':
       case 'ask_answer_result':
+      case 'ask_dismiss_result':
       case 'ask_seed_mentions_result':
       case 'ask_command_open_result':
       case 'ask_image_chunk':

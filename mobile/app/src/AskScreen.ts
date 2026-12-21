@@ -4,6 +4,7 @@ import * as Command from '@effect/ui/Command'
 import {
   activeQuestions,
   answersInOneTap,
+  draftDismisses,
   draftSendable,
   emptyAnswer,
   numberHint,
@@ -77,6 +78,7 @@ export type AskRow = {
   readonly from: string
   readonly live: boolean
   readonly toChief: boolean
+  readonly dismisses: boolean
 }
 
 export type OpenAsk = {
@@ -512,7 +514,11 @@ export const AskScreen = (
               ...ask.reply.files.map((file) =>
                 h.text.key(file).style({ fontSize: 14, color: palette.text }).children(file),
               ),
-              Muted(h, palette, `Answered ${age(ask.reply.answeredAt, now)} ago`),
+              Muted(
+                h,
+                palette,
+                `${ask.reply.dismissed ? 'Dismissed' : 'Answered'} ${age(ask.reply.answeredAt, now)} ago`,
+              ),
             )
         : ask.tooLarge
           ? null
@@ -543,12 +549,21 @@ export const AskScreen = (
 export const AskSend = (h: H, palette: Palette, open: OpenAsk) => {
   const row = open.row
   if (!row || row.ask.reply || row.ask.tooLarge) return null
+  const asked = { pairingId: row.pairing.id, askId: row.ask.id }
+  if (row.dismisses && draftDismisses(row.ask, open.draft))
+    return PrimaryButton(
+      h,
+      palette,
+      open.sending ? 'Dismissing…' : 'Dismiss',
+      AppMessage.PressedDismiss(asked),
+      open.sending || !row.live,
+    ).prop('testID', 'ask-dismiss')
   const sendable = draftSendable(row.ask, open.draft) && !open.sending && row.live
   return PrimaryButton(
     h,
     palette,
     open.sending ? 'Sending…' : row.toChief ? 'Send to Chief' : 'Send',
-    AppMessage.PressedSend({ pairingId: row.pairing.id, askId: row.ask.id }),
+    AppMessage.PressedSend(asked),
     !sendable,
   ).prop('testID', 'ask-send')
 }

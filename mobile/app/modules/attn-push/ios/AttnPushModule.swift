@@ -109,6 +109,17 @@ public class AttnPushAppDelegate: ExpoAppDelegateSubscriber, UNUserNotificationC
       intentIdentifiers: [],
       options: []
     )
+    let dismissAction = UNNotificationAction(
+      identifier: PushAction.askDismiss,
+      title: "Dismiss",
+      options: [.authenticationRequired]
+    )
+    let dismissCategory = UNNotificationCategory(
+      identifier: PushCategory.askDismiss,
+      actions: [dismissAction],
+      intentIdentifiers: [],
+      options: []
+    )
     let nowAction = UNNotificationAction(
       identifier: PushAction.approveNow,
       title: "Now",
@@ -143,7 +154,7 @@ public class AttnPushAppDelegate: ExpoAppDelegateSubscriber, UNUserNotificationC
       options: []
     )
     center.setNotificationCategories([
-      textReplyCategory, yesNoCategory, recommendedCategory, approvalCategory, approvalOnceCategory, approvalRefuseCategory,
+      textReplyCategory, yesNoCategory, recommendedCategory, dismissCategory, approvalCategory, approvalOnceCategory, approvalRefuseCategory,
     ])
   }
 
@@ -310,6 +321,11 @@ public class AttnPushAppDelegate: ExpoAppDelegateSubscriber, UNUserNotificationC
         fail("Could not send reply from this notification; open attn to reply.")
         return
       }
+    case PushAction.askDismiss:
+      guard actionKind == "ask_dismiss", !askId.isEmpty else {
+        fail("Could not dismiss this from the notification; open attn to dismiss it.")
+        return
+      }
     case PushAction.approveNow, PushAction.approveAlways, PushAction.approveRefuse:
       choice = [
         PushAction.approveNow: "now", PushAction.approveAlways: "always", PushAction.approveRefuse: "refuse",
@@ -355,6 +371,7 @@ private enum PushCategory {
   static let textReply = "ATTN_TEXT_REPLY"
   static let askYesNo = "ATTN_ASK_YES_NO"
   static let askRecommended = "ATTN_ASK_RECOMMENDED"
+  static let askDismiss = "ATTN_ASK_DISMISS"
   static let approval = "ATTN_APPROVAL"
   static let approvalOnce = "ATTN_APPROVAL_ONCE"
   static let approvalRefuse = "ATTN_APPROVAL_REFUSE"
@@ -365,10 +382,11 @@ private enum PushAction {
   static let askYes = "ATTN_ACTION_ASK_YES"
   static let askNo = "ATTN_ACTION_ASK_NO"
   static let askRecommended = "ATTN_ACTION_ASK_RECOMMENDED"
+  static let askDismiss = "ATTN_ACTION_ASK_DISMISS"
   static let approveNow = "ATTN_ACTION_APPROVE_NOW"
   static let approveAlways = "ATTN_ACTION_APPROVE_ALWAYS"
   static let approveRefuse = "ATTN_ACTION_APPROVE_REFUSE"
-  static let all: Set<String> = [textReply, askYes, askNo, askRecommended, approveNow, approveAlways, approveRefuse]
+  static let all: Set<String> = [textReply, askYes, askNo, askRecommended, askDismiss, approveNow, approveAlways, approveRefuse]
 }
 
 // Below iOS's 30 s UNUserNotificationCenter background callback window and above JS's 10 s inlineReplyTimeoutMs.
@@ -394,7 +412,7 @@ private func postInlineReplyError(
   let content = UNMutableNotificationContent()
   content.title = title.isEmpty ? "attn" : title
   let reason = message.trimmingCharacters(in: .whitespacesAndNewlines)
-  content.body = reason.isEmpty ? "Reply not sent; open attn to check." : "Reply not sent: \(reason)"
+  content.body = reason.isEmpty ? "Not sent; open attn to check." : "Not sent: \(reason)"
   content.sound = .default
   content.categoryIdentifier = ""
   if let homeId = tap["home_id"], !homeId.isEmpty, let profileId = tap["profile_id"], !profileId.isEmpty {
@@ -590,7 +608,7 @@ final class Pushes: @unchecked Sendable {
       self?.completeInlineReply(
         replyId: replyId,
         status: "error",
-        message: "attn did not finish sending your reply in time; open attn to check."
+        message: "attn did not finish sending this in time; open attn to check."
       )
     }
     let listener = lock.withLock { () -> (([String: String]) -> Void)? in

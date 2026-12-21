@@ -1352,7 +1352,7 @@ describe('push notifications', () => {
           const answeredAsk = {
             ...openAsk,
             id: 'a-done',
-            reply: { answers: [], note: '', files: [], answeredAt: minutesAgo(1) },
+            reply: { answers: [], note: '', files: [], dismissed: false, answeredAt: minutesAgo(1) },
           }
 
           yield* w.home(personal).welcome(17)

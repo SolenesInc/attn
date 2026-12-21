@@ -20,6 +20,10 @@ export type InlineReplyAction =
       readonly text: string
     }
   | {
+      readonly kind: 'ask_dismiss'
+      readonly askId: string
+    }
+  | {
       readonly kind: 'waiting_text'
       readonly sessionId: string
       readonly text: string
@@ -79,6 +83,11 @@ export const inlineReplyCommand = (
         },
       }
     }
+    case 'ask_dismiss': {
+      const askId = action.askId.trim()
+      if (askId === '') return { ok: false, message: 'the notification is missing the ask details' }
+      return { ok: true, command: { cmd: 'ask_dismiss', ask_id: askId } }
+    }
     case 'waiting_text': {
       const sessionId = action.sessionId.trim()
       const text = action.text.trim()
@@ -131,7 +140,7 @@ export const interpretInlineReply = (action: InlineReplyAction, reply: Reply): I
       ? { status: 'ok' }
       : { status: 'error', message: reply.message ?? 'the home refused the reply' }
   }
-  if (reply.event !== 'ask_answer_result') {
+  if (reply.event !== (action.kind === 'ask_dismiss' ? 'ask_dismiss_result' : 'ask_answer_result')) {
     return { status: 'error', message: `the home answered ${reply.event}` }
   }
   if (reply.error === undefined) return { status: 'ok' }

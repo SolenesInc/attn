@@ -108,7 +108,7 @@ internal object InlineReply {
         appContext,
         request.replyId,
         "error",
-        "attn did not finish sending your reply in time; open attn to check.",
+        "attn did not finish sending this in time; open attn to check.",
       )
     }
     synchronized(this) {
@@ -125,7 +125,7 @@ internal object InlineReply {
         appContext,
         request.replyId,
         "error",
-        "attn did not finish sending your reply in time; open attn to check.",
+        "attn did not finish sending this in time; open attn to check.",
       )
     }
     val current = synchronized(this) {

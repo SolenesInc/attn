@@ -8,6 +8,7 @@ import {
   askKey,
   draftAnswers,
   draftArtifactsSeen,
+  draftDismisses,
   draftSendable,
   emptyAnswer,
   emptyDraft,
@@ -25,7 +26,7 @@ import { fromBase64, toBase64 } from 'attn-phone-core/bytes'
 import { fromHomeGatewaySeed, type GardenSeed } from 'attn-phone-core/garden/seed'
 import { stillOf } from 'attn-phone-core/gif'
 import { WaitAction, waitKey, endedWaitShownMs, type WaitRequest } from 'attn-phone-core/garden/wait'
-import { homeForgetApi, homePushReconcileApi, type LinkEvent } from 'attn-phone-core/link'
+import { homeAskDismissApi, homeForgetApi, homePushReconcileApi, type LinkEvent } from 'attn-phone-core/link'
 import { DataChange, applyChanges, everything, type Fed } from 'attn-phone-core/moduleData'
 import { Pairing, linkTarget, pairingId as pairingIdOf, type LinkTarget } from 'attn-phone-core/pairing'
 import {
@@ -322,6 +323,29 @@ export class SendAnswer extends Command.Service<SendAnswer>()('attn/SendAnswer',
   )
 }
 
+export class DismissAsk extends Command.Service<DismissAsk>()('attn/DismissAsk', {
+  args: { pairingId: Schema.String, askId: Schema.String },
+  success: OwnerMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, askId }) =>
+        phone.request(pairingId, { cmd: 'ask_dismiss', ask_id: askId }).pipe(
+          Effect.match({
+            onSuccess: (reply) =>
+              reply.event !== 'ask_dismiss_result'
+                ? OwnerMessage.FailedDismissAsk({ pairingId, askId, message: replyFailure(reply.event) })
+                : reply.error
+                  ? OwnerMessage.FailedDismissAsk({ pairingId, askId, message: reply.error })
+                  : OwnerMessage.SucceededDismissAsk({ pairingId, askId }),
+            onFailure: ({ message }) => OwnerMessage.FailedDismissAsk({ pairingId, askId, message }),
+          }),
+        )
+    }),
+  )
+}
+
 const imagesOf = (pairingId: string) => `${pairingId}\n`
 
 export const imageKey = (pairingId: string, askId: string, src: string) =>
@@ -502,6 +526,7 @@ type AppCommand =
   | ReturnType<typeof SavePairings.make>
   | ReturnType<typeof LoadImage.make>
   | ReturnType<typeof SendAnswer.make>
+  | ReturnType<typeof DismissAsk.make>
   | ReturnType<typeof EndWait.make>
   | ReturnType<typeof reconcilePush>
 
@@ -641,6 +666,7 @@ const askRowsOf = (home: Home): ReadonlyArray<AskRow> =>
     from: askFrom(ask, home.sessions.find((session) => session.id === ask.sessionId)?.title),
     live: home.status === 'online',
     toChief: ask.stranded && hasChief(home),
+    dismisses: home.api >= homeAskDismissApi,
   }))
 
 export const askRows = (homes: ReadonlyArray<Home>): ReadonlyArray<AskRow> =>
@@ -680,6 +706,28 @@ const withAnswer = (
       [questionKey]: change(draft.answers[questionKey] ?? emptyAnswer(questionKey)),
     },
   }))
+
+const withoutDraft = (model: OwnerModel, key: string): OwnerModel => ({
+  ...model,
+  answering: withKey(model.answering, key, null),
+  drafts: withKey(model.drafts, key, null),
+})
+
+const withFailure = (model: OwnerModel, key: string, message: string): OwnerModel => ({
+  ...model,
+  answering: { ...model.answering, [key]: { status: 'failed', message } },
+})
+
+const dismissAsk = (model: OwnerModel, pairingId: string, askId: string): Out => {
+  const row = askRowOf(model, pairingId, askId)
+  const key = askKey(pairingId, askId)
+  if (!row || answeringOf(model, key)?.status === 'sending') return { model }
+  if (!row.dismisses || !draftDismisses(row.ask, draftOf(model, key))) return { model }
+  return {
+    model: { ...model, answering: { ...model.answering, [key]: { status: 'sending' } } },
+    commands: [DismissAsk.make({ pairingId, askId })],
+  }
+}
 
 const sendDraft = (model: OwnerModel, pairingId: string, askId: string): Out => {
   const row = askRowOf(model, pairingId, askId)
@@ -1273,20 +1321,16 @@ export const Owner = Native.component({
       const out = sendDraft($.model, pairingId, askId)
       return $.set(out.model).run(...(out.commands ?? []))
     },
-    SucceededSendAnswer: ($, { pairingId, askId }) => {
-      const key = askKey(pairingId, askId)
-      return $.evolve({
-        answering: (answering) => withKey(answering, key, null),
-        drafts: (drafts) => withKey(drafts, key, null),
-      })
-    },
+    SucceededSendAnswer: ($, { pairingId, askId }) => withoutDraft($.model, askKey(pairingId, askId)),
     FailedSendAnswer: ($, { pairingId, askId, message }) =>
-      $.evolve({
-        answering: (answering) => ({
-          ...answering,
-          [askKey(pairingId, askId)]: { status: 'failed' as const, message: `Not sent: ${message}` },
-        }),
-      }),
+      withFailure($.model, askKey(pairingId, askId), `Not sent: ${message}`),
+    PressedDismiss: ($, { pairingId, askId }) => {
+      const out = dismissAsk($.model, pairingId, askId)
+      return $.set(out.model).run(...(out.commands ?? []))
+    },
+    SucceededDismissAsk: ($, { pairingId, askId }) => withoutDraft($.model, askKey(pairingId, askId)),
+    FailedDismissAsk: ($, { pairingId, askId, message }) =>
+      withFailure($.model, askKey(pairingId, askId), `Not dismissed: ${message}`),
     SucceededLoadImage: ($, { key, url, still }) =>
       $.model.images[key]
         ? $.evolve({

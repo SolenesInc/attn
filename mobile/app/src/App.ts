@@ -12,6 +12,7 @@ import { AppMessage, isOwnerMessage } from './model'
 import {
   AddNote,
   ClearPushBell,
+  DismissAsk,
   EndWait,
   FeedModule,
   LoadImage,
@@ -212,6 +213,7 @@ export const appLayers = Layer.mergeAll(
   SendPrompt.layer,
   SendKey.layer,
   SendAnswer.layer,
+  DismissAsk.layer,
   GetAskSeedMentions.layer,
   LoadImage.layer,
   LoadArtifact.layer,

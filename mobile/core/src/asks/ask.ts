@@ -122,6 +122,7 @@ export const PhoneAsk = Schema.Struct({
       answers: Schema.Array(RepliedAnswer),
       note: Schema.String,
       files: Schema.Array(Schema.String),
+      dismissed: Schema.Boolean,
       answeredAt: Schema.Finite,
     }),
   ),
@@ -199,6 +200,7 @@ export const fromHomeGatewayAsk = (ask: HomeGatewayAsk): PhoneAsk => ({
         answers: ask.reply.answers.map(fromHomeGatewayAnswer),
         note: ask.reply.note ?? '',
         files: ask.reply.attachment_names ?? [],
+        dismissed: ask.reply.dismissed ?? false,
         answeredAt: ask.reply.answered_at.getTime(),
       }
     : null,
@@ -451,6 +453,9 @@ export const draftSendable = (ask: PhoneAsk, draft: Draft): boolean => {
   }
   return draftAnswers(ask, draft).length > 0 || draft.note.trim() !== ''
 }
+
+export const draftDismisses = (ask: PhoneAsk, draft: Draft): boolean =>
+  ask.tooLarge === null && questionsOf(ask).length === 0 && draft.note.trim() === ''
 
 export const askKey = (pairingId: string, askId: string) => `${pairingId}/${askId}`
 

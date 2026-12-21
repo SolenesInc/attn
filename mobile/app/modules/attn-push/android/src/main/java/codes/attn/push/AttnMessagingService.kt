@@ -134,7 +134,9 @@ class AttnMessagingService : FirebaseMessagingService() {
         }
         "ask" -> {
           val ask = note.ask ?: return
-          if (!ask.inlineReply || ask.questionCount != 1 || note.askId.isEmpty()) return
+          if (!ask.inlineReply || note.askId.isEmpty()) return
+          if (ask.questionCount == 0) builder.addAction(dismissAction(context, notificationTag, note))
+          if (ask.questionCount != 1) return
           val questionKey = ask.questionKey ?: return
           when (ask.questionKind) {
             "text" -> {
@@ -164,6 +166,28 @@ class AttnMessagingService : FirebaseMessagingService() {
           }
         }
       }
+    }
+
+    private fun dismissAction(
+      context: Context,
+      notificationTag: String,
+      note: PushNote,
+    ): NotificationCompat.Action {
+      val intent = Intent(context, InlineReplyReceiver::class.java).apply {
+        setPackage(context.packageName)
+        data = Uri.parse("attn-push://reply/${Uri.encode(notificationTag)}/dismiss")
+        InlineReply.putActionExtras(this, notificationTag, note, "ask_dismiss", "", "")
+      }
+      val pending = PendingIntent.getBroadcast(
+        context,
+        "$notificationTag#dismiss".hashCode(),
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+      return NotificationCompat.Action.Builder(0, "Dismiss", pending)
+        .setShowsUserInterface(false)
+        .setAuthenticationRequired(true)
+        .build()
     }
 
     private fun approvalAction(
@@ -246,7 +270,7 @@ class AttnMessagingService : FirebaseMessagingService() {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
       val reason = message.trim()
-      val text = if (reason.isEmpty()) "Reply not sent; open attn to check." else "Reply not sent: $reason"
+      val text = if (reason.isEmpty()) "Not sent; open attn to check." else "Not sent: $reason"
       val builder = NotificationCompat.Builder(context, channel)
         .setSmallIcon(context.applicationInfo.icon)
         .setContentTitle(request.title.ifEmpty { "attn" })
@@ -468,10 +492,11 @@ class PushNote(json: JSONObject) {
   val ask: PushAskMeta? = PushAskMeta.from(json.optJSONObject("ask"))
   val approval: PushApproval? = PushApproval.from(json.optJSONObject("approval"))
   val subText: String? = listOf(homeName, profileName).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null }
+  private val asks = if (ask?.questionCount == 0) "says" else "asks"
   val body: String = run {
     val label = when (kind) {
       "needs_approval" -> "needs approval"
-      "ask" -> "asks"
+      "ask" -> asks
       "run_failed" -> "run failed"
       else -> "waiting"
     }
@@ -486,7 +511,7 @@ class PushNote(json: JSONObject) {
     val prompt = meta.prompt?.trim().orEmpty()
     if (prompt.isNotEmpty() && prompt != rawText) {
       if (rawText.isEmpty() || (rawText.endsWith("…") && prompt.startsWith(rawText.dropLast(1)))) {
-        lines.add("asks: $prompt")
+        lines.add("$asks: $prompt")
       } else {
         lines.add(body)
         lines.add(prompt)

@@ -119,8 +119,8 @@ final class PhoneProof: XCTestCase {
     springboard.buttons["Refuse"].tap()
     let field = springboard.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Why (optional)…'")).firstMatch
     XCTAssertFalse(field.waitForExistence(timeout: 3), "Refuse opened a text field")
-    let answered = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Reply not sent'")).firstMatch
-    XCTAssertTrue(answered.waitForExistence(timeout: 30), "Refuse did not reach attn, which answers an unpaired home with Reply not sent")
+    let answered = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Not sent'")).firstMatch
+    XCTAssertTrue(answered.waitForExistence(timeout: 30), "Refuse did not reach attn, which answers an unpaired home with Not sent")
     shot("approval-refuse-sent")
   }
 

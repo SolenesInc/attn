@@ -192,13 +192,13 @@ describe('background inline notification replies', () => {
     vi.unstubAllGlobals()
   })
 
-  it('sends ask_answer over a one-shot link, completes native with ok or gone, and reads iOS getPairings', async () => {
+  it('sends ask_answer or ask_dismiss over a one-shot link, completes native with ok or gone, and reads iOS getPairings', async () => {
     const cloudRelay = new FakeCloudRelay()
     cloudRelay.pushKey = { id: 'AAECAwQFBgc', key: toBase64Url(new Uint8Array(32).fill(5)) }
     cloudRelay.onCommand = (socket, message) => {
-      if (message.cmd === 'ask_answer') {
+      if (message.cmd === 'ask_answer' || message.cmd === 'ask_dismiss') {
         socket.toPhone({
-          event: 'ask_answer_result',
+          event: `${message.cmd}_result`,
           request_id: message.request_id,
           ask_id: message.ask_id,
           ...(message.ask_id === 'a-gone'
@@ -239,9 +239,14 @@ describe('background inline notification replies', () => {
       status: 'gone',
       message: 'this ask was already answered or withdrawn',
     })
+    const dismissed = await handleInlineReply(
+      makeInlineReply({ reply_id: 'reply-3', action_kind: 'ask_dismiss', question_key: '', choice: '' }),
+    )
+    assert.deepStrictEqual(dismissed, { status: 'ok' })
     assert.deepStrictEqual(completed, [
       { replyId: 'reply-1', status: 'ok', message: '' },
       { replyId: 'reply-2', status: 'gone', message: 'this ask was already answered or withdrawn' },
+      { replyId: 'reply-3', status: 'ok', message: '' },
     ])
     assert.strictEqual(
       cloudRelay.sockets.every((socket) => socket.closed),
