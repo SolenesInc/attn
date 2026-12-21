@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "d9bc1dc3c2d07a6b722f354a8eaed97123d2bd39",
+  "head": "69668b0de54ebf13d4095d3c75b6de4a31e9d761",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 473.535,
+    "ranOn": "649003da160d357774bf4c23e691a330b996b7e0"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestACandidatesTitleAndTurnSurviveItsOutcome",
+    "owner": "83b5d9ce2a"
+  },
+  "recordings": []
+}

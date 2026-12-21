@@ -1,0 +1,1 @@
+Run a slow-tagged SDK parity scenario's ten reference runs concurrently in `sdk-parity record` (and `bump`) while keeping non-slow scenarios serial, cutting `frames/result-without-idle` from ~100 min to 10 m 1 s.
