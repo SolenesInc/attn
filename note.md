@@ -1,0 +1,1 @@
+Adds the built-in `pull-requests` module and wires Home desktop to show `about/attn`, `sessions/sessions`, and `pull-requests/pull-requests` as module screens when `views_enabled` is off and `modules_enabled` + `surfaces_enabled` are on. Feeds `attn.pull_requests` and `attn.pull_requests_meta` and adds `pr.*` commands for any module screen to use.
