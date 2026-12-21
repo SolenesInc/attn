@@ -80,19 +80,71 @@ func TestBridgeRejectedCallsCarryTheirReason(t *testing.T) {
 	eachTransport(t, func(t *testing.T, transport string) {
 		synctest.Test(t, func(t *testing.T) {
 			w := pair(t, transport)
-			w.cfg.Handlers = answering("outpost")
+			handlers := answering("outpost")
+			handlers["replaced"] = func(_ *bridge.Conn, incoming bridge.NewChannel) {
+				_ = incoming.Reject(bridge.ConnectionFailed, "bridge session ended")
+			}
+			handlers["stopping"] = func(_ *bridge.Conn, incoming bridge.NewChannel) {
+				_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
+			}
+			w.cfg.Handlers = handlers
 			w.start()
 			client, _ := bridged(t, w, nil)
-			for kind, reason := range map[string]string{"refuse": "terminal t-1 is not here", "missing": `no bridge handler for "missing"`} {
-				err := client.Call(w.ctx, kind, echo{}, nil)
+			cases := []struct {
+				kind      string
+				reason    string
+				code      bridge.RejectReason
+				transient bool
+			}{
+				{kind: "refuse", reason: "terminal t-1 is not here", code: 0, transient: false},
+				{kind: "missing", reason: `no bridge handler for "missing"`, code: bridge.UnknownChannelType, transient: false},
+				{kind: "replaced", reason: "bridge session ended", code: bridge.ConnectionFailed, transient: true},
+				{kind: "stopping", reason: "daemon is stopping", code: bridge.ResourceShortage, transient: true},
+			}
+			for _, tc := range cases {
+				err := client.Call(w.ctx, tc.kind, echo{}, nil)
 				var rejected *bridge.CallRejected
-				if !errors.As(err, &rejected) || rejected.Kind != kind || !strings.Contains(rejected.Reason, reason) {
-					t.Fatalf("%s: %v", kind, err)
+				if !errors.As(err, &rejected) || rejected.Kind != tc.kind || !strings.Contains(rejected.Reason, tc.reason) || rejected.Code != tc.code || rejected.Transient() != tc.transient {
+					t.Fatalf("%s: %v (rejected=%+v)", tc.kind, err, rejected)
 				}
 			}
 			var got echo
 			if err := client.Call(w.ctx, "echo", echo{N: 3}, &got); err != nil || got.N != 3 {
 				t.Fatalf("bridge unusable after rejections: %+v, %v", got, err)
+			}
+		})
+	})
+}
+
+func TestBridgeAnswerContextEndsWithoutRejectedReplyWhenParentCancels(t *testing.T) {
+	eachTransport(t, func(t *testing.T, transport string) {
+		synctest.Test(t, func(t *testing.T) {
+			w := pair(t, transport)
+			parentCtx, cancelParent := context.WithCancel(w.ctx)
+			defer cancelParent()
+			entered := make(chan struct{})
+			w.cfg.Handlers = bridge.Handlers{
+				"wait": func(_ *bridge.Conn, incoming bridge.NewChannel) {
+					go bridge.AnswerContext(parentCtx, incoming, func(ctx context.Context, _ []byte) (any, error) {
+						close(entered)
+						<-ctx.Done()
+						return nil, ctx.Err()
+					})
+				},
+			}
+			w.start()
+			client, _ := bridged(t, w, nil)
+			called := make(chan error, 1)
+			go func() { called <- client.Call(w.ctx, "wait", struct{}{}, nil) }()
+			<-entered
+			cancelParent()
+			err := <-called
+			if err == nil {
+				t.Fatal("call returned nil after parent context canceled")
+			}
+			var rejected *bridge.CallRejected
+			if errors.As(err, &rejected) {
+				t.Fatalf("parent cancellation returned CallRejected (%+v), want transport EOF so callers can retry", rejected)
 			}
 		})
 	})

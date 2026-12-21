@@ -41,7 +41,7 @@ func (d *Daemon) notebookStoreFor(profileID string) (*notebook.Store, error) {
 func (d *Daemon) rootChanged(root string, paths []string) {
 	inNotebook := d.isNotebookRoot(root)
 	if inNotebook {
-		if d.enrollmentStatus().IsHome() {
+		if d.home.Active() {
 			d.autoMergeNotebookAttnDocConflicts(root, paths)
 		}
 		d.liveDocFilesChanged(root, paths)
@@ -53,7 +53,7 @@ func (d *Daemon) rootChanged(root string, paths []string) {
 		return
 	}
 	d.notebookFilesChanged()
-	if !d.enrollmentStatus().IsHome() {
+	if !d.home.Active() {
 		return
 	}
 	fileSeeds := map[string]struct{}{}

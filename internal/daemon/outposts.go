@@ -29,7 +29,7 @@ type outpostDial struct {
 	commandExit    chan int
 	cancel         context.CancelFunc
 	done           chan struct{}
-	conn           *bridge.Conn
+	session        *bridgeSession
 	state          bridge.State
 	since          string
 	build          string
@@ -329,7 +329,7 @@ func (r *outpostsRuntime) notifyChangedLocked() {
 	}
 }
 
-func (d *Daemon) setOutpostConn(id string, run *outpostDial, conn *bridge.Conn) bool {
+func (d *Daemon) setOutpostSession(id string, run *outpostDial, session *bridgeSession) bool {
 	d.monitors().outpostApplyMu.Lock()
 	defer d.monitors().outpostApplyMu.Unlock()
 	r := &d.outposts
@@ -338,8 +338,11 @@ func (d *Daemon) setOutpostConn(id string, run *outpostDial, conn *bridge.Conn) 
 	if r.dialers[id] != run {
 		return false
 	}
-	run.conn = conn
-	if conn != nil && (run.state == bridge.StateLost || run.state == bridge.StateRefused) {
+	if run.session != nil && run.session != session {
+		run.session.Cancel()
+	}
+	run.session = session
+	if session != nil && (run.state == bridge.StateLost || run.state == bridge.StateRefused) {
 		run.state = bridge.StateConnecting
 	}
 	r.notifyChangedLocked()
@@ -374,15 +377,16 @@ func (d *Daemon) dialOutpost(ctx context.Context, row store.Machine, run *outpos
 		pipe, err := d.openOutpostPipe(ctx, row, push)
 		var conn *bridge.Conn
 		var seen *bridge.Pin
+		slot := &bridgeSessionSlot{}
 		recorded := make(chan struct{})
 		if err == nil {
 			self := d.bridgeIdentity()
 			self.PeerMachineID = row.ID
 			self.Move = d.bridgeMoveState()
-			conn, seen, err = bridge.Dial(ctx, bridge.DialConfig{Conn: pipe, Pin: pin, Self: self, Handlers: d.homeHandlers(row.ID), HandlersAfter: recorded, CheckHostKey: func(key string) *bridge.Refusal { return d.outpostConflict(row.ID, key, "") }})
+			conn, seen, err = bridge.Dial(ctx, bridge.DialConfig{Conn: pipe, Pin: pin, Self: self, Handlers: d.homeHandlers(row.ID, slot), HandlersAfter: recorded, CheckHostKey: func(key string) *bridge.Refusal { return d.outpostConflict(row.ID, key, "") }})
 		}
 
-		floor, failed, stop := d.outpostDialed(ctx, &row, run, push, pin, conn, seen, err, recorded)
+		floor, failed, stop := d.outpostDialed(ctx, &row, run, push, pin, conn, slot, seen, err, recorded)
 		if stop {
 			return
 		}
@@ -399,7 +403,7 @@ func (d *Daemon) dialOutpost(ctx context.Context, row store.Machine, run *outpos
 	}
 }
 
-func (d *Daemon) outpostDialed(ctx context.Context, row *store.Machine, run *outpostDial, push *outpostPush, pin *bridge.Pin, conn *bridge.Conn, seen *bridge.Pin, err error, recorded chan struct{}) (floor time.Duration, failed, stop bool) {
+func (d *Daemon) outpostDialed(ctx context.Context, row *store.Machine, run *outpostDial, push *outpostPush, pin *bridge.Pin, conn *bridge.Conn, slot *bridgeSessionSlot, seen *bridge.Pin, err error, recorded chan struct{}) (floor time.Duration, failed, stop bool) {
 	if ctx.Err() != nil {
 		if push != nil {
 			d.finishOutpostPush(row.ID, push, ctx.Err())
@@ -459,7 +463,7 @@ func (d *Daemon) outpostDialed(ctx context.Context, row *store.Machine, run *out
 		return floor, true, false
 	}
 	d.learnOutpostIdentity(row, conn.Peer())
-	d.bridgeOutpost(ctx, row.ID, run, conn, push, recorded)
+	d.bridgeOutpost(ctx, row.ID, run, conn, slot, push, recorded)
 	return 0, false, false
 }
 
@@ -478,7 +482,8 @@ func (d *Daemon) learnOutpostIdentity(row *store.Machine, peer bridge.Identity) 
 	}
 }
 
-func (d *Daemon) bridgeOutpost(ctx context.Context, id string, run *outpostDial, conn *bridge.Conn, push *outpostPush, recorded chan<- struct{}) {
+func (d *Daemon) bridgeOutpost(ctx context.Context, id string, run *outpostDial, conn *bridge.Conn, slot *bridgeSessionSlot, push *outpostPush, recorded chan<- struct{}) {
+	session := newBridgeSession(&d.life, ctx, conn)
 	defer func() {
 		if push != nil {
 			err := conn.Err()
@@ -489,28 +494,30 @@ func (d *Daemon) bridgeOutpost(ctx context.Context, id string, run *outpostDial,
 		}
 	}()
 	defer func() { d.logf("outpost %s bridge closed: largest heartbeat gap %s", id, conn.MaxHeartbeatGap()) }()
-	defer conn.Close()
+	defer session.Close()
 	pausepoint.At(pausepoint.OutpostBridgeDialed)
-	if !d.setOutpostConn(id, run, conn) {
+	if !d.setOutpostSession(id, run, session) {
 		return
 	}
+	slot.Set(session)
 	close(recorded)
-	defer d.setOutpostConn(id, run, nil)
-	d.life.Go("tileDocuments:"+id, func() { d.keepTileDocumentsWatched(conn.Context(), id, conn) })
-	d.life.Go("notebookFolders:"+id, func() {
-		d.pushNotebookFolders(conn, func() { d.life.Go("notebookStream:"+id, func() { d.keepNotebookStream(conn) }) })
+	defer d.setOutpostSession(id, run, nil)
+	session.Start("tileDocuments:"+id, func(ctx context.Context) { d.keepTileDocumentsWatched(ctx, id, conn) })
+	session.Start("notebookFolders:"+id, func(ctx context.Context) {
+		d.pushNotebookFolders(ctx, conn, func() {
+			session.Start("notebookStream:"+id, func(ctx context.Context) { d.keepNotebookStream(ctx, conn) })
+		})
 	})
-	d.life.Go("notebookVerdicts:"+id, func() { d.pushNotebookVerdicts(run, conn) })
-	sending := make(chan struct{})
-	if !d.life.Go("outpostCopy:"+id, func() {
-		defer close(sending)
-		defer conn.Close()
+	session.Start("notebookVerdicts:"+id, func(ctx context.Context) { d.pushNotebookVerdicts(ctx, run, conn) })
+	if !session.Start("outpostCopy:"+id, func(ctx context.Context) {
+		defer func() {
+			session.Cancel()
+			_ = conn.Close()
+		}()
 		d.syncOutpost(ctx, id, conn)
 	}) {
 		return
 	}
-	defer func() { <-sending }()
-	defer conn.Close()
 	for state := range conn.States() {
 		if ctx.Err() != nil {
 			return

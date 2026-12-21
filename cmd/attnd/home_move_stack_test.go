@@ -25,11 +25,13 @@ import (
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/github/mockserver"
 	"github.com/victorarias/attn/internal/homemove"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -422,10 +424,14 @@ func TestHomeMoveRollbackCannotAbortATargetThatIsCommitting(t *testing.T) {
 func TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt(t *testing.T) {
 	t.Parallel()
 	cloud := testworld.StartCloud(t)
+	gh := mockserver.New()
+	t.Cleanup(gh.Close)
+	gh.Config.SetKeepAlivesEnabled(false)
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	typesafe := testworld.StartSystemOne(t)
 	for _, s := range []*testworld.Stack{home, outpost} {
-		s.Vars = append(s.Vars, "SHELL=/bin/bash", "ATTN_CLOUD_URL="+cloud.HomeURL)
+		s.Vars = append(s.Vars, "SHELL=/bin/bash", "ATTN_CLOUD_URL="+cloud.HomeURL,
+			"ATTN_MOCK_GH_URL="+gh.URL, "ATTN_MOCK_GH_TOKEN=move-gh-token", "ATTN_MOCK_GH_HOST=github.com")
 	}
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.SSH.Use(outpost.World)
@@ -465,12 +471,37 @@ func TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt(t *testing.T) {
 	if state, _ := app.Initial.Settings[setting.BroutState.Key].(string); !strings.HasPrefix(state, "off: ") || !strings.Contains(state, "waits until") {
 		t.Fatalf("brout.state of a home waiting for its target is %q, want off naming the wait", state)
 	}
+	const prPollTimer stepclock.Name = "daemon-pr-poll"
+	home.AwaitTimer(prPollTimer)
+	beforeYieldPoll := len(gh.Requests())
+	for range 2 {
+		home.FirePending(prPollTimer)
+		home.AwaitTimer(prPollTimer)
+	}
+	for _, req := range gh.Requests()[beforeYieldPoll:] {
+		if strings.HasPrefix(req.Path, "/search/") {
+			t.Fatalf("yielded home still polled GitHub: %+v", req)
+		}
+	}
 	mark := app.EventCount()
 	if released := homeMoveJSON(t, home, "rollback"); released.Step != "rolled-back" || released.WaitsForTarget != nil {
 		t.Fatalf("a second rollback: %s", describeMove(released))
 	}
 	awaitLinked(app)
 	awaitBroutServed(t, app, mark, false)
+	beforeResumePoll := len(gh.Requests())
+	home.FirePending(prPollTimer)
+	home.AwaitTimer(prPollTimer)
+	resumedPoll := false
+	for _, req := range gh.Requests()[beforeResumePoll:] {
+		if strings.HasPrefix(req.Path, "/search/") {
+			resumedPoll = true
+			break
+		}
+	}
+	if !resumedPoll {
+		t.Fatalf("home did not resume GitHub PR polling after rollback released yield")
+	}
 }
 
 // awaitLinked waits until the daemon behind app holds the home's Cloud Relay link.

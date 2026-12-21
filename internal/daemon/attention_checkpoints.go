@@ -433,10 +433,10 @@ func (d *Daemon) startAttentionCheckpoints() {
 }
 
 func (d *Daemon) attentionCheckpoint(session protocol.SessionID, checkpoint attention.Checkpoint) {
-	if !d.attentionWatches(d.store.Get(session)) {
+	ctx, ok := d.home.Context()
+	if !ok || !d.attentionWatches(d.store.Get(session)) {
 		return
 	}
-	ctx := d.life.Context()
 	a := &d.attention
 	release, ok := a.beginJudging(ctx, session)
 	if !ok {

@@ -142,8 +142,8 @@ func (d *Daemon) carryCourier(session protocol.SessionID, id string, resume *int
 }
 
 func (d *Daemon) courierBridgeHandler(conn *bridge.Conn, incoming bridge.NewChannel) {
-	if !d.life.Go("bridgeCourier", func() {
-		if err := conn.ServeCourier(d.life.Context(), incoming, func(req bridge.CourierRequest, screen courier.Screen) (bridge.CourierHold, error) {
+	d.serveOutpostChannel(conn, incoming, "bridgeCourier", func(ctx context.Context, _ *bridgeSession) {
+		if err := conn.ServeCourier(ctx, incoming, func(req bridge.CourierRequest, screen courier.Screen) (bridge.CourierHold, error) {
 			if err := d.awaitRecovered(); err != nil {
 				return nil, err
 			}
@@ -151,9 +151,7 @@ func (d *Daemon) courierBridgeHandler(conn *bridge.Conn, incoming bridge.NewChan
 		}); err != nil {
 			d.logf("outpost courier: %v", err)
 		}
-	}) {
-		_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
-	}
+	})
 }
 
 func (d *Daemon) handleCourierAck(client *wsClient, msg *protocol.CourierAckMessage) {

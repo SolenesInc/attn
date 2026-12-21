@@ -446,10 +446,10 @@ func (t *linkedTransport) channelEvent(tag byte, channel *linkedChannel, r *link
 			channel.opened <- nil
 		}
 	case eventRejected:
-		_, message := r.Uint8(), r.String()
+		code, message := RejectReason(r.Uint8()), r.String()
 		if channel != nil {
 			delete(t.channels, channel.id)
-			channel.end(&openRejected{Message: message})
+			channel.end(&openRejected{Code: code, Message: message})
 		}
 	case eventData:
 		data := r.Bytes()

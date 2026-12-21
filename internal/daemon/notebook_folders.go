@@ -201,11 +201,11 @@ func (d *Daemon) setHomeNotebookFoldersLocked(folders []notebookFolder) {
 
 const NotebookFoldersRetryTimer stepclock.Name = "notebook-folders-retry"
 
-func (d *Daemon) pushNotebookFolders(conn *bridge.Conn, openStream func()) {
+func (d *Daemon) pushNotebookFolders(ctx context.Context, conn *bridge.Conn, openStream func()) {
 	var sent []protocol.NotebookSyncFolder
 	pushed, failed := false, false
 	backoff := bridge.ReconnectInterval
-	for conn.Context().Err() == nil {
+	for ctx.Err() == nil {
 		changed := d.notebookFoldersChanges()
 		d.notebookSync.mu.Lock()
 		listed := d.notebookSync.folders != nil
@@ -215,31 +215,31 @@ func (d *Daemon) pushNotebookFolders(conn *bridge.Conn, openStream func()) {
 		if listed && (!pushed || failed || !slices.EqualFunc(sent, folders, func(a, b protocol.NotebookSyncFolder) bool {
 			return a.ID == b.ID && a.Epoch == b.Epoch && slices.Equal(a.Profiles, b.Profiles)
 		})) {
-			err := conn.Call(conn.Context(), bridgeCall, protocol.NotebookFoldersMessage{Cmd: protocol.CmdNotebookFolders, Folders: folders}, nil)
+			err := conn.Call(ctx, bridgeCall, protocol.NotebookFoldersMessage{Cmd: protocol.CmdNotebookFolders, Folders: folders}, nil)
 			switch {
 			case err == nil:
-				d.setNotebookFoldersRejection(conn, "")
+				d.setNotebookFoldersRejection(ctx, conn, "")
 				if !pushed {
 					openStream()
 				}
 				sent, pushed, failed, backoff = folders, true, false, bridge.ReconnectInterval
-			case conn.Context().Err() == nil:
+			case ctx.Err() == nil:
 				d.logf("Notebook folders for %s: %v", conn.Peer().Name, err)
 				if rejected := (*bridge.CallRejected)(nil); errors.As(err, &rejected) {
-					d.setNotebookFoldersRejection(conn, rejected.Reason)
+					d.setNotebookFoldersRejection(ctx, conn, rejected.Reason)
 				}
 				failed = true
 				retry = d.clock.NewTimer(NotebookFoldersRetryTimer, backoff)
 				backoff = min(2*backoff, bridge.RefusedRetryInterval)
 			}
 		}
-		if !d.awaitNotebookBridgeWake(conn, changed, retry) {
+		if !d.awaitNotebookBridgeWake(ctx, changed, retry) {
 			return
 		}
 	}
 }
 
-func (d *Daemon) awaitNotebookBridgeWake(conn *bridge.Conn, changed <-chan struct{}, retry stepclock.Timer) bool {
+func (d *Daemon) awaitNotebookBridgeWake(ctx context.Context, changed <-chan struct{}, retry stepclock.Timer) bool {
 	var retried <-chan time.Time
 	if retry != nil {
 		retried = retry.C()
@@ -250,18 +250,16 @@ func (d *Daemon) awaitNotebookBridgeWake(conn *bridge.Conn, changed <-chan struc
 		return true
 	case <-retried:
 		return true
-	case <-conn.Done():
-		return false
-	case <-d.life.Done():
+	case <-ctx.Done():
 		return false
 	}
 }
 
-func (d *Daemon) setNotebookFoldersRejection(conn *bridge.Conn, reason string) {
+func (d *Daemon) setNotebookFoldersRejection(ctx context.Context, conn *bridge.Conn, reason string) {
 	r := &d.notebookSync
 	peer := conn.Peer().DaemonID
 	r.mu.Lock()
-	if conn.Context().Err() != nil || r.rejections[peer] == reason {
+	if ctx.Err() != nil || r.rejections[peer] == reason {
 		r.mu.Unlock()
 		return
 	}

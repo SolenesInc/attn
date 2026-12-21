@@ -3,7 +3,6 @@ package daemon
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/victorarias/attn/internal/bridge"
@@ -12,9 +11,7 @@ import (
 
 const bridgeCall = "call"
 
-var errOutpostBridgeReplaced = errors.New("outpost bridge was replaced")
-
-func (d *Daemon) callBridgeHandler(host string, order *terminalOrder) func(*bridge.Conn, bridge.NewChannel) {
+func (d *Daemon) callBridgeHandler(host string, order *terminalOrder, slot *bridgeSessionSlot) func(*bridge.Conn, bridge.NewChannel) {
 	return func(conn *bridge.Conn, incoming bridge.NewChannel) {
 		var header struct {
 			Cmd string `json:"cmd"`
@@ -33,23 +30,31 @@ func (d *Daemon) callBridgeHandler(host string, order *terminalOrder) func(*brid
 			_ = incoming.Reject(bridge.Prohibited, err.Error())
 			return
 		}
-		execute := func() {
-			bridge.Answer(incoming, func(ctx context.Context, raw []byte) (any, error) {
+		var session *bridgeSession
+		if host != "" {
+			session = slot.Get()
+		} else {
+			session = d.outpostSession(conn)
+		}
+		if !session.Active() {
+			rejectBridgeChannel(incoming, d.life.Ended())
+			return
+		}
+		execute := func(sessionCtx context.Context) {
+			bridge.AnswerContext(sessionCtx, incoming, func(ctx context.Context, raw []byte) (any, error) {
 				full, err := part.decode(raw)
 				if err != nil {
 					return nil, err
 				}
 				if host != "" {
-					if !d.isOutpostConn(host, conn) {
-						return nil, errOutpostBridgeReplaced
+					if !session.Active() {
+						return nil, context.Canceled
 					}
 					row, err := d.machineByID(host)
 					if err != nil {
 						return nil, err
 					}
-					ctx = context.WithValue(ctx, originKey{}, Origin{Host: host, Name: row.Name, bridge: conn})
-				}
-				if host != "" {
+					ctx = context.WithValue(ctx, originKey{}, Origin{Host: host, Name: row.Name, session: session})
 					return Call[any](ctx, d.router(), full)
 				}
 				if err := d.awaitRecovered(); err != nil {
@@ -60,21 +65,21 @@ func (d *Daemon) callBridgeHandler(host string, order *terminalOrder) func(*brid
 		}
 		if msg.Placement().Locator == protocol.LocatorTerminal && !part.readOnly {
 			terminal := protocol.TerminalID(msg.Locate())
-			if !order.queue(terminal, execute) {
+			if !order.queue(terminal, func() { execute(session.Context()) }) {
 				return
 			}
 			if !d.life.Go("bridgeTerminalOrder", func() { order.runQueued(terminal) }) {
 				order.runQueued(terminal)
 			}
-		} else if !d.life.Go("bridgeTerminal", execute) {
-			_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
+		} else if ok, stopping := session.Serve("bridgeTerminal", execute); !ok {
+			rejectBridgeChannel(incoming, stopping)
 		}
 	}
 }
 
 func (d *Daemon) inputBridgeHandler(order *terminalOrder) func(*bridge.Conn, bridge.NewChannel) {
-	return func(_ *bridge.Conn, incoming bridge.NewChannel) {
-		if !d.life.Go("bridgeInput", func() {
+	return func(conn *bridge.Conn, incoming bridge.NewChannel) {
+		d.serveOutpostChannel(conn, incoming, "bridgeInput", func(ctx context.Context, _ *bridgeSession) {
 			bridge.ServeInput(incoming, func(raw json.RawMessage, answer func(error)) {
 				var header struct {
 					Cmd string `json:"cmd"`
@@ -99,7 +104,7 @@ func (d *Daemon) inputBridgeHandler(order *terminalOrder) func(*bridge.Conn, bri
 						answer(err)
 						return
 					}
-					_, err := part.run(context.Background(), msg)
+					_, err := part.run(ctx, msg)
 					answer(err)
 				}) {
 					return
@@ -108,9 +113,7 @@ func (d *Daemon) inputBridgeHandler(order *terminalOrder) func(*bridge.Conn, bri
 					order.runQueued(terminal)
 				}
 			})
-		}) {
-			_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
-		}
+		})
 	}
 }
 
@@ -149,11 +152,4 @@ func (d *Daemon) sendOutpostTheme(ctx context.Context, host string) error {
 	theme := d.currentTerminalTheme()
 	_, err := Call[struct{}](ctx, d.router(), protocol.TerminalThemeMessage{Cmd: protocol.CmdTerminalTheme, Host: host, Foreground: theme.Foreground, Background: theme.Background, Cursor: theme.Cursor, AnsiPalette: theme.ANSIPalette[:]})
 	return err
-}
-
-func (d *Daemon) isOutpostConn(host string, conn *bridge.Conn) bool {
-	d.outposts.mu.Lock()
-	defer d.outposts.mu.Unlock()
-	run := d.outposts.dialers[host]
-	return run != nil && run.conn == conn
 }

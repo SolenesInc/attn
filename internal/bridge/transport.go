@@ -12,6 +12,7 @@ type transport interface {
 }
 
 type openRejected struct {
+	Code    RejectReason
 	Message string
 }
 

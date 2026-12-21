@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"errors"
-	"strings"
 	"sync"
 
 	"github.com/victorarias/attn/internal/bridge"
@@ -90,5 +89,5 @@ func bridgeAnswered(err error) bool {
 	if !errors.As(err, &rejected) {
 		return false
 	}
-	return !strings.Contains(rejected.Reason, errOutpostBridgeReplaced.Error()) && !strings.Contains(rejected.Reason, "daemon is stopping")
+	return !rejected.Transient()
 }

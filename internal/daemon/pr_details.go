@@ -105,12 +105,13 @@ func (d *Daemon) fetchPRDetailsOnConnect() {
 	case <-d.life.Done():
 		return
 	}
-	if !d.enrollmentStatus().IsHome() {
+	homeCtx, ok := d.home.Context()
+	if !ok {
 		return
 	}
 	if !d.launchFetch.begin(time.Now()) {
 		return
 	}
-	askedEveryPR := d.fetchAllPRDetails()
+	askedEveryPR := d.fetchAllPRDetails(homeCtx)
 	d.launchFetch.end(askedEveryPR, time.Now())
 }

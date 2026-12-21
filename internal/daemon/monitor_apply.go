@@ -65,7 +65,7 @@ func (h *monitorHome) apply(view sessionmonitor.View, save bool) (bool, func()) 
 	if h.bridge != nil {
 		r.outpostApplyMu.RLock()
 		defer r.outpostApplyMu.RUnlock()
-		if !d.isOutpostConn(h.host, h.bridge) {
+		if !h.bridge.Active() {
 			return false, nil
 		}
 	}

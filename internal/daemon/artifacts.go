@@ -638,19 +638,16 @@ func (d *Daemon) publishArtifactOnHome(ctx context.Context, p artifactPublish, b
 	return result, json.NewDecoder(answer.Body).Decode(&result)
 }
 
-func (d *Daemon) artifactBridgeHandler(machine string) func(*bridge.Conn, bridge.NewChannel) {
-	return func(conn *bridge.Conn, incoming bridge.NewChannel) {
-		if !d.life.Go("artifactRelay", func() { d.serveArtifactChannel(machine, conn, incoming) }) {
-			_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
+func (d *Daemon) artifactBridgeHandler(slot *bridgeSessionSlot) func(*bridge.Conn, bridge.NewChannel) {
+	return func(_ *bridge.Conn, incoming bridge.NewChannel) {
+		session := slot.Get()
+		if ok, stopping := session.Serve("artifactRelay", func(ctx context.Context) { d.serveArtifactChannel(ctx, incoming) }); !ok {
+			rejectBridgeChannel(incoming, stopping)
 		}
 	}
 }
 
-func (d *Daemon) serveArtifactChannel(machine string, conn *bridge.Conn, incoming bridge.NewChannel) {
-	if !d.isOutpostConn(machine, conn) {
-		_ = incoming.Reject(bridge.Prohibited, "outpost bridge was replaced")
-		return
-	}
+func (d *Daemon) serveArtifactChannel(ctx context.Context, incoming bridge.NewChannel) {
 	served, relay, err := socketPair()
 	if err != nil {
 		_ = incoming.Reject(bridge.ResourceShortage, err.Error())
@@ -664,7 +661,7 @@ func (d *Daemon) serveArtifactChannel(machine string, conn *bridge.Conn, incomin
 	}
 	defer channel.Close()
 	goTransport(func() { bridge.DiscardRequests(requests) })
-	stop := context.AfterFunc(conn.Context(), func() { _ = relay.Close() })
+	stop := context.AfterFunc(ctx, func() { _ = relay.Close() })
 	defer stop()
 	received := make(chan struct{})
 	goTransport(func() {

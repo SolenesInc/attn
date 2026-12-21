@@ -118,7 +118,12 @@ func (d *Daemon) startBroutLoad(force bool) {
 		d.finishBroutLoad(gen, broutKeychainFetch{})
 		return
 	}
-	waitCtx, cancel := context.WithCancel(d.life.Context())
+	homeCtx, ok := d.home.Context()
+	if !ok {
+		l.mu.Unlock()
+		return
+	}
+	waitCtx, cancel := context.WithCancel(homeCtx)
 	l.cancel = cancel
 	l.loading = true
 	if force {
@@ -447,13 +452,10 @@ func (d *Daemon) forwardBrout(w http.ResponseWriter, r *http.Request) {
 	relayAnswer(w, answer)
 }
 
-func (d *Daemon) broutBridgeHandler(host string) func(*bridge.Conn, bridge.NewChannel) {
-	return func(conn *bridge.Conn, incoming bridge.NewChannel) {
-		if !d.life.Go("broutStream", func() {
-			if !d.isOutpostConn(host, conn) {
-				_ = incoming.Reject(bridge.Prohibited, "outpost bridge was replaced")
-				return
-			}
+func (d *Daemon) broutBridgeHandler(_ string, slot *bridgeSessionSlot) func(*bridge.Conn, bridge.NewChannel) {
+	return func(_ *bridge.Conn, incoming bridge.NewChannel) {
+		session := slot.Get()
+		if ok, stopping := session.Serve("broutStream", func(ctx context.Context) {
 			server, relay, err := socketPair()
 			if err != nil {
 				_ = incoming.Reject(bridge.ResourceShortage, err.Error())
@@ -467,9 +469,9 @@ func (d *Daemon) broutBridgeHandler(host string) func(*bridge.Conn, bridge.NewCh
 			}
 			goTransport(func() { bridge.DiscardRequests(requests) })
 			d.serveBrout(server, http.HandlerFunc(d.answerBrout))
-			splice(conn.Context(), relay, channel)
-		}) {
-			_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
+			splice(ctx, relay, channel)
+		}); !ok {
+			rejectBridgeChannel(incoming, stopping)
 		}
 	}
 }

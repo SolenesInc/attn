@@ -82,35 +82,31 @@ func (d *Daemon) outpostCopyHandlers() bridge.Handlers {
 	order := &terminalOrder{}
 	return bridge.Handlers{
 		notebookChannel: func(conn *bridge.Conn, incoming bridge.NewChannel) {
-			if !d.life.Go("notebookStream", func() {
+			d.serveOutpostChannel(conn, incoming, "notebookStream", func(ctx context.Context, session *bridgeSession) {
 				d.configureNotebookSync()
-				d.startNotebookSyncReports(conn)
-				d.serveNotebookSync(conn, incoming)
-			}) {
-				_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
-			}
+				d.startNotebookSyncReports(session)
+				d.serveNotebookSync(ctx, conn, incoming)
+			})
 		},
-		bridgeCall:          d.callBridgeHandler("", order),
+		bridgeCall:          d.callBridgeHandler("", order, nil),
 		bridge.InputChannel: d.inputBridgeHandler(order),
 		bridgeCallRecovery: func(conn *bridge.Conn, incoming bridge.NewChannel) {
-			if !d.life.Go("reportOutpostMachine", func() {
-				bridge.Answer(incoming, func(_ context.Context, _ []byte) (any, error) {
+			d.serveOutpostChannel(conn, incoming, "reportOutpostMachine", func(ctx context.Context, _ *bridgeSession) {
+				bridge.AnswerContext(ctx, incoming, func(_ context.Context, _ []byte) (any, error) {
 					if err := d.awaitRecovered(); err != nil {
 						return nil, err
 					}
 					return d.outpostMachineReport(), nil
 				})
-			}) {
-				_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
-			}
+			})
 		},
 		bridge.AttachChannel: func(conn *bridge.Conn, incoming bridge.NewChannel) {
-			if !d.life.Go("bridgeAttach", func() {
-				if err := conn.ServeAttach(d.life.Context(), incoming, func(req bridge.AttachRequest) (ptybackend.AttachInfo, ptybackend.Stream, error) {
+			d.serveOutpostChannel(conn, incoming, "bridgeAttach", func(ctx context.Context, _ *bridgeSession) {
+				if err := conn.ServeAttach(ctx, incoming, func(req bridge.AttachRequest) (ptybackend.AttachInfo, ptybackend.Stream, error) {
 					if err := d.awaitRecovered(); err != nil {
 						return ptybackend.AttachInfo{}, nil, err
 					}
-					info, stream, err := d.ptyBackend.Attach(d.life.Context(), req.Terminal, req.Subscriber, req.Options)
+					info, stream, err := d.ptyBackend.Attach(ctx, req.Terminal, req.Subscriber, req.Options)
 					if err != nil {
 						return info, nil, err
 					}
@@ -118,19 +114,15 @@ func (d *Daemon) outpostCopyHandlers() bridge.Handlers {
 				}); err != nil {
 					d.logf("outpost attach: %v", err)
 				}
-			}) {
-				_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
-			}
+			})
 		},
 		bridge.CourierChannel: d.courierBridgeHandler,
 		bridgeCallCopy: func(home *bridge.Conn, incoming bridge.NewChannel) {
-			if !d.life.Go("applyCopy", func() {
-				bridge.Answer(incoming, func(_ context.Context, request []byte) (any, error) {
-					return d.applyCopyCall(home.Context(), home.Peer().HomeID, request)
+			d.serveOutpostChannel(home, incoming, "applyCopy", func(ctx context.Context, _ *bridgeSession) {
+				bridge.AnswerContext(ctx, incoming, func(callCtx context.Context, request []byte) (any, error) {
+					return d.applyCopyCall(callCtx, home.Peer().HomeID, request)
 				})
-			}) {
-				_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
-			}
+			})
 		},
 	}
 }
@@ -217,7 +209,6 @@ func (d *Daemon) refreshEnrollment(configureBrout bool) error {
 	}
 	before := d.settingValues()
 	d.outpost.mu.Lock()
-	wasOutpost := d.outpost.enrollment.IsOutpost()
 	status, err := enrollment.Load(d.dataRoot)
 	if err == nil && status.IsHome() && status.MachineID != d.store.MachineID() {
 		status, err = enrollment.RecordMachineID(d.dataRoot, d.store.MachineID())
@@ -239,21 +230,13 @@ func (d *Daemon) refreshEnrollment(configureBrout bool) error {
 	}
 	d.configureHomeDial()
 	home := status.CopiedFrom()
-	if conn := d.homeBridge(); conn != nil && (home == "" || conn.Peer().HomeID != home) {
-		_ = conn.Close()
+	if session := d.homeBridgeSession(); session != nil && (home == "" || session.Conn().Peer().HomeID != home) {
+		session.Close()
 	}
 	if err := d.store.DropCopyNotFrom(home); err != nil {
 		return err
 	}
 	d.refreshChangedSettings(before)
-	if wasOutpost && status.IsHome() {
-		d.configureOutposts()
-	}
-	d.configurePhoneAccess()
-	if configureBrout {
-		d.reloadBrout()
-	}
-	d.refreshJobQueueRole()
 	d.pruneRuntimesWithoutSession(d.life.Context())
 	for profile, agent := range released {
 		d.life.Go("linkReleasedAfterEnrollment", func() { d.released(agent, profile) })
@@ -261,21 +244,23 @@ func (d *Daemon) refreshEnrollment(configureBrout bool) error {
 	if err := d.dropNotebookSyncFromOtherHome(d.notebookHome(status)); err != nil {
 		return err
 	}
-	d.configureNotebookSync()
+	d.home.ApplyEnrollment(d, homeReconcile{configureBrout: configureBrout, configureNotebookSync: true})
 	return nil
 }
 
-func (d *Daemon) homeBridge() *bridge.Conn {
+func (d *Daemon) homeBridgeSession() *bridgeSession {
 	r := &d.outpost
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.listener == nil || r.listener.conn == nil {
+	if r.listener == nil || !r.listener.session.Active() {
 		return nil
 	}
-	select {
-	case <-r.listener.conn.Done():
-		return nil
-	default:
-		return r.listener.conn
+	return r.listener.session
+}
+
+func (d *Daemon) homeBridge() *bridge.Conn {
+	if session := d.homeBridgeSession(); session != nil {
+		return session.Conn()
 	}
+	return nil
 }

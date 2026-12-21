@@ -73,9 +73,13 @@ func (d *Daemon) startCloudLink() {
 		d.logf("cloudlink: %s", d.phones.whyUnlinked)
 		return
 	}
+	homeCtx, ok := d.home.Context()
+	if !ok {
+		return
+	}
 	d.phones.whyUnlinked = ""
 	link := cloudlink.New(cloudlink.Config{CloudURL: cloudURL(), HomeName: homeDisplayName(), Identity: identity, Home: phoneHome{d}, PairingLifetime: pairingLifetime()})
-	ctx, cancel := context.WithCancel(d.life.Context())
+	ctx, cancel := context.WithCancel(homeCtx)
 	done := make(chan struct{})
 	pushes := newPhonePushes(d, link)
 	if !d.life.Go("cloudLink", func() {

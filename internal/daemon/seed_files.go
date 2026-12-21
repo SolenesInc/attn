@@ -409,11 +409,11 @@ func (d *Daemon) carrySeedFile(ctx context.Context, msg *protocol.SeedFileTransf
 		return nil, fmt.Errorf("session %s does not run on %s", *msg.SourceSessionID, origin.Name)
 	}
 	if host := protocol.Deref(msg.Host); !remote && host != "" && host != d.store.MachineID() {
-		conn, name, err := d.outpostConn(host)
+		session, name, err := d.outpostSessionFor(host)
 		if err != nil {
 			return nil, err
 		}
-		origin, remote = Origin{Host: host, Name: name, bridge: conn}, true
+		origin, remote = Origin{Host: host, Name: name, session: session}, true
 	}
 	here := protocol.SeedFileTransferHereMessage{Cmd: protocol.CmdSeedFileTransferHere, Transfer: *msg, HeldHash: heldHash}
 	if remote {

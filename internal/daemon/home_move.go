@@ -58,9 +58,6 @@ type homeMoveRuntime struct {
 	targetMu sync.Mutex
 	mu       sync.Mutex
 	inFlight bool
-	held     bool
-	lift     func()
-	yielded  bool
 	checking *protocol.HomeMove
 	run      *homeMoveRun
 	wrapUp   *moveWrapUp
@@ -114,7 +111,7 @@ type homeMovePlan struct {
 var exitForMove = func() { _ = syscall.Kill(os.Getpid(), syscall.SIGTERM) }
 
 func (d *Daemon) runsHomeRole() bool {
-	return d.enrollmentStatus().IsHome() && d.homeMoveIdle() == ""
+	return d.home.Active()
 }
 
 type homeMoveRun struct {
@@ -124,64 +121,23 @@ type homeMoveRun struct {
 }
 
 func (d *Daemon) homeMoveIdle() string {
-	d.homeMove.mu.Lock()
-	defer d.homeMove.mu.Unlock()
-	switch {
-	case d.homeMove.held:
-		return "this home is moving to another machine and holds everything until the move ends"
-	case d.homeMove.yielded:
-		return "this home rolled a move back and waits until the machine it moved to is its outpost again; roll the move back again to stop waiting"
-	}
-	return ""
+	return d.home.IdleReason()
 }
 
 func (d *Daemon) homeMoveHeld() bool {
-	d.homeMove.mu.Lock()
-	defer d.homeMove.mu.Unlock()
-	return d.homeMove.held
+	return d.home.Held()
 }
 
 func (d *Daemon) holdForMove(id string) {
-	d.homeMove.mu.Lock()
-	if d.homeMove.held {
-		d.homeMove.mu.Unlock()
-		return
-	}
-	d.homeMove.held = true
-	d.homeMove.mu.Unlock()
-	d.configurePhoneAccess()
-	d.reloadBrout()
-	began := time.Now()
-	_ = d.worktreeMaintenance.ProtectFromAutomaticCleanup(d.life.Context(), func(foregroundCleanupProtection) error {
-		d.settleJobQueueRole()
-		return nil
-	})
-	d.logf("home move %s: home jobs ended after %s", id, time.Since(began).Round(time.Millisecond))
-	d.keepConversations(time.Now())
-	d.homeMove.mu.Lock()
-	d.homeMove.lift = d.store.Fence()
-	d.homeMove.mu.Unlock()
+	d.home.Hold(d, id)
 }
 
 func (d *Daemon) fenceHeldHome() {
-	d.homeMove.mu.Lock()
-	defer d.homeMove.mu.Unlock()
-	if d.homeMove.held && d.homeMove.lift == nil {
-		d.homeMove.lift = d.store.Fence()
-	}
+	d.home.Fence(d.store)
 }
 
 func (d *Daemon) releaseMoveHold() {
-	d.homeMove.mu.Lock()
-	lift := d.homeMove.lift
-	d.homeMove.held, d.homeMove.lift = false, nil
-	d.homeMove.mu.Unlock()
-	if lift != nil {
-		lift()
-	}
-	d.configurePhoneAccess()
-	d.reloadBrout()
-	d.refreshJobQueueRole()
+	d.home.Resume(d)
 }
 
 func (d *Daemon) settleHomeMoveAtStart() error {
@@ -278,9 +234,7 @@ func (d *Daemon) resumeHomeMoveAtStart() {
 		}
 	case record.Side == homemove.SideFrom && record.Step == homemove.StepRolledBack && !record.TargetReturned:
 		d.logf("home move %s: rolled back; running no home role until %s is an outpost again", record.ID, record.To.Name)
-		d.homeMove.mu.Lock()
-		d.homeMove.yielded = true
-		d.homeMove.mu.Unlock()
+		d.home.StartYielded()
 	case record.Side == homemove.SideFrom && record.Step == homemove.StepStaged:
 		record.Step = homemove.StepAborted
 		if err := homemove.Write(d.dataRoot, record); err != nil {
@@ -288,9 +242,7 @@ func (d *Daemon) resumeHomeMoveAtStart() {
 		}
 	case record.Side == homemove.SideFrom && record.Step == homemove.StepCommitting:
 		d.logf("home move %s: committing to %s; holding until attn home move or attn home rollback", record.ID, record.To.Name)
-		d.homeMove.mu.Lock()
-		d.homeMove.held = true
-		d.homeMove.mu.Unlock()
+		d.home.StartHeld()
 	}
 }
 
@@ -435,11 +387,10 @@ func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMess
 	if !status.IsHome() {
 		return protocol.HomeMove{}, false, protocol.Refuse(protocol.RefusalWrongState, "this machine is an outpost of home %s; run {attn home move} on the machine that is the home", status.HomeID)
 	}
-	d.homeMove.mu.Lock()
-	if d.homeMove.yielded {
-		d.homeMove.mu.Unlock()
-		return protocol.HomeMove{}, false, protocol.Refuse(protocol.RefusalWrongState, "this home rolled a move back and waits until the machine it moved to is its outpost again; roll the move back again to stop waiting")
+	if d.home.Yielded() {
+		return protocol.HomeMove{}, false, protocol.Refuse(protocol.RefusalWrongState, homeYieldedReason)
 	}
+	d.homeMove.mu.Lock()
 	checkOnly := protocol.Deref(msg.Check)
 	if !checkOnly {
 		if d.homeMove.inFlight {
@@ -1096,11 +1047,11 @@ func (w countedWriter) Write(p []byte) (int, error) {
 func (d *Daemon) homeMoveHandlers() map[string]func(*bridge.Conn, bridge.NewChannel) {
 	answer := func(name string, handle func(context.Context, *bridge.Conn, []byte) (any, error)) func(*bridge.Conn, bridge.NewChannel) {
 		return func(conn *bridge.Conn, incoming bridge.NewChannel) {
-			if !d.life.Go(name, func() {
-				bridge.Answer(incoming, func(ctx context.Context, request []byte) (any, error) { return handle(ctx, conn, request) })
-			}) {
-				_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
-			}
+			d.serveOutpostChannel(conn, incoming, name, func(ctx context.Context, _ *bridgeSession) {
+				bridge.AnswerContext(ctx, incoming, func(callCtx context.Context, request []byte) (any, error) {
+					return handle(callCtx, conn, request)
+				})
+			})
 		}
 	}
 	return map[string]func(*bridge.Conn, bridge.NewChannel){
@@ -1112,9 +1063,9 @@ func (d *Daemon) homeMoveHandlers() map[string]func(*bridge.Conn, bridge.NewChan
 			return d.answerHomeMoveCheck(ctx, request), nil
 		}),
 		homeMoveStageChannel: func(conn *bridge.Conn, incoming bridge.NewChannel) {
-			if !d.life.Go("homeMoveStage", func() { d.receiveHomeMoveStage(conn, incoming) }) {
-				_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
-			}
+			d.serveOutpostChannel(conn, incoming, "homeMoveStage", func(ctx context.Context, _ *bridgeSession) {
+				d.receiveHomeMoveStage(ctx, conn, incoming)
+			})
 		},
 		homeMoveCommitChannel: answer("homeMoveCommit", func(_ context.Context, conn *bridge.Conn, raw []byte) (any, error) {
 			var request homeMoveRequest
@@ -1235,12 +1186,12 @@ func (d *Daemon) lingerCheck(ctx context.Context) protocol.HomeMoveCheck {
 	return check("linger", nil)
 }
 
-func (d *Daemon) receiveHomeMoveStage(conn *bridge.Conn, incoming bridge.NewChannel) {
+func (d *Daemon) receiveHomeMoveStage(ctx context.Context, conn *bridge.Conn, incoming bridge.NewChannel) {
 	channel, requests, err := incoming.Accept()
 	if err != nil {
 		return
 	}
-	stream := conn.Bulk(d.life.Context(), channel, requests)
+	stream := conn.Bulk(ctx, channel, requests)
 	defer stream.Close()
 	var stage homeMoveStage
 	reader := bufio.NewReader(stream)
@@ -1596,10 +1547,7 @@ func (d *Daemon) finishMoveOnBridge(home string) {
 }
 
 func (d *Daemon) homeReturned(outpostID string) {
-	d.homeMove.mu.Lock()
-	yielded := d.homeMove.yielded
-	d.homeMove.mu.Unlock()
-	if !yielded {
+	if !d.home.Yielded() {
 		return
 	}
 	record, found, err := homemove.Latest(d.dataRoot)
@@ -1617,12 +1565,7 @@ func (d *Daemon) homeReturned(outpostID string) {
 }
 
 func (d *Daemon) endHomeYield() {
-	d.homeMove.mu.Lock()
-	d.homeMove.yielded = false
-	d.homeMove.mu.Unlock()
-	d.configurePhoneAccess()
-	d.reloadBrout()
-	d.refreshJobQueueRole()
+	d.home.Resume(d)
 }
 
 func (d *Daemon) analyticsStreamAtHome() string {

@@ -40,6 +40,7 @@ type reverseHeader struct {
 
 type reverseArrival struct {
 	conn     *bridge.Conn
+	slot     *bridgeSessionSlot
 	seen     *bridge.Pin
 	err      error
 	recorded chan struct{}
@@ -87,6 +88,7 @@ func (d *Daemon) acceptReverseBridge(raw net.Conn) {
 	var row store.Machine
 	var joined bridge.Handlers
 	known := false
+	slot := &bridgeSessionSlot{}
 	recorded := make(chan struct{})
 	conn, seen, err := bridge.Dial(d.life.Context(), bridge.DialConfig{Conn: raw, Self: d.bridgeIdentity(), SSH: header.Transport == "", HandlersAfter: recorded, Claimed: d.pinnedHostKey(header.DaemonID), Recognize: func(hostKey string) (bridge.Recognized, *bridge.Refusal) {
 		found, refusal := d.recognizeReverseMachine(hostKey, header.Join)
@@ -95,13 +97,13 @@ func (d *Daemon) acceptReverseBridge(raw net.Conn) {
 			return bridge.Recognized{}, refusal
 		case found != nil:
 			row, known = *found, true
-			return bridge.Recognized{Pin: &bridge.Pin{HostKey: row.HostKey, DaemonID: row.DaemonID}, MachineID: row.ID, Handlers: d.homeHandlers(row.ID)}, nil
+			return bridge.Recognized{Pin: &bridge.Pin{HostKey: row.HostKey, DaemonID: row.DaemonID}, MachineID: row.ID, Handlers: d.homeHandlers(row.ID, slot)}, nil
 		default:
-			joined = d.joiningHomeHandlers()
+			joined = d.joiningHomeHandlers(slot)
 			return bridge.Recognized{Handlers: joined}, nil
 		}
 	}})
-	arrival := reverseArrival{conn: conn, seen: seen, err: err, recorded: recorded}
+	arrival := reverseArrival{conn: conn, slot: slot, seen: seen, err: err, recorded: recorded}
 	if peer, joining := joiningPeer(conn, err); !known && joined != nil && seen != nil && joining {
 		row, err = d.addReverseMachine(cmp.Or(peer.MachineID, uuid.NewString()), header.Join, *seen)
 		known = err == nil
@@ -114,15 +116,15 @@ func (d *Daemon) acceptReverseBridge(raw net.Conn) {
 	d.deliverReverseArrival(row.ID, arrival)
 }
 
-func (d *Daemon) joiningHomeHandlers() bridge.Handlers {
+func (d *Daemon) joiningHomeHandlers(slot *bridgeSessionSlot) bridge.Handlers {
 	var once sync.Once
 	var handlers bridge.Handlers
 	forPeer := func(conn *bridge.Conn) bridge.Handlers {
-		once.Do(func() { handlers = d.homeHandlers(conn.Peer().MachineID) })
+		once.Do(func() { handlers = d.homeHandlers(conn.Peer().MachineID, slot) })
 		return handlers
 	}
 	joined := bridge.Handlers{}
-	for kind := range d.homeHandlers("") {
+	for kind := range d.homeHandlers("", slot) {
 		joined[kind] = func(conn *bridge.Conn, incoming bridge.NewChannel) { forPeer(conn)[kind](conn, incoming) }
 	}
 	return joined
@@ -245,13 +247,14 @@ func (d *Daemon) deliverReverseArrival(id string, arrival reverseArrival) {
 	}
 	r.mu.Lock()
 	arrivals := r.arrivalsLocked(id)
-	var current *bridge.Conn
+	var current *bridgeSession
 	if run := r.dialers[id]; run != nil {
-		current = run.conn
+		current = run.session
 	}
 	r.mu.Unlock()
 	if current != nil {
-		_ = current.Close()
+		current.Cancel()
+		_ = current.Conn().Close()
 	}
 	for {
 		select {
@@ -294,7 +297,7 @@ func (d *Daemon) awaitReverseOutpost(ctx context.Context, row store.Machine, run
 			return
 		case arrival := <-arrivals:
 			pin := &bridge.Pin{HostKey: row.HostKey, DaemonID: row.DaemonID}
-			if _, _, stop := d.outpostDialed(ctx, &row, run, nil, pin, arrival.conn, arrival.seen, arrival.err, arrival.recorded); stop {
+			if _, _, stop := d.outpostDialed(ctx, &row, run, nil, pin, arrival.conn, arrival.slot, arrival.seen, arrival.err, arrival.recorded); stop {
 				return
 			}
 		}

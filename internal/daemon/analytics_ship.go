@@ -109,7 +109,7 @@ func (d *Daemon) analyticsSharing() bool {
 
 func (d *Daemon) queueAnalyticsShip() {
 	queue := d.jobQueueRef()
-	if queue == nil || !d.analyticsSharing() || !d.enrollmentStatus().IsHome() {
+	if queue == nil || !d.analyticsSharing() || !d.home.Active() {
 		return
 	}
 	if _, err := queue.Enqueue(analyticsShipKind, jobs.EnqueueOptions{UniqueKey: jobs.CronKey, RunNow: true}); err != nil {

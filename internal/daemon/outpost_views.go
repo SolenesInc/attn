@@ -26,8 +26,14 @@ func (d *Daemon) copiedSession(id protocol.SessionID) bool {
 	return copied || d.store.SessionRuntimeRecords(id).HomeID != ""
 }
 
-func (d *Daemon) homeHandlers(host string) bridge.Handlers {
-	return bridge.Handlers{bridgeCall: d.callBridgeHandler(host, &terminalOrder{}), bridgeForward: d.forwardBridgeHandler(host), appRelayChannel: d.appRelayHandler(host), bridgeBrout: d.broutBridgeHandler(host), artifactChannel: d.artifactBridgeHandler(host)}
+func (d *Daemon) homeHandlers(host string, slot *bridgeSessionSlot) bridge.Handlers {
+	return bridge.Handlers{
+		bridgeCall:      d.callBridgeHandler(host, &terminalOrder{}, slot),
+		bridgeForward:   d.forwardBridgeHandler(host, slot),
+		appRelayChannel: d.appRelayHandler(host, slot),
+		bridgeBrout:     d.broutBridgeHandler(host, slot),
+		artifactChannel: d.artifactBridgeHandler(slot),
+	}
 }
 
 func (d *Daemon) applyMonitorView(ctx context.Context, msg protocol.ApplyMonitorViewMessage) (protocol.ApplyMonitorViewResult, error) {
@@ -42,7 +48,7 @@ func (d *Daemon) applyMonitorView(ctx context.Context, msg protocol.ApplyMonitor
 	if view.Epoch.V != msg.Epoch {
 		return protocol.ApplyMonitorViewResult{}, fmt.Errorf("monitor epoch differs from its view")
 	}
-	if !d.applyHomeView(msg.SessionID, view, origin.Host, origin.bridge) {
+	if !d.applyHomeView(msg.SessionID, view, origin.Host, origin.session) {
 		return protocol.ApplyMonitorViewResult{}, fmt.Errorf("monitor view was not applied")
 	}
 	proposed := view.PendingConversation.V
@@ -155,7 +161,7 @@ func (d *Daemon) storedMonitorView(id protocol.SessionID) sessionmonitor.View {
 	}
 }
 
-func (d *Daemon) applyHomeView(id protocol.SessionID, view sessionmonitor.View, host string, conn *bridge.Conn) bool {
+func (d *Daemon) applyHomeView(id protocol.SessionID, view sessionmonitor.View, host string, session *bridgeSession) bool {
 	r := d.monitors()
 	if d.store.Get(id) == nil {
 		return true
@@ -172,7 +178,7 @@ func (d *Daemon) applyHomeView(id protocol.SessionID, view sessionmonitor.View, 
 		}
 		r.mu.Unlock()
 	}
-	h := &monitorHome{daemon: d, bridge: conn, host: host}
+	h := &monitorHome{daemon: d, bridge: session, host: host}
 	h.session.Store(id)
 	applied, after := h.apply(view, true)
 	if after != nil {

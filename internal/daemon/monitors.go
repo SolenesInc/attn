@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/victorarias/attn/internal/bridge"
 	attngit "github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -432,7 +431,7 @@ func (h monitorHost) ReadScreen(ctx context.Context, terminal harness.TerminalID
 }
 
 type monitorHome struct {
-	bridge  *bridge.Conn
+	bridge  *bridgeSession
 	host    string
 	daemon  *Daemon
 	monitor *sessionmonitor.Monitor

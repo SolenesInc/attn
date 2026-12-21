@@ -58,7 +58,7 @@ func (t *sshTransport) OpenChannel(kind string, payload []byte) (Channel, <-chan
 	channel, requests, err := t.conn.OpenChannel(kind, payload)
 	var rejected *ssh.OpenChannelError
 	if errors.As(err, &rejected) {
-		return nil, nil, &openRejected{Message: rejected.Message}
+		return nil, nil, &openRejected{Code: rejectReasonFromSSH(rejected.Reason), Message: rejected.Message}
 	}
 	if err != nil {
 		return nil, nil, err
@@ -123,5 +123,18 @@ func sshRejectReason(reason RejectReason) ssh.RejectionReason {
 		return ssh.ConnectionFailed
 	default:
 		return ssh.Prohibited
+	}
+}
+
+func rejectReasonFromSSH(reason ssh.RejectionReason) RejectReason {
+	switch reason {
+	case ssh.ResourceShortage:
+		return ResourceShortage
+	case ssh.UnknownChannelType:
+		return UnknownChannelType
+	case ssh.ConnectionFailed:
+		return ConnectionFailed
+	default:
+		return Prohibited
 	}
 }

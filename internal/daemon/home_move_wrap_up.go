@@ -30,8 +30,9 @@ func (w *moveWrapUp) stop() { w.cancel.Do(func() { close(w.cancelled) }) }
 
 func (d *Daemon) moveHoldsAgents() string {
 	d.homeMove.mu.Lock()
-	defer d.homeMove.mu.Unlock()
-	if d.homeMove.wrapUp != nil || d.homeMove.held {
+	wrapping := d.homeMove.wrapUp != nil
+	d.homeMove.mu.Unlock()
+	if wrapping || d.home.Held() {
 		return "the home is moving to another machine, and nothing starts until the move ends"
 	}
 	return ""

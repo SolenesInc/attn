@@ -314,8 +314,31 @@ func TestOnlyTheHomeConnectsToTheCloud(t *testing.T) {
 	home.Vars = append(home.Vars, "ATTN_CLOUD_URL="+homeCloud.HomeURL)
 	outpost.Vars = append(outpost.Vars, "ATTN_CLOUD_URL="+outpostCloud.HomeURL)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	pair.Start()
+
+	outpost.Start()
 	outpostApp := outpost.App()
+	setPhoneAccess(t, outpostApp, true)
+	testworld.Await(outpostApp, protocol.EventPhonesUpdated, linkConnected)
+
+	mark := outpostApp.EventCount()
+	home.Start()
+	pair.Connect()
+	dropped := testworld.AwaitSince(outpostApp, mark, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
+		return m.Link.State == protocol.PhoneLinkStateOff && (m.Link.Error == nil || strings.Contains(*m.Link.Error, "this daemon is an outpost"))
+	})
+	if dropped.Link.State != protocol.PhoneLinkStateOff {
+		t.Fatalf("former home kept its phone link after enrolling as an outpost: %+v", dropped.Link)
+	}
+	if open := outpostCloud.Open(); open != 0 {
+		t.Fatalf("the outpost kept %d connections to the Cloud after enrolling", open)
+	}
+	for drained := false; !drained; {
+		select {
+		case <-outpostCloud.Dials():
+		default:
+			drained = true
+		}
+	}
 
 	setPhoneAccess(t, pair.App, true)
 	testworld.Await(pair.App, protocol.EventPhonesUpdated, linkConnected)

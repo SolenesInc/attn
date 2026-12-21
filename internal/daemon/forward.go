@@ -118,16 +118,13 @@ func (r *Router) Forward(ctx context.Context, frame []byte, caller forwardReques
 	}
 }
 
-func (d *Daemon) forwardBridgeHandler(host string) func(*bridge.Conn, bridge.NewChannel) {
-	return func(conn *bridge.Conn, incoming bridge.NewChannel) {
-		if !d.life.Go("forwardConnection", func() {
+func (d *Daemon) forwardBridgeHandler(host string, slot *bridgeSessionSlot) func(*bridge.Conn, bridge.NewChannel) {
+	return func(_ *bridge.Conn, incoming bridge.NewChannel) {
+		session := slot.Get()
+		if ok, stopping := session.Serve("forwardConnection", func(sessionCtx context.Context) {
 			var request forwardRequest
 			if err := json.Unmarshal(incoming.ExtraData(), &request); err != nil {
 				_ = incoming.Reject(bridge.Prohibited, err.Error())
-				return
-			}
-			if !d.isOutpostConn(host, conn) {
-				_ = incoming.Reject(bridge.Prohibited, "outpost bridge was replaced")
 				return
 			}
 			row, err := d.machineByID(host)
@@ -147,7 +144,7 @@ func (d *Daemon) forwardBridgeHandler(host string) func(*bridge.Conn, bridge.New
 				return
 			}
 			defer channel.Close()
-			ctx, end := context.WithCancelCause(d.life.Context())
+			ctx, end := context.WithCancelCause(sessionCtx)
 			defer end(nil)
 			goTransport(func() {
 				for request := range requests {
@@ -159,7 +156,7 @@ func (d *Daemon) forwardBridgeHandler(host string) func(*bridge.Conn, bridge.New
 					}
 				}
 			})
-			stop := context.AfterFunc(conn.Context(), func() { _ = relay.Close() })
+			stop := context.AfterFunc(sessionCtx, func() { _ = relay.Close() })
 			defer stop()
 			inputEnded := make(chan struct{})
 			goTransport(func() {
@@ -172,18 +169,18 @@ func (d *Daemon) forwardBridgeHandler(host string) func(*bridge.Conn, bridge.New
 				defer close(outputEnded)
 				_, _ = io.Copy(channel, relay)
 			})
-			ctx = context.WithValue(ctx, originKey{}, Origin{Host: host, Name: row.Name, Caller: request.Caller, CallerProfile: request.CallerProfile, bridge: conn})
+			ctx = context.WithValue(ctx, originKey{}, Origin{Host: host, Name: row.Name, Caller: request.Caller, CallerProfile: request.CallerProfile, session: session})
 			d.handleConnectionContext(ctx, server)
 			<-outputEnded
-			if conn.Context().Err() == nil {
+			if sessionCtx.Err() == nil {
 				_, _ = channel.SendRequest(forwardComplete, true, nil)
 			}
 			_ = channel.CloseWrite()
 			_ = channel.Close()
 			_ = relay.Close()
 			<-inputEnded
-		}) {
-			_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
+		}); !ok {
+			rejectBridgeChannel(incoming, stopping)
 		}
 	}
 }

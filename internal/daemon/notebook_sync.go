@@ -145,7 +145,7 @@ type notebookSyncRuntime struct {
 	run            *notebookSyncRun
 	error          string
 	changed        chan struct{}
-	reporting      *bridge.Conn
+	reporting      *bridgeSession
 	homeVerdict    protocol.OutpostNotebook
 	settingState   string
 	settingError   string
@@ -1067,7 +1067,7 @@ func (d *Daemon) queueNotebookProgress() {
 
 func (d *Daemon) receiveNotebookSyncReport(ctx context.Context, msg protocol.NotebookSyncReportMessage) (struct{}, error) {
 	origin, remote := OriginOf(ctx)
-	if !remote || !d.isOutpostConn(origin.Host, origin.bridge) {
+	if !remote || !origin.session.Active() || ctx.Err() != nil {
 		return struct{}{}, errors.New("notebook report requires the current outpost bridge")
 	}
 	var report notebookSyncReport
@@ -1088,9 +1088,9 @@ func (d *Daemon) receiveNotebookSyncReport(ctx context.Context, msg protocol.Not
 	return struct{}{}, nil
 }
 
-func (d *Daemon) pushNotebookVerdicts(run *outpostDial, conn *bridge.Conn) {
+func (d *Daemon) pushNotebookVerdicts(ctx context.Context, run *outpostDial, conn *bridge.Conn) {
 	var sent *protocol.OutpostNotebook
-	for conn.Context().Err() == nil {
+	for ctx.Err() == nil {
 		r := &d.outposts
 		r.mu.Lock()
 		if r.changed == nil {
@@ -1099,15 +1099,15 @@ func (d *Daemon) pushNotebookVerdicts(run *outpostDial, conn *bridge.Conn) {
 		changed, verdict := r.changed, run.notebook
 		r.mu.Unlock()
 		if verdict != nil && (sent == nil || sent.State != verdict.State || protocol.Deref(sent.Error) != protocol.Deref(verdict.Error)) {
-			err := conn.Call(conn.Context(), bridgeCall, protocol.NotebookSyncVerdictMessage{Cmd: protocol.CmdNotebookSyncVerdict, Notebook: *verdict}, nil)
+			err := conn.Call(ctx, bridgeCall, protocol.NotebookSyncVerdictMessage{Cmd: protocol.CmdNotebookSyncVerdict, Notebook: *verdict}, nil)
 			switch {
 			case err == nil:
 				sent = verdict
-			case conn.Context().Err() == nil:
+			case ctx.Err() == nil:
 				d.logf("Notebook verdict for %s: %v", conn.Peer().Name, err)
 			}
 		}
-		if !d.awaitNotebookBridgeWake(conn, changed, nil) {
+		if !d.awaitNotebookBridgeWake(ctx, changed, nil) {
 			return
 		}
 	}
@@ -1150,39 +1150,37 @@ func (d *Daemon) outpostNotebookReportLocked(home string) notebookSyncReport {
 	return report
 }
 
-func (d *Daemon) startNotebookSyncReports(conn *bridge.Conn) {
+func (d *Daemon) startNotebookSyncReports(session *bridgeSession) {
 	r := &d.notebookSync
 	r.mu.Lock()
-	started := r.reporting == conn
-	r.reporting = conn
+	started := r.reporting == session
+	r.reporting = session
 	r.mu.Unlock()
 	if !started {
-		d.life.Go("notebookReports", func() { d.sendNotebookSyncReports(conn) })
+		session.Start("notebookReports", func(ctx context.Context) { d.sendNotebookSyncReports(ctx, session.Conn()) })
 	}
 }
 
-func (d *Daemon) sendNotebookSyncReports(conn *bridge.Conn) {
-	for conn.Context().Err() == nil {
+func (d *Daemon) sendNotebookSyncReports(ctx context.Context, conn *bridge.Conn) {
+	for ctx.Err() == nil {
 		changed := d.notebookSyncChanges()
 		d.notebookSync.mu.Lock()
 		report := d.outpostNotebookReportLocked(conn.Peer().DaemonID)
 		d.notebookSync.mu.Unlock()
 		encoded, err := json.Marshal(report)
 		if err == nil {
-			err = conn.Call(conn.Context(), bridgeCall, protocol.NotebookSyncReportMessage{Cmd: protocol.CmdNotebookSyncReport, Report: string(encoded)}, nil)
+			err = conn.Call(ctx, bridgeCall, protocol.NotebookSyncReportMessage{Cmd: protocol.CmdNotebookSyncReport, Report: string(encoded)}, nil)
 			pausepoint.Done(pausepoint.NotebookReportSent, err)
 		}
 		if err != nil {
-			if conn.Context().Err() == nil {
+			if ctx.Err() == nil {
 				d.logf("Notebook report: %v", err)
 			}
 			return
 		}
 		select {
 		case <-changed:
-		case <-conn.Done():
-			return
-		case <-d.life.Done():
+		case <-ctx.Done():
 			return
 		}
 	}
@@ -1194,7 +1192,7 @@ func (d *Daemon) notebookSyncEngine() *notebookSyncRun {
 	return d.notebookSync.run
 }
 
-func (d *Daemon) serveNotebookSync(conn *bridge.Conn, incoming bridge.NewChannel) {
+func (d *Daemon) serveNotebookSync(sessionCtx context.Context, conn *bridge.Conn, incoming bridge.NewChannel) {
 	run := d.notebookSyncEngine()
 	if run == nil {
 		_ = incoming.Reject(bridge.ResourceShortage, "Notebook sync engine is not running")
@@ -1206,7 +1204,7 @@ func (d *Daemon) serveNotebookSync(conn *bridge.Conn, incoming bridge.NewChannel
 	}
 	ctx, cancel := context.WithCancel(run.ctx)
 	defer cancel()
-	stop := context.AfterFunc(conn.Context(), cancel)
+	stop := context.AfterFunc(sessionCtx, cancel)
 	defer stop()
 	d.notebookSync.mu.Lock()
 	id := d.beginNotebookStreamLocked(run, conn.Peer().DaemonID)
@@ -1219,30 +1217,30 @@ func (d *Daemon) serveNotebookSync(conn *bridge.Conn, incoming bridge.NewChannel
 
 const NotebookStreamRetryTimer stepclock.Name = "notebook-stream-retry"
 
-func (d *Daemon) keepNotebookStream(conn *bridge.Conn) {
+func (d *Daemon) keepNotebookStream(ctx context.Context, conn *bridge.Conn) {
 	backoff := bridge.ReconnectInterval
-	for conn.Context().Err() == nil {
+	for ctx.Err() == nil {
 		run := d.notebookSyncEngine()
-		if run != nil && d.openNotebookSync(conn, run) != nil {
+		if run != nil && d.openNotebookSync(ctx, conn, run) != nil {
 			retry := d.clock.NewTimer(NotebookStreamRetryTimer, backoff)
 			backoff = min(2*backoff, bridge.RefusedRetryInterval)
-			if !d.awaitNotebookBridgeWake(conn, nil, retry) {
+			if !d.awaitNotebookBridgeWake(ctx, nil, retry) {
 				return
 			}
 			continue
 		}
 		changed := d.notebookSyncChanges()
-		if d.notebookSyncEngine() == run && !d.awaitNotebookBridgeWake(conn, changed, nil) {
+		if d.notebookSyncEngine() == run && !d.awaitNotebookBridgeWake(ctx, changed, nil) {
 			return
 		}
 	}
 }
 
-func (d *Daemon) openNotebookSync(conn *bridge.Conn, run *notebookSyncRun) error {
+func (d *Daemon) openNotebookSync(sessionCtx context.Context, conn *bridge.Conn, run *notebookSyncRun) error {
 	pausepoint.At(pausepoint.NotebookStreamOpen)
 	ctx, cancel := context.WithCancel(run.ctx)
 	defer cancel()
-	stop := context.AfterFunc(conn.Context(), cancel)
+	stop := context.AfterFunc(sessionCtx, cancel)
 	defer stop()
 	peer := conn.Peer().DaemonID
 	d.notebookSync.mu.Lock()
@@ -1543,7 +1541,7 @@ func (d *Daemon) waitForNotebookSeedFile(ctx context.Context, origin Origin, rec
 		}
 		select {
 		case <-changed:
-		case <-origin.bridge.Done():
+		case <-origin.session.Context().Done():
 			return fmt.Errorf("%s; lost %s; retry the same command after reconnecting", pending, origin.Name)
 		case <-ctx.Done():
 			return fmt.Errorf("%s; %w", pending, ctx.Err())

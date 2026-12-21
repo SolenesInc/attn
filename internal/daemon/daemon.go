@@ -385,6 +385,7 @@ type Daemon struct {
 	jobQueueMu           sync.RWMutex
 	jobQueue             *jobs.Runner
 	jobQueueRoleChanged  chan chan struct{}
+	home                 Home
 	homeMove             homeMoveRuntime
 	homePathsPush        homePathsPush
 	harnessCrons         []harnessCron
@@ -669,6 +670,7 @@ func (d *Daemon) Start() error {
 		return fmt.Errorf("ensure enrollment record: %w", err)
 	}
 	d.resumeHomeMoveAtStart()
+	d.home.Start(d)
 	d.emptyDesktops.grace = emptyDesktopGraceFromEnv()
 	d.store.OnEmptyDesktop(d.desktopEmptied)
 	d.initBuiltInModules()
@@ -1689,6 +1691,7 @@ func (d *Daemon) Stop() {
 
 func (d *Daemon) stop() {
 	d.log("daemon stopping")
+	d.home.Stop()
 	d.life.end()
 	if d.listener != nil {
 		d.listener.Close()
@@ -2951,7 +2954,7 @@ func (d *Daemon) handleConnection(conn net.Conn) {
 
 func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	defer conn.Close()
-	stopReading := context.AfterFunc(d.life.Context(), func() {
+	stopReading := context.AfterFunc(ctx, func() {
 		_ = conn.SetReadDeadline(time.Now())
 		_ = conn.SetWriteDeadline(time.Now().Add(defaultWSWriteTimeout))
 	})
@@ -2989,8 +2992,8 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	cmd, msg, err := protocol.ParseMessage(data)
 	identity := parseSocketFrameIdentity(data)
 	caller, callerProfile := d.callerIdentity(ctx, identity.terminal)
-	if origin, remote := OriginOf(ctx); remote && !d.isOutpostConn(origin.Host, origin.bridge) {
-		d.sendError(conn, "outpost bridge was replaced")
+	if origin, remote := OriginOf(ctx); remote && (!origin.session.Active() || ctx.Err() != nil) {
+		d.sendError(conn, "bridge session ended")
 		return
 	}
 	if err == nil {
@@ -3817,7 +3820,8 @@ func (d *Daemon) pollPRs() {
 const prPollTimer stepclock.Name = "daemon-pr-poll"
 
 func (d *Daemon) doPRPoll() {
-	if !d.githubAvailable() || !d.enrollmentStatus().IsHome() {
+	homeCtx, ok := d.home.Context()
+	if !d.githubAvailable() || !ok {
 		return
 	}
 	d.prRefreshMu.Lock()
@@ -3826,7 +3830,7 @@ func (d *Daemon) doPRPoll() {
 	var earliestReset time.Time
 
 	for _, host := range d.ghRegistry.Hosts() {
-		if d.stopping() {
+		if homeCtx.Err() != nil {
 			break
 		}
 		client, ok := d.ghRegistry.Get(host)
@@ -3871,10 +3875,14 @@ func (d *Daemon) doPRPoll() {
 		d.broadcastRateLimited("search", earliestReset)
 	}
 
+	if homeCtx.Err() != nil {
+		d.prRefreshMu.Unlock()
+		return
+	}
 	stored := d.life.Do("doPRPoll", func() { d.storePRPoll(observedByHost) })
 	d.prRefreshMu.Unlock()
-	if stored {
-		d.doDetailRefresh()
+	if stored && homeCtx.Err() == nil {
+		d.doDetailRefresh(homeCtx)
 	}
 }
 
@@ -3910,8 +3918,8 @@ func (d *Daemon) storePRPoll(observedByHost map[string]successfulPRObservation) 
 	}
 }
 
-func (d *Daemon) doDetailRefresh() {
-	if !d.githubAvailable() {
+func (d *Daemon) doDetailRefresh(homeCtx context.Context) {
+	if !d.githubAvailable() || homeCtx.Err() != nil {
 		return
 	}
 
@@ -3929,7 +3937,7 @@ func (d *Daemon) doDetailRefresh() {
 	var changedIDs []string
 	limitedHosts := make(map[string]time.Time)
 	for _, pr := range prs {
-		if d.stopping() {
+		if homeCtx.Err() != nil {
 			break
 		}
 		host := pr.Host
@@ -4003,8 +4011,8 @@ func (d *Daemon) publishPRDetailsChanged(origin string, ids []string) {
 	d.publishFacts(facts)
 }
 
-func (d *Daemon) fetchAllPRDetails() (askedEveryPR bool) {
-	if !d.githubAvailable() {
+func (d *Daemon) fetchAllPRDetails(homeCtx context.Context) (askedEveryPR bool) {
+	if !d.githubAvailable() || homeCtx.Err() != nil {
 		return false
 	}
 
@@ -4018,7 +4026,7 @@ func (d *Daemon) fetchAllPRDetails() (askedEveryPR bool) {
 	var changedIDs []string
 	limitedHosts := make(map[string]time.Time)
 	for _, pr := range allPRs {
-		if d.stopping() {
+		if homeCtx.Err() != nil {
 			break
 		}
 		if pr.Muted {
@@ -4087,7 +4095,7 @@ func (d *Daemon) fetchAllPRDetails() (askedEveryPR bool) {
 	}
 
 	d.publishPRDetailsChanged("App launch", changedIDs)
-	return len(limitedHosts) == 0
+	return len(limitedHosts) == 0 && homeCtx.Err() == nil
 }
 
 func (d *Daemon) handleInjectTestPR(conn net.Conn, msg *protocol.InjectTestPRMessage) {

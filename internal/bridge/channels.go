@@ -20,10 +20,15 @@ type Handlers map[string]func(*Conn, NewChannel)
 type CallRejected struct {
 	Kind   string
 	Reason string
+	Code   RejectReason
 }
 
 func (e *CallRejected) Error() string {
 	return e.Reason
+}
+
+func (e *CallRejected) Transient() bool {
+	return e.Code == ConnectionFailed || e.Code == ResourceShortage
 }
 
 func (c *Conn) dispatch(channels <-chan NewChannel, handlers Handlers, handlersAfter <-chan struct{}) {
@@ -53,7 +58,7 @@ func (c *Conn) Open(ctx context.Context, kind string, payload []byte) (Channel, 
 	channel, requests, err := openChannel(ctx, c.transport, kind, payload)
 	var rejected *openRejected
 	if errors.As(err, &rejected) {
-		return nil, nil, &CallRejected{Kind: kind, Reason: rejected.Message}
+		return nil, nil, &CallRejected{Kind: kind, Reason: rejected.Message, Code: rejected.Code}
 	}
 	return channel, requests, err
 }
@@ -151,13 +156,21 @@ func CallHeader(incoming NewChannel) []byte {
 }
 
 func Answer(incoming NewChannel, handle func(context.Context, []byte) (any, error)) {
+	AnswerContext(context.Background(), incoming, handle)
+}
+
+func AnswerContext(parent context.Context, incoming NewChannel, handle func(context.Context, []byte) (any, error)) {
+	if parent.Err() != nil {
+		_ = incoming.Reject(ConnectionFailed, "bridge session ended")
+		return
+	}
 	channel, requests, err := incoming.Accept()
 	if err != nil {
 		return
 	}
 	go DiscardRequests(requests)
 	defer channel.Close()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	request := json.RawMessage(incoming.ExtraData())
 	var header callBodyHeader
@@ -169,6 +182,11 @@ func Answer(incoming NewChannel, handle func(context.Context, []byte) (any, erro
 	readEnded := make(chan struct{})
 	go func() { defer close(readEnded); _, _ = io.Copy(io.Discard, channel); cancel() }()
 	response, err := handle(ctx, request)
+	if parent.Err() != nil {
+		_ = channel.Close()
+		<-readEnded
+		return
+	}
 	reply := callReply{}
 	if err != nil {
 		reply.Error = err.Error()

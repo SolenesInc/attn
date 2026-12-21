@@ -95,7 +95,7 @@ type Origin struct {
 	Host, Name    string
 	Caller        protocol.SessionID
 	CallerProfile string
-	bridge        *bridge.Conn
+	session       *bridgeSession
 }
 
 type originKey struct{}
@@ -257,7 +257,7 @@ func (d *Daemon) localDirectory(session *protocol.Session) string {
 	return dir
 }
 
-func (d *Daemon) outpostConn(host string) (*bridge.Conn, string, error) {
+func (d *Daemon) outpostSessionFor(host string) (*bridgeSession, string, error) {
 	row, err := d.machineByID(host)
 	if err != nil {
 		return nil, host, err
@@ -265,10 +265,18 @@ func (d *Daemon) outpostConn(host string) (*bridge.Conn, string, error) {
 	r := &d.outposts
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if conn, reach := outpostReach(d.enrollmentStatus().IsHome(), r.dialers[row.ID]); reach == protocol.OutpostReachReachable {
-		return conn, row.Name, nil
+	if session, reach := outpostSessionReach(d.enrollmentStatus().IsHome(), r.dialers[row.ID]); reach == protocol.OutpostReachReachable {
+		return session, row.Name, nil
 	}
 	return nil, row.Name, &outpostUnreachableError{message: row.Name + " is unreachable; this needs it now"}
+}
+
+func (d *Daemon) outpostConn(host string) (*bridge.Conn, string, error) {
+	session, name, err := d.outpostSessionFor(host)
+	if err != nil {
+		return nil, name, err
+	}
+	return session.Conn(), name, nil
 }
 
 type outpostUnreachableError struct{ message string }
@@ -276,21 +284,27 @@ type outpostUnreachableError struct{ message string }
 func (e *outpostUnreachableError) Error() string { return e.message }
 
 func outpostReach(home bool, run *outpostDial) (*bridge.Conn, protocol.OutpostReach) {
+	session, reach := outpostSessionReach(home, run)
+	if session == nil {
+		return nil, reach
+	}
+	return session.Conn(), reach
+}
+
+func outpostSessionReach(home bool, run *outpostDial) (*bridgeSession, protocol.OutpostReach) {
 	if !home || run == nil || run.state == bridge.StateLost || run.state == bridge.StateRefused {
 		return nil, protocol.OutpostReachUnreachable
 	}
-	if run.conn == nil {
+	if run.session == nil {
 		if run.state == bridge.StateConnecting {
 			return nil, protocol.OutpostReachConnecting
 		}
 		return nil, protocol.OutpostReachUnreachable
 	}
-	select {
-	case <-run.conn.Done():
+	if !run.session.Active() {
 		return nil, protocol.OutpostReachUnreachable
-	default:
-		return run.conn, protocol.OutpostReachReachable
 	}
+	return run.session, protocol.OutpostReachReachable
 }
 
 func (r *Router) terminalBridge(t harness.TerminalID) (*bridge.Conn, error) {

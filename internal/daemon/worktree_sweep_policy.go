@@ -16,7 +16,7 @@ import (
 const worktreeContentsRecheck = 24 * time.Hour
 
 func (d *Daemon) sweepsByPolicy() bool {
-	return d.on(setting.IdleWorktreeCleanupEnabled) && d.enrollmentStatus().IsHome()
+	return d.on(setting.IdleWorktreeCleanupEnabled) && d.home.Active()
 }
 
 func (d *Daemon) sweepSavesUnfinishedChanges() bool {

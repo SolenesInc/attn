@@ -47,7 +47,7 @@ func (d *Daemon) ensureChiefs() {
 }
 
 func (d *Daemon) ensureChiefsDeferred() []string {
-	if d.store == nil || !d.enrollmentStatus().IsHome() {
+	if d.store == nil || !d.home.Active() {
 		return nil
 	}
 	chiefs, err := d.store.ProfileChiefMembers()
