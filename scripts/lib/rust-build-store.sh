@@ -210,23 +210,32 @@ build_script_stdout() {
 }
 
 check_inputs() {
-  local messages="$1" built_dir="$2" profile_rel build_dir path paths root allowed outside=() name undeclared=() declared_names=" " line
+  local messages="$1" built_dir="$2" profile_rel build_dirs=() build_dir build_outputs=() path paths root allowed outside=() name undeclared=() declared_names=" " line
   profile_rel="${built_dir##*"$target_dir"/}"
-  build_dir="$(grep -o '"filenames":\[[^]]*\]' "$messages" | grep -oE "\"[^\"]*/${profile_rel}/" | head -n1 | tr -d '"')" || true
-  [[ -n "$build_dir" ]] || die "cargo reported no artifact under $profile_rel, so $recipe's rustc dep-info cannot be read"
-  build_dir="${build_dir%/}"
+  while IFS= read -r build_dir; do
+    [[ -n "$build_dir" ]] || continue
+    build_dirs+=("${build_dir%/}")
+    build_outputs+=("$(printf '%s\n' "${build_dir%/}" | normalize_paths)")
+  done < <(grep -o '"filenames":\[[^]]*\]' "$messages" | grep -oE "\"[^\"]*/${profile_rel}/" | tr -d '"' | LC_ALL=C sort -u)
+  [[ ${#build_dirs[@]} -gt 0 ]] || die "cargo reported no artifact under $profile_rel, so $recipe's rustc dep-info cannot be read"
   depinfo="$built_dir/${depinfo:-$binary.d}"
   [[ -f "$depinfo" ]] || die "cargo wrote no dep-info at $depinfo, so $recipe's inputs cannot be checked"
-  local repo_real build_outputs
+  local repo_real
   repo_real="$(cd "$repo" && pwd -P)"
-  build_outputs="$(printf '%s\n' "$build_dir" | normalize_paths)"
   paths="$(dep_info_paths "$depinfo" | normalize_paths | LC_ALL=C sort -u)"
   [[ -n "$paths" ]] || die "no inputs read from $depinfo, so $recipe's inputs cannot be checked"
   while IFS= read -r path; do
     allowed=""
-    if within "$path" "$build_outputs" || within "$path" "$(printf '%s\n' "$target_dir" | normalize_paths)"; then
+    for build_dir in "${build_outputs[@]}"; do
+      if within "$path" "$build_dir"; then
+        allowed=1
+        break
+      fi
+    done
+    if [[ -z "$allowed" ]] && within "$path" "$(printf '%s\n' "$target_dir" | normalize_paths)"; then
       allowed=1
-    else
+    fi
+    if [[ -z "$allowed" ]]; then
       for root in "${roots[@]}"; do
         if within "$path" "$repo/$root" || within "$path" "$repo_real/$root"; then
           allowed=1
@@ -258,7 +267,7 @@ check_inputs() {
     undeclared+=("$name")
   done < <(
     {
-      { grep -rl -F --include='*.d' --exclude-dir=incremental -e "$repo/" -e "$repo_real/" "$build_dir" || true; } |
+      { grep -rl -F --include='*.d' --exclude-dir=incremental -e "$repo/" -e "$repo_real/" "${build_dirs[@]}" || true; } |
         while IFS= read -r file; do
           sed -n 's/^# env-dep:\([^=]*\).*/\1/p' "$file"
         done
