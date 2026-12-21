@@ -841,11 +841,28 @@ func TestPhonePushSessionCloseClearsSessionButLeavesOpenSeedAsk(t *testing.T) {
 	phone.expectClear(profileID, "a:"+seedAsk.ID)
 }
 
+// awaitEarlierPushesHandled returns once the phone_push consumer has saved its place past the ask the phone last
+// received. The bus hands a consumer one event at a time and saves its place between them, so a later ask that passes
+// the push step proves it. That ask belongs to a profile no phone is paired with, so it pushes nothing, even when a
+// restart delivers it again. handled is the world's PassesOf(PhonePushSent), armed before the phone's ask opened.
+func awaitEarlierPushesHandled(t *testing.T, w *world, app *testworld.Peer, cli *client.Client, handled <-chan struct{}) {
+	t.Helper()
+	<-handled
+	unpaired := createProfile(app, "Unpaired")
+	if err := w.InjectSession("unpaired", "unpaired", w.Path("unpaired"), "claude", unpaired.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cli.AskOpen("unpaired", "", ":::question\nHandled?\n- [ ] Yes\n:::\n", "", w.Path("unpaired")); err != nil {
+		t.Fatal(err)
+	}
+	<-handled
+}
+
 func TestPhonePushSentLedgerSurvivesRestart(t *testing.T) {
-	inProcess(t, needsTrace)
 	w, app, cli, phone := phonePushWorld(t, true, true)
 	setSetting(t, app, "asks_enabled", "true")
 	profileID := app.SelectedProfile()
+	handled := w.PassesOf(pausepoint.PhonePushSent)
 
 	asker, _ := mailIdleAgent(w, app, "docs")
 	asked, err := cli.AskOpen(protocol.SessionID(asker), "", ":::question\nSurvives restart?\n- [ ] Yes\n:::\n", "", w.Path("docs"))
@@ -853,6 +870,7 @@ func TestPhonePushSentLedgerSurvivesRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	phone.expect("ask", "Survives restart?")
+	awaitEarlierPushesHandled(t, w, app, cli, handled)
 
 	w.restart()
 	app = w.TrustedApp()
