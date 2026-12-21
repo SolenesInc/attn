@@ -517,6 +517,20 @@ func TestSurfaceBuiltInModulesAppearOnlyWhileSurfacesAreOn(t *testing.T) {
 		if _, ok := listedModule(t, cli, "pull-requests"); ok {
 			t.Fatal("pull-requests is listed while surfaces_enabled is off")
 		}
+		for _, name := range []string{"about", "pull-requests"} {
+			for _, check := range []struct {
+				cmd  string
+				args any
+			}{
+				{"module show", command.ModuleShowArgs{Module: name}},
+				{"module edit", command.ModuleEditArgs{Module: name}},
+				{"module new", command.ModuleNewArgs{Module: name}},
+			} {
+				if _, message := refusedModule(t, cli, check.cmd, check.args); !strings.Contains(message, "surfaces_enabled") {
+					t.Fatalf("%s %s while surfaces_enabled is off = %q, want refusal naming surfaces_enabled", check.cmd, name, message)
+				}
+			}
+		}
 
 		mark := len(app.Log())
 		setSetting(t, app, "surfaces_enabled", "true")

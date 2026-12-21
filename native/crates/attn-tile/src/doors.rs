@@ -38,6 +38,7 @@ pub(crate) struct Doors {
     pub(crate) canvases: BTreeMap<String, Shared>,
     pub(crate) drawn: Rc<Cell<usize>>,
     pub(crate) animate: bool,
+    pub(crate) has_reappear: bool,
     pub(crate) held: HashSet<String>,
     pub(crate) keys: Vec<crate::nodes::TileKeys>,
     pub(crate) field_keys: Vec<crate::nodes::FieldEscape>,
@@ -347,6 +348,37 @@ pub(crate) fn bind_attn(
         host.lua().create_function(move |_, key: String| {
             let d = d.borrow();
             Ok((d.fields.get(&key)).map_or_else(String::new, |field| field.edit.text.clone()))
+        })?,
+    )?;
+    let d = doors.clone();
+    m.raw_set(
+        "canvas",
+        host.lua().create_function(move |_, key: String| {
+            if key.is_empty() {
+                return Err(mlua::Error::runtime("attn.canvas(key): key is required"));
+            }
+            let list = d.borrow_mut().canvas(&key);
+            list.map(Canvas).ok_or_else(|| {
+                crate::canvas::limit(&format!(
+                    "a screen draws on at most {} canvases",
+                    fences::CANVASES
+                ))
+            })
+        })?,
+    )?;
+    let d = doors.clone();
+    m.raw_set(
+        "everyFrame",
+        host.lua().create_function(move |_, on: bool| {
+            d.borrow_mut().animate = on;
+            Ok(())
+        })?,
+    )?;
+    let d = doors.clone();
+    m.raw_set(
+        "keyHeld",
+        host.lua().create_function(move |_, name: String| {
+            Ok(d.borrow().held.contains(&name.to_lowercase()))
         })?,
     )?;
     let run = host.async_function("attn.run", move |lua, args, done| {

@@ -1,0 +1,10 @@
+name  = "board"
+title = "Board"
+
+[screen.board]
+title  = "Board"
+script = "board.luau"
+place  = "tile"
+
+[data.columns]
+keep = true

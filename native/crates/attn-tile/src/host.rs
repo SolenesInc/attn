@@ -752,16 +752,50 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             }
             let script = tile.script.borrow().clone();
             if let Some(away) = tile.away.take() {
-                entered(&tile.doors, || {
-                    script.fire(
-                        "changed",
-                        [
-                            Data::from("shown"),
-                            Data::Map(BTreeMap::from([("away".to_owned(), Data::Number(away))])),
-                        ],
-                    )
-                });
-                follow.changed = true;
+                match &*tile.source.borrow() {
+                    Source::View(_) => {
+                        entered(&tile.doors, || {
+                            script.fire(
+                                "changed",
+                                [
+                                    Data::from("shown"),
+                                    Data::Map(BTreeMap::from([(
+                                        "away".to_owned(),
+                                        Data::Number(away),
+                                    )])),
+                                ],
+                            )
+                        });
+                        follow.changed = true;
+                    }
+                    Source::Module { .. } => {
+                        if tile.doors.borrow().has_reappear {
+                            let (result, cpu_ms) = entered(&tile.doors, || {
+                                script.query("reappear", [Data::Number(away)])
+                            });
+                            tile.doors.borrow().publish_canvases();
+                            let mut account = tile.account.borrow_mut();
+                            account.worst_entry_ms = account.worst_entry_ms.max(cpu_ms);
+                            match result {
+                                Err(error) if !fences::is_fence(&error.message) => {
+                                    tile.end(Life::Failed(format!(
+                                        "reappear: {}",
+                                        error.summary()
+                                    )));
+                                }
+                                Err(_) => {}
+                                Ok(_) if cpu_ms > fences::OVERRUN_MS => {
+                                    tile.doors.borrow_mut().fence_hits.push(format!(
+                                        "reappear used {cpu_ms:.0} ms in one built-in call"
+                                    ));
+                                }
+                                Ok(_) => {}
+                            }
+                            follow.changed = true;
+                        }
+                    }
+                    Source::Surface { .. } => {}
+                }
             }
             let missed = std::mem::take(&mut *tile.missed.borrow_mut());
             for name in missed {
@@ -798,7 +832,13 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 let version = script.version();
                 let (result, cpu_ms) =
                     entered(&tile.doors, || script.query("frame", [Data::Number(dt)]));
-                if matches!(result, Ok(Data::Bool(false))) {
+                let is_view = matches!(&*tile.source.borrow(), Source::View(_));
+                let quiet = match &result {
+                    Ok(Data::Bool(false)) => true,
+                    Ok(Data::Bool(true)) | Err(_) => false,
+                    Ok(_) => !is_view,
+                };
+                if quiet {
                     tile.quiet
                         .set(tile.quiet.get() + script.version().wrapping_sub(version));
                 } else {
@@ -1265,7 +1305,12 @@ pub(crate) fn options<S: 'static>(
     pastes: Option<Paste<S>>,
 ) -> ScriptOptions {
     let (around, read, logged) = (doors.clone(), doors.clone(), doors.clone());
-    let (bound, binds, exported) = (doors.clone(), screen.cloned(), screen.is_some());
+    let (bound, started_doors, binds, exported) = (
+        doors.clone(),
+        doors.clone(),
+        screen.cloned(),
+        screen.is_some(),
+    );
     let lead = match exported {
         true => lead(&doors.borrow().name),
         false => String::new(),
@@ -1296,7 +1341,26 @@ pub(crate) fn options<S: 'static>(
                 )));
             }
             match exported {
-                true => screen::exports(lua, module),
+                true => {
+                    match module.raw_get::<mlua::Value>("reappear")? {
+                        mlua::Value::Nil => {}
+                        mlua::Value::Function(_) => started_doors.borrow_mut().has_reappear = true,
+                        _ => {
+                            return Err(mlua::Error::runtime(format!(
+                                "{file}: reappear must be a function"
+                            )));
+                        }
+                    }
+                    if !matches!(
+                        module.raw_get::<mlua::Value>("frame")?,
+                        mlua::Value::Nil | mlua::Value::Function(_)
+                    ) {
+                        return Err(mlua::Error::runtime(format!(
+                            "{file}: frame must be a function"
+                        )));
+                    }
+                    screen::exports(lua, module)
+                }
                 false => Ok(()),
             }
         })

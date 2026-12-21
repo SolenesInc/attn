@@ -25,7 +25,7 @@ requests from GitHub, with approve, merge, and mute.
 ### People
 
 - Shortcut (`native/crates/attn-app/src/keymap.rs`): ⌘R (`session.refreshPRs`) polls GitHub for the list now.
-- Palette (`native/crates/attn-app/src/palette/commands.rs`): `show-pull-requests` ("Show pull requests") pins the active agent's pull request popover; `view-pull-requests` ("Show Pull requests in a tile") shows pull requests in a view tile while `views_enabled` is on ([home.md](home.md)).
+- Palette (`native/crates/attn-app/src/palette/commands.rs`): `show-pull-requests` ("Show pull requests") pins the active agent's pull request popover; `view-pull-requests` ("Show Pull requests in a tile") shows pull requests in a view tile while `views_enabled` is on ([home.md](home.md)); `module-tile-pull-requests/pull-requests` ("Show Pull requests in a tile") shows the built-in module screen while `modules_enabled` and `surfaces_enabled` are on ([modules.md](modules.md)).
 - Home screen Pull Requests card (`home.prs`, `native/crates/attn-app/src/home/pull_requests.rs`, [home.md](home.md)):
   - Sections & polling: "Yours" (`home.prs.yours`), "Review requested" (`home.prs.review`) grouped by repository (`home.prs.repo.<repo>`, with `.fold` and `.mute`), refresh button `home.prs.refresh`, and rate-limit countdown `home.rate-limit`.
   - Per-row controls (`home.pr.<id>`): role `.role` ("Yours", "Review requested", or "Review requested by a bot"), GitHub link `.open` (marks visited; includes host when a repo spans hosts), marks `.updated`, `.approved`, `.queue`, and `.ci`, New worktree session `.new` with harness picker `.new.harness` (or `h` on a focused row, opening `harness-menu.<harness>`), Approve `.approve`, Merge `.merge` (confirming in `home.prs.merge-dialog`), Mute `.mute`, and Mute author `.mute-author`.
@@ -126,7 +126,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/home_pull_requests.rs`, `native/crates/attn-app/tests/wire/tile_header.rs`, `native/crates/attn-app/tests/wire/settings/hygiene.rs`, `native/crates/attn-app/tests/wire/settings/agents.rs`, `internal/daemon/launch_worktree_wire_test.go`, `internal/daemon/session_pull_request*_wire_test.go`, `internal/daemon/pr_*_wire_test.go`, `internal/daemon/pr_host_discovery_wire_test.go`, `internal/daemon/automation_review_origin_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/home_pull_requests.rs`, `native/crates/attn-app/tests/wire/module_pull_requests.rs`, `native/crates/attn-app/tests/wire/tile_header.rs`, `native/crates/attn-app/tests/wire/settings/hygiene.rs`, `native/crates/attn-app/tests/wire/settings/agents.rs`, `internal/daemon/launch_worktree_wire_test.go`, `internal/daemon/session_pull_request*_wire_test.go`, `internal/daemon/pr_*_wire_test.go`, `internal/daemon/pr_host_discovery_wire_test.go`, `internal/daemon/automation_review_origin_wire_test.go`.
 - Kernel: `internal/github/*_test.go`, `internal/prreadiness/*_test.go`, `cli/attn/src/hooks/detect.rs`.
 
 ## Gotchas

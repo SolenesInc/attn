@@ -395,8 +395,21 @@ func (d *Daemon) modulesTurnedOn() {
 	d.startModulePrograms()
 }
 
-func (d *Daemon) syncSurfaceBuiltInModules(on bool) {
+func (d *Daemon) surfacesRefusal() error {
+	if !d.on(setting.SurfacesEnabled) {
+		return setting.SurfacesEnabled.Refusal()
+	}
+	return nil
+}
+
+func (d *Daemon) syncSurfaceModules(on bool) {
+	d.builtInModuleChanged("about")
+	d.builtInModuleChanged("pull-requests")
 	if !d.on(setting.ModulesEnabled) {
+		return
+	}
+	pluginNames := d.modules.PluginModuleNames()
+	if len(pluginNames) == 0 {
 		return
 	}
 	if on {
@@ -410,8 +423,7 @@ func (d *Daemon) syncSurfaceBuiltInModules(on bool) {
 		if profile == "" {
 			return
 		}
-		names := append(modules.SurfaceBuiltIns(), d.modules.PluginModuleNames()...)
-		for _, name := range names {
+		for _, name := range pluginNames {
 			if _, err := d.modules.Running(profile, name); err != nil {
 				d.sendToClient(client, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: name})
 			}

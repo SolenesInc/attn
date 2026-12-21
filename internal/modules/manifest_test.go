@@ -1,6 +1,8 @@
 package modules_test
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -114,5 +116,33 @@ func TestATitleBarScreenStandsAtTheEndUnlessItSaysWhere(t *testing.T) {
 	}
 	if want := []modules.At{modules.AtEnd, modules.AtMiddle, "", modules.AtStart}; !slices.Equal(got, want) {
 		t.Fatalf("screens stand at %q, want %q", got, want)
+	}
+}
+
+func TestExampleModuleManifestsParse(t *testing.T) {
+	for _, name := range []string{"board", "motion", "game", "paint"} {
+		dir := filepath.Join("..", "..", "examples", "modules", name)
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("read %s: %v", dir, err)
+		}
+		files := modules.Files{}
+		for _, entry := range entries {
+			if entry.IsDir() {
+				continue
+			}
+			content, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+			if err != nil {
+				t.Fatalf("read %s/%s: %v", name, entry.Name(), err)
+			}
+			files[entry.Name()] = content
+		}
+		m, err := modules.ParseManifest(name, files)
+		if err != nil {
+			t.Fatalf("example module %s manifest invalid: %v", name, err)
+		}
+		if len(m.Screens) == 0 {
+			t.Fatalf("example module %s declares no screen", name)
+		}
 	}
 }

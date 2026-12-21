@@ -1,6 +1,6 @@
 # Luau screens
 
-A screen script returns a table with `render`, which attn calls when drawing and again when any data it read changes. Run `attn module guide types` for all data fields, `ui.*` signatures, and the full list of `attn.run` actions.
+A screen script returns a table with `render`, which attn calls when drawing and again when any data it read changes, and optionally `frame(dt)` (called while `attn.everyFrame(true)` is on and the screen is shown) and `reappear(away)` (called when a hidden screen is shown again, with the seconds hidden). Run `attn module guide types` for all data fields, `ui.*` signatures, and the full list of `attn.run` actions.
 
 ```luau
 --!strict
@@ -41,8 +41,8 @@ return {
 - `read.item` and `read.value` subscribe to the exact path read; read the narrowest value you need so unrelated changes do not re-order every item. Items and `read` results are read-only (mutating them errors).
 - `ui.list` scrolls on its own, so keep it the last child of a column with `grow = 1, minH = 0`. Pass `scrollY = false` to share scroll with an enclosing `ui.col({ scrollY = true })`.
 - Draw `ui.field`, `ui.keys`, `ui.popover`, and `ui.menu` from `render` (anchored to a row part by key when needed), never inside `row` or `head`, because cached rows drop those parts on redraw.
-- Do not require `@attn/tile` (that is for views; `apply` refuses it). Use `attn.box()` for layout size (treat `0, 0` before first layout as wide) and `task.delay(seconds, fn)` for timed updates instead of per-frame loops.
-- `attn.run(command, args)` runs only from the user's own act (press, key/typed text, submit, paste, menu pick, drop, or link press — not hover, `onFocus`, drag move, or scroll) and returns `{ outcome, reason, run }`. A handler may run at most one command or write first; once `attn.run` answers, the handler may only call `data.put` and `data.remove` (any number of times, sequentially). On the phone only `agent.open` runs; other commands return `refused`.
+- Do not require `@attn/tile` (that is for views; `apply` refuses it). Use `attn.box()` for layout size (treat `0, 0` before first layout as wide). Per-frame motion uses `attn.everyFrame(true)` with exported `frame(dt)`: return `true` only when parts must rebuild (`nil` or `false` updates canvases and `ui.live` values without rebuilding parts). `task.wait(seconds)` and `task.delay(seconds, fn)` are for waiting.
+- `attn.run(command, args)` runs only from the user's own act (press, key/typed text, submit, paste, menu pick, drop, or link press — not `frame`, `reappear`, hover, `onFocus`, drag move, or scroll) and returns `{ outcome, reason, run }`. A handler may run at most one command or write first; once `attn.run` answers, the handler may only call `data.put` and `data.remove` (any number of times, sequentially). On the phone only `agent.open` runs; other commands return `refused`.
 - Bind `Escape` in a screen only while it has somewhere to go back to (such as closing a detail view), so `Escape` still lets the user leave the tile.
 - Give every `ui.keys` a `key` (required by `apply`). Keys are scoped to each screen drawing (`attn.focus`, `attn.scrollIntoView`, and overlay `anchor` act only on the calling drawing).
 - Each tile keeps its own `attn.subject()` for life, along with separate field drafts and list cursors.
@@ -60,6 +60,7 @@ return {
 - `ui.field`: state persists across module reloads by `(screen, key)`. With `lines = n`, Return inserts a newline and Cmd/Ctrl+Return calls `onSubmit`. To keep a draft when a command is refused, omit `clears` and call `attn.setText(key, "")` only when `outcome == "ok"`. Pasted images fire `onPaste` with `{ kind = "image", width, height, src }` (saved under `ATTN_MODULE_FILES`, or `{ error }` over 20 MB); pass `src` to `ui.image` or a module command (commands wait for pasted uploads before running).
 - `ui.image`: `w` and `h` are required in points so layout does not jump. `src` is a relative path in `ATTN_MODULE_FILES` or bundled inside the module folder (max ~6 MB; PNG/JPEG/GIF/WebP/AVIF/BMP/ICO/SVG; animations show frame 1). `alt` renders on missing/unsupported files and on the phone.
 - `ui.well`: attn's tonal container for grouping a head and a `ui.list({ scrollY = false })`.
+- `ui.canvas`: `{ key, onPointer }` shows the drawing returned by `attn.canvas(key)` (key required, up to 16 canvases). `attn.keyHeld(name)` reports whether a key listed in `ui.keys` is currently held while the screen has focus.
 
 ## A module's own data
 

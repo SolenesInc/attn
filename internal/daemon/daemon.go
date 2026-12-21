@@ -585,6 +585,8 @@ func New(socketPath string) *Daemon {
 		pluginDir:           pluginDirForSocket(socketPath),
 	}
 	d.modules.SetBuiltInGate("bots", d.botsRefusal)
+	d.modules.SetBuiltInGate("about", d.surfacesRefusal)
+	d.modules.SetBuiltInGate("pull-requests", d.surfacesRefusal)
 	d.wireGitExecution(productionGitExecutorConfig)
 	d.delegationWaitsForFirstTurn = true
 	d.sessionTitleExec = d.execSessionTitle

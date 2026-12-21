@@ -55,15 +55,6 @@ func (f Files) Wire() map[string]string {
 //go:embed builtin
 var builtInFiles embed.FS
 
-var surfaceBuiltIns = map[string]bool{
-	"about":         true,
-	"pull-requests": true,
-}
-
-func SurfaceBuiltIns() []string {
-	return slices.Sorted(maps.Keys(surfaceBuiltIns))
-}
-
 func BuiltIns() []string {
 	entries, _ := fs.ReadDir(builtInFiles, "builtin")
 	var names []string
@@ -224,9 +215,6 @@ func (s *Store) PluginModuleNames() []string {
 func (s *Store) builtInsLocked() []string {
 	var names []string
 	for _, name := range BuiltIns() {
-		if surfaceBuiltIns[name] && !s.surfaces {
-			continue
-		}
 		if s.builtInRefusal(name) != nil {
 			continue
 		}
@@ -236,11 +224,11 @@ func (s *Store) builtInsLocked() []string {
 }
 
 func (s *Store) isBuiltInLocked(name string) bool {
-	return BuiltIn(name) && (!surfaceBuiltIns[name] || s.surfaces) && s.builtInRefusal(name) == nil
+	return BuiltIn(name) && s.builtInRefusal(name) == nil
 }
 
 func (s *Store) pluginModuleLocked(name string) (PluginModule, bool) {
-	if !s.surfaces || s.isBuiltInLocked(name) {
+	if !s.surfaces || BuiltIn(name) {
 		return PluginModule{}, false
 	}
 	entry, ok := s.pluginModules[name]

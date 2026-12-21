@@ -101,7 +101,7 @@ pub(crate) fn nodes<S: 'static>(
     let mut nodes = vec![
         keys::<S>(doors.clone()),
         drag::<S>(doors.clone()),
-        canvas::<S>(doors.clone()),
+        canvas::<S>(doors.clone(), screen.is_some()),
         button::<S>(doors.clone(), screen.is_some()),
         toggle::<S>(),
     ];
@@ -903,12 +903,18 @@ fn drag<S: 'static>(doors: SharedDoors) -> HostNode {
     .props(|n| n == "onDrag")
 }
 
-fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {
-    HostNode::new("canvas", move |args| {
-        let name = args
-            .string("draw")
-            .ok_or("ui.canvas needs draw = the name of a tile.canvas")?
-            .to_owned();
+fn canvas<S: 'static>(doors: SharedDoors, module_screen: bool) -> HostNode {
+    let node = HostNode::new("canvas", move |args| {
+        let name = if module_screen {
+            args.string("key")
+                .filter(|k| !k.is_empty())
+                .ok_or("ui.canvas needs key = the name of an attn.canvas")?
+                .to_owned()
+        } else {
+            args.string("draw")
+                .ok_or("ui.canvas needs draw = the name of a tile.canvas")?
+                .to_owned()
+        };
         let list = doors
             .borrow_mut()
             .canvas(&name)
@@ -925,8 +931,11 @@ fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {
         .live_redraw(&redraw)
         .w_full()
         .h_full();
-        Ok(el()
-            .clip_soft(0.0)
+        let mut container = el().clip_soft(0.0);
+        if module_screen {
+            container = container.key(doors.borrow().part(&name));
+        }
+        Ok(container
             .child(drawing)
             .on_pointer_move_local(move |s: &mut S, e: PointerEvent, tx: &mut Tx| {
                 moved.borrow_mut().pointer = (e.x, e.y, true, e.pressing);
@@ -955,8 +964,12 @@ fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {
                 }
                 tx.live_only();
             }))
-    })
-    .props(|n| matches!(n, "draw" | "onPointer"))
+    });
+    if module_screen {
+        node.props(|n| n == "onPointer")
+    } else {
+        node.props(|n| matches!(n, "draw" | "onPointer"))
+    }
 }
 
 fn button<S: 'static>(doors: SharedDoors, icons: bool) -> HostNode {

@@ -1,0 +1,10 @@
+name  = "game"
+title = "Driftlight"
+
+[screen.game]
+title  = "Driftlight"
+script = "game.luau"
+place  = "tile"
+
+[data.scores]
+keep = true

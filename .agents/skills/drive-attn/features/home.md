@@ -6,8 +6,7 @@ what they need: in attention queue flow the agents that are owed a turn come
 first, and in desktop flow sessions are grouped by state. Snoozed agents wait in
 their own group until they are due. Home also shows open asks, the chief, and
 pull requests waiting on the user, while the notifications popover holds what
-attn itself needs the user to know. The app opens on home; with the experimental
-setting `views_enabled` on, home is the Home desktop instead (`home-desktop`).
+attn itself needs the user to know. The app opens on home; with the experimental setting `views_enabled` on, or with `modules_enabled` and `surfaces_enabled` on, home is the Home desktop instead (`home-desktop`).
 
 ## Sub-features
 
@@ -21,15 +20,15 @@ setting `views_enabled` on, home is the Home desktop instead (`home-desktop`).
 - `toasts`: short-lived error notices and undo offers in a corner of the window with clickable action buttons.
 - `view-tiles`: built-in `attn`, `sessions`, and `pull-requests` views rendered in markdown tiles on any desktop when `views_enabled` is on ([markdown.md](markdown.md)).
 - `waiting-section`: the Sessions view's Waiting list of open seed waits, soonest deadline first, with Wake now, Cancel, Resume here, and Hand over controls.
-- `home-desktop`: the dedicated Home desktop with island tiles and the three built-in views that replaces the legacy home screen when `views_enabled` is on.
+- `home-desktop`: the dedicated Home desktop with island tiles that replaces the legacy home screen: holds the three built-in views when `views_enabled` is on, or the built-in `about/attn`, `sessions/sessions`, and `pull-requests/pull-requests` module tiles when `views_enabled` is off and `modules_enabled` + `surfaces_enabled` are on.
 
 ## How to get to it
 
 ### People
 
 - Shortcut: ⌘⇧H (`session.goToDashboard`, `native/crates/attn-app/src/keymap.rs`).
-- Palette (`native/crates/attn-app/src/palette/commands.rs`): `home` ("Home"), `notifications` ("Show notifications" / "Hide notifications"), `whats-new` ("What's new"). With `views_enabled` on: `view-attn` ("Show attn in a tile"), `view-sessions` ("Show Sessions in a tile"), `view-pull-requests` ("Show Pull requests in a tile"), `put-home-back`, `tile-look-islands`, and `tile-look-flush` (`close-desktop` is omitted on Home).
-- Sidebar & title bar: `sidebar.home` (`native/crates/attn-app/src/sidebar/mod.rs`; replaced in the desktop sidebar by `sidebar.desktop.<profile>/home` when `views_enabled` is on), `rail.home` (`native/crates/attn-app/src/sidebar/chips.rs`), bell `titlebar.notifications` ("Show Notifications", value is unread count), and critical strip `sidebar.critical`.
+- Palette (`native/crates/attn-app/src/palette/commands.rs`): `home` ("Home"), `notifications` ("Show notifications" / "Hide notifications"), `whats-new` ("What's new"). With `views_enabled` on: `view-attn` ("Show attn in a tile"), `view-sessions` ("Show Sessions in a tile"), `view-pull-requests` ("Show Pull requests in a tile"). While the Home desktop is enabled (`views_enabled` on, or `modules_enabled` + `surfaces_enabled` on): `put-home-back`, `tile-look-islands`, and `tile-look-flush` (`close-desktop` is omitted on Home).
+- Sidebar & title bar: `sidebar.home` (`native/crates/attn-app/src/sidebar/mod.rs`; replaced in the desktop sidebar by `sidebar.desktop.<profile>/home` while the Home desktop is enabled), `rail.home` (`native/crates/attn-app/src/sidebar/chips.rs`), bell `titlebar.notifications` ("Show Notifications", value is unread count), and critical strip `sidebar.critical`.
 - Legacy home screen (`native/crates/attn-app/src/home/mod.rs`): session rows `home.session.<session>`, snoozed toggle `home.group.snoozed.toggle`, `home.session.<session>.unsnooze`, follow checkbox `home.follow`, intro banner `home.intro-banner.replay` / `home.intro-banner.dismiss`, "New" (`home.new`, [agent-launch.md](agent-launch.md)), and settings gear `home.settings` ([settings.md](settings.md)).
 - Home desktop & view tiles (`views_enabled` setting, `native/crates/attn-app/src/home/`): `<profile>/home` holds `tile-view-attn`, `tile-view-sessions`, and `tile-view-pull-requests` with island tiles (`tile.<id>.edge`); Settings → Appearance → Tile look (`settings.row.tile-look`) chooses Islands or Flush on other desktops. View controls use `tile.<tile id>.view.<part>[.row.<n>].<command>` (click or ↩ runs `open`; actions include `approve`, `merge`, `mute`, `mute-author`, `mute-repo`, `unsnooze`, `refresh`, `dismiss-whats-new`, `wake-now`, `cancel-wait`, `new-session`, `choose-harness`, `follow`, `settings`, `whats-new`, `resume-here`, `hand-over`). View tiles cannot pop out (⇧⌘O leaves them in place).
 - Notifications panel (`notifications.panel`, `native/crates/attn-app/src/notifications/view.rs`): click a row head to expand and mark read, click row action buttons, or click "Mark all read" (`notifications.mark-all`).
@@ -103,7 +102,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/home_desktop.rs`, `native/crates/attn-app/tests/wire/home.rs`, `native/crates/attn-app/tests/wire/notifications.rs`, `native/crates/attn-app/tests/wire/view_tiles.rs`, `internal/daemon/view_commands_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/home_desktop.rs`, `native/crates/attn-app/tests/wire/home.rs`, `native/crates/attn-app/tests/wire/notifications.rs`, `native/crates/attn-app/tests/wire/view_tiles.rs`, `native/crates/attn-app/tests/wire/module_about.rs`, `native/crates/attn-app/tests/wire/module_pull_requests.rs`, `internal/daemon/view_commands_wire_test.go`, `internal/daemon/module_source_wire_test.go`.
 - Scenario: `native-agent-queue` (All settled and wake).
 - Migration: `internal/store/home_desktop_migration_test.go`.
 

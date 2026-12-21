@@ -177,6 +177,22 @@ export type Outcome = {
 	run: string?, -- a module's own command: the run id its program got, also when no answer came
 }
 
+export type Canvas = {
+	clear: (self: Canvas) -> (),
+	size: (self: Canvas) -> (number, number),
+	pointer: (self: Canvas) -> (number, number, boolean, boolean), -- x, y, inside, down
+	count: (self: Canvas) -> number,
+	color: (self: Canvas, name: string, alpha: number?) -> number, -- packed RGBA u32 for palette name or "#rrggbb[aa]"
+	rect: (self: Canvas, x: number, y: number, w: number, h: number, color: string | number, radius: number?) -> (),
+	circle: (self: Canvas, x: number, y: number, r: number, color: string | number) -> (),
+	line: (self: Canvas, x1: number, y1: number, x2: number, y2: number, w: number, color: string | number) -> (),
+	path: (self: Canvas, points: { number }, w: number, color: string | number, closed: boolean?) -> (),
+	fill: (self: Canvas, points: { number }, color: string | number) -> (),
+	circles: (self: Canvas, buf: buffer, n: number) -> (), -- n records of x, y, r (f32), color (u32)
+	rects: (self: Canvas, buf: buffer, n: number) -> (), -- n records of x, y, w, h, radius (f32), color (u32)
+	lines: (self: Canvas, buf: buffer, n: number) -> (), -- n records of x1, y1, x2, y2, w (f32), color (u32)
+}
+
 -- local kept = require("@attn/kept")
 declare kept: {
 	-- A keyed list held in the order its order function gives. order returns nil to leave an
@@ -265,6 +281,9 @@ declare attn: {
 	-- An error while drawing. To keep a refused command's text, leave clears out and call
 	-- setText(key, "") once the outcome is ok.
 	setText: (key: string, text: string) -> boolean,
+	canvas: (key: string) -> Canvas, -- the drawing of the screen's ui.canvas part with that key (at most 16 canvases)
+	everyFrame: (on: boolean) -> (), -- while on and the screen is shown, calls exported frame(dt); return true only when parts must rebuild
+	keyHeld: (name: string) -> boolean, -- true while a key listed in ui.keys is held and the screen has focus (case-insensitive)
 }
 
 -- The props every element takes, such as w, grow, pad, fill and onPress, as the module guide's
@@ -291,7 +310,7 @@ declare ui: {
 	button: (props: Props) -> any, -- { label, look, disabled, onPress }, or { icon, key, label } for an icon button
 	switch: (props: Props) -> any, -- { label, on, onToggle, name, disabled }
 	drag: (props: Props, children: { Child }?) -> any, -- { onDrag = fn(e) }: makes its child draggable
-	canvas: (props: Props) -> any, -- { draw, onPointer }: shows a drawing
+	canvas: (props: Props) -> any, -- { key, onPointer }: shows the drawing of attn.canvas(key)
 	popover: (props: Props, children: { Child }?) -> any, -- { key, anchor, open, side, align, gap, w, label, onHover, onDismiss }: draws its children in attn's own panel beside anchor, so its child takes no fill, border or shadow of its own
 	menu: (props: Props) -> any, -- { key, anchor, open, align, label, title, items, note, onPick, onDismiss }: attn's row menu
 	drop: (props: Props, children: { Child }?) -> any, -- { key, desktop }: a tile let go over it moves to that desktop

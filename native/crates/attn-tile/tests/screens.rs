@@ -1624,3 +1624,363 @@ fn a_drags_move_runs_no_command_and_its_drop_runs_its_own() {
         "each move is refused: {problems:?}"
     );
 }
+
+#[test]
+fn module_screen_every_frame_rebuilds_only_on_true_and_refuses_attn_run() {
+    const SOURCE: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local renders = 0
+local frames = 0
+local wantRebuild = false
+local tryRun = false
+attn.everyFrame(true)
+return {
+	frame = function(_dt)
+		frames += 1
+		if tryRun then
+			tryRun = false
+			attn.run("reply", { from = "frame" })
+		end
+		if wantRebuild then
+			wantRebuild = false
+			return true
+		end
+		if frames == 2 then
+			return false
+		end
+		return nil
+	end,
+	render = function()
+		renders += 1
+		return ui.col({ grow = 1 }, {
+			ui.text(`renders={renders} frames={frames}`, {}),
+			ui.button({ key = "rebuild", label = "Rebuild", onPress = function() wantRebuild = true end }),
+			ui.button({ key = "try-run", label = "Try run", onPress = function() tryRun = true end }),
+		})
+	end,
+}
+"#;
+    let mut window = Window::screen("loop", SOURCE);
+    window.frames(2);
+    let settled = said(&window);
+    window.frames(10);
+    assert_eq!(
+        said(&window),
+        settled,
+        "nil and false returns from frame must not rebuild parts"
+    );
+    press(&mut window, "loop", "rebuild");
+    window.frames(3);
+    let rebuilt = said(&window);
+    assert_ne!(
+        rebuilt, settled,
+        "true return from frame must rebuild parts: {rebuilt}"
+    );
+    assert!(
+        rebuilt.contains("renders=3 frames=13"),
+        "frames ran quietly before rebuild: {rebuilt}"
+    );
+    let after_rebuild = rebuilt;
+    window.frames(5);
+    assert_eq!(
+        said(&window),
+        after_rebuild,
+        "subsequent nil frames stay quiet"
+    );
+    press(&mut window, "loop", "try-run");
+    window.frames(2);
+    assert!(
+        window.world().called.is_empty(),
+        "frame must not run attn.run commands"
+    );
+    let failed = window.world_mut().scripts.reports();
+    assert!(
+        failed.iter().any(|r| r.problem.is_some()),
+        "attn.run in frame must be refused: {failed:?}"
+    );
+}
+
+#[test]
+fn module_screen_canvas_uses_unprefixed_key_and_rejects_view_draw_prop() {
+    const GOOD: &str = r##"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local cv = attn.canvas("ink")
+cv:rect(0, 0, 200, 120, "#ff0000")
+return {
+	render = function()
+		return ui.col({ grow = 1, w = "full", h = "full", pad = 20 }, {
+			ui.canvas({ key = "ink", w = 100, h = 60 }),
+		})
+	end,
+}
+"##;
+    let mut window = Window::screen("paint-box", GOOD);
+    window.frames(3);
+    assert!(
+        problems(&mut window).is_empty(),
+        "valid module canvas errored"
+    );
+    let box_el = window
+        .rt
+        .elements()
+        .into_iter()
+        .find(|e| e.path.ends_with(&part_key("paint-box", "ink")))
+        .expect("prefixed canvas element exists");
+    let pixels = window.rt.capture_subtree_pixels("root").expect("capture");
+    let (w, h) = pixels.size();
+    let rgba = pixels.rgba();
+    let red = (0..(w * h) as usize)
+        .filter(|&i| {
+            let at = i * 4;
+            rgba[at] > 200 && rgba[at + 1] < 60 && rgba[at + 2] < 60 && rgba[at + 3] > 200
+        })
+        .count();
+    assert!(
+        red > 100,
+        "module canvas {:?} painted {red} red pixels",
+        box_el.rect
+    );
+
+    const BAD_PROP: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local _ = attn.canvas("ink")
+return {
+	render = function()
+		return ui.canvas({ draw = "ink", w = 100, h = 60 })
+	end,
+}
+"#;
+    let mut bad = Window::screen("bad-canvas", BAD_PROP);
+    bad.frames(2);
+    let reports = bad.world_mut().scripts.reports();
+    assert!(
+        reports.iter().any(|r| r.problem.is_some()),
+        "module ui.canvas without key (using draw) must fail: {reports:?}"
+    );
+}
+
+fn key_event(key: rune::Key, shift: bool) -> rune::KeyEvent {
+    rune::KeyEvent {
+        key,
+        mods: rune::Mods {
+            shift,
+            ..rune::Mods::default()
+        },
+    }
+}
+
+fn focus_screen(window: &mut Window, name: &str) {
+    let key = format!("tile.{name}.render");
+    let (x, y) = window.rt.find(&key).expect("screen root is drawn");
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    window.frames(1);
+}
+
+#[test]
+fn module_screen_key_held_and_reappear_work_across_hide_and_show() {
+    const SOURCE: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local reappeared = 0
+local lastAway = -1
+local heldAtFrame = "none"
+local tryRunInReappear = false
+attn.everyFrame(true)
+return {
+	reappear = function(away)
+		reappeared += 1
+		lastAway = away
+		if tryRunInReappear then
+			tryRunInReappear = false
+			attn.run("reply", { from = "reappear" })
+		end
+	end,
+	frame = function(_dt)
+		local now = if attn.keyHeld("Right") and attn.keyHeld("right") then "right" else "none"
+		if now ~= heldAtFrame then
+			heldAtFrame = now
+			return true
+		end
+		return false
+	end,
+	render = function()
+		return ui.keys({
+			key = "k",
+			keys = { { "Right", "steer" }, { "x", "arm" } },
+			onKey = function(e)
+				if e.name == "x" then tryRunInReappear = true end
+			end,
+			autofocus = true,
+		}, {
+			ui.text(`held={heldAtFrame} reappeared={reappeared} away={string.format("%.2f", lastAway)}`, {}),
+		})
+	end,
+}
+"#;
+    let mut window = Window::screen("live-keys", SOURCE);
+    window.frames(3);
+    focus_screen(&mut window, "live-keys");
+    assert!(
+        said(&window).contains("held=none reappeared=0"),
+        "reappear must not fire on initial mount: {}",
+        said(&window)
+    );
+    window.rt.key(key_event(rune::Key::Right, false));
+    window.frames(2);
+    assert!(
+        said(&window).contains("held=right"),
+        "keyHeld must report true while Right is held: {}",
+        said(&window)
+    );
+
+    window.update(|w| {
+        w.shown.remove("live-keys");
+    });
+    window.frames(10);
+    window.update(|w| {
+        w.shown.insert("live-keys".to_owned());
+    });
+    window.frames(3);
+    let after = said(&window);
+    assert!(
+        after.contains("held=none reappeared=1"),
+        "hide must clear held keys and show must invoke reappear once: {after}"
+    );
+    assert!(
+        !after.contains("away=0.00") && !after.contains("away=-1"),
+        "reappear must receive positive away seconds: {after}"
+    );
+
+    focus_screen(&mut window, "live-keys");
+    window.rt.key(key_event(rune::Key::Text("x".into()), false));
+    window.frames(1);
+    window.update(|w| {
+        w.shown.remove("live-keys");
+    });
+    window.frames(2);
+    window.update(|w| {
+        w.shown.insert("live-keys".to_owned());
+    });
+    window.frames(2);
+    assert!(
+        window.world().called.is_empty(),
+        "reappear must not run attn.run commands"
+    );
+    let reports = window.world_mut().scripts.reports();
+    assert!(
+        reports.iter().any(|r| r.problem.is_some()),
+        "attn.run in reappear must be refused: {reports:?}"
+    );
+}
+
+#[test]
+fn reference_modules_check_and_run_their_frames_keys_and_drags_with_no_strike() {
+    let root =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../examples/modules");
+    for name in ["board", "motion", "game", "paint"] {
+        let dir = root.join(name);
+        let script_name = format!("{name}.luau");
+        let check_problems = attn_tile::module::check(&dir, std::slice::from_ref(&script_name));
+        assert!(
+            check_problems.is_empty(),
+            "{name}: attn-module-check failed: {check_problems:?}"
+        );
+        let source = std::fs::read_to_string(dir.join(&script_name))
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        let mut window = Window::screen(name, &source);
+        window.update(|w| w.update_ms = 2.0);
+        window.frames(30);
+        focus_screen(&mut window, name);
+
+        match name {
+            "board" => {
+                window.rt.key(key_event(rune::Key::Right, true));
+                window.frames(3);
+                let call = the_one_call(&mut window);
+                assert_eq!(call.command, "data.put");
+                call.outcome.ok();
+                window.frames(2);
+            }
+            "motion" => {
+                window.rt.key(key_event(rune::Key::Text("n".into()), false));
+                window.frames(10);
+                window.rt.key(key_event(rune::Key::Text("o".into()), false));
+                window.frames(5);
+            }
+            "game" => {
+                window.rt.key(key_event(rune::Key::Enter, false));
+                window.frames(10);
+                window.rt.key(key_event(rune::Key::Right, false));
+                window.frames(10);
+                window.rt.key_up(key_event(rune::Key::Right, false));
+                window.update(|w| {
+                    w.shown.remove(name);
+                });
+                window.frames(5);
+                window.update(|w| {
+                    w.shown.insert(name.to_owned());
+                });
+                window.frames(3);
+                assert!(
+                    said(&window).contains("Paused while hidden"),
+                    "game must pause on reappear: {}",
+                    said(&window)
+                );
+                focus_screen(&mut window, name);
+                window.rt.key(key_event(rune::Key::Text("p".into()), false));
+                window.frames(10);
+            }
+            "paint" => {
+                window.rt.pointer_down(150.0, 140.0);
+                for step in 1..=10 {
+                    window
+                        .rt
+                        .pointer_move(150.0 + step as f32 * 4.0, 140.0 + step as f32 * 2.0);
+                    window.frames(1);
+                }
+                window.rt.pointer_up(190.0, 160.0);
+                window.frames(3);
+                assert!(
+                    said(&window).contains("2 strokes"),
+                    "paint focus click + drag must record strokes: {}",
+                    said(&window)
+                );
+                window.rt.key(key_event(rune::Key::Text("z".into()), false));
+                window.frames(2);
+                assert!(
+                    said(&window).contains("1 strokes"),
+                    "paint z must undo: {}",
+                    said(&window)
+                );
+                window.rt.key(key_event(rune::Key::Text("z".into()), true));
+                window.frames(2);
+                assert!(
+                    said(&window).contains("2 strokes"),
+                    "paint shifted z must redo: {}",
+                    said(&window)
+                );
+                window.rt.key(key_event(rune::Key::Text("c".into()), false));
+                window.frames(2);
+                assert!(
+                    said(&window).contains("0 strokes"),
+                    "paint c must clear: {}",
+                    said(&window)
+                );
+            }
+            _ => unreachable!(),
+        }
+
+        let stats = window.stats(name);
+        let reports = window.world_mut().scripts.reports();
+        assert!(
+            stats.strikes == 0
+                && stats.stopped.is_none()
+                && reports.iter().all(|r| r.runs && r.problem.is_none()),
+            "{name}: {stats:?} {reports:?}"
+        );
+    }
+}

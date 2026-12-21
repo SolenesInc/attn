@@ -1,0 +1,7 @@
+name  = "motion"
+title = "Motion"
+
+[screen.motion]
+title  = "Motion"
+script = "motion.luau"
+place  = "tile"

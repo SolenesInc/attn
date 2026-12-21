@@ -1,0 +1,7 @@
+name  = "paint"
+title = "Paint"
+
+[screen.paint]
+title  = "Paint"
+script = "paint.luau"
+place  = "tile"
