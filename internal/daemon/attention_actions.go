@@ -220,13 +220,13 @@ func waitResting(view sessionmonitor.View) bool {
 	return !sessionmonitor.RunsIn(view.State.V.State) || view.State.V.Reason == string(sessionstate.ReasonBackgroundParked)
 }
 
-func (d *Daemon) observeWait(session protocol.SessionID, previous, view sessionmonitor.View) {
+func (d *Daemon) observeWait(session protocol.SessionID, previous, view sessionmonitor.View) func() {
 	a := &d.attention
 	a.mu.Lock()
 	wait := a.waits[session]
 	if wait == nil {
 		a.mu.Unlock()
-		return
+		return nil
 	}
 	moved := false
 	if !view.LastModelRequestAt.V.Equal(previous.LastModelRequestAt.V) {
@@ -244,11 +244,13 @@ func (d *Daemon) observeWait(session protocol.SessionID, previous, view sessionm
 	a.mu.Unlock()
 	if (moved || over || keptWaiting) && d.endWait(session, wait) && keptWaiting {
 		if d.store.Get(session) == nil || !d.on(setting.AttentionSupervisor) {
-			return
+			return nil
 		}
-		d.raiseAttention(d.recordAttentionEscalation(attention.LogEntry{At: d.clock.Now(), Session: session, Checkpoint: attention.CheckpointElapsed4h, Verdict: attention.Open, Decider: "rule:kept_waiting", Label: attention.LabelStuckWait,
-			Reason: "kept waiting after the supervisor's last check of its background wait"}))
+		entry := d.recordAttentionEscalation(attention.LogEntry{At: d.clock.Now(), Session: session, Checkpoint: attention.CheckpointElapsed4h, Verdict: attention.Open, Decider: "rule:kept_waiting", Label: attention.LabelStuckWait,
+			Reason: "kept waiting after the supervisor's last check of its background wait"})
+		return func() { d.raiseAttention(entry) }
 	}
+	return nil
 }
 
 func (d *Daemon) endWait(session protocol.SessionID, wait *supervisedWait) bool {

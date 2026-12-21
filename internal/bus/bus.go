@@ -292,13 +292,25 @@ func (b *Bus) announcedUpTo(head int64) int64 {
 	return min(head, b.announced.Load())
 }
 
+func (b *Bus) advanceAnnounced(seq int64) {
+	for {
+		cur := b.announced.Load()
+		if cur >= seq {
+			return
+		}
+		if b.announced.CompareAndSwap(cur, seq) {
+			return
+		}
+	}
+}
+
 func (b *Bus) markHead() bool {
 	_, head, err := b.store.Bounds()
 	if err != nil {
 		b.log("bus: reading log bounds to place the announce mark: %v", err)
 		return false
 	}
-	b.announced.Store(head)
+	b.advanceAnnounced(head)
 	b.marked.Store(true)
 	return true
 }
@@ -598,6 +610,8 @@ func (b *Bus) Start() error {
 	if err != nil {
 		return fmt.Errorf("bus: reading log bounds: %w", err)
 	}
+	b.advanceAnnounced(head)
+	b.marked.Store(true)
 
 	for _, d := range b.durables {
 		if err := b.initConsumer(d, head); err != nil {
@@ -724,10 +738,11 @@ func (b *Bus) drainEnabled(d *durable) error {
 		if err != nil {
 			return false, fmt.Errorf("reading log bounds: %w", err)
 		}
+		visibleHead := b.announcedUpTo(head)
 		var gap *Gap
 		if d.position() < earliest-1 {
 			gap = &Gap{
-				Cursor: d.position(), Earliest: earliest, Head: head,
+				Cursor: d.position(), Earliest: earliest, Head: visibleHead,
 				Missed: earliest - 1 - d.position(),
 			}
 		}
@@ -787,9 +802,33 @@ func (b *Bus) drainEnabled(d *durable) error {
 				return err
 			}
 		}
-		events, err := b.store.Since(d.position(), b.batchSize)
+		cursor := d.position()
+		fence := int64(-1)
+		if b.marked.Load() {
+			fence = b.announced.Load()
+			if cursor >= fence {
+				d.clearFailure()
+				return nil
+			}
+		}
+		limit := b.batchSize
+		if fence >= 0 && fence-cursor < int64(limit) {
+			limit = int(fence - cursor)
+		}
+		events, err := b.store.Since(cursor, limit)
 		if err != nil {
 			return fmt.Errorf("reading log: %w", err)
+		}
+		if fence >= 0 {
+			n := 0
+			for _, ev := range events {
+				if ev.Seq > fence {
+					break
+				}
+				events[n] = ev
+				n++
+			}
+			events = events[:n]
 		}
 		if len(events) == 0 {
 			d.clearFailure()

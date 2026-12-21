@@ -36,7 +36,15 @@ func (s *Store) SaveSessionRuntime(id protocol.SessionID, state SessionRuntimeSt
 	return ok
 }
 
-func (s *Store) SaveSessionRuntimeWithFacts(id protocol.SessionID, state SessionRuntimeState, facts []BusEvent, now time.Time) (bool, bool) {
+func notifyRuntimeCommit(callbacks []func()) {
+	for _, fn := range callbacks {
+		if fn != nil {
+			fn()
+		}
+	}
+}
+
+func (s *Store) SaveSessionRuntimeWithFacts(id protocol.SessionID, state SessionRuntimeState, facts []BusEvent, now time.Time, onCommit ...func()) (bool, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
@@ -97,6 +105,7 @@ func (s *Store) SaveSessionRuntimeWithFacts(id protocol.SessionID, state Session
 		records.Background = state.Background
 		records.NotificationStop = state.NotificationStop
 		s.runtimeRecords[id] = records
+		notifyRuntimeCommit(onCommit)
 		return true, true
 	}
 	request := ""
@@ -138,6 +147,9 @@ func (s *Store) SaveSessionRuntimeWithFacts(id protocol.SessionID, state Session
 			return false, false
 		}
 		rows, err := result.RowsAffected()
+		if err == nil && rows > 0 {
+			notifyRuntimeCommit(onCommit)
+		}
 		return rows > 0, err == nil
 	}
 	tx, err := s.db.Begin()
@@ -165,6 +177,9 @@ func (s *Store) SaveSessionRuntimeWithFacts(id protocol.SessionID, state Session
 	if err := tx.Commit(); err != nil {
 		log.Printf("[store] commit session runtime: session=%s: %v", id, err)
 		return false, false
+	}
+	if rows > 0 {
+		notifyRuntimeCommit(onCommit)
 	}
 	return rows > 0, true
 }

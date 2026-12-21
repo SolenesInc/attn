@@ -72,8 +72,9 @@ type Monitor struct {
 	mu                   sync.Mutex
 	session              protocol.SessionID
 	stopped              bool
-	saveMu               sync.Mutex
+	commitGate           chan struct{}
 	saved                savedView
+	appliedRevision      uint64
 	completions          serverCompletions
 	reacted              View
 	appliedState         uint64
@@ -238,7 +239,7 @@ func (r *Registry) Start(previous *Monitor, start Start) *Monitor {
 	r.nextLocal++
 	m := start.Candidate
 	if m == nil {
-		m = &Monitor{registry: r, epoch: rand.Text()}
+		m = &Monitor{registry: r, epoch: rand.Text(), commitGate: make(chan struct{}, 1)}
 		m.home = r.host.HomeFor(m)
 	}
 	m.mu.Lock()
@@ -279,6 +280,7 @@ func (r *Registry) Start(previous *Monitor, start Start) *Monitor {
 	} else {
 		m.saved.view = start.Saved
 		m.saved.force = true
+		m.appliedRevision = 0
 	}
 	w.monitors[m] = struct{}{}
 	r.monitors[m] = struct{}{}
@@ -400,7 +402,7 @@ func (m *Monitor) Stop() {
 		return
 	}
 	m.FinishUsage()
-	m.saveMu.Lock()
+	m.lockCommit()
 	m.mu.Lock()
 	lane := m.input
 	lane.stopLocked()
@@ -423,7 +425,7 @@ func (m *Monitor) Stop() {
 	m.stopped = true
 	m.stopSaveRetryLocked()
 	m.mu.Unlock()
-	m.saveMu.Unlock()
+	m.unlockCommit()
 }
 
 func (r *Registry) rearm() {

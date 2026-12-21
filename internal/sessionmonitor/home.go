@@ -11,7 +11,8 @@ import (
 )
 
 type Home interface {
-	Applied(View) (ConversationOutcome, bool)
+	ApplyView(View) (applied bool, after func())
+	ResolveConversation(View) ConversationOutcome
 }
 
 type ConversationOutcomeKind string

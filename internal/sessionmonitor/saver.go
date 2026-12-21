@@ -74,39 +74,69 @@ func (m *Monitor) publishAcknowledged(view View) bool {
 	}
 }
 
+func (m *Monitor) lockCommit() {
+	m.commitGate <- struct{}{}
+}
+
+func (m *Monitor) unlockCommit() {
+	<-m.commitGate
+}
+
 func (m *Monitor) publishOrQueue(view View) (bool, *conversationApply) {
+	m.lockCommit()
 	m.mu.Lock()
 	stopped := m.stopped
 	m.mu.Unlock()
-	if stopped || !m.save(view) {
+	if stopped || !m.saveLocked(view) {
+		m.unlockCommit()
 		return false, nil
 	}
 	if m.Session() == "" {
+		m.unlockCommit()
 		if !view.Turn.V.OpenedAt.IsZero() {
 			pausepoint.At(pausepoint.ConversationCandidateTurn)
 		}
 		m.react(view)
 		return true, nil
 	}
+	m.mu.Lock()
+	if m.saved.view.Revision.V > view.Revision.V {
+		view = m.saved.view
+	}
+	alreadyApplied := m.appliedRevision >= view.Revision.V && !m.saved.force && view.PendingConversation.V.NativeID == ""
+	m.mu.Unlock()
+	if alreadyApplied {
+		m.unlockCommit()
+		return true, nil
+	}
 	if !m.savePending() {
+		m.unlockCommit()
 		return false, nil
 	}
 	m.mu.Lock()
 	if view.PendingConversation.V != m.pendingHeadLocked() {
 		m.mu.Unlock()
+		m.unlockCommit()
 		return true, headMoved
 	}
 	if applying := m.conversationApplying; applying != nil {
 		m.mu.Unlock()
+		m.unlockCommit()
 		return true, applying
 	}
 	if view.PendingConversation.V.NativeID == "" {
 		m.mu.Unlock()
-		return m.applyHome(view), nil
+		applied, after := m.applyCommittedLocked(view)
+		m.unlockCommit()
+		if after != nil {
+			after()
+		}
+		return applied, nil
 	}
 	apply := &conversationApply{revision: view.Revision.V, done: make(chan struct{})}
 	m.conversationApplying = apply
 	m.mu.Unlock()
+	m.unlockCommit()
 	if m.registry.host.Go("applyMonitorConversation", func() { m.applyConversation(view, apply) }) {
 		return true, apply
 	}
@@ -117,17 +147,36 @@ func (m *Monitor) publishOrQueue(view View) (bool, *conversationApply) {
 	return false, nil
 }
 
-func (m *Monitor) applyHome(view View) bool {
-	outcome, applied := m.home.Applied(view)
+func (m *Monitor) applyCommittedLocked(view View) (bool, func()) {
+	applied, after := m.home.ApplyView(view)
 	m.react(view)
-	if applied && outcome.Conversation != "" {
-		m.registry.host.ConversationApplied(m, outcome)
+	if applied {
+		m.mu.Lock()
+		if view.Revision.V > m.appliedRevision {
+			m.appliedRevision = view.Revision.V
+		}
+		m.mu.Unlock()
 	}
-	return applied
+	return applied, after
 }
 
 func (m *Monitor) applyConversation(view View, apply *conversationApply) {
-	applied := m.applyHome(view)
+	m.lockCommit()
+	m.mu.Lock()
+	if m.saved.view.Revision.V > view.Revision.V && m.saved.view.PendingConversation.V == view.PendingConversation.V {
+		view = m.saved.view
+	}
+	m.mu.Unlock()
+	applied, after := m.applyCommittedLocked(view)
+	m.unlockCommit()
+	if after != nil {
+		after()
+	}
+	if applied {
+		if outcome := m.home.ResolveConversation(view); outcome.Conversation != "" {
+			m.registry.host.ConversationApplied(m, outcome)
+		}
+	}
 	m.mu.Lock()
 	m.conversationApplying = nil
 	next := m.pendingHeadLocked()
@@ -143,15 +192,13 @@ func (m *Monitor) applyConversation(view View, apply *conversationApply) {
 	}
 }
 
-func (m *Monitor) SavedView(session protocol.SessionID) (View, bool) {
-	m.saveMu.Lock()
-	defer m.saveMu.Unlock()
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.saved.view, m.session == session && !m.stopped
+func (m *Monitor) save(view View) bool {
+	m.lockCommit()
+	defer m.unlockCommit()
+	return m.saveLocked(view)
 }
 
-func (m *Monitor) save(view View) bool {
+func (m *Monitor) saveLocked(view View) bool {
 	saver := m.registry.saver
 	m.mu.Lock()
 	session := m.session
@@ -160,8 +207,6 @@ func (m *Monitor) save(view View) bool {
 		m.traceApplied(view)
 		return true
 	}
-	m.saveMu.Lock()
-	defer m.saveMu.Unlock()
 	m.mu.Lock()
 	saved, force, stopped := m.saved.view, m.saved.force, m.stopped
 	checkpoint := sessioncost.Checkpoint{Initialized: m.costInitialized, Sources: m.cost}

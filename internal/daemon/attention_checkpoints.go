@@ -200,27 +200,33 @@ func elapsedSince(view sessionmonitor.View) time.Time {
 	return view.State.V.Since
 }
 
-func (d *Daemon) observeAttention(session protocol.SessionID, previous, view sessionmonitor.View) {
+func userRunOccurred(previous, view sessionmonitor.View) bool {
+	return (view.UserRun.V && !previous.UserRun.V) || view.LastUserRunAt.V.After(previous.LastUserRunAt.V)
+}
+
+func (d *Daemon) observeAttention(session protocol.SessionID, previous, view sessionmonitor.View) func() {
 	record := d.store.Get(session)
 	if !d.attentionWatches(record) {
-		return
+		return nil
 	}
 	state, before := view.State.V, previous.State.V
+	userRan := userRunOccurred(previous, view)
+	if (state.Sequence != before.Sequence && state.State == protocol.SessionStateWorking && before.State != protocol.SessionStateWorking || userRan) && !view.NotificationRun.V {
+		d.endFinished(session)
+	}
 	if state.Sequence != before.Sequence {
-		if state.State == protocol.SessionStateWorking && before.State != protocol.SessionStateWorking && !view.NotificationRun.V {
-			d.endFinished(session)
-		}
 		d.armAttentionStop(session, view)
 	}
-	if view.UserRun.V && !previous.UserRun.V {
+	if userRan {
 		d.resolveAttentionFollowUps(session, followUpTyped)
 	}
 	if userSettledTurn(previous.Turn.V, view.Turn.V) {
 		d.resolveAttentionFollowUps(session, followUpSettled)
 	}
-	d.observeWait(session, previous, view)
+	afterWait := d.observeWait(session, previous, view)
 	d.observeFinished(session, previous, view)
 	d.armAttentionElapsed(session, record.Agent, view)
+	return afterWait
 }
 
 func (d *Daemon) armAttentionStop(session protocol.SessionID, view sessionmonitor.View) {

@@ -166,7 +166,7 @@ func (m *Monitor) candidate(proposed Conversation) *Monitor {
 		w = &TerminalWatch{terminalID: w.terminalID, linked: true, monitors: make(map[*Monitor]struct{})}
 	}
 	now := time.Now()
-	candidate := &Monitor{registry: m.registry, watch: w, epoch: rand.Text(), conversation: proposed.NativeID,
+	candidate := &Monitor{registry: m.registry, watch: w, epoch: rand.Text(), commitGate: make(chan struct{}, 1), conversation: proposed.NativeID,
 		conversationInput: proposed, agent: m.agent, profile: m.profile, lifetime: m.lifetime, startedAt: now, directory: m.directory, branch: m.branch,
 		policy: m.policy, initialized: true, runRecord: m.runRecord,
 		state: StateView{State: protocol.SessionStateIdle, Since: now, Updated: now}}

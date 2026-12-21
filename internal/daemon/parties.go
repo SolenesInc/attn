@@ -205,13 +205,11 @@ func (r *terminalRegistry) showingAny(live map[harness.TerminalID]struct{}) map[
 }
 
 func (r *monitorIndex) liveViews() map[protocol.SessionID]bool {
-	r.applyMu.Lock()
-	defer r.applyMu.Unlock()
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	views := make(map[protocol.SessionID]bool, len(r.sessions))
-	for id, binding := range r.sessions {
-		views[id] = binding.applied.Live.V
+	r.snapMu.RLock()
+	defer r.snapMu.RUnlock()
+	views := make(map[protocol.SessionID]bool, len(r.committed))
+	for id, view := range r.committed {
+		views[id] = view.Live.V
 	}
 	return views
 }

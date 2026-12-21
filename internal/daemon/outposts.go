@@ -330,8 +330,8 @@ func (r *outpostsRuntime) notifyChangedLocked() {
 }
 
 func (d *Daemon) setOutpostConn(id string, run *outpostDial, conn *bridge.Conn) bool {
-	d.monitors().applyMu.Lock()
-	defer d.monitors().applyMu.Unlock()
+	d.monitors().outpostApplyMu.Lock()
+	defer d.monitors().outpostApplyMu.Unlock()
 	r := &d.outposts
 	r.mu.Lock()
 	defer r.mu.Unlock()

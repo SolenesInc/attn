@@ -130,25 +130,11 @@ func (d *Daemon) decorateSessionWithMonitorState(session *protocol.Session) {
 }
 
 func (d *Daemon) committedSessionView(session protocol.SessionID) (sessionmonitor.View, bool) {
-	if m := d.sessionMonitor(session); m != nil {
-		if view, ok := m.SavedView(session); ok {
-			return view, true
-		}
-	}
-	return d.monitorViewFor(session)
+	return d.monitors().snapshot(session)
 }
 
 func (d *Daemon) monitorViewFor(session protocol.SessionID) (sessionmonitor.View, bool) {
-	r := d.monitors()
-	r.applyMu.Lock()
-	defer r.applyMu.Unlock()
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	binding := r.sessions[session]
-	if binding == nil {
-		return sessionmonitor.View{}, false
-	}
-	return binding.applied, true
+	return d.committedSessionView(session)
 }
 
 func (d *Daemon) runClassifier(ctx context.Context, session protocol.SessionID, agent protocol.SessionAgent, directory, text string, timeout time.Duration) (string, error) {

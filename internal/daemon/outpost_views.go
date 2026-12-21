@@ -157,21 +157,28 @@ func (d *Daemon) storedMonitorView(id protocol.SessionID) sessionmonitor.View {
 
 func (d *Daemon) applyHomeView(id protocol.SessionID, view sessionmonitor.View, host string, conn *bridge.Conn) bool {
 	r := d.monitors()
-	r.applyMu.Lock()
 	if d.store.Get(id) == nil {
-		r.applyMu.Unlock()
 		return true
 	}
 	r.mu.Lock()
-	if r.sessions[id] == nil {
-		stored := d.storedMonitorView(id)
-		r.sessions[id] = &monitorBinding{applied: stored, saved: stored}
-	}
+	missing := r.sessions[id] == nil
 	r.mu.Unlock()
-	r.applyMu.Unlock()
+	if missing {
+		stored := d.storedMonitorView(id)
+		r.mu.Lock()
+		if r.sessions[id] == nil {
+			r.sessions[id] = newMonitorBinding(nil, stored, false)
+			r.setSnapshotIfAbsent(id, stored)
+		}
+		r.mu.Unlock()
+	}
 	h := &monitorHome{daemon: d, bridge: conn, host: host}
 	h.session.Store(id)
-	return h.apply(view, true)
+	applied, after := h.apply(view, true)
+	if after != nil {
+		after()
+	}
+	return applied
 }
 
 func (d *Daemon) recoverSessionState(id protocol.SessionID) {

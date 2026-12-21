@@ -25,17 +25,18 @@ func (r *monitorIndex) bindingOf(h *monitorHome) (protocol.SessionID, *monitorBi
 	return "", nil
 }
 
-func (h *monitorHome) Applied(view sessionmonitor.View) (sessionmonitor.ConversationOutcome, bool) {
+func (h *monitorHome) ApplyView(view sessionmonitor.View) (bool, func()) {
 	pausepoint.At(pausepoint.MonitorViewApplying + ":" + string(view.State.V.State))
-	if !h.apply(view, false) {
-		return sessionmonitor.ConversationOutcome{}, false
-	}
+	return h.apply(view, false)
+}
+
+func (h *monitorHome) ResolveConversation(view sessionmonitor.View) sessionmonitor.ConversationOutcome {
 	pending := view.PendingConversation.V
 	if h.daemon.monitors().copied(h.sessionID()) {
 		if current := view.Conversation.V.NativeID; pending.Terminal != "" && current != "" && pending.NativeID != current {
 			pausepoint.At(pausepoint.OutpostConversationApplied)
 		}
-		return sessionmonitor.ConversationOutcome{}, true
+		return sessionmonitor.ConversationOutcome{}
 	}
 	if pending.NativeID != "" && pending.Terminal == "" {
 		pausepoint.At(pausepoint.ConversationReportReady)
@@ -48,30 +49,34 @@ func (h *monitorHome) Applied(view sessionmonitor.View) (sessionmonitor.Conversa
 		}
 	}
 	if current, _ := h.monitor.PendingConversation(); current != pending {
-		return sessionmonitor.ConversationOutcome{}, true
+		return sessionmonitor.ConversationOutcome{}
 	}
 	outcome := h.daemon.resolveMonitorConversation(h.sessionID(), pending, h.monitor)
 	if outcome.Kind == sessionmonitor.OutcomeOpened || outcome.Kind == sessionmonitor.OutcomeShows {
 		crashpoint.At("monitor-conversation-applied")
 		pausepoint.At(pausepoint.ConversationMoveSaved)
 	}
-	return outcome, true
+	return outcome
 }
 
-func (h *monitorHome) apply(view sessionmonitor.View, save bool) bool {
+func (h *monitorHome) apply(view sessionmonitor.View, save bool) (bool, func()) {
 	d := h.daemon
 	r := d.monitors()
-	r.applyMu.Lock()
 	if h.bridge != nil {
+		r.outpostApplyMu.RLock()
+		defer r.outpostApplyMu.RUnlock()
 		if !d.isOutpostConn(h.host, h.bridge) {
-			r.applyMu.Unlock()
-			return false
+			return false, nil
 		}
 	}
 	session, binding := r.bindingOf(h)
 	if session == "" {
-		r.applyMu.Unlock()
-		return true
+		return true, nil
+	}
+	binding.lockCommit()
+	if currentSession, currentBinding := r.bindingOf(h); currentSession != session || currentBinding != binding {
+		binding.unlockCommit()
+		return true, nil
 	}
 	previous := binding.applied
 	if binding.copied {
@@ -79,18 +84,18 @@ func (h *monitorHome) apply(view sessionmonitor.View, save bool) bool {
 			binding.applied = view
 			r.notifyViewsChanged()
 		}
-		r.applyMu.Unlock()
+		binding.unlockCommit()
 		if returnedInputMayPlace(previous, view) {
 			d.placeReturned(session)
 		}
 		if compactingCloseMayPlace(previous, view) {
 			d.kickCompactingClose(session)
 		}
-		return true
+		return true, nil
 	}
 	if previous.Epoch.V == view.Epoch.V && previous.Revision.V >= view.Revision.V {
-		r.applyMu.Unlock()
-		return true
+		binding.unlockCommit()
+		return true, nil
 	}
 	if save {
 		saved := binding.saved
@@ -101,8 +106,8 @@ func (h *monitorHome) apply(view sessionmonitor.View, save bool) bool {
 				cost = &sessionmonitor.CostSave{Checkpoint: checkpoint, Durable: durable}
 			}
 			if err := (storeSaver{daemon: d}).SaveRuntime(session, saved, view, cost); err != nil {
-				r.applyMu.Unlock()
-				return false
+				binding.unlockCommit()
+				return false, nil
 			}
 			binding.saved = view
 		}
@@ -110,16 +115,16 @@ func (h *monitorHome) apply(view sessionmonitor.View, save bool) bool {
 	linked, err := h.recordPullRequests(session, previous, view)
 	if err != nil {
 		h.catchUp(session, binding, err)
-		r.applyMu.Unlock()
-		return false
+		binding.unlockCommit()
+		return false, nil
 	}
 	binding.applied = view
 	h.catchUp(session, binding, nil)
 	committed := r.takeCommittedFacts(session, view.Epoch.V, view.Revision.V)
-	r.applyMu.Unlock()
 	_, _, usageChanged := sessionmonitor.CostChange(previous, view)
-	d.reactMonitorView(session, previous, view, committed, linked, usageChanged)
-	return true
+	after := d.reactMonitorView(session, previous, view, committed, linked, usageChanged)
+	binding.unlockCommit()
+	return true, after
 }
 
 type storeSaver struct{ daemon *Daemon }
@@ -145,18 +150,21 @@ func (s storeSaver) SaveRuntime(session protocol.SessionID, saved, view sessionm
 	if !sameFileReports(saved, view) && !d.store.SaveSessionFileReports(session, encodeFileReports(view)) {
 		return fmt.Errorf("file reports were not saved")
 	}
+	onCommit := func() { d.monitors().commitSnapshot(session, view) }
 	if runtime != runtimeStateOf(saved) {
 		var facts []store.BusEvent
 		if !copied {
 			facts = d.monitorRuntimeFacts(session, saved, view)
 		}
-		written, ok := d.store.SaveSessionRuntimeWithFacts(session, runtime, facts, time.Now())
+		written, ok := d.store.SaveSessionRuntimeWithFacts(session, runtime, facts, time.Now(), onCommit)
 		if !ok {
 			return fmt.Errorf("runtime state was not saved")
 		}
 		if written && len(facts) > 0 {
 			d.monitors().noteCommittedFacts(session, view.Epoch.V, view.Revision.V, facts)
 		}
+	} else {
+		onCommit()
 	}
 	return nil
 }

@@ -93,8 +93,8 @@ func (m *Monitor) TraceSnapshot() []statetrace.Observation {
 	if m == nil {
 		return nil
 	}
-	m.saveMu.Lock()
-	defer m.saveMu.Unlock()
+	m.lockCommit()
+	defer m.unlockCommit()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.trace.Snapshot()

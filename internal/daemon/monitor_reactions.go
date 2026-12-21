@@ -1,7 +1,10 @@
 package daemon
 
 import (
+	"encoding/json"
+
 	"github.com/victorarias/attn/internal/attention"
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/store"
@@ -51,12 +54,12 @@ func hasCommittedFact(names []string, name string) bool {
 	return false
 }
 
-func (d *Daemon) reactMonitorView(session protocol.SessionID, previous, view sessionmonitor.View, committed []string, linked, usageChanged bool) {
+func (d *Daemon) reactMonitorView(session protocol.SessionID, previous, view sessionmonitor.View, committed []string, linked, usageChanged bool) func() {
 	if previous.Branch.V != view.Branch.V {
 		d.logf("Branch changed: session=%s branch=%s isWorktree=%v", session, view.Branch.V.Branch, view.Branch.V.IsWorktree)
 	}
 	d.reactFileReports(session, previous, view)
-	d.observeAttention(session, previous, view)
+	afterAttention := d.observeAttention(session, previous, view)
 	state, turn := view.State.V, view.Turn.V
 	stateChanged := state.Sequence != previous.State.V.Sequence
 	if previous.FirstReportAt.V.IsZero() && !view.FirstReportAt.V.IsZero() {
@@ -71,18 +74,24 @@ func (d *Daemon) reactMonitorView(session protocol.SessionID, previous, view ses
 	if compactingCloseMayPlace(previous, view) {
 		d.kickCompactingClose(session)
 	}
-	broadcast := view.RunRecord.V.Path != previous.RunRecord.V.Path
 	if (stateChanged && !state.Quiet) || overtimeBegan(previous, view) {
 		d.kickSessionInbox(session, string(state.State))
 	}
-	if stateChanged && !state.Quiet {
-		broadcast = broadcast || state.Broadcast
-	}
-	if !stateChanged && (turn != previous.Turn.V || view.AutoSettle.V != previous.AutoSettle.V || state.Reason != previous.State.V.Reason) || userRunBegan(previous, view) {
-		broadcast = true
-	}
 	if becamePromptReadyByReason(previous, view) || harnessJustStarted(previous, view) || initialPromptTaken(previous, view) || previous.RunRecord.V.ID != view.RunRecord.V.ID || previous.Conversation.V.NativeID != view.Conversation.V.NativeID {
 		d.kickSessionInboxAddresses(session)
+	}
+
+	var ephemeral []bus.Event
+	for _, fact := range d.monitorRuntimeFacts(session, previous, view) {
+		if !hasCommittedFact(committed, fact.Name) {
+			ephemeral = append(ephemeral, bus.Event{Name: fact.Name, Subject: fact.Subject, Payload: json.RawMessage(fact.Payload)})
+		}
+	}
+	if previous.TerminalTitle.V != view.TerminalTitle.V {
+		ephemeral = append(ephemeral, bus.Event{Name: FactSessionTitleChanged, Subject: string(session)})
+	}
+	if view.AssistantWindow.V != previous.AssistantWindow.V {
+		ephemeral = append(ephemeral, bus.Event{Name: FactSessionAssistantWindowChanged, Subject: string(session)})
 	}
 
 	d.coalesceSnapshots(func() {
@@ -92,35 +101,26 @@ func (d *Daemon) reactMonitorView(session protocol.SessionID, previous, view ses
 		if usageChanged {
 			d.publishSessionCostChanged(session)
 		}
-		if previous.Live.V != view.Live.V && !hasCommittedFact(committed, FactSessionLiveChanged) {
-			d.publishFact(FactSessionLiveChanged, string(session), nil)
-		}
-		if previous.HarnessTitle.V != view.HarnessTitle.V && d.store.SessionLabels(session).UserLabel == "" && !hasCommittedFact(committed, FactSessionRenamed) {
-			d.publishFact(FactSessionRenamed, string(session), nil)
-		}
-		if previous.TerminalTitle.V != view.TerminalTitle.V {
-			d.publishFact(FactSessionTitleChanged, string(session), nil)
-		}
-		if view.AssistantWindow.V != previous.AssistantWindow.V {
-			d.publishFact(FactSessionAssistantWindowChanged, string(session), nil)
-		}
-		if previous.Branch.V != view.Branch.V && !hasCommittedFact(committed, FactSessionBranchChanged) {
-			d.publishFact(FactSessionBranchChanged, string(session), nil)
-		}
-		if view.LastModelRequestAt.V != previous.LastModelRequestAt.V && !stateChanged && !hasCommittedFact(committed, FactSessionModelRequestStarted) {
-			d.publishFact(FactSessionModelRequestStarted, string(session), nil)
-		}
-		if !hasCommittedFact(committed, FactSessionStateChanged) {
-			if settler := settledBy(previous.Turn.V, turn); settler != "" {
-				d.publishFact(FactSessionStateChanged, string(session), turnSettledFact{SettledBy: settler})
-			} else if broadcast {
-				d.broadcastSessionStateChanged(session)
-			}
+		if len(ephemeral) > 0 {
+			d.publishFacts(ephemeral)
 		}
 	})
 
+	var exitToReact *sessionmonitor.Exit
 	if exit := view.Exit.V; exit != nil && !exit.Held && !sameAppliedExit(exit, previous.Exit.V) {
-		d.reactSessionExit(session, *exit)
+		copied := *exit
+		exitToReact = &copied
+	}
+	if afterAttention == nil && exitToReact == nil {
+		return nil
+	}
+	return func() {
+		if afterAttention != nil {
+			afterAttention()
+		}
+		if exitToReact != nil {
+			d.reactSessionExit(session, *exitToReact)
+		}
 	}
 }
 

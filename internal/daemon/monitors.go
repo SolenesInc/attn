@@ -18,6 +18,7 @@ import (
 )
 
 type monitorBinding struct {
+	commitGate chan struct{}
 	copied     bool
 	monitor    *sessionmonitor.Monitor
 	applied    sessionmonitor.View
@@ -26,6 +27,19 @@ type monitorBinding struct {
 	retryDelay time.Duration
 	replaced   []string
 }
+
+func newMonitorBinding(monitor *sessionmonitor.Monitor, initial sessionmonitor.View, copied bool) *monitorBinding {
+	return &monitorBinding{
+		commitGate: make(chan struct{}, 1),
+		monitor:    monitor,
+		applied:    initial,
+		saved:      initial,
+		copied:     copied,
+	}
+}
+
+func (b *monitorBinding) lockCommit()   { b.commitGate <- struct{}{} }
+func (b *monitorBinding) unlockCommit() { <-b.commitGate }
 
 func (r *monitorIndex) replacingRun(id protocol.SessionID, run string) (stillRunning func()) {
 	r.mu.Lock()
@@ -62,12 +76,49 @@ type committedMonitorFacts struct {
 
 type monitorIndex struct {
 	policyMu       sync.Mutex
-	applyMu        sync.Mutex
+	outpostApplyMu sync.RWMutex
 	mu             sync.Mutex
 	sessions       map[protocol.SessionID]*monitorBinding
 	committedFacts map[protocol.SessionID][]committedMonitorFacts
+	snapMu         sync.RWMutex
+	committed      map[protocol.SessionID]sessionmonitor.View
 	registry       *sessionmonitor.Registry
 	viewsChanged   chan struct{}
+}
+
+func (r *monitorIndex) snapshot(id protocol.SessionID) (sessionmonitor.View, bool) {
+	r.snapMu.RLock()
+	view, ok := r.committed[id]
+	r.snapMu.RUnlock()
+	return view, ok
+}
+
+func (r *monitorIndex) setSnapshot(id protocol.SessionID, view sessionmonitor.View) {
+	r.snapMu.Lock()
+	r.committed[id] = view
+	r.snapMu.Unlock()
+}
+
+func (r *monitorIndex) setSnapshotIfAbsent(id protocol.SessionID, view sessionmonitor.View) {
+	r.snapMu.Lock()
+	if _, exists := r.committed[id]; !exists {
+		r.committed[id] = view
+	}
+	r.snapMu.Unlock()
+}
+
+func (r *monitorIndex) commitSnapshot(id protocol.SessionID, view sessionmonitor.View) {
+	r.snapMu.Lock()
+	if current, exists := r.committed[id]; exists && (current.Epoch.V != view.Epoch.V || view.Revision.V >= current.Revision.V) {
+		r.committed[id] = view
+	}
+	r.snapMu.Unlock()
+}
+
+func (r *monitorIndex) deleteSnapshot(id protocol.SessionID) {
+	r.snapMu.Lock()
+	delete(r.committed, id)
+	r.snapMu.Unlock()
 }
 
 func (r *monitorIndex) noteCommittedFacts(id protocol.SessionID, epoch string, revision uint64, facts []store.BusEvent) {
@@ -116,7 +167,12 @@ func (r *monitorIndex) takeCommittedFacts(id protocol.SessionID, epoch string, r
 
 func (d *Daemon) monitors() *monitorIndex {
 	d.monitorsOnce.Do(func() {
-		d.monitorState = &monitorIndex{sessions: make(map[protocol.SessionID]*monitorBinding), viewsChanged: make(chan struct{}), registry: sessionmonitor.NewRegistry(monitorHost{daemon: d}, d.monitorSaver())}
+		d.monitorState = &monitorIndex{
+			sessions:     make(map[protocol.SessionID]*monitorBinding),
+			committed:    make(map[protocol.SessionID]sessionmonitor.View),
+			viewsChanged: make(chan struct{}),
+			registry:     sessionmonitor.NewRegistry(monitorHost{daemon: d}, d.monitorSaver()),
+		}
 	})
 	return d.monitorState
 }
@@ -225,11 +281,13 @@ func (d *Daemon) startSessionMonitorFrom(sessionID, previousID protocol.SessionI
 			applied = storedView
 		}
 		applied.PullRequests.Entries = d.recordedLinks(sessionID)
-		r.sessions[sessionID] = &monitorBinding{monitor: monitor, applied: applied, saved: applied, copied: d.copiedSession(sessionID)}
+		r.sessions[sessionID] = newMonitorBinding(monitor, applied, d.copiedSession(sessionID))
+		r.setSnapshot(sessionID, applied)
 		if previousID != sessionID {
 			if old := r.sessions[previousID]; old != nil && old.monitor == monitor {
 				old.stopCatchUp()
 				delete(r.sessions, previousID)
+				r.deleteSnapshot(previousID)
 			}
 		}
 		homeOf(monitor).bind(sessionID)
@@ -338,6 +396,7 @@ func (d *Daemon) forgetMonitor(sessionID protocol.SessionID) {
 	}
 	delete(r.committedFacts, sessionID)
 	r.mu.Unlock()
+	r.deleteSnapshot(sessionID)
 	r.policyMu.Unlock()
 	if binding != nil && binding.monitor != monitor {
 		binding.monitor.Forget()
