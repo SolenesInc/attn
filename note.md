@@ -1,0 +1,1 @@
+Introduce a unified `FocusStack` and declarative scoped `KeyContext` table in the native app, replacing manual inline-launcher refocus sites, ad-hoc overlay restorers, `poll()` focus mutations, and the imperative key-routing chain.
