@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "fd5708ea758c6708096acd8f28646807636027ec",
+  "head": "4972a7cb7e0e19a482cfd825a8bb1fbe40bfd563",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 65.571,
+    "ranOn": "4972a7cb7e0e19a482cfd825a8bb1fbe40bfd563"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./cmd/attnd TestOutpostForwardRefusalsNameTheHostAndHome",
+    "owner": "s-ns9aq5"
+  },
+  "recordings": []
+}
