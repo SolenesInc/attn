@@ -534,11 +534,6 @@ fn places(state: &State) -> Vec<TileKey> {
     out
 }
 
-/// Whether `key` is a module's tile, also while the home has not sent the module.
-pub(crate) fn is_tile(facts: &Facts, key: &TileKey) -> bool {
-    module_tiles(facts).any(|(tile, _)| tile == *key)
-}
-
 /// The module screen drawn at `key` and the module version it runs, while its module runs.
 pub(crate) fn running_at(state: &State, key: &TileKey) -> Option<(Screen, i64)> {
     let facts = &state.facts;
@@ -569,6 +564,7 @@ pub(crate) fn shown(state: &State, vis: &crate::visibility::SurfaceVisibility) -
             shown.extend(
                 module_tiles(&state.facts)
                     .filter(|(key, _)| key.desktop == desktop.id && leaves.contains(&key.tile))
+                    .filter(|(_, params)| tile_screen(&state.facts, params).is_ok())
                     .map(|(key, _)| key),
             );
         }

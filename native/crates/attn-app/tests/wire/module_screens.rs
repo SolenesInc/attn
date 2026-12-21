@@ -983,6 +983,21 @@ fn a_home_that_restarted_hears_again_which_module_tile_shows_and_that_it_closed(
     });
 }
 
+#[test]
+fn a_module_whose_next_version_renames_a_screen_is_not_shown_by_the_tile_that_held_it() {
+    let mut world = in_a_tile_beside_an_agent(the_chats_module());
+    world.settle_until("the home hears the tile shows its screen", |world| {
+        tiles_the_home_holds(world, 0) == BTreeSet::from(["module-tile".to_owned()])
+    });
+    let mut renamed = the_chats_module();
+    renamed.version += 1;
+    renamed.screens[0].name = "talks".into();
+    world.daemon.emit(renamed);
+    world.settle_until("the home holds no report for the tile", |world| {
+        tiles_the_home_holds(world, 0).is_empty()
+    });
+}
+
 /// Chats, each with its own reply field: Enter in the chats hands the keyboard to the chat's
 /// field, and Up or Down in a field moves to another chat and hands the keyboard back to the chats.
 const CHATS: &str = r#"
