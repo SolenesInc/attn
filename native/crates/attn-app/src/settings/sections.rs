@@ -125,7 +125,7 @@ pub(crate) const GROUPS: &[Group] = &[
                 ),
             ),
             part_of(
-                "chat_approvals_enabled",
+                "chat_agents_enabled",
                 item(
                     Section::Approvals,
                     "Approvals",

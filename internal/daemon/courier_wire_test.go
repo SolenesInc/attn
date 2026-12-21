@@ -61,6 +61,7 @@ type chatScreen struct {
 	rows     []chatRow
 	n        int
 	inflater courier.Inflater
+	allowed  []string
 }
 
 func watchChat(t *testing.T, app *testworld.Peer, session, id string, resume *int) *chatScreen {

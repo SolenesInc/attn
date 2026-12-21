@@ -32,14 +32,17 @@ func TestAnAgyChatStoppedWhileItsCommandRunsTakesTheNextWords(t *testing.T) {
 		t.Fatalf("the chat's rows are %q, want %q", got, want)
 	}
 
+	screen := watchChat(t, app, session, "screen-"+session, nil)
 	mark := sendToChat(t, app, session, "words-1", "List the files in this folder.")
+	allowTheWaitingCall(t, app, screen, session)
 	rows := turnRows(t, app, session, mark)
 	if call := rows[len(rows)-2]; call.Tag != "call" || call.Status != "done" || !strings.Contains(rows[len(rows)-1].Text, "a.txt") {
 		t.Fatalf("after the call agy asked permission for, the rows are %+v, want the call done and its answer", rows)
 	}
 
 	running := sendToChat(t, app, session, "words-2", "Start the shell command sleep 20; echo finished in the background, and end your turn right away without waiting for it.")
-	watchChat(t, app, session, "screen-1", nil).awaitRow(func(r chatRow) bool { return strings.HasPrefix(r.Text, "Started") })
+	allowTheWaitingCall(t, app, screen, session)
+	screen.awaitRow(func(r chatRow) bool { return strings.HasPrefix(r.Text, "Started") })
 	requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: protocol.SessionID(session)}))
 	if got := w.AwaitACPRead("session/cancel").Method; got != "session/cancel" {
 		t.Fatalf("the stop sent %q", got)

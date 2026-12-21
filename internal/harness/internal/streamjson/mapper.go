@@ -551,10 +551,6 @@ func (fx *effects) Ask(a claudesdk.Ask) {
 		fx.answers = append(fx.answers, claudesdk.Answer{ID: a.ID, Err: err.Error()})
 		return
 	}
-	if !approval.On(fx.m.h.host) {
-		port{fx}.Answer(request, approval.AllowOnce{})
-		return
-	}
 	call, asked := fx.heldCall(ask)
 	reason, _ := ask.Options.DecisionReason.Get()
 	approval.Ask(fx.st, fx.m.h.host, fx.m.c.ID(), call, lastingSubject(asked), reason, request, port{fx})

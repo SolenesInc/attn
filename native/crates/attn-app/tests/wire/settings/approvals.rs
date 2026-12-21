@@ -11,10 +11,7 @@ fn rule(id: &str, pattern: &str, scope: &str) -> Value {
 }
 
 fn on_approvals(listed: Vec<Value>) -> (World, Arc<Mutex<Vec<Value>>>) {
-    let (daemon, _) = accepting(&[
-        ("chat_agents_enabled", "true"),
-        ("chat_approvals_enabled", "true"),
-    ]);
+    let (daemon, _) = accepting(&[("chat_agents_enabled", "true")]);
     let listed = Arc::new(Mutex::new(listed));
     let read = listed.clone();
     let revoked = listed.clone();

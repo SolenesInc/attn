@@ -577,7 +577,7 @@ func TestTheAttnChatRecordingsShowTheirWorkAsTheACPChatShowedIt(t *testing.T) {
 		},
 		"attn-chat/tool-call": func(t *testing.T, r *replay) {
 			bash := callOf(t, r, "Bash")
-			requireCalls(t, r, chatlog.Call{Tool: chatlog.ToolExecute, Name: "Bash", Subject: "touch marker", Status: chatlog.CallDone, Output: chatlog.Output{Text: toolResultOf(t, *r.e.Recording, bash)}})
+			requireCalls(t, r, chatlog.Call{Tool: chatlog.ToolExecute, Name: "Bash", Subject: "touch marker", Status: chatlog.CallDone, Approval: &chatlog.Approval{State: chatlog.ApprovalAllowed, Choice: chatlog.ChoiceNow}, Output: chatlog.Output{Text: toolResultOf(t, *r.e.Recording, bash)}})
 			requireSaid(t, r, "assistant Noted.")
 			if got, want := endsShown(r), []chatlog.End{opus(2400, 4, 0.00968)}; !reflect.DeepEqual(got, want) {
 				t.Errorf("the run ends %s, want %s", jsonOf(t, got), jsonOf(t, want))
@@ -587,7 +587,7 @@ func TestTheAttnChatRecordingsShowTheirWorkAsTheACPChatShowedIt(t *testing.T) {
 			rec := *r.e.Recording
 			requireCalls(t, r,
 				chatlog.Call{Tool: chatlog.ToolRead, Name: "Read", Subject: "notes.txt", Status: chatlog.CallDone, Output: chatlog.Output{Text: toolResultOf(t, rec, callOf(t, r, "Read"))}},
-				chatlog.Call{Tool: chatlog.ToolEdit, Name: "Edit", Subject: "notes.txt", Status: chatlog.CallDone, Diff: &chatlog.Diff{Added: 1, Removed: 1, Patch: "-draft\n+final"}, Output: chatlog.Output{Text: toolResultOf(t, rec, callOf(t, r, "Edit"))}},
+				chatlog.Call{Tool: chatlog.ToolEdit, Name: "Edit", Subject: "notes.txt", Status: chatlog.CallDone, Diff: &chatlog.Diff{Added: 1, Removed: 1, Patch: "-draft\n+final"}, Approval: &chatlog.Approval{State: chatlog.ApprovalAllowed, Choice: chatlog.ChoiceNow}, Output: chatlog.Output{Text: toolResultOf(t, rec, callOf(t, r, "Edit"))}},
 			)
 		},
 		"attn-chat/failed-tool": func(t *testing.T, r *replay) {

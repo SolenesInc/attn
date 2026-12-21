@@ -222,31 +222,26 @@ func TestAStateThisBuildCannotReadEndsTheAgentAndTheNextPromptResumes(t *testing
 	}
 }
 
-// TestAChatsClaudeStartsInAutoModeUnlessItsSettingsNameAMode: a chat answers every permission request itself, so a
-// Claude whose settings name no permission mode starts in auto, where Claude Code's own check judges each call, as
-// claude-agent-acp started it. A mode the settings name wins, so the chat passes none and Claude Code starts in it.
+// TestAChatsClaudeStartsInAutoModeUnlessItsSettingsNameAMode: a chat's Claude whose settings name no permission mode
+// starts in auto, where Claude Code's own check judges each call, as claude-agent-acp started it. A mode the settings name wins, so the chat passes none and Claude Code starts in it.
 func TestAChatsClaudeStartsInAutoModeUnlessItsSettingsNameAMode(t *testing.T) {
 	mode := func(m string) string { return `{"permissions":{"defaultMode":"` + m + `"}}` }
 	for _, c := range []struct {
-		name      string
-		files     map[string]string
-		approvals bool
-		auto      bool
+		name  string
+		files map[string]string
+		auto  bool
 	}{
-		{"no settings", nil, false, true},
-		{"user settings without a mode", map[string]string{"home/.claude/settings.json": `{"model":"opus"}`}, false, true},
-		{"user settings name default", map[string]string{"home/.claude/settings.json": mode("default")}, false, false},
-		{"user settings name auto", map[string]string{"home/.claude/settings.json": mode("auto")}, false, false},
-		{"the folder's settings name plan", map[string]string{"work/.claude/settings.json": mode("plan")}, false, false},
-		{"the folder's local settings name acceptEdits", map[string]string{"work/.claude/settings.local.json": mode("acceptEdits")}, false, false},
-		{"the folder's settings name bypassPermissions, which Claude ignores there", map[string]string{"work/.claude/settings.json": mode("bypassPermissions")}, false, true},
-		{"approvals on and no settings", nil, true, true},
-		{"approvals on and the folder's settings name bypassPermissions", map[string]string{"work/.claude/settings.json": mode("bypassPermissions")}, true, true},
+		{"no settings", nil, true},
+		{"user settings without a mode", map[string]string{"home/.claude/settings.json": `{"model":"opus"}`}, true},
+		{"user settings name default", map[string]string{"home/.claude/settings.json": mode("default")}, false},
+		{"user settings name auto", map[string]string{"home/.claude/settings.json": mode("auto")}, false},
+		{"the folder's settings name plan", map[string]string{"work/.claude/settings.json": mode("plan")}, false},
+		{"the folder's local settings name acceptEdits", map[string]string{"work/.claude/settings.local.json": mode("acceptEdits")}, false},
+		{"the folder's settings name bypassPermissions, which Claude ignores there", map[string]string{"work/.claude/settings.json": mode("bypassPermissions")}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			steps := []step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user")}
 			w := scripted(t, append(steps, answered("hello", 0.01)...)...)
-			w.approvals = c.approvals
 			writeFiles(t, w.root, c.files)
 			w.deliver("first", "say hello", harness.VoiceUser)
 			w.release(6)

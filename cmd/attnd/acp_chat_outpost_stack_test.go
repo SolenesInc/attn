@@ -364,10 +364,7 @@ func TestAnAlwaysAnsweredInAChatOnAnOutpostIsKeptAtTheHomeAndHoldsInEveryChatOfT
 	pair := acpChatOutpostPair(t, func(p *testworld.OutpostPair) {
 		rulesCopied = p.Outpost.PassesOf(pausepoint.OutboxApprovalRulesApplied)
 	})
-	app, outpostMachine := pair.App, pair.Outpost.MachineApp()
-	testworld.Request(app, protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: "chat_approvals_enabled", Value: "true", RequestID: protocol.Ptr("approvals-on")},
-		protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return protocol.Deref(m.RequestID) == "approvals-on" })
-	testworld.Await(outpostMachine, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return m.Settings["chat_approvals_enabled"] == "true" })
+	app := pair.App
 	awaitAgentAvailable(app, fakeagent.Codex)
 	onOutpost := pair.Home.Spawn(app, fakeagent.Codex, pair.Outpost.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
 	atHome := pair.Home.Spawn(app, fakeagent.Codex, pair.Home.Path("shop"), inChat)

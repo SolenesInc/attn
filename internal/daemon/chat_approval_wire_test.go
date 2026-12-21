@@ -87,17 +87,16 @@ func approvalFakes() []approvalFake {
 	}
 }
 
-// heldChat is an idle chat with approvals on whose agent asked to run rm -rf build, which waits.
+// heldChat is an idle chat whose agent asked to run rm -rf build, which waits.
 func heldChat(t *testing.T, w *world, app *testworld.Peer, fake approvalFake) (string, *chatScreen, chatRow) {
 	t.Helper()
 	session, screen := approvingChat(t, w, app, fake)
 	return session, screen, awaitHeld(t, w, app, fake, screen, session, "rm -rf build")
 }
 
-// approvingChat is an idle chat with approvals on, and a screen watching it.
+// approvingChat is an idle chat, and a screen watching it.
 func approvingChat(t *testing.T, w *world, app *testworld.Peer, fake approvalFake) (string, *chatScreen) {
 	t.Helper()
-	setSetting(t, app, "chat_approvals_enabled", "true")
 	session := acpChat(t, w, app, fake.harness, "")
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	return session, watchChat(t, app, session, "screen-"+session, nil)
@@ -135,6 +134,18 @@ func approve(t *testing.T, app *testworld.Peer, session, call, request, choice, 
 		msg.Words = protocol.Ptr(words)
 	}
 	return talkToChat(app, request, msg)
+}
+
+// allowTheWaitingCall is the person at the chat: the call its agent holds for them gets Now.
+func allowTheWaitingCall(t *testing.T, app *testworld.Peer, screen *chatScreen, session string) {
+	t.Helper()
+	call := screen.awaitRow(func(r chatRow) bool {
+		return r.Tag == "call" && r.Approval != nil && r.Approval.State == "waiting" && !slices.Contains(screen.allowed, r.ID)
+	})
+	screen.allowed = append(screen.allowed, call.ID)
+	if r := approve(t, app, session, call.ID, "allow-"+uuid.NewString(), "now", ""); !r.Success {
+		t.Fatalf("allowing %q: %s", call.Subject, protocol.Deref(r.Error))
+	}
 }
 
 func person() string {
@@ -231,26 +242,6 @@ func TestStoppingAChatAnswersItsHeldRequestAsCancelled(t *testing.T) {
 			}
 			if r := approve(t, app, session, call.ID, "approve-1", "now", ""); r.Success {
 				t.Fatal("allowing a call a stop cancelled succeeded, want it refused")
-			}
-		})
-	}
-}
-
-func TestWithApprovalsOffAChatAllowsItsAgentsRequestAtOnce(t *testing.T) {
-	for _, fake := range approvalFakes() {
-		t.Run(fake.name, func(t *testing.T) {
-			w := newWorld(t, fake.harness)
-			app := w.App()
-			session := acpChat(t, w, app, fake.harness, "")
-			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-			asking := len(app.Log())
-			fake.ask(t, w, app, session, "rm -rf build")
-			if got := fake.heard(t, w); !got.allowed {
-				t.Fatalf("with approvals off the agent heard %+v, want its call allowed", got)
-			}
-			ended := turnEnded(app, session, asking)
-			if ended.State != protocol.SessionStateIdle {
-				t.Fatalf("the chat ended its turn %s, want idle", ended.State)
 			}
 		})
 	}

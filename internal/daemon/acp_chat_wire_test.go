@@ -79,7 +79,9 @@ func TestAChatOverACPAnswersItsFirstPromptAndTheWordsSentToItInItsTimeline(t *te
 	}
 
 	asking := len(app.Log())
+	screen := watchChat(t, app, session, "screen-"+session, nil)
 	requireTalked(t, "a send that asks", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "ask"}))
+	allowTheWaitingCall(t, app, screen, session)
 	rows = turnRows(t, app, session, asking)
 	if got := rowTexts(rows); got[len(got)-1] != "assistant: allowed once" {
 		t.Fatalf("after the agent asked, the chat's rows are %q, want it allowed once, which leaves no rule behind", got)

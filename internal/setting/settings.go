@@ -61,15 +61,6 @@ var (
 		Since:   "2026-12-08",
 		Search:  "chat acp sdk harness agent courier",
 	})
-	ChatApprovalsEnabled = feature("chat_approvals_enabled", "Let a chat hold each permission request its agent sends until the user answers it: true or false. Needs chat_agents_enabled. Experimental and in progress; off by default.", Info{
-		Name:    "Chat approvals",
-		Summary: "Let a chat hold each permission request its agent sends until you answer it on the call. Off, attn allows every call at once. The card offers Now, This session, Always and Refuse, and Settings → Approvals lists the rules This session and Always made, with Revoke. In progress: the phone's chat card offers no lasting choice yet.",
-		Group:   Agents,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-12-20",
-		Search:  "chat approval permission request allow refuse card",
-	})
 	OpenCodeTerminalEnabled = feature("opencode_terminal_enabled", "Offer OpenCode for new terminal sessions, each profile on a private OpenCode server: true or false. On by default; turning it off keeps the OpenCode terminals already running.", Info{
 		Name:    "OpenCode terminals",
 		Summary: "Offer OpenCode for new terminal sessions. Each profile gets its own private OpenCode server with its own conversations, and each terminal attaches OpenCode's own interface to it.",

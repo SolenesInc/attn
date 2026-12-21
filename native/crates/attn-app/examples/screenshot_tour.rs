@@ -6124,10 +6124,7 @@ fn settings_approvals(dark: bool) {
         dark,
         "approvals",
         "approvals",
-        &[
-            ("chat_agents_enabled", "true"),
-            ("chat_approvals_enabled", "true"),
-        ],
+        &[("chat_agents_enabled", "true")],
         |state| {
             state.sessions.get_or_insert_default().push(Session {
                 agent: "opencode".into(),

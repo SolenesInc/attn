@@ -492,10 +492,6 @@ func (h *handler) request(s *step, m acpconn.Message, at int64) error {
 	if err != nil {
 		return err
 	}
-	if !approval.On(h.harness.host) {
-		port{h, s}.Answer(request, approval.AllowOnce{})
-		return s.failed
-	}
 	call, err := h.heldCall(s, asked.ToolCall, at)
 	if err != nil {
 		return err

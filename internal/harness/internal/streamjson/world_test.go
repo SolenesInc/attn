@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -198,7 +197,6 @@ type host struct {
 	sessions sessions
 	logs     *testLog
 	reports  *reports
-	approves *bool
 }
 
 type testLog struct {
@@ -239,13 +237,20 @@ func (h *host) ChatTools(harness.SessionID) (harness.AgentTools, bool) {
 }
 
 func (h *host) Setting(s *setting.Setting) string {
-	switch {
-	case s == setting.ChatAgentsEnabled:
+	if s == setting.ChatAgentsEnabled {
 		return "true"
-	case s == setting.ChatApprovalsEnabled:
-		return strconv.FormatBool(*h.approves)
 	}
 	return ""
+}
+
+func (h *host) ApprovalRules() harness.HostApprovalRules { return noRules{} }
+
+type noRules struct{}
+
+func (noRules) InScope(harness.SessionID) ([]protocol.ApprovalRule, error) { return nil, nil }
+
+func (noRules) Keep(context.Context, harness.SessionID, protocol.ApprovalRuleScope, string, []string) ([]protocol.ApprovalRule, error) {
+	return nil, nil
 }
 
 // world is one chat on a real chat log and harness host, with the player as its claude: each incarnation is a
@@ -263,7 +268,6 @@ type world struct {
 	loginEnv  []string
 	base      []string
 	instructs string
-	approvals bool
 	logs      *testLog
 	log       *chatlog.Log
 	life      *life
@@ -401,7 +405,7 @@ func (w *world) start() {
 	if w.noClaude {
 		claude = ""
 	}
-	h := &host{life: w.life, clock: w.clock, claude: claude, loginEnv: w.loginEnv, sessions: sessions{dir: w.work, instructions: w.instructs}, logs: w.logs, reports: w.reports, approves: &w.approvals}
+	h := &host{life: w.life, clock: w.clock, claude: claude, loginEnv: w.loginEnv, sessions: sessions{dir: w.work, instructions: w.instructs}, logs: w.logs, reports: w.reports}
 	w.h = streamjson.NewHarness(claudeChat, h, chat.Deps{
 		Hosts: func() (*harnesshost.Hosts, error) { return w.hosts, nil },
 		Log:   func() (*chatlog.Log, error) { return w.log, nil },
@@ -496,7 +500,22 @@ func (w *world) until(what, prior string, done func(journalRead) bool) chatlog.H
 				w.t.Fatalf("the agent exited before %s", what)
 			}
 		}
+		w.answerCards()
 		if _, err := w.chat().Wait(context.Background(), head.Position); err != nil {
+			w.t.Fatal(err)
+		}
+	}
+}
+
+// answerCards is the person at the chat: each call the chat holds for them gets Now.
+func (w *world) answerCards() {
+	w.t.Helper()
+	for _, e := range w.entries() {
+		c, ok := e.Data.(chatlog.Call)
+		if !ok || c.Approval == nil || c.Approval.State != chatlog.ApprovalWaiting {
+			continue
+		}
+		if err := w.h.Approve(context.Background(), session, e.ID, harness.Approval{Choice: harness.ApproveNow}); err != nil {
 			w.t.Fatal(err)
 		}
 	}
