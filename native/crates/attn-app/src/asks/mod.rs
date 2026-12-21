@@ -12,10 +12,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use attn_client::Facts;
 use attn_protocol::{
-    Ask, AskAnswer, AskAnswerMessage, AskDefault, AskFollowUpMessage, AskQuestion, AskWhen,
-    Session, WaitTender,
+    Ask, AskAnswer, AskAnswerMessage, AskDefault, AskFollowUpMessage, AskPart, AskQuestion,
+    AskWhen, Session, WaitTender,
 };
+use pulldown_cmark::Parser;
 use rune::{TextEdit, Tx};
+use rune_kit::markdown::{Block, Style, parse_cached};
 
 use crate::State;
 use crate::shell::Layer;
@@ -1814,21 +1816,79 @@ pub(crate) fn copy(state: &mut State, tx: &mut Tx) {
     let Some(item) = items.iter().find(|i| i.ask.id == id) else {
         return;
     };
-    tx.copy(markdown(item.ask, &item.from));
+    tx.copy(markdown(state, item.ask, &item.from));
 }
 
-fn markdown(ask: &Ask, from: &str) -> String {
-    let mut blocks = vec![format!("# {}", ask.subject)];
+struct Opening<'a> {
+    subject: Option<&'a str>,
+    first: Option<&'a str>,
+}
+
+impl<'a> Opening<'a> {
+    fn prose(&self, at: usize, part: &'a AskPart) -> Option<&'a str> {
+        if at == 0 {
+            self.first
+        } else {
+            part.markdown.as_deref()
+        }
+    }
+}
+
+fn opening<'a>(state: &State, ask: &'a Ask) -> Opening<'a> {
+    let mut shown = Opening {
+        subject: Some(&ask.subject),
+        first: ask.parts.first().and_then(|part| part.markdown.as_deref()),
+    };
+    if let Some(body) = shown.first
+        && let Some(Block::Heading(1, title)) = parse_cached(body).first()
+        && !title.text.trim().is_empty()
+    {
+        let names = mentions::of(state, &ask.id);
+        let resolve = |text: &str| mentions::links(text, names, &state.readings.ids);
+        let subject = inline::Line::of(&ask.subject, resolve);
+        let named = resolve(&title.text);
+        let mut targets: HashSet<&str> =
+            title.links.iter().map(|(_, _, url)| url.as_str()).collect();
+        for (at, href) in &named {
+            let marked = title.spans.iter().any(|(start, end, style)| {
+                matches!(style, Style::Code | Style::Link | Style::Math)
+                    && at.start < *end
+                    && *start < at.end
+            });
+            if !marked {
+                targets.insert(href);
+            }
+        }
+        if subject.links().all(|(_, href)| targets.contains(href)) {
+            shown.subject = None;
+        } else if targets.is_empty()
+            && let Some((_, heading)) = Parser::new_ext(body, crate::markdown::anchors::OPTIONS)
+                .into_offset_iter()
+                .next()
+        {
+            let rest = body[heading.end..].trim_start_matches(['\r', '\n']);
+            shown.first = (!rest.is_empty()).then_some(rest);
+        }
+    }
+    shown
+}
+
+fn markdown(state: &State, ask: &Ask, from: &str) -> String {
+    let mut blocks = Vec::new();
+    let opening = opening(state, ask);
+    if let Some(subject) = opening.subject {
+        blocks.push(format!("# {subject}"));
+    }
     let mut question_index = 0usize;
-    for part in &ask.parts {
-        match (&part.question, &part.markdown) {
+    for (at, part) in ask.parts.iter().enumerate() {
+        match (&part.question, opening.prose(at, part)) {
             (Some(question), _) => {
                 question_index += 1;
                 blocks.push(question_block(question_index, question, &ask.created_at));
             }
             (None, Some(prose)) => blocks.push(match &part.amended_at {
                 Some(at) => format!("Updated {at}:\n\n{}", prose.trim_end()),
-                None => prose.clone(),
+                None => prose.to_owned(),
             }),
             (None, None) => {}
         }

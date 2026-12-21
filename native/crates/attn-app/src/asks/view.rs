@@ -1055,20 +1055,23 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
     if let Some(re) = &ask.re {
         blocks.push(follows(state, &ask.id, re, &prose, t));
     }
-    let (subject, _, marked) = prose.line(&ask.subject);
-    blocks.push(Block::custom(
-        "asks.subject.block",
-        marked(
-            read_as(
-                words(subject, Type::PageTitle, t.text_primary),
-                Reading::Title,
-            )
-            .key("asks.subject")
-            .role("heading")
-            .selectable(true)
-            .wrap(),
-        ),
-    ));
+    let opening = super::opening(state, ask);
+    if let Some(subject) = opening.subject {
+        let (subject, _, marked) = prose.line(subject);
+        blocks.push(Block::custom(
+            "asks.subject.block",
+            marked(
+                read_as(
+                    words(subject, Type::PageTitle, t.text_primary),
+                    Reading::Title,
+                )
+                .key("asks.subject")
+                .role("heading")
+                .selectable(true)
+                .wrap(),
+            ),
+        ));
+    }
     if let Some(due) = super::default_of(ask).filter(|_| ask.reply.is_none()) {
         let said = format!(
             "No answer by {}, and {} goes with {}",
@@ -1099,8 +1102,8 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
         {
             continue;
         }
-        blocks.push(match &part.question {
-            Some(question) => {
+        blocks.push(match (&part.question, opening.prose(at, part)) {
+            (Some(question), _) => {
                 index += 1;
                 let answer = match reply_answers {
                     Some(answers) => Shown::Replied(answers.iter().find(|a| a.key == question.key)),
@@ -1120,7 +1123,8 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
                     &ask.id, index, question, answer, files, active, on_screen, &prose, t,
                 )
             }
-            None => Block::custom(
+            (None, None) => continue,
+            (None, Some(source)) => Block::custom(
                 format!("asks.part.{at}.block"),
                 col()
                     .key(format!("asks.part.{at}"))
@@ -1140,14 +1144,7 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
                             None => said,
                         }
                     }))
-                    .child(part_reading(
-                        state,
-                        ask,
-                        at,
-                        part.markdown.as_deref().unwrap_or_default(),
-                        &prose,
-                        &mut commands,
-                    )),
+                    .child(part_reading(state, ask, at, source, &prose, &mut commands)),
             )
             .wide(),
         });

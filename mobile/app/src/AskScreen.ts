@@ -21,7 +21,12 @@ import {
   type RepliedAnswer,
   askKey,
 } from 'attn-phone-core/asks/ask'
-import { commandBlockIndexes, parsedMarkdown, plainInline } from 'attn-phone-core/asks/markdown'
+import {
+  commandBlockIndexes,
+  parsedMarkdown,
+  plainInline,
+  redundantTitle,
+} from 'attn-phone-core/asks/markdown'
 import { createSeedMentionIndex } from 'attn-phone-core/asks/seedMentions'
 import { homeAskMentionsApi } from 'attn-phone-core/link'
 import type { Pairing } from 'attn-phone-core/pairing'
@@ -431,6 +436,8 @@ export const AskScreen = (
   }
   const { ask } = row
   const asked = { pairingId: row.pairing.id, askId: ask.id }
+  const first = shows === 'whole ask' && !ask.tooLarge && ask.parts[0]?.markdown
+  const omit = first ? redundantTitle(ask.subject, first, context.mentions) : null
   const numbering = numberedCommands(row)
   const active = activeQuestions(
     ask,
@@ -453,17 +460,18 @@ export const AskScreen = (
           return [QuestionCard(h, palette, asked, context, ask, row.from, part.question, ++index, open, now)]
         }
         if (shows === 'questions') return []
+        const skipHeading = partIndex === 0 && omit === 'heading'
+        const markdown = part.markdown ?? ''
+        if (skipHeading && parsedMarkdown(markdown).root.children.length === 1) return []
+        const prose = Markdown(h, inPart(context, numbering, partIndex), markdown, skipHeading)
         return [
           part.amendedAt === null
-            ? Markdown(h, inPart(context, numbering, partIndex), part.markdown ?? '').key(`part/${partIndex}`)
+            ? prose.key(`part/${partIndex}`)
             : h.view
                 .key(`part/${partIndex}`)
                 .prop('testID', 'ask-amendment')
                 .style({ gap: 6, borderLeftWidth: 3, borderLeftColor: palette.accent, paddingLeft: 10 })
-                .children(
-                  Muted(h, palette, `Updated ${age(part.amendedAt, now)} ago`),
-                  Markdown(h, inPart(context, numbering, partIndex), part.markdown ?? ''),
-                ),
+                .children(Muted(h, palette, `Updated ${age(part.amendedAt, now)} ago`), prose),
         ]
       })
   return h.view
@@ -473,11 +481,13 @@ export const AskScreen = (
       ask.re && shows === 'whole ask'
         ? Follows(h, palette, context, ask.re, open.followsOpen, now, age)
         : null,
-      h.text
-        .prop('accessibilityRole', 'header')
-        .prop('accessibilityLabel', plainInline(ask.subject))
-        .style({ fontSize: 22, fontWeight: '700', color: palette.text })
-        .children(...InlineMarkdown(h, context, ask.subject)),
+      omit === 'subject'
+        ? null
+        : h.text
+            .prop('accessibilityRole', 'header')
+            .prop('accessibilityLabel', plainInline(ask.subject))
+            .style({ fontSize: 22, fontWeight: '700', color: palette.text })
+            .children(...InlineMarkdown(h, context, ask.subject)),
       shows === 'whole ask'
         ? Muted(h, palette, `${row.from} · ${where(row.pairing)} · ${age(ask.createdAt, now)}`)
         : null,

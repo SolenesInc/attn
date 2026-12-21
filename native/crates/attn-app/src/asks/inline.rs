@@ -83,7 +83,7 @@ impl Line {
         self.links().next().is_some()
     }
 
-    fn links(&self) -> impl Iterator<Item = (&Range<usize>, &str)> {
+    pub(super) fn links(&self) -> impl Iterator<Item = (&Range<usize>, &str)> {
         self.marks.iter().filter_map(|(at, mark)| match mark {
             Mark::Link(href) => Some((at, href.as_str())),
             _ => None,

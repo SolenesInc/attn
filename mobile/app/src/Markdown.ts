@@ -501,9 +501,10 @@ export const Code = (h: H, palette: Palette, text: string) =>
     })
     .children(text)
 
-export const Markdown = (h: H, context: MarkdownContext, markdown: string) => {
+export const Markdown = (h: H, context: MarkdownContext, markdown: string, skipHeading = false) => {
   const { root, definitions } = parsedMarkdown(markdown)
-  return h.view.style({ gap: 10 }).children(...renderer(h, context, definitions).blocks(root, 'md'))
+  const shown = skipHeading ? { ...root, children: root.children.slice(1) } : root
+  return h.view.style({ gap: 10 }).children(...renderer(h, context, definitions).blocks(shown, 'md'))
 }
 
 export const InlineMarkdown = (h: H, context: MarkdownContext, text: string): ReadonlyArray<Inline> => {
