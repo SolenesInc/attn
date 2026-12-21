@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: ask-held shells never settle on a joined machine",
+  "at": "2026-12-21T23:07:00.395Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50910049553",
+  "repairs": "d382f9e4a"
+}
