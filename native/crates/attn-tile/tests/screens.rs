@@ -236,7 +236,20 @@ fn an_item_is_read_only_and_a_write_is_reported_with_the_modules_line() {
 }
 
 const SESSIONS: &str = include_str!("../../../../internal/modules/builtin/sessions/sessions.luau");
-const AGENTS: &str = include_str!("../../../../internal/modules/builtin/sessions/agents.luau");
+const BESIDE: [(&str, &str); 3] = [
+    (
+        "rules.luau",
+        include_str!("../../../../internal/modules/builtin/sessions/rules.luau"),
+    ),
+    (
+        "groups.luau",
+        include_str!("../../../../internal/modules/builtin/sessions/groups.luau"),
+    ),
+    (
+        "row.luau",
+        include_str!("../../../../internal/modules/builtin/sessions/row.luau"),
+    ),
+];
 
 fn session(id: &str, hidden: bool) -> Change {
     Change::put(
@@ -259,7 +272,7 @@ fn the_shipped_sessions_screen_lists_a_hidden_session_only_in_queue_mode_with_hi
     let setting = |key: &str, on: bool| {
         Change::put(path(&["attn", "settings", key]), Data::from(on.to_string()))
     };
-    let mut window = Window::screen_beside("sessions", SESSIONS, &[("agents.luau", AGENTS)]);
+    let mut window = Window::screen_beside("sessions", SESSIONS, &BESIDE);
     window.update(|world| {
         world.scripts.apply(vec![
             session("placed", false),
@@ -305,54 +318,108 @@ fn the_shipped_sessions_screen_lists_a_hidden_session_only_in_queue_mode_with_hi
 }
 
 #[test]
-fn a_tap_on_the_shipped_sessions_screen_opens_with_the_command_its_phone_build_runs() {
-    let before_menus = SESSIONS.replacen(
-        "local ui = require(\"@rune/ui\")",
-        "local ui = table.clone(require(\"@rune/ui\"))\nui.menu = nil",
-        1,
+fn the_shipped_sessions_screen_draws_simple_rows_without_desktop_data_and_opens_with_agent_open() {
+    let mut window = Window::screen_beside("sessions", SESSIONS, &BESIDE);
+    window.update(|world| {
+        world.scripts.apply(vec![
+            Change::put(
+                path(&["attn", "sessions", "placed"]),
+                Data::Map(
+                    [
+                        ("id".to_owned(), Data::from("placed")),
+                        ("label".to_owned(), Data::from("placed")),
+                        ("agent".to_owned(), Data::from("claude")),
+                        ("state".to_owned(), Data::from("waiting_input")),
+                        ("turn_owed".to_owned(), Data::Bool(true)),
+                    ]
+                    .into(),
+                ),
+            ),
+            Change::put(
+                path(&["attn", "placements", "placed"]),
+                Data::Map(
+                    [
+                        ("desktop".to_owned(), Data::from("d1")),
+                        ("order".to_owned(), Data::Integer(0)),
+                    ]
+                    .into(),
+                ),
+            ),
+            Change::put(
+                path(&["attn", "settings", "sidebar_harness_logos_enabled"]),
+                Data::from("true"),
+            ),
+        ])
+    });
+    window.frames(3);
+    let tree = said(&window);
+    assert!(tree.contains("Open placed"), "{tree}");
+    assert!(tree.contains("1 waiting"), "{tree}");
+    assert!(!tree.contains("script failed"), "{tree}");
+    let (x, y) = window.rt.find("placed").expect("the agent's row is drawn");
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    window.frames(2);
+    let called: Vec<String> = std::mem::take(&mut window.world_mut().called)
+        .into_iter()
+        .map(|call| call.command)
+        .collect();
+    assert_eq!(called, ["agent.open"]);
+}
+
+#[test]
+fn closed_ui_menu_accepts_width_and_ui_keys_keeps_a_keyed_scrolling_column_scrollable() {
+    let script = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+return {
+	render = function()
+		local rows = {
+			ui.row({ key = "jump", h = 20, role = "button", label = "jump", onPress = function()
+				attn.scrollIntoView("row.35")
+			end }, { ui.text("jump", { size = 12 }) }),
+		}
+		for i = 1, 40 do
+			table.insert(rows, ui.row({ key = "row." .. i, h = 24 }, { ui.text("Row " .. i, { size = 13 }) }))
+		end
+		table.insert(rows, ui.menu({ key = "m", anchor = "jump", open = false, width = 220, items = {} }))
+		return ui.keys({
+			key = "k",
+			keys = { { "j", "jump" } },
+			onKey = function()
+				attn.scrollIntoView("row.35")
+			end,
+		}, {
+			ui.col({ key = "scroll", grow = 1, w = "full", h = "full", scrollY = true }, rows),
+		})
+	end,
+}
+"#;
+    let mut window = Window::screen("scroll-menu", script);
+    window.frames(3);
+    let tree_text = said(&window);
+    assert!(!tree_text.contains("script failed"), "{tree_text}");
+    let scroll_y = |window: &Window| -> f64 {
+        let tree = window.rt.accessibility_json();
+        let node = find(&tree, "tile.scroll-menu.render")
+            .unwrap_or_else(|| panic!("keys scroll container drawn: {tree}"));
+        node["scroll"][1]
+            .as_f64()
+            .expect("the wrapped column scrolls")
+    };
+    assert_eq!(scroll_y(&window), 0.0);
+    let tree = window.rt.accessibility_json();
+    let bounds = &find(&tree, &part_key("scroll-menu", "jump")).expect("jump button")["bounds"];
+    let at = |i: usize| bounds[i].as_f64().expect("bounds") as f32;
+    let (x, y) = (at(0) + at(2) / 2.0, at(1) + at(3) / 2.0);
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    window.frames(30);
+    assert!(
+        scroll_y(&window) > 0.0,
+        "keyed scrolling col inside ui.keys must scroll: {}",
+        scroll_y(&window)
     );
-    for (kernel, source, command) in [
-        ("with ui.menu", SESSIONS.to_owned(), "agent.open"),
-        ("before ui.menu", before_menus, "open"),
-    ] {
-        let mut window = Window::screen_beside("sessions", &source, &[("agents.luau", AGENTS)]);
-        window.update(|world| {
-            world.scripts.apply(vec![
-                Change::put(
-                    path(&["attn", "sessions", "placed"]),
-                    Data::Map(
-                        [
-                            ("id".to_owned(), Data::from("placed")),
-                            ("label".to_owned(), Data::from("placed")),
-                            ("state".to_owned(), Data::from("waiting_input")),
-                            ("turn_owed".to_owned(), Data::Bool(true)),
-                        ]
-                        .into(),
-                    ),
-                ),
-                Change::put(
-                    path(&["attn", "placements", "placed"]),
-                    Data::Map(
-                        [
-                            ("desktop".to_owned(), Data::from("d1")),
-                            ("order".to_owned(), Data::Integer(0)),
-                        ]
-                        .into(),
-                    ),
-                ),
-            ])
-        });
-        window.frames(3);
-        let (x, y) = window.rt.find("placed").expect("the agent's row is drawn");
-        window.rt.pointer_down(x, y);
-        window.rt.pointer_up(x, y);
-        window.frames(2);
-        let called: Vec<String> = std::mem::take(&mut window.world_mut().called)
-            .into_iter()
-            .map(|call| call.command)
-            .collect();
-        assert_eq!(called, [command], "{kernel}");
-    }
 }
 
 const AGES: &str = r#"

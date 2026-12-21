@@ -1,0 +1,189 @@
+--!strict
+local ROLES = {
+	{ key = "crew", label = "Crew" },
+	{ key = "orchestrators", label = "Orchestrators" },
+	{ key = "builders", label = "Builders" },
+	{ key = "pathfinders", label = "Pathfinders" },
+	{ key = "prototypers", label = "Prototypers" },
+	{ key = "other-roles", label = "Other roles" },
+	{ key = "sessions", label = "Sessions" },
+}
+local BUILTIN_ROLE = { orchestrator = "orchestrators", builder = "builders", pathfinder = "pathfinders", prototyper = "prototypers" }
+local LIVE = { launching = true, working = true, scheduled = true, recoverable = true }
+
+local function setting(read, name: string): boolean
+	return read.value("attn", "settings", name) == "true"
+end
+
+local function offline(s, read): boolean
+	local machine = read.item("attn.machines", s.host or "local")
+	return machine ~= nil and machine.reachable == false
+end
+
+local function snoozed(s, read): boolean
+	return s.turn_snoozed_until ~= nil and not read.passed(s.turn_snoozed_until)
+end
+
+local function crew(s): boolean
+	return (s.crew_member or "") ~= ""
+end
+
+local function on_screen(s, read): boolean
+	local shown = read.item("attn.shown", s.id)
+	return shown ~= nil and shown.on_screen == true
+end
+
+local function asks(s, read): number
+	local open = read.item("attn.asks", s.id)
+	return if open then open.open else 0
+end
+
+local function needs_you(s, read): boolean
+	return s.state == "waiting_input" or s.state == "pending_approval" or asks(s, read) > 0
+end
+
+local function band(s, read): string?
+	local here = read.item("attn.placements", s.id)
+	if s.command_terminal or (s.bot or "") ~= "" or not (here or (s.hidden and setting(read, "queue_mode_enabled") and setting(read, "queue_show_hidden_sessions"))) then
+		return nil
+	end
+	local resting = snoozed(s, read)
+	if crew(s) and not setting(read, "queue_crew_enabled") then
+		return if s.automations_queue then nil elseif resting then "snoozed" else "working"
+	end
+	local parent = here and s.parent_session_id and read.item("attn.placements", s.parent_session_id)
+	if parent and parent.desktop == here.desktop then
+		return nil
+	elseif s.automations_queue then
+		return if s.automation and s.automation.superseded then nil else "run"
+	end
+	return if resting then "snoozed" elseif s.turn_owed then "turn" else "working"
+end
+
+local function run_needs_you(s, read): boolean
+	return s.turn_owed == true and not snoozed(s, read) and not offline(s, read)
+end
+
+local function run_phase(s, read): number
+	if run_needs_you(s, read) or (not snoozed(s, read) and asks(s, read) > 0) then
+		return 0
+	end
+	return if LIVE[s.state] or (offline(s, read) and s.turn_owed) then 1 elseif on_screen(s, read) then 2 else 3
+end
+
+local function sort(s, read): { any }
+	local is = band(s, read)
+	if is == "turn" then
+		return { 0, if offline(s, read) then 1 else 0, if s.priority then 0 else 1, s.turn_opened_at or "", s.id }
+	elseif is == "snoozed" then
+		return { 2, s.turn_snoozed_until or "", s.id }
+	elseif is == "run" then
+		local phase = run_phase(s, read)
+		local newest_first = string.gsub(s.state_since or "", "%d", function(digit)
+			return tostring(9 - tonumber(digit))
+		end)
+		return { phase, if phase == 0 then s.turn_opened_at or "~" elseif phase == 3 then newest_first else "", s.id }
+	end
+	local here = read.item("attn.placements", s.id)
+	local desktop = here and read.item("attn.desktops", here.desktop)
+	return { 1, if desktop then desktop.order_key else "~", if here then here.order else 0, s.id }
+end
+
+local function finished(s, read): boolean
+	return band(s, read) == "run" and run_phase(s, read) == 3
+end
+
+local function role(s): string
+	if crew(s) or s.chief_of_staff then
+		return "crew"
+	end
+	local delegated = s.delegation_role
+	return if delegated == nil then "sessions" else BUILTIN_ROLE[delegated.builtin or ""] or "other-roles"
+end
+
+local function harness(s, read): string
+	local known = read.item("attn.harnesses", s.agent)
+	return if known then known.name else s.agent
+end
+
+local function name_of(s, read): string
+	if (s.label or "") ~= "" then
+		return s.label
+	elseif (s.title or "") ~= "" then
+		return s.title
+	end
+	return if read then harness(s, read) else s.agent or s.id
+end
+
+local function party_dispatched(s): boolean
+	local by = s.dispatcher
+	return by ~= nil and (string.sub(by.ref, 1, 7) == "member:" or string.sub(by.ref, 1, 8) == "session:")
+end
+
+local function round(n: number, by: number): number
+	return math.floor((n + math.floor(by / 2)) / by)
+end
+
+local function age(seconds: number): string
+	local minutes = round(seconds, 60)
+	local hours = round(minutes, 60)
+	return if seconds < 60 then "now" elseif minutes < 60 then minutes .. "m" elseif hours < 24 then hours .. "h" else round(hours, 24) .. "d"
+end
+
+local function controls(s, read)
+	local is = band(s, read)
+	local acts = not offline(s, read) and not snoozed(s, read)
+	local queued = setting(read, "queue_mode_enabled") and not s.command_terminal and (s.bot or "") == "" and not s.automations_queue and (not crew(s) or setting(read, "queue_crew_enabled"))
+	local settles = s.turn_owed == true or (s.attention ~= nil and s.attention.verdict == "finished")
+	return {
+		unsnooze = is == "snoozed" and not offline(s, read),
+		snooze = (is == "turn" or is == "working") and acts and queued,
+		settle = (is == "turn" or is == "run") and acts and settles and (queued or s.automations_queue == true),
+	}
+end
+
+local function settling(s, read): string?
+	if read.item("attn.shown", s.id) then
+		return nil
+	elseif (s.auto_settle_fires_at or "") ~= "" then
+		return if offline(s, read) then "held" else "counting"
+	end
+	return if s.auto_settle_held then "held" else nil
+end
+
+local function chief(read): string?
+	for member, it in read.value("attn", "crew") or {} do
+		if it.chief then
+			return member
+		end
+	end
+	return nil
+end
+
+local function member_of(s, read): string?
+	return if crew(s) then s.crew_member elseif s.chief_of_staff then chief(read) else nil
+end
+
+local function bell(s, read)
+	local set = s.push_bell
+	return if set and not (set["until"] and read.passed(set["until"])) then set else nil
+end
+
+local function owed(turns: { any }, read): (number, number)
+	local waiting, unreachable = 0, 0
+	for _, s in turns do
+		if offline(s, read) then
+			unreachable += 1
+		else
+			waiting += 1
+		end
+	end
+	return waiting, unreachable
+end
+
+return {
+	ROLES = ROLES, setting = setting, offline = offline, on_screen = on_screen, asks = asks,
+	needs_you = needs_you, band = band, sort = sort, finished = finished, run_needs_you = run_needs_you, role = role,
+	harness = harness, name_of = name_of, age = age, controls = controls, settling = settling, chief = chief,
+	member_of = member_of, bell = bell, owed = owed, party_dispatched = party_dispatched,
+}

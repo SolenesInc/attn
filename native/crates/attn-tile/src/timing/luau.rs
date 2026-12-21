@@ -18,17 +18,21 @@ pub(crate) struct Vm {
 
 impl Vm {
     pub(crate) fn new(name: &str, source: &str, now: &str) -> Vm {
+        let file = format!("{name}.luau");
+        Vm::module(name, &file, &[(&file, source)], now)
+    }
+
+    /// A module's VM from `entry` and the files it requires, each by its path in the module.
+    pub(crate) fn module(name: &str, entry: &str, files: &[(&str, &str)], now: &str) -> Vm {
         let shared = Rc::new(Shared::default());
         shared.set_now(now);
         let doors = SharedDoors::default();
         let screen = Screen::new(shared.clone(), doors.clone());
-        let file = format!("{name}.luau");
-        let options = host::options::<()>(&file, &doors, Some(&screen), None, None);
-        let script = Rc::new(Script::with_options(
-            name,
-            rune_luau::Sources::new().with(&file, source).entry(&file),
-            options,
-        ));
+        let options = host::options::<()>(entry, &doors, Some(&screen), None, None);
+        let sources = (files.iter()).fold(rune_luau::Sources::new(), |sources, (path, text)| {
+            sources.with(path, *text)
+        });
+        let script = Rc::new(Script::with_options(name, sources.entry(entry), options));
         if let Some(error) = script.error() {
             panic!("{name}: {}", error.message);
         }

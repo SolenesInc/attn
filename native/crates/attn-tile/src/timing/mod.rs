@@ -1,5 +1,6 @@
-//! Module-code timing at 1,000 sessions: the cases of the `measure` example's `list` and `nested`
-//! sections and of the phone's timing screen. attn holds the data, a module orders and draws it.
+//! Module-code timing at 1,000 sessions: the cases of the `measure` example's `list`, `shipped`
+//! and `nested` sections and of the phone's timing screen. attn holds the data, a module orders
+//! and draws it.
 
 mod clock;
 pub mod fixture;
@@ -47,6 +48,71 @@ impl Case {
             Case::FirstLoad => "3. First load of 1,000",
             Case::Scrolling => "4. Scrolling, 3 rows a frame",
             Case::Nested => "5. Nested: one message arrives",
+        }
+    }
+}
+
+/// The Sessions list the session cases run over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sidebar {
+    /// The timing child's own copy of the order rule, `sessions.luau`.
+    Copy,
+    /// The shipped Sessions sidebar screen, `internal/modules/builtin/sessions`, with every list it keeps.
+    Shipped,
+}
+
+const SHIPPED: [(&str, &str); 4] = [
+    (
+        "sessions.luau",
+        include_str!("../../../../../internal/modules/builtin/sessions/sessions.luau"),
+    ),
+    (
+        "rules.luau",
+        include_str!("../../../../../internal/modules/builtin/sessions/rules.luau"),
+    ),
+    (
+        "groups.luau",
+        include_str!("../../../../../internal/modules/builtin/sessions/groups.luau"),
+    ),
+    (
+        "row.luau",
+        include_str!("../../../../../internal/modules/builtin/sessions/row.luau"),
+    ),
+];
+
+impl Sidebar {
+    pub fn mechanism(self) -> &'static str {
+        match self {
+            Sidebar::Copy => "tracked order",
+            Sidebar::Shipped => "shipped list",
+        }
+    }
+
+    fn vm(self) -> Vm {
+        match self {
+            Sidebar::Copy => Vm::new("sessions", include_str!("sessions.luau"), fixture::NOW),
+            Sidebar::Shipped => Vm::module("shipped", "sessions.luau", &SHIPPED, fixture::NOW),
+        }
+    }
+
+    fn load(self) -> Vec<Change> {
+        match self {
+            Sidebar::Copy => fixture::sessions_load(),
+            Sidebar::Shipped => fixture::shipped_load(),
+        }
+    }
+
+    fn roots(self) -> &'static [&'static str] {
+        match self {
+            Sidebar::Copy => &["attn"],
+            Sidebar::Shipped => &["attn", "sessions"],
+        }
+    }
+
+    fn every_item_reads(self, rep: usize) -> Change {
+        match self {
+            Sidebar::Copy => fixture::every_item_reads(rep),
+            Sidebar::Shipped => fixture::view_roles(rep),
         }
     }
 }
@@ -106,6 +172,7 @@ pub struct WorkerLine {
 #[derive(Clone, Debug)]
 pub struct Turns {
     pub case: Case,
+    pub mechanism: &'static str,
     pub changes: usize,
     pub turns: usize,
     pub median: f64,
@@ -118,11 +185,21 @@ pub struct Report {
     pub lines: Vec<Line>,
     pub turns: Vec<Turns>,
     pub memory: Vec<(String, usize)>,
-    pub sections: Vec<(String, usize)>,
+    pub sections: Vec<(&'static str, Vec<(String, usize)>)>,
     pub seconds: f64,
 }
 
 pub fn run(cases: &[Case], reps: usize, progress: &mut dyn FnMut(&str)) -> Report {
+    run_on(&[Sidebar::Copy], cases, reps, progress)
+}
+
+/// Runs `cases` over each sidebar in `sidebars`; the whole-list worker orders only the copy.
+pub fn run_on(
+    sidebars: &[Sidebar],
+    cases: &[Case],
+    reps: usize,
+    progress: &mut dyn FnMut(&str),
+) -> Report {
     let started = clock::now();
     let mut report = Report::default();
     let reps = reps.max(1);
@@ -131,27 +208,38 @@ pub fn run(cases: &[Case], reps: usize, progress: &mut dyn FnMut(&str)) -> Repor
         .copied()
         .filter(|c| *c != Case::Nested)
         .collect();
-    if !session_cases.is_empty() {
-        let mut s = Sessions::new();
-        report.memory.push((
-            "Kept data of the 1,000 sessions, as JSON".into(),
-            json_len_all(&fixture::sessions_load()),
-        ));
+    for &sidebar in sidebars.iter().filter(|_| !session_cases.is_empty()) {
+        let mut s = Sessions::new(sidebar);
+        let (kept, vm) = match sidebar {
+            Sidebar::Copy => (
+                "Kept data of the 1,000 sessions, as JSON",
+                "Order VM after first load",
+            ),
+            Sidebar::Shipped => (
+                "Kept data of the 1,000 sessions the shipped list reads, as JSON",
+                "Shipped list VM after first load",
+            ),
+        };
         report
             .memory
-            .push(("Order VM after first load".into(), s.vm.memory()));
-        report.sections =
-            s.vm.screen
-                .sections(0, &["turns", "snoozed", "settled", "crew"]);
-        report
-            .sections
-            .push(("left out".into(), fixture::SESSIONS - s.vm.screen.len(0)));
-        for case in session_cases {
-            progress(case.title());
+            .push((kept.into(), json_len_all(&sidebar.load())));
+        report.memory.push((vm.into(), s.vm.memory()));
+        let names: Vec<String> = match sidebar {
+            Sidebar::Copy => ["turns", "snoozed", "settled", "crew"]
+                .map(String::from)
+                .into(),
+            Sidebar::Shipped => s.vm.screen.sections_of(0),
+        };
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut sections = s.vm.screen.sections(0, &names);
+        sections.push(("left out".into(), fixture::SESSIONS - s.vm.screen.len(0)));
+        report.sections.push((sidebar.mechanism(), sections));
+        for &case in &session_cases {
+            progress(&format!("{}: {}", sidebar.mechanism(), case.title()));
             report
                 .lines
-                .push(line(case, "tracked order", &s.tracked(case, reps)));
-            if case != Case::Scrolling {
+                .push(line(case, sidebar.mechanism(), &s.tracked(case, reps)));
+            if sidebar == Sidebar::Copy && case != Case::Scrolling {
                 report
                     .lines
                     .push(line(case, "whole list in a worker", &s.whole(case, reps)));
@@ -160,10 +248,12 @@ pub fn run(cases: &[Case], reps: usize, progress: &mut dyn FnMut(&str)) -> Repor
                 report.turns.push(s.sliced(case, reps.div_ceil(10)));
             }
         }
-        report.memory.push((
-            "Worker VM holding the 1,000 sessions, after a full collection".into(),
-            s.worker_memory,
-        ));
+        if sidebar == Sidebar::Copy {
+            report.memory.push((
+                "Worker VM holding the 1,000 sessions, after a full collection".into(),
+                s.worker_memory,
+            ));
+        }
     }
     if cases.contains(&Case::Nested) {
         progress(Case::Nested.title());
@@ -352,34 +442,36 @@ fn same_order(tracked: &[String], whole: &[String], when: &str) {
 }
 
 struct Sessions {
+    sidebar: Sidebar,
     vm: Vm,
     worker_memory: usize,
 }
 
 impl Sessions {
-    fn new() -> Sessions {
-        let vm = Vm::new("sessions", include_str!("sessions.luau"), fixture::NOW);
-        step(&vm, fixture::sessions_load());
+    fn new(sidebar: Sidebar) -> Sessions {
+        let vm = sidebar.vm();
+        step(&vm, sidebar.load());
         vm.script.collect_garbage();
         Sessions {
+            sidebar,
             vm,
             worker_memory: 0,
         }
     }
 
     fn tracked(&mut self, case: Case, reps: usize) -> Vec<Sample> {
-        let vm = &self.vm;
+        let (vm, sidebar) = (&self.vm, self.sidebar);
         match case {
             Case::OneChanges => (0..reps)
                 .map(|r| step(vm, vec![fixture::session_change(r).1]))
                 .collect(),
             Case::EveryItemReads => (0..reps)
-                .map(|r| step(vm, vec![fixture::every_item_reads(r)]))
+                .map(|r| step(vm, vec![sidebar.every_item_reads(r)]))
                 .collect(),
             Case::FirstLoad => (0..reps)
                 .map(|_| {
-                    vm.empty(&["attn"]);
-                    step(vm, fixture::sessions_load())
+                    vm.empty(sidebar.roots());
+                    step(vm, sidebar.load())
                 })
                 .collect(),
             Case::Scrolling => {
@@ -413,20 +505,21 @@ impl Sessions {
     }
 
     fn sliced(&mut self, case: Case, changes: usize) -> Turns {
-        let vm = &self.vm;
+        let (vm, sidebar) = (&self.vm, self.sidebar);
         let mut all = Vec::new();
         for r in 0..changes {
             let change = match case {
                 Case::FirstLoad => {
-                    vm.empty(&["attn"]);
-                    fixture::sessions_load()
+                    vm.empty(sidebar.roots());
+                    sidebar.load()
                 }
-                _ => vec![fixture::every_item_reads(r)],
+                _ => vec![sidebar.every_item_reads(r)],
             };
             all.extend(turns(vm, change));
         }
         Turns {
             case,
+            mechanism: sidebar.mechanism(),
             changes,
             turns: all.len(),
             median: quantile(&all, 0.5),
@@ -609,7 +702,14 @@ impl Report {
         );
         out.push_str(&format!(
             "Sessions in each section after first load: {}.\n\nPlacing (the order functions with the copies of what they read), row fn and native (applying changes and finding affected items) are shares of the drawing thread's time, timed by the monotonic clock inside each sample. GC is the time inside collector steps, timed by the same clock from the VM's interrupt, which Luau calls as each step starts and ends; steps also run inside the copies and the functions as allocation assists, so GC overlaps them. The interrupt that times them is itself not measured.\n\n",
-            self.sections.iter().map(|(n, c)| format!("{n} {c}")).collect::<Vec<_>>().join(", ")
+            self.sections
+                .iter()
+                .map(|(mechanism, counts)| format!(
+                    "{mechanism}: {}",
+                    counts.iter().map(|(n, c)| format!("{n} {c}")).collect::<Vec<_>>().join(", ")
+                ))
+                .collect::<Vec<_>>()
+                .join("; ")
         ));
         out.push_str("| Case | Mechanism | Median | p99 | Worst | Placing | Row fn | Native | GC | Worst GC step |\n|---|---|---|---|---|---|---|---|---|---|\n");
         for l in &self.lines {
@@ -628,11 +728,12 @@ impl Report {
             ));
         }
         if !self.turns.is_empty() {
-            out.push_str(&format!("\n### Placed in turns, as a tile's turns place them\n\nEach turn places waiting items until it has spent {} ms, then builds the rows in view that moved and takes one collector step. A turn may not pass the tile's slice of {} ms.\n\n| Case | Changes | Turns | Median turn | p99 turn | Worst turn |\n|---|---|---|---|---|---|\n", fences::PLACE_MS, fences::TILE_SLICE_MS));
+            out.push_str(&format!("\n### Placed in turns, as a tile's turns place them\n\nEach turn places waiting items until it has spent {} ms, then builds the rows in view that moved and takes one collector step. A turn may not pass the tile's slice of {} ms.\n\n| Case | Mechanism | Changes | Turns | Median turn | p99 turn | Worst turn |\n|---|---|---|---|---|---|---|\n", fences::PLACE_MS, fences::TILE_SLICE_MS));
             for t in &self.turns {
                 out.push_str(&format!(
-                    "| {} | {} | {} | {:.3} | {:.3} | {:.3} |\n",
+                    "| {} | {} | {} | {} | {:.3} | {:.3} | {:.3} |\n",
                     t.case.title(),
+                    t.mechanism,
                     t.changes,
                     t.turns,
                     t.median,

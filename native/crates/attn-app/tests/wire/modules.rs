@@ -15,7 +15,9 @@ use super::sidebar::{chord, desktop, pane, session, state};
 
 const SESSIONS: &str =
     include_str!("../../../../../internal/modules/builtin/sessions/sessions.luau");
-const AGENTS: &str = include_str!("../../../../../internal/modules/builtin/sessions/agents.luau");
+const RULES: &str = include_str!("../../../../../internal/modules/builtin/sessions/rules.luau");
+const GROUPS: &str = include_str!("../../../../../internal/modules/builtin/sessions/groups.luau");
+const ROW: &str = include_str!("../../../../../internal/modules/builtin/sessions/row.luau");
 const BAR: &str = include_str!("../../../../../internal/modules/builtin/sessions/bar.luau");
 
 fn with_the_sessions_sidebar(mut message: InitialStateMessage) -> InitialStateMessage {
@@ -25,7 +27,7 @@ fn with_the_sessions_sidebar(mut message: InitialStateMessage) -> InitialStateMe
     message
 }
 
-fn the_sessions_module() -> ModuleSourceEvent {
+pub(super) fn the_sessions_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "sessions".into(),
         title: "Sessions".into(),
@@ -33,7 +35,9 @@ fn the_sessions_module() -> ModuleSourceEvent {
         version: 0,
         files: BTreeMap::from([
             ("sessions.luau".to_owned(), SESSIONS.to_owned()),
-            ("agents.luau".to_owned(), AGENTS.to_owned()),
+            ("rules.luau".to_owned(), RULES.to_owned()),
+            ("groups.luau".to_owned(), GROUPS.to_owned()),
+            ("row.luau".to_owned(), ROW.to_owned()),
             ("bar.luau".to_owned(), BAR.to_owned()),
         ]),
         screens: vec![
@@ -156,7 +160,7 @@ fn the_sessions_sidebar_orders_agents_steps_through_them_and_says_what_its_comma
         |world| says(world, "Settled a"),
     );
 
-    world.gesture(|app| app.click(Target::role("button").name("Show every agent in this profile")));
+    world.gesture(|app| app.click(Target::role("button").name("2 more agents")));
     assert_eq!(rows(&world), ["b", "a", "w1", "s1"]);
     world.daemon.on("wake_turn", |request| {
         vec![json!({"event": "command_outcome", "request_id": request["request_id"], "outcome": "ok"})]
@@ -504,9 +508,14 @@ local ui = require("@rune/ui")
 local kept = require("@attn/kept")
 local LISTS = { "placements", "desktops", "machines", "asks", "seeds", "beds", "shown", "crew", "bots", "chats", "harnesses", "runs", "phones", "pull_requests" }
 local fed: { [string]: string } = {}
-local function fields(item): string
-	local names = {}
+local seen: { [string]: { [string]: boolean } } = {}
+local function fields(list: string, item): string
+	seen[list] = seen[list] or {}
 	for name in item do
+		seen[list][name] = true
+	end
+	local names = {}
+	for name in seen[list] do
 		table.insert(names, name)
 	end
 	table.sort(names)
@@ -515,7 +524,7 @@ end
 for _, name in LISTS do
 	kept.list("attn." .. name, {
 		order = function(item, read)
-			fed[name] = fields(item)
+			fed[name] = fields(name, item)
 			return { "all" }
 		end,
 		row = function()
@@ -655,13 +664,22 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         session_id: "c".into(),
         last_line: Some("Ready.".into()),
     }]);
-    state.crew = Some(vec![CrewMember {
-        id: "scout".into(),
-        name: "Scout".into(),
-        profile_id: "work".into(),
-        binding_session: Some("a".into()),
-        ..CrewMember::default()
-    }]);
+    state.crew = Some(vec![
+        CrewMember {
+            id: "scout".into(),
+            name: "Scout".into(),
+            profile_id: "work".into(),
+            binding_session: Some("a".into()),
+            ..CrewMember::default()
+        },
+        CrewMember {
+            id: "chief".into(),
+            name: "Chief".into(),
+            profile_id: "work".into(),
+            chief: Some(true),
+            ..CrewMember::default()
+        },
+    ]);
     state.asks = Some(vec![super::asks::ask(
         "ask-1",
         "a",
