@@ -10,8 +10,8 @@ func (d *Daemon) mayActOnSession(callerID protocol.SessionID, target *protocol.S
 	if callerID == "" || callerID == target.ID {
 		return nil
 	}
-	caller := d.store.Get(callerID)
-	if caller == nil || caller.ProfileID != target.ProfileID {
+	caller := d.profileStore(target.ProfileID).GetSession(callerID)
+	if caller == nil {
 		return fmt.Errorf("unknown live session %s", target.ID)
 	}
 	if d.chiefOfProfile(target.ProfileID) == callerID || d.inDelegationChain(callerID, caller.ProfileID, target.ID) {
@@ -21,6 +21,7 @@ func (d *Daemon) mayActOnSession(callerID protocol.SessionID, target *protocol.S
 }
 
 func (d *Daemon) inDelegationChain(callerID protocol.SessionID, profileID string, targetID protocol.SessionID) bool {
+	ps := d.profileStore(profileID)
 	dispatchers := d.gardenDispatchersBySession()
 	seen := map[protocol.SessionID]bool{}
 	for id := targetID; !seen[id]; {
@@ -29,8 +30,8 @@ func (d *Daemon) inDelegationChain(callerID protocol.SessionID, profileID string
 		if !ok {
 			return false
 		}
-		ancestor := d.store.Get(dispatcher)
-		if ancestor == nil || ancestor.ProfileID != profileID {
+		ancestor := ps.GetSession(dispatcher)
+		if ancestor == nil {
 			return false
 		}
 		if dispatcher == callerID {

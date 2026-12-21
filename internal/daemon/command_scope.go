@@ -103,7 +103,7 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdChatSignOut:              globalScope("chat provider sign-out is machine-wide"),
 		protocol.CmdMachinesRead:             globalScope("enrolled machines and vitals are home-wide"),
 		protocol.CmdSetMachineGroups:         globalScope("machine groups are home-wide"),
-		protocol.CmdMachineProcesses:         globalScope("OS process list is machine-wide"),
+		protocol.CmdMachineProcesses:         profileHandlerScoped(),
 		protocol.CmdMachineSignal:            globalScope("OS process signal is machine-wide"),
 		protocol.CmdRepositoriesRead:         globalScope("discovered repositories on disk are machine-wide"),
 		protocol.CmdRepositoryResolve:        globalScope("repository resolution on disk is machine-wide"),
@@ -923,7 +923,7 @@ func buildSocketCommandScopes() map[string]commandScopeRule {
 
 		protocol.CmdDocDefine:      globalScope("plugin docstore rejects owned profile namespaces"),
 		protocol.CmdDocUndefine:    globalScope("plugin docstore rejects owned profile namespaces"),
-		protocol.CmdDocCollections: globalScope("plugin docstore collection metadata"),
+		protocol.CmdDocCollections: profileHandlerScoped(),
 		protocol.CmdDocPut:         globalScope("plugin docstore rejects owned profile namespaces"),
 		protocol.CmdDocGet:         globalScope("plugin docstore rejects owned profile namespaces"),
 		protocol.CmdDocDelete:      globalScope("plugin docstore rejects owned profile namespaces"),
@@ -1172,7 +1172,9 @@ func buildSocketCommandScopes() map[string]commandScopeRule {
 			}
 			return d.requireSessionInProfile(callerProfile, protocol.Deref(m.CallerSessionID))
 		}),
-		protocol.CmdCodexMachine: globalScope("internal bridge command dispatched on remote machine"),
+		protocol.CmdCodexMachine: profileAuthorized(func(d *Daemon, callerProfile string, msg any) error {
+			return d.requireClientProfile(callerProfile, msg.(*protocol.CodexMachineMessage).ProfileID)
+		}),
 		protocol.CmdRestartSharedCodex: profileAuthorized(func(d *Daemon, callerProfile string, msg any) error {
 			return d.requireClientProfile(callerProfile, msg.(*protocol.RestartSharedCodexMessage).ProfileID)
 		}),

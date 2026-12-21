@@ -51,7 +51,7 @@ func (d *Daemon) crewApplyTarget(asker crewAsker, name string) (crew.Member, *pr
 	if err != nil {
 		return crew.Member{}, nil, nil, err
 	}
-	session := d.store.Get(sessionID)
+	session := d.profileStore(member.ProfileID).GetSession(sessionID)
 	if between != "" || session == nil {
 		return member, nil, &protocol.CrewApplyResult{
 			Member:  member.ID,

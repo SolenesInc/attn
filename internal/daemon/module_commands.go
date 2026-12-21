@@ -102,7 +102,7 @@ func (d *Daemon) runModuleCommand(ctx context.Context, c command.Caller, profile
 	ps.runs[key] = run
 	ps.mu.Unlock()
 
-	recorded, found, err := d.store.ModuleCommandRun(profile, runID)
+	recorded, found, err := d.profileStore(profile).ModuleCommandRun(runID)
 	if err != nil {
 		d.settleCommandRun(run, err)
 		return awaitCommandRun(ctx, run)

@@ -55,7 +55,8 @@ func (d *Daemon) attentionInputFor(session *protocol.Session) attention.Input {
 
 func (d *Daemon) setSessionPriority(msg *protocol.SetSessionPriorityMessage) error {
 	sessionID := protocol.TrimID(msg.SessionID)
-	if !d.store.SetSessionPriority(sessionID, msg.Priority) {
+	profileID, err := d.store.SessionProfileID(sessionID)
+	if err != nil || !d.profileStore(profileID).SetSessionPriority(sessionID, msg.Priority) {
 		return fmt.Errorf("cannot set priority for session %s: no open session updated", sessionID)
 	}
 	d.broadcastSessionStateChanged(sessionID)

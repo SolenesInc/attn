@@ -32,7 +32,12 @@ func (d *Daemon) renameSession(msg *protocol.RenameSessionMessage) error {
 	if n := len([]rune(label)); n > maxSessionNameRunes {
 		return fmt.Errorf("name %q is %d characters, over the %d-character limit", label, n, maxSessionNameRunes)
 	}
-	session := d.store.Get(sessionID)
+	profileID, err := d.store.SessionProfileID(sessionID)
+	ps := d.profileStore(profileID)
+	var session *protocol.Session
+	if err == nil {
+		session = ps.GetSession(sessionID)
+	}
 	if session == nil {
 		return fmt.Errorf("session not found: %s", sessionID)
 	}
@@ -43,7 +48,7 @@ func (d *Daemon) renameSession(msg *protocol.RenameSessionMessage) error {
 		_, err := d.setBot(d.life.Context(), b.ProfileID, b.ID, botChange{BotChange: store.BotChange{Name: &label}})
 		return err
 	}
-	if err := d.store.UpdateSessionLabel(sessionID, label, busFact(FactSessionRenamed, string(sessionID))); err != nil {
+	if err := ps.UpdateSessionLabel(sessionID, label, busFact(FactSessionRenamed, string(sessionID))); err != nil {
 		return err
 	}
 	session.Label = label

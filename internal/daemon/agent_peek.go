@@ -45,8 +45,10 @@ func (d *Daemon) resolveAgentPeekTarget(asker crewAsker, target string) (*protoc
 	if target == "" {
 		return nil, errSessionNotFound
 	}
-	if session := d.store.Get(protocol.SessionID(target)); session != nil {
-		return session, nil
+	if pid, err := d.store.SessionProfileID(protocol.SessionID(target)); err == nil {
+		if session := d.profileStore(pid).GetSession(protocol.SessionID(target)); session != nil {
+			return session, nil
+		}
 	}
 	profileID, err := d.crewAskerProfile(asker)
 	if err != nil {
@@ -72,7 +74,7 @@ func (d *Daemon) resolveAgentPeekTarget(asker crewAsker, target string) (*protoc
 		if !d.crewBindingLive(member) {
 			return nil, errCrewMemberAsleep
 		}
-		if session := d.store.Get(member.BindingSession); session != nil {
+		if session := d.profileStore(profileID).GetSession(member.BindingSession); session != nil {
 			return session, nil
 		}
 		return nil, errCrewMemberAsleep
@@ -120,7 +122,7 @@ func (d *Daemon) agentPeekResult(session *protocol.Session) *protocol.AgentPeekR
 	}
 
 	result.Screen = d.agentPeekScreen(session)
-	if exit := d.store.GetSessionExitScreen(session.ID); exit != nil {
+	if exit := d.profileStore(session.ProfileID).GetSessionExitScreen(session.ID); exit != nil {
 		result.Exit = &protocol.AgentPeekExit{Code: exit.ExitCode, At: exit.ExitedAt}
 		if exit.ExitSignal != "" {
 			result.Exit.Signal = protocol.Ptr(exit.ExitSignal)

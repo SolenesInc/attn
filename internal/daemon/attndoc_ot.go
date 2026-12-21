@@ -878,7 +878,7 @@ func (d *Daemon) resolveAttnDocCaller(c command.Caller, rawPath string) (docBack
 	}
 	callerHost := ""
 	if sessionID := protocol.TrimID(c.Session); sessionID != "" {
-		if row := d.store.Get(sessionID); row != nil {
+		if row := d.profileStore(profile.ID).GetSession(sessionID); row != nil {
 			callerHost = d.machineFor(protocol.Deref(row.Host)).Outpost()
 		}
 	}
@@ -1120,7 +1120,7 @@ func (d *Daemon) runAttnDocEdit(ctx context.Context, c command.Caller, a command
 			Preview:        protocol.Ptr(res.preview),
 		}, nil
 	}
-	d.store.RecordFileActivity(store.FileActivity{
+	d.profileStore(profileID).RecordFileActivity(store.FileActivity{
 		ProfileID: profileID,
 		Host:      d.machineFor(backing.Host()).ID(),
 		Path:      backing.Path(),
@@ -1165,7 +1165,7 @@ func (d *Daemon) runDocPatch(ctx context.Context, c command.Caller, a command.Do
 			Preview:        protocol.Ptr(res.preview),
 		}, nil
 	}
-	d.store.RecordFileActivity(store.FileActivity{
+	d.profileStore(profileID).RecordFileActivity(store.FileActivity{
 		ProfileID: profileID,
 		Host:      d.machineFor(backing.Host()).ID(),
 		Path:      backing.Path(),

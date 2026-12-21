@@ -65,7 +65,7 @@ func (d *Daemon) serveArtifactPage(w http.ResponseWriter, r *http.Request, id st
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
 		_, _ = w.Write(artifactPageStyle)
 	case "/events":
-		d.serveArtifactEvents(w, r, artifact.ID)
+		d.serveArtifactEvents(w, r, artifact.ProfileID, artifact.ID)
 	default:
 		http.Error(w, "an artifact's page only serves the page, its events and its comments", http.StatusNotFound)
 	}

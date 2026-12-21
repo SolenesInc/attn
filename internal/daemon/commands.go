@@ -173,6 +173,13 @@ func (d *Daemon) knownSessionProfile(id protocol.SessionID) (string, bool) {
 	return "", false
 }
 
+func (d *Daemon) sessionsForCaller(c command.Caller) []*protocol.Session {
+	if c.Profile != "" {
+		return d.profileStore(c.Profile).ListSessions("")
+	}
+	return d.store.List("")
+}
+
 func unknownFramedSession(role string, id protocol.SessionID) error {
 	return command.Refuse(command.CodeSessionNotFound, "the %s %q is not a session on this daemon", role, id)
 }

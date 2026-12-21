@@ -21,8 +21,8 @@ type heldCourier struct {
 }
 
 func (d *Daemon) chatProfileFor(profile string, id protocol.SessionID) (string, error) {
-	session := d.store.Get(id)
-	if session == nil || session.ProfileID != profile {
+	session := d.profileStore(profile).GetSession(id)
+	if session == nil {
 		return "", harness.NoChat(id)
 	}
 	return session.ProfileID, nil

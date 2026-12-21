@@ -268,11 +268,11 @@ func (d *Daemon) removeAutomationOccurrenceArtifact(runID string) error {
 	return nil
 }
 
-func (d *Daemon) automationCleanup(ctx context.Context, id int) (cleaned, keptDirty, keptActive []string, err error) {
+func (d *Daemon) automationCleanup(ctx context.Context, scope string, id int) (cleaned, keptDirty, keptActive []string, err error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, nil, fmt.Errorf("deadline exceeded waiting to run automation cleanup: %w", err)
 	}
-	definition, err := d.store.GetAutomationDefinitionIncludingDeleted(id)
+	definition, err := d.profileStore(scope).GetAutomationDefinitionIncludingDeleted(id)
 	if err != nil {
 		return nil, nil, nil, err
 	}

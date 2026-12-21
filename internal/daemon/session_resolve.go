@@ -135,7 +135,7 @@ func (d *Daemon) liveSessionNamed(name, profileID string) (*protocol.Session, er
 		return nil, errSessionNotFound
 	}
 	var named []*protocol.Session
-	for _, session := range d.store.List("") {
+	for _, session := range d.sessionsForCaller(command.Caller{Profile: profileID}) {
 		if (profileID == "" || session.ProfileID == profileID) && strings.EqualFold(strings.TrimSpace(session.Label), name) {
 			named = append(named, session)
 		}

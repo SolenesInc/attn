@@ -186,8 +186,7 @@ func (d *Daemon) setPhonePushRules(profileID string, wire homegateway.HomeGatewa
 		return err
 	}
 	asks := map[bool]string{true: "on", false: "off"}[rules.asksAlways]
-	if err := d.store.SetProfileSettings(
-		profileID,
+	if err := d.profileStore(profileID).SetSettings(
 		[]store.ProfileSettingChange{
 			{Key: setting.PhonePushRoles.Key, Value: rules.rolesValue()},
 			{Key: setting.PhonePushAsksAlways.Key, Value: asks},

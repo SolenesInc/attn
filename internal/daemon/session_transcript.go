@@ -14,6 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/transcript"
 )
 
@@ -37,7 +38,7 @@ func (d *Daemon) runSessionTranscript(ctx context.Context, c command.Caller, a c
 	if err != nil {
 		return nil, sessionRefusal(target, err, sessionTranscriptRefusal(command.CodeSessionNotFound))
 	}
-	session := d.store.SessionLedgerEntry(match.ID())
+	session := d.profileStore(match.ProfileID()).SessionLedgerEntry(match.ID())
 	if session == nil || !c.Sees(session.ProfileID) {
 		return nil, sessionTranscriptRefusal(command.CodeSessionNotFound)
 	}
@@ -117,7 +118,10 @@ func (d *Daemon) openInspectableTranscript(sessionID protocol.SessionID, agent s
 	if !d.sessionPlace(sessionID).IsLocal() && !d.copiedSession(sessionID) {
 		return nil
 	}
-	binding := d.store.GetSessionConversation(sessionID)
+	var binding store.SessionConversation
+	if pid, ok := d.knownSessionProfile(sessionID); ok {
+		binding = d.profileStore(pid).GetSessionConversation(sessionID)
+	}
 	if records := d.store.SessionRuntimeRecords(sessionID); records.HomeID != "" && binding.NativeID == "" {
 		binding.NativeID, binding.TranscriptPath = records.ConversationNativeID, records.ConversationTranscriptPath
 	}

@@ -135,7 +135,9 @@ func (d *Daemon) runAutomationSet(ctx context.Context, c command.Caller, args co
 		return nil, err
 	}
 	id := strconv.Itoa(definitionID)
-	if d.automationOutOfScope(definitionID, scope) {
+	if def, err := d.profileStore(scope).GetAutomationDefinitionIncludingDeleted(definitionID); err != nil {
+		return nil, err
+	} else if def == nil {
 		return nil, fmt.Errorf("automation %q does not exist", id)
 	}
 	if len(paths) > 0 {
@@ -144,7 +146,7 @@ func (d *Daemon) runAutomationSet(ctx context.Context, c command.Caller, args co
 		}
 	}
 	if args.LaunchDesktop == "" {
-		item, err := d.store.LaunchDesktopItem(string(protocol.LaunchDesktopKindAutomation), id)
+		item, err := d.profileStore(scope).LaunchDesktopItem(string(protocol.LaunchDesktopKindAutomation), id)
 		if err != nil {
 			return nil, err
 		}
@@ -185,9 +187,6 @@ func (d *Daemon) runAutomationRun(_ context.Context, c command.Caller, args comm
 	if err != nil {
 		return nil, err
 	}
-	if d.automationOutOfScope(id, scope) {
-		return nil, errors.New(automationNotFound(id))
-	}
 	requestID := args.RequestID
 	if requestID == "" {
 		requestID = uuid.NewString()
@@ -195,11 +194,11 @@ func (d *Daemon) runAutomationRun(_ context.Context, c command.Caller, args comm
 	var run *store.AutomationRun
 	switch {
 	case args.PRURL != "":
-		run, err = d.automationRunPullRequest(d.life.Context(), id, requestID, args.PRURL, args.Wait)
+		run, err = d.automationRunPullRequest(d.life.Context(), scope, id, requestID, args.PRURL, args.Wait)
 	case len(args.Input) > 0:
-		run, err = d.automationRun(d.life.Context(), id, requestID, string(args.Input), args.Wait)
+		run, err = d.automationRun(d.life.Context(), scope, id, requestID, string(args.Input), args.Wait)
 	default:
-		run, err = d.automationRun(d.life.Context(), id, requestID, "{}", args.Wait)
+		run, err = d.automationRun(d.life.Context(), scope, id, requestID, "{}", args.Wait)
 	}
 	if err != nil {
 		return nil, err

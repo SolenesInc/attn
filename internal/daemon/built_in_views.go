@@ -11,7 +11,7 @@ import (
 )
 
 func (d *Daemon) builtInViewDocument(profileID, name string) (tileDocument, error) {
-	view, overridden, err := d.store.KeptView(profileID, name)
+	view, overridden, err := d.profileStore(profileID).KeptView(name)
 	if err != nil {
 		return tileDocument{}, err
 	}
@@ -35,7 +35,7 @@ func (d *Daemon) shipBuiltInView(profileID, name string) error {
 }
 
 func (d *Daemon) pluginViewDocument(profileID, name string) (tileDocument, error) {
-	_, overridden, err := d.store.KeptView(profileID, name)
+	_, overridden, err := d.profileStore(profileID).KeptView(name)
 	if err != nil {
 		return tileDocument{}, err
 	}

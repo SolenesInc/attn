@@ -12,6 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/bus"
 	attngit "github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -32,8 +33,11 @@ const (
 
 const wsAutomationMutationTimeout = 25 * time.Second
 
-func (d *Daemon) validateAutomationSpec(raw string) (automation.DefinitionSpec, []byte, error) {
-	spec, canonical, err := automation.ParseDefinitionEdit([]byte(raw), d.savedDefinition)
+func (d *Daemon) validateAutomationSpec(raw, scope string) (automation.DefinitionSpec, []byte, error) {
+	lookup := func(id int) (automation.DefinitionSpec, bool) {
+		return d.savedDefinition(scope, id)
+	}
+	spec, canonical, err := automation.ParseDefinitionEdit([]byte(raw), lookup)
 	if err != nil {
 		return spec, nil, err
 	}
@@ -49,7 +53,7 @@ func (d *Daemon) validateAutomationSpec(raw string) (automation.DefinitionSpec, 
 	if err := d.harnessOf(spec.Launch.Driver).Accept(d.factsOrNone(spec.Launch.Driver, harness.Terminal), harness.Request{AutoApprove: true, AutomationExecutable: spec.Launch.Executable != "", Advisor: spec.Launch.Advisor != ""}); err != nil {
 		return spec, nil, err
 	}
-	saved, _ := d.savedDefinition(spec.ID)
+	saved, _ := d.savedDefinition(scope, spec.ID)
 	for identity, source := range spec.Location.RepositorySources.Overrides {
 		if saved.Location.RepositorySources.Overrides[identity].Path == source.Path {
 			continue
@@ -63,12 +67,12 @@ func (d *Daemon) validateAutomationSpec(raw string) (automation.DefinitionSpec, 
 	return spec, canonical, nil
 }
 
-func (d *Daemon) savedDefinition(id int) (automation.DefinitionSpec, bool) {
+func (d *Daemon) savedDefinition(scope string, id int) (automation.DefinitionSpec, bool) {
 	var saved automation.DefinitionSpec
 	if id == 0 {
 		return saved, false
 	}
-	definition, err := d.store.GetAutomationDefinition(id)
+	definition, err := d.profileStore(scope).GetAutomationDefinition(id)
 	if err != nil || definition == nil || json.Unmarshal([]byte(definition.SpecJSON), &saved) != nil {
 		return saved, false
 	}
@@ -76,7 +80,7 @@ func (d *Daemon) savedDefinition(id int) (automation.DefinitionSpec, bool) {
 }
 
 func (d *Daemon) automationApplyWithGuards(ctx context.Context, raw, profileID, scope string, expectedID *int, expectedRevision *int, launch *launchDesktopWrite) (*store.AutomationDefinition, error) {
-	spec, canonical, err := d.validateAutomationSpec(raw)
+	spec, canonical, err := d.validateAutomationSpec(raw, scope)
 	if err != nil {
 		return nil, &automationRefusal{Code: automationErrCodeValidation, Err: err}
 	}
@@ -104,7 +108,7 @@ func (d *Daemon) automationApplyWithGuards(ctx context.Context, raw, profileID, 
 		}
 		return nil
 	}
-	if spec.ID == 0 {
+	if spec.ID == 0 || profileID == "" {
 		profile, err := d.requestedOrRecentProfile(profileID)
 		if err != nil {
 			return nil, &automationRefusal{Code: automationErrCodeValidation, Err: err}
@@ -120,7 +124,8 @@ func (d *Daemon) automationApplyLocked(ctx context.Context, spec automation.Defi
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("deadline exceeded waiting for an in-flight automation delivery: %w", err)
 	}
-	existing, err := d.store.GetAutomationDefinitionIncludingDeleted(spec.ID)
+	ps := d.profileStore(profileID)
+	existing, err := ps.GetAutomationDefinitionIncludingDeleted(spec.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +157,10 @@ func (d *Daemon) automationApplyLocked(ctx context.Context, spec automation.Defi
 		}
 		setting = &chosen
 	}
-	definition, err := d.store.UpsertAutomationDefinitionWithLaunch(spec.ID, spec.Name, string(canonical), profileID, time.Now(), setting, FactAutomationChanged)
+	definition, err := d.profileStore(owner).UpsertAutomationDefinitionWithLaunch(spec.ID, spec.Name, string(canonical), time.Now(), setting, FactAutomationChanged)
+	if profiles.CodeOf(err) == profiles.CodeCrossProfile {
+		return nil, fmt.Errorf("automation %d does not exist or was deleted; create a new automation without an id", spec.ID)
+	}
 	if err != nil {
 		return definition, err
 	}
@@ -177,10 +185,8 @@ func (d *Daemon) redecorateSessionsOfDefinition(existing *store.AutomationDefini
 		var before automation.DefinitionSpec
 		if json.Unmarshal([]byte(existing.SpecJSON), &before) != nil || before.RunsInAutomationsQueue() != spec.RunsInAutomationsQueue() {
 			var facts []bus.Event
-			for _, session := range d.store.List("") {
-				if session.ProfileID == updated.ProfileID {
-					facts = append(facts, bus.Event{Name: FactSessionStateChanged, Subject: string(session.ID)})
-				}
+			for _, session := range d.profileStore(updated.ProfileID).ListSessions("") {
+				facts = append(facts, bus.Event{Name: FactSessionStateChanged, Subject: string(session.ID)})
 			}
 			d.publishFacts(facts)
 			return nil
@@ -244,14 +250,17 @@ func (d *Daemon) cancelPendingAutomationRuns(definitionID int, reason string) er
 	return err
 }
 
-func (d *Daemon) automationSetEnabled(ctx context.Context, definitionID int, enabled bool) (*store.AutomationDefinition, error) {
+func (d *Daemon) automationSetEnabled(ctx context.Context, scope string, definitionID int, enabled bool) (*store.AutomationDefinition, error) {
 	d.automationMu.Lock()
 	defer d.automationMu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("deadline exceeded waiting for an in-flight automation delivery: %w", err)
 	}
 	fact := busFact(FactAutomationChanged, strconv.Itoa(definitionID))
-	definition, changed, err := d.store.SetAutomationEnabled(definitionID, enabled, time.Now(), fact)
+	definition, changed, err := d.profileStore(scope).SetAutomationEnabled(definitionID, enabled, time.Now(), fact)
+	if profiles.CodeOf(err) == profiles.CodeCrossProfile {
+		return nil, fmt.Errorf("automation %d not found", definitionID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -268,13 +277,14 @@ func (d *Daemon) automationSetEnabled(ctx context.Context, definitionID int, ena
 	return definition, err
 }
 
-func (d *Daemon) automationDelete(ctx context.Context, definitionID int) error {
+func (d *Daemon) automationDelete(ctx context.Context, scope string, definitionID int) error {
 	d.automationMu.Lock()
 	defer d.automationMu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("deadline exceeded waiting for an in-flight automation delivery: %w", err)
 	}
-	definition, err := d.store.GetAutomationDefinition(definitionID)
+	ps := d.profileStore(scope)
+	definition, err := ps.GetAutomationDefinition(definitionID)
 	if err != nil {
 		return err
 	}
@@ -295,7 +305,7 @@ func (d *Daemon) automationDelete(ctx context.Context, definitionID int) error {
 		return err
 	}
 	fact := busFact(FactAutomationChanged, strconv.Itoa(definitionID))
-	if err := d.store.DeleteAutomationDefinition(definitionID, now, fact); err != nil {
+	if err := ps.DeleteAutomationDefinition(definitionID, now, fact); err != nil {
 		return err
 	}
 	d.announceCommitted()

@@ -64,19 +64,24 @@ func (d *Daemon) listPullRequests(caller, sessionID protocol.SessionID, seedID s
 }
 
 func (d *Daemon) sessionKnownTo(caller, id protocol.SessionID) bool {
-	if d.store.Get(id) == nil && !d.store.SessionClosed(id) {
+	targetProfile, targetErr := d.store.SessionProfileID(id)
+	live := targetErr == nil && d.profileStore(targetProfile).GetSession(id) != nil
+	if !live && !d.store.SessionClosed(id) {
 		return false
 	}
 	if caller = protocol.TrimID(caller); caller == "" || caller == id {
 		return true
 	}
 	callerProfile, callerErr := d.store.SessionProfileID(caller)
-	targetProfile, targetErr := d.store.SessionProfileID(id)
 	return callerErr == nil && targetErr == nil && callerProfile == targetProfile
 }
 
 func (d *Daemon) seedOfSessionProfile(sessionID protocol.SessionID, seedID string) (garden.Seed, error) {
-	session := d.store.Get(sessionID)
+	pid, err := d.store.SessionProfileID(sessionID)
+	var session *protocol.Session
+	if err == nil {
+		session = d.profileStore(pid).GetSession(sessionID)
+	}
 	if session == nil {
 		return garden.Seed{}, fmt.Errorf("unknown session %s", sessionID)
 	}
@@ -234,9 +239,11 @@ func (d *Daemon) forgetSessionPullRequest(rec store.SessionPullRequestRecord) er
 			return fmt.Errorf("forget pull request %s: %w", rec.PRID, err)
 		}
 		for _, session := range sessions {
-			if session != rec.SessionID && d.store.Get(session) != nil {
-				if err := d.forgetMonitorPullRequest(session, rec.PRID); err != nil {
-					return err
+			if session != rec.SessionID {
+				if pid, err := d.store.SessionProfileID(session); err == nil && d.profileStore(pid).GetSession(session) != nil {
+					if err := d.forgetMonitorPullRequest(session, rec.PRID); err != nil {
+						return err
+					}
 				}
 			}
 		}

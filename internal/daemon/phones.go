@@ -317,7 +317,7 @@ func (d *Daemon) handlePhonePairingRevoke(client *wsClient, msg *protocol.PhoneP
 }
 
 func (d *Daemon) removePhonePairing(phone cloudlink.Phone) error {
-	removed, err := d.store.RemovePhonePairing(phone.ID, phone.ProfileID, busFact(FactPhonesChanged, phone.ProfileID))
+	removed, err := d.profileStore(phone.ProfileID).RemovePhonePairing(phone.ID, busFact(FactPhonesChanged, phone.ProfileID))
 	if err == nil && !removed {
 		err = fmt.Errorf("phone %s has no pairing with profile %s", phone.ID, phone.ProfileID)
 	}
@@ -346,7 +346,8 @@ func parseOptionalRFC3339(raw *string, field string) (*time.Time, error) {
 
 func (d *Daemon) setPhonePairingPushPrefs(phoneID, profileID string, defaultLevel *string, paused *bool, pausedUntil *time.Time) error {
 	now := d.clock.Now()
-	pairings, err := d.store.ActivePhonePairings(now)
+	ps := d.profileStore(profileID)
+	pairings, err := ps.ActivePhonePairings(now)
 	if err != nil {
 		return err
 	}
@@ -383,7 +384,7 @@ func (d *Daemon) setPhonePairingPushPrefs(phoneID, profileID string, defaultLeve
 		}
 		nextPaused = true
 	}
-	updated, err := d.store.SetPhonePairingPushPrefs(phoneID, profileID, nextDefault, nextPaused, nextUntil, busFact(FactPhonesChanged, profileID))
+	updated, err := ps.SetPhonePairingPushPrefs(phoneID, nextDefault, nextPaused, nextUntil, busFact(FactPhonesChanged, profileID))
 	if err != nil {
 		return err
 	}
@@ -398,7 +399,11 @@ func (d *Daemon) setSessionPushBell(profileID, deviceID string, sessionID protoc
 	if !store.ValidPhonePushLevel(level) {
 		return fmt.Errorf("invalid push level %q", level)
 	}
-	session := d.store.Get(sessionID)
+	scope := profileID
+	if scope == "" {
+		scope, _ = d.store.SessionProfileID(sessionID)
+	}
+	session := d.profileStore(scope).GetSession(sessionID)
 	if session == nil || (profileID != "" && session.ProfileID != profileID) {
 		return fmt.Errorf("no live session %s", sessionID)
 	}
@@ -409,7 +414,7 @@ func (d *Daemon) setSessionPushBell(profileID, deviceID string, sessionID protoc
 		}
 		at = until.UTC()
 	}
-	if err := d.store.SetPhonePushBell(store.PhonePushBell{
+	if err := d.profileStore(session.ProfileID).SetPhonePushBell(store.PhonePushBell{
 		ProfileID: session.ProfileID,
 		DeviceID:  deviceID,
 		SessionID: string(session.ID),
@@ -426,11 +431,15 @@ func (d *Daemon) setSessionPushBell(profileID, deviceID string, sessionID protoc
 }
 
 func (d *Daemon) clearSessionPushBell(profileID, deviceID string, sessionID protocol.SessionID) (bool, error) {
-	session := d.store.Get(sessionID)
+	scope := profileID
+	if scope == "" {
+		scope, _ = d.store.SessionProfileID(sessionID)
+	}
+	session := d.profileStore(scope).GetSession(sessionID)
 	if session == nil || (profileID != "" && session.ProfileID != profileID) {
 		return false, fmt.Errorf("no live session %s", sessionID)
 	}
-	removed, err := d.store.ClearPhonePushBell(session.ProfileID, deviceID, string(session.ID))
+	removed, err := d.profileStore(session.ProfileID).ClearPhonePushBell(deviceID, string(session.ID))
 	if err != nil {
 		return false, err
 	}

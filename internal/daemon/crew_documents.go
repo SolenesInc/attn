@@ -152,8 +152,8 @@ func (d *Daemon) crewHandoffGet(asker crewAsker, name, filename string) (*protoc
 	}}, nil
 }
 
-func (d *Daemon) handleCrewCharterGet(conn net.Conn, msg *protocol.CrewCharterGetMessage) {
-	result, err := d.crewCharterGet(askerOf(msg.SourceSessionID, msg.ProfileID), msg.Member)
+func (d *Daemon) handleCrewCharterGet(conn net.Conn, msg *protocol.CrewCharterGetMessage, callerProfile string) {
+	result, err := d.crewCharterGet(askerInProfile(msg.SourceSessionID, msg.ProfileID, callerProfile), msg.Member)
 	if err != nil {
 		d.sendCrewError(conn, "read charter", err)
 		return
@@ -161,8 +161,8 @@ func (d *Daemon) handleCrewCharterGet(conn net.Conn, msg *protocol.CrewCharterGe
 	d.sendGardenResponse(conn, protocol.Response{Ok: true, CrewCharterGetResult: result})
 }
 
-func (d *Daemon) handleCrewCharterSet(conn net.Conn, msg *protocol.CrewCharterSetMessage) {
-	result, err := d.crewCharterSet(askerOf(msg.SourceSessionID, msg.ProfileID), msg.Member, msg.Content, msg.ExpectedToken)
+func (d *Daemon) handleCrewCharterSet(conn net.Conn, msg *protocol.CrewCharterSetMessage, callerProfile string) {
+	result, err := d.crewCharterSet(askerInProfile(msg.SourceSessionID, msg.ProfileID, callerProfile), msg.Member, msg.Content, msg.ExpectedToken)
 	if err != nil {
 		d.sendCrewError(conn, "save charter", err)
 		return
@@ -170,8 +170,8 @@ func (d *Daemon) handleCrewCharterSet(conn net.Conn, msg *protocol.CrewCharterSe
 	d.sendGardenResponse(conn, protocol.Response{Ok: true, CrewCharterSetResult: result})
 }
 
-func (d *Daemon) handleCrewHandoffsGet(conn net.Conn, msg *protocol.CrewHandoffsGetMessage) {
-	result, err := d.crewHandoffsGet(askerOf(msg.SourceSessionID, msg.ProfileID), msg.Member)
+func (d *Daemon) handleCrewHandoffsGet(conn net.Conn, msg *protocol.CrewHandoffsGetMessage, callerProfile string) {
+	result, err := d.crewHandoffsGet(askerInProfile(msg.SourceSessionID, msg.ProfileID, callerProfile), msg.Member)
 	if err != nil {
 		d.sendCrewError(conn, "read handoffs", err)
 		return
@@ -179,8 +179,8 @@ func (d *Daemon) handleCrewHandoffsGet(conn net.Conn, msg *protocol.CrewHandoffs
 	d.sendGardenResponse(conn, protocol.Response{Ok: true, CrewHandoffsGetResult: result})
 }
 
-func (d *Daemon) handleCrewHandoffGet(conn net.Conn, msg *protocol.CrewHandoffGetMessage) {
-	result, err := d.crewHandoffGet(askerOf(msg.SourceSessionID, msg.ProfileID), msg.Member, msg.Filename)
+func (d *Daemon) handleCrewHandoffGet(conn net.Conn, msg *protocol.CrewHandoffGetMessage, callerProfile string) {
+	result, err := d.crewHandoffGet(askerInProfile(msg.SourceSessionID, msg.ProfileID, callerProfile), msg.Member, msg.Filename)
 	if err != nil {
 		d.sendCrewError(conn, "read handoff", err)
 		return

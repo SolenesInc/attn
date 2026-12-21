@@ -185,7 +185,10 @@ func (d *Daemon) resolvePluginDriverRoutes(plugin, agent string) {
 		return
 	}
 	for _, run := range d.store.ListAgentDriverRuns(plugin) {
-		session := d.store.Get(run.SessionID)
+		var session *protocol.Session
+		if pid, err := d.store.SessionProfileID(run.SessionID); err == nil {
+			session = d.profileStore(pid).GetSession(run.SessionID)
+		}
 		if session != nil && session.Agent == agent {
 			d.sessionMonitor(run.SessionID).ResolveRoute(plugin, run.RunID, route)
 			d.kickSessionInboxAddresses(run.SessionID)
@@ -301,7 +304,8 @@ func (d *Daemon) handlePluginDriverMethod(plugin *pluginConnection, msg jsonRPCM
 			return nil, true, err
 		}
 		target := pluginCompactTarget{Plugin: plugin.name, Run: params.RunID, Conversation: params.ConversationID}
-		if d.store.GetSessionConversation(session).NativeID != params.ConversationID || !d.compactions.pluginMatches(session, params.InputID, target) {
+		pid, pidErr := d.store.SessionProfileID(session)
+		if pidErr != nil || d.profileStore(pid).GetSessionConversation(session).NativeID != params.ConversationID || !d.compactions.pluginMatches(session, params.InputID, target) {
 			return nil, true, errors.New("compaction report does not match the pending run, input and conversation")
 		}
 		switch params.Outcome {
@@ -450,7 +454,11 @@ func (d *Daemon) authorizePluginSessionReport(plugin *pluginConnection, sessionI
 		return errors.New("plugin connection is no longer active")
 	}
 	sessionID = protocol.TrimID(sessionID)
-	session := d.store.Get(sessionID)
+	pid, err := d.store.SessionProfileID(sessionID)
+	var session *protocol.Session
+	if err == nil {
+		session = d.profileStore(pid).GetSession(sessionID)
+	}
 	if session == nil {
 		return fmt.Errorf("unknown session %q", sessionID)
 	}
@@ -477,7 +485,8 @@ func (d *Daemon) handlePluginClassifyStop(plugin *pluginConnection, msg jsonRPCM
 		_ = plugin.send(jsonRPCFailure(msg.ID, jsonRPCInvalidRequest, err.Error()))
 		return
 	}
-	session := d.store.Get(params.SessionID)
+	pid, _ := d.store.SessionProfileID(params.SessionID)
+	session := d.profileStore(pid).GetSession(params.SessionID)
 	d.sessionMonitor(params.SessionID).RecordRunAnswer(text)
 	id := msg.ID
 	d.life.Go("classifyPluginStop", func() {

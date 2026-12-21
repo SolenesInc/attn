@@ -159,3 +159,94 @@ func (d *Daemon) handleWSScoped(c *wsClient) {
 		t.Errorf("got %d violations, want %d:\n%s", len(violations), len(wantSubstrings), strings.Join(violations, "\n"))
 	}
 }
+
+func TestDaemonLintCatchesHelperDelegatedHandlersAndAutoDerivedProfileStoreMethods(t *testing.T) {
+	dir := t.TempDir()
+	src := `package daemon
+
+type wsClient struct{}
+type homeGatewayConn struct{}
+type rawStore struct{}
+func (*rawStore) RemovePhonePairing(string, string) {}
+func (*rawStore) ActivePhonePairings() {}
+func (*rawStore) SetVentDismissed(string, bool) {}
+func (*rawStore) SetProfileSetting(string, string, string) {}
+func (*rawStore) SaveAttachment(any) {}
+
+type Daemon struct{ store *rawStore }
+
+func (d *Daemon) handleWSRevoke(c *wsClient) {
+	d.revokeHelper()
+}
+
+func (d *Daemon) homeGatewayRevoke(conn *homeGatewayConn) {
+	d.revokeHelper()
+}
+
+func (d *Daemon) revokeHelper() {
+	d.store.RemovePhonePairing("phone-1", "prof-1")
+	d.store.ActivePhonePairings()
+}
+
+func (d *Daemon) handleWSVent(c *wsClient) {
+	d.ventOuter()
+}
+
+func (d *Daemon) ventOuter() {
+	d.ventInner()
+}
+
+func (d *Daemon) ventInner() {
+	d.store.SetVentDismissed("v-1", true)
+}
+
+func (d *Daemon) applySetting() {
+	d.applyProfileSetting()
+}
+
+func (d *Daemon) applyProfileSetting() {
+	d.store.SetProfileSetting("prof-1", "notebook_root", "/tmp")
+}
+
+func (d *Daemon) attachmentPut() {
+	d.saveUploadedAttachment()
+}
+
+func (d *Daemon) saveUploadedAttachment() {
+	d.store.SaveAttachment(nil)
+}
+
+func (d *Daemon) backgroundReconciler() {
+	d.store.SetVentDismissed("v-bg", true)
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "delegated.go"), []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	violations, err := daemonViolations(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSubstrings := []string{
+		"in (*Daemon).revokeHelper: calls raw d.store.RemovePhonePairing in a WS/socket handler",
+		"in (*Daemon).revokeHelper: calls raw d.store.ActivePhonePairings in a WS/socket handler",
+		"in (*Daemon).ventInner: calls raw d.store.SetVentDismissed in a WS/socket handler",
+		"in (*Daemon).applyProfileSetting: calls raw d.store.SetProfileSetting in a WS/socket handler",
+		"in (*Daemon).saveUploadedAttachment: calls raw d.store.SaveAttachment in a WS/socket handler",
+	}
+	for _, want := range wantSubstrings {
+		found := false
+		for _, v := range violations {
+			if strings.Contains(v, want) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("missing violation %q; got:\n%s", want, strings.Join(violations, "\n"))
+		}
+	}
+	if len(violations) != len(wantSubstrings) {
+		t.Errorf("got %d violations, want %d:\n%s", len(violations), len(wantSubstrings), strings.Join(violations, "\n"))
+	}
+}

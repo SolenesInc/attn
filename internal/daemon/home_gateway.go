@@ -435,7 +435,7 @@ func (d *Daemon) homeGatewaySendState(conn *homeGatewayConn) error {
 }
 
 func (d *Daemon) homeGatewayPushPrefs(phone HomeGatewayPhone, api int) *homegateway.HomeGatewayPushPrefs {
-	pairings, err := d.store.ActivePhonePairings(d.clock.Now())
+	pairings, err := d.profileStore(phone.ProfileID).ActivePhonePairings(d.clock.Now())
 	if err != nil {
 		d.logf("Home Gateway: reading push prefs for phone %s: %v", phone.PhoneID, err)
 		return nil
@@ -538,9 +538,10 @@ func (d *Daemon) homeGatewaySessions(phone HomeGatewayPhone, api int) homegatewa
 	sessions := []homegateway.HomeGatewaySession{}
 	launches := d.store.SessionLaunches()
 	roles := d.sessionDelegationRoles()
+	ps := d.profileStore(profileID)
 	var bellsBySession map[string][]store.PhonePushBell
 	if api >= homeGatewayPushBellAPI {
-		if bells, err := d.store.LivePhonePushBells(profileID, d.clock.Now()); err != nil {
+		if bells, err := ps.LivePhonePushBells(d.clock.Now()); err != nil {
 			d.logf("Home Gateway: reading push bells for profile %s: %v", profileID, err)
 		} else if len(bells) > 0 {
 			bellsBySession = make(map[string][]store.PhonePushBell, len(bells))
@@ -549,8 +550,8 @@ func (d *Daemon) homeGatewaySessions(phone HomeGatewayPhone, api int) homegatewa
 			}
 		}
 	}
-	for _, session := range d.store.List("") {
-		if session.ProfileID != profileID || d.heldInPlaceOfPanes(session.ID) {
+	for _, session := range ps.ListSessions("") {
+		if d.heldInPlaceOfPanes(session.ID) {
 			continue
 		}
 		if view, ok := d.committedSessionView(session.ID); ok {
@@ -657,7 +658,7 @@ func (d *Daemon) homeGatewayCrewStart(conn *homeGatewayConn, command homegateway
 }
 
 func (d *Daemon) phoneName(phone HomeGatewayPhone) string {
-	pairings, err := d.store.PhonePairings()
+	pairings, err := d.profileStore(phone.ProfileID).PhonePairings()
 	if err != nil {
 		d.logf("phones: reading the name of phone %s: %v", phone.PhoneID, err)
 	}

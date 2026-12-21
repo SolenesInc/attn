@@ -184,7 +184,11 @@ func (d *Daemon) announceVentSends(vents []store.Vent) {
 }
 
 func (d *Daemon) recordVent(sessionID protocol.SessionID, kind protocol.VentKind, text string) (storedVent, error) {
-	session := d.store.Get(sessionID)
+	profileID, err := d.store.SessionProfileID(sessionID)
+	var session *protocol.Session
+	if err == nil {
+		session = d.profileStore(profileID).GetSession(sessionID)
+	}
 	if sessionID == "" || session == nil {
 		return storedVent{}, errSessionNotLive(sessionID)
 	}
@@ -309,7 +313,7 @@ func (d *Daemon) handleSetVentDismissed(client *wsClient, msg *protocol.SetVentD
 }
 
 func (d *Daemon) profileVent(id, profileID string) (store.Vent, error) {
-	vent, err := d.store.Vent(id)
+	vent, err := d.profileStore(profileID).Vent(id)
 	if errors.Is(err, store.ErrVentNotFound) || (err == nil && vent.ProfileID != profileID) {
 		return store.Vent{}, fmt.Errorf("no vent %s in this profile", id)
 	}
@@ -322,7 +326,7 @@ func (d *Daemon) setVentDismissed(msg *protocol.SetVentDismissedMessage, profile
 		return err
 	}
 	fact := busFact(FactVentChanged, id)
-	changed, err := d.store.SetVentDismissed(id, msg.Dismissed, time.Now(), fact)
+	changed, err := d.profileStore(profileID).SetVentDismissed(id, msg.Dismissed, time.Now(), fact)
 	if err != nil || !changed {
 		return err
 	}
@@ -357,7 +361,7 @@ func (d *Daemon) plantVentSeed(id, profileID string, by who.Actor) (protocol.See
 		return protocol.Seed{}, fmt.Errorf("seed plant: %w", err)
 	}
 	fact := busFact(FactVentChanged, id)
-	updated, err := d.store.SetVentPlanted(id, seed.ID, fact)
+	updated, err := d.profileStore(profileID).SetVentPlanted(id, seed.ID, fact)
 	if err != nil {
 		return protocol.Seed{}, fmt.Errorf("planted %s but could not link it to vent %s: %w", seed.ID, id, err)
 	}
@@ -391,7 +395,7 @@ func (d *Daemon) unplantVentSeed(id, profileID string) error {
 		return fmt.Errorf("withering %s: %w", vent.PlantedSeedID, err)
 	}
 	fact := busFact(FactVentChanged, id)
-	cleared, err := d.store.ClearVentPlanted(id, vent.PlantedSeedID, fact)
+	cleared, err := d.profileStore(profileID).ClearVentPlanted(id, vent.PlantedSeedID, fact)
 	if err != nil {
 		return err
 	}

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/harness"
@@ -504,6 +505,7 @@ func (d *Daemon) handleProfileDelete(client *wsClient, msg *protocol.ProfileDele
 			_ = os.RemoveAll(filepath.Join(d.dataRoot, "quick-captures", deleted.ID))
 		}
 		d.cleanupDeletedProfileChatLogs(deleted.ID)
+		d.reconcileDeletedProfileSavedCheckouts(deleted.ID)
 		d.unwatchUnfollowedFolders()
 		remaining, err := d.store.MostRecentlyUsedProfile()
 		if err != nil {
@@ -549,6 +551,86 @@ func (d *Daemon) cleanupDeletedProfileChatLogs(profileID string) {
 	for _, sid := range sessions {
 		if err := log.Remove(d.life.Context(), string(sid)); err != nil {
 			d.logf("delete profile %s: remove chatlog %s: %v", profileID, sid, err)
+		}
+	}
+}
+
+func (d *Daemon) reconcileDeletedProfileSavedCheckouts(deletedProfileID string) {
+	if d.store == nil {
+		return
+	}
+	rows, err := d.store.SavedCheckouts("")
+	if err != nil {
+		d.logf("delete profile %s: list saved checkouts: %v", deletedProfileID, err)
+		return
+	}
+	var owned []store.SavedCheckout
+	for _, row := range rows {
+		if row.Owner == deletedProfileID {
+			owned = append(owned, row)
+		}
+	}
+	if len(owned) == 0 {
+		return
+	}
+	liveList, err := d.store.ListProfiles(false)
+	if err != nil {
+		d.logf("delete profile %s: list live profiles for saved checkouts: %v", deletedProfileID, err)
+		return
+	}
+	liveProfiles := make(map[string]bool, len(liveList))
+	for _, p := range liveList {
+		if p.ID != "" && p.ID != deletedProfileID {
+			liveProfiles[p.ID] = true
+		}
+	}
+	uses, err := d.store.SessionDirectoryUses()
+	if err != nil {
+		d.logf("delete profile %s: read session directory uses for saved checkouts: %v", deletedProfileID, err)
+		return
+	}
+	local := localMachine()
+	type localUse struct {
+		profile   string
+		directory normalizedPath
+	}
+	var liveUses []localUse
+	for _, use := range uses {
+		if !liveProfiles[use.Profile] || !d.machineFor(use.Host).IsLocal() {
+			continue
+		}
+		if dir := local.normalize(use.Directory); !dir.Empty() {
+			liveUses = append(liveUses, localUse{profile: use.Profile, directory: dir})
+		}
+	}
+	for _, session := range d.store.List("") {
+		if !liveProfiles[session.ProfileID] || !d.runsHere(session) {
+			continue
+		}
+		if dir := local.normalize(d.localDirectory(session)); !dir.Empty() {
+			liveUses = append(liveUses, localUse{profile: session.ProfileID, directory: dir})
+		}
+	}
+	now := time.Now()
+	for _, row := range owned {
+		root := local.normalize(row.Path)
+		var survivors []string
+		for _, use := range liveUses {
+			if use.directory.AtOrBelow(root) && !slices.Contains(survivors, use.profile) {
+				survivors = append(survivors, use.profile)
+			}
+		}
+		var nextOwner string
+		switch len(survivors) {
+		case 0:
+			continue
+		case 1:
+			nextOwner = survivors[0]
+		default:
+			nextOwner = ""
+		}
+		if err := d.store.SetSavedCheckoutOwner(row.Generation, nextOwner, now); err != nil {
+			d.logf("delete profile %s: reassign saved checkout %s to %q: %v", deletedProfileID, row.Generation, nextOwner, err)
 		}
 	}
 }
@@ -666,8 +748,10 @@ func (d *Daemon) sessionsEndedWith(desktop profiles.Desktop) []protocol.SessionI
 }
 
 func (d *Daemon) desktopSessionName(id protocol.SessionID) string {
-	if session := d.store.Get(id); session != nil && session.Label != "" {
-		return session.Label + " (" + string(id) + ")"
+	if pid, err := d.store.SessionProfileID(id); err == nil {
+		if session := d.profileStore(pid).GetSession(id); session != nil && session.Label != "" {
+			return session.Label + " (" + string(id) + ")"
+		}
 	}
 	return string(id)
 }

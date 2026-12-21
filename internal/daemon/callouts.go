@@ -80,7 +80,7 @@ func (d *Daemon) calloutSteps(session *protocol.Session, raw []protocol.CalloutS
 			}
 			step.Anchor = protocol.CalloutAnchorDesktop
 			step.DesktopID = protocol.Ptr(desktop.ID)
-			_, desktops, err := d.store.ProfileArrangement(profile.ID)
+			_, desktops, err := d.profileStore(profile.ID).Arrangement()
 			if err != nil {
 				return nil, err
 			}
@@ -140,7 +140,11 @@ func (d *Daemon) calloutSession(c command.Caller) (*protocol.Session, error) {
 	if c.Session == "" {
 		return nil, command.Refuse(command.CodeNoSession, "no session; pass {session} <id>, or run inside an attn session")
 	}
-	session := d.store.Get(c.Session)
+	scope := c.Profile
+	if scope == "" {
+		scope, _ = d.store.SessionProfileID(c.Session)
+	}
+	session := d.profileStore(scope).GetSession(c.Session)
 	if session == nil {
 		return nil, command.Refuse(command.CodeUnknownSession, "session not found")
 	}

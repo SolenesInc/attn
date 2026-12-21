@@ -18,9 +18,16 @@ import (
 
 const automationReviewWithdrawnMessage = "GitHub review request withdrawn before delivery"
 
-func (d *Daemon) automationRunPullRequest(ctx context.Context, definitionID int, requestID, rawURL string, wait bool) (*store.AutomationRun, error) {
+func (d *Daemon) automationRunPullRequest(ctx context.Context, scope string, definitionID int, requestID, rawURL string, wait bool) (*store.AutomationRun, error) {
 	if strings.TrimSpace(requestID) == "" {
 		return nil, errors.New("request_id is required")
+	}
+	def, err := d.profileStore(scope).GetAutomationDefinition(definitionID)
+	if err != nil || def == nil {
+		if err == nil {
+			err = fmt.Errorf("automation %d not found", definitionID)
+		}
+		return nil, err
 	}
 	if existing, err := d.store.GetManualAutomationRun(definitionID, requestID); err != nil {
 		return nil, err
@@ -29,14 +36,7 @@ func (d *Daemon) automationRunPullRequest(ctx context.Context, definitionID int,
 		if err != nil || occurrence == nil {
 			return nil, errors.Join(errors.New("existing automation occurrence missing"), err)
 		}
-		return d.automationRun(ctx, definitionID, requestID, occurrence.PayloadJSON, wait)
-	}
-	def, err := d.store.GetAutomationDefinition(definitionID)
-	if err != nil || def == nil {
-		if err == nil {
-			err = fmt.Errorf("automation %d not found", definitionID)
-		}
-		return nil, err
+		return d.automationRun(ctx, scope, definitionID, requestID, occurrence.PayloadJSON, wait)
 	}
 	var spec automation.DefinitionSpec
 	if err := json.Unmarshal([]byte(def.SpecJSON), &spec); err != nil {
@@ -74,7 +74,7 @@ func (d *Daemon) automationRunPullRequest(ctx context.Context, definitionID int,
 	if _, err := automation.ParsePullRequestInput(canonical); err != nil {
 		return nil, err
 	}
-	return d.automationRun(ctx, definitionID, requestID, string(canonical), wait)
+	return d.automationRun(ctx, scope, definitionID, requestID, string(canonical), wait)
 }
 func pullRequestAutomationInput(host, owner, repository string, snapshot *github.PullRequestSnapshot) automation.PullRequestInput {
 	return automation.PullRequestInput{

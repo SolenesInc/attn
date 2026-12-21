@@ -220,6 +220,7 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 		"sessions":        "closed sessions stay archived in the session ledger",
 		"session_runtime": "closed session runtime stays joined by sessions_with_runtime for session ledger history",
 		"crew_members":    "retired tombstones prevent startup notebook/crew reconciliation from adopting a deleted profile's crew folder into a surviving profile",
+		"saved_checkouts": "git-ref-backed saved checkouts remain saved for deleted-only profiles and are reassigned by daemon when shared with surviving profiles",
 	}
 
 	globalTables := map[string]string{
@@ -384,7 +385,15 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 		putDoc(dispatchesSchema, "disp-"+tag, map[string]any{"session_id": f.sessionID, "crown": f.seedID})
 		putDoc(reviewRunsSchema, "rev-"+tag, map[string]any{"profile_id": profileID, "seed_id": f.seedID})
 		putDoc(bedsSchema, "bed-"+tag, map[string]any{"id": "bed-" + tag, "profile_id": profileID, "name": "Bed " + tag, "slug": "bed-" + tag})
-		putDoc(crewMembersSchema, f.memberKey, map[string]any{"id": "m-" + tag, "key": f.memberKey, "profile_id": profileID, "name": "Chief " + tag, "retired": true})
+		putDoc(crewMembersSchema, f.memberKey, crew.Member{
+			ID:        "m-" + tag,
+			ProfileID: profileID,
+			Name:      "Chief " + tag,
+			Retired:   true,
+			CWD:       "/tmp/" + tag,
+			Agent:     "claude",
+			Model:     "sonnet",
+		})
 		putDoc(customPluginSchema, f.customDocID, map[string]any{"profile_id": profileID, "title": "Plugin item " + tag})
 
 		viewSchema := defineSchema(docstore.CollectionSchema{
@@ -431,6 +440,8 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 		},
 		"delegation_operations": func(f profileFixture) {
 			mustExec(`INSERT INTO delegation_operations (request_id, operation_id, request_json, state, progress, session_id, created_at, updated_at, profile_id) VALUES (?, ?, '{}', 'completed', 'done', ?, ?, ?, ?)`, "req-"+f.tag, "op-"+f.tag, f.sessionID, now, now, f.profileID)
+			mustExec(`INSERT INTO delegation_operations (request_id, operation_id, request_json, state, progress, session_id, created_at, updated_at, profile_id) VALUES (?, ?, ?, 'failed', 'failed', '', ?, ?, '')`, "req-empty-profile-"+f.tag, "op-empty-profile-"+f.tag, fmt.Sprintf(`{"profile_id":%q}`, f.profileID), now, now)
+			mustExec(`INSERT INTO delegation_operations (request_id, operation_id, request_json, state, progress, session_id, created_at, updated_at, profile_id) VALUES (?, ?, '{}', 'failed', 'failed', ?, ?, ?, '')`, "req-empty-sess-"+f.tag, "op-empty-sess-"+f.tag, f.sessionID, now, now)
 		},
 		"desktops": func(profileFixture) {},
 		"file_activity": func(f profileFixture) {
@@ -465,10 +476,6 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 		},
 		"recent_locations": func(f profileFixture) {
 			mustExec(`INSERT INTO recent_locations (profile_id, host, path, last_seen) VALUES (?, ?, ?, ?)`, f.profileID, selfID, "/tmp/loc-"+f.tag, now)
-		},
-		"saved_checkouts": func(f profileFixture) {
-			mustExecDB(s.machineSQL(), `INSERT INTO saved_checkouts (generation, main_repo, path, branch, phase, ref, created_at, updated_at, owner_profile) VALUES (?, '/tmp/repo', ?, ?, 'saved', ?, ?, ?, ?)`,
-				"gen-"+f.tag, "/tmp/repo--"+f.tag, "feat-"+f.tag, "refs/attn/saved/gen-"+f.tag, now, now, f.profileID)
 		},
 		"seed_waits": func(f profileFixture) {
 			mustExec(`INSERT INTO seed_waits (seed_id, profile_id, tender, note, deadline, set_at, set_by) VALUES (?, ?, 'chief', 'wait', 9999999999, ?, 'user')`, f.seedID, f.profileID, now)
@@ -977,6 +984,20 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 	}
 	if unretiredCrew != 0 {
 		t.Errorf("DeleteProfile left %d non-retired or session-linked crew_members rows for deleted profile", unretiredCrew)
+	}
+	var orphanedDelegations int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM delegation_operations WHERE profile_id = ? OR session_id = ? OR json_extract(request_json, '$.profile_id') = ?`, side.ID, sideFix.sessionID, side.ID).Scan(&orphanedDelegations); err != nil {
+		t.Fatal(err)
+	}
+	if orphanedDelegations != 0 {
+		t.Errorf("DeleteProfile left %d orphaned delegation_operations rows (including empty-profile_id failures) for deleted profile", orphanedDelegations)
+	}
+	var homeDelegations int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM delegation_operations WHERE profile_id = ? OR session_id = ? OR json_extract(request_json, '$.profile_id') = ?`, home.ID, homeFix.sessionID, home.ID).Scan(&homeDelegations); err != nil {
+		t.Fatal(err)
+	}
+	if homeDelegations != 3 {
+		t.Errorf("DeleteProfile left %d delegation_operations rows for surviving profile, want 3", homeDelegations)
 	}
 
 	if len(dynamicDocTables) == 0 {

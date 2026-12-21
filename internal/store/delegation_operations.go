@@ -89,11 +89,11 @@ func (s *Store) ClaimDelegationOperationWithHandoverSnapshot(requestID string, o
 	stamp := now.UTC().Format(sortableTimeFormat)
 	result, err := s.db.Exec(`INSERT INTO delegation_operations
 		(request_id, operation_id, request_json, state, progress, session_id, chief_session_id, ticket_id, resolved_preferences,
-		 base_commit, parent_seed_id, handover_seed_rev, handover_tender, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		 base_commit, parent_seed_id, handover_seed_rev, handover_tender, created_at, updated_at, profile_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(request_id) DO NOTHING`, requestID, operationID, requestJSON,
 		string(protocol.DelegationOperationStateAccepted), "accepted by daemon", sessionID, chiefSessionID, seedID, resolvedPreferences,
-		baseCommit, parentSeedID, handover.SeedRev, handover.Tender.String(), stamp, stamp)
+		baseCommit, parentSeedID, handover.SeedRev, handover.Tender.String(), stamp, stamp, request.ProfileID)
 	if err != nil {
 		if seedID != "" && strings.Contains(err.Error(), "delegation_operations.ticket_id") {
 			return nil, false, fmt.Errorf("%w: %s", ErrSeedDelegationReserved, seedID)

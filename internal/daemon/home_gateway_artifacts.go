@@ -20,7 +20,7 @@ func (d *Daemon) phoneArtifact(conn *homeGatewayConn, id string) (store.Artifact
 	if !d.on(setting.ArtifactsEnabled) {
 		return store.Artifact{}, setting.ArtifactsEnabled.Refusal()
 	}
-	artifact, err := d.store.Artifact(id)
+	artifact, err := d.profileStore(conn.phone.ProfileID).Artifact(id)
 	if errors.Is(err, store.ErrArtifactNotFound) || err == nil && artifact.ProfileID != conn.phone.ProfileID {
 		return store.Artifact{}, fmt.Errorf("no artifact %s", id)
 	}

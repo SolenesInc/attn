@@ -764,7 +764,12 @@ func (d *Daemon) saveDelegationAuthorization(msg *resolvedDelegationLaunch, seed
 	return d.saveSeedAuthorization(seedID, msg.Authorization, msg.By, protocol.TrimID(protocol.Deref(msg.SourceSessionID)))
 }
 
-func (d *Daemon) handleDelegate(ctx context.Context, conn net.Conn, msg *protocol.DelegateMessage, by who.Actor) {
+func (d *Daemon) handleDelegate(ctx context.Context, conn net.Conn, msg *protocol.DelegateMessage, by who.Actor, callerProfile string) {
+	if callerProfile != "" && strings.TrimSpace(protocol.Deref(msg.ProfileID)) == "" {
+		copied := *msg
+		copied.ProfileID = protocol.Ptr(callerProfile)
+		msg = &copied
+	}
 	operation, err := d.startDelegation(ctx, msg, by)
 	if err != nil {
 		d.sendError(conn, "delegate: "+err.Error())
@@ -791,7 +796,7 @@ func (d *Daemon) handleDelegateStatus(conn net.Conn, msg *protocol.DelegateStatu
 func (d *Daemon) handleDelegateWS(client *wsClient, msg *protocol.DelegateMessage) {
 	operation, err := d.startDelegation(context.Background(), msg, client.caller)
 	if err == nil {
-		operation, err = d.awaitDelegationSettled(operation.OperationID, client.gone)
+		operation, err = d.awaitDelegationSettled(client.selectedProfile(), operation.OperationID, client.gone)
 		if errors.Is(err, errCallerGone) {
 			return
 		}

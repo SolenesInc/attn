@@ -105,8 +105,14 @@ func (d *Daemon) askBaseDir(c command.Caller, given string) (string, error) {
 	if given != "" {
 		return given, nil
 	}
-	if row := d.store.Get(c.Session); row != nil && row.Directory != "" {
-		return row.Directory, nil
+	if c.Session != "" {
+		scope := c.Profile
+		if scope == "" {
+			scope, _ = d.store.SessionProfileID(c.Session)
+		}
+		if row := d.profileStore(scope).GetSession(c.Session); row != nil && row.Directory != "" {
+			return row.Directory, nil
+		}
 	}
 	return "", errors.New("this caller has no session folder to resolve the ask's images against; name each image by its absolute path")
 }

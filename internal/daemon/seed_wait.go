@@ -69,7 +69,7 @@ func (d *Daemon) seedWaitRequest(msg *seedWaitRequest, setter who.Actor) (*proto
 			return nil, nil, err
 		}
 	}
-	caller := d.store.Get(protocol.TrimID(protocol.Deref(msg.SourceSessionID)))
+	caller := d.profileStore(seed.ProfileID).GetSession(protocol.TrimID(protocol.Deref(msg.SourceSessionID)))
 	watched, err := d.waitPullRequests(caller, msg.PullRequestURLs)
 	if err != nil {
 		return nil, nil, err

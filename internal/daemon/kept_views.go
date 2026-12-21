@@ -178,7 +178,7 @@ func viewPrograms(encoded string) ([]string, error) {
 }
 
 func (d *Daemon) discardKeptViewFiles(view store.KeptView) error {
-	answers, err := d.store.ViewAnswers(view.ProfileID, store.HostPath{Host: d.machineFor(view.MachineID).ID(), Path: view.ViewFile()})
+	answers, err := d.profileStore(view.ProfileID).ViewAnswers(store.HostPath{Host: d.machineFor(view.MachineID).ID(), Path: view.ViewFile()})
 	if err != nil {
 		return err
 	}
@@ -315,7 +315,7 @@ func decodedViewFiles(files map[string]string) (views.Files, error) {
 }
 
 func (d *Daemon) keptViewDocument(profileID, name string) (tileDocument, error) {
-	view, kept, err := d.store.KeptView(profileID, name)
+	view, kept, err := d.profileStore(profileID).KeptView(name)
 	if err != nil {
 		return tileDocument{}, err
 	}

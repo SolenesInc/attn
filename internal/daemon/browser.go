@@ -99,7 +99,7 @@ func (d *Daemon) browserTargetFor(sessionID protocol.SessionID) (browserTarget, 
 	if location.desktopID == "" {
 		return browserTarget{}, fmt.Errorf("profile %s has no current desktop to open the browser on", location.profileID)
 	}
-	desktop, err := d.store.GetDesktop(location.desktopID)
+	desktop, err := d.profileStore(location.profileID).GetDesktop(location.desktopID)
 	if err != nil {
 		return browserTarget{}, err
 	}

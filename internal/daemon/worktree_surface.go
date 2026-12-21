@@ -338,13 +338,9 @@ func (d *Daemon) projectWorktreeMessage(profiles []string, message any) {
 		d.wsHub.PublishToMatching(func(*wsClient) bool { return true }, message)
 		return
 	}
-	if len(profiles) > 0 {
-		d.wsHub.PublishToMatching(func(client *wsClient) bool {
-			return client.machineLink || slices.Contains(profiles, client.selectedProfile())
-		}, message)
-		return
-	}
-	d.wsHub.PublishPerProfile(func(string) (any, bool) { return message, true })
+	d.wsHub.PublishToMatching(func(client *wsClient) bool {
+		return client.machineLink || (len(profiles) > 0 && slices.Contains(profiles, client.selectedProfile()))
+	}, message)
 }
 
 func (d *Daemon) projectWorktreeStateChanged(ev bus.Event) {

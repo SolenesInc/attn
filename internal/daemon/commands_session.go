@@ -39,7 +39,7 @@ func (d *Daemon) ledgerEntryInScope(c command.Caller, id string, resolve func(re
 	if err != nil {
 		return nil, sessionRefusal(id, err, notFound)
 	}
-	entry := d.store.SessionLedgerEntry(match.ID())
+	entry := d.profileStore(match.ProfileID()).SessionLedgerEntry(match.ID())
 	if entry == nil || !c.Sees(entry.ProfileID) {
 		return nil, notFound
 	}
@@ -286,7 +286,12 @@ func (d *Daemon) runSessionBell(ctx context.Context, c command.Caller, a command
 	if err != nil {
 		return nil, err
 	}
-	session := d.store.Get(id)
+	scope := c.Profile
+	if scope == "" {
+		scope, _ = d.store.SessionProfileID(id)
+	}
+	ps := d.profileStore(scope)
+	session := ps.GetSession(id)
 	if session == nil {
 		return nil, fmt.Errorf("unknown live session %s", id)
 	}
@@ -297,7 +302,7 @@ func (d *Daemon) runSessionBell(ctx context.Context, c command.Caller, a command
 		return fmt.Sprintf("%s bell cleared", shortSessionID(id)), nil
 	}
 	if level == "" {
-		bells, err := d.store.LiveSessionPhonePushBells(session.ProfileID, string(id), d.clock.Now())
+		bells, err := ps.LiveSessionPhonePushBells(string(id), d.clock.Now())
 		if err != nil {
 			return nil, err
 		}

@@ -29,8 +29,12 @@ func (d *Daemon) runDelegate(ctx context.Context, c command.Caller, a command.De
 	if c.Profile != "" {
 		request.ProfileID = protocol.Ptr(c.Profile)
 	}
-	if request.CwdBase == nil {
-		if row := d.store.Get(c.Session); row != nil && row.Directory != "" {
+	if request.CwdBase == nil && c.Session != "" {
+		scope := c.Profile
+		if scope == "" {
+			scope, _ = d.store.SessionProfileID(c.Session)
+		}
+		if row := d.profileStore(scope).GetSession(c.Session); row != nil && row.Directory != "" {
 			request.CwdBase = protocol.Ptr(row.Directory)
 		}
 	}
@@ -38,7 +42,7 @@ func (d *Daemon) runDelegate(ctx context.Context, c command.Caller, a command.De
 	if err != nil || a.Follow {
 		return operation, err
 	}
-	return d.delegationWithinToolBound(ctx, operation.OperationID)
+	return d.delegationWithinToolBound(ctx, protocol.Deref(request.ProfileID), operation.OperationID)
 }
 
 // delegateToolBound is how long a delegate tool call waits for the delegate's
@@ -51,23 +55,23 @@ const delegateToolBound = 20 * time.Second
 
 const delegateBoundTimer stepclock.Name = "agent-delegate-bound"
 
-func (d *Daemon) delegationWithinToolBound(ctx context.Context, operationID string) (*protocol.DelegationOperation, error) {
+func (d *Daemon) delegationWithinToolBound(ctx context.Context, profileID, operationID string) (*protocol.DelegationOperation, error) {
 	bounded, end := context.WithCancel(ctx)
 	defer end()
 	boundTimer := d.clock.AfterFunc(delegateBoundTimer, delegateToolBound, end)
 	defer boundTimer.Stop()
-	operation, err := d.awaitDelegationSettled(operationID, bounded.Done())
+	operation, err := d.awaitDelegationSettled(profileID, operationID, bounded.Done())
 	if !errors.Is(err, errCallerGone) {
 		return operation, err
 	}
 	if ctx.Err() != nil && !errors.Is(context.Cause(ctx), errScriptCallLimit) {
 		return nil, ctx.Err()
 	}
-	operation, err = d.delegationOperation(operationID)
+	operation, err = d.delegationOperation(profileID, operationID)
 	if err != nil || delegationSettled(operation) {
 		return operation, err
 	}
-	if session := d.store.Get(operation.SessionID); session != nil {
+	if session := d.profileStore(profileID).GetSession(operation.SessionID); session != nil {
 		if stoppedAt, _ := d.delegateStoppedAt(string(session.Agent), session.ID); stoppedAt != "" {
 			operation.Progress = stoppedAt + "; " + operation.Progress
 		}

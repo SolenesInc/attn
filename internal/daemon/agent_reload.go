@@ -21,7 +21,12 @@ func (d *Daemon) runAgentReload(ctx context.Context, c command.Caller, a command
 	if c.Session == "" {
 		return nil, command.Refuse(command.CodeNoSender, "no caller; run inside a session or pass --source-session <id>")
 	}
-	caller := d.store.Get(c.Session)
+	callerProfile := c.Profile
+	if callerProfile == "" {
+		callerProfile, _ = d.store.SessionProfileID(c.Session)
+	}
+	ps := d.profileStore(callerProfile)
+	caller := ps.GetSession(c.Session)
 	if caller == nil {
 		return nil, senderRefusal(string(c.Session), "caller")
 	}
@@ -30,8 +35,8 @@ func (d *Daemon) runAgentReload(ctx context.Context, c command.Caller, a command
 		if d.chiefOfProfile(caller.ProfileID) != caller.ID {
 			return nil, command.Refuse("not_chief", "only the profile's chief may reload {all}")
 		}
-		for _, session := range d.store.List("") {
-			if session.ProfileID == caller.ProfileID && session.Agent != "shell" {
+		for _, session := range d.profileStore(caller.ProfileID).ListSessions("") {
+			if session.Agent != "shell" {
 				targets = append(targets, string(session.ID))
 			}
 		}
@@ -79,7 +84,7 @@ func (d *Daemon) resolveAgentReloadTarget(ref, profileID string) (*protocol.Sess
 		return nil, err
 	}
 	if found {
-		if session := d.store.Get(member.BindingSession); session != nil && d.crewBindingLive(member) {
+		if session := d.profileStore(profileID).GetSession(member.BindingSession); session != nil && d.crewBindingLive(member) {
 			return session, nil
 		}
 		return nil, fmt.Errorf("crew member %s is between sessions; reload does not start sessions for members", member.Name)

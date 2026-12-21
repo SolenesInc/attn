@@ -388,7 +388,7 @@ func (d *Daemon) runSurfacePress(_ context.Context, c command.Caller, a command.
 }
 
 func (d *Daemon) surfaceTileTarget(profileID, target string) (desktopTileKey, bool, bool) {
-	_, desktops, err := d.store.ProfileArrangement(profileID)
+	_, desktops, err := d.profileStore(profileID).Arrangement()
 	if err != nil {
 		return desktopTileKey{}, false, false
 	}

@@ -326,7 +326,7 @@ func (d *Daemon) handleDocUndefine(conn net.Conn, msg *protocol.DocUndefineMessa
 	})
 }
 
-func (d *Daemon) handleDocCollections(conn net.Conn, _ *protocol.DocCollectionsMessage) {
+func (d *Daemon) handleDocCollections(conn net.Conn, _ *protocol.DocCollectionsMessage, callerProfile string) {
 	if d.store == nil {
 		d.sendError(conn, "no database")
 		return
@@ -338,6 +338,12 @@ func (d *Daemon) handleDocCollections(conn net.Conn, _ *protocol.DocCollectionsM
 	}
 	out := make([]protocol.DocumentCollectionSchema, 0, len(schemas))
 	for _, s := range schemas {
+		if callerProfile != "" && strings.HasPrefix(s.Namespace, "views/") {
+			owner, _, _ := strings.Cut(strings.TrimPrefix(s.Namespace, "views/"), "/")
+			if owner != "" && owner != callerProfile {
+				continue
+			}
+		}
 		out = append(out, collectionSchemaToProtocol(s))
 	}
 	d.sendDocResponse(conn, protocol.Response{

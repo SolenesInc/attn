@@ -376,11 +376,11 @@ func awarenessIndex(field string, count int) (int, error) {
 }
 
 func (d *Daemon) setAutomationPaths(ctx context.Context, id int, scope string, paths map[string]string) (*store.AutomationDefinition, error) {
-	definition, err := d.store.GetAutomationDefinition(id)
+	definition, err := d.profileStore(scope).GetAutomationDefinition(id)
 	if err != nil {
 		return nil, err
 	}
-	if definition == nil || (scope != "" && definition.ProfileID != scope) {
+	if definition == nil {
 		return nil, fmt.Errorf("automation %d does not exist", id)
 	}
 	var spec automation.DefinitionSpec

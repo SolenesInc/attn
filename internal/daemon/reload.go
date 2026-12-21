@@ -132,7 +132,11 @@ func (d *Daemon) reloadSessionAgent(sessionID protocol.SessionID) {
 		d.logf("reload: session %s is %s; skipping", sessionID, phase)
 		return
 	}
-	session := d.store.Get(sessionID)
+	profileID, err := d.store.SessionProfileID(sessionID)
+	var session *protocol.Session
+	if err == nil {
+		session = d.profileStore(profileID).GetSession(sessionID)
+	}
 	if session == nil || d.chat(session) {
 		return
 	}
@@ -159,8 +163,10 @@ func (d *Daemon) reloadSession(sessionID protocol.SessionID, cols, rows int) err
 	if sessionID == "" {
 		return errors.New("session not found")
 	}
-	if session := d.store.Get(sessionID); session != nil && protocol.Deref(session.Host) == "" {
-		d.awaitHarness(session.Agent)
+	if profileID, err := d.store.SessionProfileID(sessionID); err == nil {
+		if session := d.profileStore(profileID).GetSession(sessionID); session != nil && protocol.Deref(session.Host) == "" {
+			d.awaitHarness(session.Agent)
+		}
 	}
 	done, err := d.tryReloadLiveSession(sessionID)
 	if err != nil || done {
@@ -188,7 +194,11 @@ func (d *Daemon) tryReloadLiveSession(sessionID protocol.SessionID) (bool, error
 	default:
 		return false, nil
 	}
-	session := d.store.Get(sessionID)
+	profileID, err := d.store.SessionProfileID(sessionID)
+	var session *protocol.Session
+	if err == nil {
+		session = d.profileStore(profileID).GetSession(sessionID)
+	}
 	if session == nil {
 		return false, errors.New("session not found")
 	}
@@ -222,7 +232,11 @@ func (d *Daemon) reloadSessionFromIntent(sessionID protocol.SessionID, cols, row
 			case sessionPhaseClosed:
 				return errors.New("session not found")
 			}
-			session := d.store.Get(sessionID)
+			profileID, err := d.store.SessionProfileID(sessionID)
+			var session *protocol.Session
+			if err == nil {
+				session = d.profileStore(profileID).GetSession(sessionID)
+			}
 			if session == nil {
 				return errors.New("session not found")
 			}
@@ -311,7 +325,11 @@ func (d *Daemon) executePreparedSessionReload(sessionID protocol.SessionID, opts
 			return nil, err
 		}
 		opts = withLifecycleID(opts)
-		agent, err = d.buildAgentReloadLaunch(d.store.Get(sessionID), opts, planned.Lifetime)
+		var session *protocol.Session
+		if profileID, err := d.store.SessionProfileID(sessionID); err == nil {
+			session = d.profileStore(profileID).GetSession(sessionID)
+		}
+		agent, err = d.buildAgentReloadLaunch(session, opts, planned.Lifetime)
 		if err != nil {
 			return nil, err
 		}

@@ -51,7 +51,12 @@ func (typed typedCommand) finishedWhen(terminal protocol.TerminalID) protocol.Te
 }
 
 func (d *Daemon) terminalCaller(id protocol.SessionID) (*protocol.Session, error) {
-	caller := d.store.Get(protocol.TrimID(id))
+	id = protocol.TrimID(id)
+	profileID, err := d.store.SessionProfileID(id)
+	var caller *protocol.Session
+	if err == nil {
+		caller = d.profileStore(profileID).GetSession(id)
+	}
 	if caller == nil {
 		return nil, fmt.Errorf("caller rule: attn terminal requires a live calling agent; run it inside an attn agent session")
 	}
@@ -65,11 +70,12 @@ type selectedTerminal struct {
 
 func (d *Daemon) terminalTarget(caller *protocol.Session, ref string) (*selectedTerminal, error) {
 	ref = strings.TrimSpace(ref)
+	ps := d.profileStore(caller.ProfileID)
 	var terminalMatch *selectedTerminal
 	var terminalMatches []string
 	for _, binding := range d.terminals().Bindings() {
-		session := d.store.Get(binding.SessionID)
-		if session == nil || session.ProfileID != caller.ProfileID {
+		session := ps.GetSession(binding.SessionID)
+		if session == nil {
 			continue
 		}
 		target := &selectedTerminal{Session: session, terminal: binding.TerminalID}
@@ -97,7 +103,7 @@ func (d *Daemon) terminalTarget(caller *protocol.Session, ref string) (*selected
 			return nil, err
 		}
 		if found {
-			if session := d.store.Get(member.BindingSession); session != nil && session.ProfileID == caller.ProfileID {
+			if session := ps.GetSession(member.BindingSession); session != nil {
 				match = session
 			}
 		} else {
@@ -122,7 +128,7 @@ func (d *Daemon) terminalTarget(caller *protocol.Session, ref string) (*selected
 }
 
 func (d *Daemon) terminalDesktop(caller *protocol.Session, ref string) (profiles.Desktop, error) {
-	profile, desktops, err := d.store.ProfileArrangement(caller.ProfileID)
+	profile, desktops, err := d.profileStore(caller.ProfileID).Arrangement()
 	if err != nil {
 		return profiles.Desktop{}, err
 	}
@@ -148,7 +154,7 @@ func (d *Daemon) terminalDesktop(caller *protocol.Session, ref string) (profiles
 }
 
 func (d *Daemon) terminalAct(caller *protocol.Session, target *selectedTerminal, desktopRef, action string) error {
-	_, desktops, err := d.store.ProfileArrangement(caller.ProfileID)
+	_, desktops, err := d.profileStore(caller.ProfileID).Arrangement()
 	if err != nil {
 		return err
 	}
@@ -197,7 +203,8 @@ func (d *Daemon) runTerminalList(_ context.Context, c command.Caller, a command.
 	if a.All && a.Desktop != "" {
 		return nil, command.Usage("choose {all} or {desktop}")
 	}
-	_, desktops, err := d.store.ProfileArrangement(caller.ProfileID)
+	ps := d.profileStore(caller.ProfileID)
+	_, desktops, err := ps.Arrangement()
 	if err != nil {
 		return nil, err
 	}
@@ -217,8 +224,8 @@ func (d *Daemon) runTerminalList(_ context.Context, c command.Caller, a command.
 		positions := map[string]string{}
 		terminalPositions(desktop.Tree, "", positions)
 		for _, pane := range desktop.Panes {
-			session := d.store.Get(pane.SessionID)
-			if pane.RuntimeID == "" || session == nil || session.ProfileID != caller.ProfileID {
+			session := ps.GetSession(pane.SessionID)
+			if pane.RuntimeID == "" || session == nil {
 				continue
 			}
 			decorated := d.sessionForBroadcast(session)
@@ -270,6 +277,7 @@ func (d *Daemon) runTerminalOpen(ctx context.Context, c command.Caller, a comman
 			return nil, err
 		}
 	}
+	ps := d.profileStore(caller.ProfileID)
 	var desktop profiles.Desktop
 	if ref := a.Desktop; ref != "" {
 		var profile profiles.Profile
@@ -278,7 +286,7 @@ func (d *Daemon) runTerminalOpen(ctx context.Context, c command.Caller, a comman
 			desktop.ID, err = d.resolveDesktopTarget(profile, ref)
 		}
 		if err == nil {
-			if existing, loadErr := d.store.GetDesktop(desktop.ID); loadErr == nil {
+			if existing, loadErr := ps.GetDesktop(desktop.ID); loadErr == nil {
 				desktop = existing
 			} else if !profiles.IsNotFound(loadErr) {
 				err = loadErr
@@ -313,7 +321,7 @@ func (d *Daemon) runTerminalOpen(ctx context.Context, c command.Caller, a comman
 	}
 	previous := []opened{}
 	for _, pane := range desktop.Panes {
-		session := d.store.Get(pane.SessionID)
+		session := ps.GetSession(pane.SessionID)
 		if session != nil && session.Agent == protocol.AgentShellValue && protocol.Deref(session.ParentSessionID) == caller.ID && d.sessionHasLiveWorker(session.ID) {
 			previous = append(previous, opened{pane: pane.PaneID, at: d.store.SessionLaunchedAt(session.ID)})
 		}
@@ -704,7 +712,7 @@ func (d *Daemon) waitTerminal(ctx context.Context, target *selectedTerminal, wai
 	result, err := Call[protocol.TerminalWaitResult](ctx, d.router(), wait)
 	if err != nil && ctx.Err() == nil {
 		if terminals := d.terminalsOf(target.ID); len(terminals) == 1 && terminals[0] == target.terminal {
-			if exit := d.store.GetSessionExit(target.ID); exit != nil {
+			if exit := d.profileStore(target.ProfileID).GetSessionExit(target.ID); exit != nil {
 				result, err = protocol.TerminalWaitResult{Exited: protocol.Ptr(true), ExitCode: protocol.Ptr(exit.Code)}, nil
 			}
 		}

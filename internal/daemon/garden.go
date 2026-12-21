@@ -1686,8 +1686,10 @@ func (d *Daemon) gardenDispatchersBySession() map[protocol.SessionID]who.Actor {
 func (d *Daemon) liveDelegateDispatchers() map[protocol.SessionID]protocol.SessionID {
 	dispatchers := make(map[protocol.SessionID]protocol.SessionID)
 	for delegate, actor := range d.gardenDispatchersBySession() {
-		if dispatcher, live := d.sessionOfActor(actor); live && d.store.Get(delegate) != nil {
-			dispatchers[delegate] = dispatcher
+		if dispatcher, live := d.sessionOfActor(actor); live {
+			if pid, err := d.store.SessionProfileID(delegate); err == nil && d.profileStore(pid).GetSession(delegate) != nil {
+				dispatchers[delegate] = dispatcher
+			}
 		}
 	}
 	return dispatchers
@@ -1870,7 +1872,7 @@ func (d *Daemon) liveDelegateToClose(seed garden.Seed, callerSessionID protocol.
 	if _, ok := d.gardenDispatch(execID); !ok {
 		return nil
 	}
-	live := d.store.Get(execID)
+	live := d.profileStore(seed.ProfileID).GetSession(execID)
 	if live == nil || !d.sessionHasLiveWorker(live.ID) {
 		return nil
 	}

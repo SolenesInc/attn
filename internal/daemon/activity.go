@@ -367,7 +367,7 @@ func (d *Daemon) runActivity(ctx context.Context, c command.Caller, a command.Ac
 	if _, err := d.activityConfigured(); err != nil {
 		result.Error = protocol.Ptr(err.Error())
 	}
-	for _, session := range d.store.List("") {
+	for _, session := range d.sessionsForCaller(c) {
 		if !c.Sees(session.ProfileID) || !d.sessionGeneratesActivity(session) {
 			continue
 		}
@@ -375,7 +375,7 @@ func (d *Daemon) runActivity(ctx context.Context, c command.Caller, a command.Ac
 		if run := d.sessionActivityRunRecord(session.ID); run.Err != "" {
 			entry.Error = protocol.Ptr(run.Err)
 		}
-		if stored := d.store.GetSessionActivity(session.ID); stored.Line != "" {
+		if stored := d.profileStore(session.ProfileID).GetSessionActivity(session.ID); stored.Line != "" {
 			entry.Activity = protocol.Ptr(stored.Line)
 			if !stored.At.IsZero() {
 				entry.ActivityAt = protocol.Ptr(string(protocol.NewTimestamp(stored.At)))

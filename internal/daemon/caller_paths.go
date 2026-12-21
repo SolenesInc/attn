@@ -30,8 +30,14 @@ func (d *Daemon) callerFolder(c command.Caller) (folder string, sessionFolder bo
 	if c.Directory != "" {
 		return c.Directory, false
 	}
-	if row := d.store.Get(c.Session); row != nil {
-		return row.Directory, true
+	if c.Session != "" {
+		scope := c.Profile
+		if scope == "" {
+			scope, _ = d.store.SessionProfileID(c.Session)
+		}
+		if row := d.profileStore(scope).GetSession(c.Session); row != nil {
+			return row.Directory, true
+		}
 	}
 	return "", true
 }

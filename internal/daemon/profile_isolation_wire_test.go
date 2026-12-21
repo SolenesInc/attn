@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/testworld"
@@ -1180,10 +1182,17 @@ func TestDeleteProfileCleansMachineDBDocstoreModulesAndChatLog(t *testing.T) {
 	repo := newRepo(t, "del-cleanup-repo")
 	wtA := createWorktree(t, appA, repo, "feat-home-keep")
 	wtB := createWorktree(t, appB, repo, "feat-side-gone")
+	wtShared := createWorktree(t, appA, repo, "feat-shared-transfer")
 	sessA := w.Spawn(appA, fakeagent.Codex, wtA)
 	w.Launched(sessA)
 	sessB := w.Spawn(appB, fakeagent.Codex, wtB)
 	w.Launched(sessB)
+	sessSharedA := w.Spawn(appA, fakeagent.Codex, wtShared)
+	w.Launched(sessSharedA)
+	closePane(appA, sessionPane{session: sessSharedA})
+	awaitClosed(appA, sessSharedA)
+	sessSharedB := w.Spawn(appB, fakeagent.Codex, wtShared)
+	w.Launched(sessSharedB)
 
 	setSetting(t, appA, "garden_v2_enabled", "true")
 	bedA := testworld.Request(appA, protocol.GardenBedSaveMessage{
@@ -1204,6 +1213,27 @@ func TestDeleteProfileCleansMachineDBDocstoreModulesAndChatLog(t *testing.T) {
 	}
 	if delB := deleteWorktreeAs(appB, wtB, ""); !delB.Success {
 		t.Fatalf("delete side worktree: %+v", delB)
+	}
+	if delShared := deleteWorktreeAs(appB, wtShared, ""); !delShared.Success {
+		t.Fatalf("delete shared worktree: %+v", delShared)
+	}
+
+	sideChiefID := ""
+	for _, m := range appB.Initial.Crew {
+		if m.ProfileID == side.ID && protocol.Deref(m.Chief) {
+			sideChiefID = m.ID
+			break
+		}
+	}
+	homeChiefID := ""
+	for _, m := range appA.Initial.Crew {
+		if m.ProfileID == homeID && protocol.Deref(m.Chief) {
+			homeChiefID = m.ID
+			break
+		}
+	}
+	if sideChiefID == "" || homeChiefID == "" {
+		t.Fatalf("expected chief crew members for both profiles: home=%q side=%q", homeChiefID, sideChiefID)
 	}
 
 	logPath := filepath.Join(w.Dir, chatlog.FileName)
@@ -1245,18 +1275,33 @@ func TestDeleteProfileCleansMachineDBDocstoreModulesAndChatLog(t *testing.T) {
 		t.Fatalf("open machine.db: %v", err)
 	}
 	defer mdb.Close()
-	var sideSaved, homeSaved int
-	if err := mdb.QueryRow(`SELECT COUNT(*) FROM saved_checkouts WHERE owner_profile = ?`, side.ID).Scan(&sideSaved); err != nil {
-		t.Fatal(err)
+	canonWtB, _ := filepath.EvalSymlinks(wtB)
+	if canonWtB == "" {
+		canonWtB = wtB
 	}
-	if err := mdb.QueryRow(`SELECT COUNT(*) FROM saved_checkouts WHERE owner_profile = ?`, homeID).Scan(&homeSaved); err != nil {
-		t.Fatal(err)
+	canonWtShared, _ := filepath.EvalSymlinks(wtShared)
+	if canonWtShared == "" {
+		canonWtShared = wtShared
 	}
-	if sideSaved != 0 {
-		t.Errorf("machine.db saved_checkouts still has %d row(s) for deleted profile %s", sideSaved, side.ID)
+	var sharedOwner, exclusiveOwner string
+	if err := mdb.QueryRow(`SELECT owner_profile FROM saved_checkouts WHERE path IN (?, ?)`, wtShared, canonWtShared).Scan(&sharedOwner); err != nil {
+		t.Fatalf("shared saved_checkout missing after side delete: %v", err)
 	}
-	if homeSaved == 0 {
-		t.Errorf("machine.db saved_checkouts lost surviving profile %s rows", homeID)
+	if sharedOwner != homeID {
+		t.Errorf("shared saved_checkout owner_profile = %q, want transferred to surviving home %q", sharedOwner, homeID)
+	}
+	if err := mdb.QueryRow(`SELECT owner_profile FROM saved_checkouts WHERE path IN (?, ?)`, wtB, canonWtB).Scan(&exclusiveOwner); err != nil {
+		t.Fatalf("exclusive saved_checkout missing after side delete: %v", err)
+	}
+	if exclusiveOwner != side.ID {
+		t.Errorf("exclusive saved_checkout owner_profile = %q, want archived under deleted %q", exclusiveOwner, side.ID)
+	}
+	afterListA := listWorktrees(appA, repo)
+	if savedAt(afterListA, wtShared) == nil {
+		t.Errorf("surviving home profile cannot see reassigned shared saved_checkout %s", wtShared)
+	}
+	if savedAt(afterListA, wtB) != nil {
+		t.Errorf("surviving home profile leaked archived exclusive saved_checkout %s of deleted profile", wtB)
 	}
 
 	chatAfter, err := chatlog.Open(logPath)
@@ -1305,4 +1350,286 @@ func TestDeleteProfileCleansMachineDBDocstoreModulesAndChatLog(t *testing.T) {
 	if homeBeds != 1 {
 		t.Errorf("home.db %s has %d bed(s) for surviving profile %s, want 1", bedsTable, homeBeds, homeID)
 	}
+
+	var crewColID int64
+	if err := hdb.QueryRow(`SELECT id FROM document_collections WHERE namespace = 'core/crew' AND collection = 'members'`).Scan(&crewColID); err != nil {
+		t.Fatalf("locate crew members collection: %v", err)
+	}
+	crewTable := "doc_" + strconv.FormatInt(crewColID, 10)
+	var sideCrewDocs, homeCrewDocs int
+	if err := hdb.QueryRow(`SELECT COUNT(*) FROM `+crewTable+` WHERE id = ?`, sideChiefID).Scan(&sideCrewDocs); err != nil {
+		t.Fatal(err)
+	}
+	if err := hdb.QueryRow(`SELECT COUNT(*) FROM `+crewTable+` WHERE id = ?`, homeChiefID).Scan(&homeCrewDocs); err != nil {
+		t.Fatal(err)
+	}
+	if sideCrewDocs != 0 {
+		t.Errorf("home.db %s still has %d doc(s) for deleted profile chief %s", crewTable, sideCrewDocs, sideChiefID)
+	}
+	if homeCrewDocs != 1 {
+		t.Errorf("home.db %s has %d doc(s) for surviving home chief %s, want 1", crewTable, homeCrewDocs, homeChiefID)
+	}
+}
+
+func TestR1RegressionFailClosedSocketAndBroadcastIsolation(t *testing.T) {
+	t.Run("codex_machine refused locally and open_markdown/open_sent_files/doc_collections/machine_processes/socket callerProfile stay isolated", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		appA := w.TrustedApp()
+		homeID := appA.SelectedProfile()
+		side := createProfile(appA, "Side")
+		appB := w.TrustedApp(side.ID)
+
+		sessA := w.Spawn(appA, fakeagent.Claude, w.Path("r1-home-repo"))
+		w.Launched(sessA)
+		termA := protocol.TerminalID(appA.Terminal(sessA))
+
+		sessB := w.Spawn(appB, fakeagent.Claude, w.Path("r1-side-repo"))
+		w.Launched(sessB)
+		termB := protocol.TerminalID(appB.Terminal(sessB))
+
+		selectProfile(appA, homeID)
+
+		codexMachineResp := sendSocketRaw(t, w.World, struct {
+			protocol.CodexMachineMessage
+			CallerID protocol.TerminalID `json:"caller_id"`
+		}{
+			CodexMachineMessage: protocol.CodexMachineMessage{
+				Cmd:       protocol.CmdCodexMachine,
+				Action:    protocol.CodexMachineActionStatus,
+				ProfileID: side.ID,
+			},
+			CallerID: termA,
+		})
+		if codexMachineResp.Ok {
+			t.Fatalf("local Unix-socket codex_machine succeeded; want refusal: %+v", codexMachineResp)
+		}
+
+		sideDoc := filepath.Join(w.Path("r1-side-repo"), "side-only-notes.md")
+		if err := os.WriteFile(sideDoc, []byte("# Side Notes\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		openMDResp := sendSocketRaw(t, w.World, struct {
+			protocol.OpenMarkdownMessage
+			CallerID protocol.TerminalID `json:"caller_id"`
+		}{
+			OpenMarkdownMessage: protocol.OpenMarkdownMessage{
+				Cmd:  protocol.CmdOpenMarkdown,
+				Path: sideDoc,
+			},
+			CallerID: termB,
+		})
+		if !openMDResp.Ok {
+			t.Fatalf("Profile B open_markdown without session_id failed: %+v", openMDResp)
+		}
+		sentResp := sendSocketRaw(t, w.World, struct {
+			protocol.OpenSentFilesMessage
+			CallerID protocol.TerminalID `json:"caller_id"`
+		}{
+			OpenSentFilesMessage: protocol.OpenSentFilesMessage{
+				Cmd:   protocol.CmdOpenSentFiles,
+				Paths: []string{sideDoc},
+			},
+			CallerID: termB,
+		})
+		if !sentResp.Ok {
+			t.Fatalf("Profile B open_sent_files without session_id failed: %+v", sentResp)
+		}
+
+		homeRecent := testworld.Request(appA, protocol.RecentFilesMessage{
+			Cmd: protocol.CmdRecentFiles, RequestID: protocol.Ptr("rf-home"),
+		}, protocol.EventRecentFilesResult, func(m protocol.RecentFilesResultMessage) bool {
+			return m.RequestID == "rf-home"
+		})
+		if !homeRecent.Success {
+			t.Fatalf("home recent_files failed: %+v", homeRecent)
+		}
+		canonSideDoc, _ := filepath.EvalSymlinks(sideDoc)
+		for _, f := range homeRecent.Files {
+			if f.Path == sideDoc || (canonSideDoc != "" && f.Path == canonSideDoc) {
+				t.Errorf("MRU Profile A recent_files leaked Profile B file %s", f.Path)
+			}
+		}
+		homeView := viewProfile(t, w, homeID)
+		for _, desk := range homeView.desktops {
+			raw, _ := json.Marshal(desk)
+			if strings.Contains(string(raw), "side-only-notes.md") {
+				t.Errorf("MRU Profile A desktop %s leaked Profile B markdown tile: %s", desk.ID, string(raw))
+			}
+		}
+
+		hdb, err := sql.Open("sqlite3", filepath.Join(w.Dir, "home.db"))
+		if err != nil {
+			t.Fatalf("open home.db: %v", err)
+		}
+		if _, err := hdb.Exec(`INSERT INTO document_collections (namespace, collection, fields_json, updated_at) VALUES (?, 'secret_store', '[]', '2026-01-01T00:00:00Z')`, "views/"+side.ID); err != nil {
+			hdb.Close()
+			t.Fatalf("seed foreign view collection: %v", err)
+		}
+		hdb.Close()
+
+		docColsResp := sendSocketRaw(t, w.World, struct {
+			protocol.DocCollectionsMessage
+			CallerID protocol.TerminalID `json:"caller_id"`
+		}{
+			DocCollectionsMessage: protocol.DocCollectionsMessage{Cmd: protocol.CmdDocCollections},
+			CallerID:              termA,
+		})
+		if !docColsResp.Ok || docColsResp.DocCollectionsResult == nil {
+			t.Fatalf("doc_collections failed: err=%q resp=%+v", protocol.Deref(docColsResp.Error), docColsResp)
+		}
+		for _, col := range docColsResp.DocCollectionsResult.Collections {
+			if strings.HasPrefix(col.Namespace, "views/"+side.ID) {
+				t.Errorf("Profile A doc_collections leaked foreign namespace %s/%s", col.Namespace, col.Collection)
+			}
+		}
+		docColsB := sendSocketRaw(t, w.World, struct {
+			protocol.DocCollectionsMessage
+			CallerID protocol.TerminalID `json:"caller_id"`
+		}{
+			DocCollectionsMessage: protocol.DocCollectionsMessage{Cmd: protocol.CmdDocCollections},
+			CallerID:              termB,
+		})
+		if !docColsB.Ok || docColsB.DocCollectionsResult == nil {
+			t.Fatalf("Profile B doc_collections failed: %+v", docColsB)
+		}
+		if !slices.ContainsFunc(docColsB.DocCollectionsResult.Collections, func(c protocol.DocumentCollectionSchema) bool {
+			return c.Namespace == "views/"+side.ID && c.Collection == "secret_store"
+		}) {
+			t.Errorf("Profile B doc_collections missing own namespace views/%s/secret_store: %+v", side.ID, docColsB.DocCollectionsResult.Collections)
+		}
+
+		setSetting(t, appA, "machines_enabled", "true")
+		endEachWindow(w, machinevitals.ProcessWindowTimer)
+		procRes := testworld.Request(appA, protocol.MachineProcessesMessage{
+			Cmd: protocol.CmdMachineProcesses, RequestID: protocol.Ptr("proc-home"),
+			Host: "", Limit: 100, Sort: protocol.MachineProcessSortMemory,
+		}, protocol.EventMachineProcessesResult, func(m protocol.MachineProcessesResultMessage) bool {
+			return m.RequestID == "proc-home"
+		})
+		if !procRes.Success || procRes.Processes == nil {
+			t.Fatalf("machine_processes failed: err=%q resp=%+v", protocol.Deref(procRes.Error), procRes)
+		}
+		for _, group := range procRes.Processes.Groups {
+			if group.Owner != nil && protocol.Deref(group.Owner.ID) == sessB {
+				t.Errorf("Profile A machine_processes leaked Profile B session owner: %+v", group.Owner)
+			}
+		}
+
+		charterB := sendSocketRaw(t, w.World, struct {
+			protocol.CrewCharterGetMessage
+			CallerID protocol.TerminalID `json:"caller_id"`
+		}{
+			CrewCharterGetMessage: protocol.CrewCharterGetMessage{Cmd: protocol.CmdCrewCharterGet, Member: "chief"},
+			CallerID:              termB,
+		})
+		if !charterB.Ok {
+			t.Fatalf("Profile B crew_charter_get without profile_id failed (should bind to callerProfile): %+v", charterB)
+		}
+		if strings.Contains(protocol.Deref(charterB.Error), homeID) {
+			t.Errorf("Profile B crew_charter_get error leaked home profile ID: %q", protocol.Deref(charterB.Error))
+		}
+
+		codexStatusB := sendSocketRaw(t, w.World, struct {
+			protocol.CodexStatusMessage
+			CallerID protocol.TerminalID `json:"caller_id"`
+		}{
+			CodexStatusMessage: protocol.CodexStatusMessage{Cmd: protocol.CmdCodexStatus},
+			CallerID:           termB,
+		})
+		if !codexStatusB.Ok || codexStatusB.CodexStatusResult == nil {
+			t.Fatalf("Profile B codex_status without profile failed: %+v", codexStatusB)
+		}
+		if codexStatusB.CodexStatusResult.ProfileID != side.ID {
+			t.Errorf("Profile B codex_status bound to %q, want %q", codexStatusB.CodexStatusResult.ProfileID, side.ID)
+		}
+
+		markA := appA.EventCount()
+		unattachedRepo := newRepo(t, "r1-unattached-repo")
+		unattachedWT := createWorktree(t, appB, unattachedRepo, "feat-unattached")
+		refreshWorktrees(t, w.Client())
+		_ = testworld.Request(appA, protocol.GetSettingsMessage{
+			Cmd: protocol.CmdGetSettings, RequestID: protocol.Ptr("sync-unattached-a"),
+		}, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+			return protocol.Deref(m.RequestID) == "sync-unattached-a"
+		})
+		for _, raw := range appA.Log()[markA:] {
+			var header struct {
+				Event string `json:"event"`
+			}
+			if json.Unmarshal(raw, &header) != nil {
+				continue
+			}
+			switch header.Event {
+			case protocol.EventWorktreeStateChanged:
+				var ev protocol.WebSocketEvent
+				if json.Unmarshal(raw, &ev) == nil {
+					for _, wt := range ev.Worktrees {
+						if wt.Path == unattachedWT {
+							t.Errorf("appA received worktree_state_changed for unattached Profile B worktree %s", unattachedWT)
+						}
+					}
+				}
+			case protocol.EventGitOperationStarted, protocol.EventGitOperationFinished:
+				var ev protocol.WebSocketEvent
+				if json.Unmarshal(raw, &ev) == nil && ev.Operation != nil && (protocol.Deref(ev.Operation.Path) == unattachedWT || protocol.Deref(ev.Operation.Path) == unattachedRepo) {
+					t.Errorf("appA received %s for unattached Profile B path %s", header.Event, protocol.Deref(ev.Operation.Path))
+				}
+			}
+		}
+	})
+
+	t.Run("orphaned profile-owned task fails closed across profiles", func(t *testing.T) {
+		inBubbleAnsweringHeadlessTasks(t, []fakeagent.Harness{fakeagent.Claude}, func(t *testing.T, w *world) {
+			w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
+				task.Fail("API Error: 529 overloaded")
+			})
+			appA := w.TrustedApp()
+			side := createProfile(appA, "Side")
+			appB := w.TrustedApp(side.ID)
+
+			sessB := w.Spawn(appB, fakeagent.Claude, w.Path("r1-orphan-task"), func(m *protocol.SpawnSessionMessage) {
+				m.InitialPrompt = protocol.Ptr("orphan task check")
+			})
+			w.advance(0)
+			w.advance(time.Minute)
+			w.advance(2 * time.Minute)
+
+			sideTasks := deadTasks(appB)
+			if len(sideTasks) != 1 || sideTasks[0].Subject != sessB {
+				t.Fatalf("side dead tasks = %+v; want 1 dead task for %s", sideTasks, sessB)
+			}
+			sideTaskID := sideTasks[0].ID
+
+			markA := appA.EventCount()
+			closePane(appB, sessionPane{session: sessB})
+			awaitClosed(appB, sessB)
+			w.advance(0)
+
+			if homeTasks := listTasks(appA); len(homeTasks) != 0 {
+				t.Fatalf("home task_list leaked orphaned side task after session close: %+v", homeTasks)
+			}
+			retryRes := testworld.Request(appA, protocol.TaskRetryMessage{
+				Cmd: protocol.CmdTaskRetry, RequestID: protocol.Ptr("retry-orphan-side"), TaskID: sideTaskID,
+			}, protocol.EventTaskRetryResult, func(m protocol.TaskRetryResultMessage) bool {
+				return m.RequestID == "retry-orphan-side"
+			})
+			if retryRes.Success || protocol.Deref(retryRes.Error) == "" {
+				t.Fatalf("home task_retry on orphaned side task succeeded: %+v", retryRes)
+			}
+
+			_ = testworld.Request(appA, protocol.GetSettingsMessage{
+				Cmd: protocol.CmdGetSettings, RequestID: protocol.Ptr("sync-orphan-a"),
+			}, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+				return protocol.Deref(m.RequestID) == "sync-orphan-a"
+			})
+			for _, raw := range appA.Log()[markA:] {
+				var header struct {
+					Event string `json:"event"`
+				}
+				if json.Unmarshal(raw, &header) == nil && header.Event == protocol.EventTasksChanged {
+					t.Errorf("appA received tasks_changed for orphaned side task %s", sideTaskID)
+				}
+			}
+		})
+	})
 }

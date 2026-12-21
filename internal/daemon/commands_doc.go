@@ -75,8 +75,14 @@ func (d *Daemon) callerDirectory(c command.Caller) string {
 	if c.Directory != "" {
 		return c.Directory
 	}
-	if row := d.store.Get(c.Session); row != nil {
-		return row.Directory
+	if c.Session != "" {
+		scope := c.Profile
+		if scope == "" {
+			scope, _ = d.store.SessionProfileID(c.Session)
+		}
+		if row := d.profileStore(scope).GetSession(c.Session); row != nil {
+			return row.Directory
+		}
 	}
 	return ""
 }
@@ -160,11 +166,15 @@ func (d *Daemon) resolveCallerCollabDoc(c command.Caller, rawPath string) (docBa
 	if sessionID == "" {
 		return nil, "", notCollaboratorRefusal(rawPath)
 	}
-	session := d.store.Get(sessionID)
+	profileID := c.Profile
+	if profileID == "" {
+		profileID, _ = d.store.SessionProfileID(sessionID)
+	}
+	session := d.profileStore(profileID).GetSession(sessionID)
 	if session == nil {
 		return nil, "", notCollaboratorRefusal(rawPath)
 	}
-	profileID := session.ProfileID
+	profileID = session.ProfileID
 	callerHost := d.machineFor(protocol.Deref(session.Host)).Outpost()
 	if backing, err := d.resolveDocBacking(profileID, callerHost, rawPath, d.callerDirectory(c)); err == nil {
 		if collabIncludes(d.activeDocCollab(backing), profileID, sessionID) {
@@ -250,7 +260,7 @@ func (d *Daemon) runDocEdit(ctx context.Context, c command.Caller, a command.Doc
 	if result.Outcome == "applied" {
 		result.Hash = protocol.Ptr(hash)
 	}
-	d.store.RecordFileActivity(store.FileActivity{
+	d.profileStore(profileID).RecordFileActivity(store.FileActivity{
 		ProfileID: profileID,
 		Host:      d.machineFor(backing.Host()).ID(),
 		Path:      backing.Path(),
@@ -957,7 +967,7 @@ func (d *Daemon) publishDocThreads(ld *liveDoc, clientID, profileID string, filt
 	var lastErr error
 	for _, author := range collaborators {
 		sid := protocol.SessionID(author.SessionID)
-		if d.store.Get(sid) == nil {
+		if pid, err := d.store.SessionProfileID(sid); err != nil || d.profileStore(pid).GetSession(sid) == nil {
 			continue
 		}
 		attempt := d.placeDelivery(d.life.Context(), sid, sessionmonitor.ComposedInput("doc-threads-"+uuid.NewString(), payload))

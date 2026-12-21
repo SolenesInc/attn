@@ -432,8 +432,11 @@ type sessionReopenOutcome struct {
 func (d *Daemon) reopenSession(
 	sessionID protocol.SessionID, action protocol.SessionReopenAction, beside *launchPlacement,
 ) (*sessionReopenOutcome, error) {
-	if entry := d.store.SessionLedgerEntry(protocol.TrimID(sessionID)); entry != nil && protocol.Deref(entry.Host) == "" && strings.TrimSpace(entry.Agent) != "" {
-		d.awaitHarness(entry.Agent)
+	trimmed := protocol.TrimID(sessionID)
+	if pid, ok := d.knownSessionProfile(trimmed); ok {
+		if entry := d.profileStore(pid).SessionLedgerEntry(trimmed); entry != nil && protocol.Deref(entry.Host) == "" && strings.TrimSpace(entry.Agent) != "" {
+			d.awaitHarness(entry.Agent)
+		}
 	}
 	var outcome *sessionReopenOutcome
 	err := d.resumeAsMember(protocol.TrimID(sessionID), func() error {
@@ -459,7 +462,10 @@ func (d *Daemon) reopenSessionProtected(
 	lifecycleLock := d.lockSessionLifecycle(sessionID)
 	defer lifecycleLock.unlock()
 
-	entry := d.store.SessionLedgerEntry(sessionID)
+	var entry *protocol.SessionLedgerEntry
+	if pid, ok := d.knownSessionProfile(sessionID); ok {
+		entry = d.profileStore(pid).SessionLedgerEntry(sessionID)
+	}
 	if entry == nil {
 		return nil, fmt.Errorf(
 			"no ledger row for session %s on this daemon; a session that ran before the ledger, or on another "+
@@ -937,7 +943,10 @@ func (d *Daemon) reopenSessionRuntimeProtected(
 }
 
 func (d *Daemon) admitSessionDirectory(ctx context.Context, sessionID protocol.SessionID, directory string) (checkout.Admission, error) {
-	entry := d.store.SessionLedgerEntry(sessionID)
+	var entry *protocol.SessionLedgerEntry
+	if pid, ok := d.knownSessionProfile(sessionID); ok {
+		entry = d.profileStore(pid).SessionLedgerEntry(sessionID)
+	}
 	if entry == nil {
 		return checkout.Admission{}, fmt.Errorf("session %s is not in the ledger", sessionID)
 	}

@@ -49,7 +49,12 @@ func (d *Daemon) handleObserveAgentConversation(ctx context.Context, conn net.Co
 }
 
 func (d *Daemon) startsFork(t protocol.TerminalID, source string) bool {
-	session := d.store.Get(d.sessionInTerminal(t))
+	sid := d.sessionInTerminal(t)
+	profileID, err := d.store.SessionProfileID(sid)
+	if err != nil {
+		return false
+	}
+	session := d.profileStore(profileID).GetSession(sid)
 	return session != nil && source != "" && source == d.signalsOf(session.Agent, session.Kind).ForkStart
 }
 

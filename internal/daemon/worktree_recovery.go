@@ -185,7 +185,7 @@ func (d *Daemon) socketWorktreeProfile(caller protocol.SessionID, callerProfile,
 }
 
 func (d *Daemon) savedWorktrees(mainRepo string, access worktreeAccess) []protocol.SavedWorktree {
-	rows, err := d.store.SavedCheckouts(mainRepo)
+	rows, err := d.profileStore(access.profile).SavedCheckouts(mainRepo)
 	if err != nil {
 		d.logf("worktree list: reading saved checkouts failed: %v", err)
 		return nil

@@ -47,7 +47,11 @@ func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.Ag
 	if c.Session == "" {
 		return nil, command.Refuse(command.CodeNoSender, "no sender: this shell is not an attn session, so pass --source-session <id> (`{attn agent list}` names the sessions)")
 	}
-	sender := d.store.Get(c.Session)
+	scope := c.Profile
+	if scope == "" {
+		scope, _ = d.store.SessionProfileID(c.Session)
+	}
+	sender := d.profileStore(scope).GetSession(c.Session)
 	if sender == nil {
 		return nil, senderRefusal(string(c.Session), "sender")
 	}

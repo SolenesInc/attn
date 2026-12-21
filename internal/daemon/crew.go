@@ -211,6 +211,14 @@ func askerOf(session *protocol.SessionID, profileID *string) crewAsker {
 	return crewAsker{session: protocol.Deref(session), profileID: protocol.Deref(profileID)}
 }
 
+func askerInProfile(session *protocol.SessionID, profileID *string, fallbackProfile string) crewAsker {
+	selected := strings.TrimSpace(protocol.Deref(profileID))
+	if selected == "" {
+		selected = fallbackProfile
+	}
+	return crewAsker{session: protocol.Deref(session), profileID: selected}
+}
+
 func (d *Daemon) crewAskerProfile(asker crewAsker) (string, error) {
 	profile, err := d.resolveGardenProfile(asker.session, asker.profileID, "")
 	return profile.ID, err

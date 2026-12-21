@@ -34,7 +34,11 @@ func (d *Daemon) sessionTree(ctx context.Context, c command.Caller, profileID st
 	var nodes []*sessionTreeNode
 	byID := map[protocol.SessionID]*sessionTreeNode{}
 	slugsByProfile := map[string]map[string]string{}
-	for _, session := range d.sessionsForBroadcast(d.store.List("")) {
+	scope := callerProfileID
+	if scope == "" {
+		scope = profileID
+	}
+	for _, session := range d.sessionsForBroadcast(d.sessionsForCaller(command.Caller{Profile: scope})) {
 		if !inView(session.ProfileID) {
 			continue
 		}

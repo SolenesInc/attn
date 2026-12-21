@@ -214,7 +214,7 @@ func (d *Daemon) setBot(ctx context.Context, profile, ref string, change botChan
 			return bot.Bot{}, err
 		}
 	}
-	changed, written, err := d.store.SetBot(current.ID, change.BotChange, busFact(FactBotChanged, current.ID), busFact(FactSessionRenamed, current.SessionID))
+	changed, written, err := d.profileStore(profile).SetBot(current.ID, change.BotChange, busFact(FactBotChanged, current.ID), busFact(FactSessionRenamed, current.SessionID))
 	if err != nil {
 		return bot.Bot{}, botNameRefusal(err)
 	}

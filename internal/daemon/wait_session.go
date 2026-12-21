@@ -14,7 +14,9 @@ import (
 
 func (d *Daemon) handleWaitSession(msg *protocol.WaitSessionMessage) error {
 	sessionID := protocol.TrimID(msg.SessionID)
-	if d.store.Get(sessionID) == nil {
+	profileID, err := d.store.SessionProfileID(sessionID)
+	ps := d.profileStore(profileID)
+	if err != nil || ps.GetSession(sessionID) == nil {
 		return fmt.Errorf("unknown live session %s", sessionID)
 	}
 	if !msg.Until.After(time.Now()) {
@@ -25,7 +27,7 @@ func (d *Daemon) handleWaitSession(msg *protocol.WaitSessionMessage) error {
 		"agent_tools": strconv.FormatBool(d.sessionCarriesAgentTools(sessionID)),
 	})
 	delivery := sessionmonitor.ComposedInput(uuid.NewString(), request)
-	delivery.ExpectedConversation = d.store.GetSessionConversation(sessionID).NativeID
+	delivery.ExpectedConversation = ps.GetSessionConversation(sessionID).NativeID
 	attempt := d.placeDelivery(context.Background(), sessionID, delivery)
 	if attempt.Stage != sessionmonitor.Placed {
 		return fmt.Errorf("session %s: could not ask the agent to wait: %w", sessionID, attempt.Err)

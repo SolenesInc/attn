@@ -36,7 +36,7 @@ func (d *Daemon) runAgentList(ctx context.Context, c command.Caller, a command.A
 		names[profile.ID] = profile.Name
 	}
 	rows := []protocol.AgentListRow{}
-	for _, session := range d.sessionsForBroadcast(d.store.List("")) {
+	for _, session := range d.sessionsForBroadcast(d.sessionsForCaller(c)) {
 		if !c.Sees(session.ProfileID) {
 			continue
 		}

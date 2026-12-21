@@ -182,7 +182,7 @@ func (d *Daemon) crewSwitchHarness(member crew.Member, oldSessionID protocol.Ses
 	if err := d.validateCrewWorkDirs(member); err != nil {
 		return "", err
 	}
-	session := d.store.Get(oldSessionID)
+	session := d.profileStore(member.ProfileID).GetSession(oldSessionID)
 	if session == nil {
 		return "", fmt.Errorf("session %s is no longer here", shortSessionID(oldSessionID))
 	}

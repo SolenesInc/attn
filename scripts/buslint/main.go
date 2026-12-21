@@ -293,7 +293,7 @@ func isExportedStoreMethod(fn *types.Func) bool {
 		return false
 	}
 	named := namedType(sig.Recv().Type())
-	return named != nil && named.Obj().Name() == "Store"
+	return named != nil && (named.Obj().Name() == "Store" || named.Obj().Name() == "ProfileStore")
 }
 
 func factParamIndex(fn *types.Func) int {

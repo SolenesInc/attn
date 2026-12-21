@@ -30,7 +30,11 @@ func (d *Daemon) setSessionContextWindowCap(sessionID protocol.SessionID, cap in
 	if id == "" {
 		return fmt.Errorf("missing session_id")
 	}
-	session := d.store.Get(id)
+	profileID, err := d.store.SessionProfileID(id)
+	var session *protocol.Session
+	if err == nil {
+		session = d.profileStore(profileID).GetSession(id)
+	}
 	if session == nil {
 		return fmt.Errorf("session not found")
 	}
@@ -45,7 +49,7 @@ func (d *Daemon) setSessionContextWindowCap(sessionID protocol.SessionID, cap in
 	if protocol.Deref(session.ContextWindowCap) == cap {
 		return nil
 	}
-	if !d.store.SetSessionContextWindowCap(id, cap) {
+	if !d.profileStore(profileID).SetSessionContextWindowCap(id, cap) {
 		return fmt.Errorf("persist context-window cap failed")
 	}
 	d.publishFact(FactSessionCapChanged, string(id), nil)

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
@@ -137,7 +138,7 @@ func (d *Daemon) keptConversationList(includeDeleted bool, profileID string) (*p
 		rowsByKey[key] = protocol.KeptConversationRow{Agent: copy.Agent, ResumeID: copy.ResumeID, SourceBytes: protocol.Ptr(int(copy.Bytes)), Kept: protocolKeptConversation(copy, pins)}
 	}
 	live := make(map[conversationKey]bool)
-	for _, session := range d.store.List("") {
+	for _, session := range d.sessionsForCaller(command.Caller{Profile: profileID}) {
 		live[conversationKey{session.Agent, d.store.GetResumeSessionID(session.ID)}] = true
 	}
 	for _, pin := range pins {

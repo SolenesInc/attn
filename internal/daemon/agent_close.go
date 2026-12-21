@@ -58,7 +58,8 @@ func (d *Daemon) runAgentClose(ctx context.Context, c command.Caller, a command.
 }
 
 func (d *Daemon) beginAgentClose(msg *agentCloseRequest) (*protocol.AgentCloseResult, sessionCloseInFlight, *agentCloseRefusal) {
-	caller := d.store.Get(msg.SourceSessionID)
+	callerProfile, _ := d.store.SessionProfileID(msg.SourceSessionID)
+	caller := d.profileStore(callerProfile).GetSession(msg.SourceSessionID)
 	if caller == nil {
 		return nil, sessionCloseInFlight{}, &agentCloseRefusal{"sender_session_not_found", fmt.Sprintf(
 			"the caller %q is not a session on this daemon; a close is attributed to the session that asked for it", protocol.TrimID(msg.SourceSessionID))}
@@ -123,7 +124,7 @@ func (d *Daemon) beginAgentClose(msg *agentCloseRequest) (*protocol.AgentCloseRe
 	}
 
 	if compact {
-		waiting, err := d.store.OpenWaitsTendedBy(target.ProfileID, d.partyOfSession(target.ID))
+		waiting, err := d.profileStore(target.ProfileID).OpenWaitsTendedBy(d.partyOfSession(target.ID))
 		if err != nil {
 			return nil, sessionCloseInFlight{}, &agentCloseRefusal{"close_failed", err.Error()}
 		}

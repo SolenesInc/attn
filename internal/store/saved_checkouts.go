@@ -128,6 +128,11 @@ func (s *Store) ForgetSavedCheckout(generation string) error {
 	return s.updateSavedCheckout(`DELETE FROM saved_checkouts WHERE generation = ?`, generation)
 }
 
+func (s *Store) SetSavedCheckoutOwner(generation, ownerProfile string, now time.Time) error {
+	return s.updateSavedCheckout(`UPDATE saved_checkouts SET owner_profile = ?, updated_at = ? WHERE generation = ?`,
+		ownerProfile, now.UTC().Format(time.RFC3339Nano), generation)
+}
+
 func (s *Store) updateSavedCheckout(query string, args ...any) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

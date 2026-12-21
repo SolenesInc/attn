@@ -331,7 +331,9 @@ func (d *Daemon) delegationOffer(msg *protocol.DelegateMessage) func(ctx context
 	} else {
 		var source *protocol.Session
 		if id := protocol.TrimID(protocol.Deref(msg.SourceSessionID)); id != "" {
-			source = d.store.Get(id)
+			if profileID, err := d.store.SessionProfileID(id); err == nil {
+				source = d.profileStore(profileID).GetSession(id)
+			}
 		}
 		agent, kind = delegationHarness(source, msg.Agent, msg.Kind)
 	}
@@ -448,7 +450,9 @@ func (d *Daemon) setSessionRouting(session protocol.SessionID, text string) (str
 	if err := d.requireDelegationRouting(); err != nil {
 		return "", err
 	}
-	if d.store.Get(session) == nil {
+	profileID, err := d.store.SessionProfileID(session)
+	ps := d.profileStore(profileID)
+	if err != nil || ps.GetSession(session) == nil {
 		return "", protocol.Refuse(protocol.RefusalNotFound, "no live session %s", session)
 	}
 	stored := ""
@@ -459,7 +463,7 @@ func (d *Daemon) setSessionRouting(session protocol.SessionID, text string) (str
 		}
 		stored = value.text
 	}
-	if err := d.store.SetSessionRouting(session, stored); err != nil {
+	if err := ps.SetSessionRouting(session, stored); err != nil {
 		return "", err
 	}
 	d.projectSessionStateChanged(session)

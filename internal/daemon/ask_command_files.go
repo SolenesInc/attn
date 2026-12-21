@@ -108,7 +108,8 @@ func (d *Daemon) carryAskCommandFileInto(ctx context.Context, open askCommandOpe
 func (d *Daemon) commitCarriedFile(profileID, id string) (protocol.Attachment, error) {
 	d.attachmentMu.Lock()
 	defer d.attachmentMu.Unlock()
-	a, err := d.store.Attachment(id)
+	ps := d.profileStore(profileID)
+	a, err := ps.Attachment(id)
 	if err != nil {
 		return protocol.Attachment{}, err
 	}
@@ -116,5 +117,5 @@ func (d *Daemon) commitCarriedFile(profileID, id string) (protocol.Attachment, e
 		return protocol.Attachment{}, fmt.Errorf("attachment %s is not ready", id)
 	}
 	a.State = store.AttachmentCommitted
-	return a.Attachment, d.store.SaveAttachment(*a)
+	return a.Attachment, ps.SaveAttachment(*a)
 }

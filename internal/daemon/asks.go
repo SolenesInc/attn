@@ -129,9 +129,16 @@ func (d *Daemon) askThread(sessionID protocol.SessionID, earlierID string) (*pro
 	if earlierID == "" {
 		return nil, nil
 	}
-	stored, err := d.store.GetAsk(earlierID)
+	profileID, err := d.store.SessionProfileID(sessionID)
+	if err != nil {
+		return nil, errSessionNotLive(sessionID)
+	}
+	stored, err := d.profileStore(profileID).GetAsk(earlierID)
 	if errors.Is(err, store.ErrAskGone) {
 		return &protocol.AskThread{AskID: earlierID}, nil
+	}
+	if profiles.CodeOf(err) == profiles.CodeCrossProfile {
+		return nil, protocol.Refuse(protocol.RefusalInvalidInput, "%s is not an ask of this session or of an agent it oversees, so a new ask cannot follow it; ask without naming an earlier ask", earlierID)
 	}
 	if err != nil {
 		return nil, err
@@ -209,7 +216,8 @@ func (d *Daemon) askAmend(msg *protocol.AskAmendMessage) (protocol.Ask, error) {
 		}
 	}
 	fact := busFact(FactAskAmended, shown.stored.ID)
-	err = d.store.AmendAsk(shown.stored.ID, store.AskAmendment{Markdown: msg.Markdown, AmendedAt: d.clock.Now(), References: references}, fact)
+	ps := d.profileStore(shown.profileID)
+	err = ps.AmendAsk(shown.stored.ID, store.AskAmendment{Markdown: msg.Markdown, AmendedAt: d.clock.Now(), References: references}, fact)
 	if errors.Is(err, store.ErrAskNotOpen) {
 		d.forgetAskImages([]string{shown.stored.ID})
 		return protocol.Ask{}, errAskGone
@@ -218,7 +226,7 @@ func (d *Daemon) askAmend(msg *protocol.AskAmendMessage) (protocol.Ask, error) {
 		return protocol.Ask{}, err
 	}
 	d.announceCommitted()
-	stored, err := d.store.GetAsk(shown.stored.ID)
+	stored, err := ps.GetAsk(shown.stored.ID)
 	if err != nil {
 		return protocol.Ask{}, err
 	}
@@ -285,7 +293,11 @@ func (d *Daemon) askAddressHeldBy(sessionID protocol.SessionID) func(who.Address
 }
 
 func (d *Daemon) askingSession(sessionID protocol.SessionID) (*protocol.Session, error) {
-	session := d.store.Get(sessionID)
+	profileID, err := d.store.SessionProfileID(sessionID)
+	var session *protocol.Session
+	if err == nil {
+		session = d.profileStore(profileID).GetSession(sessionID)
+	}
 	if sessionID == "" || session == nil {
 		return nil, errSessionNotLive(sessionID)
 	}
@@ -331,7 +343,8 @@ func (d *Daemon) askerOf(a store.Ask) who.Party {
 }
 
 func (d *Daemon) askList(sessionID protocol.SessionID) (*protocol.AskListResult, error) {
-	if d.store.Get(sessionID) == nil {
+	profileID, err := d.store.SessionProfileID(sessionID)
+	if err != nil || d.profileStore(profileID).GetSession(sessionID) == nil {
 		return nil, errSessionNotLive(sessionID)
 	}
 	result := &protocol.AskListResult{Enabled: d.launchedWithAsks(sessionID), Asks: []protocol.Ask{}, Overseen: []protocol.OverseenAsk{}}
@@ -352,7 +365,11 @@ func (d *Daemon) askList(sessionID protocol.SessionID) (*protocol.AskListResult,
 
 func (d *Daemon) reachableOpenAsk(sessionID protocol.SessionID, askID string) (shownAsk, askReach, error) {
 	unreachable := fmt.Errorf("%s is not an open ask of this session or of an agent it oversees", askID)
-	stored, err := d.store.GetOpenAsk(strings.TrimSpace(askID))
+	profileID, err := d.store.SessionProfileID(sessionID)
+	if err != nil {
+		return shownAsk{}, askOutOfReach, unreachable
+	}
+	stored, err := d.profileStore(profileID).GetOpenAsk(strings.TrimSpace(askID))
 	if err != nil {
 		return shownAsk{}, askOutOfReach, unreachable
 	}
@@ -387,7 +404,7 @@ func (d *Daemon) askClose(sessionID protocol.SessionID, askID, reason string) (*
 		return nil, protocol.Refuse(protocol.RefusalInvalidInput, "%s is not your ask. Say why you withdraw it, and attn tells its asker: {attn ask close %s -m \"<why>\"}",
 			shown.stored.ID, shown.stored.ID)
 	}
-	if err := d.store.CloseAsk(shown.stored.ID, busFact(FactAskClosed, shown.stored.ID)); err != nil {
+	if err := d.profileStore(shown.profileID).CloseAsk(shown.stored.ID, busFact(FactAskClosed, shown.stored.ID)); err != nil {
 		return nil, err
 	}
 	if reach == askOverseen {
@@ -483,7 +500,7 @@ func askAnswerItemID(askID, submission string) string {
 }
 
 func (d *Daemon) answerAlreadyCommitted(profileID, askID, submission string) bool {
-	stored, err := d.store.GetAsk(askID)
+	stored, err := d.profileStore(profileID).GetAsk(askID)
 	if err != nil {
 		return false
 	}
@@ -746,8 +763,9 @@ func (d *Daemon) askTaker(a store.Ask) string {
 	return fmt.Sprintf("the tender of %s, whom an answer wakes from its wait", seedID)
 }
 
-func (d *Daemon) askerName(id protocol.SessionID) string {
-	if entry := d.store.SessionLedgerEntry(id); d.store.Get(id) == nil && entry != nil && entry.Label != "" {
+func (d *Daemon) askerName(profileID string, id protocol.SessionID) string {
+	ps := d.profileStore(profileID)
+	if entry := ps.SessionLedgerEntry(id); ps.GetSession(id) == nil && entry != nil && entry.Label != "" {
 		return fmt.Sprintf("%s (session %s)", entry.Label, shortSessionID(id))
 	}
 	return d.partyView(d.partyOfSession(id)).Name
@@ -757,8 +775,9 @@ func (d *Daemon) addressedText(stored store.Ask, to who.Address, text string) st
 	if to == stored.To {
 		return text
 	}
+	profileID := d.profileOfSession(stored.SessionID)
 	values := prompts.Values{
-		"asker":  d.askerName(stored.SessionID),
+		"asker":  d.askerName(profileID, stored.SessionID),
 		"why":    d.whyStranded(stored, ""),
 		"answer": text,
 	}

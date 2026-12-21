@@ -159,7 +159,7 @@ func (d *Daemon) plantFixSeed(ctx context.Context, request homeFixRequest, machi
 	if err != nil {
 		return garden.Seed{}, fmt.Errorf("plant the fix seed: %w", err)
 	}
-	if err := d.store.SetProfileSetting(request.profile, setting.HomeFixSeed.Key, planted.ID); err != nil {
+	if err := d.profileStore(request.profile).SetSetting(setting.HomeFixSeed.Key, planted.ID); err != nil {
 		return garden.Seed{}, fmt.Errorf("record fix seed %s: %w", planted.ID, err)
 	}
 	seed, _, err := d.readSeed(planted.ID)

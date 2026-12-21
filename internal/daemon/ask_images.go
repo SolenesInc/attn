@@ -15,6 +15,7 @@ import (
 
 	"github.com/victorarias/attn/internal/ask"
 	"github.com/victorarias/attn/internal/config"
+	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
 )
@@ -142,8 +143,8 @@ func (d *Daemon) askImage(askID, imagePath, profileID string) (string, []byte, e
 }
 
 func (d *Daemon) askShownTo(askID, profileID string) (store.Ask, error) {
-	stored, err := d.store.GetAsk(askID)
-	if errors.Is(err, store.ErrAskGone) {
+	stored, err := d.profileStore(profileID).GetAsk(askID)
+	if errors.Is(err, store.ErrAskGone) || profiles.CodeOf(err) == profiles.CodeCrossProfile {
 		return store.Ask{}, fmt.Errorf("ask %s is gone", askID)
 	}
 	if err != nil {

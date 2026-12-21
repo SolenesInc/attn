@@ -201,7 +201,11 @@ func (d *Daemon) showChat(sessionID protocol.SessionID, beside *launchPlacement)
 }
 
 func (d *Daemon) showHidden(sessionID protocol.SessionID, beside *launchPlacement) error {
-	if d.chat(d.store.Get(sessionID)) {
+	var session *protocol.Session
+	if pid, err := d.store.SessionProfileID(sessionID); err == nil {
+		session = d.profileStore(pid).GetSession(sessionID)
+	}
+	if d.chat(session) {
 		return d.resumeAsMember(sessionID, func() error { return d.showChat(sessionID, beside) })
 	}
 	spawn, policy, err := d.spawnShowing(sessionID, 80, 24)

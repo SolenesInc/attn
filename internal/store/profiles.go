@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/layouttree"
@@ -589,7 +590,6 @@ var profileOwnedTables = []string{
 	"automation_runs",
 	"bots",
 	"command_usage",
-	"delegation_operations",
 	"file_activity",
 	"model_calls",
 	"module_command_runs",
@@ -610,6 +610,14 @@ var profileOwnedTables = []string{
 
 func deleteProfileOwnedRows(tx *sql.Tx, profileID string) error {
 	if _, err := tx.Exec(`DELETE FROM artifact_versions WHERE artifact_id IN (SELECT id FROM artifacts WHERE profile_id = ?)`, profileID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM delegation_operations
+		WHERE profile_id = ?
+		   OR session_id IN (SELECT id FROM sessions WHERE profile_id = ?)
+		   OR json_extract(request_json, '$.profile_id') = ?
+		   OR json_extract(request_json, '$.source_session_id') IN (SELECT id FROM sessions WHERE profile_id = ?)`,
+		profileID, profileID, profileID, profileID); err != nil {
 		return err
 	}
 	for _, table := range profileOwnedTables {
@@ -857,6 +865,10 @@ func deleteProfileDocuments(tx *sql.Tx, profileID, seedIDsJSON string) ([]string
 			changed, err = deleteCollectionRowsMatching(tx, table, hasText,
 				`json_extract(body, '$.crown') IN (SELECT value FROM json_each(?)) OR json_extract(body, '$.session_id') IN (SELECT id FROM sessions WHERE profile_id = ?)`,
 				seedIDsJSON, profileID)
+		case col.namespace == crew.Namespace && col.collection == crew.CollectionMembers:
+			changed, err = deleteCollectionRowsMatching(tx, table, hasText,
+				`id IN (SELECT member_key FROM crew_members WHERE profile_id = ?) OR json_extract(body, '$.profile_id') = ?`,
+				profileID, profileID)
 		default:
 			changed, err = deleteCollectionRowsMatching(tx, table, hasText, `json_extract(body, '$.profile_id') = ?`, profileID)
 		}
@@ -1045,11 +1057,6 @@ func (s *Store) DeleteProfile(id string, expectedRevision int64, members int, fa
 	}
 	for _, table := range touchedDocTables {
 		s.writes.documents.reset(table)
-	}
-	if mdb := s.machineSQL(); mdb != nil {
-		if _, err := mdb.Exec(`DELETE FROM saved_checkouts WHERE owner_profile = ?`, id); err != nil {
-			return profile, closedAsks, fmt.Errorf("delete saved checkouts for profile %s: %w", id, err)
-		}
 	}
 	return profile, closedAsks, nil
 }

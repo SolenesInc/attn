@@ -18,11 +18,15 @@ import (
 )
 
 func (d *Daemon) processesHere(ctx context.Context, msg protocol.MachineProcessesMessage) (protocol.MachineProcesses, error) {
+	return d.processesHereForProfile(ctx, msg, "")
+}
+
+func (d *Daemon) processesHereForProfile(ctx context.Context, msg protocol.MachineProcessesMessage, profileID string) (protocol.MachineProcesses, error) {
 	table, err := d.processes.Read(ctx)
 	if err != nil {
 		return protocol.MachineProcesses{}, err
 	}
-	return arrangeProcesses(table, d.processRoots(ctx), msg), nil
+	return arrangeProcesses(table, d.processRoots(ctx, profileID), msg), nil
 }
 
 func (d *Daemon) signalHere(_ context.Context, msg protocol.MachineSignalMessage) (struct{}, error) {
@@ -38,10 +42,10 @@ func (d *Daemon) signalHere(_ context.Context, msg protocol.MachineSignalMessage
 	return struct{}{}, machinevitals.Signal(msg.Pid, started, sig)
 }
 
-func (d *Daemon) processRoots(ctx context.Context) map[int]*protocol.MachineProcessOwner {
+func (d *Daemon) processRoots(ctx context.Context, profileID string) map[int]*protocol.MachineProcessOwner {
 	attn := &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindAttn, Name: "attn"}
 	roots := map[int]*protocol.MachineProcessOwner{os.Getpid(): attn}
-	d.programProcessRoots(roots)
+	d.programProcessRoots(roots, profileID, attn)
 	if hosts, ok := d.ptyBackend.(ptybackend.WorkerProcessProvider); ok {
 		for _, pid := range hosts.WorkerPIDs(ctx) {
 			roots[pid] = attn
@@ -53,12 +57,12 @@ func (d *Daemon) processRoots(ctx context.Context) map[int]*protocol.MachineProc
 	}
 	sessions := map[protocol.SessionID]*protocol.MachineProcessOwner{}
 	for terminal, pid := range shells.ShellPIDs(ctx) {
-		roots[pid] = d.terminalOwner(ctx, harness.TerminalID(terminal), sessions)
+		roots[pid] = d.terminalOwner(ctx, harness.TerminalID(terminal), sessions, profileID, attn)
 	}
 	return roots
 }
 
-func (d *Daemon) terminalOwner(ctx context.Context, terminal harness.TerminalID, sessions map[protocol.SessionID]*protocol.MachineProcessOwner) *protocol.MachineProcessOwner {
+func (d *Daemon) terminalOwner(ctx context.Context, terminal harness.TerminalID, sessions map[protocol.SessionID]*protocol.MachineProcessOwner, profileID string, fallback *protocol.MachineProcessOwner) *protocol.MachineProcessOwner {
 	id := d.terminals().owner(terminal)
 	if id == "" {
 		name := string(terminal)
@@ -72,8 +76,18 @@ func (d *Daemon) terminalOwner(ctx context.Context, terminal harness.TerminalID,
 	if owner := sessions[id]; owner != nil {
 		return owner
 	}
+	var session *protocol.Session
+	if profileID != "" {
+		session = d.profileStore(profileID).GetSession(id)
+		if session == nil {
+			sessions[id] = fallback
+			return fallback
+		}
+	} else {
+		session = d.store.Get(id)
+	}
 	name := shortSessionID(id)
-	if session := d.store.Get(id); session != nil {
+	if session != nil {
 		name = sessionDisplayName(session)
 	}
 	owner := &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindSession, ID: protocol.Ptr(string(id)), Name: name}
@@ -177,7 +191,7 @@ func processOwners(processes []machinevitals.Process, roots map[int]*protocol.Ma
 
 func (d *Daemon) handleMachineProcesses(client *wsClient, msg *protocol.MachineProcessesMessage) {
 	result := protocol.MachineProcessesResultMessage{Event: protocol.EventMachineProcessesResult, RequestID: protocol.Deref(msg.RequestID)}
-	processes, err := d.readProcesses(d.life.Context(), *msg)
+	processes, err := d.readProcesses(d.life.Context(), *msg, client.selectedProfile())
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
 	} else {
@@ -202,14 +216,64 @@ func (d *Daemon) handleMachineSignal(client *wsClient, msg *protocol.MachineSign
 	d.sendToClient(client, result)
 }
 
-func (d *Daemon) readProcesses(ctx context.Context, msg protocol.MachineProcessesMessage) (protocol.MachineProcesses, error) {
+func (d *Daemon) readProcesses(ctx context.Context, msg protocol.MachineProcessesMessage, profileID string) (protocol.MachineProcesses, error) {
 	if !d.on(setting.MachinesEnabled) {
 		return protocol.MachineProcesses{}, setting.MachinesEnabled.Refusal()
 	}
 	if msg.Limit < 1 {
 		return protocol.MachineProcesses{}, protocol.Refuse(protocol.RefusalInvalidInput, "limit is %d; list at least 1 process", msg.Limit)
 	}
-	return callMachine[protocol.MachineProcesses](d, ctx, msg)
+	if d.machineFor(msg.Host).IsLocal() {
+		return d.processesHereForProfile(ctx, msg, profileID)
+	}
+	processes, err := callMachine[protocol.MachineProcesses](d, ctx, msg)
+	if err != nil || profileID == "" {
+		return processes, err
+	}
+	return d.redactForeignProcessOwners(processes, profileID), nil
+}
+
+func (d *Daemon) redactForeignProcessOwners(processes protocol.MachineProcesses, profileID string) protocol.MachineProcesses {
+	if profileID == "" || d.store == nil || len(processes.Groups) == 0 {
+		return processes
+	}
+	attnOwner := protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindAttn, Name: "attn"}
+	groups := make([]protocol.MachineProcessGroup, 0, len(processes.Groups))
+	attnIdx := -1
+	for _, g := range processes.Groups {
+		foreign := false
+		if g.Owner != nil {
+			switch g.Owner.Kind {
+			case protocol.MachineProcessOwnerKindSession:
+				if sid := protocol.SessionID(protocol.Deref(g.Owner.ID)); sid != "" {
+					if owner := d.sessionProfileOwner(sid); owner != "" && owner != profileID {
+						foreign = true
+					}
+				}
+			case protocol.MachineProcessOwnerKindProgram:
+				foreign = true
+			}
+		}
+		if foreign {
+			if attnIdx >= 0 {
+				groups[attnIdx].Processes = append(groups[attnIdx].Processes, g.Processes...)
+				groups[attnIdx].Count += g.Count
+				groups[attnIdx].Memory += g.Memory
+				groups[attnIdx].CpuCores += g.CpuCores
+			} else {
+				attnIdx = len(groups)
+				g.Owner = &attnOwner
+				groups = append(groups, g)
+			}
+			continue
+		}
+		if g.Owner != nil && g.Owner.Kind == protocol.MachineProcessOwnerKindAttn && attnIdx < 0 {
+			attnIdx = len(groups)
+		}
+		groups = append(groups, g)
+	}
+	processes.Groups = groups
+	return processes
 }
 
 const defaultProcessLimit = 20
@@ -225,7 +289,7 @@ func shortCommand(command string) string {
 	return strings.ToValidUTF8(command[:longestCommand], "") + "…"
 }
 
-func (d *Daemon) runMachinePs(ctx context.Context, _ command.Caller, args command.MachinePsArgs) (any, error) {
+func (d *Daemon) runMachinePs(ctx context.Context, caller command.Caller, args command.MachinePsArgs) (any, error) {
 	if !d.on(setting.MachinesEnabled) {
 		return nil, setting.MachinesEnabled.Refusal()
 	}
@@ -240,5 +304,5 @@ func (d *Daemon) runMachinePs(ctx context.Context, _ command.Caller, args comman
 	if args.Limit != nil {
 		msg.Limit = int(*args.Limit)
 	}
-	return d.readProcesses(ctx, msg)
+	return d.readProcesses(ctx, msg, caller.Profile)
 }

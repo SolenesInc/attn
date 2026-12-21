@@ -88,7 +88,7 @@ func (d *Daemon) sessionLedgerPage(msg *protocol.SessionListMessage, wantFacets 
 		return nil, err
 	}
 
-	page, err := d.store.SessionLedger(query)
+	page, err := d.profileStore(profileID).SessionLedger(query)
 	if err != nil {
 		var unknownCursor *store.ErrUnknownLedgerCursor
 		var tooLarge *store.ErrLedgerLimitTooLarge

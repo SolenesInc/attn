@@ -154,7 +154,7 @@ func (d *Daemon) applyProfileSetting(spec *setting.Setting, msg protocol.SetSett
 		return nil, err
 	}
 	fact := busFact(FactSettingChanged, msg.Key)
-	if err := d.store.SetProfileSetting(profile.ID, msg.Key, strings.TrimSpace(msg.Value), fact); err != nil {
+	if err := d.profileStore(profile.ID).SetSetting(msg.Key, strings.TrimSpace(msg.Value), fact); err != nil {
 		return nil, err
 	}
 	if msg.Key == setting.NotebookRoot.Key {

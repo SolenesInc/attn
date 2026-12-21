@@ -69,9 +69,10 @@ func (d *Daemon) withCodeNavSetups(host string, review *protocol.ReviewBundle) *
 }
 
 func (d *Daemon) handleCodeNavSetupWS(client *wsClient, msg *protocol.CodeNavSetupMessage) {
+	profileID := client.selectedProfile()
 	d.life.Go("handleCodeNavSetupWS", func() {
 		result := protocol.CodeNavSetupResultMessage{Event: protocol.EventCodeNavSetupResult, RequestID: msg.RequestID}
-		if session, err := d.startCodeNavSetup(d.life.Context(), msg, client.caller); err != nil {
+		if session, err := d.startCodeNavSetup(d.life.Context(), profileID, msg, client.caller); err != nil {
 			result.Error = protocol.Ptr(err.Error())
 		} else {
 			result.Success, result.SessionID = true, protocol.Ptr(session)
@@ -80,14 +81,14 @@ func (d *Daemon) handleCodeNavSetupWS(client *wsClient, msg *protocol.CodeNavSet
 	})
 }
 
-func (d *Daemon) startCodeNavSetup(ctx context.Context, msg *protocol.CodeNavSetupMessage, by who.Actor) (protocol.SessionID, error) {
+func (d *Daemon) startCodeNavSetup(ctx context.Context, profileID string, msg *protocol.CodeNavSetupMessage, by who.Actor) (protocol.SessionID, error) {
 	if msg.State != codenav.StateMissing && msg.State != codenav.StateFailed {
 		return "", fmt.Errorf("setup is for a language with no working server; %s is %s", msg.Language, msg.State)
 	}
 	if !filepath.IsAbs(msg.Repository) {
 		return "", fmt.Errorf("repository %q is not an absolute path", msg.Repository)
 	}
-	desktop, err := d.store.GetDesktop(msg.DesktopID)
+	desktop, err := d.profileStore(profileID).GetDesktop(msg.DesktopID)
 	if err != nil {
 		return "", fmt.Errorf("desktop %s: %w", msg.DesktopID, err)
 	}
@@ -148,7 +149,7 @@ func (d *Daemon) launchCodeNavSetup(ctx context.Context, msg *protocol.CodeNavSe
 	}
 	operation, err := d.startDelegationForeground(ctx, delegate, by)
 	if err == nil {
-		operation, err = d.awaitDelegationSettled(operation.OperationID, nil)
+		operation, err = d.awaitDelegationSettled(profileID, operation.OperationID, nil)
 	}
 	if err != nil {
 		return "", err

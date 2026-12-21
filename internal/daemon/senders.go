@@ -188,7 +188,7 @@ func (d *Daemon) handleSenderPairDecide(client *wsClient, msg *protocol.SenderPa
 
 func (d *Daemon) unpairSender(profile profiles.Profile, idOrName string) error {
 	fact := busFact(FactSendersChanged, "")
-	removed, err := d.store.RemovePairedSender(profile.ID, strings.TrimSpace(idOrName), fact)
+	removed, err := d.profileStore(profile.ID).RemovePairedSender(strings.TrimSpace(idOrName), fact)
 	if err != nil {
 		return err
 	}
@@ -302,7 +302,11 @@ func (d *Daemon) noteTerminalFocus(terminal protocol.TerminalID) {
 	if session == "" {
 		return
 	}
-	if err := d.store.RecordSessionFocus(session, time.Now()); err != nil {
+	profileID, err := d.store.SessionProfileID(session)
+	if err != nil {
+		return
+	}
+	if err := d.profileStore(profileID).RecordSessionFocus(session, time.Now()); err != nil {
 		d.logf("session focus: %s: %v", session, err)
 	}
 }

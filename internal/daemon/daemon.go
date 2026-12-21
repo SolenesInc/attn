@@ -54,6 +54,7 @@ import (
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/pathutil"
 	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/ptybackend"
@@ -2192,7 +2193,11 @@ func (d *Daemon) commitSessionUnregister(sessionID protocol.SessionID, closed st
 
 func (d *Daemon) cancelSessionTeardown(sessionID protocol.SessionID, teardown *sessionTeardown) {
 	defer teardown.releaseLifecycle()
-	if session := d.store.Get(sessionID); session != nil && session.Agent == protocol.AgentShellValue {
+	var session *protocol.Session
+	if pid, err := d.store.SessionProfileID(sessionID); err == nil {
+		session = d.profileStore(pid).GetSession(sessionID)
+	}
+	if session != nil && session.Agent == protocol.AgentShellValue {
 		d.sessionMonitor(sessionID).ClearForcedStop()
 	} else {
 		run := teardown.driverRun
@@ -3098,6 +3103,9 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 				return
 			}
 		}
+	} else if cmd == protocol.CmdCodexMachine {
+		d.sendRefusal(conn, "codex_machine is an internal bridge command", profiles.Errorf(profiles.CodeCrossProfile, "codex_machine is an internal bridge command"))
+		return
 	}
 	if err := d.authorizeSocketCommand(callerProfile, cmd, msg); err != nil {
 		d.sendRefusal(conn, err.Error(), err)
@@ -3112,7 +3120,7 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	case protocol.CmdRecordAnalytics:
 		d.handleRecordAnalytics(msg.(*protocol.RecordAnalyticsMessage), caller)
 	case protocol.CmdDelegate:
-		d.handleDelegate(ctx, conn, msg.(*protocol.DelegateMessage), by.Actor())
+		d.handleDelegate(ctx, conn, msg.(*protocol.DelegateMessage), by.Actor(), callerProfile)
 	case protocol.CmdDelegateStatus:
 		d.handleDelegateStatus(conn, msg.(*protocol.DelegateStatusMessage))
 
@@ -3121,7 +3129,7 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	case protocol.CmdDocUndefine:
 		d.handleDocUndefine(conn, msg.(*protocol.DocUndefineMessage))
 	case protocol.CmdDocCollections:
-		d.handleDocCollections(conn, msg.(*protocol.DocCollectionsMessage))
+		d.handleDocCollections(conn, msg.(*protocol.DocCollectionsMessage), callerProfile)
 	case protocol.CmdDocPut:
 		d.handleDocPut(conn, msg.(*protocol.DocPutMessage))
 	case protocol.CmdDocGet:
@@ -3159,7 +3167,7 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	case protocol.CmdUpdateStatus:
 		d.handleUpdateStatus(ctx, conn)
 	case protocol.CmdUpdateRequest:
-		d.handleUpdateRequest(conn, msg.(*protocol.UpdateRequestMessage))
+		d.handleUpdateRequest(conn, msg.(*protocol.UpdateRequestMessage), callerProfile)
 	case protocol.CmdStartUpdate:
 		d.handleStartStagedUpdate(conn, msg.(*protocol.StartUpdateMessage))
 	case protocol.CmdStageFleet:
@@ -3199,9 +3207,9 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 		d.handleRenameSessionConn(conn, msg.(*protocol.RenameSessionMessage))
 
 	case protocol.CmdQuickCaptureSend:
-		d.handleQuickCapture(conn, msg)
+		d.handleQuickCapture(conn, msg, callerProfile)
 	case protocol.CmdAttachmentPut, protocol.CmdAttachmentGet, protocol.CmdAttachmentDiscard:
-		d.handleAttachment(conn, msg)
+		d.handleAttachment(conn, msg, callerProfile)
 	case protocol.CmdSenderPair:
 		d.handleSenderPair(conn, msg.(*protocol.SenderPairMessage), caller)
 	case protocol.CmdSenderList:
@@ -3231,13 +3239,13 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	case protocol.CmdSeedSendToChief:
 		d.handleSeedSendToChief(conn, msg.(*protocol.SeedSendToChiefMessage), by.Actor())
 	case protocol.CmdCrewCharterGet:
-		d.handleCrewCharterGet(conn, msg.(*protocol.CrewCharterGetMessage))
+		d.handleCrewCharterGet(conn, msg.(*protocol.CrewCharterGetMessage), callerProfile)
 	case protocol.CmdCrewCharterSet:
-		d.handleCrewCharterSet(conn, msg.(*protocol.CrewCharterSetMessage))
+		d.handleCrewCharterSet(conn, msg.(*protocol.CrewCharterSetMessage), callerProfile)
 	case protocol.CmdCrewHandoffsGet:
-		d.handleCrewHandoffsGet(conn, msg.(*protocol.CrewHandoffsGetMessage))
+		d.handleCrewHandoffsGet(conn, msg.(*protocol.CrewHandoffsGetMessage), callerProfile)
 	case protocol.CmdCrewHandoffGet:
-		d.handleCrewHandoffGet(conn, msg.(*protocol.CrewHandoffGetMessage))
+		d.handleCrewHandoffGet(conn, msg.(*protocol.CrewHandoffGetMessage), callerProfile)
 	case protocol.CmdStop:
 		d.handleStop(conn, msg.(*protocol.StopMessage))
 	case protocol.CmdFilesEdited:
@@ -3278,11 +3286,11 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	case protocol.CmdInjectTestSession:
 		d.handleInjectTestSession(conn, msg.(*protocol.InjectTestSessionMessage))
 	case protocol.CmdOpenMarkdown:
-		d.handleOpenMarkdown(ctx, conn, msg.(*protocol.OpenMarkdownMessage))
+		d.handleOpenMarkdown(ctx, conn, msg.(*protocol.OpenMarkdownMessage), caller, callerProfile)
 	case protocol.CmdOpenSeed:
-		d.handleOpenSeed(conn, msg.(*protocol.OpenSeedMessage))
+		d.handleOpenSeed(conn, msg.(*protocol.OpenSeedMessage), callerProfile)
 	case protocol.CmdOpenSentFiles:
-		d.handleOpenSentFiles(conn, msg.(*protocol.OpenSentFilesMessage))
+		d.handleOpenSentFiles(conn, msg.(*protocol.OpenSentFilesMessage), caller, callerProfile)
 	case protocol.CmdCreateWorktree:
 		d.handleCreateWorktree(conn, msg.(*protocol.CreateWorktreeMessage))
 	case protocol.CmdDeleteWorktree:
@@ -3311,6 +3319,22 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 		d.handleWorktreeRefresh(conn, msg.(*protocol.WorktreeRefreshMessage))
 	default:
 		if h, ok := d.socketCommands[cmd]; ok {
+			if callerProfile != "" {
+				switch m := msg.(type) {
+				case *protocol.CodexStatusMessage:
+					if strings.TrimSpace(protocol.Deref(m.Profile)) == "" {
+						copied := *m
+						copied.Profile = protocol.Ptr(callerProfile)
+						msg = &copied
+					}
+				case *protocol.CodexMachinesMessage:
+					if strings.TrimSpace(protocol.Deref(m.Profile)) == "" {
+						copied := *m
+						copied.Profile = protocol.Ptr(callerProfile)
+						msg = &copied
+					}
+				}
+			}
 			_ = json.NewEncoder(conn).Encode(h(ctx, msg))
 			return
 		}
@@ -3408,7 +3432,11 @@ func (d *Daemon) stopHookReported(msg *protocol.StopMessage) {
 	sessionID := d.sessionInTerminal(msg.ID)
 	monitor := d.monitorInTerminal(msg.ID, sessionID)
 	reportedTranscriptPath := strings.TrimSpace(msg.TranscriptPath)
-	msg.TranscriptPath = d.resolveStopTranscriptPath(d.store.Get(sessionID), reportedTranscriptPath)
+	var stopSession *protocol.Session
+	if pid, err := d.store.SessionProfileID(sessionID); err == nil {
+		stopSession = d.profileStore(pid).GetSession(sessionID)
+	}
+	msg.TranscriptPath = d.resolveStopTranscriptPath(stopSession, reportedTranscriptPath)
 	if monitor != d.sessionMonitor(sessionID) {
 		msg.TranscriptPath = monitor.Snapshot().Conversation.V.TranscriptPath
 	}
@@ -3769,7 +3797,7 @@ func (d *Daemon) runList(ctx context.Context, c command.Caller, a command.ListAr
 			result.Profiles = append(result.Profiles, profile)
 		}
 	}
-	for _, session := range d.sessionsForBroadcast(d.store.List("")) {
+	for _, session := range d.sessionsForBroadcast(d.sessionsForCaller(c)) {
 		if c.Sees(session.ProfileID) {
 			result.Sessions = append(result.Sessions, session)
 		}

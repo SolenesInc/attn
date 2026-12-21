@@ -439,8 +439,9 @@ func (d *Daemon) runViewFollow(ctx context.Context, c command.Caller, a command.
 		return nil, command.Refuse(command.CodeBuiltIn, "%s is not a view this profile keeps but one attn or a plugin ships", view.name)
 	}
 	key := keptViewKey{profileID: profile.ID, name: view.name}
+	ps := d.profileStore(profile.ID)
 	if a.Stop {
-		if err := d.store.SetViewFollows(profile.ID, view.name, ""); err != nil {
+		if err := ps.SetViewFollows(view.name, ""); err != nil {
 			return nil, err
 		}
 		d.noteFollowRefusal(key, nil)
@@ -457,7 +458,7 @@ func (d *Daemon) runViewFollow(ctx context.Context, c command.Caller, a command.
 	if _, err := d.followedFiles(folder); err != nil {
 		return nil, refusedView(err)
 	}
-	if err := d.store.SetViewFollows(profile.ID, view.name, folder); err != nil {
+	if err := ps.SetViewFollows(view.name, folder); err != nil {
 		return nil, err
 	}
 	d.unwatchUnfollowedFolders()
@@ -476,7 +477,7 @@ func (d *Daemon) runViewReload(ctx context.Context, c command.Caller, a command.
 	if err != nil {
 		return nil, err
 	}
-	view, kept, err := d.store.KeptView(profile.ID, a.View)
+	view, kept, err := d.profileStore(profile.ID).KeptView(a.View)
 	if err != nil {
 		return nil, err
 	}
@@ -520,7 +521,7 @@ func (d *Daemon) runViewRename(ctx context.Context, c command.Caller, a command.
 	} else if len(stores) > 0 {
 		return nil, command.Refuse(command.CodeHasStore, "%s keeps the store %s, which other views read by the view's name", view.Name, strings.Join(stores, ", "))
 	}
-	if err := d.store.RenameView(profile.ID, view.Name, a.Name); errors.Is(err, store.ErrViewExists) {
+	if err := d.profileStore(profile.ID).RenameView(view.Name, a.Name); errors.Is(err, store.ErrViewExists) {
 		return nil, command.Refuse(command.CodeExists, "this profile already keeps a view %s", a.Name)
 	} else if err != nil {
 		return nil, err
@@ -572,8 +573,9 @@ func (d *Daemon) renameViewTiles(profileID, from, to string) error {
 	if err != nil {
 		return err
 	}
+	ps := d.profileStore(profileID)
 	for _, on := range shown {
-		if _, err := d.store.EditDesktopArrangement(on.DesktopID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
+		if _, err := ps.EditDesktopArrangement(on.DesktopID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
 			desktop.Tree, _ = layouttree.UpdateTileParams(desktop.Tree, on.TileID, profiles.ViewParams(to))
 			return desktop, nil
 		}); err != nil {

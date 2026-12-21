@@ -123,7 +123,7 @@ func (d *Daemon) saved(ctx context.Context, profileID string, view namedView) {
 func (d *Daemon) namedView(profileID, name string) (namedView, error) {
 	pluginName, _ := d.pluginViewOwner(name)
 	view := namedView{name: name, builtIn: views.BuiltIn(name), plugin: pluginName}
-	kept, found, err := d.store.KeptView(profileID, name)
+	kept, found, err := d.profileStore(profileID).KeptView(name)
 	switch {
 	case err != nil:
 		return view, err
@@ -143,7 +143,7 @@ func (d *Daemon) files(profileID string, view namedView) (views.Files, error) {
 		}
 		return d.pluginViewFiles(view.name)
 	}
-	return d.store.ViewFiles(profileID, view.name, view.kept.Version)
+	return d.profileStore(profileID).ViewFiles(view.name, view.kept.Version)
 }
 
 func (d *Daemon) callerViewFolder(ctx context.Context, c command.Caller, arg, value string) (views.Files, []string, string, error) {
@@ -194,7 +194,7 @@ func (d *Daemon) replaced(ctx context.Context, view store.KeptView) {
 		d.logf("kept view %s: %v", view.Name, err)
 		return
 	}
-	if now, kept, err := d.store.KeptView(view.ProfileID, view.Name); err == nil && kept &&
+	if now, kept, err := d.profileStore(view.ProfileID).KeptView(view.Name); err == nil && kept &&
 		now.Folder != "" && now.FolderVersion == now.Version &&
 		d.machineFor(now.MachineID).ID() != d.machineFor(view.MachineID).ID() {
 		d.removeKeptViewFolder(ctx, view)
@@ -243,13 +243,14 @@ func (d *Daemon) runViewKeep(ctx context.Context, c command.Caller, a command.Vi
 	if err != nil {
 		return nil, refusedView(err)
 	}
-	if err := d.store.KeepView(profile.ID, a.Name, viewMachine(files, "", machineID), savedVersion(c, a.Note), files); errors.Is(err, store.ErrViewExists) {
+	ps := d.profileStore(profile.ID)
+	if err := ps.KeepView(a.Name, viewMachine(files, "", machineID), savedVersion(c, a.Note), files); errors.Is(err, store.ErrViewExists) {
 		return nil, command.Refuse(command.CodeExists, "this profile already keeps a view %s", a.Name)
 	} else if err != nil {
 		return nil, err
 	}
 	if follows != "" {
-		if err := d.store.SetViewFollows(profile.ID, a.Name, follows); err != nil {
+		if err := ps.SetViewFollows(a.Name, follows); err != nil {
 			return nil, err
 		}
 		var paths []string
@@ -294,6 +295,7 @@ func (d *Daemon) runViewEdit(ctx context.Context, c command.Caller, a command.Vi
 	if err != nil {
 		return nil, refusedView(err)
 	}
+	ps := d.profileStore(profile.ID)
 	var version int
 	if view.shipped() {
 		note := "as attn shipped it"
@@ -304,9 +306,9 @@ func (d *Daemon) runViewEdit(ctx context.Context, c command.Caller, a command.Vi
 		}
 		shipped := savedVersion(c, note)
 		shipped.SavedBy = ""
-		version, err = 2, d.store.OverrideView(profile.ID, view.name, machineID, view.plugin, shipped, kept, savedVersion(c, a.Note), files)
+		version, err = 2, ps.OverrideView(view.name, machineID, view.plugin, shipped, kept, savedVersion(c, a.Note), files)
 	} else {
-		version, err = d.store.SaveViewVersion(profile.ID, view.name, view.version(), view.machine(files, saver), savedVersion(c, a.Note), files)
+		version, err = ps.SaveViewVersion(view.name, view.version(), view.machine(files, saver), savedVersion(c, a.Note), files)
 	}
 	if errors.Is(err, store.ErrStaleView) || errors.Is(err, store.ErrViewExists) {
 		return nil, command.Refuse(command.CodeStaleExport, "%s changed while saving; export it again into another folder and reapply your change", view.name)
@@ -344,20 +346,21 @@ func (d *Daemon) runViewRestore(ctx context.Context, c command.Caller, a command
 	if a.Version != nil {
 		restore = int(*a.Version)
 	}
-	versions, err := d.store.ViewVersions(profile.ID, view.name)
+	ps := d.profileStore(profile.ID)
+	versions, err := ps.ViewVersions(view.name)
 	if err != nil {
 		return nil, err
 	}
 	if !slices.ContainsFunc(versions, func(v store.ViewVersion) bool { return v.Version == restore }) || restore == view.version() {
 		return nil, command.Refuse(command.CodeNotFound, "%s has no earlier version %d; its versions are 1 to %d", view.name, restore, view.version())
 	}
-	files, err := d.store.ViewFiles(profile.ID, view.name, restore)
+	files, err := ps.ViewFiles(view.name, restore)
 	if err != nil {
 		return nil, err
 	}
 	saved := savedVersion(c, "")
 	saved.RestoredFrom = restore
-	version, err := d.store.SaveViewVersion(profile.ID, view.name, view.version(), view.machine(files, d.machineFor(callerHost(ctx)).ID()), saved, files)
+	version, err := ps.SaveViewVersion(view.name, view.version(), view.machine(files, d.machineFor(callerHost(ctx)).ID()), saved, files)
 	if errors.Is(err, store.ErrStaleView) {
 		return nil, command.Refuse(command.CodeStaleExport, "%s changed while restoring", view.name)
 	} else if err != nil {
@@ -441,7 +444,7 @@ func (d *Daemon) runViewFork(ctx context.Context, c command.Caller, a command.Vi
 		machineID = view.kept.MachineID
 	}
 	saved := savedVersion(c, fmt.Sprintf("a copy of version %d of %s", view.version(), view.name))
-	if err := d.store.KeepView(profile.ID, a.Name, machineID, saved, files); errors.Is(err, store.ErrViewExists) {
+	if err := d.profileStore(profile.ID).KeepView(a.Name, machineID, saved, files); errors.Is(err, store.ErrViewExists) {
 		return nil, command.Refuse(command.CodeExists, "this profile already keeps a view %s", a.Name)
 	} else if err != nil {
 		return nil, err
@@ -475,7 +478,7 @@ func (d *Daemon) runViewDelete(ctx context.Context, c command.Caller, a command.
 		return nil, err
 	}
 	for _, on := range shown {
-		removed, err := d.removeViewTiles(on.DesktopID, view.Name)
+		removed, err := d.removeViewTiles(profile.ID, on.DesktopID, view.Name)
 		if err != nil {
 			return nil, err
 		}
@@ -503,7 +506,7 @@ func (d *Daemon) runViewDelete(ctx context.Context, c command.Caller, a command.
 }
 
 func (d *Daemon) viewShownOn(profileID, name string) ([]protocol.ViewShownOn, error) {
-	_, desktops, err := d.store.ProfileArrangement(profileID)
+	_, desktops, err := d.profileStore(profileID).Arrangement()
 	if err != nil {
 		return nil, err
 	}
@@ -518,9 +521,9 @@ func (d *Daemon) viewShownOn(profileID, name string) ([]protocol.ViewShownOn, er
 	return shown, nil
 }
 
-func (d *Daemon) removeViewTiles(desktopID, name string) ([]string, error) {
+func (d *Daemon) removeViewTiles(profileID, desktopID, name string) ([]string, error) {
 	removed := []string{}
-	desktop, err := d.store.EditDesktopArrangement(desktopID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
+	desktop, err := d.profileStore(profileID).EditDesktopArrangement(desktopID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
 		for _, leaf := range layouttree.TileLeaves(desktop.Tree) {
 			if named, ok := profiles.ViewNamed(leaf.TileParams); ok && named == name {
 				desktop.Tree, _ = layouttree.Remove(desktop.Tree, leaf.TileID)
@@ -537,7 +540,7 @@ func (d *Daemon) removeViewTiles(desktopID, name string) ([]string, error) {
 
 func (d *Daemon) viewDesktop(profile profiles.Profile, ref string) (profiles.Desktop, error) {
 	if strings.TrimSpace(ref) == "" {
-		return d.store.GetDesktop(profiles.HomeDesktopID(profile.ID))
+		return d.profileStore(profile.ID).GetDesktop(profiles.HomeDesktopID(profile.ID))
 	}
 	desktop, err := d.resolveDesktopRef(profile, ref)
 	if profiles.IsNotFound(err) {
@@ -550,7 +553,7 @@ func (d *Daemon) viewExists(profileID, name string) error {
 	if views.BuiltIn(name) || d.hasPluginView(name) {
 		return nil
 	}
-	_, kept, err := d.store.KeptView(profileID, name)
+	_, kept, err := d.profileStore(profileID).KeptView(name)
 	if err == nil && !kept {
 		return notKept(name)
 	}
@@ -570,7 +573,7 @@ func (d *Daemon) runViewShow(_ context.Context, c command.Caller, a command.View
 		return nil, err
 	}
 	result := protocol.ViewShowResult{View: a.View, DesktopID: desktop.ID, TileID: "tile-view-" + a.View, Added: true}
-	updated, err := d.store.EditDesktopArrangement(desktop.ID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
+	updated, err := d.profileStore(profile.ID).EditDesktopArrangement(desktop.ID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
 		for _, leaf := range layouttree.TileLeaves(desktop.Tree) {
 			if named, ok := profiles.ViewNamed(leaf.TileParams); ok && named == a.View {
 				result.TileID, result.Added = leaf.TileID, false
@@ -605,7 +608,7 @@ func (d *Daemon) runViewHide(_ context.Context, c command.Caller, a command.View
 	if err != nil {
 		return nil, err
 	}
-	removed, err := d.removeViewTiles(desktop.ID, a.View)
+	removed, err := d.removeViewTiles(profile.ID, desktop.ID, a.View)
 	if err != nil {
 		return nil, err
 	}
@@ -617,7 +620,8 @@ func (d *Daemon) runViewList(_ context.Context, c command.Caller, a command.View
 	if err != nil {
 		return nil, err
 	}
-	kept, err := d.store.KeptViews(profile.ID)
+	ps := d.profileStore(profile.ID)
+	kept, err := ps.KeptViews()
 	if err != nil {
 		return nil, err
 	}
@@ -652,7 +656,7 @@ func (d *Daemon) runViewList(_ context.Context, c command.Caller, a command.View
 		if a.View == "" || listings[i].Version == nil {
 			continue
 		}
-		versions, err := d.store.ViewVersions(profile.ID, listings[i].Name)
+		versions, err := ps.ViewVersions(listings[i].Name)
 		if err != nil {
 			return nil, err
 		}

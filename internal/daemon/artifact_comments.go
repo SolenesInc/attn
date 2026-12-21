@@ -72,7 +72,7 @@ func (d *Daemon) commentOnArtifact(profileID string, msg protocol.ArtifactCommen
 		return setting.ArtifactsEnabled.Refusal()
 	}
 	id := strings.TrimSpace(msg.ArtifactID)
-	artifact, err := d.store.Artifact(id)
+	artifact, err := d.profileStore(profileID).Artifact(id)
 	if errors.Is(err, store.ErrArtifactNotFound) || err == nil && artifact.ProfileID != profileID {
 		return fmt.Errorf("no artifact %s", id)
 	}

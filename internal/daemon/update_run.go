@@ -151,13 +151,13 @@ func (d *Daemon) updateBuilder(via string) (string, error) {
 	return builder, nil
 }
 
-func (d *Daemon) handleUpdateRequest(conn net.Conn, msg *protocol.UpdateRequestMessage) {
+func (d *Daemon) handleUpdateRequest(conn net.Conn, msg *protocol.UpdateRequestMessage, callerProfile string) {
 	if _, err := d.updateBuilder(""); err != nil {
 		d.sendError(conn, err.Error())
 		return
 	}
 	caller := protocol.SessionID(protocol.Deref(msg.CallerSessionID))
-	profile, err := d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), "")
+	profile, err := d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), callerProfile)
 	if err != nil {
 		d.sendError(conn, err.Error())
 		return
@@ -407,7 +407,7 @@ func (d *Daemon) declineUpdate(requestID string) error {
 	if err := d.resolveRequestNotifications(declined); err != nil {
 		return err
 	}
-	if err := d.store.DeclinePendingUpdateRequests(profileID); err != nil {
+	if err := d.profileStore(profileID).DeclinePendingUpdateRequests(); err != nil {
 		return err
 	}
 	for _, request := range declined {

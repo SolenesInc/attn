@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -576,11 +577,26 @@ func (p ProfileStore) LaunchDesktopChoices(kind, id string) (LaunchDesktopItem, 
 	return item, desktops, nil
 }
 
+func (p ProfileStore) requireLaunchDesktop(currentDesktopID string, setting LaunchDesktopSetting) error {
+	if !p.valid() {
+		return ErrProfileRequired
+	}
+	if setting.Own || strings.TrimSpace(setting.DesktopName) != "" {
+		return nil
+	}
+	id := strings.TrimSpace(setting.DesktopID)
+	if id == "" || id == currentDesktopID {
+		return nil
+	}
+	return p.requireDesktop(id)
+}
+
 func (p ProfileStore) SetLaunchDesktop(kind, id string, setting LaunchDesktopSetting, facts ...BusEvent) error {
-	if _, err := p.LaunchDesktopItem(kind, id); err != nil {
+	item, err := p.LaunchDesktopItem(kind, id)
+	if err != nil {
 		return err
 	}
-	if err := p.requireDesktop(setting.DesktopID); err != nil {
+	if err := p.requireLaunchDesktop(item.DesktopID, setting); err != nil {
 		return err
 	}
 	return p.store.SetLaunchDesktop(kind, id, setting, facts...)
@@ -745,7 +761,13 @@ func (p ProfileStore) UpsertAutomationDefinitionWithLaunch(id int, name, specJSO
 		}
 	}
 	if launch != nil {
-		if err := p.requireDesktop(launch.DesktopID); err != nil {
+		currentDesktopID := ""
+		if id != 0 {
+			if item, itemErr := p.LaunchDesktopItem("automation", strconv.Itoa(id)); itemErr == nil {
+				currentDesktopID = item.DesktopID
+			}
+		}
+		if err := p.requireLaunchDesktop(currentDesktopID, *launch); err != nil {
 			return nil, err
 		}
 	}
@@ -1602,4 +1624,15 @@ func (p ProfileStore) DelegationOperation(id string) (*DelegationOperationRecord
 		return nil, nil
 	}
 	return rec, nil
+}
+
+func (p ProfileStore) SetDelegationSessionRouting(operationID string, sessionID protocol.SessionID, routing string) error {
+	rec, err := p.DelegationOperation(operationID)
+	if err != nil {
+		return err
+	}
+	if rec == nil || rec.Operation.SessionID != sessionID {
+		return profiles.Errorf(profiles.CodeCrossProfile, "delegation %s belongs to another profile", operationID)
+	}
+	return p.store.SetSessionRouting(sessionID, routing)
 }

@@ -301,8 +301,9 @@ func (d *Daemon) reconcilePluginViewFolders(removedViews, activeViews []string) 
 	}
 	var bumpedPaths []string
 	for _, profile := range allProfiles {
+		ps := d.profileStore(profile.ID)
 		for _, name := range removedViews {
-			_, kept, err := d.store.KeptView(profile.ID, name)
+			_, kept, err := ps.KeptView(name)
 			if err != nil || kept {
 				continue
 			}
@@ -320,7 +321,7 @@ func (d *Daemon) reconcilePluginViewFolders(removedViews, activeViews []string) 
 			d.dataSets.dirtyView(profile.ID, name)
 		}
 		for _, name := range activeViews {
-			_, kept, err := d.store.KeptView(profile.ID, name)
+			_, kept, err := ps.KeptView(name)
 			if err != nil || kept {
 				continue
 			}

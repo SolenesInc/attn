@@ -162,7 +162,7 @@ func (d *Daemon) homeGatewayChatApproveLater(conn *homeGatewayConn, command home
 
 func (d *Daemon) homeGatewayChatApprove(conn *homeGatewayConn, command homegateway.HomeGatewayChatApprove) error {
 	sessionID := protocol.SessionID(command.SessionID)
-	if session := d.store.Get(sessionID); session == nil || session.ProfileID != conn.phone.ProfileID {
+	if session := d.profileStore(conn.phone.ProfileID).GetSession(sessionID); session == nil {
 		return fmt.Errorf("session %s is not a session of this pairing's profile", sessionID)
 	}
 	msg := protocol.ChatApproveMessage{Cmd: protocol.CmdChatApprove, RequestID: command.RequestID, SessionID: sessionID, Call: command.Call, Choice: protocol.ChatApprovalChoice(command.Choice), Patterns: command.Patterns, Words: command.Words}

@@ -158,8 +158,8 @@ func (d *Daemon) checkAttachmentOwner(profileID string, owner protocol.Attachmen
 		}
 		return nil
 	case protocol.AttachmentOwnerKindAsk, protocol.AttachmentOwnerKindAskRun:
-		stored, err := d.store.GetOpenAsk(owner.ID)
-		if errors.Is(err, store.ErrAskNotOpen) {
+		stored, err := d.profileStore(profileID).GetOpenAsk(owner.ID)
+		if errors.Is(err, store.ErrAskNotOpen) || profiles.CodeOf(err) == profiles.CodeCrossProfile {
 			return errAskGone
 		}
 		if err != nil {
@@ -351,7 +351,7 @@ func (d *Daemon) attachmentPut(profileID string, msg *protocol.AttachmentPutMess
 }
 
 func (d *Daemon) saveUploadedAttachment(a store.StoredAttachment) error {
-	err := d.store.SaveAttachment(a)
+	err := d.profileStore(a.ProfileID).SaveAttachment(a)
 	if !errors.Is(err, store.ErrAttachmentNotSaved) {
 		return err
 	}

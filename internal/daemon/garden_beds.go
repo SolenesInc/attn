@@ -345,7 +345,11 @@ func (d *Daemon) callerRepoForBedRouting(ctx context.Context, sessionID protocol
 		return d.bedRepoAt(ctx, d.originPlace(ctx), callerDir)
 	}
 	sessionID = protocol.TrimID(sessionID)
-	session := d.store.Get(sessionID)
+	pid, err := d.store.SessionProfileID(sessionID)
+	var session *protocol.Session
+	if err == nil {
+		session = d.profileStore(pid).GetSession(sessionID)
+	}
 	if session == nil {
 		return normalizedPath{}
 	}

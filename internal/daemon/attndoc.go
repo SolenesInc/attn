@@ -163,7 +163,7 @@ func (d *Daemon) convertAttnDocToMarkdown(ctx context.Context, profileID string,
 		return "", writeErr
 	}
 
-	_ = d.store.DeleteAttnDocSidecar(profileID, src.Key())
+	_ = d.profileStore(profileID).DeleteAttnDocSidecar(src.Key())
 	if bd != nil {
 		d.closeBlockDocMembersLocked(bd, "document was converted")
 	}

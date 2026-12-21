@@ -112,7 +112,7 @@ func (d *Daemon) followMoveAgents(agents []moveAgent) int {
 				agent.State = protocol.HomeMoveAgentStateClosed
 			}
 		case protocol.HomeMoveAgentStateRunning:
-			switch session := d.store.Get(agent.SessionID); {
+			switch session := d.profileStore(agent.profileID).GetSession(agent.SessionID); {
 			case session == nil:
 				agent.State = protocol.HomeMoveAgentStateStopped
 			case !automationWorking(session):
@@ -235,7 +235,7 @@ func (d *Daemon) stopPendingRunsForMove(id string) []homemove.StoppedRun {
 			continue
 		}
 		name := fmt.Sprintf("automation %d", run.DefinitionID)
-		if definition, err := d.store.GetAutomationDefinitionIncludingDeleted(run.DefinitionID); err == nil && definition != nil {
+		if definition, err := d.profileStore(run.ProfileID).GetAutomationDefinitionIncludingDeleted(run.DefinitionID); err == nil && definition != nil {
 			name = definition.Name
 		}
 		stopped = append(stopped, homemove.StoppedRun{Automation: name, DefinitionID: run.DefinitionID, RunID: run.ID, ProfileID: run.ProfileID})

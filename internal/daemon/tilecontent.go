@@ -287,7 +287,7 @@ func (d *Daemon) seedTileSession(tenderParty who.Party, location agentLocation) 
 	if !ok {
 		return location.sessionID
 	}
-	if tender := d.store.Get(tenderSessionID); tender != nil && tender.ProfileID == location.profileID {
+	if tender := d.profileStore(location.profileID).GetSession(tenderSessionID); tender != nil {
 		return tenderSessionID
 	}
 	return location.sessionID
@@ -326,15 +326,19 @@ func (d *Daemon) openMarkdownFor(ctx context.Context, c command.Caller, path str
 	if origin, remote := OriginOf(ctx); remote {
 		host = origin.Host
 	}
-	_, _, found, err := d.openMarkdownTile(host, path, c.Session, false)
+	_, _, found, err := d.openMarkdownTile(host, path, c.Session, false, c.Profile)
 	if err != nil {
 		return nil, fmt.Errorf("open_markdown: %w", err)
 	}
 	return protocol.OpenResult{Opened: filepath.Clean(path), Problems: found.problems, Commands: found.commands}, nil
 }
 
-func (d *Daemon) handleOpenMarkdown(ctx context.Context, conn net.Conn, msg *protocol.OpenMarkdownMessage) {
-	desktopID, tileID, found, err := d.openMarkdownTile(markdownOpenHost(ctx, msg), msg.Path, protocol.Deref(msg.SessionID), false)
+func (d *Daemon) handleOpenMarkdown(ctx context.Context, conn net.Conn, msg *protocol.OpenMarkdownMessage, caller protocol.SessionID, callerProfile string) {
+	sessionID := protocol.Deref(msg.SessionID)
+	if sessionID == "" {
+		sessionID = caller
+	}
+	desktopID, tileID, found, err := d.openMarkdownTile(markdownOpenHost(ctx, msg), msg.Path, sessionID, false, callerProfile)
 	if err != nil {
 		d.sendError(conn, fmt.Sprintf("open_markdown: %v", err))
 		return
@@ -343,8 +347,8 @@ func (d *Daemon) handleOpenMarkdown(ctx context.Context, conn net.Conn, msg *pro
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, ReviewProblems: found.problems})
 }
 
-func (d *Daemon) handleOpenSeed(conn net.Conn, msg *protocol.OpenSeedMessage) {
-	desktopID, tileID, err := d.openSeedTile(msg.SeedID, protocol.Deref(msg.SessionID), protocol.Deref(msg.Standalone), false, protocol.Deref(msg.ProfileID))
+func (d *Daemon) handleOpenSeed(conn net.Conn, msg *protocol.OpenSeedMessage, callerProfile string) {
+	desktopID, tileID, err := d.openSeedTile(msg.SeedID, protocol.Deref(msg.SessionID), protocol.Deref(msg.Standalone), false, protocol.Deref(msg.ProfileID), callerProfile)
 	if err != nil {
 		d.sendError(conn, fmt.Sprintf("open_seed: %v", err))
 		return
@@ -360,10 +364,12 @@ func (d *Daemon) openSentFilesEnabled() bool {
 	return d.on(setting.OpenSentFilesEnabled)
 }
 
-func (d *Daemon) handleOpenSentFiles(conn net.Conn, msg *protocol.OpenSentFilesMessage) {
+func (d *Daemon) handleOpenSentFiles(conn net.Conn, msg *protocol.OpenSentFilesMessage, caller protocol.SessionID, callerProfile string) {
 	sessionID := protocol.Deref(msg.SessionID)
 	if msg.TerminalID != nil {
 		sessionID = d.sessionInTerminal(*msg.TerminalID)
+	} else if sessionID == "" {
+		sessionID = caller
 	}
 	var paths []string
 	for _, path := range msg.Paths {
@@ -388,24 +394,24 @@ func (d *Daemon) handleOpenSentFiles(conn net.Conn, msg *protocol.OpenSentFilesM
 		} else {
 			now := time.Now()
 			for _, path := range paths {
-				d.receiveSentFile(sessionID, path, now)
+				d.receiveSentFile(sessionID, path, now, callerProfile)
 			}
 		}
 	}
 	d.sendOK(conn)
 }
 
-func (d *Daemon) receiveSentFile(sessionID protocol.SessionID, path string, at time.Time) {
+func (d *Daemon) receiveSentFile(sessionID protocol.SessionID, path string, at time.Time, selectedProfile ...string) {
 	host := d.sessionHost(sessionID)
 	if d.openSentFilesEnabled() {
-		desktopID, tileID, _, err := d.openMarkdownTile(host, path, sessionID, false)
+		desktopID, tileID, _, err := d.openMarkdownTile(host, path, sessionID, false, selectedProfile...)
 		if err == nil {
 			d.logf("open_sent_files: %s as %s on desktop %s", path, tileID, desktopID)
 			return
 		}
 		d.logf("open_sent_files: %s: %v", path, err)
 	}
-	d.store.RecordFileActivity(d.sentFileActivity(sessionID, host, path, at))
+	d.store.RecordFileActivity(d.sentFileActivity(sessionID, host, path, at, selectedProfile...))
 }
 
 func (d *Daemon) fileActivityProfileID(sessionID protocol.SessionID) string {
@@ -419,9 +425,9 @@ func (d *Daemon) fileActivityProfileID(sessionID protocol.SessionID) string {
 	return profileID
 }
 
-func (d *Daemon) sentFileActivity(sessionID protocol.SessionID, host, path string, at time.Time) store.FileActivity {
-	profileID := ""
-	if location, err := d.currentAgent(sessionID); err == nil {
+func (d *Daemon) sentFileActivity(sessionID protocol.SessionID, host, path string, at time.Time, selectedProfile ...string) store.FileActivity {
+	profileID := firstProfile(selectedProfile)
+	if location, err := d.currentAgentInProfile(sessionID, profileID); err == nil {
 		sessionID = location.sessionID
 		profileID = location.profileID
 	}

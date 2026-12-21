@@ -57,7 +57,11 @@ func (d *Daemon) mailboxSession(c command.Caller) (*protocol.Session, error) {
 	if c.Session == "" {
 		return nil, command.Refuse(command.CodeNoSession, "no session identity: run this inside an attn session or pass {session} <id>")
 	}
-	session := d.store.Get(c.Session)
+	scope := c.Profile
+	if scope == "" {
+		scope, _ = d.store.SessionProfileID(c.Session)
+	}
+	session := d.profileStore(scope).GetSession(c.Session)
 	if session == nil {
 		return nil, command.Refuse(command.CodeSessionNotFound, "the session %q is not on this daemon", c.Session)
 	}
@@ -95,7 +99,7 @@ func (d *Daemon) agentInboxEntry(recipient *protocol.Session, messageID string) 
 		if err != nil {
 			return inboxRead{}, command.Refuse("message_not_found", "message %q was not found for this session", asked)
 		}
-		quickCapture, err := d.store.QuickCapture(recipient.ProfileID, item.Source)
+		quickCapture, err := d.profileStore(recipient.ProfileID).QuickCapture(item.Source)
 		if err != nil {
 			return inboxRead{}, peerMessageRefusal(d, asked, err)
 		}

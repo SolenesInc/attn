@@ -36,7 +36,7 @@ func (d *Daemon) homeGatewayAskCommandOpen(conn *homeGatewayConn, command homega
 		session, result.Shown = placed.shown, protocol.Ptr(true)
 	}
 	result.TerminalID = optionalText(string(d.primaryTerminal(session)))
-	if record := d.store.Get(session); record != nil {
+	if record := d.profileStore(conn.phone.ProfileID).GetSession(session); record != nil {
 		result.Machine = protocol.Ptr(d.machineNamesByHost()[protocol.Deref(record.Host)])
 		result.Path = protocol.Ptr(record.Directory)
 	}

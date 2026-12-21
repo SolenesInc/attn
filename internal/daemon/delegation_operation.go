@@ -84,7 +84,8 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 		return nil, fmt.Errorf("encode delegation request: %w", err)
 	}
 
-	if existing, lookupErr := d.store.GetDelegationOperation(requestID); lookupErr == nil {
+	ps := d.profileStore(profile.ID)
+	if existing, lookupErr := ps.DelegationOperation(requestID); lookupErr == nil && existing != nil {
 		var saved protocol.DelegateMessage
 		if err := json.Unmarshal([]byte(existing.RequestJSON), &saved); err != nil {
 			return nil, err
@@ -107,12 +108,12 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 			d.life.Go("runDelegationOperation", func() { d.runDelegationOperation(operationID) })
 		}
 		return &existing.Operation, nil
-	} else if !errors.Is(lookupErr, sql.ErrNoRows) {
+	} else if lookupErr != nil && !errors.Is(lookupErr, sql.ErrNoRows) {
 		return nil, lookupErr
 	}
 	if ref := strings.TrimSpace(protocol.Deref(msg.Desktop)); ref != "" {
 		sourceID := protocol.TrimID(protocol.Deref(msg.SourceSessionID))
-		if source := d.store.Get(sourceID); source != nil || sourceID == "" {
+		if source := ps.GetSession(sourceID); source != nil || sourceID == "" {
 			if _, _, err := d.delegationDestination(source, ref, protocol.Deref(msg.ProfileID)); err != nil {
 				return nil, err
 			}
@@ -198,7 +199,7 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 		return nil, err
 	}
 	if claimed && place.cascade != "" {
-		if err := d.store.SetSessionRouting(record.Operation.SessionID, place.cascade); err != nil {
+		if err := ps.SetDelegationSessionRouting(record.Operation.OperationID, record.Operation.SessionID, place.cascade); err != nil {
 			return nil, err
 		}
 	}
@@ -534,10 +535,10 @@ func delegationSettled(operation *protocol.DelegationOperation) bool {
 	return operation.State != protocol.DelegationOperationStateAccepted && operation.State != protocol.DelegationOperationStatePreparing
 }
 
-func (d *Daemon) awaitDelegationSettled(id string, callerGone <-chan struct{}) (*protocol.DelegationOperation, error) {
+func (d *Daemon) awaitDelegationSettled(profileID, id string, callerGone <-chan struct{}) (*protocol.DelegationOperation, error) {
 	for {
 		changed := d.store.DelegationOperationsChanged()
-		operation, err := d.delegationOperation(id)
+		operation, err := d.delegationOperation(profileID, id)
 		if err != nil || delegationSettled(operation) {
 			return operation, err
 		}
@@ -554,9 +555,10 @@ func (d *Daemon) awaitDelegationSettled(id string, callerGone <-chan struct{}) (
 	}
 }
 
-func (d *Daemon) delegationOperation(id string) (*protocol.DelegationOperation, error) {
-	record, err := d.store.GetDelegationOperation(strings.TrimSpace(id))
-	if errors.Is(err, sql.ErrNoRows) {
+func (d *Daemon) delegationOperation(profileID, id string) (*protocol.DelegationOperation, error) {
+	ps := d.profileStore(profileID)
+	record, err := ps.DelegationOperation(strings.TrimSpace(id))
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && record == nil) {
 		return nil, fmt.Errorf("delegation operation not found: %s", id)
 	}
 	if err != nil {
@@ -564,7 +566,7 @@ func (d *Daemon) delegationOperation(id string) (*protocol.DelegationOperation, 
 	}
 	operation := record.Operation
 	facts := []string{operation.Progress}
-	if session := d.store.Get(operation.SessionID); session != nil {
+	if session := ps.GetSession(operation.SessionID); session != nil {
 		if d.sessionHasLiveWorker(session.ID) {
 			facts = append(facts, "worker is running")
 		} else {
@@ -600,9 +602,12 @@ func (d *Daemon) scopedDelegationOperation(id string, sessionID protocol.Session
 		}
 		return nil, fmt.Errorf("source session belongs to profile %q; app belongs to profile %q", profile.Name, app.Name)
 	}
-	record, err := d.store.GetDelegationOperation(strings.TrimSpace(id))
+	record, err := d.profileStore(profile.ID).DelegationOperation(strings.TrimSpace(id))
 	if err != nil {
 		return nil, err
+	}
+	if record == nil {
+		return nil, fmt.Errorf("delegation %s belongs to another profile; caller belongs to profile %q", id, profile.Name)
 	}
 	var request protocol.DelegateMessage
 	if err := json.Unmarshal([]byte(record.RequestJSON), &request); err != nil {
@@ -631,7 +636,7 @@ func (d *Daemon) scopedDelegationOperation(id string, sessionID protocol.Session
 			}
 		}
 	}
-	return d.delegationOperation(id)
+	return d.delegationOperation(profile.ID, id)
 }
 
 func (d *Daemon) resumePendingDelegations() {

@@ -65,111 +65,86 @@ var allowedClientLoopSends = map[string]string{
 	"internal/daemon/surface_session.go (*Daemon).surfacesSettingChanged":    "sendSessionSurfaces sends session surfaces scoped to client.selectedProfile()",
 }
 
-var profileScopedStoreMethods = map[string]bool{
-	"Get":                                  true,
-	"List":                                 true,
-	"ListForProfile":                       true,
-	"SessionLedger":                        true,
-	"SessionLedgerEntry":                   true,
-	"SessionFocusTimes":                    true,
-	"SessionPlacement":                     true,
-	"GetSessionExitScreen":                 true,
-	"GetSessionExit":                       true,
-	"GetSessionAnnotationDraft":            true,
-	"SaveSessionAnnotationDraft":           true,
-	"ClearSessionAnnotationDraft":          true,
-	"SetSessionPriority":                   true,
-	"SetSessionContextWindowCap":           true,
-	"SetSessionRouting":                    true,
-	"UpdateSessionLabel":                   true,
-	"GetDesktop":                           true,
-	"CreateDesktop":                        true,
-	"CloseDesktop":                         true,
-	"RenameDesktop":                        true,
-	"ReorderDesktop":                       true,
-	"SetDesktopOrder":                      true,
-	"SetCurrentDesktop":                    true,
-	"SetActivePane":                        true,
-	"ShowLeaf":                             true,
-	"ShowSession":                          true,
-	"EditDesktopArrangement":               true,
-	"RemoveLeaf":                           true,
-	"SetDesktopWantedWidth":                true,
-	"SetDesktopAccordion":                  true,
-	"SetDesktopNarrowestCols":              true,
-	"PopOutLeaf":                           true,
-	"BringBackLeaf":                        true,
-	"SetDesktopSplitRatio":                 true,
-	"MoveLeafInStack":                      true,
-	"MoveLeaf":                             true,
-	"MoveLeafGroup":                        true,
-	"ResetHomeDesktop":                     true,
-	"ProfileArrangement":                   true,
-	"ProfileArrangementSeq":                true,
-	"LaunchDesktopItems":                   true,
-	"LaunchDesktopItem":                    true,
-	"LaunchDesktopChoices":                 true,
-	"SetLaunchDesktop":                     true,
-	"GetAsk":                               true,
-	"GetOpenAsk":                           true,
-	"AnswerAsk":                            true,
-	"AnswerAskWithNote":                    true,
-	"SaveAskDraft":                         true,
-	"ListAutomationDefinitions":            true,
-	"GetAutomationDefinition":              true,
-	"ListAutomationRuns":                   true,
-	"ListAutomationRunsWithOccurrenceKeys": true,
-	"GetAutomationRun":                     true,
-	"ApprovalRules":                        true,
-	"RevokeApprovalRule":                   true,
-	"GetCommandUsage":                      true,
-	"RecordCommandUsage":                   true,
-	"ModelCalls":                           true,
-	"TaskCosts":                            true,
-	"NoticeRunCost":                        true,
-	"PairedSenders":                        true,
-	"AddPairedSender":                      true,
-	"RemovePairedSender":                   true,
-	"Vents":                                true,
-	"Vent":                                 true,
-	"DeleteDismissedVents":                 true,
-	"ListNotifications":                    true,
-	"MarkNotificationRead":                 true,
-	"MarkAllNotificationsRead":             true,
-	"ViewAnswers":                          true,
-	"SaveViewAnswer":                       true,
-	"CommitViewFiles":                      true,
-	"RecordViewSent":                       true,
-	"StartViewCommands":                    true,
-	"AttnDocSidecar":                       true,
-	"SaveAttnDocSidecar":                   true,
-	"AppendAttnDocSidecarOp":               true,
-	"AttnDocSidecarOpsSince":               true,
-	"FindAttnDocSidecarOpByID":             true,
-	"DeleteAttnDocSidecar":                 true,
-	"QuickCapture":                         true,
-	"QuickCaptures":                        true,
-	"SaveQuickCapture":                     true,
-	"QuickCaptureReplay":                   true,
-	"Attachment":                           true,
-	"AttachmentsOwnedBy":                   true,
-	"Artifact":                             true,
-	"LiveArtifacts":                        true,
-	"Bots":                                 true,
-	"PhonePairings":                        true,
-	"ActivePhonePairings":                  true,
-	"GetRecentFiles":                       true,
-	"GetRecentLocations":                   true,
-	"RecordFileActivity":                   true,
-	"UpsertRecentLocation":                 true,
-	"SavedCheckouts":                       true,
-	"SavedCheckoutsFor":                    true,
-	"GetDelegationOperation":               true,
+var profileStoreLookupPrimitives = map[string]bool{
+	"SessionProfileID": true,
+	"DesktopProfileID": true,
+	"TileProfileID":    true,
+	"LiveProfile":      true,
+	"GetProfile":       true,
+	"DefaultProfile":   true,
+	"HasProfile":       true,
+	"ListProfiles":     true,
+	"ProfileCode":      true,
+	"ProfileCount":     true,
+}
+
+func loadProfileScopedStoreMethods() (map[string]bool, error) {
+	candidates := []string{
+		filepath.Join("internal", "store", "profile_store.go"),
+		filepath.Join("..", "..", "internal", "store", "profile_store.go"),
+	}
+	var path string
+	for _, c := range candidates {
+		if _, err := os.Stat(c); err == nil {
+			path = c
+			break
+		}
+	}
+	if path == "" {
+		return nil, fmt.Errorf("could not locate internal/store/profile_store.go")
+	}
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, path, nil, 0)
+	if err != nil {
+		return nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	methods := map[string]bool{}
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Body == nil || fn.Recv == nil || len(fn.Recv.List) == 0 {
+			continue
+		}
+		if receiverName(fn.Recv.List[0].Type) != "ProfileStore" {
+			continue
+		}
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			owner, ok := sel.X.(*ast.SelectorExpr)
+			if !ok || owner.Sel.Name != "store" {
+				return true
+			}
+			if !profileStoreLookupPrimitives[sel.Sel.Name] {
+				methods[sel.Sel.Name] = true
+				for _, suffix := range []string{"ForProfile", "For"} {
+					if base, ok := strings.CutSuffix(sel.Sel.Name, suffix); ok && base != "" && !profileStoreLookupPrimitives[base] {
+						methods[base] = true
+					}
+				}
+			}
+			return true
+		})
+	}
+	return methods, nil
 }
 
 var allowedUnscopedHandlerStoreCalls = map[string]string{
-	"internal/daemon/daemon.go (*Daemon).handleQuery":               "unscoped human CLI fallback when callerProfile is empty; uses d.profileStore(callerProfile).ListSessions otherwise",
-	"internal/daemon/session_ledger.go (*Daemon).handleSessionShow": "unscoped human CLI fallback when callerProfile is empty; uses d.profileStore(callerProfile).SessionLedgerEntry otherwise",
+	"internal/daemon/artifacts.go (*Daemon).servedArtifact":                       "HTTP artifact capability-subdomain lookup has no caller profile header",
+	"internal/daemon/commands.go (*Daemon).sessionsForCaller":                     "unscoped human CLI fallback when command.Caller.Profile is empty; uses d.profileStore(c.Profile).ListSessions otherwise",
+	"internal/daemon/crew_create.go (*Daemon).createCrewMember":                   "reads global crew_members primary keys to avoid cross-profile key collision; writes through d.profileStore(profileID).CreateCrewMember",
+	"internal/daemon/current_state.go (*Daemon).sessionsForProfile":               "machineLink outpost/bridge clients request machineWide=true; profile clients filter strictly to profileID",
+	"internal/daemon/daemon.go (*Daemon).handleHealth":                            "/health reports daemon-wide session count",
+	"internal/daemon/daemon.go (*Daemon).handleQuery":                             "unscoped human CLI fallback when callerProfile is empty; uses d.profileStore(callerProfile).ListSessions otherwise",
+	"internal/daemon/home_move_wrap_up.go (*Daemon).homeAgents":                   "home move wraps up running automations across all profiles on the home",
+	"internal/daemon/profiles.go (*Daemon).reconcileDeletedProfileSavedCheckouts": "profile deletion reconciles shared saved_checkouts ownership across surviving live profiles",
+	"internal/daemon/session_ledger.go (*Daemon).handleSessionShow":               "unscoped human CLI fallback when callerProfile is empty; uses d.profileStore(callerProfile).SessionLedgerEntry otherwise",
+	"internal/daemon/ws_outposts.go (*Daemon).changeOutpost":                      "outpost removal closes sessions across all profiles hosted on that outpost",
 }
 
 func main() {
@@ -185,6 +160,10 @@ func main() {
 }
 
 func daemonViolations(dir string) ([]string, error) {
+	profileScopedStoreMethods, err := loadProfileScopedStoreMethods()
+	if err != nil {
+		return nil, err
+	}
 	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
 	if err != nil {
 		return nil, err
@@ -193,12 +172,17 @@ func daemonViolations(dir string) ([]string, error) {
 		return nil, fmt.Errorf("no Go files in %s; run from the repository root", dir)
 	}
 	fset := token.NewFileSet()
-	var violations []string
-	usedStdio := map[string]bool{}
-	usedGlobal := map[string]bool{}
-	usedMatching := map[string]bool{}
-	usedClientLoopSend := map[string]bool{}
-	usedUnscopedHandler := map[string]bool{}
+	type parsedFile struct {
+		path      string
+		slashPath string
+		file      *ast.File
+	}
+	var parsed []parsedFile
+	directHandlers := map[string]bool{}
+	commandHandlers := map[string]bool{}
+	daemonCallees := map[string]map[string]bool{}
+	daemonCallers := map[string]map[string]bool{}
+	daemonMethodSet := map[string]bool{}
 	for _, path := range paths {
 		if strings.HasSuffix(path, "_test.go") {
 			continue
@@ -208,7 +192,136 @@ func daemonViolations(dir string) ([]string, error) {
 			return nil, fmt.Errorf("parse %s: %w", path, err)
 		}
 		slashPath := filepath.ToSlash(path)
+		parsed = append(parsed, parsedFile{path: path, slashPath: slashPath, file: file})
+		isScopeGate := filepath.Base(path) == "command_scope.go"
 		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			bareName := fn.Name.Name
+			isDaemonMethod := fn.Recv != nil && len(fn.Recv.List) > 0 && receiverName(fn.Recv.List[0].Type) == "*Daemon"
+			if isDaemonMethod {
+				daemonMethodSet[bareName] = true
+			}
+			if !isScopeGate && (funcTakesParamType(fn, "wsClient") || funcTakesParamType(fn, "net.Conn") || funcTakesParamType(fn, "http.ResponseWriter") || funcTakesParamType(fn, "homeGatewayConn")) {
+				directHandlers[bareName] = true
+			}
+			if !isScopeGate && funcTakesParamType(fn, "command.Caller") {
+				commandHandlers[bareName] = true
+			}
+			recvIdent := ""
+			if isDaemonMethod && len(fn.Recv.List[0].Names) > 0 {
+				recvIdent = fn.Recv.List[0].Names[0].Name
+			}
+			callerKey := funcDeclName(fn)
+			callees := map[string]bool{}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				switch node := n.(type) {
+				case *ast.SelectorExpr:
+					if recvIdent != "" && isPkgIdent(node.X, recvIdent) {
+						target := node.Sel.Name
+						callees[target] = true
+						if daemonCallers[target] == nil {
+							daemonCallers[target] = map[string]bool{}
+						}
+						daemonCallers[target][callerKey] = true
+					}
+				case *ast.CallExpr:
+					if sel, ok := node.Fun.(*ast.SelectorExpr); ok {
+						if isPkgIdent(sel.X, "command") && sel.Sel.Name == "Typed" && len(node.Args) == 1 {
+							if argSel, ok := node.Args[0].(*ast.SelectorExpr); ok && recvIdent != "" && isPkgIdent(argSel.X, recvIdent) {
+								commandHandlers[argSel.Sel.Name] = true
+							}
+						}
+					}
+				}
+				return true
+			})
+			if bareName == "handleClientMessage" || bareName == "handleConnectionContext" {
+				ast.Inspect(fn.Body, func(n ast.Node) bool {
+					cc, ok := n.(*ast.CaseClause)
+					if !ok || len(cc.List) == 0 {
+						return true
+					}
+					for _, stmt := range cc.Body {
+						ast.Inspect(stmt, func(inner ast.Node) bool {
+							call, ok := inner.(*ast.CallExpr)
+							if !ok {
+								return true
+							}
+							sel, ok := call.Fun.(*ast.SelectorExpr)
+							if !ok || recvIdent == "" || !isPkgIdent(sel.X, recvIdent) {
+								return true
+							}
+							if sel.Sel.Name == "serveRunCommand" || sel.Sel.Name == "router" {
+								return true
+							}
+							directHandlers[sel.Sel.Name] = true
+							return true
+						})
+					}
+					return true
+				})
+			}
+			if isDaemonMethod {
+				daemonCallees[bareName] = callees
+			}
+		}
+	}
+	for _, routedHandler := range []string{"applySetting", "readSettings", "attachmentPut"} {
+		if daemonMethodSet[routedHandler] {
+			directHandlers[routedHandler] = true
+		}
+	}
+
+	requestHandlers := map[string]bool{}
+	for fnName := range directHandlers {
+		if strings.HasPrefix(fnName, "project") || fnName == "buildWireProjections" {
+			continue
+		}
+		requestHandlers[fnName] = true
+	}
+	for changed := true; changed; {
+		changed = false
+		for fnName := range requestHandlers {
+			for callee := range daemonCallees[fnName] {
+				if requestHandlers[callee] || !daemonMethodSet[callee] {
+					continue
+				}
+				if strings.HasPrefix(callee, "project") || callee == "buildWireProjections" {
+					continue
+				}
+				callers := daemonCallers[callee]
+				if len(callers) == 0 {
+					continue
+				}
+				allFromRequestLayer := true
+				for caller := range callers {
+					bareCaller := strings.TrimPrefix(caller, "(*Daemon).")
+					if !requestHandlers[bareCaller] && !commandHandlers[bareCaller] {
+						allFromRequestLayer = false
+						break
+					}
+				}
+				if allFromRequestLayer {
+					requestHandlers[callee] = true
+					changed = true
+				}
+			}
+		}
+	}
+
+	var violations []string
+	usedStdio := map[string]bool{}
+	usedGlobal := map[string]bool{}
+	usedMatching := map[string]bool{}
+	usedClientLoopSend := map[string]bool{}
+	usedUnscopedHandler := map[string]bool{}
+	for _, pf := range parsed {
+		slashPath := pf.slashPath
+		isScopeGate := filepath.Base(pf.path) == "command_scope.go"
+		for _, decl := range pf.file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
 			if !ok || fn.Body == nil {
 				continue
@@ -218,7 +331,7 @@ func daemonViolations(dir string) ([]string, error) {
 			key := slashPath + " " + name
 			inProjection := strings.HasPrefix(bareName, "project") || bareName == "buildWireProjections"
 			inWSHub := strings.HasPrefix(name, "(*wsHub).")
-			isRequestHandler := funcTakesParamType(fn, "wsClient") || funcTakesParamType(fn, "net.Conn")
+			isRequestHandler := !isScopeGate && requestHandlers[bareName]
 			var forEachPos token.Pos
 			hasDirectSend := false
 			hasForEachCallbackSend := false
@@ -274,7 +387,7 @@ func daemonViolations(dir string) ([]string, error) {
 					if !inWSHub && isClientSendCall(sel) {
 						hasDirectSend = true
 					}
-					if isRequestHandler && isRawProfileScopedStoreCall(sel) {
+					if isRequestHandler && isRawProfileScopedStoreCall(sel, profileScopedStoreMethods) {
 						if allowedUnscopedHandlerStoreCalls[key] != "" {
 							usedUnscopedHandler[key] = true
 						} else {
@@ -549,8 +662,8 @@ func isClientSendCall(sel *ast.SelectorExpr) bool {
 	return sel.Sel.Name == "sendOutbound" || sel.Sel.Name == "sendToClient" || strings.HasPrefix(sel.Sel.Name, "send")
 }
 
-func isRawProfileScopedStoreCall(sel *ast.SelectorExpr) bool {
-	if !profileScopedStoreMethods[sel.Sel.Name] {
+func isRawProfileScopedStoreCall(sel *ast.SelectorExpr, methods map[string]bool) bool {
+	if !methods[sel.Sel.Name] {
 		return false
 	}
 	owner, ok := sel.X.(*ast.SelectorExpr)

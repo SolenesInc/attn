@@ -70,7 +70,7 @@ func (d *Daemon) seedWatch(msg *seedWatchRequest) (*protocol.SeedWatchResult, er
 		return nil, gardenFailure(verb, err)
 	}
 	sessionID := protocol.TrimID(msg.SourceSessionID)
-	if sessionID == "" || d.store.Get(sessionID) == nil {
+	if sessionID == "" || d.profileStore(seed.ProfileID).GetSession(sessionID) == nil {
 		return nil, gardenFailure(verb, protocol.Refuse(protocol.RefusalInvalidInput, "watching is for a live attn session; pass --session or run it inside one"))
 	}
 	result, err := d.setSeedWatch(sessionID, seed.ID, watching)

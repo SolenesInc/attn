@@ -202,8 +202,9 @@ func (d *Daemon) liveArtifactNamed(session protocol.SessionID, name string) (sto
 	if err != nil {
 		return store.Artifact{}, store.ArtifactOwner{}, err
 	}
+	ps := d.profileStore(d.profileOfSession(session))
 	for _, owner := range owners {
-		a, err := d.store.LiveArtifact(d.profileOfSession(session), owner, name)
+		a, err := ps.LiveArtifact(owner, name)
 		if !errors.Is(err, store.ErrArtifactNotFound) {
 			return a, owner, err
 		}
@@ -258,8 +259,16 @@ func artifactChangedFact(a store.Artifact) store.BusEvent {
 func (d *Daemon) callerArtifact(c command.Caller, named string) (store.Artifact, error) {
 	notFound := command.Refuse(command.CodeNotFound, "no artifact %s among yours", named)
 	if strings.HasPrefix(named, artifactIDPrefix) {
-		a, err := d.store.Artifact(named)
-		if errors.Is(err, store.ErrArtifactNotFound) || err == nil && (!a.WithdrawnAt.IsZero() || c.Profile != "" && a.ProfileID != c.Profile) {
+		profile := c.Profile
+		if profile == "" {
+			caller, err := d.callerProfile(c.Session)
+			if err != nil {
+				return store.Artifact{}, notFound
+			}
+			profile = caller.ID
+		}
+		a, err := d.profileStore(profile).Artifact(named)
+		if errors.Is(err, store.ErrArtifactNotFound) || err == nil && !a.WithdrawnAt.IsZero() {
 			return store.Artifact{}, notFound
 		}
 		return a, err
@@ -280,7 +289,7 @@ func (d *Daemon) runArtifactList(_ context.Context, c command.Caller, _ command.
 		}
 		profile = caller.ID
 	}
-	artifacts, err := d.store.LiveArtifacts(profile)
+	artifacts, err := d.profileStore(profile).LiveArtifacts()
 	if err != nil {
 		return nil, err
 	}
@@ -411,7 +420,7 @@ func (d *Daemon) serveArtifact(w http.ResponseWriter, r *http.Request, id string
 	switch {
 	case r.URL.Path == "/":
 	case r.URL.Path == "/events":
-		d.serveArtifactEvents(w, r, artifact.ID)
+		d.serveArtifactEvents(w, r, artifact.ProfileID, artifact.ID)
 		return
 	default:
 		number, pinned := strings.CutPrefix(r.URL.Path, "/v/")
@@ -447,7 +456,8 @@ func (d *Daemon) serveArtifact(w http.ResponseWriter, r *http.Request, id string
 
 var artifactReceiverFacts = bus.Filter{"garden.seed.*", FactSessionRegistered, FactSessionReregistered, FactSessionClosed, FactSessionUnregistered, FactSessionRenamed, FactSessionTitleChanged, "crew.*"}
 
-func (d *Daemon) serveArtifactEvents(w http.ResponseWriter, r *http.Request, id string) {
+func (d *Daemon) serveArtifactEvents(w http.ResponseWriter, r *http.Request, profileID, id string) {
+	ps := d.profileStore(profileID)
 	changes := make(chan artifactChanged, 8)
 	unsubscribe := d.eventBus.Subscribe(bus.Filter{FactArtifactChanged}, func(ev bus.Event) {
 		if ev.Subject != id {
@@ -473,7 +483,7 @@ func (d *Daemon) serveArtifactEvents(w http.ResponseWriter, r *http.Request, id 
 	flusher := http.NewResponseController(w)
 	var said *artifactReceiverSaid
 	sayReceiver := func() bool {
-		artifact, err := d.store.Artifact(id)
+		artifact, err := ps.Artifact(id)
 		if err != nil || !artifact.WithdrawnAt.IsZero() {
 			return true
 		}
@@ -499,7 +509,7 @@ func (d *Daemon) serveArtifactEvents(w http.ResponseWriter, r *http.Request, id 
 		_, err := fmt.Fprintf(w, "event: %s\ndata: %d\n\n", event, change.Version)
 		return err == nil && flusher.Flush() == nil && !change.Withdrawn
 	}
-	artifact, err := d.store.Artifact(id)
+	artifact, err := ps.Artifact(id)
 	if err != nil {
 		return
 	}

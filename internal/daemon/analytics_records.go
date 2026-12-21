@@ -85,10 +85,13 @@ func (d *Daemon) withAnalyticsCaller(props map[string]any, sessionID protocol.Se
 		return props, ""
 	}
 	props["caller"] = "agent"
-	if session := d.store.Get(sessionID); session != nil {
-		props["harness"] = session.Agent
-	} else if closed := d.store.SessionLedgerEntry(sessionID); closed != nil {
-		props["harness"] = closed.Agent
+	if pid, ok := d.knownSessionProfile(sessionID); ok {
+		ps := d.profileStore(pid)
+		if session := ps.GetSession(sessionID); session != nil {
+			props["harness"] = session.Agent
+		} else if closed := ps.SessionLedgerEntry(sessionID); closed != nil {
+			props["harness"] = closed.Agent
+		}
 	}
 	return props, sessionID
 }

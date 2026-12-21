@@ -139,13 +139,7 @@ func (d *Daemon) attnData(profileID string) map[attnDataKey]json.RawMessage {
 		}
 		out[attnDataKey{slice, key}] = raw
 	}
-	inProfile := func(id string) bool { return id == "" || id == profileID }
-	var mine []*protocol.Session
-	for _, session := range d.store.List("") {
-		if inProfile(session.ProfileID) {
-			mine = append(mine, session)
-		}
-	}
+	mine := d.profileStore(profileID).ListSessions("")
 	sessions := d.sessionsForBroadcast(mine)
 	for _, session := range sessions {
 		put("sessions", string(session.ID), session)
@@ -174,7 +168,7 @@ func (d *Daemon) attnData(profileID string) map[attnDataKey]json.RawMessage {
 }
 
 func (d *Daemon) putDesktopsAndPlacements(profileID string, sessions []protocol.Session, put func(slice, key string, value any)) {
-	_, stored, _, err := d.store.ProfileArrangementSeq(profileID)
+	_, stored, _, err := d.profileStore(profileID).ArrangementSeq()
 	if err != nil {
 		d.logf("Home Gateway: desktops of profile %s: %v", profileID, err)
 		return

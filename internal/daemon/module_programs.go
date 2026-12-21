@@ -795,11 +795,15 @@ func (d *Daemon) notifyProgramParked(child string, snapshot supervise.Snapshot) 
 	d.announceCommitted()
 }
 
-func (d *Daemon) programProcessRoots(roots map[int]*protocol.MachineProcessOwner) {
+func (d *Daemon) programProcessRoots(roots map[int]*protocol.MachineProcessOwner, profileID string, fallback *protocol.MachineProcessOwner) {
 	ps := d.modulePrograms()
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	for key, p := range ps.processes {
+		if profileID != "" && key.profile != profileID {
+			roots[p.cmd.Process.Pid] = fallback
+			continue
+		}
 		roots[p.cmd.Process.Pid] = &protocol.MachineProcessOwner{
 			Kind: protocol.MachineProcessOwnerKindProgram,
 			ID:   protocol.Ptr(key.module + "/" + key.program),

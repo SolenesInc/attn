@@ -32,7 +32,7 @@ func (d *Daemon) launchDesktopResult(scope, action, requestID, kind, id string, 
 	if kind == "automation" && write {
 		d.automationMu.Lock()
 		defer d.automationMu.Unlock()
-		if member, checkErr := d.automationTargetsMember(id); checkErr != nil {
+		if member, checkErr := d.automationTargetsMember(scope, id); checkErr != nil {
 			result.Error = protocol.Ptr(checkErr.Error())
 			return result
 		} else if member {
@@ -84,8 +84,9 @@ func (d *Daemon) launchDesktopResult(scope, action, requestID, kind, id string, 
 		result.Success = true
 		return result
 	}
+	ps := d.profileStore(scope)
 	if scope != "" {
-		if _, readErr := d.profileStore(scope).LaunchDesktopItem(kind, id); profiles.CodeOf(readErr) == profiles.CodeCrossProfile {
+		if _, readErr := ps.LaunchDesktopItem(kind, id); profiles.CodeOf(readErr) == profiles.CodeCrossProfile {
 			result.Error = protocol.Ptr(readErr.Error())
 			return result
 		}
@@ -94,11 +95,7 @@ func (d *Daemon) launchDesktopResult(scope, action, requestID, kind, id string, 
 	var err error
 	if ref != nil {
 		var item store.LaunchDesktopItem
-		if scope != "" {
-			item, err = d.profileStore(scope).LaunchDesktopItem(kind, id)
-		} else {
-			item, err = d.store.LaunchDesktopItem(kind, id)
-		}
+		item, err = ps.LaunchDesktopItem(kind, id)
 		if err == nil {
 			var fromRef store.LaunchDesktopSetting
 			fromRef, err = d.launchDesktopFromRef(item.ProfileID, item.Name, *ref, name)
@@ -112,21 +109,10 @@ func (d *Daemon) launchDesktopResult(scope, action, requestID, kind, id string, 
 		} else {
 			launchFact = busFact(FactAutomationChanged, id)
 		}
-		if scope != "" {
-			err = d.profileStore(scope).SetLaunchDesktop(kind, id, *chosen, launchFact)
-		} else {
-			err = d.store.SetLaunchDesktop(kind, id, *chosen, launchFact)
-		}
+		err = ps.SetLaunchDesktop(kind, id, *chosen, launchFact)
 	}
 	if err == nil {
-		var item store.LaunchDesktopItem
-		var desktops []profiles.Desktop
-		var readErr error
-		if scope != "" {
-			item, desktops, readErr = d.profileStore(scope).LaunchDesktopChoices(kind, id)
-		} else {
-			item, desktops, readErr = d.store.LaunchDesktopChoices(kind, id)
-		}
+		item, desktops, readErr := ps.LaunchDesktopChoices(kind, id)
 		err = readErr
 		if err == nil {
 			items, readErr := d.profileStore(item.ProfileID).LaunchDesktopItems()
@@ -161,12 +147,12 @@ func (d *Daemon) launchDesktopResult(scope, action, requestID, kind, id string, 
 	return result
 }
 
-func (d *Daemon) automationTargetsMember(id string) (bool, error) {
+func (d *Daemon) automationTargetsMember(scope, id string) (bool, error) {
 	definitionID, err := strconv.Atoi(strings.TrimSpace(id))
 	if err != nil {
 		return false, nil
 	}
-	def, err := d.store.GetAutomationDefinition(definitionID)
+	def, err := d.profileStore(scope).GetAutomationDefinition(definitionID)
 	if err != nil || def == nil {
 		return false, err
 	}

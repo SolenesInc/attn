@@ -58,7 +58,7 @@ func (d *Daemon) createCrewMember(profileID, name, agent string, kind protocol.S
 	if err != nil {
 		return crew.Member{}, err
 	}
-	if err := d.store.CreateCrewMember(store.CrewIdentity{Key: key, ProfileID: profileID, Name: name}); err != nil {
+	if err := d.profileStore(profileID).CreateCrewMember(store.CrewIdentity{Key: key, ProfileID: profileID, Name: name}); err != nil {
 		return crew.Member{}, err
 	}
 	if _, err := d.writeCrewMember(*schema, member, docstore.ExpectAbsent, busFact(FactCrewRegistered, key)); err != nil {

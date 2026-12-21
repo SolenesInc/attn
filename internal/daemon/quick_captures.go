@@ -163,16 +163,20 @@ func senderTokenOf(msg any) (string, bool) {
 	return "", false
 }
 
-func (d *Daemon) socketRequestProfile(msg any) (string, error) {
+func (d *Daemon) socketRequestProfile(msg any, callerProfile string) (string, error) {
 	token, authoring := senderTokenOf(msg)
 	if !authoring {
-		return d.requestProfile(msg, "")
+		return d.requestProfile(msg, callerProfile)
 	}
 	sender, err := d.requirePairedSender(token)
 	if err != nil {
 		return "", err
 	}
-	return d.senderProfile(sender, scopeOf(msg).profileID)
+	requested := scopeOf(msg).profileID
+	if requested == "" {
+		requested = callerProfile
+	}
+	return d.senderProfile(sender, requested)
 }
 
 func refusal(err error) (*string, *string) {
@@ -185,8 +189,8 @@ func refusal(err error) (*string, *string) {
 	return protocol.Ptr(err.Error()), nil
 }
 
-func (d *Daemon) handleQuickCapture(conn net.Conn, msg any) {
-	profileID, err := d.socketRequestProfile(msg)
+func (d *Daemon) handleQuickCapture(conn net.Conn, msg any, callerProfile string) {
+	profileID, err := d.socketRequestProfile(msg, callerProfile)
 	var result *protocol.QuickCaptureResult
 	if err == nil {
 		result, err = d.quickCaptureRequest(profileID, msg)
@@ -196,8 +200,8 @@ func (d *Daemon) handleQuickCapture(conn net.Conn, msg any) {
 	_ = json.NewEncoder(conn).Encode(response)
 }
 
-func (d *Daemon) handleAttachment(conn net.Conn, msg any) {
-	profileID, err := d.socketRequestProfile(msg)
+func (d *Daemon) handleAttachment(conn net.Conn, msg any, callerProfile string) {
+	profileID, err := d.socketRequestProfile(msg, callerProfile)
 	var result *protocol.AttachmentResult
 	if err == nil {
 		result, err = d.attachmentRequest(profileID, msg, socketDownloadBytes)

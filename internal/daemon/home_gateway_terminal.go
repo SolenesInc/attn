@@ -71,8 +71,7 @@ func (d *Daemon) homeGatewayTerminalOfProfile(conn *homeGatewayConn, terminal pr
 	if !shown {
 		return false
 	}
-	session := d.store.Get(sessionID)
-	return session != nil && session.ProfileID == conn.phone.ProfileID
+	return d.profileStore(conn.phone.ProfileID).GetSession(sessionID) != nil
 }
 
 func (d *Daemon) homeGatewayAttach(conn *homeGatewayConn, message homegateway.TerminalAttach) {
@@ -194,9 +193,9 @@ func (d *Daemon) homeGatewayInput(conn *homeGatewayConn, id protocol.TerminalID,
 func (d *Daemon) homeGatewaySubmitPrompt(conn *homeGatewayConn, message homegateway.SubmitPrompt) {
 	result := homegateway.SubmitResult{Event: "submit_result", RequestID: message.RequestID}
 	sessionID := protocol.SessionID(message.SessionID)
-	session := d.store.Get(sessionID)
+	session := d.profileStore(conn.phone.ProfileID).GetSession(sessionID)
 	switch {
-	case session == nil || session.ProfileID != conn.phone.ProfileID:
+	case session == nil:
 		result.Message = protocol.Ptr(fmt.Sprintf("session %s is not a session of this pairing's profile", sessionID))
 	case strings.TrimSpace(message.Text) == "":
 		result.Message = protocol.Ptr("there is no text to send")
@@ -226,7 +225,7 @@ func (d *Daemon) runHomeGatewayTerminal(terminal *homeGatewayTerminal, stream pt
 		if terminal.isDetached() {
 			return
 		}
-		if d.homeGatewayTerminalGone(terminal.id) {
+		if d.homeGatewayTerminalGone(terminal.conn.phone.ProfileID, terminal.id) {
 			d.homeGatewayTerminalEnded(terminal)
 			return
 		}
@@ -282,7 +281,7 @@ func (d *Daemon) homeGatewayResumeAwaiting(conn *homeGatewayConn) {
 	conn.terminalsMu.Unlock()
 	for _, terminal := range resuming {
 		d.life.Go("homeGatewayResumeTerminal", func() {
-			if d.homeGatewayTerminalGone(terminal.id) {
+			if d.homeGatewayTerminalGone(terminal.conn.phone.ProfileID, terminal.id) {
 				d.homeGatewayTerminalEnded(terminal)
 				return
 			}
@@ -301,9 +300,9 @@ func (d *Daemon) homeGatewayResumeAwaiting(conn *homeGatewayConn) {
 	}
 }
 
-func (d *Daemon) homeGatewayTerminalGone(id protocol.TerminalID) bool {
+func (d *Daemon) homeGatewayTerminalGone(profileID string, id protocol.TerminalID) bool {
 	session, shown := d.shownIn(id)
-	return !shown || d.store.GetSessionExit(session) != nil
+	return !shown || d.profileStore(profileID).GetSessionExit(session) != nil
 }
 
 func (d *Daemon) homeGatewayTerminalEnded(terminal *homeGatewayTerminal) {

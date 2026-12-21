@@ -11,7 +11,22 @@ import (
 )
 
 type taskChangedPayload struct {
-	Profiles []string `json:"profiles,omitempty"`
+	Profiles     []string `json:"profiles,omitempty"`
+	ProfileOwned bool     `json:"profile_owned,omitempty"`
+}
+
+func isProfileOwnedJob(job *jobs.Job) bool {
+	if job == nil {
+		return false
+	}
+	switch job.Kind {
+	case sessionActivityKind, sessionTitleKind, sessionPullRequestSettleKind:
+		return true
+	case conversationKeepKind:
+		return job.UniqueKey != "" && job.UniqueKey != "all"
+	default:
+		return false
+	}
 }
 
 func (d *Daemon) pullRequestWatchProfiles(prID string) []string {
@@ -56,7 +71,10 @@ func (d *Daemon) jobVisibleToProfile(job *jobs.Job, profileID string) bool {
 		return true
 	}
 	owners := d.jobTargetProfiles(job)
-	return len(owners) == 0 || slices.Contains(owners, profileID)
+	if len(owners) > 0 {
+		return slices.Contains(owners, profileID)
+	}
+	return !isProfileOwnedJob(job)
 }
 
 func taskToProtocol(t *jobs.Job) protocol.Task {
@@ -155,10 +173,12 @@ func (d *Daemon) projectTasksChanged(ev bus.Event) {
 		_ = ev.Decode(&payload)
 	}
 	profiles := payload.Profiles
+	profileOwned := payload.ProfileOwned
 	if len(profiles) == 0 && ev.Subject != "" {
 		if runner := d.jobQueueRef(); runner != nil {
 			if job, err := runner.Get(ev.Subject); err == nil && job != nil {
 				profiles = d.jobTargetProfiles(job)
+				profileOwned = profileOwned || isProfileOwnedJob(job)
 			}
 		}
 	}
@@ -171,6 +191,9 @@ func (d *Daemon) projectTasksChanged(ev bus.Event) {
 				})
 			})
 		}
+		return
+	}
+	if profileOwned {
 		return
 	}
 	d.projectSnapshot(snapshotTasks, func() {

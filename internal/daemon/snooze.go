@@ -35,7 +35,11 @@ func (d *Daemon) handleWakeTurnConn(conn net.Conn, msg *protocol.WakeTurnMessage
 
 func (d *Daemon) authorizeSnooze(callerID, sessionID protocol.SessionID, action string) error {
 	sessionID = protocol.TrimID(sessionID)
-	session := d.store.Get(sessionID)
+	profileID, err := d.store.SessionProfileID(sessionID)
+	var session *protocol.Session
+	if err == nil {
+		session = d.profileStore(profileID).GetSession(sessionID)
+	}
 	if session == nil {
 		return fmt.Errorf("unknown live session %s", sessionID)
 	}
@@ -44,7 +48,8 @@ func (d *Daemon) authorizeSnooze(callerID, sessionID protocol.SessionID, action 
 
 func (d *Daemon) handleSnoozeTurn(msg *protocol.SnoozeTurnMessage) error {
 	sessionID := protocol.TrimID(msg.SessionID)
-	if d.store.Get(sessionID) == nil {
+	profileID, err := d.store.SessionProfileID(sessionID)
+	if err != nil || d.profileStore(profileID).GetSession(sessionID) == nil {
 		return fmt.Errorf("unknown live session %s", sessionID)
 	}
 	until, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(msg.Until))
@@ -66,7 +71,8 @@ func (d *Daemon) handleSnoozeTurn(msg *protocol.SnoozeTurnMessage) error {
 
 func (d *Daemon) handleWakeTurn(msg *protocol.WakeTurnMessage) error {
 	sessionID := protocol.TrimID(msg.SessionID)
-	if d.store.Get(sessionID) == nil {
+	profileID, err := d.store.SessionProfileID(sessionID)
+	if err != nil || d.profileStore(profileID).GetSession(sessionID) == nil {
 		return fmt.Errorf("unknown live session %s", sessionID)
 	}
 

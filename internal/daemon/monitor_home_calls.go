@@ -66,7 +66,11 @@ func (d *Daemon) decoratedSession(sessionID protocol.SessionID) *protocol.Sessio
 	if d.store == nil {
 		return nil
 	}
-	session := d.store.Get(sessionID)
+	pid, err := d.store.SessionProfileID(sessionID)
+	if err != nil {
+		return nil
+	}
+	session := d.profileStore(pid).GetSession(sessionID)
 	if session == nil {
 		return nil
 	}

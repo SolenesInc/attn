@@ -22,8 +22,10 @@ func (d *Daemon) resolveCallerHost(source protocol.SessionID, requested *string)
 		if place, err = d.readMachine(*requested); err != nil {
 			return "", err
 		}
-	} else if session := d.store.Get(source); session != nil {
-		place = d.machineOnWire(session.Host)
+	} else if pid, err := d.store.SessionProfileID(source); err == nil {
+		if session := d.profileStore(pid).GetSession(source); session != nil {
+			place = d.machineOnWire(session.Host)
+		}
 	}
 	if place.IsLocal() {
 		return place.ID(), nil

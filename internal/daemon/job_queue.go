@@ -213,26 +213,51 @@ func (d *Daemon) startJobQueue(home bool) error {
 			d.logf("automation schedule: register tick: %v", err)
 		}
 	}
+	type knownJobOwnership struct {
+		profiles     []string
+		profileOwned bool
+	}
 	var knownJobProfilesMu sync.Mutex
-	knownJobProfiles := map[string][]string{}
+	knownJobProfiles := map[string]knownJobOwnership{}
 	runner.OnChange(func(jobID string) {
 		var profiles []string
+		var profileOwned bool
 		if job, err := runner.Get(jobID); err == nil && job != nil {
+			profileOwned = isProfileOwnedJob(job)
 			profiles = d.jobTargetProfiles(job)
-			if len(profiles) > 0 {
-				knownJobProfilesMu.Lock()
-				knownJobProfiles[jobID] = profiles
-				knownJobProfilesMu.Unlock()
+			knownJobProfilesMu.Lock()
+			if job.State == jobs.StateDone {
+				if cached, ok := knownJobProfiles[jobID]; ok {
+					if len(profiles) == 0 {
+						profiles = cached.profiles
+					}
+					profileOwned = profileOwned || cached.profileOwned
+					delete(knownJobProfiles, jobID)
+				}
+			} else if profileOwned {
+				if len(profiles) == 0 {
+					if cached, ok := knownJobProfiles[jobID]; ok {
+						profiles = cached.profiles
+					}
+				}
+				knownJobProfiles[jobID] = knownJobOwnership{
+					profiles:     profiles,
+					profileOwned: true,
+				}
 			}
+			knownJobProfilesMu.Unlock()
 		} else {
 			knownJobProfilesMu.Lock()
-			profiles = knownJobProfiles[jobID]
-			delete(knownJobProfiles, jobID)
+			if cached, ok := knownJobProfiles[jobID]; ok {
+				profiles = cached.profiles
+				profileOwned = cached.profileOwned
+				delete(knownJobProfiles, jobID)
+			}
 			knownJobProfilesMu.Unlock()
 		}
 		var payload any
-		if len(profiles) > 0 {
-			payload = taskChangedPayload{Profiles: profiles}
+		if len(profiles) > 0 || profileOwned {
+			payload = taskChangedPayload{Profiles: profiles, ProfileOwned: profileOwned}
 		}
 		d.publishFact(FactTaskChanged, jobID, payload)
 	})
@@ -242,6 +267,19 @@ func (d *Daemon) startJobQueue(home bool) error {
 	runner.OnSuccess(d.resolveTaskFailure)
 	if !home && sqlQueue != nil {
 		sqlQueue.OnlyKinds(runner.RegisteredKinds())
+	}
+	if existing, err := runner.List(); err == nil {
+		knownJobProfilesMu.Lock()
+		for _, job := range existing {
+			if job == nil || job.State == jobs.StateDone || !isProfileOwnedJob(job) {
+				continue
+			}
+			knownJobProfiles[job.ID] = knownJobOwnership{
+				profiles:     d.jobTargetProfiles(job),
+				profileOwned: true,
+			}
+		}
+		knownJobProfilesMu.Unlock()
 	}
 	if err := runner.Start(); err != nil {
 		return fmt.Errorf("start background jobs: %w", err)

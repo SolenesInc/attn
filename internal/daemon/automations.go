@@ -16,7 +16,7 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
-func (d *Daemon) automationRun(ctx context.Context, definitionID int, requestID, input string, wait bool) (*store.AutomationRun, error) {
+func (d *Daemon) automationRun(ctx context.Context, scope string, definitionID int, requestID, input string, wait bool) (*store.AutomationRun, error) {
 	if strings.TrimSpace(requestID) == "" {
 		return nil, fmt.Errorf("request_id is required")
 	}
@@ -34,7 +34,7 @@ func (d *Daemon) automationRun(ctx context.Context, definitionID int, requestID,
 		return nil, errDaemonStopping
 	}
 	defer release()
-	def, err := d.store.GetAutomationDefinition(definitionID)
+	def, err := d.profileStore(scope).GetAutomationDefinition(definitionID)
 	if err != nil || def == nil {
 		if err == nil {
 			err = fmt.Errorf("automation %d not found", definitionID)
@@ -78,14 +78,14 @@ func (d *Daemon) automationRun(ctx context.Context, definitionID int, requestID,
 	}
 	pausepoint.At(pausepoint.AutomationRunReserved)
 	if wait {
-		return d.deliverClaimedAutomationRun(ctx, definitionID, run.ID, created)
+		return d.deliverClaimedAutomationRun(ctx, def.ProfileID, definitionID, run.ID, created)
 	}
 	if created && run.State == store.AutomationRunStateFailed {
 		return nil, errors.New(run.LastError)
 	}
 	claimed := run.ID
 	if !d.life.Go("automationRunDelivery", func() {
-		if _, err := d.deliverClaimedAutomationRun(d.life.Context(), definitionID, claimed, created); err != nil {
+		if _, err := d.deliverClaimedAutomationRun(d.life.Context(), def.ProfileID, definitionID, claimed, created); err != nil {
 			d.logf("automation run %s of %d: %v", claimed, definitionID, err)
 		}
 	}) {
@@ -94,10 +94,11 @@ func (d *Daemon) automationRun(ctx context.Context, definitionID int, requestID,
 	return run, nil
 }
 
-func (d *Daemon) deliverClaimedAutomationRun(ctx context.Context, definitionID int, runID string, created bool) (*store.AutomationRun, error) {
+func (d *Daemon) deliverClaimedAutomationRun(ctx context.Context, profileID string, definitionID int, runID string, created bool) (*store.AutomationRun, error) {
 	d.automationMu.Lock()
 	defer d.automationMu.Unlock()
-	run, err := d.store.GetAutomationRun(runID)
+	ps := d.profileStore(profileID)
+	run, err := ps.GetAutomationRun(runID)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +112,7 @@ func (d *Daemon) deliverClaimedAutomationRun(ctx context.Context, definitionID i
 	if err := d.deliverAutomationRun(ctx, run); err != nil {
 		return d.handleAutomationDeliveryError(run, err)
 	}
-	return d.store.GetAutomationRun(run.ID)
+	return ps.GetAutomationRun(run.ID)
 }
 func (d *Daemon) newAutomationRunReservation(snapshot automation.Snapshot) (store.AutomationRunReservation, error) {
 	runID := uuid.NewString()
