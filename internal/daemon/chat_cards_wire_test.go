@@ -167,6 +167,12 @@ func TestModulesCardIsPlacedByAnAgentInItsOwnChatByCommandAndByToolAndAnythingEl
 	if _, err := placeCard(cli, "s1-not-a-chat", "notes/pinned", "", "Nowhere"); err == nil {
 		t.Fatal("chat place from a session that is no chat was not refused")
 	}
+	guide := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{})
+	for _, want := range []string{"`place`: `sidebar`, `tile`, `title-bar` or `chat`", "`attn chat place <module>/<screen> --text <line>`", "`ask`, `seed` and `bot` each name one"} {
+		if !strings.Contains(guide, want) {
+			t.Errorf("the module guide lacks %q", want)
+		}
+	}
 }
 
 func TestModulesCardReadsAsItsTextToAHarnessTheChatSwitchesToAndAfterItsModuleIsGone(t *testing.T) {
