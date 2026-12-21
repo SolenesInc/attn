@@ -2,7 +2,7 @@
 
 A module is a folder of Luau scripts and a `module.toml` that changes what attn
 shows: each screen it declares draws in a place, the sidebar, the title bar or
-a tile, over attn's own data and the module's own data, kept as keyed lists. People pick a sidebar screen
+a tile, over attn's own data and the module's own data, stored as keyed lists. People pick a sidebar screen
 and open screens in tiles; agents write, check, apply and undo modules with
 `attn module`. The built-in Sessions module lists the profile's agents in the
 order attn's own sidebar uses. Behind the experimental `modules_enabled`

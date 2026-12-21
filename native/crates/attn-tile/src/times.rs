@@ -1,4 +1,4 @@
-//! Module code's time for each change to kept data in real use: applying the change, placing the
+//! Module code's time for each change to stored data in real use: applying the change, placing the
 //! items it touched over as many turns as that takes, and building the rows that moved. Times
 //! fall into buckets one percent apart, so a day of changes keeps the same few kilobytes.
 

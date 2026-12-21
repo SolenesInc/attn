@@ -5115,13 +5115,13 @@ model ModuleSourceEvent {
   screens: ModuleScreen[]; // The screens module.toml declares, so an app draws them without reading TOML
 }
 
-// A program as a screen reads it in attn.programs.
+// A program as a screen reads it in store.of("attn")'s programs.
 model ModuleScreenProgram {
   program: string;
   state: ModuleProgramStatus;
 }
 
-// What a screen reads of a program in attn.programs. stopped: the person has not started it, or stopped it; changed:
+// What a screen reads of a program in store.of("attn")'s programs. stopped: the person has not started it, or stopped it; changed:
 // started on files the running version no longer has; crashed: it kept crashing, so attn stopped restarting it;
 // started: the person started it, whether a process of it runs now or not.
 enum ModuleProgramStatus { stopped, changed, crashed, started }

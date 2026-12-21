@@ -743,7 +743,6 @@ func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 		Module: "notes", Path: json.RawMessage(`["notes","k1"]`), Value: `"kept value"`,
 	})
 
-	// Corrupt the running version's manifest on disk (e.g. a retired key from before upgrade).
 	brokenManifest := strings.Replace(notesManifest, "saved = true", "keep = true", 1)
 	runningManifest := filepath.Join(filepath.Dir(notesFolder), ".versions", "notes", "1", "module.toml")
 	if err := os.WriteFile(runningManifest, []byte(brokenManifest), 0o644); err != nil {
@@ -757,7 +756,6 @@ func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 	app, cli = w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
 
-	// Healthy modules reach the app and phone while notes is skipped.
 	awaitModuleSource(app, 0, "sessions", 0)
 	awaitModuleSource(app, 0, "feed", 1)
 	phone := connectPhone(t, w, "phone-broken", profile)
@@ -774,13 +772,11 @@ func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 		t.Fatalf("phone received broken module notes in %v", phoneNames)
 	}
 
-	// module programs lists other modules' programs cleanly.
 	progs := asPerson[protocol.ModuleProgramsResult](t, cli, "module programs", command.ModuleProgramsArgs{}).Programs
 	if len(progs) != 1 || progs[0].Module != "feed" {
 		t.Fatalf("module programs = %+v, want feed's program alone", progs)
 	}
 
-	// module ls reports notes with its problem; show and programs <mod> refuse with it.
 	listed, ok := listedModule(t, cli, "notes")
 	if !ok || !strings.Contains(protocol.Deref(listed.Problem), "keep") {
 		t.Fatalf("module ls notes = %+v (ok=%v), want problem naming keep", listed, ok)
@@ -792,7 +788,6 @@ func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 		t.Fatalf("module programs notes = %s %q, want bad_manifest naming keep", code, msg)
 	}
 
-	// Fixing the folder and applying restores notes with its saved data intact.
 	writeModuleFiles(t, notesFolder, map[string]string{"module.toml": notesManifest})
 	mark := len(app.Log())
 	applied := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "notes"})
@@ -807,7 +802,6 @@ func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 		t.Fatalf("saved data after recovery = %v, want %q", got.Value, "kept value")
 	}
 
-	// Apply a clean version 3, corrupt version 3 on disk, restart, and undo back to version 2.
 	writeModuleFiles(t, notesFolder, map[string]string{
 		"module.toml": strings.Replace(notesManifest, `title = "Notes"`, `title = "Notes 3"`, 1),
 	})
@@ -836,8 +830,6 @@ func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 		t.Fatalf("saved data after undo = %v, want %q", got.Value, "kept value")
 	}
 
-	// Corrupt version 2 on disk while version 3 is healthy and running, then undo back to broken version 2:
-	// moduleVersionChanged must notify desktop clients with ModuleRemovedEvent instead of leaving version 3 live.
 	v2Manifest := filepath.Join(filepath.Dir(notesFolder), ".versions", "notes", "2", "module.toml")
 	if err := os.WriteFile(v2Manifest, []byte(brokenManifest), 0o644); err != nil {
 		t.Fatal(err)
@@ -860,7 +852,6 @@ func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 		return m.Module == "notes"
 	})
 
-	// Remove the failing module cleanly.
 	runModule[protocol.ModuleRemoveResult](t, cli, "module remove", command.ModuleRemoveArgs{Module: "notes"})
 	if _, ok := listedModule(t, cli, "notes"); ok {
 		t.Fatalf("notes still listed after remove")
@@ -875,7 +866,6 @@ func TestModuleApplyIgnoresDotfilesExceptLuaurc(t *testing.T) {
 	newFeedModule(t, w, cli)
 	folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "feed"}).Module.Folder)
 
-	// Start the program, then write .DS_Store and a dot-directory: must not mark changed or restart program.
 	mark := len(app.Log())
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
 	pid := awaitAdapterPID(app, mark)
@@ -898,7 +888,6 @@ func TestModuleApplyIgnoresDotfilesExceptLuaurc(t *testing.T) {
 		t.Fatalf("after dotfiles apply, program = %+v, want still running as pid %d", prog, pid)
 	}
 
-	// .luaurc IS kept in the applied version, while dot-prefixed .luau files stay excluded.
 	writeModuleFiles(t, folder, map[string]string{".luaurc": `{"languageMode":"strict"}`})
 	mark = len(app.Log())
 	applied := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})

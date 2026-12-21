@@ -14,10 +14,7 @@ import (
 
 // FormatPath prints a module data path as a JSON list of text.
 func FormatPath(path []string) string {
-	encoded, err := json.Marshal(path)
-	if err != nil {
-		return fmt.Sprintf("%q", path)
-	}
+	encoded, _ := json.Marshal(path)
 	return string(encoded)
 }
 

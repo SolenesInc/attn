@@ -204,26 +204,9 @@ fn summary(module: &ModuleListing) -> String {
     out
 }
 
-const HEADER: [&str; 5] = ["MODULE", "TITLE", "RUNS", "CHANGED", "FOLDER"];
-const HEADER_WITH_PROBLEM: [&str; 6] = ["MODULE", "TITLE", "RUNS", "CHANGED", "FOLDER", "PROBLEM"];
+const HEADER: [&str; 6] = ["MODULE", "TITLE", "RUNS", "CHANGED", "FOLDER", "PROBLEM"];
 
 fn table(modules: &[ModuleListing]) -> String {
-    if modules.iter().any(|module| module.problem.is_some()) {
-        let rows = modules
-            .iter()
-            .map(|module| {
-                [
-                    module.name.clone(),
-                    module.title.clone().unwrap_or_default(),
-                    runs(module),
-                    if module.changed { "yes" } else { "" }.to_string(),
-                    module.folder.clone().unwrap_or_default(),
-                    module.problem.clone().unwrap_or_default(),
-                ]
-            })
-            .collect();
-        return aligned(HEADER_WITH_PROBLEM, rows);
-    }
     let rows = modules
         .iter()
         .map(|module| {
@@ -233,6 +216,7 @@ fn table(modules: &[ModuleListing]) -> String {
                 runs(module),
                 if module.changed { "yes" } else { "" }.to_string(),
                 module.folder.clone().unwrap_or_default(),
+                module.problem.clone().unwrap_or_default(),
             ]
         })
         .collect();

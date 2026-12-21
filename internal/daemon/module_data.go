@@ -166,25 +166,15 @@ func parseDataPath(raw json.RawMessage) ([]string, error) {
 	if len(trimmed) == 0 || trimmed[0] != '[' {
 		return nil, command.Refuse(modules.CodeBadPath, "the path must be a JSON list of text, such as [\"todo\",\"milk\"]")
 	}
-	var parts []json.RawMessage
-	if err := json.Unmarshal(trimmed, &parts); err != nil {
+	var out []string
+	if err := json.Unmarshal(trimmed, &out); err != nil {
 		return nil, command.Refuse(modules.CodeBadPath, "the path must be a JSON list of text, such as [\"todo\",\"milk\"]")
 	}
-	if len(parts) == 0 {
+	if len(out) == 0 {
 		return nil, command.Refuse(modules.CodeBadPath, "a path starts with one of the module's data names")
 	}
-	out := make([]string, len(parts))
-	for i, part := range parts {
-		p := bytes.TrimSpace(part)
-		if len(p) == 0 || p[0] != '"' {
-			return nil, command.Refuse(modules.CodeBadPath, "path element %d is not text", i+1)
-		}
-		if err := json.Unmarshal(p, &out[i]); err != nil {
-			return nil, command.Refuse(modules.CodeBadPath, "path element %d is not text", i+1)
-		}
-		if out[i] == "" {
-			return nil, command.Refuse(modules.CodeBadPath, "the path %s has an empty key", modules.FormatPath(out))
-		}
+	if slices.Contains(out, "") {
+		return nil, command.Refuse(modules.CodeBadPath, "the path %s has an empty key", modules.FormatPath(out))
 	}
 	return out, nil
 }

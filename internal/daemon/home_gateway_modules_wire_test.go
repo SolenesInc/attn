@@ -10,6 +10,7 @@ import (
 	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
+	mod "github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/testworld"
@@ -36,7 +37,7 @@ func (p *testPhone) keepUntil(data phoneAttnData, done func(phoneAttnData) bool)
 	p.t.Helper()
 	for !done(data) {
 		for _, change := range p.attnChanges() {
-			key := strings.Join(change.Path, ".")
+			key := mod.FormatPath(change.Path)
 			if change.Value == nil {
 				delete(data, key)
 				continue
@@ -49,15 +50,17 @@ func (p *testPhone) keepUntil(data phoneAttnData, done func(phoneAttnData) bool)
 
 func (d phoneAttnData) session(t *testing.T, id string) protocol.Session {
 	t.Helper()
+	key := mod.FormatPath([]string{"attn", "sessions", id})
 	var session protocol.Session
-	if err := json.Unmarshal(d["attn.sessions."+id], &session); err != nil {
-		t.Fatalf("attn.sessions.%s = %s: %v", id, d["attn.sessions."+id], err)
+	if err := json.Unmarshal(d[key], &session); err != nil {
+		t.Fatalf("%s = %s: %v", key, d[key], err)
 	}
 	return session
 }
 
-func (d phoneAttnData) field(t *testing.T, key, field string) any {
+func (d phoneAttnData) field(t *testing.T, path []string, field string) any {
 	t.Helper()
+	key := mod.FormatPath(path)
 	var value map[string]any
 	if err := json.Unmarshal(d[key], &value); err != nil {
 		t.Fatalf("%s = %s: %v", key, d[key], err)
@@ -95,30 +98,30 @@ func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
 
 	data := phoneAttnData{}
 	phone.keepUntil(data, func(d phoneAttnData) bool {
-		return d["attn.sessions.s1"] != nil && d["attn.sessions.s2"] != nil && d["attn.placements.s2"] != nil && d["attn.settings.modules_enabled"] != nil
+		return d[`["attn","sessions","s1"]`] != nil && d[`["attn","sessions","s2"]`] != nil && d[`["attn","placements","s2"]`] != nil && d[`["attn","settings","modules_enabled"]`] != nil
 	})
-	if _, theirs := data["attn.sessions.theirs"]; theirs {
+	if _, theirs := data[`["attn","sessions","theirs"]`]; theirs {
 		t.Fatal("the phone got a session of another profile")
 	}
 	desktop := app.Pane("s1").DesktopID
 	for i, id := range []string{"s1", "s2"} {
 		shown := testworld.AwaitSession(app, id, func(protocol.Session) bool { return true })
 		if got := data.session(t, id); got.ID != shown.ID || got.ProfileID != profile || got.State != shown.State {
-			t.Fatalf("attn.sessions.%s = %+v, want the session the app shows %+v", id, got, shown)
+			t.Fatalf("%s = %+v, want the session the app shows %+v", mod.FormatPath([]string{"attn", "sessions", id}), got, shown)
 		}
-		placement := "attn.placements." + id
+		placement := []string{"attn", "placements", id}
 		if got := data.field(t, placement, "desktop"); got != desktop {
-			t.Fatalf("%s desktop = %v, want %s", placement, got, desktop)
+			t.Fatalf("%s desktop = %v, want %s", mod.FormatPath(placement), got, desktop)
 		}
 		if got := data.field(t, placement, "order"); got != float64(i+1) {
-			t.Fatalf("%s order = %v, want %d", placement, got, i+1)
+			t.Fatalf("%s order = %v, want %d", mod.FormatPath(placement), got, i+1)
 		}
 	}
-	if data["attn.desktops."+desktop] == nil || data.field(t, "attn.machines.local", "reachable") != true {
+	if data[mod.FormatPath([]string{"attn", "desktops", desktop})] == nil || data.field(t, []string{"attn", "machines", "local"}, "reachable") != true {
 		t.Fatalf("attn data %v lacks the sessions' desktop or the local machine", data)
 	}
-	if got := string(data["attn.settings.modules_enabled"]); got != `"true"` {
-		t.Fatalf("attn.settings.modules_enabled = %s, want \"true\"", got)
+	if got := string(data[`["attn","settings","modules_enabled"]`]); got != `"true"` {
+		t.Fatalf(`["attn","settings","modules_enabled"] = %s, want "true"`, got)
 	}
 
 	until := time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano)
@@ -128,19 +131,20 @@ func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	var changed []homegateway.HomeGatewayDataChange
-	for len(changed) == 0 || data["attn.open_asks.s2"] == nil {
+	for len(changed) == 0 || data[`["attn","open_asks","s2"]`] == nil {
 		changed = phone.attnChanges()
 		for _, change := range changed {
-			if strings.Join(change.Path, ".") == "attn.sessions.s1" {
+			key := mod.FormatPath(change.Path)
+			if key == `["attn","sessions","s1"]` {
 				t.Fatalf("an ask for s2 sent s1 again: %+v", changed)
 			}
 			if raw, err := json.Marshal(change.Value); err == nil && change.Value != nil {
-				data[strings.Join(change.Path, ".")] = raw
+				data[key] = raw
 			}
 		}
 	}
-	if got := data.field(t, "attn.open_asks.s2", "open"); got != float64(1) {
-		t.Fatalf("attn.open_asks.s2 open = %v, want 1", got)
+	if got := data.field(t, []string{"attn", "open_asks", "s2"}, "open"); got != float64(1) {
+		t.Fatalf(`["attn","open_asks","s2"] open = %v, want 1`, got)
 	}
 
 	newModuleFolder(t, cli, "board")
@@ -186,9 +190,9 @@ func TestModulesAndValuesLargerThanAFrameReachAPhoneWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := phoneAttnData{}
-	phone.keepUntil(data, func(d phoneAttnData) bool { return d["attn.sessions.long"] != nil })
+	phone.keepUntil(data, func(d phoneAttnData) bool { return d[`["attn","sessions","long"]`] != nil })
 	if got := data.session(t, "long").Label; got != label {
-		t.Fatalf("attn.sessions.long reached the phone with a label of %d bytes, want %d", len(got), len(label))
+		t.Fatalf(`["attn","sessions","long"] reached the phone with a label of %d bytes, want %d`, len(got), len(label))
 	}
 }
 

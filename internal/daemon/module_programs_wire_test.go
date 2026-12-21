@@ -438,10 +438,10 @@ func TestAProgramsPutReachesTheAppAsOneChangeAndSavedDataSurvivesARestart(t *tes
 		}
 	}
 	if got := runModule[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: json.RawMessage(`["inbox","chats"]`)}); fmt.Sprint(got.Value) != "map[12:map[messages:map[880:hi] title:Ada]]" {
-		t.Fatalf("module data get feed inbox/chats = %v, want the chat the person put", got.Value)
+		t.Fatalf(`module data get feed ["inbox","chats"] = %v, want the chat the person put`, got.Value)
 	}
 	if got := runModule[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: json.RawMessage(`["inbox","pid"]`)}); pidOf(app, got.Value) != pid {
-		t.Fatalf("module data get feed inbox/pid = %v, want the program's pid %d", got.Value, pid)
+		t.Fatalf(`module data get feed ["inbox","pid"] = %v, want the program's pid %d`, got.Value, pid)
 	}
 
 	if code, message := docRefusal(put("s1", `["inbox","chats","13"]`, `"x"`)); code != "not_allowed" || !strings.Contains(message, "agent") {
@@ -466,7 +466,7 @@ func TestAProgramsPutReachesTheAppAsOneChangeAndSavedDataSurvivesARestart(t *tes
 		t.Fatalf("after a restart the app received %+v, want the saved notes alone and no inbox, which is not saved", connected.Changes)
 	}
 	if got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: json.RawMessage(`["notes","today"]`)}); got.Value != "call Ada" {
-		t.Fatalf("module data get feed notes/today after a restart = %v, want the saved value", got.Value)
+		t.Fatalf(`module data get feed ["notes","today"] after a restart = %v, want the saved value`, got.Value)
 	}
 	folder := protocol.Deref(asPerson[protocol.ModuleShowResult](t, cli, "module show", command.ModuleShowArgs{Module: "feed"}).Module.Folder)
 	saved, err := os.ReadFile(filepath.Join(filepath.Dir(folder), ".data", "feed", "notes.json"))

@@ -57,7 +57,7 @@ func TestModulesLetAScreenChangeItsModulesDataAsThePerson(t *testing.T) {
 	}
 
 	if done, heard := change([]string{"done", "water"}, map[string]any{"at": "2026-12-20T09:05:00Z"}); !done.Success || done.Result == nil || !done.Result.Changed || fmt.Sprint(heard.Changes[0].Value) != "map[at:2026-12-20T09:05:00Z]" {
-		t.Fatalf("the person completing a task from a screen, where done's by names only the person = %+v (%s), heard %+v; want it changed and sent", done, protocol.Deref(done.Error), heard)
+		t.Fatalf("the person completing a task from a screen, where done's allow names only the person = %+v (%s), heard %+v; want it changed and sent", done, protocol.Deref(done.Error), heard)
 	}
 	if undone, heard := change([]string{"done", "water"}, nil); !undone.Success || undone.Result == nil || !undone.Result.Changed || heard.Changes[0].Value != nil {
 		t.Fatalf("the person removing what a screen put = %+v (%s), heard %+v; want it removed and sent", undone, protocol.Deref(undone.Error), heard)
@@ -66,14 +66,12 @@ func TestModulesLetAScreenChangeItsModulesDataAsThePerson(t *testing.T) {
 		t.Fatalf("a screen writing data its module does not declare = %+v, want refused naming it", refused)
 	}
 
-	// C154: module show returns saved and allow.
 	shown := runModule[protocol.ModuleShowResult](t, cli, "module show", command.ModuleShowArgs{Module: "tasks"})
 	if len(shown.Data) != 2 || shown.Data[0].Name != "done" || !shown.Data[0].Saved || !slices.Equal(shown.Data[0].Allow, []protocol.ModuleCaller{protocol.ModuleCallerPerson}) ||
 		shown.Data[1].Name != "todo" || !shown.Data[1].Saved || !slices.Equal(shown.Data[1].Allow, []protocol.ModuleCaller{protocol.ModuleCallerPerson, protocol.ModuleCallerAgent}) {
 		t.Fatalf("module show tasks data = %+v, want done(saved, person) and todo(saved, person+agent)", shown.Data)
 	}
 
-	// C153: keys starting with '-' and keys containing '.' or '/' work cleanly via JSON path arrays.
 	for _, rawPath := range []string{`["todo","-100123"]`, `["todo","a.b/c"]`} {
 		asPerson[protocol.ModuleDataChangeResult](t, cli, "module data put", command.ModuleDataPutArgs{
 			Module: "tasks", Path: json.RawMessage(rawPath), Value: `{"title":"check"}`,

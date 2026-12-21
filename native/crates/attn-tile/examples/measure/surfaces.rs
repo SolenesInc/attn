@@ -1,5 +1,5 @@
 //! The surface renderer timed: a 4,000-node board drawn by the Rust walk (`ui.surface`) and
-//! by a Luau screen that walks the same kept nodes itself, each change applied and drawn in one
+//! by a Luau screen that walks the same stored nodes itself, each change applied and drawn in one
 //! frame, as the app applies module data on its drawing thread.
 
 use std::rc::Rc;

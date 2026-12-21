@@ -336,7 +336,7 @@ func TestAFrameReachesTheAppAsOneEventAndOpsThatBreakTheTreeAreRefused(t *testin
 	}
 }
 
-func TestAProgramReadsBackItsModulesKeptDataAfterTheHomeRestarts(t *testing.T) {
+func TestAProgramReadsBackItsModulesSavedDataAfterTheHomeRestarts(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
