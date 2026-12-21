@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/victorarias/attn/internal/fakeclaudeapi"
@@ -193,29 +194,63 @@ func recordScenario(name string, f fetched, versionDir, batch string, standIns *
 	if prior, err := committedRecording(sc.Name); err == nil {
 		tripwire = recordedTripwire(prior.Meta.DurationMS)
 	}
+	runOne := func(root string) (runResult, error) {
+		return runReference(runSpec{scenario: sc, scenarioPath: path, fetched: f, versionDir: versionDir, root: root, tripwire: tripwire, standIn: cli, sdkEntrypoint: to.sdkEntrypoint})
+	}
+	rootOf := func(i int) string {
+		return filepath.Join(batch, filepath.FromSlash(sc.Name), fmt.Sprintf("reference-%d", i))
+	}
+	type recordOutcome struct {
+		root   string
+		result runResult
+		err    error
+	}
+	var outcomes [recordRuns]recordOutcome
+	if sc.Has(sdkparity.TagSlow) {
+		var wg sync.WaitGroup
+		for i := range recordRuns {
+			root := rootOf(i)
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				res, err := runOne(root)
+				outcomes[i] = recordOutcome{root: root, result: res, err: err}
+			}()
+		}
+		wg.Wait()
+		for i := range recordRuns {
+			if errors.As(outcomes[i].err, new(interrupted)) {
+				return fmt.Errorf("run %d: %w", i, outcomes[i].err)
+			}
+		}
+	}
 	var first runResult
 	var longest time.Duration
 	for i := range recordRuns {
-		root := filepath.Join(batch, filepath.FromSlash(sc.Name), fmt.Sprintf("reference-%d", i))
-		result, err := runReference(runSpec{scenario: sc, scenarioPath: path, fetched: f, versionDir: versionDir, root: root, tripwire: tripwire, standIn: cli, sdkEntrypoint: to.sdkEntrypoint})
-		if err != nil {
-			return fmt.Errorf("run %d: %w", i, err)
+		o := outcomes[i]
+		if !sc.Has(sdkparity.TagSlow) {
+			root := rootOf(i)
+			res, err := runOne(root)
+			o = recordOutcome{root: root, result: res, err: err}
 		}
-		if len(result.refused) > 0 {
-			return fmt.Errorf("run %d tried to reach %s; see %s", i, strings.Join(result.refused, ", "), filepath.Join(root, "refused-hosts.log"))
+		if o.err != nil {
+			return fmt.Errorf("run %d: %w", i, o.err)
+		}
+		if len(o.result.refused) > 0 {
+			return fmt.Errorf("run %d tried to reach %s; see %s", i, strings.Join(o.result.refused, ", "), filepath.Join(o.root, "refused-hosts.log"))
 		}
 		fmt.Printf("%s: run %d: %d ms, %d stdin lines, %d stdout lines, %d yielded, %d api requests, refused hosts: none (%s)\n",
-			sc.Name, i, result.duration.Milliseconds(), len(result.recording.Lines(sdkparity.DirIn)), len(result.recording.Lines(sdkparity.DirOut)),
-			len(result.recording.Yielded), len(result.recording.API), root)
-		if diffs := sdkparity.CheckYielded(result.recording); len(diffs) > 0 {
+			sc.Name, i, o.result.duration.Milliseconds(), len(o.result.recording.Lines(sdkparity.DirIn)), len(o.result.recording.Lines(sdkparity.DirOut)),
+			len(o.result.recording.Yielded), len(o.result.recording.API), o.root)
+		if diffs := sdkparity.CheckYielded(o.result.recording); len(diffs) > 0 {
 			return fmt.Errorf("run %d yielded what its stdout does not hold: %s", i, diffs[0])
 		}
-		longest = max(longest, result.duration)
+		longest = max(longest, o.result.duration)
 		if i == 0 {
-			first = result
+			first = o.result
 			continue
 		}
-		diffs := sdkparity.Diff(sc.Name, sdkparity.Normalize(first.recording), sdkparity.Normalize(result.recording), sdkparity.Live, stableAcrossRuns())
+		diffs := sdkparity.Diff(sc.Name, sdkparity.Normalize(first.recording), sdkparity.Normalize(o.result.recording), sdkparity.Live, stableAcrossRuns())
 		if len(diffs) > 0 {
 			var text []string
 			for _, d := range diffs {
