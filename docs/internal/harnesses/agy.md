@@ -28,7 +28,8 @@ Runs `agy acp` over stdio (versions are agy's; attn-side config lives in
   call `[1.5.24]`. attn applies it to the call in the run that ended and
   opens no work for it.
 - **Permissions:** request ids are strings (`"1"`), and each request in the
-  probe offered only `allow_once` and `reject_once` `[1.5.24]`.
+  probe offered only `allow_once` and `reject_once`. A shell call's command is
+  in `rawInput.CommandLine` `[1.5.24]`.
 - **Model and sign-in:** `session/new` offers config options of category
   `model` and `thought_level` (`low`, `medium`, `high`, `xhigh`), so a chat
   picks both `[1.5.24]`. `thought_level`

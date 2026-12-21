@@ -494,6 +494,8 @@ func (h *handler) promptEnd(s *step, m acpconn.Message) chatlog.End {
 		end.Outcome = chatlog.Answered
 	case result.StopReason == acpconn.StopCancelled && h.turn.Stopped:
 		end.Outcome = chatlog.Interrupted
+	case result.StopReason == acpconn.StopCancelled && h.turn.Refused:
+		end.Outcome = chatlog.Answered
 	default:
 		end.Outcome, end.Message = chatlog.Failed, "the agent stopped its run: "+result.StopReason
 	}
@@ -739,6 +741,13 @@ func (h *handler) toolCall(s *step, kind string, u *acpconn.ToolCall, at int64) 
 			return nil
 		}
 		call = chatlog.Call{Tool: chatlog.ToolOther, Status: chatlog.CallRunning, Started: at}
+	}
+	if u.Ended() && call.Approval != nil && call.Approval.State == chatlog.ApprovalWaiting {
+		approval.CancelCall(s.Step, id, port{h, s})
+		if s.failed != nil {
+			return s.failed
+		}
+		call = h.calls[u.ToolCallID]
 	}
 	running := call.Status == chatlog.CallRunning
 	mergeCall(&call, u, at)
@@ -1038,6 +1047,9 @@ func (h *handler) observe(e chatlog.Entry) {
 				h.calls[toolCall] = call
 			} else {
 				delete(h.calls, toolCall)
+			}
+			if h.turn.Open && call.Approval != nil && call.Approval.State == chatlog.ApprovalRefused {
+				h.turn.Refused = true
 			}
 		}
 	}

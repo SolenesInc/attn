@@ -8,6 +8,7 @@ import (
 type Turn struct {
 	Open               bool
 	Stopped            bool
+	Refused            bool
 	Cancelled          bool
 	Own                bool
 	Compact            chatlog.CompactTrigger
@@ -121,6 +122,7 @@ func (t *Turn) TakeTurned() bool {
 func (t *Turn) reset() {
 	t.Open = false
 	t.Stopped = false
+	t.Refused = false
 	t.Cancelled = false
 	t.Own = false
 	t.Compact = ""

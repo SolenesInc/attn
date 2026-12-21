@@ -30,8 +30,8 @@ const CodexACPAgentName = "codex-acp"
 const OpenCode = Harness("opencode")
 
 // OpenCodeACPAgentName is the fake opencode: the scripted ACP agent, answering initialize and session/new with the
-// lines of journals/opencode.journal, attn's journal of OpenCode 2.4.5 with no sign-in. No OpenCode turn was recorded,
-// so prompts get the scripted answers.
+// lines of journals/opencode.journal, attn's journal of OpenCode 2.4.5 with no sign-in. Prompts get the scripted answers,
+// except that a rejected ask ends the turn as OpenCode 2.4.5 ended it in the probes on seed s-dp5v3n: askInTurn.
 const OpenCodeACPAgentName = "opencode"
 
 // PiACPAgentName is the fake pi-acp: the scripted ACP agent, answering initialize and session/new with the lines of
@@ -643,6 +643,15 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		if command == "asks" {
 			asked = strings.Split(arg, ";")
 		}
+		if a.name == OpenCodeACPAgentName {
+			if a.askInTurn(session, asked) {
+				a.say(session, "allowed")
+				ended("end_turn")
+			} else {
+				ended("cancelled")
+			}
+			return
+		}
 		answers := make([]chan json.RawMessage, len(asked))
 		for i, one := range asked {
 			answers[i] = a.askPermission(session, strings.TrimSpace(one))
@@ -913,6 +922,66 @@ func authStatus(name string) map[string]any {
 		return map[string]any{"state": "unauthenticated"}
 	}
 	return map[string]any{"state": "authenticated", "accounts": []any{map[string]any{"label": ACPAccount, "active": true}}}
+}
+
+// askInTurn asks for each call as OpenCode does, the next once the one before it is answered, and reports whether every
+// call was allowed. A reject fails every call of the turn at once, also the one it still asks about, and the turn ends
+// only once that ask is answered too.
+func (a *scriptedACP) askInTurn(session string, asked []string) bool {
+	calls := make([]string, len(asked))
+	for i, command := range asked {
+		calls[i] = "shell-" + strconv.Itoa(i) + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+		a.update(session, map[string]any{"sessionUpdate": "tool_call", "toolCallId": calls[i], "name": "shell", "title": strings.TrimSpace(command), "kind": "execute", "status": "in_progress", "rawInput": map[string]any{"command": strings.TrimSpace(command)}})
+	}
+	for i, command := range asked {
+		if a.allowedCall(<-a.askAbout(session, calls[i], strings.TrimSpace(command))) {
+			continue
+		}
+		var next chan json.RawMessage
+		if i+1 < len(asked) {
+			next = a.askAbout(session, calls[i+1], strings.TrimSpace(asked[i+1]))
+		}
+		for j := i; j < len(calls); j++ {
+			said := "Tool execution interrupted"
+			if j == i {
+				said = "The user declined this tool call"
+			}
+			a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": calls[j], "status": "failed", "content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": said}}}})
+		}
+		if next != nil {
+			<-next
+		}
+		return false
+	}
+	for _, call := range calls {
+		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "completed"})
+	}
+	return true
+}
+
+func (a *scriptedACP) allowedCall(answer json.RawMessage) bool {
+	var picked struct {
+		Outcome struct {
+			OptionID string `json:"optionId"`
+		} `json:"outcome"`
+	}
+	_ = json.Unmarshal(answer, &picked)
+	return picked.Outcome.OptionID == "once" || picked.Outcome.OptionID == "always"
+}
+
+func (a *scriptedACP) askAbout(session, call, command string) chan json.RawMessage {
+	a.mu.Lock()
+	a.nextID++
+	ask := json.RawMessage(strconv.Itoa(a.nextID))
+	answer := make(chan json.RawMessage, 1)
+	a.pending[string(ask)] = answer
+	a.mu.Unlock()
+	a.send(map[string]any{"jsonrpc": "2.0", "id": ask, "method": "session/request_permission", "params": map[string]any{"sessionId": session, "toolCall": map[string]any{"toolCallId": call, "name": "shell", "title": command, "kind": "execute", "status": "pending", "rawInput": map[string]any{"command": command}}, "options": []any{
+		map[string]any{"optionId": "once", "name": "Allow once", "kind": "allow_once"},
+		map[string]any{"optionId": "always", "name": "Always allow", "kind": "allow_always"},
+		map[string]any{"optionId": "reject", "name": "Reject", "kind": "reject_once"},
+	}}})
+	return answer
 }
 
 func (a *scriptedACP) askPermission(session, arg string) chan json.RawMessage {

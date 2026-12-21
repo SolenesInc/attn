@@ -403,6 +403,10 @@ type ToolCall struct {
 	Meta       json.RawMessage   `json:"_meta,omitempty"`
 }
 
+func (t ToolCall) Ended() bool {
+	return t.Status != nil && (*t.Status == ToolCompleted || *t.Status == ToolFailed)
+}
+
 func (t ToolCall) BackgroundTask() string {
 	var meta struct {
 		ClaudeCode struct {

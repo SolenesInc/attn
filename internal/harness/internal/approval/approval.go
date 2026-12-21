@@ -101,11 +101,23 @@ func Answer(st *chat.Step, port Port) {
 
 func Cancel(st *chat.Step, port Port) {
 	for _, h := range st.Holds() {
-		if h.Answer.Choice == "" {
-			h.Answer = chatlog.Answer{Call: h.Call, Choice: chatlog.ChoiceCancelled}
-		}
-		answer(st, port, h)
+		cancel(st, port, h)
 	}
+}
+
+func CancelCall(st *chat.Step, call string, port Port) {
+	for _, h := range st.Holds() {
+		if h.Call == call {
+			cancel(st, port, h)
+		}
+	}
+}
+
+func cancel(st *chat.Step, port Port, h chatlog.Hold) {
+	if h.Answer.Choice == "" {
+		h.Answer = chatlog.Answer{Call: h.Call, Choice: chatlog.ChoiceCancelled}
+	}
+	answer(st, port, h)
 }
 
 func answer(st *chat.Step, port Port, h chatlog.Hold) {

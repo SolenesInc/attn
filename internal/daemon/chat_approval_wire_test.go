@@ -224,6 +224,39 @@ func TestRefusingAHeldCallTellsTheAgentWhoRefusedItAndTheirWords(t *testing.T) {
 	}
 }
 
+// OpenCode ends its turn on a refusal and fails the turn's other calls, one of which it may still be asking about.
+func TestARefusalInAChatWhoseAgentStopsItsTurnForItReadsOnToTheRefusalsWordsWithNoFailedRun(t *testing.T) {
+	w := newWorld(t, fakeagent.OpenCode)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.OpenCode, "hello")
+	idleRows(t, app, session, 0)
+	screen := watchChat(t, app, session, "screen-"+session, nil)
+	w.DropACPReads(acpPrompt)
+	refusal := person() + " refused this call and wrote: use make clean. Do not try it again another way. If it is still needed, ask " + person() + " first."
+
+	for _, asked := range []struct {
+		ask, refuse, calls string
+	}{
+		{"ask rm -rf build", "rm -rf build", "call: "},
+		{"asks touch a; touch b", "touch a", "work: "},
+	} {
+		mark := sendToChat(t, app, session, asked.ask, asked.ask)
+		w.AwaitACPRead(acpPrompt)
+		call := screen.awaitRow(func(r chatRow) bool {
+			return r.Subject == asked.refuse && r.Approval != nil && r.Approval.State == "waiting"
+		})
+		requireTalked(t, "refuse", approve(t, app, session, call.ID, "refuse-"+asked.ask, "refuse", "use make clean"))
+		if got := w.AwaitACPRead(acpPrompt).Text; got != refusal {
+			t.Fatalf("after a refusal of %q the agent read %q, want %q", asked.ask, got, refusal)
+		}
+		rows := turnRows(t, app, session, mark)
+		began := slices.IndexFunc(rows, func(r chatRow) bool { return r.Text == asked.ask })
+		if got, want := rowTexts(rows[began+1:]), []string{asked.calls, "user: " + refusal, "assistant: you said: " + refusal}; !slices.Equal(got, want) {
+			t.Fatalf("after a refusal of %q the chat shows %q, want %q", asked.ask, got, want)
+		}
+	}
+}
+
 func TestStoppingAChatAnswersItsHeldRequestAsCancelled(t *testing.T) {
 	for _, fake := range approvalFakes() {
 		t.Run(fake.name, func(t *testing.T) {

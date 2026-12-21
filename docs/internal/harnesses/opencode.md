@@ -135,8 +135,8 @@ behind `opencode_terminal_enabled`. Rules for adding claims:
 ## Chat
 
 Runs `opencode acp` over stdio (versions are OpenCode's; attn-side config
-lives in `internal/harness/internal/chatdef/chatdef.go`). Live turn measured: no
-(no test account sign-in).
+lives in `internal/harness/internal/chatdef/chatdef.go`). Live turn measured:
+refusals only, on a free model (no test account sign-in).
 
 - **Tools, and instructions in the first prompt:** `initialize` states
   `mcpCapabilities.http`, no `systemPrompt`, and `_meta.steering`
@@ -145,6 +145,15 @@ lives in `internal/harness/internal/chatdef/chatdef.go`). Live turn measured: no
   a session call, so attn puts them in front of the first prompt each of its
   sessions takes: a new chat's, and the first after a start-over. A resumed
   session took them already. Whether OpenCode follows them was not measured.
+- **A refusal ends the turn:** by design, `reject_once` is the user stopping
+  the turn (`packages/core/src/session/runner/step.ts`). OpenCode fails the
+  call, "The user declined this tool call", and answers the prompt
+  `cancelled`. The answer to a request has no field for words, so attn ends
+  the run without a failure and sends the words as the next prompt. OpenCode
+  asks about parallel calls one at a time. A reject fails them all, but in 3 of 3
+  probes OpenCode still sent the next request and held the prompt open until it
+  was answered, so attn answers a request whose call has ended as cancelled.
+  `[2.4.5]` (source, and probes on `s-dp5v3n`).
 - **Compaction:** attn declares `clientCapabilities.session.compaction`.
   OpenCode then sends `compaction_update` `in_progress`, a stream of
   `compaction_summary_chunk`, and `completed` with the summary. No

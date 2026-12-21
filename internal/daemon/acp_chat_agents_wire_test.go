@@ -34,6 +34,10 @@ func TestAnAgyChatStoppedWhileItsCommandRunsTakesTheNextWords(t *testing.T) {
 
 	screen := watchChat(t, app, session, "screen-"+session, nil)
 	mark := sendToChat(t, app, session, "words-1", "List the files in this folder.")
+	asking := screen.awaitRow(func(r chatRow) bool { return r.Approval != nil && r.Approval.State == "waiting" })
+	if asking.Approval.Command != "ls -la /tmp/agyc25-scratch" || asking.Summary != "" {
+		t.Fatalf("the call agy asks about shows the command %q under %q, want agy's command as the card's command", asking.Approval.Command, asking.Summary)
+	}
 	allowTheWaitingCall(t, app, screen, session)
 	rows := turnRows(t, app, session, mark)
 	if call := rows[len(rows)-2]; call.Tag != "call" || call.Status != "done" || !strings.Contains(rows[len(rows)-1].Text, "a.txt") {
