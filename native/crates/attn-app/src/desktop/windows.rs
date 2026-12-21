@@ -198,6 +198,7 @@ fn clear_ephemeral_window_state(state: &mut State, tx: &mut Tx) {
     state.window.profile_switcher = Default::default();
     state.pictures.clear_overlays();
     state.readings.finds.clear();
+    crate::module::commands::clear(state);
 }
 
 fn park_tile_window(state: &mut State, tx: &mut Tx) {
@@ -516,6 +517,7 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
     crate::garden::overlay(state, &t, &mut layers);
     crate::settings::route_overlay(state, &t, cx.env().scale, &mut layers);
     crate::chat::overlays(state, &t, &mut layers);
+    layers.extend(crate::module::confirmation(state, &t));
     if super::shows_mark_card(state) {
         layers.extend(super::header_popover(state, &t));
     }

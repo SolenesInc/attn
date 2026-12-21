@@ -1,13 +1,18 @@
+use std::collections::HashSet;
+
 use attn_client::{REFRESH_PRS_ID, TileKey, pr_action_id};
 use attn_protocol::{
     ApprovePRMessage, BotNewMessage, BotSetMessage, CancelCountdownMessage, ChatModelMessage,
-    CommandOutcomeEvent, CrewCloseMessage, CrewStartMessage, RefreshPRsMessage,
+    CommandOutcomeEvent, CrewCloseMessage, CrewStartMessage, PR, RefreshPRsMessage,
     ReloadSessionMessage, RenameSessionMessage, Session, SessionPushBellClearMessage,
     SessionPushBellSetMessage, SetSessionPriorityMessage, SetSettingMessage, SettleTurnMessage,
     SnoozeTurnMessage, UnregisterMessage, WaitSessionMessage, WakeTurnMessage,
 };
 use attn_tile::{Data, Outcome};
-use rune::Tx;
+use attn_ui::blocks::Actions;
+use attn_ui::system::{Button, Look};
+use attn_ui::{Dialog, Tokens};
+use rune::{El, Tx};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -21,34 +26,92 @@ pub(super) fn is_attns(command: &str) -> bool {
     command.contains('.')
 }
 
-/// The actions a screen runs on one agent, named by `args.id`.
-const ON_AN_AGENT: [&str; 13] = [
-    "agent.open",
-    "chat.model",
-    "session.settle",
-    "session.snooze",
-    "session.unsnooze",
-    "session.priority",
-    "session.rename",
-    "session.reload",
-    "session.close",
-    "session.cancelCountdown",
-    "session.wait",
-    "session.phoneNotifications",
-    "desktop.moveTo",
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Target {
+    Agent,
+    Member,
+    Bot,
+    PullRequest,
+    Desktop,
+    Link,
+    WhatsNew,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Confirm {
+    None,
+    UnlessBuiltIn,
+}
+
+struct CommandSpec {
+    name: &'static str,
+    target: Target,
+    confirm: Confirm,
+}
+
+const fn cmd(name: &'static str, target: Target) -> CommandSpec {
+    CommandSpec {
+        name,
+        target,
+        confirm: Confirm::None,
+    }
+}
+
+const COMMANDS: &[CommandSpec] = &[
+    cmd("pr.refresh", Target::PullRequest),
+    cmd("pr.open", Target::PullRequest),
+    cmd("pr.newSession", Target::PullRequest),
+    cmd("pr.chooseHarness", Target::PullRequest),
+    CommandSpec {
+        name: "pr.approve",
+        target: Target::PullRequest,
+        confirm: Confirm::UnlessBuiltIn,
+    },
+    cmd("pr.merge", Target::PullRequest),
+    cmd("pr.mute", Target::PullRequest),
+    cmd("pr.muteAuthor", Target::PullRequest),
+    cmd("pr.muteRepo", Target::PullRequest),
+    cmd("desktop.goTo", Target::Desktop),
+    cmd("link.open", Target::Link),
+    cmd("whatsNew.dismiss", Target::WhatsNew),
+    cmd("agent.open", Target::Agent),
+    cmd("chat.model", Target::Agent),
+    cmd("session.settle", Target::Agent),
+    cmd("session.snooze", Target::Agent),
+    cmd("session.unsnooze", Target::Agent),
+    cmd("session.priority", Target::Agent),
+    cmd("session.rename", Target::Agent),
+    cmd("session.reload", Target::Agent),
+    cmd("session.close", Target::Agent),
+    cmd("session.cancelCountdown", Target::Agent),
+    cmd("session.wait", Target::Agent),
+    cmd("session.phoneNotifications", Target::Agent),
+    cmd("desktop.moveTo", Target::Agent),
+    cmd("crew.start", Target::Member),
+    cmd("crew.close", Target::Member),
+    cmd("crew.details", Target::Member),
+    cmd("bot.new", Target::Bot),
+    cmd("bot.set", Target::Bot),
+    cmd("bot.remove", Target::Bot),
+    cmd("bot.page", Target::Bot),
 ];
 
-/// The actions a screen runs on one crew member, named by `args.member`.
-const ON_A_MEMBER: [&str; 3] = ["crew.start", "crew.close", "crew.details"];
-
-/// The actions a screen runs on bots.
-const ON_BOTS: [&str; 4] = ["bot.new", "bot.set", "bot.remove", "bot.page"];
-
-const DESKTOP_GO_TO: &str = "desktop.goTo";
-
 const LINK_OPEN: &str = "link.open";
-const WHATS_NEW_DISMISS: &str = "whatsNew.dismiss";
-const PR_PREFIX: &str = "pr.";
+const CANCELLED: &str = "Cancelled";
+
+struct Prompt {
+    title: String,
+    lead: String,
+    yes: &'static str,
+}
+
+pub(crate) struct Confirming {
+    tile: TileKey,
+    spec: &'static CommandSpec,
+    args: Data,
+    prompt: Prompt,
+    outcome: Outcome,
+}
 
 /// The actions without a target a screen runs as their keys would: those attn's built-in screens offer.
 const AS_KEYS: [Action; 13] = [
@@ -99,67 +162,222 @@ pub(super) fn run(
     outcome: Outcome,
     tx: &mut Tx,
 ) {
-    let args = Args(args);
-    let id = args.text("id");
-    if command.starts_with(PR_PREFIX) {
-        return on_pull_request(state, tile, command, &args, outcome, tx);
-    }
-    if command == DESKTOP_GO_TO {
-        let Some(id) = id else {
-            return outcome.refused(format!(
-                "attn.run(\"{command}\") needs id, the desktop's id"
-            ));
-        };
-        return match super::show_desktop(state, &id, tx) {
-            Ok(()) => outcome.ok(),
-            Err(why) => outcome.refused(why),
-        };
-    }
-    if command == LINK_OPEN {
-        return match open_link(state, &args, tx) {
-            Ok(()) => outcome.ok(),
-            Err(why) => outcome.refused(why),
-        };
-    }
-    if command == WHATS_NEW_DISMISS {
-        let request_id = state.next_request_id();
-        let ran = at_home(
-            request_id.clone(),
-            SetSettingMessage {
-                request_id: Some(request_id),
-                key: "whats_new.dismissed".to_owned(),
-                value: attn_protocol::go_values::WHATS_NEW_RELEASE.to_owned(),
-                ..SetSettingMessage::new()
-            },
-        );
-        return ask_home(state, ran, outcome, tx);
-    }
-    if ON_AN_AGENT.contains(&command) {
-        let Some(id) = id else {
-            return outcome.refused(format!("attn.run(\"{command}\") needs id, the agent's id"));
-        };
-        let ran =
-            agent(state, &id).and_then(|session| on_agent(state, command, &session, &args, tx));
-        return ask_home(state, ran, outcome, tx);
-    }
-    if ON_A_MEMBER.contains(&command) {
-        let Some(member) = args.text("member") else {
-            return outcome.refused(format!(
-                "attn.run(\"{command}\") needs member, the crew member's id"
-            ));
-        };
-        let ran = on_member(state, command, &member, tx);
-        return ask_home(state, ran, outcome, tx);
-    }
-    if ON_BOTS.contains(&command) {
-        let ran = on_bot(state, command, &args, tx);
-        return ask_home(state, ran, outcome, tx);
+    if let Some(spec) = COMMANDS.iter().find(|c| c.name == command) {
+        if spec.confirm == Confirm::UnlessBuiltIn && !super::is_shipped_builtin(&state.facts, tile)
+        {
+            return ask_confirm(state, tile, spec, args, outcome);
+        }
+        return execute(state, tile, spec, args, outcome, tx);
     }
     match (AS_KEYS.iter()).find(|action| action.id() == command) {
         Some(action) if crate::dispatch(state, action.clone(), tx) => outcome.ok(),
         Some(_) => outcome.refused(format!("attn cannot run {command} here")),
         None => outcome.refused(format!("a screen cannot run {command}")),
     }
+}
+
+fn execute(
+    state: &mut State,
+    tile: &TileKey,
+    spec: &CommandSpec,
+    args: &Data,
+    outcome: Outcome,
+    tx: &mut Tx,
+) {
+    let command = spec.name;
+    let args = Args(args);
+    match spec.target {
+        Target::PullRequest => on_pull_request(state, tile, command, &args, outcome, tx),
+        Target::Desktop => {
+            let Some(id) = args.text("id") else {
+                return outcome.refused(format!(
+                    "attn.run(\"{command}\") needs id, the desktop's id"
+                ));
+            };
+            match super::show_desktop(state, &id, tx) {
+                Ok(()) => outcome.ok(),
+                Err(why) => outcome.refused(why),
+            }
+        }
+        Target::Link => match open_link(state, &args, tx) {
+            Ok(()) => outcome.ok(),
+            Err(why) => outcome.refused(why),
+        },
+        Target::WhatsNew => {
+            let request_id = state.next_request_id();
+            let ran = at_home(
+                request_id.clone(),
+                SetSettingMessage {
+                    request_id: Some(request_id),
+                    key: "whats_new.dismissed".to_owned(),
+                    value: attn_protocol::go_values::WHATS_NEW_RELEASE.to_owned(),
+                    ..SetSettingMessage::new()
+                },
+            );
+            ask_home(state, ran, outcome, tx);
+        }
+        Target::Agent => {
+            let Some(id) = args.text("id") else {
+                return outcome
+                    .refused(format!("attn.run(\"{command}\") needs id, the agent's id"));
+            };
+            let ran =
+                agent(state, &id).and_then(|session| on_agent(state, command, &session, &args, tx));
+            ask_home(state, ran, outcome, tx);
+        }
+        Target::Member => {
+            let Some(member) = args.text("member") else {
+                return outcome.refused(format!(
+                    "attn.run(\"{command}\") needs member, the crew member's id"
+                ));
+            };
+            let ran = on_member(state, command, &member, tx);
+            ask_home(state, ran, outcome, tx);
+        }
+        Target::Bot => {
+            let ran = on_bot(state, command, &args, tx);
+            ask_home(state, ran, outcome, tx);
+        }
+    }
+}
+
+fn ask_confirm(
+    state: &mut State,
+    tile: &TileKey,
+    spec: &'static CommandSpec,
+    args: &Data,
+    outcome: Outcome,
+) {
+    let prompt = match prompt_for(state, spec.name, &Args(args)) {
+        Ok(prompt) => prompt,
+        Err(why) => return outcome.refused(why),
+    };
+    if let Some(previous) = state.module_confirm.take() {
+        previous.outcome.refused(CANCELLED);
+    }
+    state.module_confirm = Some(Confirming {
+        tile: tile.clone(),
+        spec,
+        args: args.clone(),
+        prompt,
+        outcome,
+    });
+}
+
+fn prompt_for(state: &State, command: &str, args: &Args) -> Result<Prompt, String> {
+    match command {
+        "pr.approve" => {
+            let Some(id) = args.text("id") else {
+                return Err(format!(
+                    "attn.run(\"{command}\") needs id, the pull request's id"
+                ));
+            };
+            let pr = find_pr(state, &id)?;
+            Ok(approve_pr_prompt(&pr))
+        }
+        _ => Err(format!("a screen cannot confirm {command}")),
+    }
+}
+
+fn approve_pr_prompt(pr: &PR) -> Prompt {
+    let title = pr.title.trim();
+    let target = if title.is_empty() {
+        format!("the pull request in {}", pr.repo)
+    } else {
+        format!("“{title}” in {}", pr.repo)
+    };
+    let host = pr.host.trim();
+    let where_shown = if host.is_empty() || host.eq_ignore_ascii_case("github.com") {
+        "GitHub".to_owned()
+    } else {
+        format!("GitHub ({})", host.to_lowercase())
+    };
+    Prompt {
+        title: format!("Approve PR #{}?", pr.number),
+        lead: format!("This will approve {target}. Your approval will show on {where_shown}."),
+        yes: "Approve",
+    }
+}
+
+fn focus_back(tile: &TileKey, tx: &mut Tx) {
+    if tile.desktop != super::SIDEBAR && tile.desktop != super::TITLE_BAR {
+        tx.focus(format!("tile.{}.render", tile.tile), true);
+    }
+}
+
+fn confirm(state: &mut State, tx: &mut Tx) {
+    let Some(Confirming {
+        tile,
+        spec,
+        args,
+        outcome,
+        ..
+    }) = state.module_confirm.take()
+    else {
+        return;
+    };
+    focus_back(&tile, tx);
+    execute(state, &tile, spec, &args, outcome, tx);
+}
+
+fn cancel(state: &mut State, tx: &mut Tx) {
+    let Some(Confirming { tile, outcome, .. }) = state.module_confirm.take() else {
+        return;
+    };
+    focus_back(&tile, tx);
+    outcome.refused(CANCELLED);
+}
+
+pub(crate) fn clear(state: &mut State) {
+    if let Some(confirming) = state.module_confirm.take() {
+        confirming.outcome.refused(CANCELLED);
+    }
+}
+
+pub(crate) fn keep_only(state: &mut State, kept: &HashSet<TileKey>) {
+    if state
+        .module_confirm
+        .as_ref()
+        .is_some_and(|c| !kept.contains(&c.tile))
+    {
+        clear(state);
+    }
+}
+
+pub(crate) fn is_confirming(state: &State) -> bool {
+    state.module_confirm.is_some()
+}
+
+pub(crate) fn confirmation(state: &State, t: &Tokens) -> Vec<El> {
+    let Some(Confirming { prompt, .. }) = &state.module_confirm else {
+        return Vec::new();
+    };
+    let mut layer = Vec::new();
+    Dialog::new("module.confirm", prompt.title.clone())
+        .lead(prompt.lead.clone())
+        .on_close_tx(cancel)
+        .actions(
+            Actions::new("module.confirm.actions")
+                .then_end()
+                .push(
+                    El::from(
+                        Button::new("Cancel")
+                            .on_press_tx(cancel)
+                            .build(t)
+                            .key("module.confirm.cancel"),
+                    )
+                    .autofocus(),
+                )
+                .push(
+                    Button::new(prompt.yes)
+                        .look(Look::Primary)
+                        .on_press_tx(confirm)
+                        .build(t)
+                        .key("module.confirm.confirm"),
+                ),
+        )
+        .build(t, &mut layer);
+    layer
 }
 
 /// Opens `args.url`, an http or https address: in attn's browser tile with `args.where` tile, in
@@ -200,6 +418,17 @@ fn at_home(request_id: String, message: impl Serialize) -> Result<Ran, String> {
     })
 }
 
+fn find_pr(state: &State, id: &str) -> Result<PR, String> {
+    state
+        .facts
+        .pull_requests
+        .prs
+        .iter()
+        .find(|pr| pr.id == id)
+        .cloned()
+        .ok_or_else(|| format!("No pull request {id}"))
+}
+
 fn on_pull_request(
     state: &mut State,
     tile: &TileKey,
@@ -212,16 +441,6 @@ fn on_pull_request(
         args.text("anchor")
             .map(|key| attn_tile::part_key(&tile.tile, &key))
             .unwrap_or_else(|| format!("tile.{}", tile.tile))
-    };
-    let find_pr = |state: &State, id: &str| {
-        state
-            .facts
-            .pull_requests
-            .prs
-            .iter()
-            .find(|pr| pr.id == id)
-            .cloned()
-            .ok_or_else(|| format!("No pull request {id}"))
     };
     match command {
         "pr.refresh" => {

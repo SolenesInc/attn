@@ -367,7 +367,11 @@ func moduleSourceEvent(profile string, source modules.Source) protocol.ModuleSou
 	for _, screen := range source.Manifest.Screens {
 		screens = append(screens, moduleScreen(screen))
 	}
-	return protocol.ModuleSourceEvent{Event: protocol.EventModuleSource, ProfileID: profile, Module: source.Name, Title: source.Manifest.Title, Version: source.Version, Files: files, Screens: screens}
+	var builtIn *bool
+	if source.Version == 0 && source.Plugin == "" && modules.BuiltIn(source.Name) {
+		builtIn = protocol.Ptr(true)
+	}
+	return protocol.ModuleSourceEvent{Event: protocol.EventModuleSource, ProfileID: profile, Module: source.Name, Title: source.Manifest.Title, Version: source.Version, BuiltIn: builtIn, Files: files, Screens: screens}
 }
 
 func (d *Daemon) sendModuleSources(client *wsClient) {

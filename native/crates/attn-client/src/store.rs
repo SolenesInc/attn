@@ -269,6 +269,7 @@ impl SessionRevisions {
 pub struct ModuleSource {
     pub title: String,
     pub version: i64,
+    pub built_in: bool,
     pub files: Arc<BTreeMap<String, String>>,
     pub screens: Vec<ModuleScreen>,
 }
@@ -1381,11 +1382,14 @@ impl Store {
             let source = ModuleSource {
                 title: event.title,
                 version: event.version,
+                built_in: event.built_in == Some(true) && event.version == 0,
                 files: Arc::new(event.files),
                 screens: event.screens,
             };
             let same = |had: &Arc<ModuleSource>| {
-                had.version == source.version && had.files == source.files
+                had.version == source.version
+                    && had.built_in == source.built_in
+                    && had.files == source.files
             };
             if facts.modules.get(&event.module).is_some_and(same) {
                 return Slices::NONE;

@@ -34,6 +34,7 @@ pub(crate) fn escape_order(drawn: El, place: TileKey, leave_tile: bool) -> El {
     )
 }
 pub(crate) mod commands;
+pub(crate) use commands::{confirmation, is_confirming};
 mod pastes;
 use crate::sidebar::{actions, snooze};
 pub(crate) use pastes::{Pastes, pasted};
@@ -1203,6 +1204,12 @@ fn module_of(facts: &Facts, key: &TileKey) -> Option<String> {
     }
     let (_, params) = module_tiles(facts).find(|(tile, _)| tile == key)?;
     tile_screen(facts, params).ok().map(|screen| screen.module)
+}
+
+fn is_shipped_builtin(facts: &Facts, key: &TileKey) -> bool {
+    module_of(facts, key)
+        .and_then(|name| facts.modules.get(&name))
+        .is_some_and(|source| source.built_in && source.version == 0)
 }
 
 /// Shows the screen `args.screen` of the module `args.module`, or of the screen's own module, in a

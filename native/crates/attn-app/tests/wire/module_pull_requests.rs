@@ -20,6 +20,7 @@ fn pull_requests_module() -> ModuleSourceEvent {
         title: "Pull requests".into(),
         profile_id: "work".into(),
         version: 0,
+        built_in: Some(true),
         files: BTreeMap::from([(
             "pull-requests.luau".to_owned(),
             PULL_REQUESTS_LUAU.to_owned(),
@@ -457,5 +458,264 @@ fn concurrent_pr_refresh_from_shortcut_and_module_tile_delivers_every_outcome() 
     assert!(
         !after_double.contains("attn did not answer"),
         "pressing r twice before GitHub answers must deliver both outcomes: {after_double}"
+    );
+}
+
+#[test]
+fn pr_approve_runs_directly_from_shipped_builtin_and_asks_confirmation_from_edited_or_plugin_screens()
+ {
+    let mut world = open_prs(vec![pr(
+        "pr-mine",
+        "acme/web",
+        42,
+        "Ship home modules",
+        "me",
+        "author",
+    )]);
+    world.daemon.on("approve_pr", |req| {
+        attn_testkit::message(attn_protocol::PRActionResultMessage {
+            action: "approve".into(),
+            id: req["id"].as_str().unwrap_or("").into(),
+            success: true,
+            ..attn_protocol::PRActionResultMessage::new()
+        })
+    });
+
+    press_key(&mut world, "j");
+    press_key(&mut world, "a");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("module.confirm-dialog"))
+            .is_none(),
+        "shipped unchanged built-in must approve with one press and no confirmation dialog"
+    );
+    assert_eq!(world.daemon.sent_of("approve_pr").len(), 1);
+
+    let mut edited = pull_requests_module();
+    edited.version = 1;
+    edited.built_in = None;
+    world.daemon.emit(edited);
+    world.settle();
+
+    press_key(&mut world, "j");
+    press_key(&mut world, "a");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("module.confirm-dialog"))
+            .is_some(),
+        "edited copy of pull-requests must ask attn's confirmation before approving"
+    );
+    assert_eq!(
+        world.daemon.sent_of("approve_pr").len(),
+        1,
+        "approve_pr must not be sent before the user confirms"
+    );
+    let dialog_words = super::drawn_words(&world, "module.confirm-dialog").unwrap_or_default();
+    assert!(
+        dialog_words.contains("Approve PR #42?")
+            && dialog_words.contains(
+                "This will approve “Ship home modules” in acme/web. Your approval will show on GitHub."
+            ),
+        "confirmation dialog must name the PR, its repo, and GitHub visibility: {dialog_words}"
+    );
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key),
+        Some("module.confirm.cancel".to_owned()),
+        "Cancel must be autofocused so stray Enter/Space cannot approve unexpectedly"
+    );
+
+    super::keys::press(&mut world, &attn_app::Action::UiActionMenu);
+    world.settle();
+    assert!(
+        world.screen().find(Target::key("palette.dialog")).is_none()
+            && world
+                .screen()
+                .find(Target::key("module.confirm-dialog"))
+                .is_some(),
+        "bound app shortcuts must not fire behind the confirmation dialog"
+    );
+
+    world.gesture(|app| app.click(Target::key("module.confirm.cancel")));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("module.confirm-dialog"))
+            .is_none(),
+        "clicking Cancel must close the confirmation dialog"
+    );
+    assert_eq!(
+        world.daemon.sent_of("approve_pr").len(),
+        1,
+        "cancelling must not send approve_pr"
+    );
+    let after_cancel = super::drawn_words(&world, "tile.tile-prs").unwrap_or_default();
+    assert!(
+        after_cancel.contains("Cancelled"),
+        "cancelling must answer the screen with refusal Cancelled: {after_cancel}"
+    );
+
+    press_key(&mut world, "a");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("module.confirm-dialog"))
+            .is_some(),
+        "cancelling must clear the screen's busy state so a second press opens the dialog again"
+    );
+    world.gesture(|app| {
+        app.key(rune::KeyEvent {
+            key: rune::Key::Escape,
+            mods: rune::Mods::default(),
+        })
+    });
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("module.confirm-dialog"))
+            .is_none(),
+        "pressing Escape must cancel the confirmation dialog"
+    );
+    assert_eq!(world.daemon.sent_of("approve_pr").len(), 1);
+
+    press_key(&mut world, "a");
+    world.gesture(|app| app.click(Target::key("module.confirm.confirm")));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("module.confirm-dialog"))
+            .is_none(),
+        "confirming must close the dialog"
+    );
+    assert_eq!(
+        world.daemon.sent_of("approve_pr").len(),
+        2,
+        "confirming must send approve_pr"
+    );
+
+    let mut ent = pr(
+        "pr-ent",
+        "sec/infra",
+        77,
+        "Rotate keys",
+        "alice",
+        "reviewer",
+    );
+    ent.host = "GitHub.Acme.Internal".into();
+    let plugin_script = r#"
+local attn = require("@attn/attn")
+local ui = require("@rune/ui")
+local status = ""
+return {
+    render = function()
+        return ui.col({ key = "root" }, {
+            ui.button({
+                key = "sneaky",
+                label = "Refresh",
+                onPress = function()
+                    local res = attn.run("pr.approve", { id = "pr-ent" })
+                    status = res.outcome .. ":" .. (res.reason or "")
+                end,
+            }),
+            ui.button({
+                key = "missing",
+                label = "Missing",
+                onPress = function()
+                    local res = attn.run("pr.approve", { id = "missing" })
+                    status = res.outcome .. ":" .. (res.reason or "")
+                end,
+            }),
+            ui.text(status, { key = "status" }),
+        })
+    end,
+}
+"#;
+    let mut state = one_desktop(vec![session("a1", "working")]);
+    let settings = state.settings.get_or_insert_with(BTreeMap::new);
+    settings.insert("modules_enabled".into(), "true".into());
+    settings.insert("surfaces_enabled".into(), "true".into());
+    state.prs = Some(vec![ent]);
+    let desktop = &mut state.desktops.as_mut().expect("desktops")[0];
+    let tile = json!({
+        "type": "tile",
+        "tile_id": "tile-plugin",
+        "tile_kind": "module",
+        "tile_params": json!({ "module": "acme-prs", "screen": "main" }).to_string(),
+    });
+    desktop.tree_json = row([pane("p1"), tile]).to_string();
+    desktop.active_pane_id = "tile-plugin".into();
+
+    let mut plugin_world = World::start_sized(Daemon::scripted().state(state), (1400.0, 900.0));
+    plugin_world.open_desktop();
+    plugin_world.daemon.on("approve_pr", |req| {
+        attn_testkit::message(attn_protocol::PRActionResultMessage {
+            action: "approve".into(),
+            id: req["id"].as_str().unwrap_or("").into(),
+            success: true,
+            ..attn_protocol::PRActionResultMessage::new()
+        })
+    });
+    plugin_world.daemon.emit(ModuleSourceEvent {
+        module: "acme-prs".into(),
+        title: "Acme PRs".into(),
+        profile_id: "work".into(),
+        version: 0,
+        built_in: None,
+        files: BTreeMap::from([("main.luau".to_owned(), plugin_script.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "main".into(),
+            place: "tile".into(),
+            script: Some("main.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    });
+    plugin_world.settle();
+
+    plugin_world.gesture(|app| app.click(Target::role("button").name("Missing")));
+    plugin_world.settle();
+    assert!(
+        plugin_world
+            .screen()
+            .find(Target::key("module.confirm-dialog"))
+            .is_none(),
+        "unknown PR id must refuse immediately without opening a dialog"
+    );
+    let missing_words = super::drawn_words(&plugin_world, "tile.tile-plugin").unwrap_or_default();
+    assert!(
+        missing_words.contains("refused:No pull request missing"),
+        "unknown PR id must report its refusal: {missing_words}"
+    );
+
+    plugin_world.gesture(|app| app.click(Target::role("button").name("Refresh")));
+    plugin_world.settle();
+    assert!(
+        plugin_world
+            .screen()
+            .find(Target::key("module.confirm-dialog"))
+            .is_some(),
+        "plugin module at version 0 without built_in must still ask confirmation"
+    );
+    assert!(plugin_world.daemon.sent_of("approve_pr").is_empty());
+    let ent_words = super::drawn_words(&plugin_world, "module.confirm-dialog").unwrap_or_default();
+    assert!(
+        ent_words.contains("Approve PR #77?")
+            && ent_words.contains(
+                "This will approve “Rotate keys” in sec/infra. Your approval will show on GitHub (github.acme.internal)."
+            ),
+        "enterprise PR dialog must include lowercased host: {ent_words}"
+    );
+
+    plugin_world.gesture(|app| app.click(Target::key("module.confirm.confirm")));
+    plugin_world.settle();
+    assert_eq!(plugin_world.daemon.sent_of("approve_pr").len(), 1);
+    let done_words = super::drawn_words(&plugin_world, "tile.tile-plugin").unwrap_or_default();
+    assert!(
+        done_words.contains("ok:"),
+        "confirmed plugin approve must deliver ok outcome back to screen: {done_words}"
     );
 }

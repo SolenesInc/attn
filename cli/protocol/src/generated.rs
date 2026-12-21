@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "27841f75374e";
+pub const PROTOCOL_VERSION: &str = "7404437513bf";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -14009,6 +14009,8 @@ pub struct ModuleShowResult {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModuleSourceEvent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub built_in: Option<bool>,
     pub event: String,
     #[serde(deserialize_with = "null_as_default")]
     pub files: BTreeMap<String, String>,
@@ -14023,6 +14025,7 @@ pub struct ModuleSourceEvent {
 impl Default for ModuleSourceEvent {
     fn default() -> Self {
         Self {
+            built_in: Default::default(),
             event: "module_source".to_string(),
             files: Default::default(),
             module: Default::default(),

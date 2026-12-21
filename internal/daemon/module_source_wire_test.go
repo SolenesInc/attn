@@ -228,21 +228,28 @@ func TestModulesRunTheBuiltInAgainWhenItsFirstVersionIsUndoneAndKeepTheEdits(t *
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
-		shipped := awaitModuleSource(app, 0, "sessions", 0).Files
+		shippedEvent := awaitModuleSource(app, 0, "sessions", 0)
+		if !protocol.Deref(shippedEvent.BuiltIn) {
+			t.Fatalf("shipped built-in sessions source = %+v, want built_in=true", shippedEvent)
+		}
+		shipped := shippedEvent.Files
 		folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "sessions"}).Module.Folder)
 		edited := strings.Replace(shipped["sessions.luau"].(string), "Nothing owed", "All clear", 1)
 		writeModuleFiles(t, folder, map[string]string{"sessions.luau": edited})
 		mark := len(app.Log())
 		runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "sessions"})
-		awaitModuleSource(app, mark, "sessions", 1)
+		if applied := awaitModuleSource(app, mark, "sessions", 1); protocol.Deref(applied.BuiltIn) {
+			t.Fatalf("edited built-in sessions source = %+v, want built_in=false", applied)
+		}
 
 		mark = len(app.Log())
 		undone := runModule[protocol.ModuleResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "sessions"})
 		if undone.Module.Running != 0 || !undone.Module.Changed {
 			t.Fatalf("module undo = %+v, want the built-in running and the folder's edits kept", undone.Module)
 		}
-		if got := awaitModuleSource(app, mark, "sessions", 0).Files["sessions.luau"]; got != shipped["sessions.luau"] {
-			t.Fatal("after undo the app received a sessions.luau other than the built-in's")
+		undoneEvent := awaitModuleSource(app, mark, "sessions", 0)
+		if !protocol.Deref(undoneEvent.BuiltIn) || undoneEvent.Files["sessions.luau"] != shipped["sessions.luau"] {
+			t.Fatal("after undo the app received a sessions source other than the shipped built-in")
 		}
 		if code, _ := refusedModule(t, cli, "module undo", command.ModuleUndoArgs{Module: "sessions"}); code != "nothing_to_undo" {
 			t.Errorf("a second undo = %s, want nothing_to_undo", code)
@@ -537,12 +544,12 @@ func TestSurfaceBuiltInModulesAppearOnlyWhileSurfacesAreOn(t *testing.T) {
 		mark := len(app.Log())
 		setSetting(t, app, "surfaces_enabled", "true")
 		about := awaitModuleSource(app, mark, "about", 0)
-		if about.Title != "attn" || len(about.Screens) != 1 || about.Screens[0].Name != "attn" {
-			t.Fatalf("about source = %+v, want title attn with screen attn", about)
+		if !protocol.Deref(about.BuiltIn) || about.Title != "attn" || len(about.Screens) != 1 || about.Screens[0].Name != "attn" {
+			t.Fatalf("about source = %+v, want built_in title attn with screen attn", about)
 		}
 		prs := awaitModuleSource(app, mark, "pull-requests", 0)
-		if prs.Title != "Pull requests" || len(prs.Screens) != 1 || prs.Screens[0].Name != "pull-requests" {
-			t.Fatalf("pull-requests source = %+v, want title Pull requests with screen pull-requests", prs)
+		if !protocol.Deref(prs.BuiltIn) || prs.Title != "Pull requests" || len(prs.Screens) != 1 || prs.Screens[0].Name != "pull-requests" {
+			t.Fatalf("pull-requests source = %+v, want built_in title Pull requests with screen pull-requests", prs)
 		}
 		if _, ok := listedModule(t, cli, "about"); !ok {
 			t.Fatal("about is not listed while surfaces_enabled is on")

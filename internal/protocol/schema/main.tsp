@@ -5115,7 +5115,8 @@ model ModuleSourceEvent {
   profile_id: string;
   module: string;
   title: string; // The module's title, as module.toml gives it
-  version: int32; // 0: a built-in as it ships
+  version: int32; // 0: as shipped by attn or a plugin
+  built_in?: boolean; // true only when this module runs attn's shipped built-in, unchanged
   files: Record<string>; // module.toml and the scripts, by path in the module's folder
   screens: ModuleScreen[]; // The screens module.toml declares, so an app draws them without reading TOML
 }

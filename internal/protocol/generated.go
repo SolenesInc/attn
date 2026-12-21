@@ -12004,6 +12004,9 @@ type ModuleShowResult struct {
 }
 
 type ModuleSourceEvent struct {
+	// BuiltIn corresponds to the JSON schema field "built_in".
+	BuiltIn *bool `json:"built_in,omitempty,omitzero"`
+
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
 

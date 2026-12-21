@@ -682,6 +682,7 @@ pub(crate) fn on_field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> boo
 fn modal(state: &State) -> bool {
     state.window.snooze.is_some()
         || crate::garden::modal_open(state)
+        || crate::module::is_confirming(state)
         || matches!(
             state.window.layer,
             Some(Layer::NewSession | Layer::CloseDesktop | Layer::RemoveBot | Layer::SharedCodex)

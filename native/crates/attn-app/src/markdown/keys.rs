@@ -59,6 +59,7 @@ pub(crate) fn follow(state: &mut State) {
         .chain(modules)
         .collect();
     state.views.keep_only(&markdown);
+    crate::module::commands::keep_only(state, &markdown);
     let shown: std::collections::HashSet<String> = (state.facts.desktops.iter())
         .flat_map(|d| d.leaves())
         .filter_map(|leaf| match leaf.tile()? {

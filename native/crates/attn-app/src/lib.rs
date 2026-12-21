@@ -179,6 +179,7 @@ pub struct State {
     modules: module::Feed,
     module_pastes: module::Pastes,
     module_starts: module::Refusals,
+    module_confirm: Option<module::commands::Confirming>,
 }
 
 pub type Menus = Arc<dyn Fn(&Keymap) + Send + Sync>;

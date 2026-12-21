@@ -244,6 +244,7 @@ fn shared_overlays(state: &State) -> bool {
         || window.settings.route_picker.is_some()
         || window.desk.chats.has_overlay()
         || state.pictures.has_overlay()
+        || crate::module::is_confirming(state)
 }
 
 fn pop_out_covered(state: &State) -> bool {

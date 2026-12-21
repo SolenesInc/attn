@@ -788,8 +788,8 @@ path = "modules/acme-status"
 	mark := len(app.Log())
 	setSetting(t, app, "surfaces_enabled", "true")
 	src := awaitModuleSource(app, mark, "acme-status", 0)
-	if src.Title != "Acme Status v1" {
-		t.Fatalf("plugin module source = %+v, want Acme Status v1", src)
+	if protocol.Deref(src.BuiltIn) || src.Title != "Acme Status v1" {
+		t.Fatalf("plugin module source = %+v, want built_in=false Acme Status v1", src)
 	}
 	listed, ok := listedModule(t, cli, "acme-status")
 	if !ok || listed.BuiltIn || protocol.Deref(listed.Plugin) != "acme-mod-kit" {

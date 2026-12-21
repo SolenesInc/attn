@@ -263,7 +263,7 @@ declare attn: {
 	--   pr.open                  { id }             marks the PR visited and opens its URL
 	--   pr.newSession            { id, anchor? }    starts a new worktree session for the PR
 	--   pr.chooseHarness         { id, anchor? }    opens the harness picker for a new worktree session
-	--   pr.approve               { id }             approves the pull request
+	--   pr.approve               { id }             asks the person to confirm approving the pull request; refuses if cancelled
 	--   pr.merge                 { id }             asks the person to confirm merging the pull request
 	--   pr.mute                  { id }             mutes the pull request
 	--   pr.muteAuthor            { author }         mutes all pull requests by author
