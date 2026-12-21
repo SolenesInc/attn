@@ -108,10 +108,6 @@ func extractCanonicalMirrorSchema() (canonicalMirrorDDL, error) {
 			{name: "home_id", colType: "TEXT", notNull: 1, dfltValue: sql.NullString{String: "''", Valid: true}, pk: 0},
 		},
 	}
-	tableSet := make(map[string]bool, len(mirrorTableSpecs))
-	for _, spec := range mirrorTableSpecs {
-		tableSet[spec.name] = true
-	}
 	err = withImage(image, func(db *sql.DB) error {
 		for _, spec := range mirrorTableSpecs {
 			var tableSQL string
@@ -125,23 +121,11 @@ func extractCanonicalMirrorSchema() (canonicalMirrorDDL, error) {
 			}
 			ddl.columns[spec.name] = cols
 		}
-		rows, err := db.Query(`SELECT tbl_name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL ORDER BY name`)
+		indexes, err := readMirrorIndexes(db)
 		if err != nil {
 			return fmt.Errorf("read canonical mirror indexes: %w", err)
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var tblName, indexSQL string
-			if err := rows.Scan(&tblName, &indexSQL); err != nil {
-				return err
-			}
-			if tableSet[tblName] {
-				ddl.indexes = append(ddl.indexes, indexSQL)
-			}
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
+		ddl.indexes = indexes
 		if err := db.QueryRow(`SELECT sql FROM sqlite_master WHERE type = 'view' AND name = ?`, mirrorViewName).Scan(&ddl.viewSQL); err != nil {
 			return fmt.Errorf("read canonical view %s: %w", mirrorViewName, err)
 		}
@@ -151,6 +135,31 @@ func extractCanonicalMirrorSchema() (canonicalMirrorDDL, error) {
 		return canonicalMirrorDDL{}, err
 	}
 	return ddl, nil
+}
+
+func readMirrorIndexes(q interface {
+	Query(string, ...any) (*sql.Rows, error)
+}) ([]string, error) {
+	tableSet := make(map[string]bool, len(mirrorTableSpecs))
+	for _, spec := range mirrorTableSpecs {
+		tableSet[spec.name] = true
+	}
+	rows, err := q.Query(`SELECT tbl_name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var indexes []string
+	for rows.Next() {
+		var tblName, indexSQL string
+		if err := rows.Scan(&tblName, &indexSQL); err != nil {
+			return nil, err
+		}
+		if tableSet[tblName] {
+			indexes = append(indexes, strings.TrimSpace(indexSQL))
+		}
+	}
+	return indexes, rows.Err()
 }
 
 func readTableColumnInfo(q interface {
@@ -218,6 +227,13 @@ func verifyMirrorSchemaParity(db *sql.DB) error {
 		if !slices.Equal(got, schema.columns[spec.name]) {
 			return fmt.Errorf("%w: table %s differs from canonical home schema", errMirrorSchemaMismatch, spec.name)
 		}
+	}
+	gotIndexes, err := readMirrorIndexes(db)
+	if err != nil {
+		return fmt.Errorf("inspect mirror.db indexes: %w", err)
+	}
+	if !slices.Equal(gotIndexes, schema.indexes) {
+		return fmt.Errorf("%w: indexes differ from canonical home schema", errMirrorSchemaMismatch)
 	}
 	var viewSQL string
 	if err := db.QueryRow(`SELECT sql FROM sqlite_master WHERE type = 'view' AND name = ?`, mirrorViewName).Scan(&viewSQL); err != nil {

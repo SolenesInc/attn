@@ -13,14 +13,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/attention"
 	"github.com/victorarias/attn/internal/attndoc"
 	"github.com/victorarias/attn/internal/bot"
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/bridge/memnet"
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/inbox"
@@ -34,6 +37,7 @@ import (
 	"github.com/victorarias/attn/internal/ptybackend"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/sessionstate"
+	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/testworld"
@@ -784,8 +788,18 @@ func VerifyHomeHoldAndResumeLifecycle(t testing.TB, dir string) {
 	t.Cleanup(func() { _ = st.Close() })
 
 	d := newForTestingOn(t, filepath.Join(dir, "attn.sock"), st)
+	d.clock = stepclock.New()
+	if err := d.startEventBus(); err != nil {
+		t.Fatalf("startEventBus: %v", err)
+	}
+	t.Cleanup(d.stopEventBus)
 	d.initBrout()
-	d.installEnrollmentLocked(enrollment.Status{Role: enrollment.RoleHome})
+	setEnrollment := func(status enrollment.Status) {
+		d.outpost.mu.Lock()
+		d.installEnrollmentLocked(status)
+		d.outpost.mu.Unlock()
+	}
+	setEnrollment(enrollment.Status{Role: enrollment.RoleHome})
 	d.home.Start(d)
 	d.life.Go("testJobQueueRole", func() {
 		for {
@@ -963,8 +977,18 @@ func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
 	t.Cleanup(func() { _ = st.Close() })
 
 	d := newForTestingOn(t, filepath.Join(dir, "attn.sock"), st)
+	d.clock = stepclock.New()
+	if err := d.startEventBus(); err != nil {
+		t.Fatalf("startEventBus: %v", err)
+	}
+	t.Cleanup(d.stopEventBus)
 	d.initBrout()
-	d.installEnrollmentLocked(enrollment.Status{Role: enrollment.RoleHome})
+	setEnrollment := func(status enrollment.Status) {
+		d.outpost.mu.Lock()
+		d.installEnrollmentLocked(status)
+		d.outpost.mu.Unlock()
+	}
+	setEnrollment(enrollment.Status{Role: enrollment.RoleHome})
 	d.home.Start(d)
 	d.life.Go("testJobQueueRole", func() {
 		for {
@@ -1070,8 +1094,35 @@ func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
 	d.home.attention.stops = map[protocol.SessionID]stepclock.Timer{
 		"s1": d.clock.AfterFunc(AttentionStopTimer, time.Hour, func() {}),
 	}
+	finishedFired := make(chan struct{}, 1)
+	d.home.attention.finished = map[protocol.SessionID]*finishedAgent{
+		"s1": {
+			verdict:  attention.LogEntry{Session: "s1", Reason: "done"},
+			deadline: d.clock.AfterFunc(AttentionFinishedTimer, time.Hour, func() { finishedFired <- struct{}{} }),
+		},
+	}
+	d.home.attention.judged = map[protocol.SessionID]judgedFacts{
+		"s1": {key: "k1", subjects: []string{"s1"}},
+	}
+	d.home.attention.surfaced = map[protocol.SessionID]surfacedTurn{
+		"s1": {},
+	}
 	d.home.attention.mu.Unlock()
 	d.scheduleEmptyDesktopRemoval(time.Now().Add(time.Hour))
+	st.SetSetting(setting.AttentionSupervisor.Key, "true")
+
+	profs, err := st.ListProfiles(false)
+	if err != nil || len(profs) == 0 {
+		t.Fatalf("ListProfiles: %v (len=%d)", err, len(profs))
+	}
+	def, err := st.UpsertAutomationDefinition(0, "auto-hold-check", `{"version":1}`, profs[0].ID, time.Now())
+	if err != nil {
+		t.Fatalf("UpsertAutomationDefinition: %v", err)
+	}
+	autoRun, _, err := st.ClaimManualAutomationRun(def.ID, "req-hold-1", "subj-1", `{}`, def.Revision, `{}`, time.Now(), store.AutomationRunReservation{})
+	if err != nil {
+		t.Fatalf("ClaimManualAutomationRun: %v", err)
+	}
 
 	demoteWorkerDone := make(chan struct{})
 	if !d.home.Spawn(d, "testHomeWorkerDemote", func(ctx context.Context) {
@@ -1081,7 +1132,7 @@ func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
 		t.Fatal("Home.Go returned false before demotion")
 	}
 
-	d.installEnrollmentLocked(enrollment.Status{Role: enrollment.RoleOutpost, HomeID: "remote-home"})
+	setEnrollment(enrollment.Status{Role: enrollment.RoleOutpost, HomeID: "remote-home"})
 	d.home.ApplyEnrollment(d, homeReconcile{configureBrout: true, configureNotebookSync: true})
 
 	select {
@@ -1109,9 +1160,49 @@ func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
 	}
 	d.home.attention.mu.Lock()
 	stopsLeft := len(d.home.attention.stops)
+	finishedLeft := len(d.home.attention.finished)
+	judgedLeft := len(d.home.attention.judged)
+	surfacedLeft := len(d.home.attention.surfaced)
 	d.home.attention.mu.Unlock()
-	if stopsLeft != 0 {
-		t.Fatalf("ApplyEnrollment demotion left %d attention stop timers armed", stopsLeft)
+	if stopsLeft != 0 || finishedLeft != 0 || judgedLeft != 0 || surfacedLeft != 0 {
+		t.Fatalf("ApplyEnrollment demotion left attention state: stops=%d finished=%d judged=%d surfaced=%d", stopsLeft, finishedLeft, judgedLeft, surfacedLeft)
+	}
+	d.clock.Advance(2 * time.Hour)
+	select {
+	case <-finishedFired:
+		t.Fatal("AttentionFinishedTimer fired after demotion pauseAttentionCheckpoints")
+	default:
+	}
+	d.armAttentionElapsed("s1", protocol.SessionAgent("claude"), sessionmonitor.View{
+		State:           sessionmonitor.Value[sessionmonitor.StateView]{V: sessionmonitor.StateView{State: protocol.SessionStateWorking, Since: d.clock.Now()}},
+		BackgroundTasks: sessionmonitor.Value[[]sessionmonitor.BackgroundTask]{V: []sessionmonitor.BackgroundTask{{}}},
+	})
+	d.home.attention.mu.Lock()
+	elapsedLeft := len(d.home.attention.elapsed)
+	d.home.attention.mu.Unlock()
+	if elapsedLeft != 0 {
+		t.Fatalf("armAttentionElapsed armed %d timers while demoted", elapsedLeft)
+	}
+	d.markFinished(attention.LogEntry{Session: "s1", Reason: "should-not-write"})
+	d.attentionFactChanged(bus.Event{Name: FactSessionClosed, Subject: "s1"})
+	if _, err := os.Stat(d.attentionLogPath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("attention log written while demoted: stat err=%v", err)
+	}
+	if nbRun, nbErr := d.startNotebookSync(d.daemonInstanceID, true, []string{"peer-1"}, nil, nil); nbRun != nil || nbErr != nil {
+		t.Fatalf("startNotebookSync while inactive Home = (%+v, %v), want (nil, nil)", nbRun, nbErr)
+	}
+	if _, err := os.Stat(filepath.Join(d.notebookSyncDir(), "index")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("startNotebookSync opened attnsync index while inactive Home: stat err=%v", err)
+	}
+	if _, err := d.handleAutomationDeliveryError(autoRun, context.Canceled); !errors.Is(err, context.Canceled) {
+		t.Fatalf("handleAutomationDeliveryError while inactive Home err = %v, want context.Canceled", err)
+	}
+	reloadedAuto, err := st.GetAutomationRun(autoRun.ID)
+	if err != nil {
+		t.Fatalf("GetAutomationRun after inactive-home cancel: %v", err)
+	}
+	if reloadedAuto.State != store.AutomationRunStatePending {
+		t.Fatalf("automation run state after inactive-home cancel = %q, want %q", reloadedAuto.State, store.AutomationRunStatePending)
 	}
 	d.home.emptyDesktops.mu.Lock()
 	emptyTimer := d.home.emptyDesktops.timer
@@ -1146,7 +1237,7 @@ func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
 		t.Fatalf("MirrorStore copied setting = %q, want light", got)
 	}
 
-	d.installEnrollmentLocked(enrollment.Status{Role: enrollment.RoleHome})
+	setEnrollment(enrollment.Status{Role: enrollment.RoleHome})
 	d.home.ApplyEnrollment(d, homeReconcile{configureBrout: true, configureNotebookSync: true})
 	ctx4, ok := d.home.Context()
 	if !ok || ctx4.Err() != nil {
@@ -1154,6 +1245,61 @@ func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
 	}
 	if !d.home.WaitActive(context.Background()) {
 		t.Fatal("Home.WaitActive returned false after re-promotion to Home")
+	}
+
+	outpostDir := filepath.Join(dir, "outpost-promote")
+	if err := os.MkdirAll(outpostDir, 0o700); err != nil {
+		t.Fatalf("mkdir outpost-promote: %v", err)
+	}
+	outpostStore, err := store.NewWithDB(filepath.Join(outpostDir, store.HomeDBFileName))
+	if err != nil {
+		t.Fatalf("store.NewWithDB(outpost-promote): %v", err)
+	}
+	t.Cleanup(func() { _ = outpostStore.Close() })
+	outpostDaemon := newForTestingOn(t, filepath.Join(outpostDir, "attn.sock"), outpostStore)
+	if err := outpostDaemon.startEventBus(); err != nil {
+		t.Fatalf("outpostDaemon.startEventBus: %v", err)
+	}
+	t.Cleanup(outpostDaemon.stopEventBus)
+	outpostDaemon.initBrout()
+	outpostDaemon.outpost.mu.Lock()
+	outpostDaemon.installEnrollmentLocked(enrollment.Status{Role: enrollment.RoleOutpost, HomeID: "remote-home"})
+	outpostDaemon.outpost.mu.Unlock()
+	outpostDaemon.home.Start(outpostDaemon)
+	if outpostDaemon.home.Active() {
+		t.Fatal("outpost-booted daemon started with Home.Active() = true")
+	}
+	if cols, err := outpostStore.ListDocumentCollections(); err != nil || len(cols) != 0 {
+		t.Fatalf("outpost-booted daemon collections before promotion = (%d, %v), want 0", len(cols), err)
+	}
+
+	outpostDaemon.outpost.mu.Lock()
+	outpostDaemon.installEnrollmentLocked(enrollment.Status{Role: enrollment.RoleHome})
+	outpostDaemon.outpost.mu.Unlock()
+	outpostDaemon.home.ApplyEnrollment(outpostDaemon, homeReconcile{configureBrout: true, configureNotebookSync: true})
+	outpostDaemon.life.active.Wait()
+
+	cols, err := outpostStore.ListDocumentCollections()
+	if err != nil {
+		t.Fatalf("ListDocumentCollections after promotion: %v", err)
+	}
+	hasGarden, hasCrew := false, false
+	for _, col := range cols {
+		if col.Namespace == garden.Namespace && col.Collection == garden.CollectionSeeds {
+			hasGarden = true
+		}
+		if col.Namespace == crew.Namespace && col.Collection == crew.CollectionMembers {
+			hasCrew = true
+		}
+	}
+	if !hasGarden || !hasCrew {
+		t.Fatalf("ApplyEnrollment Outpost -> Home promotion did not declare collections: garden=%v crew=%v", hasGarden, hasCrew)
+	}
+	outpostDaemon.home.attention.mu.Lock()
+	attentionStarted := !outpostDaemon.home.attention.startedAt.IsZero()
+	outpostDaemon.home.attention.mu.Unlock()
+	if !attentionStarted {
+		t.Fatal("ApplyEnrollment Outpost -> Home promotion did not start attention checkpoints")
 	}
 }
 

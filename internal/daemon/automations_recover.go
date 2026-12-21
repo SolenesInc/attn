@@ -31,7 +31,7 @@ func (d *Daemon) recoverAutomations() {
 		run, err := d.store.GetAutomationRun(runs[i].ID)
 		if err == nil && run.State == store.AutomationRunStatePending && automationRunRecovers(run, occurrence) {
 			err = d.deliverAutomationRun(homeCtx, run)
-			if err != nil {
+			if err != nil && homeCtx.Err() == nil {
 				_, err = d.handleAutomationDeliveryError(run, err)
 			}
 		}

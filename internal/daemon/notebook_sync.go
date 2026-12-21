@@ -281,7 +281,7 @@ func (d *Daemon) configureNotebookSyncLocked() (*notebookSyncRun, error) {
 	}
 	if old == nil {
 		run, err := d.startNotebookSync(home, isHome, peers, prepared, unindexed)
-		if err != nil {
+		if err != nil || run == nil {
 			return nil, err
 		}
 		old = run
@@ -552,11 +552,6 @@ func (d *Daemon) saveNotebookSyncDiskLocked(disk notebookSyncDisk) error {
 }
 
 func (d *Daemon) startNotebookSync(home string, isHome bool, peers []string, ready, unindexed map[string]string) (*notebookSyncRun, error) {
-	logger := slog.New(slog.NewTextHandler(notebookSyncLog{d}, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	engine, err := attnsync.New(filepath.Join(d.notebookSyncDir(), "index"), d.notebookEngineConfig(peers, ready, unindexed), notebookDevice(d.daemonInstanceID), logger)
-	if err != nil {
-		return nil, err
-	}
 	parentCtx := d.life.Context()
 	if isHome {
 		homeCtx, ok := d.home.Context()
@@ -564,6 +559,11 @@ func (d *Daemon) startNotebookSync(home string, isHome bool, peers []string, rea
 			return nil, nil
 		}
 		parentCtx = homeCtx
+	}
+	logger := slog.New(slog.NewTextHandler(notebookSyncLog{d}, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	engine, err := attnsync.New(filepath.Join(d.notebookSyncDir(), "index"), d.notebookEngineConfig(peers, ready, unindexed), notebookDevice(d.daemonInstanceID), logger)
+	if err != nil {
+		return nil, err
 	}
 	ctx, cancel := context.WithCancel(parentCtx)
 	run := &notebookSyncRun{engine: engine, home: home, isHome: isHome, folders: ready, failed: map[string]string{}, peers: slices.Clone(peers), cancel: cancel, ctx: ctx, done: make(chan struct{}), snapshots: map[string]map[string]notebookFolderSnapshot{}, remote: map[string]notebookSyncReport{}, conflicts: map[string]map[string]struct{}{}, streams: map[string]notebookSyncStream{}, refreshNow: make(chan struct{}, 1)}

@@ -69,6 +69,9 @@ func (d *Daemon) checkFinished(verdict attention.LogEntry) {
 func (d *Daemon) armFinishedDeadlineLocked(session protocol.SessionID, agent *finishedAgent, at time.Time) {
 	agent.deadline = d.clock.AfterFuncAt(AttentionFinishedTimer, at, func() {
 		d.life.Do("attentionFinishedNotice", func() {
+			if !d.home.Active() {
+				return
+			}
 			a := &d.home.attention
 			a.mu.Lock()
 			current := a.finished[session] == agent && agent.mark == nil
@@ -81,6 +84,9 @@ func (d *Daemon) armFinishedDeadlineLocked(session protocol.SessionID, agent *fi
 }
 
 func (d *Daemon) markFinished(verdict attention.LogEntry) {
+	if !d.home.Active() {
+		return
+	}
 	session := verdict.Session
 	if !d.on(setting.AttentionSupervisor) {
 		d.logf("attention: session=%s would mark it finished: %s", session, verdict.Reason)

@@ -356,27 +356,39 @@ func (h *Home) Resume(d *Daemon) {
 	}
 	h.mu.Unlock()
 	d.reconcileHomeSubsystems(homeReconcile{configureBrout: true, configureNotebookSync: true})
-	h.Spawn(d, "resumeHomeAfterHold", func(homeCtx context.Context) {
-		select {
-		case <-d.recoverySettledSignal():
-		case <-homeCtx.Done():
-			return
-		}
-		if homeCtx.Err() != nil {
-			return
-		}
-		d.startModulePrograms()
-		d.recoverChatHarnesses(homeCtx)
-		if homeCtx.Err() != nil {
-			return
-		}
-		d.settleAskTerminals()
-		d.settleStartupMoveCheckTerminals()
-		d.resumeLaunches()
-		d.recoverInbox()
-		d.reviveRecoverableAgents("")
-		d.startAttentionCheckpoints()
-	})
+	h.Spawn(d, "resumeHomeAfterHold", d.activateHomeSubsystems)
+}
+
+func (d *Daemon) activateHomeSubsystems(homeCtx context.Context) {
+	select {
+	case <-d.recoverySettledSignal():
+	case <-homeCtx.Done():
+		return
+	}
+	if homeCtx.Err() != nil || d.store == nil {
+		return
+	}
+	d.listHomeDesktops()
+	d.ensureGardenCollections()
+	d.ensureCrewCollections()
+	d.ensureChiefs()
+	d.settleHiddenHomeDesktops()
+	d.removeEmptyDesktops()
+	d.startModulePrograms()
+	d.recoverChatHarnesses(homeCtx)
+	if homeCtx.Err() != nil {
+		return
+	}
+	d.settleAskTerminals()
+	d.settleStartupMoveCheckTerminals()
+	d.resumeLaunches()
+	d.resumePendingDelegations()
+	if !d.recoverAutomationsAtStart() || homeCtx.Err() != nil {
+		return
+	}
+	d.recoverInbox()
+	d.reviveRecoverableAgents("")
+	d.startAttentionCheckpoints()
 }
 
 func (h *Home) ApplyEnrollment(d *Daemon, opts homeReconcile) {
@@ -385,6 +397,7 @@ func (h *Home) ApplyEnrollment(d *Daemon, opts homeReconcile) {
 	isHome := d.enrollmentStatus().IsHome()
 	h.mu.Lock()
 	wasHome := h.state != homeOff
+	promoted := false
 	if !isHome || d.life.Ended() {
 		h.cancelLocked()
 		if h.lift != nil {
@@ -394,6 +407,7 @@ func (h *Home) ApplyEnrollment(d *Daemon, opts homeReconcile) {
 		h.state = homeOff
 	} else if h.state == homeOff {
 		h.activateLocked(d.life.Context())
+		promoted = true
 	}
 	h.mu.Unlock()
 	if !isHome {
@@ -408,6 +422,9 @@ func (h *Home) ApplyEnrollment(d *Daemon, opts homeReconcile) {
 		opts.reconfigureOutposts = true
 	}
 	d.reconcileHomeSubsystems(opts)
+	if promoted {
+		h.Spawn(d, "activateHomeAfterPromotion", d.activateHomeSubsystems)
+	}
 }
 
 func (h *Home) Stop() {

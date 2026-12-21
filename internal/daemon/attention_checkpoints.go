@@ -258,6 +258,9 @@ func (d *Daemon) armAttentionStop(session protocol.SessionID, view sessionmonito
 }
 
 func (d *Daemon) armAttentionElapsed(session protocol.SessionID, agent protocol.SessionAgent, view sessionmonitor.View) {
+	if !d.home.Active() {
+		return
+	}
 	signals := d.signalsOf(agent, d.kindOf(session))
 	silent := elapsedSince(view)
 	now := d.clock.Now()
@@ -300,6 +303,9 @@ func (d *Daemon) armAttentionElapsed(session protocol.SessionID, agent protocol.
 	}
 	timer := d.clock.AfterFuncAt(AttentionElapsedTimer, due, func() {
 		d.life.Do("attentionElapsed", func() {
+			if !d.home.Active() {
+				return
+			}
 			current, _ := d.sessionRuntimeView(session)
 			if elapsedCheckpointsApply(current, signals) && elapsedSince(current).Equal(silent) {
 				d.attentionCheckpoint(session, checkpoint)
@@ -311,6 +317,9 @@ func (d *Daemon) armAttentionElapsed(session protocol.SessionID, agent protocol.
 }
 
 func (d *Daemon) attentionFactChanged(event bus.Event) {
+	if !d.home.Active() {
+		return
+	}
 	if event.Name == FactSessionClosed {
 		d.forgetAttention(protocol.SessionID(event.Subject))
 	}
@@ -326,8 +335,11 @@ func (d *Daemon) attentionFactChanged(event bus.Event) {
 	if len(touched) == 0 {
 		return
 	}
-	d.life.Go("attentionFactChange", func() {
+	d.home.Spawn(d, "attentionFactChange", func(homeCtx context.Context) {
 		for _, session := range touched {
+			if homeCtx.Err() != nil {
+				return
+			}
 			if view, _ := d.sessionRuntimeView(session); stoppedWithNoTurn(view, d.clock.Now()) {
 				d.attentionCheckpoint(session, attention.CheckpointFactChange)
 			}
@@ -396,6 +408,14 @@ func (d *Daemon) pauseAttentionCheckpoints() {
 		}
 		delete(a.followUps, id)
 	}
+	for id, agent := range a.finished {
+		if agent != nil {
+			agent.stopDeadline()
+		}
+		delete(a.finished, id)
+	}
+	clear(a.judged)
+	clear(a.surfaced)
 }
 
 func (d *Daemon) attentionSupervisorSettingChanged(enabled bool) {

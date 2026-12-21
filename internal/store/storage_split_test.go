@@ -634,6 +634,39 @@ func TestMirrorDBVersionedMigrationsUpgradeAndRebuildOnSchemaMismatch(t *testing
 			t.Fatalf("rebuilt mirror.db kept drifted rows: count=%d err=%v", rows, err)
 		}
 	})
+
+	t.Run("rebuilds-on-index-drift", func(t *testing.T) {
+		mirrorPath := filepath.Join(t.TempDir(), MirrorDBFileName)
+		db, err := openMirrorDB(mirrorPath, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO mirror_meta (singleton, home_id) VALUES (1, 'index-drifted-home')`); err != nil {
+			db.Close()
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`DROP INDEX approval_rules_once`); err != nil {
+			db.Close()
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		rebuilt, err := openMirrorDB(mirrorPath, nil)
+		if err != nil {
+			t.Fatalf("openMirrorDB on index-drifted mirror.db should rebuild cleanly, got: %v", err)
+		}
+		defer rebuilt.Close()
+
+		if err := verifyMirrorSchemaParity(rebuilt); err != nil {
+			t.Fatalf("rebuilt mirror.db failed parity check: %v", err)
+		}
+		var rows int
+		if err := rebuilt.QueryRow(`SELECT COUNT(*) FROM mirror_meta`).Scan(&rows); err != nil || rows != 0 {
+			t.Fatalf("rebuilt mirror.db kept drifted rows: count=%d err=%v", rows, err)
+		}
+	})
 }
 
 func TestMirrorSchemaParityWithMigratedHomeDB(t *testing.T) {
