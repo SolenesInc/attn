@@ -372,3 +372,78 @@ fn a_part_s_key_reaches_only_its_own_drawing_whether_one_screen_shows_twice_or_t
         );
     }
 }
+
+const TWIN_ICON: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local open = false
+return {
+	render = function()
+		local children = {
+			ui.button("Alerts", { key = "twin.icon", icon = "bell", onPress = function() end }),
+		}
+		if open then
+			table.insert(children, ui.popover({ anchor = "twin.icon", open = true, label = "Icon menu", onDismiss = function()
+				open = false
+			end }, { ui.text("icon menu", { key = "twin.icon.menu" }) }))
+		end
+		return ui.keys({ key = "twin.icon.keys", keys = { { "Enter", "focus" }, { "Down", "menu" } }, onKey = function(e)
+			if e.name == "Enter" then
+				attn.focus("twin.icon")
+			else
+				open = true
+			end
+		end }, { ui.col({ grow = 1, minH = 0 }, children) })
+	end,
+}
+"#;
+
+fn icon_button_in(world: &World, tile: &str) -> Option<Node> {
+    let drawn = world
+        .screen()
+        .descendants(Target::key(format!("tile.{tile}.script")));
+    drawn.into_iter().find(|node| node.role == "button")
+}
+
+#[test]
+fn an_icon_button_s_key_reaches_only_its_own_drawing_for_focus_and_popover_anchors() {
+    let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
+    (message.settings.as_mut().expect("settings")).remove("sidebar.screen");
+    let desktop = (message.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
+    let tile = |id: &str| {
+        let named = serde_json::json!({"module": "twin-icon", "screen": "screen"});
+        serde_json::json!({"type": "tile", "tile_id": id, "tile_kind": "module",
+            "tile_params": named.to_string()})
+    };
+    desktop.tree_json = row([pane("p0"), tile("left"), tile("right")]).to_string();
+    desktop.active_pane_id = "right".into();
+    let mut world = World::start_sized(Daemon::scripted().state(message), (1800.0, 1000.0));
+    world.daemon.emit(module("twin-icon", TWIN_ICON));
+    world.settle();
+    world.open_desktop();
+    world.settle_until("both tiles draw the icon button", |world| {
+        icon_button_in(world, "left").is_some() && icon_button_in(world, "right").is_some()
+    });
+
+    world.gesture(|app| app.press("enter"));
+    world.settle();
+    assert!(
+        icon_button_in(&world, "right").is_some_and(|b| b.is("focused"))
+            && !icon_button_in(&world, "left").is_some_and(|b| b.is("focused")),
+        "attn.focus reaches only the caller's own icon button"
+    );
+
+    world.gesture(|app| app.press("down"));
+    world.settle_until("the popover opens", |world| {
+        world.screen().find(Target::key("twin.icon.menu")).is_some()
+    });
+    let (at, _) = span_of(&world, "twin.icon.menu");
+    let [x, _, w, _] = (world.runtime().presented("tile.right.script"))
+        .expect("the right tile")
+        .0;
+    let (start, end) = (x, x + w);
+    assert!(
+        (start..end).contains(&at),
+        "the popover opens beside the caller's own icon button, in the tile from {start} to {end}: it is at {at}"
+    );
+}

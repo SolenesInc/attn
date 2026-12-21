@@ -102,7 +102,7 @@ pub(crate) fn nodes<S: 'static>(
         keys::<S>(doors.clone()),
         drag::<S>(doors.clone()),
         canvas::<S>(doors.clone()),
-        button::<S>(screen.is_some()),
+        button::<S>(doors.clone(), screen.is_some()),
         toggle::<S>(),
     ];
     if let Some(screen) = screen {
@@ -935,7 +935,7 @@ fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {
     .props(|n| matches!(n, "draw" | "onPointer"))
 }
 
-fn button<S: 'static>(icons: bool) -> HostNode {
+fn button<S: 'static>(doors: SharedDoors, icons: bool) -> HostNode {
     let node = HostNode::new("button", move |args| {
         let t = tokens(args.dark());
         let label = args
@@ -947,6 +947,7 @@ fn button<S: 'static>(icons: bool) -> HostNode {
             let key = args
                 .string("key")
                 .ok_or("ui.button with an icon needs key, as attn's own icon buttons have")?;
+            let key = doors.borrow().part(key);
             let mut b =
                 attn_ui::system::icon_button(key, label, glyph_named(name)?, IconSize::Regular)
                     .ink(t.text_tertiary);
