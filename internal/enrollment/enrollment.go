@@ -101,8 +101,8 @@ func (s Status) homeLabel() string {
 }
 
 type Home struct {
-	ID, DaemonID, Name       string
-	MachineID, PeerMachineID string
+	ID, DaemonID, Name string
+	MachineID          string
 }
 
 func (h Home) label() string {
@@ -229,7 +229,7 @@ func Load(dataRoot string) (Status, error) {
 	return record.status(daemonID), nil
 }
 
-func RecordHome(dataRoot string, home Home, dial string) (Status, error) {
+func RecordHome(dataRoot string, home Home, selfMachineID, dial string) (Status, error) {
 	if !ValidHomeID(home.ID) {
 		return Status{}, fmt.Errorf("home %s sent invalid home id %q", home.DaemonID, home.ID)
 	}
@@ -255,7 +255,7 @@ func RecordHome(dataRoot string, home Home, dial string) (Status, error) {
 			return Status{}, err
 		}
 	}
-	next := Record{Role: RoleOutpost, HomeID: home.ID, HomeName: home.Name, HomeDaemonID: home.DaemonID, MachineID: cmp.Or(home.PeerMachineID, record.MachineID), HomeMachineID: cmp.Or(home.MachineID, record.HomeMachineID), Dial: dial, OwnHomeID: record.OwnHomeID}
+	next := Record{Role: RoleOutpost, HomeID: home.ID, HomeName: home.Name, HomeDaemonID: home.DaemonID, MachineID: cmp.Or(selfMachineID, record.MachineID), HomeMachineID: cmp.Or(home.MachineID, record.HomeMachineID), Dial: dial, OwnHomeID: record.OwnHomeID}
 	if err == nil && record.Role == RoleHome {
 		next.OwnHomeID = record.HomeID
 	}
@@ -314,8 +314,14 @@ func RecordMachineID(dataRoot, machineID string) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
+	changed := false
 	if record.Role == RoleHome && (record.MachineID != machineID || record.HomeDaemonID != daemonID) {
-		record.MachineID, record.HomeDaemonID, record.RecordedAt = machineID, daemonID, nowStamp()
+		record.MachineID, record.HomeDaemonID, changed = machineID, daemonID, true
+	} else if record.Role == RoleOutpost && ValidHomeID(record.HomeID) && record.MachineID != machineID && machineID != "" {
+		record.MachineID, changed = machineID, true
+	}
+	if changed {
+		record.RecordedAt = nowStamp()
 		if err := writeRecord(recordPath, record); err != nil {
 			return Status{}, err
 		}

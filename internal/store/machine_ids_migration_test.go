@@ -309,23 +309,13 @@ func TestMachineIDsMigrationLeavesAnEnrolledOutpostReadingItsCopiesAsThisMachine
 		t.Fatal(err)
 	}
 	defer upgraded.Close()
-	dormant := upgraded.MachineID()
-	if err := upgraded.AdoptMachineID("outpost-far"); err != nil {
-		t.Fatal(err)
+	if upgraded.MachineID() != "outpost-far" {
+		t.Fatalf("upgraded outpost machine id = %q, want outpost-far", upgraded.MachineID())
 	}
 	requireEveryMachineNamed(t, upgraded)
 
 	if got := upgraded.Get("copied"); got == nil || got.Host != nil {
 		t.Fatalf("copied session = %+v, want it shown on this machine", got)
-	}
-	for table, column := range machineReferences {
-		var held int
-		if err := upgraded.db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE `+column+` = ?`, dormant).Scan(&held); err != nil {
-			t.Fatal(err)
-		}
-		if held != 0 {
-			t.Errorf("%s has %d rows on the outpost's dormant home machine", table, held)
-		}
 	}
 	if copied := upgraded.CopiedSettings("home-1"); copied["theme"] != "dark" || len(copied) != 1 {
 		t.Fatalf("copied settings = %v, want the home's theme alone until the home sends its renamed keys", copied)

@@ -11,6 +11,7 @@ import (
 type bridgeSession struct {
 	life          *lifetime
 	conn          *bridge.Conn
+	host          string
 	ctx           context.Context
 	cancel        context.CancelFunc
 	stopConnWatch func() bool
@@ -20,11 +21,12 @@ type bridgeSession struct {
 	wg     sync.WaitGroup
 }
 
-func newBridgeSession(life *lifetime, parent context.Context, conn *bridge.Conn) *bridgeSession {
+func newBridgeSession(life *lifetime, parent context.Context, conn *bridge.Conn, host string) *bridgeSession {
 	ctx, cancel := context.WithCancel(parent)
 	s := &bridgeSession{
 		life:          life,
 		conn:          conn,
+		host:          host,
 		ctx:           ctx,
 		cancel:        cancel,
 		stopConnWatch: context.AfterFunc(conn.Context(), cancel),
@@ -35,6 +37,13 @@ func newBridgeSession(life *lifetime, parent context.Context, conn *bridge.Conn)
 func (s *bridgeSession) Context() context.Context { return s.ctx }
 
 func (s *bridgeSession) Conn() *bridge.Conn { return s.conn }
+
+func (s *bridgeSession) Host() string {
+	if s == nil {
+		return ""
+	}
+	return s.host
+}
 
 func (s *bridgeSession) Active() bool {
 	return s != nil && s.ctx.Err() == nil

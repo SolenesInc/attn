@@ -119,7 +119,7 @@ func (d *Daemon) configureOutposts() {
 	d.publishFacts(facts)
 }
 
-func (d *Daemon) startOutpostDial(row store.Machine) {
+func (d *Daemon) startOutpostDial(row store.Machine) *outpostDial {
 	ctx, cancel := context.WithCancel(d.life.Context())
 	state := bridge.StateConnecting
 	if row.Reverse() {
@@ -150,7 +150,7 @@ func (d *Daemon) startOutpostDial(row store.Machine) {
 		d.updateOutpost(row.ID, run, bridge.StateRefused, "", fmt.Errorf("read connection terminals: %w", lookupErr))
 		cancel()
 		close(run.done)
-		return
+		return run
 	}
 	dial := d.dialOutpost
 	if row.Reverse() {
@@ -160,6 +160,7 @@ func (d *Daemon) startOutpostDial(row store.Machine) {
 		cancel()
 		close(run.done)
 	}
+	return run
 }
 
 func (d *Daemon) fleetPlatforms() []string {
@@ -363,6 +364,13 @@ func (d *Daemon) dialOutpost(ctx context.Context, row store.Machine, run *outpos
 			}
 		}
 	}
+	var pendingPush *outpostPush
+	rekeyed := false
+	defer func() {
+		if pendingPush != nil {
+			d.finishOutpostPush(pendingPush, context.Canceled)
+		}
+	}()
 	retryDelay := bridge.ReconnectInterval
 	for ctx.Err() == nil {
 		var pin *bridge.Pin
@@ -370,23 +378,37 @@ func (d *Daemon) dialOutpost(ctx context.Context, row store.Machine, run *outpos
 			pin = &bridge.Pin{HostKey: row.HostKey, DaemonID: row.DaemonID}
 		}
 
-		var push *outpostPush
-		if row.HostKey == "" {
+		push := pendingPush
+		pendingPush = nil
+		if push == nil && row.HostKey == "" {
 			push = d.beginOutpostAdd(row, run.cancel)
 		}
-		pipe, err := d.openOutpostPipe(ctx, row, push)
+		var pipe net.Conn
+		var err error
+		if rekeyed {
+			rekeyed = false
+			remote := d.outpostSSH(row)
+			if err = remote.EnsureMaster(ctx); err == nil {
+				pipe, err = remote.Bridge(ctx)
+			}
+		} else {
+			pipe, err = d.openOutpostPipe(ctx, row, push)
+		}
 		var conn *bridge.Conn
 		var seen *bridge.Pin
 		slot := &bridgeSessionSlot{}
 		recorded := make(chan struct{})
 		if err == nil {
 			self := d.bridgeIdentity()
-			self.PeerMachineID = row.ID
 			self.Move = d.bridgeMoveState()
-			conn, seen, err = bridge.Dial(ctx, bridge.DialConfig{Conn: pipe, Pin: pin, Self: self, Handlers: d.homeHandlers(row.ID, slot), HandlersAfter: recorded, CheckHostKey: func(key string) *bridge.Refusal { return d.outpostConflict(row.ID, key, "") }})
+			conn, seen, err = bridge.Dial(ctx, bridge.DialConfig{Conn: pipe, Pin: pin, Self: self, Handlers: d.homeHandlers(slot), HandlersAfter: recorded, CheckHostKey: func(key string) *bridge.Refusal { return d.outpostConflict(row.ID, key, "", "") }})
 		}
 
-		floor, failed, stop := d.outpostDialed(ctx, &row, run, push, pin, conn, slot, seen, err, recorded)
+		floor, failed, stop, rekeyedAgain := d.outpostDialed(ctx, &row, run, push, pin, conn, slot, seen, err, recorded)
+		if rekeyedAgain {
+			pendingPush = push
+			rekeyed = true
+		}
 		if stop {
 			return
 		}
@@ -403,37 +425,75 @@ func (d *Daemon) dialOutpost(ctx context.Context, row store.Machine, run *outpos
 	}
 }
 
-func (d *Daemon) outpostDialed(ctx context.Context, row *store.Machine, run *outpostDial, push *outpostPush, pin *bridge.Pin, conn *bridge.Conn, slot *bridgeSessionSlot, seen *bridge.Pin, err error, recorded chan struct{}) (floor time.Duration, failed, stop bool) {
+func (d *Daemon) outpostDialed(ctx context.Context, row *store.Machine, run *outpostDial, push *outpostPush, pin *bridge.Pin, conn *bridge.Conn, slot *bridgeSessionSlot, seen *bridge.Pin, err error, recorded chan struct{}) (floor time.Duration, failed, stop, carryPush bool) {
 	if ctx.Err() != nil {
 		if push != nil {
-			d.finishOutpostPush(row.ID, push, ctx.Err())
+			d.finishOutpostPush(push, ctx.Err())
 		}
 		if conn != nil {
 			_ = conn.Close()
 		}
-		return 0, false, true
+		return 0, false, true, false
 	}
 	var buildRefusal *bridge.Refusal
 	canPin := err == nil || errors.As(err, &buildRefusal) && buildRefusal.Reason == "build"
+	peerMachineID := ""
+	if conn != nil {
+		peerMachineID = conn.Peer().MachineID
+	} else if buildRefusal != nil && buildRefusal.Peer != nil {
+		peerMachineID = buildRefusal.Peer.MachineID
+	}
+	rekeyedFrom := ""
 	if canPin && seen != nil && seen.HostKey != "" && seen.DaemonID != "" && (pin == nil || seen.HostKey != pin.HostKey) {
-		pinError := d.store.PinOutpost(row.ID, seen.HostKey, seen.DaemonID, busFact(FactOutpostChanged, row.ID))
-		if pinError != nil {
-			err = pinError
+		oldID := row.ID
+		targetID := oldID
+		if pin == nil && peerMachineID != "" {
+			targetID = peerMachineID
+		}
+		var pinError error
+		if targetID == d.store.MachineID() {
+			pinError = &bridge.Refusal{Reason: "self", Detail: fmt.Sprintf("%s is this machine's own daemon; add an outpost on another machine", row.Destination)}
+		} else if conflict := d.outpostConflict(oldID, seen.HostKey, seen.DaemonID, targetID); conflict != nil {
+			pinError = conflict
+		} else {
+			facts := []store.BusEvent{busFact(FactOutpostChanged, targetID)}
+			if targetID != oldID {
+				facts = append(facts, busFact(FactOutpostChanged, oldID))
+			}
+			pinError = d.store.PinOutpost(oldID, targetID, seen.HostKey, seen.DaemonID, facts...)
 		}
 		if pinError != nil {
+			err = pinError
 			if conn != nil {
 				_ = conn.Close()
 			}
-			if conflict := d.outpostConflict(row.ID, seen.HostKey, seen.DaemonID); conflict != nil {
-				err = conflict
-			} else {
-				err = fmt.Errorf("pin outpost %s (%s): %w", row.Name, row.Destination, err)
+			if _, isRefusal := errors.AsType[*bridge.Refusal](pinError); !isRefusal {
+				if conflict := d.outpostConflict(oldID, seen.HostKey, seen.DaemonID, targetID); conflict != nil {
+					err = conflict
+				} else {
+					err = fmt.Errorf("pin outpost %s (%s): %w", row.Name, row.Destination, err)
+				}
 			}
 		} else {
+			if targetID != oldID {
+				rekeyedFrom = oldID
+				d.rekeyOutpostRuntime(oldID, targetID, run)
+				row.ID = targetID
+			}
 			row.HostKey, row.DaemonID = seen.HostKey, seen.DaemonID
 			d.configureNotebookSync()
 			d.announceCommitted()
 		}
+	}
+	if rekeyedFrom != "" && !row.Reverse() {
+		if err == nil {
+			if conn != nil {
+				_ = conn.Close()
+			}
+			_ = d.outpostSSH(store.Machine{ID: rekeyedFrom, Destination: row.Destination}).ExitMaster(ctx)
+			return 0, false, false, true
+		}
+		_ = d.outpostSSH(store.Machine{ID: rekeyedFrom, Destination: row.Destination}).ExitMaster(ctx)
 	}
 	if err != nil {
 		state := bridge.StateLost
@@ -455,16 +515,16 @@ func (d *Daemon) outpostDialed(ctx context.Context, row *store.Machine, run *out
 		}
 		d.coalesceSnapshots(func() {
 			if push != nil {
-				d.finishOutpostPush(row.ID, push, err)
+				d.finishOutpostPush(push, err)
 			}
 			d.updateOutpost(row.ID, run, state, build, err)
 		})
 		d.logf("outpost %s %s: %v", row.ID, state, err)
-		return floor, true, false
+		return floor, true, false, false
 	}
 	d.learnOutpostIdentity(row, conn.Peer())
 	d.bridgeOutpost(ctx, row.ID, run, conn, slot, push, recorded)
-	return 0, false, false
+	return 0, false, false, false
 }
 
 func (d *Daemon) learnOutpostIdentity(row *store.Machine, peer bridge.Identity) {
@@ -482,15 +542,31 @@ func (d *Daemon) learnOutpostIdentity(row *store.Machine, peer bridge.Identity) 
 	}
 }
 
+func (d *Daemon) rekeyOutpostRuntime(oldID, newID string, run *outpostDial) {
+	r := &d.outposts
+	r.mu.Lock()
+	if r.dialers[oldID] == run {
+		delete(r.dialers, oldID)
+		r.dialers[newID] = run
+	}
+	if push := r.pushes[oldID]; push != nil {
+		delete(r.pushes, oldID)
+		push.id = newID
+		r.pushes[newID] = push
+	}
+	r.notifyChangedLocked()
+	r.mu.Unlock()
+}
+
 func (d *Daemon) bridgeOutpost(ctx context.Context, id string, run *outpostDial, conn *bridge.Conn, slot *bridgeSessionSlot, push *outpostPush, recorded chan<- struct{}) {
-	session := newBridgeSession(&d.life, ctx, conn)
+	session := newBridgeSession(&d.life, ctx, conn, id)
 	defer func() {
 		if push != nil {
 			err := conn.Err()
 			if err == nil {
 				err = fmt.Errorf("bridge closed before first pairing completed")
 			}
-			d.finishOutpostPush(id, push, err)
+			d.finishOutpostPush(push, err)
 		}
 	}()
 	defer func() { d.logf("outpost %s bridge closed: largest heartbeat gap %s", id, conn.MaxHeartbeatGap()) }()
@@ -528,7 +604,7 @@ func (d *Daemon) bridgeOutpost(ctx context.Context, id string, run *outpostDial,
 		}
 		d.updateOutpost(id, run, state, conn.Peer().Build.String(), err)
 		if state == bridge.StateConnected && push != nil {
-			d.finishOutpostPush(id, push, nil)
+			d.finishOutpostPush(push, nil)
 			push = nil
 		}
 	}
@@ -574,13 +650,13 @@ func waitOutpostRetry(ctx context.Context, delay time.Duration) bool {
 	}
 }
 
-func (d *Daemon) outpostConflict(id, hostKey, daemonID string) *bridge.Refusal {
+func (d *Daemon) outpostConflict(id, hostKey, daemonID, machineID string) *bridge.Refusal {
 	rows, err := d.store.ListOutposts()
 	if err != nil {
 		return &bridge.Refusal{Reason: "identity", Detail: fmt.Sprintf("cannot check outpost identity against saved pins: %v", err)}
 	}
 	for _, row := range rows {
-		if row.ID != id && (hostKey != "" && row.HostKey == hostKey || daemonID != "" && row.DaemonID == daemonID) {
+		if row.ID != id && (hostKey != "" && row.HostKey == hostKey || daemonID != "" && row.DaemonID == daemonID || machineID != "" && row.ID == machineID) {
 			return &bridge.Refusal{Reason: "duplicate", Detail: fmt.Sprintf("same outpost as %s (%s), daemon %s; remove one of these outpost rows", row.Name, row.Destination, row.DaemonID)}
 		}
 	}

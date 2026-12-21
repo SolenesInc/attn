@@ -118,9 +118,10 @@ func (r *Router) Forward(ctx context.Context, frame []byte, caller forwardReques
 	}
 }
 
-func (d *Daemon) forwardBridgeHandler(host string, slot *bridgeSessionSlot) func(*bridge.Conn, bridge.NewChannel) {
+func (d *Daemon) forwardBridgeHandler(slot *bridgeSessionSlot) func(*bridge.Conn, bridge.NewChannel) {
 	return func(_ *bridge.Conn, incoming bridge.NewChannel) {
 		session := slot.Get()
+		host := session.Host()
 		if ok, stopping := session.Serve("forwardConnection", func(sessionCtx context.Context) {
 			var request forwardRequest
 			if err := json.Unmarshal(incoming.ExtraData(), &request); err != nil {

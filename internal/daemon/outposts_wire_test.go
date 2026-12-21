@@ -207,9 +207,9 @@ func TestOutpostRedialsBackOffAndStartFreshAfterRecoveryOrAnExplicitRetry(t *tes
 					t.Fatalf("redialed the recovered outpost before its 128s wait ended")
 				}
 				w.advance(time.Nanosecond)
-				testworld.AwaitSince(app, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+				row = testworld.AwaitSince(app, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 					return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
-				})
+				}).Outposts[0]
 				tc.fail(far)
 				far.silence()
 				mark = app.EventCount()

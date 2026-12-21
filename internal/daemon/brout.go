@@ -452,7 +452,7 @@ func (d *Daemon) forwardBrout(w http.ResponseWriter, r *http.Request) {
 	relayAnswer(w, answer)
 }
 
-func (d *Daemon) broutBridgeHandler(_ string, slot *bridgeSessionSlot) func(*bridge.Conn, bridge.NewChannel) {
+func (d *Daemon) broutBridgeHandler(slot *bridgeSessionSlot) func(*bridge.Conn, bridge.NewChannel) {
 	return func(_ *bridge.Conn, incoming bridge.NewChannel) {
 		session := slot.Get()
 		if ok, stopping := session.Serve("broutStream", func(ctx context.Context) {

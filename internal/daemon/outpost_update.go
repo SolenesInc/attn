@@ -19,6 +19,7 @@ import (
 )
 
 type outpostPush struct {
+	id            string
 	cancel        context.CancelFunc
 	done          chan struct{}
 	state         protocol.OutpostUpdate
@@ -81,26 +82,27 @@ func (d *Daemon) startOutpostInstall(row store.Machine) {
 		return
 	}
 	ctx, cancel := context.WithCancel(d.life.Context())
-	push := &outpostPush{cancel: cancel, done: make(chan struct{}), running: true, started: time.Now()}
+	push := &outpostPush{id: row.ID, cancel: cancel, done: make(chan struct{}), running: true, started: time.Now()}
 	r.pushes[row.ID] = push
 	r.mu.Unlock()
-	d.setOutpostUpdate(row.ID, push, string(protocol.OutpostUpdatePhaseConnecting), nil)
+	d.setOutpostUpdate(push, string(protocol.OutpostUpdatePhaseConnecting), nil)
 	if !d.life.Go("installOutpost:"+row.ID, func() {
 		defer cancel()
-		d.finishOutpostPush(row.ID, push, d.pushOutpost(ctx, row, push))
+		d.finishOutpostPush(push, d.pushOutpost(ctx, row, push))
 	}) {
 		cancel()
 		close(push.done)
 	}
 }
 
-func (d *Daemon) setOutpostUpdate(id string, push *outpostPush, phase string, failure error) {
+func (d *Daemon) setOutpostUpdate(push *outpostPush, phase string, failure error) {
 	outcome, cause := "", ""
 	if failure != nil {
 		outcome, cause = failure.Error(), outpostbuild.Cause(failure)
 	}
 	r := &d.outposts
 	r.mu.Lock()
+	id := push.id
 	current := r.pushes[id] == push
 	changed := push.state.Phase != protocol.OutpostUpdatePhase(phase) || protocol.Deref(push.state.Outcome) != outcome
 	push.state = protocol.OutpostUpdate{Phase: protocol.OutpostUpdatePhase(phase)}
@@ -132,7 +134,7 @@ func (d *Daemon) beginOutpostAdd(row store.Machine, cancel context.CancelFunc) *
 	if current != nil && (current.running || current.installFailed) {
 		return nil
 	}
-	push := &outpostPush{cancel: cancel, done: make(chan struct{}), running: true, started: time.Now()}
+	push := &outpostPush{id: row.ID, cancel: cancel, done: make(chan struct{}), running: true, started: time.Now()}
 	if current != nil {
 		push.state = current.state
 	}
@@ -140,7 +142,7 @@ func (d *Daemon) beginOutpostAdd(row store.Machine, cancel context.CancelFunc) *
 	return push
 }
 
-func (d *Daemon) finishOutpostPush(id string, push *outpostPush, err error) {
+func (d *Daemon) finishOutpostPush(push *outpostPush, err error) {
 	r := &d.outposts
 	r.mu.Lock()
 	push.running = false
@@ -149,7 +151,7 @@ func (d *Daemon) finishOutpostPush(id string, push *outpostPush, err error) {
 	if err != nil {
 		phase = "failed"
 	}
-	d.setOutpostUpdate(id, push, phase, err)
+	d.setOutpostUpdate(push, phase, err)
 	close(push.done)
 }
 
@@ -174,7 +176,7 @@ func (d *Daemon) prepareOutpost(ctx context.Context, row store.Machine, push *ou
 	hostMissing := !different && probe.HostMissing
 	d.noteOutpostHostMissing(row.ID, hostMissing)
 	if push != nil && (force || different || hostMissing) {
-		if err := d.installOutpost(ctx, remote, probe, func(phase string) { d.setOutpostUpdate(row.ID, push, phase, nil) }); err != nil {
+		if err := d.installOutpost(ctx, remote, probe, func(phase string) { d.setOutpostUpdate(push, phase, nil) }); err != nil {
 			d.outposts.mu.Lock()
 			push.installFailed = true
 			d.outposts.mu.Unlock()
@@ -187,7 +189,7 @@ func (d *Daemon) prepareOutpost(ctx context.Context, row store.Machine, push *ou
 			return nil, &bridge.Refusal{Peer: peer, Reason: "install", Detail: fmt.Sprintf("%s; install failed: %v", found, err), Err: err}
 		}
 		d.noteOutpostHostMissing(row.ID, false)
-		d.setOutpostUpdate(row.ID, push, "restarting", nil)
+		d.setOutpostUpdate(push, "restarting", nil)
 	} else if different {
 		if probe.Build == nil {
 			return nil, &bridge.Refusal{Reason: "install", Detail: "nothing installed; choose Update in Settings → Machines at the home to install at " + remote.InstallPath()}
@@ -227,14 +229,13 @@ func (d *Daemon) pushOutpost(ctx context.Context, row store.Machine, push *outpo
 func (d *Daemon) reconnectOutpostOnHomeBuild(ctx context.Context, row store.Machine) error {
 	self := d.bridgeIdentity().Build
 	d.stopOutpostDial(row.ID)
-	d.startOutpostDial(row)
+	run := d.startOutpostDial(row)
 	wait := stepclock.NewTimer(OutpostRejoinTimer, rejoinOnNewBuild)
 	defer wait.Stop()
 	for {
 		r := &d.outposts
 		r.mu.Lock()
-		run := r.dialers[row.ID]
-		connected := run != nil && run.state == bridge.StateConnected && run.build == self.String()
+		connected := run.state == bridge.StateConnected && run.build == self.String()
 		if r.changed == nil {
 			r.changed = make(chan struct{})
 		}

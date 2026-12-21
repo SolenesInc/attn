@@ -26,12 +26,12 @@ func (d *Daemon) copiedSession(id protocol.SessionID) bool {
 	return copied || d.store.SessionRuntimeRecords(id).HomeID != ""
 }
 
-func (d *Daemon) homeHandlers(host string, slot *bridgeSessionSlot) bridge.Handlers {
+func (d *Daemon) homeHandlers(slot *bridgeSessionSlot) bridge.Handlers {
 	return bridge.Handlers{
-		bridgeCall:      d.callBridgeHandler(host, &terminalOrder{}, slot),
-		bridgeForward:   d.forwardBridgeHandler(host, slot),
-		appRelayChannel: d.appRelayHandler(host, slot),
-		bridgeBrout:     d.broutBridgeHandler(host, slot),
+		bridgeCall:      d.callBridgeHandler(&terminalOrder{}, slot),
+		bridgeForward:   d.forwardBridgeHandler(slot),
+		appRelayChannel: d.appRelayHandler(slot),
+		bridgeBrout:     d.broutBridgeHandler(slot),
 		artifactChannel: d.artifactBridgeHandler(slot),
 	}
 }

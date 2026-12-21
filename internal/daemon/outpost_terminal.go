@@ -11,7 +11,7 @@ import (
 
 const bridgeCall = "call"
 
-func (d *Daemon) callBridgeHandler(host string, order *terminalOrder, slot *bridgeSessionSlot) func(*bridge.Conn, bridge.NewChannel) {
+func (d *Daemon) callBridgeHandler(order *terminalOrder, slot *bridgeSessionSlot) func(*bridge.Conn, bridge.NewChannel) {
 	return func(conn *bridge.Conn, incoming bridge.NewChannel) {
 		var header struct {
 			Cmd string `json:"cmd"`
@@ -31,7 +31,7 @@ func (d *Daemon) callBridgeHandler(host string, order *terminalOrder, slot *brid
 			return
 		}
 		var session *bridgeSession
-		if host != "" {
+		if slot != nil {
 			session = slot.Get()
 		} else {
 			session = d.outpostSession(conn)
@@ -40,6 +40,7 @@ func (d *Daemon) callBridgeHandler(host string, order *terminalOrder, slot *brid
 			rejectBridgeChannel(incoming, d.life.Ended())
 			return
 		}
+		host := session.Host()
 		execute := func(sessionCtx context.Context) {
 			bridge.AnswerContext(sessionCtx, incoming, func(ctx context.Context, raw []byte) (any, error) {
 				full, err := part.decode(raw)

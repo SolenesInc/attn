@@ -39,9 +39,8 @@ type DialConfig struct {
 }
 
 type Recognized struct {
-	Pin       *Pin
-	MachineID string
-	Handlers  Handlers
+	Pin      *Pin
+	Handlers Handlers
 }
 
 func Dial(ctx context.Context, cfg DialConfig) (*Conn, *Pin, error) {
@@ -88,7 +87,7 @@ func handshake(handshakeCtx context.Context, cfg *DialConfig) (*authenticatedPee
 		if cfg.Recognize != nil {
 			var recognized Recognized
 			if recognized, unrecognized = cfg.Recognize(seen.HostKey); unrecognized == nil {
-				cfg.Pin, cfg.Self.PeerMachineID, cfg.Handlers = recognized.Pin, recognized.MachineID, recognized.Handlers
+				cfg.Pin, cfg.Handlers = recognized.Pin, recognized.Handlers
 			}
 			return nil
 		}

@@ -219,9 +219,10 @@ func refusalReason(err error) string {
 	return ""
 }
 
-func (d *Daemon) appRelayHandler(machine string, slot *bridgeSessionSlot) func(*bridge.Conn, bridge.NewChannel) {
+func (d *Daemon) appRelayHandler(slot *bridgeSessionSlot) func(*bridge.Conn, bridge.NewChannel) {
 	return func(_ *bridge.Conn, incoming bridge.NewChannel) {
 		session := slot.Get()
+		machine := session.Host()
 		if ok, stopping := session.Serve("appRelay", func(ctx context.Context) { d.serveRelayedApp(ctx, machine, incoming) }); !ok {
 			rejectBridgeChannel(incoming, stopping)
 		}

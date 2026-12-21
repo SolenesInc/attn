@@ -132,8 +132,11 @@ func TestOutpostsPairRestartRefuseSecondHomeAndRelease(t *testing.T) {
 	requireStdout(t, remote.Attn("enrollment", "status"), "home")
 	remote.Start()
 	q.Send(protocol.RepairOutpostMessage{Cmd: protocol.CmdRepairOutpost, ID: refused.ID})
-	outpostState(q, "same outpost", protocol.OutpostStateConnected)
-	q.Send(protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: refused.ID})
+	reconnected := outpostState(q, "same outpost", protocol.OutpostStateConnected)
+	if reconnected.ID != first.ID {
+		t.Fatalf("outpost machine id changed across leave and re-enrollment: %s -> %s", first.ID, reconnected.ID)
+	}
+	q.Send(protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: reconnected.ID})
 	testworld.Await[protocol.OutpostsUpdatedMessage](q, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 0 })
 	remote.AwaitStopped()
 	second.Stop()

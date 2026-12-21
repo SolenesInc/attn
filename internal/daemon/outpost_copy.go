@@ -88,7 +88,7 @@ func (d *Daemon) outpostCopyHandlers() bridge.Handlers {
 				d.serveNotebookSync(ctx, conn, incoming)
 			})
 		},
-		bridgeCall:          d.callBridgeHandler("", order, nil),
+		bridgeCall:          d.callBridgeHandler(order, nil),
 		bridge.InputChannel: d.inputBridgeHandler(order),
 		bridgeCallRecovery: func(conn *bridge.Conn, incoming bridge.NewChannel) {
 			d.serveOutpostChannel(conn, incoming, "reportOutpostMachine", func(ctx context.Context, _ *bridgeSession) {
@@ -210,7 +210,7 @@ func (d *Daemon) refreshEnrollment(configureBrout bool) error {
 	before := d.settingValues()
 	d.outpost.mu.Lock()
 	status, err := enrollment.Load(d.dataRoot)
-	if err == nil && status.IsHome() && status.MachineID != d.store.MachineID() {
+	if err == nil && !status.AwaitsHomeID() && status.MachineID != d.store.MachineID() {
 		status, err = enrollment.RecordMachineID(d.dataRoot, d.store.MachineID())
 	}
 	if err == nil {

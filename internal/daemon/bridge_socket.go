@@ -119,7 +119,7 @@ func (d *Daemon) outpostServerConfig(dial string) bridge.ServerConfig {
 			r.mu.Lock()
 			wasRelaying := r.enrollment.IsOutpost() && r.enrollment.Dial != ""
 			tookHomeID := r.enrollment.AwaitsHomeID()
-			status, err := enrollment.RecordHome(d.dataRoot, enrollment.Home{ID: home.HomeID, DaemonID: home.DaemonID, Name: home.Name, MachineID: home.MachineID, PeerMachineID: home.PeerMachineID}, dial)
+			status, err := enrollment.RecordHome(d.dataRoot, enrollment.Home{ID: home.HomeID, DaemonID: home.DaemonID, Name: home.Name, MachineID: home.MachineID}, d.store.MachineID(), dial)
 			if err == nil && !tookHomeID {
 				d.installEnrollmentLocked(status)
 			}
@@ -130,9 +130,6 @@ func (d *Daemon) outpostServerConfig(dial string) bridge.ServerConfig {
 					d.installEnrollmentLocked(status)
 					r.mu.Unlock()
 				}
-			}
-			if err == nil {
-				err = d.adoptMachineIDLive(status)
 			}
 			if err != nil {
 				return &bridge.Refusal{Reason: "home", Detail: err.Error()}
@@ -197,7 +194,7 @@ func (d *Daemon) ensureOutpostSessionLocked(run *outpostListener, conn *bridge.C
 	if r.sessions == nil {
 		r.sessions = map[*bridge.Conn]*bridgeSession{}
 	}
-	s := newBridgeSession(&d.life, run.ctx, conn)
+	s := newBridgeSession(&d.life, run.ctx, conn, "")
 	r.sessions[conn] = s
 	context.AfterFunc(s.Context(), func() {
 		r.mu.Lock()

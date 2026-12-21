@@ -24,7 +24,7 @@ type Machine struct {
 	Groups            []string
 }
 
-func (s *Store) MachineID() string { return *s.machineID.Load() }
+func (s *Store) MachineID() string { return s.machineID }
 
 func (s *Store) WireHost(machine string) *string {
 	if machine == "" || machine == s.MachineID() {
@@ -164,10 +164,25 @@ func readGroups(text string) ([]string, error) {
 	return groups, nil
 }
 
-func (s *Store) PinOutpost(id, hostKey, daemonID string, facts ...BusEvent) error {
+func (s *Store) PinOutpost(id, machineID, hostKey, daemonID string, facts ...BusEvent) error {
 	now := time.Now()
+	if machineID == "" {
+		machineID = id
+	}
 	return s.updateOutpost(id, now, facts, func(tx *sql.Tx) (sql.Result, error) {
-		return tx.Exec(`UPDATE machines SET host_key=?,daemon_id=?,paired_at=? WHERE id=? AND transport != 'self'`, hostKey, daemonID, now.UTC().Format(time.RFC3339Nano), id)
+		result, err := tx.Exec(`UPDATE machines SET id=?,host_key=?,daemon_id=?,paired_at=? WHERE id=? AND transport != 'self'`, machineID, hostKey, daemonID, now.UTC().Format(time.RFC3339Nano), id)
+		if err := outpostWriteResult(id, result, err); err != nil {
+			return result, err
+		}
+		if machineID != id {
+			if _, err := tx.Exec(`UPDATE outpost_outbox SET host=? WHERE host=?`, machineID, id); err != nil {
+				return result, err
+			}
+			if _, err := tx.Exec(`UPDATE sessions SET launch_intent = json_set(launch_intent, '$.command.outpost_id', ?) WHERE json_valid(launch_intent) AND json_extract(launch_intent, '$.command.outpost_id') = ?`, machineID, id); err != nil {
+				return result, err
+			}
+		}
+		return result, nil
 	})
 }
 

@@ -30,7 +30,7 @@ type Store struct {
 	mu               sync.RWMutex
 	db               *sql.DB
 	dbPath           string
-	machineID        atomic.Pointer[string]
+	machineID        string
 
 	durable bool
 
@@ -142,13 +142,13 @@ func newDBStore(db *sql.DB, writes *tableWrites, dbPath string, durable bool) (*
 		db.Close()
 		return nil, err
 	}
-	s := &Store{db: db, dbPath: dbPath, durable: durable, settings: settings, settingCopies: copies, writes: writes, copiedSessionSeq: make(map[string]int)}
-	s.machineID.Store(&machineID)
+	s := &Store{db: db, dbPath: dbPath, machineID: machineID, durable: durable, settings: settings, settingCopies: copies, writes: writes, copiedSessionSeq: make(map[string]int)}
 	return s, nil
 }
 
 func newMapBackedStore() *Store {
 	s := &Store{
+		machineID:        uuid.NewString(),
 		copiedSessionSeq: make(map[string]int),
 		sessions:         make(map[protocol.SessionID]*protocol.Session),
 		agentDriverRuns:  make(map[protocol.SessionID]AgentDriverReportCursor),
@@ -159,8 +159,6 @@ func newMapBackedStore() *Store {
 		agentMetadata:    make(map[protocol.SessionID]string),
 		recentLocations:  make(map[recentLocationKey]*protocol.RecentLocation),
 	}
-	machineID := uuid.NewString()
-	s.machineID.Store(&machineID)
 	return s
 }
 
