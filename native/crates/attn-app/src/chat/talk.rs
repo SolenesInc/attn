@@ -72,7 +72,7 @@ impl Default for Talk {
     fn default() -> Self {
         Self {
             draft: composer_md::new_draft(),
-            unanswered: Vec::new(),
+            pending_sends: PendingMutations::new(0, 1),
             stops: Vec::new(),
             writing: false,
             set_up_on_open: false,
@@ -90,22 +90,6 @@ struct SlashCommand {
     name: String,
     description: Option<String>,
     hint: Option<String>,
-}
-
-impl Default for Talk {
-    fn default() -> Self {
-        Self {
-            draft: TextEdit::default(),
-            pending_sends: PendingMutations::new(0, 1),
-            stops: Vec::new(),
-            writing: false,
-            set_up_on_open: false,
-            stop_pending: false,
-            stop_guard_until_ms: None,
-            history: Vec::new(),
-            history_nav: None,
-        }
-    }
 }
 
 pub(super) fn composer_key(pane: &str) -> String {
