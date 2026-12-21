@@ -28,6 +28,11 @@ use crate::screen::Screen;
 
 const ROOT: &str = "";
 
+/// The deepest nesting a surface draws. Matches `surface.MaxDepth` in Go and `FROZEN_DEPTH`
+/// in `screen.rs`: the Kanban board peaks at depth 6, and debug frames overflow an 8 MiB stack
+/// around depth 1,000 (2026-12-20).
+const MAX_DEPTH: usize = 64;
+
 /// The height a list's row is taken to have until it is first drawn: the 98.5 points a board's
 /// card of a check, a text, a badge and a date measures (`measure -- surface`, 2026-12-20).
 const ROW: f32 = 98.5;
@@ -38,8 +43,9 @@ const ROW: f32 = 98.5;
 /// M5; at (0.5, 0.25) 1,073 nodes and 2.4 ms (`measure -- surface`, 2026-12-20).
 const OVERSCAN: (f32, f32) = (0.5, 0.25);
 
-fn drawn(version: u64, dark: bool) -> u64 {
-    version << 1 | u64::from(dark)
+fn drawn(version: u64, dark: bool, depth: usize) -> u64 {
+    debug_assert!(depth <= MAX_DEPTH);
+    (version << 8) | ((depth as u64) << 1) | u64::from(dark)
 }
 
 /// One surface's nodes by parent, in order, and the version each node's drawing is at.
@@ -473,16 +479,20 @@ struct Walk<'a, S> {
 }
 
 impl<S: 'static> Walk<'_, S> {
-    fn node(&self, id: &str) -> El {
-        let drawn = drawn(self.tree.version(id), self.place.dark);
-        rune::memo::memo_with_hash(self.place.key(id), drawn, || self.build(id))
+    fn node(&self, id: &str, depth: usize) -> El {
+        if depth > MAX_DEPTH {
+            return rune::el();
+        }
+        let drawn = drawn(self.tree.version(id), self.place.dark, depth);
+        rune::memo::memo_with_hash(self.place.key(id), drawn, || self.build(id, depth))
     }
 
     /// The children of the list `id` as rows built only near the view.
-    fn list(&self, id: &str, props: &Props, drop: Option<On<S>>) -> El {
+    fn list(&self, id: &str, depth: usize, props: &Props, drop: Option<On<S>>) -> El {
         let ids: Rc<[String]> = self.children(id).into();
         let (keys, rows, place) = (ids.clone(), ids.clone(), self.place.clone());
         let keyed = self.place.clone();
+        let row_depth = depth + 1;
         Stack::spaced(kinds::apart(props))
             .key(format!("{}/rows", self.place.key(id)))
             .growth(GrowthSpec::default())
@@ -493,7 +503,7 @@ impl<S: 'static> Walk<'_, S> {
                 move |_: &S, i| {
                     place
                         .walk(|walk| {
-                            let row = walk.node(&rows[i]);
+                            let row = walk.node(&rows[i], row_depth);
                             match &drop {
                                 Some(on) => kinds::drop_child(
                                     row,
@@ -544,7 +554,7 @@ impl<S: 'static> Walk<'_, S> {
         ids
     }
 
-    fn build(&self, id: &str) -> El {
+    fn build(&self, id: &str, depth: usize) -> El {
         let mut path = self.tree.nodes.clone();
         path.push(id.to_owned());
         let Some(Data::Map(node)) = self.kept.get(&path) else {
@@ -587,13 +597,13 @@ impl<S: 'static> Walk<'_, S> {
                 .as_ref()
                 .is_some_and(|p| matches!(p.get("list"), Some(Data::Bool(true))));
         let children = if list {
-            vec![self.list(id, &Props::Data(props.as_ref()), drop.clone())]
+            vec![self.list(id, depth, &Props::Data(props.as_ref()), drop.clone())]
         } else {
             let children: Vec<(String, El)> = self
                 .children(id)
                 .into_iter()
                 .map(|child| {
-                    let el = self.node(&child);
+                    let el = self.node(&child, depth + 1);
                     (child, el)
                 })
                 .collect();
@@ -1637,9 +1647,9 @@ fn draw<S: 'static>(
         dark,
     });
     let drawn = place.walk(|walk| {
-        let version = drawn(walk.tree.version(ROOT), dark);
+        let version = drawn(walk.tree.version(ROOT), dark, 0);
         rune::memo::memo_with_hash(place.key(ROOT), version, || {
-            col().children(walk.children(ROOT).iter().map(|id| walk.node(id)))
+            col().children(walk.children(ROOT).iter().map(|id| walk.node(id, 1)))
         })
     });
     col()

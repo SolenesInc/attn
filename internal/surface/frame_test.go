@@ -2,6 +2,7 @@ package surface
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -100,4 +101,106 @@ func TestAMoveBeforeItselfIsANoOpOnlyUnderItsOwnParent(t *testing.T) {
 			t.Errorf("move c1 under %s before c1 wrote %v, want nothing", tc.parent, got)
 		}
 	}
+}
+
+func chain(prefix string, n int) In {
+	node := In{ID: fmt.Sprintf("%s%d", prefix, n), Kind: "col"}
+	for i := n - 1; i >= 1; i-- {
+		node = In{ID: fmt.Sprintf("%s%d", prefix, i), Kind: "col", Children: []In{node}}
+	}
+	return node
+}
+
+func TestNestingPastMaxDepthIsRefusedAcrossAddMoveAndReplace(t *testing.T) {
+	t.Run("add", func(t *testing.T) {
+		s := Load(nil)
+		var list []string
+		for i := 1; i <= MaxDepth; i++ {
+			parent := "null"
+			if i > 1 {
+				parent = fmt.Sprintf("%q", fmt.Sprintf("n%d", i-1))
+			}
+			list = append(list, fmt.Sprintf(`["add", "n%d", %s, null, {"k": "col"}]`, i, parent))
+		}
+		if refused := s.Apply(ops(t, list...)); len(refused) != 0 {
+			t.Fatalf("adding %d nested nodes was refused: %+v", MaxDepth, refused)
+		}
+
+		s2 := Load(nil)
+		raw64, _ := json.Marshal([]any{"add", "n1", nil, nil, chain("n", MaxDepth)})
+		if refused := s2.Apply([]json.RawMessage{raw64}); len(refused) != 0 {
+			t.Fatalf("adding a subtree of depth %d was refused: %+v", MaxDepth, refused)
+		}
+		refused := s2.Apply(ops(t, fmt.Sprintf(`["add", "too-deep", "n%d", null, {"k": "col"}]`, MaxDepth)))
+		if len(refused) != 1 || !strings.Contains(refused[0].Reason, "depth") {
+			t.Fatalf("adding past MaxDepth was refused %+v, want depth refusal", refused)
+		}
+		if _, ok := s2.Node("too-deep"); ok {
+			t.Fatalf("refused node too-deep was added to the surface")
+		}
+
+		s3 := Load(nil)
+		raw65, _ := json.Marshal([]any{"add", "n1", nil, nil, chain("n", MaxDepth+1)})
+		refused = s3.Apply([]json.RawMessage{raw65})
+		if len(refused) != 1 || !strings.Contains(refused[0].Reason, "depth") {
+			t.Fatalf("adding a subtree of depth %d was refused %+v, want depth refusal", MaxDepth+1, refused)
+		}
+		if got := written(s3); len(got) != 0 {
+			t.Fatalf("refused subtree add wrote %v, want nothing", got)
+		}
+	})
+
+	t.Run("move", func(t *testing.T) {
+		build := func(aLen, bLen int) *Surface {
+			s := Load(nil)
+			rawA, _ := json.Marshal([]any{"add", "a1", nil, nil, chain("a", aLen)})
+			rawB, _ := json.Marshal([]any{"add", "b1", nil, nil, chain("b", bLen)})
+			if refused := s.Apply([]json.RawMessage{rawA, rawB}); len(refused) != 0 {
+				t.Fatalf("setup refused: %+v", refused)
+			}
+			return s
+		}
+		half := MaxDepth / 2
+		okSurface := build(half, MaxDepth-half)
+		if refused := okSurface.Apply(ops(t, fmt.Sprintf(`["move", "b1", "a%d", null]`, half))); len(refused) != 0 {
+			t.Fatalf("moving to exact MaxDepth was refused: %+v", refused)
+		}
+
+		deepSurface := build(half+1, MaxDepth-half)
+		before := deepSurface.Changes("board")
+		refused := deepSurface.Apply(ops(t, fmt.Sprintf(`["move", "b1", "a%d", null]`, half+1)))
+		if len(refused) != 1 || !strings.Contains(refused[0].Reason, "depth") {
+			t.Fatalf("moving past MaxDepth was refused %+v, want depth refusal", refused)
+		}
+		if len(deepSurface.Changes("board")) != len(before) {
+			t.Fatalf("refused move changed the surface")
+		}
+		if b1, ok := deepSurface.Node("b1"); !ok || b1.Parent != Root {
+			t.Fatalf("b1 moved despite refusal: %+v", b1)
+		}
+	})
+
+	t.Run("replace", func(t *testing.T) {
+		s := Load(nil)
+		raw64, _ := json.Marshal([]In{chain("n", MaxDepth)})
+		if refused := s.Replace(raw64); len(refused) != 0 {
+			t.Fatalf("Replace at MaxDepth was refused: %+v", refused)
+		}
+		if _, ok := s.Node(fmt.Sprintf("n%d", MaxDepth)); !ok {
+			t.Fatalf("n%d missing after Replace at MaxDepth", MaxDepth)
+		}
+
+		s2 := Load(nil)
+		raw65, _ := json.Marshal([]In{chain("n", MaxDepth+1)})
+		refused := s2.Replace(raw65)
+		if len(refused) != 1 || refused[0].ID != fmt.Sprintf("n%d", MaxDepth+1) || !strings.Contains(refused[0].Reason, "depth") {
+			t.Fatalf("Replace past MaxDepth was refused %+v, want refusal for n%d naming depth", refused, MaxDepth+1)
+		}
+		if _, ok := s2.Node(fmt.Sprintf("n%d", MaxDepth)); !ok {
+			t.Fatalf("n%d missing after Replace", MaxDepth)
+		}
+		if _, ok := s2.Node(fmt.Sprintf("n%d", MaxDepth+1)); ok {
+			t.Fatalf("n%d past MaxDepth was kept after Replace", MaxDepth+1)
+		}
+	})
 }

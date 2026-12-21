@@ -641,6 +641,64 @@ fn a_kept_node_with_an_empty_id_is_not_drawn() {
     );
 }
 
+#[test]
+fn a_deeply_nested_surface_draws_within_the_depth_limit_without_aborting() {
+    let mut window = boards(&["board"]);
+    let mut changes = Vec::with_capacity(1002);
+    for i in 0..1000 {
+        let parent = if i == 0 {
+            String::new()
+        } else {
+            format!("d{}", i - 1)
+        };
+        changes.push(node(&format!("d{i}"), "col", &parent, "a", map(&[])));
+    }
+    changes.push(text("d0.t", "d0", "b", "top visible"));
+    changes.push(text("d999.t", "d999", "a", "too deep"));
+    apply(&mut window, changes);
+    let drawn = said(&window);
+    assert!(drawn.contains("top visible"), "{drawn}");
+    assert!(
+        !drawn.contains("too deep"),
+        "nodes past the depth limit are omitted: {drawn}"
+    );
+
+    let mut reparented = boards(&["board"]);
+    let mut chain_a = Vec::with_capacity(64);
+    for i in 0..63 {
+        let parent = if i == 0 {
+            String::new()
+        } else {
+            format!("a{}", i - 1)
+        };
+        chain_a.push(node(&format!("a{i}"), "col", &parent, "a", map(&[])));
+    }
+    chain_a.push(text("a62.t", "a62", "a", "moved deep"));
+    apply(&mut reparented, chain_a);
+    assert!(said(&reparented).contains("moved deep"));
+
+    let mut chain_b = Vec::with_capacity(63);
+    for i in 0..62 {
+        let parent = if i == 0 {
+            String::new()
+        } else {
+            format!("b{}", i - 1)
+        };
+        chain_b.push(node(&format!("b{i}"), "col", &parent, "a", map(&[])));
+    }
+    chain_b.push(Change::put(
+        ["kanban", "board", "nodes", "a0", "parent"]
+            .map(str::to_owned)
+            .to_vec(),
+        Data::from("b61"),
+    ));
+    apply(&mut reparented, chain_b);
+    assert!(
+        !said(&reparented).contains("moved deep"),
+        "reparenting a memoized subtree deeper still enforces the depth limit"
+    );
+}
+
 fn drag(window: &mut Window, from: (f32, f32), to: (f32, f32)) {
     window.rt.pointer_down(from.0, from.1);
     for step in 1..=10 {

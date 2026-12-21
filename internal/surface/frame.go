@@ -18,6 +18,10 @@ import (
 // Root is the parent of a surface's top nodes.
 const Root = ""
 
+// MaxDepth is the deepest nesting a surface accepts. The Kanban board peaks at
+// depth 6; attn-tile overflows an 8 MiB stack around depth 1,000 (2026-12-20).
+const MaxDepth = 64
+
 // A Node is one node as the home keeps it under <data>/nodes/<id>: its kind, props, parent and
 // position among its siblings, which sort by position, then id.
 type Node struct {
@@ -334,12 +338,47 @@ func nameOf(parent string) string {
 	return parent
 }
 
+func (s *Surface) depth(id string) int {
+	d := 0
+	for at := id; at != Root && d <= len(s.nodes); d++ {
+		node, ok := s.nodes[at]
+		if !ok {
+			break
+		}
+		at = node.Parent
+	}
+	return d
+}
+
+func (s *Surface) subtreeHeight(id string) int {
+	height := 1
+	for _, child := range s.kids[id] {
+		if h := 1 + s.subtreeHeight(child); h > height {
+			height = h
+		}
+	}
+	return height
+}
+
+func inHeight(node In) int {
+	height := 1
+	for _, child := range node.Children {
+		if h := 1 + inHeight(child); h > height {
+			height = h
+		}
+	}
+	return height
+}
+
 func (s *Surface) add(node In, parent, before string) error {
 	if err := goodID(node.ID); err != nil {
 		return fmt.Errorf("add: %w", err)
 	}
 	if err := s.holder(parent); err != nil {
 		return fmt.Errorf("add %s: %w", node.ID, err)
+	}
+	if depth := s.depth(parent) + inHeight(node); depth > MaxDepth {
+		return fmt.Errorf("add %s: nesting depth %d exceeds limit %d", node.ID, depth, MaxDepth)
 	}
 	if err := check(node, map[string]bool{}); err != nil {
 		return fmt.Errorf("add %s: %w", node.ID, err)
@@ -617,6 +656,9 @@ func (s *Surface) move(id, parent, before string) error {
 		}
 		return nil
 	}
+	if depth := s.depth(parent) + s.subtreeHeight(id); depth > MaxDepth {
+		return fmt.Errorf("move %s: nesting depth %d exceeds limit %d", id, depth, MaxDepth)
+	}
 	at, err := s.place(parent, before, id)
 	if err != nil {
 		return fmt.Errorf("move %s: %w", id, err)
@@ -657,8 +699,12 @@ func (s *Surface) Replace(raw json.RawMessage) []Refusal {
 	var refused []Refusal
 	wanted := map[string]want{}
 	order := map[string][]string{}
-	var walk func(node In, parent string)
-	walk = func(node In, parent string) {
+	var walk func(node In, parent string, depth int)
+	walk = func(node In, parent string, depth int) {
+		if depth > MaxDepth {
+			refused = append(refused, Refusal{ID: node.ID, Reason: fmt.Sprintf("node %s: nesting depth %d exceeds limit %d", node.ID, depth, MaxDepth)})
+			return
+		}
 		if err := check(In{ID: node.ID, Kind: node.Kind, Props: node.Props}, map[string]bool{}); err != nil {
 			refused = append(refused, Refusal{ID: node.ID, Reason: err.Error()})
 			return
@@ -674,7 +720,7 @@ func (s *Surface) Replace(raw json.RawMessage) []Refusal {
 		wanted[node.ID] = want{node, parent}
 		order[parent] = append(order[parent], node.ID)
 		for _, child := range node.Children {
-			walk(child, node.ID)
+			walk(child, node.ID, depth+1)
 		}
 	}
 	for _, one := range top {
@@ -683,7 +729,7 @@ func (s *Surface) Replace(raw json.RawMessage) []Refusal {
 			refused = append(refused, Refusal{Reason: fmt.Sprintf("a node is not {\"id\", \"k\", \"p\", \"c\"}: %v", err)})
 			continue
 		}
-		walk(node, Root)
+		walk(node, Root, 1)
 	}
 	placedBy := map[string][]string{}
 	parents := slices.Sorted(maps.Keys(order))
