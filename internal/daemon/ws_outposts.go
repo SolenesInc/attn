@@ -19,7 +19,10 @@ func (d *Daemon) changeOutpost(action, id, name, address string) error {
 	r := &d.outposts
 	r.actions.Lock()
 	defer r.actions.Unlock()
-	if !d.enrollmentStatus().IsHome() {
+	if !d.runsHomeRole() {
+		if idle := d.homeMoveIdle(); idle != "" {
+			return protocol.Refuse(protocol.RefusalWrongState, "%s", idle)
+		}
 		return protocol.Refuse(protocol.RefusalWrongState, "this machine is an outpost; %s an outpost at its home", action)
 	}
 	if action == "add" {

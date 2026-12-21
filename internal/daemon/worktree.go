@@ -127,12 +127,7 @@ func (d *Daemon) checkoutKeyForPath(path string) checkoutKey {
 	return key
 }
 
-func (d *Daemon) makeWorktree(ctx context.Context, protection foregroundCleanupProtection, r worktreeRequest) (madeWorktree, error) {
-	lease, err := d.checkoutCoord.acquireExclusive(ctx, checkoutKey{path: r.path(), mainRepo: r.mainRepo, branch: r.localBranch()}, checkoutLeaseCreating)
-	if err != nil {
-		return madeWorktree{}, err
-	}
-	defer lease.release()
+func (d *Daemon) makeWorktreeClaimed(ctx context.Context, protection foregroundCleanupProtection, r worktreeRequest, lease *checkoutLease) (madeWorktree, error) {
 	if path, branch, held, err := d.putBackSavedWorktreeClaimed(ctx, protection, r, lease); held || err != nil {
 		return madeWorktree{path: path, branch: branch, putBack: true}, err
 	}
@@ -151,6 +146,11 @@ func (d *Daemon) makeWorktree(ctx context.Context, protection foregroundCleanupP
 		})
 		if err != nil {
 			return madeWorktree{}, err
+		}
+	} else {
+		path = localMachine().canonicalize(path).path
+		if _, expandErr := lease.expand(ctx, checkoutKey{path: path, mainRepo: r.mainRepo, branch: branch}); expandErr != nil {
+			return madeWorktree{}, expandErr
 		}
 	}
 	d.registerCreatedWorktree(protection, r.mainRepo, path, branch, d.setupOfNewWorktree(provider))
@@ -327,20 +327,28 @@ func (d *Daemon) doDeleteWorktreeProtected(protection foregroundCleanupProtectio
 	}
 	defer lease.release()
 
-	wt := d.store.GetWorktree(path)
-	if wt == nil {
-		wt = d.readWorktreeFromGit(protection.Context(), path)
-	}
-	if wt == nil {
-		wt, err = d.worktreeOfInterruptedRemoval(path)
-		if err != nil {
-			return &deleteWorktreeError{err: err, kind: deleteWorktreeFailureGitError}
+	var wt *store.Worktree
+	for {
+		wt = d.store.GetWorktree(path)
+		if wt == nil {
+			wt = d.readWorktreeFromGit(protection.Context(), path)
 		}
-	}
-	if wt != nil {
-		if _, expandErr := lease.expand(protection.Context(), checkoutKey{path: path, mainRepo: wt.MainRepo, branch: wt.Branch}); expandErr != nil {
-			return &deleteWorktreeError{err: expandErr, kind: deleteWorktreeFailureGitError}
+		if wt == nil {
+			wt, err = d.worktreeOfInterruptedRemoval(path)
+			if err != nil {
+				return &deleteWorktreeError{err: err, kind: deleteWorktreeFailureGitError}
+			}
 		}
+		if wt != nil {
+			waited, expandErr := lease.expand(protection.Context(), checkoutKey{path: path, mainRepo: wt.MainRepo, branch: wt.Branch})
+			if expandErr != nil {
+				return &deleteWorktreeError{err: expandErr, kind: deleteWorktreeFailureGitError}
+			}
+			if waited {
+				continue
+			}
+		}
+		break
 	}
 	if d.enrollmentStatus().IsHome() {
 		own, others := d.sessionsWorkingIn("", path, opts.Requester)

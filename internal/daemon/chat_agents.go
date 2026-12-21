@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/harness"
@@ -106,6 +107,38 @@ func (d *Daemon) closeChatAgents() {
 		if err := c.log.Close(); err != nil {
 			d.logf("close the chat log: %v", err)
 		}
+	}
+}
+
+var pluginConfigFacts = bus.Filter{
+	FactPluginInstalled,
+	FactPluginUninstalled,
+	FactPluginPriorityChanged,
+	FactPluginConnected,
+	FactPluginDisconnected,
+	FactPluginHealthChanged,
+}
+
+func (d *Daemon) subscribeChatConfigFacts() {
+	unsubBot := d.eventBus.Subscribe(bus.Filter{FactBotChanged}, func(ev bus.Event) {
+		d.syncBotChatDesired(ev.Subject)
+	})
+	unsubPlugins := d.eventBus.Subscribe(pluginConfigFacts, func(bus.Event) {
+		d.syncAllChatsDesired()
+		for _, a := range d.adapters() {
+			a.SettingChanged(harness.PluginConfigChangedKey)
+		}
+	})
+	d.chatConfigUnsubscribe = func() {
+		unsubBot()
+		unsubPlugins()
+	}
+}
+
+func (d *Daemon) unsubscribeChatConfigFacts() {
+	if d.chatConfigUnsubscribe != nil {
+		d.chatConfigUnsubscribe()
+		d.chatConfigUnsubscribe = nil
 	}
 }
 

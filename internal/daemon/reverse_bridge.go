@@ -183,6 +183,9 @@ func (d *Daemon) recognizeReverseMachine(hostKey, joining string) (*store.Machin
 	if joining == "" {
 		return nil, &bridge.Refusal{Reason: "removed", Detail: fmt.Sprintf("home %s has no machine with this host key: it was removed there; run attn enrollment join to join again", home)}
 	}
+	if !d.runsHomeRole() {
+		return nil, &bridge.Refusal{Reason: "disabled", Detail: cmp.Or(d.homeMoveIdle(), fmt.Sprintf("%s is not accepting new machines right now", home))}
+	}
 	if own, err := bridge.PublicHostKey(filepath.Join(d.dataRoot, "bridge_host_key")); err == nil && own == hostKey {
 		return nil, &bridge.Refusal{Reason: "self", Detail: fmt.Sprintf("%s is this machine's own daemon; join a home on another machine", home)}
 	}
@@ -196,6 +199,12 @@ func (d *Daemon) addReverseMachine(id, name string, seen bridge.Pin) (store.Mach
 	r := &d.outposts
 	r.actions.Lock()
 	defer r.actions.Unlock()
+	if !d.runsHomeRole() {
+		if idle := d.homeMoveIdle(); idle != "" {
+			return store.Machine{}, protocol.Refuse(protocol.RefusalWrongState, "%s", idle)
+		}
+		return store.Machine{}, protocol.Refuse(protocol.RefusalWrongState, "this machine is an outpost; add a machine at its home")
+	}
 	if conflict := d.outpostConflict(id, seen.HostKey, seen.DaemonID, id); conflict != nil {
 		return store.Machine{}, conflict
 	}

@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -191,4 +192,120 @@ func ShortenInputPlacementWindow(t testing.TB) {
 func (w *WireDaemon) MonitorLastAssistant(ctx context.Context, session protocol.SessionID) (string, error) {
 	answer, err := Call[protocol.MonitorLastAssistantResult](ctx, w.d.router(), protocol.MonitorLastAssistantMessage{Cmd: protocol.CmdMonitorLastAssistant, SessionID: session})
 	return answer.Text, err
+}
+
+func (w *WireDaemon) SetPluginEnabledWithoutWSClients(name string, enabled bool) error {
+	if w.d.wsHub.hasClients() {
+		return errors.New("expected zero connected WebSocket clients")
+	}
+	return w.d.setPluginEnabled(name, enabled)
+}
+
+type CheckoutCoordHarness struct {
+	d *Daemon
+}
+
+func NewCheckoutCoordHarness(t testing.TB, dir string) *CheckoutCoordHarness {
+	t.Helper()
+	st, err := store.NewWithDB(filepath.Join(dir, "home.db"))
+	if err != nil {
+		t.Fatalf("store.NewWithDB: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	d := newForTestingOn(t, filepath.Join(dir, "attn.sock"), st)
+	d.installEnrollmentLocked(enrollment.Status{Role: enrollment.RoleHome})
+	d.home.Start(d)
+	return &CheckoutCoordHarness{d: d}
+}
+
+func CanonicalizeLocalPath(path string) string {
+	return localMachine().canonicalize(path).path
+}
+
+func (h *CheckoutCoordHarness) DefaultProfileID(t testing.TB) string {
+	t.Helper()
+	profiles, err := h.d.store.ListProfiles(false)
+	if err != nil || len(profiles) == 0 {
+		t.Fatalf("ListProfiles: %v, len=%d", err, len(profiles))
+	}
+	return profiles[0].ID
+}
+
+func (h *CheckoutCoordHarness) AddSession(s *protocol.Session) {
+	h.d.store.Add(s, s.Label)
+}
+
+func (h *CheckoutCoordHarness) BeginSavingAndClaimLeftover(row store.SavedCheckout) error {
+	if err := h.d.store.BeginSavingCheckout(row, time.Now()); err != nil {
+		return err
+	}
+	h.d.checkoutCoord.claimLeftovers([]store.SavedCheckout{row})
+	return nil
+}
+
+func (h *CheckoutCoordHarness) SettleLeftover(generation string) {
+	h.d.checkoutCoord.leftoverSettled(generation)
+}
+
+func (h *CheckoutCoordHarness) CheckFinishedCheckout(path string, allowInFlight bool) (bool, error) {
+	err := h.d.checkFinishedCheckout(path, allowInFlight)
+	var unfinished *unfinishedCheckoutError
+	return errors.As(err, &unfinished), err
+}
+
+func (h *CheckoutCoordHarness) AcquireCreatingLease(ctx context.Context, path, mainRepo, branch string) (func(), error) {
+	lease, err := h.d.checkoutCoord.acquireExclusive(ctx, checkoutKey{
+		path:     path,
+		mainRepo: mainRepo,
+		branch:   branch,
+	}, checkoutLeaseCreating)
+	if err != nil {
+		return nil, err
+	}
+	return lease.release, nil
+}
+
+func (h *CheckoutCoordHarness) RemoveAutomationRunWorktree(run store.AutomationRun) error {
+	return h.d.removeAutomationRunWorktree(run)
+}
+
+func (h *CheckoutCoordHarness) DeleteWorktree(path, requester string) (isInUse bool, err error) {
+	err = h.d.doDeleteWorktree(path, deleteWorktreeOptions{Requester: requester})
+	var delErr *deleteWorktreeError
+	if errors.As(err, &delErr) && delErr.kind == deleteWorktreeFailureInUse {
+		return true, err
+	}
+	return false, err
+}
+
+func (h *CheckoutCoordHarness) WriteDelegationOwner(path, token string) error {
+	return h.d.writeDelegationWorktreeOwner(path, token)
+}
+
+func (h *CheckoutCoordHarness) RemoveDroppedLaunchWorktree(id protocol.SessionID, mainRepo, planned, branch string) {
+	h.d.removeDroppedLaunchWorktree(id, &launchWorktree{
+		MainRepo: mainRepo,
+		Planned:  planned,
+		Branch:   branch,
+	}, "")
+}
+
+func VerifyCheckoutKeyMergeCoversBothPaths(wtA, wtB, wtC, repo string) error {
+	base := normalizeCheckoutKey(checkoutKey{path: wtA, mainRepo: repo, branch: "feat-a"})
+	merged := base.merge(checkoutKey{path: wtB, mainRepo: repo, branch: "feat-b"})
+	if merged.path != wtB || merged.extraPath != wtA || merged.branch != "feat-b" {
+		return fmt.Errorf("merged = %+v, want path=%s extraPath=%s branch=feat-b", merged, wtB, wtA)
+	}
+	for _, probe := range []string{wtA, filepath.Join(wtA, "sub"), wtB, filepath.Join(wtB, "sub")} {
+		if _, ok := merged.coversPath(probe); !ok {
+			return fmt.Errorf("merged key does not cover %s", probe)
+		}
+		if !merged.conflicts(checkoutKey{path: probe}) {
+			return fmt.Errorf("merged key does not conflict with %s", probe)
+		}
+	}
+	if merged.conflicts(checkoutKey{path: wtC}) {
+		return fmt.Errorf("merged key unexpectedly conflicts with unrelated path %s", wtC)
+	}
+	return nil
 }

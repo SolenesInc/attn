@@ -204,7 +204,7 @@ func (d *Daemon) applySettingChange(key, value string, committed bool) {
 	}
 	if key == setting.AnalyticsEnabled.Key {
 		d.configureAnalytics()
-		if d.enrollmentStatus().IsHome() && !d.analyticsEnabled() {
+		if d.runsHomeRole() && !d.analyticsEnabled() {
 			if err := d.endOutpostAnalyticsGeneration(); err != nil {
 				d.logf("analytics: tell outposts to drop what they recorded: %v", err)
 			}

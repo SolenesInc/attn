@@ -268,12 +268,14 @@ func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 }
 
 func (d *Daemon) runLaunch(ctx context.Context, req *spawnRequest) (placementOutcome, *spawnRejection) {
+	defer req.releaseWorktreeLease()
 	steps := req.launch.steps
 	for i := range steps[:len(steps)-1] {
 		if steps[i].State == protocol.LaunchStepStateDone {
 			continue
 		}
 		if err := ctx.Err(); err != nil {
+			req.releaseWorktreeLease()
 			return d.failLaunch(ctx, req, i, err)
 		}
 		d.markLaunchStep(req, i, protocol.LaunchStepStateRunning, nil)
@@ -282,20 +284,27 @@ func (d *Daemon) runLaunch(ctx context.Context, req *spawnRequest) (placementOut
 			err = steps[i].run(ctx)
 		}
 		if err != nil {
+			req.releaseWorktreeLease()
 			return d.failLaunch(ctx, req, i, err)
 		}
 		d.markLaunchStep(req, i, protocol.LaunchStepStateDone, nil)
 	}
+	if req.worktreeLease != nil {
+		req.worktreeLease.setKind(checkoutLeaseShared)
+	}
 	terminal := len(steps) - 1
 	if err := ctx.Err(); err != nil {
+		req.releaseWorktreeLease()
 		return d.failLaunch(ctx, req, terminal, err)
 	}
 	d.markLaunchStep(req, terminal, protocol.LaunchStepStateRunning, nil)
 	if err := ctx.Err(); err != nil {
+		req.releaseWorktreeLease()
 		return d.failLaunch(ctx, req, terminal, err)
 	}
 	placed, rejection := d.startLaunchTerminal(ctx, req)
 	if rejection != nil {
+		req.releaseWorktreeLease()
 		return d.failLaunch(ctx, req, terminal, rejection.reason())
 	}
 	return placed, nil

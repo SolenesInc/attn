@@ -211,18 +211,47 @@ func (d *Daemon) removeAutomationRunWorktree(run store.AutomationRun) error {
 		return nil
 	}
 	return d.worktreeMaintenance.TryAutomaticRemoval(context.Background(), func(protection automaticWorktreeCleanupProtection) error {
-		if err := d.requireAutomationRunStillInactive(run); err != nil {
+		path := localMachine().canonicalize(resolved.Worktree).path
+		key := d.checkoutKeyForPath(path)
+		if key.mainRepo == "" && resolved.MainRepository != "" {
+			key.mainRepo = resolved.MainRepository
+		}
+		lease, err := d.checkoutCoord.acquireExclusive(protection.Context(), key, checkoutLeaseRemoving)
+		if err != nil {
 			return err
 		}
-		if _, err := os.Stat(resolved.Worktree); err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				return nil
+		defer lease.release()
+		for {
+			if err := d.requireAutomationRunStillInactive(run); err != nil {
+				return err
 			}
-			return err
+			if err := d.requireFinishedCheckoutClaimed(path); err != nil {
+				return err
+			}
+			if _, err := os.Stat(path); err != nil {
+				if errors.Is(err, os.ErrNotExist) {
+					return nil
+				}
+				return err
+			}
+			next := key
+			if wt := d.store.GetWorktree(path); wt != nil {
+				next.mainRepo, next.branch = wt.MainRepo, wt.Branch
+			} else if wt := d.readWorktreeFromGit(protection.Context(), path); wt != nil {
+				next.mainRepo, next.branch = wt.MainRepo, wt.Branch
+			}
+			waited, expandErr := lease.expand(protection.Context(), next)
+			if expandErr != nil {
+				return expandErr
+			}
+			if waited {
+				continue
+			}
+			break
 		}
 		gatedDelete := gitTask{Kind: gitTaskAutomation, Lane: gitInteractive}
 		return d.gitExecution().Run(protection.Context(), gatedDelete, func(ctx context.Context, client *git.Client) error {
-			return client.DeleteWorktree(ctx, resolved.MainRepository, resolved.Worktree, false)
+			return client.DeleteWorktree(ctx, resolved.MainRepository, path, false)
 		})
 	})
 }

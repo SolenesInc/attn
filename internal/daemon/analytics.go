@@ -33,7 +33,7 @@ func (d *Daemon) analyticsEnabled() bool {
 	if !d.on(setting.AnalyticsEnabled) {
 		return false
 	}
-	return d.enrollmentStatus().IsHome() || d.setting(setting.AnalyticsSubjectSecret) != ""
+	return d.runsHomeRole() || (!d.enrollmentStatus().IsHome() && d.setting(setting.AnalyticsSubjectSecret) != "")
 }
 
 func (d *Daemon) analyticsCopySource() string {
@@ -43,6 +43,9 @@ func (d *Daemon) analyticsCopySource() string {
 func (d *Daemon) analyticsSecret() ([]byte, error) {
 	if !d.enrollmentStatus().IsHome() {
 		return hex.DecodeString(d.setting(setting.AnalyticsSubjectSecret))
+	}
+	if !d.runsHomeRole() {
+		return nil, errors.New(d.homeMoveIdle())
 	}
 	secret, err := ensureAnalyticsSecret(d.dataRoot)
 	if err != nil {

@@ -392,11 +392,11 @@ func (d *Daemon) checkFinishedCheckout(path string, allowInFlight bool) error {
 		if err != nil || !filepath.IsLocal(within) {
 			continue
 		}
-		if _, err := os.Lstat(row.Path); errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
 		if d.checkoutCoord.holdsLeftover(row.Generation) {
 			return &unfinishedCheckoutError{fmt.Sprintf("attn is still settling what the last daemon left of %s; try again shortly", row.Path)}
+		}
+		if _, err := os.Lstat(row.Path); errors.Is(err, fs.ErrNotExist) {
+			continue
 		}
 		if allowInFlight && row.Phase == store.SavedCheckoutRestoring && d.checkoutCoord.coveringRestore(row.Path) != nil {
 			continue

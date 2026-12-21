@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
@@ -947,6 +948,87 @@ func TestDeclarativePluginMCPServersReachChatHarnessesAndReconcileOnDisable(t *t
 		}
 		if afterByName["attn"].URL == "" || afterByName["acme-api"].Name != "" || afterByName["acme-local"].Name != "" {
 			t.Fatalf("after disabling mcp-kit, codex chat session/resume mcpServers = %+v, want only attn", resumed.Servers)
+		}
+	})
+}
+
+func TestPluginDriftReconcilesChatsAndServersWithoutConnectedWSClients(t *testing.T) {
+	t.Run("claude-chat", func(t *testing.T) {
+		inProcess(t, needsDaemonHook)
+		w := newWorld(t, fakeagent.Claude)
+		app := w.App()
+		installMCPKit(t, w, app)
+		session := claudeChatFake().idle(t, w, app)
+
+		mark := sendToChat(t, app, session, "words-1", "hello")
+		first := w.HeadlessTask()
+		var servers map[string]map[string]any
+		if err := json.Unmarshal(first.MCPServers, &servers); err != nil {
+			t.Fatalf("parse claude chat mcpServers %s: %v", first.MCPServers, err)
+		}
+		if servers["acme-api"] == nil || servers["acme-local"] == nil {
+			t.Fatalf("claude chat mcpServers = %+v, want acme-api and acme-local", servers)
+		}
+		first.Answer("hi")
+		turnEnded(app, session, mark)
+
+		app.Close()
+		w.restart()
+
+		if err := w.daemon.SetPluginEnabledWithoutWSClients("mcp-kit", false); err != nil {
+			t.Fatalf("disable mcp-kit without WS clients: %v", err)
+		}
+		first.AwaitExited()
+
+		app = w.App()
+		testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+		mark = sendToChat(t, app, session, "words-2", "again")
+		second := w.HeadlessTask()
+		var after map[string]map[string]any
+		if err := json.Unmarshal(second.MCPServers, &after); err != nil {
+			t.Fatalf("parse claude chat mcpServers after disable %s: %v", second.MCPServers, err)
+		}
+		if after["attn"] == nil || after["acme-api"] != nil || after["acme-local"] != nil {
+			t.Fatalf("after headless disable, claude chat mcpServers = %+v, want only attn", after)
+		}
+		second.Answer("ok")
+		turnEnded(app, session, mark)
+	})
+
+	t.Run("opencode-server", func(t *testing.T) {
+		inProcess(t, needsDaemonHook)
+		w := newWorld(t, fakeagent.OpenCode)
+		app := w.App()
+		setSetting(t, app, "opencode_terminal_enabled", "true")
+		installMCPKit(t, w, app)
+		first := spawnOpenCode(w, app, w.Path("shop"))
+		app.AwaitTerminalScreen(app.Terminal(first), "opencode follows the server")
+		closeSessions(t, app, first)
+
+		app.Close()
+		w.restart()
+
+		cli := w.Client()
+		reopened, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(first)})
+		if err != nil {
+			t.Fatalf("reopen opencode session without WS clients: %v", err)
+		}
+		if db := onlyOpenCodeDB(t, w); len(db.Boots) != 2 || !strings.Contains(db.Config, "acme-api") {
+			t.Fatalf("reopened opencode server boots=%d config=%s, want 2 boots with acme-api", len(db.Boots), db.Config)
+		}
+		if err := cli.Unregister(reopened.SessionID); err != nil {
+			t.Fatalf("close reopened opencode session: %v", err)
+		}
+
+		if err := w.daemon.SetPluginEnabledWithoutWSClients("mcp-kit", false); err != nil {
+			t.Fatalf("disable mcp-kit without WS clients: %v", err)
+		}
+
+		app = w.App()
+		second := spawnOpenCode(w, app, w.Path("shop"))
+		app.AwaitTerminalScreen(app.Terminal(second), "opencode follows the server")
+		if db := onlyOpenCodeDB(t, w); len(db.Boots) != 3 || strings.Contains(db.Config, "acme-api") {
+			t.Fatalf("after headless disable, opencode server boots=%d config=%s, want fresh boot without acme-api", len(db.Boots), db.Config)
 		}
 	})
 }

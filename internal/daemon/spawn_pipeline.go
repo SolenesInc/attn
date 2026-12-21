@@ -70,9 +70,18 @@ type spawnRequest struct {
 	startsNew       bool
 	launch          *spawnLaunch
 	worktree        *launchWorktree
+	worktreeLease   *checkoutLease
 	repository      *foundRepository
 	protection      foregroundCleanupProtection
 	askCommand      *askCommandOpen
+}
+
+func (req *spawnRequest) releaseWorktreeLease() {
+	if req == nil || req.worktreeLease == nil {
+		return
+	}
+	req.worktreeLease.release()
+	req.worktreeLease = nil
 }
 
 type spawnPlan struct {
@@ -162,7 +171,10 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 		if (policy.launchPlacement != nil && policy.launchPlacement.kind == "crew") || d.crewMemberBoundTo(msg.ID) != "" {
 			return nil, &spawnRejection{err: fmt.Errorf("outpost limit: the chief and crew run only at the home, not on %s", host)}
 		}
-		if !d.enrollmentStatus().IsHome() {
+		if !d.runsHomeRole() {
+			if idle := d.homeMoveIdle(); idle != "" {
+				return nil, &spawnRejection{err: protocol.Refuse(protocol.RefusalWrongState, "%s", idle)}
+			}
 			return nil, &spawnRejection{err: fmt.Errorf("this machine is an outpost; start a terminal on %s from its home", host)}
 		}
 	}

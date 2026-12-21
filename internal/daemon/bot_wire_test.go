@@ -405,3 +405,37 @@ func TestABotsInstructionsReconcileOnContinueDuringARunAndAcrossRestartAfterComp
 		}
 	})
 }
+
+func TestBotEditReconcilesChatWithoutConnectedWSClients(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	turnBotsOn(t, app)
+	made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+	session := string(made.SessionID)
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("Answer in rhymes.")})
+
+	mark := sendToChat(t, app, session, "words-1", "hello")
+	first := w.HeadlessTask()
+	if !strings.Contains(first.Instructions, "Answer in rhymes.") {
+		t.Fatalf("first turn instructions = %q, want Answer in rhymes.", first.Instructions)
+	}
+	first.Answer("hi")
+	turnEnded(app, session, mark)
+
+	app.Close()
+	w.restart()
+
+	runBot[protocol.Bot](t, w.Client(), "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("Answer in haiku.")})
+	first.AwaitExited()
+
+	app = w.App()
+	testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	mark = sendToChat(t, app, session, "words-2", "next")
+	second := w.HeadlessTask()
+	if !strings.Contains(second.Instructions, "Answer in haiku.") || strings.Contains(second.Instructions, "Answer in rhymes.") {
+		t.Fatalf("after headless bot set, instructions = %q, want Answer in haiku.", second.Instructions)
+	}
+	second.Answer("ok")
+	turnEnded(app, session, mark)
+}

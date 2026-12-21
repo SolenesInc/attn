@@ -34,7 +34,7 @@ func (d *Daemon) failUpdateOutpost(run store.UpdateRun, row store.Machine, build
 }
 
 func (d *Daemon) stageOutposts(ctx context.Context, run store.UpdateRun, target bridge.Build, without []string, appMachine string) []string {
-	if !d.enrollmentStatus().IsHome() {
+	if !d.runsHomeRole() {
 		return nil
 	}
 	rows, err := d.store.ListOutposts()

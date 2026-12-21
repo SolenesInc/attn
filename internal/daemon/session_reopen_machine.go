@@ -181,13 +181,23 @@ func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWork
 				return nil
 			}
 			saved = back.row
-		} else if hadSaved {
+		} else {
 			fresh, err := d.scheduledReopenGit().BranchAvailability(protection.Context(), verdict.Execution.RepositoryRoot, verdict.Execution.Branch)
 			if err != nil {
 				return err
 			}
-			if fresh.RepoMissing || fresh.State == branchStateGone || fresh.AlreadyCheckedOut || (msg.Action == protocol.SessionReopenActionReopen && fresh.State != branchStateLocal) {
-				result = protocol.ReopenWorktreeResult{Refused: protocol.Ptr(fmt.Sprintf("the worktree of session %s cannot come back: its saved checkout is no longer available", msg.Target.SessionID))}
+			if fresh.RepoMissing || fresh.State == branchStateGone || fresh.AlreadyCheckedOut ||
+				(msg.Action != protocol.SessionReopenActionFetchRecreateAndReopen && fresh.State != branchStateLocal) ||
+				(msg.Action == protocol.SessionReopenActionFetchRecreateAndReopen && fresh.Remote == "") {
+				reason := fmt.Sprintf("branch %s is no longer available", verdict.Execution.Branch)
+				if hadSaved {
+					reason = "its saved checkout is no longer available"
+				}
+				result = protocol.ReopenWorktreeResult{Refused: protocol.Ptr(fmt.Sprintf("the worktree of session %s cannot come back: %s", msg.Target.SessionID, reason))}
+				return nil
+			}
+			if head, taken := d.otherHeadRegisteredAt(verdict.Execution, fresh, root); taken {
+				result = protocol.ReopenWorktreeResult{Refused: protocol.Ptr(fmt.Sprintf("the worktree of session %s cannot come back: git still has a worktree on %s registered at %s", msg.Target.SessionID, head, root))}
 				return nil
 			}
 			verdict.Inspection = fresh
@@ -196,7 +206,7 @@ func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWork
 		if saved != nil {
 			path, err = saved.Path, d.restoreSavedCheckout(protection, *saved)
 		} else {
-			path, err = d.recreateReopenWorktreeProtected(protection, &verdict, msg.Action)
+			path, err = d.recreateReopenWorktreeProtected(protection, &verdict, msg.Action, lease)
 		}
 		if err != nil {
 			return err

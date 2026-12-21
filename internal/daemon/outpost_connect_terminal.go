@@ -86,7 +86,10 @@ func (d *Daemon) retryOutpostCommand(msg *protocol.SpawnSessionMessage, policy i
 }
 
 func (d *Daemon) outpostCommandTarget(id string) (store.Machine, protocol.SessionID, bool, error) {
-	if !d.enrollmentStatus().IsHome() {
+	if !d.runsHomeRole() {
+		if idle := d.homeMoveIdle(); idle != "" {
+			return store.Machine{}, "", false, protocol.Refuse(protocol.RefusalWrongState, "%s", idle)
+		}
 		return store.Machine{}, "", false, errors.New("this machine is an outpost; connect to an outpost in a terminal at its home")
 	}
 	rows, err := d.store.ListOutposts()

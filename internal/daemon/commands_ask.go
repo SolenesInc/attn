@@ -62,8 +62,11 @@ func (d *Daemon) runAsk(ctx context.Context, c command.Caller, a command.AskArgs
 	if subject := strings.TrimSpace(a.Subject); subject != "" {
 		msg.Subject = protocol.Ptr(subject)
 	}
-	if d.enrollmentStatus().IsHome() {
+	if d.runsHomeRole() {
 		return d.askOpen(&msg)
+	}
+	if idle := d.homeMoveIdle(); idle != "" {
+		return nil, protocol.Refuse(protocol.RefusalWrongState, "%s", idle)
 	}
 	return d.askOnHome(ctx, msg, msg.SessionID, func(reply protocol.Response) *protocol.Ask { return reply.AskOpenResult })
 }
@@ -89,8 +92,11 @@ func (d *Daemon) runAskAmend(ctx context.Context, c command.Caller, a command.As
 		return nil, err
 	}
 	msg := protocol.AskAmendMessage{Cmd: protocol.CmdAskAmend, SessionID: c.Session, AskID: strings.TrimSpace(a.Ask), Markdown: a.Markdown, BaseDir: baseDir, Images: images}
-	if d.enrollmentStatus().IsHome() {
+	if d.runsHomeRole() {
 		return d.askAmend(&msg)
+	}
+	if idle := d.homeMoveIdle(); idle != "" {
+		return nil, protocol.Refuse(protocol.RefusalWrongState, "%s", idle)
 	}
 	return d.askOnHome(ctx, msg, msg.SessionID, func(reply protocol.Response) *protocol.Ask { return reply.AskAmendResult })
 }

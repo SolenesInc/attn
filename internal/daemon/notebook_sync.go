@@ -185,24 +185,28 @@ func (d *Daemon) notebookHomeDevice(status enrollment.Status) string {
 
 func (d *Daemon) notebookSyncPeers() (home string, isHome bool, peers []string, err error) {
 	status := d.enrollmentStatus()
-	home, isHome = d.notebookHome(status), status.IsHome()
-	if !isHome {
-		if device := d.notebookHomeDevice(status); home != "" && device != "" {
-			peers = []string{device}
+	if status.IsHome() {
+		if !d.runsHomeRole() {
+			return "", false, nil, nil
 		}
-		return home, false, peers, nil
-	}
-	rows, err := d.store.ListOutposts()
-	if err != nil {
-		return "", true, nil, err
-	}
-	for _, row := range rows {
-		if row.DaemonID != "" {
-			peers = append(peers, row.DaemonID)
+		home = d.notebookHome(status)
+		rows, err := d.store.ListOutposts()
+		if err != nil {
+			return "", true, nil, err
 		}
+		for _, row := range rows {
+			if row.DaemonID != "" {
+				peers = append(peers, row.DaemonID)
+			}
+		}
+		slices.Sort(peers)
+		return home, true, peers, nil
 	}
-	slices.Sort(peers)
-	return home, true, peers, nil
+	home = d.notebookHome(status)
+	if device := d.notebookHomeDevice(status); home != "" && device != "" {
+		peers = []string{device}
+	}
+	return home, false, peers, nil
 }
 
 func (d *Daemon) configureNotebookSync() {
@@ -992,7 +996,7 @@ func (d *Daemon) recordNotebookCompletionLocked(peer, name string) error {
 }
 
 func (d *Daemon) refreshNotebookRows() {
-	if !d.enrollmentStatus().IsHome() {
+	if !d.runsHomeRole() {
 		return
 	}
 	rows, err := d.store.ListOutposts()

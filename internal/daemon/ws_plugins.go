@@ -282,59 +282,57 @@ func (d *Daemon) handleSetPluginPriorityWS(client *wsClient, msg *protocol.SetPl
 }
 
 func (d *Daemon) handleSetPluginEnabledWS(client *wsClient, msg *protocol.SetPluginEnabledMessage) {
-	d.pluginActionMu.Lock()
-	defer d.pluginActionMu.Unlock()
 	action := "disable"
 	if msg.Enabled {
 		action = "enable"
 	}
 	name := strings.TrimSpace(msg.Name)
-	if name == "" {
-		d.sendPluginActionResult(client, action, "", false, "plugin name is required")
-		return
-	}
-	if !plugins.ValidInstallName(name) {
-		d.sendPluginActionResult(client, action, name, false, fmt.Sprintf("invalid plugin name %q", name))
-		return
-	}
-	if err := plugins.CheckNoPendingSwap(d.pluginDir, name); err != nil {
+	if err := d.setPluginEnabled(name, msg.Enabled); err != nil {
 		d.sendPluginActionResult(client, action, name, false, err.Error())
 		return
+	}
+	d.sendPluginActionResult(client, action, name, true, "")
+}
+
+func (d *Daemon) setPluginEnabled(name string, enabled bool) error {
+	d.pluginActionMu.Lock()
+	defer d.pluginActionMu.Unlock()
+	if name == "" {
+		return errors.New("plugin name is required")
+	}
+	if !plugins.ValidInstallName(name) {
+		return fmt.Errorf("invalid plugin name %q", name)
+	}
+	if err := plugins.CheckNoPendingSwap(d.pluginDir, name); err != nil {
+		return err
 	}
 	pluginRoot := filepath.Join(d.pluginDir, name)
 	manifest, err := plugins.LoadManifest(filepath.Join(pluginRoot, plugins.ManifestName))
 	if err != nil {
 		if _, statErr := os.Lstat(pluginRoot); errors.Is(statErr, os.ErrNotExist) {
-			d.sendPluginActionResult(client, action, name, false, fmt.Sprintf("plugin %q is not installed", name))
-			return
+			return fmt.Errorf("plugin %q is not installed", name)
 		}
-		if msg.Enabled {
-			d.sendPluginActionResult(client, action, name, false, err.Error())
-			return
+		if enabled {
+			return err
 		}
 	} else if manifest.Name != name {
-		d.sendPluginActionResult(client, action, name, false, fmt.Sprintf("plugin directory %q holds plugin %q", name, manifest.Name))
-		return
+		return fmt.Errorf("plugin directory %q holds plugin %q", name, manifest.Name)
 	}
-	if !msg.Enabled {
+	if !enabled {
 		if busy := d.pluginBusyReason(name); busy != "" {
-			d.sendPluginActionResult(client, action, name, false, busy)
-			return
+			return errors.New(busy)
 		}
 		if err := d.setPluginDisabled(name, true); err != nil {
-			d.sendPluginActionResult(client, action, name, false, err.Error())
-			return
+			return err
 		}
 		d.stopInstalledPlugin(name)
 		d.disconnectPlugin(name, fmt.Errorf("plugin %q was disabled", name))
 		d.reconcileDeclarativePlugins()
 		d.publishFact(FactPluginHealthChanged, name, nil)
-		d.sendPluginActionResult(client, action, name, true, "")
-		return
+		return nil
 	}
 	if err := d.setPluginDisabled(name, false); err != nil {
-		d.sendPluginActionResult(client, action, name, false, err.Error())
-		return
+		return err
 	}
 	d.reconcileDeclarativePlugins()
 	if manifest.HasProcess() {
@@ -343,7 +341,7 @@ func (d *Daemon) handleSetPluginEnabledWS(client *wsClient, msg *protocol.SetPlu
 		}
 	}
 	d.publishFact(FactPluginHealthChanged, name, nil)
-	d.sendPluginActionResult(client, action, name, true, "")
+	return nil
 }
 
 func (d *Daemon) projectPluginsUpdated() {

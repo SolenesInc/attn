@@ -250,6 +250,7 @@ type Daemon struct {
 	inboxUnsubscribe            func()
 	monitorPolicyUnsubscribe    func()
 	botTurnsUnsubscribe         func()
+	chatConfigUnsubscribe       func()
 	askTerminalsUnsubscribe     func()
 	dataSetsUnsubscribe         func()
 	askTerminalsUnsettled       atomic.Bool
@@ -672,19 +673,24 @@ func (d *Daemon) Start() error {
 	}
 	d.resumeHomeMoveAtStart()
 	d.home.Start(d)
+	d.fenceHeldHome()
 	d.emptyDesktops.grace = emptyDesktopGraceFromEnv()
 	d.store.OnEmptyDesktop(d.desktopEmptied)
 	d.initBuiltInModules()
-	d.listHomeDesktops()
-	d.sweepOrphanSurfaceTiles("")
+	if d.runsHomeRole() {
+		d.listHomeDesktops()
+		d.sweepOrphanSurfaceTiles("")
+	}
 	d.removeLegacyStateFile()
 	d.ensurePluginSupervisor()
 	if err := d.startEventBus(); err != nil {
 		return fmt.Errorf("start event bus: %w", err)
 	}
-	d.ensureGardenCollections()
-	if err := d.adoptInlineSeedBodies(); err != nil {
-		return fmt.Errorf("keep seed bodies from an older build: %w", err)
+	if d.runsHomeRole() {
+		d.ensureGardenCollections()
+		if err := d.adoptInlineSeedBodies(); err != nil {
+			return fmt.Errorf("keep seed bodies from an older build: %w", err)
+		}
 	}
 	if d.ptyBackend == nil {
 		if err := d.startPTYBackend(); err != nil {
@@ -709,7 +715,9 @@ func (d *Daemon) Start() error {
 	d.applyHeadlessContextWindowCap()
 	d.applyHeadlessTasksMode()
 	pausepoint.At(pausepoint.DaemonEnrollmentLoaded)
-	d.copyImagesOfAsksOpenedBeforeImagesTravelled()
+	if d.runsHomeRole() {
+		d.copyImagesOfAsksOpenedBeforeImagesTravelled()
+	}
 	if err := d.recoverAttachments(); err != nil {
 		d.logf("attachment recovery incomplete: %v", err)
 	}
@@ -737,11 +745,13 @@ func (d *Daemon) Start() error {
 	d.configureAnalytics()
 	d.configurePhoneAccess()
 	d.recordAnalytics(analytics.StreamSample, "daemon_start", d.run.ID, previous)
-	d.ensureCrewCollections()
-	d.importCrewHomes()
-	d.ensureChiefs()
-	d.settleHiddenHomeDesktops()
-	d.removeEmptyDesktops()
+	if d.runsHomeRole() {
+		d.ensureCrewCollections()
+		d.importCrewHomes()
+		d.ensureChiefs()
+		d.settleHiddenHomeDesktops()
+		d.removeEmptyDesktops()
+	}
 	d.setRecovering(true)
 	defer func() {
 		if !startSucceeded {
@@ -863,11 +873,13 @@ func (d *Daemon) Start() error {
 		d.settleLeftoverSaves(leftovers)
 		d.performStartupPTYRecovery(previousRunSessions, recoveryStartedAt)
 		d.settleAskTerminals()
-		if err := d.store.EndRunningAskCommandRuns(recoveryStartedAt, "attn restarted while it ran"); err != nil {
-			d.logf("ask commands: ending the runs no daemon watches: %v", err)
-		}
-		if err := d.store.EndRunningModuleCommandRuns(recoveryStartedAt, runEndedWithTheHome); err != nil {
-			d.logf("module commands: ending the runs no daemon watches: %v", err)
+		if d.runsHomeRole() {
+			if err := d.store.EndRunningAskCommandRuns(recoveryStartedAt, "attn restarted while it ran"); err != nil {
+				d.logf("ask commands: ending the runs no daemon watches: %v", err)
+			}
+			if err := d.store.EndRunningModuleCommandRuns(recoveryStartedAt, runEndedWithTheHome); err != nil {
+				d.logf("module commands: ending the runs no daemon watches: %v", err)
+			}
 		}
 		d.settleStartupMoveCheckTerminals()
 		d.recoverHarnesses(context.Background(), harness.RecoverMonitors)
@@ -883,20 +895,22 @@ func (d *Daemon) Start() error {
 		if d.stopping() {
 			return
 		}
-		d.lockGardenRoles()
-		gardenBellErr := d.discardAllIneligibleGardenSeedBellsLocked()
-		d.unlockGardenRoles()
-		if gardenBellErr != nil {
-			d.logf("Garden seed mailbox startup reconciliation failed; queued updates remain undelivered: %v", gardenBellErr)
-		} else {
-			d.recoverInbox()
+		if d.runsHomeRole() {
+			d.lockGardenRoles()
+			gardenBellErr := d.discardAllIneligibleGardenSeedBellsLocked()
+			d.unlockGardenRoles()
+			if gardenBellErr != nil {
+				d.logf("Garden seed mailbox startup reconciliation failed; queued updates remain undelivered: %v", gardenBellErr)
+			} else {
+				d.recoverInbox()
+			}
 		}
 		select {
 		case <-gitHubCLIChecked:
 		case <-d.life.Done():
 			return
 		}
-		if !d.recoverAutomationsAtStart() {
+		if d.runsHomeRole() && !d.recoverAutomationsAtStart() {
 			return
 		}
 		maintenanceHeld := d.clock.Hold()
@@ -904,19 +918,23 @@ func (d *Daemon) Start() error {
 		d.startPermanentMaintenance()
 		maintenanceHeld()
 		d.life.Go("reconcileUpdateRun", func() { d.reconcileUpdateRun(updateRunAtStart) })
-		d.resumePendingDelegations()
-		d.reviveRecoverableAgents("")
-		d.startAttentionCheckpoints()
+		if d.runsHomeRole() {
+			d.resumePendingDelegations()
+			d.reviveRecoverableAgents("")
+			d.startAttentionCheckpoints()
+		}
 		d.fenceHeldHome()
 		d.settleEndedMove()
 	})
 
 	d.signalStarted()
-	d.life.Go("reconcileSeedFileObservations", func() {
-		if err := d.reconcileSeedFileObservations(); err != nil {
-			d.logf("Garden seed file startup reconciliation incomplete: %v", err)
-		}
-	})
+	if d.runsHomeRole() {
+		d.life.Go("reconcileSeedFileObservations", func() {
+			if err := d.reconcileSeedFileObservations(); err != nil {
+				d.logf("Garden seed file startup reconciliation incomplete: %v", err)
+			}
+		})
+	}
 	startSucceeded = true
 
 	for {
@@ -2628,6 +2646,9 @@ const gitHubHostsTimer stepclock.Name = "daemon-github-hosts"
 
 func (d *Daemon) refreshGitHubHostsLoop() {
 	d.every(gitHubHostsTimer, 5*time.Minute, func() {
+		if !d.runsHomeRole() {
+			return
+		}
 		if err := d.refreshGitHubHosts(); err != nil {
 			d.logf("GitHub host refresh failed: %v", err)
 		}
@@ -2672,7 +2693,7 @@ func (d *Daemon) discoverGitHubHosts(cliUsable bool) error {
 	if mockURL := mockGitHubURL(); mockURL != "" {
 		if err := d.registerMockClient(mockURL); err != nil {
 			d.logf("Mock GitHub client not available: %v", err)
-		} else {
+		} else if d.runsHomeRole() {
 			d.forgetPRsOfHostsOtherThan(d.gitHubHosts())
 		}
 		d.broadcastGitHubHosts(hostsBefore)
@@ -2738,7 +2759,7 @@ func (d *Daemon) discoverGitHubHosts(cliUsable bool) error {
 			d.ghRegistry.Remove(host)
 		}
 	}
-	if len(reported) > 0 {
+	if len(reported) > 0 && d.runsHomeRole() {
 		d.forgetPRsOfHostsOtherThan(reported)
 	}
 
@@ -2769,7 +2790,9 @@ func (d *Daemon) registerGitHubClient(host, apiURL, token string) error {
 	if err := d.ghRegistry.Ensure(d.life.Context(), d.logf, host, apiURL, token); err != nil {
 		return err
 	}
-	d.store.RememberGitHubHost(host)
+	if d.runsHomeRole() {
+		d.store.RememberGitHubHost(host)
+	}
 	return nil
 }
 

@@ -699,6 +699,7 @@ func (d *Daemon) recreateReopenWorktreeProtected(
 	protection foregroundCleanupProtection,
 	verdict *sessionReopenVerdict,
 	action protocol.SessionReopenAction,
+	lease *checkoutLease,
 ) (string, error) {
 	plan, err := d.reopenWorktreeProviderPlan(verdict, action)
 	if err != nil {
@@ -727,6 +728,11 @@ func (d *Daemon) recreateReopenWorktreeProtected(
 		})
 		if mutationErr != nil {
 			return createdPath, mutationErr
+		}
+	} else {
+		createdPath = localMachine().canonicalize(createdPath).path
+		if _, expandErr := lease.expand(protection.Context(), checkoutKey{path: createdPath, mainRepo: plan.repository, branch: createdBranch}); expandErr != nil {
+			return "", expandErr
 		}
 	}
 	d.registerCreatedWorktree(protection, plan.repository, createdPath, createdBranch, d.setupOfNewWorktree(provider))

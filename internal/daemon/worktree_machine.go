@@ -78,8 +78,13 @@ func (d *Daemon) createOwnedWorktree(ctx context.Context, repo string, owner *pr
 		}
 		r.mainRepo, r.recovering = mainRepo, owner != nil && owner.Recovering
 		path, branch, putBack := "", r.localBranch(), false
+		lease, err := d.checkoutCoord.acquireExclusive(ctx, checkoutKey{path: r.path(), mainRepo: mainRepo, branch: branch}, checkoutLeaseCreating)
+		if err != nil {
+			return err
+		}
+		defer lease.release()
 		if owner != nil {
-			if path, err = d.adoptOwnedWorktree(ctx, mainRepo, branch, r.requestedPath, owner); err != nil {
+			if path, err = d.adoptOwnedWorktreeClaimed(ctx, mainRepo, branch, r.requestedPath, owner, lease); err != nil {
 				return err
 			}
 		}
@@ -87,7 +92,7 @@ func (d *Daemon) createOwnedWorktree(ctx context.Context, repo string, owner *pr
 			if err := d.dispatchWorktreeHooks(ctx, worktreeBeforeCreateSurface, r.beforeCreate()); err != nil {
 				return err
 			}
-			made, err := d.makeWorktree(ctx, protection, r)
+			made, err := d.makeWorktreeClaimed(ctx, protection, r, lease)
 			if err != nil {
 				return err
 			}
@@ -127,7 +132,7 @@ func (d *Daemon) claimWorktree(ctx context.Context, path, branch, requestedPath 
 
 var errWorktreeUnclaimed = errors.New("ownership cannot be proven")
 
-func (d *Daemon) adoptOwnedWorktree(ctx context.Context, repo, branch, path string, owner *protocol.DelegationWorktreeOwner) (string, error) {
+func (d *Daemon) adoptOwnedWorktreeClaimed(ctx context.Context, repo, branch, path string, owner *protocol.DelegationWorktreeOwner, _ *checkoutLease) (string, error) {
 	if path == "" {
 		path = localMachine().canonicalize(git.GenerateWorktreePath(repo, branch)).path
 	}

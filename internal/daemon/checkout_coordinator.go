@@ -47,14 +47,21 @@ func (k checkoutLeaseKind) doing() string {
 }
 
 type checkoutKey struct {
-	path     string
-	mainRepo string
-	branch   string
+	path      string
+	extraPath string
+	mainRepo  string
+	branch    string
 }
 
 func normalizeCheckoutKey(key checkoutKey) checkoutKey {
 	if path := strings.TrimSpace(key.path); path != "" {
 		key.path = localMachine().canonicalize(path).path
+	}
+	if extraPath := strings.TrimSpace(key.extraPath); extraPath != "" {
+		key.extraPath = localMachine().canonicalize(extraPath).path
+	}
+	if key.extraPath == key.path {
+		key.extraPath = ""
 	}
 	if repo := strings.TrimSpace(key.mainRepo); repo != "" {
 		key.mainRepo = localMachine().canonicalize(repo).path
@@ -66,8 +73,14 @@ func normalizeCheckoutKey(key checkoutKey) checkoutKey {
 func (k checkoutKey) merge(other checkoutKey) checkoutKey {
 	other = normalizeCheckoutKey(other)
 	out := k
-	if out.path == "" {
+	if other.path != "" && other.path != out.path {
+		if out.path != "" && out.extraPath == "" {
+			out.extraPath = out.path
+		}
 		out.path = other.path
+	}
+	if other.extraPath != "" && other.extraPath != out.path {
+		out.extraPath = other.extraPath
 	}
 	if other.mainRepo != "" {
 		out.mainRepo = other.mainRepo
@@ -78,8 +91,25 @@ func (k checkoutKey) merge(other checkoutKey) checkoutKey {
 	return out
 }
 
+func (k checkoutKey) coversPath(dir string) (string, bool) {
+	if pathAtOrBelow(dir, k.path) {
+		return k.path, true
+	}
+	if pathAtOrBelow(dir, k.extraPath) {
+		return k.extraPath, true
+	}
+	return "", false
+}
+
+func pathsConflict(a, b string) bool {
+	return a != "" && b != "" && (pathAtOrBelow(a, b) || pathAtOrBelow(b, a))
+}
+
 func (k checkoutKey) conflicts(other checkoutKey) bool {
-	if k.path != "" && other.path != "" && (pathAtOrBelow(k.path, other.path) || pathAtOrBelow(other.path, k.path)) {
+	if pathsConflict(k.path, other.path) ||
+		pathsConflict(k.path, other.extraPath) ||
+		pathsConflict(k.extraPath, other.path) ||
+		pathsConflict(k.extraPath, other.extraPath) {
 		return true
 	}
 	return k.mainRepo != "" && k.branch != "" && k.mainRepo == other.mainRepo && k.branch == other.branch
@@ -237,11 +267,19 @@ func (c *checkoutCoordinator) acquireShared(ctx context.Context, dir string) (*c
 				continue
 			}
 			if held.kind == checkoutLeaseRemoving {
-				removingRoot = held.key.path
+				if root, ok := held.key.coversPath(key.path); ok {
+					removingRoot = root
+				} else {
+					removingRoot = held.key.path
+				}
 				break
 			}
 			if held.kind == checkoutLeaseSettling && !held.settlingRestore {
-				settlingRoot = held.key.path
+				if root, ok := held.key.coversPath(key.path); ok {
+					settlingRoot = root
+				} else {
+					settlingRoot = held.key.path
+				}
 				break
 			}
 			blocker = held.done
@@ -279,7 +317,7 @@ func (c *checkoutCoordinator) coveringRestore(dir string) <-chan struct{} {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, held := range c.leases {
-		if (held.kind == checkoutLeaseRestoring || (held.kind == checkoutLeaseSettling && held.settlingRestore)) && pathAtOrBelow(dir, held.key.path) {
+		if _, ok := held.key.coversPath(dir); ok && (held.kind == checkoutLeaseRestoring || (held.kind == checkoutLeaseSettling && held.settlingRestore)) {
 			return held.done
 		}
 	}
@@ -291,8 +329,8 @@ func (c *checkoutCoordinator) coveringSettling(dir string) (<-chan struct{}, str
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, held := range c.leases {
-		if held.kind == checkoutLeaseSettling && pathAtOrBelow(dir, held.key.path) {
-			return held.done, held.key.path
+		if root, ok := held.key.coversPath(dir); ok && held.kind == checkoutLeaseSettling {
+			return held.done, root
 		}
 	}
 	return nil, ""
@@ -303,8 +341,8 @@ func (c *checkoutCoordinator) coveringRemoving(dir string) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, held := range c.leases {
-		if held.kind == checkoutLeaseRemoving && pathAtOrBelow(dir, held.key.path) {
-			return held.key.path
+		if root, ok := held.key.coversPath(dir); ok && held.kind == checkoutLeaseRemoving {
+			return root
 		}
 	}
 	return ""
@@ -315,7 +353,7 @@ func (c *checkoutCoordinator) covering(dir string, ignore *checkoutLease) string
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, held := range c.leases {
-		if held != ignore && pathAtOrBelow(dir, held.key.path) {
+		if _, ok := held.key.coversPath(dir); ok && held != ignore {
 			return held.kind.doing()
 		}
 	}
@@ -329,7 +367,7 @@ func (c *checkoutCoordinator) awaitRestore(ctx context.Context, dir string) erro
 		var done <-chan struct{}
 		var kind checkoutLeaseKind
 		for _, held := range c.leases {
-			if (held.kind == checkoutLeaseRestoring || (held.kind == checkoutLeaseSettling && held.settlingRestore) || held.kind == checkoutLeaseCreating) && pathAtOrBelow(dir, held.key.path) {
+			if _, ok := held.key.coversPath(dir); ok && (held.kind == checkoutLeaseRestoring || (held.kind == checkoutLeaseSettling && held.settlingRestore) || held.kind == checkoutLeaseCreating) {
 				done = held.done
 				kind = held.kind
 				break

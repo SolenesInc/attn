@@ -126,7 +126,7 @@ func notebookNestings(notebooks []profileNotebook) []notebookNesting {
 }
 
 func (d *Daemon) refuseNestedNotebookSetting(msg protocol.SetSettingMessage) error {
-	if msg.Key != setting.NotebookRoot.Key || !d.enrollmentStatus().IsHome() {
+	if msg.Key != setting.NotebookRoot.Key || !d.runsHomeRole() {
 		return nil
 	}
 	target, err := d.settingsProfile(msg.SourceSessionID, msg.ProfileID)
@@ -170,7 +170,7 @@ func notebookFoldersWire(folders []notebookFolder) []protocol.NotebookSyncFolder
 
 func (d *Daemon) notebookFoldersChanged() {
 	d.pruneRootWatchers()
-	if d.enrollmentStatus().IsHome() {
+	if d.runsHomeRole() {
 		d.configureNotebookSync()
 	}
 }
@@ -278,7 +278,7 @@ func (d *Daemon) setNotebookFoldersRejection(ctx context.Context, conn *bridge.C
 
 func (d *Daemon) receiveNotebookFolders(_ context.Context, msg protocol.NotebookFoldersMessage) (struct{}, error) {
 	status := d.enrollmentStatus()
-	if status.IsHome() {
+	if status.IsHome() || d.runsHomeRole() {
 		return struct{}{}, errors.New("only the home sends the Notebook folder list")
 	}
 	base, err := defaultNotebookRoot()

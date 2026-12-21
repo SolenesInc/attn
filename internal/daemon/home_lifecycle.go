@@ -123,7 +123,7 @@ func (h *Home) Start(d *Daemon) {
 func (h *Home) Fence(s *store.Store) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.state == homeHeld && h.lift == nil {
+	if (h.state == homeHeld || h.state == homeYielded) && h.lift == nil {
 		h.lift = s.Fence()
 	}
 }
@@ -174,7 +174,7 @@ func (h *Home) Resume(d *Daemon) {
 	if lift != nil {
 		lift()
 	}
-	d.reconcileHomeSubsystems(homeReconcile{configureBrout: true})
+	d.reconcileHomeSubsystems(homeReconcile{configureBrout: true, configureNotebookSync: true})
 }
 
 func (h *Home) ApplyEnrollment(d *Daemon, opts homeReconcile) {
@@ -229,9 +229,15 @@ func (h *Home) cancelLocked() {
 }
 
 func (d *Daemon) reconcileHomeSubsystems(opts homeReconcile) {
+	if d.runsHomeRole() {
+		for _, host := range d.gitHubHosts() {
+			d.store.RememberGitHubHost(host)
+		}
+	}
 	if opts.reconfigureOutposts {
 		d.configureOutposts()
 	}
+	d.configureAnalytics()
 	d.configurePhoneAccess()
 	if opts.configureBrout {
 		d.reloadBrout()

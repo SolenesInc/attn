@@ -84,12 +84,39 @@ func (d *Daemon) launchWorktreeSteps(req *spawnRequest) []launchStep {
 	return steps
 }
 
+func (d *Daemon) ensureLaunchWorktreeLease(ctx context.Context, req *spawnRequest) (*checkoutLease, error) {
+	if req.worktree == nil || req.worktree.Shared || protocol.Deref(req.msg.Host) != "" {
+		return nil, nil
+	}
+	r := req.worktreeRequest()
+	path := req.worktree.Path
+	if path == "" {
+		path = r.path()
+	}
+	key := checkoutKey{path: path, mainRepo: r.mainRepo, branch: r.localBranch()}
+	if req.worktreeLease != nil {
+		if _, err := req.worktreeLease.expand(ctx, key); err != nil {
+			return nil, err
+		}
+		return req.worktreeLease, nil
+	}
+	lease, err := d.checkoutCoord.acquireExclusive(ctx, key, checkoutLeaseCreating)
+	if err != nil {
+		return nil, err
+	}
+	req.worktreeLease = lease
+	return lease, nil
+}
+
 func (d *Daemon) worktreeHookStep(req *spawnRequest, plugin, surface, label string, params func() any) launchStep {
 	return launchStep{
 		LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindWorktreeHook, Label: label},
 		run: func(ctx context.Context) error {
 			if req.worktree.Shared || (req.worktree.PutBack && surface == worktreeAfterCreateSurface) {
 				return nil
+			}
+			if _, err := d.ensureLaunchWorktreeLease(ctx, req); err != nil {
+				return err
 			}
 			return d.runWorktreeHook(ctx, plugin, surface, params())
 		},
@@ -227,14 +254,18 @@ func (d *Daemon) makeLaunchWorktree(ctx context.Context, req *spawnRequest) erro
 	if req.worktree.Shared {
 		return d.launchInWorktree(req, req.worktree.Path, req.worktree.Branch)
 	}
+	lease, err := d.ensureLaunchWorktreeLease(ctx, req)
+	if err != nil {
+		return err
+	}
 	r, owner := req.worktreeRequest(), req.worktreeOwner()
 	made := req.worktree.Path
 	if made == "" {
 		made = r.path()
 	}
-	path, err := d.adoptOwnedWorktree(ctx, r.mainRepo, r.localBranch(), made, owner)
+	path, err := d.adoptOwnedWorktreeClaimed(ctx, r.mainRepo, r.localBranch(), made, owner, lease)
 	if errors.Is(err, errWorktreeUnclaimed) && made == req.worktree.Planned {
-		path, err = d.finishPlannedWorktree(ctx, req, r)
+		path, err = d.finishPlannedWorktreeClaimed(ctx, req, r, lease)
 	}
 	if err != nil {
 		return err
@@ -252,7 +283,7 @@ func (d *Daemon) makeLaunchWorktree(ctx context.Context, req *spawnRequest) erro
 			return err
 		}
 		var made madeWorktree
-		made, err = d.makeWorktree(ctx, req.protection, r)
+		made, err = d.makeWorktreeClaimed(ctx, req.protection, r, lease)
 		path, req.worktree.PutBack = made.path, made.putBack
 		if err != nil {
 			if _, statErr := os.Stat(req.worktree.Planned); os.IsNotExist(statErr) {
@@ -278,7 +309,7 @@ func (d *Daemon) makeLaunchWorktree(ctx context.Context, req *spawnRequest) erro
 	return d.launchInWorktree(req, path, branch)
 }
 
-func (d *Daemon) finishPlannedWorktree(ctx context.Context, req *spawnRequest, r worktreeRequest) (string, error) {
+func (d *Daemon) finishPlannedWorktreeClaimed(ctx context.Context, req *spawnRequest, r worktreeRequest, _ *checkoutLease) (string, error) {
 	path, branch := req.worktree.Planned, r.localBranch()
 	if wt := d.readWorktreeFromGit(ctx, path); wt == nil || strings.TrimSpace(wt.Branch) != branch {
 		return "", fmt.Errorf("the checkout of %s at %s was cut short before git registered it; remove %s and retry", branch, path, path)
@@ -367,21 +398,6 @@ func (d *Daemon) removeDroppedLaunchWorktree(id protocol.SessionID, worktree *la
 		d.logf("launch %s: kept the worktree %s on %s that the dropped launch made", id, path, host)
 		return
 	}
-	if unclaimedPlanned {
-		if _, err := os.Stat(path); os.IsNotExist(err) {
-			return
-		}
-	}
-	if err := d.verifyDelegationWorktreeOwner(path, string(id)); err != nil {
-		if !unclaimedPlanned || !errors.Is(err, os.ErrNotExist) || !d.isPlannedLaunchWorktree(worktree, path) {
-			d.logf("launch %s: kept the worktree %s: %v", id, path, err)
-			return
-		}
-	}
-	if d.anotherSessionIn(path, id) {
-		d.logf("launch %s: kept the worktree %s, where another session runs", id, path)
-		return
-	}
 	err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(d.life.Context(), func(protection foregroundCleanupProtection) error {
 		path = localMachine().canonicalize(path).path
 		lease, err := d.checkoutCoord.acquireExclusive(protection.Context(), checkoutKey{path: path, mainRepo: worktree.MainRepo, branch: worktree.Branch}, checkoutLeaseRemoving)
@@ -389,6 +405,17 @@ func (d *Daemon) removeDroppedLaunchWorktree(id protocol.SessionID, worktree *la
 			return err
 		}
 		defer lease.release()
+		if unclaimedPlanned {
+			if _, err := os.Stat(path); os.IsNotExist(err) {
+				return nil
+			}
+		}
+		if err := d.verifyDelegationWorktreeOwner(path, string(id)); err != nil {
+			if !unclaimedPlanned || !errors.Is(err, os.ErrNotExist) || !d.isPlannedLaunchWorktree(protection.Context(), worktree, path) {
+				d.logf("launch %s: kept the worktree %s: %v", id, path, err)
+				return nil
+			}
+		}
 		if d.anotherSessionIn(path, id) {
 			d.logf("launch %s: kept the worktree %s, where another session runs", id, path)
 			return nil
@@ -410,8 +437,8 @@ func (d *Daemon) removeDroppedLaunchWorktree(id protocol.SessionID, worktree *la
 	}
 }
 
-func (d *Daemon) isPlannedLaunchWorktree(worktree *launchWorktree, path string) bool {
-	wt := d.readWorktreeFromGit(d.life.Context(), path)
+func (d *Daemon) isPlannedLaunchWorktree(ctx context.Context, worktree *launchWorktree, path string) bool {
+	wt := d.readWorktreeFromGit(ctx, path)
 	if wt == nil || worktree.MainRepo == "" || worktree.Branch == "" {
 		return false
 	}

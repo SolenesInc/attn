@@ -7,7 +7,6 @@ import (
 	"sync"
 
 	"github.com/victorarias/attn/internal/bus"
-	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
@@ -310,10 +309,7 @@ func buildWireProjections() []projection {
 		},
 		{
 			filter: bus.Filter{FactBotChanged},
-			apply: func(d *Daemon, ev bus.Event) {
-				d.projectBots()
-				d.syncBotChatDesired(ev.Subject)
-			},
+			apply:  func(d *Daemon, _ bus.Event) { d.projectBots() },
 		},
 		{
 			filter: bus.Filter{"pr.*"},
@@ -356,17 +352,8 @@ func buildWireProjections() []projection {
 			apply:  func(d *Daemon, _ bus.Event) { d.projectGitHubHostsUpdated() },
 		},
 		{
-			filter: bus.Filter{
-				FactPluginInstalled, FactPluginUninstalled, FactPluginPriorityChanged,
-				FactPluginConnected, FactPluginDisconnected, FactPluginHealthChanged,
-			},
-			apply: func(d *Daemon, _ bus.Event) {
-				d.projectPluginsUpdated()
-				d.syncAllChatsDesired()
-				for _, a := range d.adapters() {
-					a.SettingChanged(harness.PluginConfigChangedKey)
-				}
-			},
+			filter: pluginConfigFacts,
+			apply:  func(d *Daemon, _ bus.Event) { d.projectPluginsUpdated() },
 		},
 		{
 			filter: bus.Filter{FactBackupWritten},
@@ -468,6 +455,7 @@ func (d *Daemon) ensureEventBus() {
 	d.subscribeInboxFacts()
 	d.subscribeMonitorPolicyFacts()
 	d.subscribeBotTurns()
+	d.subscribeChatConfigFacts()
 	d.subscribeAskTerminalSettling()
 	d.subscribeDataSetFacts()
 	d.subscribeAttentionFacts()
@@ -498,6 +486,7 @@ func (d *Daemon) stopEventBus() {
 	}
 	d.unsubscribeMonitorPolicyFacts()
 	d.unsubscribeBotTurns()
+	d.unsubscribeChatConfigFacts()
 	d.unsubscribeAskTerminalSettling()
 	d.unsubscribeDataSetFacts()
 	d.unsubscribeAttentionFacts()
