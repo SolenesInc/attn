@@ -46,7 +46,7 @@ func (d *Daemon) handleModelCosts(conn net.Conn, msg *protocol.ModelCostsMessage
 }
 
 func (d *Daemon) handleModelCostsWS(client *wsClient, msg *protocol.ModelCostsMessage) {
-	costs, err := d.modelCosts(d.profileForClient(client), msg.Days)
+	costs, err := d.modelCosts(client.selectedProfile(), msg.Days)
 	event := &protocol.WebSocketEvent{Event: protocol.EventModelCostsResult, RequestID: msg.RequestID, Success: protocol.Ptr(err == nil), ModelCosts: costs}
 	if err != nil {
 		event.Error = protocol.Ptr(err.Error())

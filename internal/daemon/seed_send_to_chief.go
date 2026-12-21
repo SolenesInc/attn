@@ -144,7 +144,7 @@ func (d *Daemon) handleSeedSendToChiefWS(client *wsClient, msg *protocol.SeedSen
 	response := protocol.SeedSendToChiefResultMessage{
 		Event: protocol.EventSeedSendToChiefResult, RequestID: protocol.Deref(msg.RequestID),
 	}
-	result, err := d.sendSeedToChief(msg, d.profileForClient(client), client.caller)
+	result, err := d.sendSeedToChief(msg, client.selectedProfile(), client.caller)
 	if err != nil {
 		response.Error = protocol.Ptr(err.Error())
 	} else {

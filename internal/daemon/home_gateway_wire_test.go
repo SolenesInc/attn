@@ -45,7 +45,7 @@ func connectPhone(t *testing.T, w *world, name, profileID string) *testPhone {
 	if w.cloud == nil {
 		t.Fatalf("connectPhone pairs through the Cloud Relay stand-in, which a world in a synctest bubble does not start")
 	}
-	app := w.TrustedApp()
+	app := w.TrustedApp(profileID)
 	testworld.Request(app, protocol.PhonesGetMessage{Cmd: protocol.CmdPhonesGet}, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
 		return m.Link.State == protocol.PhoneLinkStateConnected
 	})

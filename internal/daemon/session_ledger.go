@@ -185,7 +185,11 @@ func (d *Daemon) handleSessionShow(conn net.Conn, msg *protocol.SessionShowMessa
 
 func (d *Daemon) sendSessionListWSResult(client *wsClient, msg *protocol.SessionListMessage) {
 	req := *msg
-	req.ProfileID = client.profileOr(req.ProfileID)
+	if strings.TrimSpace(protocol.Deref(req.ProfileID)) == "" {
+		if selected := client.selectedProfile(); selected != "" {
+			req.ProfileID = protocol.Ptr(selected)
+		}
+	}
 	result, err := d.sessionLedgerPage(&req, true)
 	reply := protocol.SessionListResultMessage{
 		Event:     protocol.EventSessionListResult,

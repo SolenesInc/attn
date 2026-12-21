@@ -66,7 +66,7 @@ func (d *Daemon) projectSenders() {
 	d.projectSnapshot(snapshotSenders, func() {
 		snapshots := map[string]protocol.SendersUpdatedMessage{}
 		d.wsHub.ForEachClient(func(client *wsClient) {
-			profileID := d.profileForClient(client)
+			profileID := client.selectedProfile()
 			snapshot, ok := snapshots[profileID]
 			if !ok {
 				snapshot = d.sendersSnapshot(profileID)
@@ -182,7 +182,7 @@ func (d *Daemon) handleSenderPairDecide(client *wsClient, msg *protocol.SenderPa
 	result := protocol.SenderPairDecideResultMessage{Event: protocol.EventSenderPairDecideResult, RequestID: msg.RequestID}
 	err := errors.New("only the authenticated attn app can allow or deny a sender")
 	if client.isTrustedAppClient() {
-		err = d.decideSenderPairing(msg.PairingID, senderPairingDecision{allow: msg.Allow, profileID: d.profileForClient(client)})
+		err = d.decideSenderPairing(msg.PairingID, senderPairingDecision{allow: msg.Allow, profileID: client.selectedProfile()})
 	}
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
@@ -209,7 +209,7 @@ func (d *Daemon) unpairSender(profile profiles.Profile, idOrName string) error {
 
 func (d *Daemon) handleSenderUnpairWS(client *wsClient, msg *protocol.SenderUnpairMessage) {
 	result := protocol.SenderUnpairResultMessage{Event: protocol.EventSenderUnpairResult, RequestID: protocol.Deref(msg.RequestID)}
-	profile, err := d.resolveGardenProfile("", protocol.Deref(msg.ProfileID), d.profileForClient(client))
+	profile, err := d.resolveGardenProfile("", protocol.Deref(msg.ProfileID), client.selectedProfile())
 	if err == nil {
 		err = d.unpairSender(profile, msg.Sender)
 	}

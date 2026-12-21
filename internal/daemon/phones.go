@@ -174,7 +174,7 @@ func (h phoneHome) Changed() { h.d.publishFact(FactPhonesChanged, "", nil) }
 
 func (h phoneHome) Logf(format string, args ...any) { h.d.logf(format, args...) }
 
-func (d *Daemon) phonesSnapshot() protocol.PhonesUpdatedMessage {
+func (d *Daemon) phonesSnapshot(profileID string) protocol.PhonesUpdatedMessage {
 	message := protocol.PhonesUpdatedMessage{
 		Event:        protocol.EventPhonesUpdated,
 		Link:         protocol.PhoneLink{State: protocol.PhoneLinkStateOff, CloudURL: cloudURL()},
@@ -196,9 +196,16 @@ func (d *Daemon) phonesSnapshot() protocol.PhonesUpdatedMessage {
 		if status.HomeID != "" {
 			message.Link.HomeID = protocol.Ptr(status.HomeID)
 		}
-		for _, pairingCode := range link.PairingCodes() {
-			message.PairingCodes = append(message.PairingCodes, wirePairingCode(pairingCode))
+		if profileID != "" {
+			for _, pairingCode := range link.PairingCodes() {
+				if pairingCode.ProfileID == profileID {
+					message.PairingCodes = append(message.PairingCodes, wirePairingCode(pairingCode))
+				}
+			}
 		}
+	}
+	if profileID == "" {
+		return message
 	}
 	pairings, err := d.store.ActivePhonePairings(d.clock.Now())
 	if err != nil {
@@ -209,6 +216,9 @@ func (d *Daemon) phonesSnapshot() protocol.PhonesUpdatedMessage {
 		connected, oldPhoneApps = link.Connected(), link.OldPhoneApps()
 	}
 	for _, p := range pairings {
+		if p.ProfileID != profileID {
+			continue
+		}
 		phone := cloudlink.Phone{ID: p.PhoneID, ProfileID: p.ProfileID}
 		wire := protocol.PhonePairing{
 			DeviceID: p.PhoneID, ProfileID: p.ProfileID, Name: p.Name,
@@ -235,12 +245,21 @@ func (d *Daemon) projectPhones() {
 		return
 	}
 	d.projectSnapshot(snapshotPhones, func() {
-		d.wsHub.BroadcastValue(d.phonesSnapshot())
+		snapshots := map[string]protocol.PhonesUpdatedMessage{}
+		d.wsHub.ForEachClient(func(client *wsClient) {
+			profileID := client.selectedProfile()
+			snapshot, ok := snapshots[profileID]
+			if !ok {
+				snapshot = d.phonesSnapshot(profileID)
+				snapshots[profileID] = snapshot
+			}
+			d.sendToClient(client, snapshot)
+		})
 	})
 }
 
 func (d *Daemon) handlePhonesGet(client *wsClient) {
-	d.sendToClient(client, d.phonesSnapshot())
+	d.sendToClient(client, d.phonesSnapshot(client.selectedProfile()))
 }
 
 func (d *Daemon) handlePhonePairBegin(client *wsClient, msg *protocol.PhonePairBeginMessage) {
@@ -465,7 +484,7 @@ func (d *Daemon) handleSessionPushBellSet(client *wsClient, msg *protocol.Sessio
 	result := protocol.SessionPushBellSetResultMessage{Event: protocol.EventSessionPushBellSetResult, RequestID: msg.RequestID}
 	until, err := parseOptionalRFC3339(msg.Until, "until")
 	if err == nil {
-		err = d.setSessionPushBell("", "", protocol.TrimID(msg.SessionID), string(msg.Level), until)
+		err = d.setSessionPushBell(client.selectedProfile(), "", protocol.TrimID(msg.SessionID), string(msg.Level), until)
 	}
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
@@ -477,7 +496,7 @@ func (d *Daemon) handleSessionPushBellSet(client *wsClient, msg *protocol.Sessio
 
 func (d *Daemon) handleSessionPushBellClear(client *wsClient, msg *protocol.SessionPushBellClearMessage) {
 	result := protocol.SessionPushBellClearResultMessage{Event: protocol.EventSessionPushBellClearResult, RequestID: msg.RequestID}
-	if _, err := d.clearSessionPushBell("", "", protocol.TrimID(msg.SessionID)); err != nil {
+	if _, err := d.clearSessionPushBell(client.selectedProfile(), "", protocol.TrimID(msg.SessionID)); err != nil {
 		result.Error = protocol.Ptr(err.Error())
 	} else {
 		result.Success = true

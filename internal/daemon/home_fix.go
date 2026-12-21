@@ -45,7 +45,7 @@ func (d *Daemon) homeFixCommands() map[string]command.Handler {
 
 func (d *Daemon) handleHomeFixWS(client *wsClient, msg *protocol.HomeFixMessage) {
 	response := protocol.HomeFixResultMessage{Event: protocol.EventHomeFixResult, RequestID: msg.RequestID, Success: true}
-	request := homeFixRequest{profile: d.profileForClient(client), by: client.caller}
+	request := homeFixRequest{profile: client.selectedProfile(), by: client.caller}
 	if member := strings.TrimSpace(protocol.Deref(msg.Member)); member != "" {
 		request.member = crew.KeyRefPrefix + member
 	}

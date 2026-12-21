@@ -485,7 +485,7 @@ func wireHost(host string) *string {
 }
 
 func (d *Daemon) handleDocCollabGet(client *wsClient, msg *protocol.DocCollabGetMessage) {
-	profileID := d.profileForClient(client)
+	profileID := client.selectedProfile()
 	rawHost := strings.TrimSpace(protocol.Deref(msg.Host))
 	rawPath := strings.TrimSpace(msg.Path)
 	trusted := client.isTrustedAppClient()
@@ -530,7 +530,7 @@ func (d *Daemon) handleDocCollabGet(client *wsClient, msg *protocol.DocCollabGet
 }
 
 func (d *Daemon) handleDocCollabSet(client *wsClient, msg *protocol.DocCollabSetMessage) {
-	profileID := d.profileForClient(client)
+	profileID := client.selectedProfile()
 	rawHost := protocol.Deref(msg.Host)
 	trusted := client.isTrustedAppClient()
 	d.life.Go("handleDocCollabSet", func() {
@@ -669,7 +669,7 @@ func (d *Daemon) broadcastDocCollabChanged(profileID string, backing docBacking,
 		Hash:   hash,
 	}
 	d.wsHub.ForEachClient(func(client *wsClient) {
-		if client.isTrustedAppClient() && d.profileForClient(client) == profileID {
+		if client.isTrustedAppClient() && client.selectedProfile() == profileID {
 			d.sendToClient(client, msg)
 		}
 	})
@@ -706,7 +706,7 @@ func (ld *liveDoc) checkThreadClient(clientID, profileID string) error {
 }
 
 func (d *Daemon) handleDocThreadAct(client *wsClient, msg *protocol.DocThreadActMessage) {
-	profileID := d.profileForClient(client)
+	profileID := client.selectedProfile()
 	trusted := client.isTrustedAppClient()
 	d.life.Go("handleDocThreadAct", func() {
 		reply := func(ok bool, threadID string, sequenced bool, delivered *int, errMsg string) {

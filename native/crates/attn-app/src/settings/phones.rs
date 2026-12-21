@@ -556,6 +556,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
             .profiles
             .all
             .iter()
+            .filter(|profile| profile.id == state.facts.profiles.selected)
             .map(|profile| profile_block(state, phones, profile, t)),
     );
     shown.push(hold_block(state, t));

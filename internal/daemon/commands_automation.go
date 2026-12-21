@@ -150,7 +150,7 @@ func (d *Daemon) runAutomationSet(ctx context.Context, c command.Caller, args co
 		}
 		return protocolLaunchItem(item), nil
 	}
-	result := d.launchDesktopResult(protocol.CmdLaunchDesktopSet, "", string(protocol.LaunchDesktopKindAutomation), id, nil, &args.LaunchDesktop, optional(args.DesktopName))
+	result := d.launchDesktopResult(scope, protocol.CmdLaunchDesktopSet, "", string(protocol.LaunchDesktopKindAutomation), id, nil, &args.LaunchDesktop, optional(args.DesktopName))
 	if !result.Success {
 		return nil, automationFailed(result.Error)
 	}

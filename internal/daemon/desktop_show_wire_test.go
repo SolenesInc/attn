@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -359,12 +360,13 @@ func TestAShowThatFailsChangesNothing(t *testing.T) {
 		injectAgent(t, w, "other-anchor")
 		requestShowSession(app, "a")
 		away := createProfile(app, "away")
+		w.advance(time.Second)
 		selectProfile(app, away.ID)
 		injectAgent(t, w, "gone")
-		selectProfile(app, home)
 		if closed := closeFromApp(app, "gone"); closed.Error != nil {
 			t.Fatalf("closing gone: %s", *closed.Error)
 		}
+		selectProfile(app, home)
 		watcher := w.AppOn(home)
 		before := viewProfile(t, w, home)
 		desktop, paneA := before.paneOf(t, "a")

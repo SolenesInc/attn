@@ -44,7 +44,7 @@ var assetMimeTypes = map[string]string{
 
 func (d *Daemon) resolveFsRoot(client *wsClient, raw string) (string, error) {
 	if strings.TrimSpace(raw) == "" {
-		return d.notebookRoot(d.profileForClient(client))
+		return d.notebookRoot(client.selectedProfile())
 	}
 	if !client.isTrustedAppClient() {
 		return "", fmt.Errorf("fs root requires the authenticated attn app client")
@@ -102,7 +102,7 @@ func (d *Daemon) sendFsChangedToNotebookClients(root string, msg protocol.FsChan
 	}
 	roots := map[string]string{}
 	d.wsHub.ForEachClient(func(client *wsClient) {
-		profileID := d.profileForClient(client)
+		profileID := client.selectedProfile()
 		clientRoot, ok := roots[profileID]
 		if !ok {
 			clientRoot, _ = d.notebookRoot(profileID)

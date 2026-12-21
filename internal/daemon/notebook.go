@@ -198,7 +198,7 @@ func (d *Daemon) sessionNotebookProfile(sessionID protocol.SessionID) (string, e
 
 func (d *Daemon) sendNotebookBacklinksWSResult(client *wsClient, requestID, path string) {
 	var entries []protocol.NotebookEntry
-	store, err := d.notebookStoreFor(d.profileForClient(client))
+	store, err := d.notebookStoreFor(client.selectedProfile())
 	if err == nil {
 		var list []notebook.Entry
 		if list, err = store.Backlinks(path); err == nil {

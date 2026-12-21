@@ -792,7 +792,7 @@ func (d *Daemon) handleLiveDocOpen(client *wsClient, msg *protocol.LiveDocOpenMe
 	requestID := protocol.Deref(msg.RequestID)
 	rawHost := strings.TrimSpace(protocol.Deref(msg.Host))
 	rawPath := strings.TrimSpace(msg.Path)
-	profileID := d.profileForClient(client)
+	profileID := client.selectedProfile()
 	trusted := client.isTrustedAppClient()
 	d.life.Go("handleLiveDocOpen", func() {
 		fail := func(err error) {

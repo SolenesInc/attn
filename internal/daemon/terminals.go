@@ -399,3 +399,21 @@ func (r *terminalRegistry) owner(t harness.TerminalID) protocol.SessionID {
 	defer r.mu.RUnlock()
 	return r.ending[t].session
 }
+
+func (r *terminalRegistry) isMoveCheck(t harness.TerminalID) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	entry := r.byID[t]
+	return entry != nil && entry.holder.moveCheck != ""
+}
+
+func (r *terminalRegistry) hasMoveCheckSession(id protocol.SessionID) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, entry := range r.byID {
+		if entry.shows == id && entry.holder.moveCheck != "" {
+			return true
+		}
+	}
+	return false
+}

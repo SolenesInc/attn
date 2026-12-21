@@ -26,7 +26,7 @@ func protocolLaunchItem(item store.LaunchDesktopItem) protocol.LaunchDesktopItem
 	return protocol.LaunchDesktopItem{Kind: protocol.LaunchDesktopKind(item.Kind), ItemID: item.ID, Name: item.Name, ProfileID: item.ProfileID, Setting: setting, Confirmed: item.Confirmed}
 }
 
-func (d *Daemon) launchDesktopResult(action, requestID, kind, id string, setting *protocol.LaunchDesktopSetting, ref, name *string) protocol.LaunchDesktopResultMessage {
+func (d *Daemon) launchDesktopResult(scope, action, requestID, kind, id string, setting *protocol.LaunchDesktopSetting, ref, name *string) protocol.LaunchDesktopResultMessage {
 	write := setting != nil || ref != nil
 	result := protocol.LaunchDesktopResultMessage{Event: protocol.EventLaunchDesktopResult, Action: action, RequestID: requestID}
 	if kind == "automation" && write {
@@ -41,12 +41,23 @@ func (d *Daemon) launchDesktopResult(action, requestID, kind, id string, setting
 		}
 	}
 	if id == "" && !write {
-		profiles, readErr := d.store.ListProfiles(false)
-		if readErr != nil {
-			result.Error = protocol.Ptr(readErr.Error())
-			return result
+		var profileList []profiles.Profile
+		if scope != "" {
+			profile, readErr := d.store.LiveProfile(scope)
+			if readErr != nil {
+				result.Error = protocol.Ptr(readErr.Error())
+				return result
+			}
+			profileList = []profiles.Profile{profile}
+		} else {
+			var readErr error
+			profileList, readErr = d.store.ListProfiles(false)
+			if readErr != nil {
+				result.Error = protocol.Ptr(readErr.Error())
+				return result
+			}
 		}
-		for _, profile := range profiles {
+		for _, profile := range profileList {
 			items, readErr := d.store.LaunchDesktopItems(profile.ID)
 			if readErr != nil {
 				result.Error = protocol.Ptr(readErr.Error())
@@ -71,6 +82,13 @@ func (d *Daemon) launchDesktopResult(action, requestID, kind, id string, setting
 		}
 		result.Success = true
 		return result
+	}
+	if scope != "" {
+		item, readErr := d.store.LaunchDesktopItem(kind, id)
+		if readErr == nil && item.ProfileID != scope {
+			result.Error = protocol.Ptr(profiles.Errorf(profiles.CodeCrossProfile, "%s %s belongs to profile %q, not profile %q", kind, id, item.ProfileID, scope).Error())
+			return result
+		}
 	}
 	chosen := storeLaunchSetting(setting)
 	var err error
@@ -145,10 +163,10 @@ func (d *Daemon) automationTargetsMember(id string) (bool, error) {
 }
 
 func (d *Daemon) handleLaunchDesktopGet(client *wsClient, msg *protocol.LaunchDesktopGetMessage) {
-	d.sendToClient(client, d.launchDesktopResult(msg.Cmd, msg.RequestID, string(msg.Kind), msg.ItemID, nil, nil, nil))
+	d.sendToClient(client, d.launchDesktopResult(client.selectedProfile(), msg.Cmd, msg.RequestID, string(msg.Kind), msg.ItemID, nil, nil, nil))
 }
 func (d *Daemon) handleLaunchDesktopSet(client *wsClient, msg *protocol.LaunchDesktopSetMessage) {
-	d.sendToClient(client, d.launchDesktopResult(msg.Cmd, msg.RequestID, string(msg.Kind), msg.ItemID, msg.Setting, msg.DesktopRef, msg.DesktopName))
+	d.sendToClient(client, d.launchDesktopResult(client.selectedProfile(), msg.Cmd, msg.RequestID, string(msg.Kind), msg.ItemID, msg.Setting, msg.DesktopRef, msg.DesktopName))
 }
 
 func storeLaunchSetting(setting *protocol.LaunchDesktopSetting) *store.LaunchDesktopSetting {

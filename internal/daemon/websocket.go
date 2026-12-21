@@ -613,7 +613,7 @@ func (d *Daemon) sendInitialState(client *wsClient, stages *commandStages) {
 		Authors:                state.Authors,
 		GithubHosts:            state.GithubHosts,
 		GithubPollingOffReason: gitHubPollingOffReasonField(),
-		Settings:               d.settingsSnapshot(d.profileForClient(client)),
+		Settings:               d.settingsSnapshot(client.selectedProfile()),
 		Warnings:               d.getWarnings(),
 		Crew:                   state.Crew,
 		Bots:                   d.botsFor(client.selectedProfile()),
@@ -878,6 +878,12 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		}
 		return
 	}
+	if !client.machineLink && !d.enrollmentStatus().IsOutpost() {
+		if err := d.authorizeWSProfile(client, cmd, msg); err != nil {
+			d.sendWSProfileRefusal(client, cmd, msg, err)
+			return
+		}
+	}
 	if err := d.scopeGardenRequest(cmd, msg, client.selectedProfile()); err != nil {
 		d.sendGardenScopeError(client, cmd, msg, err)
 		return
@@ -1028,7 +1034,7 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 	case protocol.CmdSetVentSend:
 		d.life.Go("handleSetVentSend", func() { d.handleSetVentSend(client, msg.(*protocol.SetVentSendMessage)) })
 	case protocol.CmdSendersGet:
-		d.life.Go("sendSendersSnapshot", func() { d.sendToClient(client, d.sendersSnapshot(d.profileForClient(client))) })
+		d.life.Go("sendSendersSnapshot", func() { d.sendToClient(client, d.sendersSnapshot(client.selectedProfile())) })
 	case protocol.CmdSenderPairDecide:
 		d.life.Go("handleSenderPairDecide", func() { d.handleSenderPairDecide(client, msg.(*protocol.SenderPairDecideMessage)) })
 	case protocol.CmdSenderUnpair:
@@ -1073,39 +1079,39 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.life.Go("handleBroutWS", func() { d.handleBroutWS(client, msg) })
 	case protocol.CmdCrewStart:
 		start := msg.(*protocol.CrewStartMessage)
-		start.ProfileID = client.profileOr(start.ProfileID)
+		start.ProfileID = protocol.Ptr(client.selectedProfile())
 		d.life.Go("handleCrewStartWS", func() { d.handleCrewStartWS(client, start) })
 	case protocol.CmdCrewCharterGet:
 		asked := msg.(*protocol.CrewCharterGetMessage)
-		asked.ProfileID = client.profileOr(asked.ProfileID)
+		asked.ProfileID = protocol.Ptr(client.selectedProfile())
 		d.life.Go("handleCrewCharterGetWS", func() { d.handleCrewCharterGetWS(client, asked) })
 	case protocol.CmdCrewCharterSet:
 		asked := msg.(*protocol.CrewCharterSetMessage)
-		asked.ProfileID = client.profileOr(asked.ProfileID)
+		asked.ProfileID = protocol.Ptr(client.selectedProfile())
 		d.life.Go("handleCrewCharterSetWS", func() { d.handleCrewCharterSetWS(client, asked) })
 	case protocol.CmdCrewHandoffsGet:
 		asked := msg.(*protocol.CrewHandoffsGetMessage)
-		asked.ProfileID = client.profileOr(asked.ProfileID)
+		asked.ProfileID = protocol.Ptr(client.selectedProfile())
 		d.life.Go("handleCrewHandoffsGetWS", func() { d.handleCrewHandoffsGetWS(client, asked) })
 	case protocol.CmdCrewHandoffGet:
 		asked := msg.(*protocol.CrewHandoffGetMessage)
-		asked.ProfileID = client.profileOr(asked.ProfileID)
+		asked.ProfileID = protocol.Ptr(client.selectedProfile())
 		d.life.Go("handleCrewHandoffGetWS", func() { d.handleCrewHandoffGetWS(client, asked) })
 	case protocol.CmdCrewClose:
 		asked := msg.(*protocol.CrewCloseMessage)
-		asked.ProfileID = client.profileOr(asked.ProfileID)
+		asked.ProfileID = protocol.Ptr(client.selectedProfile())
 		d.life.Go("handleCrewCloseWS", func() { d.handleCrewCloseWS(client, asked) })
 	case protocol.CmdCrewApply:
 		asked := msg.(*protocol.CrewApplyMessage)
-		asked.ProfileID = client.profileOr(asked.ProfileID)
+		asked.ProfileID = protocol.Ptr(client.selectedProfile())
 		d.life.Go("handleCrewApplyWS", func() { d.handleCrewApplyWS(client, asked) })
 	case protocol.CmdCrewRename:
 		asked := msg.(*protocol.CrewRenameMessage)
-		asked.ProfileID = client.profileOr(asked.ProfileID)
+		asked.ProfileID = protocol.Ptr(client.selectedProfile())
 		d.life.Go("handleCrewRenameWS", func() { d.handleCrewRenameWS(client, asked) })
 	case protocol.CmdCrewSet:
 		asked := msg.(*protocol.CrewSetMessage)
-		asked.ProfileID = client.profileOr(asked.ProfileID)
+		asked.ProfileID = protocol.Ptr(client.selectedProfile())
 		d.life.Go("handleCrewSetWS", func() { d.handleCrewSetWS(client, asked) })
 	case protocol.CmdFsList:
 		fsList := msg.(*protocol.FsListMessage)
@@ -1467,7 +1473,7 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleAutomationSetEnabledWS(client, msg.(*protocol.AutomationSetEnabledMessage))
 	case protocol.CmdAutomationApply:
 		apply := msg.(*protocol.AutomationApplyMessage)
-		apply.ProfileID = client.profileOr(apply.ProfileID)
+		apply.ProfileID = protocol.Ptr(client.selectedProfile())
 		d.handleAutomationApplyWS(client, apply)
 	case protocol.CmdAutomationValidate:
 		d.handleAutomationValidateWS(client, msg.(*protocol.AutomationValidateMessage))
@@ -1481,7 +1487,9 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleAutomationRunWS(client, msg.(*protocol.AutomationRunMessage))
 	case protocol.CmdSpawnSession:
 		spawn := msg.(*protocol.SpawnSessionMessage)
-		spawn.ProfileID = protocol.Deref(client.profileOr(protocol.Ptr(spawn.ProfileID)))
+		if strings.TrimSpace(spawn.ProfileID) == "" {
+			spawn.ProfileID = client.selectedProfile()
+		}
 		d.life.Go("handleSpawnSession", func() { d.handleSpawnSession(client, spawn) })
 	case protocol.CmdAttachSession:
 		attach := msg.(*protocol.AttachSessionMessage)

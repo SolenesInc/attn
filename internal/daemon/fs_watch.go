@@ -38,7 +38,7 @@ func cleanFsWatchPath(raw string) (string, error) {
 }
 
 func (d *Daemon) clientNotebookRoot(client *wsClient, root string) bool {
-	own, err := d.notebookRoot(d.profileForClient(client))
+	own, err := d.notebookRoot(client.selectedProfile())
 	return err == nil && own == root
 }
 

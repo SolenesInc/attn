@@ -64,7 +64,7 @@ func (d *Daemon) handleForkOfferOpen(client *wsClient, msg *protocol.ForkOfferOp
 		if fork == nil {
 			return profileActionOutcome{}, profiles.Errorf(profiles.CodeNotFound, "session %s is not open", forkID)
 		}
-		if profile := d.profileForClient(client); fork.ProfileID != profile {
+		if profile := client.selectedProfile(); fork.ProfileID != profile {
 			return profileActionOutcome{}, profiles.Errorf(profiles.CodeCrossProfile, "session %s belongs to profile %q, not profile %q", forkID, fork.ProfileID, profile)
 		}
 		original, offered := d.forkOffers.of(forkID)

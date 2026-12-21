@@ -57,12 +57,12 @@ type liveDocRefined struct {
 }
 
 func (d *Daemon) handleLiveDocRefine(client *wsClient, msg *protocol.LiveDocRefineMessage) {
-	profile := d.profileForClient(client)
+	profile := client.selectedProfile()
 	d.routeLiveDocSuggestion(client, msg.Doc, msg.Client, msg.Suggestion, func(ld *liveDoc) { ld.receiveRefine(msg.Client, profile, *msg) })
 }
 
 func (d *Daemon) handleLiveDocSuggestion(client *wsClient, msg *protocol.LiveDocSuggestionMessage) {
-	profile := d.profileForClient(client)
+	profile := client.selectedProfile()
 	d.routeLiveDocSuggestion(client, msg.Doc, msg.Client, msg.Suggestion, func(ld *liveDoc) { ld.receiveSuggestionAct(msg.Client, profile, *msg) })
 }
 
@@ -95,7 +95,7 @@ func (d *Daemon) handleDocumentRefine(client *wsClient, msg *protocol.DocumentRe
 		fail(fmt.Sprintf("%d model calls are already running, attn's limit; retry when one answers", modelCallsRunningTripwire))
 		return
 	}
-	profile := d.profileForClient(client)
+	profile := client.selectedProfile()
 	before, after := msg.Before, msg.After
 	s := livedoc.Suggestion{
 		Action: string(msg.Action),

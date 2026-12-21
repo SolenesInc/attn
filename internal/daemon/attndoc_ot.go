@@ -277,7 +277,7 @@ func (d *Daemon) handleDocBlockOpen(client *wsClient, msg *protocol.DocBlockOpen
 	if rawSeedID == "" && strings.HasPrefix(rawPath, "seed:") {
 		rawSeedID = strings.TrimSpace(strings.TrimPrefix(rawPath, "seed:"))
 	}
-	profileID := d.profileForClient(client)
+	profileID := client.selectedProfile()
 	trusted := client.isTrustedAppClient()
 	d.life.Go("handleDocBlockOpen", func() {
 		fail := func(err error) {
@@ -410,7 +410,7 @@ func (d *Daemon) handleDocBlockOp(client *wsClient, msg *protocol.DocBlockOpMess
 		}
 
 		bd.mu.Lock()
-		if bd.members[msg.Client] != client || d.profileForClient(client) != bd.profileID {
+		if bd.members[msg.Client] != client || client.selectedProfile() != bd.profileID {
 			bd.mu.Unlock()
 			refuse(errors.New("this client has not opened the document"))
 			return
@@ -515,7 +515,7 @@ func (d *Daemon) handleDocBlockOp(client *wsClient, msg *protocol.DocBlockOpMess
 		bd.repairedIDs = 0
 		recipients := make(map[string]*wsClient, len(bd.members))
 		for cid, c := range bd.members {
-			if d.profileForClient(c) == bd.profileID {
+			if c.selectedProfile() == bd.profileID {
 				recipients[cid] = c
 			}
 		}
@@ -562,7 +562,7 @@ func (d *Daemon) handleDocBlockComment(client *wsClient, msg *protocol.DocBlockC
 			kind = livedoc.ThreadKindComment
 		}
 		bd.mu.Lock()
-		if bd.members[msg.Client] != client || d.profileForClient(client) != bd.profileID {
+		if bd.members[msg.Client] != client || client.selectedProfile() != bd.profileID {
 			bd.mu.Unlock()
 			fail(errors.New("this client has not opened the document"))
 			return
@@ -621,7 +621,7 @@ func (d *Daemon) handleDocBlockReply(client *wsClient, msg *protocol.DocBlockRep
 			return
 		}
 		bd.mu.Lock()
-		if bd.members[msg.Client] != client || d.profileForClient(client) != bd.profileID {
+		if bd.members[msg.Client] != client || client.selectedProfile() != bd.profileID {
 			bd.mu.Unlock()
 			fail(errors.New("this client has not opened the document"))
 			return
@@ -1164,7 +1164,7 @@ func (d *Daemon) syncOpenSeedBlockDoc(profileID, seedID, expectedPreHash string,
 	}
 	recipients := make(map[string]*wsClient, len(bd.members))
 	for cid, c := range bd.members {
-		if d.profileForClient(c) == bd.profileID {
+		if c.selectedProfile() == bd.profileID {
 			recipients[cid] = c
 		}
 	}

@@ -233,7 +233,7 @@ func (d *Daemon) homePathsCommands() map[string]command.Handler {
 }
 
 func (d *Daemon) handleHomePathsWS(client *wsClient, msg *protocol.HomePathsMessage) {
-	profile := d.profileForClient(client)
+	profile := client.selectedProfile()
 	result, err := d.homePathsResult(profile)
 	if err != nil {
 		d.logf("home paths: %v", err)
@@ -301,7 +301,7 @@ func (d *Daemon) sendHomePathsToEachApp() {
 	}
 	results := map[string]*protocol.HomePathsResultMessage{}
 	d.wsHub.ForEachClient(func(client *wsClient) {
-		profile := d.profileForClient(client)
+		profile := client.selectedProfile()
 		result, read := results[profile]
 		if !read {
 			if listed, err := d.homePathsResult(profile); err != nil {
@@ -319,18 +319,21 @@ func (d *Daemon) sendHomePathsToEachApp() {
 
 func (d *Daemon) handleHomePathSetWS(client *wsClient, msg *protocol.HomePathSetMessage) {
 	result := protocol.HomePathSetResultMessage{Event: protocol.EventHomePathSetResult, RequestID: msg.RequestID, Success: true}
-	if err := d.setHomePath(d.life.Context(), msg); err != nil {
+	if err := d.setHomePath(d.life.Context(), client.selectedProfile(), msg); err != nil {
 		result.Success, result.Error = false, protocol.Ptr(err.Error())
 	}
 	d.sendToClient(client, result)
 }
 
-func (d *Daemon) setHomePath(ctx context.Context, msg *protocol.HomePathSetMessage) error {
+func (d *Daemon) setHomePath(ctx context.Context, scope string, msg *protocol.HomePathSetMessage) error {
 	switch msg.Record {
 	case store.HomeBoundCrew:
 		member, _, err := d.crewMember(msg.ID)
 		if err != nil {
 			return err
+		}
+		if scope != "" && member.ProfileID != scope {
+			return fmt.Errorf("crew member %s belongs to another profile", msg.ID)
 		}
 		set := &protocol.CrewSetMessage{Member: crew.KeyRefPrefix + member.Key.String(), ProfileID: protocol.Ptr(member.ProfileID)}
 		switch {
@@ -356,7 +359,7 @@ func (d *Daemon) setHomePath(ctx context.Context, msg *protocol.HomePathSetMessa
 		if err != nil {
 			return fmt.Errorf("automation id %q: %w", msg.ID, err)
 		}
-		_, err = d.setAutomationPaths(ctx, id, "", map[string]string{msg.Field: msg.Path})
+		_, err = d.setAutomationPaths(ctx, id, scope, map[string]string{msg.Field: msg.Path})
 		return err
 	}
 	return fmt.Errorf("record %q holds no home-bound path", msg.Record)

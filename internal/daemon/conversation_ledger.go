@@ -98,7 +98,7 @@ func (d *Daemon) resolveKeptConversation(id string) (conversationKey, string, er
 	panic("unreachable")
 }
 
-func (d *Daemon) keptConversationList(includeDeleted bool) (*protocol.KeptConversationListResult, error) {
+func (d *Daemon) keptConversationList(includeDeleted bool, profileID string) (*protocol.KeptConversationListResult, error) {
 	d.conversationKeepMu.Lock()
 	defer d.conversationKeepMu.Unlock()
 	copies, err := d.store.KeptConversations()
@@ -204,6 +204,9 @@ func (d *Daemon) keptConversationList(includeDeleted bool) (*protocol.KeptConver
 		rowsByKey[key] = row
 	}
 	for key, row := range rowsByKey {
+		if profileID != "" && !conversationBelongsToProfile(byKey[key], profileID) {
+			continue
+		}
 		row.Title, row.SessionIds, row.Seeds = key.resumeID, []protocol.SessionID{}, seeds[key]
 		row.CrewLetters = letters[key]
 		if row.Seeds == nil {
@@ -364,8 +367,20 @@ func (d *Daemon) forgetConversation(id string, unlinkCrewLetters bool) (*protoco
 	return result, err
 }
 
+func conversationBelongsToProfile(entries []store.ConversationSession, profileID string) bool {
+	if len(entries) == 0 {
+		return false
+	}
+	for _, entry := range entries {
+		if entry.ProfileID == profileID {
+			return true
+		}
+	}
+	return false
+}
+
 func (d *Daemon) handleKeptConversationList(conn net.Conn, msg *protocol.KeptConversationListMessage) {
-	result, err := d.keptConversationList(protocol.Deref(msg.IncludeDeleted))
+	result, err := d.keptConversationList(protocol.Deref(msg.IncludeDeleted), "")
 	if err != nil {
 		d.sendError(conn, err.Error())
 		return
@@ -388,7 +403,7 @@ func (d *Daemon) handleKeptConversationForget(conn net.Conn, msg *protocol.KeptC
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, KeptConversationForgetResult: result})
 }
 func (d *Daemon) handleKeptConversationListWS(client *wsClient, msg *protocol.KeptConversationListMessage) {
-	result, err := d.keptConversationList(protocol.Deref(msg.IncludeDeleted))
+	result, err := d.keptConversationList(protocol.Deref(msg.IncludeDeleted), client.selectedProfile())
 	event := &protocol.WebSocketEvent{Event: protocol.EventKeptConversationListResult, RequestID: msg.RequestID, Success: protocol.Ptr(err == nil), KeptConversationListResult: result}
 	if err != nil {
 		event.Error = protocol.Ptr(err.Error())

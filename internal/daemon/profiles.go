@@ -44,21 +44,12 @@ func (d *Daemon) selectProfile(client *wsClient, profileID string) {
 	client.identityMu.Unlock()
 	d.endCouriersOutside(client, profileID)
 	if left {
+		d.endPhonePairingCodesHeldBy(client)
 		d.dropBlockDocsOutside(client, profileID)
 		client.arrangementMu.Lock()
 		client.asksView = nil
 		client.arrangementMu.Unlock()
 	}
-}
-
-func (c *wsClient) profileOr(requested *string) *string {
-	if strings.TrimSpace(protocol.Deref(requested)) != "" {
-		return requested
-	}
-	if selected := c.selectedProfile(); selected != "" {
-		return &selected
-	}
-	return requested
 }
 
 func (c *wsClient) selectedProfile() string {
@@ -897,17 +888,96 @@ func (d *Daemon) projectProfileArrangementChanged(ev bus.Event) {
 	}
 }
 
+type clientProfileSnapshot struct {
+	name string
+	send func(d *Daemon, client *wsClient, profileID string)
+}
+
+func clientProfileSnapshots() []clientProfileSnapshot {
+	return []clientProfileSnapshot{
+		{
+			name: "settings",
+			send: func(d *Daemon, client *wsClient, profileID string) {
+				d.sendToClient(client, &protocol.SettingsUpdatedMessage{
+					Event:     protocol.EventSettingsUpdated,
+					Settings:  d.settingsSnapshot(profileID),
+					ProfileID: protocol.Ptr(profileID),
+				})
+			},
+		},
+		{
+			name: "terminal_bindings",
+			send: func(d *Daemon, client *wsClient, profileID string) {
+				d.sendToClient(client, d.terminalBindingsSnapshot(profileID))
+			},
+		},
+		{
+			name: "garden",
+			send: func(d *Daemon, client *wsClient, _ string) {
+				d.sendGardenFull(client)
+			},
+		},
+		{
+			name: "asks",
+			send: func(d *Daemon, client *wsClient, profileID string) {
+				d.sendToClient(client, d.asksSnapshot(profileID, d.asks()))
+			},
+		},
+		{
+			name: "senders",
+			send: func(d *Daemon, client *wsClient, profileID string) {
+				d.sendToClient(client, d.sendersSnapshot(profileID))
+			},
+		},
+		{
+			name: "phones",
+			send: func(d *Daemon, client *wsClient, profileID string) {
+				d.sendToClient(client, d.phonesSnapshot(profileID))
+			},
+		},
+		{
+			name: "vents",
+			send: func(d *Daemon, client *wsClient, profileID string) {
+				d.sendToClient(client, d.ventsSnapshot(profileID))
+			},
+		},
+		{
+			name: "bots",
+			send: func(d *Daemon, client *wsClient, profileID string) {
+				d.sendToClient(client, d.botsSnapshot(profileID))
+			},
+		},
+		{
+			name: "notifications",
+			send: func(d *Daemon, client *wsClient, profileID string) {
+				d.sendToClient(client, d.notificationsUpdated(profileID))
+			},
+		},
+		{
+			name: "home_paths",
+			send: func(d *Daemon, client *wsClient, profileID string) {
+				if !d.runsHomeRole() {
+					return
+				}
+				if result, err := d.homePathsResult(profileID); err == nil {
+					d.sendToClient(client, result)
+				}
+			},
+		},
+		{
+			name: "modules",
+			send: func(d *Daemon, client *wsClient, _ string) {
+				d.sendModuleSources(client)
+			},
+		},
+	}
+}
+
 func (d *Daemon) sendProfileSnapshots(client *wsClient) {
 	profileID := client.selectedProfile()
-	settingsProfile := d.profileForClient(client)
-	d.sendToClient(client, &protocol.SettingsUpdatedMessage{Event: protocol.EventSettingsUpdated, Settings: d.settingsSnapshot(settingsProfile), ProfileID: protocol.Ptr(settingsProfile)})
-	d.sendGardenFull(client)
-	d.sendToClient(client, d.asksSnapshot(profileID, d.asks()))
-	d.sendToClient(client, d.sendersSnapshot(d.profileForClient(client)))
-	d.sendToClient(client, d.ventsSnapshot(profileID))
-	d.sendToClient(client, d.notificationsUpdated(profileID))
-	d.sendToClient(client, d.botsSnapshot(profileID))
-	d.sendModuleSources(client)
+	for _, snap := range clientProfileSnapshots() {
+		snap.send(d, client, profileID)
+	}
 	if profileID != "" {
 		for _, snap := range d.profileSnapshots {
 			d.sendToClient(client, snap.Changed(profileID))

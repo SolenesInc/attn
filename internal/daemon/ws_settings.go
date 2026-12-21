@@ -35,7 +35,7 @@ func (d *Daemon) handleGetSettingsWS(client *wsClient, msg *protocol.GetSettings
 		return
 	}
 	d.logf("Getting settings")
-	profileID := d.profileForClient(client)
+	profileID := client.selectedProfile()
 	d.sendToClient(client, &protocol.SettingsUpdatedMessage{
 		Event:     protocol.EventSettingsUpdated,
 		RequestID: msg.RequestID,
@@ -52,8 +52,9 @@ func (d *Daemon) handleSetSettingWS(client *wsClient, msg *protocol.SetSettingMe
 	} else {
 		d.logf("Setting unknown %s", msg.Key)
 	}
+	selected := client.selectedProfile()
 	if known && spec.Scope == setting.PerProfile && protocol.Deref(msg.ProfileID) == "" {
-		msg.ProfileID = protocol.Ptr(d.profileForClient(client))
+		msg.ProfileID = protocol.Ptr(selected)
 	}
 	entry, err := d.setSetting(d.life.Context(), msg)
 	response := &protocol.SettingsUpdatedMessage{Event: protocol.EventSettingsUpdated, RequestID: msg.RequestID, ChangedKey: protocol.Ptr(msg.Key), Success: protocol.Ptr(err == nil)}
@@ -63,9 +64,8 @@ func (d *Daemon) handleSetSettingWS(client *wsClient, msg *protocol.SetSettingMe
 	if err != nil {
 		d.logf("Setting validation failed: %v", err)
 		response.Error = protocol.Ptr(err.Error())
-		profileID := d.profileForClient(client)
-		response.Settings = d.settingsSnapshot(profileID)
-		response.ProfileID = protocol.Ptr(profileID)
+		response.Settings = d.settingsSnapshot(selected)
+		response.ProfileID = protocol.Ptr(selected)
 	}
 	if err != nil || msg.RequestID != nil {
 		d.sendToClient(client, response)
@@ -289,7 +289,7 @@ func (d *Daemon) projectSettingsUpdated(changedKey string) {
 		base := d.daemonSettingsSnapshot()
 		snapshots := map[string]map[string]interface{}{}
 		d.wsHub.ForEachClient(func(client *wsClient) {
-			profileID := d.profileForClient(client)
+			profileID := client.selectedProfile()
 			snapshot, ok := snapshots[profileID]
 			if !ok {
 				snapshot = d.withProfileSettings(base, profileID)

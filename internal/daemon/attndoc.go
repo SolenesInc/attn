@@ -27,7 +27,7 @@ import (
 )
 
 func (d *Daemon) handleDocConvert(client *wsClient, msg *protocol.DocConvertMessage) {
-	profileID := d.profileForClient(client)
+	profileID := client.selectedProfile()
 	trusted := client.isTrustedAppClient()
 	rawHost := strings.TrimSpace(protocol.Deref(msg.Host))
 	rawPath := strings.TrimSpace(msg.Path)
@@ -325,7 +325,7 @@ func firstDifferingLine(a, b string) int {
 }
 
 func (d *Daemon) handleDocCopyToNotebook(client *wsClient, msg *protocol.DocCopyToNotebookMessage) {
-	profileID := d.profileForClient(client)
+	profileID := client.selectedProfile()
 	trusted := client.isTrustedAppClient()
 	rawHost := strings.TrimSpace(protocol.Deref(msg.Host))
 	rawPath := strings.TrimSpace(msg.Path)
@@ -448,7 +448,7 @@ func (d *Daemon) handleDocCopyToNotebook(client *wsClient, msg *protocol.DocCopy
 }
 
 func (d *Daemon) handleDocCopyBack(client *wsClient, msg *protocol.DocCopyBackMessage) {
-	profileID := d.profileForClient(client)
+	profileID := client.selectedProfile()
 	trusted := client.isTrustedAppClient()
 	rawNBPath := strings.TrimSpace(msg.NotebookPath)
 	confirmFull := protocol.Deref(msg.ConfirmFullExport)
@@ -627,7 +627,7 @@ func (d *Daemon) handleDocCopyBack(client *wsClient, msg *protocol.DocCopyBackMe
 }
 
 func (d *Daemon) handleDocExportMarkdown(client *wsClient, msg *protocol.DocExportMarkdownMessage) {
-	profileID := d.profileForClient(client)
+	profileID := client.selectedProfile()
 	trusted := client.isTrustedAppClient()
 	rawHost := strings.TrimSpace(protocol.Deref(msg.Host))
 	rawPath := strings.TrimSpace(msg.Path)

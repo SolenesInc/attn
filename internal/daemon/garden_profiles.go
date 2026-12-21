@@ -95,6 +95,19 @@ func (d *Daemon) scopeGardenRequest(cmd string, msg any, selected string) error 
 	if err := json.Unmarshal(raw, &scope); err != nil {
 		return err
 	}
+	if selected != "" && strings.TrimSpace(scope.ProfileID) != "" {
+		chosen, err := d.resolveGardenProfile("", scope.ProfileID, "")
+		if err != nil {
+			return err
+		}
+		if chosen.ID != selected {
+			owner, err := d.store.GetProfile(selected)
+			if err != nil {
+				return err
+			}
+			return protocol.Refuse(protocol.RefusalInvalidInput, "request names profile %q; app belongs to profile %q", chosen.Name, owner.Name)
+		}
+	}
 	profile, err := d.resolveGardenProfile(scope.SourceSessionID, scope.ProfileID, selected)
 	if err != nil {
 		return err
