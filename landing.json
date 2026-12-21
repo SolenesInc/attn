@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "9a101b813c34df5d8d33c16731a7da89e545891d",
+  "head": "5ba3604f2b81eac244b75aa0ac8fd7f9118e52c6",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 2.162,
+    "ranOn": "5ba3604f2b81eac244b75aa0ac8fd7f9118e52c6"
+  },
+  "noMediaReason": "Only the terminal composer rule in AGENTS.md changes. No product UI or behavior changed.",
+  "recordings": []
+}
