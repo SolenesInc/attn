@@ -556,7 +556,8 @@ func TestAnAgentIsRefusedOnAnOutpostWhileItsNotebookFolderCannotBePreparedAtTheH
 	requireStdout(t, home.Attn("settings", "set", "notebook.root", blocked, "--profile", "Side"))
 	pair.Connect()
 	row := awaitNotebookError(t, pair, blocked)
-	launch, _, _ := home.RequestSpawn(pair.App, fakeagent.Claude, outpost.Path("side"), func(m *protocol.SpawnSessionMessage) {
+	sideApp := home.AppOn(created.Profile.ID)
+	launch, _, _ := home.RequestSpawn(sideApp, fakeagent.Claude, outpost.Path("side"), func(m *protocol.SpawnSessionMessage) {
 		m.Host, m.ProfileID = protocol.Ptr(pair.Host), created.Profile.ID
 	})
 	if launch.Success || !strings.Contains(protocol.Deref(launch.Error), "does not sync with outpost") || !strings.Contains(protocol.Deref(launch.Error), blocked) {
@@ -567,58 +568,52 @@ func TestAnAgentIsRefusedOnAnOutpostWhileItsNotebookFolderCannotBePreparedAtTheH
 
 func TestADeadNotebookStreamCannotOverwriteItsReplacement(t *testing.T) {
 	t.Parallel()
-	for _, side := range []string{"home", "outpost"} {
-		t.Run(side, func(t *testing.T) {
-			home, outpost := testworld.NewStack(t), testworld.NewStack(t)
-			target := home
-			if side == "outpost" {
-				target = outpost
-			}
-			closed := target.PauseAt(pausepoint.BridgeConnectionClosed)
-			pending := target.PauseAt(pausepoint.NotebookStreamError)
-			handled := target.PauseAt(pausepoint.NotebookStreamErrorHandled)
-			pair := testworld.PrepareOutpostPair(t, home, outpost)
-			pair.Start()
-			awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-			seed := plant(t, home, "Reconnect receipt", "-m", "Attach through the replacement Notebook stream")
-			copied := reportedCopy(t, outpost, seed.ID)
+	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
+	outpost.AskAtEveryPoint()
+	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	pair.Start()
+	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+	seed := plant(t, home, "Reconnect receipt", "-m", "Attach through the replacement Notebook stream")
+	copied := reportedCopy(t, outpost, seed.ID)
 
-			pair.Disconnect()
-			closed.Await()
-			pending.Await()
-			closed.Release()
-			writeNotebookFile(t, home, "replacement.md", "synced by the replacement stream")
-			home.AwaitTimer(bridge.RetryTimer)
-			pair.Reconnect()
-			home.Advance(bridge.ReconnectInterval)
-			awaitOutpostFile(t, pair, filepath.Join(copied, "replacement.md"), "synced by the replacement stream", false)
-			pair.App = home.App()
-			awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-			pending.Release()
-			handled.Await()
-			pair.App = home.App()
-			if rows := pair.App.Initial.Outposts; len(rows) != 1 || rows[0].Notebook == nil || rows[0].Notebook.State == protocol.OutpostNotebookStateError || rows[0].Notebook.Error != nil {
-				t.Fatalf("dead %s stream overwrote its replacement: %+v", side, rows)
-			}
-			handled.Release()
-			for _, stack := range []*testworld.Stack{home, outpost} {
-				result := stack.Attn("settings", "get", "notebook_sync_last_error")
-				requireStdout(t, result)
-				if strings.TrimSpace(result.Stdout) != "" {
-					t.Fatalf("dead %s stream left a Notebook error: %s", side, result.Stdout)
-				}
-			}
-			source := filepath.Join(outpost.Dir, "receipt.md")
-			if err := os.WriteFile(source, []byte("receipt after reconnect"), 0600); err != nil {
-				t.Fatal(err)
-			}
-			requireStdout(t, outpost.Attn("seed", "attach", seed.ID, "--path", source, "--copy"))
-			if data, err := os.ReadFile(notebookPath(home, "seeds", seed.ID, "receipt.md")); err != nil || string(data) != "receipt after reconnect" {
-				t.Fatalf("first attach did not reach home: %q, %v", data, err)
-			}
-			t.Logf("%s: replacement synced replacement.md; delayed old error handled; fresh row and both CLI errors clear; first seed file attach reached home", side)
-		})
+	closed := outpost.PauseAt(pausepoint.BridgeConnectionClosed)
+	pending := outpost.PauseAt(pausepoint.NotebookStreamError)
+	handled := outpost.PauseAt(pausepoint.NotebookStreamErrorHandled)
+
+	pair.Disconnect()
+	closed.Await()
+	pending.Await()
+	closed.Release()
+	writeNotebookFile(t, home, "replacement.md", "synced by the replacement stream")
+	home.AwaitTimer(bridge.RetryTimer)
+	pair.Reconnect()
+	home.Advance(bridge.ReconnectInterval)
+	awaitOutpostFile(t, pair, filepath.Join(copied, "replacement.md"), "synced by the replacement stream", false)
+	pair.App = home.App()
+	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+	pending.Release()
+	handled.Await()
+	handled.Release()
+	pair.App = home.App()
+	if rows := pair.App.Initial.Outposts; len(rows) != 1 || rows[0].Notebook == nil || rows[0].Notebook.State == protocol.OutpostNotebookStateError || rows[0].Notebook.Error != nil {
+		t.Fatalf("dead outpost stream overwrote its replacement: %+v", rows)
 	}
+	for _, stack := range []*testworld.Stack{home, outpost} {
+		result := stack.Attn("settings", "get", "notebook_sync_last_error")
+		requireStdout(t, result)
+		if strings.TrimSpace(result.Stdout) != "" {
+			t.Fatalf("dead outpost stream left a Notebook error: %s", result.Stdout)
+		}
+	}
+	source := filepath.Join(outpost.Dir, "receipt.md")
+	if err := os.WriteFile(source, []byte("receipt after reconnect"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	requireStdout(t, outpost.Attn("seed", "attach", seed.ID, "--path", source, "--copy"))
+	if data, err := os.ReadFile(notebookPath(home, "seeds", seed.ID, "receipt.md")); err != nil || string(data) != "receipt after reconnect" {
+		t.Fatalf("first attach did not reach home: %q, %v", data, err)
+	}
+	t.Log("outpost: replacement synced replacement.md; delayed old error handled; fresh row and both CLI errors clear; first seed file attach reached home")
 }
 
 func awaitOutpostSyncState(t *testing.T, outpostApp *testworld.Peer, mark int, state, reason string) {

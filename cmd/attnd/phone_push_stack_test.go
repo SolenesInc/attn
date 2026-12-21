@@ -90,10 +90,11 @@ func TestAgentsOwedATurnAndAsksPushToEveryPhoneOfTheirProfileOnly(t *testing.T) 
 	}
 	work := created.Profile.ID
 
+	workApp := s.AppOn(work)
 	phones := []*testworld.Phone{
 		pairPhone(t, app, cloud, home, "iPhone"),
 		pairPhone(t, app, cloud, home, "iPad"),
-		pairPhone(t, app, cloud, work, "Work phone"),
+		pairPhone(t, workApp, cloud, work, "Work phone"),
 	}
 
 	builder := s.Spawn(app, fakeagent.Claude, s.Path("shop"), labelled("builder"))

@@ -271,7 +271,8 @@ func TestDeletingAProfileForgetsItsPhonesAndClosesItsPairingWindow(t *testing.T)
 		t.Fatalf("profile_create: %s", protocol.Deref(created.Error))
 	}
 	work := *created.Profile
-	qr := testworld.ParsePhoneQR(t, beginPairing(t, app, work.ID, "pair-work").Qr)
+	workApp := s.AppOn(work.ID)
+	qr := testworld.ParsePhoneQR(t, beginPairing(t, workApp, work.ID, "pair-work").Qr)
 	phone := testworld.NewPhone(t, cloud, "Work phone")
 	socket, err := phone.DialToPair(qr)
 	if err != nil {
@@ -281,11 +282,11 @@ func TestDeletingAProfileForgetsItsPhonesAndClosesItsPairingWindow(t *testing.T)
 		t.Fatal(err)
 	}
 	socket.Hello()
-	workWindow := openWindow(t, app, work.ID, "pair-work-2")
+	workWindow := openWindow(t, workApp, work.ID, "pair-work-2")
 	workHolder := holdSocket(t, cloud, workWindow)
 	window := testworld.ParsePhoneQR(t, beginPairing(t, app, app.SelectedProfile(), "window-open").Qr)
 
-	forgotten := len(app.Log())
+	forgotten := len(workApp.Log())
 	deleted := testworld.Request(app, protocol.ProfileDeleteMessage{Cmd: protocol.CmdProfileDelete, ProfileID: work.ID, ExpectedRevision: int(work.Revision), RequestID: "delete-work"},
 		protocol.EventProfileActionResult, func(m protocol.ProfileActionResultMessage) bool { return m.RequestID == "delete-work" })
 	if deleted.Error != nil {
@@ -295,7 +296,7 @@ func TestDeletingAProfileForgetsItsPhonesAndClosesItsPairingWindow(t *testing.T)
 		t.Fatalf("the deleted profile's phone closed with %d, want the Cloud Relay's %d", code, cloudRelayRefused)
 	}
 	expectLapsed(t, cloud, workHolder, workWindow)
-	testworld.AwaitSince(app, forgotten, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
+	testworld.AwaitSince(workApp, forgotten, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
 		_, ok := pairingOf(m, phone.PhoneID())
 		return !ok
 	})
@@ -444,12 +445,13 @@ func TestTheHomeLeavesAPhoneAppFromBeforeTheHybridHandshakeUnansweredAndSaysToUp
 	app := s.App()
 	home := app.SelectedProfile()
 	work := addProfile(t, app, "Work").ID
+	workApp := s.AppOn(work)
 	setPhoneAccess(t, app, true)
 	testworld.Await(app, protocol.EventPhonesUpdated, linkConnected)
 
 	t.Run("on the pairing code the old app scanned, and no other profile's", func(t *testing.T) {
 		qr := testworld.ParsePhoneQR(t, beginPairing(t, app, home, "old-pair").Qr)
-		beginPairing(t, app, work, "work-pair")
+		beginPairing(t, workApp, work, "work-pair")
 		socket, err := testworld.NewPhone(t, cloud, "Old iPhone").DialToPair(qr)
 		if err != nil {
 			t.Fatal(err)
@@ -457,19 +459,22 @@ func TestTheHomeLeavesAPhoneAppFromBeforeTheHybridHandshakeUnansweredAndSaysToUp
 		offered := len(app.Log())
 		socket.OfferClassicalPair(qr)
 		testworld.AwaitSince(app, offered, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
-			old := map[string]bool{}
-			for _, code := range m.PairingCodes {
-				old[code.ProfileID] = protocol.Deref(code.OldPhoneApp)
-			}
-			return len(old) == 2 && old[home] && !old[work]
+			return len(m.PairingCodes) == 1 && m.PairingCodes[0].ProfileID == home && protocol.Deref(m.PairingCodes[0].OldPhoneApp)
 		})
+		workPhones := testworld.Request[protocol.PhonesUpdatedMessage](s.AppOn(work), protocol.PhonesGetMessage{Cmd: protocol.CmdPhonesGet}, protocol.EventPhonesUpdated, nil)
+		if len(workPhones.PairingCodes) != 1 || workPhones.PairingCodes[0].ProfileID != work || protocol.Deref(workPhones.PairingCodes[0].OldPhoneApp) {
+			t.Fatalf("work pairing codes = %+v, want one unaffected code for %s", workPhones.PairingCodes, work)
+		}
 	})
 
 	t.Run("on the pairing of the profile the old app reconnects to, and no other", func(t *testing.T) {
 		phone := testworld.NewPhone(t, cloud, "iPhone")
 		qrs := map[string]testworld.PhoneQR{}
-		for _, profile := range []string{home, work} {
-			qr := testworld.ParsePhoneQR(t, beginPairing(t, app, profile, "pair-"+profile).Qr)
+		for _, target := range []struct {
+			peer    *testworld.Peer
+			profile string
+		}{{app, home}, {workApp, work}} {
+			qr := testworld.ParsePhoneQR(t, beginPairing(t, target.peer, target.profile, "pair-"+target.profile).Qr)
 			paired, err := phone.DialToPair(qr)
 			if err != nil {
 				t.Fatal(err)
@@ -478,42 +483,49 @@ func TestTheHomeLeavesAPhoneAppFromBeforeTheHybridHandshakeUnansweredAndSaysToUp
 				t.Fatal(err)
 			}
 			paired.Hello()
-			qrs[profile] = qr
+			qrs[target.profile] = qr
 		}
-		oldApp := func(m protocol.PhonesUpdatedMessage) map[string]bool {
-			old := map[string]bool{}
+		oldApp := func(m protocol.PhonesUpdatedMessage, profile string) (bool, bool) {
 			for _, pairing := range m.Pairings {
-				if pairing.DeviceID == phone.PhoneID() {
-					old[pairing.ProfileID] = protocol.Deref(pairing.OldPhoneApp)
+				if pairing.DeviceID == phone.PhoneID() && pairing.ProfileID == profile {
+					return protocol.Deref(pairing.OldPhoneApp), true
 				}
 			}
-			return old
+			return false, false
 		}
 
 		downgraded, err := phone.Dial(qrs[work])
 		if err != nil {
 			t.Fatal(err)
 		}
-		offered := len(app.Log())
+		offered := len(workApp.Log())
 		downgraded.OfferClassicalResume(qrs[work])
-		testworld.AwaitSince(app, offered, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
-			old := oldApp(m)
-			return len(old) == 2 && old[work] && !old[home]
+		testworld.AwaitSince(workApp, offered, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
+			old, ok := oldApp(m, work)
+			return ok && old
 		})
+		homePhones := testworld.Request[protocol.PhonesUpdatedMessage](s.App(), protocol.PhonesGetMessage{Cmd: protocol.CmdPhonesGet}, protocol.EventPhonesUpdated, nil)
+		if old, ok := oldApp(homePhones, home); !ok || old {
+			t.Fatalf("home pairings = %+v, want %s unaffected", homePhones.Pairings, home)
+		}
 
 		updated, err := phone.Dial(qrs[work])
 		if err != nil {
 			t.Fatal(err)
 		}
-		answered := len(app.Log())
+		answered := len(workApp.Log())
 		if err := updated.Resume(qrs[work]); err != nil {
 			t.Fatal(err)
 		}
 		updated.Hello()
-		testworld.AwaitSince(app, answered, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
-			old := oldApp(m)
-			return len(old) == 2 && !old[work] && !old[home]
+		testworld.AwaitSince(workApp, answered, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
+			old, ok := oldApp(m, work)
+			return ok && !old
 		})
+		homePhones = testworld.Request[protocol.PhonesUpdatedMessage](s.App(), protocol.PhonesGetMessage{Cmd: protocol.CmdPhonesGet}, protocol.EventPhonesUpdated, nil)
+		if old, ok := oldApp(homePhones, home); !ok || old {
+			t.Fatalf("home pairings after update = %+v, want %s unaffected", homePhones.Pairings, home)
+		}
 	})
 }
 

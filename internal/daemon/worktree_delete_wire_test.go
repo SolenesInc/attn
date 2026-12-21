@@ -166,11 +166,11 @@ func TestADeleteNeverNamesOrClosesAnotherProfilesSessions(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("the kept worktree is gone: %v", err)
 	}
-	live := w.App().Initial.Sessions
-	for _, id := range []string{theirs, mine} {
-		if !slices.ContainsFunc(live, func(s protocol.Session) bool { return string(s.ID) == id }) {
-			t.Errorf("a refused delete closed session %s", id)
-		}
+	if !slices.ContainsFunc(w.App().Initial.Sessions, func(s protocol.Session) bool { return string(s.ID) == mine }) {
+		t.Errorf("a refused delete closed session %s", mine)
+	}
+	if !slices.ContainsFunc(w.AppOn(side.SelectedProfile()).Initial.Sessions, func(s protocol.Session) bool { return string(s.ID) == theirs }) {
+		t.Errorf("a refused delete closed session %s", theirs)
 	}
 
 	closeSessions(t, side, theirs)

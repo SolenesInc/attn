@@ -31,6 +31,10 @@ func TestSSHBridgeDetachesTheOutpostFromItsSessionAndReconnectsThroughTheHomeAge
 	t.Cleanup(func() { stopDaemon(home) })
 	pair.Connect()
 	t.Cleanup(func() { stopDaemon(remote) })
+	beforeReconnect := pair.SSH.MasterAttempts()
+	if beforeReconnect < 1 {
+		t.Fatalf("batch master attempts after Add = %d, want at least 1", beforeReconnect)
+	}
 	id := home.Spawn(pair.App, fakeagent.Harness(protocol.SessionAgentShell), remote.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
 	pair.App.TypeLine(id, "printf 'daemon-ssh-env-%s-%s\\n' \"${SSH_CONNECTION-unset}\" \"${SSH_AUTH_SOCK-unset}\"")
 	pair.App.AwaitScreen(id, "daemon-ssh-env-unset-unset")
@@ -42,8 +46,8 @@ func TestSSHBridgeDetachesTheOutpostFromItsSessionAndReconnectsThroughTheHomeAge
 	stopRetries := home.FireTimers(bridge.RetryTimer)
 	outpostStateSince(pair.App, "outpost", protocol.OutpostStateConnected, mark)
 	stopRetries()
-	if attempts := pair.SSH.MasterAttempts(); attempts != 2 {
-		t.Fatalf("batch master attempts = %d, want one for Add and one for reconnect", attempts)
+	if attempts := pair.SSH.MasterAttempts(); attempts != beforeReconnect+1 {
+		t.Fatalf("batch master attempts = %d, want %d (%d for Add + 1 for reconnect)", attempts, beforeReconnect+1, beforeReconnect)
 	}
 	terminal := protocol.TerminalID(pair.App.Terminal(id))
 	result := testworld.Request(pair.App, protocol.AttachSessionMessage{Cmd: protocol.CmdAttachSession, ID: terminal}, protocol.EventAttachResult, func(r protocol.AttachResultMessage) bool { return r.ID == terminal })

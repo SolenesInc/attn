@@ -31,7 +31,7 @@ func TestASpawnTheDaemonRefusesRegistersNothing(t *testing.T) {
 	for _, c := range []struct {
 		name, profile, desktop, refusal string
 	}{
-		{"an unknown profile", "profile-missing", "", `profile "profile-missing" does not exist`},
+		{"an unknown profile", "profile-missing", "", `request targets profile "profile-missing"`},
 	} {
 		id := uuid.NewString()
 		refused := testworld.Request(app, protocol.SpawnSessionMessage{

@@ -126,9 +126,14 @@ func TestCrossProfileViewAnswersAttachmentsAndStartedCommandsStayIsolated(t *tes
 			t.Fatalf("home's drafts/files were altered by side: %+v", homeRestored.Answers)
 		}
 
-		// Cross-profile view_start naming home's desktop from sideApp must be ignored.
 		sideMark := len(homeApp.Log())
 		sideApp.Send(protocol.ViewStartMessage{Cmd: protocol.CmdViewStart, DesktopID: homeTile.desktop, TileID: homeTile.tile})
+		refusedStart := testworld.Await(sideApp, protocol.EventCommandError, func(e protocol.CommandErrorMessage) bool {
+			return protocol.Deref(e.Cmd) == protocol.CmdViewStart
+		})
+		if !strings.Contains(refusedStart.Error, "belongs to profile") {
+			t.Fatalf("cross-profile view_start error = %q, want profile mismatch", refusedStart.Error)
+		}
 		w.advance(2 * time.Second)
 		if got := tileContentSentSince(homeApp, viewPath, sideMark); got != 0 {
 			t.Fatalf("sideApp view_start on home's desktop triggered %d updates on home, want 0", got)
