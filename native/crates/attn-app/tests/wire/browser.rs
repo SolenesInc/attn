@@ -44,6 +44,8 @@ pub(super) enum Asked {
     Zoom(Zoom),
     Close,
     Place(Option<Placement>),
+    /// Moved the page, hidden, out of a tile window that closes.
+    BringHome,
     Focus(bool),
     Control(Control),
     Pick(PickLayer),
@@ -108,6 +110,7 @@ impl Engine {
             .rev()
             .find_map(|asked| match asked {
                 Asked::Place(at) => Some(at),
+                Asked::BringHome => Some(None),
                 _ => None,
             })?
     }
@@ -183,6 +186,9 @@ impl BrowserHost for Scripted {
     fn close(&mut self, page: &PageId) {
         self.0.tabs_open.borrow_mut().remove(page);
         self.note(page, Asked::Close);
+    }
+    fn bring_home(&mut self, page: &PageId) {
+        self.note(page, Asked::BringHome);
     }
     fn place(&mut self, page: &PageId, at: Option<Placement>) -> bool {
         if self.0.refuse_tile_place.get() && at.as_ref().is_some_and(|at| at.window.is_some()) {
@@ -430,6 +436,18 @@ pub(super) fn rest(world: &mut World) {
     assert!(world.runtime_is_at_rest());
 }
 
+/// The window draws nothing while a page an agent used is kept: only the page's end, hours away,
+/// may wake it.
+fn idles(world: &mut World) {
+    world.advance(Duration::from_secs(2));
+    let commits = world.runtime().stats.commits;
+    for _ in 0..5 {
+        world.advance(Duration::from_secs(1));
+    }
+    assert_eq!(world.runtime().stats.commits, commits);
+    assert!(!world.runtime().animating);
+}
+
 /// The key `action` has by default on this platform.
 pub(super) fn chord_of(action: Action) -> KeyEvent {
     match Keymap::from_setting(None, attn_testkit::platform()).binding(&action) {
@@ -667,7 +685,7 @@ fn an_agents_action_runs_on_the_page_and_the_daemon_hears_its_answer_or_why_it_f
         result(&world, "far-1"),
         Some(failed(
             "far-1",
-            "the browser tile on desktop work/desktop_9 is not loaded: attn loads it only while its desktop is the current or the previous one. Ask the user to open that desktop, then retry."
+            "the browser tile on desktop work/desktop_9 is not loaded: attn loads a tile only in the profile its window shows. Ask the user to open that desktop once, then retry."
         ))
     );
     rest(&mut world);
@@ -975,7 +993,8 @@ fn switch_to(world: &mut World, current: &str) {
 }
 
 #[test]
-fn a_page_stays_open_while_its_desktop_is_the_previous_one_and_closes_one_switch_later() {
+fn a_page_no_agent_used_stays_open_while_its_desktop_is_the_previous_one_and_closes_one_switch_later()
+ {
     let (mut world, engine) = start(START);
     let opened = |engine: &Engine| {
         engine
@@ -1009,6 +1028,319 @@ fn a_page_stays_open_while_its_desktop_is_the_previous_one_and_closes_one_switch
         2,
         "the page opens again when its desktop is current"
     );
+    rest(&mut world);
+}
+
+fn desktop_id(number: usize) -> String {
+    format!("work/desktop_{number}")
+}
+
+fn page_of(number: usize) -> PageId {
+    PageId::Tile(TileKey {
+        desktop: desktop_id(number),
+        tile: TILE.into(),
+    })
+}
+
+/// The work profile shows its desktop `current` of `count`, each with an agent's pane and a
+/// browser tile.
+fn show_of_many(world: &mut World, current: usize, count: usize) {
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            current_desktop_id: desktop_id(current),
+            ..profile()
+        },
+        desktops: (1..=count)
+            .map(|number| Desktop {
+                id: desktop_id(number),
+                order_key: format!("{number:03}"),
+                shortcut_slot: None,
+                panes: Vec::new(),
+                ..desktop(browser_at(START), 1)
+            })
+            .collect(),
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+}
+
+/// The window shows another profile, whose one desktop is empty.
+fn show_profile_home(world: &mut World) {
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "home".into(),
+            name: "Home".into(),
+            current_desktop_id: "home/desktop_1".into(),
+            ..Profile::default()
+        },
+        desktops: vec![Desktop {
+            id: "home/desktop_1".into(),
+            profile_id: "home".into(),
+            order_key: "1".into(),
+            ..Desktop::default()
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+}
+
+/// An agent reads the page of desktop `number`, and hears `text`.
+fn agent_reads(world: &mut World, engine: &Engine, number: usize, text: &str) {
+    let id = format!("read-{number}-{text}");
+    agent_asks(world, number, &id, "get_url");
+    let controlled =
+        (engine.of(&page_of(number)).into_iter().rev()).find_map(|asked| match asked {
+            Asked::Control(control) => Some(control.request_id),
+            _ => None,
+        });
+    assert_eq!(
+        controlled.as_ref(),
+        Some(&id),
+        "desktop {number}'s own page is asked"
+    );
+    page_says(
+        world,
+        Heard::Answered {
+            request_id: id.clone(),
+            result: Ok(text.into()),
+        },
+    );
+    assert_eq!(result(world, &id), Some(answered(&id, text)));
+}
+
+fn agent_asks(world: &mut World, number: usize, id: &str, action: &str) {
+    world.daemon.emit(BrowserControlRequestMessage {
+        request_id: id.into(),
+        desktop_id: desktop_id(number),
+        tile_id: TILE.into(),
+        action: action.into(),
+        ..BrowserControlRequestMessage::new()
+    });
+    world.settle();
+}
+
+fn times(engine: &Engine, number: usize, asked: &Asked) -> usize {
+    (engine.of(&page_of(number)).iter())
+        .filter(|a| *a == asked)
+        .count()
+}
+
+fn unloaded(why: &str) -> String {
+    format!(
+        "attn unloaded the browser tile's page to free memory: {why}. What was typed or open in it is lost, so start over from a snapshot."
+    )
+}
+
+#[test]
+fn agents_keep_driving_their_pages_on_two_desktops_while_the_person_visits_others_and_another_profile()
+ {
+    let (mut world, engine) = start(START);
+    show_of_many(&mut world, 1, 5);
+    agent_reads(&mut world, &engine, 1, "one");
+    show_of_many(&mut world, 2, 5);
+    agent_reads(&mut world, &engine, 2, "two");
+    for current in [3, 4, 5] {
+        show_of_many(&mut world, current, 5);
+        agent_reads(&mut world, &engine, 1, &format!("one-from-{current}"));
+        agent_reads(&mut world, &engine, 2, &format!("two-from-{current}"));
+        assert_eq!(engine.shown_of(&page_of(1)), None, "nothing shows");
+    }
+    assert_eq!(
+        times(&engine, 3, &Asked::Close),
+        1,
+        "a page no agent used is let go two switches later"
+    );
+
+    show_profile_home(&mut world);
+    agent_reads(&mut world, &engine, 1, "one-from-home");
+    agent_reads(&mut world, &engine, 2, "two-from-home");
+
+    show_of_many(&mut world, 1, 5);
+    assert!(engine.shown_of(&page_of(1)).is_some());
+    for number in [1, 2] {
+        assert_eq!(times(&engine, number, &Asked::Open(START.into())), 1);
+        assert_eq!(times(&engine, number, &Asked::Close), 0);
+        assert_eq!(times(&engine, number, &Asked::Reload), 0);
+    }
+
+    show_profile_home(&mut world);
+    show_of_many(&mut world, 1, 1);
+    assert_eq!(
+        times(&engine, 2, &Asked::Close),
+        1,
+        "a tile closed while another profile showed lets its page go"
+    );
+    idles(&mut world);
+}
+
+#[test]
+fn an_agent_opens_a_tile_the_person_has_not_visited_without_showing_its_desktop() {
+    let (mut world, engine) = start(START);
+    show_of_many(&mut world, 1, 3);
+    assert_eq!(times(&engine, 3, &Asked::Open(START.into())), 0);
+    agent_reads(&mut world, &engine, 3, "three");
+    assert_eq!(times(&engine, 3, &Asked::Open(START.into())), 1);
+    assert_eq!(engine.shown_of(&page_of(3)), None);
+    assert!(
+        engine.shown_of(&page_of(1)).is_some(),
+        "desktop 1 still shows"
+    );
+    idles(&mut world);
+}
+
+#[test]
+fn past_eight_kept_pages_the_one_unused_longest_unloads_and_its_agent_hears_why_once() {
+    let (mut world, engine) = start(START);
+    show_of_many(&mut world, 12, 12);
+    show_of_many(&mut world, 11, 12);
+    let let_go_before = times(&engine, 1, &Asked::Close);
+    agent_asks(&mut world, 1, "wait-long", "get_text");
+    for number in 2..=9 {
+        world.advance(Duration::from_secs(1));
+        agent_reads(&mut world, &engine, number, "read");
+    }
+    assert_eq!(
+        times(&engine, 1, &Asked::Close),
+        let_go_before,
+        "a page a verb runs on goes last"
+    );
+    assert_eq!(times(&engine, 2, &Asked::Close), 1);
+    assert_eq!(
+        (3..=9)
+            .map(|n| times(&engine, n, &Asked::Close))
+            .sum::<usize>(),
+        0
+    );
+
+    let why = unloaded(
+        "attn keeps at most 8 pages that agents use on other desktops, and this one was unused longest",
+    );
+    agent_asks(&mut world, 2, "again", "get_url");
+    assert_eq!(
+        result(&world, "again"),
+        Some(failed("again", &format!("{why} It is loading again.")))
+    );
+    assert_eq!(
+        times(&engine, 2, &Asked::Open(START.into())),
+        2,
+        "the page loads again for the agent to start over"
+    );
+    agent_reads(&mut world, &engine, 2, "fresh");
+    idles(&mut world);
+}
+
+#[test]
+fn a_kept_page_no_agent_uses_for_eight_hours_unloads_and_its_agent_hears_why() {
+    const HOUR: Duration = Duration::from_secs(3600);
+    let (mut world, engine) = start(START);
+    show_of_many(&mut world, 1, 4);
+    agent_reads(&mut world, &engine, 1, "one");
+    for current in [2, 3, 4] {
+        show_of_many(&mut world, current, 4);
+    }
+    world.advance(HOUR * 7);
+    assert_eq!(times(&engine, 1, &Asked::Close), 0);
+    agent_reads(&mut world, &engine, 1, "again");
+    world.advance(HOUR * 7);
+    assert_eq!(
+        times(&engine, 1, &Asked::Close),
+        0,
+        "a verb starts the time over"
+    );
+    world.advance(HOUR + Duration::from_secs(1));
+    assert_eq!(times(&engine, 1, &Asked::Close), 1);
+
+    show_of_many(&mut world, 1, 4);
+    agent_asks(&mut world, 1, "late", "get_url");
+    assert_eq!(
+        result(&world, "late"),
+        Some(failed(
+            "late",
+            &format!(
+                "{} It is loading again.",
+                unloaded("no agent had used it for 8 hours")
+            )
+        )),
+        "the agent hears it even after the person's visit loaded the page again"
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn an_agent_hears_why_its_page_unloaded_while_another_profile_shows() {
+    let (mut world, engine) = start(START);
+    show_of_many(&mut world, 1, 1);
+    agent_reads(&mut world, &engine, 1, "one");
+    show_profile_home(&mut world);
+    world.advance(Duration::from_secs(8 * 3600 + 1));
+    assert_eq!(times(&engine, 1, &Asked::Close), 1);
+    agent_asks(&mut world, 1, "late", "get_url");
+    let why = unloaded("no agent had used it for 8 hours");
+    assert_eq!(
+        result(&world, "late"),
+        Some(failed(
+            "late",
+            &format!(
+                "the browser tile on desktop work/desktop_1 is not loaded: {why} attn loads a tile only in the profile its window shows. Ask the user to open that desktop once, then retry."
+            )
+        ))
+    );
+    show_of_many(&mut world, 1, 1);
+    agent_reads(&mut world, &engine, 1, "back");
+    rest(&mut world);
+}
+
+#[test]
+fn a_popped_out_page_an_agent_uses_moves_to_the_main_window_when_another_profile_closes_its_window()
+{
+    let (mut world, engine, _) = start_popped_out(START);
+    agent_reads(&mut world, &engine, 1, "popped");
+    show_profile_home(&mut world);
+    assert!(world.tile_windows().iter().all(|window| !window.shown));
+    assert_eq!(engine.shown(), None);
+    assert_eq!(times(&engine, 1, &Asked::BringHome), 1);
+    agent_reads(&mut world, &engine, 1, "home");
+    idles(&mut world);
+}
+
+#[test]
+fn a_dialog_from_an_agents_page_the_person_does_not_see_waits_for_the_agent_and_goes_when_it_shows()
+{
+    let (mut world, engine) = start(START);
+    show_of_many(&mut world, 1, 3);
+    let answers: Rc<RefCell<Vec<Option<String>>>> = Rc::default();
+    let confirm = || {
+        let answers = answers.clone();
+        Alert {
+            kind: AlertKind::Confirm,
+            message: "Leave?".into(),
+            default_text: None,
+            close: Box::new(move |answer| answers.borrow_mut().push(answer)),
+        }
+    };
+    agent_reads(&mut world, &engine, 1, "one");
+    assert!(
+        browser::page_alert(&page_of(1), confirm()).is_some(),
+        "on the desktop the person sees, the person gets the dialog"
+    );
+    show_of_many(&mut world, 2, 3);
+    assert!(browser::page_alert(&page_of(1), confirm()).is_none());
+    agent_asks(&mut world, 1, "text", "get_alert_text");
+    assert_eq!(result(&world, "text"), Some(answered("text", "\"Leave?\"")));
+    agent_asks(&mut world, 1, "accept", "accept_alert");
+    assert_eq!(*answers.borrow(), vec![Some(String::new())]);
+
+    assert!(browser::page_alert(&page_of(1), confirm()).is_none());
+    show_of_many(&mut world, 1, 3);
+    assert_eq!(*answers.borrow(), vec![Some(String::new()), None]);
+    world.cover(true);
+    world.settle();
+    assert!(
+        browser::page_alert(&page_of(1), confirm()).is_none(),
+        "nor does a dialog show while attn's window is covered"
+    );
+    world.cover(false);
+    world.settle();
     rest(&mut world);
 }
 
@@ -2778,6 +3110,8 @@ fn evicting_or_closing_a_page_or_changing_or_closing_a_tab_settles_in_flight_wai
     assert_eq!(result(&world, "click-evict"), None);
 
     switch_to(&mut world, "work/desktop_3");
+    assert_eq!(result(&world, "wait-evict"), None, "the page stays");
+    lay_out(&mut world, pane("a"), 2);
     assert_eq!(
         result(&world, "wait-evict"),
         Some(failed("wait-evict", "the browser tile closed"))
@@ -2891,7 +3225,7 @@ fn evicting_or_closing_a_page_or_changing_or_closing_a_tab_settles_in_flight_wai
         result(&world, "wait-close-tab"),
         Some(failed("wait-close-tab", "the browser tab closed"))
     );
-    rest(&mut world);
+    idles(&mut world);
 }
 
 #[test]

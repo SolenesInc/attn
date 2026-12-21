@@ -62,6 +62,13 @@ const TITLE_REPORT_SECS: f64 = 30.0;
 /// A frame opens no further tab once its tile holds this many. One press lets a frame ask for 1000
 /// windows with `window.open` (WebKit, macOS 26.5.2), and the daemon stores at most 256 tabs.
 pub const FRAME_TAB_LIMIT: usize = 32;
+/// How many pages agents used stay loaded beyond those of the current and the previous desktop and
+/// of the popped-out tiles.
+const KEPT_PAGES: usize = 8;
+/// How long such a page stays after its last verb, or after its desktop was last the current or
+/// the previous one: long enough for an upload or a job left to run overnight.
+const KEPT_HOURS: f64 = 8.0;
+const KEPT_SECS: f64 = KEPT_HOURS * 3600.0;
 
 #[derive(Default)]
 pub struct Browsers {
@@ -73,6 +80,7 @@ pub struct Browsers {
     out: Option<Out>,
     placed_at: Option<u64>,
     waits: HashMap<String, Wait>,
+    unloaded: HashMap<TileKey, String>,
     revision: u64,
     wanted: Wanted,
     engine: Option<TileEngine>,
@@ -101,6 +109,11 @@ enum Holds {
 }
 
 struct Page {
+    profile: String,
+    agent_used: bool,
+    last_used: f64,
+    in_tile_window: bool,
+    away: bool,
     url: String,
     stored: String,
     shown: Option<Placement>,
@@ -292,7 +305,8 @@ pub(crate) fn follow(
     }
     let mut changed = choose_tile_engine(state);
     if state.browser.engine.is_some() {
-        changed |= keep_pages(state, tx.clock());
+        changed |= keep_pages(state, tx);
+        mark_away(state, vis.window_visible);
     }
     changed |= keep_asks_page(state);
     if changed {
@@ -326,19 +340,57 @@ pub(crate) fn address_tile(focused: Option<&str>) -> Option<&str> {
     Some(focused?.strip_prefix("tile.")?.split_once(".address.")?.0)
 }
 
-fn keep_pages(state: &mut State, now: f64) -> bool {
-    let wanted = wanted(state);
+fn keep_pages(state: &mut State, tx: &mut Tx) -> bool {
+    let now = tx.clock();
+    let mut wanted = wanted(state);
     let mut changed = false;
     let mut addressed = Vec::new();
-    let gone: Vec<TileKey> = state
-        .browser
-        .pages
-        .keys()
-        .filter(|key| !wanted.iter().any(|(w, _, _)| w == *key))
-        .cloned()
-        .collect();
+    let mut beyond = Vec::new();
+    let selected = &state.facts.profiles.selected;
+    for (key, page) in &mut state.browser.pages {
+        if page.profile == *selected && wanted.iter().any(|(w, _, _)| w == key) {
+            page.last_used = now;
+        } else {
+            beyond.push(key.clone());
+        }
+    }
+    let (mut kept, gone): (Vec<TileKey>, Vec<TileKey>) =
+        (beyond.into_iter()).partition(|key| outlives_its_desktop(state, key));
     for key in gone {
-        close_page(state, &key);
+        close_page(state, &key, "the browser tile closed");
+        changed = true;
+    }
+    kept.sort_by(|a, b| {
+        let use_of = |key| {
+            (
+                host::acting(&PageId::Tile(TileKey::clone(key))),
+                state.browser.pages[key].last_used,
+            )
+        };
+        let ((a_acting, a_used), (b_acting, b_used)) = (use_of(a), use_of(b));
+        b_acting.cmp(&a_acting).then(b_used.total_cmp(&a_used))
+    });
+    for (place, key) in kept.into_iter().enumerate() {
+        let until = state.browser.pages[&key].last_used + KEPT_SECS;
+        let why = if place >= KEPT_PAGES {
+            format!(
+                "attn keeps at most {KEPT_PAGES} pages that agents use on other desktops, and this one was unused longest"
+            )
+        } else if now >= until {
+            format!("no agent had used it for {KEPT_HOURS} hours")
+        } else {
+            tx.wake_at(until);
+            if let Some(url) = stored_url(state, &key) {
+                wanted.push((key, url, false));
+            }
+            continue;
+        };
+        let why = format!(
+            "attn unloaded the browser tile's page to free memory: {why}. What was typed or open in it is lost, so start over from a snapshot."
+        );
+        if !close_page(state, &key, &why) {
+            state.browser.unloaded.insert(key, why);
+        }
         changed = true;
     }
     for (key, url, artifact) in wanted {
@@ -371,7 +423,50 @@ fn keep_pages(state: &mut State, now: f64) -> bool {
     for (page, url) in addressed {
         show_address(state, &page, &url);
     }
+    if !state.browser.unloaded.is_empty() {
+        let mut unloaded = std::mem::take(&mut state.browser.unloaded);
+        unloaded.retain(|key, _| {
+            holds_web_page(state, key) || !state.facts.desktops.iter().any(|d| d.id == key.desktop)
+        });
+        state.browser.unloaded = unloaded;
+    }
     changed
+}
+
+fn mark_away(state: &mut State, window_visible: bool) {
+    let current = (state.facts.current_desktop().map(|d| d.id.clone())).filter(|_| window_visible);
+    let turned: Vec<(TileKey, bool)> = (state.browser.pages.iter())
+        .map(|(key, page)| {
+            let elsewhere = Some(&key.desktop) != current.as_ref() && !popped_out(state, key);
+            (key.clone(), page.agent_used && elsewhere, page.away)
+        })
+        .filter(|(_, away, was)| away != was)
+        .map(|(key, away, _)| (key, away))
+        .collect();
+    for (key, away) in turned {
+        host::set_away(&PageId::Tile(key.clone()), away);
+        if let Some(page) = state.browser.pages.get_mut(&key) {
+            page.away = away;
+        }
+    }
+}
+
+/// Whether an agent used the page and its tile is still there, as far as the app knows: it holds
+/// only the selected profile's desktops.
+fn outlives_its_desktop(state: &State, key: &TileKey) -> bool {
+    let page = &state.browser.pages[key];
+    let profiles = &state.facts.profiles;
+    page.agent_used
+        && if page.profile == profiles.selected {
+            holds_web_page(state, key)
+        } else {
+            profiles.all.iter().any(|known| known.id == page.profile)
+                && !state.facts.desktops.iter().any(|d| d.id == key.desktop)
+        }
+}
+
+fn holds_web_page(state: &State, key: &TileKey) -> bool {
+    has_tile(state, key) && stored_url(state, key).is_some_and(|url| !url.is_empty())
 }
 
 fn open_page(state: &mut State, key: &TileKey, url: &str, now: f64) {
@@ -390,6 +485,11 @@ fn open_page(state: &mut State, key: &TileKey, url: &str, now: f64) {
     state.browser.pages.insert(
         key.clone(),
         Page {
+            profile,
+            agent_used: false,
+            last_used: now,
+            in_tile_window: false,
+            away: false,
             url: url.to_owned(),
             stored: url.to_owned(),
             shown: None,
@@ -404,7 +504,8 @@ fn open_page(state: &mut State, key: &TileKey, url: &str, now: f64) {
     );
 }
 
-fn close_page(state: &mut State, key: &TileKey) {
+/// Closes the page and tells the verbs that run on it why; true when any did.
+fn close_page(state: &mut State, key: &TileKey, why: &str) -> bool {
     let page = PageId::Tile(key.clone());
     let mut abandoned = host::forget(&page);
     for wait_id in take_waits(state, key) {
@@ -412,8 +513,9 @@ fn close_page(state: &mut State, key: &TileKey) {
             abandoned.push(wait_id);
         }
     }
+    let told = !abandoned.is_empty();
     for request_id in abandoned {
-        answer(state, request_id, Err("the browser tile closed".into()));
+        answer(state, request_id, Err(why.to_owned()));
     }
     host::with_host(|h| h.close(&page));
     let browsers = &mut state.browser;
@@ -422,6 +524,7 @@ fn close_page(state: &mut State, key: &TileKey) {
     browsers.tabs.remove(key);
     browsers.revision += 1;
     browsers.focused.take_if(|f| *f == page);
+    told
 }
 
 fn take_waits(state: &mut State, page: &TileKey) -> Vec<String> {
@@ -1103,7 +1206,10 @@ fn page_focused(state: &mut State, page: TileKey, tx: &mut Tx) -> bool {
     let Some(known) = state.browser.pages.get(&page) else {
         return false;
     };
-    if known.shown.as_ref().is_some_and(|at| at.window.is_some()) {
+    let Some(at) = &known.shown else {
+        return false;
+    };
+    if at.window.is_some() {
         let to = page.clone();
         state.window.desk.windows.to_window(
             &page.desktop,
@@ -1162,6 +1268,14 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
         let at = state.browser.pages[&key].reported.clone();
         if show(state, &key, at.clone()) {
             notify_placed(state, key, at);
+        }
+    }
+    for key in &keys {
+        if let Some(page) = state.browser.pages.get_mut(key)
+            && std::mem::take(&mut page.in_tile_window)
+        {
+            page.shown = None;
+            host::with_host(|h| h.bring_home(&PageId::Tile(key.clone())));
         }
     }
     let asks = state.browser.asks.is_some();
@@ -1253,6 +1367,7 @@ fn show(state: &mut State, key: &TileKey, at: Option<Placement>) -> bool {
         return false;
     };
     if ok {
+        page.in_tile_window |= at.as_ref().is_some_and(|at| at.window.is_some());
         page.shown = at;
         true
     } else {
@@ -1436,16 +1551,29 @@ fn control(state: &mut State, request: BrowserControlRequestMessage, tx: &mut Tx
         Ok(params) => params,
         Err(why) => return answer(state, id, Err(why)),
     };
-    if !state.browser.pages.contains_key(&page) {
-        keep_pages(state, tx.clock());
+    if state.browser.engine.is_some() && !state.browser.pages.contains_key(&page) {
+        keep_pages(state, tx);
+        if !state.browser.pages.contains_key(&page) && holds_web_page(state, &page) {
+            let url = stored_url(state, &page).unwrap_or_default();
+            open_page(state, &page, &url, tx.clock());
+            show_address(state, &page, &url);
+            place_again(state);
+        }
     }
+    let unloaded = state.browser.unloaded.remove(&page);
     let Some(known) = state.browser.pages.get_mut(&page) else {
         let why = format!(
-            "the browser tile on desktop {} is not loaded: attn loads it only while its desktop is the current or the previous one. Ask the user to open that desktop, then retry.",
-            request.desktop_id
+            "the browser tile on desktop {} is not loaded: {}attn loads a tile only in the profile its window shows. Ask the user to open that desktop once, then retry.",
+            request.desktop_id,
+            unloaded.map(|why| format!("{why} ")).unwrap_or_default()
         );
         return answer(state, id, Err(why));
     };
+    known.agent_used = true;
+    known.last_used = tx.clock();
+    if let Some(why) = unloaded.filter(|_| request.action != "navigate") {
+        return answer(state, id, Err(format!("{why} It is loading again.")));
+    }
     match request.action.as_str() {
         "navigate" => {
             let url = match web_url(&params) {

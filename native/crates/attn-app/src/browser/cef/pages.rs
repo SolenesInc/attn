@@ -1310,6 +1310,16 @@ impl BrowserHost for ChromiumHost {
         }
     }
 
+    fn bring_home(&mut self, page: &PageId) {
+        let Some(shared) = &self.page(page) else {
+            return;
+        };
+        let mut page = shared.borrow_mut();
+        page.hide();
+        page.clip.removeFromSuperview();
+        self.content.addSubview(&page.clip);
+    }
+
     fn focus(&mut self, page: &PageId, focused: bool) {
         let Some(shared) = &self.page(page) else {
             return;

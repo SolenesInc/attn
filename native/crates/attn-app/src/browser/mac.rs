@@ -732,6 +732,14 @@ impl BrowserHost for WebKitHost {
         true
     }
 
+    fn bring_home(&mut self, page: &PageId) {
+        self.place(page, None);
+        if let Some(shown) = self.pages.get(page) {
+            shown.clip.removeFromSuperview();
+            self.content.addSubview(&shown.clip);
+        }
+    }
+
     fn focus(&mut self, page: &PageId, focused: bool) {
         let Some(shown) = self.web(page) else {
             return;
@@ -924,6 +932,10 @@ fn snapshot(web: &WKWebView, rect: Option<Value>, id: String) {
 }
 
 fn png(image: &NSImage) -> Result<String, String> {
+    let size = image.size();
+    if size.width < 1.0 || size.height < 1.0 {
+        return Err(OFF_SCREEN.to_owned());
+    }
     let bitmap = image
         .TIFFRepresentation()
         .and_then(|tiff| NSBitmapImageRep::imageRepWithData(&tiff))

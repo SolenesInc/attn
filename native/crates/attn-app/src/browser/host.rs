@@ -28,6 +28,8 @@ pub trait BrowserHost {
     fn zoom(&mut self, page: &PageId, toward: crate::keymap::Zoom);
     fn close(&mut self, page: &PageId);
     fn place(&mut self, page: &PageId, at: Option<Placement>) -> bool;
+    /// Hides the page inside attn's main window, out of a tile window that is closing.
+    fn bring_home(&mut self, page: &PageId);
     fn focus(&mut self, page: &PageId, focused: bool);
     fn control(&mut self, page: &PageId, request: Control);
     fn pick(&mut self, page: &PageId, layer: PickLayer) {
@@ -205,12 +207,14 @@ pub struct Alert {
 struct TabActing {
     running: HashSet<String>,
     alert: Option<Alert>,
+    alert_from_away: bool,
     typed: Option<String>,
 }
 
 #[derive(Default)]
 struct Acting {
     shown: u64,
+    away: bool,
     tabs: HashMap<u64, TabActing>,
 }
 
@@ -362,6 +366,9 @@ impl BrowserHost for Hosts {
     }
     fn place(&mut self, page: &PageId, at: Option<Placement>) -> bool {
         self.host(page).place(page, at)
+    }
+    fn bring_home(&mut self, page: &PageId) {
+        self.host(page).bring_home(page);
     }
     fn focus(&mut self, page: &PageId, focused: bool) {
         self.host(page).focus(page, focused);
@@ -565,13 +572,14 @@ pub fn page_alert(page: &PageId, alert: Alert) -> Option<Alert> {
 }
 
 pub fn page_alert_in_tab(page: &PageId, tab: u64, alert: Alert) -> Option<Alert> {
-    let acting = ACTING.with_borrow(|acting| {
-        acting
-            .get(page)
+    let (verb_runs, away) = ACTING.with_borrow(|acting| {
+        let on_page = acting.get(page);
+        let acting = on_page
             .and_then(|on_page| on_page.tabs.get(&tab))
-            .is_some_and(|on_tab| !on_tab.running.is_empty())
+            .is_some_and(|on_tab| !on_tab.running.is_empty());
+        (acting, on_page.is_some_and(|on_page| on_page.away))
     });
-    if !acting {
+    if !verb_runs && !away {
         return Some(alert);
     }
     let earlier = ACTING.with_borrow_mut(|acting| {
@@ -582,6 +590,7 @@ pub fn page_alert_in_tab(page: &PageId, tab: u64, alert: Alert) -> Option<Alert>
             .entry(tab)
             .or_default();
         on_tab.typed = None;
+        on_tab.alert_from_away = !verb_runs;
         on_tab.alert.replace(alert)
     });
     if let Some(earlier) = earlier {
@@ -592,6 +601,29 @@ pub fn page_alert_in_tab(page: &PageId, tab: u64, alert: Alert) -> Option<Alert>
         tab,
     });
     None
+}
+
+/// While an agent's page is on a desktop the person does not see, its dialogs wait for the agent
+/// instead of showing over what the person does. Those that no verb raised are dismissed when the
+/// page comes back.
+pub(super) fn set_away(page: &PageId, away: bool) {
+    let left: Vec<Alert> = ACTING.with_borrow_mut(|acting| {
+        let on_page = acting.entry(page.clone()).or_default();
+        on_page.away = away;
+        if away {
+            return Vec::new();
+        }
+        (on_page.tabs.values_mut())
+            .filter_map(|on_tab| {
+                std::mem::take(&mut on_tab.alert_from_away)
+                    .then(|| on_tab.alert.take())
+                    .flatten()
+            })
+            .collect()
+    });
+    for alert in left {
+        (alert.close)(None);
+    }
 }
 
 pub fn set_shown_tab(page: &PageId, tab: u64) {
@@ -674,6 +706,18 @@ pub(super) fn run(page: &PageId, request: Control) {
             .insert(request.request_id.clone());
     });
     with_host(|h| h.control(page, request));
+}
+
+/// Whether an agent's verb runs on the page.
+pub(super) fn acting(page: &PageId) -> bool {
+    ACTING.with_borrow(|acting| {
+        (acting.get(page)).is_some_and(|on_page| {
+            on_page
+                .tabs
+                .values()
+                .any(|on_tab| !on_tab.running.is_empty())
+        })
+    })
 }
 
 pub(super) fn settle(request_id: &str) -> bool {

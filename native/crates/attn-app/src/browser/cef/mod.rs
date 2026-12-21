@@ -42,8 +42,9 @@ const GUARD: &str = "starting";
 /// The hang watcher wakes every process to feed crash reports attn does not collect. The search
 /// engine preconnector connects to the default search engine every 30 s while nothing happens.
 /// The code sign clone copies the app into the user's temporary files at each start and attn's
-/// quit leaves the copy there: 163 starts left 163.
-const DISABLED_FEATURES: &str = "AsyncDns,MediaRouter,EnableHangWatcher,PreconnectToSearch,SearchEnginePreconnect2,MacAppCodeSignClone";
+/// quit leaves the copy there: 163 starts left 163. A page hidden for over 5 minutes had its timers
+/// cut to 1 tick a minute, which stalls what an agent left running there.
+const DISABLED_FEATURES: &str = "IntensiveWakeUpThrottling,AsyncDns,MediaRouter,EnableHangWatcher,PreconnectToSearch,SearchEnginePreconnect2,MacAppCodeSignClone";
 /// The stack profiler samples attn's main thread for Chromium's metrics, which attn does not
 /// collect. In a window macOS hides, Chromium drew 0 frames in 3 s and an agent's verb failed;
 /// with occluded windows kept in the foreground, 186–190 frames, and the verb took 0.05–0.26 s.
