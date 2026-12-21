@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Split then Join on a block concurrent with a Replace truncates the block on disk or in the editor (internal/attndoc/ops.go:874, ot.rs:1783, mobile ot.ts:960)",
+  "at": "2026-12-21T23:50:42.260Z",
+  "detail": "# Replace versus Split+Join loses the right half\n\nCommit cd3179a42e24001a312754167a108da438d8770e (Persist live_doc_ops dedup across clean close and rebase inline edits over Block...), internal/attndoc/ops.go:703-738 and 874-878, native/crates/attn-app/src/attndoc/ot.rs:1363-1414 and 1783-1789. The mobile mirror is mobile/core/src/attndoc/ot.ts:859-892 and 960 (commit caa1d9d9ecef400052434d2f519c7a63cf306eac, seed s-4xwyv4). Found by unit E of Review main pass 179 (seed s-s29ee7), reproduced in Go, daemon wire, Rust and Vitest.\n\nTrigger: one side presses Enter then Backspace or Undo on block b1 (Split then Join) while the other side replaces b1 with old_text (type change p to h2, CLI doc edit or patch, disk reload). Replace splits into left and right parts against Split; Join then drops the right part and keeps the left one, so b1 is truncated: on disk when Split+Join commits first, or in the client view (diverged from confirmed) when Replace does.\n\nFix: reconcile Replace with Join in Go, Rust and TypeScript (target keeps source's joined runs and TargetLen is updated; Replace on source rebases onto target), with shared golden vectors in internal/attndoc/testdata/golden/block_ot_vectors.json for type-only and text replaces; make check-mobile and check-native pass.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/attndoc/ops.go",
+    "line": 874
+  },
+  "culprit": "cd3179a42e24001a312754167a108da438d8770e"
+}
