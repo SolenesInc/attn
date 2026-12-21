@@ -437,6 +437,9 @@ func (d *Daemon) dropLaunchSession(id protocol.SessionID) {
 }
 
 func (d *Daemon) resumeLaunches() {
+	if !d.home.Active() {
+		return
+	}
 	delegated := map[protocol.SessionID]bool{}
 	if pending, err := d.store.PendingDelegationOperations(); err == nil {
 		for _, record := range pending {
@@ -446,6 +449,9 @@ func (d *Daemon) resumeLaunches() {
 		d.logf("resume launches: list pending delegations: %v", err)
 	}
 	for _, id := range d.store.UnfinishedLaunches() {
+		if !d.home.Active() {
+			return
+		}
 		if delegated[id] {
 			continue
 		}
@@ -457,7 +463,10 @@ func (d *Daemon) resumeLaunches() {
 		if _, failed := failedStep(stored.Steps); failed {
 			continue
 		}
-		d.life.Go("resumeLaunch", func() {
+		d.home.Spawn(d, "resumeLaunch", func(homeCtx context.Context) {
+			if homeCtx.Err() != nil {
+				return
+			}
 			ctx, end, ok := d.tryResumeSessionLaunch(d.life.Context(), id)
 			if !ok {
 				return

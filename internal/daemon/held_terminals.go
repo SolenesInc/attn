@@ -37,7 +37,7 @@ func (d *Daemon) kickAskTerminalSettling() {
 }
 
 func (d *Daemon) settleAskTerminals() {
-	if d.home.IdleReason() != "" {
+	if !d.home.Active() {
 		return
 	}
 	held, err := d.store.TerminalsOfClosedAsks()
@@ -165,7 +165,7 @@ func (d *Daemon) clearMoveCheckTerminalPending(id protocol.TerminalID) {
 }
 
 func (d *Daemon) settleStartupMoveCheckTerminals() {
-	if d.home.IdleReason() != "" {
+	if !d.home.Active() {
 		return
 	}
 	held, err := d.store.TerminalsOfAllMoveChecks()

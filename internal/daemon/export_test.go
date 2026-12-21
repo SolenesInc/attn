@@ -793,6 +793,14 @@ func VerifyHomeHoldAndResumeLifecycle(t testing.TB, dir string) {
 		t.Fatalf("startEventBus: %v", err)
 	}
 	t.Cleanup(d.stopEventBus)
+	stopJobQueue := make(chan struct{})
+	jobQueueDone := make(chan struct{})
+	t.Cleanup(func() {
+		d.life.end()
+		d.life.active.Wait()
+		close(stopJobQueue)
+		<-jobQueueDone
+	})
 	d.initBrout()
 	setEnrollment := func(status enrollment.Status) {
 		d.outpost.mu.Lock()
@@ -801,10 +809,11 @@ func VerifyHomeHoldAndResumeLifecycle(t testing.TB, dir string) {
 	}
 	setEnrollment(enrollment.Status{Role: enrollment.RoleHome})
 	d.home.Start(d)
-	d.life.Go("testJobQueueRole", func() {
+	go func() {
+		defer close(jobQueueDone)
 		for {
 			select {
-			case <-d.life.Done():
+			case <-stopJobQueue:
 				return
 			case settled := <-d.jobQueueRoleChanged:
 				if settled != nil {
@@ -812,7 +821,7 @@ func VerifyHomeHoldAndResumeLifecycle(t testing.TB, dir string) {
 				}
 			}
 		}
-	})
+	}()
 
 	chatAdapter := &stubChatAdapter{recovered: make(chan harness.RecoverPoint, 4)}
 	termAdapter := &stubTermAdapter{recovered: make(chan harness.RecoverPoint, 4)}
@@ -966,6 +975,7 @@ func VerifyHomeHoldAndResumeLifecycle(t testing.TB, dir string) {
 	case <-time.After(fakeagent.HangGuard):
 		t.Fatal("Home.Resume did not recover deferred ChatAdapter")
 	}
+	d.life.active.Wait()
 }
 
 func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
@@ -982,6 +992,14 @@ func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
 		t.Fatalf("startEventBus: %v", err)
 	}
 	t.Cleanup(d.stopEventBus)
+	stopJobQueue := make(chan struct{})
+	jobQueueDone := make(chan struct{})
+	t.Cleanup(func() {
+		d.life.end()
+		d.life.active.Wait()
+		close(stopJobQueue)
+		<-jobQueueDone
+	})
 	d.initBrout()
 	setEnrollment := func(status enrollment.Status) {
 		d.outpost.mu.Lock()
@@ -990,10 +1008,11 @@ func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
 	}
 	setEnrollment(enrollment.Status{Role: enrollment.RoleHome})
 	d.home.Start(d)
-	d.life.Go("testJobQueueRole", func() {
+	go func() {
+		defer close(jobQueueDone)
 		for {
 			select {
-			case <-d.life.Done():
+			case <-stopJobQueue:
 				return
 			case settled := <-d.jobQueueRoleChanged:
 				if settled != nil {
@@ -1001,7 +1020,7 @@ func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
 				}
 			}
 		}
-	})
+	}()
 
 	ctx1, ok := d.home.Context()
 	if !ok || ctx1.Err() != nil {
@@ -1057,6 +1076,7 @@ func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
 	}
 
 	d.home.Resume(d)
+	d.life.active.Wait()
 	ctx2, ok := d.home.Context()
 	if !ok || ctx2.Err() != nil {
 		t.Fatalf("resumed Home.Context() = (ok=%v, err=%v), want (true, nil)", ok, ctx2.Err())
@@ -1078,6 +1098,7 @@ func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
 		t.Fatalf("Home yielded state = (yielded=%v, reason=%q)", d.home.Yielded(), d.home.IdleReason())
 	}
 	d.home.Resume(d)
+	d.life.active.Wait()
 	ctx3, ok := d.home.Context()
 	if !ok || ctx3.Err() != nil {
 		t.Fatalf("Home.Context() after resume from yield = (ok=%v, err=%v), want (true, nil)", ok, ctx3.Err())
@@ -1213,7 +1234,9 @@ func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
 
 	d.performDatabaseBackup()
 	d.doPRPoll()
-	d.startAttentionCheckpoints()
+	if inactiveCtx, _ := d.home.Context(); inactiveCtx != nil {
+		d.startAttentionCheckpoints(inactiveCtx)
+	}
 	if _, err := d.deliverInbox(who.ToSession("s1")); err != nil {
 		t.Fatalf("deliverInbox in outpost mode returned error: %v", err)
 	}
@@ -1239,6 +1262,7 @@ func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
 
 	setEnrollment(enrollment.Status{Role: enrollment.RoleHome})
 	d.home.ApplyEnrollment(d, homeReconcile{configureBrout: true, configureNotebookSync: true})
+	d.life.active.Wait()
 	ctx4, ok := d.home.Context()
 	if !ok || ctx4.Err() != nil {
 		t.Fatalf("re-promoted Home.Context() = (ok=%v, err=%v), want (true, nil)", ok, ctx4.Err())

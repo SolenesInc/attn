@@ -576,6 +576,8 @@ func (d *Daemon) Start() error {
 	}
 	d.resumeHomeMoveAtStart()
 	d.home.Start(d)
+	startupHomeCtx, startupHome := d.home.Context()
+	startupHomeActive := func() bool { return startupHome && startupHomeCtx.Err() == nil }
 	d.home.Fence(d.store)
 	d.home.emptyDesktops.grace = emptyDesktopGraceFromEnv()
 	d.store.OnEmptyDesktop(d.desktopEmptied)
@@ -785,10 +787,10 @@ func (d *Daemon) Start() error {
 		}
 		d.settleLeftoverSaves(leftovers)
 		d.performStartupPTYRecovery(previousRunSessions, recoveryStartedAt)
-		if d.home.IdleReason() == "" {
+		if startupHomeActive() {
 			d.settleAskTerminals()
 		}
-		if d.home.Active() {
+		if startupHomeActive() {
 			if err := d.store.EndRunningAskCommandRuns(recoveryStartedAt, "attn restarted while it ran"); err != nil {
 				d.logf("ask commands: ending the runs no daemon watches: %v", err)
 			}
@@ -796,7 +798,7 @@ func (d *Daemon) Start() error {
 				d.logf("module commands: ending the runs no daemon watches: %v", err)
 			}
 		}
-		if d.home.IdleReason() == "" {
+		if startupHomeActive() {
 			d.settleStartupMoveCheckTerminals()
 		}
 		d.recoverHarnesses(context.Background(), harness.RecoverMonitors)
@@ -804,7 +806,7 @@ func (d *Daemon) Start() error {
 		if d.stopping() {
 			return
 		}
-		if d.home.Active() {
+		if startupHomeActive() {
 			d.resumeLaunches()
 		}
 		d.upgradeStaleTerminals()
@@ -814,7 +816,7 @@ func (d *Daemon) Start() error {
 		if d.stopping() {
 			return
 		}
-		if d.home.Active() {
+		if startupHomeActive() {
 			d.lockGardenRoles()
 			gardenBellErr := d.discardAllIneligibleGardenSeedBellsLocked()
 			d.unlockGardenRoles()
@@ -829,7 +831,7 @@ func (d *Daemon) Start() error {
 		case <-d.life.Done():
 			return
 		}
-		if d.home.Active() && !d.recoverAutomationsAtStart() {
+		if startupHomeActive() && !d.recoverAutomationsAtStart(startupHomeCtx) {
 			return
 		}
 		maintenanceHeld := d.clock.Hold()
@@ -839,10 +841,10 @@ func (d *Daemon) Start() error {
 		if d.home.IdleReason() == "" {
 			d.life.Go("reconcileUpdateRun", func() { d.reconcileUpdateRun(updateRunAtStart) })
 		}
-		if d.home.Active() {
+		if startupHomeActive() {
 			d.resumePendingDelegations()
 			d.reviveRecoverableAgents("")
-			d.startAttentionCheckpoints()
+			d.startAttentionCheckpoints(startupHomeCtx)
 		}
 		d.settleEndedMove()
 	})
@@ -2595,7 +2597,7 @@ func (d *Daemon) refreshGitHubHostsLoop() {
 			d.logf("GitHub host refresh failed: %v", err)
 		}
 		if homeCtx.Err() == nil {
-			d.recoverAutomations()
+			d.recoverAutomations(homeCtx)
 		}
 	})
 }

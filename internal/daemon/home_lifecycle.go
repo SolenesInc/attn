@@ -49,13 +49,14 @@ type homeReconcile struct {
 }
 
 type Home struct {
-	mu       sync.Mutex
-	transMu  sync.Mutex
-	state    homeState
-	ctx      context.Context
-	cancel   context.CancelFunc
-	lift     func()
-	activeCh chan struct{}
+	mu         sync.Mutex
+	transMu    sync.Mutex
+	activateMu sync.Mutex
+	state      homeState
+	ctx        context.Context
+	cancel     context.CancelFunc
+	lift       func()
+	activeCh   chan struct{}
 
 	outposts               outpostsRuntime
 	phones                 phonesRuntime
@@ -365,30 +366,71 @@ func (d *Daemon) activateHomeSubsystems(homeCtx context.Context) {
 	case <-homeCtx.Done():
 		return
 	}
+	d.home.activateMu.Lock()
+	defer d.home.activateMu.Unlock()
 	if homeCtx.Err() != nil || d.store == nil {
 		return
 	}
 	d.listHomeDesktops()
+	if homeCtx.Err() != nil {
+		return
+	}
 	d.ensureGardenCollections()
+	if homeCtx.Err() != nil {
+		return
+	}
 	d.ensureCrewCollections()
+	if homeCtx.Err() != nil {
+		return
+	}
 	d.ensureChiefs()
+	if homeCtx.Err() != nil {
+		return
+	}
 	d.settleHiddenHomeDesktops()
+	if homeCtx.Err() != nil {
+		return
+	}
 	d.removeEmptyDesktops()
+	if homeCtx.Err() != nil {
+		return
+	}
 	d.startModulePrograms()
+	if homeCtx.Err() != nil {
+		return
+	}
 	d.recoverChatHarnesses(homeCtx)
 	if homeCtx.Err() != nil {
 		return
 	}
 	d.settleAskTerminals()
+	if homeCtx.Err() != nil {
+		return
+	}
 	d.settleStartupMoveCheckTerminals()
+	if homeCtx.Err() != nil {
+		return
+	}
 	d.resumeLaunches()
+	if homeCtx.Err() != nil {
+		return
+	}
 	d.resumePendingDelegations()
-	if !d.recoverAutomationsAtStart() || homeCtx.Err() != nil {
+	if homeCtx.Err() != nil {
+		return
+	}
+	if !d.recoverAutomationsAtStart(homeCtx) || homeCtx.Err() != nil {
 		return
 	}
 	d.recoverInbox()
+	if homeCtx.Err() != nil {
+		return
+	}
 	d.reviveRecoverableAgents("")
-	d.startAttentionCheckpoints()
+	if homeCtx.Err() != nil {
+		return
+	}
+	d.startAttentionCheckpoints(homeCtx)
 }
 
 func (h *Home) ApplyEnrollment(d *Daemon, opts homeReconcile) {

@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/victorarias/attn/internal/automation"
@@ -8,9 +9,8 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
-func (d *Daemon) recoverAutomations() {
-	homeCtx, ok := d.home.Context()
-	if !ok {
+func (d *Daemon) recoverAutomations(homeCtx context.Context) {
+	if homeCtx == nil || homeCtx.Err() != nil {
 		return
 	}
 	runs, err := d.store.ListPendingAutomationRuns()
@@ -46,9 +46,8 @@ func automationRunRecovers(run *store.AutomationRun, occurrence *store.Automatio
 	return run.LaunchedAt != nil || occurrence == nil || occurrence.Provider != "github"
 }
 
-func (d *Daemon) recoverAutomationsAtStart() bool {
-	homeCtx, ok := d.home.Context()
-	if !ok {
+func (d *Daemon) recoverAutomationsAtStart(homeCtx context.Context) bool {
+	if homeCtx == nil || homeCtx.Err() != nil {
 		return true
 	}
 	if d.pendingRunNeedsGitHub() {
@@ -62,7 +61,10 @@ func (d *Daemon) recoverAutomationsAtStart() bool {
 	if d.stopping() {
 		return false
 	}
-	d.recoverAutomations()
+	if homeCtx.Err() != nil {
+		return true
+	}
+	d.recoverAutomations(homeCtx)
 	return true
 }
 

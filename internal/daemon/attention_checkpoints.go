@@ -462,18 +462,27 @@ func (d *Daemon) attentionSupervisorSettingChanged(enabled bool) {
 	}
 }
 
-func (d *Daemon) startAttentionCheckpoints() {
-	if !d.home.Active() {
+func (d *Daemon) startAttentionCheckpoints(homeCtx context.Context) {
+	if homeCtx == nil || homeCtx.Err() != nil {
 		return
 	}
 	d.home.attention.mu.Lock()
+	if homeCtx.Err() != nil {
+		d.home.attention.mu.Unlock()
+		return
+	}
 	d.home.attention.startedAt = d.clock.Now()
 	d.home.attention.mu.Unlock()
-	d.loadAttentionLog()
-	d.home.Spawn(d, "attentionDaemonStart", func(homeCtx context.Context) {
+	if !d.loadAttentionLog(homeCtx) {
+		return
+	}
+	d.home.Spawn(d, "attentionDaemonStart", func(ctx context.Context) {
+		if homeCtx.Err() != nil || ctx.Err() != nil {
+			return
+		}
 		now := d.clock.Now()
 		for _, session := range d.store.List("") {
-			if homeCtx.Err() != nil {
+			if homeCtx.Err() != nil || ctx.Err() != nil {
 				return
 			}
 			if !d.attentionWatches(session) {

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -42,7 +43,10 @@ func (d *Daemon) appendAttentionLog(entry attention.LogEntry) {
 	}
 }
 
-func (d *Daemon) loadAttentionLog() {
+func (d *Daemon) loadAttentionLog(homeCtx context.Context) bool {
+	if homeCtx == nil || homeCtx.Err() != nil {
+		return false
+	}
 	path := d.attentionLogPath()
 	if info, err := os.Stat(path); err == nil && info.Size() > attentionLogTripwire {
 		d.logf("attention: decision log reached %d bytes, past its %d byte tripwire; moving it to %s.1", info.Size(), attentionLogTripwire, path)
@@ -52,11 +56,11 @@ func (d *Daemon) loadAttentionLog() {
 	}
 	file, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return
+		return homeCtx.Err() == nil
 	}
 	if err != nil {
 		d.logf("attention: decision log: %v", err)
-		return
+		return homeCtx.Err() == nil
 	}
 	defer file.Close()
 	judged := map[protocol.SessionID]judgedFacts{}
@@ -124,10 +128,17 @@ func (d *Daemon) loadAttentionLog() {
 		d.logf("attention: decision log: %v", err)
 	}
 	d.home.attention.mu.Lock()
+	if homeCtx.Err() != nil {
+		d.home.attention.mu.Unlock()
+		return false
+	}
 	d.home.attention.judged = judged
 	d.home.attention.waits = waits
 	d.home.attention.finished = finished
 	d.home.attention.mu.Unlock()
+	if homeCtx.Err() != nil {
+		return false
+	}
 	var stateFacts []bus.Event
 	for _, entry := range surfaced {
 		d.home.attention.surface(entry)
@@ -143,6 +154,10 @@ func (d *Daemon) loadAttentionLog() {
 	}
 	d.publishFacts(stateFacts)
 	for verdict := range pending {
+		if homeCtx.Err() != nil {
+			return false
+		}
 		d.appendAttentionLog(attention.LogEntry{Kind: attention.LogFollowUp, At: d.clock.Now(), Session: verdict.session, VerdictAt: &verdict.at, FollowUp: followUpUnknown})
 	}
+	return homeCtx.Err() == nil
 }
