@@ -1,0 +1,1 @@
+Start every Claude chat with `--settings '{"idleCompaction":false}'` (re-recording the `attn-chat` SDK parity corpus) so only attn compacts idle chats, and update `docs/internal/harnesses/claude.md` and `scripts/fakeclaudeapi check-idle` for Claude Code 2.1.353's terminal and stream-json idle compaction behavior.
