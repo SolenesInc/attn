@@ -108,7 +108,6 @@ func (d *Daemon) bindMonitorCandidate(source, candidate *sessionmonitor.Monitor,
 		return
 	}
 	d.bindMonitorTitle(monitor)
-	monitor.ResumeUsage()
 	monitor.EnsureTranscriptWatcher(proposed.TranscriptPath)
 	if !source.SettleConversation(outcome.Conversation, monitor, "") {
 		return

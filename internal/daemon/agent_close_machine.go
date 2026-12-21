@@ -27,7 +27,7 @@ func (d *Daemon) closeAgentMachine(_ context.Context, msg protocol.AgentLaunchCl
 		result.Driver = protocol.Ptr(string(raw))
 	case "cancel":
 		monitor.ClearForcedStop()
-		monitor.ResumeUsage()
+		monitor.ReopenUsage()
 		monitor.ResetInput()
 		monitor.EnsureTranscriptWatcher(d.store.GetSessionConversation(msg.SessionID).TranscriptPath)
 		var driver sessionmonitor.RunRecord
@@ -44,7 +44,7 @@ func (d *Daemon) closeAgentMachine(_ context.Context, msg protocol.AgentLaunchCl
 			return result, nil
 		}
 		monitor.FenceInput()
-		monitor.FinishAndSettleUsage()
+		monitor.CloseUsage()
 		monitor.EndRunsAtClose()
 		if !monitor.Refresh() {
 			return result, fmt.Errorf("final monitor view for %s was not saved", msg.SessionID)

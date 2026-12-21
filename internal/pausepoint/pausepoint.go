@@ -123,6 +123,7 @@ const (
 	ConversationCandidateBound     = "conversation-candidate-bound"
 	ConversationCandidateStart     = "conversation-candidate-start"
 	TranscriptUsageRead            = "transcript-usage-read"
+	TranscriptUsageDraining        = "transcript-usage-draining"
 	TranscriptPageResolved         = "transcript-page-resolved"
 	MemberRetiredClearClose        = "member-retired-clear-close"
 	ConversationDropped            = "conversation-dropped"

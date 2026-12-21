@@ -10,6 +10,7 @@ import (
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 	"github.com/victorarias/attn/internal/transcript"
@@ -550,4 +551,36 @@ func TestResumeToAConversationHeldInAnotherProfileOpensANewSessionHere(t *testin
 	if other := queriedSession(t, cli, elsewhere); other.ProfileID != side.ID {
 		t.Errorf("the session in the other profile became %+v, want it left alone", other)
 	}
+}
+
+func TestAClearReportedWhileItsConversationIsStillBindingIsAnswered(t *testing.T) {
+	inProcess(t, needsSteppedClock)
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		cwd := w.Path("shop")
+		first := w.Spawn(app, fakeagent.Claude, cwd)
+		terminal := protocol.TerminalID(w.Terminal(first))
+		bound := fakeagent.WriteClaudeTranscript(t, cwd, string(w.terminal(first).Options.ID))
+		cleared := fakeagent.WriteClaudeTranscript(t, cwd, "after-clear")
+
+		draining := w.PauseAt(pausepoint.TranscriptUsageDraining)
+		answered := make(chan error, 1)
+		go func() { answered <- cli.ObserveAgentConversation(terminal, cleared.ConversationID, cleared.Path, "") }()
+		draining.Await()
+		if err := cli.ObserveAgentConversation(terminal, bound.ConversationID, bound.Path, ""); err != nil {
+			t.Fatal(err)
+		}
+		w.settle()
+		draining.Release()
+		w.settle()
+		select {
+		case err := <-answered:
+			if err != nil {
+				t.Fatal(err)
+			}
+		default:
+			t.Fatal("the daemon never answered the /clear report that arrived while the session's conversation was binding")
+		}
+		awaitSuccessor(app, first)
+	})
 }

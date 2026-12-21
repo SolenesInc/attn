@@ -282,7 +282,7 @@ func (h hostSessions) StopHookReported(t harness.TerminalID, transcriptPath stri
 	h.d.stopHookReported(&protocol.StopMessage{ID: t, TranscriptPath: transcriptPath, BackgroundTasks: running, ScheduledWork: protocol.Ptr(scheduled)})
 }
 func (h hostSessions) FinishUsage(id harness.SessionID) {
-	h.d.sessionMonitor(id).FinishUsage()()
+	h.d.sessionMonitor(id).FinishUsage()
 }
 func (h hostSessions) Remote(id harness.SessionID) bool { return h.d.sessionHost(id) != "" }
 func (h hostSessions) PrimaryTerminal(id harness.SessionID) harness.TerminalID {

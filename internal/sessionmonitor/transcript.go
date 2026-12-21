@@ -9,6 +9,7 @@ import (
 
 	"github.com/victorarias/attn/internal/activity"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/transcript"
@@ -196,7 +197,7 @@ func (m *Monitor) startTranscriptWatcher(transcriptPath string, replaceCurrent b
 		startedAt = time.Now()
 	}
 	m.mu.Lock()
-	if m.usageDraining {
+	if m.usageClosed || m.usageDrains > 0 {
 		m.mu.Unlock()
 		return
 	}
@@ -296,20 +297,20 @@ func (m *Monitor) reconcileDeferredUsage() {
 	}
 }
 
-func (m *Monitor) FinishUsage() func() {
-	release, _ := m.finishUsage()
-	return release
+func (m *Monitor) FinishUsage() {
+	m.drainUsage(func(*usageTracker) {})
 }
 
-func (m *Monitor) finishUsage() (func(), *usageTracker) {
+func (m *Monitor) drainUsage(settle func(*usageTracker)) {
 	if m == nil {
-		return func() {}, nil
+		return
 	}
 	m.mu.Lock()
-	m.usageDraining = true
+	m.usageDrains++
 	watcher, idle := m.transcriptWatch, m.usageIdle
 	m.transcriptWatch = nil
 	m.mu.Unlock()
+	pausepoint.At(pausepoint.TranscriptUsageDraining)
 	if watcher != nil {
 		close(watcher.stopCh)
 	}
@@ -321,15 +322,32 @@ func (m *Monitor) finishUsage() (func(), *usageTracker) {
 	if watcher != nil {
 		tracker = watcher.usageTracker
 	}
-	return m.ResumeUsage, tracker
+	settle(tracker)
+	m.mu.Lock()
+	m.usageDrains--
+	m.mu.Unlock()
 }
 
-func (m *Monitor) ResumeUsage() {
+func (m *Monitor) CloseUsage() {
+	if m == nil {
+		return
+	}
+	m.refuseUsage()
+	m.FinishAndSettleUsage()
+}
+
+func (m *Monitor) refuseUsage() {
+	m.mu.Lock()
+	m.usageClosed = true
+	m.mu.Unlock()
+}
+
+func (m *Monitor) ReopenUsage() {
 	if m == nil {
 		return
 	}
 	m.mu.Lock()
-	m.usageDraining = false
+	m.usageClosed = false
 	m.mu.Unlock()
 }
 

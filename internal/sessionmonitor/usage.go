@@ -206,18 +206,18 @@ func isUsageCursorError(err error) bool {
 		errors.Is(err, transcript.ErrInvalidCursor)
 }
 
-func (m *Monitor) FinishAndSettleUsage() func() {
-	release, tracker := m.finishUsage()
-	if tracker == nil && m != nil {
-		m.mu.Lock()
-		agent, path := m.agent, m.conversationInput.TranscriptPath
-		m.mu.Unlock()
-		if path != "" {
-			tracker = newUsageTracker(&transcriptWatcher{monitor: m, agent: agent}, path)
+func (m *Monitor) FinishAndSettleUsage() {
+	m.drainUsage(func(tracker *usageTracker) {
+		if tracker == nil {
+			m.mu.Lock()
+			agent, path := m.agent, m.conversationInput.TranscriptPath
+			m.mu.Unlock()
+			if path != "" {
+				tracker = newUsageTracker(&transcriptWatcher{monitor: m, agent: agent}, path)
+			}
 		}
-	}
-	if tracker != nil {
-		tracker.Reconcile()
-	}
-	return release
+		if tracker != nil {
+			tracker.Reconcile()
+		}
+	})
 }

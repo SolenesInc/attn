@@ -142,7 +142,8 @@ type Monitor struct {
 	lastWatcherDone      chan struct{}
 	usageRuns            int
 	usageIdle            chan struct{}
-	usageDraining        bool
+	usageDrains          int
+	usageClosed          bool
 	queuedConversation   *ConversationObservation
 	pendingConversations []pendingConversation
 	pendingSession       protocol.SessionID
@@ -413,6 +414,7 @@ func (m *Monitor) Stop() {
 	if m == nil {
 		return
 	}
+	m.refuseUsage()
 	m.FinishUsage()
 	m.lockCommit()
 	m.mu.Lock()
