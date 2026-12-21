@@ -64,9 +64,6 @@ func pair(t *testing.T, transport string) *pairWorld {
 	ctx, cancel := context.WithCancel(context.Background())
 	w := &pairWorld{t: t, ctx: ctx, cancel: cancel, network: memnet.Listen(), server: make(chan *bridge.Conn, 1), served: make(chan error, 1), linked: transport == "linked"}
 	w.cfg = bridge.ServerConfig{Self: func() bridge.Identity { return outpost }, HostKeyPath: filepath.Join(t.TempDir(), "bridge_host_key")}
-	if w.linked {
-		bridge.UseLinkedTransport(nil, &w.cfg)
-	}
 	return w
 }
 
@@ -100,7 +97,7 @@ func (w *pairWorld) dialConfig(cfg bridge.DialConfig) (*bridge.Conn, *bridge.Pin
 		return nil, nil, err
 	}
 	if w.linked {
-		bridge.UseLinkedTransport(&cfg, nil)
+		bridge.UseLinkedTransport(&cfg)
 	}
 	return bridge.Dial(w.ctx, cfg)
 }

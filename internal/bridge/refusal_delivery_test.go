@@ -194,7 +194,7 @@ func TestARefusalFromRecognizeReachesTheAnsweringSide(t *testing.T) {
 			}}
 			if w.linked {
 				cfg.Conn = slowSocket{raw}
-				bridge.UseLinkedTransport(&cfg, nil)
+				bridge.UseLinkedTransport(&cfg)
 			}
 			_, _, err = bridge.Dial(w.ctx, cfg)
 			var refusal *bridge.Refusal

@@ -34,6 +34,7 @@ type DialConfig struct {
 	HandlersAfter <-chan struct{}
 	Recognize     func(hostKey string) (Recognized, *Refusal)
 	Claimed       string
+	SSH           bool
 	linked        bool
 }
 
@@ -104,7 +105,7 @@ func handshake(handshakeCtx context.Context, cfg *DialConfig) (*authenticatedPee
 	}
 	var transport transport
 	var err error
-	if cfg.linked {
+	if cfg.linked && !cfg.SSH {
 		transport, err = dialLinked(raw, pinned, checkHostKey)
 	} else {
 		transport, err = dialSSH(raw, pinned, checkHostKey)
@@ -112,6 +113,12 @@ func handshake(handshakeCtx context.Context, cfg *DialConfig) (*authenticatedPee
 	if err != nil {
 		if pinErr != nil {
 			return nil, seen, pinErr
+		}
+		if errors.Is(err, errPeerSpeaksSSH) {
+			return nil, nil, &Refusal{
+				Reason: "build",
+				Detail: fmt.Sprintf("outpost at %s runs an older build; choose Update in Settings → Machines at the home", cfg.Conn.RemoteAddr().String()),
+			}
 		}
 		return nil, seen, err
 	}

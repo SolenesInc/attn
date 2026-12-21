@@ -33,8 +33,9 @@ const maxHomeRedialDelay = 30 * time.Second
 const maxReverseHeader = 4 << 10
 
 type reverseHeader struct {
-	Join     string `json:"join,omitempty"`
-	DaemonID string `json:"daemon_id,omitempty"`
+	Join      string `json:"join,omitempty"`
+	DaemonID  string `json:"daemon_id,omitempty"`
+	Transport string `json:"transport,omitempty"`
 }
 
 type reverseArrival struct {
@@ -87,7 +88,7 @@ func (d *Daemon) acceptReverseBridge(raw net.Conn) {
 	var joined bridge.Handlers
 	known := false
 	recorded := make(chan struct{})
-	conn, seen, err := bridge.Dial(d.life.Context(), bridge.DialConfig{Conn: raw, Self: d.bridgeIdentity(), HandlersAfter: recorded, Claimed: d.pinnedHostKey(header.DaemonID), Recognize: func(hostKey string) (bridge.Recognized, *bridge.Refusal) {
+	conn, seen, err := bridge.Dial(d.life.Context(), bridge.DialConfig{Conn: raw, Self: d.bridgeIdentity(), SSH: header.Transport == "", HandlersAfter: recorded, Claimed: d.pinnedHostKey(header.DaemonID), Recognize: func(hostKey string) (bridge.Recognized, *bridge.Refusal) {
 		found, refusal := d.recognizeReverseMachine(hostKey, header.Join)
 		switch {
 		case refusal != nil:

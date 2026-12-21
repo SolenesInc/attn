@@ -20,7 +20,25 @@ type ServerConfig struct {
 	Logf        func(string, ...any)
 	OnError     func(error)
 	Handlers    Handlers
-	linked      bool
+}
+
+const (
+	tlsHandshakeRecord = 0x16
+	sshBannerFirstByte = 'S'
+)
+
+type prefixedConn struct {
+	net.Conn
+	prefix []byte
+}
+
+func (c *prefixedConn) Read(p []byte) (int, error) {
+	if len(c.prefix) > 0 {
+		n := copy(p, c.prefix)
+		c.prefix = c.prefix[n:]
+		return n, nil
+	}
+	return c.Conn.Read(p)
 }
 
 func Serve(ctx context.Context, listener net.Listener, cfg ServerConfig, onConn func(*Conn)) error {
@@ -70,15 +88,23 @@ func serveConn(ctx context.Context, raw net.Conn, keys bridgeHostKeys, cfg Serve
 	if err := raw.SetDeadline(time.Now().Add(AnswerWithin)); err != nil {
 		return err
 	}
+	var first [1]byte
+	if _, err := io.ReadFull(raw, first[:]); err != nil {
+		return fmt.Errorf("bridge transport handshake: %w", err)
+	}
+	peeked := &prefixedConn{Conn: raw, prefix: first[:]}
 	var transport transport
 	var err error
-	if cfg.linked {
-		transport, err = serveLinked(raw, keys)
-	} else {
-		transport, err = serveSSH(raw, keys)
+	switch first[0] {
+	case tlsHandshakeRecord:
+		transport, err = serveLinked(peeked, keys)
+	case sshBannerFirstByte:
+		transport, err = serveSSH(peeked, keys)
+	default:
+		return fmt.Errorf("bridge transport handshake: unexpected first byte 0x%02x", first[0])
 	}
 	if err != nil {
-		return fmt.Errorf("bridge SSH authentication: %w", err)
+		return fmt.Errorf("bridge transport authentication: %w", err)
 	}
 	defer transport.Wait()
 	defer transport.Close()

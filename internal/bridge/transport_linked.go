@@ -75,7 +75,12 @@ const (
 	linkedClosingDrain = 10 * time.Second
 )
 
-var errLinkedClosed = errors.New("bridge transport closed")
+const sshBannerPrefix = "SSH-"
+
+var (
+	errLinkedClosed  = errors.New("bridge transport closed")
+	errPeerSpeaksSSH = errors.New("peer speaks SSH bridge transport")
+)
 
 type transportEnded struct{ cause error }
 
@@ -170,6 +175,7 @@ func dialLinked(raw net.Conn, pinned string, checkHostKey func(hostKey string) e
 	select {
 	case spki = <-t.peerKey:
 	case <-t.done:
+		t.Wait()
 		return nil, t.err
 	}
 	hostKey, err := authorizedKeyFromSPKI(spki)
@@ -265,18 +271,44 @@ func (t *linkedTransport) Wait() {
 
 func (t *linkedTransport) readSocket() {
 	defer close(t.fromSocket)
+	checked := t.side != linkedDialing
 	for buf := range t.socketFree {
-		n, err := t.raw.Read(buf)
-		if n > 0 {
-			select {
-			case t.fromSocket <- buf[:n]:
-			case <-t.done:
+		headLen := 0
+		for {
+			n, err := t.raw.Read(buf[headLen:])
+			if n > 0 {
+				total := headLen + n
+				if !checked {
+					prefixLen := min(total, len(sshBannerPrefix))
+					if string(buf[:prefixLen]) == sshBannerPrefix[:prefixLen] {
+						if prefixLen == len(sshBannerPrefix) {
+							t.readErr = &transportEnded{cause: errPeerSpeaksSSH}
+							return
+						}
+						headLen = total
+						if err != nil {
+							t.readErr = err
+							return
+						}
+						continue
+					}
+					checked = true
+				}
+				select {
+				case t.fromSocket <- buf[:total]:
+				case <-t.done:
+					return
+				}
+				if err != nil {
+					t.readErr = err
+					return
+				}
+				break
+			}
+			if err != nil {
+				t.readErr = err
 				return
 			}
-		}
-		if err != nil {
-			t.readErr = err
-			return
 		}
 	}
 }

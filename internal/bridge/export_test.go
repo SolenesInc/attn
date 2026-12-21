@@ -1,11 +1,8 @@
 package bridge
 
-func UseLinkedTransport(dial *DialConfig, serve *ServerConfig) {
+func UseLinkedTransport(dial *DialConfig) {
 	if dial != nil {
 		dial.linked = true
-	}
-	if serve != nil {
-		serve.linked = true
 	}
 }
 

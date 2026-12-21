@@ -411,7 +411,7 @@ func (d *Daemon) outpostDialed(ctx context.Context, row *store.Machine, run *out
 	}
 	var buildRefusal *bridge.Refusal
 	canPin := err == nil || errors.As(err, &buildRefusal) && buildRefusal.Reason == "build"
-	if canPin && seen != nil && (pin == nil || seen.HostKey != pin.HostKey) {
+	if canPin && seen != nil && seen.HostKey != "" && seen.DaemonID != "" && (pin == nil || seen.HostKey != pin.HostKey) {
 		pinError := d.store.PinOutpost(row.ID, seen.HostKey, seen.DaemonID, busFact(FactOutpostChanged, row.ID))
 		if pinError != nil {
 			err = pinError
@@ -443,8 +443,10 @@ func (d *Daemon) outpostDialed(ctx context.Context, row *store.Machine, run *out
 			state, floor = bridge.StateRefused, bridge.RefusedRetryInterval
 			if refusal.Peer != nil {
 				build = refusal.Peer.Build.String()
-			} else if refusal.Reason == "build" || refusal.Reason == "install" {
+			} else if refusal.Reason == "install" {
 				build = "nothing installed"
+			} else if refusal.Reason == "build" {
+				build = "older build"
 			}
 		}
 		d.coalesceSnapshots(func() {
