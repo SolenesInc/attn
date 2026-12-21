@@ -63,16 +63,22 @@ func TestBridgeExitsWhenDaemonClosesWhileStdinStaysOpen(t *testing.T) {
 	t.Parallel()
 	remote := testworld.NewStack(t)
 	remote.Start()
-	input, writer, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
+	launch := func(sent string) *testworld.Running {
+		t.Helper()
+		input, writer, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { input.Close(); writer.Close() })
+		if _, err := writer.Write([]byte(sent)); err != nil {
+			t.Fatal(err)
+		}
+		return remote.Launch(testworld.Invocation{Args: []string{"_bridge"}, Input: input})
 	}
-	defer input.Close()
-	defer writer.Close()
-	if _, err := writer.Write([]byte("SSH-2.0-test\r\n")); err != nil {
-		t.Fatal(err)
+	if result := launch("neither TLS nor SSH, so the daemon closes after one byte\r\n").Wait(); result.Code != 0 {
+		t.Fatalf("bridge did not finish cleanly after the daemon closed with input unread: %+v", result)
 	}
-	process := remote.Launch(testworld.Invocation{Args: []string{"_bridge"}, Input: input})
+	process := launch("SSH-2.0-test\r\n")
 	process.AwaitStdout("SSH-2.0-Go")
 	remote.Stop()
 	result := process.Wait()
