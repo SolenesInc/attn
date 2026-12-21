@@ -1,0 +1,3 @@
+Updating, replacing, linking or reloading a plugin on a busy machine no longer fails while the plugin is still starting. These commands had their own 15 s limit, although attn gives every other plugin start 60 s; now they use the same 60 s. A plugin that exits is still refused at once. One that hangs is refused after 60 s instead of 15 s, and the message says it was stopped for never connecting.
+
+This also removes the landing-gate flake in `TestPluginCommandsReplaceReloadAndUpdateAHarnessWhileItsSessionTakesInput`: side by side on one starved CPU, 9 of 12 runs failed before and 0 of 12 after, with healthy plugin starts taking up to 33 s.
