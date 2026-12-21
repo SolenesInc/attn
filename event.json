@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Second daemon waits on a live daemon's PID lock",
+  "at": "2026-12-21T23:16:34.751Z",
+  "fixesBug": "a7dd0ddde6df7f88a9cba6adfafc1dfa2d14f690"
+}
