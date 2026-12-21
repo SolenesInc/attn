@@ -77,7 +77,8 @@ type view struct {
 	compacting   *compacting
 	runStart     int64
 	runStartedAt int64
-	model        *chatlog.Model
+	desired      chatlog.Desired
+	applied      chatlog.Applied
 }
 
 type compacting struct {
@@ -92,6 +93,7 @@ func (v *view) open(ctx context.Context, chat *chatlog.Chat) error {
 		return err
 	}
 	v.position = first.Position
+	v.desired, v.applied = first.Desired, first.Applied
 	v.window = first.Entries
 	if len(first.Entries) > 0 {
 		v.before = first.Entries[0].Seq - 1
@@ -129,9 +131,6 @@ func (v *view) learn(e chatlog.Entry) {
 		v.runStart, v.runStartedAt = 0, 0
 	case chatlog.Notice:
 		v.compaction(e.Seq, d)
-		if d.Model != nil {
-			v.model = v.model.Then(*d.Model)
-		}
 	default:
 		if v.runStart == 0 {
 			v.runStart, v.runStartedAt = e.Seq, startedAt(e.Data)
@@ -168,6 +167,7 @@ func (v *view) compaction(seq int64, d chatlog.Notice) {
 
 func (v *view) apply(read chatlog.Read) {
 	v.position = read.Position
+	v.desired, v.applied = read.Desired, read.Applied
 	for _, e := range read.Entries {
 		if e.Seq <= v.newest {
 			switch d := e.Data.(type) {
@@ -215,8 +215,8 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 		tokens += spent
 	}
 	state.Tokens = nonzero(tokens)
-	if m := v.model; m != nil {
-		state.Model = &protocol.ChatModelSelection{Harness: m.Harness, Model: optional(m.ID), Effort: optional(m.Effort)}
+	if m := currentModel(v.desired, v.applied); m != nil {
+		state.Model = m
 	}
 	if v.contextAt >= v.compactedAt && v.context > 0 {
 		state.Context = nonzero(v.context)
@@ -229,6 +229,26 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 		state.Inbox = append(state.Inbox, protocol.ChatQueuedInput{Input: optional(in.ID), Author: author(&in.Author), Text: in.Text, Steer: in.Turn == harness.Steer})
 	}
 	return state
+}
+
+func currentModel(d chatlog.Desired, a chatlog.Applied) *protocol.ChatModelSelection {
+	switch {
+	case d.Harness != "":
+		model, effort := d.Model, d.Effort
+		if a.Harness == d.Harness {
+			if model == "" {
+				model = a.Model
+			}
+			if effort == "" {
+				effort = a.Effort
+			}
+		}
+		return &protocol.ChatModelSelection{Harness: string(d.Harness), Model: optional(model), Effort: optional(effort)}
+	case a.Harness != "":
+		return &protocol.ChatModelSelection{Harness: string(a.Harness), Model: optional(a.Model), Effort: optional(a.Effort)}
+	default:
+		return nil
+	}
 }
 
 func spent(u *chatlog.Usage) int64 {

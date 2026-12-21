@@ -9,6 +9,7 @@ import (
 
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/config"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/builtin"
 	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/protocol"
@@ -105,5 +106,46 @@ func (d *Daemon) closeChatAgents() {
 		if err := c.log.Close(); err != nil {
 			d.logf("close the chat log: %v", err)
 		}
+	}
+}
+
+func (d *Daemon) syncBotChatDesired(botID string) {
+	if d.store == nil || botID == "" {
+		return
+	}
+	bots, err := d.store.AllBots()
+	if err != nil {
+		d.logf("bots: read bots to sync %s: %v", botID, err)
+		return
+	}
+	for _, b := range bots {
+		if b.ID == botID {
+			d.syncChatDesired(protocol.SessionID(b.SessionID))
+			return
+		}
+	}
+}
+
+func (d *Daemon) syncAllChatsDesired() {
+	if d.store == nil {
+		return
+	}
+	for _, s := range d.store.List("") {
+		if s.Kind == harness.Chat && d.sessionHost(s.ID) == "" {
+			d.syncChatDesired(s.ID)
+		}
+	}
+}
+
+func (d *Daemon) syncChatDesired(session protocol.SessionID) {
+	if session == "" || d.sessionHost(session) != "" {
+		return
+	}
+	chat, err := d.chatOf(session)
+	if err != nil {
+		return
+	}
+	if err := chat.Sync(d.life.Context(), session); err != nil {
+		d.logf("chat %s: sync desired config: %v", session, err)
 	}
 }

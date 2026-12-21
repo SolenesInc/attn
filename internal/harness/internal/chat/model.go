@@ -5,25 +5,30 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"math"
 	"slices"
 
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
 )
 
-func ModelOf(ctx context.Context, log *chatlog.Chat) (*chatlog.Model, error) {
-	marks, err := log.Marks(ctx, math.MaxInt64)
-	if err != nil {
-		return nil, err
-	}
-	var newest *chatlog.Model
-	for _, e := range marks.Entries {
-		if n, ok := e.Data.(chatlog.Notice); ok && n.Model != nil {
-			newest = newest.Then(*n.Model)
+func fromModel(head chatlog.Head) *chatlog.Model {
+	switch {
+	case head.Desired.Harness != "":
+		model, effort := head.Desired.Model, head.Desired.Effort
+		if head.Applied.Harness == head.Desired.Harness {
+			if model == "" {
+				model = head.Applied.Model
+			}
+			if effort == "" {
+				effort = head.Applied.Effort
+			}
 		}
+		return &chatlog.Model{Harness: string(head.Desired.Harness), ID: model, Effort: effort}
+	case head.Applied.Harness != "":
+		return &chatlog.Model{Harness: string(head.Applied.Harness), ID: head.Applied.Model, Effort: head.Applied.Effort}
+	default:
+		return nil
 	}
-	return newest, nil
 }
 
 func (h *Harness) Model(ctx context.Context, s harness.SessionID, model, effort string) (string, error) {
@@ -54,30 +59,40 @@ func (h *Harness) Model(ctx context.Context, s harness.SessionID, model, effort 
 	if model != "" && offered != nil && !slices.Contains(offered, model) {
 		return "", fmt.Errorf("%s offers no model %q", h.def.Harness.DisplayName, model)
 	}
-	now, err := ModelOf(ctx, c.log)
-	if err != nil {
-		return "", err
-	}
 	if model == "" {
-		if now != nil && now.Harness == h.def.ID() {
-			model = now.ID
-		} else {
+		switch {
+		case head.Desired.Harness == h.def.ID():
+			model = head.Desired.Model
+		case head.Applied.Harness == h.def.ID() && head.Applied.Model != "":
+			model = head.Applied.Model
+		default:
 			model = current
 		}
 	}
-	picked := chatlog.Model{Harness: h.def.ID(), ID: model, Effort: effort, Asked: true}
-	if !stays && now != nil && *now == picked {
+	if !stays && head.Desired.Harness == h.def.ID() && head.Desired.Model == model && head.Desired.Effort == effort {
 		return model, nil
+	}
+	next := chatlog.Desired{
+		Harness:             h.def.ID(),
+		Model:               model,
+		Effort:              effort,
+		InstructionsVersion: c.InstructionsVersion(),
+		ToolsHash:           c.toolsHash(),
 	}
 	pick, err := pickID()
 	if err != nil {
 		return "", err
 	}
+	picked := chatlog.Model{Harness: string(h.def.ID()), ID: model, Effort: effort}
 	asked := chatlog.Notice{Event: chatlog.NoticeModel, Author: ptr(author(harness.VoiceUser)), Model: &picked, At: c.Now()}
-	if now != nil && now.Harness != h.def.ID() {
-		asked.Text = switched(now, picked)
+	if from := fromModel(head); from != nil && from.Harness != string(h.def.ID()) {
+		asked.Text = switched(from, picked)
 	}
-	if _, err := c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Add{ID: pick, Data: asked}}, Stays: stays}); err != nil {
+	if _, err := c.log.Commit(ctx, chatlog.Batch{
+		Entries: []chatlog.Change{chatlog.Add{ID: pick, Data: asked}},
+		Desired: &next,
+		Stays:   stays,
+	}); err != nil {
 		return "", err
 	}
 	c.syncCompactTimer(ctx)
@@ -92,12 +107,22 @@ func pickID() (string, error) {
 	return "model/" + hex.EncodeToString(b), nil
 }
 
-func (h *Harness) askLaunchModel(ctx context.Context, c *Chat, req harness.LaunchRequest) error {
-	current, err := ModelOf(ctx, c.log)
-	if err != nil || current != nil {
+func (h *Harness) initDesired(ctx context.Context, c *Chat, req harness.LaunchRequest) error {
+	head, err := c.log.Head(ctx)
+	if err != nil {
 		return err
 	}
-	asked := chatlog.Notice{Event: chatlog.NoticeModel, Model: &chatlog.Model{Harness: h.def.ID(), ID: req.Options.Model, Effort: req.Options.Effort, Asked: true}}
-	_, err = c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Add{ID: "model/launch/" + req.Lifecycle, Data: asked}}})
+	if head.Desired.Harness != "" {
+		_, err = c.syncDesired(ctx)
+		return err
+	}
+	desired := chatlog.Desired{
+		Harness:             h.def.ID(),
+		Model:               req.Options.Model,
+		Effort:              req.Options.Effort,
+		InstructionsVersion: c.InstructionsVersion(),
+		ToolsHash:           c.toolsHash(),
+	}
+	_, err = c.log.Commit(ctx, chatlog.Batch{Desired: &desired})
 	return err
 }

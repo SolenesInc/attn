@@ -41,19 +41,22 @@ type Mapper interface {
 	Working(ctx context.Context) (bool, error)
 	Offered(agentConfig string) (current string, offered []string)
 	ResolveModel(agentConfig, id string) string
-	InstructionsInSystem() bool
 }
 
 type Spawning struct {
-	Dir string
+	Dir        string
+	Agent      string
+	Desired    chatlog.Desired
+	DesiredGen int64
+	Applied    chatlog.Applied
 }
 
 type Spawn struct {
-	Argv, Env  []string
-	Dir        string
-	Out        []string
-	State      []byte
-	Instructed int
+	Argv, Env []string
+	Dir       string
+	Out       []string
+	State     []byte
+	Applied   *chatlog.Applied
 }
 
 type Activity struct {
@@ -78,6 +81,8 @@ type Exit struct {
 
 type Step struct {
 	Head    chatlog.Head
+	Desired chatlog.Desired
+	Applied chatlog.Applied
 	Agent   Agent
 	Waiting []chatlog.Wait
 	Held    []chatlog.Hold
@@ -123,6 +128,24 @@ func (s *Step) Idle(idle bool) { s.idle = &idle }
 func (s *Step) Ending() bool { return s.chat.leaving(s.Agent) }
 
 func (s *Step) Stop() { s.chat.stopAgent(s.Agent) }
+
+func (s *Step) Restart(again bool) { s.chat.restartAgent(s.Agent, again) }
+
+func (s *Step) SetApplied(applied chatlog.Applied) {
+	s.Applied = applied
+	s.batch.Applied = new(applied)
+}
+
+func (s *Step) SettleModel(harnessID harness.ID, model, effort string, notice *chatlog.Add) {
+	s.Desired.Harness, s.Desired.Model, s.Desired.Effort = harnessID, model, effort
+	s.batch.SettleModel = &chatlog.SettleModel{
+		ExpectedGen: s.Head.DesiredGen,
+		Harness:     harnessID,
+		Model:       model,
+		Effort:      effort,
+		Notice:      notice,
+	}
+}
 
 func (s *Step) Switching() bool { return s.chat.leavesFor(s.Head) != nil }
 
@@ -303,6 +326,12 @@ func (c *Conn) wait(ctx context.Context, watch *harnesshost.Watch, seen int64) (
 }
 
 func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine, hostGone bool) (bool, error) {
+	if c.chat != nil {
+		var err error
+		if head, err = c.chat.syncDesired(ctx); err != nil {
+			return false, err
+		}
+	}
 	waiting, err := c.log.Waiting(ctx)
 	if err != nil {
 		return false, err
@@ -311,7 +340,7 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 	if err != nil {
 		return false, err
 	}
-	step := &Step{Head: head, Agent: c.agent, Waiting: waiting, Held: held, chat: c.chat}
+	step := &Step{Head: head, Desired: head.Desired, Applied: head.Applied, Agent: c.agent, Waiting: waiting, Held: held, chat: c.chat}
 	if c.chat != nil {
 		step.stopping = c.chat.stopping()
 	}

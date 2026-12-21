@@ -1,10 +1,13 @@
 package streamjson
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"math/rand/v2"
+	"slices"
+	"strings"
 
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/claudesdk"
@@ -31,7 +34,7 @@ func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error)
 	if err != nil {
 		return chat.Spawn{}, err
 	}
-	o, runs, instructed, err := m.options(ctx, s.Dir, head.AgentSession)
+	o, runs, err := m.options(s, head.AgentSession)
 	if err != nil {
 		return chat.Spawn{}, err
 	}
@@ -45,14 +48,25 @@ func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error)
 	if err != nil {
 		return chat.Spawn{}, err
 	}
-	return chat.Spawn{Argv: append([]string{l.Command}, l.Args...), Env: l.Env, Dir: l.Dir, Out: w.lines, State: state, Instructed: instructed}, nil
+	applied := &chatlog.Applied{
+		Agent:                 s.Agent,
+		Harness:               m.h.def.ID(),
+		Model:                 runs.ID,
+		Effort:                runs.Effort,
+		InstructionsVersion:   s.Desired.InstructionsVersion,
+		Instructed:            true,
+		InstructionsInSession: true,
+		ToolsHash:             s.Desired.ToolsHash,
+		DesiredGen:            s.DesiredGen,
+	}
+	return chat.Spawn{Argv: append([]string{l.Command}, l.Args...), Env: l.Env, Dir: l.Dir, Out: w.lines, State: state, Applied: applied}, nil
 }
 
-func (m *mapper) options(ctx context.Context, dir, session string) (claudesdk.Options, model, int, error) {
+func (m *mapper) options(s chat.Spawning, session string) (claudesdk.Options, model, error) {
 	def := m.h.def
 	executable, err := m.h.host.Executable(def.ID(), harness.Chat, def.Executable, "")
 	if err != nil {
-		return claudesdk.Options{}, model{}, 0, err
+		return claudesdk.Options{}, model{}, err
 	}
 	tools, offered := m.h.host.ChatTools(m.c.ID())
 	inAttn := launchenv.Agent{Name: string(def.ID()), Caller: string(harness.ChatAnchor(m.c.ID())), Attn: launchenv.ActiveAttnExecutable(), Routing: m.h.host.SpawnRoutingEnv()}
@@ -67,52 +81,89 @@ func (m *mapper) options(ctx context.Context, dir, session string) (claudesdk.Op
 		IncludePartialMessages:     claudesdk.Value(true),
 		Settings:                   claudesdk.Value(chatSettings),
 	}
-	if dir != "" {
-		o.Cwd = claudesdk.Value(dir)
+	if s.Dir != "" {
+		o.Cwd = claudesdk.Value(s.Dir)
 	}
-	if !claude.SettingsNameAMode(o.Env, dir) {
+	if !claude.SettingsNameAMode(o.Env, s.Dir) {
 		o.PermissionMode = claudesdk.Value(string(claudesdk.PermissionModeAuto))
 	}
 	prompt := claudesdk.SystemPrompt{Type: claudesdk.SystemPromptPreset, Preset: systemPromptPreset}
-	if session := m.h.host.Sessions().Get(m.c.ID()); session != nil && session.Bot != nil {
+	if sess := m.h.host.Sessions().Get(m.c.ID()); sess != nil && sess.Bot != nil {
 		prompt.Snapshot = claudesdk.Value(false)
 	}
-	version := m.c.InstructionsVersion()
-	instructed := 0
 	if text := m.h.host.Sessions().Instructions(m.c.ID(), offered); text != "" {
 		prompt.Append = claudesdk.Value(text)
-		instructed = version
 	}
 	o.SystemPrompt = claudesdk.Value(prompt)
-	if offered {
-		server, err := json.Marshal(map[string]any{"type": "http", "url": tools.URL, "headers": map[string]string{"Authorization": credentialHeader}})
-		if err != nil {
-			return claudesdk.Options{}, model{}, 0, err
-		}
-		o.McpServers = claudesdk.Value(claudesdk.Record[claudesdk.McpServerConfig]{{Key: tools.Name, Value: claudesdk.McpServerConfig{JSON: server}}})
+	mcpServers, err := m.mcpServers(tools, offered)
+	if err != nil {
+		return claudesdk.Options{}, model{}, err
+	}
+	if len(mcpServers) > 0 {
+		o.McpServers = claudesdk.Value(mcpServers)
 	}
 	var runs model
-	if picked, err := chat.ModelOf(ctx, m.c.Log()); err != nil {
-		return claudesdk.Options{}, model{}, 0, err
-	} else if picked != nil && picked.Harness == def.ID() {
-		runs = setModel(&o, *picked)
+	if s.Desired.Harness == def.ID() {
+		runs = setModel(&o, s.Desired)
 	}
 	if session != "" {
 		o.Resume = claudesdk.Value(session)
 	} else {
 		o.Title = claudesdk.Value(chatTitle)
 	}
-	return o, runs, instructed, nil
+	return o, runs, nil
 }
 
-func setModel(o *claudesdk.Options, picked chatlog.Model) model {
-	if picked.ID != "" {
-		o.Model = claudesdk.Value(picked.ID)
+func (m *mapper) mcpServers(tools harness.AgentTools, offered bool) (claudesdk.Record[claudesdk.McpServerConfig], error) {
+	var servers claudesdk.Record[claudesdk.McpServerConfig]
+	if offered {
+		server, err := json.Marshal(map[string]any{"type": "http", "url": tools.URL, "headers": map[string]string{"Authorization": credentialHeader}})
+		if err != nil {
+			return nil, err
+		}
+		servers = append(servers, claudesdk.Field[claudesdk.McpServerConfig]{Key: tools.Name, Value: claudesdk.McpServerConfig{JSON: server}})
 	}
-	if picked.Effort != "" {
-		o.Effort = claudesdk.Value(picked.Effort)
+	plugins := slices.Clone(m.h.host.PluginMCPServers())
+	slices.SortFunc(plugins, func(a, b harness.MCPServer) int { return cmp.Compare(a.Name, b.Name) })
+	for _, srv := range plugins {
+		if srv.Name == "" || strings.EqualFold(srv.Name, "attn") {
+			continue
+		}
+		var raw []byte
+		var err error
+		switch {
+		case srv.URL != "":
+			raw, err = json.Marshal(struct {
+				Type    string            `json:"type"`
+				URL     string            `json:"url"`
+				Headers map[string]string `json:"headers,omitempty"`
+			}{Type: "http", URL: srv.URL, Headers: srv.Headers})
+		case srv.Command != "":
+			raw, err = json.Marshal(struct {
+				Type    string            `json:"type"`
+				Command string            `json:"command"`
+				Args    []string          `json:"args,omitempty"`
+				Env     map[string]string `json:"env,omitempty"`
+			}{Type: "stdio", Command: srv.Command, Args: srv.Args, Env: srv.Env})
+		default:
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		servers = append(servers, claudesdk.Field[claudesdk.McpServerConfig]{Key: srv.Name, Value: claudesdk.McpServerConfig{JSON: raw}})
 	}
-	return model{ID: picked.ID, Effort: picked.Effort}
+	return servers, nil
+}
+
+func setModel(o *claudesdk.Options, desired chatlog.Desired) model {
+	if desired.Model != "" {
+		o.Model = claudesdk.Value(desired.Model)
+	}
+	if desired.Effort != "" {
+		o.Effort = claudesdk.Value(desired.Effort)
+	}
+	return model{ID: desired.Model, Effort: desired.Effort}
 }
 
 var errChatAnswersCalls = errors.New("a chat answers can_use_tool in its mapper")

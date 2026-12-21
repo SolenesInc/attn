@@ -181,15 +181,6 @@ type Model struct {
 	Harness string `json:"harness"`
 	ID      string `json:"id"`
 	Effort  string `json:"effort,omitempty"`
-	Asked   bool   `json:"asked,omitempty"`
-}
-
-func (m *Model) Then(next Model) *Model {
-	reportOfAHarnessLeft := m != nil && !next.Asked && next.Harness != m.Harness
-	if reportOfAHarnessLeft {
-		return m
-	}
-	return &next
 }
 
 func (n Notice) Quiet() bool {

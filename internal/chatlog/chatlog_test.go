@@ -581,7 +581,7 @@ func TestHoldRefusesAHarnessTheChatIsNotLeavingFor(t *testing.T) {
 	}
 }
 
-func TestAModelNoteYieldsToAPickMadeAfterTheViewItWasComputedFrom(t *testing.T) {
+func TestSettleModelYieldsToADesiredChangeMadeAfterItsGeneration(t *testing.T) {
 	log, err := chatlog.Open(filepath.Join(t.TempDir(), "chatlog.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -589,16 +589,13 @@ func TestAModelNoteYieldsToAPickMadeAfterTheViewItWasComputedFrom(t *testing.T) 
 	t.Cleanup(func() { log.Close() })
 	ctx := context.Background()
 	chat := log.Chat("c")
-	commit := func(changes ...chatlog.Change) chatlog.Head {
+	commit := func(b chatlog.Batch) chatlog.Head {
 		t.Helper()
-		head, err := chat.Commit(ctx, chatlog.Batch{Entries: changes})
+		head, err := chat.Commit(ctx, b)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return head
-	}
-	notice := func(id string) chatlog.Notice {
-		return chatlog.Notice{Event: chatlog.NoticeModel, Model: &chatlog.Model{Harness: "a", ID: id}}
 	}
 	has := func(id string) bool {
 		t.Helper()
@@ -609,17 +606,32 @@ func TestAModelNoteYieldsToAPickMadeAfterTheViewItWasComputedFrom(t *testing.T) 
 		return slices.ContainsFunc(read.Entries, func(e chatlog.Entry) bool { return e.ID == id })
 	}
 
-	seen := commit(chatlog.Add{ID: "user/1", Data: chatlog.User{Text: "hi"}}).Position
-	commit(chatlog.Add{ID: "pick", Data: notice("picked")})
-	commit(chatlog.NoteModel{ID: "stale", Notice: notice("launched"), Seen: seen})
-	if has("stale") {
-		t.Fatal("a model note computed before the pick was written after it")
+	initial := commit(chatlog.Batch{Desired: &chatlog.Desired{Harness: "a", InstructionsVersion: 2, ToolsHash: "t1"}})
+	picked := commit(chatlog.Batch{Desired: &chatlog.Desired{Harness: "a", Model: "picked", InstructionsVersion: 2, ToolsHash: "t1"}})
+	afterStale := commit(chatlog.Batch{SettleModel: &chatlog.SettleModel{
+		ExpectedGen: initial.DesiredGen,
+		Harness:     "a",
+		Model:       "launched",
+		Notice:      &chatlog.Add{ID: "stale", Data: chatlog.Notice{Event: chatlog.NoticeModel, Text: "stale refusal"}},
+	}})
+	if afterStale.Desired.Model != "picked" || has("stale") {
+		t.Fatalf("stale settle overwrote desired or wrote notice: head=%+v hasStale=%v", afterStale, has("stale"))
 	}
 
-	seen = commit(chatlog.Add{ID: "user/2", Data: chatlog.User{Text: "again"}}).Position
-	commit(chatlog.NoteModel{ID: "fresh", Notice: notice("settled"), Seen: seen})
-	if !has("fresh") {
-		t.Fatal("a model note computed after the latest pick was dropped")
+	afterFresh := commit(chatlog.Batch{
+		Applied: &chatlog.Applied{Agent: "a1", Harness: "a", Model: "settled", DesiredGen: picked.DesiredGen},
+		SettleModel: &chatlog.SettleModel{
+			ExpectedGen: picked.DesiredGen,
+			Harness:     "a",
+			Model:       "settled",
+			Notice:      &chatlog.Add{ID: "fresh", Data: chatlog.Notice{Event: chatlog.NoticeModel, Text: "refused picked"}},
+		},
+	})
+	if afterFresh.Desired.Model != "settled" || afterFresh.Desired.InstructionsVersion != 2 || afterFresh.Desired.ToolsHash != "t1" {
+		t.Fatalf("fresh settle produced desired=%+v, want model=settled preserving instructions/tools", afterFresh.Desired)
+	}
+	if afterFresh.Applied.DesiredGen != afterFresh.DesiredGen || !has("fresh") {
+		t.Fatalf("fresh settle did not align applied gen (%d vs %d) or write notice (%v)", afterFresh.Applied.DesiredGen, afterFresh.DesiredGen, has("fresh"))
 	}
 }
 

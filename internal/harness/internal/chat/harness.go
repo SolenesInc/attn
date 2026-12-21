@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 	"sync"
 
@@ -61,7 +59,7 @@ func (h *Harness) Launch(ctx context.Context, req harness.LaunchRequest) (harnes
 		return harness.Command{}, err
 	}
 	h.host.Sessions().BeginLaunch(req.Session, "", c.epoch(), "")
-	if err := h.askLaunchModel(ctx, c, req); err != nil {
+	if err := h.initDesired(ctx, c, req); err != nil {
 		return harness.Command{}, err
 	}
 	var first []chatlog.InputChange
@@ -126,7 +124,6 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 	if err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}
-	c.stopIfBehind(ctx)
 	var changes []chatlog.InputChange
 	if thePersons && c.shouldCompactBeforeSend(ctx) {
 		changes = append(changes, chatlog.Take{Input: chatlog.Input{ID: "return/" + in.ID, Author: author(harness.VoiceAttn), Turn: harness.Queue, Compact: chatlog.CompactReturn}})
@@ -206,19 +203,6 @@ func (h *Harness) Recover(ctx context.Context, point harness.RecoverPoint) {
 		if err != nil {
 			h.host.Logf("%s: recover chat %s: %v", h.def.ID(), session.ID, err)
 		}
-	}
-}
-
-func (h *Harness) SettingChanged(key string) {
-	if key != setting.ChatIdleCompactionEnabled.Key && key != setting.ChatIdleCompaction.Key {
-		return
-	}
-	h.mu.Lock()
-	chats := slices.Collect(maps.Values(h.chats))
-	h.mu.Unlock()
-	ctx := h.host.Life().Context()
-	for _, c := range chats {
-		c.syncCompactTimer(ctx)
 	}
 }
 

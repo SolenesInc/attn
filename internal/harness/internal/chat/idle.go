@@ -114,10 +114,7 @@ func (c *Chat) readIdleFacts(ctx context.Context) (idleRead, error) {
 	if end.Harness != "" && end.Harness != string(c.h.def.ID()) {
 		return idleRead{}, nil
 	}
-	model, err := ModelOf(ctx, c.log)
-	if err != nil {
-		return idleRead{}, err
-	}
+	model := fromModel(head)
 	currentModel := ""
 	harnessChanged := false
 	mapper := c.h.mapper(c)

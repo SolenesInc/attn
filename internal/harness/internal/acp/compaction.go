@@ -39,7 +39,8 @@ func (h *handler) compactionUpdate(s *step, u *acpconn.CompactionUpdate, got rec
 	switch u.Status {
 	case acpconn.CompactionCompleted:
 		h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompacted, "")
-		h.awaitingSize, h.given, h.usage, h.lastUsed = true, chat.NoInstructions, nil, 0
+		h.awaitingSize, h.usage, h.lastUsed = true, nil, 0
+		h.compactedInstructions(s)
 	case acpconn.CompactionFailed, acpconn.CompactionCancelled:
 		h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompactionFailed, u.Error)
 	}
@@ -49,7 +50,8 @@ func (h *handler) finishCompactRun(s *step, end *chatlog.End) {
 	if h.compaction.Open() {
 		if end.Outcome == chatlog.Answered {
 			h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompacted, "")
-			h.given, h.usage, h.lastUsed = chat.NoInstructions, nil, 0
+			h.usage, h.lastUsed = nil, 0
+			h.compactedInstructions(s)
 			end.Context = nil
 		} else {
 			h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompactionFailed, compactFailureMessage(end.Message))
@@ -90,4 +92,13 @@ func (h *handler) compactedTo(s *step, used int64) {
 	of.After = used
 	h.compaction = s.SetCompaction(h.compaction, chatlog.NoticeCompacted, of)
 	h.awaitingSize = false
+}
+
+func (h *handler) compactedInstructions(s *step) {
+	if s.Applied.InstructionsInSession || h.takesInstructionsInSession() {
+		return
+	}
+	applied := s.Applied
+	applied.Instructed = false
+	s.SetApplied(applied)
 }

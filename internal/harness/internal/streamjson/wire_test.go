@@ -351,7 +351,7 @@ func TestAModelPickedInALiveChatReachesClaudeBeforeTheNextPrompt(t *testing.T) {
 	w.deliver("second", "say it again", harness.VoiceUser)
 	w.release(7)
 	w.until("the next turn ends", "", func(j journalRead) bool { return j.written >= 13 })
-	requireKinds(t, w, "user say hello", "assistant", "end answered completed", "notice model", "notice model", "user say it again", "assistant", "end answered completed")
+	requireKinds(t, w, "user say hello", "assistant", "end answered completed", "notice model", "user say it again", "assistant", "end answered completed")
 	if got, want := stdinKinds(w), []string{"control_request/initialize", "user", "control_request/set_model", "control_request/apply_flag_settings", "user"}; !slices.Equal(got, want) {
 		t.Fatalf("Claude read %v, want the model, then the effort, then the prompt: %v", got, want)
 	}
@@ -368,9 +368,12 @@ func TestAModelPickedInALiveChatReachesClaudeBeforeTheNextPrompt(t *testing.T) {
 	if err := json.Unmarshal(lines[3], &asked); err != nil || string(asked.Request.Settings) != `{"effortLevel":"high"}` {
 		t.Fatalf("Claude was asked %s, want the effort high", lines[3])
 	}
-	settled := modelNotices(w)[1]
-	if want := (chatlog.Model{Harness: claudeChat.ID(), ID: "opus", Effort: "high"}); settled.Model == nil || *settled.Model != want || settled.Text != "" {
-		t.Fatalf("the pick settled as %+v, want %+v", settled, want)
+	head := w.head()
+	if head.Desired.Harness != claudeChat.ID() || head.Desired.Model != "opus" || head.Desired.Effort != "high" {
+		t.Fatalf("desired settled as %+v, want opus at high", head.Desired)
+	}
+	if head.Applied.Harness != claudeChat.ID() || head.Applied.Model != "opus" || head.Applied.Effort != "high" {
+		t.Fatalf("applied settled as %+v, want opus at high", head.Applied)
 	}
 }
 
@@ -407,10 +410,13 @@ func TestAChatLaunchedWithNoModelSettlesOnTheModelClaudeReports(t *testing.T) {
 	}
 	w.release(6)
 	w.until("the turn ends", "", func(j journalRead) bool { return j.written >= 6 })
-	requireKinds(t, w, "notice model", "user say hello", "assistant", "end answered completed", "notice model")
-	settled := modelNotices(w)[1]
-	if want := (chatlog.Model{Harness: claudeChat.ID(), ID: "claude-opus-5-5"}); settled.Model == nil || *settled.Model != want || settled.Text != "" {
-		t.Fatalf("the launch settled as %+v, want %+v", settled, want)
+	requireKinds(t, w, "user say hello", "assistant", "end answered completed")
+	head := w.head()
+	if head.Desired.Harness != claudeChat.ID() || head.Desired.Model != "claude-opus-5-5" || head.Desired.Effort != "" {
+		t.Fatalf("the launch settled desired as %+v, want claude-opus-5-5", head.Desired)
+	}
+	if head.Applied.Harness != claudeChat.ID() || head.Applied.Model != "claude-opus-5-5" || head.Applied.Effort != "" {
+		t.Fatalf("the launch settled applied as %+v, want claude-opus-5-5", head.Applied)
 	}
 }
 
@@ -509,12 +515,15 @@ func TestAModelClaudeMovesToByItselfShowsInTheChat(t *testing.T) {
 	w.deliver("third", "say it again", harness.VoiceUser)
 	w.release(5)
 	w.until("the third turn ends", "", func(j journalRead) bool { return j.written >= 16 })
-	notices := modelNotices(w)
-	if got, want := notices[len(notices)-1].Model, (chatlog.Model{Harness: claudeChat.ID(), ID: "claude-sonnet-5-5", Effort: "low"}); got == nil || *got != want {
-		t.Fatalf("the chat runs %+v, want %+v as Claude reported", got, want)
+	head := w.head()
+	if head.Desired.Harness != claudeChat.ID() || head.Desired.Model != "claude-sonnet-5-5" || head.Desired.Effort != "low" {
+		t.Fatalf("the chat desires %+v, want claude-sonnet-5-5 at low as Claude reported", head.Desired)
 	}
-	if len(notices) != 3 {
-		t.Errorf("the chat holds %d model notices, want the pick, its settle and Claude's own move", len(notices))
+	if head.Applied.Harness != claudeChat.ID() || head.Applied.Model != "claude-sonnet-5-5" || head.Applied.Effort != "low" {
+		t.Fatalf("the chat applied %+v, want claude-sonnet-5-5 at low as Claude reported", head.Applied)
+	}
+	if notices := modelNotices(w); len(notices) != 1 {
+		t.Errorf("the chat holds %d model notices, want only the user's pick", len(notices))
 	}
 	if got, want := stdinKinds(w), []string{"control_request/initialize", "user", "user", "user"}; !slices.Equal(got, want) {
 		t.Fatalf("Claude read %v, want the prompts alone: %v", got, want)

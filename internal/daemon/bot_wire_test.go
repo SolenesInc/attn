@@ -316,3 +316,92 @@ func TestSwitchingProfilesSendsThatProfilesBots(t *testing.T) {
 		return m.ProfileID == original && len(m.Bots) == 1 && m.Bots[0].ID == ledger.ID
 	})
 }
+
+func TestABotsInstructionsReconcileOnContinueDuringARunAndAcrossRestartAfterCompaction(t *testing.T) {
+	t.Run("claude-continue-and-running-turn", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		app, cli := w.App(), w.Client()
+		turnBotsOn(t, app)
+		made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+		session := string(made.SessionID)
+		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+		runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("Answer in rhymes.")})
+
+		mark := sendToChat(t, app, session, "words-1", "hello")
+		first := w.HeadlessTask()
+		if !strings.Contains(first.Instructions, "Answer in rhymes.") {
+			t.Fatalf("first turn instructions = %q, want Answer in rhymes.", first.Instructions)
+		}
+		requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: made.SessionID}))
+		turnEnded(app, session, mark)
+
+		runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("Answer in haiku.")})
+		requireTalked(t, "continue", talkToChat(app, "cont-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "cont-1", SessionID: made.SessionID}))
+		first.AwaitExited()
+		second := w.HeadlessTask()
+		if !strings.Contains(second.Instructions, "Answer in haiku.") {
+			t.Fatalf("after bot set before Continue, instructions = %q, want Answer in haiku.", second.Instructions)
+		}
+
+		runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("Answer in emojis.")})
+		second.Answer("haiku done")
+		second.AwaitExited()
+		sendToChat(t, app, session, "words-3", "next")
+		third := w.HeadlessTask()
+		if !strings.Contains(third.Instructions, "Answer in emojis.") {
+			t.Fatalf("after bot set during a running turn, instructions = %q, want Answer in emojis.", third.Instructions)
+		}
+		third.Answer("ok")
+	})
+
+	for _, tc := range []struct {
+		name           string
+		harness        fakeagent.Harness
+		wantReinjected bool
+	}{
+		{"codex-session-instructed", fakeagent.Codex, false},
+		{"opencode-prompt-instructed", fakeagent.OpenCode, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWorld(t, tc.harness)
+			app, cli := w.App(), w.Client()
+			turnBotsOn(t, app)
+			setSetting(t, app, "new_chat_harness", string(tc.harness))
+			made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+			session := string(made.SessionID)
+			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+			runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("Answer in rhymes.")})
+
+			talkUntilIdle(t, app, session, "words-1", "context 200000 258400")
+			w.AwaitACPRead(acpPrompt)
+			talkUntilIdle(t, app, session, "compact-1", "/compact")
+			w.AwaitACPRead(acpPrompt)
+
+			w.restart()
+			app = w.App()
+			testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+			talkUntilIdle(t, app, session, "words-2", "after restart")
+			after := w.AwaitACPRead(acpPrompt).Text
+			if got := strings.Contains(after, "Answer in rhymes."); got != tc.wantReinjected {
+				t.Fatalf("after compaction + daemon restart, %s prompt = %q, want reinjected=%v", tc.harness, after, tc.wantReinjected)
+			}
+		})
+	}
+
+	t.Run("bot-set-name-collision-does-not-mutate-model", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		app, cli := w.App(), w.Client()
+		turnBotsOn(t, app)
+		ledger := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+		runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Atlas"})
+		testworld.AwaitSession(app, string(ledger.SessionID), func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+		if code, _ := refusedBot(t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Name: "Atlas", Model: "claude-opus-fake"}); code != "exists" {
+			t.Fatalf("bot set colliding name = %s, want exists", code)
+		}
+		if got := answerTo(t, app, string(ledger.SessionID), "words-1", "model"); got != "on default at default" {
+			t.Fatalf("after refused bot set, Ledger ran %q, want original default model unchanged", got)
+		}
+	})
+}

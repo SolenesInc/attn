@@ -36,6 +36,7 @@ type ChatPart interface {
 	Model(ctx context.Context, s SessionID, model, effort string) (chosen string, err error)
 	Leave(ctx context.Context, s SessionID, to Choice) error
 	Approve(ctx context.Context, s SessionID, call string, a Approval) error
+	Sync(ctx context.Context, s SessionID) error
 }
 
 type ApprovalChoice string

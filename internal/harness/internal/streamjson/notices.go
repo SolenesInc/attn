@@ -1,6 +1,7 @@
 package streamjson
 
 import (
+	"cmp"
 	"encoding/json"
 	"strconv"
 
@@ -14,20 +15,38 @@ const (
 )
 
 func (fx *effects) initModel(id string, effort *string) {
-	want := fx.m.view.model
-	if id == "" || fx.s.Switching != nil || want == nil || want.Harness != fx.m.h.def.ID() || want.Asked {
+	if id == "" || fx.s.Switching != nil {
 		return
 	}
-	now, changed := model{ID: want.ID, Effort: want.Effort}, false
-	if id != want.ID && configOf(fx.st.Head.AgentConfig).Aliases[want.ID] != id {
-		now.ID, changed = id, true
+	applied := fx.st.Applied
+	cfg := configOf(fx.st.Head.AgentConfig)
+	converged := applied.DesiredGen == fx.st.Head.DesiredGen
+	if applied.Model == "" {
+		applied.Model = id
+		if effort != nil && *effort != "" && applied.Effort == "" {
+			applied.Effort = *effort
+		}
+		fx.s.Model, fx.dirty = model{ID: applied.Model, Effort: applied.Effort}, true
+		fx.st.SetApplied(applied)
+		if converged && fx.st.Desired.Model == "" {
+			fx.settleModel(applied.Model, cmp.Or(fx.st.Desired.Effort, applied.Effort), "")
+		}
+		return
 	}
-	if effort != nil && *effort != "" && *effort != want.Effort {
-		now.Effort, changed = *effort, true
+	changed := false
+	if id != applied.Model && cfg.Aliases[applied.Model] != id {
+		applied.Model, changed = id, true
 	}
-	if changed {
-		fx.s.Model, fx.dirty = now, true
-		fx.noteModel("")
+	if effort != nil && *effort != "" && *effort != applied.Effort {
+		applied.Effort, changed = *effort, true
+	}
+	if !changed {
+		return
+	}
+	fx.s.Model, fx.dirty = model{ID: applied.Model, Effort: applied.Effort}, true
+	fx.st.SetApplied(applied)
+	if converged {
+		fx.settleModel(applied.Model, applied.Effort, "")
 	}
 }
 

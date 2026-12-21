@@ -18,18 +18,19 @@ const (
 )
 
 type headlessTask struct {
-	Harness      Harness `json:"harness"`
-	Chat         bool    `json:"chat,omitempty"`
-	Prompt       string  `json:"prompt"`
-	Composed     bool    `json:"composed,omitempty"`
-	Priority     string  `json:"priority,omitempty"`
-	Steered      bool    `json:"steered,omitempty"`
-	Model        string  `json:"model,omitempty"`
-	Effort       string  `json:"effort,omitempty"`
-	Refusal      string  `json:"refusal,omitempty"`
-	Instructions string  `json:"instructions,omitempty"`
-	Snapshot     *bool   `json:"snapshot,omitempty"`
-	Session      string  `json:"session,omitempty"`
+	Harness      Harness         `json:"harness"`
+	Chat         bool            `json:"chat,omitempty"`
+	Prompt       string          `json:"prompt"`
+	Composed     bool            `json:"composed,omitempty"`
+	Priority     string          `json:"priority,omitempty"`
+	Steered      bool            `json:"steered,omitempty"`
+	Model        string          `json:"model,omitempty"`
+	Effort       string          `json:"effort,omitempty"`
+	Refusal      string          `json:"refusal,omitempty"`
+	Instructions string          `json:"instructions,omitempty"`
+	Snapshot     *bool           `json:"snapshot,omitempty"`
+	MCPServers   json.RawMessage `json:"mcp_servers,omitempty"`
+	Session      string          `json:"session,omitempty"`
 	launchedAs
 }
 
@@ -90,15 +91,17 @@ type HeadlessTask struct {
 	Instructions string
 	// Snapshot is the systemPromptSnapshot a stand-in claude chat's initialize asked for: nil when it asked for none.
 	Snapshot *bool
-	Session  string
-	Model    string
-	Effort   string
-	Argv     []string
-	Env      []string
-	Dir      string
-	answer   chan headlessAnswer
-	exited   <-chan struct{}
-	t        testing.TB
+	// MCPServers is the mcpServers JSON a stand-in claude chat's initialize received.
+	MCPServers json.RawMessage
+	Session    string
+	Model      string
+	Effort     string
+	Argv       []string
+	Env        []string
+	Dir        string
+	answer     chan headlessAnswer
+	exited     <-chan struct{}
+	t          testing.TB
 }
 
 func (task *HeadlessTask) Answer(text string) {
@@ -175,7 +178,7 @@ func (k *Kit) receiveHeadlessTask(f *fake, params json.RawMessage) (headlessAnsw
 	if asked.Chat && lastLine(asked.Prompt) == ModelPrompt {
 		return headlessAnswer{Text: "on " + cmp.Or(asked.Model, "default") + " at " + cmp.Or(asked.Effort, "default")}, nil
 	}
-	task := &HeadlessTask{Harness: asked.Harness, Prompt: asked.Prompt, Composed: asked.Composed, Priority: asked.Priority, Steered: asked.Steered, Instructions: asked.Instructions, Snapshot: asked.Snapshot, Session: asked.Session, Model: asked.Model, Effort: asked.Effort,
+	task := &HeadlessTask{Harness: asked.Harness, Prompt: asked.Prompt, Composed: asked.Composed, Priority: asked.Priority, Steered: asked.Steered, Instructions: asked.Instructions, Snapshot: asked.Snapshot, MCPServers: asked.MCPServers, Session: asked.Session, Model: asked.Model, Effort: asked.Effort,
 		Argv: asked.Argv, Env: asked.Env, Dir: asked.Dir, answer: make(chan headlessAnswer, 1), exited: f.peer.done, t: k.t}
 	if answerer := k.headlessAnswerer(); answerer != nil {
 		answerer(task)

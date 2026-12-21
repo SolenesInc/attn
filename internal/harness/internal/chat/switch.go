@@ -36,17 +36,20 @@ func (h *Harness) Leave(ctx context.Context, s harness.SessionID, to harness.Cho
 	case head.Harness == "" && head.LeavingFor != nil:
 		return switching(s, *head.LeavingFor)
 	default:
-		from, err := ModelOf(ctx, c.log)
-		if err != nil {
-			return err
-		}
+		from := fromModel(head)
 		id, err := pickID()
 		if err != nil {
 			return err
 		}
-		picked := chatlog.Model{Harness: to.Harness, ID: to.Model, Effort: to.Effort, Asked: true}
+		picked := chatlog.Model{Harness: to.Harness, ID: to.Model, Effort: to.Effort}
 		notice := chatlog.Notice{Event: chatlog.NoticeModel, Author: new(author(harness.VoiceUser)), Text: switched(from, picked), Model: &picked, At: c.Now()}
-		if _, err := c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Add{ID: id, Data: notice}}, Leaving: &to}); err != nil {
+		next := chatlog.Desired{
+			Harness:             to.Harness,
+			Model:               to.Model,
+			Effort:              to.Effort,
+			InstructionsVersion: c.InstructionsVersion(),
+		}
+		if _, err := c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Add{ID: id, Data: notice}}, Leaving: &to, Desired: &next}); err != nil {
 			return err
 		}
 		crashpoint.At(pausepoint.ChatSwitchLeaving)

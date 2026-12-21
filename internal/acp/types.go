@@ -133,13 +133,50 @@ type LoadSessionParams struct {
 }
 
 type MCPServer struct {
-	Type    string       `json:"type"`
+	Type    string       `json:"type,omitempty"`
 	Name    string       `json:"name"`
-	URL     string       `json:"url"`
-	Headers []HTTPHeader `json:"headers"`
+	URL     string       `json:"url,omitempty"`
+	Headers []HTTPHeader `json:"headers,omitempty"`
+	Command string       `json:"command,omitempty"`
+	Args    []string     `json:"args,omitempty"`
+	Env     []EnvVar     `json:"env,omitempty"`
+}
+
+func (s MCPServer) MarshalJSON() ([]byte, error) {
+	if s.Command != "" && s.Type == "" {
+		args := s.Args
+		if args == nil {
+			args = []string{}
+		}
+		env := s.Env
+		if env == nil {
+			env = []EnvVar{}
+		}
+		return json.Marshal(struct {
+			Name    string   `json:"name"`
+			Command string   `json:"command"`
+			Args    []string `json:"args"`
+			Env     []EnvVar `json:"env"`
+		}{Name: s.Name, Command: s.Command, Args: args, Env: env})
+	}
+	headers := s.Headers
+	if headers == nil {
+		headers = []HTTPHeader{}
+	}
+	return json.Marshal(struct {
+		Type    string       `json:"type"`
+		Name    string       `json:"name"`
+		URL     string       `json:"url"`
+		Headers []HTTPHeader `json:"headers"`
+	}{Type: s.Type, Name: s.Name, URL: s.URL, Headers: headers})
 }
 
 type HTTPHeader struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+type EnvVar struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`
 }

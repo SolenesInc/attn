@@ -196,6 +196,13 @@ func (d *Daemon) setBot(ctx context.Context, profile, ref string, change botChan
 		if err != nil {
 			return bot.Bot{}, botNameRefusal(err)
 		}
+		bots, err := d.store.Bots(profile)
+		if err != nil {
+			return bot.Bot{}, err
+		}
+		if held, taken := bot.Resolve(name, bots); taken && held.ID != current.ID {
+			return bot.Bot{}, command.Refuse(botExists, "the bot %s has that name", held.Name)
+		}
 		change.Name = &name
 	}
 	if change.Description != nil {

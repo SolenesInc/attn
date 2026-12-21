@@ -868,3 +868,85 @@ path = "modules/acme-status"
 		return m.Module == "acme-status"
 	})
 }
+
+func TestDeclarativePluginMCPServersReachChatHarnessesAndReconcileOnDisable(t *testing.T) {
+	const (
+		apiSecret    = "chat-api-secret-99"
+		customSecret = "chat-custom-secret-88"
+		stdioSecret  = "chat-stdio-secret-77"
+	)
+	t.Setenv("ACME_API_TOKEN", apiSecret)
+	t.Setenv("ACME_CUSTOM_SECRET", customSecret)
+	t.Setenv("ACME_STDIO_TOKEN", stdioSecret)
+
+	t.Run("claude", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		app := w.App()
+		installMCPKit(t, w, app)
+		session := claudeChatFake().idle(t, w, app)
+
+		mark := sendToChat(t, app, session, "words-1", "hello")
+		first := w.HeadlessTask()
+		for _, secret := range []string{apiSecret, customSecret, stdioSecret} {
+			if strings.Contains(string(first.MCPServers), secret) {
+				t.Fatalf("secret %q leaked into claude chat initialize mcpServers: %s", secret, first.MCPServers)
+			}
+		}
+		var servers map[string]map[string]any
+		if err := json.Unmarshal(first.MCPServers, &servers); err != nil {
+			t.Fatalf("parse claude chat mcpServers %s: %v", first.MCPServers, err)
+		}
+		if servers["attn"] == nil || servers["acme-api"] == nil || servers["acme-local"] == nil {
+			t.Fatalf("claude chat mcpServers = %+v, want attn, acme-api, and acme-local", servers)
+		}
+		first.Answer("hi")
+		turnEnded(app, session, mark)
+
+		pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "mcp-kit", Enabled: false}, "disable", "mcp-kit")
+		first.AwaitExited()
+
+		mark = sendToChat(t, app, session, "words-2", "again")
+		second := w.HeadlessTask()
+		var after map[string]map[string]any
+		if err := json.Unmarshal(second.MCPServers, &after); err != nil {
+			t.Fatalf("parse claude chat mcpServers after disable %s: %v", second.MCPServers, err)
+		}
+		if after["attn"] == nil || after["acme-api"] != nil || after["acme-local"] != nil {
+			t.Fatalf("after disabling mcp-kit, claude chat mcpServers = %+v, want only attn", after)
+		}
+		second.Answer("ok")
+		turnEnded(app, session, mark)
+	})
+
+	t.Run("codex-acp", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Codex)
+		app := w.App()
+		installMCPKit(t, w, app)
+		session := acpChat(t, w, app, fakeagent.Codex, "hello")
+		newSess := w.AwaitACPRead("session/new")
+		w.AwaitACPRead(acpPrompt)
+		idleRows(t, app, session, 0)
+
+		byName := map[string]fakeagent.ACPServer{}
+		for _, srv := range newSess.Servers {
+			byName[srv.Name] = srv
+		}
+		if byName["attn"].URL == "" || byName["acme-api"].URL != "https://mcp.acme.example/v1" || !strings.HasSuffix(byName["acme-local"].Command, "bin/acme-mcp") {
+			t.Fatalf("codex chat session/new mcpServers = %+v, want attn, acme-api, and acme-local", newSess.Servers)
+		}
+
+		pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "mcp-kit", Enabled: false}, "disable", "mcp-kit")
+		mark := sendToChat(t, app, session, "words-2", "again")
+		resumed := w.AwaitACPRead("session/resume")
+		w.AwaitACPRead(acpPrompt)
+		turnEnded(app, session, mark)
+
+		afterByName := map[string]fakeagent.ACPServer{}
+		for _, srv := range resumed.Servers {
+			afterByName[srv.Name] = srv
+		}
+		if afterByName["attn"].URL == "" || afterByName["acme-api"].Name != "" || afterByName["acme-local"].Name != "" {
+			t.Fatalf("after disabling mcp-kit, codex chat session/resume mcpServers = %+v, want only attn", resumed.Servers)
+		}
+	})
+}

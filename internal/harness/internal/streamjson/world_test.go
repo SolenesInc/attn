@@ -236,6 +236,8 @@ func (h *host) ChatTools(harness.SessionID) (harness.AgentTools, bool) {
 	return harness.AgentTools{URL: toolsURL, Credential: credential, Name: toolsName}, true
 }
 
+func (h *host) PluginMCPServers() []harness.MCPServer { return nil }
+
 func (h *host) Setting(s *setting.Setting) string {
 	if s == setting.ChatAgentsEnabled {
 		return "true"

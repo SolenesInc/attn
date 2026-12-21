@@ -49,7 +49,6 @@ type view struct {
 	open         bool
 	stopped      bool
 	compactAsked bool
-	model        *chatlog.Model
 	calls        map[string]chatlog.Call
 	compaction   *chat.Compaction
 }
@@ -181,18 +180,22 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 			return nil
 		}
 	}
-	if st.Switching() {
-		if !st.Ending() {
-			st.Stop()
+	hasInput := len(stored) > 0
+	var in chatlog.Input
+	if hasInput {
+		in = stored[0]
+		if interrupt := chat.FirstInterrupt(stored); interrupt != nil {
+			in = *interrupt
 		}
-		return nil
 	}
-	if st.Ending() || fx.switchModel() || len(stored) == 0 {
-		return nil
+	plan, err := st.Reconcile(hasInput, hasInput && in.Compact != "", func(drift chat.Drift) (chat.ReconcilePlan, error) {
+		return fx.reconcile(drift, m.view.open)
+	})
+	if err != nil {
+		return err
 	}
-	in := stored[0]
-	if interrupt := chat.FirstInterrupt(stored); interrupt != nil {
-		in = *interrupt
+	if plan.Action != chat.Converged || !hasInput {
+		return nil
 	}
 	if m.view.open && in.Compact != "" {
 		return nil
@@ -314,8 +317,6 @@ func (m *mapper) Working(ctx context.Context) (bool, error) {
 	return err == nil && (s.Core.RunOpen() || s.Compact != ""), nil
 }
 
-func (m *mapper) InstructionsInSystem() bool { return true }
-
 func (m *mapper) Offered(agentConfig string) (string, []string) {
 	c := configOf(agentConfig)
 	return c.Model, c.Models
@@ -355,11 +356,7 @@ func (m *mapper) sync(ctx context.Context) error {
 }
 
 func (m *mapper) load(ctx context.Context) error {
-	picked, err := chat.ModelOf(ctx, m.c.Log())
-	if err != nil {
-		return err
-	}
-	m.view.model, m.view.calls = picked, map[string]chatlog.Call{}
+	m.view.calls = map[string]chatlog.Call{}
 	var since []chatlog.Entry
 	before := int64(0)
 	for {
@@ -413,9 +410,6 @@ func (m *mapper) observe(e chatlog.Entry) {
 		if m.view.open && d.Event == chatlog.NoticeInterrupted {
 			m.view.stopped = true
 		}
-		if d.Model != nil {
-			m.view.model = m.view.model.Then(*d.Model)
-		}
 	}
 }
 
@@ -442,6 +436,7 @@ type effects struct {
 	sent         int64
 	dirty        bool
 	refused      bool
+	settled      bool
 	quietCompact bool
 	err          error
 }
@@ -672,32 +667,30 @@ func (fx *effects) Resolve(r claudesdk.Resolve) {
 	}
 }
 
-func (fx *effects) switchModel() bool {
+func (fx *effects) reconcile(drift chat.Drift, runOpen bool) (chat.ReconcilePlan, error) {
 	if fx.s.Switching != nil {
-		return true
+		return chat.ReconcilePlan{Action: chat.Converging}, nil
 	}
-	want := fx.m.view.model
-	if want == nil || want.Harness != fx.m.h.def.ID() {
-		return false
+	if !runOpen && (drift.Instructions || drift.Tools) {
+		return chat.ReconcilePlan{Action: chat.RestartWhenIdle}, nil
 	}
 	now := fx.running()
-	var next model
-	var request claudesdk.Request
 	switch {
-	case want.ID != "" && want.ID != now.ID:
-		next, request = model{ID: want.ID}, claudesdk.SetModelRequest{Model: claudesdk.Value(want.ID)}
-	case want.Effort != "" && want.Effort != now.Effort:
-		settings, _ := json.Marshal(map[string]string{effortSetting: want.Effort})
-		next, request = model{ID: now.ID, Effort: want.Effort}, claudesdk.ApplyFlagSettingsRequest{Settings: settings}
-	case want.Asked && now.ID != "":
-		fx.noteModel("")
-		return false
-	default:
-		return false
+	case drift.Model:
+		next := model{ID: fx.st.Desired.Model}
+		fx.s.Switching, fx.dirty = &next, true
+		fx.feed(claudesdk.Call{At: fx.m.now(), Ref: switchRef, Request: claudesdk.SetModelRequest{Model: claudesdk.Value(fx.st.Desired.Model)}})
+		return chat.ReconcilePlan{Action: chat.Converging}, nil
+	case drift.Effort:
+		settings, _ := json.Marshal(map[string]string{effortSetting: fx.st.Desired.Effort})
+		next := model{ID: now.ID, Effort: fx.st.Desired.Effort}
+		fx.s.Switching, fx.dirty = &next, true
+		fx.feed(claudesdk.Call{At: fx.m.now(), Ref: switchRef, Request: claudesdk.ApplyFlagSettingsRequest{Settings: settings}})
+		return chat.ReconcilePlan{Action: chat.Converging}, nil
+	case !fx.settled && fx.st.Desired.Model == "" && now.ID != "":
+		fx.settleModel(now.ID, cmp.Or(fx.st.Desired.Effort, now.Effort), "")
 	}
-	fx.s.Switching, fx.dirty = &next, true
-	fx.feed(claudesdk.Call{At: fx.m.now(), Ref: switchRef, Request: request})
-	return true
+	return chat.ReconcilePlan{Action: chat.Converged}, nil
 }
 
 func (fx *effects) switched(err error) {
@@ -707,29 +700,39 @@ func (fx *effects) switched(err error) {
 	case errors.Is(err, claudesdk.ErrClosed):
 	case err == nil:
 		fx.s.Model = *asked
+		applied := fx.st.Applied
+		applied.Model, applied.Effort = asked.ID, asked.Effort
+		fx.st.SetApplied(applied)
 	default:
 		fx.m.logf("Claude Code refused to switch to %+v: %v", *asked, err)
-		fx.noteModel("could not switch the model: " + err.Error())
+		now := fx.running()
+		fx.settleModel(now.ID, now.Effort, "could not switch the model: "+err.Error())
 	}
 }
 
 func (fx *effects) running() model {
-	now := fx.s.Model
+	now := model{ID: fx.st.Applied.Model, Effort: fx.st.Applied.Effort}
+	if now.ID == "" {
+		now = fx.s.Model
+	}
 	if now.ID == "" {
 		now.ID = configOf(fx.st.Head.AgentConfig).Model
 	}
 	return now
 }
 
-func (fx *effects) noteModel(text string) {
-	running := fx.running()
-	now := chatlog.Model{Harness: fx.m.h.def.ID(), ID: running.ID, Effort: running.Effort}
-	id := "model/" + fx.m.agent.ID + "/after/" + strconv.FormatInt(fx.m.view.last, 10)
-	if fx.got.End != 0 {
-		id = "model/" + fx.m.agent.ID + "/" + strconv.FormatInt(fx.got.End, 10)
+func (fx *effects) settleModel(id, effort, text string) {
+	fx.settled = true
+	var notice *chatlog.Add
+	if text != "" {
+		noticeID := "model/" + fx.m.agent.ID + "/after/" + strconv.FormatInt(fx.m.view.last, 10)
+		if fx.got.End != 0 {
+			noticeID = "model/" + fx.m.agent.ID + "/" + strconv.FormatInt(fx.got.End, 10)
+		}
+		now := chatlog.Model{Harness: string(fx.m.h.def.ID()), ID: id, Effort: effort}
+		notice = &chatlog.Add{ID: noticeID, Data: chatlog.Notice{Event: chatlog.NoticeModel, Text: text, Model: &now, At: fx.at()}}
 	}
-	fx.st.Change(chatlog.NoteModel{ID: id, Notice: chatlog.Notice{Event: chatlog.NoticeModel, Text: text, Model: &now, At: fx.at()}, Seen: fx.m.view.seen})
-	fx.m.view.model = &now
+	fx.st.SettleModel(fx.m.h.def.ID(), id, effort, notice)
 	pausepoint.At(pausepoint.StreamJSONModelNoted)
 }
 

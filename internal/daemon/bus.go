@@ -321,7 +321,10 @@ func buildWireProjections() []projection {
 		},
 		{
 			filter: bus.Filter{FactBotChanged},
-			apply:  func(d *Daemon, _ bus.Event) { d.projectBots() },
+			apply: func(d *Daemon, ev bus.Event) {
+				d.projectBots()
+				d.syncBotChatDesired(ev.Subject)
+			},
 		},
 		{
 			filter: bus.Filter{"pr.*"},
@@ -368,7 +371,10 @@ func buildWireProjections() []projection {
 				FactPluginInstalled, FactPluginUninstalled, FactPluginPriorityChanged,
 				FactPluginConnected, FactPluginDisconnected, FactPluginHealthChanged,
 			},
-			apply: func(d *Daemon, _ bus.Event) { d.projectPluginsUpdated() },
+			apply: func(d *Daemon, _ bus.Event) {
+				d.projectPluginsUpdated()
+				d.syncAllChatsDesired()
+			},
 		},
 		{
 			filter: bus.Filter{FactBackupWritten},

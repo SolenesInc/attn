@@ -38,10 +38,11 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 			Type      string `json:"type"`
 			RequestID string `json:"request_id"`
 			Request   struct {
-				Subtype      string `json:"subtype"`
-				Model        string `json:"model"`
-				Instructions string `json:"appendSystemPrompt"`
-				Snapshot     *bool  `json:"systemPromptSnapshot"`
+				Subtype      string          `json:"subtype"`
+				Model        string          `json:"model"`
+				Instructions string          `json:"appendSystemPrompt"`
+				Snapshot     *bool           `json:"systemPromptSnapshot"`
+				McpServers   json.RawMessage `json:"mcpServers"`
 				Settings     struct {
 					Effort string `json:"effortLevel"`
 				} `json:"settings"`
@@ -61,7 +62,7 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 			answer := map[string]any{}
 			switch message.Request.Subtype {
 			case "initialize":
-				c.instructions, c.snapshot = message.Request.Instructions, message.Request.Snapshot
+				c.instructions, c.snapshot, c.mcpServers = message.Request.Instructions, message.Request.Snapshot, message.Request.McpServers
 				answer = map[string]any{"models": ClaudeModels, "claude_code_version": ClaudeVersion, "account": claudeAccount(cfg), "mcp_servers_applied": true}
 			case "set_model":
 				c.mu.Lock()
@@ -92,6 +93,7 @@ type chatClaude struct {
 	session      string
 	instructions string
 	snapshot     *bool
+	mcpServers   json.RawMessage
 	mu           sync.Mutex
 	model        string
 	effort       string
@@ -177,7 +179,7 @@ func (c *chatClaude) turn(prompt string, composed bool, priority string, steered
 		}
 		defer control.close()
 		dir, _ := os.Getwd()
-		asked := headlessTask{Harness: Claude, Chat: true, Prompt: prompt, Composed: composed, Priority: priority, Steered: steered, Instructions: c.instructions, Snapshot: c.snapshot, Session: c.session, Model: model, Effort: effort, launchedAs: launchedAs{Argv: os.Args, Env: os.Environ(), Dir: dir}}
+		asked := headlessTask{Harness: Claude, Chat: true, Prompt: prompt, Composed: composed, Priority: priority, Steered: steered, Instructions: c.instructions, Snapshot: c.snapshot, MCPServers: c.mcpServers, Session: c.session, Model: model, Effort: effort, launchedAs: launchedAs{Argv: os.Args, Env: os.Environ(), Dir: dir}}
 		answer, err := c.headless(control.start(), asked)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "fake claude:", err)

@@ -104,6 +104,9 @@ func (c *Chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 	if held, err := c.holdLocked(ctx, head); err != nil || !held {
 		return err
 	}
+	if head, err = c.syncDesired(ctx); err != nil {
+		return err
+	}
 	hosts, err := c.h.deps.Hosts()
 	if err != nil {
 		return err
@@ -113,11 +116,17 @@ func (c *Chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 			dir = session.Directory
 		}
 	}
-	spawn, err := c.h.mapper(c).Spawn(ctx, Spawning{Dir: dir})
+	id, err := agentID(c.id)
 	if err != nil {
 		return err
 	}
-	id, err := agentID(c.id)
+	spawn, err := c.h.mapper(c).Spawn(ctx, Spawning{
+		Dir:        dir,
+		Agent:      id,
+		Desired:    head.Desired,
+		DesiredGen: head.DesiredGen,
+		Applied:    head.Applied,
+	})
 	if err != nil {
 		return err
 	}
@@ -126,7 +135,7 @@ func (c *Chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 		return fmt.Errorf("start %s: %w", spawn.Argv[0], err)
 	}
 	agent := Agent{Host: host, ID: id}
-	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: inputs, Entries: instructedAtSpawn(id, spawn.Instructed, c.Now()), Journal: &chatlog.Mark{Host: agent.Journal()}, Out: spawn.Out, State: spawn.State}); err != nil {
+	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: inputs, Journal: &chatlog.Mark{Host: agent.Journal()}, Out: spawn.Out, State: spawn.State, Applied: spawn.Applied}); err != nil {
 		_ = host.Stop(ctx, id)
 		return err
 	}
@@ -168,7 +177,7 @@ func (c *Chat) run(agent Agent) {
 		c.idle = false
 		c.wake()
 	}
-	again, closing := c.again, c.closing
+	again, ending, closing := c.again, c.ending, c.closing
 	c.ending, c.again = false, false
 	c.mu.Unlock()
 	pausepoint.At(pausepoint.ChatAgentEnded)
@@ -190,6 +199,12 @@ func (c *Chat) run(agent Agent) {
 		if head.TakenFrom(c.h.def.ID()) {
 			return
 		}
+		if ending {
+			if stored, err := c.log.Stored(ctx); err == nil && len(stored) > 0 {
+				_ = c.serve(ctx)
+				return
+			}
+		}
 		if c.wasWorking() {
 			c.report(head.Position, false, true, false)
 		}
@@ -203,6 +218,15 @@ func (c *Chat) conn(agent Agent) *Conn {
 func (c *Chat) stopAgent(agent Agent) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.stopLocked(agent)
+}
+
+func (c *Chat) restartAgent(agent Agent, again bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if again {
+		c.again = true
+	}
 	c.stopLocked(agent)
 }
 

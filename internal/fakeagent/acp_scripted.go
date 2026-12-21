@@ -163,10 +163,11 @@ func waitACPCompactGate() {
 
 // ACPServer is an MCP server a session call named.
 type ACPServer struct {
-	Type          string `json:"type"`
+	Type          string `json:"type,omitempty"`
 	Name          string `json:"name"`
-	URL           string `json:"url"`
+	URL           string `json:"url,omitempty"`
 	Authorization string `json:"authorization,omitempty"`
+	Command       string `json:"command,omitempty"`
 }
 
 type acpSessionParams struct {
@@ -175,6 +176,7 @@ type acpSessionParams struct {
 		Type    string `json:"type"`
 		Name    string `json:"name"`
 		URL     string `json:"url"`
+		Command string `json:"command"`
 		Headers []struct {
 			Name  string `json:"name"`
 			Value string `json:"value"`
@@ -198,7 +200,7 @@ type acpSessionParams struct {
 func (p acpSessionParams) read(method string) ACPRead {
 	read := ACPRead{Method: method}
 	for _, s := range p.MCPServers {
-		server := ACPServer{Type: s.Type, Name: s.Name, URL: s.URL}
+		server := ACPServer{Type: s.Type, Name: s.Name, URL: s.URL, Command: s.Command}
 		for _, h := range s.Headers {
 			if h.Name == "Authorization" {
 				server.Authorization = h.Value

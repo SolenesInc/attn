@@ -146,6 +146,34 @@ type Chat struct {
 	removed  bool
 }
 
+type Desired struct {
+	Harness             harness.ID `json:"harness,omitempty"`
+	Model               string     `json:"model,omitempty"`
+	Effort              string     `json:"effort,omitempty"`
+	InstructionsVersion int        `json:"instructions_version,omitempty"`
+	ToolsHash           string     `json:"tools_hash,omitempty"`
+}
+
+type Applied struct {
+	Agent                 string     `json:"agent,omitempty"`
+	Harness               harness.ID `json:"harness,omitempty"`
+	Model                 string     `json:"model,omitempty"`
+	Effort                string     `json:"effort,omitempty"`
+	InstructionsVersion   int        `json:"instructions_version,omitempty"`
+	Instructed            bool       `json:"instructed,omitempty"`
+	InstructionsInSession bool       `json:"instructions_in_session,omitempty"`
+	ToolsHash             string     `json:"tools_hash,omitempty"`
+	DesiredGen            int64      `json:"desired_gen,omitempty"`
+}
+
+type SettleModel struct {
+	ExpectedGen int64
+	Harness     harness.ID
+	Model       string
+	Effort      string
+	Notice      *Add
+}
+
 type Head struct {
 	Position     int64
 	AgentSession string
@@ -155,6 +183,9 @@ type Head struct {
 	Harness      harness.ID
 	LeavingFor   *harness.Choice
 	Owed         *int64
+	Desired      Desired
+	DesiredGen   int64
+	Applied      Applied
 }
 
 type Mark struct {
@@ -181,6 +212,9 @@ type Batch struct {
 	Answers            []Answer
 	CancelHolds        bool
 	Released           []string
+	Desired            *Desired
+	Applied            *Applied
+	SettleModel        *SettleModel
 }
 
 type Change interface{ change() }
@@ -200,16 +234,9 @@ type Set struct {
 	Data Data
 }
 
-type NoteModel struct {
-	ID     string
-	Notice Notice
-	Seen   int64
-}
-
-func (Add) change()       {}
-func (Append) change()    {}
-func (Set) change()       {}
-func (NoteModel) change() {}
+func (Add) change()    {}
+func (Append) change() {}
+func (Set) change()    {}
 
 type InputChange interface{ inputChange() }
 
@@ -269,6 +296,8 @@ type Line struct {
 type Read struct {
 	Position int64
 	Entries  []Entry
+	Desired  Desired
+	Applied  Applied
 }
 
 var ErrConflict = errors.New("chatlog: batch contradicts the log")
@@ -298,12 +327,21 @@ func (c *Chat) Commit(ctx context.Context, b Batch) (Head, error) {
 	if err != nil {
 		return Head{}, err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO chat (id, position, agent_session, agent_config, journal_host, journal_offset, out_seq, leaving_for, owed)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	desired, err := desiredText(head.Desired)
+	if err != nil {
+		return Head{}, err
+	}
+	applied, err := appliedText(head.Applied)
+	if err != nil {
+		return Head{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO chat (id, position, agent_session, agent_config, journal_host, journal_offset, out_seq, leaving_for, owed, desired, desired_gen, applied)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET position = excluded.position, agent_session = excluded.agent_session,
 			agent_config = excluded.agent_config, journal_host = excluded.journal_host, journal_offset = excluded.journal_offset,
-			out_seq = excluded.out_seq, leaving_for = excluded.leaving_for, owed = excluded.owed`,
-		c.id, head.Position, head.AgentSession, head.AgentConfig, head.Journal.Host, head.Journal.Offset, head.OutSeq, leaving, head.Owed); err != nil {
+			out_seq = excluded.out_seq, leaving_for = excluded.leaving_for, owed = excluded.owed,
+			desired = excluded.desired, desired_gen = excluded.desired_gen, applied = excluded.applied`,
+		c.id, head.Position, head.AgentSession, head.AgentConfig, head.Journal.Host, head.Journal.Offset, head.OutSeq, leaving, head.Owed, desired, head.DesiredGen, applied); err != nil {
 		return Head{}, err
 	}
 	if w.state != nil {
@@ -331,17 +369,32 @@ type writer struct {
 func (w *writer) apply(head *Head, b Batch) (bool, error) {
 	changed := false
 	w.touched = map[string]Data{}
-	for _, ch := range b.Entries {
-		if note, ok := ch.(NoteModel); ok {
-			picked, err := w.modelNoticeAfter(note.Seen)
-			if err != nil {
+	if b.Desired != nil && *b.Desired != head.Desired {
+		head.Desired = *b.Desired
+		head.DesiredGen++
+		changed = true
+	}
+	var settledGen int64
+	var settledHarness harness.ID
+	if sm := b.SettleModel; sm != nil && head.LeavingFor == nil && head.DesiredGen == sm.ExpectedGen && (head.Desired.Harness == "" || head.Desired.Harness == sm.Harness) {
+		next := head.Desired
+		next.Harness = sm.Harness
+		next.Model = sm.Model
+		next.Effort = sm.Effort
+		if next != head.Desired {
+			head.Desired = next
+			head.DesiredGen++
+			settledGen, settledHarness = head.DesiredGen, sm.Harness
+			changed = true
+		}
+		if sm.Notice != nil {
+			if err := w.entry(*sm.Notice); err != nil {
 				return false, err
 			}
-			if picked {
-				continue
-			}
-			ch = Add{ID: note.ID, Data: note.Notice}
+			changed = true
 		}
+	}
+	for _, ch := range b.Entries {
 		if err := w.entry(ch); err != nil {
 			return false, err
 		}
@@ -467,6 +520,14 @@ func (w *writer) apply(head *Head, b Batch) (bool, error) {
 		head.Owed = nil
 		changed = true
 	}
+	if b.Applied != nil && *b.Applied != head.Applied {
+		head.Applied = *b.Applied
+		changed = true
+	}
+	if settledGen != 0 && head.Applied.Harness == settledHarness && (b.Applied != nil || head.Applied.DesiredGen == b.SettleModel.ExpectedGen) {
+		head.Applied.DesiredGen = settledGen
+		changed = true
+	}
 	return changed, nil
 }
 
@@ -507,13 +568,6 @@ func (w *writer) entry(ch Change) error {
 		return nil
 	}
 	return fmt.Errorf("chatlog: unknown change %T", ch)
-}
-
-func (w *writer) modelNoticeAfter(seen int64) (bool, error) {
-	var found int
-	err := w.tx.QueryRowContext(w.ctx, `SELECT count(*) FROM (SELECT 1 FROM entry WHERE chat = ? AND changed > ? AND changed < ? AND kind = ? AND json_extract(data, '$.model') IS NOT NULL LIMIT 1)`,
-		w.chat, seen, w.at, KindNotice).Scan(&found)
-	return found > 0, err
 }
 
 func (w *writer) nextSeq() (int64, error) {
@@ -650,10 +704,10 @@ type querier interface {
 
 func readHead(ctx context.Context, q querier, chat string) (Head, error) {
 	var h Head
-	var holder, leaving string
+	var holder, leaving, desired, applied string
 	var owed sql.NullInt64
-	err := q.QueryRowContext(ctx, `SELECT position, agent_session, agent_config, journal_host, journal_offset, out_seq, harness, leaving_for, owed FROM chat WHERE id = ?`, chat).
-		Scan(&h.Position, &h.AgentSession, &h.AgentConfig, &h.Journal.Host, &h.Journal.Offset, &h.OutSeq, &holder, &leaving, &owed)
+	err := q.QueryRowContext(ctx, `SELECT position, agent_session, agent_config, journal_host, journal_offset, out_seq, harness, leaving_for, owed, desired, desired_gen, applied FROM chat WHERE id = ?`, chat).
+		Scan(&h.Position, &h.AgentSession, &h.AgentConfig, &h.Journal.Host, &h.Journal.Offset, &h.OutSeq, &holder, &leaving, &owed, &desired, &h.DesiredGen, &applied)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Head{}, nil
 	}
@@ -671,7 +725,31 @@ func readHead(ctx context.Context, q querier, chat string) (Head, error) {
 		}
 		h.LeavingFor = &pick
 	}
+	if d, err := jsonOf[Desired](desired, "a chat's desired config"); err != nil {
+		return Head{}, err
+	} else if d != nil {
+		h.Desired = *d
+	}
+	if a, err := jsonOf[Applied](applied, "a chat's applied config"); err != nil {
+		return Head{}, err
+	} else if a != nil {
+		h.Applied = *a
+	}
 	return h, nil
+}
+
+func desiredText(d Desired) (string, error) {
+	if d == (Desired{}) {
+		return "", nil
+	}
+	return jsonText(&d)
+}
+
+func appliedText(a Applied) (string, error) {
+	if a == (Applied{}) {
+		return "", nil
+	}
+	return jsonText(&a)
 }
 
 func pickText(pick *harness.Choice) (string, error) {
@@ -715,22 +793,26 @@ func (c *Chat) Hold(ctx context.Context, h harness.ID) (left Mark, held bool, er
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM harness_session WHERE chat = ?`, c.id).Scan(&parked); err != nil {
 			return false, err
 		}
-		var session, config string
+		var session, config, applied string
 		var owed sql.NullInt64
 		if parked > 0 {
 			owed.Valid = true
-			err := tx.QueryRowContext(ctx, `SELECT session, config, seen FROM harness_session WHERE chat = ? AND harness = ?`, c.id, string(h)).Scan(&session, &config, &owed.Int64)
+			err := tx.QueryRowContext(ctx, `SELECT session, config, seen, applied FROM harness_session WHERE chat = ? AND harness = ?`, c.id, string(h)).Scan(&session, &config, &owed.Int64, &applied)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return false, err
 			}
 		} else {
 			session, config = head.AgentSession, head.AgentConfig
+			var err error
+			if applied, err = appliedText(head.Applied); err != nil {
+				return false, err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM harness_session WHERE chat = ? AND harness = ?`, c.id, string(h)); err != nil {
 			return false, err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE chat SET harness = ?, agent_session = ?, agent_config = ?, leaving_for = '', owed = ? WHERE id = ?`,
-			string(h), session, config, owed, c.id)
+		_, err := tx.ExecContext(ctx, `UPDATE chat SET harness = ?, agent_session = ?, agent_config = ?, leaving_for = '', owed = ?, applied = ? WHERE id = ?`,
+			string(h), session, config, owed, applied, c.id)
 		return true, err
 	})
 	return left, held, err
@@ -773,9 +855,18 @@ func (c *Chat) park(ctx context.Context, tx *sql.Tx, head Head) error {
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO harness_session (chat, harness, session, config, seen) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (chat, harness) DO UPDATE SET session = excluded.session, config = excluded.config, seen = excluded.seen`,
-		c.id, string(head.Harness), head.AgentSession, head.AgentConfig, *seen); err != nil {
+	parkedApplied, err := appliedText(Applied{
+		Harness:               head.Harness,
+		InstructionsVersion:   head.Applied.InstructionsVersion,
+		Instructed:            head.Applied.Instructed,
+		InstructionsInSession: head.Applied.InstructionsInSession,
+	})
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO harness_session (chat, harness, session, config, seen, applied) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (chat, harness) DO UPDATE SET session = excluded.session, config = excluded.config, seen = excluded.seen, applied = excluded.applied`,
+		c.id, string(head.Harness), head.AgentSession, head.AgentConfig, *seen, parkedApplied); err != nil {
 		return err
 	}
 	for _, table := range []string{"outbox", "waiting"} {
@@ -783,7 +874,7 @@ func (c *Chat) park(ctx context.Context, tx *sql.Tx, head Head) error {
 			return err
 		}
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE chat SET harness = '', agent_session = '', agent_config = '', journal_host = '', journal_offset = 0, journal_state = X'', owed = NULL WHERE id = ?`, c.id)
+	_, err = tx.ExecContext(ctx, `UPDATE chat SET harness = '', agent_session = '', agent_config = '', journal_host = '', journal_offset = 0, journal_state = X'', owed = NULL, applied = '' WHERE id = ?`, c.id)
 	return err
 }
 
@@ -890,7 +981,7 @@ func (c *Chat) readEntries(ctx context.Context, query string, args ...any) (Read
 		return Read{}, err
 	}
 	defer rows.Close()
-	read := Read{Position: head.Position}
+	read := Read{Position: head.Position, Desired: head.Desired, Applied: head.Applied}
 	for rows.Next() {
 		var e Entry
 		var kind string

@@ -25,6 +25,18 @@ func (h modelTestHost) Setting(s *setting.Setting) string {
 	return ""
 }
 
+type modelTestSessions struct{ harness.HostSessions }
+
+func (modelTestSessions) InstructionsVersion(harness.SessionID) int { return 0 }
+
+func (h modelTestHost) Sessions() harness.HostSessions { return modelTestSessions{} }
+
+func (h modelTestHost) ChatTools(harness.SessionID) (harness.AgentTools, bool) {
+	return harness.AgentTools{}, false
+}
+
+func (h modelTestHost) PluginMCPServers() []harness.MCPServer { return nil }
+
 func (h modelTestHost) Clock() harness.Clock { return h.clock }
 
 func newTestHarness(t *testing.T, id harness.ID, displayName string, log *chatlog.Log) *Harness {
@@ -49,8 +61,8 @@ func TestModelRefusesToCommitWhenAnotherHarnessHoldsTheChat(t *testing.T) {
 			if _, held, err := c.Hold(ctx, "c"); err != nil || !held {
 				t.Fatalf("c hold = (%v, %v), want held", held, err)
 			}
-			cModel := chatlog.Model{Harness: "c", ID: "c-model"}
-			batch := chatlog.Batch{Entries: []chatlog.Change{chatlog.Add{ID: "model/c", Data: chatlog.Notice{Event: chatlog.NoticeModel, Model: &cModel}}}}
+			cDesired := chatlog.Desired{Harness: "c", Model: "c-model"}
+			batch := chatlog.Batch{Desired: &cDesired}
 			if withStored {
 				batch.Inputs = []chatlog.InputChange{chatlog.Take{Input: chatlog.Input{ID: "in-1", Author: chatlog.Author{ID: "u", Name: "u"}, Text: "hi", Turn: harness.Queue}}}
 			}
@@ -62,12 +74,12 @@ func TestModelRefusesToCommitWhenAnotherHarnessHoldsTheChat(t *testing.T) {
 			if _, err := b.Model(ctx, "s1", "b-model", "low"); err == nil {
 				t.Fatal("superseded harness Model succeeded, want error")
 			}
-			now, err := chat.ModelOf(ctx, c)
+			head, err := c.Head(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if now == nil || *now != cModel {
-				t.Fatalf("chat model after refused Model = %+v, want %+v unchanged", now, cModel)
+			if head.Desired != cDesired {
+				t.Fatalf("chat desired after refused Model = %+v, want %+v unchanged", head.Desired, cDesired)
 			}
 			if withStored {
 				stored, err := c.Stored(ctx)
@@ -100,11 +112,11 @@ func TestModelCancellingAPendingSwitchWithEmptyModelDoesNotCopyTheOtherHarnesses
 				t.Fatalf("a hold = (%v, %v), want held", held, err)
 			}
 			leaving := harness.Choice{Harness: "b", Model: "b-only-model"}
-			bNotice := chatlog.Model{Harness: "b", ID: "b-only-model", Asked: true}
+			bDesired := chatlog.Desired{Harness: "b", Model: "b-only-model"}
 			if _, err := c.Commit(ctx, chatlog.Batch{
 				AgentConfig: tc.config,
 				Leaving:     &leaving,
-				Entries:     []chatlog.Change{chatlog.Add{ID: "model/b", Data: chatlog.Notice{Event: chatlog.NoticeModel, Model: &bNotice}}},
+				Desired:     &bDesired,
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -124,13 +136,9 @@ func TestModelCancellingAPendingSwitchWithEmptyModelDoesNotCopyTheOtherHarnesses
 			if head.LeavingFor != nil {
 				t.Fatalf("head.LeavingFor = %+v, want nil after cancel", head.LeavingFor)
 			}
-			now, err := chat.ModelOf(ctx, c)
-			if err != nil {
-				t.Fatal(err)
-			}
-			want := chatlog.Model{Harness: "a", ID: tc.wantModel, Effort: "high", Asked: true}
-			if now == nil || *now != want {
-				t.Fatalf("chat model after cancel = %+v, want %+v", now, want)
+			want := chatlog.Desired{Harness: "a", Model: tc.wantModel, Effort: "high"}
+			if head.Desired != want {
+				t.Fatalf("chat desired after cancel = %+v, want %+v", head.Desired, want)
 			}
 		})
 	}
