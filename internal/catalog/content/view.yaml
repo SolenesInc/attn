@@ -5,7 +5,7 @@ groups:
     summary: "keep, change, duplicate, hide, or show a view"
     map:
       setting: views_enabled
-      lead: "When the user wants items one by one, data to explore, a dashboard, a game, or a tile to watch or try attn's own UI, show a view (`view_guide()` in `attn_record`)."
+      lead: "When the user wants items one by one, data to explore, a dashboard, a game, or a tile to watch or try attn's own UI, show a view (`view_guide()`)."
       rows:
         - {need: "Write, see or change a view", tools: [view_shot, view_export, view_edit]}
     doc: |
