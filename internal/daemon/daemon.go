@@ -493,6 +493,7 @@ func New(socketPath string) *Daemon {
 	d.home.modules.SetBuiltInGate("bots", d.botsRefusal)
 	d.home.modules.SetBuiltInGate("about", d.surfacesRefusal)
 	d.home.modules.SetBuiltInGate("pull-requests", d.surfacesRefusal)
+	d.home.modules.SetPluginModuleGate(d.surfacesRefusal)
 	d.wireGitExecution(productionGitExecutorConfig)
 	d.sessionTitleExec = d.execSessionTitle
 	d.loginEnv = newLoginEnv(&d.life, d.logf)
@@ -591,7 +592,6 @@ func (d *Daemon) Start() error {
 	d.home.Fence(d.store)
 	d.home.emptyDesktops.grace = emptyDesktopGraceFromEnv()
 	d.store.OnEmptyDesktop(d.desktopEmptied)
-	d.initBuiltInModules()
 	if startupHomeActive() {
 		d.listHomeDesktops()
 		d.sweepOrphanSurfaceTiles("")

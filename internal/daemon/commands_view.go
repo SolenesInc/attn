@@ -572,6 +572,9 @@ func (d *Daemon) runViewShow(_ context.Context, c command.Caller, a command.View
 	if err != nil {
 		return nil, err
 	}
+	if module, replaced := profiles.HomeModuleInPlaceOf(a.View); replaced && desktop.Kind == profiles.DesktopKindHome && d.homeDesktopUsesModules() {
+		return nil, command.Refuse(command.CodeBuiltIn, "Home shows the module %s in place of the view %s while modules_enabled is on", module, a.View)
+	}
 	result := protocol.ViewShowResult{View: a.View, DesktopID: desktop.ID, TileID: "tile-view-" + a.View, Added: true}
 	updated, err := d.profileStore(profile.ID).EditDesktopArrangement(desktop.ID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
 		for _, leaf := range layouttree.TileLeaves(desktop.Tree) {

@@ -6,7 +6,7 @@ groups:
     map:
       setting: surfaces_enabled
       rows:
-        - {need: "Change Home while `modules_enabled` is off, or show a tile your own Luau script draws", tools: [view_guide, view_shot]}
+        - {need: "Change a view on Home, or show a tile your own Luau script draws (needs `scripted_tiles_enabled`)", tools: [view_guide, view_shot]}
     doc: |
       A view is a markdown file, with the files it names, that attn draws in a tile. Write one only for a tile that your Luau script draws, which needs the setting `scripted_tiles_enabled`; show anything else for one task as a surface (`surface_guide`). `view_guide` says how to write a view and how to change a view on Home. A kept view is stored by attn in your profile under a name, with all its versions. Built-in views (`sessions`, `pull-requests`, and `attn`) are views too, and editing one saves an override. Only attn writes a kept view: export a copy with `view_export`, edit the copy, and save it with `view_edit`. A kept view with `:::data store=` also owns a store of items that the user edits in its tile and you manage with `view_data_list`, `view_data_add`, `view_data_set`, and `view_data_remove`. Requires the experimental setting `surfaces_enabled`.
     flags:
@@ -301,6 +301,7 @@ commands:
     receipt: [view, desktop_id, tile_id, added]
     errors:
       - {code: not_found, fix: "Name a view listed by view_list and a desktop in your profile."}
+      - {code: built_in, fix: "Change the module that Home shows with module_edit, or pass {desktop} to show the view on another desktop."}
 
   - name: view hide
     summary: take a view off Home or another desktop

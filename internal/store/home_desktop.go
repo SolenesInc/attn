@@ -93,7 +93,7 @@ func insertHomeDesktopMode(tx *sql.Tx, now, profileID string, useModules bool) e
 	if first != "" && orderKey >= first {
 		return errors.New("no order key sorts before " + first)
 	}
-	tree, err := homeTreeJSONFor(useModules)
+	tree, err := homeTreeJSON(useModules)
 	if err != nil {
 		return err
 	}
@@ -104,15 +104,8 @@ func insertHomeDesktopMode(tx *sql.Tx, now, profileID string, useModules bool) e
 	return err
 }
 
-func homeTreeJSON() (string, error) {
-	return homeTreeJSONFor(false)
-}
-
-func homeTreeJSONFor(useModules bool) (string, error) {
-	if useModules {
-		return layouttree.EncodeLayout(profiles.HomeModuleTree())
-	}
-	return layouttree.EncodeLayout(profiles.HomeTree())
+func homeTreeJSON(useModules bool) (string, error) {
+	return layouttree.EncodeLayout(profiles.HomeTree(useModules))
 }
 
 func (s *Store) HomeDesktop(profileID string) (profiles.Desktop, error) {
@@ -154,7 +147,7 @@ func (s *Store) ResetHomeDesktop(profileID string) ([]profiles.Desktop, error) {
 		return nil, profiles.Errorf(profiles.CodeInvalid, "%s", homeUnlisted)
 	}
 	if _, err := s.EditDesktopArrangement(home.ID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
-		desktop.Tree = profiles.ResetHomeTreeFor(desktop.Tree, s.homeModules.Load(), newSplitID)
+		desktop.Tree = profiles.ResetHomeTree(desktop.Tree, s.homeModules.Load(), newSplitID)
 		return desktop, nil
 	}); err != nil {
 		return nil, err

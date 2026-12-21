@@ -280,7 +280,7 @@ fn the_pull_requests_module_renders_sections_folding_and_keeps_the_views_keys_an
 }
 
 #[test]
-fn home_desktop_shows_built_in_module_tiles_while_modules_and_surfaces_are_on() {
+fn home_keeps_its_own_tiles_in_the_window_and_lets_a_docked_sessions_module_pop_out() {
     let module_tile = |id: &str, module: &str, screen: &str| {
         json!({
             "type": "tile",
@@ -297,13 +297,19 @@ fn home_desktop_shows_built_in_module_tiles_while_modules_and_surfaces_are_on() 
         tree_json: row([
             below(
                 module_tile("tile-module-about-attn", "about", "attn"),
-                module_tile("tile-module-sessions-sessions", "sessions", "sessions"),
+                json!({
+                    "type": "tile",
+                    "tile_id": "tile-view-sessions",
+                    "tile_kind": "markdown",
+                    "tile_params": json!({ "view": "sessions" }).to_string(),
+                }),
             ),
             module_tile(
                 "tile-module-pull-requests-pull-requests",
                 "pull-requests",
                 "pull-requests",
             ),
+            module_tile("tile-module-sessions-sessions", "sessions", "sessions"),
         ])
         .to_string(),
         active_pane_id: "tile-module-about-attn".into(),
@@ -325,12 +331,12 @@ fn home_desktop_shows_built_in_module_tiles_while_modules_and_surfaces_are_on() 
         ])),
         ..InitialStateMessage::new()
     });
-    let mut world = World::start_sized(daemon, (1600.0, 900.0));
+    let mut world = World::start_sized(daemon, (2400.0, 900.0));
     world.daemon.emit(pull_requests_module());
     world.settle();
     for id in [
         "tile.tile-module-about-attn",
-        "tile.tile-module-sessions-sessions",
+        "tile.tile-view-sessions",
         "tile.tile-module-pull-requests-pull-requests",
     ] {
         assert!(
@@ -342,9 +348,16 @@ fn home_desktop_shows_built_in_module_tiles_while_modules_and_surfaces_are_on() 
                 .screen()
                 .find(Target::key(format!("{id}.popout")))
                 .is_none(),
-            "built-in Home module tile {id} should not render a pop-out button"
+            "Home's own tile {id} should not render a pop-out button"
         );
     }
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.tile-module-sessions-sessions.popout"))
+            .is_some(),
+        "a Sessions module the person docked on Home should render a pop-out button"
+    );
 }
 
 #[test]

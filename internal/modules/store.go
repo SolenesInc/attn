@@ -148,17 +148,17 @@ type Check func(dir string, manifest Manifest) error
 type Store struct {
 	root          string
 	mu            sync.Mutex
-	surfaces      bool
 	pluginModules map[string]PluginModule
+	pluginGate    func() error
 	gates         map[string]func() error
 }
 
 func NewStore(root string) *Store { return &Store{root: root} }
 
-func (s *Store) SetSurfacesEnabled(on bool) {
+func (s *Store) SetPluginModuleGate(refuse func() error) {
 	s.mu.Lock()
-	s.surfaces = on
-	s.mu.Unlock()
+	defer s.mu.Unlock()
+	s.pluginGate = refuse
 }
 
 func (s *Store) SetBuiltInGate(name string, refuse func() error) {
@@ -234,7 +234,7 @@ func (s *Store) isBuiltInLocked(name string) bool {
 }
 
 func (s *Store) pluginModuleLocked(name string) (PluginModule, bool) {
-	if !s.surfaces || BuiltIn(name) {
+	if BuiltIn(name) || s.pluginGate != nil && s.pluginGate() != nil {
 		return PluginModule{}, false
 	}
 	entry, ok := s.pluginModules[name]
@@ -315,11 +315,9 @@ func (s *Store) List(profile string) ([]Module, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	names := s.builtInsLocked()
-	if s.surfaces {
-		for name := range s.pluginModules {
-			if !slices.Contains(names, name) {
-				names = append(names, name)
-			}
+	for name := range s.pluginModules {
+		if _, shown := s.pluginModuleLocked(name); shown {
+			names = append(names, name)
 		}
 	}
 	for _, dir := range []string{filepath.Join(s.root, profile), filepath.Join(s.root, profile, ".versions")} {

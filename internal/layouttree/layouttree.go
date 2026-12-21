@@ -431,6 +431,13 @@ func UpdateTileParams(node Node, tileID, tileParams string) (Node, bool) {
 	return updateTile(node, tileID, func(tile *Node) { setTileParams(tile, tileParams) })
 }
 
+func ReplaceTile(node Node, tileID string, by TileLeaf) (Node, bool) {
+	return updateTile(node, tileID, func(tile *Node) {
+		tile.TileID, tile.TileKind, tile.TileSessionID = by.TileID, by.TileKind, by.TileSessionID
+		setTileParams(tile, by.TileParams)
+	})
+}
+
 func setTileParams(tile *Node, tileParams string) {
 	tile.TileParams = strings.TrimSpace(tileParams)
 	if tile.TileParams == "" {

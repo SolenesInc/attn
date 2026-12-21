@@ -165,7 +165,7 @@ var (
 	})
 	SurfacesEnabled = feature("surfaces_enabled", "Make Home a desktop at the top of the desktops, let agents, scripts and modules' programs draw surfaces, trees of attn's own parts described as data, with attn surface or as a module's screen, and draw a markdown file written in the view language part by part: true or false. A module's surfaces also need modules_enabled. Experimental and in progress; off by default.", Info{
 		Name:    "Surfaces",
-		Summary: "Make Home a desktop of tiles, and let agents and scripts show surfaces, such as forms, tables, steps and boards, drawn from attn's own parts in a tile. Also draws view files opened with attn open. With Modules on, Home shows module screens and modules draw surfaces too, as the Kanban module draws its board. In progress: the desktop app draws surfaces; the phone does not yet.",
+		Summary: "Make Home a desktop of tiles, and let agents and scripts show surfaces, such as forms, tables, steps and boards, drawn from attn's own parts in a tile. Also draws view files opened with attn open. With Modules on, modules draw Home's attn and Pull requests tiles, and surfaces too, as the Kanban module draws its board. In progress: the desktop app draws surfaces; the phone does not yet.",
 		Group:   Interface,
 		Applies: Now,
 		Stage:   Experimental,

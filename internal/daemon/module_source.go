@@ -392,10 +392,6 @@ func (d *Daemon) sendModuleSources(client *wsClient) {
 	}
 }
 
-func (d *Daemon) initBuiltInModules() {
-	d.home.modules.SetSurfacesEnabled(d.on(setting.SurfacesEnabled))
-}
-
 func (d *Daemon) builtInModuleChanged(name string) {
 	if !d.on(setting.ModulesEnabled) {
 		return

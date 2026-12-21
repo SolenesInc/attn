@@ -238,7 +238,7 @@ func copySchemaImage(dst *sql.DB, image []byte) error {
 }
 
 func copySchemaImageWithIdentity(dst *sql.DB, image []byte, machineID, machineName string) error {
-	homeTree, err := homeTreeJSON()
+	homeTree, err := homeTreeJSON(false)
 	if err != nil {
 		return err
 	}

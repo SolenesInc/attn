@@ -180,7 +180,6 @@ func (d *Daemon) applySettingChange(key, value string, committed bool) {
 	}
 	if key == setting.SurfacesEnabled.Key {
 		on := setting.ParseBool(value)
-		d.home.modules.SetSurfacesEnabled(on)
 		d.syncSurfaceModules(on)
 		d.restartSurfacePrograms()
 		d.surfacesSettingChanged(on)

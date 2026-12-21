@@ -5,8 +5,8 @@ Experimental: turn on **Surfaces** in **Settings → Experimental**, or run
 
 A view is a screen an agent makes for you without writing any code. The agent
 writes a short markdown file, and Attn draws it in a tile: lists, questions,
-clips, charts, and buttons, all usable by keyboard. While **Modules** is off,
-your Home desktop is made of views too, and any agent can change them for you.
+clips, charts, and buttons, all usable by keyboard. Your Home desktop shows views
+too, and any agent can change them for you.
 
 ## A view for one task
 
@@ -114,11 +114,11 @@ in a minimized window, the agent sees nothing and asks you to show it.
 
 ## Views on Home
 
-With **Surfaces** on, Home is a desktop like any other. While **Modules** is off,
-each built-in tile on Home shows one of Attn's three built-in views: **attn**
-(the brand and what's new), **Sessions**, and **Pull requests**. While
-**Modules** is on, Home shows the same three screens drawn by modules, and
-changing a built-in view does not change them.
+With **Surfaces** on, Home is a desktop like any other. Each built-in tile on
+Home shows one of Attn's three built-in views: **attn** (the brand and what's
+new), **Sessions**, and **Pull requests**. While **Modules** is on, modules draw
+the attn and Pull requests tiles instead, and changing those two views does not
+change Home. Sessions stays a view.
 [Desktops](desktops.md#the-home-desktop) says how Home moves, what its keys are,
 and how to put it back to its default.
 
@@ -129,9 +129,8 @@ another desktop.
 ## Changing Home
 
 There is no button to change a view. Say what you want to any agent, such as
-"add the branch under each session's name". While **Modules** is off, this
-includes what Home shows, such as "show only the sessions that need me on Home"
-or "hide Pull requests". The agent knows where to start.
+"add the branch under each session's name" or "show only the sessions that need
+me on Home". The agent knows where to start.
 
 - **Change a view.** The agent copies the view, changes the copy, and tries it
   beside itself. Then it saves the copy as the view's next version, and every

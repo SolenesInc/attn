@@ -45,7 +45,7 @@ When the user sends, attn writes the answers to `<view>.responses.json` beside t
 
 ## Views on Home
 
-Home's tiles are views while the setting `modules_enabled` is off; with it on, Home shows module screens, which you change with `attn module edit` (`attn module guide`). attn ships three built-in views: `attn` (brand and what's new), `sessions`, and `pull-requests`. A kept view is stored by attn in the profile under a name, with all its versions. Only attn writes a built-in or kept view. When the user asks you to change a view on Home, edit a copy and hand it back:
+attn ships three built-in views: `attn` (brand and what's new), `sessions`, and `pull-requests`. Home shows all three while the setting `modules_enabled` is off. While it is on, Home still shows the view `sessions`, and draws attn and Pull requests from the modules `about` and `pull-requests`, which you change with `attn module edit` (`attn module guide`). A kept view is stored by attn in the profile under a name, with all its versions. Only attn writes a built-in or kept view. When the user asks you to change a view on Home, edit a copy and hand it back:
 
 1. Run `attn view export <view>` to get a copy of its latest version. Keep the export stamp on the view file's first line.
 2. Edit the copy. Run `attn open <file.md>` to show it beside your session, and check it as the start of this guide says.
