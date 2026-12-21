@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Second daemon waits on a live daemon's PID lock",
+  "at": "2026-12-21T23:16:30.529Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50903177646",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "578bcdac8796985a5dbe636ade85d2d16758cf3f"
+}
