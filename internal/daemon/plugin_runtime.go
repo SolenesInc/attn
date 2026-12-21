@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -35,7 +34,7 @@ func (d *Daemon) ensurePluginSupervisor() *pluginSupervisor {
 	if d.pluginSupervisor == nil {
 		d.pluginSupervisor = newPluginSupervisor(
 			execPluginProcessLauncher{registryDir: plugins.RuntimeRegistryDir(filepath.Dir(d.socketPath))},
-			nil,
+			superviseClock{d.clock},
 			func(manifest pluginManifest, generation uint64) []string {
 				overrides := []string{
 					"ATTN_SOCKET_PATH=" + d.socketPath,
@@ -160,8 +159,6 @@ func (d *Daemon) startInstalledPlugin(manifest pluginManifest) error {
 	return d.ensurePluginSupervisor().Ensure(manifest)
 }
 
-const pluginRestartConnectDeadline = 15 * time.Second
-
 func (d *Daemon) restartInstalledPlugin(manifest pluginManifest) error {
 	d.armPluginDriverSilenceWatch(manifest.Name)
 	d.disconnectPlugin(manifest.Name, fmt.Errorf("plugin %q is restarting", manifest.Name))
@@ -170,9 +167,7 @@ func (d *Daemon) restartInstalledPlugin(manifest pluginManifest) error {
 	if err != nil {
 		return fmt.Errorf("restart plugin: %w", err)
 	}
-	ctx, cancel := context.WithTimeoutCause(d.life.Context(), pluginRestartConnectDeadline, fmt.Errorf("no connection within %s", pluginRestartConnectDeadline))
-	defer cancel()
-	if err := supervisor.AwaitConnected(ctx, manifest.Name, generation); err != nil {
+	if err := supervisor.AwaitConnected(d.life.Context(), manifest.Name, generation); err != nil {
 		return fmt.Errorf("plugin %w", err)
 	}
 	return nil

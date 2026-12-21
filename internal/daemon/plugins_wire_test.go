@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
+	"github.com/victorarias/attn/internal/supervise"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -96,6 +99,102 @@ func TestAPluginThatNeverStaysUpIsParkedWithACriticalNotificationThatSurvivesARe
 			t.Errorf("after a restart the plugin notifications are %+v, want one critical note naming looper and its last exit", notes)
 		}
 	})
+}
+
+func TestAReplacementPluginHasUntilTheStartDeadlineToConnect(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	replacement := pluginsReplacing(t, w, app)
+
+	generation := replacement.awaitStart()
+	w.advance(supervise.StartDeadline - time.Second)
+	connectPluginWith(t, w, "provider", pluginHelloParams("provider", pluginWireAPIVersion, generation))
+
+	if result := replacement.result(); !result.Success {
+		t.Fatalf("replacing a plugin with one that connected 1s before the start deadline answered %q, want success", protocol.Deref(result.Error))
+	}
+	pluginsListed(app, "provider 0.2.0 connected", func(plugins []protocol.PluginInfo) bool {
+		p, ok := pluginsNamed(plugins, "provider")
+		return ok && p.Version == "0.2.0" && p.Connected
+	})
+}
+
+func TestAReplacementPluginThatNeverConnectsIsTakenBackAtTheStartDeadline(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	replacement := pluginsReplacing(t, w, app)
+
+	replacement.awaitStart()
+	w.advance(supervise.StartDeadline)
+	restored := replacement.awaitStart()
+	connectPluginWith(t, w, "provider", pluginHelloParams("provider", pluginWireAPIVersion, restored))
+
+	result := replacement.result()
+	reason := protocol.Deref(result.Error)
+	if result.Success || !strings.Contains(reason, "stopped after 1m0s without a connection") || !strings.HasSuffix(reason, "; restored the previous copy") {
+		t.Fatalf("replacing a plugin with one that never connects answered success=%t %q, want a refusal that names the missing connection and the restored copy", result.Success, reason)
+	}
+	pluginsListed(app, "provider 0.1.0 connected", func(plugins []protocol.PluginInfo) bool {
+		p, ok := pluginsNamed(plugins, "provider")
+		return ok && p.Version == "0.1.0" && p.Connected
+	})
+}
+
+type pluginReplacement struct {
+	t       *testing.T
+	w       *world
+	starts  string
+	armings uint64
+	answers chan protocol.PluginActionResultMessage
+}
+
+// pluginsReplacing installs provider 0.1.0 and asks the daemon to replace it with 0.2.0. Both copies report the
+// generation attn started them as, and connect only when the test does it for them.
+func pluginsReplacing(t *testing.T, w *world, app *testworld.Peer) *pluginReplacement {
+	t.Helper()
+	starts := filepath.Join(t.TempDir(), "starts")
+	if err := syscall.Mkfifo(starts, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\necho \"$ATTN_PLUGIN_GENERATION\" >'" + starts + "'\nexec sleep 3600\n"
+	r := &pluginReplacement{t: t, w: w, starts: starts, armings: w.clock.Armings(), answers: make(chan protocol.PluginActionResultMessage, 1)}
+	pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: pluginsCheckout(t, w.Path("checkouts", "old"), "provider", "0.1.0", script)}, "install", "provider")
+	r.awaitStart()
+	replacement := pluginsCheckout(t, w.Path("checkouts", "new"), "provider", "0.2.0", script)
+	installer := w.App()
+	go func() {
+		r.answers <- pluginsRequest(installer, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: replacement}, "install")
+	}()
+	return r
+}
+
+// awaitStart waits until the next copy runs and its start deadline is armed, and returns its generation.
+func (r *pluginReplacement) awaitStart() uint64 {
+	r.t.Helper()
+	start := pluginsHolding(r.t, r.starts)
+	line, err := io.ReadAll(start)
+	_ = start.Close()
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	generation, err := strconv.ParseUint(strings.TrimSpace(string(line)), 10, 64)
+	if err != nil {
+		r.t.Fatalf("the plugin reported generation %q: %v", line, err)
+	}
+	r.w.awaitArmedSince(stepclock.Name(supervise.TimerStartDeadline), r.armings)
+	r.armings = r.w.clock.Armings()
+	return generation
+}
+
+func (r *pluginReplacement) result() protocol.PluginActionResultMessage {
+	r.t.Helper()
+	select {
+	case result := <-r.answers:
+		return result
+	case <-time.After(fakeagent.HangGuard):
+		r.t.Fatalf("the daemon did not answer the replacement within %s", fakeagent.HangGuard)
+		return protocol.PluginActionResultMessage{}
+	}
 }
 
 func TestInstallingAndRemovingAPluginFromGit(t *testing.T) {

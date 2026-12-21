@@ -40,7 +40,7 @@ var RestartBackoff = []time.Duration{
 	30 * time.Second,
 }
 
-// Plugin starts take 20–30 ms on an idle machine. On a loaded desktop, four starts in a row passed 5 s and were killed before they connected.
+// Plugin starts take 20–30 ms on an idle machine. On a loaded desktop, four starts in a row passed 5 s and were killed before they connected. In a landing gate, a start took 25 s (2026-12-21).
 const StartDeadline = 60 * time.Second
 
 const DisconnectGrace = 5 * time.Second
@@ -157,6 +157,7 @@ type child struct {
 	nextRestartAt  time.Time
 	parkedAt       time.Time
 	lastExit       *Exit
+	overdue        string
 
 	exited          chan struct{}
 	restartTimer    Timer
@@ -513,6 +514,7 @@ func (s *Supervisor) spawnLocked(c *child) error {
 		return err
 	}
 	c.process = process
+	c.overdue = ""
 	c.startedAt = s.clock.Now()
 	name := c.name
 	stopTimer(&c.disconnectTimer)
@@ -572,6 +574,9 @@ func (s *Supervisor) processExited(name string, generation uint64, process Proce
 	stopTimer(&c.disconnectTimer)
 	stopTimer(&c.stabilityTimer)
 	exit.At = s.clock.Now()
+	if c.overdue != "" {
+		exit.Error = c.overdue
+	}
 	c.lastExit = &exit
 	if c.desired == DesiredRunning && !s.shutdown {
 		s.scheduleRestartLocked(c)
@@ -650,6 +655,7 @@ func (s *Supervisor) connectionOverdue(name string, generation uint64, process P
 		return
 	}
 	c.disconnectTimer = nil
+	c.overdue = fmt.Sprintf("stopped after %s without a connection", waited)
 	s.mu.Unlock()
 	s.logf("supervise: %q generation %d went %s without a connection; stopping it", name, generation, waited)
 	_ = process.Kill()

@@ -79,11 +79,11 @@ type everyProgram struct {
 	lastExit *supervise.Exit
 }
 
-type programClock struct{ clock *stepclock.Clock }
+type superviseClock struct{ clock *stepclock.Clock }
 
-func (c programClock) Now() time.Time { return c.clock.Now() }
+func (c superviseClock) Now() time.Time { return c.clock.Now() }
 
-func (c programClock) AfterFunc(kind supervise.TimerKind, delay time.Duration, fn func()) supervise.Timer {
+func (c superviseClock) AfterFunc(kind supervise.TimerKind, delay time.Duration, fn func()) supervise.Timer {
 	return c.clock.AfterFunc(stepclock.Name(kind), delay, fn)
 }
 
@@ -97,7 +97,7 @@ func (d *Daemon) modulePrograms() *modulePrograms {
 			runs:      map[runKey]*commandRun{},
 		}
 		d.home.programs.sup = supervise.New(supervise.Options{
-			Clock:            programClock{d.clock},
+			Clock:            superviseClock{d.clock},
 			OnGiveUp:         d.notifyProgramParked,
 			Logf:             d.logf,
 			ConnectedOnStart: true,

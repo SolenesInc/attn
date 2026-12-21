@@ -259,11 +259,10 @@ or Enable on each installed plugin.
 
 When a command replaces a running plugin, it answers once the new plugin has
 connected; a first install answers once the plugin is installed and started. A
-replacement or update that exits or does not connect within 15 seconds is taken
-back: Attn restores the previous copy, restarts it, and the command fails with
-the reason. A reload has no previous copy to restore, so it fails. Attn keeps
-the reloaded plugin running, and restarts it if it exits or has still not
-connected 60 seconds after it started.
+replacement or update that exits or has not connected 60 seconds after it
+started is taken back: Attn restores the previous copy, restarts it, and the
+command fails with the reason. A reload has no previous copy to restore, so it
+fails, and Attn restarts the reloaded plugin as it does after a crash.
 
 The restart reaches only the plugin's own process. Code the harness loaded from
 the plugin's folder, such as an extension a TUI agent runs in its own process,
