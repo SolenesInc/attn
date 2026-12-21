@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestAnIdleCompactionPutsTheAgentBackAsItWasAndOpensNoTurn flakes under -race after its move to program mode: 7/80 head, 0/80 parent; w.bubbleClaude is racy (idle_compaction_wire_test.go:37)",
+  "at": "2026-12-21T01:01:52.449Z",
+  "detail": "# TestAnIdleCompactionPutsTheAgentBackAsItWasAndOpensNoTurn flakes in program mode\n\nCommit 9f616207e26d0dd3e2aff51b1b156d3fcb9840e8 (Run fifteen more fake-terminal Wire tests as a program; seed s-6keh91), internal/daemon/idle_compaction_wire_test.go:37-99 and internal/daemon/bubble_agents_wire_test.go:65-113 (w.bubbleClaude). Found by unit AB of Review main pass 178 (seed s-8tdzyz), confirmed by a fresh verifier.\n\nUnder -race at f43d21ef3: 7/80 in review (3x \"working (bracket_open)\", 2x \"working (program_working)\", 2x \"booted launching, want idle\"), 3/20 in the verifier; paired 9f616207e~1: 80/80 and 20/20 pass. In program mode term.Heartbeat, term.ProgramStatus and go agent.take arrive asynchronously at the child daemon; w.settle() and w.advance(...) do not wait for them. w.bubbleClaude stays racy for other program-mode tests too.\n\nFix: replace the bare w.settle() / w.advance(0) barriers after fake-PTY events in w.bubbleClaude and in TestAnIdleCompactionPutsTheAgentBackAsItWasAndOpensNoTurn (and its compact helper) with explicit awaits on the daemon state transitions; no sleep, retry or widened assertion. Prove: paired -race -count=20 x 4 copies, head 0/80. Consider whether the missing generic barrier (daemon applied the fake PTY host's last event) belongs in world_test.go settle so the other converted fake-terminal tests are covered: c6f1d7a, dcfc8c5 and these two are the same family.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/idle_compaction_wire_test.go",
+    "line": 37
+  },
+  "culprit": "9f616207e26d0dd3e2aff51b1b156d3fcb9840e8"
+}
