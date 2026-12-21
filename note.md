@@ -1,0 +1,12 @@
+- Goal: Slice 2 of Architectural Proposal 01 (Split Home & Machine Storage + Lifecycle) — keep each machine's `machine_id` immutable across pairing, enrollment, leave, and home move, retiring `AdoptMachineID` and its 12-table rewrite choreography.
+- Design:
+  - `Store.machineID` is an immutable `string` loaded once at startup (`internal/store/store.go`); deleted `internal/store/machine_adoption.go` and `machine_adoption_test.go`.
+  - When a home pairs an unpaired outpost for the first time (`internal/daemon/outposts.go`, `internal/store/machines.go`), `PinOutpost` atomically promotes the placeholder `machines.id` to the outpost's immutable `peerMachineID` (updating `outpost_outbox.host` and `sessions.launch_intent`), rekeys runtime dialer/push tracking (`rekeyOutpostRuntime`), and immediately moves SSH outposts onto the permanent `ControlPath(instance, targetID)` master without re-probing.
+  - Removed `PeerMachineID` / `Recognized.MachineID` from `internal/bridge` and `internal/enrollment`; `Admit` stamps the outpost's own immutable `machine_id` in `enrollment.json` (preserving legacy pre-home-ID outposts awaiting home ID adoption).
+  - Added one-time migration `1797820455296654_align_outpost_self_machine_id_from_copied_sessions.go` so pre-machine-IDs (`v0.15.0`) outposts upgrading straight to this build align their self `machine_id` with their existing copied sessions' `host` without runtime rewriting.
+- Verification:
+  - `make lint-go` (staticcheck, lifetimelint, daemonlint, remotepathlint, buslint, testlint, harnesslint), `make check-migrations`, `make check-schema`, `go vet ./internal/... ./cmd/...`.
+  - `go test -race ./internal/bridge ./internal/enrollment ./internal/store` (full packages).
+  - Targeted `-race` daemon and stack tests via `./scripts/test-go.sh --packages` covering SSH & reverse outposts, pairing/restart/refusal/release/re-enrollment keeping immutable `machine_id`, install-over-older-build (`-count=3`), repair, ask-held shells, home-ID legacy upgrade, and home move.
+- Risk / caveats:
+  - Unpaired outpost rows use a temporary placeholder ID only until first pin promotes the row to the outpost's immutable `machine_id`.
