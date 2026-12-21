@@ -77,7 +77,7 @@ export const run = (command: string, args: string[], env: NodeJS.ProcessEnv, opt
   spawnSync(command, args, { env, input: opts.stdin ?? "", cwd: opts.cwd, encoding: "utf8", timeout: opts.timeoutMs ?? 120_000, maxBuffer: 64 << 20 })
 
 const CATALOG = join(import.meta.dir, "../../../internal/catalog/content")
-const TOOL_NAME = /^mcp__attn\w*?__(\w+)$/
+const TOOL_NAME = /^(?:mcp__attn\w*?__|attn_)(\w+)$/
 /** A tool called in a code-mode script, as tools.mcp__attn__seed_note(…) or tools["mcp__attn__seed_note"](…). */
 const TOOL_IN_SCRIPT = /mcp__attn\w*?__(\w+)["'\x60]?\]?\s*\(/g
 const SHELL_TOOLS = new Set(["Bash", "bash", "shell", "local_shell", "exec_command", "unified_exec"])
@@ -499,6 +499,19 @@ export function codexRequests(record: any[], from: number) {
       .filter((l) => l.type === "token_usage_record" && threads.has(l.payload.thread_id) && Date.parse(l.timestamp) >= from)
       .map(({ payload }) => ({ id: payload.response_id, tokens: payload.usage.input_tokens })),
   )
+}
+
+/** Each OpenCode assistant message in `session_message` is one API request, with `tokens` once completed. */
+export const opencodeRequests = (record: any[], from: number) =>
+  requestsOf(
+    record
+      .filter((r) => r.time_created >= from && r.tokens)
+      .map((r) => ({ id: r.id, tokens: (r.tokens.input ?? 0) + (r.tokens.cache?.read ?? 0) + (r.tokens.cache?.write ?? 0) })),
+  )
+
+export const opencodeThinking = (record: any[], from: number): number | undefined => {
+  const rows = record.filter((r) => r.time_created >= from && r.tokens)
+  return rows.length === 0 ? undefined : rows.reduce((a, r) => a + (r.tokens.reasoning ?? 0), 0)
 }
 
 /** Tool calls and refusals count the daemon's log, where a script's loop counts each call; on an outpost, whose log is

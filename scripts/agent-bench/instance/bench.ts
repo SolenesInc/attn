@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite"
 import { spawn, spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { appendFileSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
@@ -8,7 +9,7 @@ import { ASK_TASKS, OUTPOST_ASK_TASKS } from "./asks.ts"
 import { GRID_PROBES, PROBES } from "./probes.ts"
 import { HARDER_TASKS, SCRIPT_TASKS, UNGROUPED_TASKS, TASKS } from "./tasks.ts"
 import { BRIEFS, JUDGE_LIMITS, noViewTable, noViewTasks, rejudge, RUBRIC_VERSION, JUDGE_MODEL, type Judge, type Unasked, viewTables, viewTasks, type ViewScore } from "./views.ts"
-import { attnCalls, blockedRuns, type Call, type Check, claudeLatch, claudeNotSent, claudeRequests, claudeThinking, cliRuns, codexRequests, codexRuns, isCommand, metrics, type Metrics, type Records, type Requests, retryWaitMs, run, shellRuns, takesProfile, type Task, toolOutcomes, unrecorded, type World } from "./world.ts"
+import { attnCalls, blockedRuns, type Call, type Check, claudeLatch, claudeNotSent, claudeRequests, claudeThinking, cliRuns, codexRequests, codexRuns, isCommand, metrics, type Metrics, opencodeRequests, opencodeThinking, type Records, type Requests, retryWaitMs, run, shellRuns, takesProfile, type Task, toolOutcomes, unrecorded, type World } from "./world.ts"
 
 const repository = resolve(import.meta.dir, "../../..")
 /** Tripwires. The prototype's runs took 13 to 38 s and C16's under a minute; a run that reaches these is stuck. */
@@ -34,7 +35,7 @@ const grid = flag("grid")
 const product = resolve(arg("product") ?? repository)
 const builtAttn = resolve(arg("attn") ?? join(product, "attn"))
 if (!existsSync(builtAttn)) throw new Error(`${builtAttn} does not exist: run make build, or pass --attn <binary>`)
-const withoutAttnEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(ATTN_|CLAUDE|CODEX_)/.test(key)))
+const withoutAttnEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(ATTN_|CLAUDE|CODEX_|OPENCODE_(SESSION_ID|DB|SERVER_PASSWORD|CONFIG_CONTENT)$)/.test(key)))
 
 function newInstance(requested: string | undefined) {
   const usage = "pass --instance <name>: a new instance this run creates, changes and cleans"
@@ -92,12 +93,13 @@ const runsOf = (task: Task) => Number(arg("runs") ?? ((grid && !PROBES.includes(
 const tasks = taskIds.map((id) => ALL.find((t) => t.id === id) ?? (() => { throw new Error(`no task ${id}; tasks: ${ALL.map((t) => t.id).join(", ")}`) })())
 
 /** A harness as a cell names it: the agent attn launches, whether Claude Code's code mode is on, and the model. */
-type Harness = { name: string; agent: "claude" | "codex"; codeMode: boolean; model: string; effort: string }
+type Harness = { name: string; agent: "claude" | "codex" | "opencode"; codeMode: boolean; model: string; effort: string }
 const harnesses: Harness[] = list(arg("harness"), "claude,codex").map((spec) => {
   const [name, pin = ""] = spec.split("@") as [string, string?]
   const [model = "", effort = ""] = pin.split(":")
   const agent = name === "claude-code-mode" ? "claude" : name
-  if (agent !== "claude" && agent !== "codex") throw new Error(`no harness ${name}: claude, claude-code-mode or codex, each with an optional @model or @model:effort`)
+  if (agent !== "claude" && agent !== "codex" && agent !== "opencode")
+    throw new Error(`no harness ${name}: claude, claude-code-mode, codex or opencode, each with an optional @model or @model:effort`)
   return { name: spec, agent, codeMode: name === "claude-code-mode", model, effort }
 })
 const outposts = list(arg("outpost"), "").map((spec) => {
@@ -151,8 +153,11 @@ if (needsApp) App.build({ repository: product, instance, binaries, env: withoutA
 copyFileSync(builtAttn, attnBinary, constants.COPYFILE_FICLONE)
 copyFileSync(join(dirname(builtAttn), "attnd"), join(binaries, "attnd"), constants.COPYFILE_FICLONE)
 /** The daemon runs every terminal in the shared PTY host it finds beside itself. */
-const ptyHost = join(product, "pty-host/target/release/attn-pty-host")
-if (!existsSync(ptyHost)) throw new Error(`${ptyHost} does not exist: run make build-pty-host`)
+const ptyHostCandidate = join(product, "pty-host/target/release/attn-pty-host")
+const ptyHost = existsSync(ptyHostCandidate)
+  ? ptyHostCandidate
+  : run("bash", [join(product, "scripts/lib/rust-build-store.sh"), "provide", "attn-pty-host"], withoutAttnEnv()).stdout.trim()
+if (!ptyHost || !existsSync(ptyHost)) throw new Error(`${ptyHostCandidate} does not exist: run make build-pty-host`)
 copyFileSync(ptyHost, join(binaries, "attn-pty-host"), constants.COPYFILE_FICLONE)
 writeFileSync(cliLog, "")
 if (spawnSync("mkfifo", [recorder]).status !== 0) throw new Error(`mkfifo ${recorder} failed`)
@@ -167,7 +172,7 @@ id=\${SRANDOM:?}.$SRANDOM
 argv=$([ $# -eq 0 ] || printf '%s\\0' "$@" | base64 | tr -d '\\n')
 note() { { printf '%s\\n' "$*" 1<>'${recorder}'; } 2>/dev/null; }
 for ((i = 0; i < \${#argv}; i += 3000)); do note arg "$id" "\${argv:i:3000}"; done
-note start "$id" "$EPOCHREALTIME" "\${ATTN_TERMINAL_ID:--}" "\${CODEX_THREAD_ID:--}"
+note start "$id" "$EPOCHREALTIME" "\${ATTN_TERMINAL_ID:--}" "\${CODEX_THREAD_ID:-\${OPENCODE_SESSION_ID:--}}"
 exec 3>&1 4>&2
 blocked=$(
   '${attnBinary}' "$@" 2>&1 >&3 3>&- 4>&- | while IFS= read -r line || [ -n "$line" ]; do
@@ -350,7 +355,7 @@ const transcript = (session: string): any[] =>
     .filter((line) => line.startsWith("{"))
     .map((line) => JSON.parse(line))
 
-const isAnswer = (e: any) => e.role === "assistant" || e.kind === "tool_call"
+const isAnswer = (e: any) => e.role === "assistant" || e.kind === "tool_call" || e.kind === "error"
 const atRest = ["idle", "waiting_input", "pending_approval"]
 
 /** Waits until the session is at rest and its transcript holds an answer after the first `before` events, or it closed
@@ -435,9 +440,24 @@ const since = (now: Usage, before: Usage): Usage => ({
 
 const onPlace = (place: Place, command: string) => (place.ssh ? run("ssh", [place.ssh, command], process.env) : run("bash", ["-c", command], daemonEnv)).stdout
 
-/** What the harness recorded of the conversations in a run's folder: Claude Code in its conversation files, and Codex in
- * its rollouts, here their tools and usage only. */
-function harnessRecord(cell: Cell, directory: string, startedAt: number): any[] {
+/** What the harness recorded of the conversations in a run's folder: Claude Code in its conversation files, Codex in
+ * its rollouts, and OpenCode in its per-profile SQLite database. */
+function harnessRecord(cell: Cell, directory: string, startedAt: number, profile: string, conversation: string): any[] {
+  if (cell.harness.agent === "opencode") {
+    if (cell.place.ssh || !conversation) return []
+    const key = createHash("sha256").update(profile).digest("hex").slice(0, 8)
+    const dbPath = join(dataDir, "opencode", key, "opencode.db")
+    if (!existsSync(dbPath)) return []
+    const db = new Database(dbPath, { readonly: true })
+    try {
+      return db
+        .query("SELECT id, time_created, data FROM session_message WHERE session_id = ? AND type = 'assistant' ORDER BY seq ASC")
+        .all(conversation)
+        .map((row: any) => ({ id: String(row.id), time_created: Number(row.time_created), tokens: JSON.parse(String(row.data)).tokens }))
+    } finally {
+      db.close()
+    }
+  }
   const newer = `-newermt @${Math.floor(startedAt / 1000) - 1}`
   if (cell.harness.agent === "codex") {
     const home = cell.place.ssh ? `${outpostToolHome ?? "~"}/.codex` : codexHome
@@ -449,9 +469,13 @@ function harnessRecord(cell: Cell, directory: string, startedAt: number): any[] 
   return onPlace(cell.place, `find ${home}/projects/${folder} -maxdepth 1 -name '*.jsonl' ${newer} -print0 2>/dev/null | xargs -0 -r cat`).split("\n").filter((line) => line.startsWith("{")).map((line) => JSON.parse(line))
 }
 
-/** Whether the conversation started with attn's tools, as Claude Code's `mcp_instructions_delta` or `deferred_tools_delta`
- * or Codex's `additional_tools` shows. */
-function toolsHeld(cell: Cell, record: any[]): "on" | "off" | "unknown" {
+/** Whether the conversation started with attn's tools, as Claude Code's `mcp_instructions_delta` or `deferred_tools_delta`,
+ * Codex's `additional_tools`, or the daemon's MCP `tools/list` log for OpenCode's profile server shows. */
+function toolsHeld(cell: Cell, record: any[], profile: string, daemonLog: string): "on" | "off" | "unknown" {
+  if (cell.harness.agent === "opencode") {
+    if (cell.place.ssh) return "unknown"
+    return daemonLog.includes(`agent tools: tools/list for OpenCode server of profile ${profile}`) ? "on" : "unknown"
+  }
   if (cell.harness.agent === "codex") {
     const loaded = record.filter((l) => l.payload?.type === "additional_tools")
     const deferred = record.filter((l) => l.type === "world_state" && l.payload?.state?.tools)
@@ -543,6 +567,8 @@ function homeExports() {
 }
 function writeHomeWrappers() {
   const found = (name: string) => spawnSync("bash", ["-c", `command -v ${name}`], { encoding: "utf8" }).stdout.trim()
+  if (cells.some((c) => !c.place.ssh && c.harness.agent === "opencode") && !found("opencode"))
+    throw new Error("opencode not found on PATH")
   writeFileSync(plainCodex, plainCodexScript({ name: "home" }, found("codex")), { mode: 0o755 })
   writeFileSync(plainClaude, claudeScript(found("claude"), homeExports(), { env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" }, hooks: BENCH_HOOKS }), { mode: 0o755 })
   writeFileSync(homeClaude, claudeScript(found("claude"), homeExports(), { hooks: BENCH_HOOKS }), { mode: 0o755 })
@@ -566,13 +592,15 @@ function useOutpostToolHome(o: { name: string; ssh: string }, home: string) {
 }
 
 const pinned = (harness: Harness) => harness.model.split("/").at(-1)!
+const matchesPinned = (harness: Harness, reported: string) =>
+  harness.model.includes("/") && reported.includes("/") ? reported === harness.model : reported.split("/").at(-1)! === pinned(harness)
 
 /** Why a run measures something other than its cell, if it does. */
 function faultOf(cell: Cell, held: string, used: Usage, events: any[]): string {
   if (cell.harness.agent === "claude" && !cell.harness.codeMode && events.some((e) => e.tool_name === "REPL")) return "Claude Code ran in code mode"
   if (held === "off") return "the session launched without attn's tools"
-  const other = used.models.filter((m) => m !== pinned(cell.harness))
-  if (cell.harness.model && (used.models.length === 0 || other.length > 0)) return `pinned ${pinned(cell.harness)}, but attn reports ${used.models.join(", ") || "no model"}`
+  const other = used.models.filter((m) => !matchesPinned(cell.harness, m))
+  if (cell.harness.model && (used.models.length === 0 || other.length > 0)) return `pinned ${cell.harness.model}, but attn reports ${used.models.join(", ") || "no model"}`
   return ""
 }
 
@@ -600,6 +628,7 @@ const stoppedView = (v: Check, stopped: string): Check => ({ pass: false, why: s
 /** Points new sessions of `cell`'s harness at its model, effort and executable. */
 function harnessSettings(cell: Cell) {
   current = cell
+  if (cell.harness.agent === "opencode") setting("opencode_terminal_enabled", "true")
   setting(`default_terminal_model_${cell.harness.agent}`, cell.harness.model)
   setting(`default_terminal_effort_${cell.harness.agent}`, cell.harness.effort)
   if (cell.harness.agent === "claude") setting("claude_terminal_executable", standIn ? MOCK_AGENT : cell.harness.codeMode ? homeClaude : plainClaude)
@@ -703,7 +732,7 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
       session = json(attnRaw(["crew", "start", "chief", "--agent", cell.harness.agent, "--profile", profile, "--json"])).session_id
     } else {
       session = crypto.randomUUID()
-      const spawned = ["add-session", "--cwd", dir, "--agent", cell.harness.agent, "--profile", profile, "--label", label, "--id", session, ...(remote ? ["--host", cell.place.name] : []), ...(task.app ? ["--place"] : [])]
+      const spawned = ["add-session", "--cwd", dir, "--agent", cell.harness.agent, "--profile", profile, "--label", label, "--id", session, ...(cell.harness.agent === "opencode" ? ["--yolo"] : []), ...(remote ? ["--host", cell.place.name] : []), ...(task.app ? ["--place"] : [])]
       if (remote) await afterFirstSync(() => wsctl(spawned))
       else wsctl(spawned)
     }
@@ -776,21 +805,37 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
     const verdict: Check = !stopped ? await judged(task, w, calls, ended) : task.app ? stoppedView(await judged(task, w, calls, ended), stopped) : { pass: false, why: stopped }
     const voided = task.limits ? voidOf(events) : undefined
     const used = since(await steadyUsage(session), baseline)
-    const record = harnessRecord(cell, directory, started)
-    const held = toolsHeld(cell, record)
-    const requests = (cell.harness.agent === "codex" ? codexRequests : claudeRequests)(record, before > 0 ? turn.at : 0)
-    const latched = cell.harness.agent === "codex" ? {} : { latch: claudeLatch(record), thinking: claudeThinking(record, before > 0 ? turn.at : 0) }
-    const notSent = cell.harness.agent === "codex" ? 0 : claudeNotSent(record, before > 0 ? turn.at : 0)
+    const daemonLog = remote ? "" : readFileSync(join(dataDir, "daemon.log"), "utf8")
+    const record = harnessRecord(cell, directory, started, profile, conversation)
+    const held = toolsHeld(cell, record, profile, daemonLog)
+    const from = before > 0 ? turn.at : 0
+    const requests =
+      cell.harness.agent === "codex"
+        ? codexRequests(record, from)
+        : cell.harness.agent === "opencode"
+          ? opencodeRequests(record, from)
+          : claudeRequests(record, from)
+    const ocThinking = cell.harness.agent === "opencode" ? opencodeThinking(record, from) : undefined
+    const latched =
+      cell.harness.agent === "claude"
+        ? { latch: claudeLatch(record), thinking: claudeThinking(record, from) }
+        : ocThinking !== undefined
+          ? { thinking: ocThinking }
+          : {}
+    const notSent = cell.harness.agent === "claude" ? claudeNotSent(record, from) : 0
     const codex = cell.harness.agent === "codex" && !remote
     const retryMs = codex ? Math.min(codexRetryWaitMs(conversation, turn.at), turn.turnMs) : 0
     const missed = records ? unrecorded(codex ? codexRuns(codexRollout(conversation), turn.at) : shellRuns(events), records) : []
+    const turnError = !events.some((e) => e.role === "assistant" || e.kind === "tool_call") ? String(events.findLast((e) => e.kind === "error")?.text ?? "") : ""
     const fault = !events.some((e) => e.role === "user")
       ? NEVER_REACHED
-      : stopped && retryMs > 0
-        ? `the provider made Codex wait ${Math.round(retryMs / 1000)}s`
-        : records?.cli.length === 0 && missed.length > 0
-          ? "the session ran an attn the bench did not record"
-          : faultOf(cell, held, used, events) || (verdict.fault ?? "")
+      : turnError
+        ? turnError
+        : stopped && retryMs > 0
+          ? `the provider made Codex wait ${Math.round(retryMs / 1000)}s`
+          : records?.cli.length === 0 && missed.length > 0
+            ? "the session ran an attn the bench did not record"
+            : faultOf(cell, held, used, events) || (verdict.fault ?? "")
     const result: RunResult = {
       task: task.id, cell: cell.id, n, pass: verdict.pass && !fault, why: fault ? `bench: ${fault}; ${verdict.why}` : verdict.why, fault, ended, ...(voided ? { void: voided } : {}), ...(verdict.view ? { view: verdict.view } : {}), ...(verdict.unasked ? { unasked: verdict.unasked } : {}),
       toolsHeld: held, missed, metrics: metrics(events, calls, blockedRuns(records), notSent), requests, usage: used, launchMs: turn.launchMs, turnMs: turn.turnMs, retryMs, ...latched,
