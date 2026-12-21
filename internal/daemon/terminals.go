@@ -120,25 +120,7 @@ func (d *Daemon) terminalLive(t harness.TerminalID) bool {
 }
 
 func (d *Daemon) sessionLive(ctx context.Context, sessionID protocol.SessionID) bool {
-	if session := d.store.Get(sessionID); d.chat(session) {
-		return session.Launch == nil
-	}
-	if d.sessionHost(sessionID) != "" {
-		if d.store.Get(sessionID) == nil {
-			return false
-		}
-		if view, ok := d.monitorViewFor(sessionID); ok {
-			return view.Live.V
-		}
-		return d.store.SessionRuntimeRecords(sessionID).Live
-	}
-	live := d.liveTerminals(ctx)
-	for _, id := range d.terminalsOf(sessionID) {
-		if _, ok := live[id]; ok {
-			return true
-		}
-	}
-	return false
+	return sessionRuntimeLive(d.sessionLivenessFacts(ctx, d.store.Get(sessionID)))
 }
 
 func (d *Daemon) liveSessions(ctx context.Context) map[protocol.SessionID]struct{} {

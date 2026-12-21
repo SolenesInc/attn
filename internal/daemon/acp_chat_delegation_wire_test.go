@@ -51,6 +51,42 @@ func TestADelegationInARoleThatNamesClaudeChatStartsAChatOnTheBriefAndConfirmsIt
 	if len(rows) != 2 || rows[0].Tag != "user" || rows[1].Tag != "assistant" {
 		t.Fatalf("the delegate's chat holds %q, want the brief and its answer", rowTexts(rows))
 	}
+
+	shownSeed, err := cli.SeedShow(result.SessionID, result.SeedID)
+	if err != nil {
+		t.Fatalf("seed show %s: %v", result.SeedID, err)
+	}
+	if !shownSeed.Seed.Claimed || shownSeed.Seed.Tender == nil || protocol.Deref(shownSeed.Seed.Tender.SessionID) != result.SessionID {
+		t.Fatalf("seed %s tended by live local chat = claimed=%v tender=%+v, want claimed with tender session %s", result.SeedID, shownSeed.Seed.Claimed, shownSeed.Seed.Tender, result.SessionID)
+	}
+	redelegate := brief(cwd, "")
+	redelegate.SourceSessionID = protocol.Ptr(result.SessionID)
+	redelegate.Assignment = protocol.DelegateAssignment{Kind: protocol.DelegateAssignmentKindSeed, SeedID: protocol.Ptr(result.SeedID)}
+	redelegate.Role = protocol.Ptr("build")
+	if _, err := cli.Delegate(redelegate); err == nil || !strings.Contains(err.Error(), "--handover") {
+		t.Fatalf("re-delegating a seed tended by a live local chat without --handover = %v, want refusal naming --handover", err)
+	}
+	shownSession, err := cli.SessionShow(result.SessionID)
+	if err != nil {
+		t.Fatalf("session show %s: %v", session, err)
+	}
+	if verdict := shownSession.Reopen; verdict == nil || verdict.Reopenable || !strings.Contains(protocol.Deref(verdict.Reason), "focus it") {
+		t.Fatalf("reopen verdict on live local chat = %+v, want focus-it refusal", verdict)
+	}
+	if reopened := reopenOverTheWebSocket(app, session); !reopened.Success || reopened.Result == nil || !protocol.Deref(reopened.Result.AlreadyRunning) {
+		t.Fatalf("reopening a live local chat = %+v, want already_running", reopened)
+	}
+	if closed := closeFromApp(app, session); !closed.Accepted {
+		t.Fatalf("closing the local chat: %s", protocol.Deref(closed.Error))
+	}
+	awaitClosed(app, session)
+	afterClose, err := cli.SeedShow("", result.SeedID)
+	if err != nil {
+		t.Fatalf("seed show %s after chat close: %v", result.SeedID, err)
+	}
+	if afterClose.Seed.Claimed || (afterClose.Seed.Tender != nil && afterClose.Seed.Tender.SessionID != nil) {
+		t.Fatalf("seed %s after chat close = claimed=%v tender=%+v, want unclaimed with no live session", result.SeedID, afterClose.Seed.Claimed, afterClose.Seed.Tender)
+	}
 }
 
 // workingACPChat is a chat over ACP whose run holds at a gate until release, with a lead session to message it.

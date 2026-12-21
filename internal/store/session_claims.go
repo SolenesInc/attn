@@ -9,8 +9,10 @@ import (
 
 type SessionClaim struct {
 	ID           protocol.SessionID
+	Kind         protocol.SessionKind
 	Open         bool
 	Reserved     bool
+	HasLaunch    bool
 	LaunchIntent bool
 	Host         string
 	RuntimeLive  bool
@@ -23,12 +25,15 @@ func (s *Store) SessionClaims() ([]SessionClaim, error) {
 	if s.db == nil {
 		claims := make([]SessionClaim, 0, len(s.sessions))
 		for id, session := range s.sessions {
-			claims = append(claims, SessionClaim{ID: id, Open: true, Host: protocol.Deref(session.Host), RuntimeLive: s.runtimeRecords[id].Live, Label: session.Label, Title: protocol.Deref(session.Title)})
+			claims = append(claims, SessionClaim{ID: id, Kind: session.Kind, Open: true, Host: protocol.Deref(session.Host), RuntimeLive: s.runtimeRecords[id].Live, Label: session.Label, Title: protocol.Deref(session.Title)})
 		}
 		return claims, nil
 	}
-	rows, err := s.db.Query(`SELECT s.id, s.user_label, COALESCE(r.harness_title, ''), s.agent, s.directory, s.launch_intent, s.host, s.copied_from != '', COALESCE(r.live, 0)
-		FROM sessions s LEFT JOIN session_runtime r ON r.session_id = s.id WHERE s.closed_at = ''`)
+	rows, err := s.db.Query(`SELECT s.id, s.kind, s.user_label, COALESCE(r.harness_title, ''), s.agent, s.directory, s.launch_intent, s.host, s.copied_from != '', COALESCE(r.live, 0), l.session_id IS NOT NULL
+		FROM sessions s
+		LEFT JOIN session_runtime r ON r.session_id = s.id
+		LEFT JOIN session_launches l ON l.session_id = s.id
+		WHERE s.closed_at = ''`)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +46,7 @@ func (s *Store) SessionClaims() ([]SessionClaim, error) {
 		var agent protocol.SessionAgent
 		var directory, intent string
 		var copied bool
-		if err := rows.Scan(&claim.ID, &labels.UserLabel, &labels.HarnessTitle, &agent, &directory, &intent, &claim.Host, &copied, &claim.RuntimeLive); err != nil {
+		if err := rows.Scan(&claim.ID, &claim.Kind, &labels.UserLabel, &labels.HarnessTitle, &agent, &directory, &intent, &claim.Host, &copied, &claim.RuntimeLive, &claim.HasLaunch); err != nil {
 			return nil, err
 		}
 		claim.Open = true

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/victorarias/attn/internal/crashpoint"
@@ -337,7 +336,7 @@ func (d *Daemon) failLaunch(ctx context.Context, req *spawnRequest, index int, f
 		d.removeDroppedLaunchWorktree(id, req.worktree, protocol.Deref(req.msg.Host))
 		return placementOutcome{}, rejection
 	}
-	if d.launchRuns.closing(id) {
+	if d.sessionLifecycles.launchClosing(id) {
 		return placementOutcome{}, rejection
 	}
 	d.markLaunchStep(req, index, protocol.LaunchStepStateFailed, failure)
@@ -349,8 +348,12 @@ func (d *Daemon) failLaunch(ctx context.Context, req *spawnRequest, index int, f
 }
 
 func (d *Daemon) failLaunchBeforeItsSteps(id protocol.SessionID, userStarted bool, failure error) {
-	release := d.acquireSpawnLock(id)
-	defer release()
+	lease := d.lockSessionLifecycle(id)
+	defer lease.unlock()
+	d.failLaunchBeforeItsStepsLocked(id, userStarted, failure)
+}
+
+func (d *Daemon) failLaunchBeforeItsStepsLocked(id protocol.SessionID, userStarted bool, failure error) {
 	stored, ok := d.store.SessionLaunch(id)
 	if !ok {
 		return
@@ -424,26 +427,6 @@ func (d *Daemon) dropLaunchSession(id protocol.SessionID) {
 	}
 }
 
-func (d *Daemon) closeUnfinishedLaunch(id protocol.SessionID) bool {
-	if _, ok := d.store.SessionLaunch(id); !ok {
-		return false
-	}
-	for {
-		d.launchRuns.cancelAndWait(id)
-		release := d.acquireSpawnLock(id)
-		if d.launchRuns.active(id) {
-			release()
-			continue
-		}
-		defer release()
-		if _, ok := d.store.SessionLaunch(id); !ok {
-			return false
-		}
-		d.dropLaunchSession(id)
-		return true
-	}
-}
-
 func (d *Daemon) hasLaunch(id protocol.SessionID) bool {
 	_, ok := d.store.SessionLaunch(id)
 	return ok
@@ -471,7 +454,7 @@ func (d *Daemon) resumeLaunches() {
 			continue
 		}
 		d.life.Go("resumeLaunch", func() {
-			ctx, end, ok := d.launchRuns.tryBegin(d.life.Context(), id)
+			ctx, end, ok := d.sessionLifecycles.tryBeginLaunch(d.life.Context(), id)
 			if !ok {
 				return
 			}
@@ -500,23 +483,43 @@ func (d *Daemon) retryLaunch(id protocol.SessionID, choices *protocol.LaunchChoi
 	if err := d.failedLaunch(id); err != nil {
 		return err
 	}
-	ctx, end, ok := d.launchRuns.tryBegin(d.life.Context(), id)
+	ctx, end, ok := d.sessionLifecycles.tryBeginLaunch(d.life.Context(), id)
 	if !ok {
 		return fmt.Errorf("the launch of session %s has not failed", id)
 	}
 	defer end()
-	msg, policy, err := d.prepareRetryLaunch(ctx, id, choices)
-	if err != nil {
-		return err
+	if _, request, err := d.storedLaunchRequest(id); err == nil {
+		agent := request.Spawn.Agent
+		if choices != nil && choices.Agent != "" {
+			agent = choices.Agent
+		}
+		if protocol.Deref(request.Spawn.Host) == "" && agent != "" {
+			d.awaitHarness(agent)
+		}
 	}
-	policy.launchCtx = ctx
-	_, rejection := d.runSpawnPipelineReporting(msg, policy)
+	var placed placementOutcome
+	var rejection *spawnRejection
+	var prepErr error
+	_ = d.worktreeMaintenance.ProtectFromAutomaticCleanup(d.life.Context(), func(protection foregroundCleanupProtection) error {
+		lease := d.lockSessionLifecycle(id)
+		defer lease.unlock()
+		msg, policy, err := d.prepareRetryLaunchLocked(ctx, id, choices)
+		if err != nil {
+			prepErr = err
+			return nil
+		}
+		policy.launchCtx = ctx
+		placed, rejection = d.runSpawnPipelineLocked(protection, msg, policy)
+		return nil
+	})
+	placed.launch.finish()
+	if prepErr != nil {
+		return prepErr
+	}
 	return rejection.reason()
 }
 
-func (d *Daemon) prepareRetryLaunch(ctx context.Context, id protocol.SessionID, choices *protocol.LaunchChoices) (*protocol.SpawnSessionMessage, internalSpawnPolicy, error) {
-	release := d.acquireSpawnLock(id)
-	defer release()
+func (d *Daemon) prepareRetryLaunchLocked(ctx context.Context, id protocol.SessionID, choices *protocol.LaunchChoices) (*protocol.SpawnSessionMessage, internalSpawnPolicy, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, internalSpawnPolicy{}, err
 	}
@@ -562,83 +565,4 @@ func (d *Daemon) failedLaunch(id protocol.SessionID) error {
 		return fmt.Errorf("the launch of session %s has not failed", id)
 	}
 	return nil
-}
-
-type launchRuns struct {
-	mu   sync.Mutex
-	runs map[protocol.SessionID]*launchRun
-}
-
-type launchRun struct {
-	cancel  context.CancelFunc
-	done    chan struct{}
-	closing bool
-}
-
-func (r *launchRuns) begin(parent context.Context, id protocol.SessionID) (context.Context, func()) {
-	ctx, cancel := context.WithCancel(parent)
-	run := &launchRun{cancel: cancel, done: make(chan struct{})}
-	r.mu.Lock()
-	if r.runs == nil {
-		r.runs = map[protocol.SessionID]*launchRun{}
-	}
-	r.runs[id] = run
-	r.mu.Unlock()
-	return ctx, r.ender(id, run)
-}
-
-func (r *launchRuns) tryBegin(parent context.Context, id protocol.SessionID) (context.Context, func(), bool) {
-	r.mu.Lock()
-	if r.runs != nil && r.runs[id] != nil {
-		r.mu.Unlock()
-		return nil, nil, false
-	}
-	ctx, cancel := context.WithCancel(parent)
-	run := &launchRun{cancel: cancel, done: make(chan struct{})}
-	if r.runs == nil {
-		r.runs = map[protocol.SessionID]*launchRun{}
-	}
-	r.runs[id] = run
-	r.mu.Unlock()
-	return ctx, r.ender(id, run), true
-}
-
-func (r *launchRuns) ender(id protocol.SessionID, run *launchRun) func() {
-	return func() {
-		r.mu.Lock()
-		if r.runs[id] == run {
-			delete(r.runs, id)
-		}
-		r.mu.Unlock()
-		run.cancel()
-		close(run.done)
-	}
-}
-
-func (r *launchRuns) active(id protocol.SessionID) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.runs != nil && r.runs[id] != nil
-}
-
-func (r *launchRuns) cancelAndWait(id protocol.SessionID) {
-	r.mu.Lock()
-	run := r.runs[id]
-	if run != nil {
-		run.closing = true
-	}
-	r.mu.Unlock()
-	if run == nil {
-		return
-	}
-	run.cancel()
-	pausepoint.At(pausepoint.LaunchCloseWaiting)
-	<-run.done
-}
-
-func (r *launchRuns) closing(id protocol.SessionID) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	run := r.runs[id]
-	return run != nil && run.closing
 }

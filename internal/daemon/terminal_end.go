@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"syscall"
 
 	"github.com/victorarias/attn/internal/bridge"
@@ -13,6 +14,51 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/pty"
 )
+
+type sessionLocks struct {
+	mu    sync.Mutex
+	locks map[protocol.SessionID]*sessionLockEntry
+}
+
+type sessionLockEntry struct {
+	lock sync.Mutex
+	refs int
+}
+
+type sessionLockLease struct {
+	table     *sessionLocks
+	sessionID protocol.SessionID
+	entry     *sessionLockEntry
+}
+
+func (l *sessionLockLease) Lock() {
+	l.entry.lock.Lock()
+}
+
+func (l *sessionLockLease) Unlock() {
+	l.entry.lock.Unlock()
+	l.table.mu.Lock()
+	defer l.table.mu.Unlock()
+	l.entry.refs--
+	if l.entry.refs == 0 && l.table.locks[l.sessionID] == l.entry {
+		delete(l.table.locks, l.sessionID)
+	}
+}
+
+func (t *sessionLocks) lease(sessionID protocol.SessionID) *sessionLockLease {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.locks == nil {
+		t.locks = make(map[protocol.SessionID]*sessionLockEntry)
+	}
+	entry := t.locks[sessionID]
+	if entry == nil {
+		entry = &sessionLockEntry{}
+		t.locks[sessionID] = entry
+	}
+	entry.refs++
+	return &sessionLockLease{table: t, sessionID: sessionID, entry: entry}
+}
 
 type terminalEndLock struct {
 	d         *Daemon
@@ -49,9 +95,8 @@ func (l *terminalEndLock) endTerminal(t harness.TerminalID) (last bool) {
 }
 
 func (d *Daemon) closeTerminal(sessionID protocol.SessionID, t harness.TerminalID) (last bool) {
-	lifecycle := d.sessionLifecycleLockFor(sessionID)
-	lifecycle.Lock()
-	defer lifecycle.Unlock()
+	lifecycle := d.lockSessionLifecycle(sessionID)
+	defer lifecycle.unlock()
 	ends := d.lockTerminalEnds(sessionID)
 	defer ends.unlock()
 	if !ends.othersRun(t) {
@@ -106,9 +151,8 @@ func (d *Daemon) terminalExited(ctx context.Context, msg protocol.TerminalExited
 }
 
 func (d *Daemon) reconcileRemoteTerminals(ctx context.Context, session protocol.SessionID, running []harness.TerminalID) error {
-	lifecycle := d.sessionLifecycleLockFor(session)
-	lifecycle.Lock()
-	defer lifecycle.Unlock()
+	lifecycle := d.lockSessionLifecycle(session)
+	defer lifecycle.unlock()
 	ends := d.lockTerminalEnds(session)
 	defer ends.unlock()
 	for _, terminal := range d.terminalsOf(session) {

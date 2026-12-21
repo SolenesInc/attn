@@ -457,6 +457,17 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		bell.opening = nil
 		return receipt, d.clearPendingDoorbell(session, bell)
 	}
+	if d.sessionTeardownInFlight(session) {
+		receipt.Detail = fmt.Sprintf("queued (%s is closing)", sessionDisplayName(holder))
+		return receipt, nil
+	}
+	if d.hasLaunch(session) {
+		receipt.Detail = fmt.Sprintf("queued (%s is launching; lands once it starts)", sessionDisplayName(holder))
+		if bell.opening != nil && bell.opening.memberID != "" {
+			receipt.Detail = d.memberStartQueuedDetail(bell.opening.memberID, session)
+		}
+		return receipt, nil
+	}
 	if host := d.unreachableSessionHost(session); host != "" {
 		name := d.outpostName(host)
 		receipt.Detail = fmt.Sprintf("queued: %s is on %s, which is unreachable; it rings when %s is back", holder.Label, name, name)
@@ -998,7 +1009,7 @@ func (d *Daemon) kickSeedInboxes() {
 	}
 }
 func (d *Daemon) subscribeInboxFacts() {
-	d.inboxUnsubscribe = d.eventBus.Subscribe(bus.Filter{FactCrewBound, FactCrewReleased, FactCrewUpdated, FactSessionRegistered, FactSessionUnregistered, FactSessionClosed, FactSessionPTYExited,
+	d.inboxUnsubscribe = d.eventBus.Subscribe(bus.Filter{FactCrewBound, FactCrewReleased, FactCrewUpdated, FactSessionRegistered, FactSessionLaunchChanged, FactSessionUnregistered, FactSessionClosed, FactSessionPTYExited,
 		seedEvents.NameTended, seedEvents.NameParked, seedEvents.NameHarvested, seedEvents.NameWithered, seedEvents.NameReplanted}, func(ev bus.Event) {
 		switch ev.Name {
 		case seedEvents.NameTended, seedEvents.NameParked, seedEvents.NameHarvested, seedEvents.NameWithered, seedEvents.NameReplanted:
@@ -1010,6 +1021,15 @@ func (d *Daemon) subscribeInboxFacts() {
 				d.kickInbox(address)
 			}
 			d.life.Go("inbox-seed-holder-change", func() { d.kickSeedInboxes() })
+		case FactSessionLaunchChanged:
+			id := protocol.SessionID(ev.Subject)
+			if d.hasLaunch(id) {
+				return
+			}
+			d.life.Go("inbox-holder-change", func() {
+				d.kickSessionInboxAddresses(id)
+				d.kickSeedInboxes()
+			})
 		default:
 			d.life.Go("inbox-holder-change", func() {
 				d.kickSessionInboxAddresses(protocol.SessionID(ev.Subject))

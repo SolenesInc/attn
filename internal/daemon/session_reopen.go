@@ -432,6 +432,9 @@ type sessionReopenOutcome struct {
 func (d *Daemon) reopenSession(
 	sessionID protocol.SessionID, action protocol.SessionReopenAction, beside *launchPlacement,
 ) (*sessionReopenOutcome, error) {
+	if entry := d.store.SessionLedgerEntry(protocol.TrimID(sessionID)); entry != nil && protocol.Deref(entry.Host) == "" && strings.TrimSpace(entry.Agent) != "" {
+		d.awaitHarness(entry.Agent)
+	}
 	var outcome *sessionReopenOutcome
 	err := d.resumeAsMember(protocol.TrimID(sessionID), func() error {
 		return d.worktreeMaintenance.ProtectFromAutomaticCleanup(context.Background(), func(protection foregroundCleanupProtection) error {
@@ -453,9 +456,8 @@ func (d *Daemon) reopenSessionProtected(
 	if sessionID == "" {
 		return nil, fmt.Errorf("session_id is required")
 	}
-	lifecycleLock := d.sessionLifecycleLockFor(sessionID)
-	lifecycleLock.Lock()
-	defer lifecycleLock.Unlock()
+	lifecycleLock := d.lockSessionLifecycle(sessionID)
+	defer lifecycleLock.unlock()
 
 	entry := d.store.SessionLedgerEntry(sessionID)
 	if entry == nil {
@@ -825,11 +827,13 @@ func (d *Daemon) reopenSessionRuntimeWithProtection(
 	protection foregroundCleanupProtection,
 	plan sessionReopenPlan,
 ) (*sessionRuntimeReopened, error) {
+	if entry := d.store.SessionLedgerEntry(plan.SessionID); entry != nil && protocol.Deref(entry.Host) == "" && strings.TrimSpace(entry.Agent) != "" {
+		d.awaitHarness(entry.Agent)
+	}
 	var outcome *sessionRuntimeReopened
 	err := d.resumeAsMember(plan.SessionID, func() error {
-		lifecycleLock := d.sessionLifecycleLockFor(plan.SessionID)
-		lifecycleLock.Lock()
-		defer lifecycleLock.Unlock()
+		lifecycleLock := d.lockSessionLifecycle(plan.SessionID)
+		defer lifecycleLock.unlock()
 		var reopenErr error
 		outcome, reopenErr = d.reopenSessionRuntimeProtected(protection, plan)
 		return reopenErr
@@ -849,6 +853,9 @@ func (d *Daemon) reopenSessionRuntimeProtected(
 		return nil, fmt.Errorf("session %s is not in the ledger", plan.SessionID)
 	}
 	priorSession := d.store.Get(plan.SessionID)
+	if priorSession != nil && d.hasLaunch(plan.SessionID) {
+		return nil, fmt.Errorf("session %s is launching", plan.SessionID)
+	}
 	if priorSession != nil && d.sessionHasLiveWorker(plan.SessionID) {
 		return &sessionRuntimeReopened{
 			SessionID: plan.SessionID, ProfileID: priorSession.ProfileID, AlreadyRunning: true,
@@ -912,7 +919,7 @@ func (d *Daemon) reopenSessionRuntimeProtected(
 	if resumeID := strings.TrimSpace(d.store.GetResumeSessionID(plan.SessionID)); resumeID != "" {
 		spawn.ResumeSessionID = protocol.Ptr(resumeID)
 	}
-	placed, rejection := d.runSpawnPipelineProtected(protection, spawn, policy)
+	placed, rejection := d.runSpawnPipelineLocked(protection, spawn, policy)
 	if rejection != nil {
 		return nil, fmt.Errorf("spawn reopened session: %w", rejection.reason())
 	}

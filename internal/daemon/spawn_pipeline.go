@@ -470,7 +470,7 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 	msg := req.msg
 	if (req.existingSession != nil || req.policy.resumesLaunch) && !req.policy.fromLedger && !req.chat() && d.sessionLive(context.Background(), msg.ID) {
 		plan.rollback(d, msg.ID)
-		if req.launch.recorded && (ctx.Err() != nil || d.launchRuns.closing(msg.ID)) {
+		if req.launch.recorded && (ctx.Err() != nil || d.sessionLifecycles.launchClosing(msg.ID)) {
 			err := ctx.Err()
 			if err == nil {
 				err = context.Canceled
@@ -536,9 +536,8 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 		d.abandonSpawn(req, plan, previousLifetime)
 		return &spawnOutcome{err: err}
 	}
-	if req.launch.recorded && (ctx.Err() != nil || d.launchRuns.closing(msg.ID)) {
-		_ = d.killSessionRuntime(terminal)
-		_ = d.removeSessionRuntime(terminal)
+	if req.launch.recorded && (ctx.Err() != nil || d.sessionLifecycles.launchClosing(msg.ID)) {
+		_ = d.cleanupSpawnedRuntime(req, plan)
 		d.abandonSpawn(req, plan, previousLifetime)
 		err := ctx.Err()
 		if err == nil {
@@ -712,19 +711,45 @@ func (d *Daemon) removeSessionRuntime(terminal harness.TerminalID) error {
 	return d.removeTerminalRuntime(context.Background(), terminal)
 }
 
+func (d *Daemon) stopSpawnedChat(req *spawnRequest) error {
+	if !req.chat() {
+		return nil
+	}
+	msg := protocol.AgentLaunchCloseMessage{
+		Cmd:       protocol.CmdAgentLaunchClose,
+		SessionID: req.msg.ID,
+		Phase:     "released",
+		Agent:     protocol.Ptr(req.agent),
+		Kind:      protocol.Ptr(req.kind),
+		Profile:   protocol.Ptr(req.profile.ID),
+	}
+	if host := protocol.Deref(req.msg.Host); host != "" {
+		conn, _, err := d.outpostConn(host)
+		if err != nil {
+			return err
+		}
+		return terminalBridgeError(conn.Call(context.Background(), bridgeCall, msg, nil))
+	}
+	_, err := d.closeAgentMachine(context.Background(), msg)
+	return err
+}
+
+func (d *Daemon) cleanupSpawnedRuntime(req *spawnRequest, plan *spawnPlan) error {
+	if req.chat() {
+		return d.stopSpawnedChat(req)
+	}
+	return errors.Join(d.killSessionRuntime(plan.spawnOpts.ID), d.removeSessionRuntime(plan.spawnOpts.ID))
+}
+
 func (d *Daemon) commitSpawn(req *spawnRequest, plan *spawnPlan) *spawnOutcome {
 	msg, session := req.msg, plan.launchSession
 	current := d.store.Get(session.ID)
 	closing, _ := d.store.SessionCloseIntentionalChecked(session.ID)
 	if current == nil || closing {
-		killErr := d.killSessionRuntime(plan.spawnOpts.ID)
-		removeErr := d.removeSessionRuntime(plan.spawnOpts.ID)
+		cleanupErr := d.cleanupSpawnedRuntime(req, plan)
 		persistErr := fmt.Errorf("spawned session %s is no longer open", session.ID)
-		if killErr != nil {
-			persistErr = fmt.Errorf("%w; kill spawned runtime: %v", persistErr, killErr)
-		}
-		if removeErr != nil {
-			persistErr = fmt.Errorf("%w; remove spawned runtime: %v", persistErr, removeErr)
+		if cleanupErr != nil {
+			persistErr = fmt.Errorf("%w; clean up spawned runtime: %v", persistErr, cleanupErr)
 		}
 		plan.rollback(d, msg.ID)
 		return &spawnOutcome{err: persistErr}
@@ -741,7 +766,7 @@ func (d *Daemon) commitSpawn(req *spawnRequest, plan *spawnPlan) *spawnOutcome {
 	default:
 		req.placed = d.placeAnnouncing(session, req.placement, req.policy.requester, FactSessionRegistered)
 		if req.placed.err != nil {
-			cleanupErr := errors.Join(d.killSessionRuntime(plan.spawnOpts.ID), d.removeSessionRuntime(plan.spawnOpts.ID))
+			cleanupErr := d.cleanupSpawnedRuntime(req, plan)
 			plan.rollback(d, msg.ID)
 			if req.discardsSessionOnFailure() {
 				d.discardSpawnSession(session.ID)
@@ -813,56 +838,106 @@ func (d *Daemon) runSpawnPipelineReporting(msg *protocol.SpawnSessionMessage, po
 	return placed, rejection
 }
 
-func (d *Daemon) runSpawnPipelineProtected(protection foregroundCleanupProtection, msg *protocol.SpawnSessionMessage, policy internalSpawnPolicy) (placed placementOutcome, rejection *spawnRejection) {
-	ranSteps := false
-	defer func() {
-		if rejection == nil || d.store.Get(msg.ID) == nil {
-			return
-		}
-		if d.hasLaunch(msg.ID) {
-			if policy.resumesLaunch && !ranSteps && !d.launchRuns.closing(msg.ID) {
-				d.failLaunchBeforeItsSteps(msg.ID, policy.userStarted, rejection.reason())
+func (d *Daemon) handleSpawnFailure(id protocol.SessionID, policy internalSpawnPolicy, ranSteps bool, rejection *spawnRejection, locked bool) {
+	if rejection == nil || d.store.Get(id) == nil {
+		return
+	}
+	if d.hasLaunch(id) {
+		if policy.resumesLaunch && !ranSteps && !d.sessionLifecycles.launchClosing(id) {
+			if locked {
+				d.failLaunchBeforeItsStepsLocked(id, policy.userStarted, rejection.reason())
+			} else {
+				d.failLaunchBeforeItsSteps(id, policy.userStarted, rejection.reason())
 			}
-			return
 		}
-		if !d.sessionHasLiveWorker(msg.ID) && !d.serverOwns(msg.ID) {
-			d.startSessionMonitor(msg.ID)
-			d.sessionMonitor(msg.ID).RecordProcessExit()
-		}
-		d.publishFact(FactSessionReregistered, string(msg.ID), nil)
-	}()
-	d.awaitSpawnHarness(msg)
-	ctx, cancel := context.WithTimeout(protection.Context(), 30*time.Second)
-	defer cancel()
+		return
+	}
+	if !d.sessionHasLiveWorker(id) && !d.serverOwns(id) {
+		d.startSessionMonitor(id)
+		d.sessionMonitor(id).RecordProcessExit()
+	}
+	d.publishFact(FactSessionReregistered, string(id), nil)
+}
+
+func (d *Daemon) prepareSpawnPrelock(ctx context.Context, msg *protocol.SpawnSessionMessage, policy internalSpawnPolicy) (req *spawnRequest, redirectHolder protocol.SessionID, early *placementOutcome, rejection *spawnRejection) {
 	repository, rejection := d.routeRepositoryStart(ctx, msg, policy)
 	if rejection != nil {
-		return placementOutcome{}, rejection
+		return nil, "", nil, rejection
 	}
-	req, rejection := d.validateSpawnPrelock(msg, policy)
+	req, rejection = d.validateSpawnPrelock(msg, policy)
 	if rejection != nil {
-		return placementOutcome{}, rejection
+		return nil, "", nil, rejection
 	}
 	if req.askCommand != nil && req.askCommand.openShell != "" {
-		return placementOutcome{session: msg.ID, shown: req.askCommand.openShell}, nil
+		outcome := placementOutcome{session: msg.ID, shown: req.askCommand.openShell}
+		return nil, "", &outcome, nil
 	}
 	req.repository = repository
 	if !req.isShell {
 		if err := d.heldInOtherKind(msg.ID, req.kind, protocol.Deref(msg.ResumeSessionID)); err != nil {
-			return placementOutcome{}, &spawnRejection{err: err}
+			return nil, "", nil, &spawnRejection{err: err}
 		}
 	}
 	if a := d.adapterOf(harness.ID(req.agent), req.kind); !req.isShell && a.Facts().Recovery == harness.ByServer {
 		ref := harness.ConversationRef{Harness: d.harnessOf(harness.ID(req.agent)).ID, Profile: req.profile.ID, Host: protocol.Deref(msg.Host), ID: protocol.Deref(msg.ResumeSessionID), Lifetime: harness.InServer}
 		if err := a.Conversations().Admit(ref); err != nil {
-			return placementOutcome{}, &spawnRejection{err: err}
+			return nil, "", nil, &spawnRejection{err: err}
 		}
 	}
 	if holder := d.serverHolder(req.profile.ID, protocol.Deref(msg.Host), protocol.Deref(msg.ResumeSessionID)); holder != "" && holder != msg.ID {
-		return d.showHolderProtected(protection, holder, msg, policy)
+		return req, holder, nil, nil
 	}
-	releaseSpawnLock := d.acquireSpawnLock(msg.ID)
-	defer releaseSpawnLock()
+	return req, "", nil, nil
+}
 
+func (d *Daemon) runSpawnPipelineProtected(protection foregroundCleanupProtection, msg *protocol.SpawnSessionMessage, policy internalSpawnPolicy) (placed placementOutcome, rejection *spawnRejection) {
+	d.awaitSpawnHarness(msg)
+	ctx, cancel := context.WithTimeout(protection.Context(), 30*time.Second)
+	defer cancel()
+	req, redirectHolder, early, rejection := d.prepareSpawnPrelock(ctx, msg, policy)
+	if early != nil {
+		return *early, nil
+	}
+	if rejection != nil {
+		d.handleSpawnFailure(msg.ID, policy, false, rejection, false)
+		return placementOutcome{}, rejection
+	}
+	if redirectHolder != "" {
+		return d.showHolderProtected(protection, redirectHolder, msg, policy)
+	}
+	lease := d.lockSessionLifecycle(msg.ID)
+	defer lease.unlock()
+	return d.runSpawnRequestLocked(ctx, protection, req)
+}
+
+func (d *Daemon) runSpawnPipelineLocked(protection foregroundCleanupProtection, msg *protocol.SpawnSessionMessage, policy internalSpawnPolicy) (placed placementOutcome, rejection *spawnRejection) {
+	ctx, cancel := context.WithTimeout(protection.Context(), 30*time.Second)
+	defer cancel()
+	req, redirectHolder, early, rejection := d.prepareSpawnPrelock(ctx, msg, policy)
+	if early != nil {
+		return *early, nil
+	}
+	if rejection != nil {
+		d.handleSpawnFailure(msg.ID, policy, false, rejection, true)
+		return placementOutcome{}, rejection
+	}
+	if redirectHolder != "" {
+		rejection = &spawnRejection{err: fmt.Errorf("conversation %s is already open in session %s", protocol.Deref(msg.ResumeSessionID), redirectHolder)}
+		d.handleSpawnFailure(msg.ID, policy, false, rejection, true)
+		return placementOutcome{}, rejection
+	}
+	return d.runSpawnRequestLocked(ctx, protection, req)
+}
+
+func (d *Daemon) runSpawnRequestLocked(ctx context.Context, protection foregroundCleanupProtection, req *spawnRequest) (placed placementOutcome, rejection *spawnRejection) {
+	msg, policy := req.msg, req.policy
+	ranSteps := false
+	defer func() {
+		d.handleSpawnFailure(msg.ID, policy, ranSteps, rejection, true)
+	}()
+	if d.sessionTeardownInFlight(msg.ID) {
+		return placementOutcome{}, &spawnRejection{err: fmt.Errorf("session %s is closing", msg.ID)}
+	}
 	if req.policy.onlyIfHidden && !d.hidden(msg.ID) {
 		if d.store.Get(msg.ID) == nil {
 			return placementOutcome{}, &spawnRejection{err: fmt.Errorf("show session %s: %w", msg.ID, store.ErrSessionClosed)}
@@ -880,7 +955,7 @@ func (d *Daemon) runSpawnPipelineProtected(protection foregroundCleanupProtectio
 	launchCtx := policy.launchCtx
 	if launchCtx == nil {
 		var endLaunchRun func()
-		launchCtx, endLaunchRun = d.launchRuns.begin(d.life.Context(), msg.ID)
+		launchCtx, endLaunchRun = d.sessionLifecycles.beginLaunch(d.life.Context(), msg.ID)
 		defer endLaunchRun()
 	}
 	if err := launchCtx.Err(); err != nil {

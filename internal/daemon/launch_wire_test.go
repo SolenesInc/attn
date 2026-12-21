@@ -227,3 +227,74 @@ func TestAFailedServerLifetimeLaunchKeepsItsSessionAndIsNotRevivedOrReloadedWith
 		t.Errorf("retry_launch on a session whose terminal runs = %+v, want a refusal", again)
 	}
 }
+
+func TestALaunchingChatIsNotLiveAndClosingItMidActivationStopsItsAgent(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	registerSessions(t, w, cli, "lead")
+
+	held := w.PauseAt(pausepoint.LaunchStepRunning)
+	launching := sendSpawn(t, app, fakeagent.Codex, w.Path("chat-launching"), inChat)
+	held.Await()
+	testworld.AwaitSession(app, launching, func(s protocol.Session) bool { return s.Launch != nil })
+
+	shown, err := cli.SessionShow(protocol.SessionID(launching))
+	if err != nil {
+		t.Fatalf("session show launching chat %s: %v", launching, err)
+	}
+	if verdict := shown.Reopen; verdict == nil || verdict.Reopenable || !strings.Contains(protocol.Deref(verdict.Reason), "launching") {
+		t.Fatalf("reopen verdict on launching chat = %+v, want launching refusal (not live)", verdict)
+	}
+	sent := sendAgentMessage(t, cli, "lead", launching, "Wait until the chat finishes launching.")
+	if !strings.Contains(sent.Detail, "launching") {
+		t.Fatalf("messaging a launching chat answered %q, want a queued-while-launching detail", sent.Detail)
+	}
+
+	held.Release()
+	if result := awaitSpawnResult(app, launching); !result.Success {
+		t.Fatalf("launching chat spawn_result = %+v, want success", result)
+	}
+	testworld.AwaitSession(app, launching, func(s protocol.Session) bool { return s.Launch == nil })
+	if got := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(got, "Wait until the chat finishes launching.") && !strings.Contains(got, "inbox") {
+		t.Fatalf("after launch finished, the chat received %q, want the queued message", got)
+	}
+	testworld.AwaitSession(app, launching, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+	failed := sendSpawn(t, app, fakeagent.Codex, w.Path("chat-failed-not-git"), inChat, func(m *protocol.SpawnSessionMessage) {
+		m.Worktree = &protocol.LaunchWorktree{Branch: "feat/missing", Existing: protocol.Ptr(true)}
+	})
+	if result := awaitSpawnResult(app, failed); result.Success {
+		t.Fatalf("failed chat launch spawn_result = %+v, want worktree failure", result)
+	}
+	testworld.AwaitSession(app, failed, func(s protocol.Session) bool { return s.Launch != nil })
+	if reopened := reopenOverTheWebSocket(app, failed); reopened.Success || !strings.Contains(protocol.Deref(reopened.Error), "launching") {
+		t.Fatalf("reopening a failed chat launch = %+v, want launching refusal", reopened)
+	}
+
+	activating := w.PauseAt(pausepoint.AgentLaunchActivating)
+	closing := w.PauseAt(pausepoint.LaunchCloseWaiting)
+	cancelled := sendSpawn(t, app, fakeagent.Codex, w.Path("chat-cancelled"), inChat, func(m *protocol.SpawnSessionMessage) {
+		m.InitialPrompt = protocol.Ptr("hello before cancel")
+	})
+	activating.Await()
+	w.AwaitACPRead(acpPrompt)
+
+	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(cancelled)})
+	closing.Await()
+	closing.Release()
+	activating.Release()
+
+	w.AwaitACPRead(fakeagent.ACPStopped)
+	if closed := testworld.Await(app, protocol.EventSessionCloseResult, func(r protocol.SessionCloseResultMessage) bool { return string(r.SessionID) == cancelled }); !closed.Accepted {
+		t.Fatalf("closing the activating chat = %+v, want accepted", closed)
+	}
+	testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool { return string(m.Session.ID) == cancelled })
+	awaitSpawnResult(app, cancelled)
+	if app.Placed(cancelled) {
+		t.Errorf("the cancelled chat launch still has a pane")
+	}
+	if shown, err := cli.SessionShow(protocol.SessionID(cancelled)); err == nil {
+		t.Errorf("the cancelled chat launch left a ledger row: %+v", shown)
+	}
+}

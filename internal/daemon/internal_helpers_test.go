@@ -8,7 +8,6 @@ import (
 
 	"github.com/victorarias/attn/internal/github"
 	"github.com/victorarias/attn/internal/jobs"
-	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
@@ -48,7 +47,6 @@ func newForTestingOn(t testing.TB, socketPath string, st *store.Store) *Daemon {
 
 		plugins:             newPluginRegistry(),
 		pluginDir:           pluginDirForSocket(socketPath),
-		spawnLocks:          make(map[protocol.SessionID]*spawnLock),
 		jobQueue:            jobs.New(jobs.Options{}),
 		jobQueueRoleChanged: make(chan chan struct{}, 1),
 	}

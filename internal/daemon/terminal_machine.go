@@ -219,6 +219,9 @@ func (d *Daemon) startReadyOnMachine(ctx context.Context, session protocol.Sessi
 	run, _, err := d.sessionMonitor(session.ID).ActivateLaunch()
 	if err != nil {
 		d.abortLaunch(session.ID)
+		if terminal == "" && agent != nil && (agent.FreshCost || d.store.Get(session.ID) == nil) {
+			d.adapterOf(opts.Agent, agent.Kind).End(d.life.Context(), harness.Ending{Session: session.ID, Profile: agent.Profile})
+		}
 		return err
 	}
 	switch {

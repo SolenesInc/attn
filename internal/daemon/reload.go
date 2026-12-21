@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/google/uuid"
 
@@ -104,73 +103,6 @@ func (d *Daemon) clearTerminalExitIntent(id harness.TerminalID, intent terminalE
 	d.consumeTerminalExitIntent(id, intent)
 }
 
-type sessionLocks struct {
-	mu    sync.Mutex
-	locks map[protocol.SessionID]*sessionLockEntry
-}
-
-type sessionLockEntry struct {
-	lock sync.Mutex
-	refs int
-}
-
-type sessionLockLease struct {
-	table     *sessionLocks
-	sessionID protocol.SessionID
-	entry     *sessionLockEntry
-}
-
-func (l *sessionLockLease) Lock() {
-	l.entry.lock.Lock()
-}
-
-func (l *sessionLockLease) Unlock() {
-	l.entry.lock.Unlock()
-	l.table.mu.Lock()
-	defer l.table.mu.Unlock()
-	l.entry.refs--
-	if l.entry.refs == 0 && l.table.locks[l.sessionID] == l.entry {
-		delete(l.table.locks, l.sessionID)
-	}
-}
-
-func (t *sessionLocks) lease(sessionID protocol.SessionID) *sessionLockLease {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.locks == nil {
-		t.locks = make(map[protocol.SessionID]*sessionLockEntry)
-	}
-	entry := t.locks[sessionID]
-	if entry == nil {
-		entry = &sessionLockEntry{}
-		t.locks[sessionID] = entry
-	}
-	entry.refs++
-	return &sessionLockLease{table: t, sessionID: sessionID, entry: entry}
-}
-
-func (d *Daemon) sessionLifecycleLockFor(sessionID protocol.SessionID) *sessionLockLease {
-	return d.sessionLifecycleLocks.lease(sessionID)
-}
-
-func (d *Daemon) lockSessionLifecycles(ids ...protocol.SessionID) (unlock func()) {
-	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
-	leases := make([]*sessionLockLease, 0, len(ids))
-	for _, id := range ids {
-		if id == "" {
-			continue
-		}
-		lease := d.sessionLifecycleLockFor(id)
-		lease.Lock()
-		leases = append(leases, lease)
-	}
-	return func() {
-		for _, lease := range slices.Backward(leases) {
-			lease.Unlock()
-		}
-	}
-}
-
 func (d *Daemon) sessionHasLiveWorker(sessionID protocol.SessionID) bool {
 	return d.sessionLive(context.Background(), sessionID)
 }
@@ -192,22 +124,21 @@ func (d *Daemon) reloadSessionAgent(sessionID protocol.SessionID) {
 	defer release()
 	var complete launchCompletion
 	defer func() { complete.finish() }()
-	lock := d.sessionLifecycleLockFor(sessionID)
-	lock.Lock()
-	defer lock.Unlock()
+	lock := d.lockSessionLifecycle(sessionID)
+	defer lock.unlock()
 
+	phase := d.sessionPhase(context.Background(), sessionID)
+	if phase != sessionPhaseLive {
+		d.logf("reload: session %s is %s; skipping", sessionID, phase)
+		return
+	}
 	session := d.store.Get(sessionID)
-	if session == nil {
-		d.logf("reload: session %s not found (closed); skipping", sessionID)
+	if session == nil || d.chat(session) {
 		return
 	}
 	agent := session.Agent
 	if !d.agentSupportsChiefReload(agent, session.Kind) {
 		d.logf("reload: agent %q for session %s has no chief-guidance launch path; skipping", agent, sessionID)
-		return
-	}
-	if !d.sessionHasLiveWorker(sessionID) {
-		d.logf("reload: session %s has no live worker; skipping", sessionID)
 		return
 	}
 
@@ -228,67 +159,119 @@ func (d *Daemon) reloadSession(sessionID protocol.SessionID, cols, rows int) err
 	if sessionID == "" {
 		return errors.New("session not found")
 	}
-	if session := d.store.Get(sessionID); session != nil {
+	if session := d.store.Get(sessionID); session != nil && protocol.Deref(session.Host) == "" {
 		d.awaitHarness(session.Agent)
 	}
-	resume, err := d.reloadLiveOrPlanResume(sessionID, cols, rows)
-	if err != nil || resume == nil {
+	done, err := d.tryReloadLiveSession(sessionID)
+	if err != nil || done {
 		return err
 	}
-	return d.runStoredIntentSpawn(resume.msg, resume.policy)
+	return d.reloadSessionFromIntent(sessionID, cols, rows)
+}
+
+func (d *Daemon) tryReloadLiveSession(sessionID protocol.SessionID) (bool, error) {
+	var complete launchCompletion
+	defer func() { complete.finish() }()
+	lock := d.lockSessionLifecycle(sessionID)
+	defer lock.unlock()
+	if err := d.requireLiveSessionHost(sessionID); err != nil {
+		return false, err
+	}
+	switch d.sessionPhase(context.Background(), sessionID) {
+	case sessionPhaseClosing:
+		return false, errors.New("session is closing")
+	case sessionPhaseLaunching:
+		return false, errors.New("session is launching")
+	case sessionPhaseClosed:
+		return false, errors.New("session not found")
+	case sessionPhaseLive:
+	default:
+		return false, nil
+	}
+	session := d.store.Get(sessionID)
+	if session == nil {
+		return false, errors.New("session not found")
+	}
+	if d.chat(session) {
+		return false, nil
+	}
+	opts, err := d.buildReloadSpawnOptions(session)
+	if err != nil {
+		return false, err
+	}
+	complete, err = d.executePreparedSessionReload(sessionID, opts)
+	return true, err
+}
+
+func (d *Daemon) reloadSessionFromIntent(sessionID protocol.SessionID, cols, rows int) error {
+	var complete launchCompletion
+	var retryCommand *storedIntentResume
+	err := d.resumeAsMember(sessionID, func() error {
+		return d.worktreeMaintenance.ProtectFromAutomaticCleanup(d.life.Context(), func(protection foregroundCleanupProtection) error {
+			lock := d.lockSessionLifecycle(sessionID)
+			defer lock.unlock()
+			if err := d.requireLiveSessionHost(sessionID); err != nil {
+				return err
+			}
+			phase := d.sessionPhase(context.Background(), sessionID)
+			switch phase {
+			case sessionPhaseClosing:
+				return errors.New("session is closing")
+			case sessionPhaseLaunching:
+				return errors.New("session is launching")
+			case sessionPhaseClosed:
+				return errors.New("session not found")
+			}
+			session := d.store.Get(sessionID)
+			if session == nil {
+				return errors.New("session not found")
+			}
+			chat := d.chat(session)
+			if !chat && phase == sessionPhaseLive {
+				opts, err := d.buildReloadSpawnOptions(session)
+				if err != nil {
+					return err
+				}
+				complete, err = d.executePreparedSessionReload(sessionID, opts)
+				return err
+			}
+			if !chat && (cols <= 0 || rows <= 0) {
+				return errors.New("reload requires pty geometry when no live worker exists")
+			}
+			intent, ok := d.store.LaunchIntent(sessionID)
+			if !ok {
+				return errors.New("no stored launch intent")
+			}
+			start, err := d.admitRecordedStart(protection.Context(), session, session.Directory)
+			if err != nil {
+				return err
+			}
+			msg, policy := buildStoredIntentSpawn(session, intent, start, cols, rows)
+			if owed := d.sessionMonitor(sessionID).OwedInitialPrompt(); owed != "" {
+				msg.InitialPrompt = protocol.Ptr(owed)
+			}
+			if policy.command != nil {
+				retryCommand = &storedIntentResume{msg: msg, policy: policy}
+				return nil
+			}
+			placed, rejection := d.runSpawnPipelineLocked(protection, msg, policy)
+			complete = placed.launch
+			return rejection.reason()
+		})
+	})
+	complete.finish()
+	if err != nil {
+		return err
+	}
+	if retryCommand != nil {
+		return d.runStoredIntentSpawn(retryCommand.msg, retryCommand.policy)
+	}
+	return nil
 }
 
 type storedIntentResume struct {
 	msg    *protocol.SpawnSessionMessage
 	policy internalSpawnPolicy
-}
-
-func (d *Daemon) reloadLiveOrPlanResume(sessionID protocol.SessionID, cols, rows int) (*storedIntentResume, error) {
-	var complete launchCompletion
-	defer func() { complete.finish() }()
-	lock := d.sessionLifecycleLockFor(sessionID)
-	lock.Lock()
-	defer lock.Unlock()
-	if err := d.requireLiveSessionHost(sessionID); err != nil {
-		return nil, err
-	}
-	if d.sessionTeardownInFlight(sessionID) {
-		return nil, errors.New("session is closing")
-	}
-	if d.hasLaunch(sessionID) {
-		return nil, errors.New("session is launching")
-	}
-	session := d.store.Get(sessionID)
-	if session == nil {
-		return nil, errors.New("session not found")
-	}
-
-	chat := d.chat(session)
-	if !chat && d.sessionHasLiveWorker(sessionID) {
-		opts, err := d.buildReloadSpawnOptions(session)
-		if err != nil {
-			return nil, err
-		}
-		complete, err = d.executePreparedSessionReload(sessionID, opts)
-		return nil, err
-	}
-
-	if !chat && (cols <= 0 || rows <= 0) {
-		return nil, errors.New("reload requires pty geometry when no live worker exists")
-	}
-	intent, ok := d.store.LaunchIntent(sessionID)
-	if !ok {
-		return nil, errors.New("no stored launch intent")
-	}
-	start, err := d.admitRecordedStart(context.Background(), session, session.Directory)
-	if err != nil {
-		return nil, err
-	}
-	msg, policy := buildStoredIntentSpawn(session, intent, start, cols, rows)
-	if owed := d.sessionMonitor(sessionID).OwedInitialPrompt(); owed != "" {
-		msg.InitialPrompt = protocol.Ptr(owed)
-	}
-	return &storedIntentResume{msg: msg, policy: policy}, nil
 }
 
 type ptyRespawn struct {

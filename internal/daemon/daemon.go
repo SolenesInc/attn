@@ -216,15 +216,10 @@ type Daemon struct {
 	terminalExitIntents         map[harness.TerminalID]terminalExitIntent
 	replacedRuntimes            map[harness.TerminalID][]string
 
-	teardownMu            sync.Mutex
-	tearingDown           map[protocol.SessionID]chan struct{}
-	releasing             map[protocol.SessionID]int
-	pendingAdoptionsMu    sync.Mutex
-	pendingAdoptions      map[pendingAdoptionKey]harness.Adoption
-	sessionLifecycleLocks sessionLocks
-	terminalEndLocks      sessionLocks
-	spawnLocksMu          sync.Mutex
-	spawnLocks            map[protocol.SessionID]*spawnLock
+	sessionLifecycles  sessionLifecycleCoordinator
+	pendingAdoptionsMu sync.Mutex
+	pendingAdoptions   map[pendingAdoptionKey]harness.Adoption
+	terminalEndLocks   sessionLocks
 
 	terminalsOnce               sync.Once
 	ptySizes                    terminalSizes
@@ -396,7 +391,6 @@ type Daemon struct {
 	taskFailureRenderers map[string]taskFailureRenderer
 
 	forkOffers            forkOffers
-	launchRuns            launchRuns
 	sessionActivityRunsMu sync.Mutex
 	sessionActivityRuns   map[protocol.SessionID]sessionActivityRun
 }
@@ -590,7 +584,6 @@ func New(socketPath string) *Daemon {
 		pluginHealthEnabled: true,
 		jobQueueRoleChanged: make(chan chan struct{}, 1),
 		pluginDir:           pluginDirForSocket(socketPath),
-		spawnLocks:          make(map[protocol.SessionID]*spawnLock),
 	}
 	d.wireGitExecution(productionGitExecutorConfig)
 	d.delegationWaitsForFirstTurn = true
@@ -963,35 +956,41 @@ func (d *Daemon) pruneSessionsWithoutPTY(previousRunSessions map[protocol.Sessio
 	sessions := d.store.List("")
 	removed := 0
 	recoverable := 0
-	for _, session := range sessions {
-		if _, fromPreviousRun := previousRunSessions[session.ID]; !fromPreviousRun || !d.runsHere(session) {
+	for _, listed := range sessions {
+		if _, fromPreviousRun := previousRunSessions[listed.ID]; !fromPreviousRun || !d.runsHere(listed) {
 			continue
 		}
-		if _, ok := liveIDs[session.ID]; ok || d.hidden(session.ID) {
+		if _, ok := liveIDs[listed.ID]; ok {
+			continue
+		}
+		lease := d.lockSessionLifecycle(listed.ID)
+		session := d.store.Get(listed.ID)
+		if session == nil || !d.runsHere(session) || d.serverOwns(session.ID) || d.sessionPhase(context.Background(), session.ID) != sessionPhaseRecoverable {
+			lease.unlock()
 			continue
 		}
 		if sessionUpdatedAfter(session, recoveryStartedAt) {
-			continue
-		}
-		if d.serverOwns(session.ID) || d.hasLaunch(session.ID) {
+			lease.unlock()
 			continue
 		}
 		d.releaseExitedCrewBinding(session.ID)
 		if d.store.GetSessionExit(session.ID) != nil {
+			lease.unlock()
 			continue
 		}
 		if d.canReviveSession(session) {
-			if session.State == protocol.SessionStateRecoverable {
-				continue
+			if session.State != protocol.SessionStateRecoverable {
+				d.applyState(session.ID, sessionmonitor.Change{
+					State: string(protocol.SessionStateRecoverable),
+					Cause: sessionmonitor.StartupRecovery{},
+				})
+				recoverable++
 			}
-			d.applyState(session.ID, sessionmonitor.Change{
-				State: string(protocol.SessionStateRecoverable),
-				Cause: sessionmonitor.StartupRecovery{},
-			})
-			recoverable++
+			lease.unlock()
 			continue
 		}
 		d.removeReapedSession(session.ID)
+		lease.unlock()
 		removed++
 	}
 	if recoverable > 0 {
@@ -1431,19 +1430,19 @@ func (d *Daemon) recoverRecords(machine machineReport, sessions []protocol.Sessi
 }
 
 func (d *Daemon) recoverMissingSession(sessionID protocol.SessionID, machine machineReport, rules recoveryRules, report *workerReconcileReport) {
-	if rules.placements != nil {
-		release := d.acquireSpawnLock(sessionID)
-		defer release()
-		if !slices.Equal(rules.placements[sessionID], d.terminalsOf(sessionID)) {
-			report.SkippedRecent++
-			return
-		}
-	}
-
 	if _, fromPreviousRun := rules.previousRunSessions[sessionID]; !fromPreviousRun {
 		return
 	}
-	if _, ok := machine.live[sessionID]; ok || d.hidden(sessionID) {
+	if _, ok := machine.live[sessionID]; ok {
+		return
+	}
+	lease := d.lockSessionLifecycle(sessionID)
+	defer lease.unlock()
+	if rules.placements != nil && !slices.Equal(rules.placements[sessionID], d.terminalsOf(sessionID)) {
+		report.SkippedRecent++
+		return
+	}
+	if d.sessionTeardownInFlight(sessionID) || d.hidden(sessionID) {
 		return
 	}
 	session := d.store.Get(sessionID)
@@ -2007,18 +2006,17 @@ func (d *Daemon) removeRetrying(terminal harness.TerminalID, remove func(context
 }
 
 type sessionTeardown struct {
-	session          *protocol.Session
-	terminals        []harness.TerminalID
-	driverRun        store.AgentDriverReportCursor
-	lifecycleLock    *sessionLockLease
-	lifecycleRelease sync.Once
+	session       *protocol.Session
+	terminals     []harness.TerminalID
+	driverRun     store.AgentDriverReportCursor
+	lifecycleLock *sessionLifecycleLease
 }
 
 func (t *sessionTeardown) releaseLifecycle() {
 	if t == nil || t.lifecycleLock == nil {
 		return
 	}
-	t.lifecycleRelease.Do(t.lifecycleLock.Unlock)
+	t.lifecycleLock.unlock()
 }
 
 func (d *Daemon) terminateSession(sessionID protocol.SessionID, sig syscall.Signal) {
@@ -2088,10 +2086,17 @@ func (d *Daemon) terminateSessionRuntimeChecked(sessionID protocol.SessionID, te
 }
 
 func (d *Daemon) prepareSessionTeardown(sessionID protocol.SessionID) (*sessionTeardown, error) {
-	lifecycleLock := d.sessionLifecycleLockFor(sessionID)
-	lifecycleLock.Lock()
+	lifecycleLock := d.lockSessionLifecycle(sessionID)
+	if d.hasLaunch(sessionID) {
+		lifecycleLock.unlock()
+		return nil, errors.New("session is launching")
+	}
+	return d.prepareSessionTeardownLocked(sessionID, lifecycleLock)
+}
+
+func (d *Daemon) prepareSessionTeardownLocked(sessionID protocol.SessionID, lifecycleLock *sessionLifecycleLease) (*sessionTeardown, error) {
 	if err := d.requireLiveSessionHost(sessionID); err != nil {
-		lifecycleLock.Unlock()
+		lifecycleLock.unlock()
 		return nil, err
 	}
 	session := d.store.Get(sessionID)
@@ -2108,21 +2113,21 @@ func (d *Daemon) prepareSessionTeardown(sessionID protocol.SessionID) (*sessionT
 		var err error
 		prepared, err = d.agentCloseCall(protocol.AgentLaunchCloseMessage{SessionID: sessionID, Phase: "prepare"})
 		if err != nil {
-			lifecycleLock.Unlock()
+			lifecycleLock.unlock()
 			return nil, err
 		}
 	}
 	var retired sessionmonitor.RunRecord
 	if prepared.Driver != nil {
 		if err := json.Unmarshal([]byte(*prepared.Driver), &retired); err != nil {
-			lifecycleLock.Unlock()
+			lifecycleLock.unlock()
 			return nil, err
 		}
 	}
 	driverRun, err := d.store.PrepareSessionTeardown(sessionID, d.primaryTerminal(sessionID), store.AgentDriverReportCursor{PluginName: retired.Owner, RunID: retired.ID, Seq: retired.Sequence, Route: retired.Route}, time.Now())
 	if err != nil {
 		_, _ = d.agentCloseCall(protocol.AgentLaunchCloseMessage{SessionID: sessionID, Phase: "cancel", Driver: prepared.Driver})
-		lifecycleLock.Unlock()
+		lifecycleLock.unlock()
 		return nil, err
 	}
 	pausepoint.At(pausepoint.SessionTeardownPrepared)
@@ -2150,26 +2155,25 @@ func (d *Daemon) cancelSessionTeardown(sessionID protocol.SessionID, teardown *s
 }
 
 func (d *Daemon) resumeSessionTeardown(sessionID protocol.SessionID) *sessionTeardown {
-	lifecycleLock := d.sessionLifecycleLockFor(sessionID)
-	lifecycleLock.Lock()
+	lifecycleLock := d.lockSessionLifecycle(sessionID)
 	if d.sessionTeardownInFlight(sessionID) {
-		lifecycleLock.Unlock()
+		lifecycleLock.unlock()
 		return nil
 	}
 	driverRun, found, err := d.store.PrepareExistingSessionTeardown(sessionID, time.Now())
 	if err != nil {
-		lifecycleLock.Unlock()
+		lifecycleLock.unlock()
 		d.logf("session teardown recovery failed for %s: %v", sessionID, err)
 		return nil
 	}
 	if !found {
-		lifecycleLock.Unlock()
+		lifecycleLock.unlock()
 		return nil
 	}
 	session := d.store.Get(sessionID)
 	terminals := d.terminalsOf(sessionID)
 	if err := d.closeSession(sessionID, store.SessionClose{By: who.Attn()}); err != nil {
-		lifecycleLock.Unlock()
+		lifecycleLock.unlock()
 		d.logf("session teardown recovery close failed for %s: %v", sessionID, err)
 		return nil
 	}
@@ -2211,69 +2215,17 @@ func (d *Daemon) closedAgent(sessionID protocol.SessionID, teardown *sessionTear
 	return ""
 }
 
-func (d *Daemon) sessionTeardownInFlight(sessionID protocol.SessionID) bool {
-	d.teardownMu.Lock()
-	defer d.teardownMu.Unlock()
-	return d.tearingDown[sessionID] != nil
-}
-
-func (d *Daemon) beginSessionRelease(sessionID protocol.SessionID) func() {
-	d.teardownMu.Lock()
-	if d.releasing == nil {
-		d.releasing = make(map[protocol.SessionID]int)
-	}
-	d.releasing[sessionID]++
-	d.teardownMu.Unlock()
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			d.teardownMu.Lock()
-			if d.releasing[sessionID] <= 1 {
-				delete(d.releasing, sessionID)
-			} else {
-				d.releasing[sessionID]--
-			}
-			d.teardownMu.Unlock()
-		})
-	}
-}
-
-func (d *Daemon) sessionReleaseInFlight(sessionID protocol.SessionID) bool {
-	d.teardownMu.Lock()
-	defer d.teardownMu.Unlock()
-	return d.releasing[sessionID] > 0
-}
-
-func (d *Daemon) waitForSessionTeardown(sessionID protocol.SessionID) {
-	d.teardownMu.Lock()
-	done := d.tearingDown[sessionID]
-	d.teardownMu.Unlock()
-	if done != nil {
-		<-done
-	}
-}
-
 func (d *Daemon) terminateSessionAsync(sessionID protocol.SessionID, sig syscall.Signal, teardown *sessionTeardown) <-chan struct{} {
-	d.teardownMu.Lock()
-	if d.tearingDown == nil {
-		d.tearingDown = make(map[protocol.SessionID]chan struct{})
-	}
-	if done := d.tearingDown[sessionID]; done != nil {
-		d.teardownMu.Unlock()
+	done, already, finishTeardown := d.sessionLifecycles.beginTeardown(sessionID)
+	if already {
 		teardown.releaseLifecycle()
 		return done
 	}
-	done := make(chan struct{})
-	d.tearingDown[sessionID] = done
-	d.teardownMu.Unlock()
 	teardown.releaseLifecycle()
 
 	terminate := func() {
 		defer func() {
-			d.teardownMu.Lock()
-			delete(d.tearingDown, sessionID)
-			d.teardownMu.Unlock()
-			close(done)
+			finishTeardown()
 			pausepoint.At(pausepoint.SessionTeardownFinished)
 		}()
 		crashpoint.At(crashBeforeTeardownKill)
@@ -2347,9 +2299,8 @@ func (d *Daemon) closeSession(sessionID protocol.SessionID, closed store.Session
 		if !d.life.Go("linkAfterSessionClose", func() {
 			defer endRelease()
 			pausepoint.At(pausepoint.SessionCloseReleasing)
-			lifecycle := d.sessionLifecycleLockFor(sessionID)
-			lifecycle.Lock()
-			defer lifecycle.Unlock()
+			lifecycle := d.lockSessionLifecycle(sessionID)
+			defer lifecycle.unlock()
 			if len(d.store.OpenSessionsHoldingOnHost(d.machineOnWire(session.Host).ID(), released)) > 0 {
 				released = ""
 			}
@@ -3325,11 +3276,12 @@ func (d *Daemon) projectSessionUnregistered(ev bus.Event) {
 }
 
 func (d *Daemon) handleUnregister(conn net.Conn, msg *protocol.UnregisterMessage, by who.Actor) {
-	if d.closeUnfinishedLaunch(msg.ID) {
+	lease, droppedLaunch := d.acquireSessionCloseLock(msg.ID)
+	if droppedLaunch {
 		d.sendOK(conn)
 		return
 	}
-	teardown, err := d.prepareSessionTeardown(msg.ID)
+	teardown, err := d.prepareSessionTeardownLocked(msg.ID, lease)
 	if err != nil {
 		d.sendError(conn, fmt.Sprintf("prepare session teardown: %v", err))
 		return

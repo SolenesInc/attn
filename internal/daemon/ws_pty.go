@@ -416,30 +416,60 @@ func (d *Daemon) reviveSessionForAttach(msg *protocol.AttachSessionMessage) erro
 }
 
 func (d *Daemon) reviveSession(sessionID protocol.SessionID, cols, rows int) error {
-	d.awaitSpawnInFlight(sessionID)
-	if d.hasLaunch(sessionID) {
-		return errors.New("session is launching")
+	if session := d.store.Get(sessionID); session != nil && protocol.Deref(session.Host) == "" {
+		d.awaitHarness(session.Agent)
 	}
-	session := d.store.Get(sessionID)
-	if session != nil && session.State != protocol.SessionStateRecoverable && d.sessionLive(context.Background(), sessionID) {
-		return nil
-	}
-	if session == nil {
-		return errors.New("session not recoverable")
-	}
-	if !d.serverOwns(sessionID) && session.State != protocol.SessionStateRecoverable {
-		return errors.New("session not recoverable")
-	}
-	intent, ok := d.store.LaunchIntent(sessionID)
-	if !ok {
-		return errors.New("no stored launch intent")
-	}
-	start, err := d.admitRecordedStart(context.Background(), session, session.Directory)
+	var complete launchCompletion
+	var retryCommand *storedIntentResume
+	err := d.resumeAsMember(sessionID, func() error {
+		return d.worktreeMaintenance.ProtectFromAutomaticCleanup(d.life.Context(), func(protection foregroundCleanupProtection) error {
+			lock := d.lockSessionLifecycle(sessionID)
+			defer lock.unlock()
+			phase := d.sessionPhase(context.Background(), sessionID)
+			switch phase {
+			case sessionPhaseClosing:
+				return errors.New("session is closing")
+			case sessionPhaseLaunching:
+				return errors.New("session is launching")
+			case sessionPhaseClosed:
+				return errors.New("session not recoverable")
+			}
+			session := d.store.Get(sessionID)
+			if session == nil {
+				return errors.New("session not recoverable")
+			}
+			if session.State != protocol.SessionStateRecoverable && (phase == sessionPhaseLive || (phase == sessionPhaseHidden && d.chat(session))) {
+				return nil
+			}
+			if !d.serverOwns(sessionID) && session.State != protocol.SessionStateRecoverable {
+				return errors.New("session not recoverable")
+			}
+			intent, ok := d.store.LaunchIntent(sessionID)
+			if !ok {
+				return errors.New("no stored launch intent")
+			}
+			start, err := d.admitRecordedStart(protection.Context(), session, session.Directory)
+			if err != nil {
+				return err
+			}
+			spawnMsg, policy := buildStoredIntentSpawn(session, intent, start, cols, rows)
+			if policy.command != nil {
+				retryCommand = &storedIntentResume{msg: spawnMsg, policy: policy}
+				return nil
+			}
+			placed, rejection := d.runSpawnPipelineLocked(protection, spawnMsg, policy)
+			complete = placed.launch
+			return rejection.reason()
+		})
+	})
+	complete.finish()
 	if err != nil {
 		return err
 	}
-	spawnMsg, policy := buildStoredIntentSpawn(session, intent, start, cols, rows)
-	return d.runStoredIntentSpawn(spawnMsg, policy)
+	if retryCommand != nil {
+		return d.runStoredIntentSpawn(retryCommand.msg, retryCommand.policy)
+	}
+	return nil
 }
 
 func (d *Daemon) reviveRecoverableAgents(host string) {

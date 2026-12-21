@@ -23,10 +23,11 @@ func (d *Daemon) beginSessionCloseAsUser(sessionID protocol.SessionID, closed st
 func (d *Daemon) beginSessionClose(
 	sessionID protocol.SessionID, closed store.SessionClose, client *wsClient,
 ) (sessionCloseInFlight, error) {
-	if d.closeUnfinishedLaunch(sessionID) {
+	lease, droppedLaunch := d.acquireSessionCloseLock(sessionID)
+	if droppedLaunch {
 		return sessionCloseInFlight{}, nil
 	}
-	teardown, err := d.prepareSessionTeardown(sessionID)
+	teardown, err := d.prepareSessionTeardownLocked(sessionID, lease)
 	if err != nil {
 		return sessionCloseInFlight{}, err
 	}

@@ -188,8 +188,8 @@ func (d *Daemon) spawnShowing(sessionID protocol.SessionID, cols, rows int) (*pr
 }
 
 func (d *Daemon) showChat(sessionID protocol.SessionID, beside *launchPlacement) error {
-	release := d.acquireSpawnLock(sessionID)
-	defer release()
+	lease := d.lockSessionLifecycle(sessionID)
+	defer lease.unlock()
 	session := d.store.Get(sessionID)
 	if session == nil || !d.hidden(sessionID) {
 		return nil

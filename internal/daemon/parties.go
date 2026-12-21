@@ -32,25 +32,31 @@ type memberParty struct {
 type workerLiveness struct {
 	showing map[protocol.SessionID]bool
 	views   map[protocol.SessionID]bool
+	closing map[protocol.SessionID]bool
 }
 
 func claimHolds(c store.SessionClaim, workers workerLiveness) bool {
 	if c.Reserved {
 		return true
 	}
-	if !c.Open {
+	if !c.Open || workers.closing[c.ID] || c.HasLaunch {
 		return false
 	}
 	if !c.LaunchIntent {
 		return true
 	}
-	if c.Host != "" {
-		if live, bound := workers.views[c.ID]; bound {
-			return live
-		}
-		return c.RuntimeLive
-	}
-	return workers.showing[c.ID]
+	viewLive, hasView := workers.views[c.ID]
+	return sessionRuntimeLive(sessionLivenessFacts{
+		Open:        c.Open,
+		Closing:     workers.closing[c.ID],
+		HasLaunch:   c.HasLaunch,
+		Kind:        c.Kind,
+		Host:        c.Host,
+		HasView:     hasView,
+		ViewLive:    viewLive,
+		RuntimeLive: c.RuntimeLive,
+		HasLivePTY:  workers.showing[c.ID],
+	})
 }
 
 func (d *Daemon) readParties() (parties, error) {
@@ -61,6 +67,7 @@ func (d *Daemon) readParties() (parties, error) {
 	workers := workerLiveness{
 		showing: d.terminals().showingAny(d.localLiveTerminals(context.Background())),
 		views:   d.monitors().liveViews(),
+		closing: d.sessionLifecycles.tearingDownSet(),
 	}
 	out := parties{sessions: make(map[protocol.SessionID]sessionParty, len(claims))}
 	for _, claim := range claims {

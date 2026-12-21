@@ -642,7 +642,7 @@ func (d *Daemon) resumeDelegatedLaunchProtected(protection foregroundCleanupProt
 	if err != nil {
 		return err
 	}
-	ctx, end, ok := d.launchRuns.tryBegin(d.life.Context(), sessionID)
+	ctx, end, ok := d.sessionLifecycles.tryBeginLaunch(d.life.Context(), sessionID)
 	if !ok {
 		return fmt.Errorf("the launch of session %s is already running", sessionID)
 	}
