@@ -61,6 +61,9 @@ func (d *Daemon) beginSessionCloseOrAbandon(sessionID protocol.SessionID, closed
 		return sessionCloseInFlight{}, err
 	}
 	_, err = d.closeSessionRecord(sessionID, closed)
+	if err == nil {
+		_ = d.sessionLifecycles.markClosed(sessionID)
+	}
 	return sessionCloseInFlight{}, err
 }
 

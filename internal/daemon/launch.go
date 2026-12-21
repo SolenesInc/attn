@@ -412,7 +412,7 @@ func (d *Daemon) settleFailedLaunchTurn(id protocol.SessionID) {
 }
 
 func (d *Daemon) endLaunch(id protocol.SessionID, facts ...store.BusEvent) bool {
-	if !d.hasLaunch(id) {
+	if !d.hasStoredLaunch(id) {
 		return false
 	}
 	removed, err := d.store.RemoveSessionLaunch(id, facts...)
@@ -434,11 +434,6 @@ func (d *Daemon) dropLaunchSession(id protocol.SessionID) {
 	if unregistered != nil {
 		d.publishFact(FactSessionUnregistered, string(id), unregistered)
 	}
-}
-
-func (d *Daemon) hasLaunch(id protocol.SessionID) bool {
-	_, ok := d.store.SessionLaunch(id)
-	return ok
 }
 
 func (d *Daemon) resumeLaunches() {
@@ -463,7 +458,7 @@ func (d *Daemon) resumeLaunches() {
 			continue
 		}
 		d.life.Go("resumeLaunch", func() {
-			ctx, end, ok := d.sessionLifecycles.tryBeginLaunch(d.life.Context(), id)
+			ctx, end, ok := d.tryResumeSessionLaunch(d.life.Context(), id)
 			if !ok {
 				return
 			}
@@ -492,7 +487,7 @@ func (d *Daemon) retryLaunch(id protocol.SessionID, choices *protocol.LaunchChoi
 	if err := d.failedLaunch(id); err != nil {
 		return err
 	}
-	ctx, end, ok := d.sessionLifecycles.tryBeginLaunch(d.life.Context(), id)
+	ctx, end, ok := d.tryResumeSessionLaunch(d.life.Context(), id)
 	if !ok {
 		return fmt.Errorf("the launch of session %s has not failed", id)
 	}

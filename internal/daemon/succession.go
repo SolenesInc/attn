@@ -85,13 +85,16 @@ func (d *Daemon) succeed(ends *terminalEndLock, t harness.TerminalID, from *prot
 	d.terminalEvent(t, harness.Handed{Profile: from.ProfileID})
 	d.mirrorLabel(sc.To)
 
+	_ = d.sessionLifecycles.markLive(sc.To)
 	if !sc.KeepFrom {
 		d.recordSessionClose(from.ID, from, func() (store.SessionClosure, error) {
 			return store.SessionClosure{Recorded: true, Asks: outcome.ClosedAsks}, nil
 		})
+		_ = d.sessionLifecycles.markClosed(from.ID)
 	} else {
 		if d.hidden(from.ID) {
 			d.forgetProgramStatus(from.ID)
+			_ = d.sessionLifecycles.markHidden(from.ID)
 		}
 		d.publishFact(FactSessionReregistered, string(from.ID), nil)
 	}

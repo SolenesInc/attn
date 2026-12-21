@@ -472,7 +472,7 @@ func (d *Daemon) reviveSession(sessionID protocol.SessionID, cols, rows int) err
 			if session == nil {
 				return errors.New("session not recoverable")
 			}
-			if session.State != protocol.SessionStateRecoverable && (phase == sessionPhaseLive || (phase == sessionPhaseHidden && d.chat(session))) {
+			if phase == sessionPhaseLive || (phase == sessionPhaseHidden && d.chat(session)) {
 				return nil
 			}
 			if !d.serverOwns(sessionID) && session.State != protocol.SessionStateRecoverable {
@@ -512,7 +512,7 @@ func (d *Daemon) reviveRecoverableAgents(host string) {
 	}
 	pausepoint.At(pausepoint.RecoverableAgentsReviving)
 	for _, session := range d.store.List("") {
-		if d.hasLaunch(session.ID) {
+		if phase := d.sessionLifecyclePhase(session.ID); phase == sessionPhaseLaunching || phase == sessionPhaseClosing {
 			continue
 		}
 		if session.State != protocol.SessionStateRecoverable {

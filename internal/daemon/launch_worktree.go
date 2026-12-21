@@ -93,7 +93,7 @@ func (d *Daemon) ensureLaunchWorktreeLease(ctx context.Context, req *spawnReques
 	if path == "" {
 		path = r.path()
 	}
-	key := checkoutKey{path: path, mainRepo: r.mainRepo, branch: r.localBranch()}
+	key := checkoutKey{path: path, extraPath: req.worktree.Planned, mainRepo: r.mainRepo, branch: r.localBranch()}
 	if req.worktreeLease != nil {
 		if _, err := req.worktreeLease.expand(ctx, key); err != nil {
 			return nil, err
@@ -309,12 +309,12 @@ func (d *Daemon) makeLaunchWorktree(ctx context.Context, req *spawnRequest) erro
 	return d.launchInWorktree(req, path, branch)
 }
 
-func (d *Daemon) finishPlannedWorktreeClaimed(ctx context.Context, req *spawnRequest, r worktreeRequest, _ *checkoutLease) (string, error) {
+func (d *Daemon) finishPlannedWorktreeClaimed(ctx context.Context, req *spawnRequest, r worktreeRequest, lease *checkoutLease) (string, error) {
 	path, branch := req.worktree.Planned, r.localBranch()
 	if wt := d.readWorktreeFromGit(ctx, path); wt == nil || strings.TrimSpace(wt.Branch) != branch {
 		return "", fmt.Errorf("the checkout of %s at %s was cut short before git registered it; remove %s and retry", branch, path, path)
 	}
-	if err := d.gitExecution().Run(ctx, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+	if err := d.runCheckoutMutation(ctx, lease, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
 		return client.FinishWorktreeCheckout(ctx, path)
 	}); err != nil {
 		return "", err
@@ -400,15 +400,37 @@ func (d *Daemon) removeDroppedLaunchWorktree(id protocol.SessionID, worktree *la
 	}
 	err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(d.life.Context(), func(protection foregroundCleanupProtection) error {
 		path = localMachine().canonicalize(path).path
-		lease, err := d.checkoutCoord.acquireExclusive(protection.Context(), checkoutKey{path: path, mainRepo: worktree.MainRepo, branch: worktree.Branch}, checkoutLeaseRemoving)
+		key := d.checkoutKeyForPath(path).merge(checkoutKey{path: path, mainRepo: worktree.MainRepo, branch: worktree.Branch})
+		lease, err := d.checkoutCoord.acquireExclusive(protection.Context(), key, checkoutLeaseRemoving)
 		if err != nil {
 			return err
 		}
 		defer lease.release()
-		if unclaimedPlanned {
-			if _, err := os.Stat(path); os.IsNotExist(err) {
-				return nil
+		mainRepo, branch := key.mainRepo, key.branch
+		for {
+			if unclaimedPlanned {
+				if _, err := os.Stat(path); os.IsNotExist(err) {
+					return nil
+				}
 			}
+			if mainRepo == "" || branch == "" {
+				if discovered := d.readWorktreeFromGit(protection.Context(), path); discovered != nil {
+					if mainRepo == "" {
+						mainRepo = discovered.MainRepo
+					}
+					if branch == "" {
+						branch = discovered.Branch
+					}
+					waited, expandErr := lease.expand(protection.Context(), checkoutKey{path: path, mainRepo: mainRepo, branch: branch})
+					if expandErr != nil {
+						return expandErr
+					}
+					if waited {
+						continue
+					}
+				}
+			}
+			break
 		}
 		if err := d.verifyDelegationWorktreeOwner(path, string(id)); err != nil {
 			if !unclaimedPlanned || !errors.Is(err, os.ErrNotExist) || !d.isPlannedLaunchWorktree(protection.Context(), worktree, path) {
@@ -420,10 +442,10 @@ func (d *Daemon) removeDroppedLaunchWorktree(id protocol.SessionID, worktree *la
 			d.logf("launch %s: kept the worktree %s, where another session runs", id, path)
 			return nil
 		}
-		wt := &store.Worktree{Path: path, MainRepo: worktree.MainRepo, Branch: worktree.Branch}
-		branchMade := worktree.BranchMadeAt != "" && d.branchCommit(protection.Context(), worktree.MainRepo, worktree.Branch) == worktree.BranchMadeAt
-		if !branchMade && worktree.Branch != "" {
-			d.logf("launch %s: kept the branch %s, which the launch did not make or which moved since", id, worktree.Branch)
+		wt := &store.Worktree{Path: path, MainRepo: mainRepo, Branch: branch}
+		branchMade := worktree.BranchMadeAt != "" && mainRepo != "" && branch != "" && d.branchCommit(protection.Context(), mainRepo, branch) == worktree.BranchMadeAt
+		if !branchMade && branch != "" {
+			d.logf("launch %s: kept the branch %s, which the launch did not make or which moved since", id, branch)
 		}
 		opts := deleteWorktreeOptions{RemovalAction: "removed", RemovalReason: "its launch was dropped before its session started"}
 		if failure := d.disposeUnstartedLaunch(protection, wt, branchMade, opts, lease); failure != nil {

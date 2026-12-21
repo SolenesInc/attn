@@ -2,12 +2,15 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/store"
 )
@@ -74,10 +77,14 @@ func (k checkoutKey) merge(other checkoutKey) checkoutKey {
 	other = normalizeCheckoutKey(other)
 	out := k
 	if other.path != "" && other.path != out.path {
-		if out.path != "" && out.extraPath == "" {
-			out.extraPath = out.path
+		if other.path == out.extraPath {
+			out.path, out.extraPath = out.extraPath, out.path
+		} else {
+			if out.path != "" && out.extraPath == "" {
+				out.extraPath = out.path
+			}
+			out.path = other.path
 		}
-		out.path = other.path
 	}
 	if other.extraPath != "" && other.extraPath != out.path {
 		out.extraPath = other.extraPath
@@ -123,6 +130,15 @@ type checkoutLease struct {
 	done            chan struct{}
 	released        bool
 	once            sync.Once
+}
+
+func (l *checkoutLease) activeExclusive() bool {
+	if l == nil || l.coord == nil {
+		return false
+	}
+	l.coord.mu.Lock()
+	defer l.coord.mu.Unlock()
+	return !l.released && l.kind.exclusive()
 }
 
 func (l *checkoutLease) release() {
@@ -251,9 +267,9 @@ func (c *checkoutCoordinator) acquireExclusiveOpts(ctx context.Context, key chec
 	}
 }
 
-func (c *checkoutCoordinator) acquireShared(ctx context.Context, dir string) (*checkoutLease, error) {
-	key := normalizeCheckoutKey(checkoutKey{path: dir})
-	if key.path == "" {
+func (c *checkoutCoordinator) acquireShared(ctx context.Context, key checkoutKey) (*checkoutLease, error) {
+	key = normalizeCheckoutKey(key)
+	if key.path == "" && (key.mainRepo == "" || key.branch == "") {
 		return nil, nil
 	}
 	for {
@@ -324,50 +340,58 @@ func (c *checkoutCoordinator) coveringRestore(dir string) <-chan struct{} {
 	return nil
 }
 
-func (c *checkoutCoordinator) coveringSettling(dir string) (<-chan struct{}, string) {
-	dir = localMachine().canonicalize(dir).path
+func (c *checkoutCoordinator) coveringSettling(key checkoutKey) (<-chan struct{}, string) {
+	key = normalizeCheckoutKey(key)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, held := range c.leases {
-		if root, ok := held.key.coversPath(dir); ok && held.kind == checkoutLeaseSettling {
+		if held.kind != checkoutLeaseSettling || !held.key.conflicts(key) {
+			continue
+		}
+		if root, ok := held.key.coversPath(key.path); ok {
 			return held.done, root
 		}
+		return held.done, held.key.path
 	}
 	return nil, ""
 }
 
-func (c *checkoutCoordinator) coveringRemoving(dir string) string {
-	dir = localMachine().canonicalize(dir).path
+func (c *checkoutCoordinator) coveringRemoving(key checkoutKey) string {
+	key = normalizeCheckoutKey(key)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, held := range c.leases {
-		if root, ok := held.key.coversPath(dir); ok && held.kind == checkoutLeaseRemoving {
+		if held.kind != checkoutLeaseRemoving || !held.key.conflicts(key) {
+			continue
+		}
+		if root, ok := held.key.coversPath(key.path); ok {
 			return root
 		}
+		return held.key.path
 	}
 	return ""
 }
 
-func (c *checkoutCoordinator) covering(dir string, ignore *checkoutLease) string {
-	dir = localMachine().canonicalize(dir).path
+func (c *checkoutCoordinator) covering(key checkoutKey, ignore *checkoutLease) string {
+	key = normalizeCheckoutKey(key)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, held := range c.leases {
-		if _, ok := held.key.coversPath(dir); ok && held != ignore {
+		if held != ignore && held.key.conflicts(key) {
 			return held.kind.doing()
 		}
 	}
 	return ""
 }
 
-func (c *checkoutCoordinator) awaitRestore(ctx context.Context, dir string) error {
-	dir = localMachine().canonicalize(dir).path
+func (c *checkoutCoordinator) awaitRestore(ctx context.Context, key checkoutKey) error {
+	key = normalizeCheckoutKey(key)
 	for {
 		c.mu.Lock()
 		var done <-chan struct{}
 		var kind checkoutLeaseKind
 		for _, held := range c.leases {
-			if _, ok := held.key.coversPath(dir); ok && (held.kind == checkoutLeaseRestoring || (held.kind == checkoutLeaseSettling && held.settlingRestore) || held.kind == checkoutLeaseCreating) {
+			if held.key.conflicts(key) && (held.kind == checkoutLeaseRestoring || (held.kind == checkoutLeaseSettling && held.settlingRestore) || held.kind == checkoutLeaseCreating) {
 				done = held.done
 				kind = held.kind
 				break
@@ -421,4 +445,154 @@ func pathAtOrBelow(dir, root string) bool {
 		return strings.HasPrefix(dir, root)
 	}
 	return strings.HasPrefix(dir, root+string(os.PathSeparator))
+}
+
+var errCheckoutLeaseRequired = errors.New("checkout mutation requires an active exclusive checkout lease")
+
+func (d *Daemon) runCheckoutMutation(ctx context.Context, lease *checkoutLease, task gitTask, fn func(context.Context, *git.Client) error) error {
+	if !lease.activeExclusive() {
+		return errCheckoutLeaseRequired
+	}
+	return d.gitExecution().Run(ctx, task, fn)
+}
+
+func checkoutMutationValue[T any](ctx context.Context, d *Daemon, lease *checkoutLease, task gitTask, fn func(context.Context, *git.Client) (T, error)) (T, error) {
+	var zero T
+	if !lease.activeExclusive() {
+		return zero, errCheckoutLeaseRequired
+	}
+	return gitValue(ctx, d.gitExecution(), task, fn)
+}
+
+func (d *Daemon) checkoutKeyForPath(path string) checkoutKey {
+	canon := localMachine().canonicalize(strings.TrimSpace(path)).path
+	key := checkoutKey{path: canon}
+	if canon == "" || d.store == nil {
+		return key
+	}
+	if wt := d.store.GetWorktree(canon); wt != nil {
+		key.mainRepo, key.branch = wt.MainRepo, wt.Branch
+		return key
+	}
+	bestLen := 0
+	for _, wt := range d.store.ListWorktrees() {
+		root := localMachine().canonicalize(wt.Path).path
+		if len(root) > bestLen && pathAtOrBelow(canon, root) {
+			bestLen = len(root)
+			key.mainRepo, key.branch = wt.MainRepo, wt.Branch
+		}
+	}
+	if bestLen > 0 {
+		return key
+	}
+	if rows, err := d.store.SavedCheckoutsFor("", canon, ""); err == nil && len(rows) > 0 {
+		for _, row := range rows {
+			if localMachine().canonicalize(row.Path).path == canon {
+				key.mainRepo, key.branch = row.MainRepo, row.Branch
+				return key
+			}
+		}
+	}
+	if rows, err := d.store.UnsettledSavedCheckouts(); err == nil {
+		for _, row := range rows {
+			root := localMachine().canonicalize(row.Path).path
+			if len(root) > bestLen && pathAtOrBelow(canon, root) {
+				bestLen = len(root)
+				key.mainRepo, key.branch = row.MainRepo, row.Branch
+			}
+		}
+	}
+	return key
+}
+
+func (d *Daemon) sharedCheckoutKey(ctx context.Context, dir string) checkoutKey {
+	key := d.checkoutKeyForPath(dir)
+	if key.path == "" || (key.mainRepo != "" && key.branch != "") {
+		return key
+	}
+	if mainRepo, branch, ok := quickGitCheckoutBranch(ctx, key.path); ok {
+		if key.mainRepo == "" {
+			key.mainRepo = mainRepo
+		}
+		if key.branch == "" {
+			key.branch = branch
+		}
+	}
+	return key
+}
+
+func quickGitCheckoutBranch(ctx context.Context, dir string) (mainRepo, branch string, ok bool) {
+	if ctx != nil && context.Cause(ctx) != nil {
+		return "", "", false
+	}
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() {
+		return "", "", false
+	}
+	root := localMachine().canonicalize(dir).path
+	for {
+		if ctx != nil && context.Cause(ctx) != nil {
+			return "", "", false
+		}
+		gitPath := filepath.Join(root, ".git")
+		entry, err := os.Lstat(gitPath)
+		if err == nil {
+			gitDir := ""
+			commonDir := ""
+			switch {
+			case entry.IsDir():
+				if headInfo, headErr := os.Lstat(filepath.Join(gitPath, "HEAD")); headErr == nil && headInfo.Mode().IsRegular() {
+					gitDir = gitPath
+					commonDir = gitPath
+				}
+			case entry.Mode().IsRegular():
+				raw, readErr := os.ReadFile(gitPath)
+				if readErr == nil {
+					line := strings.TrimSpace(string(raw))
+					if target, hasPrefix := strings.CutPrefix(line, "gitdir: "); hasPrefix {
+						target = strings.TrimSpace(target)
+						if target != "" {
+							if !filepath.IsAbs(target) {
+								target = filepath.Join(root, target)
+							}
+							gitDir = filepath.Clean(target)
+							if commonRaw, commonErr := os.ReadFile(filepath.Join(gitDir, "commondir")); commonErr == nil {
+								rel := strings.TrimSpace(string(commonRaw))
+								if rel != "" {
+									if !filepath.IsAbs(rel) {
+										rel = filepath.Join(gitDir, rel)
+									}
+									commonDir = filepath.Clean(rel)
+								}
+							} else if filepath.Base(filepath.Dir(gitDir)) == "worktrees" {
+								commonDir = filepath.Dir(filepath.Dir(gitDir))
+							}
+						}
+					}
+				}
+			}
+			if gitDir == "" || commonDir == "" || filepath.Base(commonDir) != ".git" {
+				return "", "", false
+			}
+			headRaw, headErr := os.ReadFile(filepath.Join(gitDir, "HEAD"))
+			if headErr != nil {
+				return "", "", false
+			}
+			head := strings.TrimSpace(string(headRaw))
+			ref, hasRef := strings.CutPrefix(head, "ref: refs/heads/")
+			ref = strings.TrimSpace(ref)
+			if !hasRef || ref == "" || ref == ".invalid" {
+				return "", "", false
+			}
+			return localMachine().canonicalize(filepath.Dir(commonDir)).path, ref, true
+		}
+		if !os.IsNotExist(err) {
+			return "", "", false
+		}
+		parent := filepath.Dir(root)
+		if parent == root {
+			return "", "", false
+		}
+		root = parent
+	}
 }

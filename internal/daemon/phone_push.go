@@ -977,7 +977,7 @@ func (d *Daemon) sessionInlineReplyEligible(session *protocol.Session) bool {
 			return false
 		}
 	}
-	if _, launching := d.store.SessionLaunches()[session.ID]; launching {
+	if d.isSessionLaunching(session.ID) {
 		return false
 	}
 	return d.primaryTerminal(session.ID) != ""

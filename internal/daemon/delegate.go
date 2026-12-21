@@ -451,7 +451,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 			}
 			watch = d.watchLaunch(sessionID)
 			var err error
-			if d.hasLaunch(sessionID) {
+			if d.isSessionLaunching(sessionID) {
 				err = d.resumeDelegatedLaunchProtected(protection, sessionID, tend)
 			} else if start, admitErr := d.admitRecordedStart(protection.Context(), existing, existing.Directory); admitErr != nil {
 				err = admitErr
@@ -642,7 +642,7 @@ func (d *Daemon) resumeDelegatedLaunchProtected(protection foregroundCleanupProt
 	if err != nil {
 		return err
 	}
-	ctx, end, ok := d.sessionLifecycles.tryBeginLaunch(d.life.Context(), sessionID)
+	ctx, end, ok := d.tryResumeSessionLaunch(d.life.Context(), sessionID)
 	if !ok {
 		return fmt.Errorf("the launch of session %s is already running", sessionID)
 	}

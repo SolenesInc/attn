@@ -642,7 +642,7 @@ func (d *Daemon) returnToWorktree(ctx context.Context, back worktreeReturn) (pro
 func (d *Daemon) admitRecordedStart(ctx context.Context, session *protocol.Session, directory string) (checkout.Admission, error) {
 	local := d.machineOnWire(session.Host).IsLocal()
 	if local {
-		if err := d.checkoutCoord.awaitRestore(ctx, directory); err != nil {
+		if err := d.checkoutCoord.awaitRestore(ctx, d.checkoutKeyForPath(directory)); err != nil {
 			return checkout.Admission{}, err
 		}
 		chatMissing := false
@@ -723,7 +723,7 @@ func (d *Daemon) recreateReopenWorktreeProtected(
 	}
 	if provider == "" {
 		createdPath = plan.path
-		mutationErr := d.gitExecution().Run(protection.Context(), gitTask{
+		mutationErr := d.runCheckoutMutation(protection.Context(), lease, gitTask{
 			Kind: gitTaskWorktreeMutation, Lane: gitInteractive,
 		}, func(ctx context.Context, client *attngit.Client) error {
 			var createErr error
@@ -865,7 +865,7 @@ func (d *Daemon) reopenSessionRuntimeProtected(
 		return nil, fmt.Errorf("session %s is not in the ledger", plan.SessionID)
 	}
 	priorSession := d.store.Get(plan.SessionID)
-	if priorSession != nil && d.hasLaunch(plan.SessionID) {
+	if priorSession != nil && d.isSessionLaunching(plan.SessionID) {
 		return nil, fmt.Errorf("session %s is launching", plan.SessionID)
 	}
 	if priorSession != nil && d.sessionHasLiveWorker(plan.SessionID) {

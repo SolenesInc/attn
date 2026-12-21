@@ -38,7 +38,7 @@ func (d *Daemon) resolveReopen(
 	}
 	d.planReopenProfile(&verdict)
 
-	if protocol.Deref(entry.ClosedAt) == "" && d.hasLaunch(entry.ID) {
+	if protocol.Deref(entry.ClosedAt) == "" && d.isSessionLaunching(entry.ID) {
 		verdict.Live = false
 		verdict.Reason = fmt.Sprintf("session %s is launching; wait for it or retry its launch instead of reopening it", entry.ID)
 		return verdict, nil

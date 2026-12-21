@@ -87,7 +87,7 @@ func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWork
 		var hadSaved bool
 		var root string
 		for {
-			if err := d.checkoutCoord.awaitRestore(protection.Context(), msg.Target.Cwd); err != nil {
+			if err := d.checkoutCoord.awaitRestore(protection.Context(), d.checkoutKeyForPath(msg.Target.Cwd)); err != nil {
 				return err
 			}
 			decided, err := d.decideReopenHere(protection.Context(), protocol.ReopenInspectMessage{Target: msg.Target, HasLaunchIntent: true})
@@ -124,7 +124,7 @@ func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWork
 		}
 		verdict.Execution.RepositorySubdir = subdirWithin(verdict.RecreatePath, verdict.Execution.Cwd)
 		pausepoint.At(pausepoint.WorktreeReturnClaiming)
-		lease, err := d.checkoutCoord.acquireExclusive(protection.Context(), checkoutKey{path: root, mainRepo: verdict.Execution.RepositoryRoot, branch: verdict.Execution.Branch}, checkoutLeaseRestoring)
+		lease, err := d.checkoutCoord.acquireExclusive(protection.Context(), checkoutKey{path: root, extraPath: verdict.RecreatePath, mainRepo: verdict.Execution.RepositoryRoot, branch: verdict.Execution.Branch}, checkoutLeaseRestoring)
 		if err != nil {
 			return err
 		}
@@ -204,7 +204,7 @@ func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWork
 		}
 		var path string
 		if saved != nil {
-			path, err = saved.Path, d.restoreSavedCheckout(protection, *saved)
+			path, err = saved.Path, d.restoreSavedCheckout(protection, *saved, lease)
 		} else {
 			path, err = d.recreateReopenWorktreeProtected(protection, &verdict, msg.Action, lease)
 		}

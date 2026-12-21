@@ -131,7 +131,7 @@ func (d *Daemon) startChat(ctx context.Context, msg protocol.ChatStartMessage) (
 }
 
 func (d *Daemon) withReadyCheckout(ctx context.Context, cwd string, use func(checkout.Ready) error) error {
-	lease, err := d.checkoutCoord.acquireShared(ctx, cwd)
+	lease, err := d.checkoutCoord.acquireShared(ctx, d.sharedCheckoutKey(ctx, cwd))
 	if err != nil {
 		return err
 	}
@@ -153,7 +153,7 @@ func (d *Daemon) startOnMachine(ctx context.Context, session protocol.Session, t
 		return err
 	}
 	if terminal == "" {
-		lease, err := d.checkoutCoord.acquireShared(ctx, opts.CWD)
+		lease, err := d.checkoutCoord.acquireShared(ctx, d.sharedCheckoutKey(ctx, opts.CWD))
 		if err != nil {
 			d.abortLaunch(session.ID)
 			return err

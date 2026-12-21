@@ -8,10 +8,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/automation"
 	"github.com/victorarias/attn/internal/daemon"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
@@ -287,5 +291,243 @@ func TestRemoveDroppedLaunchWorktreeAcquiresLeaseBeforeInspectingDisk(t *testing
 
 	if _, statErr := os.Stat(wtPath); statErr != nil {
 		t.Fatalf("dropped launch deleted %s even though lease wait observed a new session: %v", wtPath, statErr)
+	}
+}
+
+func TestCheckoutKeyMergeSwapPreservesBothPaths(t *testing.T) {
+	dir := daemon.CanonicalizeLocalPath(t.TempDir())
+	if err := daemon.VerifyCheckoutKeyMergeSwapPreservesBothPaths(
+		filepath.Join(dir, "wt-a"),
+		filepath.Join(dir, "wt-b"),
+		filepath.Join(dir, "repo"),
+	); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRunCheckoutMutationRefusesWithoutExclusiveLease(t *testing.T) {
+	dir := daemon.CanonicalizeLocalPath(t.TempDir())
+	h := daemon.NewCheckoutCoordHarness(t, t.TempDir())
+	if err := h.VerifyRunCheckoutMutationRequiresExclusiveLease(context.Background(), dir); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCheckoutAcquireSharedConflictsOnMainRepoAndBranchAcrossDistinctPaths(t *testing.T) {
+	repo := initRepoForCoordTest(t)
+	wtA := filepath.Join(filepath.Dir(repo), "wt-a")
+	runGitForCoordTest(t, repo, "worktree", "add", "-q", "-b", "feat/shared-branch", wtA)
+	wtA = daemon.CanonicalizeLocalPath(wtA)
+	wtASub := filepath.Join(wtA, "pkg", "sub")
+	if err := os.MkdirAll(wtASub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	detachedPath := filepath.Join(filepath.Dir(repo), "wt-detached")
+	runGitForCoordTest(t, repo, "worktree", "add", "-q", "--detach", detachedPath, "HEAD")
+	detachedPath = daemon.CanonicalizeLocalPath(detachedPath)
+
+	nonGitDir := daemon.CanonicalizeLocalPath(t.TempDir())
+
+	h := daemon.NewCheckoutCoordHarness(t, t.TempDir())
+	ctx := context.Background()
+
+	if _, gotRepo, gotBranch := h.SharedCheckoutKey(ctx, wtASub); gotRepo != repo || gotBranch != "feat/shared-branch" {
+		t.Fatalf("SharedCheckoutKey(worktree subdir) = (%q, %q), want (%q, feat/shared-branch)", gotRepo, gotBranch, repo)
+	}
+	if _, gotRepo, gotBranch := h.SharedCheckoutKey(ctx, repo); gotRepo != repo || gotBranch != "main" {
+		t.Fatalf("SharedCheckoutKey(main repo) = (%q, %q), want (%q, main)", gotRepo, gotBranch, repo)
+	}
+	if _, gotRepo, gotBranch := h.SharedCheckoutKey(ctx, detachedPath); gotRepo != "" || gotBranch != "" {
+		t.Fatalf("SharedCheckoutKey(detached) = (%q, %q), want empty", gotRepo, gotBranch)
+	}
+	if _, gotRepo, gotBranch := h.SharedCheckoutKey(ctx, nonGitDir); gotRepo != "" || gotBranch != "" {
+		t.Fatalf("SharedCheckoutKey(non-git) = (%q, %q), want empty", gotRepo, gotBranch)
+	}
+
+	otherPath := filepath.Join(filepath.Dir(repo), "wt-other-path")
+
+	t.Run("refuses-on-removing-same-branch-at-distinct-path", func(t *testing.T) {
+		releaseRemoving, err := h.AcquireExclusiveLease(ctx, otherPath, repo, "feat/shared-branch", "removing")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer releaseRemoving()
+
+		releaseShared, unfinished, err := h.AcquireSharedForDir(ctx, wtASub)
+		if releaseShared != nil {
+			releaseShared()
+		}
+		if !unfinished || err == nil || !strings.Contains(err.Error(), "removing") {
+			t.Fatalf("AcquireSharedForDir while removing same branch at distinct path = (unfinished=%v, err=%v), want removing error", unfinished, err)
+		}
+
+		unrelatedRelease, _, err := h.AcquireSharedForDir(ctx, repo)
+		if err != nil {
+			t.Fatalf("AcquireSharedForDir on unrelated branch main failed: %v", err)
+		}
+		unrelatedRelease()
+	})
+
+	t.Run("refuses-on-settling-save-same-branch-at-distinct-path", func(t *testing.T) {
+		releaseSettling, err := h.AcquireExclusiveLease(ctx, otherPath, repo, "feat/shared-branch", "settling")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer releaseSettling()
+
+		releaseShared, unfinished, err := h.AcquireSharedForDir(ctx, wtA)
+		if releaseShared != nil {
+			releaseShared()
+		}
+		if !unfinished || err == nil || !strings.Contains(err.Error(), "settling") {
+			t.Fatalf("AcquireSharedForDir while settling save on same branch = (unfinished=%v, err=%v), want settling error", unfinished, err)
+		}
+	})
+
+	t.Run("waits-for-restoring-same-branch-at-distinct-path", func(t *testing.T) {
+		releaseRestoring, err := h.AcquireExclusiveLease(ctx, otherPath, repo, "feat/shared-branch", "restoring")
+		if err != nil {
+			t.Fatal(err)
+		}
+		pause := newCoordPause(t, pausepoint.WorktreeReturnAwaited)
+		acquired := make(chan func(), 1)
+		errCh := make(chan error, 1)
+		go func() {
+			rel, _, err := h.AcquireSharedForDir(ctx, wtASub)
+			if err != nil {
+				errCh <- err
+				return
+			}
+			acquired <- rel
+		}()
+
+		<-pause.hit
+		select {
+		case rel := <-acquired:
+			rel()
+			t.Fatal("AcquireSharedForDir acquired before distinct-path restoring lease released")
+		default:
+		}
+		releaseRestoring()
+		close(pause.release)
+
+		select {
+		case err := <-errCh:
+			t.Fatalf("AcquireSharedForDir failed: %v", err)
+		case rel := <-acquired:
+			rel()
+		case <-time.After(fakeagent.HangGuard):
+			t.Fatal("AcquireSharedForDir did not acquire after restoring lease released")
+		}
+	})
+
+	t.Run("exclusive-waits-for-shared-same-branch-at-distinct-path", func(t *testing.T) {
+		releaseShared, _, err := h.AcquireSharedForDir(ctx, wtASub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pause := newCoordPause(t, pausepoint.WorktreeClaimAwaited)
+		acquired := make(chan func(), 1)
+		errCh := make(chan error, 1)
+		go func() {
+			rel, err := h.AcquireExclusiveLease(ctx, otherPath, repo, "feat/shared-branch", "creating")
+			if err != nil {
+				errCh <- err
+				return
+			}
+			acquired <- rel
+		}()
+
+		<-pause.hit
+		select {
+		case rel := <-acquired:
+			rel()
+			t.Fatal("AcquireExclusiveLease acquired while shared lease held same (mainRepo, branch) at distinct path")
+		default:
+		}
+		releaseShared()
+		close(pause.release)
+
+		select {
+		case err := <-errCh:
+			t.Fatalf("AcquireExclusiveLease failed: %v", err)
+		case rel := <-acquired:
+			rel()
+		case <-time.After(fakeagent.HangGuard):
+			t.Fatal("AcquireExclusiveLease did not acquire after shared lease released")
+		}
+	})
+}
+
+func TestCheckoutCoordinatorConcurrentSharedAndExclusiveBranchRace(t *testing.T) {
+	dir := daemon.CanonicalizeLocalPath(t.TempDir())
+	repo := filepath.Join(dir, "repo")
+	pathA := filepath.Join(dir, "wt-a")
+	pathB := filepath.Join(dir, "wt-b")
+	branch := "feat/concurrent-branch"
+
+	h := daemon.NewCheckoutCoordHarness(t, t.TempDir())
+	ctx := context.Background()
+
+	var activeExclusive atomic.Int32
+	var activeShared atomic.Int32
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			for range 20 {
+				rel, _, err := h.AcquireSharedForKey(ctx, pathB, repo, branch)
+				if err != nil {
+					t.Errorf("AcquireSharedForKey: %v", err)
+					return
+				}
+				activeShared.Add(1)
+				if activeExclusive.Load() != 0 {
+					t.Errorf("shared lease overlapped with active exclusive lease on same (mainRepo, branch)")
+				}
+				activeShared.Add(-1)
+				rel()
+			}
+		}()
+	}
+
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			for range 20 {
+				rel, err := h.AcquireExclusiveLease(ctx, pathA, repo, branch, "creating")
+				if err != nil {
+					t.Errorf("AcquireExclusiveLease: %v", err)
+					return
+				}
+				if activeExclusive.Add(1) != 1 {
+					t.Errorf("two exclusive leases overlapped on same (mainRepo, branch)")
+				}
+				if activeShared.Load() != 0 {
+					t.Errorf("exclusive lease overlapped with active shared lease on same (mainRepo, branch)")
+				}
+				activeExclusive.Add(-1)
+				rel()
+			}
+		}()
+	}
+
+	close(start)
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(fakeagent.HangGuard):
+		t.Fatal("concurrent shared/exclusive branch lease test hung")
 	}
 }

@@ -29,9 +29,14 @@ type memberParty struct {
 	session protocol.SessionID
 }
 
+type viewLiveness struct {
+	live  bool
+	state protocol.SessionState
+}
+
 type workerLiveness struct {
 	showing map[protocol.SessionID]bool
-	views   map[protocol.SessionID]bool
+	views   map[protocol.SessionID]viewLiveness
 	closing map[protocol.SessionID]bool
 }
 
@@ -45,15 +50,20 @@ func claimHolds(c store.SessionClaim, workers workerLiveness) bool {
 	if !c.LaunchIntent {
 		return true
 	}
-	viewLive, hasView := workers.views[c.ID]
+	state := c.State
+	view, hasView := workers.views[c.ID]
+	if hasView && view.state != "" {
+		state = view.state
+	}
 	return sessionRuntimeLive(sessionLivenessFacts{
 		Open:        c.Open,
 		Closing:     workers.closing[c.ID],
 		HasLaunch:   c.HasLaunch,
+		State:       state,
 		Kind:        c.Kind,
 		Host:        c.Host,
 		HasView:     hasView,
-		ViewLive:    viewLive,
+		ViewLive:    view.live,
 		RuntimeLive: c.RuntimeLive,
 		HasLivePTY:  workers.showing[c.ID],
 	})
@@ -211,12 +221,12 @@ func (r *terminalRegistry) showingAny(live map[harness.TerminalID]struct{}) map[
 	return showing
 }
 
-func (r *monitorIndex) liveViews() map[protocol.SessionID]bool {
+func (r *monitorIndex) liveViews() map[protocol.SessionID]viewLiveness {
 	r.snapMu.RLock()
 	defer r.snapMu.RUnlock()
-	views := make(map[protocol.SessionID]bool, len(r.committed))
+	views := make(map[protocol.SessionID]viewLiveness, len(r.committed))
 	for id, view := range r.committed {
-		views[id] = view.Live.V
+		views[id] = viewLiveness{live: view.Live.V, state: view.State.V.State}
 	}
 	return views
 }

@@ -217,7 +217,7 @@ func (e worktreeEvidence) of(ctx context.Context, d *Daemon, row *store.Worktree
 			lastUse = seen
 		}
 	}
-	if claim := d.checkoutCoord.covering(row.Path, ignore); claim != "" {
+	if claim := d.checkoutCoord.covering(checkoutKey{path: row.Path, mainRepo: row.MainRepo, branch: row.Branch}, ignore); claim != "" {
 		hold(store.WorktreeSweepKeptInUse, "%s", claim)
 	}
 	if unsettled := d.unsettledSaveAt(row); unsettled != "" {

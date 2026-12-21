@@ -17,6 +17,7 @@ import (
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/livedoc"
@@ -293,6 +294,275 @@ func (h *CheckoutCoordHarness) RemoveDroppedLaunchWorktree(id protocol.SessionID
 		Planned:  planned,
 		Branch:   branch,
 	}, "")
+}
+
+func (h *CheckoutCoordHarness) AcquireExclusiveLease(ctx context.Context, path, mainRepo, branch, kind string) (func(), error) {
+	var leaseKind checkoutLeaseKind
+	settlingRestore := false
+	switch kind {
+	case "creating":
+		leaseKind = checkoutLeaseCreating
+	case "removing":
+		leaseKind = checkoutLeaseRemoving
+	case "restoring":
+		leaseKind = checkoutLeaseRestoring
+	case "discarding":
+		leaseKind = checkoutLeaseDiscarding
+	case "settling":
+		leaseKind = checkoutLeaseSettling
+	case "settling_restore":
+		leaseKind = checkoutLeaseSettling
+		settlingRestore = true
+	default:
+		return nil, fmt.Errorf("unknown checkout lease kind %q", kind)
+	}
+	lease, err := h.d.checkoutCoord.acquireExclusiveOpts(ctx, checkoutKey{
+		path:     path,
+		mainRepo: mainRepo,
+		branch:   branch,
+	}, leaseKind, settlingRestore)
+	if err != nil {
+		return nil, err
+	}
+	return lease.release, nil
+}
+
+func (h *CheckoutCoordHarness) AcquireSharedForDir(ctx context.Context, dir string) (func(), bool, error) {
+	lease, err := h.d.checkoutCoord.acquireShared(ctx, h.d.sharedCheckoutKey(ctx, dir))
+	var unfinished *unfinishedCheckoutError
+	if err != nil {
+		return nil, errors.As(err, &unfinished), err
+	}
+	return lease.release, false, nil
+}
+
+func (h *CheckoutCoordHarness) AcquireSharedForKey(ctx context.Context, path, mainRepo, branch string) (func(), bool, error) {
+	lease, err := h.d.checkoutCoord.acquireShared(ctx, checkoutKey{
+		path:     path,
+		mainRepo: mainRepo,
+		branch:   branch,
+	})
+	var unfinished *unfinishedCheckoutError
+	if err != nil {
+		return nil, errors.As(err, &unfinished), err
+	}
+	return lease.release, false, nil
+}
+
+func (h *CheckoutCoordHarness) SharedCheckoutKey(ctx context.Context, dir string) (path, mainRepo, branch string) {
+	key := h.d.sharedCheckoutKey(ctx, dir)
+	return key.path, key.mainRepo, key.branch
+}
+
+func (h *CheckoutCoordHarness) VerifyRunCheckoutMutationRequiresExclusiveLease(ctx context.Context, dir string) error {
+	noop := func(context.Context, *git.Client) error { return nil }
+	task := gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}
+	if err := h.d.runCheckoutMutation(ctx, nil, task, noop); !errors.Is(err, errCheckoutLeaseRequired) {
+		return fmt.Errorf("nil lease: got %v, want errCheckoutLeaseRequired", err)
+	}
+	shared, err := h.d.checkoutCoord.acquireShared(ctx, checkoutKey{path: dir})
+	if err != nil {
+		return fmt.Errorf("acquireShared: %w", err)
+	}
+	defer shared.release()
+	if err := h.d.runCheckoutMutation(ctx, shared, task, noop); !errors.Is(err, errCheckoutLeaseRequired) {
+		return fmt.Errorf("shared lease: got %v, want errCheckoutLeaseRequired", err)
+	}
+	shared.release()
+
+	exclusive, err := h.d.checkoutCoord.acquireExclusive(ctx, checkoutKey{path: dir}, checkoutLeaseCreating)
+	if err != nil {
+		return fmt.Errorf("acquireExclusive: %w", err)
+	}
+	if err := h.d.runCheckoutMutation(ctx, exclusive, task, noop); err != nil {
+		exclusive.release()
+		return fmt.Errorf("active exclusive lease: got %v, want nil", err)
+	}
+	exclusive.release()
+	if err := h.d.runCheckoutMutation(ctx, exclusive, task, noop); !errors.Is(err, errCheckoutLeaseRequired) {
+		return fmt.Errorf("released exclusive lease: got %v, want errCheckoutLeaseRequired", err)
+	}
+	return nil
+}
+
+func VerifyCheckoutKeyMergeSwapPreservesBothPaths(wtA, wtB, repo string) error {
+	base := normalizeCheckoutKey(checkoutKey{path: wtA, mainRepo: repo, branch: "feat-a"})
+	merged := base.merge(checkoutKey{path: wtB, mainRepo: repo, branch: "feat-b"})
+	swapped := merged.merge(checkoutKey{path: wtA})
+	if swapped.path != wtA || swapped.extraPath != wtB {
+		return fmt.Errorf("swapped = %+v, want path=%s extraPath=%s", swapped, wtA, wtB)
+	}
+	for _, probe := range []string{wtA, wtB} {
+		if _, ok := swapped.coversPath(probe); !ok {
+			return fmt.Errorf("swapped key lost coverage of %s", probe)
+		}
+	}
+	return nil
+}
+
+type SessionPhase = sessionPhase
+
+const (
+	SessionPhaseClosed      = sessionPhaseClosed
+	SessionPhaseLaunching   = sessionPhaseLaunching
+	SessionPhaseLive        = sessionPhaseLive
+	SessionPhaseHidden      = sessionPhaseHidden
+	SessionPhaseRecoverable = sessionPhaseRecoverable
+	SessionPhaseClosing     = sessionPhaseClosing
+)
+
+func CanTransitionSessionPhase(from, to SessionPhase) bool {
+	return canTransitionSessionPhase(from, to)
+}
+
+type SessionLivenessFacts = sessionLivenessFacts
+
+func SessionRuntimeLive(f SessionLivenessFacts) bool {
+	return sessionRuntimeLive(f)
+}
+
+type SessionFSMHarness struct {
+	c sessionLifecycleCoordinator
+}
+
+func NewSessionFSMHarness() *SessionFSMHarness {
+	return &SessionFSMHarness{}
+}
+
+func (h *SessionFSMHarness) Phase(id protocol.SessionID) (SessionPhase, bool) {
+	return h.c.phaseOf(id)
+}
+
+func (h *SessionFSMHarness) EntryCount() int {
+	h.c.mu.Lock()
+	defer h.c.mu.Unlock()
+	return len(h.c.entries)
+}
+
+func (h *SessionFSMHarness) SeedPhase(id protocol.SessionID, phase SessionPhase) {
+	h.c.seedPhase(id, phase)
+}
+
+func (h *SessionFSMHarness) Transition(id protocol.SessionID, to SessionPhase) error {
+	return h.c.transitionTo(id, to, false)
+}
+
+func (h *SessionFSMHarness) BeginLaunch(ctx context.Context, id protocol.SessionID) (context.Context, func(), error) {
+	return h.c.beginLaunch(ctx, id)
+}
+
+func (h *SessionFSMHarness) TryResumeLaunch(ctx context.Context, id protocol.SessionID) (context.Context, func(), bool) {
+	return h.c.tryResumeLaunch(ctx, id)
+}
+
+func (h *SessionFSMHarness) BeginAttachedRun(ctx context.Context, id protocol.SessionID) (context.Context, func(), error) {
+	return h.c.beginAttachedRun(ctx, id)
+}
+
+func (h *SessionFSMHarness) MarkLive(id protocol.SessionID) error {
+	return h.c.markLive(id)
+}
+
+func (h *SessionFSMHarness) MarkHidden(id protocol.SessionID) error {
+	return h.c.markHidden(id)
+}
+
+func (h *SessionFSMHarness) MarkRecoverable(id protocol.SessionID) error {
+	return h.c.markRecoverable(id)
+}
+
+func (h *SessionFSMHarness) BeginClosing(id protocol.SessionID) (<-chan struct{}, bool, func(), error) {
+	return h.c.beginClosing(id)
+}
+
+func (h *SessionFSMHarness) MarkClosed(id protocol.SessionID) error {
+	return h.c.markClosed(id)
+}
+
+func (h *SessionFSMHarness) AcquireTeardownLock(id protocol.SessionID) (func(), error) {
+	lease, err := h.c.acquireTeardownLock(id)
+	if err != nil {
+		return nil, err
+	}
+	return lease.unlock, nil
+}
+
+func (h *SessionFSMHarness) AcquireClose(id protocol.SessionID, isLaunching func() bool, dropLaunch func()) (func(), bool) {
+	lease, dropped := h.c.acquireClose(id, isLaunching, dropLaunch)
+	if lease == nil {
+		return nil, dropped
+	}
+	return lease.unlock, dropped
+}
+
+func (h *SessionFSMHarness) WaitForTeardown(id protocol.SessionID) {
+	h.c.waitForTeardown(id)
+}
+
+func (h *CheckoutCoordHarness) AddSessionWithRuntime(s *protocol.Session, withIntent, runtimeLive bool) error {
+	h.d.store.Add(s, s.Label)
+	if withIntent {
+		if err := h.d.store.SetLaunchIntent(s.ID, store.LaunchIntent{Executable: string(s.Agent)}); err != nil {
+			return err
+		}
+	}
+	now := time.Now()
+	if !h.d.store.SaveSessionRuntime(s.ID, store.SessionRuntimeState{
+		Live:    runtimeLive,
+		State:   s.State,
+		Since:   now,
+		Updated: now,
+	}) {
+		return fmt.Errorf("save runtime for %s", s.ID)
+	}
+	return nil
+}
+
+func (h *CheckoutCoordHarness) AddStoredLaunch(s *protocol.Session) error {
+	return h.d.store.AddWithLaunchUnlessTeardown(s, s.Label, store.SessionLaunch{
+		Request: []byte(`{}`),
+		Steps:   []protocol.LaunchStep{{Kind: protocol.LaunchStepKindTerminal, Label: "Start", State: protocol.LaunchStepStateRunning}},
+	})
+}
+
+func (h *CheckoutCoordHarness) ApplyRemoteView(id protocol.SessionID, state protocol.SessionState, live bool, rev uint64) {
+	now := time.Now()
+	view := sessionmonitor.View{
+		Epoch:    sessionmonitor.Value[string]{V: "outpost-test"},
+		Revision: sessionmonitor.Value[uint64]{V: rev},
+		Live:     sessionmonitor.Value[bool]{V: live},
+		State:    sessionmonitor.Value[sessionmonitor.StateView]{V: sessionmonitor.StateView{State: state, Since: now, Updated: now, Sequence: rev}},
+	}
+	h.d.applyHomeView(id, view, "", nil)
+}
+
+func (h *CheckoutCoordHarness) SessionPhase(ctx context.Context, id protocol.SessionID) SessionPhase {
+	return h.d.sessionPhase(ctx, id)
+}
+
+func (h *CheckoutCoordHarness) SessionLive(ctx context.Context, id protocol.SessionID) bool {
+	return h.d.sessionLive(ctx, id)
+}
+
+func (h *CheckoutCoordHarness) ClaimHolds(id protocol.SessionID) (bool, error) {
+	p, err := h.d.readParties()
+	if err != nil {
+		return false, err
+	}
+	return p.holds(who.Session(id)), nil
+}
+
+func (h *CheckoutCoordHarness) PrepareSessionTeardown(id protocol.SessionID) (func(), error) {
+	td, err := h.d.prepareSessionTeardown(id)
+	if err != nil {
+		return nil, err
+	}
+	return func() { h.d.cancelSessionTeardown(id, td) }, nil
+}
+
+func (h *CheckoutCoordHarness) BeginSessionClosing(id protocol.SessionID) (func(), error) {
+	_, _, finish, err := h.d.sessionLifecycles.beginClosing(id)
+	return finish, err
 }
 
 func VerifyCheckoutKeyMergeCoversBothPaths(wtA, wtB, wtC, repo string) error {

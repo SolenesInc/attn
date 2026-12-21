@@ -2,6 +2,8 @@ package daemon
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"sync"
 
@@ -39,10 +41,60 @@ func (p sessionPhase) String() string {
 	}
 }
 
+var sessionPhaseTransitions = map[sessionPhase][]sessionPhase{
+	sessionPhaseClosed: {
+		sessionPhaseLaunching,
+		sessionPhaseLive,
+		sessionPhaseClosing,
+	},
+	sessionPhaseLaunching: {
+		sessionPhaseLive,
+		sessionPhaseRecoverable,
+		sessionPhaseClosing,
+		sessionPhaseClosed,
+	},
+	sessionPhaseLive: {
+		sessionPhaseHidden,
+		sessionPhaseRecoverable,
+		sessionPhaseClosing,
+		sessionPhaseClosed,
+	},
+	sessionPhaseHidden: {
+		sessionPhaseLive,
+		sessionPhaseRecoverable,
+		sessionPhaseClosing,
+		sessionPhaseClosed,
+	},
+	sessionPhaseRecoverable: {
+		sessionPhaseLaunching,
+		sessionPhaseLive,
+		sessionPhaseClosing,
+		sessionPhaseClosed,
+	},
+	sessionPhaseClosing: {
+		sessionPhaseClosed,
+	},
+}
+
+func canTransitionSessionPhase(from, to sessionPhase) bool {
+	return slices.Contains(sessionPhaseTransitions[from], to)
+}
+
+type illegalSessionTransitionError struct {
+	sessionID protocol.SessionID
+	from      sessionPhase
+	to        sessionPhase
+}
+
+func (e *illegalSessionTransitionError) Error() string {
+	return fmt.Sprintf("session %s cannot transition from %s to %s", e.sessionID, e.from, e.to)
+}
+
 type sessionLivenessFacts struct {
 	Open        bool
 	Closing     bool
 	HasLaunch   bool
+	State       protocol.SessionState
 	Kind        protocol.SessionKind
 	Host        string
 	HasView     bool
@@ -55,14 +107,20 @@ func sessionRuntimeLive(f sessionLivenessFacts) bool {
 	if !f.Open || f.Closing || f.HasLaunch {
 		return false
 	}
-	if f.Kind == protocol.SessionKindChat {
-		return true
+	if f.State == protocol.SessionStateRecoverable {
+		return false
 	}
 	if f.Host != "" {
 		if f.HasView {
 			return f.ViewLive
 		}
 		return f.RuntimeLive
+	}
+	if f.Kind == protocol.SessionKindChat {
+		if f.HasView {
+			return f.ViewLive
+		}
+		return true
 	}
 	return f.HasLivePTY
 }
@@ -73,6 +131,8 @@ type sessionLifecycleCoordinator struct {
 }
 
 type sessionLifecycleEntry struct {
+	phase        sessionPhase
+	phaseKnown   bool
 	gate         chan struct{}
 	refs         int
 	launch       *launchRun
@@ -95,7 +155,7 @@ type sessionLifecycleLease struct {
 }
 
 func (e *sessionLifecycleEntry) idle() bool {
-	return e.refs == 0 && e.launch == nil && e.closeWaiting == 0 && e.tearingDown == nil && e.releasing == 0
+	return e.refs == 0 && e.launch == nil && e.closeWaiting == 0 && e.tearingDown == nil && e.releasing == 0 && e.phase == sessionPhaseClosed
 }
 
 func (c *sessionLifecycleCoordinator) entryLocked(id protocol.SessionID) *sessionLifecycleEntry {
@@ -114,6 +174,146 @@ func (c *sessionLifecycleCoordinator) gcLocked(id protocol.SessionID, entry *ses
 	if entry != nil && entry.idle() && c.entries[id] == entry {
 		delete(c.entries, id)
 	}
+}
+
+func (c *sessionLifecycleCoordinator) transitionLocked(id protocol.SessionID, entry *sessionLifecycleEntry, to sessionPhase) error {
+	from := entry.phase
+	if !canTransitionSessionPhase(from, to) {
+		return &illegalSessionTransitionError{sessionID: id, from: from, to: to}
+	}
+	entry.phase = to
+	entry.phaseKnown = true
+	return nil
+}
+
+func (c *sessionLifecycleCoordinator) phaseOf(id protocol.SessionID) (sessionPhase, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	entry := c.entries[id]
+	if entry == nil {
+		return sessionPhaseClosed, false
+	}
+	return entry.phase, entry.phaseKnown
+}
+
+func (c *sessionLifecycleCoordinator) seedPhase(id protocol.SessionID, phase sessionPhase) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if entry := c.entries[id]; entry != nil && entry.phaseKnown {
+		return
+	}
+	if phase == sessionPhaseClosed {
+		return
+	}
+	entry := c.entryLocked(id)
+	entry.phase = phase
+	entry.phaseKnown = true
+}
+
+func (c *sessionLifecycleCoordinator) observeRuntimePhase(id protocol.SessionID, observed sessionPhase) sessionPhase {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	entry := c.entries[id]
+	if entry != nil && (entry.tearingDown != nil || entry.phase == sessionPhaseClosing) {
+		return sessionPhaseClosing
+	}
+	if entry != nil && (entry.launch != nil || entry.phase == sessionPhaseLaunching) {
+		return sessionPhaseLaunching
+	}
+	if observed == sessionPhaseClosed {
+		if entry != nil && entry.phase != sessionPhaseClosed && canTransitionSessionPhase(entry.phase, sessionPhaseClosed) {
+			entry.phase = sessionPhaseClosed
+			entry.phaseKnown = false
+			c.gcLocked(id, entry)
+		}
+		return sessionPhaseClosed
+	}
+	entry = c.entryLocked(id)
+	if !entry.phaseKnown {
+		entry.phase = observed
+		entry.phaseKnown = true
+		return observed
+	}
+	if entry.phase == observed {
+		return observed
+	}
+	if canTransitionSessionPhase(entry.phase, observed) {
+		entry.phase = observed
+		return observed
+	}
+	return entry.phase
+}
+
+func (c *sessionLifecycleCoordinator) syncMonitorLiveness(id protocol.SessionID, recoverable bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	entry := c.entries[id]
+	if entry == nil || !entry.phaseKnown || entry.tearingDown != nil || entry.launch != nil {
+		return
+	}
+	switch {
+	case recoverable && entry.phase == sessionPhaseLive:
+		_ = c.transitionLocked(id, entry, sessionPhaseRecoverable)
+	case !recoverable && entry.phase == sessionPhaseRecoverable:
+		_ = c.transitionLocked(id, entry, sessionPhaseLive)
+	}
+}
+
+func (c *sessionLifecycleCoordinator) transitionTo(id protocol.SessionID, to sessionPhase, idempotent bool) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if to == sessionPhaseClosed {
+		entry := c.entries[id]
+		if entry == nil {
+			if idempotent {
+				return nil
+			}
+			return &illegalSessionTransitionError{sessionID: id, from: sessionPhaseClosed, to: sessionPhaseClosed}
+		}
+		if entry.tearingDown != nil {
+			return &illegalSessionTransitionError{sessionID: id, from: sessionPhaseClosing, to: sessionPhaseClosed}
+		}
+		if idempotent && entry.phase == sessionPhaseClosed {
+			entry.phaseKnown = false
+			c.gcLocked(id, entry)
+			return nil
+		}
+		if err := c.transitionLocked(id, entry, sessionPhaseClosed); err != nil {
+			return err
+		}
+		entry.phaseKnown = false
+		c.gcLocked(id, entry)
+		return nil
+	}
+	entry := c.entryLocked(id)
+	if entry.tearingDown != nil || entry.phase == sessionPhaseClosing {
+		c.gcLocked(id, entry)
+		return &illegalSessionTransitionError{sessionID: id, from: sessionPhaseClosing, to: to}
+	}
+	if idempotent && entry.phaseKnown && entry.phase == to {
+		return nil
+	}
+	if err := c.transitionLocked(id, entry, to); err != nil {
+		c.gcLocked(id, entry)
+		return err
+	}
+	return nil
+}
+
+func (c *sessionLifecycleCoordinator) markLive(id protocol.SessionID) error {
+	return c.transitionTo(id, sessionPhaseLive, true)
+}
+
+func (c *sessionLifecycleCoordinator) markHidden(id protocol.SessionID) error {
+	return c.transitionTo(id, sessionPhaseHidden, true)
+}
+
+func (c *sessionLifecycleCoordinator) markRecoverable(id protocol.SessionID) error {
+	return c.transitionTo(id, sessionPhaseRecoverable, true)
+}
+
+func (c *sessionLifecycleCoordinator) markClosed(id protocol.SessionID) error {
+	return c.transitionTo(id, sessionPhaseClosed, true)
 }
 
 func (c *sessionLifecycleCoordinator) lock(id protocol.SessionID) *sessionLifecycleLease {
@@ -154,24 +354,36 @@ func (c *sessionLifecycleCoordinator) lockMany(ids ...protocol.SessionID) func()
 	}
 }
 
-func (c *sessionLifecycleCoordinator) beginLaunch(parent context.Context, id protocol.SessionID) (context.Context, func()) {
-	ctx, cancel := context.WithCancel(parent)
-	run := &launchRun{cancel: cancel, done: make(chan struct{})}
+func (c *sessionLifecycleCoordinator) beginLaunch(parent context.Context, id protocol.SessionID) (context.Context, func(), error) {
 	c.mu.Lock()
 	entry := c.entryLocked(id)
 	if entry.closeWaiting > 0 || entry.tearingDown != nil {
-		run.closing = true
-		cancel()
+		c.gcLocked(id, entry)
+		c.mu.Unlock()
+		return nil, nil, &illegalSessionTransitionError{sessionID: id, from: sessionPhaseClosing, to: sessionPhaseLaunching}
 	}
+	if entry.launch != nil {
+		from := entry.phase
+		c.gcLocked(id, entry)
+		c.mu.Unlock()
+		return nil, nil, &illegalSessionTransitionError{sessionID: id, from: from, to: sessionPhaseLaunching}
+	}
+	if err := c.transitionLocked(id, entry, sessionPhaseLaunching); err != nil {
+		c.gcLocked(id, entry)
+		c.mu.Unlock()
+		return nil, nil, err
+	}
+	ctx, cancel := context.WithCancel(parent)
+	run := &launchRun{cancel: cancel, done: make(chan struct{})}
 	entry.launch = run
 	c.mu.Unlock()
-	return ctx, c.endLaunch(id, entry, run)
+	return ctx, c.endLaunchRun(id, entry, run), nil
 }
 
-func (c *sessionLifecycleCoordinator) tryBeginLaunch(parent context.Context, id protocol.SessionID) (context.Context, func(), bool) {
+func (c *sessionLifecycleCoordinator) tryResumeLaunch(parent context.Context, id protocol.SessionID) (context.Context, func(), bool) {
 	c.mu.Lock()
 	entry := c.entryLocked(id)
-	if entry.launch != nil || entry.closeWaiting > 0 || entry.tearingDown != nil {
+	if entry.launch != nil || entry.closeWaiting > 0 || entry.tearingDown != nil || entry.phase != sessionPhaseLaunching {
 		c.gcLocked(id, entry)
 		c.mu.Unlock()
 		return nil, nil, false
@@ -180,10 +392,31 @@ func (c *sessionLifecycleCoordinator) tryBeginLaunch(parent context.Context, id 
 	run := &launchRun{cancel: cancel, done: make(chan struct{})}
 	entry.launch = run
 	c.mu.Unlock()
-	return ctx, c.endLaunch(id, entry, run), true
+	return ctx, c.endLaunchRun(id, entry, run), true
 }
 
-func (c *sessionLifecycleCoordinator) endLaunch(id protocol.SessionID, entry *sessionLifecycleEntry, run *launchRun) func() {
+func (c *sessionLifecycleCoordinator) beginAttachedRun(parent context.Context, id protocol.SessionID) (context.Context, func(), error) {
+	c.mu.Lock()
+	entry := c.entryLocked(id)
+	if entry.closeWaiting > 0 || entry.tearingDown != nil {
+		c.gcLocked(id, entry)
+		c.mu.Unlock()
+		return nil, nil, fmt.Errorf("session %s is closing", id)
+	}
+	if entry.launch != nil || (entry.phase != sessionPhaseLive && entry.phase != sessionPhaseHidden) {
+		from := entry.phase
+		c.gcLocked(id, entry)
+		c.mu.Unlock()
+		return nil, nil, fmt.Errorf("session %s is %s", id, from)
+	}
+	ctx, cancel := context.WithCancel(parent)
+	run := &launchRun{cancel: cancel, done: make(chan struct{})}
+	entry.launch = run
+	c.mu.Unlock()
+	return ctx, c.endLaunchRun(id, entry, run), nil
+}
+
+func (c *sessionLifecycleCoordinator) endLaunchRun(id protocol.SessionID, entry *sessionLifecycleEntry, run *launchRun) func() {
 	var once sync.Once
 	return func() {
 		once.Do(func() {
@@ -229,7 +462,31 @@ func (c *sessionLifecycleCoordinator) cancelAndWaitLaunch(id protocol.SessionID)
 	<-run.done
 }
 
-func (c *sessionLifecycleCoordinator) acquireClose(id protocol.SessionID, hasLaunch func() bool, dropLaunch func()) (*sessionLifecycleLease, bool) {
+func (c *sessionLifecycleCoordinator) acquireTeardownLock(id protocol.SessionID) (*sessionLifecycleLease, error) {
+	lease := c.lock(id)
+	c.mu.Lock()
+	entry := c.entries[id]
+	var phase sessionPhase
+	var hasActiveLaunch bool
+	var tearingDown bool
+	if entry != nil {
+		phase = entry.phase
+		hasActiveLaunch = entry.launch != nil
+		tearingDown = entry.tearingDown != nil
+	}
+	c.mu.Unlock()
+	if tearingDown || phase == sessionPhaseClosing {
+		lease.unlock()
+		return nil, errors.New("session is closing")
+	}
+	if hasActiveLaunch || phase == sessionPhaseLaunching {
+		lease.unlock()
+		return nil, errors.New("session is launching")
+	}
+	return lease, nil
+}
+
+func (c *sessionLifecycleCoordinator) acquireClose(id protocol.SessionID, isLaunching func() bool, dropLaunch func()) (*sessionLifecycleLease, bool) {
 	c.mu.Lock()
 	entry := c.entryLocked(id)
 	entry.closeWaiting++
@@ -248,7 +505,7 @@ func (c *sessionLifecycleCoordinator) acquireClose(id protocol.SessionID, hasLau
 			lease.unlock()
 			continue
 		}
-		if hasLaunch() {
+		if isLaunching() {
 			dropLaunch()
 			lease.unlock()
 			return nil, true
@@ -257,29 +514,44 @@ func (c *sessionLifecycleCoordinator) acquireClose(id protocol.SessionID, hasLau
 	}
 }
 
-func (c *sessionLifecycleCoordinator) beginTeardown(id protocol.SessionID) (done chan struct{}, already bool, finish func()) {
+func (c *sessionLifecycleCoordinator) beginClosing(id protocol.SessionID) (done chan struct{}, already bool, finish func(), err error) {
 	c.mu.Lock()
 	entry := c.entryLocked(id)
 	if entry.tearingDown != nil {
 		done = entry.tearingDown
 		c.mu.Unlock()
-		return done, true, nil
+		return done, true, nil, nil
+	}
+	if err := c.transitionLocked(id, entry, sessionPhaseClosing); err != nil {
+		c.gcLocked(id, entry)
+		c.mu.Unlock()
+		return nil, false, nil, err
+	}
+	var activeLaunch *launchRun
+	if entry.launch != nil {
+		entry.launch.closing = true
+		activeLaunch = entry.launch
 	}
 	done = make(chan struct{})
 	entry.tearingDown = done
 	c.mu.Unlock()
+	if activeLaunch != nil {
+		activeLaunch.cancel()
+	}
 	var once sync.Once
 	return done, false, func() {
 		once.Do(func() {
 			c.mu.Lock()
 			if entry.tearingDown == done {
 				entry.tearingDown = nil
+				_ = c.transitionLocked(id, entry, sessionPhaseClosed)
+				entry.phaseKnown = false
 				c.gcLocked(id, entry)
 			}
 			c.mu.Unlock()
 			close(done)
 		})
-	}
+	}, nil
 }
 
 func (c *sessionLifecycleCoordinator) teardownInFlight(id protocol.SessionID) bool {
@@ -341,6 +613,108 @@ func (c *sessionLifecycleCoordinator) releaseInFlight(id protocol.SessionID) boo
 	return entry != nil && entry.releasing > 0
 }
 
+func (d *Daemon) hasStoredLaunch(sessionID protocol.SessionID) bool {
+	if d.store == nil {
+		return false
+	}
+	_, ok := d.store.SessionLaunch(sessionID)
+	return ok
+}
+
+func (d *Daemon) seedSessionLifecycles() {
+	if d.store == nil {
+		return
+	}
+	launches := d.store.SessionLaunches()
+	for _, session := range d.store.List("") {
+		var phase sessionPhase
+		_, hasLaunch := launches[session.ID]
+		switch {
+		case hasLaunch:
+			phase = sessionPhaseLaunching
+		case session.State == protocol.SessionStateRecoverable:
+			phase = sessionPhaseRecoverable
+		case d.hidden(session.ID):
+			phase = sessionPhaseHidden
+		default:
+			phase = sessionPhaseLive
+		}
+		d.sessionLifecycles.seedPhase(session.ID, phase)
+	}
+}
+
+func (d *Daemon) ensureLifecycleSeeded(sessionID protocol.SessionID) {
+	if d.store == nil {
+		return
+	}
+	if phase, known := d.sessionLifecycles.phaseOf(sessionID); known || phase == sessionPhaseClosing {
+		return
+	}
+	session := d.store.Get(sessionID)
+	if session == nil {
+		return
+	}
+	var phase sessionPhase
+	switch {
+	case d.hasStoredLaunch(sessionID):
+		phase = sessionPhaseLaunching
+	case session.State == protocol.SessionStateRecoverable:
+		phase = sessionPhaseRecoverable
+	case d.hidden(sessionID):
+		phase = sessionPhaseHidden
+	default:
+		phase = sessionPhaseLive
+	}
+	d.sessionLifecycles.seedPhase(sessionID, phase)
+}
+
+func (d *Daemon) sessionLifecyclePhase(sessionID protocol.SessionID) sessionPhase {
+	d.ensureLifecycleSeeded(sessionID)
+	phase, _ := d.sessionLifecycles.phaseOf(sessionID)
+	if phase == sessionPhaseClosing {
+		return sessionPhaseClosing
+	}
+	if d.store != nil && d.store.Get(sessionID) == nil {
+		if phase == sessionPhaseLaunching && d.sessionLifecycles.launchActive(sessionID) {
+			return sessionPhaseLaunching
+		}
+		_ = d.sessionLifecycles.markClosed(sessionID)
+		return sessionPhaseClosed
+	}
+	return phase
+}
+
+func (d *Daemon) isSessionLaunching(sessionID protocol.SessionID) bool {
+	return d.sessionLifecyclePhase(sessionID) == sessionPhaseLaunching
+}
+
+func (d *Daemon) tryResumeSessionLaunch(parent context.Context, sessionID protocol.SessionID) (context.Context, func(), bool) {
+	d.ensureLifecycleSeeded(sessionID)
+	ctx, end, ok := d.sessionLifecycles.tryResumeLaunch(parent, sessionID)
+	if !ok {
+		return nil, nil, false
+	}
+	return ctx, func() {
+		end()
+		d.settleLaunchPhaseAfterRun(sessionID)
+	}, true
+}
+
+func (d *Daemon) settleLaunchPhaseAfterRun(sessionID protocol.SessionID) {
+	phase, known := d.sessionLifecycles.phaseOf(sessionID)
+	if !known || phase != sessionPhaseLaunching {
+		return
+	}
+	if d.hasStoredLaunch(sessionID) {
+		return
+	}
+	if d.store == nil || d.store.Get(sessionID) == nil {
+		_ = d.sessionLifecycles.markClosed(sessionID)
+		return
+	}
+	_ = d.sessionLifecycles.markRecoverable(sessionID)
+}
+
 func (d *Daemon) lockSessionLifecycle(sessionID protocol.SessionID) *sessionLifecycleLease {
 	return d.sessionLifecycles.lock(sessionID)
 }
@@ -349,10 +723,15 @@ func (d *Daemon) lockSessionLifecycles(ids ...protocol.SessionID) func() {
 	return d.sessionLifecycles.lockMany(ids...)
 }
 
+func (d *Daemon) acquireSessionTeardownLock(sessionID protocol.SessionID) (*sessionLifecycleLease, error) {
+	d.ensureLifecycleSeeded(sessionID)
+	return d.sessionLifecycles.acquireTeardownLock(sessionID)
+}
+
 func (d *Daemon) acquireSessionCloseLock(sessionID protocol.SessionID) (*sessionLifecycleLease, bool) {
 	return d.sessionLifecycles.acquireClose(
 		sessionID,
-		func() bool { return d.hasLaunch(sessionID) },
+		func() bool { return d.isSessionLaunching(sessionID) && d.hasStoredLaunch(sessionID) },
 		func() { d.dropLaunchSession(sessionID) },
 	)
 }
@@ -380,20 +759,24 @@ func (d *Daemon) sessionLivenessFacts(ctx context.Context, session *protocol.Ses
 	facts := sessionLivenessFacts{
 		Open:      true,
 		Closing:   d.sessionLifecycles.teardownInFlight(session.ID),
-		HasLaunch: d.hasLaunch(session.ID),
+		HasLaunch: d.isSessionLaunching(session.ID),
+		State:     session.State,
 		Kind:      session.Kind,
 		Host:      d.sessionHost(session.ID),
 	}
-	if facts.Closing || facts.HasLaunch || facts.Kind == protocol.SessionKindChat {
+	if facts.Closing || facts.HasLaunch {
 		return facts
 	}
-	if facts.Host != "" {
-		if view, ok := d.committedSessionView(session.ID); ok {
-			facts.HasView = true
-			facts.ViewLive = view.Live.V
-		} else {
-			facts.RuntimeLive = d.store.SessionRuntimeRecords(session.ID).Live
+	if view, ok := d.committedSessionView(session.ID); ok {
+		facts.HasView = true
+		facts.ViewLive = view.Live.V
+		if view.State.V.State != "" {
+			facts.State = view.State.V.State
 		}
+	} else if facts.Host != "" {
+		facts.RuntimeLive = d.store.SessionRuntimeRecords(session.ID).Live
+	}
+	if facts.Host != "" || facts.Kind == protocol.SessionKindChat {
 		return facts
 	}
 	live := d.liveTerminals(ctx)
@@ -407,21 +790,27 @@ func (d *Daemon) sessionLivenessFacts(ctx context.Context, session *protocol.Ses
 }
 
 func (d *Daemon) sessionPhase(ctx context.Context, sessionID protocol.SessionID) sessionPhase {
-	if d.sessionLifecycles.teardownInFlight(sessionID) {
-		return sessionPhaseClosing
+	phase := d.sessionLifecyclePhase(sessionID)
+	if phase == sessionPhaseClosing || phase == sessionPhaseLaunching || phase == sessionPhaseClosed {
+		return phase
 	}
 	session := d.store.Get(sessionID)
 	if session == nil {
 		return sessionPhaseClosed
 	}
-	if d.hasLaunch(sessionID) {
-		return sessionPhaseLaunching
+	facts := d.sessionLivenessFacts(ctx, session)
+	var observed sessionPhase
+	switch {
+	case facts.State == protocol.SessionStateRecoverable:
+		observed = sessionPhaseRecoverable
+	case (facts.Host != "" || facts.Kind == protocol.SessionKindChat) && !sessionRuntimeLive(facts):
+		observed = sessionPhaseRecoverable
+	case d.hidden(sessionID):
+		observed = sessionPhaseHidden
+	case sessionRuntimeLive(facts):
+		observed = sessionPhaseLive
+	default:
+		observed = sessionPhaseRecoverable
 	}
-	if d.hidden(sessionID) {
-		return sessionPhaseHidden
-	}
-	if sessionRuntimeLive(d.sessionLivenessFacts(ctx, session)) {
-		return sessionPhaseLive
-	}
-	return sessionPhaseRecoverable
+	return d.sessionLifecycles.observeRuntimePhase(sessionID, observed)
 }

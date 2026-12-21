@@ -10,6 +10,7 @@ import (
 type SessionClaim struct {
 	ID           protocol.SessionID
 	Kind         protocol.SessionKind
+	State        protocol.SessionState
 	Open         bool
 	Reserved     bool
 	HasLaunch    bool
@@ -25,11 +26,11 @@ func (s *Store) SessionClaims() ([]SessionClaim, error) {
 	if s.db == nil {
 		claims := make([]SessionClaim, 0, len(s.sessions))
 		for id, session := range s.sessions {
-			claims = append(claims, SessionClaim{ID: id, Kind: session.Kind, Open: true, Host: protocol.Deref(session.Host), RuntimeLive: s.runtimeRecords[id].Live, Label: session.Label, Title: protocol.Deref(session.Title)})
+			claims = append(claims, SessionClaim{ID: id, Kind: session.Kind, State: session.State, Open: true, Host: protocol.Deref(session.Host), RuntimeLive: s.runtimeRecords[id].Live, Label: session.Label, Title: protocol.Deref(session.Title)})
 		}
 		return claims, nil
 	}
-	rows, err := s.db.Query(`SELECT s.id, s.kind, s.user_label, COALESCE(r.harness_title, ''), s.agent, s.directory, s.launch_intent, s.host, COALESCE(r.live, 0), l.session_id IS NOT NULL
+	rows, err := s.db.Query(`SELECT s.id, s.kind, COALESCE(r.state, 'launching'), s.user_label, COALESCE(r.harness_title, ''), s.agent, s.directory, s.launch_intent, s.host, COALESCE(r.live, 0), l.session_id IS NOT NULL
 		FROM sessions s
 		LEFT JOIN session_runtime r ON r.session_id = s.id
 		LEFT JOIN session_launches l ON l.session_id = s.id
@@ -45,7 +46,7 @@ func (s *Store) SessionClaims() ([]SessionClaim, error) {
 		var labels SessionLabels
 		var agent protocol.SessionAgent
 		var directory, intent string
-		if err := rows.Scan(&claim.ID, &claim.Kind, &labels.UserLabel, &labels.HarnessTitle, &agent, &directory, &intent, &claim.Host, &claim.RuntimeLive, &claim.HasLaunch); err != nil {
+		if err := rows.Scan(&claim.ID, &claim.Kind, &claim.State, &labels.UserLabel, &labels.HarnessTitle, &agent, &directory, &intent, &claim.Host, &claim.RuntimeLive, &claim.HasLaunch); err != nil {
 			return nil, err
 		}
 		claim.Open = true
@@ -61,7 +62,7 @@ func (s *Store) SessionClaims() ([]SessionClaim, error) {
 		return nil, err
 	}
 	if s.hasMirror.Load() && s.mirrorDB != nil {
-		mRows, err := s.mirrorDB.Query(`SELECT s.id, s.kind, s.user_label, COALESCE(r.harness_title, ''), s.agent, s.directory, s.launch_intent, COALESCE(r.live, 0)
+		mRows, err := s.mirrorDB.Query(`SELECT s.id, s.kind, COALESCE(r.state, 'launching'), s.user_label, COALESCE(r.harness_title, ''), s.agent, s.directory, s.launch_intent, COALESCE(r.live, 0)
 			FROM sessions s
 			LEFT JOIN session_runtime r ON r.session_id = s.id
 			WHERE s.closed_at = ''`)
@@ -74,7 +75,7 @@ func (s *Store) SessionClaims() ([]SessionClaim, error) {
 			var labels SessionLabels
 			var agent protocol.SessionAgent
 			var directory, intent string
-			if err := mRows.Scan(&claim.ID, &claim.Kind, &labels.UserLabel, &labels.HarnessTitle, &agent, &directory, &intent, &claim.RuntimeLive); err != nil {
+			if err := mRows.Scan(&claim.ID, &claim.Kind, &claim.State, &labels.UserLabel, &labels.HarnessTitle, &agent, &directory, &intent, &claim.RuntimeLive); err != nil {
 				return nil, err
 			}
 			if _, exists := byID[claim.ID]; exists {

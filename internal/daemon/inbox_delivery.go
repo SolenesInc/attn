@@ -462,11 +462,11 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		bell.opening = nil
 		return receipt, d.clearPendingDoorbell(session, bell)
 	}
-	if d.sessionTeardownInFlight(session) {
+	switch d.sessionLifecyclePhase(session) {
+	case sessionPhaseClosing:
 		receipt.Detail = fmt.Sprintf("queued (%s is closing)", sessionDisplayName(holder))
 		return receipt, nil
-	}
-	if d.hasLaunch(session) {
+	case sessionPhaseLaunching:
 		receipt.Detail = fmt.Sprintf("queued (%s is launching; lands once it starts)", sessionDisplayName(holder))
 		if bell.opening != nil && bell.opening.memberID != "" {
 			receipt.Detail = d.memberStartQueuedDetail(bell.opening.memberID, session)
@@ -1057,7 +1057,7 @@ func (d *Daemon) subscribeInboxFacts() {
 			d.life.Go("inbox-seed-holder-change", func() { d.kickSeedInboxes() })
 		case FactSessionLaunchChanged:
 			id := protocol.SessionID(ev.Subject)
-			if d.hasLaunch(id) {
+			if d.isSessionLaunching(id) {
 				return
 			}
 			d.life.Go("inbox-holder-change", func() {

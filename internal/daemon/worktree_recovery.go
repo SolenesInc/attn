@@ -374,7 +374,7 @@ func (d *Daemon) restoreWorktree(ctx context.Context, access worktreeAccess, pat
 				result = refuse(restoreFailed, "%s is taken, so the saved worktree stays saved", path)
 				return nil
 			}
-			if err := d.restoreSavedCheckout(protection, *back.row); err != nil {
+			if err := d.restoreSavedCheckout(protection, *back.row, lease); err != nil {
 				result = refuse(restoreFailed, "%v", err)
 				return nil
 			}
@@ -541,7 +541,7 @@ func (d *Daemon) discardSavedWorktree(ctx context.Context, access worktreeAccess
 				return nil
 			}
 			if loss.Held {
-				err = d.gitExecution().Run(context.WithoutCancel(protection.Context()), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+				err = d.runCheckoutMutation(context.WithoutCancel(protection.Context()), lease, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
 					return client.ReleaseSavedCheckout(ctx, row.MainRepo, gitSavedCheckout(row))
 				})
 				if err != nil {

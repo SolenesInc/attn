@@ -783,6 +783,7 @@ func (d *Daemon) Start() error {
 	listener := d.listener
 	d.log("daemon started")
 	d.wsHub.logf = d.logf
+	d.seedSessionLifecycles()
 	for _, session := range d.store.List("") {
 		d.startSessionMonitor(session.ID)
 	}
@@ -1023,6 +1024,7 @@ func (d *Daemon) pruneSessionsWithoutPTY(previousRunSessions map[protocol.Sessio
 					State: string(protocol.SessionStateRecoverable),
 					Cause: sessionmonitor.StartupRecovery{},
 				})
+				_ = d.sessionLifecycles.markRecoverable(session.ID)
 				recoverable++
 			}
 			lease.unlock()
@@ -1448,6 +1450,7 @@ func (d *Daemon) recoverRecords(machine machineReport, sessions []protocol.Sessi
 				notified := d.notifyPreparedPluginDriverSessionClosed(sessionID, teardown, syscall.SIGTERM)
 				if notified {
 					d.store.ClearSessionIntentionalClose(sessionID)
+					_ = d.sessionLifecycles.markClosed(sessionID)
 				}
 				teardown.releaseLifecycle()
 				if !notified {
@@ -1481,14 +1484,18 @@ func (d *Daemon) recoverMissingSession(sessionID protocol.SessionID, machine mac
 		report.SkippedRecent++
 		return
 	}
-	if d.sessionTeardownInFlight(sessionID) || d.hidden(sessionID) {
+	switch d.sessionLifecyclePhase(sessionID) {
+	case sessionPhaseClosing, sessionPhaseClosed, sessionPhaseLaunching, sessionPhaseHidden:
+		return
+	}
+	if d.hidden(sessionID) {
 		return
 	}
 	session := d.store.Get(sessionID)
 	if session == nil {
 		return
 	}
-	if d.serverOwns(sessionID) || d.hasLaunch(sessionID) {
+	if d.serverOwns(sessionID) {
 		return
 	}
 	if sessionUpdatedAfter(session, rules.startedAt) || d.terminals().startedAfter(sessionID, rules.startedAt) {
@@ -1915,6 +1922,7 @@ func (d *Daemon) bringBackLostRuntime(sessionID protocol.SessionID, info ptyback
 	}
 	if !d.serverOwns(sessionID) {
 		d.applyState(sessionID, sessionmonitor.Change{State: string(protocol.SessionStateRecoverable), Cause: sessionmonitor.RuntimeLost{}})
+		_ = d.sessionLifecycles.markRecoverable(sessionID)
 	}
 	d.logf("terminal %s lost its runtime; bringing session %s back", info.ID, sessionID)
 	cols, rows := 80, 24
@@ -2140,10 +2148,9 @@ func (d *Daemon) terminateSessionRuntimeChecked(sessionID protocol.SessionID, te
 }
 
 func (d *Daemon) prepareSessionTeardown(sessionID protocol.SessionID) (*sessionTeardown, error) {
-	lifecycleLock := d.lockSessionLifecycle(sessionID)
-	if d.hasLaunch(sessionID) {
-		lifecycleLock.unlock()
-		return nil, errors.New("session is launching")
+	lifecycleLock, err := d.acquireSessionTeardownLock(sessionID)
+	if err != nil {
+		return nil, err
 	}
 	return d.prepareSessionTeardownLocked(sessionID, lifecycleLock)
 }
@@ -2274,7 +2281,14 @@ func (d *Daemon) closedAgent(sessionID protocol.SessionID, teardown *sessionTear
 }
 
 func (d *Daemon) terminateSessionAsync(sessionID protocol.SessionID, sig syscall.Signal, teardown *sessionTeardown) <-chan struct{} {
-	done, already, finishTeardown := d.sessionLifecycles.beginTeardown(sessionID)
+	done, already, finishTeardown, err := d.sessionLifecycles.beginClosing(sessionID)
+	if err != nil {
+		d.logf("session teardown begin closing %s: %v", sessionID, err)
+		teardown.releaseLifecycle()
+		closed := make(chan struct{})
+		close(closed)
+		return closed
+	}
 	if already {
 		teardown.releaseLifecycle()
 		return done
@@ -2449,6 +2463,7 @@ func (d *Daemon) removeReapedSession(sessionID protocol.SessionID) {
 		d.forgetTerminalTitle(terminal)
 	}
 	d.forgetMonitor(sessionID)
+	_ = d.sessionLifecycles.markClosed(sessionID)
 	d.announceClosedAsks(closedAsks)
 	d.releaseCrewBindingIfSession(sessionID)
 	d.closeSessionSurfaces(sessionID)

@@ -250,7 +250,7 @@ func (d *Daemon) removeAutomationRunWorktree(run store.AutomationRun) error {
 			break
 		}
 		gatedDelete := gitTask{Kind: gitTaskAutomation, Lane: gitInteractive}
-		return d.gitExecution().Run(protection.Context(), gatedDelete, func(ctx context.Context, client *git.Client) error {
+		return d.runCheckoutMutation(protection.Context(), lease, gatedDelete, func(ctx context.Context, client *git.Client) error {
 			return client.DeleteWorktree(ctx, resolved.MainRepository, path, false)
 		})
 	})
