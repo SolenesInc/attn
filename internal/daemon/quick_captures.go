@@ -27,12 +27,9 @@ func (d *Daemon) validateQuickCaptureMailbox(profileID string, mailbox protocol.
 		if id == "" {
 			return who.Address{}, fmt.Errorf("session mailbox requires session_id")
 		}
-		session := d.store.Get(id)
+		session := d.profileStore(profileID).GetSession(id)
 		if session == nil {
-			return who.Address{}, fmt.Errorf("session %s is not running", id)
-		}
-		if session.ProfileID != profileID {
-			return who.Address{}, fmt.Errorf("session %s belongs to another profile", id)
+			return who.Address{}, fmt.Errorf("session %s is not running in this profile", id)
 		}
 		if !sessionReadsInboxDoorbells(session) {
 			return who.Address{}, fmt.Errorf("session %s is a shell; a capture goes only to an agent session", id)
@@ -84,6 +81,7 @@ func scopeOf(msg any) requestScope {
 const socketDownloadBytes = 32 * 1024
 
 func (d *Daemon) quickCaptureRequest(profileID string, msg any) (*protocol.QuickCaptureResult, error) {
+	ps := d.profileStore(profileID)
 	switch m := msg.(type) {
 	case *protocol.QuickCaptureSendMessage:
 		if err := requireCanonicalUUID(m.CaptureID); err != nil {
@@ -92,7 +90,7 @@ func (d *Daemon) quickCaptureRequest(profileID string, msg any) (*protocol.Quick
 		if m.AttachmentIds == nil {
 			m.AttachmentIds = []string{}
 		}
-		replay, err := d.store.QuickCaptureReplay(profileID, *m)
+		replay, err := ps.QuickCaptureReplay(*m)
 		if err != nil {
 			return nil, err
 		}
@@ -115,24 +113,24 @@ func (d *Daemon) quickCaptureRequest(profileID string, msg any) (*protocol.Quick
 				seen[id] = true
 			}
 			d.attachmentMu.Lock()
-			err = d.store.SaveQuickCapture(profileID, *m, to, time.Now())
+			err = ps.SaveQuickCapture(*m, to, time.Now())
 			d.attachmentMu.Unlock()
 			if err != nil {
 				return nil, err
 			}
 			d.kickInboxAfterCommit(to)
 		}
-		r, err := d.store.QuickCapture(profileID, m.CaptureID)
+		r, err := ps.QuickCapture(m.CaptureID)
 		return &protocol.QuickCaptureResult{Record: r}, err
 	case *protocol.QuickCaptureGetMessage:
-		r, err := d.store.QuickCapture(profileID, m.CaptureID)
+		r, err := ps.QuickCapture(m.CaptureID)
 		return &protocol.QuickCaptureResult{Record: r}, err
 	case *protocol.QuickCaptureListMessage:
-		items, next, err := d.store.QuickCaptures(profileID, m.Limit, protocol.Deref(m.Cursor))
+		items, next, err := ps.QuickCaptures(m.Limit, protocol.Deref(m.Cursor))
 		if err != nil {
 			return nil, err
 		}
-		drafts, err := d.store.QuickCaptureDraftAssets(profileID)
+		drafts, err := ps.QuickCaptureDraftAssets()
 		return &protocol.QuickCaptureResult{List: &protocol.QuickCaptureListResult{Items: items, DraftAssets: drafts, NextCursor: next}}, err
 	}
 	return nil, fmt.Errorf("unknown quick capture operation")

@@ -98,7 +98,7 @@ func (d *Daemon) framedCaller(msg *protocol.RunCommandMessage, framing command.C
 	terminal := protocol.TerminalID(strings.TrimSpace(string(protocol.Deref(msg.CallerID))))
 	role := command.CallerRole(msg.Command)
 	var asking command.Caller
-	if terminal != "" {
+	if terminal != "" || framing.Session != "" || framing.Profile != "" {
 		asking = framing
 		if asking.Session != "" {
 			profile, known := d.knownSessionProfile(asking.Session)
@@ -121,6 +121,9 @@ func (d *Daemon) framedCaller(msg *protocol.RunCommandMessage, framing command.C
 	profile, err := d.requestedProfileID(requested)
 	if err != nil {
 		return command.Caller{}, err
+	}
+	if asking.Profile != "" && profile != "" && profile != asking.Profile {
+		return command.Caller{}, command.Refuse(string(protocol.RefusalInvalidInput), "caller belongs to profile %q; --profile names profile %q", asking.Profile, profile)
 	}
 	if profile == "" {
 		profile = asking.Profile

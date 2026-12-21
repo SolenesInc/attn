@@ -9,12 +9,12 @@ import (
 )
 
 func (d *Daemon) handleApprovalRules(client *wsClient, msg *protocol.ApprovalRulesMessage) {
-	rules, err := d.store.ApprovalRules(client.selectedProfile())
+	rules, err := d.clientStore(client).ApprovalRules()
 	d.sendToClient(client, chatResult(msg.RequestID, rules, err))
 }
 
 func (d *Daemon) handleApprovalRuleRevoke(client *wsClient, msg *protocol.ApprovalRuleRevokeMessage) {
-	err := d.store.RevokeApprovalRule(client.selectedProfile(), msg.ID)
+	err := d.clientStore(client).RevokeApprovalRule(msg.ID)
 	d.sendToClient(client, chatResult(msg.RequestID, nil, err))
 }
 

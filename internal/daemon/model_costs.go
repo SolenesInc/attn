@@ -16,14 +16,15 @@ func (d *Daemon) modelCosts(profile string, days int) (*protocol.ModelCosts, err
 	if days < 1 || days > modelCostsMostDays {
 		return nil, fmt.Errorf("days must be 1 to %d, the days attn keeps model calls, not %d", modelCostsMostDays, days)
 	}
+	ps := d.profileStore(profile)
 	since := d.clock.Now().Add(-time.Duration(days) * 24 * time.Hour)
-	tasks, err := d.store.TaskCosts(profile, since)
+	tasks, err := ps.TaskCosts(since)
 	if err != nil {
 		return nil, err
 	}
 	costs := &protocol.ModelCosts{Days: days, Tasks: tasks}
 	if d.on(setting.AttentionSupervisor) {
-		runs, err := d.store.NoticeRunCost(profile, since)
+		runs, err := ps.NoticeRunCost(since)
 		if err != nil {
 			return nil, err
 		}

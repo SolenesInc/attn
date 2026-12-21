@@ -467,12 +467,21 @@ func (d *Daemon) recordSweptWorktreeFailure(wt *store.Worktree, err error, now t
 		Action: "failed", Reason: err.Error(),
 	}
 	entry.ID = d.store.AppendWorktreeSweepLog(entry, now)
-	d.publishFact(FactWorktreeSwept, wt.Path, protocolSweepEntry(entry))
+	wire := protocolSweepEntry(entry)
+	d.publishFact(FactWorktreeSwept, wt.Path, worktreeSweptPayload{
+		Entry:    &wire,
+		Profiles: d.worktreeOwnerProfiles(wt.Path),
+	})
 }
 
 func (d *Daemon) forgetMissingRepository(repo string, now time.Time) {
 	d.logf("worktree sweep: %s is gone; no longer tracking it", repo)
 	rows := d.store.ListWorktreesByRepo(repo)
+	repoOwners := d.repoOwnerProfiles(repo)
+	wtOwners := make(map[string][]string, len(rows))
+	for _, wt := range rows {
+		wtOwners[wt.Path] = d.worktreeOwnerProfiles(wt.Path)
+	}
 	d.store.ForgetWorktreeRepository(repo)
 	facts := make([]bus.Event, 0, 2*len(rows)+1)
 	for _, wt := range rows {
@@ -482,13 +491,21 @@ func (d *Daemon) forgetMissingRepository(repo string, now time.Time) {
 			Action: "forgotten", Reason: repositoryGoneReason,
 		}
 		entry.ID = d.store.AppendWorktreeSweepLog(entry, now)
-		facts = append(facts, busEventJSON(FactWorktreeSwept, entry.Path, protocolSweepEntry(entry)))
+		wire := protocolSweepEntry(entry)
+		facts = append(facts, busEventJSON(FactWorktreeSwept, entry.Path, worktreeSweptPayload{
+			Entry:    &wire,
+			Profiles: wtOwners[wt.Path],
+		}))
 	}
 	repoEntry := store.WorktreeSweepLogEntry{
 		Path: repo, MainRepo: repo, Action: "forgotten", Reason: repositoryGoneReason,
 	}
 	repoEntry.ID = d.store.AppendWorktreeSweepLog(repoEntry, now)
-	facts = append(facts, busEventJSON(FactWorktreeSwept, repoEntry.Path, protocolSweepEntry(repoEntry)))
+	repoWire := protocolSweepEntry(repoEntry)
+	facts = append(facts, busEventJSON(FactWorktreeSwept, repoEntry.Path, worktreeSweptPayload{
+		Entry:    &repoWire,
+		Profiles: repoOwners,
+	}))
 	d.publishFacts(facts)
 }
 
@@ -512,7 +529,11 @@ func (d *Daemon) recordWorktreeRemoval(wt *store.Worktree, opts deleteWorktreeOp
 		Action: action, Reason: reason,
 	}
 	entry.ID = d.store.AppendWorktreeSweepLog(entry, now)
-	d.publishFact(FactWorktreeSwept, wt.Path, protocolSweepEntry(entry))
+	wire := protocolSweepEntry(entry)
+	d.publishFact(FactWorktreeSwept, wt.Path, worktreeSweptPayload{
+		Entry:    &wire,
+		Profiles: d.worktreeOwnerProfiles(wt.Path, opts.Requester),
+	})
 }
 
 type normalizedExecution struct {

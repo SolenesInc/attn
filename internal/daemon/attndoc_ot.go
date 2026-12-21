@@ -169,7 +169,7 @@ func (d *Daemon) reloadBlockDocFromBackingLocked(ctx context.Context, bd *blockD
 	}
 	bd.fileHash = diskHash
 	if !bd.loaded {
-		if row, found, err := d.store.AttnDocSidecar(bd.profileID, bd.backing.Key()); err == nil && found {
+		if row, found, err := d.profileStore(bd.profileID).AttnDocSidecar(bd.backing.Key()); err == nil && found {
 			bd.rev = row.Rev
 			var sidecar blockSidecarState
 			if len(row.State) > 0 && json.Unmarshal(row.State, &sidecar) == nil {
@@ -214,7 +214,7 @@ func (d *Daemon) reloadBlockDocLocked(ctx context.Context, bd *blockDoc) error {
 			opsBytes, _ := json.Marshal(diffOps)
 			authorBytes, _ := json.Marshal(author)
 			sidecarBytes, _ := json.Marshal(bd.sidecar)
-			if err := d.store.AppendAttnDocSidecarOp(bd.profileID, bd.backing.Key(), store.AttnDocSidecarOp{
+			if err := d.profileStore(bd.profileID).AppendAttnDocSidecarOp(bd.backing.Key(), store.AttnDocSidecarOp{
 				Rev:      nextRev,
 				OpID:     opID,
 				ClientID: liveDocDaemonClient,
@@ -245,7 +245,7 @@ func (d *Daemon) reloadBlockDocLocked(ctx context.Context, bd *blockDoc) error {
 	}
 	bd.rev++
 	sidecarBytes, _ := json.Marshal(bd.sidecar)
-	_ = d.store.SaveAttnDocSidecar(bd.profileID, bd.backing.Key(), bd.rev, sidecarBytes)
+	_ = d.profileStore(bd.profileID).SaveAttnDocSidecar(bd.backing.Key(), bd.rev, sidecarBytes)
 	for clientID, member := range bd.members {
 		d.sendToClient(member, protocol.DocBlockRefusedMessage{
 			Event:  protocol.EventDocBlockRefused,
@@ -420,12 +420,12 @@ func (d *Daemon) handleDocBlockOpen(client *wsClient, msg *protocol.DocBlockOpen
 			snap.SidecarJson = protocol.Ptr(string(sidecarRaw))
 		}
 		if pendingID := strings.TrimSpace(protocol.Deref(msg.PendingOpID)); pendingID != "" {
-			if _, found, err := d.store.FindAttnDocSidecarOpByID(bd.profileID, bd.backing.Key(), pendingID); err == nil {
+			if _, found, err := d.profileStore(bd.profileID).FindAttnDocSidecarOpByID(bd.backing.Key(), pendingID); err == nil {
 				snap.PendingOpApplied = protocol.Ptr(found)
 			}
 		}
 		if msg.SinceRev != nil && *msg.SinceRev >= 0 && *msg.SinceRev < bd.rev && !bd.rawFallback {
-			if rows, err := d.store.AttnDocSidecarOpsSince(bd.profileID, bd.backing.Key(), *msg.SinceRev); err == nil {
+			if rows, err := d.profileStore(bd.profileID).AttnDocSidecarOpsSince(bd.backing.Key(), *msg.SinceRev); err == nil {
 				wantCount := bd.rev - *msg.SinceRev
 				if len(rows) == wantCount {
 					contiguous := true
@@ -505,7 +505,7 @@ func (d *Daemon) handleDocBlockOp(client *wsClient, msg *protocol.DocBlockOpMess
 			refuse(errors.New("cannot apply block ops while document is in raw fallback mode"))
 			return
 		}
-		if existing, found, err := d.store.FindAttnDocSidecarOpByID(bd.profileID, bd.backing.Key(), msg.OpID); err == nil && found {
+		if existing, found, err := d.profileStore(bd.profileID).FindAttnDocSidecarOpByID(bd.backing.Key(), msg.OpID); err == nil && found {
 			stamp := bd.stamp
 			sidecarRaw, _ := json.Marshal(bd.sidecar)
 			bd.mu.Unlock()
@@ -529,7 +529,7 @@ func (d *Daemon) handleDocBlockOp(client *wsClient, msg *protocol.DocBlockOpMess
 
 		transformed := clientOps
 		if msg.BaseRev < bd.rev {
-			priorRows, err := d.store.AttnDocSidecarOpsSince(bd.profileID, bd.backing.Key(), msg.BaseRev)
+			priorRows, err := d.profileStore(bd.profileID).AttnDocSidecarOpsSince(bd.backing.Key(), msg.BaseRev)
 			if err != nil {
 				bd.mu.Unlock()
 				refuse(err)
@@ -582,7 +582,7 @@ func (d *Daemon) handleDocBlockOp(client *wsClient, msg *protocol.DocBlockOpMess
 		updateSidecarForOps(&bd.sidecar, committed, livedoc.ByUser())
 		opsBytes, _ := json.Marshal(committed)
 		sidecarBytes, _ := json.Marshal(bd.sidecar)
-		if err := d.store.AppendAttnDocSidecarOp(bd.profileID, bd.backing.Key(), store.AttnDocSidecarOp{
+		if err := d.profileStore(bd.profileID).AppendAttnDocSidecarOp(bd.backing.Key(), store.AttnDocSidecarOp{
 			Rev:      nextRev,
 			OpID:     msg.OpID,
 			ClientID: msg.Client,
@@ -668,7 +668,7 @@ func (d *Daemon) handleDocBlockComment(client *wsClient, msg *protocol.DocBlockC
 		}
 		bd.sidecar.Threads = append(bd.sidecar.Threads, thread)
 		sidecarBytes, _ := json.Marshal(bd.sidecar)
-		if err := d.store.SaveAttnDocSidecar(bd.profileID, bd.backing.Key(), bd.rev, sidecarBytes); err != nil {
+		if err := d.profileStore(bd.profileID).SaveAttnDocSidecar(bd.backing.Key(), bd.rev, sidecarBytes); err != nil {
 			bd.mu.Unlock()
 			fail(err)
 			return
@@ -727,7 +727,7 @@ func (d *Daemon) handleDocBlockReply(client *wsClient, msg *protocol.DocBlockRep
 			bd.sidecar.Threads[idx].Resolved = true
 		}
 		sidecarBytes, _ := json.Marshal(bd.sidecar)
-		if err := d.store.SaveAttnDocSidecar(bd.profileID, bd.backing.Key(), bd.rev, sidecarBytes); err != nil {
+		if err := d.profileStore(bd.profileID).SaveAttnDocSidecar(bd.backing.Key(), bd.rev, sidecarBytes); err != nil {
 			bd.mu.Unlock()
 			fail(err)
 			return
@@ -979,7 +979,7 @@ func (d *Daemon) mutateAttnDoc(
 	authorBytes, _ := json.Marshal(author)
 	updateSidecarForOps(&bd.sidecar, committed, edit)
 	sidecarBytes, _ := json.Marshal(bd.sidecar)
-	if err := d.store.AppendAttnDocSidecarOp(profileID, backing.Key(), store.AttnDocSidecarOp{
+	if err := d.profileStore(profileID).AppendAttnDocSidecarOp(backing.Key(), store.AttnDocSidecarOp{
 		Rev:      nextRev,
 		OpID:     opID,
 		ClientID: liveDocDaemonClient,
@@ -1093,7 +1093,7 @@ func (d *Daemon) runDocRead(ctx context.Context, c command.Caller, a command.Doc
 		Stamp:    stamp,
 		BlockIds: proj.BlockIDs,
 	}
-	if row, found, err := d.store.AttnDocSidecar(profileID, backing.Key()); err == nil && found {
+	if row, found, err := d.profileStore(profileID).AttnDocSidecar(backing.Key()); err == nil && found {
 		res.Rev = protocol.Ptr(row.Rev)
 	}
 	return res, nil
@@ -1267,7 +1267,7 @@ func (d *Daemon) syncOpenSeedBlockDoc(profileID, seedID, expectedPreHash string,
 		_, _, _ = d.reloadBlockDocFromBackingLocked(d.life.Context(), bd)
 		bd.rev++
 		sidecarBytes, _ := json.Marshal(bd.sidecar)
-		_ = d.store.SaveAttnDocSidecar(profileID, bd.backing.Key(), bd.rev, sidecarBytes)
+		_ = d.profileStore(profileID).SaveAttnDocSidecar(bd.backing.Key(), bd.rev, sidecarBytes)
 		bd.mu.Unlock()
 		sendResync(docID, recipients)
 		return
@@ -1288,7 +1288,7 @@ func (d *Daemon) syncOpenSeedBlockDoc(profileID, seedID, expectedPreHash string,
 	}
 	updateSidecarForOps(&bd.sidecar, ops, edit)
 	sidecarBytes, _ := json.Marshal(bd.sidecar)
-	if err := d.store.AppendAttnDocSidecarOp(profileID, bd.backing.Key(), store.AttnDocSidecarOp{
+	if err := d.profileStore(profileID).AppendAttnDocSidecarOp(bd.backing.Key(), store.AttnDocSidecarOp{
 		Rev:      nextRev,
 		OpID:     opID,
 		ClientID: liveDocDaemonClient,
@@ -1297,7 +1297,7 @@ func (d *Daemon) syncOpenSeedBlockDoc(profileID, seedID, expectedPreHash string,
 	}, sidecarBytes); err != nil {
 		_, _, _ = d.reloadBlockDocFromBackingLocked(d.life.Context(), bd)
 		bd.rev++
-		_ = d.store.SaveAttnDocSidecar(profileID, bd.backing.Key(), bd.rev, sidecarBytes)
+		_ = d.profileStore(profileID).SaveAttnDocSidecar(bd.backing.Key(), bd.rev, sidecarBytes)
 		bd.mu.Unlock()
 		sendResync(docID, recipients)
 		return

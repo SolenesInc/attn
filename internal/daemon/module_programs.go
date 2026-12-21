@@ -684,6 +684,18 @@ func (d *Daemon) stopModulePrograms(module string) {
 	}
 }
 
+func (d *Daemon) stopProfileModulePrograms(profileID string) {
+	ps := d.modulePrograms()
+	ps.mu.Lock()
+	keys := slices.Collect(maps.Values(ps.keys))
+	ps.mu.Unlock()
+	for _, key := range keys {
+		if key.profile == profileID {
+			d.stopProgram(key)
+		}
+	}
+}
+
 // restartSurfacePrograms starts each running program of a module that draws a surface again, so
 // it says hello and draws under the surfaces setting it now has.
 func (d *Daemon) restartSurfacePrograms() {

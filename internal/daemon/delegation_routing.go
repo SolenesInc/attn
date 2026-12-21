@@ -468,7 +468,13 @@ func (d *Daemon) setSessionRouting(session protocol.SessionID, text string) (str
 }
 
 func (d *Daemon) handleSetSessionRouting(client *wsClient, msg *protocol.SetSessionRoutingMessage) {
-	_, err := d.setSessionRouting(protocol.TrimID(msg.SessionID), protocol.Deref(msg.Routing))
+	ps := d.clientStore(client)
+	session := protocol.TrimID(msg.SessionID)
+	if ps.GetSession(session) == nil {
+		d.sendToClient(client, routingResult(msg.RequestID, protocol.Refuse(protocol.RefusalNotFound, "no live session %s", session)))
+		return
+	}
+	_, err := d.setSessionRouting(session, protocol.Deref(msg.Routing))
 	d.sendToClient(client, routingResult(msg.RequestID, err))
 }
 

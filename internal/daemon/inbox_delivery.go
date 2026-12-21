@@ -831,11 +831,9 @@ func (d *Daemon) projectReturnedRing(ev bus.Event) {
 			continue
 		}
 		message := protocol.QuickCaptureUnreadMessage{ProfileID: returned.ProfileID, Event: protocol.EventQuickCaptureUnread, CaptureID: captureID}
-		d.wsHub.ForEachClient(func(client *wsClient) {
-			if client.isTrustedAppClient() && client.selectedProfile() == returned.ProfileID {
-				d.sendToClient(client, message)
-			}
-		})
+		d.wsHub.PublishToMatching(func(client *wsClient) bool {
+			return client.isTrustedAppClient() && client.selectedProfile() == returned.ProfileID
+		}, message)
 	}
 }
 

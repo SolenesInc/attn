@@ -192,22 +192,12 @@ func (d *Daemon) projectGardenBeds() {
 		return
 	}
 	d.projectSnapshot(snapshotGardenBeds, func() {
-		byProfile := map[string][]protocol.GardenBed{}
-		d.wsHub.ForEachClient(func(client *wsClient) {
-			profileID := client.selectedProfile()
-			if profileID == "" {
-				return
-			}
-			beds, ok := byProfile[profileID]
-			if !ok {
-				beds = d.gardenBedsForBroadcast(profileID)
-				byProfile[profileID] = beds
-			}
-			d.sendToClient(client, &protocol.GardenBedsUpdatedMessage{
+		d.wsHub.PublishPerProfile(func(profileID string) (any, bool) {
+			return &protocol.GardenBedsUpdatedMessage{
 				Event:     protocol.EventGardenBedsUpdated,
 				ProfileID: profileID,
-				Beds:      beds,
-			})
+				Beds:      d.gardenBedsForBroadcast(profileID),
+			}, true
 		})
 	})
 }

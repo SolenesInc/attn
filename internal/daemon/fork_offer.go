@@ -59,13 +59,11 @@ func (d *Daemon) handleForkOfferDismiss(msg *protocol.ForkOfferDismissMessage) {
 
 func (d *Daemon) handleForkOfferOpen(client *wsClient, msg *protocol.ForkOfferOpenMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
+		ps := d.clientStore(client)
 		forkID := protocol.TrimID(msg.SessionID)
-		fork := d.store.Get(forkID)
+		fork := ps.GetSession(forkID)
 		if fork == nil {
 			return profileActionOutcome{}, profiles.Errorf(profiles.CodeNotFound, "session %s is not open", forkID)
-		}
-		if profile := client.selectedProfile(); fork.ProfileID != profile {
-			return profileActionOutcome{}, profiles.Errorf(profiles.CodeCrossProfile, "session %s belongs to profile %q, not profile %q", forkID, fork.ProfileID, profile)
 		}
 		original, offered := d.forkOffers.of(forkID)
 		if !offered {
@@ -76,10 +74,10 @@ func (d *Daemon) handleForkOfferOpen(client *wsClient, msg *protocol.ForkOfferOp
 		if beside != nil {
 			beside.focus = true
 		}
-		if d.store.Get(original) != nil {
+		if ps.GetSession(original) != nil {
 			return d.showSession(client, original, beside, ended)
 		}
-		if d.store.SessionLedgerEntry(original) == nil {
+		if ps.SessionLedgerEntry(original) == nil {
 			ended()
 			return profileActionOutcome{}, fmt.Errorf("open the original of %s: %w", forkID, errForkOriginalGone)
 		}

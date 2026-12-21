@@ -126,8 +126,9 @@ func TestOmittingTheProfileNeverListsAnotherProfilesSessions(t *testing.T) {
 		only("websocket list of the side client without a profile", sortedLedgerIDs(sideList.Result), "side-session")
 		only("side client facets without a profile", facetProfiles(sideList), side.ID)
 		explicit := ledgerListOverTheWebSocket(app, "side-explicit", protocol.SessionListMessage{All: protocol.Ptr(true), ProfileID: protocol.Ptr(side.ID)})
-		only("websocket list naming the side profile", sortedLedgerIDs(explicit.Result), "side-session")
-		only("facets naming the side profile", facetProfiles(explicit), side.ID)
+		if explicit.Error == nil || explicit.Result != nil {
+			t.Errorf("websocket list naming another profile = %+v, want refusal", explicit)
+		}
 
 		only("raw socket list without a profile", sortedLedgerIDs(ledger(t, cli, client.SessionListOptions{All: true})), "home-session")
 		only("raw socket list naming the side profile", sortedLedgerIDs(ledger(t, cli, client.SessionListOptions{All: true, ProfileID: side.ID})), "side-session")

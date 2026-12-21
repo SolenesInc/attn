@@ -25,7 +25,7 @@ func (d *Daemon) handleGetCommandUsage(client *wsClient, msg *protocol.GetComman
 	}
 	err := d.commandUsageScope(client, msg.RequestID, msg.ProfileID)
 	if err == nil {
-		entries, readErr := d.store.GetCommandUsage(msg.ProfileID)
+		entries, readErr := d.clientStore(client).GetCommandUsage()
 		err = readErr
 		for _, entry := range entries {
 			result.Entries = append(result.Entries, protocol.CommandUsage{CommandID: entry.CommandID, Score: entry.Score, LastUsedAt: entry.LastUsedAt.Format(time.RFC3339Nano)})
@@ -45,7 +45,7 @@ func (d *Daemon) handleRecordCommandUsage(client *wsClient, msg *protocol.Record
 		err = fmt.Errorf("command usage needs a command_id")
 	}
 	if err == nil {
-		err = d.store.RecordCommandUsage(msg.ProfileID, msg.CommandID)
+		err = d.clientStore(client).RecordCommandUsage(msg.CommandID)
 	}
 	if err == nil {
 		d.recordAnalytics(analytics.StreamApp, "palette_command", "", map[string]any{"id": msg.CommandID})

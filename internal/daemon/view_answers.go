@@ -31,8 +31,8 @@ func (d *Daemon) shownViewTile(client *wsClient, profileID, desktopID, tileID st
 		}
 		return shownViewTile{document: document}, nil
 	}
-	desktop, err := d.store.GetDesktop(desktopID)
-	if err != nil || desktop.ProfileID != profileID {
+	desktop, err := d.profileStore(profileID).GetDesktop(desktopID)
+	if err != nil {
 		return shownViewTile{}, fmt.Errorf("no desktop %s in this profile", desktopID)
 	}
 	leaf, found := tileLeafByID(desktop.Tree, tileID)
@@ -55,8 +55,9 @@ func viewFilesOwner(profileID string, key store.HostPath) protocol.AttachmentOwn
 }
 
 func (d *Daemon) viewAnswers(profileID string, document tileDocument) (protocol.ViewAnswers, error) {
+	ps := d.profileStore(profileID)
 	key := d.viewAnswersKey(document)
-	answers, err := d.store.ViewAnswers(profileID, key)
+	answers, err := ps.ViewAnswers(key)
 	if err != nil {
 		return answers, err
 	}
@@ -64,11 +65,11 @@ func (d *Daemon) viewAnswers(profileID string, document tileDocument) (protocol.
 	answers.Files = []protocol.Attachment{}
 	for _, draft := range answers.Drafts {
 		for _, id := range draft.Attachments {
-			a, err := d.store.Attachment(id)
+			a, err := ps.Attachment(id)
 			if err != nil {
 				return answers, err
 			}
-			if a != nil && a.ProfileID == profileID && a.Owner == answers.Owner {
+			if a != nil && a.Owner == answers.Owner {
 				answers.Files = append(answers.Files, a.Attachment)
 			}
 		}
@@ -114,11 +115,12 @@ func (d *Daemon) answerView(client *wsClient, msg *protocol.ViewAnswerMessage) e
 	if err := d.checkViewFiles(profileID, viewFilesOwner(profileID, key), msg.Answer.Attachments); err != nil {
 		return err
 	}
-	before, err := d.store.ViewAnswers(profileID, key)
+	ps := d.clientStore(client)
+	before, err := ps.ViewAnswers(key)
 	if err != nil {
 		return err
 	}
-	if err := d.store.SaveViewAnswer(profileID, key, msg.Answer); err != nil {
+	if err := ps.SaveViewAnswer(key, msg.Answer); err != nil {
 		return err
 	}
 	for _, draft := range before.Drafts {
@@ -131,12 +133,13 @@ func (d *Daemon) answerView(client *wsClient, msg *protocol.ViewAnswerMessage) e
 }
 
 func (d *Daemon) checkViewFiles(profileID string, owner protocol.AttachmentOwner, ids []string) error {
+	ps := d.profileStore(profileID)
 	for _, id := range ids {
-		a, err := d.store.Attachment(id)
+		a, err := ps.Attachment(id)
 		if err != nil {
 			return err
 		}
-		if a == nil || a.ProfileID != profileID || a.Owner != owner {
+		if a == nil || a.Owner != owner {
 			return fmt.Errorf("attachment %s was not uploaded for this view", id)
 		}
 		if a.State != store.AttachmentReady && a.State != store.AttachmentCommitted {
@@ -149,16 +152,17 @@ func (d *Daemon) checkViewFiles(profileID string, owner protocol.AttachmentOwner
 func (d *Daemon) discardViewFiles(profileID string, replaced, kept []string) {
 	d.attachmentMu.Lock()
 	defer d.attachmentMu.Unlock()
+	ps := d.profileStore(profileID)
 	for _, id := range replaced {
 		if slices.Contains(kept, id) {
 			continue
 		}
-		a, err := d.store.Attachment(id)
-		if err != nil || a == nil || a.ProfileID != profileID || a.State == store.AttachmentCommitted {
+		a, err := ps.Attachment(id)
+		if err != nil || a == nil || a.State == store.AttachmentCommitted {
 			continue
 		}
 		a.State = store.AttachmentDiscarded
-		if err := d.store.SaveAttachment(*a); err != nil && !errors.Is(err, store.ErrAttachmentNotSaved) {
+		if err := ps.SaveAttachment(*a); err != nil && !errors.Is(err, store.ErrAttachmentNotSaved) {
 			d.logf("view answers: discarding the file %s: %v", id, err)
 			continue
 		}
@@ -236,7 +240,7 @@ func (d *Daemon) sendView(client *wsClient, profileID string, msg *protocol.View
 	if err != nil {
 		return protocol.ViewSent{}, err
 	}
-	if err := d.store.CommitViewFiles(profileID, answers.Owner, answers.Files); err != nil {
+	if err := d.profileStore(profileID).CommitViewFiles(answers.Owner, answers.Files); err != nil {
 		return protocol.ViewSent{}, err
 	}
 	now := time.Now().UTC()
@@ -264,7 +268,7 @@ func (d *Daemon) sendView(client *wsClient, profileID string, msg *protocol.View
 			d.handBackTurn(holder.ID)
 		}
 	}
-	if err := d.store.RecordViewSent(profileID, key, sent); err != nil {
+	if err := d.profileStore(profileID).RecordViewSent(key, sent); err != nil {
 		return sent, err
 	}
 	d.viewAnswersChanged(profileID, tile.document)

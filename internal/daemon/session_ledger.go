@@ -117,8 +117,12 @@ func (d *Daemon) sessionLedgerPage(msg *protocol.SessionListMessage, wantFacets 
 	return result, nil
 }
 
-func (d *Daemon) handleSessionList(conn net.Conn, msg *protocol.SessionListMessage) {
-	result, err := d.sessionLedgerPage(msg, false)
+func (d *Daemon) handleSessionList(conn net.Conn, msg *protocol.SessionListMessage, callerProfile string) {
+	req := *msg
+	if strings.TrimSpace(protocol.Deref(req.ProfileID)) == "" && callerProfile != "" {
+		req.ProfileID = protocol.Ptr(callerProfile)
+	}
+	result, err := d.sessionLedgerPage(&req, false)
 	if err != nil {
 		d.sendError(conn, err.Error())
 		return
@@ -159,13 +163,18 @@ func (d *Daemon) reopenVerdictsForPage(entries []protocol.SessionLedgerEntry) []
 	return resolved
 }
 
-func (d *Daemon) handleSessionShow(conn net.Conn, msg *protocol.SessionShowMessage) {
-	match, err := d.resolveSession(string(msg.SessionID), "")
+func (d *Daemon) handleSessionShow(conn net.Conn, msg *protocol.SessionShowMessage, callerProfile string) {
+	match, err := d.resolveSession(string(msg.SessionID), callerProfile)
 	if err != nil {
 		d.sendError(conn, sessionRefusal(string(msg.SessionID), err, errSessionNotFound).Error())
 		return
 	}
-	entry := d.store.SessionLedgerEntry(match.ID())
+	var entry *protocol.SessionLedgerEntry
+	if callerProfile != "" {
+		entry = d.profileStore(callerProfile).SessionLedgerEntry(match.ID())
+	} else {
+		entry = d.store.SessionLedgerEntry(match.ID())
+	}
 	if entry == nil {
 		d.sendError(conn, command.CodeSessionNotFound)
 		return
@@ -231,7 +240,7 @@ func (d *Daemon) sendSessionShowWSResult(client *wsClient, msg *protocol.Session
 		Event:     protocol.EventSessionShowResult,
 		RequestID: protocol.Deref(msg.RequestID),
 	}
-	if entry := d.store.SessionLedgerEntry(protocol.TrimID(msg.SessionID)); entry != nil {
+	if entry := d.clientStore(client).SessionLedgerEntry(protocol.TrimID(msg.SessionID)); entry != nil {
 		d.decorateLedgerEntryWithUsage(entry)
 		d.decorateLedgerEntryHidden(entry)
 		d.decorateLedgerEntryWithTitle(entry)

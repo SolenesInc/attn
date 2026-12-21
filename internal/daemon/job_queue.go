@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/victorarias/attn/internal/config"
@@ -212,7 +213,29 @@ func (d *Daemon) startJobQueue(home bool) error {
 			d.logf("automation schedule: register tick: %v", err)
 		}
 	}
-	runner.OnChange(func(jobID string) { d.publishFact(FactTaskChanged, jobID, nil) })
+	var knownJobProfilesMu sync.Mutex
+	knownJobProfiles := map[string][]string{}
+	runner.OnChange(func(jobID string) {
+		var profiles []string
+		if job, err := runner.Get(jobID); err == nil && job != nil {
+			profiles = d.jobTargetProfiles(job)
+			if len(profiles) > 0 {
+				knownJobProfilesMu.Lock()
+				knownJobProfiles[jobID] = profiles
+				knownJobProfilesMu.Unlock()
+			}
+		} else {
+			knownJobProfilesMu.Lock()
+			profiles = knownJobProfiles[jobID]
+			delete(knownJobProfiles, jobID)
+			knownJobProfilesMu.Unlock()
+		}
+		var payload any
+		if len(profiles) > 0 {
+			payload = taskChangedPayload{Profiles: profiles}
+		}
+		d.publishFact(FactTaskChanged, jobID, payload)
+	})
 	runner.OnTerminalFailure(func(j *jobs.Job) {
 		d.notifyTaskTerminalFailure(j)
 	})

@@ -2407,7 +2407,11 @@ func (d *Daemon) recordSessionClose(sessionID protocol.SessionID, closing *proto
 		for _, terminal := range terminals {
 			d.forgetTerminalTitle(terminal)
 		}
-		d.queueConversationKeep()
+		profileID := ""
+		if closing != nil {
+			profileID = closing.ProfileID
+		}
+		d.queueConversationKeepFor(profileID)
 		d.invalidateGardenSeedParties("session close")
 		if entry := d.store.SessionLedgerEntry(sessionID); entry != nil {
 			d.decorateLedgerEntryWithUsage(entry)
@@ -3095,7 +3099,11 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 			}
 		}
 	}
-	if err := d.scopeGardenRequest(cmd, msg, ""); err != nil {
+	if err := d.authorizeSocketCommand(callerProfile, cmd, msg); err != nil {
+		d.sendRefusal(conn, err.Error(), err)
+		return
+	}
+	if err := d.scopeGardenRequest(cmd, msg, callerProfile); err != nil {
 		d.sendRefusal(conn, err.Error(), err)
 		return
 	}
@@ -3145,9 +3153,9 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	case protocol.CmdSetSessionResumeID:
 		d.handleObserveAgentConversation(ctx, conn, msg.(*protocol.SetSessionResumeIDMessage))
 	case protocol.CmdSessionList:
-		d.handleSessionList(conn, msg.(*protocol.SessionListMessage))
+		d.handleSessionList(conn, msg.(*protocol.SessionListMessage), callerProfile)
 	case protocol.CmdSessionShow:
-		d.handleSessionShow(conn, msg.(*protocol.SessionShowMessage))
+		d.handleSessionShow(conn, msg.(*protocol.SessionShowMessage), callerProfile)
 	case protocol.CmdUpdateStatus:
 		d.handleUpdateStatus(ctx, conn)
 	case protocol.CmdUpdateRequest:
@@ -3239,7 +3247,7 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	case protocol.CmdPullRequestCreated:
 		d.handlePullRequestCreated(conn, msg.(*protocol.PullRequestCreatedMessage), caller)
 	case protocol.CmdQuery:
-		d.handleQuery(conn, msg.(*protocol.QueryMessage))
+		d.handleQuery(conn, msg.(*protocol.QueryMessage), callerProfile)
 	case protocol.CmdRunCommand:
 		d.serveRunCommand(ctx, conn, msg.(*protocol.RunCommandMessage), command.Caller{Session: caller, Profile: callerProfile})
 	case protocol.CmdCallerSession:
@@ -3280,7 +3288,7 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	case protocol.CmdDeleteWorktree:
 		d.handleDeleteWorktree(conn, msg.(*protocol.DeleteWorktreeMessage), caller, callerProfile)
 	case protocol.CmdKeptConversationList:
-		d.handleKeptConversationList(conn, msg.(*protocol.KeptConversationListMessage))
+		d.handleKeptConversationList(conn, msg.(*protocol.KeptConversationListMessage), callerProfile)
 	case protocol.CmdKeptConversationKeep:
 		d.handleKeptConversationKeep(conn, msg.(*protocol.KeptConversationKeepMessage))
 	case protocol.CmdKeptConversationForget:
@@ -3290,9 +3298,9 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	case protocol.CmdWorktreeKeep:
 		d.handleWorktreeKeep(ctx, conn, msg.(*protocol.WorktreeKeepMessage))
 	case protocol.CmdWorktreeSweepLog:
-		d.handleWorktreeSweepLog(conn, msg.(*protocol.WorktreeSweepLogMessage))
+		d.handleWorktreeSweepLog(conn, msg.(*protocol.WorktreeSweepLogMessage), caller, callerProfile)
 	case protocol.CmdWorktreeRemovalPreview:
-		d.handleWorktreeRemovalPreview(ctx, conn, msg.(*protocol.WorktreeRemovalPreviewMessage))
+		d.handleWorktreeRemovalPreview(ctx, conn, msg.(*protocol.WorktreeRemovalPreviewMessage), caller, callerProfile)
 	case protocol.CmdSurfaceStream:
 		d.handleSurfaceStream(ctx, conn, reader, msg.(*protocol.SurfaceStreamMessage), caller, callerProfile)
 	case protocol.CmdWorktreeRestore:
@@ -3721,12 +3729,26 @@ func (d *Daemon) handleCallerSession(conn net.Conn, caller protocol.SessionID) {
 	json.NewEncoder(conn).Encode(resp)
 }
 
-func (d *Daemon) handleQuery(conn net.Conn, msg *protocol.QueryMessage) {
-	sessions := d.store.List(protocol.Deref(msg.Filter))
+func (d *Daemon) handleQuery(conn net.Conn, msg *protocol.QueryMessage, callerProfile string) {
+	var sessions []*protocol.Session
+	if callerProfile != "" {
+		sessions = d.profileStore(callerProfile).ListSessions(protocol.Deref(msg.Filter))
+	} else {
+		sessions = d.store.List(protocol.Deref(msg.Filter))
+	}
 	profiles, err := d.liveProtocolProfiles()
 	if err != nil {
 		d.sendError(conn, "query: "+err.Error())
 		return
+	}
+	if callerProfile != "" {
+		filtered := make([]protocol.Profile, 0, 1)
+		for _, p := range profiles {
+			if p.ID == callerProfile {
+				filtered = append(filtered, p)
+			}
+		}
+		profiles = filtered
 	}
 	resp := protocol.Response{
 		Ok:       true,

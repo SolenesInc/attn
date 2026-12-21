@@ -210,7 +210,7 @@ func (d *Daemon) sendClearAnalyticsRecordsWSResult(client *wsClient, msg *protoc
 		return
 	}
 	result.Records = int(cleared)
-	vents, err := d.store.DeleteDismissedVents(client.selectedProfile(), FactVentChanged)
+	vents, err := d.clientStore(client).DeleteDismissedVents(FactVentChanged)
 	if err != nil {
 		result.Error = protocol.Ptr(fmt.Sprintf("cleared %d records but not the dismissed vents: %v", cleared, err))
 		d.sendToClient(client, result)
@@ -232,5 +232,5 @@ func (d *Daemon) analyticsRecords(msg *protocol.ListAnalyticsRecordsMessage, pro
 	default:
 		return store.AnalyticsPage{}, fmt.Errorf("unknown analytics stream %q: use bus, app, cli, sample, vent or run", stream)
 	}
-	return d.store.AnalyticsRecords(profileID, stream, int64(protocol.Deref(msg.BeforeID)), msg.Limit)
+	return d.profileStore(profileID).AnalyticsRecords(stream, int64(protocol.Deref(msg.BeforeID)), msg.Limit)
 }

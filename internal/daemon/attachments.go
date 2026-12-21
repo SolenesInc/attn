@@ -16,6 +16,7 @@ import (
 	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
@@ -47,7 +48,7 @@ const pastedKept = 24 * time.Hour
 // forgetOldPastes removes the module's pasted pictures older than pastedKept, and their rows, as the
 // module's next paste arrives. A picture's age is its file's, set from the home's clock when it landed.
 func (d *Daemon) forgetOldPastes(profileID string, owner protocol.AttachmentOwner, arriving string) error {
-	pasted, err := d.store.AttachmentsOwnedBy(profileID, owner)
+	pasted, err := d.profileStore(profileID).AttachmentsOwnedBy(owner)
 	if err != nil {
 		return err
 	}
@@ -81,7 +82,7 @@ func (d *Daemon) forgetOldPastes(profileID string, owner protocol.AttachmentOwne
 func (d *Daemon) forgetModulePastes(profileID, module string) error {
 	d.attachmentMu.Lock()
 	defer d.attachmentMu.Unlock()
-	pasted, err := d.store.AttachmentsOwnedBy(profileID, protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindModule, ID: module})
+	pasted, err := d.profileStore(profileID).AttachmentsOwnedBy(protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindModule, ID: module})
 	if err != nil {
 		return err
 	}
@@ -152,7 +153,7 @@ func (d *Daemon) checkAttachmentOwner(profileID string, owner protocol.Attachmen
 		if err := requireCanonicalUUID(owner.ID); err != nil {
 			return err
 		}
-		if _, err := d.store.QuickCapture(profileID, owner.ID); err == nil {
+		if _, err := d.profileStore(profileID).QuickCapture(owner.ID); err == nil {
 			return fmt.Errorf("quick capture %s is already saved", owner.ID)
 		}
 		return nil
@@ -202,7 +203,7 @@ func (d *Daemon) attachmentPut(profileID string, msg *protocol.AttachmentPutMess
 	}
 	d.attachmentMu.Lock()
 	defer d.attachmentMu.Unlock()
-	a, err := d.store.Attachment(msg.AttachmentID)
+	a, err := d.profileStore(profileID).Attachment(msg.AttachmentID)
 	if err != nil {
 		return nil, err
 	}
@@ -366,11 +367,14 @@ func (d *Daemon) attachmentDownload(profileID string, msg *protocol.AttachmentGe
 	}
 	d.attachmentMu.Lock()
 	defer d.attachmentMu.Unlock()
-	a, err := d.store.Attachment(msg.AttachmentID)
+	a, err := d.profileStore(profileID).Attachment(msg.AttachmentID)
 	if err != nil {
+		if profiles.CodeOf(err) == profiles.CodeCrossProfile {
+			return nil, fmt.Errorf("attachment %s is not finalized", msg.AttachmentID)
+		}
 		return nil, err
 	}
-	if a == nil || a.ProfileID != profileID || (a.State != store.AttachmentReady && a.State != store.AttachmentCommitted) {
+	if a == nil || (a.State != store.AttachmentReady && a.State != store.AttachmentCommitted) {
 		return nil, fmt.Errorf("attachment %s is not finalized", msg.AttachmentID)
 	}
 	if msg.Offset < 0 || msg.Offset > a.Attachment.Bytes {
@@ -397,18 +401,22 @@ func (d *Daemon) attachmentDiscard(profileID string, msg *protocol.AttachmentDis
 	}
 	d.attachmentMu.Lock()
 	defer d.attachmentMu.Unlock()
-	a, err := d.store.Attachment(msg.AttachmentID)
+	ps := d.profileStore(profileID)
+	a, err := ps.Attachment(msg.AttachmentID)
 	if err != nil {
+		if profiles.CodeOf(err) == profiles.CodeCrossProfile {
+			return nil
+		}
 		return err
 	}
-	if a == nil || a.ProfileID != profileID {
+	if a == nil {
 		return nil
 	}
 	if a.State == store.AttachmentCommitted {
 		return fmt.Errorf("attachment %s was already sent and cannot be removed", msg.AttachmentID)
 	}
 	a.State = store.AttachmentDiscarded
-	if err := d.store.SaveAttachment(*a); err != nil && !errors.Is(err, store.ErrAttachmentNotSaved) {
+	if err := ps.SaveAttachment(*a); err != nil && !errors.Is(err, store.ErrAttachmentNotSaved) {
 		return err
 	}
 	return d.removeAttachmentFiles(*a)

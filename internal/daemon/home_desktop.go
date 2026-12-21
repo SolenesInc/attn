@@ -129,9 +129,10 @@ func homeWork(tree layouttree.Node) []string {
 
 func (d *Daemon) handleDesktopResetHome(client *wsClient, msg *protocol.DesktopResetHomeMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		desktops, err := d.store.ResetHomeDesktop(msg.ProfileID)
+		ps := d.clientStore(client)
+		desktops, err := ps.ResetHomeDesktop()
 		return profileActionOutcome{desktops: desktops, arranges: true, publish: func() {
-			d.publishArrangementChanged(msg.ProfileID)
+			d.publishArrangementChanged(ps.ProfileID())
 		}}, err
 	})
 }

@@ -113,7 +113,7 @@ func (d *Daemon) handleDesktopDockTile(client *wsClient, msg *protocol.DesktopDo
 		if err != nil {
 			return profileActionOutcome{}, err
 		}
-		desktop, err := d.store.EditDesktopArrangement(msg.DesktopID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
+		desktop, err := d.clientStore(client).EditDesktopArrangement(msg.DesktopID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
 			return dockTileOnDesktop(desktop, dock)
 		})
 		return d.desktopChanged(desktop), err
@@ -385,7 +385,7 @@ func (d *Daemon) handleDesktopUpdateTile(client *wsClient, msg *protocol.Desktop
 		if err != nil {
 			return profileActionOutcome{}, err
 		}
-		desktop, err := d.store.EditDesktopArrangement(msg.DesktopID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
+		desktop, err := d.clientStore(client).EditDesktopArrangement(msg.DesktopID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
 			return applyDesktopTileUpdate(desktop, update)
 		})
 		return d.desktopChanged(desktop), err
@@ -397,9 +397,9 @@ func (d *Daemon) artifactTileParams(profileID, link string) (string, error) {
 	if !strings.HasPrefix(link, artifactAddressStart) || !strings.HasPrefix(id, artifactIDPrefix) {
 		return "", profiles.Errorf(profiles.CodeInvalid, "an artifact tile opens a link such as %sart-7k3f9m#b, not %q", artifactAddressStart, link)
 	}
-	artifact, err := d.store.Artifact(id)
+	artifact, err := d.profileStore(profileID).Artifact(id)
 	switch {
-	case errors.Is(err, store.ErrArtifactNotFound) || err == nil && artifact.ProfileID != profileID:
+	case errors.Is(err, store.ErrArtifactNotFound) || profiles.CodeOf(err) == profiles.CodeCrossProfile:
 		return "", profiles.Errorf(profiles.CodeNotFound, "no artifact %s in this desktop's profile", id)
 	case err != nil:
 		return "", err

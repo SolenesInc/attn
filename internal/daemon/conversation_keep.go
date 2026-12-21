@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"archive/tar"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -56,7 +57,7 @@ func (d *Daemon) registerConversationKeepCron(runner *jobs.Runner) {
 		d.keepConversations(time.Now())
 		return nil, nil
 	}
-	if err := runner.RegisterWith(conversationKeepKind, handler, jobs.HandlerConfig{}); err != nil {
+	if err := runner.RegisterWith(conversationKeepKind, handler, jobs.HandlerConfig{MaxConcurrent: 1}); err != nil {
 		d.logf("conversation keep: register handler: %v", err)
 	}
 	if err := runner.RegisterCron(conversationKeepKind+"_tick", conversationKeepInterval(), handler, jobs.HandlerConfig{}); err != nil {
@@ -65,18 +66,23 @@ func (d *Daemon) registerConversationKeepCron(runner *jobs.Runner) {
 }
 
 func (d *Daemon) queueConversationKeep() {
+	d.queueConversationKeepFor("")
+}
+
+func (d *Daemon) queueConversationKeepFor(profileID string) {
 	queue := d.jobQueueRef()
 	if queue == nil {
 		return
 	}
-	if _, err := queue.Enqueue(conversationKeepKind, jobs.EnqueueOptions{UniqueKey: "all"}); err != nil {
+	uniqueKey := cmp.Or(strings.TrimSpace(profileID), "all")
+	if _, err := queue.Enqueue(conversationKeepKind, jobs.EnqueueOptions{UniqueKey: uniqueKey}); err != nil {
 		d.logf("conversation keep: enqueue: %v", err)
 	}
 }
 
 func (d *Daemon) queueConversationKeepIfReferenceMoved(before, after garden.Seed) {
 	if conversationReference(before) != conversationReference(after) {
-		d.queueConversationKeep()
+		d.queueConversationKeepFor(cmp.Or(after.ProfileID, before.ProfileID))
 	}
 }
 

@@ -81,7 +81,7 @@ func (d *Daemon) handleSessionAnnotationsSubmit(client *wsClient, msg *protocol.
 		fail("session_annotations_submit: text is required")
 		return
 	}
-	if d.store.Get(sessionID) == nil {
+	if d.clientStore(client).GetSession(sessionID) == nil {
 		fail(string("session_annotations_submit: unknown session " + sessionID))
 		return
 	}

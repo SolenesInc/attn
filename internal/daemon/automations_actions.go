@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -35,13 +34,16 @@ func (d *Daemon) actionAutomationDefinitionsGet(msg *protocol.AutomationDefiniti
 		Event:     protocol.EventAutomationDefinitionsResult,
 		RequestID: msg.RequestID,
 	}
-	definitions, err := d.store.ListAutomationDefinitions()
+	var definitions []store.AutomationDefinition
+	var err error
+	if scope != "" {
+		definitions, err = d.profileStore(scope).ListAutomationDefinitions()
+	} else {
+		definitions, err = d.store.ListAutomationDefinitions()
+	}
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
 		return result
-	}
-	if scope != "" {
-		definitions = slices.DeleteFunc(definitions, func(def store.AutomationDefinition) bool { return def.ProfileID != scope })
 	}
 	lastRuns, err := d.store.LatestAutomationRunPerDefinition()
 	if err != nil {
@@ -81,12 +83,18 @@ func (d *Daemon) actionAutomationDefinitionGet(msg *protocol.AutomationDefinitio
 		result.SpecJson = protocol.Ptr(string(starterJSON))
 		return result
 	}
-	definition, err := d.store.GetAutomationDefinition(msg.DefinitionID)
+	var definition *store.AutomationDefinition
+	var err error
+	if scope != "" {
+		definition, err = d.profileStore(scope).GetAutomationDefinition(msg.DefinitionID)
+	} else {
+		definition, err = d.store.GetAutomationDefinition(msg.DefinitionID)
+	}
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
 		return result
 	}
-	if definition == nil || d.automationOutOfScope(msg.DefinitionID, scope) {
+	if definition == nil {
 		result.Error = protocol.Ptr("automation definition not found")
 		return result
 	}
@@ -95,7 +103,12 @@ func (d *Daemon) actionAutomationDefinitionGet(msg *protocol.AutomationDefinitio
 		result.Error = protocol.Ptr(err.Error())
 		return result
 	}
-	runs, err := d.store.ListAutomationRunsWithOccurrenceKeys(definition.ID, 1)
+	var runs []store.AutomationRunWithOccurrenceKey
+	if scope != "" {
+		runs, err = d.profileStore(scope).ListAutomationRunsWithOccurrenceKeys(definition.ID, 1)
+	} else {
+		runs, err = d.store.ListAutomationRunsWithOccurrenceKeys(definition.ID, 1)
+	}
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
 		return result
@@ -118,12 +131,13 @@ func (d *Daemon) actionAutomationRunsGet(msg *protocol.AutomationRunsGetMessage,
 		RequestID:    msg.RequestID,
 		DefinitionID: msg.DefinitionID,
 	}
-	if d.automationOutOfScope(msg.DefinitionID, scope) {
-		result.Success = true
-		result.Runs = []protocol.AutomationRunSummary{}
-		return result
+	var runs []store.AutomationRunWithOccurrenceKey
+	var err error
+	if scope != "" {
+		runs, err = d.profileStore(scope).ListAutomationRunsWithOccurrenceKeys(msg.DefinitionID, automationRunSummaryListCap+1)
+	} else {
+		runs, err = d.store.ListAutomationRunsWithOccurrenceKeys(msg.DefinitionID, automationRunSummaryListCap+1)
 	}
-	runs, err := d.store.ListAutomationRunsWithOccurrenceKeys(msg.DefinitionID, automationRunSummaryListCap+1)
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
 		return result

@@ -29,7 +29,7 @@ func (d *Daemon) handleSessionMessagesGet(client *wsClient, msg *protocol.Sessio
 		return
 	}
 
-	session := d.store.Get(sessionID)
+	session := d.clientStore(client).GetSession(sessionID)
 	if session == nil {
 		result.Error = protocol.Ptr("session_messages_get: unknown session " + string(sessionID))
 		d.sendToClient(client, result)

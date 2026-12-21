@@ -323,7 +323,7 @@ func TestShowingAnUnplacedAgentPlacesItOnTheCurrentDesktop(t *testing.T) {
 	}
 }
 
-func TestShowingAnAgentOfAnotherProfileMovesOnlyTheRequester(t *testing.T) {
+func TestShowingAnAgentOrLeafOfAnotherProfileIsRefused(t *testing.T) {
 	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
@@ -338,12 +338,14 @@ func TestShowingAnAgentOfAnotherProfileMovesOnlyTheRequester(t *testing.T) {
 		counter := countArrangements(app, destination, stay)
 
 		result := requestShowSession(app, "x")
-		shownIn(t, result, desktop.ID, paneX)
-		if result.Profile.ID != away.ID {
-			t.Fatalf("showing x answered profile %s, want %s", result.Profile.ID, away.ID)
+		if result.Success || protocol.Deref(result.ErrorCode) != protocol.ProfileErrorCodeCrossProfile {
+			t.Fatalf("showing cross-profile session x = %+v, want cross_profile refusal", result)
 		}
-		counter.want(t, "showing an agent of another profile", 1, 1, 0)
-		awaitShown(app, away.ID, desktop.ID, paneX)
+		leafResult := requestShowLeaf(app, desktop.ID, paneX)
+		if leafResult.Success || protocol.Deref(leafResult.ErrorCode) != protocol.ProfileErrorCodeCrossProfile {
+			t.Fatalf("showing cross-profile tile %s/%s = %+v, want cross_profile refusal", desktop.ID, paneX, leafResult)
+		}
+		counter.want(t, "refused cross-profile shows change nothing", 0, 0, 0)
 
 		shownIn(t, requestShowSession(destination, "x"), desktop.ID, paneX)
 		counter.want(t, "showing the shown agent again answers only its requester", 0, 1, 0)
@@ -359,17 +361,19 @@ func TestAShowThatFailsChangesNothing(t *testing.T) {
 		other := createDesktop(app, home)
 		injectAgent(t, w, "other-anchor")
 		requestShowSession(app, "a")
-		away := createProfile(app, "away")
-		w.advance(time.Second)
-		selectProfile(app, away.ID)
 		injectAgent(t, w, "gone")
 		if closed := closeFromApp(app, "gone"); closed.Error != nil {
 			t.Fatalf("closing gone: %s", *closed.Error)
 		}
+		away := createProfile(app, "away")
+		w.advance(time.Second)
+		selectProfile(app, away.ID)
+		injectAgent(t, w, "away-agent")
 		selectProfile(app, home)
 		watcher := w.AppOn(home)
 		before := viewProfile(t, w, home)
 		desktop, paneA := before.paneOf(t, "a")
+		awayDesk, awayPane := viewProfile(t, w, away.ID).paneOf(t, "away-agent")
 		counter := countArrangements(app, watcher)
 
 		for _, tc := range []struct {
@@ -378,6 +382,8 @@ func TestAShowThatFailsChangesNothing(t *testing.T) {
 			code   protocol.ProfileErrorCode
 		}{
 			{"a closed agent", requestShowSession(app, "gone"), protocol.ProfileErrorCodeSessionClosed},
+			{"an agent of another profile", requestShowSession(app, "away-agent"), protocol.ProfileErrorCodeCrossProfile},
+			{"a leaf of another profile", requestShowLeaf(app, awayDesk.ID, awayPane), protocol.ProfileErrorCodeCrossProfile},
 			{"an unknown agent", requestShowSession(app, "nobody"), protocol.ProfileErrorCodeNotFound},
 			{"no agent", requestShowSession(app, " "), protocol.ProfileErrorCodeInvalid},
 			{"a leaf of another desktop", requestShowLeaf(app, other.ID, paneA), protocol.ProfileErrorCodeNotFound},

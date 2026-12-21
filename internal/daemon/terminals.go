@@ -3,7 +3,6 @@ package daemon
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"slices"
 	"sync"
 	"time"
@@ -56,16 +55,19 @@ func (d *Daemon) sessionInTerminal(t protocol.TerminalID) protocol.SessionID {
 
 func (d *Daemon) terminalIdentity(t protocol.TerminalID) (protocol.SessionID, string) {
 	if session, _, profile, ours := d.resolveCaller(t); ours {
+		if profile == "" && session != "" {
+			profile = d.sessionProfileOwner(session)
+		}
 		return session, profile
 	}
 	if session, ok := harness.ChatOfAnchor(protocol.TrimID(t)); ok {
 		if !d.chat(d.store.Get(session)) {
 			return "", ""
 		}
-		return session, ""
+		return session, d.sessionProfileOwner(session)
 	}
 	session, _ := d.terminals().Showing(protocol.TrimID(t))
-	return session, ""
+	return session, d.sessionProfileOwner(session)
 }
 
 func (d *Daemon) terminalsOf(sessionID protocol.SessionID) []harness.TerminalID {
@@ -373,20 +375,21 @@ func (d *Daemon) terminalBindingsSnapshot(profileID string) *protocol.TerminalBi
 func (d *Daemon) projectTerminalBindings() {
 	d.projectSnapshot(protocol.EventTerminalBindingsUpdated, func() {
 		bindings := d.terminals().Bindings()
-		snapshots := map[string][]byte{}
-		d.wsHub.ForEachClient(func(client *wsClient) {
-			profileID := client.selectedProfile()
-			data, ok := snapshots[profileID]
-			if !ok {
-				var err error
-				data, err = json.Marshal(&protocol.TerminalBindingsUpdatedMessage{Event: protocol.EventTerminalBindingsUpdated, TerminalBindings: d.terminalBindingsShownIn(profileID, bindings)})
-				if err != nil {
-					d.logf("terminal bindings snapshot: %v", err)
-					return
-				}
-				snapshots[profileID] = data
+		const unscopedKey = "\x00unscoped"
+		d.wsHub.PublishPerScope(func(client *wsClient) string {
+			if profileID := client.selectedProfile(); profileID != "" {
+				return profileID
 			}
-			d.sendOutbound(client, outboundMessage{kind: messageKindText, payload: data})
+			return unscopedKey
+		}, func(scope string) (any, bool) {
+			profileID := scope
+			if profileID == unscopedKey {
+				profileID = ""
+			}
+			return &protocol.TerminalBindingsUpdatedMessage{
+				Event:            protocol.EventTerminalBindingsUpdated,
+				TerminalBindings: d.terminalBindingsShownIn(profileID, bindings),
+			}, true
 		})
 	})
 }

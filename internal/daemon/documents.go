@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/bus"
+	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/protocol"
@@ -460,6 +461,11 @@ func rejectOwnedDocumentNamespace(namespace string) error {
 		return fmt.Errorf(
 			"the generic document API cannot access namespace %q; use attn seed commands to read or change work in your profile",
 			garden.Namespace,
+		)
+	case namespace == crew.Namespace:
+		return fmt.Errorf(
+			"the generic document API cannot access namespace %q; use attn crew commands to read or change crew in your profile",
+			crew.Namespace,
 		)
 	case strings.HasPrefix(namespace, viewStoresNamespace):
 		return fmt.Errorf(

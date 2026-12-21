@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -580,22 +579,8 @@ func (d *Daemon) projectProfileSnapshot(snap harness.ProfileSnapshot) {
 		return
 	}
 	d.projectSnapshot(snap.Snapshot, func() {
-		snapshots := map[string][]byte{}
-		d.wsHub.ForEachClient(func(client *wsClient) {
-			profile := client.selectedProfile()
-			if profile == "" {
-				return
-			}
-			data, ok := snapshots[profile]
-			if !ok {
-				var err error
-				if data, err = json.Marshal(snap.Changed(profile)); err != nil {
-					d.logf("profile snapshot %s: %v", snap.Snapshot, err)
-					return
-				}
-				snapshots[profile] = data
-			}
-			d.sendOutbound(client, outboundMessage{kind: messageKindText, payload: data})
+		d.wsHub.PublishPerProfile(func(profile string) (any, bool) {
+			return snap.Changed(profile), true
 		})
 	})
 }

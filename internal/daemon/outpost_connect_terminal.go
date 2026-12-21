@@ -23,7 +23,7 @@ func (d *Daemon) handleConnectOutpostInTerminal(client *wsClient, msg *protocol.
 			if err != nil {
 				return profileActionOutcome{}, err
 			}
-			desktop, err := d.store.GetDesktop(placed.desktopID)
+			desktop, err := d.clientStore(client).GetDesktop(placed.desktopID)
 			return profileActionOutcome{desktops: []profiles.Desktop{desktop}, paneID: placed.paneID, arranges: true}, err
 		})
 	})
@@ -41,24 +41,25 @@ func (d *Daemon) connectOutpostInTerminal(client *wsClient, id string) (placemen
 		return placementOutcome{}, refuseReverse(row, "open ssh to")
 	}
 	if commandSession != "" {
-		session := d.store.Get(commandSession)
-		if session == nil || session.ProfileID != client.selectedProfile() {
+		ps := d.clientStore(client)
+		session := ps.GetSession(commandSession)
+		if session == nil {
 			return placementOutcome{}, fmt.Errorf("this outpost already has a connection terminal open in another profile")
 		}
-		desktop, placed, err := d.store.SessionPlacement(commandSession)
+		desktop, placed, err := ps.SessionPlacement(commandSession)
 		if err != nil {
 			return placementOutcome{}, err
 		}
 		if !placed {
 			return placementOutcome{}, fmt.Errorf("connection terminal has no tile")
 		}
-		if _, err = d.store.SetCurrentDesktop(session.ProfileID, desktop.DesktopID); err != nil {
+		if _, err = ps.SetCurrentDesktop(desktop.DesktopID); err != nil {
 			return placementOutcome{}, err
 		}
-		if _, _, err = d.store.SetActivePane(desktop.DesktopID, desktop.PaneID); err != nil {
+		if _, _, err = ps.SetActiveTile(desktop.DesktopID, desktop.PaneID); err != nil {
 			return placementOutcome{}, err
 		}
-		d.publishArrangementChanged(session.ProfileID)
+		d.publishArrangementChanged(ps.ProfileID())
 		return placementOutcome{session: commandSession, desktopID: desktop.DesktopID, paneID: desktop.PaneID}, nil
 	}
 	return d.launchOutpostCommand(row, connectable, &protocol.SpawnSessionMessage{

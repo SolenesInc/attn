@@ -67,8 +67,8 @@ func TestEveryProfileSeesASavedWorktreeButOnlyTheProfileThatWorkedThereSeesItsRe
 		t.Fatalf("the saved worktree as the profile that worked there lists it = %+v; want saved on feat-saved with restore and discard", mine)
 	}
 	theirs := savedAt(listWorktrees(side, repo), path)
-	if theirs == nil || theirs.Phase != protocol.SavedWorktreePhaseSaved || theirs.Recovery != nil {
-		t.Fatalf("the saved worktree as another profile lists it = %+v; want it listed as saved without its recovery", theirs)
+	if theirs != nil {
+		t.Fatalf("the saved worktree as another profile lists it = %+v; want it hidden from another profile", theirs)
 	}
 
 	if refused := restoreWorktree(side, path); refused.Success || refused.ReasonKind != "unauthorized" {
@@ -159,8 +159,8 @@ func TestADirtyWorktreeIsRemovedOnlyWithItsChangesSavedFromAFreshPreviewByThePro
 	}
 
 	closeSessions(t, app, session)
-	if hidden := deleteWorktreeAs(side, path, ""); hidden.Success || hidden.ReasonKind != "dirty_worktree" || hidden.Unsaved != nil {
-		t.Errorf("another profile deleting it = %+v; want the dirty refusal without the preview", hidden)
+	if hidden := deleteWorktreeAs(side, path, ""); hidden.Success || hidden.ReasonKind != "kept" || hidden.Unsaved != nil {
+		t.Errorf("another profile deleting it = %+v; want it kept without leaking the preview", hidden)
 	}
 	if forbidden := deleteWorktreeAs(side, path, first.Unsaved.Token); forbidden.Success || forbidden.ReasonKind != "kept" {
 		t.Errorf("another profile saving its changes = %+v; want it kept", forbidden)
@@ -467,8 +467,8 @@ func TestSavedWorktreeRecoveryAndProfileIsolationWorkThroughSymlinkedPaths(t *te
 	if mine := savedAt(listWorktrees(app, realRepo), realPath); mine == nil || mine.Recovery == nil {
 		t.Fatalf("owner profile list = %+v; want recovery for %s", mine, realPath)
 	}
-	if theirs := savedAt(listWorktrees(side, realRepo), realPath); theirs == nil || theirs.Recovery != nil {
-		t.Fatalf("other profile list = %+v; want no recovery for %s", theirs, realPath)
+	if theirs := savedAt(listWorktrees(side, realRepo), realPath); theirs != nil {
+		t.Fatalf("other profile list = %+v; want saved worktree hidden for %s", theirs, realPath)
 	}
 	if refused := restoreWorktree(side, symlinkedPath); refused.Success || refused.ReasonKind != "unauthorized" {
 		t.Fatalf("other profile restoring missing symlinked path = %+v; want unauthorized", refused)
@@ -567,12 +567,15 @@ func TestASavedWorktreeTwoProfilesWorkedInStaysWithBothWhenAThirdDeletesIt(t *te
 		w.Launched(session)
 		closeSessions(t, peer, session)
 	}
-	if deleted := deleteWorktreeAs(third, path, ""); !deleted.Success {
-		t.Fatalf("deleting %s: %s", path, protocol.Deref(deleted.Error))
+	if refusedDelete := deleteWorktreeAs(third, path, ""); refusedDelete.Success || refusedDelete.ReasonKind != "kept" {
+		t.Fatalf("a profile that never worked there deleting %s = %+v; want kept", path, refusedDelete)
+	}
+	if err := w.Client().DeleteWorktree(path); err != nil {
+		t.Fatalf("deleting %s from an unscoped shell: %v", path, err)
 	}
 
-	if saved := savedAt(listWorktrees(third, repo), path); saved == nil || saved.Recovery != nil {
-		t.Errorf("a profile that never worked there lists %+v; want it without its recovery", saved)
+	if saved := savedAt(listWorktrees(third, repo), path); saved != nil {
+		t.Errorf("a profile that never worked there lists %+v; want it hidden", saved)
 	}
 	if refused := restoreWorktree(third, path); refused.Success || refused.ReasonKind != "unauthorized" {
 		t.Errorf("a profile that never worked there restoring = %+v; want unauthorized", refused)
@@ -602,8 +605,8 @@ func TestASavedWorktreeKeepsItsOwnerAndADeleteIsKeptWhileProfileHistoryCannotBeR
 	w.Launched(w.Spawn(app, fakeagent.Codex, path2))
 
 	restoreReads := w.RefuseSessionDirectoryReads()
-	if saved := savedAt(listWorktrees(side, repo), path1); saved == nil || saved.Recovery != nil {
-		t.Errorf("another profile lists %+v with unreadable session history; want it without its recovery", saved)
+	if saved := savedAt(listWorktrees(side, repo), path1); saved != nil {
+		t.Errorf("another profile lists %+v with unreadable session history; want it hidden", saved)
 	}
 	if saved := savedAt(listWorktrees(app, repo), path1); saved == nil || saved.Recovery == nil {
 		t.Errorf("the owner lists %+v with unreadable session history; want its recovery, recorded when it was saved", saved)

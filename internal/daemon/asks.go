@@ -20,6 +20,7 @@ import (
 	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/jobs"
 	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
@@ -442,11 +443,14 @@ var errAskGone = errors.New("this ask was already answered or withdrawn")
 func (d *Daemon) answerAsk(msg *protocol.AskAnswerMessage, profileID string) error {
 	askID := strings.TrimSpace(msg.AskID)
 	submission := strings.TrimSpace(protocol.Deref(msg.AnswerID))
-	stored, err := d.store.GetOpenAsk(askID)
+	stored, err := d.profileStore(profileID).GetOpenAsk(askID)
 	if errors.Is(err, store.ErrAskNotOpen) {
 		if submission != "" && d.answerAlreadyCommitted(profileID, askID, submission) {
 			return nil
 		}
+		return errAskGone
+	}
+	if profiles.CodeOf(err) == profiles.CodeCrossProfile {
 		return errAskGone
 	}
 	if err != nil {
@@ -522,7 +526,7 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 	if seedID, seed := stored.To.TenderOf(); seed {
 		err = d.noteAnswer(profileID, stored.ID, seedID, reply, answer, text, closedFact)
 	} else {
-		err = d.store.AnswerAsk(profileID, stored.ID, reply, answer, time.Now(), closedFact)
+		err = d.profileStore(profileID).AnswerAsk(stored.ID, reply, answer, time.Now(), closedFact)
 	}
 	if errors.Is(err, store.ErrAskNotOpen) || errors.Is(err, store.ErrInboxItemExists) {
 		if submission != "" && d.answerAlreadyCommitted(profileID, stored.ID, submission) {
@@ -543,9 +547,10 @@ func (d *Daemon) answerArtifactNames(profileID string, msg *protocol.AskAnswerMe
 			named = append(named, *answer.Artifact)
 		}
 	}
+	ps := d.profileStore(profileID)
 	names := map[string]string{}
 	for _, seen := range named {
-		if artifact, err := d.store.Artifact(seen.ArtifactID); err == nil && artifact.ProfileID == profileID {
+		if artifact, err := ps.Artifact(seen.ArtifactID); err == nil {
 			names[artifact.ID] = artifact.Name
 		}
 	}
@@ -567,8 +572,9 @@ func (d *Daemon) handleAskDraftSave(client *wsClient, msg *protocol.AskDraftSave
 }
 
 func (d *Daemon) saveAskDraft(msg *protocol.AskDraftSaveMessage, profileID string) error {
-	stored, err := d.store.GetOpenAsk(strings.TrimSpace(msg.AskID))
-	if errors.Is(err, store.ErrAskNotOpen) {
+	ps := d.profileStore(profileID)
+	stored, err := ps.GetOpenAsk(strings.TrimSpace(msg.AskID))
+	if errors.Is(err, store.ErrAskNotOpen) || profiles.CodeOf(err) == profiles.CodeCrossProfile {
 		return errAskGone
 	}
 	if err != nil {
@@ -581,8 +587,8 @@ func (d *Daemon) saveAskDraft(msg *protocol.AskDraftSaveMessage, profileID strin
 	if !askShownIn(profileID, shown.profileID) {
 		return errAskGone
 	}
-	err = d.store.SaveAskDraft(stored.ID, msg.Draft, d.clock.Now())
-	if errors.Is(err, store.ErrAskNotOpen) {
+	err = ps.SaveAskDraft(stored.ID, msg.Draft, d.clock.Now())
+	if errors.Is(err, store.ErrAskNotOpen) || profiles.CodeOf(err) == profiles.CodeCrossProfile {
 		return errAskGone
 	}
 	return err
@@ -595,13 +601,14 @@ func (d *Daemon) draftFiles(profileID, askID string, draft *protocol.AskDraft) [
 	for _, answer := range draft.Answers {
 		ids = append(ids, answer.Attachments...)
 	}
+	ps := d.profileStore(profileID)
 	for _, id := range ids {
-		a, err := d.store.Attachment(id)
+		a, err := ps.Attachment(id)
 		if err != nil {
 			d.logf("asks: reading file %s of the draft of %s: %v", id, askID, err)
 			continue
 		}
-		if a == nil || a.ProfileID != profileID || a.Owner != owner || (a.State != store.AttachmentStaged && a.State != store.AttachmentReady) {
+		if a == nil || a.Owner != owner || (a.State != store.AttachmentStaged && a.State != store.AttachmentReady) {
 			continue
 		}
 		files = append(files, protocol.AskDraftFile{Attachment: a.Attachment, Ready: a.State == store.AttachmentReady})
@@ -610,14 +617,15 @@ func (d *Daemon) draftFiles(profileID, askID string, draft *protocol.AskDraft) [
 }
 
 func (d *Daemon) answerFiles(profileID, askID string, ids []string) ([]protocol.Attachment, error) {
+	ps := d.profileStore(profileID)
 	owner := protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindAsk, ID: askID}
 	files := make([]protocol.Attachment, 0, len(ids))
 	for _, id := range ids {
-		a, err := d.store.Attachment(id)
+		a, err := ps.Attachment(id)
 		if err != nil {
 			return nil, err
 		}
-		if a == nil || a.ProfileID != profileID || a.Owner != owner {
+		if a == nil || a.Owner != owner {
 			return nil, fmt.Errorf("attachment %s was not uploaded for this ask", id)
 		}
 		if a.State != store.AttachmentReady {
@@ -631,7 +639,7 @@ func (d *Daemon) answerFiles(profileID, askID string, ids []string) ([]protocol.
 func (d *Daemon) noteAnswer(profileID, askID, seedID string, reply protocol.AskReply, answer inbox.Item, body string, extra ...store.BusEvent) error {
 	note := garden.Note{Seed: seedID, Kind: garden.NoteKindAnswer, Body: body}
 	_, _, err := d.mintAndWriteNote(note, false, "", func(write store.DocumentWrite, fact store.BusEvent, events []store.BusEvent, now time.Time) (store.DocumentWriteResult, []int64, error) {
-		return d.store.AnswerAskWithNote(profileID, askID, reply, answer, write, fact, events, now, extra...)
+		return d.profileStore(profileID).AnswerAskWithNote(askID, reply, answer, write, fact, events, now, extra...)
 	})
 	return err
 }
@@ -656,8 +664,8 @@ var (
 )
 
 func (d *Daemon) followUpAsk(msg *protocol.AskFollowUpMessage, profileID string) (*protocol.Session, error) {
-	stored, err := d.store.GetAsk(strings.TrimSpace(msg.AskID))
-	if errors.Is(err, store.ErrAskGone) {
+	stored, err := d.profileStore(profileID).GetAsk(strings.TrimSpace(msg.AskID))
+	if errors.Is(err, store.ErrAskGone) || profiles.CodeOf(err) == profiles.CodeCrossProfile {
 		return nil, errAskForgotten
 	}
 	if err != nil {
@@ -1140,20 +1148,8 @@ func (d *Daemon) projectAsks() {
 	}
 	d.projectSnapshot(snapshotAsks, func() {
 		asks := d.asks()
-		snapshots := map[string][]byte{}
-		d.wsHub.ForEachClient(func(client *wsClient) {
-			profileID := client.selectedProfile()
-			data, ok := snapshots[profileID]
-			if !ok {
-				var err error
-				data, err = json.Marshal(d.asksSnapshot(profileID, asks))
-				if err != nil {
-					d.logf("asks snapshot: %v", err)
-					return
-				}
-				snapshots[profileID] = data
-			}
-			d.sendOutbound(client, outboundMessage{kind: messageKindText, payload: data})
+		d.wsHub.PublishPerProfile(func(profileID string) (any, bool) {
+			return d.asksSnapshot(profileID, asks), true
 		})
 	})
 }

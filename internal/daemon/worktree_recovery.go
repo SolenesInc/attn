@@ -97,6 +97,24 @@ func (a worktreeAccess) owns(row store.SavedCheckout) bool {
 	return row.Owner == a.profile
 }
 
+func (a worktreeAccess) allowsSweepPath(path string) bool {
+	if a.profile == "" {
+		return true
+	}
+	if !a.allows("", path) {
+		return false
+	}
+	canon := localMachine().canonicalize(path).path
+	if saved, err := a.d.store.SavedCheckoutsFor("", canon, ""); err == nil {
+		for _, row := range saved {
+			if row.Path == canon && row.Owner != "" && row.Owner != a.profile {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func (a worktreeAccess) owner(path string) (string, error) {
 	uses, err := a.worked()
 	if err != nil {
@@ -174,11 +192,15 @@ func (d *Daemon) savedWorktrees(mainRepo string, access worktreeAccess) []protoc
 	}
 	out := make([]protocol.SavedWorktree, 0, len(rows))
 	for _, row := range rows {
+		owned := access.owns(row)
+		if access.profile != "" && !owned {
+			continue
+		}
 		saved := protocol.SavedWorktree{
 			Path: row.Path, Generation: row.Generation, MainRepo: row.MainRepo, Branch: row.Branch,
 			Phase: protocol.SavedWorktreePhase(row.Phase), SavedAt: row.CreatedAt.UTC().Format(time.RFC3339),
 		}
-		if access.owns(row) {
+		if owned {
 			saved.Recovery = d.savedWorktreeRecovery(row)
 		}
 		out = append(out, saved)
@@ -416,7 +438,7 @@ func (d *Daemon) handleWorktreeRemovalPreviewWS(client *wsClient, msg *protocol.
 			}
 		})
 		event := protocol.WorktreeRemovalPreviewResultEvent{Event: protocol.EventWorktreeRemovalPreviewResult, RequestID: msg.RequestID, Success: true}
-		preview, err := d.previewWorktreeRemovals(ctx, time.Now(), func(progress protocol.WorktreeRemovalPreviewProgress) {
+		preview, err := d.previewWorktreeRemovals(ctx, time.Now(), d.worktreeAccessFor(ctx, client.selectedProfile()), func(progress protocol.WorktreeRemovalPreviewProgress) {
 			d.sendToClient(client, protocol.WorktreeRemovalPreviewProgressEvent{Event: protocol.EventWorktreeRemovalPreviewProgress, RequestID: msg.RequestID, Progress: progress})
 		})
 		if err != nil {

@@ -403,7 +403,7 @@ func (d *Daemon) handleModelCallLog(conn net.Conn, msg *protocol.ModelCallLogMes
 	profile, err := d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), "")
 	var calls []protocol.ModelCall
 	if err == nil {
-		calls, err = d.store.ModelCalls(profile.ID, d.modelCallLogFilter(msg))
+		calls, err = d.profileStore(profile.ID).ModelCalls(d.modelCallLogFilter(msg))
 	}
 	if err != nil {
 		d.sendError(conn, err.Error())

@@ -64,15 +64,8 @@ func (d *Daemon) projectSenders() {
 		return
 	}
 	d.projectSnapshot(snapshotSenders, func() {
-		snapshots := map[string]protocol.SendersUpdatedMessage{}
-		d.wsHub.ForEachClient(func(client *wsClient) {
-			profileID := client.selectedProfile()
-			snapshot, ok := snapshots[profileID]
-			if !ok {
-				snapshot = d.sendersSnapshot(profileID)
-				snapshots[profileID] = snapshot
-			}
-			d.sendToClient(client, snapshot)
+		d.wsHub.PublishPerProfile(func(profileID string) (any, bool) {
+			return d.sendersSnapshot(profileID), true
 		})
 	})
 }
@@ -135,13 +128,14 @@ func (d *Daemon) handleSenderPair(conn net.Conn, msg *protocol.SenderPairMessage
 		}
 		token := rand.Text() + rand.Text()
 		sender := store.PairedSender{PairedSender: protocol.PairedSender{ID: uuid.NewString(), Name: name, CreatedAt: time.Now().UTC().Format(time.RFC3339)}, ProfileID: decision.profileID}
-		if err := d.store.AddPairedSender(sender, senderTokenHash(token), busFact(FactSendersChanged, "")); err != nil {
+		ps := d.profileStore(decision.profileID)
+		if err := ps.AddPairedSender(sender, senderTokenHash(token), busFact(FactSendersChanged, "")); err != nil {
 			d.sendError(conn, err.Error())
 			return
 		}
 		committed = true
 		if err := encoder.Encode(protocol.Response{Ok: true, PairedSenderToken: &protocol.PairedSenderToken{Sender: sender.PairedSender, Token: token}}); err != nil {
-			if _, err := d.store.RemovePairedSender(sender.ProfileID, sender.ID, busFact(FactSendersChanged, "")); err != nil {
+			if _, err := ps.RemovePairedSender(sender.ID, busFact(FactSendersChanged, "")); err != nil {
 				d.logf("senders: %q left the pairing before its token arrived, and removing it failed: %v", name, err)
 			}
 			return
@@ -165,7 +159,7 @@ func (d *Daemon) decideSenderPairing(pairingID string, decision senderPairingDec
 		if err != nil {
 			return err
 		}
-		taken, err := d.store.PairedSenderNameTaken(profile.ID, pairing.request.Name)
+		taken, err := d.profileStore(profile.ID).PairedSenderNameTaken(pairing.request.Name)
 		if err != nil {
 			return err
 		}
@@ -253,7 +247,7 @@ func (d *Daemon) handleSenderList(conn net.Conn, msg *protocol.SenderListMessage
 	profile, err := d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), "")
 	var senders []protocol.PairedSender
 	if err == nil {
-		senders, err = d.store.PairedSenders(profile.ID)
+		senders, err = d.profileStore(profile.ID).PairedSenders()
 	}
 	if err != nil {
 		d.sendError(conn, err.Error())
@@ -276,17 +270,19 @@ func (d *Daemon) handleSenderUnpair(conn net.Conn, msg *protocol.SenderUnpairMes
 
 func (d *Daemon) handleSenderSessions(conn net.Conn, msg *protocol.SenderSessionsMessage) {
 	sender, err := d.requirePairedSender(msg.SenderToken)
+	var ps store.ProfileStore
 	var focused map[protocol.SessionID]string
 	if err == nil {
-		focused, err = d.store.SessionFocusTimes()
+		ps = d.profileStore(sender.ProfileID)
+		focused, err = ps.SessionFocusTimes()
 	}
 	if err != nil {
 		d.sendError(conn, err.Error())
 		return
 	}
 	sessions := []protocol.SenderSession{}
-	for _, session := range d.store.List("") {
-		if session.ProfileID != sender.ProfileID || !sessionReadsInboxDoorbells(session) {
+	for _, session := range ps.ListSessions("") {
+		if !sessionReadsInboxDoorbells(session) {
 			continue
 		}
 		listed := protocol.SenderSession{ID: session.ID, Label: session.Label, Agent: session.Agent, State: session.State, Host: session.Host}

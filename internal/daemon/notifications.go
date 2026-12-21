@@ -286,15 +286,18 @@ func (d *Daemon) projectNotificationsUpdated() {
 		return
 	}
 	d.projectSnapshot(snapshotNotifs, func() {
-		messages := map[string]protocol.NotificationsUpdatedMessage{}
-		d.wsHub.ForEachClient(func(client *wsClient) {
-			profileID := client.selectedProfile()
-			msg, ok := messages[profileID]
-			if !ok {
-				msg = d.notificationsUpdated(profileID)
-				messages[profileID] = msg
+		const unscopedKey = "\x00unscoped"
+		d.wsHub.PublishPerScope(func(client *wsClient) string {
+			if profileID := client.selectedProfile(); profileID != "" {
+				return profileID
 			}
-			d.sendToClient(client, msg)
+			return unscopedKey
+		}, func(scope string) (any, bool) {
+			profileID := scope
+			if profileID == unscopedKey {
+				profileID = ""
+			}
+			return d.notificationsUpdated(profileID), true
 		})
 	})
 }

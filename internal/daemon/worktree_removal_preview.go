@@ -25,8 +25,8 @@ import (
 
 const addedOutsideAttnReason = "git lists it but no attn session or seed ever worked in it, so it stays until you remove it"
 
-func (d *Daemon) previewWorktreeRemovals(ctx context.Context, now time.Time, progress func(protocol.WorktreeRemovalPreviewProgress)) (protocol.WorktreeRemovalPreview, error) {
-	plan, err := d.decideWorktreeRemovals(ctx, now, worktreeDecision{lane: gitInteractive, progress: progress, dirty: d.sweepSavesUnfinishedChanges()})
+func (d *Daemon) previewWorktreeRemovals(ctx context.Context, now time.Time, access worktreeAccess, progress func(protocol.WorktreeRemovalPreviewProgress)) (protocol.WorktreeRemovalPreview, error) {
+	plan, err := d.decideWorktreeRemovals(ctx, now, worktreeDecision{lane: gitInteractive, progress: progress, dirty: d.sweepSavesUnfinishedChanges(), access: access})
 	if err != nil {
 		return protocol.WorktreeRemovalPreview{}, err
 	}
@@ -66,6 +66,7 @@ type worktreeDecision struct {
 	lane     gitLane
 	progress func(protocol.WorktreeRemovalPreviewProgress)
 	dirty    bool
+	access   worktreeAccess
 	known    func(row *store.Worktree, lastUse time.Time) (worktreeHold, bool)
 	read     func(row *store.Worktree, holds []worktreeHold)
 }
@@ -79,7 +80,25 @@ type worktreeRemovalPlan struct {
 
 func (d *Daemon) decideWorktreeRemovals(ctx context.Context, now time.Time, how worktreeDecision) (worktreeRemovalPlan, error) {
 	rows := d.store.ListWorktrees()
+	if how.access.profile != "" {
+		filtered := make([]*store.Worktree, 0, len(rows))
+		for _, row := range rows {
+			if how.access.allows("", row.Path) {
+				filtered = append(filtered, row)
+			}
+		}
+		rows = filtered
+	}
 	evidence := d.readWorktreeEvidence(ctx, rows, how.lane)
+	if how.access.profile != "" {
+		ownLive := make([]liveSession, 0, len(evidence.machine.live))
+		for _, s := range evidence.machine.live {
+			if d.sessionProfileOwner(protocol.SessionID(s.id)) == how.access.profile {
+				ownLive = append(ownLive, s)
+			}
+		}
+		evidence.machine.live = ownLive
+	}
 	var roots []string
 	for _, row := range rows {
 		roots = append(roots, row.Path)
@@ -508,11 +527,15 @@ func reclaimableBytes(ctx context.Context, root string) (int64, error) {
 	return total, err
 }
 
-func (d *Daemon) handleWorktreeRemovalPreview(ctx context.Context, conn net.Conn, _ *protocol.WorktreeRemovalPreviewMessage) {
+func (d *Daemon) handleWorktreeRemovalPreview(ctx context.Context, conn net.Conn, _ *protocol.WorktreeRemovalPreviewMessage, caller protocol.SessionID, callerProfile string) {
+	profile := callerProfile
+	if profile == "" && caller != "" {
+		profile, _ = d.store.SessionProfileID(caller)
+	}
 	ctx, cancel := d.connectionContext(ctx, conn)
 	defer cancel()
 	encoder := json.NewEncoder(conn)
-	preview, err := d.previewWorktreeRemovals(ctx, time.Now(), func(progress protocol.WorktreeRemovalPreviewProgress) {
+	preview, err := d.previewWorktreeRemovals(ctx, time.Now(), d.worktreeAccessFor(ctx, profile), func(progress protocol.WorktreeRemovalPreviewProgress) {
 		_ = encoder.Encode(protocol.Response{Ok: true, WorktreeRemovalPreviewProgress: &progress})
 	})
 	if err != nil {

@@ -147,10 +147,13 @@ func TestGardenBelongsToTheCallingProfile(t *testing.T) {
 	})
 }
 
-func TestProfileDeletionKeepsSeedsInTheirOriginalProfile(t *testing.T) {
+func TestProfileDeletionCleansClosedSeedsAndBlocksOpenSeeds(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		original := app.SelectedProfile()
+		registerSessions(t, w, cli, "home-worker")
+		homeSeed := plantSeedAs(t, cli, "home-worker", "surviving profile work")
+
 		side := createProfile(app, "Side")
 		selectProfile(app, side.ID)
 		registerSessions(t, w, cli, "side-worker")
@@ -176,27 +179,26 @@ func TestProfileDeletionKeepsSeedsInTheirOriginalProfile(t *testing.T) {
 		if deleted := request(); !deleted.Success {
 			t.Fatalf("delete closed garden: %+v", deleted)
 		}
-		archived, err := cli.WithGardenProfile(original, "").SeedShow("", seed)
-		if err != nil || archived.Seed.ProfileID != side.ID {
-			t.Fatalf("closed seed archival inspection: %+v %v", archived, err)
+		if _, err := cli.WithGardenProfile(original, "").SeedShow("", seed); err == nil {
+			t.Fatalf("closed seed %s survived profile deletion", seed)
 		}
-		if len(archived.Relations) != 1 || archived.Relations[0].SeedID != child.ID || archived.Seed.PlotProgress == nil || archived.Seed.PlotProgress.Total != 1 || archived.Seed.PlotProgress.Done != 1 {
-			t.Fatalf("archived plot lost its relationships or progress: %+v", archived)
+		if _, err := cli.WithGardenProfile(original, "").SeedShow("", child.ID); err == nil {
+			t.Fatalf("closed child seed %s survived profile deletion", child.ID)
 		}
 		id := uuid.NewString()
 		document := testworld.Request(app, protocol.SeedDocumentGetMessage{Cmd: protocol.CmdSeedDocumentGet, RequestID: id, SeedID: seed}, protocol.EventSeedDocumentGetResult, func(result protocol.SeedDocumentGetResultMessage) bool { return result.RequestID == id })
-		if !document.Success || document.Document == nil || len(document.Document.Children) != 1 || document.Document.Children[0].ID != child.ID {
-			t.Fatalf("archived document lost its child: %+v", document)
+		if document.Success {
+			t.Fatalf("deleted profile's seed document still readable: %+v", document)
 		}
-		listed, err := cli.SeedList("", false, 0)
-		if err != nil || len(listed.Seeds) != 0 {
-			t.Fatalf("closed archive leaked into live garden: %+v %v", listed, err)
+		listed, err := cli.WithGardenProfile(original, "").SeedList("", false, 0)
+		if err != nil || len(listed.Seeds) != 1 || listed.Seeds[0].ID != homeSeed {
+			t.Fatalf("surviving profile garden after side deletion = %+v, %v; want only %s", listed, err, homeSeed)
 		}
 		if _, err := cli.SeedTransition("", seed, "replant", "", false, client.SeedTransitionOptions{}); err == nil {
 			t.Fatal("replanted work of a deleted profile")
 		}
-		if resumed := seedResumeRequest(app, seed); resumed.Success || !strings.Contains(protocol.Deref(resumed.Error), "Side") || !strings.Contains(protocol.Deref(resumed.Error), "Default") {
-			t.Fatalf("resume archived work into another profile: %+v", resumed)
+		if resumed := seedResumeRequest(app, seed); resumed.Success {
+			t.Fatalf("resume deleted profile's work succeeded: %+v", resumed)
 		}
 	})
 }

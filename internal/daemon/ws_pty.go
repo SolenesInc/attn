@@ -562,7 +562,7 @@ func (d *Daemon) handleAttachSession(client *wsClient, msg *protocol.AttachSessi
 	}
 	if errors.Is(err, pty.ErrSessionNotFound) && policy != protocol.AttachPolicyRevive {
 		if sessionID, shown := d.shownIn(terminal); shown {
-			if exit := d.store.GetSessionExitScreen(sessionID); exit != nil {
+			if exit := d.clientStore(client).GetSessionExitScreen(sessionID); exit != nil {
 				d.sendToClient(client, protocol.AttachResultMessage{
 					Event:   protocol.EventAttachResult,
 					ID:      terminal,

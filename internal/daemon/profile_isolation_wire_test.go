@@ -2,17 +2,23 @@ package daemon_test
 
 import (
 	"bytes"
+	"context"
+	"database/sql"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/victorarias/attn/internal/chatlog"
+	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -805,5 +811,498 @@ func TestRecentLocationsStayIsolatedPerProfile(t *testing.T) {
 	}
 	if bHasA || !bHasB {
 		t.Fatalf("side recent locations = %+v, want %s and not %s", recentB.RecentLocations, canonB, canonA)
+	}
+}
+
+func TestFailClosedWSBypassesRefuseCrossProfileAccess(t *testing.T) {
+	inBubbleAnsweringHeadlessTasks(t, []fakeagent.Harness{fakeagent.Claude}, func(t *testing.T, w *world) {
+		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
+			task.Fail("API Error: 529 overloaded")
+		})
+		appA := w.TrustedApp()
+		side := createProfile(appA, "Side")
+		appB := w.TrustedApp(side.ID)
+
+		repo := newRepo(t, "bypass-wt-repo")
+		wtPath := createWorktree(t, appB, repo, "feat-bypass")
+		sessB := w.Spawn(appB, fakeagent.Claude, wtPath, func(m *protocol.SpawnSessionMessage) {
+			m.InitialPrompt = protocol.Ptr("fix side task routing")
+		})
+		w.advance(0)
+		w.advance(time.Minute)
+		w.advance(2 * time.Minute)
+
+		sideTasks := deadTasks(appB)
+		if len(sideTasks) != 1 || sideTasks[0].Subject != sessB {
+			t.Fatalf("side dead tasks = %+v; want 1 dead task for %s", sideTasks, sessB)
+		}
+		sideTaskID := sideTasks[0].ID
+
+		if homeTasks := listTasks(appA); len(homeTasks) != 0 {
+			t.Fatalf("home task_list leaked side profile tasks: %+v", homeTasks)
+		}
+
+		retryRes := testworld.Request(appA, protocol.TaskRetryMessage{
+			Cmd: protocol.CmdTaskRetry, RequestID: protocol.Ptr("retry-side"), TaskID: sideTaskID,
+		}, protocol.EventTaskRetryResult, func(m protocol.TaskRetryResultMessage) bool {
+			return m.RequestID == "retry-side"
+		})
+		if retryRes.Success || protocol.Deref(retryRes.Error) == "" {
+			t.Fatalf("task_retry cross-profile = %+v; want refusal", retryRes)
+		}
+
+		showSess := profileRequest(appA, protocol.DesktopShowSessionMessage{
+			Cmd: protocol.CmdDesktopShowSession, RequestID: "show-sess-b", SessionID: protocol.SessionID(sessB),
+		}, "show-sess-b")
+		if showSess.Success || protocol.Deref(showSess.ErrorCode) != protocol.ProfileErrorCodeCrossProfile {
+			t.Fatalf("desktop_show_session cross-profile = %+v; want cross_profile refusal", showSess)
+		}
+
+		viewB := viewProfile(t, w, side.ID)
+		sideTileID := ""
+		for _, desk := range viewB.desktops {
+			if desk.ActivePaneID != "" {
+				sideTileID = desk.ActivePaneID
+				break
+			}
+		}
+		if sideTileID == "" {
+			t.Fatal("expected side profile desktop to contain a tile")
+		}
+		showTile := profileRequest(appA, protocol.DesktopShowLeafMessage{
+			Cmd: protocol.CmdDesktopShowLeaf, RequestID: "show-tile-b", LeafID: sideTileID,
+		}, "show-tile-b")
+		if showTile.Success || protocol.Deref(showTile.ErrorCode) != protocol.ProfileErrorCodeCrossProfile {
+			t.Fatalf("desktop_show_leaf cross-profile = %+v; want cross_profile refusal", showTile)
+		}
+
+		listForeign := testworld.Request(appA, protocol.SessionListMessage{
+			Cmd: protocol.CmdSessionList, RequestID: protocol.Ptr("list-side"), ProfileID: protocol.Ptr(side.ID), All: protocol.Ptr(true),
+		}, protocol.EventSessionListResult, func(m protocol.SessionListResultMessage) bool {
+			return m.RequestID == "list-side"
+		})
+		if listForeign.Success || protocol.Deref(listForeign.Error) == "" {
+			t.Fatalf("session_list explicit foreign profile_id = %+v; want refusal", listForeign)
+		}
+
+		routeRes := testworld.Request(appA, protocol.SetSessionRoutingMessage{
+			Cmd: protocol.CmdSetSessionRouting, RequestID: "route-side", SessionID: protocol.SessionID(sessB),
+			Routing: protocol.Ptr("local"),
+		}, protocol.EventRoutingResult, func(m protocol.RoutingResultMessage) bool {
+			return m.RequestID == "route-side"
+		})
+		if routeRes.Success || protocol.Deref(routeRes.Error) == "" {
+			t.Fatalf("set_session_routing cross-profile = %+v; want refusal", routeRes)
+		}
+
+		wtListA := listWorktrees(appA, repo)
+		if slices.Contains(worktreeCreatePaths(wtListA.Worktrees), wtPath) {
+			t.Fatalf("home worktree_list leaked side active worktree %s: %+v", wtPath, wtListA.Worktrees)
+		}
+		previewA := testworld.Request(appA, protocol.WorktreeRemovalPreviewMessage{
+			Cmd: protocol.CmdWorktreeRemovalPreview, RequestID: protocol.Ptr("prev-a"),
+		}, protocol.EventWorktreeRemovalPreviewResult, func(m protocol.WorktreeRemovalPreviewResultEvent) bool {
+			return protocol.Deref(m.RequestID) == "prev-a"
+		})
+		if !previewA.Success || previewA.WorktreeRemovalPreview == nil {
+			t.Fatalf("worktree_removal_preview home = %+v", previewA)
+		}
+		for _, dec := range previewA.WorktreeRemovalPreview.Decisions {
+			if dec.Path == wtPath {
+				t.Fatalf("home worktree_removal_preview leaked side worktree %s", wtPath)
+			}
+		}
+
+		delCross := deleteWorktreeAs(appA, wtPath, "")
+		if delCross.Success || delCross.ReasonKind != "kept" {
+			t.Fatalf("home delete_worktree on side worktree = %+v; want kept refusal", delCross)
+		}
+
+		if delOwner := deleteWorktreeAs(appB, wtPath, ""); !delOwner.Success {
+			t.Fatalf("side delete_worktree = %+v", delOwner)
+		}
+		sweepA := testworld.Request(appA, protocol.WorktreeSweepLogMessage{
+			Cmd: protocol.CmdWorktreeSweepLog, MainRepo: protocol.Ptr(repo), RequestID: protocol.Ptr("sweep-a"),
+		}, protocol.EventWorktreeSweepLogResult, func(m protocol.WebSocketEvent) bool {
+			return protocol.Deref(m.RequestID) == "sweep-a"
+		})
+		if !protocol.Deref(sweepA.Success) || sweepA.WorktreeSweepLogResult == nil {
+			t.Fatalf("home worktree_sweep_log = %+v", sweepA)
+		}
+		for _, entry := range sweepA.WorktreeSweepLogResult.Entries {
+			if entry.Path == wtPath {
+				t.Fatalf("home worktree_sweep_log leaked side entry %+v", entry)
+			}
+		}
+		if savedAt(listWorktrees(appA, repo), wtPath) != nil {
+			t.Fatalf("home worktree_list leaked side saved worktree %s", wtPath)
+		}
+		if res := restoreWorktree(appA, wtPath); res.Success || res.ReasonKind != "unauthorized" {
+			t.Fatalf("home worktree_restore on side worktree = %+v; want unauthorized", res)
+		}
+		if res := discardWorktree(appA, wtPath, ""); res.Success || res.ReasonKind != "unauthorized" {
+			t.Fatalf("home worktree_discard on side worktree = %+v; want unauthorized", res)
+		}
+	})
+}
+
+func sendSocketRaw(t *testing.T, w *testworld.World, req any) protocol.Response {
+	t.Helper()
+	conn, err := w.DialUnix()
+	if err != nil {
+		t.Fatalf("dial unix: %v", err)
+	}
+	defer conn.Close()
+	if err := json.NewEncoder(conn).Encode(req); err != nil {
+		t.Fatalf("encode socket request: %v", err)
+	}
+	var resp protocol.Response
+	if err := json.NewDecoder(conn).Decode(&resp); err != nil {
+		t.Fatalf("decode socket response: %v", err)
+	}
+	return resp
+}
+
+func TestFailClosedUnixSocketCommandsRefuseCrossProfileAccess(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	appA := w.TrustedApp()
+	side := createProfile(appA, "Side")
+	appB := w.TrustedApp(side.ID)
+
+	callerA := w.Spawn(appA, fakeagent.Claude, w.Path("sock-home-repo"))
+	w.Launched(callerA)
+	termA := protocol.TerminalID(appA.Terminal(callerA))
+
+	repo := newRepo(t, "sock-side-wt")
+	wtPath := createWorktree(t, appB, repo, "feat-sock-side")
+	sessB := w.Spawn(appB, fakeagent.Claude, wtPath)
+	w.Launched(sessB)
+
+	askB, err := w.Client().AskOpen(protocol.SessionID(sessB), "", "Side question?", "Side", wtPath)
+	if err != nil {
+		t.Fatalf("open ask on side session: %v", err)
+	}
+
+	cliA := w.Client().WithCaller(termA)
+
+	queried, err := cliA.Query("")
+	if err != nil {
+		t.Fatalf("cliA.Query: %v", err)
+	}
+	for _, s := range queried {
+		if string(s.ID) == sessB {
+			t.Fatalf("Unix-socket query leaked side session %s", sessB)
+		}
+	}
+
+	listed, err := cliA.SessionList(client.SessionListOptions{All: true})
+	if err != nil {
+		t.Fatalf("cliA.SessionList: %v", err)
+	}
+	for _, e := range listed.Entries {
+		if string(e.ID) == sessB {
+			t.Fatalf("Unix-socket session_list leaked side session %s", sessB)
+		}
+	}
+	if _, err := cliA.SessionList(client.SessionListOptions{ProfileID: side.ID, All: true}); err == nil {
+		t.Fatal("Unix-socket session_list with explicit foreign profile_id succeeded; want refusal")
+	}
+	if _, err := cliA.SessionShow(protocol.SessionID(sessB)); err == nil {
+		t.Fatal("Unix-socket session_show for foreign session succeeded; want refusal")
+	}
+	if err := cliA.SetSessionPriority(protocol.SessionID(sessB), true); err == nil {
+		t.Fatal("Unix-socket set_session_priority for foreign session succeeded; want refusal")
+	}
+	if err := cliA.Unregister(protocol.SessionID(sessB)); err == nil {
+		t.Fatal("Unix-socket unregister for foreign session succeeded; want refusal")
+	}
+	if _, err := cliA.AskAmend(protocol.SessionID(callerA), askB.ID, "hijacked", wtPath); err == nil {
+		t.Fatal("Unix-socket ask_amend for foreign ask succeeded; want refusal")
+	}
+	if _, err := cliA.DocQuery(protocol.DocumentQuery{Namespace: "core/crew", Collection: "members"}); err == nil {
+		t.Fatal("Unix-socket doc_query on core/crew succeeded; want refusal")
+	}
+
+	rawRename := sendSocketRaw(t, w.World, struct {
+		protocol.RenameSessionMessage
+		CallerID protocol.TerminalID `json:"caller_id"`
+	}{
+		RenameSessionMessage: protocol.RenameSessionMessage{Cmd: protocol.CmdRenameSession, SessionID: protocol.SessionID(sessB), Label: "Hijacked"},
+		CallerID:             termA,
+	})
+	if rawRename.Ok {
+		t.Fatalf("Unix-socket rename_session for foreign session succeeded: %+v", rawRename)
+	}
+
+	rawCrew := sendSocketRaw(t, w.World, struct {
+		protocol.CrewCharterGetMessage
+		CallerID protocol.TerminalID `json:"caller_id"`
+	}{
+		CrewCharterGetMessage: protocol.CrewCharterGetMessage{Cmd: protocol.CmdCrewCharterGet, ProfileID: protocol.Ptr(side.ID), Member: "chief"},
+		CallerID:              termA,
+	})
+	if rawCrew.Ok {
+		t.Fatalf("Unix-socket crew_charter_get for foreign profile succeeded: %+v", rawCrew)
+	}
+
+	wtListA, err := cliA.WorktreeList(repo, 0)
+	if err != nil {
+		t.Fatalf("cliA.WorktreeList: %v", err)
+	}
+	if slices.Contains(worktreeCreatePaths(wtListA.Worktrees), wtPath) {
+		t.Fatalf("Unix-socket worktree_list leaked side worktree %s", wtPath)
+	}
+	if _, err := cliA.WorktreeKeep(wtPath, true); err == nil {
+		t.Fatal("Unix-socket worktree_keep for foreign worktree succeeded; want refusal")
+	}
+	if err := cliA.DeleteWorktree(wtPath); err == nil {
+		t.Fatal("Unix-socket delete_worktree for foreign worktree succeeded; want refusal")
+	}
+	previewA, err := cliA.WorktreeRemovalPreview()
+	if err != nil {
+		t.Fatalf("cliA.WorktreeRemovalPreview: %v", err)
+	}
+	for _, dec := range previewA.Decisions {
+		if dec.Path == wtPath {
+			t.Fatalf("Unix-socket worktree_removal_preview leaked side worktree %s", wtPath)
+		}
+	}
+
+	if delOwner := deleteWorktreeAs(appB, wtPath, ""); !delOwner.Success {
+		t.Fatalf("owner delete_worktree failed: %+v", delOwner)
+	}
+	sweepA, err := cliA.WorktreeSweepLog(repo, 0)
+	if err != nil {
+		t.Fatalf("cliA.WorktreeSweepLog: %v", err)
+	}
+	for _, entry := range sweepA.Entries {
+		if entry.Path == wtPath {
+			t.Fatalf("Unix-socket worktree_sweep_log leaked side entry %+v", entry)
+		}
+	}
+	if err := cliA.WorktreeRestore(wtPath, ""); err == nil {
+		t.Fatal("Unix-socket worktree_restore for foreign worktree succeeded; want refusal")
+	}
+
+	unknownResp := sendSocketRaw(t, w.World, map[string]any{"cmd": "unregistered_probe_command", "caller_id": termA})
+	if unknownResp.Ok {
+		t.Fatalf("unregistered Unix-socket command succeeded: %+v", unknownResp)
+	}
+}
+
+func TestWorktreeGitOperationAndTaskBroadcastsStayWithinOwningProfile(t *testing.T) {
+	inBubbleAnsweringHeadlessTasks(t, []fakeagent.Harness{fakeagent.Claude}, func(t *testing.T, w *world) {
+		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
+			task.Fail("API Error: 529 overloaded")
+		})
+		appA := w.TrustedApp()
+		side := createProfile(appA, "Side")
+		appB := w.TrustedApp(side.ID)
+		w.advance(0)
+
+		repo := newRepo(t, "bcast-side-repo")
+		wtPath := createWorktree(t, appB, repo, "feat-bcast")
+		sessB := w.Spawn(appB, fakeagent.Claude, wtPath, func(m *protocol.SpawnSessionMessage) {
+			m.InitialPrompt = protocol.Ptr("check isolated broadcasts")
+		})
+
+		markA := appA.EventCount()
+		markB := appB.EventCount()
+
+		w.advance(0)
+		w.advance(time.Minute)
+		w.advance(2 * time.Minute)
+		testworld.AwaitSince(appB, markB, protocol.EventTasksChanged, func(protocol.TasksChangedMessage) bool { return true })
+
+		refreshWorktrees(t, w.Client())
+		w.advance(0)
+		testworld.AwaitSince(appB, markB, protocol.EventWorktreeStateChanged, func(ev protocol.WebSocketEvent) bool {
+			return slices.ContainsFunc(ev.Worktrees, func(wt protocol.Worktree) bool { return wt.Path == wtPath })
+		})
+
+		if del := deleteWorktreeAs(appB, wtPath, ""); !del.Success {
+			t.Fatalf("side delete worktree failed: %+v", del)
+		}
+		testworld.AwaitSince(appB, markB, protocol.EventWorktreeSwept, func(ev protocol.WebSocketEvent) bool {
+			return ev.SweepEntry != nil && ev.SweepEntry.Path == wtPath
+		})
+		testworld.AwaitSince(appB, markB, protocol.EventGitOperationFinished, func(ev protocol.WebSocketEvent) bool {
+			return ev.Operation != nil && protocol.Deref(ev.Operation.Path) == wtPath
+		})
+
+		_ = testworld.Request(appA, protocol.GetSettingsMessage{
+			Cmd: protocol.CmdGetSettings, RequestID: protocol.Ptr("sync-bcast-a"),
+		}, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+			return protocol.Deref(m.RequestID) == "sync-bcast-a"
+		})
+
+		for _, raw := range appA.Log()[markA:] {
+			var header struct {
+				Event string `json:"event"`
+			}
+			if json.Unmarshal(raw, &header) != nil {
+				continue
+			}
+			switch header.Event {
+			case protocol.EventWorktreeStateChanged:
+				var ev protocol.WebSocketEvent
+				if json.Unmarshal(raw, &ev) == nil {
+					for _, wt := range ev.Worktrees {
+						if wt.Path == wtPath {
+							t.Errorf("appA received worktree_state_changed for side worktree %s", wtPath)
+						}
+					}
+				}
+			case protocol.EventWorktreeSwept:
+				var ev protocol.WebSocketEvent
+				if json.Unmarshal(raw, &ev) == nil && ev.SweepEntry != nil && ev.SweepEntry.Path == wtPath {
+					t.Errorf("appA received worktree_swept for side worktree %s", wtPath)
+				}
+			case protocol.EventGitOperationStarted, protocol.EventGitOperationFinished:
+				var ev protocol.WebSocketEvent
+				if json.Unmarshal(raw, &ev) == nil && ev.Operation != nil && (protocol.Deref(ev.Operation.Path) == wtPath || protocol.Deref(ev.Operation.Path) == repo) {
+					t.Errorf("appA received %s for side path %s", header.Event, protocol.Deref(ev.Operation.Path))
+				}
+			case protocol.EventTasksChanged:
+				t.Errorf("appA received tasks_changed triggered by side profile session %s", sessB)
+			}
+		}
+	})
+}
+
+func TestDeleteProfileCleansMachineDBDocstoreModulesAndChatLog(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	appA := w.TrustedApp()
+	homeID := appA.SelectedProfile()
+	side := createProfile(appA, "Side")
+	appB := w.TrustedApp(side.ID)
+
+	repo := newRepo(t, "del-cleanup-repo")
+	wtA := createWorktree(t, appA, repo, "feat-home-keep")
+	wtB := createWorktree(t, appB, repo, "feat-side-gone")
+	sessA := w.Spawn(appA, fakeagent.Codex, wtA)
+	w.Launched(sessA)
+	sessB := w.Spawn(appB, fakeagent.Codex, wtB)
+	w.Launched(sessB)
+
+	setSetting(t, appA, "garden_v2_enabled", "true")
+	bedA := testworld.Request(appA, protocol.GardenBedSaveMessage{
+		Cmd: protocol.CmdGardenBedSave, RequestID: "bed-a", Name: "Home Bed", Repos: []string{},
+	}, protocol.EventGardenBedSaveResult, func(m protocol.GardenBedSaveResultMessage) bool { return m.RequestID == "bed-a" })
+	if !bedA.Success || bedA.Bed == nil {
+		t.Fatalf("create home bed: %+v (%s)", bedA, protocol.Deref(bedA.Error))
+	}
+	bedB := testworld.Request(appB, protocol.GardenBedSaveMessage{
+		Cmd: protocol.CmdGardenBedSave, RequestID: "bed-b", Name: "Side Bed", Repos: []string{},
+	}, protocol.EventGardenBedSaveResult, func(m protocol.GardenBedSaveResultMessage) bool { return m.RequestID == "bed-b" })
+	if !bedB.Success || bedB.Bed == nil {
+		t.Fatalf("create side bed: %+v (%s)", bedB, protocol.Deref(bedB.Error))
+	}
+
+	if delA := deleteWorktreeAs(appA, wtA, ""); !delA.Success {
+		t.Fatalf("delete home worktree: %+v", delA)
+	}
+	if delB := deleteWorktreeAs(appB, wtB, ""); !delB.Success {
+		t.Fatalf("delete side worktree: %+v", delB)
+	}
+
+	logPath := filepath.Join(w.Dir, chatlog.FileName)
+	chatDB, err := chatlog.Open(logPath)
+	if err != nil {
+		t.Fatalf("open chatlog: %v", err)
+	}
+	ctx := context.Background()
+	if _, err := chatDB.Chat(sessA).Commit(ctx, chatlog.Batch{AgentSession: "agent-home"}); err != nil {
+		t.Fatalf("commit home chatlog: %v", err)
+	}
+	if _, err := chatDB.Chat(sessB).Commit(ctx, chatlog.Batch{AgentSession: "agent-side"}); err != nil {
+		t.Fatalf("commit side chatlog: %v", err)
+	}
+	_ = chatDB.Close()
+
+	homeModDir := filepath.Join(w.Dir, "modules", homeID, "sample")
+	sideModDir := filepath.Join(w.Dir, "modules", side.ID, "sample")
+	homeAttDir := filepath.Join(w.Dir, "attachments", homeID)
+	sideAttDir := filepath.Join(w.Dir, "attachments", side.ID)
+	for _, dir := range []string{homeModDir, sideModDir, homeAttDir, sideAttDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "marker.txt"), []byte("ok"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	sideView := viewProfile(t, w, side.ID).profile
+	if deleted := profileRequest(appA, protocol.ProfileDeleteMessage{
+		Cmd: protocol.CmdProfileDelete, RequestID: "del-side-full", ProfileID: side.ID, ExpectedRevision: sideView.Revision,
+	}, "del-side-full"); !deleted.Success {
+		t.Fatalf("profile_delete side failed: %+v", deleted)
+	}
+
+	mdb, err := sql.Open("sqlite3", filepath.Join(w.Dir, store.MachineDBFileName))
+	if err != nil {
+		t.Fatalf("open machine.db: %v", err)
+	}
+	defer mdb.Close()
+	var sideSaved, homeSaved int
+	if err := mdb.QueryRow(`SELECT COUNT(*) FROM saved_checkouts WHERE owner_profile = ?`, side.ID).Scan(&sideSaved); err != nil {
+		t.Fatal(err)
+	}
+	if err := mdb.QueryRow(`SELECT COUNT(*) FROM saved_checkouts WHERE owner_profile = ?`, homeID).Scan(&homeSaved); err != nil {
+		t.Fatal(err)
+	}
+	if sideSaved != 0 {
+		t.Errorf("machine.db saved_checkouts still has %d row(s) for deleted profile %s", sideSaved, side.ID)
+	}
+	if homeSaved == 0 {
+		t.Errorf("machine.db saved_checkouts lost surviving profile %s rows", homeID)
+	}
+
+	chatAfter, err := chatlog.Open(logPath)
+	if err != nil {
+		t.Fatalf("open chatlog after delete: %v", err)
+	}
+	defer chatAfter.Close()
+	if holders, err := chatAfter.Holding(ctx, "agent-side"); err != nil || len(holders) != 0 {
+		t.Errorf("chatlog.db still holds deleted profile's chat: holders=%v err=%v", holders, err)
+	}
+	if holders, err := chatAfter.Holding(ctx, "agent-home"); err != nil || len(holders) != 1 {
+		t.Errorf("chatlog.db lost surviving profile's chat: holders=%v err=%v", holders, err)
+	}
+
+	for _, gone := range []string{filepath.Join(w.Dir, "modules", side.ID), sideAttDir} {
+		if _, err := os.Stat(gone); !os.IsNotExist(err) {
+			t.Errorf("expected %s to be removed on profile delete, got err=%v", gone, err)
+		}
+	}
+	for _, kept := range []string{filepath.Join(homeModDir, "marker.txt"), filepath.Join(homeAttDir, "marker.txt")} {
+		if _, err := os.Stat(kept); err != nil {
+			t.Errorf("expected surviving profile file %s to remain intact: %v", kept, err)
+		}
+	}
+
+	hdb, err := sql.Open("sqlite3", filepath.Join(w.Dir, "home.db"))
+	if err != nil {
+		t.Fatalf("open home db: %v", err)
+	}
+	defer hdb.Close()
+	var bedsColID int64
+	if err := hdb.QueryRow(`SELECT id FROM document_collections WHERE namespace = 'core/garden' AND collection = 'beds'`).Scan(&bedsColID); err != nil {
+		t.Fatalf("locate beds collection: %v", err)
+	}
+	bedsTable := "doc_" + strconv.FormatInt(bedsColID, 10)
+	var sideBeds, homeBeds int
+	if err := hdb.QueryRow(`SELECT COUNT(*) FROM `+bedsTable+` WHERE json_extract(body, '$.profile_id') = ?`, side.ID).Scan(&sideBeds); err != nil {
+		t.Fatal(err)
+	}
+	if err := hdb.QueryRow(`SELECT COUNT(*) FROM `+bedsTable+` WHERE json_extract(body, '$.profile_id') = ?`, homeID).Scan(&homeBeds); err != nil {
+		t.Fatal(err)
+	}
+	if sideBeds != 0 {
+		t.Errorf("home.db %s still has %d bed(s) for deleted profile %s", bedsTable, sideBeds, side.ID)
+	}
+	if homeBeds != 1 {
+		t.Errorf("home.db %s has %d bed(s) for surviving profile %s, want 1", bedsTable, homeBeds, homeID)
 	}
 }

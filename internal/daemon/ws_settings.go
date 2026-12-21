@@ -287,19 +287,26 @@ func (d *Daemon) refreshChangedSettings(before map[string]string, restated ...st
 func (d *Daemon) projectSettingsUpdated(changedKey string) {
 	d.projectSnapshot(snapshotSettings+":"+changedKey, func() {
 		base := d.daemonSettingsSnapshot()
-		snapshots := map[string]map[string]interface{}{}
-		d.wsHub.ForEachClient(func(client *wsClient) {
-			profileID := client.selectedProfile()
-			snapshot, ok := snapshots[profileID]
-			if !ok {
-				snapshot = d.withProfileSettings(base, profileID)
-				snapshots[profileID] = snapshot
+		const unscopedKey = "\x00unscoped"
+		d.wsHub.PublishPerScope(func(client *wsClient) string {
+			if profileID := client.selectedProfile(); profileID != "" {
+				return profileID
 			}
-			event := &protocol.SettingsUpdatedMessage{Event: protocol.EventSettingsUpdated, Settings: snapshot, ProfileID: protocol.Ptr(profileID)}
+			return unscopedKey
+		}, func(scope string) (any, bool) {
+			profileID := scope
+			if profileID == unscopedKey {
+				profileID = ""
+			}
+			event := &protocol.SettingsUpdatedMessage{
+				Event:     protocol.EventSettingsUpdated,
+				Settings:  d.withProfileSettings(base, profileID),
+				ProfileID: protocol.Ptr(profileID),
+			}
 			if strings.TrimSpace(changedKey) != "" {
 				event.ChangedKey = protocol.Ptr(d.wireSettingKey(changedKey))
 			}
-			d.sendToClient(client, event)
+			return event, true
 		})
 	})
 }

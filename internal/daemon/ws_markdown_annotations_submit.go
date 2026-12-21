@@ -108,7 +108,7 @@ func (d *Daemon) handleMarkdownAnnotationsSubmit(client *wsClient, msg *protocol
 		payload = formatMarkdownAnnotationPayload(source, machine, annotations, orphaned)
 	}
 	if targetSession != "" {
-		if d.store.Get(targetSession) == nil {
+		if d.clientStore(client).GetSession(targetSession) == nil {
 			fail(string("session not found: " + targetSession))
 			return
 		}

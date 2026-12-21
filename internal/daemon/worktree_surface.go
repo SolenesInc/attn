@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/victorarias/attn/internal/bus"
@@ -30,6 +32,15 @@ func (d *Daemon) worktreeListResult(mainRepo string, limit int, access worktreeA
 		rows = d.store.ListWorktreesByRepo(mainRepo)
 	} else {
 		rows = d.store.ListWorktrees()
+	}
+	if access.profile != "" {
+		filtered := make([]*store.Worktree, 0, len(rows))
+		for _, row := range rows {
+			if access.allows("", row.Path) {
+				filtered = append(filtered, row)
+			}
+		}
+		rows = filtered
 	}
 
 	omitted := 0
@@ -91,14 +102,31 @@ func (d *Daemon) setWorktreeKeepProtected(_ foregroundCleanupProtection, path st
 	return &out, nil
 }
 
-func (d *Daemon) worktreeSweepLogResult(mainRepo string, limit int) *protocol.WorktreeSweepLogResult {
+func (d *Daemon) worktreeSweepLogResult(mainRepo string, limit int, access worktreeAccess) *protocol.WorktreeSweepLogResult {
 	if limit <= 0 {
 		limit = defaultWorktreeListLimit
 	}
 	if limit > maxWorktreeListLimit {
 		limit = maxWorktreeListLimit
 	}
-	entries, omitted := d.store.WorktreeSweepLog(mainRepo, limit)
+	fetchLimit := limit
+	if access.profile != "" {
+		fetchLimit = maxWorktreeListLimit
+	}
+	entries, omitted := d.store.WorktreeSweepLog(mainRepo, fetchLimit)
+	if access.profile != "" {
+		filtered := make([]store.WorktreeSweepLogEntry, 0, len(entries))
+		for _, entry := range entries {
+			if access.allowsSweepPath(entry.Path) {
+				filtered = append(filtered, entry)
+			}
+		}
+		if len(filtered) > limit {
+			omitted += len(filtered) - limit
+			filtered = filtered[:limit]
+		}
+		entries = filtered
+	}
 	result := &protocol.WorktreeSweepLogResult{
 		Entries: make([]protocol.WorktreeSweepEntry, 0, len(entries)),
 		Omitted: omitted,
@@ -147,8 +175,12 @@ func (d *Daemon) handleWorktreeKeep(ctx context.Context, conn net.Conn, msg *pro
 	})
 }
 
-func (d *Daemon) handleWorktreeSweepLog(conn net.Conn, msg *protocol.WorktreeSweepLogMessage) {
-	result := d.worktreeSweepLogResult(protocol.Deref(msg.MainRepo), int(protocol.Deref(msg.Limit)))
+func (d *Daemon) handleWorktreeSweepLog(conn net.Conn, msg *protocol.WorktreeSweepLogMessage, caller protocol.SessionID, callerProfile string) {
+	profile := callerProfile
+	if profile == "" && caller != "" {
+		profile, _ = d.store.SessionProfileID(caller)
+	}
+	result := d.worktreeSweepLogResult(protocol.Deref(msg.MainRepo), int(protocol.Deref(msg.Limit)), d.worktreeAccessFor(d.life.Context(), profile))
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, WorktreeSweepLogResult: result})
 }
 
@@ -184,7 +216,7 @@ func (d *Daemon) handleWorktreeKeepWS(client *wsClient, msg *protocol.WorktreeKe
 }
 
 func (d *Daemon) handleWorktreeSweepLogWS(client *wsClient, msg *protocol.WorktreeSweepLogMessage) {
-	result := d.worktreeSweepLogResult(protocol.Deref(msg.MainRepo), int(protocol.Deref(msg.Limit)))
+	result := d.worktreeSweepLogResult(protocol.Deref(msg.MainRepo), int(protocol.Deref(msg.Limit)), d.worktreeAccessFor(d.life.Context(), client.selectedProfile()))
 	d.sendToClient(client, &protocol.WebSocketEvent{
 		Event:                  protocol.EventWorktreeSweepLogResult,
 		RequestID:              msg.RequestID,
@@ -201,23 +233,152 @@ func (d *Daemon) handleWorktreeRefreshWS(client *wsClient, msg *protocol.Worktre
 	})
 }
 
+type worktreeSweptPayload struct {
+	Entry    *protocol.WorktreeSweepEntry `json:"entry,omitempty"`
+	Profiles []string                     `json:"profiles,omitempty"`
+}
+
+func (d *Daemon) worktreeOwnerProfiles(path string, extra ...string) []string {
+	var owners []string
+	add := func(profileID string) {
+		profileID = strings.TrimSpace(profileID)
+		if profileID != "" && !slices.Contains(owners, profileID) {
+			owners = append(owners, profileID)
+		}
+	}
+	for _, p := range extra {
+		add(p)
+	}
+	path = strings.TrimSpace(path)
+	if path == "" || d.store == nil {
+		return owners
+	}
+	root := localMachine().normalize(path)
+	canon := localMachine().canonicalize(path).path
+	if saved, err := d.store.SavedCheckoutsFor("", canon, ""); err == nil {
+		for _, row := range saved {
+			if row.Path == canon {
+				add(row.Owner)
+			}
+		}
+	}
+	if uses, err := d.store.SessionDirectoryUses(); err == nil {
+		for _, use := range uses {
+			if !d.machineFor(use.Host).IsLocal() {
+				continue
+			}
+			if dir := d.sessionDirectories.canonical(use.Directory); !dir.Empty() && dir.AtOrBelow(root) {
+				add(use.Profile)
+			}
+		}
+	}
+	for _, session := range d.store.List("") {
+		if !d.runsHere(session) {
+			continue
+		}
+		if dir := d.sessionDirectories.canonical(d.localDirectory(session)); !dir.Empty() && dir.AtOrBelow(root) {
+			add(session.ProfileID)
+		}
+	}
+	return owners
+}
+
+func (d *Daemon) repoOwnerProfiles(repo string) []string {
+	var owners []string
+	add := func(profileID string) {
+		profileID = strings.TrimSpace(profileID)
+		if profileID != "" && !slices.Contains(owners, profileID) {
+			owners = append(owners, profileID)
+		}
+	}
+	if strings.TrimSpace(repo) == "" || d.store == nil {
+		return owners
+	}
+	canonRepo := localMachine().canonicalize(repo).path
+	roots := []normalizedPath{localMachine().normalize(canonRepo)}
+	for _, wt := range d.store.ListWorktreesByRepo(canonRepo) {
+		roots = append(roots, localMachine().normalize(wt.Path))
+	}
+	matchesAny := func(dir normalizedPath) bool {
+		if dir.Empty() {
+			return false
+		}
+		for _, r := range roots {
+			if dir.AtOrBelow(r) {
+				return true
+			}
+		}
+		return false
+	}
+	if saved, err := d.store.SavedCheckouts(canonRepo); err == nil {
+		for _, row := range saved {
+			add(row.Owner)
+		}
+	}
+	if uses, err := d.store.SessionDirectoryUses(); err == nil {
+		for _, use := range uses {
+			if d.machineFor(use.Host).IsLocal() && matchesAny(d.sessionDirectories.canonical(use.Directory)) {
+				add(use.Profile)
+			}
+		}
+	}
+	for _, session := range d.store.List("") {
+		if d.runsHere(session) && matchesAny(d.sessionDirectories.canonical(d.localDirectory(session))) {
+			add(session.ProfileID)
+		}
+	}
+	return owners
+}
+
+func (d *Daemon) projectWorktreeMessage(profiles []string, message any) {
+	if d.wsHub == nil {
+		return
+	}
+	if d.enrollmentStatus().IsOutpost() {
+		d.wsHub.PublishToMatching(func(*wsClient) bool { return true }, message)
+		return
+	}
+	if len(profiles) > 0 {
+		d.wsHub.PublishToMatching(func(client *wsClient) bool {
+			return client.machineLink || slices.Contains(profiles, client.selectedProfile())
+		}, message)
+		return
+	}
+	d.wsHub.PublishPerProfile(func(string) (any, bool) { return message, true })
+}
+
 func (d *Daemon) projectWorktreeStateChanged(ev bus.Event) {
 	worktree, ok := decodeFact[protocol.Worktree](d, ev)
 	if !ok {
 		return
 	}
-	d.wsHub.PublishGlobal(&protocol.WebSocketEvent{
+	d.projectWorktreeMessage(d.worktreeOwnerProfiles(worktree.Path), &protocol.WebSocketEvent{
 		Event:     protocol.EventWorktreeStateChanged,
 		Worktrees: []protocol.Worktree{worktree},
 	})
 }
 
 func (d *Daemon) projectWorktreeSwept(ev bus.Event) {
-	entry, ok := decodeFact[protocol.WorktreeSweepEntry](d, ev)
-	if !ok {
-		return
+	var envelope worktreeSweptPayload
+	var entry protocol.WorktreeSweepEntry
+	var profiles []string
+	if err := ev.Decode(&envelope); err == nil && envelope.Entry != nil {
+		entry = *envelope.Entry
+		profiles = envelope.Profiles
+	} else {
+		var ok bool
+		entry, ok = decodeFact[protocol.WorktreeSweepEntry](d, ev)
+		if !ok {
+			return
+		}
 	}
-	d.wsHub.PublishGlobal(&protocol.WebSocketEvent{
+	if len(profiles) == 0 {
+		profiles = d.worktreeOwnerProfiles(entry.Path)
+		if len(profiles) == 0 && entry.Path == entry.MainRepo {
+			profiles = d.repoOwnerProfiles(entry.MainRepo)
+		}
+	}
+	d.projectWorktreeMessage(profiles, &protocol.WebSocketEvent{
 		Event:      protocol.EventWorktreeSwept,
 		SweepEntry: &entry,
 	})

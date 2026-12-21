@@ -157,11 +157,9 @@ func buildWireProjections() []projection {
 				return
 			}
 			message := protocol.QuickCaptureReadMessage{ProfileID: scope.ProfileID, Event: protocol.EventQuickCaptureRead, CaptureID: ev.Subject, ReadAt: scope.ReadAt}
-			d.wsHub.ForEachClient(func(client *wsClient) {
-				if client.isTrustedAppClient() && client.selectedProfile() == scope.ProfileID {
-					d.sendToClient(client, message)
-				}
-			})
+			d.wsHub.PublishToMatching(func(client *wsClient) bool {
+				return client.isTrustedAppClient() && client.selectedProfile() == scope.ProfileID
+			}, message)
 		}},
 		{filter: bus.Filter{FactInboxRingReturned}, apply: func(d *Daemon, ev bus.Event) { d.projectReturnedRing(ev) }},
 		{
@@ -403,8 +401,8 @@ func buildWireProjections() []projection {
 		},
 		{
 			filter: bus.Filter{FactTaskChanged},
-			apply: func(d *Daemon, _ bus.Event) {
-				d.projectTasksChanged()
+			apply: func(d *Daemon, ev bus.Event) {
+				d.projectTasksChanged(ev)
 			},
 		},
 		{

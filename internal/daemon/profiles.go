@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -43,6 +45,20 @@ func (d *Daemon) daemonContext() context.Context {
 		return d.life.Context()
 	}
 	return context.Background()
+}
+
+func (d *Daemon) profileStore(profileID string) store.ProfileStore {
+	if d == nil || d.store == nil {
+		return store.ProfileStore{}
+	}
+	return d.store.ForProfile(profileID)
+}
+
+func (d *Daemon) clientStore(client *wsClient) store.ProfileStore {
+	if client == nil {
+		return store.ProfileStore{}
+	}
+	return d.profileStore(client.selectedProfile())
 }
 
 func (d *Daemon) selectProfile(client *wsClient, profileID string) {
@@ -243,7 +259,7 @@ func (d *Daemon) fillInitialProfileState(client *wsClient, event *protocol.Initi
 	if selected == "" {
 		return nil, 0
 	}
-	profile, desktops, seq, err := d.store.ProfileArrangementSeq(selected)
+	profile, desktops, seq, err := d.profileStore(selected).ArrangementSeq()
 	if err != nil {
 		d.logf("initial state: reading the arrangement of profile %s: %v, so the client starts on no profile", selected, err)
 		d.selectProfile(client, "")
@@ -476,6 +492,18 @@ func (d *Daemon) handleProfileDelete(client *wsClient, msg *protocol.ProfileDele
 		d.evictProfileViewStoreSchemas(deleted.ID)
 		d.forgetProfileFollowRefusals(deleted.ID)
 		d.closeProfileSurfaces(deleted.ID)
+		d.stopProfileModulePrograms(deleted.ID)
+		d.dropProfileModuleData(deleted.ID)
+		if d.modules != nil {
+			if err := d.modules.RemoveProfile(deleted.ID); err != nil {
+				d.logf("delete profile %s: remove module folder: %v", deleted.ID, err)
+			}
+		}
+		if d.dataRoot != "" {
+			_ = os.RemoveAll(filepath.Join(d.dataRoot, "attachments", deleted.ID))
+			_ = os.RemoveAll(filepath.Join(d.dataRoot, "quick-captures", deleted.ID))
+		}
+		d.cleanupDeletedProfileChatLogs(deleted.ID)
 		d.unwatchUnfollowedFolders()
 		remaining, err := d.store.MostRecentlyUsedProfile()
 		if err != nil {
@@ -501,6 +529,30 @@ func (d *Daemon) handleProfileDelete(client *wsClient, msg *protocol.ProfileDele
 	})
 }
 
+func (d *Daemon) cleanupDeletedProfileChatLogs(profileID string) {
+	if d.store == nil || !fileExists(chatLogPath()) {
+		return
+	}
+	sessions, err := d.store.ProfileSessionIDs(profileID)
+	if err != nil {
+		d.logf("delete profile %s: list sessions for chatlog cleanup: %v", profileID, err)
+		return
+	}
+	if len(sessions) == 0 {
+		return
+	}
+	log, err := d.chatLog()
+	if err != nil {
+		d.logf("delete profile %s: open chatlog for cleanup: %v", profileID, err)
+		return
+	}
+	for _, sid := range sessions {
+		if err := log.Remove(d.life.Context(), string(sid)); err != nil {
+			d.logf("delete profile %s: remove chatlog %s: %v", profileID, sid, err)
+		}
+	}
+}
+
 func (d *Daemon) handleProfileSelect(client *wsClient, msg *protocol.ProfileSelectMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
 		profile, err := d.store.SelectProfile(msg.ProfileID)
@@ -516,14 +568,15 @@ func (d *Daemon) handleProfileSelect(client *wsClient, msg *protocol.ProfileSele
 
 func (d *Daemon) handleDesktopCreate(client *wsClient, msg *protocol.DesktopCreateMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		profile, desktop, err := d.store.CreateDesktop(msg.ProfileID, protocol.Deref(msg.Name), protocol.Deref(msg.ShortcutSlot), msg.ShortcutSlot == nil)
+		profile, desktop, err := d.clientStore(client).CreateDesktop(protocol.Deref(msg.Name), protocol.Deref(msg.ShortcutSlot), msg.ShortcutSlot == nil)
 		return d.desktopChanged(desktop).withProfile(profile), err
 	})
 }
 
 func (d *Daemon) handleDesktopClose(client *wsClient, msg *protocol.DesktopCloseMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		desktop, err := d.store.GetDesktop(msg.DesktopID)
+		ps := d.clientStore(client)
+		desktop, err := ps.GetDesktop(msg.DesktopID)
 		if err != nil {
 			return profileActionOutcome{}, err
 		}
@@ -540,7 +593,7 @@ func (d *Daemon) handleDesktopClose(client *wsClient, msg *protocol.DesktopClose
 		var remote []profiles.Pane
 		var failures []string
 		d.coalesceSnapshots(func() {
-			profile, err = d.store.CloseDesktop(msg.DesktopID, int64(msg.ExpectedRevision))
+			profile, err = ps.CloseDesktop(msg.DesktopID, int64(msg.ExpectedRevision))
 			if err != nil {
 				return
 			}
@@ -621,30 +674,31 @@ func (d *Daemon) desktopSessionName(id protocol.SessionID) string {
 
 func (d *Daemon) handleDesktopRename(client *wsClient, msg *protocol.DesktopRenameMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		desktop, err := d.store.RenameDesktop(msg.DesktopID, msg.Name)
+		desktop, err := d.clientStore(client).RenameDesktop(msg.DesktopID, msg.Name)
 		return d.desktopChanged(desktop), err
 	})
 }
 
 func (d *Daemon) handleDesktopReorder(client *wsClient, msg *protocol.DesktopReorderMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		desktop, err := d.store.ReorderDesktop(msg.DesktopID, protocol.Deref(msg.PreviousDesktopID), protocol.Deref(msg.NextDesktopID))
+		desktop, err := d.clientStore(client).ReorderDesktop(msg.DesktopID, protocol.Deref(msg.PreviousDesktopID), protocol.Deref(msg.NextDesktopID))
 		return d.desktopChanged(desktop), err
 	})
 }
 
 func (d *Daemon) handleDesktopSetOrder(client *wsClient, msg *protocol.DesktopSetOrderMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		desktops, err := d.store.SetDesktopOrder(msg.ProfileID, msg.DesktopIds)
+		ps := d.clientStore(client)
+		desktops, err := ps.SetDesktopOrder(msg.DesktopIds)
 		return profileActionOutcome{desktops: desktops, arranges: true, publish: func() {
-			d.publishArrangementChanged(msg.ProfileID)
+			d.publishArrangementChanged(ps.ProfileID())
 		}}, err
 	})
 }
 
 func (d *Daemon) handleDesktopSetCurrent(client *wsClient, msg *protocol.DesktopSetCurrentMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		profile, err := d.store.SetCurrentDesktop(msg.ProfileID, msg.DesktopID)
+		profile, err := d.clientStore(client).SetCurrentDesktop(msg.DesktopID)
 		return profileActionOutcome{profile: &profile, arranges: true, publish: func() {
 			d.publishArrangementChanged(profile.ID)
 		}}, err
@@ -653,7 +707,7 @@ func (d *Daemon) handleDesktopSetCurrent(client *wsClient, msg *protocol.Desktop
 
 func (d *Daemon) handleDesktopSetActivePane(client *wsClient, msg *protocol.DesktopSetActivePaneMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		profile, desktop, err := d.store.SetActivePane(msg.DesktopID, msg.PaneID)
+		profile, desktop, err := d.clientStore(client).SetActiveTile(msg.DesktopID, msg.PaneID)
 		return d.desktopChanged(desktop).withProfile(profile), err
 	})
 }
@@ -671,7 +725,7 @@ func (d *Daemon) handleDesktopShowSession(client *wsClient, msg *protocol.Deskto
 
 func (d *Daemon) showSession(client *wsClient, sessionID protocol.SessionID, beside *launchPlacement, shown func()) (profileActionOutcome, error) {
 	show := func() (profileActionOutcome, error) {
-		profile, desktop, leafID, err := d.store.ShowSession(sessionID)
+		profile, desktop, leafID, err := d.clientStore(client).ShowSession(sessionID)
 		if err != nil {
 			return profileActionOutcome{}, err
 		}
@@ -698,7 +752,7 @@ func (d *Daemon) showSession(client *wsClient, sessionID protocol.SessionID, bes
 
 func (d *Daemon) handleDesktopShowLeaf(client *wsClient, msg *protocol.DesktopShowLeafMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		profile, desktop, leafID, err := d.store.ShowLeaf(msg.DesktopID, msg.LeafID)
+		profile, desktop, leafID, err := d.clientStore(client).ShowTile(msg.DesktopID, msg.LeafID)
 		if err != nil {
 			return profileActionOutcome{}, err
 		}
@@ -720,7 +774,7 @@ func (d *Daemon) handleDesktopMoveLeaf(client *wsClient, msg *protocol.DesktopMo
 		if protocol.Deref(msg.WithDelegates) {
 			dispatchers = d.liveDelegateDispatchers()
 		}
-		move, err := d.store.MoveLeafGroup(store.LeafMoveRequest{
+		move, err := d.clientStore(client).MoveTileGroup(store.LeafMoveRequest{
 			SourceDesktopID:    msg.SourceDesktopID,
 			TargetDesktopID:    protocol.Deref(msg.TargetDesktopID),
 			TargetShortcutSlot: protocol.Deref(msg.TargetShortcutSlot),
@@ -770,15 +824,16 @@ func layoutDockEdge(edge protocol.LayoutDockEdge) (layouttree.Direction, bool) {
 
 func (d *Daemon) handleDesktopRemoveLeaf(client *wsClient, msg *protocol.DesktopRemoveLeafMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
+		ps := d.clientStore(client)
 		var closedSurfaceID string
-		if before, err := d.store.GetDesktop(msg.DesktopID); err == nil {
+		if before, err := ps.GetDesktop(msg.DesktopID); err == nil {
 			if leaf, found := tileLeafByID(before.Tree, msg.LeafID); found && leaf.TileKind == string(layouttree.TileKindSurface) {
 				if tile, err := parseSurfaceTileParams(leaf.TileParams); err == nil {
 					closedSurfaceID = tile.Surface
 				}
 			}
 		}
-		desktop, err := d.store.RemoveLeaf(msg.DesktopID, msg.LeafID)
+		desktop, err := ps.RemoveTile(msg.DesktopID, msg.LeafID)
 		if err == nil {
 			d.surfaceTileClosed(desktop.ProfileID, msg.DesktopID, msg.LeafID, closedSurfaceID)
 		}
@@ -788,7 +843,8 @@ func (d *Daemon) handleDesktopRemoveLeaf(client *wsClient, msg *protocol.Desktop
 
 func (d *Daemon) handleDesktopCloseTile(client *wsClient, msg *protocol.DesktopCloseTileMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		desktop, err := d.store.GetDesktop(msg.DesktopID)
+		ps := d.clientStore(client)
+		desktop, err := ps.GetDesktop(msg.DesktopID)
 		if err != nil {
 			return profileActionOutcome{}, err
 		}
@@ -802,7 +858,7 @@ func (d *Daemon) handleDesktopCloseTile(client *wsClient, msg *protocol.DesktopC
 			if err != nil {
 				return profileActionOutcome{}, err
 			}
-			desktop, err := d.store.GetDesktop(msg.DesktopID)
+			desktop, err := ps.GetDesktop(msg.DesktopID)
 			return profileActionOutcome{
 				desktops: []profiles.Desktop{desktop}, arranges: true, closedSessionID: closedSessionID,
 			}, err
@@ -846,35 +902,35 @@ func (d *Daemon) closeTile(client *wsClient, tile profiles.Pane) (protocol.Sessi
 
 func (d *Daemon) handleDesktopSetSplitRatio(client *wsClient, msg *protocol.DesktopSetSplitRatioMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		desktop, err := d.store.SetDesktopSplitRatio(msg.DesktopID, msg.SplitID, msg.Ratio)
+		desktop, err := d.clientStore(client).SetDesktopSplitRatio(msg.DesktopID, msg.SplitID, msg.Ratio)
 		return d.desktopChanged(desktop), err
 	})
 }
 
 func (d *Daemon) handleDesktopMoveInStack(client *wsClient, msg *protocol.DesktopMoveInStackMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		desktop, err := d.store.MoveLeafInStack(msg.DesktopID, msg.LeafID, msg.Down)
+		desktop, err := d.clientStore(client).MoveTileInStack(msg.DesktopID, msg.LeafID, msg.Down)
 		return d.desktopChanged(desktop), err
 	})
 }
 
 func (d *Daemon) handleDesktopSetWantedCols(client *wsClient, msg *protocol.DesktopSetWantedColsMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		desktop, err := d.store.SetDesktopWantedWidth(msg.DesktopID, msg.LeafID, int(msg.Cols), int(msg.AreaCols))
+		desktop, err := d.clientStore(client).SetDesktopWantedWidth(msg.DesktopID, msg.LeafID, int(msg.Cols), int(msg.AreaCols))
 		return d.desktopChanged(desktop), err
 	})
 }
 
 func (d *Daemon) handleDesktopSetAccordion(client *wsClient, msg *protocol.DesktopSetAccordionMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		desktop, err := d.store.SetDesktopAccordion(msg.DesktopID, msg.LeafID, msg.On)
+		desktop, err := d.clientStore(client).SetDesktopAccordion(msg.DesktopID, msg.LeafID, msg.On)
 		return d.desktopChanged(desktop), err
 	})
 }
 
 func (d *Daemon) handleDesktopSetNarrowestCols(client *wsClient, msg *protocol.DesktopSetNarrowestColsMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		desktop, err := d.store.SetDesktopNarrowestCols(msg.DesktopID, int(msg.Cols))
+		desktop, err := d.clientStore(client).SetDesktopNarrowestCols(msg.DesktopID, int(msg.Cols))
 		return d.desktopChanged(desktop), err
 	})
 }
@@ -882,14 +938,14 @@ func (d *Daemon) handleDesktopSetNarrowestCols(client *wsClient, msg *protocol.D
 func (d *Daemon) handleDesktopPopOutLeaf(client *wsClient, msg *protocol.DesktopPopOutLeafMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
 		frame := layouttree.TileWindow{X: msg.Frame.X, Y: msg.Frame.Y, Width: msg.Frame.Width, Height: msg.Frame.Height}
-		desktop, err := d.store.PopOutLeaf(msg.DesktopID, msg.LeafID, frame)
+		desktop, err := d.clientStore(client).PopOutTile(msg.DesktopID, msg.LeafID, frame)
 		return d.desktopChanged(desktop), err
 	})
 }
 
 func (d *Daemon) handleDesktopBringBackLeaf(client *wsClient, msg *protocol.DesktopBringBackLeafMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		desktop, err := d.store.BringBackLeaf(msg.DesktopID, msg.LeafID)
+		desktop, err := d.clientStore(client).BringBackTile(msg.DesktopID, msg.LeafID)
 		return d.desktopChanged(desktop), err
 	})
 }

@@ -13,7 +13,12 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-func (d *Daemon) beginGitOperation(kind protocol.GitOperationKind, path string) func(error) {
+type gitOperationPayload struct {
+	Operation *protocol.GitOperation `json:"operation,omitempty"`
+	Profiles  []string               `json:"profiles,omitempty"`
+}
+
+func (d *Daemon) beginGitOperationFor(kind protocol.GitOperationKind, path string, profiles ...string) func(error) {
 	startedAt := time.Now()
 	operation := protocol.GitOperation{
 		ID:        uuid.NewString(),
@@ -23,7 +28,10 @@ func (d *Daemon) beginGitOperation(kind protocol.GitOperationKind, path string) 
 		StartedAt: startedAt.Format(time.RFC3339),
 	}
 
-	d.publishFact(FactGitOperationStarted, operation.ID, operation)
+	d.publishFact(FactGitOperationStarted, operation.ID, gitOperationPayload{
+		Operation: &operation,
+		Profiles:  profiles,
+	})
 
 	return func(err error) {
 		finishedAt := time.Now()
@@ -38,7 +46,10 @@ func (d *Daemon) beginGitOperation(kind protocol.GitOperationKind, path string) 
 		operation.FinishedAt = protocol.Ptr(finishedAt.Format(time.RFC3339))
 		operation.DurationMs = protocol.Ptr(int(finishedAt.Sub(startedAt).Milliseconds()))
 
-		d.publishFact(FactGitOperationFinished, operation.ID, operation)
+		d.publishFact(FactGitOperationFinished, operation.ID, gitOperationPayload{
+			Operation: &operation,
+			Profiles:  profiles,
+		})
 	}
 }
 
@@ -79,16 +90,35 @@ func gitFailureOf(err error) (protocol.GitFailure, *int) {
 	return protocol.GitFailureUnclassified, nil
 }
 
+func (d *Daemon) gitOperationProfiles(kind protocol.GitOperationKind, path string) []string {
+	if kind == protocol.GitOperationKindRefreshRepository {
+		return d.repoOwnerProfiles(path)
+	}
+	return d.worktreeOwnerProfiles(path)
+}
+
 func (d *Daemon) projectGitOperation(ev bus.Event) {
-	operation, ok := decodeFact[protocol.GitOperation](d, ev)
-	if !ok {
-		return
+	var envelope gitOperationPayload
+	var operation protocol.GitOperation
+	var profiles []string
+	if err := ev.Decode(&envelope); err == nil && envelope.Operation != nil {
+		operation = *envelope.Operation
+		profiles = envelope.Profiles
+	} else {
+		var ok bool
+		operation, ok = decodeFact[protocol.GitOperation](d, ev)
+		if !ok {
+			return
+		}
+	}
+	if len(profiles) == 0 {
+		profiles = d.gitOperationProfiles(operation.Kind, protocol.Deref(operation.Path))
 	}
 	event := protocol.EventGitOperationStarted
 	if ev.Name == FactGitOperationFinished {
 		event = protocol.EventGitOperationFinished
 	}
-	d.wsHub.PublishGlobal(&protocol.WebSocketEvent{
+	d.projectWorktreeMessage(profiles, &protocol.WebSocketEvent{
 		Event:     event,
 		Operation: &operation,
 	})

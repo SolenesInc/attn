@@ -567,18 +567,15 @@ func (d *Daemon) handleDocCollabSet(client *wsClient, msg *protocol.DocCollabSet
 			}
 			seen := map[protocol.SessionID]bool{}
 			authors := make([]livedoc.Author, 0, len(msg.Collaborators))
+			ps := d.profileStore(profileID)
 			for _, raw := range msg.Collaborators {
 				sid := protocol.TrimID(raw)
 				if sid == "" || seen[sid] {
 					continue
 				}
-				row := d.store.Get(sid)
+				row := ps.GetSession(sid)
 				if row == nil {
-					fail(fmt.Errorf("session %s is not open", sid))
-					return
-				}
-				if row.ProfileID != profileID {
-					fail(fmt.Errorf("session %s belongs to another profile", sid))
+					fail(fmt.Errorf("session %s is not open in this profile", sid))
 					return
 				}
 				seen[sid] = true

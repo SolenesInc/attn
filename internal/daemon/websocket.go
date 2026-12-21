@@ -965,11 +965,9 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		}
 		return
 	}
-	if !client.machineLink && !d.enrollmentStatus().IsOutpost() {
-		if err := d.authorizeWSProfile(client, cmd, msg); err != nil {
-			d.sendWSProfileRefusal(client, cmd, msg, err)
-			return
-		}
+	if err := d.authorizeWSCommand(client, cmd, msg); err != nil {
+		d.sendWSProfileRefusal(client, cmd, msg, err)
+		return
 	}
 	if err := d.scopeGardenRequest(cmd, msg, client.selectedProfile()); err != nil {
 		d.sendGardenScopeError(client, cmd, msg, err)
@@ -1524,7 +1522,7 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.life.Go("handleAskSeedMentions", func() { d.handleAskSeedMentions(client, msg.(*protocol.AskSeedMentionsMessage)) })
 	case protocol.CmdAskAnswer:
 		answer := msg.(*protocol.AskAnswerMessage)
-		if stored, err := d.store.GetOpenAsk(strings.TrimSpace(answer.AskID)); err == nil {
+		if stored, err := d.clientStore(client).GetOpenAsk(strings.TrimSpace(answer.AskID)); err == nil {
 			if holder := d.inboxHolder(stored.To); holder != nil {
 				d.inSessionOrder(client, holder.ID, func() { d.handleAskAnswer(client, answer) })
 				return
@@ -1533,7 +1531,7 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleAskAnswer(client, answer)
 	case protocol.CmdAskFollowUp:
 		followUp := msg.(*protocol.AskFollowUpMessage)
-		if stored, err := d.store.GetAsk(strings.TrimSpace(followUp.AskID)); err == nil {
+		if stored, err := d.clientStore(client).GetAsk(strings.TrimSpace(followUp.AskID)); err == nil {
 			if holder := d.inboxHolder(stored.To); holder != nil {
 				d.inSessionOrder(client, holder.ID, func() { d.handleAskFollowUp(client, followUp) })
 				return

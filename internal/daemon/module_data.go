@@ -161,6 +161,16 @@ func (d *Daemon) forgetModuleData(profile, module string) {
 	delete(d.moduleData.trees, moduleKey{profile, module})
 }
 
+func (d *Daemon) dropProfileModuleData(profileID string) {
+	d.moduleData.mu.Lock()
+	defer d.moduleData.mu.Unlock()
+	for key := range d.moduleData.trees {
+		if key.profile == profileID {
+			delete(d.moduleData.trees, key)
+		}
+	}
+}
+
 func parseDataPath(raw json.RawMessage) ([]string, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || trimmed[0] != '[' {

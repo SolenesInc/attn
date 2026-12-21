@@ -1,11 +1,63 @@
 package daemon
 
 import (
+	"slices"
+	"strings"
 	"time"
 
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/jobs"
 	"github.com/victorarias/attn/internal/protocol"
 )
+
+type taskChangedPayload struct {
+	Profiles []string `json:"profiles,omitempty"`
+}
+
+func (d *Daemon) pullRequestWatchProfiles(prID string) []string {
+	if d.store == nil || strings.TrimSpace(prID) == "" {
+		return nil
+	}
+	var owners []string
+	for _, watch := range d.store.PullRequestWatches() {
+		if watch.PRID != prID {
+			continue
+		}
+		profileID, err := d.pullRequestWatchProfileID(watch)
+		if err != nil || profileID == "" || slices.Contains(owners, profileID) {
+			continue
+		}
+		owners = append(owners, profileID)
+	}
+	return owners
+}
+
+func (d *Daemon) jobTargetProfiles(job *jobs.Job) []string {
+	if job == nil {
+		return nil
+	}
+	switch job.Kind {
+	case sessionActivityKind, sessionTitleKind:
+		if owner := d.sessionProfileOwner(protocol.SessionID(strings.TrimSpace(jobSubject(job)))); owner != "" {
+			return []string{owner}
+		}
+	case sessionPullRequestSettleKind:
+		return d.pullRequestWatchProfiles(job.UniqueKey)
+	case conversationKeepKind:
+		if job.UniqueKey != "" && job.UniqueKey != "all" {
+			return []string{job.UniqueKey}
+		}
+	}
+	return nil
+}
+
+func (d *Daemon) jobVisibleToProfile(job *jobs.Job, profileID string) bool {
+	if job == nil || profileID == "" {
+		return true
+	}
+	owners := d.jobTargetProfiles(job)
+	return len(owners) == 0 || slices.Contains(owners, profileID)
+}
 
 func taskToProtocol(t *jobs.Job) protocol.Task {
 	pt := protocol.Task{
@@ -49,6 +101,16 @@ func (d *Daemon) sendTaskListWSResult(client *wsClient, requestID string) {
 		return
 	}
 	list, err := runner.List()
+	selected := client.selectedProfile()
+	if err == nil && selected != "" && !client.machineLink && !d.enrollmentStatus().IsOutpost() {
+		filtered := make([]*jobs.Job, 0, len(list))
+		for _, job := range list {
+			if d.jobVisibleToProfile(job, selected) {
+				filtered = append(filtered, job)
+			}
+		}
+		list = filtered
+	}
 	msg := protocol.TaskListResultMessage{
 		Event:     protocol.EventTaskListResult,
 		RequestID: requestID,
@@ -87,10 +149,35 @@ func (d *Daemon) sendTaskRetryWSResult(client *wsClient, requestID, taskID strin
 	d.sendToClient(client, msg)
 }
 
-func (d *Daemon) projectTasksChanged() {
+func (d *Daemon) projectTasksChanged(ev bus.Event) {
+	var payload taskChangedPayload
+	if len(ev.Payload) > 0 {
+		_ = ev.Decode(&payload)
+	}
+	profiles := payload.Profiles
+	if len(profiles) == 0 && ev.Subject != "" {
+		if runner := d.jobQueueRef(); runner != nil {
+			if job, err := runner.Get(ev.Subject); err == nil && job != nil {
+				profiles = d.jobTargetProfiles(job)
+			}
+		}
+	}
+	if len(profiles) > 0 {
+		for _, profileID := range profiles {
+			pid := profileID
+			d.projectSnapshot(snapshotTasks+":"+pid, func() {
+				d.wsHub.PublishToProfile(pid, protocol.TasksChangedMessage{
+					Event: protocol.EventTasksChanged,
+				})
+			})
+		}
+		return
+	}
 	d.projectSnapshot(snapshotTasks, func() {
-		d.wsHub.PublishGlobal(protocol.TasksChangedMessage{
-			Event: protocol.EventTasksChanged,
+		d.wsHub.PublishPerProfile(func(string) (any, bool) {
+			return protocol.TasksChangedMessage{
+				Event: protocol.EventTasksChanged,
+			}, true
 		})
 	})
 }

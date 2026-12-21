@@ -123,11 +123,25 @@ func (d *Daemon) recordSupportInputTrace(msg *protocol.PtyInputMessage, received
 }
 
 func (d *Daemon) handleSupportSnapshot(client *wsClient, msg *protocol.SupportSnapshotMessage) {
-	traces, total := d.supportInputTraceRing().snapshot()
+	selected := client.selectedProfile()
+	inProfile := func(id protocol.TerminalID) bool {
+		if selected == "" || client.machineLink || d.enrollmentStatus().IsOutpost() {
+			return true
+		}
+		return d.requireTerminalInProfile(selected, id) == nil
+	}
+	allTraces, _ := d.supportInputTraceRing().snapshot()
+	traces := make([]protocol.SupportInputTrace, 0, len(allTraces))
+	for _, trace := range allTraces {
+		if inProfile(trace.RuntimeID) {
+			traces = append(traces, trace)
+		}
+	}
+	total := len(traces)
 	runtimeIDs := make(map[protocol.TerminalID]struct{}, len(traces))
 	if msg.RuntimeIds != nil {
 		for _, runtimeID := range msg.RuntimeIds {
-			if runtimeID = protocol.TrimID(runtimeID); runtimeID != "" {
+			if runtimeID = protocol.TrimID(runtimeID); runtimeID != "" && inProfile(runtimeID) {
 				runtimeIDs[runtimeID] = struct{}{}
 			}
 		}
@@ -140,6 +154,9 @@ func (d *Daemon) handleSupportSnapshot(client *wsClient, msg *protocol.SupportSn
 	defer cancel()
 	if msg.RuntimeIds == nil && d.ptyBackend != nil {
 		for _, runtimeID := range d.ptyBackend.TerminalIDs(ctx) {
+			if !inProfile(runtimeID) {
+				continue
+			}
 			runtimeIDs[runtimeID] = struct{}{}
 			if len(runtimeIDs) >= supportInputTraceCapacity {
 				break

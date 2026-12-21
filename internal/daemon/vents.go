@@ -160,7 +160,7 @@ func (d *Daemon) setVentKind(id string, kind protocol.VentKind, profileID string
 	}
 	fact := busFact(FactVentChanged, id)
 	d.analyticsUpload.run.Lock()
-	changed, err := d.store.SetVentKind(id, kind, fact)
+	changed, err := d.profileStore(profileID).SetVentKind(id, kind, fact)
 	d.analyticsUpload.run.Unlock()
 	switch {
 	case errors.Is(err, store.ErrVentSent):
@@ -413,20 +413,8 @@ func (d *Daemon) projectVents() {
 		return
 	}
 	d.projectSnapshot(snapshotVents, func() {
-		snapshots := map[string][]byte{}
-		d.wsHub.ForEachClient(func(client *wsClient) {
-			profileID := client.selectedProfile()
-			data, ok := snapshots[profileID]
-			if !ok {
-				var err error
-				data, err = json.Marshal(d.ventsSnapshot(profileID))
-				if err != nil {
-					d.logf("vents snapshot: %v", err)
-					return
-				}
-				snapshots[profileID] = data
-			}
-			d.sendOutbound(client, outboundMessage{kind: messageKindText, payload: data})
+		d.wsHub.PublishPerProfile(func(profileID string) (any, bool) {
+			return d.ventsSnapshot(profileID), true
 		})
 	})
 }

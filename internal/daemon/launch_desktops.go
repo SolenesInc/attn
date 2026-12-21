@@ -58,7 +58,8 @@ func (d *Daemon) launchDesktopResult(scope, action, requestID, kind, id string, 
 			}
 		}
 		for _, profile := range profileList {
-			items, readErr := d.store.LaunchDesktopItems(profile.ID)
+			ps := d.profileStore(profile.ID)
+			items, readErr := ps.LaunchDesktopItems()
 			if readErr != nil {
 				result.Error = protocol.Ptr(readErr.Error())
 				return result
@@ -66,7 +67,7 @@ func (d *Daemon) launchDesktopResult(scope, action, requestID, kind, id string, 
 			for _, item := range items {
 				result.Items = append(result.Items, protocolLaunchItem(item))
 			}
-			_, desktops, readErr := d.store.ProfileArrangement(profile.ID)
+			_, desktops, readErr := ps.Arrangement()
 			if readErr != nil {
 				result.Error = protocol.Ptr(readErr.Error())
 				return result
@@ -84,9 +85,8 @@ func (d *Daemon) launchDesktopResult(scope, action, requestID, kind, id string, 
 		return result
 	}
 	if scope != "" {
-		item, readErr := d.store.LaunchDesktopItem(kind, id)
-		if readErr == nil && item.ProfileID != scope {
-			result.Error = protocol.Ptr(profiles.Errorf(profiles.CodeCrossProfile, "%s %s belongs to profile %q, not profile %q", kind, id, item.ProfileID, scope).Error())
+		if _, readErr := d.profileStore(scope).LaunchDesktopItem(kind, id); profiles.CodeOf(readErr) == profiles.CodeCrossProfile {
+			result.Error = protocol.Ptr(readErr.Error())
 			return result
 		}
 	}
@@ -94,7 +94,11 @@ func (d *Daemon) launchDesktopResult(scope, action, requestID, kind, id string, 
 	var err error
 	if ref != nil {
 		var item store.LaunchDesktopItem
-		item, err = d.store.LaunchDesktopItem(kind, id)
+		if scope != "" {
+			item, err = d.profileStore(scope).LaunchDesktopItem(kind, id)
+		} else {
+			item, err = d.store.LaunchDesktopItem(kind, id)
+		}
 		if err == nil {
 			var fromRef store.LaunchDesktopSetting
 			fromRef, err = d.launchDesktopFromRef(item.ProfileID, item.Name, *ref, name)
@@ -108,13 +112,24 @@ func (d *Daemon) launchDesktopResult(scope, action, requestID, kind, id string, 
 		} else {
 			launchFact = busFact(FactAutomationChanged, id)
 		}
-		err = d.store.SetLaunchDesktop(kind, id, *chosen, launchFact)
+		if scope != "" {
+			err = d.profileStore(scope).SetLaunchDesktop(kind, id, *chosen, launchFact)
+		} else {
+			err = d.store.SetLaunchDesktop(kind, id, *chosen, launchFact)
+		}
 	}
 	if err == nil {
-		item, desktops, readErr := d.store.LaunchDesktopChoices(kind, id)
+		var item store.LaunchDesktopItem
+		var desktops []profiles.Desktop
+		var readErr error
+		if scope != "" {
+			item, desktops, readErr = d.profileStore(scope).LaunchDesktopChoices(kind, id)
+		} else {
+			item, desktops, readErr = d.store.LaunchDesktopChoices(kind, id)
+		}
 		err = readErr
 		if err == nil {
-			items, readErr := d.store.LaunchDesktopItems(item.ProfileID)
+			items, readErr := d.profileStore(item.ProfileID).LaunchDesktopItems()
 			if readErr != nil {
 				result.Error = protocol.Ptr(readErr.Error())
 				return result

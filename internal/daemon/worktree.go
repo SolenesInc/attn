@@ -317,7 +317,7 @@ func (d *Daemon) doDeleteWorktree(path string, opts deleteWorktreeOptions) error
 
 func (d *Daemon) doDeleteWorktreeProtected(protection foregroundCleanupProtection, path string, opts deleteWorktreeOptions) (err error) {
 	path = localMachine().canonicalize(path).path
-	finishOperation := d.beginGitOperation(protocol.GitOperationKindDeleteWorktree, path)
+	finishOperation := d.beginGitOperationFor(protocol.GitOperationKindDeleteWorktree, path, d.worktreeOwnerProfiles(path, opts.Requester)...)
 	defer func() {
 		finishOperation(err)
 	}()
@@ -577,19 +577,27 @@ func (d *Daemon) handleDeleteWorktree(conn net.Conn, msg *protocol.DeleteWorktre
 }
 
 func (d *Daemon) deleteWorktree(msg *protocol.DeleteWorktreeMessage, access worktreeAccess) protocol.DeleteWorktreeResultMessage {
-	allowed := access.allows(protocol.Deref(msg.Host), msg.Path)
-	if msg.SaveChanges != nil && !allowed {
-		return protocol.DeleteWorktreeResultMessage{
-			Event: protocol.EventDeleteWorktreeResult, Path: msg.Path, RequestID: msg.RequestID, ReasonKind: string(deleteWorktreeFailureKept),
-			Error: protocol.Ptr(fmt.Sprintf("kept %s: %s", msg.Path, hiddenUnsavedReason(access, protocol.Deref(msg.Host)))),
-		}
-	}
-	own, others := d.sessionsWorkingIn(protocol.Deref(msg.Host), msg.Path, access.profile)
+	host := protocol.Deref(msg.Host)
+	local := d.machineFor(host).IsLocal()
+	allowed := access.allows(host, msg.Path)
+	own, others := d.sessionsWorkingIn(host, msg.Path, access.profile)
 	if others || len(own) > 0 && !protocol.Deref(msg.CloseSessions) {
 		kind, why := worktreeInUse(access.profile, own, others)
 		return protocol.DeleteWorktreeResultMessage{
 			Event: protocol.EventDeleteWorktreeResult, Path: msg.Path, RequestID: msg.RequestID, ReasonKind: string(kind),
 			Error: protocol.Ptr(fmt.Sprintf("kept %s: %s", msg.Path, why)),
+		}
+	}
+	if access.profile != "" && local && !allowed {
+		return protocol.DeleteWorktreeResultMessage{
+			Event: protocol.EventDeleteWorktreeResult, Path: msg.Path, RequestID: msg.RequestID, ReasonKind: string(deleteWorktreeFailureKept),
+			Error: protocol.Ptr(fmt.Sprintf("kept %s: %s", msg.Path, hiddenUnsavedReason(access, host))),
+		}
+	}
+	if msg.SaveChanges != nil && !allowed {
+		return protocol.DeleteWorktreeResultMessage{
+			Event: protocol.EventDeleteWorktreeResult, Path: msg.Path, RequestID: msg.RequestID, ReasonKind: string(deleteWorktreeFailureKept),
+			Error: protocol.Ptr(fmt.Sprintf("kept %s: %s", msg.Path, hiddenUnsavedReason(access, host))),
 		}
 	}
 	routed := *msg
@@ -600,7 +608,7 @@ func (d *Daemon) deleteWorktree(msg *protocol.DeleteWorktreeMessage, access work
 	}
 	if !allowed && result.Unsaved != nil {
 		result.Unsaved = nil
-		result.Error = protocol.Ptr(protocol.Deref(result.Error) + "; " + hiddenUnsavedReason(access, protocol.Deref(msg.Host)))
+		result.Error = protocol.Ptr(protocol.Deref(result.Error) + "; " + hiddenUnsavedReason(access, host))
 	}
 	result.RequestID = msg.RequestID
 	return result

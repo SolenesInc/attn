@@ -115,8 +115,8 @@ func TestAnOutpostReadsFromTheHomeWhereAttnWorkedInItsWorktrees(t *testing.T) {
 		}
 		return savedAt(*listed, worked)
 	}
-	if saved := listedBy(asSide); saved == nil || saved.Recovery != nil {
-		t.Errorf("another profile lists the outpost's saved %s as %+v; want it without its recovery", worked, saved)
+	if saved := listedBy(asSide); saved != nil {
+		t.Errorf("another profile lists the outpost's saved %s as %+v; want it hidden", worked, saved)
 	}
 	if saved := listedBy(asMine); saved == nil || saved.Recovery == nil {
 		t.Errorf("the profile that worked there lists the outpost's saved %s as %+v; want its recovery", worked, saved)

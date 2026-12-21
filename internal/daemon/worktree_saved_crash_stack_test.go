@@ -525,13 +525,10 @@ func TestASavedWorktreeStaysWithTheProfileItWasSavedForAcrossARestart(t *testing
 
 	app, other := s.App(), s.World.AppOn(side)
 	mine, theirs := listWorktrees(app, repo), listWorktrees(other, repo)
-	if len(mine.Saved) != 2 || len(theirs.Saved) != 2 {
-		t.Fatalf("after the restart the profiles list %d and %d saved worktrees; want both to see the 2 saved", len(mine.Saved), len(theirs.Saved))
+	if len(mine.Saved) != 2 || len(theirs.Saved) != 0 {
+		t.Fatalf("after the restart the profiles list %d and %d saved worktrees; want owner to see 2 and other to see 0", len(mine.Saved), len(theirs.Saved))
 	}
-	for _, saved := range theirs.Saved {
-		if saved.Recovery != nil {
-			t.Errorf("another profile sees the recovery of %s: %+v", saved.Path, saved.Recovery)
-		}
+	for _, saved := range mine.Saved {
 		if restored := restoreWorktree(other, saved.Path); restored.Success || restored.ReasonKind != "unauthorized" {
 			t.Errorf("another profile restoring %s = %+v; want an unauthorized refusal", saved.Path, restored)
 		}

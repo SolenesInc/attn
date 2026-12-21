@@ -265,23 +265,24 @@ func (d *Daemon) keepConversation(id string, keep bool) error {
 		return err
 	}
 	d.publishFact(factConversationKeptChanged, key.resumeID, nil)
-	d.queueConversationKeep()
+	d.queueConversationKeepFor(d.sessionProfileOwner(protocol.SessionID(session)))
 	return nil
 }
 
 func (d *Daemon) forgetConversation(id string, unlinkCrewLetters bool) (*protocol.KeptConversationForgetResult, error) {
 	d.conversationKeepMu.Lock()
 	defer d.conversationKeepMu.Unlock()
-	key, _, err := d.resolveKeptConversation(id)
+	key, session, err := d.resolveKeptConversation(id)
 	if err != nil {
 		return nil, err
 	}
+	profileID := d.sessionProfileOwner(protocol.SessionID(session))
 	result := &protocol.KeptConversationForgetResult{UnlinkedCrewLetters: []protocol.KeptConversationCrewLetter{}}
 	forgotten, unlinking := false, false
 	defer func() {
 		if forgotten || len(result.UnlinkedCrewLetters) > 0 {
 			d.publishFact(factConversationKeptChanged, key.resumeID, nil)
-			d.queueConversationKeep()
+			d.queueConversationKeepFor(profileID)
 		}
 	}()
 	d.gardenWatchMu.Lock()
@@ -379,8 +380,8 @@ func conversationBelongsToProfile(entries []store.ConversationSession, profileID
 	return false
 }
 
-func (d *Daemon) handleKeptConversationList(conn net.Conn, msg *protocol.KeptConversationListMessage) {
-	result, err := d.keptConversationList(protocol.Deref(msg.IncludeDeleted), "")
+func (d *Daemon) handleKeptConversationList(conn net.Conn, msg *protocol.KeptConversationListMessage, callerProfile string) {
+	result, err := d.keptConversationList(protocol.Deref(msg.IncludeDeleted), callerProfile)
 	if err != nil {
 		d.sendError(conn, err.Error())
 		return
