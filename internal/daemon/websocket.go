@@ -802,6 +802,7 @@ func (d *Daemon) wsMsgPump(client *wsClient) {
 	}
 
 	d.releasePtySizes(client)
+	d.forgetScriptReports(client)
 	d.browserControl.failFor(client, browserControlResult{err: "the in-app browser host disconnected"})
 	d.calloutRequests.failFor(client, calloutReply{err: fmt.Errorf("the attn app disconnected")})
 	d.appPerformanceRequests.failFor(client, nil)
@@ -909,7 +910,6 @@ func (d *Daemon) wsReadPump(client *wsClient) {
 		d.dropBlockDocClient(client)
 		d.detachAllSessions(client)
 		d.leaveCouriers(client)
-		d.forgetScriptReports(client)
 		close(client.recv)
 		d.presenceDeparted(client)
 		d.wsHub.remove(client)

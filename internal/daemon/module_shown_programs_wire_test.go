@@ -124,10 +124,13 @@ func TestModulesRunAShownProgramAtItsIntervalWhileATileShowsThemAndOnceMoreWhenT
 		w.advance(time.Second)
 		m.ran("watch", 5, "at its time")
 
+		for range 100 {
+			app.Send(protocol.ModuleScreenReportMessage{Cmd: protocol.CmdModuleScreenReport, DesktopID: "desktop-1", TileID: "tile-1", Module: "feed", Screen: "feed", Version: 1, Runs: true})
+		}
 		app.Close()
 		synctest.Wait()
 		w.advance(time.Minute)
-		m.ran("watch", 5, "a minute after the app that showed it left")
+		m.ran("watch", 5, "a minute after the app that showed it left with reports still queued")
 		reportFeed(w.App(), "desktop-1", "tile-1", true)
 		m.ran("watch", 6, "once an app shows it again")
 	})
