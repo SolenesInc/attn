@@ -300,7 +300,7 @@ func (fx effects) Ask(a claudesdk.Ask) {
 	ctx := fx.q.ctx
 	if a.Request.Callback() != "mcpMessage" {
 		fx.q.asked++
-		ctx = context.WithValue(ctx, askOrderKey{}, fx.q.asked)
+		ctx = context.WithValue(ctx, askOrderKey{}, Asked{Order: fx.q.asked, YieldedBefore: fx.q.yielded})
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	fx.q.asks[a.ID] = cancel
@@ -329,9 +329,11 @@ func (q *Query) waitUntilReaderTook(n int) {
 
 type askOrderKey struct{}
 
-func AskOrder(ctx context.Context) (int, bool) {
-	n, ok := ctx.Value(askOrderKey{}).(int)
-	return n, ok
+type Asked struct{ Order, YieldedBefore int }
+
+func AskOrder(ctx context.Context) (Asked, bool) {
+	a, ok := ctx.Value(askOrderKey{}).(Asked)
+	return a, ok
 }
 
 func (q *Query) answered(ev claudesdk.Answer) {

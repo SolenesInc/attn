@@ -157,7 +157,7 @@ func (r *run) claim(spare *query.Spare, p query.Prompt, o claudesdk.ClaimOptions
 		r.d.record(&r.d.out.Errors, ErrorLine("claim", err))
 		return
 	}
-	go r.read()
+	r.startReader()
 }
 
 // kill signals the CLI process the tap started last, by the pid the tap wrote at spawn. A stand-in plays its recorded

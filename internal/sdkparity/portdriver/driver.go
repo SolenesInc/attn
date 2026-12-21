@@ -261,6 +261,8 @@ type run struct {
 	returned   bool
 	returnNext bool
 	pulling    bool
+	live       bool
+	taken      int
 	waiting    map[string][]waiter
 	done       chan struct{}
 	quit       chan struct{}
@@ -297,6 +299,13 @@ func (r *run) start(p query.Prompt) {
 		return
 	}
 	r.q = q
+	r.startReader()
+}
+
+func (r *run) startReader() {
+	r.mu.Lock()
+	r.live = true
+	r.mu.Unlock()
 	go r.read()
 }
 
@@ -304,7 +313,7 @@ func (r *run) read() {
 	defer close(r.done)
 	defer func() {
 		r.mu.Lock()
-		r.reading = false
+		r.reading, r.live = false, false
 		r.notify()
 		r.mu.Unlock()
 	}()
@@ -319,6 +328,9 @@ func (r *run) read() {
 		m, err, ok := next()
 		r.mu.Lock()
 		r.reading, r.pulling = true, false
+		if ok && err == nil {
+			r.taken++
+		}
 		returnNow := r.returnNext
 		r.mu.Unlock()
 		if !ok {
@@ -513,6 +525,7 @@ func (r *run) step(s sdkparity.StepSpec) error {
 	case s.Pause:
 		r.mu.Lock()
 		r.paused = true
+		r.notify()
 		r.mu.Unlock()
 	case s.Resume:
 		r.mu.Lock()
@@ -597,14 +610,19 @@ func (d *driver) Callback(ctx context.Context, name, wait string, release func()
 	return r.waitFor(wait, w)
 }
 
+func (r *run) owesReader(yielded int) bool {
+	held := r.paused && !r.pulling
+	return r.live && !held && r.taken < yielded
+}
+
 func (d *driver) enter(ctx context.Context) func() {
-	order, ok := query.AskOrder(ctx)
+	asked, ok := query.AskOrder(ctx)
 	r := d.current()
 	if !ok || r == nil {
 		return func() {}
 	}
 	r.mu.Lock()
-	for r.entered < order-1 || r.reading {
+	for r.entered < asked.Order-1 || r.reading || r.owesReader(asked.YieldedBefore) {
 		changed := r.changed
 		r.mu.Unlock()
 		<-changed
@@ -615,7 +633,7 @@ func (d *driver) enter(ctx context.Context) func() {
 	release := func() {
 		once.Do(func() {
 			r.mu.Lock()
-			r.entered = max(r.entered, order)
+			r.entered = max(r.entered, asked.Order)
 			r.notify()
 			r.mu.Unlock()
 		})
