@@ -12,12 +12,20 @@ import (
 
 	"github.com/victorarias/attn/internal/attnskill"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/plugins"
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/views"
 )
 
 type pluginViewEntry struct {
+	name     string
+	plugin   string
+	manifest plugins.Manifest
+}
+
+type pluginModuleEntry struct {
 	name     string
 	plugin   string
 	manifest plugins.Manifest
@@ -31,6 +39,7 @@ type pluginViewListing struct {
 type declarativePluginState struct {
 	mu         sync.RWMutex
 	views      map[string]pluginViewEntry
+	modules    map[string]pluginModuleEntry
 	skills     []attnskill.PluginSkill
 	mcpServers []harness.MCPServer
 }
@@ -79,7 +88,7 @@ func (d *Daemon) setPluginDisabled(name string, disabled bool) error {
 	return nil
 }
 
-func (d *Daemon) refreshDeclarativePlugins() (removedViews []string, activeViews []string) {
+func (d *Daemon) refreshDeclarativePlugins() (removedViews, activeViews, removedModules, activeModules []string) {
 	catalog, _ := discoverPluginManifests(d.pluginDir)
 	priorities := d.pluginPriorities()
 	disabled := d.disabledPlugins()
@@ -103,6 +112,7 @@ func (d *Daemon) refreshDeclarativePlugins() (removedViews []string, activeViews
 	})
 
 	nextViews := map[string]pluginViewEntry{}
+	nextModules := map[string]pluginModuleEntry{}
 	var nextSkills []attnskill.PluginSkill
 	seenSkill := map[string]bool{}
 	var nextMCP []harness.MCPServer
@@ -116,6 +126,18 @@ func (d *Daemon) refreshDeclarativePlugins() (removedViews []string, activeViews
 			if _, exists := nextViews[v.Name]; !exists {
 				nextViews[v.Name] = pluginViewEntry{
 					name:     v.Name,
+					plugin:   manifest.Name,
+					manifest: manifest,
+				}
+			}
+		}
+		for _, m := range manifest.Modules {
+			if modules.BuiltIn(m.Name) {
+				continue
+			}
+			if _, exists := nextModules[m.Name]; !exists {
+				nextModules[m.Name] = pluginModuleEntry{
+					name:     m.Name,
 					plugin:   manifest.Name,
 					manifest: manifest,
 				}
@@ -166,20 +188,106 @@ func (d *Daemon) refreshDeclarativePlugins() (removedViews []string, activeViews
 	for name := range nextViews {
 		activeViews = append(activeViews, name)
 	}
+	for name := range d.declarativePlugins.modules {
+		if _, exists := nextModules[name]; !exists {
+			removedModules = append(removedModules, name)
+		}
+	}
+	for name := range nextModules {
+		activeModules = append(activeModules, name)
+	}
 	d.declarativePlugins.views = nextViews
+	d.declarativePlugins.modules = nextModules
 	d.declarativePlugins.skills = nextSkills
 	d.declarativePlugins.mcpServers = nextMCP
 	d.declarativePlugins.mu.Unlock()
 
 	slices.Sort(removedViews)
 	slices.Sort(activeViews)
-	return removedViews, activeViews
+	slices.Sort(removedModules)
+	slices.Sort(activeModules)
+	d.syncPluginModuleStore(activeModules)
+	return removedViews, activeViews, removedModules, activeModules
+}
+
+func (d *Daemon) syncPluginModuleStore(activeModules []string) {
+	if d.modules == nil {
+		return
+	}
+	d.declarativePlugins.mu.RLock()
+	entries := make([]pluginModuleEntry, 0, len(activeModules))
+	for _, name := range activeModules {
+		if entry, ok := d.declarativePlugins.modules[name]; ok {
+			entries = append(entries, entry)
+		}
+	}
+	d.declarativePlugins.mu.RUnlock()
+
+	provided := make(map[string]modules.PluginModule, len(entries))
+	for _, entry := range entries {
+		files, err := entry.manifest.ModuleFiles(entry.name)
+		if err != nil {
+			d.logf("plugin %s module %s: %v", entry.plugin, entry.name, err)
+			continue
+		}
+		provided[entry.name] = modules.PluginModule{Plugin: entry.plugin, Files: files}
+	}
+	d.modules.SetPluginModules(provided)
 }
 
 func (d *Daemon) reconcileDeclarativePlugins() {
-	removedViews, activeViews := d.refreshDeclarativePlugins()
+	removedViews, activeViews, removedModules, activeModules := d.refreshDeclarativePlugins()
 	d.reconcilePluginViewFolders(removedViews, activeViews)
+	d.reconcilePluginModules(removedModules, activeModules)
 	d.ensurePluginSkills()
+}
+
+func (d *Daemon) reconcilePluginModules(removedModules, activeModules []string) {
+	if d.modules == nil || (len(removedModules) == 0 && len(activeModules) == 0) {
+		return
+	}
+	if d.store != nil {
+		if allProfiles, err := d.store.ListProfiles(true); err != nil {
+			d.logf("list profiles to reconcile plugin modules: %v", err)
+		} else {
+			for _, profile := range allProfiles {
+				for _, name := range removedModules {
+					if _, err := d.modules.Running(profile.ID, name); err != nil {
+						d.forgetModuleData(profile.ID, name)
+					}
+				}
+				for _, name := range activeModules {
+					if source, err := d.modules.Running(profile.ID, name); err == nil {
+						d.reconcileModuleData(profile.ID, source.Manifest)
+					}
+				}
+			}
+		}
+	}
+	if !d.on(setting.ModulesEnabled) || !d.on(setting.SurfacesEnabled) {
+		return
+	}
+	d.wsHub.ForEachClient(func(client *wsClient) {
+		profile := client.selectedProfile()
+		if profile == "" {
+			return
+		}
+		for _, name := range removedModules {
+			if _, err := d.modules.Running(profile, name); err != nil {
+				d.sendToClient(client, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: name})
+			}
+		}
+		for _, name := range activeModules {
+			source, err := d.modules.Running(profile, name)
+			if err != nil {
+				continue
+			}
+			d.sendToClient(client, moduleSourceEvent(profile, source))
+			d.sendModuleData(client, profile, source.Manifest)
+			d.sendToClient(client, d.moduleProgramsEvent(profile, source))
+		}
+	})
+	d.homeGateway.nudgeModules()
 }
 
 func (d *Daemon) reconcilePluginViewFolders(removedViews, activeViews []string) {

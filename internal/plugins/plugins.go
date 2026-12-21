@@ -43,6 +43,7 @@ type Manifest struct {
 		Path       string         `toml:"path" json:"path,omitempty"`
 	} `toml:"plugin" json:"plugin"`
 	Views      []ViewDeclaration      `toml:"views" json:"views,omitempty"`
+	Modules    []ModuleDeclaration    `toml:"modules" json:"modules,omitempty"`
 	Skills     []string               `toml:"skills" json:"skills,omitempty"`
 	MCPServers []MCPServerDeclaration `toml:"mcp_servers" json:"mcp_servers,omitempty"`
 
@@ -88,7 +89,7 @@ func LoadManifest(path string) (Manifest, error) {
 	}
 
 	hasProcessFields := manifest.Plugin.Entrypoint != "" || manifest.Plugin.Kind != "" || manifest.Plugin.Path != ""
-	hasDeclarative := len(manifest.Views) > 0 || len(manifest.Skills) > 0 || len(manifest.MCPServers) > 0
+	hasDeclarative := len(manifest.Views) > 0 || len(manifest.Modules) > 0 || len(manifest.Skills) > 0 || len(manifest.MCPServers) > 0
 
 	switch {
 	case manifest.Name == "":
@@ -98,7 +99,7 @@ func LoadManifest(path string) (Manifest, error) {
 	case manifest.AttnAPIVersion != APIVersion:
 		return Manifest{}, fmt.Errorf("unsupported attn_api_version %d", manifest.AttnAPIVersion)
 	case !hasProcessFields && !hasDeclarative:
-		return Manifest{}, errors.New("manifest must declare a [plugin] entrypoint or at least one view, skill directory, or MCP server")
+		return Manifest{}, errors.New("manifest must declare a [plugin] entrypoint or at least one view, module, skill directory, or MCP server")
 	}
 
 	if hasProcessFields {

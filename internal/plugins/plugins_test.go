@@ -255,7 +255,7 @@ url = "https://mcp.hybrid.example"
 		{
 			name:     "neither process nor declarative surface",
 			manifest: "name = \"empty\"\nversion = \"0.1.0\"\nattn_api_version = 7\n",
-			wantErr:  "manifest must declare a [plugin] entrypoint or at least one view, skill directory, or MCP server",
+			wantErr:  "manifest must declare a [plugin] entrypoint or at least one view, module, skill directory, or MCP server",
 		},
 		{
 			name:     "view shadows built-in view",
@@ -427,5 +427,55 @@ func TestDeclarativePluginInstallAndReloadSkipBunInstall(t *testing.T) {
 	}
 	if reloaded.Name != "src-kit" {
 		t.Fatalf("PrepareReload = %+v, want src-kit", reloaded)
+	}
+}
+
+func TestLoadManifestValidatesDeclaredModules(t *testing.T) {
+	dir := t.TempDir()
+	modDir := filepath.Join(dir, "modules", "acme-status")
+	if err := os.MkdirAll(modDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(modDir, "module.toml"), []byte("name = \"acme-status\"\ntitle = \"Acme Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(modDir, "status.luau"), []byte("local ui = require(\"@rune/ui\")\nreturn { render = function() return ui.text(\"ok\") end }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	manifestPath := filepath.Join(dir, ManifestName)
+	if err := os.WriteFile(manifestPath, []byte("name = \"acme-kit\"\nversion = \"0.1.0\"\nattn_api_version = 7\n\n[[modules]]\nname = \"acme-status\"\npath = \"modules/acme-status\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	manifest, err := LoadManifest(manifestPath)
+	if err != nil {
+		t.Fatalf("LoadManifest failed: %v", err)
+	}
+	if manifest.HasProcess() {
+		t.Fatal("HasProcess = true, want false")
+	}
+	if got := manifest.DeclaredSurfaces(); len(got) != 1 || got[0] != "modules" {
+		t.Fatalf("DeclaredSurfaces = %v, want [modules]", got)
+	}
+	files, err := manifest.ModuleFiles("acme-status")
+	if err != nil {
+		t.Fatalf("ModuleFiles: %v", err)
+	}
+	if !files.Has("module.toml") || !files.Has("status.luau") {
+		t.Fatalf("ModuleFiles = %v, want module.toml and status.luau", files)
+	}
+
+	if err := os.WriteFile(manifestPath, []byte("name = \"acme-kit\"\nversion = \"0.1.0\"\nattn_api_version = 7\n\n[[modules]]\nname = \"attn\"\npath = \"modules/acme-status\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadManifest(manifestPath); err == nil {
+		t.Fatal("expected reserved module name 'attn' to be rejected")
+	}
+
+	if err := os.WriteFile(manifestPath, []byte("name = \"acme-kit\"\nversion = \"0.1.0\"\nattn_api_version = 7\n\n[[modules]]\nname = \"other-name\"\npath = \"modules/acme-status\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadManifest(manifestPath); err == nil {
+		t.Fatal("expected mismatched module.toml name to be rejected")
 	}
 }

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "f660911c661c";
+pub const PROTOCOL_VERSION: &str = "085411308ca9";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -13711,6 +13711,8 @@ pub struct ModuleListing {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
     pub running: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,

@@ -14,12 +14,18 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/viewlang"
 	"github.com/victorarias/attn/internal/views"
 )
 
 type ViewDeclaration struct {
+	Name string `toml:"name" json:"name"`
+	Path string `toml:"path" json:"path"`
+}
+
+type ModuleDeclaration struct {
 	Name string `toml:"name" json:"name"`
 	Path string `toml:"path" json:"path"`
 }
@@ -68,6 +74,9 @@ func (m Manifest) DeclaredSurfaces() []string {
 	if len(m.Views) > 0 {
 		surfaces = append(surfaces, "views")
 	}
+	if len(m.Modules) > 0 {
+		surfaces = append(surfaces, "modules")
+	}
 	return surfaces
 }
 
@@ -78,6 +87,15 @@ func (m Manifest) ViewFiles(name string) (views.Files, error) {
 		}
 	}
 	return nil, fmt.Errorf("plugin %q declares no view %q", m.Name, name)
+}
+
+func (m Manifest) ModuleFiles(name string) (modules.Files, error) {
+	for _, decl := range m.Modules {
+		if decl.Name == name {
+			return readDeclaredModuleFiles(m.Dir, decl)
+		}
+	}
+	return nil, fmt.Errorf("plugin %q declares no module %q", m.Name, name)
 }
 
 func (m Manifest) BundledSkills() ([]BundledSkill, error) {
@@ -96,10 +114,125 @@ func validateDeclarative(manifest *Manifest) error {
 	if err := validateDeclaredViews(manifest); err != nil {
 		return err
 	}
+	if err := validateDeclaredModules(manifest); err != nil {
+		return err
+	}
 	if err := validateDeclaredSkills(manifest); err != nil {
 		return err
 	}
 	return validateDeclaredMCPServers(manifest)
+}
+
+func validateDeclaredModules(manifest *Manifest) error {
+	seen := make(map[string]bool, len(manifest.Modules))
+	for i := range manifest.Modules {
+		m := &manifest.Modules[i]
+		m.Name = strings.TrimSpace(m.Name)
+		m.Path = strings.TrimSpace(m.Path)
+		if !modules.ValidName(m.Name) {
+			return fmt.Errorf("modules[%d].name %q is not a valid module name", i, m.Name)
+		}
+		if m.Name == modules.ReservedName {
+			return fmt.Errorf("modules[%d].name %q is reserved", i, m.Name)
+		}
+		if seen[m.Name] {
+			return fmt.Errorf("modules[%d].name %q is duplicated", i, m.Name)
+		}
+		seen[m.Name] = true
+		if m.Path == "" {
+			return fmt.Errorf("modules[%d].path is required", i)
+		}
+		if _, err := readDeclaredModuleFiles(manifest.Dir, *m); err != nil {
+			return fmt.Errorf("modules[%d] (%s): %w", i, m.Name, err)
+		}
+	}
+	return nil
+}
+
+func readDeclaredModuleFiles(pluginDir string, decl ModuleDeclaration) (modules.Files, error) {
+	target, rootReal, err := resolveWithinPluginDir(pluginDir, decl.Path)
+	if err != nil {
+		return nil, fmt.Errorf("path %q: %w", decl.Path, err)
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return nil, fmt.Errorf("path %q: %w", decl.Path, err)
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("path %q must be a directory containing %s", decl.Path, modules.ManifestName)
+	}
+	manifestFile := filepath.Join(target, modules.ManifestName)
+	manifestReal, err := ensureResolvedWithin(rootReal, manifestFile)
+	if err != nil {
+		return nil, fmt.Errorf("path %q: %s: %w", decl.Path, modules.ManifestName, err)
+	}
+	manifestInfo, err := os.Stat(manifestReal)
+	if err != nil {
+		return nil, fmt.Errorf("path %q: %s: %w", decl.Path, modules.ManifestName, err)
+	}
+	if !manifestInfo.Mode().IsRegular() {
+		return nil, fmt.Errorf("path %q: %s must be a regular file", decl.Path, modules.ManifestName)
+	}
+	files := modules.Files{}
+	totalBytes := 0
+	err = filepath.WalkDir(target, func(current string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		rel, err := filepath.Rel(target, current)
+		if err != nil {
+			return err
+		}
+		if rel == "." {
+			return nil
+		}
+		if strings.HasPrefix(entry.Name(), ".") && entry.Name() != ".luaurc" {
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		resolved, err := ensureResolvedWithin(rootReal, current)
+		if err != nil {
+			return fmt.Errorf("%s: %w", rel, err)
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			stat, err := os.Stat(resolved)
+			if err != nil {
+				return fmt.Errorf("%s: %w", rel, err)
+			}
+			if stat.IsDir() {
+				return fmt.Errorf("%s: symlinked directories are not supported inside plugin modules", rel)
+			}
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		stat, err := os.Stat(resolved)
+		if err != nil {
+			return fmt.Errorf("%s: %w", rel, err)
+		}
+		if !stat.Mode().IsRegular() {
+			return fmt.Errorf("%s: unsupported file type", rel)
+		}
+		data, err := readFileBounded(resolved, views.MaxBytes-totalBytes)
+		if err != nil {
+			return fmt.Errorf("%s: %w", rel, err)
+		}
+		totalBytes += len(data)
+		if totalBytes > views.MaxBytes {
+			return fmt.Errorf("module files exceed %d bytes", views.MaxBytes)
+		}
+		files[filepath.ToSlash(rel)] = data
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := modules.ParseManifest(decl.Name, files); err != nil {
+		return nil, err
+	}
+	return files, nil
 }
 
 func validateDeclaredViews(manifest *Manifest) error {

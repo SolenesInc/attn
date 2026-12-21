@@ -11681,6 +11681,9 @@ type ModuleListing struct {
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
+	// Plugin corresponds to the JSON schema field "plugin".
+	Plugin *string `json:"plugin,omitempty,omitzero"`
+
 	// Running corresponds to the JSON schema field "running".
 	Running int `json:"running"`
 

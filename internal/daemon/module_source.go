@@ -247,6 +247,9 @@ func (d *Daemon) runModuleRemove(_ context.Context, c command.Caller, a command.
 
 func (d *Daemon) moduleListing(profile string, m modules.Module) protocol.ModuleListing {
 	listing := protocol.ModuleListing{Name: m.Name, BuiltIn: m.BuiltIn, Running: m.Running, Changed: m.Changed, Versions: []protocol.ModuleVersion{}}
+	if m.Plugin != "" {
+		listing.Plugin = protocol.Ptr(m.Plugin)
+	}
 	if m.Folder != "" {
 		listing.Folder = protocol.Ptr(m.Folder)
 	}
@@ -371,7 +374,8 @@ func (d *Daemon) syncSurfaceBuiltInModules(on bool) {
 		if profile == "" {
 			return
 		}
-		for _, name := range modules.SurfaceBuiltIns() {
+		names := append(modules.SurfaceBuiltIns(), d.modules.PluginModuleNames()...)
+		for _, name := range names {
 			if _, err := d.modules.Running(profile, name); err != nil {
 				d.sendToClient(client, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: name})
 			}

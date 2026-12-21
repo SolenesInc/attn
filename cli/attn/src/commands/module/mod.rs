@@ -170,15 +170,16 @@ fn programs(listed: &[ModuleProgramListing]) -> String {
 }
 
 fn runs(module: &ModuleListing) -> String {
-    match (module.running, module.built_in) {
-        (0, true) => "built in".to_string(),
-        (0, false) => "not applied".to_string(),
-        (version, _) => format!("version {version}"),
+    match (module.running, module.built_in, module.plugin.as_deref()) {
+        (0, true, _) => "built in".to_string(),
+        (0, false, Some(plugin)) => format!("plugin {plugin}"),
+        (0, false, None) => "not applied".to_string(),
+        (version, _, _) => format!("version {version}"),
     }
 }
 
 fn summary(module: &ModuleListing) -> String {
-    let mut out = if module.running == 0 && !module.built_in {
+    let mut out = if module.running == 0 && !module.built_in && module.plugin.is_none() {
         format!(
             "{}: nothing applied yet; apply the folder to run it",
             module.name

@@ -5025,9 +5025,10 @@ model ModuleListing {
   name: string;
   title?: string; // From the running version's module.toml; absent for a module never applied
   built_in: boolean;
-  running: int32; // The version that runs; 0 for a built-in as it ships, and for a module never applied
+  plugin?: string; // The enabled plugin that provides this module, when shipped by a plugin
+  running: int32; // The version that runs; 0 for a shipped built-in or plugin module, and for a module never applied
   changed: boolean; // The folder holds changes not yet applied
-  folder?: string; // The folder to edit, on the home's machine; absent while a built-in has no copy in the profile
+  folder?: string; // The folder to edit, on the home's machine; absent while a shipped module has no copy in the profile
   versions: ModuleVersion[]; // Oldest first
 }
 
