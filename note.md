@@ -1,0 +1,1 @@
+Follow-up cleanup for the final module names: removed leftover explanatory test comments and retired phrasing, simplified FormatPath/parseDataPath and the CLI module list table to one layout, with no changes under mobile/**.
