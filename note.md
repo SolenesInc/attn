@@ -1,0 +1,1 @@
+Stage 3 (`03-R2`): enforce explicit `SessionFSM` lifecycle transitions, fix remote and recoverable chat liveness in `sessionRuntimeLive`/`claimHolds`, and close remaining `checkoutCoordinator` gaps (shared `(mainRepo, branch)` conflict enforcement across distinct paths, automation worktree creation lease, and exclusive-lease enforcement on git worktree/branch mutations).
