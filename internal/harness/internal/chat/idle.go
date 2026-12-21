@@ -89,7 +89,7 @@ func (c *Chat) readIdleFacts(ctx context.Context) (idleRead, error) {
 	hasAgent := c.agent != nil
 	mapperIdle := c.idle
 	c.mu.Unlock()
-	if closing {
+	if closing || (hasAgent && !mapperIdle) {
 		return idleRead{}, nil
 	}
 	head, err := c.log.Head(ctx)
@@ -128,7 +128,7 @@ func (c *Chat) readIdleFacts(ctx context.Context) (idleRead, error) {
 			currentModel = mapper.ResolveModel(head.AgentConfig, model.ID)
 		}
 	}
-	idle := !open && len(stored) == 0 && len(held) == 0 && (!hasAgent || mapperIdle) && !harnessChanged
+	idle := !open && len(stored) == 0 && len(held) == 0 && !harnessChanged
 	return idleRead{
 		facts: idleFacts{
 			End:       end,

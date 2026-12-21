@@ -425,7 +425,11 @@ func (c *Conn) step(ctx context.Context, lines []JournalLine, hostGone bool) (bo
 	}
 	if step.idle != nil && c.chat != nil {
 		c.chat.rest(c.agent, *step.idle)
-		c.chat.syncCompactTimer(ctx)
+		if *step.idle {
+			c.chat.syncCompactTimer(ctx)
+		} else {
+			c.chat.disarmCompactTimer()
+		}
 	}
 	if step.compacting != nil && !*step.compacting && c.chat != nil {
 		c.chat.compaction(false)
