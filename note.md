@@ -1,0 +1,1 @@
+Unify all daemon runtime consumers (WebSocket broadcasts, phone pushes, Home Gateway, attention facts/delegates, and state explain) onto the single canonical committed monitor snapshot—fixing torn reads and empty OpenTool.Reason—and decide inbox steer/interrupt against live monitor authority without prematurely dropping peer turns.
