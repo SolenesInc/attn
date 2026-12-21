@@ -89,7 +89,7 @@ func (d *Daemon) sendTaskRetryWSResult(client *wsClient, requestID, taskID strin
 
 func (d *Daemon) projectTasksChanged() {
 	d.projectSnapshot(snapshotTasks, func() {
-		d.broadcastMessage(protocol.TasksChangedMessage{
+		d.wsHub.PublishGlobal(protocol.TasksChangedMessage{
 			Event: protocol.EventTasksChanged,
 		})
 	})

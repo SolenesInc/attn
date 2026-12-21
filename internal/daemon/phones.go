@@ -245,15 +245,8 @@ func (d *Daemon) projectPhones() {
 		return
 	}
 	d.projectSnapshot(snapshotPhones, func() {
-		snapshots := map[string]protocol.PhonesUpdatedMessage{}
-		d.wsHub.ForEachClient(func(client *wsClient) {
-			profileID := client.selectedProfile()
-			snapshot, ok := snapshots[profileID]
-			if !ok {
-				snapshot = d.phonesSnapshot(profileID)
-				snapshots[profileID] = snapshot
-			}
-			d.sendToClient(client, snapshot)
+		d.wsHub.PublishPerProfile(func(profileID string) (any, bool) {
+			return d.phonesSnapshot(profileID), true
 		})
 	})
 }

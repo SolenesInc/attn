@@ -354,13 +354,10 @@ func (d *Daemon) requireChatInProfile(selected string, id protocol.SessionID) er
 	return nil
 }
 
-func (d *Daemon) requireTerminalInProfile(selected string, id protocol.TerminalID) error {
+func (d *Daemon) terminalSessionOwner(id protocol.TerminalID) protocol.SessionID {
 	id = protocol.TrimID(id)
 	if id == "" {
-		return nil
-	}
-	if d.isMoveCheckTerminal(harness.TerminalID(id)) {
-		return nil
+		return ""
 	}
 	sessionID := d.terminals().owner(harness.TerminalID(id))
 	if sessionID == "" {
@@ -369,7 +366,18 @@ func (d *Daemon) requireTerminalInProfile(selected string, id protocol.TerminalI
 	if sessionID == "" {
 		sessionID = protocol.SessionID(id)
 	}
-	return d.requireSessionInProfile(selected, sessionID)
+	return sessionID
+}
+
+func (d *Daemon) requireTerminalInProfile(selected string, id protocol.TerminalID) error {
+	id = protocol.TrimID(id)
+	if id == "" {
+		return nil
+	}
+	if d.isMoveCheckTerminal(harness.TerminalID(id)) {
+		return nil
+	}
+	return d.requireSessionInProfile(selected, d.terminalSessionOwner(id))
 }
 
 func (d *Daemon) requireDesktopInProfile(selected, desktopID string) error {

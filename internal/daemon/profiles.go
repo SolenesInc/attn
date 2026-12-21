@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -37,15 +38,33 @@ func (o profileActionOutcome) withPaneID(paneID string) profileActionOutcome {
 	return o
 }
 
+func (d *Daemon) daemonContext() context.Context {
+	if d != nil {
+		return d.life.Context()
+	}
+	return context.Background()
+}
+
 func (d *Daemon) selectProfile(client *wsClient, profileID string) {
 	client.identityMu.Lock()
 	left := client.selectedProfileID != profileID
+	var prevCancel context.CancelFunc
+	if left || client.profileCtx == nil {
+		prevCancel = client.profileCancel
+		client.profileCtx, client.profileCancel = context.WithCancel(d.daemonContext())
+	}
 	client.selectedProfileID = profileID
 	client.identityMu.Unlock()
+	if prevCancel != nil {
+		prevCancel()
+	}
 	d.endCouriersOutside(client, profileID)
 	if left {
+		d.detachProfileSessions(client)
 		d.endPhonePairingCodesHeldBy(client)
 		d.dropBlockDocsOutside(client, profileID)
+		d.dropFsWatchClient(client)
+		d.dropLiveDocClient(client)
 		client.arrangementMu.Lock()
 		client.asksView = nil
 		client.arrangementMu.Unlock()
@@ -56,6 +75,25 @@ func (c *wsClient) selectedProfile() string {
 	c.identityMu.RLock()
 	defer c.identityMu.RUnlock()
 	return c.selectedProfileID
+}
+
+func (c *wsClient) profileContext() (context.Context, string) {
+	c.identityMu.RLock()
+	defer c.identityMu.RUnlock()
+	if c.profileCtx == nil {
+		return context.Background(), c.selectedProfileID
+	}
+	return c.profileCtx, c.selectedProfileID
+}
+
+func (c *wsClient) cancelProfileContext() {
+	c.identityMu.Lock()
+	cancel := c.profileCancel
+	c.profileCancel = nil
+	c.identityMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 }
 
 func protocolProfile(profile profiles.Profile) protocol.Profile {
@@ -863,7 +901,7 @@ func (d *Daemon) projectProfilesChanged() {
 			d.logf("profiles snapshot: %v", err)
 			return
 		}
-		d.wsHub.BroadcastValue(protocol.ProfilesChangedMessage{Event: protocol.EventProfilesChanged, Profiles: live})
+		d.wsHub.PublishGlobal(protocol.ProfilesChangedMessage{Event: protocol.EventProfilesChanged, Profiles: live})
 	})
 }
 
@@ -895,6 +933,24 @@ type clientProfileSnapshot struct {
 
 func clientProfileSnapshots() []clientProfileSnapshot {
 	return []clientProfileSnapshot{
+		{
+			name: "sessions",
+			send: func(d *Daemon, client *wsClient, profileID string) {
+				d.sendToClient(client, &protocol.WebSocketEvent{
+					Event:    protocol.EventSessionsUpdated,
+					Sessions: d.sessionsForProfile(profileID, client.machineLink || d.enrollmentStatus().IsOutpost()),
+				})
+			},
+		},
+		{
+			name: "crew",
+			send: func(d *Daemon, client *wsClient, profileID string) {
+				d.sendToClient(client, &protocol.CrewUpdatedMessage{
+					Event:   protocol.EventCrewUpdated,
+					Members: d.crewForProfile(profileID),
+				})
+			},
+		},
 		{
 			name: "settings",
 			send: func(d *Daemon, client *wsClient, profileID string) {

@@ -234,6 +234,40 @@ func (d *Daemon) detachAllSessions(client *wsClient) {
 	}
 }
 
+func (d *Daemon) detachProfileSessions(client *wsClient) {
+	if client.machineLink || d.enrollmentStatus().IsOutpost() {
+		return
+	}
+	client.attachMu.Lock()
+	var detachedIDs []protocol.TerminalID
+	var streams []ptybackend.Stream
+	for terminalID, stream := range client.attachedStreams {
+		if d.isMoveCheckTerminal(harness.TerminalID(terminalID)) {
+			continue
+		}
+		detachedIDs = append(detachedIDs, terminalID)
+		streams = append(streams, stream)
+		delete(client.attachedStreams, terminalID)
+	}
+	client.attachMu.Unlock()
+	for _, stream := range streams {
+		_ = stream.Close()
+	}
+	for _, terminalID := range detachedIDs {
+		if next, handedOn := d.ptySizes.release(client, terminalID); handedOn {
+			d.applyPtySize(next.owner, terminalID)
+		}
+	}
+}
+
+func (d *Daemon) clientTerminalContext(client *wsClient, terminal protocol.TerminalID) context.Context {
+	if client.machineLink || d.enrollmentStatus().IsOutpost() || d.isMoveCheckTerminal(harness.TerminalID(terminal)) {
+		return d.daemonContext()
+	}
+	ctx, _ := client.profileContext()
+	return ctx
+}
+
 func (d *Daemon) releasePtySizes(client terminalClient) {
 	for _, next := range d.ptySizes.releaseAll(client) {
 		d.applyPtySize(next.owner, next.terminal)
@@ -495,24 +529,33 @@ func (d *Daemon) reviveRecoverableAgents(host string) {
 	}
 }
 
-func (d *Daemon) handleAttachSession(client *wsClient, msg *protocol.AttachSessionMessage) {
+func (d *Daemon) handleAttachSession(client *wsClient, msg *protocol.AttachSessionMessage, attachCtx context.Context) {
+	if attachCtx.Err() != nil {
+		return
+	}
 	subID := wsSubscriberID(client, msg.ID)
 	policy := protocol.Deref(msg.AttachPolicy)
 	attachOptions := ptybackend.AttachOptions{OmitReplay: !shouldIncludeAttachReplay(policy)}
 
 	terminal := msg.ID
-	info, stream, err := d.router().Attach(context.Background(), terminal, subID, attachOptions)
+	info, stream, err := d.router().Attach(attachCtx, terminal, subID, attachOptions)
 	revived := false
-	if err != nil && errors.Is(err, pty.ErrSessionNotFound) && protocol.Deref(msg.AttachPolicy) == protocol.AttachPolicyRevive {
+	if err != nil && attachCtx.Err() == nil && errors.Is(err, pty.ErrSessionNotFound) && protocol.Deref(msg.AttachPolicy) == protocol.AttachPolicyRevive {
 		attachErr := err
 		if reviveErr := d.reviveSessionForAttach(msg); reviveErr != nil {
 			err = errors.Join(attachErr, reviveErr)
-		} else {
-			info, stream, err = d.router().Attach(context.Background(), terminal, subID, attachOptions)
+		} else if attachCtx.Err() == nil {
+			info, stream, err = d.router().Attach(attachCtx, terminal, subID, attachOptions)
 			if err == nil {
 				revived = true
 			}
 		}
+	}
+	if attachCtx.Err() != nil {
+		if stream != nil {
+			_ = stream.Close()
+		}
+		return
 	}
 	if errors.Is(err, pty.ErrSessionNotFound) && policy != protocol.AttachPolicyRevive {
 		if sessionID, shown := d.shownIn(terminal); shown {
@@ -555,6 +598,11 @@ func (d *Daemon) handleAttachSession(client *wsClient, msg *protocol.AttachSessi
 	)
 
 	client.attachMu.Lock()
+	if attachCtx.Err() != nil {
+		client.attachMu.Unlock()
+		_ = stream.Close()
+		return
+	}
 	previous := client.attachedStreams[msg.ID]
 	client.attachedStreams[msg.ID] = stream
 	client.attachMu.Unlock()
@@ -586,7 +634,7 @@ func (d *Daemon) handleAttachSession(client *wsClient, msg *protocol.AttachSessi
 		}
 	}
 	d.sendToClient(client, result)
-	if !d.life.Go("forwardPTYStreamEvents", func() { d.forwardPTYStreamEvents(client, msg.ID, stream) }) {
+	if !d.life.Go("forwardPTYStreamEvents", func() { d.forwardPTYStreamEvents(client, msg.ID, stream, attachCtx) }) {
 		d.detachSession(client, msg.ID)
 	}
 }
@@ -659,7 +707,7 @@ func encodePtyOutputMessage(client *wsClient, terminalID protocol.TerminalID, ev
 	return outboundMessage{kind: messageKindText, payload: payload}, nil
 }
 
-func (d *Daemon) forwardPTYStreamEvents(client *wsClient, terminalID protocol.TerminalID, stream ptybackend.Stream) {
+func (d *Daemon) forwardPTYStreamEvents(client *wsClient, terminalID protocol.TerminalID, stream ptybackend.Stream, profileCtx context.Context) {
 	d.logf("pty stream forward start: id=%s", terminalID)
 	defer func() {
 		client.attachMu.Lock()
@@ -671,7 +719,25 @@ func (d *Daemon) forwardPTYStreamEvents(client *wsClient, terminalID protocol.Te
 		d.logf("pty stream forward stop: id=%s", terminalID)
 	}()
 
-	for event := range stream.Events() {
+	events := stream.Events()
+	for {
+		var (
+			event ptybackend.OutputEvent
+			ok    bool
+		)
+		select {
+		case <-profileCtx.Done():
+			_ = stream.Close()
+			return
+		case event, ok = <-events:
+			if !ok {
+				goto ended
+			}
+		}
+		if profileCtx.Err() != nil {
+			_ = stream.Close()
+			return
+		}
 		acknowledge := func() {
 			if acknowledged, ok := stream.(interface{ Acknowledge() }); ok {
 				acknowledged.Acknowledge()
@@ -762,6 +828,10 @@ func (d *Daemon) forwardPTYStreamEvents(client *wsClient, terminalID protocol.Te
 		acknowledge()
 	}
 
+ended:
+	if profileCtx.Err() != nil {
+		return
+	}
 	d.logf("pty stream events closed: id=%s", terminalID)
 	d.resyncEndedStream(client, terminalID, stream)
 }
@@ -879,7 +949,8 @@ func (d *Daemon) projectSessionPTYResized(ev bus.Event) {
 		event.Xpixel = protocol.Ptr(geometry.XPixel)
 		event.Ypixel = protocol.Ptr(geometry.YPixel)
 	}
-	d.wsHub.Broadcast(event)
+	sessionID := d.terminalSessionOwner(protocol.TerminalID(ev.Subject))
+	d.projectSessionMessage(d.sessionProfileOwner(sessionID), sessionID, event)
 }
 
 func (d *Daemon) handlePtyResize(client *wsClient, msg *protocol.PtyResizeMessage) {

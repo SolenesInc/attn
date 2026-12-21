@@ -321,15 +321,8 @@ func (d *Daemon) botsSnapshot(profile string) protocol.BotsUpdatedMessage {
 }
 
 func (d *Daemon) projectBots() {
-	sent := map[string]protocol.BotsUpdatedMessage{}
-	d.wsHub.ForEachClient(func(client *wsClient) {
-		profile := client.selectedProfile()
-		msg, read := sent[profile]
-		if !read {
-			msg = d.botsSnapshot(profile)
-			sent[profile] = msg
-		}
-		d.sendToClient(client, msg)
+	d.wsHub.PublishPerProfile(func(profileID string) (any, bool) {
+		return d.botsSnapshot(profileID), true
 	})
 }
 

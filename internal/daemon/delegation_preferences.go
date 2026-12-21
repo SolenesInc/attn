@@ -143,7 +143,7 @@ func (d *Daemon) projectDelegationPreferencesChanged() {
 			d.logf("delegation preferences snapshot: %v", err)
 			return
 		}
-		d.broadcastMessage(protocol.DelegationPreferencesChangedMessage{Event: protocol.EventDelegationPreferencesChanged, Revision: cfg.Revision})
+		d.wsHub.PublishGlobal(protocol.DelegationPreferencesChangedMessage{Event: protocol.EventDelegationPreferencesChanged, Revision: cfg.Revision})
 	})
 }
 

@@ -88,7 +88,7 @@ func (d *Daemon) projectGitOperation(ev bus.Event) {
 	if ev.Name == FactGitOperationFinished {
 		event = protocol.EventGitOperationFinished
 	}
-	d.wsHub.Broadcast(&protocol.WebSocketEvent{
+	d.wsHub.PublishGlobal(&protocol.WebSocketEvent{
 		Event:     event,
 		Operation: &operation,
 	})

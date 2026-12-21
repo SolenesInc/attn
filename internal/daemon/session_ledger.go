@@ -270,7 +270,7 @@ func projectSessionClosed(d *Daemon, event bus.Event) {
 	if !ok {
 		return
 	}
-	d.wsHub.Broadcast(&protocol.WebSocketEvent{
+	d.wsHub.PublishToProfile(entry.ProfileID, &protocol.WebSocketEvent{
 		Event:              protocol.EventSessionClosed,
 		SessionLedgerEntry: &entry,
 	})

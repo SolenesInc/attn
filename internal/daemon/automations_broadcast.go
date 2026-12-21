@@ -22,14 +22,24 @@ func (d *Daemon) broadcastAutomationsChanged(definitionIDs ...int) {
 }
 
 func (d *Daemon) projectAutomationsChanged(definitionIDs ...int) {
-	if d == nil || len(definitionIDs) == 0 {
+	if d == nil || d.wsHub == nil || len(definitionIDs) == 0 {
 		return
 	}
-	msg := &protocol.AutomationsChangedMessage{
-		Event:         protocol.EventAutomationsChanged,
-		DefinitionIds: definitionIDs,
+	byProfile := map[string][]int{}
+	for _, id := range definitionIDs {
+		if id == 0 {
+			continue
+		}
+		def, err := d.store.GetAutomationDefinitionIncludingDeleted(id)
+		if err != nil || def == nil || def.ProfileID == "" {
+			continue
+		}
+		byProfile[def.ProfileID] = append(byProfile[def.ProfileID], id)
 	}
-	if d.wsHub != nil {
-		d.wsHub.BroadcastValue(msg)
+	for profileID, ids := range byProfile {
+		d.wsHub.PublishToProfile(profileID, &protocol.AutomationsChangedMessage{
+			Event:         protocol.EventAutomationsChanged,
+			DefinitionIds: ids,
+		})
 	}
 }

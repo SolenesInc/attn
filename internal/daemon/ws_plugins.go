@@ -348,7 +348,7 @@ func (d *Daemon) handleSetPluginEnabledWS(client *wsClient, msg *protocol.SetPlu
 
 func (d *Daemon) projectPluginsUpdated() {
 	d.projectSnapshot(snapshotPlugins, func() {
-		d.wsHub.BroadcastValue(d.pluginsUpdatedMessage())
+		d.wsHub.PublishGlobal(d.pluginsUpdatedMessage())
 	})
 }
 

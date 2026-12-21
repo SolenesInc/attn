@@ -1947,11 +1947,25 @@ type ptyExit struct {
 	Signal   string `json:"signal,omitempty"`
 }
 
+func (d *Daemon) projectSessionMessage(profileID string, sessionID protocol.SessionID, message any) {
+	if d.wsHub == nil {
+		return
+	}
+	if d.enrollmentStatus().IsOutpost() || d.isMoveCheckSession(sessionID) {
+		d.wsHub.PublishToMatching(func(*wsClient) bool { return true }, message)
+		return
+	}
+	d.wsHub.PublishToMatching(func(client *wsClient) bool {
+		return client.machineLink || (profileID != "" && client.selectedProfile() == profileID)
+	}, message)
+}
+
 func (d *Daemon) projectSessionPTYExited(ev bus.Event) {
 	exit, ok := decodeFact[ptyExit](d, ev)
 	if !ok {
 		return
 	}
+	sessionID := protocol.SessionID(ev.Subject)
 	terminal := exit.Terminal
 	if terminal == "" {
 		terminal = ev.Subject
@@ -1959,13 +1973,13 @@ func (d *Daemon) projectSessionPTYExited(ev bus.Event) {
 	event := &protocol.WebSocketEvent{
 		Event:     protocol.EventSessionExited,
 		ID:        protocol.Ptr(terminal),
-		SessionID: protocol.Ptr(protocol.SessionID(ev.Subject)),
+		SessionID: protocol.Ptr(sessionID),
 		ExitCode:  protocol.Ptr(exit.ExitCode),
 	}
 	if exit.Signal != "" {
 		event.Signal = protocol.Ptr(exit.Signal)
 	}
-	d.wsHub.Broadcast(event)
+	d.projectSessionMessage(d.sessionProfileOwner(sessionID), sessionID, event)
 }
 
 func (d *Daemon) removePTYSession(terminal harness.TerminalID) error {
@@ -2792,7 +2806,7 @@ func (d *Daemon) broadcastGitHubHosts(before []string) {
 
 func (d *Daemon) projectGitHubHostsUpdated() {
 	d.projectSnapshot(snapshotGHHosts, func() {
-		d.wsHub.BroadcastValue(d.gitHubHostsUpdatedMessage())
+		d.wsHub.PublishGlobal(d.gitHubHostsUpdatedMessage())
 	})
 }
 
@@ -3261,7 +3275,7 @@ func (d *Daemon) projectSessionEvent(event string, sessionID protocol.SessionID)
 	if decorated == nil {
 		return
 	}
-	d.wsHub.Broadcast(&protocol.WebSocketEvent{
+	d.projectSessionMessage(decorated.ProfileID, decorated.ID, &protocol.WebSocketEvent{
 		Event:   event,
 		Session: decorated,
 	})
@@ -3272,7 +3286,7 @@ func (d *Daemon) projectSessionUnregistered(ev bus.Event) {
 	if !ok || session == nil {
 		return
 	}
-	d.wsHub.Broadcast(&protocol.WebSocketEvent{
+	d.projectSessionMessage(session.ProfileID, session.ID, &protocol.WebSocketEvent{
 		Event:   protocol.EventSessionUnregistered,
 		Session: session,
 	})
@@ -3607,7 +3621,7 @@ func (d *Daemon) projectSessionStateChanged(sessionID protocol.SessionID) {
 	if decorated == nil {
 		return
 	}
-	d.wsHub.Broadcast(&protocol.WebSocketEvent{
+	d.projectSessionMessage(decorated.ProfileID, decorated.ID, &protocol.WebSocketEvent{
 		Event:   protocol.EventSessionStateChanged,
 		Session: decorated,
 	})
@@ -3628,7 +3642,7 @@ func (d *Daemon) projectRateLimited(ev bus.Event) {
 	if !ok {
 		return
 	}
-	d.wsHub.Broadcast(&protocol.WebSocketEvent{
+	d.wsHub.PublishGlobal(&protocol.WebSocketEvent{
 		Event:             protocol.EventRateLimited,
 		RateLimitResource: protocol.Ptr(ev.Subject),
 		RateLimitResetAt:  protocol.Ptr(window.ResetAt),
@@ -4303,12 +4317,22 @@ func (d *Daemon) publishSessionsReconciled(report workerReconcileReport) {
 
 func (d *Daemon) projectSessionsUpdated() {
 	d.projectSnapshot(snapshotSessions, func() {
-		if d.store == nil {
+		if d.store == nil || d.wsHub == nil {
 			return
 		}
-		d.wsHub.Broadcast(&protocol.WebSocketEvent{
-			Event:    protocol.EventSessionsUpdated,
-			Sessions: d.sessionsForBroadcast(d.store.List("")),
+		all := d.sessionsForBroadcast(d.store.List(""))
+		outpost := d.enrollmentStatus().IsOutpost()
+		const machineScope = "\x00machine"
+		d.wsHub.PublishPerScope(func(client *wsClient) string {
+			if outpost || client.machineLink {
+				return machineScope
+			}
+			return client.selectedProfile()
+		}, func(scope string) (any, bool) {
+			return &protocol.WebSocketEvent{
+				Event:    protocol.EventSessionsUpdated,
+				Sessions: d.filterSessionsForProfile(all, scope, scope == machineScope),
+			}, true
 		})
 	})
 }

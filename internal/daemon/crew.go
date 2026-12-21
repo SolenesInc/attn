@@ -609,14 +609,34 @@ func (d *Daemon) crewForBroadcast() []protocol.CrewMember {
 	return out
 }
 
+func (d *Daemon) crewForProfile(profileID string) []protocol.CrewMember {
+	return filterCrewForProfile(d.crewForBroadcast(), profileID)
+}
+
+func filterCrewForProfile(all []protocol.CrewMember, profileID string) []protocol.CrewMember {
+	if profileID == "" {
+		return []protocol.CrewMember{}
+	}
+	out := make([]protocol.CrewMember, 0, len(all))
+	for _, member := range all {
+		if member.ProfileID == profileID {
+			out = append(out, member)
+		}
+	}
+	return out
+}
+
 func (d *Daemon) projectCrewRoster() {
-	if d.store == nil {
+	if d.store == nil || d.wsHub == nil {
 		return
 	}
 	d.projectSnapshot(snapshotCrew, func() {
-		d.broadcastMessage(&protocol.CrewUpdatedMessage{
-			Event:   protocol.EventCrewUpdated,
-			Members: d.crewForBroadcast(),
+		all := d.crewForBroadcast()
+		d.wsHub.PublishPerProfile(func(profileID string) (any, bool) {
+			return &protocol.CrewUpdatedMessage{
+				Event:   protocol.EventCrewUpdated,
+				Members: filterCrewForProfile(all, profileID),
+			}, true
 		})
 	})
 }

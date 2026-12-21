@@ -107,7 +107,7 @@ func (d *Daemon) projectUpdateRun() {
 	if run == nil {
 		return
 	}
-	d.wsHub.BroadcastValue(protocol.UpdateChangedMessage{Event: protocol.EventUpdateChanged, Run: *run})
+	d.wsHub.PublishGlobal(protocol.UpdateChangedMessage{Event: protocol.EventUpdateChanged, Run: *run})
 }
 
 func (d *Daemon) updatePlan() (selfupdate.Plan, error) {

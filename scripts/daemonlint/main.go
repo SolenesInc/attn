@@ -18,13 +18,34 @@ var allowedStdio = map[string]string{
 }
 
 var broadcastHubMethods = map[string]bool{
-	"Broadcast":                        true,
-	"BroadcastValue":                   true,
+	"PublishGlobal":                    true,
+	"PublishToProfile":                 true,
+	"PublishToMatching":                true,
+	"PublishPerProfile":                true,
+	"PublishPerScope":                  true,
 	"SendArrangementToMatchingClients": true,
 }
 
+var allowedGlobalBroadcasts = map[string]string{
+	"internal/daemon/daemon.go (*Daemon).projectGitHubHostsUpdated":                           "GitHub hosts are home-wide",
+	"internal/daemon/daemon.go (*Daemon).projectRateLimited":                                  "GitHub rate limits are home-wide",
+	"internal/daemon/delegation_preferences.go (*Daemon).projectDelegationPreferencesChanged": "delegation preferences are home-wide",
+	"internal/daemon/git_operation.go (*Daemon).projectGitOperation":                          "git operations are repository-wide on the machine",
+	"internal/daemon/harness_catalog.go (*Daemon).projectHarnessCatalog":                      "installed harnesses are machine-wide",
+	"internal/daemon/profiles.go (*Daemon).projectProfilesChanged":                            "the profile switcher lists every live profile",
+	"internal/daemon/update_run.go (*Daemon).projectUpdateRun":                                "self-update runs are machine/home-wide",
+	"internal/daemon/worktree_surface.go (*Daemon).projectWorktreeStateChanged":               "git worktrees on disk are visible across profiles without profile-owned recovery",
+	"internal/daemon/worktree_surface.go (*Daemon).projectWorktreeSwept":                      "worktree sweep entries are repository-wide on disk",
+	"internal/daemon/ws_outposts.go (*Daemon).projectOutpostsUpdated":                         "enrolled outposts are home-wide",
+	"internal/daemon/ws_plugins.go (*Daemon).projectPluginsUpdated":                           "installed plugins are machine-wide",
+	"internal/daemon/ws_pr.go (*Daemon).projectAuthorStatesUpdated":                           "GitHub author mute states are home-wide",
+	"internal/daemon/ws_pr.go (*Daemon).projectPRsUpdated":                                    "GitHub PRs are home-wide",
+	"internal/daemon/ws_pr.go (*Daemon).projectRepoStatesUpdated":                             "GitHub repo states are home-wide",
+	"internal/daemon/ws_tasks.go (*Daemon).projectTasksChanged":                               "the daemon background job queue is home-wide",
+}
+
 func main() {
-	violations, err := daemonViolations()
+	violations, err := daemonViolations(daemonDir)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -35,17 +56,18 @@ func main() {
 	}
 }
 
-func daemonViolations() ([]string, error) {
-	paths, err := filepath.Glob(filepath.Join(daemonDir, "*.go"))
+func daemonViolations(dir string) ([]string, error) {
+	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
 	if err != nil {
 		return nil, err
 	}
 	if len(paths) == 0 {
-		return nil, fmt.Errorf("no Go files in %s; run from the repository root", daemonDir)
+		return nil, fmt.Errorf("no Go files in %s; run from the repository root", dir)
 	}
 	fset := token.NewFileSet()
 	var violations []string
 	usedStdio := map[string]bool{}
+	usedGlobal := map[string]bool{}
 	for _, path := range paths {
 		if strings.HasSuffix(path, "_test.go") {
 			continue
@@ -63,7 +85,7 @@ func daemonViolations() ([]string, error) {
 			name := funcDeclName(fn)
 			bareName := fn.Name.Name
 			key := slashPath + " " + name
-			inProjection := strings.HasPrefix(bareName, "project") || bareName == "buildWireProjections" || bareName == "broadcastMessage"
+			inProjection := strings.HasPrefix(bareName, "project") || bareName == "buildWireProjections"
 			ast.Inspect(fn.Body, func(node ast.Node) bool {
 				switch node := node.(type) {
 				case *ast.SelectorExpr:
@@ -89,14 +111,28 @@ func daemonViolations() ([]string, error) {
 					if !inProjection && isWireBroadcastCall(sel) {
 						violations = append(violations, fmt.Sprintf("%s in %s: broadcasts wire traffic outside a project* function; publish a bus fact and broadcast from a projection", fset.Position(node.Pos()), name))
 					}
+					if isGlobalBroadcastCall(sel) {
+						if allowedGlobalBroadcasts[key] != "" {
+							usedGlobal[key] = true
+						} else {
+							violations = append(violations, fmt.Sprintf("%s in %s: uses wsHub.PublishGlobal without an explicit home/machine-global allowance; use PublishToProfile or PublishPerProfile for profile-owned data", fset.Position(node.Pos()), name))
+						}
+					}
 				}
 				return true
 			})
 		}
 	}
-	for key := range allowedStdio {
-		if !usedStdio[key] {
-			violations = append(violations, key+": stdio allowance matches nothing; remove it")
+	if dir == daemonDir {
+		for key := range allowedStdio {
+			if !usedStdio[key] {
+				violations = append(violations, key+": stdio allowance matches nothing; remove it")
+			}
+		}
+		for key := range allowedGlobalBroadcasts {
+			if !usedGlobal[key] {
+				violations = append(violations, key+": global broadcast allowance matches nothing; remove it")
+			}
 		}
 	}
 	sort.Strings(violations)
@@ -118,10 +154,15 @@ func isStdioLogCall(sel *ast.SelectorExpr) bool {
 }
 
 func isWireBroadcastCall(sel *ast.SelectorExpr) bool {
-	if sel.Sel.Name == "broadcastMessage" {
-		return true
-	}
 	if !broadcastHubMethods[sel.Sel.Name] {
+		return false
+	}
+	owner, ok := sel.X.(*ast.SelectorExpr)
+	return ok && owner.Sel.Name == "wsHub"
+}
+
+func isGlobalBroadcastCall(sel *ast.SelectorExpr) bool {
+	if sel.Sel.Name != "PublishGlobal" {
 		return false
 	}
 	owner, ok := sel.X.(*ast.SelectorExpr)

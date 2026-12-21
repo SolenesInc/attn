@@ -225,9 +225,7 @@ func buildWireProjections() []projection {
 		{
 			filter: bus.Filter{FactSessionAssistantWindowChanged},
 			apply: func(d *Daemon, ev bus.Event) {
-				d.wsHub.BroadcastValue(&protocol.SessionMessagesChangedMessage{
-					Event: protocol.EventSessionMessagesChanged, SessionID: protocol.SessionID(ev.Subject),
-				})
+				d.projectSessionMessagesChanged(protocol.SessionID(ev.Subject))
 			},
 		},
 		{
@@ -244,15 +242,7 @@ func buildWireProjections() []projection {
 		{
 			filter: bus.Filter{FactSessionRespawned},
 			apply: func(d *Daemon, ev bus.Event) {
-				respawn, _ := decodeFact[ptyRespawn](d, ev)
-				terminal := respawn.Terminal
-				if terminal == "" {
-					terminal = ev.Subject
-				}
-				d.wsHub.Broadcast(&protocol.WebSocketEvent{
-					Event: protocol.EventRuntimeRespawned,
-					ID:    protocol.Ptr(terminal),
-				})
+				d.projectSessionRespawned(ev)
 				d.projectGardenSeeds()
 			},
 		},
@@ -283,10 +273,8 @@ func buildWireProjections() []projection {
 		},
 		{
 			filter: bus.Filter{factConversationKeptChanged},
-			apply: func(d *Daemon, _ bus.Event) {
-				d.projectSnapshot(protocol.EventKeptConversationsChanged, func() {
-					d.wsHub.Broadcast(&protocol.WebSocketEvent{Event: protocol.EventKeptConversationsChanged})
-				})
+			apply: func(d *Daemon, ev bus.Event) {
+				d.projectKeptConversationsChanged(ev)
 			},
 		},
 		{
@@ -701,6 +689,50 @@ func wireEqual(a, b any) bool {
 		return false
 	}
 	return bytes.Equal(rawA, rawB)
+}
+
+func (d *Daemon) projectSessionMessagesChanged(sessionID protocol.SessionID) {
+	if d.wsHub == nil {
+		return
+	}
+	d.wsHub.PublishToProfile(d.sessionProfileOwner(sessionID), &protocol.SessionMessagesChangedMessage{
+		Event:     protocol.EventSessionMessagesChanged,
+		SessionID: sessionID,
+	})
+}
+
+func (d *Daemon) projectSessionRespawned(ev bus.Event) {
+	respawn, _ := decodeFact[ptyRespawn](d, ev)
+	terminal := respawn.Terminal
+	if terminal == "" {
+		terminal = ev.Subject
+	}
+	sessionID := protocol.SessionID(ev.Subject)
+	d.projectSessionMessage(d.sessionProfileOwner(sessionID), sessionID, &protocol.WebSocketEvent{
+		Event: protocol.EventRuntimeRespawned,
+		ID:    protocol.Ptr(terminal),
+	})
+}
+
+func (d *Daemon) projectKeptConversationsChanged(ev bus.Event) {
+	if d.store == nil || d.wsHub == nil {
+		return
+	}
+	sessions, err := d.store.ConversationSessions(ev.Subject)
+	if err != nil {
+		return
+	}
+	seen := map[string]bool{}
+	for _, s := range sessions {
+		if s.ProfileID == "" || seen[s.ProfileID] {
+			continue
+		}
+		seen[s.ProfileID] = true
+		profileID := s.ProfileID
+		d.projectSnapshot(protocol.EventKeptConversationsChanged+":"+profileID, func() {
+			d.wsHub.PublishToProfile(profileID, &protocol.WebSocketEvent{Event: protocol.EventKeptConversationsChanged})
+		})
+	}
 }
 
 func (d *Daemon) BusStatus() (bus.Status, error) {

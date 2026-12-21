@@ -20,9 +20,9 @@ type heldCourier struct {
 	session protocol.SessionID
 }
 
-func (d *Daemon) chatProfile(client *wsClient, id protocol.SessionID) (string, error) {
+func (d *Daemon) chatProfileFor(profile string, id protocol.SessionID) (string, error) {
 	session := d.store.Get(id)
-	if session == nil || session.ProfileID != client.selectedProfile() {
+	if session == nil || session.ProfileID != profile {
 		return "", harness.NoChat(id)
 	}
 	return session.ProfileID, nil
@@ -47,17 +47,18 @@ func (d *Daemon) handleChatWatch(client *wsClient, msg *protocol.ChatWatchMessag
 		d.sendToClient(client, protocol.CourierEndedEvent{Event: protocol.EventCourierEnded, Courier: msg.Courier, Reason: fmt.Sprintf("a courier id is at most %d bytes", protocol.MaxFrameID)})
 		return
 	}
-	profile, err := d.chatProfile(client, msg.SessionID)
+	profileCtx, selected := client.profileContext()
+	profile, err := d.chatProfileFor(selected, msg.SessionID)
 	if err != nil {
 		d.sendToClient(client, protocol.CourierEndedEvent{Event: protocol.EventCourierEnded, Courier: msg.Courier, Reason: err.Error()})
 		return
 	}
-	d.offPumpInTerminalOrder(client, courierOrder(msg.Courier), func() { d.watchChat(client, msg, profile) })
+	d.offPumpInTerminalOrder(client, courierOrder(msg.Courier), func() { d.watchChat(client, msg, profileCtx, profile) })
 }
 
-func (d *Daemon) watchChat(client *wsClient, msg *protocol.ChatWatchMessage, profile string) {
+func (d *Daemon) watchChat(client *wsClient, msg *protocol.ChatWatchMessage, profileCtx context.Context, profile string) {
 	id := msg.Courier
-	inProfile := func() bool { return client.selectedProfile() == profile }
+	inProfile := func() bool { return profileCtx.Err() == nil }
 	outpost := d.sessionPlace(msg.SessionID).Outpost()
 	ended := func(reason string, away bool) {
 		event := protocol.CourierEndedEvent{Event: protocol.EventCourierEnded, Courier: id, Reason: reason}
@@ -225,15 +226,15 @@ func (d *Daemon) handleChatRowsWS(client *wsClient, msg *protocol.ChatRowsMessag
 		failed(fmt.Errorf("a chat_rows request id is at most %d bytes", protocol.MaxFrameID))
 		return
 	}
-	profile, err := d.chatProfile(client, msg.SessionID)
-	if err != nil {
+	profileCtx, selected := client.profileContext()
+	if _, err := d.chatProfileFor(selected, msg.SessionID); err != nil {
 		failed(err)
 		return
 	}
 	d.life.Go("handleChatRowsWS", func() {
-		rows, err := Call[chatRows](d.life.Context(), d.router(), *msg)
+		rows, err := Call[chatRows](profileCtx, d.router(), *msg)
 		pausepoint.At(pausepoint.ChatRowsRead)
-		if client.selectedProfile() != profile {
+		if profileCtx.Err() != nil {
 			return
 		}
 		if err != nil {

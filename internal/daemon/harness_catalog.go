@@ -84,7 +84,7 @@ func (d *Daemon) harnessCatalogMessage() protocol.HarnessCatalogMessage {
 
 func (d *Daemon) projectHarnessCatalog() {
 	d.projectSnapshot(snapshotHarnessCatalog, func() {
-		d.wsHub.BroadcastValue(d.harnessCatalogMessage())
+		d.wsHub.PublishGlobal(d.harnessCatalogMessage())
 	})
 }
 

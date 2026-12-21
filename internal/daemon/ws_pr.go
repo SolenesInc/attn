@@ -176,7 +176,7 @@ func (d *Daemon) publishPRChanges(changes store.PRChanges) {
 
 func (d *Daemon) projectPRsUpdated() {
 	d.projectSnapshot(snapshotPRs, func() {
-		d.wsHub.Broadcast(&protocol.WebSocketEvent{
+		d.wsHub.PublishGlobal(&protocol.WebSocketEvent{
 			Event: protocol.EventPRsUpdated,
 			Prs:   protocol.PRsToValues(d.store.ListPRs("")),
 		})
@@ -185,7 +185,7 @@ func (d *Daemon) projectPRsUpdated() {
 
 func (d *Daemon) projectRepoStatesUpdated() {
 	d.projectSnapshot(snapshotRepos, func() {
-		d.wsHub.Broadcast(&protocol.WebSocketEvent{
+		d.wsHub.PublishGlobal(&protocol.WebSocketEvent{
 			Event: protocol.EventReposUpdated,
 			Repos: protocol.RepoStatesToValues(d.store.ListRepoStates()),
 		})
@@ -194,7 +194,7 @@ func (d *Daemon) projectRepoStatesUpdated() {
 
 func (d *Daemon) projectAuthorStatesUpdated() {
 	d.projectSnapshot(snapshotAuthors, func() {
-		d.wsHub.Broadcast(&protocol.WebSocketEvent{
+		d.wsHub.PublishGlobal(&protocol.WebSocketEvent{
 			Event:   protocol.EventAuthorsUpdated,
 			Authors: protocol.AuthorStatesToValues(d.store.ListAuthorStates()),
 		})

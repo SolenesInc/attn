@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -531,5 +532,216 @@ func TestProfileSwitchSendsBotsAndHomePathsSnapshots(t *testing.T) {
 	})
 	if slices.ContainsFunc(pathsHome.Paths, func(p protocol.HomePath) bool { return p.Path == missingCWD }) {
 		t.Fatalf("switching back to home leaked side home paths: %+v", pathsHome)
+	}
+}
+
+func TestProfileBroadcastsAndInitialStateStayWithinTheirProfile(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	appA := w.App()
+	homeID := appA.SelectedProfile()
+	side := createProfile(appA, "Side")
+	appB := w.AppOn(side.ID)
+
+	sessA := w.Spawn(appA, fakeagent.Claude, w.Path("home-repo"))
+	w.Launched(sessA)
+
+	markA := appA.EventCount()
+
+	sessB := w.Spawn(appB, fakeagent.Claude, w.Path("side-repo"))
+	w.Launched(sessB)
+	sessBClose := w.Spawn(appB, fakeagent.Claude, w.Path("side-close"))
+	w.Launched(sessBClose)
+
+	autoDir := w.Path("side-auto-bcast")
+	if err := os.MkdirAll(autoDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	autoYAML := "api_version: attn.dev/automations/v1alpha1\nname: Side Broadcast Job\ntrigger: {type: scheduled, schedule: {cron: '0 9 * * *', time_zone: UTC}, catch_up: latest}\nlaunch: {driver: claude}\nlocation: {type: directory, path: " + strconv.Quote(autoDir) + "}\nprompt: Check status\n"
+	applied := testworld.Request(appB, protocol.AutomationApplyMessage{
+		Cmd: protocol.CmdAutomationApply, RequestID: protocol.Ptr("apply-bcast"), DefinitionYaml: autoYAML,
+	}, protocol.EventAutomationApplyResult, func(m protocol.AutomationApplyResultMessage) bool {
+		return protocol.Deref(m.RequestID) == "apply-bcast"
+	})
+	if !applied.Success || applied.Definition == nil {
+		t.Fatalf("apply side automation: %+v", applied)
+	}
+	autoID := applied.Definition.ID
+	testworld.Await(appB, protocol.EventAutomationsChanged, func(m protocol.AutomationsChangedMessage) bool {
+		return slices.Contains(m.DefinitionIds, autoID)
+	})
+
+	crewRenamed := testworld.Request(appB, protocol.CrewRenameMessage{
+		Cmd: protocol.CmdCrewRename, RequestID: protocol.Ptr("ren-chief"), Member: "chief", Name: "SideLead",
+	}, protocol.EventCrewRenameResult, func(m protocol.CrewRenameResultMessage) bool {
+		return m.RequestID == "ren-chief"
+	})
+	if !crewRenamed.Success {
+		t.Fatalf("rename side chief: %+v", crewRenamed)
+	}
+	testworld.Await(appB, protocol.EventCrewUpdated, func(m protocol.CrewUpdatedMessage) bool {
+		return slices.ContainsFunc(m.Members, func(c protocol.CrewMember) bool { return c.Name == "SideLead" })
+	})
+
+	closePane(appB, sessionPane{session: sessBClose})
+	awaitClosed(appB, sessBClose)
+
+	freshA := w.AppOn(homeID)
+	for _, s := range freshA.Initial.Sessions {
+		if s.ProfileID != homeID {
+			t.Errorf("initial_state for home leaked session %s from profile %s", s.ID, s.ProfileID)
+		}
+	}
+	for _, m := range freshA.Initial.Crew {
+		if m.ProfileID != homeID {
+			t.Errorf("initial_state for home leaked crew %s (%s) from profile %s", m.ID, m.Name, m.ProfileID)
+		}
+	}
+
+	_ = testworld.Request(appA, protocol.GetSettingsMessage{
+		Cmd: protocol.CmdGetSettings, RequestID: protocol.Ptr("sync-a"),
+	}, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+		return protocol.Deref(m.RequestID) == "sync-a"
+	})
+
+	for _, raw := range appA.Log()[markA:] {
+		var header struct {
+			Event string `json:"event"`
+		}
+		if json.Unmarshal(raw, &header) != nil {
+			continue
+		}
+		switch header.Event {
+		case protocol.EventSessionRegistered, protocol.EventSessionStateChanged, protocol.EventSessionUnregistered:
+			var ev protocol.WebSocketEvent
+			if json.Unmarshal(raw, &ev) == nil && ev.Session != nil && ev.Session.ProfileID != homeID {
+				t.Errorf("appA received %s for foreign session %s (profile %s)", header.Event, ev.Session.ID, ev.Session.ProfileID)
+			}
+		case protocol.EventSessionClosed:
+			var ev protocol.WebSocketEvent
+			if json.Unmarshal(raw, &ev) == nil && ev.SessionLedgerEntry != nil && ev.SessionLedgerEntry.ProfileID != homeID {
+				t.Errorf("appA received session_closed for foreign session %s (profile %s)", ev.SessionLedgerEntry.ID, ev.SessionLedgerEntry.ProfileID)
+			}
+		case protocol.EventSessionsUpdated:
+			var ev protocol.WebSocketEvent
+			if json.Unmarshal(raw, &ev) == nil {
+				for _, s := range ev.Sessions {
+					if s.ProfileID != homeID {
+						t.Errorf("appA received sessions_updated with foreign session %s (profile %s)", s.ID, s.ProfileID)
+					}
+				}
+			}
+		case protocol.EventCrewUpdated:
+			var ev protocol.CrewUpdatedMessage
+			if json.Unmarshal(raw, &ev) == nil {
+				for _, m := range ev.Members {
+					if m.ProfileID != homeID {
+						t.Errorf("appA received crew_updated with foreign member %s (%s, profile %s)", m.ID, m.Name, m.ProfileID)
+					}
+				}
+			}
+		case protocol.EventAutomationsChanged:
+			var ev protocol.AutomationsChangedMessage
+			if json.Unmarshal(raw, &ev) == nil && slices.Contains(ev.DefinitionIds, autoID) {
+				t.Errorf("appA received automations_changed for Side automation %d", autoID)
+			}
+		case protocol.EventSessionExited:
+			var ev protocol.WebSocketEvent
+			if json.Unmarshal(raw, &ev) == nil && (string(protocol.Deref(ev.SessionID)) == sessB || string(protocol.Deref(ev.SessionID)) == sessBClose) {
+				t.Errorf("appA received session_exited for Side session %v", ev.SessionID)
+			}
+		}
+	}
+
+	switchMark := appA.EventCount()
+	selectProfile(appA, side.ID)
+	sessionsSnap := testworld.AwaitSince(appA, switchMark, protocol.EventSessionsUpdated, func(m protocol.SessionsUpdatedMessage) bool {
+		return slices.ContainsFunc(m.Sessions, func(s protocol.Session) bool { return string(s.ID) == sessB })
+	})
+	for _, s := range sessionsSnap.Sessions {
+		if s.ProfileID != side.ID {
+			t.Errorf("sessions_updated after switching to Side leaked session %s from profile %s", s.ID, s.ProfileID)
+		}
+	}
+	crewSnap := testworld.AwaitSince(appA, switchMark, protocol.EventCrewUpdated, func(m protocol.CrewUpdatedMessage) bool {
+		return slices.ContainsFunc(m.Members, func(c protocol.CrewMember) bool { return c.Name == "SideLead" })
+	})
+	for _, m := range crewSnap.Members {
+		if m.ProfileID != side.ID {
+			t.Errorf("crew_updated after switching to Side leaked crew %s from profile %s", m.ID, m.ProfileID)
+		}
+	}
+}
+
+func TestProfileSwitchTearsDownAttachedPTYStream(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	homeID := app.SelectedProfile()
+	side := createProfile(app, "Side")
+
+	shellID := w.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), w.Path("shell"))
+	termID := protocol.TerminalID(app.Terminal(shellID))
+	app.TypeLine(shellID, "echo before-switch-marker")
+	app.AwaitScreen(shellID, "before-switch-marker")
+
+	selectProfile(app, side.ID)
+	afterSwitch := app.EventCount()
+
+	homeObserver := w.AppOn(homeID)
+	homeObserver.TypeLine(shellID, "echo post-switch-secret-xyz")
+	homeObserver.AwaitScreen(shellID, "post-switch-secret-xyz")
+
+	_ = testworld.Request(app, protocol.GetSettingsMessage{
+		Cmd: protocol.CmdGetSettings, RequestID: protocol.Ptr("sync-after-pty"),
+	}, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+		return protocol.Deref(m.RequestID) == "sync-after-pty"
+	})
+
+	if bytes.Contains(app.Screen(shellID), []byte("post-switch-secret-xyz")) {
+		t.Fatalf("after switching to Side, client still received binary PTY output from home terminal %s", termID)
+	}
+	for _, raw := range app.Log()[afterSwitch:] {
+		var frame struct {
+			Event string `json:"event"`
+			ID    string `json:"id"`
+		}
+		if json.Unmarshal(raw, &frame) != nil {
+			continue
+		}
+		if frame.ID == string(termID) && (frame.Event == protocol.EventPtyOutput || frame.Event == protocol.EventPtyResized || frame.Event == protocol.EventPtyDesync) {
+			t.Errorf("after switching to Side, client still received %s for home terminal %s", frame.Event, termID)
+		}
+	}
+}
+
+func TestProfileSwitchDropsFsWatches(t *testing.T) {
+	w := newFsWorld(t)
+	app := pickerApp(w)
+	homeID := app.SelectedProfile()
+	side := createProfile(app, "Side")
+	otherWatcher := pickerAppOn(w, homeID)
+
+	watched := fsDir(t, "profile-watch")
+	fsMustWatch(t, app, watched)
+	fsMustWatch(t, otherWatcher, watched)
+
+	fsWriteFile(t, filepath.Join(watched, "before.txt"), []byte("before"))
+	fsAwaitChanged(app, func(m protocol.FsChangedMessage) bool {
+		return m.Root == watched && slices.Contains(m.Paths, "before.txt")
+	})
+
+	selectProfile(app, side.ID)
+	afterSwitch := app.EventCount()
+
+	fsWriteFile(t, filepath.Join(watched, "after-switch.txt"), []byte("after"))
+	fsAwaitChanged(otherWatcher, func(m protocol.FsChangedMessage) bool {
+		return m.Root == watched && slices.Contains(m.Paths, "after-switch.txt")
+	})
+
+	fsAskList(app, "", "")
+	for _, raw := range app.Log()[afterSwitch:] {
+		var changed protocol.FsChangedMessage
+		if json.Unmarshal(raw, &changed) == nil && changed.Event == protocol.EventFsChanged && changed.Root == watched {
+			t.Errorf("after switching to Side, client still received fs_changed for watched root %s: %+v", watched, changed.Paths)
+		}
 	}
 }

@@ -51,15 +51,15 @@ func (d *Daemon) answerChatCall(ctx context.Context, msg protocol.ChatApproveMes
 
 func (d *Daemon) inChatProfile(client *wsClient, session protocol.SessionID, request string, call func(context.Context) (chatAnswer, error)) {
 	result := protocol.ChatResultMessage{Event: protocol.EventChatResult, RequestID: request}
-	profile, err := d.chatProfile(client, session)
-	if err != nil {
+	profileCtx, selected := client.profileContext()
+	if _, err := d.chatProfileFor(selected, session); err != nil {
 		result.Error = protocol.Ptr(err.Error())
 		d.sendToClient(client, result)
 		return
 	}
 	d.life.Go("answerChat", func() {
-		_, err := call(d.life.Context())
-		if client.selectedProfile() != profile {
+		_, err := call(profileCtx)
+		if profileCtx.Err() != nil {
 			return
 		}
 		result.Success = err == nil

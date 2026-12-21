@@ -206,7 +206,7 @@ func (d *Daemon) projectWorktreeStateChanged(ev bus.Event) {
 	if !ok {
 		return
 	}
-	d.wsHub.Broadcast(&protocol.WebSocketEvent{
+	d.wsHub.PublishGlobal(&protocol.WebSocketEvent{
 		Event:     protocol.EventWorktreeStateChanged,
 		Worktrees: []protocol.Worktree{worktree},
 	})
@@ -217,7 +217,7 @@ func (d *Daemon) projectWorktreeSwept(ev bus.Event) {
 	if !ok {
 		return
 	}
-	d.wsHub.Broadcast(&protocol.WebSocketEvent{
+	d.wsHub.PublishGlobal(&protocol.WebSocketEvent{
 		Event:      protocol.EventWorktreeSwept,
 		SweepEntry: &entry,
 	})

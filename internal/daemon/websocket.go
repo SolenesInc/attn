@@ -61,6 +61,8 @@ type wsClient struct {
 	clientKind        string
 	clientVersion     string
 	selectedProfileID string
+	profileCtx        context.Context
+	profileCancel     context.CancelFunc
 	capabilities      map[string]struct{}
 	identityMu        sync.RWMutex
 
@@ -393,11 +395,7 @@ func (h *wsHub) hasClients() bool {
 	return n > 0
 }
 
-func (h *wsHub) Broadcast(event *protocol.WebSocketEvent) {
-	h.BroadcastValue(event)
-}
-
-func (h *wsHub) BroadcastValue(message interface{}) {
+func (h *wsHub) PublishGlobal(message any) {
 	if !h.hasClients() {
 		return
 	}
@@ -414,6 +412,89 @@ func (h *wsHub) BroadcastValue(message interface{}) {
 			delete(h.clients, client)
 		}
 	}
+}
+
+func (h *wsHub) PublishToProfile(profileID string, message any) {
+	if profileID == "" {
+		return
+	}
+	h.PublishToMatching(func(client *wsClient) bool {
+		return !client.machineLink && client.selectedProfile() == profileID
+	}, message)
+}
+
+func (h *wsHub) PublishToMatching(match func(*wsClient) bool, message any) {
+	if h == nil || match == nil || !h.hasClients() {
+		return
+	}
+	var targets []*wsClient
+	h.ForEachClient(func(client *wsClient) {
+		if match(client) {
+			targets = append(targets, client)
+		}
+	})
+	if len(targets) == 0 {
+		return
+	}
+	data, err := json.Marshal(message)
+	if err != nil {
+		h.logf("WebSocket broadcast marshal error: %v", err)
+		return
+	}
+	outbound := outboundMessage{kind: messageKindText, payload: data}
+	for _, client := range targets {
+		if _, evicted := h.deliver(client, outbound); evicted {
+			h.forget(client)
+		}
+	}
+}
+
+func (h *wsHub) PublishPerProfile(build func(profileID string) (any, bool)) {
+	if h == nil || build == nil || !h.hasClients() {
+		return
+	}
+	h.PublishPerScope(func(client *wsClient) string {
+		if client.machineLink {
+			return ""
+		}
+		return client.selectedProfile()
+	}, build)
+}
+
+func (h *wsHub) PublishPerScope(scope func(*wsClient) string, build func(scope string) (any, bool)) {
+	if h == nil || scope == nil || build == nil || !h.hasClients() {
+		return
+	}
+	type cachedPayload struct {
+		data []byte
+		send bool
+	}
+	cache := map[string]cachedPayload{}
+	h.ForEachClient(func(client *wsClient) {
+		key := scope(client)
+		if key == "" {
+			return
+		}
+		entry, ok := cache[key]
+		if !ok {
+			msg, want := build(key)
+			if want && msg != nil {
+				data, err := json.Marshal(msg)
+				if err != nil {
+					h.logf("WebSocket scoped broadcast marshal error: %v", err)
+				} else {
+					entry = cachedPayload{data: data, send: true}
+				}
+			}
+			cache[key] = entry
+		}
+		if !entry.send {
+			return
+		}
+		if _, evicted := h.deliver(client, outboundMessage{kind: messageKindText, payload: entry.data}); evicted {
+			h.forget(client)
+		}
+	})
 }
 
 func (h *wsHub) SendArrangementToMatchingClients(data []byte, match func(*wsClient) bool, delivery *arrangementDelivery) (shownChanged bool) {
@@ -557,6 +638,7 @@ func (d *Daemon) handleWS(w http.ResponseWriter, r *http.Request) {
 	}
 	conn.SetReadLimit(defaultWebSocketReadBytes)
 
+	profileCtx, profileCancel := context.WithCancel(d.daemonContext())
 	client := &wsClient{
 		conn:            conn,
 		rawConn:         rawConnFrom(r.Context()),
@@ -574,6 +656,8 @@ func (d *Daemon) handleWS(w http.ResponseWriter, r *http.Request) {
 		caller:          appCaller(),
 		attachedStreams: make(map[protocol.TerminalID]ptybackend.Stream),
 		couriers:        make(map[string]heldCourier),
+		profileCtx:      profileCtx,
+		profileCancel:   profileCancel,
 	}
 	release, held := d.life.Hold("handleWS")
 	if !held {
@@ -598,10 +682,12 @@ func (d *Daemon) handleWS(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *Daemon) sendInitialState(client *wsClient, stages *commandStages) {
-	state := d.currentStateProjection()
+	selected := client.selectedProfile()
+	machineWide := client.machineLink || d.enrollmentStatus().IsOutpost()
+	state := d.currentStateProjection(selected, machineWide)
 	outposts := d.outpostsUpdatedMessage()
 	event := &protocol.InitialStateMessage{
-		TerminalBindings:       d.terminalBindingsSnapshot(client.selectedProfile()).TerminalBindings,
+		TerminalBindings:       d.terminalBindingsSnapshot(selected).TerminalBindings,
 		Event:                  protocol.EventInitialState,
 		ProtocolVersion:        protocol.Ptr(protocol.ProtocolVersion),
 		SourceFingerprint:      protocol.Ptr(buildinfo.SourceFingerprint),
@@ -613,19 +699,19 @@ func (d *Daemon) sendInitialState(client *wsClient, stages *commandStages) {
 		Authors:                state.Authors,
 		GithubHosts:            state.GithubHosts,
 		GithubPollingOffReason: gitHubPollingOffReasonField(),
-		Settings:               d.settingsSnapshot(client.selectedProfile()),
+		Settings:               d.settingsSnapshot(selected),
 		Warnings:               d.getWarnings(),
 		Crew:                   state.Crew,
-		Bots:                   d.botsFor(client.selectedProfile()),
-		Asks:                   d.asksSnapshot(client.selectedProfile(), d.asks()).Asks,
-		Vents:                  d.ventsSnapshot(client.selectedProfile()).Vents,
+		Bots:                   d.botsFor(selected),
+		Asks:                   d.asksSnapshot(selected, d.asks()).Asks,
+		Vents:                  d.ventsSnapshot(selected).Vents,
 		Outposts:               outposts.Outposts,
 		HomeName:               outposts.HomeName,
 		HomeGroups:             outposts.HomeGroups,
 		UpdateRun:              d.latestUpdateRunForApp(),
 	}
 	for _, snap := range d.profileSnapshots {
-		snap.Initial(client.selectedProfile(), event)
+		snap.Initial(selected, event)
 	}
 	catalog := d.harnessCatalogMessage()
 	pausepoint.At(pausepoint.DaemonInitialStateBuilt)
@@ -816,6 +902,7 @@ func (d *Daemon) wsPingLoop(client *wsClient, done <-chan struct{}) {
 
 func (d *Daemon) wsReadPump(client *wsClient) {
 	defer func() {
+		client.cancelProfileContext()
 		d.dropPendingInitialState(client)
 		d.dropFsWatchClient(client)
 		d.dropLiveDocClient(client)
@@ -1493,7 +1580,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.life.Go("handleSpawnSession", func() { d.handleSpawnSession(client, spawn) })
 	case protocol.CmdAttachSession:
 		attach := msg.(*protocol.AttachSessionMessage)
-		attachNow := func() { d.handleAttachSession(client, attach) }
+		attachCtx := d.clientTerminalContext(client, attach.ID)
+		attachNow := func() { d.handleAttachSession(client, attach, attachCtx) }
 		if protocol.Deref(attach.AttachPolicy) == protocol.AttachPolicyRevive {
 			d.offPumpInTerminalOrder(client, attach.ID, attachNow)
 		} else {
@@ -1729,11 +1817,4 @@ func (d *Daemon) sendToClient(client *wsClient, message interface{}) bool {
 		kind:    messageKindText,
 		payload: data,
 	})
-}
-
-func (d *Daemon) broadcastMessage(message interface{}) {
-	if d.wsHub == nil {
-		return
-	}
-	d.wsHub.BroadcastValue(message)
 }
