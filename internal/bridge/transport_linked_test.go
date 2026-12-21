@@ -14,32 +14,30 @@ import (
 )
 
 func TestABridgeRefusedByItsPinOpensNoChannel(t *testing.T) {
-	eachTransport(t, func(t *testing.T, transport string) {
-		synctest.Test(t, func(t *testing.T) {
-			w := pair(t, transport)
-			served := make(chan error, 1)
-			w.cfg.OnError = func(err error) { served <- err }
-			w.start()
-			_, _, err := w.dial(home, &bridge.Pin{HostKey: publicKey(t, testKey(t)), DaemonID: outpost.DaemonID})
-			var refusal *bridge.Refusal
-			if !errors.As(err, &refusal) || refusal.Reason != "identity" {
-				t.Fatalf("dial with a changed key = %v, want an identity refusal", err)
-			}
-			if err := <-served; strings.Contains(err.Error(), "hello") {
-				t.Fatalf("the answering side read a channel from a dialer that refused its key: %v", err)
-			}
-			select {
-			case <-w.server:
-				t.Fatal("the answering side admitted a bridge whose dialer refused its key")
-			default:
-			}
-		})
+	synctest.Test(t, func(t *testing.T) {
+		w := pair(t)
+		served := make(chan error, 1)
+		w.cfg.OnError = func(err error) { served <- err }
+		w.start()
+		_, _, err := w.dial(home, &bridge.Pin{HostKey: publicKey(t, testKey(t)), DaemonID: outpost.DaemonID})
+		var refusal *bridge.Refusal
+		if !errors.As(err, &refusal) || refusal.Reason != "identity" {
+			t.Fatalf("dial with a changed key = %v, want an identity refusal", err)
+		}
+		if err := <-served; strings.Contains(err.Error(), "hello") {
+			t.Fatalf("the answering side read a channel from a dialer that refused its key: %v", err)
+		}
+		select {
+		case <-w.server:
+			t.Fatal("the answering side admitted a bridge whose dialer refused its key")
+		default:
+		}
 	})
 }
 
 func TestARustPanicEndsItsBridgeAndNoOther(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		w := pair(t, "linked")
+		w := pair(t)
 		w.cfg.Handlers = answering("outpost")
 		w.start()
 		broken, _ := bridged(t, w, nil)
@@ -69,31 +67,29 @@ func TestARustPanicEndsItsBridgeAndNoOther(t *testing.T) {
 }
 
 func TestAHomePinnedToEd25519ReachesItsPeerAndTakesItsMLDSAKey(t *testing.T) {
-	eachTransport(t, func(t *testing.T, transport string) {
-		synctest.Test(t, func(t *testing.T) {
-			w := pair(t, transport)
-			old := testKey(t)
-			block, err := ssh.MarshalPrivateKey(old, "attn bridge")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(w.cfg.HostKeyPath, pem.EncodeToMemory(block), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			mldsa, err := bridge.PublicHostKey(w.cfg.HostKeyPath)
-			if err != nil {
-				t.Fatal(err)
-			}
-			w.start()
-			client, pin, err := w.dial(home, &bridge.Pin{HostKey: publicKey(t, old), DaemonID: outpost.DaemonID})
-			if err != nil {
-				t.Fatal(err)
-			}
-			<-w.server
-			if pin.HostKey != mldsa {
-				t.Fatalf("re-pinned to %s, want the ML-DSA key %s", pin.HostKey, mldsa)
-			}
-			_ = client.Close()
-		})
+	synctest.Test(t, func(t *testing.T) {
+		w := pair(t)
+		old := testKey(t)
+		block, err := ssh.MarshalPrivateKey(old, "attn bridge")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(w.cfg.HostKeyPath, pem.EncodeToMemory(block), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		mldsa, err := bridge.PublicHostKey(w.cfg.HostKeyPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.start()
+		client, pin, err := w.dial(home, &bridge.Pin{HostKey: publicKey(t, old), DaemonID: outpost.DaemonID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-w.server
+		if pin.HostKey != mldsa {
+			t.Fatalf("re-pinned to %s, want the ML-DSA key %s", pin.HostKey, mldsa)
+		}
+		_ = client.Close()
 	})
 }

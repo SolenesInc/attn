@@ -31,6 +31,8 @@ const maxHomeRedialDelay = 30 * time.Second
 // maxReverseHeader is a tripwire: a header holds a machine name.
 const maxReverseHeader = 4 << 10
 
+const reverseBridgeTransport = "tls"
+
 type reverseHeader struct {
 	Join      string `json:"join,omitempty"`
 	DaemonID  string `json:"daemon_id,omitempty"`
@@ -469,7 +471,7 @@ func (d *Daemon) dialHomeOnce(ctx context.Context, dial *homeDial, run *outpostL
 	if err != nil {
 		return nil, err
 	}
-	header := reverseHeader{DaemonID: d.bridgeIdentity().DaemonID}
+	header := reverseHeader{DaemonID: d.bridgeIdentity().DaemonID, Transport: reverseBridgeTransport}
 	if dial.joining {
 		header.Join = dial.name
 	}

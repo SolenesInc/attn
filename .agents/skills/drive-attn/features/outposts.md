@@ -2,7 +2,7 @@
 
 Agents and terminals on other machines, driven from the home's app. An
 outpost is another computer running the same attn build, such as a Linux box,
-that the home connects to over an SSH bridge. Shells, Claude Code and Codex
+that the home connects to over a bridge through the user's ssh. Shells, Claude Code and Codex
 on an outpost appear in tiles beside local ones, and their state, turns, cost and
 pull request links reach the home. The user adds, re-pairs, updates and
 removes outposts in Settings. Agents open shells and delegate onto them with
@@ -176,7 +176,7 @@ Preconditions:
 ## Tests
 
 - Wire: `internal/bridge/*_test.go`, `internal/daemon/outposts_wire_test.go`, `native/crates/attn-app/tests/wire/launcher_outposts.rs`, `native/crates/attn-app/tests/wire/settings/machines.rs`, `native/crates/attn-app/tests/wire/outpost_updates.rs`, `native/crates/attn-app/tests/wire/remote_shell.rs`, `native/crates/attn-app/tests/wire/remote_agents.rs`, `native/crates/attn-app/tests/wire/outpost_paths.rs`, `native/crates/attn-app/tests/wire/tile_header.rs`, `native/crates/attn-app/tests/wire/terminal_annotations.rs`, `native/crates/attn-app/tests/wire/keys.rs`, `native/crates/attn-app/tests/wire/ledger.rs`.
-- Stack: `cmd/attnd/outposts_stack_test.go`, `cmd/attnd/home_move_stack_test.go`, `cmd/attnd/home_move_wrap_up_stack_test.go`, `cmd/attnd/home_fix_stack_test.go`, `cmd/attnd/outpost_connect_terminal_stack_test.go`, `cmd/attnd/outpost_*_stack_test.go`, `cmd/attnd/update_outposts_stack_test.go`, `cmd/attnd/update_staged_stack_test.go`, `cmd/attnd/app_machine_staged_stack_test.go`, `cmd/attnd/remote_*_stack_test.go`, `cmd/attnd/courier_bridge_stack_test.go`, `cmd/attnd/acp_chat_outpost_stack_test.go`, `cmd/attnd/outpost_enrollment_stack_test.go`, `cmd/attnd/settings_outpost_stack_test.go`, `cmd/attnd/delegate_outpost_stack_test.go`, `cmd/attnd/session_reopen_outpost_stack_test.go`, `cmd/attnd/garden_resume_outpost_stack_test.go`, `cmd/attnd/launcher_reads_stack_test.go`, `cmd/attnd/agent_tools_outpost_stack_test.go`, `cmd/attnd/remote_worktree_delete_stack_test.go`, `scripts/verify-outpost-ledger-resume.sh`, `scripts/verify-ssh-outposts/install.mjs`, `scripts/verify-ssh-outposts/transport.mjs`.
+- Stack: `cmd/attnd/outposts_stack_test.go`, `cmd/attnd/bridge_transport_stack_test.go`, `cmd/attnd/home_move_stack_test.go`, `cmd/attnd/home_move_wrap_up_stack_test.go`, `cmd/attnd/home_fix_stack_test.go`, `cmd/attnd/outpost_connect_terminal_stack_test.go`, `cmd/attnd/outpost_*_stack_test.go`, `cmd/attnd/update_outposts_stack_test.go`, `cmd/attnd/update_staged_stack_test.go`, `cmd/attnd/app_machine_staged_stack_test.go`, `cmd/attnd/remote_*_stack_test.go`, `cmd/attnd/courier_bridge_stack_test.go`, `cmd/attnd/acp_chat_outpost_stack_test.go`, `cmd/attnd/outpost_enrollment_stack_test.go`, `cmd/attnd/settings_outpost_stack_test.go`, `cmd/attnd/delegate_outpost_stack_test.go`, `cmd/attnd/session_reopen_outpost_stack_test.go`, `cmd/attnd/garden_resume_outpost_stack_test.go`, `cmd/attnd/launcher_reads_stack_test.go`, `cmd/attnd/agent_tools_outpost_stack_test.go`, `cmd/attnd/remote_worktree_delete_stack_test.go`, `scripts/verify-outpost-ledger-resume.sh`, `scripts/verify-ssh-outposts/install.mjs`, `scripts/verify-ssh-outposts/transport.mjs`.
 - Kernel: `internal/outpostbuild/*_test.go`.
 
 ## Gotchas
