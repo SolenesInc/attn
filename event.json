@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: A state fact saved during a conversation move stalls every event",
+  "at": "2026-12-21T23:33:47.994Z",
+  "fixesBug": "120ea07a060f4bb972c3dcfc1fed4c99cbaefdf9"
+}
