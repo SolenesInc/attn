@@ -1,6 +1,7 @@
 --!strict
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
+local from_attn = store.of("attn")
 local attn = require("@attn/attn")
 
 local CARET_DOWN = "\u{f0d7}"
@@ -25,7 +26,7 @@ local QUEUE_COLOR: { [string]: string } = {
 	LOCKED = "warning",
 }
 
-local prs = kept.list("attn.pull_requests", {
+local prs = from_attn.list("pull_requests", {
 	order = function(pr)
 		local section = if pr.role == "author" then "yours" else "review"
 		return { section, pr.index or 0, pr.id }
@@ -317,8 +318,8 @@ end
 
 return {
 	render = function()
-		local polling_off = kept.read.value("attn", "pull_requests_meta", "polling_off")
-		local rate_limited = kept.read.value("attn", "pull_requests_meta", "rate_limited_until")
+		local polling_off = from_attn.read.value("pull_requests_meta", "polling_off")
+		local rate_limited = from_attn.read.value("pull_requests_meta", "rate_limited_until")
 		local yours = prs:items("yours")
 		local review = prs:items("review")
 

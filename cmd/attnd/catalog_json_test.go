@@ -125,6 +125,8 @@ func requiredArgs(t *testing.T, all *catalog.Catalog, cmd *catalog.Command) []st
 			value = "1"
 		case kind["type"] == "object":
 			value = "{}"
+		case kind["type"] == "array":
+			value = `["x"]`
 		case kind["enum"] != nil:
 			value = kind["enum"].([]any)[0].(string)
 		}

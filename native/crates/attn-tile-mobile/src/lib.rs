@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use attn_protocol::ViewPartScript;
-use attn_tile::kept::Change;
+use attn_tile::store::Change;
 use attn_tile::{Ask, Called, Data, Given, Scripts};
 use attn_ui::colors::scheme_for;
 use rune::embed::{EmbedFrame, LayerHost};
@@ -25,8 +25,9 @@ const OPEN_AGENT: &str = "agent.open";
 /// What `mobile/app/src/ModuleScreen.ts` opens an agent on.
 const PHONE_OPENS: &str = "open";
 
-/// A module's screen: the script that starts it among the module's files.
+/// A module's screen: the module name and the script that starts it among the module's files.
 struct Module {
+    name: String,
     entry: String,
     files: Arc<BTreeMap<String, String>>,
 }
@@ -97,15 +98,26 @@ impl Phone {
         }
     }
 
-    /// A screen's `attn.run`: the phone opens an agent through its own navigation, and does
-    /// nothing else a screen asks yet.
+    /// A screen's `attn.run` or store write: the phone opens an agent through its own navigation,
+    /// and does nothing else a screen asks yet.
     fn carry_out(&mut self, called: Called<()>) {
         let Called {
             command,
             args,
+            write,
             outcome,
             ..
         } = called;
+        if let Some(change) = write {
+            let name = if change.value.is_some() {
+                "store.put"
+            } else {
+                "store.remove"
+            };
+            return outcome.refused(format!(
+                "{name}: on the phone a screen cannot write module data yet"
+            ));
+        }
         let id = match &args {
             Data::Map(fields) => fields.get("id").and_then(Data::as_str).map(str::to_owned),
             _ => None,
@@ -181,6 +193,7 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
         (Some(module), _) => Some(phone.scripts.draw_screen(
             &(),
             TILE,
+            &module.name,
             &module.entry,
             &module.files,
             None,
@@ -322,12 +335,13 @@ impl View {
             .update(move |phone, _| phone.script = Some(script));
     }
 
-    /// A module's screen to run in place of a view's script: `entry` among `files`, a JSON
-    /// object of each file's path and text.
-    pub fn set_module(&mut self, entry: &str, files: &str) -> Result<(), String> {
+    /// A module's screen to run in place of a view's script: `name` is its module, `entry` is the
+    /// screen's script among `files`, a JSON object of each file's path and text.
+    pub fn set_module(&mut self, name: &str, entry: &str, files: &str) -> Result<(), String> {
         let files: BTreeMap<String, String> =
             serde_json::from_str(files).map_err(|e| e.to_string())?;
         let module = Module {
+            name: name.to_owned(),
             entry: entry.to_owned(),
             files: Arc::new(files),
         };

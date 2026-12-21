@@ -14,11 +14,11 @@ use rune_luau::{Data, LogLevel, Script, ScriptOptions, Sources, mlua};
 use crate::doors::{self, Done, Doors, SharedDoors};
 use crate::fences::{self, Account};
 use crate::fields::{Fields, FieldsOf, Paste, PastesOf};
-use crate::kept::Change;
 use crate::kinds;
 use crate::nodes::{self, Dragged};
 use crate::pictures::{Drawn, Pictures};
 use crate::screen::{self, Screen, Shared};
+use crate::store::Change;
 use crate::surface;
 use crate::times::{ChangeSummary, ChangeTimes};
 
@@ -73,8 +73,9 @@ impl<K> Default for Follow<K> {
     }
 }
 
-/// One of attn's own commands a screen ran with `attn.run`: the app carries it out and gives
-/// the outcome, which the handler that ran it gets back.
+/// One of attn's own commands a screen ran with `attn.run`, a module data write from `store.put`
+/// or `store.remove`, or a surface action: the app carries it out and gives the outcome, which
+/// the handler that ran it gets back.
 #[derive(Debug)]
 pub struct Called<K = String> {
     pub tile: K,
@@ -83,6 +84,7 @@ pub struct Called<K = String> {
     pub owner: Option<String>,
     pub command: String,
     pub args: Data,
+    pub write: Option<Change>,
     pub outcome: Outcome,
 }
 
@@ -152,10 +154,12 @@ impl std::fmt::Debug for Outcome {
 enum Source {
     View(ViewPartScript),
     Module {
+        module: String,
         entry: String,
         files: Arc<BTreeMap<String, String>>,
     },
     Surface {
+        module: String,
         from: String,
     },
 }
@@ -164,6 +168,13 @@ const SURFACE_SCREEN: &str = "surface.luau";
 const PERSONS_ACTS: [&str; 3] = ["press", "middle-press", "link"];
 
 impl Source {
+    fn module(&self) -> String {
+        match self {
+            Source::View(_) => String::new(),
+            Source::Module { module, .. } | Source::Surface { module, .. } => module.clone(),
+        }
+    }
+
     fn file(&self) -> &str {
         match self {
             Source::View(part) => &part.file,
@@ -180,7 +191,7 @@ impl Source {
                     sources.with(path, text.as_str())
                 })
             }
-            Source::Surface { from } => Sources::new().with(
+            Source::Surface { from, .. } => Sources::new().with(
                 SURFACE_SCREEN,
                 format!(
                     "local ui = require(\"@rune/ui\")\nreturn {{ render = function() return ui.surface({{ from = {from:?} }}) end }}\n"
@@ -196,15 +207,26 @@ impl Source {
             (Source::View(a), Source::View(b)) => a.source == b.source && a.file == b.file,
             (
                 Source::Module {
+                    module: ma,
                     entry: a,
                     files: fa,
                 },
                 Source::Module {
+                    module: mb,
                     entry: b,
                     files: fb,
                 },
-            ) => a == b && (Arc::ptr_eq(fa, fb) || fa == fb),
-            (Source::Surface { from: a }, Source::Surface { from: b }) => a == b,
+            ) => ma == mb && a == b && (Arc::ptr_eq(fa, fb) || fa == fb),
+            (
+                Source::Surface {
+                    module: ma,
+                    from: a,
+                },
+                Source::Surface {
+                    module: mb,
+                    from: b,
+                },
+            ) => ma == mb && a == b,
             _ => false,
         }
     }
@@ -424,38 +446,43 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         )
     }
 
-    /// The body of a module's screen drawn at `key`, its script `entry` among `files`, as
+    /// The body of `module`'s screen drawn at `key`, its script `entry` among `files`, as
     /// [`Scripts::draw`] draws a view's tile, its `ui.image` parts showing `pictures`: none
     /// where the host shows no pictures. `given` holds the scheme and the subject the screen
     /// was opened for, which the screen at `key` keeps for its life.
+    #[allow(clippy::too_many_arguments)]
     pub fn draw_screen(
         &self,
         key: &K,
         name: &str,
+        module: &str,
         entry: &str,
         files: &Arc<BTreeMap<String, String>>,
         pictures: Option<&Pictures>,
         given: Given,
     ) -> El {
         let source = Source::Module {
+            module: module.to_owned(),
             entry: entry.to_owned(),
             files: files.clone(),
         };
         self.draw_source(key, name, source, u64::from(given.dark), pictures, || given)
     }
 
-    /// The body of a module's surface screen drawn at `key`: the surface the module keeps under
-    /// `from`, `<module>.<data>`, drawn as a screen whose script is `ui.surface` alone.
+    /// The body of `module`'s surface screen drawn at `key`: the surface `module` keeps under
+    /// `data`, drawn as a screen whose script is `ui.surface` alone.
     pub fn draw_surface_screen(
         &self,
         key: &K,
         name: &str,
-        from: &str,
+        module: &str,
+        data: &str,
         pictures: Option<&Pictures>,
         dark: bool,
     ) -> El {
         let source = Source::Surface {
-            from: from.to_owned(),
+            module: module.to_owned(),
+            from: data.to_owned(),
         };
         self.draw_source(key, name, source, u64::from(dark), pictures, || Given {
             dark,
@@ -547,7 +574,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             subject: given.subject.clone(),
             ..Doors::default()
         }));
-        let screen = Screen::new(self.shared.clone(), doors.clone());
+        let screen = Screen::new(self.shared.clone(), doors.clone(), script.module());
         let at = Rc::new(RefCell::new(key.clone()));
         let first = Rc::new(start::<S>(
             &self.vm_name(name),
@@ -604,7 +631,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     fn start(&self, tile: &Tile<K>) {
         tile.starts.set(tile.starts.get() + 1);
         tile.doors.borrow_mut().restart();
-        tile.screen.restart();
+        tile.screen.restart(tile.source.borrow().module());
         let script = Rc::new(start::<S>(
             &self.vm_name(&tile.name.borrow()),
             &tile.source.borrow(),
@@ -892,6 +919,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 owner: call.owner,
                 command: call.command,
                 args: call.args,
+                write: call.write,
                 outcome: Outcome {
                     done: Some(call.done),
                     run: None,
@@ -944,7 +972,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         follow
     }
 
-    /// Takes changes to the kept data every screen reads: the items they affect wait to be placed
+    /// Takes changes to the module data every screen reads: the items they affect wait to be placed
     /// again on the screens' next turns.
     pub fn apply(&self, changes: Vec<Change>) {
         let mut times = self.times.borrow_mut();
@@ -1235,7 +1263,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         reports
     }
 
-    /// Module code's time for each change to kept data since the window started.
+    /// Module code's time for each change to module data since the window started.
     pub fn change_times(&self) -> ChangeSummary {
         self.times.borrow().summary()
     }
@@ -1269,7 +1297,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
 pub(crate) fn failed_start(summary: &str) -> String {
     match summary.contains("requiring module \"@attn/tile\"") {
         true => format!(
-            "{summary}. @attn/tile is for views: a module screen reads its size with attn.box() and changes something later with task.delay"
+            "{summary}. @attn/tile is for views: a module screen reads its size with attn.size() and changes something later with task.delay"
         ),
         false => summary.to_owned(),
     }
@@ -1294,7 +1322,7 @@ fn start<S: 'static>(
 }
 
 /// A tile script's options: the fences, the palette, attn's nodes and bindings, and the check
-/// that the script returns a render function. A module's screen also gets its kept data,
+/// that the script returns a render function. A module's screen also gets its module data,
 /// `ui.list` and attn's commands.
 pub(crate) fn options<S: 'static>(
     file: &str,
@@ -1325,8 +1353,8 @@ pub(crate) fn options<S: 'static>(
         .key_prefix(&lead)
         .setup(move |host| match &binds {
             Some(screen) => {
-                doors::bind_attn(host, bound.clone(), screen.clone())?;
-                screen::bind(host, screen)
+                let at_press = doors::bind_attn(host, bound.clone(), screen.clone())?;
+                screen::bind(host, screen, bound.clone(), at_press)
             }
             None => doors::bind(host, bound.clone()),
         })
@@ -1536,17 +1564,18 @@ pub fn names() -> Vec<String> {
     listed(&Source::View(part))
 }
 
-/// The names a module screen's script can use from `@rune/ui`, `@attn/kept`, `@attn/attn` and
+/// The names a module screen's script can use from `@rune/ui`, `@attn/store`, `@attn/attn` and
 /// the global `task`.
 pub fn screen_names() -> Vec<String> {
     let entry = "names.luau".to_owned();
     let source = listing(&[
         ("ui", "require(\"@rune/ui\")"),
-        ("kept", "require(\"@attn/kept\")"),
+        ("store", "require(\"@attn/store\")"),
         ("attn", "require(\"@attn/attn\")"),
         ("task", "task"),
     ]);
     listed(&Source::Module {
+        module: "names".to_owned(),
         files: Arc::new(BTreeMap::from([(entry.clone(), source)])),
         entry,
     })
@@ -1564,7 +1593,7 @@ fn listing(libraries: &[(&str, &str)]) -> String {
 
 fn listed(source: &Source) -> Vec<String> {
     let doors = SharedDoors::default();
-    let screen = Screen::new(Rc::default(), doors.clone());
+    let screen = Screen::new(Rc::default(), doors.clone(), source.module());
     let script = start::<()>("names", source, &doors, &screen, None, None);
     match script.query("names", []) {
         Ok(Data::List(names)) => names

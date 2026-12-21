@@ -10,8 +10,16 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 )
+
+// FormatPath prints a module data path as a JSON list of text.
+func FormatPath(path []string) string {
+	encoded, err := json.Marshal(path)
+	if err != nil {
+		return fmt.Sprintf("%q", path)
+	}
+	return string(encoded)
+}
 
 // A Change puts Value at Path in a module's data, or with a nil Value removes what is there. Path
 // starts with a name the module declares under [data], and each part after it is a key: a list of
@@ -21,7 +29,7 @@ type Change struct {
 	Value any
 }
 
-// Tree is one module's data by top-level name. It applies a change as attn-tile's Kept does, so the
+// Tree is one module's data by top-level name. It applies a change as attn-tile's Store does, so the
 // home and every app that applies the same changes hold the same data.
 type Tree map[string]any
 
@@ -84,7 +92,7 @@ func (m Manifest) CheckChange(change Change) (Data, error) {
 		return Data{}, refused(CodeNotDeclared, "%s declares no data %q", m.Name, change.Path[0])
 	}
 	if slices.Contains(change.Path, "") {
-		return Data{}, refused(CodeBadPath, "the path %s has an empty key", strings.Join(change.Path, "/"))
+		return Data{}, refused(CodeBadPath, "the path %s has an empty key", FormatPath(change.Path))
 	}
 	return declared, nil
 }
@@ -106,11 +114,11 @@ func DecodeValue(raw []byte) (any, error) {
 	return value, nil
 }
 
-// LoadSaved reads the module's saved data: one JSON file for each name declared with keep.
+// LoadSaved reads the module's saved data: one JSON file for each name declared with saved = true.
 func (s *Store) LoadSaved(profile string, manifest Manifest) (Tree, error) {
 	tree := Tree{}
 	for _, data := range manifest.Data {
-		if !data.Keep {
+		if !data.Saved {
 			continue
 		}
 		content, err := os.ReadFile(s.savedFile(profile, manifest.Name, data.Name))

@@ -200,8 +200,8 @@ fn attn_s_own_sidebar_shows_while_modules_are_off() {
 
 const W1_FIRST: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
-local sessions = kept.list("attn.sessions", {
+local store = require("@attn/store")
+local sessions = store.of("attn").list("sessions", {
 	order = function(s, read)
 		return { "all", if s.id == "w1" then 0 else 1, s.id }
 	end,
@@ -420,13 +420,13 @@ fn middle_of_rect([x, y, w, h]: [f32; 4]) -> (f32, f32) {
 
 const BY_BED: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
 local function bed_of(s, read): string
-	local seed = s.seed_id and read.item("attn.seeds", s.seed_id)
-	local bed = seed and seed.bed_id and read.item("attn.beds", seed.bed_id)
+	local seed = s.seed_id and read.value("seeds", s.seed_id)
+	local bed = seed and seed.bed_id and read.value("beds", seed.bed_id)
 	return if bed then bed.name else "No bed"
 end
-local sessions = kept.list("attn.sessions", {
+local sessions = store.of("attn").list("sessions", {
 	order = function(s, read)
 		return { "all", bed_of(s, read), s.id }
 	end,
@@ -505,8 +505,9 @@ const TYPES: &str = include_str!("../../../../../internal/modules/attn.d.luau");
 
 const FIELDS: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
-local LISTS = { "placements", "desktops", "machines", "asks", "seeds", "beds", "shown", "crew", "bots", "chats", "harnesses", "runs", "phones", "pull_requests" }
+local store = require("@attn/store")
+local attn_store = store.of("attn")
+local LISTS = { "placements", "desktops", "machines", "open_asks", "seeds", "beds", "shown", "crew", "bots", "chats", "harnesses", "runs", "phones", "pull_requests" }
 local fed: { [string]: string } = {}
 local seen: { [string]: { [string]: boolean } } = {}
 local function fields(list: string, item): string
@@ -522,7 +523,7 @@ local function fields(list: string, item): string
 	return table.concat(names, ",")
 end
 for _, name in LISTS do
-	kept.list("attn." .. name, {
+	attn_store.list(name, {
 		order = function(item, read)
 			fed[name] = fields(name, item)
 			return { "all" }
@@ -545,15 +546,15 @@ return {
 
 const HINTS: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
-local agents = kept.list("attn.sessions", {
+local store = require("@attn/store")
+local agents = store.of("attn").list("sessions", {
 	order = function(s)
 		return { "all", s.id }
 	end,
 	row = function(s, read)
-		local keys = read.value("attn", "keys", "session.jumpToWaiting") or "none"
-		local critical = read.value("attn", "notifications", "critical") or 0
-		local title = read.value("attn", "notifications", "critical_title") or "none"
+		local keys = read.value("keys", "session.jumpToWaiting") or "none"
+		local critical = read.value("notifications", "critical") or 0
+		local title = read.value("notifications", "critical_title") or "none"
 		return ui.text(`keys={keys} critical={critical} title={title}`, { key = "hint." .. s.id })
 	end,
 })
@@ -745,7 +746,7 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         ("placements", "Placement"),
         ("desktops", "Desktop"),
         ("machines", "Machine"),
-        ("asks", "Asks"),
+        ("open_asks", "Asks"),
         ("seeds", "Seed"),
         ("beds", "Bed"),
         ("shown", "Shown"),

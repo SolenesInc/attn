@@ -1,36 +1,36 @@
 -- The data a module screen reads and the functions it calls. A field marked ? may be absent.
 -- Session, and the types it uses, follow below from attn's protocol.
 
--- attn's own data, each a keyed list read with read.item(list, key):
---   attn.sessions    key: session id    Session: every agent of the profile
---   attn.placements  key: session id    Placement: absent for an agent on no desktop
---   attn.desktops    key: desktop id    Desktop
---   attn.machines    key: host id       Machine: "local" for this machine; a session's host names another
---   attn.asks        key: session id    Asks: absent while the agent has no open ask
---   attn.seeds       key: seed id       Seed: each seed an agent's seed_id names, the seed it tends
---   attn.beds        key: bed id        Bed: every bed of the profile
---   attn.settings    key: setting name  string: "true" or "false" for a switch, read with
---                                       read.value("attn", "settings", name)
+-- attn's own data, read via store.of("attn"):
+--   sessions      key: session id      Session: every agent of the profile
+--   placements    key: session id      Placement: absent for an agent on no desktop
+--   desktops      key: desktop id      Desktop
+--   machines      key: host id         Machine: "local" for this machine; a session's host names another
+--   open_asks     key: session id      Asks: absent while the agent has no open ask
+--   seeds         key: seed id         Seed: each seed an agent's seed_id names, the seed it tends
+--   beds          key: bed id          Bed: every bed of the profile
+--   settings      key: setting name    string: "true" or "false" for a switch, read with
+--                                      store.of("attn").read.value("settings", name)
 -- On the desktop only, not on the phone:
---   attn.shown       key: session id    Shown: each agent in a tile on screen, and the one the person acts on
---   attn.crew        key: member id     Crew: each crew member of the profile
---   attn.bots        key: bot id        Bot: each bot of the profile, while bots_enabled and chat_agents_enabled are on
---   attn.chats       key: session id    Chat: each chat session's current harness, model, effort and composer display label
---   attn.harnesses   key: harness id    Harness: each harness a session's agent names
---   attn.runs        key: session id    Run: each agent an automation started, itself or through
---                                       the agents that delegated to it
---   attn.keys        key: action id     string: the keys bound to the action, as attn's menus write them
---   attn.notifications                  unread: number, critical: number, and critical_title: string
---                                       while a critical notification is unread
---   attn.app                            name: string, tagline: string, whats_new_release: string,
---                                       whats_new_banner: string, whats_new_dismissed: boolean
---   attn.pull_requests  key: PR id      PullRequest: each unmuted pull request attn follows
---   attn.pull_requests_meta             polling_off: string?, rate_limited_until: string?,
---                                       needing: number, yours_count: number, review_count: number,
---                                       total: number
---   attn.phones      key: device id     Phone: each phone paired with the profile
---   attn.programs    key: module/program  Program: each program of the profile's modules
---   attn.drag                           from: string and to: string, the desktops of a tile dragged now
+--   shown         key: session id      Shown: each agent in a tile on screen, and the one the person acts on
+--   crew          key: member id       Crew: each crew member of the profile
+--   bots          key: bot id          Bot: each bot of the profile, while bots_enabled and chat_agents_enabled are on
+--   chats         key: session id      Chat: each chat session's current harness, model, effort and composer display label
+--   harnesses     key: harness id      Harness: each harness a session's agent names
+--   runs          key: session id      Run: each agent an automation started, itself or through
+--                                      the agents that delegated to it
+--   keys          key: action id       string: the keys bound to the action, as attn's menus write them
+--   notifications                      unread: number, critical: number, and critical_title: string
+--                                      while a critical notification is unread
+--   app                                name: string, tagline: string, whats_new_release: string,
+--                                      whats_new_banner: string, whats_new_dismissed: boolean
+--   pull_requests key: PR id           PullRequest: each unmuted pull request attn follows
+--   pull_requests_meta                 polling_off: string?, rate_limited_until: string?,
+--                                      needing: number, yours_count: number, review_count: number,
+--                                      total: number
+--   phones        key: device id       Phone: each phone paired with the profile
+--   programs      key: module/program  Program: each program of the profile's modules
+--   drag                               from: string and to: string, the desktops of a tile dragged now
 
 export type Placement = {
 	desktop: string, -- the id of the desktop the agent is on
@@ -48,7 +48,7 @@ export type Desktop = {
 }
 
 export type Shown = {
-	on_screen: boolean, -- true for the agent the person acts on
+	active: boolean, -- true for the agent the person acts on
 }
 
 export type Crew = {
@@ -144,21 +144,33 @@ export type Bed = {
 	slug: string,
 }
 
--- What read gives an order function and a row function. Each read is recorded: attn runs the
--- function again for an item when something it read changes, and only then.
+-- What read gives an order function, a row function, and store.read / store.of(owner).read.
+-- Each read is recorded: attn runs the function again for an item when something it read changes,
+-- and only then. Every value path is scoped to its owner (this module for store.read, or owner
+-- for store.of(owner).read).
 export type Read = {
-	item: (list: string, key: string) -> any?, -- an item of a keyed list, read-only
-	value: (...string) -> any?, -- the value at a path, such as read.value("attn", "settings", "x")
+	value: (...string) -> any?, -- the value at a path under this owner, such as read.value("settings", "x")
 	passed: (at: string) -> boolean, -- whether an RFC 3339 time has passed; runs again when it does
 	since: (at: string) -> number, -- seconds since an RFC 3339 time; a row runs again each minute
-	clock: (at: string) -> string, -- a local time as attn's sidebar writes it: "14:05" today, "tmrw 9:00", otherwise "Mon 9:00"
+	timeLabel: (at: string) -> string, -- a local time as attn's sidebar writes it: "14:05" today, "tmrw 9:00", otherwise "Mon 9:00"
 }
 
 -- A position is a list compared part by part. Its first part names the item's section.
 export type Position = { string | number | boolean | Desc }
 
--- What kept.desc(value) returns: one part of a position that compares in reverse.
+-- What store.desc(value) returns: one part of a position that compares in reverse.
 export type Desc = { [string]: string | number | boolean }
+
+export type ListSpec = {
+	order: (item: any, read: Read, key: string) -> Position?,
+	row: ((item: any, read: Read, at: At) -> any)?,
+	head: ((section: string) -> any)?,
+}
+
+export type StoreOf = {
+	list: (...any) -> List, -- (...parts: string, spec: ListSpec) -> List
+	read: Read,
+}
 
 export type At = {
 	selected: boolean, -- the list's cursor is on this row
@@ -195,22 +207,26 @@ export type Canvas = {
 	lines: (self: Canvas, buf: buffer, n: number) -> (), -- n records of x1, y1, x2, y2, w (f32), color (u32)
 }
 
--- local kept = require("@attn/kept")
-declare kept: {
-	-- A keyed list held in the order its order function gives. order returns nil to leave an
-	-- item out. row builds an item's row for ui.list; a list that no ui.list draws needs none,
-	-- and ui.list over a list without row stops with an error. With head, ui.list draws each
-	-- section's head before its first item, in the list's one scroll. Items and what read
-	-- returns are read-only. path names attn's own data under attn, such as "attn.sessions", and
-	-- a module's own data under the module's name and the name its [data] declares, such as
-	-- "tasks.todo".
-	list: (path: string, spec: {
-		order: (item: any, read: Read, key: string) -> Position?,
-		row: ((item: any, read: Read, at: At) -> any)?,
-		head: ((section: string) -> any)?,
-	}) -> List,
+-- local store = require("@attn/store")
+declare store: {
+	-- A keyed list held in the order its order function gives, over this module's own data.
+	-- Pass each path part as its own non-empty text argument, followed by the spec table:
+	-- store.list("todo", spec) or store.list("chats", chat_id, "messages", spec).
+	-- order returns nil to leave an item out. row builds an item's row for ui.list; a list that
+	-- no ui.list draws needs none, and ui.list over a list without row stops with an error. With
+	-- head, ui.list draws each section's head before its first item, in the list's one scroll.
+	-- Items and what read returns are read-only.
+	list: (...any) -> List,
 	read: Read,
-	-- Marks one part of a position as compared in reverse: { "chats", kept.desc(chat.at) }
+	-- Puts a value into this module's own data at (...parts), where its [data] allow names
+	-- "person": store.put("todo", key, value). Runs only from the person's own press or key.
+	put: (...any) -> Outcome,
+	-- Removes the value at (...parts) in this module's own data, where its [data] allow names
+	-- "person": store.remove("todo", key). Runs only from the person's own press or key.
+	remove: (...any) -> Outcome,
+	-- Read-only view of another owner's data, such as store.of("attn") for attn's own data.
+	of: (owner: string) -> StoreOf,
+	-- Marks one part of a position as compared in reverse: { "chats", store.desc(chat.at) }
 	-- puts the newest first. Takes text, a number or a boolean.
 	desc: (value: string | number | boolean) -> Desc,
 }
@@ -233,18 +249,18 @@ declare attn: {
 	--   session.wait             { id, until }    until as for session.snooze
 	--   session.phoneNotifications { id, level, until? }  level: all, attention, none, or default
 	--   desktop.moveTo           { id }           asks the person which desktop
-	--   desktop.goTo             { id }           shows the desktop with that id in attn.desktops
+	--   desktop.goTo             { id }           shows the desktop with that id in desktops
 	--   link.open                { url, where? }  opens an http or https address; where: tile for attn's
-	--                                              browser tile, default for the default browser; without
+	--                                              browser tile, system for the system browser; without
 	--                                              where, as a document's link opens for the keys held; the
-	--                                              default browser where attn shows no web pages
+	--                                              system browser where attn shows no web pages
 	--   module.showScreen        { screen, module?, subject? }  shows the screen in a tile opened for
 	--                                              subject; module: the screen's own when absent
-	-- On the crew member that member names, a key of attn.crew:
+	-- On the crew member that member names, a key of crew:
 	--   crew.start               { member }       starts the member and shows its agent
 	--   crew.close               { member }       asks the member to close
 	--   crew.details             { member }       opens the member in attn's crew panel
-	-- On pull requests in attn.pull_requests:
+	-- On pull requests in pull_requests:
 	--   pr.refresh               {}                 refreshes pull requests from GitHub
 	--   pr.open                  { id }             marks the PR visited and opens its URL
 	--   pr.newSession            { id, anchor? }    starts a new worktree session for the PR
@@ -265,15 +281,13 @@ declare attn: {
 	-- session.toggleSidebar. whatsNew.dismiss hides the What's new banner for this release.
 	-- A command that changes the home gives its outcome once the home answers. On the phone
 	-- only agent.open runs; the others refuse.
-	-- The screen's own module's data, as the person, where its [data] by names the person:
-	--   data.put     { path, value }  puts value at path, such as "todo/milk"
-	--   data.remove  { path }         removes what is at path
 	-- Any other name runs the module's own [command.<name>] with args as given.
-	-- A handler's first call is one command or write. After its answer, the handler may call
-	-- only data.put and data.remove, any number of times, each after the one before it answered.
+	-- A handler's first call is one command or store write. After its answer, the handler may
+	-- call only store.put and store.remove, any number of times, each after the one before it
+	-- answered.
 	run: (command: string, args: { [string]: any }?) -> Outcome,
 	now: () -> string, -- the time as RFC 3339, to the second, for a handler to stamp what it writes
-	box: () -> { w: number, h: number }, -- the size of the screen's drawing, 0, 0 before its first layout; a render that reads it draws again when it changes
+	size: () -> { w: number, h: number }, -- the size of the screen's drawing, 0, 0 before its first layout; a render that reads it draws again when it changes
 	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing
 	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list or ui.keys keyed key
 	subject: () -> any?, -- what the screen's tile was opened for, kept for the tile's life; nil without one

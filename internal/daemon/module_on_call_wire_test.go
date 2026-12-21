@@ -29,8 +29,8 @@ echo $$ >> "$ctl/pids"
 [ -e "$ctl/running" ] && echo $$ >> "$ctl/overlap"
 touch "$ctl/running"
 while IFS= read -r line; do
-  id=$(printf '%%s\n' "$line" | sed 's/.*"call":"\([^"]*\)".*/\1/')
-  printf '{"done":"%%s","outcome":"ok"}\n' "$id"
+  id=$(printf '%%s\n' "$line" | sed 's/.*"run":"\([^"]*\)".*/\1/')
+  printf '{"run":"%%s","outcome":"ok"}\n' "$id"
 done
 linger=
 [ -e "$ctl/linger" ] && linger=1
@@ -45,12 +45,12 @@ title = "Desk"
 [data.inbox]
 
 [program.adapter]
-run   = ["./adapter"]
-start = "on-call"
+run  = ["./adapter"]
+when = "on-call"
 
 [command.reply]
 effect  = "act"
-by      = ["person"]
+allow   = ["person"]
 program = "adapter"
 `
 
@@ -201,7 +201,7 @@ func TestAProgramThatStartsOnACallRunsOneProcessOnlyWhileACallIsOpen(t *testing.
 		t.Fatalf("after a stop and a start, process %s started while the stopped one still ran (%v), want it to wait", strings.TrimSpace(string(overlap)), err)
 	}
 
-	writeModuleFiles(t, folder, map[string]string{"module.toml": strings.Replace(callManifest, `start = "on-call"`, `every = "5m"`, 1)})
+	writeModuleFiles(t, folder, map[string]string{"module.toml": strings.Replace(callManifest, `when = "on-call"`, `every = "5m"`, 1)})
 	code, message := refusedModule(t, cli, "module apply", command.ModuleApplyArgs{Module: "desk"})
 	if code != string(modules.CodeBadManifest) || !strings.Contains(message, `program "adapter" runs every 5m0s and takes no calls`) {
 		t.Fatalf("applying a command for a program that runs every 5m: refusal %s %q, want bad_manifest naming on-call", code, message)

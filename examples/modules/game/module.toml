@@ -7,4 +7,4 @@ script = "game.luau"
 place  = "tile"
 
 [data.scores]
-keep = true
+saved = true

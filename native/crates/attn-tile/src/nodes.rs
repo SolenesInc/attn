@@ -604,7 +604,7 @@ fn field<S: 'static>(
     })
 }
 
-/// A script's `ui.list({ from = kept.list(...), onOpen = function(event), rowHeight = 28 })`: the
+/// A script's `ui.list({ from = store.list(...), onOpen = function(event), rowHeight = 28 })`: the
 /// list's items in the order its order function gives, a row each as its row function builds it.
 fn list<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
     HostNode::new("list", move |args| {
@@ -617,10 +617,10 @@ fn list<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             _ => 0,
         };
         let id = usize::try_from(id - 1)
-            .map_err(|_| "ui.list needs from = a list kept.list made".to_owned())?;
+            .map_err(|_| "ui.list needs from = a list store.list made".to_owned())?;
         if !screen.rowed(id) {
             return Err(
-                "ui.list draws a kept.list's rows, and this kept.list has no row: give it row = function(item, read, at)"
+                "ui.list draws a store.list's rows, and this store.list has no row: give it row = function(item, read, at)"
                     .to_owned(),
             );
         }

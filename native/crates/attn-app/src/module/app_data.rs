@@ -16,14 +16,14 @@ pub(super) fn shown(on_screen: Option<&str>, tiles: &[String]) -> BTreeMap<Strin
         .map(|id| {
             (
                 id.clone(),
-                map([("on_screen", Data::Bool(Some(id.as_str()) == on_screen))]),
+                map([("active", Data::Bool(Some(id.as_str()) == on_screen))]),
             )
         })
         .collect();
     if let Some(id) = on_screen {
         shown
             .entry(id.to_owned())
-            .or_insert_with(|| map([("on_screen", Data::Bool(true))]));
+            .or_insert_with(|| map([("active", Data::Bool(true))]));
     }
     shown
 }

@@ -1,5 +1,5 @@
 //! 1,000 sessions on 9 desktops, with every field of `protocol.Session` filled as real sessions fill
-//! them, and 200 chats of 50 messages, as kept data and the changes the measured cases make.
+//! them, and 200 chats of 50 messages, as module data and the changes the measured cases make.
 
 use std::collections::BTreeMap;
 
@@ -7,7 +7,7 @@ use attn_protocol::Session;
 use rune_luau::Data;
 use serde_json::{Value, json};
 
-use crate::kept::{Change, Path, path};
+use crate::store::{Change, Path, path};
 
 pub const NOW: &str = "2026-12-18T23:00:00Z";
 pub const SESSIONS: usize = 1_000;
@@ -338,7 +338,7 @@ pub fn shipped_load() -> Vec<Change> {
     for (at, i) in tiles.enumerate() {
         changes.push(Change::put(
             vec!["attn".into(), "shown".into(), session_id(i)],
-            map([("on_screen", Data::Bool(at == 0))]),
+            map([("active", Data::Bool(at == 0))]),
         ));
     }
     changes
@@ -375,7 +375,7 @@ fn load(settings: Data) -> Vec<Change> {
         }
         if i % 13 == 0 {
             changes.push(Change::put(
-                vec!["attn".into(), "asks".into(), id.clone()],
+                vec!["attn".into(), "open_asks".into(), id.clone()],
                 map([("open", Data::Integer((i % 3 + 1) as i64))]),
             ));
         }

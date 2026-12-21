@@ -321,11 +321,17 @@ fn attn_d_luau_declares_every_name_a_module_screen_can_use() {
         "list",
         r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
-local list = kept.list("t.items", { order = function() return nil end })
+local store = require("@attn/store")
+local list = store.list("items", { order = function() return nil end })
 local names = {}
 for name in getmetatable(list).__index do
 	if string.sub(name, 1, 2) ~= "__" then table.insert(names, "List." .. name) end
+end
+for name in store.read do
+	table.insert(names, "Read." .. name)
+end
+for name in store.of("attn") do
+	table.insert(names, "StoreOf." .. name)
 end
 table.sort(names)
 return { render = function() return ui.text(table.concat(names, " "), {}) end }
@@ -335,14 +341,16 @@ return { render = function() return ui.text(table.concat(names, " "), {}) end }
     let text = list.rt.accessibility_json().to_string();
     let methods: Vec<&str> = text
         .split(|c: char| !(c.is_alphanumeric() || c == '.'))
-        .filter(|word| word.starts_with("List."))
+        .filter(|word| {
+            word.starts_with("List.") || word.starts_with("Read.") || word.starts_with("StoreOf.")
+        })
         .collect();
     let missing: Vec<&&str> = (methods.iter())
         .filter(|name| !declared.iter().any(|d| d == **name))
         .collect();
     assert!(
         !methods.is_empty() && missing.is_empty(),
-        "attn.d.luau's List declares none of {missing:?} (the list has {methods:?})"
+        "attn.d.luau declares none of {missing:?} (the runtime has {methods:?})"
     );
 }
 

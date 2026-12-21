@@ -12,12 +12,12 @@ use super::sidebar::session;
 
 const MENUS: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
 local attn = require("@attn/attn")
 local menu_for: { id: string, name: string }? = nil
 local renaming: string? = nil
 local said = "nothing picked"
-local agents = kept.list("attn.sessions", {
+local agents = store.of("attn").list("sessions", {
 	order = function(s, read)
 		return { "all", s.id }
 	end,
@@ -220,6 +220,7 @@ fn a_screens_menu_on_a_row_takes_the_keyboard_and_its_rename_starts_from_the_age
 const TEXTS: &str = r#"
 local ui = require("@rune/ui")
 local attn = require("@attn/attn")
+local store = require("@attn/store")
 local said = "nothing"
 local broken = false
 return {
@@ -240,8 +241,8 @@ return {
 			end }),
 			ui.button({ key = "texts.keep", label = "Keep", onPress = function()
 				local result = attn.run("send", {})
-				attn.run("data.put", { path = "sent/outcome", value = result.outcome })
-				local kept = attn.run("data.put", { path = "sent/text", value = attn.text("texts.field") })
+				store.put("sent", "outcome", result.outcome)
+				local kept = store.put("sent", "text", attn.text("texts.field"))
 				said = `kept {result.outcome} {kept.outcome} {attn.setText("texts.field", "")}`
 			end }),
 			ui.button({ key = "texts.break", label = "Break", onPress = function()

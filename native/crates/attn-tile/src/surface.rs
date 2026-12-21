@@ -18,13 +18,13 @@ use rune_luau::{Data, HostNode};
 
 use crate::doors::{Call, Done, SharedDoors};
 use crate::fields::{Field, FieldsOf};
-use crate::kept::{Kept, Path, Touched};
 use crate::kinds::{
     self, ChoiceParts, Edit, FieldParts, Hook, Jump, KeyAction, Node, On, Pick, Props, StepVerdict,
     StepsParts,
 };
 use crate::nodes::tokens;
 use crate::screen::Screen;
+use crate::store::{Path, Store, Touched};
 
 const ROOT: &str = "";
 
@@ -72,7 +72,7 @@ fn place_of(node: &Data) -> (String, String) {
 }
 
 impl Tree {
-    fn new(surface: &Path, kept: &Kept) -> Tree {
+    fn new(surface: &Path, store: &Store) -> Tree {
         let mut nodes = surface.clone();
         nodes.push("nodes".to_owned());
         let mut tree = Tree {
@@ -82,15 +82,15 @@ impl Tree {
             version: HashMap::new(),
             next: 0,
         };
-        tree.rebuild(kept);
+        tree.rebuild(store);
         tree
     }
 
-    fn rebuild(&mut self, kept: &Kept) -> Vec<String> {
+    fn rebuild(&mut self, store: &Store) -> Vec<String> {
         let was: HashSet<String> = self.at.keys().cloned().collect();
         self.at.clear();
         self.children.clear();
-        if let Some(Data::Map(nodes)) = kept.get(&self.nodes) {
+        if let Some(Data::Map(nodes)) = store.get(&self.nodes) {
             for (id, node) in nodes.iter().filter(|(id, _)| id.as_str() != ROOT) {
                 let (parent, at) = place_of(node);
                 self.children
@@ -114,11 +114,11 @@ impl Tree {
             .collect()
     }
 
-    fn touched(&mut self, kept: &Kept, touched: &Touched) -> Vec<String> {
+    fn touched(&mut self, store: &Store, touched: &Touched) -> Vec<String> {
         let mut ids: Vec<&str> = Vec::new();
         for path in &touched.paths {
             if self.nodes.starts_with(path) {
-                return self.rebuild(kept);
+                return self.rebuild(store);
             }
             if path.len() > self.nodes.len() && path.starts_with(&self.nodes) {
                 ids.push(&path[self.nodes.len()]);
@@ -127,12 +127,12 @@ impl Tree {
         ids.retain(|id| *id != ROOT);
         ids.sort_unstable();
         ids.dedup();
-        self.refresh(kept, &ids)
+        self.refresh(store, &ids)
     }
 
-    /// Places each node of `ids` as the kept data holds it now, and sorts each list of siblings
+    /// Places each node of `ids` as the store holds it now, and sorts each list of siblings
     /// it changed once, so a frame that re-places a whole lane costs one sort, not one per node.
-    fn refresh(&mut self, kept: &Kept, ids: &[&str]) -> Vec<String> {
+    fn refresh(&mut self, store: &Store, ids: &[&str]) -> Vec<String> {
         let mut gone: HashMap<String, HashSet<String>> = HashMap::new();
         let mut came: Vec<(String, String, String)> = Vec::new();
         let mut drawn: Vec<String> = Vec::new();
@@ -143,7 +143,7 @@ impl Tree {
             if let Some(last) = path.last_mut() {
                 id.clone_into(last);
             }
-            let now = kept.get(&path).map(place_of);
+            let now = store.get(&path).map(place_of);
             let before = self.at.get(id).cloned();
             if now != before {
                 if let Some((parent, _)) = before {
@@ -271,16 +271,19 @@ pub(crate) struct Surfaces {
 }
 
 impl Surfaces {
-    pub(crate) fn touched(&mut self, kept: &Kept, touched: &Touched) -> Vec<String> {
+    pub(crate) fn touched(&mut self, store: &Store, touched: &Touched) -> Vec<String> {
         let mut removed = Vec::new();
         for (surface, tree) in &mut self.trees {
-            let gone = tree.touched(kept, touched);
+            let gone = tree.touched(store, touched);
             if !gone.is_empty() {
                 let from = surface.join(".");
                 for id in gone {
                     removed.push(format!("{from}/{id}"));
                 }
             }
+        }
+        if removed.is_empty() {
+            return removed;
         }
         let trees = &self.trees;
         self.runs.retain(|(surface, id), _| {
@@ -323,6 +326,9 @@ impl Surfaces {
 
     fn set_key_handler(&self, surface: &Path, id: &str, handler: Option<KeyHandler>) {
         let mut handlers = self.key_handlers.borrow_mut();
+        if handler.is_none() && handlers.is_empty() {
+            return;
+        }
         let key = (surface.clone(), id.to_owned());
         match handler {
             Some(handler) => {
@@ -455,12 +461,12 @@ struct Place<S> {
 
 impl<S: 'static> Place<S> {
     fn walk<R>(self: &Rc<Self>, draw: impl FnOnce(&Walk<'_, S>) -> R) -> Option<R> {
-        let kept = self.screen.kept();
+        let store = self.screen.store();
         let surfaces = self.screen.surfaces();
         let tree = surfaces.trees.get(&self.surface)?;
         Some(draw(&Walk {
             place: self,
-            kept: &kept,
+            store: &store,
             surfaces: &surfaces,
             tree,
         }))
@@ -473,7 +479,7 @@ impl<S: 'static> Place<S> {
 
 struct Walk<'a, S> {
     place: &'a Rc<Place<S>>,
-    kept: &'a Kept,
+    store: &'a Store,
     surfaces: &'a Surfaces,
     tree: &'a Tree,
 }
@@ -523,6 +529,9 @@ impl<S: 'static> Walk<'_, S> {
     }
 
     fn run(&self, id: &str) -> Option<&Run> {
+        if self.surfaces.runs.is_empty() {
+            return None;
+        }
         self.surfaces
             .runs
             .get(&(self.place.surface.clone(), id.to_owned()))
@@ -555,9 +564,7 @@ impl<S: 'static> Walk<'_, S> {
     }
 
     fn build(&self, id: &str, depth: usize) -> El {
-        let mut path = self.tree.nodes.clone();
-        path.push(id.to_owned());
-        let Some(Data::Map(node)) = self.kept.get(&path) else {
+        let Some(Data::Map(node)) = self.store.get_child(&self.tree.nodes, id) else {
             return rune::el();
         };
         let kind = node.get("k").and_then(Data::as_str).unwrap_or_default();
@@ -807,7 +814,7 @@ impl<S: 'static> Walk<'_, S> {
             }
             path[last].clear();
             path[last].push_str(parent);
-            if let Some(Data::Map(node)) = self.kept.get(&path)
+            if let Some(Data::Map(node)) = self.store.get(&path)
                 && node.get("k").and_then(Data::as_str) == Some("form")
             {
                 return Some(parent.to_owned());
@@ -854,11 +861,11 @@ impl<S: 'static> Walk<'_, S> {
         Rc::new(
             move |_: &mut S, _: &mut Tx, mut fields: Vec<(&'static str, Data)>| {
                 let values = {
-                    let kept = screen.kept();
+                    let store = screen.store();
                     let surfaces = screen.surfaces();
                     let doors_ref = doors.borrow();
                     collect_values(
-                        &kept,
+                        &store,
                         &surfaces,
                         &doors_ref.fields,
                         &surface,
@@ -1029,7 +1036,7 @@ impl<S: 'static> Walk<'_, S> {
             .map(|cid| {
                 let mut path = self.tree.nodes.clone();
                 path.push(cid.clone());
-                self.kept
+                self.store
                     .get(&path)
                     .and_then(|d| match d {
                         Data::Map(m) => m.get("p"),
@@ -1071,7 +1078,7 @@ impl<S: 'static> Walk<'_, S> {
             let child_ids = child_ids.clone();
             Rc::new(move || {
                 let (items, values) = {
-                    let kept = screen.kept();
+                    let store = screen.store();
                     let surfaces = screen.surfaces();
                     let doors_ref = doors.borrow();
                     let st = surfaces
@@ -1087,7 +1094,7 @@ impl<S: 'static> Walk<'_, S> {
                             None => "unseen",
                         };
                         let item_vals = collect_values(
-                            &kept,
+                            &store,
                             &surfaces,
                             &doors_ref.fields,
                             &surface,
@@ -1103,7 +1110,7 @@ impl<S: 'static> Walk<'_, S> {
                         );
                     }
                     let values =
-                        collect_values(&kept, &surfaces, &doors_ref.fields, &surface, &from, &id);
+                        collect_values(&store, &surfaces, &doors_ref.fields, &surface, &from, &id);
                     (items, values)
                 };
                 dispatch_action(
@@ -1296,9 +1303,9 @@ fn handle_steps_key(
                 .map_or(0, |st| st.index);
             if let Some(cid) = child_ids.get(cur_idx) {
                 let field_id = {
-                    let kept = screen.kept();
+                    let store = screen.store();
                     let surfaces = screen.surfaces();
-                    first_kind_under(&kept, &surfaces, surface, cid, "field")
+                    first_kind_under(&store, &surfaces, surface, cid, "field")
                 };
                 if let Some(fid) = field_id {
                     doors.borrow_mut().focus = Some((format!("{tile}/{from}/{fid}"), false));
@@ -1324,9 +1331,9 @@ fn handle_steps_key(
                 return false;
             };
             let choice_handler = {
-                let kept = screen.kept();
+                let store = screen.store();
                 let surfaces = screen.surfaces();
-                first_kind_under(&kept, &surfaces, surface, cid, "choice").and_then(|choice_id| {
+                first_kind_under(&store, &surfaces, surface, cid, "choice").and_then(|choice_id| {
                     surfaces
                         .key_handlers
                         .borrow()
@@ -1348,7 +1355,7 @@ fn handle_steps_key(
 }
 
 fn collect_active_key_handlers(
-    kept: &Kept,
+    store: &Store,
     surfaces: &Surfaces,
     surface: &Path,
     node_id: &str,
@@ -1369,7 +1376,7 @@ fn collect_active_key_handlers(
         && {
             let mut path = tree.nodes.clone();
             path.push(node_id.to_owned());
-            matches!(kept.get(&path), Some(Data::Map(node)) if node.get("k").and_then(Data::as_str) == Some("steps"))
+            matches!(store.get(&path), Some(Data::Map(node)) if node.get("k").and_then(Data::as_str) == Some("steps"))
         };
     if is_steps {
         let cur_idx = surfaces
@@ -1377,12 +1384,12 @@ fn collect_active_key_handlers(
             .get(&(surface.clone(), node_id.to_owned()))
             .map_or(0, |st| st.index);
         if let Some(active_child) = tree.children(node_id).nth(cur_idx) {
-            collect_active_key_handlers(kept, surfaces, surface, active_child, out);
+            collect_active_key_handlers(store, surfaces, surface, active_child, out);
         }
         return;
     }
     for child in tree.children(node_id) {
-        collect_active_key_handlers(kept, surfaces, surface, child, out);
+        collect_active_key_handlers(store, surfaces, surface, child, out);
     }
 }
 
@@ -1390,11 +1397,11 @@ fn collect_active_key_handlers(
 /// invoking the same keyboard handlers registered when the surface's nodes were built.
 pub(crate) fn press_key(screen: &Rc<Screen>, _doors: &SharedDoors, ev: &rune::KeyEvent) -> bool {
     let handlers: Vec<KeyHandler> = {
-        let kept = screen.kept();
+        let store = screen.store();
         let surfaces = screen.surfaces();
         let mut out = Vec::new();
         for surface in surfaces.trees.keys() {
-            collect_active_key_handlers(&kept, &surfaces, surface, ROOT, &mut out);
+            collect_active_key_handlers(&store, &surfaces, surface, ROOT, &mut out);
         }
         out
     };
@@ -1447,7 +1454,8 @@ fn dispatch_action(
         },
         _ => Held::Nothing,
     };
-    let (owner, data) = from.split_once('.').unwrap_or(("", from));
+    let owner = surface.first().map(String::as_str).unwrap_or_default();
+    let data = surface.get(1).map(String::as_str).unwrap_or_default();
     let mut args = BTreeMap::from([
         ("surface".to_owned(), Data::from(data)),
         ("id".to_owned(), Data::from(id)),
@@ -1495,12 +1503,13 @@ fn dispatch_action(
         owner: Some(owner.to_owned()),
         command: action.to_owned(),
         args: Data::Map(args),
+        write: None,
         done,
     });
 }
 
 fn first_kind_under(
-    kept: &Kept,
+    store: &Store,
     surfaces: &Surfaces,
     surface: &Path,
     root_id: &str,
@@ -1511,7 +1520,7 @@ fn first_kind_under(
     while let Some(id) = stack.pop() {
         let mut path = tree.nodes.clone();
         path.push(id.clone());
-        if let Some(Data::Map(node)) = kept.get(&path)
+        if let Some(Data::Map(node)) = store.get(&path)
             && node.get("k").and_then(Data::as_str) == Some(want)
         {
             return Some(id);
@@ -1525,7 +1534,7 @@ fn first_kind_under(
 }
 
 fn collect_values(
-    kept: &Kept,
+    store: &Store,
     surfaces: &Surfaces,
     typed_fields: &BTreeMap<String, Field>,
     surface: &Path,
@@ -1540,7 +1549,7 @@ fn collect_values(
     while let Some(id) = stack.pop() {
         let mut path = tree.nodes.clone();
         path.push(id.clone());
-        if let Some(Data::Map(node)) = kept.get(&path) {
+        if let Some(Data::Map(node)) = store.get(&path) {
             let kind = node.get("k").and_then(Data::as_str).unwrap_or_default();
             let props = match node.get("p") {
                 Some(Data::Map(p)) => Some(p),
@@ -1614,23 +1623,25 @@ fn field_text(fields: &[(&'static str, Data)], name: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The surface at `from` as `screen` draws it.
+/// The surface at `data` of `screen`'s module.
 fn draw<S: 'static>(
     screen: &Rc<Screen>,
     doors: &SharedDoors,
     fields: Option<FieldsOf<S>>,
-    from: &str,
+    data: &str,
     dark: bool,
 ) -> El {
-    let surface: Path = from.split('.').map(str::to_owned).collect();
+    let owner = screen.module();
+    let surface: Path = vec![owner.clone(), data.to_owned()];
+    let from = format!("{owner}.{data}");
     let tile = doors.borrow().name.clone();
     {
-        let kept = screen.kept();
+        let store = screen.store();
         let mut surfaces = screen.surfaces_mut();
         if !surfaces.trees.contains_key(&surface) {
             surfaces
                 .trees
-                .insert(surface.clone(), Tree::new(&surface, &kept));
+                .insert(surface.clone(), Tree::new(&surface, &store));
         }
         let typed = doors.borrow().fields.clone();
         surfaces.note_typed(&surface, &format!("{from}/"), &typed);
@@ -1643,7 +1654,7 @@ fn draw<S: 'static>(
         doors: doors.clone(),
         fields,
         surface,
-        from: from.to_owned(),
+        from: from.clone(),
         carried: format!("{tile}/{from}").into(),
         tile,
         dark,
@@ -1663,7 +1674,7 @@ fn draw<S: 'static>(
         .children(drawn)
 }
 
-/// `ui.surface({ from = "<data>" })`: the surface a module keeps under the data name `from`.
+/// `ui.surface({ from = "<data>" })`: the surface this module keeps under its data name `from`.
 pub(crate) fn node<S: 'static>(
     screen: Rc<Screen>,
     doors: SharedDoors,
@@ -1672,7 +1683,8 @@ pub(crate) fn node<S: 'static>(
     HostNode::new("surface", move |args| {
         let from = args
             .string("from")
-            .ok_or("ui.surface needs from = the data name of a surface, such as \"kanban.board\"")?
+            .filter(|name| !name.is_empty())
+            .ok_or("ui.surface needs from = this module's data name, such as \"board\"")?
             .to_owned();
         if !screen.shows_surfaces() {
             return Ok(col());

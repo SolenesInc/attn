@@ -57,9 +57,9 @@ end
 
 local function badged(s, read, key: string, band: string?, ground: string)
 	local parts = { lead(s, read, key) }
-	local here = band ~= "run" and read.item("attn.placements", s.id)
+	local here = band ~= "run" and read.value("placements", s.id)
 	if here then
-		local desktop = read.item("attn.desktops", here.desktop)
+		local desktop = read.value("desktops", here.desktop)
 		local at = if desktop and desktop.slot > 0 then tostring(desktop.slot) else "·"
 		table.insert(parts, ui.row({ px = 2, radius = 3, fill = ground, pin = { right = -SLOT_OVERHANG, bottom = -SLOT_OVERHANG } }, {
 			ui.text(at, { key = key .. ".slot", size = 12, weight = "semibold", mono = true, tracking = 0.8, color = "muted" }),
@@ -138,7 +138,7 @@ local function agent(s, read, at, does)
 	local band = rules.band(s, read)
 	local key = (PREFIX[band or "working"] or "queue-settled") .. "." .. s.id
 	local name = rules.name_of(s, read)
-	local here = rules.on_screen(s, read)
+	local here = rules.active(s, read)
 	local ground = if here then (if band == "turn" then "selected" else "elevated") else nil
 	local strong = here or rules.needs_you(s, read)
 	local identity = {}
@@ -153,7 +153,7 @@ local function agent(s, read, at, does)
 	table.insert(parts, ui.row({ key = key .. ".identity", gap = 4, align = "center", grow = 1, shrink = true, minW = 0 }, identity))
 	add(parts, asks(s, read, key))
 	local time = if band == "turn" then s.turn_opened_at and rules.age(read.since(s.turn_opened_at))
-		elseif band == "snoozed" then s.turn_snoozed_until and read.clock(s.turn_snoozed_until)
+		elseif band == "snoozed" then s.turn_snoozed_until and read.timeLabel(s.turn_snoozed_until)
 		else nil
 	add(parts, time and ui.text(time, { key = key .. ".age", size = 12, mono = true, color = "muted", hoverGroupColor = CLEAR }))
 	add(parts, band == "run" and run_badge(s, key))

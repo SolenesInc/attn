@@ -4,7 +4,7 @@ mod world;
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard};
 
-use attn_tile::kept::Change;
+use attn_tile::store::Change;
 use attn_tile::{Data, Fields};
 use rune::{Key, KeyEvent, Mods};
 use world::{Window, World};
@@ -13,7 +13,7 @@ const BOARD: &str = r#"
 local ui = require("@rune/ui")
 return {
 	render = function()
-		return ui.col({ grow = 1 }, { ui.surface({ from = "kanban.board" }) })
+		return ui.col({ grow = 1 }, { ui.surface({ from = "board" }) })
 	end,
 }
 "#;
@@ -121,7 +121,7 @@ fn fields(world: &mut World) -> &mut Fields {
 
 fn boards(names: &[&str]) -> Window {
     let screens: Vec<(&str, &str)> = names.iter().map(|name| (*name, BOARD)).collect();
-    Window::screens(&screens, world::CELL, |world| {
+    Window::module_screens("kanban", &screens, world::CELL, |world| {
         world.scripts.show_surfaces(true);
         world.scripts.keep_fields(fields);
     })

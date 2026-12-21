@@ -11569,8 +11569,8 @@ const ModuleCallerAgent ModuleCaller = "agent"
 const ModuleCallerPerson ModuleCaller = "person"
 
 type ModuleCommand struct {
-	// By corresponds to the JSON schema field "by".
-	By []ModuleCaller `json:"by"`
+	// Allow corresponds to the JSON schema field "allow".
+	Allow []ModuleCaller `json:"allow"`
 
 	// Effect corresponds to the JSON schema field "effect".
 	Effect ModuleEffect `json:"effect"`
@@ -11606,14 +11606,14 @@ type ModuleCommandRunResult struct {
 }
 
 type ModuleData struct {
-	// By corresponds to the JSON schema field "by".
-	By []ModuleCaller `json:"by"`
-
-	// Keep corresponds to the JSON schema field "keep".
-	Keep bool `json:"keep"`
+	// Allow corresponds to the JSON schema field "allow".
+	Allow []ModuleCaller `json:"allow"`
 
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
+
+	// Saved corresponds to the JSON schema field "saved".
+	Saved bool `json:"saved"`
 }
 
 type ModuleDataChange struct {
@@ -11691,6 +11691,9 @@ type ModuleListing struct {
 
 	// Plugin corresponds to the JSON schema field "plugin".
 	Plugin *string `json:"plugin,omitempty,omitzero"`
+
+	// Problem corresponds to the JSON schema field "problem".
+	Problem *string `json:"problem,omitempty,omitzero"`
 
 	// Running corresponds to the JSON schema field "running".
 	Running int `json:"running"`
@@ -11835,7 +11838,7 @@ type ModuleProgramState string
 
 const ModuleProgramStateBackoff ModuleProgramState = "backoff"
 const ModuleProgramStateChanged ModuleProgramState = "changed"
-const ModuleProgramStateParked ModuleProgramState = "parked"
+const ModuleProgramStateCrashed ModuleProgramState = "crashed"
 const ModuleProgramStateRunning ModuleProgramState = "running"
 const ModuleProgramStateStarting ModuleProgramState = "starting"
 const ModuleProgramStateStopped ModuleProgramState = "stopped"

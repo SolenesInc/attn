@@ -2,7 +2,7 @@
 
 A `[screen.<name>]` with `surface = "<data>"` draws a tree of built-in nodes written by a module program to `[data.<data>]`, with no Luau script. Requires `surfaces_enabled`. See `examples/modules/kanban` for a complete Python example.
 
-Only surface lines change a surface's `[data.<data>]` (`attn module data put`, screen `data.put`, and program `put`/`remove` lines are refused on it).
+Only surface lines change a surface's `[data.<data>]` (`attn module data put`, screen `store.put`/`store.remove`, and program `put`/`remove` lines are refused on it).
 
 ## Frame protocol
 

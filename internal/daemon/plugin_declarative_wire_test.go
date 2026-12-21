@@ -741,10 +741,10 @@ func TestDeclarativePluginManagesModulesOverridesAndGating(t *testing.T) {
 title = "Acme Status v1"
 
 [data.status]
-by = ["person", "agent"]
+allow = ["person", "agent"]
 
 [data.temp]
-by = ["person", "agent"]
+allow = ["person", "agent"]
 
 [screen.status]
 surface = "status"
@@ -754,10 +754,10 @@ place = "tile"
 title = "Acme Status v2"
 
 [data.status]
-by = ["person", "agent"]
+allow = ["person", "agent"]
 
 [data.notes]
-by = ["person", "agent"]
+allow = ["person", "agent"]
 
 [screen.status]
 surface = "status"
@@ -797,10 +797,10 @@ path = "modules/acme-status"
 	}
 
 	runModule[protocol.ModuleDataResult](t, cli, "module data put", command.ModuleDataPutArgs{
-		Module: "acme-status", Path: "temp/note", Value: `"ephemeral"`,
+		Module: "acme-status", Path: json.RawMessage(`["temp","note"]`), Value: `"ephemeral"`,
 	})
 	gotTemp := runModule[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{
-		Module: "acme-status", Path: "temp/note",
+		Module: "acme-status", Path: json.RawMessage(`["temp","note"]`),
 	})
 	if gotTemp.Value != "ephemeral" {
 		t.Fatalf("temp/note before disable = %+v, want ephemeral", gotTemp)
@@ -836,13 +836,13 @@ path = "modules/acme-status"
 	}
 	var afterDrop protocol.ModuleDataResult
 	if err := cli.RunCommand("module data get", "s1", command.ModuleDataGetArgs{
-		Module: "acme-status", Path: "temp/note",
+		Module: "acme-status", Path: json.RawMessage(`["temp","note"]`),
 	}, &afterDrop); err == nil && afterDrop.Value != nil {
 		t.Fatalf("temp/note survived reload after [data.temp] was dropped: %+v", afterDrop)
 	}
 
 	runModule[protocol.ModuleDataResult](t, cli, "module data put", command.ModuleDataPutArgs{
-		Module: "acme-status", Path: "notes/banner", Value: `"live"`,
+		Module: "acme-status", Path: json.RawMessage(`["notes","banner"]`), Value: `"live"`,
 	})
 	mark = len(app.Log())
 	pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "acme-mod-kit", Enabled: false}, "disable", "acme-mod-kit")
@@ -857,7 +857,7 @@ path = "modules/acme-status"
 	pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "acme-mod-kit", Enabled: true}, "enable", "acme-mod-kit")
 	awaitModuleSource(app, mark, "acme-status", 0)
 	afterDisable := runModule[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{
-		Module: "acme-status", Path: "notes/banner",
+		Module: "acme-status", Path: json.RawMessage(`["notes","banner"]`),
 	})
 	if afterDisable.Value != nil {
 		t.Fatalf("non-kept notes/banner survived plugin disable/re-enable: %+v", afterDisable)

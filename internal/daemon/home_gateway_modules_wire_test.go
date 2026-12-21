@@ -83,7 +83,7 @@ func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
 
 	setSetting(t, app, "modules_enabled", "true")
 	modules := phone.moduleSources()
-	if len(modules) != 1 || modules[0].Name != "sessions" || !strings.Contains(fmt.Sprint(modules[0].Files["sessions.luau"]), "kept.list") {
+	if len(modules) != 1 || modules[0].Name != "sessions" || !strings.Contains(fmt.Sprint(modules[0].Files["sessions.luau"]), `store.of("attn")`) {
 		t.Fatalf("modules = %+v, want the built-in sessions module with its script", modules)
 	}
 	if screens := modules[0].Screens; len(screens) != 2 || screens[1].Name != "sessions" || screens[1].Place != "sidebar" {
@@ -128,7 +128,7 @@ func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	var changed []homegateway.HomeGatewayDataChange
-	for len(changed) == 0 || data["attn.asks.s2"] == nil {
+	for len(changed) == 0 || data["attn.open_asks.s2"] == nil {
 		changed = phone.attnChanges()
 		for _, change := range changed {
 			if strings.Join(change.Path, ".") == "attn.sessions.s1" {
@@ -139,8 +139,8 @@ func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
 			}
 		}
 	}
-	if got := data.field(t, "attn.asks.s2", "open"); got != float64(1) {
-		t.Fatalf("attn.asks.s2 open = %v, want 1", got)
+	if got := data.field(t, "attn.open_asks.s2", "open"); got != float64(1) {
+		t.Fatalf("attn.open_asks.s2 open = %v, want 1", got)
 	}
 
 	newModuleFolder(t, cli, "board")
@@ -202,7 +202,7 @@ func TestModulesSkipAPhoneBuiltBeforePartFrames(t *testing.T) {
 	for _, phoneBuild := range []struct {
 		api     int
 		modules bool
-	}{{protocol.HomeGatewayPartsAPI - 1, false}, {homegateway.APIVersion - 1, false}, {homegateway.APIVersion, true}} {
+	}{{protocol.HomeGatewayPartsAPI - 1, false}, {30, false}, {31, true}} {
 		phone := connectPhone(t, w, fmt.Sprintf("phone-%d", phoneBuild.api), profile)
 		phone.hello(phoneBuild.api)
 		var welcome homegateway.HomeGatewayWelcome

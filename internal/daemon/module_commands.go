@@ -27,7 +27,7 @@ type commandRun struct {
 }
 
 type programCall struct {
-	Call    string         `json:"call"`
+	Run     string         `json:"run"`
 	Command string         `json:"command"`
 	Args    map[string]any `json:"args"`
 }
@@ -81,8 +81,8 @@ func (d *Daemon) runModuleCommand(ctx context.Context, c command.Caller, profile
 		return protocol.ModuleCommandRunResult{}, command.Refuse(modules.CodeNotDeclared, "%s declares no command %s that a program runs", module, name)
 	}
 	caller := callerKind(c)
-	if !slices.Contains(declared.By, caller) {
-		return protocol.ModuleCommandRunResult{}, command.Refuse(modules.CodeNotAllowed, "command %s of %s is run by %s, not by the %s", name, module, joinCallers(declared.By), caller)
+	if !slices.Contains(declared.Allow, caller) {
+		return protocol.ModuleCommandRunResult{}, command.Refuse(modules.CodeNotAllowed, "command %s of %s is run by %s, not by the %s", name, module, joinCallers(declared.Allow), caller)
 	}
 	if runID == "" {
 		runID = uuid.NewString()
@@ -146,7 +146,7 @@ func (d *Daemon) runModuleCommand(ctx context.Context, c command.Caller, profile
 		d.endCommandRun(run, protocol.ModuleCommandOutcomeRefused, unhanded.Error())
 		return awaitCommandRun(ctx, run)
 	}
-	if err := run.process.say(programCall{Call: runID, Command: name, Args: args}); err != nil && d.claimCommandEnd(run) {
+	if err := run.process.say(programCall{Run: runID, Command: name, Args: args}); err != nil && d.claimCommandEnd(run) {
 		d.endCommandRun(run, protocol.ModuleCommandOutcomeUnknown, fmt.Sprintf("attn could not hand the call to the program: %v", err))
 	}
 	return awaitCommandRun(ctx, run)
@@ -262,7 +262,7 @@ func (d *Daemon) programAnswered(p *programProcess, runID, outcome, reason strin
 	}
 	ps.mu.Unlock()
 	if !claimed {
-		p.complain("done for run %s, which it was not given or already ended", runID)
+		p.complain("answer for run %s, which it was not given or already ended", runID)
 		return
 	}
 	ended := protocol.ModuleCommandOutcome(outcome)

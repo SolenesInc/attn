@@ -11,7 +11,7 @@ mod whole;
 use rune_luau::Data;
 
 use crate::fences;
-use crate::kept::Change;
+use crate::store::Change;
 use luau::Vm;
 use whole::{Whole, Worker};
 
@@ -91,7 +91,7 @@ impl Sidebar {
     fn vm(self) -> Vm {
         match self {
             Sidebar::Copy => Vm::new("sessions", include_str!("sessions.luau"), fixture::NOW),
-            Sidebar::Shipped => Vm::module("shipped", "sessions.luau", &SHIPPED, fixture::NOW),
+            Sidebar::Shipped => Vm::module("sessions", "sessions.luau", &SHIPPED, fixture::NOW),
         }
     }
 
@@ -210,19 +210,19 @@ pub fn run_on(
         .collect();
     for &sidebar in sidebars.iter().filter(|_| !session_cases.is_empty()) {
         let mut s = Sessions::new(sidebar);
-        let (kept, vm) = match sidebar {
+        let (stored, vm) = match sidebar {
             Sidebar::Copy => (
-                "Kept data of the 1,000 sessions, as JSON",
+                "Module data of the 1,000 sessions, as JSON",
                 "Order VM after first load",
             ),
             Sidebar::Shipped => (
-                "Kept data of the 1,000 sessions the shipped list reads, as JSON",
+                "Module data of the 1,000 sessions the shipped list reads, as JSON",
                 "Shipped list VM after first load",
             ),
         };
         report
             .memory
-            .push((kept.into(), json_len_all(&sidebar.load())));
+            .push((stored.into(), json_len_all(&sidebar.load())));
         report.memory.push((vm.into(), s.vm.memory()));
         let names: Vec<String> = match sidebar {
             Sidebar::Copy => ["turns", "snoozed", "settled", "crew"]
@@ -259,7 +259,7 @@ pub fn run_on(
         progress(Case::Nested.title());
         let mut n = Nested::new();
         report.memory.push((
-            "Kept data of 200 chats of 50 messages, as JSON".into(),
+            "Module data of 200 chats of 50 messages, as JSON".into(),
             json_len_all(&fixture::chats_load()),
         ));
         report

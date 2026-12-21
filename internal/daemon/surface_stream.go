@@ -124,6 +124,12 @@ func (st *surfaceStream) say(line any) error {
 	}
 }
 
+type surfaceCall struct {
+	Call    string         `json:"call"`
+	Command string         `json:"command"`
+	Args    map[string]any `json:"args"`
+}
+
 func (st *surfaceStream) call(ctx context.Context, runID, action string, args map[string]any) (protocol.ModuleCommandOutcome, string) {
 	ch := make(chan surfaceCallOutcome, 1)
 	st.mu.Lock()
@@ -134,7 +140,7 @@ func (st *surfaceStream) call(ctx context.Context, runID, action string, args ma
 	st.calls[runID] = ch
 	st.mu.Unlock()
 
-	if err := st.say(programCall{Call: runID, Command: action, Args: args}); err != nil {
+	if err := st.say(surfaceCall{Call: runID, Command: action, Args: args}); err != nil {
 		st.mu.Lock()
 		delete(st.calls, runID)
 		st.mu.Unlock()

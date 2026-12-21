@@ -1,7 +1,7 @@
 --!strict
 local ui = require("@rune/ui")
 local attn = require("@attn/attn")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
 
 type Card = { id: string, title: string, column: number }
 
@@ -59,7 +59,7 @@ local function syncSavedOrder()
 	if hand ~= nil then
 		return
 	end
-	local saved = kept.read.value("board", "columns", "order")
+	local saved = store.read.value("columns", "order")
 	if type(saved) ~= "table" then
 		return
 	end
@@ -91,7 +91,7 @@ local function syncSavedOrder()
 end
 
 local function colWidth(): number
-	local b = attn.box()
+	local b = attn.size()
 	local w = if b.w > 0 then b.w else 900
 	return (w - PAD * 2 - 12 * 3) / 4 + 12
 end
@@ -99,7 +99,7 @@ end
 local function save()
 	local ids = columnIds()
 	lastSavedSig = orderSignature(ids)
-	attn.run("data.put", { path = "columns/order", value = ids })
+	store.put("columns", "order", ids)
 end
 
 local function move(fromCol: number, fromRow: number, toCol: number, toRow: number): (number, boolean)
@@ -230,7 +230,7 @@ return {
 	end,
 	render = function()
 		syncSavedOrder()
-		narrow = attn.box().w > 0 and attn.box().w < 640
+		narrow = attn.size().w > 0 and attn.size().w < 640
 		local tc, tr = nil, nil
 		if hand and hand.held then
 			tc, tr = target()

@@ -16,10 +16,11 @@ using TypeSpec.JsonSchema;
 // as one message at the last part. Other frames may come between two parts.
 // Since api 30, module screens on the phone gain attn.appendText, ui.menu
 // width and glyph, ui.icon role-* marks, and ui.keys child-key preservation.
+// Since api 31, module screens use @attn/store, paths in parts, and the final module names.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 30;
+const HOME_GATEWAY_API_VERSION = 31;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;

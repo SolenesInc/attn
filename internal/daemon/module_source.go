@@ -142,9 +142,9 @@ func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.Mo
 		result.Screens = append(result.Screens, protocol.ModuleScreenShown{Name: declared.Name, Title: declared.Title, Script: declared.Script, Surface: declared.Surface, Place: declared.Place, At: declared.At, Shown: shown, Problems: append([]protocol.ViewProblem{}, problems...)})
 	}
 	for _, data := range source.Manifest.Data {
-		shown := protocol.ModuleData{Name: data.Name, Keep: data.Keep, By: []protocol.ModuleCaller{}}
-		for _, by := range data.By {
-			shown.By = append(shown.By, protocol.ModuleCaller(by))
+		shown := protocol.ModuleData{Name: data.Name, Saved: data.Saved, Allow: []protocol.ModuleCaller{}}
+		for _, allow := range data.Allow {
+			shown.Allow = append(shown.Allow, protocol.ModuleCaller(allow))
 		}
 		result.Data = append(result.Data, shown)
 	}
@@ -156,9 +156,9 @@ func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.Mo
 		result.Programs = append(result.Programs, shown)
 	}
 	for _, cmd := range source.Manifest.Commands {
-		shown := protocol.ModuleCommand{Name: cmd.Name, Effect: protocol.ModuleEffect(cmd.Effect), By: []protocol.ModuleCaller{}}
-		for _, by := range cmd.By {
-			shown.By = append(shown.By, protocol.ModuleCaller(by))
+		shown := protocol.ModuleCommand{Name: cmd.Name, Effect: protocol.ModuleEffect(cmd.Effect), Allow: []protocol.ModuleCaller{}}
+		for _, allow := range cmd.Allow {
+			shown.Allow = append(shown.Allow, protocol.ModuleCaller(allow))
 		}
 		if cmd.Program != "" {
 			shown.Program = protocol.Ptr(cmd.Program)
@@ -288,6 +288,8 @@ func (d *Daemon) moduleListing(profile string, m modules.Module) protocol.Module
 	if m.Runs() {
 		if source, err := d.modules.Running(profile, m.Name); err == nil {
 			listing.Title = protocol.Ptr(source.Manifest.Title)
+		} else {
+			listing.Problem = protocol.Ptr(err.Error())
 		}
 	}
 	for _, v := range m.Versions {
@@ -304,7 +306,7 @@ func (d *Daemon) checkModuleScripts(ctx context.Context) modules.Check {
 		}
 		ctx, cancel := context.WithTimeout(ctx, moduleCheckWithin)
 		defer cancel()
-		out, err := exec.CommandContext(ctx, checker, append([]string{dir}, manifest.Scripts()...)...).CombinedOutput()
+		out, err := exec.CommandContext(ctx, checker, append([]string{dir, manifest.Name}, manifest.Scripts()...)...).CombinedOutput()
 		var exit *exec.ExitError
 		switch {
 		case err == nil:
@@ -344,6 +346,10 @@ func (d *Daemon) moduleVersionChanged(profile, name string) {
 	source, err := d.modules.Running(profile, name)
 	if err != nil {
 		d.logf("module %s: reading the version that runs: %v", name, err)
+		d.syncModulePrograms(profile, name)
+		d.forgetModuleData(profile, name)
+		d.toProfileClients(profile, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: name})
+		d.homeGateway.nudgeModules()
 		return
 	}
 	d.toProfileClients(profile, moduleSourceEvent(profile, source))

@@ -105,12 +105,16 @@ impl Family for Module {
                         "{}\n",
                         serde_json::to_string_pretty(&value).unwrap_or_default()
                     ),
-                    None => format!("{}: nothing at {}\n", read.module, read.path.join("/")),
+                    None => format!(
+                        "{}: nothing at {}\n",
+                        read.module,
+                        serde_json::to_string(&read.path).unwrap_or_default()
+                    ),
                 }
             }
             "data put" | "data remove" => {
                 let changed: ModuleDataChangeResult = command::decode(run, self, cmd, &result)?;
-                let path = changed.path.join("/");
+                let path = serde_json::to_string(&changed.path).unwrap_or_default();
                 match (changed.changed, cmd.name) {
                     (true, "data put") => format!("{}: {path} set\n", changed.module),
                     (true, _) => format!("{}: {path} removed\n", changed.module),
@@ -194,12 +198,32 @@ fn summary(module: &ModuleListing) -> String {
     if let Some(folder) = &module.folder {
         let _ = writeln!(out, "folder: {folder}");
     }
+    if let Some(problem) = &module.problem {
+        let _ = writeln!(out, "problem: {problem}");
+    }
     out
 }
 
 const HEADER: [&str; 5] = ["MODULE", "TITLE", "RUNS", "CHANGED", "FOLDER"];
+const HEADER_WITH_PROBLEM: [&str; 6] = ["MODULE", "TITLE", "RUNS", "CHANGED", "FOLDER", "PROBLEM"];
 
 fn table(modules: &[ModuleListing]) -> String {
+    if modules.iter().any(|module| module.problem.is_some()) {
+        let rows = modules
+            .iter()
+            .map(|module| {
+                [
+                    module.name.clone(),
+                    module.title.clone().unwrap_or_default(),
+                    runs(module),
+                    if module.changed { "yes" } else { "" }.to_string(),
+                    module.folder.clone().unwrap_or_default(),
+                    module.problem.clone().unwrap_or_default(),
+                ]
+            })
+            .collect();
+        return aligned(HEADER_WITH_PROBLEM, rows);
+    }
     let rows = modules
         .iter()
         .map(|module| {
@@ -256,12 +280,12 @@ fn shown_module(shown: &ModuleShowResult) -> String {
     if !shown.data.is_empty() {
         out.push_str("\ndata:\n");
         for data in &shown.data {
-            let kept = if data.keep { "kept" } else { "in memory" };
+            let persistence = if data.saved { "saved" } else { "in memory" };
             let _ = writeln!(
                 out,
-                "  {}: {kept}, written by {}",
+                "  {}: {persistence}, allow {}",
                 data.name,
-                data.by.join(", ")
+                data.allow.join(", ")
             );
         }
     }
@@ -284,14 +308,14 @@ fn shown_module(shown: &ModuleShowResult) -> String {
     if !shown.commands.is_empty() {
         out.push_str("\ncommands:\n");
         for command in &shown.commands {
-            let by = command.by.join(", ");
+            let allow = command.allow.join(", ");
             let program = command
                 .program
                 .as_ref()
                 .map_or_default(|program| format!(", by program {program}"));
             let _ = writeln!(
                 out,
-                "  {}: {}, called by {by}{program}",
+                "  {}: {}, allow {allow}{program}",
                 command.name, command.effect
             );
         }

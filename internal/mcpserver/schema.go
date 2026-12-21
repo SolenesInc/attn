@@ -25,6 +25,7 @@ type schemaNode struct {
 	Required             []string               `json:"required"`
 	AdditionalProperties *bool                  `json:"additionalProperties"`
 	Items                *schemaNode            `json:"items"`
+	MinItems             *int                   `json:"minItems"`
 	Enum                 []any                  `json:"enum"`
 	MinLength            *int                   `json:"minLength"`
 	MaxLength            *int                   `json:"maxLength"`
@@ -124,6 +125,12 @@ func (s *Schema) check(n *schemaNode, value any, at string) error {
 			return fmt.Errorf("%s is %v, want at least %v", name, v, *n.Minimum)
 		}
 	case []any:
+		if n.MinItems != nil && len(v) < *n.MinItems {
+			if len(v) == 0 {
+				return fmt.Errorf("%s is empty", name)
+			}
+			return fmt.Errorf("%s has %d items, want at least %d", name, len(v), *n.MinItems)
+		}
 		if n.Items != nil {
 			for i, item := range v {
 				if err := s.check(n.Items, item, fmt.Sprintf("%s[%d]", at, i)); err != nil {

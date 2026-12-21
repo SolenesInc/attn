@@ -21,7 +21,7 @@ void attn_tile_view_shown(AttnTileHandle *v, bool shown);
 void attn_tile_view_set_dark(AttnTileHandle *v, bool dark);
 void attn_tile_view_set_script(AttnTileHandle *v, const char *file, const char *source);
 void attn_tile_view_set_given(AttnTileHandle *v, const char *given);
-void attn_tile_view_set_module(AttnTileHandle *v, const char *entry, const char *files);
+void attn_tile_view_set_module(AttnTileHandle *v, const char *name, const char *entry, const char *files);
 void attn_tile_view_feed(AttnTileHandle *v, const char *fed);
 char *attn_tile_view_change_times(AttnTileHandle *v, const char *machine);
 char *attn_tile_view_take_asks(AttnTileHandle *v);

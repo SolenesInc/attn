@@ -25,12 +25,12 @@ const boardProgram = `#!/bin/sh
 n=0
 while IFS= read -r line; do
   case "$line" in
-    '{"call"'*)
-      id=$(printf '%s\n' "$line" | sed 's/.*"call":"\([^"]*\)".*/\1/')
+    '{"run"'*)
+      id=$(printf '%s\n' "$line" | sed 's/.*"run":"\([^"]*\)".*/\1/')
       frame=$(printf '%s\n' "$line" | sed 's/.*"frame":"\([^"]*\)".*/\1/')
       cat "frames/$frame"
       printf '{"put":["played"],"value":"%s"}\n' "$id"
-      printf '{"done":"%s","outcome":"ok"}\n' "$id" ;;
+      printf '{"run":"%s","outcome":"ok"}\n' "$id" ;;
     *)
       n=$((n+1))
       printf '{"put":["heard","%s"],"value":%s}\n' "$n" "$line" ;;
@@ -54,15 +54,15 @@ place   = "tile"
 [data.heard]
 [data.played]
 [data.kept]
-keep = true
+saved = true
 
 [program.board]
-run   = ["./board"]
-start = "always"
+run  = ["./board"]
+when = "always"
 
 [command.frame]
 effect  = "record"
-by      = ["person"]
+allow   = ["person"]
 program = "board"
 `
 
@@ -223,7 +223,7 @@ func TestAProgramsOpsReachTheAppAsTheSameSurfaceAsOneSentWhole(t *testing.T) {
 	if len(programHeard(tree)) != 0 {
 		t.Fatalf("the program heard %v, want no refusal", programHeard(tree))
 	}
-	if code, message := refusedModule(t, cli, "module data put", command.ModuleDataPutArgs{Module: "board", Path: "ops/nodes/x", Value: `{"k": "gauge"}`}); code != "not_allowed" || !strings.Contains(message, "surface") {
+	if code, message := refusedModule(t, cli, "module data put", command.ModuleDataPutArgs{Module: "board", Path: json.RawMessage(`["ops","nodes","x"]`), Value: `{"k": "gauge"}`}); code != "not_allowed" || !strings.Contains(message, "surface") {
 		t.Fatalf("a plain put into a surface = %s %q, want not_allowed naming the surface", code, message)
 	}
 }
@@ -346,7 +346,7 @@ func TestAProgramReadsBackItsModulesKeptDataAfterTheHomeRestarts(t *testing.T) {
 		"nothing": `{"get": ["kept", "none"]}`,
 		"refused": `{"get": ["elsewhere"]}`,
 	})
-	asPerson[protocol.ModuleDataChangeResult](t, cli, "module data put", command.ModuleDataPutArgs{Module: "board", Path: "kept/c1", Value: `{"title": "Write the changelog", "lane": "todo"}`})
+	asPerson[protocol.ModuleDataChangeResult](t, cli, "module data put", command.ModuleDataPutArgs{Module: "board", Path: json.RawMessage(`["kept","c1"]`), Value: `{"title": "Write the changelog", "lane": "todo"}`})
 	play(t, app, cli, "get")
 	play(t, app, cli, "nothing")
 	play(t, app, cli, "refused")
@@ -382,7 +382,7 @@ func TestAProgramsChangesLineAppliesAllAsOneEventOrNone(t *testing.T) {
 		"half":  `{"changes": [{"put": ["kept", "c3"], "value": {"title": "Tag it"}}, {"put": ["nowhere", "c4"], "value": 1}]}`,
 	})
 	mark := len(app.Log())
-	asPerson[protocol.ModuleDataChangeResult](t, cli, "module data put", command.ModuleDataPutArgs{Module: "board", Path: "kept/c1", Value: `{"title": "Write the changelog"}`})
+	asPerson[protocol.ModuleDataChangeResult](t, cli, "module data put", command.ModuleDataPutArgs{Module: "board", Path: json.RawMessage(`["kept","c1"]`), Value: `{"title": "Write the changelog"}`})
 	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
 		return m.Module == "board" && strings.Join(m.Changes[0].Path, "/") == "kept/c1"
 	})
@@ -406,7 +406,7 @@ func TestAProgramsChangesLineAppliesAllAsOneEventOrNone(t *testing.T) {
 	if events := dataEvents(t, app, mark); len(events) != 0 {
 		t.Fatalf("a changes line with one refused change sent %+v, want nothing applied", events)
 	}
-	got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "board", Path: "kept"})
+	got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "board", Path: json.RawMessage(`["kept"]`)})
 	if fmt.Sprint(got.Value) != "map[c2:map[title:Ship the board]]" {
 		t.Fatalf("module data get kept = %v, want only the batch's card", got.Value)
 	}
@@ -449,8 +449,8 @@ place   = "tile"
 [data.heard]
 
 [program.drawn]
-run   = ["./drawn"]
-start = "always"
+run  = ["./drawn"]
+when = "always"
 `
 
 func TestTurningSurfacesOnDrawsTheSurfaceOfAProgramAlreadyRunning(t *testing.T) {

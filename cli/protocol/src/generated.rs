@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "781a57070d09";
+pub const PROTOCOL_VERSION: &str = "25314ecd732d";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -13609,7 +13609,7 @@ pub type ModuleCaller = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleCommand {
     #[serde(deserialize_with = "null_as_default")]
-    pub by: Vec<ModuleCaller>,
+    pub allow: Vec<ModuleCaller>,
     pub effect: ModuleEffect,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13628,9 +13628,9 @@ pub struct ModuleCommandRunResult {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleData {
     #[serde(deserialize_with = "null_as_default")]
-    pub by: Vec<ModuleCaller>,
-    pub keep: bool,
+    pub allow: Vec<ModuleCaller>,
     pub name: String,
+    pub saved: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleDataChange {
@@ -13699,6 +13699,8 @@ pub struct ModuleListing {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
     pub running: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,

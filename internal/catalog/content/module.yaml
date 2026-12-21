@@ -41,7 +41,7 @@ commands:
     grant: full
     effect: read
     doc: |
-      Lists the built-in modules and this profile's own, each with its title, the version that runs (0 for a built-in as it ships), whether its folder holds changes not yet applied, and its folder on the home's machine.
+      Lists the built-in modules and this profile's own, each with its title, the version that runs (0 for a built-in as it ships), whether its folder holds changes not yet applied, its folder on the home's machine, and any problem that kept the running version from loading.
     result: ModuleListResult
 
   - name: module show
@@ -150,7 +150,7 @@ commands:
     effect: read
     anyone: true
     doc: |
-      Lists every program declared by the running versions of this profile's modules: its state (`stopped`, `changed` after a non-screen edit, `parked` after repeated crashes, `waiting` for an on-call program with no open call, or `running`), pid, restarts, next run time, last exit, and stderr log path.
+      Lists every program declared by the running versions of this profile's modules: its state (`stopped`, `changed` after a non-screen edit, `crashed` after repeated crashes, `waiting` for an on-call program with no open call, or `running`), pid, restarts, next run time, last exit, and stderr log path.
     args:
       - {name: module, type: name, cli: pos, placeholder: "<module>", doc: "only this module's programs"}
     result: ModuleProgramsResult
@@ -164,7 +164,7 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Starts one declared program of the running version, or all of them when `program` is omitted. Only a caller outside an agent session may start a program. `start = "always"` stays running and restarts on crash, `start = "on-call"` spawns per command call, and `every` runs periodically. Programs run in a fresh copy of the applied version and store durable files in `ATTN_MODULE_FILES`. Applying a version that changes only screens, data, or commands leaves running programs running; changing `[program.<name>]` or any non-screen file stops them until started again. Returns the started programs.
+      Starts one declared program of the running version, or all of them when `program` is omitted. Only a caller outside an agent session may start a program. `when = "always"` stays running and restarts on crash, `when = "on-call"` spawns per command call, and `every` runs periodically. Programs run in a fresh copy of the applied version and store durable files in `ATTN_MODULE_FILES`. Applying a version that changes only screens, data, or commands leaves running programs running; changing `[program.<name>]` or any non-screen file stops them until started again. Returns the started programs.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: program, type: name, cli: pos, placeholder: "<program>", doc: "only this program; every program of the module by default"}
@@ -198,7 +198,7 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Hands one of the module's commands, with `args` as a JSON object, to the program that runs it, and waits for the program's answer. The outcome is `ok`, `refused` with the program's reason, or `unknown`, when the program answers that it cannot tell or when it ended, or the home restarted, before it answered: it may or may not have acted. attn records each run before the program receives it and when it ends, and never runs it again by itself. Passing the same `--run` id again runs nothing and returns the outcome recorded for that run. A caller may run the command only when the command's `by` in `module.toml` names it, and only while its program runs, or, for a program that starts on a call, once the person started it.
+      Hands one of the module's commands, with `args` as a JSON object, to the program that runs it, and waits for the program's answer. The outcome is `ok`, `refused` with the program's reason, or `unknown`, when the program answers that it cannot tell or when it ended, or the home restarted, before it answered: it may or may not have acted. attn records each run before the program receives it and when it ends, and never runs it again by itself. Passing the same `--run` id again runs nothing and returns the outcome recorded for that run. A caller may run the command only when the command's `allow` in `module.toml` names it, and only while its program runs, or, for a program that starts on a call, once the person started it.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: command, type: name, required: true, cli: pos, placeholder: "<command>"}
@@ -208,7 +208,7 @@ commands:
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
       - {code: not_declared, fix: "Name a command module_show lists for the module."}
-      - {code: not_allowed, fix: "Run only a command whose by names your kind of caller; module_show lists each command's callers."}
+      - {code: not_allowed, fix: "Run only a command whose allow names your kind of caller; module_show lists each command's callers."}
       - {code: not_running, fix: "Ask the person to start the command's program with module_start."}
       - {code: bad_value, fix: "Pass the arguments as one JSON object."}
 
@@ -234,15 +234,15 @@ commands:
     effect: read
     anyone: true
     doc: |
-      Reads the value at `path` in the module's data at the home. The path starts with a name the module declares under `[data]`, and each part after it is a key, separated by slashes: `inbox/chats/12`.
+      Reads the value at `path` in the module's data at the home. Pass `path` as a JSON list of non-empty text starting with a name the module declares under `[data]`, such as `["inbox","chats","12"]`.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
-      - {name: path, type: text, required: true, cli: pos, placeholder: "<name/key/...>", doc: "the data's name, then a key at each level, separated by slashes"}
+      - {name: path, type: data_path, required: true, cli: pos}
     result: ModuleDataResult
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
       - {code: not_declared, fix: "Start the path with a data name module_show lists for the module."}
-      - {code: bad_path, fix: "Write the path as the data's name, then a key at each level, separated by slashes."}
+      - {code: bad_path, fix: "Write the path as a JSON list of non-empty text, such as [\"todo\",\"milk\"]."}
 
   - name: module data put
     summary: put a value into a module's data
@@ -251,18 +251,18 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Puts `value`, JSON text, at `path` in the module's data, and sends the change to every app showing this profile. Keys missing on the way are made. A caller may write the data only when the data's `by` in `module.toml` names it: `person` by default, `agent` for a caller in an agent session. Data declared with `keep = true` is saved to a file and read back when the home restarts.
+      Puts `value`, JSON text, at `path` (a JSON list of non-empty text such as `["todo","milk"]`) in the module's data, and sends the change to every app showing this profile. Keys missing on the way are made. A caller may write the data only when the data's `allow` in `module.toml` names it: `person` by default, `agent` for a caller in an agent session. Data declared with `saved = true` is saved to a file and read back when the home restarts.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
-      - {name: path, type: text, required: true, cli: pos, placeholder: "<name/key/...>", doc: "the data's name, then a key at each level, separated by slashes"}
+      - {name: path, type: data_path, required: true, cli: pos}
       - {name: value, type: text, required: true, cli: pos, placeholder: "<json>", doc: "the value as JSON text, such as '{\"done\": true}' or '\"text\"'"}
     result: ModuleDataChangeResult
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
       - {code: not_declared, fix: "Start the path with a data name module_show lists for the module."}
-      - {code: bad_path, fix: "Write the path as the data's name, then a key at each level, separated by slashes."}
+      - {code: bad_path, fix: "Write the path as a JSON list of non-empty text, such as [\"todo\",\"milk\"]."}
       - {code: bad_value, fix: "Pass one JSON value; to clear a path, use module_data_remove."}
-      - {code: not_allowed, fix: "Only the callers the data's by names may write it; ask the module's author to add the caller."}
+      - {code: not_allowed, fix: "Only the callers the data's allow names may write it; ask the module's author to add the caller."}
 
   - name: module data remove
     summary: remove a value from a module's data
@@ -271,13 +271,13 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Removes the value at `path` from the module's data, and sends the change to every app showing this profile. The callers the data's `by` names may remove, as for `module_data_put`.
+      Removes the value at `path` (a JSON list of non-empty text such as `["todo","milk"]`) from the module's data, and sends the change to every app showing this profile. The callers the data's `allow` names may remove, as for `module_data_put`.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
-      - {name: path, type: text, required: true, cli: pos, placeholder: "<name/key/...>", doc: "the data's name, then a key at each level, separated by slashes"}
+      - {name: path, type: data_path, required: true, cli: pos}
     result: ModuleDataChangeResult
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
       - {code: not_declared, fix: "Start the path with a data name module_show lists for the module."}
-      - {code: bad_path, fix: "Write the path as the data's name, then a key at each level, separated by slashes."}
-      - {code: not_allowed, fix: "Only the callers the data's by names may write it; ask the module's author to add the caller."}
+      - {code: bad_path, fix: "Write the path as a JSON list of non-empty text, such as [\"todo\",\"milk\"]."}
+      - {code: not_allowed, fix: "Only the callers the data's allow names may write it; ask the module's author to add the caller."}

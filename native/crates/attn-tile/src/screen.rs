@@ -1,5 +1,5 @@
-//! A module screen's data side: the kept data every screen of a window reads, the keyed lists a
-//! screen declares with `kept.list`, each held in order by its order function and placed a
+//! A module screen's data side: the module data every screen of a window reads, the keyed lists a
+//! screen declares with `store.list`, each held in order by its order function and placed a
 //! slice at a time, the rows its row function builds, and the `read` both functions get. Items
 //! and read values reach the script read-only.
 
@@ -13,15 +13,15 @@ use rune::{El, GrowthSpec, KeyEvent, ScrollSpec, Tx, col};
 use rune_luau::mlua::{self, IntoLua, Lua, Table, Value};
 use rune_luau::{Data, Host, Press, Script};
 
-use crate::doors::SharedDoors;
+use crate::doors::{self, SharedDoors};
 use crate::fences;
-use crate::kept::{Change, Kept, Path, Touched};
 use crate::order::{Ordered, Part, Position, Readers, Run};
 use crate::pictures::{self, Drawn, Pictures, Shown};
+use crate::store::{Change, Path, Store, Touched};
 use crate::surface::Surfaces;
 
-const KEPT: &str = r#"
-local declare, item_of, current, count, len, read, next_item, placed, items, heading, sections, keys, desc = ...
+const STORE: &str = r##"
+local own_owner, make_reader, declare, item_of, current, count, len, put_fn, remove_fn, next_item, placed, items, heading, sections, keys, desc = ...
 local lists = {}
 local List = {}
 List.__index = List
@@ -40,53 +40,109 @@ end
 function List.sections(self): { string }
 	return sections(self.id)
 end
-local kept = {}
-function kept.list(path: string, spec)
-	if type(path) ~= "string" or type(spec) ~= "table" or type(spec.order) ~= "function" or (spec.row ~= nil and type(spec.row) ~= "function") or (spec.head ~= nil and type(spec.head) ~= "function") then
-		error("kept.list(path, { order = function(item, read, key), row = function(item, read, at)?, head = function(section)? })", 2)
+local function check_parts(fn_name: string, n: number, ...)
+	if n < 1 then
+		error(fn_name .. ": path needs at least one part", 3)
 	end
-	local id = declare(path, spec.head ~= nil, spec.row ~= nil)
-	lists[id] = spec
-	return setmetatable({ id = id }, List)
-end
-kept.read = read
-function kept.desc(value)
-	local kind = type(value)
-	if kind ~= "string" and kind ~= "number" and kind ~= "boolean" then
-		error("kept.desc(value) takes text, a number or a boolean", 2)
+	local path = table.create(n)
+	for i = 1, n do
+		local part = select(i, ...)
+		if part == nil then
+			error(fn_name .. ": part " .. i .. " is nil", 3)
+		end
+		if type(part) ~= "string" then
+			error(fn_name .. ": part " .. i .. " is not text", 3)
+		end
+		if part == "" then
+			error(fn_name .. ": part " .. i .. " is empty", 3)
+		end
+		path[i] = part
 	end
-	return table.freeze({ [desc] = value })
+	return path
 end
+local function make_owner(owner: string, with_writes: boolean)
+	local reader = make_reader(owner)
+	local view = {
+		read = reader,
+		list = function(...)
+			local n = select("#", ...)
+			if n < 2 then
+				if n == 0 or type(select(1, ...)) == "table" then
+					error("store.list: path needs at least one part", 2)
+				end
+				check_parts("store.list", 1, ...)
+				error("store.list: spec table is missing", 2)
+			end
+			local path = check_parts("store.list", n - 1, ...)
+			local spec = select(n, ...)
+			if type(spec) ~= "table" or type(spec.order) ~= "function" or (spec.row ~= nil and type(spec.row) ~= "function") or (spec.head ~= nil and type(spec.head) ~= "function") then
+				error("store.list: spec must be { order = function(item, read, key), row = function(item, read, at)?, head = function(section)? }", 2)
+			end
+			local id = declare(owner, path, spec.head ~= nil, spec.row ~= nil)
+			lists[id] = { spec = spec, read = reader }
+			return setmetatable({ id = id }, List)
+		end,
+	}
+	if with_writes then
+		view.put = put_fn
+		view.remove = remove_fn
+		view.of = function(...)
+			local n = select("#", ...)
+			local owner_arg = if n >= 1 then select(1, ...) else nil
+			if owner_arg == nil then
+				error("store.of: owner is nil", 2)
+			end
+			if type(owner_arg) ~= "string" then
+				error("store.of: owner is not text", 2)
+			end
+			if owner_arg == "" then
+				error("store.of: owner is empty", 2)
+			end
+			return make_owner(owner_arg, false)
+		end
+		view.desc = function(value)
+			local kind = type(value)
+			if kind ~= "string" and kind ~= "number" and kind ~= "boolean" then
+				error("store.desc(value) takes text, a number or a boolean", 2)
+			end
+			return table.freeze({ [desc] = value })
+		end
+	end
+	return table.freeze(view)
+end
+local store = make_owner(own_owner, true)
 local function place()
 	while true do
 		local id, key = next_item()
 		if id == nil then
 			return
 		end
-		placed(lists[id].order(item_of(id, key), read, key))
+		local entry = lists[id]
+		placed(entry.spec.order(item_of(id, key), entry.read, key))
 	end
 end
 local function row()
 	local id, key, at = current()
-	return lists[id].row(item_of(id, key), read, at)
+	local entry = lists[id]
+	return entry.spec.row(item_of(id, key), entry.read, at)
 end
 local function head()
 	local id, section = heading()
-	return lists[id].head(section)
+	return lists[id].spec.head(section)
 end
-return table.freeze(kept), place, row, head
-"#;
+return store, place, row, head
+"##;
 
 /// The names of the functions attn calls in a screen's VM, set on the table its script returns.
 pub(crate) const PLACE: &str = "__place";
 pub(crate) const ROW: &str = "__row";
 pub(crate) const HEAD: &str = "__head";
 
-/// What every screen of a window reads: attn's kept data, the time as RFC 3339 in UTC, and the
+/// What every screen of a window reads: attn's module data, the time as RFC 3339 in UTC, and the
 /// logos of the harnesses.
 #[derive(Default)]
 pub struct Shared {
-    pub(crate) kept: RefCell<Kept>,
+    pub(crate) store: RefCell<Store>,
     now: RefCell<String>,
     now_s: Cell<i64>,
     row_ms: Cell<f64>,
@@ -125,7 +181,7 @@ impl Shared {
     }
 
     pub(crate) fn apply(&self, changes: Vec<Change>) -> Touched {
-        self.kept.borrow_mut().apply(changes)
+        self.store.borrow_mut().apply(changes)
     }
 
     pub(crate) fn set_now(&self, now: &str) {
@@ -193,18 +249,18 @@ struct List {
     moved: u64,
 }
 
-/// The drawn list of a kept list that holds the keyboard, and whether it lost it by emptying.
+/// The drawn list of a keyed list that holds the keyboard, and whether it lost it by emptying.
 struct Held {
     key: String,
     emptied: bool,
 }
 
 impl List {
-    fn new(path: Path, headed: bool, rowed: bool, kept: &Kept) -> List {
+    fn new(path: Path, headed: bool, rowed: bool, store: &Store) -> List {
         List {
             headed,
             rowed,
-            waiting: kept.keys(&path).into_iter().collect(),
+            waiting: store.keys(&path).into_iter().collect(),
             ordered: Ordered::new(path.clone()),
             path,
             rows: Readers::default(),
@@ -225,15 +281,15 @@ impl List {
 
     /// The list a new VM declares over the same path as `before`: it starts from the order and the
     /// cursor `before` left, places every item again with the new VM's functions, and takes away
-    /// each placed item that is no longer kept.
-    fn after(before: List, headed: bool, rowed: bool, kept: &Kept) -> List {
+    /// each placed item that is no longer in module data.
+    fn after(before: List, headed: bool, rowed: bool, store: &Store) -> List {
         let mut list = List {
             ordered: before.ordered,
             cursor: before.cursor,
-            ..List::new(before.path, headed, rowed, kept)
+            ..List::new(before.path, headed, rowed, store)
         };
         let gone: Vec<String> = (list.ordered.keys())
-            .filter(|key| kept.get(&list.under(key)).is_none())
+            .filter(|key| store.get_child(&list.path, key).is_none())
             .map(str::to_owned)
             .collect();
         for key in &gone {
@@ -408,12 +464,6 @@ impl List {
             self.versions.remove(&key);
         }
     }
-
-    fn under(&self, key: &str) -> Path {
-        let mut path = self.path.clone();
-        path.push(key.to_owned());
-        path
-    }
 }
 
 const HEAD_ROW: &str = "\u{1}head:";
@@ -442,6 +492,7 @@ struct Walk {
 pub(crate) struct Screen {
     shared: Rc<Shared>,
     doors: SharedDoors,
+    module: RefCell<String>,
     lists: RefCell<Vec<List>>,
     before: RefCell<Vec<List>>,
     reads: RefCell<Vec<Path>>,
@@ -491,10 +542,11 @@ pub struct Placed {
 }
 
 impl Screen {
-    pub(crate) fn new(shared: Rc<Shared>, doors: SharedDoors) -> Rc<Screen> {
+    pub(crate) fn new(shared: Rc<Shared>, doors: SharedDoors, module: String) -> Rc<Screen> {
         Rc::new(Screen {
             shared,
             doors,
+            module: RefCell::new(module),
             lists: RefCell::default(),
             before: RefCell::default(),
             reads: RefCell::default(),
@@ -517,12 +569,16 @@ impl Screen {
         })
     }
 
+    pub(crate) fn module(&self) -> String {
+        self.module.borrow().clone()
+    }
+
     pub(crate) fn shows_surfaces(&self) -> bool {
         self.shared.surfaces.get()
     }
 
-    pub(crate) fn kept(&self) -> std::cell::Ref<'_, Kept> {
-        self.shared.kept.borrow()
+    pub(crate) fn store(&self) -> std::cell::Ref<'_, Store> {
+        self.shared.store.borrow()
     }
 
     pub(crate) fn surfaces(&self) -> std::cell::Ref<'_, Surfaces> {
@@ -540,7 +596,8 @@ impl Screen {
 
     /// Sets the lists of the VM before aside, for a new VM to declare its own: a list it declares
     /// over the same path keeps their order and cursor until its items are placed again.
-    pub(crate) fn restart(&self) {
+    pub(crate) fn restart(&self, module: String) {
+        *self.module.borrow_mut() = module;
         *self.before.borrow_mut() = std::mem::take(&mut *self.lists.borrow_mut());
         *self.script.borrow_mut() = Weak::new();
         self.moved();
@@ -640,20 +697,20 @@ impl Screen {
         self.revision.set(self.revision.get().wrapping_add(1));
     }
 
-    /// Takes the paths a change of kept data touched: the items they affect wait to be placed
+    /// Takes the paths a change of module data touched: the items they affect wait to be placed
     /// again, the rows that read them are built again, and the screen draws again when its
     /// last render read one of them, a path under it or a path above it.
     pub(crate) fn touched(&self, touched: &Touched) -> Vec<String> {
         if touched.paths.is_empty() {
             return Vec::new();
         }
-        let kept = self.shared.kept.borrow();
+        let store = self.shared.store.borrow();
         let mut moved = (touched.paths.iter()).any(|path| {
             (self.render_reads.borrow().iter())
                 .any(|read| read.starts_with(path) || path.starts_with(read))
         });
         for list in self.lists.borrow_mut().iter_mut() {
-            let affected = list.ordered.affected(&kept, touched);
+            let affected = list.ordered.affected(&store, touched);
             let mut redraw = BTreeSet::new();
             list.rows.of(touched, &mut redraw);
             for path in &touched.paths {
@@ -669,7 +726,7 @@ impl Screen {
             moved |= !affected.is_empty() || !redraw.is_empty();
             list.waiting.extend(affected);
         }
-        let removed = self.surfaces.borrow_mut().touched(&kept, touched);
+        let removed = self.surfaces.borrow_mut().touched(&store, touched);
         if moved {
             self.moved();
         }
@@ -738,7 +795,7 @@ impl Screen {
         }
     }
 
-    /// Keeps the keyboard with a kept list whose focused `ui.list` emptied.
+    /// Keeps the keyboard with a keyed list whose focused `ui.list` emptied.
     pub(crate) fn keep_keyboard(&self, tx: &mut Tx) {
         let focused = tx.focused().map(str::to_owned);
         for list in self.lists.borrow_mut().iter_mut() {
@@ -838,9 +895,9 @@ impl Screen {
             let exists = {
                 let lists = self.lists.borrow();
                 self.shared
-                    .kept
+                    .store
                     .borrow()
-                    .get(&lists[id].under(&key))
+                    .get_child(&lists[id].path, &key)
                     .is_some()
             };
             if !exists {
@@ -1191,7 +1248,7 @@ impl Screen {
         let Some(list) = lists.get(id) else {
             return Ok(Value::Nil);
         };
-        frozen(lua, self.shared.kept.borrow().get(&list.under(key)))
+        frozen(lua, self.shared.store.borrow().get_child(&list.path, key))
     }
 
     /// The first `n` items of list `id` in its order, of `section` when given, read-only.
@@ -1204,9 +1261,9 @@ impl Screen {
     ) -> mlua::Result<Vec<Value>> {
         let keys = self.keys_of(id, section);
         let lists = self.lists.borrow();
-        let kept = self.shared.kept.borrow();
+        let store = self.shared.store.borrow();
         (keys.iter().take(n))
-            .map(|key| frozen(lua, kept.get(&lists[id].under(key))))
+            .map(|key| frozen(lua, store.get_child(&lists[id].path, key)))
             .collect()
     }
 
@@ -1228,7 +1285,7 @@ impl Screen {
     }
 
     fn read(&self, lua: &Lua, path: Path) -> mlua::Result<Value> {
-        let value = frozen(lua, self.shared.kept.borrow().get(&path));
+        let value = frozen(lua, self.shared.store.borrow().get(&path));
         self.reading(path);
         value
     }
@@ -1254,7 +1311,7 @@ impl Screen {
         self.shared.now_s() - epoch(at)
     }
 
-    fn clock(&self, at: &str) -> String {
+    fn time_label(&self, at: &str) -> String {
         self.read_clock.set(true);
         let (at, now) = (epoch(at) * 1000, self.shared.now_s() * 1000);
         let local = rune::time::LocalTime::at(at);
@@ -1275,16 +1332,18 @@ impl Screen {
         format!("{weekday} {time}")
     }
 
-    fn declare(&self, path: &str, headed: bool, rowed: bool) -> usize {
-        let path: Path = path.split('.').map(str::to_owned).collect();
-        let kept = self.shared.kept.borrow();
+    fn declare(&self, owner: String, parts: Path, headed: bool, rowed: bool) -> usize {
+        let mut path = Vec::with_capacity(parts.len() + 1);
+        path.push(owner);
+        path.extend(parts);
+        let store = self.shared.store.borrow();
         let before = {
             let mut before = self.before.borrow_mut();
             (before.iter().position(|list| list.path == path)).map(|at| before.remove(at))
         };
         let list = match before {
-            Some(before) => List::after(before, headed, rowed, &kept),
-            None => List::new(path, headed, rowed, &kept),
+            Some(before) => List::after(before, headed, rowed, &store),
+            None => List::new(path, headed, rowed, &store),
         };
         let mut lists = self.lists.borrow_mut();
         lists.push(list);
@@ -1346,7 +1405,7 @@ unsafe fn push_frozen(state: *mut mlua::ffi::lua_State, data: &Data, depth: usiz
     }
 }
 
-/// The key of the one field of the table `kept.desc` returns.
+/// The key of the one field of the table `store.desc` returns.
 const DESC: &str = "\u{1}desc";
 
 fn position_of(out: &Data) -> Option<Position> {
@@ -1371,47 +1430,78 @@ fn list_id(id: i64) -> usize {
     usize::try_from(id - 1).unwrap_or(usize::MAX)
 }
 
-/// Binds `@attn/kept` for the screen and keeps the functions attn calls, which
+/// Binds `@attn/store` for the screen and keeps the functions attn calls, which
 /// [`exports`] sets on the table the script returns.
-pub(crate) fn bind(host: &Host<'_>, screen: &Rc<Screen>) -> mlua::Result<()> {
+pub(crate) fn bind(
+    host: &Host<'_>,
+    screen: &Rc<Screen>,
+    doors: SharedDoors,
+    at_press: Table,
+) -> mlua::Result<()> {
     let lua = host.lua();
-    let read = lua.create_table()?;
-    let s = screen.clone();
-    read.raw_set(
-        "item",
-        lua.create_function(move |lua, (list, key): (String, String)| {
-            let mut path: Path = list.split('.').map(str::to_owned).collect();
-            path.push(key);
-            s.read(lua, path)
-        })?,
-    )?;
-    let s = screen.clone();
-    read.raw_set(
-        "value",
-        lua.create_function(move |lua, path: mlua::Variadic<String>| {
-            s.read(lua, path.into_iter().collect())
-        })?,
-    )?;
-    let s = screen.clone();
-    read.raw_set(
-        "passed",
-        lua.create_function(move |_, at: String| Ok(s.passed(&at)))?,
-    )?;
-    let s = screen.clone();
-    read.raw_set(
-        "since",
-        lua.create_function(move |_, at: String| Ok(s.since(&at) as f64))?,
-    )?;
-    let s = screen.clone();
-    read.raw_set(
-        "clock",
-        lua.create_function(move |_, at: String| Ok(s.clock(&at)))?,
-    )?;
-    read.set_readonly(true);
-    let s = screen.clone();
-    let declare = lua.create_function(move |_, (path, headed, rowed): (String, bool, bool)| {
-        Ok(s.declare(&path, headed, rowed) as i64 + 1)
+    let s_passed = screen.clone();
+    let read_passed = lua.create_function(move |_, at: String| Ok(s_passed.passed(&at)))?;
+    let s_since = screen.clone();
+    let read_since = lua.create_function(move |_, at: String| Ok(s_since.since(&at) as f64))?;
+    let s_time = screen.clone();
+    let read_time_label = lua.create_function(move |_, at: String| Ok(s_time.time_label(&at)))?;
+    let s_reader = screen.clone();
+    let make_reader = lua.create_function(move |lua, owner: String| {
+        let read = lua.create_table()?;
+        let s = s_reader.clone();
+        let own = owner.clone();
+        read.raw_set(
+            "value",
+            lua.create_function(move |lua, args: mlua::MultiValue| {
+                if args.is_empty() {
+                    return Err(mlua::Error::runtime(
+                        "read.value: path needs at least one part",
+                    ));
+                }
+                let mut path = Vec::with_capacity(args.len() + 1);
+                path.push(own.clone());
+                for (i, value) in args.iter().enumerate() {
+                    match value {
+                        Value::Nil => {
+                            return Err(mlua::Error::runtime(format!(
+                                "read.value: part {} is nil",
+                                i + 1
+                            )));
+                        }
+                        Value::String(text) => {
+                            let part = text.to_str()?;
+                            if part.is_empty() {
+                                return Err(mlua::Error::runtime(format!(
+                                    "read.value: part {} is empty",
+                                    i + 1
+                                )));
+                            }
+                            path.push(part.to_owned());
+                        }
+                        _ => {
+                            return Err(mlua::Error::runtime(format!(
+                                "read.value: part {} is not text",
+                                i + 1
+                            )));
+                        }
+                    }
+                }
+                s.read(lua, path)
+            })?,
+        )?;
+        read.raw_set("passed", read_passed.clone())?;
+        read.raw_set("since", read_since.clone())?;
+        read.raw_set("timeLabel", read_time_label.clone())?;
+        read.set_readonly(true);
+        Ok(read)
     })?;
+    let (put_fn, remove_fn) = doors::bind_store_writes(host, doors, at_press)?;
+    let s = screen.clone();
+    let declare = lua.create_function(
+        move |_, (owner, parts, headed, rowed): (String, Vec<String>, bool, bool)| {
+            Ok(s.declare(owner, parts, headed, rowed) as i64 + 1)
+        },
+    )?;
     let s = screen.clone();
     let item =
         lua.create_function(move |lua, (id, key): (i64, String)| s.item(lua, list_id(id), &key))?;
@@ -1476,15 +1566,30 @@ pub(crate) fn bind(host: &Host<'_>, screen: &Rc<Screen>) -> mlua::Result<()> {
             Ok(keys.iter().take(n).cloned().collect::<Vec<String>>())
         },
     )?;
-    let (kept, place, row, head): (Table, mlua::Function, mlua::Function, mlua::Function) =
-        lua.load(KEPT).set_name("=@attn/kept").call((
-            declare, item, current, count, len, read, next_item, placed, items, heading, sections,
-            keys, DESC,
+    let own_owner = screen.module();
+    let (store, place, row, head): (Table, mlua::Function, mlua::Function, mlua::Function) =
+        lua.load(STORE).set_name("=@attn/store").call((
+            own_owner,
+            make_reader,
+            declare,
+            item,
+            current,
+            count,
+            len,
+            put_fn,
+            remove_fn,
+            next_item,
+            placed,
+            items,
+            heading,
+            sections,
+            keys,
+            DESC,
         ))?;
     lua.set_named_registry_value(PLACE, place)?;
     lua.set_named_registry_value(ROW, row)?;
     lua.set_named_registry_value(HEAD, head)?;
-    host.register_module("@attn/kept", kept)
+    host.register_module("@attn/store", store)
 }
 
 /// Sets the functions attn calls on `module`, the table the screen's script returned.

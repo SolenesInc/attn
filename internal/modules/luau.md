@@ -5,10 +5,11 @@ A screen script returns a table with `render`, which attn calls when drawing and
 ```luau
 --!strict
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
+local from_attn = store.of("attn")
 local attn = require("@attn/attn")
 
-local agents = kept.list("attn.sessions", {
+local agents = from_attn.list("sessions", {
 	order = function(s, read)
 		if not s.turn_owed then
 			return nil
@@ -36,18 +37,18 @@ return {
 
 ## Keyed lists and screen rules
 
-- Call `kept.list(path, { order, row?, head? })` at the top level. `row` is required only when drawn by `ui.list`. Group items with `head(section)` in one `ui.list` rather than creating one `ui.list` per group.
-- `order(item, read, key)` returns a comparison tuple whose first element is the section name, or `nil` to omit the item. Wrap a part in `kept.desc(value)` for reverse order.
-- `read.item` and `read.value` subscribe to the exact path read; read the narrowest value you need so unrelated changes do not re-order every item. Items and `read` results are read-only (mutating them errors).
+- Call `store.list(...parts, { order, row?, head? })` (or `store.of(owner).list(...parts, spec)`) at top level, one text arg per path part. `row` is required only for `ui.list`. Group with `head(section)` in one `ui.list` rather than multiple `ui.list`s.
+- `order(item, read, key)` returns a comparison tuple starting with the section name, or `nil` to omit the item. Wrap a part in `store.desc(value)` for reverse order.
+- `read.value(...parts)` subscribes to that exact path; read the narrowest value needed. The `read` passed to `order` and `row` reads that list's owner; call `store.read` or `store.of(other).read` for another owner. Items and `read` results are read-only.
 - `ui.list` scrolls on its own, so keep it the last child of a column with `grow = 1, minH = 0`. Pass `scrollY = false` to share scroll with an enclosing `ui.col({ scrollY = true })`.
 - Draw `ui.field`, `ui.keys`, `ui.popover`, and `ui.menu` from `render` (anchored to a row part by key when needed), never inside `row` or `head`, because cached rows drop those parts on redraw.
-- Do not require `@attn/tile` (that is for views; `apply` refuses it). Use `attn.box()` for layout size (treat `0, 0` before first layout as wide). Per-frame motion uses `attn.everyFrame(true)` with exported `frame(dt)`: return `true` only when parts must rebuild (`nil` or `false` updates canvases and `ui.live` values without rebuilding parts). `task.wait(seconds)` and `task.delay(seconds, fn)` are for waiting.
-- `attn.run(command, args)` runs only from the user's own act (press, key/typed text, submit, paste, menu pick, drop, or link press — not `frame`, `reappear`, hover, `onFocus`, drag move, or scroll) and returns `{ outcome, reason, run }`. A handler may run at most one command or write first; once `attn.run` answers, the handler may only call `data.put` and `data.remove` (any number of times, sequentially). On the phone only `agent.open` runs; other commands return `refused`.
+- Do not require `@attn/tile` (that is for views; `apply` refuses it). Use `attn.size()` for layout size (treat `0, 0` before first layout as wide). Per-frame motion uses `attn.everyFrame(true)` with exported `frame(dt)`: return `true` only when parts must rebuild (`nil` or `false` updates canvases and `ui.live` values without rebuilding parts). `task.wait(seconds)` and `task.delay(seconds, fn)` are for waiting.
+- `attn.run(command, args)`, `store.put(...parts, value)`, and `store.remove(...parts)` run only from a user act (press, key/text, submit, paste, menu pick, drop, or link press — not `frame`, `reappear`, hover, `onFocus`, drag move, or scroll) and return `{ outcome, reason, run }`. A handler may run at most one command or write first; after it answers, only `store.put` and `store.remove` may run (sequentially). On the phone only `agent.open` runs; other commands and writes return `refused`.
 - Bind `Escape` in a screen only while it has somewhere to go back to (such as closing a detail view), so `Escape` still lets the user leave the tile.
 - Give every `ui.keys` a `key` (required by `apply`). Keys are scoped to each screen drawing (`attn.focus`, `attn.scrollIntoView`, and overlay `anchor` act only on the calling drawing). `attn.focus(key)` on a `ui.list` puts its cursor on its first row unless it is already on one of its rows. A `ui.keys` hears unbound typed keys in `onText` (`{ text, paste }`), including while a `ui.list` inside holds focus, so typing on a list can feed a field with `attn.appendText(key, text)` and `attn.focus(key)`. Neither `attn.setText` nor `attn.appendText` runs the field's `onChange`; read `attn.text(key)` for the updated text.
 - Each tile keeps its own `attn.subject()` for life, along with separate field drafts and list cursors.
 - In a sidebar screen, put the main agent list first so attention-queue shortcuts (⌘↓ / ⌘↑) walk it. A sidebar screen draws inside attn's sidebar frame (with its resize edge) in the attention queue flow only, and keeps its state across flow switches and daemon reconnects.
-- The phone omits desktop-only `attn.*` data (listed under "On the desktop only" in `attn module guide types`), so handle `nil` or empty values if the screen also shows on the phone.
+- The phone omits desktop-only `store.of("attn")` data (listed under "On the desktop only" in `attn module guide types`), so handle `nil` or empty values if the screen also shows on the phone.
 
 ## attn's elements in a screen
 
@@ -56,7 +57,7 @@ return {
 - `ui.popover`: draws in attn's own panel, so give its child no fill, border, or shadow. Give a popover holding a `ui.field` an explicit `w`. Set `onDismiss` for menus/dialogs so Escape or an outside click closes it; omit `onDismiss` on hover peeks.
 - `ui.menu`: takes `width` (minimum width in points, 190 by default) and `items` of `{ key, label, detail, icon?, glyph? }` (`glyph` draws a text mark in place of `icon`) or `{ separator = true }`.
 - `ui.icon`: draws attn's icons by name, including delegation role marks `role-search`, `role-diamond`, `role-code`, `role-arrow`, `role-list`, `role-bug`, `role-spark`, `role-circle`, `role-layers`, and `role-chain`.
-- `ui.drop`: takes tile drops in a sidebar screen (`desktop` id). Read `attn.drag` (`from`, `to`) while a drag is active to highlight source and target.
+- `ui.drop`: takes tile drops in a sidebar screen (`desktop` id). Read `store.of("attn").read.value("drag", "from")` and `"to"` while a drag is active to highlight source and target.
 - `ui.logo`: omit `state` (or pass `"launching"`) for no status ring.
 - `ui.field`: state persists across module reloads by `(screen, key)`. With `lines = n`, Return inserts a newline and Cmd/Ctrl+Return calls `onSubmit`. To keep a draft when a command is refused, omit `clears` and call `attn.setText(key, "")` only when `outcome == "ok"`. Pasted images fire `onPaste` with `{ kind = "image", width, height, src }` (saved under `ATTN_MODULE_FILES`, or `{ error }` over 20 MB); pass `src` to `ui.image` or a module command (commands wait for pasted uploads before running).
 - `ui.image`: `w` and `h` are required in points so layout does not jump. `src` is a relative path in `ATTN_MODULE_FILES` or bundled inside the module folder (max ~6 MB; PNG/JPEG/GIF/WebP/AVIF/BMP/ICO/SVG; animations show frame 1). `alt` renders on missing/unsupported files and on the phone.
@@ -65,19 +66,19 @@ return {
 
 ## A module's own data
 
-A module declares `[data.<name>]` in `module.toml`; screens read it as `<module>.<name>` (desktop only; not sent to the phone). Store collections as maps keyed by item id so `kept.list("<module>.<name>", spec)` updates one item at a time.
+A module declares `[data.<name>]` in `module.toml`; its own screens read it with `store.read.value("<name>", ...)` and list it with `store.list("<name>", spec)` (desktop only; not sent to the phone). Store collections as maps keyed by item id so `store.list("<name>", spec)` updates one item at a time.
 
-Screens write module data with `attn.run("data.put", { path, value })` and `attn.run("data.remove", { path })` when the data's `by` includes `"person"`. Because `attn.now()` has 1-second resolution, deduplicate time-based keys:
+Screens write their own module's data with `store.put(...parts, value)` and `store.remove(...parts)` when the data's `allow` includes `"person"`. Because `attn.now()` has 1-second resolution, deduplicate time-based keys:
 
 ```luau
 local function add(title: string)
 	local added = attn.now()
 	local key, n = added, 1
-	while kept.read.item("tasks.todo", key) ~= nil do
+	while store.read.value("todo", key) ~= nil do
 		n += 1
 		key = added .. "-" .. n
 	end
-	attn.run("data.put", { path = "todo/" .. key, value = { title = title, added = added } })
+	store.put("todo", key, { title = title, added = added })
 end
 ```
 
@@ -88,7 +89,7 @@ onPress = function()
 	local draft = attn.text("draft")
 	local sent = attn.run("reply", { text = draft })
 	if sent.outcome ~= "ok" then
-		attn.run("data.put", { path = "drafts/reply", value = { text = draft, reason = sent.reason } })
+		store.put("drafts", "reply", { text = draft, reason = sent.reason })
 	end
 end
 ```

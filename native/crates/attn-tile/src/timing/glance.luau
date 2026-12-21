@@ -2,7 +2,7 @@
 -- Glance's inbox as module code: chats with their messages inside, newest chat first, and the
 -- open chat's messages newest first, as a list anchored at its bottom edge shows them.
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
 
 local function latest(c)
 	local at, last = "", nil
@@ -65,8 +65,8 @@ local messages = {
 	end,
 }
 
-local chat_list = kept.list("glance.chats", chats)
-local open_chat = kept.list("glance.chats.chat-0000.messages", messages)
+local chat_list = store.list("chats", chats)
+local open_chat = store.list("chats", "chat-0000", "messages", messages)
 
 return {
 	render = function()

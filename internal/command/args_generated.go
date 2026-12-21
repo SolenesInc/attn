@@ -259,11 +259,11 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"module programs":         {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls."}},
 		"module start":            {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Name a program module_programs lists for the module.", "not_applied": "Apply the module with module_apply first: a program runs from an applied version.", "person_only": "Ask the person to start it from a terminal outside an agent session."}},
 		"module stop":             {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Name a program module_programs lists for the module."}},
-		"module run":              {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Name a command module_show lists for the module.", "not_allowed": "Run only a command whose by names your kind of caller; module_show lists each command's callers.", "not_running": "Ask the person to start the command's program with module_start.", "bad_value": "Pass the arguments as one JSON object."}},
+		"module run":              {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Name a command module_show lists for the module.", "not_allowed": "Run only a command whose allow names your kind of caller; module_show lists each command's callers.", "not_running": "Ask the person to start the command's program with module_start.", "bad_value": "Pass the arguments as one JSON object."}},
 		"module files":            {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls."}},
-		"module data get":         {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Start the path with a data name module_show lists for the module.", "bad_path": "Write the path as the data's name, then a key at each level, separated by slashes."}},
-		"module data put":         {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Start the path with a data name module_show lists for the module.", "bad_path": "Write the path as the data's name, then a key at each level, separated by slashes.", "bad_value": "Pass one JSON value; to clear a path, use module_data_remove.", "not_allowed": "Only the callers the data's by names may write it; ask the module's author to add the caller."}},
-		"module data remove":      {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Start the path with a data name module_show lists for the module.", "bad_path": "Write the path as the data's name, then a key at each level, separated by slashes.", "not_allowed": "Only the callers the data's by names may write it; ask the module's author to add the caller."}},
+		"module data get":         {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Start the path with a data name module_show lists for the module.", "bad_path": "Write the path as a JSON list of non-empty text, such as [\"todo\",\"milk\"]."}},
+		"module data put":         {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Start the path with a data name module_show lists for the module.", "bad_path": "Write the path as a JSON list of non-empty text, such as [\"todo\",\"milk\"].", "bad_value": "Pass one JSON value; to clear a path, use module_data_remove.", "not_allowed": "Only the callers the data's allow names may write it; ask the module's author to add the caller."}},
+		"module data remove":      {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Start the path with a data name module_show lists for the module.", "bad_path": "Write the path as a JSON list of non-empty text, such as [\"todo\",\"milk\"].", "not_allowed": "Only the callers the data's allow names may write it; ask the module's author to add the caller."}},
 		"nav status":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"nav check":               {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"nav link":                {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
@@ -972,19 +972,19 @@ type ModuleFilesArgs struct {
 }
 
 type ModuleDataGetArgs struct {
-	Module string `json:"module,omitempty"`
-	Path   string `json:"path,omitempty"`
+	Module string          `json:"module,omitempty"`
+	Path   json.RawMessage `json:"path,omitempty"`
 }
 
 type ModuleDataPutArgs struct {
-	Module string `json:"module,omitempty"`
-	Path   string `json:"path,omitempty"`
-	Value  string `json:"value,omitempty"`
+	Module string          `json:"module,omitempty"`
+	Path   json.RawMessage `json:"path,omitempty"`
+	Value  string          `json:"value,omitempty"`
 }
 
 type ModuleDataRemoveArgs struct {
-	Module string `json:"module,omitempty"`
-	Path   string `json:"path,omitempty"`
+	Module string          `json:"module,omitempty"`
+	Path   json.RawMessage `json:"path,omitempty"`
 }
 
 type NavStatusArgs struct {

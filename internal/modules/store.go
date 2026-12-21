@@ -411,7 +411,8 @@ func (s *Store) running(profile, name string) (Source, error) {
 	return Source{Name: name, Version: h.Running, Manifest: manifest, Files: files}, nil
 }
 
-// Sources is every module of the profile that runs, as it runs.
+// Sources is every module of the profile that can run, as it runs; a module whose running
+// version cannot be read or parsed is left out so it fails alone.
 func (s *Store) Sources(profile string) ([]Source, error) {
 	modules, err := s.List(profile)
 	if err != nil {
@@ -426,7 +427,7 @@ func (s *Store) Sources(profile string) ([]Source, error) {
 		}
 		source, err := s.running(profile, m.Name)
 		if err != nil {
-			return nil, err
+			continue
 		}
 		sources = append(sources, source)
 	}
@@ -730,8 +731,23 @@ func copyExecutable(from, to string, files Files) error {
 func readFolder(dir string) (Files, error) {
 	files := Files{}
 	err := filepath.WalkDir(dir, func(at string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
+		if err != nil {
 			return err
+		}
+		if at == dir {
+			return nil
+		}
+		name := entry.Name()
+		if strings.HasPrefix(name, ".") {
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
+			if name != ".luaurc" {
+				return nil
+			}
+		}
+		if entry.IsDir() {
+			return nil
 		}
 		rel, err := filepath.Rel(dir, at)
 		if err != nil {

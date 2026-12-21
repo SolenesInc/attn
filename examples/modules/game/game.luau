@@ -1,7 +1,7 @@
 --!strict
 local ui = require("@rune/ui")
 local attn = require("@attn/attn")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
 
 local cv = attn.canvas("field")
 
@@ -54,7 +54,7 @@ local function flushBest()
 		return
 	end
 	local toSave = best
-	local res = attn.run("data.put", { path = "scores/best", value = toSave })
+	local res = store.put("scores", "best", toSave)
 	if res.outcome == "ok" and toSave > savedBest then
 		savedBest = toSave
 	end
@@ -221,7 +221,7 @@ return {
 		return header() ~= shown
 	end,
 	render = function(view)
-		local stored = kept.read.value("game", "scores", "best")
+		local stored = store.read.value("scores", "best")
 		if type(stored) == "number" then
 			if stored > savedBest then savedBest = stored end
 			if stored > best then best = stored end

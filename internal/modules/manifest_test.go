@@ -27,12 +27,12 @@ surface = "cards"
 place = "tile"
 
 [data.cards]
-keep = true
-by = ["person", "agent"]
+saved = true
+allow = ["person", "agent"]
 
 [program.sync]
 run = ["./sync.sh"]
-start = "always"
+when = "always"
 
 [program.poll]
 run = ["./poll.sh", "--quiet"]
@@ -40,16 +40,16 @@ every = "5m"
 
 [program.send]
 run = ["./send.sh"]
-start = "on-call"
+when = "on-call"
 
 [command.archive]
 effect = "act"
-by = ["person", "agent"]
+allow = ["person", "agent"]
 program = "sync"
 
 [command.reply]
 effect = "act"
-by = ["person"]
+allow = ["person"]
 program = "send"
 `, nil},
 		{"the folder's name differs", "name = \"other\"\ntitle = \"Board\"\n", []string{`name is "other", but the folder is "board"`}},
@@ -63,14 +63,19 @@ program = "send"
 		{"a screen's script is missing or not Luau", head + "[screen.a]\nscript = \"gone.luau\"\nplace = \"tile\"\n[screen.b]\nscript = \"b.lua\"\nplace = \"tile\"\n", []string{
 			`screen.a: script "gone.luau" is not in the module's folder`, `screen.b: script "b.lua" is not a .luau file`}},
 		{"a name that is not lowercase", head + "[data.Cards]\n", []string{`data.Cards: "Cards" is not a name of lowercase letters, digits and dashes`}},
-		{"a program both always and periodic", head + "[program.sync]\nrun = [\"x\"]\nstart = \"always\"\nevery = \"1m\"\n", []string{"program.sync: give start or every, not both"}},
-		{"a program with neither start nor every", head + "[program.sync]\nrun = [\"x\"]\n", []string{"program.sync: give start = \"always\", start = \"on-call\" or every"}},
-		{"a start that is neither always nor on-call", head + "[program.sync]\nrun = [\"x\"]\nstart = \"lazy\"\n", []string{`program.sync: start "lazy" is not always or on-call`}}, {"a program with no run and a bad every", head + "[program.sync]\nevery = \"often\"\n", []string{
+		{"a program both always and periodic", head + "[program.sync]\nrun = [\"x\"]\nwhen = \"always\"\nevery = \"1m\"\n", []string{"program.sync: give when or every, not both"}},
+		{"a program with neither when nor every", head + "[program.sync]\nrun = [\"x\"]\n", []string{"program.sync: give when = \"always\", when = \"on-call\" or every"}},
+		{"a when that is neither always nor on-call", head + "[program.sync]\nrun = [\"x\"]\nwhen = \"lazy\"\n", []string{`program.sync: when "lazy" is not always or on-call`}},
+		{"a program with no run and a bad every", head + "[program.sync]\nevery = \"often\"\n", []string{
 			"program.sync: run is required", `program.sync: every "often" is not a duration such as 1m`}},
-		{"a command with a bad effect, caller and program", head + "[command.go]\neffect = \"write\"\nby = [\"robot\"]\nprogram = \"none\"\n", []string{
-			`command.go: effect "write" is not read, record or act`, `command.go: by "robot" is not person or agent`, `command.go: program "none" is not declared`}},
-		{"data with a caller that is not person or agent", head + "[data.cards]\nby = [\"robot\"]\n", []string{`data.cards: by "robot" is not person or agent`}},
-		{"a command nobody may call", head + "[command.go]\neffect = \"read\"\n", []string{"command.go: by is required"}},
+		{"a command with a bad effect, caller and program", head + "[command.go]\neffect = \"write\"\nallow = [\"robot\"]\nprogram = \"none\"\n", []string{
+			`command.go: effect "write" is not read, record or act`, `command.go: allow "robot" is not person or agent`, `command.go: program "none" is not declared`}},
+		{"data with a caller that is not person or agent", head + "[data.cards]\nallow = [\"robot\"]\n", []string{`data.cards: allow "robot" is not person or agent`}},
+		{"a command nobody may call", head + "[command.go]\neffect = \"read\"\n", []string{"command.go: allow is required"}},
+		{"retired keep key", head + "[data.cards]\nkeep = true\n", []string{"data.cards.keep is not a key module.toml takes"}},
+		{"retired by key on data", head + "[data.cards]\nby = [\"person\"]\n", []string{"data.cards.by is not a key module.toml takes"}},
+		{"retired by key on command", head + "[program.p]\nrun = [\"x\"]\nwhen = \"always\"\n[command.go]\neffect = \"read\"\nby = [\"person\"]\nprogram = \"p\"\n", []string{"command.go.by is not a key module.toml takes"}},
+		{"retired start key on program", head + "[program.p]\nrun = [\"x\"]\nstart = \"always\"\n", []string{"program.p.start is not a key module.toml takes"}},
 		{"a spot off the title bar or not one of its three", head + "[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\nat = \"start\"\n[screen.b]\nscript = \"board.luau\"\nplace = \"title-bar\"\nat = \"left\"\n", []string{
 			"screen.a: at is for a title-bar screen, not a tile one", `screen.b: at "left" is not start, middle or end`}},
 	}
@@ -120,7 +125,7 @@ func TestATitleBarScreenStandsAtTheEndUnlessItSaysWhere(t *testing.T) {
 }
 
 func TestExampleModuleManifestsParse(t *testing.T) {
-	for _, name := range []string{"board", "motion", "game", "paint"} {
+	for _, name := range []string{"board", "motion", "game", "paint", "kanban"} {
 		dir := filepath.Join("..", "..", "examples", "modules", name)
 		entries, err := os.ReadDir(dir)
 		if err != nil {

@@ -8,7 +8,7 @@ use std::time::Duration;
 use rune_luau::{Data, Script, ScriptOptions, Sources};
 
 use crate::fences;
-use crate::kept::Change;
+use crate::store::Change;
 
 /// What the worker should order after taking the changes.
 #[derive(Clone, Copy)]

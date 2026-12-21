@@ -26,7 +26,7 @@ const withModules = <E>(
 ) =>
   phone({ pairings: [personal], platform }, (w) =>
     Effect.gen(function* () {
-      yield* w.home(personal).welcome(27)
+      yield* w.home(personal).welcome(31)
       yield* w.home(personal).sessions([fix])
       yield* w.home(personal).garden([])
       yield* w.home(personal).modules([sessionsModule])
@@ -40,6 +40,7 @@ describe('module screen', () => {
     withModules('ios', (w) =>
       Effect.gen(function* () {
         yield* w.press(moduleEntry)
+        assert.strictEqual(yield* w.prop(moduleScreen, 'moduleName'), 'sessions')
         assert.strictEqual(yield* w.prop(moduleScreen, 'moduleEntry'), 'sessions.luau')
         assert.strictEqual(yield* w.prop(moduleScreen, 'moduleFiles'), JSON.stringify(sessionsModule.files))
 
@@ -80,6 +81,7 @@ describe('module screen', () => {
           .home(personal)
           .attnData([{ path: ['attn', 'settings', 'sidebar.screen'], value: 'mine/list' }])
         yield* w.press(moduleEntry)
+        assert.strictEqual(yield* w.prop(moduleScreen, 'moduleName'), 'mine')
         assert.strictEqual(yield* w.prop(moduleScreen, 'moduleEntry'), 'list.luau')
       }),
     ),
@@ -121,7 +123,7 @@ describe('module screen', () => {
   it.effect('starts over from what the home sends after a reconnect', () =>
     withModules('ios', (w) =>
       Effect.gen(function* () {
-        yield* w.home(personal).welcome(27)
+        yield* w.home(personal).welcome(31)
         assert.deepStrictEqual(w.fedModules().at(-1), {
           instance: `module:${personal.id}`,
           fed: { reset: true, changes: [] },

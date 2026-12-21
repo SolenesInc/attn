@@ -1,6 +1,6 @@
 --!strict
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
 local attn = require("@attn/attn")
 
 local said: string? = nil
@@ -10,7 +10,7 @@ local function told(result, failed: string)
 end
 
 local function complete(key: string, title: string)
-	told(attn.run("data.put", { path = "done/" .. key, value = { at = attn.now() } }), "Could not complete " .. title)
+	told(store.put("done", key, { at = attn.now() }), "Could not complete " .. title)
 end
 
 local function add(text: string)
@@ -20,16 +20,16 @@ local function add(text: string)
 	end
 	local added = attn.now()
 	local key, n = added, 1
-	while kept.read.item("tasks.todo", key) ~= nil do
+	while store.read.value("todo", key) ~= nil do
 		n += 1
 		key = added .. "-" .. n
 	end
-	told(attn.run("data.put", { path = "todo/" .. key, value = { title = title, added = added } }), "Could not add " .. title)
+	told(store.put("todo", key, { title = title, added = added }), "Could not add " .. title)
 end
 
-local todo = kept.list("tasks.todo", {
+local todo = store.list("todo", {
 	order = function(task, read, key)
-		if read.item("tasks.done", key) ~= nil then
+		if read.value("done", key) ~= nil then
 			return nil
 		end
 		return { "open", task.added or "", key }

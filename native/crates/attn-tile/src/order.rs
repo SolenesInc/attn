@@ -1,14 +1,14 @@
 //! A keyed list held in order by an order function. The function sees one item and reads other
-//! kept data; each run's reads are recorded, so a change runs the function again only for the
+//! module data; each run's reads are recorded, so a change runs the function again only for the
 //! items it touched and the items whose reads it touched. The order itself is native data.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use crate::kept::{Kept, Path, Touched};
+use crate::store::{Path, Store, Touched};
 
 /// One part of an item's position. Positions compare part by part; a section name comes first.
-/// A `Desc` part, which `kept.desc` marks, compares in reverse.
+/// A `Desc` part, which `store.desc` marks, compares in reverse.
 #[derive(Clone, Debug)]
 pub enum Part {
     Bool(bool),
@@ -143,14 +143,14 @@ impl Ordered {
 
     /// The keys whose order function must run again after `touched`: items changed, added or
     /// removed, and items that read a touched path, a path under it or a path above it.
-    pub fn affected(&self, kept: &Kept, touched: &Touched) -> BTreeSet<String> {
+    pub fn affected(&self, store: &Store, touched: &Touched) -> BTreeSet<String> {
         let mut keys = BTreeSet::new();
         for path in &touched.paths {
             if path.len() > self.list.len() && path.starts_with(&self.list) {
                 keys.insert(path[self.list.len()].clone());
             } else if self.list.starts_with(path) {
                 keys.extend(self.placed.keys().cloned());
-                keys.extend(kept.keys(&self.list));
+                keys.extend(store.keys(&self.list));
             }
         }
         self.readers.of(touched, &mut keys);

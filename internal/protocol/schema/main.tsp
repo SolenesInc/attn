@@ -5026,7 +5026,8 @@ enum ModuleCaller { person, agent }
 // A profile's module as the home keeps it, while modules_enabled is on.
 model ModuleListing {
   name: string;
-  title?: string; // From the running version's module.toml; absent for a module never applied
+  title?: string; // From the running version's module.toml; absent for a module never applied or whose running version failed to load
+  problem?: string; // Why the running version could not be loaded, such as a manifest error
   built_in: boolean;
   plugin?: string; // The enabled plugin that provides this module, when shipped by a plugin
   running: int32; // The version that runs; 0 for a shipped built-in or plugin module, and for a module never applied
@@ -5083,8 +5084,8 @@ model ModuleScreenShown {
 
 model ModuleData {
   name: string;
-  keep: boolean; // Saved to files and read back when the home restarts
-  by: ModuleCaller[]; // The callers that may write it from the command line
+  saved: boolean; // Saved to files and read back when the home restarts
+  allow: ModuleCaller[]; // The callers that may write it from the command line or a screen
 }
 
 model ModuleProgram {
@@ -5098,7 +5099,7 @@ model ModuleProgram {
 model ModuleCommand {
   name: string;
   effect: ModuleEffect;
-  by: ModuleCaller[];
+  allow: ModuleCaller[];
   program?: string; // The program that carries it out
 }
 
@@ -5238,9 +5239,9 @@ model RunModuleCommandResultEvent {
 }
 
 // stopped: the person has not started it, or stopped it; changed: started on files the running version no longer
-// has, so stopped until the person starts it again; parked: crashed too often, so stopped until started again; waiting:
-// a program that runs every so often, between its runs.
-enum ModuleProgramState { stopped, changed, starting, running, backoff, parked, waiting }
+// has, so stopped until the person starts it again; crashed: crashed too often, so stopped until started again; waiting:
+// a program that runs every so often or on a call, between its runs.
+enum ModuleProgramState { stopped, changed, starting, running, backoff, crashed, waiting }
 
 // A module's program as the home runs it.
 model ModuleProgramListing {

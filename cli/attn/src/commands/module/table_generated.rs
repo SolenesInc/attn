@@ -145,7 +145,7 @@ pub const COMMANDS: &[Command] = &[
         usage: &[],
         args: &[
             Arg { name: "module", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
-            Arg { name: "path", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "path", cli: Cli::Pos, value: Value::Json, source: Source::Given, required: true, list: false },
         ],
     },
     Command {
@@ -155,7 +155,7 @@ pub const COMMANDS: &[Command] = &[
         usage: &[],
         args: &[
             Arg { name: "module", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
-            Arg { name: "path", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "path", cli: Cli::Pos, value: Value::Json, source: Source::Given, required: true, list: false },
             Arg { name: "value", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
         ],
     },
@@ -166,7 +166,7 @@ pub const COMMANDS: &[Command] = &[
         usage: &[],
         args: &[
             Arg { name: "module", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
-            Arg { name: "path", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "path", cli: Cli::Pos, value: Value::Json, source: Source::Given, required: true, list: false },
         ],
     },
 ];

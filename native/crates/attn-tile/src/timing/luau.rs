@@ -1,5 +1,5 @@
-//! A module's VM as the measured cases run it: the screen attn runs in a tile, over its own kept
-//! data, placing every waiting item at once unless a case slices it.
+//! A module's VM as the measured cases run it: the screen attn runs in a tile, over its own
+//! store, placing every waiting item at once unless a case slices it.
 
 use std::rc::Rc;
 
@@ -7,8 +7,8 @@ use rune_luau::Script;
 
 use crate::doors::SharedDoors;
 use crate::host;
-use crate::kept::{Change, path};
 use crate::screen::{Screen, Shared};
+use crate::store::{Change, path};
 
 pub(crate) struct Vm {
     pub(crate) script: Rc<Script>,
@@ -27,7 +27,7 @@ impl Vm {
         let shared = Rc::new(Shared::default());
         shared.set_now(now);
         let doors = SharedDoors::default();
-        let screen = Screen::new(shared.clone(), doors.clone());
+        let screen = Screen::new(shared.clone(), doors.clone(), name.to_owned());
         let options = host::options::<()>(entry, &doors, Some(&screen), None, None);
         let sources = (files.iter()).fold(rune_luau::Sources::new(), |sources, (path, text)| {
             sources.with(path, *text)
@@ -53,7 +53,7 @@ impl Vm {
         self.screen.touched(&touched);
     }
 
-    /// Takes every kept value away and places the lists empty again.
+    /// Takes every stored value away and places the lists empty again.
     pub(crate) fn empty(&self, roots: &[&str]) {
         self.apply(
             roots

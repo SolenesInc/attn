@@ -1,4 +1,4 @@
-//! Kept data: values of any shape that attn holds for screens. A list of things is a keyed list,
+//! Module data: values of any shape that attn holds for screens. A list of things is a keyed list,
 //! a map from each item's key to the item. A change is a path and a new value, or a path and a
 //! removal, and applying changes says which paths they touched.
 
@@ -38,11 +38,11 @@ pub struct Touched {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct Kept {
+pub struct Store {
     root: BTreeMap<String, Data>,
 }
 
-impl Kept {
+impl Store {
     pub fn apply(&mut self, changes: impl IntoIterator<Item = Change>) -> Touched {
         let mut touched = Touched::default();
         for change in changes {
@@ -60,6 +60,13 @@ impl Kept {
                 Data::Map(map) => map.get(part.as_ref()),
                 _ => None,
             })
+    }
+
+    pub fn get_child<S: AsRef<str>>(&self, parent: &[S], key: &str) -> Option<&Data> {
+        match self.get(parent) {
+            Some(Data::Map(map)) => map.get(key),
+            _ => None,
+        }
     }
 
     /// The keys of the keyed list at `list`, in key order.
