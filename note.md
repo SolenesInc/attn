@@ -1,0 +1,1 @@
+Hold the stand-in Claude chat's control socket for the process lifetime so `HeadlessTask.AwaitExited` waits for actual process exit, and re-sync the idle compaction timer when an exited chat agent settles after recovery.
