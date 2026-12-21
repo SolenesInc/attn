@@ -15,14 +15,18 @@ use crate::State;
 use crate::settings::route::{ChipSaid, ChipWords};
 
 mod approval;
+mod cards;
 mod minimap;
 mod rows;
 pub(crate) mod rules;
 mod state_line;
 mod talk;
 
+pub(crate) use cards::{
+    in_view as cards_in_view, screen_at as card_screen_at, shown as cards_shown,
+};
 pub(crate) use state_line::next_change;
-pub(crate) use talk::session_of_target;
+pub(crate) use talk::{composer_key, session_of_target};
 
 const REMEMBERED_CAP: usize = 64;
 const TYPICAL_LINE: f32 = 15.0;
@@ -211,6 +215,7 @@ struct Tile {
     picks: HashMap<String, usize>,
     holds_answers_that_made_rules: bool,
     read_rules: bool,
+    seen: std::ops::Range<usize>,
 }
 
 #[derive(Clone)]
@@ -320,6 +325,7 @@ fn row_visible(row: &Row, detail: DetailPreset) -> bool {
             rows::compaction(row).is_some()
                 || matches!(detail, DetailPreset::Compact | DetailPreset::Detailed)
         }
+        Some(RowKind::Card) => true,
         None => false,
     }
 }
@@ -925,7 +931,11 @@ pub(crate) fn body(
                 move |s: &State, i| rows::build(s, &owned_pane, &owned_session, i, &t)
             },
         )
-        .virtual_rows_version(tile.generation);
+        .virtual_rows_version(tile.generation)
+        .on_visible_rows({
+            let session = session.to_owned();
+            move |s: &mut State, range| cards::seen(s, &session, range)
+        });
     let lane = state_line::status_lane_label(chat, tile).map(|label| {
         attn_ui::blocks::status_lane(format!("tile.{pane}.chat.status_lane"), label, t)
     });

@@ -74,8 +74,14 @@ enum Form {
 
 fn subject(card: usize) -> Data {
     Data::Map(BTreeMap::from([
-        ("seed".to_owned(), Data::from(format!("s-{card:06}").as_str())),
-        ("title".to_owned(), Data::from(format!("Clean up the flaky tests, part {card}").as_str())),
+        (
+            "seed".to_owned(),
+            Data::from(format!("s-{card:06}").as_str()),
+        ),
+        (
+            "title".to_owned(),
+            Data::from(format!("Clean up the flaky tests, part {card}").as_str()),
+        ),
     ]))
 }
 
@@ -91,18 +97,29 @@ fn in_view(entries: usize, top: f32) -> Vec<usize> {
         .collect()
 }
 
-fn show(window: &mut Window, form: Form, files: &Arc<BTreeMap<String, String>>, was: &[usize], cards: &[usize]) {
+fn show(
+    window: &mut Window,
+    form: Form,
+    files: &Arc<BTreeMap<String, String>>,
+    was: &[usize],
+    cards: &[usize],
+) {
     window.update(|world| match form {
         Form::EachCard => {
             let keep: HashSet<String> = cards.iter().map(|c| format!("card-{c}")).collect();
             world.scripts.forget(&keep);
             world.screens = keep.iter().map(|k| (k.clone(), files.clone())).collect();
-            world.subjects = cards.iter().map(|c| (format!("card-{c}"), subject(*c))).collect();
+            world.subjects = cards
+                .iter()
+                .map(|c| (format!("card-{c}"), subject(*c)))
+                .collect();
             world.shown = keep;
         }
         Form::EveryCard => {
-            let gone = (was.iter().filter(|c| !cards.contains(c))).map(|c| Change::remove(card_path(*c)));
-            let came = (cards.iter().filter(|c| !was.contains(c))).map(|c| Change::put(card_path(*c), subject(*c)));
+            let gone =
+                (was.iter().filter(|c| !cards.contains(c))).map(|c| Change::remove(card_path(*c)));
+            let came = (cards.iter().filter(|c| !was.contains(c)))
+                .map(|c| Change::put(card_path(*c), subject(*c)));
             world.scripts.apply(gone.chain(came).collect());
             world.screens = vec![("cards".to_owned(), files.clone())];
             world.shown = HashSet::from(["cards".to_owned()]);
@@ -123,7 +140,13 @@ struct Run {
 
 fn module_ms(window: &Window) -> BTreeMap<String, (f64, f64)> {
     (window.world().shown.iter())
-        .filter_map(|k| window.world().scripts.stats(k).map(|s| (k.clone(), (s.script_ms, s.start_ms))))
+        .filter_map(|k| {
+            window
+                .world()
+                .scripts
+                .stats(k)
+                .map(|s| (k.clone(), (s.script_ms, s.start_ms)))
+        })
         .collect()
 }
 

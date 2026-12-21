@@ -29,9 +29,11 @@ pub(crate) const SURFACES: &str = "surfaces_enabled";
 pub(crate) const SIDEBAR_SETTING: &str = "sidebar.screen";
 const SIDEBAR: &str = "module.sidebar";
 const TITLE_BAR: &str = "module.title-bar";
+const CHAT: &str = "module.chat";
 const SIDEBAR_PLACE: &str = "sidebar";
 const TILE_PLACE: &str = "tile";
 const TITLE_BAR_PLACE: &str = "title-bar";
+const CHAT_PLACE: &str = "chat";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum At {
@@ -230,6 +232,7 @@ pub(crate) fn popovers(state: &State) -> Vec<El> {
     (sidebar_drawn(state).map(|s| sidebar_key(&s)).into_iter())
         .chain(title_bar)
         .chain(tiles)
+        .chain(crate::chat::cards_in_view(state))
         .flat_map(|key| state.views.scripts.popovers(&key))
         .collect()
 }
@@ -424,7 +427,35 @@ pub(crate) fn places(state: &State) -> Vec<TileKey> {
                 .map(|s| title_bar_key(&s)),
         )
         .chain(module_tiles(facts).map(|(key, _)| key))
+        .chain(crate::chat::cards_in_view(state))
         .collect()
+}
+
+/// The key of the card `card` in the chat of `session`, which never holds attn's keyboard.
+pub(crate) fn card_key(session: &str, card: &str) -> TileKey {
+    TileKey {
+        desktop: CHAT.to_owned(),
+        tile: format!("{session}/{card}"),
+    }
+}
+
+/// The screen `named` drawn as the card at `key` in the chat in `pane`, opened for `subject`:
+/// none while modules are off or no running module has that screen with place chat.
+pub(crate) fn card(
+    state: &State,
+    pane: &str,
+    key: &TileKey,
+    named: &str,
+    subject: Data,
+    t: &Tokens,
+) -> Option<El> {
+    let screen = screen(&state.facts, named).filter(|s| s.place == CHAT_PLACE)?;
+    let drawn = screen.draw(state, key, &key.tile, subject, t);
+    Some(escape::order(
+        drawn,
+        key.clone(),
+        escape::Last::Composer(pane.into()),
+    ))
 }
 
 /// The module screen drawn at `key` and the module version it runs, while its module runs.
@@ -432,6 +463,7 @@ pub(crate) fn running_at(state: &State, key: &TileKey) -> Option<(Screen, i64)> 
     let facts = &state.facts;
     let screen = match key.desktop.as_str() {
         SIDEBAR | TITLE_BAR => screen(facts, &key.tile)?,
+        CHAT => screen(facts, &crate::chat::card_screen_at(state, key)?)?,
         _ => {
             let (_, params) = module_tiles(facts).find(|(tile, _)| tile == key)?;
             tile_screen(facts, params).ok()?
@@ -464,6 +496,7 @@ pub(crate) fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
                 .map(|(key, _)| key),
         );
     }
+    shown.extend(crate::chat::cards_shown(state, tx));
     shown
 }
 
