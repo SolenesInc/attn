@@ -691,7 +691,7 @@ var gitOperationMarkers = []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEA
 
 const DelegationOwnerFile = "attn-delegation-owner"
 
-var disposableWorktreeFiles = []string{"gitdir", "commondir", "HEAD", "index", "ORIG_HEAD", "REBASE_HEAD", "FETCH_HEAD", "COMMIT_EDITMSG", "AUTO_MERGE", "fsmonitor--daemon", "fsmonitor--daemon.ipc", DelegationOwnerFile}
+var disposableWorktreeFiles = []string{"gitdir", "commondir", "HEAD", "index", "ORIG_HEAD", "REBASE_HEAD", "MERGE_RR", "FETCH_HEAD", "COMMIT_EDITMSG", "AUTO_MERGE", "fsmonitor--daemon", "fsmonitor--daemon.ipc", DelegationOwnerFile}
 
 func inspectWorktreeGitDir(ctx context.Context, c *Client, gitDir string) (map[string]string, []string, error) {
 	entries, err := os.ReadDir(gitDir)

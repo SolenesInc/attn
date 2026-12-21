@@ -185,6 +185,44 @@ func worktreeDeleteBranchExists(repo, branch string) bool {
 	return cmd.Run() == nil
 }
 
+func TestWithRerereOnADeleteRemovesAWorktreeAfterItsMergeButKeepsOneStillMerging(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	repo := newRepo(t, "shop")
+	runGit(t, repo, "config", "rerere.enabled", "true")
+	merged := createWorktree(t, app, repo, "feat-merged")
+	merging := createWorktree(t, app, repo, "feat-merging")
+	commitFile(t, repo, "README.md", "main's line\n")
+	resolve := func(path, content string) {
+		t.Helper()
+		commitFile(t, path, "README.md", "the branch's line\n")
+		cmd := exec.Command("git", "-c", "user.name=attn", "-c", "user.email=attn@example.test", "merge", "main")
+		cmd.Dir = path
+		if out, err := cmd.CombinedOutput(); err == nil {
+			t.Fatalf("merge in %s met no conflict:\n%s", path, out)
+		}
+		if err := os.WriteFile(filepath.Join(path, "README.md"), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		runGit(t, path, "add", "README.md")
+	}
+	deleteWorktree := func(path string) protocol.DeleteWorktreeResultMessage {
+		return testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path},
+			protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == path })
+	}
+
+	resolve(merged, "both lines\n")
+	runGit(t, merged, "commit", "-q", "--no-edit")
+	resolve(merging, "the branch's line\n")
+
+	if kept := deleteWorktree(merging); kept.Success || !strings.Contains(protocol.Deref(kept.Error), "a Git operation is in progress (MERGE_HEAD)") {
+		t.Errorf("deleting a worktree with a merge to commit = %+v (%s); want it kept for the merge", kept, protocol.Deref(kept.Error))
+	}
+	if deleted := deleteWorktree(merged); !deleted.Success {
+		t.Errorf("deleting a worktree whose merge is finished failed: %s", protocol.Deref(deleted.Error))
+	}
+}
+
 func TestDeletingAWorktreeDropsItsInstallButKeepsAPrivateIgnoredFile(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
