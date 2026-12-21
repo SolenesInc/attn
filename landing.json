@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "83b5d9ce2a84701838a094c7ba3acfce5bf1c48a",
+  "head": "099f27a2b9bf782b3a5b846d67137cc9af31f3a3",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 667.573,
+    "ranOn": "c94822f382312846c56d118017b4ceb33ee224ea"
+  },
+  "noMediaReason": "no visual change: exit status of attnd _bridge",
+  "recordings": []
+}
