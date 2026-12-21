@@ -389,7 +389,9 @@ func (c *Conn) step(ctx context.Context, lines []JournalLine, hostGone bool) (bo
 	batch.Passed, batch.Answered = passed, step.answered
 	if ended {
 		batch.JournalEnded = c.agent.Journal()
-		batch.Passed = head.OutSeq + int64(len(batch.Out))
+		batch.Out = nil
+		batch.Waits = nil
+		batch.Passed = head.OutSeq
 		for _, w := range snap.Waiting {
 			if !slices.Contains(step.answered, w.RPC) {
 				batch.Answered = append(batch.Answered, w.RPC)

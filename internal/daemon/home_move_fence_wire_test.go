@@ -1,17 +1,24 @@
 package daemon_test
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/homemove"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/testworld"
+	"github.com/victorarias/attn/internal/who"
 )
 
 func TestHeldAndYieldedHomeFenceBlocksOutpostSettingsAskAndStartupMutations(t *testing.T) {
@@ -38,8 +45,112 @@ func TestHeldAndYieldedHomeFenceBlocksOutpostSettingsAskAndStartupMutations(t *t
 			liveSession := w.Spawn(app, protocol.AgentShellValue, w.Path("shop"))
 			testworld.AwaitSession(app, liveSession, func(s protocol.Session) bool { return s.ID == protocol.SessionID(liveSession) })
 
+			askShellSession := w.Spawn(app, protocol.AgentShellValue, w.Path("shop"))
+			askShell := testworld.AwaitSession(app, askShellSession, func(s protocol.Session) bool { return s.ID == protocol.SessionID(askShellSession) })
+
 			app.Close()
 			w.stop()
+
+			plannedWorktree := filepath.Join(w.Dir, "should-not-create-worktree")
+			pendingLaunchID := protocol.SessionID("launch-held-" + tc.name)
+			updateRunID := "upd-held-" + tc.name
+			closedAskID := "ask-closed-" + tc.name
+			seedStore, err := store.NewWithDB(filepath.Join(w.Dir, "home.db"))
+			if err != nil {
+				t.Fatalf("open home.db to seed startup records: %v", err)
+			}
+			now := time.Now().UTC()
+			if _, err := seedStore.CreateUpdateRun(updateRunID, "fleet", string(protocol.UpdatePhaseStaging), "", now); err != nil {
+				seedStore.Close()
+				t.Fatalf("seed update run: %v", err)
+			}
+			if err := seedStore.SetUpdateRunTarget(updateRunID, "different-target-build"); err != nil {
+				seedStore.Close()
+				t.Fatalf("seed update target: %v", err)
+			}
+			if err := seedStore.SetUpdateRunOutpost(updateRunID, store.UpdateRunOutpost{
+				ID:    "outpost-1",
+				Name:  "remote-box",
+				Role:  store.UpdateRoleOutpost,
+				State: store.UpdateOutpostStaging,
+			}); err != nil {
+				seedStore.Close()
+				t.Fatalf("seed update outpost row: %v", err)
+			}
+			reqJSON, err := json.Marshal(map[string]any{
+				"spawn": protocol.SpawnSessionMessage{
+					Cmd:   protocol.CmdSpawnSession,
+					ID:    pendingLaunchID,
+					Agent: protocol.AgentShellValue,
+					Cwd:   w.Path("shop"),
+					Cols:  80,
+					Rows:  24,
+				},
+				"policy": map[string]any{
+					"user_started":     true,
+					"starts_launching": true,
+				},
+				"worktree": map[string]any{
+					"main_repo": w.Path("shop"),
+					"planned":   plannedWorktree,
+					"branch":    "feat-held-launch",
+				},
+			})
+			if err != nil {
+				seedStore.Close()
+				t.Fatalf("marshal launch request: %v", err)
+			}
+			if err := seedStore.AddWithLaunchUnlessTeardown(
+				&protocol.Session{
+					ID:        pendingLaunchID,
+					Label:     "held-launch",
+					Agent:     protocol.AgentShellValue,
+					Directory: w.Path("shop"),
+					State:     protocol.SessionStateLaunching,
+					ProfileID: askShell.ProfileID,
+				},
+				"held-launch",
+				store.SessionLaunch{
+					Request: reqJSON,
+					Steps: []protocol.LaunchStep{
+						{Kind: protocol.LaunchStepKindWorktree, Label: "Create worktree", State: protocol.LaunchStepStatePending},
+					},
+				},
+			); err != nil {
+				seedStore.Close()
+				t.Fatalf("seed unfinished launch: %v", err)
+			}
+			selfMachine, err := seedStore.SelfMachine()
+			if err != nil || selfMachine.ID == "" {
+				seedStore.Close()
+				t.Fatalf("SelfMachine = (%+v, %v), want non-empty machine ID", selfMachine, err)
+			}
+			if err := seedStore.AddAsk(store.Ask{
+				ID:        closedAskID,
+				SessionID: protocol.SessionID(liveSession),
+				To:        who.ToSession(protocol.SessionID(liveSession)),
+				Subject:   "Closed ask",
+				Markdown:  "Already settled",
+				BaseDir:   w.Path("shop"),
+				Host:      selfMachine.ID,
+				Cwd:       w.Path("shop"),
+				CreatedAt: now.Format(time.RFC3339Nano),
+			}, time.Time{}); err != nil {
+				seedStore.Close()
+				t.Fatalf("seed ask: %v", err)
+			}
+			if err := seedStore.PlaceInAsk(protocol.SessionID(askShellSession), protocol.TerminalID(askShellSession), closedAskID); err != nil {
+				seedStore.Close()
+				t.Fatalf("bind ask terminal: %v", err)
+			}
+			if err := seedStore.CloseAsk(closedAskID); err != nil {
+				seedStore.Close()
+				t.Fatalf("close seeded ask: %v", err)
+			}
+			if err := seedStore.Close(); err != nil {
+				t.Fatalf("close seed store: %v", err)
+			}
+
 			rec := homemove.Record{
 				ID:   "move-" + tc.name,
 				Side: homemove.SideFrom,
@@ -54,6 +165,25 @@ func TestHeldAndYieldedHomeFenceBlocksOutpostSettingsAskAndStartupMutations(t *t
 
 			app = w.App()
 			cli := w.Client()
+
+			var sawAskShell, sawPendingLaunch bool
+			for _, s := range app.Initial.Sessions {
+				if s.ID == protocol.SessionID(askShellSession) {
+					sawAskShell = true
+				}
+				if s.ID == pendingLaunchID {
+					sawPendingLaunch = true
+				}
+			}
+			if !sawAskShell {
+				t.Fatalf("settleAskTerminals closed ask-bound shell %s on %s boot", askShellSession, tc.name)
+			}
+			if !sawPendingLaunch {
+				t.Fatalf("unfinished launch %s disappeared on %s boot", pendingLaunchID, tc.name)
+			}
+			if _, err := os.Stat(plannedWorktree); !os.IsNotExist(err) {
+				t.Fatalf("resumeLaunches created worktree %s on %s boot (err=%v)", plannedWorktree, tc.name, err)
+			}
 
 			addErr := testworld.Request(app, protocol.AddOutpostMessage{
 				Cmd:         protocol.CmdAddOutpost,
@@ -112,6 +242,35 @@ func TestHeldAndYieldedHomeFenceBlocksOutpostSettingsAskAndStartupMutations(t *t
 			if spawnRes.Success {
 				t.Fatalf("spawn on outpost succeeded under %s", tc.name)
 			}
+
+			app.Close()
+			w.stop()
+
+			verifyStore, err := store.NewWithDB(filepath.Join(w.Dir, "home.db"))
+			if err != nil {
+				t.Fatalf("reopen home.db to verify startup mutations: %v", err)
+			}
+			defer verifyStore.Close()
+			run, err := verifyStore.LatestUpdateRun()
+			if err != nil {
+				t.Fatalf("LatestUpdateRun: %v", err)
+			}
+			if run == nil || run.ID != updateRunID || !run.Open() || run.Phase != string(protocol.UpdatePhaseStaging) || run.Outcome != "" {
+				t.Fatalf("update_run mutated during %s startup: %+v", tc.name, run)
+			}
+			if len(run.Outposts) != 1 || run.Outposts[0].State != store.UpdateOutpostStaging {
+				t.Fatalf("update_run_outposts mutated during %s startup: %+v", tc.name, run.Outposts)
+			}
+			if unfinished := verifyStore.UnfinishedLaunches(); len(unfinished) != 1 || unfinished[0] != pendingLaunchID {
+				t.Fatalf("session_launches mutated during %s startup: %+v", tc.name, unfinished)
+			}
+			closedBindings, err := verifyStore.TerminalsOfClosedAsks()
+			if err != nil {
+				t.Fatalf("TerminalsOfClosedAsks: %v", err)
+			}
+			if len(closedBindings) != 1 || closedBindings[0].SessionID != protocol.SessionID(askShellSession) {
+				t.Fatalf("closed-ask terminal binding mutated during %s startup: %+v", tc.name, closedBindings)
+			}
 		})
 	}
 
@@ -137,5 +296,9 @@ func TestHeldAndYieldedHomeFenceBlocksOutpostSettingsAskAndStartupMutations(t *t
 				t.Fatalf("startup declared home collection %s/%s while home was held", col.Namespace, col.Collection)
 			}
 		}
+	})
+
+	t.Run("home-hold-stops-notebook-sync", func(t *testing.T) {
+		daemon.VerifyHomeHoldStopsNotebookSync(t, t.TempDir())
 	})
 }

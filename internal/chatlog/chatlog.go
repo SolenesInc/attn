@@ -999,6 +999,29 @@ func (c *Chat) Entry(ctx context.Context, id string) (Entry, bool, error) {
 	return read.Entries[0], true, nil
 }
 
+func (c *Chat) EntriesWithPrefix(ctx context.Context, prefix string) (Read, error) {
+	if prefix == "" {
+		return Read{}, nil
+	}
+	if upper, ok := prefixUpperBound(prefix); ok {
+		return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND id >= ? AND id < ? ORDER BY seq`,
+			c.id, prefix, upper)
+	}
+	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND id >= ? ORDER BY seq`,
+		c.id, prefix)
+}
+
+func prefixUpperBound(prefix string) (string, bool) {
+	b := []byte(prefix)
+	for i := len(b) - 1; i >= 0; i-- {
+		if b[i] < 0xff {
+			b[i]++
+			return string(b[:i+1]), true
+		}
+	}
+	return "", false
+}
+
 func (c *Chat) Marks(ctx context.Context, before int64) (Read, error) {
 	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq < ? AND kind IN (?, ?) ORDER BY seq`,
 		c.id, before, KindEnd, KindNotice)

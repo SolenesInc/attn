@@ -768,3 +768,32 @@ func TestDurableStopHoldJournalEndedAndRingSettlement(t *testing.T) {
 		t.Fatalf("UnsettledRings after SettleRing = %+v, %v, want empty", unsettled, err)
 	}
 }
+
+func TestChatEntriesWithPrefixFiltersExactPrefix(t *testing.T) {
+	log, err := chatlog.Open(filepath.Join(t.TempDir(), "chatlog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { log.Close() })
+
+	ctx := context.Background()
+	c := log.Chat("c-prefix")
+	if _, err := c.Commit(ctx, chatlog.Batch{
+		Entries: []chatlog.Change{
+			chatlog.Add{ID: "c/a1/first", Data: chatlog.Call{Name: "Bash", Status: chatlog.CallRunning, Task: "t1"}},
+			chatlog.Add{ID: "c/a10/other", Data: chatlog.Call{Name: "Bash", Status: chatlog.CallRunning, Task: "t-other"}},
+			chatlog.Add{ID: "c/a1/second", Data: chatlog.Call{Name: "Bash", Status: chatlog.CallDone}},
+			chatlog.Add{ID: "end/a1/1", Data: chatlog.End{Outcome: chatlog.Answered}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := c.EntriesWithPrefix(ctx, "c/a1/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Entries) != 2 || got.Entries[0].ID != "c/a1/first" || got.Entries[1].ID != "c/a1/second" {
+		t.Fatalf("EntriesWithPrefix(c/a1/) = %+v, want [c/a1/first, c/a1/second]", got.Entries)
+	}
+}

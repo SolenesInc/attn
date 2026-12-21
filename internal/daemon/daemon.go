@@ -718,15 +718,20 @@ func (d *Daemon) Start() error {
 	if d.runsHomeRole() {
 		d.copyImagesOfAsksOpenedBeforeImagesTravelled()
 	}
-	if err := d.recoverAttachments(); err != nil {
-		d.logf("attachment recovery incomplete: %v", err)
+	if d.homeMoveIdle() == "" {
+		if err := d.recoverAttachments(); err != nil {
+			d.logf("attachment recovery incomplete: %v", err)
+		}
 	}
 	d.reapStrandedPluginRuntimes()
 	d.reapModulePrograms()
 	d.recoverInterruptedPluginSwaps()
 	d.refreshDeclarativePlugins()
-	d.failRunOfOtherMachines()
-	updateRunAtStart := d.latestUpdateRun()
+	var updateRunAtStart *store.UpdateRun
+	if d.homeMoveIdle() == "" {
+		d.failRunOfOtherMachines()
+		updateRunAtStart = d.latestUpdateRun()
+	}
 	if err := d.startBridgeSocket(); err != nil {
 		return fmt.Errorf("start bridge socket: %w", err)
 	}
@@ -760,7 +765,9 @@ func (d *Daemon) Start() error {
 	}()
 
 	previousRunSessions := d.storedSessionIDs()
-	d.noticeCommandsCutByRestart()
+	if d.homeMoveIdle() == "" {
+		d.noticeCommandsCutByRestart()
+	}
 	if d.listener == nil {
 		unixListener, err := unixsock.ListenAtomically(d.socketPath)
 		if err != nil {
@@ -872,7 +879,9 @@ func (d *Daemon) Start() error {
 		}
 		d.settleLeftoverSaves(leftovers)
 		d.performStartupPTYRecovery(previousRunSessions, recoveryStartedAt)
-		d.settleAskTerminals()
+		if d.homeMoveIdle() == "" {
+			d.settleAskTerminals()
+		}
 		if d.runsHomeRole() {
 			if err := d.store.EndRunningAskCommandRuns(recoveryStartedAt, "attn restarted while it ran"); err != nil {
 				d.logf("ask commands: ending the runs no daemon watches: %v", err)
@@ -887,7 +896,9 @@ func (d *Daemon) Start() error {
 		if d.stopping() {
 			return
 		}
-		d.resumeLaunches()
+		if d.runsHomeRole() {
+			d.resumeLaunches()
+		}
 		d.upgradeStaleTerminals()
 		d.monitors().registry.ResolveDue(time.Now())
 		d.life.Go("runSessionResolver", d.monitors().registry.Run)
@@ -917,7 +928,9 @@ func (d *Daemon) Start() error {
 		d.setRecovering(false)
 		d.startPermanentMaintenance()
 		maintenanceHeld()
-		d.life.Go("reconcileUpdateRun", func() { d.reconcileUpdateRun(updateRunAtStart) })
+		if d.homeMoveIdle() == "" {
+			d.life.Go("reconcileUpdateRun", func() { d.reconcileUpdateRun(updateRunAtStart) })
+		}
 		if d.runsHomeRole() {
 			d.resumePendingDelegations()
 			d.reviveRecoverableAgents("")

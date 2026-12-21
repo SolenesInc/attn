@@ -210,7 +210,8 @@ func (h *handler) Step(st *chat.Step) error {
 		h.turn.CompactInput = h.compaction.InputID()
 		h.turn.ReportedCompaction = !h.compaction.Open()
 	}
-	if st.Head.Journal.Offset == 0 && s.waiting(acpconn.MethodInitialize) == nil {
+	hasExit := slices.ContainsFunc(s.lines, func(r received) bool { return r.Exited != nil })
+	if !hasExit && st.Head.Journal.Offset == 0 && s.waiting(acpconn.MethodInitialize) == nil {
 		if err := s.call(acpconn.MethodInitialize, acpconn.InitializeParams{ProtocolVersion: acpconn.ProtocolVersion, ClientCapabilities: clientCapabilities(), ClientInfo: &acpconn.Implementation{Name: "attn", Version: "1"}}, ""); err != nil {
 			return err
 		}
@@ -950,6 +951,20 @@ func (h *handler) load(ctx context.Context) error {
 	var err error
 	if h.commands, err = chat.CommandsOf(ctx, h.c.Log(), string(h.harness.def.ID())); err != nil {
 		return err
+	}
+	if h.agent.ID != "" {
+		prefix := callID(h.agent.ID, "")
+		calls, err := h.c.Log().EntriesWithPrefix(ctx, prefix)
+		if err != nil {
+			return err
+		}
+		for _, e := range calls.Entries {
+			if call, ok := e.Data.(chatlog.Call); ok && call.Status == chatlog.CallRunning {
+				if toolCall, ours := strings.CutPrefix(e.ID, prefix); ours {
+					h.calls[toolCall] = call
+				}
+			}
+		}
 	}
 	var run []chatlog.Entry
 	ended := false

@@ -143,6 +143,7 @@ func (h *Home) Hold(d *Daemon, id string) {
 	d.analyticsUpload.withdraw()
 	d.configurePhoneAccess()
 	d.reloadBrout()
+	d.configureNotebookSync()
 	began := time.Now()
 	_ = d.worktreeMaintenance.ProtectFromAutomaticCleanup(d.life.Context(), func(foregroundCleanupProtection) error {
 		d.settleJobQueueRole()

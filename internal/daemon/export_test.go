@@ -309,3 +309,67 @@ func VerifyCheckoutKeyMergeCoversBothPaths(wtA, wtB, wtC, repo string) error {
 	}
 	return nil
 }
+
+func VerifyHomeHoldStopsNotebookSync(t testing.TB, dir string) {
+	t.Helper()
+	st, err := store.NewWithDB(filepath.Join(dir, "home.db"))
+	if err != nil {
+		t.Fatalf("store.NewWithDB: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	d := newForTestingOn(t, filepath.Join(dir, "attn.sock"), st)
+	d.initBrout()
+	d.installEnrollmentLocked(enrollment.Status{Role: enrollment.RoleHome})
+	d.home.Start(d)
+	d.life.Go("testJobQueueRole", func() {
+		for {
+			select {
+			case <-d.life.Done():
+				return
+			case settled := <-d.jobQueueRoleChanged:
+				if settled != nil {
+					close(settled)
+				}
+			}
+		}
+	})
+
+	runCtx, runCancel := context.WithCancel(d.life.Context())
+	done := make(chan struct{})
+	go func() {
+		<-runCtx.Done()
+		close(done)
+	}()
+
+	d.notebookSync.mu.Lock()
+	d.notebookSync.run = &notebookSyncRun{
+		home:   "home-1",
+		isHome: true,
+		peers:  []string{"outpost-1"},
+		ctx:    runCtx,
+		cancel: runCancel,
+		done:   done,
+	}
+	d.notebookSync.mu.Unlock()
+
+	d.holdForMove("move-nb-hold")
+
+	select {
+	case <-done:
+	default:
+		t.Fatal("Home.Hold returned before notebook sync run drained")
+	}
+	if runCtx.Err() == nil {
+		t.Fatal("Home.Hold did not cancel active notebook sync run")
+	}
+	d.notebookSync.mu.Lock()
+	remaining := d.notebookSync.run
+	d.notebookSync.mu.Unlock()
+	if remaining != nil {
+		t.Fatal("Home.Hold left notebookSync.run active")
+	}
+	if state, _ := d.notebookSyncSettings(); state != "off" {
+		t.Fatalf("notebookSyncSettings() state = %q after Home.Hold, want off", state)
+	}
+}
