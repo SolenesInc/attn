@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/testworld"
@@ -655,5 +657,304 @@ func TestACodexChatCompactsInTheBackgroundOnlyWhileTheFlagIsOn(t *testing.T) {
 				t.Fatalf("with background compaction %s, Codex shows a window of %d compacting at %v, want 258400 at %d", tc.name, *state.ContextWindow, state.CompactThreshold, tc.threshold)
 			}
 		})
+	}
+}
+
+func TestAnIdleClaudeChatCompactsBeforeIts1hOr5mCacheExpiresAt200kTokensAndNotBelow(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	setSetting(t, app, "chat_idle_compaction_enabled", "true")
+	session := claudeChatFake().idle(t, w, app)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.next()
+
+	mark := sendToChat(t, app, session, "under-floor", "below 200k")
+	w.HeadlessTask().AnswerWithCache("short", 199_999, time.Hour)
+	turnEnded(app, session, mark)
+	w.advance(58 * time.Minute)
+
+	mark = sendToChat(t, app, session, "at-floor-1h", "fill 1h")
+	fill1h := w.HeadlessTask()
+	if fill1h.Prompt != "fill 1h" {
+		t.Fatalf("at 199,999 tokens Claude got %q instead of the next user prompt", fill1h.Prompt)
+	}
+	fill1h.AnswerWithCache("filled 1h", 200_000, time.Hour)
+	turnEnded(app, session, mark)
+	w.awaitArmed(harness.ChatCompactTimer)
+
+	w.advance(58*time.Minute - time.Second)
+	mark = sendToChat(t, app, session, "before-58m", "still before 58m")
+	before58m := w.HeadlessTask()
+	if before58m.Prompt != "still before 58m" {
+		t.Fatalf("at 57m59s Claude got %q instead of the user message, so idle compaction fired early", before58m.Prompt)
+	}
+	before58m.AnswerWithCache("refreshed 1h", 200_000, time.Hour)
+	turnEnded(app, session, mark)
+	w.awaitArmed(harness.ChatCompactTimer)
+
+	w.advance(58 * time.Minute)
+	compact1h := w.HeadlessTask()
+	if compact1h.Prompt != "/compact" || compact1h.Composed {
+		t.Fatalf("at 58 minutes Claude got %q (composed=%v), want uncomposed \"/compact\"", compact1h.Prompt, compact1h.Composed)
+	}
+	compact1h.StartCompacting()
+	w.HeadlessTask().Compacted(200_000, 15_000)
+	w.HeadlessTask().Answer("")
+	screen.awaitRow(func(r chatRow) bool {
+		return r.Tag == "notice" && r.Text == "Compacted while idle · 200k → 15k tokens"
+	})
+
+	mark = sendToChat(t, app, session, "at-floor-5m", "fill 5m")
+	w.HeadlessTask().AnswerWithCache("filled 5m", 200_000, 5*time.Minute)
+	turnEnded(app, session, mark)
+	w.awaitArmed(harness.ChatCompactTimer)
+
+	w.advance(3*time.Minute - time.Second)
+	mark = sendToChat(t, app, session, "before-3m", "still before 3m")
+	before3m := w.HeadlessTask()
+	if before3m.Prompt != "still before 3m" {
+		t.Fatalf("at 2m59s on a 5m cache Claude got %q instead of the user message, so idle compaction fired early", before3m.Prompt)
+	}
+	before3m.AnswerWithCache("refreshed 5m", 200_000, 5*time.Minute)
+	turnEnded(app, session, mark)
+	w.awaitArmed(harness.ChatCompactTimer)
+
+	w.advance(3 * time.Minute)
+	compact5m := w.HeadlessTask()
+	if compact5m.Prompt != "/compact" || compact5m.Composed {
+		t.Fatalf("at 3 minutes on a 5m cache Claude got %q (composed=%v), want uncomposed \"/compact\"", compact5m.Prompt, compact5m.Composed)
+	}
+	compact5m.StartCompacting()
+	w.HeadlessTask().Compacted(200_000, 12_000)
+	w.HeadlessTask().Answer("")
+	screen.awaitRow(func(r chatRow) bool {
+		return r.Tag == "notice" && r.Text == "Compacted while idle · 200k → 12k tokens"
+	})
+
+	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+	requireNoCompactUserRow(t, rows)
+	if got, want := compactionLines(rows), []string{
+		"Compacted while idle · 200k → 15k tokens",
+		"Compacted while idle · 200k → 12k tokens",
+	}; !slices.Equal(got, want) {
+		t.Fatalf("idle compaction lines are %q, want %q", got, want)
+	}
+}
+
+func TestAnIdleCompactionAfterClaudeStoppedResumesItShowsTheLineAndOpensNoTurnOrNotification(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	setSetting(t, app, "chat_idle_compaction_enabled", "true")
+	setSetting(t, app, "phone_access_enabled", "true")
+	session := claudeChatFake().idle(t, w, app)
+	phone := connectPhone(t, w, "phone", app.SelectedProfile())
+	phone.hello(homegateway.APIVersion)
+	var welcome homegateway.HomeGatewayWelcome
+	phone.next("welcome", &welcome)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.next()
+
+	mark := sendToChat(t, app, session, "words-1", "fill context")
+	first := w.HeadlessTask()
+	first.AnswerWithCache("done", 400_000, time.Hour)
+	turnEnded(app, session, mark)
+	settleAgentTurn(t, w, app, session)
+	settled := queriedSession(t, w.Client(), session)
+
+	w.awaitArmed(harness.ChatIdleTimer)
+	w.awaitArmed(harness.ChatCompactTimer)
+	w.advance(15 * time.Minute)
+	first.AwaitExited()
+
+	beforeCompact := len(app.Log())
+	w.advance(43 * time.Minute)
+	compact := w.HeadlessTask()
+	if !slices.ContainsFunc(compact.Argv, func(arg string) bool { return strings.HasPrefix(arg, "--resume=fake-claude-") }) || compact.Prompt != "/compact" || compact.Composed {
+		t.Fatalf("resumed idle compaction started Claude as %q with %q (composed=%v), want --resume and uncomposed \"/compact\"", compact.Argv, compact.Prompt, compact.Composed)
+	}
+	compact.StartCompacting()
+	compacting := testworld.AwaitSessionSince(app, beforeCompact, session, compactingSession)
+	phoneSees(t, phone, session, homegateway.HomeGatewaySessionStateWorking)
+	w.HeadlessTask().Compacted(400_000, 30_000)
+	w.HeadlessTask().Answer("")
+
+	ended := testworld.AwaitStateAfter(app, compacting, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	phoneSees(t, phone, session, homegateway.HomeGatewaySessionStateIdle)
+	screen.awaitRow(func(r chatRow) bool {
+		return r.Tag == "notice" && r.Text == "Compacted while idle · 400k → 30k tokens"
+	})
+	if protocol.Deref(ended.TurnOwed) || protocol.Deref(ended.TurnOpenedAt) != protocol.Deref(settled.TurnOpenedAt) {
+		t.Fatalf("after idle compaction the session owes a turn=%t opened_at=%q, want settled state (opened_at=%q)", protocol.Deref(ended.TurnOwed), protocol.Deref(ended.TurnOpenedAt), protocol.Deref(settled.TurnOpenedAt))
+	}
+	for _, raw := range app.Log()[beforeCompact:] {
+		var ev struct {
+			Event string `json:"event"`
+		}
+		if json.Unmarshal(raw, &ev) == nil && ev.Event == string(protocol.EventNotificationsUpdated) {
+			t.Fatalf("idle compaction emitted unexpected notification event: %s", raw)
+		}
+	}
+
+	w.awaitArmed(harness.ChatIdleTimer)
+	handled := w.PassesOf(pausepoint.ChatAgentEndHandled)
+	w.advance(15 * time.Minute)
+	compact.AwaitExited()
+	<-handled
+	afterStop := queriedSession(t, w.Client(), session)
+	if protocol.Deref(afterStop.TurnOwed) || protocol.Deref(afterStop.TurnOpenedAt) != protocol.Deref(settled.TurnOpenedAt) {
+		t.Fatalf("stopping the resumed agent after idle compaction opened a turn: owes=%t opened_at=%q", protocol.Deref(afterStop.TurnOwed), protocol.Deref(afterStop.TurnOpenedAt))
+	}
+}
+
+func TestAMessageToAClaudeChatWithAnExpiredCacheCompactsFirstUnlessNever(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		setting     string
+		ttl         time.Duration
+		pause       time.Duration
+		tokens      int64
+		wantCompact bool
+	}{
+		{"before_cache_expires 1h expired", "before_cache_expires", time.Hour, 61 * time.Minute, 300_000, true},
+		{"before_cache_expires 5m expired", "before_cache_expires", 5 * time.Minute, 6 * time.Minute, 250_000, true},
+		{"on_return 1h expired", "on_return", time.Hour, 61 * time.Minute, 300_000, true},
+		{"on_return 5m expired", "on_return", 5 * time.Minute, 6 * time.Minute, 250_000, true},
+		{"never 1h expired", "never", time.Hour, 61 * time.Minute, 300_000, false},
+		{"never 5m expired", "never", 5 * time.Minute, 6 * time.Minute, 250_000, false},
+		{"on_return below 200k", "on_return", 5 * time.Minute, 6 * time.Minute, 199_999, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWorld(t, fakeagent.Claude)
+			app := w.App()
+			setSetting(t, app, "chat_idle_compaction_enabled", "true")
+			// Start in on_return for the before_cache_expires case so the pause passes expiry without firing the idle timer first.
+			if tc.setting == "before_cache_expires" {
+				setSetting(t, app, "chat_idle_compaction", "on_return")
+			} else {
+				setSetting(t, app, "chat_idle_compaction", tc.setting)
+			}
+			session := claudeChatFake().idle(t, w, app)
+
+			mark := sendToChat(t, app, session, "words-1", "fill context")
+			first := w.HeadlessTask()
+			first.AnswerWithCache("filled", tc.tokens, tc.ttl)
+			turnEnded(app, session, mark)
+
+			w.advance(tc.pause)
+			if tc.pause >= 15*time.Minute {
+				first.AwaitExited()
+			}
+			if tc.setting == "before_cache_expires" {
+				setSetting(t, app, "chat_idle_compaction", "before_cache_expires")
+			}
+
+			mark = sendToChat(t, app, session, "words-2", "follow up")
+			if tc.wantCompact {
+				compact := w.HeadlessTask()
+				if compact.Prompt != "/compact" || compact.Composed {
+					t.Fatalf("expected uncomposed /compact before user message, got %q (composed=%v)", compact.Prompt, compact.Composed)
+				}
+				compact.StartCompacting()
+				w.HeadlessTask().Compacted(tc.tokens, 20_000)
+				w.HeadlessTask().Answer("")
+			}
+			follow := w.HeadlessTask()
+			if follow.Prompt != "follow up" {
+				t.Fatalf("user message arrived as %q, want \"follow up\"", follow.Prompt)
+			}
+			follow.Answer("answered")
+			turnEnded(app, session, mark)
+
+			rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+			requireNoCompactUserRow(t, rows)
+			lines := compactionLines(rows)
+			if tc.wantCompact {
+				if len(lines) != 1 || !strings.HasPrefix(lines[0], "Compacted before your message · ") {
+					t.Fatalf("compaction lines = %q, want one starting with \"Compacted before your message · \"", lines)
+				}
+			} else if len(lines) != 0 {
+				t.Fatalf("compaction lines = %q, want none", lines)
+			}
+		})
+	}
+}
+
+func TestChangingTheIdleCompactionSettingTakesEffectForTheNextIdleChatWithoutRestart(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	setSetting(t, app, "chat_idle_compaction_enabled", "true")
+	setSetting(t, app, "chat_idle_compaction", "never")
+
+	firstChat := claudeChatFake().idle(t, w, app)
+	screen1 := watchChat(t, app, firstChat, "screen-1", nil)
+	screen1.next()
+	mark := sendToChat(t, app, firstChat, "c1-1", "fill 1")
+	w.HeadlessTask().AnswerWithCache("done 1", 250_000, 5*time.Minute)
+	turnEnded(app, firstChat, mark)
+
+	// Advance into the 2-minute lead window while set to never: nothing fires.
+	// Switching to before_cache_expires without a restart immediately arms and fires (delay == 0) via SettingChanged.
+	w.advance(4 * time.Minute)
+	setSetting(t, app, "chat_idle_compaction", "before_cache_expires")
+	compact1 := w.HeadlessTask()
+	if compact1.Prompt != "/compact" || compact1.Composed {
+		t.Fatalf("enabling before_cache_expires on an already-idle chat sent %q (composed=%v), want uncomposed \"/compact\"", compact1.Prompt, compact1.Composed)
+	}
+	compact1.StartCompacting()
+	w.HeadlessTask().Compacted(250_000, 18_000)
+	w.HeadlessTask().Answer("")
+	screen1.awaitRow(func(r chatRow) bool {
+		return r.Tag == "notice" && r.Text == "Compacted while idle · 250k → 18k tokens"
+	})
+
+	// Switching from before_cache_expires to never while a chat's timer is armed disarms it cleanly.
+	secondChat := claudeChatFake().idle(t, w, app)
+	mark = sendToChat(t, app, secondChat, "c2-1", "fill 2")
+	w.HeadlessTask().AnswerWithCache("done 2", 250_000, 5*time.Minute)
+	turnEnded(app, secondChat, mark)
+	w.awaitArmed(harness.ChatCompactTimer)
+
+	setSetting(t, app, "chat_idle_compaction", "never")
+	w.advance(4 * time.Minute)
+	mark = sendToChat(t, app, secondChat, "c2-2", "still awake")
+	check := w.HeadlessTask()
+	if check.Prompt != "still awake" {
+		t.Fatalf("after switching to never, Claude received %q instead of the next user prompt", check.Prompt)
+	}
+	check.Answer("yes")
+	turnEnded(app, secondChat, mark)
+}
+
+func TestAnACPChatAndAChatSwitchedFromClaudeToACPStayUncompacted(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	app := w.App()
+	setSetting(t, app, "chat_idle_compaction_enabled", "true")
+
+	// Plain ACP chat stays uncompacted even when above 200k tokens and past 5m/1h.
+	codexChat := acpChat(t, w, app, fakeagent.Codex, "context 240000 258400")
+	w.AwaitACPRead(acpPrompt)
+	testworld.AwaitSession(app, codexChat, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	w.advance(61 * time.Minute)
+	mark := sendToChat(t, app, codexChat, "codex-after", "plain follow up")
+	if got := w.AwaitACPRead(acpPrompt).Text; got != "plain follow up" {
+		t.Fatalf("plain Codex chat received %q after pause, want \"plain follow up\" without /compact", got)
+	}
+	turnEnded(app, codexChat, mark)
+
+	// Switching a >=200k Claude chat whose cache expired to Codex must not send /compact to the new empty Codex session.
+	switched := acpChat(t, w, app, fakeagent.Claude, "fill on claude")
+	w.HeadlessTask().AnswerWithCache("filled", 300_000, 5*time.Minute)
+	idleRows(t, app, switched, 0)
+
+	switchTo(t, app, switched, "switch-1", fakeagent.Codex, "gpt-6.2-astra")
+	w.advance(6 * time.Minute)
+	mark = sendToChat(t, app, switched, "after-switch", "first on codex")
+	got := w.AwaitACPRead(acpPrompt)
+	if slices.Equal(got.Blocks, []string{"/compact"}) || !strings.HasSuffix(got.Text, "first on codex") {
+		t.Fatalf("Codex after switching from an expired 300k Claude chat received blocks=%q text=%q, want the user's message with catch-up and no /compact", got.Blocks, got.Text)
+	}
+	turnEnded(app, switched, mark)
+	if lines := compactionLines(readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(switched)}).Rows); len(lines) != 0 {
+		t.Fatalf("switched chat wrote compaction lines %q, want none", lines)
 	}
 }

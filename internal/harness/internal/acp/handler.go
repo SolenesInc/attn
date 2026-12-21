@@ -188,6 +188,8 @@ func (h *handler) Working(ctx context.Context) (bool, error) {
 
 func (h *handler) InstructionsInSystem() bool { return false }
 
+func (h *handler) ResolveModel(_ string, id string) string { return id }
+
 func (h *handler) Offered(agentConfig string) (string, []string) {
 	c := configOf(agentConfig)
 	models := c.option(acpconn.CategoryModel)

@@ -80,6 +80,7 @@ func (h *Harness) Model(ctx context.Context, s harness.SessionID, model, effort 
 	if _, err := c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Add{ID: pick, Data: asked}}, Stays: stays}); err != nil {
 		return "", err
 	}
+	c.syncCompactTimer(ctx)
 	return model, nil
 }
 

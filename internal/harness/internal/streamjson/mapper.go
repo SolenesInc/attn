@@ -104,7 +104,11 @@ func (m *mapper) Step(st *chat.Step) error {
 		}
 		st.Idle(fx.s.Core.Ready() && !fx.refused && !m.view.open && len(fx.stored) == 0 && len(fx.s.Core.Tasks()) == 0)
 	}
-	st.Report(chat.Activity{Working: m.view.open || len(fx.stored) > 0, Turned: m.turned})
+	idleCompact := fx.s.Compact == chatlog.CompactIdle || fx.quietCompact || onlyIdleCompact(fx.stored)
+	working := (m.view.open && fx.s.Compact != chatlog.CompactIdle) || hasWork(fx.stored)
+	if working || m.turned || !idleCompact {
+		st.Report(chat.Activity{Working: working, Turned: m.turned})
+	}
 	st.Compacting(m.view.compaction)
 	m.turned = false
 	st.Wake(wakeAt(fx.s.Core.Due()))
@@ -136,7 +140,7 @@ func (m *mapper) lost(st *chat.Step, err error) {
 	m.logf("its state cannot drive the agent, so the agent ends: %v", err)
 	for _, got := range st.Got {
 		if got.Exited != nil && m.view.open {
-			m.end(st, m.endID(got), chatlog.End{Outcome: chatlog.CutShort, Calls: m.unreturned()}, got.At)
+			m.end(st, m.endID(got), chatlog.End{Outcome: chatlog.CutShort, Calls: m.unreturned()}, got.At, false)
 		}
 	}
 	if !st.Ending() {
@@ -251,6 +255,17 @@ func userLine(text string, composed bool, priority string) ([]byte, error) {
 	return json.Marshal(userMessage{Type: "user", Message: userContent{Role: "user", Content: text}, Priority: priority, ClientComposed: composed})
 }
 
+func hasWork(stored []chatlog.Input) bool {
+	for _, in := range stored {
+		if in.Compact != chatlog.CompactIdle {
+			return true
+		}
+	}
+	return false
+}
+
+func onlyIdleCompact(stored []chatlog.Input) bool { return len(stored) > 0 && !hasWork(stored) }
+
 func (m *mapper) open(st *chat.Step, in chatlog.Input) {
 	if in.Compact == "" {
 		st.Change(chatlog.Add{ID: "u/" + in.ID, Data: chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, At: m.nowMS()}})
@@ -259,16 +274,21 @@ func (m *mapper) open(st *chat.Step, in chatlog.Input) {
 		m.view.open, m.view.stopped = true, false
 	}
 	m.view.compactAsked = in.Compact != "" || chat.IsCompactCommand(in.Text)
-	m.turned = true
+	if in.Compact != chatlog.CompactIdle {
+		m.turned = true
+	}
 }
 
-func (m *mapper) end(st *chat.Step, id string, end chatlog.End, at int64) {
+func (m *mapper) end(st *chat.Step, id string, end chatlog.End, at int64, quiet bool) {
 	end.At, end.Harness = at, string(m.h.def.ID())
 	if end.Model == "" {
 		end.Model = configOf(st.Head.AgentConfig).Model
 	}
 	st.Change(chatlog.Add{ID: id, Data: end})
-	m.view.open, m.view.stopped, m.turned = false, false, true
+	m.view.open, m.view.stopped = false, false
+	if !quiet {
+		m.turned = true
+	}
 	m.forgetReturned()
 }
 
@@ -299,6 +319,10 @@ func (m *mapper) InstructionsInSystem() bool { return true }
 func (m *mapper) Offered(agentConfig string) (string, []string) {
 	c := configOf(agentConfig)
 	return c.Model, c.Models
+}
+
+func (m *mapper) ResolveModel(agentConfig, id string) string {
+	return cmp.Or(configOf(agentConfig).Aliases[id], id)
 }
 
 func (m *mapper) sync(ctx context.Context) error {
@@ -408,17 +432,18 @@ func configOf(raw string) config {
 }
 
 type effects struct {
-	m       *mapper
-	st      *chat.Step
-	s       saved
-	stored  []chatlog.Input
-	got     chat.Received
-	exit    *chat.Exit
-	answers []claudesdk.Answer
-	sent    int64
-	dirty   bool
-	refused bool
-	err     error
+	m            *mapper
+	st           *chat.Step
+	s            saved
+	stored       []chatlog.Input
+	got          chat.Received
+	exit         *chat.Exit
+	answers      []claudesdk.Answer
+	sent         int64
+	dirty        bool
+	refused      bool
+	quietCompact bool
+	err          error
 }
 
 func (fx *effects) fail(err error) {
@@ -462,9 +487,13 @@ func (fx *effects) exited(exit chat.Exit) {
 		fx.st.Compacted(fx.s.CompactInput, "agent exited during compaction")
 		fx.s.CompactInput, fx.dirty = "", true
 	}
+	quiet := fx.s.Compact == chatlog.CompactIdle
 	fx.s.Compact = ""
+	if quiet {
+		fx.quietCompact = true
+	}
 	if fx.m.view.open {
-		fx.m.end(fx.st, fx.id(), fx.exitEnd(), fx.at())
+		fx.m.end(fx.st, fx.id(), fx.exitEnd(), fx.at(), quiet)
 	}
 	if exit.Stderr != "" {
 		fx.m.logf("agent %s exited %d: %s", fx.m.agent.ID, exit.Code, exit.Stderr)
@@ -754,13 +783,20 @@ func (fx *effects) refuse(err error) {
 
 func (fx *effects) RunOpened(claudesdk.RunOpened) {
 	if fx.s.Core.Ready() && !fx.m.view.open {
-		fx.m.view.open, fx.m.view.stopped, fx.m.turned = true, false, true
+		fx.m.view.open, fx.m.view.stopped = true, false
+		if fx.s.Compact != chatlog.CompactIdle {
+			fx.m.turned = true
+		}
 	}
 }
 
 func (fx *effects) RunEnded(e claudesdk.RunEnded) {
 	lastCall, held := fx.s.Tokens, fx.s.Limit
 	compactInput := fx.s.CompactInput
+	quiet := fx.s.Compact == chatlog.CompactIdle
+	if quiet {
+		fx.quietCompact = true
+	}
 	fx.s.Sent, fx.s.Replied, fx.s.Interrupted, fx.s.Compact, fx.s.CompactInput, fx.s.Tokens, fx.s.Limit, fx.dirty = 0, false, false, "", "", tokens{}, nil, true
 	fx.closeCompaction()
 	if !fx.m.view.open {
@@ -789,7 +825,7 @@ func (fx *effects) RunEnded(e claudesdk.RunEnded) {
 		}
 		fx.st.Compacted(compactInput, failed)
 	}
-	fx.m.end(fx.st, fx.id(), end, fx.at())
+	fx.m.end(fx.st, fx.id(), end, fx.at(), quiet)
 }
 
 func (fx *effects) CloseInput() {}

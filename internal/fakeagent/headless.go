@@ -46,6 +46,7 @@ type headlessAnswer struct {
 	Ask     *ToolAsk        `json:"ask,omitempty"`
 	// Used is the tokens the turn's last call holds of ClaudeContextWindow.
 	Used       int64             `json:"used,omitempty"`
+	CacheTTL   time.Duration     `json:"cache_ttl,omitempty"`
 	Compaction *claudeCompaction `json:"compaction,omitempty"`
 	Idle       bool              `json:"idle,omitempty"`
 }
@@ -113,6 +114,12 @@ func (task *HeadlessTask) AskToUse(ask ToolAsk) {
 // reports them in the call's message_start and the result's modelUsage.
 func (task *HeadlessTask) AnswerWithContext(text string, used int64) {
 	task.answer <- headlessAnswer{Text: text, Used: used}
+}
+
+// AnswerWithCache answers, with the turn's last call holding used tokens of ClaudeContextWindow and writing a prompt
+// cache of ttl (time.Hour for 1h, 5*time.Minute for 5m), as Claude Code reports cache_creation in message_start.
+func (task *HeadlessTask) AnswerWithCache(text string, used int64, ttl time.Duration) {
+	task.answer <- headlessAnswer{Text: text, Used: used, CacheTTL: ttl}
 }
 
 // AnswerThenIdle answers, and once the turn has ended runs one more headless task, IdlePrompt, with no turn open.

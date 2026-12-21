@@ -504,3 +504,78 @@ fn a_chat_harness_model_of_a_named_instance_saves_and_reads_back_as_its_own_row(
     assert!(writes(&world).is_empty());
     rest(&mut world);
 }
+
+#[test]
+fn chat_idle_compaction_shows_with_its_three_choices_only_while_its_flag_is_on() {
+    let mut world = on_background(&[]);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("settings.row.chat-idle-compaction"))
+            .is_none(),
+        "the idle-compaction row stays hidden while chat_idle_compaction_enabled is off"
+    );
+    rest(&mut world);
+
+    let mut world = on_background(&[("chat_idle_compaction_enabled", "true")]);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("settings.row.chat-idle-compaction"))
+            .is_some(),
+        "the idle-compaction row shows while chat_idle_compaction_enabled is on"
+    );
+    let choice_names = |world: &World| -> Vec<(String, bool)> {
+        world
+            .screen()
+            .descendants(Target::key("settings.choice.chat_idle_compaction"))
+            .into_iter()
+            .filter(|n| n.role == "radio-button")
+            .map(|n| (n.name.clone().unwrap_or_default(), n.is("checked")))
+            .collect()
+    };
+    assert_eq!(
+        choice_names(&world),
+        vec![
+            ("Before the cache expires".to_owned(), true),
+            ("When you return".to_owned(), false),
+            ("Never".to_owned(), false),
+        ]
+    );
+
+    for (name, expected) in [
+        (
+            "When you return",
+            vec![
+                ("Before the cache expires".to_owned(), false),
+                ("When you return".to_owned(), true),
+                ("Never".to_owned(), false),
+            ],
+        ),
+        (
+            "Never",
+            vec![
+                ("Before the cache expires".to_owned(), false),
+                ("When you return".to_owned(), false),
+                ("Never".to_owned(), true),
+            ],
+        ),
+    ] {
+        world
+            .automate(
+                "press",
+                serde_json::json!({"target": {"role": "radio-button", "name": name}}),
+            )
+            .unwrap_or_else(|why| panic!("press {name}: {why}"));
+        world.settle();
+        assert_eq!(choice_names(&world), expected);
+    }
+    assert_eq!(
+        writes(&world),
+        vec![
+            ("chat_idle_compaction".to_owned(), "on_return".to_owned()),
+            ("chat_idle_compaction".to_owned(), "never".to_owned()),
+        ]
+    );
+    rest(&mut world);
+}

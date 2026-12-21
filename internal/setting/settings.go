@@ -70,6 +70,15 @@ var (
 		Since:   "2026-12-21",
 		Search:  "codex chat background async compaction threshold",
 	})
+	ChatIdleCompactionEnabled = feature("chat_idle_compaction_enabled", "Compact idle Claude Code chats of 200,000 tokens or more as chat_idle_compaction says: true or false. Needs chat_agents_enabled. Experimental and in progress; off by default.", Info{
+		Name:    "Idle chat compaction",
+		Summary: "Compact idle Claude Code chats of 200k tokens or more before their prompt cache expires, or before your next message once it has. Needs Chat agents.",
+		Group:   Agents,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-21",
+		Search:  "chat idle compaction cache expire claude",
+	})
 	OpenCodeTerminalEnabled = feature("opencode_terminal_enabled", "Offer OpenCode for new terminal sessions, each profile on a private OpenCode server: true or false. On by default; turning it off keeps the OpenCode terminals already running.", Info{
 		Name:    "OpenCode terminals",
 		Summary: "Offer OpenCode for new terminal sessions. Each profile gets its own private OpenCode server with its own conversations, and each terminal attaches OpenCode's own interface to it.",
@@ -220,6 +229,12 @@ var (
 	})
 )
 
+const (
+	ChatIdleCompactionBeforeCacheExpires = "before_cache_expires"
+	ChatIdleCompactionOnReturn           = "on_return"
+	ChatIdleCompactionNever              = "never"
+)
+
 var (
 	NotebookSyncState            = add(&Setting{Key: "notebook_sync_state", Class: Machine, Kind: Computed, Description: "Current Notebook sync state on this machine."})
 	NotebookSyncLastError        = add(&Setting{Key: "notebook_sync_last_error", Class: Machine, Kind: Computed, Description: "Current Notebook sync error and its reason."})
@@ -308,6 +323,7 @@ var (
 	NewChatHarness               = add(&Setting{Key: "new_chat_harness", Class: Home, Kind: Checked, Description: "Harness a new chat runs when its launch names none, such as a chat started from the launcher's Chat entry. Empty uses the first harness that runs in a chat."})
 	NewChatModel                 = add(&Setting{Key: "new_chat_model", Class: Home, Kind: Free, Description: "Model a new chat starts on when its launch names no harness, by its id in new_chat_harness's chat models. A pick inside a chat changes that chat alone. Empty uses the harness's default model."})
 	NewChatEffort                = add(&Setting{Key: "new_chat_effort", Class: Home, Kind: Free, Description: "Reasoning effort a new chat starts on when its launch names no harness. Empty uses the model's default."})
+	ChatIdleCompaction           = add(&Setting{Key: "chat_idle_compaction", Class: Home, Kind: Checked, Default: ChatIdleCompactionBeforeCacheExpires, Description: "When attn compacts an idle Claude Code chat of 200,000 tokens or more: before_cache_expires, on_return (before your next message, once the cache has expired) or never. before_cache_expires by default. Needs chat_idle_compaction_enabled."})
 	DefaultTerminalContextCap    = add(&Setting{Key: "default_terminal_context_window_cap_<harness>", Class: Home, Kind: Checked, Description: "Context budget for new terminal sessions, from 10000 to 2000000 tokens. Empty uses the harness default."})
 	SessionCostPrice             = add(&Setting{Key: "session_cost.price.<model>", Class: Home, Kind: Checked, Description: "Custom model token prices as JSON. Empty uses catalog prices."})
 	SessionCostBilledAs          = add(&Setting{Key: "session_cost.billed_as.<model>", Class: Home, Kind: Checked, Description: "Billing model alias. Empty removes the alias."})

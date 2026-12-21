@@ -47,6 +47,7 @@ type Model struct {
 	compact       chan struct{}
 	breakCompacts bool
 	contextTokens int
+	cacheTTL      time.Duration
 	suggestion    string
 	suggestionAt  chan struct{}
 	goalMet       bool
@@ -156,6 +157,14 @@ func (m *Model) SetContextTokens(tokens int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.contextTokens = tokens
+}
+
+// SetCacheTTL sets the prompt cache lifetime reported in cache_creation when SetContextTokens is non-zero
+// (5*time.Minute for ephemeral_5m_input_tokens; 0 or time.Hour for ephemeral_1h_input_tokens, the default).
+func (m *Model) SetCacheTTL(d time.Duration) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.cacheTTL = d
 }
 
 func (m *Model) AwaitPrompt(t testing.TB, contains string) {
@@ -342,20 +351,33 @@ func newID(prefix string) string {
 
 func (m *Model) usage() map[string]any {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.contextTokens == 0 {
+	tokens, ttl := m.contextTokens, m.cacheTTL
+	m.mu.Unlock()
+	if tokens == 0 {
 		return map[string]any{"input_tokens": 1200, "output_tokens": 2, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
 	}
-	return contextUsage(m.contextTokens)
+	return contextUsage(tokens, ttl)
 }
 
-func contextUsage(tokens int) map[string]any {
-	written := tokens - cachedPrefixTokens
+func (m *Model) contextUsageFor(tokens int) map[string]any {
+	m.mu.Lock()
+	ttl := m.cacheTTL
+	m.mu.Unlock()
+	return contextUsage(tokens, ttl)
+}
+
+func contextUsage(tokens int, ttl time.Duration) map[string]any {
+	read := min(cachedPrefixTokens, tokens)
+	written := tokens - read
+	creation := map[string]int{"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": written}
+	if ttl == 5*time.Minute {
+		creation = map[string]int{"ephemeral_5m_input_tokens": written, "ephemeral_1h_input_tokens": 0}
+	}
 	return map[string]any{
 		"input_tokens": 2, "output_tokens": 2,
 		"cache_creation_input_tokens": written,
-		"cache_read_input_tokens":     cachedPrefixTokens,
-		"cache_creation":              map[string]int{"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": written},
+		"cache_read_input_tokens":     read,
+		"cache_creation":              creation,
 	}
 }
 

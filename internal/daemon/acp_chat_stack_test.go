@@ -7,6 +7,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
@@ -532,4 +533,45 @@ func TestAnOpenCodeChatRestartedInItsFirstTurnSendsTheWordsQueuedBehindItWithout
 	if next := s.AwaitACPRead(acpPrompt).Text; next != "again" {
 		t.Fatalf("after a daemon restart in the session's first turn, OpenCode's next prompt is %q, want the words alone", next)
 	}
+}
+
+func TestAnIdleClaudeCompactionSurvivesADaemonRestartAndFiresAtCacheExpiryLead(t *testing.T) {
+	t.Parallel()
+	s, app, session := acpChatStack(t, fakeagent.Claude)
+	setSetting(t, app, "chat_idle_compaction_enabled", "true")
+	screen := watchChat(t, app, session, "screen-1", nil)
+
+	mark := len(app.Log())
+	requireTalked(t, "fill", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "fill context"}))
+	first := s.HeadlessTask()
+	first.AnswerWithCache("filled", 300_000, time.Hour)
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "filled" })
+	turnEnded(app, session, mark)
+	s.AwaitArmed(harness.ChatIdleTimer)
+	s.AwaitArmed(harness.ChatCompactTimer)
+	s.FirePending(harness.ChatIdleTimer)
+	first.AwaitExited()
+
+	s.Signal(syscall.SIGKILL)
+	s.AwaitCrash()
+	s.Start()
+	app = s.App()
+	testworld.AwaitSessionFromConnect(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+	s.AwaitArmed(harness.ChatCompactTimer)
+
+	s.Advance(58 * time.Minute)
+	compact := s.HeadlessTask()
+	if !slices.ContainsFunc(compact.Argv, func(arg string) bool { return strings.HasPrefix(arg, "--resume=fake-claude-") }) || compact.Prompt != "/compact" || compact.Composed {
+		t.Fatalf("after daemon restart idle compaction started Claude as %q with %q (composed=%v), want --resume and uncomposed \"/compact\"", compact.Argv, compact.Prompt, compact.Composed)
+	}
+	compact.StartCompacting()
+	s.HeadlessTask().Compacted(300_000, 22_000)
+	s.HeadlessTask().Answer("")
+
+	restarted := watchChat(t, app, session, "screen-2", nil)
+	restarted.awaitRow(func(r chatRow) bool {
+		return r.Tag == "notice" && r.Text == "Compacted while idle · 300k → 22k tokens"
+	})
+	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+	requireNoCompactUserRow(t, rows)
 }

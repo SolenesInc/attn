@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -302,8 +303,27 @@ func (c *chatClaude) answered(turn *chatTurn, model string, answer headlessAnswe
 		c.write(assistant, result, claudeIdle())
 		return
 	}
+	usage := map[string]any{"input_tokens": answer.Used}
+	if answer.CacheTTL > 0 {
+		written := answer.Used - 2
+		if written < 1 {
+			written = answer.Used
+		}
+		creation := map[string]any{"ephemeral_5m_input_tokens": int64(0), "ephemeral_1h_input_tokens": int64(0)}
+		if answer.CacheTTL == 5*time.Minute {
+			creation["ephemeral_5m_input_tokens"] = written
+		} else {
+			creation["ephemeral_1h_input_tokens"] = written
+		}
+		usage = map[string]any{
+			"input_tokens":                answer.Used - written,
+			"cache_creation_input_tokens": written,
+			"cache_read_input_tokens":     int64(0),
+			"cache_creation":              creation,
+		}
+	}
 	started := map[string]any{"type": "stream_event", "session_id": c.session, "parent_tool_use_id": nil,
-		"event": map[string]any{"type": "message_start", "message": map[string]any{"id": id, "usage": map[string]any{"input_tokens": answer.Used}}}}
+		"event": map[string]any{"type": "message_start", "message": map[string]any{"id": id, "usage": usage}}}
 	result["modelUsage"] = map[string]any{cmp.Or(model, ClaudeDefaultModel): map[string]any{"contextWindow": ClaudeContextWindow}}
 	c.write(started, assistant, result, claudeIdle())
 }

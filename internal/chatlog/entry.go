@@ -220,18 +220,19 @@ const ReasonSignedOut = "signed_out"
 const ReasonRateLimited = "rate_limited"
 
 type End struct {
-	Outcome    Outcome    `json:"outcome"`
-	StopReason string     `json:"stop_reason,omitempty"`
-	Message    string     `json:"message,omitempty"`
-	Reason     string     `json:"reason,omitempty"`
-	RateLimit  *RateLimit `json:"rate_limit,omitempty"`
-	Calls      []string   `json:"calls,omitempty"`
-	Usage      *Usage     `json:"usage,omitempty"`
-	Cost       *Cost      `json:"cost,omitempty"`
-	Context    *Context   `json:"context,omitempty"`
-	Model      string     `json:"model,omitempty"`
-	Harness    string     `json:"harness,omitempty"`
-	At         int64      `json:"at"`
+	Outcome        Outcome    `json:"outcome"`
+	StopReason     string     `json:"stop_reason,omitempty"`
+	Message        string     `json:"message,omitempty"`
+	Reason         string     `json:"reason,omitempty"`
+	RateLimit      *RateLimit `json:"rate_limit,omitempty"`
+	Calls          []string   `json:"calls,omitempty"`
+	Usage          *Usage     `json:"usage,omitempty"`
+	Cost           *Cost      `json:"cost,omitempty"`
+	Context        *Context   `json:"context,omitempty"`
+	CacheExpiresAt int64      `json:"cache_expires_at,omitempty"`
+	Model          string     `json:"model,omitempty"`
+	Harness        string     `json:"harness,omitempty"`
+	At             int64      `json:"at"`
 }
 
 type RateLimit struct {

@@ -71,6 +71,9 @@ var settingValidators = map[*setting.Setting]func(*Daemon, string, string) error
 	setting.AsksButtonMotion: func(d *Daemon, key, value string) error {
 		return validateChoice("asks button motion", value, "off", "arrival", "remind")
 	},
+	setting.ChatIdleCompaction: func(d *Daemon, key, value string) error {
+		return validateChoice("chat idle compaction", value, setting.ChatIdleCompactionBeforeCacheExpires, setting.ChatIdleCompactionOnReturn, setting.ChatIdleCompactionNever)
+	},
 	setting.AsksButtonRemindSeconds: func(d *Daemon, key, value string) error {
 		return validateChoice("asks button remind seconds", value, "30", "60", "120", "300")
 	},

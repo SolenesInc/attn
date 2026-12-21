@@ -43,16 +43,21 @@ type Chat struct {
 	log   *chatlog.Chat
 	store *chatlog.Log
 
-	mu        sync.Mutex
-	agent     *Agent
-	ending    bool
-	again     bool
-	closing   bool
-	stops     map[string]bool
-	stoppedAt time.Time
-	stopAsked uint64
-	stopSent  uint64
-	resting   stepclock.Timer
+	mu           sync.Mutex
+	agent        *Agent
+	ending       bool
+	again        bool
+	closing      bool
+	idle         bool
+	stops        map[string]bool
+	stoppedAt    time.Time
+	stopAsked    uint64
+	stopSent     uint64
+	resting      stepclock.Timer
+	compactTimer stepclock.Timer
+	compactGen   uint64
+	compactEnd   int64
+	compactAt    time.Time
 
 	reportMu   sync.Mutex
 	reported   int64
@@ -160,6 +165,7 @@ func (c *Chat) run(agent Agent) {
 	c.mu.Lock()
 	if c.agent != nil && c.agent.ID == agent.ID {
 		c.agent = nil
+		c.idle = false
 		c.wake()
 	}
 	again, closing := c.again, c.closing
@@ -184,7 +190,9 @@ func (c *Chat) run(agent Agent) {
 		if head.TakenFrom(c.h.def.ID()) {
 			return
 		}
-		c.report(head.Position, false, true, false)
+		if c.wasWorking() {
+			c.report(head.Position, false, true, false)
+		}
 	}
 }
 
@@ -224,6 +232,9 @@ func (c *Chat) leaving(agent Agent) bool {
 func (c *Chat) rest(agent Agent, idle bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.agent != nil && c.agent.ID == agent.ID {
+		c.idle = idle
+	}
 	if !idle || c.agent == nil || c.agent.ID != agent.ID || c.ending || c.closing {
 		c.wake()
 		return
@@ -285,6 +296,7 @@ func (c *Chat) recover(ctx context.Context) error {
 func (c *Chat) close() {
 	c.mu.Lock()
 	c.closing = true
+	c.stopCompactTimerLocked()
 	agent := c.agent
 	c.mu.Unlock()
 	if agent != nil {
@@ -295,6 +307,7 @@ func (c *Chat) close() {
 }
 
 func (c *Chat) remove(ctx context.Context) {
+	c.disarmCompactTimer()
 	if head, err := c.log.Head(ctx); err == nil {
 		c.removeJournal(head.Journal.Host)
 	}
@@ -318,10 +331,25 @@ func (c *Chat) removeJournal(mark string) {
 	}
 }
 
+func (c *Chat) wasWorking() bool {
+	c.reportMu.Lock()
+	defer c.reportMu.Unlock()
+	return c.working || c.waiting
+}
+
 func (c *Chat) report(position int64, working, turned, waiting bool) {
 	c.reportMu.Lock()
 	defer c.reportMu.Unlock()
-	if position <= 0 || c.reported != 0 && working == c.working && waiting == c.waiting && (position == c.reported || !turned) {
+	if position <= 0 {
+		return
+	}
+	if c.reported == 0 && !working && !turned && !waiting {
+		if s := c.h.host.Sessions().Get(c.id); s != nil && s.State == protocol.SessionStateIdle {
+			c.reported = position
+			return
+		}
+	}
+	if c.reported != 0 && working == c.working && waiting == c.waiting && (position == c.reported || !turned) {
 		return
 	}
 	c.reported, c.working, c.waiting = position, working, waiting
@@ -502,7 +530,15 @@ func (c *Chat) startFailed(ctx context.Context, reason error) {
 		c.h.host.Logf("%s: chat %s: show that its agent could not start: %v", c.h.def.ID(), c.id, err)
 		return
 	}
-	c.report(head.Position, false, true, false)
+	hasNonIdle := false
+	for _, in := range stored {
+		if in.Compact != chatlog.CompactIdle {
+			hasNonIdle = true
+		}
+	}
+	if hasNonIdle {
+		c.report(head.Position, false, true, false)
+	}
 	for _, in := range stored {
 		if in.Compact != "" {
 			c.h.host.Events().Compaction(c.id, harness.Compaction{Input: in.ID, Result: harness.CompactionFailed, Reason: message})

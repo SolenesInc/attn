@@ -3,6 +3,7 @@ package streamjson
 import (
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/victorarias/attn/internal/chatlog"
 )
@@ -23,11 +24,28 @@ type modelUsage struct {
 	ContextWindow int64 `json:"contextWindow"`
 }
 
+type cacheCreation struct {
+	Ephemeral5m int64 `json:"ephemeral_5m_input_tokens,omitzero"`
+	Ephemeral1h int64 `json:"ephemeral_1h_input_tokens,omitzero"`
+}
+
+func (c cacheCreation) lifetime() time.Duration {
+	switch {
+	case c.Ephemeral1h > 0:
+		return time.Hour
+	case c.Ephemeral5m > 0:
+		return 5 * time.Minute
+	}
+	return 0
+}
+
 type tokens struct {
-	Input       int64 `json:"input_tokens,omitzero"`
-	Output      int64 `json:"output_tokens,omitzero"`
-	CachedRead  int64 `json:"cache_read_input_tokens,omitzero"`
-	CachedWrite int64 `json:"cache_creation_input_tokens,omitzero"`
+	Input         int64         `json:"input_tokens,omitzero"`
+	Output        int64         `json:"output_tokens,omitzero"`
+	CachedRead    int64         `json:"cache_read_input_tokens,omitzero"`
+	CachedWrite   int64         `json:"cache_creation_input_tokens,omitzero"`
+	CacheCreation cacheCreation `json:"cache_creation,omitzero"`
+	At            int64         `json:"at,omitzero"`
 }
 
 func (t tokens) total() int64 { return t.Input + t.Output + t.CachedRead + t.CachedWrite }
@@ -84,6 +102,9 @@ func (fx *effects) resultEnd(raw json.RawMessage, lastCall tokens) chatlog.End {
 	}
 	if used, size := lastCall.total(), r.ModelUsage[end.Model].ContextWindow; used > 0 && size > 0 {
 		end.Context = &chatlog.Context{Used: used, Size: size}
+	}
+	if ttl := lastCall.CacheCreation.lifetime(); ttl > 0 && lastCall.At > 0 {
+		end.CacheExpiresAt = lastCall.At + ttl.Milliseconds()
 	}
 	return end
 }

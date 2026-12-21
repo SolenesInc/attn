@@ -267,7 +267,7 @@ func (m *Model) reply(w http.ResponseWriter, r *http.Request, rule *scriptedRule
 	}
 	usage := m.usage()
 	if reply.ContextTokens != 0 {
-		usage = contextUsage(reply.ContextTokens)
+		usage = m.contextUsageFor(reply.ContextTokens)
 	}
 	blocks := reply.blocks()
 	if !stream {

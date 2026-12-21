@@ -64,7 +64,9 @@ func (fx *effects) streamed(p claudesdk.PartialAssistant) {
 	}
 	switch ev.Type {
 	case "message_start":
-		fx.s.Stream, fx.s.Tokens, fx.dirty = stream{Message: ev.Message.ID}, ev.Message.Usage, true
+		u := ev.Message.Usage
+		u.At = fx.m.nowMS()
+		fx.s.Stream, fx.s.Tokens, fx.dirty = stream{Message: ev.Message.ID}, u, true
 	case "message_delta":
 		fx.s.Tokens, fx.dirty = ev.Usage.onto(fx.s.Tokens), true
 	case "content_block_start":

@@ -20,6 +20,9 @@ const ChatIdleTimer stepclock.Name = "chat-idle"
 // ChatWakeTimer names the wait until the time a chat's mapper asked to step again with nothing new to read.
 const ChatWakeTimer stepclock.Name = "chat-wake"
 
+// ChatCompactTimer names the wait until an idle chat compacts before its prompt cache expires.
+const ChatCompactTimer stepclock.Name = "chat-compact"
+
 type ChatAdapter interface {
 	Adapter
 	ChatPart

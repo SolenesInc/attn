@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -125,10 +127,16 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}
 	c.stopIfBehind(ctx)
+	var changes []chatlog.InputChange
+	if thePersons && c.shouldCompactBeforeSend(ctx) {
+		changes = append(changes, chatlog.Take{Input: chatlog.Input{ID: "return/" + in.ID, Author: author(harness.VoiceAttn), Turn: harness.Queue, Compact: chatlog.CompactReturn}})
+	}
 	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: author(in.Voice), Text: in.Text, Turn: took, Ring: in.Ring}}
-	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: []chatlog.InputChange{taken}}); err != nil {
+	changes = append(changes, taken)
+	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: changes}); err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}
+	c.disarmCompactTimer()
 	_ = c.serve(ctx)
 	return harness.Custody{Outcome: harness.Taken, At: cv.h.host.Clock().Now(), TookAs: took}
 }
@@ -146,6 +154,7 @@ func (cv conversation) Compact(ctx context.Context, in harness.Input) harness.Cu
 	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: []chatlog.InputChange{taken}}); err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}
+	c.disarmCompactTimer()
 	_ = c.serve(ctx)
 	return harness.Custody{Outcome: harness.Taken, At: cv.h.host.Clock().Now(), TookAs: harness.Queue}
 }
@@ -191,13 +200,27 @@ func (h *Harness) Recover(ctx context.Context, point harness.RecoverPoint) {
 		if err == nil {
 			err = c.claim(ctx)
 		}
+		if err == nil {
+			c.syncCompactTimer(ctx)
+		}
 		if err != nil {
 			h.host.Logf("%s: recover chat %s: %v", h.def.ID(), session.ID, err)
 		}
 	}
 }
 
-func (*Harness) SettingChanged(string) {}
+func (h *Harness) SettingChanged(key string) {
+	if key != setting.ChatIdleCompactionEnabled.Key && key != setting.ChatIdleCompaction.Key {
+		return
+	}
+	h.mu.Lock()
+	chats := slices.Collect(maps.Values(h.chats))
+	h.mu.Unlock()
+	ctx := h.host.Life().Context()
+	for _, c := range chats {
+		c.syncCompactTimer(ctx)
+	}
+}
 
 func (*Harness) Released(string) {}
 

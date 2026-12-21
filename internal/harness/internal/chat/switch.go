@@ -51,6 +51,7 @@ func (h *Harness) Leave(ctx context.Context, s harness.SessionID, to harness.Cho
 		}
 		crashpoint.At(pausepoint.ChatSwitchLeaving)
 	}
+	c.disarmCompactTimer()
 	return c.start(ctx, "", nil)
 }
 
@@ -163,6 +164,7 @@ func (c *Chat) holdLocked(ctx context.Context, head chatlog.Head) (bool, error) 
 }
 
 func (c *Chat) parkLocked(ctx context.Context) error {
+	c.stopCompactTimerLocked()
 	left, to, err := c.log.Park(ctx, c.h.def.ID())
 	if err != nil || to == nil {
 		return err

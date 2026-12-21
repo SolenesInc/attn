@@ -40,6 +40,7 @@ type Mapper interface {
 	Step(st *Step) error
 	Working(ctx context.Context) (bool, error)
 	Offered(agentConfig string) (current string, offered []string)
+	ResolveModel(agentConfig, id string) string
 	InstructionsInSystem() bool
 }
 
@@ -88,6 +89,7 @@ type Step struct {
 	wake       int64
 	stopping   uint64
 	activity   *Activity
+	idle       *bool
 	compacting *bool
 	compacted  []harness.Compaction
 }
@@ -116,7 +118,7 @@ func (s *Step) Compacted(input, failed string) {
 	s.compacted = append(s.compacted, ev)
 }
 
-func (s *Step) Idle(idle bool) { s.chat.rest(s.Agent, idle) }
+func (s *Step) Idle(idle bool) { s.idle = &idle }
 
 func (s *Step) Ending() bool { return s.chat.leaving(s.Agent) }
 
@@ -358,6 +360,10 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 	}
 	pausepoint.At(committed)
 	crashpoint.At(committed)
+	if step.idle != nil && c.chat != nil {
+		c.chat.rest(c.agent, *step.idle)
+		c.chat.syncCompactTimer(ctx)
+	}
 	if step.compacting != nil && !*step.compacting {
 		c.chat.compaction(false)
 	}
