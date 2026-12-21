@@ -8,7 +8,7 @@ groups:
       rows:
         - {need: "Build or change a module (sidebar, title bar, tile)", tools: [module_guide]}
     doc: |
-      A module is a folder in your profile, declared by `module.toml`, that adds screens, data, commands, and programs to attn. Start with `module_guide`. Edit files in the module's folder, apply with `module_apply`, and revert with `module_undo` or `module_restore`. Requires the experimental setting `modules_enabled`.
+      A module is a folder in your profile, declared by `module.toml`, that adds screens, data, commands, and programs to attn. Start with `module_guide`. Edit files in the module's folder, apply with `module_apply`, and revert with `module_undo` or `module_restore`.
     flags:
       - {name: profile, placeholder: "<name|id>", doc: "the modules of this profile; required outside attn when several profiles exist"}
       - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
@@ -29,7 +29,7 @@ commands:
     grant: any
     effect: read
     doc: |
-      Returns the module guide overview, workflow, and `module.toml` reference. Pass `part` for a focused guide: `luau` (Luau screens and `@rune/ui`), `programs` (programs, JSON stdio protocol, and module data), `types` (Luau types and `attn.run` actions), or `surface` (program-driven surfaces and node kinds; requires `surfaces_enabled`). Requires the experimental setting `modules_enabled`.
+      Returns the module guide overview, workflow, and `module.toml` reference. Pass `part` for a focused guide: `luau` (Luau screens and `@rune/ui`), `programs` (programs, JSON stdio protocol, and module data), `types` (Luau types and `attn.run` actions), or `surface` (program-driven surfaces and node kinds; requires `surfaces_enabled`).
     args:
       - {name: part, type: name, cli: pos, placeholder: "luau|programs|types|surface", doc: "focused guide part: luau, programs, types, or surface"}
     errors:
