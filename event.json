@@ -1,0 +1,12 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A state save during a conversation move holds the event bus until the move ends",
+  "at": "2026-12-21T23:04:15.164Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "internal/sessionmonitor/saver.go"
+  },
+  "culprit": "04782256134923cfeaa9bb7baae9b6bf85bc64b0"
+}
