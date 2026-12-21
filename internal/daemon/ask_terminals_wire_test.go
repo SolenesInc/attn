@@ -90,7 +90,7 @@ func TestAnAskHoldsAShellWithNoTileUntilItIsAnsweredOrATileTakesIt(t *testing.T)
 	refused(inAsk(app, fakeagent.Claude, asked.ID), "holds only a shell")
 	id := uuid.NewString()
 	other := mustProfileRequest(app, protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: id, Name: "Other"}, id).Profile
-	refused(inAsk(w.AppOn(other.ID), shellHarness, asked.ID), "is not open")
+	refused(inAsk(w.AppOn(other.ID), shellHarness, asked.ID), "not found")
 
 	moved := terminalDo[protocol.TerminalMoveResult](t, cli, "terminal move", protocol.SessionID(asker), map[string]any{"terminal": string(terminalOf[kept.ID]), "desktop": "1"})
 	if moved.PaneID == "" {
