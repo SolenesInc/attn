@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A machine that joined a home never ends its own ask-held shells, and a restarted outpost skips the settle step",
+  "at": "2026-12-21T23:04:52.004Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "internal/daemon/held_terminals.go",
+    "line": 40
+  },
+  "culprit": "d382f9e4af01108a2c65cc121dde340e1e858751"
+}
