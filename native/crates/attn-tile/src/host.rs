@@ -998,7 +998,10 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             return nodes::Escape::Leave;
         };
         let doors = tile.doors.borrow();
-        nodes::escape(&doors.field_keys, &doors.keys, tx)
+        let name = tile.name.borrow();
+        nodes::escape(&doors.field_keys, &doors.keys, tx, |field| {
+            self.fields.is_empty(&name, field)
+        })
     }
 
     /// The `ui.keys` that the tile at `key` drew last, while its script runs.
@@ -1350,9 +1353,14 @@ fn surface<S: 'static, K>(
         {
             let mut doors = tile.doors.borrow_mut();
             let doors = &mut *doors;
-            for keys in doors.keys.iter_mut().chain(doors.field_keys.iter_mut()) {
+            for keys in doors.keys.iter_mut() {
                 if root.as_deref() == Some(&*keys.at) {
                     keys.at = Rc::from(id.as_str());
+                }
+            }
+            for field in doors.field_keys.iter_mut() {
+                if root.as_deref() == Some(&*field.at) {
+                    field.at = Rc::from(id.as_str());
                 }
             }
             doors.root = root;

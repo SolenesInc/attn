@@ -40,7 +40,7 @@ pub(crate) struct Doors {
     pub(crate) animate: bool,
     pub(crate) held: HashSet<String>,
     pub(crate) keys: Vec<crate::nodes::TileKeys>,
-    pub(crate) field_keys: Vec<crate::nodes::TileKeys>,
+    pub(crate) field_keys: Vec<crate::nodes::FieldEscape>,
     pub(crate) popovers: Vec<rune::El>,
     /// Each `ui.drop` drawn since the screen started, by key, kept across renders as a list row
     /// a render reuses runs no node.

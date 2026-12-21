@@ -38,6 +38,12 @@ impl Fields {
         &mut self.field(name, key).edit
     }
 
+    pub(crate) fn is_empty(&self, name: &str, key: &str) -> bool {
+        self.0
+            .get(&(name.to_owned(), key.to_owned()))
+            .is_none_or(|field| field.edit.text.is_empty())
+    }
+
     pub(crate) fn forget_one(&mut self, name: &str, key: &str) {
         self.0.remove(&(name.to_owned(), key.to_owned()));
     }

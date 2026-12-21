@@ -513,8 +513,13 @@ fn field<S: 'static>(
                 text: None,
                 paste: None,
             };
-            doors.borrow_mut().field_keys.push(keys.clone());
             let empty_only = bound(args.data("whenEmpty"));
+            doors.borrow_mut().field_keys.push(FieldEscape {
+                at: Rc::from(shown_as.as_str()),
+                key: key.clone(),
+                handles_escape: keys.press.is_some() && keys.binds("escape"),
+                escape_when_empty: empty_only.iter().any(|name| name == "escape"),
+            });
             if keys.press.is_some() {
                 let (name, key) = (name.clone(), key.clone());
                 input = each!(input, e => e.on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
@@ -663,11 +668,30 @@ pub enum Escape {
     Leave,
 }
 
+#[derive(Clone)]
+pub(crate) struct FieldEscape {
+    pub(crate) at: Rc<str>,
+    key: String,
+    handles_escape: bool,
+    escape_when_empty: bool,
+}
+
+impl FieldEscape {
+    fn takes_escape(&self, empty: bool) -> bool {
+        self.handles_escape && (!self.escape_when_empty || empty)
+    }
+}
+
 /// Where Escape goes in a screen whose `fields` and `keys` were drawn in that order, innermost
 /// first, with the keyboard where `tx` says.
-pub(crate) fn escape(fields: &[TileKeys], keys: &[TileKeys], tx: &Tx) -> Escape {
+pub(crate) fn escape(
+    fields: &[FieldEscape],
+    keys: &[TileKeys],
+    tx: &Tx,
+    is_empty: impl Fn(&str) -> bool,
+) -> Escape {
     let field = fields.iter().find(|field| tx.focus_within(&field.at));
-    if field.is_some_and(|field| field.binds("escape")) {
+    if field.is_some_and(|field| field.takes_escape(is_empty(&field.key))) {
         return Escape::Field;
     }
     let focused = tx.focused().is_some();

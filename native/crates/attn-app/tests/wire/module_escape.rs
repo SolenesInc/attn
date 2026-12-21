@@ -447,3 +447,119 @@ fn an_icon_button_s_key_reaches_only_its_own_drawing_for_focus_and_popover_ancho
         "the popover opens beside the caller's own icon button, in the tile from {start} to {end}: it is at {at}"
     );
 }
+
+const WHEN_EMPTY_IN_KEYS: &str = r#"
+local ui = require("@rune/ui")
+local said = "nothing"
+return {
+	render = function()
+		return ui.keys({ key = "whenempty.keys", keys = { { "Escape", "outer" } }, onKey = function()
+			said = "outer"
+		end }, { ui.col({ grow = 1, minH = 0 }, {
+			ui.text(said, { key = "whenempty.said" }),
+			ui.field({ key = "whenempty.field", label = "Note",
+				keys = { { "Escape", "field" } },
+				whenEmpty = { "Escape" },
+				onKey = function() said = "field" end }),
+		}) })
+	end,
+}
+"#;
+
+#[test]
+fn escape_skips_a_non_empty_field_whose_escape_is_when_empty_and_runs_it_when_empty() {
+    let mut world = in_a_tile_beside_an_agent(module("whenempty", WHEN_EMPTY_IN_KEYS));
+    world.settle_until("the screen draws in its tile", |world| {
+        text_input(world, "whenempty.field").is_some()
+    });
+    press(&mut world, Action::TerminalFocusRight);
+    world.settle();
+    world.gesture(|app| app.click(Target::key("whenempty.field")));
+    world.gesture(|app| app.type_text("hi"));
+
+    world.gesture(|app| app.press("escape"));
+    world.settle();
+    assert_eq!(
+        says(&world, "whenempty.said").as_deref(),
+        Some("outer"),
+        "while the field holds text, Escape reaches the enclosing ui.keys"
+    );
+    assert!(
+        focused_in(&world, "whenempty.field"),
+        "the field keeps the keyboard when enclosing ui.keys handles Escape"
+    );
+
+    world.gesture(|app| app.press("backspace"));
+    world.gesture(|app| app.press("backspace"));
+    world.gesture(|app| app.press("escape"));
+    world.settle();
+    assert_eq!(
+        says(&world, "whenempty.said").as_deref(),
+        Some("field"),
+        "once the field is empty, its own Escape handler runs"
+    );
+}
+
+const WHEN_EMPTY_ALONE: &str = r#"
+local ui = require("@rune/ui")
+local said = "nothing"
+return {
+	render = function()
+		return ui.col({ grow = 1, minH = 0 }, {
+			ui.text(said, { key = "alone.said" }),
+			ui.field({ key = "alone.field", label = "Note",
+				keys = { { "Escape", "field" } },
+				whenEmpty = { "Escape" },
+				onKey = function() said = "field" end }),
+		})
+	end,
+}
+"#;
+
+const NO_ON_KEY_ALONE: &str = r#"
+local ui = require("@rune/ui")
+return {
+	render = function()
+		return ui.col({ grow = 1, minH = 0 }, {
+			ui.field({ key = "alone.field", label = "Note",
+				keys = { { "Escape", "field" } } }),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn escape_lets_go_of_a_field_that_will_not_handle_escape_and_then_leaves_the_tile() {
+    for (name, source, text) in [
+        ("whenempty-alone", WHEN_EMPTY_ALONE, "hi"),
+        ("no-onkey-alone", NO_ON_KEY_ALONE, ""),
+    ] {
+        let mut world = in_a_tile_beside_an_agent(module(name, source));
+        world.settle_until("the screen draws in its tile", |world| {
+            text_input(world, "alone.field").is_some()
+        });
+        press(&mut world, Action::TerminalFocusRight);
+        world.settle();
+        world.gesture(|app| app.click(Target::key("alone.field")));
+        if !text.is_empty() {
+            world.gesture(|app| app.type_text(text));
+        }
+        assert!(focused_in(&world, "alone.field"), "{name}: field focused");
+
+        world.gesture(|app| app.press("escape"));
+        world.settle();
+        assert!(
+            !focused_in(&world, "alone.field"),
+            "{name}: first Escape lets go of the field without re-focusing it"
+        );
+
+        world.gesture(|app| app.press("escape"));
+        world.settle();
+        world.gesture(|app| app.press("enter"));
+        world.settle();
+        assert!(
+            focused_in(&world, "alone.field"),
+            "{name}: second Escape left the tile so Enter goes back in and focuses the field"
+        );
+    }
+}
