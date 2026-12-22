@@ -1355,13 +1355,10 @@ func TestPhonePushBellExpiryHeldPushSnoozeQuietAndAutomationsQueue(t *testing.T)
 		notificationRunStops(t, app, cli, agent, session, settled, "review update", "Quiet note. <!-- attn:state=waiting_input -->")
 
 		// Snoozing suppresses asks even with Bell: all.
-		snoozeBase := time.Now()
-		if w.now().After(snoozeBase) {
-			snoozeBase = w.now()
-		}
-		snoozeUntil := snoozeBase.Add(time.Hour).UTC().Format(time.RFC3339Nano)
+		snoozeUntil := w.now().Add(2 * time.Millisecond).UTC().Format(time.RFC3339Nano)
 		app.Send(protocol.SnoozeTurnMessage{Cmd: protocol.CmdSnoozeTurn, SessionID: protocol.SessionID(session), Until: snoozeUntil})
 		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.TurnSnoozedUntil != nil })
+		w.advance(time.Millisecond)
 		if _, err := cli.AskOpen(protocol.SessionID(session), "", ":::question\nWhile snoozed?\n- [ ] Yes\n:::\n", "", w.Path(session)); err != nil {
 			t.Fatal(err)
 		}

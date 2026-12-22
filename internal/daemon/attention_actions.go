@@ -344,7 +344,7 @@ func (d *Daemon) awaitDispatcherLocked(notice attention.LogEntry) {
 			default:
 				now := d.clock.Wall()
 				turn := delegateView.Turn.V
-				if !d.on(setting.AttentionSupervisor) || turn.OpenedAt.After(turn.SettledAt) || turn.SnoozedUntil.After(now) ||
+				if !d.on(setting.AttentionSupervisor) || turn.OpenedAt.After(turn.SettledAt) || d.snoozing(turn.SnoozedUntil) ||
 					(!notice.Checkpoint.Elapsed() && !restingAt(delegateView.State.V.State)) {
 					break
 				}

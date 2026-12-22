@@ -50,8 +50,8 @@ func (d *Daemon) attentionFacts(ctx context.Context, session *protocol.Session, 
 	focused := d.sessionFocusedAt(session.ID)
 	facts.ReportUnread = !turn.OpenedAt.IsZero() && turn.OpenedAt.After(focused)
 	facts.UserFocusedAfterStop = state != protocol.SessionStateWorking && focused.After(since)
-	if until := turn.SnoozedUntil; until.After(now) {
-		facts.Wakes = append(facts.Wakes, attention.Wake{Kind: attention.WakeSnooze, In: protocol.Ptr(attention.AgeOf(now, until))})
+	if until := turn.SnoozedUntil; d.snoozing(until) {
+		facts.Wakes = append(facts.Wakes, attention.Wake{Kind: attention.WakeSnooze, In: protocol.Ptr(attention.AgeOf(d.clock.Now(), until))})
 	}
 
 	seeds := d.attentionGarden(session.ProfileID)

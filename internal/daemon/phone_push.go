@@ -282,7 +282,7 @@ func (p *phonePushes) handleFact(ctx context.Context, ev bus.Event) error {
 		sessionID := protocol.SessionID(ev.Subject)
 		session, view, hasView := p.d.phonePushSessionForEvent(sessionID, ev)
 		if i := p.heldAt(FactSessionStateChanged, ev.Subject); i >= 0 {
-			if session == nil || (hasView && !heldSessionValid(p.held[i], session, view, p.d.clock.Wall())) {
+			if session == nil || (hasView && !p.d.heldSessionValid(p.held[i], session, view)) {
 				p.forget(FactSessionStateChanged, ev.Subject)
 			}
 		}
@@ -523,7 +523,7 @@ func (p *phonePushes) heldNote(ctx context.Context, h store.HeldPhonePush) (phon
 	}
 	sessionID := protocol.SessionID(h.Subject)
 	session, view, ok := d.phonePushSession(sessionID)
-	if !ok || !heldSessionValid(h, session, view, d.clock.Wall()) {
+	if !ok || !d.heldSessionValid(h, session, view) {
 		return phonePushNote{}, false
 	}
 	note := d.sessionNote(ctx, session, h.Kind, stateEpisode(h.Episode))
@@ -543,8 +543,8 @@ func (p *phonePushes) heldNote(ctx context.Context, h store.HeldPhonePush) (phon
 	return note, true
 }
 
-func heldSessionValid(h store.HeldPhonePush, session *protocol.Session, view sessionmonitor.View, now time.Time) bool {
-	if session == nil || turnSnoozedAt(session, now) {
+func (d *Daemon) heldSessionValid(h store.HeldPhonePush, session *protocol.Session, view sessionmonitor.View) bool {
+	if session == nil || d.turnSnoozed(session) {
 		return false
 	}
 	if h.Kind == phonePushNeedsApproval {
@@ -591,14 +591,14 @@ func (d *Daemon) phoneNote(ctx context.Context, pushes *phonePushes, ev bus.Even
 
 func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[string]bool) (linkDown error) {
 	now := d.clock.Wall()
-	pairings, err := d.store.ActivePhonePairings(now)
+	pairings, err := d.store.ActivePhonePairings(d.clock.Now())
 	if err != nil {
 		d.logf("phone push: reading pairings: %v", err)
 		return nil
 	}
 	var bells []store.PhonePushBell
 	if note.SessionID != "" {
-		bells, err = d.store.LiveSessionPhonePushBells(note.ProfileID, note.SessionID, now)
+		bells, err = d.store.LiveSessionPhonePushBells(note.ProfileID, note.SessionID, d.clock.Now())
 		if err != nil {
 			d.logf("phone push: reading push bells for %s: %v", note.SessionID, err)
 		}
@@ -774,9 +774,9 @@ func (d *Daemon) phonePushSessionForEvent(id protocol.SessionID, ev bus.Event) (
 	return session, view, ok
 }
 
-func phonePushTurnSuperseded(evView, liveView sessionmonitor.View, now time.Time) bool {
+func (d *Daemon) phonePushTurnSuperseded(evView, liveView sessionmonitor.View) bool {
 	evTurn, liveTurn := evView.Turn.V, liveView.Turn.V
-	if liveTurn.SnoozedUntil.After(now) {
+	if d.snoozing(liveTurn.SnoozedUntil) {
 		return true
 	}
 	if liveTurn.OpenedAt.After(evTurn.OpenedAt) {
@@ -806,13 +806,13 @@ func (d *Daemon) inAutomationsQueue(id protocol.SessionID) bool {
 func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, ev bus.Event) (phonePushNote, bool) {
 	sessionID := protocol.SessionID(ev.Subject)
 	session, view, _ := d.phonePushSessionForEvent(sessionID, ev)
-	if session == nil || !protocol.Deref(session.TurnOwed) || turnSnoozedAt(session, d.clock.Wall()) {
+	if session == nil || !protocol.Deref(session.TurnOwed) || d.turnSnoozed(session) {
 		delete(pushes.pushedEpisode, sessionID)
 		delete(pushes.pushedAgentTurn, sessionID)
 		return phonePushNote{}, false
 	}
 	if _, hasSnap := decodeSessionRuntimeFact(ev); hasSnap {
-		if liveView, ok := d.sessionRuntimeView(sessionID); ok && phonePushTurnSuperseded(view, liveView, d.clock.Wall()) {
+		if liveView, ok := d.sessionRuntimeView(sessionID); ok && d.phonePushTurnSuperseded(view, liveView) {
 			return phonePushNote{}, false
 		}
 	}
@@ -1040,7 +1040,7 @@ func (d *Daemon) askNote(askID string) (phonePushNote, bool) {
 	}
 	title := protocol.Deref(shown.wire.SeedTitle)
 	if session := d.store.Get(stored.SessionID); session != nil {
-		if turnSnoozedAt(session, d.clock.Wall()) {
+		if d.turnSnoozed(session) {
 			return phonePushNote{}, false
 		}
 		title = d.phoneSessionTitle(session)

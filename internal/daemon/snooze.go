@@ -56,7 +56,7 @@ func (d *Daemon) handleSnoozeTurn(msg *protocol.SnoozeTurnMessage) error {
 	if err != nil {
 		return fmt.Errorf("session %s: until %q is not an RFC3339 instant", sessionID, msg.Until)
 	}
-	if !until.After(d.clock.Now()) {
+	if !d.snoozing(until) {
 		return fmt.Errorf("session %s: until %s is in the past; choose a future instant", sessionID, msg.Until)
 	}
 	result, err := d.monitorCommand(sessionID, "snooze", until, "")
@@ -93,12 +93,15 @@ func (d *Daemon) clearSnoozeState(sessionID protocol.SessionID) {
 }
 
 func (d *Daemon) decorateSessionWithSnooze(session *protocol.Session) {
-	if session != nil && !turnSnoozedAt(session, d.clock.Now()) {
+	if session != nil && !d.turnSnoozed(session) {
 		session.TurnSnoozedUntil = nil
 	}
 }
 
-func turnSnoozedAt(session *protocol.Session, now time.Time) bool {
+func (d *Daemon) turnSnoozed(session *protocol.Session) bool {
 	until, err := time.Parse(time.RFC3339Nano, protocol.Deref(session.TurnSnoozedUntil))
-	return err == nil && until.After(now)
+	return err == nil && d.snoozing(until)
 }
+
+// snoozing compares with Now because the session monitor arms and ends a snooze on it.
+func (d *Daemon) snoozing(until time.Time) bool { return until.After(d.clock.Now()) }

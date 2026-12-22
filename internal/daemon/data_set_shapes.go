@@ -184,7 +184,7 @@ type queueBands struct {
 	snoozed []placedSession
 }
 
-func bands(f *dataSetFacts, placed []placedSession, desktopOf map[protocol.SessionID]string, now time.Time) queueBands {
+func bands(f *dataSetFacts, placed []placedSession, desktopOf map[protocol.SessionID]string) queueBands {
 	crewQueues := f.on(setting.QueueCrewEnabled)
 	botsOn := f.on(setting.BotsEnabled) && f.on(setting.ChatAgentsEnabled) && f.on(setting.ModulesEnabled)
 	var b queueBands
@@ -201,7 +201,7 @@ func bands(f *dataSetFacts, placed []placedSession, desktopOf map[protocol.Sessi
 			continue
 		}
 		switch {
-		case snoozedAt(s, now):
+		case s.TurnSnoozedUntil != nil:
 			b.snoozed = append(b.snoozed, p)
 		case protocol.Deref(s.TurnOwed):
 			b.turns = append(b.turns, p)
@@ -235,11 +235,6 @@ func compareTurnOrder(a, b *protocol.Session) int {
 
 func compareWakeOrder(a, b *protocol.Session) int {
 	return cmp.Or(cmp.Compare(protocol.Deref(a.TurnSnoozedUntil), protocol.Deref(b.TurnSnoozedUntil)), cmp.Compare(a.ID, b.ID))
-}
-
-func snoozedAt(s *protocol.Session, now time.Time) bool {
-	until, ok := parseInstant(protocol.Deref(s.TurnSnoozedUntil))
-	return ok && until.After(now)
 }
 
 func parseInstant(instant string) (time.Time, bool) {
@@ -303,7 +298,7 @@ func shapeSessions(f *dataSetFacts, now time.Time) (sessionsSet, time.Time) {
 	var turns, snoozed []*protocol.Session
 	var b queueBands
 	if queueFlow {
-		b = bands(f, placed, desktopOf, now)
+		b = bands(f, placed, desktopOf)
 		for _, p := range b.turns {
 			turns = append(turns, p.session)
 		}
@@ -323,7 +318,7 @@ func shapeSessions(f *dataSetFacts, now time.Time) (sessionsSet, time.Time) {
 			snoozed = append(snoozed, p.session)
 		}
 	}
-	snoozed = slices.DeleteFunc(snoozed, func(s *protocol.Session) bool { return !snoozedAt(s, now) })
+	snoozed = slices.DeleteFunc(snoozed, func(s *protocol.Session) bool { return s.TurnSnoozedUntil == nil })
 	slices.SortStableFunc(snoozed, compareWakeOrder)
 	var settled []*protocol.Session
 	for _, p := range placed {
@@ -603,9 +598,9 @@ func liveAsks(f *dataSetFacts, now time.Time) (asksSet, time.Time) {
 	})
 	for _, a := range open {
 		row := f.askRow(a)
-		if holder := f.askHolder(a); holder != nil && snoozedAt(holder, now) {
+		if holder := f.askHolder(a); holder != nil && holder.TurnSnoozedUntil != nil {
 			row.SnoozedUntil = protocol.Deref(holder.TurnSnoozedUntil)
-			if until, ok := parseInstant(row.SnoozedUntil); ok && (next.IsZero() || until.Before(next)) {
+			if until, ok := parseInstant(row.SnoozedUntil); ok && until.After(now) && (next.IsZero() || until.Before(next)) {
 				next = until.Add(time.Millisecond)
 			}
 			set.Snoozed = append(set.Snoozed, row)

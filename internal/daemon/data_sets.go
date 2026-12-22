@@ -498,7 +498,7 @@ func (d *Daemon) withLiveDataSets(view *protocol.ViewDocument, kept keptViewKey,
 	if len(names) > 0 {
 		facts = d.dataSetFacts(profileID, names, rateLimitedUntil)
 	}
-	now := time.Now()
+	now := d.clock.Wall()
 	held := make(map[int]heldDataSet, len(keys))
 	for i, key := range keys {
 		if key.view != "" {
