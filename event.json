@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "An outpost session surface opened in Asks or by link drops the media host and tile title, reading pictures from the home machine (internal/daemon/surface_session.go:105)",
+  "at": "2026-12-22T02:45:53.084Z",
+  "detail": "# Outpost media host dropped\n\nCommit 5aa01dbb3fc409b6f76dd1a262f2ba3c4d2ac699 (seed s-qqsvb9), attn-app surface.rs:82,100-104,248 and internal/daemon/surface_session.go:105-121. Found by unit F of Review main pass 179 (seed s-mhcda8), verified.\n\nTrigger: an outpost agent opens a session surface with a media node; open it in the Asks panel (pictures.of(None), host None, tile_asset_read reads on home) or click attn://surface/<id> outside Asks (surfaceTileParams re-encodes empty title and host).\n\nFix: default tile.Title/Host from the surface in surfaceTileParams and carry host to the app for panel_body and tile_images; wire test.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/surface_session.go",
+    "line": 105
+  },
+  "culprit": "5aa01dbb3fc409b6f76dd1a262f2ba3c4d2ac699"
+}
