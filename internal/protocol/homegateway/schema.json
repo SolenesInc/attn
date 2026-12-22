@@ -2786,6 +2786,9 @@
       "agent": {
         "type": "string"
       },
+      "agent_name": {
+        "type": "string"
+      },
       "chief": {
         "type": "boolean"
       },

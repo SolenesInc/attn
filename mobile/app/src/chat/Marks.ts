@@ -1,6 +1,5 @@
 import { Image } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
-import { harnessName } from 'attn-phone-core/chat/words'
 import type { Pairing } from 'attn-phone-core/pairing'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { chatIcons } from '../chatIcons.generated'
@@ -65,7 +64,7 @@ export const StateMark = (h: H, palette: ChatPalette, state: QueueSession['state
 
 export const chatWhere = (pairing: Pairing, session: QueueSession, homes: number): string =>
   [
-    harnessName(session.agent),
+    session.agentName ?? session.agent,
     ...(homes > 1 ? [pairing.homeName, pairing.profileName] : []),
     ...(session.host ? [session.host] : []),
   ].join(' · ')

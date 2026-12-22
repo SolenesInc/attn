@@ -615,6 +615,7 @@ func (d *Daemon) homeGatewaySessions(phone HomeGatewayPhone, api int) homegatewa
 		d.decorateSessionWithTurn(session)
 		if api >= homeGatewayChatAPI {
 			out.Kind = protocol.Ptr(homegateway.HomeGatewaySessionKind(session.Kind))
+			out.AgentName = optionalText(d.harnessOf(session.Agent).DisplayName)
 		}
 		if api >= homeGatewayPushClearAPI && protocol.Deref(session.TurnOwed) {
 			out.TurnOwed = protocol.Ptr(true)

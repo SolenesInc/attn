@@ -1707,6 +1707,7 @@ export enum HomeGatewaySeedWaitEndCommandCmd {
 
 export interface HomeGatewaySession {
     agent:                 string;
+    agent_name?:           string;
     chief?:                boolean;
     crew_member?:          string;
     crew_member_icon?:     string;
@@ -1787,6 +1788,7 @@ export enum HomeGatewaySessionsEvent {
 
 export interface SessionElement {
     agent:                 string;
+    agent_name?:           string;
     chief?:                boolean;
     crew_member?:          string;
     crew_member_icon?:     string;
@@ -4192,6 +4194,7 @@ const typeMap: any = {
     ], "any"),
     "HomeGatewaySession": o([
         { json: "agent", js: "agent", typ: "" },
+        { json: "agent_name", js: "agent_name", typ: u(undefined, "") },
         { json: "chief", js: "chief", typ: u(undefined, true) },
         { json: "crew_member", js: "crew_member", typ: u(undefined, "") },
         { json: "crew_member_icon", js: "crew_member_icon", typ: u(undefined, "") },
@@ -4239,6 +4242,7 @@ const typeMap: any = {
     ], "any"),
     "SessionElement": o([
         { json: "agent", js: "agent", typ: "" },
+        { json: "agent_name", js: "agent_name", typ: u(undefined, "") },
         { json: "chief", js: "chief", typ: u(undefined, true) },
         { json: "crew_member", js: "crew_member", typ: u(undefined, "") },
         { json: "crew_member_icon", js: "crew_member_icon", typ: u(undefined, "") },

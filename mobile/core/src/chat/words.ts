@@ -115,15 +115,6 @@ export const workDone = (works: ReadonlyArray<Pick<ChatWorkRow, 'calls' | 'files
     .join(' · ')
 }
 
-const harnessNames: Readonly<Record<string, string>> = {
-  claude: 'Claude Code',
-  codex: 'Codex',
-  opencode: 'OpenCode',
-  pi: 'Pi',
-}
-
-export const harnessName = (agent: string): string => harnessNames[agent] ?? agent
-
 export const tokensShort = (tokens: number): string =>
   tokens >= 1_000_000 ? `${Number((tokens / 1_000_000).toFixed(1))}m` : `${Math.round(tokens / 1000)}k`
 

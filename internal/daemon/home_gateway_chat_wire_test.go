@@ -187,6 +187,12 @@ func TestAPhoneFollowsAChatAndAnswersItsCallsAndItsStopForARunThatEndedSparesThe
 			phone, sessions := welcomedPhone(t, w, app.SelectedProfile())
 			if i := slices.IndexFunc(sessions, func(s homegateway.HomeGatewaySession) bool { return s.ID == session }); i < 0 || protocol.Deref(sessions[i].Kind) != homegateway.HomeGatewaySessionKindChat {
 				t.Fatalf("the phone's sessions are %+v, want %s among them as a chat", sessions, session)
+			} else {
+				testworld.Await(app, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
+					return slices.ContainsFunc(m.Harnesses, func(h protocol.Harness) bool {
+						return string(h.ID) == sessions[i].Agent && h.Name != "" && h.Name == protocol.Deref(sessions[i].AgentName)
+					})
+				})
 			}
 			screen := watchChatOver(t, phone, session, "phone-1", nil)
 			if first := screen.next(); first.N != 1 || !first.Fresh {

@@ -1638,6 +1638,9 @@ type HomeGatewaySession struct {
 	// Agent corresponds to the JSON schema field "agent".
 	Agent string `json:"agent"`
 
+	// AgentName corresponds to the JSON schema field "agent_name".
+	AgentName *string `json:"agent_name,omitempty,omitzero"`
+
 	// Chief corresponds to the JSON schema field "chief".
 	Chief *bool `json:"chief,omitempty,omitzero"`
 
