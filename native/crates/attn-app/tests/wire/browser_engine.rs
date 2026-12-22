@@ -16,8 +16,8 @@ use attn_testkit::{Target, World};
 use serde_json::{Value, json};
 
 use super::browser::{
-    Asked, Engine, START, browser_at, chord_of, daemon_of, initial_state, lay_out, page_says,
-    press, scripted_host,
+    Asked, Engine, START, browser_at, chord_of, daemon_of, initial_state, lay_out, page_of,
+    page_says, press, scripted_host, show_of_many, show_profile_home,
 };
 
 const DESKTOP: &str = "work/desktop_1";
@@ -445,6 +445,47 @@ fn a_browser_tile_on_chromium_offers_devtools_in_its_header_and_shows_or_hides_t
         !browser::claims_key(&key),
         "a WebKit page keeps the key, as it has no DevTools"
     );
+}
+
+/// A desktop's next browser tile has the id of the one closed before it, so it would read what
+/// that one's page left.
+#[test]
+fn a_browser_tile_on_chromium_keeps_what_its_closed_page_left_only_while_the_tile_is_there() {
+    let (mut world, engines) = start_on_desktop(&[ON]);
+    let kept = |of: [usize; 4]| of.map(|number| engines.chromium.keeps(&page_of(number)));
+    for current in [4, 3, 1, 2] {
+        show_of_many(&mut world, current, 4);
+    }
+    assert_eq!(kept([1, 2, 3, 4]), [false, false, true, true]);
+
+    show_profile_home(&mut world);
+    assert_eq!(kept([1, 2, 3, 4]), [true; 4], "another profile shows");
+
+    show_of_many(&mut world, 3, 3);
+    assert_eq!(
+        kept([1, 2, 3, 4]),
+        [true, true, false, false],
+        "desktop 3 took its own back, and desktop 4 closed with its tile"
+    );
+
+    show_of_many(&mut world, 1, 2);
+    assert_eq!(
+        kept([1, 2, 3, 4]),
+        [false, true, false, false],
+        "desktop 3 closed while its page was loaded"
+    );
+}
+
+#[test]
+fn what_a_closed_tiles_page_left_goes_before_chromium_starts() {
+    let profiles = tempfile::tempdir().expect("a temporary folder");
+    let left = profiles.path().join("work/attn-session-storage/left.json");
+    std::fs::create_dir_all(left.parent().unwrap()).expect("make the folder");
+    std::fs::write(&left, "[]").expect("leave a file");
+    let tree = row(vec![artifact_tile()]);
+    let (_world, engines) = start_in(&[ON], frameworks_folder(true), profiles, tree);
+    assert_eq!(engines.started.get(), 0);
+    assert!(!exists(&left));
 }
 
 #[test]

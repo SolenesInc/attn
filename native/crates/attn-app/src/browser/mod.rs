@@ -3,6 +3,7 @@ pub mod engine;
 pub mod extensions;
 pub(crate) mod favorites;
 mod host;
+mod kept;
 mod view;
 
 #[cfg(target_os = "macos")]
@@ -133,6 +134,8 @@ pub struct Browsers {
     out: Option<Out>,
     placed_at: Option<u64>,
     local_revision: u64,
+    /// The desktops the host last heard the browser tiles of.
+    tiles_told: Arc<Vec<Desktop>>,
 }
 
 /// How Chromium took a profile's extensions in this run of the app.
@@ -581,6 +584,11 @@ fn keep_pages(state: &mut State, tx: &mut Tx) -> bool {
             None => {}
         }
     }
+    if !Arc::ptr_eq(&state.browser.tiles_told, &state.facts.desktops) {
+        state.browser.tiles_told = state.facts.desktops.clone();
+        let tiles = web_tiles(&state.facts);
+        host::with_host(|h| h.keep_tiles(&state.facts.profiles.selected, &tiles));
+    }
     for (page, url) in addressed {
         show_address(state, &page, &url);
     }
@@ -654,6 +662,24 @@ fn outlives_its_desktop(state: &State, key: &TileKey) -> bool {
             profiles.all.iter().any(|known| known.id == profile)
                 && !state.facts.desktops.iter().any(|d| d.id == key.desktop)
         }
+}
+
+/// The selected profile's browser tiles that hold a page's address, loaded or not.
+fn web_tiles(facts: &Facts) -> Vec<TileKey> {
+    (facts.desktops.iter())
+        .filter(|desktop| desktop.profile_id == facts.profiles.selected)
+        .flat_map(|desktop| {
+            (desktop.leaves().into_iter())
+                .filter(|leaf| {
+                    matches!(&leaf.kind, LeafKind::Tile { kind, params: Some(url), .. }
+                        if kind == KIND && !url.is_empty())
+                })
+                .map(|leaf| TileKey {
+                    desktop: desktop.id.clone(),
+                    tile: leaf.id.clone(),
+                })
+        })
+        .collect()
 }
 
 fn holds_web_page(state: &State, key: &TileKey) -> bool {

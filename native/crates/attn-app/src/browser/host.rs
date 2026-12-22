@@ -33,6 +33,11 @@ pub trait BrowserHost {
     fn forward(&mut self, page: &PageId);
     fn zoom(&mut self, page: &PageId, toward: crate::keymap::Zoom);
     fn close(&mut self, page: &PageId);
+    /// Drops what closed pages of `profile` keep for their tile's next page, but for `tiles`, the
+    /// profile's tiles that hold an address.
+    fn keep_tiles(&mut self, profile: &str, tiles: &[TileKey]) {
+        let _ = (profile, tiles);
+    }
     fn place(&mut self, page: &PageId, at: Option<Placement>) -> bool;
     /// Hides the page inside attn's main window, out of a tile window that is closing.
     fn bring_home(&mut self, page: &PageId);
@@ -432,6 +437,15 @@ impl BrowserHost for Hosts {
     fn close(&mut self, page: &PageId) {
         self.host(page).close(page);
         self.open.remove(page);
+    }
+    fn keep_tiles(&mut self, profile: &str, tiles: &[TileKey]) {
+        if let Some(chromium) = &mut self.tiles {
+            chromium.keep_tiles(profile, tiles);
+        } else if let Some(root) = &self.profiles
+            && let Some(folder) = super::extensions::profile_folder(root, profile)
+        {
+            super::kept::keep_only(&folder, tiles);
+        }
     }
     fn place(&mut self, page: &PageId, at: Option<Placement>) -> bool {
         self.host(page).place(page, at)

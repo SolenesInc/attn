@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -67,6 +67,7 @@ pub(super) struct Engine {
     refuse_tile_place: Rc<Cell<bool>>,
     extensions_changed: Rc<RefCell<Vec<String>>>,
     cookies: Rc<RefCell<GivenCookies>>,
+    kept: Rc<RefCell<HashSet<TileKey>>>,
 }
 
 impl Engine {
@@ -79,6 +80,11 @@ impl Engine {
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(super) fn take_cookies(&self) -> GivenCookies {
         self.cookies.take()
+    }
+
+    /// Whether the engine holds what the tile's closed page left for the tile's next one.
+    pub(super) fn keeps(&self, page: &PageId) -> bool {
+        matches!(page, PageId::Tile(tile) if self.kept.borrow().contains(tile))
     }
 
     /// What the window asked of the browser tile's page since the last call.
@@ -204,6 +210,9 @@ impl BrowserHost for Scripted {
             PageId::Asks => "work",
         };
         assert_eq!(profile, of, "a page opens in the selected profile");
+        if let PageId::Tile(tile) = page {
+            self.0.kept.borrow_mut().remove(tile);
+        }
         let open = OpenTabs {
             tabs: tabs.to_vec(),
             shown,
@@ -267,7 +276,15 @@ impl BrowserHost for Scripted {
     }
     fn close(&mut self, page: &PageId) {
         OPEN.with_borrow_mut(|open| open.remove(page));
+        if let PageId::Tile(tile) = page {
+            self.0.kept.borrow_mut().insert(tile.clone());
+        }
         self.note(page, Asked::Close);
+    }
+    fn keep_tiles(&mut self, profile: &str, tiles: &[TileKey]) {
+        let of_profile = format!("{profile}/");
+        (self.0.kept.borrow_mut())
+            .retain(|tile| !tile.desktop.starts_with(&of_profile) || tiles.contains(tile));
     }
     fn bring_home(&mut self, page: &PageId) {
         self.note(page, Asked::BringHome);
@@ -1134,7 +1151,7 @@ fn desktop_id(number: usize) -> String {
     format!("work/desktop_{number}")
 }
 
-fn page_of(number: usize) -> PageId {
+pub(super) fn page_of(number: usize) -> PageId {
     PageId::Tile(TileKey {
         desktop: desktop_id(number),
         tile: TILE.into(),
@@ -1143,7 +1160,7 @@ fn page_of(number: usize) -> PageId {
 
 /// The work profile shows its desktop `current` of `count`, each with an agent's pane and a
 /// browser tile.
-fn show_of_many(world: &mut World, current: usize, count: usize) {
+pub(super) fn show_of_many(world: &mut World, current: usize, count: usize) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
             current_desktop_id: desktop_id(current),
@@ -1164,7 +1181,7 @@ fn show_of_many(world: &mut World, current: usize, count: usize) {
 }
 
 /// The window shows another profile, whose one desktop is empty.
-fn show_profile_home(world: &mut World) {
+pub(super) fn show_profile_home(world: &mut World) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
             id: "home".into(),

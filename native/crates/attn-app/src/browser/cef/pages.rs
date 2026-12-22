@@ -35,7 +35,8 @@ use super::super::host::{
 use super::super::mac::{PageClip, key_event, next_zoom, reply, same, tell, tile_window, wake};
 use super::super::{
     Alert, AlertKind, BrowserHost, Control, Heard, LinkOpens, PageEdit, PageId, Placement, Tab,
-    chromium_claims_key, forget_tab, is_tracked_url, is_web_url, page_alert_in_tab, page_edit,
+    chromium_claims_key, forget_tab, is_tracked_url, is_web_url, kept, page_alert_in_tab,
+    page_edit,
 };
 use super::session::{self, Kept};
 use super::{agent, client, cookies, extensions, run};
@@ -328,15 +329,25 @@ impl Page {
             .collect()
     }
 
-    /// What a quit keeps of the page: what its tabs have not given back yet, and the session
-    /// storage of its other live tabs.
+    /// Gives the page's tabs back what the tile's last page kept.
+    fn take_kept(&mut self, tile: &TileKey) {
+        let Some(folder) = self.contexts.folder(&self.profile) else {
+            return;
+        };
+        let kept = session::of_tabs(&self.listed(), session::take(&folder, tile));
+        for (tab, kept) in self.tabs.iter_mut().zip(kept) {
+            tab.kept = kept;
+        }
+    }
+
+    /// What the page's close or a quit keeps of it: what its tabs have not given back yet, and the
+    /// session storage of its live tabs, which may be at another origin by now.
     fn keeping(&self, tile: &TileKey) -> Option<session::Keeping> {
         Some(session::Keeping {
             folder: self.contexts.folder(&self.profile)?,
             tile: tile.clone(),
             kept: self.unrestored(),
             live: (self.tabs.iter())
-                .filter(|tab| tab.kept.is_none())
                 .filter_map(|tab| {
                     let made = tab.made.as_ref()?;
                     Some((tab.id.clone(), made.tools.clone(), made.browser.clone()))
@@ -459,6 +470,15 @@ impl Page {
         }
     }
 
+    fn move_into(&self, content: &NSView) {
+        let parent = unsafe { self.clip.superview() };
+        if !parent.is_some_and(|parent| same(&parent, content)) {
+            self.give_keys_back();
+            self.clip.removeFromSuperview();
+            content.addSubview(&self.clip);
+        }
+    }
+
     fn hide(&mut self) {
         self.give_keys_back();
         self.clip.setFrame(NO_RECT);
@@ -522,8 +542,9 @@ fn watch_window(shared: &Shared) {
     shared.borrow_mut().window_watch = Some(watch);
 }
 
+/// Asks Chromium for a tab's page, once the tile's last page has left what the tab reads back.
 fn make(shared: &Shared, index: usize) {
-    let (clip, profile, contexts, acting_id) = {
+    let (id, clip, profile, contexts, acting_id) = {
         let mut page = shared.borrow_mut();
         let Some(tab) = page.tabs.get_mut(index) else {
             return;
@@ -534,6 +555,7 @@ fn make(shared: &Shared, index: usize) {
         tab.asked = true;
         let acting_id = tab.acting_id;
         (
+            page.id.clone(),
             page.clip.clone(),
             page.profile.clone(),
             page.contexts.clone(),
@@ -541,7 +563,7 @@ fn make(shared: &Shared, index: usize) {
         )
     };
     let page = Rc::downgrade(shared);
-    run::when_ready(move || {
+    let ask = move || {
         let Some(shared) = page.upgrade() else {
             return;
         };
@@ -573,7 +595,11 @@ fn make(shared: &Shared, index: usize) {
         if asked != 1 {
             eprintln!("attn-app: Chromium made no page for {url}");
         }
-    });
+    };
+    match id {
+        PageId::Tile(tile) => session::once_left(&tile, move || run::when_ready(ask)),
+        PageId::Asks => run::when_ready(ask),
+    }
 }
 
 fn show(shared: &Shared, from: Option<usize>) {
@@ -1133,12 +1159,13 @@ impl ChromiumHost {
         move || contexts.flush_cookies()
     }
 
-    /// Closes every tab's DevTools, then leaves each tile's session storage for its next launch.
-    /// Chromium's quit with DevTools open never ends: an Apple Event quit waited 17 min on macvm,
-    /// and none of 7 quits did once DevTools closed first.
+    /// Closes every tab's DevTools, then leaves each tile's session storage for its next launch,
+    /// once the pages that closed just before have left theirs. Chromium's quit with DevTools open
+    /// never ends: an Apple Event quit waited 17 min on macvm, and none of 7 quits did once
+    /// DevTools closed first.
     pub(super) fn quitting(&self) -> impl FnOnce(Box<dyn FnOnce()>) + 'static {
         let pages = Rc::downgrade(&self.pages);
-        move |then| {
+        let leave = move |then: Box<dyn FnOnce()>| {
             let Some(pages) = pages.upgrade() else {
                 return then();
             };
@@ -1156,7 +1183,8 @@ impl ChromiumHost {
                 close_devtools(browser);
             }
             session::keep_all(keeping, then);
-        }
+        };
+        move |then| session::once_all_left(Box::new(move || leave(then)))
     }
 }
 
@@ -1166,12 +1194,6 @@ impl BrowserHost for ChromiumHost {
             return;
         }
         self.close(page);
-        let kept = match (page, self.contexts.folder(profile)) {
-            (PageId::Tile(tile), Some(folder)) => {
-                session::of_tabs(tabs, session::take(&folder, tile))
-            }
-            _ => vec![None; tabs.len()],
-        };
         let clip = PageClip::new(self.mtm, NO_RECT);
         clip.setClipsToBounds(true);
         self.content.addSubview(&clip);
@@ -1182,8 +1204,8 @@ impl BrowserHost for ChromiumHost {
             clip,
             profile: profile.to_owned(),
             contexts: self.contexts.clone(),
-            tabs: (tabs.iter().enumerate().zip(kept))
-                .map(|((i, tab), kept)| TabPage {
+            tabs: (tabs.iter().enumerate())
+                .map(|(i, tab)| TabPage {
                     id: tab.id.clone(),
                     acting_id: i as u64,
                     url: tab.url.clone(),
@@ -1191,7 +1213,7 @@ impl BrowserHost for ChromiumHost {
                     pinned: tab.pinned,
                     asked: false,
                     opener: None,
-                    kept,
+                    kept: None,
                     made: None,
                     waiting: Vec::new(),
                 })
@@ -1206,6 +1228,14 @@ impl BrowserHost for ChromiumHost {
         LIVE.with_borrow_mut(|live| live.insert(serial, Rc::downgrade(&opened)));
         watch_window(&opened);
         set_shown_tab(page, shown as u64);
+        if let PageId::Tile(tile) = page {
+            let (page, taken) = (Rc::downgrade(&opened), tile.clone());
+            session::once_left(tile, move || {
+                if let Some(page) = page.upgrade() {
+                    page.borrow_mut().take_kept(&taken);
+                }
+            });
+        }
         make(&opened, shown);
         if opened.borrow().lists_tabs() {
             tell(opened.borrow().told());
@@ -1335,29 +1365,50 @@ impl BrowserHost for ChromiumHost {
         }
     }
 
+    /// Takes the page off the screen at once, and closes its browsers after the session storage of
+    /// its tabs is read from them. A page still waiting for what the tile's last page leaves has
+    /// nothing to keep, and leaves that for the next one.
     fn close(&mut self, page: &PageId) {
         let Some(gone) = self.pages.borrow_mut().remove(page) else {
             return;
         };
         let abandoned = forget(page);
-        gone.borrow().give_keys_back();
-        if let PageId::Tile(tile) = page {
-            let gone = gone.borrow();
-            if let Some(folder) = gone.contexts.folder(&gone.profile) {
-                session::keep(&folder, tile, &gone.unrestored());
-            }
-        }
-        let tabs = std::mem::take(&mut gone.borrow_mut().tabs);
-        for made in tabs.iter().filter_map(|tab| tab.made.as_ref()) {
+        let (keeping, made, clip) = {
+            let mut gone = gone.borrow_mut();
+            gone.hide();
+            gone.move_into(&self.content);
+            let keeping = match page {
+                PageId::Tile(tile) if !session::leaving(tile) => gone.keeping(tile),
+                _ => None,
+            };
+            let made: Vec<Made> = (gone.tabs.drain(..)).filter_map(|tab| tab.made).collect();
+            (keeping, made, gone.clip.clone())
+        };
+        for made in &made {
             close_devtools(&made.browser);
-            made.close();
         }
-        gone.borrow().clip.removeFromSuperview();
+        let close = move || {
+            for made in &made {
+                made.close();
+            }
+            clip.removeFromSuperview();
+        };
+        match keeping {
+            Some(keeping) => session::leave(keeping, close),
+            None => close(),
+        }
         for request_id in abandoned {
             tell(Heard::Abandoned {
                 request_id,
                 reason: "the browser tile closed".into(),
             });
+        }
+    }
+
+    fn keep_tiles(&mut self, profile: &str, tiles: &[TileKey]) {
+        if let Some(folder) = self.contexts.folder(profile) {
+            let tiles = tiles.to_vec();
+            session::once_all_left(Box::new(move || kept::keep_only(&folder, &tiles)));
         }
     }
 
@@ -1372,12 +1423,7 @@ impl BrowserHost for ChromiumHost {
         let mut page = shared.borrow_mut();
         match (at, content) {
             (Some(at), Some(Some(content))) => {
-                let parent = unsafe { page.clip.superview() };
-                if !parent.is_some_and(|parent| same(&parent, &*content)) {
-                    page.give_keys_back();
-                    page.clip.removeFromSuperview();
-                    content.addSubview(&page.clip);
-                }
+                page.move_into(&content);
                 let [vx, vy, _, _] = at.visible;
                 let [fx, fy, fw, fh] = at.frame;
                 page.clip.setFrame(rect(at.visible));
@@ -1408,8 +1454,7 @@ impl BrowserHost for ChromiumHost {
         };
         let mut page = shared.borrow_mut();
         page.hide();
-        page.clip.removeFromSuperview();
-        self.content.addSubview(&page.clip);
+        page.move_into(&self.content);
     }
 
     fn focus(&mut self, page: &PageId, focused: bool) {

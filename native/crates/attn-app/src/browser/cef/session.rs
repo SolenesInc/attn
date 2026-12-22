@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -6,20 +7,18 @@ use attn_client::TileKey;
 use cef::Browser;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sha2::{Digest, Sha256};
 
-use super::super::Tab;
 use super::super::mac::CONTROL_WORLD;
+use super::super::{Tab, kept};
 use super::agent::{self, Tools};
 use super::run;
 
-const FOLDER: &str = "attn-session-storage";
 /// Where a restored tab starts, so its page has a renderer to take the script that gives it back
 /// what it kept: a tab made with no address had none, and never answered.
 pub(super) const BLANK: &str = "about:blank";
 
-/// The longest a quit waits for its pages to hand over their session storage. Each answered in
-/// 1 ms in Chrome 159; a page whose script hangs never answers.
+/// The longest a quit, or a closing page's browsers, wait for the session storage to be read.
+/// Each page answered in 1 ms in Chrome 159; a page whose script hangs never answers.
 const LONGEST_READ_SECONDS: f64 = 0.5;
 
 const READ: &str = "(() => {
@@ -31,8 +30,8 @@ const READ: &str = "(() => {
     return { origin: location.origin, items };
 })()";
 
-/// A tab's session storage, as a quit leaves it for the tab's next launch: the items its main
-/// frame's origin held.
+/// A tab's session storage, as its page's close or a quit leaves it for the tab's next page: the
+/// items its main frame's origin held.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Kept {
     #[serde(default)]
@@ -41,8 +40,8 @@ pub(super) struct Kept {
     pub items: Vec<(String, String)>,
 }
 
-/// A tile's tabs as a quit finds them: what they kept and have not given back yet, and the live
-/// tabs to read.
+/// A tile's tabs as its page's close or a quit finds them: what they kept and have not given back
+/// yet, and the live tabs to read.
 pub(super) struct Keeping {
     pub folder: PathBuf,
     pub tile: TileKey,
@@ -50,15 +49,26 @@ pub(super) struct Keeping {
     pub live: Vec<(String, Tools, Browser)>,
 }
 
-fn file(folder: &Path, tile: &TileKey) -> PathBuf {
-    let name = Sha256::digest(format!("{}\n{}", tile.desktop, tile.tile));
-    folder.join(FOLDER).join(format!("{name:x}.json"))
+impl Keeping {
+    /// Keeps what a live tab's page holds now in place of what the tab had not given back.
+    fn hold(&mut self, now: Kept) {
+        self.kept.retain(|kept| kept.tab != now.tab);
+        self.kept.push(now);
+    }
 }
 
-/// Takes what a tile's tabs kept out of its Chromium profile's folder, so a page opened again
-/// in this run of the app starts empty, as Chrome's does.
+type Waiting = Vec<Box<dyn FnOnce()>>;
+
+thread_local! {
+    /// The tiles whose closed page is still handing over its session storage, each with what waits
+    /// for that.
+    static LEAVING: RefCell<HashMap<TileKey, Waiting>> = RefCell::new(HashMap::new());
+}
+
+/// Takes what a tile's tabs kept out of its Chromium profile's folder: the page that takes it
+/// holds it from then on, and keeps it again as it closes.
 pub(super) fn take(folder: &Path, tile: &TileKey) -> Vec<Kept> {
-    let path = file(folder, tile);
+    let path = kept::file(folder, tile);
     let Ok(bytes) = std::fs::read(&path) else {
         return Vec::new();
     };
@@ -76,7 +86,7 @@ pub(super) fn take(folder: &Path, tile: &TileKey) -> Vec<Kept> {
 
 /// Leaves what a tile's tabs keep in its Chromium profile's folder for the tile's next page.
 pub(super) fn keep(folder: &Path, tile: &TileKey, kept: &[Kept]) {
-    let path = file(folder, tile);
+    let path = kept::file(folder, tile);
     if kept.is_empty() {
         let _ = std::fs::remove_file(&path);
         return;
@@ -84,7 +94,7 @@ pub(super) fn keep(folder: &Path, tile: &TileKey, kept: &[Kept]) {
     let written = serde_json::to_vec(kept)
         .map_err(|why| why.to_string())
         .and_then(|bytes| {
-            std::fs::create_dir_all(folder.join(FOLDER))
+            std::fs::create_dir_all(folder.join(kept::FOLDER))
                 .and_then(|()| std::fs::write(&path, bytes))
                 .map_err(|why| why.to_string())
         });
@@ -96,8 +106,8 @@ pub(super) fn keep(folder: &Path, tile: &TileKey, kept: &[Kept]) {
     }
 }
 
-/// What each of a tile's tabs kept: by tab id, or, for a tile of one tab, whose id is new at
-/// each launch, what its one tab kept.
+/// What each of a tile's tabs kept: by tab id, or, for a tile of one tab, whose id is new each
+/// time its page opens, what its one tab kept.
 pub(super) fn of_tabs(tabs: &[Tab], kept: Vec<Kept>) -> Vec<Option<Kept>> {
     if tabs.len() == 1 && kept.len() == 1 {
         return kept.into_iter().map(Some).collect();
@@ -120,22 +130,23 @@ fn read(tools: &Tools, browser: &Browser, tab: String, done: impl FnOnce(Option<
     });
 }
 
-/// A quit's keeping of its tiles' session storage, written once every live tab has answered or
-/// `LONGEST_READ_SECONDS` have passed.
-struct Quit {
+/// The keeping of some tiles' session storage, written once every live tab has answered or
+/// `LONGEST_READ_SECONDS` have passed. A tab that never answers holds on to it, so finishing takes
+/// everything out.
+struct Reading {
     tiles: RefCell<Vec<Keeping>>,
     left: Cell<usize>,
     then: Cell<Option<Box<dyn FnOnce()>>>,
 }
 
-impl Quit {
+impl Reading {
     fn finish(self: &Rc<Self>) {
         let Some(then) = self.then.take() else {
             return;
         };
-        let quit = self.clone();
+        let tiles = self.tiles.take();
         run::after(0.0, move || {
-            for tile in quit.tiles.borrow().iter() {
+            for tile in &tiles {
                 keep(&tile.folder, &tile.tile, &tile.kept);
             }
             then();
@@ -145,32 +156,77 @@ impl Quit {
 
 /// Reads the live tabs' session storage and leaves each tile's in its profile's folder, then
 /// runs `then` from the run loop.
-pub(super) fn keep_all(tiles: Vec<Keeping>, then: Box<dyn FnOnce()>) {
-    let reads: Vec<(usize, String, Tools, Browser)> = (tiles.iter().enumerate())
+pub(super) fn keep_all(mut tiles: Vec<Keeping>, then: Box<dyn FnOnce()>) {
+    let reads: Vec<(usize, String, Tools, Browser)> = (tiles.iter_mut().enumerate())
         .flat_map(|(at, tile)| {
-            (tile.live.iter())
-                .map(move |(tab, tools, browser)| (at, tab.clone(), tools.clone(), browser.clone()))
+            (tile.live.drain(..)).map(move |(tab, tools, browser)| (at, tab, tools, browser))
         })
         .collect();
-    let quit = Rc::new(Quit {
+    let reading = Rc::new(Reading {
         tiles: RefCell::new(tiles),
         left: Cell::new(reads.len()),
         then: Cell::new(Some(then)),
     });
     if reads.is_empty() {
-        return quit.finish();
+        return reading.finish();
     }
-    let late = quit.clone();
+    let late = reading.clone();
     run::after(LONGEST_READ_SECONDS, move || late.finish());
     for (at, tab, tools, browser) in reads {
-        let quit = quit.clone();
+        let reading = reading.clone();
         read(&tools, &browser, tab, move |kept| {
-            quit.tiles.borrow_mut()[at].kept.extend(kept);
-            quit.left.set(quit.left.get() - 1);
-            if quit.left.get() == 0 {
-                quit.finish();
+            if let (Some(tile), Some(kept)) = (reading.tiles.borrow_mut().get_mut(at), kept) {
+                tile.hold(kept);
+            }
+            reading.left.set(reading.left.get() - 1);
+            if reading.left.get() == 0 {
+                reading.finish();
             }
         });
+    }
+}
+
+/// Keeps what a closing page's tabs hold for the tile's next page, then runs `then`, and after it
+/// what waits by [`once_left`].
+pub(super) fn leave(page: Keeping, then: impl FnOnce() + 'static) {
+    let tile = page.tile.clone();
+    LEAVING.with_borrow_mut(|leaving| leaving.insert(tile.clone(), Vec::new()));
+    let left = move || {
+        then();
+        let waiting = LEAVING.with_borrow_mut(|leaving| leaving.remove(&tile));
+        for f in waiting.unwrap_or_default() {
+            f();
+        }
+    };
+    keep_all(vec![page], Box::new(left));
+}
+
+/// Whether a closed page of the tile is still handing over its session storage, so the tile's next
+/// page has none of it yet.
+pub(super) fn leaving(tile: &TileKey) -> bool {
+    LEAVING.with_borrow(|leaving| leaving.contains_key(tile))
+}
+
+/// Runs `f` once no closed page of the tile is handing over its session storage: at once when none
+/// is.
+pub(super) fn once_left(tile: &TileKey, f: impl FnOnce() + 'static) {
+    let now = LEAVING.with_borrow_mut(|leaving| match leaving.get_mut(tile) {
+        Some(waiting) => {
+            waiting.push(Box::new(f));
+            None
+        }
+        None => Some(f),
+    });
+    if let Some(f) = now {
+        f();
+    }
+}
+
+/// [`once_left`] for every tile.
+pub(super) fn once_all_left(f: Box<dyn FnOnce()>) {
+    match LEAVING.with_borrow(|leaving| leaving.keys().next().cloned()) {
+        Some(tile) => once_left(&tile, move || once_all_left(f)),
+        None => f(),
     }
 }
 
@@ -286,10 +342,43 @@ mod tests {
             assert_eq!(&take(folder.path(), tile), kept, "{tile:?}");
             assert_eq!(take(folder.path(), tile), [], "{tile:?} a second time");
         }
-        let left = std::fs::read_dir(folder.path().join(FOLDER))
+        let left = std::fs::read_dir(folder.path().join(kept::FOLDER))
             .unwrap()
             .count();
         assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn a_tab_that_went_to_another_site_keeps_what_it_holds_there() {
+        let there = Kept {
+            origin: "https://example.org".into(),
+            ..kept("a", "there")
+        };
+        let mut page = Keeping {
+            folder: PathBuf::new(),
+            tile: key("d-1", "t-1"),
+            kept: vec![kept("a", "before"), kept("b", "waiting")],
+            live: Vec::new(),
+        };
+        page.hold(there.clone());
+        let tabs = [tab("a"), tab("b")];
+        assert_eq!(
+            of_tabs(&tabs, page.kept),
+            [Some(there), Some(kept("b", "waiting"))]
+        );
+    }
+
+    #[test]
+    fn a_tile_that_is_gone_leaves_nothing_for_a_new_one_with_its_id() {
+        let folder = tempfile::tempdir().unwrap();
+        let (stays, gone) = (key("d-1", "t-1"), key("d-2", "t-1"));
+        kept::keep_only(folder.path(), &[]);
+        for tile in [&stays, &gone] {
+            keep(folder.path(), tile, &[kept("a", "one")]);
+        }
+        kept::keep_only(folder.path(), std::slice::from_ref(&stays));
+        assert_eq!(take(folder.path(), &gone), []);
+        assert_eq!(take(folder.path(), &stays), [kept("a", "one")]);
     }
 
     #[test]
@@ -297,9 +386,9 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let tile = key("d-1", "t-1");
         keep(folder.path(), &tile, &[kept("a", "one")]);
-        std::fs::write(file(folder.path(), &tile), b"[{\"tab\":").unwrap();
+        std::fs::write(kept::file(folder.path(), &tile), b"[{\"tab\":").unwrap();
         assert_eq!(take(folder.path(), &tile), []);
-        assert!(!file(folder.path(), &tile).exists());
+        assert!(!kept::file(folder.path(), &tile).exists());
     }
 
     #[test]
