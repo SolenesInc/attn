@@ -27,13 +27,13 @@ use rune::{TextEdit, Tx};
 use serde_json::{Map, Value};
 
 pub use host::{
-    Alert, AlertKind, BrowserHost, Chromium, Control, Heard, PageEdit, PageId, Pick, PickLayer,
-    Placement, Proposal, Proposed, Tab, TileEngine, add_extension, chromium_claims_key,
-    chromium_profile, claims_key, follow_shown_tab, forget_tab, hear, hosts_pages, page_alert,
-    page_alert_in_tab, page_edit, quit, remove_extension, sends_comments, set_shown_tab, use_host,
-    use_hosts,
+    Alert, AlertKind, BrowserHost, Chromium, Control, Followed, Heard, OpenTabs, PageEdit, PageId,
+    Pick, PickLayer, Placement, Proposal, Proposed, Tab, TileEngine, add_extension,
+    chromium_claims_key, chromium_profile, claims_key, follow_shown_tab, forget_tab, hear,
+    hosts_pages, move_behind_pinned, page_alert, page_alert_in_tab, page_edit, quit,
+    remove_extension, sends_comments, set_shown_tab, use_host, use_hosts,
 };
-pub(crate) use view::{address_input, page_area, page_key, page_slot};
+pub(crate) use view::{address_input, page_area, page_key, page_slot, pin_label};
 
 use crate::State;
 use crate::app_store::AppStore;
@@ -64,6 +64,45 @@ const TITLE_REPORT_SECS: f64 = 30.0;
 /// A frame opens no further tab once its tile holds this many. One press lets a frame ask for 1000
 /// windows with `window.open` (WebKit, macOS 26.5.2), and the daemon stores at most 256 tabs.
 pub const FRAME_TAB_LIMIT: usize = 32;
+/// What an agent may do on a pinned tab's page: read it. Any other verb could change its address.
+const READS: [&str; 34] = [
+    "snapshot",
+    "screenshot",
+    "element_screenshot",
+    "print_page",
+    "wait_for",
+    "find_element",
+    "find_element_from_element",
+    "find_element_from_shadow",
+    "find_elements",
+    "find_elements_from_element",
+    "find_elements_from_shadow",
+    "get_active_element",
+    "get_alert_text",
+    "get_all_cookies",
+    "get_cookie",
+    "get_element_attribute",
+    "get_element_computed_label",
+    "get_element_computed_role",
+    "get_element_css_value",
+    "get_element_property",
+    "get_element_rect",
+    "get_element_shadow_root",
+    "get_element_tag_name",
+    "get_element_text",
+    "get_source",
+    "get_title",
+    "get_url",
+    "get_window_handle",
+    "get_window_handles",
+    "is_element_displayed",
+    "is_element_enabled",
+    "is_element_selected",
+    "switch_to_frame",
+    "switch_to_parent_frame",
+];
+const PINNED_FROM_AGENTS: &str = "the browser tab is pinned: agents can read its page but not act on it. Run `attn browser open <url>` to work in another tab, or ask the user to unpin it.";
+const TAB_CHANGED: &str = "the browser tab changed while waiting";
 /// How many pages agents used stay loaded beyond those of the current and the previous desktop and
 /// of the popped-out tiles.
 const KEPT_PAGES: usize = 8;
@@ -134,13 +173,6 @@ struct Page {
     agents_tab: Option<String>,
 }
 
-impl Page {
-    fn agent_navigates(&mut self, url: &str) -> bool {
-        url.clone_into(&mut self.url);
-        self.empty.is_some()
-    }
-}
-
 #[derive(Default)]
 struct Told {
     tabs: Option<Tabs>,
@@ -167,15 +199,25 @@ impl Tabs {
         &self.tabs[self.shown].url
     }
 
+    /// Whether the tile keeps a list of its tabs: a single unpinned tab is only an address.
+    fn listed(&self) -> bool {
+        self.tabs.len() > 1 || self.tabs.iter().any(|tab| tab.pinned)
+    }
+
     fn same_but_titles(&self, other: &Tabs) -> bool {
         self.shown == other.shown
             && self.tabs.len() == other.tabs.len()
-            && (self.tabs.iter().zip(&other.tabs)).all(|(a, b)| a.id == b.id && a.url == b.url)
+            && (self.tabs.iter().zip(&other.tabs))
+                .all(|(a, b)| a.id == b.id && a.url == b.url && a.pinned == b.pinned)
     }
 
-    /// The tabs a restart brings back: all but the empty ones, showing the one agents act on.
+    /// The tabs a restart brings back: all but the empty ones, showing the shown one, or the one
+    /// agents act on while that is empty.
     fn without_empty(&self, agents: usize) -> Option<Tabs> {
-        let shown = self.tabs.get(agents).filter(|tab| !tab.is_empty())?;
+        let shown = [self.shown, agents]
+            .into_iter()
+            .filter_map(|at| self.tabs.get(at))
+            .find(|tab| !tab.is_empty())?;
         let tabs: Vec<Tab> = (self.tabs.iter())
             .filter(|tab| !tab.is_empty())
             .cloned()
@@ -512,12 +554,7 @@ fn keep_pages(state: &mut State, tx: &mut Tx) -> bool {
                         Some(at) => drop(page.sent.drain(..=at)),
                         None => page.sent.clear(),
                     }
-                    if echo.is_none() && page.url != url {
-                        let behind = page.agent_navigates(&url);
-                        Some(Some(behind))
-                    } else {
-                        None
-                    }
+                    (echo.is_none() && page.url != url).then_some(Some(()))
                 }
             }
         };
@@ -529,16 +566,13 @@ fn keep_pages(state: &mut State, tx: &mut Tx) -> bool {
                 }
                 changed = true;
             }
-            Some(Some(behind)) => {
-                let page_id = PageId::Tile(key.clone());
-                host::with_host(|h| {
-                    if behind {
-                        h.navigate_behind(&page_id, &url);
-                    } else {
-                        h.navigate(&page_id, &url);
-                    }
-                });
-                if !artifact && !behind {
+            Some(Some(())) => {
+                let stored = stored_tabs(state, &key);
+                if stored.is_some_and(|stored| stored.tabs[stored.shown].pinned) {
+                    continue;
+                }
+                let shows = open_link(state, &key, &url, By::Agent);
+                if !artifact && shows {
                     addressed.push((key, url));
                 }
                 changed = true;
@@ -880,9 +914,15 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                 url,
             } if holds_artifact(state, &page) => open_external(state, &url, tx),
             Heard::OpenTab { page, url } => host::with_host(|h| h.open_tab(&page, Tab::at(&url))),
+            Heard::OpenLink { tile, url } => {
+                open_link_here(state, &tile, &url);
+                changed = true;
+            }
             Heard::FrameWindow { tile, url } => host::with_host(|h| {
                 let page = PageId::Tile(tile);
-                if h.tab_count(&page) < FRAME_TAB_LIMIT {
+                if h.tabs(&page)
+                    .is_some_and(|open| open.tabs.len() < FRAME_TAB_LIMIT)
+                {
                     h.open_tab(&page, Tab::at(&url));
                 }
             }),
@@ -1007,7 +1047,7 @@ fn tabs_heard(state: &mut State, page: TileKey, heard: Tabs, agents: usize, tx: 
             store_address(state, page.clone(), String::new(), tx);
         }
     }
-    let strip = (heard.tabs.len() > 1).then_some(heard);
+    let strip = heard.listed().then_some(heard);
     if !set_tabs(state, page, strip) {
         return false;
     }
@@ -1051,7 +1091,7 @@ fn tell_tabs(state: &mut State, page: &TileKey, heard: Tabs, tx: &mut Tx) {
         if told.tabs.as_ref() == Some(&heard) {
             told.due = None;
             TellTabs::Skip
-        } else if heard.tabs.len() < 2 && !told.tabs.as_ref().is_some_and(|t| t.tabs.len() > 1) {
+        } else if !heard.listed() && !told.tabs.as_ref().is_some_and(Tabs::listed) {
             told.due = None;
             TellTabs::StoreAddress(heard.shown_url().to_owned())
         } else if !heard.tabs.iter().all(|tab| web_page(&tab.url)) {
@@ -1177,6 +1217,7 @@ fn wire_tabs(tabs: &Tabs) -> Vec<BrowserTab> {
             id: tab.id.clone(),
             url: tab.url.clone(),
             title: (!tab.title.is_empty()).then(|| tab.title.clone()),
+            pinned: tab.pinned.then_some(true),
         })
         .collect()
 }
@@ -1188,16 +1229,18 @@ fn stored_tabs(state: &State, page: &TileKey) -> Option<Tabs> {
     else {
         return None;
     };
-    (tabs.len() > 1).then(|| Tabs {
+    let tabs = Tabs {
         tabs: (tabs.into_iter())
             .map(|tab| Tab {
                 id: tab.id,
                 title: tab.title,
                 url: tab.url,
+                pinned: tab.pinned,
             })
             .collect(),
         shown: tab_shown,
-    })
+    };
+    tabs.listed().then_some(tabs)
 }
 
 pub(crate) fn show_stored_tab(
@@ -1264,18 +1307,21 @@ pub(crate) fn show_tab(state: &mut State, page: &TileKey, index: usize) {
         {
             return;
         }
-        let to = shared
-            .tabs
-            .get(page)
-            .and_then(|strip| strip.tabs.get(index));
-        let agents_tab = shared
+        let strip = shared.tabs.get(page);
+        let to = strip.and_then(|strip| strip.tabs.get(index));
+        let agents_id = shared
             .pages
             .get(page)
             .and_then(|known| known.agents_tab.as_ref());
-        to.is_some_and(|to| to.is_empty() || Some(&to.id) == agents_tab)
+        let agents_pinned = strip.is_some_and(|strip| {
+            (strip.tabs.iter()).any(|tab| tab.pinned && Some(&tab.id) == agents_id)
+        });
+        to.is_some_and(|to| {
+            to.is_empty() || Some(&to.id) == agents_id || (to.pinned && !agents_pinned)
+        })
     };
     if !agents_stay {
-        fail_waits(state, page, "the browser tab changed while waiting");
+        fail_waits(state, page, TAB_CHANGED);
     }
     host::with_host(|h| h.select_tab(&PageId::Tile(page.clone()), index));
 }
@@ -1300,10 +1346,49 @@ fn open_empty_tab(state: &mut State, page: &TileKey) {
         return;
     }
     let id = PageId::Tile(page.clone());
-    host::with_host(|h| {
-        h.open_tab(&id, Tab::empty());
-        h.select_tab(&id, h.tab_count(&id).saturating_sub(1));
-    });
+    host::with_host(|h| show_new_tab(h, &id, Tab::empty()));
+}
+
+fn show_new_tab(h: &mut dyn BrowserHost, page: &PageId, tab: Tab) {
+    h.open_tab(page, tab);
+    if let Some(open) = h.tabs(page) {
+        h.select_tab(page, open.tabs.len() - 1);
+    }
+}
+
+/// Whether the tile shows a page without a strip, whose tabs carry the pins.
+pub(crate) fn shows_one_page(state: &State, page: &TileKey) -> bool {
+    let shared = state.shared.browser.lock().unwrap();
+    shared.pages.contains_key(page) && !shared.tabs.contains_key(page)
+}
+
+/// Pins or unpins the tab at `index`, or the shown one.
+pub(crate) fn toggle_pin(state: &mut State, page: &TileKey, index: Option<usize>, tx: &mut Tx) {
+    let id = PageId::Tile(page.clone());
+    let open = host::open_tabs(&id);
+    let tab = (open.as_ref())
+        .and_then(|open| {
+            let at = index.unwrap_or(open.shown);
+            Some((at, open.tabs.get(at)?))
+        })
+        .filter(|(_, tab)| web_page(&tab.url));
+    let Some((at, tab)) = tab else {
+        let notice = "Open a page before you pin its tab.".to_owned();
+        return state.window.notify(notice, tx);
+    };
+    host::with_host(|h| h.pin_tab(&id, at, !tab.pinned));
+    let agents = |open: Option<OpenTabs>| open.map(|open| open.agents_tab().id.clone());
+    if agents(host::open_tabs(&id)) != agents(open) {
+        fail_waits(state, page, TAB_CHANGED);
+    }
+}
+
+pub(crate) fn toggle_shown_pin(state: &mut State, tx: &mut Tx) -> bool {
+    let Some(page) = tile_in_front(state) else {
+        return false;
+    };
+    toggle_pin(state, &page, None, tx);
+    true
 }
 
 /// The browser tile that has the keyboard in this window: in its page, its address field, its tab
@@ -1344,18 +1429,22 @@ fn tile_of_control(state: &State, control: &str) -> Option<TileKey> {
     })
 }
 
-pub(crate) fn close_shown_tab(state: &mut State, page: &TileKey) -> bool {
-    let Some((index, is_empty)) = state
-        .shared
-        .browser
-        .lock()
-        .unwrap()
-        .tabs
-        .get(page)
-        .map(|strip| (strip.shown, strip.tabs[strip.shown].is_empty()))
+/// Closes the shown tab, or says why it stays when it is pinned; false when the tile lists no
+/// tabs.
+pub(crate) fn close_shown_tab(state: &mut State, page: &TileKey, tx: &mut Tx) -> bool {
+    let Some((index, is_empty, pinned)) = (state.shared.browser.lock().unwrap().tabs.get(page))
+        .map(|strip| {
+            let tab = &strip.tabs[strip.shown];
+            (strip.shown, tab.is_empty(), tab.pinned)
+        })
     else {
         return false;
     };
+    if pinned {
+        let notice = "This tab is pinned. Unpin it to close it.".to_owned();
+        state.window.notify(notice, tx);
+        return true;
+    }
     let id = PageId::Tile(page.clone());
     if is_empty {
         host::with_host(|h| h.close_tab(&id, index));
@@ -1374,26 +1463,24 @@ pub(crate) fn close_shown_tab(state: &mut State, page: &TileKey) -> bool {
     true
 }
 
-pub(crate) fn close_shown_tab_out(state: &mut State) -> bool {
+pub(crate) fn close_shown_tab_out(state: &mut State, tx: &mut Tx) -> bool {
     let Some(page) = state.browser.out.as_ref().map(|out| out.page.clone()) else {
         return false;
     };
-    close_shown_tab(state, &page)
+    close_shown_tab(state, &page, tx)
+}
+
+fn tile_in_front(state: &State) -> Option<TileKey> {
+    match &state.browser.out {
+        Some(out) => Some(out.page.clone()),
+        None if state.window.tile.is_some() || !state.window.tiles_in_front() => None,
+        None => docked_browser_tile(state),
+    }
 }
 
 pub(crate) fn step_tab(state: &mut State, by: isize) -> bool {
-    let page = match &state.browser.out {
-        Some(out) => out.page.clone(),
-        None if state.window.tile.is_some() => return false,
-        None => {
-            if !state.window.tiles_in_front() {
-                return false;
-            }
-            let Some(page) = docked_browser_tile(state) else {
-                return false;
-            };
-            page
-        }
+    let Some(page) = tile_in_front(state) else {
+        return false;
     };
     let Some((shown, count)) = state
         .shared
@@ -1945,20 +2032,24 @@ fn control(state: &mut State, request: BrowserControlRequestMessage, tx: &mut Tx
         let page_info = shared.pages.get_mut(&page).map(|known| {
             known.agent_used = true;
             known.last_used = now;
-            (known.url.clone(), known.empty.is_some())
         });
         (unloaded, page_info)
     };
-    let Some((known_url, known_empty)) = page_info else {
+    if page_info.is_none() {
         let why = format!(
             "the browser tile on desktop {} is not loaded: {}attn loads a tile only in the profile its window shows. Ask the user to open that desktop once, then retry.",
             request.desktop_id,
             unloaded.map(|why| format!("{why} ")).unwrap_or_default()
         );
         return answer(state, id, Err(why));
-    };
+    }
     if let Some(why) = unloaded.filter(|_| request.action != "navigate") {
         return answer(state, id, Err(format!("{why} It is loading again.")));
+    }
+    let open = host::open_tabs(&on);
+    let pinned = open.as_ref().is_some_and(|open| open.agents_tab().pinned);
+    if pinned && request.action != "navigate" && !READS.contains(&request.action.as_str()) {
+        return answer(state, id, Err(PINNED_FROM_AGENTS.into()));
     }
     match request.action.as_str() {
         "navigate" => {
@@ -1966,33 +2057,15 @@ fn control(state: &mut State, request: BrowserControlRequestMessage, tx: &mut Tx
                 Ok(url) => url,
                 Err(why) => return answer(state, id, Err(why)),
             };
-            if known_url != url {
-                let behind = state
-                    .shared
-                    .browser
-                    .lock()
-                    .unwrap()
-                    .pages
-                    .get_mut(&page)
-                    .map(|known| known.agent_navigates(&url));
-                if let Some(behind) = behind {
-                    host::with_host(|h| {
-                        if behind {
-                            h.navigate_behind(&on, &url);
-                        } else {
-                            h.navigate(&on, &url);
-                        }
-                    });
-                    if !behind {
-                        show_address(state, &page, &url);
-                    }
-                }
+            if open_link(state, &page, &url, By::Agent) {
+                show_address(state, &page, &url);
             }
             answer(state, id, Ok(r#"{"success":true}"#.into()));
         }
         "reload" => {
+            let behind = open.is_some_and(|open| open.agents != open.shown);
             host::with_host(|h| {
-                if known_empty {
+                if behind {
                     h.reload_behind(&on);
                 } else {
                     h.reload(&on);
@@ -2494,9 +2567,69 @@ pub(crate) fn go_to_address(state: &mut State, page: &TileKey, tx: &mut Tx) {
     navigate_to(state, page, &url, tx);
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum By {
+    Person,
+    Agent,
+}
+
+/// Opens `url` in the shown tab. While that one is pinned, `url` opens in the tab agents act on, an
+/// empty one or a new one, which then shows. An agent's `url` stays behind an empty tab the person
+/// shows. True when the shown tab is at `url` now and was not before.
+fn open_link(state: &mut State, page: &TileKey, url: &str, by: By) -> bool {
+    let id = PageId::Tile(page.clone());
+    let Some(open) = host::open_tabs(&id) else {
+        return false;
+    };
+    let (shown, agents) = (open.shown_tab(), open.agents_tab());
+    let free = !agents.pinned && !agents.is_empty();
+    let known_at = {
+        let mut shared = state.shared.browser.lock().unwrap();
+        let Some(known) = shared.pages.get_mut(page) else {
+            return false;
+        };
+        std::mem::replace(&mut known.url, url.to_owned()) == url
+    };
+    if free && open.agents == open.shown {
+        if known_at && by == By::Agent {
+            return false;
+        }
+        host::with_host(|h| h.navigate(&id, url));
+        return true;
+    }
+    if free && shown.is_empty() && by == By::Agent {
+        if !known_at {
+            host::with_host(|h| h.navigate_behind(&id, url));
+        }
+        return false;
+    }
+    if free && shown.pinned {
+        host::with_host(|h| {
+            if agents.url != url {
+                h.navigate_behind(&id, url);
+            }
+            h.select_tab(&id, open.agents);
+        });
+        return true;
+    }
+    fail_waits(state, page, TAB_CHANGED);
+    let empty = (shown.is_empty().then_some(open.shown))
+        .or_else(|| open.tabs.iter().position(Tab::is_empty));
+    host::with_host(|h| match empty {
+        Some(at) => {
+            if at != open.shown {
+                h.select_tab(&id, at);
+            }
+            h.navigate(&id, url);
+        }
+        None => show_new_tab(h, &id, Tab::at(url)),
+    });
+    true
+}
+
 fn navigate_to(state: &mut State, page: &TileKey, url: &str, tx: &mut Tx) {
     if on_empty_tab(state, page) {
-        fail_waits(state, page, "the browser tab changed while waiting");
+        fail_waits(state, page, TAB_CHANGED);
     }
     let existed = {
         let mut shared = state.shared.browser.lock().unwrap();
@@ -2582,7 +2715,7 @@ pub(crate) fn open_beside(
         return;
     }
     if on_empty_tab(state, &page) {
-        navigate_to(state, &page, &url, tx);
+        open_link_here(state, &page, &url);
         return show_page(state, &page, tx);
     }
     let stored_already = stored_url(state, &page).as_ref() == Some(&url);
@@ -2598,12 +2731,18 @@ pub(crate) fn open_beside(
         refused,
         move |state, _, tx| {
             if stored_already {
-                navigate_to(state, &page, &url, tx);
+                open_link_here(state, &page, &url);
             }
             show_page(state, &page, tx);
         },
         tx,
     );
+}
+
+fn open_link_here(state: &mut State, page: &TileKey, url: &str) {
+    if open_link(state, page, url, By::Person) {
+        show_address(state, page, url);
+    }
 }
 
 pub(crate) fn open_for_address(state: &mut State, tx: &mut Tx) {

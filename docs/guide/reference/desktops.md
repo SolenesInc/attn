@@ -83,7 +83,7 @@ open links as before.
 In the browser tile's page, links open as in Safari. A click follows the link.
 Cmd+click or a middle-click opens it in a new tab behind the page, and
 Cmd+Shift+click opens it in your default browser. A link that asks for a new
-window loads in the tile. If an embedded frame of a web page asks for the new
+window loads in the tile, or from a pinned tab in another tab. If an embedded frame of a web page asks for the new
 window, it opens in a new tab behind the page, and a tile that already holds 32
 tabs ignores it.
 
@@ -92,12 +92,21 @@ click **+** in its header, then type an address. Anywhere else, Cmd+T opens a
 terminal. You can give each its own key in the shortcut editor, as **New browser
 tab** and **New terminal on this desktop**.
 
-Once the tile has more than one tab, a strip of tabs shows above the page, and a
-row for each tab shows under the tile's row in the sidebar: click a tab or its
-row to show it, and Cmd+Shift+[ and Cmd+Shift+] show the previous and next tab.
-Cmd+W closes the tab you see, and closes the tile once one tab is left. Agents
-act on the tab you see or, while you see an empty tab, on the page you saw before
-it. The tabs come back, with the same one shown, after you quit and after you
+Once the tile has more than one tab, or one pinned tab, a strip of tabs shows
+above the page. With more than one tab, the sidebar also has a row for each under
+the tile's row: click a tab or its row to show it, and Cmd+Shift+[ and
+Cmd+Shift+] show the previous and next tab. Cmd+W closes the tab you see, and
+closes the tile once one unpinned tab is left.
+
+To keep a page, such as your mail, pin its tab: click the pin on the tab, or in
+the tile's header while there is one tab, or press Cmd+Option+Shift+P. While you
+see a pinned tab, a link from a session, a document or an agent opens in another
+tab, and the next one reuses it. Only you change a pinned tab's address, and
+Cmd+W leaves it open. Closing the tile closes it.
+
+Agents act on the tab you see. While that one is empty or pinned, they act on
+another tab, and while every tab is pinned they can only read the page or open
+another. The tabs come back, with the same one shown, after you quit and after you
 move two desktops away from the tile's and back. An empty tab does not come
 back. A tab that comes back loads when you first show it.
 

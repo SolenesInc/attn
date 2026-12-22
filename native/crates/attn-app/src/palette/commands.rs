@@ -469,6 +469,16 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             .describe("This desktop's browser tile, with its address field ready to type")
             .shortcut(Some(Action::BrowserOpenTile)),
         );
+        commands.push(
+            Command::new(
+                "browser-pin",
+                "Pin or unpin the browser tab",
+                &["browser", "pin", "unpin", "tab", "keep"],
+                Action::BrowserTogglePin,
+            )
+            .describe("A pinned tab keeps its page: links and agents open in another tab")
+            .shortcut(Some(Action::BrowserTogglePin)),
+        );
     }
     commands.push(
         Command::new(

@@ -18,14 +18,16 @@ pub enum PageId {
 pub trait BrowserHost {
     fn open(&mut self, page: &PageId, profile: &str, tabs: &[Tab], shown: usize);
     fn open_tab(&mut self, page: &PageId, tab: Tab);
-    fn tab_count(&self, page: &PageId) -> usize;
+    fn tabs(&self, page: &PageId) -> Option<OpenTabs>;
+    /// Pins or unpins a tab and moves it behind the pinned ones ([`move_behind_pinned`]).
+    fn pin_tab(&mut self, page: &PageId, index: usize, pinned: bool);
     fn select_tab(&mut self, page: &PageId, index: usize);
     fn close_tab(&mut self, page: &PageId, index: usize);
     fn navigate(&mut self, page: &PageId, url: &str);
     fn reload(&mut self, page: &PageId);
-    /// Loads `url` in the tab agents act on while the shown one is empty ([`follow_shown_tab`]).
+    /// Loads `url` in the tab agents act on while it is not the shown one ([`follow_shown_tab`]).
     fn navigate_behind(&mut self, page: &PageId, url: &str);
-    /// Reloads the tab agents act on while the shown one is empty.
+    /// Reloads the tab agents act on while it is not the shown one.
     fn reload_behind(&mut self, page: &PageId);
     fn back(&mut self, page: &PageId);
     fn forward(&mut self, page: &PageId);
@@ -99,6 +101,11 @@ pub enum Heard {
         page: PageId,
         url: String,
     },
+    /// A press in a pinned tab asked for a new window.
+    OpenLink {
+        tile: TileKey,
+        url: String,
+    },
     FrameWindow {
         tile: TileKey,
         url: String,
@@ -154,6 +161,44 @@ pub struct Tab {
     pub id: String,
     pub title: String,
     pub url: String,
+    /// Only the person changes its address, and links go to another tab.
+    pub pinned: bool,
+}
+
+/// A page's tabs as its engine holds them now, the shown one and the one agents act on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenTabs {
+    pub tabs: Vec<Tab>,
+    pub shown: usize,
+    pub agents: usize,
+}
+
+impl OpenTabs {
+    pub(super) fn shown_tab(&self) -> &Tab {
+        &self.tabs[self.shown]
+    }
+
+    pub(super) fn agents_tab(&self) -> &Tab {
+        &self.tabs[self.agents]
+    }
+}
+
+/// Moves the tab at `index` behind the other pinned ones, with `shown` following the shown tab.
+pub fn move_behind_pinned<T>(
+    tabs: &mut Vec<T>,
+    shown: &mut usize,
+    index: usize,
+    pinned: impl Fn(&T) -> bool,
+) {
+    let tab = tabs.remove(index);
+    let to = tabs.iter().filter(|tab| pinned(tab)).count();
+    tabs.insert(to, tab);
+    *shown = if *shown == index {
+        to
+    } else {
+        let without = *shown - usize::from(*shown > index);
+        without + usize::from(without >= to)
+    };
 }
 
 impl Tab {
@@ -162,6 +207,7 @@ impl Tab {
             id: uuid::Uuid::new_v4().to_string(),
             title: String::new(),
             url: url.to_owned(),
+            pinned: false,
         }
     }
 
@@ -347,11 +393,14 @@ impl BrowserHost for Hosts {
     fn open_tab(&mut self, page: &PageId, tab: Tab) {
         self.host(page).open_tab(page, tab);
     }
-    fn tab_count(&self, page: &PageId) -> usize {
+    fn tabs(&self, page: &PageId) -> Option<OpenTabs> {
         match &self.tiles {
-            Some(tiles) if self.on_tiles(page) => tiles.tab_count(page),
-            _ => self.webkit.tab_count(page),
+            Some(tiles) if self.on_tiles(page) => tiles.tabs(page),
+            _ => self.webkit.tabs(page),
         }
+    }
+    fn pin_tab(&mut self, page: &PageId, index: usize, pinned: bool) {
+        self.host(page).pin_tab(page, index, pinned);
     }
     fn select_tab(&mut self, page: &PageId, index: usize) {
         self.host(page).select_tab(page, index);
@@ -562,8 +611,14 @@ pub fn hosts_pages() -> bool {
     HOST.with_borrow(Option::is_some)
 }
 
+/// A page's newest tabs replace the ones not taken yet, so tabs it no longer holds are never stored.
 pub fn hear(heard: Heard) {
-    HEARD.with_borrow_mut(|all| all.push(heard));
+    HEARD.with_borrow_mut(|all| {
+        if let Heard::Tabs { page: told, .. } = &heard {
+            all.retain(|old| !matches!(old, Heard::Tabs { page, .. } if page == told));
+        }
+        all.push(heard);
+    });
 }
 
 pub fn quit() {
@@ -576,6 +631,10 @@ pub(super) fn with_host(f: impl FnOnce(&mut dyn BrowserHost)) {
             f(host);
         }
     });
+}
+
+pub(super) fn open_tabs(page: &PageId) -> Option<OpenTabs> {
+    HOST.with_borrow(|slot| slot.as_ref()?.tabs(page))
 }
 
 pub(super) fn place(page: &PageId, at: Option<Placement>) -> bool {
@@ -651,18 +710,33 @@ pub fn set_shown_tab(page: &PageId, tab: u64) {
     });
 }
 
-/// Points agents' verbs at the shown tab, or while that one is empty at the web tab shown before
-/// it, and returns its index. `tabs` holds each tab's acting id and address.
-pub fn follow_shown_tab(page: &PageId, tabs: &[(u64, &str)], shown: usize) -> usize {
-    let on_web = |at: &usize| tabs.get(*at).is_some_and(|(_, url)| !url.is_empty());
-    let before = agents_tab(page);
-    let agents = Some(shown)
-        .filter(on_web)
-        .or_else(|| (tabs.iter().position(|(id, _)| *id == before)).filter(on_web))
-        .or_else(|| (0..shown).rev().chain(shown..tabs.len()).find(on_web))
+/// A tab as [`follow_shown_tab`] weighs it: its acting id, and whether it is empty or pinned.
+#[derive(Clone, Copy)]
+pub struct Followed {
+    pub id: u64,
+    pub empty: bool,
+    pub pinned: bool,
+}
+
+/// Points agents' verbs at the shown tab, or while that one is empty or pinned at the web tab they
+/// acted on before it, and returns its index. A pinned tab is theirs only when every web tab is.
+pub fn follow_shown_tab(page: &PageId, tabs: &[Followed], shown: usize) -> usize {
+    let on_web = |at: &usize| tabs.get(*at).is_some_and(|tab| !tab.empty);
+    let free = |at: &usize| on_web(at) && !tabs[*at].pinned;
+    let acting = agents_tab(page);
+    let before = tabs.iter().position(|tab| tab.id == acting);
+    let nearest = || {
+        [Some(shown), before]
+            .into_iter()
+            .flatten()
+            .chain((0..shown).rev())
+            .chain(shown..tabs.len())
+    };
+    let agents = (nearest().find(free))
+        .or_else(|| nearest().find(on_web))
         .unwrap_or(shown);
-    if let Some((id, _)) = tabs.get(agents) {
-        set_shown_tab(page, *id);
+    if let Some(tab) = tabs.get(agents) {
+        set_shown_tab(page, tab.id);
     }
     agents
 }

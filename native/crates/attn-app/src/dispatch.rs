@@ -98,8 +98,11 @@ fn dispatch_surface(state: &mut State, action: &Action, tx: &mut Tx) -> Option<O
         }
         Action::BrowserPreviousTab => Some(Outcome::from_bool(crate::browser::step_tab(state, -1))),
         Action::BrowserNextTab => Some(Outcome::from_bool(crate::browser::step_tab(state, 1))),
+        Action::BrowserTogglePin => Some(Outcome::from_bool(crate::browser::toggle_shown_pin(
+            state, tx,
+        ))),
         Action::SessionClose | Action::TerminalClose
-            if crate::browser::close_shown_tab_out(state) =>
+            if crate::browser::close_shown_tab_out(state, tx) =>
         {
             Some(Outcome::Ran)
         }

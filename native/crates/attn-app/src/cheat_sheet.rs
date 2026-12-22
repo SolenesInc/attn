@@ -178,6 +178,10 @@ const SECTIONS: &[Section] = &[
                 &[Of(Action::BrowserPreviousTab), Of(Action::BrowserNextTab)],
             ),
             line(
+                "Pin or unpin the browser tab",
+                &[Of(Action::BrowserTogglePin)],
+            ),
+            line(
                 "Fewer, wider / more, narrower tiles",
                 &[Of(Action::ShelfFewerTiles), Of(Action::ShelfMoreTiles)],
             ),

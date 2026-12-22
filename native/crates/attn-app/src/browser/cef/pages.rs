@@ -29,7 +29,9 @@ use objc2_foundation::{
 
 use super::super::chrome::SiteCookies;
 use super::super::extensions::profile_folder;
-use super::super::host::{agents_tab, follow_shown_tab, forget, set_shown_tab};
+use super::super::host::{
+    Followed, OpenTabs, agents_tab, follow_shown_tab, forget, move_behind_pinned, set_shown_tab,
+};
 use super::super::mac::{PageClip, key_event, next_zoom, reply, same, tell, tile_window, wake};
 use super::super::{
     Alert, AlertKind, BrowserHost, Control, Heard, LinkOpens, PageEdit, PageId, Placement, Tab,
@@ -164,6 +166,7 @@ struct TabPage {
     acting_id: u64,
     url: String,
     title: String,
+    pinned: bool,
     asked: bool,
     opener: Option<u64>,
     kept: Option<Kept>,
@@ -350,28 +353,41 @@ impl Page {
         self.tabs.iter().position(|tab| tab.acting_id == acting_id)
     }
 
-    /// The tab agents' verbs run on: the shown one, or the web tab behind an empty one.
+    /// The tab agents' verbs run on ([`follow_shown_tab`]).
     fn agents(&self) -> usize {
         self.index_of(agents_tab(&self.id)).unwrap_or(self.shown)
     }
 
     fn told(&self) -> Heard {
-        let tabs: Vec<_> = (self.tabs.iter())
-            .map(|tab| (tab.acting_id, tab.url.as_str()))
+        let followed: Vec<_> = (self.tabs.iter())
+            .map(|tab| Followed {
+                id: tab.acting_id,
+                empty: tab.url.is_empty(),
+                pinned: tab.pinned,
+            })
             .collect();
-        let agents = follow_shown_tab(&self.id, &tabs, self.shown);
+        let agents = follow_shown_tab(&self.id, &followed, self.shown);
         Heard::Tabs {
             page: self.id.clone(),
-            tabs: (self.tabs.iter())
-                .map(|tab| Tab {
-                    id: tab.id.clone(),
-                    title: tab.title.clone(),
-                    url: tab.url.clone(),
-                })
-                .collect(),
+            tabs: self.listed(),
             shown: self.shown,
             agents,
         }
+    }
+
+    fn listed(&self) -> Vec<Tab> {
+        (self.tabs.iter())
+            .map(|tab| Tab {
+                id: tab.id.clone(),
+                title: tab.title.clone(),
+                url: tab.url.clone(),
+                pinned: tab.pinned,
+            })
+            .collect()
+    }
+
+    fn lists_tabs(&self) -> bool {
+        self.tabs.len() > 1 || self.tabs.iter().any(|tab| tab.pinned)
     }
 
     fn tell_location(&self) {
@@ -781,7 +797,7 @@ impl Owner {
     pub(super) fn titled(&self, title: String) {
         self.with(|page, index| {
             page.tabs[index].title = title;
-            if page.tabs.len() > 1 {
+            if page.lists_tabs() {
                 tell(page.told());
             }
         });
@@ -945,7 +961,7 @@ impl Owner {
         let Some(shared) = self.page() else {
             return;
         };
-        let (index, last) = {
+        let (index, stays) = {
             let Ok(page) = shared.try_borrow() else {
                 return;
             };
@@ -957,9 +973,9 @@ impl Owner {
             if !this {
                 return;
             }
-            (index, page.tabs.len() < 2)
+            (index, page.tabs.len() < 2 || page.tabs[index].pinned)
         };
-        if last {
+        if stays {
             reopen(&shared, index);
         } else {
             remove_tab(&shared, index);
@@ -1000,7 +1016,7 @@ impl Owner {
             LinkOpens::InNewTab if !foreground => self.open_tab(url),
             LinkOpens::InDefaultBrowser => open_external(url),
             _ if pressed => return self.popup_tab(url),
-            _ if from_page => {
+            _ if from_page && !self.is_pinned() => {
                 if let Some(frame) = browser.main_frame() {
                     frame.load_url(Some(&CefString::from(url.as_str())));
                 }
@@ -1019,6 +1035,14 @@ impl Owner {
         None
     }
 
+    fn is_pinned(&self) -> bool {
+        self.page().is_some_and(|shared| {
+            shared.try_borrow().is_ok_and(|page| {
+                (page.index_of(self.acting_id)).is_some_and(|index| page.tabs[index].pinned)
+            })
+        })
+    }
+
     fn popup_tab(&self, url: String) -> Option<(WindowInfo, Client)> {
         let url = if url.is_empty() {
             "about:blank".to_owned()
@@ -1035,6 +1059,7 @@ impl Owner {
                 acting_id,
                 url,
                 title: String::new(),
+                pinned: false,
                 asked: true,
                 opener: Some(self.acting_id),
                 kept: None,
@@ -1163,6 +1188,7 @@ impl BrowserHost for ChromiumHost {
                     acting_id: i as u64,
                     url: tab.url.clone(),
                     title: tab.title.clone(),
+                    pinned: tab.pinned,
                     asked: false,
                     opener: None,
                     kept,
@@ -1181,7 +1207,7 @@ impl BrowserHost for ChromiumHost {
         watch_window(&opened);
         set_shown_tab(page, shown as u64);
         make(&opened, shown);
-        if tabs.len() > 1 {
+        if opened.borrow().lists_tabs() {
             tell(opened.borrow().told());
         }
         self.pages.borrow_mut().insert(page.clone(), opened);
@@ -1200,6 +1226,7 @@ impl BrowserHost for ChromiumHost {
                 acting_id,
                 url: tab.url,
                 title: tab.title,
+                pinned: tab.pinned,
                 asked: false,
                 opener: None,
                 kept: None,
@@ -1212,9 +1239,29 @@ impl BrowserHost for ChromiumHost {
         tell(shared.borrow().told());
     }
 
-    fn tab_count(&self, page: &PageId) -> usize {
-        self.page(page)
-            .map_or(0, |shared| shared.borrow().tabs.len())
+    fn tabs(&self, page: &PageId) -> Option<OpenTabs> {
+        let shared = self.page(page)?;
+        let page = shared.borrow();
+        Some(OpenTabs {
+            tabs: page.listed(),
+            shown: page.shown,
+            agents: page.agents(),
+        })
+    }
+
+    fn pin_tab(&mut self, page: &PageId, index: usize, pinned: bool) {
+        let Some(shared) = &self.page(page) else {
+            return;
+        };
+        {
+            let page = &mut *shared.borrow_mut();
+            let Some(tab) = page.tabs.get_mut(index) else {
+                return;
+            };
+            tab.pinned = pinned;
+            move_behind_pinned(&mut page.tabs, &mut page.shown, index, |tab| tab.pinned);
+        }
+        tell(shared.borrow().told());
     }
 
     fn select_tab(&mut self, page: &PageId, index: usize) {
@@ -1256,10 +1303,11 @@ impl BrowserHost for ChromiumHost {
         let Some(shared) = &self.page(page) else {
             return;
         };
-        let page = shared.borrow();
-        if let Some(made) = &page.tabs[page.agents()].made {
-            made.browser.reload();
+        let agents = shared.borrow().agents();
+        if let Some(made) = &shared.borrow().tabs[agents].made {
+            return made.browser.reload();
         }
+        make(shared, agents);
     }
 
     fn reload(&mut self, page: &PageId) {

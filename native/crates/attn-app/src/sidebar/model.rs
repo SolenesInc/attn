@@ -230,6 +230,7 @@ fn tab_lines(desktop: &str, leaf: &crate::desktop::layout::Leaf) -> impl Iterato
         } if kind == crate::browser::KIND => (tabs.as_slice(), *tab_shown),
         _ => (&[][..], 0),
     };
+    let tabs = if tabs.len() > 1 { tabs } else { &[] };
     tabs.iter().enumerate().map(move |(index, tab)| {
         Line::Tab(TabRow {
             desktop: desktop.to_owned(),
@@ -242,6 +243,7 @@ fn tab_lines(desktop: &str, leaf: &crate::desktop::layout::Leaf) -> impl Iterato
                 tab.title.clone()
             },
             shown: index == shown,
+            pinned: tab.pinned,
         })
     })
 }
@@ -488,6 +490,7 @@ pub struct TabRow {
     pub index: usize,
     pub title: String,
     pub shown: bool,
+    pub pinned: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

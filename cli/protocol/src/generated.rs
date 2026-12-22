@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "d8552ffbd237";
+pub const PROTOCOL_VERSION: &str = "dfc430bd885e";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3080,6 +3080,8 @@ pub struct BrowserResult {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BrowserTab {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     pub url: String,

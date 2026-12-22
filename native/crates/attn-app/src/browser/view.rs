@@ -1,6 +1,7 @@
 use attn_client::TileKey;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Page, Prose, Tabs};
+use attn_ui::system::{IconButton, IconSize, Size, icon_button};
 use rune::{El, Tx, col};
 use rune_kit::TextInput;
 
@@ -78,6 +79,24 @@ pub(crate) fn page_area(state: &State, page: &TileKey, t: &Tokens) -> El {
     )
 }
 
+pub(crate) fn pin_label(pinned: bool) -> &'static str {
+    if pinned { "Unpin tab" } else { "Pin tab" }
+}
+
+fn pin_button(
+    key: String,
+    label: &str,
+    pinned: bool,
+    t: &Tokens,
+    press: impl Fn(&mut State, &mut Tx) + 'static,
+) -> IconButton {
+    let ink = if pinned { t.accent } else { t.text_muted };
+    icon_button(key, label, &attn_ui::icon::PIN, IconSize::Small)
+        .size(Size::Small)
+        .ink(ink)
+        .on_press_tx(press)
+}
+
 fn tab_strip(page: &TileKey, strip: &super::Tabs, t: &Tokens) -> El {
     let key = tabs_key(page);
     let mut tabs = Tabs::new(key.clone(), "Browser tabs");
@@ -89,11 +108,23 @@ fn tab_strip(page: &TileKey, strip: &super::Tabs, t: &Tokens) -> El {
         } else {
             tab.title.clone()
         };
-        let pressed = page.clone();
+        let (pressed, toggled) = (page.clone(), page.clone());
+        let tab_key = format!("{key}.{index}");
+        let shown = index == strip.shown;
+        let pin = (tab.pinned || (shown && !tab.is_empty())).then(|| {
+            pin_button(
+                format!("{tab_key}.pin"),
+                pin_label(tab.pinned),
+                tab.pinned,
+                t,
+                move |state, tx| super::toggle_pin(state, &toggled, Some(index), tx),
+            )
+        });
         tabs = tabs.tab(
-            format!("{key}.{index}"),
+            tab_key,
             name,
-            index == strip.shown,
+            shown,
+            pin,
             t,
             move |state: &mut State, _: &mut Tx| super::show_tab(state, &pressed, index),
         );

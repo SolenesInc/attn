@@ -5898,16 +5898,19 @@ model DesktopDockTileMessage {
 }
 
 // One tab of a browser tile, as the app names it. The app mints id when the tab
-// opens and keeps it across restarts.
+// opens and keeps it across restarts. Only the person changes a pinned tab's url.
 model BrowserTab {
   id: string;
   url: string;
   title?: string;
+  pinned?: boolean;
 }
 
 // tile_tabs replaces a browser tile's tabs, and tile_tab_shown (default 0)
 // says which of them the tile shows; tile_params becomes the shown tab's url.
-// A single tab clears the list. tile_tabs and tile_params never come together.
+// A single tab clears the list, unless it is pinned. A browser tile that shows a
+// pinned tab opens tile_params in another tab. tile_tabs and tile_params never
+// come together.
 model DesktopUpdateTileMessage {
   cmd: "desktop_update_tile";
   request_id: string;

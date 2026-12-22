@@ -1,7 +1,7 @@
 use rune::{El, Tx, row};
 
 use crate::Tokens;
-use crate::system::{Radius, Space, Type, door, layers, words};
+use crate::system::{IconButton, Radius, Space, Type, door, layers, words};
 
 /// The widest a tab stands before its name gives way.
 const TAB_MEASURE: f32 = 220.0;
@@ -26,12 +26,14 @@ impl Tabs {
         }
     }
 
-    /// A tab keyed `key` named `name`, `shown` or not, that `press` shows.
+    /// A tab keyed `key` named `name`, `shown` or not, that `press` shows, with `control` before
+    /// its name.
     pub fn tab<S: 'static>(
         mut self,
         key: impl Into<String>,
         name: impl Into<String>,
         shown: bool,
+        control: Option<IconButton>,
         t: &Tokens,
         press: impl Fn(&mut S, &mut Tx) + 'static,
     ) -> Self {
@@ -49,13 +51,18 @@ impl Tabs {
                 rune::Color::TRANSPARENT,
             )
         };
-        let tab = words(name.clone(), Type::Control, ink)
+        let said = words(name.clone(), Type::Control, ink)
+            .single_line()
+            .truncate()
+            .shrink();
+        let tab = door::gap(row().items_center(), Space::S4)
+            .children(control.map(|control| El::from(control.build(t))))
+            .child(said)
             .key(key.into())
             .role("tab")
             .label(name)
             .checked(shown)
-            .single_line()
-            .truncate()
+            .w_fit()
             .max_w(TAB_MEASURE)
             .fill(fill)
             .border(1.0, edge)

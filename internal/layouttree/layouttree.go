@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -66,9 +67,10 @@ type Node struct {
 }
 
 type Tab struct {
-	ID    string `json:"id"`
-	URL   string `json:"url"`
-	Title string `json:"title,omitempty"`
+	ID     string `json:"id"`
+	URL    string `json:"url"`
+	Title  string `json:"title,omitempty"`
+	Pinned bool   `json:"pinned,omitempty"`
 }
 
 type TileWindow struct {
@@ -446,7 +448,18 @@ func setTileParams(tile *Node, tileParams string) {
 	}
 	if tile.TabShown >= 0 && tile.TabShown < len(tile.Tabs) {
 		tile.Tabs = slices.Clone(tile.Tabs)
+		if shown := tile.Tabs[tile.TabShown]; shown.Pinned && shown.URL != tile.TileParams {
+			showUnpinnedTab(tile)
+		}
 		tile.Tabs[tile.TabShown].URL = tile.TileParams
+	}
+}
+
+func showUnpinnedTab(tile *Node) {
+	tile.TabShown = slices.IndexFunc(tile.Tabs, func(tab Tab) bool { return !tab.Pinned })
+	if tile.TabShown < 0 {
+		tile.TabShown = len(tile.Tabs)
+		tile.Tabs = append(tile.Tabs, Tab{ID: uuid.NewString()})
 	}
 }
 
@@ -456,7 +469,7 @@ func UpdateTileTabs(node Node, tileID string, tabs []Tab, shown int) (Node, bool
 	}
 	return updateTile(node, tileID, func(tile *Node) {
 		tile.Tabs, tile.TabShown = nil, 0
-		if len(tabs) > 1 {
+		if len(tabs) > 1 || tabs[0].Pinned {
 			tile.Tabs, tile.TabShown = slices.Clone(tabs), shown
 		}
 		tile.TileParams = tabs[shown].URL
@@ -731,8 +744,8 @@ func validateBrowserTabs(node Node, path string) error {
 		}
 		return nil
 	}
-	if len(node.Tabs) == 1 {
-		return &ValidationError{Path: path, Reason: "browser tile " + node.TileID + " has one tab; a single-tab browser tile omits tabs"}
+	if len(node.Tabs) == 1 && !node.Tabs[0].Pinned {
+		return &ValidationError{Path: path, Reason: "browser tile " + node.TileID + " has one unpinned tab; such a browser tile omits tabs"}
 	}
 	if node.TabShown < 0 || node.TabShown >= len(node.Tabs) {
 		return &ValidationError{Path: path, Reason: "browser tile " + node.TileID + " has tab_shown outside tabs"}

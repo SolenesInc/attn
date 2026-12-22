@@ -509,7 +509,16 @@ fn tabs_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
         .enumerate()
         .fold(
             Tabs::new("story.tabs", "Open review documents"),
-            |tabs, (i, name)| tabs.tab(format!("story.tabs.tab.{i}"), *name, i == 0, &t, pressed),
+            |tabs, (i, name)| {
+                tabs.tab(
+                    format!("story.tabs.tab.{i}"),
+                    *name,
+                    i == 0,
+                    None,
+                    &t,
+                    pressed,
+                )
+            },
         )
         .build(&t);
     let width = if s.smallest { SMALLEST } else { WIDE };

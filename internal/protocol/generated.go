@@ -2759,6 +2759,9 @@ type BrowserTab struct {
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 
+	// Pinned corresponds to the JSON schema field "pinned".
+	Pinned *bool `json:"pinned,omitempty,omitzero"`
+
 	// Title corresponds to the JSON schema field "title".
 	Title *string `json:"title,omitempty,omitzero"`
 

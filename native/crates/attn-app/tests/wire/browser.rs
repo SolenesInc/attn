@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use attn_app::browser::chrome::SiteCookies;
 use attn_app::browser::{
-    self, Alert, AlertKind, BrowserHost, Control, Heard, LinkOpens, PageId, PickLayer, Placement,
-    Tab,
+    self, Alert, AlertKind, BrowserHost, Control, Followed, Heard, LinkOpens, OpenTabs, PageId,
+    PickLayer, Placement, Tab,
 };
 use attn_app::{Action, Binding, Keymap, Zoom};
 use attn_client::TileKey;
@@ -37,9 +37,10 @@ pub(super) enum Asked {
     OpenTab(String),
     SelectTab(usize),
     CloseTab(usize),
+    PinTab(usize, bool),
     Navigate(String),
     Reload,
-    /// Loaded this address in, or reloaded, the web tab behind the shown empty one.
+    /// Loaded this address in, or reloaded, the tab agents act on behind the shown one.
     NavigateBehind(String),
     ReloadBehind,
     Back,
@@ -64,7 +65,6 @@ type GivenCookies = Vec<(String, Vec<SiteCookies>)>;
 pub(super) struct Engine {
     asked: Rc<RefCell<Vec<(PageId, Asked)>>>,
     refuse_tile_place: Rc<Cell<bool>>,
-    tabs_open: Rc<RefCell<HashMap<PageId, usize>>>,
     extensions_changed: Rc<RefCell<Vec<String>>>,
     cookies: Rc<RefCell<GivenCookies>>,
 }
@@ -128,6 +128,66 @@ impl Engine {
     }
 }
 
+thread_local! {
+    /// The tabs each page holds, as the window's asks and the test's [`page_says`] leave them.
+    static OPEN: RefCell<HashMap<PageId, OpenTabs>> = RefCell::new(HashMap::new());
+    static NUMBERED: RefCell<HashMap<PageId, Vec<String>>> = RefCell::new(HashMap::new());
+}
+
+fn with_open(page: &PageId, change: impl FnOnce(&mut OpenTabs)) {
+    OPEN.with_borrow_mut(|open| {
+        if let Some(open) = open.get_mut(page) {
+            change(open);
+            follow(page, open);
+        }
+    });
+}
+
+/// Points agents' verbs as a real engine does, which numbers a page's tabs as they open.
+fn follow(page: &PageId, open: &mut OpenTabs) {
+    let followed: Vec<_> = NUMBERED.with_borrow_mut(|numbered| {
+        let numbered = numbered.entry(page.clone()).or_default();
+        if !open.tabs.iter().any(|tab| numbered.contains(&tab.id)) {
+            numbered.clear();
+        }
+        (open.tabs.iter())
+            .map(|tab| {
+                let known = numbered.iter().position(|id| *id == tab.id);
+                let number = known.unwrap_or_else(|| {
+                    numbered.push(tab.id.clone());
+                    numbered.len() - 1
+                });
+                Followed {
+                    id: number as u64,
+                    empty: tab.url.is_empty(),
+                    pinned: tab.pinned,
+                }
+            })
+            .collect()
+    });
+    open.agents = browser::follow_shown_tab(page, &followed, open.shown);
+}
+
+/// The engine telling the window the tabs it holds now, as a real one does after each change.
+fn engine_tells(world: &mut World) {
+    let page = page_id();
+    let open = OPEN.with_borrow(|open| open[&page].clone());
+    let url = open.tabs[open.shown].url.clone();
+    if !url.is_empty() {
+        let page = page.clone();
+        browser::hear(Heard::Located { page, url });
+    }
+    page_says(
+        world,
+        Heard::Tabs {
+            page,
+            tabs: open.tabs,
+            shown: open.shown,
+            agents: open.agents,
+        },
+    );
+}
+
 struct Scripted(Engine);
 
 impl Scripted {
@@ -140,10 +200,13 @@ impl BrowserHost for Scripted {
     fn open(&mut self, page: &PageId, profile: &str, tabs: &[Tab], shown: usize) {
         assert!(matches!(page, PageId::Asks | PageId::Tile(_)));
         assert_eq!(profile, "work", "a page opens in the selected profile");
-        self.0
-            .tabs_open
-            .borrow_mut()
-            .insert(page.clone(), tabs.len());
+        let open = OpenTabs {
+            tabs: tabs.to_vec(),
+            shown,
+            agents: shown,
+        };
+        OPEN.with_borrow_mut(|all| all.insert(page.clone(), open));
+        with_open(page, |_| ());
         if tabs.len() > 1 {
             self.note(page, Asked::Restore(tabs.to_vec(), shown));
         }
@@ -151,34 +214,40 @@ impl BrowserHost for Scripted {
     }
     fn open_tab(&mut self, page: &PageId, tab: Tab) {
         assert!(!tab.id.is_empty(), "a new tab comes with its id");
-        *self
-            .0
-            .tabs_open
-            .borrow_mut()
-            .entry(page.clone())
-            .or_default() += 1;
-        self.note(page, Asked::OpenTab(tab.url));
+        self.note(page, Asked::OpenTab(tab.url.clone()));
+        with_open(page, |open| open.tabs.push(tab));
     }
-    fn tab_count(&self, page: &PageId) -> usize {
-        (self.0.tabs_open.borrow().get(page)).copied().unwrap_or(0)
+    fn tabs(&self, page: &PageId) -> Option<OpenTabs> {
+        OPEN.with_borrow(|open| open.get(page).cloned())
+    }
+    fn pin_tab(&mut self, page: &PageId, index: usize, pinned: bool) {
+        self.note(page, Asked::PinTab(index, pinned));
+        with_open(page, |open| {
+            open.tabs[index].pinned = pinned;
+            browser::move_behind_pinned(&mut open.tabs, &mut open.shown, index, |tab| tab.pinned);
+        });
     }
     fn select_tab(&mut self, page: &PageId, index: usize) {
         self.note(page, Asked::SelectTab(index));
+        with_open(page, |open| open.shown = index);
     }
     fn close_tab(&mut self, page: &PageId, index: usize) {
-        if let Some(open) = self.0.tabs_open.borrow_mut().get_mut(page) {
-            *open -= 1;
-        }
         self.note(page, Asked::CloseTab(index));
+        with_open(page, |open| {
+            open.tabs.remove(index);
+            open.shown = open.shown.min(open.tabs.len() - 1);
+        });
     }
     fn navigate(&mut self, page: &PageId, url: &str) {
         self.note(page, Asked::Navigate(url.into()));
+        with_open(page, |open| open.tabs[open.shown].url = url.into());
     }
     fn reload(&mut self, page: &PageId) {
         self.note(page, Asked::Reload);
     }
     fn navigate_behind(&mut self, page: &PageId, url: &str) {
         self.note(page, Asked::NavigateBehind(url.into()));
+        with_open(page, |open| open.tabs[open.agents].url = url.into());
     }
     fn reload_behind(&mut self, page: &PageId) {
         self.note(page, Asked::ReloadBehind);
@@ -193,7 +262,7 @@ impl BrowserHost for Scripted {
         self.note(page, Asked::Zoom(toward));
     }
     fn close(&mut self, page: &PageId) {
-        self.0.tabs_open.borrow_mut().remove(page);
+        OPEN.with_borrow_mut(|open| open.remove(page));
         self.note(page, Asked::Close);
     }
     fn bring_home(&mut self, page: &PageId) {
@@ -369,6 +438,23 @@ fn arrange(world: &mut World, desktop: Desktop) {
 
 /// The page tells the window something, as WebKit's callbacks do between frames.
 pub(super) fn page_says(world: &mut World, heard: Heard) {
+    match &heard {
+        Heard::Tabs {
+            page,
+            tabs,
+            shown,
+            agents,
+        } => OPEN.with_borrow_mut(|open| {
+            let open = open.get_mut(page).expect("the page is open");
+            (open.tabs, open.shown, open.agents) = (tabs.clone(), *shown, *agents);
+        }),
+        Heard::Located { page, url } => OPEN.with_borrow_mut(|open| {
+            if let Some(open) = open.get_mut(page) {
+                open.tabs[open.shown].url.clone_from(url);
+            }
+        }),
+        _ => {}
+    }
     browser::hear(heard);
     world.gesture(|app| app.update(|_, _| {}));
 }
@@ -1591,6 +1677,7 @@ fn tabs_at(urls: &[&str]) -> Vec<Tab> {
             id: format!("tab-{i}"),
             title: format!("Title of {url}"),
             url: (*url).into(),
+            pinned: false,
         })
         .collect()
 }
@@ -1906,7 +1993,10 @@ fn tab_asks(asked: Vec<Asked>) -> Vec<Asked> {
                     | Asked::OpenTab(_)
                     | Asked::SelectTab(_)
                     | Asked::CloseTab(_)
+                    | Asked::PinTab(..)
                     | Asked::Navigate(_)
+                    | Asked::NavigateBehind(_)
+                    | Asked::ReloadBehind
                     | Asked::Close
             )
         })
@@ -3366,11 +3456,13 @@ fn step_tab_ignores_home_and_popped_out_tiles_in_the_main_window_and_steps_a_non
                     id: "t1".into(),
                     title: "One".into(),
                     url: START.into(),
+                    pinned: false,
                 },
                 Tab {
                     id: "t2".into(),
                     title: "Two".into(),
                     url: OTHER.into(),
+                    pinned: false,
                 },
             ],
             shown: 0,
@@ -3532,11 +3624,13 @@ fn a_newly_opened_background_tab_reports_its_requested_url_before_webkit_navigat
                 id: "t1".into(),
                 title: "Start".into(),
                 url: START.into(),
+                pinned: false,
             },
             Tab {
                 id: "t2".into(),
                 title: String::new(),
                 url: browser::tab_url(None, OTHER),
+                pinned: false,
             },
         ],
         shown: 0,
@@ -3807,11 +3901,423 @@ fn agents_act_on_the_web_tab_behind_the_persons_empty_tab() {
 #[test]
 fn agents_verbs_stay_on_the_last_web_tab_shown_while_an_empty_one_shows() {
     let page = page_id();
-    let tabs = [(7, START), (8, OTHER), (9, "")];
+    let tabs = [(7, false), (8, false), (9, true)].map(|(id, empty)| Followed {
+        id,
+        empty,
+        pinned: false,
+    });
     assert_eq!(browser::follow_shown_tab(&page, &tabs, 0), 0);
     assert_eq!(browser::follow_shown_tab(&page, &tabs, 2), 0);
     assert_eq!(browser::follow_shown_tab(&page, &tabs[1..], 1), 0);
     assert_eq!(browser::follow_shown_tab(&page, &tabs[2..], 0), 0);
+}
+
+#[test]
+fn agents_verbs_leave_a_pinned_tab_for_the_unpinned_one_they_last_acted_on() {
+    let page = page_id();
+    let mut tabs =
+        [(1, true), (2, true), (3, false), (4, false), (5, false)].map(|(id, pinned)| Followed {
+            id,
+            empty: false,
+            pinned,
+        });
+    assert_eq!(browser::follow_shown_tab(&page, &tabs, 1), 2, "the nearest");
+    assert_eq!(browser::follow_shown_tab(&page, &tabs, 4), 4);
+    assert_eq!(browser::follow_shown_tab(&page, &tabs, 0), 4);
+    assert_eq!(
+        browser::follow_shown_tab(&page, &tabs[..2], 1),
+        1,
+        "the pinned one while every tab is pinned"
+    );
+    tabs[2].empty = true;
+    assert_eq!(browser::follow_shown_tab(&page, &tabs[..3], 0), 0);
+    assert_eq!(browser::follow_shown_tab(&page, &tabs[..3], 2), 0);
+}
+
+#[test]
+fn a_pinned_tab_moves_behind_the_other_pinned_ones_and_the_shown_tab_stays_shown() {
+    for shown in 0..4 {
+        for index in 0..4 {
+            for pinned in [false, true] {
+                let mut tabs = vec![("a", true), ("b", true), ("c", false), ("d", false)];
+                let (was, moved) = (tabs[shown].0, tabs[index].0);
+                tabs[index].1 = pinned;
+                let mut now = shown;
+                browser::move_behind_pinned(&mut tabs, &mut now, index, |tab| tab.1);
+                assert_eq!(tabs[now].0, was, "{shown} {index} {pinned}");
+                assert!(tabs.is_sorted_by_key(|tab| !tab.1), "{tabs:?}");
+                let last_pinned = tabs.iter().rfind(|tab| tab.1).map(|tab| tab.0);
+                assert!(!pinned || last_pinned == Some(moved), "{tabs:?}");
+            }
+        }
+    }
+}
+
+const MAIL: &str = "https://mail.example/";
+
+/// A browser tile whose page at [`MAIL`] is its only tab, pinned with the tile's own button.
+fn start_pinned() -> (World, Engine) {
+    let (mut world, engine) = start(MAIL);
+    page_says(&mut world, Heard::Focused { page: page_id() });
+    arrange(&mut world, desktop_on(with_browser(MAIL), 2, TILE));
+    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.pin-tab"))));
+    assert!(engine.take().contains(&Asked::PinTab(0, true)));
+    engine_tells(&mut world);
+    (world, engine)
+}
+
+/// The addresses of the page's tabs, `*` before a pinned one, and the shown one's index.
+fn open_tabs() -> (Vec<String>, usize) {
+    let open = OPEN.with_borrow(|open| open[&page_id()].clone());
+    let tabs = (open.tabs.iter())
+        .map(|tab| format!("{}{}", if tab.pinned { "*" } else { "" }, tab.url))
+        .collect();
+    (tabs, open.shown)
+}
+
+fn holds(tabs: &[&str], shown: usize) -> (Vec<String>, usize) {
+    (tabs.iter().map(|&tab| tab.to_owned()).collect(), shown)
+}
+
+/// The tile as the daemon keeps it after the last tabs the window stored.
+fn stored_layout(world: &World) -> Value {
+    let last = world.daemon.sent_of("desktop_update_tile").pop().unwrap();
+    let shown = last["tile_tab_shown"].as_u64().unwrap() as usize;
+    let mut browser = browser_at(last["tile_tabs"][shown]["url"].as_str().unwrap());
+    browser["tabs"] = last["tile_tabs"].clone();
+    browser["tab_shown"] = json!(shown);
+    browser
+}
+
+/// The daemon storing an open of `url`, as it does before it asks the window to navigate.
+fn daemon_opens(world: &mut World, revision: i64, tabs: &[(&str, &str, bool)], shown: usize) {
+    let mut browser = browser_at(tabs[shown].1);
+    browser["tabs"] = json!(
+        (tabs.iter())
+            .map(|(id, url, pinned)| json!({"id": id, "url": url, "pinned": pinned}))
+            .collect::<Vec<_>>()
+    );
+    browser["tab_shown"] = json!(shown);
+    arrange(
+        world,
+        desktop_on(row(vec![pane("a"), browser]), revision, TILE),
+    );
+}
+
+#[test]
+fn an_only_tab_pins_by_button_key_and_strip_and_keeps_its_strip_and_its_stored_tab() {
+    let (mut world, engine) = start_pinned();
+    let pin_of = |world: &World| {
+        let pin = Target::key(format!("{}.0.pin", strip_key()));
+        world.screen().find(pin).and_then(|pin| pin.name)
+    };
+    assert_eq!(pin_of(&world).as_deref(), Some("Unpin tab"));
+    let header_pin = Target::key(format!("tile.{TILE}.pin-tab"));
+    assert!(world.screen().find(header_pin.clone()).is_none());
+    let last = world.daemon.sent_of("desktop_update_tile").pop().unwrap();
+    assert_eq!(last["tile_tabs"].as_array().map(Vec::len), Some(1));
+    assert_eq!(last["tile_tabs"][0]["pinned"], json!(true));
+    assert_eq!(last["tile_tabs"][0]["url"], json!(MAIL));
+
+    press(&mut world, Action::BrowserTogglePin);
+    assert!(engine.take().contains(&Asked::PinTab(0, false)));
+    engine_tells(&mut world);
+    assert!(world.screen().find(Target::key(strip_key())).is_none());
+    assert!(world.screen().find(header_pin).is_some());
+    let last = world.daemon.sent_of("desktop_update_tile").pop().unwrap();
+    assert_eq!(last["tile_tabs"][0]["pinned"], Value::Null);
+
+    press(&mut world, Action::BrowserTogglePin);
+    engine_tells(&mut world);
+    world.gesture(|app| app.click(Target::key(format!("{}.0.pin", strip_key()))));
+    assert_eq!(open_tabs(), holds(&[MAIL], 0), "the strip's pin unpins");
+    engine_tells(&mut world);
+    rest(&mut world);
+}
+
+#[test]
+fn a_pinned_tab_follows_its_own_page_and_comes_back_alone_after_a_restart() {
+    let (mut world, _engine) = start_pinned();
+    let inbox = "https://mail.example/#inbox/1";
+    with_open(&page_id(), |open| open.tabs[0].url = inbox.into());
+    engine_tells(&mut world);
+    let last = world.daemon.sent_of("desktop_update_tile").pop().unwrap();
+    assert_eq!(last["tile_params"], Value::Null, "the pin is stored too");
+    assert_eq!(last["tile_tabs"][0]["url"], json!(inbox));
+    let tree = row(vec![pane("a"), stored_layout(&world)]);
+    drop(world);
+
+    let (mut world, engine) = start_on(daemon(tree));
+    let asked = tab_asks(engine.take());
+    assert_eq!(asked, [Asked::Open(inbox.into())]);
+    assert_eq!(open_tabs(), holds(&[&format!("*{inbox}")], 0));
+    engine_tells(&mut world);
+    assert!(world.screen().find(Target::key(strip_key())).is_some());
+    assert_eq!(tab_rows(&world, DESKTOP).0, Vec::<String>::new());
+    rest(&mut world);
+}
+
+#[test]
+fn links_leave_a_pinned_tab_and_reuse_one_other_tab() {
+    let (mut world, engine) = start_pinned();
+    let id = OPEN.with_borrow(|open| open[&page_id()].tabs[0].id.clone());
+    let pinned = format!("*{MAIL}");
+
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: profile(),
+        desktops: vec![{
+            let mut browser = browser_at(OTHER);
+            browser["tabs"] = json!([
+                {"id": id, "url": MAIL, "pinned": true},
+                {"id": "minted", "url": OTHER},
+            ]);
+            browser["tab_shown"] = json!(1);
+            desktop_on(row(vec![pane("a"), browser]), 3, TILE)
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    ask(&mut world, "open", "navigate", json!({"url": OTHER}));
+    assert_eq!(
+        tab_asks(engine.take()),
+        [Asked::OpenTab(OTHER.into()), Asked::SelectTab(1)],
+        "the stored address and the request open one tab"
+    );
+    assert_eq!(address(&world), OTHER);
+    engine_tells(&mut world);
+    let (_, shown) = told_tabs(&world).expect("both tabs are stored");
+    assert_eq!(shown, 1);
+
+    world.gesture(|app| app.click(Target::key(format!("{}.0", strip_key()))));
+    engine_tells(&mut world);
+    assert_eq!(address(&world), MAIL);
+    engine.take();
+    ask(&mut world, "next", "navigate", json!({"url": THIRD}));
+    assert_eq!(
+        tab_asks(engine.take()),
+        [Asked::NavigateBehind(THIRD.into()), Asked::SelectTab(1)]
+    );
+    assert_eq!(open_tabs(), holds(&[&pinned, THIRD], 1));
+    engine_tells(&mut world);
+
+    ask(&mut world, "in-place", "navigate", json!({"url": OTHER}));
+    assert_eq!(tab_asks(engine.take()), [Asked::Navigate(OTHER.into())]);
+    assert_eq!(open_tabs(), holds(&[&pinned, OTHER], 1));
+}
+
+#[test]
+fn the_same_link_shows_its_tab_again_each_time_the_person_went_back_to_the_pinned_one() {
+    let (mut world, engine) = start_pinned();
+    let id = OPEN.with_borrow(|open| open[&page_id()].tabs[0].id.clone());
+    let revision = Cell::new(3);
+    let stores = |world: &World, tabs: Value, shown: u64| {
+        let url = tabs[shown as usize]["url"].as_str().unwrap().to_owned();
+        let mut browser = browser_at(&url);
+        browser["tabs"] = tabs;
+        browser["tab_shown"] = json!(shown);
+        world.daemon.emit(ProfileArrangementChangedMessage {
+            profile: profile(),
+            desktops: vec![desktop_on(
+                row(vec![pane("a"), browser]),
+                revision.replace(revision.get() + 1),
+                TILE,
+            )],
+            ..ProfileArrangementChangedMessage::new()
+        });
+    };
+    let echoed = Cell::new(world.daemon.sent_of("desktop_update_tile").len());
+    let echo_in_one_frame = |world: &mut World| {
+        let sent = world.daemon.sent_of("desktop_update_tile");
+        for update in &sent[echoed.replace(sent.len())..] {
+            let shown = update["tile_tab_shown"].as_u64().unwrap();
+            stores(world, update["tile_tabs"].clone(), shown);
+        }
+        world.gesture(|app| app.update(|_, _| {}));
+    };
+    let link = |world: &mut World| {
+        let tabs = json!([
+            {"id": id, "url": MAIL, "pinned": true},
+            {"id": "minted", "url": OTHER},
+        ]);
+        stores(world, tabs, 1);
+        world.gesture(|app| app.update(|_, _| {}));
+    };
+
+    link(&mut world);
+    let opened = OPEN.with_borrow(|open| open[&page_id()].clone());
+    for shown in [0, 1] {
+        browser::hear(Heard::Tabs {
+            page: page_id(),
+            tabs: opened.tabs.clone(),
+            shown,
+            agents: 1,
+        });
+    }
+    world.gesture(|app| app.update(|_, _| {}));
+    echo_in_one_frame(&mut world);
+
+    world.gesture(|app| app.click(Target::key(format!("{}.0", strip_key()))));
+    engine_tells(&mut world);
+    echo_in_one_frame(&mut world);
+    engine.take();
+
+    link(&mut world);
+    assert_eq!(tab_asks(engine.take()), [Asked::SelectTab(1)]);
+}
+
+#[test]
+fn opening_the_pinned_tabs_own_address_opens_another_tab_and_a_reload_then_acts_there() {
+    let (mut world, engine) = start_pinned();
+    engine.take();
+    ask(&mut world, "open", "navigate", json!({"url": MAIL}));
+    assert_eq!(
+        tab_asks(engine.take()),
+        [Asked::OpenTab(MAIL.into()), Asked::SelectTab(1)]
+    );
+    engine_tells(&mut world);
+    ask(&mut world, "reload", "reload", json!({}));
+    assert!(engine.take().contains(&Asked::Reload));
+
+    world.gesture(|app| app.click(Target::key(format!("{}.0", strip_key()))));
+    engine_tells(&mut world);
+    engine.take();
+    ask(&mut world, "again", "navigate", json!({"url": MAIL}));
+    ask(&mut world, "behind", "reload", json!({}));
+    assert_eq!(
+        tab_asks(engine.take()),
+        [Asked::SelectTab(1)],
+        "a page already there only shows"
+    );
+    assert!(result(&world, "behind").is_some_and(|r| r["success"] == true));
+}
+
+#[test]
+fn a_link_fills_an_empty_tab_before_it_adds_one() {
+    let (mut world, engine) = start_pinned();
+    press(&mut world, Action::BrowserNewTab);
+    engine_tells(&mut world);
+    engine.take();
+    ask(&mut world, "fills", "navigate", json!({"url": OTHER}));
+    assert_eq!(tab_asks(engine.take()), [Asked::Navigate(OTHER.into())]);
+    assert_eq!(open_tabs(), holds(&[&format!("*{MAIL}"), OTHER], 1));
+    engine_tells(&mut world);
+
+    with_open(&page_id(), |open| {
+        open.tabs[1].url.clear();
+        open.shown = 0;
+    });
+    engine_tells(&mut world);
+    engine.take();
+    page_says(
+        &mut world,
+        Heard::OpenLink {
+            tile: TileKey {
+                desktop: DESKTOP.into(),
+                tile: TILE.into(),
+            },
+            url: THIRD.into(),
+        },
+    );
+    assert_eq!(
+        tab_asks(engine.take()),
+        [Asked::SelectTab(1), Asked::Navigate(THIRD.into())]
+    );
+    engine_tells(&mut world);
+    assert_eq!(address(&world), THIRD);
+}
+
+#[test]
+fn a_stored_layout_that_shows_the_pinned_tab_never_navigates_another_one() {
+    let (mut world, engine) = start_pinned();
+    let id = OPEN.with_borrow(|open| open[&page_id()].tabs[0].id.clone());
+    ask(&mut world, "open", "navigate", json!({"url": OTHER}));
+    engine_tells(&mut world);
+    engine.take();
+    let tabs = [(id.as_str(), MAIL, true), ("minted", THIRD, false)];
+    daemon_opens(&mut world, 3, &tabs, 1);
+    assert_eq!(tab_asks(engine.take()), [Asked::Navigate(THIRD.into())]);
+    daemon_opens(&mut world, 4, &tabs, 0);
+    assert_eq!(tab_asks(engine.take()), []);
+    assert_eq!(open_tabs(), holds(&[&format!("*{MAIL}"), THIRD], 1));
+}
+
+#[test]
+fn an_agent_only_reads_a_pinned_page_and_acts_on_the_tab_its_open_went_to() {
+    let (mut world, engine) = start_pinned();
+    engine.take();
+    let acts = [
+        ("click", json!({"selector": "a"})),
+        ("reload", json!({})),
+        ("back", json!({})),
+        ("execute_script", json!({"script": "location = 'x'"})),
+        ("accept_alert", json!({})),
+        ("anything_new", json!({})),
+    ];
+    for (action, params) in &acts {
+        ask(&mut world, action, action, params.clone());
+        let why = result(&world, action).expect("an answer")["error"].clone();
+        assert!(
+            why.as_str().unwrap_or_default().contains("pinned"),
+            "{action}: {why}"
+        );
+    }
+    assert_eq!(engine.take(), []);
+    ask(&mut world, "reads", "snapshot", json!({}));
+    assert_eq!(engine.controls().len(), 1);
+    ask(
+        &mut world,
+        "waits",
+        "wait_for",
+        json!({"using": "css", "value": "h1", "timeout": 60_000}),
+    );
+    assert_eq!(result(&world, "waits"), None);
+
+    ask(&mut world, "open", "navigate", json!({"url": OTHER}));
+    assert_eq!(
+        result(&world, "waits"),
+        Some(failed("waits", "the browser tab changed while waiting"))
+    );
+    engine_tells(&mut world);
+    world.gesture(|app| app.click(Target::key(format!("{}.0", strip_key()))));
+    engine_tells(&mut world);
+    engine.take();
+    ask(&mut world, "clicks", "click", json!({"selector": "a"}));
+    assert_eq!(engine.controls().len(), 1, "it acts behind the pinned tab");
+    ask(&mut world, "reloads", "reload", json!({}));
+    assert_eq!(tab_asks(engine.take()), [Asked::ReloadBehind]);
+}
+
+#[test]
+fn the_person_moves_a_pinned_tab_by_typing_and_by_history() {
+    let (mut world, engine) = start_pinned();
+    engine.take();
+    press(&mut world, Action::SessionHistoryBack);
+    assert!(engine.take().contains(&Asked::Back));
+    press(&mut world, Action::BrowserOpenTile);
+    world.gesture(|app| app.type_text("other.example/"));
+    key(&mut world, Key::Enter, Mods::default());
+    assert_eq!(tab_asks(engine.take()), [Asked::Navigate(OTHER.into())]);
+    assert_eq!(open_tabs(), holds(&[&format!("*{OTHER}")], 0));
+}
+
+#[test]
+fn close_says_a_pinned_tab_is_pinned_docked_and_popped_out() {
+    let (mut world, engine) = start_pinned();
+    engine.take();
+    press(&mut world, Action::SessionClose);
+    assert_eq!(tab_asks(engine.take()), []);
+    assert!(notice(&world).is_some_and(|said| said.contains("pinned")));
+    assert!(world.daemon.sent_of("desktop_remove_leaf").is_empty());
+
+    let (mut world, engine, window) = start_popped_out(MAIL);
+    page_says(&mut world, Heard::Focused { page: page_id() });
+    world.tile_gesture(&window, |app| app.key(chord_of(Action::BrowserTogglePin)));
+    assert!(engine.take().contains(&Asked::PinTab(0, true)));
+    engine_tells(&mut world);
+    world.tile_gesture(&window, |app| app.key(chord_of(Action::SessionClose)));
+    assert_eq!(tab_asks(engine.take()), []);
+    let screen = world.tile_screen(&window).to_string();
+    assert!(screen.contains("tab is pinned"), "{screen}");
+    assert!(world.daemon.sent_of("desktop_remove_leaf").is_empty());
 }
 
 #[test]

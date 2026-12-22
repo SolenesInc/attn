@@ -221,7 +221,7 @@ func browserTabsOf(tabs []protocol.BrowserTab, shown *int) ([]layouttree.Tab, in
 		if err != nil {
 			return nil, 0, profiles.Errorf(profiles.CodeInvalid, "tab %d: %v", i, err)
 		}
-		parsed = append(parsed, layouttree.Tab{ID: id, URL: url, Title: cutRunes(strings.TrimSpace(protocol.Deref(tab.Title)), browserTabTitleRunes)})
+		parsed = append(parsed, layouttree.Tab{ID: id, URL: url, Title: cutRunes(strings.TrimSpace(protocol.Deref(tab.Title)), browserTabTitleRunes), Pinned: protocol.Deref(tab.Pinned)})
 	}
 	return parsed, at, nil
 }

@@ -1003,6 +1003,7 @@ fn close(state: &mut State, tx: &mut Tx) {
                     desktop: desktop_id.clone(),
                     tile: leaf_id.clone(),
                 },
+                tx,
             ) => {}
         LeafKind::Tile { .. } => remove_tile(state, desktop_id, leaf_id, tx),
         LeafKind::Pane => {

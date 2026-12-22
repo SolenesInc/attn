@@ -223,6 +223,54 @@ func awaitBrowserNavigation(host *testworld.Peer, desktopID, url string) {
 	})
 }
 
+func TestAnOpenLeavesAPinnedTabAndReusesTheOneTabItOpensBesideIt(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	shop, desktopID, _ := w.RequestSpawn(app, shellHarness, w.Path("shop"))
+	focusAgent(t, w, app, string(shop.ID))
+	open := func(url string) {
+		t.Helper()
+		if err := cli.OpenBrowser(url, ""); err != nil {
+			t.Fatalf("attn browser open %s: %v", url, err)
+		}
+	}
+	stored := func() layoutNode {
+		t.Helper()
+		return desktopTree(t, desktopOfDelegate(t, w, desktopID)).tiles()[browserTile]
+	}
+	open("https://mail.example/")
+	pinned := protocol.BrowserTab{ID: "tab-mail", URL: "https://mail.example/", Pinned: protocol.Ptr(true)}
+	if updated := updateBrowserTabs(app, desktopID, []protocol.BrowserTab{pinned}, nil); !updated.Success {
+		t.Fatalf("storing one pinned tab: %s", protocol.Deref(updated.Error))
+	}
+
+	w.restart()
+	app, cli = w.App(), w.Client()
+	if got := stored(); !reflect.DeepEqual(got.Tabs, []protocol.BrowserTab{pinned}) || got.TileParams != pinned.URL {
+		t.Fatalf("after a restart the tile holds tabs %+v at %q, want its one pinned tab", got.Tabs, got.TileParams)
+	}
+	if docked := dockOnDesktop(app, desktopOfDelegate(t, w, desktopID), protocol.DesktopDockTileMessage{TileID: browserTile, TileKind: "browser", Edge: protocol.LayoutDockEdgeLeft}); !docked.Success {
+		t.Fatalf("docking the browser tile again: %s", protocol.Deref(docked.Error))
+	}
+	if got := stored(); !reflect.DeepEqual(got.Tabs, []protocol.BrowserTab{pinned}) {
+		t.Errorf("docking the tile again left tabs %+v, want its one pinned tab", got.Tabs)
+	}
+
+	open("https://one.example/")
+	first := stored()
+	if len(first.Tabs) != 2 || !reflect.DeepEqual(first.Tabs[0], pinned) || first.Tabs[1].URL != "https://one.example/" || first.Tabs[1].Pinned != nil || first.TabShown != 1 {
+		t.Fatalf("opening a page over a pinned tab left tabs %+v showing %d, want the page shown in a second tab", first.Tabs, first.TabShown)
+	}
+	if updated := updateBrowserTabs(app, desktopID, first.Tabs, protocol.Ptr(0)); !updated.Success {
+		t.Fatalf("showing the pinned tab again: %s", protocol.Deref(updated.Error))
+	}
+	open("https://two.example/")
+	second := stored()
+	if len(second.Tabs) != 2 || !reflect.DeepEqual(second.Tabs[0], pinned) || second.Tabs[1].ID != first.Tabs[1].ID || second.Tabs[1].URL != "https://two.example/" || second.TabShown != 1 {
+		t.Errorf("the next page left tabs %+v showing %d, want it shown in the same second tab", second.Tabs, second.TabShown)
+	}
+}
+
 func TestABrowserTilesTabsSurviveARestartAndItsAddressIsTheShownTabs(t *testing.T) {
 	t.Setenv("ATTN_BROWSER_HOST_TOKEN", browserHostToken)
 	w := newWorld(t)

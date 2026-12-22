@@ -1449,12 +1449,13 @@ fn tab_row(key: String, tab: &TabRow, in_current: bool, t: &Tokens) -> El {
         (true, true) => t.text_primary,
         (true, false) => t.text_secondary,
     };
-    let mark = if tab.shown {
-        attn_ui::glyph::CIRCLE
-    } else {
-        attn_ui::glyph::CIRCLE_OPEN
+    let mark: attn_ui::Glyph = match (tab.pinned, tab.shown) {
+        (true, _) => (&attn_ui::icon::PIN).into(),
+        (false, true) => attn_ui::glyph::CIRCLE.into(),
+        (false, false) => attn_ui::glyph::CIRCLE_OPEN.into(),
     };
-    let row = ListRow::new(key, format!("Show tab {}", tab.title))
+    let what = if tab.pinned { "pinned tab" } else { "tab" };
+    let row = ListRow::new(key, format!("Show {what} {}", tab.title))
         .on(surface)
         .opaque()
         .lead(system::glyph(mark, IconSize::Small, t.text_tertiary))

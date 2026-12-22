@@ -35,6 +35,7 @@ const pages = {
   leaving: '<title>leaving</title><a id="go" href="/other">Go</a><script>addEventListener("beforeunload", (event) => event.preventDefault())</script>',
   page: '<title>page</title><h1 id="page">page</h1><input id="field" aria-label="Field" autofocus><input id="when" type="date"><button id="go" onclick="document.querySelector(\'h1\').textContent=\'Clicked \'+document.querySelector(\'input\').value">Go</button><button id="ask" onclick="document.querySelector(\'h1\').textContent=\'Asked \'+prompt(\'Your name?\',\'Ada\')">Ask</button><a id="next" href="/other">Other</a><script>document.cookie="drive=1; path=/"</script>',
   other: '<title>other</title><h1 id="other">Other heading</h1><input id="kept" autofocus oninput="if (this.value === \'kept\') document.querySelector(\'h1\').textContent=\'Typed kept\'">',
+  chat: '<title>chat</title><h1 id="chat"></h1><script>document.querySelector("h1").textContent = "Chat " + location.hash</script>',
   popped: '<title>popped</title><h1 id="popped">popped</h1>',
   unpainted: '<title>unpainted</title><link rel="stylesheet" href="/held.css"><h1 id="unpainted">unpainted</h1>',
   'popup-frame': '<script>const click = () => { const a = document.createElement("a"); a.href = "/popped"; a.target = "_blank"; a.click() }; click(); parent.postMessage("tried", "*"); addEventListener("message", (event) => { if (event.data === "link") click(); else window.open("/popped"); parent.postMessage(event.data, "*") })</script>',
@@ -258,6 +259,50 @@ try {
     await driver.pressKey(process.platform === 'darwin' ? 'mod+w' : 'mod+shift+w');
     await observer.waitFor(() => tabs().length === 0 && stored().tile_params === at('page'), 'one tab is left');
     await waitFor('#page');
+  });
+
+  await runner.step('a_pinned_tab_keeps_its_page_and_one_other_tab_takes_what_opens', async () => {
+    const strip = (index, part = '') => ({ key: `tile.${TILE}.tabs.${desktop.id}.${index}${part}` });
+    const stored = () => leafOf(observer.desktop(desktop.id), TILE);
+    const holds = (urls, shown, message) => observer.waitFor(() => JSON.stringify(tabs().map((tab) => [tab.url, tab.pinned === true])) === JSON.stringify(urls) && (stored().tab_shown ?? 0) === shown, message);
+    const pinned = [at('page'), true];
+    await browser('type', '--selector', '#field', '--text', 'draft');
+    await driver.click({ key: `tile.${TILE}.pin-tab` });
+    await holds([pinned], 0, 'the only tab is stored pinned');
+
+    await browser('open', at('other'));
+    await waitText('Other heading');
+    await holds([pinned, [at('other'), false]], 1, 'the page opens in a second tab');
+    await driver.click(strip(0));
+    await holds([pinned, [at('other'), false]], 0, 'the pinned tab shows again');
+    await browser('open', at('chat#one'));
+    await waitText('Chat #one');
+    await holds([pinned, [at('chat#one'), false]], 1, 'the next page takes the same second tab');
+
+    await driver.click(strip(0));
+    await holds([pinned, [at('chat#one'), false]], 0, 'the pinned tab shows before the hash moves');
+    await browser('open', at('chat#two'));
+    await browser('reload');
+    await waitText('Chat #two');
+    await holds([pinned, [at('chat#two'), false]], 1, 'a reload after the open acts on the opened page');
+
+    await driver.pressKey(process.platform === 'darwin' ? 'mod+w' : 'mod+shift+w');
+    await holds([pinned], 0, 'the close key closes the second tab');
+    const field = await browser('find', '--using', 'css', '--value', '#field');
+    const element = JSON.parse(field)['element-6066-11e4-a52e-4f735466cecf'];
+    const draft = await browser('command', 'get_element_property', '--params', JSON.stringify({ element, name: 'value' }));
+    runner.assert(draft.includes('draft'), 'the pinned page kept what was typed in it', draft);
+    const refused = await browser('click', '--selector', '#next').then(() => '', (error) => `${error.stderr ?? error}`);
+    runner.assert(refused.includes('the browser tab is pinned'), 'an agent cannot click in the pinned page', refused);
+    await driver.click({ key: `tile.${TILE}.page.${desktop.id}` });
+    await driver.pressKey(process.platform === 'darwin' ? 'mod+w' : 'mod+shift+w');
+    await driver.waitFor({ key: 'notice.text' });
+    const { notice } = await driver.state('window');
+    runner.assert(notice?.includes('pinned') && tabs().length === 1, 'the close key leaves the pinned tab and says why', { notice, tabs: tabs() });
+
+    await driver.click(strip(0, '.pin'));
+    await observer.waitFor(() => tabs().length === 0 && stored().tile_params === at('page'), 'unpinning leaves one plain tab');
+    await driver.waitFor(strip(0), { gone: true });
   });
 
   if (chromium) {

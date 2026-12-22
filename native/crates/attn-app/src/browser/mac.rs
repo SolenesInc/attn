@@ -155,6 +155,7 @@ struct TabView {
     acting_id: u64,
     url: String,
     title: String,
+    pinned: bool,
     web: Option<Retained<PageView>>,
 }
 
@@ -179,7 +180,7 @@ impl TabViews {
         self.tabs.get(self.shown)
     }
 
-    /// The tab agents' verbs run on: the shown one, or the web tab behind an empty one.
+    /// The tab agents' verbs run on ([`super::follow_shown_tab`]).
     fn agents(&self, page: &PageId) -> usize {
         let acting = super::host::agents_tab(page);
         (self.tabs.iter().position(|tab| tab.acting_id == acting)).unwrap_or(self.shown)
@@ -199,15 +200,19 @@ impl TabViews {
         id
     }
 
-    fn told(&self) -> (Vec<super::Tab>, usize) {
-        let tabs = (self.tabs.iter())
+    fn told(&self) -> Vec<super::Tab> {
+        (self.tabs.iter())
             .map(|tab| super::Tab {
                 id: tab.id.clone(),
                 title: tab.title.clone(),
                 url: tab.live_url(),
+                pinned: tab.pinned,
             })
-            .collect();
-        (tabs, self.shown)
+            .collect()
+    }
+
+    fn lists_tabs(&self) -> bool {
+        self.tabs.len() > 1 || self.tabs.iter().any(|tab| tab.pinned)
     }
 }
 
@@ -216,11 +221,15 @@ fn web_address(web: &WKWebView) -> Option<String> {
 }
 
 fn tell_tabs(page: &PageId, tabs: &TabViews) {
-    let (told, shown) = tabs.told();
-    let acting: Vec<_> = (tabs.tabs.iter().zip(&told))
-        .map(|(tab, told)| (tab.acting_id, told.url.as_str()))
+    let (told, shown) = (tabs.told(), tabs.shown);
+    let followed: Vec<_> = (tabs.tabs.iter().zip(&told))
+        .map(|(tab, told)| super::Followed {
+            id: tab.acting_id,
+            empty: told.is_empty(),
+            pinned: told.pinned,
+        })
         .collect();
-    let agents = super::follow_shown_tab(page, &acting, shown);
+    let agents = super::follow_shown_tab(page, &followed, shown);
     tell(Heard::Tabs {
         page: page.clone(),
         tabs: told,
@@ -353,7 +362,7 @@ impl WebKitHost {
     }
 
     fn loaded(&self, shown: &Shown, index: usize) -> Option<Retained<PageView>> {
-        let (acting_id, url, frame) = {
+        let (acting_id, url, pinned, frame) = {
             let tabs = shown.tabs.borrow();
             let tab = tabs.tabs.get(index)?;
             if let Some(web) = &tab.web {
@@ -365,6 +374,7 @@ impl WebKitHost {
             (
                 tab.acting_id,
                 tab.url.clone(),
+                tab.pinned,
                 tabs.shown().map(|web| web.frame()),
             )
         };
@@ -380,6 +390,7 @@ impl WebKitHost {
             web.setFrame(frame);
         }
         web.setHidden(true);
+        web.ivars().pinned.set(pinned);
         shown.tabs.borrow_mut().tabs[index].web = Some(web.clone());
         load(&web, &url);
         Some(web)
@@ -400,6 +411,7 @@ impl WebKitHost {
             PageTab {
                 page: dialogs.ivars().clone(),
                 tab,
+                pinned: Cell::new(false),
                 commenting: Cell::new(false),
                 painted_hidden: Cell::new(false),
                 committing: RefCell::new(None),
@@ -523,6 +535,7 @@ impl BrowserHost for WebKitHost {
                 acting_id: i as u64,
                 url: tab.url.clone(),
                 title: tab.title.clone(),
+                pinned: tab.pinned,
                 web: None,
             })
             .collect();
@@ -541,10 +554,11 @@ impl BrowserHost for WebKitHost {
             &dialogs,
             artifact,
         );
+        web.ivars().pinned.set(tabs[shown].pinned);
         views.borrow_mut().tabs[shown].web = Some(web.clone());
         super::set_shown_tab(page, shown_acting_id);
         self.content.addSubview(&clip);
-        if tabs.len() > 1 {
+        if views.borrow().lists_tabs() {
             tell_tabs(page, &views.borrow());
         }
         self.pages.insert(
@@ -576,6 +590,7 @@ impl BrowserHost for WebKitHost {
                 acting_id,
                 url: tab.url,
                 title: tab.title,
+                pinned: tab.pinned,
                 web: None,
             });
             tabs.tabs.len() - 1
@@ -584,10 +599,31 @@ impl BrowserHost for WebKitHost {
         tell_tabs(page, &shown.tabs.borrow());
     }
 
-    fn tab_count(&self, page: &PageId) -> usize {
-        self.pages
-            .get(page)
-            .map_or(0, |shown| shown.tabs.borrow().tabs.len())
+    fn tabs(&self, page: &PageId) -> Option<super::OpenTabs> {
+        let tabs = self.pages.get(page)?.tabs.borrow();
+        Some(super::OpenTabs {
+            tabs: tabs.told(),
+            shown: tabs.shown,
+            agents: tabs.agents(page),
+        })
+    }
+
+    fn pin_tab(&mut self, page: &PageId, index: usize, pinned: bool) {
+        let Some(shown) = self.pages.get(page) else {
+            return;
+        };
+        {
+            let views = &mut *shown.tabs.borrow_mut();
+            let Some(tab) = views.tabs.get_mut(index) else {
+                return;
+            };
+            tab.pinned = pinned;
+            if let Some(web) = &tab.web {
+                web.ivars().pinned.set(pinned);
+            }
+            super::move_behind_pinned(&mut views.tabs, &mut views.shown, index, |tab| tab.pinned);
+        }
+        tell_tabs(page, &shown.tabs.borrow());
     }
 
     fn select_tab(&mut self, page: &PageId, index: usize) {
@@ -1380,6 +1416,7 @@ struct Committing {
 struct PageTab {
     page: PageId,
     tab: u64,
+    pinned: Cell<bool>,
     commenting: Cell<bool>,
     painted_hidden: Cell<bool>,
     committing: RefCell<Option<Committing>>,
@@ -1605,7 +1642,7 @@ define_class!(
                     tell_location(page, tab);
                 }
             }
-            if tabs.tabs.len() > 1 || moved {
+            if tabs.lists_tabs() || moved {
                 tell_tabs(page, &tabs);
             }
         }
@@ -1688,6 +1725,16 @@ define_class!(
             match self.ivars() {
                 PageId::Tile(tile) if !from_page && !artifact::is_artifact_view(webview) => {
                     tell(Heard::FrameWindow {
+                        tile: tile.clone(),
+                        url,
+                    });
+                }
+                PageId::Tile(tile)
+                    if webview
+                        .downcast_ref::<PageView>()
+                        .is_some_and(|view| view.ivars().pinned.get()) =>
+                {
+                    tell(Heard::OpenLink {
                         tile: tile.clone(),
                         url,
                     });

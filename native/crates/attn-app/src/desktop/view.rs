@@ -325,6 +325,7 @@ fn review_tabs(
                 format!("review.tab.{id}"),
                 name,
                 id == shown,
+                None,
                 t,
                 move |state: &mut State, tx: &mut Tx| {
                     super::actions::focus_leaf(state, &desktop, &leaf, tx)
@@ -553,6 +554,7 @@ struct HeaderKeys {
     keep: Option<String>,
     pop_out: Option<String>,
     new_tab: Option<String>,
+    pin: Option<String>,
     devtools: Option<String>,
     focus: Option<String>,
     send_annotations: Option<String>,
@@ -569,6 +571,7 @@ fn header_keys(state: &State) -> HeaderKeys {
         keep: key_of(&crate::action::Action::SessionCancelCountdown),
         pop_out: key_of(&crate::action::Action::TilePopOut),
         new_tab: key_of(&crate::action::Action::BrowserNewTab),
+        pin: key_of(&crate::action::Action::BrowserTogglePin),
         devtools: key_of(&crate::action::Action::BrowserDevTools),
         send_marks: key_of(&crate::action::Action::MarkdownSendAnnotations),
         focus: key_of(&crate::action::Action::TerminalToggleMaximize),
@@ -1704,6 +1707,10 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
                 (crate::browser::hosts_pages()
                     && matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND))
                 .then(|| new_tab_button(&key, browser_page(cx.desktop, leaf), cx)),
+                (matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND))
+                    .then(|| browser_page(cx.desktop, leaf))
+                    .filter(|page| crate::browser::shows_one_page(cx.state, page))
+                    .map(|page| pin_tab_button(&key, page, cx)),
                 matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND)
                     .then(|| reload_button(&key, browser_page(cx.desktop, leaf), cx.t)),
                 matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND)
@@ -2065,6 +2072,17 @@ fn new_tab_button(key: &str, page: attn_client::TileKey, cx: &TileCx) -> El {
         Place::Tile,
         cx.t,
         move |state, tx| crate::browser::new_tab(state, &page, tx),
+    )
+}
+
+fn pin_tab_button(key: &str, page: attn_client::TileKey, cx: &TileCx) -> El {
+    header_button(
+        format!("{key}.pin-tab"),
+        with_key(crate::browser::pin_label(false), cx.keys.pin.as_ref()),
+        &attn_ui::icon::PIN,
+        Place::Tile,
+        cx.t,
+        move |state, tx| crate::browser::toggle_pin(state, &page, None, tx),
     )
 }
 

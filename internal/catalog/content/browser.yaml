@@ -27,6 +27,8 @@ groups:
           Use `browser_snapshot` for state and locators. Use screenshots when visual layout matters. Do not request both by default.
 
           When the window has no room, the tile opens off screen and the user's screen stays as it is. The commands keep working there. If a screenshot reports that the tile is off screen, use `browser_snapshot`, or ask the user to click the tile's entry on the shelf in the title bar.
+
+          The user can pin a tab to keep its page. While another tab is unpinned, commands act on it instead, also when the pinned one is on screen.
         commands: [browser open, browser snapshot, browser find, browser wait, browser click, browser type, browser press, browser scroll, browser back, browser forward, browser reload, browser cookies, browser screenshot, browser pdf]
       - title: Lower-level actions
         text: |
@@ -50,7 +52,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Opens the browser tile on your session's desktop at `url`, or navigates the tile that is open there. Only http and https URLs open.
+      Opens the browser tile on your session's desktop at `url`, or navigates the tile that is open there. When the user pinned the tab it shows, the page opens in another tab. Only http and https URLs open.
     args:
       - {name: url, type: url, required: true, cli: pos, doc: "the page to open"}
       - {name: tile, type: name, cli: "--tile", setting: tile_calls_enabled, placeholder: "<tile>", doc: "a browser tile, as tile_ls names it; the one on your session's desktop by default"}

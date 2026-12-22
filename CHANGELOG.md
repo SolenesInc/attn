@@ -9,6 +9,11 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 ## [2026-12-22]
 
 ### Added
+- **Pin a browser tab.** Press the pin in the browser tile, or Option+Shift+Cmd+P
+  (Ctrl+Alt+Shift+P on Linux), to keep a page such as your mail. A link from a
+  session, a document or an agent then opens in another tab, and the next one
+  reuses that tab. Only you change a pinned tab's address, Cmd+W leaves it open,
+  and it is back after a restart.
 - **Dismiss an ask that asks you nothing.** An ask with no questions now shows
   Dismiss in place of Send, on the computer and the phone. Press it, or
   Cmd+Enter (Ctrl+Enter on Linux), to close the ask without writing anything:

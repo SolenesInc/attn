@@ -49,6 +49,7 @@ pub struct StoredTab {
     pub id: String,
     pub url: String,
     pub title: String,
+    pub pinned: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -526,6 +527,7 @@ fn parse_tabs(v: &Value) -> Option<(Vec<StoredTab>, usize)> {
                 id: s("id").filter(|id| !id.is_empty())?.to_owned(),
                 url: s("url").filter(|url| !url.is_empty())?.to_owned(),
                 title: s("title").unwrap_or_default().to_owned(),
+                pinned: tab.get("pinned").and_then(Value::as_bool).unwrap_or(false),
             })
         })
         .collect::<Option<Vec<_>>>()?;

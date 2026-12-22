@@ -14,6 +14,8 @@ Use `attn browser snapshot` for state and locators. Use screenshots when visual 
 
 When the window has no room, the tile opens off screen and the user's screen stays as it is. The commands keep working there. If a screenshot reports that the tile is off screen, use `attn browser snapshot`, or ask the user to click the tile's entry on the shelf in the title bar.
 
+The user can pin a tab to keep its page. While another tab is unpinned, commands act on it instead, also when the pinned one is on screen.
+
 - `attn browser open <url> [--json]`: open or navigate the browser tile
 - `attn browser snapshot [--json]`: print a semantic page snapshot
 - `attn browser find --using <strategy> --value <text> [--name <text>] [--all] [--json]`: find an element and return its reference
