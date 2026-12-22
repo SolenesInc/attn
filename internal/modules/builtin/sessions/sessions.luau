@@ -1252,7 +1252,6 @@ end
 
 local function agents_toggle(working: number, snoozed: number, more_open: boolean)
 	local more = working + snoozed
-	local keys = keys_of("sidebar.agentList")
 	local words = if more == 0 then "No more agents" else plural(more, "more agent", "more agents")
 	local face = { caret(more_open), ui.text(if more == 0 then "NO MORE AGENTS" else more .. " MORE", { size = 12, weight = "semibold", mono = true, tracking = 1, color = "text-3", shrink = true, truncate = true }) }
 	local summary = {}
@@ -1262,10 +1261,9 @@ local function agents_toggle(working: number, snoozed: number, more_open: boolea
 		table.insert(face, ui.text(table.concat(summary, " · "), { key = "queue.agents-counts", size = 12, color = "text-3", shrink = true, truncate = true }))
 	end
 	table.insert(face, ui.box({ grow = 1 }))
-	add(face, mark(keys, "queue.agents-toggle.keys"))
 	return ui.row({
 		key = "queue.agents-toggle", h = 24, px = 4, gap = 6, align = "center", radius = 4, hover = "hover",
-		role = "button", label = words, help = says("Show every agent in this profile", keys),
+		role = "button", label = words, help = "Show every agent in this profile",
 		onPress = function()
 			toggle("agents")
 			if more_open then

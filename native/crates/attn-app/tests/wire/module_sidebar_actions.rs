@@ -2,6 +2,7 @@
 //! sidebar and once on the Sessions module's screen that replaces it: the same request leaves the
 //! app, or the same change shows, and what the home answers reaches the screen only once it does.
 
+use attn_app::{Action, Keymap};
 use attn_protocol::{
     AutomationProvenance, CrewMember, InitialStateMessage, LaunchDesktopSetting,
     NotificationsUpdatedMessage, PhonePairing, PhonesUpdatedMessage, Session,
@@ -18,7 +19,7 @@ use serde_json::{Value, json};
 use super::module_kept_data::every_module;
 use super::modules::the_sessions_module;
 use super::queue::{ago, crew, daemon_shows, one_desktop, plain, queue, slotted, snoozed, turn};
-use super::sidebar::{desktop, pane, session, state};
+use super::sidebar::{chord, desktop, pane, session, state};
 
 const MODULE_SCREEN: &str = "sessions/sessions";
 const REFUSED: &str = "the home refused it";
@@ -1187,5 +1188,40 @@ fn removing_the_last_agent_of_a_chosen_role_shows_the_remaining_agents_instead_o
     assert!(
         settled.runtime_is_at_rest(),
         "an idle Sessions sidebar with no active timers is at rest"
+    );
+}
+
+#[test]
+fn the_agent_list_shortcut_opens_the_agents_palette_when_a_module_draws_the_sidebar() {
+    let mut world = started(the_queue(), MODULE_SCREEN);
+    let keymap = Keymap::from_setting(None, attn_testkit::platform());
+    let shortcut = keymap
+        .binding(&Action::SidebarAgentList)
+        .map(|binding| keymap.label(binding))
+        .expect("sidebar.agentList has a default shortcut");
+    assert!(
+        !texts(&world, "queue.agents-toggle")
+            .iter()
+            .any(|text| text.contains(&shortcut)),
+        "the Sessions sidebar's inline toggle does not advertise {shortcut}"
+    );
+
+    world.gesture(|app| app.key(chord(Action::SidebarAgentList)));
+    assert!(
+        has(&world, "palette.row.agent:w1"),
+        "with a module sidebar shown, the agent-list shortcut opens the Agents palette"
+    );
+    world.gesture(|app| app.key(plain(Key::Escape)));
+    assert!(!has(&world, "palette.field"));
+
+    sidebar_screen(&mut world, "");
+    assert!(
+        !has(&world, "queue.filter"),
+        "pressing the shortcut on a module sidebar did not silently toggle attn's own agent list"
+    );
+    world.gesture(|app| app.key(chord(Action::SidebarAgentList)));
+    assert!(
+        has(&world, "queue.filter"),
+        "on attn's own sidebar, the agent-list shortcut toggles the inline list"
     );
 }

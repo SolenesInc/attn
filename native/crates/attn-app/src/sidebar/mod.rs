@@ -109,7 +109,8 @@ pub(crate) fn dispatch(state: &mut State, action: &crate::Action, tx: &mut Tx) -
         Action::SidebarAgentList
             if queue
                 && !state.window.sidebar_hidden
-                && !crate::desktop::shows_an_agent_alone(state) =>
+                && !crate::desktop::shows_an_agent_alone(state)
+                && !crate::module::draws_sidebar(state) =>
         {
             actions::toggle_agent_list(state, tx)
         }
