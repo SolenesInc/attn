@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "c33033cd3d4c3e539c5f026c9c0585e33fe61400",
+  "head": "c2f53ac8e6abdee79570442fe38d027540a6adf8",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 905.044,
+    "ranOn": "f6fd2f8dc4e4ac3415c957800a43926a398cb8dc"
+  },
+  "acknowledgedFlake": {
+    "test": "make check-native (unused links in main.rs)",
+    "owner": "2463d012ba"
+  },
+  "fixesBugs": [
+    "15fc6e9",
+    "d2e7163",
+    "32a75fe"
+  ],
+  "recordings": []
+}
