@@ -13,7 +13,8 @@ import {
 import type { SeedMentionIndex } from 'attn-phone-core/asks/seedMentions'
 import type { Code as CodeNode, Nodes, RootContent, Table } from 'mdast'
 import { AppMessage, type DiagramState } from './model'
-import { monospace, type H, type Palette } from './ui'
+import { monospace } from './monospace'
+import type { H, Palette } from './ui'
 import { diagramPage, webView } from './WebView'
 
 export type Place = { readonly machine: string; readonly path: string }

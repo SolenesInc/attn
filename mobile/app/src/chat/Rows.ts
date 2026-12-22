@@ -20,7 +20,8 @@ import {
 } from 'attn-phone-core/chat/words'
 import { ParsedMarkdown, plainContext, type MarkdownContext, type MarkdownLook } from '../Markdown'
 import { AppMessage, type HeldRule } from '../model'
-import { monospace, type ChatPalette, type H } from '../ui'
+import { monospace } from '../monospace'
+import type { ChatPalette, H } from '../ui'
 import { Elapsed } from './Clocks'
 import { Icon, Spinner, StateMark, turning, type ChatIcon } from './Marks'
 
@@ -100,6 +101,8 @@ const Time = (h: H, palette: ChatPalette, at: number | undefined) =>
     : h.text.style({ fontSize: 13, color: palette.muted, ...numbers }).children(clockTime(at))
 
 const foldedMessage = 176
+const messageLine = 23
+const foldedText = messageLine * (Math.floor(foldedMessage / messageLine) + 2)
 const fadeHeight = 28
 const fadeStrips = 14
 
@@ -145,7 +148,13 @@ const Message = (h: H, shown: Shown, row: ChatUserRow) => {
           .children(
             h.text
               .prop('selectable', true)
-              .style({ fontSize: 16, lineHeight: 23, color: palette.text, flexShrink: 0 })
+              .style({
+                fontSize: 16,
+                lineHeight: messageLine,
+                color: palette.text,
+                flexShrink: 0,
+                ...(long && !full ? { height: foldedText } : {}),
+              })
               .on('layout', ({ layout }) =>
                 !long && layout.height >= longMessage
                   ? AppMessage.MeasuredLongMessage({ rowId: row.id })
