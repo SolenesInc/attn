@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Package init allocations past 4500 (chatdef package-level strings)",
+  "at": "2026-12-22T03:03:48.330Z",
+  "fixesBug": "02db66567d35ce42f403e92784073cb739475db6"
+}
