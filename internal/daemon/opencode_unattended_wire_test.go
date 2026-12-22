@@ -122,9 +122,10 @@ func TestAYoloOpenCodeSessionRunsWithoutAskingWhileAnInteractiveOneOnTheSameServ
 	mark = len(app.Log())
 	typeInto(app, unattendedTerminal, "prompt ask npm test\r")
 	app.AwaitTerminalScreen(unattendedTerminal, "opencode said: once: npm test")
-	testworld.AwaitSessionSince(app, mark, unattended, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	if got := queriedSession(t, w.Client(), unattended); got.State != protocol.SessionStateIdle {
-		t.Errorf("after yolo auto-approved turn ended, session state = %s, want idle", got.State)
+	working := testworld.AwaitSessionSince(app, mark, unattended, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	ended := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
+	if ended.State != protocol.SessionStateIdle {
+		t.Errorf("after yolo auto-approved turn ended, session state = %s, want idle", ended.State)
 	}
 }
 
