@@ -538,7 +538,7 @@ func (h *handler) request(s *step, m acpconn.Message, at int64) error {
 	if err != nil {
 		return err
 	}
-	if slices.Contains(h.harness.def.ApprovedTools, asked.ToolCall.Name) {
+	if slices.Contains(h.harness.def.ApprovedTools(), asked.ToolCall.Name) {
 		port{h, s}.Answer(request, approval.AllowOnce{})
 		return s.failed
 	}

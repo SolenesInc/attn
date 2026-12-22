@@ -28,7 +28,7 @@ type Definition struct {
 	HTTPTools         bool
 	AttnServerInEnv   bool
 	MapAtLaunch       bool
-	ApprovedTools     []string
+	ApprovedPrefix    string
 	MarksBackground   bool
 	InstructionsMeta  []string
 	StartupMeta       []string
@@ -83,7 +83,7 @@ var ClaudeCode = Definition{
 	Harness:         claude.Harness(),
 	Executable:      harness.Executable{Default: "claude", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE"},
 	HTTPTools:       true,
-	ApprovedTools:   approvedTools("mcp__attn__"),
+	ApprovedPrefix:  "mcp__attn__",
 	MarksBackground: true,
 	Models:          true,
 	Efforts:         EffortsInDiscovery,
@@ -129,6 +129,13 @@ func CompactThreshold(id string, window int64, settingOf func(*setting.Setting) 
 
 func codexBackgroundCompaction(settingOf func(*setting.Setting) string) bool {
 	return settingOf != nil && setting.ParseBool(settingOf(setting.CodexChatBackgroundCompactionEnabled))
+}
+
+func (def Definition) ApprovedTools() []string {
+	if def.ApprovedPrefix == "" {
+		return nil
+	}
+	return approvedTools(def.ApprovedPrefix)
 }
 
 func approvedTools(prefix string) []string {
@@ -200,7 +207,7 @@ var Agy = Definition{
 	Download:         &antigravityCLI,
 	Args:             []string{"acp"},
 	HTTPTools:        true,
-	ApprovedTools:    approvedTools("mcp_attn_"),
+	ApprovedPrefix:   "mcp_attn_",
 	InstructionsMeta: []string{"antigravity", "systemPrompt", "append"},
 	Models:           true,
 	Efforts:          EffortsBySwitching,
@@ -214,7 +221,9 @@ var Agy = Definition{
 
 // openCodeAsks lets an OpenCode agent edit files alone and makes it ask before its other calls. The .env patterns are
 // OpenCode's defaults, which an agent's own rules replace. OpenCode takes the last rule that matches a call.
-var openCodeAsks = `"*":"ask","read":{"*":"allow","*.env":"ask","*.env.*":"ask","*.env.example":"allow"},"edit":"allow","list":"allow","glob":"allow","grep":"allow","skill":"allow","todowrite":"allow","todoread":"allow"` + openCodeAllows(approvedTools("attn_"))
+func openCodeAsks() string {
+	return `"*":"ask","read":{"*":"allow","*.env":"ask","*.env.*":"ask","*.env.example":"allow"},"edit":"allow","list":"allow","glob":"allow","grep":"allow","skill":"allow","todowrite":"allow","todoread":"allow"` + openCodeAllows(approvedTools("attn_"))
+}
 
 func openCodeAllows(tools []string) string {
 	var rules strings.Builder
@@ -226,7 +235,10 @@ func openCodeAllows(tools []string) string {
 
 // openCodeAgents adds the agent of Accept edits, as OpenCode's own build agent asks about no command, and the one
 // subagent it may start, as OpenCode's own subagents ask about none either.
-var openCodeAgents = `{"agent":{"accept-edits":{"mode":"primary","description":"Edits files alone and asks before its other calls.","permission":{` + openCodeAsks + `,"subagent":{"*":"deny","accept-edits-helper":"allow"}}},"accept-edits-helper":{"mode":"subagent","description":"General-purpose agent for research and tasks of several steps.","permission":{` + openCodeAsks + `,"subagent":"deny"}}}}`
+func openCodeAgents() string {
+	asks := openCodeAsks()
+	return `{"agent":{"accept-edits":{"mode":"primary","description":"Edits files alone and asks before its other calls.","permission":{` + asks + `,"subagent":{"*":"deny","accept-edits-helper":"allow"}}},"accept-edits-helper":{"mode":"subagent","description":"General-purpose agent for research and tasks of several steps.","permission":{` + asks + `,"subagent":"deny"}}}}`
+}
 
 var OpenCode = Definition{
 	Protocol:          ACP,
@@ -240,7 +252,7 @@ var OpenCode = Definition{
 	Logout:            &Terminal{Args: []string{"auth", "logout"}},
 	SignInUnconfirmed: true,
 	Env: func(func(*setting.Setting) string, *harness.AgentTools) []string {
-		return []string{"OPENCODE_CONFIG_CONTENT=" + openCodeAgents}
+		return []string{"OPENCODE_CONFIG_CONTENT=" + openCodeAgents()}
 	},
 	Modes: map[protocol.ChatPermissionMode]string{
 		protocol.ChatPermissionModeAcceptEdits: "accept-edits",

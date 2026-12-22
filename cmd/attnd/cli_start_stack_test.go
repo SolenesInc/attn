@@ -13,7 +13,7 @@ import (
 )
 
 // Measured baseline on `attn version`: ~4,346 allocs on macOS arm64 (2026-12-08)
-// and ~4,256 allocs on Linux amd64 (2026-12-08); 4,500 leaves ~150 allocs headroom.
+// and ~4,249 allocs on Linux amd64 (2026-12-22); 4,500 leaves ~150 allocs headroom.
 const maxPackageInitAllocs = 4500
 
 var packageInitLine = regexp.MustCompile(`(?m)^init (\S+) @.* (\d+) allocs$`)

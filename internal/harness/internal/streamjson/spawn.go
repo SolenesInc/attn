@@ -101,7 +101,7 @@ func (m *mapper) options(s chat.Spawning, session string) (claudesdk.Options, mo
 		return claudesdk.Options{}, model{}, 0, err
 	}
 	if offered {
-		o.AllowedTools = claudesdk.Value(def.ApprovedTools)
+		o.AllowedTools = claudesdk.Value(def.ApprovedTools())
 	}
 	if len(mcpServers) > 0 {
 		o.McpServers = claudesdk.Value(mcpServers)
