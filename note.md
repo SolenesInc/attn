@@ -1,0 +1,1 @@
+Re-pairing a rebuilt or wiped SSH outpost now rekeys all stored host/machine references and live-doc caches to the replacement outpost's immutable `machine_id`, so open sessions reconcile cleanly on reconnect instead of stranding on the deleted ID (fixes `1a79069`).
