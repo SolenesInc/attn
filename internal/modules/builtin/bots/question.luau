@@ -12,7 +12,7 @@ return {
 			py = 10,
 			radius = 10,
 			fill = "elevated",
-			border = "border-subtle",
+			border = "border",
 		}, {
 			ui.ask({ key = "question.ask", ask = subject.ask }),
 		})

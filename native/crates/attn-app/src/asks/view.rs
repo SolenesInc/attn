@@ -1413,6 +1413,15 @@ enum Ways {
     Pills { taken: bool },
 }
 
+impl Ways {
+    fn prompt(self) -> Reading {
+        match self {
+            Ways::List => Reading::Heading,
+            Ways::Pills { .. } => Reading::Subheading,
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn question_section(
     index: usize,
@@ -1438,14 +1447,11 @@ fn question_section(
             )
         }))
         .child(marked(
-            read_as(
-                words(prompt, Type::Heading, t.text_primary),
-                Reading::Heading,
-            )
-            .selectable(true)
-            .wrap()
-            .grow(1.0)
-            .min_w(0.0),
+            read_as(words(prompt, Type::Heading, t.text_primary), ways.prompt())
+                .selectable(true)
+                .wrap()
+                .grow(1.0)
+                .min_w(0.0),
         ));
     let context = question
         .context
