@@ -39,6 +39,7 @@ type Model struct {
 	mu            sync.Mutex
 	prompts       []string
 	opening       []string
+	system        []string
 	offered       [][]string
 	requestTimes  []time.Time
 	compactCount  int
@@ -242,6 +243,15 @@ func (m *Model) AwaitToolsOfferedSince(t testing.TB, mark int, contains string) 
 	return m.offered[i]
 }
 
+// AwaitSystemPrompt returns the system prompt of the first request whose prompt contains contains.
+func (m *Model) AwaitSystemPrompt(t testing.TB, contains string) string {
+	t.Helper()
+	i := m.awaitPromptIndex(t, 0, contains)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.system[i]
+}
+
 func (m *Model) awaitPromptIndex(t testing.TB, mark int, contains string) int {
 	t.Helper()
 	guard := time.NewTimer(fakeagent.HangGuard)
@@ -263,11 +273,12 @@ func (m *Model) awaitPromptIndex(t testing.TB, mark int, contains string) int {
 	}
 }
 
-func (m *Model) record(prompt, opening string, offered []string) {
+func (m *Model) record(prompt, opening, system string, offered []string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.prompts = append(m.prompts, prompt)
 	m.opening = append(m.opening, opening)
+	m.system = append(m.system, system)
 	m.offered = append(m.offered, offered)
 	close(m.changed)
 	m.changed = make(chan struct{})
@@ -327,7 +338,7 @@ func (m *Model) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (m *Model) serve(w http.ResponseWriter, r *http.Request) (answeredBy string) {
 	switch {
 	case r.URL.Path == QuestionWaitingPath:
-		m.record(QuestionWaitingPath, "", nil)
+		m.record(QuestionWaitingPath, "", "", nil)
 		return "question_waiting"
 	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/v1/messages/count_tokens"):
 		w.Header().Set("Content-Type", "application/json")
@@ -403,7 +414,7 @@ func (m *Model) answer(w http.ResponseWriter, r *http.Request) (answeredBy strin
 	sideQuery := len(body.Tools) == 0 || evaluatesGoal
 	if prompt, asked := textSinceLastReply(body.Messages); asked && !sideQuery {
 		if rule := m.match(prompt); rule != nil {
-			m.record(prompt, ContentText(body.Messages[0].Content), toolNames(body.Tools))
+			m.record(prompt, ContentText(body.Messages[0].Content), ContentText(body.System), toolNames(body.Tools))
 			m.reply(w, r, rule, body.Model, body.Stream)
 			return "rule:" + strconv.Itoa(rule.index)
 		}
@@ -415,7 +426,7 @@ func (m *Model) answer(w http.ResponseWriter, r *http.Request) (answeredBy strin
 			step, m.bash = m.bash[0], m.bash[1:]
 		}
 		m.mu.Unlock()
-		m.record(prompt, ContentText(body.Messages[0].Content), toolNames(body.Tools))
+		m.record(prompt, ContentText(body.Messages[0].Content), ContentText(body.System), toolNames(body.Tools))
 		m.mu.Lock()
 		refused := m.refuses != "" && strings.Contains(prompt, m.refuses)
 		m.mu.Unlock()

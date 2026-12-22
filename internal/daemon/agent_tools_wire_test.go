@@ -504,6 +504,75 @@ func TestAClientWhoseLaunchCarriesTheMapGetsTheSameToolsWithoutASecondCopyOfIt(t
 	}
 }
 
+func TestAClaudeAndEachSubagentItStartsGetTheWholeMapOnce(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
+	served := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
+	mapFrom := func(c agentToolsCaller) string {
+		t.Helper()
+		client, err := c.connect(t)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return client.InitializeResult().Instructions
+	}
+	requireMapOnce := func(who, want, guidance, endpoint string, argv []string) {
+		t.Helper()
+		if n := strings.Count(guidance, want); want == "" || n != 1 {
+			t.Errorf("%s starts with the map %d times in %q, want once", who, n, guidance)
+		}
+		if again := mapFrom(agentToolsCaller{w: w, bearer: served.bearer, endpoint: endpoint}); again != "" {
+			t.Errorf("%s gets the map from attn's server too: %q", who, again)
+		}
+		settings, _ := flagValue(argv, "--settings")
+		for _, agentType := range []string{"general-purpose", "Explore", "Plan", "release-checker"} {
+			if got := strings.Join(fakeagent.ClaudeSubagentContext(t, settings, agentType), ""); got != want {
+				t.Errorf("a %s subagent of %s starts with %q, want the map %q", agentType, who, got, want)
+			}
+		}
+		if got := fakeagent.ClaudeSubagentContext(t, settings, "fork"); len(got) != 0 {
+			t.Errorf("a fork of %s, which has the map from its parent's prompt, gets %q too", who, got)
+		}
+	}
+
+	terminal := w.Launched(session)
+	requireMapOnce("a terminal", mapFrom(served), launchGuidance(t, w, terminal), launchedToolsCaller(t, w, terminal).endpoint, terminal.Argv)
+	if snapshot, _ := flagValue(terminal.Argv, "--system-prompt-snapshot"); snapshot != "off" {
+		t.Errorf("a terminal launched Claude with --system-prompt-snapshot %q, want off, or a resumed conversation keeps the instructions it started with", snapshot)
+	}
+
+	chat := claudeChatFake().idle(t, w, app)
+	chatEndpoint := func(task *fakeagent.HeadlessTask) string {
+		t.Helper()
+		var servers map[string]struct {
+			URL string `json:"url"`
+		}
+		if err := json.Unmarshal(task.MCPServers, &servers); err != nil {
+			t.Fatalf("the chat's MCP servers %s: %v", task.MCPServers, err)
+		}
+		return servers["attn"].URL
+	}
+	mark := sendToChat(t, app, chat, "words-1", "hello")
+	first := w.HeadlessTask()
+	before := mapFrom(served)
+	requireMapOnce("a chat", before, first.Instructions, chatEndpoint(first), first.Argv)
+	first.Answer("hi")
+	turnEnded(app, chat, mark)
+
+	setSetting(t, app, "bots_enabled", "true")
+	first.AwaitExited()
+	mark = sendToChat(t, app, chat, "words-2", "and now?")
+	second := w.HeadlessTask()
+	after := mapFrom(served)
+	if after == before {
+		t.Fatal("turning bots on left the map as it was")
+	}
+	requireMapOnce("a chat after bots were turned on", after, second.Instructions, chatEndpoint(second), second.Argv)
+	second.Answer("done")
+	turnEnded(app, chat, mark)
+}
+
 func TestTheServerOffersExactlyFiveToolsEachWholeInTheFirstRequest(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()

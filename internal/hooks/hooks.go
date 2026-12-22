@@ -3,6 +3,7 @@ package hooks
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/victorarias/attn/internal/prompts"
@@ -14,8 +15,9 @@ type HookEntry struct {
 }
 
 type Hook struct {
-	Type    string `json:"type"`
-	Command string `json:"command"`
+	Type    string   `json:"type"`
+	Command string   `json:"command"`
+	Args    []string `json:"args,omitempty"`
 }
 
 type SettingsConfig struct {
@@ -34,7 +36,7 @@ type Launch = prompts.Launch
 
 type LaunchBot = prompts.LaunchBot
 
-func Generate(sessionID, socketPath, wrapperPath string, env map[string]string, allow []string) string {
+func Generate(sessionID, socketPath, wrapperPath, launchMap string, env map[string]string, allow []string) string {
 	wrapper := strings.TrimSpace(wrapperPath)
 	if wrapper == "" {
 		wrapper = "attn"
@@ -136,6 +138,7 @@ func Generate(sessionID, socketPath, wrapperPath string, env map[string]string, 
 		},
 	}
 
+	maps.Copy(config.Hooks, ForSubagents(launchMap))
 	if len(allow) > 0 {
 		config.Permissions = &Permissions{Allow: allow}
 	}

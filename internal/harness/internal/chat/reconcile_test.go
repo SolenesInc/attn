@@ -166,45 +166,6 @@ func TestCanonicalToolsAssemblyAndHashEnvExpansionParity(t *testing.T) {
 	}
 }
 
-func TestAChangeToTheMapAChatCarriesAtLaunchDriftsItsTools(t *testing.T) {
-	log, err := chatlog.Open(filepath.Join(t.TempDir(), "chatlog.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { log.Close() })
-	const endpoint = "http://127.0.0.1:9999/mcp"
-	for _, tc := range []struct {
-		name, offered, url string
-	}{
-		{"a map to carry", "- Read a seed: seed_show", endpoint + "?map=launch"},
-		{"no map to carry", "", endpoint},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			host := &reconcileTestHost{
-				stubHost:  &stubHost{clock: stepclock.New(), life: stubLife{ctx: t.Context()}, events: &stubEvents{}},
-				chatTools: &harness.AgentTools{Name: "attn", URL: endpoint, Credential: "cred-1", Instructions: tc.offered},
-			}
-			def := chatdef.Definition{Protocol: chatdef.ACP, Harness: harness.Harness{ID: "test-acp", DisplayName: "Test ACP"}, HTTPTools: true, MapAtLaunch: true}
-			c, err := New(def, host, Deps{Log: func() (*chatlog.Log, error) { return log, nil }}, func(*Chat) Mapper { return &stubMapper{} }).chat("s-map")
-			if err != nil {
-				t.Fatal(err)
-			}
-			tools := c.Tools()
-			if tools.Attn.URL != tc.url || tools.Attn.Instructions != "" || tools.LaunchMap != tc.offered {
-				t.Fatalf("the chat's tools are at %s, serving %q with %q at launch", tools.Attn.URL, tools.Attn.Instructions, tools.LaunchMap)
-			}
-			before := c.toolsHash()
-			if again := c.toolsHash(); again != before {
-				t.Fatalf("an unchanged map drifted the tools from %q to %q", before, again)
-			}
-			host.chatTools.Instructions += "\n- Make a bot: bot_new"
-			if c.toolsHash() == before {
-				t.Fatal("a new row left the tools as they were")
-			}
-		})
-	}
-}
-
 func TestTailSyncAndTurnPumpOrchestration(t *testing.T) {
 	dir := t.TempDir()
 	log, err := chatlog.Open(filepath.Join(dir, "chatlog.db"))

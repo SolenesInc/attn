@@ -84,6 +84,7 @@ var ClaudeCode = Definition{
 	Executable:      harness.Executable{Default: "claude", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE"},
 	HTTPTools:       true,
 	ApprovedPrefix:  "mcp__attn__",
+	MapAtLaunch:     true,
 	MarksBackground: true,
 	Models:          true,
 	Efforts:         EffortsInDiscovery,

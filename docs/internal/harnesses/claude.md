@@ -25,8 +25,9 @@ the vision check and the model call spare. Rules for adding claims:
 
 - **Hook execution:** SessionStart blocks Claude until exit; SessionEnd is cut
   off after ~1.5 s and may never arrive. `command` hooks run under `/bin/sh`
-  regardless of `$SHELL` `[2.1.319]`. `--settings <JSON>` accepts inline hooks
-  `[2.1.296]`.
+  regardless of `$SHELL` `[2.1.319]`, and a `command` hook with `args` runs
+  its command with no shell `[2.1.354]`. `--settings <JSON>` accepts inline
+  hooks `[2.1.296]`.
 - **Transcript path & timing:** `<config>/projects/<cwd-slug>/<id>.jsonl`. When
   Stop fires, the final assistant message and usage are already written (only
   `stop_hook_summary`, `last-prompt`, `cost-state` follow) `[2.1.316]`.
@@ -37,10 +38,33 @@ the vision check and the model call spare. Rules for adding claims:
   same conversation in a second process is not refused; both append separate
   `parentUuid` branches to `<id>.jsonl` with the same conversation id
   `[2.1.309]`.
+- **Launch instructions on a resume `[2.1.354]`:** by default Claude Code
+  records a conversation's system prompt on its first request and resends the
+  record on every resume until a compaction, so a resume ignores a new
+  `--append-system-prompt`. attn passes `--system-prompt-snapshot off`, which
+  renders the prompt on every request. It stayed byte for byte the same through
+  a session's turns, `/compact`, `/branch` and a reload.
 - **Sticky launch instructions:** `--append-system-prompt` stays active after
   `/clear` `[2.1.314]`. Subagents do not receive it (they use their agent
   definition); forks inherit their parent's system prompt including the
   appended text `[2.1.332]`.
+- **The intent map `[2.1.354]`:** a terminal's and a chat's lead gets the map in
+  its appended system prompt, and its attn server URL ends in `?map=launch`, so
+  the server sends no second copy. `SubagentStart` hooks in `--settings` print
+  the same map for each subagent, which finds it in its first request whatever
+  its type or `tools`. The matcher leaves out the agent type `fork`, which has
+  the map from its parent's prompt; a custom agent named `fork` gets no map.
+- **`SubagentStart` output `[2.1.354]`:** Claude Code passes on each hook's
+  `additionalContext` whole up to 10,000 UTF-16 units, and replaces a longer
+  one with a file path and a preview. The limit is per hook, and several hooks'
+  outputs can arrive in any order, so attn splits a longer map between rows into
+  one hook each. A single row over 10,000 units would still arrive as a preview.
+  In a hook's `args`, Claude Code expands `${CLAUDE_PROJECT_DIR}` and drops a
+  hook that names `${CLAUDE_PLUGIN_ROOT}` or `${CLAUDE_PLUGIN_DATA}`, so attn
+  writes each `$` as `\u0024` in the JSON it prints.
+- **Hooks turned off `[2.1.354]`:** with `disableAllHooks` in the user's
+  settings, the lead still gets the map and its subagents get none. attn leaves
+  that choice alone.
 - **Interactive paste wrapping:** with `tengu_virtual_pancake` enabled, pasted
   input may be wrapped in `\n\n<pasted_content id="hhhh">\n...\n</pasted_content id="hhhh">\n`;
   parsers must handle both wrapped and plain text `[2.1.310]`.
@@ -178,7 +202,7 @@ the vision check and the model call spare. Rules for adding claims:
   turns remote flags off. Subscription sessions against the real Anthropic
   API were not re-measured on `2.1.353`.
 - **Disabled in attn chats:** attn starts every chat's Claude Code with
-  `--settings '{"idleCompaction":false}'`
+  `"idleCompaction":false` in `--settings`
   ([Start](../sdk-contract/attn-chat.md#start)), so only attn compacts an
   idle chat even when Anthropic turns idle compaction on for an account.
 - **Earlier behavior `[2.1.318–319]`:** in a terminal, idle auto-compaction
@@ -478,6 +502,9 @@ recording or contract page it names.
 - **On every start:** attn passes both each time it starts the chat's claude,
   a resume included, so a claude started again has attn's tools and
   instructions too.
+- **The intent map:** the launch instructions carry it, and `--settings`, also
+  passed on every start, carries its `SubagentStart` hooks, as in
+  [a terminal](#lifecycle-hooks-and-transcripts).
 
 ### Work it starts by itself
 
@@ -515,7 +542,7 @@ recording or contract page it names.
   `[2.1.353]`. attn ends a run it stopped as interrupted when the reason
   starts with `aborted_`, and does not read that exit as a failure.
 - **Idle compaction:** attn starts every chat's Claude Code with
-  `--settings '{"idleCompaction":false}'`
+  `"idleCompaction":false` in `--settings`
   ([Start](../sdk-contract/attn-chat.md#start)), so only attn compacts an
   idle chat (see [Idle auto-compaction](#idle-auto-compaction)).
 

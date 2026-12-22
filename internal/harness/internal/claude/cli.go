@@ -89,7 +89,7 @@ func buildArgs(executable string, req harness.LaunchRequest, hookSettings string
 	guidance := req.Guidance
 	guidance.ClaudeCodePeerTools = true
 	if instructions := guidance.Instructions(); instructions != "" {
-		args = append(args, "--append-system-prompt", instructions)
+		args = append(args, "--append-system-prompt", instructions, "--system-prompt-snapshot", "off")
 	}
 
 	args = append(args, addDirArgs(req.AwarenessDirs)...)
@@ -290,7 +290,7 @@ func generateHooksConfig(req harness.LaunchRequest, socketPath, wrapperPath stri
 			allow = append(allow, "mcp__"+claudeAgentToolsServer+"__"+tool)
 		}
 	}
-	return hooks.Generate(string(req.Terminal), socketPath, wrapperPath, claudeSettingsEnv(req.Options.ContextCap), allow)
+	return hooks.Generate(string(req.Terminal), socketPath, wrapperPath, req.Guidance.IntentMap, claudeSettingsEnv(req.Options.ContextCap), allow)
 }
 
 const claudeAgentToolsServer = "attn"

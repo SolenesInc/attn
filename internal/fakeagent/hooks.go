@@ -11,13 +11,17 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"testing"
+	"unicode/utf16"
 
 	"github.com/BurntSushi/toml"
 )
 
+// A commandHook with args runs command itself, and one without runs it as a line of /bin/sh, as Claude Code does.
 type commandHook struct {
-	Type    string `json:"type"`
-	Command string `json:"command"`
+	Type    string   `json:"type"`
+	Command string   `json:"command"`
+	Args    []string `json:"args"`
 }
 
 type hookGroup struct {
@@ -45,7 +49,7 @@ func (s hookSet) run(event, target string, payload any) error {
 			if hook.Type != "command" {
 				continue
 			}
-			if err := s.exec(hook.Command, input); err != nil {
+			if _, err := s.exec(hook, input); err != nil {
 				failures = append(failures, fmt.Errorf("%s hook %q: %w", event, hook.Command, err))
 			}
 		}
@@ -56,8 +60,11 @@ func (s hookSet) run(event, target string, payload any) error {
 	return nil
 }
 
-func (s hookSet) exec(command string, input []byte) error {
-	cmd := exec.Command("/bin/sh", "-c", command)
+func (s hookSet) exec(hook commandHook, input []byte) ([]byte, error) {
+	cmd := exec.Command("/bin/sh", "-c", hook.Command)
+	if hook.Args != nil {
+		cmd = exec.Command(hook.Command, hook.Args...)
+	}
 	cmd.Dir = s.cwd
 	cmd.Env = s.env
 	cmd.Stdin = bytes.NewReader(input)
@@ -66,9 +73,56 @@ func (s hookSet) exec(command string, input []byte) error {
 		dieWithTheSessionBeingTornDown(sig)
 	}
 	if err != nil {
-		return fmt.Errorf("%v: %s", err, bytes.TrimSpace(out))
+		return nil, fmt.Errorf("%v: %s", err, bytes.TrimSpace(out))
 	}
-	return nil
+	return out, nil
+}
+
+// Receipt (2.1.354): a hook's additionalContext of 10,000 UTF-16 units reaches the subagent whole, and one of 10,001
+// reaches it as a preview of its start.
+const claudeHookContextUnits = 10_000
+
+// Receipt (2.1.354): ${CLAUDE_PROJECT_DIR} in a hook's args became the folder, and a hook with either of the others added
+// nothing. ${HOME} and $CLAUDE_PROJECT_DIR arrived as written.
+var claudePlaceholder = regexp.MustCompile(`\$\{CLAUDE_(PROJECT_DIR|PLUGIN_ROOT|PLUGIN_DATA)\}`)
+
+// ClaudeSubagentContext runs the SubagentStart hooks in settings, the value of a claude's --settings, for a subagent of
+// agentType, and returns what each adds to the subagent's first request.
+func ClaudeSubagentContext(t testing.TB, settings, agentType string) []string {
+	t.Helper()
+	set, err := claudeHooks(settings, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var added []string
+	for _, group := range set.groups["SubagentStart"] {
+		if !matcherMatches(group.Matcher, agentType) {
+			continue
+		}
+		for _, hook := range group.Hooks {
+			if slices.ContainsFunc(hook.Args, claudePlaceholder.MatchString) {
+				t.Fatalf("SubagentStart hook args %q hold a placeholder, which Claude Code expands or drops the hook for", hook.Args)
+			}
+			out, err := set.exec(hook, []byte(`{"hook_event_name":"SubagentStart"}`))
+			if err != nil {
+				t.Fatalf("SubagentStart hook %q: %v", hook.Command, err)
+			}
+			var answer struct {
+				Output struct {
+					Event   string `json:"hookEventName"`
+					Context string `json:"additionalContext"`
+				} `json:"hookSpecificOutput"`
+			}
+			if err := json.Unmarshal(out, &answer); err != nil || answer.Output.Event != "SubagentStart" {
+				t.Fatalf("SubagentStart hook %q answered %s (%v), want a SubagentStart output", hook.Command, out, err)
+			}
+			if units := len(utf16.Encode([]rune(answer.Output.Context))); units > claudeHookContextUnits {
+				t.Fatalf("a SubagentStart hook adds %d UTF-16 units, and Claude Code passes on %d whole", units, claudeHookContextUnits)
+			}
+			added = append(added, answer.Output.Context)
+		}
+	}
+	return added
 }
 
 func killedBySessionTeardown(err error) (syscall.Signal, bool) {
@@ -92,8 +146,13 @@ func dieWithTheSessionBeingTornDown(sig syscall.Signal) {
 	os.Exit(signalExitBase + int(sig))
 }
 
+var matcherOfAllButOne = regexp.MustCompile(`^\^\(\?!(\w+)\$\)$`)
+
 func matcherMatches(matcher, target string) bool {
 	matcher = strings.TrimSpace(matcher)
+	if but := matcherOfAllButOne.FindStringSubmatch(matcher); but != nil {
+		return target != but[1]
+	}
 	if matcher == "" || matcher == "*" || target == "" {
 		return true
 	}

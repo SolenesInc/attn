@@ -21,7 +21,8 @@ func (h claudeHarness) Launch(_ context.Context, req harness.LaunchRequest) (har
 	}
 	var tools *harness.AgentTools
 	if served, ok := h.host.TerminalTools(req.Terminal); ok {
-		tools = &harness.AgentTools{URL: served.URL, Credential: served.Credential}
+		served, req.Guidance.IntentMap = served.MapAtLaunch()
+		tools = &served
 	}
 	pluginMCP := h.host.PluginMCPServers()
 	mod, err := h.mod.forLaunch(req.Terminal)

@@ -11,6 +11,7 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/harness/internal/claude"
+	"github.com/victorarias/attn/internal/hooks"
 	"github.com/victorarias/attn/internal/launchenv"
 )
 
@@ -21,8 +22,6 @@ const (
 )
 
 var disallowedTools = []string{"AskUserQuestion"}
-
-var chatSettings = claudesdk.SettingsOption(`{"idleCompaction":false}`)
 
 var inheritedEnvSDKAdds = []string{"NoDefaultCurrentDirectoryInExePath=1"}
 
@@ -78,7 +77,7 @@ func (m *mapper) options(s chat.Spawning, session string) (claudesdk.Options, mo
 		CanUseTool:                 chatAnswersEveryCall,
 		DisallowedTools:            claudesdk.Value(disallowedTools),
 		IncludePartialMessages:     claudesdk.Value(true),
-		Settings:                   claudesdk.Value(chatSettings),
+		Settings:                   claudesdk.Value(chatSettings(tools.LaunchMap)),
 	}
 	if s.Dir != "" {
 		o.Cwd = claudesdk.Value(s.Dir)
@@ -116,6 +115,14 @@ func (m *mapper) options(s chat.Spawning, session string) (claudesdk.Options, mo
 		o.Title = claudesdk.Value(chatTitle)
 	}
 	return o, runs, instrVersion, nil
+}
+
+func chatSettings(launchMap string) claudesdk.SettingsOption {
+	settings, _ := json.Marshal(struct {
+		IdleCompaction bool                         `json:"idleCompaction"`
+		Hooks          map[string][]hooks.HookEntry `json:"hooks,omitempty"`
+	}{Hooks: hooks.ForSubagents(launchMap)})
+	return settings
 }
 
 func (m *mapper) mcpServers(tools chat.Tools) (claudesdk.Record[claudesdk.McpServerConfig], error) {
