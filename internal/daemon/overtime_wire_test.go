@@ -221,3 +221,65 @@ func TestAPluginDriverRunPastTwentyMinutesStillTakesAnAnnotationThroughItsDriver
 		}
 	})
 }
+
+func chatInOvertime(t *testing.T, fake chatFake) (w *world, app *testworld.Peer, cli *client.Client, session string, release func()) {
+	t.Helper()
+	w = newWorld(t, fake.harness)
+	app, cli = w.App(), w.Client()
+	registerSessions(t, w, cli, "lead")
+	session = fake.idle(t, w, app)
+	words, release := fake.held(t)
+	sendToChat(t, app, session, "words-1", words)
+	if got := fake.prompted(t, w, session); got != words {
+		t.Fatalf("the chat took %q, want %q", got, words)
+	}
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	w.awaitArmed(sessionmonitor.OvertimeTimer)
+	w.advance(sessionmonitor.OvertimeAfter)
+	if explainedOvertime(t, cli, session) == nil {
+		t.Fatal("state explain names no overtime for a chat run past 20 minutes")
+	}
+	return w, app, cli, session, release
+}
+
+func messagedDuringChatRun(t *testing.T, cli *client.Client, session, text string) {
+	t.Helper()
+	sent := sendAgentMessage(t, cli, "lead", session, text)
+	if sent.Status != protocol.AgentMsgStatusQueued || strings.Contains(sent.Detail, overtimeReceipt) {
+		t.Errorf("a message to a chat run in overtime = %+v, want queued for the run's end", sent)
+	}
+}
+
+func TestAChatRunPastTwentyMinutesRingsAtItsEndOnlyForMailTheAgentHasNotRead(t *testing.T) {
+	const doorbell = "📬 " + inboxDoorbell
+	for _, fake := range chatFakes() {
+		t.Run(fake.name+" read everything", func(t *testing.T) {
+			w, app, cli, session, release := chatInOvertime(t, fake)
+			for _, text := range []string{"rebase onto main", "and run the linter"} {
+				messagedDuringChatRun(t, cli, session, text)
+				if got := inboxContents(readInbox(t, cli, session, 0).Items); got != text {
+					t.Fatalf("the agent read %q from its inbox mid-run, want %q", got, text)
+				}
+			}
+			const waiting = "then bump the cache TTL"
+			sendToChat(t, app, session, "words-2", waiting)
+			fake.steered(t, w, session, waiting, release)
+		})
+		t.Run(fake.name+" left one unread", func(t *testing.T) {
+			w, app, cli, session, release := chatInOvertime(t, fake)
+			messagedDuringChatRun(t, cli, session, "rebase onto main")
+			readInbox(t, cli, session, 0)
+			messagedDuringChatRun(t, cli, session, "and run the linter")
+
+			fake.steered(t, w, session, doorbell, release)
+			if got := inboxContents(readInbox(t, cli, session, 0).Items); got != "and run the linter" {
+				t.Fatalf("after its run the agent read %q from its inbox, want the message it had not read", got)
+			}
+			const next = "then bump the cache TTL"
+			sendToChat(t, app, session, "words-2", next)
+			if got := fake.prompted(t, w, session); got != next {
+				t.Fatalf("after one doorbell the chat took %q, want the user's next words", got)
+			}
+		})
+	}
+}
