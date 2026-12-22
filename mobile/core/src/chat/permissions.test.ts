@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { chatItems, wayTo } from './items'
-import { lastingOf, outcomeOf } from './permissions'
+import { lastingOf, outcomeOf, titleOf } from './permissions'
 import type { ChatRow } from './rows'
 import type { ChatCallRow } from './rows.generated'
 
@@ -44,6 +44,12 @@ describe('the patterns a lasting answer sends', () => {
     expect(lastingOf(call({ ...offered, pick: 1 }))?.pick).toBe(1)
     expect(lastingOf(call({ ...offered, pick: 9 }))?.pick).toBe(0)
   })
+})
+
+it('titles a request only with words the request does not already show', () => {
+  const asked = (summary: string) => titleOf(call({ command: 'git push' }, { summary, subject: 'git push' }))
+  expect(asked('Push the branch')).toBe('Push the branch')
+  expect(asked('git push')).toBeUndefined()
 })
 
 describe('what a resolved call says', () => {
