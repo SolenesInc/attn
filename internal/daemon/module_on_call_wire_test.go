@@ -75,7 +75,6 @@ func callPIDs(t *testing.T, ctl string) []int {
 }
 
 func TestAProgramThatStartsOnACallRunsOneProcessOnlyWhileACallIsOpen(t *testing.T) {
-	inProcess(t, needsDaemonHook)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
