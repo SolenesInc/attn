@@ -1,0 +1,1 @@
+Two fixes to how attn keeps a module's versions, both for losses nobody would have seen. A power cut can no longer leave an empty file that later versions trust. And when the version that runs in the old layout cannot be read, attn now says so and leaves the old versions alone, where before it deleted them. Modules are still behind the experimental setting `modules_enabled`.
