@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Home.Resume after a held or yielded boot omits listHomeDesktops, attention checkpoints and pending delegations (internal/daemon/home_lifecycle.go:179)",
+  "at": "2026-12-22T03:42:38.986Z",
+  "detail": "# Resume after held or yielded boot is incomplete\n\nCommit 2578effbaa0ac98c458d7e525c29daf3fb6fb602 (with a0fdd88e9), home_lifecycle.go:179-219 and daemon.go:682-685,941-945. Found by unit K of Review main pass 179 (seed s-n3ew9k), verified by a fresh subagent at 5ba3604f2.\n\nTrigger: a home boots yielded (post-commit attn home rollback) or held (restart while committing a move), then Home.Resume replays the startup steps without listHomeDesktops, resumePendingDelegations and startAttentionCheckpoints (nor the collections when booted held before they existed). Until restart the Home desktop is hidden, attention is unarmed and pending delegations stay stranded.\n\nFix: share the home-activation helper; test a held boot then resume with a pending delegation. Check current main first."
+}
