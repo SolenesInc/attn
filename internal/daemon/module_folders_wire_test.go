@@ -784,7 +784,7 @@ func TestUndoWritesTheVersionsFilesAndGoesBackAndForth(t *testing.T) {
 	}
 }
 
-func TestUndoKeepsABrokenSaveAndPutsItBackWithItsProblem(t *testing.T) {
+func TestModulesKeepABrokenSaveThatUndoReplacesAndPutItBackWithItsProblem(t *testing.T) {
 	requireModuleChecker(t)
 	w, app, cli := newModulesWorld(t)
 	folder := makeModule(t, cli, "board")
