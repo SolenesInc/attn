@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Non-scripted views in the Asks panel never take keyboard focus and Escape closes the whole sheet (native/crates/attn-app/src/asks/panel.rs:454)",
+  "at": "2026-12-22T02:45:49.069Z",
+  "detail": "# VIEW_KEYS unreachable for plain views\n\nCommit 5aa01dbb3fc409b6f76dd1a262f2ba3c4d2ac699 (seed s-qqsvb9), asks/panel.rs:454-456. Found by unit F of Review main pass 179 (seed s-mhcda8), verified.\n\nTrigger: open a non-scripted Reference::View in the Asks panel, press TerminalFocusRight or click it, then Escape. The or_else fallback targets a nonexistent tile script key for views too, so asks.panel.view never gets focus and Escape dismisses the sheet.\n\nFix: use the script key only when a surface is shown or scripted_key is Some; otherwise VIEW_KEYS; wire test."
+}
