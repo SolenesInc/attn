@@ -60,6 +60,9 @@ fn started(mut initial: InitialStateMessage, screen: &str) -> World {
     world.settle_until("the sidebar draws its queue", |world| {
         has(world, "module.sidebar") == module && has(world, "sidebar.queue")
     });
+    while !world.runtime_rests_for(std::time::Duration::from_secs(1)) {
+        world.advance(std::time::Duration::from_millis(16));
+    }
     world
 }
 
