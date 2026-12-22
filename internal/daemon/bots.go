@@ -29,6 +29,7 @@ const (
 	botChangeScreen = "change"
 	botRunScreen    = "run"
 	botAskScreen    = "question"
+	botAskCards     = "ask/"
 )
 
 type botChange struct {
@@ -276,9 +277,11 @@ func (d *Daemon) revertBot(profile, ref, what string, only int) (bot.Bot, error)
 }
 
 func (d *Daemon) placeBotQuestion(b bot.Bot, asked protocol.Ask) {
-	if err := d.placeBotCard(b, botAskScreen, "", map[string]any{"ask": asked.ID}, "Asked you: "+ask.Plain(asked.Subject)); err != nil {
+	if err := d.placeBotCard(b, botAskScreen, botAskCards+asked.ID, map[string]any{"ask": asked.ID}, "Asked you: "+ask.Plain(asked.Subject)); err != nil {
 		d.logf("bots: place the card of the ask %s of %s: %v", asked.ID, b.ID, err)
+		return
 	}
+	d.showOpenQuestion(b)
 }
 
 func (d *Daemon) placeBotCard(b bot.Bot, screen, key string, subject map[string]any, text string) error {

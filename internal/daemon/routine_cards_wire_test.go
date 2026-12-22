@@ -139,18 +139,23 @@ func (r *routineWorld) dueClock(run protocol.RoutineRun) string {
 	return due.Format("15:04")
 }
 
-func (r *routineWorld) lastLine() string {
-	r.t.Helper()
-	return protocol.Deref(runBot[protocol.Bot](r.t, r.cli, "bot show", command.BotShowArgs{Bot: r.bot.ID}).LastLine)
-}
-
 func (r *routineWorld) awaitOwed(step, line string) {
 	r.t.Helper()
 	testworld.AwaitSessionFromConnect(r.App(), string(r.bot.SessionID), func(s protocol.Session) bool {
 		return s.State == protocol.SessionStateIdle && protocol.Deref(s.TurnOwed)
 	})
-	if got := r.lastLine(); got != line {
-		r.t.Fatalf("%s: the bot's last line is %q, want %q", step, got, line)
+	r.awaitLine(step, line)
+}
+
+func (r *routineWorld) awaitLine(step, line string) {
+	r.t.Helper()
+	r.t.Logf("%s: the bot's last line becomes %q", step, line)
+	shown := func(bots []protocol.Bot) bool {
+		return slices.ContainsFunc(bots, func(b protocol.Bot) bool { return b.ID == r.bot.ID && protocol.Deref(b.LastLine) == line })
+	}
+	app := r.App()
+	if !shown(app.Initial.Bots) {
+		testworld.Await(app, protocol.EventBotsUpdated, func(m protocol.BotsUpdatedMessage) bool { return shown(m.Bots) })
 	}
 }
 
