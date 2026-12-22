@@ -1,0 +1,1 @@
+An attnx chat can leave a command running in the background, as a Claude chat can. The chat shows it as background work, says how it ended, and goes on with what the model makes of that. attn keeps the chat's attnx for as long as such a command runs, because the command ends with it. attnx chats stay behind `attnx_chat_enabled`.
