@@ -4,11 +4,9 @@ import { createHash } from "node:crypto"
 import { appendFileSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
-import { App } from "./app.ts"
 import { ASK_TASKS, OUTPOST_ASK_TASKS } from "./asks.ts"
 import { GRID_PROBES, PROBES } from "./probes.ts"
 import { HARDER_TASKS, SCRIPT_TASKS, UNGROUPED_TASKS, TASKS } from "./tasks.ts"
-import { BRIEFS, JUDGE_LIMITS, noViewTable, noViewTasks, rejudge, RUBRIC_VERSION, JUDGE_MODEL, type Judge, type Unasked, viewTables, viewTasks, type ViewScore } from "./views.ts"
 import { attnCalls, blockedRuns, type Call, type Check, claudeLatch, claudeNotSent, claudeRequests, claudeThinking, cliRuns, codexRequests, codexRuns, isCommand, metrics, type Metrics, opencodeRequests, opencodeThinking, type Records, type Requests, retryWaitMs, run, shellRuns, takesProfile, type Task, toolOutcomes, unrecorded, type World } from "./world.ts"
 
 const repository = resolve(import.meta.dir, "../../..")
@@ -29,9 +27,9 @@ const flag = (name: string) => process.argv.includes(`--${name}`)
 const list = (value: string | undefined, fallback: string) => (value ?? fallback).split(",").filter(Boolean)
 
 const grid = flag("grid")
-/** The checkout whose attn the bench measures: its attn, attnd, app, PTY host and wsctl, built there beforehand with
- * `make build build-pty-host`. The bench's own code, briefs and fixtures stay this checkout's, so one bench compares
- * two products. */
+/** The checkout whose attn the bench measures: its attn, attnd, PTY host and wsctl, built there beforehand with
+ * `make build build-pty-host`. The bench's own code and fixtures stay this checkout's, so one bench compares two
+ * products. */
 const product = resolve(arg("product") ?? repository)
 const builtAttn = resolve(arg("attn") ?? join(product, "attn"))
 if (!existsSync(builtAttn)) throw new Error(`${builtAttn} does not exist: run make build, or pass --attn <binary>`)
@@ -58,17 +56,11 @@ const outpostToolHome = arg("outpost-tool-home")
 if (outpostToolHome && !/^\/[\w./-]+$/.test(outpostToolHome)) throw new Error(`--outpost-tool-home takes an absolute path on the outpost, got ${outpostToolHome}`)
 const parallel = Number(arg("parallel") ?? 2)
 const keep = flag("keep")
-/** D12 of the view plot: a pass measures attn with Claude Code's claude.ai connectors off, and a side cell turns them on. */
+/** A run measures attn with Claude Code's claude.ai connectors off, unless the command turns them on. */
 const connectors = arg("connectors") ?? "off"
 if (connectors !== "on" && connectors !== "off") throw new Error(`--connectors takes on or off, not ${connectors}`)
-/** A mock agent fixture played in place of Claude Code, for proving the bench's scorer without a model. */
-const standIn = arg("stand-in") && resolve(arg("stand-in")!)
-const MOCK_AGENT = join(repository, "app/scripts/real-app-harness/mockAgent.mjs")
 
-let app: App | undefined
-const VIEW_TASKS = viewTasks(() => ({ app: app!, judge: askJudge }))
-const NO_VIEW_TASKS = noViewTasks()
-const ALL = [...TASKS, ...HARDER_TASKS, ...UNGROUPED_TASKS, ...SCRIPT_TASKS, ...ASK_TASKS, ...OUTPOST_ASK_TASKS, ...PROBES, ...VIEW_TASKS, ...NO_VIEW_TASKS]
+const ALL = [...TASKS, ...HARDER_TASKS, ...UNGROUPED_TASKS, ...SCRIPT_TASKS, ...ASK_TASKS, ...OUTPOST_ASK_TASKS, ...PROBES]
 const byId = (ids: string[]) => ids.map((id) => ALL.find((t) => t.id === id)!)
 /** The thirteen tasks of c6-final.md on the plot s-ct56cj, which the four tools are proven on. */
 const C6_FINAL = byId(["progress", "ask", "msg-delegate", "coding", "seed-lifecycle", "plot-order", "open-ask-refusal", "coding-tests", "read-agent", "close-self", "add-crew", "chief-journal", "present-change"])
@@ -79,17 +71,10 @@ const groups: Record<string, Task[]> = {
   scripts: SCRIPT_TASKS,
   "c6-final": C6_FINAL,
   grid: [...TASKS, ...HARDER_TASKS, ...ASK_TASKS, ...GRID_PROBES],
-  views: [...VIEW_TASKS, ...NO_VIEW_TASKS],
-  "views-tuned": [...VIEW_TASKS.filter((t) => !t.brief.heldOut), ...NO_VIEW_TASKS],
-  "views-no-view": NO_VIEW_TASKS,
-  "views-held-out": VIEW_TASKS.filter((t) => t.brief.heldOut),
-  "views-unnamed": VIEW_TASKS.filter((t) => !t.brief.saysView && !t.brief.heldOut),
 }
-/** Finished passes whose stored pictures are judged again on this version of the rubric, instead of running tasks. */
-const rejudging = list(arg("rejudge"), "").map((folder) => resolve(folder))
-const taskIds = rejudging.length > 0 ? [] : list(arg("tasks") ?? (grid ? "grid" : undefined), TASKS.map((t) => t.id).join(",")).flatMap((id) => groups[id]?.map((t) => t.id) ?? [id])
-/** Runs per cell of a task: in the grid, three of each task and one of each probe; three of each view brief (D7). */
-const runsOf = (task: Task) => Number(arg("runs") ?? ((grid && !PROBES.includes(task)) || task.app ? 3 : 1))
+const taskIds = list(arg("tasks") ?? (grid ? "grid" : undefined), TASKS.map((t) => t.id).join(",")).flatMap((id) => groups[id]?.map((t) => t.id) ?? [id])
+/** Runs per cell of a task: in the grid, three of each task and one of each probe. */
+const runsOf = (task: Task) => Number(arg("runs") ?? (grid && !PROBES.includes(task) ? 3 : 1))
 const tasks = taskIds.map((id) => ALL.find((t) => t.id === id) ?? (() => { throw new Error(`no task ${id}; tasks: ${ALL.map((t) => t.id).join(", ")}`) })())
 
 /** A harness as a cell names it: the agent attn launches, whether Claude Code's code mode is on, and the model. */
@@ -130,8 +115,7 @@ cells.sort((a, b) => Number(a.harness.codeMode) - Number(b.harness.codeMode))
 
 const stamp = new Date().toISOString().replace(/[:.]/g, "-")
 const out = join(import.meta.dir, "runs", stamp)
-const resolved: { dataDir: string; appName: string; appLocalDataDir: string } = JSON.parse(run(builtAttn, ["instance", "resolve", "--instance", instance], withoutAttnEnv()).stdout)
-const dataDir = resolved.dataDir
+const dataDir: string = JSON.parse(run(builtAttn, ["instance", "resolve", "--instance", instance], withoutAttnEnv()).stdout).dataDir
 const workRoot = mkdtempSync(join(realpathSync(tmpdir()), "attn-agent-bench-"))
 mkdirSync(out, { recursive: true })
 
@@ -146,10 +130,6 @@ const recorder = join(workRoot, "attn-cli.pipe")
 const binaries = join(workRoot, "bin")
 const attnBinary = join(binaries, "attn-cli")
 mkdirSync(binaries)
-/** `make build-app` rebuilds `attn` and `attnd` too, so it runs before they are copied: an app beside an older daemon
- * never answers. */
-const needsApp = tasks.some((t) => t.app)
-if (needsApp) App.build({ repository: product, instance, binaries, env: withoutAttnEnv(), appName: resolved.appName, log: join(out, "app.log") })
 copyFileSync(builtAttn, attnBinary, constants.COPYFILE_FICLONE)
 copyFileSync(join(dirname(builtAttn), "attnd"), join(binaries, "attnd"), constants.COPYFILE_FICLONE)
 /** The daemon runs every terminal in the shared PTY host it finds beside itself. */
@@ -362,36 +342,18 @@ const isAnswer = (e: any) => e.role === "assistant" || e.kind === "tool_call" ||
 const atRest = ["idle", "waiting_input", "pending_approval"]
 
 /** Waits until the session is at rest and its transcript holds an answer after the first `before` events, or it closed
- * itself. At rest means back at its prompt, or waiting on the user in its harness's own question or approval prompt.
- * A task's limits stop it sooner: its minutes, or its cost since `spent`'s baseline. */
-async function settled(session: string, before: number, limits?: Task["limits"], spent?: () => number): Promise<string> {
-  const deadline = Date.now() + (limits ? limits.minutes * 60_000 : RUN_DEADLINE_MS)
+ * itself. At rest means back at its prompt, or waiting on the user in its harness's own question or approval prompt. */
+async function settled(session: string, before: number): Promise<string> {
+  const deadline = Date.now() + RUN_DEADLINE_MS
   let state = ""
-  let priced = Date.now()
   while (Date.now() < deadline) {
     await wait(POLL_MS)
     const me = agents().find((a) => a.id === session)
     if (!me) return "closed itself"
     state = me.state
     if (atRest.includes(state) && transcript(session).slice(before).some(isAnswer)) return state
-    if (limits && spent && Date.now() - priced > COST_POLL_MS) {
-      priced = Date.now()
-      if (spent() > limits.usd) throw new Error(`passed the $${limits.usd} limit`)
-    }
   }
-  throw new Error(limits ? `passed the ${limits.minutes}-minute limit in state ${state}` : `deadline ${RUN_DEADLINE_MS / 1000}s in state ${state}`)
-}
-
-/** How often a run with a dollar limit reads its cost: a read is one `attn session show`. */
-const COST_POLL_MS = 10_000
-
-/** Claude Code's answer when its auto mode classifier refuses a call. Such a run measures the classifier, so it is void. */
-const CLASSIFIER = /denied by the Claude Code auto mode classifier/
-function voidOf(events: any[]): string | undefined {
-  const denied = events.find((e) => e.kind === "tool_result" && e.is_error && CLASSIFIER.test(String(e.text ?? "")))
-  if (!denied) return undefined
-  const call = events.find((e) => e.kind === "tool_call" && e.tool_call_id === denied.tool_call_id)
-  return `the auto mode classifier denied ${call?.tool_name ?? "a call"}: ${String(call?.text ?? "").slice(0, 160)}`
+  throw new Error(`deadline ${RUN_DEADLINE_MS / 1000}s in state ${state}`)
 }
 
 /** The session's own tokens by kind, and `reviewer` for those Codex's auto-review spends beside it. `unpriced` when attn
@@ -501,7 +463,7 @@ function plainCodexScript(place: Place, codex: string) {
 
 /** Settings each Claude Code run gets beside attn's. A session must not publish a claude.ai page into the account the bench
  * home is signed in to, so a hook refuses the artifact server's publish calls when they are made. The server and its tools
- * stay in the session's sight, so what a brief's session can choose does not change. Other agents' processes run on this
+ * stay in the session's sight, so what a session can choose does not change. Other agents' processes run on this
  * machine, so a hook refuses a shell command or code-mode script that kills by name or pattern: pkill, killall, or kill fed by
  * pgrep or pidof. */
 const BENCH_HOOKS = {
@@ -612,7 +574,7 @@ let profiles = 0
 /** `fault` says why a run measures something other than its cell, such as another model; such a run fails and stays out
  * of the comparisons. `launchMs` is from the run's start to the prompt being typed; `turnMs` from its Enter to settled, and
  * `retryMs` is how long Codex waited in it for the provider to take a request again. */
-type RunResult = { task: string; cell: string; n: number; pass: boolean; why: string; fault: string; void?: string; view?: ViewScore; unasked?: Unasked; ended: string; toolsHeld: string; missed: string[]; metrics: Metrics; requests?: Requests; usage: Usage; launchMs: number; turnMs: number; retryMs: number; rerun?: Rerun; latch?: string; thinking?: number }
+type RunResult = { task: string; cell: string; n: number; pass: boolean; why: string; fault: string; ended: string; toolsHeld: string; missed: string[]; metrics: Metrics; requests?: Requests; usage: Usage; launchMs: number; turnMs: number; retryMs: number; rerun?: Rerun; latch?: string; thinking?: number }
 /** A run whose prompt never reached the agent runs once more in its place; `rerun` keeps the first try's reason and cost. */
 type Rerun = { why: string; cost: number }
 const NEVER_REACHED = "the prompt never reached the agent"
@@ -625,72 +587,13 @@ async function judged(task: Task, w: World, calls: Call[], ended: string): Promi
   }
 }
 
-/** A run with the app stopped at a limit is still scored, a view's picture judged, and fails. */
-const stoppedView = (v: Check, stopped: string): Check => ({ pass: false, why: stopped, ...(v.fault ? { fault: v.fault } : {}), ...(v.view ? { view: { ...v.view, outcome: false, outcomeWhy: stopped } } : {}), ...(v.unasked ? { unasked: v.unasked } : {}) })
-
 /** Points new sessions of `cell`'s harness at its model, effort and executable. */
 function harnessSettings(cell: Cell) {
-  current = cell
   if (cell.harness.agent === "opencode") setting("opencode_terminal_enabled", "true")
   setting(`default_terminal_model_${cell.harness.agent}`, cell.harness.model)
   setting(`default_terminal_effort_${cell.harness.agent}`, cell.harness.effort)
-  if (cell.harness.agent === "claude") setting("claude_terminal_executable", standIn ? MOCK_AGENT : cell.harness.codeMode ? homeClaude : plainClaude)
+  if (cell.harness.agent === "claude") setting("claude_terminal_executable", cell.harness.codeMode ? homeClaude : plainClaude)
   if (cell.harness.agent === "codex") setting("codex_terminal_executable", plainCodex)
-}
-let current: Cell | undefined
-
-/** The rubric's judge: a fresh Claude Code session on JUDGE_MODEL in the run's profile, started as the runs are, since the
- * subscription refuses `claude -p`. It works in a folder of its own that holds only the picture and its prompt, which
- * goes in as a file because the composer takes one line. The run's own sessions start only after it is gone. */
-const askJudge: Judge = async ({ picture, prompt, profile }) => {
-  const dir = mkdtempSync(join(workRoot, "judge-"))
-  copyFileSync(picture, join(dir, "tile.png"))
-  writeFileSync(join(dir, "judge.md"), prompt)
-  setting("default_terminal_model_claude", JUDGE_MODEL)
-  setting("claude_terminal_executable", plainClaude)
-  const session = crypto.randomUUID()
-  try {
-    wsctl(["add-session", "--cwd", dir, "--agent", "claude", "--profile", profile, "--label", "judge", "--id", session])
-    await atPrompt(session, profile)
-    await declineDialogs(session, profile)
-    wsctl(["input", "--id", session, "--text", "Read ./judge.md and do what it says."], { profile })
-    await wait(500)
-    wsctl(["input", "--id", session, "--enter"], { profile })
-    await settled(session, 0, JUDGE_LIMITS, () => readUsage(session).cost)
-    const text = String(transcript(session).findLast((e) => e.role === "assistant")?.text ?? "")
-    const used = await steadyUsage(session)
-    return { text, cost: used.cost, models: used.models }
-  } finally {
-    runWsctl(["rm-session", "--id", session], { profile })
-    if (current) harnessSettings(current)
-  }
-}
-
-/** Judges each finished pass's stored pictures again, in a profile of its own, and writes `results-rubric<N>.json` and
- * `table-rubric<N>.md` beside the pass's own. */
-async function rejudgeAll() {
-  await startDaemon(false)
-  const created = json(wsctl(["request", "--json", JSON.stringify({ cmd: "profile_create", request_id: crypto.randomUUID(), name: "bench rejudge" }), "--event", "profile_action_result"]))
-  if (!created.success) throw new Error(`profile_create bench rejudge: ${created.error}`)
-  const profile = created.profile.id
-  const notebook = join(workRoot, "notebook-rejudge")
-  mkdirSync(notebook, { recursive: true })
-  attnRaw(["settings", "set", "notebook.root", notebook, "--profile", profile])
-  attnRaw(["onboarding", "done", "--profile", profile])
-  for (const folder of rejudging) {
-    const stored = JSON.parse(readFileSync(join(folder, "results.json"), "utf8"))
-    const results: RunResult[] = stored.results
-    for (const r of results) {
-      if (!r.view || r.void) continue
-      r.view = await rejudge(r.view, profile, askJudge)
-      if (!r.fault) Object.assign(r, { pass: r.view.outcome, why: r.view.outcomeWhy })
-      console.error(`${r.task} #${r.n}: rubric ${r.view.rubricScore.toFixed(2)} judge ${r.view.judgeCost.toFixed(3)}${r.view.unjudged ? ` unjudged: ${r.view.unjudged}` : ""}`)
-    }
-    writeFileSync(join(folder, `results-rubric${RUBRIC_VERSION}.json`), JSON.stringify(stored, null, 1))
-    const report = `${viewTables(results)}\n${pictures(results, folder)}\n`
-    writeFileSync(join(folder, `table-rubric${RUBRIC_VERSION}.md`), report)
-    console.log(`${folder}\n\n${report}`)
-  }
 }
 
 async function runOnce(cell: Cell, task: Task, n: number, again = false): Promise<RunResult> {
@@ -704,7 +607,6 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
   const remote = cell.place.ssh && `/tmp/attn-agent-bench/${stamp}/${local.split("/").at(-1)}`
   if (remote) run("ssh", [cell.place.ssh!, "mkdir", "-p", remote], process.env)
   const folder = task.stage?.(local) ?? local
-  if (standIn) writeFileSync(join(folder, ".attn-mock-agent.json"), readFileSync(standIn, "utf8").replaceAll("{{repository}}", repository))
   if (remote && task.stage) {
     const copied = spawnSync("bash", ["-c", 'set -o pipefail; tar -C "$0" -cf - . | ssh "$1" tar -C "$2" -xf -', folder, cell.place.ssh!, remote], { encoding: "utf8" })
     if (copied.status !== 0) throw new Error(`staging ${task.id} on ${cell.place.name}: ${copied.stderr.trim()}`)
@@ -726,17 +628,13 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
     const notebook = join(workRoot, `notebook-${profiles}`)
     mkdirSync(notebook, { recursive: true })
     attnRaw(["settings", "set", "notebook.root", notebook, "--profile", profile])
-    if (task.app) {
-      attnRaw(["onboarding", "done", "--profile", profile])
-      await app!.show(profile)
-    }
     if (task.launch === "chief") {
       attnRaw(["onboarding", "done", "--profile", profile])
       directory = json(attnRaw(["crew", "list", "--profile", profile, "--json"])).find((m: any) => m.chief).home_dir
       session = json(attnRaw(["crew", "start", "chief", "--agent", cell.harness.agent, "--profile", profile, "--json"])).session_id
     } else {
       session = crypto.randomUUID()
-      const spawned = ["add-session", "--cwd", dir, "--agent", cell.harness.agent, "--profile", profile, "--label", label, "--id", session, ...(cell.harness.agent === "opencode" ? ["--yolo"] : []), ...(remote ? ["--host", cell.place.name] : []), ...(task.app ? ["--place"] : [])]
+      const spawned = ["add-session", "--cwd", dir, "--agent", cell.harness.agent, "--profile", profile, "--label", label, "--id", session, ...(cell.harness.agent === "opencode" ? ["--yolo"] : []), ...(remote ? ["--host", cell.place.name] : [])]
       if (remote) await afterFirstSync(() => wsctl(spawned))
       else wsctl(spawned)
     }
@@ -779,8 +677,6 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
         return there()
       },
       mermaid: drawsMermaid,
-      evidence,
-      events: () => events,
     }
     const prompt = await task.setup(w)
     const before = transcript(session).length
@@ -794,10 +690,9 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
     wsctl(["input", "--id", session, "--enter"], { profile })
     let stopped = ""
     try {
-      ended = await settled(session, before, task.limits, () => since(readUsage(session), baseline).cost)
+      ended = await settled(session, before)
     } catch (error) {
       stopped = ended = (error as Error).message
-      if (task.limits) wsctl(["input", "--id", session, "--text", "\x1b"], { profile })
     }
     turn.turnMs = Date.now() - turn.at
     events = transcript(session).slice(before)
@@ -806,8 +701,7 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
       ? undefined
       : { tools: toolLog().slice(loggedBefore), cli: cliRuns(readFileSync(cliLog, "utf8")).filter((c) => c.at >= turn.at && (c.conversation ? c.conversation === conversation : terminals.includes(c.terminal))) }
     const calls = attnCalls(events, records)
-    const verdict: Check = !stopped ? await judged(task, w, calls, ended) : task.app ? stoppedView(await judged(task, w, calls, ended), stopped) : { pass: false, why: stopped }
-    const voided = task.limits ? voidOf(events) : undefined
+    const verdict: Check = stopped ? { pass: false, why: stopped } : await judged(task, w, calls, ended)
     const used = since(await steadyUsage(session), baseline)
     const daemonLog = remote ? "" : readFileSync(join(dataDir, "daemon.log"), "utf8")
     const record = harnessRecord(cell, directory, started, profile, conversation)
@@ -839,9 +733,9 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
           ? `the provider made Codex wait ${Math.round(retryMs / 1000)}s`
           : records?.cli.length === 0 && missed.length > 0
             ? "the session ran an attn the bench did not record"
-            : faultOf(cell, held, used, events) || (verdict.fault ?? "")
+            : faultOf(cell, held, used, events)
     const result: RunResult = {
-      task: task.id, cell: cell.id, n, pass: verdict.pass && !fault, why: fault ? `bench: ${fault}; ${verdict.why}` : verdict.why, fault, ended, ...(voided ? { void: voided } : {}), ...(verdict.view ? { view: verdict.view } : {}), ...(verdict.unasked ? { unasked: verdict.unasked } : {}),
+      task: task.id, cell: cell.id, n, pass: verdict.pass && !fault, why: fault ? `bench: ${fault}; ${verdict.why}` : verdict.why, fault, ended,
       toolsHeld: held, missed, metrics: metrics(events, calls, blockedRuns(records), notSent), requests, usage: used, launchMs: turn.launchMs, turnMs: turn.turnMs, retryMs, ...latched,
     }
     writeFileSync(join(evidence, "calls.json"), JSON.stringify(calls, null, 1))
@@ -913,20 +807,6 @@ function table(results: RunResult[]) {
   return lines.join("\n")
 }
 
-/** A sheet of the tuned view runs' pictures, labelled by brief and run, beside the tables, and one of the held-out runs'
- * apart, so a report a round's Builder reads can leave the held-out pictures out. */
-function pictures(results: RunResult[], folder = out) {
-  const heldOut = (r: RunResult) => BRIEFS.some((b) => b.heldOut && b.id === r.view?.brief)
-  return [sheetOf(results.filter((r) => !heldOut(r)), join(folder, "pictures.png")), sheetOf(results.filter(heldOut), join(folder, "pictures-held-out.png"))].filter(Boolean).join("\n")
-}
-function sheetOf(results: RunResult[], sheet: string) {
-  const shown = results.filter((r) => r.view?.picture)
-  if (shown.length === 0) return ""
-  const args = shown.flatMap((r) => ["-label", `${r.view!.brief} #${r.n} ${r.void ? "void" : r.view!.outcome ? "pass" : "fail"} ${r.view!.rubricScore.toFixed(2)}`, r.view!.picture!])
-  const made = spawnSync("montage", [...args, "-geometry", "480x480>+8+8", "-tile", "6x", "-background", "#202020", "-fill", "white", sheet], { encoding: "utf8" })
-  return made.status === 0 ? `Pictures: ${sheet}` : `montage failed: ${made.stderr.trim()}`
-}
-
 /** Codex saves a trust entry for each folder whose trust screen the bench answered; remove the ones under this run's
  * work root, so the harness home keeps only what it had. */
 function withoutTrust(config: string, root: string) {
@@ -981,27 +861,24 @@ function cleanUp() {
   spawnSync(attnBinary, ["instance", "clean", instance], { env: baseEnv(), stdio: "inherit" })
 }
 for (const signal of ["SIGINT", "SIGTERM"] as const)
-  process.once(signal, async () => {
-    if (!keep) await app?.stop()
+  process.once(signal, () => {
     cleanUp()
     process.exit(130)
   })
 
 const results: RunResult[] = []
 try {
-  if (rejudging.length > 0) await rejudgeAll()
-  for (const codeMode of rejudging.length > 0 ? [] : [false, true]) {
+  for (const codeMode of [false, true]) {
     const group = cells.filter((c) => c.harness.codeMode === codeMode)
     if (group.length === 0) continue
     await startDaemon(codeMode)
-    if (needsApp && !app) app = await App.start({ binaries, env: daemonEnv, appLocalDataDir: resolved.appLocalDataDir, log: join(out, "app.log") })
     for (const [index, task] of tasks.entries()) {
       for (const name of taskSettings) setting(name, task.settings?.[name] ?? "")
       for (const cell of (index % 2 ? [...group].reverse() : group).filter((c) => runsAt(task, c))) {
         harnessSettings(cell)
         const jobs = Array.from({ length: runsOf(task) }, (_, i) => i + 1)
         await Promise.all(
-          Array.from({ length: task.restore || task.app ? 1 : Math.min(parallel, jobs.length) }, async () => {
+          Array.from({ length: task.restore ? 1 : Math.min(parallel, jobs.length) }, async () => {
             for (let n = jobs.shift(); n !== undefined; n = jobs.shift()) {
               let r = await runOnce(cell, task, n)
               if (r.fault === NEVER_REACHED) r = { ...(await runOnce(cell, task, n, true)), rerun: { why: r.why, cost: r.usage.cost } }
@@ -1014,15 +891,14 @@ try {
     }
   }
 } finally {
-  if (rejudging.length === 0) writeResults()
-  if (!keep) await app?.stop()
+  writeResults()
   cleanUp()
   console.log(`runs: ${out}\nwork folders: ${workRoot}${keep ? `\ninstance ${instance} kept; clean it with: attn instance clean ${instance}` : ""}`)
 }
 
 function writeResults() {
   writeFileSync(join(out, "results.json"), JSON.stringify({ instance, cells: cells.map((c) => c.id), results }, null, 1))
-  const report = `${table(results)}\n${results.some((r) => r.view) ? `\n${viewTables(results)}\n${pictures(results)}\n` : ""}${results.some((r) => r.unasked) ? `\n${noViewTable(results)}\n` : ""}`
+  const report = `${table(results)}\n`
   writeFileSync(join(out, "table.md"), report)
   console.log(report)
 }

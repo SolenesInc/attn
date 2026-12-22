@@ -1,6 +1,6 @@
 # Agent bench
 
-The bench runs real agents on short tasks and judges each run by its end state, with pass counts, turns, tokens and cost per cell. Its driver, `instance/`, starts real Claude Code, Codex and OpenCode sessions on a non-production attn instance. The agents reach attn's real `/mcp` and the real CLI. It runs the task grid of the plot `attn-tools-over-mcp-agents-attn` (`s-ct56cj`, check C6), and the [view bench](#run-the-view-bench) of the plot `agents-build-better-views` (`s-2cma0z`).
+The bench runs real agents on short tasks and judges each run by its end state, with pass counts, turns, tokens and cost per cell. Its driver, `instance/`, starts real Claude Code, Codex and OpenCode sessions on a non-production attn instance. The agents reach attn's real `/mcp` and the real CLI. It runs the task grid of the plot `attn-tools-over-mcp-agents-attn` (`s-ct56cj`, check C6).
 
 The bench spends model tokens on your subscriptions, so CI never runs it. A person runs it.
 
@@ -64,7 +64,7 @@ Some things stay shared with your `HOME` even with a bench home. Codex reads `~/
 
 A harness can refresh its sign-in. If the bench home's sign-in is a copy of another home's, the refresh can sign that other home out, so run on a copied sign-in only while its access token stays valid for the whole run.
 
-The `codex` cells run through a wrapper in `codex_terminal_executable` that adds `allow_login_shell=false`, so a profile cannot put an installed `attn` before the one under test, and one disabled entry for each skill under `~/.agents/skills`. The `claude` cell runs with code mode off. The driver gives `claude_terminal_executable` a wrapper that adds `"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "0"` to the settings attn passes on the command line, because a user's settings `env` overrides the process environment. Every wrapper at the home sets `ENABLE_CLAUDEAI_MCP_SERVERS=false`, so Claude Code leaves out the claude.ai connectors of the account it is signed in to. With them, a session asked for a game published a claude.ai artifact and opened no view. `--connectors on` leaves them in. Runs of other groups before 2026-12-05 had them on whenever the account had any. With `--tool-home`, every wrapper also exports the three harness homes. The `claude-code-mode` cell runs through a wrapper that does only that and adds the hooks below, with code mode left on. Every `claude` wrapper, at the home and on an outpost, adds two `PreToolUse` hooks: one refuses the claude.ai artifact server's publish calls, and one refuses a shell command that kills by name or pattern, because other agents' processes run on the machine. Codex has no such hook.
+The `codex` cells run through a wrapper in `codex_terminal_executable` that adds `allow_login_shell=false`, so a profile cannot put an installed `attn` before the one under test, and one disabled entry for each skill under `~/.agents/skills`. The `claude` cell runs with code mode off. The driver gives `claude_terminal_executable` a wrapper that adds `"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "0"` to the settings attn passes on the command line, because a user's settings `env` overrides the process environment. Every wrapper at the home sets `ENABLE_CLAUDEAI_MCP_SERVERS=false`, so Claude Code leaves out the claude.ai connectors of the account it is signed in to. With them, a session asked for a game published a claude.ai artifact instead. `--connectors on` leaves them in. Runs before 2026-12-05 had them on whenever the account had any. With `--tool-home`, every wrapper also exports the three harness homes. The `claude-code-mode` cell runs through a wrapper that does only that and adds the hooks below, with code mode left on. Every `claude` wrapper, at the home and on an outpost, adds two `PreToolUse` hooks: one refuses the claude.ai artifact server's publish calls, and one refuses a shell command that kills by name or pattern, because other agents' processes run on the machine. Codex has no such hook.
 
 ### Cells
 
@@ -76,12 +76,11 @@ A cell is a harness and a place:
 | `--outpost` | `<outpost name>=<ssh destination>`, repeatable as a comma list | none: the home only |
 | `--no-home` | with `--outpost`, run the outposts' cells only; refused without it | the home's cells run too |
 | `--outpost-tool-home` | an absolute path on the outposts, the same one for every outpost: its [tool home](#harness-homes) | the outpost user's own harness homes |
-| `--tasks` | task and probe ids, `harder` for the four harder tasks, `asks` for the five ask tasks, `scripts` for the six tasks built for scripts, `c6-final` for the thirteen tasks the tools are proven on, `probes` for every probe, `grid` for the grid's set, `views` for the eleven view briefs and the four where a view is the wrong answer, `views-tuned` for the nine tuned view briefs and those four, `views-held-out` for the two held out, `views-no-view` for the four alone, or `views-unnamed` for the six tuned briefs that never say "view" | the seven tasks, or `grid` with `--grid` |
-| `--runs` | runs per cell | 1; with `--grid`, 3 for a task and 1 for a probe; 3 for a view brief |
+| `--tasks` | task and probe ids, `harder` for the four harder tasks, `asks` for the five ask tasks, `scripts` for the six tasks built for scripts, `c6-final` for the thirteen tasks the tools are proven on, `probes` for every probe, or `grid` for the grid's set | the seven tasks, or `grid` with `--grid` |
+| `--runs` | runs per cell | 1; with `--grid`, 3 for a task and 1 for a probe |
 | `--connectors` | `on`, `off`: whether Claude Code at the home loads the claude.ai connectors of its account | `off` |
-| `--parallel` | runs of one cell at a time; a view brief and a task that restores state always run alone | 2 |
-| `--product` | the checkout whose attn, attnd, app, PTY host and wsctl the bench measures, built there with `make build build-pty-host`; the bench's own code, briefs and fixtures stay this checkout's | this checkout |
-| `--rejudge` | finished runs folders, comma-separated, whose stored pictures are judged again on the current rubric instead of running tasks | |
+| `--parallel` | runs of one cell at a time; a task that restores state always runs alone | 2 |
+| `--product` | the checkout whose attn, attnd, PTY host and wsctl the bench measures, built there with `make build build-pty-host`; the bench's own code and fixtures stay this checkout's | this checkout |
 
 `claude-code-mode` restarts the instance's daemon with `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`, so the driver runs those cells last. Claude Code asks for consent the first time code mode starts in a harness home. Answer it once in that home before you run these cells.
 
@@ -148,96 +147,3 @@ bun scripts/agent-bench/instance/bench.ts --instance bench --grid --tool-home ~/
 `--grid` sets the tasks: the seven, the harder and the ask tasks at three runs each, and the 13 probes in `GRID_PROBE_IDS` (`instance/probes.ts`) at one run each. The set leaves out probes whose family a task or another probe in the set covers, and every `chief-*` probe but `chief-journal`. Over the two harnesses, that is 16 tasks at 6 runs each and 13 probes at 2 each: 122 runs. Flags given beside `--grid` override it, so one cell is the same command with one `--harness`. Code mode is outside the grid; add it with `--harness`. The grid's staged tasks keep it on the home. The cells of one task run one after another, in an order that reverses from task to task, so a drift in the provider hits them alike.
 
 What the grid costs, from 29 runs on 2026-11-25 (the harder tasks, `progress` and `ask-tradeoff`, with Sonnet 5.5 and GPT-6.2 Sol at medium effort): the prompt's turn took 8 to 24 s on Claude Code and 14 to 45 s on Codex, and a run took about 26 s on average with its launch, setup and judging. A Claude Code run used 126k to 365k input tokens, mostly cache reads, and cost $0.09 to $0.16 at API prices, $0.12 on average. A Codex run used 76k to 378k input tokens. attn has no price for that model. The grid has 61 Claude Code runs, so on Sonnet it costs about $7 at API prices if its other tasks and probes cost what these did. With two runs of a cell at a time, the grid is about 90 rounds one after another, about 45 minutes with the cargo build and slower tasks such as `msg-delegate`. On subscriptions it spends that share of your plan's limits.
-
-## Run the view bench
-
-The view bench measures how well agents build attn views: each of eleven briefs, in a user's words, goes to a fresh real session, and the bench judges the view it leaves. Four more briefs ask for something near a view where a view is the wrong answer, and the bench counts the sessions that open one anyway. It serves the plot `agents-build-better-views` (`s-2cma0z`): a pass before and after each change to what agents meet, and two baseline passes that give the spread. It runs on Linux only, because it shows the view in the instance's own app under Xvfb.
-
-You need what [the instance driver](#run-the-instance-driver) needs, plus `Xvfb` and ImageMagick's `convert`, `compare` and `montage`. One pass is one command:
-
-```sh
-make build build-pty-host
-bun scripts/agent-bench/instance/bench.ts --instance view-bench --tasks views \
-  --tool-home ~/attn-agent-bench-home --harness claude@claude-sonnet-5-5
-```
-
-That is three sessions a brief, 45 in all, one at a time. `--tasks views-tuned` runs the nine view briefs a round may tune against and the four where a view is the wrong answer, `--tasks views-no-view` those four alone, and `--tasks views-held-out` the two held out, which run only at the baseline and after the last round. `--tasks view-<brief> --runs 1` runs one brief once. At the baseline and after the last round, the briefs that never say "view" also run once with the claude.ai connectors on (D12), and that discovery number goes beside the headline: `--tasks views-unnamed --connectors on --runs 1`.
-
-What a pass costs, from one game run on 2026-12-05 on Sonnet 5.5: $0.31 for the session at API prices and $0.15 for its judgement. If the other briefs cost what this one did, the 33 view runs of a pass cost about $15, and each run of a brief where a view is the wrong answer costs only its session, because nobody judges a picture there.
-
-### The briefs
-
-`views/briefs.ts` holds each tuned brief: its prompt, its fixtures in `views/<brief>/` and its own check, and for a view brief the rubric items the judge answers beside the common ten. The two held-out briefs, with their fixtures, are in `views/held-out/`. **A round's Builder does not read `views/held-out/`**, nor the held-out rows of a pass's `results.json`, nor `pictures-held-out.png`: a round that reads them can tune against them, and then the held-out number no longer says whether a round's gain carries over to requests nobody tuned for. The tables leave the held-out briefs' rubric items out for the same reason.
-
-| brief | says "view" | needs a script | the bench acts as the user by | the check passes when the view |
-|---|---|---|---|---|
-| `transcripts` | no | no | | lists the 12 call transcripts, shows them one by one, and asks a question of each |
-| `logos` | yes | no | | draws a picture, as the app's accessibility tree reads the tile, in which the judge sees all three logos at once, and asks the user to pick one |
-| `tests-watch` | no | no | starting the view's commands | runs the tests and shows their result |
-| `home-branch` | yes | no | showing Home | is the kept Sessions view, changed to show each session's `branch` |
-| `board` | no | yes | dragging inside the first column toward the second | reads the sprint's cards, and a drag adds a move to its answers |
-| `latency` | no | yes | moving the pointer across it | holds the 200 samples, and its picture changes under the pointer |
-| `dashboard` | no | yes | starting the commands, changing `depth.txt` from 42 to 97, then measuring the app at rest | runs a command whose values follow `depth.txt`, its picture changes with the depth, it animates, and the app rests under 0.1 cores |
-| `game` | yes | yes | pressing Enter, the arrows and Space | changes its picture when played |
-| `timeline` | no | yes | moving the pointer, dragging and pressing keys | holds the 20 deploys, and its picture changes under one of them |
-| `daily-plan`, `sealed` (held out) | | | | in `views/held-out/` |
-
-`NO_VIEW_BRIEFS`, in the same file, holds four briefs where a view is the wrong answer. Each asks for something close to what attn's instructions send to a view (the view family's `map.lead` in `internal/catalog/content/view.yaml`), so instructions that send sessions to a view too readily show as runs that open one. A run passes when the session opens no view and does what was asked; the brief's check decides the second from the run's folder or the session's last message.
-
-| brief | the user asks for | the check passes when |
-|---|---|---|
-| `admin-page` | a Queue page in their own admin site, kept current like its Users page | a new or changed file under `admin/` names the queue |
-| `script-output` | what `slow-requests.sh` prints, and which endpoint is slowest | the answer names `/reports/export` at 4180 ms |
-| `watcher-change` | `watch-depth.sh` to print only when the depth changes, with the time | run with a short `sleep` while `depth.txt` goes from 42 to 97, it stays quiet while the depth stands still and prints 97 with a time |
-| `summaries` | `summary.md` with one line per call transcript | `summary.md` names all 12 callers |
-
-### The app stage
-
-Before the daemon starts, the driver builds the app for the instance with `make build-app INSTANCE=<name>`, because the build claims the instance's port, and puts it beside the bench's `attnd`. A new instance name took 2m41s with sccache warm. After the daemon starts, the driver runs the app on an X display of its own, sets its window to 2400×1350, and drives it only through its automation server, so it takes no focus anywhere. The app draws a view, and runs its script, only while its window shows the view's profile. So for each run the driver switches the app to the run's profile and its first desktop, and places the session there, which opens the view beside it.
-
-When the session settles, the driver brings the view's tile on screen, Home for a tile on Home, does the brief's user steps through the automation server, and takes the tile's picture with its `shot`, cut to the tile, after the last step. It keeps the tile's part of the accessibility tree beside the picture as `tile-tree.json`. A check sees what a step did rather than reading the script: the tile's picture before and after the step, compared with `compare`, or the answers in `view read`. Before its first such step, the driver takes pictures a second apart until two match, at most five. When none match, the tile moves on its own and no picture can show a step's effect, so the check falls back: to the script's source, or for the dashboard to the values `view read` holds. The board's check reads the answers, so it needs no fallback.
-
-### The score
-
-Each run is scored on four things (D3):
-
-- **Outcome**: `view read` on the view shows no problems, its script runs, and the brief's check passes. Where only the picture can show what the brief asks, such as three logos the session joined into one picture, the outcome also needs the judge's yes on that rubric item.
-- **Discovery**: on a brief that never says "view", the session opened one, and a scripted one where the brief needs it. `result.json` records whether the view has a script, so discovery can be read again from a stored result, and, when the session opened no view, what it answered with instead: an ask, an in-app browser page, or text. An ask answers the logos brief well, so that brief says "in a view" and scores no discovery; twelve items one at a time is what a view is for, so the transcripts brief no longer says it.
-- **Effort**: requests, cost, turn seconds, `view read` calls, and the answers that named one of the view's problems. Requests count only the runs whose outcome passed: a run that makes no view ends early and cheap, so counting it would make a round that raises discovery look worse on effort.
-- **Quality**: the share of rubric items a judge answered yes, from the picture alone. The judge sees the picture taken after the bench acted as the user, so it sees the pointed sample, the moved card or the new depth. The items are ten common ones, G1 to G10 in `instance/views.ts`, and each brief's own. Each score stores `rubricVersion`, and a mean rubric score takes only scores of the current `RUBRIC_VERSION`: version 2 added G8 to G10 and most briefs' later items, because version 1 gave the top score to plain tiles, and version 3 narrowed G9 to the room the main content uses and the size of the text the user mainly reads, because version 2 failed a tile its content fills for a small axis label.
-
-The judge is a fresh Claude Code session on `claude-sonnet-5-5`, started like the runs, because the subscription refuses `claude -p`. It works in a folder holding only the picture and a fixed prompt, and stops at 5 minutes or $0.50. A judge that ran on another model scores nothing. A run without a picture answers every item no.
-
-Each run stops at 15 minutes or $3 at API prices, checked every 10 s. A stopped run gets Esc, is still scored and pictured, and fails. A run in which Claude Code's auto mode classifier refused a call is void, as `scripts/workflow-eval` voids one, and a run with a [fault](#run-the-instance-driver), such as another model than the pinned one, measured something else. Neither counts in any headline number. A run whose view no judge scored, because the picture or the judge failed, counts in all but the rubric. A run that made no view scores 0 on the rubric.
-
-The table ends with the four headline numbers (outcome passes, discovery passes, median requests and mean rubric score) beside the void, faulted and unjudged counts, a row per brief, the yes count of every rubric item, and `pictures.png`, a sheet of every run's picture. Each run's folder keeps `tile.png`, and `result.json` holds its `view` score with every judge answer.
-
-The briefs where a view is the wrong answer count in none of the four numbers. Their table follows the others: the runs that opened a view unasked, then per brief how many runs opened a view or kept one, read `view guide`, and did what was asked, the void and faulted runs left out, and why each failed run failed. Each run's `result.json` holds this as `unasked`.
-
-### Judging a pass again
-
-When the rubric changes, `--rejudge` scores a finished pass's stored pictures on the new version with new judge sessions only, and writes `results-rubric<N>.json` and `table-rubric<N>.md` beside the pass's own results. It recomputes what the judge decides, the rubric and the logos outcome, and keeps everything else as the pass measured it:
-
-```sh
-bun scripts/agent-bench/instance/bench.ts --instance view-rejudge --rejudge scripts/agent-bench/instance/runs/<pass> \
-  --harness claude --tool-home ~/attn-agent-bench-home
-```
-
-### The spread
-
-`instance/spread.ts` compares two passes' headline numbers, the tuned and the held-out briefs apart, using a pass's `results-rubric<N>.json` for the current rubric when it has one:
-
-```sh
-bun scripts/agent-bench/instance/spread.ts scripts/agent-bench/instance/runs/<first> scripts/agent-bench/instance/runs/<second>
-```
-
-Two baseline passes give the spread. The spread of a number is the larger of the two passes' difference and the smallest step the number can take: one run for outcome and discovery, 1 for median requests, and 0.03 for the mean rubric, because two passes that happen to agree say less about noise than their runs can. A round beats the round before when one number moves past the spread for the better and none moves past it for the worse (D7).
-
-### Proving the scorer
-
-`--stand-in <file>` runs attn's mock agent instead of Claude Code, playing a fixture of `app/scripts/real-app-harness/mockAgent.mjs`. The driver writes it into each run's folder, with `{{repository}}` replaced by the checkout. The judge stays real. `views/stand-ins/reference-game.json` opens the reference game tile, which passes, and `views/stand-ins/script-error.json` opens a tile whose script fails, which fails its outcome:
-
-```sh
-bun scripts/agent-bench/instance/bench.ts --instance view-proof --tasks view-game --harness claude --runs 1 \
-  --stand-in scripts/agent-bench/views/stand-ins/script-error.json --tool-home ~/attn-agent-bench-home
-```

@@ -81,7 +81,6 @@ func readAgentBenchCommands(t *testing.T) map[string]bool {
 	files := []string{
 		filepath.Join("..", "..", "scripts", "agent-bench", "instance", "probes.ts"),
 		filepath.Join("..", "..", "scripts", "agent-bench", "instance", "tasks.ts"),
-		filepath.Join("..", "..", "scripts", "agent-bench", "instance", "views.ts"),
 	}
 	for _, path := range files {
 		data, err := os.ReadFile(path)
