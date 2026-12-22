@@ -15,6 +15,7 @@ const ordinary: QueueSession = {
   ...session('s-1', 'Fix the gap', 'waiting', minutesAgo(4)),
   kind: 'chat',
   agent: 'claude',
+  agentName: 'Claude Code',
 }
 
 const asked = (id: string, text: string, more: object = {}): ChatRow => ({
@@ -307,6 +308,7 @@ describe('a live chat', () => {
         yield* w.showChat(chatOf(rows, { status: { _tag: 'Offline', reason: 'Mac went offline' } }))
         yield* sees(w, 'A margin.')
         yield* sees(w, 'Not live: Mac went offline')
+        yield* sees(w, 'Claude Code')
         const state = (yield* w.prop(role('button', 'Send'), 'accessibilityState')) as { disabled: boolean }
         assert.isTrue(state.disabled)
         assert.strictEqual(yield* w.prop(Locator.tag('input'), 'value'), 'Fix it')
@@ -424,6 +426,10 @@ describe('a live chat', () => {
         assert.include(shown, 'attnA review is ready')
         assert.notInclude(shown, 'You')
         yield* w.press(nth(role('button', 'Close'), 0))
+        yield* w.expect(testId('chat-inbox')).toBeAbsent()
+        yield* w.press(fold('Open queue, 2 messages'))
+        yield* w.showChat(chatOf([asked('u', 'Fix it')], { state: { status: 'working', since: now } }))
+        yield* w.showChat(chatOf([asked('u', 'Fix it')], { state: { status: 'working', since: now, inbox } }))
         yield* w.expect(testId('chat-inbox')).toBeAbsent()
       }),
     ),

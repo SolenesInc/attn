@@ -169,6 +169,8 @@ model HomeGatewaySession {
   turn_owed?: boolean;
   // Since api 34: chat for a session chat_watch follows.
   kind?: HomeGatewaySessionKind;
+  // Since api 34: the name people read for agent, such as Claude Code.
+  agent_name?: string;
 }
 
 enum HomeGatewaySessionKind {
