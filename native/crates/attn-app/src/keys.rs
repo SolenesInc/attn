@@ -323,8 +323,10 @@ fn route(state: &mut State, ev: &KeyEvent, ctx: &KeyContext, trace: &TraceId, tx
 fn run_scoped(state: &mut State, command: ScopedCommand, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match command {
         ScopedCommand::ChatContinue
+        | ScopedCommand::ChatCalls
         | ScopedCommand::ChatModel
         | ScopedCommand::ChatEffort
+        | ScopedCommand::ChatPermissionMode
         | ScopedCommand::ChatStash
         | ScopedCommand::ChatDeleteStash => crate::chat::run_scoped(state, command, tx),
         ScopedCommand::AsksSend

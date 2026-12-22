@@ -95,13 +95,26 @@ pub(super) fn toggle(state: &mut State, pane: &str, session: &str, tx: &mut Tx) 
         pane: pane.to_owned(),
     });
     chats.revision += 1;
+    state.window.push_overlay(
+        crate::focus::Overlay::ChatPermission,
+        crate::focus::FocusReturn::Control {
+            key: composer_key(pane),
+            ring: false,
+        },
+    );
 }
 
 fn close(state: &mut State, tx: &mut Tx) {
     let chats = &mut state.window.desk.chats;
     if let Some(menu) = chats.permission_menu.take() {
         chats.revision += 1;
-        tx.focus(composer_key(&menu.pane), false);
+        if state
+            .window
+            .pop_overlay(crate::focus::Overlay::ChatPermission, tx)
+            .is_none()
+        {
+            tx.focus(composer_key(&menu.pane), false);
+        }
     }
 }
 

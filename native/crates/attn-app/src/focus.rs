@@ -46,6 +46,7 @@ pub(crate) enum Overlay {
     GardenBedPicker,
     ChatStash,
     ChatHistory,
+    ChatPermission,
     PullRequestMerge,
     ViewConfirm,
     ModuleConfirm,
@@ -90,6 +91,7 @@ impl Overlay {
                 | Overlay::GardenBedPicker
                 | Overlay::ChatStash
                 | Overlay::ChatHistory
+                | Overlay::ChatPermission
                 | Overlay::ImagePreview
                 | Overlay::ModuleConfirm
         )

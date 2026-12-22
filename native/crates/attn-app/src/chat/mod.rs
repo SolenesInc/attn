@@ -62,7 +62,10 @@ impl Tiles {
     }
 
     pub(crate) fn clear_overlays(&mut self) {
-        if self.stash_menu.take().is_some() || self.history_popover.take().is_some() {
+        if self.stash_menu.take().is_some()
+            || self.history_popover.take().is_some()
+            || self.permission_menu.take().is_some()
+        {
             self.revision += 1;
         }
     }
@@ -593,6 +596,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         .collect();
     let mut cleared_stash = false;
     let mut cleared_history = false;
+    let mut cleared_permission = false;
     for session in gone {
         if let Some(tile) = chats.tiles.remove(&session) {
             chats.remember(&session, tile.snapshot());
@@ -619,6 +623,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             .is_some_and(|m| m.session == session)
         {
             chats.permission_menu = None;
+            cleared_permission = true;
         }
         chats.revision += 1;
         state.daemon.close_chat(&session);
@@ -670,6 +675,11 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         state
             .window
             .leave_overlay(crate::focus::Overlay::ChatHistory);
+    }
+    if cleared_permission {
+        state
+            .window
+            .leave_overlay(crate::focus::Overlay::ChatPermission);
     }
     talk::follow(state, tx);
     let shown: Vec<String> = state.window.desk.chats.tiles.keys().cloned().collect();
