@@ -340,6 +340,9 @@ func (m *claudeMod) openPoll(terminal harness.TerminalID, instance, runningTurn 
 		m.countGraceLocked(t, runningTurn)
 	}
 	m.giveLocked(t)
+	if t.poll == poll {
+		stepclock.Receipt(claudemod.WaitingReceipt(instance))
+	}
 	return t
 }
 
@@ -353,11 +356,15 @@ func (m *claudeMod) connectLocked(terminal harness.TerminalID, instance string) 
 	t := m.terminals[terminal]
 	if t == nil {
 		t = m.addTerminalLocked(terminal)
-		m.host.Life().Go("claudeModReachable", func() {
+		told := stepclock.Process().Hold()
+		if !m.host.Life().Go("claudeModReachable", func() {
+			defer told()
 			if session, ok := m.host.Sessions().Showing(terminal); ok {
 				m.host.Events().Reach(session, harness.Reach{Up: true})
 			}
-		})
+		}) {
+			told()
+		}
 	}
 	if t.replacedInstances[instance] {
 		return nil
@@ -416,7 +423,7 @@ func (m *claudeMod) closePoll(t *claudeModTerminal, poll *claudeModPoll, clientG
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if t.poll == poll {
-		t.poll = nil
+		m.pollEndedLocked(t)
 		m.armReachLocked(t)
 	}
 	delivery := poll.delivery
@@ -442,6 +449,11 @@ func (m *claudeMod) closePoll(t *claudeModTerminal, poll *claudeModPoll, clientG
 	return delivery.wire()
 }
 
+func (m *claudeMod) pollEndedLocked(t *claudeModTerminal) {
+	t.poll = nil
+	stepclock.Receipt(claudemod.AwayReceipt(t.instance))
+}
+
 func (m *claudeMod) giveLocked(t *claudeModTerminal) {
 	poll := t.poll
 	switch {
@@ -458,7 +470,7 @@ func (m *claudeMod) giveLocked(t *claudeModTerminal) {
 	default:
 		return
 	}
-	t.poll = nil
+	m.pollEndedLocked(t)
 	close(poll.given)
 	m.armReachLocked(t)
 }

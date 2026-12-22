@@ -25,6 +25,12 @@ const (
 	GraceTimer     stepclock.Name = "claude-mod-grace"
 )
 
+// WaitingReceipt tags the step clock receipt that a mod's poll waits in the daemon with nothing to take.
+func WaitingReceipt(instance string) string { return "claude-mod-waiting:" + instance }
+
+// AwayReceipt tags the step clock receipt that a mod's poll ended, so the mod is away until it polls again.
+func AwayReceipt(instance string) string { return "claude-mod-away:" + instance }
+
 func Dir(dataDir string) string { return filepath.Join(dataDir, "claude-mod") }
 
 func SocketDir(dataDir string) string { return unixsock.SocketDir(unixsock.ClaudeModSockets, dataDir) }

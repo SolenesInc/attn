@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"maps"
 	"net"
 	"slices"
 	"strconv"
@@ -27,6 +28,15 @@ type Hub struct {
 	settled  chan struct{}
 	holds    map[*hold]struct{}
 	awaiting map[receiptKey][]*hold
+	between  map[*betweenReceipts]struct{}
+	received map[receiptKey]int
+	receipts int
+}
+
+type betweenReceipts struct {
+	pid         int
+	from, until string
+	held        *hold
 }
 
 type hold struct {
@@ -61,7 +71,7 @@ func Listen(socket string) (*Hub, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := &Hub{socket: socket, listener: listener, pending: newPending[peerTimer](), accepted: make(chan struct{}), peers: make(map[*peer]struct{}), stopped: make(map[int]bool), settled: make(chan struct{}), holds: make(map[*hold]struct{}), awaiting: make(map[receiptKey][]*hold)}
+	h := &Hub{socket: socket, listener: listener, pending: newPending[peerTimer](), accepted: make(chan struct{}), peers: make(map[*peer]struct{}), stopped: make(map[int]bool), settled: make(chan struct{}), holds: make(map[*hold]struct{}), awaiting: make(map[receiptKey][]*hold), between: make(map[*betweenReceipts]struct{}), received: make(map[receiptKey]int)}
 	go func() {
 		defer close(h.accepted)
 		for {
@@ -94,6 +104,12 @@ func (h *Hub) admit(p *peer) {
 				}
 			}
 		}
+		for span := range h.between {
+			if span.pid == p.pid {
+				h.endSpanLocked(span)
+			}
+		}
+		maps.DeleteFunc(h.received, func(key receiptKey, _ int) bool { return key.pid == p.pid })
 		for _, key := range h.pending.armed() {
 			if key.peer == p {
 				h.pending.disarm(key)
@@ -161,8 +177,19 @@ func (h *Hub) apply(p *peer, fields []string) bool {
 		return h.read(p, now)
 	case len(fields) == 2 && fields[0] == "receipt":
 		h.mu.Lock()
+		h.receipts++
+		h.received[receiptKey{p.pid, fields[1]}] = h.receipts
 		if queue := h.awaiting[receiptKey{p.pid, fields[1]}]; len(queue) > 0 {
 			h.releaseLocked(queue[0])
+		}
+		for span := range h.between {
+			switch {
+			case span.pid != p.pid:
+			case span.from == fields[1]:
+				h.holds[span.held] = struct{}{}
+			case span.until == fields[1]:
+				h.releaseLocked(span.held)
+			}
 		}
 		h.mu.Unlock()
 	case len(fields) == 1 && (fields[0] == "busy" || fields[0] == "idle"):
@@ -337,6 +364,33 @@ func (h *Hub) Hold(name string) (release func()) {
 // or the process leaves. Receipts end the holds awaiting one process and tag in the order the holds were taken.
 func (h *Hub) HoldUntilReceipt(name string, pid int, tag string) (release func()) {
 	return h.hold(&hold{name: name, receipt: receiptKey{pid, tag}, awaiting: true})
+}
+
+// HoldBetweenReceipts holds the hub as Hold does from each receipt tagged from until the next one tagged until, both sent
+// by process pid. It starts held unless the last of the two the process has sent is until, and it ends for good when stop
+// is called or the process leaves.
+func (h *Hub) HoldBetweenReceipts(name string, pid int, from, until string) (stop func()) {
+	span := &betweenReceipts{pid: pid, from: from, until: until, held: &hold{name: name}}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for p := range h.peers {
+		if p.ready && p.pid == pid {
+			h.between[span] = struct{}{}
+			if h.received[receiptKey{pid, until}] <= h.received[receiptKey{pid, from}] {
+				h.holds[span.held] = struct{}{}
+			}
+		}
+	}
+	return func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.endSpanLocked(span)
+	}
+}
+
+func (h *Hub) endSpanLocked(span *betweenReceipts) {
+	delete(h.between, span)
+	h.releaseLocked(span.held)
 }
 
 func (h *Hub) hold(held *hold) (release func()) {

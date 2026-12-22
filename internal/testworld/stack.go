@@ -152,6 +152,8 @@ func (s *Stack) CrashWhileStartingAt(point string) {
 	s.AwaitCrash()
 }
 
+func (s *Stack) DaemonPID() int { return s.daemon.Pid }
+
 func (s *Stack) AwaitCrash() {
 	s.T.Helper()
 	if s.daemon == nil {

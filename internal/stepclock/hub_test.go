@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -254,5 +255,43 @@ func TestAHoldAwaitingAReceiptEndsWithItsProcesssReceiptsInOrderOrWhenTheProcess
 	defer stop()
 	if busy, idle := hub.AwaitIdle(ctx); !idle {
 		t.Fatalf("AwaitIdle still named %v after the process left", busy)
+	}
+}
+
+func TestAHoldBetweenReceiptsIsHeldFromEachFirstReceiptToTheNextSecondOne(t *testing.T) {
+	hub, socket := listenHub(t)
+	process := connectProcess(t, hub, socket)
+	expect := func(when string, want ...string) {
+		t.Helper()
+		process.armAndAwait(stepclock.Name(strings.ReplaceAll(when, " ", "-")))
+		if held := hub.Held(); !slices.Equal(held, want) {
+			t.Fatalf("%s the hub is held by %v, want %v", when, held, want)
+		}
+	}
+	stop := hub.HoldBetweenReceipts("the mod", 1, "away", "waiting")
+	expect("at the start", "the mod")
+	process.send("receipt waiting")
+	expect("while it waits")
+	process.send("receipt away")
+	process.send("receipt away")
+	expect("while it is away", "the mod")
+	stop()
+	process.send("receipt away")
+	expect("after stop")
+	process.send("receipt waiting")
+	expect("once it waits again")
+	hub.HoldBetweenReceipts("a mod that waited before the hold", 1, "away", "waiting")
+	expect("while that mod waits")
+	hub.HoldBetweenReceipts("the next mod", 1, "next-away", "next-waiting")
+	expect("at the next mod's start", "the next mod")
+	process.conn.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+	defer cancel()
+	if busy, idle := hub.AwaitIdle(ctx); !idle {
+		t.Fatalf("AwaitIdle still named %v after the process left", busy)
+	}
+	hub.HoldBetweenReceipts("a mod of a process that left", 1, "away", "waiting")
+	if held := hub.Held(); len(held) != 0 {
+		t.Fatalf("the hub is held by %v for a process that left", held)
 	}
 }

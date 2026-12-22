@@ -170,7 +170,7 @@ func (d *Daemon) inboxAddressesOf(sessionID protocol.SessionID) ([]who.Address, 
 	return addresses, nil
 }
 func (d *Daemon) kickSessionInboxAddresses(sessionID protocol.SessionID) {
-	d.life.Go("inbox-session-ready", func() {
+	d.goHeld("inbox-session-ready", func(context.Context) {
 		addresses, err := d.inboxAddressesOf(sessionID)
 		if err != nil {
 			d.logf("inbox: addresses of %s: %v", sessionID, err)

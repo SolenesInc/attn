@@ -34,6 +34,7 @@ type Terminals struct {
 	modSocket      terminalModSocket
 	nextClaudeLate bool
 	served         bool
+	daemonPID      int
 }
 
 type TerminalInput struct {
@@ -87,6 +88,7 @@ func NewTerminals(t testing.TB) *Terminals {
 type HostClock interface {
 	Hold(name string) (release func())
 	HoldUntilReceipt(name string, pid int, tag string) (release func())
+	HoldBetweenReceipts(name string, pid int, from, until string) (stop func())
 }
 
 func holdOn(clock HostClock, name string) (release func()) {

@@ -150,9 +150,9 @@ func (d *Daemon) readClaudeModReach(ctx context.Context, msg protocol.ClaudeModR
 	return result, nil
 }
 
-func (d *Daemon) receiveClaudeModReachReport(_ context.Context, msg protocol.ClaudeModReachReportMessage) (struct{}, error) {
+func (d *Daemon) receiveClaudeModReachReport(ctx context.Context, msg protocol.ClaudeModReachReportMessage) (struct{}, error) {
 	if msg.Change == protocol.ClaudeModReachChangeFirstPollMissed {
-		d.tenderResumeModMissed(msg.SessionID, protocol.Deref(msg.Reason))
+		d.tenderResumeModMissed(ctx, msg.SessionID, protocol.Deref(msg.Reason))
 	} else {
 		d.kickSessionInboxAddresses(msg.SessionID)
 	}

@@ -542,8 +542,8 @@ func (d *Daemon) tenderResumeText(delivery *tenderResumeDelivery) string {
 	})
 }
 
-func (d *Daemon) tenderResumeModMissed(session protocol.SessionID, reason string) {
-	bell := d.lockDoorbell(context.Background(), session)
+func (d *Daemon) tenderResumeModMissed(ctx context.Context, session protocol.SessionID, reason string) {
+	bell := d.lockDoorbell(ctx, session)
 	defer d.releaseDoorbell(session, bell)
 	opening := bell.opening
 	if opening == nil || opening.tenderResume == nil || !opening.tenderResume.channel {

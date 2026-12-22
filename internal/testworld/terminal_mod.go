@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/bridge/memnet"
+	"github.com/victorarias/attn/internal/claudemod"
 	"github.com/victorarias/attn/internal/ptybackend"
 )
 
@@ -43,13 +44,30 @@ func (b *Terminals) ListenAgentSocket(string) (net.Listener, error) {
 }
 
 // DaemonListening tells the Claude mods of terminals that serve a daemon program that the program listens on its agent
-// socket again, as ListenAgentSocket does for a daemon in the test's process. A mod that loses the socket polls again then.
-func (b *Terminals) DaemonListening() {
+// socket again, as ListenAgentSocket does for a daemon in the test's process. A mod that loses the socket polls again then,
+// and the terminals hold the clock whenever the daemon of process pid does not have a mod's poll waiting.
+func (b *Terminals) DaemonListening(pid int) {
+	b.mu.Lock()
+	b.daemonPID = pid
+	for _, term := range b.terminals {
+		if term.mod != nil {
+			b.holdWhileAwayLocked(term.mod)
+		}
+	}
+	b.mu.Unlock()
 	socket := &b.modSocket
 	socket.mu.Lock()
 	defer socket.mu.Unlock()
 	close(socket.reopened)
 	socket.reopened = make(chan struct{})
+}
+
+func (b *Terminals) holdWhileAwayLocked(mod *terminalMod) {
+	if b.clock == nil || b.daemonPID == 0 {
+		return
+	}
+	mod.stopHolding()
+	mod.stopHolding = b.clock.HoldBetweenReceipts("the Claude mod of terminal "+mod.terminal+" polling again", b.daemonPID, claudemod.AwayReceipt(mod.instance), claudemod.WaitingReceipt(mod.instance))
 }
 
 func (s *terminalModSocket) dialPath(ctx context.Context, path string) (net.Conn, error) {
@@ -89,16 +107,17 @@ func (s *terminalModSocket) dial(ctx context.Context) (net.Conn, error) {
 }
 
 type terminalMod struct {
-	ctx       context.Context
-	unload    context.CancelFunc
-	client    *http.Client
-	terminal  string
-	instance  string
-	working   bool
-	turn      int
-	holdEnded bool
-	held      []terminalModMessage
-	back      []terminalModMessage
+	ctx         context.Context
+	unload      context.CancelFunc
+	stopHolding func()
+	client      *http.Client
+	terminal    string
+	instance    string
+	working     bool
+	turn        int
+	holdEnded   bool
+	held        []terminalModMessage
+	back        []terminalModMessage
 }
 
 type terminalModMessage struct {
@@ -130,7 +149,7 @@ func (b *Terminals) loadModLocked(term *Terminal) {
 		return
 	}
 	ctx, unload := context.WithCancel(context.Background())
-	mod := &terminalMod{ctx: ctx, unload: unload, terminal: string(term.Options.ID), instance: uuid.NewString()}
+	mod := &terminalMod{ctx: ctx, unload: unload, stopHolding: func() {}, terminal: string(term.Options.ID), instance: uuid.NewString()}
 	dial := func(context.Context, string, string) (net.Conn, error) { return b.modSocket.dial(ctx) }
 	if b.served {
 		path := terminalModSocketOf(term.Options)
@@ -138,6 +157,7 @@ func (b *Terminals) loadModLocked(term *Terminal) {
 	}
 	mod.client = &http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: dial}}
 	term.mod = mod
+	b.holdWhileAwayLocked(mod)
 	go term.pollAsMod(mod)
 }
 
@@ -159,6 +179,7 @@ func (t *Terminal) ClaudeStarted() {
 func (t *Terminal) unloadModLocked() {
 	if t.mod != nil {
 		t.mod.unload()
+		t.mod.stopHolding()
 		t.mod = nil
 	}
 }
@@ -193,10 +214,6 @@ func (t *Terminal) pollAsMod(mod *terminalMod) {
 }
 
 func (t *Terminal) takeAsMod(mod *terminalMod, message terminalModMessage) {
-	t.owner.mu.Lock()
-	clock := t.owner.clock
-	t.owner.mu.Unlock()
-	defer holdOn(clock, "terminal "+mod.terminal+" taking what the daemon gave its mod: "+message.Kind+" "+strconv.Quote(message.Text))()
 	switch message.Kind {
 	case "compact":
 		mod.post("/claude/compacted", map[string]any{"id": message.ID, "outcome": "compacted"})

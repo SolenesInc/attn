@@ -735,14 +735,14 @@ type inboxRingReturned struct {
 	AuthorizedSeeds []string `json:"authorized_seeds,omitempty"`
 }
 
-func (d *Daemon) settleInboxRing(_ context.Context, msg protocol.InboxRingSettleMessage) (settled struct{}, err error) {
+func (d *Daemon) settleInboxRing(ctx context.Context, msg protocol.InboxRingSettleMessage) (settled struct{}, err error) {
 	defer func() { pausepoint.Done(pausepoint.InboxRingSettled, err) }()
 	addresses, err := d.heldRingAddresses(msg.Ring)
 	if err != nil {
 		return struct{}{}, fmt.Errorf("inbox ring %s: %w", msg.DeliveryID, err)
 	}
 	session := d.heldRingSession(msg.Ring, addresses)
-	bell := d.lockDoorbell(context.Background(), session)
+	bell := d.lockDoorbell(ctx, session)
 	defer d.releaseDoorbell(session, bell)
 	resumeSettled := bell.heldResume != "" && bell.heldResume == msg.DeliveryID
 	if resumeSettled {

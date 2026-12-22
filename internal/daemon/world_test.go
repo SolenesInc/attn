@@ -245,7 +245,7 @@ func (w *world) startProgram() {
 	}
 	w.program().StartUntilReady(vars...)
 	if w.terms != nil {
-		w.terms.DaemonListening()
+		w.terms.DaemonListening(w.program().DaemonPID())
 	}
 	w.running = true
 	w.T.Cleanup(w.end)

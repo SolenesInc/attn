@@ -287,7 +287,7 @@ func (d *Daemon) reopenCompactingCloseInput(p *pendingCompactClose) {
 }
 
 func (d *Daemon) compactingCloseCanceled(p *pendingCompactClose) string {
-	verdict, err := callHome[protocol.CompactingCloseVerdict](d, protocol.CompactingCloseCheckMessage{Cmd: protocol.CmdCompactingCloseCheck, SessionID: p.session, Waiting: p.waiting})
+	verdict, err := callHome[protocol.CompactingCloseVerdict](d.life.Context(), d, protocol.CompactingCloseCheckMessage{Cmd: protocol.CmdCompactingCloseCheck, SessionID: p.session, Waiting: p.waiting})
 	if err != nil {
 		return err.Error()
 	}
@@ -337,7 +337,7 @@ func (d *Daemon) closeAfterCompact(p *pendingCompactClose) {
 		if p.outcome.failed != "" {
 			reason = garden.TrimReason(fmt.Sprintf("%s (the compact did not run: %s)", reason, p.outcome.failed))
 		}
-		verdict, err := callHome[protocol.CompactingCloseVerdict](d, protocol.CompactingCloseFinishMessage{Cmd: protocol.CmdCompactingCloseFinish, SessionID: p.session, Reason: reason, Waiting: p.waiting})
+		verdict, err := callHome[protocol.CompactingCloseVerdict](d.life.Context(), d, protocol.CompactingCloseFinishMessage{Cmd: protocol.CmdCompactingCloseFinish, SessionID: p.session, Reason: reason, Waiting: p.waiting})
 		switch {
 		case errors.Is(err, errDaemonStopping):
 			return
