@@ -1355,7 +1355,7 @@ pub(crate) fn is_open(state: &State) -> bool {
 
 pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
     if is_open(state) {
-        close(state, tx);
+        dismiss(state, tx);
     } else {
         show(state, None, tx);
     }
@@ -1395,6 +1395,11 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     }
     panel::follow_drawn(state, tx);
     crate::garden::follow(state, tx);
+}
+
+pub(crate) fn dismiss(state: &mut State, tx: &mut Tx) {
+    close(state, tx);
+    crate::focus::return_keys_to_tile(state, tx);
 }
 
 pub(crate) fn focus_active(state: &mut State, tx: &mut Tx) {

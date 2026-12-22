@@ -162,16 +162,26 @@ fn sent(world: &World, cmd: &str, field: &str) -> Vec<Value> {
 
 #[test]
 fn homes_sessions_screen_lists_asks_turns_settled_agents_waits_and_snoozes_as_they_change() {
-    let api = Session {
+    let web = Session {
         activity: Some("Fixing the cache".into()),
-        ..turn("api", 120)
+        ..turn("web", 120)
     };
     let mut world = opened(
         vec![
-            api.clone(),
-            turn("web", 5),
+            turn("api", 5),
+            web.clone(),
             session("busy", "scheduled"),
             session("done", "idle"),
+            Session {
+                state: "idle".into(),
+                parent_session_id: Some("done".into()),
+                ..turn("child", 30)
+            },
+            Session {
+                state: "idle".into(),
+                crew_member: Some("trellis".into()),
+                ..turn("crew", 30)
+            },
             snoozed("nap", 90),
         ],
         vec![
@@ -183,9 +193,9 @@ fn homes_sessions_screen_lists_asks_turns_settled_agents_waits_and_snoozes_as_th
     super::asks::update_asks(
         &mut world,
         vec![
-            ask("a-settled", "busy", "Which bed?"),
-            ask("a-owed", "api", "Drop **the** `cache`?"),
-            ask("a-napping", "nap", "Not now"),
+            ask("a-1", "busy", "Which bed?"),
+            ask("a-2", "api", "Drop **the** `cache`?"),
+            ask("a-3", "nap", "Not now"),
         ],
     );
     world.settle();
@@ -198,14 +208,17 @@ fn homes_sessions_screen_lists_asks_turns_settled_agents_waits_and_snoozes_as_th
             "busy: Which bed?",
             "YOUR TURN",
             "2",
-            "api",
+            "web",
             "2h ago",
             "Fixing the cache",
-            "web",
+            "api",
             "5m ago",
             "SCHEDULED",
             "busy",
             "IDLE",
+            "3",
+            "child",
+            "crew",
             "done",
             "WAITING",
             "Trellis: Rotate the keys",
@@ -229,7 +242,7 @@ fn homes_sessions_screen_lists_asks_turns_settled_agents_waits_and_snoozes_as_th
 
     super::asks::update_asks(&mut world, vec![]);
     world.daemon.emit(garden(vec![]));
-    for owed in [api, turn("web", 5)] {
+    for owed in [turn("api", 5), web] {
         changes(
             &mut world,
             Session {
@@ -280,6 +293,17 @@ fn homes_sessions_screen_answers_every_key_and_press_of_the_sessions_view() {
     world.daemon.on("seed_document_get", move |r| {
         super::garden::document_reply(r, Some(held.clone()))
     });
+
+    press(&mut world, "n");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("new-session.yolo"))
+            .is_some(),
+        "n did not open the launcher:\n{}",
+        world.screen()
+    );
+    press(&mut world, "escape");
 
     let following = |world: &World| {
         (world.screen().descendants(Target::key(TILE)).into_iter())
@@ -340,12 +364,87 @@ fn homes_sessions_screen_answers_every_key_and_press_of_the_sessions_view() {
     click(&mut world, "agent.nap", "Unsnooze");
     assert_eq!(sent(&world, "wake_turn", "session_id"), ["nap", "nap"]);
 
+    super::asks::update_asks(
+        &mut world,
+        vec![super::asks::ask("a-1", "busy", "Which bed?", 5, vec![])],
+    );
+    world.settle();
+    for _ in 0..5 {
+        press(&mut world, "up");
+    }
+    press(&mut world, "enter");
+    assert!(
+        world.screen().find(Target::key("asks.subject")).is_some(),
+        "Enter on an ask did not open it:\n{}",
+        world.screen()
+    );
+    press(&mut world, "escape");
+    press(&mut world, "j");
+    press(&mut world, "j");
+    assert!(sent(&world, "seed_document_get", "seed_id").is_empty());
+    press(&mut world, "enter");
+    assert_eq!(sent(&world, "seed_document_get", "seed_id"), ["s-blocked"]);
+    press(&mut world, "escape");
+
     click(&mut world, "wait.s-blocked", "Hand over");
     assert!(
         (world.screen())
             .find(Target::key("garden.handover.form"))
             .is_some(),
         "Hand over did not open the seed's handover:\n{}",
+        world.screen()
+    );
+}
+
+#[test]
+fn follow_on_homes_sessions_screen_takes_the_window_to_the_agent_whose_turn_opens() {
+    let mut world = opened(vec![session("busy", "working")], vec![]);
+    press(&mut world, "o");
+    assert!(sent(&world, "desktop_show_session", "session_id").is_empty());
+    changes(&mut world, turn("busy", 0));
+    assert_eq!(sent(&world, "desktop_show_session", "session_id"), ["busy"]);
+}
+
+#[test]
+fn homes_sessions_screen_keeps_its_keys_when_the_person_goes_to_its_tile_again() {
+    let mut world = opened(vec![session("busy", "working")], vec![]);
+    world
+        .daemon
+        .on("get_command_usage", |r| super::palette::history(r, vec![]));
+    super::palette::run_command(&mut world, "Show Sessions in a tile");
+    world.settle();
+    assert!(world.screen().find(Target::key("palette")).is_none());
+    world.gesture(|app| app.key(chord(Action::DesktopSelect1)));
+    world.settle();
+    press(&mut world, "n");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("new-session.yolo"))
+            .is_some(),
+        "n did not open the launcher:\n{}",
+        world.screen()
+    );
+}
+
+#[test]
+fn an_ask_opened_from_homes_sessions_screen_hands_the_keys_to_the_agent_it_opens() {
+    let mut world = opened(vec![session("busy", "working")], vec![]);
+    super::asks::update_asks(
+        &mut world,
+        vec![super::asks::ask("a-1", "busy", "Which bed?", 5, vec![])],
+    );
+    world.settle();
+    press(&mut world, "enter");
+    world.gesture(|app| app.click(Target::key("asks.open-agent")));
+    world.settle();
+    press(&mut world, "n");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("new-session.yolo"))
+            .is_none(),
+        "the screen took a key meant for the agent:\n{}",
         world.screen()
     );
 }

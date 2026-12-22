@@ -248,7 +248,10 @@ pub(super) fn dismiss(state: &mut State, tx: &mut Tx) {
         .map(|overview| overview.from.clone());
     match back {
         Some(from) => land(state, from, tx),
-        None => close(state, tx),
+        None => {
+            close(state, tx);
+            crate::focus::return_keys_to_tile(state, tx);
+        }
     }
 }
 

@@ -143,6 +143,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
 
 pub(crate) fn dismiss(state: &mut State, tx: &mut Tx) {
     crate::focus::close_layer(state, Layer::WhatsNew, tx);
+    crate::focus::return_keys_to_tile(state, tx);
     crate::frame::set_pref_string(SEEN_PREF, RELEASE);
 }
 
