@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: outpost rules test sends the next words once the run has ended",
+  "at": "2026-12-22T07:08:26.142Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50983032099",
+  "repairs": "9f99c7387"
+}
