@@ -401,6 +401,9 @@ func (s *Stack) terminate() {
 
 func (s *Stack) env() []string {
 	env := append(s.startingEnv(), RaceEnv...)
+	if gogc, set := os.LookupEnv("GOGC"); set {
+		env = append(env, "GOGC="+gogc)
+	}
 	if len(s.onPath) == 0 {
 		return env
 	}
