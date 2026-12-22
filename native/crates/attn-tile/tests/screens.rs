@@ -1001,6 +1001,130 @@ fn a_head_that_reads_a_value_is_drawn_again_when_the_value_changes() {
     );
 }
 
+const COUNTS_ANOTHER_LIST: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+
+local tally
+local built = {}
+local function build(name)
+	built[name] = (built[name] or 0) + 1
+	return name .. " build " .. built[name]
+end
+
+local items = store.of("t").list("items", {
+	order = function(it, read)
+		return { "shown", it.rank, it.id }
+	end,
+	row = function(it, read, at)
+		return ui.text("item " .. it.name .. ROW, {})
+	end,
+	head = function(section)
+		return ui.text("head" .. HEAD, {})
+	end,
+})
+tally = store.of("t").list("items", {
+	order = function(it, read)
+		local t0 = os.clock()
+		while os.clock() - t0 < 0.006 do end
+		return { read.value("tallied") or "all", it.id }
+	end,
+})
+
+return {
+	render = function()
+		return ui.col({ grow = 1 }, {
+			ui.text("late " .. tally:count("late"), {}),
+			ui.list({ key = "items", from = items }),
+		})
+	end,
+}
+"#;
+
+/// The screen above, whose rows and head show `row` and `head`, with its lists placed.
+fn counting_another_list(row: &str, head: &str) -> Window {
+    let source = COUNTS_ANOTHER_LIST
+        .replace("ROW", row)
+        .replace("HEAD", head);
+    let mut window = Window::screen("items", &source);
+    window.update(|world| {
+        world
+            .scripts
+            .apply(vec![item("ash", 1), item("birch", 2), item("cedar", 3)])
+    });
+    window.frames(10);
+    window
+}
+
+#[test]
+fn a_head_and_a_row_that_ask_another_list_show_what_it_holds_once_it_is_placed() {
+    for (asked, all, late) in [
+        ("#tally:items(\"late\")", "0", "3"),
+        ("#tally:keys(\"late\")", "0", "3"),
+        ("table.concat(tally:sections())", "all", "late"),
+    ] {
+        let shown = format!("\" \" .. {asked}");
+        let mut window = counting_another_list(&shown, &shown);
+        let expected = |held: &str| {
+            ["head", "item ash", "item birch", "item cedar"].map(|line| format!("{line} {held}"))
+        };
+        assert_eq!(
+            lines(&window),
+            expected(all),
+            "{asked} after the first load"
+        );
+
+        window.update(|world| {
+            world.scripts.apply(vec![Change::put(
+                path(&["t", "tallied"]),
+                Data::from("late"),
+            )])
+        });
+        window.frames(10);
+        assert_eq!(lines(&window), expected(late), "{asked} after a change");
+    }
+}
+
+#[test]
+fn a_row_that_asks_its_own_list_shows_what_it_holds_once_another_item_is_placed() {
+    let counted = HEADED.replace(
+        "\"item \" .. it.name",
+        "\"item \" .. it.name .. \" of \" .. items:len()",
+    );
+    let mut window = Window::screen("items", &counted);
+    window.update(|world| world.scripts.apply(vec![item("ash", 3), item("birch", 2)]));
+    window.frames(3);
+    window.update(|world| world.scripts.apply(vec![item("cedar", 1)]));
+    window.frames(3);
+    assert_eq!(
+        lines(&window),
+        [
+            "head even 1",
+            "item birch of 3",
+            "head odd 2",
+            "item cedar of 3",
+            "item ash of 3"
+        ]
+    );
+}
+
+#[test]
+fn a_head_and_a_row_that_ask_no_other_list_are_not_built_again_when_one_changes() {
+    let mut window = counting_another_list("build(\" \" .. it.name)", "build(\" \" .. section)");
+    let before = lines(&window);
+    assert_eq!(before.len(), 4, "{before:?}");
+
+    window.update(|world| {
+        world.scripts.apply(vec![Change::put(
+            path(&["t", "tallied"]),
+            Data::from("late"),
+        )])
+    });
+    window.frames(10);
+    assert!(said(&window).contains("late 3"), "{}", said(&window));
+    assert_eq!(lines(&window), before);
+}
+
 const SHARED: &str = r#"
 local ui = require("@rune/ui")
 local store = require("@attn/store")
