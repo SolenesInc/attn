@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "phone outpost chat test re-reads held courier frames",
+  "at": "2026-12-22T08:55:23.975Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51006467059",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "3a5b6b73f380967ab2fb045d024189ad885b5cfd"
+}
