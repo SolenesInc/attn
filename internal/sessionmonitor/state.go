@@ -20,6 +20,8 @@ type resolverObservation struct {
 type LinkTurn struct {
 	Run string
 	Seq uint64
+	// Silent: the run that ended said nothing to the person, so its stop opens no turn.
+	Silent bool
 }
 
 type StartupRecovery struct{}
@@ -189,7 +191,8 @@ func (m *Monitor) applyStateLocked(change Change, endedSnooze *time.Time, ended 
 		m.touchedAt = time.Now()
 	}
 	deadline := m.turn.SnoozedUntil
-	stop := runStop{quiet: m.policy.QuietNotifications && m.notificationStopLocked()}
+	link, _ := change.Cause.(LinkTurn)
+	stop := runStop{quiet: link.Silent || m.policy.QuietNotifications && m.notificationStopLocked()}
 	stop.openedTurn = !m.botRestsWithoutRunLocked(previous) && m.openTurnLocked(time.Now(), m.evidence.IdleCompaction || stop.quiet)
 	if !deadline.IsZero() && m.turn.SnoozedUntil.IsZero() {
 		*endedSnooze = deadline

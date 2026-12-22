@@ -55,6 +55,8 @@ type chatRow struct {
 	Module      string          `json:"module"`
 	Screen      string          `json:"screen"`
 	CardSubject json.RawMessage `json:"-"`
+	// Source is the from of an attn row.
+	Source protocol.ChatFrom `json:"-"`
 }
 
 func (r *chatRow) UnmarshalJSON(raw []byte) error {
@@ -62,11 +64,21 @@ func (r *chatRow) UnmarshalJSON(raw []byte) error {
 	var shape struct {
 		plain
 		Subject json.RawMessage `json:"subject"`
+		From    json.RawMessage `json:"from"`
 	}
 	if err := json.Unmarshal(raw, &shape); err != nil {
 		return err
 	}
 	*r = chatRow(shape.plain)
+	if len(shape.From) > 0 {
+		var from any = &r.From
+		if r.Tag == "attn" {
+			from = &r.Source
+		}
+		if err := json.Unmarshal(shape.From, from); err != nil {
+			return err
+		}
+	}
 	if len(shape.Subject) > 0 && shape.Subject[0] == '"' {
 		return json.Unmarshal(shape.Subject, &r.Subject)
 	}
@@ -200,6 +212,13 @@ func (s *chatScreen) awaitRow(match func(chatRow) bool) chatRow {
 		s.ack(s.n)
 		s.next()
 	}
+}
+
+// opened is the rows the chat opens on.
+func (s *chatScreen) opened() []chatRow {
+	s.t.Helper()
+	s.next()
+	return s.rows
 }
 
 func (s *chatScreen) entries() []int64 {

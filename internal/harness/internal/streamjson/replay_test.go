@@ -287,7 +287,7 @@ func (r *replay) worldText(got sdkparity.Recording) sdkparity.Recording {
 // runs is how each recording's runs read in the chat: its prompts, its interrupts and resets, and how each run ended.
 var runs = map[string][]string{
 	"attn-chat/background-command":    {"user start the build in the background", "end answered completed", "notice background", "end answered completed"},
-	"attn-chat/catch-up":              {"user Continue.", "end answered completed"},
+	"attn-chat/catch-up":              {"attn Continue.", "end answered completed"},
 	"attn-chat/compaction":            {"user say hello", "end answered completed", "user /compact", "notice compacted", "end answered"},
 	"attn-chat/edit":                  {"user finish the notes", "end answered completed"},
 	"attn-chat/failed-tool":           {"user list the missing folder", "end answered completed"},

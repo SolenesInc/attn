@@ -154,7 +154,7 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 	if err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}
-	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: author(in.Voice), Text: in.Text, Pictures: pictures, Turn: took, Ring: in.Ring}}
+	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: author(in.Voice), Text: in.Text, Pictures: pictures, Turn: took, Ring: in.Ring, From: cameFrom(in)}}
 	changes = append(changes, taken)
 	batch := chatlog.Batch{
 		Inputs:      changes,
@@ -177,6 +177,16 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 	c.disarmCompactTimer()
 	_ = c.serve(ctx)
 	return harness.Custody{Outcome: harness.Taken, At: cv.h.host.Clock().Now(), TookAs: took}
+}
+
+func cameFrom(in harness.Input) *protocol.ChatFrom {
+	switch {
+	case in.Voice == harness.VoiceUser:
+		return nil
+	case in.From == nil:
+		return &fromAttn
+	}
+	return in.From
 }
 
 func (cv conversation) Compact(ctx context.Context, in harness.Input) harness.Custody {

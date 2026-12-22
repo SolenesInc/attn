@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"encoding/base64"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -521,6 +522,61 @@ func TestAnIdleChatWhoseHarnessHostDiesAsItsNextWordsArriveEndsThemUnreadAndCont
 		t.Fatalf("the chat ends with %+v, want the answer to the words continue sent", last)
 	}
 	requireEachRowOnce(t, rows)
+}
+
+func TestWhatAttnHandedAnAgentThatDiedBeforeReadingItGoesBackUnreadAndContinueHandsItOverAgain(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
+	owed, settled := s.PauseEvery(pausepoint.ACPPromptOwed), s.PassesOf(pausepoint.InboxRingSettled)
+	s.Start()
+	app, cli := s.App(), s.Client()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	var ids []string
+	for _, name := range []string{"shop", "lead", "reviewer"} {
+		id := s.Spawn(app, fakeagent.Codex, s.Path(name), inChat)
+		testworld.AwaitSession(app, id, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+		ids = append(ids, id)
+	}
+	session, senders := ids[0], ids[1:]
+	s.FireTimers(harness.ChatRetryTimer)
+
+	held, release := acpChatFake(fakeagent.Codex).held(t)
+	sendToChat(t, app, session, "words-1", strings.Replace(held, "gate", "deaf", 1))
+	owed.Await()
+	owed.Release()
+	s.AwaitACPRead(acpPrompt)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	var messages []string
+	for i, from := range senders {
+		messages = append(messages, sendPeerMessage(t, cli, from, session, fmt.Sprint("news ", i), "steer").MessageID)
+		screen.awaitState(func(x protocol.ChatState) bool { return len(x.Inbox) == i+1 })
+	}
+	release()
+	owed.Await()
+	s.KillHarnessHosts()
+	owed.Release()
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" && strings.Contains(r.Message, "before it read") })
+	for range senders {
+		<-settled
+	}
+	for i, id := range messages {
+		if status := peerMessageStatus(t, cli, senders[i], id); status.ReadAt != nil || status.DeliveredAs != nil {
+			t.Fatalf("message %d, which the dead agent never read, reads %+v, want it unread with no turn use", i, status)
+		}
+	}
+	before := attnRows(screen.rows)
+
+	requireTalked(t, "continue", talkToChat(app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: protocol.SessionID(session)}))
+	owed.Await()
+	owed.Release()
+	if got := s.AwaitACPRead(acpPrompt).Text; !strings.Contains(got, "news 0") || !strings.Contains(got, "news 1") {
+		t.Fatalf("continue sent %q, want both messages the dead agent never read", got)
+	}
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && strings.HasPrefix(r.Text, "you said: ") })
+	again := slices.DeleteFunc(attnRows(screen.rows)[len(before):], func(r chatRow) bool { return !strings.Contains(r.Text, "news ") })
+	if len(before) != 2 || len(again) != 2 || again[0].Source.Name != before[0].Source.Name || again[1].Source.Name != before[1].Source.Name {
+		t.Fatalf("after continue the chat shows %q, want a line for each message again, from its sender", cardTexts(screen.rows))
+	}
 }
 
 func TestAnOpenCodeChatRestartedInItsFirstTurnSendsTheWordsQueuedBehindItWithoutAttnsInstructions(t *testing.T) {

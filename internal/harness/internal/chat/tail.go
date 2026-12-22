@@ -118,7 +118,7 @@ func (t *Tail) load(ctx context.Context, c *Chat, agentID string, turn *Turn, op
 			}
 			run = append(run, e)
 			switch e.Data.(type) {
-			case chatlog.User, chatlog.End:
+			case chatlog.User, chatlog.Attn, chatlog.End:
 				t.observeAll(c, agentID, run, turn, opts)
 				if opts.LoadContinue == nil {
 					return nil

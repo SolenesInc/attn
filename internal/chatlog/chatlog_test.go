@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -58,7 +59,12 @@ func (m model) apply(b chatlog.Batch) (model, bool) {
 			if next.entry(ch.ID) >= 0 {
 				return m, false
 			}
-			next.entries = append(next.entries, modelEntry{id: ch.ID, changed: at, data: ch.Data})
+			data := ch.Data
+			if end, ok := data.(chatlog.End); ok && end.Outcome == chatlog.Answered && next.runIsSilent() {
+				end.Outcome = chatlog.NoReply
+				data = end
+			}
+			next.entries = append(next.entries, modelEntry{id: ch.ID, changed: at, data: data})
 		case chatlog.Append:
 			i := next.entry(ch.ID)
 			if i < 0 {
@@ -156,6 +162,32 @@ func (m model) apply(b chatlog.Batch) (model, bool) {
 	next.head.Position = at
 	slices.SortFunc(next.waiting, func(a, b chatlog.Wait) int { return int(a.RPC - b.RPC) })
 	return next, true
+}
+
+// runIsSilent: attn's input started the open run and any run it continues, the person wrote nothing in it, and each
+// message of the agent's is blank or NO_REPLY.
+func (m model) runIsSilent() bool {
+	var run []chatlog.Data
+	continuesAPersons := false
+	for _, e := range m.entries {
+		if e.data.Kind() == chatlog.KindEnd {
+			run, continuesAPersons = nil, false
+		} else if n, ok := e.data.(chatlog.Notice); ok {
+			if n.Event == chatlog.NoticeContinued && len(run) == 0 {
+				continuesAPersons = !n.ByAttn
+			}
+		} else {
+			run = append(run, e.data)
+		}
+	}
+	if continuesAPersons || len(run) == 0 || run[0].Kind() != chatlog.KindAttn {
+		return false
+	}
+	return !slices.ContainsFunc(run, func(d chatlog.Data) bool {
+		said, ok := d.(chatlog.Assistant)
+		text := strings.TrimSpace(said.Text)
+		return d.Kind() == chatlog.KindUser || ok && text != "" && text != "NO_REPLY"
+	})
 }
 
 func (m model) since(after int64) []modelEntry {
@@ -412,6 +444,9 @@ func drawBatch(t *rapid.T, label string, m model) chatlog.Batch {
 				Turn:    rapid.SampledFrom([]harness.TurnUse{harness.Queue, harness.Steer, harness.Interrupt}).Draw(t, l+"turn"),
 				Compact: rapid.SampledFrom([]chatlog.CompactTrigger{"", chatlog.CompactRequest, chatlog.CompactIdle, chatlog.CompactReturn}).Draw(t, l+"compact"),
 			}
+			if rapid.Bool().Draw(t, l+"from") {
+				in.From = &ringer
+			}
 			b.Inputs = append(b.Inputs, chatlog.Take{Input: in})
 			continue
 		}
@@ -494,8 +529,10 @@ func contradict(t *rapid.T, label string, m model, b *chatlog.Batch) {
 	b.Answered = append(b.Answered, 1<<40)
 }
 
+var ringer = protocol.ChatFrom{Kind: protocol.ChatFromKindSession, ID: protocol.Ptr("s1"), Name: "lead", Session: protocol.Ptr(protocol.SessionID("s1"))}
+
 func drawKind(t *rapid.T, label string) chatlog.Kind {
-	return rapid.SampledFrom([]chatlog.Kind{chatlog.KindUser, chatlog.KindAssistant, chatlog.KindReasoning, chatlog.KindCall, chatlog.KindNotice, chatlog.KindEnd}).Draw(t, label+"kind")
+	return rapid.SampledFrom([]chatlog.Kind{chatlog.KindUser, chatlog.KindAttn, chatlog.KindAssistant, chatlog.KindReasoning, chatlog.KindCall, chatlog.KindNotice, chatlog.KindEnd}).Draw(t, label+"kind")
 }
 
 func drawData(t *rapid.T, label string, kind chatlog.Kind) chatlog.Data {
@@ -504,7 +541,12 @@ func drawData(t *rapid.T, label string, kind chatlog.Kind) chatlog.Data {
 	switch kind {
 	case chatlog.KindUser:
 		return chatlog.User{Input: "i0", Author: chatlog.Author{ID: "person:p-1", Name: "Ana"}, Text: text, At: at}
+	case chatlog.KindAttn:
+		return chatlog.Attn{Input: "i0", From: ringer, Text: text, At: at}
 	case chatlog.KindAssistant:
+		if rapid.Bool().Draw(t, label+"nothing") {
+			text = rapid.SampledFrom([]string{"NO_REPLY", "NO_REPLY\n", " \n", "NO_REPLY."}).Draw(t, label+"said")
+		}
 		return chatlog.Assistant{Text: text, At: at}
 	case chatlog.KindReasoning:
 		return chatlog.Reasoning{Text: text, At: at}
@@ -522,7 +564,8 @@ func drawData(t *rapid.T, label string, kind chatlog.Kind) chatlog.Data {
 		}
 		return call
 	case chatlog.KindNotice:
-		n := chatlog.Notice{Event: chatlog.NoticeInterrupted, Text: text, RequestID: "r1", At: at}
+		event := rapid.SampledFrom([]chatlog.NoticeEvent{chatlog.NoticeInterrupted, chatlog.NoticeContinued}).Draw(t, label+"event")
+		n := chatlog.Notice{Event: event, ByAttn: event == chatlog.NoticeContinued && rapid.Bool().Draw(t, label+"byAttn"), Text: text, RequestID: "r1", At: at}
 		if rapid.Bool().Draw(t, label+"withdrew") {
 			n.Author = &chatlog.Author{ID: "person:p-1", Name: "Ana"}
 			n.Withdrawn = []chatlog.Withdrawn{{Input: "i1", Author: chatlog.Author{ID: "person:p-1", Name: "Ana"}, Text: text}}

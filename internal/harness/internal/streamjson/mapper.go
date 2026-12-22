@@ -180,7 +180,7 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 		ActiveTurn:       m.turn.Open,
 		CanSendWhileOpen: fx.s.Replied && len(fx.s.Core.Tasks()) > 0,
 		Steers:           m.turn.Compact == "",
-		Steer: func(in chatlog.Input) error {
+		Steer: func(in chatlog.Input, parts []chatlog.Input) error {
 			pictures, err := imageBlocks(m.c.Log(), in.Pictures)
 			if err != nil {
 				return err
@@ -195,7 +195,10 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 				return err
 			}
 			fx.feed(claudesdk.Send{At: m.now(), Message: claudesdk.UserMessage{Raw: line}})
-			fx.s.Steering, fx.dirty = append(slices.Clone(fx.s.Steering), steering{Input: in.ID, UUID: id}), true
+			fx.s.Steering, fx.dirty = slices.Clone(fx.s.Steering), true
+			for _, part := range parts {
+				fx.s.Steering = append(fx.s.Steering, steering{Input: part.ID, UUID: id})
+			}
 			return fx.err
 		},
 		Unanswered: fx.s.steeringInputs(),
@@ -487,18 +490,23 @@ func (fx *effects) Yield(y claudesdk.Yield) {
 }
 
 func (fx *effects) steered(l claudesdk.CommandLifecycle) {
-	sent := slices.IndexFunc(fx.s.Steering, func(s steering) bool { return s.UUID == l.CommandUUID })
-	if sent < 0 || l.State == claudesdk.CommandQueued {
+	carried := func(s steering) bool { return s.UUID == l.CommandUUID }
+	first := slices.IndexFunc(fx.s.Steering, carried)
+	if first < 0 || l.State == claudesdk.CommandQueued {
 		return
 	}
-	id := fx.s.Steering[sent].Input
-	fx.s.Steering, fx.dirty = slices.Delete(slices.Clone(fx.s.Steering), sent, sent+1), true
-	waits := slices.IndexFunc(fx.stored, func(in chatlog.Input) bool { return in.ID == id })
-	if waits < 0 || l.State == claudesdk.CommandCancelled {
+	prompt, sent := fx.s.Steering[first].Input, fx.s.Steering
+	fx.s.Steering, fx.dirty = slices.DeleteFunc(slices.Clone(sent), carried), true
+	if l.State == claudesdk.CommandCancelled {
 		return
 	}
-	fx.m.turn.Take(fx.st, &fx.stored, fx.stored[waits], fx.at())
-	fx.s.Replied = false
+	for _, s := range sent[first:] {
+		waits := slices.IndexFunc(fx.stored, func(in chatlog.Input) bool { return in.ID == s.Input })
+		if carried(s) && waits >= 0 {
+			fx.m.turn.Take(fx.st, &fx.stored, fx.stored[waits], prompt, fx.at())
+			fx.s.Replied = false
+		}
+	}
 }
 
 func (fx *effects) systemInit(raw json.RawMessage) {

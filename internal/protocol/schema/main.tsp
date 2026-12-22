@@ -11345,8 +11345,8 @@ model SessionInstructionsResult {
 model SessionTranscriptEvent {
   cursor: string;
   timestamp?: string;
-  kind: string; // "user" | "assistant" | "thinking" | "tool_call" | "tool_result" | "error" | "compaction" | "card"
-                // "card" is a chat card's text line.
+  kind: string; // "user" | "assistant" | "thinking" | "tool_call" | "tool_result" | "error" | "compaction" | "card" | "attn"
+                // "card" is a chat card's text line, "attn" is what attn handed a chat's agent.
                 // "thinking" is the agent's own reasoning (Claude thinking blocks,
                 // Codex agent_reasoning), not text the user was shown.
   role?: string;
@@ -13122,6 +13122,8 @@ model SessionPlaceMessage {
   expected_conversation?: string;
   // The pictures the person sent with the text to a chat.
   pictures?: SessionPlacePicture[];
+  // Where the text came from, when no person wrote it.
+  from?: ChatFrom;
 }
 model SessionPlacePicture {
   ...ChatPicture;
@@ -13439,6 +13441,28 @@ model ChatUserRow {
   at?: safeint;
 }
 
+enum ChatFromKind { automation, session, seed, ask, attn }
+
+// Where what attn handed the agent came from.
+model ChatFrom {
+  kind: ChatFromKind;
+  // The automation's, session's, seed's or ask's.
+  id?: string;
+  name: string;
+  // The session a press on the line's source opens.
+  session?: SessionID;
+}
+
+// What attn handed the agent, which no person wrote.
+model ChatAttnRow {
+  _tag: "attn";
+  id: string;
+  entry: safeint;
+  from: ChatFrom;
+  text: string;
+  at?: safeint;
+}
+
 // What the model said, as markdown. While streaming its text grows by appends.
 model ChatAssistantRow {
   _tag: "assistant";
@@ -13628,8 +13652,9 @@ model ChatNoticeRow {
   withdrawn?: ChatWithdrawnInput[];
 }
 
-// cut_short: the agent's process was gone before the run ended.
-enum ChatRunOutcome { interrupted, failed, cut_short }
+// cut_short: the agent's process was gone before the run ended. no_reply: the
+// agent answered attn's input with nothing for the person; no row shows it.
+enum ChatRunOutcome { interrupted, failed, cut_short, no_reply }
 
 // A run answered: the boundary after its rows, which has no text of its own.
 // Its id and entry are those of the run's end in the chat's log.
@@ -13696,6 +13721,8 @@ model ChatQueuedInput {
   author?: ChatAuthor;
   text: string;
   pictures?: ChatPicture[];
+  // Set on what attn hands the agent.
+  from?: ChatFrom;
   // It enters the run that works; otherwise it waits for the run's end.
   steer: boolean;
 }
@@ -13738,6 +13765,9 @@ model ChatState {
   // While working: when its run began; while compacting: when the compaction
   // began. ms since the epoch.
   since?: safeint;
+  // While working: attn's input began the run, and it has nothing to show yet,
+  // so a screen draws nothing for it.
+  silent?: boolean;
   `model`?: ChatModelSelection;
   permission?: ChatPermission;
   // Oldest first.

@@ -52,8 +52,10 @@ type Input struct {
 	Text     string
 	Pictures []protocol.SessionPlacePicture
 	Voice    Voice
-	Ring     *protocol.InboxRingRecord
-	Turn     TurnUse
+	// From says where attn's own input came from.
+	From *protocol.ChatFrom
+	Ring *protocol.InboxRingRecord
+	Turn TurnUse
 	// AfterTurn: the person asked for these words to wait for the running turn's end.
 	AfterTurn       bool
 	PendingApproval bool

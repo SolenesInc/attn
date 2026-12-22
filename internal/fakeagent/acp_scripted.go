@@ -98,6 +98,9 @@ const RecordedPrompt = "recorded"
 //	idle-compact <fifo> <fifo>
 //	                 answers, and once a writer opens the first fifo, with no run open, starts a compaction that
 //	                 completes once a writer opens the second
+//	say <words>      answers words, a quoted Go string
+//	noted <script>   answers, and from then on runs script for each prompt that is no script, such as what attn itself
+//	                 writes, as an agent that keeps an instruction about them does
 //	anything else    answers "you said: <words>"
 //
 // Each turn but a compaction's ends as Claude's do: a usage_update names ACPModel and the conversation's cost so far,
@@ -302,6 +305,8 @@ type scriptedACP struct {
 	unanswered []json.RawMessage
 	startup    [][]byte
 	efforts    sweep
+	// noted is the script for the prompts that are none.
+	noted string
 }
 
 type acpLine struct {
@@ -743,6 +748,17 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "completed", "content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": "opened"}}}})
 		a.say(session, "after the gate")
 		ended("end_turn")
+	case "say":
+		text, err := strconv.Unquote(arg)
+		if err != nil {
+			text = err.Error()
+		}
+		a.say(session, text)
+		ended("end_turn")
+	case "noted":
+		a.noted = arg
+		a.say(session, "noted")
+		ended("end_turn")
 	case "background":
 		a.update(session, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "background", "title": "run the dev server", "kind": "execute", "status": "in_progress", "rawInput": map[string]any{"command": "serve", "run_in_background": true}})
 		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "background", "_meta": map[string]any{"claudeCode": map[string]any{"toolName": "Bash", "toolResponse": map[string]any{"backgroundTaskId": "task-1"}}}})
@@ -875,6 +891,10 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		a.say(session, "on "+model+" at "+effort)
 		ended("end_turn")
 	default:
+		if a.noted != "" {
+			a.turn(id, session, a.noted)
+			return
+		}
 		a.say(session, "you said: "+words)
 		ended("end_turn")
 	}

@@ -31,7 +31,7 @@ func idleCompaction(f idleFacts, mode string, now time.Time) (at time.Time, ok b
 	if mode != setting.ChatIdleCompactionBeforeCacheExpires {
 		return time.Time{}, false
 	}
-	if !f.Idle || f.Compacted || f.End.Outcome != chatlog.Answered {
+	if !f.Idle || f.Compacted || !f.End.Outcome.Completed() {
 		return time.Time{}, false
 	}
 	if f.End.Context == nil || f.End.Context.Used < idleCompactMinTokens {
@@ -58,7 +58,7 @@ func returnCompaction(f idleFacts, mode string, now time.Time) bool {
 	if mode != setting.ChatIdleCompactionBeforeCacheExpires && mode != setting.ChatIdleCompactionOnReturn {
 		return false
 	}
-	if !f.Idle || f.Compacted || f.End.Outcome != chatlog.Answered {
+	if !f.Idle || f.Compacted || !f.End.Outcome.Completed() {
 		return false
 	}
 	if f.End.Context == nil || f.End.Context.Used < idleCompactMinTokens {
@@ -143,7 +143,6 @@ func (c *Chat) readIdleFacts(ctx context.Context) (idleRead, error) {
 func lastIdleEnd(ctx context.Context, log *chatlog.Chat) (end chatlog.End, endSeq int64, open, compacted bool, err error) {
 	before := int64(0)
 	foundEnd := false
-	hasUser := false
 	sawCompaction := false
 	for {
 		page, err := log.Page(ctx, before, PageSize)
@@ -169,9 +168,8 @@ func lastIdleEnd(ctx context.Context, log *chatlog.Chat) (end chatlog.End, endSe
 			}
 			switch d := e.Data.(type) {
 			case chatlog.End:
-				return end, endSeq, false, compacted || (sawCompaction && !hasUser), nil
-			case chatlog.User:
-				hasUser = true
+				return end, endSeq, false, compacted || sawCompaction, nil
+			case chatlog.User, chatlog.Attn:
 				return end, endSeq, false, compacted, nil
 			case chatlog.Notice:
 				if d.Compaction != nil {
@@ -180,7 +178,7 @@ func lastIdleEnd(ctx context.Context, log *chatlog.Chat) (end chatlog.End, endSe
 			}
 		}
 		if len(page.Entries) < PageSize {
-			return end, endSeq, open, compacted || (foundEnd && sawCompaction && !hasUser), nil
+			return end, endSeq, open, compacted || (foundEnd && sawCompaction), nil
 		}
 		before = page.Entries[0].Seq
 	}

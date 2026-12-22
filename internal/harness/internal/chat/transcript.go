@@ -246,6 +246,8 @@ func entryEvents(log *chatlog.Chat, e chatlog.Entry, newest, over bool) ([]trans
 	switch d := e.Data.(type) {
 	case chatlog.User:
 		events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindUser, Role: "user", Text: Written(log, d.Text, d.Pictures)})
+	case chatlog.Attn:
+		events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindAttn, Role: "attn", Text: d.Text})
 	case chatlog.Assistant:
 		if open = newest; !open {
 			events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindAssistant, Role: "assistant", Text: d.Text})
@@ -313,13 +315,21 @@ func (h *Harness) LastReply(ctx context.Context, ref harness.ConversationRef, ma
 	if err != nil {
 		return "", nil
 	}
+	speech, err := log.Speech(ctx)
+	if err != nil {
+		return "", err
+	}
+	silent := speech.HoldsWords()
 	for before := int64(0); ; {
 		read, err := log.Page(ctx, before, PageSize)
 		if err != nil || len(read.Entries) == 0 {
 			return "", err
 		}
 		for i := len(read.Entries) - 1; i >= 0; i-- {
-			if d, ok := read.Entries[i].Data.(chatlog.Assistant); ok {
+			if d, ok := read.Entries[i].Data.(chatlog.End); ok {
+				silent = d.Outcome == chatlog.NoReply
+			}
+			if d, ok := read.Entries[i].Data.(chatlog.Assistant); ok && !silent {
 				if reply := statemarker.Strip(d.Text); strings.TrimSpace(reply) != "" {
 					if runes := []rune(reply); len(runes) > max {
 						reply = string(runes[len(runes)-max:])
@@ -347,8 +357,13 @@ func (h *Harness) Window(ctx context.Context, ref harness.ConversationRef) (harn
 		window.MarkPrefixOmitted()
 		entries = entries[1:]
 	}
-	for i, e := range entries {
-		events, _ := entryEvents(log, e, i == len(entries)-1, false)
+	newest := int64(0)
+	if len(entries) > 0 {
+		newest = entries[len(entries)-1].Seq
+	}
+	entries, _ = chatlog.WithoutSilentRuns(entries)
+	for _, e := range entries {
+		events, _ := entryEvents(log, e, e.Seq == newest, false)
 		window.Apply(events)
 	}
 	messages, report := window.Snapshot()
@@ -412,6 +427,8 @@ func (h *Harness) Activity(ctx context.Context, ref harness.ConversationRef, kin
 func changedAt(data chatlog.Data) int64 {
 	switch d := data.(type) {
 	case chatlog.User:
+		return d.At
+	case chatlog.Attn:
 		return d.At
 	case chatlog.Assistant:
 		return d.At

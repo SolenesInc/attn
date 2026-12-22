@@ -281,11 +281,14 @@ type InputChange interface{ inputChange() }
 
 type Take struct{ Input Input }
 
+// Move takes an input to its end state. Prompt is the input whose prompt carried it to the agent, when that is another.
 type Move struct {
-	ID string
-	To InputState
+	ID     string
+	To     InputState
+	Prompt string
 }
 
+// MarkUnsent takes back the prompt that input ID began, with every input it carried.
 type MarkUnsent struct{ ID string }
 
 type SettleRing struct{ ID string }
@@ -313,6 +316,8 @@ type Input struct {
 	State    InputState
 	Ring     *protocol.InboxRingRecord
 	Compact  CompactTrigger
+	// From is set on what attn hands the agent, and says where it came from.
+	From *protocol.ChatFrom
 }
 
 type Wait struct {
@@ -467,6 +472,15 @@ func (w *writer) apply(head *Head, b Batch) (bool, error) {
 			}
 			place.Card.Run = run
 			ch = Add{ID: place.ID, Data: place.Card}
+		}
+		if add, ok := ch.(Add); ok {
+			if end, ok := add.Data.(End); ok {
+				var err error
+				if end.Outcome, err = w.outcome(end.Outcome); err != nil {
+					return false, err
+				}
+				ch = Add{ID: add.ID, Data: end}
+			}
 		}
 		if err := w.entry(ch); err != nil {
 			return false, err
@@ -665,6 +679,58 @@ func (w *writer) openRun() (string, error) {
 	return id, err
 }
 
+// outcome settles how the open run ends: Answered becomes NoReply when attn's input started it and it said nothing to
+// the person.
+func (w *writer) outcome(outcome Outcome) (Outcome, error) {
+	if outcome != Answered {
+		return outcome, nil
+	}
+	speech, err := speechBefore(w.ctx, w.tx, w.chat, math.MaxInt64, w.touched)
+	if err != nil {
+		return "", err
+	}
+	if speech.silent() {
+		return NoReply, nil
+	}
+	return outcome, nil
+}
+
+// speechBefore is what the run open at before had said by then, with the entries of touched in place of those stored.
+// It is zero when a person's message started the run.
+func speechBefore(ctx context.Context, q querier, chat string, before int64, touched map[string]Data) (Speech, error) {
+	var speech Speech
+	var opener Kind
+	err := q.QueryRowContext(ctx, `SELECT kind `+runStart, runStartArgs(chat, before)...).Scan(&opener)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return speech, err
+	}
+	if err == nil && opener != KindAttn {
+		return speech, nil
+	}
+	rows, err := q.QueryContext(ctx, `SELECT id, kind, data FROM entry WHERE chat = ? AND seq < ? AND kind IN (?, ?, ?, ?)
+		AND seq > COALESCE((SELECT seq FROM entry WHERE chat = ? AND seq < ? AND kind = ? ORDER BY seq DESC LIMIT 1), 0) ORDER BY seq`,
+		chat, before, KindNotice, KindAttn, KindUser, KindAssistant, chat, before, KindEnd)
+	if err != nil {
+		return speech, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, kind string
+		var raw []byte
+		if err := rows.Scan(&id, &kind, &raw); err != nil {
+			return speech, err
+		}
+		data, changed := touched[id]
+		if !changed {
+			if data, err = decodeData(Kind(kind), raw); err != nil {
+				return speech, err
+			}
+		}
+		speech.Hear(data)
+	}
+	return speech, rows.Err()
+}
+
 func (w *writer) nextSeq() (int64, error) {
 	if w.lastSeq == nil {
 		var last int64
@@ -749,14 +815,18 @@ func (w *writer) input(ch InputChange) (bool, error) {
 		if err != nil {
 			return false, err
 		}
+		from, err := jsonText(in.From)
+		if err != nil {
+			return false, err
+		}
 		ringSettled := 0
 		if ring == "" {
 			ringSettled = 1
 		}
-		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO input (chat, id, seq, author_id, author_name, text, pictures, turn, state, ring, compact, ring_settled)
-			SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM input WHERE chat = ?
+		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO input (chat, id, seq, author_id, author_name, text, pictures, turn, state, ring, compact, ring_settled, origin)
+			SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM input WHERE chat = ?
 			ON CONFLICT DO NOTHING`,
-			w.chat, in.ID, in.Author.ID, in.Author.Name, in.Text, pictures, turn, string(InputStored), ring, string(in.Compact), ringSettled, w.chat)
+			w.chat, in.ID, in.Author.ID, in.Author.Name, in.Text, pictures, turn, string(InputStored), ring, string(in.Compact), ringSettled, from, w.chat)
 		if err != nil {
 			return false, err
 		}
@@ -768,13 +838,13 @@ func (w *writer) input(ch InputChange) (bool, error) {
 		}
 		if ch.To == InputSent {
 			return true, w.one(fmt.Sprintf("input %q is not stored", ch.ID),
-				`UPDATE input SET state = ?, ring_settled = 1 WHERE chat = ? AND id = ? AND state = ?`, string(ch.To), w.chat, ch.ID, string(InputStored))
+				`UPDATE input SET state = ?, prompt = ?, ring_settled = 1 WHERE chat = ? AND id = ? AND state = ?`, string(ch.To), ch.Prompt, w.chat, ch.ID, string(InputStored))
 		}
 		return true, w.one(fmt.Sprintf("input %q is not stored", ch.ID),
 			`UPDATE input SET state = ?, ring_settled = CASE WHEN ring = '' THEN 1 ELSE 0 END WHERE chat = ? AND id = ? AND state = ?`, string(ch.To), w.chat, ch.ID, string(InputStored))
 	case MarkUnsent:
-		res, err := w.tx.ExecContext(w.ctx, `UPDATE input SET state = ?, ring_settled = CASE WHEN ring = '' THEN 1 ELSE 0 END WHERE chat = ? AND id = ? AND state = ?`,
-			string(InputUnsent), w.chat, ch.ID, string(InputSent))
+		res, err := w.tx.ExecContext(w.ctx, `UPDATE input SET state = ?, ring_settled = CASE WHEN ring = '' THEN 1 ELSE 0 END WHERE chat = ? AND (id = ? OR prompt = ?) AND state = ?`,
+			string(InputUnsent), w.chat, ch.ID, ch.ID, string(InputSent))
 		if err != nil {
 			return false, err
 		}
@@ -1153,6 +1223,15 @@ func prefixUpperBound(prefix string) (string, bool) {
 	return "", false
 }
 
+// Speech is what the open run has said.
+func (c *Chat) Speech(ctx context.Context) (Speech, error) {
+	return c.SpeechBefore(ctx, math.MaxInt64)
+}
+
+func (c *Chat) SpeechBefore(ctx context.Context, before int64) (Speech, error) {
+	return speechBefore(ctx, c.log.read, c.id, before, nil)
+}
+
 func (c *Chat) Marks(ctx context.Context, before int64) (Read, error) {
 	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq < ? AND kind IN (?, ?) ORDER BY seq`,
 		c.id, before, KindEnd, KindNotice)
@@ -1161,6 +1240,13 @@ func (c *Chat) Marks(ctx context.Context, before int64) (Read, error) {
 func (c *Chat) EndsAfter(ctx context.Context, after int64) (bool, error) {
 	var found int
 	err := c.log.read.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM entry WHERE chat = ? AND seq > ? AND kind = ? LIMIT 1)`, c.id, after, KindEnd).Scan(&found)
+	return found > 0, err
+}
+
+// ShownEndAfter tells whether a run that shows has ended after the entry at seq.
+func (c *Chat) ShownEndAfter(ctx context.Context, seq int64) (bool, error) {
+	var found int
+	err := c.log.read.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM entry WHERE chat = ? AND seq > ? AND kind = ? AND json_extract(data, '$.outcome') != ? LIMIT 1)`, c.id, seq, KindEnd, string(NoReply)).Scan(&found)
 	return found > 0, err
 }
 
@@ -1223,7 +1309,7 @@ func (c *Chat) ReadStep(ctx context.Context) (StepState, error) {
 	if err != nil {
 		return StepState{}, err
 	}
-	stored, err := readInputsFrom(ctx, tx, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
+	stored, err := readInputsFrom(ctx, tx, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
 	if err != nil {
 		return StepState{}, err
 	}
@@ -1239,11 +1325,29 @@ func (c *Chat) ReadStep(ctx context.Context) (StepState, error) {
 }
 
 func (c *Chat) Stored(ctx context.Context) ([]Input, error) {
-	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
+	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
+}
+
+// CarriedBy names the inputs that went to the agent in the prompt that input ID began.
+func (c *Chat) CarriedBy(ctx context.Context, id string) ([]string, error) {
+	rows, err := c.log.read.QueryContext(ctx, `SELECT id FROM input WHERE chat = ? AND (id = ? OR prompt = ?) ORDER BY seq`, c.id, id, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 func (c *Chat) UnsettledRings(ctx context.Context) ([]Input, error) {
-	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact FROM input WHERE chat = ? AND ring != '' AND ring_settled = 0 AND state IN (?, ?) ORDER BY seq`, c.id, string(InputWithdrawn), string(InputUnsent))
+	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin FROM input WHERE chat = ? AND ring != '' AND ring_settled = 0 AND state IN (?, ?) ORDER BY seq`, c.id, string(InputWithdrawn), string(InputUnsent))
 }
 
 type queryRunner interface {
@@ -1259,8 +1363,8 @@ func readInputsFrom(ctx context.Context, q queryRunner, query string, args ...an
 	var inputs []Input
 	for rows.Next() {
 		var in Input
-		var pictures, turn, state, ring, compact string
-		if err := rows.Scan(&in.ID, &in.Author.ID, &in.Author.Name, &in.Text, &pictures, &turn, &state, &ring, &compact); err != nil {
+		var pictures, turn, state, ring, compact, from string
+		if err := rows.Scan(&in.ID, &in.Author.ID, &in.Author.Name, &in.Text, &pictures, &turn, &state, &ring, &compact, &from); err != nil {
 			return nil, err
 		}
 		if in.Turn, err = turnUse(turn); err != nil {
@@ -1270,6 +1374,9 @@ func readInputsFrom(ctx context.Context, q queryRunner, query string, args ...an
 			return nil, err
 		}
 		if in.Pictures, err = picturesOf(pictures); err != nil {
+			return nil, err
+		}
+		if in.From, err = jsonOf[protocol.ChatFrom](from, "where an input came from"); err != nil {
 			return nil, err
 		}
 		in.State = InputState(state)

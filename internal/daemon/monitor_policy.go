@@ -48,7 +48,7 @@ func (d *Daemon) monitorPolicySources() monitorPolicySources {
 }
 
 func (d *Daemon) monitorPolicyFrom(sources monitorPolicySources, sessionID protocol.SessionID) sessionmonitor.Policy {
-	policy := sessionmonitor.Policy{AutoSettle: sources.autoSettle, Headless: sources.headless, QuietNotifications: sources.quiet, ReplaysStates: sources.replays, CrewBound: sources.crewBound[sessionID], Bot: sources.bots[sessionID]}
+	policy := sessionmonitor.Policy{AutoSettle: sources.autoSettle, Headless: sources.headless, QuietNotifications: sources.quiet && !sources.bots[sessionID], ReplaysStates: sources.replays, CrewBound: sources.crewBound[sessionID], Bot: sources.bots[sessionID]}
 	session := d.store.Get(sessionID)
 	if session == nil {
 		policy.Signals = d.signalsOf("", harness.Terminal)

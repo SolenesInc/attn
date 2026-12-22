@@ -84,7 +84,7 @@ func askDefaultNotice(shown shownAsk) (inbox.Item, error) {
 	})
 	return inbox.Item{
 		ID: uuid.NewSHA1(uuid.NameSpaceURL, []byte(askDefaultSource+"\x00"+a.ID)).String(),
-		To: shown.stored.To, Kind: inbox.Notice, Source: askDefaultSource, Hint: askDefaultHint, Text: text,
+		To: shown.stored.To, Kind: inbox.Notice, Source: askDefaultSource, Key: askDefaultKey + a.ID, Hint: askDefaultHint, Text: text,
 	}, nil
 }
 

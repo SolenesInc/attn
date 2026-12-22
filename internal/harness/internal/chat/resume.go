@@ -3,17 +3,21 @@ package chat
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/victorarias/attn/internal/chatlog"
+	"github.com/victorarias/attn/internal/harness"
 )
 
 type lastRunRead struct {
-	endID string
-	end   *chatlog.End
-	user  *chatlog.User
-	said  string
-	calls []callEntry
+	endID  string
+	endSeq int64
+	end    *chatlog.End
+	// prompt is what the run's last prompt carried, or for a run whose prompt was never read, all of it.
+	prompt []chatlog.Data
+	said   string
+	calls  []callEntry
 }
 
 type callEntry struct {
@@ -21,7 +25,8 @@ type callEntry struct {
 	call chatlog.Call
 }
 
-func lastRun(ctx context.Context, log *chatlog.Chat) (lastRunRead, error) {
+// lastRun reads the newest run that ended, or with shown, the newest one that did not end with no reply.
+func lastRun(ctx context.Context, log *chatlog.Chat, shown bool) (lastRunRead, error) {
 	run := lastRunRead{}
 	before := int64(0)
 	for {
@@ -36,11 +41,16 @@ func lastRun(ctx context.Context, log *chatlog.Chat) (lastRunRead, error) {
 				if run.end != nil {
 					return run, nil
 				}
-				run.end, run.endID = &d, e.ID
-			case chatlog.User:
+				if shown && d.Outcome == chatlog.NoReply {
+					continue
+				}
+				run.end, run.endID, run.endSeq = &d, e.ID, e.Seq
+			case chatlog.User, chatlog.Attn:
 				if run.end != nil {
-					run.user = &d
-					return run, nil
+					run.prompt = append([]chatlog.Data{d}, run.prompt...)
+					if run.end.StopReason != StopUnsent {
+						return run, nil
+					}
 				}
 			case chatlog.Assistant:
 				if run.end != nil && run.said == "" {
@@ -80,6 +90,25 @@ func runOpen(ctx context.Context, log *chatlog.Chat) (bool, error) {
 		}
 		before = page.Entries[0].Seq
 	}
+}
+
+// resend is the prompt of a run whose agent never read it, to go to the agent again.
+func (r lastRunRead) resend(id string) []chatlog.Input {
+	var inputs []chatlog.Input
+	for i, d := range r.prompt {
+		in := chatlog.Input{ID: id, Turn: harness.Queue}
+		if i > 0 {
+			in.ID += "/" + strconv.Itoa(i)
+		}
+		switch d := d.(type) {
+		case chatlog.User:
+			in.Author, in.Text, in.Pictures = d.Author, d.Text, d.Pictures
+		case chatlog.Attn:
+			in.Author, in.Text, in.From = author(harness.VoiceAttn), d.Text, &d.From
+		}
+		inputs = append(inputs, in)
+	}
+	return inputs
 }
 
 func (r lastRunRead) facts() string {

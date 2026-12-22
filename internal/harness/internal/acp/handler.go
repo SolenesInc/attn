@@ -407,7 +407,7 @@ func (h *handler) steered(s *step, got received, input string) {
 }
 
 func (h *handler) takeSteer(s *step, in chatlog.Input, at int64) {
-	if added, ok := h.turn.Take(s.Step, &s.stored, in, at); ok {
+	if added, ok := h.turn.Take(s.Step, &s.stored, in, in.ID, at); ok {
 		h.tail.SetNewest(added)
 	}
 }
@@ -902,7 +902,7 @@ func (h *handler) pump(ctx context.Context, s *step) error {
 		Ready:        s.session != "" && s.waiting(setupMethods...) == nil,
 		ActiveTurn:   s.waiting(acpconn.MethodSessionPrompt) != nil || (h.turn.Open && h.turn.Own),
 		Steers:       h.takesSteers() && !h.steerRefused && h.turn.Compact == "" && s.waiting(acpconn.MethodSessionPrompt) != nil && (h.caps.Steering || len(s.Holds()) == 0),
-		Steer:        func(in chatlog.Input) error { return h.steer(s, in) },
+		Steer:        func(in chatlog.Input, _ []chatlog.Input) error { return h.steer(s, in) },
 		Unanswered:   s.steering(),
 		StopOnSwitch: true,
 		CancelHolds:  func() { approval.Cancel(s.Step, port{h, s}) },
@@ -918,9 +918,9 @@ func (h *handler) pump(ctx context.Context, s *step) error {
 		Send: func(in chatlog.Input, plan chat.ReconcilePlan, catchUp string) error {
 			return h.sendInput(s, in, plan, catchUp)
 		},
-		BeforeBegin: func(in chatlog.Input, at int64) { h.prepareRun(s, in, at) },
-		OnUserEntry: func(e chatlog.Entry) { h.tail.SetNewest(e) },
-		AfterSend:   func(chatlog.Input) { h.afterStop = false },
+		BeforeBegin:  func(in chatlog.Input, at int64) { h.prepareRun(s, in, at) },
+		OnInputEntry: func(e chatlog.Entry) { h.tail.SetNewest(e) },
+		AfterSend:    func(chatlog.Input) { h.afterStop = false },
 	})
 }
 
@@ -1058,7 +1058,7 @@ func (h *handler) sync(ctx context.Context, position int64) error {
 				return
 			}
 			switch d := e.Data.(type) {
-			case chatlog.User:
+			case chatlog.User, chatlog.Attn:
 				h.awaitingSize = false
 				h.afterStop = false
 			case chatlog.End:

@@ -80,6 +80,22 @@ func TestAClaudeChatShowsWhatItRunsInTheBackgroundUntilItEnds(t *testing.T) {
 	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 }
 
+func TestAClaudeChatThatEndsARunWithNoReplyStillWorksWhileItsCommandsRun(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	registerSessions(t, w, cli, "lead")
+	session := claudeChatFake().idle(t, w, app)
+	mark := len(app.Log())
+	sendAgentMessage(t, cli, "lead", session, "the build is red")
+	w.HeadlessTask().AnswerWithCacheThenIdle(noReply, 1000, 5*time.Minute, "unit")
+	idle := w.HeadlessTask()
+	restsOnBackground(app, session, mark)
+
+	mark = len(app.Log())
+	idle.SetBackgroundTasks()
+	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+}
+
 func TestAClaudeChatThatAsksSomethingWaitsOnTheUserWhileItsCommandsRun(t *testing.T) {
 	w := newTitlingWorld(t, fakeagent.Claude)
 	judged := make(chan string, 1)

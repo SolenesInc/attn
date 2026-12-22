@@ -61,8 +61,10 @@ type Chat struct {
 	compactEnd   int64
 	compactAt    time.Time
 
-	reportMu   sync.Mutex
-	reported   int64
+	reportMu sync.Mutex
+	reported int64
+	// rested is the end of the newest run when the chat last came to rest, nil until this daemon knows it.
+	rested     *int64
 	working    bool
 	waiting    bool
 	background bool
@@ -428,6 +430,12 @@ func (c *Chat) report(head chatlog.Head, working, turned, waiting bool) {
 	}
 	backgroundEnded := c.background && !background && !turned
 	c.reported, c.working, c.waiting, c.background = position, working, waiting, background
+	ctx := c.h.host.Life().Context()
+	if working && !turned && c.rested == nil {
+		if last, err := lastRun(ctx, c.log, false); err == nil {
+			c.rested = &last.endSeq
+		}
+	}
 	event := harness.TurnEvent{Turn: harness.TurnEnded, Epoch: c.epoch(), Seq: uint64(position)}
 	switch {
 	case waiting:
@@ -437,14 +445,24 @@ func (c *Chat) report(head chatlog.Head, working, turned, waiting bool) {
 	case backgroundEnded:
 		event.Stop = &harness.Stop{Left: &harness.Left{}}
 	case turned || background:
-		last, err := lastRun(c.h.host.Life().Context(), c.log)
+		last, err := lastRun(ctx, c.log, false)
+		unseen := c.rested != nil && last.end != nil
+		if unseen && err == nil {
+			unseen, err = c.log.ShownEndAfter(ctx, *c.rested)
+		}
+		c.rested = &last.endSeq
 		switch {
 		case err != nil || last.end == nil:
 		case turned && last.end.Outcome == chatlog.Failed:
 			event.Turn = harness.TurnFailed
-		case background && last.end.Outcome == chatlog.Answered:
-			event.Said = &last.said
-			event.Stop = &harness.Stop{Left: &harness.Left{Running: backgroundWork(head.Background)}, Yielded: true, Classifies: true}
+		case background && last.end.Outcome.Completed():
+			answered := last.end.Outcome == chatlog.Answered
+			if answered {
+				event.Said = &last.said
+			}
+			event.Stop = &harness.Stop{Left: &harness.Left{Running: backgroundWork(head.Background)}, Yielded: true, Classifies: answered}
+		case turned && last.end.Outcome == chatlog.NoReply:
+			event.Silent = !unseen
 		}
 	}
 	c.h.host.Events().Turn(harness.FromSession(c.id), c.h.host.Clock().Now(), event)
@@ -767,7 +785,7 @@ func Unsent(stored []chatlog.Input, message string, at int64) ([]chatlog.InputCh
 			continue
 		}
 		entries = append(entries,
-			chatlog.Add{ID: "u/" + in.ID, Data: chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, Pictures: in.Pictures, At: at}},
+			handed(in, at),
 			chatlog.Add{ID: "end/" + in.ID, Data: chatlog.End{Outcome: chatlog.Failed, StopReason: StopUnsent, Message: message, At: at}})
 	}
 	return inputs, entries
@@ -781,20 +799,29 @@ func (c *Chat) resume(ctx context.Context) error {
 	if working {
 		return errors.New("the chat is working")
 	}
-	run, err := lastRun(ctx, c.log)
+	run, err := lastRun(ctx, c.log, true)
 	if err != nil {
 		return err
 	}
-	if run.end == nil || run.end.Outcome == chatlog.Answered {
+	if run.end == nil || run.end.Outcome.Completed() {
 		return errors.New("the chat's last run did not end short of an answer")
 	}
-	in := chatlog.Input{ID: "continue/" + run.endID, Author: author(harness.VoiceAttn), Turn: harness.Queue, Text: run.facts()}
-	if run.end.StopReason == StopUnsent && run.user != nil {
-		in.Author, in.Text, in.Pictures = run.user.Author, run.user.Text, run.user.Pictures
+	speech, err := c.log.SpeechBefore(ctx, run.endSeq)
+	if err != nil {
+		return err
 	}
-	notice := chatlog.Add{ID: in.ID, Data: chatlog.Notice{Event: chatlog.NoticeContinued, Author: ptr(author(harness.VoiceUser)), At: c.Now()}}
+	id := "continue/" + run.endID
+	inputs := []chatlog.Input{{ID: id, Author: author(harness.VoiceAttn), Turn: harness.Queue, Text: run.facts(), From: &fromAttn}}
+	if run.end.StopReason == StopUnsent && len(run.prompt) > 0 {
+		inputs = run.resend(id)
+	}
+	var taken []chatlog.InputChange
+	for _, in := range inputs {
+		taken = append(taken, chatlog.Take{Input: in})
+	}
+	notice := chatlog.Add{ID: id, Data: chatlog.Notice{Event: chatlog.NoticeContinued, Author: ptr(author(harness.VoiceUser)), ByAttn: speech.ByAttn(), At: c.Now()}}
 	_, err = c.log.Commit(ctx, chatlog.Batch{
-		Inputs:    []chatlog.InputChange{chatlog.Take{Input: in}},
+		Inputs:    taken,
 		Entries:   []chatlog.Change{notice},
 		StoppedAt: ptr(int64(0)),
 	})
@@ -891,6 +918,9 @@ func (c *Chat) answered(ctx context.Context, call string, choice chatlog.Approva
 	}
 	return fmt.Errorf("call %s waits on no answer", call)
 }
+
+// fromAttn names attn itself as the source of its input.
+var fromAttn = protocol.ChatFrom{Kind: protocol.ChatFromKindAttn, Name: "attn"}
 
 func author(voice harness.Voice) chatlog.Author {
 	if voice == harness.VoiceUser {

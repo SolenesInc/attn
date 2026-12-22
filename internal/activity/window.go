@@ -127,7 +127,7 @@ func clipFor(kind string) int {
 		return ClipThinking
 	case transcript.EventKindAssistant:
 		return ClipAssistant
-	case transcript.EventKindUser:
+	case transcript.EventKindUser, transcript.EventKindAttn:
 		return ClipUser
 	case transcript.EventKindToolCall:
 		return ClipToolCall

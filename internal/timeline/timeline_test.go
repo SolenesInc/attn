@@ -12,6 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/timeline"
 	"github.com/victorarias/attn/internal/timeline/timelinetest"
 )
@@ -656,4 +657,58 @@ func readPage(t *testing.T, chat *chatlog.Chat, q timeline.Query) ([]map[string]
 func readRows(t *testing.T, chat *chatlog.Chat, q timeline.Query) []map[string]any {
 	rows, _ := readPage(t, chat, q)
 	return rows
+}
+
+func TestALongRunThatAttnStartedHidesUntilItsFirstWordAndThenShowsLikeAnyOther(t *testing.T) {
+	chat, s := openChat(t)
+	commit(t, chat, user("u1", "hello", 1), chatlog.Add{ID: "a1", Data: chatlog.Assistant{Text: "hi"}}, answeredAt("e1", 2))
+	s.pull()
+	before := tags(s.rows())
+	commit(t, chat, chatlog.Add{ID: "n1", Data: chatlog.Attn{Input: "n1", From: protocol.ChatFrom{Kind: protocol.ChatFromKindAttn, Name: "attn"}, Text: "check the build", At: 3}})
+	s.pull()
+	for i := range timeline.WindowMax + 2 {
+		commit(t, chat, call(fmt.Sprint("c", i), chatlog.ToolRead, "go.mod", chatlog.CallRunning, int64(4+i)))
+	}
+	if got := tags(s.rows()); got != before {
+		t.Fatalf("a run that has said nothing shows %q, want %q", got, before)
+	}
+	commit(t, chat, chatlog.Add{ID: "a2", Data: chatlog.Assistant{Text: "NO"}})
+	commit(t, chat, chatlog.Append{ID: "a2", Text: "PE, it is red"})
+	s.pull()
+	if got := tags(s.rows()); !strings.HasSuffix(got, "assistant:a2") {
+		t.Fatalf("after its first word the run shows %q, want the word last", got)
+	}
+	commit(t, chat, answeredAt("e2", 200))
+	s.pull()
+	s.matches()
+	all, _ := readPage(t, chat, timeline.Query{From: 1})
+	if got := tags(all); !strings.Contains(got, "attn:n1") {
+		t.Fatalf("the chat's rows are %q, want the line of what attn handed it", got)
+	}
+}
+
+func TestARunThePersonContinuedShowsAtOnceButForWordsThatMayBecomeNoReply(t *testing.T) {
+	chat, s := openChat(t)
+	ring := func(id string) chatlog.Add {
+		return chatlog.Add{ID: id, Data: chatlog.Attn{Input: id, From: protocol.ChatFrom{Kind: protocol.ChatFromKindAttn, Name: "attn"}, Text: "check the build", At: 1}}
+	}
+	commit(t, chat, chatlog.Add{ID: "c", Data: chatlog.Notice{Event: chatlog.NoticeContinued, ByAttn: true, At: 1}})
+	s.pull()
+	commit(t, chat, ring("n1"), call("k1", chatlog.ToolRead, "go.mod", chatlog.CallRunning, 2), chatlog.Add{ID: "a1", Data: chatlog.Assistant{Text: "NO_"}})
+	s.pull()
+	s.matches()
+	if got := tags(s.rows()); !strings.Contains(got, "attn:n1") || !strings.Contains(got, "k1") || strings.Contains(got, "assistant:a1") {
+		t.Fatalf("a continued run that said NO_ shows %q, want all but its words", got)
+	}
+	for _, q := range []timeline.Query{{}, {From: 1}} {
+		if rows, _ := readPage(t, chat, q); strings.Contains(tags(rows), "assistant:a1") {
+			t.Fatalf("a page of the continued run holds %q, want no words that may become NO_REPLY", tags(rows))
+		}
+	}
+	commit(t, chat, chatlog.Append{ID: "a1", Text: "REPLY"}, answeredAt("e1", 3))
+	s.pull()
+	s.matches()
+	if got := tags(s.rows()); strings.Contains(got, "attn:n1") || strings.Contains(got, "k1") {
+		t.Fatalf("after NO_REPLY the continued run shows %q, want none of it", got)
+	}
 }

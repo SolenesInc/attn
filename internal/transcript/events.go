@@ -27,6 +27,7 @@ const (
 	EventKindError      = "error"
 	EventKindCompaction = "compaction"
 	EventKindCard       = "card"
+	EventKindAttn       = "attn"
 
 	defaultEventPageSize = 200
 	cursorVersion        = "v1"

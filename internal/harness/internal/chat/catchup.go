@@ -11,7 +11,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-// catchUpChars bounds what a harness a chat switches to is told it missed. It keeps the first message the person sent
+// catchUpChars bounds what a harness a chat switches to is told it missed. It keeps the first message the person sent, or else attn's first,
 // since then and the newest entries that fit, and says how many it left out. Receipt: rendered so, with outputs cut
 // at catchUpOutputChars, 65% of 800 real Claude Code transcripts fit whole (p50 39,559 chars).
 const catchUpChars = 100_000
@@ -20,7 +20,7 @@ const catchUpChars = 100_000
 // (p90 1,943 chars, p99 14,411).
 const catchUpOutputChars = 2_000
 
-var toldKinds = []chatlog.Kind{chatlog.KindUser, chatlog.KindAssistant, chatlog.KindCall, chatlog.KindCard}
+var toldKinds = []chatlog.Kind{chatlog.KindUser, chatlog.KindAttn, chatlog.KindAssistant, chatlog.KindCall, chatlog.KindCard}
 
 func CatchUp(ctx context.Context, log *chatlog.Chat, owed int64, tools bool) (string, error) {
 	return renderCatchUp(ctx, log, owed, catchUpChars, tools)
@@ -30,6 +30,9 @@ func CatchUp(ctx context.Context, log *chatlog.Chat, owed int64, tools bool) (st
 // budget characters. A harness that takes attn's tools is told where the whole chat is.
 func renderCatchUp(ctx context.Context, log *chatlog.Chat, owed int64, budget int, tools bool) (string, error) {
 	first, hasFirst, err := log.First(ctx, owed, chatlog.KindUser)
+	if err == nil && !hasFirst {
+		first, hasFirst, err = log.First(ctx, owed, chatlog.KindAttn)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -40,7 +43,7 @@ func renderCatchUp(ctx context.Context, log *chatlog.Chat, owed int64, budget in
 	}
 	var beforeFirst, afterFirst []string
 	oldestBefore, oldestAfter := int64(0), int64(0)
-	whole := false
+	whole, silent := false, false
 	for before := int64(0); !whole; {
 		page, err := log.Page(ctx, before, PageSize)
 		if err != nil {
@@ -55,6 +58,14 @@ func renderCatchUp(ctx context.Context, log *chatlog.Chat, owed int64, budget in
 			}
 			if hasFirst && e.Seq == first.Seq {
 				continue
+			}
+			switch d := e.Data.(type) {
+			case chatlog.End:
+				silent = d.Outcome == chatlog.NoReply
+			case chatlog.Assistant:
+				if silent {
+					continue
+				}
 			}
 			text := told(log, e.Data)
 			if text == "" {
@@ -155,6 +166,12 @@ func told(log *chatlog.Chat, d chatlog.Data) string {
 	switch d := d.(type) {
 	case chatlog.User:
 		return "<user>\n" + Written(log, d.Text, d.Pictures) + "\n</user>"
+	case chatlog.Attn:
+		return fmt.Sprintf("<attn from=%q>\n%s\n</attn>", d.From.Name, d.Text)
+	case chatlog.End:
+		if d.Outcome == chatlog.NoReply {
+			return "<assistant replied=\"nothing\"/>"
+		}
 	case chatlog.Assistant:
 		if strings.TrimSpace(d.Text) == "" {
 			return ""

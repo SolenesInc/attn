@@ -583,11 +583,13 @@ func (d *Daemon) ringSessionLocked(ctx context.Context, session protocol.Session
 					} else {
 						paste.text = d.tenderResumeText(opening.tenderResume) + "\n\n" + paste.text
 					}
+					paste.from = d.fromSeed(opening.tenderResume.seedID)
 				}
 			}
 			input := sessionmonitor.InboxRingInput(uuid.NewString(), paste.text, paste.when(), paste.voice())
 			input.BypassInitialGate = !finishingStart || opening.memberID == ""
 			input.Turn = sessionmonitor.TurnUse(paste.turn)
+			input.From = paste.from
 			at := d.clock.Now()
 			input.Ring = &protocol.InboxRingRecord{Address: who.ToSession(session).String(), Addresses: inboxAddressStrings(addresses), SessionID: protocol.Ptr(session), ProfileID: holder.ProfileID, Stamp: store.InboxRingStamp(at), Typed: paste.typed, Notified: paste.notified, Captures: paste.captures, AuthorizedSeeds: paste.authorizedSeeds, Turn: paste.turn, Notice: paste.notice}
 			run := d.store.GetAgentDriverRun(session)
@@ -864,6 +866,7 @@ type inboxPaste struct {
 	userWords       bool
 	turn            *protocol.PeerTurn
 	notice          *protocol.SupervisorNotice
+	from            *protocol.ChatFrom
 }
 
 func (p inboxPaste) voice() harness.Voice {
@@ -899,11 +902,11 @@ func (d *Daemon) inboxPaste(addresses []who.Address, profileID string, bell, wor
 	var paste inboxPaste
 	paste.lapsedTurns = lapsed
 	var texts []string
-	untyped := false
+	var untyped []store.InboxDelivery
 	for _, delivery := range deliveries {
 		item := delivery.Item
 		if !inbox.UsersVoice(item.Kind, delivery.Peer) {
-			untyped = true
+			untyped = append(untyped, delivery)
 			continue
 		}
 		switch item.Kind {
@@ -924,10 +927,11 @@ func (d *Daemon) inboxPaste(addresses []who.Address, profileID string, bell, wor
 		}
 		paste.typed = append(paste.typed, item.ID)
 	}
-	paste.notified = bell && untyped && len(paste.typed) == 0
+	paste.notified = bell && len(untyped) > 0 && len(paste.typed) == 0
 	if paste.notified {
 		texts = append(texts, inboxRingText(tools))
 		paste.notice = onlySupervisorNotices(deliveries)
+		paste.from = d.ringFrom(untyped)
 	}
 	paste.text = strings.Join(texts, "\n\n")
 	paste.userWords = len(paste.typed) > 0
@@ -949,6 +953,7 @@ func (d *Daemon) peerPaste(item string, message inbox.Message, tools bool) inbox
 	paste := inboxPaste{text: message.Body, typed: []string{item}, userWords: inbox.UsersVoice(inbox.PeerMessage, &message), turn: protocol.Ptr(message.Turn)}
 	if !paste.userWords {
 		paste.text = d.peerRingText(message, tools)
+		paste.from = d.fromPeer(message)
 	}
 	return paste
 }

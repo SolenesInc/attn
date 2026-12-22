@@ -47,6 +47,8 @@ type StateView struct {
 	Since     time.Time
 	Updated   time.Time
 	Reason    string
+	// Silent: the run that ended said nothing to the person.
+	Silent bool
 }
 
 type TurnStamps struct {
@@ -240,7 +242,8 @@ func (m *Monitor) keyLocked() Key {
 }
 
 func (m *Monitor) changeStateLocked(state string, cause Cause, request, now time.Time) bool {
-	if driver, ok := cause.(LinkTurn); ok {
+	driver, linked := cause.(LinkTurn)
+	if linked {
 		if !m.takeLinkTurnLocked(driver) {
 			return false
 		}
@@ -255,6 +258,6 @@ func (m *Monitor) changeStateLocked(state string, cause Cause, request, now time
 		m.unseenRun = sessionstate.Resolution{}
 	}
 	effects, _ := EffectsOf(cause)
-	m.state = StateView{Sequence: m.state.Sequence + 1, Touch: effects.Touch, Broadcast: effects.Broadcast, Resolve: !Resolved(cause), State: protocol.SessionState(state), Since: now, Updated: now, Reason: m.reason}
+	m.state = StateView{Sequence: m.state.Sequence + 1, Touch: effects.Touch, Broadcast: effects.Broadcast, Resolve: !Resolved(cause), State: protocol.SessionState(state), Since: now, Updated: now, Reason: m.reason, Silent: driver.Silent}
 	return true
 }

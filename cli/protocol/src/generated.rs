@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "0d131b5284c9";
+pub const PROTOCOL_VERSION: &str = "85e2d77e5cb7";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3473,6 +3473,36 @@ impl ChatAssistantRow {
         Self::default()
     }
 }
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatAttnRow {
+    pub _tag: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
+    pub entry: i64,
+    pub from: ChatFrom,
+    pub id: String,
+    pub text: String,
+}
+
+impl Default for ChatAttnRow {
+    fn default() -> Self {
+        Self {
+            _tag: "attn".to_string(),
+            at: Default::default(),
+            entry: Default::default(),
+            from: Default::default(),
+            id: Default::default(),
+            text: Default::default(),
+        }
+    }
+}
+
+impl ChatAttnRow {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatAuthor {
     pub id: String,
@@ -3692,6 +3722,16 @@ impl ChatEndRow {
         Self::default()
     }
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatFrom {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub kind: ChatFromKind,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<SessionID>,
+}
+pub type ChatFromKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatInstall {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4023,6 +4063,8 @@ impl ChatProvidersResultMessage {
 pub struct ChatQueuedInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author: Option<ChatAuthor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<ChatFrom>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4414,6 +4456,8 @@ pub struct ChatState {
     pub model: Option<ChatModelSelection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permission: Option<ChatPermission>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub silent: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<i64>,
     pub status: ChatStatus,
@@ -21253,6 +21297,8 @@ pub struct SessionPlaceMessage {
     pub expected_conversation: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected_driver_run: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<ChatFrom>,
     pub origin: SessionPlaceOrigin,
     pub phase: SessionPlacePhase,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -21280,6 +21326,7 @@ impl Default for SessionPlaceMessage {
             delivery_id: Default::default(),
             expected_conversation: Default::default(),
             expected_driver_run: Default::default(),
+            from: Default::default(),
             origin: Default::default(),
             phase: Default::default(),
             pictures: Default::default(),

@@ -40,6 +40,8 @@ type TurnEvent struct {
 	Stop       *Stop
 	Completion int64
 	Said       *string
+	// Silent: the run ended with nothing for the person to read.
+	Silent bool
 }
 
 type Stop struct {

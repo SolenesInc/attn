@@ -313,7 +313,7 @@ func (d *Daemon) tellAskAgent(stored store.Ask, text string) {
 }
 
 func askAgentNotice(stored store.Ask, text string) inbox.Item {
-	return inbox.Item{ID: uuid.NewString(), To: stored.To, Kind: inbox.Notice, Source: "ask-command/" + stored.ID, Text: text}
+	return inbox.Item{ID: uuid.NewString(), To: stored.To, Kind: inbox.Notice, Source: askCommandSource + stored.ID, Text: text}
 }
 
 func lastBytes(text string, limit int) string {

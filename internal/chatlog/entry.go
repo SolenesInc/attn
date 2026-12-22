@@ -18,11 +18,12 @@ const (
 	KindNotice    Kind = "notice"
 	KindEnd       Kind = "end"
 	KindCard      Kind = "card"
+	KindAttn      Kind = "attn"
 )
 
 type Data interface{ Kind() Kind }
 
-var runKinds = []Kind{KindUser, KindAssistant, KindReasoning, KindCall}
+var runKinds = []Kind{KindUser, KindAttn, KindAssistant, KindReasoning, KindCall}
 
 func InRun(d Data) bool { return slices.Contains(runKinds, d.Kind()) }
 
@@ -45,6 +46,14 @@ type User struct {
 	At     int64  `json:"at"`
 
 	Pictures []protocol.ChatPicture `json:"pictures,omitempty"`
+}
+
+// Attn is what attn handed the agent, which no person wrote.
+type Attn struct {
+	Input string            `json:"input"`
+	From  protocol.ChatFrom `json:"from"`
+	Text  string            `json:"text"`
+	At    int64             `json:"at"`
 }
 
 type Assistant struct {
@@ -195,7 +204,9 @@ type Notice struct {
 	Compaction   *Compaction    `json:"compaction,omitempty"`
 	Instructions *int           `json:"instructions,omitempty"`
 	Commands     *SlashCommands `json:"commands,omitempty"`
-	At           int64          `json:"at"`
+	// ByAttn: attn's input started the run that the person continued.
+	ByAttn bool  `json:"by_attn,omitempty"`
+	At     int64 `json:"at"`
 }
 
 func (n Notice) Compacting() bool { return n.Event == NoticeCompacting && n.Compaction != nil }
@@ -226,6 +237,9 @@ const (
 	// CutShort: the agent's process was gone before the run ended. Calls names the calls that had started and not
 	// returned.
 	CutShort Outcome = "cut_short"
+	// NoReply: the agent answered attn's input with nothing for the person to read. Only a commit gives it, in place of
+	// Answered.
+	NoReply Outcome = "no_reply"
 )
 
 // ReasonSignedOut is the Reason of a run that ended because its agent asks for a sign-in first.
@@ -233,6 +247,9 @@ const ReasonSignedOut = "signed_out"
 
 // ReasonRateLimited is the Reason of a run that ended because its agent reached a usage limit, which RateLimit names.
 const ReasonRateLimited = "rate_limited"
+
+// Completed: the agent ended the run by itself, with or without something to show.
+func (o Outcome) Completed() bool { return o == Answered || o == NoReply }
 
 type End struct {
 	Outcome        Outcome    `json:"outcome"`
@@ -288,6 +305,7 @@ func (Call) Kind() Kind      { return KindCall }
 func (Notice) Kind() Kind    { return KindNotice }
 func (End) Kind() Kind       { return KindEnd }
 func (Card) Kind() Kind      { return KindCard }
+func (Attn) Kind() Kind      { return KindAttn }
 
 func decodeData(kind Kind, raw []byte) (Data, error) {
 	switch kind {
@@ -305,6 +323,8 @@ func decodeData(kind Kind, raw []byte) (Data, error) {
 		return decodeAs[End](raw)
 	case KindCard:
 		return decodeAs[Card](raw)
+	case KindAttn:
+		return decodeAs[Attn](raw)
 	}
 	return nil, fmt.Errorf("unknown entry kind %q", kind)
 }

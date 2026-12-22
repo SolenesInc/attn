@@ -147,7 +147,7 @@ func (e harnessEvents) applyFencedTurn(sessionID protocol.SessionID, at time.Tim
 	if !d.applyState(sessionID, sessionmonitor.Change{
 		State:            state,
 		RequestStartedAt: requestStartedAt,
-		Cause:            sessionmonitor.LinkTurn{Run: event.Epoch, Seq: event.Seq},
+		Cause:            sessionmonitor.LinkTurn{Run: event.Epoch, Seq: event.Seq, Silent: event.Silent},
 		Origin:           sessionmonitor.Origin{Source: sessionmonitor.StateSourceLink, Detail: event.Epoch},
 	}) {
 		d.logf("link turn discarded: session=%s run=%s seq=%d state=%s", sessionID, event.Epoch, event.Seq, state)

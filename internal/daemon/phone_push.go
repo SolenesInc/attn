@@ -841,7 +841,7 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, ev bus.Ev
 		kind = phonePushWaiting
 	case (session.State == protocol.SessionStateWaitingInput || session.State == protocol.SessionStateIdle) && unannouncedAgentTurn:
 		kind = phonePushWaiting
-	case session.State == protocol.SessionStateIdle && botChat:
+	case session.State == protocol.SessionStateIdle && botChat && !view.State.V.Silent:
 		kind = phonePushWaiting
 	case session.State == protocol.SessionStatePendingApproval:
 		kind = phonePushNeedsApproval

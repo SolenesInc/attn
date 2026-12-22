@@ -3135,6 +3135,26 @@ type ChatAssistantRow struct {
 	Text string `json:"text"`
 }
 
+type ChatAttnRow struct {
+	// Tag corresponds to the JSON schema field "_tag".
+	Tag string `json:"_tag"`
+
+	// At corresponds to the JSON schema field "at".
+	At *int `json:"at,omitempty,omitzero"`
+
+	// Entry corresponds to the JSON schema field "entry".
+	Entry int `json:"entry"`
+
+	// From corresponds to the JSON schema field "from".
+	From ChatFrom `json:"from"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
 type ChatAuthor struct {
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
@@ -3357,6 +3377,28 @@ type ChatEndRow struct {
 	// Reason corresponds to the JSON schema field "reason".
 	Reason *string `json:"reason,omitempty,omitzero"`
 }
+
+type ChatFrom struct {
+	// ID corresponds to the JSON schema field "id".
+	ID *string `json:"id,omitempty,omitzero"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind ChatFromKind `json:"kind"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Session corresponds to the JSON schema field "session".
+	Session *SessionID `json:"session,omitempty,omitzero"`
+}
+
+type ChatFromKind string
+
+const ChatFromKindAsk ChatFromKind = "ask"
+const ChatFromKindAttn ChatFromKind = "attn"
+const ChatFromKindAutomation ChatFromKind = "automation"
+const ChatFromKindSeed ChatFromKind = "seed"
+const ChatFromKindSession ChatFromKind = "session"
 
 type ChatInstall struct {
 	// Message corresponds to the JSON schema field "message".
@@ -3675,6 +3717,9 @@ type ChatQueuedInput struct {
 	// Author corresponds to the JSON schema field "author".
 	Author *ChatAuthor `json:"author,omitempty,omitzero"`
 
+	// From corresponds to the JSON schema field "from".
+	From *ChatFrom `json:"from,omitempty,omitzero"`
+
 	// Input corresponds to the JSON schema field "input".
 	Input *string `json:"input,omitempty,omitzero"`
 
@@ -3797,6 +3842,7 @@ type ChatRunOutcome string
 const ChatRunOutcomeCutShort ChatRunOutcome = "cut_short"
 const ChatRunOutcomeFailed ChatRunOutcome = "failed"
 const ChatRunOutcomeInterrupted ChatRunOutcome = "interrupted"
+const ChatRunOutcomeNoReply ChatRunOutcome = "no_reply"
 
 type ChatSendMessage struct {
 	// AfterTurn corresponds to the JSON schema field "after_turn".
@@ -3977,6 +4023,9 @@ type ChatState struct {
 
 	// Permission corresponds to the JSON schema field "permission".
 	Permission *ChatPermission `json:"permission,omitempty,omitzero"`
+
+	// Silent corresponds to the JSON schema field "silent".
+	Silent *bool `json:"silent,omitempty,omitzero"`
 
 	// Since corresponds to the JSON schema field "since".
 	Since *int `json:"since,omitempty,omitzero"`
@@ -18796,6 +18845,9 @@ type SessionPlaceMessage struct {
 
 	// ExpectedDriverRun corresponds to the JSON schema field "expected_driver_run".
 	ExpectedDriverRun *string `json:"expected_driver_run,omitempty,omitzero"`
+
+	// From corresponds to the JSON schema field "from".
+	From *ChatFrom `json:"from,omitempty,omitzero"`
 
 	// Origin corresponds to the JSON schema field "origin".
 	Origin SessionPlaceOrigin `json:"origin"`

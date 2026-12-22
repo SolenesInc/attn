@@ -108,6 +108,8 @@ func kinds(entries []chatlog.Entry) []string {
 		switch d := e.Data.(type) {
 		case chatlog.User:
 			out = append(out, "user "+d.Text)
+		case chatlog.Attn:
+			out = append(out, "attn "+d.Text)
 		case chatlog.End:
 			out = append(out, strings.TrimSpace("end "+string(d.Outcome)+" "+d.StopReason+" "+d.Reason))
 		case chatlog.Notice:
@@ -175,6 +177,30 @@ func TestWordsWhileBackgroundWorkRunsReachClaudeAndTheRunEndsOnce(t *testing.T) 
 	w.release(6)
 	w.until("the run ends", "", func(j journalRead) bool { return j.written >= 12 })
 	requireKinds(t, w, "user look around", "assistant", "user and the tests too", "assistant", "end answered completed")
+}
+
+func TestWhatAttnHasWaitingReachesAClaudeThatWaitsOnItsBackgroundWorkOnceAsOnePrompt(t *testing.T) {
+	w := scripted(t,
+		expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"),
+		state("running"), systemInit(), assistant("started a subagent"), backgroundTasks("agent-1"), result("started a subagent", 0.01),
+		expect("user"), lifecycle("queued"), lifecycle("started"), assistant("here is the answer"), result("here is the answer", 0.02), backgroundTasks(), state("idle"),
+	)
+	w.deliver("first", "look around", harness.VoiceUser)
+	w.release(1)
+	w.passed(2)
+	w.release(4)
+	w.until("Claude started its subagent", "", func(j journalRead) bool { return j.written >= 5 })
+	w.deliver("ring-1", "the build is red", harness.VoiceAttn)
+	w.deliver("ring-2", "the review is in", harness.VoiceAttn)
+	w.release(1)
+	w.passed(3)
+	w.release(6)
+	w.until("the run ends", "", func(j journalRead) bool { return j.written >= 12 })
+	requireKinds(t, w, "user look around", "assistant", "attn the build is red", "attn the review is in", "assistant", "end answered completed")
+	users := slices.DeleteFunc(w.stdin(), func(line json.RawMessage) bool { return sdkparity.FrameKind(line) != "user" })
+	if len(users) != 2 || !strings.Contains(string(users[1]), "the build is red") || !strings.Contains(string(users[1]), "the review is in") {
+		t.Fatalf("Claude read the prompts %s, want the person's and one with both of attn's", users)
+	}
 }
 
 func TestStopGivesBackWordsClaudeHasNotReadInATurnItsBackgroundWorkBegan(t *testing.T) {

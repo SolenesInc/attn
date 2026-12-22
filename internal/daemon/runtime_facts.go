@@ -46,6 +46,7 @@ type sessionRuntimeSnapshot struct {
 	StateSequence      uint64                            `json:"state_sequence,omitempty"`
 	StateReason        string                            `json:"state_reason,omitempty"`
 	Quiet              bool                              `json:"quiet,omitempty"`
+	Silent             bool                              `json:"silent,omitempty"`
 	AutoSettle         *sessionRuntimeAutoSettleSnapshot `json:"auto_settle,omitempty"`
 	UserRun            bool                              `json:"user_run,omitempty"`
 	LastUserRunAt      time.Time                         `json:"last_user_run_at,omitzero"`
@@ -77,6 +78,7 @@ func runtimeSnapshotOf(view sessionmonitor.View) *sessionRuntimeSnapshot {
 		StateSequence:      state.Sequence,
 		StateReason:        state.Reason,
 		Quiet:              state.Quiet,
+		Silent:             state.Silent,
 		UserRun:            view.UserRun.V,
 		LastUserRunAt:      view.LastUserRunAt.V,
 		UserStop:           view.UserStop.V,
@@ -123,6 +125,7 @@ func (s *sessionRuntimeSnapshot) toView() sessionmonitor.View {
 			Sequence: s.StateSequence,
 			Reason:   s.StateReason,
 			Quiet:    s.Quiet,
+			Silent:   s.Silent,
 		}},
 		UserRun:            sessionmonitor.Value[bool]{V: s.UserRun},
 		LastUserRunAt:      sessionmonitor.Value[time.Time]{V: s.LastUserRunAt},

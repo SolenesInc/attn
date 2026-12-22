@@ -49,14 +49,9 @@ func (t *Turn) Observe(e chatlog.Entry, openOnOutput bool) {
 	t.logged.observe(e)
 	switch d := e.Data.(type) {
 	case chatlog.User:
-		if !t.Open {
-			t.Open, t.Stopped, t.Cancelled, t.Own = true, false, false, false
-		}
-		if IsCompactCommand(d.Text) {
-			t.Compact = chatlog.CompactRequest
-		} else {
-			t.Compact = ""
-		}
+		t.observeInput(d.Text)
+	case chatlog.Attn:
+		t.observeInput(d.Text)
 	case chatlog.End:
 		t.reset()
 	case chatlog.Notice:
@@ -70,14 +65,32 @@ func (t *Turn) Observe(e chatlog.Entry, openOnOutput bool) {
 	}
 }
 
+func (t *Turn) observeInput(text string) {
+	if !t.Open {
+		t.Open, t.Stopped, t.Cancelled, t.Own = true, false, false, false
+	}
+	if IsCompactCommand(text) {
+		t.Compact = chatlog.CompactRequest
+	} else {
+		t.Compact = ""
+	}
+}
+
+func handed(in chatlog.Input, at int64) chatlog.Add {
+	id := "u/" + in.ID
+	if in.From != nil {
+		return chatlog.Add{ID: id, Data: chatlog.Attn{Input: in.ID, From: *in.From, Text: in.Text, At: at}}
+	}
+	return chatlog.Add{ID: id, Data: chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, Pictures: in.Pictures, At: at}}
+}
+
 func (t *Turn) Begin(st *Step, in chatlog.Input, at int64) (chatlog.Entry, bool) {
 	var added chatlog.Entry
-	var hasUser bool
+	var hasEntry bool
 	if in.Compact == "" {
-		user := chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, Pictures: in.Pictures, At: at}
-		id := "u/" + in.ID
-		st.Change(chatlog.Add{ID: id, Data: user})
-		added, hasUser = chatlog.Entry{ID: id, Data: user}, true
+		add := handed(in, at)
+		st.Change(add)
+		added, hasEntry = chatlog.Entry{ID: add.ID, Data: add.Data}, true
 	}
 	if !t.Open {
 		t.Open, t.Stopped, t.Cancelled, t.Own = true, false, false, false
@@ -93,7 +106,7 @@ func (t *Turn) Begin(st *Step, in chatlog.Input, at int64) (chatlog.Entry, bool)
 	if in.Compact != chatlog.CompactIdle {
 		t.Turned = true
 	}
-	return added, hasUser
+	return added, hasEntry
 }
 
 func (t *Turn) BeginOwn(idleCompact bool) {

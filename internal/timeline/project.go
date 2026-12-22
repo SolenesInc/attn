@@ -3,6 +3,7 @@ package timeline
 import (
 	"encoding/json"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -15,19 +16,65 @@ type Options struct {
 	Over bool
 	Live bool
 	run  runStart
+	// hides is what a person does not see of the run that the entries end inside.
+	hides hiding
+}
+
+type hiding int
+
+const (
+	hidesNothing hiding = iota
+	hidesWords
+	hidesAll
+)
+
+func hidden(speech chatlog.Speech) hiding {
+	switch {
+	case speech.Waits():
+		return hidesAll
+	case speech.HoldsWords():
+		return hidesWords
+	}
+	return hidesNothing
+}
+
+func (h hiding) shown(run []chatlog.Entry) []chatlog.Entry {
+	switch h {
+	case hidesAll:
+		return chatlog.Shown(run)
+	case hidesWords:
+		return slices.DeleteFunc(slices.Clone(run), func(e chatlog.Entry) bool { return e.Data.Kind() == chatlog.KindAssistant })
+	}
+	return run
 }
 
 type runStart struct {
-	entry int64
-	at    int64
+	entry  int64
+	at     int64
+	speech chatlog.Speech
 }
 
 func (r *runStart) learn(e chatlog.Entry) {
 	if _, end := e.Data.(chatlog.End); end {
 		*r = runStart{}
-	} else if r.entry == 0 && chatlog.InRun(e.Data) {
-		*r = runStart{entry: e.Seq, at: startedAt(e.Data)}
+		return
 	}
+	if r.entry == 0 && chatlog.InRun(e.Data) {
+		r.entry, r.at = e.Seq, startedAt(e.Data)
+	}
+	r.speech.Hear(e.Data)
+}
+
+// shown leaves out the entries of the runs that show nothing.
+func shown(entries []chatlog.Entry, hides hiding) []chatlog.Entry {
+	open := 0
+	for i, e := range entries {
+		if _, end := e.Data.(chatlog.End); end {
+			open = i + 1
+		}
+	}
+	kept, _ := chatlog.WithoutSilentRuns(entries[:open])
+	return append(kept, hides.shown(entries[open:])...)
 }
 
 func (r runStart) lasted(end int64) *int {
@@ -50,7 +97,7 @@ type placed struct {
 }
 
 func Rows(entries []chatlog.Entry, o Options) []Row {
-	items, held := place(entries, o)
+	items, held := place(shown(entries, o.hides), o)
 	rows, made := fold(items, o.Over || o.Work != "")
 	for parent, calls := range held {
 		made[parent] = calls
@@ -96,6 +143,9 @@ func place(entries []chatlog.Entry, o Options) (items []placed, held map[string]
 		switch d := e.Data.(type) {
 		case chatlog.User:
 			p.row = protocol.ChatUserRow{Tag: "user", ID: e.ID, Entry: int(e.Seq), Author: author(&d.Author), Text: d.Text, Pictures: d.Pictures, At: nonzero(d.At)}
+			p.message = true
+		case chatlog.Attn:
+			p.row = protocol.ChatAttnRow{Tag: "attn", ID: e.ID, Entry: int(e.Seq), From: d.From, Text: d.Text, At: nonzero(d.At)}
 			p.message = true
 		case chatlog.Assistant:
 			p.row = protocol.ChatAssistantRow{Tag: "assistant", ID: e.ID, Entry: nonzero(e.Seq), Text: d.Text, Streaming: truthy(streaming), At: nonzero(d.At)}

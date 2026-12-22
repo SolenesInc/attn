@@ -95,31 +95,76 @@ type compacting struct {
 
 func (v *view) open(ctx context.Context, chat *chatlog.Chat) error {
 	v.tokens = map[int64]int64{}
-	first, err := chat.Page(ctx, 0, WindowMin)
+	newest, err := chat.Page(ctx, 0, 1)
 	if err != nil {
 		return err
 	}
-	v.position = first.Position
-	v.desired, v.applied, v.background = first.Desired, first.Applied, first.Background
-	v.window = first.Entries
-	if len(first.Entries) > 0 {
-		v.before = first.Entries[0].Seq - 1
-		v.newest = first.Entries[len(first.Entries)-1].Seq
+	v.position = newest.Position
+	v.desired, v.applied, v.background = newest.Desired, newest.Applied, newest.Background
+	for _, e := range newest.Entries {
+		v.newest = e.Seq
 	}
-	marks, err := chat.Marks(ctx, v.before+1)
+	marks, err := chat.Marks(ctx, v.newest+1)
 	if err != nil {
 		return err
 	}
 	for _, e := range marks.Entries {
 		v.learn(e)
 	}
-	if v.windowRun, err = runBefore(ctx, chat, v.before+1); err != nil {
+	if v.run, err = runBefore(ctx, chat, v.newest+1); err != nil {
 		return err
 	}
-	v.run = v.windowRun
-	for _, e := range first.Entries {
-		v.learn(e)
+	if err := v.openWindow(ctx, chat); err != nil {
+		return err
 	}
+	v.windowRun, err = runBefore(ctx, chat, v.before+1)
+	return err
+}
+
+// openWindow reads back to the newest WindowMin entries that show. It holds every entry of an open run that shows
+// nothing yet, because one word makes them all show.
+func (v *view) openWindow(ctx context.Context, chat *chatlog.Chat) error {
+	var run []chatlog.Entry
+	showing, open, silent := 0, true, v.run.speech.Waits()
+	closeRun := func() {
+		slices.Reverse(run)
+		shows := chatlog.Shown(run)
+		showing += len(shows)
+		if !open {
+			run = shows
+		}
+		slices.Reverse(run)
+		v.window, run = append(v.window, run...), nil
+	}
+	defer func() { slices.Reverse(v.window) }()
+	size := WindowMin
+	for next := v.newest + 1; next > 1; size = readPage {
+		page, err := chat.Page(ctx, next, size)
+		if err != nil {
+			return err
+		}
+		if len(page.Entries) == 0 {
+			break
+		}
+		for _, e := range slices.Backward(page.Entries) {
+			if end, ok := e.Data.(chatlog.End); ok {
+				closeRun()
+				open, silent = false, end.Outcome == chatlog.NoReply
+			}
+			if showing >= WindowMin {
+				v.before = e.Seq
+				return nil
+			}
+			if silent {
+				run = append(run, e)
+				continue
+			}
+			v.window = append(v.window, e)
+			showing++
+		}
+		next = page.Entries[0].Seq
+	}
+	closeRun()
 	return nil
 }
 
@@ -204,6 +249,19 @@ func (v *view) setCommands(harness string, cmds []chatlog.SlashCommand) {
 	v.wireCommands = wire
 }
 
+// unseen counts the newest entries of the window that belong to an open run that shows nothing yet.
+func (v *view) unseen() int {
+	if !v.run.speech.Waits() {
+		return 0
+	}
+	start, _ := v.find(v.run.entry)
+	return len(v.window) - start
+}
+
+func (v *view) find(seq int64) (int, bool) {
+	return slices.BinarySearchFunc(v.window, seq, func(held chatlog.Entry, seq int64) int { return int(held.Seq - seq) })
+}
+
 func (v *view) apply(read chatlog.Read) {
 	v.position = read.Position
 	v.desired, v.applied, v.background = read.Desired, read.Applied, read.Background
@@ -219,7 +277,10 @@ func (v *view) apply(read chatlog.Read) {
 					v.applyCommands(d.Commands)
 				}
 			}
-			if i, found := slices.BinarySearchFunc(v.window, e.Seq, func(held chatlog.Entry, seq int64) int { return int(held.Seq - seq) }); found {
+			if v.run.entry != 0 && e.Seq > v.run.entry {
+				v.run.speech.Hear(e.Data)
+			}
+			if i, found := v.find(e.Seq); found {
 				v.window[i] = e
 			}
 			continue
@@ -227,9 +288,15 @@ func (v *view) apply(read chatlog.Read) {
 		v.newest = e.Seq
 		v.learn(e)
 		v.window = append(v.window, e)
+		if end, ok := e.Data.(chatlog.End); ok && end.Outcome == chatlog.NoReply {
+			var cut bool
+			if v.window, cut = chatlog.WithoutSilentRuns(v.window); cut {
+				v.windowRun = runStart{}
+			}
+		}
 	}
-	if len(v.window) > WindowMax {
-		leave := len(v.window) - WindowMin
+	if seen := len(v.window) - v.unseen(); seen > WindowMax {
+		leave := seen - WindowMin
 		v.before = v.window[leave-1].Seq
 		for _, e := range v.window[:leave] {
 			v.windowRun.learn(e)
@@ -243,7 +310,7 @@ func (v *view) timeline(ctx context.Context, chat *chatlog.Chat) (Timeline, erro
 	if err != nil {
 		return Timeline{}, err
 	}
-	return Timeline{Conversation: v.conversation, Rows: Rows(v.window, Options{Live: true, run: v.windowRun}), Before: v.before, State: v.state(inputs)}, nil
+	return Timeline{Conversation: v.conversation, Rows: Rows(v.window, Options{Live: true, run: v.windowRun, hides: hidden(v.run.speech)}), Before: v.before, State: v.state(inputs)}, nil
 }
 
 func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
@@ -255,6 +322,7 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 	case v.run.entry != 0:
 		state.Status = protocol.ChatStatusWorking
 		state.Since = nonzero(v.run.at)
+		state.Silent = truthy(v.run.speech.Waits())
 	}
 	switch {
 	case v.run.entry != 0:
@@ -281,7 +349,7 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 		if in.Compact != "" {
 			continue
 		}
-		state.Inbox = append(state.Inbox, protocol.ChatQueuedInput{Input: optional(in.ID), Author: author(&in.Author), Text: in.Text, Pictures: in.Pictures, Steer: in.Turn == harness.Steer})
+		state.Inbox = append(state.Inbox, protocol.ChatQueuedInput{Input: optional(in.ID), Author: author(&in.Author), Text: in.Text, Pictures: in.Pictures, From: in.From, Steer: in.Turn == harness.Steer})
 	}
 	state.Commands = v.wireCommands
 	for _, task := range v.background {
@@ -320,6 +388,8 @@ func spent(u *chatlog.Usage) int64 {
 func startedAt(d chatlog.Data) int64 {
 	switch d := d.(type) {
 	case chatlog.User:
+		return d.At
+	case chatlog.Attn:
 		return d.At
 	case chatlog.Assistant:
 		return d.At

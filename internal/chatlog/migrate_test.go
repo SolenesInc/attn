@@ -5,12 +5,14 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/chatlog"
+	"github.com/victorarias/attn/internal/protocol"
 )
 
 func TestOpenRefusesALogANewerBuildMigrated(t *testing.T) {
@@ -43,8 +45,10 @@ func TestOpenRefusesALogANewerBuildMigrated(t *testing.T) {
 	}
 }
 
-func TestDesiredAppliedMigrationBackfillsPreMigrationChats(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "chatlog.db")
+// logBefore is a log that holds every migration before targetVersion.
+func logBefore(t *testing.T, targetVersion int64) (path string, db *sql.DB) {
+	t.Helper()
+	path = filepath.Join(t.TempDir(), "chatlog.db")
 	db, err := sql.Open("sqlite3", path)
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +67,6 @@ func TestDesiredAppliedMigrationBackfillsPreMigrationChats(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	const targetVersion = int64(1797817781580891)
 	for _, name := range names {
 		verStr, _, _ := strings.Cut(name, "_")
 		ver, err := strconv.ParseInt(verStr, 10, 64)
@@ -84,6 +87,11 @@ func TestDesiredAppliedMigrationBackfillsPreMigrationChats(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	return path, db
+}
+
+func TestDesiredAppliedMigrationBackfillsPreMigrationChats(t *testing.T) {
+	path, db := logBefore(t, 1797817781580891)
 	if _, err := db.Exec(`INSERT INTO chat (id, position, agent_session, agent_config, journal_host, journal_offset, out_seq, harness, leaving_for)
 		VALUES ('settled', 5, 'sess-1', '', 'inc-1/agent-1', 100, 2, 'claude', ''),
 		       ('compacted', 6, 'sess-2', '', 'inc-1/agent-2', 120, 2, 'opencode', ''),
@@ -135,5 +143,45 @@ func TestDesiredAppliedMigrationBackfillsPreMigrationChats(t *testing.T) {
 	}
 	if leaving.Desired != (chatlog.Desired{Harness: "codex", Model: "gpt-6.2-astra", Effort: "high", InstructionsVersion: 3}) {
 		t.Fatalf("leaving desired = %+v", leaving.Desired)
+	}
+}
+
+func TestWhatAttnHandedAChatBeforeItsOwnEntryKindReadsAsAttns(t *testing.T) {
+	path, db := logBefore(t, 1797918457035873)
+	if _, err := db.Exec(`INSERT INTO chat (id, position, agent_session, agent_config, journal_host, journal_offset, out_seq) VALUES ('c', 3, 's', '', '', 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO entry (chat, seq, id, kind, data, changed) VALUES
+		('c', 1, 'u/1', 'user', '{"input":"1","author":{"id":"person:you","name":"You"},"text":"hello","at":1}', 1),
+		('c', 2, 'u/2', 'user', '{"input":"2","author":{"id":"attn","name":"attn"},"text":"you have mail","at":2}', 2)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO input (chat, seq, id, author_id, author_name, text, turn, state) VALUES
+		('c', 1, '3', 'person:you', 'You', 'and now?', 'queue', 'stored'),
+		('c', 2, '4', 'attn', 'attn', 'more mail', 'queue', 'stored')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	log, err := chatlog.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	read, err := log.Chat("c").Page(context.Background(), 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attn := protocol.ChatFrom{Kind: protocol.ChatFromKindAttn, Name: "attn"}
+	if len(read.Entries) != 2 || read.Entries[0].Data.Kind() != chatlog.KindUser || !reflect.DeepEqual(read.Entries[1].Data, chatlog.Attn{Input: "2", From: attn, Text: "you have mail", At: 2}) {
+		t.Fatalf("the log holds %+v, want the person's message and attn's entry", read.Entries)
+	}
+	stored, err := log.Chat("c").Stored(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored) != 2 || stored[0].From != nil || stored[1].From == nil || *stored[1].From != attn {
+		t.Fatalf("the waiting inputs are %+v, want only attn's to say where it came from", stored)
 	}
 }

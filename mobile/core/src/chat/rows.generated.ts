@@ -10,6 +10,28 @@ export interface ChatAssistantRow {
 
 export type ChatAssistantRowTag = "assistant";
 
+export interface ChatAttnRow {
+    readonly _tag:  ChatAttnRowTag;
+    readonly at?:   number;
+    readonly entry: number;
+    readonly from:  From;
+    readonly id:    string;
+    readonly text:  string;
+    [property: string]: unknown;
+}
+
+export type ChatAttnRowTag = "attn";
+
+export interface From {
+    readonly id?:      string;
+    readonly kind:     FromKind;
+    readonly name:     string;
+    readonly session?: string;
+    [property: string]: unknown;
+}
+
+export type FromKind = "automation" | "session" | "seed" | "ask" | "attn";
+
 export interface ChatCallRow {
     readonly _tag:      ChatCallRowTag;
     readonly approval?: Approval;
@@ -116,7 +138,7 @@ export interface ChatEndRow {
 
 export type ChatEndRowTag = "end";
 
-export type Outcome = "interrupted" | "failed" | "cut_short";
+export type Outcome = "interrupted" | "failed" | "cut_short" | "no_reply";
 
 export interface RateLimit {
     readonly name?:     string;
@@ -221,6 +243,7 @@ export interface ChatState {
     readonly inbox?:            ChatQueuedInput[];
     readonly model?:            Model;
     readonly permission?:       Permission;
+    readonly silent?:           boolean;
     readonly since?:            number;
     readonly status:            ChatStateStatus;
     readonly stopTarget?:       StopTarget;
@@ -247,6 +270,7 @@ export interface ChatSlashCommand {
 
 export interface ChatQueuedInput {
     readonly author?:   Author;
+    readonly from?:     From;
     readonly input?:    string;
     readonly pictures?: ChatPicture[];
     readonly steer:     boolean;
