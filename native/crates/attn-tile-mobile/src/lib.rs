@@ -224,6 +224,7 @@ fn session_path(id: &str) -> Vec<String> {
 fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
     let body = phone.module.as_ref().map(|module| {
         phone.scripts.draw_screen(
+            phone,
             &(),
             TILE,
             &module.name,

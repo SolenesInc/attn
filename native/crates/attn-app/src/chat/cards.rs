@@ -1,6 +1,7 @@
+use std::collections::{BTreeMap, HashSet};
 use std::ops::Range;
 
-use attn_client::{Facts, Row, RowKind, TileKey};
+use attn_client::{Chat, Facts, Row, RowKind, TileKey};
 use attn_ui::Tokens;
 use attn_ui::blocks::chat_notice;
 use rune::El;
@@ -78,6 +79,51 @@ pub(crate) fn subjects_shown<'a>(
     rows_on_screen(state, vis).filter_map(|(_, row)| row.value().get("subject"))
 }
 
+/// The asks that the cards in the chats on screen name, in view or not.
+pub(crate) fn asks_named<'a>(
+    state: &'a State,
+    vis: &SurfaceVisibility,
+) -> impl Iterator<Item = String> + 'a {
+    let on_screen: HashSet<String> = (vis.visible_panes(&state.facts).iter())
+        .map(|pane| pane.session_id.clone())
+        .collect();
+    (state.window.desk.chats.tiles.iter())
+        .filter(move |(session, _)| on_screen.contains(*session))
+        .flat_map(|(_, tile)| tile.items.iter())
+        .filter(|item| item.row.kind() == Some(RowKind::Card))
+        .filter_map(|item| Some(ask_of(&item.row)?.to_owned()))
+}
+
+fn ask_of(row: &Row) -> Option<&str> {
+    row.value().get("subject")?.get("ask")?.as_str()
+}
+
+/// The answered asks that a card of `chat` shows with their answers. `draws` keeps, for each
+/// card, whether its screen drew the ask it names when it last ran: a card not drawn yet is
+/// taken to draw it, so that the chat does not move as it comes into view.
+pub(super) fn answers_shown(
+    facts: &Facts,
+    scripts: &crate::scripts::Scripts,
+    session: &str,
+    chat: &Chat,
+    draws: &mut BTreeMap<String, bool>,
+) -> HashSet<String> {
+    chat.rows()
+        .filter(|row| row.kind() == Some(RowKind::Card))
+        .filter_map(|row| {
+            let id = ask_of(row)?;
+            facts.ask(id)?.reply.as_ref()?;
+            let drawable = arrived(facts, row.value().get("subject")?)
+                && crate::module::has_card(facts, &named(row.value()));
+            if let Some(drew) = scripts.asks_named_at(&key(session, row)) {
+                draws.insert(row.id().to_owned(), drew.contains(id));
+            }
+            let draws = draws.get(row.id()).copied().unwrap_or(true);
+            (drawable && draws).then(|| id.to_owned())
+        })
+        .collect()
+}
+
 /// The cards in view in every chat attn holds, whose scripts attn keeps.
 pub(crate) fn in_view(state: &State) -> Vec<TileKey> {
     rows_in_view(state)
@@ -134,7 +180,7 @@ fn arrived(facts: &Facts, subject: &Value) -> bool {
                 .of(&facts.profiles.selected)
                 .iter()
                 .any(|seed| seed.id == id),
-            "ask" => facts.asks.iter().any(|ask| ask.id == id),
+            "ask" => facts.ask(id).is_some(),
             "bot" => {
                 facts.bots.iter().any(|bot| bot.id == id) && facts.bot_versions.contains_key(id)
             }

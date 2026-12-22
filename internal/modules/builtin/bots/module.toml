@@ -13,5 +13,9 @@ place  = "chat"
 script = "run.luau"
 place  = "chat"
 
+[screen.question]
+script = "question.luau"
+place  = "chat"
+
 [data.open-tab]
 in = "window"

@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -26,7 +26,8 @@ mod state_line;
 mod talk;
 
 pub(crate) use cards::{
-    in_view as cards_in_view, screen_at as card_screen_at, shown as cards_shown, subjects_shown,
+    asks_named, in_view as cards_in_view, screen_at as card_screen_at, shown as cards_shown,
+    subjects_shown,
 };
 pub(crate) use state_line::{model_id, next_change};
 pub(crate) use talk::{composer_key, model_target, session_of_target};
@@ -120,6 +121,8 @@ pub(crate) fn reads(state: &State) -> Reads<'_> {
 struct Tile {
     chat: Option<Arc<Chat>>,
     items: Vec<Item>,
+    answers_shown: HashSet<String>,
+    cards_draw: BTreeMap<String, bool>,
     live: LiveCalls,
     generation: u64,
     open: HashSet<String>,
@@ -320,13 +323,19 @@ impl Tile {
         row.holds_waiting() || self.open.contains(key)
     }
 
-    fn follow(&mut self, session: &str, chat: Option<&Arc<Chat>>) -> bool {
+    fn follow(
+        &mut self,
+        session: &str,
+        chat: Option<&Arc<Chat>>,
+        answers_shown: HashSet<String>,
+    ) -> bool {
         let same = match (&self.chat, chat) {
             (Some(held), Some(chat)) => Arc::ptr_eq(held, chat),
             (None, None) => true,
             _ => false,
-        };
+        } && self.answers_shown == answers_shown;
         if !same {
+            self.answers_shown = answers_shown;
             self.chat = chat.cloned();
             self.read(session);
         }
@@ -370,6 +379,9 @@ impl Tile {
         let mut raw: Vec<Item> = Vec::with_capacity(self.items.len().max(64));
         for (i, row) in chat.rows().enumerate() {
             if row.kind().is_none() || i >= live.from && !live.open && folds_into_live_line(row) {
+                continue;
+            }
+            if field_str(row.value(), "ask").is_some_and(|ask| self.answers_shown.contains(ask)) {
                 continue;
             }
             let id = row.id();
@@ -586,7 +598,17 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             chats.tiles.insert(session.clone(), tile);
         }
         let tile = chats.tiles.get_mut(&session).expect("inserted above");
-        if tile.follow(&session, state.facts.chats.get(&session)) {
+        let chat = state.facts.chats.get(&session);
+        let answers_shown = chat.map_or_else(HashSet::new, |chat| {
+            cards::answers_shown(
+                &state.facts,
+                &state.scripts,
+                &session,
+                chat,
+                &mut tile.cards_draw,
+            )
+        });
+        if tile.follow(&session, chat, answers_shown) {
             chats.revision += 1;
         }
         for work_id in tile.work_rows_needing_unfold(&session) {
@@ -761,12 +783,17 @@ pub(crate) fn body(
                 ))
                 .child(words(bot.name.clone(), Type::PageTitle, t.text_primary).single_line())
                 .children(no_instructions.then(|| {
-                    words("No instructions yet.", Type::Body, t.text_secondary).single_line()
+                    words(
+                        format!("Tell {} what it is for.", bot.name),
+                        Type::Body,
+                        t.text_secondary,
+                    )
+                    .wrap()
                 }))
                 .children(no_instructions.then(|| {
                     El::from(
-                        attn_ui::system::Button::new("Write instructions")
-                            .look(attn_ui::system::Look::Primary)
+                        attn_ui::system::Button::new("Or write instructions")
+                            .look(attn_ui::system::Look::Quiet)
                             .size(attn_ui::system::Size::Regular)
                             .on_press_tx(move |state: &mut State, tx: &mut Tx| {
                                 if let Err(why) =

@@ -203,6 +203,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
             ),
             (
                 crate::chat::reads(state),
+                crate::asks::reads(state),
                 crate::machines::reads(state),
                 crate::artifact::tile::reads(state),
             ),

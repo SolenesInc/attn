@@ -53,6 +53,7 @@ mod wire {
     mod artifacts;
     mod ask_drafts;
     mod ask_files;
+    mod ask_parts;
     mod ask_terminals;
     mod asks;
     mod audio;

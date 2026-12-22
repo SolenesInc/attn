@@ -6,10 +6,10 @@ import (
 )
 
 const (
-	// Measured 2026-12-22, with pull, push and open in the overview and warnings in luau:
-	// Guide = 5,027 chars, LuauGuide = 12,057 chars, ProgramsGuide = 4,897 chars.
+	// Measured 2026-12-23, with ui.ask in luau:
+	// Guide = 5,163 chars, LuauGuide = 13,929 chars, ProgramsGuide = 5,540 chars.
 	maxOverviewGuideChars = 5400
-	maxLuauGuideChars     = 13800
+	maxLuauGuideChars     = 15400
 	maxProgramsGuideChars = 5600
 )
 

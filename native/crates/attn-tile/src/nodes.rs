@@ -7,6 +7,7 @@ use rune::{Align, Drag, El, KeyEvent, Phase, PointerEvent, Side, Tx, canvas_with
 use rune_kit::{MenuItem, Placement, TextArea, TextInput};
 use rune_luau::{Data, HostNode, NodeArgs, Press};
 
+use crate::asks::AsksOf;
 use crate::doors::SharedDoors;
 use crate::fields::{FieldsOf, Paste};
 use crate::pictures::Shown;
@@ -123,6 +124,7 @@ pub(crate) fn nodes<S: 'static>(
     screen: &Rc<Screen>,
     fields: Option<FieldsOf<S>>,
     pastes: Option<Paste<S>>,
+    asks: Option<AsksOf<S>>,
 ) -> Vec<HostNode> {
     let mut nodes = vec![
         keys::<S>(doors.clone()),
@@ -135,11 +137,12 @@ pub(crate) fn nodes<S: 'static>(
         image(screen.clone(), doors.clone()),
         well(doors.clone()),
         steady(),
-        list::<S>(screen.clone(), doors.clone()),
+        list::<S>(screen.clone(), doors.clone(), asks),
         popover::<S>(screen.clone(), doors.clone()),
         menu::<S>(screen.clone(), doors.clone()),
         drop_on(doors.clone()),
         drag_file::<S>(screen.clone(), doors.clone()),
+        crate::asks::node(screen.clone(), doors.clone()),
         field::<S>(doors.clone(), fields, pastes),
     ];
     nodes.extend(parts::nodes::<S>(doors, screen));
@@ -694,7 +697,7 @@ fn field<S: 'static>(
 
 /// A script's `ui.list({ from = store.list(...), onOpen = function(event), rowHeight = 28 })`: the
 /// list's items in the order its order function gives, a row each as its row function builds it.
-fn list<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
+fn list<S: 'static>(screen: Rc<Screen>, doors: SharedDoors, asks: Option<AsksOf<S>>) -> HostNode {
     HostNode::new("list", move |args| {
         let id = match args.data("from") {
             Some(Data::Map(fields)) => match fields.get("id") {
@@ -720,7 +723,15 @@ fn list<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
         };
         let scroll = !matches!(args.data("scrollY"), Some(Data::Bool(false)));
         doors.borrow_mut().key_owners.insert(key.clone());
-        Ok(screen.list_el::<S>(id, key, height, args.press_later("onOpen"), shows, scroll))
+        Ok(screen.list_el::<S>(
+            id,
+            key,
+            height,
+            args.press_later("onOpen"),
+            shows,
+            scroll,
+            asks,
+        ))
     })
     .props(|name| {
         matches!(

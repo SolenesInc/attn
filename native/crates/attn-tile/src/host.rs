@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -10,6 +10,7 @@ use attn_ui::system::{Button, Look};
 use rune::{El, Tx, Waker, col};
 use rune_luau::{Data, LogLevel, Script, ScriptOptions, Sources, mlua};
 
+use crate::asks::{self, AsksOf};
 use crate::doors::{self, Done, Doors, Failure, SharedDoors};
 use crate::fences::{self, Account};
 use crate::fields::{Fields, FieldsOf, Paste, PastesOf};
@@ -178,6 +179,7 @@ enum Source {
 }
 
 const SURFACE_SCREEN: &str = "surface.luau";
+const RENDER: &str = "";
 const PERSONS_ACTS: [&str; 3] = ["press", "middle-press", "link"];
 
 impl Source {
@@ -302,6 +304,7 @@ struct Tile<K> {
     restart: Rc<Cell<bool>>,
     drawn: Cell<u64>,
     owes_draw: Cell<bool>,
+    asks_drawn: Cell<Option<u64>>,
     answered: Rc<Cell<bool>>,
     shown: Cell<bool>,
     hidden_at: Cell<f64>,
@@ -375,6 +378,7 @@ pub struct Scripts<S, K = String> {
     fields: Fields,
     fields_of: Option<FieldsOf<S>>,
     pastes_of: Option<PastesOf<S, K>>,
+    asks_of: Option<AsksOf<S>>,
     shared: Rc<Shared>,
     waker: RefCell<Option<Waker>>,
     forgotten: Vec<K>,
@@ -392,6 +396,7 @@ impl<S: 'static, K: Ord> Default for Scripts<S, K> {
             fields: Fields::default(),
             fields_of: None,
             pastes_of: None,
+            asks_of: None,
             shared: Rc::default(),
             waker: RefCell::default(),
             forgotten: Vec::new(),
@@ -416,6 +421,30 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     /// what `of` says. Without it a field takes pasted text only.
     pub fn keep_pastes(&mut self, of: PastesOf<S, K>) {
         self.pastes_of = Some(of);
+    }
+
+    /// Draws an ask in module screens, `ui.ask`, as `of` does. An ask is the app's, so a screen
+    /// draws it again when it moves also while the screen's script has no turn.
+    pub fn draw_asks(&mut self, of: AsksOf<S>) {
+        self.asks_of = Some(of);
+    }
+
+    /// The asks that running screens named in their last builds.
+    pub fn asks_named(&self) -> BTreeSet<String> {
+        (self.tiles.borrow().values())
+            .filter(|tile| tile.running())
+            .flat_map(|tile| tile.screen.asks().named())
+            .collect()
+    }
+
+    /// The asks that the screen drawn at `key` named in its last build, once it was drawn there.
+    pub fn asks_named_at(&self, key: &K) -> Option<BTreeSet<String>> {
+        let tiles = self.tiles.borrow();
+        let tile = tiles.get(key)?;
+        Some(match tile.running() {
+            true => tile.screen.asks().named(),
+            false => BTreeSet::new(),
+        })
     }
 
     /// Lets module screens draw surfaces, `ui.surface`, and the kinds as `ui.<kind>`, from the
@@ -464,6 +493,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     #[allow(clippy::too_many_arguments)]
     pub fn draw_screen(
         &self,
+        state: &S,
         key: &K,
         name: &str,
         module: &str,
@@ -477,7 +507,8 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             entry: entry.to_owned(),
             files: files.clone(),
         };
-        self.draw_source(key, name, source, pictures, given)
+        let asks = self.asks_of.map(|of| (of, state));
+        self.draw_source(key, name, source, pictures, asks, given)
     }
 
     /// The body of `module`'s surface screen drawn at `key`: the surface `module` keeps under
@@ -499,7 +530,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             dark,
             subject: Data::Nil,
         };
-        self.draw_source(key, name, source, pictures, given)
+        self.draw_source(key, name, source, pictures, None, given)
     }
 
     /// Whether the last render of the module screen drawn at `key` returned nil, so it draws
@@ -529,12 +560,14 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .is_some_and(|tile| flush_doors_focus(&tile.doors, &tile.screen, tx))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn draw_source(
         &self,
         key: &K,
         name: &str,
         source: Source,
         pictures: Option<&Pictures>,
+        asks: asks::Given<S>,
         given: Given,
     ) -> El {
         let tile = self.tile(key, name, source, given);
@@ -556,7 +589,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             }
             Life::Running => {
                 let typed = self.fields.of(&tile.name.borrow());
-                surface::<S, K>(&tile, typed, dark)
+                surface::<S, K>(&tile, typed, dark, asks)
             }
         };
         let started_animating = !was_animating && tile.doors.borrow().animate;
@@ -617,6 +650,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             &screen,
             self.fields_of,
             self.paste_at(&at),
+            self.asks_of,
         ));
         screen.attach(&first);
         let tile = Rc::new(Tile {
@@ -633,6 +667,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             restart: Rc::default(),
             drawn: Cell::new(0),
             owes_draw: Cell::new(false),
+            asks_drawn: Cell::default(),
             answered: Rc::default(),
             shown: Cell::new(true),
             hidden_at: Cell::new(0.0),
@@ -675,8 +710,10 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             &tile.screen,
             self.fields_of,
             self.paste_at(&tile.key),
+            self.asks_of,
         ));
         tile.screen.attach(&script);
+        tile.screen.asks().forget();
         *tile.script.borrow_mut() = script;
         *tile.account.borrow_mut() = Account::default();
         *tile.life.borrow_mut() = Life::Running;
@@ -1362,8 +1399,9 @@ fn start<S: 'static>(
     screen: &Rc<Screen>,
     fields: Option<FieldsOf<S>>,
     pastes: Option<Paste<S>>,
+    asks: Option<AsksOf<S>>,
 ) -> Script {
-    let options = options::<S>(source.file(), doors, screen, fields, pastes);
+    let options = options::<S>(source.file(), doors, screen, fields, pastes, asks);
     Script::with_options(key, source.sources(), options)
 }
 
@@ -1375,6 +1413,7 @@ pub(crate) fn options<S: 'static>(
     screen: &Rc<Screen>,
     fields: Option<FieldsOf<S>>,
     pastes: Option<Paste<S>>,
+    asks: Option<AsksOf<S>>,
 ) -> ScriptOptions {
     let (around, read, logged) = (doors.clone(), doors.clone(), doors.clone());
     let (around_screen, binds) = (screen.clone(), screen.clone());
@@ -1458,7 +1497,7 @@ pub(crate) fn options<S: 'static>(
                 }
             }
         });
-    for node in nodes::nodes::<S>(doors, screen, fields, pastes) {
+    for node in nodes::nodes::<S>(doors, screen, fields, pastes, asks) {
         options = options.node(node);
     }
     if screen.shows_surfaces() {
@@ -1474,8 +1513,11 @@ fn surface<S: 'static, K>(
     tile: &Tile<K>,
     typed: BTreeMap<String, crate::fields::Field>,
     dark: bool,
+    asks: asks::Given<S>,
 ) -> El {
     let script = tile.script.borrow().clone();
+    let asks_read = tile.screen.asks().reads(RENDER, asks);
+    let asks_moved = tile.asks_drawn.replace(asks_read) != asks_read;
     let mut h = DefaultHasher::new();
     (
         script.version().wrapping_sub(tile.quiet.get()),
@@ -1487,10 +1529,12 @@ fn surface<S: 'static, K>(
         tile.screen.shows_surfaces(),
         tile.screen.lets_files_out(),
         &typed,
+        asks_read,
     )
         .hash(&mut h);
     let mut hash = h.finish();
-    if tile.drawn.get() != 0 && tile.drawn.get() != hash && !tile.account.borrow().turn {
+    let waits = !tile.account.borrow().turn && !asks_moved;
+    if tile.drawn.get() != 0 && tile.drawn.get() != hash && waits {
         hash = tile.drawn.get();
         tile.owes_draw.set(true);
     }
@@ -1499,7 +1543,20 @@ fn surface<S: 'static, K>(
     rune::memo::memo_with_hash(id.clone(), hash, || {
         let outside = tile.doors.borrow_mut().error.take();
         tile.doors.borrow_mut().fields = typed;
-        let (el, cpu_ms) = render::<S>(&script, &tile.screen, &tile.doors, dark);
+        if tile.screen.asks().names_at(RENDER) {
+            forget_memos(&script);
+        }
+        let cpu_ms = Cell::new(0.0);
+        let subject = tile.doors.borrow().subject.clone();
+        let el = tile
+            .screen
+            .asks()
+            .build(RENDER, asks, (&subject, dark), || {
+                let (el, ms) = render::<S>(&script, &tile.screen, &tile.doors, dark);
+                cpu_ms.set(ms);
+                el
+            });
+        let cpu_ms = cpu_ms.get();
         let root = el.key_ref().map(str::to_owned);
         {
             let mut doors = tile.doors.borrow_mut();
@@ -1658,7 +1715,7 @@ pub fn screen_names() -> Vec<String> {
         files: Arc::new(BTreeMap::from([(entry.clone(), source)])),
         entry,
     };
-    let script = start::<()>("names", &source, &doors, &screen, None, None);
+    let script = start::<()>("names", &source, &doors, &screen, None, None, None);
     match script.query("names", []) {
         Ok(Data::List(names)) => names
             .iter()
