@@ -172,6 +172,7 @@ type runState struct {
 	notification notification
 	launch       bool
 	prompted     bool
+	startedAt    time.Time
 }
 
 type notification struct {
@@ -602,7 +603,7 @@ func (l *lane) ensureRunLocked() *runState {
 		return l.run
 	}
 	l.epoch++
-	l.run = &runState{ref: runRef{epoch: l.epoch}, notification: l.notifyNextRun, launch: l.launchNextRun}
+	l.run = &runState{ref: runRef{epoch: l.epoch}, notification: l.notifyNextRun, launch: l.launchNextRun, startedAt: l.monitor.registry.host.Clock().Wall()}
 	if l.claimNextLocked() {
 		l.creditLocked(l.run)
 	}
@@ -641,6 +642,10 @@ func (l *lane) observePhaseLocked(phase protocol.SessionState) {
 
 func (l *lane) inNotificationRunLocked() bool {
 	return l.run != nil && l.run.startedByNotification()
+}
+
+func (l *lane) runStartedAfterLocked(at time.Time) bool {
+	return l.run != nil && l.run.startedAt.After(at)
 }
 
 func (l *lane) stopFollowsNotificationLocked() bool {

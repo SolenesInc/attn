@@ -354,11 +354,17 @@ func TestABackgroundParkedWorkingAgentOpensATurnWhenUnansweredOrKeptWaiting(t *t
 			w.advance(time.Minute)
 			parkAnswer(agent, "Still waiting on the staging deploy.")
 
-			owed := agent.session()
-			if owed.State != protocol.SessionStateWorking || protocol.Deref(owed.StateReason) != "background_parked" ||
-				!protocol.Deref(owed.TurnOwed) || owed.Attention == nil || owed.Attention.Decider != "rule:kept_waiting" ||
-				protocol.Deref(owed.Attention.Label) != "stuck wait" {
-				t.Fatalf("after keeping the wait at 4h the parked agent is %+v (attention %+v), want working/background_parked with turn_owed by rule:kept_waiting", owed, owed.Attention)
+			for _, when := range []string{"after keeping the wait at 4h", "after a second report of the same stop"} {
+				owed := agent.session()
+				if owed.State != protocol.SessionStateWorking || protocol.Deref(owed.StateReason) != "background_parked" ||
+					!protocol.Deref(owed.TurnOwed) || owed.Attention == nil || owed.Attention.Decider != "rule:kept_waiting" ||
+					protocol.Deref(owed.Attention.Label) != "stuck wait" {
+					t.Fatalf("%s the parked agent is %+v (attention %+v), want working/background_parked with turn_owed by rule:kept_waiting", when, owed, owed.Attention)
+				}
+				agent.claude.stop(client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{agent.deploy}})
+				for range 10 {
+					w.advance(time.Second)
+				}
 			}
 			if got := explainedVerdict(t, w, agent.claude.id); !strings.Contains(got, "rule:kept_waiting") {
 				t.Errorf("state explain prints %q, want rule:kept_waiting", got)

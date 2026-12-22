@@ -75,7 +75,7 @@ func (m *Monitor) syncAutoSettleLocked() {
 		m.stopAutoSettleLocked()
 		return
 	}
-	if m.quietNotificationRunLocked() && m.turnOwedLocked() && !m.turnByAgentLocked() && m.policy.QuietNotifications {
+	if m.quietNotificationRunLocked() && m.turnOwedLocked() && m.input.runStartedAfterLocked(m.turn.OpenedAt) && !m.turnByAgentLocked() && m.policy.QuietNotifications {
 		m.settleForAgentLocked(m.registry.host.Clock().Wall(), SettledByAttn)
 		m.logf("turn settled by a notification run: session=%s", m.label)
 	}
