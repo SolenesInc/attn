@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: TestStaleFollowerGenerationDoesNotClobberRestartedServerTurn panic",
+  "at": "2026-12-22T09:13:23.645Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51016557661",
+  "repairs": "570ad49bf"
+}
