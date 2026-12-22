@@ -60,6 +60,7 @@ func (g *inboxGate) lock(ctx context.Context) {
 	turn := inboxTurn{holdAgain: stepclock.LetGo(ctx), given: make(chan struct{})}
 	g.queue = append(g.queue, turn)
 	g.mu.Unlock()
+	pausepoint.At(pausepoint.InboxDeliveryAwaited)
 	<-turn.given
 }
 

@@ -257,6 +257,18 @@ func (d *driverPeer) asked(method string, params any) json.RawMessage {
 	}
 }
 
+// waitsBehind awaits the pass that shows a second delivery waits for the one this plugin holds, and fails if the plugin is asked for it before.
+func (d *driverPeer) waitsBehind(awaited <-chan struct{}) {
+	d.t.Helper()
+	select {
+	case <-awaited:
+	case request := <-d.requests:
+		d.t.Fatalf("plugin %s was asked %s %s while it held another delivery", d.name, request.Method, request.Params)
+	case <-time.After(fakeagent.HangGuard):
+		d.t.Fatalf("no second delivery waited behind the one plugin %s holds within %s", d.name, fakeagent.HangGuard)
+	}
+}
+
 func (d *driverPeer) answer(id json.RawMessage, result any) {
 	d.t.Helper()
 	if err := d.transmit(map[string]any{"jsonrpc": "2.0", "id": id, "result": result}); err != nil {

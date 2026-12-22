@@ -347,6 +347,9 @@ func (m *Monitor) place(ctx context.Context, delivery Delivery) (Attempt, runRef
 }
 
 func (m *Monitor) awaitPlacementLocked() {
+	if m.input.placing {
+		pausepoint.At(pausepoint.InputPlacementAwaited)
+	}
 	for m.input.placing {
 		m.input.placementEnded.Wait()
 	}

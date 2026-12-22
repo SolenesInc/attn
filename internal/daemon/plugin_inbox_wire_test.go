@@ -3,14 +3,13 @@ package daemon_test
 import (
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
 func TestAPluginApprovalReportDoesNotWaitForAnotherSessionsInboxReply(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()
 		app, cli := w.App(), w.Client()
@@ -20,24 +19,20 @@ func TestAPluginApprovalReportDoesNotWaitForAnotherSessionsInboxReply(t *testing
 		asking, askingRun := spawnDriven(w, app, driver, w.Path("asking"))
 		awaitingInput(t, app, driver, recipient, recipientRun)
 		awaitingInput(t, app, driver, asking, askingRun)
-		sent := make(chan error, 1)
-		go func() { _, err := cli.AgentMsg(recipient, protocol.SessionID(asking), "take a look"); sent <- err }()
+		sent := make(chan *protocol.AgentMsgResult, 1)
+		go func() { sent <- sendAgentMessage(t, cli, asking, recipient, "take a look") }()
 		var message deliveredMessage
 		held := driver.asked("driver.deliver_message", &message)
 		if message.SessionID != recipientRun.SessionID || !strings.Contains(message.Text, cliInboxDoorbell) {
 			t.Fatalf("delivery=%+v", message)
 		}
-		before := time.Now()
 		if err := driver.state(askingRun, 2, protocol.StatePendingApproval); err != nil {
 			t.Fatal(err)
 		}
-		if elapsed := time.Since(before); elapsed != 0 {
-			t.Fatalf("approval report waited %s for the held delivery", elapsed)
-		}
 		testworld.AwaitSession(app, asking, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
 		driver.answer(held, map[string]bool{"ok": true})
-		if err := <-sent; err != nil {
-			t.Fatal(err)
+		if result := <-sent; result.Status != protocol.AgentMsgStatusNotified {
+			t.Fatalf("the held delivery answered %+v, want it still waiting for its reply when the approval report landed", result)
 		}
 		if got := inboxContents(readInbox(t, cli, recipient, 0).Items); got != "take a look" {
 			t.Fatalf("inbox=%q", got)
@@ -46,7 +41,6 @@ func TestAPluginApprovalReportDoesNotWaitForAnotherSessionsInboxReply(t *testing
 }
 
 func TestAnAnnotationSentWhileARingIsBeingPlacedArrivesAfterIt(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()
 		app, annotator, cli := w.App(), w.App(), w.Client()
@@ -63,8 +57,9 @@ func TestAnAnnotationSentWhileARingIsBeingPlacedArrivesAfterIt(t *testing.T) {
 			t.Fatalf("first delivery=%+v, want the ring", ring)
 		}
 
+		awaited := w.PassesOf(pausepoint.InputPlacementAwaited)
 		submitted := sendFeedback(annotator, recipient, "check the rounding")
-		w.settle()
+		driver.waitsBehind(awaited)
 		driver.answer(heldRing, map[string]bool{"ok": true})
 		if err := <-sent; err != nil {
 			t.Fatal(err)
@@ -83,7 +78,6 @@ func TestAnAnnotationSentWhileARingIsBeingPlacedArrivesAfterIt(t *testing.T) {
 }
 
 func TestAMessageSentWhileARingIsBeingPlacedIsAnsweredOnceTheRingIsPlaced(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()
 		app := w.App()
@@ -100,8 +94,9 @@ func TestAMessageSentWhileARingIsBeingPlacedIsAnsweredOnceTheRingIsPlaced(t *tes
 		send("take a look")
 		heldRing := driver.asked("driver.deliver_message", nil)
 
+		awaited := w.PassesOf(pausepoint.InboxDeliveryAwaited)
 		send("and this too")
-		w.settle()
+		driver.waitsBehind(awaited)
 		driver.answer(heldRing, map[string]bool{"ok": true})
 		for range 2 {
 			if err := <-sent; err != nil {
@@ -115,7 +110,6 @@ func TestAMessageSentWhileARingIsBeingPlacedIsAnsweredOnceTheRingIsPlaced(t *tes
 }
 
 func TestARingWhileAnAnnotationIsBeingPlacedArrivesAfterIt(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()
 		app, annotator, cli := w.App(), w.App(), w.Client()
@@ -127,10 +121,10 @@ func TestARingWhileAnAnnotationIsBeingPlacedArrivesAfterIt(t *testing.T) {
 		submitted := sendFeedback(annotator, recipient, "check the rounding")
 		heldAnnotation := driver.asked("driver.deliver_message", nil)
 
+		awaited := w.PassesOf(pausepoint.InputPlacementAwaited)
 		sent := make(chan error, 1)
 		go func() { _, err := cli.AgentMsg(recipient, protocol.SessionID(author), "take a look"); sent <- err }()
-		w.settle()
-		before := time.Now()
+		driver.waitsBehind(awaited)
 		driver.answer(heldAnnotation, map[string]bool{"ok": true})
 		if result := feedbackResult(annotator, submitted); !result.Success {
 			t.Fatalf("the annotation was answered %+v, want it delivered", result)
@@ -138,9 +132,6 @@ func TestARingWhileAnAnnotationIsBeingPlacedArrivesAfterIt(t *testing.T) {
 
 		var ring deliveredMessage
 		heldRing := driver.asked("driver.deliver_message", &ring)
-		if elapsed := time.Since(before); elapsed != 0 {
-			t.Errorf("the ring waited %s after the annotation was placed", elapsed)
-		}
 		if !strings.Contains(ring.Text, cliInboxDoorbell) {
 			t.Fatalf("second delivery=%+v, want the ring", ring)
 		}
