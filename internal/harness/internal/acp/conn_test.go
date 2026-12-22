@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -297,6 +298,7 @@ func killAt(ln net.Listener, k kill, killed chan struct{}) {
 					once.Do(func() { close(killed) })
 					_ = syscall.Kill(n, syscall.SIGKILL)
 				}
+				_, _ = io.Copy(io.Discard, conn)
 				conn.Close()
 				continue
 			}
