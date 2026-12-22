@@ -5,6 +5,7 @@ import type { ChatView } from 'attn-phone-core/chat/chat'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
+import { TestClock } from 'effect/testing'
 import { now, nth, minutesAgo, personal, phone, role, session, testId, type World } from './world'
 
 vi.mock(import('./chat/shows.generated'), () => ({ showsChats: true }))
@@ -156,6 +157,38 @@ describe('a live chat', () => {
         yield* w.press(fold('Show full message'))
         yield* w.press(fold('Show less'))
         yield* w.expect(fold('Show full message')).toExist()
+      }),
+    ),
+  )
+
+  it.effect('stays where the reader scrolled, heard after the drag, until they return to the end', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const scrolledTo = (y: number, length = 2000) =>
+          w.fire(feed, 'scroll', {
+            x: 0,
+            y,
+            width: 390,
+            height: 500,
+            contentWidth: 390,
+            contentHeight: length,
+          })
+        yield* w.showChat(chatOf([asked('u', 'Why the gap?'), said('a', 'A margin.'), settled('t')]))
+        yield* w.fire(feed, 'layout', { layout: { x: 0, y: 0, width: 390, height: 500 } })
+        yield* w.fire(feed, 'contentSizeChange', { width: 390, height: 2000 })
+        yield* scrolledTo(1500)
+        const followed = w.endScrolls()
+        yield* w.fire(feed, 'scrollBeginDrag', {})
+        yield* w.fire(feed, 'scrollEndDrag', {})
+        yield* TestClock.adjust('1 second')
+        yield* scrolledTo(900)
+        assert.strictEqual(w.endScrolls(), followed)
+        yield* w.press(fold('Scroll to end'))
+        const returned = w.endScrolls()
+        assert.isAbove(returned, followed)
+        yield* scrolledTo(1500)
+        yield* w.fire(feed, 'layout', { layout: { x: 0, y: 0, width: 390, height: 450 } })
+        assert.isAbove(w.endScrolls(), returned)
       }),
     ),
   )

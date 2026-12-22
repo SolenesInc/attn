@@ -465,6 +465,7 @@ const makeWorld = (options: Options) =>
     const injected: Array<string> = []
     const artifactWatches: Array<string> = []
     const chats: Array<FollowedChat> = []
+    const endScrolls = { count: 0 }
     const artifactChanges = new Map<string, Queue.Queue<ArtifactChange>>()
     const artifactChangesOf = (pairingId: string, artifactId: string) =>
       Effect.suspend(() => {
@@ -638,7 +639,9 @@ const makeWorld = (options: Options) =>
       focus: () => {},
       blur: () => {},
       scrollTo: () => {},
-      scrollToEnd: () => {},
+      scrollToEnd: () => {
+        endScrolls.count += 1
+      },
       measure: () => wholeWindow,
       command: (node, name, args) => {
         if (name === 'postMessage') posted.push({ node, message: JSON.parse(String(args?.[0])) })
@@ -874,6 +877,7 @@ const makeWorld = (options: Options) =>
       injected: () => injected,
       artifactWatches: () => artifactWatches,
       chats: () => chats,
+      endScrolls: () => endScrolls.count,
       showChat: (view: ChatView) =>
         Effect.andThen(
           settle,
