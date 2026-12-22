@@ -455,7 +455,7 @@ pub(crate) fn give_view_keys(state: &mut State, tx: &mut Tx) -> bool {
         (place, script)
     } else if let Some((place, _)) = shown_surface(state) {
         let script =
-            crate::surface::enabled(&state.facts).then(|| crate::view::script_key(&place.tile));
+            crate::surface::enabled(&state.facts).then(|| crate::scripts::key(&place.tile));
         (place, script)
     } else {
         return false;
@@ -1229,7 +1229,12 @@ pub(crate) fn view(
                             (None, None),
                             (content, view),
                             crate::machine::Machines::of(&state.facts),
-                            (&state.views, &state.pictures, &state.readings.openers),
+                            (
+                                &state.views,
+                                &state.scripts,
+                                &state.pictures,
+                                &state.readings.openers,
+                            ),
                             (
                                 state.window.now_ms,
                                 state.window.follow_next_turn,
@@ -1369,7 +1374,7 @@ fn holding_view_keys(shown: El) -> El {
         .focusable(true)
         .no_focus_ring()
         .on_key_preview(|state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
-            if ev.key != rune::Key::Escape || !crate::view::leave_script(state) {
+            if ev.key != rune::Key::Escape || !crate::scripts::step_out(state) {
                 return false;
             }
             tx.focus(VIEW_KEYS, false);

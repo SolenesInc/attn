@@ -617,8 +617,8 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused().is_some() || ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
         return false;
     }
-    if let Some(place) = super::script::holder(state)
-        && super::script::enter(state, &place.tile, ev, tx)
+    if let Some(place) = crate::scripts::holder(state)
+        && crate::scripts::enter(state, &place.tile, ev, tx)
     {
         return true;
     }

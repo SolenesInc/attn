@@ -346,7 +346,7 @@ pub(super) fn bots(facts: &Facts) -> BTreeMap<String, Data> {
             }
             if let Some(versions) = facts.bot_versions.get(&b.id) {
                 let versions = serde_json::json!(versions);
-                fields.insert("versions".to_owned(), crate::view::data_of(&versions));
+                fields.insert("versions".to_owned(), crate::scripts::data_of(&versions));
             }
             (b.id.clone(), Data::Map(fields))
         })
@@ -360,7 +360,7 @@ pub(super) fn automations(facts: &Facts) -> BTreeMap<String, Data> {
             if let Some(versions) = facts.automation_versions.get(id) {
                 fields["versions"] = serde_json::json!(versions);
             }
-            (id.to_string(), crate::view::data_of(&fields))
+            (id.to_string(), crate::scripts::data_of(&fields))
         })
         .collect()
 }

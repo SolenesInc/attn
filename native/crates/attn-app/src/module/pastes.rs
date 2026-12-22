@@ -53,11 +53,11 @@ fn send(
     tx: &mut Tx,
 ) -> Result<String, String> {
     let png: Arc<[u8]> = image.png().into();
-    if png.len() > crate::view::PASTE_LIMIT {
+    if png.len() > crate::scripts::PASTE_LIMIT {
         return Err(format!(
             "the image is {} MB, over the {} MB a screen takes",
             png.len().div_ceil(1024 * 1024),
-            crate::view::PASTE_LIMIT / (1024 * 1024)
+            crate::scripts::PASTE_LIMIT / (1024 * 1024)
         ));
     }
     let module = super::module_of(&state.facts, key).ok_or("the screen's module is gone")?;

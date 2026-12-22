@@ -141,7 +141,7 @@ pub struct AppStore {
     audio_focus: Arc<Mutex<AudioFocus>>,
     instance: Mutex<String>,
     debug_dir: Mutex<Option<PathBuf>>,
-    frame_cost: Mutex<crate::view::FrameCost>,
+    frame_cost: Mutex<crate::scripts::FrameCost>,
     pub(crate) artifacts: Mutex<SharedArtifacts>,
     pub(crate) browser: Mutex<crate::browser::SharedBrowser>,
     pub(crate) notebook: Mutex<SharedNotebook>,
@@ -451,11 +451,11 @@ impl AppStore {
         self.debug_dir.lock().unwrap().clone()
     }
 
-    pub(crate) fn set_frame_cost(&self, cost: crate::view::FrameCost) {
+    pub(crate) fn set_frame_cost(&self, cost: crate::scripts::FrameCost) {
         *self.frame_cost.lock().unwrap() = cost;
     }
 
-    pub(crate) fn frame_cost(&self) -> crate::view::FrameCost {
+    pub(crate) fn frame_cost(&self) -> crate::scripts::FrameCost {
         self.frame_cost.lock().unwrap().clone()
     }
 

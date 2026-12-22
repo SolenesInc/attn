@@ -4,8 +4,8 @@ use base64::Engine as _;
 use rune::{Key, KeyEvent, Mods, Tx};
 
 use crate::State;
+use crate::scripts;
 use crate::view::keys::{self, Hands};
-use crate::view::script;
 
 pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> bool {
     if reply.event != "view_tile_request" {
@@ -91,7 +91,7 @@ fn view_key(tile: &str) -> String {
 fn picture_key(target: TargetKind, tile: &str) -> String {
     match target {
         TargetKind::View => view_key(tile),
-        TargetKind::Surface => script::key(tile),
+        TargetKind::Surface => scripts::key(tile),
         TargetKind::Module => crate::module::body_key(tile),
         TargetKind::Drawn => format!("tile.{tile}"),
     }
@@ -99,7 +99,7 @@ fn picture_key(target: TargetKind, tile: &str) -> String {
 
 fn pressable_key(target: TargetKind, tile: &str) -> Option<String> {
     match target {
-        TargetKind::View | TargetKind::Surface => Some(script::key(tile)),
+        TargetKind::View | TargetKind::Surface => Some(scripts::key(tile)),
         TargetKind::Module => Some(crate::module::body_key(tile)),
         TargetKind::Drawn => None,
     }
@@ -222,7 +222,7 @@ fn press(
     if target == TargetKind::View {
         let scripted = (state.facts.tile_contents.get(place))
             .and_then(|c| c.message.view.as_ref())
-            .and_then(script::of)
+            .and_then(crate::view::scripted_part)
             .is_some();
         if !scripted {
             return answer(state, id, refused("needs_script"));
@@ -285,13 +285,13 @@ fn give_key(
         return false;
     };
     if target != TargetKind::View {
-        if state.views.scripts.press_surface_key(place, &ev, tx) {
+        if state.scripts.press_surface_key(place, &ev, tx) {
             return true;
         }
-        let script = state.views.scripts.keys(place);
+        let script = state.scripts.keys(place);
         return script.iter().any(|keys| keys.press(state, &ev, tx));
     }
-    let script = state.views.scripts.keys(place);
+    let script = state.scripts.keys(place);
     script.iter().any(|keys| keys.press(state, &ev, tx))
         || keys::take(state, place, &ev, Hands::Agent, tx)
 }

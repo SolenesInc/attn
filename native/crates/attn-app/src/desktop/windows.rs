@@ -141,7 +141,7 @@ impl Setup {
             state.pictures.start(wake.clone());
             state.shared.start_artifact_feeds();
             state.views.sounds.start(wake.clone());
-            state.views.scripts.set_waker(wake.clone());
+            state.scripts.set_waker(wake.clone());
             state.logos.start(wake);
             let (daemon, machine) = shared.links();
             let wall = shared.wall();
@@ -218,7 +218,7 @@ fn park_tile_window(state: &mut State, tx: &mut Tx) {
     crate::chat::follow(state, tx);
     let empty_vis = crate::visibility::SurfaceVisibility::of(state, tx);
     crate::browser::follow(state, &empty_vis, tx);
-    crate::view::follow_scripts(state, tx.clock(), &empty_vis, tx);
+    crate::scripts::follow(state, tx.clock(), &empty_vis, tx);
     crate::follow_terminals(state, tx);
     crate::focus::sync_tile_keyboard(state, tx);
 }
@@ -505,7 +505,7 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
     cx.controls_keep_focus();
     cx.focus_leaves_with_its_control();
     let t = crate::colors(&state.facts.settings, cx.system_dark()).ui;
-    (state.views.scripts).draw_in(&crate::color_scheme(&state.facts.settings));
+    (state.scripts).draw_in(&crate::color_scheme(&state.facts.settings));
     cx.zoom(crate::settings::text_scale(&state.facts.settings));
     let shown = state.window.tile.as_ref().and_then(|tile| {
         let desktop = state.facts.desktops.iter().find(|d| d.id == tile.desktop)?;
@@ -529,7 +529,7 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
         .fill(t.bg_app)
         .on_window_focus(|state: &mut State, focused, tx| {
             crate::terminal::window_focused(state, focused, tx);
-            state.views.scripts.window_focused(focused);
+            state.scripts.window_focused(focused);
         })
         .on_focus_within_change(|state: &mut State, _, tx: &mut Tx| {
             crate::browser::sync_focus(state, tx);

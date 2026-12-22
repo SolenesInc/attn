@@ -23,16 +23,14 @@ use crate::markdown::Document;
 pub(crate) use answers::{Answers, keep_paused as keep_writing};
 pub(crate) use commands::{Commands, confirmation};
 pub(crate) use keys::{is_held, on_key, send_key};
-pub use script::FrameCost;
 pub(crate) use script::{
-    PASTE_LIMIT, data as data_of, follow as follow_scripts, holder as script_holder,
-    inside as script_inside, keep_unfocused, key as script_key, leave_tile,
-    paste_image as paste_into_script, reconnected as scripts_reconnected,
-    type_text as type_into_script, value_of,
+    carry_out, hear as hear_scripts, holder as script_holder, of as scripted_part,
+    paste_image as paste_into_script, report as report_script, type_text as type_into_script,
 };
 pub(crate) use sounds::follow as follow_sounds;
 pub(crate) use values::{Data, Scope};
 
+#[derive(Default)]
 pub struct Tiles {
     shared: std::sync::Arc<crate::AppStore>,
     shared_rev: u64,
@@ -46,30 +44,6 @@ pub struct Tiles {
     pub(crate) sounds: sounds::Sounds,
     pub(crate) entries: HashMap<TileKey, HashMap<String, rune::TextEdit>>,
     pub(crate) confirming: Option<commands::Confirming>,
-    pub(crate) scripts: script::Scripts,
-}
-
-impl Default for Tiles {
-    fn default() -> Tiles {
-        let mut scripts = script::Scripts::default();
-        scripts.keep_fields(|state: &mut crate::State| state.views.scripts.fields_mut());
-        scripts.keep_pastes(crate::module::pasted);
-        Tiles {
-            shared: std::sync::Arc::default(),
-            shared_rev: 0,
-            window_key: None,
-            revision: 0,
-            steps_revision: 0,
-            tiles: HashMap::new(),
-            writing: Default::default(),
-            choosing: Default::default(),
-            refusals: HashMap::new(),
-            sounds: Default::default(),
-            entries: HashMap::new(),
-            confirming: None,
-            scripts,
-        }
-    }
 }
 
 impl Tiles {
@@ -141,7 +115,6 @@ impl Tiles {
         }
         self.writing.follow_moves(moves);
         self.choosing.follow_moves(moves);
-        self.scripts.moved(moves);
         self.revision += 1;
         if self.window_key.is_none() {
             self.shared.follow_view_moves(moves);
@@ -162,7 +135,6 @@ impl Tiles {
         }
         self.writing.keep_only(places);
         self.choosing.keep_only(places);
-        self.scripts.forget(places);
         if self.window_key.is_none() {
             self.shared.keep_only_views(places);
         }
@@ -239,7 +211,7 @@ pub(crate) struct Doors<'a> {
 pub(crate) struct TileDoor<'a> {
     place: &'a TileKey,
     state: &'a TileState,
-    scripts: &'a script::Scripts,
+    scripts: &'a crate::scripts::Scripts,
     given_version: u64,
     typing: bool,
 }
@@ -477,8 +449,9 @@ pub(crate) fn body(
     (session, send_key): (Option<&str>, Option<&str>),
     (content, view): (&attn_client::TileContent, &ViewDocument),
     machines: crate::machine::Machines,
-    (tiles, pictures, openers): (
+    (tiles, scripts, pictures, openers): (
         &Tiles,
+        &crate::scripts::Scripts,
         &crate::markdown::Pictures,
         &crate::file_openers::Openers,
     ),
@@ -558,7 +531,7 @@ pub(crate) fn body(
         tile: TileDoor {
             place: &place,
             state: &state,
-            scripts: &tiles.scripts,
+            scripts,
             given_version: script::given_version(
                 content.revision,
                 tiles.revision,
@@ -701,16 +674,12 @@ pub(crate) fn take_key(
     if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
         return false;
     }
-    script::enter(state, &place.tile, ev, tx)
+    crate::scripts::enter(state, &place.tile, ev, tx)
         || keys::take(state, place, ev, keys::Hands::Person, tx)
 }
 
-pub(crate) fn leave_script(state: &mut State) -> bool {
-    script::step_out(state)
-}
-
 pub(crate) fn scripted_key(state: &State, place: &TileKey) -> Option<String> {
-    script::scripted(state, place).map(|_| script::key(&place.tile))
+    script::scripted(state, place).map(|_| crate::scripts::key(&place.tile))
 }
 
 pub(crate) fn not_yet(key: &str, what: &str, t: &Tokens) -> Block {

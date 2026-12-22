@@ -118,7 +118,7 @@ impl<'a> Scope<'a> {
                     match piece.format.as_deref() {
                         Some("duration") => value
                             .and_then(Value::as_f64)
-                            .map_or_else(String::new, duration),
+                            .map_or_else(String::new, crate::calendar::duration),
                         Some("ago") => value.map_or_else(String::new, |v| ago(v, self.now_ms)),
                         _ => value.map_or_else(String::new, said),
                     }
@@ -158,16 +158,6 @@ pub(crate) fn said(value: &Value) -> String {
             _ => n.to_string(),
         },
         other => other.to_string(),
-    }
-}
-
-pub(crate) fn duration(seconds: f64) -> String {
-    let total = seconds.max(0.0).round() as i64;
-    let (h, m, s) = (total / 3600, total % 3600 / 60, total % 60);
-    match (h, m) {
-        (0, 0) => format!("{s}s"),
-        (0, _) => format!("{m}m {s:02}s"),
-        _ => format!("{h}h {m}m"),
     }
 }
 

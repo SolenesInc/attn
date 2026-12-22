@@ -106,7 +106,7 @@ impl Screen {
     }
 
     fn draw(&self, state: &State, key: &TileKey, name: &str, subject: Data, t: &Tokens) -> El {
-        let scripts = &state.views.scripts;
+        let scripts = &state.scripts;
         match &self.draws {
             Draws::Script(entry) => {
                 let pictures =
@@ -264,7 +264,7 @@ pub(crate) fn popovers(state: &State) -> Vec<El> {
         .chain(title_bar)
         .chain(tiles)
         .chain(crate::chat::cards_in_view(state))
-        .flat_map(|key| state.views.scripts.popovers(&key))
+        .flat_map(|key| state.scripts.popovers(&key))
         .collect()
 }
 
@@ -284,7 +284,7 @@ pub(crate) fn has_popover(state: &State) -> bool {
     (sidebar_drawn(state).map(|s| sidebar_key(&s)).into_iter())
         .chain(title_bar)
         .chain(tiles)
-        .any(|key| state.views.scripts.has_popover(&key))
+        .any(|key| state.scripts.has_popover(&key))
 }
 
 fn sidebar_key(screen: &Screen) -> TileKey {
@@ -297,7 +297,7 @@ fn sidebar_key(screen: &Screen) -> TileKey {
 /// The desktop a part of the sidebar screen on `path` takes a dragged tile to, by its `ui.drop`.
 pub(crate) fn desktop_at(state: &State, path: &str) -> Option<String> {
     let screen = sidebar_drawn(state)?;
-    let desktop = state.views.scripts.drop_at(&sidebar_key(&screen), path)?;
+    let desktop = state.scripts.drop_at(&sidebar_key(&screen), path)?;
     (state.facts.desktops.iter())
         .any(|d| d.id == desktop && in_profile(&state.facts, &d.profile_id))
         .then_some(desktop)
@@ -437,7 +437,7 @@ pub(crate) fn tile_body(state: &State, desktop: &str, leaf: &str, params: &str, 
                 desktop: desktop.to_owned(),
                 tile: leaf.to_owned(),
             };
-            let subject = tile_subject(params).map_or(Data::Nil, |s| crate::view::data_of(&s));
+            let subject = tile_subject(params).map_or(Data::Nil, |s| crate::scripts::data_of(&s));
             let drawn = screen.draw(state, &key, leaf, subject, t);
             let tile = Holder {
                 desktop: desktop.to_owned(),
@@ -566,7 +566,7 @@ pub(crate) fn card(
 ) -> Option<El> {
     let screen = screen(&state.facts, named).filter(|s| s.place == CHAT_PLACE)?;
     let drawn = screen.draw(state, key, &key.tile, subject, t);
-    if state.views.scripts.returned_nil(key) {
+    if state.scripts.returned_nil(key) {
         return None;
     }
     Some(escape::order(
@@ -767,7 +767,7 @@ impl Feed {
                     let value = serde_json::to_value(session).unwrap_or_default();
                     changes.push(Change::put(
                         path(&["attn", "sessions", &session.id]),
-                        crate::view::data_of(&value),
+                        crate::scripts::data_of(&value),
                     ));
                 }
             }
@@ -1001,7 +1001,7 @@ fn data_of(data: &ModuleData) -> Data {
                 .map(|(key, value)| (key.clone(), data_of(value)))
                 .collect(),
         ),
-        ModuleData::Value(value) => crate::view::data_of(value),
+        ModuleData::Value(value) => crate::scripts::data_of(value),
     }
 }
 
@@ -1126,14 +1126,14 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
     if !modules_on && !surfaces_on {
         return;
     }
-    (state.views.scripts).show_surfaces(surfaces_on);
+    (state.scripts).show_surfaces(surfaces_on);
     let calls_on = setting::on(&state.facts.settings, crate::file_openers::ENABLED);
     let at_home = crate::machine::Machines::of(&state.facts).on_app_machine(None);
-    (state.views.scripts).let_files_out(calls_on && at_home);
+    (state.scripts).let_files_out(calls_on && at_home);
     if !modules_on {
         let changes = state.modules.feed_surfaces(&state.facts);
         if !changes.is_empty() {
-            state.views.scripts.apply(changes);
+            state.scripts.apply(changes);
         }
         return;
     }
@@ -1207,7 +1207,7 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
     ask_automations(state);
     ask_automation_versions(state, vis);
     if !changes.is_empty() {
-        state.views.scripts.apply(changes);
+        state.scripts.apply(changes);
     }
     let logos_at = {
         use std::hash::{Hash, Hasher};
@@ -1216,7 +1216,6 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
         h.finish()
     };
     state
-        .views
         .scripts
         .set_logos(logos_at, || attn_tile::screen::Logos {
             of: (state.facts.harnesses.iter())
@@ -1231,10 +1230,7 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
     let second = state.wall_ms().div_euclid(1000);
     if Some(second) != state.modules.second {
         state.modules.second = Some(second);
-        state
-            .views
-            .scripts
-            .set_now(&crate::calendar::iso(second * 1000));
+        state.scripts.set_now(&crate::calendar::iso(second * 1000));
     }
 }
 
@@ -1355,7 +1351,7 @@ fn keep_local_data(state: &mut State) {
             (module.clone(), names)
         })
         .collect();
-    let unsaved = (state.views.scripts).keep(profile, kept.clone(), machine::of(profile));
+    let unsaved = (state.scripts).keep(profile, kept.clone(), machine::of(profile));
     state.modules.modules = Some(facts.modules.clone());
     state.modules.kept = kept;
     machine::save(state, unsaved);
@@ -1365,8 +1361,8 @@ fn keep_local_data(state: &mut State) {
 /// tile.
 pub(crate) fn forget_screens(state: &mut State) {
     let profile = &state.facts.profiles.selected;
-    let unsaved = (state.views.scripts).keep(profile, Kept::new(), |_, _| None);
-    state.views.scripts.forget(&HashSet::new());
+    let unsaved = (state.scripts).keep(profile, Kept::new(), |_, _| None);
+    state.scripts.forget(&HashSet::new());
     state.modules.modules = None;
     state.modules.kept = Kept::new();
     machine::save(state, unsaved);
@@ -1422,7 +1418,7 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         ));
     };
     let run = RunModuleCommandMessage {
-        args: match crate::view::value_of(&args) {
+        args: match crate::scripts::value_of(&args) {
             serde_json::Value::Object(fields) => Some(fields.into_iter().collect()),
             _ => None,
         },
@@ -1496,7 +1492,7 @@ fn show_screen(
         },
     };
     let subject = (field("subject").filter(|s| !matches!(s, Data::Nil)))
-        .map(|s| crate::view::value_of(s).to_string());
+        .map(|s| crate::scripts::value_of(s).to_string());
     match show_tile(state, &module, name, subject.as_deref(), tx) {
         Ok(()) => outcome.ok(),
         Err(why) => outcome.refused(why),
@@ -1519,7 +1515,7 @@ fn change_data(
         };
         return outcome.refused(format!("{name}: the screen's module is gone"));
     };
-    let value = change.value.as_ref().map(crate::view::value_of);
+    let value = change.value.as_ref().map(crate::scripts::value_of);
     let profile_id = state.facts.profiles.selected.clone();
     let key = key.clone();
     state.ask(
@@ -1569,7 +1565,7 @@ fn run_command(
         state,
         run,
         move |_, ended, _| match ended {
-            Ended::Ok(Some(result)) => outcome.answered(crate::view::data_of(&result)),
+            Ended::Ok(Some(result)) => outcome.answered(crate::scripts::data_of(&result)),
             Ended::Ok(None) => outcome.ok(),
             Ended::Refused(why) => outcome.refused(why),
             Ended::Unknown(why) => outcome.unknown(why),
@@ -1625,7 +1621,7 @@ pub(crate) fn step(state: &mut State, action: &crate::Action, tx: &mut Tx) -> Op
         return None;
     }
     let screen = sidebar_screen(&state.facts)?;
-    let order = state.views.scripts.order(&sidebar_key(&screen))?;
+    let order = state.scripts.order(&sidebar_key(&screen))?;
     let reachable: Vec<&str> = (order.iter())
         .map(String::as_str)
         .filter(|id| {
@@ -1754,8 +1750,8 @@ mod tests {
         assert_eq!(
             changed(&mut feed, &data),
             vec![
-                Change::put(at("tasks/done"), crate::view::data_of(&first["done"])),
-                Change::put(at("tasks/todo"), crate::view::data_of(&first["todo"])),
+                Change::put(at("tasks/done"), crate::scripts::data_of(&first["done"])),
+                Change::put(at("tasks/todo"), crate::scripts::data_of(&first["todo"])),
             ],
             "a module's first data arrives name by name"
         );
@@ -1776,7 +1772,7 @@ mod tests {
                 Some(json!({"title": "Call Ada"})),
                 vec![Change::put(
                     at("tasks/todo/b"),
-                    crate::view::data_of(&json!({"title": "Call Ada"})),
+                    crate::scripts::data_of(&json!({"title": "Call Ada"})),
                 )],
             ),
             (
@@ -1803,7 +1799,7 @@ mod tests {
                 Some(json!({"at": "now"})),
                 vec![Change::put(
                     at("tasks/done"),
-                    crate::view::data_of(&json!({"b": {"at": "now"}})),
+                    crate::scripts::data_of(&json!({"b": {"at": "now"}})),
                 )],
             ),
             (

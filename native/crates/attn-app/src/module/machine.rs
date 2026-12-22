@@ -19,7 +19,7 @@ fn stored() -> Values {
 /// What `profile`'s screens kept, by module and name.
 pub(super) fn of(profile: &str) -> impl Fn(&str, &str) -> Option<Data> {
     let kept = stored().remove(profile).unwrap_or_default();
-    move |module, name| Some(crate::view::data_of(kept.get(module)?.get(name)?))
+    move |module, name| Some(crate::scripts::data_of(kept.get(module)?.get(name)?))
 }
 
 /// Saves what the screens of this window kept, and tells the app's other windows.
@@ -31,7 +31,7 @@ pub(crate) fn save(state: &State, saved: Vec<Saved>) {
     let hear = || -> UpdateIf {
         let saved = saved.clone();
         Box::new(move |state, _| {
-            state.views.scripts.hear_saved(saved);
+            state.scripts.hear_saved(saved);
             true
         })
     };
@@ -43,7 +43,7 @@ pub(crate) fn save(state: &State, saved: Vec<Saved>) {
 
 /// Saves what the screens of this window have yet to save, for a window that closes.
 pub(crate) fn save_the_rest(state: &State) {
-    save(state, state.views.scripts.take_unsaved());
+    save(state, state.scripts.take_unsaved());
 }
 
 fn write(saved: Vec<Saved>) {
@@ -57,7 +57,7 @@ fn write(saved: Vec<Saved>) {
     {
         let names = (all.entry(profile).or_default()).entry(module).or_default();
         match value {
-            Some(value) => names.insert(name, crate::view::value_of(&value)),
+            Some(value) => names.insert(name, crate::scripts::value_of(&value)),
             None => names.remove(&name),
         };
     }

@@ -201,6 +201,16 @@ pub(crate) fn file_stamp(ms: i64) -> String {
     )
 }
 
+pub(crate) fn duration(seconds: f64) -> String {
+    let total = seconds.max(0.0).round() as i64;
+    let (h, m, s) = (total / 3600, total % 3600 / 60, total % 60);
+    match (h, m) {
+        (0, 0) => format!("{s}s"),
+        (0, _) => format!("{m}m {s:02}s"),
+        _ => format!("{h}h {m}m"),
+    }
+}
+
 pub(crate) fn seconds_of_rfc3339(time: &str) -> Option<f64> {
     let (date, rest) = time.split_once('T')?;
     let mut date = date.split('-').map(|p| p.parse::<i64>().ok());

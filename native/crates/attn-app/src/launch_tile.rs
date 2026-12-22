@@ -258,14 +258,14 @@ fn took(step: &LaunchStep) -> Option<String> {
     Some(match ms {
         0..1000 => format!("{ms} ms"),
         1000..10_000 => format!("{:.1}s", ms as f64 / 1000.0),
-        _ => crate::view::values::duration(ms as f64 / 1000.0),
+        _ => crate::calendar::duration(ms as f64 / 1000.0),
     })
 }
 
 fn running_for(step: &LaunchStep, now_ms: i64) -> Option<String> {
     let started = crate::calendar::ms_of_rfc3339(step.started_at.as_deref()?)?;
     let seconds = ((now_ms - started).max(0) / 1000) as f64;
-    Some(crate::view::values::duration(seconds))
+    Some(crate::calendar::duration(seconds))
 }
 
 fn error_of(step: &LaunchStep) -> String {

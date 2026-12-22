@@ -25,7 +25,7 @@ pub(super) fn order(drawn: El, place: TileKey, last: Last) -> El {
 
 /// Escape while the module tile holding attn's keyboard has none of its parts focused.
 pub(crate) fn unfocused(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    let Some(tile) = crate::view::script_inside(state).map(str::to_owned) else {
+    let Some(tile) = crate::scripts::inside(state).map(str::to_owned) else {
         return false;
     };
     if super::held(state).as_ref() != Some(&tile) {
@@ -41,17 +41,17 @@ fn step(state: &mut State, place: &TileKey, last: Last, ev: &KeyEvent, tx: &mut 
     if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
         return false;
     }
-    match state.views.scripts.escape(place, tx) {
+    match state.scripts.escape(place, tx) {
         Escape::Field => return false,
         Escape::Keys(keys) => _ = keys.press(state, ev, tx),
         Escape::LetGo(Some(keys)) => tx.focus(keys, false),
         Escape::LetGo(None) => match last {
-            Last::LeaveTile => crate::view::keep_unfocused(state, tx),
+            Last::LeaveTile => crate::scripts::keep_unfocused(state, tx),
             Last::GiveBack => give_back(state, place, tx),
             Last::Composer(pane) => tx.focus(crate::chat::composer_key(&pane), false),
         },
         Escape::Leave => match last {
-            Last::LeaveTile => crate::view::leave_tile(state, tx),
+            Last::LeaveTile => crate::scripts::leave_tile(state, tx),
             Last::GiveBack => give_back(state, place, tx),
             Last::Composer(pane) => tx.focus(crate::chat::composer_key(&pane), false),
         },

@@ -46,7 +46,7 @@ pub(super) fn card(
         .then(|| {
             let subject = value
                 .get("subject")
-                .map_or(attn_tile::Data::Nil, crate::view::data_of);
+                .map_or(attn_tile::Data::Nil, crate::scripts::data_of);
             crate::module::card(state, pane, &key(session, row), &named(value), subject, t)
         })
         .flatten();

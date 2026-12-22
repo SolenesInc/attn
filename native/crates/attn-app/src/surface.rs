@@ -106,7 +106,6 @@ pub(crate) fn tile_body(
         .or_else(|| host_of(&state.facts, &id));
     let pictures = state.pictures.of(host.as_deref());
     let drawn = state
-        .views
         .scripts
         .draw_surface_screen(&key, leaf, OWNER, &id, Some(&pictures), t.dark)
         .fill(t.bg_tile);
@@ -124,7 +123,6 @@ pub(crate) fn panel_body(state: &State, place: &TileKey, id: &str, t: &attn_ui::
     let host = host_of(&state.facts, id);
     let pictures = state.pictures.of(host.as_deref());
     state
-        .views
         .scripts
         .draw_surface_screen(place, &place.tile, OWNER, id, Some(&pictures), t.dark)
 }
@@ -161,13 +159,13 @@ pub(crate) fn tile_images(state: &State) -> Vec<(String, Option<String>, String)
             host.filter(|h| !h.is_empty())
                 .or_else(|| host_of(&state.facts, &id))
         });
-        for (path, _) in state.views.scripts.pictures(&key) {
+        for (path, _) in state.scripts.pictures(&key) {
             out.push((key.tile.clone(), host.clone(), path));
         }
     }
     for (key, id) in crate::asks::panel::surface_tabs(state) {
         let host = host_of(&state.facts, &id);
-        for (path, _) in state.views.scripts.pictures(&key) {
+        for (path, _) in state.scripts.pictures(&key) {
             out.push((key.tile.clone(), host.clone(), path));
         }
     }
@@ -234,7 +232,7 @@ pub(crate) fn act(
     mut outcome: attn_tile::Outcome,
     tx: &mut Tx,
 ) {
-    let args_val = crate::view::value_of(args);
+    let args_val = crate::scripts::value_of(args);
     let obj = match args_val {
         serde_json::Value::Object(map) => map,
         _ => serde_json::Map::new(),

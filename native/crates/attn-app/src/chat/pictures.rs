@@ -34,11 +34,11 @@ pub(super) fn counted(count: usize) -> String {
 
 pub(super) fn add(state: &mut State, session: &str, image: &ClipboardImage, tx: &mut Tx) {
     let png: Arc<[u8]> = image.png().into();
-    if png.len() > crate::view::PASTE_LIMIT {
+    if png.len() > crate::scripts::PASTE_LIMIT {
         let said = format!(
             "The picture is {} MB, over the {} MB a chat takes",
             png.len().div_ceil(1024 * 1024),
-            crate::view::PASTE_LIMIT / (1024 * 1024)
+            crate::scripts::PASTE_LIMIT / (1024 * 1024)
         );
         state.window.notify(said, tx);
         return;

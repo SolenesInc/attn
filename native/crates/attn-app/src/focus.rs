@@ -748,13 +748,12 @@ pub(crate) fn apply_pending_script_focus(state: &mut State, place: &TileKey, tx:
             .asks_view()
             .is_some_and(|p| p == place);
     if active_holder && in_front && !state.window.ephemeral.focus.has_covering_overlay() {
-        state.views.scripts.apply_pending_focus(place, tx);
+        state.scripts.apply_pending_focus(place, tx);
     }
 }
 
 pub(crate) fn sync_tile_keyboard(state: &mut State, tx: &mut Tx) {
-    let target =
-        crate::asks::panel::keys_script(state).or_else(|| crate::view::script_holder(state));
+    let target = crate::asks::panel::keys_script(state).or_else(|| crate::scripts::holder(state));
     let in_front =
         state.window.tiles_in_front() || state.window.ephemeral.focus.asks_view().is_some();
     let commit = rune::commit_generation();
@@ -767,12 +766,12 @@ pub(crate) fn sync_tile_keyboard(state: &mut State, tx: &mut Tx) {
     if current != target {
         let mut blurred = None;
         if let Some(left) = current {
-            let prefix = crate::view::script_key(&left.tile);
+            let prefix = crate::scripts::key(&left.tile);
             if tx.focus_within(&prefix) {
                 tx.blur();
                 blurred = Some(left.clone());
             }
-            state.views.scripts.release_keyboard_by_name(&left.tile);
+            state.scripts.release_keyboard_by_name(&left.tile);
         }
         state
             .window
@@ -785,9 +784,8 @@ pub(crate) fn sync_tile_keyboard(state: &mut State, tx: &mut Tx) {
         return;
     }
     if let Some((place, force)) = state.window.ephemeral.focus.take_scripted_pending() {
-        let key = crate::view::script_key(&place.tile);
-        if !state.views.scripts.apply_pending_focus(&place, tx) && (force || !tx.focus_within(&key))
-        {
+        let key = crate::scripts::key(&place.tile);
+        if !state.scripts.apply_pending_focus(&place, tx) && (force || !tx.focus_within(&key)) {
             tx.focus_when_shown(key, false);
         }
     }
@@ -809,7 +807,7 @@ pub(crate) fn return_tile_keyboard(state: &mut State, tx: &mut Tx) -> bool {
         }
         ScriptedMode::Active if !focused => ScriptedMode::LostAt(commit),
         ScriptedMode::LostAt(lost) if lost != commit => {
-            tx.focus_when_shown(crate::view::script_key(&place.tile), false);
+            tx.focus_when_shown(crate::scripts::key(&place.tile), false);
             ScriptedMode::AwaitingFocus
         }
         _ => return false,

@@ -68,6 +68,7 @@ mod requests;
 mod review;
 mod routing;
 pub mod screen;
+mod scripts;
 mod sender_pairing;
 mod settings;
 mod setup;
@@ -116,9 +117,9 @@ pub use keymap::{
 };
 pub use requests::reply_sink;
 pub use review::places_built;
+pub use scripts::FrameCost;
 pub use shell::{Drawer, Holder, Layer, View, Window, WindowEphemeral};
 pub use terminal::{TerminalInbox, Terminals};
-pub use view::FrameCost;
 
 pub(crate) fn color_scheme(
     settings: &std::collections::BTreeMap<String, String>,
@@ -167,6 +168,7 @@ pub struct State {
     pub drafts: markdown::Drafts,
     pub readings: markdown::Readings,
     pub(crate) views: view::Tiles,
+    pub(crate) scripts: scripts::Scripts,
     pub opener: opener::Opener,
     pub notebook: notebook::Notebook,
     pub(crate) browser: browser::Browsers,
@@ -178,7 +180,7 @@ pub struct State {
     age_wake: Option<AgeWake>,
     menus: Option<Menus>,
     instance: String,
-    frame_cost: view::FrameCost,
+    frame_cost: scripts::FrameCost,
     pub(crate) audio: audio::Audio,
     modules: module::Feed,
     module_pastes: module::Pastes,
@@ -213,13 +215,13 @@ impl State {
         self.shared.set_logo_cache_dir(dir);
     }
 
-    pub fn measure_frames(&mut self, cost: view::FrameCost) {
+    pub fn measure_frames(&mut self, cost: scripts::FrameCost) {
         self.shared.set_frame_cost(cost.clone());
         self.frame_cost = cost;
     }
 
     pub fn module_screens_placing(&self) -> bool {
-        self.views.scripts.placing()
+        self.scripts.placing()
     }
 
     pub(crate) fn attach_shared(&mut self, shared: Arc<AppStore>) {
@@ -352,7 +354,7 @@ pub fn bind(
         state.pictures.start(wake.clone());
         state.shared.start_artifact_feeds();
         state.views.sounds.start(wake.clone());
-        state.views.scripts.set_waker(wake.clone());
+        state.scripts.set_waker(wake.clone());
         state.logos.start(wake);
         state
             .terminals
@@ -391,6 +393,7 @@ pub fn bind(
             state.facts = facts;
             if tiles_moved {
                 state.views.follow_moves(&state.facts.moved_tiles);
+                state.scripts.moved(&state.facts.moved_tiles);
             }
             desktop::keep_away_active(state);
             if moved {
@@ -416,7 +419,7 @@ pub fn bind(
                 sender_pairing::connected(state);
                 picker::reconnected(state, tx);
                 crew::reconnected(state, tx);
-                view::scripts_reconnected(state);
+                scripts::reconnected(state);
                 state.shared.artifact_feeds_reconnected();
                 asks::panel::reconnected(state);
             }
@@ -520,6 +523,7 @@ pub(crate) fn sync_tile_window_snapshot(state: &mut State, tx: &mut Tx) -> bool 
     }
     if tiles_moved {
         state.views.follow_moves(&state.facts.moved_tiles);
+        state.scripts.moved(&state.facts.moved_tiles);
     }
     if moved {
         tx.invalidate_memos_by_prefix("");
@@ -536,7 +540,7 @@ pub(crate) fn sync_tile_window_snapshot(state: &mut State, tx: &mut Tx) -> bool 
         requests::forget(state, attn_client::Reach::Machine, tx);
     }
     if !was && is {
-        view::scripts_reconnected(state);
+        scripts::reconnected(state);
         state.shared.artifact_feeds_reconnected();
     }
     state.window.follow(&state.facts);
@@ -794,7 +798,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let browsed_pages = browser::follow(state, &vis, tx);
     let launch_tiles = launch_tile::poll(state, now, &vis, tx);
     let lost_keyboard = focus::return_tile_keyboard(state, tx);
-    let scripted = view::follow_scripts(state, now, &vis, tx);
+    let scripted = scripts::follow(state, now, &vis, tx);
     asks::panel::follow_view(state, tx);
     pre_changed || lost_keyboard || scripted || browsed_pages || pictured || launch_tiles
 }
@@ -901,7 +905,7 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let browsed_pages = browser::follow(state, &vis, tx);
     let launch_tiles = launch_tile::poll(state, now, &vis, tx);
     let lost_keyboard = focus::return_tile_keyboard(state, tx);
-    let scripted = view::follow_scripts(state, now, &vis, tx);
+    let scripted = scripts::follow(state, now, &vis, tx);
     pre_changed || lost_keyboard || scripted || browsed_pages || pictured || launch_tiles
 }
 

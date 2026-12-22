@@ -1,14 +1,9 @@
 use std::collections::{BTreeMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use attn_client::TileKey;
-use attn_protocol::{
-    ModuleScreenReportMessage, ViewAnswer, ViewCommandCall, ViewDocument, ViewPart,
-    ViewScriptReportMessage,
-};
+use attn_protocol::{ViewAnswer, ViewCommandCall, ViewDocument, ViewPart, ViewScriptReportMessage};
 use attn_tile::{Ask, Asked, Data, Given};
 use attn_ui::blocks::Block;
 use rune::{ClipboardImage, El, Key, KeyEvent, Tx};
@@ -17,23 +12,8 @@ use serde_json::Value;
 use super::commands::Phase;
 use super::{Commands, Doors, answers, values};
 use crate::State;
-use crate::desktop::TileWindow;
 use crate::machine::Machines;
-
-pub(crate) type Scripts = attn_tile::Scripts<State, TileKey>;
-
-#[derive(Clone, Default)]
-pub struct FrameCost(Arc<AtomicU64>);
-
-impl FrameCost {
-    pub fn record(&self, update_ms: f64) {
-        self.0.store(update_ms.to_bits(), Ordering::Relaxed);
-    }
-
-    fn last_ms(&self) -> f64 {
-        f64::from_bits(self.0.load(Ordering::Relaxed))
-    }
-}
+use crate::scripts::{PASTE_LIMIT, data_of, key, leave_tile, value_of};
 
 pub(crate) fn of(view: &ViewDocument) -> Option<&ViewPart> {
     (view.parts.iter()).find(|part| part.script.is_some() && part.problem.is_none())
@@ -55,12 +35,12 @@ pub(super) fn tile(part: &ViewPart, doors: &Doors<'_>) -> El {
     };
     let given = || Given {
         values: (doors.values.named().into_iter())
-            .map(|(name, value)| (name, data(value)))
+            .map(|(name, value)| (name, data_of(value)))
             .collect(),
         answers: doors
             .answers
             .top()
-            .map(|(name, value)| (name, data(&value)))
+            .map(|(name, value)| (name, data_of(&value)))
             .collect(),
         commands: doors.commands.own_names(),
         dark: doors.room.t.dark,
@@ -95,70 +75,13 @@ fn leave(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// Leaves the tile holding attn's keyboard: attn's keys work again, and Return goes back in.
-pub(crate) fn leave_tile(state: &mut State, tx: &mut Tx) {
-    if let Some(tile) = state
-        .window
-        .ephemeral
-        .focus
-        .scripted_holder()
-        .map(str::to_owned)
-    {
-        state.views.scripts.release_keyboard_by_name(&tile);
-    }
-    state.window.ephemeral.focus.step_out_scripted();
-    tx.blur();
-}
-
-/// Keeps attn's keyboard in its tile with no part of the screen focused, as when a field lets go
-/// with nothing around it to take the keys.
-pub(crate) fn keep_unfocused(state: &mut State, tx: &mut Tx) {
-    tx.blur();
-    state.window.ephemeral.focus.keep_scripted_unfocused();
-}
-
-/// The tile whose screen has attn's keyboard inside it.
-pub(crate) fn inside(state: &State) -> Option<&str> {
-    state.window.ephemeral.focus.scripted_inside()
-}
-
-pub(crate) fn key(tile: &str) -> String {
-    format!("tile.{tile}.script")
-}
-
 pub(crate) fn holder(state: &State) -> Option<TileKey> {
-    (super::keys::held(state)
+    super::keys::held(state)
         .filter(|(_, content)| content.message.view.as_ref().and_then(of).is_some())
         .map(|(tile, content)| TileKey {
             desktop: content.message.desktop_id.clone(),
             tile,
-        }))
-    .or_else(|| {
-        let tile = crate::module::held(state)?;
-        let desktop = state.window.keyboard.as_ref()?.desktop.clone();
-        Some(TileKey { desktop, tile })
-    })
-}
-
-pub(super) fn step_out(state: &mut State) -> bool {
-    if let Some(tile) = state
-        .window
-        .ephemeral
-        .focus
-        .scripted_holder()
-        .map(str::to_owned)
-    {
-        state.views.scripts.release_keyboard_by_name(&tile);
-    }
-    state.window.ephemeral.focus.step_out_scripted()
-}
-
-pub(super) fn enter(state: &mut State, tile: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if ev.key != Key::Enter || !state.window.ephemeral.focus.enter_scripted(tile) {
-        return false;
-    }
-    tx.focus(key(tile), true);
-    true
+        })
 }
 
 pub(crate) fn type_text(state: &mut State, text: &str, paste: bool, tx: &mut Tx) -> bool {
@@ -172,12 +95,9 @@ pub(crate) fn type_text(state: &mut State, text: &str, paste: bool, tx: &mut Tx)
         desktop: content.message.desktop_id.clone(),
         tile,
     };
-    let keys = state.views.scripts.keys(&place);
+    let keys = state.scripts.keys(&place);
     keys.iter().any(|keys| keys.text(state, text, paste, tx))
 }
-
-/// The largest pasted image a script hears, as PNG bytes.
-pub(crate) const PASTE_LIMIT: usize = 20 * 1024 * 1024;
 
 /// How long a pasted image stays in its view's folder of pastes.
 const PASTE_KEPT: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
@@ -195,7 +115,7 @@ pub(crate) fn paste_image(state: &mut State, image: &ClipboardImage, tx: &mut Tx
     };
     let away = Machines::of(&state.facts).away(content.message.host.as_deref());
     let document = content.message.path.clone();
-    let keys = state.views.scripts.keys(&place);
+    let keys = state.scripts.keys(&place);
     let Some(keys) = keys.iter().find(|keys| keys.hear_paste()) else {
         return false;
     };
@@ -335,16 +255,9 @@ fn shown(state: &State, vis: &crate::visibility::SurfaceVisibility) -> HashSet<T
         .collect()
 }
 
-pub(crate) fn follow(
-    state: &mut State,
-    now: f64,
-    vis: &crate::visibility::SurfaceVisibility,
-    tx: &mut Tx,
-) -> bool {
-    crate::module::feed(state, vis);
-    let mut shown = shown(state, vis);
-    let modules = crate::module::shown(state, vis);
-    shown.extend(modules.iter().cloned());
+/// The tiles on the screen whose view has a script, after each heard its view's values.
+pub(crate) fn hear(state: &State, vis: &crate::visibility::SurfaceVisibility) -> HashSet<TileKey> {
+    let shown = shown(state, vis);
     for place in &shown {
         if let Some(content) = scripted(state, place) {
             let view = content
@@ -352,62 +265,28 @@ pub(crate) fn follow(
                 .view
                 .as_ref()
                 .expect("scripted holds a view");
-            (state.views.scripts).hear(place, content.revision, || heard(view));
+            (state.scripts).hear(place, content.revision, || heard(view));
         }
     }
-    let update_ms = state.frame_cost.last_ms();
-    let follow = (state.views.scripts).follow(&shown, now, update_ms, tx);
-    for asked in follow.asked {
-        carry_out(state, asked, tx);
-    }
-    for called in follow.called {
-        crate::module::carry_out(state, called, tx);
-    }
-    crate::module::machine::save(state, follow.saved);
-    crate::markdown::images::follow_modules(state, &modules, tx);
-    let window = state.window.tile.as_ref().map(TileWindow::key);
-    for report in state.views.scripts.reports() {
-        let runs_at = crate::module::running_at(state, &report.tile);
-        if runs_at.is_none() && crate::surface::has_tile(state, &report.tile) {
-            continue;
-        }
-        let place = report.tile.clone();
-        let send = || {
-            let line = report.line.map(i64::from);
-            let _ = match runs_at {
-                Some((screen, version)) => state.daemon.send(&ModuleScreenReportMessage {
-                    desktop_id: report.tile.desktop,
-                    tile_id: report.tile.tile,
-                    module: screen.module,
-                    screen: screen.name,
-                    version,
-                    runs: report.runs,
-                    problem: report.problem,
-                    line,
-                    warnings: (!report.warnings.is_empty()).then_some(report.warnings),
-                    ..ModuleScreenReportMessage::new()
-                }),
-                None => state.daemon.send(&ViewScriptReportMessage {
-                    desktop_id: report.tile.desktop,
-                    tile_id: report.tile.tile,
-                    runs: report.runs,
-                    problem: report.problem,
-                    line,
-                    ..ViewScriptReportMessage::new()
-                }),
-            };
-        };
-        state.shared.report_tile(&place, window, report.runs, send);
-    }
-    follow.changed
+    shown
 }
 
-pub(crate) fn reconnected(state: &mut State) {
-    state.views.scripts.report_again();
-    crate::module::reconnected(state);
+pub(crate) fn report(state: &State, report: attn_tile::Report<TileKey>) {
+    let _ = state.daemon.send(&ViewScriptReportMessage {
+        desktop_id: report.tile.desktop,
+        tile_id: report.tile.tile,
+        runs: report.runs,
+        problem: report.problem,
+        line: report.line.map(i64::from),
+        ..ViewScriptReportMessage::new()
+    });
 }
 
-fn carry_out(state: &mut State, Asked { tile: place, ask }: Asked<TileKey>, tx: &mut Tx) {
+pub(crate) fn carry_out(
+    state: &mut State,
+    Asked { tile: place, ask }: Asked<TileKey>,
+    tx: &mut Tx,
+) {
     let Some(content) = scripted(state, &place) else {
         return;
     };
@@ -472,44 +351,8 @@ pub(super) fn answered(text: &str) -> Value {
     serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.to_owned()))
 }
 
-pub(crate) fn value_of(data: &Data) -> Value {
-    match data {
-        Data::Nil => Value::Null,
-        Data::Bool(b) => Value::Bool(*b),
-        Data::Integer(i) => Value::from(*i),
-        Data::Number(n) => serde_json::Number::from_f64(*n).map_or(Value::Null, Value::Number),
-        Data::String(s) => Value::String(s.clone()),
-        Data::List(items) => Value::Array(items.iter().map(value_of).collect()),
-        Data::Map(fields) => Value::Object(
-            fields
-                .iter()
-                .map(|(k, v)| (k.clone(), value_of(v)))
-                .collect(),
-        ),
-    }
-}
-
 fn heard(view: &ViewDocument) -> BTreeMap<String, Data> {
     (values::Data::of(view).named().into_iter())
-        .map(|(name, value)| (name, data(value)))
+        .map(|(name, value)| (name, data_of(value)))
         .collect()
-}
-
-pub(crate) fn data(value: &Value) -> Data {
-    match value {
-        Value::Null => Data::Nil,
-        Value::Bool(b) => Data::Bool(*b),
-        Value::Number(n) => match n.as_i64() {
-            Some(i) => Data::Integer(i),
-            None => Data::Number(n.as_f64().unwrap_or_default()),
-        },
-        Value::String(s) => Data::String(s.clone()),
-        Value::Array(items) => Data::List(items.iter().map(data).collect()),
-        Value::Object(fields) => Data::Map(
-            fields
-                .iter()
-                .map(|(k, v)| (k.clone(), data(v)))
-                .collect::<BTreeMap<_, _>>(),
-        ),
-    }
 }

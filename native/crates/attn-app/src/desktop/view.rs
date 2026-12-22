@@ -185,7 +185,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                 (
                     (
                         state.views.revision,
-                        state.views.scripts.revision(),
+                        state.scripts.revision(),
                         state
                             .window
                             .ephemeral
@@ -647,6 +647,7 @@ pub(super) fn lone(
         outposts: &state.facts.outposts,
         pictures: &state.pictures,
         view_tiles: &state.views,
+        scripts: &state.scripts,
         typing_script: state.window.ephemeral.focus.scripted_inside(),
         notebook: &state.notebook,
         machines: crate::machines::TileReads {
@@ -771,6 +772,7 @@ fn screen(
                     outposts: &facts.outposts,
                     pictures,
                     view_tiles,
+                    scripts: &state.scripts,
                     typing_script: state.window.ephemeral.focus.scripted_inside(),
                     notebook,
                     machines,
@@ -872,6 +874,7 @@ struct TileCx<'a> {
     outposts: &'a [attn_protocol::OutpostInfo],
     pictures: &'a crate::markdown::Pictures,
     view_tiles: &'a crate::view::Tiles,
+    scripts: &'a crate::scripts::Scripts,
     typing_script: Option<&'a str>,
     notebook: &'a crate::notebook::Notebook,
     machines: crate::machines::TileReads<'a>,
@@ -1258,7 +1261,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                                     (session.as_deref(), cx.keys.send_marks.as_deref()),
                                     (content, view),
                                     machines,
-                                    (cx.view_tiles, cx.pictures, &cx.marks.1.openers),
+                                    (cx.view_tiles, cx.scripts, cx.pictures, &cx.marks.1.openers),
                                     (
                                         cx.now_ms,
                                         cx.following,

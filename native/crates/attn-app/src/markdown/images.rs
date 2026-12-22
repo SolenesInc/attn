@@ -313,7 +313,7 @@ pub(crate) fn follow(
         tile_notebook_key,
         tile_surface_key,
         &nb_root,
-        state.views.scripts.pictures_drawn(),
+        state.scripts.pictures_drawn(),
         crate::chat::shown(state),
     ));
     if state.pictures.followed != Some(followed) {
@@ -820,7 +820,7 @@ impl Pictures {
 pub(crate) fn follow_modules(state: &mut State, shown: &HashSet<TileKey>, tx: &mut Tx) {
     let profile = state.facts.profiles.selected.clone();
     let followed = (
-        state.views.scripts.pictures_drawn(),
+        state.scripts.pictures_drawn(),
         profile.clone(),
         std::sync::Arc::as_ptr(&state.facts.modules) as usize,
     );
@@ -834,7 +834,7 @@ pub(crate) fn follow_modules(state: &mut State, shown: &HashSet<TileKey>, tx: &m
         let Some((screen, _)) = crate::module::running_at(state, key) else {
             continue;
         };
-        for (path, w) in state.views.scripts.pictures(key) {
+        for (path, w) in state.scripts.pictures(key) {
             let source = Source {
                 reader: Reader::Module {
                     profile: profile.clone(),
@@ -937,7 +937,7 @@ pub(crate) fn automation_state(state: &State) -> serde_json::Value {
         "module": held,
         "bytes": bytes,
         "kept_budget": KEPT_BYTES,
-        "in_screens": state.views.scripts.pictures_held(),
+        "in_screens": state.scripts.pictures_held(),
     })
 }
 

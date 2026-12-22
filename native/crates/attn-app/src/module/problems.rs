@@ -59,7 +59,7 @@ fn script(
     beside: &Holder,
     t: &Tokens,
 ) -> Option<Block> {
-    let raised = state.views.scripts.raised(place)?;
+    let raised = state.scripts.raised(place)?;
     let key = format!("tile.{name}.module.script");
     let at = At {
         file: raised.file,
@@ -88,7 +88,7 @@ fn close(key: &str, place: &TileKey, t: &Tokens) -> El {
         attn_ui::glyph::TIMES,
         IconSize::Regular,
     )
-    .on_press(move |state: &mut State| state.views.scripts.close_raised(&place))
+    .on_press(move |state: &mut State| state.scripts.close_raised(&place))
     .build(t)
     .into()
 }

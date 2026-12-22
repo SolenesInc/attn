@@ -103,7 +103,7 @@ fn surface_context(state: &State, terminal: bool, page: bool) -> SurfaceContext 
     if page {
         return SurfaceContext::Browser;
     }
-    if crate::view::script_holder(state).is_some() {
+    if crate::scripts::holder(state).is_some() {
         return SurfaceContext::Module;
     }
     if crate::view::is_held(state) {
