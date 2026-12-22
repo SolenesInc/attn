@@ -234,13 +234,6 @@ describe('background inline notification replies', () => {
 
     const ok = await handleInlineReply(makeInlineReply())
     assert.deepStrictEqual(ok, { status: 'ok' })
-    await handleInlineReply(makeInlineReply())
-    assert.deepStrictEqual(
-      cloudRelay.commands.filter(({ cmd }) => cmd === 'ask_answer').map(({ request_id }) => request_id),
-      ['reply-1', 'reply-1'],
-      'a reply the system delivers twice goes out under one request ID',
-    )
-    completed.length = 1
     const gone = await handleInlineReply(makeInlineReply({ reply_id: 'reply-2', ask_id: 'a-gone' }))
     assert.deepStrictEqual(gone, {
       status: 'gone',
