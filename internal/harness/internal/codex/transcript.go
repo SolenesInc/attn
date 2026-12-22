@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -26,7 +27,7 @@ func (h codexHarness) UsageSources(root string) transcript.UsageSourceResolver {
 	return transcript.NewCodexUsageSourceResolver(root)
 }
 
-func (codexHarness) LastAssistant(path string, max int, _ time.Time, _ string) (string, string, error) {
+func (codexHarness) LastAssistant(_ context.Context, path string, max int, _ time.Time, _ string) (string, string, error) {
 	content, err := transcript.ExtractLastAssistantMessage(path, max)
 	return content, "", err
 }

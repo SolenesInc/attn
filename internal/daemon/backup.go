@@ -41,7 +41,7 @@ func (d *Daemon) every(name stepclock.Name, interval time.Duration, tick func())
 }
 
 func (d *Daemon) startPermanentMaintenance() {
-	d.goHeld("backUpAtStart", d.backUpAtStart)
+	d.goHeld("backUpAtStart", func(context.Context) { d.backUpAtStart() })
 	d.life.Go("runReleaseCheckLoop", d.runReleaseCheckLoop)
 	d.life.Go("reportLoudProducersAtStart", d.eventBus.ReportLoudProducers)
 }

@@ -93,7 +93,7 @@ func (e harnessEvents) Turn(r harness.Reporter, at time.Time, event harness.Turn
 		monitor.RecordServerCompletion(event.Completion)
 	}
 	if said := event.Said; said != nil && event.Status {
-		e.daemon.life.Go("classifyServerAnswer", func() { monitor.ClassifyMessage(*said, sessionmonitor.StopClassification{}) })
+		e.daemon.goHeld("classifyServerAnswer", func(context.Context) { monitor.ClassifyMessage(*said, sessionmonitor.StopClassification{}) })
 	}
 }
 
@@ -169,7 +169,7 @@ func (e harnessEvents) applyRest(sessionID protocol.SessionID, event harness.Tur
 	}
 	if event.Stop.Classifies {
 		stop := sessionmonitor.StopClassification{Yielded: event.Stop.Yielded, RunningBackgroundTasks: runningWork(running)}
-		d.life.Go("classifyChatRest", func() { monitor.ClassifyMessage(protocol.Deref(event.Said), stop) })
+		d.goHeld("classifyChatRest", func(context.Context) { monitor.ClassifyMessage(protocol.Deref(event.Said), stop) })
 	}
 }
 

@@ -18,6 +18,7 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/headless"
 	"github.com/victorarias/attn/internal/hooks"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/toolhome"
 	"github.com/victorarias/attn/internal/transcript"
 )
@@ -368,12 +369,14 @@ func resumeSessionIDFromTranscriptPath(transcriptPath string) string {
 }
 
 func extractLastAssistantForClassification(
+	ctx context.Context,
 	transcriptPath string,
 	maxChars int,
 	classificationStart time.Time,
 	lastClassifiedTurnID string,
 ) (content string, turnID string, err error) {
 	return extractLastAssistantWithRetry(
+		ctx,
 		transcriptPath,
 		maxChars,
 		classificationStart,
@@ -384,6 +387,7 @@ func extractLastAssistantForClassification(
 }
 
 func extractLastAssistantWithRetry(
+	ctx context.Context,
 	transcriptPath string,
 	maxChars int,
 	classificationStart time.Time,
@@ -421,7 +425,9 @@ func extractLastAssistantWithRetry(
 			}
 			return "", "", turnErr
 		}
+		holdAgain := stepclock.LetGo(ctx)
 		time.Sleep(retryInterval)
+		holdAgain()
 	}
 }
 

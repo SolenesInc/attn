@@ -39,7 +39,7 @@ func TestAStopIsClassifiedOnlyFromATurnWrittenBeforeTheClassificationBegan(t *te
 			if err := os.WriteFile(path, []byte(c.transcript), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			got, _, err := claudeHarness{}.LastAssistant(path, 500, began, c.classified)
+			got, _, err := claudeHarness{}.LastAssistant(t.Context(), path, 500, began, c.classified)
 			if !errors.Is(err, c.wantErr) || got != c.want {
 				t.Fatalf("LastAssistant = %q, %v; want %q, %v", got, err, c.want, c.wantErr)
 			}

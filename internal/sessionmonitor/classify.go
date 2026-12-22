@@ -81,7 +81,7 @@ func classifyVerdict(state string, err error, stop StopClassification) classifyD
 	return classifyDecision{action: classifyApply, state: state, reason: "classifier"}
 }
 
-func (m *Monitor) ClassifyStop(transcriptPath string, stop StopClassification) {
+func (m *Monitor) ClassifyStop(ctx context.Context, transcriptPath string, stop StopClassification) {
 	if m == nil || !m.current() {
 		return
 	}
@@ -109,7 +109,7 @@ func (m *Monitor) ClassifyStop(transcriptPath string, stop StopClassification) {
 	}
 
 	m.logf("classifySessionState: parsing transcript for session %s", label)
-	lastMessage, assistantTurnID, err := m.extractLastAssistantMessage(agent, resolvedTranscriptPath, 500, classificationStartTime)
+	lastMessage, assistantTurnID, err := m.extractLastAssistantMessage(ctx, agent, resolvedTranscriptPath, 500, classificationStartTime)
 	if err != nil {
 		m.logf("classifySessionState: transcript read failed for %s: %v (transcript=%s)", label, err, resolvedTranscriptPath)
 	}
@@ -201,8 +201,8 @@ func ClassifyFromMarker(logf func(string, ...any), label, text string) (string, 
 	return state, nil
 }
 
-func (m *Monitor) extractLastAssistantMessage(agent protocol.SessionAgent, transcriptPath string, maxChars int, classificationStart time.Time) (string, string, error) {
-	lastMessage, turnID, err := m.lastAssistantMessage(agent, transcriptPath, maxChars, classificationStart)
+func (m *Monitor) extractLastAssistantMessage(ctx context.Context, agent protocol.SessionAgent, transcriptPath string, maxChars int, classificationStart time.Time) (string, string, error) {
+	lastMessage, turnID, err := m.lastAssistantMessage(ctx, agent, transcriptPath, maxChars, classificationStart)
 	if err != nil {
 		return "", "", err
 	}
@@ -213,9 +213,9 @@ func (m *Monitor) extractLastAssistantMessage(agent protocol.SessionAgent, trans
 	return lastMessage, turnID, nil
 }
 
-func (m *Monitor) lastAssistantMessage(agent protocol.SessionAgent, transcriptPath string, maxChars int, classificationStart time.Time) (string, string, error) {
+func (m *Monitor) lastAssistantMessage(ctx context.Context, agent protocol.SessionAgent, transcriptPath string, maxChars int, classificationStart time.Time) (string, string, error) {
 	if part, ok := m.transcriptPart(agent); ok {
-		return part.LastAssistant(transcriptPath, maxChars, classificationStart, m.classifiedTurnID())
+		return part.LastAssistant(ctx, transcriptPath, maxChars, classificationStart, m.classifiedTurnID())
 	}
 	content, err := transcript.ExtractLastAssistantMessage(transcriptPath, maxChars)
 	return content, "", err

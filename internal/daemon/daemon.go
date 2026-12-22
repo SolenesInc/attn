@@ -3445,7 +3445,7 @@ func (d *Daemon) stopHookReported(msg *protocol.StopMessage) {
 			Yielded:                true,
 			RunningBackgroundTasks: runningWork(left.Running),
 		}
-		d.life.Go("classifyStop", func() { monitor.ClassifyStop(msg.TranscriptPath, classification) })
+		d.goHeld("classifyStop", func(ctx context.Context) { monitor.ClassifyStop(ctx, msg.TranscriptPath, classification) })
 		return
 	}
 
@@ -3467,7 +3467,9 @@ func (d *Daemon) stopHookReported(msg *protocol.StopMessage) {
 		return
 	}
 
-	d.life.Go("classifySessionState", func() { monitor.ClassifyStop(msg.TranscriptPath, sessionmonitor.StopClassification{}) })
+	d.goHeld("classifySessionState", func(ctx context.Context) {
+		monitor.ClassifyStop(ctx, msg.TranscriptPath, sessionmonitor.StopClassification{})
+	})
 	d.life.Go("maybeGenerateSessionTitle", func() { monitor.TitleFromTranscript(msg.TranscriptPath) })
 }
 

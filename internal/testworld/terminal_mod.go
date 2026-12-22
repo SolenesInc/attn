@@ -183,21 +183,31 @@ func (t *Terminal) pollAsMod(mod *terminalMod) {
 		var message terminalModMessage
 		given := response.StatusCode == http.StatusOK && json.NewDecoder(response.Body).Decode(&message) == nil
 		response.Body.Close()
-		switch {
-		case response.StatusCode == http.StatusConflict:
+		if response.StatusCode == http.StatusConflict {
 			return
-		case !given:
-		case message.Kind == "compact":
-			mod.post("/claude/compacted", map[string]any{"id": message.ID, "outcome": "compacted"})
-		case message.Kind == "end_hold":
-			t.endHoldAsMod(mod, message.Turn)
-		default:
+		}
+		if given {
 			t.takeAsMod(mod, message)
 		}
 	}
 }
 
 func (t *Terminal) takeAsMod(mod *terminalMod, message terminalModMessage) {
+	t.owner.mu.Lock()
+	clock := t.owner.clock
+	t.owner.mu.Unlock()
+	defer holdOn(clock, "terminal "+mod.terminal+" taking what the daemon gave its mod: "+message.Kind+" "+strconv.Quote(message.Text))()
+	switch message.Kind {
+	case "compact":
+		mod.post("/claude/compacted", map[string]any{"id": message.ID, "outcome": "compacted"})
+	case "end_hold":
+		t.endHoldAsMod(mod, message.Turn)
+	default:
+		t.takeInputAsMod(mod, message)
+	}
+}
+
+func (t *Terminal) takeInputAsMod(mod *terminalMod, message terminalModMessage) {
 	t.owner.mu.Lock()
 	working, forTyping := mod.working, mod.working && mod.holdEnded && message.UserWords
 	if working && !forTyping {

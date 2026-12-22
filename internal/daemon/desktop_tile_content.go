@@ -678,7 +678,7 @@ func (d *Daemon) readStaleTileDocumentLocked(document tileDocument, held *heldTi
 	if watcher := d.home.desktopTiles.watching[document.host]; watcher != nil {
 		conn = watcher.conn
 	}
-	d.goHeld("readTileDocument", func() {
+	d.goHeld("readTileDocument", func(context.Context) {
 		message := protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, Path: document.path}
 		if document.host != "" {
 			message.Host = protocol.Ptr(document.host)

@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -12,7 +13,7 @@ type Transcript interface {
 	Format() transcript.Format
 	Watcher() TranscriptWatcher
 	UsageSources(root string) transcript.UsageSourceResolver
-	LastAssistant(path string, max int, since time.Time, lastTurn string) (content, turnID string, err error)
+	LastAssistant(ctx context.Context, path string, max int, since time.Time, lastTurn string) (content, turnID string, err error)
 }
 
 var ErrNoNewAssistantTurn = errors.New("no new assistant turn")

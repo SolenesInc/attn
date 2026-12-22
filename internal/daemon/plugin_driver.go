@@ -490,7 +490,7 @@ func (d *Daemon) handlePluginClassifyStop(plugin *pluginConnection, msg jsonRPCM
 	session := d.profileStore(pid).GetSession(params.SessionID)
 	d.sessionMonitor(params.SessionID).RecordRunAnswer(text)
 	id := msg.ID
-	d.life.Go("classifyPluginStop", func() {
+	d.goHeld("classifyPluginStop", func(context.Context) {
 		verdict, err := d.classifyPluginStop(session, text)
 		if err != nil {
 			verdict = protocol.StateUnknown

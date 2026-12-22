@@ -1,6 +1,7 @@
 package sessionmonitor
 
 import (
+	"context"
 	"errors"
 	"os"
 	"strings"
@@ -672,7 +673,13 @@ func (w *transcriptWatcher) run(predecessorDone <-chan struct{}) {
 				quietSince.Format(time.RFC3339Nano),
 			)
 			path := transcriptPath
-			m.registry.host.Go("classifySessionState", func() { m.ClassifyStop(path, StopClassification{}) })
+			ctx, classified := m.registry.host.Clock().HoldUnder(context.Background())
+			if !m.registry.host.Go("classifySessionState", func() {
+				defer classified()
+				m.ClassifyStop(ctx, path, StopClassification{})
+			}) {
+				classified()
+			}
 		}
 	}
 }
