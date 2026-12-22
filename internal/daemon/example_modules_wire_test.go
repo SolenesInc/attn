@@ -123,12 +123,16 @@ func TestModulesInExamplesBrowseFilesAndShowATableThroughTheirTiles(t *testing.T
 	type table struct {
 		Version string
 		Count   int
+		Columns int
 		Header  []string
 		Rows    [][]string
 	}
 	page := calledTile[table](t, person, "", viewer, "rows", map[string]any{"first": 1, "last": 200})
 	if got := jsonOf(t, page.Rows); page.Count != 2 || strings.Join(page.Header, "|") != "city|note" || got != `[["Lund, Skåne","old↵and \"small\""],["Oslo","big"]]` {
 		t.Errorf("the viewer reads %d rows under %v: %s", page.Count, page.Header, got)
+	}
+	if notes := calledTile[table](t, person, "", viewer, "rows", map[string]any{"first": 2, "last": 2, "left": 2, "right": 9}); notes.Columns != 2 || jsonOf(t, notes.Header)+jsonOf(t, notes.Rows) != `["note"][["big"]]` {
+		t.Errorf("the second row from the second column on is %+v, want its note alone", notes)
 	}
 	if again := calledTile[table](t, person, "", viewer, "rows", map[string]any{"first": 1, "last": 0, "version": page.Version}); again.Version != page.Version || again.Header != nil {
 		t.Errorf("an unchanged table answered %+v, want its version alone", again)

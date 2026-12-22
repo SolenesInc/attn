@@ -3179,3 +3179,123 @@ fn a_part_attn_draws_refuses_a_prop_that_sets_its_look_and_names_both() {
         assert_eq!(drawing(allowed), Vec::<String>::new(), "{allowed}");
     }
 }
+
+const TABLE: &str = include_str!("../../../../examples/modules/table/viewer.luau");
+const TABLE_ROWS: i64 = 150_000;
+
+/// Answers the viewer's "rows" as the module's program does, for a file at `version` whose cells are "cell".
+fn answer_table(window: &mut Window, columns: usize, cell: &str, version: &str) {
+    let list = |values: Vec<Data>| Data::List(values);
+    for call in std::mem::take(&mut window.world_mut().called) {
+        let Data::Map(args) = &call.args else {
+            panic!("{:?}", call.args)
+        };
+        let number = |name: &str| match args.get(name) {
+            Some(Data::Integer(n)) => *n,
+            other => panic!("{name} is {other:?}"),
+        };
+        let shown = (number("left") - 1) as usize..columns.min(number("right") as usize);
+        let mut answer = vec![("version".to_owned(), Data::from(version))];
+        if args.get("version") != Some(&Data::from(version)) {
+            let rows = (number("first").max(1)..=number("last").min(TABLE_ROWS)).map(|r| {
+                list(
+                    shown
+                        .clone()
+                        .map(|c| {
+                            Data::String(format!("{r}.{c}.{cell}").chars().take(120).collect())
+                        })
+                        .collect(),
+                )
+            });
+            let longest = Data::Integer(10 + cell.len() as i64);
+            answer.extend([
+                ("count".to_owned(), Data::Integer(TABLE_ROWS)),
+                ("columns".to_owned(), Data::Integer(columns as i64)),
+                (
+                    "header".to_owned(),
+                    list(
+                        shown
+                            .clone()
+                            .map(|c| Data::String(format!("column {c}")))
+                            .collect(),
+                    ),
+                ),
+                ("longest".to_owned(), list(vec![longest; shown.len()])),
+                ("rows".to_owned(), list(rows.collect())),
+            ]);
+        }
+        let answer = Data::Map(answer.into_iter().collect());
+        window.update(|_| call.outcome.answered(answer));
+    }
+}
+
+fn table_window(size: (f32, f32)) -> Window {
+    Window::screens(&[("table", TABLE)], size, |world| {
+        let subject = Data::Map([("path".to_owned(), Data::from("/tmp/wide.csv"))].into());
+        world.subjects.insert("table".into(), subject);
+        world.scripts.apply(vec![Change::put(
+            path(&["attn", "programs", "table/table", "state"]),
+            Data::from("started"),
+        )]);
+    })
+}
+
+#[test]
+fn the_example_table_viewer_scrolls_long_text_and_many_columns_with_no_strike() {
+    let long = "x".repeat(120);
+    for (columns, height, cell) in [(30, 500.0, long.as_str()), (20, 1400.0, "x")] {
+        let mut window = table_window((900.0, height));
+        let scroll = |window: &mut Window, frames: usize| {
+            for _ in 0..frames {
+                window.update(|world| world.update_ms = 2.0);
+                window.rt.wheel(450.0, height / 2.0, -2400.0);
+                window.frames(1);
+                answer_table(window, columns, cell, "1");
+            }
+            window.frames(3);
+        };
+        scroll(&mut window, 5);
+        assert!(
+            said(&window).contains(".0.x"),
+            "{columns} columns at {height}"
+        );
+        focus_screen(&mut window, "table");
+        window.rt.wheel(450.0, height / 2.0, -12_000.0);
+        window.frames(1);
+        window.rt.key(key_event(rune::Key::Right, false));
+        for _ in 0..4 {
+            answer_table(&mut window, columns, cell, "1");
+            window.frames(1);
+        }
+        let turned = said(&window);
+        let first = turned
+            .split("columns ")
+            .nth(1)
+            .and_then(|rest| rest.split('–').next());
+        let first: usize = first.and_then(|first| first.parse().ok()).unwrap();
+        assert!(
+            first > 1 && turned.contains(&format!(".{}.x", first - 1)),
+            "rows asked for before Right leave room for the later columns' rows"
+        );
+        while !said(&window).contains(&format!("column {}", columns - 1)) {
+            let before = said(&window);
+            window.rt.key(key_event(rune::Key::Right, false));
+            scroll(&mut window, 2);
+            assert_ne!(said(&window), before, "Right shows later columns");
+        }
+        for _ in 0..150 {
+            window.frames(1);
+            answer_table(&mut window, columns, cell, "2");
+        }
+        window.frames(3);
+        assert!(
+            said(&window).contains(&format!("column {}", columns - 1)),
+            "a file that changed still shows the columns turned to"
+        );
+        let stats = window.stats("table");
+        assert!(
+            stats.strikes == 0 && stats.stopped.is_none(),
+            "{columns} columns at {height}: {stats:?}"
+        );
+    }
+}

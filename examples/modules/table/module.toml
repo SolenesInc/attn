@@ -14,5 +14,5 @@ when = "always"
 effect  = "read"
 allow   = ["person"]
 program = "table"
-args    = { first = "integer", last = "integer", "version?" = "string" }
-result  = { version = "string", "count?" = "integer", "header?" = ["string"], "longest?" = ["integer"], "rows?" = [["string"]] }
+args    = { first = "integer", last = "integer", "left?" = "integer", "right?" = "integer", "version?" = "string" }
+result  = { version = "string", "count?" = "integer", "columns?" = "integer", "header?" = ["string"], "longest?" = ["integer"], "rows?" = [["string"]] }

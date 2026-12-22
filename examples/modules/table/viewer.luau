@@ -6,30 +6,53 @@ local store = require("@attn/store")
 -- With two pages read ahead by two calls at a time, scrolling at 1,000 rows a second left no row blank; at 2,000 a
 -- second some were, until their page came. With one page at a time, rows stayed blank for up to 0.5 s.
 local PAGE, AHEAD, CALLS = 200, 2, 2
-local KEPT = 12
+-- attn stops a screen past 4 MiB. With every cell at the 120 bytes that the program sends at most, these kept the
+-- screen under 3.4 MB for 8 to 60 columns.
+local KEPT, PAGE_CELLS = 5, 1600
+-- attn stops a screen that builds more than 4,000 elements in a frame, and ui.virtualList builds up to five views of
+-- rows. A row is one element, and so is each of its cells.
+local MOST_BUILT, VIEWS = 2800, 5
 -- Every 2 s, with both example tiles in view, a check that finds nothing new costs the app 9 ms a second on its
 -- main thread, the daemon 2 ms and the program 0.2 ms. A tile out of view checks nothing.
 local CHECK_S = 2
 -- ui.virtualList takes no more.
 local MOST_ROWS = 1_000_000
 
-local version, count = "", 0
+local version, count, columns = "", 0, 0
+local left, tallest = 1, 0
 local header: { string } = {}
 local widths: { number } = {}
 local pages: { [number]: { { string } } } = {}
 local used: { [number]: number } = {}
-local asked: { [number]: boolean } = {}
-local tick, drawn, calling = 0, 0, 0
+local asked: { [number]: thread } = {}
+local tick, drawn, shape = 0, 0, 0
 local view = { first = 1, last = 1, down = true }
 local problem: string? = nil
 local program: string? = nil
 
+-- The columns drawn at once, for the most rows that were in view.
+local function shown(): number
+	return math.min(columns, if tallest == 0 then 8 else math.max(1, MOST_BUILT // (VIEWS * tallest) - 1))
+end
+
+local function page_rows(): number
+	return math.min(PAGE, PAGE_CELLS // math.max(1, shown()))
+end
+
 local function page_of(row: number): number
-	return (row - 1) // PAGE
+	return (row - 1) // page_rows()
+end
+
+local function forget()
+	pages, used, header, widths = {}, {}, {}, {}
+	shape += 1
+	drawn += 1
 end
 
 local function ask(first: number, last: number, known: string?): { { string } }?
-	local got = attn.run("rows", { first = first, last = last, version = known })
+	local asked_shape = shape
+	local right = left + math.max(1, shown()) - 1
+	local got = attn.run("rows", { first = first, last = last, left = left, right = right, version = known })
 	if got.outcome ~= "ok" then
 		problem = got.reason or "The program did not answer."
 		return nil
@@ -37,21 +60,30 @@ local function ask(first: number, last: number, known: string?): { { string } }?
 	problem = nil
 	local found = got.result
 	if found.version ~= version then
-		version, count, header = found.version, found.count, found.header
-		pages, used, widths = {}, {}, {}
-		drawn += 1
+		version, count, columns = found.version, found.count, found.columns
+		left = math.clamp(left, 1, math.max(1, columns - shown() + 1))
+		forget()
+	elseif found.header and shape == asked_shape then
+		header = found.header
 		for c, longest in found.longest do
 			widths[c] = math.clamp(longest * 7 + 16, 50, 320)
 		end
+		return found.rows
 	end
-	return found.rows or {}
+	return {}
+end
+
+-- A thread that attn stopped at a limit reads no more, so its page is free again.
+local function reading(p: number): boolean
+	return asked[p] ~= nil and coroutine.status(asked[p]) ~= "dead"
 end
 
 -- The page to read next: one in view, then the ones ahead of the scroll.
 local function wanted(): number?
-	local from, to = page_of(view.first), page_of(math.min(view.last, count))
+	local last_row = math.max(count, 1)
+	local from, to = page_of(view.first), page_of(math.min(view.last, last_row))
 	local function missing(p: number): boolean
-		return p >= 0 and p <= page_of(count) and pages[p] == nil and not asked[p]
+		return p >= 0 and p <= page_of(last_row) and pages[p] == nil and not reading(p)
 	end
 	for p = from, to do
 		if missing(p) then
@@ -84,22 +116,33 @@ local function keep(p: number, rows: { { string } })
 end
 
 local function read()
-	if calling >= CALLS then
-		return
+	local calls = 0
+	for p in asked do
+		calls += if reading(p) then 1 else 0
 	end
-	calling += 1
-	local p = if count > 0 then wanted() else nil
+	local p = if columns > 0 and calls < CALLS then wanted() else nil
 	while p do
-		asked[p] = true
-		local rows = ask(p * PAGE + 1, (p + 1) * PAGE)
+		local asked_shape, size = shape, page_rows()
+		asked[p] = coroutine.running()
+		local rows = ask(p * size + 1, (p + 1) * size)
 		asked[p] = nil
 		if rows == nil then
 			break
 		end
-		keep(p, rows)
+		if shape == asked_shape then
+			keep(p, rows)
+		end
 		p = wanted()
 	end
-	calling -= 1
+end
+
+local function turn_to(column: number)
+	local to = math.clamp(column, 1, math.max(1, columns - shown() + 1))
+	if to ~= left then
+		left = to
+		forget()
+		read()
+	end
 end
 
 local function line(cells: { string }, props: { [string]: any })
@@ -116,7 +159,8 @@ local function row(i: number)
 	if held then
 		used[p] = tick
 	end
-	return line(if held then held[i - p * PAGE] or {} else {}, { h = 24, px = 12, align = "center" })
+	local props = { h = 24, px = 12, align = "center" }
+	return if held then line(held[i - p * page_rows()] or {}, props) else ui.row(props, {})
 end
 
 local function grouped(n: number): string
@@ -128,6 +172,10 @@ local function how_many(): string
 		return `the first {grouped(MOST_ROWS)} of {grouped(count)} rows`
 	end
 	return if count == 1 then "1 row" else `{grouped(count)} rows`
+end
+
+local function which_columns(): string
+	return if shown() < columns then ` · columns {left}–{left + shown() - 1} of {columns}, ← → for the others` else ""
 end
 
 local function said(text: string)
@@ -149,6 +197,11 @@ local function grid()
 						view.down = e.first > view.first
 					end
 					view.first, view.last = e.first, e.last
+					local before = shown()
+					tallest = math.max(tallest, e.last - e.first + 1)
+					if shown() ~= before then
+						forget()
+					end
 					read()
 				end,
 				renderRow = row,
@@ -194,15 +247,20 @@ return {
 			return said(problem)
 		elseif version == "" then
 			return said(`Reading {name}`)
-		elseif #header == 0 then
+		elseif columns == 0 then
 			return said(`{name} is empty.`)
 		end
-		return ui.col({ grow = 1, minH = 0, w = "full" }, {
-			ui.row({ h = 32, px = 12, gap = 8, align = "center" }, {
-				ui.text(name, { size = 13, weight = "semibold", truncate = true }),
-				ui.text(how_many(), { size = 12, color = "muted" }),
+		return ui.keys({ key = "keys", autofocus = true, keys = { { "Left", "earlier columns" }, { "Right", "later columns" } },
+			onKey = function(e)
+				turn_to(if e.name == "Left" then left - shown() else left + shown())
+			end }, {
+			ui.col({ grow = 1, minH = 0, w = "full" }, {
+				ui.row({ h = 32, px = 12, gap = 8, align = "center" }, {
+					ui.text(name, { size = 13, weight = "semibold", truncate = true }),
+					ui.text(how_many() .. which_columns(), { size = 12, color = "muted" }),
+				}),
+				grid(),
 			}),
-			grid(),
 		})
 	end,
 }

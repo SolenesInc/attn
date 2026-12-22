@@ -10,9 +10,8 @@ import sys
 csv.field_size_limit(sys.maxsize)
 
 STEP = 200
-# A cell of 300 characters is wider than the widest column. The cut keeps a page of rows far under the
-# 16 MiB that attn takes in one line.
-CELL = 300
+# 120 bytes fill the viewer's widest column, of 320 points. The cut bounds what a page of rows takes.
+CELL = 120
 
 tables = {}
 
@@ -57,18 +56,19 @@ class Table:
             if record:
                 yield start, record
 
-    def read(self, file, first, last):
+    def read(self, file, first, last, columns):
         if first >= min(last + 1, self.count):
             return []
         found = self.records(file, self.starts[first // STEP])
-        return [self.shown(record) for _, record in itertools.islice(found, first % STEP, last + 1 - first // STEP * STEP)]
+        return [self.shown(record, columns) for _, record in itertools.islice(found, first % STEP, last + 1 - first // STEP * STEP)]
 
-    def shown(self, record):
-        cells = [cell[:CELL].replace("\r\n", "↵").replace("\n", "↵") for cell in record]
-        return cells + [""] * (len(self.longest) - len(cells))
+    def shown(self, record, columns):
+        cells = [cell[:CELL].replace("\r\n", "↵").replace("\n", "↵") for cell in record[columns]]
+        cells = [cell.encode()[:CELL].decode(errors="ignore") for cell in cells]
+        return cells + [""] * (len(self.longest[columns]) - len(cells))
 
 
-def rows(path, first, last, version=None):
+def rows(path, first, last, left=1, right=None, version=None):
     name = os.path.basename(path)
     try:
         with open(path, "rb") as file:
@@ -79,9 +79,11 @@ def rows(path, first, last, version=None):
             if path not in tables or tables[path].version != now:
                 tables[path] = Table(path, file, now)
             table = tables[path]
-            header = table.read(file, 0, 0)
-            return {"version": now, "count": max(table.count - 1, 0), "header": header[0] if header else [],
-                    "longest": table.longest, "rows": table.read(file, max(first, 1), last)}
+            columns = slice(max(left, 1) - 1, right)
+            header = table.read(file, 0, 0, columns)
+            return {"version": now, "count": max(table.count - 1, 0), "columns": len(table.longest),
+                    "header": header[0] if header else [], "longest": table.longest[columns],
+                    "rows": table.read(file, max(first, 1), last, columns)}
     except FileNotFoundError:
         raise Refused(f"{name} is gone.")
     except PermissionError:
