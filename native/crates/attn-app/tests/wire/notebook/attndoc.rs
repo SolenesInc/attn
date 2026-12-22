@@ -2022,23 +2022,43 @@ fn repo_tile_copy_to_notebook_imports_standalone_attndoc_with_one_way_export() {
 }
 
 #[test]
-fn converting_a_pinned_tile_updates_tile_params_with_an_absolute_path() {
-    let repo_file = "/Users/victor/repo/docs/guide.md";
-    let repo_attndoc = "/Users/victor/repo/docs/guide.attndoc";
-    let disk = Disk::with(&[]);
-    let mut world = start_with(
-        &disk,
-        Some(row(vec![
+fn converting_a_files_tile_leaves_the_move_to_the_daemon_and_titles_the_tile_by_its_heading() {
+    let markdown = "/Users/victor/repo/docs/guide.md";
+    let attndoc = "/Users/victor/repo/docs/guide.attndoc";
+    let headed = r#"{"v":1,"blocks":[{"id":"b_01","t":"h1","c":["Field guide"]}]}"#;
+    let unheaded = r#"{"v":1,"blocks":[{"id":"b_01","t":"p","c":["No heading yet"]}]}"#;
+    let tree = |path: &str| {
+        row(vec![
             pane("a"),
             json!({
                 "type": "tile",
                 "tile_id": "t-pin",
                 "tile_kind": "markdown",
-                "tile_params": json!({ "path": repo_file }).to_string(),
+                "tile_params": path,
                 "tile_session_id": "s-a",
             }),
-        ])),
-    );
+        ])
+    };
+    let show = |world: &mut World, path: &str, content: &str| {
+        world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+            desktop_id: super::DESKTOP.into(),
+            tile_id: "t-pin".into(),
+            tile_kind: "markdown".into(),
+            path: path.into(),
+            content: content.into(),
+            ..attn_protocol::DesktopTileContentMessage::new()
+        });
+        world.settle();
+    };
+    let title = |world: &World| {
+        world
+            .screen()
+            .get(Target::key("tile.t-pin"))
+            .name
+            .unwrap_or_default()
+    };
+    let disk = Disk::with(&[]);
+    let mut world = start_with(&disk, Some(tree(markdown)));
     world.daemon.emit(SettingsUpdatedMessage {
         settings: Some(BTreeMap::from([
             ("notebook.root.effective".into(), NOTEBOOK.into()),
@@ -2046,38 +2066,42 @@ fn converting_a_pinned_tile_updates_tile_params_with_an_absolute_path() {
         ])),
         ..SettingsUpdatedMessage::new()
     });
-    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
-        desktop_id: super::DESKTOP.into(),
-        tile_id: "t-pin".into(),
-        tile_kind: "markdown".into(),
-        path: repo_file.into(),
-        content: "# Guide\n".into(),
-        ..attn_protocol::DesktopTileContentMessage::new()
-    });
-    world.settle();
+    show(&mut world, markdown, "# Guide\n");
+    assert_eq!(title(&world), "Guide");
 
     world.daemon.on("doc_convert", move |req| {
         json!({
             "event": "doc_convert_result",
             "request_id": req["request_id"],
             "success": true,
-            "path": repo_attndoc
+            "path": attndoc
         })
     });
-
     world.gesture(|d| d.click(Target::key("notebook.tile.t-pin.doc.convert-in-place")));
     world.settle();
-
-    let updates = world.daemon.sent_of("desktop_update_tile");
-    assert_eq!(updates.len(), 1);
-    assert_eq!(updates[0]["tile_id"], json!("t-pin"));
-    let updated_params: Value =
-        serde_json::from_str(updates[0]["tile_params"].as_str().unwrap()).unwrap();
-    assert_eq!(updated_params["path"], json!(repo_attndoc));
     assert!(
-        world.daemon.sent_of("open_markdown").is_empty(),
-        "pinned tile conversion must update the tile in place without opening a duplicate tile"
+        world.daemon.sent_of("desktop_update_tile").is_empty()
+            && world.daemon.sent_of("open_markdown").is_empty(),
+        "the daemon moves the tile with the file it converted"
     );
+
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: super::profile(),
+        desktops: vec![super::desktop(tree(attndoc), 2)],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    show(&mut world, attndoc, headed);
+    assert_eq!(title(&world), "Field guide");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.t-pin.doc.convert-to-markdown"))
+            .is_some(),
+        "the tile shows the attn doc its file became"
+    );
+
+    show(&mut world, attndoc, unheaded);
+    assert_eq!(title(&world), "guide.attndoc");
     world.advance(Duration::from_secs(2));
     assert!(world.runtime_is_at_rest());
 }

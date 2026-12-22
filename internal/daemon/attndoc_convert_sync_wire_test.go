@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -444,5 +445,55 @@ func TestAttnDocSyncConflictTwoWayMerge(t *testing.T) {
 		if n.Kind == "notebook_sync_conflict" && n.SourceID == "notes/clean.attndoc" {
 			t.Fatalf("clean 0-conflict merge should not emit a conflict notification: %+v", n)
 		}
+	}
+}
+
+func TestConvertingAFileMovesTheTileThatShowsIt(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.TrustedApp(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	root := fsNotebookRoot(t, w)
+	for _, place := range []struct{ name, dir string }{{"a note", filepath.Join(root, "notes")}, {"a repository file", t.TempDir()}} {
+		t.Run(place.name, func(t *testing.T) {
+			markdown, attnDoc := filepath.Join(place.dir, "plan.md"), filepath.Join(place.dir, "plan.attndoc")
+			writeMarkdownFile(t, markdown)
+			opened := requestOpenMarkdown(app, "s1", markdown)
+			if !opened.Success {
+				t.Fatalf("opening %s failed: %s", markdown, protocol.Deref(opened.Error))
+			}
+			tileID := protocol.Deref(opened.TileID)
+			for i, step := range []struct {
+				from, to string
+				target   protocol.DocConvertTarget
+			}{
+				{markdown, attnDoc, protocol.DocConvertTargetAttndoc},
+				{attnDoc, markdown, protocol.DocConvertTargetMarkdown},
+				{markdown, attnDoc, protocol.DocConvertTargetAttndoc},
+			} {
+				mark := app.EventCount()
+				converted := requestDocConvert(app, fmt.Sprintf("%s-%d", place.name, i), step.from, "", step.target)
+				if !converted.Success {
+					t.Fatalf("converting %s failed: %s", step.from, protocol.Deref(converted.Error))
+				}
+				if got := desktopTree(t, currentDesktop(t, w)).tiles()[tileID].TileParams; got != step.to {
+					t.Fatalf("after converting %s its tile shows %s, want %s", step.from, got, step.to)
+				}
+				if got := protocol.Deref(converted.Path); got != step.to {
+					t.Fatalf("converting %s by its absolute path answered %s, want %s", step.from, got, step.to)
+				}
+				shown := testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(e protocol.WebSocketEvent) bool {
+					return protocol.Deref(e.TileID) == tileID && protocol.Deref(e.Path) == step.to
+				})
+				if shown.Error != nil || protocol.Deref(shown.Content) == "" {
+					t.Fatalf("after converting %s its tile got content %q with error %q", step.from, protocol.Deref(shown.Content), protocol.Deref(shown.Error))
+				}
+			}
+
+			writeMarkdownFile(t, markdown)
+			again := requestOpenMarkdown(app, "s1", markdown)
+			if !again.Success || protocol.Deref(again.TileID) == tileID {
+				t.Fatalf("opening a new file under the converted file's old name = %+v (%s), want a tile of its own", again, protocol.Deref(again.Error))
+			}
+		})
 	}
 }

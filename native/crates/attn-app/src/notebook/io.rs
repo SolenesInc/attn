@@ -706,38 +706,6 @@ pub(crate) fn update_tile(state: &mut State, tile: &str, params: String, tx: &mu
     );
 }
 
-pub(crate) fn update_markdown_tile(state: &mut State, tile: &str, params: String, tx: &mut Tx) {
-    let Some((desktop, current)) = state.facts.desktops.iter().find_map(|desktop| {
-        desktop
-            .leaves()
-            .into_iter()
-            .find_map(|leaf| match leaf.tile() {
-                Some(("markdown", params)) if leaf.id == tile => {
-                    Some((desktop.id.clone(), params.to_owned()))
-                }
-                _ => None,
-            })
-    }) else {
-        return;
-    };
-    if current == params {
-        return;
-    }
-    let tile = tile.to_owned();
-    state.act(
-        move |request_id| DesktopUpdateTileMessage {
-            request_id,
-            desktop_id: desktop,
-            tile_id: tile,
-            tile_params: Some(params),
-            ..DesktopUpdateTileMessage::new()
-        },
-        Refused::Quiet,
-        |_, _, _| {},
-        tx,
-    );
-}
-
 pub(crate) fn tile_params(state: &State, tile: &str) -> Option<(String, String)> {
     state.facts.desktops.iter().find_map(|desktop| {
         desktop

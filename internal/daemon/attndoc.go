@@ -60,51 +60,47 @@ func (d *Daemon) handleDocConvert(client *wsClient, msg *protocol.DocConvertMess
 			return
 		}
 
+		var converted localDocBacking
 		switch target {
 		case protocol.DocConvertTargetMarkdown:
-			newDisplay, err := d.convertAttnDocToMarkdown(d.life.Context(), profileID, local)
-			if err != nil {
-				fail(err)
-				return
-			}
-			d.sendToClient(client, protocol.DocConvertResultMessage{
-				Event:     protocol.EventDocConvertResult,
-				RequestID: msg.RequestID,
-				Success:   true,
-				Path:      protocol.Ptr(newDisplay),
-			})
-
+			converted, err = d.convertAttnDocToMarkdown(d.life.Context(), profileID, local)
 		case protocol.DocConvertTargetAttndoc:
-			newDisplay, err := d.convertMarkdownToAttnDoc(d.life.Context(), local)
-			if err != nil {
-				fail(err)
-				return
-			}
-			d.sendToClient(client, protocol.DocConvertResultMessage{
-				Event:     protocol.EventDocConvertResult,
-				RequestID: msg.RequestID,
-				Success:   true,
-				Path:      protocol.Ptr(newDisplay),
-			})
-
+			converted, err = d.convertMarkdownToAttnDoc(d.life.Context(), local)
 		default:
-			fail(fmt.Errorf("unsupported conversion target %q", target))
+			err = fmt.Errorf("unsupported conversion target %q", target)
 		}
+		if err != nil {
+			fail(err)
+			return
+		}
+		if err := d.moveFileTiles(profileID, local.abs, converted.abs); err != nil {
+			d.logf("doc convert: tiles showing %s stay on it: %v", local.abs, err)
+		}
+		path := converted.Display()
+		if filepath.IsAbs(rawPath) {
+			path = converted.abs
+		}
+		d.sendToClient(client, protocol.DocConvertResultMessage{
+			Event:     protocol.EventDocConvertResult,
+			RequestID: msg.RequestID,
+			Success:   true,
+			Path:      protocol.Ptr(path),
+		})
 	})
 }
 
-func (d *Daemon) convertAttnDocToMarkdown(ctx context.Context, profileID string, src localDocBacking) (string, error) {
+func (d *Daemon) convertAttnDocToMarkdown(ctx context.Context, profileID string, src localDocBacking) (localDocBacking, error) {
 	if !attndoc.IsAttnDocPath(src.rel) {
-		return "", fmt.Errorf("%s is not an .attndoc file", src.Display())
+		return localDocBacking{}, fmt.Errorf("%s is not an .attndoc file", src.Display())
 	}
 	targetRel := swapDocExt(src.rel, ".md")
 	targetBacking := src.Move(targetRel).(localDocBacking)
 	fsStore := src.fs()
 
 	if exists, err := fsStore.Exists(targetRel); err != nil {
-		return "", err
+		return localDocBacking{}, err
 	} else if exists {
-		return "", fmt.Errorf("target file already exists: %s", targetBacking.Display())
+		return localDocBacking{}, fmt.Errorf("target file already exists: %s", targetBacking.Display())
 	}
 
 	bd := d.holdExistingBlockDoc(profileID, src.Key())
@@ -118,16 +114,16 @@ func (d *Daemon) convertAttnDocToMarkdown(ctx context.Context, profileID string,
 
 	raw, exists, err := src.Read(ctx)
 	if err != nil {
-		return "", err
+		return localDocBacking{}, err
 	}
 	if !exists {
-		return "", fmt.Errorf("%s not found", src.Display())
+		return localDocBacking{}, fmt.Errorf("%s not found", src.Display())
 	}
 	srcHash := notebook.Hash([]byte(raw))
 
 	parsed := attndoc.ParseTolerant([]byte(raw))
 	if parsed.RawFallback {
-		return "", fmt.Errorf("cannot convert %s while it has parse or conflict errors (%s)", src.Display(), parsed.Reason)
+		return localDocBacking{}, fmt.Errorf("cannot convert %s while it has parse or conflict errors (%s)", src.Display(), parsed.Reason)
 	}
 	exportedMD := attndoc.ExportMarkdown(parsed.Doc)
 
@@ -159,7 +155,7 @@ func (d *Daemon) convertAttnDocToMarkdown(ctx context.Context, profileID string,
 		return []notebook.SelfWrite{{Rel: targetRel, Hash: newHash}}
 	})
 	if writeErr != nil {
-		return "", writeErr
+		return localDocBacking{}, writeErr
 	}
 
 	_ = d.profileStore(profileID).DeleteAttnDocSidecar(src.Key())
@@ -167,21 +163,21 @@ func (d *Daemon) convertAttnDocToMarkdown(ctx context.Context, profileID string,
 		d.closeBlockDocMembersLocked(bd, "document was converted")
 	}
 	d.broadcastFsChanged(src.root, originUI, src.rel, targetRel)
-	return targetBacking.Display(), nil
+	return targetBacking, nil
 }
 
-func (d *Daemon) convertMarkdownToAttnDoc(ctx context.Context, src localDocBacking) (string, error) {
+func (d *Daemon) convertMarkdownToAttnDoc(ctx context.Context, src localDocBacking) (localDocBacking, error) {
 	if !strings.EqualFold(posixpath.Ext(src.rel), ".md") {
-		return "", fmt.Errorf("%s is not a .md file", src.Display())
+		return localDocBacking{}, fmt.Errorf("%s is not a .md file", src.Display())
 	}
 	targetRel := swapDocExt(src.rel, attndoc.FileExt)
 	targetBacking := src.Move(targetRel).(localDocBacking)
 	fsStore := src.fs()
 
 	if exists, err := fsStore.Exists(targetRel); err != nil {
-		return "", err
+		return localDocBacking{}, err
 	} else if exists {
-		return "", fmt.Errorf("target file already exists: %s", targetBacking.Display())
+		return localDocBacking{}, fmt.Errorf("target file already exists: %s", targetBacking.Display())
 	}
 
 	err := d.replaceLiveDocBacking(src, func(live *livedoc.Document) error {
@@ -232,11 +228,11 @@ func (d *Daemon) convertMarkdownToAttnDoc(ctx context.Context, src localDocBacki
 		return writeErr
 	})
 	if err != nil {
-		return "", err
+		return localDocBacking{}, err
 	}
 
 	d.broadcastFsChanged(src.root, originUI, src.rel, targetRel)
-	return targetBacking.Display(), nil
+	return targetBacking, nil
 }
 
 func refuseReviewState(name string, live *livedoc.Document) error {

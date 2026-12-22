@@ -3,7 +3,6 @@ use attn_protocol::{
     DocCopyToNotebookResultMessage, DocExportMarkdownMessage, DocExportMarkdownResultMessage,
 };
 use rune::Tx;
-use serde_json::json;
 
 use super::model::{Draft, Home, Surface, SurfaceId, join_posix};
 use super::{block_docs, io, live_docs, params::Params, view};
@@ -107,11 +106,10 @@ fn convert_flushed(state: &mut State, id: &SurfaceId, target: &'static str, tx: 
         return;
     };
     let sid = id.clone();
-    let req_host = host.clone();
     state.ask(
         move |request_id| DocConvertMessage {
             path,
-            host: req_host,
+            host,
             target: target.to_owned(),
             request_id,
             ..DocConvertMessage::new()
@@ -122,50 +120,17 @@ fn convert_flushed(state: &mut State, id: &SurfaceId, target: &'static str, tx: 
                     if !finish_action(state, &sid, load, None) {
                         return;
                     }
-                    if let Some(new_path) = res.path.filter(|p| !p.is_empty()) {
-                        if pinned {
-                            if let SurfaceId::Tile(tile) = &sid {
-                                let abs_path = match &home {
-                                    Home::Notebook(nb_root) => nb_root
-                                        .clone()
-                                        .or_else(|| super::notebook_root(state))
-                                        .map(|r| join_posix(&r, &new_path))
-                                        .unwrap_or(new_path),
-                                    Home::Folder(root) => {
-                                        if new_path.starts_with('/') {
-                                            new_path
-                                        } else {
-                                            join_posix(root, &new_path)
-                                        }
-                                    }
-                                    Home::Tile { .. } => new_path,
-                                };
-                                let params = match host.as_deref().filter(|h| !h.is_empty()) {
-                                    Some(h) => json!({ "path": abs_path, "host": h }).to_string(),
-                                    None => json!({ "path": abs_path }).to_string(),
-                                };
-                                io::update_markdown_tile(state, tile, params, tx);
-                            }
-                            return;
-                        }
-                        match home {
-                            Home::Notebook(_) => {
-                                io::open(state, &sid, new_path, tx);
-                            }
-                            Home::Folder(root) => {
-                                let prefix = format!("{}/", root.trim_end_matches('/'));
-                                let rel = new_path
-                                    .strip_prefix(&prefix)
-                                    .unwrap_or(&new_path)
-                                    .to_owned();
-                                io::open(state, &sid, rel, tx);
-                            }
-                            Home::Tile { .. } => {
-                                let session = super::agent::of(state, &sid).map(|s| s.id.clone());
-                                crate::opener::open_markdown(state, new_path, host, session, tx);
-                            }
-                        }
-                    }
+                    let Some(new_path) = res.path.filter(|p| !p.is_empty() && !pinned) else {
+                        return;
+                    };
+                    let shown_path = match &home {
+                        Home::Notebook(_) => new_path,
+                        Home::Folder(root) | Home::Tile { root, .. } => new_path
+                            .strip_prefix(&format!("{}/", root.trim_end_matches('/')))
+                            .unwrap_or(&new_path)
+                            .to_owned(),
+                    };
+                    io::open(state, &sid, shown_path, tx);
                 }
                 Some(res) => {
                     finish_action(

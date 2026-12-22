@@ -234,17 +234,22 @@ pub(crate) fn tile_title_with_draft(
         Some(TileKind::Notebook) => crate::notebook::Params::parse(params)
             .path
             .map_or_else(|| "Editor".into(), |path| basename(&path)),
-        Some(TileKind::Markdown) => content
-            .filter(|c| c.error.as_deref().is_none_or(str::is_empty))
-            .and_then(|c| document_title(&c.content))
-            .or_else(|| draft_title.map(str::to_owned))
-            .unwrap_or_else(|| {
-                let path = content
-                    .map(|c| c.path.clone())
-                    .filter(|p| !p.is_empty())
-                    .unwrap_or_else(|| path_in(params));
-                basename_or(&path, kind)
-            }),
+        Some(TileKind::Markdown) => {
+            let path = content
+                .map(|c| c.path.clone())
+                .filter(|p| !p.is_empty())
+                .unwrap_or_else(|| path_in(params));
+            let readable = content
+                .filter(|c| c.error.as_deref().is_none_or(str::is_empty))
+                .map(|c| c.content.as_str());
+            let drafted = || draft_title.map(str::to_owned);
+            if crate::attndoc::is_attndoc_path(&path) {
+                drafted().or_else(|| readable.and_then(attndoc_title))
+            } else {
+                readable.and_then(document_title).or_else(drafted)
+            }
+            .unwrap_or_else(|| basename_or(&path, kind))
+        }
         Some(TileKind::Browser) | None => basename_or(params, kind),
     }
 }
@@ -321,6 +326,13 @@ const MAX_DOCUMENT_TITLE: usize = 80;
 fn document_title(markdown: &str) -> Option<String> {
     let markdown = markdown.strip_prefix('\u{feff}').unwrap_or(markdown);
     document_title_lines(markdown.split('\n'))
+}
+
+fn attndoc_title(raw: &str) -> Option<String> {
+    match crate::attndoc::parse_tolerant(raw) {
+        crate::attndoc::ParseOutcome::Parsed { doc, .. } => doc.title(),
+        crate::attndoc::ParseOutcome::RawFallback { .. } => None,
+    }
 }
 
 /// How far into a document its front matter may close when deriving a title (matches

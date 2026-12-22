@@ -85,6 +85,36 @@ func (d *Daemon) markdownTileID(document tileDocument) string {
 	return layouttree.MarkdownTileID(d.machineFor(document.host).ID(), document.path)
 }
 
+func (d *Daemon) moveFileTiles(profileID, from, to string) error {
+	d.openTileMu.Lock()
+	defer d.openTileMu.Unlock()
+	arranged := d.profileStore(profileID)
+	_, desktops, err := arranged.Arrangement()
+	if err != nil {
+		return err
+	}
+	params := d.storedTileParams(tileDocument{path: to})
+	moved := false
+	for _, desktop := range desktops {
+		for _, leaf := range layouttree.TileLeaves(desktop.Tree) {
+			if leaf.TileKind != string(layouttree.TileKindMarkdown) || !d.sameMarkdownFile(leaf.TileParams, from) {
+				continue
+			}
+			if _, err := arranged.EditDesktopArrangement(desktop.ID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
+				desktop.Tree, _ = layouttree.UpdateTileParams(desktop.Tree, leaf.TileID, params)
+				return desktop, nil
+			}); err != nil {
+				return err
+			}
+			moved = true
+		}
+	}
+	if moved {
+		d.publishArrangementChanged(profileID)
+	}
+	return nil
+}
+
 func (d *Daemon) flushLiveDocForDocument(profileID string, document tileDocument) {
 	backing, err := d.resolveDocBacking(profileID, document.host, document.path, "")
 	if err != nil {

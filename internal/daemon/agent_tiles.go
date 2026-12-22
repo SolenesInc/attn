@@ -1,6 +1,8 @@
 package daemon
 
 import (
+	"github.com/google/uuid"
+
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
@@ -124,6 +126,9 @@ func (d *Daemon) openTileID(desktop profiles.Desktop, tile agentTile) string {
 		if leaf.TileKind == tile.tileKind && rules.sameContent(d, leaf.TileParams, tile.params) {
 			return leaf.TileID
 		}
+	}
+	if _, taken := tileLeafByID(desktop.Tree, tile.tileID); taken && rules.keepsContent != nil {
+		return tile.tileID + "-" + uuid.NewString()
 	}
 	return tile.tileID
 }
