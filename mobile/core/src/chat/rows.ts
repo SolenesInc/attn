@@ -1,6 +1,7 @@
 import { inflateSync } from 'fflate'
 import type {
   ChatAssistantRow,
+  ChatAttnRow,
   ChatCallRow,
   ChatCardRow,
   ChatEndRow,
@@ -13,6 +14,7 @@ import type {
 
 export type ChatRow =
   | ChatUserRow
+  | ChatAttnRow
   | ChatAssistantRow
   | ChatReasoningRow
   | ChatCallRow
@@ -24,6 +26,7 @@ export type ChatRow =
 
 const rowTags: Readonly<Record<ChatRow['_tag'], true>> = {
   user: true,
+  attn: true,
   assistant: true,
   reasoning: true,
   call: true,

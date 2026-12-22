@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/victorarias/attn/internal/chatlog"
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/timeline"
 	"github.com/victorarias/attn/internal/timeline/timelinetest"
 )
@@ -186,6 +187,16 @@ func projected(t *testing.T, id string, lag int) corpusRun {
 			continue
 		}
 		step(answered(p("e"), 100))
+		rang := func(id string) chatlog.Add {
+			from := protocol.ChatFrom{Kind: protocol.ChatFromKindSession, ID: protocol.Ptr("s1"), Name: "Lead", Session: protocol.Ptr(protocol.SessionID("s1"))}
+			return chatlog.Add{ID: id, Data: chatlog.Attn{Input: id, From: from, Text: "You have mail.", At: at + 700}}
+		}
+		step(rang(p("quiet")))
+		commit(t, chat, call(p("read"), chatlog.ToolRead, "mail", chatlog.CallDone, at+710), chatlog.Add{ID: p("nothing"), Data: chatlog.Assistant{Text: "NO_REPLY\n", At: at + 720}})
+		step(chatlog.Add{ID: p("quiet-end"), Data: chatlog.End{Outcome: chatlog.Answered, At: at + 730}})
+		step(rang(p("rang")))
+		step(chatlog.Add{ID: p("told"), Data: chatlog.Assistant{Text: "The build is green.", At: at + 740}})
+		step(answeredAt(p("told-end"), at+750))
 	}
 	if commits%lag != 0 {
 		load()
