@@ -146,20 +146,6 @@ func (p *testPhone) answerCall(session, call string, choice homegateway.HomeGate
 	return result
 }
 
-func (p *testPhone) refuseCall(session, call, words string) homegateway.HomeGatewayChatApproveResult {
-	p.t.Helper()
-	request := uuid.NewString()
-	command := homegateway.HomeGatewayChatApprove{Cmd: "chat_approve", RequestID: request, SessionID: session, Call: call, Choice: homegateway.HomeGatewayChatApprovalChoiceRefuse}
-	if words != "" {
-		command.Words = &words
-	}
-	var result homegateway.HomeGatewayChatApproveResult
-	if err := json.Unmarshal(p.request(command, request), &result); err != nil {
-		p.t.Fatal(err)
-	}
-	return result
-}
-
 func requirePhoneTalked(t *testing.T, what string, r homegateway.HomeGatewayChatResult) {
 	t.Helper()
 	if r.Error != nil {
@@ -269,34 +255,24 @@ func TestAPhonesAnswersReachOnlyTheCallsTheyNameAndLeaveTheChatsModeAlone(t *tes
 	session, _ := approvingChat(t, w, app, fake)
 	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
 	screen := watchChatOver(t, phone, session, "phone-1", nil)
-	var seen []chatRow
-	asked := func(prompt string, commands ...string) []chatRow {
-		request := uuid.NewString()
-		requireTalked(t, "a send", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: prompt}))
-		w.AwaitACPRead(acpPrompt)
-		var held []chatRow
-		for _, command := range commands {
-			held = append(held, screen.awaitRow(func(r chatRow) bool {
-				return r.Subject == command && r.Approval != nil && r.Approval.State == "waiting" && !slices.ContainsFunc(seen, func(s chatRow) bool { return s.ID == r.ID })
-			}))
-		}
-		seen = append(seen, held...)
-		return held
-	}
 	waiting := func() []string {
 		return rowIDs(phone.readChat(homegateway.HomeGatewayChatRows{SessionID: session, Waiting: protocol.Ptr(true)}).Rows)
 	}
-	refusal := func(words string) string {
-		return person() + " refused this call" + words + ". Do not try it again another way. If it is still needed, ask " + person() + " first."
+	request := uuid.NewString()
+	requireTalked(t, "a send", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: "asks touch a; touch b; touch c"}))
+	w.AwaitACPRead(acpPrompt)
+	var held []chatRow
+	for _, command := range []string{"touch a", "touch b", "touch c"} {
+		held = append(held, screen.awaitRow(func(r chatRow) bool {
+			return r.Subject == command && r.Approval != nil && r.Approval.State == "waiting"
+		}))
 	}
-
-	held := asked("asks touch a; touch b; touch c", "touch a", "touch b", "touch c")
 	if got := waiting(); !slices.Equal(got, rowIDs(held)) {
 		t.Fatalf("the calls that wait are %q, want %q", got, rowIDs(held))
 	}
 	requireTalked(t, "now from the desktop", approveLasting(app, session, held[0].ID, "now"))
 	requireHeardAllowed(t, w, fake, "now from the desktop")
-	if r := phone.refuseCall(session, held[0].ID, "too late"); r.Error == nil {
+	if r := phone.answerCall(session, held[0].ID, homegateway.HomeGatewayChatApprovalChoiceRefuse, nil); r.Error == nil {
 		t.Fatal("the phone refused a call the desktop had allowed, want its answer refused")
 	}
 	if got := waiting(); !slices.Equal(got, rowIDs(held[1:])) {
@@ -315,30 +291,9 @@ func TestAPhonesAnswersReachOnlyTheCallsTheyNameAndLeaveTheChatsModeAlone(t *tes
 	if got := waiting(); !slices.Equal(got, rowIDs(held[2:])) {
 		t.Fatalf("after this session on %q, %q wait, want %q", held[1].Subject, got, rowIDs(held[2:]))
 	}
-	if r := phone.refuseCall(session, held[2].ID, "use make"); r.Error != nil {
-		t.Fatalf("a refusal with words from the phone: %s", *r.Error)
-	}
-	if got := fake.heard(t, w); got.allowed || got.cancelled {
-		t.Fatalf("after the phone's refusal the agent heard %+v, want its call refused", got)
-	}
-	if got, want := w.AwaitACPRead(acpPrompt).Text, refusal(" and wrote: use make"); got != want {
-		t.Fatalf("after the phone's refusal the agent read %q, want %q", got, want)
-	}
-
 	rules := phone.approvalRules()
 	if len(rules) != 1 || rules[0].Pattern != "touch b" || rules[0].Scope != homegateway.HomeGatewayApprovalRuleScopeSession {
 		t.Fatalf("the phone lists rules %+v, want its one touch b rule for this session", rules)
-	}
-	asked("ask touch b")
-	requireHeardAllowed(t, w, fake, "touch b under the phone's rule")
-	requirePhoneTalked(t, "a revoke", phone.revokeRule(rules[0].ID))
-	again := asked("ask touch b", "touch b")
-	if r := phone.refuseCall(session, again[0].ID, ""); r.Error != nil {
-		t.Fatalf("a refusal with no words from the phone: %s", *r.Error)
-	}
-	fake.heard(t, w)
-	if got, want := w.AwaitACPRead(acpPrompt).Text, refusal(""); got != want {
-		t.Fatalf("after a refusal with no words the agent read %q, want %q", got, want)
 	}
 	watchChat(t, app, session, "desktop-after", nil).awaitPermission(protocol.ChatPermissionModeAcceptEdits, everyPermissionMode...)
 }

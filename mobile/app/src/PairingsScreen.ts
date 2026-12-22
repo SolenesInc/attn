@@ -78,56 +78,53 @@ const PairingPushControls = (h: H, owner: OwnerModel, home: Home, palette: Palet
   const request = owner.pushPrefsRequests[home.pairing.id]
   const disabled = home.status !== 'online' || request?.status === 'sending'
   const paused = isPushPaused(home.pushPrefs, owner.now)
-  return h.view.style({ gap: 6, marginTop: 8 }).children(
-    h.view
-      .style({
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 8,
-        flexWrap: 'wrap',
-      })
-      .children(
-        h.view
-          .style({ flexDirection: 'row', gap: 6, flexWrap: 'wrap' })
-          .children(
-            ...defaultLevels.map((option) =>
-              PrefChip(
-                h,
-                palette,
-                option.label,
-                home.pushPrefs.defaultLevel === option.value,
-                disabled,
-                AppMessage.PressedSetPushPrefs({ pairingId: home.pairing.id, defaultLevel: option.value }),
-              ),
-            ),
-          ),
-        home.api >= homePushRulesApi
-          ? QuietButton(
-              h,
-              palette,
-              'Notifications',
-              AppMessage.PressedNotifications({ pairingId: home.pairing.id }),
-            )
-          : null,
-        showsChats && home.api >= homeChatApi
-          ? QuietButton(h, palette, 'Approvals', AppMessage.PressedApprovals({ pairingId: home.pairing.id }))
-          : null,
-        QuietButton(
+  const approvals = showsChats && home.api >= homeChatApi
+  const levels = h.view
+    .style({ flexDirection: 'row', gap: 6, flexWrap: 'wrap' })
+    .children(
+      ...defaultLevels.map((option) =>
+        PrefChip(
           h,
           palette,
-          paused ? 'Resume' : 'Pause',
-          AppMessage.PressedSetPushPrefs({
-            pairingId: home.pairing.id,
-            paused: !paused,
-          }),
+          option.label,
+          home.pushPrefs.defaultLevel === option.value,
           disabled,
+          AppMessage.PressedSetPushPrefs({ pairingId: home.pairing.id, defaultLevel: option.value }),
         ),
       ),
-    request?.status === 'failed'
-      ? Line(h, palette.error, request.message).prop('accessibilityRole', 'alert')
+    )
+  const links = [
+    home.api >= homePushRulesApi
+      ? QuietButton(
+          h,
+          palette,
+          'Notifications',
+          AppMessage.PressedNotifications({ pairingId: home.pairing.id }),
+        )
       : null,
-  )
+    approvals
+      ? QuietButton(h, palette, 'Approvals', AppMessage.PressedApprovals({ pairingId: home.pairing.id }))
+      : null,
+    QuietButton(
+      h,
+      palette,
+      paused ? 'Resume' : 'Pause',
+      AppMessage.PressedSetPushPrefs({ pairingId: home.pairing.id, paused: !paused }),
+      disabled,
+    ),
+  ]
+  const line = { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' } as const
+  return h.view
+    .style({ gap: 6, marginTop: 8 })
+    .children(
+      approvals
+        ? levels
+        : h.view.style({ ...line, justifyContent: 'space-between', gap: 8 }).children(levels, ...links),
+      approvals ? h.view.style({ ...line, gap: 20 }).children(...links) : null,
+      request?.status === 'failed'
+        ? Line(h, palette.error, request.message).prop('accessibilityRole', 'alert')
+        : null,
+    )
 }
 
 const PairingsBody = (h: H, owner: OwnerModel, palette: Palette) => {
