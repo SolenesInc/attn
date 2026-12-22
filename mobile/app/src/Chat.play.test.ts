@@ -79,6 +79,30 @@ const sees = (w: World, text: string) => w.expect(Locator.text(text)).toExist()
 const lacks = (w: World, text: string) => w.expect(Locator.text(text)).toBeAbsent()
 const copies = role('button', 'Copy message')
 
+describe('a chat in Queue', () => {
+  it.effect('keeps the role mark and crew icon that every other session row has', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).sessions([
+          { ...ordinary, delegationRole: { name: 'Debugger', builtin: null, icon: 'bug' } },
+          {
+            ...ordinary,
+            id: 's-2',
+            title: 'Morning notes',
+            crewMember: 'fern',
+            crewMemberName: 'Fern',
+            crewMemberIcon: '🦉',
+          },
+          { ...ordinary, id: 's-3', title: 'No role' },
+        ])
+        const marks = (yield* w.all(role('image'))).map((node) => node.props?.['accessibilityLabel'])
+        assert.sameMembers(marks, ['Debugger', 'Crew'])
+        yield* w.expect(role('image', 'Crew')).toHaveText('🦉')
+      }),
+    ),
+  )
+})
+
 describe('a live chat', () => {
   it.effect('follows the chat only while its screen shows', () =>
     opened((w) =>
