@@ -451,6 +451,7 @@ func (d *Daemon) outpostDialed(ctx context.Context, row *store.Machine, run *out
 			targetID = peerMachineID
 		}
 		var pinError error
+		var rekey store.OutpostRekey
 		if targetID == d.store.MachineID() {
 			pinError = &bridge.Refusal{Reason: "self", Detail: fmt.Sprintf("%s is this machine's own daemon; add an outpost on another machine", row.Destination)}
 		} else if conflict := d.outpostConflict(oldID, seen.HostKey, seen.DaemonID, targetID); conflict != nil {
@@ -460,7 +461,7 @@ func (d *Daemon) outpostDialed(ctx context.Context, row *store.Machine, run *out
 			if targetID != oldID {
 				facts = append(facts, busFact(FactOutpostChanged, oldID))
 			}
-			pinError = d.store.PinOutpost(oldID, targetID, seen.HostKey, seen.DaemonID, facts...)
+			rekey, pinError = d.store.PinOutpost(oldID, targetID, seen.HostKey, seen.DaemonID, facts...)
 		}
 		if pinError != nil {
 			err = pinError
@@ -483,6 +484,9 @@ func (d *Daemon) outpostDialed(ctx context.Context, row *store.Machine, run *out
 			row.HostKey, row.DaemonID = seen.HostKey, seen.DaemonID
 			d.configureNotebookSync()
 			d.announceCommitted()
+			if targetID != oldID {
+				d.announceOutpostRekey(rekey)
+			}
 		}
 	}
 	if rekeyedFrom != "" && !row.Reverse() {
@@ -556,6 +560,97 @@ func (d *Daemon) rekeyOutpostRuntime(oldID, newID string, run *outpostDial) {
 	}
 	r.notifyChangedLocked()
 	r.mu.Unlock()
+	d.rekeyLiveDocsHost(oldID, newID)
+	d.rekeyBlockDocsHost(oldID, newID)
+}
+
+func (d *Daemon) rekeyLiveDocsHost(oldID, newID string) {
+	r := &d.liveDocs
+	r.mu.Lock()
+	var open []*liveDoc
+	for _, ld := range r.byPath {
+		if ld.closing {
+			continue
+		}
+		if remote, ok := ld.backing.(remoteDocBacking); ok && remote.host == oldID {
+			open = append(open, ld)
+		}
+	}
+	var movedCollabs []string
+	for key, entry := range r.collabs {
+		if remote, ok := entry.backing.(remoteDocBacking); ok && remote.host == oldID {
+			movedCollabs = append(movedCollabs, key)
+		}
+	}
+	for _, oldKey := range movedCollabs {
+		entry := r.collabs[oldKey]
+		remote := entry.backing.(remoteDocBacking)
+		remote.host = newID
+		entry.backing = remote
+		newKey := remote.Key()
+		r.markCollabTouchedLocked(oldKey)
+		r.markCollabTouchedLocked(newKey)
+		delete(r.collabs, oldKey)
+		r.collabs[newKey] = entry
+	}
+	r.mu.Unlock()
+	for _, ld := range open {
+		ld.post(func() {
+			remote, ok := ld.backing.(remoteDocBacking)
+			if !ok || remote.host != oldID {
+				return
+			}
+			oldKey := remote.Key()
+			remote.host = newID
+			newKey := remote.Key()
+			r.mu.Lock()
+			if r.byPath[oldKey] == ld {
+				delete(r.byPath, oldKey)
+			}
+			r.byPath[newKey] = ld
+			ld.backing = remote
+			r.mu.Unlock()
+		})
+	}
+}
+
+func (d *Daemon) rekeyBlockDocsHost(oldID, newID string) {
+	d.blockDocs.mu.Lock()
+	defer d.blockDocs.mu.Unlock()
+	for _, bd := range d.blockDocs.byID {
+		bd.mu.Lock()
+		if remote, ok := bd.backing.(remoteDocBacking); ok && remote.host == oldID {
+			oldMapKey := blockDocMapKey(bd.profileID, remote.Key())
+			remote.host = newID
+			bd.backing = remote
+			if d.blockDocs.byKey[oldMapKey] == bd {
+				delete(d.blockDocs.byKey, oldMapKey)
+			}
+			d.blockDocs.byKey[blockDocMapKey(bd.profileID, remote.Key())] = bd
+		}
+		bd.mu.Unlock()
+	}
+}
+
+func (d *Daemon) announceOutpostRekey(rekey store.OutpostRekey) {
+	if rekey.Sessions {
+		d.projectSessionsUpdated()
+	}
+	if rekey.Asks {
+		d.projectAsks()
+	}
+	if rekey.Settings {
+		d.projectSettingsUpdated("")
+	}
+	if rekey.GardenBeds {
+		d.projectGardenBeds()
+	}
+	if rekey.GardenDispatches {
+		d.projectGardenSeeds()
+	}
+	for _, profileID := range rekey.DesktopProfiles {
+		d.publishArrangementChanged(profileID)
+	}
 }
 
 func (d *Daemon) bridgeOutpost(ctx context.Context, id string, run *outpostDial, conn *bridge.Conn, slot *bridgeSessionSlot, push *outpostPush, recorded chan<- struct{}) {

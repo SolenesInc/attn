@@ -189,6 +189,10 @@ func TestOutpostsChangedIdentityRequiresRepair(t *testing.T) {
 			p := home.App()
 			p.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "replaced", Destination: address})
 			first := outpostState(p, "replaced", protocol.OutpostStateConnected)
+			shellDir := old.Path("shell")
+			shell := home.Spawn(p, fakeagent.Harness(protocol.SessionAgentShell), shellDir, func(m *protocol.SpawnSessionMessage) { m.Host = &first.ID })
+			p.TypeLine(shell, "echo ready-$((1+1))")
+			p.AwaitScreen(shell, "ready-2")
 			old.Stop()
 			if sameKey {
 				key, err := os.ReadFile(filepath.Join(old.Dir, "bridge_host_key"))
@@ -231,6 +235,61 @@ func TestOutpostsChangedIdentityRequiresRepair(t *testing.T) {
 			repaired := outpostStateSince(p, "replaced", protocol.OutpostStateConnected, mark)
 			if protocol.Deref(repaired.DaemonID) != protocol.Deref(remote.Initial.DaemonInstanceID) {
 				t.Fatalf("repair kept old pin: %+v", repaired)
+			}
+			if repaired.ID == first.ID {
+				t.Fatalf("rebuilt outpost unexpectedly reused old machine id %s", first.ID)
+			}
+			testworld.AwaitSessionSince(p, mark, shell, func(s protocol.Session) bool {
+				return protocol.Deref(s.Host) == repaired.ID && s.State == protocol.SessionStateRecoverable
+			})
+			recent := testworld.Request(p, protocol.GetRecentLocationsMessage{
+				Cmd: protocol.CmdGetRecentLocations, RequestID: protocol.Ptr("after-repair"),
+			}, protocol.EventRecentLocationsResult, func(m protocol.RecentLocationsResultMessage) bool {
+				return protocol.Deref(m.RequestID) == "after-repair"
+			})
+			if !recent.Success {
+				t.Fatalf("get_recent_locations after repair: %+v", recent)
+			}
+			foundRepairedDir := false
+			for _, loc := range recent.RecentLocations {
+				if protocol.Deref(loc.Host) == first.ID {
+					t.Fatalf("recent location still references old outpost id %s: %+v", first.ID, loc)
+				}
+				if protocol.Deref(loc.Host) == repaired.ID && loc.Path == shellDir {
+					foundRepairedDir = true
+				}
+			}
+			if !foundRepairedDir {
+				t.Fatalf("recent locations after repair %+v missing (%s, %s)", recent.RecentLocations, repaired.ID, shellDir)
+			}
+			mark = p.EventCount()
+			if !sameKey {
+				p.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(shell)})
+				testworld.AwaitSince(p, mark, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool {
+					return string(m.Session.ID) == shell
+				})
+				return
+			}
+			p.Send(protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: repaired.ID})
+			testworld.AwaitSince(p, mark, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool {
+				return string(m.Session.ID) == shell
+			})
+			testworld.AwaitSince(p, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+				return len(m.Outposts) == 0
+			})
+			replacement.AwaitStopped()
+			afterRemove := testworld.Request(p, protocol.GetRecentLocationsMessage{
+				Cmd: protocol.CmdGetRecentLocations, RequestID: protocol.Ptr("after-remove"),
+			}, protocol.EventRecentLocationsResult, func(m protocol.RecentLocationsResultMessage) bool {
+				return protocol.Deref(m.RequestID) == "after-remove"
+			})
+			if !afterRemove.Success {
+				t.Fatalf("get_recent_locations after remove: %+v", afterRemove)
+			}
+			for _, loc := range afterRemove.RecentLocations {
+				if h := protocol.Deref(loc.Host); h == first.ID || h == repaired.ID {
+					t.Fatalf("removed outpost left orphaned recent location: %+v", loc)
+				}
 			}
 		})
 	}
