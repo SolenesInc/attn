@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "83fb23580862d8c8a0aae56347439cfd429ac7fe",
+  "head": "51a8efa24e3931debe0e56d521f633ea2b274142",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 184.995,
+    "ranOn": "bd0959d34234801e5beaa2c0320947fd510c23ce"
+  },
+  "noMediaReason": "keyboard focus and phone data; nothing looks different",
+  "recordings": []
+}
