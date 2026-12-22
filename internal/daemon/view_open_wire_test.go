@@ -37,7 +37,11 @@ func writeViewFolder(t *testing.T, folder string, files map[string]string) {
 		t.Fatal(err)
 	}
 	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(folder, name), []byte(content), 0o644); err != nil {
+		whole := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(whole, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(whole, filepath.Join(folder, name)); err != nil {
 			t.Fatal(err)
 		}
 	}
