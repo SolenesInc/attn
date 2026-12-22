@@ -368,6 +368,10 @@ func TestHomeMoveKeepsTerminalsAndClosedSessionsAndMovesBack(t *testing.T) {
 	if last, calls := lastEnablement(outpost); last != "disable" {
 		t.Fatalf("systemctl calls on the machine the home left:\n%s", calls)
 	}
+	m.Disconnect()
+	requireStdout(t, outpost.Attn("enrollment", "leave"), "no longer enrolled")
+	requireStdout(t, outpost.Attn("seed", "plant", "Local garden on former home", "-m", "Written after leaving"))
+	requireStdout(t, outpost.Attn("crew", "list"), "Chief")
 }
 
 // closedUsage is the usage the session ledger shows for a closed session, which its runtime row holds.
@@ -440,6 +444,7 @@ func TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt(t *testing.T) {
 	healthyMachine(t, home)
 	healthyMachine(t, outpost)
 	pair.Start()
+	requireStdout(t, home.Attn("settings", "set", "surfaces_enabled", "true"), "true")
 	setPhoneAccess(t, pair.App, true)
 	testworld.Await(pair.App, protocol.EventPhonesUpdated, linkConnected)
 	requireApplied(t, applyBroutAt(home, typeSafeDocument(typesafe.URL, "ts-yield-key")))
@@ -458,6 +463,10 @@ func TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt(t *testing.T) {
 	home.AwaitStopped()
 	home.Start()
 	app := home.App()
+	if desktopsIncludeHome(app.Initial.Desktops) {
+		t.Fatalf("yielded home listed Home desktop before second rollback: %+v", app.Initial.Desktops)
+	}
+	profileID := protocol.Deref(app.Initial.SelectedProfileID)
 	if waiting := homeMoveJSON(t, home, "status"); waiting.Step != "rolled-back" || !protocol.Deref(waiting.WaitsForTarget) {
 		t.Fatalf("a home that rolled back while its target is away: %s", describeMove(waiting))
 	}
@@ -488,6 +497,10 @@ func TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt(t *testing.T) {
 	if released := homeMoveJSON(t, home, "rollback"); released.Step != "rolled-back" || released.WaitsForTarget != nil {
 		t.Fatalf("a second rollback: %s", describeMove(released))
 	}
+	testworld.AwaitSince(app, mark, protocol.EventProfileArrangementChanged, func(m protocol.ProfileArrangementChangedMessage) bool {
+		return m.Profile.ID == profileID && desktopsIncludeHome(m.Desktops)
+	})
+	assertResetHomeDesktop(t, app, profileID, "reset-home-after-yield-rollback")
 	awaitLinked(app)
 	awaitBroutServed(t, app, mark, false)
 	beforeResumePoll := len(gh.Requests())

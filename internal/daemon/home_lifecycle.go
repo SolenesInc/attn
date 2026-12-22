@@ -351,29 +351,29 @@ func (h *Home) Resume(d *Daemon) {
 		h.lift()
 		h.lift = nil
 	}
+	var resumedCtx context.Context
 	if isHome && !d.life.Ended() {
 		h.activateLocked(d.life.Context())
+		resumedCtx = h.ctx
 	} else {
 		h.cancelLocked()
 		h.state = homeOff
 	}
 	h.mu.Unlock()
 	d.reconcileHomeSubsystems(homeReconcile{configureBrout: true, configureNotebookSync: true})
-	h.Spawn(d, "resumeHomeAfterHold", d.activateHomeSubsystems)
+	if resumedCtx != nil {
+		d.prepareHomeStore(resumedCtx)
+		h.Spawn(d, "resumeHomeAfterHold", d.activateHomeSubsystems)
+	}
 }
 
-func (d *Daemon) activateHomeSubsystems(homeCtx context.Context) {
-	select {
-	case <-d.recoverySettledSignal():
-	case <-homeCtx.Done():
-		return
-	}
+func (d *Daemon) prepareHomeStore(homeCtx context.Context) {
 	d.home.activateMu.Lock()
 	defer d.home.activateMu.Unlock()
 	if homeCtx.Err() != nil || d.store == nil {
 		return
 	}
-	d.listHomeDesktops()
+	d.homeDesktopsListingChanged()
 	if homeCtx.Err() != nil {
 		return
 	}
@@ -385,16 +385,26 @@ func (d *Daemon) activateHomeSubsystems(homeCtx context.Context) {
 	if homeCtx.Err() != nil {
 		return
 	}
+	d.importCrewHomes()
+	if homeCtx.Err() != nil {
+		return
+	}
 	d.ensureChiefs()
 	if homeCtx.Err() != nil {
 		return
 	}
-	d.settleHiddenHomeDesktops()
-	if homeCtx.Err() != nil {
+	d.removeEmptyDesktops()
+}
+
+func (d *Daemon) activateHomeSubsystems(homeCtx context.Context) {
+	select {
+	case <-d.recoverySettledSignal():
+	case <-homeCtx.Done():
 		return
 	}
-	d.removeEmptyDesktops()
-	if homeCtx.Err() != nil {
+	d.home.activateMu.Lock()
+	defer d.home.activateMu.Unlock()
+	if homeCtx.Err() != nil || d.store == nil {
 		return
 	}
 	d.setUpModules()
@@ -441,7 +451,7 @@ func (h *Home) ApplyEnrollment(d *Daemon, opts homeReconcile) {
 	isHome := d.enrollmentStatus().IsHome()
 	h.mu.Lock()
 	wasHome := h.state != homeOff
-	promoted := false
+	var promotedCtx context.Context
 	if !isHome || d.life.Ended() {
 		h.cancelLocked()
 		if h.lift != nil {
@@ -451,7 +461,7 @@ func (h *Home) ApplyEnrollment(d *Daemon, opts homeReconcile) {
 		h.state = homeOff
 	} else if h.state == homeOff {
 		h.activateLocked(d.life.Context())
-		promoted = true
+		promotedCtx = h.ctx
 	}
 	h.mu.Unlock()
 	if !isHome {
@@ -466,7 +476,8 @@ func (h *Home) ApplyEnrollment(d *Daemon, opts homeReconcile) {
 		opts.reconfigureOutposts = true
 	}
 	d.reconcileHomeSubsystems(opts)
-	if promoted {
+	if promotedCtx != nil {
+		d.prepareHomeStore(promotedCtx)
 		h.Spawn(d, "activateHomeAfterPromotion", d.activateHomeSubsystems)
 	}
 }
