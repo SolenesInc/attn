@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "f17aa48045385015835d0a7ac0e3ebab7544c2ea",
+  "head": "37b9105a9ef3118f2c6ef3aec3d435c41d07df76",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 592.892,
+    "ranOn": "85fcfe628ebaba099a1ba2aac54957c690eaebd4"
+  },
+  "noMediaReason": "the change is text in attn module show, quoted in the note",
+  "recordings": []
+}
