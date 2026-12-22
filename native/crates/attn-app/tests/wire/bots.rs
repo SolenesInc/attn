@@ -19,6 +19,9 @@ use super::sidebar::{chord, session};
 const PAGE: &str = include_str!("../../../../../internal/modules/builtin/bots/page.luau");
 const CHANGE: &str = include_str!("../../../../../internal/modules/builtin/bots/change.luau");
 const DIFF: &str = include_str!("../../../../../internal/modules/builtin/bots/diff.luau");
+const ROUTINES: &str = include_str!("../../../../../internal/modules/builtin/bots/routines.luau");
+const WHEN: &str = include_str!("../../../../../internal/modules/builtin/bots/when.luau");
+const RUN: &str = include_str!("../../../../../internal/modules/builtin/bots/run.luau");
 
 pub(super) fn the_bots_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
@@ -30,6 +33,9 @@ pub(super) fn the_bots_module() -> ModuleSourceEvent {
             ("page.luau".to_owned(), PAGE.to_owned()),
             ("change.luau".to_owned(), CHANGE.to_owned()),
             ("diff.luau".to_owned(), DIFF.to_owned()),
+            ("routines.luau".to_owned(), ROUTINES.to_owned()),
+            ("when.luau".to_owned(), WHEN.to_owned()),
+            ("run.luau".to_owned(), RUN.to_owned()),
         ]),
         screens: vec![
             ModuleScreen {
@@ -43,6 +49,12 @@ pub(super) fn the_bots_module() -> ModuleSourceEvent {
                 name: "change".into(),
                 place: "chat".into(),
                 script: Some("change.luau".into()),
+                ..ModuleScreen::default()
+            },
+            ModuleScreen {
+                name: "run".into(),
+                place: "chat".into(),
+                script: Some("run.luau".into()),
                 ..ModuleScreen::default()
             },
         ],

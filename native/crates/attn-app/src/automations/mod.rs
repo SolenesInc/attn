@@ -168,8 +168,9 @@ fn list(state: &mut State, tx: &mut Tx) {
             match answer.outcome() {
                 Ok(reply) => {
                     let listed: Option<AutomationDefinitionsResultMessage> = reply.parse();
+                    let listed = listed.and_then(|l| l.definitions).unwrap_or_default();
                     automations.definitions =
-                        listed.and_then(|l| l.definitions).unwrap_or_default();
+                        listed.into_iter().filter(|d| d.bot.is_none()).collect();
                     automations.error = None;
                     automations.listed_ms = now_ms;
                     let latest: Vec<(i64, Vec<AutomationRunSummary>)> = state

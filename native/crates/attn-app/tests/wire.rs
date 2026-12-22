@@ -60,6 +60,7 @@ mod wire {
     mod automation;
     mod automations;
     mod bot_change_cards;
+    mod bot_routines;
     mod bots;
     mod browser;
     mod browser_engine;

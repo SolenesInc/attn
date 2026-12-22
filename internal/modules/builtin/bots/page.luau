@@ -3,6 +3,13 @@ local ui = require("@rune/ui")
 local store = require("@attn/store")
 local from_attn = store.of("attn")
 local attn = require("@attn/attn")
+local routines = require("./routines")
+
+local TABS = {
+	{ id = "profile", label = "Profile" },
+	{ id = "instructions", label = "Instructions" },
+	{ id = "routines", label = "Routines" },
+}
 
 local MARK_COLORS = {
 	"#72a7f0",
@@ -222,12 +229,24 @@ local function switch_tab(next_tab: string)
 	end
 end
 
+local function step_tab(by: number)
+	for i, each in TABS do
+		if each.id == tab then
+			switch_tab(TABS[math.clamp(i + by, 1, #TABS)].id)
+			return
+		end
+	end
+end
+
 local function take_asked_tab(id: string)
 	task.defer(function()
 		local asked = store.read.value("open-tab", id)
 		if asked then
 			store.remove("open-tab", id)
-			switch_tab(asked)
+			switch_tab(asked.tab)
+			if asked.routine then
+				routines.show(asked.routine)
+			end
 		end
 	end)
 end
@@ -517,20 +536,20 @@ return {
 		if asked then
 			take_asked_tab(bot_id)
 		end
-		local showing = asked or tab
+		local showing = if asked then asked.tab else tab
+		local tabs: { any } = {}
+		for _, each in TABS do
+			table.insert(tabs, tab_button(each.id, each.label, showing == each.id))
+		end
 
 		local tab_bar = ui.keys({
 			key = "page.tabs.keys",
 			keys = {
-				{ "Left", "Profile tab" },
-				{ "Right", "Instructions tab" },
+				{ "Left", "Previous tab" },
+				{ "Right", "Next tab" },
 			},
 			onKey = function(e)
-				if e.name == "Left" then
-					switch_tab("profile")
-				elseif e.name == "Right" then
-					switch_tab("instructions")
-				end
+				step_tab(if e.name == "Left" then -1 else 1)
 			end,
 		}, {
 			ui.row({
@@ -538,13 +557,13 @@ return {
 				role = "tablist",
 				px = 16,
 				gap = 14,
-			}, {
-				tab_button("profile", "Profile", showing == "profile"),
-				tab_button("instructions", "Instructions", showing == "instructions"),
-			}),
+			}, tabs),
 		})
 
-		local body = if showing == "instructions" then render_instructions(bot) else render_profile(bot)
+		local body = if showing == "instructions"
+			then render_instructions(bot)
+			elseif showing == "routines" then routines.render(bot)
+			else render_profile(bot)
 
 		return ui.col({ key = "page", grow = 1, minH = 0, fill = "tile" }, {
 			tab_bar,

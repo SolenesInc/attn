@@ -9,5 +9,9 @@ place  = "tile"
 script = "change.luau"
 place  = "chat"
 
+[screen.run]
+script = "run.luau"
+place  = "chat"
+
 [data.open-tab]
 in = "window"
