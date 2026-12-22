@@ -1,0 +1,1 @@
+A daemon that a Wire test restarts now starts on the test's stepped time. Before, it started at wall time and forgot every step, so deadlines saved before the restart never came. Only programs run with the test clock change; production does not use it.
