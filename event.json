@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Review batch fence and PR observation read two clocks, so a stepped-clock daemon started runs for a repository just excluded (tests only; production reads one wall clock)",
+  "at": "2026-12-22T07:06:08.154Z",
+  "severity": "p2",
+  "source": "agent",
+  "location": {
+    "path": "internal/daemon/daemon.go",
+    "line": 3953
+  },
+  "culprit": "af6976d50d9fdaae1fd928a1e9d20e832923a5b4"
+}
