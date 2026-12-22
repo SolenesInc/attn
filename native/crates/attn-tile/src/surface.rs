@@ -1556,6 +1556,7 @@ fn dispatch_action(
         command: action.to_owned(),
         args: Data::Map(args),
         write: None,
+        unprompted: false,
         done,
     });
 }

@@ -213,6 +213,9 @@ func (d *Daemon) forwardCommand(ctx context.Context, c command.Caller, name stri
 		msg.Directory = protocol.Ptr(c.Directory)
 	}
 	msg.GitEnvironment = c.GitEnvironment
+	if c.OnlyReads {
+		msg.OnlyReads = protocol.Ptr(true)
+	}
 	frame, err := json.Marshal(msg)
 	if err != nil {
 		return nil, command.AsRefusal(err)

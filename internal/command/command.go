@@ -19,6 +19,7 @@ type Caller struct {
 	Directory      string
 	GitEnvironment map[string]string
 	ThroughTools   bool
+	OnlyReads      bool
 }
 
 func (c Caller) Sees(profile string) bool {

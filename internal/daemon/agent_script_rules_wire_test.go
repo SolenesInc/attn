@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/victorarias/attn/internal/catalog"
 	"github.com/victorarias/attn/internal/client"
+	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/inbox"
@@ -34,6 +35,8 @@ func (s sessionTools) notes(seed string) []string {
 	slices.Reverse(bodies)
 	return bodies
 }
+
+const actsAsItsModuleDeclares = "module_run"
 
 func TestAttnRecordRunsEveryRecordAndRefusesEveryAct(t *testing.T) {
 	s := newSessionTools(t)
@@ -66,9 +69,16 @@ return refused`, strings.Join(append(slices.Clone(record), act...), " ")))
 		}
 	}
 	for _, name := range act {
-		if outcome[name] != "acts" {
-			t.Errorf("attn_record answered the act %s with %q, want acts", name, outcome[name])
+		want := "acts"
+		if name == actsAsItsModuleDeclares {
+			want = command.CodeUsage
 		}
+		if outcome[name] != want {
+			t.Errorf("attn_record answered the act %s with %q, want %s", name, outcome[name], want)
+		}
+	}
+	if !slices.Contains(act, actsAsItsModuleDeclares) {
+		t.Errorf("the catalog's acts %v lack %s", act, actsAsItsModuleDeclares)
 	}
 	seed := plantForTools(t, s.w)
 	if text, failed := s.agent.script(t, "attn_record", "seed_note({seed: '"+seed+"', text: 'Recorded.'});\nseed_harvest({seed: '"+seed+"', reason: 'Done'});"); !failed || !strings.Contains(text, "line 2") || !strings.Contains(text, "attn_do") {

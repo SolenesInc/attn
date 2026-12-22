@@ -105,8 +105,18 @@ func (d *Daemon) runAgentScript(ctx context.Context, call *agentCall, tool scrip
 	return result
 }
 
+const moduleRunCommand = "module run"
+
+func (run *scriptRun) homeRunsOnlyReads(tool agentTool) bool {
+	return tool.def.Command == moduleRunCommand && run.tool.most != catalog.EffectAct
+}
+
 func (run *scriptRun) command(name string, args json.RawMessage) script.Answer {
 	tool := run.d.agentToolSet.tools[name]
+	caller := run.call.caller
+	if run.homeRunsOnlyReads(tool) {
+		tool.def.Effect, caller.OnlyReads = catalog.EffectRead, true
+	}
 	if refusal := run.atLimit(tool.changes()); refusal != nil {
 		run.d.logAgentRefusal(run.call, name, refusal)
 		return refusedAnswer(name, refusal)
@@ -116,7 +126,7 @@ func (run *scriptRun) command(name string, args json.RawMessage) script.Answer {
 	var result any
 	var shownOnce bool
 	if refusal == nil {
-		result, shownOnce, refusal = run.runInTime(tool, args)
+		result, shownOnce, refusal = run.runInTime(caller, tool, args)
 		if refusal != nil && tool.changes() && mayHaveTakenEffect(refusal) {
 			run.record(ledgerCall(name, args) + " -> " + refusal.Code + ": it may have taken effect")
 		}
@@ -169,8 +179,13 @@ func (run *scriptRun) search(raw json.RawMessage) script.Answer {
 	result := agentSearchIndex().Search(opts)
 	if run.tool.most != catalog.EffectAct {
 		for i := range result.Items {
-			if result.Items[i].Effect == catalog.EffectAct {
-				result.Items[i].Note = "acts; call this command in attn_do"
+			item := &result.Items[i]
+			if item.Effect != catalog.EffectAct {
+				continue
+			}
+			item.Note = "acts; call this command in attn_do"
+			if run.homeRunsOnlyReads(run.d.agentToolSet.tools[item.Name]) {
+				item.Note = "the module's command decides: one that reads runs here, any other in attn_do"
 			}
 		}
 	}
@@ -247,7 +262,7 @@ func (run *scriptRun) refuses(tool agentTool, args json.RawMessage) *command.Ref
 	return tool.withRules(checkArguments(tool.def.Name, args, tool.input))
 }
 
-func (run *scriptRun) runInTime(tool agentTool, args json.RawMessage) (any, bool, *command.Refusal) {
+func (run *scriptRun) runInTime(caller command.Caller, tool agentTool, args json.RawMessage) (any, bool, *command.Refusal) {
 	type outcome struct {
 		result    any
 		shownOnce bool
@@ -256,7 +271,7 @@ func (run *scriptRun) runInTime(tool agentTool, args json.RawMessage) (any, bool
 	answered := make(chan outcome)
 	var after func()
 	running := run.d.life.Go("agent command "+tool.def.Name, func() {
-		result, refusal := run.d.runAgentCommand(run.working, run.call.caller, tool.def.Command, args)
+		result, refusal := run.d.runAgentCommand(run.working, caller, tool.def.Command, args)
 		var shownOnce bool
 		if then, ok := result.(command.Then); ok {
 			result, after, shownOnce = then.Result, then.After, then.ShownOnce

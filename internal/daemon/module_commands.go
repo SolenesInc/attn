@@ -1,13 +1,16 @@
 package daemon
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
@@ -19,6 +22,7 @@ type runKey struct{ profile, runID string }
 // second caller with the same id waits for the first one's answer instead of running it again.
 type commandRun struct {
 	key     runKey
+	command modules.Command
 	process *programProcess
 	ending  bool
 	done    chan struct{}
@@ -30,6 +34,19 @@ type programCall struct {
 	Run     string         `json:"run"`
 	Command string         `json:"command"`
 	Args    map[string]any `json:"args"`
+	Tile    *programTile   `json:"tile,omitempty"`
+}
+
+type programTile struct {
+	ID      string          `json:"id"`
+	Subject json.RawMessage `json:"subject,omitempty"`
+}
+
+type moduleCall struct {
+	module, command, runID string
+	args                   map[string]any
+	tile                   *protocol.ModuleRunTile
+	unprompted             bool
 }
 
 const runEndedWithTheHome = "attn restarted while it ran"
@@ -41,11 +58,14 @@ func (d *Daemon) runModuleRun(ctx context.Context, c command.Caller, a command.M
 	}
 	args := map[string]any{}
 	if a.Args != "" {
-		if err := json.Unmarshal([]byte(a.Args), &args); err != nil || args == nil {
+		value, err := modules.DecodeValue([]byte(a.Args))
+		given, isObject := value.(map[string]any)
+		if err != nil || !isObject {
 			return nil, command.Refuse(modules.CodeBadValue, "the arguments are not one JSON object: %s", a.Args)
 		}
+		args = given
 	}
-	return d.runModuleCommand(ctx, c, profile, a.Module, a.Command, args, a.Run)
+	return d.runModuleCommand(ctx, c, profile, moduleCall{module: a.Module, command: a.Command, runID: a.Run, args: args})
 }
 
 func (d *Daemon) handleRunModuleCommand(client *wsClient, msg *protocol.RunModuleCommandMessage) {
@@ -54,7 +74,10 @@ func (d *Daemon) handleRunModuleCommand(client *wsClient, msg *protocol.RunModul
 	profile, err := d.modulesProfile(person)
 	var result protocol.ModuleCommandRunResult
 	if err == nil {
-		result, err = d.runModuleCommand(d.life.Context(), person, profile, msg.Module, msg.Command, msg.Args, msg.RunID)
+		result, err = d.runModuleCommand(d.life.Context(), person, profile, moduleCall{
+			module: msg.Module, command: msg.Command, runID: msg.RunID, args: msg.Args,
+			tile: msg.Tile, unprompted: protocol.Deref(msg.Unprompted),
+		})
 	}
 	event.Success = err == nil
 	if err != nil {
@@ -65,10 +88,11 @@ func (d *Daemon) handleRunModuleCommand(client *wsClient, msg *protocol.RunModul
 	d.sendToClient(client, event)
 }
 
-// runModuleCommand records a run's start, hands the call to the program that runs the command,
-// and waits for the program's answer. A run id the home has run before is not run again: the
-// caller gets the outcome recorded for it.
-func (d *Daemon) runModuleCommand(ctx context.Context, c command.Caller, profile, module, name string, args map[string]any, runID string) (protocol.ModuleCommandRunResult, error) {
+// runModuleCommand hands a call to the program that runs the command and waits for the program's
+// answer. It records the run of a command that does more than read, and does not run a recorded run
+// id again: the caller gets the outcome and result recorded for it.
+func (d *Daemon) runModuleCommand(ctx context.Context, c command.Caller, profile string, call moduleCall) (protocol.ModuleCommandRunResult, error) {
+	module, name, args, runID := call.module, call.command, call.args, call.runID
 	if err := d.requireActiveHomeModule(); err != nil {
 		return protocol.ModuleCommandRunResult{}, err
 	}
@@ -84,6 +108,12 @@ func (d *Daemon) runModuleCommand(ctx context.Context, c command.Caller, profile
 	if !slices.Contains(declared.Allow, caller) {
 		return protocol.ModuleCommandRunResult{}, command.Refuse(modules.CodeNotAllowed, "command %s of %s is run by %s, not by the %s", name, module, joinCallers(declared.Allow), caller)
 	}
+	if c.OnlyReads && declared.Effect != modules.EffectRead {
+		return protocol.ModuleCommandRunResult{}, &command.Refusal{Code: codeActs, Message: fmt.Sprintf("attn_record runs only a module's read commands, and command %s of %s has effect %s", name, module, declared.Effect), Fix: "Call it in a script for attn_do."}
+	}
+	if call.unprompted && declared.Effect != modules.EffectRead {
+		return protocol.ModuleCommandRunResult{}, command.Refuse(modules.CodeNotAllowed, "command %s of %s has effect %s, and a screen runs it only from the person's press or key", name, module, declared.Effect)
+	}
 	if runID == "" {
 		runID = uuid.NewString()
 	}
@@ -98,7 +128,7 @@ func (d *Daemon) runModuleCommand(ctx context.Context, c command.Caller, profile
 		ps.mu.Unlock()
 		return awaitCommandRun(ctx, run)
 	}
-	run := &commandRun{key: key, done: make(chan struct{}), result: protocol.ModuleCommandRunResult{Module: module, Command: name, RunID: runID}}
+	run := &commandRun{key: key, command: declared, done: make(chan struct{}), result: protocol.ModuleCommandRunResult{Module: module, Command: name, RunID: runID}}
 	ps.runs[key] = run
 	ps.mu.Unlock()
 
@@ -113,24 +143,41 @@ func (d *Daemon) runModuleCommand(ctx context.Context, c command.Caller, profile
 	}
 	if found {
 		run.result.Outcome, run.result.Reason = recorded.Outcome, optionalReason(recorded.Reason)
+		if recorded.Result != nil {
+			run.result.Result = recorded.Result
+		}
 		if recorded.Outcome == "" {
 			run.result.Outcome, run.result.Reason = protocol.ModuleCommandOutcomeUnknown, protocol.Ptr(runEndedWithTheHome)
 		}
 		d.settleCommandRun(run, nil)
 		return awaitCommandRun(ctx, run)
 	}
+	if declared.Args != nil {
+		declared.Args.WithLuauEmptyLists(args)
+		if err := declared.Args.Check("args", args); err != nil {
+			d.settleCommandRun(run, refusedModule(err))
+			return awaitCommandRun(ctx, run)
+		}
+	}
 	program := programKey{profile, module, declared.Program}
 	decl, _ := source.Manifest.ProgramNamed(declared.Program)
-	if !d.takesCalls(program, decl) {
+	started, takesCalls := d.takesCalls(program, decl)
+	if !takesCalls {
 		d.settleCommandRun(run, command.Refuse(modules.CodeNotRunning, "program %s of %s, which runs command %s, is not running", declared.Program, module, name))
 		return awaitCommandRun(ctx, run)
 	}
-	if err := d.store.StartModuleCommandRun(store.ModuleCommandRun{
-		ProfileID: profile, RunID: runID, Module: module, Command: name, Program: declared.Program,
-		Caller: string(caller), StartedAt: d.clock.Now(),
-	}); err != nil {
-		d.settleCommandRun(run, err)
+	if !started.Manifest.Labels(declared.Program).Cover(declared) {
+		d.settleCommandRun(run, command.Refuse(modules.CodeNotRunning, "command %s of %s changed its effect or allow since the person started program %s, which runs it", name, module, declared.Program))
 		return awaitCommandRun(ctx, run)
+	}
+	if run.recorded() {
+		if err := d.store.StartModuleCommandRun(store.ModuleCommandRun{
+			ProfileID: profile, RunID: runID, Module: module, Command: name, Program: declared.Program,
+			Caller: string(caller), StartedAt: d.clock.Now(),
+		}); err != nil {
+			d.settleCommandRun(run, err)
+			return awaitCommandRun(ctx, run)
+		}
 	}
 	unhanded := errCallProgramStopped
 	if decl.When == modules.WhenOnCall {
@@ -143,33 +190,49 @@ func (d *Daemon) runModuleCommand(ctx context.Context, c command.Caller, profile
 		ps.mu.Unlock()
 	}
 	if unhanded != nil && d.claimCommandEnd(run) {
-		d.endCommandRun(run, protocol.ModuleCommandOutcomeRefused, unhanded.Error())
+		d.endCommandRun(run, protocol.ModuleCommandOutcomeRefused, unhanded.Error(), nil)
 		return awaitCommandRun(ctx, run)
 	}
-	if err := run.process.say(programCall{Run: runID, Command: name, Args: args}); err != nil && d.claimCommandEnd(run) {
-		d.endCommandRun(run, protocol.ModuleCommandOutcomeUnknown, fmt.Sprintf("attn could not hand the call to the program: %v", err))
+	if err := run.process.say(programCall{Run: runID, Command: name, Args: args, Tile: d.runTile(profile, module, call.tile)}); err != nil && d.claimCommandEnd(run) {
+		d.endCommandRun(run, protocol.ModuleCommandOutcomeUnknown, fmt.Sprintf("attn could not hand the call to the program: %v", err), nil)
 	}
 	return awaitCommandRun(ctx, run)
 }
 
-func (d *Daemon) takesCalls(key programKey, program modules.Program) bool {
-	if program.When != modules.WhenOnCall {
-		return d.runningProgram(key) != nil
+func (run *commandRun) recorded() bool { return run.command.Effect != modules.EffectRead }
+
+func (d *Daemon) runTile(profile, module string, from *protocol.ModuleRunTile) *programTile {
+	if from == nil {
+		return nil
 	}
-	ps := d.modulePrograms()
-	ps.mu.Lock()
-	defer ps.mu.Unlock()
-	return ps.onCall[key] != nil
+	desktop, err := d.profileStore(profile).GetDesktop(from.DesktopID)
+	if err != nil {
+		return nil
+	}
+	leaf, ok := tileLeafByID(desktop.Tree, from.TileID)
+	var shown moduleTile
+	if !ok || leaf.TileKind != string(layouttree.TileKindModule) || json.Unmarshal([]byte(leaf.TileParams), &shown) != nil || shown.Module != module {
+		return nil
+	}
+	return &programTile{ID: leaf.TileID, Subject: shown.Subject}
 }
 
-func (d *Daemon) runningProgram(key programKey) *programProcess {
+func (d *Daemon) takesCalls(key programKey, program modules.Program) (started modules.Source, takes bool) {
 	ps := d.modulePrograms()
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
-	if p := ps.processes[key]; p != nil && !p.stopped.Load() {
-		return p
+	if program.When == modules.WhenOnCall {
+		o := ps.onCall[key]
+		if o == nil {
+			return modules.Source{}, false
+		}
+		return o.source, true
 	}
-	return nil
+	p := ps.processes[key]
+	if p == nil || p.stopped.Load() {
+		return modules.Source{}, false
+	}
+	return p.source, true
 }
 
 func awaitCommandRun(ctx context.Context, run *commandRun) (protocol.ModuleCommandRunResult, error) {
@@ -194,11 +257,16 @@ func (d *Daemon) claimCommandEnd(run *commandRun) bool {
 }
 
 // endCommandRun records how a claimed run ended and answers everyone waiting on it.
-func (d *Daemon) endCommandRun(run *commandRun, outcome protocol.ModuleCommandOutcome, reason string) {
-	if err := d.store.EndModuleCommandRun(run.key.profile, run.key.runID, outcome, reason, d.clock.Now()); err != nil {
-		d.logf("module %s command %s: recording the end of run %s: %v", run.result.Module, run.result.Command, run.key.runID, err)
+func (d *Daemon) endCommandRun(run *commandRun, outcome protocol.ModuleCommandOutcome, reason string, result json.RawMessage) {
+	if run.recorded() {
+		if err := d.store.EndModuleCommandRun(run.key.profile, run.key.runID, outcome, reason, result, d.clock.Now()); err != nil {
+			d.logf("module %s command %s: recording the end of run %s: %v", run.result.Module, run.result.Command, run.key.runID, err)
+		}
 	}
 	run.result.Outcome, run.result.Reason = outcome, optionalReason(reason)
+	if result != nil {
+		run.result.Result = result
+	}
 	d.settleCommandRun(run, nil)
 }
 
@@ -232,7 +300,7 @@ func (d *Daemon) endUnansweredRuns(p *programProcess) {
 			d.leaveRunToTheNextHome(run)
 			continue
 		}
-		d.endCommandRun(run, protocol.ModuleCommandOutcomeUnknown, "the program ended before it answered")
+		d.endCommandRun(run, protocol.ModuleCommandOutcomeUnknown, "the program ended before it answered", nil)
 	}
 }
 
@@ -252,7 +320,7 @@ func (p *programProcess) say(line any) error {
 	return err
 }
 
-func (d *Daemon) programAnswered(p *programProcess, runID, outcome, reason string) {
+func (d *Daemon) programAnswered(p *programProcess, runID, outcome, reason string, result json.RawMessage) {
 	ps := d.modulePrograms()
 	ps.mu.Lock()
 	run := ps.runs[runKey{p.key.profile, runID}]
@@ -267,7 +335,11 @@ func (d *Daemon) programAnswered(p *programProcess, runID, outcome, reason strin
 	}
 	ended := protocol.ModuleCommandOutcome(outcome)
 	switch ended {
-	case protocol.ModuleCommandOutcomeOk, protocol.ModuleCommandOutcomeRefused:
+	case protocol.ModuleCommandOutcomeOk:
+		if err := p.checkResult(run.command, result); err != nil {
+			ended, reason = protocol.ModuleCommandOutcomeUnknown, fmt.Sprintf("the program answered ok with a result that %s does not declare: %v", run.command.Name, err)
+		}
+	case protocol.ModuleCommandOutcomeRefused:
 	case protocol.ModuleCommandOutcomeUnknown:
 		if reason == "" {
 			reason = "the program could not tell whether it ran"
@@ -276,7 +348,31 @@ func (d *Daemon) programAnswered(p *programProcess, runID, outcome, reason strin
 		reason = fmt.Sprintf("the program answered with outcome %q, which is not ok, refused or unknown", outcome)
 		ended = protocol.ModuleCommandOutcomeUnknown
 	}
-	d.endCommandRun(run, ended, reason)
+	if ended != protocol.ModuleCommandOutcomeOk || run.command.Result == nil {
+		result = nil
+	}
+	d.endCommandRun(run, ended, reason, result)
+}
+
+// moduleProgramLineMax bounds a result, and so what is saved of a run.
+func (p *programProcess) checkResult(declared modules.Command, result json.RawMessage) error {
+	if declared.Result == nil {
+		if result != nil && !p.loggedUndeclared[declared.Name] {
+			p.loggedUndeclared[declared.Name] = true
+			p.complain("command %s answers with a result that module.toml does not declare, so attn drops it; declare its type as result under [command.%s]", declared.Name, declared.Name)
+		}
+		return nil
+	}
+	if result == nil {
+		return errors.New("the answer has no result")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(result))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return err
+	}
+	return declared.Result.Check("result", value)
 }
 
 func optionalReason(reason string) *string {

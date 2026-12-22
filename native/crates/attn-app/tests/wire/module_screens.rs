@@ -614,6 +614,7 @@ fn a_second_module_s_title_bar_button_runs_its_command_and_its_field_outlasts_a_
                 outcome: "unknown".into(),
                 reason: Some("the program ended before it answered".into()),
                 run_id: request["run_id"].as_str().unwrap_or_default().into(),
+                ..ModuleCommandRunResult::default()
             }),
             ..RunModuleCommandResultEvent::default()
         })

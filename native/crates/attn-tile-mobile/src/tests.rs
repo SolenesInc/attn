@@ -23,11 +23,36 @@ return {
 }
 "#;
 
+const OPENER: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local said, tried = "nothing", false
+local function open()
+	local got = attn.run("agent.open", { id = "a1" })
+	said = `{got.outcome} {got.reason or ""}`
+end
+return {
+	render = function()
+		if not tried then
+			tried = true
+			task.delay(0, open)
+		end
+		return ui.col({}, { ui.text(said, { key = "said" }), ui.button({ key = "open", label = "Open", onPress = open }) })
+	end,
+}
+"#;
+
+fn module(name: &str, source: &str) -> View {
+    let mut view = View::new(LayerHost::new(spec(), Phone::new(true), SIZE));
+    let entry = format!("{name}.luau");
+    let files = json!({ entry.as_str(): source }).to_string();
+    view.set_module(name, &entry, &files).unwrap();
+    view
+}
+
 /// The phone app opening the module's screen with what it `saved` of the module's data.
 fn opened(saved: &Value) -> View {
-    let mut view = View::new(LayerHost::new(spec(), Phone::new(true), SIZE));
-    let files = json!({ "counter.luau": COUNTER }).to_string();
-    view.set_module("counter", "counter.luau", &files).unwrap();
+    let mut view = module("counter", COUNTER);
     let names = json!({ "count": "machine", "open": "window" });
     view.set_kept(&json!({ "module": "counter", "names": names, "saved": saved }).to_string())
         .unwrap();
@@ -90,4 +115,18 @@ fn machine_data_a_screen_writes_outlasts_the_app_and_window_data_does_not() {
     view.shown(false);
     save(&mut view, &mut saved);
     assert!(says(&opened(&saved), "count - open -"), "after a removal");
+}
+
+#[test]
+fn a_screen_opens_an_agent_from_a_press_and_not_from_a_timer() {
+    let mut view = module("opener", OPENER);
+    let agent = json!({ "path": ["attn", "sessions", "a1"], "value": { "id": "a1" } });
+    view.feed(&json!({ "reset": true, "changes": [agent] }).to_string())
+        .unwrap();
+    view.shown(true);
+    frames(&mut view);
+    assert!(says(&view, "refused attn.run(\\\"agent.open\\\")"));
+    assert_eq!(view.take_asks(), None);
+    tap(&mut view, "open");
+    assert!(view.take_asks().is_some_and(|asked| asked.contains("a1")));
 }

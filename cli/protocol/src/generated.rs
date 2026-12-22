@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "4b87095b99ae";
+pub const PROTOCOL_VERSION: &str = "36aafe29838e";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -13866,10 +13866,14 @@ pub type ModuleCaller = String;
 pub struct ModuleCommand {
     #[serde(deserialize_with = "null_as_default")]
     pub allow: Vec<ModuleCaller>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub args: Option<BTreeMap<String, serde_json::Value>>,
     pub effect: ModuleEffect,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<serde_json::Value>,
 }
 pub type ModuleCommandOutcome = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -13879,6 +13883,8 @@ pub struct ModuleCommandRunResult {
     pub outcome: ModuleCommandOutcome,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<serde_json::Value>,
     pub run_id: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -14243,6 +14249,11 @@ impl ModuleRemovedEvent {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleResult {
     pub module: ModuleListing,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleRunTile {
+    pub desktop_id: String,
+    pub tile_id: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleScreen {
@@ -18277,6 +18288,8 @@ pub struct RunCommandMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub git_environment: Option<BTreeMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only_reads: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<SessionID>,
@@ -18291,6 +18304,7 @@ impl Default for RunCommandMessage {
             command: Default::default(),
             directory: Default::default(),
             git_environment: Default::default(),
+            only_reads: Default::default(),
             profile_id: Default::default(),
             session_id: Default::default(),
         }
@@ -18314,6 +18328,10 @@ pub struct RunModuleCommandMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     pub run_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tile: Option<ModuleRunTile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unprompted: Option<bool>,
 }
 
 impl Default for RunModuleCommandMessage {
@@ -18326,6 +18344,8 @@ impl Default for RunModuleCommandMessage {
             profile_id: Default::default(),
             request_id: Default::default(),
             run_id: Default::default(),
+            tile: Default::default(),
+            unprompted: Default::default(),
         }
     }
 }

@@ -1550,11 +1550,11 @@ func (p ProfileStore) ModuleCommandRun(runID string) (ModuleCommandRun, bool, er
 	return p.store.ModuleCommandRun(p.profileID, runID)
 }
 
-func (p ProfileStore) EndModuleCommandRun(runID string, outcome protocol.ModuleCommandOutcome, reason string, at time.Time) error {
+func (p ProfileStore) EndModuleCommandRun(runID string, outcome protocol.ModuleCommandOutcome, reason string, result json.RawMessage, at time.Time) error {
 	if !p.valid() {
 		return ErrProfileRequired
 	}
-	return p.store.EndModuleCommandRun(p.profileID, runID, outcome, reason, at)
+	return p.store.EndModuleCommandRun(p.profileID, runID, outcome, reason, result, at)
 }
 
 func (p ProfileStore) SavedCheckouts(mainRepo string) ([]SavedCheckout, error) {

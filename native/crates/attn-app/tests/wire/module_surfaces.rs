@@ -79,6 +79,7 @@ fn a_surface_screen_draws_its_modules_data_and_a_press_runs_the_modules_own_comm
                 outcome: "refused".into(),
                 reason: Some("the board is full".into()),
                 run_id: request["run_id"].as_str().unwrap_or_default().into(),
+                ..ModuleCommandRunResult::default()
             }),
             ..RunModuleCommandResultEvent::default()
         })

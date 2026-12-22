@@ -13,7 +13,7 @@ command's own behavior belongs to its feature's file, such as
 
 - `tools-claude`: Claude Code receives the five attn tools over HTTP MCP, auto-allowing `attn_record`, `skill`, `ask`, and `tell` while leaving `attn_do` to normal approval, scoped to the terminal's active session.
 - `tools-pictures`: `view_shot` returns captured screenshots as image content on Claude Code and as file paths on Codex and plugin harnesses.
-- `tools-script`: `attn_do` runs any attn script command, while `attn_record` runs only reads and records and refuses action commands, returning output plus a `changed:` summary.
+- `tools-script`: `attn_do` runs any attn script command, while `attn_record` runs only reads and records and refuses action commands (`module_run` runs there when the module's command has `effect = "read"`), returning output plus a `changed:` summary.
 - `tools-help`: `skill()` lists attn capabilities and `skill({command})` prints a command's or family's signature and rules, guiding agents away from retired per-command tool names.
 - `tools-codex`: shared Codex conversations get attn's MCP tools automatically, auto-approving `attn_record`, `skill`, `ask`, and `tell` while routing `attn_do` through Codex approval and tracking conversation switches.
 - `tools-plugin-driver`: a plugin adapter that declares `agent_tools` receives attn's MCP endpoint on spawn and resume ([harnesses.md](harnesses.md) `plugin-driver`).

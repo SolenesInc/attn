@@ -200,7 +200,8 @@ func TestAHistoryOfNumberedFoldersBecomesTheRunningVersionAndKeepsItsStartedProg
 		t.Fatal(err)
 	}
 	before := Source{Name: "feed", Version: 3, Manifest: manifest, Files: Files{"module.toml": []byte(feedToml), "sync": []byte(files["sync"])}}
-	if err := s.SetStart(inProfile, "feed", "sync", before.ProgramHash(manifest.Programs[0])); err != nil {
+	start := before.StartOf(manifest.Programs[0])
+	if err := s.SetStart(inProfile, "feed", "sync", &start); err != nil {
 		t.Fatal(err)
 	}
 
@@ -218,8 +219,8 @@ func TestAHistoryOfNumberedFoldersBecomesTheRunningVersionAndKeepsItsStartedProg
 	}
 	expectFiles(t, "for a program", dir, map[string]string{"module.toml": feedToml, "sync *": files["sync"]})
 	started, err := s.Starts(inProfile, "feed")
-	if err != nil || started["sync"] != source.ProgramHash(source.Manifest.Programs[0]) {
-		t.Fatalf("the started program is recorded as %q (%v), want the files that run now", started, err)
+	if err != nil || !source.Keeps(source.Manifest.Programs[0], started["sync"]) {
+		t.Fatalf("the started program is recorded as %+v (%v), want the files that run now", started, err)
 	}
 	for _, gone := range []string{"feed/1", "feed/2", "feed/3", ".next-feed"} {
 		if _, err := os.Stat(filepath.Join(versions, gone)); !errors.Is(err, fs.ErrNotExist) {

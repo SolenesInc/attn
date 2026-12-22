@@ -122,6 +122,9 @@ impl Pastes {
     /// `called` back when the screen that ran it has no pasted picture on its way to the home.
     /// While one is, it waits; when one did not arrive, it is refused with the reason, once.
     pub(super) fn hold(&mut self, called: Called<TileKey>) -> Option<Called<TileKey>> {
+        if called.unprompted {
+            return Some(called);
+        }
         let Some(sending) = self.screens.get_mut(&called.tile) else {
             return Some(called);
         };

@@ -8,10 +8,10 @@ use crate::command::{self, Command, Family, Parsed};
 use std::fmt::Write as _;
 
 use attn_protocol::{
-    ModuleApplyResult, ModuleCommandRunResult, ModuleDataChangeResult, ModuleDataResult,
-    ModuleFilesResult, ModuleListResult, ModuleListing, ModuleProblem, ModuleProgramListing,
-    ModuleProgramsResult, ModuleRemoveResult, ModuleResult, ModuleShowResult, ModuleUndoResult,
-    ModuleVersion,
+    ModuleApplyResult, ModuleCommand, ModuleCommandRunResult, ModuleDataChangeResult,
+    ModuleDataResult, ModuleFilesResult, ModuleListResult, ModuleListing, ModuleProblem,
+    ModuleProgramListing, ModuleProgramsResult, ModuleRemoveResult, ModuleResult, ModuleShowResult,
+    ModuleUndoResult, ModuleVersion,
 };
 
 struct Module;
@@ -103,8 +103,14 @@ impl Family for Module {
                     "refused" => format!("refused: {reason}"),
                     _ => format!("unknown: {reason}; it may or may not have happened"),
                 };
+                let result = ran.result.as_ref().map_or_default(|result| {
+                    format!(
+                        "{}\n",
+                        serde_json::to_string_pretty(result).unwrap_or_default()
+                    )
+                });
                 format!(
-                    "{} of {}: {outcome}\nrun: {}\n",
+                    "{} of {}: {outcome}\nrun: {}\n{result}",
                     ran.command, ran.module, ran.run_id
                 )
             }
@@ -346,16 +352,7 @@ fn shown_module(shown: &ModuleShowResult) -> String {
     if !shown.commands.is_empty() {
         out.push_str("\ncommands:\n");
         for command in &shown.commands {
-            let allow = command.allow.join(", ");
-            let program = command
-                .program
-                .as_ref()
-                .map_or_default(|program| format!(", by program {program}"));
-            let _ = writeln!(
-                out,
-                "  {}: {}, allow {allow}{program}",
-                command.name, command.effect
-            );
+            out.push_str(&shown_command(command));
         }
     }
     if !module.versions.is_empty() {
@@ -379,6 +376,26 @@ fn shown_module(shown: &ModuleShowResult) -> String {
                 maker(version)
             );
         }
+    }
+    out
+}
+
+fn shown_command(command: &ModuleCommand) -> String {
+    let allow = command.allow.join(", ");
+    let program = command
+        .program
+        .as_ref()
+        .map_or_default(|program| format!(", by program {program}"));
+    let mut out = format!(
+        "  {}: {}, allow {allow}{program}\n",
+        command.name, command.effect
+    );
+    if let Some(args) = &command.args {
+        let args = serde_json::to_string(args).unwrap_or_default();
+        let _ = writeln!(out, "    args: {args}");
+    }
+    if let Some(result) = &command.result {
+        let _ = writeln!(out, "    result: {result}");
     }
     out
 }

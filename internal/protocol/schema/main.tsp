@@ -5146,6 +5146,8 @@ model ModuleCommand {
   effect: ModuleEffect;
   allow: ModuleCaller[];
   program?: string; // The program that carries it out
+  args?: Record<unknown>; // The type of each argument, as module.toml declares it: a name ending in ? is optional. Absent when it declares none
+  result?: unknown; // The type of the result, as module.toml declares it; absent when it declares none
 }
 
 // The version of a module that runs for a profile.
@@ -5252,10 +5254,18 @@ model ModuleCommandRunResult {
   run_id: string;
   outcome: ModuleCommandOutcome;
   reason?: string;
+  result?: unknown; // What the program answered, of the type the command declares; only with outcome ok
 }
 
-// An app runs a module's command for the person. A run id names one run: the home runs it once, and a
-// repeated id answers with the outcome recorded for it.
+// The desktop tile a run came from.
+model ModuleRunTile {
+  desktop_id: string;
+  tile_id: string;
+}
+
+// An app runs a module's command for the person. A run id names one run: the home runs a record or act command once,
+// and a repeated id answers with the outcome and result recorded for it. A read command is not recorded, so a repeated
+// id reads again.
 @extension("x-on", #{ home: true })
 model RunModuleCommandMessage {
   cmd: "run_module_command";
@@ -5264,6 +5274,8 @@ model RunModuleCommandMessage {
   command: string;
   args?: Record<unknown>;
   run_id: string;
+  tile?: ModuleRunTile; // Absent when the screen is not in a tile
+  unprompted?: boolean; // The screen ran it with no press or key of the person, so the home runs it only if it reads
   request_id?: string;
 }
 
@@ -10026,6 +10038,7 @@ model RunCommandMessage {
   // its objects or its refs, such as GIT_DIR and GIT_WORK_TREE.
   @extension("goJSONSchema", #{ type: "map[string]string", nillable: true })
   git_environment?: Record<string>;
+  only_reads?: boolean; // An agent's attn_record script runs it, so module run refuses a command that does more than read
 }
 
 // CommandRefusal is why a command did not run. code is a refusal class

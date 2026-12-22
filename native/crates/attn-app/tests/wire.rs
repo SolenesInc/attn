@@ -113,6 +113,7 @@ mod wire {
     mod module_problems;
     mod module_programs;
     mod module_pull_requests;
+    mod module_reads;
     mod module_screens;
     mod module_sessions_home;
     mod module_shots;

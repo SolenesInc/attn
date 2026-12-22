@@ -12,6 +12,11 @@ pub(crate) const START: Duration = Duration::from_millis(150);
 /// the tiles that take turns. 20 tiles of 4,000 moving circles cause 12.9 ms uncharged and 8.1 ms
 /// charged, at 22 turns a second each. Board while dragging causes 1.4 ms (8.8 ms in the prototype).
 pub(crate) const TILE_SLICE_MS: f64 = 8.0;
+/// The least time between two turns that answers earn a screen in debt. A table that pages 150,000
+/// rows drew no blank row at 0, 100 or 300 ms, and blanks of up to 5 s with no such turn
+/// (module-rows-branch.md, s-berm8f). At 0, a costly screen that asks again on every answer
+/// earned a turn on every frame, 120 in 2 s.
+pub(crate) const ANSWER_EVERY_S: f64 = 0.1;
 /// The drawing thread's time a turn spends placing a screen's waiting items, the rest of the
 /// slice left to the rows it moves and a collector step: 40 rows in view cost 0.7 ms and the worst
 /// collector step after first load 2.9 ms on an M5 (the timing child's report, s-4bszvg).
@@ -75,6 +80,7 @@ pub(crate) struct Account {
     pub(crate) last_cost_ms: f64,
     pub(crate) strikes: Vec<f64>,
     pub(crate) turn: bool,
+    pub(crate) answered_at: Option<f64>,
     pub(crate) turns: u64,
     pub(crate) skipped: u64,
     pub(crate) worst_entry_ms: f64,
@@ -98,6 +104,10 @@ impl Account {
 
     pub(crate) fn in_debt(&self) -> bool {
         self.balance_ms < 0.0
+    }
+
+    pub(crate) fn answer_due(&self, now: f64) -> bool {
+        self.answered_at.is_none_or(|at| now - at >= ANSWER_EVERY_S)
     }
 
     pub(crate) fn strike(&mut self, now: f64) -> bool {

@@ -6,7 +6,7 @@ A module program is a home-machine process declared under `[program.<name>]` tha
 
 - Programs start only when the user starts them from outside an agent session (agents cannot start them). Check status and stderr log paths with `attn module programs`.
 - Each program runs in a fresh copy of the running version's files. Store durable state (caches, sessions, pictures for `ui.image`) in the folder named by `ATTN_MODULE_FILES`; a user-run setup script can locate that folder with `attn module files <module>`.
-- A version that changes only Luau files, data, or commands leaves running programs running, unless a program's `run` line or another non-Luau file mentions `luau` (in which case every `.luau` and `.luaurc` file counts). Changing `[program.<name>]` or any other file stops the program in state `changed` until the user starts it again.
+- A version that changes only Luau files or data leaves running programs running, unless a program's `run` line or another non-Luau file mentions `luau` (in which case every `.luau` and `.luaurc` file counts). Changing `[program.<name>]` or any other file stops the program in state `changed` until the user starts it again. So does a change that lets one of its commands do more unasked: another `effect`, a caller added to `allow`, or a new command that is not an `act` for `person` alone.
 - `when`: `"always"` restarts on crash (stopping in `crashed` if it crashes repeatedly). `when`: `"on-call"` spawns only while a command run is open and closes stdin when idle (never running two instances at once). `every`: `"1m"` runs periodically and cannot handle `[command]` entries.
 - `every` with `when = "shown"` starts a run only while the module is shown: an app has one of its screens on screen in a tile or in the sidebar. A title-bar screen does not count, nor does a phone. A run whose time comes while the module is not shown starts as soon as it is shown, and a run already going finishes.
 - On stop, attn closes stdin and terminates the process 3 seconds later; stdout lines written before exit still apply.
@@ -21,8 +21,21 @@ Write one JSON object per line to stdout (a line over 16 MiB terminates the prog
 - `{"remove": ["inbox", "chats", "111"]}` — removes the value at that path.
 - `{"changes": [{"put": [...], "value": ...}, {"remove": [...]}]}` — applies a batch atomically as one save and one screen update (on error, none applies and stderr logs why).
 - `{"get": ["inbox", "chats"]}` — reads a path (including `saved = true` data across restarts). attn replies on stdin in order, seeing earlier lines: `{"got": [...], "value": ...}`, `{"got": [...]}` when absent, or `{"got": [...], "reason": "..."}` on refusal.
-- `{"run": "<run id>", "outcome": "ok" | "refused" | "unknown", "reason"?: "..."}` — answers a command run (`reason` on `refused` or `unknown`).
+- `{"run": "<run id>", "outcome": "ok" | "refused" | "unknown", "result"?: ..., "reason"?: "..."}` — answers a command run (`result` on `ok`, of the type the command declares; `reason` on `refused` or `unknown`).
 
-For each command run, attn writes `{"run": "<run id>", "command": "<name>", "args": {...}}` to stdin. Answer each run once (in any order); unanswered runs end `unknown` if the program exits. attn never hands the same `run id` twice, so you can pass it as an idempotency key to external services.
+For each command run, attn writes `{"run": "<run id>", "command": "<name>", "args": {...}, "tile"?: {"id": "...", "subject"?: ...}}` to stdin; `tile` is the module's tile whose screen ran it. Answer each run once (in any order); unanswered runs end `unknown` if the program exits. attn saves each `record` or `act` run with its result and never hands its `run id` out twice, so you can pass it as an idempotency key to external services. A `read` run is not saved, and the same id reads again.
 
 Agents and users can also read and write the same data directly with `attn module data get`, `attn module data put`, and `attn module data remove` (taking a JSON array of path parts, where `allow` permits the caller) and run commands with `attn module run`.
+
+## Command arguments and results
+
+In `[command.<name>]`, `args` is a table of names to types, and `result` a type. A type is `"string"`, `"integer"`, `"number"`, `"boolean"`, a list such as `["string"]`, or a table; a name ending in `?` may be left out:
+
+```toml
+args   = { text = "string", "limit?" = "integer" }
+result = [{ id = "string", title = "string" }]
+```
+
+- attn refuses arguments that do not match, naming the field, before the program sees them. Without `args`, a command takes any object.
+- An `ok` answer whose `result` does not match ends the run `unknown`, and the caller gets the field's name but no result. A `result` the command does not declare is dropped.
+- A `read` must change nothing: screens run it without a press, as while the user scrolls, and agents run it without asking the user for permission.

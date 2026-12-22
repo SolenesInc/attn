@@ -118,6 +118,7 @@ impl Phone {
             command,
             args,
             write,
+            unprompted,
             outcome,
             ..
         } = called;
@@ -130,6 +131,9 @@ impl Phone {
             return outcome.refused(format!(
                 "{name}: on the phone a screen writes only data with in = \"window\" or \"machine\"; the home's data is written on the desktop"
             ));
+        }
+        if unprompted && command == OPEN_AGENT {
+            return outcome.needs_press(&command);
         }
         let id = match &args {
             Data::Map(fields) => fields.get("id").and_then(Data::as_str).map(str::to_owned),

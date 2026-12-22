@@ -196,7 +196,7 @@ fn a_command_runs_from_the_persons_key_and_the_screen_shows_its_outcome() {
 }
 
 #[test]
-fn a_command_run_outside_a_press_is_refused_with_the_modules_line() {
+fn a_command_run_while_a_screen_draws_is_refused_with_the_modules_line() {
     let source = ITEMS.replace(
         "\treturn ui.col({ grow = 1 }, {",
         "\ttask.spawn(function() attn.run(\"session show\", { id = \"id-ash\" }) end)\n\t\treturn ui.col({ grow = 1 }, {",
@@ -208,7 +208,7 @@ fn a_command_run_outside_a_press_is_refused_with_the_modules_line() {
         matches!(
             reports.as_slice(),
             [Report { problem: Some(problem), line: Some(_), .. }]
-                if problem.contains("from the person's own press or key")
+                if problem.contains("not while it draws or orders a list")
         ),
         "{reports:?}"
     );
@@ -668,7 +668,7 @@ fn a_command_run_while_a_row_is_built_is_refused_with_the_modules_line() {
         matches!(
             reports.as_slice(),
             [Report { problem: Some(problem), line: Some(_), .. }]
-                if problem.contains("from the person's own press or key")
+                if problem.contains("not while it draws or orders a list")
         ),
         "{reports:?}"
     );
@@ -1820,8 +1820,7 @@ fn a_handler_writes_its_modules_data_after_its_command_each_write_once_the_one_b
 }
 
 #[test]
-fn a_second_command_and_a_command_after_a_write_are_errors_that_say_a_command_comes_before_the_handler_waits()
- {
+fn a_handlers_press_is_for_its_first_command_and_one_after_it_runs_unprompted() {
     let mut window = Window::screen("writes", WRITES);
     window.frames(2);
     for (button, is_write) in [("twice", false), ("after", true)] {
@@ -1831,19 +1830,14 @@ fn a_second_command_and_a_command_after_a_write_are_errors_that_say_a_command_co
         if !is_write {
             assert_eq!(call.command, "reply");
         }
+        assert!(!call.unprompted, "{button}'s first call is the press's");
         call.outcome.ok();
         window.frames(2);
-        assert!(
-            window.world().called.is_empty(),
-            "{button} ran a second command"
-        );
-        let problems = problems(&mut window);
-        assert!(
-            matches!(problems.as_slice(), [problem]
-                if problem.contains("from the person's own press or key")
-                    && problem.contains("before the handler waits")),
-            "{button}: {problems:?}"
-        );
+        let after = the_one_call(&mut window);
+        assert!(after.unprompted, "{button}'s second call: {after:?}");
+        after.outcome.refused("no press");
+        window.frames(2);
+        assert_eq!(problems(&mut window), Vec::<String>::new());
     }
 }
 
@@ -1892,8 +1886,15 @@ return {
 }
 "#;
 
+fn from(call: &attn_tile::Called) -> &str {
+    let Data::Map(args) = &call.args else {
+        panic!("{:?} has no args", call.args)
+    };
+    args["from"].as_str().expect("from is text")
+}
+
 #[test]
-fn a_hover_runs_no_command_and_a_press_still_runs_its_own() {
+fn a_hover_runs_its_command_unprompted_and_leaves_the_press_its_own() {
     let mut window = Window::screen("hovers", HOVERS);
     window.frames(2);
     let (x, y) = window
@@ -1902,28 +1903,12 @@ fn a_hover_runs_no_command_and_a_press_still_runs_its_own() {
         .expect("the pill is drawn");
     window.rt.pointer_move(x, y);
     window.frames(2);
-    assert!(
-        window.world().called.is_empty(),
-        "a hover ran {:?}",
-        window
-            .world()
-            .called
-            .iter()
-            .map(|c| c.args.clone())
-            .collect::<Vec<_>>()
-    );
-    let problems = problems(&mut window);
-    assert!(
-        matches!(problems.as_slice(), [problem] if problem.contains("from the person's own press or key")),
-        "{problems:?}"
-    );
+    let hovered = the_one_call(&mut window);
+    assert_eq!((from(&hovered), hovered.unprompted), ("hover", true));
 
     press(&mut window, "hovers", "send");
-    let call = the_one_call(&mut window);
-    assert_eq!(
-        call.args,
-        Data::Map([("from".to_owned(), Data::from("press"))].into())
-    );
+    let pressed = the_one_call(&mut window);
+    assert_eq!((from(&pressed), pressed.unprompted), ("press", false));
 }
 
 const DRAGS: &str = r#"
@@ -1943,7 +1928,7 @@ return {
 "#;
 
 #[test]
-fn a_drags_move_runs_no_command_and_its_drop_runs_its_own() {
+fn a_drags_moves_run_their_command_unprompted_and_its_drop_runs_its_own() {
     let mut window = Window::screen("drags", DRAGS);
     window.frames(2);
     let (x, y) = window
@@ -1959,39 +1944,27 @@ fn a_drags_move_runs_no_command_and_its_drop_runs_its_own() {
     window.frames(1);
     window.rt.pointer_up(x + 60.0, y + 20.0);
     window.frames(2);
-    let call = the_one_call(&mut window);
-    assert_eq!(
-        call.args,
-        Data::Map([("from".to_owned(), Data::from("up"))].into()),
-        "only the drop runs its command"
-    );
-    let problems = problems(&mut window);
+    let called = std::mem::take(&mut window.world_mut().called);
+    let (drop, moves) = called.split_last().expect("the drag ran its commands");
+    assert_eq!((from(drop), drop.unprompted), ("up", false));
     assert!(
-        !problems.is_empty()
-            && problems
-                .iter()
-                .all(|p| p.contains("from the person's own press or key")),
-        "each move is refused: {problems:?}"
+        !moves.is_empty() && moves.iter().all(|c| from(c) == "move" && c.unprompted),
+        "{moves:?}"
     );
 }
 
 #[test]
-fn module_screen_every_frame_rebuilds_only_on_true_and_refuses_attn_run() {
+fn module_screen_every_frame_rebuilds_only_on_true() {
     const SOURCE: &str = r#"
 local ui = require("@rune/ui")
 local attn = require("@attn/attn")
 local renders = 0
 local frames = 0
 local wantRebuild = false
-local tryRun = false
 attn.everyFrame(true)
 return {
 	frame = function(_dt)
 		frames += 1
-		if tryRun then
-			tryRun = false
-			attn.run("reply", { from = "frame" })
-		end
 		if wantRebuild then
 			wantRebuild = false
 			return true
@@ -2006,7 +1979,6 @@ return {
 		return ui.col({ grow = 1 }, {
 			ui.text(`renders={renders} frames={frames}`, {}),
 			ui.button({ key = "rebuild", label = "Rebuild", onPress = function() wantRebuild = true end }),
-			ui.button({ key = "try-run", label = "Try run", onPress = function() tryRun = true end }),
 		})
 	end,
 }
@@ -2037,17 +2009,6 @@ return {
         said(&window),
         after_rebuild,
         "subsequent nil frames stay quiet"
-    );
-    press(&mut window, "loop", "try-run");
-    window.frames(2);
-    assert!(
-        window.world().called.is_empty(),
-        "frame must not run attn.run commands"
-    );
-    let failed = window.world_mut().scripts.reports();
-    assert!(
-        failed.iter().any(|r| r.problem.is_some()),
-        "attn.run in frame must be refused: {failed:?}"
     );
 }
 
@@ -2866,5 +2827,199 @@ fn quick_writes_to_the_machine_leave_the_last_value_saved_also_when_the_window_c
         left.last().and_then(count),
         Some(Data::Integer(25)),
         "what a closing window still saves"
+    );
+}
+
+const READS: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local said = {}
+local function read(from)
+	local got = attn.run("rows", { from = from })
+	said[#said + 1] = `{from} {got.outcome} {got.result and got.result.count or got.reason}`
+end
+task.spawn(read, "start")
+attn.everyFrame(true)
+local framed = false
+return {
+	frame = function()
+		if not framed then
+			framed = true
+			task.spawn(read, "frame")
+			task.delay(0.1, read, "timer")
+		end
+		return nil
+	end,
+	render = function()
+		return ui.text(table.concat(said, ", "), {})
+	end,
+}
+"#;
+
+#[test]
+fn a_screen_reads_with_no_press_as_it_starts_from_a_frame_and_from_a_timer_and_gets_the_result() {
+    let mut window = Window::screen("reads", READS);
+    let mut asked = Vec::new();
+    for _ in 0..12 {
+        window.frames(1);
+        for call in std::mem::take(&mut window.world_mut().called) {
+            asked.push((from(&call).to_owned(), call.unprompted));
+            let count = Data::Integer(asked.len() as i64);
+            call.outcome
+                .answered(Data::Map([("count".to_owned(), count)].into()));
+        }
+    }
+    window.frames(2);
+    assert_eq!(
+        asked,
+        ["start", "frame", "timer"].map(|from| (from.to_owned(), true))
+    );
+    assert!(
+        said(&window).contains("start ok 1, frame ok 2, timer ok 3"),
+        "{}",
+        said(&window)
+    );
+    assert_eq!(problems(&mut window), Vec::<String>::new());
+}
+
+const VIRTUAL_ROW_RUNS: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+return {
+	render = function()
+		return ui.virtualList({ key = "rows", count = 100, estimatedRowHeight = 24, grow = 1, minH = 0,
+			renderRow = function(i)
+				task.spawn(function() attn.run("rows", { first = i }) end)
+				return ui.text(tostring(i), {})
+			end })
+	end,
+}
+"#;
+
+#[test]
+fn a_command_run_while_a_virtual_list_builds_a_row_is_refused_with_the_modules_line() {
+    let mut window = Window::screen("rows", VIRTUAL_ROW_RUNS);
+    window.frames(3);
+    let problems = problems(&mut window);
+    assert!(
+        !problems.is_empty()
+            && problems
+                .iter()
+                .all(|p| p.contains("not while it draws or orders a list")),
+        "{problems:?}"
+    );
+    assert!(window.world().called.is_empty());
+}
+
+/// Asks again on every answer, and counts what a timer runs beside it. Every item placed runs its
+/// order function, so a window that changes one each frame keeps it past its budget. 60,000 steps
+/// take at most 2.4 ms of CPU by the receipt of `HEAVY` in `tiles.rs`, under the watchdog's cut, and
+/// dwarf the frame of the tile beside it, which so pays little of what each frame costs.
+const ASKS: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local attn = require("@attn/attn")
+local answers, ticks = 0, 0
+local items = store.of("t").list("items", { order = function(it)
+	local x = 0
+	for i = 1, 60000 do x += i % 7 end
+	return { "all", it.id }
+end })
+task.spawn(function()
+	while true do
+		answers += attn.run("rows", {}).result
+	end
+end)
+task.spawn(function()
+	while task.wait(0.02) do
+		ticks += 1
+	end
+end)
+return {
+	render = function()
+		return ui.text(`answers {answers} ticks {ticks}`, {})
+	end,
+}
+"#;
+
+const MOVES: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+attn.everyFrame(true)
+return {
+	frame = function() return nil end,
+	render = function() return ui.text("moves", {}) end,
+}
+"#;
+
+/// Close to the most one entry may take, which each frame of a tile past its budget then costs.
+const COSTLY_MS: f64 = 8.0;
+const LIGHT_MS: f64 = 1.0;
+
+fn answer_all(window: &mut Window) {
+    for call in std::mem::take(&mut window.world_mut().called) {
+        window.update(|_| call.outcome.answered(Data::Integer(1)));
+    }
+}
+
+/// Runs a frame for each of `ranks`, in which the `asks` screen places its item again and which
+/// costs the window `ms`.
+fn past_its_budget(window: &mut Window, ranks: std::ops::Range<i64>, ms: f64) {
+    for rank in ranks {
+        window.update(|world| {
+            world.update_ms = ms;
+            world.scripts.apply(vec![item("ash", rank)]);
+        });
+        window.frames(1);
+    }
+}
+
+#[test]
+fn a_screen_past_its_drawing_budget_draws_the_answer_to_its_command_and_nothing_else() {
+    let mut window = Window::screen("asks", ASKS);
+    window.frames(2);
+    past_its_budget(&mut window, 0..20, 2.0 * COSTLY_MS);
+    let held = said(&window);
+    past_its_budget(&mut window, 20..50, 2.0 * COSTLY_MS);
+    assert_eq!(said(&window), held, "a timer earns no turn past the budget");
+    assert!(held.contains("answers 0"), "{held}");
+
+    answer_all(&mut window);
+    past_its_budget(&mut window, 50..52, 2.0 * COSTLY_MS);
+    assert!(said(&window).contains("answers 1"), "{}", said(&window));
+
+    window.update(|world| {
+        world.shown.remove("asks");
+    });
+    let turns = window.stats("asks").turns;
+    answer_all(&mut window);
+    past_its_budget(&mut window, 52..82, 2.0 * COSTLY_MS);
+    assert_eq!(
+        window.stats("asks").turns,
+        turns,
+        "a hidden screen's answer waits until it shows"
+    );
+}
+
+#[test]
+fn a_costly_screen_that_asks_again_on_every_answer_leaves_the_tile_beside_it_every_turn() {
+    let mut window = Window::screens(&[("asks", ASKS), ("moves", MOVES)], world::CELL, |_| ());
+    window.frames(2);
+    past_its_budget(&mut window, 0..60, COSTLY_MS + LIGHT_MS);
+    let (asks, moves) = (window.stats("asks"), window.stats("moves"));
+    for rank in 60..180 {
+        answer_all(&mut window);
+        past_its_budget(&mut window, rank..rank + 1, COSTLY_MS + LIGHT_MS);
+    }
+    let (asked, moved) = (window.stats("asks"), window.stats("moves"));
+    assert_eq!(
+        (moved.turns - moves.turns, moved.skipped - moves.skipped),
+        (120, 0),
+        "{moved:?}"
+    );
+    let earned = asked.turns - asks.turns;
+    assert!(
+        (10..=20).contains(&earned),
+        "two seconds of answers earned {earned} turns"
     );
 }

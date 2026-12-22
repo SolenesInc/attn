@@ -11807,6 +11807,9 @@ type ModuleCommand struct {
 	// Allow corresponds to the JSON schema field "allow".
 	Allow []ModuleCaller `json:"allow"`
 
+	// Args corresponds to the JSON schema field "args".
+	Args RecordUnknown `json:"args,omitempty,omitzero"`
+
 	// Effect corresponds to the JSON schema field "effect".
 	Effect ModuleEffect `json:"effect"`
 
@@ -11815,6 +11818,9 @@ type ModuleCommand struct {
 
 	// Program corresponds to the JSON schema field "program".
 	Program *string `json:"program,omitempty,omitzero"`
+
+	// Result corresponds to the JSON schema field "result".
+	Result interface{} `json:"result,omitempty,omitzero"`
 }
 
 type ModuleCommandOutcome string
@@ -11835,6 +11841,9 @@ type ModuleCommandRunResult struct {
 
 	// Reason corresponds to the JSON schema field "reason".
 	Reason *string `json:"reason,omitempty,omitzero"`
+
+	// Result corresponds to the JSON schema field "result".
+	Result interface{} `json:"result,omitempty,omitzero"`
 
 	// RunID corresponds to the JSON schema field "run_id".
 	RunID string `json:"run_id"`
@@ -12219,6 +12228,14 @@ type ModuleRemovedEvent struct {
 type ModuleResult struct {
 	// Module corresponds to the JSON schema field "module".
 	Module ModuleListing `json:"module"`
+}
+
+type ModuleRunTile struct {
+	// DesktopID corresponds to the JSON schema field "desktop_id".
+	DesktopID string `json:"desktop_id"`
+
+	// TileID corresponds to the JSON schema field "tile_id".
+	TileID string `json:"tile_id"`
 }
 
 type ModuleScreen struct {
@@ -15649,6 +15666,9 @@ type RunCommandMessage struct {
 	// GitEnvironment corresponds to the JSON schema field "git_environment".
 	GitEnvironment RunCommandMessageGitEnvironment `json:"git_environment,omitempty,omitzero"`
 
+	// OnlyReads corresponds to the JSON schema field "only_reads".
+	OnlyReads *bool `json:"only_reads,omitempty,omitzero"`
+
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID *string `json:"profile_id,omitempty,omitzero"`
 
@@ -15679,6 +15699,12 @@ type RunModuleCommandMessage struct {
 
 	// RunID corresponds to the JSON schema field "run_id".
 	RunID string `json:"run_id"`
+
+	// Tile corresponds to the JSON schema field "tile".
+	Tile *ModuleRunTile `json:"tile,omitempty,omitzero"`
+
+	// Unprompted corresponds to the JSON schema field "unprompted".
+	Unprompted *bool `json:"unprompted,omitempty,omitzero"`
 }
 
 type RunModuleCommandResultEvent struct {

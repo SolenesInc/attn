@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use attn_client::{Facts, ModuleData, TileKey};
 use attn_protocol::{
-    ChangeModuleDataMessage, ChangeModuleDataResultEvent, RunModuleCommandMessage,
+    ChangeModuleDataMessage, ChangeModuleDataResultEvent, ModuleRunTile, RunModuleCommandMessage,
     RunModuleCommandResultEvent, Session,
 };
 use attn_tile::store::Change;
@@ -1258,6 +1258,7 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         command,
         args,
         write,
+        unprompted,
         outcome,
     } = called;
     if let Some(change) = write {
@@ -1266,16 +1267,37 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
     if owner.as_deref() == Some(crate::surface::OWNER) {
         return crate::surface::act(state, &tile, command, &args, outcome, tx);
     }
-    if let Some(module) = owner {
-        return run_command(state, module, command, &args, outcome, tx);
-    }
-    if command == SHOW_SCREEN {
-        return show_screen(state, &tile, &args, outcome, tx);
-    }
-    if commands::is_attns(&command) {
+    if owner.is_none() && commands::is_attns(&command) {
+        if unprompted {
+            return outcome.needs_press(&command);
+        }
+        if command == SHOW_SCREEN {
+            return show_screen(state, &tile, &args, outcome, tx);
+        }
         return commands::run(state, &tile, &command, &args, outcome, tx);
     }
-    run_own(state, &tile, command, &args, outcome, tx);
+    let Some(module) = owner.or_else(|| module_of(&state.facts, &tile)) else {
+        return outcome.refused(format!(
+            "attn.run(\"{command}\"): the screen's module is gone"
+        ));
+    };
+    let run = RunModuleCommandMessage {
+        args: match crate::view::value_of(&args) {
+            serde_json::Value::Object(fields) => Some(fields.into_iter().collect()),
+            _ => None,
+        },
+        command,
+        module,
+        tile: (module_tiles(&state.facts))
+            .any(|(at, _)| at == tile)
+            .then(|| ModuleRunTile {
+                desktop_id: tile.desktop.clone(),
+                tile_id: tile.tile.clone(),
+            }),
+        unprompted: unprompted.then_some(true),
+        ..RunModuleCommandMessage::new()
+    };
+    run_command(state, run, outcome, tx);
 }
 
 fn show_desktop(state: &mut State, id: &str, tx: &mut Tx) -> Result<(), String> {
@@ -1384,55 +1406,31 @@ fn change_data(
 }
 
 /// Runs a command the screen's module declares on the home, which answers with its outcome.
-fn run_own(
-    state: &mut State,
-    key: &TileKey,
-    command: String,
-    args: &Data,
-    outcome: attn_tile::Outcome,
-    tx: &mut Tx,
-) {
-    let Some(module) = module_of(&state.facts, key) else {
-        return outcome.refused(format!(
-            "attn.run(\"{command}\"): the screen's module is gone"
-        ));
-    };
-    run_command(state, module, command, args, outcome, tx);
-}
-
-/// Runs `module`'s own command on the home, which answers with its outcome: a screen's
-/// `attn.run` of its module's command, or the action of a node of the surface `module` owns.
+/// Runs a module's own command on the home, which answers with its outcome: a screen's
+/// `attn.run` of its module's command, or the action of a node of the surface a module owns.
 fn run_command(
     state: &mut State,
-    module: String,
-    command: String,
-    args: &Data,
+    run: RunModuleCommandMessage,
     mut outcome: attn_tile::Outcome,
     tx: &mut Tx,
 ) {
-    let args = match crate::view::value_of(args) {
-        serde_json::Value::Object(fields) => Some(fields.into_iter().collect()),
-        _ => None,
-    };
     let profile_id = state.facts.profiles.selected.clone();
     let run_id = state.next_request_id();
     outcome.run(&run_id);
     state.ask(
         |request_id| RunModuleCommandMessage {
-            args,
-            command,
-            module,
             profile_id,
             run_id,
             request_id: Some(request_id),
-            ..RunModuleCommandMessage::new()
+            ..run
         },
         move |_, answer, _| match answer.parse::<RunModuleCommandResultEvent>() {
             Some(RunModuleCommandResultEvent {
                 result: Some(run), ..
-            }) => match run.outcome.as_str() {
-                "ok" => outcome.ok(),
-                "refused" => outcome.refused(run.reason.unwrap_or_default()),
+            }) => match (run.outcome.as_str(), &run.result) {
+                ("ok", Some(result)) => outcome.answered(crate::view::data_of(result)),
+                ("ok", None) => outcome.ok(),
+                ("refused", _) => outcome.refused(run.reason.unwrap_or_default()),
                 _ => outcome.unknown(run.reason),
             },
             Some(RunModuleCommandResultEvent {

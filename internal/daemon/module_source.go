@@ -167,6 +167,12 @@ func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.Mo
 		if cmd.Program != "" {
 			shown.Program = protocol.Ptr(cmd.Program)
 		}
+		if cmd.Args != nil {
+			shown.Args = cmd.Args.Declared().(map[string]any)
+		}
+		if cmd.Result != nil {
+			shown.Result = cmd.Result.Declared()
+		}
 		result.Commands = append(result.Commands, shown)
 	}
 	return result, nil

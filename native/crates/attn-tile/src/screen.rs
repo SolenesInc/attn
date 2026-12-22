@@ -656,13 +656,14 @@ impl Screen {
         (self.shared.local.borrow()).keeps(&self.module.borrow(), name)
     }
 
+    pub(crate) fn drawing(&self) -> bool {
+        self.doors.borrow().drawing || self.placing.borrow().is_some()
+    }
+
     /// Makes a change to the module's data that the app keeps, at once. The screens that read
     /// it hear of it on the window's next turn.
     pub(crate) fn write_here(&self, called: &str, mut change: Change) -> mlua::Result<()> {
-        if self.doors.borrow().drawing
-            || self.placing.borrow().is_some()
-            || self.script.borrow().upgrade().is_none()
-        {
+        if self.drawing() || self.script.borrow().upgrade().is_none() {
             return Err(mlua::Error::runtime(format!(
                 "{called}: a screen changes its data from a handler, a timer or frame, not while it starts, draws or orders a list"
             )));

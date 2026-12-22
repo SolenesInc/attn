@@ -100,6 +100,7 @@ pub struct Called<K = String> {
     pub command: String,
     pub args: Data,
     pub write: Option<Change>,
+    pub unprompted: bool,
     pub outcome: Outcome,
 }
 
@@ -108,6 +109,8 @@ pub struct Called<K = String> {
 pub struct Outcome {
     done: Option<Done>,
     run: Option<String>,
+    result: Option<Data>,
+    answered: Rc<Cell<bool>>,
 }
 
 impl Outcome {
@@ -119,6 +122,17 @@ impl Outcome {
 
     pub fn ok(mut self) {
         self.give("ok", None);
+    }
+
+    pub fn answered(mut self, result: Data) {
+        self.result = Some(result);
+        self.give("ok", None);
+    }
+
+    pub fn needs_press(self, command: &str) {
+        self.refused(format!(
+            "attn.run(\"{command}\"): attn's own commands run only from the person's own press or key, before the handler waits"
+        ));
     }
 
     pub fn refused(mut self, reason: impl Into<String>) {
@@ -139,6 +153,10 @@ impl Outcome {
                 if let Some(run) = self.run.take() {
                     fields.insert("run".to_owned(), Data::from(run));
                 }
+                if let Some(result) = self.result.take() {
+                    fields.insert("result".to_owned(), result);
+                }
+                self.answered.set(true);
                 done.complete(Data::Map(fields));
             }
             Some(Done::Surface(done)) => done(outcome, reason),
@@ -308,6 +326,7 @@ struct Tile<K> {
     restart: Rc<Cell<bool>>,
     drawn: Cell<u64>,
     owes_draw: Cell<bool>,
+    answered: Rc<Cell<bool>>,
     shown: Cell<bool>,
     hidden_at: Cell<f64>,
     away: Cell<Option<f64>>,
@@ -678,6 +697,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             restart: Rc::default(),
             drawn: Cell::new(0),
             owes_draw: Cell::new(false),
+            answered: Rc::default(),
             shown: Cell::new(true),
             hidden_at: Cell::new(0.0),
             away: Cell::new(None),
@@ -802,7 +822,8 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     /// Once a display frame, before the view: charges the tiles that caused the last frame's
     /// `update_ms` of the drawing thread, then gives the tiles in `shown` their turns inside
     /// [`fences::TILE_SLICE_MS`]. A tile in debt skips turns, so the app keeps its frame and
-    /// the tile's own rate drops. No tile outside `shown` runs an entry.
+    /// the tile's own rate drops: only the answer to a command it ran earns it a turn then, at most
+    /// one each [`fences::ANSWER_EVERY_S`]. No tile outside `shown` runs an entry.
     pub fn follow(
         &mut self,
         shown: &HashSet<K>,
@@ -851,7 +872,9 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let mut planned_ms = 0.0;
         for tile in cheapest_first {
             let animate = tile.doors.borrow().animate;
-            if tile.account.borrow().in_debt() || planned_ms >= fences::TILE_SLICE_MS {
+            let over = tile.account.borrow().in_debt() || planned_ms >= fences::TILE_SLICE_MS;
+            let answered = tile.answered.get() && tile.account.borrow().answer_due(now);
+            if over && !answered {
                 if animate {
                     tile.account.borrow_mut().skipped += 1;
                 }
@@ -860,12 +883,16 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             }
             {
                 let mut account = tile.account.borrow_mut();
+                if over {
+                    account.answered_at = Some(now);
+                }
                 account.turn = true;
                 account.turns += 1;
                 if animate {
                     planned_ms += account.last_cost_ms;
                 }
             }
+            tile.answered.set(false);
             follow.changed |= tile.owes_draw.take();
             let script = tile.script.borrow().clone();
             if let Some(away) = tile.away.take() {
@@ -1020,9 +1047,12 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 command: call.command,
                 args: call.args,
                 write: call.write,
+                unprompted: call.unprompted,
                 outcome: Outcome {
                     done: Some(call.done),
                     run: None,
+                    result: None,
+                    answered: tile.answered.clone(),
                 },
             }));
         }
@@ -1558,8 +1588,11 @@ pub(crate) fn options<S: 'static>(
             }
         })
         .around_read(move |_, run| {
+            let within = (read.try_borrow_mut())
+                .is_ok_and(|mut d| std::mem::replace(&mut d.building_a_part, true));
             let ((), ms) = fences::cpu_ms(run);
             if let Ok(mut d) = read.try_borrow_mut() {
+                d.building_a_part = within;
                 d.spent_ms += ms;
             }
         })

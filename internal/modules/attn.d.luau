@@ -212,6 +212,7 @@ export type List = {
 
 export type Outcome = {
 	outcome: "ok" | "refused" | "unknown",
+	result: any?, -- when ok, what a module's own command returns, of the type its [command.<name>] declares
 	reason: string?, -- why, when not ok
 	run: string?, -- a module's own command: the run id its program got, also when no answer came
 }
@@ -260,7 +261,7 @@ declare store: {
 
 -- local attn = require("@attn/attn")
 declare attn: {
-	-- Runs a command, only from the person's own press or key, and returns how it ended.
+	-- Runs a command and returns how it ended. `attn module guide luau` says when a screen may run one.
 	-- attn's own commands are its actions, by action id. On the agent id names:
 	--   agent.open               { id }           shows the agent
 	--   chat.model               { id, harness?, model?, effort?, anchor? }  changes a chat's harness, model or effort; without them, opens attn's model picker
@@ -325,8 +326,8 @@ declare attn: {
 	-- only agent.open runs; the others refuse.
 	-- Any other name runs the module's own [command.<name>] with args as given.
 	-- A handler's first call is one command or write to home data. After its answer, the handler
-	-- may call only store.put and store.remove, any number of times, each after the one before it
-	-- answered. Writes to window and machine data do not count.
+	-- may call only store.put, store.remove and reads, any number of times, each after the one
+	-- before it answered. Writes to window and machine data do not count.
 	run: (command: string, args: { [string]: any }?) -> Outcome,
 	now: () -> string, -- the time as RFC 3339, to the second, for a handler to stamp what it writes
 	size: () -> { w: number, h: number }, -- the size of the screen's drawing, 0, 0 before its first layout; a render that reads it draws again when it changes

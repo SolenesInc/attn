@@ -91,6 +91,7 @@ func (d *Daemon) callerFromFrame(msg *protocol.RunCommandMessage, framing comman
 	c, err := d.framedCaller(msg, framing)
 	c.Directory = strings.TrimSpace(protocol.Deref(msg.Directory))
 	c.GitEnvironment = msg.GitEnvironment
+	c.OnlyReads = protocol.Deref(msg.OnlyReads)
 	return c, err
 }
 

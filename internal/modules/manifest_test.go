@@ -83,6 +83,10 @@ program = "send"
 			`data.filter: saved is for data at the home; leave it out with in = "window"`, `data.folded: allow is for data at the home; leave it out with in = "machine"`}},
 		{"a surface in window data", head + "[data.cards]\nin = \"window\"\n[screen.a]\nsurface = \"cards\"\nplace = \"tile\"\n", []string{
 			`screen.a: surface "cards" is data with in = "window", and a program draws a surface only in data at the home`}},
+		{"a command with arguments and a result", head + "[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = { path = \"string\", \"limit?\" = \"integer\", at = { x = \"number\" } }\nresult = [{ id = \"string\", tags = [\"string\"], \"done?\" = \"boolean\" }]\n", nil},
+		{"a command whose arguments and result are not types", head + "[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = { path = \"text\", at = { x = 1 }, id = \"string\", \"id?\" = \"string\" }\nresult = [\"string\", \"integer\"]\n", []string{
+			`command.go: args.path: "text" is not a type`, "command.go: args.at.x: 1 is not a type", "command.go: args: give id or id?, not both", "command.go: result: a list type holds the one type of its items"}},
+		{"a command whose arguments are not a table", head + "[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = \"string\"\n", []string{"command.go: args is a table of names to types"}},
 		{"a command nobody may call", head + "[command.go]\neffect = \"read\"\n", []string{"command.go: allow is required"}},
 		{"retired keep key", head + "[data.cards]\nkeep = true\n", []string{"data.cards.keep is not a key module.toml takes"}},
 		{"retired by key on data", head + "[data.cards]\nby = [\"person\"]\n", []string{"data.cards.by is not a key module.toml takes"}},

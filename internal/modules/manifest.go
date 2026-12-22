@@ -111,6 +111,8 @@ type Command struct {
 	Effect  Effect
 	Allow   []Caller
 	Program string
+	Args    *Type
+	Result  *Type
 }
 
 func (m Manifest) Scripts() []string {
@@ -168,6 +170,8 @@ type rawCommand struct {
 	Effect  string   `toml:"effect"`
 	Allow   []string `toml:"allow"`
 	Program string   `toml:"program"`
+	Args    any      `toml:"args"`
+	Result  any      `toml:"result"`
 }
 
 var namePattern = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`) })
@@ -191,6 +195,9 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 	}
 	var problems []string
 	for _, key := range meta.Undecoded() {
+		if insideCommandType(key) {
+			continue
+		}
 		problems = append(problems, fmt.Sprintf("%s is not a key module.toml takes", key))
 	}
 	m := Manifest{Name: strings.TrimSpace(raw.Name), Title: strings.TrimSpace(raw.Title)}
@@ -318,12 +325,27 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 		if parsed.Program != "" && raw.Program[parsed.Program].Run == nil {
 			problems = append(problems, fmt.Sprintf("%s: program %q is not declared", at, parsed.Program))
 		}
+		if command.Args != nil {
+			args, bad := parseType(at+": args", command.Args)
+			if len(bad) == 0 && args.Kind != TypeTable {
+				bad = []string{at + ": args is a table of names to types, such as args = { path = \"string\" }"}
+			}
+			parsed.Args, problems = &args, append(problems, bad...)
+		}
+		if command.Result != nil {
+			result, bad := parseType(at+": result", command.Result)
+			parsed.Result, problems = &result, append(problems, bad...)
+		}
 		m.Commands = append(m.Commands, parsed)
 	}
 	if len(problems) > 0 {
 		return Manifest{}, badManifest(inManifest(problems))
 	}
 	return m, nil
+}
+
+func insideCommandType(key toml.Key) bool {
+	return len(key) > 3 && key[0] == "command" && (key[2] == "args" || key[2] == "result")
 }
 
 // badTOML places the parser's error by the "toml: line 3" it begins with: only a syntax error

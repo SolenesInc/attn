@@ -5,7 +5,7 @@ use attn_protocol::{
     RunModuleCommandResultEvent,
 };
 use attn_testkit::{Daemon, Target, World};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::queue::one_desktop;
 use super::sidebar::session;
@@ -466,18 +466,15 @@ return {
 }
 "#;
 
-fn unprompted_refusals(world: &World) -> usize {
-    (world.daemon.sent_of("module_screen_report").iter())
-        .filter(|r| {
-            r["screen"] == "unprompted"
-                && (r["problem"].as_str())
-                    .is_some_and(|p| p.contains("from the person's own press or key"))
-        })
-        .count()
+fn sent_from(world: &World) -> Vec<(Value, bool)> {
+    (world.daemon.sent_of("run_module_command").iter())
+        .map(|run| (run["args"]["from"].clone(), run["unprompted"] == true))
+        .collect()
 }
 
 #[test]
-fn neither_a_fields_onfocus_after_attn_focus_nor_a_popovers_onhover_runs_a_command() {
+fn a_fields_onfocus_after_attn_focus_and_a_popovers_onhover_tell_the_home_no_press_ran_their_command()
+ {
     let mut message = with_the_menus_sidebar(one_desktop(vec![session("a1", "working")]));
     (message.settings.as_mut().expect("settings"))
         .insert("sidebar.screen".into(), "unprompted/unprompted".into());
@@ -500,23 +497,16 @@ fn neither_a_fields_onfocus_after_attn_focus_nor_a_popovers_onhover_runs_a_comma
     });
 
     world.gesture(|app| app.click(Target::key("u.go")));
-    world.settle_until(
-        "onFocus's command is refused as no press of the person's",
-        |world| unprompted_refusals(world) == 1,
-    );
+    world.settle_until("onFocus's command reaches the home", |world| {
+        sent_from(world) == [(json!("focus"), true)]
+    });
 
     let [x, y, w, h] = world
         .screen()
         .bounds(Target::key("u.peek"))
         .expect("the popover is on screen");
     world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
-    world.settle_until(
-        "onHover's command is refused as no press of the person's",
-        |world| unprompted_refusals(world) == 2,
-    );
-    assert_eq!(
-        world.daemon.sent_of("run_module_command").len(),
-        0,
-        "neither a focus change nor a hover reaches the home"
-    );
+    world.settle_until("onHover's command reaches the home", |world| {
+        sent_from(world) == [(json!("focus"), true), (json!("peek"), true)]
+    });
 }

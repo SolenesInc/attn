@@ -54,6 +54,7 @@ pub(crate) struct Doors {
     /// them since.
     pub(crate) fields: BTreeMap<String, crate::fields::Field>,
     pub(crate) drawing: bool,
+    pub(crate) building_a_part: bool,
     /// What leads the key of each part a module screen draws, so a key names a part within its
     /// own drawing; empty for a view.
     pub(crate) lead: String,
@@ -90,6 +91,7 @@ pub(crate) struct Call {
     pub(crate) command: String,
     pub(crate) args: Data,
     pub(crate) write: Option<Change>,
+    pub(crate) unprompted: bool,
     pub(crate) done: Done,
 }
 
@@ -295,10 +297,11 @@ pub(crate) fn bind_attn(
         host.lua().create_function(move |_, ()| Ok(at.now()))?,
     )?;
     let d = doors.clone();
+    let boxed = screen.clone();
     m.raw_set(
         "size",
         host.lua().create_function(move |lua, ()| {
-            screen.read_box();
+            boxed.read_box();
             let [w, h] = d.borrow().size;
             let t = lua.create_table()?;
             t.set("w", w)?;
@@ -431,17 +434,19 @@ pub(crate) fn bind_attn(
             Some(table @ mlua::Value::Table(_)) => mlua::FromLua::from_lua(table, lua)?,
             _ => Data::Nil,
         };
-        let mut d = doors.borrow_mut();
-        if !claim_press(lua, &waited, &mut d, false)? {
+        if screen.drawing() || doors.borrow().building_a_part {
             return Err(mlua::Error::runtime(format!(
-                "attn.run(\"{command}\"): a command runs once, from the person's own press or key, before the handler waits; after it, the handler only writes its module's data"
+                "attn.run(\"{command}\"): a screen runs a command from a handler, a timer or frame, not while it draws or orders a list"
             )));
         }
+        let mut d = doors.borrow_mut();
+        let unprompted = !claim_press(lua, &waited, &mut d, false)?;
         d.calls.push(Call {
             owner: None,
             command,
             args,
             write: None,
+            unprompted,
             done: Done::Script(done),
         });
         Ok(())
@@ -541,6 +546,7 @@ pub(crate) fn bind_store_writes(
                 command: String::new(),
                 args: Data::Nil,
                 write: Some(change),
+                unprompted: false,
                 done: Done::Script(done),
             });
             Ok(())

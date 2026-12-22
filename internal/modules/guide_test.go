@@ -7,10 +7,11 @@ import (
 
 const (
 	// Measured 2026-12-22, with saves that run, surface shot, and window and machine data in the overview:
-	// Guide = 4,259 chars, LuauGuide = 11,499 chars, ProgramsGuide = 3,648 chars.
+	// Guide = 4,259 chars, LuauGuide = 11,499 chars.
+	// With the arguments and results of commands: ProgramsGuide = 4,870 chars.
 	maxOverviewGuideChars = 5400
 	maxLuauGuideChars     = 13800
-	maxProgramsGuideChars = 4200
+	maxProgramsGuideChars = 5600
 )
 
 func TestModuleGuidesStayConcise(t *testing.T) {

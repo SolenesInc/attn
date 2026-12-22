@@ -50,7 +50,7 @@ commands:
     grant: full
     effect: read
     doc: |
-      Reads a module as it runs: its title, its screens with their places, its data, its programs and its commands with their effects and callers, from the running version's `module.toml`. For each screen it says whether a window shows it now, and lists each problem its script hit there, such as an error in a draw or a handler, with its line and how to fix it. A screen no window shows has no problems listed: they are unknown until one does. A problem goes when the app runs a version without it, when the screen is hidden, or when the app closes. Also lists every version with when it was made, who made it (a save in the folder, the person, or an agent's session) and whether it ran, and the bytes that the versions' files take on disk: a file that several versions share is stored once. A version that did not run holds files attn kept before it wrote over them. When the last save in the folder has a problem, that save does not run: each problem is listed with its file and line, and the version before stays. A folder copied in by hand is taken when you name its module here.
+      Reads a module as it runs: its title, its screens with their places, its data, its programs and its commands with their effects, callers, arguments and results, from the running version's `module.toml`. For each screen it says whether a window shows it now, and lists each problem its script hit there, such as an error in a draw or a handler, with its line and how to fix it. A screen no window shows has no problems listed: they are unknown until one does. A problem goes when the app runs a version without it, when the screen is hidden, or when the app closes. Also lists every version with when it was made, who made it (a save in the folder, the person, or an agent's session) and whether it ran, and the bytes that the versions' files take on disk: a file that several versions share is stored once. A version that did not run holds files attn kept before it wrote over them. When the last save in the folder has a problem, that save does not run: each problem is listed with its file and line, and the version before stays. A folder copied in by hand is taken when you name its module here.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleShowResult
@@ -156,7 +156,7 @@ commands:
     effect: read
     anyone: true
     doc: |
-      Lists every program declared by the running versions of this profile's modules: its state (`stopped`, `changed` when its files or entry changed, `crashed` after repeated crashes, `waiting` for an on-call program with no open call or a timed one between runs, or `running`), its `when` and `every`, pid, restarts, next run time, last exit, and stderr log path. `next_start_at` is absent when no run is scheduled, as for a `when = "shown"` program that is due while its module is not shown.
+      Lists every program declared by the running versions of this profile's modules: its state (`stopped`, `changed` when its files or its entry changed, or a new version lets one of its commands do more unasked, `crashed` after repeated crashes, `waiting` for an on-call program with no open call or a timed one between runs, or `running`), its `when` and `every`, pid, restarts, next run time, last exit, and stderr log path. `next_start_at` is absent when no run is scheduled, as for a `when = "shown"` program that is due while its module is not shown.
     args:
       - {name: module, type: name, cli: pos, placeholder: "<module>", doc: "only this module's programs"}
     result: ModuleProgramsResult
@@ -204,7 +204,7 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Hands one of the module's commands, with `args` as a JSON object, to the program that runs it, and waits for the program's answer. The outcome is `ok`, `refused` with the program's reason, or `unknown`, when the program answers that it cannot tell or when it ended, or the home restarted, before it answered: it may or may not have acted. attn records each run before the program receives it and when it ends, and never runs it again by itself. Passing the same `--run` id again runs nothing and returns the outcome recorded for that run. A caller may run the command only when the command's `allow` in `module.toml` names it, and only while its program runs, or, for a program that starts on a call, once the person started it.
+      Hands one of the module's commands, with `args` as a JSON object, to the program that runs it, and waits for the program's answer. An agent runs a command whose effect is `read` in attn_record too. `result` is what the command returns, of the type module_show lists for it. The outcome is `ok`, `refused` with the program's reason, or `unknown`, when the program answers that it cannot tell or when it ended, or the home restarted, before it answered: it may or may not have acted. A program whose result is not of the declared type ends the run `unknown` too, with no result. attn records each run of a command that records or acts before the program receives it and when it ends, and never runs it again by itself. Passing the same `--run` id again runs nothing and returns the outcome and result recorded for that run. A command whose effect is `read` is not recorded, so the same id reads again. A caller may run the command only when the command's `allow` in `module.toml` names it, and only while its program runs, or, for a program that starts on a call, once the person started it.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: command, type: name, required: true, cli: pos, placeholder: "<command>"}
@@ -216,7 +216,7 @@ commands:
       - {code: not_declared, fix: "Name a command module_show lists for the module."}
       - {code: not_allowed, fix: "Run only a command whose allow names your kind of caller; module_show lists each command's callers."}
       - {code: not_running, fix: "Ask the person to start the command's program with module_start."}
-      - {code: bad_value, fix: "Pass the arguments as one JSON object."}
+      - {code: bad_value, fix: "Pass the arguments as one JSON object of the names and types module_show lists for the command."}
 
   - name: module files
     summary: print the folder a module's programs keep their own files in

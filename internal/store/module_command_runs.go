@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -19,6 +20,7 @@ type ModuleCommandRun struct {
 	Caller    string
 	Outcome   protocol.ModuleCommandOutcome
 	Reason    string
+	Result    json.RawMessage
 	StartedAt time.Time
 }
 
@@ -43,10 +45,10 @@ func (s *Store) ModuleCommandRun(profileID, runID string) (ModuleCommandRun, boo
 		return ModuleCommandRun{}, false, nil
 	}
 	var r ModuleCommandRun
-	var outcome, startedAt string
-	err := s.home.db.QueryRow(`SELECT profile_id, run_id, module, command, program, caller, outcome, reason, started_at
+	var outcome, result, startedAt string
+	err := s.home.db.QueryRow(`SELECT profile_id, run_id, module, command, program, caller, outcome, reason, result, started_at
 		FROM module_command_runs WHERE profile_id = ? AND run_id = ?`, profileID, runID).
-		Scan(&r.ProfileID, &r.RunID, &r.Module, &r.Command, &r.Program, &r.Caller, &outcome, &r.Reason, &startedAt)
+		Scan(&r.ProfileID, &r.RunID, &r.Module, &r.Command, &r.Program, &r.Caller, &outcome, &r.Reason, &result, &startedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ModuleCommandRun{}, false, nil
 	}
@@ -54,19 +56,22 @@ func (s *Store) ModuleCommandRun(profileID, runID string) (ModuleCommandRun, boo
 		return ModuleCommandRun{}, false, err
 	}
 	r.Outcome = protocol.ModuleCommandOutcome(outcome)
+	if result != "" {
+		r.Result = json.RawMessage(result)
+	}
 	r.StartedAt, _ = time.Parse(sortableTimeFormat, startedAt)
 	return r, true, nil
 }
 
 // EndModuleCommandRun records how a run ended. It ends a run once: a later end changes nothing.
-func (s *Store) EndModuleCommandRun(profileID, runID string, outcome protocol.ModuleCommandOutcome, reason string, at time.Time) error {
+func (s *Store) EndModuleCommandRun(profileID, runID string, outcome protocol.ModuleCommandOutcome, reason string, result json.RawMessage, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.home.db == nil {
 		return nil
 	}
-	_, err := s.home.db.Exec("UPDATE module_command_runs SET outcome = ?, reason = ?, ended_at = ? WHERE profile_id = ? AND run_id = ? AND outcome = ''",
-		string(outcome), reason, at.UTC().Format(sortableTimeFormat), profileID, runID)
+	_, err := s.home.db.Exec("UPDATE module_command_runs SET outcome = ?, reason = ?, result = ?, ended_at = ? WHERE profile_id = ? AND run_id = ? AND outcome = ''",
+		string(outcome), reason, string(result), at.UTC().Format(sortableTimeFormat), profileID, runID)
 	return err
 }
 
