@@ -121,6 +121,11 @@ func (s *courierScreen) requireInOrder() {
 	}
 }
 
+// drawnRows are the rows the desktop draws: the boundary after an answered run is not one of them.
+func drawnRows(rows []courierRow) []courierRow {
+	return slices.DeleteFunc(slices.Clone(rows), func(r courierRow) bool { return r.Tag == "turn" })
+}
+
 func requireChatRows(t *testing.T, app *testworld.Peer, session string, want []courierRow) {
 	t.Helper()
 	raw, failure := testworld.ChatRows(app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)})
@@ -133,8 +138,8 @@ func requireChatRows(t *testing.T, app *testworld.Peer, session string, want []c
 	if err := json.Unmarshal(raw, &page); err != nil {
 		t.Fatalf("chat_rows page: %v: %s", err, raw)
 	}
-	if !slices.Equal(page.Rows, want) {
-		t.Fatalf("chat_rows read the chat as %v, want the rows its courier sent, %v", page.Rows, want)
+	if got, want := drawnRows(page.Rows), drawnRows(want); !slices.Equal(got, want) {
+		t.Fatalf("chat_rows read the chat as %v, want the rows its courier sent, %v", got, want)
 	}
 }
 
@@ -185,7 +190,7 @@ func TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal(t *testing.T) 
 	t.Logf("(2) a screen that applies nothing stopped at n %d holding %d unacknowledged bytes, while the other screen got all %d rows and a terminal on the same bridge printed 20000 lines", slow.n, slow.held, len(screen.rows))
 
 	slow.ack()
-	if caughtUp := slow.next(); caughtUp.Fresh || len(slow.rows) != len(screen.rows) {
+	if caughtUp := slow.next(); caughtUp.Fresh || len(drawnRows(slow.rows)) != len(drawnRows(screen.rows)) {
 		t.Fatalf("after its acknowledgement the slow screen got n %d fresh %v holding %d rows, want one change bringing all %d rows", caughtUp.N, caughtUp.Fresh, len(slow.rows), len(screen.rows))
 	}
 	slow.requireInOrder()

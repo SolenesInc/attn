@@ -79,8 +79,8 @@ type view struct {
 	size            int64
 	compactsAt      int64
 	compacting      *compacting
-	runStart        int64
-	runStartedAt    int64
+	run             runStart
+	windowRun       runStart
 	desired         chatlog.Desired
 	applied         chatlog.Applied
 	background      []chatlog.BackgroundTask
@@ -110,24 +110,21 @@ func (v *view) open(ctx context.Context, chat *chatlog.Chat) error {
 	if err != nil {
 		return err
 	}
-	ended := int64(0)
 	for _, e := range marks.Entries {
 		v.learn(e)
-		if _, end := e.Data.(chatlog.End); end {
-			ended = e.Seq
-		}
 	}
-	open, err := chat.RunFrom(ctx, ended, v.before+1)
-	if err != nil {
+	if v.windowRun, err = runBefore(ctx, chat, v.before+1); err != nil {
 		return err
 	}
-	for _, e := range append(open.Entries, first.Entries...) {
+	v.run = v.windowRun
+	for _, e := range first.Entries {
 		v.learn(e)
 	}
 	return nil
 }
 
 func (v *view) learn(e chatlog.Entry) {
+	v.run.learn(e)
 	switch d := e.Data.(type) {
 	case chatlog.End:
 		v.tokens[e.Seq] = spent(d.Usage)
@@ -135,15 +132,10 @@ func (v *view) learn(e chatlog.Entry) {
 			v.context, v.contextAt = d.Context.Used, e.Seq
 			v.sized(d)
 		}
-		v.runStart, v.runStartedAt = 0, 0
 	case chatlog.Notice:
 		v.compaction(e.Seq, d)
 		if d.Event == chatlog.NoticeCommands && d.Commands != nil {
 			v.applyCommands(d.Commands)
-		}
-	default:
-		if v.runStart == 0 && chatlog.InRun(d) {
-			v.runStart, v.runStartedAt = e.Seq, startedAt(e.Data)
 		}
 	}
 }
@@ -239,6 +231,9 @@ func (v *view) apply(read chatlog.Read) {
 	if len(v.window) > WindowMax {
 		leave := len(v.window) - WindowMin
 		v.before = v.window[leave-1].Seq
+		for _, e := range v.window[:leave] {
+			v.windowRun.learn(e)
+		}
 		v.window = slices.Delete(v.window, 0, leave)
 	}
 }
@@ -248,7 +243,7 @@ func (v *view) timeline(ctx context.Context, chat *chatlog.Chat) (Timeline, erro
 	if err != nil {
 		return Timeline{}, err
 	}
-	return Timeline{Conversation: v.conversation, Rows: Rows(v.window, Options{Live: true}), Before: v.before, State: v.state(inputs)}, nil
+	return Timeline{Conversation: v.conversation, Rows: Rows(v.window, Options{Live: true, run: v.windowRun}), Before: v.before, State: v.state(inputs)}, nil
 }
 
 func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
@@ -257,9 +252,9 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 	case v.compacting != nil:
 		state.Status = protocol.ChatStatusCompacting
 		state.Since = nonzero(v.compacting.since)
-	case v.runStart != 0:
+	case v.run.entry != 0:
 		state.Status = protocol.ChatStatusWorking
-		state.Since = nonzero(v.runStartedAt)
+		state.Since = nonzero(v.run.at)
 	}
 	var tokens int64
 	for _, spent := range v.tokens {

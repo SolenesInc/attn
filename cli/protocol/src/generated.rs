@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "0c0d36181f78";
+pub const PROTOCOL_VERSION: &str = "893411adc031";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3655,10 +3655,14 @@ impl ChatContinueMessage {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatEndRow {
     pub _tag: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
     pub entry: i64,
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ms: Option<i64>,
     pub outcome: ChatRunOutcome,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rateLimit: Option<ChatRateLimit>,
@@ -3670,9 +3674,11 @@ impl Default for ChatEndRow {
     fn default() -> Self {
         Self {
             _tag: "end".to_string(),
+            at: Default::default(),
             entry: Default::default(),
             id: Default::default(),
             message: Default::default(),
+            ms: Default::default(),
             outcome: Default::default(),
             rateLimit: Default::default(),
             reason: Default::default(),
@@ -4491,6 +4497,35 @@ impl ChatTimelineStart {
     }
 }
 pub type ChatToolKind = String;
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatTurnRow {
+    pub _tag: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
+    pub entry: i64,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ms: Option<i64>,
+}
+
+impl Default for ChatTurnRow {
+    fn default() -> Self {
+        Self {
+            _tag: "turn".to_string(),
+            at: Default::default(),
+            entry: Default::default(),
+            id: Default::default(),
+            ms: Default::default(),
+        }
+    }
+}
+
+impl ChatTurnRow {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatUserRow {
     pub _tag: String,

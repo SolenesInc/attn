@@ -14,6 +14,27 @@ type Options struct {
 	Work string
 	Over bool
 	Live bool
+	run  runStart
+}
+
+type runStart struct {
+	entry int64
+	at    int64
+}
+
+func (r *runStart) learn(e chatlog.Entry) {
+	if _, end := e.Data.(chatlog.End); end {
+		*r = runStart{}
+	} else if r.entry == 0 && chatlog.InRun(e.Data) {
+		*r = runStart{entry: e.Seq, at: startedAt(e.Data)}
+	}
+}
+
+func (r runStart) lasted(end int64) *int {
+	if r.at == 0 || end < r.at {
+		return nil
+	}
+	return nonzero(end - r.at)
 }
 
 type placed struct {
@@ -65,7 +86,10 @@ func place(entries []chatlog.Entry, o Options) (items []placed, held map[string]
 	parents := map[string]*protocol.ChatCallRow{}
 	held = map[string][]placed{}
 	items = make([]placed, 0, len(entries))
+	next := o.run
 	for i, e := range entries {
+		run := next
+		next.learn(e)
 		runOver := o.Over || i < lastEnd
 		streaming := o.Live && i == newest && !runOver
 		p := placed{id: e.ID, seq: e.Seq}
@@ -104,8 +128,12 @@ func place(entries []chatlog.Entry, o Options) (items []placed, held map[string]
 			}
 		case chatlog.End:
 			items = append(items, placed{id: e.ID, seq: e.Seq, end: true})
-			if d.Outcome != chatlog.Answered {
-				p.row = protocol.ChatEndRow{Tag: "end", ID: e.ID, Entry: int(e.Seq), Outcome: protocol.ChatRunOutcome(d.Outcome), Message: optional(endMessage(d)), Reason: optional(d.Reason), RateLimit: rateLimit(d.RateLimit)}
+			switch {
+			case d.Outcome != chatlog.Answered:
+				p.row = protocol.ChatEndRow{Tag: "end", ID: e.ID, Entry: int(e.Seq), Outcome: protocol.ChatRunOutcome(d.Outcome), Message: optional(endMessage(d)), Reason: optional(d.Reason), RateLimit: rateLimit(d.RateLimit), At: nonzero(d.At), Ms: run.lasted(d.At)}
+				items = append(items, p)
+			case run.entry != 0:
+				p.row = protocol.ChatTurnRow{Tag: "turn", ID: e.ID, Entry: int(e.Seq), At: nonzero(d.At), Ms: run.lasted(d.At)}
 				items = append(items, p)
 			}
 			items, cards = append(items, cards...), nil

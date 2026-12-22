@@ -119,6 +119,10 @@ func answered(id string, input int64) chatlog.Add {
 	return chatlog.Add{ID: id, Data: chatlog.End{Outcome: chatlog.Answered, Usage: &chatlog.Usage{Input: input, Output: 10}, Context: &chatlog.Context{Used: input, Size: 1000}}}
 }
 
+func answeredAt(id string, at int64) chatlog.Add {
+	return chatlog.Add{ID: id, Data: chatlog.End{Outcome: chatlog.Answered, At: at}}
+}
+
 func TestAStreamedAnswerGrowsByItsNewTextAndTheChatIsWorkingUntilItsEnd(t *testing.T) {
 	chat, s := openChat(t)
 	s.pull()
@@ -155,8 +159,77 @@ func TestAStreamedAnswerGrowsByItsNewTextAndTheChatIsWorkingUntilItsEnd(t *testi
 	if _, streams := s.rows()[1]["streaming"]; streams || state["status"] != "idle" || state["tokens"] != 100.0 || state["context"] != 90.0 {
 		t.Fatalf("after the answer: %v %v", s.rows(), state)
 	}
-	if got := tags(s.rows()); got != "user:u1 assistant:a2" {
-		t.Fatalf("an answered run draws no end row: %s", got)
+	if got := tags(s.rows()); got != "user:u1 assistant:a2 turn:e3" {
+		t.Fatalf("an answered run ends in one turn row: %s", got)
+	}
+	s.matches()
+}
+
+func TestEachAnsweredRunEndsInOneTurnRowWithTheSameTimesHoweverItIsRead(t *testing.T) {
+	chat, s := openChat(t)
+	s.pull()
+	commit(t, chat, user("u1", "think about it", 1000),
+		chatlog.Add{ID: "r2", Data: chatlog.Reasoning{Text: "thinking", At: 1100}},
+		chatlog.Add{ID: "a3", Data: chatlog.Assistant{Text: "Halfway there.", At: 1200}},
+		chatlog.Add{ID: "a4", Data: chatlog.Assistant{Text: "Done.", At: 3400}},
+		answeredAt("e5", 3500))
+	s.pull()
+	thought := map[string]any{"_tag": "turn", "id": "e5", "entry": 5.0, "at": 3500.0, "ms": 2500.0}
+	if got := s.rows()[len(s.rows())-1]; !reflect.DeepEqual(got, thought) {
+		t.Fatalf("a run with progress and no calls ends in %v, want %v", got, thought)
+	}
+
+	commit(t, chat, chatlog.Place{ID: "k6", Card: chatlog.Card{Module: "notes", Screen: "pinned", Text: "Pinned", At: 4500}})
+	s.pull()
+	if state := s.state(); state["status"] != "idle" {
+		t.Fatalf("a card placed between runs leaves the chat %v, want it idle", state["status"])
+	}
+	commit(t, chat, user("u7", "now build it", 5000))
+	s.pull()
+	for i := range timeline.WindowMax + 2 {
+		commit(t, chat, call(fmt.Sprint("c", i), chatlog.ToolExecute, "make", chatlog.CallDone, 5001))
+		s.pull()
+	}
+	commit(t, chat, answeredAt("e", 9000))
+	s.pull()
+	end := 5.0 + 1 + 1 + timeline.WindowMax + 2 + 1
+	built := map[string]any{"_tag": "turn", "id": "e", "entry": end, "at": 9000.0, "ms": 4000.0}
+	if start, _ := s.held["before"].(float64); start < 7 {
+		t.Fatalf("the window starts after entry %v, want it to start inside the second run", start)
+	}
+
+	reopened := &screen{t: t, chat: chat, source: timeline.Source(chat, "chat-1", timeline.Harnesses{})}
+	reopened.pull()
+	paged, _ := readPage(t, chat, timeline.Query{To: int64(end), Limit: 1000})
+	for _, read := range []struct {
+		name string
+		rows []map[string]any
+		want []map[string]any
+	}{
+		{"the screen that watched it", s.rows(), []map[string]any{built}},
+		{"a screen that opens now", reopened.rows(), []map[string]any{built}},
+		{"a range that starts inside the run", readRows(t, chat, timeline.Query{From: int64(end) - 2, To: int64(end)}), []map[string]any{built}},
+		{"the pages", paged, []map[string]any{thought, built}},
+	} {
+		var turns []map[string]any
+		for _, row := range read.rows {
+			if row["_tag"] == "turn" {
+				turns = append(turns, row)
+			}
+		}
+		if !reflect.DeepEqual(turns, read.want) {
+			t.Errorf("%s has the turn rows %v, want %v", read.name, turns, read.want)
+		}
+	}
+	s.matches()
+}
+
+func TestAnAnsweredEndWithNoRunBeforeItDrawsNoTurnRow(t *testing.T) {
+	chat, s := openChat(t)
+	commit(t, chat, chatlog.Add{ID: "n1", Data: chatlog.Notice{Event: chatlog.NoticeInterrupted, Author: &you, At: 1000}}, answeredAt("e2", 2000))
+	s.pull()
+	if got := tags(s.rows()); got != "notice:n1" {
+		t.Fatalf("an end that closes no run draws %s", got)
 	}
 	s.matches()
 }
@@ -176,7 +249,7 @@ func TestTheCallsOfARunThatIsOverFoldIntoOneWorkRowThatChatRowsUnfolds(t *testin
 	commit(t, chat, chatlog.Set{ID: "c5", Data: chatlog.Call{Tool: chatlog.ToolEdit, Name: "edit", Subject: "b.go", Status: chatlog.CallDone, Started: 1400, Ended: 1900}},
 		chatlog.Add{ID: "a6", Data: chatlog.Assistant{Text: "Fixed.", At: 2000}}, answered("e7", 50))
 	s.pull()
-	if got := tags(s.rows()); got != "user:u1 work:w2 assistant:a6" {
+	if got := tags(s.rows()); got != "user:u1 work:w2 assistant:a6 turn:e7" {
 		t.Fatalf("the run's calls fold: %s", got)
 	}
 	work := s.rows()[1]
@@ -257,7 +330,7 @@ func TestASubagentsCallsStandUnderTheCallThatStartedItWhichChatRowsUnfolds(t *te
 		call("c6", chatlog.ToolRead, "notes.txt", chatlog.CallDone, 1700), call("c7", chatlog.ToolRead, "todo.txt", chatlog.CallDone, 1800),
 		answered("e8", 50))
 	s.pull()
-	if got := tags(s.rows()); got != "user:u1 call:c2 assistant:a4 work:w6" {
+	if got := tags(s.rows()); got != "user:u1 call:c2 assistant:a4 work:w6 turn:e8" {
 		t.Fatalf("the call that holds the subagent's calls folds into a work row: %s", got)
 	}
 	want := map[string]any{"_tag": "call", "id": "c2", "entry": 2.0, "kind": "agent", "name": "Agent", "subject": "Read the readme", "status": "done",
@@ -311,7 +384,7 @@ func TestACallThatARunsEndLeftRunningReadsInterruptedAndACutShortRunSaysSo(t *te
 	if rows[1]["status"] != "interrupted" {
 		t.Fatalf("the call: %v", rows[1])
 	}
-	end := map[string]any{"_tag": "end", "id": "e3", "entry": 3.0, "outcome": "cut_short", "message": "the agent stopped before it answered"}
+	end := map[string]any{"_tag": "end", "id": "e3", "entry": 3.0, "outcome": "cut_short", "message": "the agent stopped before it answered", "at": 1500.0, "ms": 500.0}
 	if !reflect.DeepEqual(rows[2], end) {
 		t.Fatalf("end row %v, want %v", rows[2], end)
 	}
@@ -325,7 +398,7 @@ func TestARunAUsageLimitStoppedNamesTheLimitAndWhenItResets(t *testing.T) {
 		Reason: chatlog.ReasonRateLimited, RateLimit: &chatlog.RateLimit{Name: "Five-hour limit", ResetsAt: 4102444800}, At: 1500}})
 	s.pull()
 	want := map[string]any{"_tag": "end", "id": "e2", "entry": 2.0, "outcome": "failed", "message": "Claude Code ended the run: Usage limit reached",
-		"reason": "rate_limited", "rateLimit": map[string]any{"name": "Five-hour limit", "resetsAt": 4102444800.0}}
+		"reason": "rate_limited", "rateLimit": map[string]any{"name": "Five-hour limit", "resetsAt": 4102444800.0}, "at": 1500.0, "ms": 500.0}
 	if got := s.rows()[1]; !reflect.DeepEqual(got, want) {
 		t.Fatalf("end row %v, want %v", got, want)
 	}
@@ -410,17 +483,12 @@ func TestTheWindowLetsItsOldestEntriesGoAndChatRowsReadsThemBackByRun(t *testing
 	}
 
 	entryRow := func(seq int64) string {
-		if seq%3 == 1 {
-			return fmt.Sprintf("user:u%d", seq)
-		}
-		return fmt.Sprintf("assistant:a%d", seq)
+		return fmt.Sprintf([]string{"turn:e%d", "user:u%d", "assistant:a%d"}[seq%3], seq)
 	}
 	page, older := readPage(t, chat, timeline.Query{To: before, Limit: 5})
 	var want []string
 	for seq := older + 1; seq <= before; seq++ {
-		if seq%3 != 0 {
-			want = append(want, entryRow(seq))
-		}
+		want = append(want, entryRow(seq))
 	}
 	if got := tags(page); older%3 != 0 || len(page) < 5 || got != strings.Join(want, " ") {
 		t.Fatalf("the rows before the window, from the run after end %d: %s", older, got)

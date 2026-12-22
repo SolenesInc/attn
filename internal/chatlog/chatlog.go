@@ -1124,9 +1124,10 @@ func (c *Chat) EndsAfter(ctx context.Context, after int64) (bool, error) {
 	return found > 0, err
 }
 
-func (c *Chat) RunFrom(ctx context.Context, after, before int64) (Read, error) {
-	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq > ? AND seq < ? AND kind IN (SELECT value FROM json_each(?)) ORDER BY seq LIMIT 1`,
-		c.id, after, before, kindList(runKinds))
+func (c *Chat) RunBefore(ctx context.Context, before int64) (Read, error) {
+	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq < ? AND kind IN (SELECT value FROM json_each(?))
+		AND seq > COALESCE((SELECT seq FROM entry WHERE chat = ? AND seq < ? AND kind = ? ORDER BY seq DESC LIMIT 1), 0) ORDER BY seq LIMIT 1`,
+		c.id, before, kindList(runKinds), c.id, before, KindEnd)
 }
 
 func (c *Chat) readEntries(ctx context.Context, query string, args ...any) (Read, error) {

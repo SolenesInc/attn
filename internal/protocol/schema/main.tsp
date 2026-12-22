@@ -13281,8 +13281,8 @@ model ChatRowsResultMessage {
 model ChatTimeline {
   conversation: string;
   // Oldest first. Each row is the Chat*Row model its _tag names: user,
-  // assistant, reasoning, call, work, notice, end or card. A screen skips a row
-  // whose _tag it does not know.
+  // assistant, reasoning, call, work, notice, turn, end or card. A screen skips
+  // a row whose _tag it does not know.
   rows: unknown[];
   // The entry just before the window: chat_rows with it as to answers the
   // rows before these. Absent when the window starts the chat. A window can
@@ -13534,7 +13534,19 @@ model ChatNoticeRow {
 // cut_short: the agent's process was gone before the run ended.
 enum ChatRunOutcome { interrupted, failed, cut_short }
 
-// A run ended without an answer. A run that answered has no such row.
+// A run answered: the boundary after its rows, which has no text of its own.
+// Its id and entry are those of the run's end in the chat's log.
+model ChatTurnRow {
+  _tag: "turn";
+  id: string;
+  entry: safeint;
+  // When it ended, ms since the epoch.
+  at?: safeint;
+  // How long the run took; absent when its log has no time for its start.
+  ms?: safeint;
+}
+
+// A run ended without an answer. A run that answered has a turn row instead.
 model ChatEndRow {
   _tag: "end";
   id: string;
@@ -13545,6 +13557,9 @@ model ChatEndRow {
   // rate_limited names the limit in rateLimit.
   reason?: string;
   rateLimit?: ChatRateLimit;
+  // As a turn row's.
+  at?: safeint;
+  ms?: safeint;
 }
 
 // A module screen placed in the chat. A card placed during a run comes after

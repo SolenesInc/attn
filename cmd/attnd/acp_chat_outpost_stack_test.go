@@ -182,6 +182,9 @@ func TestAnACPChatOnAnOutpostStreamsToTheHomeAndLosesNoRowWhenItsBridgeDropsOrIt
 	var texts []string
 	var rows []courierRow
 	for _, r := range page.Rows {
+		if r.Tag == "turn" {
+			continue
+		}
 		texts = append(texts, r.Tag+": "+r.Text)
 		rows = append(rows, r.courierRow)
 	}
@@ -189,8 +192,8 @@ func TestAnACPChatOnAnOutpostStreamsToTheHomeAndLosesNoRowWhenItsBridgeDropsOrIt
 	if !slices.Equal(texts, want) {
 		t.Fatalf("the chat on the outpost reads %q, want each row of both turns once: %q", texts, want)
 	}
-	if !slices.Equal(again.rows, rows) {
-		t.Fatalf("the courier holds rows %v, chat_rows reads %v", again.rows, rows)
+	if held := drawnRows(again.rows); !slices.Equal(held, rows) {
+		t.Fatalf("the courier holds rows %v, chat_rows reads %v", held, rows)
 	}
 	t.Log("(4) chat_rows across the bridge reads both turns, each row once and in order, as the courier holds them")
 
@@ -218,7 +221,9 @@ func chatTexts(t *testing.T, app *testworld.Peer, session string) []string {
 	}
 	var texts []string
 	for _, r := range page.Rows {
-		texts = append(texts, r.Tag+": "+r.Text)
+		if r.Tag != "turn" {
+			texts = append(texts, r.Tag+": "+r.Text)
+		}
 	}
 	return texts
 }

@@ -3333,6 +3333,9 @@ type ChatEndRow struct {
 	// Tag corresponds to the JSON schema field "_tag".
 	Tag string `json:"_tag"`
 
+	// At corresponds to the JSON schema field "at".
+	At *int `json:"at,omitempty,omitzero"`
+
 	// Entry corresponds to the JSON schema field "entry".
 	Entry int `json:"entry"`
 
@@ -3341,6 +3344,9 @@ type ChatEndRow struct {
 
 	// Message corresponds to the JSON schema field "message".
 	Message *string `json:"message,omitempty,omitzero"`
+
+	// Ms corresponds to the JSON schema field "ms".
+	Ms *int `json:"ms,omitempty,omitzero"`
 
 	// Outcome corresponds to the JSON schema field "outcome".
 	Outcome ChatRunOutcome `json:"outcome"`
@@ -4039,6 +4045,23 @@ const ChatToolKindOther ChatToolKind = "other"
 const ChatToolKindPlan ChatToolKind = "plan"
 const ChatToolKindRead ChatToolKind = "read"
 const ChatToolKindSearch ChatToolKind = "search"
+
+type ChatTurnRow struct {
+	// Tag corresponds to the JSON schema field "_tag".
+	Tag string `json:"_tag"`
+
+	// At corresponds to the JSON schema field "at".
+	At *int `json:"at,omitempty,omitzero"`
+
+	// Entry corresponds to the JSON schema field "entry".
+	Entry int `json:"entry"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Ms corresponds to the JSON schema field "ms".
+	Ms *int `json:"ms,omitempty,omitzero"`
+}
 
 type ChatUserRow struct {
 	// Tag corresponds to the JSON schema field "_tag".

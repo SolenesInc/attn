@@ -191,12 +191,18 @@ fn the_changes_attn_makes_apply_without_starting_over() {
                 .all(|read| read.get("from").is_some()),
             "{id}: it read no older rows over"
         );
-        let window = end["rows"].as_array().unwrap();
+        let window: Vec<Value> = end["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["_tag"] != "turn")
+            .cloned()
+            .collect();
         let held = held(&world);
         assert_eq!(
             &held[held.len() - window.len()..],
             window.as_slice(),
-            "{id}"
+            "{id}: every row but the turn boundaries, which the app does not draw"
         );
         assert_eq!(chat(&world).state(), Some(&end["state"]), "{id}");
     }

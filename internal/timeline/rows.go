@@ -28,7 +28,11 @@ func ReadRows(ctx context.Context, chat *chatlog.Chat, q Query) (Page, error) {
 		if err != nil {
 			return Page{}, err
 		}
-		return Page{Rows: Rows(entries, Options{Work: q.Work, Over: over})}, nil
+		run, err := runBefore(ctx, chat, q.From)
+		if err != nil {
+			return Page{}, err
+		}
+		return Page{Rows: Rows(entries, Options{Work: q.Work, Over: over, run: run})}, nil
 	}
 	limit := q.Limit
 	if limit <= 0 {
@@ -93,6 +97,18 @@ func span(ctx context.Context, chat *chatlog.Chat, from, to int64) ([]chatlog.En
 		out = append(out, page...)
 	}
 	return out, nil
+}
+
+func runBefore(ctx context.Context, chat *chatlog.Chat, before int64) (runStart, error) {
+	open, err := chat.RunBefore(ctx, before)
+	if err != nil {
+		return runStart{}, err
+	}
+	var run runStart
+	for _, e := range open.Entries {
+		run.learn(e)
+	}
+	return run, nil
 }
 
 func endsAfter(ctx context.Context, chat *chatlog.Chat, to int64) (bool, error) {

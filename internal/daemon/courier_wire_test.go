@@ -149,6 +149,7 @@ func (s *chatScreen) apply(event protocol.CourierFrame) {
 	if err := json.Unmarshal(rows, &s.rows); err != nil {
 		s.t.Fatalf("chat message %d rows: %v", event.N, err)
 	}
+	s.rows = drawnRows(s.rows)
 	s.n = event.N
 }
 
@@ -348,7 +349,13 @@ func readChatRows(t *testing.T, app *testworld.Peer, msg protocol.ChatRowsMessag
 	if err := json.Unmarshal(raw, &page); err != nil {
 		t.Fatalf("chat_rows page: %v: %s", err, raw)
 	}
+	page.Rows = drawnRows(page.Rows)
 	return page
+}
+
+// drawnRows are the rows the desktop draws: the boundary after an answered run is not one of them.
+func drawnRows(rows []chatRow) []chatRow {
+	return slices.DeleteFunc(rows, func(r chatRow) bool { return r.Tag == "turn" })
 }
 
 func rowIDs(rows []chatRow) []string {
