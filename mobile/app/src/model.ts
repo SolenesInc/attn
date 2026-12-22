@@ -21,6 +21,9 @@ import { PushToken } from 'attn-phone-core/push'
 
 export const FollowedChatView = Schema.declare((input): input is ChatView => typeof input === 'object')
 
+export const HeldRule = Schema.Struct({ id: Schema.String, answer: Schema.String, pattern: Schema.String })
+export type HeldRule = typeof HeldRule.Type
+
 const PairingFlow = Schema.Literals(['idle', 'scanning', 'pairing', 'failed'])
 
 export const Forget = Schema.Union([
@@ -368,9 +371,11 @@ const screenCases = {
   PressedContinueChat: {},
   SucceededContinueChat: {},
   FailedContinueChat: { message: Schema.String },
-  PressedRevokeRule: { ruleId: Schema.String },
-  SucceededRevokeRule: { ruleId: Schema.String },
-  FailedRevokeRule: { ruleId: Schema.String, message: Schema.String },
+  SucceededReadRules: { answers: Schema.Array(Schema.String), rules: Schema.Array(HeldRule) },
+  FailedReadRules: {},
+  PressedRevokeRule: { answer: Schema.String, ruleIds: Schema.Array(Schema.String) },
+  SucceededRevokeRule: { answer: Schema.String },
+  FailedRevokeRule: { answer: Schema.String, message: Schema.String },
   PressedChatInbox: {},
   PressedCloseChatInbox: {},
   PressedRunTiming: {},

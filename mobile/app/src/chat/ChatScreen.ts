@@ -5,6 +5,7 @@ import * as Subscription from '@effect/ui/Subscription'
 import { ScrollTarget, ScrollTo } from '@effect/ui/Virtualizer'
 import type { ChatView } from 'attn-phone-core/chat/chat'
 import { canContinue, chatItems, type ChatItem } from 'attn-phone-core/chat/items'
+import { answerOf, answersWithRules, patternWords } from 'attn-phone-core/chat/rules'
 import type { ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted, tokensShort } from 'attn-phone-core/chat/words'
 import { homePushBellApi } from 'attn-phone-core/link'
@@ -12,9 +13,9 @@ import { activePushBell, type Home, type QueueSession } from 'attn-phone-core/qu
 import { Effect, Schema, Stream } from 'effect'
 import { CopyText } from '../AskScreen'
 import { BellLocal, BellPanel, bellAfter, bellSaid, closedBell } from '../Bell'
-import { AppMessage, FollowedChatView, isOwnerMessage, type OwnerModel } from '../model'
+import { AppMessage, FollowedChatView, HeldRule, isOwnerMessage, type OwnerModel } from '../model'
 import { Owner, composerKey, emptyComposer, replyFailure } from '../Owner'
-import { Phone, PhoneError } from '../Phone'
+import { Phone, PhoneError, type HomeCommand } from '../Phone'
 import { launchText } from '../QueueScreen'
 import { navigationOf } from '../routes'
 import { Title, chatDark, chatLight, type ChatPalette, type H } from '../ui'
@@ -70,24 +71,53 @@ export class ContinueChat extends Command.Service<ContinueChat>()('attn/Continue
   )
 }
 
-export class RevokeRule extends Command.Service<RevokeRule>()('attn/RevokeRule', {
-  args: { pairingId: Schema.String, ruleId: Schema.String },
+const askChat = (phone: typeof Phone.Service, pairingId: string, command: HomeCommand) =>
+  phone.request(pairingId, command).pipe(
+    Effect.flatMap((reply) => {
+      if (reply.event !== 'chat_result')
+        return Effect.fail(new PhoneError({ message: replyFailure(reply.event) }))
+      return reply.error ? Effect.fail(new PhoneError({ message: reply.error })) : Effect.succeed(reply)
+    }),
+  )
+
+export class ReadRules extends Command.Service<ReadRules>()('attn/ReadRules', {
+  args: { pairingId: Schema.String, answers: Schema.Array(Schema.String) },
   success: AppMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const phone = yield* Phone
-      return ({ pairingId, ruleId }) =>
-        phone.request(pairingId, { cmd: 'approval_rule_revoke', id: ruleId }).pipe(
+      return ({ pairingId, answers }) =>
+        askChat(phone, pairingId, { cmd: 'approval_rules' }).pipe(
           Effect.match({
-            onSuccess: (reply) => {
-              if (reply.event !== 'chat_result')
-                return AppMessage.FailedRevokeRule({ ruleId, message: replyFailure(reply.event) })
-              return reply.error
-                ? AppMessage.FailedRevokeRule({ ruleId, message: reply.error })
-                : AppMessage.SucceededRevokeRule({ ruleId })
-            },
-            onFailure: ({ message }) => AppMessage.FailedRevokeRule({ ruleId, message }),
+            onSuccess: ({ rules = [] }) =>
+              AppMessage.SucceededReadRules({
+                answers,
+                rules: rules.map((rule) => ({
+                  id: rule.id,
+                  answer: answerOf(rule),
+                  pattern: patternWords(rule),
+                })),
+              }),
+            onFailure: () => AppMessage.FailedReadRules(),
+          }),
+        )
+    }),
+  )
+}
+
+export class RevokeRule extends Command.Service<RevokeRule>()('attn/RevokeRule', {
+  args: { pairingId: Schema.String, answer: Schema.String, ruleIds: Schema.Array(Schema.String) },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, answer, ruleIds }) =>
+        Effect.forEach(ruleIds, (id) => askChat(phone, pairingId, { cmd: 'approval_rule_revoke', id })).pipe(
+          Effect.match({
+            onSuccess: () => AppMessage.SucceededRevokeRule({ answer }),
+            onFailure: ({ message }) => AppMessage.FailedRevokeRule({ answer, message }),
           }),
         )
     }),
@@ -104,7 +134,7 @@ const WaitBeforeCopyToastEnds = Command.make(
 )
 
 const RevokeState = Schema.Union([
-  Schema.Struct({ status: Schema.Literals(['sending', 'revoked']) }),
+  Schema.Struct({ status: Schema.Literal('sending') }),
   Schema.Struct({ status: Schema.Literal('failed'), message: Schema.String }),
 ])
 
@@ -121,6 +151,8 @@ const ChatLocal = Schema.Struct({
   copying: Schema.NullOr(Schema.String),
   copied: Schema.NullOr(Schema.String),
   toast: Schema.NullOr(Schema.String),
+  asked: Schema.ReadonlySet(Schema.String),
+  held: Schema.Record(Schema.String, Schema.Array(HeldRule)),
   revokes: Schema.Record(Schema.String, RevokeState),
   continuing: Schema.Boolean,
   note: Schema.String,
@@ -700,6 +732,8 @@ export const ChatScreen = Native.component({
     copying: null,
     copied: null,
     toast: null,
+    asked: new Set<string>(),
+    held: {},
     revokes: {},
     continuing: false,
     note: '',
@@ -708,6 +742,8 @@ export const ChatScreen = Native.component({
   update: ($, message) => {
     const { model, props } = $
     const tell = (told: typeof ChatAsk.Type) => TellChat.make({ ...props, told })
+    const readRules = (answers: ReadonlyArray<string>) =>
+      answers.length === 0 ? [] : [ReadRules.make({ pairingId: props.pairingId, answers })]
     const readFolds = (view: ChatView | null, opened: ReadonlySet<string>) => {
       const rowIds = view === null ? [] : unread(view, opened)
       return rowIds.length === 0 ? [] : [tell({ ask: 'unfold', rowIds })]
@@ -720,12 +756,16 @@ export const ChatScreen = Native.component({
         const opened = without(model.opened, forgotten)
         const grew = view.rows.at(-1) !== before?.rows.at(-1)
         const follows = !model.following && model.atEnd && grew
+        const cameLive = view.status._tag === 'Live' && before?.status._tag !== 'Live'
+        const asked = cameLive ? new Set<string>() : model.asked
+        const unasked = answersWithRules(view).filter((answer) => !asked.has(answer))
         return $.evolve({
           view,
           opened,
+          asked: unasked.length === 0 ? asked : new Set([...asked, ...unasked]),
           following: model.following || follows,
           scrollTo: follows ? toEnd(model) : model.scrollTo,
-        }).run(...readFolds(view, opened))
+        }).run(...readFolds(view, opened), ...readRules(unasked))
       }
       case 'ReachedDay':
         return $.evolve({ now: message.now })
@@ -805,21 +845,34 @@ export const ChatScreen = Native.component({
         return $.evolve({ continuing: false })
       case 'FailedContinueChat':
         return $.evolve({ continuing: false, note: message.message })
-      case 'PressedRevokeRule':
+      case 'SucceededReadRules': {
+        const { answers, rules } = message
         return $.evolve({
-          revokes: (revokes) => ({ ...revokes, [message.ruleId]: { status: 'sending' as const } }),
-        }).run(RevokeRule.make({ pairingId: props.pairingId, ruleId: message.ruleId }))
-      case 'SucceededRevokeRule':
-        return $.evolve({
-          revokes: (revokes) => ({ ...revokes, [message.ruleId]: { status: 'revoked' as const } }),
+          held: (held) => ({
+            ...held,
+            ...Object.fromEntries(
+              answers.map((answer) => [answer, rules.filter((rule) => rule.answer === answer)]),
+            ),
+          }),
         })
+      }
+      case 'FailedReadRules':
+        return model
+      case 'PressedRevokeRule': {
+        const { answer, ruleIds } = message
+        return $.evolve({
+          revokes: (revokes) => ({ ...revokes, [answer]: { status: 'sending' as const } }),
+        }).run(RevokeRule.make({ pairingId: props.pairingId, answer, ruleIds }))
+      }
+      case 'SucceededRevokeRule':
+        return $.evolve({ held: (held) => ({ ...held, [message.answer]: [] }) })
       case 'FailedRevokeRule':
         return $.evolve({
           revokes: (revokes) => ({
             ...revokes,
-            [message.ruleId]: { status: 'failed' as const, message: message.message },
+            [message.answer]: { status: 'failed' as const, message: message.message },
           }),
-        })
+        }).run(...readRules([message.answer]))
       case 'PressedChatInbox':
         return $.evolve({ inboxOpen: true })
       case 'PressedCloseChatInbox':
@@ -863,6 +916,7 @@ export const ChatScreen = Native.component({
       opened: local.opened,
       long: local.long,
       copied: local.copied,
+      held: local.held,
       revokes: local.revokes as Readonly<Record<string, Revoke>>,
     }
     return KeyboardAvoidingView(h, {
