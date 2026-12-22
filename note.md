@@ -1,0 +1,1 @@
+Tests only. The two tests that Continue and a harness switch handle what attn handed a chat, and a run that ended with no reply, now also run on OpenCode and Pi. They ran on Claude and Codex alone. A third test, that a silent run leaves the failed run before it last on the screen, could not fail and now can.
