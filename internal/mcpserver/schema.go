@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -89,6 +90,30 @@ func (s *Schema) compile(n *schemaNode, at string) error {
 
 func (s *Schema) Validate(value any) error {
 	return s.check(s.root, value, "")
+}
+
+func (s *Schema) WholeNumbersAsText(arguments json.RawMessage) json.RawMessage {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(arguments, &fields) != nil {
+		return arguments
+	}
+	rewritten := false
+	for name, value := range fields {
+		property := s.root.Properties[name]
+		if property == nil || property.Type != "string" {
+			continue
+		}
+		if _, err := strconv.ParseUint(string(value), 10, 64); err != nil {
+			continue
+		}
+		fields[name] = json.RawMessage(strconv.Quote(string(value)))
+		rewritten = true
+	}
+	if !rewritten {
+		return arguments
+	}
+	text, _ := json.Marshal(fields)
+	return text
 }
 
 func (s *Schema) check(n *schemaNode, value any, at string) error {

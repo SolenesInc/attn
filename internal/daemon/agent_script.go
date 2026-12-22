@@ -122,6 +122,7 @@ func refuseUnlessItReads(c command.Caller, effect catalog.Effect, what string) e
 
 func (run *scriptRun) command(name string, args json.RawMessage) script.Answer {
 	tool := run.offered.tools[name]
+	args = tool.input.WholeNumbersAsText(args)
 	caller := run.call.caller
 	if run.homeRunsOnlyReads(tool) {
 		tool.def.Effect, caller.OnlyReads = catalog.EffectRead, true

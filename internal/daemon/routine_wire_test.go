@@ -594,6 +594,28 @@ func TestTheRoutineCommandsMakeChangeRunRevertAndRemoveABotsRoutines(t *testing.
 	}
 }
 
+func TestABotNamesARoutineByTheIDRoutineLsPrints(t *testing.T) {
+	r := newRoutineWorld(t)
+	rent := r.hourly("Rent check", "Check the rent.")
+	bot := agentToolsCaller{w: r.world, bearer: agentCredential(t, r.world, "c."+string(r.bot.SessionID))}
+	text, failed := bot.script(t, "attn_do", `const id = routine_ls({}).routines[0].id;
+routine_set({routine: id, name: "Renewals"});
+const shown = routine_show({routine: id}).name;
+routine_remove({routine: id});
+const removed = routine_show({routine: id}).removed;
+routine_revert({routine: id});
+routine_run({routine: id});
+return JSON.stringify([id, shown, removed]);`)
+	if said, _ := scriptAnswer(t, text); failed || said != fmt.Sprintf(`[%d,"Renewals",true]`, rent.ID) {
+		t.Fatalf("the routine commands given the id routine_ls prints answered %q, want each to take it", text)
+	}
+	r.HeadlessTask().Answer(noReply)
+	if back := r.routine(rent.ID); back.Removed || back.Name != "Renewals" {
+		t.Errorf("the routine reads %+v, want it renamed and back", back)
+	}
+	r.awaitOutcome(rent.ID, "no_reply")
+}
+
 func TestTheRoutineCommandsRefuseWhatTheyCannotDo(t *testing.T) {
 	r := newRoutineWorld(t)
 	runBot[protocol.Routine](t, r.cli, "routine new", command.RoutineNewArgs{Bot: "Ledger", Name: "Rent check", Cron: "0 9 * * *", Prompt: "Check the rent."})
