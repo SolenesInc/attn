@@ -57,6 +57,15 @@ pub struct Report<K = String> {
     pub line: Option<u32>,
 }
 
+/// What a screen's running script raised, as Luau says it, and where: the file of the module it
+/// names, else the screen's own script.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Raised {
+    pub text: String,
+    pub file: Option<String>,
+    pub line: Option<u32>,
+}
+
 #[derive(Debug)]
 pub struct Follow<K = String> {
     pub changed: bool,
@@ -184,6 +193,29 @@ impl Source {
             Source::View(part) => &part.file,
             Source::Module { entry, .. } => entry,
             Source::Surface { .. } => SURFACE_SCREEN,
+        }
+    }
+
+    /// The file `problem` names on the line [`line_of`] reads from it, or the screen's script when
+    /// it names no other file of the source; none for a surface screen, which has no file.
+    fn file_of(&self, problem: &str) -> Option<String> {
+        let named = problem.split_once(".luau:").map(|(before, _)| before);
+        let names = |path: &str| {
+            let stem = path.strip_suffix(".luau");
+            (named.zip(stem))
+                .and_then(|(named, stem)| named.strip_suffix(stem))
+                .is_some_and(|before| {
+                    !before.ends_with(|c: char| c.is_alphanumeric() || "/_-.".contains(c))
+                })
+        };
+        match self {
+            Source::View(part) => Some(part.file.clone()),
+            Source::Module { entry, files, .. } => Some(
+                (files.keys().find(|path| names(path)))
+                    .unwrap_or(entry)
+                    .clone(),
+            ),
+            Source::Surface { .. } => None,
         }
     }
 
@@ -1190,6 +1222,19 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .filter(|tile| tile.running())
             .map(|tile| tile.doors.borrow().keys.clone())
             .unwrap_or_default()
+    }
+
+    /// What the script running at `key` raised and [`Scripts::reports`] says: none while it runs
+    /// well, and none for one that failed to start or that attn stopped, whose card says why.
+    pub fn raised(&self, key: &K) -> Option<Raised> {
+        let tiles = self.tiles.borrow();
+        let tile = tiles.get(key).filter(|tile| tile.running())?;
+        let text = tile.problem()?;
+        Some(Raised {
+            file: tile.source.borrow().file_of(&text),
+            line: line_of(&text),
+            text,
+        })
     }
 
     /// Moves whenever what a tile draws may have changed: a turn that changed it, a handler the

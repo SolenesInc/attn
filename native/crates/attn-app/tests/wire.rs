@@ -110,6 +110,7 @@ mod wire {
     mod module_kept_data;
     mod module_menus;
     mod module_pictures;
+    mod module_problems;
     mod module_programs;
     mod module_pull_requests;
     mod module_screens;

@@ -237,7 +237,7 @@ pub enum Palette {
     Files,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Holder {
     pub desktop: String,
     pub pane: String,

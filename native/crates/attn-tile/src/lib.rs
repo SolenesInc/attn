@@ -20,8 +20,8 @@ pub mod timing;
 
 pub use fields::{Fields, FieldsOf, PastesOf};
 pub use host::{
-    Ask, Asked, Called, Follow, Given, Outcome, Report, Scripts, Stats, drags, names, part_key,
-    screen_names,
+    Ask, Asked, Called, Follow, Given, Outcome, Raised, Report, Scripts, Stats, drags, names,
+    part_key, screen_names,
 };
 pub use local::{Keep, Kept, Saved};
 pub use nodes::{Escape, TileKeys};

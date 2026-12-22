@@ -15,7 +15,7 @@ use super::layout::{Direction, Leaf, LeafKind, Node};
 use crate::State;
 use crate::shell::Holder;
 use crate::sidebar::queue;
-use crate::terminal::{InApp, Release, Terminals, accelerator};
+use crate::terminal::{Release, Terminals, accelerator};
 use crate::tile_kinds::TileKind;
 
 /// The tile area's element.
@@ -2398,82 +2398,7 @@ fn terminal_slot(
                                 &state.readings.openers,
                                 tx,
                             );
-                            match opened {
-                                Ok(Some(InApp::Artifact { id, state: at }))
-                                    if !tile.desktop.is_empty() =>
-                                {
-                                    crate::artifact::tile::open_beside(
-                                        state,
-                                        tile.desktop.clone(),
-                                        Some(tile.pane.clone()),
-                                        id,
-                                        at,
-                                        tx,
-                                    )
-                                }
-                                Ok(Some(InApp::Artifact { id, state: at })) => {
-                                    crate::artifact::open(state, id, at, false, tx)
-                                }
-                                Ok(Some(InApp::Tile { opener, path })) => {
-                                    let beside =
-                                        (!tile.desktop.is_empty()).then(|| attn_client::TileKey {
-                                            desktop: tile.desktop.clone(),
-                                            tile: tile.pane.clone(),
-                                        });
-                                    crate::file_openers::show(
-                                        state,
-                                        &opener,
-                                        &path,
-                                        beside.as_ref(),
-                                        tx,
-                                    )
-                                }
-                                Ok(Some(InApp::Page(url))) => crate::browser::open_beside(
-                                    state,
-                                    tile.desktop.clone(),
-                                    Some(tile.pane.clone()),
-                                    url,
-                                    tx,
-                                ),
-                                Ok(Some(InApp::Editor {
-                                    path,
-                                    line,
-                                    cwd,
-                                    host,
-                                })) => {
-                                    let beside = (!tile.desktop.is_empty())
-                                        .then(|| (tile.desktop.clone(), tile.pane.clone()));
-                                    crate::editor::open_in_terminal(
-                                        state, &path, line, cwd, host, beside, tx,
-                                    )
-                                }
-                                Ok(Some(InApp::Markdown(markdown))) => {
-                                    let session = (!reader.is_empty())
-                                        .then(|| reader.clone())
-                                        .or_else(|| {
-                                            state
-                                                .facts
-                                                .desktops
-                                                .iter()
-                                                .find(|desktop| desktop.id == tile.desktop)
-                                                .and_then(|desktop| {
-                                                    session_of_leaf(desktop, &tile.pane)
-                                                })
-                                        });
-                                    let host = session
-                                        .as_ref()
-                                        .and_then(|id| {
-                                            state.facts.sessions.iter().find(|s| &s.id == id)
-                                        })
-                                        .and_then(|s| s.host.clone())
-                                        .filter(|h| !h.is_empty());
-                                    crate::opener::open_markdown(
-                                        state, markdown, host, session, tx,
-                                    );
-                                }
-                                Ok(None) => {}
-                                Err(refusal) => state.window.notify(refusal, tx),
-                            }
+                            crate::terminal::show_opened(state, opened, &tile, &reader, tx);
                         }
                         Release::Click if !d.cancelled() => {
                             state.terminals.click(&pressing, (d.x, d.y));

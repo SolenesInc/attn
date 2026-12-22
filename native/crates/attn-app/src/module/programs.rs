@@ -37,10 +37,11 @@ impl Refusals {
     }
 }
 
-/// What a tile's notice reads, for a host that keeps the tiles' elements between builds.
-pub(crate) fn notices_read(state: &State) -> (usize, u64) {
+/// What a tile's notices read beside its script, for a host that keeps the tiles' elements between builds.
+pub(crate) fn notices_read(state: &State) -> (usize, usize, u64) {
     (
         std::sync::Arc::as_ptr(&state.facts.module_programs) as usize,
+        std::sync::Arc::as_ptr(&state.facts.module_folders) as usize,
         state.module_starts.revision,
     )
 }

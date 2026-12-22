@@ -9,15 +9,17 @@ use attn_protocol::{
 use attn_tile::store::Change;
 use attn_tile::{Called, Data, Keep, Kept};
 use attn_ui::Tokens;
-use attn_ui::blocks::Reader;
+use attn_ui::blocks::{Block, Reader};
 use rune::{El, Tx, col};
 
 use crate::State;
 use crate::setting;
+use crate::shell::Holder;
 
 mod app_data;
 mod escape;
 pub(crate) mod machine;
+mod problems;
 mod programs;
 
 pub(crate) use escape::unfocused as escape_unfocused;
@@ -321,6 +323,10 @@ fn sidebar_in_view(state: &State, vis: &crate::visibility::SurfaceVisibility) ->
 pub(crate) fn sidebar(state: &State, t: &Tokens) -> Option<El> {
     let screen = sidebar_drawn(state)?;
     let islands = crate::desktop::shows_islands(state);
+    let key = sidebar_key(&screen);
+    let drawn = screen.draw(state, &key, "sidebar", Data::Nil, t);
+    let nowhere = Holder::default();
+    let notices = problems::notices(state, &screen.module, &key, "sidebar", &nowhere, t);
     let column = col()
         .key("module.sidebar")
         .role("navigation")
@@ -332,11 +338,8 @@ pub(crate) fn sidebar(state: &State, t: &Tokens) -> Option<El> {
             [0.0, crate::sidebar::line_against_tiles(islands), 0.0, 0.0],
             t.border,
         )
-        .child(escape::order(
-            screen.draw(state, &sidebar_key(&screen), "sidebar", Data::Nil, t),
-            sidebar_key(&screen),
-            escape::Last::GiveBack,
-        ));
+        .children(above(notices, t))
+        .child(escape::order(drawn, key, escape::Last::GiveBack));
     Some(crate::sidebar::frame(state, t, column))
 }
 
@@ -410,6 +413,11 @@ pub(crate) fn body_key(leaf: &str) -> String {
     format!("module.{leaf}.body")
 }
 
+/// attn's notices above a module's screen, none when there are none.
+fn above(notices: Vec<Block>, t: &Tokens) -> Option<El> {
+    (!notices.is_empty()).then(|| Reader::new().push_all(notices).bare(t))
+}
+
 pub(crate) fn tile_body(state: &State, desktop: &str, leaf: &str, params: &str, t: &Tokens) -> El {
     match tile_screen(&state.facts, params) {
         Ok(screen) => {
@@ -419,14 +427,27 @@ pub(crate) fn tile_body(state: &State, desktop: &str, leaf: &str, params: &str, 
             };
             let subject = tile_subject(params).map_or(Data::Nil, |s| crate::view::data_of(&s));
             let drawn = screen.draw(state, &key, leaf, subject, t);
-            let notice = programs::notice(state, &screen.module, leaf, t);
+            let tile = Holder {
+                desktop: desktop.to_owned(),
+                pane: leaf.to_owned(),
+            };
+            let notices = (programs::notice(state, &screen.module, leaf, t).into_iter())
+                .chain(problems::notices(
+                    state,
+                    &screen.module,
+                    &key,
+                    leaf,
+                    &tile,
+                    t,
+                ))
+                .collect();
             let body = col()
                 .key(body_key(leaf))
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
                 .fill(t.bg_tile)
-                .children(notice.map(|notice| Reader::new().push_all([notice]).bare(t)))
+                .children(above(notices, t))
                 .child(escape::order(drawn, key.clone(), escape::Last::LeaveTile));
             programs::keys(body, key)
         }

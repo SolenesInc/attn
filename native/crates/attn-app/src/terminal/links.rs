@@ -6,7 +6,10 @@ use attn_ui::colors::TerminalColors;
 use rune::{Mods, Tx};
 
 use super::{Term, Terminals};
+use crate::State;
 use crate::file_openers::Openers;
+use crate::machine::Machines;
+use crate::shell::Holder;
 
 /// The underline's opacity over the text's color.
 const UNDERLINE_ALPHA: u8 = 204;
@@ -125,45 +128,8 @@ impl Terminals {
         let Some(target) = self.clicked_at(id, at) else {
             return Ok(None);
         };
-        let line = match &target {
-            Target::Path { line, .. } => *line,
-            Target::Url(_) => None,
-        };
         let place = self.panes.get(id).map(|t| &t.place);
-        let away = place.and_then(|p| p.away.as_deref());
-        match (target.open(), away) {
-            (Open::Path(path) | Open::Markdown(path), Some(machine)) => Err(format!(
-                "{path} is on {machine}; opening files on another machine isn't supported yet"
-            )),
-            (Open::Path(path) | Open::Markdown(path), None)
-                if openers.tile(&path).is_some() && Path::new(&path).is_file() =>
-            {
-                let opener = openers.tile(&path).unwrap_or_default().to_owned();
-                Ok(Some(InApp::Tile { opener, path }))
-            }
-            (Open::Markdown(path), None) => Ok(Some(InApp::Markdown(path))),
-            (Open::Path(path), None) if in_editor && crate::editor::edits_as_text(&path) => {
-                let folder = || Some(Path::new(&path).parent()?.to_str()?.to_owned());
-                let cwd = place.and_then(|p| p.cwd.clone()).or_else(folder);
-                let host = place.and_then(|p| p.host.clone());
-                Ok(cwd.map(|cwd| InApp::Editor {
-                    path,
-                    line,
-                    cwd,
-                    host,
-                }))
-            }
-            (Open::Url(url), _) if url.starts_with("attn://") => {
-                Ok(crate::artifact::link(&url).map(|(id, state)| InApp::Artifact { id, state }))
-            }
-            (Open::Url(url), _) if in_app && crate::markdown::links::is_web(&url) => {
-                Ok(Some(InApp::Page(url)))
-            }
-            (opening, _) => {
-                open(opening, tx);
-                Ok(None)
-            }
-        }
+        opens(&target, place, in_app, in_editor, openers, tx)
     }
 
     pub(super) fn presses_link(&mut self, id: &str, at: (f32, f32)) -> bool {
@@ -232,6 +198,148 @@ impl Terminals {
             })
             .collect()
     }
+}
+
+/// Where a press on `target`, named in `place`, opens it: in attn, which the caller shows, or with
+/// the system at once.
+fn opens(
+    target: &Target,
+    place: Option<&Place>,
+    in_app: bool,
+    in_editor: bool,
+    openers: &Openers,
+    tx: &mut Tx,
+) -> Result<Option<InApp>, String> {
+    let line = match target {
+        Target::Path { line, .. } => *line,
+        Target::Url(_) => None,
+    };
+    let away = place.and_then(|p| p.away.as_deref());
+    match (target.open(), away) {
+        (Open::Path(path) | Open::Markdown(path), Some(machine)) => Err(format!(
+            "{path} is on {machine}; opening files on another machine isn't supported yet"
+        )),
+        (Open::Path(path) | Open::Markdown(path), None)
+            if openers.tile(&path).is_some() && Path::new(&path).is_file() =>
+        {
+            let opener = openers.tile(&path).unwrap_or_default().to_owned();
+            Ok(Some(InApp::Tile { opener, path }))
+        }
+        (Open::Markdown(path), None) => Ok(Some(InApp::Markdown(path))),
+        (Open::Path(path), None) if in_editor && crate::editor::edits_as_text(&path) => {
+            let folder = || Some(Path::new(&path).parent()?.to_str()?.to_owned());
+            let cwd = place.and_then(|p| p.cwd.clone()).or_else(folder);
+            let host = place.and_then(|p| p.host.clone());
+            Ok(cwd.map(|cwd| InApp::Editor {
+                path,
+                line,
+                cwd,
+                host,
+            }))
+        }
+        (Open::Url(url), _) if url.starts_with("attn://") => {
+            Ok(crate::artifact::link(&url).map(|(id, state)| InApp::Artifact { id, state }))
+        }
+        (Open::Url(url), _) if in_app && crate::markdown::links::is_web(&url) => {
+            Ok(Some(InApp::Page(url)))
+        }
+        (opening, _) => {
+            open(opening, tx);
+            Ok(None)
+        }
+    }
+}
+
+/// Shows what `opens` gave for a press in `tile`, beside it, for the session `reader` or else
+/// the one of `tile`: an empty `reader` or tile names none.
+pub(crate) fn show_opened(
+    state: &mut State,
+    opened: Result<Option<InApp>, String>,
+    tile: &Holder,
+    reader: &str,
+    tx: &mut Tx,
+) {
+    match opened {
+        Ok(Some(InApp::Artifact { id, state: at })) if !tile.desktop.is_empty() => {
+            crate::artifact::tile::open_beside(
+                state,
+                tile.desktop.clone(),
+                Some(tile.pane.clone()),
+                id,
+                at,
+                tx,
+            )
+        }
+        Ok(Some(InApp::Artifact { id, state: at })) => {
+            crate::artifact::open(state, id, at, false, tx)
+        }
+        Ok(Some(InApp::Tile { opener, path })) => {
+            let beside = (!tile.desktop.is_empty()).then(|| attn_client::TileKey {
+                desktop: tile.desktop.clone(),
+                tile: tile.pane.clone(),
+            });
+            crate::file_openers::show(state, &opener, &path, beside.as_ref(), tx)
+        }
+        Ok(Some(InApp::Page(url))) => crate::browser::open_beside(
+            state,
+            tile.desktop.clone(),
+            Some(tile.pane.clone()),
+            url,
+            tx,
+        ),
+        Ok(Some(InApp::Editor {
+            path,
+            line,
+            cwd,
+            host,
+        })) => {
+            let beside =
+                (!tile.desktop.is_empty()).then(|| (tile.desktop.clone(), tile.pane.clone()));
+            crate::editor::open_in_terminal(state, &path, line, cwd, host, beside, tx)
+        }
+        Ok(Some(InApp::Markdown(markdown))) => {
+            let session = (!reader.is_empty()).then(|| reader.to_owned()).or_else(|| {
+                state
+                    .facts
+                    .desktops
+                    .iter()
+                    .find(|desktop| desktop.id == tile.desktop)
+                    .and_then(|desktop| crate::desktop::session_of_leaf(desktop, &tile.pane))
+            });
+            let host = session
+                .as_ref()
+                .and_then(|id| state.facts.sessions.iter().find(|s| &s.id == id))
+                .and_then(|s| s.host.clone())
+                .filter(|h| !h.is_empty());
+            crate::opener::open_markdown(state, markdown, host, session, tx);
+        }
+        Ok(None) => {}
+        Err(refusal) => state.window.notify(refusal, tx),
+    }
+}
+
+/// Opens the home's file at `path`, on `line` where one is given, as a press on that path in a
+/// terminal of the home does, beside `tile`.
+pub(crate) fn open_path(
+    state: &mut State,
+    path: String,
+    line: Option<u32>,
+    tile: &Holder,
+    tx: &mut Tx,
+) {
+    let place = Place {
+        away: Machines::of(&state.facts).away(None),
+        ..Place::default()
+    };
+    let target = Target::Path {
+        path,
+        line,
+        column: None,
+    };
+    let in_editor = crate::editor::runs_in_terminal(state);
+    let openers = &state.readings.openers;
+    let opened = opens(&target, Some(&place), false, in_editor, openers, tx);
+    show_opened(state, opened, tile, "", tx);
 }
 
 fn open(opening: Open, tx: &mut Tx) {
