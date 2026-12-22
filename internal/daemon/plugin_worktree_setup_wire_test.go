@@ -254,6 +254,7 @@ func TestAWorktreeStaysWhenItsSetupCannotBeSavedWhole(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
 	repo, env := depsRepo(t)
+	installPluginTheTestPlays(t, w, "deps")
 	plugin := connectPlugin(t, w, "deps", setupSurfaces...)
 	outside := filepath.Join(filepath.Dir(repo), "outside")
 	if err := os.MkdirAll(outside, 0o755); err != nil {
@@ -320,6 +321,7 @@ func TestAWorktreeStaysWhenItsSetupCannotBeSavedWhole(t *testing.T) {
 
 	path := createSetUpWorktree(t, app, plugin, repo, "feat/plugin-gone", env)
 	plugin.hangUp()
+	awaitPluginShown(app, "deps", func(p protocol.PluginInfo) bool { return !p.Connected })
 	result := deleteThroughAttn(t, app, path)
 	if result.Success || result.ReasonKind != "kept" || !strings.Contains(protocol.Deref(result.Error), "not connected") {
 		t.Errorf("deleting while the plugin that set it up is gone answered %+v (%s), want it kept until the plugin is back", result, protocol.Deref(result.Error))
