@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: outpost Claude tools URL test expects the launch map",
+  "at": "2026-12-22T06:13:45.676Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50982311756",
+  "repairs": "93c7b1a2b"
+}
