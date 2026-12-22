@@ -53,11 +53,12 @@ func TestAnAutomationRunReachesAMemberInSessionThroughItsMailbox(t *testing.T) {
 		app, day := crewDayInBubble(t, w, nil)
 		cli := w.Client()
 		applied := applyAutomation(t, cli, memberAutomation("trellis"))
+		want := day.takenCount() + 1
 		run := runMemberAutomationNow(t, app, applied.ID, "in-session")
 		if !run.Success || run.Run.State != "delivered" {
 			t.Fatalf("automation_run = %+v, want it delivered", run)
 		}
-		w.advance(0)
+		day.awaitTaken(want, "the doorbell for the run")
 		if binding := crewRosterMember(t, cli, "trellis").BindingSession; binding == nil || string(*binding) != day.id {
 			t.Fatalf("Trellis's session is %v after the run, want the session it was in, %s", binding, day.id)
 		}
