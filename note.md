@@ -1,0 +1,1 @@
+Agents that run attn from a shell now see the same list of needs and commands as agents with attn's tools, in their launch text, `attn skill` and `attn --help`. The list comes from the command catalog, so a new command family reaches every agent in one generation. The launch without attn's tools grows by about 450 tokens.
