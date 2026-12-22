@@ -221,8 +221,8 @@ fn execute(
                 return outcome
                     .refused(format!("attn.run(\"{command}\") needs id, the agent's id"));
             };
-            let ran =
-                agent(state, &id).and_then(|session| on_agent(state, command, &session, &args, tx));
+            let ran = agent(state, &id)
+                .and_then(|session| on_agent(state, Some(tile), command, &session, &args, tx));
             ask_home(state, ran, outcome, tx);
         }
         Target::Member => {
@@ -296,6 +296,16 @@ fn approve_pr_prompt(pr: &PR) -> Prompt {
         title: format!("Approve PR #{}?", pr.number),
         lead: format!("This will approve {target}. Your approval will show on {where_shown}."),
         yes: "Approve",
+    }
+}
+
+fn drawing_name(tile: &TileKey) -> String {
+    if tile.desktop == super::SIDEBAR {
+        "sidebar".to_owned()
+    } else if tile.desktop == super::TITLE_BAR {
+        format!("titlebar.{}", tile.tile)
+    } else {
+        tile.tile.clone()
     }
 }
 
@@ -654,6 +664,7 @@ pub(crate) fn act(state: &mut State, command: &str, id: &str, tx: &mut Tx) -> Re
     let session = agent(state, id)?;
     match on_agent(
         state,
+        None,
         command,
         &session,
         &Args(&Data::Map(Default::default())),
@@ -685,6 +696,7 @@ fn agent(state: &State, id: &str) -> Result<Session, String> {
 
 fn on_agent(
     state: &mut State,
+    tile: Option<&TileKey>,
     command: &str,
     session: &Session,
     args: &Args,
@@ -720,12 +732,12 @@ fn on_agent(
                 if (target.read)(state, &target.id).is_none() {
                     return Err(format!("open {name}'s chat before changing its model"));
                 }
-                crate::settings::open_route_picker(
-                    state,
-                    target,
-                    format!("module.chat.model.{id}"),
-                    tx,
-                );
+                let part = tile
+                    .zip(args.text("anchor").filter(|k| !k.is_empty()))
+                    .map(|(tile, key)| attn_tile::part_key(&drawing_name(tile), &key));
+                let anchor = part
+                    .or_else(|| crate::chat::chip_mounted(state, &id).then(|| target.chip_key()));
+                crate::settings::open_route_picker_at(state, target, anchor, None, tx);
                 return Ok(Ran::Here);
             }
             at_home(

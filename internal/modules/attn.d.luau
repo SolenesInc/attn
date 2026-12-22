@@ -234,7 +234,7 @@ declare attn: {
 	-- Runs a command, only from the person's own press or key, and returns how it ended.
 	-- attn's own commands are its actions, by action id. On the agent id names:
 	--   agent.open               { id }           shows the agent
-	--   chat.model               { id, harness?, model?, effort? }  changes a chat's harness, model or effort; without them, opens attn's model picker
+	--   chat.model               { id, harness?, model?, effort?, anchor? }  changes a chat's harness, model or effort; without them, opens attn's model picker
 	--   session.settle           { id }           settles the agent's owed turn
 	--   session.snooze           { id, until? }   until: RFC 3339, or 30m, 1h, 2h, 4h, 8h, tomorrow,
 	--                                              saturday, monday; without until, opens attn's snooze menu

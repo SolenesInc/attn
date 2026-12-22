@@ -1008,6 +1008,7 @@ enum Column {
 pub(crate) struct Picker {
     target: Target,
     layer: Option<crate::Layer>,
+    anchor: Option<String>,
     opener: Option<String>,
     query: TextEdit,
     column: Column,
@@ -1015,7 +1016,6 @@ pub(crate) struct Picker {
     model: Option<String>,
     effort: Option<String>,
     found: usize,
-    over_chip: bool,
     moved: bool,
     keys_in: String,
 }
@@ -1577,16 +1577,38 @@ pub(crate) fn wanted(state: &State, target: &Target) -> Option<(String, bool)> {
 }
 
 pub(super) fn toggle(state: &mut State, target: Target, opener: String, tx: &mut Tx) {
+    let anchor = Some(target.chip_key());
+    toggle_at(state, target, anchor, Some(opener), tx);
+}
+
+pub(super) fn toggle_at(
+    state: &mut State,
+    target: Target,
+    anchor: Option<String>,
+    opener: Option<String>,
+    tx: &mut Tx,
+) {
     if picker(state).is_some_and(|p| p.target.id == target.id) {
         close(state, tx);
         return;
     }
-    open(state, target, (None, Some(opener)), tx);
+    open_at(state, target, anchor, (None, opener), tx);
 }
 
 pub(super) fn open(
     state: &mut State,
     target: Target,
+    (harness, opener): (Option<&str>, Option<String>),
+    tx: &mut Tx,
+) {
+    let anchor = Some(target.chip_key());
+    open_at(state, target, anchor, (harness, opener), tx);
+}
+
+fn open_at(
+    state: &mut State,
+    target: Target,
+    anchor: Option<String>,
     (harness, opener): (Option<&str>, Option<String>),
     tx: &mut Tx,
 ) {
@@ -1598,6 +1620,7 @@ pub(super) fn open(
     state.window.settings.route_picker = Some(Picker {
         target,
         layer: state.window.layer,
+        anchor,
         opener,
         query: TextEdit::default(),
         column: Column::Sources,
@@ -1605,7 +1628,6 @@ pub(super) fn open(
         model: None,
         effort: None,
         found: 0,
-        over_chip: false,
         moved: false,
         keys_in: FILTER.to_owned(),
     });
@@ -1957,18 +1979,22 @@ pub(crate) fn overlay(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El
             .child(footer(state, &o, t))
             .modal_tx(true, close)
             .modal_press_through(true)
-            .focus_return(p.opener.clone().unwrap_or_else(|| p.target.chip_key())),
+            .focus_return(
+                p.opener
+                    .clone()
+                    .or_else(|| p.anchor.clone())
+                    .unwrap_or_else(|| p.target.chip_key()),
+            ),
     );
-    layers.push(if p.over_chip {
-        system::over_window(surface)
-    } else {
-        anchored(
+    layers.push(match &p.anchor {
+        Some(anchor) => anchored(
             attn_ui::kit(t),
             surface,
-            &p.target.chip_key(),
+            anchor,
             Placement::BottomStart,
             4.0,
-        )
+        ),
+        None => system::over_window(surface),
     });
 }
 
@@ -2011,9 +2037,9 @@ fn search_row(state: &State, o: &Open, t: &Tokens) -> El {
 fn stand_over_chip_unless_whole(state: &mut State, whole: bool) {
     if let Some(p) = picker_mut(state)
         && !whole
-        && !p.over_chip
+        && p.anchor.is_some()
     {
-        p.over_chip = true;
+        p.anchor = None;
         p.moved = true;
     }
 }

@@ -379,7 +379,7 @@ local function render_profile(bot: any)
 			hover = "elevated",
 			align = "center",
 			onPress = function()
-				local result = attn.run("chat.model", { id = bot.session_id })
+				local result = attn.run("chat.model", { id = bot.session_id, anchor = "chat-model" })
 				if result.outcome ~= "ok" then
 					profile_error = result.reason or "Could not open the model picker."
 				else

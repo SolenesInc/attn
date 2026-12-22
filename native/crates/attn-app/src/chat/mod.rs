@@ -1050,6 +1050,20 @@ pub(crate) fn chips(state: &State) -> Vec<Chip> {
         .collect()
 }
 
+pub(crate) fn chip_mounted(state: &State, session: &str) -> bool {
+    crate::visibility::SurfaceVisibility::layout(state)
+        .visible_panes(&state.facts)
+        .iter()
+        .any(|pane| pane.session_id == session)
+        && state
+            .facts
+            .chats
+            .get(session)
+            .is_some_and(|chat| chat.held())
+        && state.window.desk.chats.tiles.contains_key(session)
+        && state.window.desk.chats.talks.contains_key(session)
+}
+
 fn record_viewport(state: &mut State, session: &str, y: f32, w: f32, h: f32, tx: &mut Tx) {
     let next = (w.round().max(0.0) as u32, h.round().max(0.0) as u32);
     let chats = &mut state.window.desk.chats;

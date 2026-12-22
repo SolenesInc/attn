@@ -90,6 +90,16 @@ pub(crate) fn open_route_picker(
     route::toggle(state, target, opener, tx);
 }
 
+pub(crate) fn open_route_picker_at(
+    state: &mut State,
+    target: RouteTarget,
+    anchor: Option<String>,
+    opener: Option<String>,
+    tx: &mut Tx,
+) {
+    route::toggle_at(state, target, anchor, opener, tx);
+}
+
 pub(crate) fn open_route_picker_on(
     state: &mut State,
     target: RouteTarget,

@@ -1184,3 +1184,218 @@ fn bot_page_keeps_unsaved_edits_in_all_three_fields_across_script_restart() {
         "Description keeps unsaved text across script restart, got {desc_val:?}"
     );
 }
+
+#[test]
+fn chat_model_from_off_desktop_tiles_opens_visible_picker_and_returns_focus() {
+    let mut ledger = bot("ledger", "Ledger", "s-ledger");
+    ledger.instructions = "Keep totals concise.".into();
+    ledger.instructions_version = 1;
+    let ledger_session = bot_session("s-ledger", "ledger", "Ledger", "idle");
+
+    let page_tile = json!({
+        "type": "tile",
+        "tile_id": "t-page",
+        "tile_kind": "module",
+        "tile_params": json!({
+            "module": "bots",
+            "screen": "page",
+            "subject": {"bot": "ledger"}
+        }).to_string(),
+    });
+    let unanchored_tile = json!({
+        "type": "tile",
+        "tile_id": "t-plain",
+        "tile_kind": "module",
+        "tile_params": json!({
+            "module": "bots",
+            "screen": "plain",
+        }).to_string(),
+    });
+    let desktop_1 = bot_desktop("s-ledger", "Ledger", &[], 1);
+    let desktop_2 = Desktop {
+        id: "work/desktop_2".into(),
+        profile_id: "work".into(),
+        name: "Page".into(),
+        shortcut_slot: Some(2),
+        order_key: "2".into(),
+        tree_json: row(vec![page_tile, unanchored_tile]).to_string(),
+        active_pane_id: "t-page".into(),
+        panes: vec![],
+        revision: 1,
+        ..Desktop::default()
+    };
+
+    let initial = with_bots(
+        InitialStateMessage {
+            selected_profile_id: Some("work".into()),
+            profiles: Some(vec![Profile {
+                id: "work".into(),
+                name: "Work".into(),
+                current_desktop_id: "work/desktop_1".into(),
+                ..Profile::default()
+            }]),
+            desktops: Some(vec![desktop_1.clone(), desktop_2.clone()]),
+            sessions: Some(vec![ledger_session]),
+            bots: Some(vec![ledger]),
+            ..InitialStateMessage::new()
+        },
+        true,
+    );
+
+    let daemon = Daemon::scripted().state(initial);
+    daemon.on("harness_models", |request| {
+        let models = match request["harness"].as_str() {
+            Some("claude") => vec![catalog_model(
+                "claude",
+                "claude-sonnet-4-6",
+                "Sonnet 4.6",
+                None,
+                &["medium", "high"],
+            )],
+            _ => vec![],
+        };
+        message(attn_protocol::HarnessModelsResultMessage {
+            success: true,
+            models,
+            ..attn_protocol::HarnessModelsResultMessage::new()
+        })
+    });
+    daemon.on("chat_providers", |request| {
+        let agent = request["agent"].as_str().unwrap_or_default().to_owned();
+        message(attn_protocol::ChatProvidersResultMessage {
+            host: String::new(),
+            agent: agent.clone(),
+            provider: Some(attn_protocol::ChatProvider {
+                id: agent.clone(),
+                name: agent.clone(),
+                kind: agent,
+                status: "ready".into(),
+                ..attn_protocol::ChatProvider::default()
+            }),
+            success: true,
+            ..attn_protocol::ChatProvidersResultMessage::new()
+        })
+    });
+
+    let mut world = World::start_sized(daemon, (1600.0, 900.0));
+    world.daemon.emit(HarnessCatalogMessage {
+        harnesses: attn_testkit::built_in_harnesses(),
+        ..HarnessCatalogMessage::new()
+    });
+    let mut module = the_bots_module();
+    module.files.insert(
+        "plain.luau".into(),
+        r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+return {
+	render = function()
+		return ui.button({
+			key = "plain-model",
+			label = "Pick model without anchor",
+			onPress = function()
+				attn.run("chat.model", { id = "s-ledger" })
+			end,
+		})
+	end,
+}
+"#
+        .into(),
+    );
+    module.screens.push(ModuleScreen {
+        name: "plain".into(),
+        place: "tile".into(),
+        title: Some("Plain".into()),
+        script: Some("plain.luau".into()),
+        ..ModuleScreen::default()
+    });
+    world.daemon.emit(module);
+    world.open_desktop();
+    world.daemon.deliver(
+        "wire-client/s-ledger",
+        1,
+        true,
+        &json!([{
+            "_tag": "timeline",
+            "timeline": {
+                "conversation": "c1",
+                "rows": [],
+                "state": {
+                    "status": "idle",
+                    "model": {"harness": "claude", "model": "claude-sonnet-4-6"}
+                }
+            }
+        }]),
+    );
+    world.settle();
+
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "work/desktop_2".into(),
+            ..Profile::default()
+        },
+        desktops: vec![desktop_1, desktop_2],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle_until("bot page renders on Desktop 2 without its chat", |world| {
+        world
+            .screen()
+            .find(Target::role("button").name("Chat model: Sonnet 4.6"))
+            .is_some()
+            && world
+                .screen()
+                .find(Target::role("button").name("Pick model without anchor"))
+                .is_some()
+    });
+
+    world.gesture(|app| app.click(Target::role("button").name("Chat model: Sonnet 4.6")));
+    world.settle_until("chat.model opens from off-desktop bot page", picker_open);
+    let bounds = world
+        .screen()
+        .bounds(Target::key("settings.route-picker"))
+        .expect("route picker is on screen");
+    assert!(
+        bounds[2] > 0.0 && bounds[3] > 0.0,
+        "route picker anchored to bot page has visible bounds, got {bounds:?}"
+    );
+    let listed: Vec<String> = options(&world, "models")
+        .into_iter()
+        .map(|(name, ..)| name)
+        .collect();
+    assert!(
+        listed.iter().any(|name| name == "Sonnet 4.6"),
+        "off-desktop model picker lists Sonnet 4.6, got {listed:?}"
+    );
+    press_key(&mut world, Key::Escape, Mods::default());
+    assert!(!picker_open(&world), "Escape closes the model picker");
+    let returned = world
+        .screen()
+        .focused()
+        .and_then(|n| n.key)
+        .unwrap_or_default();
+    assert!(
+        returned.starts_with("tile.t-page:"),
+        "closing the model picker returns focus to the bot page, got {returned:?}"
+    );
+
+    world.gesture(|app| app.click(Target::role("button").name("Pick model without anchor")));
+    world.settle_until(
+        "unanchored chat.model opens from off-desktop screen",
+        picker_open,
+    );
+    let bounds = world
+        .screen()
+        .bounds(Target::key("settings.route-picker"))
+        .expect("unanchored route picker is on screen");
+    assert!(
+        bounds[2] > 0.0 && bounds[3] > 0.0,
+        "unanchored route picker falls back to visible window bounds, got {bounds:?}"
+    );
+    press_key(&mut world, Key::Escape, Mods::default());
+    assert!(
+        !picker_open(&world),
+        "Escape closes the unanchored model picker"
+    );
+}
