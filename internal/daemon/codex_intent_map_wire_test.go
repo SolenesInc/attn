@@ -154,9 +154,10 @@ func TestACodexConversationStartedWithoutTheIntentMapGetsItOnceBeforeItsNextProm
 
 	closeCompacting(t, w.Client(), session)
 	awaitClosed(app, session)
-	wantOneIntentMap(t, w, conversation, intentMap, "after a compaction")
+	w.CodexServer().AwaitArchived(conversation)
 	session = w.Spawn(app, fakeagent.Codex, cwd, func(m *protocol.SpawnSessionMessage) { m.ResumeSessionID = protocol.Ptr(conversation) })
 	codex = w.Launched(session)
+	wantOneIntentMap(t, w, conversation, intentMap, "after a compaction")
 	ask("write the changelog", "when reopened after a compaction")
 }
 
@@ -180,5 +181,7 @@ func TestACodexConversationKeepsAnOlderIntentMapUntilItCompacts(t *testing.T) {
 	current := intentMapServedTo(t, agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))})
 	closeCompacting(t, w.Client(), session)
 	awaitClosed(app, session)
+	w.CodexServer().AwaitArchived(conversation)
+	w.Launched(w.Spawn(app, fakeagent.Codex, cwd, func(m *protocol.SpawnSessionMessage) { m.ResumeSessionID = protocol.Ptr(conversation) }))
 	wantOneIntentMap(t, w, conversation, current, "after a compaction")
 }
