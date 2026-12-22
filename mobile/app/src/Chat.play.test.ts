@@ -193,6 +193,33 @@ describe('a live chat', () => {
     ),
   )
 
+  it.effect('shows the first messages when a tap on the status bar scrolls there without a drag', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const rows = Array.from({ length: 100 }, (_, index) => asked(`u${index}`, `Message ${index}`))
+        const length = 6000
+        yield* w.showChat(chatOf(rows))
+        yield* w.fire(feed, 'layout', { layout: { x: 0, y: 0, width: 390, height: 500 } })
+        yield* w.fire(feed, 'contentSizeChange', { width: 390, height: length })
+        const scrolledTo = (y: number) =>
+          w.fire(feed, 'scroll', {
+            x: 0,
+            y,
+            width: 390,
+            height: 500,
+            contentWidth: 390,
+            contentHeight: length,
+          })
+        yield* scrolledTo(length - 500)
+        yield* sees(w, 'Message 99')
+        yield* lacks(w, 'Message 0')
+        yield* scrolledTo(3000)
+        yield* scrolledTo(0)
+        yield* sees(w, 'Message 0')
+      }),
+    ),
+  )
+
   it.effect('says a turn was stopped outside its work, and continues it', () =>
     opened((w) =>
       Effect.gen(function* () {
