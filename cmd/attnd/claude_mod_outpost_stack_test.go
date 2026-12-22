@@ -310,16 +310,13 @@ func TestARingIsNotTypedWhenTheDaemonDiesBeforeRecordingWhatTheModHolds(t *testi
 		t.Fatal(err)
 	}
 	testworld.AwaitSession(app, m.session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-	mailed := make(chan testworld.Result, 1)
-	go func() {
-		mailed <- m.home.Run(testworld.Invocation{Args: []string{"agent", "msg", m.session, "the discount is applied after tax"}, Session: outpostModSender})
-	}()
+	mail := m.home.Launch(testworld.Invocation{Args: []string{"agent", "msg", m.session, "the discount is applied after tax"}, Session: outpostModSender})
 	answering.Await()
 	m.modEvent(t, fakeagent.ModEventHeld, "unread items in your attn inbox")
 
 	resumeMod := m.run.ModPause()
 	m.home.Kill()
-	<-mailed
+	mail.Wait()
 	m.home.Start()
 	app = m.home.App()
 	m.home.AwaitTimer(claudemod.AckTimer)
