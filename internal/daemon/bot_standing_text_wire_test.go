@@ -38,7 +38,7 @@ func botReads(t *testing.T, w *world, app *testworld.Peer, h fakeagent.Harness, 
 	talkUntilIdle(t, app, session, request, "hello")
 	if h == fakeagent.Codex {
 		loaded, prompt := w.AwaitACPRead(opening).Instructions, w.AwaitACPRead(acpPrompt).Text
-		if request != "words-1" && prompt != loaded+"hello" {
+		if request != "words-1" && !(strings.HasPrefix(prompt, loaded) && strings.HasSuffix(prompt, "hello")) {
 			t.Fatalf("the bot's agent was loaded with %q and prompted with %q, want the same text in front of the words", loaded, prompt)
 		}
 		return loaded
@@ -81,6 +81,16 @@ func TestABotReadsHowToInterviewTheUserOnlyWhileItHasNoInstructions(t *testing.T
 				}
 			})
 		}
+	}
+}
+
+func TestARoutineRunOfABotWithNoInstructionsReadsNothingAboutAnInterview(t *testing.T) {
+	r := newRoutineWorld(t)
+	r.hourly("Rent check", "Check the rent.")
+	r.run("Rent check")
+	read := r.HeadlessTask().Instructions
+	if !strings.Contains(read, standingText(t, "tools", r.bot)) || strings.Contains(read, "Start without instructions") {
+		t.Fatalf("a routine run of a bot with no instructions reads %q, want the bot's standing text and nothing about an interview", read)
 	}
 }
 

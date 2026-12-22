@@ -176,75 +176,88 @@
                             ]
                           },
                           {
-                            "kind": "choose",
+                            "kind": "when",
                             "condition": {
                               "field": {
-                                "name": "agent_tools",
+                                "name": "bot_chat",
                                 "kind": "flag",
-                                "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                "description": "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats."
                               },
                               "test": "enabled"
                             },
                             "children": [
                               {
-                                "kind": "text",
-                                "id": "session.bot-interview-tools",
-                                "source": "content/session/bot-interview-tools.md",
-                                "bindings": [
+                                "kind": "choose",
+                                "condition": {
+                                  "field": {
+                                    "name": "agent_tools",
+                                    "kind": "flag",
+                                    "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                  },
+                                  "test": "enabled"
+                                },
+                                "children": [
                                   {
-                                    "name": "id",
-                                    "node": {
-                                      "kind": "input",
-                                      "field": {
-                                        "name": "bot_id",
-                                        "kind": "text",
-                                        "description": "That bot's id, which stays through a rename.",
-                                        "trim_space": true
+                                    "kind": "text",
+                                    "id": "session.bot-interview-tools",
+                                    "source": "content/session/bot-interview-tools.md",
+                                    "bindings": [
+                                      {
+                                        "name": "id",
+                                        "node": {
+                                          "kind": "input",
+                                          "field": {
+                                            "name": "bot_id",
+                                            "kind": "text",
+                                            "description": "That bot's id, which stays through a rename.",
+                                            "trim_space": true
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "name": "folder",
+                                        "node": {
+                                          "kind": "input",
+                                          "field": {
+                                            "name": "bot_folder",
+                                            "kind": "text",
+                                            "description": "That bot's bot folder.",
+                                            "trim_space": true
+                                          }
+                                        }
                                       }
-                                    }
+                                    ]
                                   },
                                   {
-                                    "name": "folder",
-                                    "node": {
-                                      "kind": "input",
-                                      "field": {
-                                        "name": "bot_folder",
-                                        "kind": "text",
-                                        "description": "That bot's bot folder.",
-                                        "trim_space": true
+                                    "kind": "text",
+                                    "id": "session.bot-interview-cli",
+                                    "source": "content/session/bot-interview-cli.md",
+                                    "bindings": [
+                                      {
+                                        "name": "id",
+                                        "node": {
+                                          "kind": "input",
+                                          "field": {
+                                            "name": "bot_id",
+                                            "kind": "text",
+                                            "description": "That bot's id, which stays through a rename.",
+                                            "trim_space": true
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "name": "folder",
+                                        "node": {
+                                          "kind": "input",
+                                          "field": {
+                                            "name": "bot_folder",
+                                            "kind": "text",
+                                            "description": "That bot's bot folder.",
+                                            "trim_space": true
+                                          }
+                                        }
                                       }
-                                    }
-                                  }
-                                ]
-                              },
-                              {
-                                "kind": "text",
-                                "id": "session.bot-interview-cli",
-                                "source": "content/session/bot-interview-cli.md",
-                                "bindings": [
-                                  {
-                                    "name": "id",
-                                    "node": {
-                                      "kind": "input",
-                                      "field": {
-                                        "name": "bot_id",
-                                        "kind": "text",
-                                        "description": "That bot's id, which stays through a rename.",
-                                        "trim_space": true
-                                      }
-                                    }
-                                  },
-                                  {
-                                    "name": "folder",
-                                    "node": {
-                                      "kind": "input",
-                                      "field": {
-                                        "name": "bot_folder",
-                                        "kind": "text",
-                                        "description": "That bot's bot folder.",
-                                        "trim_space": true
-                                      }
-                                    }
+                                    ]
                                   }
                                 ]
                               }
@@ -12948,5 +12961,5 @@
       ]
     }
   ],
-  "definitions_hash": "fb826314cf8f946d5739df10b7ccc0bfcd71d7b77df4702cba4312fdee790732"
+  "definitions_hash": "cc8487ea12cc7bd000a6b937c0846f07729523edd239760a84c5e6cf8e7bb664"
 }
