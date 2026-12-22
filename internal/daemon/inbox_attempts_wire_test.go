@@ -475,7 +475,6 @@ func TestRereadingAnOldPeerMessageDoesNotReleaseANewerOutstandingRing(t *testing
 }
 
 func TestAPartialInboxReadAcknowledgesEveryHeldAddress(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		setCrew(t, cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude")})

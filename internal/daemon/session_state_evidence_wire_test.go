@@ -187,7 +187,6 @@ func TestTheChiefStopsWithoutWaitingOnItsBackgroundWork(t *testing.T) {
 }
 
 func TestClaudeInAutoModeSurfacesApprovalsWithoutADelay(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		claude := w.bubbleClaude(t, app, "shop")
@@ -197,12 +196,12 @@ func TestClaudeInAutoModeSurfacesApprovalsWithoutADelay(t *testing.T) {
 		}
 		w.advance(time.Second)
 
-		asked := time.Now()
+		asked := w.wall()
 		if err := cli.UpdateState(terminal, protocol.StatePendingApproval); err != nil {
 			t.Fatalf("permission request: %v", err)
 		}
 		w.advance(0)
-		if surfaced := queriedSession(t, cli, claude.id); surfaced.State != protocol.SessionStatePendingApproval || !stateSince(t, surfaced).Equal(asked) {
+		if surfaced := queriedSession(t, cli, claude.id); surfaced.State != protocol.SessionStatePendingApproval || stateSince(t, surfaced).Before(asked) || stateSince(t, surfaced).After(w.wall()) {
 			t.Fatalf("an auto-mode approval reads %s since %s, want pending_approval at once, %s", surfaced.State, surfaced.StateSince, asked)
 		}
 	})

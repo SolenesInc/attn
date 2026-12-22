@@ -141,7 +141,6 @@ func daemonLogOf(t *testing.T, w *world) string {
 }
 
 func TestTheTwentyMinuteCheckNoticesOnlyAWaitTheSupervisorCallsStuck(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	t.Run("stuck", func(t *testing.T) {
 		inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
 			agent := waitingOnADeploy(t, w, true, stuckWaitAnswer)
@@ -167,7 +166,6 @@ func TestTheTwentyMinuteCheckNoticesOnlyAWaitTheSupervisorCallsStuck(t *testing.
 }
 
 func TestAWaitGetsAtMostThreeNoticesAndKeepingOnAfterTheLastOpensTheTurn(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
 		agent := waitingOnADeploy(t, w, true, stuckWaitAnswer)
 		w.advance(20 * time.Minute)
@@ -198,7 +196,6 @@ func TestAWaitGetsAtMostThreeNoticesAndKeepingOnAfterTheLastOpensTheTurn(t *test
 }
 
 func TestANoticeWithNoModelRequestWithinFiveMinutesOpensTheTurn(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
 		agent := waitingOnADeploy(t, w, true, stuckWaitAnswer)
 		agent.ignoresRings()
@@ -221,7 +218,6 @@ func TestANoticeWithNoModelRequestWithinFiveMinutesOpensTheTurn(t *testing.T) {
 }
 
 func TestAStuckForegroundWorkingAgentOpensATurnWithItsVerdict(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
 		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 			switch {
@@ -340,17 +336,20 @@ func TestABackgroundParkedWorkingAgentOpensATurnWhenUnansweredOrKeptWaiting(t *t
 	})
 
 	t.Run("kept waiting after 4h check while background_parked", func(t *testing.T) {
+		const pastParkedWindow = 31 * time.Minute
 		inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
 			agent := parkedWaiting(t, w, stuckWaitAnswer)
 			w.advance(20 * time.Minute)
 			agent.noticeOnly("at 20 minutes", "has run 20 min")
 			w.advance(time.Minute)
 			parkAnswer(agent, "Deploy is on step 4 of 6; still waiting.")
-			w.advance(39 * time.Minute)
+			w.advance(pastParkedWindow)
+			w.advance(39*time.Minute - pastParkedWindow)
 			agent.noticeOnly("at 60 minutes", "has run 1 h")
 			w.advance(time.Minute)
 			parkAnswer(agent, "Still on step 5 of 6; still waiting.")
-			w.advance(3*time.Hour - time.Minute)
+			w.advance(pastParkedWindow)
+			w.advance(3*time.Hour - time.Minute - pastParkedWindow)
 			agent.noticeOnly("at 4 hours", "This is attn's last check of this wait.")
 			w.advance(time.Minute)
 			parkAnswer(agent, "Still waiting on the staging deploy.")
@@ -403,10 +402,11 @@ func TestAWaitNoticeAnsweredBeforeARestartStaysAnsweredAfterIt(t *testing.T) {
 }
 
 func TestWithTheSupervisorOffAWaitNoticeIsLoggedAndNotSent(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
 		agent := waitingOnADeploy(t, w, false, quietWaitAnswer)
-		w.advance(time.Hour + noticeAnswerTime)
+		w.advance(20 * time.Minute)
+		w.advance(40 * time.Minute)
+		w.advance(noticeAnswerTime)
 		agent.noNotice("with the supervisor off")
 		if turn := agent.session(); protocol.Deref(turn.TurnOwed) {
 			t.Errorf("with the supervisor off the turn opened: %+v", turn)

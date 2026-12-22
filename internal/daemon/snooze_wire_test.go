@@ -11,7 +11,6 @@ import (
 )
 
 func TestASnoozeBeforeTheFirstConversationReportStillWakes(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		cwd := w.Path("shop")
@@ -21,14 +20,14 @@ func TestASnoozeBeforeTheFirstConversationReportStillWakes(t *testing.T) {
 			t.Fatal(err)
 		}
 		testworld.AwaitSession(app, id, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
-		deadline := time.Now().Add(time.Minute)
+		deadline := w.now().Add(time.Minute)
 		snoozeUntil(app, id, deadline)
 		testworld.AwaitSession(app, id, func(s protocol.Session) bool { return snoozedUntil(s).Equal(deadline) })
 		picked := fakeagent.WriteClaudeTranscript(t, w.wall, cwd, "first-conversation")
 		if err := cli.ObserveAgentConversation(terminal, picked.ConversationID, picked.Path, ""); err != nil {
 			t.Fatal(err)
 		}
-		w.advance(time.Until(deadline))
+		w.advance(deadline.Sub(w.now()))
 		testworld.AwaitSession(app, id, func(s protocol.Session) bool {
 			return openedAt(s).Equal(deadline) && protocol.Deref(s.TurnOwed) && snoozedUntil(s).IsZero()
 		})
@@ -36,7 +35,6 @@ func TestASnoozeBeforeTheFirstConversationReportStillWakes(t *testing.T) {
 }
 
 func TestAClearedConversationsSnoozeStillWakes(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		cwd := w.Path("shop")
@@ -53,10 +51,10 @@ func TestAClearedConversationsSnoozeStillWakes(t *testing.T) {
 			t.Fatal(err)
 		}
 		testworld.AwaitSession(app, string(next.ID), func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
-		deadline := time.Now().Add(time.Minute)
+		deadline := w.now().Add(time.Minute)
 		snoozeUntil(app, string(next.ID), deadline)
 		testworld.AwaitSession(app, string(next.ID), func(s protocol.Session) bool { return snoozedUntil(s).Equal(deadline) })
-		w.advance(time.Until(deadline))
+		w.advance(deadline.Sub(w.now()))
 		testworld.AwaitSession(app, string(next.ID), func(s protocol.Session) bool {
 			return openedAt(s).Equal(deadline) && protocol.Deref(s.TurnOwed) && snoozedUntil(s).IsZero()
 		})

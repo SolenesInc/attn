@@ -129,7 +129,6 @@ func TestAnIdleCompactionLeavesAnOwedTurnOwed(t *testing.T) {
 }
 
 func TestAnAgentWithBackgroundWorkDoesNotGoStuckAfterAnIdleCompaction(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	for _, tc := range []struct {
 		name         string
 		verdict      string
@@ -281,7 +280,6 @@ func TestAParkedAgentGetsRingsWithoutWaitingForItsWindowToExpire(t *testing.T) {
 }
 
 func TestAnAgentAttnCannotReadGetsRings(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		agent := w.bubbleClaude(t, app, "shop")
@@ -293,6 +291,7 @@ func TestAnAgentAttnCannotReadGetsRings(t *testing.T) {
 			t.Fatalf("attn rang an agent that is working: it took %q and its mod holds %q", agent.prompts(), agent.term.HeldByMod())
 		}
 
+		w.advance(time.Minute)
 		stuck := testworld.AwaitSession(app, agent.id, func(s protocol.Session) bool { return s.State == protocol.SessionStateUnknown })
 		if reason := protocol.Deref(stuck.StateReason); reason != "stuck" {
 			t.Fatalf("the silent agent is unknown (%s), want stuck", reason)

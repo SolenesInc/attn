@@ -38,7 +38,7 @@ func (r *Registry) next() (time.Time, bool) {
 }
 
 func (r *Registry) Run() {
-	timer := r.host.Clock().NewTimer(ResolverTimer, time.Hour)
+	timer := r.host.Clock().AfterFunc(ResolverTimer, time.Hour, r.rearm)
 	timer.Stop()
 	defer timer.Stop()
 	defer r.endResolving()
@@ -46,21 +46,20 @@ func (r *Registry) Run() {
 	for {
 		pausepoint.At(pausepoint.SessionResolverPass)
 		ran := r.host.Do("runSessionResolver", func() { r.ResolveDue(r.host.Clock().Wall()) })
-		resolved()
 		if !ran {
+			resolved()
 			return
 		}
-		resolved = func() {}
 		if next, ok := r.next(); ok {
 			timer.Reset(next.Sub(r.host.Clock().Wall()))
 		} else {
 			timer.Stop()
 		}
+		resolved()
 		select {
 		case <-r.host.Done():
 			return
 		case resolved = <-r.wake:
-		case <-timer.C():
 		}
 	}
 }

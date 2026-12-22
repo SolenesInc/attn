@@ -317,7 +317,6 @@ func TestAnAnswerRingsAloneAndTheDoorbellFollowsForTheItemsLeftUnread(t *testing
 }
 
 func TestAnAnswerTypedIntoAWorkingAgentAfterARestartLeavesItsResultToTheUser(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
@@ -412,7 +411,6 @@ func answerCacheAsk(t *testing.T, app *testworld.Peer, askID string) {
 }
 
 func TestARepliedAskStaysForADayUnlessItsSessionClosesAndAFollowUpKeepsItsQuestionAndAnswer(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		setSetting(t, app, "asks_enabled", "true")

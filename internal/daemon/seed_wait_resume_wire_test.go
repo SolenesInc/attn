@@ -465,7 +465,6 @@ func resumeBlockedNotice(t *testing.T, app *testworld.Peer, cli *client.Client, 
 }
 
 func TestTheFortyNinthTenderResumeInADayIsRefusedLoudlyAndTheMailWaitsForTheWindow(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()

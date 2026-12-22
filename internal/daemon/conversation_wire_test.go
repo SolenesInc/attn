@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -554,7 +555,6 @@ func TestResumeToAConversationHeldInAnotherProfileOpensANewSessionHere(t *testin
 }
 
 func TestAClearReportedWhileItsConversationIsStillBindingIsAnswered(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		cwd := w.Path("shop")
@@ -572,13 +572,12 @@ func TestAClearReportedWhileItsConversationIsStillBindingIsAnswered(t *testing.T
 		}
 		w.settle()
 		draining.Release()
-		w.settle()
 		select {
 		case err := <-answered:
 			if err != nil {
 				t.Fatal(err)
 			}
-		default:
+		case <-time.After(fakeagent.HangGuard):
 			t.Fatal("the daemon never answered the /clear report that arrived while the session's conversation was binding")
 		}
 		awaitSuccessor(app, first)

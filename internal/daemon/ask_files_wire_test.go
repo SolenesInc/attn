@@ -146,7 +146,6 @@ func TestAnAnswerCarriesItsFilesToTheAgentAndTheSeedNote(t *testing.T) {
 }
 
 func TestAnAsksUnsentFilesAreDiscardedWhenItGoesAwayAndItsSentFilesStay(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.TrustedApp()
 		setSetting(t, app, "asks_enabled", "true")

@@ -65,7 +65,6 @@ func TestResendingAnAnnotationBatchNeverPressesEnterOnAnApprovalThatOpenedSince(
 }
 
 func TestAnAskUserQuestionHoldsAttnsRingUntilItIsAnswered(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	for _, tc := range []struct {
 		name   string
 		answer func(w *world, app *testworld.Peer, claude *bubbleClaude)
@@ -87,13 +86,13 @@ func TestAnAskUserQuestionHoldsAttnsRingUntilItIsAnswered(t *testing.T) {
 				}
 				w.advance(time.Minute)
 
-				asked := time.Now()
+				asked := w.wall()
 				claude.term.ProgramStatus(pty.ProgramBlockedQuestion)
 				if err := cli.UpdateState(terminal, protocol.StatePendingApproval); err != nil {
 					t.Fatal(err)
 				}
 				w.advance(0)
-				if s := queriedSession(t, cli, claude.id); s.State != protocol.SessionStatePendingApproval || !stateSince(t, s).Equal(asked) {
+				if s := queriedSession(t, cli, claude.id); s.State != protocol.SessionStatePendingApproval || stateSince(t, s).Before(asked) || stateSince(t, s).After(w.wall()) {
 					t.Fatalf("an open AskUserQuestion reads %s since %s, want pending_approval since it was asked, %s", s.State, s.StateSince, asked)
 				}
 				sent := sendAgentMessage(t, cli, "sender", claude.id, "the build is green")
@@ -120,12 +119,10 @@ func TestAnAskUserQuestionHoldsAttnsRingUntilItIsAnswered(t *testing.T) {
 }
 
 func TestARingWaitsOutTheQuietWindowEvenAfterTheUserSubmitsTheirPrompt(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		agent := w.typedAgent(t, app)
 		registerSessions(t, w, cli, "sender")
-		typed := time.Now()
 		app.TypeLine(agent.id, "rename the checkout module")
 		w.advance(0)
 		agent.reports(protocol.StateWorking)
@@ -134,9 +131,9 @@ func TestARingWaitsOutTheQuietWindowEvenAfterTheUserSubmitsTheirPrompt(t *testin
 		if sent := sendAgentMessage(t, cli, "sender", agent.id, "the build is green"); sent.Status != protocol.AgentMsgStatusQueued {
 			t.Fatalf("mail moments after the user's prompt = %+v, want it queued", sent)
 		}
-		w.advance(time.Until(typed.Add(30*time.Second)) - time.Nanosecond)
+		w.advance(30*time.Second - time.Nanosecond)
 		if got := pastedContaining(agent.term, cliInboxDoorbell); got != 0 {
-			t.Fatalf("attn rang %s after the user's last keystroke", time.Since(typed))
+			t.Fatal("attn rang within 30 s of the user's last keystroke")
 		}
 		w.advance(time.Nanosecond)
 		if got := pastedContaining(agent.term, cliInboxDoorbell); got != 1 {

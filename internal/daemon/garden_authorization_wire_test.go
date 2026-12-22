@@ -13,7 +13,6 @@ import (
 const authorizationTyped = "authorization for seed"
 
 func TestADispatchersAuthorizationChangeIsTypedIntoTheTenderOnceItCanTakeInput(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "auto_approve_enabled", "false")
@@ -21,10 +20,7 @@ func TestADispatchersAuthorizationChangeIsTypedIntoTheTenderOnceItCanTakeInput(t
 		seed := plantDelegationSeed(t, cli, dispatcher, "Search endpoint")
 		request := delegateAtSeed(dispatcher, w.Path("dispatcher"), seed)
 		request.Agent, request.Authorization = protocol.Ptr("claude"), protocol.Ptr("You may land on main.")
-		delegated, err := cli.Delegate(request)
-		if err != nil {
-			t.Fatal(err)
-		}
+		delegated := w.delegateWithoutFirstTurn(cli, request)
 		tender := w.bootBubbleClaude(t, string(delegated.SessionID))
 		tender.reply("Started on the endpoint. <!-- attn:state=waiting_input -->")
 		terminal := protocol.TerminalID(w.Terminal(tender.id))
