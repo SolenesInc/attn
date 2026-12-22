@@ -65,6 +65,7 @@ mod wire {
     mod callouts;
     mod chat;
     mod chat_approval;
+    mod chat_attn;
     mod chat_cards;
     mod chat_permission;
     mod chat_pictures;

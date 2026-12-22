@@ -20,6 +20,7 @@ pub(crate) const READ_PREFIX: &str = "chat_rows:";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowKind {
     User,
+    Attn,
     Assistant,
     Reasoning,
     Call,
@@ -33,6 +34,7 @@ impl RowKind {
     fn of(tag: &str) -> Option<RowKind> {
         Some(match tag {
             "user" => RowKind::User,
+            "attn" => RowKind::Attn,
             "assistant" => RowKind::Assistant,
             "reasoning" => RowKind::Reasoning,
             "call" => RowKind::Call,

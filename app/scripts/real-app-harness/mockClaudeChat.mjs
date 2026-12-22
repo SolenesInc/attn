@@ -8,6 +8,7 @@
 //
 //   hold <name>     says "holding <name>", then holds the turn until attn interrupts it
 //   model           answers "on <model> at <effort>", the model and effort it runs the turn on
+//   noted <s> <words>  answers "noted", and from then on each ring of attn's inbox with <words>, <s> seconds after it came
 //   anything else   answers "you said: <words>", then "[<n> images: <media type> <bytes> bytes, …]" when the
 //                   message came with images
 //
@@ -26,6 +27,7 @@ export const MOCK_CLAUDE_MODELS = [
   { value: 'haiku', displayName: 'Haiku 5.5', description: 'Haiku 5.5 · a scripted model', resolvedModel: 'claude-haiku-5-5', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'] },
   { value: 'opus', displayName: 'Opus 5.5', description: 'Opus 5.5 · a scripted model', resolvedModel: 'claude-opus-5-5', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'] },
 ];
+const INBOX_RING = '📬';
 const RECORDED_ACCOUNTS = new URL('../../../internal/fakeagent/journals/claude.accounts.json', import.meta.url);
 
 function signedInAccount() {
@@ -61,6 +63,8 @@ export function serve(args = process.argv.slice(2)) {
   let open = null;
   let queued = [];
   let turns = 0;
+  let noted = null;
+  let answering = null;
   const send = (frame) => process.stdout.write(`${JSON.stringify(frame.type === 'control_response' ? frame : { ...frame, uuid: crypto.randomUUID() })}\n`);
   const idle = () => send({ type: 'system', subtype: 'session_state_changed', state: 'idle', sdk_host_only: true });
   const result = (failed, text) => ({
@@ -83,7 +87,23 @@ export function serve(args = process.argv.slice(2)) {
       say(n, `holding ${arg}`);
       return;
     }
-    const text = command === 'model' ? `on ${config.model} at ${config.effort}` : `you said: ${words}${images}`;
+    if (noted !== null && prompt.includes(INBOX_RING)) {
+      open = n;
+      answering = setTimeout(() => {
+        open = null;
+        finish(n, noted.words);
+      }, noted.seconds * 1000);
+      return;
+    }
+    if (command === 'noted') {
+      const [, seconds, said] = words.match(/^noted (\d+) (.+)$/s);
+      noted = { seconds: Number(seconds), words: said };
+      finish(n, 'noted');
+      return;
+    }
+    finish(n, command === 'model' ? `on ${config.model} at ${config.effort}` : `you said: ${words}${images}`);
+  };
+  const finish = (n, text) => {
     say(n, text);
     send(result(false, text));
     idle();
@@ -133,6 +153,7 @@ export function serve(args = process.argv.slice(2)) {
       case 'interrupt':
         answer(message.request_id, { still_queued: [] });
         queued = [];
+        clearTimeout(answering);
         if (open !== null) {
           open = null;
           send({ ...result(true, ''), terminal_reason: 'aborted_tools' });

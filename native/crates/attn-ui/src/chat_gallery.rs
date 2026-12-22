@@ -8,11 +8,11 @@ use rune::{Cx, El, Playground, Story, col};
 use crate::blocks::{
     ActionTone, BackgroundTask, CallLine, CallMark, CallWhat, DiffSign, Kept, LiveCalls, RowGap,
     Setup, UserRun, Waiting, approval_answers, approval_card, call_diff_card, chat_background_line,
-    chat_compaction, chat_composer_card, chat_dock, chat_field, chat_icon_action, chat_live_card,
-    chat_live_line, chat_measure, chat_meter, chat_notice, chat_queue_tray, chat_row, chat_rows,
-    chat_stash_drawer, chat_stash_row, chat_stash_shoulder, folded_body, minimap_preview,
-    minimap_tick, person_said, spaced_row, thought_row, thought_said, within_work, work_line,
-    work_rail,
+    chat_compaction, chat_composer_card, chat_dock, chat_field, chat_from_line, chat_icon_action,
+    chat_live_card, chat_live_line, chat_measure, chat_meter, chat_notice, chat_queue_tray,
+    chat_row, chat_rows, chat_stash_drawer, chat_stash_row, chat_stash_shoulder, folded_body,
+    minimap_preview, minimap_tick, person_said, spaced_row, thought_row, thought_said, within_work,
+    work_line, work_rail,
 };
 use crate::colors::scheme_for;
 use crate::system::{Button, Look, Part, Said, Size, Type, keys_hint, words};
@@ -163,6 +163,21 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
             )
             .key("chat.compaction"),
             RowGap::Medium,
+        ))
+        .child(spaced_row(
+            chat_from_line(
+                false,
+                if s.long {
+                    format!("From the seed {LONG_SUBJECT}")
+                } else {
+                    "From Builder fix-login".to_owned()
+                },
+                Some("· 14:02".to_owned()),
+                Some(button("Open agent", "chat.from.source", Look::Quiet)),
+                &t,
+            )
+            .key("chat.from"),
+            RowGap::Large,
         ))
         .child(spaced_row(
             chat_compaction(

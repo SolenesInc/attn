@@ -4,9 +4,9 @@ use std::rc::Rc;
 use attn_client::{Row, RowKind};
 use attn_ui::blocks::{
     CHAT_MEASURE, CallLine, CallMark, CallWhat, DiffSign, Kept, call_detail, call_diff_card,
-    call_read_card, call_shell_card, call_tool_card, chat_compaction, chat_measure, chat_notice,
-    chat_row, folded_body, person_said, spaced_row, thought_row, thought_said, within_work,
-    work_line, work_rail,
+    call_read_card, call_shell_card, call_tool_card, chat_compaction, chat_from_line, chat_given,
+    chat_measure, chat_notice, chat_row, folded_body, person_said, spaced_row, thought_row,
+    thought_said, within_work, work_line, work_rail,
 };
 use attn_ui::system::{Button, Look, Part, Said, Size};
 use attn_ui::{GlyphButton, Tokens, glyph};
@@ -261,7 +261,7 @@ pub(super) fn opens(row: &Row) -> bool {
                 || said_by_its_agent(row.value()).is_some()
                 || row.holds_rows()
         }
-        Some(RowKind::Reasoning) => !text(row.value(), "text").trim().is_empty(),
+        Some(RowKind::Reasoning | RowKind::Attn) => !text(row.value(), "text").trim().is_empty(),
         _ => false,
     }
 }
@@ -366,6 +366,7 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             let body = (!said.trim().is_empty()).then(|| folded_body(body, folded));
             person_said(pictures, body, ctx.user_run, toggle, t)
         }
+        Some(RowKind::Attn) => handed(ctx, value, t),
         Some(RowKind::Assistant) => {
             let src = text(value, "text");
             let streaming = value.get("streaming").and_then(Value::as_bool) == Some(true);
@@ -422,6 +423,59 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
         Some(RowKind::End) => ended(value, t),
         Some(RowKind::Card) | None => rune::el(),
     }
+}
+
+fn handed(ctx: &RowCtx<'_>, value: &Value, t: &Tokens) -> El {
+    let from = value.get("from").unwrap_or(&Value::Null);
+    let at = (value.get("at").and_then(Value::as_i64)).map(crate::calendar::clock);
+    let at = at.map(|at| format!("· {at}"));
+    let line = chat_from_line(ctx.open, came_from(from), at, source(ctx, from, t), t);
+    if !ctx.open {
+        return line;
+    }
+    let given = text(value, "text").to_owned();
+    let copy = copy_icon_button(
+        given.clone(),
+        ctx.view_id,
+        MSG_COPY_INDEX,
+        ctx.copied,
+        "Copy text",
+        false,
+        t,
+    );
+    let card = chat_given(given, copy, t);
+    col().w_full().child(line).child(card)
+}
+
+pub(super) fn came_from(from: &Value) -> String {
+    let name = text(from, "name");
+    match text(from, "kind") {
+        "automation" => format!("From the routine {name}"),
+        "seed" => format!("From the seed {name}"),
+        "ask" => format!("From the ask {name}"),
+        _ => format!("From {name}"),
+    }
+}
+
+fn source(ctx: &RowCtx<'_>, from: &Value, t: &Tokens) -> Option<El> {
+    let session = from.get("session").and_then(Value::as_str);
+    let seed = (text(from, "kind") == "seed").then(|| text(from, "id"));
+    let (label, target) = match (text(from, "kind"), session, seed) {
+        ("automation", Some(session), _) => ("Open run", session),
+        (_, Some(session), _) => ("Open agent", session),
+        (_, None, Some(seed)) => ("Open seed", seed),
+        _ => return None,
+    };
+    let (target, opens_session) = (target.to_owned(), session.is_some());
+    let button = Button::new(label)
+        .look(Look::Quiet)
+        .size(Size::Compact)
+        .on_press_tx(move |s: &mut State, tx: &mut Tx| match opens_session {
+            true => crate::sidebar::open_agent(s, &target, tx),
+            false => crate::garden::open_seed_or_tile(s, &target, tx),
+        })
+        .build(t);
+    Some(El::from(button).key(format!("tile.{}.chat.source.{}", ctx.pane, ctx.row.id())))
 }
 
 #[derive(Clone, Copy)]

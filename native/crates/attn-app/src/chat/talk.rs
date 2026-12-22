@@ -126,8 +126,16 @@ fn status(chat: &Chat) -> Option<&str> {
     chat.state()?.get("status")?.as_str()
 }
 
+/// Whether the tile shows that the chat works. A run that has said nothing to the person yet works unseen, until a call
+/// in it waits on their answer.
 pub(super) fn working(chat: &Chat) -> bool {
-    matches!(status(chat), Some("working" | "compacting"))
+    let silent = || {
+        chat.state()
+            .and_then(|state| state.get("silent")?.as_bool())
+            == Some(true)
+    };
+    let asks = || chat.rows().any(|row| row.waits() || row.holds_waiting());
+    matches!(status(chat), Some("working" | "compacting")) && (!silent() || asks())
 }
 
 pub(super) fn idle(chat: &Chat) -> bool {
@@ -708,7 +716,10 @@ fn inbox_items(chat: &Chat) -> Vec<(String, bool)> {
     (inbox.into_iter().flatten())
         .filter_map(|item| {
             let steers = item.get("steer").and_then(Value::as_bool) == Some(true);
-            let text = one_line(item.get("text")?.as_str()?);
+            let text = match item.get("from") {
+                Some(from) => super::rows::came_from(from),
+                None => one_line(item.get("text")?.as_str()?),
+            };
             let said = match super::pictures::of(item).len() {
                 0 => text,
                 count if text.is_empty() => super::pictures::counted(count),

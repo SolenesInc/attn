@@ -125,7 +125,7 @@ fn live_line(
     now_ms: i64,
     t: &Tokens,
 ) -> Option<El> {
-    let state = chat.state()?;
+    let state = chat.state().filter(|_| super::talk::working(chat))?;
     let busy = |doing: &str| match state.get("since").and_then(Value::as_f64) {
         Some(since) => format!("{doing} for {}", elapsed(now_ms - since as i64)),
         None => doing.to_owned(),
@@ -248,14 +248,9 @@ fn working_next_change(state: &State, now_ms: i64, window_visible: bool) -> Opti
             .facts
             .chats
             .get(session)
-            .filter(|_| !super::approval::waits(tile))
+            .filter(|chat| !super::approval::waits(tile) && super::talk::working(chat))
             .and_then(|chat| chat.state())
-            .is_some_and(|state| {
-                matches!(
-                    state.get("status").and_then(Value::as_str),
-                    Some("working" | "compacting")
-                ) && state.get("since").and_then(Value::as_f64).is_some()
-            })
+            .is_some_and(|state| state.get("since").and_then(Value::as_f64).is_some())
     });
     working.then(|| (now_ms / 1000 + 1) * 1000)
 }

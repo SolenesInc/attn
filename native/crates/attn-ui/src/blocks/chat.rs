@@ -159,6 +159,56 @@ pub fn chat_compaction(said: String, at: Option<String>, ink: rune::Color, t: &T
         .child(rule())
 }
 
+/// What attn handed the agent: where it came from and `at`, the time it did, then a mark that the line opens, and `source`,
+/// the press that opens where it came from.
+pub fn chat_from_line(
+    open: bool,
+    from: String,
+    at: Option<String>,
+    source: Option<El>,
+    t: &Tokens,
+) -> El {
+    door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
+        .min_h(CALL_LINE)
+        .child(icon(&crate::icon::BELL, IconSize::Small, t.text_muted))
+        .child(
+            words(from, Type::Small, t.text_tertiary)
+                .single_line()
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        )
+        .children(at.map(|at| words(at, Type::Small, activity_ink(t)).single_line()))
+        .child(
+            icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_muted).rotate(if open {
+                0.0
+            } else {
+                -std::f32::consts::FRAC_PI_2
+            }),
+        )
+        .child(rune::el().grow(1.0))
+        .children(source)
+}
+
+/// The whole text attn handed the agent, under the line that names where it came from.
+pub fn chat_given(text: String, copy: El, t: &Tokens) -> El {
+    let title = words("What the agent was given", Type::Small, t.text_tertiary).single_line();
+    let said = words(text, Type::Mono, t.text_secondary).w_full().wrap();
+    let body = col()
+        .w_full()
+        .max_h(CALL_DETAIL_MAX_H)
+        .scroll(rune::ScrollSpec {
+            stick_bottom: false,
+        })
+        .scroll_bar_styled(crate::scroll_bar(t))
+        .child(door::inset(
+            col().w_full().child(said),
+            Space::S12,
+            Space::S8,
+        ));
+    call_card(call_card_header(title, Some(copy), t), body, t)
+}
+
 /// How full a chat's context is: a meter with `used` of it filled and a tick at `limit`, both
 /// shares of the window, beside `said`.
 pub fn chat_meter(

@@ -581,7 +581,7 @@ fn typical(row: &Row) -> f32 {
     match row.kind() {
         Some(RowKind::User) => 36.0,
         Some(RowKind::Assistant) => 45.0,
-        Some(RowKind::Call | RowKind::Work | RowKind::Reasoning) => 24.0,
+        Some(RowKind::Attn | RowKind::Call | RowKind::Work | RowKind::Reasoning) => 24.0,
         _ => TYPICAL_LINE,
     }
 }
