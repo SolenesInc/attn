@@ -403,7 +403,7 @@ const Held = (h: H, { palette, ringed }: Shown, call: ChatCallRow) =>
       borderRadius: 12,
       paddingVertical: 8,
       paddingHorizontal: 12,
-      marginVertical: 4,
+      marginVertical: 2,
     })
     .children(
       h.view
