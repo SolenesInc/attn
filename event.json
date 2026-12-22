@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Two server supervisor methods have no caller",
+  "at": "2026-12-22T09:21:47.068Z",
+  "detail": "# Two lease and drift methods of the server supervisor have no caller\n\nCommit c5913fd23968b6b8be7ea97fc862906c6511c01a, internal/harness/internal/server/supervisor.go:187 (Instance.TryAcquireLease) and :264 (Instance.Drifted). Found by unit D of Review main pass 180 (seed s-qm2wm8), confirmed by a fresh subagent at 98bba5d647.\n\nThe commit added TryAcquireLease, which only supervisor_test.go:620 calls, and removed the last caller of Drifted (the supervisor uses the package function drifted()). Unused code that nothing explains.\n\nFix: delete both methods and the TryAcquireLease assertion in supervisor_test.go. Behaviour stays the same.\n"
+}
