@@ -143,8 +143,8 @@ func joiningPeer(conn *bridge.Conn, err error) (bridge.Identity, bool) {
 }
 
 func readReverseHeader(raw net.Conn) (reverseHeader, error) {
-	_ = raw.SetReadDeadline(time.Now().Add(bridge.AnswerWithin))
-	defer raw.SetReadDeadline(time.Time{})
+	deadline := bridge.StartAnswerDeadline(raw)
+	defer deadline.Stop()
 	var line []byte
 	var next [1]byte
 	for next[0] != '\n' {
@@ -159,6 +159,9 @@ func readReverseHeader(raw net.Conn) (reverseHeader, error) {
 	var header reverseHeader
 	if err := json.Unmarshal(line, &header); err != nil {
 		return reverseHeader{}, fmt.Errorf("parse reverse bridge header %q: %w", line, err)
+	}
+	if err := deadline.Met(); err != nil {
+		return reverseHeader{}, fmt.Errorf("read reverse bridge header: %w", err)
 	}
 	return header, nil
 }

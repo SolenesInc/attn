@@ -17,6 +17,9 @@ const adapterDirs = "internal/harness/internal/*"
 
 const monitorDir = "internal/sessionmonitor"
 
+// bridgeDir holds a package whose goroutines end with their connection, so only its waits are checked.
+const bridgeDir = "internal/bridge"
+
 func main() {
 	violations, err := lifetimeViolations()
 	if err != nil {
@@ -47,6 +50,11 @@ func lifetimeViolations() ([]string, error) {
 		return nil, err
 	}
 	paths = append(paths, monitors...)
+	bridges, err := filepath.Glob(filepath.Join(bridgeDir, "*.go"))
+	if err != nil {
+		return nil, err
+	}
+	paths = append(paths, bridges...)
 	fset := token.NewFileSet()
 	var violations []string
 	for _, path := range paths {
@@ -70,7 +78,8 @@ func lifetimeViolations() ([]string, error) {
 				var problem string
 				switch node := node.(type) {
 				case *ast.GoStmt:
-					if base == "ws_session.go" && name == "(*Daemon).findMissingFilesHere" ||
+					if filepath.Dir(path) == bridgeDir ||
+						base == "ws_session.go" && name == "(*Daemon).findMissingFilesHere" ||
 						base == "brout.go" && name == "(*Daemon).startBroutLoad" ||
 						base == "conn.go" && name == "(*Conn).wait" {
 						return true
@@ -81,7 +90,9 @@ func lifetimeViolations() ([]string, error) {
 						problem = "time.AfterFunc: use d.life.AfterFunc (or Host.Life().AfterFunc in a harness adapter) so a timer that fires during stop does nothing"
 					} else if timer := wallTimer(node); timer != "" && !boundsSomethingReal[path+" "+name] {
 						problem = "time." + timer + ": use d.clock.NewTimer (or Host.Clock().NewTimer in a harness adapter) so a test can step past the wait; if it limits a socket, a process, a file or a lock that a stepped clock cannot move, add the function to boundsSomethingReal"
-					} else if isUnownedGoCall(node) {
+					} else if deadline := wallDeadline(node); deadline != "" && !boundsSomethingReal[path+" "+name] {
+						problem = deadline + "(time.Now().Add(...)): use bridge.StartAnswerDeadline, or a named timer whose callback ends the read, so a test can step past the wait; if it limits a socket that a stepped clock cannot move, add the function to boundsSomethingReal"
+					} else if filepath.Dir(path) != bridgeDir && isUnownedGoCall(node) {
 						problem = "group.Go: use d.life.Go (or Host.Life().Go in a harness adapter) so Daemon.stop waits for it, or runJoined for children joined before their shutdown-drained caller returns"
 					}
 				}
@@ -100,11 +111,15 @@ func lifetimeViolations() ([]string, error) {
 // boundsSomethingReal names the functions whose wait limits or polls a thing outside the daemon. On a stepped clock that
 // stands still, such a wait would never end.
 var boundsSomethingReal = map[string]bool{
+	"internal/bridge/output_credit.go (*outputCredit).run":                        true,
+	"internal/bridge/transport_linked.go (*linkedTransport).teardown":             true,
+	"internal/daemon/app_relay.go (*Daemon).relayAppToHome":                       true,
 	"internal/daemon/app_relay.go (*Daemon).serveRelayedApp":                      true,
 	"internal/daemon/app_requests.go (*appRequests).ask":                          true,
 	"internal/harness/internal/claude/cli.go extractLastAssistantWithRetry":       true,
 	"internal/harness/internal/opencode/conversation.go (conversation).interrupt": true,
 	"internal/daemon/daemon.go (*Daemon).awaitPIDLockRelease":                     true,
+	"internal/daemon/daemon.go (*Daemon).handleConnectionContext":                 true,
 	"internal/daemon/daemon.go (*Daemon).reconcileStartupWorkerSessions":          true,
 	"internal/sessionmonitor/lane_pty.go (*lane).placePTYLocked":                  true,
 	"internal/harness/internal/opencode/server.go (*runtime).warm":                true,
@@ -113,6 +128,8 @@ var boundsSomethingReal = map[string]bool{
 	"internal/harness/internal/server/supervisor.go (*Supervisor).StopProcess":    true,
 	"internal/harness/internal/claude/trust.go lockClaudeConfig":                  true,
 	"internal/daemon/plugin_rpc.go (*Daemon).monitorPluginHealth":                 true,
+	"internal/daemon/surface_stream.go (*surfaceStream).writeLine":                true,
+	"internal/daemon/surface_stream.go writeSurfaceStreamAckError":                true,
 	"internal/daemon/websocket.go (*Daemon).wsPingLoop":                           true,
 	"internal/daemon/websocket.go (*wsClient).sendStream":                         true,
 	"internal/daemon/ws_eviction.go (*wsClient).hangUp":                           true,
@@ -138,6 +155,38 @@ func wallTimer(call *ast.CallExpr) string {
 		return sel.Sel.Name
 	}
 	return ""
+}
+
+func wallDeadline(call *ast.CallExpr) string {
+	set, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || len(call.Args) != 1 {
+		return ""
+	}
+	switch set.Sel.Name {
+	case "SetDeadline", "SetReadDeadline", "SetWriteDeadline":
+	default:
+		return ""
+	}
+	add, ok := call.Args[0].(*ast.CallExpr)
+	if !ok {
+		return ""
+	}
+	sum, ok := add.Fun.(*ast.SelectorExpr)
+	if !ok || sum.Sel.Name != "Add" {
+		return ""
+	}
+	now, ok := sum.X.(*ast.CallExpr)
+	if !ok {
+		return ""
+	}
+	read, ok := now.Fun.(*ast.SelectorExpr)
+	if !ok || read.Sel.Name != "Now" {
+		return ""
+	}
+	if pkg, ok := read.X.(*ast.Ident); !ok || pkg.Name != "time" {
+		return ""
+	}
+	return set.Sel.Name
 }
 
 func isUnownedGoCall(call *ast.CallExpr) bool {

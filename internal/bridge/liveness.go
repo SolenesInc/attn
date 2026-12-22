@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -28,6 +30,27 @@ const (
 	AnswerTimer    stepclock.Name = "bridge-answer"
 	RetryTimer     stepclock.Name = "bridge-retry"
 )
+
+// AnswerDeadline ends every read and write on a connection whose peer has not answered within AnswerWithin.
+type AnswerDeadline struct {
+	conn  net.Conn
+	timer stepclock.Timer
+}
+
+func StartAnswerDeadline(conn net.Conn) AnswerDeadline {
+	return AnswerDeadline{conn: conn, timer: stepclock.AfterFunc(AnswerTimer, AnswerWithin, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })}
+}
+
+func (d AnswerDeadline) Restart() { d.timer.Reset(AnswerWithin) }
+
+func (d AnswerDeadline) Stop() { d.timer.Stop() }
+
+func (d AnswerDeadline) Met() error {
+	if !d.timer.Stop() {
+		return os.ErrDeadlineExceeded
+	}
+	return d.conn.SetDeadline(time.Time{})
+}
 
 var errNoFrames = fmt.Errorf("no frame for %s", LostAfter)
 

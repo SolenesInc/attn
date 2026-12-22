@@ -8,7 +8,6 @@ import (
 	"io"
 	"net"
 	"sync"
-	"time"
 )
 
 const controlChannel = "attn-control"
@@ -86,9 +85,8 @@ func ServeConn(ctx context.Context, raw net.Conn, cfg ServerConfig, onConn func(
 }
 
 func serveConn(ctx context.Context, raw net.Conn, keys bridgeHostKeys, cfg ServerConfig, onConn func(*Conn)) error {
-	if err := raw.SetDeadline(time.Now().Add(AnswerWithin)); err != nil {
-		return err
-	}
+	deadline := StartAnswerDeadline(raw)
+	defer deadline.Stop()
 	var first [1]byte
 	if _, err := io.ReadFull(raw, first[:]); err != nil {
 		return fmt.Errorf("bridge transport handshake: %w", err)
@@ -162,7 +160,7 @@ func serveConn(ctx context.Context, raw net.Conn, keys bridgeHostKeys, cfg Serve
 			}
 			return err
 		}
-		_ = raw.SetDeadline(time.Now().Add(AnswerWithin))
+		deadline.Restart()
 		_, _ = io.Copy(io.Discard, control)
 		if answer.Refused.AfterSend != nil {
 			answer.Refused.AfterSend()
@@ -187,7 +185,7 @@ func serveConn(ctx context.Context, raw net.Conn, keys bridgeHostKeys, cfg Serve
 		}
 		return err
 	}
-	if err := raw.SetDeadline(time.Time{}); err != nil {
+	if err := deadline.Met(); err != nil {
 		conn.abort(err)
 		if rollback != nil {
 			rollback(err)
