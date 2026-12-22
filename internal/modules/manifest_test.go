@@ -87,6 +87,9 @@ program = "send"
 		{"a command whose arguments and result are not types", head + "[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = { path = \"text\", at = { x = 1 }, id = \"string\", \"id?\" = \"string\" }\nresult = [\"string\", \"integer\"]\n", []string{
 			`command.go: args.path: "text" is not a type`, "command.go: args.at.x: 1 is not a type", "command.go: args: give id or id?, not both", "command.go: result: a list type holds the one type of its items"}},
 		{"a command whose arguments are not a table", head + "[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = \"string\"\n", []string{"command.go: args is a table of names to types"}},
+		{"an event with a value and one without", head + "[event.selected]\nvalue = { path = \"string\", at = { x = \"number\" } }\n[event.refreshed]\n", nil},
+		{"an event with a bad name, an unknown key and a value that is not a type", head + "[event.Selected]\nkind = \"x\"\n[event.moved]\nvalue = { path = \"text\" }\n", []string{
+			`event.Selected: "Selected" is not a name`, "event.Selected.kind is not a key module.toml takes", `event.moved: value.path: "text" is not a type`}},
 		{"a command nobody may call", head + "[command.go]\neffect = \"read\"\n", []string{"command.go: allow is required"}},
 		{"retired keep key", head + "[data.cards]\nkeep = true\n", []string{"data.cards.keep is not a key module.toml takes"}},
 		{"retired by key on data", head + "[data.cards]\nby = [\"person\"]\n", []string{"data.cards.by is not a key module.toml takes"}},

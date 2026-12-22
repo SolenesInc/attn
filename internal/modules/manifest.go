@@ -69,6 +69,7 @@ type Manifest struct {
 	Data     []Data
 	Programs []Program
 	Commands []Command
+	Events   []Event
 }
 
 // A Screen draws in a place with its Luau Script, or draws the surface its module keeps under the
@@ -119,6 +120,11 @@ type Command struct {
 	Result  *Type
 }
 
+type Event struct {
+	Name  string
+	Value *Type
+}
+
 func (m Manifest) Scripts() []string {
 	scripts := make([]string, 0, len(m.Screens))
 	for _, screen := range m.Screens {
@@ -147,6 +153,7 @@ type rawManifest struct {
 	Data    map[string]rawData    `toml:"data"`
 	Program map[string]rawProgram `toml:"program"`
 	Command map[string]rawCommand `toml:"command"`
+	Event   map[string]rawEvent   `toml:"event"`
 }
 
 type rawScreen struct {
@@ -179,6 +186,10 @@ type rawCommand struct {
 	Result  any      `toml:"result"`
 }
 
+type rawEvent struct {
+	Value any `toml:"value"`
+}
+
 var namePattern = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`) })
 
 func ValidName(name string) bool { return namePattern().MatchString(name) }
@@ -200,7 +211,7 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 	}
 	var problems []string
 	for _, key := range meta.Undecoded() {
-		if insideCommandType(key) {
+		if insideType(key) {
 			continue
 		}
 		problems = append(problems, fmt.Sprintf("%s is not a key module.toml takes", key))
@@ -343,14 +354,33 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 		}
 		m.Commands = append(m.Commands, parsed)
 	}
+	events, bad := parseEvents(raw.Event)
+	m.Events, problems = events, append(problems, bad...)
 	if len(problems) > 0 {
 		return Manifest{}, badManifest(inManifest(problems))
 	}
 	return m, nil
 }
 
-func insideCommandType(key toml.Key) bool {
-	return len(key) > 3 && key[0] == "command" && (key[2] == "args" || key[2] == "result")
+func insideType(key toml.Key) bool {
+	if len(key) <= 3 {
+		return false
+	}
+	return key[0] == "command" && (key[2] == "args" || key[2] == "result") || key[0] == "event" && key[2] == "value"
+}
+
+func parseEvents(raw map[string]rawEvent) (events []Event, problems []string) {
+	for _, key := range sortedKeys(raw) {
+		at := "event." + key
+		problems = append(problems, badKey(at, key)...)
+		event := Event{Name: key}
+		if declared := raw[key].Value; declared != nil {
+			value, bad := parseType(at+": value", declared)
+			event.Value, problems = &value, append(problems, bad...)
+		}
+		events = append(events, event)
+	}
+	return events, problems
 }
 
 // badTOML places the parser's error by the "toml: line 3" it begins with: only a syntax error
@@ -436,6 +466,26 @@ func (m Manifest) CommandNamed(name string) (Command, bool) {
 		}
 	}
 	return Command{}, false
+}
+
+func (m Manifest) EventNamed(name string) (Event, bool) {
+	at := slices.IndexFunc(m.Events, func(event Event) bool { return event.Name == name })
+	if at < 0 {
+		return Event{}, false
+	}
+	return m.Events[at], true
+}
+
+func (e Event) CheckValue(value []byte) error {
+	switch {
+	case e.Value == nil && value == nil:
+		return nil
+	case e.Value == nil:
+		return refused(CodeBadValue, "module.toml declares no value for it")
+	case value == nil:
+		return refused(CodeBadValue, "value is missing; it must be %s", e.Value.noun())
+	}
+	return e.Value.CheckJSON("value", value)
 }
 
 func (m Manifest) refuseCallsToTimedPrograms() error {

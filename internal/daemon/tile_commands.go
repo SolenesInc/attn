@@ -28,6 +28,7 @@ func (d *Daemon) tileCommands() map[string]command.Handler {
 		"tile ls":    command.Typed(d.runTileLs),
 		"tile show":  command.Typed(d.runTileShow),
 		"tile call":  command.Typed(d.runTileCall),
+		"tile wait":  command.Typed(d.runTileWait),
 		"tile shot":  command.Typed(d.runTileShot),
 		"tile press": command.Typed(d.runTilePress),
 		"tile close": command.Typed(d.runTileClose),
@@ -45,7 +46,7 @@ type placedTile struct {
 	active    bool
 }
 
-func (tile placedTile) fullName() string { return tile.key.desktopID + "/" + tile.key.tileID }
+func (key desktopTileKey) fullName() string { return key.desktopID + "/" + key.tileID }
 
 func (tile placedTile) rules() tileKindRules {
 	for _, rules := range paneKinds {
@@ -95,7 +96,7 @@ func (d *Daemon) placedTiles(profileID string) ([]placedTile, error) {
 	}
 	for i := range tiles {
 		if holders[tiles[i].key.tileID] > 1 {
-			tiles[i].name = tiles[i].fullName()
+			tiles[i].name = tiles[i].key.fullName()
 		}
 	}
 	return tiles, nil
@@ -108,7 +109,7 @@ func (d *Daemon) namedTile(profileID, name string) (placedTile, error) {
 	}
 	var named []placedTile
 	for _, tile := range tiles {
-		if tile.fullName() == name {
+		if tile.key.fullName() == name {
 			return tile, nil
 		}
 		if tile.key.tileID == name {
@@ -174,14 +175,18 @@ func (d *Daemon) runTileShow(_ context.Context, c command.Caller, a command.Tile
 	if err != nil {
 		return nil, err
 	}
-	shown := protocol.TileShowResult{Tile: d.tileListing(tile), Opens: opens, Methods: methods}
+	events, err := d.tileEvents(c, tile)
+	if err != nil {
+		return nil, err
+	}
+	shown := protocol.TileShowResult{Tile: d.tileListing(tile), Opens: opens, Methods: methods, Events: events}
 	if a.Method != "" {
 		called := builtInMethodName(tile, a.Method)
 		at := slices.IndexFunc(methods, func(m protocol.TileMethod) bool { return m.Name == called })
 		if at < 0 {
 			return nil, noMethod(tile, a.Method, methods)
 		}
-		shown.Methods = methods[at : at+1]
+		shown.Methods, shown.Events = methods[at:at+1], nil
 		return shown, nil
 	}
 	for i := range methods {

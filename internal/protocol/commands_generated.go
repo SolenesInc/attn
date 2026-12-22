@@ -219,6 +219,7 @@ var CommandRuns = map[string]Locator{
 	"tile ls":                 LocatorHome,
 	"tile show":               LocatorHome,
 	"tile call":               LocatorHome,
+	"tile wait":               LocatorHome,
 	"tile shot":               LocatorHome,
 	"tile press":              LocatorHome,
 	"tile close":              LocatorHome,

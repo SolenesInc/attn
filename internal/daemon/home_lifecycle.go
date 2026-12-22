@@ -135,6 +135,7 @@ type Home struct {
 	keptViewFolders     keptViewFolders
 	viewFollows         viewFollows
 	moduleFolders       moduleFolders
+	tileWaits           tileWaits
 	shipping            sync.Mutex
 	viewStoreSchemas    viewStoreSchemaCache
 

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "dfc430bd885e";
+pub const PROTOCOL_VERSION: &str = "9adbd791a325";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -24244,6 +24244,12 @@ impl TileDocumentsWatchMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TileEvent {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<serde_json::Value>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TileListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub tiles: Vec<TileListing>,
@@ -24284,11 +24290,16 @@ pub struct TileShotResult {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TileShowResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub events: Option<Vec<TileEvent>>,
     #[serde(deserialize_with = "null_as_default")]
     pub methods: Vec<TileMethod>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opens: Option<Vec<String>>,
     pub tile: TileListing,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TileWaitResult {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TileWindowFrame {

@@ -72,7 +72,7 @@ pub const TOP_LEVEL: &[TopLevel] = &[
     TopLevel { name: "tell", usage: "tell", summary: "tell the user something that needs no answer", hidden: false },
     TopLevel { name: "terminal", usage: "terminal <command>", summary: "open a shell, read a terminal, move between desktops", hidden: false },
     TopLevel { name: "ticket", usage: "ticket", summary: "the retired name of seed; points at the seed command", hidden: true },
-    TopLevel { name: "tile", usage: "tile <command>", summary: "list, show, call, picture, press or close a tile", hidden: true },
+    TopLevel { name: "tile", usage: "tile <command>", summary: "list, show, call, wait for, picture, press or close a tile", hidden: true },
     TopLevel { name: "turn", usage: "turn open|settle", summary: "put yourself in the user's queue, or take yourself out", hidden: false },
     TopLevel { name: "update", usage: "update status [--json] | request | start --staged <dir>", summary: "how attn was installed, whether an update is available, and installing a staged tree", hidden: false },
     TopLevel { name: "vent", usage: "vent [withdraw]", summary: "report what got in your way", hidden: false },

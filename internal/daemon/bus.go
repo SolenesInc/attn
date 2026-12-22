@@ -464,6 +464,7 @@ func (d *Daemon) ensureEventBus() {
 	d.subscribeAttentionFacts()
 	d.subscribeDocumentFacts()
 	d.subscribeSessionPullRequestFacts()
+	d.subscribeTileWaitFacts()
 	d.home.gardenSeedEventConsumerErr = d.registerGardenSeedEventConsumer()
 }
 
@@ -495,6 +496,7 @@ func (d *Daemon) stopEventBus() {
 	d.unsubscribeAttentionFacts()
 	d.unsubscribeDocumentFacts()
 	d.unsubscribeSessionPullRequestFacts()
+	d.unsubscribeTileWaitFacts()
 	d.unsubscribeHomeGatewayFacts()
 	if d.busUnsubscribe != nil {
 		d.busUnsubscribe()

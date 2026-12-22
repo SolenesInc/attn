@@ -21,9 +21,10 @@ Write one JSON object per line to stdout (a line over 16 MiB terminates the prog
 - `{"remove": ["inbox", "chats", "111"]}` — removes the value at that path.
 - `{"changes": [{"put": [...], "value": ...}, {"remove": [...]}]}` — applies a batch atomically as one save and one screen update (on error, none applies and stderr logs why).
 - `{"get": ["inbox", "chats"]}` — reads a path (including `saved = true` data across restarts). attn replies on stdin in order, seeing earlier lines: `{"got": [...], "value": ...}`, `{"got": [...]}` when absent, or `{"got": [...], "reason": "..."}` on refusal.
+- `{"event": "<name>", "value"?: ..., "tile"?: "<id>"}` — says that an event happened (see Events).
 - `{"run": "<run id>", "outcome": "ok" | "refused" | "unknown", "result"?: ..., "reason"?: "..."}` — answers a command run (`result` on `ok`, of the type the command declares; `reason` on `refused` or `unknown`).
 
-For each command run, attn writes `{"run": "<run id>", "command": "<name>", "args": {...}, "tile"?: {"id": "...", "subject"?: ...}}` to stdin; `tile` is the module's tile whose screen ran it. Answer each run once (in any order); unanswered runs end `unknown` if the program exits. attn saves each `record` or `act` run with its result and never hands its `run id` out twice, so you can pass it as an idempotency key to external services. A `read` run is not saved, and the same id reads again.
+For each command run, attn writes `{"run": "<run id>", "command": "<name>", "args": {...}, "tile"?: {"id": "...", "subject"?: ...}}` to stdin; `tile` is the module's tile whose screen ran it or that `attn tile call` named. Its `id` is opaque: `attn tile` commands take it, and it changes when the tile moves to another desktop. Answer each run once (in any order); unanswered runs end `unknown` if the program exits. attn saves each `record` or `act` run with its result and never hands its `run id` out twice, so you can pass it as an idempotency key to external services. A `read` run is not saved, and the same id reads again.
 
 Agents and users can also read and write the same data directly with `attn module data get`, `attn module data put`, and `attn module data remove` (taking a JSON array of path parts, where `allow` permits the caller) and run commands with `attn module run`.
 
@@ -39,3 +40,14 @@ result = [{ id = "string", title = "string" }]
 - attn refuses arguments that do not match, naming the field, before the program sees them. Without `args`, a command takes any object.
 - An `ok` answer whose `result` does not match ends the run `unknown`, and the caller gets the field's name but no result. A `result` the command does not declare is dropped.
 - A `read` must change nothing: screens run it without a press, as while the user scrolls, and agents run it without asking the user for permission.
+
+## Events
+
+Declare each event, with the type of its `value` if it has one:
+
+```toml
+[event.selected]
+value = { path = "string" }
+```
+
+`attn tile wait <tile> selected` waits for it and prints the value. With `tile`, a run's tile `id`, the event is about that tile alone; without it, about every tile of the profile that shows the module. attn saves no event, so give the current value a `read` command too.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"slices"
@@ -377,6 +378,9 @@ func (p *pending[K]) arm(key K, name Name, d time.Duration) {
 func (p *pending[K]) disarm(key K) bool {
 	_, ok := p.timers[key]
 	delete(p.timers, key)
+	if ok {
+		p.notify()
+	}
 	return ok
 }
 
@@ -429,6 +433,23 @@ func (p *pending[K]) awaitArmed(ctx context.Context, mu *sync.Mutex, name Name, 
 		}
 		changed := p.changed
 		mu.Unlock()
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return false
+		}
+	}
+}
+
+func (p *pending[K]) awaitDisarmed(ctx context.Context, mu *sync.Mutex, name Name) bool {
+	for {
+		mu.Lock()
+		armed := slices.ContainsFunc(slices.Collect(maps.Values(p.timers)), func(t armedTimer) bool { return t.name == name })
+		changed := p.changed
+		mu.Unlock()
+		if !armed {
+			return true
+		}
 		select {
 		case <-changed:
 		case <-ctx.Done():

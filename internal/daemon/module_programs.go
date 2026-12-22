@@ -312,6 +312,8 @@ type programLine struct {
 	Surface string            `json:"surface"`
 	Ops     []json.RawMessage `json:"ops"`
 	Nodes   json.RawMessage   `json:"nodes"`
+	Event   string            `json:"event"`
+	Tile    string            `json:"tile"`
 }
 
 func (d *Daemon) programSaid(p *programProcess, raw []byte) {
@@ -336,6 +338,10 @@ func (d *Daemon) programSaid(p *programProcess, raw []byte) {
 		d.programSurface(p, line.Surface, line.Ops, line.Nodes)
 		return
 	}
+	if line.Event != "" {
+		d.programEvent(p, line.Event, line.Value, line.Tile)
+		return
+	}
 	if line.Changes != nil {
 		changes := make([]modules.Change, 0, len(line.Changes))
 		for i, entry := range line.Changes {
@@ -350,7 +356,7 @@ func (d *Daemon) programSaid(p *programProcess, raw []byte) {
 		return
 	}
 	if line.Put == nil && line.Remove == nil {
-		p.complain("a line with no one put, remove, changes or run: %s", raw)
+		p.complain("a line with no one put, remove, changes, event or run: %s", raw)
 		return
 	}
 	change, err := line.change()
@@ -692,6 +698,7 @@ func (d *Daemon) stopModules() {
 	for _, key := range keys {
 		d.stopProgram(key)
 	}
+	d.recheckTileWaits()
 }
 
 func (d *Daemon) stopModulePrograms(module string) {
@@ -965,6 +972,7 @@ func (d *Daemon) moduleProgramsEvent(profile string, source modules.Source) prot
 }
 
 func (d *Daemon) sendModulePrograms(profile, module string) {
+	d.recheckTileWaits()
 	if !d.on(setting.ModulesEnabled) {
 		return
 	}

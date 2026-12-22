@@ -311,7 +311,11 @@ func (run *scriptRun) runInTime(caller command.Caller, tool agentTool, args json
 }
 
 func (run *scriptRun) cutOff(tool agentTool) *command.Refusal {
-	return &command.Refusal{Code: codeCallLimit, Message: errScriptCallLimit.Error() + ", and " + tool.def.Name + " had not ended", Fix: "It may have taken effect. Read what it changes before you call it again."}
+	fix := "It may have taken effect. Read what it changes before you call it again."
+	if !tool.changes() {
+		fix = "It changed nothing. Run it again in another call."
+	}
+	return &command.Refusal{Code: codeCallLimit, Message: errScriptCallLimit.Error() + ", and " + tool.def.Name + " had not ended", Fix: fix}
 }
 
 func mayHaveTakenEffect(refusal *command.Refusal) bool {

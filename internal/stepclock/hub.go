@@ -361,6 +361,11 @@ func (h *Hub) AwaitArmedSince(ctx context.Context, name Name, armings uint64) bo
 	return h.pending.awaitArmed(ctx, &h.mu, name, armings)
 }
 
+// AwaitDisarmed waits until no process has a timer named name armed: each fired, was stopped, or went with its process.
+func (h *Hub) AwaitDisarmed(ctx context.Context, name Name) bool {
+	return h.pending.awaitDisarmed(ctx, &h.mu, name)
+}
+
 func (h *Hub) AwaitTimer(ctx context.Context, name Name) ([]string, bool) {
 	h.stepping.Lock()
 	defer h.stepping.Unlock()

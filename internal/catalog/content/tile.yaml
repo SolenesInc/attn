@@ -2,13 +2,13 @@
 groups:
   - name: tile
     usage: "<command>"
-    summary: "list, show, call, picture, press or close a tile"
+    summary: "list, show, call, wait for, picture, press or close a tile"
     setting: tile_calls_enabled
     map:
       rows:
         - {need: "List, call or picture any tile", tools: [tile_ls, tile_show, tile_call]}
     doc: |
-      A tile is one frame on a desktop: a terminal, a chat, a browser page, a document, a seed, a surface or a module's screen. `tile_ls` gives each tile a name that every other command takes. A tile's methods are what you can ask of the thing it shows: `tile_show` lists them, and `tile_call` runs one without naming the thing again.
+      A tile is one frame on a desktop: a terminal, a chat, a browser page, a document, a seed, a surface or a module's screen. `tile_ls` gives each tile a name that every other command takes. A tile's methods are what you can ask of the thing it shows: `tile_show` lists them, and `tile_call` runs one without naming the thing again. A module's tile can also have events, which `tile_wait` waits for.
 
       The `attn browser` commands also take `--tile <tile>`, to act on a browser tile other than the one on your session's desktop.
     flags:
@@ -19,6 +19,8 @@ groups:
         commands: [tile ls, tile show]
       - title: Acting on a tile
         commands: [tile call, tile shot, tile press, tile close]
+      - title: Waiting for a tile
+        commands: [tile wait]
 
 commands:
   - name: tile ls
@@ -38,7 +40,7 @@ commands:
     effect: read
     anyone: true
     doc: |
-      Returns the tile as `tile_ls` lists it, the file types it opens, and its methods, each with its effect (read, record or act). Pass `method` to get only that method, with its arguments and its result. A name that ends in ? is optional, `["string"]` is a list, `a|b` is one of those words, `table` is an object with fields that are not listed, and `any` is any JSON. A built-in tile's method runs the attn command in `command`, with the argument that names the tile's thing already filled in; `skill({command: "…"})` has that command's rules. A module tile's methods are the commands its module declares and you may run.
+      Returns the tile as `tile_ls` lists it, the file types it opens, its methods, each with its effect (read, record or act), and the events `tile_wait` takes, each with the type of its value. Pass `method` to get only that method, with its arguments and its result. A name that ends in ? is optional, `["string"]` is a list, `a|b` is one of those words, `table` is an object with fields that are not listed, and `any` is any JSON. A built-in tile's method runs the attn command in `command`, with the argument that names the tile's thing already filled in; `skill({command: "…"})` has that command's rules. A module tile's methods are the commands its module declares and you may run.
     args:
       - {name: tile, type: name, required: true, cli: pos, placeholder: "<tile>", doc: "the tile, as tile_ls names it"}
       - {name: method, type: name, cli: pos, placeholder: "<method>", doc: "the one method to read in full"}
@@ -67,6 +69,25 @@ commands:
       - {code: not_allowed, fix: "Call a method that {attn tile show} lists for the tile."}
       - {code: not_running, fix: "Ask the person to start the module's program with {attn module start}."}
       - {code: bad_value, fix: "Pass the arguments {attn tile show} gives for the method."}
+
+  - name: tile wait
+    summary: wait until a tile says that an event happened, and return the event's value
+    runs: home
+    grant: full
+    effect: read
+    anyone: true
+    doc: |
+      Waits for the next `event` of the tile and returns its value, or `{}` for an event without one. Only a module's tile has events: `tile_show` lists them. Every caller that waits gets the event. attn keeps no events, so one that comes while nobody waits is gone: to miss nothing, start with a method that reads the current value, and read it again after a wait that timed out. The wait fails after `timeout` seconds, 40 by default, and the CLI then exits 124. All commands of one attn_record or attn_do call share 50 s, so a longer wait needs the CLI.
+    args:
+      - {name: tile, type: name, required: true, cli: pos, placeholder: "<tile>", doc: "the tile, as tile_ls names it"}
+      - {name: event, type: name, required: true, cli: pos, placeholder: "<event>", doc: "an event tile_show lists"}
+      - {name: timeout, type: count, cli: "--timeout", doc: "give up waiting after this many seconds (default 40)"}
+    result: TileWaitResult
+    errors:
+      - {code: no_event, fix: "Wait for an event that {attn tile show} lists for the tile."}
+      - {code: timeout, fix: "Read the current value with a method of the tile, or wait again."}
+      - {code: tile_closed, fix: "Find the tile again with {attn tile ls}."}
+      - {code: not_running, fix: "Ask the person to start the module's program with {attn module start}."}
 
   - name: tile shot
     summary: take a picture of a tile

@@ -39,6 +39,17 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "wait",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "tile", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "event", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "timeout", cli: Cli::Flag("timeout"), value: Value::Int, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
         name: "shot",
         result: true,
         runs_without_daemon: false,

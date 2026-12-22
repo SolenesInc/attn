@@ -296,7 +296,7 @@ func TestAProgramHearsTheTileARunCameFromOnlyWhenItShowsItsModule(t *testing.T) 
 	for _, call := range m.heard(t) {
 		tiles = append(tiles, jsonOf(t, call["tile"]))
 	}
-	if got, want := strings.Join(tiles, " "), `{"id":"tile-mail","subject":{"chat":"12"}} null null`; got != want {
+	if got, want := strings.Join(tiles, " "), fmt.Sprintf(`{"id":"%s/tile-mail","subject":{"chat":"12"}} null null`, desktop.ID); got != want {
 		t.Fatalf("the program heard the tiles %s, want %s", got, want)
 	}
 }

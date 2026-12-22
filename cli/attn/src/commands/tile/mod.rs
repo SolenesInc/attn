@@ -123,6 +123,11 @@ fn shown_tile(shown: &TileShowResult) -> String {
         );
         let _ = writeln!(out, "{}", line.trim_end());
     }
+    for event in shown.events.iter().flatten() {
+        let value = event.value.as_ref().map(ToString::to_string);
+        let line = format!("  {}  event  {}", event.name, value.unwrap_or_default());
+        let _ = writeln!(out, "{}", line.trim_end());
+    }
     out
 }
 

@@ -73,6 +73,7 @@ const (
 	CodeNoAlternative               = "no_alternative"
 	CodeNoChecker                   = "no_checker"
 	CodeNoDocument                  = "no_document"
+	CodeNoEvent                     = "no_event"
 	CodeNoMethod                    = "no_method"
 	CodeNoQuestion                  = "no_question"
 	CodeNoRole                      = "no_role"
@@ -136,6 +137,7 @@ const (
 	CodeStepTooLong                 = "step_too_long"
 	CodeTextAndClear                = "text_and_clear"
 	CodeThreadNotFound              = "thread_not_found"
+	CodeTileClosed                  = "tile_closed"
 	CodeTimeout                     = "timeout"
 	CodeTooLarge                    = "too_large"
 	CodeTooManySteps                = "too_many_steps"
@@ -374,6 +376,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"tile ls":                 {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false},
 		"tile show":               {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_method": "Name a method that {attn tile show} lists for the tile."}},
 		"tile call":               {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_method": "Call a method that {attn tile show} lists for the tile.", "run_refused": "The module's program refused; the message says why.", "run_unknown": "It may have acted. Look at the tile before you call again; the run id in the message returns the same answer and runs nothing.", "not_allowed": "Call a method that {attn tile show} lists for the tile.", "not_running": "Ask the person to start the module's program with {attn module start}.", "bad_value": "Pass the arguments {attn tile show} gives for the method."}},
+		"tile wait":               {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_event": "Wait for an event that {attn tile show} lists for the tile.", "timeout": "Read the current value with a method of the tile, or wait again.", "tile_closed": "Find the tile again with {attn tile ls}.", "not_running": "Ask the person to start the module's program with {attn module start}."}},
 		"tile shot":               {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_shown": "Do what the message says.", "app_unavailable": "The app did not answer: ask the user to show the tile in a visible window, then try again.", "refused": "Do what the message says.", "bad_capture": "Take the picture again.", "write_failed": "Pass a {to} in a folder you can write to."}},
 		"tile press":              {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_shown": "Do what the message says.", "app_unavailable": "The app did not answer: ask the user to show the tile in a visible window, then try again.", "unknown_key": "Use a key name the message lists.", "refused": "Do what the message says."}},
 		"tile close":              {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"refused": "Do what the message says."}},
@@ -1638,6 +1641,12 @@ type TileCallArgs struct {
 	Method string          `json:"method,omitempty"`
 	Args   json.RawMessage `json:"args,omitempty"`
 	Run    string          `json:"run,omitempty"`
+}
+
+type TileWaitArgs struct {
+	Tile    string `json:"tile,omitempty"`
+	Event   string `json:"event,omitempty"`
+	Timeout *int64 `json:"timeout,omitempty"`
 }
 
 type TileShotArgs struct {

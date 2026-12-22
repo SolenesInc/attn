@@ -5554,10 +5554,19 @@ model TileShowResult {
   tile: TileListing;
   opens?: string[]; // The file types the tile opens
   methods: TileMethod[];
+  events?: TileEvent[]; // What the tile says happened; absent when it declares none, and when one method was asked for
+}
+
+model TileEvent {
+  name: string;
+  value?: unknown;
 }
 
 // The method's own result, whatever JSON it is.
 model TileCallResult is Record<unknown>;
+
+// The event's own value, whatever JSON it is; empty for an event without one.
+model TileWaitResult is Record<unknown>;
 
 model TileShotResult {
   file: string;

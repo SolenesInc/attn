@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -222,7 +221,8 @@ func (d *Daemon) runTile(profile, module string, from *protocol.ModuleRunTile) *
 	if !ok || leaf.TileKind != string(layouttree.TileKindModule) || json.Unmarshal([]byte(leaf.TileParams), &shown) != nil || shown.Module != module {
 		return nil
 	}
-	return &programTile{ID: leaf.TileID, Subject: shown.Subject}
+	key := desktopTileKey{desktopID: from.DesktopID, tileID: leaf.TileID}
+	return &programTile{ID: key.fullName(), Subject: shown.Subject}
 }
 
 func (d *Daemon) takesCalls(key programKey, program modules.Program) (started modules.Source, takes bool) {
@@ -374,13 +374,7 @@ func (p *programProcess) checkResult(declared modules.Command, result json.RawMe
 	if result == nil {
 		return errors.New("the answer has no result")
 	}
-	decoder := json.NewDecoder(bytes.NewReader(result))
-	decoder.UseNumber()
-	var value any
-	if err := decoder.Decode(&value); err != nil {
-		return err
-	}
-	return declared.Result.Check("result", value)
+	return declared.Result.CheckJSON("result", result)
 }
 
 func optionalReason(reason string) *string {

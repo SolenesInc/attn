@@ -21336,6 +21336,14 @@ type TileDocumentsWatchMessage struct {
 	Started []ViewStartedCommand `json:"started,omitempty,omitzero"`
 }
 
+type TileEvent struct {
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Value corresponds to the JSON schema field "value".
+	Value interface{} `json:"value,omitempty,omitzero"`
+}
+
 type TileListResult struct {
 	// Tiles corresponds to the JSON schema field "tiles".
 	Tiles []TileListing `json:"tiles"`
@@ -21398,6 +21406,9 @@ type TileShotResult struct {
 }
 
 type TileShowResult struct {
+	// Events corresponds to the JSON schema field "events".
+	Events []TileEvent `json:"events,omitempty,omitzero"`
+
 	// Methods corresponds to the JSON schema field "methods".
 	Methods []TileMethod `json:"methods"`
 
@@ -21407,6 +21418,8 @@ type TileShowResult struct {
 	// Tile corresponds to the JSON schema field "tile".
 	Tile TileListing `json:"tile"`
 }
+
+type TileWaitResult map[string]interface{}
 
 type TileWindowFrame struct {
 	// Height corresponds to the JSON schema field "height".

@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -131,6 +132,16 @@ func (t Type) WithLuauEmptyLists(value any) any {
 		}
 	}
 	return value
+}
+
+func (t Type) CheckJSON(at string, raw []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return err
+	}
+	return t.Check(at, value)
 }
 
 func (t Type) Check(at string, value any) error {
