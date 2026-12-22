@@ -88,7 +88,7 @@ index 1799e2d44ed0d8830d661b76895cc36340f57a36..cfb9c8b34dc4ea72eb505026ac0d7501
   * Whether `x, y` is inside `rect` grown by the given points on each side,
   * 20 by default as React Native's `Pressable` allows. A node native hasn't
 diff --git a/dist/kit/VirtualList.js b/dist/kit/VirtualList.js
-index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..61848309f3e65da74871c7d900c4cf6fd7dded03 100644
+index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..cf83bf2ae7dd175b578b82c936449b4c7db61bf5 100644
 --- a/dist/kit/VirtualList.js
 +++ b/dist/kit/VirtualList.js
 @@ -141,6 +141,7 @@ const Model = /*#__PURE__*/Schema.Struct({
@@ -99,30 +99,25 @@ index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..61848309f3e65da74871c7d900c4cf6f
    momentum: Schema.Boolean
  });
  const Message = /*#__PURE__*/UiSchema.TaggedEnum({
-@@ -192,9 +193,20 @@ const ScrollList = /*#__PURE__*/Command.make("VirtualList.scrollTo", {
+@@ -192,9 +193,16 @@ const ScrollList = /*#__PURE__*/Command.make("VirtualList.scrollTo", {
    horizontal,
    offset
  }) => withRoot((host, node) => horizontal ? host.scrollTo(node, offset, 0, false) : host.scrollTo(node, 0, offset, false)));
 +// Android runs a frame's view commands before it lays the frame's views out, so
-+// a scroll sent as a viewport shrinks would stop at the end the taller one had.
++// a scroll sent with a new layout would stop at the end of the old one.
 +const nextFrame = /*#__PURE__*/Effect.callback(resume => {
 +  if (typeof requestAnimationFrame !== "function") return resume(Effect.void);
 +  const id = requestAnimationFrame(() => resume(Effect.void));
 +  return Effect.sync(() => cancelAnimationFrame(id));
 +});
  const ScrollEnd = /*#__PURE__*/Command.make("VirtualList.scrollToEnd", {
--  args: {}
+   args: {}
 -}, () => withRoot((host, node) => host.scrollToEnd(node, false)));
-+  args: {
-+    afterLayout: Schema.Boolean
-+  }
-+}, ({
-+  afterLayout
-+}) => Effect.andThen(afterLayout ? nextFrame : Effect.void, withRoot((host, node) => host.scrollToEnd(node, false))));
++}, () => Effect.andThen(nextFrame, withRoot((host, node) => host.scrollToEnd(node, false))));
  // Allows momentum to begin before marking a drag as settled.
  const Settle = /*#__PURE__*/Command.make("VirtualList.settle", {
    args: {},
-@@ -238,7 +250,7 @@ const startOf = (model, props, offset = model.scrollOffset, given) => {
+@@ -238,7 +246,7 @@ const startOf = (model, props, offset = model.scrollOffset, given) => {
  };
  // After a content change, the stored offset can precede native's anchor
  // adjustment. Keep the same visible item until the next scroll event.
@@ -131,7 +126,7 @@ index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..61848309f3e65da74871c7d900c4cf6f
    if (model.viewport === 0) return {
      model,
      events: []
-@@ -249,7 +261,7 @@ const moved = (model, props, kept = false) => {
+@@ -249,7 +257,7 @@ const moved = (model, props, kept = false) => {
      height: model.viewport,
      anchor: kept && anchoredOf(props) ? model.position : null,
      atStart: model.scrollOffset <= Virtualizer.edgeThreshold,
@@ -140,41 +135,7 @@ index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..61848309f3e65da74871c7d900c4cf6f
      overflowing: model.content > model.viewport + 0.5,
      length: Math.max(0, model.content - origin),
      scrolled: null
-@@ -257,7 +269,7 @@ const moved = (model, props, kept = false) => {
- };
- // The scroll the model asks for: to a waiting request's target, or to the
- // end when the content grew under a list that follows it.
--const aim = (model, props, follow) => {
-+const aim = (model, props, follow, afterLayout) => {
-   if (model.viewport === 0) return {
-     model,
-     command: null
-@@ -287,7 +299,9 @@ const aim = (model, props, follow) => {
-         content: model.content
-       }
-     },
--    command: to === -1 ? ScrollEnd.make() : ScrollList.make({
-+    command: to === -1 ? ScrollEnd.make({
-+      afterLayout
-+    }) : ScrollList.make({
-       offset: to,
-       horizontal: props.horizontal === true
-     })
-@@ -296,11 +310,11 @@ const aim = (model, props, follow) => {
- const finish = ($, props, {
-   events,
-   model
--}, follow = false) => {
-+}, follow = false, afterLayout = false) => {
-   const {
-     command,
-     model: next
--  } = aim(model, props, follow);
-+  } = aim(model, props, follow, afterLayout);
-   const step = next === $.model ? $ : $.set(next);
-   const emitted = events.length === 0 ? step : step.emit(...events);
-   return command === null ? emitted : emitted.run(command);
-@@ -354,6 +368,7 @@ export const VirtualList = /*#__PURE__*/Native.component({
+@@ -354,6 +362,7 @@ export const VirtualList = /*#__PURE__*/Native.component({
      spacer: 0,
      placed: null,
      aimed: null,
@@ -182,7 +143,7 @@ index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..61848309f3e65da74871c7d900c4cf6f
      momentum: false
    }),
    update: ($, message) => {
-@@ -369,20 +384,40 @@ export const VirtualList = /*#__PURE__*/Native.component({
+@@ -369,20 +378,40 @@ export const VirtualList = /*#__PURE__*/Native.component({
              const rendered = new Set(Virtualizer.plan(model, props).items.map(i => Virtualizer.sizeKey(props, i)));
              sizes = Object.fromEntries(Object.entries(sizes).filter(([key]) => rendered.has(key)));
            }
@@ -197,7 +158,7 @@ index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..61848309f3e65da74871c7d900c4cf6f
 -          }, props));
 +            cross: message.cross,
 +            aimed: stays ? null : model.aimed
-+          }, props, stays, stays), stays, true);
++          }, props, stays, stays), stays);
          }
        case "Scrolled":
 -        return finish($, props, moved({
@@ -218,9 +179,9 @@ index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..61848309f3e65da74871c7d900c4cf6f
 +          // was on its way there when the content grew. Android can report the
 +          // same offset a fraction lower after it lays the list out again.
 +          const follows = following(model, props);
-+          // Native scrolls up itself when rows measure shorter than estimated.
-+          const shrank = !model.scrolling && message.content < model.scrolledContent;
-+          const stays = follows && (shrank || message.offset >= model.scrollOffset || Virtualizer.same(message.offset, model.scrollOffset));
++          // Native moves the scroll itself when it lays the content out again.
++          const relaid = !model.scrolling && !Virtualizer.same(message.content, model.scrolledContent);
++          const stays = follows && (relaid || message.offset >= model.scrollOffset || Virtualizer.same(message.offset, model.scrollOffset));
 +          // iOS scrolls up without a drag when the status bar is tapped.
 +          const left = follows && !stays && !atEndOf(next, props);
 +          return finish($, props, moved(left ? {
@@ -231,7 +192,7 @@ index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..61848309f3e65da74871c7d900c4cf6f
        case "ResizedContent":
          {
            const next = {
-@@ -390,8 +425,13 @@ export const VirtualList = /*#__PURE__*/Native.component({
+@@ -390,8 +419,13 @@ export const VirtualList = /*#__PURE__*/Native.component({
              content: message.content
            };
            // Following the end, the list stays at it until the scroll gets there.
@@ -246,7 +207,7 @@ index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..61848309f3e65da74871c7d900c4cf6f
              events: []
            }, true) : finish($, props, moved(next, props, true));
          }
-@@ -399,7 +439,7 @@ export const VirtualList = /*#__PURE__*/Native.component({
+@@ -399,7 +433,7 @@ export const VirtualList = /*#__PURE__*/Native.component({
          return finish($, props, moved({
            ...model,
            spacer: message.at
@@ -255,7 +216,7 @@ index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..61848309f3e65da74871c7d900c4cf6f
        case "LaidOutItem":
          {
            const {
-@@ -500,7 +540,7 @@ export const VirtualList = /*#__PURE__*/Native.component({
+@@ -500,7 +534,7 @@ export const VirtualList = /*#__PURE__*/Native.component({
        // Most scroll events leave the same items visible and send nothing.
        // A waiting request's plan is around its target, not the viewport, so
        // the scroll that reaches the target is sent.

@@ -283,6 +283,11 @@ describe('a live chat', () => {
         yield* scrolledTo(1299.6, 1800, 300)
         assert.isAbove(w.endScrolls(), shrunk)
         yield* w.expect(fold('Scroll to end')).toBeAbsent()
+        yield* scrolledTo(1500, 1800, 300)
+        const grown = w.endScrolls()
+        yield* scrolledTo(1499.2, 2200, 300)
+        assert.isAbove(w.endScrolls(), grown)
+        yield* w.expect(fold('Scroll to end')).toBeAbsent()
       }),
     ),
   )
