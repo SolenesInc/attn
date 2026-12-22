@@ -893,20 +893,20 @@ func VerifyHomeHoldAndResumeLifecycle(t testing.TB, dir string) {
 		t.Fatal("Home.Hold did not stop active module program")
 	}
 
-	receipt, err := d.deliverInbox(who.ToSession("s1"))
+	receipt, err := d.deliverInbox(context.Background(), who.ToSession("s1"))
 	if err != nil {
 		t.Fatalf("deliverInbox while held returned error: %v", err)
 	}
 	if !strings.Contains(receipt.Detail, homeHeldReason) {
 		t.Fatalf("deliverInbox while held detail = %q, want %q", receipt.Detail, homeHeldReason)
 	}
-	wake := d.lockMailboxWake(who.ToSession("s1"))
-	mailboxReceipt, mailboxErr := d.deliverMailboxLocked(who.ToSession("s1"), wake)
+	wake := d.lockMailboxWake(context.Background(), who.ToSession("s1"))
+	mailboxReceipt, mailboxErr := d.deliverMailboxLocked(context.Background(), who.ToSession("s1"), wake)
 	wake.gate.unlock()
 	if mailboxErr != nil || mailboxReceipt.Detail != "" {
 		t.Fatalf("deliverMailboxLocked while held = (%+v, %v), want zero receipt and nil error", mailboxReceipt, mailboxErr)
 	}
-	if _, err := d.ringSession("s1", true); err != nil {
+	if _, err := d.ringSession(context.Background(), "s1", true); err != nil {
 		t.Fatalf("ringSession while held returned error: %v", err)
 	}
 	if _, err := d.runModuleStart(context.Background(), command.Caller{}, command.ModuleStartArgs{Module: "mod1"}); err == nil || !strings.Contains(err.Error(), homeHeldReason) {
@@ -1238,7 +1238,7 @@ func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
 	if inactiveCtx, _ := d.home.Context(); inactiveCtx != nil {
 		d.startAttentionCheckpoints(inactiveCtx)
 	}
-	if _, err := d.deliverInbox(who.ToSession("s1")); err != nil {
+	if _, err := d.deliverInbox(context.Background(), who.ToSession("s1")); err != nil {
 		t.Fatalf("deliverInbox in outpost mode returned error: %v", err)
 	}
 	if err := d.store.Machine().SaveAdapterTerminal("machine-term-outpost", "claude"); err != nil {

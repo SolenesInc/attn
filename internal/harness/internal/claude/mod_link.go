@@ -8,6 +8,7 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 type claudeConversation struct {
@@ -51,6 +52,7 @@ func (c claudeConversation) hand(ctx context.Context, in harness.Input, compact 
 	}
 	tripwire := c.host.Clock().NewTimer(claudemod.AckTimer, claudeModAckWait)
 	defer tripwire.Stop()
+	defer stepclock.LetGo(ctx)()
 	select {
 	case custody := <-delivery.answer:
 		return custody

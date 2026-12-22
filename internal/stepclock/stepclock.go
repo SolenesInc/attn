@@ -138,6 +138,33 @@ func (c *Clock) Hold() (release func()) {
 	}
 }
 
+type contextHold struct {
+	clock   *Clock
+	release func()
+}
+
+type contextHoldKey struct{}
+
+// HoldUnder holds the clock as Hold does, for work that runs under the context it returns. LetGo gives up that hold
+// while the work waits for something outside the process.
+func (c *Clock) HoldUnder(ctx context.Context) (held context.Context, release func()) {
+	if c == nil {
+		return ctx, func() {}
+	}
+	hold := &contextHold{clock: c, release: c.Hold()}
+	return context.WithValue(ctx, contextHoldKey{}, hold), func() { hold.release() }
+}
+
+// LetGo releases the hold that ctx carries until resume is called. Without one it does nothing.
+func LetGo(ctx context.Context) (resume func()) {
+	hold, held := ctx.Value(contextHoldKey{}).(*contextHold)
+	if !held {
+		return func() {}
+	}
+	hold.release()
+	return func() { hold.release = hold.clock.Hold() }
+}
+
 func (c *Clock) AwaitIdle(ctx context.Context) bool {
 	for {
 		c.mu.Lock()

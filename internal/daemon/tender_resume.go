@@ -252,7 +252,7 @@ func (d *Daemon) resumeWaitingTenderLocked(a who.Address, waking seedMailWaking,
 		d.armMailboxWakeLocked(a, wake, reopensAt.Sub(d.clock.Now()))
 		return receipt, nil
 	}
-	bell := d.lockDoorbell(sessionID)
+	bell := d.lockDoorbell(context.Background(), sessionID)
 	defer d.releaseDoorbell(sessionID, bell)
 	bell.opening = &inboxOpening{address: a, tenderResume: newTenderResume(sessionID, seed, wait, channel)}
 	var outcome *seedResumeOutcome
@@ -356,7 +356,7 @@ func (d *Daemon) returnTenderWorktree(a who.Address, seed garden.Seed, back work
 }
 
 func (d *Daemon) chargeFailedWorktreeReturn(a who.Address, seed garden.Seed, sessionID protocol.SessionID, failure error) {
-	wake := d.lockMailboxWake(a)
+	wake := d.lockMailboxWake(context.Background(), a)
 	defer wake.gate.unlock()
 	if wake.stopped || d.life.Ended() {
 		return
@@ -543,7 +543,7 @@ func (d *Daemon) tenderResumeText(delivery *tenderResumeDelivery) string {
 }
 
 func (d *Daemon) tenderResumeModMissed(session protocol.SessionID, reason string) {
-	bell := d.lockDoorbell(session)
+	bell := d.lockDoorbell(context.Background(), session)
 	defer d.releaseDoorbell(session, bell)
 	opening := bell.opening
 	if opening == nil || opening.tenderResume == nil || !opening.tenderResume.channel {

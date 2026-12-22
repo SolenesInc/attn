@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,7 +23,7 @@ func (d *Daemon) sendToInbox(item inbox.Item) (inbox.Receipt, error) {
 	return d.deliverSavedInbox(item.To, id, beforeSave), nil
 }
 func (d *Daemon) deliverSavedInbox(to who.Address, id string, beforeSave time.Time) inbox.Receipt {
-	receipt, err := d.deliverInbox(to)
+	receipt, err := d.deliverInbox(context.Background(), to)
 	receipt.ItemID = id
 	if err != nil {
 		d.logf("inbox: item %s saved for %s; delivery deferred: %v", id, to, err)

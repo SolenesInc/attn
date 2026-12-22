@@ -41,7 +41,16 @@ func sessionReadsInboxDoorbells(session *protocol.Session) bool {
 
 type inboxGate chan struct{}
 
-func (g inboxGate) lock()   { g <- struct{}{} }
+func (g inboxGate) lock(ctx context.Context) {
+	select {
+	case g <- struct{}{}:
+		return
+	default:
+	}
+	defer stepclock.LetGo(ctx)()
+	g <- struct{}{}
+}
+
 func (g inboxGate) unlock() { <-g }
 
 type gatedInboxState interface {
@@ -104,7 +113,7 @@ func (d *Daemon) pendingInboxTargetMatches(pending *inboxRing, session protocol.
 	return expected == "" || (d.store.GetAgentDriverRun(session).RunID == expected && (protocol.Deref(pending.Message.ExpectedConversation) == "" || d.store.GetSessionConversation(session).NativeID == protocol.Deref(pending.Message.ExpectedConversation)))
 }
 
-func lockInboxState[K comparable, S gatedInboxState](mu *sync.Mutex, states *map[K]S, key K, fresh func() S) S {
+func lockInboxState[K comparable, S gatedInboxState](ctx context.Context, mu *sync.Mutex, states *map[K]S, key K, fresh func() S) S {
 	for {
 		mu.Lock()
 		if *states == nil {
@@ -116,7 +125,7 @@ func lockInboxState[K comparable, S gatedInboxState](mu *sync.Mutex, states *map
 			(*states)[key] = state
 		}
 		mu.Unlock()
-		state.inboxGate().lock()
+		state.inboxGate().lock(ctx)
 		mu.Lock()
 		current := (*states)[key] == state
 		mu.Unlock()
@@ -135,12 +144,12 @@ func forgetInboxState[K comparable, S gatedInboxState](mu *sync.Mutex, states *m
 	}
 }
 
-func (d *Daemon) lockMailboxWake(a who.Address) *mailboxWake {
-	return lockInboxState(&d.home.inboxMu, &d.home.mailboxWakes, a, func() *mailboxWake { return &mailboxWake{gate: make(inboxGate, 1)} })
+func (d *Daemon) lockMailboxWake(ctx context.Context, a who.Address) *mailboxWake {
+	return lockInboxState(ctx, &d.home.inboxMu, &d.home.mailboxWakes, a, func() *mailboxWake { return &mailboxWake{gate: make(inboxGate, 1)} })
 }
 
-func (d *Daemon) lockDoorbell(session protocol.SessionID) *doorbell {
-	return lockInboxState(&d.home.inboxMu, &d.home.doorbells, session, func() *doorbell { return &doorbell{gate: make(inboxGate, 1)} })
+func (d *Daemon) lockDoorbell(ctx context.Context, session protocol.SessionID) *doorbell {
+	return lockInboxState(ctx, &d.home.inboxMu, &d.home.doorbells, session, func() *doorbell { return &doorbell{gate: make(inboxGate, 1)} })
 }
 
 func (d *Daemon) forgetIdleDoorbell(session protocol.SessionID, bell *doorbell) {
@@ -173,7 +182,17 @@ func (d *Daemon) savePendingDoorbell(session protocol.SessionID, pending *inboxR
 }
 
 func (d *Daemon) kickInbox(a who.Address) {
-	d.home.Spawn(d, "inbox", func(homeCtx context.Context) {
+	d.spawnInboxDelivery(func(ctx context.Context) {
+		if _, err := d.deliverInbox(ctx, a); err != nil {
+			d.logf("inbox: %s: %v", a, err)
+		}
+	})
+}
+
+func (d *Daemon) spawnInboxDelivery(deliver func(ctx context.Context)) {
+	ctx, release := d.clock.HoldUnder(context.Background())
+	if !d.home.Spawn(d, "inbox", func(homeCtx context.Context) {
+		defer release()
 		select {
 		case <-d.recoverySettledSignal():
 		case <-homeCtx.Done():
@@ -182,10 +201,10 @@ func (d *Daemon) kickInbox(a who.Address) {
 		if homeCtx.Err() != nil {
 			return
 		}
-		if _, err := d.deliverInbox(a); err != nil {
-			d.logf("inbox: %s: %v", a, err)
-		}
-	})
+		deliver(ctx)
+	}) {
+		release()
+	}
 }
 func (d *Daemon) inboxRecipient(a who.Address) (*protocol.Session, string, error) {
 	id, _ := a.Session()
@@ -235,7 +254,7 @@ func (d *Daemon) inboxHolder(a who.Address) *protocol.Session {
 	holder, _, _ := d.inboxRecipient(a)
 	return holder
 }
-func (d *Daemon) deliverInbox(a who.Address) (inbox.Receipt, error) {
+func (d *Daemon) deliverInbox(ctx context.Context, a who.Address) (inbox.Receipt, error) {
 	if refusal := d.home.Refusal("not running as home"); refusal != "" {
 		return inbox.Receipt{Detail: refusal}, nil
 	}
@@ -243,28 +262,20 @@ func (d *Daemon) deliverInbox(a who.Address) (inbox.Receipt, error) {
 		d.kickInbox(a)
 		return inbox.Receipt{Detail: "queued until daemon recovery completes"}, nil
 	}
-	wake := d.lockMailboxWake(a)
+	wake := d.lockMailboxWake(ctx, a)
 	defer wake.gate.unlock()
-	return d.deliverMailboxLocked(a, wake)
+	return d.deliverMailboxLocked(ctx, a, wake)
 }
 
 func (d *Daemon) kickDoorbell(session protocol.SessionID) {
-	d.home.Spawn(d, "inbox", func(homeCtx context.Context) {
-		select {
-		case <-d.recoverySettledSignal():
-		case <-homeCtx.Done():
-			return
-		}
-		if homeCtx.Err() != nil {
-			return
-		}
-		if _, err := d.ringSession(session, true); err != nil {
+	d.spawnInboxDelivery(func(ctx context.Context) {
+		if _, err := d.ringSession(ctx, session, true); err != nil {
 			d.logf("inbox: session %s: %v", session, err)
 		}
 	})
 }
 
-func (d *Daemon) deliverMailboxLocked(a who.Address, wake *mailboxWake) (inbox.Receipt, error) {
+func (d *Daemon) deliverMailboxLocked(ctx context.Context, a who.Address, wake *mailboxWake) (inbox.Receipt, error) {
 	receipt := inbox.Receipt{}
 	defer func() {
 		if wake.timer == nil {
@@ -283,7 +294,7 @@ func (d *Daemon) deliverMailboxLocked(a who.Address, wake *mailboxWake) (inbox.R
 		return receipt, err
 	}
 	if holder != nil {
-		return d.ringSession(holder.ID, memberID == "")
+		return d.ringSession(ctx, holder.ID, memberID == "")
 	}
 	{
 		d.lockGardenRoles()
@@ -341,7 +352,7 @@ func (d *Daemon) startMemberForMailLocked(a who.Address, wake *mailboxWake, memb
 	}
 	seedID, seedMail := a.TenderOf()
 	session := protocol.SessionID(uuid.NewString())
-	bell := d.lockDoorbell(session)
+	bell := d.lockDoorbell(context.Background(), session)
 	defer d.releaseDoorbell(session, bell)
 	bell.opening = &inboxOpening{address: a, memberID: member}
 	d.home.crewStartMu.Lock()
@@ -407,13 +418,13 @@ func (d *Daemon) startMemberForMailLocked(a who.Address, wake *mailboxWake, memb
 	return receipt, nil
 }
 
-func (d *Daemon) ringSession(session protocol.SessionID, outstanding bool) (inbox.Receipt, error) {
-	bell := d.lockDoorbell(session)
+func (d *Daemon) ringSession(ctx context.Context, session protocol.SessionID, outstanding bool) (inbox.Receipt, error) {
+	bell := d.lockDoorbell(ctx, session)
 	defer bell.gate.unlock()
-	return d.ringSessionLocked(session, bell, outstanding)
+	return d.ringSessionLocked(ctx, session, bell, outstanding)
 }
 
-func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, outstanding bool) (inbox.Receipt, error) {
+func (d *Daemon) ringSessionLocked(ctx context.Context, session protocol.SessionID, bell *doorbell, outstanding bool) (inbox.Receipt, error) {
 	receipt := inbox.Receipt{}
 	defer d.forgetIdleDoorbell(session, bell)
 	if bell.timer != nil {
@@ -610,7 +621,7 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 			return receipt, err
 		}
 		finishingStart, waitsForPrompt, ringHeldUntil = pending.FinishingStart, pending.BellWaitsForPrompt, pending.HeldUntil
-		placement = d.placeDelivery(context.Background(), session, sessionmonitor.DeliveryFromMessage(pending.Message))
+		placement = d.placeDelivery(ctx, session, sessionmonitor.DeliveryFromMessage(pending.Message))
 		if !retried && len(pending.LapsedTurns) > 0 && placement.Stage == sessionmonitor.Deferred && sessionmonitor.TargetRunningTurn(placement.Err) {
 			if err := d.clearPendingDoorbell(session, bell); err != nil {
 				return receipt, err
@@ -729,7 +740,7 @@ func (d *Daemon) settleInboxRing(_ context.Context, msg protocol.InboxRingSettle
 		return struct{}{}, fmt.Errorf("inbox ring %s: %w", msg.DeliveryID, err)
 	}
 	session := d.heldRingSession(msg.Ring, addresses)
-	bell := d.lockDoorbell(session)
+	bell := d.lockDoorbell(context.Background(), session)
 	defer d.releaseDoorbell(session, bell)
 	resumeSettled := bell.heldResume != "" && bell.heldResume == msg.DeliveryID
 	if resumeSettled {
@@ -968,13 +979,13 @@ func (d *Daemon) armMailboxWakeLocked(a who.Address, wake *mailboxWake, delay ti
 	}
 	var timer stepclock.Timer
 	timer = d.life.AfterFunc(d.clock, "inbox", delay, func() {
-		wake.gate.lock()
+		wake.gate.lock(context.Background())
 		defer wake.gate.unlock()
 		if wake.timer != timer || wake.stopped {
 			return
 		}
 		wake.timer = nil
-		if _, err := d.deliverMailboxLocked(a, wake); err != nil {
+		if _, err := d.deliverMailboxLocked(context.Background(), a, wake); err != nil {
 			d.logf("inbox: %s: %v", a, err)
 		}
 	})
@@ -987,13 +998,13 @@ func (d *Daemon) armDoorbellLocked(session protocol.SessionID, bell *doorbell, d
 	}
 	var timer stepclock.Timer
 	timer = d.life.AfterFunc(d.clock, "inbox", delay, func() {
-		bell.gate.lock()
+		bell.gate.lock(context.Background())
 		defer bell.gate.unlock()
 		if bell.timer != timer || bell.stopped {
 			return
 		}
 		bell.timer = nil
-		if _, err := d.ringSessionLocked(session, bell, true); err != nil {
+		if _, err := d.ringSessionLocked(context.Background(), session, bell, true); err != nil {
 			d.logf("inbox: session %s: %v", session, err)
 		}
 	})
@@ -1003,13 +1014,13 @@ func (d *Daemon) ringAfterStopHoldLocked(session protocol.SessionID, bell *doorb
 	var timer stepclock.Timer
 	timer = d.clock.AfterFunc(StopHoldTimer, delay, func() {
 		d.life.Do("inbox", func() {
-			bell.gate.lock()
+			bell.gate.lock(context.Background())
 			defer bell.gate.unlock()
 			if bell.stopHold != timer || bell.stopped {
 				return
 			}
 			bell.stopHold = nil
-			if _, err := d.ringSessionLocked(session, bell, true); err != nil {
+			if _, err := d.ringSessionLocked(context.Background(), session, bell, true); err != nil {
 				d.logf("inbox: session %s: %v", session, err)
 			}
 		})
@@ -1090,7 +1101,7 @@ func (d *Daemon) pauseInbox() {
 	}
 	d.home.inboxMu.Unlock()
 	for _, wake := range wakes {
-		wake.gate.lock()
+		wake.gate.lock(context.Background())
 		if wake.timer != nil {
 			wake.timer.Stop()
 			wake.timer = nil
@@ -1098,7 +1109,7 @@ func (d *Daemon) pauseInbox() {
 		wake.gate.unlock()
 	}
 	for _, bell := range bells {
-		bell.gate.lock()
+		bell.gate.lock(context.Background())
 		if bell.timer != nil {
 			bell.timer.Stop()
 			bell.timer = nil
@@ -1122,7 +1133,7 @@ func (d *Daemon) stopInbox() {
 	}
 	d.home.inboxMu.Unlock()
 	for _, wake := range wakes {
-		wake.gate.lock()
+		wake.gate.lock(context.Background())
 		wake.stopped = true
 		if wake.timer != nil {
 			wake.timer.Stop()
@@ -1131,7 +1142,7 @@ func (d *Daemon) stopInbox() {
 		wake.gate.unlock()
 	}
 	for _, bell := range bells {
-		bell.gate.lock()
+		bell.gate.lock(context.Background())
 		bell.stopped = true
 		if bell.timer != nil {
 			bell.timer.Stop()
