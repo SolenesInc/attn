@@ -148,6 +148,17 @@ func TestAPermissionModeChosenAsAttnxNotesItsModelHoldsTheFirstCommand(t *testin
 	}
 }
 
+func TestAProgramOfAnAttnxChatRunsAndItsCommandWaitsForTheUser(t *testing.T) {
+	_, app, session := attnxChat(t)
+	setPermissionMode(t, app, session, protocol.ChatPermissionModeAcceptEdits)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	sendToChat(t, app, session, "words-1", "program make build")
+	asked := screen.awaitRow(func(r chatRow) bool { return r.Approval != nil })
+	if asked.Subject != "make build" {
+		t.Fatalf("the user is asked about %q, want the command that the program runs", asked.Subject)
+	}
+}
+
 func TestAnAttnxChatIsOfferedOnlyWithItsSettingOn(t *testing.T) {
 	w := newWorld(t, fakeagent.Attnx)
 	app := w.App()

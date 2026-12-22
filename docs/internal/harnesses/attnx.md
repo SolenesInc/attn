@@ -32,14 +32,16 @@ against a scripted OpenAI service on 2026-12-22.
   the key from the home each time it starts attnx, and stores it nowhere. attn
   stops attnx after a run that ended because the model failed, so the next run
   starts with the key that is set then.
-- **Tools:** `read`, `write`, `edit` and `bash`, and those of the MCP servers
-  in `ATTNX_MCP_SERVERS`, named `mcp__<server>__<tool>`. attn passes its own
+- **Tools:** `read`, `write`, `edit` and `bash`, `codemode`, which runs a
+  program that calls the others `[283cc66]`, and those of the MCP servers in
+  `ATTNX_MCP_SERVERS`, named `mcp__<server>__<tool>`. attn passes its own
   server there because its host journals stdin. A server that does not work
   delays each start by up to 30 seconds and is a `problem` `[4009147]`, which
   the chat shows once until it changes.
 - **Approvals:** attnx runs the tools in `freeTools` and asks about every
-  other call. Accept edits frees the three file tools and attn's approved
-  tools. YOLO frees `*`. attnx has no mode in which a model decides.
+  other call. Accept edits frees the three file tools, `codemode` and attn's
+  approved tools. A call that a program makes is asked about as any other
+  `[283cc66]`. YOLO frees `*`. attnx has no mode in which a model decides.
 - **Steering:** a steer joins the run once the tools that run now have
   returned. A stop answers each message that the model has not read with
   `unanswered`, and a run that fails leaves them waiting in attnx until attn

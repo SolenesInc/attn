@@ -18,6 +18,8 @@ const (
 	read  = "read"
 	write = "write"
 	edit  = "edit"
+
+	codemode = "codemode"
 )
 
 const everyTool = "*"

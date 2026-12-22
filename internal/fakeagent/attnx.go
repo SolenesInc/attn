@@ -546,6 +546,22 @@ func (a *attnxAgent) answer(words string, stopping chan struct{}) string {
 			return attnxAborted
 		}
 		a.speaks("the call was " + end)
+	case "program":
+		program := a.calls("", "codemode", map[string]any{"code": "await tools.bash({command: " + strconv.Quote(arg) + "})"})
+		end, text, stopped := a.permitted(program, stopping)
+		if end == "done" {
+			call := attnxCall{id: program.id + "/0", item: map[string]any{"kind": "call", "by": program.id, "tool": "bash", "arguments": map[string]any{"command": arg}, "text": "", "images": 0}}
+			end, text, stopped = a.permitted(call, stopping)
+			a.returns(call, end, text)
+		}
+		if end == "refused" {
+			end = "failed"
+		}
+		a.returns(program, end, text)
+		if stopped {
+			return attnxAborted
+		}
+		a.speaks("the program was " + end)
 	case "die":
 		a.mu.Lock()
 		died := a.kept.Died
@@ -594,7 +610,7 @@ func (a *attnxAgent) answer(words string, stopping chan struct{}) string {
 
 func (a *attnxAgent) permitted(call attnxCall, stopping chan struct{}) (end, text string, stopped bool) {
 	a.mu.Lock()
-	if slices.Contains(a.setup.FreeTools, "*") || slices.Contains(a.setup.FreeTools, "bash") {
+	if slices.Contains(a.setup.FreeTools, "*") || slices.Contains(a.setup.FreeTools, call.item["tool"].(string)) {
 		a.shows(call, "running")
 		a.mu.Unlock()
 		return "done", "ran", false
