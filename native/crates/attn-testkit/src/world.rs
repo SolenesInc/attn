@@ -746,8 +746,8 @@ impl World {
     }
 
     /// Returns once nothing is in flight: every message each side sent has been handled, the
-    /// window has drawn what the link delivered with its motion landed, and the link waits on
-    /// the socket or on a time the clock has not reached.
+    /// window has drawn what the link delivered with its motion landed and every module screen's
+    /// items placed, and the link waits on the socket or on a time the clock has not reached.
     pub fn settle(&mut self) {
         self.exchange(None);
     }
@@ -917,7 +917,7 @@ impl World {
             self.still_frame(&mut sampler);
             self.land_motion(&sampler);
             loop {
-                while self.runtime.has_pending_input() {
+                while crate::frames::owed(&self.runtime) {
                     self.still_frame(&mut sampler);
                     self.land_motion(&sampler);
                 }

@@ -216,6 +216,10 @@ impl State {
         self.frame_cost = cost;
     }
 
+    pub fn module_screens_placing(&self) -> bool {
+        self.views.scripts.placing()
+    }
+
     pub(crate) fn attach_shared(&mut self, shared: Arc<AppStore>) {
         if let Some(dir) = self.shared.logo_cache_dir()
             && shared.logo_cache_dir().is_none()

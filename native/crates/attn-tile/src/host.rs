@@ -1049,6 +1049,11 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         self.tiles.borrow().get(key)?.screen.order_keys()
     }
 
+    /// Whether a running screen has items waiting to be placed, which its next frames place.
+    pub fn placing(&self) -> bool {
+        (self.tiles.borrow().values()).any(|tile| tile.running() && tile.screen.waiting())
+    }
+
     /// Places each screen's waiting items within a share of [`fences::PLACE_MS`], shown or
     /// not, since attn's own actions follow a screen's order while it is hidden, and asks for
     /// the frame its next placing or its next time needs. Whether items still wait.

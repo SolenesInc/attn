@@ -223,7 +223,7 @@ impl TileRuntime {
         crate::frames::draw(&mut self.runtime, 0.0);
         self.land_motion();
         loop {
-            while self.runtime.has_pending_input() {
+            while crate::frames::owed(&self.runtime) {
                 crate::frames::draw(&mut self.runtime, 0.0);
                 self.land_motion();
             }
