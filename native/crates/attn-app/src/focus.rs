@@ -9,7 +9,9 @@ use crate::shell::{Holder, Layer, Window};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ScriptedMode {
     PendingFocus { force: bool },
+    AwaitingFocus,
     Active,
+    LostAt(u64),
     Unfocused,
     SteppedOut,
     BlurredAt(u64),
@@ -544,8 +546,14 @@ impl FocusStack {
         let ScriptedMode::PendingFocus { force } = *mode else {
             return None;
         };
-        *mode = ScriptedMode::Active;
+        *mode = ScriptedMode::AwaitingFocus;
         Some((place.clone(), force))
+    }
+
+    fn set_scripted_mode(&mut self, next: ScriptedMode) {
+        if let Some((_, mode)) = self.scripted_entry_mut() {
+            *mode = next;
+        }
     }
 }
 
@@ -799,6 +807,38 @@ pub(crate) fn sync_tile_keyboard(state: &mut State, tx: &mut Tx) {
         }
     }
     crate::browser::sync_focus(state, tx);
+}
+
+pub(crate) fn return_tile_keyboard(state: &mut State, tx: &mut Tx) -> bool {
+    let Some((place, mode)) = state.window.ephemeral.focus.scripted_entry() else {
+        return false;
+    };
+    let commit = rune::commit_generation();
+    let focused = tx.focused().is_some();
+    let next = match mode {
+        ScriptedMode::AwaitingFocus | ScriptedMode::LostAt(_) if focused => ScriptedMode::Active,
+        ScriptedMode::Active | ScriptedMode::LostAt(_)
+            if !focused && !tile_keys_free(state, place, tx) =>
+        {
+            ScriptedMode::Active
+        }
+        ScriptedMode::Active if !focused => ScriptedMode::LostAt(commit),
+        ScriptedMode::LostAt(lost) if lost != commit => {
+            tx.focus_when_shown(crate::view::script_key(&place.tile), false);
+            ScriptedMode::AwaitingFocus
+        }
+        _ => return false,
+    };
+    state.window.ephemeral.focus.set_scripted_mode(next);
+    matches!(next, ScriptedMode::LostAt(_))
+}
+
+fn tile_keys_free(state: &State, place: &TileKey, tx: &Tx) -> bool {
+    match active(state, tx) {
+        ActiveFocus::Tile(_) => !crate::visibility::covered(state, tx).tiles,
+        ActiveFocus::AsksView(shown) => shown == *place,
+        _ => false,
+    }
 }
 
 pub(crate) fn enter_tile_pressed(state: &mut State, leaf: &str, tx: &Tx) {

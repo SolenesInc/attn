@@ -431,6 +431,95 @@ fn attns_keys_move_into_a_module_screens_tile_and_its_keys_work_until_escape_and
     );
 }
 
+fn run_action(world: &mut World, action: Action) {
+    world.gesture(|app| {
+        app.update(move |state, tx| {
+            attn_app::dispatch(state, action, tx);
+        })
+    });
+    world.settle();
+}
+
+#[test]
+fn a_module_screens_tile_hears_its_keys_again_once_what_took_the_keyboard_closes() {
+    let mut world = reply_beside_an_agent();
+    press(&mut world, Action::TerminalFocusRight);
+    world.settle();
+    let mut chat = 1;
+    for open in [
+        Action::DesktopOverview,
+        Action::ShowAsks { ask: None },
+        Action::OpenCrew,
+        Action::ToggleAutomations,
+        Action::BoardOpen,
+        Action::ArrangeToggle,
+        Action::UiCommandPalette,
+    ] {
+        run_action(&mut world, open.clone());
+        world.gesture(|app| app.press("escape"));
+        world.settle();
+        world.gesture(|app| app.press("down"));
+        chat += 1;
+        assert_eq!(
+            says(&world, "reply.said"),
+            Some(format!("chat {chat}, browsing")),
+            "after {} closed",
+            open.id()
+        );
+    }
+
+    run_action(&mut world, Action::OpenWhatsNew);
+    world.gesture(|app| app.click(Target::key("close")));
+    world.settle();
+    world.gesture(|app| app.press("down"));
+    chat += 1;
+    assert_eq!(
+        says(&world, "reply.said"),
+        Some(format!("chat {chat}, browsing")),
+        "after What's new closed by its button"
+    );
+
+    let [x, y, width, _] = world.rect("tile.module-tile").map(|side| side as f32);
+    world.gesture(|app| app.click_at((x + width / 2.0, y + 10.0)));
+    world.settle();
+    world.gesture(|app| app.press("down"));
+    chat += 1;
+    assert_eq!(
+        says(&world, "reply.said"),
+        Some(format!("chat {chat}, browsing")),
+        "after a press on the tile's header"
+    );
+    assert!(world.runtime_is_at_rest());
+
+    world.gesture(|app| app.press("enter"));
+    world.settle_until("Enter hands the revealed field the keyboard", |world| {
+        replying_in(world, chat)
+    });
+    run_action(&mut world, Action::UiCommandPalette);
+    world.gesture(|app| app.press("escape"));
+    world.settle();
+    assert!(
+        replying_in(&world, chat),
+        "the field that had the keyboard before the palette has it after"
+    );
+}
+
+#[test]
+fn a_module_screens_tile_left_with_escape_stays_left_after_an_overview() {
+    let mut world = reply_beside_an_agent();
+    press(&mut world, Action::TerminalFocusRight);
+    world.settle();
+    world.gesture(|app| app.press("escape"));
+    run_action(&mut world, Action::DesktopOverview);
+    world.gesture(|app| app.press("escape"));
+    world.settle();
+    world.gesture(|app| app.press("down"));
+    assert_eq!(
+        says(&world, "reply.said").as_deref(),
+        Some("chat 1, browsing")
+    );
+}
+
 #[test]
 fn an_open_menu_in_a_module_screens_tile_takes_escape_before_the_tile_does() {
     let mut world = in_a_tile_beside_an_agent(the_notes_module(0, "one"));
