@@ -484,14 +484,6 @@ impl FocusStack {
         }
     }
 
-    pub(crate) fn return_keys_to_scripted(&mut self) {
-        if let Some((_, mode)) = self.scripted_entry_mut()
-            && *mode != ScriptedMode::SteppedOut
-        {
-            *mode = ScriptedMode::PendingFocus { force: true };
-        }
-    }
-
     pub(crate) fn enter_scripted(&mut self, tile: &str) -> bool {
         let Some((place, mode)) = self.scripted_entry_mut() else {
             return false;
@@ -736,13 +728,6 @@ pub(crate) fn close_layer(state: &mut State, layer: Layer, tx: &mut Tx) -> bool 
     crate::browser::sync_focus(state, tx);
     crate::follow_terminals(state, tx);
     true
-}
-
-pub(crate) fn return_keys_to_tile(state: &mut State, tx: &mut Tx) {
-    if state.window.layer().is_none() {
-        state.window.ephemeral.focus.return_keys_to_scripted();
-        sync_tile_keyboard(state, tx);
-    }
 }
 
 pub(crate) fn toggle_layer(state: &mut State, layer: Layer, tx: &mut Tx) {

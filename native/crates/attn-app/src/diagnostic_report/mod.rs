@@ -234,7 +234,6 @@ fn close(state: &mut State, tx: &mut Tx) {
     }
     state.window.diagnostic_report = None;
     crate::focus::close_layer(state, Layer::DiagnosticReport, tx);
-    crate::focus::return_keys_to_tile(state, tx);
 }
 
 fn start_saving(state: &mut State, tx: &mut Tx) {

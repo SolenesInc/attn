@@ -135,7 +135,7 @@ pub(crate) fn sheet(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) ->
             .any(|i| &i.ask.id == id && i.ask.reply.is_none())
     });
     let close = icon_button("asks.close", "Close asks", glyph::TIMES, IconSize::Large)
-        .on_press_tx(super::dismiss)
+        .on_press_tx(super::close)
         .build(t);
     let mut rail = Sheet::new("asks.rail", "Asks");
     if live > 0 {
@@ -195,7 +195,7 @@ pub(crate) fn sheet(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) ->
         .key("asks.frame")
         .role("dialog")
         .label("Asks")
-        .modal_tx(true, super::dismiss)
+        .modal_tx(true, super::close)
         .on_press_within(|state: &mut State, tx: &mut Tx| {
             crate::browser::asks_page_lets_go(state, tx)
         })
@@ -2047,7 +2047,7 @@ fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let m = ev.mods;
     match ev.key {
         Key::Enter if m.cmd || m.ctrl => super::send(state, tx),
-        Key::Escape => super::dismiss(state, tx),
+        Key::Escape => super::close(state, tx),
         Key::Tab if !(m.cmd || m.ctrl || m.alt) => {
             return super::tab(state, if m.shift { -1 } else { 1 }, tx);
         }
@@ -2347,7 +2347,7 @@ fn sheet_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     if ev.key == Key::Escape {
-        super::dismiss(state, tx);
+        super::close(state, tx);
         return true;
     }
     if ev.key == Key::Tab && !(m.cmd || m.ctrl || m.alt) {

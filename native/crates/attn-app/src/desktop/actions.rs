@@ -753,7 +753,6 @@ pub(crate) fn give_keyboard(state: &mut State, desktop: &str, leaf: &str, tx: &m
 fn move_keyboard(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) -> bool {
     let ahead = state.window.ahead_terminal(&state.facts);
     tx.blur();
-    state.window.ephemeral.focus.return_keys_to_scripted();
     state.window.hold_keyboard(desktop, leaf);
     let lost = drop_left_behind(state, ahead);
     crate::follow_terminals(state, tx);

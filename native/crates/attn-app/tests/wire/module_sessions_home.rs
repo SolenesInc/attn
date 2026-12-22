@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 
 use attn_app::Action;
 use attn_protocol::{
-    ActorView, GardenSeedsUpdatedMessage, ModuleScreen, ModuleSourceEvent, PartyView, Seed,
-    SeedContinuation, SeedWaitCondition, SeedWaitView, Session, WakeCheck,
+    ActorView, GardenSeedsUpdatedMessage, ModuleScreen, ModuleSourceEvent, OpenSeedResultMessage,
+    PartyView, ProfileArrangementChangedMessage, Seed, SeedContinuation, SeedWaitCondition,
+    SeedWaitView, Session, WakeCheck,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
@@ -474,4 +475,117 @@ fn a_bots_turn_waits_in_your_turn_on_homes_sessions_screen_only_while_bots_are_o
     world.settle();
     let shown = words(&world);
     assert!(!shown.contains("YOUR TURN"), "a bot takes a turn: {shown}");
+}
+
+#[test]
+fn homes_sessions_screen_keeps_its_cursor_and_keys_when_a_seed_it_opened_is_closed() {
+    let mut world = opened(
+        vec![],
+        vec![
+            waiting("s-first", "Ship the release", "Land it", 120),
+            waiting("s-second", "Rotate the keys", "Rotate them", 180),
+        ],
+    );
+    press(&mut world, "enter");
+    assert_eq!(sent(&world, "seed_document_get", "seed_id"), ["s-first"]);
+    press(&mut world, "escape");
+    assert!(world.screen().find(Target::key("garden.close")).is_none());
+    press(&mut world, "j");
+    press(&mut world, "enter");
+    assert_eq!(
+        sent(&world, "seed_document_get", "seed_id"),
+        ["s-first", "s-second"]
+    );
+}
+
+#[test]
+fn homes_sessions_screen_hears_keys_after_the_person_closes_a_panel() {
+    for (open, close) in [
+        ("titlebar.garden", "titlebar.garden"),
+        ("titlebar.garden", "garden.close"),
+        ("titlebar.automations", "escape"),
+        ("titlebar.automations", "titlebar.automations"),
+        ("titlebar.automations", "automations.close"),
+        ("Manage crew", "escape"),
+        ("Manage crew", "crew.close-page"),
+    ] {
+        let mut world = opened(vec![session("busy", "working")], vec![]);
+        world
+            .daemon
+            .on("get_command_usage", |r| super::palette::history(r, vec![]));
+        if open.starts_with("titlebar.") {
+            world.gesture(|app| app.click(Target::key(open)));
+        } else {
+            super::palette::run_command(&mut world, open);
+        }
+        world.settle();
+        if close == "escape" {
+            press(&mut world, "escape");
+        } else {
+            world.gesture(|app| app.click(Target::key(close)));
+            world.settle();
+        }
+        press(&mut world, "n");
+        assert!(
+            (world.screen())
+                .find(Target::key("new-session.yolo"))
+                .is_some(),
+            "{open} closed with {close} left the screen deaf to n:\n{}",
+            world.screen()
+        );
+    }
+}
+
+#[test]
+fn a_seed_opened_as_a_tile_from_homes_sessions_screen_takes_the_keys() {
+    let mut world = opened(
+        vec![session("busy", "working")],
+        vec![waiting("s-first", "Ship the release", "Land it", 120)],
+    );
+    let mut state = one_desktop(vec![session("busy", "working")]);
+    let profile = state.profiles.as_mut().expect("profiles").remove(0);
+    let mut desktop = state.desktops.as_mut().expect("desktops").remove(0);
+    let tile = |id: &str, kind: &str, params: String| json!({"type": "tile", "tile_id": id, "tile_kind": kind, "tile_params": params});
+    desktop.tree_json = row([
+        pane("p0"),
+        tile(
+            "tile-sessions",
+            "module",
+            json!({ "module": "sessions", "screen": "home" }).to_string(),
+        ),
+        tile("tile-seed", "seed", "s-first".into()),
+    ])
+    .to_string();
+    desktop.active_pane_id = "tile-seed".into();
+    desktop.revision += 1;
+    world.daemon.on("open_seed", move |r| {
+        vec![
+            attn_testkit::message(OpenSeedResultMessage {
+                request_id: r["request_id"].as_str().map(str::to_owned),
+                success: true,
+                seed_id: "s-first".into(),
+                desktop_id: Some(desktop.id.clone()),
+                tile_id: Some("tile-seed".into()),
+                ..OpenSeedResultMessage::new()
+            }),
+            attn_testkit::message(ProfileArrangementChangedMessage {
+                profile: profile.clone(),
+                desktops: vec![desktop.clone()],
+                ..ProfileArrangementChangedMessage::new()
+            }),
+        ]
+    });
+    press(&mut world, "down");
+    press(&mut world, "enter");
+    world.gesture(|app| app.click(Target::key("garden.open-tile")));
+    world.settle();
+    assert!(world.screen().find(Target::key("tile.tile-seed")).is_some());
+    press(&mut world, "n");
+    assert!(
+        (world.screen())
+            .find(Target::key("new-session.yolo"))
+            .is_none(),
+        "the screen took a key meant for the seed's tile:\n{}",
+        world.screen()
+    );
 }
