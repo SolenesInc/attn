@@ -597,6 +597,12 @@ func (d *Daemon) Start() error {
 	}
 	d.removeLegacyStateFile()
 	d.ensurePluginSupervisor()
+	if d.ptyBackend == nil {
+		if err := d.startPTYBackend(); err != nil {
+			return err
+		}
+	}
+	d.loadTerminals()
 	if err := d.startEventBus(); err != nil {
 		return fmt.Errorf("start event bus: %w", err)
 	}
@@ -606,12 +612,6 @@ func (d *Daemon) Start() error {
 			return fmt.Errorf("keep seed bodies from an older build: %w", err)
 		}
 	}
-	if d.ptyBackend == nil {
-		if err := d.startPTYBackend(); err != nil {
-			return err
-		}
-	}
-	d.loadTerminals()
 	if d.clientToken == "" {
 		token, err := config.EnsureClientToken(d.dataRoot)
 		if err != nil {
