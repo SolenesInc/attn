@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The advertised sidebar.agentList shortcut does nothing on the Sessions module sidebar and blocks the Agents palette (native/crates/attn-app/src/sidebar/mod.rs:109)",
+  "at": "2026-12-22T03:17:53.319Z",
+  "detail": "# Dead agents shortcut on the module sidebar\n\nCommit aecb91cdd6aba89c68981c87f8e204e3aaaf5e53 (seed s-ps8xkx), internal/modules/builtin/sessions/sessions.luau:1195-1208 and sidebar/mod.rs:109-116. Found by unit H of Review main pass 179 (seed s-r4dp11), confirmed by an independent verifier.\n\nTrigger: attention-queue flow with sidebar.screen = sessions/sessions; press mod+shift+a (advertised on queue.agents-toggle) or run All agents. The first dispatch arm matches (no !module::draws_sidebar check), toggles native agent_list_open that sessions.luau never reads and focuses an unprefixed field; the Agents palette fallback never runs.\n\nFix: route the action to the module sidebar's list, or guard the arm with !module::draws_sidebar(state) and drop the keycap if it no longer toggles inline; wire test.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/sidebar/mod.rs",
+    "line": 109
+  },
+  "culprit": "aecb91cdd6aba89c68981c87f8e204e3aaaf5e53"
+}
