@@ -18,7 +18,7 @@ server:
   name: attn
   description: attn's commands to track, report or hand off work, and to reach the user and other agents.
   intro: |
-    attn runs these commands as JS functions. If every command only reads or records work, call `attn_record`. If one acts, call `attn_do`. `ask`, `tell` and `skill` are separate tools. Call commands shown in `attn_record` or `attn_do` directly; otherwise read the reference with `skill({reference: "…"})` or rules with `skill({command: "…"})`. For `guide X`, call `guide({topic: "X"})`.
+    If every command only reads or records work, call `attn_record`. If one acts, call `attn_do`. `ask`, `tell` and `skill` are separate tools. Call commands shown in `attn_record` or `attn_do` directly; otherwise read the reference with `skill({reference: "…"})`. For `guide X`, call `guide({topic: "X"})`.
   leads: [ask, artifact, surface]
   record:
     title: Read and record with attn commands
