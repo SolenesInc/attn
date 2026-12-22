@@ -6,6 +6,7 @@ use attn_ui::colors::TerminalColors;
 use rune::{Mods, Tx};
 
 use super::{Term, Terminals};
+use crate::file_openers::Openers;
 
 /// The underline's opacity over the text's color.
 const UNDERLINE_ALPHA: u8 = 204;
@@ -30,6 +31,10 @@ pub(super) struct Hover {
 
 pub(crate) enum InApp {
     Markdown(String),
+    Tile {
+        opener: String,
+        path: String,
+    },
     Page(String),
     Artifact {
         id: String,
@@ -114,6 +119,7 @@ impl Terminals {
         at: (f32, f32),
         in_app: bool,
         in_editor: bool,
+        openers: &Openers,
         tx: &mut Tx,
     ) -> Result<Option<InApp>, String> {
         let Some(target) = self.clicked_at(id, at) else {
@@ -129,6 +135,12 @@ impl Terminals {
             (Open::Path(path) | Open::Markdown(path), Some(machine)) => Err(format!(
                 "{path} is on {machine}; opening files on another machine isn't supported yet"
             )),
+            (Open::Path(path) | Open::Markdown(path), None)
+                if openers.tile(&path).is_some() && Path::new(&path).is_file() =>
+            {
+                let opener = openers.tile(&path).unwrap_or_default().to_owned();
+                Ok(Some(InApp::Tile { opener, path }))
+            }
             (Open::Markdown(path), None) => Ok(Some(InApp::Markdown(path))),
             (Open::Path(path), None) if in_editor && crate::editor::edits_as_text(&path) => {
                 let folder = || Some(Path::new(&path).parent()?.to_str()?.to_owned());

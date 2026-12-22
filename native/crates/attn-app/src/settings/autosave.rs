@@ -36,6 +36,7 @@ const PROFILE_SCOPED: &[&str] = &[
     super::agents::TENDER_RESUME,
     super::phone_rules::ROLES,
     super::phone_rules::ASKS_ALWAYS,
+    crate::file_openers::CHOSEN,
 ];
 
 pub(super) fn is_profile_scoped(key: &str) -> bool {

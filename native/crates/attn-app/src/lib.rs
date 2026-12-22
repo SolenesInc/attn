@@ -26,6 +26,7 @@ pub mod desktop;
 mod diagnostic_report;
 mod dispatch;
 mod editor;
+mod file_openers;
 mod focus;
 mod folders;
 mod frame;
@@ -473,6 +474,7 @@ pub fn bind(
                 .sync_drafts_profile(&state.facts.profiles.selected);
             state.terminals.know_sessions(&state.facts);
             markdown::ids::follow(state);
+            file_openers::follow(state);
             markdown::keys::follow(state);
             chat::follow(state, tx);
             sidebar::bots::follow(state, tx);

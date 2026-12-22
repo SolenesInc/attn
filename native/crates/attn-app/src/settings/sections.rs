@@ -95,8 +95,8 @@ pub(crate) const GROUPS: &[Group] = &[
             item(
                 Section::Desktop,
                 "Files and locations",
-                "Where attn opens repositories and worktrees, when merged worktrees are reclaimed, where your Notebook lives, whether an agent's edit to a note applies or waits as a suggestion, and what it does with a file an agent sends you.",
-                "projects directory worktrees roots notebook folder knowledge base journal location editor executable sent files tiles open markdown worktree sweep reclaim merged keep pin agent edits suggestions suggest apply notes",
+                "Where attn opens repositories and worktrees, what opens each file type, when merged worktrees are reclaimed, where your Notebook lives, whether an agent's edit to a note applies or waits as a suggestion, and what it does with a file an agent sends you.",
+                "projects directory worktrees roots notebook folder knowledge base journal location editor executable file openers file types open with default module sent files tiles open markdown worktree sweep reclaim merged keep pin agent edits suggestions suggest apply notes",
             ),
             item(
                 Section::Hygiene,

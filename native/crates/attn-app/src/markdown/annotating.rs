@@ -60,6 +60,7 @@ pub(crate) struct Kept {
     pub(crate) copied: Option<usize>,
     pub(crate) width: Option<u32>,
     pub(crate) ids: crate::terminal::Known,
+    pub(crate) openers: crate::file_openers::Openers,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -87,6 +88,7 @@ pub struct Readings {
     pub(crate) finds: HashMap<String, super::find::Finding>,
     widths: HashMap<String, (u32, Shows)>,
     pub(crate) ids: crate::terminal::Known,
+    pub(crate) openers: crate::file_openers::Openers,
     pub(crate) revision: u64,
 }
 
@@ -133,6 +135,7 @@ impl Readings {
             copied: self.copied_in(view),
             width: self.width(view),
             ids: self.ids.clone(),
+            openers: self.openers.clone(),
         }
     }
 

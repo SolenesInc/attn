@@ -424,7 +424,7 @@ impl Sheet<'_> {
     ) -> El {
         let mut shown = Inline::tight();
         for (n, piece) in evidence.iter().enumerate() {
-            let Some(opens) = super::files::opens(piece, document) else {
+            let Some(opens) = super::files::opens(piece, document, &self.readings.openers) else {
                 continue;
             };
             let seed = here.id.clone();

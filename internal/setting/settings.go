@@ -181,6 +181,15 @@ var (
 		Since:   "2026-12-20",
 		Search:  "bots bot assistant permanent agent chat instructions",
 	})
+	TileCallsEnabled = feature("tile_calls_enabled", "Let agents, people and modules call the tiles on a desktop, and let tiles say which files they open: a file opens in the module screen that declares its type, or in the opener chosen in file_openers, from attn open, a link and a module: true or false. Module screens also need modules_enabled. Experimental and in progress; off by default.", Info{
+		Name:    "Tile calls and file openers",
+		Summary: "Let agents, people and modules call tiles, and let tiles open files by their type. In progress: a module's screen can open the file types it declares, and Settings → Files and locations picks the opener for each type. Needs Modules for module screens.",
+		Group:   Interface,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-22",
+		Search:  "tiles tile calls methods file openers file types open with csv modules",
+	})
 	ScriptedTilesEnabled = feature("scripted_tiles_enabled", "Let a view name a Luau script that draws its whole tile, written as :::script file=<name>.luau: true or false. Needs surfaces_enabled. Experimental; off by default.", Info{
 		Name:    "Scripted tiles",
 		Summary: "Let a view draw its whole tile from a Luau script in its folder. Needs Surfaces.",
@@ -294,6 +303,8 @@ var (
 	GardenTenderResume           = add(&Setting{Key: "garden.tender_resume", Class: Home, Kind: Checked, Scope: PerProfile, Description: "Whether the end of a seed's wait resumes the closed session tending it: on resumes it, off never resumes a session, and the wake waits in the seed's mailbox. attn starts a session for a crew member tending a seed either way. Empty means on, the default."})
 	PhonePushRoles               = add(&Setting{Key: "phone_push.roles", Class: Home, Kind: Checked, Scope: PerProfile, Description: "Which agents of this profile notify its paired phones: all, none, or a comma list of crew (the Chief and crew), orchestrator, builder, pathfinder, prototyper and other (any other agent). A session's own phone notification setting overrides it. Empty means all, the default."})
 	SidebarScreen                = add(&Setting{Key: "sidebar.screen", Class: Home, Kind: Checked, Scope: PerProfile, Description: "The module screen this profile's attention queue flow shows in place of attn's own sidebar, as <module>/<screen>, such as sessions/sessions, while modules_enabled is on; the desktop flow always shows attn's own. Empty shows attn's own sidebar."})
+	FileOpeners                  = add(&Setting{Key: "file_openers", Class: Home, Kind: Checked, Scope: PerProfile, Description: "What opens each file type in this profile while tile_calls_enabled is on, as JSON from the type to its opener, such as {\"csv\": \"tables/grid\"}: a module's screen as <module>/<screen>, notebook for an Editor tile, or system for the system's app, which takes only pdf, rst, text, txt and images. A type left out, or whose opener is gone, opens in its default. Empty leaves every type on its default."})
+	FileOpenersEffective         = add(&Setting{Key: "file_openers.effective", Class: Home, Kind: Computed, Scope: PerProfile, Description: "The file types that a module's screen opens in this profile, or that file_openers names, each with its opener, default and options as JSON. Empty while tile_calls_enabled is off."})
 	PhonePushAsksAlways          = add(&Setting{Key: "phone_push.asks_always", Class: Home, Kind: Checked, Scope: PerProfile, Description: "Whether asks notify this profile's paired phones even from agents phone_push.roles leaves out: on or off. A session's own phone notification setting still applies. Empty means on, the default."})
 	KeybindingsConfig            = add(&Setting{Key: "keybindings_config", Class: Home, Kind: Checked, Description: "Keyboard shortcut overrides as JSON. Empty restores default shortcuts."})
 	SessionsFilters              = add(&Setting{Key: "sessions.filters", Class: Home, Kind: Checked, Description: "Saved ledger filters as JSON. Empty restores default filters."})

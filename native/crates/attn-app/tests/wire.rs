@@ -85,6 +85,7 @@ mod wire {
     mod desktops;
     mod diagnostic_report;
     mod field_keys;
+    mod file_openers;
     mod garden;
     mod home;
     mod home_desktop;

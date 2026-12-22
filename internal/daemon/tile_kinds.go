@@ -1,31 +1,35 @@
 package daemon
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 
+	"github.com/victorarias/attn/internal/filetypes"
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/profiles"
 )
 
 type tileKindRules struct {
-	kind          layouttree.TileKind
-	params        func(d *Daemon, profileID, params string) (string, error)
-	keepsContent  func(d *Daemon, tile layouttree.TileLeaf, requested string) (string, error)
-	sameContent   func(d *Daemon, shown, wanted string) bool
-	inProfile     func(d *Daemon, profileID, params string) error
-	mayDropParams bool
-	hasTabs       bool
+	kind            layouttree.TileKind
+	params          func(d *Daemon, profileID, params string) (string, error)
+	keepsContent    func(d *Daemon, tile layouttree.TileLeaf, requested string) (string, error)
+	sameContent     func(d *Daemon, shown, wanted string) bool
+	inProfile       func(d *Daemon, profileID, params string) error
+	mayDropParams   bool
+	hasTabs         bool
+	opens           []string
+	opensWhenChosen bool
 }
 
 var tileKinds = []tileKindRules{
-	{kind: layouttree.TileKindMarkdown, params: (*Daemon).markdownTileParams, keepsContent: (*Daemon).keptMarkdownFile, sameContent: (*Daemon).sameMarkdownFile},
+	{kind: layouttree.TileKindMarkdown, params: (*Daemon).markdownTileParams, keepsContent: (*Daemon).keptMarkdownFile, sameContent: (*Daemon).sameMarkdownFile, opens: filetypes.Markdown},
 	{kind: layouttree.TileKindBrowser, params: (*Daemon).browserTileParams, mayDropParams: true, hasTabs: true},
 	{kind: layouttree.TileKindSeed, params: (*Daemon).seedTileParams, inProfile: (*Daemon).seedTileInProfile},
-	{kind: layouttree.TileKindNotebook, params: (*Daemon).notebookTileParams, mayDropParams: true},
+	{kind: layouttree.TileKindNotebook, params: (*Daemon).notebookTileParams, sameContent: (*Daemon).sameNotebookFile, mayDropParams: true, opens: slices.Concat(filetypes.Markdown, filetypes.Text), opensWhenChosen: true},
 	{kind: layouttree.TileKindMachines},
 	{kind: layouttree.TileKindArtifact, params: (*Daemon).artifactTileParams},
-	{kind: layouttree.TileKindModule, params: (*Daemon).newModuleTileParams, keepsContent: (*Daemon).keptModuleScreen},
+	{kind: layouttree.TileKindModule, params: (*Daemon).newModuleTileParams, keepsContent: (*Daemon).keptModuleScreen, sameContent: (*Daemon).sameModuleScreen},
 	{kind: layouttree.TileKindSurface, params: (*Daemon).surfaceTileParams},
 }
 
@@ -127,6 +131,22 @@ func (d *Daemon) seedTileInProfile(profileID, params string) error {
 
 func (d *Daemon) notebookTileParams(_, params string) (string, error) {
 	return params, nil
+}
+
+type notebookTile struct {
+	Root string `json:"root"`
+	Path string `json:"path"`
+}
+
+func (d *Daemon) sameNotebookFile(shown, wanted string) bool {
+	var shownTile, wantedTile notebookTile
+	return json.Unmarshal([]byte(shown), &shownTile) == nil && json.Unmarshal([]byte(wanted), &wantedTile) == nil && shownTile == wantedTile
+}
+
+func (d *Daemon) sameModuleScreen(shown, wanted string) bool {
+	shownParams, shownErr := d.moduleTileParams(shown)
+	wantedParams, wantedErr := d.moduleTileParams(wanted)
+	return shownErr == nil && wantedErr == nil && shownParams == wantedParams
 }
 
 func (d *Daemon) newModuleTileParams(_, params string) (string, error) {

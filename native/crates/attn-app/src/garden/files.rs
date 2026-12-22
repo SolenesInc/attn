@@ -12,6 +12,8 @@ use super::sheet::{Sheet, said};
 use super::spot::Spot;
 use super::view::quiet;
 use crate::State;
+use crate::file_openers::Openers;
+use crate::markdown::links::{open_in_tile, opens_here};
 use crate::requests::Refused;
 
 struct Presented {
@@ -152,7 +154,7 @@ impl Sheet<'_> {
         let shown = self.garden.shown(&spot);
         let mut actions = Inline::tight();
         let target = file.relative_target.clone();
-        if crate::markdown::links::is_safe_local(&file.filename) {
+        if opens_here(&file.filename, &self.readings.openers) {
             let (opened, target) = (spot.clone(), target.clone());
             actions = actions.child(
                 quiet("Open")
@@ -237,7 +239,7 @@ impl Sheet<'_> {
             )
             .help(path.clone())
             .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                crate::opener::open_markdown(state, path.clone(), None, None, tx)
+                crate::file_openers::open(state, path.clone(), None, None, tx)
             })
         } else {
             words(shown_as.primary.clone(), Type::Body, t.text_primary)
@@ -349,6 +351,7 @@ pub(super) enum Opens {
 pub(super) fn opens(
     evidence: &SeedCheckEvidence,
     document: Option<&SeedDocument>,
+    openers: &Openers,
 ) -> Option<Opens> {
     if let Some(url) = &evidence.url {
         return Some(Opens::Page(url.clone()));
@@ -356,7 +359,7 @@ pub(super) fn opens(
     let named = evidence.file.as_deref()?;
     let document = document?;
     if let Some(kept) = document.files.iter().find(|a| a.filename == named) {
-        let how = if crate::markdown::links::is_safe_local(&kept.filename) {
+        let how = if opens_here(&kept.filename, openers) {
             Show::Open
         } else {
             Show::Reveal
@@ -416,7 +419,7 @@ pub(super) fn open_evidence(state: &mut State, seed: &str, opens: &Opens, tx: &m
                     .notify(format!("Could not open {url}: {why}"), tx);
             }
         }
-        Opens::Markdown(path) => crate::opener::open_markdown(state, path.clone(), None, None, tx),
+        Opens::Markdown(path) => crate::file_openers::open(state, path.clone(), None, None, tx),
     }
 }
 
@@ -437,6 +440,9 @@ fn target_of(
 }
 
 fn show(state: &mut State, path: &str, host: Option<&str>, how: Show, tx: &mut Tx) {
+    if matches!(how, Show::Open) && host.is_none() && open_in_tile(state, path, None, tx) {
+        return;
+    }
     if let Some(refusal) = crate::machine::Machines::of(&state.facts).refuse_open(path, host) {
         return state.window.notify(refusal, tx);
     }

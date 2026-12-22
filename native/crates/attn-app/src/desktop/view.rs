@@ -1247,7 +1247,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                                     (session.as_deref(), cx.keys.send_marks.as_deref()),
                                     (content, view),
                                     machines,
-                                    (cx.view_tiles, cx.pictures),
+                                    (cx.view_tiles, cx.pictures, &cx.marks.1.openers),
                                     (
                                         cx.now_ms,
                                         cx.following,
@@ -2395,6 +2395,7 @@ fn terminal_slot(
                                 (d.x, d.y),
                                 in_app,
                                 in_editor,
+                                &state.readings.openers,
                                 tx,
                             );
                             match opened {
@@ -2412,6 +2413,20 @@ fn terminal_slot(
                                 }
                                 Ok(Some(InApp::Artifact { id, state: at })) => {
                                     crate::artifact::open(state, id, at, false, tx)
+                                }
+                                Ok(Some(InApp::Tile { opener, path })) => {
+                                    let beside =
+                                        (!tile.desktop.is_empty()).then(|| attn_client::TileKey {
+                                            desktop: tile.desktop.clone(),
+                                            tile: tile.pane.clone(),
+                                        });
+                                    crate::file_openers::show(
+                                        state,
+                                        &opener,
+                                        &path,
+                                        beside.as_ref(),
+                                        tx,
+                                    )
                                 }
                                 Ok(Some(InApp::Page(url))) => crate::browser::open_beside(
                                     state,

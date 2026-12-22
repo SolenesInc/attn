@@ -322,6 +322,8 @@ func (d *Daemon) withProfileSettings(base map[string]interface{}, profileID stri
 	settings[setting.PullRequestOwnComments.Key] = string(d.pullRequestOwnComments(profileID))
 	settings[setting.GardenTenderResume.Key] = map[bool]string{true: "on", false: "off"}[d.tenderResumeOn(profileID)]
 	settings[setting.SidebarScreen.Key] = d.store.ProfileSetting(profileID, setting.SidebarScreen.Key)
+	settings[setting.FileOpeners.Key] = d.store.ProfileSetting(profileID, setting.FileOpeners.Key)
+	settings[setting.FileOpenersEffective.Key] = d.fileOpenersSetting(profileID)
 	rules := d.phonePushRules(profileID)
 	settings[setting.PhonePushRoles.Key] = rules.rolesValue()
 	settings[setting.PhonePushAsksAlways.Key] = map[bool]string{true: "on", false: "off"}[rules.asksAlways]

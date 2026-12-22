@@ -114,6 +114,11 @@ pub const GIT_REPOSITORY_ENV: &[&str] = &["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMO
 pub const VIEW_STORE_COMMANDS: &[&str] = &["add", "set", "toggle", "remove"];
 pub const ASK_SHELLS: &[&str] = &["sh", "bash", "zsh", "fish", "shell"];
 pub const OPENAI_BILLING_MODELS: &[&str] = &["gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-luna", "gpt-6-sol", "gpt-6-astra", "gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol", "gpt-5.5", "gpt-5.4-mini", "gpt-5.3-codex", "gpt-5-codex"];
+pub const MARKDOWN_FILE_TYPES: &[&str] = &["attndoc", "markdown", "md"];
+pub const TEXT_FILE_TYPES: &[&str] = &["bash", "c", "cc", "cfg", "cjs", "conf", "cpp", "cs", "css", "csv", "cxx", "env", "fish", "go", "h", "hpp", "htm", "html", "ini", "java", "js", "json", "jsonc", "jsonl", "jsx", "kt", "kts", "less", "log", "mjs", "php", "ps1", "py", "rb", "rs", "sass", "scala", "scss", "sh", "sql", "swift", "text", "toml", "ts", "tsv", "tsx", "txt", "xml", "yaml", "yml", "zsh"];
+pub const TEXT_FILE_NAMES: &[&str] = &["brewfile", "dockerfile", "license", "makefile", "readme"];
+pub const DOCUMENT_FILE_TYPES: &[&str] = &["pdf", "rst", "text", "txt"];
+pub const IMAGE_FILE_TYPES: &[&str] = &["bmp", "gif", "jpeg", "jpg", "png", "tif", "tiff", "webp"];
 pub const SERVER_CALLER_ENVS: &[(&str, &str)] = &[("ATTN_CODEX_SHARED_PROFILE", "CODEX_THREAD_ID"), ("ATTN_OPENCODE_PROFILE", "OPENCODE_SESSION_ID")];
 
 pub struct GardenLifecycleMove {
@@ -169,6 +174,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "modules_enabled", machine: false, default_on: false },
     Setting { key: "surfaces_enabled", machine: false, default_on: false },
     Setting { key: "bots_enabled", machine: false, default_on: false },
+    Setting { key: "tile_calls_enabled", machine: false, default_on: false },
     Setting { key: "scripted_tiles_enabled", machine: false, default_on: false },
     Setting { key: "artifacts_enabled", machine: false, default_on: true },
     Setting { key: "desktop_audio_enabled", machine: false, default_on: false },
@@ -240,6 +246,8 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "garden.tender_resume", machine: false, default_on: false },
     Setting { key: "phone_push.roles", machine: false, default_on: false },
     Setting { key: "sidebar.screen", machine: false, default_on: false },
+    Setting { key: "file_openers", machine: false, default_on: false },
+    Setting { key: "file_openers.effective", machine: false, default_on: false },
     Setting { key: "phone_push.asks_always", machine: false, default_on: false },
     Setting { key: "keybindings_config", machine: false, default_on: false },
     Setting { key: "sessions.filters", machine: false, default_on: false },
@@ -291,6 +299,7 @@ pub const FEATURES: &[Feature] = &[
     Feature { key: "modules_enabled", name: "Modules", summary: "Make and change modules, folders in your profile that add screens, data, commands and programs to attn, with attn module. In progress: attn checks, applies, undoes and sends a module's source to the app, and the desktop app draws a module's sidebar and tile screens, such as the built-in Sessions.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "modules module.toml screens sessions sidebar apply undo restore luau" },
     Feature { key: "surfaces_enabled", name: "Surfaces", summary: "Make Home a desktop of tiles, and let agents and scripts show surfaces, such as forms, tables, steps and boards, drawn from attn's own parts in a tile. Also draws view files opened with attn open. With Modules on, modules draw Home's attn and Pull requests tiles, and surfaces too, as the Kanban module draws its board. In progress: the desktop app draws surfaces; the phone does not yet.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "surfaces views tiles home dashboard sessions pull requests asp kanban board program screen cards drag drop" },
     Feature { key: "bots_enabled", name: "Bots", summary: "Make bots, permanent agents you message at any time, each with one chat, its instructions and a folder in the Notebook, from the sidebar or with attn bot. In progress: the desktop app shows bots in the sidebar with their chat and page. Needs Chat agents and Modules.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "bots bot assistant permanent agent chat instructions" },
+    Feature { key: "tile_calls_enabled", name: "Tile calls and file openers", summary: "Let agents, people and modules call tiles, and let tiles open files by their type. In progress: a module's screen can open the file types it declares, and Settings → Files and locations picks the opener for each type. Needs Modules for module screens.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "tiles tile calls methods file openers file types open with csv modules" },
     Feature { key: "scripted_tiles_enabled", name: "Scripted tiles", summary: "Let a view draw its whole tile from a Luau script in its folder. Needs Surfaces.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "views tiles script luau games boards draw" },
     Feature { key: "artifacts_enabled", name: "Artifacts", summary: "Let agents publish web pages that asks link to, kept at the home with every version, and opened on any machine and on the phone.", note: "", group: "Interface", timing: "", stage: "on by default", applies: "Now", search: "artifacts pages html publish web prototype mockup" },
     Feature { key: "desktop_audio_enabled", name: "Desktop audio", summary: "Play focus-gated sound cues for approvals, errors, asks, owed turns and finished delegations. Configure channels, pack and volume in Settings → Attention queue.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "sound sounds audio chime cue alert focus blurred volume pack subtle crisp system" },

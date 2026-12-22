@@ -114,8 +114,9 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
             .build(t),
         );
     }
-    vec![
-        locations.build(t),
+    let mut page = vec![locations.build(t)];
+    page.extend(super::openers::section(state, t));
+    page.extend([
         Section::new("settings.block.worktree-sweep", "Worktree sweep")
             .description(format!("Reclaims worktrees whose work has landed. A worktree is only removed when it has been idle for {} days (Idle days before cleanup, in Experimental), has no uncommitted or stashed changes, has nothing unpushed beyond what merged, holds no live session or open seed, and its branch is on the repository's integration branch — as a merged pull request, as an ancestor, or with an identical tree. Everything it keeps says why, and every removal lands in the sweep log and as a note on the seeds that worked there. On by default.", idle_days(state)))
             .push(
@@ -173,7 +174,8 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                 ),
             ))
             .build(t),
-    ]
+    ]);
+    page
 }
 
 pub(super) fn pills(state: &State, t: &Tokens) -> Vec<El> {

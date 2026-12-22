@@ -34,6 +34,7 @@ enum Target {
     PullRequest,
     Desktop,
     Link,
+    File,
     WhatsNew,
 }
 
@@ -73,6 +74,7 @@ const COMMANDS: &[CommandSpec] = &[
     cmd("pr.muteRepo", Target::PullRequest),
     cmd("desktop.goTo", Target::Desktop),
     cmd("link.open", Target::Link),
+    cmd("file.open", Target::File),
     cmd("whatsNew.dismiss", Target::WhatsNew),
     cmd("agent.open", Target::Agent),
     cmd("chat.model", Target::Agent),
@@ -97,6 +99,7 @@ const COMMANDS: &[CommandSpec] = &[
 ];
 
 const LINK_OPEN: &str = "link.open";
+const FILE_OPEN: &str = "file.open";
 const CANCELLED: &str = "Cancelled";
 
 struct Prompt {
@@ -200,6 +203,10 @@ fn execute(
             }
         }
         Target::Link => match open_link(state, &args, tx) {
+            Ok(()) => outcome.ok(),
+            Err(why) => outcome.refused(why),
+        },
+        Target::File => match open_file(state, tile, &args, tx) {
             Ok(()) => outcome.ok(),
             Err(why) => outcome.refused(why),
         },
@@ -415,6 +422,23 @@ fn open_link(state: &mut State, args: &Args, tx: &mut Tx) -> Result<(), String> 
         Some(other) => return Err(format!("where is tile or system, not {other}")),
     };
     crate::markdown::links::hand_over(state, &url, in_tile, tx)
+}
+
+/// Opens the file `args.path` as a link in a document opens it, beside the screen's own tile.
+fn open_file(state: &mut State, tile: &TileKey, args: &Args, tx: &mut Tx) -> Result<(), String> {
+    if !crate::setting::on(&state.facts.settings, crate::file_openers::ENABLED) {
+        return Err(format!(
+            "attn.run(\"{FILE_OPEN}\") needs the setting {} on",
+            crate::file_openers::ENABLED
+        ));
+    }
+    let Some(path) = args.text("path").filter(|path| path.starts_with('/')) else {
+        return Err(format!(
+            "attn.run(\"{FILE_OPEN}\") needs path, a file's absolute path"
+        ));
+    };
+    let on_a_desktop = tile.desktop != super::SIDEBAR && tile.desktop != super::TITLE_BAR;
+    crate::markdown::links::open_path(state, &path, on_a_desktop.then_some(tile), tx)
 }
 
 enum Ran {

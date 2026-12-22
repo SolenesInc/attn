@@ -21,6 +21,7 @@ mod bus;
 mod chat;
 mod delegation;
 mod desktop;
+mod file_openers;
 pub(crate) mod harness_catalogs;
 mod hygiene;
 mod machines;

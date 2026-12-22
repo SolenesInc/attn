@@ -9,11 +9,13 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/filetypes"
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
@@ -318,6 +320,15 @@ func (d *Daemon) runOpen(ctx context.Context, c command.Caller, a command.OpenAr
 	if err != nil {
 		return nil, err
 	}
+	if _, remote := OriginOf(ctx); !remote && d.on(setting.TileCallsEnabled) {
+		opened, err := d.openInChosenTile(path, c.Session, c.Profile)
+		if err != nil {
+			return nil, fmt.Errorf("open: %w", err)
+		}
+		if opened {
+			return protocol.OpenResult{Opened: filepath.Clean(path)}, nil
+		}
+	}
 	return found.explain(d.openMarkdownFor(ctx, c, path))
 }
 
@@ -374,15 +385,13 @@ func (d *Daemon) handleOpenSentFiles(conn net.Conn, msg *protocol.OpenSentFilesM
 	var paths []string
 	for _, path := range msg.Paths {
 		path = strings.TrimSpace(path)
-		switch strings.ToLower(filepath.Ext(path)) {
-		case ".md", ".markdown", ".attndoc":
-			if filepath.IsAbs(path) {
-				paths = append(paths, filepath.Clean(path))
-			} else {
-				d.logf("open_sent_files: path must be absolute: %s", path)
-			}
-		default:
+		switch {
+		case !slices.Contains(filetypes.Markdown, filetypes.Of(path)):
 			d.logf("open_sent_files: dropped %s (no tile can show it)", path)
+		case filepath.IsAbs(path):
+			paths = append(paths, filepath.Clean(path))
+		default:
+			d.logf("open_sent_files: path must be absolute: %s", path)
 		}
 	}
 	if len(paths) > 0 {

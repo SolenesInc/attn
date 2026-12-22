@@ -1,10 +1,12 @@
 use std::path::Path;
 
+use attn_protocol::go_values::{DOCUMENT_FILE_TYPES, IMAGE_FILE_TYPES, MARKDOWN_FILE_TYPES};
 use attn_protocol::{OpenMarkdownMessage, SeedFileTargetMessage, SeedFileTargetResultMessage};
 use percent_encoding::percent_decode_str;
 use rune::{PointerPress, PopupItem, PopupMenu, Tx};
 
 use crate::State;
+use crate::file_openers::Openers;
 use crate::requests::Answer;
 use crate::terminal::Subject;
 
@@ -16,9 +18,6 @@ pub(crate) enum Target {
     Artifact { id: String, state: Option<String> },
     Surface { id: String },
 }
-
-const SAFE_DOCUMENTS: [&str; 7] = ["attndoc", "md", "markdown", "pdf", "rst", "text", "txt"];
-const SAFE_IMAGES: [&str; 8] = ["bmp", "gif", "jpeg", "jpg", "png", "tif", "tiff", "webp"];
 
 pub(crate) fn resolve(document: &str, href: &str) -> Option<Target> {
     resolve_with_root(document, None, href)
@@ -63,16 +62,23 @@ pub(crate) fn resolve_with_root(
 }
 
 pub(crate) fn is_safe_local(path: &str) -> bool {
-    extension(path)
-        .is_some_and(|e| SAFE_DOCUMENTS.contains(&e.as_str()) || SAFE_IMAGES.contains(&e.as_str()))
+    is_markdown(path) || is_image(path) || is_one_of(path, DOCUMENT_FILE_TYPES)
 }
 
 pub(crate) fn is_image(path: &str) -> bool {
-    extension(path).is_some_and(|e| SAFE_IMAGES.contains(&e.as_str()))
+    is_one_of(path, IMAGE_FILE_TYPES)
 }
 
 pub(crate) fn is_markdown(path: &str) -> bool {
-    extension(path).is_some_and(|e| e == "md" || e == "markdown" || e == "attndoc")
+    is_one_of(path, MARKDOWN_FILE_TYPES)
+}
+
+fn is_one_of(path: &str, types: &[&str]) -> bool {
+    extension(path).is_some_and(|e| types.contains(&e.as_str()))
+}
+
+pub(crate) fn opens_here(path: &str, openers: &Openers) -> bool {
+    is_safe_local(path) || openers.tile(path).is_some()
 }
 
 pub(crate) struct Verdict {
@@ -80,7 +86,7 @@ pub(crate) struct Verdict {
     pub(crate) follows: bool,
 }
 
-pub(crate) fn verdict(target: Option<&Target>, away: Option<&str>) -> Verdict {
+fn verdict(target: Option<&Target>, away: Option<&str>, openers: &Openers) -> Verdict {
     let follows = |help: Option<String>| Verdict {
         help,
         follows: true,
@@ -100,7 +106,9 @@ pub(crate) fn verdict(target: Option<&Target>, away: Option<&str>) -> Verdict {
             ),
             _,
         ) => follows(None),
-        (Some(Target::Local(path)), None) if is_safe_local(path) => follows(Some(path.clone())),
+        (Some(Target::Local(path)), None) if opens_here(path, openers) => {
+            follows(Some(path.clone()))
+        }
         (Some(Target::Local(path)), None) => shown(Some(format!("Blocked local target: {path}"))),
         (Some(Target::Local(path)), Some(name)) if is_markdown(path) => {
             follows(Some(format!("{path} on {name}")))
@@ -121,6 +129,7 @@ pub(crate) struct Document {
     pub(crate) seed: Option<String>,
     pub(crate) part: Option<usize>,
     pub(crate) ids: crate::terminal::Known,
+    pub(crate) openers: Openers,
     pub(crate) placed: Vec<Placed>,
     pub(crate) notebook_root: Option<String>,
     pub(crate) tile: Option<attn_client::TileKey>,
@@ -167,7 +176,7 @@ impl Document {
         }
         if let Some(file) = self.seed_file(href) {
             let name = decoded(&file);
-            return if is_safe_local(&name) {
+            return if opens_here(&name, &self.openers) {
                 Verdict {
                     help: Some(name),
                     follows: true,
@@ -183,11 +192,13 @@ impl Document {
             return verdict(
                 Some(&Target::Local(placed.path.clone())),
                 placed.away.as_ref().map(|o| o.name.as_str()),
+                &self.openers,
             );
         }
         verdict(
             resolve_with_root(&self.path, self.notebook_root.as_deref(), href).as_ref(),
             self.away.as_ref().map(|o| o.name.as_str()),
+            &self.openers,
         )
     }
 
@@ -326,6 +337,7 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
     }
     if let (Some(seed_id), Some(relative_target)) = (&document.seed, document.seed_file(href)) {
         let at = crate::machine::Machines::of(&state.facts).app_host();
+        let beside = document.tile.clone();
         let request = SeedFile {
             seed_id: seed_id.clone(),
             relative_target,
@@ -335,6 +347,9 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
         return request.ask(
             state,
             move |state, path, tx| {
+                if at.is_none() && open_in_tile(state, &path, beside.as_ref(), tx) {
+                    return Ok(());
+                }
                 let machines = crate::machine::Machines::of(&state.facts);
                 match machines.refuse_open(&path, at.as_deref()) {
                     None => tx
@@ -352,6 +367,9 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
     }
     if let Some(placed) = document.placed(href) {
         let placed = placed.clone();
+        if placed.away.is_none() && open_in_tile(state, &placed.path, document.tile.as_ref(), tx) {
+            return;
+        }
         if placed.view && crate::asks::is_open(state) {
             let reference = crate::asks::panel::Reference::View {
                 host: placed.host,
@@ -378,6 +396,11 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
         return;
     }
     let target = resolve_with_root(&document.path, document.notebook_root.as_deref(), href);
+    if let (Some(Target::Local(path)), None) = (&target, &document.away)
+        && open_in_tile(state, path, document.tile.as_ref(), tx)
+    {
+        return;
+    }
     match (target, document.away.as_ref()) {
         (Some(Target::Fragment(fragment)), _) => {
             let id = decoded(&fragment);
@@ -589,6 +612,56 @@ pub(crate) fn open_file(
         },
         tx,
     );
+}
+
+/// Opens the file a link names in the tile that opens its type, and says whether one does.
+pub(crate) fn open_in_tile(
+    state: &mut State,
+    path: &str,
+    beside: Option<&attn_client::TileKey>,
+    tx: &mut Tx,
+) -> bool {
+    let Some(opener) = state.readings.openers.tile(path).map(str::to_owned) else {
+        return false;
+    };
+    match safe_file(path) {
+        Ok(_) => crate::file_openers::show(state, &opener, path, beside, tx),
+        Err(why) => state
+            .window
+            .notify(format!("Could not open {path}: {why}"), tx),
+    }
+    true
+}
+
+/// Opens `path` for a module as a link in a document opens it.
+pub(crate) fn open_path(
+    state: &mut State,
+    path: &str,
+    beside: Option<&attn_client::TileKey>,
+    tx: &mut Tx,
+) -> Result<(), String> {
+    let path = normalized(path);
+    let away = Away::of(&crate::machine::Machines::of(&state.facts), None);
+    let verdict = verdict(
+        Some(&Target::Local(path.clone())),
+        away.as_ref().map(|a| a.name.as_str()),
+        &state.readings.openers,
+    );
+    if !verdict.follows {
+        return Err(verdict.help.unwrap_or_default());
+    }
+    if away.is_none() {
+        safe_file(&path).map_err(|why| format!("Could not open {path}: {why}"))?;
+        if open_in_tile(state, &path, beside, tx) {
+            return Ok(());
+        }
+    }
+    if is_markdown(&path) {
+        crate::opener::open_markdown(state, path, None, None, tx);
+    } else {
+        open_file(state, path, away.as_ref(), None, tx);
+    }
+    Ok(())
 }
 
 fn safe_file(path: &str) -> Result<std::path::PathBuf, String> {

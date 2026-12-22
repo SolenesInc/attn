@@ -1229,7 +1229,7 @@ pub(crate) fn view(
                             (None, None),
                             (content, view),
                             crate::machine::Machines::of(&state.facts),
-                            (&state.views, &state.pictures),
+                            (&state.views, &state.pictures, &state.readings.openers),
                             (
                                 state.window.now_ms,
                                 state.window.follow_next_turn,
@@ -1479,6 +1479,7 @@ fn markdown(
         seed: None,
         part: None,
         ids: kept.ids.clone(),
+        openers: kept.openers.clone(),
         placed: Vec::new(),
         notebook_root: None,
         tile: None,

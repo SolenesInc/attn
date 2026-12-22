@@ -26,6 +26,7 @@ pub(crate) mod harnesses;
 mod hygiene;
 pub(crate) mod machines;
 mod models;
+mod openers;
 mod phone_rules;
 pub(crate) mod phones;
 mod plugins;

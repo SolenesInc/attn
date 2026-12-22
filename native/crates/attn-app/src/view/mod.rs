@@ -477,7 +477,11 @@ pub(crate) fn body(
     (session, send_key): (Option<&str>, Option<&str>),
     (content, view): (&attn_client::TileContent, &ViewDocument),
     machines: crate::machine::Machines,
-    (tiles, pictures): (&Tiles, &crate::markdown::Pictures),
+    (tiles, pictures, openers): (
+        &Tiles,
+        &crate::markdown::Pictures,
+        &crate::file_openers::Openers,
+    ),
     (now_ms, following, reduced_motion, typing): (i64, bool, bool, bool),
     t: &Tokens,
 ) -> El {
@@ -493,6 +497,7 @@ pub(crate) fn body(
         seed: None,
         part: None,
         ids: Default::default(),
+        openers: openers.clone(),
         placed: Vec::new(),
         notebook_root: None,
         tile: Some(attn_client::TileKey {
@@ -520,7 +525,7 @@ pub(crate) fn body(
         ),
         away,
         state.clone(),
-        pictures.revision,
+        (pictures.revision, openers.clone()),
         (ticks, following),
         *t,
     );

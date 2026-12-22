@@ -254,6 +254,9 @@ declare attn: {
 	--                                              browser tile, system for the system browser; without
 	--                                              where, as a document's link opens for the keys held; the
 	--                                              system browser where attn shows no web pages
+	--   file.open                { path }         opens the file at an absolute path as a document's link
+	--                                              does, in the tile that opens its type; refuses a symbolic
+	--                                              link and a type nothing opens; needs tile_calls_enabled
 	--   module.showScreen        { screen, module?, subject? }  shows the screen in a tile opened for
 	--                                              subject; module: the screen's own when absent
 	-- On the crew member that member names, a key of crew:

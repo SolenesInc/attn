@@ -222,6 +222,28 @@ pub(crate) fn open_tile(state: &mut State, tx: &mut Tx) {
     open_tile_at(state, Params { root, path: None }, tx);
 }
 
+pub(crate) fn open_file_tile(state: &mut State, path: &str, tx: &mut Tx) {
+    let (root, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let params = Params {
+        root: Some(if root.is_empty() { "/" } else { root }.to_owned()),
+        path: Some(name.to_owned()),
+    };
+    let shown = state.facts.current_desktop().and_then(|desktop| {
+        let leaf = desktop.leaves().into_iter().find(|leaf| {
+            leaf.tile()
+                .is_some_and(|(kind, p)| kind == "notebook" && Params::parse(p) == params)
+        })?;
+        Some((desktop.id.clone(), leaf.id.clone()))
+    });
+    match shown {
+        Some((desktop, tile)) => {
+            crate::shell::show_desktop(state, tx);
+            crate::desktop::show_leaf(state, &desktop, &tile, tx);
+        }
+        None => open_tile_at(state, params, tx),
+    }
+}
+
 pub(crate) fn open_tile_at(state: &mut State, params: Params, tx: &mut Tx) {
     let Some(desktop) = state.facts.current_desktop().map(|d| d.id.clone()) else {
         return;
@@ -1776,14 +1798,19 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
                 None => crate::artifact::open(state, artifact, at, true, tx),
             },
             Some(crate::markdown::links::Target::Surface { id: surface }) => {
-                let anchor = tile_desktop(state, &id)
-                    .map(|(desktop, tile)| attn_client::TileKey { desktop, tile });
+                let anchor = tile_key(state, &id);
                 crate::surface::open_beside(state, anchor.as_ref(), surface, tx);
             }
             Some(crate::markdown::links::Target::Local(abs)) => {
                 let session = agent::of(state, &id).map(|s| s.id.clone());
                 let machines = crate::machine::Machines::of(&state.facts);
                 let away = crate::markdown::links::Away::of(&machines, host.as_deref());
+                let beside = tile_key(state, &id);
+                if away.is_none()
+                    && crate::markdown::links::open_in_tile(state, &abs, beside.as_ref(), tx)
+                {
+                    return;
+                }
                 if crate::markdown::links::is_markdown(&abs) {
                     if away.is_some() {
                         crate::markdown::links::open_file(state, abs, away.as_ref(), session, tx);
@@ -1806,7 +1833,22 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
         }
         return;
     }
-    match links::resolve(href, links::note_dir(&path)) {
+    let link = links::resolve(href, links::note_dir(&path));
+    let linked = match &link {
+        links::NoteLink::Note { path: target, .. } if *target != path => {
+            root.map(|root| model::join_posix(&root, target))
+        }
+        links::NoteLink::External(url) => crate::markdown::links::file_url(url),
+        _ => None,
+    };
+    let beside = tile_key(state, &id);
+    if host.is_none()
+        && let Some(linked) = linked
+        && crate::markdown::links::open_in_tile(state, &linked, beside.as_ref(), tx)
+    {
+        return;
+    }
+    match link {
         links::NoteLink::Note { path: target, .. } if target != path => {
             io::open(state, &id, target, tx);
         }
@@ -1835,6 +1877,11 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
         }
         links::NoteLink::External(_) => {}
     }
+}
+
+fn tile_key(state: &State, id: &SurfaceId) -> Option<attn_client::TileKey> {
+    let (desktop, tile) = tile_desktop(state, id)?;
+    Some(attn_client::TileKey { desktop, tile })
 }
 
 fn tile_desktop(state: &State, id: &SurfaceId) -> Option<(String, String)> {
@@ -1897,6 +1944,7 @@ pub(crate) fn document_of_editor(
         seed: None,
         part: None,
         ids: state.readings.ids.clone(),
+        openers: state.readings.openers.clone(),
         placed: Vec::new(),
         notebook_root: on_notebook.then_some(root),
         tile: None,

@@ -10,6 +10,7 @@ import (
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/docstore"
+	"github.com/victorarias/attn/internal/filetypes"
 	"github.com/victorarias/attn/internal/garden"
 	attngit "github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/harness"
@@ -161,6 +162,11 @@ func writeConstants(out *strings.Builder) {
 		{"VIEW_STORE_COMMANDS", storeCommands},
 		{"ASK_SHELLS", ask.CodeBlockShells},
 		{"OPENAI_BILLING_MODELS", sessioncost.OpenAIBillingModels},
+		{"MARKDOWN_FILE_TYPES", filetypes.Markdown},
+		{"TEXT_FILE_TYPES", filetypes.Text},
+		{"TEXT_FILE_NAMES", filetypes.TextNames},
+		{"DOCUMENT_FILE_TYPES", filetypes.Documents},
+		{"IMAGE_FILE_TYPES", filetypes.Images()},
 	} {
 		items := make([]string, len(c.value))
 		for i, item := range c.value {

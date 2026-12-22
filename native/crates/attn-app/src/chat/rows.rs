@@ -118,6 +118,7 @@ pub(super) fn build(
     } else {
         None
     };
+    let openers = is_assistant.then(|| state.readings.openers.clone());
     let sent = match item.row.kind() {
         Some(RowKind::User) => super::pictures::of(item.row.value()),
         _ => Vec::new(),
@@ -135,7 +136,7 @@ pub(super) fn build(
         (card_selected, pick, can_go_yolo),
         made.clone(),
         (width_key, copied),
-        ids.clone(),
+        (ids.clone(), openers.clone()),
         *t,
     );
     let draw = || {
@@ -158,6 +159,7 @@ pub(super) fn build(
                 doc_host: doc.doc_host.as_deref(),
                 notebook_root: doc.notebook_root.as_deref(),
                 ids: ids.as_ref(),
+                openers: openers.as_ref(),
                 row: &item.row,
                 folded_in: within.is_some(),
                 open,
@@ -277,6 +279,7 @@ struct RowCtx<'a> {
     doc_host: Option<&'a str>,
     notebook_root: Option<&'a str>,
     ids: Option<&'a crate::terminal::Known>,
+    openers: Option<&'a crate::file_openers::Openers>,
     row: &'a Row,
     folded_in: bool,
     open: bool,
@@ -523,6 +526,7 @@ fn assistant_markdown(ctx: &RowCtx<'_>, source: &str, streaming: bool, t: &Token
         seed: None,
         part: None,
         ids: ctx.ids.cloned().unwrap_or_default(),
+        openers: ctx.openers.cloned().unwrap_or_default(),
         placed: Vec::new(),
         notebook_root: ctx.notebook_root.map(str::to_owned),
         tile: None,

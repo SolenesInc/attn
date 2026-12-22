@@ -15,7 +15,7 @@ Terminals keep running when the app or daemon restarts.
 - `find`: search the screen and scrollback with optional match case.
 - `blocks`: group each command and its output into a block (with shell integration) to copy, filter, or scroll to.
 - `context-menu`: right-click on macOS to copy text, commands, or output, paste, filter a block, find, or jump to a block's ends.
-- `links`: ⌘-click URLs, markdown files, artifacts, or paths (and ⇧⌘-click web URLs into the browser tile, or open text files in an in-terminal editor when `editor_in_terminal_enabled` is on).
+- `links`: ⌘-click URLs, markdown files, artifacts, or paths (a path in the tile that opens its file type while `tile_calls_enabled` is on, `file-openers` in [markdown.md](markdown.md); and ⇧⌘-click web URLs into the browser tile, or open text files in an in-terminal editor when `editor_in_terminal_enabled` is on).
 - `session-ids`: mark known agent ids (with role icons on live short ids) so hovering shows the agent card and ⌘-click focuses a live agent or opens a closed agent's card.
 - `id-labels`: hold ⌘L (Ctrl+Shift+L on Linux) to overlay keyboard jump letters on known ids in visible terminals and markdown, plus links and Run actions in Asks.
 - `images`: draw kitty graphics images placed at cells or via Unicode placeholders.

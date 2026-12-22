@@ -21,6 +21,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/crashpoint"
+	"github.com/victorarias/attn/internal/filetypes"
 	"github.com/victorarias/attn/internal/garden"
 	seedEvents "github.com/victorarias/attn/internal/garden/events"
 	attngit "github.com/victorarias/attn/internal/git"
@@ -74,23 +75,6 @@ type stagedSeedFile struct {
 	modTimeNS int64
 	device    uint64
 	inode     uint64
-}
-
-var seedFileImageTypes = map[string]string{
-	".bmp":  "image/bmp",
-	".gif":  "image/gif",
-	".jpeg": "image/jpeg",
-	".jpg":  "image/jpeg",
-	".png":  "image/png",
-	".tif":  "image/tiff",
-	".tiff": "image/tiff",
-	".webp": "image/webp",
-}
-
-var seedFileLinkExtensions = map[string]struct{}{
-	".attndoc": {}, ".bmp": {}, ".gif": {}, ".jpeg": {}, ".jpg": {}, ".markdown": {},
-	".md": {}, ".pdf": {}, ".png": {}, ".rst": {}, ".text": {},
-	".tif": {}, ".tiff": {}, ".txt": {}, ".webp": {},
 }
 
 func seedFileSeedFromNotebookPath(raw string) (string, bool) {
@@ -1086,7 +1070,7 @@ func (d *Daemon) handleSeedFileTarget(client *wsClient, msg *protocol.SeedFileTa
 	target := &protocol.SeedFileTargetResult{RelativeTarget: msg.RelativeTarget}
 	switch purpose := strings.TrimSpace(msg.Purpose); purpose {
 	case "file", "link":
-		if _, ok := seedFileLinkExtensions[strings.ToLower(filepath.Ext(filename))]; purpose == "link" && !ok {
+		if purpose == "link" && !d.linkOpens(client.selectedProfile(), filename) {
 			fail(fmt.Errorf("%q is not a safe Markdown document or image target", filename))
 			return
 		}
@@ -1097,7 +1081,7 @@ func (d *Daemon) handleSeedFileTarget(client *wsClient, msg *protocol.SeedFileTa
 		}
 		target.Path = protocol.Ptr(path)
 	case "image":
-		mimeType, ok := seedFileImageTypes[strings.ToLower(filepath.Ext(filename))]
+		mimeType, ok := filetypes.ImageMIME(filetypes.Of(filename))
 		if !ok {
 			fail(fmt.Errorf("%q is not a supported image", filename))
 			return
