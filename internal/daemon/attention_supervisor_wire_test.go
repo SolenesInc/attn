@@ -352,6 +352,29 @@ func TestAnAgentSettlingItsOwnTurnIsNotTheFollowUpOfAVerdict(t *testing.T) {
 	}
 }
 
+func TestABackgroundWaitIsJudgedWhenAnotherChangeFallsDueWithItsTwentyMinuteCheck(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		cli := w.Client()
+		registerSessions(t, w, cli, "s1")
+		terminal := protocol.TerminalID(w.Terminal("s1"))
+		if err := cli.UpdateStateFromHookEvidence(terminal, protocol.StateWorking, "", "user_prompt_submit", "deploy staging"); err != nil {
+			t.Fatal(err)
+		}
+		deploy := protocol.BackgroundTask{ID: protocol.Ptr("bdeploy"), Kind: protocol.Ptr("shell"), Description: protocol.Ptr("Deploy staging"), Command: protocol.Ptr("./deploy.sh staging"), Wakes: protocol.Ptr(protocol.BackgroundTaskWakeExit)}
+		if err := cli.SendStop(terminal, "", client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{deploy}}); err != nil {
+			t.Fatal(err)
+		}
+		w.advance(25 * time.Minute)
+		if logged := elapsedCheckpoints(t, w, "s1"); len(logged) != 1 || logged[0].Checkpoint != attention.CheckpointElapsed20m {
+			t.Fatalf("25 minutes into the wait the decision log holds %+v, want one elapsed_20m checkpoint", logged)
+		}
+		w.advance(36 * time.Minute)
+		if logged := elapsedCheckpoints(t, w, "s1"); len(logged) != 2 || logged[1].Checkpoint != attention.CheckpointElapsed60m {
+			t.Fatalf("61 minutes into the wait the decision log holds %+v, want an elapsed_60m checkpoint after the first", logged)
+		}
+	})
+}
+
 func TestABackgroundWaitIsJudgedTwentyMinutesAfterTheLastModelRequest(t *testing.T) {
 	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {

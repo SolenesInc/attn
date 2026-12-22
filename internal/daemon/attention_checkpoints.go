@@ -286,7 +286,8 @@ func (d *Daemon) armAttentionElapsed(session protocol.SessionID, agent protocol.
 		due = latest(since.Add(attentionElapsedSteps[step].after), hold)
 	}
 	armed, ok := a.elapsed[session]
-	if ok && armed.due.Equal(due) && armed.silent.Equal(silent) && elapsedCheckpointsApply(view, signals) {
+	dueAlready := !armed.due.After(now)
+	if ok && (dueAlready || armed.due.Equal(due)) && armed.silent.Equal(silent) && elapsedCheckpointsApply(view, signals) {
 		return
 	}
 	if ok {
@@ -302,12 +303,21 @@ func (d *Daemon) armAttentionElapsed(session protocol.SessionID, agent protocol.
 	}
 	timer := d.clock.AfterFuncAt(AttentionElapsedTimer, due, func() {
 		d.life.Do("attentionElapsed", func() {
+			a.mu.Lock()
+			if armed := a.elapsed[session]; armed.due.Equal(due) && armed.silent.Equal(silent) {
+				delete(a.elapsed, session)
+			}
+			a.mu.Unlock()
 			if !d.home.Active() {
 				return
 			}
 			current, _ := d.sessionRuntimeView(session)
-			if elapsedCheckpointsApply(current, signals) && elapsedSince(current).Equal(silent) {
-				d.attentionCheckpoint(session, checkpoint)
+			for elapsedCheckpointsApply(current, signals) && elapsedSince(current).Equal(silent) {
+				overtaken := d.attentionCheckpoint(session, checkpoint)
+				current, _ = d.sessionRuntimeView(session)
+				if !overtaken {
+					break
+				}
 			}
 			d.armAttentionElapsed(session, agent, current)
 		})
@@ -502,25 +512,25 @@ func (d *Daemon) startAttentionCheckpoints(homeCtx context.Context) {
 	})
 }
 
-func (d *Daemon) attentionCheckpoint(session protocol.SessionID, checkpoint attention.Checkpoint) {
+func (d *Daemon) attentionCheckpoint(session protocol.SessionID, checkpoint attention.Checkpoint) (overtaken bool) {
 	ctx, ok := d.home.Context()
 	if !ok || !d.attentionWatches(d.store.Get(session)) {
-		return
+		return false
 	}
 	a := &d.home.attention
 	release, ok := a.beginJudging(ctx, session)
 	if !ok {
-		return
+		return false
 	}
 	defer release()
 	record := d.store.Get(session)
 	if !d.attentionWatches(record) {
-		return
+		return false
 	}
 	now := d.clock.Wall()
 	view, hasView := d.sessionRuntimeView(session)
 	if !checkpoint.Elapsed() && !d.stoppedWithNoTurn(view) {
-		return
+		return false
 	}
 	facts := d.attentionFacts(ctx, record, view, hasView, now)
 	facts.Checkpoint = checkpoint
@@ -532,17 +542,18 @@ func (d *Daemon) attentionCheckpoint(session protocol.SessionID, checkpoint atte
 	judged := a.judged[session]
 	a.mu.Unlock()
 	if judged.suppresses(checkpoint, view, key, d.on(setting.AttentionSupervisor)) {
-		return
+		return false
 	}
 	verdict := d.attentionSupervisor(session, record.Agent).Judge(ctx, facts)
 	if ctx.Err() != nil || !d.attentionWatches(d.store.Get(session)) {
-		return
+		return false
 	}
 	currentView, _ := d.sessionRuntimeView(session)
 	if attentionViewChanged(view, currentView) {
-		return
+		return true
 	}
 	d.actOnAttentionVerdict(d.recordAttentionVerdict(session, now, facts, key, stopJudgedBy(checkpoint, view), verdict), facts)
+	return false
 }
 
 func attentionViewChanged(before, after sessionmonitor.View) bool {
