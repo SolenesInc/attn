@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use attn_ui::Frame;
-use attn_ui::blocks::{MemberState, Stack, state_mark};
+use attn_ui::blocks::Stack;
 use attn_ui::system::{Beside, Button, FieldState, IconSize, ListRow, Look, Type, switch};
 use rune::{Align, Drag, El, KeyEvent, Phase, PointerEvent, Side, Tx, canvas_with, col, el, row};
 use rune_kit::{MenuItem, Placement, TextArea, TextInput};
@@ -9,6 +9,7 @@ use rune_luau::{Data, HostNode, NodeArgs, Press};
 
 use crate::doors::SharedDoors;
 use crate::fields::{FieldsOf, Paste};
+use crate::parts;
 use crate::pictures::Shown;
 use crate::screen::{Screen, Shows};
 
@@ -62,7 +63,7 @@ const LOOKS: &[&str] = &[
 /// `ui.<name>` for a part that attn-ui draws, which sets its own look: a prop of [`LOOKS`] that
 /// is not one of the part's `own` is an error. A value made with `ui.live` is motion, not look,
 /// and reaches the element.
-fn attn_part(
+pub(crate) fn attn_part(
     name: &'static str,
     own: &'static [&'static str],
     build: impl Fn(&mut NodeArgs) -> Result<El, String> + 'static,
@@ -142,9 +143,9 @@ pub(crate) fn nodes<S: 'static>(
             menu::<S>(doors.clone()),
             drop_on(doors.clone()),
             drag_file::<S>(screen.clone(), doors.clone()),
-            logo(screen.clone(), doors.clone()),
             field::<S>(doors.clone(), fields, pastes),
         ]);
+        nodes.extend(parts::nodes::<S>(doors, screen));
     }
     nodes
 }
@@ -161,7 +162,7 @@ fn part_in(
     }
 }
 
-fn type_named(name: &str) -> Result<Type, String> {
+pub(crate) fn type_named(name: &str) -> Result<Type, String> {
     Ok(match name {
         "page-title" => Type::PageTitle,
         "heading" => Type::Heading,
@@ -202,7 +203,7 @@ fn words(doors: SharedDoors) -> HostNode {
     .props(|n| matches!(n, "text" | "type" | "color" | "truncate"))
 }
 
-fn glyph_named(name: &str) -> Result<&'static rune::Icon, String> {
+pub(crate) fn glyph_named(name: &str) -> Result<&'static rune::Icon, String> {
     let role = name.strip_prefix("role-").and_then(attn_ui::icon::role);
     attn_ui::icon::named(name).or(role).ok_or_else(|| {
         format!("no icon \"{name}\": name one of attn's icons, such as \"garden\" or \"bell\"")
@@ -267,37 +268,6 @@ fn drag_file<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
         Ok(crate::files::dragged_out::<S>(el, &screen, &path))
     })
     .props(|n| matches!(n, "key" | "path" | "onPress"))
-}
-
-/// A script's `ui.logo({ harness, state, label })`: the logo of the harness `harness` names, as
-/// attn's sidebar marks an agent, ringed by the agent's `state` when one is given.
-fn logo(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
-    attn_part("logo", &[], move |args| {
-        let harness = args
-            .string("harness")
-            .ok_or("ui.logo needs harness = a harness id, such as an agent's harness")?;
-        let face = screen
-            .logo(harness)
-            .ok_or("ui.logo draws only where attn gives screens its harness logos")?;
-        let state = match args.string("state") {
-            None | Some("launching") => None,
-            Some("working") => Some(MemberState::Working),
-            Some("waiting_input") => Some(MemberState::Waiting),
-            Some("pending_approval") => Some(MemberState::Approval),
-            Some("scheduled") => Some(MemberState::Scheduled),
-            Some("idle" | "recoverable") => Some(MemberState::Idle),
-            Some(_) => Some(MemberState::Unknown),
-        };
-        let t = doors.borrow().tokens(args.dark());
-        let mark = state_mark(face, state, t.bg_panel, &t);
-        let label = args.string("label").map(str::to_owned);
-        let el = row().center().role("img").child(mark);
-        Ok(match label {
-            Some(label) => el.label(label),
-            None => el.role("none"),
-        })
-    })
-    .props(|n| matches!(n, "harness" | "state" | "label"))
 }
 
 /// A script's `ui.image({ src = "photos/12-345.jpg", w = 240, h = 180, alt = "Photo from Mika" })`:
@@ -582,7 +552,7 @@ macro_rules! each {
 /// lines, four tall, where Return adds a line and Cmd+Return or Ctrl+Return submits. `onChange`
 /// and `onSubmit` hear its `text`; with `clears = true`, a submit empties the field once
 /// `onSubmit` has its text. A picture pasted into it reaches `onPaste` as the host keeps it;
-/// pasted text goes into the field.
+/// pasted text goes into the field. With `look = "search"` it is the field that narrows a list.
 fn field<S: 'static>(
     doors: SharedDoors,
     fields: Option<FieldsOf<S>>,
@@ -649,10 +619,7 @@ fn field<S: 'static>(
                 handles_escape: keys.press.is_some() && keys.binds("escape"),
                 escape_when_empty: empty_only.iter().any(|name| name == "escape"),
             });
-            doors
-                .borrow_mut()
-                .key_owners
-                .insert(shown_as.clone(), false);
+            doors.borrow_mut().key_owners.insert(shown_as.clone());
             if keys.press.is_some() {
                 let (name, key) = (name.clone(), key.clone());
                 input = each!(input, e => e.on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
@@ -706,7 +673,16 @@ fn field<S: 'static>(
                 },
             ));
         }
+        let search = match args.string("look") {
+            None => false,
+            Some("search") => true,
+            Some(other) => return Err(format!("look is search, not {other}")),
+        };
         let field: El = match input {
+            Editor::Lines(_) if search => {
+                return Err("a field with look = \"search\" has one line: take out lines".into());
+            }
+            Editor::Line(line) if search => attn_ui::system::search_field(line, &t).into(),
             Editor::Line(line) => attn_ui::system::line_box(line, FieldState::Ready, &t).into(),
             Editor::Lines(lines) => attn_ui::system::area_box(lines, FieldState::Ready, &t).into(),
         };
@@ -718,6 +694,7 @@ fn field<S: 'static>(
             "label"
                 | "placeholder"
                 | "lines"
+                | "look"
                 | "clears"
                 | "onChange"
                 | "onSubmit"
@@ -757,7 +734,7 @@ fn list<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             folded: section_names(args, "folded")?.unwrap_or_default(),
         };
         let scroll = !matches!(args.data("scrollY"), Some(Data::Bool(false)));
-        doors.borrow_mut().key_owners.insert(key.clone(), scroll);
+        doors.borrow_mut().key_owners.insert(key.clone());
         Ok(screen.list_el::<S>(id, key, height, args.press_later("onOpen"), shows, scroll))
     })
     .props(|name| {
@@ -979,21 +956,16 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
         let child_owner = if children.len() == 1 {
             children[0]
                 .key_ref()
-                .and_then(|key| doors.borrow().key_owners.get(key).copied())
+                .is_some_and(|key| doors.borrow().key_owners.contains(key))
         } else {
-            None
+            false
         };
         if !at.is_empty() {
-            doors.borrow_mut().key_owners.insert(at.clone(), false);
+            doors.borrow_mut().key_owners.insert(at.clone());
         }
         let el = match (children.len(), child_owner) {
-            (1, None) => children.remove(0),
-            (1, Some(true)) => col()
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .child(children.remove(0)),
-            (1, Some(false)) => col().w_full().min_h(0.0).child(children.remove(0)),
+            (1, false) => children.remove(0),
+            (1, true) => col().w_full().min_h(0.0).child(children.remove(0)),
             _ => children.into_iter().fold(col(), El::child),
         };
         let el = match at.is_empty() {

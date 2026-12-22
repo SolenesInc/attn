@@ -1867,7 +1867,7 @@ fn folded_header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &T
                     | crate::sidebar::AgentState::PendingApproval
             );
             let mark = if waiting {
-                glowing(mark, crate::sidebar::state_color(agent.state, t), t)
+                glowing(mark, agent.state.ink(t), t)
             } else {
                 mark
             };

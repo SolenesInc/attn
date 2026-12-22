@@ -478,7 +478,7 @@ fn glyph(entry: &SessionLedgerEntry, live: bool, t: &Tokens) -> Glyph {
         return Glyph::Closed;
     }
     let state = AgentState::parse(&entry.state);
-    let ink = crate::sidebar::state_color(state, t);
+    let ink = state.ink(t);
     if state == AgentState::Working {
         Glyph::Working(ink)
     } else {

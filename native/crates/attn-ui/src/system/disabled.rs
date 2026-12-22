@@ -7,7 +7,7 @@ pub(crate) const STRENGTH: f32 = 0.5;
 /// An unavailable control: every part it draws, fill, edge and ink, at one strength, so the
 /// levels between its parts stay as they were. Nothing in it takes focus, a press or the
 /// pointer, whoever attached them.
-pub(crate) fn dim(e: El) -> El {
+pub fn dim(e: El) -> El {
     unavailable(e).layer_opacity(STRENGTH)
 }
 

@@ -1,4 +1,5 @@
 mod actions;
+mod agent;
 mod audio;
 mod banner;
 mod bar;
@@ -68,6 +69,7 @@ mod tray;
 mod window;
 
 pub use actions::Actions;
+pub use agent::AgentState;
 pub use audio::{Audio, Playing};
 pub use banner::{Banner, BannerTone};
 pub use bar::Bar;

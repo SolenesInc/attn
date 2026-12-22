@@ -337,7 +337,7 @@ pub(super) fn who(key: Option<&str>, card: &Card<'_>, state: &State, t: &Tokens)
     let (face, meta, said, ink): (El, Vec<El>, String, Color) = match card.link {
         Link::Live(session) => {
             let standing = AgentState::parse(&session.state);
-            let state_ink = crate::sidebar::state_color(standing, t);
+            let state_ink = standing.ink(t);
             let face = if crate::sidebar::logos(state) {
                 icon(
                     crate::harness::logo::of(state, &session.agent),

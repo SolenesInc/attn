@@ -631,7 +631,7 @@ fn bot_row(
     } else {
         t.text_tertiary
     };
-    let dot_ink = super::state_color(state, t);
+    let dot_ink = state.ink(t);
     let dot = rune::el()
         .key(format!("{key}.state"))
         .role("img")

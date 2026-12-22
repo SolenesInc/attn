@@ -425,7 +425,7 @@ declare ui: {
 	box: (props: Props?, children: { Child }?) -> any, -- a row whose pinned children sit on top, out of the flow
 	spacer: () -> any, -- takes the free room in a row or a column
 	text: (content: string | number, props: Props?) -> any, -- one run of text
-	words: (content: string, props: Props?) -> any, -- { type, color, truncate }: text in one of attn's type roles, "body" when absent; truncate keeps it on one line, cut with an ellipsis
+	words: (content: string | number, props: Props?) -> any, -- { type, color, truncate }: text in one of attn's type roles, "body" when absent; truncate keeps it on one line, cut with an ellipsis
 	rich: (items: { string | { [string]: any } }, props: Props?) -> any, -- runs of text mixed, each a string or { text, color, bold, href, ... }
 	virtualList: (props: Props) -> any, -- { count, renderRow = fn(i), estimatedRowHeight, rowKey = fn(i), version, ... }: builds only the rows in view
 	each: (items: { any }, key: string, version: string, build: (item: any) -> any) -> { any }, -- one child per item, rebuilt when its version field changes
@@ -440,10 +440,65 @@ declare ui: {
 	menu: (props: Props) -> any, -- { key, anchor, open, align, width, label, title, items, note, onPick, onDismiss }: attn's row menu
 	drop: (props: Props, children: { Child }?) -> any, -- { key, desktop }: a tile let go over it moves to that desktop
 	dragFile: (props: Props, children: { Child }?) -> any, -- { key, path, onPress }: the person drags its children into another app as a copy of the file at path, a full path on the home's machine. A press on a child with an onPress of its own drags nothing, so give the press to dragFile
-	logo: (props: Props) -> any, -- { harness, state, label }: a harness's logo in the ring of an agent's state
-	field: (props: Props) -> any, -- { key, label, placeholder, lines, clears, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's text field, of one line or of lines = n
+	logo: (props: Props) -> any, -- { harness, state, label }: a harness's logo in the ring of an agent's state; no ring without state, or with "launching"
+	field: (props: Props) -> any, -- { key, label, placeholder, lines, look, clears, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's text field, of one line or of lines = n; look = "search" draws the one that filters a list
 	icon: (name: string, props: Props?) -> any, -- one of attn's icons, { size, color }
 	well: (props: Props, children: { Child }?) -> any, -- { key }: attn's tonal well
+	-- The parts of attn's lists. Each needs its key, except gap.
+	column: (props: Props, children: { Child }?) -> any, -- { key, scroll }: stacks rows, heads and notes with the insets of attn's lists; scroll = true takes the room left and scrolls
+	listRow: (props: {
+		key: string,
+		title: string | number,
+		label: string?, -- what a screen reader says; the title when absent
+		quiet: boolean?, -- the title is secondary until the row is current, as for a place
+		subtitle: string?, -- a line under the title
+		detail: string?, -- quiet words after the title, cut before it
+		keys: string?, -- a shortcut, shown at the end
+		lead: { -- one of these
+			icon: string?, -- one of attn's icons
+			dot: string?, -- an agent's state, such as "working", or a palette colour
+			offline: boolean?, -- with dot: struck through
+			size: string?, -- with dot: "small"
+			caret: boolean?, -- true: what the row opens is open
+			logo: { harness: string, state: string?, label: string? }?, -- as ui.logo takes them
+		}?,
+		current: boolean?, -- the window is there
+		inView: boolean?, -- the row's thing is on screen
+		atCursor: boolean?, -- the keyboard is on it: at.selected in a store.list's row
+		dimmed: boolean?, -- its thing is put away
+		disabled: boolean?,
+		tint: string?, -- "error" or "accent"
+		ring: boolean?, -- an accent edge
+		on: string?, -- "well" in a ui.well
+		help: string?, -- a tooltip
+		description: string?, -- read after the label
+		value: (string | number)?, -- read as the row's value
+		controls: { { key: string, icon: string, label: string } }?, -- buttons shown while the pointer is on the row
+		onControl: ((event: { key: string, anchor: string }) -> ())?, -- key: the control's own; anchor: what a ui.menu opens beside
+		onPress: (() -> ())?, -- in a ui.list, leave it out: the list's onOpen hears the press
+		[string]: any,
+	}, asides: { Child }?) -> any, -- a row of attn's lists; its children stand at its end
+	head: (props: {
+		key: string,
+		name: string | number | { { text: string | number, type: string?, color: string? } }, -- words, or spans set as ui.words sets them
+		label: string?, -- what a screen reader says; the name when absent
+		section: boolean?, -- the name is of a kind of thing, such as Crew, not of one group
+		heading: boolean?, -- only names the group, as a head without onPress does
+		current: boolean?,
+		open: boolean?, -- draws a caret, down when true
+		keys: string?,
+		disabled: boolean?,
+		on: string?, -- "well" in a ui.well
+		description: string?,
+		action: { key: string, words: string, label: string?, keys: string? }?, -- quiet words at the end that press on their own
+		onAction: ((event: { key: string, anchor: string }) -> ())?,
+		onPress: (() -> ())?,
+		[string]: any,
+	}, asides: { Child }?) -> any, -- the heading of a group of rows; its children stand after its name
+	foldRow: (props: Props) -> any, -- { key, label, open, onPress }: the quiet line that shows or hides the rest of a list
+	note: (text: string, props: Props) -> any, -- { key }: a quiet line in a list that is not a row, such as "Nobody else."
+	gap: (between: string) -> any, -- the room between two "section"s of a list, or two "group"s in one
+	pill: (props: Props) -> any, -- { key, label, help, look, tone, icon, text, dot, onPress }: a round button, with look = "current", "quiet", "elevated" or "armed", or with tone = a palette colour
 	steady: (props: Props, children: { Child }) -> any, -- shows its first child in the room of the tallest of them, so what stands below stays put as the shown one changes; the others are never seen, and each child takes keys of its own
 	image: (props: Props) -> any, -- { key, src, w, h, fit, radius, alt, help, onPress }: a picture from the module's files folder
 	list: (props: {

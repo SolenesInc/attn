@@ -1,6 +1,7 @@
 use rune::{Color, El, el, row};
 
 use super::{Radius, door};
+use crate::Tokens;
 
 /// How large a state's dot is, by what it stands beside.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +65,15 @@ pub fn struck_dot(ink: Color, strike: Color) -> El {
                 .inert(),
         )
         .a11y_hidden()
+}
+
+/// The dot of a thing's state in `ink`, struck through while the thing is `offline`.
+pub fn state_dot(ink: Color, offline: bool, size: DotSize, t: &Tokens) -> El {
+    if offline {
+        struck_dot(ink, t.text_secondary)
+    } else {
+        dot(ink, DotShape::Filled, size)
+    }
 }
 
 /// How wide a [`ringed_dot`] stands, its ring included.

@@ -691,7 +691,7 @@ fn group_row(group: &Group, picked: bool, owners: &Owners<'_>, t: &Tokens) -> El
         (Owner::Session { .. }, Some(session)) => icon(
             owners.logos.of(&owners.facts.harnesses, &session.agent),
             IconSize::Regular,
-            crate::sidebar::state_color(AgentState::parse(&session.state), t),
+            AgentState::parse(&session.state).ink(t),
         ),
         (Owner::Terminal { .. }, _) => {
             glyph(&attn_ui::icon::TERMINAL, IconSize::Regular, t.text_tertiary)
@@ -897,11 +897,7 @@ fn agent_details(id: &str, owners: &Owners<'_>, t: &Tokens) -> El {
             Type::Small,
             t.text_secondary,
         ),
-        words(
-            standing.spoken().to_owned(),
-            Type::Small,
-            crate::sidebar::state_color(standing, t),
-        ),
+        words(standing.spoken().to_owned(), Type::Small, standing.ink(t)),
     ];
     if let Some(role) = session.delegation_role.as_ref() {
         about.push(words(role.name.clone(), Type::Small, t.text_secondary));

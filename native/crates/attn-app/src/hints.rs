@@ -136,7 +136,7 @@ impl Ink {
     fn color(&self, t: &Tokens) -> rune::Color {
         match self {
             Ink::Needs(needs) => needs.ink(t),
-            Ink::Agent(state) => crate::sidebar::state_color(*state, t),
+            Ink::Agent(state) => state.ink(t),
             Ink::Seed(status) => crate::desktop::seed_chip::state_color(status, t),
             Ink::Closed => t.text_muted,
             Ink::Reference => t.accent,

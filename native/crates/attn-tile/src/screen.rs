@@ -10,6 +10,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::{Rc, Weak};
 
 use rune::{El, GrowthSpec, KeyEvent, ScrollSpec, Tx, col};
+use rune_kit::ScrollBar;
 use rune_luau::mlua::{self, IntoLua, Lua, Table, Value};
 use rune_luau::{Data, Host, Press, Script};
 
@@ -1215,6 +1216,20 @@ impl Screen {
     }
 
     /// The row of `key` in list `id`, as its row function builds it, recording what it read.
+    /// Whether a press on the row being built opens its item, or none while no row is.
+    pub(crate) fn row_opens(&self) -> Option<bool> {
+        let building = self.building.borrow();
+        let (id, ..) = building.as_ref()?;
+        let lists = self.lists.borrow();
+        Some(
+            lists
+                .get(*id)?
+                .drawn
+                .iter()
+                .any(|(.., open)| open.is_some()),
+        )
+    }
+
     pub(crate) fn build_row<S: 'static>(&self, id: usize, key: &str, selected: bool) -> El {
         let Some(script) = self.script.borrow().upgrade() else {
             return rune::el();
@@ -1392,8 +1407,13 @@ impl Screen {
             })
             .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| screen.key(s, &walk, ev, tx))
             .children((count > 0).then_some(stack));
+        let t = self.doors.borrow().tokens(self.doors.borrow().dark);
         match scroll {
-            true => list.grow(1.0).min_h(0.0).scroll(ScrollSpec::default()),
+            true => list
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .scroll_bar_styled(attn_ui::scroll_bar(&t)),
             false => list,
         }
     }
@@ -1661,6 +1681,16 @@ fn list_id(id: i64) -> usize {
 
 /// Binds `@attn/store` for the screen and keeps the functions attn calls, which
 /// [`exports`] sets on the table the script returns.
+/// Lets `ui.words` take a number for its text, as `ui.text` does. A host node is handed its leading
+/// argument only when it is a string.
+const WORDS_OF_A_NUMBER: &str = r#"
+local ui = require("@rune/ui")
+local words = ui.words
+ui.words = function(said, ...)
+	return words(if type(said) == "number" then tostring(said) else said, ...)
+end
+"#;
+
 pub(crate) fn bind(
     host: &Host<'_>,
     screen: &Rc<Screen>,
@@ -1668,6 +1698,7 @@ pub(crate) fn bind(
     at_press: Table,
 ) -> mlua::Result<()> {
     let lua = host.lua();
+    lua.load(WORDS_OF_A_NUMBER).exec()?;
     let s_passed = screen.clone();
     let read_passed = lua.create_function(move |_, at: String| Ok(s_passed.passed(&at)))?;
     let s_since = screen.clone();

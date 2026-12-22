@@ -20,7 +20,9 @@ use std::cell::Cell;
 use attn_protocol::DesktopShowSessionMessage;
 use attn_ui::Tokens;
 use attn_ui::blocks::{self, Inline, MemberState};
-use attn_ui::system::{self, DotShape, DotSize, GroupHead, IconSize, ListRow, Type, words};
+use attn_ui::system::{
+    self, DotSize, GroupHead, IconSize, ListRow, PillFace, PillWears, Type, words,
+};
 use rune::{El, ScrollSpec, Tx, col, memo, row};
 use rune_kit::ScrollBar;
 
@@ -564,22 +566,15 @@ pub(super) fn automations_needing_pill(
         Some(keys) => format!("Open the oldest automation turn waiting for you ({keys})"),
         None => "Open the oldest automation turn waiting for you".to_owned(),
     };
-    let ground = attn_ui::colors::mix_srgb(t.bg_panel, t.warning, 0.14);
-    let ink = attn_ui::colors::moved_until_it_reads(
-        t.warning,
-        t.text_primary,
-        ground,
-        attn_ui::colors::READS,
-    );
-    let face = Inline::joined()
-        .child(system::dot(ink, DotShape::Filled, DotSize::Small))
-        .child(words(label.clone(), Type::Small, ink).single_line());
-    system::pill_button(
+    system::face_pill(
         key,
         format!("{label} — open next"),
-        face,
-        t.warning,
-        system::Size::Small,
+        PillWears::Tone(t.warning),
+        PillFace {
+            dot: true,
+            text: Some(label),
+            ..PillFace::default()
+        },
         t,
     )
     .help(help)
@@ -592,24 +587,9 @@ pub(super) fn finished_runs_toggle(count: usize, open: bool, t: &Tokens) -> El {
     } else {
         format!("{count} finished runs")
     };
-    let caret = if open {
-        attn_ui::glyph::CARET_DOWN
-    } else {
-        attn_ui::glyph::CARET_RIGHT
-    };
-    ListRow::new("sidebar.automations.finished", label.clone())
-        .lead(system::glyph(caret, IconSize::Small, t.text_tertiary))
-        .title_el(
-            words(label, Type::Small, t.text_tertiary)
-                .single_line()
-                .truncate()
-                .shrink(),
-        )
-        .build(t)
-        .expanded(open)
-        .on_press(|state: &mut State| {
-            state.window.automations_finished_open = !state.window.automations_finished_open;
-        })
+    ListRow::fold("sidebar.automations.finished", label, open, t).on_press(|state: &mut State| {
+        state.window.automations_finished_open = !state.window.automations_finished_open;
+    })
 }
 
 fn automation_run_row(
@@ -810,13 +790,8 @@ fn nav_row(
     selected: bool,
     t: &Tokens,
 ) -> El {
-    let ink = if selected {
-        t.text_primary
-    } else {
-        t.text_secondary
-    };
     let row = ListRow::new(key, label)
-        .lead(system::glyph(glyph, IconSize::Regular, ink))
+        .lead(ListRow::place_icon(glyph, selected, t))
         .quiet_title(label.to_owned())
         .keys(keys.clone(), t)
         .current(selected)
@@ -1121,7 +1096,7 @@ fn row_tint(agent: &AgentRow, shown: Shown, t: &Tokens) -> Option<rune::Color> {
 
 fn outlined(row: El, shown: Shown, t: &Tokens) -> El {
     if shown.opened {
-        row.border(1.0, t.accent)
+        ListRow::ringed(row, t)
     } else {
         row
     }
@@ -1295,15 +1270,7 @@ fn member_state(agent: &AgentRow) -> Option<MemberState> {
     if crate::harness::catalog::normalize(&agent.agent) == crate::harness::catalog::TERMINAL {
         return None;
     }
-    match agent.state {
-        AgentState::Launching => None,
-        AgentState::Working => Some(MemberState::Working),
-        AgentState::WaitingInput => Some(MemberState::Waiting),
-        AgentState::PendingApproval => Some(MemberState::Approval),
-        AgentState::Scheduled => Some(MemberState::Scheduled),
-        AgentState::Idle | AgentState::Recoverable => Some(MemberState::Idle),
-        AgentState::Unknown => Some(MemberState::Unknown),
-    }
+    agent.state.ring()
 }
 
 pub(crate) fn lead(
@@ -1353,28 +1320,17 @@ pub(crate) fn lead(
 }
 
 pub(crate) fn state_mark(row_key: &str, agent: &AgentRow, size: DotSize, t: &Tokens) -> El {
-    let ink = state_color(agent.state, t);
-    let mark = rune::row()
+    rune::row()
         .key(format!("{row_key}.state"))
         .role("img")
         .label(agent.lead())
-        .a11y_value(agent.state.wire());
-    if !agent.offline {
-        return mark.child(system::dot(ink, DotShape::Filled, size));
-    }
-    mark.child(system::struck_dot(ink, t.text_secondary))
-}
-
-pub(crate) fn state_color(state: AgentState, t: &Tokens) -> rune::Color {
-    match state {
-        AgentState::Idle | AgentState::Recoverable => t.state_idle,
-        AgentState::Working => t.state_working,
-        AgentState::WaitingInput => t.state_waiting,
-        AgentState::PendingApproval => t.state_approval,
-        AgentState::Scheduled => t.state_scheduled,
-        AgentState::Unknown => t.state_unknown,
-        AgentState::Launching => t.text_tertiary,
-    }
+        .a11y_value(agent.state.wire())
+        .child(system::state_dot(
+            agent.state.ink(t),
+            agent.offline,
+            size,
+            t,
+        ))
 }
 
 fn tile_row(key: String, tile: &TileRow, in_current: bool, t: &Tokens) -> El {

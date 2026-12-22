@@ -1,6 +1,6 @@
 use rune::{Color, El, row};
 
-use super::{Radius, Said, Space, Type, door, words};
+use super::{DotShape, DotSize, IconSize, Radius, Said, Space, Type, door, words};
 use crate::Tokens;
 
 /// A number in a small frame: a desktop's, raised on the selected surface while it is the current
@@ -252,4 +252,70 @@ pub fn pill_surface(
     };
     let pill = door::corner(door::inset(styled, Space::S8, Space::S0), Radius::Round);
     super::focus::ring(super::layers::pressable(pill, ground, t), t)
+}
+
+/// What a [`face_pill`] wears.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PillWears {
+    /// One of the looks a pill in a strip has.
+    Look(PillLook),
+    /// A colour washed over the panel, for something that waits.
+    Tone(Color),
+}
+
+/// What a [`face_pill`] shows, in this order.
+#[derive(Default)]
+pub struct PillFace {
+    pub dot: bool,
+    pub icon: Option<crate::Glyph>,
+    pub text: Option<String>,
+}
+
+impl PillFace {
+    fn parts(self, ink: Color) -> impl Iterator<Item = El> {
+        let dot = (self.dot).then(|| super::dot(ink, DotShape::Filled, DotSize::Small));
+        let icon = (self.icon).map(|icon| super::glyph(icon, IconSize::Small, ink));
+        let text = (self.text).map(|text| words(text, Type::Small, ink).single_line());
+        dot.into_iter().chain(icon).chain(text)
+    }
+}
+
+/// A pill that is a button read as `label`, such as a role's filter or the count of automations
+/// that wait. In a look, its label says all of it, so its face is not read, and the current one
+/// says it is selected.
+pub fn face_pill(
+    key: impl Into<String>,
+    label: impl Into<String>,
+    wears: PillWears,
+    face: PillFace,
+    t: &Tokens,
+) -> El {
+    match wears {
+        PillWears::Look(look) => {
+            let current = look == PillLook::Current;
+            let ink = if current {
+                t.text_primary
+            } else {
+                t.text_tertiary
+            };
+            pill_surface(key, label, look, t)
+                .role("button")
+                .focusable(true)
+                .a11y_value(if current { "selected" } else { "" })
+                .children(face.parts(ink).map(El::a11y_hidden))
+        }
+        PillWears::Tone(tint) => {
+            let ground = crate::colors::mix_srgb(t.bg_panel, tint, super::tag::PILL_WASH);
+            let ink = crate::colors::moved_until_it_reads(
+                tint,
+                t.text_primary,
+                ground,
+                crate::colors::READS,
+            );
+            let face = door::gap(row().items_center(), Space::S4)
+                .min_w(0.0)
+                .children(face.parts(ink));
+            pill_button(key, label, face, tint, super::Size::Small, t)
+        }
+    }
 }

@@ -42,8 +42,8 @@ pub(crate) struct Doors {
     pub(crate) keys: Vec<crate::nodes::TileKeys>,
     pub(crate) field_keys: Vec<crate::nodes::FieldEscape>,
     /// Keyed elements built this render that own their own keyboard handling (`ui.list`, `ui.field`,
-    /// `ui.keys`), mapped to whether a `ui.list` scrolls its own viewport.
-    pub(crate) key_owners: BTreeMap<String, bool>,
+    /// `ui.keys`).
+    pub(crate) key_owners: BTreeSet<String>,
     pub(crate) popovers: Vec<rune::El>,
     /// Each `ui.drop` drawn since the screen started, by key, kept across renders as a list row
     /// a render reuses runs no node.

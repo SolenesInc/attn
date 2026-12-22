@@ -13,6 +13,7 @@ mod local;
 pub mod module;
 mod nodes;
 pub mod order;
+mod parts;
 mod pictures;
 pub mod screen;
 pub mod store;

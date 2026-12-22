@@ -57,14 +57,16 @@ pub use attndoc::{
 pub use button::{Button, Look};
 pub use check::Check;
 pub use chip::{
-    PillLook, chip_button, chip_edge, chip_width, count_badge, count_chip, keycaps, keycaps_width,
-    keys_hint, keys_hint_width, number_chip, pill_button, pill_surface, slot_badge, tonal_chip,
+    PillFace, PillLook, PillWears, chip_button, chip_edge, chip_width, count_badge, count_chip,
+    face_pill, keycaps, keycaps_width, keys_hint, keys_hint_width, number_chip, pill_button,
+    pill_surface, slot_badge, tonal_chip,
 };
 pub use choice::{Choice, answers, checks, choices, key_under_choices};
 pub use composer::{composer, text_input};
 pub use control::Control;
+pub use disabled::dim;
 pub use disclosure::disclosure;
-pub use dot::{DotShape, DotSize, RINGED_DOT, dot, ringed_dot, struck_dot};
+pub use dot::{DotShape, DotSize, RINGED_DOT, dot, ringed_dot, state_dot, struck_dot};
 pub use drop_zone::drop_zone;
 pub use expander::{expander, opens_in_place};
 pub use field_box::{FieldState, area_box, code_box, line_box, line_box_width, number_box};

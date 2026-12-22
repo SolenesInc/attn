@@ -694,7 +694,7 @@ fn with_code(text: &str, t: &Tokens) -> El {
 fn lead(said: &str, t: &Tokens) -> El {
     let agent = crate::sidebar::model::AgentState::parse(said);
     if agent.wire() == said {
-        let ink = crate::sidebar::state_color(agent, t);
+        let ink = agent.ink(t);
         return dot(ink, DotShape::Filled, DotSize::Small).label(said.to_owned());
     }
     match tone_of(said) {

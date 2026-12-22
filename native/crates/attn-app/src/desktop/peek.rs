@@ -768,11 +768,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
     .max(EDGE_PX);
     let header = Bar::new("shelf.peek.head");
     let header = match agent {
-        Some(a) => header.start(dot(
-            crate::sidebar::state_color(a, t),
-            DotShape::Filled,
-            DotSize::Regular,
-        )),
+        Some(a) => header.start(dot(a.ink(t), DotShape::Filled, DotSize::Regular)),
         None => header,
     };
     let header = header

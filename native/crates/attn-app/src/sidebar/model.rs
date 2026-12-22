@@ -3,60 +3,13 @@ use std::collections::{HashMap, HashSet};
 use attn_client::Desktop;
 use attn_client::Facts;
 use attn_protocol::{Harness, Session};
+pub use attn_ui::blocks::AgentState;
 use serde_json::Value;
 
 use crate::tile_kinds::TileKind;
 
 /// Desktops 1 to 9 have their own shortcut slot; the rest number on from 10.
 const SHORTCUT_SLOTS: i64 = 9;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum AgentState {
-    Launching,
-    Working,
-    WaitingInput,
-    PendingApproval,
-    Scheduled,
-    Idle,
-    Recoverable,
-    Unknown,
-}
-
-impl AgentState {
-    pub fn parse(wire: &str) -> AgentState {
-        match wire {
-            "launching" => AgentState::Launching,
-            "working" => AgentState::Working,
-            "waiting_input" => AgentState::WaitingInput,
-            "pending_approval" => AgentState::PendingApproval,
-            "scheduled" => AgentState::Scheduled,
-            "idle" => AgentState::Idle,
-            "recoverable" => AgentState::Recoverable,
-            _ => AgentState::Unknown,
-        }
-    }
-
-    pub fn wire(self) -> &'static str {
-        match self {
-            AgentState::Launching => "launching",
-            AgentState::Working => "working",
-            AgentState::WaitingInput => "waiting_input",
-            AgentState::PendingApproval => "pending_approval",
-            AgentState::Scheduled => "scheduled",
-            AgentState::Idle => "idle",
-            AgentState::Recoverable => "recoverable",
-            AgentState::Unknown => "unknown",
-        }
-    }
-
-    pub fn spoken(self) -> &'static str {
-        match self {
-            AgentState::WaitingInput => "waiting input",
-            AgentState::PendingApproval => "pending approval",
-            other => other.wire(),
-        }
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AgentRow {

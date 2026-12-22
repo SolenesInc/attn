@@ -3090,6 +3090,7 @@ return {
 				return ui.text("kept", { color = "accent" })
 			end)),
 			ui.words("Said", { key = "said", type = "heading", color = "accent" }),
+			ui.head({ key = "owed", name = { { text = 13, type = "heading", color = "accent" }, { text = "waiting" } } }),
 			ui.list({ key = "items", from = items }),
 		})
 	end,
@@ -3113,16 +3114,16 @@ fn a_screen_draws_in_the_scheme_its_host_gives_and_all_of_it_again_when_that_cha
     let mut window = Window::screen("coloured", COLOURED);
     window.update(|world| world.scripts.apply(vec![item("ash", 1)]));
     window.frames(3);
-    let everything = ["own", "kept", "Said", "head", "row ash"];
+    let everything = ["own", "kept", "Said", "13", "head", "row ash"];
     let accent = |scheme: &attn_ui::colors::ColorScheme| Some(scheme.colors(true).ui.accent);
     let attn = attn_ui::colors::scheme_for(None);
     let tokyo = std::rc::Rc::new(attn_ui::colors::scheme_for(Some("tokyo-night")).clone());
     assert_ne!(accent(attn), accent(&tokyo), "the two schemes differ");
-    assert_eq!(inks_of(&window, &everything), [accent(attn); 5]);
+    assert_eq!(inks_of(&window, &everything), [accent(attn); 6]);
 
     window.update(|world| world.scripts.draw_in(&tokyo));
     window.frames(2);
-    assert_eq!(inks_of(&window, &everything), [accent(&tokyo); 5]);
+    assert_eq!(inks_of(&window, &everything), [accent(&tokyo); 6]);
 }
 
 /// The problems a screen has whose render returns `part`.
@@ -3174,6 +3175,37 @@ fn a_part_attn_draws_refuses_a_prop_that_sets_its_look_and_names_both() {
             r##"ui.logo({ harness = "codex", pad = 2 })"##,
             "ui.logo",
             "pad",
+        ),
+        (
+            r##"ui.listRow({ key = "r", title = "Ash", fill = "accent" })"##,
+            "ui.listRow",
+            "fill",
+        ),
+        (
+            r##"ui.head({ key = "h", name = "Crew", color = "accent" })"##,
+            "ui.head",
+            "color",
+        ),
+        (
+            r##"ui.note("Empty", { key = "n", size = 9 })"##,
+            "ui.note",
+            "size",
+        ),
+        (r##"ui.gap("group", { pad = 2 })"##, "ui.gap", "pad"),
+        (
+            r##"ui.column({ key = "c", px = 2 }, {})"##,
+            "ui.column",
+            "px",
+        ),
+        (
+            r##"ui.pill({ key = "p", label = "All", look = "quiet", radius = 2 })"##,
+            "ui.pill",
+            "radius",
+        ),
+        (
+            r##"ui.foldRow({ key = "f", label = "2 more", onPress = print, weight = 700 })"##,
+            "ui.foldRow",
+            "weight",
         ),
     ] {
         let problems = drawing(part);
@@ -3308,5 +3340,323 @@ fn the_example_table_viewer_scrolls_long_text_and_many_columns_with_no_strike() 
             stats.strikes == 0 && stats.stopped.is_none(),
             "{columns} columns at {height}: {stats:?}"
         );
+    }
+}
+
+#[test]
+fn a_part_says_what_it_needs_and_what_its_props_take() {
+    for (part, says) in [
+        (r#"ui.listRow({ title = "Ash" })"#, "needs key"),
+        (r#"ui.listRow({ key = "r" })"#, "needs its title"),
+        (
+            r#"ui.listRow({ key = "r", title = "Ash", tint = "warning" })"#,
+            "tint is error or accent, not warning",
+        ),
+        (
+            r#"ui.listRow({ key = "r", title = "Ash", on = "roof" })"#,
+            "on is panel or well, not roof",
+        ),
+        (
+            r#"ui.listRow({ key = "r", title = "Ash", lead = { mark = "x" } })"#,
+            "lead is { icon }, { dot }, { caret } or { logo }",
+        ),
+        (
+            r#"ui.listRow({ key = "r", title = "Ash", lead = { dot = "plaid" } })"#,
+            "no colour \"plaid\"",
+        ),
+        (
+            r#"ui.listRow({ key = "r", title = "Ash", controls = { { key = "go", icon = "bell", label = "Go" } } })"#,
+            "controls need onControl",
+        ),
+        (r#"ui.head({ key = "h" })"#, "needs its name"),
+        (
+            r#"ui.head({ key = "h", name = "Runs", action = { key = "all", words = "all" } })"#,
+            "action needs onAction",
+        ),
+        (r#"ui.gap("row")"#, "ui.gap(\"section\")"),
+        (
+            r#"ui.pill({ key = "p", label = "All", look = "quiet", tone = "warning" })"#,
+            "takes a look or a tone",
+        ),
+        (
+            r#"ui.field({ key = "f", look = "search", lines = 3 })"#,
+            "has one line",
+        ),
+    ] {
+        let problems = drawing(part);
+        assert!(
+            problems.iter().any(|p| p.contains(says)),
+            "{part}: {problems:?}"
+        );
+    }
+}
+
+const PARTS: &str = r##"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local function tell(from)
+	return function(event)
+		attn.run("tell", { from = from, key = event.key, anchor = event.anchor })
+	end
+end
+return {
+	render = function()
+		return ui.column({ key = "all", scroll = true }, {
+			ui.listRow({
+				key = "home", title = "Home", quiet = true, current = true, keys = "go home",
+				description = "go home", value = "current", lead = { icon = "home" },
+			}, { ui.words(3, { type = "mono", color = "error" }) }),
+			ui.listRow({
+				key = "ash", title = "Ash", detail = "attn", subtitle = "writes", lead = { dot = "working" },
+				controls = { { key = "snooze", icon = "bell", label = "Snooze Ash" } },
+				onControl = tell("control"), onPress = tell("row"),
+			}),
+			ui.head({ key = "more", name = "More", open = false, onPress = tell("head") }),
+			ui.head({
+				key = "runs", name = "Automations", section = true, label = "Automations, two",
+				action = { key = "all", words = "all", label = "Open Automations" }, onAction = tell("action"),
+			}, { ui.pill({ key = "owed", label = "2 waiting", tone = "warning", dot = true, text = "2 waiting", onPress = tell("pill") }) }),
+			ui.pill({ key = "builders", label = "Builders 4", look = "current", icon = "role-code", onPress = tell("pill") }),
+			ui.foldRow({ key = "finished", label = "2 finished runs", open = true, onPress = tell("fold") }),
+			ui.gap("section"),
+			ui.note("Nobody else.", { key = "empty" }),
+		})
+	end,
+}
+"##;
+
+fn told(window: &mut Window) -> (String, Option<String>, Option<String>) {
+    let call = the_one_call(window);
+    let Data::Map(args) = call.args else {
+        panic!("{:?} has no args", call.args)
+    };
+    let said = |name: &str| args.get(name).and_then(Data::as_str).map(str::to_owned);
+    (said("from").expect("from"), said("key"), said("anchor"))
+}
+
+#[test]
+fn a_press_on_a_part_of_a_row_or_a_head_hands_back_the_screens_own_keys() {
+    let mut window = Window::screen("parts", PARTS);
+    window.frames(3);
+    assert_eq!(problems(&mut window), Vec::<String>::new());
+
+    hover(&mut window, "parts", "ash");
+    for (part, from, key, anchor) in [
+        ("ash.snooze", "control", "snooze", Some("ash.snooze")),
+        ("runs.all", "action", "all", Some("runs.all")),
+        ("ash", "row", "ash", None),
+        ("owed", "pill", "owed", None),
+        ("builders", "pill", "builders", None),
+        ("finished", "fold", "finished", None),
+        ("more", "head", "more", None),
+    ] {
+        press(&mut window, "parts", part);
+        let heard = (
+            from.to_owned(),
+            Some(key.to_owned()),
+            anchor.map(str::to_owned),
+        );
+        assert_eq!(told(&mut window), heard, "{part}");
+    }
+    press(&mut window, "parts", "home");
+    assert!(
+        window.world_mut().called.is_empty(),
+        "a row without onPress takes no press"
+    );
+}
+
+#[test]
+fn attns_parts_draw_in_attns_inks_and_say_what_they_are() {
+    let mut window = Window::screen("parts", PARTS);
+    window.frames(3);
+    let ui = &attn_ui::colors::scheme_for(None).colors(true).ui;
+    assert_eq!(
+        inks_of(
+            &window,
+            &[
+                "Home",
+                "Ash",
+                "3",
+                "AUTOMATIONS",
+                "2 finished runs",
+                "Nobody else."
+            ]
+        ),
+        [
+            ui.text_primary,
+            ui.text_primary,
+            ui.error,
+            ui.text_tertiary,
+            ui.text_tertiary,
+            ui.text_muted,
+        ]
+        .map(Some)
+    );
+    let tree = said(&window);
+    for named in [
+        "Automations, two",
+        "Open Automations",
+        "Builders 4",
+        "\"selected\"",
+        "\"current\"",
+        "Snooze Ash",
+    ] {
+        assert!(tree.contains(named), "{named}: {tree}");
+    }
+}
+
+const ROWS: &str = r##"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local store = require("@attn/store")
+local items = store.of("t").list("items", {
+	order = function(it)
+		return { "shown", it.rank, it.id }
+	end,
+	row = function(it, read, at)
+		return ui.listRow({ key = it.id, title = it.name, atCursor = at.selected })
+	end,
+})
+return {
+	render = function()
+		return ui.list({ key = "items", from = items, onOpen = function(event)
+			attn.run("open", { key = event.key })
+		end })
+	end,
+}
+"##;
+
+#[test]
+fn a_list_row_in_a_list_opens_its_item_and_leaves_the_keyboard_to_the_list() {
+    let mut window = Window::screen("rows", ROWS);
+    window.update(|world| {
+        world.scripts.apply(
+            (1..60)
+                .map(|rank| item(&format!("n{rank}"), rank))
+                .collect(),
+        )
+    });
+    window.frames(3);
+    assert_eq!(problems(&mut window), Vec::<String>::new());
+
+    let elements = window.rt.elements();
+    let title = (elements.iter())
+        .find(|e| e.text.as_deref() == Some("n2"))
+        .expect("the second row is drawn");
+    let [x, y, w, h] = title.rect;
+    let (x, y) = (x + w / 2.0, y + h / 2.0);
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    window.frames(2);
+    let call = the_one_call(&mut window);
+    assert_eq!(call.command, "open");
+    assert_eq!(
+        call.args,
+        Data::Map([("key".to_owned(), Data::from("id-n2"))].into())
+    );
+    let row = |window: &Window, name: &str| {
+        let elements = window.rt.elements();
+        let title = (elements.iter())
+            .position(|e| e.text.as_deref() == Some(name))
+            .unwrap_or_else(|| panic!("{name} is drawn"));
+        (std::iter::successors(Some(title), |at| elements[*at].parent))
+            .map(|at| elements[at].clone())
+            .find(|e| e.role == "listitem")
+            .unwrap_or_else(|| panic!("{name} is a list item"))
+    };
+    let focused = (window.rt.elements().into_iter()).find(|e| e.focused);
+    assert_eq!(
+        focused.and_then(|e| e.key),
+        Some(part_key("rows", "items")),
+        "the list keeps the keyboard"
+    );
+    assert!(!row(&window, "n2").focusable);
+    down(&mut window, 1);
+    let tree = window.rt.accessibility_json();
+    let first = find(&tree, &part_key("rows", "items/id-n1")).expect("the first row is drawn");
+    assert_eq!(first["states"], serde_json::json!(["selected"]));
+    assert!(
+        elements
+            .iter()
+            .any(|e| e.key.as_deref().is_some_and(|k| k.ends_with("scroll-bar"))),
+        "a list that scrolls draws attn's bar"
+    );
+}
+
+#[test]
+fn a_search_field_stands_as_tall_as_attns_own() {
+    let source = r#"
+local ui = require("@rune/ui")
+return { render = function()
+	return ui.col({}, { ui.field({ key = "find", look = "search", placeholder = "filter agents" }) })
+end }
+"#;
+    let mut window = Window::screen("search", source);
+    window.frames(2);
+    assert_eq!(problems(&mut window), Vec::<String>::new());
+    let elements = window.rt.elements();
+    let field = (elements.iter())
+        .find(|e| e.key.as_deref() == Some(&part_key("search", "find")))
+        .expect("the field is drawn");
+    assert_eq!(field.rect[3], attn_ui::system::Size::Compact.height());
+}
+
+const LOOKS: &str = r##"
+local ui = require("@rune/ui")
+local logo = { harness = "codex", state = "working" }
+return { render = function()
+	return ui.col({}, {
+		ui.listRow({ key = "ring", title = "Ring", ring = true }),
+		ui.listRow({ key = "accent", title = "Accent", tint = "accent" }),
+		ui.listRow({ key = "view", title = "In view", inView = true, lead = { caret = true } }),
+		ui.listRow({ key = "well", title = "In a well", on = "well", inView = true, lead = { logo = logo } }),
+		ui.listRow({ key = "away", title = "Away", dimmed = true, lead = { dot = "idle", offline = true } }),
+	})
+end }
+"##;
+
+#[test]
+fn a_list_row_wears_what_its_props_say() {
+    let mut window = Window::screen("looks", LOOKS);
+    window.update(|world| {
+        world.scripts.set_logos(1, || attn_tile::screen::Logos {
+            other: Some((&attn_ui::icon::AGENT).into()),
+            ..Default::default()
+        })
+    });
+    window.frames(2);
+    let ui = &attn_ui::colors::scheme_for(None).colors(true).ui;
+    let elements = window.rt.elements();
+    let row = |key: &str| {
+        (elements.iter())
+            .find(|e| e.key.as_deref() == Some(&part_key("looks", key)))
+            .unwrap_or_else(|| panic!("{key} is drawn"))
+    };
+    assert_eq!(row("ring").border_color, Some(ui.accent));
+    assert_eq!(row("accent").fill.alpha(1.0), ui.accent);
+    assert_eq!(row("view").fill, ui.bg_elevated);
+    assert_eq!(row("well").fill, ui.bg_selected);
+    assert_eq!(inks_of(&window, &["Away"]), [Some(ui.text_tertiary)]);
+}
+
+#[test]
+fn a_disabled_part_takes_no_press() {
+    for part in [
+        r#"ui.pill({ key = "p", label = "All", text = "All", look = "quiet", disabled = true, onPress = go })"#,
+        r#"ui.pill({ key = "p", label = "All", text = "All", tone = "warning", disabled = true, onPress = go })"#,
+        r#"ui.foldRow({ key = "p", label = "2 more", disabled = true, onPress = go })"#,
+        r#"ui.listRow({ key = "p", title = "Ash", disabled = true, onPress = go })"#,
+        r#"ui.head({ key = "p", name = "Runs", disabled = true, onPress = go })"#,
+    ] {
+        let source = format!(
+            r#"local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local function go() attn.run("go", {{}}) end
+return {{ render = function() return ui.col({{}}, {{ {part} }}) end }}"#
+        );
+        let mut window = Window::screen("off", &source);
+        window.frames(2);
+        press(&mut window, "off", "p");
+        assert!(window.world_mut().called.is_empty(), "{part}");
     }
 }

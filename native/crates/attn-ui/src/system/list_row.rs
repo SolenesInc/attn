@@ -1,6 +1,6 @@
 use rune::{Color, El, Tx, col, el, row};
 
-use super::{IconButton, Radius, Said, Size, Space, Type, door, focus, layers, words};
+use super::{IconButton, IconSize, Radius, Said, Size, Space, Type, door, focus, layers, words};
 use crate::Tokens;
 
 /// The column a row's lead stands in: a regular icon, the size beside `Body` text.
@@ -437,6 +437,47 @@ impl ListRow {
         door::line_height(Type::Name).max(super::tag::tag_height())
     }
 
+    /// The icon that leads a row for a place, such as Home: in primary ink while the window is
+    /// there.
+    pub fn place_icon(icon: impl Into<crate::Glyph>, current: bool, t: &Tokens) -> El {
+        let ink = if current {
+            t.text_primary
+        } else {
+            t.text_secondary
+        };
+        super::glyph(icon, IconSize::Regular, ink)
+    }
+
+    /// The caret that leads a row whose press opens and closes what is under it.
+    pub fn caret(open: bool, t: &Tokens) -> El {
+        let caret = if open {
+            crate::glyph::CARET_DOWN
+        } else {
+            crate::glyph::CARET_RIGHT
+        };
+        super::glyph(caret, IconSize::Small, t.text_tertiary)
+    }
+
+    /// A quiet line that opens and closes the rest of a list under it, such as its finished runs.
+    pub fn fold(key: impl Into<String>, label: impl Into<String>, open: bool, t: &Tokens) -> El {
+        let label = label.into();
+        ListRow::new(key, label.clone())
+            .lead(Self::caret(open, t))
+            .title_el(
+                words(label, Type::Small, t.text_tertiary)
+                    .single_line()
+                    .truncate()
+                    .shrink(),
+            )
+            .build(t)
+            .expanded(open)
+    }
+
+    /// `row` ringed in the accent, such as the row of the agent whose menu is open.
+    pub fn ringed(row: El, t: &Tokens) -> El {
+        row.border(1.0, t.accent)
+    }
+
     /// What leads the row, such as its kind's icon or its state's mark.
     pub fn lead(mut self, lead: El) -> Self {
         self.lead = Some(lead);
@@ -772,6 +813,41 @@ impl ListRow {
         self
     }
 
+    /// The colour the row's lead and words stand on, for a mark that is drawn to read on it.
+    pub fn ground(&self, t: &Tokens) -> Color {
+        self.paint(t).0
+    }
+
+    /// The row's ground, the fill it draws over the surface it lies on, and its edge.
+    fn paint(&self, t: &Tokens) -> (Color, Color, Option<Color>) {
+        let below = self.surface.unwrap_or(t.bg_panel);
+        let lit = self.mark != Mark::None;
+        let on_raised = below == t.bg_elevated || below == Self::well_surface(t);
+        match (self.tint, lit) {
+            (Some(tint), lit) => {
+                let fill = tint.alpha(if lit { TINT.1 } else { TINT.0 });
+                (crate::colors::mix_srgb(below, tint, fill.a), fill, None)
+            }
+            (None, true) if self.mark == Mark::Chosen => (t.bg_selected, t.bg_selected, None),
+            (None, true) if self.mark == Mark::InView => {
+                if on_raised {
+                    (t.bg_selected, t.bg_selected, Some(t.border_hover))
+                } else {
+                    (t.bg_elevated, t.bg_elevated, Some(t.border))
+                }
+            }
+            (None, true) => {
+                let lit = if on_raised {
+                    t.bg_selected
+                } else {
+                    t.bg_elevated
+                };
+                (lit, lit, None)
+            }
+            (None, false) => (below, Color::TRANSPARENT, None),
+        }
+    }
+
     pub fn build(self, t: &Tokens) -> El {
         self.build_with(None, t)
     }
@@ -816,30 +892,7 @@ impl ListRow {
         };
         let below = self.surface.unwrap_or(t.bg_panel);
         let lit = self.mark != Mark::None;
-        let on_raised = below == t.bg_elevated || below == Self::well_surface(t);
-        let (rest, fill, edge) = match (self.tint, lit) {
-            (Some(tint), lit) => {
-                let fill = tint.alpha(if lit { TINT.1 } else { TINT.0 });
-                (crate::colors::mix_srgb(below, tint, fill.a), fill, None)
-            }
-            (None, true) if self.mark == Mark::Chosen => (t.bg_selected, t.bg_selected, None),
-            (None, true) if self.mark == Mark::InView => {
-                if on_raised {
-                    (t.bg_selected, t.bg_selected, Some(t.border_hover))
-                } else {
-                    (t.bg_elevated, t.bg_elevated, Some(t.border))
-                }
-            }
-            (None, true) => {
-                let lit = if on_raised {
-                    t.bg_selected
-                } else {
-                    t.bg_elevated
-                };
-                (lit, lit, None)
-            }
-            (None, false) => (below, Color::TRANSPARENT, None),
-        };
+        let (rest, fill, edge) = self.paint(t);
         let fill = if self.opaque {
             crate::colors::mix_srgb(below, fill.alpha(1.0), fill.a)
         } else {

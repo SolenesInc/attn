@@ -2,7 +2,9 @@ use std::collections::HashSet;
 
 use attn_ui::Tokens;
 use attn_ui::blocks::Inline;
-use attn_ui::system::{self, GroupHead, IconSize, ListRow, PillLook, Type, words};
+use attn_ui::system::{
+    self, GroupHead, IconSize, ListRow, PillFace, PillLook, PillWears, Type, words,
+};
 use rune::{El, ScrollSpec, Tx, col, memo, row};
 use rune_kit::ScrollBar;
 use rune_kit::TextInput;
@@ -720,19 +722,15 @@ fn role_chip(
     } else {
         PillLook::Quiet
     };
-    let ink = if lit { t.text_primary } else { t.text_tertiary };
     let said = format!("{label} {count}");
-    let face = match section {
-        Some(section) => system::glyph(chip_glyph(section), IconSize::Small, ink),
-        None => words("All", Type::Small, ink).single_line(),
+    let face = PillFace {
+        icon: section.map(chip_glyph),
+        text: section.is_none().then(|| "All".to_owned()),
+        ..PillFace::default()
     };
     let profile = profile.to_owned();
-    system::pill_surface(key, said.clone(), look, t)
-        .role("button")
-        .focusable(true)
-        .a11y_value(if lit { "selected" } else { "" })
+    system::face_pill(key, said.clone(), PillWears::Look(look), face, t)
         .help(said)
-        .child(face.a11y_hidden())
         .on_press_tx(move |_: &mut State, _: &mut Tx| roles::choose(&profile, pressed))
 }
 

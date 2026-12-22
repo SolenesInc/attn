@@ -503,7 +503,7 @@ fn agent_row(
                 agent.card.name,
                 if current { " · current" } else { "" }
             );
-            let ink = crate::sidebar::state_color(AgentState::parse(&session.state), t);
+            let ink = AgentState::parse(&session.state).ink(t);
             let id = session.id.clone();
             let row = ListRow::new(key.clone(), label)
                 .lead(dot(ink, DotShape::Filled, DotSize::Regular))

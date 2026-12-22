@@ -20,7 +20,7 @@ pub enum MemberState {
 }
 
 impl MemberState {
-    fn ink(self, t: &Tokens) -> Color {
+    pub(super) fn ink(self, t: &Tokens) -> Color {
         match self {
             MemberState::Idle => t.state_idle,
             MemberState::Working => t.state_working,

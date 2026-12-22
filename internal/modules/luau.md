@@ -17,11 +17,7 @@ local agents = from_attn.list("sessions", {
 		return { "waiting", s.turn_opened_at or "", s.id }
 	end,
 	row = function(s, read, at)
-		return ui.row({ key = s.id, h = 28, px = 8, fill = if at.selected then "selected" else nil,
-			role = "listitem", label = "Open " .. (s.label or s.id),
-			onPress = function() attn.run("agent.open", { id = s.id }) end }, {
-			ui.text(s.label or s.id, { size = 13, truncate = true }),
-		})
+		return ui.listRow({ key = s.id, title = s.label or s.id, lead = { dot = s.state or "unknown" }, atCursor = at.selected })
 	end,
 })
 
@@ -56,14 +52,15 @@ return {
 `attn module guide types` lists every prop and signature; the non-obvious constraints are below:
 
 - `ui.words` sets text as attn sets its own, in a type role: `page-title`, `heading`, `name`, `body`, `small`, `label`, `tag`, `mono`, `control` or `compose`. `ui.text` sets text by `size` and `weight`.
-- `ui.words`, `ui.logo`, `ui.well`, `ui.menu`, `ui.popover`, `ui.button`, `ui.field` and `ui.switch` keep attn's look: a prop that sets their fill, border, radius, shadow, opacity, padding or text style is an error, except `color` on `ui.words` and an `opacity` made with `ui.live`. Size and place them with `w`, `h`, `grow` and margins.
+- `ui.words`, `ui.logo`, `ui.well`, `ui.menu`, `ui.popover`, `ui.button`, `ui.field`, `ui.switch` and the parts of attn's lists below keep attn's look: a prop that sets their fill, border, radius, shadow, opacity, padding or text style is an error, except `color` on `ui.words` and an `opacity` made with `ui.live`. Size and place them with `w`, `h`, `grow` and margins.
 - Colours follow the person's colour scheme; the phone draws attn's default. The palette also names `separator` (the same as `border`, and what a border with no colour gets) and `dimmed` (ages and keys).
+- To look like attn's sidebar, build a list from its parts: `ui.listRow`, `ui.head`, `ui.foldRow`, `ui.note`, `ui.gap` and `ui.pill` in a `ui.column`, or `ui.listRow` as what a `store.list`'s `row` returns and `ui.head` as what its `head` returns.
+- `ui.listRow` and `ui.head`: `onControl` and `onAction` hear `event.key`, the control's own key, and `event.anchor`, which `ui.menu` and `ui.popover` take as their `anchor`. In a `ui.list`, a row takes no `onPress` and passes `atCursor = at.selected`.
 - `ui.popover`: draws in attn's own panel, so give its child no fill, border, or shadow. Give a popover holding a `ui.field` an explicit `w`. Set `onDismiss` for menus/dialogs so Escape or an outside click closes it; omit `onDismiss` on hover peeks.
 - `ui.menu`: takes `width` (minimum width in points, 190 by default) and `items` of `{ key, label, detail, icon?, glyph? }` (`glyph` draws a text mark in place of `icon`) or `{ separator = true }`.
 - `ui.icon`: draws attn's icons by name, including delegation role marks `role-search`, `role-diamond`, `role-code`, `role-arrow`, `role-list`, `role-bug`, `role-spark`, `role-circle`, `role-layers`, and `role-chain`.
 - `ui.drop`: takes tile drops in a sidebar screen (`desktop` id). Read `store.of("attn").read.value("drag", "from")` and `"to"` while a drag is active to highlight source and target.
 - `ui.dragFile`: `{ key, path, onPress }` lets the person drag its children out of the window into another app, such as Finder, as a copy of the file at `path`. `path` is the full path of a regular file on the home's machine: a missing file, a folder or a symbolic link does not drag. A child with an `onPress` of its own keeps the press and does not drag, so for a row that both opens and drags, put `onPress` on `ui.dragFile`. It drags only while `tile_calls_enabled` is on, in attn's desktop app on the home's machine; elsewhere the children draw and press as usual.
-- `ui.logo`: omit `state` (or pass `"launching"`) for no status ring.
 - `ui.field`: state persists across module reloads by `(screen, key)`. With `lines = n`, Return inserts a newline and Cmd/Ctrl+Return calls `onSubmit`. To keep a draft when a command is refused, omit `clears` and call `attn.setText(key, "")` only when `outcome == "ok"`. Pasted images fire `onPaste` with `{ kind = "image", width, height, src }` (saved under `ATTN_MODULE_FILES`, or `{ error }` over 20 MB); pass `src` to `ui.image` or a module command (commands wait for pasted uploads before running).
 - `ui.image`: `w` and `h` are required in points so layout does not jump. `src` is a relative path in `ATTN_MODULE_FILES` or bundled inside the module folder (max ~6 MB; PNG/JPEG/GIF/WebP/AVIF/BMP/ICO/SVG; animations show frame 1). `alt` renders on missing/unsupported files and on the phone.
 - `ui.well`: attn's tonal container for grouping a head and a `ui.list({ scrollY = false })`.
