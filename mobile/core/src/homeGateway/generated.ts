@@ -1868,10 +1868,11 @@ export interface PushKey {
 }
 
 export interface SubmitPrompt {
-    cmd:        SubmitPromptCmd;
-    request_id: string;
-    session_id: string;
-    text:       string;
+    after_turn?: boolean;
+    cmd:         SubmitPromptCmd;
+    request_id:  string;
+    session_id:  string;
+    text:        string;
     [property: string]: any;
 }
 
@@ -4298,6 +4299,7 @@ const typeMap: any = {
         { json: "key", js: "key", typ: "" },
     ], "any"),
     "SubmitPrompt": o([
+        { json: "after_turn", js: "after_turn", typ: u(undefined, true) },
         { json: "cmd", js: "cmd", typ: r("SubmitPromptCmd") },
         { json: "request_id", js: "request_id", typ: "" },
         { json: "session_id", js: "session_id", typ: "" },

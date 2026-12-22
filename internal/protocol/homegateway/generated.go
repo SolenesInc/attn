@@ -1821,6 +1821,9 @@ type HomeGatewayWelcome struct {
 type RecordString map[string]interface{}
 
 type SubmitPrompt struct {
+	// AfterTurn corresponds to the JSON schema field "after_turn".
+	AfterTurn *bool `json:"after_turn,omitempty,omitzero"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
