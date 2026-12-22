@@ -118,6 +118,7 @@ type phonePushNote struct {
 	AskID       string             `json:"ask_id,omitempty"`
 	Ask         *phonePushAskMeta  `json:"ask,omitempty"`
 	Approval    *phonePushApproval `json:"approval,omitempty"`
+	ChatReply   bool               `json:"chat_reply,omitempty"`
 	InlineReply bool               `json:"inline_reply,omitempty"`
 	Truncated   bool               `json:"truncated,omitempty"`
 
@@ -933,13 +934,14 @@ func phonePushCollapseID(profileID, id string) string {
 func (d *Daemon) sessionNote(ctx context.Context, session *protocol.Session, kind, episode string) phonePushNote {
 	var text string
 	var approval *phonePushApproval
-	inlineReply, nothingWaits := false, false
+	chatReply, inlineReply, nothingWaits := false, false, false
 	switch {
 	case kind == phonePushWaiting:
-		if d.monitors().monitor(session.ID).Policy().Bot {
-			text = d.botLastSaid(ctx, session.ID).line
+		if d.chat(session) {
+			text = head(d.chatReplyLine(ctx, session.ID), phonePushWaitingTextRunes)
+			chatReply = text != ""
 		} else {
-			text = lastParagraphTail(d.lastAssistantMessage(ctx, session.ID), phonePushWaitingTextRunes)
+			text = lastParagraphTail(statemarker.Strip(d.lastAssistant(ctx, session.ID).Text), phonePushWaitingTextRunes)
 		}
 		inlineReply = d.sessionInlineReplyEligible(session)
 	case kind == phonePushNeedsApproval && d.chat(session):
@@ -954,6 +956,7 @@ func (d *Daemon) sessionNote(ctx context.Context, session *protocol.Session, kin
 		Kind:         kind,
 		Text:         text,
 		Approval:     approval,
+		ChatReply:    chatReply,
 		InlineReply:  inlineReply,
 		nothingWaits: nothingWaits,
 		episode:      approvalEpisode(episode, approval),
@@ -1024,7 +1027,7 @@ func (d *Daemon) sessionInlineReplyEligible(session *protocol.Session) bool {
 	if d.isSessionLaunching(session.ID) {
 		return false
 	}
-	return d.primaryTerminal(session.ID) != ""
+	return d.chat(session) || d.primaryTerminal(session.ID) != ""
 }
 
 func (d *Daemon) askNote(askID string) (phonePushNote, bool) {
@@ -1160,12 +1163,27 @@ func (d *Daemon) phoneSessionTitle(session *protocol.Session) string {
 	return session.Label
 }
 
-func (d *Daemon) lastAssistantMessage(ctx context.Context, sessionID protocol.SessionID) string {
+func (d *Daemon) chatReplyLine(ctx context.Context, sessionID protocol.SessionID) string {
+	if d.monitors().monitor(sessionID).Policy().Bot {
+		return d.botLastSaid(ctx, sessionID).line
+	}
+	return protocol.Deref(d.lastAssistant(ctx, sessionID).FirstLine)
+}
+
+func (d *Daemon) lastAssistant(ctx context.Context, sessionID protocol.SessionID) protocol.MonitorLastAssistantResult {
 	answer, err := Call[protocol.MonitorLastAssistantResult](ctx, d.router(), protocol.MonitorLastAssistantMessage{Cmd: protocol.CmdMonitorLastAssistant, SessionID: sessionID})
 	if err != nil {
-		return ""
+		return protocol.MonitorLastAssistantResult{}
 	}
-	return statemarker.Strip(answer.Text)
+	return answer
+}
+
+func head(text string, limit int) string {
+	runes := []rune(text)
+	if len(runes) <= limit {
+		return text
+	}
+	return strings.TrimSpace(string(runes[:limit-1])) + "…"
 }
 
 func lastParagraphTail(text string, limit int) string {

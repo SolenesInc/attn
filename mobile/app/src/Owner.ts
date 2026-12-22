@@ -1122,8 +1122,8 @@ export const pushTokens = Subscription.make(
 export const notificationTaps = Subscription.make(
   'notification-taps',
   Stream.unwrap(Effect.map(Phone, (phone) => phone.notificationTaps)).pipe(
-    Stream.map(({ homeId, profileId, sessionId, askId }) =>
-      OwnerMessage.TappedNotification({ pairingId: pairingIdOf(homeId, profileId), sessionId, askId }),
+    Stream.map(({ homeId, profileId, sessionId, askId, call }) =>
+      OwnerMessage.TappedNotification({ pairingId: pairingIdOf(homeId, profileId), sessionId, askId, call }),
     ),
   ),
 )
@@ -1620,14 +1620,14 @@ export const Owner = Native.component({
       $.evolve({ pushRefusals: (refusals) => withKey(refusals, homeKey, null) }),
     FailedPush: ($, { homeKey, message }) =>
       $.evolve({ pushRefusals: (refusals) => ({ ...refusals, [homeKey]: message }) }),
-    TappedNotification: ($, { pairingId, sessionId, askId }) =>
+    TappedNotification: ($, { pairingId, sessionId, askId, call }) =>
       $.run(
         showRoot(
           AppRoute.Queue(),
           askId !== ''
             ? AppRoute.Ask({ params: { pairingId, askId } })
             : sessionId !== ''
-              ? AppRoute.Session({ params: { pairingId, sessionId } })
+              ? AppRoute.Session({ params: { pairingId, sessionId }, search: call === '' ? {} : { call } })
               : null,
         ),
       ),

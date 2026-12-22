@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"time"
 
+	"github.com/victorarias/attn/internal/bot"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -222,8 +224,17 @@ func (d *Daemon) readMonitorLastAssistant(ctx context.Context, msg protocol.Moni
 		return protocol.MonitorLastAssistantResult{}, fmt.Errorf("session_not_found")
 	}
 	ref := d.ledgerConversation(session)
-	message, err := d.conversationsOf(ref).LastReply(ctx, ref, agentPeekMessageMaxChars)
-	return protocol.MonitorLastAssistantResult{Text: message}, err
+	if d.kindOf(session.ID) != protocol.SessionKindChat {
+		message, err := d.conversationsOf(ref).LastReply(ctx, ref, agentPeekMessageMaxChars)
+		return protocol.MonitorLastAssistantResult{Text: message}, err
+	}
+	reply, err := d.conversationsOf(ref).LastReply(ctx, ref, math.MaxInt)
+	return protocol.MonitorLastAssistantResult{Text: lastRunes(reply, agentPeekMessageMaxChars), FirstLine: protocol.Ptr(bot.FirstLine(reply))}, err
+}
+
+func lastRunes(text string, limit int) string {
+	runes := []rune(text)
+	return string(runes[max(0, len(runes)-limit):])
 }
 
 func (d *Daemon) transcriptPage(ctx context.Context, session *protocol.SessionLedgerEntry, opts transcript.PageOptions) (transcript.EventPage, error) {

@@ -13928,4 +13928,4 @@ model MonitorTranscriptPageResult {
 
 @extension("x-on", #{ session: "session_id" })
 model MonitorLastAssistantMessage { cmd: "monitor_last_assistant"; session_id: SessionID; }
-model MonitorLastAssistantResult { text: string; }
+model MonitorLastAssistantResult { text: string; first_line?: string; }

@@ -438,6 +438,7 @@ describe('tabs and Back', () => {
           profileId: personal.profileId,
           sessionId: 's1',
           askId: linked.id,
+          call: '',
         })
         yield* w.expect(role('header', 'Which store?')).toExist()
         w.device.pressBack()

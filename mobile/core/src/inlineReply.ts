@@ -156,6 +156,7 @@ export const sendInlineReply = (
   options?: {
     readonly timeoutMs?: number
     readonly onPushKey?: (pushKey: PushKey) => void
+    readonly requestId?: string
   },
 ): Promise<InlineReplyOutcome> => {
   const built = inlineReplyCommand(action)
@@ -195,7 +196,7 @@ export const sendInlineReply = (
           void Promise.resolve().then(() => {
             if (settled || link === undefined) return
             link
-              .request(built.command)
+              .request(built.command, options?.requestId)
               .then((reply) => finish(interpretInlineReply(action, reply)))
               .catch((error: unknown) =>
                 finish({ status: 'error', message: error instanceof Error ? error.message : String(error) }),

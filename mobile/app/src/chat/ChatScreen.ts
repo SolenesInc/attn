@@ -25,6 +25,7 @@ import {
   FollowedChatView,
   HeldRule,
   PermissionChoice,
+  TappedSession,
   Zoom,
   isOwnerMessage,
   type OwnerModel,
@@ -48,6 +49,7 @@ import {
   isWriting,
   noPermission,
   permissionFollowing,
+  permissionTapped,
   showing,
   withMeasure,
 } from './Permission'
@@ -295,6 +297,7 @@ const ChatLocal = Schema.Struct({
   inboxOpen: Schema.Boolean,
   permission: Permission,
   seeking: Schema.NullOr(Schema.String),
+  tapped: Schema.NullOr(Schema.String),
 })
 type ChatLocal = typeof ChatLocal.Type
 
@@ -788,13 +791,13 @@ const Body = (h: H, shown: Shown, local: ChatLocal, session: QueueSession, pills
 
 export const ChatScreen = Native.component({
   name: 'ChatScreen',
-  props: Schema.Struct({ pairingId: Schema.String, sessionId: Schema.String }),
+  props: TappedSession,
   model: ChatLocal,
   message: AppMessage,
   reads: { owner: Owner },
   restore: false,
 }).make({
-  init: () => ({
+  init: ({ props }) => ({
     ...closedBell,
     view: null,
     now: 0,
@@ -819,9 +822,12 @@ export const ChatScreen = Native.component({
     inboxOpen: false,
     permission: noPermission,
     seeking: null,
+    tapped: props.call ?? null,
   }),
   update: ($, message) => {
-    const { model, props } = $
+    const { model } = $
+    const { pairingId, sessionId } = $.props
+    const props = { pairingId, sessionId }
     const tell = (told: typeof ChatAsk.Type) => TellChat.make({ ...props, told })
     const readRules = (answers: ReadonlyArray<string>) =>
       answers.length === 0 ? [] : [ReadRules.make({ pairingId: props.pairingId, answers })]
@@ -885,17 +891,24 @@ export const ChatScreen = Native.component({
         const asked = cameLive ? new Set<string>() : model.asked
         const unasked = answersWithRules(view).filter((answer) => !asked.has(answer))
         const stopOver = model.stop !== null && !sameTarget(model.stop.target, view.state?.stopTarget)
-        const { permission: followed, toast: answered } = permissionFollowing(model.permission, view)
+        const { tapped } = model
+        const landed = tapped === null ? undefined : permissionTapped(model.permission, view, tapped)
+        const unsettled = tapped !== null && landed === undefined
+        const { permission: followed, toast: answered } =
+          landed ??
+          (unsettled ? { permission: model.permission } : permissionFollowing(model.permission, view))
+        const seeking = landed === undefined ? model.seeking : tapped
         const toast = stopOver && model.stop?.status === 'confirming' ? 'That turn already ended' : answered
         const { stops } = $.reads.owner.chatDrafts[composerKey(props)] ?? emptyChatDraft
         const returned = stops.length === 0 ? [] : returnedBy(view.rows, stops)
         const { permission, run } = faced(followed)
-        const sought = soughtIn(view, opened, model.seeking)
+        const sought = soughtIn(view, opened, seeking)
         const failed = cameLive ? failedToLoad(model.pictures, Object.keys(model.pictures)) : []
         const loading = loadPictures(model.pictures, props, failed)
         const shown = $.evolve({
           view,
           permission,
+          tapped: unsettled ? tapped : null,
           ...(stopOver ? { stop: null } : {}),
           inboxOpen: model.inboxOpen && (view.state?.inbox ?? []).length > 0,
           ...(failed.length > 0 ? { pictures: loading.pictures } : {}),
@@ -904,7 +917,7 @@ export const ChatScreen = Native.component({
           ...(toast === undefined ? {} : { toast }),
           ...sought.found,
         }).run(
-          ...(model.seeking === null ? readFolds(view, opened) : sought.run),
+          ...(seeking === null ? readFolds(view, opened) : sought.run),
           ...readRules(unasked),
           ...loading.run,
           ...run,
@@ -1064,7 +1077,7 @@ export const ChatScreen = Native.component({
       case 'PressedWaitingCall': {
         const { permission, run } = faced(showing(model.permission, calls, message.call, 'panel'))
         const sought = soughtIn(model.view, model.opened, message.call)
-        return $.evolve({ permission, ...sought.found }).run(...run, ...sought.run)
+        return $.evolve({ permission, tapped: null, ...sought.found }).run(...run, ...sought.run)
       }
       case 'PressedFindCall': {
         const sought = soughtIn(model.view, model.opened, message.call)

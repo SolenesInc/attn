@@ -69,6 +69,7 @@ const tapOf = (tap: native.NativeTap): PushTap => ({
   profileId: tap.profile_id,
   sessionId: tap.session_id,
   askId: tap.ask_id,
+  call: tap.call,
 })
 
 type Attachment = {
@@ -263,6 +264,7 @@ export const handleInlineReply = async (
                 action,
                 {
                   ...(options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+                  ...(replyId !== '' ? { requestId: replyId } : {}),
                   onPushKey: (pushKey) => {
                     pushKeyWrite = keepStoredPushKey(keychain, pairing.id, pushKey)
                   },

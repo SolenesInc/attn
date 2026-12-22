@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "fb4a662d0705";
+pub const PROTOCOL_VERSION: &str = "7aa71c26d6de";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -14907,6 +14907,8 @@ impl MonitorLastAssistantMessage {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MonitorLastAssistantResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_line: Option<String>,
     pub text: String,
 }
 pub type MonitorReadErrorKind = String;

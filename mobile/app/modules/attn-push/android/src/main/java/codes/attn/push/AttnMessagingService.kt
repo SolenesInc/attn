@@ -93,7 +93,7 @@ class AttnMessagingService : FirebaseMessagingService() {
         .setAutoCancel(true)
         .setContentIntent(tap)
       if (note != null) {
-        if (note.expandedBody != note.body) {
+        if (note.expandedBody != note.body || note.chatReply) {
           builder.setStyle(NotificationCompat.BigTextStyle().bigText(note.expandedBody))
         }
         builder.addExtras(
@@ -239,7 +239,7 @@ class AttnMessagingService : FirebaseMessagingService() {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
       )
       val remoteInput = RemoteInput.Builder(InlineReply.remoteInputKey)
-        .setLabel("Reply…")
+        .setLabel(if (note.chatReply) "Reply to ${note.title}" else "Reply…")
         .build()
       return NotificationCompat.Action.Builder(0, "Reply", pending)
         .addRemoteInput(remoteInput)
@@ -260,7 +260,7 @@ class AttnMessagingService : FirebaseMessagingService() {
       manager.createNotificationChannel(NotificationChannel(channel, "Agents waiting", NotificationManager.IMPORTANCE_HIGH))
       val open = Intent(context, TapActivity::class.java).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        Tap.put(this, request.homeId, request.profileId, request.sessionId, request.askId)
+        Tap.put(this, request.homeId, request.profileId, request.sessionId, request.askId, request.call)
       }
       val tag = request.notificationId.ifEmpty { "attn-reply-error" }
       val tap = PendingIntent.getActivity(
@@ -480,6 +480,7 @@ class PushNote(json: JSONObject) {
   val time: Long? = json.optionalLong("time")
   val truncated: Boolean = json.optBoolean("truncated", false)
   val inlineReply: Boolean = json.optBoolean("inline_reply", false)
+  val chatReply: Boolean = json.optBoolean("chat_reply", false)
   val homeId: String = json.getString("home_id")
   val homeName: String = json.getString("home_name")
   val profileId: String = json.getString("profile_id")
@@ -491,7 +492,7 @@ class PushNote(json: JSONObject) {
   val askId: String = json.optString("ask_id", "")
   val ask: PushAskMeta? = PushAskMeta.from(json.optJSONObject("ask"))
   val approval: PushApproval? = PushApproval.from(json.optJSONObject("approval"))
-  val subText: String? = listOf(homeName, profileName).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null }
+  val subText: String? = if (chatReply) null else listOf(homeName, profileName).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null }
   private val asks = if (ask?.questionCount == 0) "says" else "asks"
   val body: String = run {
     val label = when (kind) {
@@ -500,7 +501,7 @@ class PushNote(json: JSONObject) {
       "run_failed" -> "run failed"
       else -> "waiting"
     }
-    if (rawText.isEmpty()) label else "$label: $rawText"
+    if (chatReply) rawText else if (rawText.isEmpty()) label else "$label: $rawText"
   }
   val expandedBody: String = run {
     val meta = ask

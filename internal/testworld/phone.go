@@ -526,6 +526,7 @@ type PushNote struct {
 	AskID       string        `json:"ask_id"`
 	Ask         *PushAskMeta  `json:"ask,omitempty"`
 	Approval    *PushApproval `json:"approval,omitempty"`
+	ChatReply   bool          `json:"chat_reply"`
 	InlineReply bool          `json:"inline_reply"`
 	Truncated   bool          `json:"truncated"`
 }

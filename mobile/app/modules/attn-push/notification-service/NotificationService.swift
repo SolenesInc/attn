@@ -30,6 +30,7 @@ struct PushNote: Decodable {
   let time: Int64?
   let truncated: Bool?
   let inline_reply: Bool?
+  let chat_reply: Bool?
   let home_id: String
   let home_name: String
   let profile_id: String
@@ -118,7 +119,7 @@ class NotificationService: UNNotificationServiceExtension {
       let content = request.content.mutableCopy() as? UNMutableNotificationContent
     else { return contentHandler(request.content) }
     content.title = note.title.isEmpty ? "attn" : note.title
-    content.subtitle = [note.home_name, note.profile_name].filter { !$0.isEmpty }.joined(separator: " · ")
+    content.subtitle = note.chat_reply == true ? "" : [note.home_name, note.profile_name].filter { !$0.isEmpty }.joined(separator: " · ")
     content.threadIdentifier = note.home_id + "/" + note.profile_id
     content.categoryIdentifier = ""
     var userInfo: [AnyHashable: Any] = [
@@ -126,6 +127,7 @@ class NotificationService: UNNotificationServiceExtension {
       "profile_id": note.profile_id,
       "session_id": note.session_id,
       "ask_id": note.ask_id ?? "",
+      "call": note.approval?.call ?? "",
       "truncated": note.truncated ?? false,
     ]
     if let type = note.type, !type.isEmpty { userInfo["type"] = type }
@@ -165,7 +167,6 @@ class NotificationService: UNNotificationServiceExtension {
       let patterns = approval.patterns ?? []
       content.categoryIdentifier = approval.partial == true ? categoryApprovalRefuse : patterns.isEmpty ? categoryApprovalOnce : categoryApproval
       userInfo["inline_action_kind"] = "approval"
-      userInfo["call"] = approval.call
       if !patterns.isEmpty, let encoded = try? JSONEncoder().encode(patterns) {
         userInfo["patterns"] = String(decoding: encoded, as: UTF8.self)
       }
@@ -236,6 +237,7 @@ class NotificationService: UNNotificationServiceExtension {
   }
 
   static func body(_ note: PushNote, categoryIdentifier: String = "") -> String {
+    if note.chat_reply == true { return note.text }
     let label: String
     switch note.kind {
     case "needs_approval": label = "needs approval"

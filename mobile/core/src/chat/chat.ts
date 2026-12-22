@@ -32,7 +32,11 @@ export type ChatView = {
   readonly rows: ReadonlyArray<ChatRow>
   readonly older: { readonly more: boolean; readonly reading: boolean; readonly failed?: string }
   readonly unfolded: ReadonlyMap<string, Unfolded>
-  readonly waiting: { readonly calls: ReadonlyArray<ChatCallRow>; readonly failed?: string }
+  readonly waiting: {
+    readonly calls: ReadonlyArray<ChatCallRow>
+    readonly known: boolean
+    readonly failed?: string
+  }
 }
 
 export type ChatAnswer = {
@@ -370,7 +374,11 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
           { rows, reading: reading !== undefined, ...(failed === undefined ? {} : { failed }) },
         ]),
       ),
-      waiting: { calls: allWaiting(), ...(waitingFailed === undefined ? {} : { failed: waitingFailed }) },
+      waiting: {
+        calls: allWaiting(),
+        known: held !== undefined && !waitingWanted && !waitingReading && waitingFailed === undefined,
+        ...(waitingFailed === undefined ? {} : { failed: waitingFailed }),
+      },
     }),
     readOlder: () => {
       readFailed = undefined
