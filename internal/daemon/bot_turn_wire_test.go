@@ -132,7 +132,6 @@ func TestNoAttentionCheckJudgesABotChatThatRestsWithNoTurn(t *testing.T) {
 	if protocol.Deref(resting.TurnOwed) {
 		t.Fatalf("a new bot's chat is marked: %+v", resting)
 	}
-	w.settle()
 	w.advance(attentionStopWait)
 	w.settle()
 	if got := explainedVerdict(t, w, string(made.SessionID)); got != "" {

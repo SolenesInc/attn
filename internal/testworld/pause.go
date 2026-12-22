@@ -167,6 +167,11 @@ func (ps *Pauses) Reopen() {
 	ps.closed = false
 }
 
+// ReleasePauses lets go every process held at a pause point and holds no more of them until the next start.
+func (s *Stack) ReleasePauses() {
+	s.pauses.Close()
+}
+
 func (s *Stack) PauseAt(name string) *Pause {
 	s.T.Helper()
 	return s.arm(name, false)

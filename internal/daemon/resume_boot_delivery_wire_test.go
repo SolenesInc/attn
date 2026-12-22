@@ -138,7 +138,6 @@ func TestRestartingASettledAgentOpensNoTurnAndKeepsItsState(t *testing.T) {
 				seed := plantSeedAs(t, cli, agent.id, "keep working")
 				gardenNudgeMove(t, cli, agent.id, seed, "tend")
 				app.Send(protocol.SettleTurnMessage{Cmd: protocol.CmdSettleTurn, SessionID: protocol.SessionID(agent.id)})
-				w.settle()
 				w.advance(time.Second)
 				if restart.stop != nil {
 					restart.stop(t, w, app, agent)

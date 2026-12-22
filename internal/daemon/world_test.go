@@ -247,6 +247,7 @@ func (w *world) startProgram() {
 		w.terms.DaemonListening()
 	}
 	w.running = true
+	w.T.Cleanup(w.end)
 }
 
 // now is the daemon's clock reading.
@@ -435,13 +436,21 @@ func (w *world) end() {
 	if w.pauses != nil {
 		w.pauses.Close()
 	}
+	if w.stack != nil {
+		w.stack.ReleasePauses()
+	}
 	w.FinishLaunches()
 	w.stop()
 }
 
+// stop stops the daemon once calls the agents already have in flight have landed. A daemon started as a program must not
+// be held at a pause point then.
 func (w *world) stop() {
 	if !w.running {
 		return
+	}
+	if w.stack != nil && !w.T.Failed() {
+		w.settle()
 	}
 	w.running = false
 	if w.stack != nil {
@@ -452,7 +461,6 @@ func (w *world) stop() {
 		w.pauses.Close()
 	}
 	if w.bubbled {
-		// Let calls the agents already have in flight land before their daemon goes away.
 		synctest.Wait()
 	}
 	w.ClosePeers()
@@ -535,8 +543,8 @@ func (w *world) beginStop(t *testing.T) (finish func()) {
 	}
 }
 
-// advance moves the daemon clock by d. In a bubble, and for a daemon started as a program, it then waits for the daemon
-// to settle.
+// advance moves the daemon clock by d. In a bubble, and for a daemon started as a program, the daemon settles before
+// the clock moves and again after. A test that holds the daemon at a pause point moves the clock with elapse.
 func (w *world) advance(d time.Duration) {
 	w.T.Helper()
 	switch {
@@ -544,6 +552,7 @@ func (w *world) advance(d time.Duration) {
 		w.elapse(d)
 		synctest.Wait()
 	case w.stack != nil:
+		w.settle()
 		w.clock.Advance(d)
 		w.settle()
 	default:

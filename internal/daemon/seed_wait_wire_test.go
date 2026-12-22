@@ -383,7 +383,6 @@ func TestClearingAWaitEndsItWithoutAWake(t *testing.T) {
 		if _, err := cli.AgentClose(string(delegated.SessionID), delegated.SessionID, "the user told me to close"); err != nil {
 			t.Fatalf("close the tender: %v", err)
 		}
-		w.settle()
 
 		w.advance(30 * time.Minute)
 		select {

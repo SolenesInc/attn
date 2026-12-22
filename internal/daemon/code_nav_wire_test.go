@@ -330,7 +330,6 @@ func TestAPrepareRunsBeforeTheServerStartsAndAgainOnlyOnceItsInputsChange(t *tes
 			t.Fatalf("closing the review's tile failed: %s", protocol.Deref(closed.Error))
 		}
 		w.awaitTimer(daemon.CodeNavIdleStopTimer)
-		w.settle()
 		w.advance(300 * time.Second)
 		if servers := runningServers(t, cli); len(servers) != 0 {
 			t.Fatalf("after the idle stop the servers are %+v, want none", servers)

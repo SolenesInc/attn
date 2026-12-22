@@ -76,7 +76,6 @@ func TestAClientThatSendsReadsAndStopsReadingTheAnswersIsDropped(t *testing.T) {
 				}
 			}
 		}()
-		w.settle()
 		w.advance(16 * time.Second)
 
 		evictionDrain(t, stalled)
