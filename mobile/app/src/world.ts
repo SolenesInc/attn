@@ -16,6 +16,7 @@ import type {
   HomeGatewayAskCommandRunState as RunState,
   HomeGatewayAskQuestionKind as QuestionKind,
   HomeGatewayAskWhenOp as WhenOp,
+  HomeGatewayChatStopTarget,
   HomeGatewayCrewMemberBetweenSessions,
   HomeGatewayDataChange,
   HomeGatewayModule,
@@ -401,10 +402,15 @@ type Pending<A> = {
   readonly fail: (error: PhoneError | ImageRefusedError) => void
 }
 
-type ChatAsked = 'submit' | 'answer' | 'stop' | 'continue'
+type ChatAsked = 'answer' | 'stop' | 'continue'
 
 export type Call =
-  | ({ readonly kind: 'request'; readonly pairingId: string; readonly command: HomeCommand } & Pending<Reply>)
+  | ({
+      readonly kind: 'request'
+      readonly pairingId: string
+      readonly command: HomeCommand
+      readonly requestId?: string
+    } & Pending<Reply>)
   | ({ readonly kind: 'loadPairings' } & Pending<ReadonlyArray<Pairing>>)
   | ({ readonly kind: 'scan' } & Pending<string | null>)
   | ({ readonly kind: 'pair'; readonly code: string } & Pending<Pairing>)
@@ -421,6 +427,7 @@ export type Call =
       readonly sessionId: string
       readonly asked: ChatAsked
       readonly answered?: { readonly call: string } & ChatAnswer
+      readonly stopped?: { readonly target: HomeGatewayChatStopTarget; readonly requestId: string }
     } & Pending<void>)
   | ({ readonly kind: 'timing'; readonly reps: number } & Pending<string>)
   | ({ readonly kind: 'moduleTiming'; readonly instance: string } & Pending<string>)
@@ -537,10 +544,16 @@ const makeWorld = (options: Options) =>
             )
           }),
         ),
-      request: (pairingId, command) =>
+      request: (pairingId, command, requestId) =>
         Effect.suspend(() => {
           sent.push({ pairingId, command })
-          return pending((answer) => ({ kind: 'request', pairingId, command, ...answer }))
+          return pending((answer) => ({
+            kind: 'request',
+            pairingId,
+            command,
+            ...(requestId === undefined ? {} : { requestId }),
+            ...answer,
+          }))
         }),
       pushTokens: Stream.fromQueue(pushEvents),
       notificationTaps: Stream.fromQueue(taps),
@@ -608,9 +621,12 @@ const makeWorld = (options: Options) =>
               candidate.open && candidate.pairingId === pairingId && candidate.sessionId === sessionId,
           )
           if (chat === undefined) return Effect.fail(new PhoneError({ message: 'this chat is not open' }))
-          const ask = (asked: ChatAsked, answered?: { readonly call: string } & ChatAnswer) =>
+          const ask = (
+            asked: ChatAsked,
+            what: Pick<Extract<Call, { kind: 'chat' }>, 'answered' | 'stopped'> = {},
+          ) =>
             new Promise<void>((succeed, fail) => {
-              calls.push({ kind: 'chat', sessionId, asked, ...(answered && { answered }), succeed, fail })
+              calls.push({ kind: 'chat', sessionId, asked, ...what, succeed, fail })
             })
           return Effect.succeed({
             sessionId,
@@ -619,9 +635,8 @@ const makeWorld = (options: Options) =>
             fold: (rowId) => void chat.told.push(`fold ${rowId}`),
             readWaiting: () => void chat.told.push('readWaiting'),
             reopen: () => void chat.told.push('reopen'),
-            submit: () => ask('submit'),
-            answer: (call, answer) => ask('answer', { call, ...answer }),
-            stop: () => ask('stop'),
+            answer: (call, answer) => ask('answer', { answered: { call, ...answer } }),
+            stop: (target, requestId) => ask('stop', { stopped: { target, requestId } }),
             continue: () => ask('continue'),
           })
         }),

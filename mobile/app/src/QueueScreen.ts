@@ -19,7 +19,6 @@ import { navigationOf } from './routes'
 import { Page, PairHint, PushNotes, pageScroll, paletteOf } from './Page'
 import { ForgetButtons, ForgetWarning } from './PairingsScreen'
 import { Icon, StateMark, chatWhere } from './chat/Marks'
-import { showsChats } from './chat/shows.generated'
 import { roleMark, RoleMarkView, type RoleMark } from './RoleMark'
 import {
   Badge,
@@ -127,7 +126,7 @@ const ChatEntry = (h: H, owner: OwnerModel, row: SessionRow) => {
 
 const SessionEntry = (h: H, owner: OwnerModel, palette: Palette, row: SessionRow, title?: string) => {
   const { session } = row
-  if (showsChats && session.kind === 'chat') return ChatEntry(h, owner, row)
+  if (session.kind === 'chat') return ChatEntry(h, owner, row)
   const failed = launchFailed(session)
   const color = !row.live
     ? palette.offline

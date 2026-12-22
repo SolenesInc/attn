@@ -524,10 +524,11 @@ describe('a chat the phone drives', () => {
   const sent = (cmd: string) => cloudRelay.commands.filter((command) => command.cmd === cmd)
 
   it('sends words too long for one frame whole, and a retry under the same request', async () => {
-    const { home, chat } = await open()
+    const { home } = await open()
     const text = 'é'.repeat(100_000)
-    const lost = chat.submit(text, 'words-1').catch((error: unknown) => error)
-    const again = chat.submit(text, 'words-1').catch((error: unknown) => error)
+    const submit = () => link.request({ cmd: 'submit_prompt', session_id: 's', text }, 'words-1')
+    const lost = submit().catch((error: unknown) => error)
+    const again = submit().catch((error: unknown) => error)
     await delivered()
     expect(sent('submit_prompt')).toEqual([
       { cmd: 'submit_prompt', session_id: 's', text, request_id: 'words-1' },
@@ -537,14 +538,13 @@ describe('a chat the phone drives', () => {
     home.socket.close()
     await delivered()
     expect(await lost).toBeInstanceOf(Error)
-    expect(await lost).not.toBeInstanceOf(ChatRefused)
     expect(await again).toBe(await lost)
 
     await reconnected()
     answering(home, ({ cmd }) =>
       cmd === 'submit_prompt' ? { event: 'submit_result', delivered: true } : undefined,
     )
-    await chat.submit(text, 'words-1')
+    await submit()
     expect(sent('submit_prompt').map((command) => command['request_id'])).toEqual(['words-1', 'words-1'])
   })
 

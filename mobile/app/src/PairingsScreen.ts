@@ -3,7 +3,6 @@ import * as Native from '@effect/ui-native/Native'
 import { homeChatApi, homePushBellApi, homePushRulesApi } from 'attn-phone-core/link'
 import { isPushPaused, type Home, type KnownPushLevel } from 'attn-phone-core/queue'
 import { Schema } from 'effect'
-import { showsChats } from './chat/shows.generated'
 import { AppMessage, isOwnerMessage, type Forget, type OwnerModel } from './model'
 import { Owner } from './Owner'
 import { navigationOf } from './routes'
@@ -78,7 +77,7 @@ const PairingPushControls = (h: H, owner: OwnerModel, home: Home, palette: Palet
   const request = owner.pushPrefsRequests[home.pairing.id]
   const disabled = home.status !== 'online' || request?.status === 'sending'
   const paused = isPushPaused(home.pushPrefs, owner.now)
-  const approvals = showsChats && home.api >= homeChatApi
+  const approvals = home.api >= homeChatApi
   const levels = h.view
     .style({ flexDirection: 'row', gap: 6, flexWrap: 'wrap' })
     .children(

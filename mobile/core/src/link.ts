@@ -40,6 +40,7 @@ export const homeArtifactsApi = 18
 export const homePushRulesApi = 24
 export const homeAskDismissApi = 32
 export const homeChatApi = 34
+export const homeAfterTurnApi = 35
 const firstRetryMs = 100
 const maxRetryMs = 10_000
 

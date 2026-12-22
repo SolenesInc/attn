@@ -57,7 +57,14 @@ const phoneIcons: Record<string, { readonly width: string; readonly body: string
   search: { width: '1.8', body: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>' },
 }
 
-const macChatIcons = { agent: 'AGENT', fetch: 'BROWSER', plan: 'PLAN', other: 'PLUG', reasoning: 'BRAIN' }
+const macChatIcons = {
+  agent: 'AGENT',
+  fetch: 'BROWSER',
+  plan: 'PLAN',
+  other: 'PLUG',
+  reasoning: 'BRAIN',
+  steer: 'STEER',
+}
 
 export const chatIconSources = (): Record<string, string> => {
   const icons = macIcons()

@@ -7,7 +7,7 @@ import { Layer, Schema } from 'effect'
 import { Approvals } from './ApprovalsScreen'
 import { Artifact, LoadArtifact, SendArtifactComments } from './ArtifactScreen'
 import { AskCommand } from './AskCommandScreen'
-import { AnswerCall, ContinueChat, ReadRules, RevokeRule, TellChat } from './chat/ChatScreen'
+import { AnswerCall, ContinueChat, ReadRules, RevokeRule, StopChat, TellChat } from './chat/ChatScreen'
 import { Ask, CopyText, GetAskSeedMentions } from './AskScreen'
 import { Garden, GetSeed, MoveSeed, Seed, ToggleSeedTodo } from './GardenScreen'
 import { AppMessage, isOwnerMessage } from './model'
@@ -29,6 +29,7 @@ import {
   ScanCode,
   SendAnswer,
   SendPrompt,
+  SendWords,
   SetPushBell,
   SetPushPrefs,
   StartCrewMember,
@@ -215,9 +216,11 @@ export const appLayers = Layer.mergeAll(
   ReconcilePush.layer,
   RegisterPush.layer,
   SendPrompt.layer,
+  SendWords.layer,
   SendKey.layer,
   TellChat.layer,
   ContinueChat.layer,
+  StopChat.layer,
   AnswerCall.layer,
   ReadRules.layer,
   RevokeRule.layer,

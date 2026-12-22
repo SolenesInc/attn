@@ -4,11 +4,18 @@ import * as Command from '@effect/ui/Command'
 import * as Subscription from '@effect/ui/Subscription'
 import { ScrollTarget, ScrollTo } from '@effect/ui/Virtualizer'
 import { ChatRefused, type ChatView } from 'attn-phone-core/chat/chat'
-import { betweenTurns, canContinue, chatItems, wayTo, type ChatItem } from 'attn-phone-core/chat/items'
+import {
+  canContinue,
+  chatItems,
+  composerAction,
+  returnedBy,
+  wayTo,
+  type ChatItem,
+} from 'attn-phone-core/chat/items'
 import { answerOf, answersWithRules, patternWords } from 'attn-phone-core/chat/rules'
 import type { ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted, tokensShort } from 'attn-phone-core/chat/words'
-import { homePushBellApi } from 'attn-phone-core/link'
+import { homeAfterTurnApi, homePushBellApi } from 'attn-phone-core/link'
 import { activePushBell, type Home, type QueueSession } from 'attn-phone-core/queue'
 import { Effect, Schema, Stream } from 'effect'
 import { CopyText } from '../AskScreen'
@@ -21,12 +28,13 @@ import {
   isOwnerMessage,
   type OwnerModel,
 } from '../model'
-import { Owner, composerKey, emptyComposer, hideKeyboard, replyFailure } from '../Owner'
+import { Owner, composerKey, emptyChatDraft, hideKeyboard, replyFailure } from '../Owner'
 import { Phone, PhoneError, type HomeCommand } from '../Phone'
 import { launchText } from '../QueueScreen'
 import { navigationOf } from '../routes'
 import { Title, chatDark, chatLight, type ChatPalette, type H } from '../ui'
 import { days } from './Clocks'
+import { Composer, StopDialog, draftNote, showStart } from './Composer'
 import { Icon, Spinner, StateMark, chatWhere, type ChatIcon } from './Marks'
 import {
   Permission,
@@ -85,6 +93,50 @@ export class ContinueChat extends Command.Service<ContinueChat>()('attn/Continue
           Effect.match({
             onSuccess: () => AppMessage.SucceededContinueChat(),
             onFailure: ({ message }) => AppMessage.FailedContinueChat({ message }),
+          }),
+        )
+    }),
+  )
+}
+
+const StopTarget = Schema.Struct({ conversation: Schema.String, entry: Schema.Finite })
+type StopTarget = typeof StopTarget.Type
+
+const sameTarget = (one: StopTarget, other: ChatState['stopTarget']): boolean =>
+  one.conversation === other?.conversation && one.entry === other.entry
+
+export class StopChat extends Command.Service<StopChat>()('attn/StopChat', {
+  args: {
+    pairingId: Schema.String,
+    sessionId: Schema.String,
+    requestId: Schema.String,
+    target: StopTarget,
+  },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, sessionId, requestId, target }) =>
+        phone.followedChat(pairingId, sessionId).pipe(
+          Effect.mapError(({ message }) => ({ refused: false, why: message })),
+          Effect.flatMap((chat) =>
+            Effect.tryPromise({
+              try: () => chat.stop(target, requestId),
+              catch: (error) => ({
+                refused: error instanceof ChatRefused,
+                why: error instanceof Error ? error.message : String(error),
+              }),
+            }),
+          ),
+          Effect.match({
+            onSuccess: () => AppMessage.SucceededStopChat(),
+            onFailure: ({ refused, why }) =>
+              AppMessage.FailedStopChat({
+                requestId,
+                refused,
+                message: refused ? why : `Your stop may not have arrived: ${why}`,
+              }),
           }),
         )
     }),
@@ -225,6 +277,7 @@ const ChatLocal = Schema.Struct({
   held: Schema.Record(Schema.String, Schema.Array(HeldRule)),
   revokes: Schema.Record(Schema.String, RevokeState),
   continuing: Schema.Boolean,
+  stop: Schema.NullOr(Schema.Struct({ target: StopTarget, status: Schema.Literals(['confirming', 'sent']) })),
   note: Schema.String,
   inboxOpen: Schema.Boolean,
   permission: Permission,
@@ -541,84 +594,6 @@ const Banner = (h: H, palette: ChatPalette, home: Home, session: QueueSession, v
   }
 }
 
-const Composer = (
-  h: H,
-  palette: ChatPalette,
-  open: { readonly pairingId: string; readonly sessionId: string },
-  owner: OwnerModel,
-  sends: boolean,
-  idle: boolean,
-  permission: Permission,
-) => {
-  const composer = owner.composers[composerKey(open)] ?? emptyComposer
-  const disabled = !sends || composer.sending || composer.text.trim() === ''
-  return h.view
-    .key('composer')
-    .style({
-      paddingHorizontal: 12,
-      paddingTop: 6,
-      paddingBottom: 10,
-      display: isWriting(permission) ? 'none' : 'flex',
-    })
-    .children(
-      h.view
-        .style({
-          flexDirection: 'row',
-          alignItems: 'flex-end',
-          minHeight: 50,
-          borderWidth: 1,
-          borderColor: palette.line,
-          borderRadius: 25,
-          backgroundColor: palette.surface,
-          paddingVertical: 2,
-          paddingLeft: 16,
-          paddingRight: 2,
-        })
-        .children(
-          h.input
-            .value(composer.text)
-            .placeholder('Message the chat')
-            .prop('multiline', true)
-            .prop('accessibilityLabel', 'Message')
-            .prop('placeholderTextColor', palette.muted)
-            .style({
-              flex: 1,
-              minHeight: 44,
-              maxHeight: fieldHeight(permission),
-              paddingVertical: 11,
-              paddingHorizontal: 0,
-              fontSize: 16,
-              lineHeight: 22,
-              color: palette.text,
-            })
-            .on('input', ({ value }) => AppMessage.ChangedComposer({ ...open, value })),
-          idle
-            ? Pressable(h, {
-                onPress: AppMessage.SubmittedComposer(open),
-                props: { disabled, pressedStyle: { opacity: 0.7 } },
-              })
-                .prop('accessibilityRole', 'button')
-                .prop('accessibilityLabel', 'Send')
-                .prop('accessibilityState', { disabled })
-                .style({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' })
-                .children(
-                  h.view
-                    .style({
-                      width: 36,
-                      height: 36,
-                      borderRadius: 18,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: palette.accent,
-                      opacity: disabled ? 0.35 : 1,
-                    })
-                    .children(Icon(h, 'send', 20, palette.onAccent)),
-                )
-            : null,
-        ),
-    )
-}
-
 const Inbox = (h: H, palette: ChatPalette, inbox: NonNullable<ChatState['inbox']>) =>
   Modal(h, {
     onRequestClose: AppMessage.PressedCloseChatInbox(),
@@ -823,6 +798,7 @@ export const ChatScreen = Native.component({
     held: {},
     revokes: {},
     continuing: false,
+    stop: null,
     note: '',
     inboxOpen: false,
     permission: noPermission,
@@ -892,12 +868,17 @@ export const ChatScreen = Native.component({
         const cameLive = view.status._tag === 'Live' && before?.status._tag !== 'Live'
         const asked = cameLive ? new Set<string>() : model.asked
         const unasked = answersWithRules(view).filter((answer) => !asked.has(answer))
-        const { permission: followed, toast } = permissionFollowing(model.permission, view)
+        const stopOver = model.stop !== null && !sameTarget(model.stop.target, view.state?.stopTarget)
+        const { permission: followed, toast: answered } = permissionFollowing(model.permission, view)
+        const toast = stopOver && model.stop?.status === 'confirming' ? 'That turn already ended' : answered
+        const { stops } = $.reads.owner.chatDrafts[composerKey(props)] ?? emptyChatDraft
+        const returned = stops.length === 0 ? [] : returnedBy(view.rows, stops)
         const { permission, run } = faced(followed)
         const sought = soughtIn(view, opened, model.seeking)
-        return $.evolve({
+        const shown = $.evolve({
           view,
           permission,
+          ...(stopOver ? { stop: null } : {}),
           inboxOpen: model.inboxOpen && (view.state?.inbox ?? []).length > 0,
           asked: unasked.length === 0 ? asked : new Set([...asked, ...unasked]),
           ...(follows ? toEnd(model) : {}),
@@ -909,6 +890,9 @@ export const ChatScreen = Native.component({
           ...run,
           ...(toast === undefined ? [] : [WaitBeforeCopyToastEnds.make()]),
         )
+        return returned.length === 0
+          ? shown
+          : shown.send(Owner, AppMessage.ReturnedWords({ ...props, returned }))
       }
       case 'ReachedDay':
         return $.evolve({ now: message.now })
@@ -979,6 +963,31 @@ export const ChatScreen = Native.component({
         return $.evolve({ copied: null })
       case 'CompletedCopyToast':
         return $.evolve({ toast: null })
+      case 'PressedStopChat': {
+        const target = model.view?.state?.stopTarget
+        return target === undefined || model.stop !== null
+          ? model
+          : $.evolve({ stop: { target, status: 'confirming' as const } }).run(hideKeyboard)
+      }
+      case 'PressedKeepWorking':
+        return model.stop?.status === 'confirming' ? $.evolve({ stop: null }) : model
+      case 'PressedConfirmStop': {
+        const { requestId } = message
+        if (model.stop?.status !== 'confirming') return model
+        const { target } = model.stop
+        return $.evolve({ stop: { target, status: 'sent' as const }, note: '' })
+          .run(StopChat.make({ ...props, requestId, target }))
+          .send(Owner, AppMessage.StoppedChat({ ...props, requestId }))
+      }
+      case 'SucceededStopChat':
+        return model
+      case 'FailedStopChat': {
+        const { requestId, refused, message: why } = message
+        const failed = $.evolve({ stop: null, note: why })
+        return refused ? failed.send(Owner, AppMessage.RefusedStop({ ...props, requestId })) : failed
+      }
+      case 'PressedShowStart':
+        return $.run(showStart)
       case 'PressedContinueChat':
         return model.continuing
           ? model
@@ -1101,7 +1110,7 @@ export const ChatScreen = Native.component({
         return $.evolve({ inboxOpen: true })
       case 'PressedCloseChatInbox':
         return $.evolve({ inboxOpen: false })
-      case 'SubmittedComposer':
+      case 'SubmittedChatDraft':
         return $.evolve({ note: '', ...toEnd(model) }).send(Owner, message)
       default: {
         const bell = bellAfter(model, message)
@@ -1135,7 +1144,8 @@ export const ChatScreen = Native.component({
     const queued = view?.state?.inbox ?? []
     const calls = view?.waiting.calls ?? []
     const continues = sends && !local.continuing && canContinue(view)
-    const note = local.note || (owner.composers[composerKey(open)]?.note ?? '')
+    const draft = owner.chatDrafts[composerKey(open)] ?? emptyChatDraft
+    const note = local.note || draftNote(draft, home.pairing.homeName)
     const shown: Shown = {
       palette,
       state: view?.state,
@@ -1188,18 +1198,20 @@ export const ChatScreen = Native.component({
                       })
                       .children(note)
                   : null,
-                Composer(
-                  h,
-                  palette,
-                  open,
-                  owner,
-                  sends,
-                  view !== null && betweenTurns(view),
-                  local.permission,
-                ),
+                Composer(h, palette, open, draft, {
+                  action: view === null ? 'Send' : composerAction(view, draft.text.trim() !== ''),
+                  live: sends,
+                  stops: local.stop === null && view?.state?.stopTarget !== undefined,
+                  takesAfterTurn: home.api >= homeAfterTurnApi,
+                  hidden: isWriting(local.permission),
+                  fieldHeight: fieldHeight(local.permission, { continues, returned: draft.returned > 0 }),
+                }),
               ),
             local.toast === null ? null : Toast(h, palette, local.toast),
             local.inboxOpen ? Inbox(h, palette, queued) : null,
+            local.stop?.status === 'confirming'
+              ? StopDialog(h, palette, session.crewMemberName ?? (session.title || session.id), queued)
+              : null,
             PermissionReview(h, palette, local.permission, calls, sends),
           ),
     })

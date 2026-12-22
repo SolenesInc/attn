@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { betweenTurns, canContinue, chatItems, type ChatItem, type Shown } from './items'
+import { canContinue, chatItems, composerAction, returnedBy, type ChatItem, type Shown } from './items'
 import type { ChatRow } from './rows'
 import type { ChatCallRow, ChatState } from './rows.generated'
 
@@ -219,11 +219,11 @@ describe('a turn that runs', () => {
     const state = { status: 'working', silent: true } as const
     const settledRows = [says('a'), turn('t')]
     expect(lines(chat(settledRows, { state }))).toEqual(['answer a'])
-    expect(betweenTurns(chat(settledRows, { state }))).toBe(true)
+    expect(composerAction(chat(settledRows, { state }), false)).toBe('Send')
     const waits = call('c', { approval: { state: 'waiting' }, waiting: 1 }) as ChatCallRow
     const asks = chat([...settledRows, waits], { state, waiting: { calls: [waits] } })
     expect(lines(asks)).toEqual(['answer a', 'working', 'step c'])
-    expect(betweenTurns(asks)).toBe(false)
+    expect(composerAction(asks, false)).toBe('Stop')
   })
 
   it('shows an idle compaction as its one line', () => {
@@ -301,15 +301,39 @@ it.each([
 })
 
 it.each([
-  ['an idle chat', [user('u'), says('a'), turn('t')], 'idle', true],
+  ['an idle chat', { status: 'idle' }, 'Send', 'Send'],
+  ['a turn that runs', { status: 'working' }, 'Stop', 'Steer'],
+  ['a turn that compacts', { status: 'compacting', compaction: 'full' }, 'Stop', 'Steer'],
+  ['a compaction the user asked for', { status: 'compacting', compaction: 'request' }, 'Stop', 'Queue'],
   [
-    'a chat that compacts after its turn',
-    [user('u'), says('a'), turn('t'), notice('n', 'compacting')],
-    'compacting',
-    true,
+    'a compaction the user’s message waits for',
+    { status: 'compacting', compaction: 'return' },
+    'Stop',
+    'Queue',
   ],
-  ['a turn that compacts', [user('u'), call('c'), notice('n', 'compacting')], 'compacting', false],
-  ['a turn that runs', [user('u'), call('c')], 'working', false],
-] as const)('stands between turns or not: %s', (_, rows, status, expected) => {
-  expect(betweenTurns(chat(rows, { status }))).toBe(expected)
+  ['a compaction while idle', { status: 'compacting', compaction: 'idle' }, 'Send', 'Queue'],
+  ['a compaction whose cause an older home leaves out', { status: 'compacting' }, 'Stop', 'Queue'],
+] as const)('in %s, offers %s', (_, state, blank, written) => {
+  expect([false, true].map((hasWords) => composerAction(chat([], { state }), hasWords))).toEqual([
+    blank,
+    written,
+  ])
+})
+
+it('returns the words of its own stops alone, and only those of whoever stopped', () => {
+  const victor = { id: 'victor', name: 'victor' }
+  const interrupted = (requestId: string): ChatRow =>
+    ({
+      ...(notice(requestId, 'interrupted') as object),
+      author: victor,
+      requestId,
+      withdrawn: [
+        { author: victor, text: `first for ${requestId}` },
+        { author: { id: 'attn', name: 'attn' }, text: 'mail arrived' },
+        { author: victor, text: 'second' },
+      ],
+    }) as ChatRow
+  expect(returnedBy([interrupted('mine'), interrupted('desktop')], ['mine', 'waits'])).toEqual([
+    { requestId: 'mine', texts: ['first for mine', 'second'] },
+  ])
 })

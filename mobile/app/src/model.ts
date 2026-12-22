@@ -118,6 +118,22 @@ export const SeedMention = Schema.Struct({ text: Schema.String, seed_id: Schema.
 export const Composer = Schema.Struct({ text: Schema.String, sending: Schema.Boolean, note: Schema.String })
 export type Composer = typeof Composer.Type
 
+export const ChatDraft = Schema.Struct({
+  text: Schema.String,
+  note: Schema.String,
+  returned: Schema.Finite,
+  sending: Schema.NullOr(
+    Schema.Struct({
+      requestId: Schema.String,
+      text: Schema.String,
+      afterTurn: Schema.Boolean,
+      unconfirmed: Schema.Boolean,
+    }),
+  ),
+  stops: Schema.Array(Schema.String),
+})
+export type ChatDraft = typeof ChatDraft.Type
+
 export const OpenSession = Schema.Struct({ pairingId: Schema.String, sessionId: Schema.String })
 export type OpenSession = typeof OpenSession.Type
 
@@ -145,6 +161,7 @@ export type TodoToggleState = typeof TodoToggleState.Type
 
 export const OwnerModel = Schema.Struct({
   composers: Schema.Record(Schema.String, Composer),
+  chatDrafts: Schema.Record(Schema.String, ChatDraft),
   dark: Schema.Boolean,
   os: Schema.String,
   loaded: Schema.Boolean,
@@ -265,6 +282,17 @@ const ownerCases = {
   SubmittedComposer: Sessioned,
   DeliveredPrompt: { key: Schema.String, text: Schema.String },
   FailedPrompt: { key: Schema.String, message: Schema.String },
+  ChangedChatDraft: { ...Sessioned, value: Schema.String },
+  SubmittedChatDraft: { ...Sessioned, requestId: Schema.String, afterTurn: Schema.Boolean },
+  DeliveredWords: { ...Sessioned, requestId: Schema.String },
+  RefusedWords: { ...Sessioned, requestId: Schema.String, message: Schema.String },
+  LostWords: { ...Sessioned, requestId: Schema.String },
+  StoppedChat: { ...Sessioned, requestId: Schema.String },
+  RefusedStop: { ...Sessioned, requestId: Schema.String },
+  ReturnedWords: {
+    ...Sessioned,
+    returned: Schema.Array(Schema.Struct({ requestId: Schema.String, texts: Schema.Array(Schema.String) })),
+  },
   UpdatedSeedNote: { ...Seeded, value: Schema.String },
   PressedAddNote: Seeded,
   SucceededAddNote: { key: Schema.String, text: Schema.String },
@@ -379,6 +407,12 @@ const screenCases = {
   PressedCopyMessage: { rowId: Schema.String, text: Schema.String },
   CompletedCopyMark: {},
   CompletedCopyToast: {},
+  PressedStopChat: {},
+  PressedKeepWorking: {},
+  PressedConfirmStop: { requestId: Schema.String },
+  SucceededStopChat: {},
+  FailedStopChat: { requestId: Schema.String, refused: Schema.Boolean, message: Schema.String },
+  PressedShowStart: {},
   PressedContinueChat: {},
   SucceededContinueChat: {},
   FailedContinueChat: { message: Schema.String },
