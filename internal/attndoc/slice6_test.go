@@ -294,6 +294,37 @@ func TestPlanDocDiffProducesCanonicalTarget(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "unchanged_middle_blocks_between_two_edits_emit_no_replace_ops",
+			from: Doc{
+				V: SchemaVersion,
+				Blocks: []Block{
+					{ID: "b1", T: BlockParagraph, C: []Run{{Text: "Start"}}},
+					{ID: "b2", T: BlockParagraph, C: []Run{{Text: "Untouched plain"}}},
+					{ID: "b3", T: BlockToggle, C: []Run{{Text: "Section"}}, Kids: []Block{{ID: "k1", T: BlockParagraph, C: []Run{{Text: "Inside"}}}}},
+					{ID: "b4", T: BlockTodo, Attrs: map[string]json.RawMessage{"checked": json.RawMessage(`false`)}, C: []Run{{Text: "Task"}}},
+					{ID: "b5", T: BlockQuote, C: []Run{{Text: "Quoted"}}},
+					{ID: "b6", T: BlockParagraph, C: []Run{{Text: "End"}}},
+				},
+			},
+			to: Doc{
+				V: SchemaVersion,
+				Blocks: []Block{
+					{ID: "b1", T: BlockParagraph, C: []Run{{Text: "Start v2"}}},
+					{ID: "b2", T: BlockParagraph, C: []Run{{Text: "Untouched plain"}}},
+					{ID: "b3", T: BlockToggle, C: []Run{{Text: "Section"}}, Kids: []Block{{ID: "k1", T: BlockParagraph, C: []Run{{Text: "Inside"}}}}},
+					{ID: "b4", T: BlockTodo, Attrs: map[string]json.RawMessage{"checked": json.RawMessage(`false`)}, C: []Run{{Text: "Task"}}},
+					{ID: "b5", T: BlockQuote, C: []Run{{Text: "Quoted"}}},
+					{ID: "b6", T: BlockParagraph, C: []Run{{Text: "End v2"}}},
+				},
+			},
+			wantOp: OpSplice,
+			checkOps: func(t *testing.T, ops []Op) {
+				if len(ops) != 2 || ops[0].BlockID != "b1" || ops[1].BlockID != "b6" {
+					t.Fatalf("expected only ops for b1 and b6, got %+v", ops)
+				}
+			},
+		},
 	}
 
 	for _, tc := range cases {

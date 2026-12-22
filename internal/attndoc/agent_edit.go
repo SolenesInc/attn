@@ -953,7 +953,7 @@ func PlanDocDiff(from, to Doc) []Op {
 		}
 		if allowInPlace {
 			for k := range common {
-				if !inPlace[k] {
+				if !inPlace[k] || blocksEqualCanonical(oldMid[k], newMid[k]) {
 					continue
 				}
 				if op, ok := plainTextSpliceOp(oldMid[k], newMid[k]); ok {

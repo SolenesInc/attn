@@ -791,8 +791,8 @@ func TestAttnDocExternalRewriteRefusesStaleEditorOpsAndTellsAttachedClients(t *t
 		editor := w.App()
 		other := w.App()
 
-		original := "{\"v\":1,\"blocks\":[\n  {\"id\":\"b_01\",\"t\":\"p\",\"c\":[\"Keepalive\"]}\n]}\n"
-		rewritten := "{\"v\":1,\"blocks\":[\n  {\"id\":\"b_01\",\"t\":\"p\",\"c\":[\"Heartbeat Keepalive\"]}\n]}\n"
+		original := "{\"v\":1,\"blocks\":[\n  {\"id\":\"b_01\",\"t\":\"p\",\"c\":[\"Keepalive\"]},\n  {\"id\":\"b_02\",\"t\":\"toggle\",\"c\":[\"Untouched toggle\"],\"kids\":[\n    {\"id\":\"k_01\",\"t\":\"p\",\"c\":[\"Inside\"]}\n  ]},\n  {\"id\":\"b_03\",\"t\":\"p\",\"c\":[\"Footer\"]}\n]}\n"
+		rewritten := "{\"v\":1,\"blocks\":[\n  {\"id\":\"b_01\",\"t\":\"p\",\"c\":[\"Heartbeat Keepalive\"]},\n  {\"id\":\"b_02\",\"t\":\"toggle\",\"c\":[\"Untouched toggle\"],\"kids\":[\n    {\"id\":\"k_01\",\"t\":\"p\",\"c\":[\"Inside\"]}\n  ]},\n  {\"id\":\"b_03\",\"t\":\"p\",\"c\":[\"Footer v2\"]}\n]}\n"
 		root := fsNotebookRoot(t, w)
 		docPath := filepath.Join(root, "knowledge", "diffable.attndoc")
 		fsWriteFile(t, docPath, []byte(original))
@@ -830,8 +830,14 @@ func TestAttnDocExternalRewriteRefusesStaleEditorOpsAndTellsAttachedClients(t *t
 		broadcast := testworld.Await(editor, protocol.EventDocBlockOps, func(m protocol.DocBlockOpsMessage) bool {
 			return m.Doc == docID && m.Client == editorClient && m.Rev == editorRev+1
 		})
-		if !strings.Contains(broadcast.OpsJson, "Heartbeat ") {
-			t.Fatalf("broadcast diff ops = %s, want Heartbeat splice", broadcast.OpsJson)
+		if !strings.Contains(broadcast.OpsJson, "Heartbeat ") || !strings.Contains(broadcast.OpsJson, " v2") {
+			t.Fatalf("broadcast diff ops = %s, want splices for b_01 and b_03", broadcast.OpsJson)
+		}
+		if strings.Contains(broadcast.OpsJson, `"b_02"`) {
+			t.Fatalf("broadcast diff ops touched unchanged middle block b_02: %s", broadcast.OpsJson)
+		}
+		if strings.Contains(protocol.Deref(broadcast.SidecarJson), `"b_02"`) {
+			t.Fatalf("sidecar attributed unchanged middle block b_02: %s", protocol.Deref(broadcast.SidecarJson))
 		}
 
 		editor.Send(protocol.DocBlockOpMessage{
