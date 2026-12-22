@@ -2323,176 +2323,6 @@ fn the_settle_chord_settles_the_chat_from_its_composer_and_the_chat_chords_leave
     );
 }
 
-#[test]
-fn new_turn_top_anchors_through_reasoning_and_short_answer_then_releases_on_tool_call() {
-    let daemon = Daemon::scripted();
-    daemon.on("chat_send", |_| talked());
-    let mut world = start(daemon);
-    let mut history = many_turns(10);
-    emit(
-        &mut world,
-        1,
-        true,
-        timeline(Value::Array(history.clone()), idle()),
-    );
-
-    world.gesture(|app| app.click(Target::key(COMPOSER)));
-    world.settle();
-    world.gesture(|app| app.type_text("Explain why this fails"));
-    world.settle();
-    press(&mut world, Key::Enter);
-
-    let next_idx = history.len();
-    let u_new =
-        json!({"_tag": "user", "id": "u_new", "entry": 100, "text": "Explain why this fails"});
-    history.push(u_new.clone());
-    change(
-        &mut world,
-        2,
-        json!([
-            ["s", ["rows", next_idx], u_new],
-            ["s", ["state", "status"], "working"]
-        ]),
-    );
-
-    let view_rect = world.screen().bounds(Target::key(VIEW)).unwrap();
-    let u_rect = world.screen().bounds(Target::key(row("u_new"))).unwrap();
-    let spacer_rect = world
-        .screen()
-        .bounds(Target::key("tile.c.chat.anchor_spacer"))
-        .expect("sending echoes a user row with an active trailing anchor spacer");
-    assert!(spacer_rect[3] > 200.0, "spacer={spacer_rect:?}");
-    let top_gap = u_rect[1] - view_rect[1];
-    assert!(
-        (top_gap - 24.0).abs() <= 4.0,
-        "new user row anchors at ~24pt from top, got {top_gap} (u={u_rect:?}, view={view_rect:?})"
-    );
-
-    let thought_idx = history.len();
-    let thought = json!({"_tag": "reasoning", "id": "t_new", "entry": 101, "text": "Checking cause", "streaming": true});
-    history.push(thought.clone());
-    change(
-        &mut world,
-        3,
-        json!([["s", ["rows", thought_idx], thought]]),
-    );
-    assert!(
-        world
-            .screen()
-            .bounds(Target::key("tile.c.chat.anchor_spacer"))
-            .is_some(),
-        "reasoning row keeps anchor active"
-    );
-    let u_after_thought = world.screen().bounds(Target::key(row("u_new"))).unwrap();
-    assert!(
-        (u_after_thought[1] - view_rect[1] - 24.0).abs() <= 4.0,
-        "reasoning row keeps user row anchored near top: {u_after_thought:?}"
-    );
-
-    let ans_idx = history.len();
-    let short_answer = json!({"_tag": "assistant", "id": "a_short", "entry": 102, "text": "It fails because the flag defaults to false."});
-    history.push(short_answer.clone());
-    change(
-        &mut world,
-        4,
-        json!([
-            ["s", ["rows", thought_idx, "streaming"], false],
-            ["s", ["rows", ans_idx], short_answer],
-            ["s", ["state", "status"], "idle"]
-        ]),
-    );
-    assert!(
-        world
-            .screen()
-            .bounds(Target::key("tile.c.chat.anchor_spacer"))
-            .is_some(),
-        "short finished prose answer keeps anchor active so it never snaps down"
-    );
-    let u_after_answer = world.screen().bounds(Target::key(row("u_new"))).unwrap();
-    assert!(
-        (u_after_answer[1] - view_rect[1] - 24.0).abs() <= 4.0,
-        "short finished answer keeps user row near top: {u_after_answer:?}"
-    );
-    world.advance(Duration::from_secs(2));
-    assert!(world.runtime_is_at_rest());
-    assert!(world.runtime_rests_for(Duration::from_secs(3)));
-
-    world.gesture(|app| app.type_text("Now fix it"));
-    world.settle();
-    press(&mut world, Key::Enter);
-
-    let u2_idx = history.len();
-    let u2 = json!({"_tag": "user", "id": "u_tool", "entry": 103, "text": "Now fix it"});
-    history.push(u2.clone());
-    change(
-        &mut world,
-        5,
-        json!([
-            ["s", ["rows", u2_idx], u2],
-            ["s", ["state", "status"], "working"]
-        ]),
-    );
-    assert!(
-        world
-            .screen()
-            .bounds(Target::key("tile.c.chat.anchor_spacer"))
-            .is_some(),
-        "next send re-anchors the new user row"
-    );
-
-    let call_idx = history.len();
-    let tool_call = json!({"_tag": "call", "id": "c_run", "entry": 104, "kind": "execute", "name": "bash", "status": "running", "subject": "cargo test"});
-    history.push(tool_call.clone());
-    change(&mut world, 6, json!([["s", ["rows", call_idx], tool_call]]));
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.c.chat.anchor_spacer"))
-            .is_none(),
-        "tool call releases the anchor and drops the spacer"
-    );
-
-    let work_user_idx = history.len();
-    world.gesture(|app| app.type_text("Run cleanup"));
-    world.settle();
-    press(&mut world, Key::Enter);
-    let u3 = json!({"_tag": "user", "id": "u_work", "entry": 105, "text": "Run cleanup"});
-    history.push(u3.clone());
-    change(&mut world, 7, json!([["s", ["rows", work_user_idx], u3]]));
-    assert!(
-        world
-            .screen()
-            .bounds(Target::key("tile.c.chat.anchor_spacer"))
-            .is_some()
-    );
-    let work_idx = history.len();
-    let work_item = json!({"_tag": "work", "id": "w_new", "from": 106, "to": 106, "ms": 500, "calls": {"edit": 1}, "files": 1});
-    history.push(work_item.clone());
-    change(
-        &mut world,
-        8,
-        json!([
-            ["s", ["rows", work_idx], work_item],
-            ["s", ["state", "status"], "idle"]
-        ]),
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.c.chat.anchor_spacer"))
-            .is_none(),
-        "work row releases the anchor and returns to tail-follow"
-    );
-    world.advance(Duration::from_secs(1));
-    let work_rect = world.screen().bounds(Target::key(row("w_new"))).unwrap();
-    let view_rect = world.screen().bounds(Target::key(VIEW)).unwrap();
-    assert!(
-        work_rect[1] + work_rect[3] <= view_rect[1] + view_rect[3] + 2.0,
-        "tail-follow keeps the newly added work row in view at the bottom: work={work_rect:?} view={view_rect:?}"
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
 /// Whether the element keyed `key` draws a pixel in the ink `of` picks from the window's scheme.
 fn drawn_in(world: &mut World, key: &str, of: fn(&attn_ui::Tokens) -> rune::Color) -> bool {
     let dark = world.runtime().env.system_dark;
@@ -2862,9 +2692,12 @@ fn slash_command_drawer_filters_completes_and_dismisses_without_stopping_working
     world.settle();
     assert!(says(&world, "/review"));
     assert!(!says(&world, "/compact"));
+    let highlighted = |world: &mut World| drawn_in(world, COMPOSER, |t| t.accent);
+    assert!(!highlighted(&mut world), "/rev names no command");
 
     press(&mut world, Key::Enter);
     assert_eq!(composed(&world), "/review ");
+    assert!(highlighted(&mut world), "the picked command stands out");
     assert!(
         world
             .screen()
@@ -2872,6 +2705,11 @@ fn slash_command_drawer_filters_completes_and_dismisses_without_stopping_working
             .is_none(),
         "completing a command closes the drawer"
     );
+
+    world.gesture(|app| app.press("mod+a"));
+    world.gesture(|app| app.type_text("/reviews the parser"));
+    world.settle();
+    assert!(!highlighted(&mut world), "/reviews names no command");
 
     world.gesture(|app| app.press("mod+a"));
     world.settle();
@@ -2983,6 +2821,14 @@ fn rich_composer_auto_formats_markdown_and_serializes_clean_markdown_on_send() {
     world.settle();
     press(&mut world, Key::Enter);
 
+    world.gesture(|app| app.type_text("Improve a few things"));
+    press_chord(&mut world, "shift+enter");
+    world.gesture(|app| app.type_text("1. the first"));
+    press_chord(&mut world, "shift+enter");
+    world.gesture(|app| app.type_text("the second"));
+    world.settle();
+    press(&mut world, Key::Enter);
+
     assert_eq!(
         sent(&world, "chat_send"),
         [
@@ -3001,8 +2847,155 @@ fn rich_composer_auto_formats_markdown_and_serializes_clean_markdown_on_send() {
                 "session_id": SESSION,
                 "text": "# Title\nbody"
             }),
+            json!({
+                "cmd": "chat_send",
+                "session_id": SESSION,
+                "text": "Improve a few things\n1. the first\n2. the second"
+            }),
         ]
     );
+}
+
+fn caret(world: &World) -> (u64, u64) {
+    let [anchor, focus] = world
+        .screen()
+        .get(Target::key(COMPOSER))
+        .selection
+        .expect("the composer shows a caret");
+    assert_eq!(anchor, focus, "nothing is selected");
+    focus
+}
+
+#[test]
+fn a_click_and_the_arrows_move_the_caret_shown_in_a_draft_of_several_lines() {
+    let mut world = opened(Daemon::scripted());
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.gesture(|app| app.type_text("first line"));
+    press_chord(&mut world, "shift+enter");
+    world.gesture(|app| app.type_text("second line"));
+    press_chord(&mut world, "shift+enter");
+    world.gesture(|app| app.type_text("third line"));
+    world.settle();
+    assert_eq!(caret(&world).0, 2);
+
+    press(&mut world, Key::Up);
+    assert_eq!(caret(&world).0, 1, "Up shows the caret a line higher");
+    press(&mut world, Key::Up);
+    assert_eq!(caret(&world).0, 0);
+    press(&mut world, Key::Down);
+    assert_eq!(caret(&world).0, 1, "Down shows it a line lower");
+
+    let [x, y, _, _] = world.screen().bounds(Target::key(COMPOSER)).unwrap();
+    world.gesture(|app| app.click_at((x + 1.0, y + 6.0)));
+    world.settle();
+    assert_eq!(
+        caret(&world),
+        (0, 0),
+        "a click shows the caret where it lands"
+    );
+
+    world.gesture(|app| app.press("shift+down"));
+    world.settle();
+    assert_eq!(
+        world.screen().get(Target::key(COMPOSER)).selection,
+        Some([(0, 0), (1, 0)]),
+        "a selection made with the keyboard shows"
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_message_sent_after_a_long_answer_leaves_the_answer_s_end_on_screen_as_its_turn_runs() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_send", |_| talked());
+    let mut world = start(daemon);
+    let mut history = many_turns(18);
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(Value::Array(history.clone()), idle()),
+    );
+    let answer_shows = |world: &World, when: &str| {
+        let [_, top, _, height] = world.screen().bounds(Target::key(VIEW)).unwrap();
+        let [_, y, _, h] = world
+            .screen()
+            .bounds(Target::key(row("a18")))
+            .unwrap_or_else(|| panic!("the last answer is not drawn {when}"));
+        assert!(
+            y >= top && y + h <= top + height,
+            "the last answer left the screen {when}: {y}..{} in {top}..{}",
+            y + h,
+            top + height
+        );
+    };
+
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.gesture(|app| app.type_text("Now fix it"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    answer_shows(&world, "as the message is sent");
+
+    for (n, new) in [
+        json!({"_tag": "user", "id": "u_new", "entry": 100, "text": "Now fix it"}),
+        json!({"_tag": "reasoning", "id": "t_new", "entry": 101, "text": "Checking cause"}),
+        json!({"_tag": "call", "id": "c_new", "entry": 102, "kind": "execute", "name": "bash",
+               "status": "running", "subject": "cargo test"}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = new["id"].as_str().unwrap().to_owned();
+        change(
+            &mut world,
+            n as i64 + 2,
+            json!([
+                ["s", ["rows", history.len()], new.clone()],
+                ["s", ["state", "status"], "working"]
+            ]),
+        );
+        history.push(new);
+        answer_shows(&world, &format!("as {id} arrives"));
+    }
+    let [_, top, _, height] = world.screen().bounds(Target::key(VIEW)).unwrap();
+    let [_, y, _, h] = world.screen().bounds(Target::key(row("u_new"))).unwrap();
+    assert!(y >= top && y + h <= top + height, "the message shows");
+
+    world.gesture(|app| app.click(Target::key(row("a18"))));
+    world.settle();
+    press(&mut world, Key::Home);
+    assert!(world.screen().bounds(Target::key(row("u_new"))).is_none());
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.gesture(|app| app.type_text("And test it"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    world.advance(Duration::from_secs(2));
+    answer_shows(&world, "once a message is sent from further up");
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_chat_with_nothing_said_yet_takes_typing_in_its_composer_with_vim_keys_on_too() {
+    for vim in [false, true] {
+        let mut world = start_with(Daemon::scripted(), chat_session(None), |state| {
+            InitialStateMessage {
+                settings: Some([("vim_mode_enabled".to_owned(), vim.to_string())].into()),
+                ..state
+            }
+        });
+        world.open_desktop();
+        emit(&mut world, 1, true, timeline(json!([]), idle()));
+
+        assert_eq!(focused(&world).as_deref(), Some(COMPOSER), "vim {vim}");
+        world.gesture(|app| app.type_text("just go"));
+        world.settle();
+        assert_eq!(composed(&world), "just go", "vim {vim}");
+
+        press(&mut world, Key::Escape);
+        assert_eq!(focused(&world).as_deref(), Some(VIEW), "Escape leaves it");
+        change(&mut world, 2, json!([["s", ["state", "tokens"], 1300]]));
+        assert_eq!(focused(&world).as_deref(), Some(VIEW), "and it stays left");
+    }
 }
 
 #[test]

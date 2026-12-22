@@ -88,7 +88,6 @@ pub(super) fn build(
     let user_tall = item.row.kind() == Some(RowKind::User) && tile.user_tall.contains(&item.key);
     let user_expanded =
         item.row.kind() == Some(RowKind::User) && tile.user_expanded.contains(&item.key);
-    let is_anchor = tile.is_anchor(&item.key);
     let card_selected = super::approval::shows_selection(tile, &item.key);
     let pick = super::approval::pick_of(tile, &item.key);
     let can_go_yolo = item.row.waits()
@@ -132,7 +131,7 @@ pub(super) fn build(
     let version = (
         (item.revision, sent_shown),
         (open, selected, reading, streaming_thought),
-        (user_tall, user_expanded, is_anchor, item.within.is_some()),
+        (user_tall, user_expanded, item.within.is_some()),
         (card_selected, pick, can_go_yolo),
         made.clone(),
         (width_key, copied),
@@ -217,20 +216,12 @@ pub(super) fn build(
                     chat_measure(drawn)
                 };
                 let spaced = spaced_row(framed, item.gap);
-                let spaced = if expandable {
+                if expandable {
                     let (session_press, key_press) = (session_owned.clone(), key.clone());
                     spaced
                         .role("button")
                         .expanded(open)
                         .on_press(move |s: &mut State| super::toggle(s, &session_press, &key_press))
-                } else {
-                    spaced
-                };
-                if is_anchor {
-                    let session_anchor = session_owned.clone();
-                    spaced.on_layout_tx(move |s: &mut State, [_, y, _, h], tx: &mut Tx| {
-                        super::record_anchor_top(s, &session_anchor, y, h, tx)
-                    })
                 } else {
                     spaced
                 }

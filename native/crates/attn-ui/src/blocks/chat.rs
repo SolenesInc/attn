@@ -1,4 +1,4 @@
-use rune::{Color, El, col, row};
+use rune::{Color, El, TextHighlight, col, row};
 use rune_kit::ScrollBar;
 
 use crate::Tokens;
@@ -1341,7 +1341,14 @@ pub fn minimap_preview(
     door::raised(card, Radius::Card, t).key(key.into())
 }
 
-pub fn chat_field(edit: &rune::TextEdit, placeholder: impl Into<String>, t: &Tokens) -> El {
+/// The field a chat message is written in; `command` is the part of it that names a command the
+/// chat runs.
+pub fn chat_field(
+    edit: &rune::TextEdit,
+    command: Option<std::ops::Range<usize>>,
+    placeholder: impl Into<String>,
+    t: &Tokens,
+) -> El {
     crate::system::text_input(edit, Type::Body)
         .rich_style(door::composer_rich_style(t))
         .pill_style({
@@ -1353,6 +1360,9 @@ pub fn chat_field(edit: &rune::TextEdit, placeholder: impl Into<String>, t: &Tok
         .color(t.text_primary)
         .placeholder(placeholder.into(), t.text_muted)
         .caret(t.text_primary, crate::kit(t).selection())
+        .text_highlights(
+            command.map(|name| TextHighlight::new(name, t.accent.alpha(0.16)).color(t.accent)),
+        )
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

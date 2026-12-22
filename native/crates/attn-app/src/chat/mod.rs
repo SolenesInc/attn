@@ -2,15 +2,12 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use attn_client::{Chat, Live, Row, RowKind};
 use attn_ui::Tokens;
 use attn_ui::blocks::{RowGap, UserRun, chat_scroll_to_end};
 use attn_ui::system::{Type, words};
-use rune::{
-    El, GrowthSpec, Key, KeyEvent, ScrollPos, ScrollSource, ScrollSpec, TextEdit, Tx, col, row,
-};
+use rune::{El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, row};
 use rune_kit::ScrollBar;
 use serde_json::Value;
 
@@ -36,8 +33,6 @@ pub(crate) use talk::{composer_key, model_target, session_of_target};
 
 const REMEMBERED_CAP: usize = 64;
 const TYPICAL_LINE: f32 = 15.0;
-const ANCHOR_TOP_INSET: f32 = 24.0;
-const ANCHOR_MIN_VIEWPORT_H: f32 = 240.0;
 
 #[derive(Clone, Default)]
 struct Remembered {
@@ -62,10 +57,6 @@ pub(crate) struct Tiles {
 }
 
 impl Tiles {
-    pub(crate) fn has_tiles(&self) -> bool {
-        !self.tiles.is_empty()
-    }
-
     pub(crate) fn clear_overlays(&mut self) {
         if self.stash_menu.take().is_some()
             || self.history_popover.take().is_some()
@@ -97,7 +88,7 @@ pub(crate) type Reads<'a> = (
     Option<i64>,
     bool,
     (u64, u64, Vec<ChipSaid>),
-    Option<&'a str>,
+    Option<(&'a str, Vec<rune::edit::Caret>)>,
 );
 
 pub(crate) fn reads(state: &State) -> Reads<'_> {
@@ -121,43 +112,8 @@ pub(crate) fn reads(state: &State) -> Reads<'_> {
             .talks
             .iter()
             .find(|(_, talk)| talk.draft.focused)
-            .map(|(session, _)| session.as_str()),
+            .map(|(session, talk)| (session.as_str(), talk.draft.carets())),
     )
-}
-
-#[derive(Default)]
-struct ScrollWatch {
-    anchor_active: AtomicBool,
-    manual_scrolled: AtomicBool,
-}
-
-impl ScrollWatch {
-    fn record(&self, at: ScrollPos) {
-        if self.anchor_active.load(Ordering::Relaxed)
-            && matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum)
-        {
-            self.manual_scrolled.store(true, Ordering::Relaxed);
-        }
-    }
-
-    fn set_anchor_active(&self, active: bool) {
-        self.anchor_active.store(active, Ordering::Relaxed);
-        if !active {
-            self.manual_scrolled.store(false, Ordering::Relaxed);
-        }
-    }
-
-    fn take_manual_scroll(&self) -> bool {
-        self.manual_scrolled.swap(false, Ordering::Relaxed)
-    }
-}
-
-struct TurnAnchor {
-    row_key: String,
-    top_y: Option<f32>,
-    tail_y: Option<f32>,
-    row_h: f32,
-    turn_h: f32,
 }
 
 #[derive(Default)]
@@ -173,10 +129,7 @@ struct Tile {
     viewport: Option<(u32, u32)>,
     viewport_h: f32,
     viewport_top_y: f32,
-    scroll_watch: Arc<ScrollWatch>,
     away_from_bottom: bool,
-    pending_anchor: Option<Option<String>>,
-    anchor: Option<TurnAnchor>,
     minimap_hover: Option<usize>,
     estimate: f32,
     revisions: u64,
@@ -367,60 +320,6 @@ impl Tile {
         row.holds_waiting() || self.open.contains(key)
     }
 
-    pub(super) fn is_anchor(&self, key: &str) -> bool {
-        self.anchor
-            .as_ref()
-            .is_some_and(|anchor| anchor.row_key == key)
-    }
-
-    fn viewport_height(&self) -> f32 {
-        self.viewport_h
-    }
-
-    fn anchor_spacer_height(&self) -> f32 {
-        let Some(anchor) = &self.anchor else {
-            return 0.0;
-        };
-        let viewport_h = self.viewport_height();
-        if viewport_h < ANCHOR_MIN_VIEWPORT_H {
-            return 0.0;
-        }
-        (viewport_h - ANCHOR_TOP_INSET - anchor.turn_h).max(0.0)
-    }
-
-    fn last_user_item(&self) -> Option<(usize, &Item)> {
-        self.items
-            .iter()
-            .enumerate()
-            .rev()
-            .find(|(_, item)| item.row.kind() == Some(RowKind::User))
-    }
-
-    fn has_tool_after(&self, idx: usize) -> bool {
-        self.live.count > 0
-            || self.items[idx + 1..]
-                .iter()
-                .any(|item| matches!(item.row.kind(), Some(RowKind::Call | RowKind::Work)))
-    }
-
-    fn set_anchor(&mut self, row_key: String) {
-        self.anchor = Some(TurnAnchor {
-            row_key,
-            top_y: None,
-            tail_y: None,
-            row_h: 0.0,
-            turn_h: 0.0,
-        });
-        self.scroll_watch.set_anchor_active(true);
-    }
-
-    fn clear_anchor(&mut self) -> bool {
-        self.pending_anchor = None;
-        let had = self.anchor.take().is_some();
-        self.scroll_watch.set_anchor_active(false);
-        had
-    }
-
     fn follow(&mut self, session: &str, chat: Option<&Arc<Chat>>) -> bool {
         let same = match (&self.chat, chat) {
             (Some(held), Some(chat)) => Arc::ptr_eq(held, chat),
@@ -603,16 +502,14 @@ pub(crate) fn follow_cover(state: &mut State, tx: &mut Tx) -> bool {
 
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let covered = covered_by_home(state);
-    let shown_panes: Vec<(String, String)> =
-        crate::desktop::terminal_panes(&state.facts, &state.window)
-            .into_iter()
-            .filter(|pane| {
-                pane.is_chat()
-                    && crate::launch_tile::launch_of(&state.facts, &pane.session_id).is_none()
-            })
-            .map(|pane| (pane.pane_id.clone(), pane.session_id.clone()))
-            .collect();
-    let shown: HashSet<String> = shown_panes.iter().map(|(_, s)| s.clone()).collect();
+    let shown: Vec<String> = crate::desktop::terminal_panes(&state.facts, &state.window)
+        .into_iter()
+        .filter(|pane| {
+            pane.is_chat()
+                && crate::launch_tile::launch_of(&state.facts, &pane.session_id).is_none()
+        })
+        .map(|pane| pane.session_id.clone())
+        .collect();
     let chats = &mut state.window.desk.chats;
     chats.covered = covered;
     let gone: Vec<String> = chats
@@ -662,7 +559,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             .retain(|talking, _| sessions.iter().any(|s| s.id == *talking));
     }
     let mut to_unfold: Vec<(String, String)> = Vec::new();
-    for (pane, session) in shown_panes {
+    for session in shown {
         let closed = state
             .facts
             .chats
@@ -690,9 +587,6 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         }
         let tile = chats.tiles.get_mut(&session).expect("inserted above");
         if tile.follow(&session, state.facts.chats.get(&session)) {
-            chats.revision += 1;
-        }
-        if sync_anchor(&pane, tile, tx) {
             chats.revision += 1;
         }
         for work_id in tile.work_rows_needing_unfold(&session) {
@@ -729,8 +623,9 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
 }
 
 pub(crate) fn set_up_new(state: &mut State, tx: &mut Tx) {
-    if let Some((session, _)) = held(state) {
+    if let Some((session, pane)) = held(state) {
         talk::set_up_new_chat(state, &session, tx);
+        talk::write_in_new_chat(state, &pane, &session, tx);
     }
 }
 
@@ -738,20 +633,6 @@ pub(crate) fn follow_clock(state: &mut State) -> bool {
     let now_ms = state.wall_ms();
     state.window.now_ms = now_ms;
     talk::follow_clock(state, now_ms)
-}
-
-pub(crate) fn follow_scroll(state: &mut State) -> bool {
-    let chats = &mut state.window.desk.chats;
-    let mut changed = false;
-    for tile in chats.tiles.values_mut() {
-        if tile.scroll_watch.take_manual_scroll() && tile.clear_anchor() {
-            changed = true;
-        }
-    }
-    if changed {
-        chats.revision += 1;
-    }
-    changed
 }
 
 fn set_at_bottom(state: &mut State, session: &str, at: bool) -> bool {
@@ -768,151 +649,8 @@ fn set_at_bottom(state: &mut State, session: &str, at: bool) -> bool {
     true
 }
 
-fn scroll_to_end(state: &mut State, pane: &str, session: &str, tx: &mut Tx) {
-    let chats = &mut state.window.desk.chats;
-    if let Some(tile) = chats.tiles.get_mut(session) {
-        tile.clear_anchor();
-    }
-    chats.revision += 1;
+pub(super) fn scroll_to_end(pane: &str, tx: &mut Tx) {
     tx.scroll_to_bottom(view_key(pane));
-}
-
-pub(super) fn arm_new_turn_anchor(state: &mut State, session: &str) {
-    let chats = &mut state.window.desk.chats;
-    let Some(tile) = chats.tiles.get_mut(session) else {
-        return;
-    };
-    let cleared = tile.clear_anchor();
-    let prev_user = tile
-        .last_user_item()
-        .map(|(_, item)| item.row.id().to_owned());
-    tile.pending_anchor = Some(prev_user);
-    if cleared {
-        chats.revision += 1;
-    }
-}
-
-pub(super) fn cancel_pending_anchor(state: &mut State, session: &str) {
-    if let Some(tile) = state.window.desk.chats.tiles.get_mut(session) {
-        tile.pending_anchor = None;
-    }
-}
-
-fn sync_anchor(pane: &str, tile: &mut Tile, tx: &mut Tx) -> bool {
-    if let Some(prev_user) = tile.pending_anchor.clone()
-        && let Some((idx, item)) = tile.last_user_item()
-        && prev_user.as_deref() != Some(item.row.id())
-    {
-        let key = item.key.clone();
-        tile.pending_anchor = None;
-        if !tile.has_tool_after(idx) && tile.viewport_height() >= ANCHOR_MIN_VIEWPORT_H {
-            tile.set_anchor(key.clone());
-            tx.scroll_key_to(key, ANCHOR_TOP_INSET);
-            return true;
-        }
-        return false;
-    }
-    let Some(anchor_key) = tile.anchor.as_ref().map(|a| a.row_key.clone()) else {
-        return false;
-    };
-    let Some(idx) = tile.at(&anchor_key) else {
-        return tile.clear_anchor();
-    };
-    if tile.has_tool_after(idx) {
-        tile.clear_anchor();
-        tx.scroll_to_bottom(view_key(pane));
-        return true;
-    }
-    let viewport_h = tile.viewport_height();
-    if viewport_h > 0.0 && viewport_h < ANCHOR_MIN_VIEWPORT_H {
-        return tile.clear_anchor();
-    }
-    false
-}
-
-pub(super) fn record_anchor_top(
-    state: &mut State,
-    session: &str,
-    top_y: f32,
-    row_h: f32,
-    tx: &mut Tx,
-) {
-    let chats = &mut state.window.desk.chats;
-    let Some(tile) = chats.tiles.get_mut(session) else {
-        tx.live_only();
-        return;
-    };
-    let expected_top = tile.viewport_top_y + ANCHOR_TOP_INSET;
-    let Some(anchor) = tile.anchor.as_mut() else {
-        tx.live_only();
-        return;
-    };
-    anchor.top_y = Some(top_y);
-    anchor.row_h = row_h;
-    if top_y - expected_top > 1.0
-        && let Some(tail_y) = anchor.tail_y
-    {
-        let turn_h = (tail_y - top_y).max(row_h);
-        if turn_h + 0.5 < anchor.turn_h {
-            let row_key = anchor.row_key.clone();
-            anchor.turn_h = turn_h;
-            chats.revision += 1;
-            tx.scroll_key_to(row_key, ANCHOR_TOP_INSET);
-            return;
-        }
-    }
-    tx.live_only();
-}
-
-fn record_anchor_tail(state: &mut State, pane: &str, session: &str, tail_y: f32, tx: &mut Tx) {
-    let chats = &mut state.window.desk.chats;
-    let Some(tile) = chats.tiles.get_mut(session) else {
-        tx.live_only();
-        return;
-    };
-    let viewport_h = tile.viewport_height();
-    let Some(anchor) = tile.anchor.as_mut() else {
-        tx.live_only();
-        return;
-    };
-    anchor.tail_y = Some(tail_y);
-    let Some(top_y) = anchor.top_y else {
-        tx.live_only();
-        return;
-    };
-    let turn_h = (tail_y - top_y).max(anchor.row_h);
-    let max_turn_h = (viewport_h - ANCHOR_TOP_INSET).max(0.0);
-    if viewport_h < ANCHOR_MIN_VIEWPORT_H || turn_h >= max_turn_h {
-        tile.clear_anchor();
-        chats.revision += 1;
-        tx.scroll_to_bottom(view_key(pane));
-        return;
-    }
-    if (turn_h - anchor.turn_h).abs() < 1.0 {
-        tx.live_only();
-        return;
-    }
-    let shrank = turn_h < anchor.turn_h;
-    let row_key = anchor.row_key.clone();
-    anchor.turn_h = turn_h;
-    chats.revision += 1;
-    if shrank {
-        tx.scroll_key_to(row_key, ANCHOR_TOP_INSET);
-    }
-}
-
-fn release_anchor_on_wheel(state: &mut State, session: &str, dy: f32, tx: &mut Tx) -> bool {
-    if dy == 0.0 {
-        tx.live_only();
-        return false;
-    }
-    let chats = &mut state.window.desk.chats;
-    if chats.tiles.get_mut(session).is_some_and(Tile::clear_anchor) {
-        chats.revision += 1;
-    } else {
-        tx.live_only();
-    }
-    false
 }
 
 fn view_key(pane: &str) -> String {
@@ -977,19 +715,6 @@ pub(crate) fn body(
             move |s: &mut State, range| cards::seen(s, &session, range)
         });
     let live_card = state_line::live_card((pane, session), chat, tile, now_ms, t);
-    let anchor_spacer = tile.anchor.as_ref().map(|_| {
-        let spacer_h = tile.anchor_spacer_height();
-        let (pane_s, session_s) = (pane.to_owned(), session.to_owned());
-        rune::el()
-            .key(format!("tile.{pane}.chat.anchor_spacer"))
-            .w_full()
-            .h(spacer_h)
-            .on_layout_tx(move |state: &mut State, [_, y, _, _], tx: &mut Tx| {
-                record_anchor_tail(state, &pane_s, &session_s, y, tx)
-            })
-    });
-    let watch = tile.scroll_watch.clone();
-    let wheel_session = session.to_owned();
     let bottom_session = session.to_owned();
     let rows = col()
         .key(view_key(pane))
@@ -1000,18 +725,11 @@ pub(crate) fn body(
         .grow(1.0)
         .min_h(0.0)
         .items_center()
-        .scroll(ScrollSpec {
-            stick_bottom: tile.anchor.is_none(),
-        })
-        .on_scroll_offset(move |at: ScrollPos| watch.record(at))
+        .scroll(ScrollSpec { stick_bottom: true })
         .on_at_bottom_if(move |state: &mut State, at: bool| {
             set_at_bottom(state, &bottom_session, at)
         })
-        .on_wheel(move |state: &mut State, ev, tx: &mut Tx| {
-            release_anchor_on_wheel(state, &wheel_session, ev.dy, tx)
-        })
-        .child(list)
-        .children(anchor_spacer);
+        .child(list);
     let rows = match tile.row() {
         Some(item) => rows.active_descendant(item.to_owned()),
         None => rows,
@@ -1062,11 +780,10 @@ pub(crate) fn body(
                     )
                 }))
         });
-    let scroll_pill = (tile.away_from_bottom && tile.anchor.is_none()).then(|| {
-        let (pane_s, session_s) = (pane.to_owned(), session.to_owned());
-        let pill = chat_scroll_to_end(format!("tile.{pane}.chat.scroll_to_end"), t).on_press_tx(
-            move |state: &mut State, tx: &mut Tx| scroll_to_end(state, &pane_s, &session_s, tx),
-        );
+    let scroll_pill = tile.away_from_bottom.then(|| {
+        let pane_s = pane.to_owned();
+        let pill = chat_scroll_to_end(format!("tile.{pane}.chat.scroll_to_end"), t)
+            .on_press_tx(move |_: &mut State, tx: &mut Tx| scroll_to_end(&pane_s, tx));
         row()
             .pin(Some(0.0), None, Some(0.0), Some(12.0))
             .justify_center()
@@ -1137,8 +854,7 @@ fn record_viewport(state: &mut State, session: &str, y: f32, w: f32, h: f32, tx:
     };
     tile.viewport_top_y = y;
     tile.viewport_h = h;
-    let cleared = h > 0.0 && h < ANCHOR_MIN_VIEWPORT_H && tile.clear_anchor();
-    if tile.viewport == Some(next) && !cleared {
+    if tile.viewport == Some(next) {
         tx.live_only();
         return;
     }
@@ -1421,7 +1137,6 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             return true;
         }
         Read::Page(pages) => {
-            tile.clear_anchor();
             tx.scroll_page(view, pages);
             return true;
         }
@@ -1432,30 +1147,20 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             toggle(state, &session, &key);
             return true;
         }
-        Read::Turn(dir) => {
-            tile.clear_anchor();
-            turn_target(tile, at, dir)
-        }
-        Read::First => {
-            tile.clear_anchor();
-            (last.is_some()).then_some(0)
-        }
+        Read::Turn(dir) => turn_target(tile, at, dir),
+        Read::First => (last.is_some()).then_some(0),
         Read::Last => {
-            tile.clear_anchor();
             tile.on = last
                 .and_then(|i| tile.items.get(i))
                 .map(|item| item.key.clone());
             tx.scroll_to_bottom_instant(view);
             return true;
         }
-        Read::Step(by) => {
-            tile.clear_anchor();
-            match (at, last) {
-                (_, None) => None,
-                (None, Some(last)) => Some(last),
-                (Some(at), Some(last)) => Some(at.saturating_add_signed(by).min(last)),
-            }
-        }
+        Read::Step(by) => match (at, last) {
+            (_, None) => None,
+            (None, Some(last)) => Some(last),
+            (Some(at), Some(last)) => Some(at.saturating_add_signed(by).min(last)),
+        },
     };
     if let Some(item) = to.and_then(|i| tile.items.get(i)) {
         tile.on = Some(item.key.clone());
@@ -1508,7 +1213,6 @@ pub(super) fn jump_to_turn_key(
     let Some(tile) = chats.tiles.get_mut(session) else {
         return;
     };
-    tile.clear_anchor();
     tile.on = Some(row_key.to_owned());
     tile.minimap_hover = None;
     chats.revision += 1;

@@ -502,7 +502,8 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
             queued,
             chat_composer_card(
                 None,
-                chat_field(&rune::TextEdit::default(), "Message the chat", &t).key("chat.composer"),
+                chat_field(&rune::TextEdit::default(), None, "Message the chat", &t)
+                    .key("chat.composer"),
                 vec![
                     words("Opus 5.5 · high".to_owned(), Type::Small, t.text_secondary)
                         .key("chat.model")

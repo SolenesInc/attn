@@ -756,10 +756,6 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
             Some(asks_has_artifacts),
         );
     let artifacts = artifacts_active && artifact::feeds::poll(state);
-    let scrolled_chat = vis.window_visible
-        && !vis.tiles_obscured
-        && state.window.desk.chats.has_tiles()
-        && chat::follow_scroll(state);
 
     let pre_changed = expired
         || synced_domains
@@ -773,7 +769,6 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         || reported
         || recounted
         || artifacts
-        || scrolled_chat
         || told
         || aged
         || answered
@@ -875,15 +870,12 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
             .shared
             .artifacts_needs_poll(&state.facts, state.daemon.daemon(), None)
         && artifact::feeds::poll(state);
-    let scrolled_chat =
-        vis.window_visible && state.window.desk.chats.has_tiles() && chat::follow_scroll(state);
 
     let pre_changed = expired
         || synced_domains
         || pointed
         || recounted
         || artifacts
-        || scrolled_chat
         || told
         || aged
         || answered

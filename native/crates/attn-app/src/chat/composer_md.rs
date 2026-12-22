@@ -223,7 +223,11 @@ pub(super) fn handle_shift_enter(edit: &mut TextEdit) -> bool {
             }
             true
         }
-        Block::Paragraph | Block::Code | Block::Rule => false,
+        Block::Paragraph => {
+            edit.insert("\n");
+            true
+        }
+        Block::Code | Block::Rule => false,
     }
 }
 

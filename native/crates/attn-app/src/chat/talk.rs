@@ -82,6 +82,7 @@ pub(super) struct Talk {
     stops: Vec<String>,
     pub(super) writing: bool,
     set_up_on_open: bool,
+    focused_on_open: bool,
     stop_pending: bool,
     stop_guard_until_ms: Option<i64>,
     history: Vec<String>,
@@ -101,6 +102,7 @@ impl Default for Talk {
             stops: Vec::new(),
             writing: false,
             set_up_on_open: false,
+            focused_on_open: false,
             stop_pending: false,
             stop_guard_until_ms: None,
             history: Vec::new(),
@@ -225,6 +227,17 @@ fn slash_commands(chat: &Chat) -> Vec<SlashCommand> {
             })
         })
         .collect()
+}
+
+fn command_named(chat: &Chat, draft: &TextEdit) -> Option<std::ops::Range<usize>> {
+    let name = draft.text.strip_prefix('/')?;
+    let name = name.split(char::is_whitespace).next()?;
+    let paragraph = draft.paragraphs().first()?.block == rune::Block::Paragraph;
+    (paragraph
+        && slash_commands(chat)
+            .iter()
+            .any(|command| command.name == name))
+    .then_some(0..name.len() + 1)
 }
 
 fn active_slash_matches(chat: &Chat, talk: &Talk) -> Vec<SlashCommand> {
@@ -368,8 +381,8 @@ fn say(state: &mut State, session: &str, after_turn: bool, tx: &mut Tx) {
         message.text.clear();
     }
     if !message.text.is_empty() || !message.pictures.is_empty() {
-        if message.text != "/compact" {
-            super::arm_new_turn_anchor(state, session);
+        if let Some(pane) = pane_of(state, session) {
+            super::scroll_to_end(&pane, tx);
         }
         talk_of(state, session).awaiting_uploads.push_back(message);
         send_uploaded(state, session, tx);
@@ -441,7 +454,6 @@ pub(super) fn uploaded(
             && let Some(message) = talk.awaiting_uploads.remove(at)
         {
             give_back(talk, [message]);
-            super::cancel_pending_anchor(state, session);
         }
         let talk = talk_of(state, session);
         composer_md::remove_picture(&mut talk.draft, id);
@@ -541,7 +553,6 @@ fn answered(state: &mut State, session: &str, request: &str, answer: Answer, tx:
         return;
     };
     give_back(talk, [message]);
-    super::cancel_pending_anchor(state, session);
     changed(state);
     (state.window).notify(format!("Could not send to the chat: {why}"), tx);
     flush_sends(state, session, tx);
@@ -555,7 +566,6 @@ pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
     let unsent = std::mem::take(&mut talk.awaiting_uploads);
     if !unsent.is_empty() {
         give_back(talk, unsent);
-        super::cancel_pending_anchor(state, session);
     }
     changed(state);
     let message = ChatStopMessage {
@@ -637,14 +647,24 @@ fn give_back(talk: &mut Talk, messages: impl IntoIterator<Item = Message>) {
     talk.compose(messages.into_iter().chain([composed]));
 }
 
+fn pane_of(state: &State, session: &str) -> Option<String> {
+    (crate::desktop::terminal_panes(&state.facts, &state.window).into_iter())
+        .find(|pane| pane.is_chat() && pane.session_id == session)
+        .map(|pane| pane.pane_id.clone())
+}
+
+fn says_nothing_yet(state: &State, session: &str) -> bool {
+    (state.facts.chats.get(session)).is_some_and(|chat| {
+        (chat.rows()).all(|row| row.kind() == Some(attn_client::chat::RowKind::Notice))
+    })
+}
+
 fn set_up(state: &mut State, session: &str, tx: &mut Tx) -> bool {
     if !crate::accounts::waits(state, session) {
         return false;
     }
     let harness = crate::accounts::of_chat(&state.facts, session).map(|h| h.agent);
-    let composer = (crate::desktop::terminal_panes(&state.facts, &state.window).into_iter())
-        .find(|pane| pane.is_chat() && pane.session_id == session)
-        .map(|pane| composer_key(&pane.pane_id));
+    let composer = pane_of(state, session).map(|pane| composer_key(&pane));
     if let Some(harness) = harness
         && state.window.settings.route_picker.is_none()
     {
@@ -655,15 +675,30 @@ fn set_up(state: &mut State, session: &str, tx: &mut Tx) -> bool {
 }
 
 pub(super) fn set_up_new_chat(state: &mut State, session: &str, tx: &mut Tx) {
-    let new = (state.facts.chats.get(session)).is_some_and(|chat| {
-        (chat.rows()).all(|row| row.kind() == Some(attn_client::chat::RowKind::Notice))
-    });
+    let new = says_nothing_yet(state, session);
     let asked = talk_of(state, session).set_up_on_open;
     if !new || asked || !crate::accounts::waits(state, session) {
         return;
     }
     talk_of(state, session).set_up_on_open = true;
     set_up(state, session, tx);
+}
+
+pub(super) fn write_in_new_chat(state: &mut State, pane: &str, session: &str, tx: &mut Tx) {
+    let shown = (state.facts.chats.get(session)).is_some_and(|chat| chat.held());
+    let composer = composer_key(pane);
+    let elsewhere = tx.focused().is_some_and(|focused| focused != composer);
+    if !shown
+        || elsewhere
+        || talk_of(state, session).focused_on_open
+        || !says_nothing_yet(state, session)
+    {
+        return;
+    }
+    talk_of(state, session).focused_on_open = true;
+    if state.window.settings.route_picker.is_none() {
+        tx.focus(composer, false);
+    }
 }
 
 pub(super) fn compact(state: &mut State, session: &str, tx: &mut Tx) {
@@ -873,7 +908,7 @@ pub(super) fn dock(
     let acts = composer_actions(pane, session, chat, talk, waits, t);
     let card = chat_composer_card(
         super::pictures::tray((pane, session), &talk.attached(), pictures, t),
-        field((pane, session), talk, pictures, waits, bot_name, t),
+        field((pane, session), chat, talk, pictures, waits, bot_name, t),
         model.into_iter().chain(permission).collect(),
         meter,
         acts,
@@ -1221,6 +1256,7 @@ fn smart_stash(state: &mut State, pane: &str, session: &str, tx: &mut Tx) {
 
 fn field(
     (pane, session): (&str, &str),
+    chat: &Chat,
     talk: &Talk,
     pictures: &crate::markdown::images::Pictures,
     waits: bool,
@@ -1245,7 +1281,8 @@ fn field(
     } else {
         "Message the chat".to_owned()
     };
-    chat_field(&talk.draft, placeholder.clone(), t)
+    let command = command_named(chat, &talk.draft);
+    chat_field(&talk.draft, command, placeholder.clone(), t)
         .key(composer_key(&pane))
         .label("Message")
         .description(placeholder)
