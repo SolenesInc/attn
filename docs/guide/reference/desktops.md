@@ -104,6 +104,13 @@ see a pinned tab, a link from a session, a document or an agent opens in another
 tab, and the next one reuses it. Only you change a pinned tab's address, and
 Cmd+W leaves it open. Closing the tile closes it.
 
+To keep a page one click away, press the star in the tile's header. The page
+joins a bar of favorites under the address, in every browser tile of the profile.
+Click a favorite to open it in the tab you see, or in another tab when that one
+is pinned. Cmd+click opens it in a new tab behind the page. To remove one, press
+the star again on its page, or the × on it in the bar. A favorite is only a
+shortcut: to keep a page from being replaced, pin its tab.
+
 Agents act on the tab you see. While that one is empty or pinned, they act on
 another tab, and while every tab is pinned they can only read the page or open
 another. The tabs come back, with the same one shown, after you quit and after you

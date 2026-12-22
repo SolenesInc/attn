@@ -133,6 +133,7 @@ const PROFILE_SETTINGS: &[&str] = &[
     "file_openers",
     "file_openers.effective",
     "module.keys",
+    "browser.favorites",
 ];
 
 /// The daemon's facts as this process last heard them. Each slice sits behind its own `Arc`,

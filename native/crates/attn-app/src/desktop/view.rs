@@ -1706,6 +1706,13 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
                     .then(|| focus_document_button(&key, &cx.desktop.id, &leaf.id, cx)),
                 (crate::browser::hosts_pages()
                     && matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND))
+                    .then(|| browser_page(cx.desktop, leaf))
+                    .and_then(|page| {
+                        let on = crate::browser::favorites::shown_is_one(cx.state, &page)?;
+                        Some(favorite_button(&key, page, on, cx.t))
+                    }),
+                (crate::browser::hosts_pages()
+                    && matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND))
                 .then(|| new_tab_button(&key, browser_page(cx.desktop, leaf), cx)),
                 (matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND))
                     .then(|| browser_page(cx.desktop, leaf))
@@ -2073,6 +2080,23 @@ fn new_tab_button(key: &str, page: attn_client::TileKey, cx: &TileCx) -> El {
         cx.t,
         move |state, tx| crate::browser::new_tab(state, &page, tx),
     )
+}
+
+fn favorite_button(key: &str, page: attn_client::TileKey, on: bool, t: &Tokens) -> El {
+    let (label, icon, ink) = match on {
+        true => (
+            "Remove from favorites",
+            &attn_ui::icon::STAR_SOLID,
+            t.accent,
+        ),
+        false => ("Add to favorites", &attn_ui::icon::STAR, t.text_muted),
+    };
+    icon_button(format!("{key}.favorite"), label, icon, IconSize::Regular)
+        .size(Size::Compact)
+        .ink(ink)
+        .on_press_tx(move |state, tx| crate::browser::favorites::toggle_shown(state, &page, tx))
+        .build(t)
+        .into()
 }
 
 fn pin_tab_button(key: &str, page: attn_client::TileKey, cx: &TileCx) -> El {

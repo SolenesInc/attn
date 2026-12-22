@@ -6,9 +6,9 @@ use rune::{Cx, El, Playground, Story, TextEdit, Tx, col, el};
 use rune_kit::TextInput;
 
 use crate::blocks::{
-    Block, Card, Checklist, FloatingPanel, IdLabel, IdMark, IdPlace, Inline, LaunchCard, Notice,
-    Prose, Settling, SettlingChip, Stack, Status, StepMark, Tabs, TerminalBar, TileHeader, Verdict,
-    VerdictChip, drag_ghost, drop_target, id_list, id_scrim, lantern, name_in_place,
+    Block, Card, Checklist, FloatingPanel, IdLabel, IdMark, IdPlace, Inline, LaunchCard, LinkBar,
+    Notice, Prose, Settling, SettlingChip, Stack, Status, StepMark, Tabs, TerminalBar, TileHeader,
+    Verdict, VerdictChip, drag_ghost, drop_target, id_list, id_scrim, lantern, name_in_place,
     terminal_notices, terminal_status, tip,
 };
 use crate::colors::scheme_for;
@@ -84,6 +84,13 @@ pub const TILE_SUBJECTS: &[TileSubject] = &[
         &["story.tabs"],
         &["Rest", "Long", "Smallest long"],
         Some(".tab.1"),
+    ),
+    (
+        "tile-link-bar",
+        "Tiles/Link bar",
+        &["story.links"],
+        &["Rest", "Long", "Smallest long"],
+        Some(".link.1"),
     ),
     (
         "tile-header",
@@ -166,6 +173,9 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
         ))
         .story(common(
             Story::new("Tiles/Tabs", Tiles::default, tabs_story).variant("Rest", |_| {}),
+        ))
+        .story(common(
+            Story::new("Tiles/Link bar", Tiles::default, link_bar_story).variant("Rest", |_| {}),
         ))
         .story(common(
             Story::new("Tiles/Header", Tiles::default, header_story)
@@ -523,6 +533,35 @@ fn tabs_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
         .build(&t);
     let width = if s.smallest { SMALLEST } else { WIDE };
     stage(&t, col().w(width).child(tabs))
+}
+
+fn link_bar_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
+    let t = tokens(cx);
+    let names = if s.long {
+        [LONG_DOCUMENT, "Mailbox", "Calendar"]
+    } else {
+        ["Mailbox", "Calendar", "Chat"]
+    };
+    let bar = names
+        .iter()
+        .enumerate()
+        .fold(
+            LinkBar::new("story.links", "Favorites"),
+            |bar, (i, name)| {
+                let key = format!("story.links.link.{i}");
+                let control = icon_button(
+                    format!("{key}.remove"),
+                    "Remove from favorites",
+                    crate::glyph::TIMES,
+                    IconSize::Small,
+                )
+                .size(Size::Small);
+                bar.link(key, *name, control, &t, pressed, pressed)
+            },
+        )
+        .build(&t);
+    let width = if s.smallest { SMALLEST } else { WIDE };
+    stage(&t, col().w(width).child(bar))
 }
 
 fn id_labels_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {

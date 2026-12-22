@@ -259,6 +259,18 @@ outline!(
     r#"<path d="M9.6 2.4l4 4-1.7.7-2.4 2.4.2 2.5-1 1-5.7-5.7 1-1 2.5.2 2.4-2.4z"/><path d="M5.2 10.8 2.4 13.6"/>"#
 );
 outline!(
+    STAR,
+    16.0,
+    "1.4",
+    r#"<path d="m8 2 1.8 3.8 4.2.6-3 2.9.7 4.1L8 11.4l-3.7 2 .7-4.1-3-2.9 4.2-.6Z"/>"#
+);
+outline!(
+    STAR_SOLID,
+    16.0,
+    "1.4",
+    r#"<path d="m8 2 1.8 3.8 4.2.6-3 2.9.7 4.1L8 11.4l-3.7 2 .7-4.1-3-2.9 4.2-.6Z" fill="currentColor"/>"#
+);
+outline!(
     MAIN_BRANCH,
     16.0,
     "1.6",
@@ -625,6 +637,8 @@ pub fn named(name: &str) -> Option<&'static Icon> {
         "clone" => &CLONE,
         "route" => &ROUTE,
         "pin" => &PIN,
+        "star" => &STAR,
+        "star-solid" => &STAR_SOLID,
         "main-branch" => &MAIN_BRANCH,
         "branch" => &BRANCH,
         "stop" => &STOP,

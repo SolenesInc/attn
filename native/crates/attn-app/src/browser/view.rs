@@ -1,6 +1,6 @@
 use attn_client::TileKey;
 use attn_ui::Tokens;
-use attn_ui::blocks::{Page, Prose, Tabs};
+use attn_ui::blocks::{LinkBar, Page, Prose, Tabs};
 use attn_ui::system::{IconButton, IconSize, Size, icon_button};
 use rune::{El, Tx, col};
 use rune_kit::TextInput;
@@ -55,15 +55,14 @@ pub(crate) fn tabs_key(page: &TileKey) -> String {
 pub(crate) fn page_area(state: &State, page: &TileKey, t: &Tokens) -> El {
     let area = page_slot(page_key(page));
     if super::hosts_pages() {
-        return match state.shared.browser.lock().unwrap().tabs.get(page).cloned() {
-            Some(strip) => col()
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .child(tab_strip(page, &strip, t))
-                .child(area),
-            None => area,
-        };
+        let strip = (state.shared.browser.lock().unwrap().tabs.get(page)).cloned();
+        return col()
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .children(favorites_bar(state, page, t))
+            .children(strip.map(|strip| tab_strip(page, &strip, t)))
+            .child(area);
     }
     let key = format!("tile.{}.unavailable", page.tile);
     area.child(
@@ -95,6 +94,37 @@ fn pin_button(
         .size(Size::Small)
         .ink(ink)
         .on_press_tx(press)
+}
+
+fn favorites_bar(state: &State, page: &TileKey, t: &Tokens) -> Option<El> {
+    let favorites = super::favorites::all(state);
+    if favorites.is_empty() {
+        return None;
+    }
+    let key = format!("tile.{}.favorites.{}", page.tile, page.desktop);
+    let bar = LinkBar::new(key.clone(), "Favorites");
+    let bar = (favorites.into_iter().enumerate()).fold(bar, |bar, (index, favorite)| {
+        let link_key = format!("{key}.{index}");
+        let (shown, behind) = (page.clone(), page.clone());
+        let (url, aside, removed) = (favorite.url.clone(), favorite.url.clone(), favorite.url);
+        let remove = icon_button(
+            format!("{link_key}.remove"),
+            format!("Remove {} from favorites", favorite.name),
+            attn_ui::glyph::TIMES,
+            IconSize::Small,
+        )
+        .size(Size::Small)
+        .on_press_tx(move |state, tx| super::favorites::remove(state, &removed, tx));
+        bar.link(
+            link_key,
+            favorite.name,
+            remove,
+            t,
+            move |state, tx| super::favorites::open(state, &shown, &url, tx),
+            move |state, tx| super::favorites::open_behind(state, &behind, &aside, tx),
+        )
+    });
+    Some(bar.build(t))
 }
 
 fn tab_strip(page: &TileKey, strip: &super::Tabs, t: &Tokens) -> El {

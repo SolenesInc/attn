@@ -305,6 +305,22 @@ try {
     await driver.waitFor(strip(0), { gone: true });
   });
 
+  await runner.step('a_starred_page_opens_from_the_favorites_bar', async () => {
+    queueDaemonSettingRestore(observer, 'browser.favorites');
+    const favorite = (part = '') => ({ key: `tile.${TILE}.favorites.${desktop.id}.0${part}` });
+    const favorites = () => JSON.parse(observer.getSetting('browser.favorites') || '[]').map(({ url }) => url);
+    await driver.click({ key: `tile.${TILE}.favorite` });
+    await observer.waitFor(() => favorites().join() === at('page'), 'the star stores the page as a favorite');
+    await driver.waitFor(favorite());
+    await browser('open', at('other'));
+    await waitText('Other heading');
+    await driver.click(favorite());
+    await observer.waitFor(() => leafOf(observer.desktop(desktop.id), TILE).tile_params === at('page') && tabs().length === 0, 'the favorite opens in the shown tab');
+    await driver.click(favorite('.remove'));
+    await observer.waitFor(() => favorites().length === 0, 'the bar removes the favorite');
+    await driver.waitFor(favorite(), { gone: true });
+  });
+
   if (chromium) {
     await runner.step('a_new_window_link_the_agent_clicks_opens_a_tab_in_the_tile', async () => {
       await browser('open', at('blank'));

@@ -199,7 +199,11 @@ impl Scripted {
 impl BrowserHost for Scripted {
     fn open(&mut self, page: &PageId, profile: &str, tabs: &[Tab], shown: usize) {
         assert!(matches!(page, PageId::Asks | PageId::Tile(_)));
-        assert_eq!(profile, "work", "a page opens in the selected profile");
+        let of = match page {
+            PageId::Tile(tile) => tile.desktop.split('/').next().unwrap(),
+            PageId::Asks => "work",
+        };
+        assert_eq!(profile, of, "a page opens in the selected profile");
         let open = OpenTabs {
             tabs: tabs.to_vec(),
             shown,
@@ -3788,6 +3792,7 @@ fn the_new_tab_button_of_a_page_with_one_tab_shows_an_empty_tab_that_loads_the_t
     };
     assert_eq!(named(&world, 1).as_deref(), Some("New tab"));
     assert_eq!(address(&world), "");
+    assert_eq!(star(&world), None, "an empty tab has no page to star");
     assert_eq!(focused(&world), Some(address_key()));
     assert_eq!(
         engine.shown(),
@@ -4380,4 +4385,233 @@ fn a_browser_tile_popped_out_and_docked_again_keeps_showing_its_empty_tab() {
     page_says(&mut world, tabs_with_empty(&[START, ""], 0, 0));
     assert!(engine.shown().is_some(), "the web tab shows once picked");
     rest(&mut world);
+}
+
+const FAVORITES: &str = "browser.favorites";
+const DOCS: &str = "https://docs.example/";
+
+fn favorite_key(index: usize) -> String {
+    format!("tile.{TILE}.favorites.{DESKTOP}.{index}")
+}
+
+/// The names in the favorites bar, in order.
+fn favorites_shown(world: &World) -> Vec<String> {
+    (0..)
+        .map_while(|index| world.screen().find(Target::key(favorite_key(index))))
+        .filter_map(|link| link.name)
+        .collect()
+}
+
+fn click_favorite(world: &mut World, index: usize, mods: Mods) {
+    world.gesture(|app| app.hold(mods));
+    world.gesture(|app| app.click(Target::key(favorite_key(index))));
+    world.gesture(|app| app.hold(Mods::default()));
+}
+
+fn star(world: &World) -> Option<String> {
+    let star = Target::key(format!("tile.{TILE}.favorite"));
+    world.screen().find(star).and_then(|star| star.name)
+}
+
+/// A daemon that keeps the settings the window writes, on a desktop with a browser tile.
+fn keeping_settings(settings: &[(&str, &str)]) -> Daemon {
+    let daemon = daemon_with(with_browser(MAIL), settings);
+    let kept: HashMap<String, String> = (settings.iter())
+        .map(|&(key, value)| (key.to_owned(), value.to_owned()))
+        .collect();
+    let kept = std::sync::Mutex::new(kept);
+    daemon.on("set_setting", move |r| {
+        let mut settings = kept.lock().unwrap();
+        let text = |field: &str| r[field].as_str().unwrap().to_owned();
+        settings.insert(text("key"), text("value"));
+        json!({
+            "event": "settings_updated",
+            "request_id": r["request_id"],
+            "success": true,
+            "profile_id": r["profile_id"],
+            "changed_key": r["key"],
+            "settings": *settings,
+        })
+    });
+    daemon
+}
+
+#[test]
+fn the_star_adds_and_removes_the_shown_page_and_the_bar_hides_without_favorites() {
+    let (mut world, _engine) = start_on(keeping_settings(&[]));
+    with_open(&page_id(), |open| open.tabs[0].title = "Inbox".into());
+    engine_tells(&mut world);
+    assert_eq!(favorites_shown(&world), Vec::<String>::new());
+    let without = page_rect(&world);
+
+    let press_star = |world: &mut World| {
+        world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.favorite"))));
+        world.settle();
+    };
+    assert_eq!(star(&world).as_deref(), Some("Add to favorites"));
+    press_star(&mut world);
+    let set = world.daemon.sent_of("set_setting").pop().unwrap();
+    assert_eq!(set["key"], json!(FAVORITES));
+    assert_eq!(set["profile_id"], json!("work"));
+    assert_eq!(favorites_shown(&world), ["Inbox"]);
+    assert_eq!(star(&world).as_deref(), Some("Remove from favorites"));
+    assert!(
+        page_rect(&world)[1] > without[1],
+        "the bar is over the page"
+    );
+    rest(&mut world);
+
+    page_says(
+        &mut world,
+        Heard::Located {
+            page: page_id(),
+            url: OTHER.into(),
+        },
+    );
+    assert_eq!(star(&world).as_deref(), Some("Add to favorites"));
+    assert_eq!(favorites_shown(&world), ["Inbox"]);
+    press_star(&mut world);
+    assert_eq!(favorites_shown(&world).len(), 2);
+    press_star(&mut world);
+    assert_eq!(favorites_shown(&world), ["Inbox"]);
+
+    world.gesture(|app| app.click(Target::key(format!("{}.remove", favorite_key(0)))));
+    world.settle();
+    assert_eq!(favorites_shown(&world), Vec::<String>::new());
+    assert_eq!(page_rect(&world), without);
+}
+
+#[test]
+fn a_favorite_opens_here_beside_a_pinned_tab_or_behind_with_command() {
+    let stored = json!([{"url": DOCS, "name": "Docs"}, {"url": THIRD, "name": "Third"}]);
+    let (mut world, engine) = start_on(keeping_settings(&[(FAVORITES, &stored.to_string())]));
+    assert_eq!(favorites_shown(&world), ["Docs", "Third"]);
+    engine.take();
+
+    click_favorite(&mut world, 0, Mods::default());
+    assert_eq!(tab_asks(engine.take()), [Asked::Navigate(DOCS.into())]);
+    assert_eq!(address(&world), DOCS);
+    engine_tells(&mut world);
+
+    let command = Mods {
+        shift: false,
+        ..command_shift()
+    };
+    click_favorite(&mut world, 1, command);
+    assert_eq!(tab_asks(engine.take()), [Asked::OpenTab(THIRD.into())]);
+    assert_eq!(open_tabs(), holds(&[DOCS, THIRD], 0));
+    engine_tells(&mut world);
+    assert_eq!(address(&world), DOCS);
+
+    let (mut world, engine) = start_pinned();
+    world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
+        settings: Some([(FAVORITES.to_owned(), stored.to_string())].into()),
+        ..attn_protocol::SettingsUpdatedMessage::new()
+    });
+    world.settle();
+    engine.take();
+    click_favorite(&mut world, 0, Mods::default());
+    engine_tells(&mut world);
+    click_favorite(&mut world, 1, Mods::default());
+    assert_eq!(
+        open_tabs(),
+        holds(&[&format!("*{MAIL}"), THIRD], 1),
+        "both favorites opened in the one other tab"
+    );
+}
+
+#[test]
+fn a_tile_without_an_address_opens_a_favorite_and_offers_no_star() {
+    let stored = json!([{"url": DOCS, "name": "Docs"}]).to_string();
+    let tree = row(vec![pane("a"), browser_at("")]);
+    let (mut world, engine) = start_on(daemon_with(tree, &[(FAVORITES, &stored)]));
+    assert_eq!(star(&world), None);
+    click_favorite(&mut world, 0, Mods::default());
+    let updates = world.daemon.sent_of("desktop_update_tile");
+    let opened = tab_asks(engine.take());
+    assert!(
+        opened.contains(&Asked::Navigate(DOCS.into()))
+            || updates.iter().any(|u| u["tile_params"] == json!(DOCS)),
+        "{opened:?} {updates:?}"
+    );
+}
+
+#[test]
+fn many_favorites_scroll_in_their_bar_and_leave_the_page_its_room() {
+    let many: Vec<_> = (0..40)
+        .map(|n| json!({"url": format!("{DOCS}{n}"), "name": format!("A long page name {n}")}))
+        .collect();
+    let (world, _engine) = start_on(keeping_settings(&[(FAVORITES, &json!(many).to_string())]));
+    let key = format!("tile.{TILE}.favorites.{DESKTOP}");
+    let bar = (world.runtime().elements().into_iter())
+        .find(|e| e.key.as_deref() == Some(key.as_str()))
+        .unwrap()
+        .rect;
+    let page = page_rect(&world);
+    assert_eq!((bar[0], bar[2]), (page[0], page[2]), "as wide as its tile");
+    assert!(bar[3] < 40.0, "one line: {bar:?}");
+}
+
+#[test]
+fn a_profiles_favorites_go_with_it_and_nothing_is_stored_until_the_next_ones_are_heard() {
+    let stored = json!([{"url": DOCS, "name": "Docs"}]).to_string();
+    let (mut world, _engine) = start_on(keeping_settings(&[(FAVORITES, &stored)]));
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "home".into(),
+            name: "Home".into(),
+            current_desktop_id: "home/desktop_1".into(),
+            ..Profile::default()
+        },
+        desktops: vec![Desktop {
+            id: "home/desktop_1".into(),
+            profile_id: "home".into(),
+            ..desktop(with_browser(OTHER), 1)
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    let bar = Target::key(format!("tile.{TILE}.favorites.home/desktop_1"));
+    assert!(world.screen().find(bar.clone()).is_none());
+    assert_eq!(star(&world).as_deref(), Some("Add to favorites"));
+    let press_star = |world: &mut World| {
+        world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.favorite"))));
+        world.settle();
+    };
+    press_star(&mut world);
+    assert!(world.daemon.sent_of("set_setting").is_empty());
+
+    world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
+        profile_id: Some("home".into()),
+        settings: Some([(FAVORITES.to_owned(), String::new())].into()),
+        ..attn_protocol::SettingsUpdatedMessage::new()
+    });
+    world.settle();
+    press_star(&mut world);
+    let set = world.daemon.sent_of("set_setting").pop().unwrap();
+    assert_eq!(set["profile_id"], json!("home"));
+    assert!(world.screen().find(bar).is_some());
+}
+
+#[test]
+fn a_popped_out_tile_stars_its_page_and_opens_a_favorite_in_its_window() {
+    let (mut world, engine, window) = start_popped_out(MAIL);
+    world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
+        settings: Some(
+            [(
+                FAVORITES.to_owned(),
+                json!([{"url": DOCS, "name": "Docs"}]).to_string(),
+            )]
+            .into(),
+        ),
+        ..attn_protocol::SettingsUpdatedMessage::new()
+    });
+    world.settle();
+    engine.take();
+    let star = Target::key(format!("tile.{TILE}.favorite"));
+    world.tile_gesture(&window, |app| app.click(star));
+    let set = world.daemon.sent_of("set_setting").pop().unwrap();
+    assert!(set["value"].as_str().unwrap().contains(MAIL));
+    world.tile_gesture(&window, |app| app.click(Target::key(favorite_key(0))));
+    assert_eq!(tab_asks(engine.take()), [Asked::Navigate(DOCS.into())]);
 }

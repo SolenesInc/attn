@@ -14,6 +14,10 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   session, a document or an agent then opens in another tab, and the next one
   reuses that tab. Only you change a pinned tab's address, Cmd+W leaves it open,
   and it is back after a restart.
+- **Browser favorites.** Press the star in the browser tile to add its page to a
+  bar under the address, the same in every browser tile of the profile. Click a
+  favorite to open it, or Cmd+click (Ctrl+click on Linux) for a new tab behind
+  the page.
 - **Dismiss an ask that asks you nothing.** An ask with no questions now shows
   Dismiss in place of Send, on the computer and the phone. Press it, or
   Cmd+Enter (Ctrl+Enter on Linux), to close the ask without writing anything:

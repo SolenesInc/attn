@@ -1,6 +1,7 @@
 pub mod chrome;
 pub mod engine;
 pub mod extensions;
+pub(crate) mod favorites;
 mod host;
 mod view;
 

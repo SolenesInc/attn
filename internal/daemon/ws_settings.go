@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -325,6 +326,7 @@ func (d *Daemon) withProfileSettings(base map[string]interface{}, profileID stri
 	settings[setting.SidebarScreen.Key] = d.store.ProfileSetting(profileID, setting.SidebarScreen.Key)
 	settings[setting.FileOpeners.Key] = d.store.ProfileSetting(profileID, setting.FileOpeners.Key)
 	settings[setting.ModuleKeys.Key] = d.store.ProfileSetting(profileID, setting.ModuleKeys.Key)
+	settings[setting.BrowserFavorites.Key] = d.store.ProfileSetting(profileID, setting.BrowserFavorites.Key)
 	settings[setting.FileOpenersEffective.Key] = d.fileOpenersSetting(profileID)
 	rules := d.phonePushRules(profileID)
 	settings[setting.PhonePushRoles.Key] = rules.rolesValue()
@@ -685,6 +687,29 @@ func validateModuleKeys(value string) error {
 		module, command, _ := strings.Cut(named, "/")
 		if !modules.ValidName(module) || !modules.ValidName(command) {
 			return fmt.Errorf("a module command is <module>/<command>, such as tables/export, not %q", named)
+		}
+	}
+	return nil
+}
+
+func validateBrowserFavorites(value string) error {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	var favorites []struct {
+		URL  string `json:"url"`
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal([]byte(value), &favorites); err != nil {
+		return fmt.Errorf("%s is a JSON list of favorites, such as [{\"url\": \"https://example.com/\", \"name\": \"Example\"}]: %w", setting.BrowserFavorites.Key, err)
+	}
+	for _, favorite := range favorites {
+		page, err := url.Parse(favorite.URL)
+		if err != nil || page.Host == "" || page.Scheme != "http" && page.Scheme != "https" {
+			return fmt.Errorf("a favorite's url is an http or https address, not %q", favorite.URL)
+		}
+		if strings.TrimSpace(favorite.Name) == "" {
+			return fmt.Errorf("the favorite %s has no name", favorite.URL)
 		}
 	}
 	return nil

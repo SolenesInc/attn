@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
 )
 
 func TestTheDaemonAcceptsOnlyValidSettingValues(t *testing.T) {
@@ -66,6 +67,10 @@ func TestTheDaemonAcceptsOnlyValidSettingValues(t *testing.T) {
 		{"module.keys", "", true},
 		{"module.keys", `{"refresh":{"key":"r","meta":true}}`, false},
 		{"module.keys", `["desk/refresh"]`, false},
+		{"browser.favorites", `[{"url":"https://example.com/a?b=c","name":"Example"}]`, true},
+		{"browser.favorites", "", true},
+		{"browser.favorites", `{"https://example.com/":"Example"}`, false},
+		{"browser.favorites", `[{"url":"javascript:alert(1)","name":"Script"}]`, false},
 		{"sidebar_harness_logos_enabled", "false", true},
 		{"sidebar_harness_logos_enabled", "sometimes", false},
 		{"unknown_setting", "value", false},
@@ -136,5 +141,24 @@ func TestTheDaemonAcceptsOnlyValidSettingValues(t *testing.T) {
 	}
 	if app.Initial.Settings["chat_idle_compaction_enabled"] != "" && app.Initial.Settings["chat_idle_compaction_enabled"] != "false" {
 		t.Errorf("initial chat_idle_compaction_enabled = %q, want off by default", app.Initial.Settings["chat_idle_compaction_enabled"])
+	}
+}
+
+func TestBrowserFavoritesStayInTheirProfile(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	const starred = `[{"url":"https://example.com/","name":"Example"}]`
+	home := protocol.Deref(app.Initial.SelectedProfileID)
+	setSetting(t, app, "browser.favorites", starred)
+	other := createProfile(app, "Other").ID
+	for _, want := range []struct{ profile, favorites string }{{other, ""}, {home, starred}} {
+		mark := len(app.Log())
+		selectProfile(app, want.profile)
+		got := testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+			return protocol.Deref(m.ProfileID) == want.profile
+		}).Settings["browser.favorites"]
+		if got != want.favorites {
+			t.Errorf("profile %s has favorites %v, want %q", want.profile, got, want.favorites)
+		}
 	}
 }

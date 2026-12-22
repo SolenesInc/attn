@@ -28,6 +28,7 @@ pub mod inspector;
 mod key_line;
 mod lane;
 mod launch_card;
+mod link_bar;
 mod list;
 mod match_code;
 mod measure;
@@ -139,6 +140,7 @@ pub use shelf_row::{Laid, ShelfRow};
 pub(crate) fn stacked(blocks: Vec<Block>) -> rune::El {
     block::spaced(blocks, block::inner_gap, None)
 }
+pub use link_bar::LinkBar;
 pub use surface::Surface;
 pub use tabs::Tabs;
 pub use terminal_bar::TerminalBar;
