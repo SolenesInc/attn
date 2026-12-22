@@ -3,6 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { vi } from 'vitest'
 import type { ChatView } from 'attn-phone-core/chat/chat'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
+import type { ChatCallRow } from 'attn-phone-core/chat/rows.generated'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
@@ -350,6 +351,42 @@ describe('a live chat', () => {
         const reason = 'Update attn on this home to read its chats here.'
         yield* w.showChat(chatOf([], { status: { _tag: 'Unserved', reason } }))
         yield* sees(w, reason)
+      }),
+    ),
+  )
+
+  it.effect('names where a delivery came from, and opens what the agent was given', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const given: ChatRow = {
+          _tag: 'attn',
+          id: 'r',
+          entry: 1,
+          from: { kind: 'automation', name: 'Morning check-in' },
+          text: 'Three workers are done.',
+        }
+        yield* shows(w, chatOf([given, said('a', 'All shards are in.'), settled('t')]))
+        yield* lacks(w, 'Three workers are done.')
+        yield* w.press(fold(/From the routine Morning check-in/))
+        yield* sees(w, 'Three workers are done.')
+        yield* w.press(fold(/From the routine Morning check-in/))
+        yield* lacks(w, 'Three workers are done.')
+      }),
+    ),
+  )
+
+  it.effect('shows a run that has said nothing only once it waits for the user', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const state = { status: 'working', since: now, silent: true } as const
+        const rows = [asked('u', 'Why the gap?'), said('a', 'A margin.'), settled('t')]
+        yield* shows(w, chatOf(rows, { state }))
+        yield* w.expect(testId('chat-working')).toBeAbsent()
+        yield* w.expect(role('button', 'Send')).toExist()
+        const waits = call('c', { approval: { state: 'waiting' }, waiting: 1 }) as ChatCallRow
+        yield* w.showChat(chatOf([...rows, waits], { state, waiting: { calls: [waits] } }))
+        yield* w.expect(testId('chat-working')).toExist()
+        yield* w.expect(testId('chat-waiting-call')).toExist()
       }),
     ),
   )

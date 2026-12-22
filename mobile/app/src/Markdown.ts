@@ -52,6 +52,7 @@ export type MarkdownLook = {
     readonly color?: string
     readonly backgroundColor?: string
   }
+  readonly inlineCodeSides?: number
   readonly wide: 'fits' | 'scrolls'
 }
 
@@ -139,6 +140,8 @@ const pageLook = (palette: Palette): MarkdownLook => ({
   wide: 'fits',
 })
 
+const noBreakSpace = String.fromCharCode(0xa0)
+
 const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<string, string>) => {
   const { palette, look = pageLook(context.palette) } = context
   const body = { fontSize: look.fontSize, lineHeight: look.lineHeight, color: look.color }
@@ -204,12 +207,17 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
             .style({ textDecorationLine: 'line-through' })
             .children(...inlineChildren(node, inLink, images)),
         ]
-      case 'inlineCode':
+      case 'inlineCode': {
+        const side = (key: string) =>
+          look.inlineCodeSides === undefined
+            ? null
+            : h.text.key(key).style({ fontSize: look.inlineCodeSides }).children(noBreakSpace)
         return [
           h.text
             .style({ ...monospace, ...look.inlineCode, ...(inLink ? { color: undefined } : {}) })
-            .children(node.value),
+            .children(side('before'), node.value, side('after')),
         ]
+      }
       case 'break':
         return ['\n']
       case 'link':

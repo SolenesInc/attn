@@ -9,6 +9,7 @@ import {
   answered,
   callSubject,
   callVerb,
+  cameFrom,
   clockTime,
   counted,
   dayName,
@@ -68,6 +69,7 @@ const lookOf = (palette: ChatPalette, size: 'answer' | 'work'): MarkdownLook => 
   listMarker: { color: size === 'answer' ? palette.text : palette.muted, minWidth: 17, paddingRight: 4 },
   listDot: { size: 5, left: 3, color: size === 'answer' ? palette.text : palette.muted },
   inlineCode: { fontSize: 13, backgroundColor: palette.sunken },
+  inlineCodeSides: 8,
   wide: 'scrolls',
 })
 
@@ -515,6 +517,46 @@ const Step = (h: H, shown: Shown, item: Extract<ChatItem, { readonly kind: 'step
   }
 }
 
+const Handed = (h: H, palette: ChatPalette, item: Extract<ChatItem, { readonly kind: 'handed' }>) =>
+  h.view
+    .prop('testID', 'chat-handed')
+    .style({ paddingBottom: 4 })
+    .children(
+      Pressable(h, { onPress: AppMessage.PressedChatFold({ key: item.key }), props: { pressedStyle } })
+        .prop('accessibilityRole', 'button')
+        .prop('accessibilityState', { expanded: item.open })
+        .style(lineLook)
+        .children(
+          Icon(h, 'bell', 14, palette.muted),
+          h.text
+            .prop('numberOfLines', 1)
+            .style({ flexShrink: 1, fontSize: 13, color: palette.muted })
+            .children(cameFrom(item.row)),
+          item.row.at === undefined
+            ? null
+            : h.text
+                .style({ fontSize: 13, color: palette.muted, ...numbers })
+                .children(`· ${clockTime(item.row.at)}`),
+          Chevron(h, palette, item.open),
+        ),
+      item.open
+        ? h.text
+            .prop('selectable', true)
+            .style({
+              fontSize: 14,
+              lineHeight: 20,
+              color: palette.text,
+              backgroundColor: palette.sunken,
+              borderRadius: 10,
+              overflow: 'hidden',
+              paddingHorizontal: 12,
+              paddingVertical: 9,
+              marginBottom: 8,
+            })
+            .children(item.row.text)
+        : null,
+    )
+
 const depthOf = (item: ChatItem | undefined) => (item !== undefined && 'depth' in item ? item.depth : 0)
 
 const Nested = <E>(h: H, palette: ChatPalette, depth: number, closes: number, element: E): any =>
@@ -538,6 +580,8 @@ export const leastHeight = (item: ChatItem): number => {
       return 47
     case 'user':
       return Math.min(longMessage, 23 * linesAtLeast(item.row.text)) + 64
+    case 'handed':
+      return 40 + (item.open ? 20 * linesAtLeast(item.row.text) + 26 : 0)
     case 'notice':
       return 22
     case 'compaction':
@@ -585,6 +629,8 @@ export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | un
         .children(dayName(item.at, shown.now))
     case 'user':
       return Message(h, shown, item.row)
+    case 'handed':
+      return Handed(h, palette, item)
     case 'notice':
       return h.text
         .style({
