@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/harness/internal/chatdef"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/setting"
 )
 
 type Harness struct {
@@ -32,10 +32,17 @@ func (h *Harness) executable() (string, error) {
 
 func (h *Harness) Health(ctx context.Context) harness.Health {
 	health := h.Harness.Health(ctx)
-	if health.Installation == harness.Installed && h.host.Setting(setting.AttnxOpenAIKey) == "" {
-		health.Reason = errNoKey.Error()
+	if health.Installation == harness.Installed && !slices.ContainsFunc(providers, h.hasKey) {
+		health.Reason = errNoKey(providers...).Error()
 	}
 	return health
+}
+
+func (h *Harness) SettingChanged(key string) {
+	h.Harness.SettingChanged(key)
+	if slices.ContainsFunc(providers, func(p provider) bool { return p.key.Key == key }) {
+		h.host.InvalidateModels(h.def.ID(), harness.Chat, "")
+	}
 }
 
 func (h *Harness) Models(ctx context.Context, _ string, _ bool) (harness.Models, error) {
@@ -51,6 +58,10 @@ func (h *Harness) Models(ctx context.Context, _ string, _ bool) (harness.Models,
 	if err := json.Unmarshal(out, &offers); err != nil {
 		return harness.Models{}, fmt.Errorf("read the models of %s: %w", executable, err)
 	}
+	first := max(0, slices.IndexFunc(offers, func(o offer) bool {
+		p, known := providerOf(o.ref().String())
+		return known && h.hasKey(p)
+	}))
 	models := harness.Models{List: make([]protocol.HarnessModel, 0, len(offers)), Detail: "The models attnx knows. Which of them your key may use, its provider says when a chat asks one."}
 	for i, o := range offers {
 		id := o.ref().String()
@@ -65,7 +76,7 @@ func (h *Harness) Models(ctx context.Context, _ string, _ bool) (harness.Models,
 			Access:        protocol.ModelCapabilitySupportUnknown,
 			OneShot:       protocol.ModelCapabilitySupportUnsupported,
 		}
-		if i == 0 {
+		if i == first {
 			model.Default = protocol.Ptr(true)
 		}
 		if len(o.Efforts) > 0 {

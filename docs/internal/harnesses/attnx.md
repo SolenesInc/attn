@@ -10,7 +10,7 @@ Runs `attnx serve --stdio --session <file>`, one JSON object on each line of
 stdin and stdout, protocol 1. attn never downloads it: set
 `attnx_chat_executable` to a build of the repository. Live turn measured: no.
 The claims below were checked with the release build of the named commit
-against a scripted OpenAI service on 2026-12-22.
+against scripted services of OpenAI and Anthropic on 2026-12-22.
 
 - **The session file:** `chats/<session>/<agent session>.db` in the data
   folder, a SQLite database that attnx locks while it runs. attnx commits each
@@ -28,15 +28,19 @@ against a scripted OpenAI service on 2026-12-22.
 - **A lost session:** when the file does not hold the position, attnx sends
   `lost` and `refused` and exits with code 1 `[4009147]`. attn says so in the
   chat, and the next message starts a new session.
-- **The key:** `OPENAI_API_KEY` from `attnx.openai_key`. attnx removes the key
-  and `ATTNX_MCP_SERVERS` from the environment of its commands and of the MCP
-  servers that it starts `[4009147]`. A command can still read the key from
+- **The keys:** `OPENAI_API_KEY` from `attnx.openai_key` and
+  `ANTHROPIC_API_KEY` from `attnx.anthropic_key`. One is enough `[5c1a765]`, and
+  attn never passes on one that only the person's shell has. attnx removes the
+  keys and `ATTNX_MCP_SERVERS` from the environment of its commands and of the
+  MCP servers that it starts `[5c1a765]`. A command can still read a key from
   attnx's own process, as any program of the same user can. An outpost reads
-  the key from the home each time it starts attnx, and stores it nowhere. attn
-  stops attnx after a run that ended because the model failed, so the next run
-  starts with the key that is set then. It does not while a command runs in the
-  background, and that attnx keeps the old key, also after the command has ended,
-  until attn stops it for another reason.
+  the keys from the home each time it starts attnx, and stores them nowhere.
+  attn stops attnx after a run that ended because the model failed, so the next
+  run starts with the keys that are set then. When a chat moves to a model whose
+  key its attnx started without, attn starts attnx again with the next message.
+  It does neither while a command runs in the background. Then a model without a
+  key fails with what is missing, and a key that was refused stays in use, also
+  after the command has ended, until attn stops that attnx for another reason.
 - **Tools:** `read`, `write`, `edit` and `bash`, `stop`, which ends a command
   in the background `[73f237f]`, `codemode`, which runs a program that calls the
   others `[283cc66]`, and those of the MCP servers in
@@ -69,14 +73,19 @@ against a scripted OpenAI service on 2026-12-22.
   withdraws them `[4009147]`. attn sends each again, unless the person's Stop
   took it back. Each time it goes under a new `request`, because attnx never
   takes one `request` twice `[4009147]`.
-- **Models and efforts:** `attnx models` prints both without a key, from
-  OpenAI's documentation, because OpenAI's API lists only ids `[4009147]`. A
-  chat that names no model runs the first one.
-- **Compaction:** before a request of more than `compactAt` tokens, which is
-  272,000 for each model that it lists, or when OpenAI says that a request is
-  too long, a summary takes the place of the older part of the chat and about
-  20,000 tokens stay. The `compact` command does this in a run of its own,
-  which ends as `compacted`, as `nothingToCompact`, or as any run that fails
+- **Models and efforts:** `attnx models` prints both without a key, from the
+  documentation of OpenAI and Anthropic, because OpenAI's API lists only ids
+  `[5c1a765]`. A chat that names no model runs the first one of a provider that
+  has a key, OpenAI before Anthropic `[5c1a765]`. A refusal by one of Anthropic's
+  safety classifiers fails the run, and attnx asks no other model instead
+  `[5c1a765]`.
+- **Compaction:** before a request of more than `compactAt` tokens, which
+  `attnx models` gives for each model (272,000 for GPT, 100,000 for Claude Haiku
+  and 872,000 for the other Claude models `[5c1a765]`), or when the provider
+  says that a request is too long, a summary takes the place of the older part
+  of the chat and about 20,000 tokens stay. `chatdef` repeats the three numbers
+  for the chat's context meter. The `compact` command does this in a run of its
+  own, which ends as `compacted`, as `nothingToCompact`, or as any run that fails
   or is stopped `[e72328c]`. A steer that comes while a run compacts joins it
   after the next round of tools, or else gets a run of its own. attn holds one
   back until a `/compact` is over.

@@ -17,7 +17,7 @@ harness's logo.
 - `chat-on-claude`: run Claude Code in an attn chat tile (behind `chat_agents_enabled`), with per-chat model and effort switching, idle shutdown and resume, and attn's tools.
 - `chat-on-codex`: run Codex in an attn chat tile behind `chat_agents_enabled`, keeping each conversation exclusive to either a chat tile or a terminal tile.
 - `acp-agents`: run built-in `agy`, `opencode`, and `pi` chats behind `chat_agents_enabled`, with per-chat model switching and attn's launch instructions.
-- `chat-on-attnx`: run attnx in an attn chat tile behind `chat_agents_enabled` and `attnx_chat_enabled`, on the OpenAI key in `attnx.openai_key`.
+- `chat-on-attnx`: run attnx in an attn chat tile behind `chat_agents_enabled` and `attnx_chat_enabled`, on the OpenAI key in `attnx.openai_key` or the Anthropic key in `attnx.anthropic_key`.
 - `opencode-terminal`: run OpenCode in a terminal tile (on by default via `opencode_terminal_enabled`) with per-profile state, approvals, session delivery, and attn's tools.
 - `chat-tile`: render a chat session's live timeline with keyboard navigation, foldable work rows, status strip, and token usage.
 - `chat-talk`: send, steer, stop, and continue chat runs from the tile's composer, and pick the chat's harness, model, and effort.
@@ -59,7 +59,7 @@ harness's logo.
 
 - `attn plugin install <source>`, `link <dir>` (both also take `--path`), `reload <name> [--no-install]`, `update <name>`, `list`, `enable <name>`, `disable <name>`, `uninstall <name>`, and `remove <name>` (`cmd/attnd/plugin.go`; a plugin may be declarative only, shipping views, skills or MCP servers with no process), each printing JSON; `attn plugin --help` lists them.
 - `attn delegate --agent <harness> --chat [--model <model>] [--effort <effort>]` starts a delegated chat session ([delegation.md](delegation.md)).
-- `attn settings get|set` for `new_session_agent`, `claude_terminal_executable`, `codex_terminal_executable`, `opencode_terminal_enabled`, `opencode_terminal_executable`, `chat_agents_enabled`, `new_chat_harness`, `new_chat_model`, `new_chat_effort`, `<harness>_chat_executable` (`claude`, `codex`, `agy`, `opencode`, `pi`, `attnx`), `attnx_chat_enabled`, `attnx.openai_key`, `auto_approve_enabled`, `sidebar_harness_logos_enabled`, and `model_tier_overrides` ([settings.md](settings.md)).
+- `attn settings get|set` for `new_session_agent`, `claude_terminal_executable`, `codex_terminal_executable`, `opencode_terminal_enabled`, `opencode_terminal_executable`, `chat_agents_enabled`, `new_chat_harness`, `new_chat_model`, `new_chat_effort`, `<harness>_chat_executable` (`claude`, `codex`, `agy`, `opencode`, `pi`, `attnx`), `attnx_chat_enabled`, `attnx.openai_key`, `attnx.anthropic_key`, `auto_approve_enabled`, `sidebar_harness_logos_enabled`, and `model_tier_overrides` ([settings.md](settings.md)).
 - Prompts: a plugin adapter that asks for launch instructions gets the same agent or chief guidance as the other harnesses (`internal/harness/internal/plugin/plugin.go`; [agent-guidance.md](agent-guidance.md)).
 
 ### Triggers

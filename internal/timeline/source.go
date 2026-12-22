@@ -15,7 +15,7 @@ const readPage = 256
 
 // Harnesses answers what the timeline shows of a harness and its log does not hold.
 type Harnesses struct {
-	CompactThreshold func(harness string, window int64) int64
+	CompactThreshold func(harness, model string, window int64) int64
 	Permission       func(harness string, picked protocol.ChatPermissionMode) *protocol.ChatPermission
 }
 
@@ -191,7 +191,7 @@ func (v *view) sized(d chatlog.End) {
 	}
 	v.size, v.compactsAt = d.Context.Size, 0
 	if v.harnesses.CompactThreshold != nil {
-		v.compactsAt = v.harnesses.CompactThreshold(d.Harness, d.Context.Size)
+		v.compactsAt = v.harnesses.CompactThreshold(d.Harness, d.Model, d.Context.Size)
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 
 type saved struct {
 	Session  string     `json:"session"`
+	Keys     []string   `json:"keys,omitzero"`
 	Dir      string     `json:"dir,omitzero"`
 	Opened   bool       `json:"opened,omitzero"`
 	Refused  bool       `json:"refused,omitzero"`

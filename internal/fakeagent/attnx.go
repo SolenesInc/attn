@@ -48,7 +48,7 @@ const Attnx = Harness("attnx")
 // A compaction fails while the model has said nothing, and otherwise leaves AttnxCompacted of AttnxFull tokens. It
 // waits at the gate of HoldACPCompact. Its messages come in the order that attnx e72328c sent them on 2026-12-22.
 //
-// With FakeAttnxRefusedKey as its key every run ends because the model refused the key.
+// With FakeAttnxRefusedKey as the key of its model's provider, or with none, every run ends because the model failed.
 //
 // It tells the kit of each command it reads, by the names below, once it has acted on it.
 const (
@@ -69,10 +69,25 @@ const FakeAttnxRefusedKey = "sk-refused"
 // AttnxCancelled is the Text of the AttnxDecide with which a stop answers a call that waits.
 const AttnxCancelled = `{"decision":"cancelled"}`
 
-// FakeAttnxModels are the models the fake attnx offers, the first of which it runs when attn names none.
-var FakeAttnxModels = []string{"gpt-6.1-terra", "gpt-6-luna"}
+type attnxModel struct {
+	provider, id string
+	window       int
+}
 
-const attnxWindow = 1_050_000
+// attnxModels are the models the fake attnx offers.
+var attnxModels = []attnxModel{
+	{"openai", "gpt-6.1-terra", 1_050_000},
+	{"openai", "gpt-6-luna", 1_050_000},
+	{"anthropic", "claude-opus-5-6", 1_000_000},
+}
+
+// attnxServed has the models that the fake attnx has a key for first. It runs the first one when attn names none.
+func attnxServed() []attnxModel {
+	works := func(m attnxModel) int { return min(1, len(m.key())) }
+	return slices.SortedStableFunc(slices.Values(attnxModels), func(a, b attnxModel) int { return works(b) - works(a) })
+}
+
+func (m attnxModel) key() string { return os.Getenv(strings.ToUpper(m.provider) + "_API_KEY") }
 
 // AttnxFull and AttnxCompacted are the sizes that the fake attnx gives for each compaction.
 const (
@@ -162,15 +177,15 @@ type attnxCommand struct {
 
 func runAttnx() int {
 	if slices.Equal(os.Args[1:], []string{"models"}) {
-		_ = json.NewEncoder(os.Stdout).Encode(attnxOffers())
+		_ = json.NewEncoder(os.Stdout).Encode(attnxOffers(attnxModels))
 		return 0
 	}
 	if len(os.Args) != 5 || !slices.Equal(os.Args[1:4], []string{"serve", "--stdio", "--session"}) {
 		fmt.Fprintf(os.Stderr, "attnx: fake attnx started with %q\n", os.Args)
 		return 2
 	}
-	if os.Getenv("OPENAI_API_KEY") == "" {
-		fmt.Fprintln(os.Stderr, "attnx: OPENAI_API_KEY must hold a key of the OpenAI API")
+	if attnxServed()[0].key() == "" {
+		fmt.Fprintln(os.Stderr, "attnx: OPENAI_API_KEY or ANTHROPIC_API_KEY must hold an API key")
 		return 1
 	}
 	cfg, err := loadConfig(programDir())
@@ -210,10 +225,10 @@ func runAttnx() int {
 	}
 }
 
-func attnxOffers() []map[string]any {
+func attnxOffers(models []attnxModel) []map[string]any {
 	var offers []map[string]any
-	for _, model := range FakeAttnxModels {
-		offers = append(offers, map[string]any{"provider": "openai", "id": model, "name": strings.ToUpper(model), "contextWindow": attnxWindow, "efforts": []string{"low", "medium", "high"}})
+	for _, m := range models {
+		offers = append(offers, map[string]any{"provider": m.provider, "id": m.id, "name": strings.ToUpper(m.id), "contextWindow": m.window, "efforts": []string{"low", "medium", "high"}})
 	}
 	return offers
 }
@@ -290,7 +305,7 @@ func (a *attnxAgent) open(c attnxCommand) bool {
 		return false
 	}
 	a.setup = c.Setup
-	a.say("opened", map[string]any{"protocol": 1, "models": attnxOffers()})
+	a.say("opened", map[string]any{"protocol": 1, "models": attnxOffers(attnxServed())})
 	for _, it := range a.kept.Items {
 		if it.At > c.After {
 			a.say("item", map[string]any{"id": it.ID, "item": it.Item})
@@ -344,11 +359,15 @@ func attnxServers() map[string]httpMCPServer {
 func (a *attnxAgent) runsOn() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	model := "openai/" + FakeAttnxModels[0]
+	model := a.model()
+	return "on " + model.provider + "/" + model.id + " at " + cmp.Or(a.setup.Effort, "default")
+}
+
+func (a *attnxAgent) model() attnxModel {
 	if m := a.setup.Model; m != nil {
-		model = m.Provider + "/" + m.Model
+		return attnxModel{provider: m.Provider, id: m.Model}
 	}
-	return "on " + model + " at " + cmp.Or(a.setup.Effort, "default")
+	return attnxServed()[0]
 }
 
 func (a *attnxAgent) emit(kind string, fields map[string]any) {
@@ -577,11 +596,8 @@ func (a *attnxAgent) speaks(text string) {
 }
 
 func (a *attnxAgent) modelCalled() {
-	model := FakeAttnxModels[0]
-	if a.setup.Model != nil {
-		model = a.setup.Model.Model
-	}
-	a.say("event", map[string]any{"event": map[string]any{"event": "modelCalled", "conversation": 1, "provider": "openai", "model": model, "attempt": 1, "end": "answered", "milliseconds": 5, "firstPieceMilliseconds": 4, "usage": map[string]any{"input": 10, "output": 5, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0}}})
+	model := a.model()
+	a.say("event", map[string]any{"event": map[string]any{"event": "modelCalled", "conversation": 1, "provider": model.provider, "model": model.id, "attempt": 1, "end": "answered", "milliseconds": 5, "firstPieceMilliseconds": 4, "usage": map[string]any{"input": 10, "output": 5, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0}}})
 }
 
 // compacts says how a compaction for reason went, and returns the end of a run that was for nothing else.
@@ -659,7 +675,10 @@ func attnxOpened(fifo string) chan struct{} {
 
 // answer runs the script of words, and says how the run ends when no message waits.
 func (a *attnxAgent) answer(words string, stopping chan struct{}) string {
-	if os.Getenv("OPENAI_API_KEY") == FakeAttnxRefusedKey {
+	a.mu.Lock()
+	key := a.model().key()
+	a.mu.Unlock()
+	if key == "" || key == FakeAttnxRefusedKey {
 		return attnxFailed
 	}
 	command, arg, _ := strings.Cut(words, " ")

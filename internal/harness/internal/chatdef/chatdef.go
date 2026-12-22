@@ -46,7 +46,7 @@ type Definition struct {
 	Modes             map[protocol.ChatPermissionMode]string
 	Download          *Download
 	UpdatesItself     bool
-	AutoCompact       func(window int64, settingOf func(*setting.Setting) string) int64
+	AutoCompact       func(model string, window int64, settingOf func(*setting.Setting) string) int64
 }
 
 var permissionModes = []protocol.ChatPermissionMode{protocol.ChatPermissionModeAcceptEdits, protocol.ChatPermissionModeAuto, protocol.ChatPermissionModeYolo}
@@ -100,7 +100,9 @@ var ClaudeCode = Definition{
 		protocol.ChatPermissionModeAuto:        string(claudesdk.PermissionModeAuto),
 		protocol.ChatPermissionModeYolo:        string(claudesdk.PermissionModeAcceptEdits),
 	},
-	AutoCompact: func(window int64, _ func(*setting.Setting) string) int64 { return window - claudeCompactReserve },
+	AutoCompact: func(_ string, window int64, _ func(*setting.Setting) string) int64 {
+		return window - claudeCompactReserve
+	},
 }
 
 // claudeCompactReserve: Claude Code 2.1.353 reported its auto-compact point as 967,000 of a 1,000,000 window
@@ -126,14 +128,28 @@ const (
 // piCompactReserve: pi 1.3.0 compacts 16,384 tokens short of the window (core/settings-defaults.js).
 const piCompactReserve = 16_384
 
-// attnxCompactAt: attnx sums up the older part of a chat before a request of more than 272,000 tokens, for each
-// model that it lists (compactAt in attnx models).
-const attnxCompactAt = 272_000
+// attnx 5c1a765 sums up the older part of a chat before a request of more tokens than these (compactAt in attnx
+// models).
+const (
+	attnxCompactGPT    = 272_000
+	attnxCompactClaude = 872_000
+	attnxCompactHaiku  = 100_000
+)
 
-func CompactThreshold(id string, window int64, settingOf func(*setting.Setting) string) int64 {
+func attnxCompactAt(model string) int64 {
+	switch {
+	case strings.HasPrefix(model, "claude-haiku"):
+		return attnxCompactHaiku
+	case strings.HasPrefix(model, "claude-"):
+		return attnxCompactClaude
+	}
+	return attnxCompactGPT
+}
+
+func CompactThreshold(id, model string, window int64, settingOf func(*setting.Setting) string) int64 {
 	for _, def := range Definitions {
 		if string(def.ID()) == id && def.AutoCompact != nil && window > 0 {
-			return def.AutoCompact(window, settingOf)
+			return def.AutoCompact(model, window, settingOf)
 		}
 	}
 	return 0
@@ -180,7 +196,7 @@ var Codex = Definition{
 		protocol.ChatPermissionModeYolo:        "workspace-write",
 	},
 	Env: codexEnv,
-	AutoCompact: func(window int64, settingOf func(*setting.Setting) string) int64 {
+	AutoCompact: func(_ string, window int64, settingOf func(*setting.Setting) string) int64 {
 		percent := int64(codexCompactPercent)
 		if codexBackgroundCompaction(settingOf) {
 			percent = codexBackgroundCompactPercent
@@ -276,7 +292,7 @@ var OpenCode = Definition{
 		protocol.ChatPermissionModeAcceptEdits: "accept-edits",
 		protocol.ChatPermissionModeYolo:        "build",
 	},
-	AutoCompact: func(window int64, _ func(*setting.Setting) string) int64 {
+	AutoCompact: func(_ string, window int64, _ func(*setting.Setting) string) int64 {
 		return window - max(window*openCodeReservePercent/100, openCodeReserveFloor)
 	},
 }
@@ -295,7 +311,7 @@ var Pi = Definition{
 	StartupMeta:     []string{"piAcp", "startupInfo"},
 	StopDropsSteers: true,
 	Modes:           map[protocol.ChatPermissionMode]string{protocol.ChatPermissionModeYolo: ""},
-	AutoCompact:     func(window int64, _ func(*setting.Setting) string) int64 { return window - piCompactReserve },
+	AutoCompact:     func(_ string, window int64, _ func(*setting.Setting) string) int64 { return window - piCompactReserve },
 }
 
 // Attnx's modes say which tools attnx serve runs without asking: the ones for files, or every one.
@@ -314,7 +330,9 @@ var Attnx = Definition{
 		protocol.ChatPermissionModeAcceptEdits: "files",
 		protocol.ChatPermissionModeYolo:        "*",
 	},
-	AutoCompact: func(window int64, _ func(*setting.Setting) string) int64 { return min(window, attnxCompactAt) },
+	AutoCompact: func(model string, window int64, _ func(*setting.Setting) string) int64 {
+		return min(window, attnxCompactAt(model))
+	},
 }
 
 var Definitions = []Definition{ClaudeCode, Codex, Agy, OpenCode, Pi, Attnx}

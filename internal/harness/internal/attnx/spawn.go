@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -16,15 +15,9 @@ import (
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/setting"
 )
 
-const (
-	keyEnv        = "OPENAI_API_KEY"
-	mcpServersEnv = "ATTNX_MCP_SERVERS"
-)
-
-var errNoKey = fmt.Errorf("it needs an API key of OpenAI: set %s", setting.AttnxOpenAIKey.Key)
+const mcpServersEnv = "ATTNX_MCP_SERVERS"
 
 func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error) {
 	head, err := m.c.Log().Head(ctx)
@@ -49,16 +42,21 @@ func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error)
 		return chat.Spawn{}, err
 	}
 	tools := m.c.Tools()
-	env, err := m.env(ctx, tools)
+	applied := chatlog.Applied{Agent: s.Agent, Harness: m.h.def.ID(), ToolsHash: s.Desired.ToolsHash, DesiredGen: s.DesiredGen, Instructed: true, InstructionsInSession: true}
+	setup, err := m.setup(s.Desired, tools, s.Dir, &applied)
+	if err != nil {
+		return chat.Spawn{}, err
+	}
+	keys, of, err := m.h.keys(ctx, applied.Model)
+	if err != nil {
+		return chat.Spawn{}, err
+	}
+	state.Keys = of
+	env, err := m.env(keys, tools)
 	if err != nil {
 		return chat.Spawn{}, err
 	}
 	if err := os.MkdirAll(m.c.Folder(), 0o700); err != nil {
-		return chat.Spawn{}, err
-	}
-	applied := chatlog.Applied{Agent: s.Agent, Harness: m.h.def.ID(), ToolsHash: s.Desired.ToolsHash, DesiredGen: s.DesiredGen, Instructed: true, InstructionsInSession: true}
-	setup, err := m.setup(s.Desired, tools, s.Dir, &applied)
-	if err != nil {
 		return chat.Spawn{}, err
 	}
 	out := []string{string(encode(open{Protocol: protocolVersion, After: configOf(head.AgentConfig).After, Setup: setup}))}
@@ -80,15 +78,7 @@ func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error)
 	return chat.Spawn{Argv: argv, Env: env, Dir: s.Dir, Out: out, State: encoded, Applied: &applied}, nil
 }
 
-func (m *mapper) env(ctx context.Context, tools chat.Tools) ([]string, error) {
-	key, err := m.h.host.Secret(ctx, setting.AttnxOpenAIKey)
-	if err != nil {
-		return nil, err
-	}
-	if key == "" {
-		return nil, errNoKey
-	}
-	own := []string{keyEnv + "=" + key}
+func (m *mapper) env(own []string, tools chat.Tools) ([]string, error) {
 	servers, err := mcpServers(tools)
 	if err != nil {
 		return nil, err
@@ -97,7 +87,7 @@ func (m *mapper) env(ctx context.Context, tools chat.Tools) ([]string, error) {
 		own = append(own, mcpServersEnv+"="+servers)
 	}
 	inAttn := launchenv.Agent{Name: string(m.h.def.ID()), Caller: string(harness.ChatAnchor(m.c.ID())), Attn: launchenv.ActiveAttnExecutable(), Routing: m.h.host.SpawnRoutingEnv(), Own: own}
-	return inAttn.Env(launchenv.Without(m.h.host.LoginEnv(), mcpServersEnv)), nil
+	return inAttn.Env(launchenv.Without(m.h.host.LoginEnv(), onlyFromAttn()...)), nil
 }
 
 type mcpServer struct {

@@ -323,8 +323,8 @@ func (h *Harness) Timeline(_ context.Context, s harness.SessionID) (courier.Sour
 		return nil, err
 	}
 	return timeline.Source(c.log, string(s), timeline.Harnesses{
-		CompactThreshold: func(id string, window int64) int64 {
-			return chatdef.CompactThreshold(id, window, h.host.Setting)
+		CompactThreshold: func(id, model string, window int64) int64 {
+			return chatdef.CompactThreshold(id, model, window, h.host.Setting)
 		},
 		Permission: func(id string, picked protocol.ChatPermissionMode) *protocol.ChatPermission {
 			def, known := chatdef.Of(id)

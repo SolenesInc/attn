@@ -149,7 +149,7 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 			return true, nil
 		},
 		Reconcile: func(drift chat.Drift, _, _ bool) (chat.ReconcilePlan, error) {
-			if drift.Tools && len(fx.s.Background) == 0 {
+			if drift.Tools && len(fx.s.Background) == 0 || fx.startsAgainForAKey() {
 				return chat.ReconcilePlan{Action: chat.RestartWhenIdle}, nil
 			}
 			return chat.ReconcilePlan{Action: chat.Converged}, nil
@@ -309,6 +309,10 @@ func (fx *effects) configure() error {
 	if fx.st.Switching() || want.Harness != fx.m.h.def.ID() || want.Model == "" {
 		return nil
 	}
+	modelWaits := fx.startsAgainForAKey()
+	if modelWaits {
+		want.Model, want.Effort = has.Model, has.Effort
+	}
 	agentMode := fx.m.h.def.Modes[fx.st.PermissionMode()]
 	if want.Model == has.Model && want.Effort == has.Effort && want.InstructionsVersion == has.InstructionsVersion && agentMode == has.AgentMode {
 		return nil
@@ -317,12 +321,17 @@ func (fx *effects) configure() error {
 	if err != nil {
 		return err
 	}
-	if want.ToolsHash == has.ToolsHash {
+	if !modelWaits && want.ToolsHash == has.ToolsHash {
 		has.DesiredGen = fx.st.Head.DesiredGen
 	}
 	fx.st.SetApplied(has)
 	fx.send(configure{Setup: setup})
 	return nil
+}
+
+func (fx *effects) startsAgainForAKey() bool {
+	p, known := providerOf(fx.st.Desired.Model)
+	return known && !slices.Contains(fx.s.Keys, p.id) && len(fx.s.Background) == 0
 }
 
 func (fx *effects) status(m message) {
