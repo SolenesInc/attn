@@ -1,1 +1,0 @@
-| Show the user something for one task: a form, items one by one, a table, facts, media, or status that a script keeps current; or read their answers | `attn surface guide`, `attn surface open`, `attn surface shot`, `attn surface read` | |

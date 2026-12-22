@@ -8,11 +8,11 @@ import (
 )
 
 const (
-	// Measured 2026-12-21 with Garden, Asks, Modules, Surfaces, Artifacts on:
-	// tools-mode launch = 11,487 chars; CLI-mode launch = 20,464 chars.
+	// Measured 2026-12-22 with Garden, Asks and every hint setting on:
+	// tools-mode launch = 11,438 chars; CLI-mode launch = 17,672 chars without its shell hints.
 	// Tripwires catch unbudgeted launch growth paid on every session.
 	maxLaunchToolsChars = 11500
-	maxLaunchCLIChars   = 20500
+	maxLaunchCLIChars   = 17700
 )
 
 func TestLaunchPromptFitsContextBudgetAndScopesTerminalGuidance(t *testing.T) {
@@ -26,25 +26,24 @@ func TestLaunchPromptFitsContextBudgetAndScopesTerminalGuidance(t *testing.T) {
 	}
 
 	base := Launch{
-		Garden:    true,
-		Asks:      true,
-		Surfaces:  true,
-		Modules:   true,
-		Artifacts: true,
+		Garden:   true,
+		Asks:     true,
+		Settings: HintSettings(),
 	}
 	tools := base
 	tools.AgentTools = true
 	toolsText := tools.Instructions()
-	if n := utf8.RuneCountInString(toolsText); n > maxLaunchToolsChars {
-		t.Errorf("tools-mode session/launch is %d chars, over tripwire %d; cut launch text or update the measured receipt", n, maxLaunchToolsChars)
+	if n := utf8.RuneCountInString(strings.Replace(toolsText, tools.ShellHints(), "", 1)); n > maxLaunchToolsChars {
+		t.Errorf("tools-mode session/launch without its shell hints is %d chars, over tripwire %d; cut launch text or update the measured receipt", n, maxLaunchToolsChars)
 	}
 	if !strings.Contains(toolsText, filePathsText) {
 		t.Error("terminal tools-mode launch omits session/file-paths.md")
 	}
 
-	cliText := base.Instructions()
-	if n := utf8.RuneCountInString(cliText); n > maxLaunchCLIChars {
-		t.Errorf("CLI-mode session/launch is %d chars, over tripwire %d; cut launch text or update the measured receipt", n, maxLaunchCLIChars)
+	hints := base.ShellHints()
+	fixed := strings.Replace(base.Instructions(), hints, "", 1)
+	if n := utf8.RuneCountInString(fixed); n > maxLaunchCLIChars {
+		t.Errorf("CLI-mode session/launch without its shell hints is %d chars, over tripwire %d; cut launch text or update the measured receipt", n, maxLaunchCLIChars)
 	}
 
 	chat := tools

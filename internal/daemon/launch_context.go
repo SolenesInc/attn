@@ -11,6 +11,7 @@ import (
 	"github.com/victorarias/attn/internal/bot"
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/hooks"
+	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 )
@@ -20,10 +21,7 @@ type instructionSnapshot struct {
 	asks                bool
 	vent                bool
 	toolVents           bool
-	modules             bool
-	tileCalls           bool
-	surfaces            bool
-	artifacts           bool
+	settings            []string
 	gardenBeds          string
 	member              crew.Member
 	crewBound           bool
@@ -37,11 +35,8 @@ type instructionSnapshot struct {
 
 func (d *Daemon) baseInstructionSnapshot(sessionID protocol.SessionID) instructionSnapshot {
 	snap := instructionSnapshot{
-		gardenV2:  d.on(setting.GardenV2Enabled),
-		modules:   d.on(setting.ModulesEnabled),
-		tileCalls: d.on(setting.TileCallsEnabled),
-		surfaces:  d.on(setting.SurfacesEnabled),
-		artifacts: d.on(setting.ArtifactsEnabled),
+		gardenV2: d.on(setting.GardenV2Enabled),
+		settings: d.hintSettingsOn(),
 	}
 	if d.store != nil {
 		vents := d.launchVentIntent(sessionID)
@@ -67,6 +62,13 @@ func (d *Daemon) baseInstructionSnapshot(sessionID protocol.SessionID) instructi
 	return snap
 }
 
+func (d *Daemon) hintSettingsOn() []string {
+	return slices.DeleteFunc(prompts.HintSettings(), func(key string) bool {
+		s, known := setting.Lookup(key)
+		return !known || !d.on(s)
+	})
+}
+
 func (d *Daemon) hashInstructions(snap instructionSnapshot) int {
 	h := sha256.New()
 	writeField := func(k, v string) {
@@ -76,12 +78,16 @@ func (d *Daemon) hashInstructions(snap instructionSnapshot) int {
 	writeField("asks", strconv.FormatBool(snap.asks))
 	writeField("vent", strconv.FormatBool(snap.vent))
 	writeField("tool_vents", strconv.FormatBool(snap.toolVents))
-	writeField("modules", strconv.FormatBool(snap.modules))
-	if snap.tileCalls {
-		writeField("tile_calls", "true")
+	writeField("modules", strconv.FormatBool(slices.Contains(snap.settings, setting.ModulesEnabled.Key)))
+	writeField("surfaces", strconv.FormatBool(slices.Contains(snap.settings, setting.SurfacesEnabled.Key)))
+	writeField("artifacts", strconv.FormatBool(slices.Contains(snap.settings, setting.ArtifactsEnabled.Key)))
+	for _, key := range snap.settings {
+		switch key {
+		case setting.ModulesEnabled.Key, setting.SurfacesEnabled.Key, setting.ArtifactsEnabled.Key:
+		default:
+			writeField(key, "true")
+		}
 	}
-	writeField("surfaces", strconv.FormatBool(snap.surfaces))
-	writeField("artifacts", strconv.FormatBool(snap.artifacts))
 	if snap.gardenBeds != "" {
 		writeField("garden_beds", snap.gardenBeds)
 	}
@@ -138,10 +144,7 @@ func (d *Daemon) prepareLaunchContextWithVersion(sessionID protocol.SessionID, s
 		Asks:                   snap.asks,
 		Vent:                   snap.vent,
 		ToolVents:              snap.toolVents,
-		Modules:                snap.modules,
-		TileCalls:              snap.tileCalls,
-		Surfaces:               snap.surfaces,
-		Artifacts:              snap.artifacts,
+		Settings:               snap.settings,
 		SelfReportPullRequests: selfReportPullRequests,
 		GardenBeds:             snap.gardenBeds,
 	}
@@ -190,15 +193,11 @@ func (d *Daemon) instructionsVersion(sessionID protocol.SessionID) int {
 func instructionSettingKey(key string) bool {
 	switch key {
 	case setting.GardenV2Enabled.Key,
-		setting.ModulesEnabled.Key,
-		setting.TileCallsEnabled.Key,
-		setting.SurfacesEnabled.Key,
-		setting.ArtifactsEnabled.Key,
 		setting.AsksEnabled.Key,
 		setting.AnalyticsEnabled.Key,
 		setting.AnalyticsToolVents.Key,
 		setting.NotebookRoot.Key:
 		return true
 	}
-	return slices.Contains(agentToolsCatalog().InstructionSettings, key)
+	return slices.Contains(prompts.HintSettings(), key)
 }

@@ -25,6 +25,7 @@ protocol_outputs=(
   cli/attn/src/commands/seed/help_generated.rs
   internal/prompts/content/skills/attn/references/garden.md
   internal/prompts/tool_families_generated.go
+  internal/prompts/hints_generated.go
   cli/testdata/check_id.jsonl
   cli/testdata/instance.jsonl
   cli/testdata/step_slug.jsonl

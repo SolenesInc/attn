@@ -6,7 +6,7 @@ groups:
     summary: "read or add to the Notebook"
     map:
       rows:
-        - {need: "Read the Notebook or add to its journal", tools: [journal_append], references: [notebook]}
+        - {need: "Read the Notebook or add to its journal", tools: [journal_append], references: [notebook], cli_note: "Use your file tools to read the Notebook and to change its other `.md` files, such as knowledge."}
     doc: |
       The journal is the Notebook's daily log, one file per day at journal/<date>.md, in the Notebook of the calling session's profile. `attn skill --reference notebook` says how to read and add to the Notebook.
     flags:

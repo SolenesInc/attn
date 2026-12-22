@@ -34,10 +34,8 @@ func runSkill(args command.SkillArgs, commandRules func(name string) (string, bo
 		return nil, command.Refuse(command.CodeListAndReference, "{list} and {reference} are mutually exclusive; pass one")
 	case args.List:
 		return strings.Join(attnskill.SkillReferenceNames(), "\n") + "\n", nil
-	case reference == "" && throughTools:
-		return command.Teaching(prompts.RenderText("session", "attn-map-tools", prompts.Values{}) + "\n"), nil
 	case reference == "":
-		return command.Teaching(prompts.RenderText("session", "attn-map", prompts.Values{}) + "\n"), nil
+		return command.Teaching(prompts.AttnMap(throughTools) + "\n"), nil
 	}
 	content, err := attnskill.SkillFile("references/" + strings.TrimSuffix(reference, ".md") + ".md")
 	if err != nil {

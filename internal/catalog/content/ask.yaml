@@ -56,7 +56,7 @@ groups:
     summary: "tell the user something that needs no answer"
     map:
       rows:
-        - {need: "Inform the user", tools: [tell]}
+        - {need: "Inform the user", tools: [tell], cli_note: "It puts markdown that needs no answer in the user's queue."}
     flags:
       - {name: session, placeholder: "<id>", doc: "session id (defaults to the current session)"}
 

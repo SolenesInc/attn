@@ -108,6 +108,10 @@ type MapRow struct {
 	Tools      []string `yaml:"tools"`
 	References []string `yaml:"references"`
 	Guides     []string `yaml:"guides"`
+	CLIExtra   []string `yaml:"cli_extra"`
+	CLINote    string   `yaml:"cli_note"`
+	Family     string   `yaml:"-"`
+	Setting    string   `yaml:"-"`
 }
 
 func (r MapRow) reading() string {
@@ -689,24 +693,34 @@ func (t TopLevel) File() string {
 	return t.Command.File
 }
 
+type IntentLead struct {
+	Family  string
+	Setting string
+	Text    string
+}
+
 type IntentMap struct {
 	Opening string
+	Leads   []IntentLead
 	Rows    []MapRow
 	Notes   []string
 }
 
 func (c *Catalog) IntentMap(on func(setting string) bool) IntentMap {
 	var m IntentMap
-	leadOf := map[string]string{}
+	leadOf := map[string]IntentLead{}
 	for _, top := range c.TopLevel() {
 		family := top.Map()
 		if family == nil || family.Setting != "" && !on(family.Setting) {
 			continue
 		}
 		if lead := strings.TrimSpace(family.Lead); lead != "" {
-			leadOf[top.Name] = lead
+			leadOf[top.Name] = IntentLead{Family: top.Name, Setting: family.Setting, Text: lead}
 		}
-		m.Rows = append(m.Rows, family.Rows...)
+		for _, row := range family.Rows {
+			row.Family, row.Setting = top.Name, family.Setting
+			m.Rows = append(m.Rows, row)
+		}
 		if text := strings.TrimSpace(family.Notes); text != "" {
 			m.Notes = append(m.Notes, text)
 		}
@@ -714,29 +728,87 @@ func (c *Catalog) IntentMap(on func(setting string) bool) IntentMap {
 	var opening []string
 	for _, family := range c.Server.Leads {
 		if lead, on := leadOf[family]; on {
-			opening = append(opening, lead)
+			m.Leads = append(m.Leads, lead)
+			opening = append(opening, lead.Text)
 		}
 	}
 	m.Opening = strings.Join(append(opening, strings.TrimSpace(c.Server.Intro)), " ")
 	return m
 }
 
-func (r MapRow) toolLine() string {
-	line := "- " + strings.TrimSpace(r.Need) + ": " + strings.Join(r.Tools, ", ")
+func (r MapRow) line(commands string) string {
+	line := "- " + strings.TrimSpace(r.Need) + ": " + commands
 	if reading := r.reading(); reading != "" {
 		line += " (" + reading + ")"
 	}
 	return line
 }
 
+func (r MapRow) ShellOnly() bool { return len(r.Tools) == 0 }
+
+func (r MapRow) ToolLine() string { return r.line(strings.Join(r.Tools, ", ")) }
+
+func (c *Catalog) ShellLine(r MapRow) string {
+	var names []string
+	for _, tool := range r.Tools {
+		if cmd, ok := c.toolNamed(tool); ok {
+			names = append(names, cmd.Name)
+		}
+	}
+	line := r.line(shellCommands(append(names, r.CLIExtra...)))
+	if note := strings.TrimSpace(r.CLINote); note != "" {
+		line += ". " + note
+	}
+	return line
+}
+
+func shellCommands(names []string) string {
+	var commands []string
+	for i := 0; i < len(names); {
+		parent := names[i][:strings.LastIndex(names[i], " ")+1]
+		var verbs []string
+		for ; i < len(names) && names[i][:strings.LastIndex(names[i], " ")+1] == parent; i++ {
+			verbs = append(verbs, names[i][len(parent):])
+		}
+		verb := strings.Join(verbs, "|")
+		if len(verbs) > 1 {
+			verb = "<" + verb + ">"
+		}
+		commands = append(commands, "`attn "+parent+verb+"`")
+	}
+	return strings.Join(commands, ", ")
+}
+
+var toolInText = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile("(?:attn's )?`([a-z_]+)(\\(\\))?`") })
+
+func (c *Catalog) ShellLead(l IntentLead) string {
+	return toolInText().ReplaceAllStringFunc(l.Text, func(match string) string {
+		if cmd, ok := c.toolNamed(toolInText().FindStringSubmatch(match)[1]); ok {
+			return "`attn " + cmd.Name + "`"
+		}
+		return match
+	})
+}
+
+func (c *Catalog) toolNamed(name string) (*Command, bool) {
+	for i := range c.Commands {
+		if cmd := &c.Commands[i]; cmd.IsTool() && cmd.ToolName() == name {
+			return cmd, true
+		}
+	}
+	return nil, false
+}
+
 func (c *Catalog) Instructions(on func(setting string) bool) string {
 	m := c.IntentMap(on)
 	parts := []string{m.Opening}
-	if len(m.Rows) > 0 {
-		lines := make([]string, len(m.Rows))
-		for i, row := range m.Rows {
-			lines[i] = row.toolLine()
+	var lines []string
+	for _, row := range m.Rows {
+		if !row.ShellOnly() {
+			lines = append(lines, row.ToolLine())
 		}
+	}
+	if len(lines) > 0 {
 		parts = append(parts, strings.Join(lines, "\n"))
 	}
 	return strings.Join(append(parts, m.Notes...), "\n\n")
@@ -802,8 +874,22 @@ func (c *Catalog) mapProblems() []string {
 			if strings.TrimSpace(row.Need) == "" || strings.Contains(row.Need, "|") || strings.Contains(strings.TrimSpace(row.Need), "\n") {
 				add("a map row's need must be one line without |")
 			}
-			if len(row.Tools) == 0 {
-				add("map row %q names no tool", row.Need)
+			if len(row.Tools) == 0 && len(row.CLIExtra) == 0 {
+				add("map row %q names no command", row.Need)
+			}
+			if strings.Contains(strings.TrimSpace(row.CLINote), "\n") {
+				add("map row %q: cli_note is more than one line", row.Need)
+			}
+			for _, name := range row.CLIExtra {
+				cmd, ok := c.Command(name)
+				switch {
+				case !ok || !slices.Contains(c.FamilyCommands(top.Name), cmd):
+					add("map row %q: cli_extra names %q, which is not a command of this family", row.Need, name)
+				case cmd.Hidden:
+					add("map row %q: cli_extra names %q, which is hidden", row.Need, name)
+				case slices.Contains(row.Tools, cmd.ToolName()):
+					add("map row %q: cli_extra names %q, which tools already names", row.Need, name)
+				}
 			}
 			for _, name := range row.Tools {
 				if !tools[name] {

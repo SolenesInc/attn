@@ -1,11 +1,17 @@
 # The MCP server attn serves at /mcp. `description` is the one line a harness
 # shows before it reads the server's instructions. The instructions are the
 # intent map: the `map.lead` of each group that `leads` names, in that order,
-# and `intro` as one paragraph, then a list of every group's `map.rows`, then
-# each group's `map.notes`. A map that names a feature `setting` is in the
+# and `intro` as one paragraph, then a list of every group's `map.rows`
+# that name `tools`, then each group's `map.notes`. A map that names a feature `setting` is in the
 # instructions only while that setting is on, so the daemon serves one text for
 # each combination of those settings, chosen when a session connects. A group
 # that offers tools needs a map.
+# The shell hints come from the same leads and rows, with each tool as its shell
+# command. A row's `cli_extra` names more commands of the family and `cli_note`
+# adds a sentence, both for the shell only. A row with no `tools` is for the
+# shell only. A CLI launch leaves out the ask lead, and lists the ask and vent
+# rows only when the session launched with them. `attn skill` and `attn --help`
+# list only what no setting gates.
 # `record` and `do` are the tools that run a script: `record` runs commands of
 # effect read or record, `do` runs commands of any effect. `text` is the tool's
 # description and `script` its argument's. A command marked `upfront` has its

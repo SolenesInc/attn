@@ -89,6 +89,9 @@ func writeCatalog(cliRoot, referencesDir, goRoot string) error {
 	if err := writeToolFamilies(c, goRoot); err != nil {
 		return err
 	}
+	if err := writeHints(c, goRoot); err != nil {
+		return err
+	}
 	g.c = c.WithoutGatedArgs()
 	for _, name := range c.LayerFamilies() {
 		group := g.family(name)

@@ -36,7 +36,7 @@ func (e *editor) surfacesReport(ctx context.Context, base string) (surfacesRepor
 	if err != nil {
 		return surfacesReport{}, err
 	}
-	baseLaunch := prompts.Launch{Garden: true, Asks: true, Modules: true, Surfaces: true, Artifacts: true}
+	baseLaunch := prompts.Launch{Garden: true, Asks: true, Settings: prompts.HintSettings()}
 	toolsLaunch := baseLaunch
 	toolsLaunch.AgentTools = true
 	chatLaunch := toolsLaunch
@@ -61,6 +61,7 @@ func (e *editor) surfacesReport(ctx context.Context, base string) (surfacesRepor
 		{"internal/prompts", "session/launch (tools, terminal)", utf8.RuneCountInString(toolsLaunch.Instructions()), 0},
 		{"internal/prompts", "session/launch (CLI, terminal)", utf8.RuneCountInString(baseLaunch.Instructions()), 0},
 		{"internal/prompts", "session/launch (tools, chat)", utf8.RuneCountInString(chatLaunch.Instructions()), 0},
+		{"internal/prompts", "shell hints within session/launch (CLI, terminal)", utf8.RuneCountInString(baseLaunch.ShellHints()), 0},
 		{"internal/catalog", "MCP server instructions (all settings on)", utf8.RuneCountInString(cat.Instructions(func(string) bool { return true })), 0},
 		{"internal/catalog", "attn_record description", utf8.RuneCountInString(cat.RecordDescription()), catalog.MaxUpfrontChars},
 		{"internal/catalog", "attn_do description", utf8.RuneCountInString(cat.DoDescription()), catalog.MaxUpfrontChars},

@@ -25,7 +25,7 @@ ends the callout with Esc, once the card has the keyboard. Callouts are always o
 
 - `attn callout anchors [--json]` and `attn callout show <anchor> <text> [<anchor> <text>]... [--json] [--session <id>]` (`cli/attn/src/commands/callout/mod.rs`).
 - Tools: `callout_anchors` and `callout_show` over `/mcp`. `callout_show` takes `steps`, a list of `{anchor, text}`.
-- Prompts: `attn skill --reference callouts` covers when to point, the anchors and the limits. The catalog generates it (`internal/prompts/content/skills/attn/references/callouts.md`). The attn map names it in a row of its own (`internal/prompts/content/session/attn-map/callout.md`).
+- Prompts: `attn skill --reference callouts` covers when to point, the anchors and the limits. The catalog generates it (`internal/prompts/content/skills/attn/references/callouts.md`). The attn map names it in a row of its own (`internal/catalog/content/callout.yaml`).
 
 ## Driving it
 

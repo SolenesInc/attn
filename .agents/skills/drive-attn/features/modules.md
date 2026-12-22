@@ -98,10 +98,10 @@ the daemon sends the app no module, the app shows attn's own sidebar, and a
 
 ### Agents
 
-- `attn module ...` (`internal/catalog/content/module.yaml`; MCP tools `module_*`). The attn map's row "Build or change a module (sidebar, title bar, tile)" in MCP instructions and "Build or change an attn module (sidebar, title bar, or tile app)" in the CLI launch map (both behind `modules_enabled`) point to `module guide`.
+- `attn module ...` (`internal/catalog/content/module.yaml`; MCP tools `module_*`). The attn map's row "Build or change a module (sidebar, title bar, tile)" (behind `modules_enabled`) points to `module guide` in the MCP instructions and the CLI launch.
 - `attn surface shot|press <module>/<screen>`: `attn module guide` names both in its workflow.
 - `attn tile show|call` on a module's tile lists and runs the module's commands, behind `tile_calls_enabled` ([desktops.md](desktops.md) `tile-commands`). The program hears the tile it was called from.
-- `attn surface ...` (`internal/catalog/content/surface.yaml`; MCP tools `surface_*`). The lead and the row "Show or read a surface" in MCP instructions, and the row "Show the user something for one task" in the CLI launch map, all behind `surfaces_enabled`, point to `surface guide`.
+- `attn surface ...` (`internal/catalog/content/surface.yaml`; MCP tools `surface_*`). The surface lead and the row "Show or read a surface", both behind `surfaces_enabled`, point to `surface guide` in the MCP instructions and the CLI launch.
 - `attn chat place` (`internal/catalog/content/chat.yaml`; MCP tool `chat_place`), from an attn chat's own agent; its map row "Put a card in your chat" shows behind `modules_enabled`.
 
 ### Triggers

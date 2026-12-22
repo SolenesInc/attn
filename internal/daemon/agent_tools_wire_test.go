@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -336,9 +337,16 @@ func launchedToolsCaller(t *testing.T, w *world, claude *fakeagent.Run) agentToo
 	return agentToolsCaller{w: w, bearer: bearer, endpoint: server.URL}
 }
 
+var (
+	rowReading = regexp.MustCompile(`(?m)^- .+ \(([a-z, -]+)\)(?:$|\. )`)
+	rowNeed    = regexp.MustCompile(`(?m)^- ([A-Z][^:\n]+): `)
+)
+
 func TestTheIntentMapNamesEveryReferenceTheCLIMapNames(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	t.Setenv(fakeagent.PlugCapabilitiesEnv, "launch_instructions")
+	w := newWorld(t, fakeagent.Claude, fakeagent.Plug)
 	app := w.App()
+	awaitTerminalOffered(app, "plug")
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(w.Spawn(app, fakeagent.Claude, w.Path("shop"))))}
 	session, err := agent.connect(t)
 	if err != nil {
@@ -346,53 +354,95 @@ func TestTheIntentMapNamesEveryReferenceTheCLIMapNames(t *testing.T) {
 	}
 	bundled := strings.Fields(resultText(agent.mustCall(t, "skill", map[string]any{"list": true})))
 
-	lastCells := func(table string) []string {
+	references := func(list string) []string {
 		var names []string
-		for _, line := range strings.Split(table, "\n") {
-			cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
-			if !strings.HasPrefix(line, "| ") || len(cells) != 3 || strings.TrimSpace(cells[2]) == "Reference" {
-				continue
+		for _, row := range rowReading.FindAllStringSubmatch(list, -1) {
+			names = append(names, strings.Split(row[1], ", ")...)
+		}
+		return names
+	}
+	shellLaunch, _ := flagValue(w.Launched(w.Spawn(app, fakeagent.Plug, w.Path("shell"))).Argv, "--append-system-prompt")
+	instructions := session.InitializeResult().Instructions
+	intentMap := references(instructions)
+	if len(intentMap) == 0 {
+		t.Fatalf("the intent map names no reference:\n%s", instructions)
+	}
+	cliMap := references(shellLaunch)
+	for _, name := range intentMap {
+		if !slices.Contains(cliMap, name) {
+			t.Errorf("the intent map names %q and a launch without attn's tools does not: %v", name, cliMap)
+		}
+	}
+	for _, name := range cliMap {
+		if topic, guide := strings.CutPrefix(name, "guide "); guide {
+			if page := agent.mustCall(t, "guide", map[string]any{"topic": topic}); page.IsError {
+				t.Errorf("the map names guide topic %q, which the guide refuses: %s", topic, resultText(page))
 			}
-			for _, name := range strings.Split(cells[2], ",") {
-				if name = strings.ReplaceAll(strings.TrimSpace(name), "`", ""); name != "" {
-					names = append(names, name)
+		} else if !slices.Contains(bundled, name) {
+			t.Errorf("the map names reference %q, which attn does not bundle: %v", name, bundled)
+		}
+	}
+
+	setSetting(t, app, "artifacts_enabled", "false")
+	if session, err = agent.connect(t); err != nil {
+		t.Fatal(err)
+	}
+	needs := func(list string) []string {
+		var rows []string
+		for paragraph := range strings.SplitSeq(list, "\n\n") {
+			if strings.Contains(paragraph, "(garden)") {
+				for _, row := range rowNeed.FindAllStringSubmatch(paragraph, -1) {
+					rows = append(rows, row[1])
 				}
 			}
 		}
-		return names
+		return rows
 	}
-	rowReferences := func(list string) []string {
-		var names []string
-		for _, line := range strings.Split(list, "\n") {
-			row, isRow := strings.CutPrefix(line, "- ")
-			open := strings.LastIndex(row, " (")
-			if !isRow || open < 0 || !strings.HasSuffix(row, ")") {
-				continue
-			}
-			for _, name := range strings.Split(strings.TrimSuffix(row[open+2:], ")"), ",") {
-				names = append(names, strings.TrimSpace(name))
-			}
+	const throughTools, inAShell = "seed_ready, seed_show, seed_tend (garden)", "`attn seed <ready|show|tend>` (garden)"
+	want := needs(session.InitializeResult().Instructions)
+	for _, printed := range []struct{ by, text, spelling, other string }{
+		{"skill()", resultText(agent.mustCall(t, "skill", map[string]any{})), throughTools, inAShell},
+		{"attn skill", w.program().Attn("skill").Stdout, inAShell, throughTools},
+	} {
+		if got := needs(printed.text); len(want) == 0 || !slices.Equal(got, want) {
+			t.Errorf("%s lists the needs %q, want the intent map's %q", printed.by, got, want)
 		}
-		return names
-	}
-	cliMap := lastCells(resultText(agent.mustCall(t, "skill", map[string]any{})))
-	intentMap := rowReferences(session.InitializeResult().Instructions)
-	if len(cliMap) == 0 {
-		t.Fatal("the CLI map names no reference")
-	}
-	for _, name := range cliMap {
-		if !slices.Contains(intentMap, name) {
-			t.Errorf("the CLI map names the reference %q and the intent map does not: %v", name, intentMap)
+		if !strings.Contains(printed.text, printed.spelling) || strings.Contains(printed.text, printed.other) {
+			t.Errorf("%s does not spell its commands as %q:\n%s", printed.by, printed.spelling, printed.text)
 		}
 	}
-	for _, name := range intentMap {
-		if topic, guide := strings.CutPrefix(name, "guide "); guide {
-			if page := agent.mustCall(t, "guide", map[string]any{"topic": topic}); page.IsError {
-				t.Errorf("the intent map names guide topic %q, which the guide refuses: %s", topic, resultText(page))
-			}
-		} else if !slices.Contains(bundled, name) {
-			t.Errorf("the intent map names reference %q, which attn does not bundle: %v", name, bundled)
+}
+
+func TestALaunchWithoutAttnsToolsListsAFeaturesCommandsOnlyWhileItsSettingIsOn(t *testing.T) {
+	t.Setenv(fakeagent.PlugCapabilitiesEnv, "launch_instructions")
+	w := newWorld(t, fakeagent.Plug)
+	app := w.App()
+	awaitTerminalOffered(app, "plug")
+	features := map[string][]string{
+		"bots_enabled":       {"`attn bot <new|set|remove>`"},
+		"modules_enabled":    {"`attn module <guide|edit|show>`", "`attn chat place`"},
+		"tile_calls_enabled": {"`attn tile <ls|show|call>`"},
+		"surfaces_enabled":   {"show a surface (`attn surface guide`)", "`attn surface <open|read|guide|shot>`", "`attn view <guide|shot|export|edit>`"},
+	}
+	check := func(folder, on string) {
+		t.Helper()
+		launch, _ := flagValue(w.Launched(w.Spawn(app, fakeagent.Plug, w.Path(folder))).Argv, "--append-system-prompt")
+		if !strings.Contains(launch, "`attn seed <ready|show|tend>`") {
+			t.Fatalf("the launch lists no shell commands:\n%s", launch)
 		}
+		for setting, commands := range features {
+			for _, command := range commands {
+				if listed := strings.Contains(launch, command); listed != (setting == on) {
+					t.Errorf("with only %q on, the launch lists %s: %v", on, command, listed)
+				}
+			}
+		}
+	}
+	check("none", "")
+	for setting := range features {
+		setSetting(t, app, setting, "true")
+		check(setting, setting)
+		setSetting(t, app, setting, "false")
 	}
 }
 

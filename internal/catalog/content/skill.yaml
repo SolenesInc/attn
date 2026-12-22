@@ -5,7 +5,7 @@ commands:
     summary: print the map of what attn can do, or a capability's rules
     map:
       rows:
-        - {need: "Write more than a few sentences for a reader", tools: [skill], references: [showing]}
+        - {need: "Write more than a few sentences for a reader", tools: [skill], references: [showing], cli_note: "Run `attn skill --reference showing`."}
     runs: here
     grant: any
     effect: read

@@ -1,1 +1,0 @@
-| Read, edit or add to the Notebook: the user's journal, knowledge, attn docs and documents you collaborate on | `attn journal append`, `attn doc` (`.attndoc` files, `read`, or invited `.md` Collab), your file tools | `notebook` |

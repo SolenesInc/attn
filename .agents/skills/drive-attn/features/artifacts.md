@@ -35,7 +35,7 @@ defaults.
 
 - `attn artifact`: `publish <file> [--name] [--states a,b] [--width <px>]`, `list`, `show <name|id>`, `withdraw <name|id>`, and the `/mcp` tools `artifact_publish`, `artifact_list`, `artifact_show`, and `artifact_withdraw` (`internal/catalog/content/artifact.yaml`, `cli/attn/src/commands/artifact`).
 - Page API: an artifact opened from an ask in the Mac app or on a phone proposes an answer via `window.attn.answer({question, choice})` or `{question, text}` (`native/crates/attn-app/src/asks/proposals.rs`).
-- Prompts: `attn skill --reference artifacts` (`internal/prompts/content/skills/attn/references/artifacts.md`), session map (`internal/prompts/content/session/attn-map/artifact.md`), the answer's artifact lines (`internal/prompts/content/ask/artifacts-seen.md`, `entry-artifact.md`), ask rules (`internal/prompts/content/ask/visuals-artifact.md`), `attn ask --help`, and the view guide (`internal/viewlang/catalog/reference.go`).
+- Prompts: `attn skill --reference artifacts` (`internal/prompts/content/skills/attn/references/artifacts.md`), attn map row (`internal/catalog/content/artifact.yaml`), the answer's artifact lines (`internal/prompts/content/ask/artifacts-seen.md`, `entry-artifact.md`), ask rules (`internal/prompts/content/ask/visuals-artifact.md`), `attn ask --help`, and the view guide (`internal/viewlang/catalog/reference.go`).
 
 ### Triggers
 

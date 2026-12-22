@@ -1,6 +1,6 @@
-use super::top_level_generated::TOP_LEVEL;
+use super::top_level_generated::{SHELL_HINTS, TOP_LEVEL};
 use super::{Run, Stop, USAGE_UNKNOWN_COMMAND, print_stdout};
-use attn_protocol::go_values::prompts::SESSION_ATTN_MAP;
+use attn_protocol::go_values::prompts::{SessionAttnMap, session_attn_map};
 use std::fmt::Write as _;
 use std::os::unix::process::CommandExt as _;
 use std::process::Command;
@@ -10,7 +10,10 @@ pub fn is_command(name: &str) -> bool {
 }
 
 fn help_text() -> String {
-    let mut out = format!("usage: attn <command>\n\n{SESSION_ATTN_MAP}\n\nCommands:\n");
+    let map = session_attn_map(&SessionAttnMap {
+        shell_hints: SHELL_HINTS,
+    });
+    let mut out = format!("usage: attn <command>\n\n{map}\n\nCommands:\n");
     for command in TOP_LEVEL.iter().filter(|command| !command.hidden) {
         let _ = writeln!(out, "  {:<33} {}", command.usage, command.summary);
     }

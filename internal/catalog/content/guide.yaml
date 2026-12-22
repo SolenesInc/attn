@@ -5,7 +5,7 @@ commands:
     summary: read the user guide
     map:
       rows:
-        - {need: "Answer questions about attn", tools: [guide]}
+        - {need: "Answer questions about attn", tools: [guide], cli_note: "It prints the user guide's index, and `attn guide <topic>` prints one page."}
     runs: here
     grant: any
     effect: read

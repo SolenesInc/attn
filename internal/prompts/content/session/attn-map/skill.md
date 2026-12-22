@@ -1,1 +1,1 @@
-- `attn skill --reference <name>` prints the rules for a capability. Read it before you first use that capability.
+- `attn skill --reference <name>` prints the rules for a capability. Read them before you first use that capability. In the list below, a name in parentheses after a command is a reference, and `guide <topic>` there is the page that `attn guide <topic>` prints. `attn seed <ready|show>` means `attn seed ready` or `attn seed show`.

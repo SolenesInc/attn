@@ -1,0 +1,1 @@
+- `skill({reference: "<name>"})` prints the rules for a capability. Read them before you first use that capability. In the list below, a name in parentheses after a command is a reference, and `guide <topic>` there is the page that `guide({topic: "<topic>"})` prints in `attn_record`.

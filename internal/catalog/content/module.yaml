@@ -6,7 +6,7 @@ groups:
     map:
       setting: modules_enabled
       rows:
-        - {need: "Build or change a module (sidebar, title bar, tile)", tools: [module_guide]}
+        - {need: "Build or change a module (sidebar, title bar, tile)", tools: [module_guide], cli_extra: [module edit, module show]}
     doc: |
       A module is a folder in your profile, declared by `module.toml`, that adds screens, data, commands, and programs to attn. Start with `module_guide`. Edit files in the module's folder: attn takes the folder on each save and runs it when it has no problem. `module_show` lists the problems. Revert with `module_undo` or `module_restore`.
     flags:

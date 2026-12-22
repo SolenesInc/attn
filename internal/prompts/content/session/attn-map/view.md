@@ -1,1 +1,0 @@
-| Change a view on Home, or let the user try something a surface cannot draw, such as a key flow of attn's UI or a small game, in a tile your Luau script draws (needs the setting `scripted_tiles_enabled`) | `attn view guide`, `attn view export`, `attn view edit`, `attn open`, `attn view shot` | |

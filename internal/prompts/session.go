@@ -19,10 +19,8 @@ var (
 	asksEnabled            = FlagField("asks_enabled", "Include ask guidance when the session launched with asks.")
 	ventEnabled            = FlagField("vent_enabled", "Include vent guidance when the session launched with usage analytics on.")
 	toolVentsEnabled       = FlagField("tool_vents_enabled", "Offer tool vents when the session launched with analytics.tool_vents on.")
-	modulesEnabled         = FlagField("modules_enabled", "List modules when the session launched with modules_enabled on.")
-	tileCallsEnabled       = FlagField("tile_calls_enabled", "List the tile commands when the session launched with tile_calls_enabled on.")
-	surfacesEnabled        = FlagField("surfaces_enabled", "List surfaces and scripted views when the session launched with surfaces_enabled on.")
-	artifactsEnabled       = FlagField("artifacts_enabled", "Offer artifacts when the session launched with artifacts_enabled on.")
+	surfacesEnabled        = FlagField("surfaces_enabled", "Offer surfaces and scripted views in the ask guidance when the session launched with surfaces_enabled on.")
+	artifactsEnabled       = FlagField("artifacts_enabled", "Offer artifacts in the ask guidance when the session launched with artifacts_enabled on.")
 	botName                = Trimmed(TextField("bot_name", "The bot whose bot chat this session is, by its name."))
 	botID                  = Trimmed(TextField("bot_id", "That bot's id, which stays through a rename."))
 	botFolder              = Trimmed(TextField("bot_folder", "That bot's bot folder."))
@@ -35,6 +33,11 @@ var (
 var claudeCodePeerTools = FlagField("claude_code_peer_tools", "The session's harness is Claude Code, whose own tools list and message Claude Code sessions.")
 
 var agentToolsCarried = FlagField("agent_tools", "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer.")
+
+var (
+	shellHints = Trimmed(TextField("shell_hints", "When to use each shell command, from the command catalog. A launch that carries attn's tools lists only commands no tool offers."))
+	toolHints  = Trimmed(TextField("tool_hints", "When to use each of attn's tools, from the command catalog."))
+)
 
 var intentMap = Trimmed(TextField("intent_map", "The map of attn's tools, when the launch carries it instead of attn's MCP server."))
 
@@ -57,78 +60,9 @@ func attnMapPart(name string) Node {
 	return Exact(Use("session.attn-map."+name, "content/session/attn-map/"+name+".md"))
 }
 
-type attnMapRow struct {
-	name     string
-	families []string
-}
-
-var attnMapRows = []attnMapRow{
-	{"seed-track", []string{"seed"}},
-	{"delegate", []string{"delegate"}},
-	{"seed-report", []string{"seed"}},
-	{"pr", []string{"pr"}},
-	{"agent", []string{"agent"}},
-	{"session", []string{"session"}},
-	{"seed-wait", []string{"seed"}},
-	{"terminal", []string{"terminal"}},
-	{"open", []string{"open"}},
-	{"showing", []string{"skill"}},
-	{"browser", []string{"browser"}},
-	{"callout", []string{"callout"}},
-	{"journal", []string{"journal"}},
-	{"crew", []string{"crew"}},
-	{"automation", []string{"automation"}},
-	{"settings", []string{"settings"}},
-	{"review", []string{"review"}},
-	{"nav", []string{"nav"}},
-}
-
-func attnMapFamilies(rows []attnMapRow) []string {
-	var families []string
-	for _, row := range rows {
-		families = append(families, row.families...)
-	}
-	return families
-}
-
-func attnMapTable(rows []attnMapRow, launch bool) []Node {
-	nodes := make([]Node, 0, len(rows))
-	for _, row := range rows {
-		if launch {
-			nodes = append(nodes, cliTeaching(attnMapPart(row.name), row.families...))
-		} else {
-			nodes = append(nodes, attnMapPart(row.name))
-		}
-	}
-	return nodes
-}
-
-func attnMapNode(launch, tools bool) Node {
+func attnMapNode(hints Field, bullets ...Node) Node {
 	head := Exact(Use("session.attn-map", "content/session/attn-map.md"))
-	bullets := []Node{attnMapPart("cli"), attnMapPart("skill"), attnMapPart("guide")}
-	if tools {
-		bullets[0] = attnMapPart("tools")
-	}
-	if launch {
-		bullets = []Node{Choose(Enabled(agentToolsCarried), attnMapPart("tools"), bullets[0]), cliTeaching(bullets[1], "skill"), cliTeaching(bullets[2], "guide")}
-	}
-	parts := append([]Node{head}, bullets...)
-	if !launch {
-		parts = append(parts, attnMapPart("ask-reference"), attnMapPart("table"))
-		return Trim(Join("", append(parts, attnMapTable(attnMapRows, false)...)...))
-	}
-	artifactRows := []attnMapRow{{"artifact", []string{"artifact"}}}
-	moduleRows := []attnMapRow{{"module", []string{"module"}}}
-	tileRows := []attnMapRow{{"tile", []string{"tile"}}}
-	surfaceRows := []attnMapRow{{"surface", []string{"surface"}}, {"view", []string{"view"}}}
-	everyRow := slices.Concat(attnMapRows, artifactRows, moduleRows, tileRows, surfaceRows)
-	parts = append(parts, cliTeaching(attnMapPart("table"), attnMapFamilies(everyRow)...))
-	parts = append(parts, attnMapTable(attnMapRows, true)...)
-	parts = append(parts, When(Enabled(artifactsEnabled), Join("", attnMapTable(artifactRows, true)...)))
-	parts = append(parts, When(Enabled(modulesEnabled), Join("", attnMapTable(moduleRows, true)...)))
-	parts = append(parts, When(Enabled(tileCallsEnabled), Join("", attnMapTable(tileRows, true)...)))
-	parts = append(parts, When(Enabled(surfacesEnabled), Join("", attnMapTable(surfaceRows, true)...)))
-	return Trim(Join("", parts...))
+	return Compose(Trim(Join("", append([]Node{head}, bullets...)...)), When(Present(hints), Input(hints)))
 }
 
 func forSurface(id, path string) Node {
@@ -170,9 +104,9 @@ var (
 	gardenV2CLI          = Use("session.garden-v2-cli", "content/garden-v2-cli.md")
 	gardenGuidance       = Compose(gardenRulesWith(cliWords), gardenCLI)
 	queueGuidance        = Use("session.queue", "content/session/queue.md")
-	attnMap              = attnMapNode(false, false)
-	toolsAttnMap         = attnMapNode(false, true)
-	launchAttnMap        = attnMapNode(true, false)
+	attnMap              = attnMapNode(shellHints, attnMapPart("cli"), attnMapPart("skill"))
+	toolsAttnMap         = attnMapNode(toolHints, attnMapPart("tools"), attnMapPart("tools-skill"))
+	launchAttnMap        = attnMapNode(shellHints, toolsOr(attnMapPart("tools"), attnMapPart("cli")), cliTeaching(attnMapPart("skill"), "skill"))
 	pullRequestGuidance  = Use("session.pull-request-guidance", "content/session/pull-request-guidance.md")
 	ventGuidance         = Compose(
 		Use("session.vent-guidance", "content/session/vent-guidance.md"),
@@ -245,10 +179,7 @@ type Launch struct {
 	Asks                   bool
 	Vent                   bool
 	ToolVents              bool
-	Modules                bool
-	TileCalls              bool
-	Surfaces               bool
-	Artifacts              bool
+	Settings               []string
 	Chat                   bool
 	Crew                   string
 	Bot                    LaunchBot
@@ -265,6 +196,8 @@ type LaunchBot struct {
 	Cleared      bool
 }
 
+func (l Launch) on(setting string) bool { return slices.Contains(l.Settings, setting) }
+
 func (l Launch) Values() Values {
 	return Values{
 		selfReportPullRequests.Name: strconv.FormatBool(l.SelfReportPullRequests),
@@ -274,10 +207,9 @@ func (l Launch) Values() Values {
 		asksEnabled.Name:            strconv.FormatBool(l.Asks),
 		ventEnabled.Name:            strconv.FormatBool(l.Vent),
 		toolVentsEnabled.Name:       strconv.FormatBool(l.ToolVents),
-		modulesEnabled.Name:         strconv.FormatBool(l.Modules),
-		tileCallsEnabled.Name:       strconv.FormatBool(l.TileCalls),
-		surfacesEnabled.Name:        strconv.FormatBool(l.Surfaces),
-		artifactsEnabled.Name:       strconv.FormatBool(l.Artifacts),
+		surfacesEnabled.Name:        strconv.FormatBool(l.on(surfacesEnabled.Name)),
+		artifactsEnabled.Name:       strconv.FormatBool(l.on(artifactsEnabled.Name)),
+		shellHints.Name:             l.ShellHints(),
 		chatSession.Name:            strconv.FormatBool(l.Chat),
 		crewPriming.Name:            l.Crew,
 		botName.Name:                l.Bot.Name,

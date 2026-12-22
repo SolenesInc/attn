@@ -12,7 +12,7 @@ while people and maintainers can inspect the exact output with `attn skill` and
 ## Sub-features
 
 - `launch-instructions`: behavioral rules, delegation boundary, attn map, garden, and enabled feature guidance delivered at launch (or chief guidance for the chief).
-- `attn-map`: capability overview printed at launch, by `attn skill`, and by `attn --help`, adding an artifact row at launch when `artifacts_enabled` is on, a module row when `modules_enabled` is on, and surface and scripted-view rows when `surfaces_enabled` is on.
+- `attn-map`: capability overview printed at launch, by `attn skill`, and by `attn --help`, generated from the same catalog `map:` rows as the MCP server's instructions. A launch adds a feature's rows while its setting is on.
 - `references`: bundled per-capability guides printed on demand by `attn skill --reference <name>`.
 - `wrap-up`: guidance (`attn skill --reference wrap-up`) for handing over context, settling work, raising open decisions via `attn ask`, and self-closing while live delegates keep running.
 - `retired-skill-pointer`: replace earlier versions' installed `attn` skill folders with a pointer to `attn --help` and `attn skill --reference`, leaving customized folders untouched.
@@ -35,7 +35,7 @@ while people and maintainers can inspect the exact output with `attn skill` and
 - `attn --help` and per-verb `--help`: authoritative CLI syntax.
 - Launch prompt files (`internal/prompts/session.go`, `internal/prompts/content/`):
   - Crew priming and `session/quick-capture.md`.
-  - Attn map: `session/attn-map.md` with `session/attn-map/{cli,skill,guide,table,review,nav}.md` (plus `artifact.md` when `artifacts_enabled` is on, `module.md` when `modules_enabled` is on, `surface.md` and `view.md` when `surfaces_enabled` is on), or `session/attn-map/tools.md` when attn's tools are present.
+  - Attn map: `session/attn-map.md` with `session/attn-map/{cli,skill}.md` and the rows (`map:` in `internal/catalog/content/*.yaml`, generated into `internal/prompts/hints_generated.go`), or `session/attn-map/tools.md` when attn's tools are present. A launch without the tools lists a row whose map names a setting only while that setting is on, and the ask and vent rows only when the session launched with asks or vents. It leaves out the ask lead, because the launch has its own section on asks. `attn skill` and `attn --help` list the leads and rows that no setting gates.
   - Behavior: `agent-cli.md`, `agent-reach.md` and, except for a bot, `session/rename-session.md` (or `agent-tools.md`), `claude-code-peer-tools.md` (Claude Code), `agent-trust.md`, and `delegation-boundary.md` (`cli.md` or `tools.md`).
   - Garden: `garden.md` (`garden/{ids,guide,search,planting}-{cli,tools}.md`, plus `garden-cli.md` when attn's tools are absent), and `garden-v2.md`, `garden-v2-beds.md`, plus `garden-v2-cli.md` (when tools are absent) when `garden_v2_enabled` is on.
   - Feature blocks: `ask/{rules,visuals}.md` (always included when asks are enabled), and CLI-only blocks omitted when attn's tools are present: `session/queue.md`, `ask/{cli,example}.md`, `session/vent-guidance.md` (`vent-tools.md` / `vent-attn-only.md`, `vent-rules.md`), and `session/pull-request-guidance.md`.
@@ -100,7 +100,7 @@ Preconditions:
 - Prompts and references are embedded at build time. After editing `internal/prompts/content/**`, run `make build` before `./attn prompts` shows the change, restart the instance's daemon before `./attn skill` does, and relaunch the agent before it reads the change.
 - The prompt editor (`go run ./cmd/prompt-editor`, `cmd/prompt-editor/main.go`, with `docs/internal/prompt-authoring.md`) is how maintainers change the text. It is not a way in for people or agents, so nothing here drives it. Its tests are under Kernel and Stack.
 - `attn prompts` is a preview: it says so, and it is not proof that an agent received the text. The proof is the mock agent's launch record.
-- An input left out of `--set` is false or absent. `render session launch` without `--set garden_available=true` drops the garden guidance that every real launch carries, and without `--set claude_code_peer_tools=true` it drops the line on Claude Code's own tools that every Claude Code launch carries.
+- An input left out of `--set` is false or absent. `render session launch` without `--set garden_available=true` drops the garden guidance that every real launch carries, without `--set shell_hints=<text>` it drops the attn map's rows, and without `--set claude_code_peer_tools=true` it drops the line on Claude Code's own tools that every Claude Code launch carries.
 - A named instance does not touch skills in your harness homes. Only production and `dev` do, and so does an instance whose shell sets `ATTN_AUTOMATION=1`, `ATTN_HARNESS_SKILL_SYNC=1` and `ATTN_TOOL_HOME`.
 - The baseline cannot drive a plugin harness's launch instructions: the mock agent stands in only for `claude` and `codex`.
 - `./attn presence` in the instance shell says `not running inside attn` because the launch unsets `ATTN_INSIDE_APP`. That is the right answer for that shell.

@@ -40,7 +40,7 @@ this file covers the dialog, the CLI, Updates, and Appearance.
 
 - `attn settings` (`cli/attn/src/commands/settings/`, `internal/catalog/content/settings.yaml`): `list` (`--all`, `--features`, `--json`), `get <key>` (`--json`), and `set <key> <value>` (`--json`), plus the `/mcp` tools `settings_list`, `settings_get`, and `settings_set` (also callable outside a session). Setting `""` restores defaults where allowed; key families like `default_terminal_model_<harness>` require a concrete key such as `default_terminal_model_claude`.
 - `attn update request [--reason <text>]` raises an `update_requested` notification in the requester's profile, and `attn update status` reads install and update state (`internal/daemon/update_status.go`).
-- Prompts: session attn map (`internal/prompts/content/session/attn-map/settings.md`).
+- Prompts: attn map row (`internal/catalog/content/settings.yaml`).
 
 ## Driving it
 

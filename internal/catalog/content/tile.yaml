@@ -6,7 +6,7 @@ groups:
     setting: tile_calls_enabled
     map:
       rows:
-        - {need: "List, call or picture any tile", tools: [tile_ls, tile_show, tile_call]}
+        - {need: "List, call or picture any tile", tools: [tile_ls, tile_show, tile_call], cli_note: "A terminal, a browser page and a module's screen are tiles too."}
     doc: |
       A tile is one frame on a desktop: a terminal, a chat, a browser page, a document, a seed, a surface or a module's screen. `tile_ls` gives each tile a name that every other command takes. A tile's methods are what you can ask of the thing it shows: `tile_show` lists them, and `tile_call` runs one without naming the thing again. A module's tile can also have events, which `tile_wait` waits for.
 

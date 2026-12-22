@@ -7,7 +7,7 @@ groups:
       setting: artifacts_enabled
       lead: "For a web page to try, icons or a scroll area, use attn's `artifact_publish`, not your harness's Artifact tool unless the user asks."
       rows:
-        - {need: "Publish an artifact", tools: [artifact_publish, artifact_withdraw], references: [artifacts]}
+        - {need: "Publish an artifact", tools: [artifact_publish, artifact_withdraw], references: [artifacts], cli_extra: [artifact list]}
     doc: |
       Publish one HTML file for the user to open from an ask, on any machine (in the Mac app or in the browser on Linux) and on the phone. Publishing requires the setting `artifacts_enabled`, which is on by default; listing and withdrawing do not. Read `{attn skill --reference artifacts}` before you first publish.
     flags:

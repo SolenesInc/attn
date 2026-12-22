@@ -192,6 +192,32 @@ func TestLoadRefusesWhatWouldBreakAHarnessOrAnUnmarkedCommand(t *testing.T) {
 			want:  []string{"seed.yaml: family \"seed\"", `names "ask", which is not a tool of this family`},
 		},
 		{
+			name:  "a map row that names no command",
+			files: map[string]string{"seed.yaml": strings.Replace(goodFamily, "tools: [seed_show]", "tools: []", 1)},
+			want:  []string{"seed.yaml: family \"seed\"", "names no command"},
+		},
+		{
+			name: "a shell command of another family in a map row",
+			files: map[string]string{
+				"seed.yaml":        strings.Replace(goodFamily, "tools: [seed_show]", "tools: [seed_show], cli_extra: [daemon]", 1),
+				"not-offered.yaml": goodNotOffered,
+			},
+			want: []string{"seed.yaml: family \"seed\"", `cli_extra names "daemon", which is not a command of this family`},
+		},
+		{
+			name: "a hidden shell command in a map row",
+			files: map[string]string{
+				"seed.yaml":        strings.Replace(goodFamily, "tools: [seed_show]", "tools: [seed_show], cli_extra: [seed old]", 1),
+				"not-offered.yaml": strings.Replace(goodNotOffered, "name: daemon,", "name: seed old, hidden: true,", 1),
+			},
+			want: []string{`cli_extra names "seed old", which is hidden`},
+		},
+		{
+			name:  "a shell command a map row already names as a tool",
+			files: map[string]string{"seed.yaml": strings.Replace(goodFamily, "tools: [seed_show]", "tools: [seed_show], cli_extra: [seed show]", 1)},
+			want:  []string{`cli_extra names "seed show", which tools already names`},
+		},
+		{
 			name:  "a map on a command that is not its whole family",
 			files: map[string]string{"seed.yaml": strings.Replace(goodFamily, "    doc: Reads one seed.\n", "    doc: Reads one seed.\n    map: {rows: [{need: Read a seed, tools: [seed_show]}]}\n", 1)},
 			want:  []string{"seed.yaml: seed show", "map belongs to the family"},

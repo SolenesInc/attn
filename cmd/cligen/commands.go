@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/victorarias/attn/internal/catalog"
+	"github.com/victorarias/attn/internal/prompts"
 )
 
 var goInitialisms = map[string]string{"id": "ID", "url": "URL", "pr": "PR"}
@@ -195,7 +196,7 @@ func (g *generator) rustTopLevel() (string, error) {
 		fmt.Fprintf(&out, "    TopLevel { name: %s, usage: %s, summary: %s, hidden: %v },\n",
 			rustString(top.Name), rustString(g.topLevelUsage(top)), rustString(strings.TrimSpace(top.Summary)), top.Hidden)
 	}
-	out.WriteString("];\n")
+	fmt.Fprintf(&out, "];\n\n#[rustfmt::skip]\npub const SHELL_HINTS: &str = %s;\n", rustString(hintsOf(g.c).Static(prompts.ShellHint)))
 	return out.String(), g.fail()
 }
 

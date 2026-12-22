@@ -6,7 +6,7 @@ groups:
     map:
       setting: bots_enabled
       rows:
-        - {need: "Make, change or remove a bot", tools: [bot_new]}
+        - {need: "Make, change or remove a bot", tools: [bot_new], cli_extra: [bot set, bot remove]}
     doc: |
       A bot is a permanent agent that the person can message at any time. Each bot has instructions, the text attn gives the bot; one bot chat, which ends only when the bot is removed; and a bot folder, the folder in the profile where they work. A bot is named by its name in your profile, compared without case, or by its id. The bot chat's label is always the bot's name, so renaming the chat renames the bot.
     flags:
