@@ -103,7 +103,7 @@ func TestAnAttnxChatWhoseKeyWasRefusedRunsWithTheOneSetSince(t *testing.T) {
 }
 
 func TestAnAttnxChatWhoseSessionIsGoneSaysSoAndTheNextWordsStartANewOne(t *testing.T) {
-	_, app, session := attnxChat(t)
+	w, app, session := attnxChat(t)
 	turnRows(t, app, session, sendToChat(t, app, session, "words-1", "hello"))
 	screen := watchChat(t, app, session, "screen-1", nil)
 	sendToChat(t, app, session, "words-2", "lose")
@@ -112,6 +112,15 @@ func TestAnAttnxChatWhoseSessionIsGoneSaysSoAndTheNextWordsStartANewOne(t *testi
 	if got := answerTo(t, app, session, "words-3", "and now?"); !strings.HasSuffix(got, "and now?") {
 		t.Fatalf("after its session was gone the chat answered %q, want an answer to the words", got)
 	}
+	held, refuse := attnxChatFake().held(t)
+	lost := w.PauseAt(pausepoint.AttnxSessionLost)
+	sendToChat(t, app, session, "words-4", strings.Replace(held, "gate", "lose", 1))
+	lost.Await()
+	sendToChat(t, app, session, "words-5", "still there?")
+	refuse()
+	w.AwaitACPRead(fakeagent.AttnxRefused)
+	lost.Release()
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && strings.HasSuffix(r.Text, "still there?") })
 }
 
 func TestAnAttnxChatRunsOnThePickedModelAndCallsAttnsTools(t *testing.T) {

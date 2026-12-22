@@ -28,6 +28,8 @@ const Attnx = Harness("attnx")
 //	die            says a line and ends the process, and once a new one goes on with the run answers "went on"
 //	drop           ends the process before it takes the words, and a new one takes them as any others
 //	lose           ends the process and takes the session's file with it
+//	lose <fifo>    does the same, and the next process says that the session is gone, but refuses to open it and ends
+//	               only once a writer opens fifo
 //	record <script>
 //	               calls attn's attn_record tool with script and answers with its result
 //	model          answers "on <model> at <effort>"
@@ -40,6 +42,7 @@ const Attnx = Harness("attnx")
 // It tells the kit of each command it reads, by the names below, once it has acted on it.
 const (
 	AttnxOpen      = "attnx open"
+	AttnxRefused   = "attnx open refused"
 	AttnxConfigure = "attnx configure"
 	AttnxPrompt    = "attnx submit"
 	AttnxSteer     = "attnx submit steer"
@@ -237,8 +240,15 @@ func (a *attnxAgent) open(c attnxCommand) bool {
 	a.mu.Lock()
 	if c.After > a.kept.Last {
 		a.say("lost", map[string]any{"after": c.After})
+		fifo, err := os.ReadFile(a.refusesOnce())
+		if err == nil {
+			<-attnxOpened(string(fifo))
+		}
 		a.say("refused", map[string]any{"why": fmt.Sprintf("the session does not hold position %d", c.After)})
 		a.mu.Unlock()
+		if err == nil {
+			a.tell(ACPRead{Method: AttnxRefused})
+		}
 		return false
 	}
 	a.setup = c.Setup
@@ -270,6 +280,9 @@ func (a *attnxAgent) open(c attnxCommand) bool {
 	a.tell(read)
 	return true
 }
+
+// refusesOnce is the file that names the fifo of a lose.
+func (a *attnxAgent) refusesOnce() string { return a.path + ".refuses-once" }
 
 func attnxServers() map[string]httpMCPServer {
 	var named map[string]struct {
@@ -575,6 +588,9 @@ func (a *attnxAgent) answer(words string, stopping chan struct{}) string {
 		a.speaks("went on")
 	case "lose":
 		a.mu.Lock()
+		if arg != "" {
+			_ = os.WriteFile(a.refusesOnce(), []byte(arg), 0o600)
+		}
 		_ = os.Remove(a.path)
 		os.Exit(1)
 	case "record":

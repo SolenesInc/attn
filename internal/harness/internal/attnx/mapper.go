@@ -52,7 +52,7 @@ func (m *mapper) Step(st *chat.Step) error {
 		}
 	}
 	fx.got = chat.Received{}
-	if fx.exit == nil && s.Session != "" && fx.s.Opened && !fx.refused {
+	if fx.exit == nil && s.Session != "" && fx.s.Opened && !fx.s.Refused {
 		approval.Answer(st, port{fx})
 		fx.settleModel()
 		if err := fx.configure(); err != nil {
@@ -65,7 +65,7 @@ func (m *mapper) Step(st *chat.Step) error {
 	if fx.err != nil {
 		return fx.err
 	}
-	st.Idle(fx.exit == nil && fx.s.Opened && !fx.refused && !m.turn.Open && len(fx.stored) == 0)
+	st.Idle(fx.exit == nil && fx.s.Opened && !fx.s.Refused && !m.turn.Open && len(fx.stored) == 0)
 	st.SetBackground(nil)
 	m.turn.ReportActivity(st, m.turn.Open, fx.exit != nil, false, fx.stored)
 	return fx.save()
@@ -150,15 +150,14 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 }
 
 type effects struct {
-	m       *mapper
-	st      *chat.Step
-	s       saved
-	config  config
-	stored  []chatlog.Input
-	got     chat.Received
-	exit    *chat.Exit
-	refused bool
-	err     error
+	m      *mapper
+	st     *chat.Step
+	s      saved
+	config config
+	stored []chatlog.Input
+	got    chat.Received
+	exit   *chat.Exit
+	err    error
 }
 
 func (fx *effects) fail(err error) {
@@ -365,7 +364,7 @@ func (fx *effects) exited(exit chat.Exit) {
 	if exit.HostGone {
 		reason = "the harness host is gone"
 	}
-	if fx.refused {
+	if fx.s.Refused {
 		return
 	}
 	left := fx.m.turn.Open || len(fx.s.Sending) > 0 || len(fx.stored) > 0
@@ -386,10 +385,10 @@ func (fx *effects) exited(exit chat.Exit) {
 }
 
 func (fx *effects) refuse(reason string) {
-	if fx.refused {
+	if fx.s.Refused {
 		return
 	}
-	fx.refused = true
+	fx.s.Refused = true
 	message := "attn could not start the agent: " + reason
 	fx.m.logf("the agent cannot run this chat: %s", reason)
 	approval.Drop(fx.st, port{fx})
@@ -415,6 +414,7 @@ func (fx *effects) refuse(reason string) {
 }
 
 func (fx *effects) lost() {
+	pausepoint.At(pausepoint.AttnxSessionLost)
 	fx.st.ForgetAgentSession()
 	fx.config.After = 0
 	fx.st.Change(chatlog.Add{ID: "reset/" + fx.st.Agent.ID, Data: chatlog.Notice{Event: chatlog.NoticeReset, Text: "attnx could not find its session, so the next prompt starts a new one", At: fx.at()}})

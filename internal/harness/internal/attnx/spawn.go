@@ -42,7 +42,8 @@ func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error)
 	if head.AgentSession == "" {
 		state = saved{Session: s.Agent}
 	}
-	state.Session, state.Dir, state.Opened = cmp.Or(head.AgentSession, state.Session), s.Dir, false
+	state.Session, state.Dir = cmp.Or(head.AgentSession, state.Session), s.Dir
+	state.Opened, state.Refused = false, false
 	executable, err := m.h.executable()
 	if err != nil {
 		return chat.Spawn{}, err

@@ -12,6 +12,7 @@ type saved struct {
 	Session  string     `json:"session"`
 	Dir      string     `json:"dir,omitzero"`
 	Opened   bool       `json:"opened,omitzero"`
+	Refused  bool       `json:"refused,omitzero"`
 	Sending  []sending  `json:"sending,omitzero"`
 	Steering []steering `json:"steering,omitzero"`
 	Stopping bool       `json:"stopping,omitzero"`
