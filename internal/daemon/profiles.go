@@ -75,7 +75,7 @@ func (d *Daemon) selectProfile(client *wsClient, profileID string) {
 	if prevCancel != nil {
 		prevCancel()
 	}
-	d.endCouriersOutside(client, profileID)
+	client.chats.endOutside(profileID)
 	if left {
 		d.detachProfileSessions(client)
 		d.endPhonePairingCodesHeldBy(client)

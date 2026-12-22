@@ -76,11 +76,9 @@ func (d *Daemon) seenChats() map[protocol.SessionID]bool {
 		if !client.presenceReport().Visible {
 			return
 		}
-		client.courierMu.Lock()
-		for _, held := range client.couriers {
-			seen[held.session] = true
+		for _, session := range client.chats.sessions() {
+			seen[session] = true
 		}
-		client.courierMu.Unlock()
 	})
 	return seen
 }

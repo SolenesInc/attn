@@ -53,8 +53,7 @@ type wsClient struct {
 	attachMu        sync.Mutex
 	terminalOrder   terminalOrder
 
-	courierMu sync.Mutex
-	couriers  map[string]heldCourier
+	chats *chatWatches
 
 	admitted          sync.Once
 	saidHello         bool
@@ -655,10 +654,10 @@ func (d *Daemon) handleWS(w http.ResponseWriter, r *http.Request) {
 		webOrigin:       origin,
 		caller:          appCaller(),
 		attachedStreams: make(map[protocol.TerminalID]ptybackend.Stream),
-		couriers:        make(map[string]heldCourier),
 		profileCtx:      profileCtx,
 		profileCancel:   profileCancel,
 	}
+	client.chats = d.desktopChatWatches(client)
 	release, held := d.life.Hold("handleWS")
 	if !held {
 		client.abortTransport()
@@ -909,7 +908,7 @@ func (d *Daemon) wsReadPump(client *wsClient) {
 		d.dropLiveDocClient(client)
 		d.dropBlockDocClient(client)
 		d.detachAllSessions(client)
-		d.leaveCouriers(client)
+		client.chats.leave()
 		close(client.recv)
 		d.presenceDeparted(client)
 		d.wsHub.remove(client)
@@ -1586,9 +1585,10 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 	case protocol.CmdChatWatch:
 		d.handleChatWatch(client, msg.(*protocol.ChatWatchMessage))
 	case protocol.CmdCourierAck:
-		d.handleCourierAck(client, msg.(*protocol.CourierAckMessage))
+		ack := msg.(*protocol.CourierAckMessage)
+		client.chats.ack(ack.Courier, ack.Applied)
 	case protocol.CmdCourierClose:
-		d.handleCourierClose(client, msg.(*protocol.CourierCloseMessage))
+		client.chats.close(msg.(*protocol.CourierCloseMessage).Courier)
 	case protocol.CmdChatRows:
 		d.handleChatRowsWS(client, msg.(*protocol.ChatRowsMessage))
 	case protocol.CmdChatSend:
