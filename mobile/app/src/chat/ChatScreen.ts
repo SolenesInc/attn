@@ -1,10 +1,10 @@
-import { KeyboardAvoidingView, Modal, Pressable, VirtualList } from '@effect/ui-native/kit'
+import { Dimensions, KeyboardAvoidingView, Modal, Pressable, VirtualList } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
 import * as Subscription from '@effect/ui/Subscription'
 import { ScrollTarget, ScrollTo } from '@effect/ui/Virtualizer'
-import type { ChatView } from 'attn-phone-core/chat/chat'
-import { betweenTurns, canContinue, chatItems, type ChatItem } from 'attn-phone-core/chat/items'
+import { ChatRefused, type ChatView } from 'attn-phone-core/chat/chat'
+import { betweenTurns, canContinue, chatItems, wayTo, type ChatItem } from 'attn-phone-core/chat/items'
 import { answerOf, answersWithRules, patternWords } from 'attn-phone-core/chat/rules'
 import type { ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted, tokensShort } from 'attn-phone-core/chat/words'
@@ -13,18 +13,38 @@ import { activePushBell, type Home, type QueueSession } from 'attn-phone-core/qu
 import { Effect, Schema, Stream } from 'effect'
 import { CopyText } from '../AskScreen'
 import { BellLocal, BellPanel, bellAfter, bellSaid, closedBell } from '../Bell'
-import { AppMessage, FollowedChatView, HeldRule, isOwnerMessage, type OwnerModel } from '../model'
-import { Owner, composerKey, emptyComposer, replyFailure } from '../Owner'
+import {
+  AppMessage,
+  FollowedChatView,
+  HeldRule,
+  PermissionChoice,
+  isOwnerMessage,
+  type OwnerModel,
+} from '../model'
+import { Owner, composerKey, emptyComposer, hideKeyboard, replyFailure } from '../Owner'
 import { Phone, PhoneError, type HomeCommand } from '../Phone'
 import { launchText } from '../QueueScreen'
 import { navigationOf } from '../routes'
 import { Title, chatDark, chatLight, type ChatPalette, type H } from '../ui'
 import { days } from './Clocks'
 import { Icon, Spinner, StateMark, chatWhere, type ChatIcon } from './Marks'
+import {
+  Permission,
+  PermissionPanel,
+  PermissionReview,
+  answers,
+  askedCall,
+  fieldHeight,
+  isWriting,
+  noPermission,
+  permissionFollowing,
+  showing,
+  withMeasure,
+} from './Permission'
 import { ItemView, Retry, fullKey, leastHeight, type Revoke, type Shown } from './Rows'
 
 const ChatAsk = Schema.Union([
-  Schema.Struct({ ask: Schema.Literals(['readOlder', 'reopen']) }),
+  Schema.Struct({ ask: Schema.Literals(['readOlder', 'readWaiting', 'reopen']) }),
   Schema.Struct({ ask: Schema.Literals(['unfold', 'fold']), rowIds: Schema.Array(Schema.String) }),
 ])
 
@@ -71,6 +91,47 @@ export class ContinueChat extends Command.Service<ContinueChat>()('attn/Continue
   )
 }
 
+export class AnswerCall extends Command.Service<AnswerCall>()('attn/AnswerCall', {
+  args: {
+    pairingId: Schema.String,
+    sessionId: Schema.String,
+    call: Schema.String,
+    choice: PermissionChoice,
+    patterns: Schema.Array(Schema.String),
+    words: Schema.String,
+  },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, sessionId, call, choice, patterns, words }) =>
+        phone.followedChat(pairingId, sessionId).pipe(
+          Effect.flatMap((chat) =>
+            Effect.tryPromise({
+              try: () =>
+                chat.answer(call, {
+                  choice,
+                  ...(patterns.length === 0 ? {} : { patterns }),
+                  ...(words === '' ? {} : { words }),
+                }),
+              catch: (error) => {
+                const why = error instanceof Error ? error.message : String(error)
+                return new PhoneError({
+                  message: error instanceof ChatRefused ? why : `Your answer may not have arrived: ${why}`,
+                })
+              },
+            }),
+          ),
+          Effect.match({
+            onSuccess: () => AppMessage.SucceededAnswerCall({ call }),
+            onFailure: ({ message }) => AppMessage.FailedAnswerCall({ call, message }),
+          }),
+        )
+    }),
+  )
+}
+
 const askChat = (phone: typeof Phone.Service, pairingId: string, command: HomeCommand) =>
   phone.request(pairingId, command).pipe(
     Effect.flatMap((reply) => {
@@ -97,9 +158,13 @@ export class ReadRules extends Command.Service<ReadRules>()('attn/ReadRules', {
                   id: rule.id,
                   answer: answerOf(rule),
                   pattern: patternWords(rule),
+                  tool: rule.tool,
+                  scope: rule.scope,
+                  madeIn: rule.made_in,
+                  madeAt: new Date(rule.made_at).getTime(),
                 })),
               }),
-            onFailure: () => AppMessage.FailedReadRules(),
+            onFailure: ({ message }) => AppMessage.FailedReadRules({ message }),
           }),
         )
     }),
@@ -133,7 +198,12 @@ const WaitBeforeCopyToastEnds = Command.make(
   () => Effect.as(Effect.sleep('2600 millis'), AppMessage.CompletedCopyToast()),
 )
 
-const RevokeState = Schema.Union([
+// Android takes a second tap within 300 ms as part of the first one.
+const WaitBeforeAnswers = Command.make('attn/WaitBeforeAnswers', { args: {}, mode: 'switch' }, () =>
+  Effect.as(Effect.sleep('400 millis'), AppMessage.CompletedPermissionPause()),
+)
+
+export const RevokeState = Schema.Union([
   Schema.Struct({ status: Schema.Literal('sending') }),
   Schema.Struct({ status: Schema.Literal('failed'), message: Schema.String }),
 ])
@@ -157,6 +227,8 @@ const ChatLocal = Schema.Struct({
   continuing: Schema.Boolean,
   note: Schema.String,
   inboxOpen: Schema.Boolean,
+  permission: Permission,
+  seeking: Schema.NullOr(Schema.String),
 })
 type ChatLocal = typeof ChatLocal.Type
 
@@ -244,7 +316,7 @@ const Header = (
         h.view
           .style({ flexDirection: 'row', alignItems: 'center', gap: 8 })
           .children(
-            StateMark(h, palette, session.state, live),
+            StateMark(h, palette, 'header', session.state, live),
             Title(
               h,
               palette,
@@ -475,66 +547,74 @@ const Composer = (
   owner: OwnerModel,
   sends: boolean,
   idle: boolean,
+  permission: Permission,
 ) => {
   const composer = owner.composers[composerKey(open)] ?? emptyComposer
   const disabled = !sends || composer.sending || composer.text.trim() === ''
-  return h.view.style({ paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10 }).children(
-    h.view
-      .style({
-        flexDirection: 'row',
-        alignItems: 'flex-end',
-        minHeight: 50,
-        borderWidth: 1,
-        borderColor: palette.line,
-        borderRadius: 25,
-        backgroundColor: palette.surface,
-        paddingVertical: 2,
-        paddingLeft: 16,
-        paddingRight: 2,
-      })
-      .children(
-        h.input
-          .value(composer.text)
-          .placeholder('Message the chat')
-          .prop('multiline', true)
-          .prop('accessibilityLabel', 'Message')
-          .prop('placeholderTextColor', palette.muted)
-          .style({
-            flex: 1,
-            minHeight: 44,
-            maxHeight: 120,
-            paddingVertical: 11,
-            paddingHorizontal: 0,
-            fontSize: 16,
-            lineHeight: 22,
-            color: palette.text,
-          })
-          .on('input', ({ value }) => AppMessage.ChangedComposer({ ...open, value })),
-        idle
-          ? Pressable(h, {
-              onPress: AppMessage.SubmittedComposer(open),
-              props: { disabled, pressedStyle: { opacity: 0.7 } },
+  return h.view
+    .style({
+      paddingHorizontal: 12,
+      paddingTop: 6,
+      paddingBottom: 10,
+      display: isWriting(permission) ? 'none' : 'flex',
+    })
+    .children(
+      h.view
+        .style({
+          flexDirection: 'row',
+          alignItems: 'flex-end',
+          minHeight: 50,
+          borderWidth: 1,
+          borderColor: palette.line,
+          borderRadius: 25,
+          backgroundColor: palette.surface,
+          paddingVertical: 2,
+          paddingLeft: 16,
+          paddingRight: 2,
+        })
+        .children(
+          h.input
+            .value(composer.text)
+            .placeholder('Message the chat')
+            .prop('multiline', true)
+            .prop('accessibilityLabel', 'Message')
+            .prop('placeholderTextColor', palette.muted)
+            .style({
+              flex: 1,
+              minHeight: 44,
+              maxHeight: fieldHeight(permission),
+              paddingVertical: 11,
+              paddingHorizontal: 0,
+              fontSize: 16,
+              lineHeight: 22,
+              color: palette.text,
             })
-              .prop('accessibilityRole', 'button')
-              .prop('accessibilityLabel', 'Send')
-              .prop('accessibilityState', { disabled })
-              .style({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' })
-              .children(
-                h.view
-                  .style({
-                    width: 36,
-                    height: 36,
-                    borderRadius: 18,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: palette.accent,
-                    opacity: disabled ? 0.35 : 1,
-                  })
-                  .children(Icon(h, 'send', 20, palette.onAccent)),
-              )
-          : null,
-      ),
-  )
+            .on('input', ({ value }) => AppMessage.ChangedComposer({ ...open, value })),
+          idle
+            ? Pressable(h, {
+                onPress: AppMessage.SubmittedComposer(open),
+                props: { disabled, pressedStyle: { opacity: 0.7 } },
+              })
+                .prop('accessibilityRole', 'button')
+                .prop('accessibilityLabel', 'Send')
+                .prop('accessibilityState', { disabled })
+                .style({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' })
+                .children(
+                  h.view
+                    .style({
+                      width: 36,
+                      height: 36,
+                      borderRadius: 18,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: palette.accent,
+                      opacity: disabled ? 0.35 : 1,
+                    })
+                    .children(Icon(h, 'send', 20, palette.onAccent)),
+                )
+            : null,
+        ),
+    )
 }
 
 const Inbox = (h: H, palette: ChatPalette, inbox: NonNullable<ChatState['inbox']>) =>
@@ -743,6 +823,8 @@ export const ChatScreen = Native.component({
     continuing: false,
     note: '',
     inboxOpen: false,
+    permission: noPermission,
+    seeking: null,
   }),
   update: ($, message) => {
     const { model, props } = $
@@ -752,6 +834,50 @@ export const ChatScreen = Native.component({
     const readFolds = (view: ChatView | null, opened: ReadonlySet<string>) => {
       const rowIds = view === null ? [] : unread(view, opened)
       return rowIds.length === 0 ? [] : [tell({ ask: 'unfold', rowIds })]
+    }
+    const calls = model.view?.waiting.calls ?? []
+    const faced = (permission: Permission) => {
+      const { face } = permission
+      const before = model.permission.face
+      if (face === before || !('call' in face)) return { permission, run: [] }
+      const opens = face.call !== askedCall(model.permission) || face.shows === 'review'
+      return {
+        permission: { ...permission, takesAnswers: false },
+        run: [
+          WaitBeforeAnswers.make(),
+          ...(opens ? [tell({ ask: 'readWaiting' })] : []),
+          ...(face.shows === 'review' ? [hideKeyboard] : []),
+        ],
+      }
+    }
+    const soughtIn = (view: ChatView | null, opened: ReadonlySet<string>, seeking: string | null) => {
+      const call = view?.waiting.calls.find(({ id }) => id === seeking)
+      if (!view || !call) return { found: { opened, seeking: null }, run: [] }
+      const way = wayTo(view, opened, call)
+      switch (way.at) {
+        case 'shown':
+          return {
+            found: {
+              opened: way.opened,
+              seeking: null,
+              following: false,
+              scrollTo: {
+                target: ScrollTarget.Key({ key: call.id }),
+                align: 'center' as const,
+                id: Number(model.scrollTo.id) + 1,
+              },
+            },
+            run: [],
+          }
+        case 'reading':
+          return { found: { opened: way.opened, seeking }, run: readFolds(view, way.opened) }
+        case 'earlier': {
+          const reads = !view.older.reading && view.older.failed === undefined
+          return { found: { opened: way.opened, seeking }, run: reads ? [tell({ ask: 'readOlder' })] : [] }
+        }
+        case 'nowhere':
+          return { found: { opened: way.opened, seeking: null }, run: [] }
+      }
     }
     switch (message._tag) {
       case 'FollowedChat': {
@@ -764,13 +890,23 @@ export const ChatScreen = Native.component({
         const cameLive = view.status._tag === 'Live' && before?.status._tag !== 'Live'
         const asked = cameLive ? new Set<string>() : model.asked
         const unasked = answersWithRules(view).filter((answer) => !asked.has(answer))
+        const { permission: followed, toast } = permissionFollowing(model.permission, view)
+        const { permission, run } = faced(followed)
+        const sought = soughtIn(view, opened, model.seeking)
         return $.evolve({
           view,
-          opened,
+          permission,
           inboxOpen: model.inboxOpen && (view.state?.inbox ?? []).length > 0,
           asked: unasked.length === 0 ? asked : new Set([...asked, ...unasked]),
           ...(follows ? toEnd(model) : {}),
-        }).run(...readFolds(view, opened), ...readRules(unasked))
+          ...(toast === undefined ? {} : { toast }),
+          ...sought.found,
+        }).run(
+          ...(model.seeking === null ? readFolds(view, opened) : sought.run),
+          ...readRules(unasked),
+          ...run,
+          ...(toast === undefined ? [] : [WaitBeforeCopyToastEnds.make()]),
+        )
       }
       case 'ReachedDay':
         return $.evolve({ now: message.now })
@@ -787,6 +923,7 @@ export const ChatScreen = Native.component({
         return $.evolve({
           atEnd,
           reachedEnd,
+          seeking: scrolling ? null : model.seeking,
           following: atEnd
             ? model.following || scrolling
             : model.following && !scrolling && !model.reachedEnd,
@@ -876,6 +1013,88 @@ export const ChatScreen = Native.component({
             [message.answer]: { status: 'failed' as const, message: message.message },
           }),
         }).run(...readRules([message.answer]))
+      case 'MeasuredChatRoom':
+        return $.evolve({ permission: (permission) => ({ ...permission, room: message.height }) })
+      case 'MeasuredWindow': {
+        const { width, fontScale } = message
+        return $.evolve({ permission: (permission) => ({ ...permission, window: { width, fontScale } }) })
+      }
+      case 'MeasuredPermission': {
+        const { key, height, lines } = message
+        return $.evolve({
+          permission: withMeasure(model.permission, key, {
+            ...(height === undefined ? {} : { height }),
+            ...(lines === undefined ? {} : { lines }),
+          }),
+        })
+      }
+      case 'CompletedPermissionPause':
+        return $.evolve({ permission: (permission) => ({ ...permission, takesAnswers: true }) })
+      case 'PressedWaitingCall': {
+        const { permission, run } = faced(showing(model.permission, calls, message.call, 'panel'))
+        const sought = soughtIn(model.view, model.opened, message.call)
+        return $.evolve({ permission, ...sought.found }).run(...run, ...sought.run)
+      }
+      case 'PressedFindCall': {
+        const sought = soughtIn(model.view, model.opened, message.call)
+        return $.evolve(sought.found).run(...sought.run)
+      }
+      case 'PressedReviewCall': {
+        const { permission, run } = faced(showing(model.permission, calls, message.call, 'review'))
+        return $.evolve({ permission }).run(...run)
+      }
+      case 'PressedRefuseWithWords': {
+        const { permission, run } = faced(showing(model.permission, calls, message.call, 'words'))
+        return $.evolve({ permission }).run(...run)
+      }
+      case 'PressedCloseReview':
+      case 'PressedLeaveRefusalWords': {
+        const { face } = model.permission
+        if (!('call' in face)) return model
+        const to = face.shows === 'words' ? face.from : 'panel'
+        const { permission, run } = faced(showing(model.permission, calls, face.call, to))
+        return $.evolve({ permission }).run(...run)
+      }
+      case 'ChangedRefusalWords':
+        return $.evolve({
+          permission: (permission) => ({
+            ...permission,
+            words: { ...permission.words, [message.call]: message.value },
+          }),
+        })
+      case 'PressedPermissionPattern':
+        return $.evolve({
+          permission: (permission) => ({
+            ...permission,
+            picks: { ...permission.picks, [message.call]: message.pick },
+          }),
+        })
+      case 'PressedAnswerCall': {
+        const { call, choice, patterns } = message
+        const { permission } = model
+        if (!answers(permission, call)) return model
+        const words = isWriting(permission) ? (permission.words[call] ?? '').trim() : ''
+        return $.evolve({
+          permission: {
+            ...permission,
+            answering: { ...permission.answering, [call]: { status: 'sending' as const, choice } },
+          },
+        }).run(AnswerCall.make({ ...props, call, choice, patterns, words }))
+      }
+      case 'SucceededAnswerCall':
+        return model
+      case 'FailedAnswerCall': {
+        const { call, message: why } = message
+        const { answering } = model.permission
+        return call in answering
+          ? $.evolve({
+              permission: (permission) => ({
+                ...permission,
+                answering: { ...answering, [call]: { status: 'failed' as const, message: why } },
+              }),
+            })
+          : model
+      }
       case 'PressedChatInbox':
         return $.evolve({ inboxOpen: true })
       case 'PressedCloseChatInbox':
@@ -896,6 +1115,9 @@ export const ChatScreen = Native.component({
         Stream.map((view) => AppMessage.FollowedChat({ view })),
       ),
     ),
+    Dimensions.onChange(({ window: { width, fontScale } }) =>
+      AppMessage.MeasuredWindow({ width, fontScale }),
+    ),
     Subscription.make('days', days.pipe(Stream.map((now) => AppMessage.ReachedDay({ now })))),
   ],
   view: (h, local) => {
@@ -909,12 +1131,14 @@ export const ChatScreen = Native.component({
     const live = home.status === 'online' && !session.offline
     const sends = live && view?.status._tag === 'Live'
     const queued = view?.state?.inbox ?? []
+    const calls = view?.waiting.calls ?? []
     const continues = sends && !local.continuing && canContinue(view)
     const note = local.note || (owner.composers[composerKey(open)]?.note ?? '')
     const shown: Shown = {
       palette,
       state: view?.state,
-      waits: (view?.waiting.calls.length ?? 0) > 0,
+      waits: calls.length > 0,
+      ringed: calls.length > 1 ? (askedCall(local.permission) ?? calls[0]!.id) : undefined,
       now: Math.max(local.now, owner.now),
       opened: local.opened,
       long: local.long,
@@ -931,30 +1155,46 @@ export const ChatScreen = Native.component({
             local.bellOpen
               ? BellPanel(h, palette, open, home, activePushBell(session.pushBell, owner.now), local, owner)
               : null,
-            h.view.style({ flex: 1 }).children(
-              Body(h, shown, local, session, queued.length > 0 || continues),
-              view?.state ? Older(h, palette, view) : null,
-              Floats(h, palette, liftOf(owner.dark), {
-                queued: queued.length,
-                continues,
-                atEnd: local.atEnd || !view?.state,
-              }),
-            ),
-            Banner(h, palette, home, session, view),
-            note
-              ? h.text
-                  .prop('accessibilityRole', 'alert')
-                  .style({
-                    fontSize: 13,
-                    color: palette.error,
-                    paddingHorizontal: 16,
-                    paddingBottom: 6,
-                  })
-                  .children(note)
-              : null,
-            Composer(h, palette, open, owner, sends, view !== null && betweenTurns(view)),
+            h.view
+              .prop('testID', 'chat-room')
+              .style({ flex: 1 })
+              .on('layout', ({ layout }) => AppMessage.MeasuredChatRoom({ height: layout.height }))
+              .children(
+                h.view.style({ flex: 1 }).children(
+                  Body(h, shown, local, session, queued.length > 0 || continues),
+                  view?.state ? Older(h, palette, view) : null,
+                  Floats(h, palette, liftOf(owner.dark), {
+                    queued: queued.length,
+                    continues,
+                    atEnd: local.atEnd || !view?.state,
+                  }),
+                ),
+                PermissionPanel(h, palette, local.permission, calls, sends),
+                Banner(h, palette, home, session, view),
+                note
+                  ? h.text
+                      .prop('accessibilityRole', 'alert')
+                      .style({
+                        fontSize: 13,
+                        color: palette.error,
+                        paddingHorizontal: 16,
+                        paddingBottom: 6,
+                      })
+                      .children(note)
+                  : null,
+                Composer(
+                  h,
+                  palette,
+                  open,
+                  owner,
+                  sends,
+                  view !== null && betweenTurns(view),
+                  local.permission,
+                ),
+              ),
             local.toast === null ? null : Toast(h, palette, local.toast),
             local.inboxOpen ? Inbox(h, palette, queued) : null,
+            PermissionReview(h, palette, local.permission, calls, sends),
           ),
     })
   },

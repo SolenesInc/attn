@@ -4,6 +4,16 @@ export const chatIcons = {
       '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></g></svg>',
     uri: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAYAAABV7bNHAAAAAXNSR0IArs4c6QAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAASKADAAQAAAABAAAASAAAAACz+WTVAAABLUlEQVR4Ae3bQWrDQAwF0NBFe/2eptfqEdIRZMAE/K1VINUTDHGQNnn548Vg326KAAECBAgQIECAAAECBAicC3yt1vdav49V159rqSVQOD9r3Z9WIY2vM5zCqjSNroQzHugKp4DGbrEOTt2Tam5cwQl/ORw4QSC0JAdOEAgtyYETBEJLcuAEgdCSHDhBILQkB04QCC3JgRMEQktyAk616qTv+YD9+H3sYdd2q8P0I8jx+q1wPvYv8vlaAVvswttN+gKo2pAgNQQaI5IEqSHQGJEkSA2BxogkQWoINEYkCVJDoDEiSZAaAo0RSYLUEGiMSBKkhkBjpJOksY8Bb78rpPFP2hdUQgL0iNIZ0vgttrfaTlKBVGpq1bXXoRaCIkCAAAECBAgQIECAwH8T+AMYD3VYCJso0wAAAABJRU5ErkJggg==',
   },
+  previous: {
+    source:
+      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></g></svg>',
+    uri: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAYAAABV7bNHAAAABmJLR0QA/wD/AP+gvaeTAAAA/klEQVR4nO3bT2rCUBRG8WNB3E8t4sD9z7qIbKDgsKN2ovgHvPmE0ht85wcPMrwcSALJeyBJkiRJf27VPcCTNsD2dP0JfDfOsjgfwAT8nNYEvLdOtCB74MglznWkdeNci/Aoznkd+kbrNxdn6EBJnGFvsSTOEdh1DdhpC3wxH2ffNWAn4xSMUzBOwTgF4xSMUzBOwTgF4xSMUzBOwTgF4xSMU9iRfc8ZMs6a278Pxrlz4IXivHUPMCJvsYAP6YCv+YCRAkYKGClgpICRAkYKGClgpICRAkYKGClgpICRAkYKuIkz4DbggBvJAx5FCHiYJdByHMoDdZIkSZL0/34B+ByfbLxQZGAAAAAASUVORK5CYII=',
+  },
+  find: {
+    source:
+      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></g></svg>',
+    uri: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAYAAABV7bNHAAAABmJLR0QA/wD/AP+gvaeTAAACn0lEQVR4nO2aQW7TQBSGv0CzQ6WIDVBVICrBlmUWQCRKNuUEXACuwB3gAnTR9AaoILEuog25AFIq1mkQEpuKVYsCC49FE8Z+duLOmPB/0tuMPaPfvzyeN88DQgghhJifFrDtohVZS+1oASfALxcnyKQJuvwxJ41uVEWOC7EFOK4WbAtOXQyqLTLIQAYZyCADGWQggwxkkIEMMpBBBjLIQAYZ1MWg7wXb/ltU7ihALQtmF2MLANaAp0AbWCbRdAu4CXwDjqMpi0wH6AFj/i6WpTF293QiaYzCFeAd2aZkxVtgJYLeoNwGBpQ3J41DYD246kAsA5+Z3Zw0Bizom2RNqyGw52Jo3LsbVHkAOmQ/7AHwAGicub/h2no5/TYCaQ9C1oNuA0s5/ZaAnYy+++cnNyxr+JfyA/LNSWkCnzz9x8DqOeidwBLYAp4Bl0qO+wPYAvrAEyanT8oL4GeBsU7dvXtT7Q039lZFOkszvT8qG+l+6pXn2hC/aVk0gJFnnJcV6vSSt5t/TvJ6z0rTjeGbBodOXFHSHGiaG1Sn00uIcofPiDJvT16fMibPRJ5Br0nm/6ycujFGnmt3KT/F7njaR1Sn00veR7oPPGT+j989z/XrwH3gY8Hx2sA1T/uXCnVGI2uZ71F8me97+gdZ5kORlSjukP+BbeI/O7RQiSLAY7KX2T7JFJrearTxvzlpPAqkPRi75OcjR8AHF76c52y8Caw9CCp3FGCd+QpmA5Ki20Kzgj3dsqbV5Qh6o7FBshJZRft9In6QZ0n5q2YV2CTJrtNk8CvJ3us9ycZWUNMfh3VBv54NfNlyN6oiR11Od+ik/b+KDDKQQQYyyEAGGcggAxlkIIMMZJCBDDKQQQZ1MUgn7Q1U7iiACmZCCCFEpfwG4gFj/6p9w2QAAAAASUVORK5CYII=',
+  },
   chevron: {
     source:
       '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></g></svg>',

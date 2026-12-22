@@ -32,6 +32,7 @@ export type Shown = {
   readonly palette: ChatPalette
   readonly state: ChatState | undefined
   readonly waits: boolean
+  readonly ringed: string | undefined
   readonly now: number
   readonly opened: ReadonlySet<string>
   readonly long: ReadonlySet<string>
@@ -281,7 +282,7 @@ const Group = (h: H, palette: ChatPalette, item: Extract<ChatItem, { readonly ki
 
 const callIcon = ({ kind, server }: ChatCallRow): ChatIcon => (server ? 'other' : kind)
 
-const patchColor = (palette: ChatPalette, line: string) =>
+export const patchColor = (palette: ChatPalette, line: string) =>
   line.startsWith('+') && !line.startsWith('+++')
     ? palette.added
     : line.startsWith('-') && !line.startsWith('---')
@@ -389,12 +390,15 @@ const Answered = (h: H, { palette, held, revokes }: Shown, call: ChatCallRow) =>
     )
 }
 
-const Held = (h: H, palette: ChatPalette, call: ChatCallRow) =>
-  h.view
+const Held = (h: H, { palette, ringed }: Shown, call: ChatCallRow) =>
+  Pressable(h, { onPress: AppMessage.PressedWaitingCall({ call: call.id }), props: { pressedStyle } })
     .prop('testID', 'chat-waiting-call')
+    .prop('accessibilityRole', 'button')
+    .prop('accessibilityLabel', `Needs your OK · ${waitingFor(call)}: ${callSubject(call)}`)
+    .prop('accessibilityState', { selected: ringed === call.id })
     .style({
       borderWidth: 1,
-      borderColor: palette.line,
+      borderColor: ringed === call.id ? palette.approvalFill : palette.line,
       borderRadius: 12,
       paddingVertical: 8,
       paddingHorizontal: 12,
@@ -404,7 +408,7 @@ const Held = (h: H, palette: ChatPalette, call: ChatCallRow) =>
       h.view
         .style({ flexDirection: 'row', alignItems: 'center', gap: 8 })
         .children(
-          StateMark(h, palette, 'needs_approval', true),
+          StateMark(h, palette, call.id, 'needs_approval', true),
           h.text
             .style({ flexShrink: 1, fontSize: 13, fontWeight: '600', color: palette.approval })
             .children(`Needs your OK · ${waitingFor(call)}`),
@@ -419,7 +423,7 @@ const lineLook = { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight
 
 const Call = (h: H, shown: Shown, call: ChatCallRow, open: boolean) => {
   const { palette } = shown
-  if (call.approval?.state === 'waiting') return Held(h, palette, call)
+  if (call.approval?.state === 'waiting') return Held(h, shown, call)
   const running = call.status === 'running'
   const body = open ? bodyOf(palette, call) : []
   const opens =

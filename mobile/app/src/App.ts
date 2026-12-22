@@ -4,9 +4,10 @@ import * as NativeRouter from '@effect/ui-native/NativeRouter'
 import * as Component from '@effect/ui/Component'
 import * as UiSchema from '@effect/ui/UiSchema'
 import { Layer, Schema } from 'effect'
+import { Approvals } from './ApprovalsScreen'
 import { Artifact, LoadArtifact, SendArtifactComments } from './ArtifactScreen'
 import { AskCommand } from './AskCommandScreen'
-import { ContinueChat, ReadRules, RevokeRule, TellChat } from './chat/ChatScreen'
+import { AnswerCall, ContinueChat, ReadRules, RevokeRule, TellChat } from './chat/ChatScreen'
 import { Ask, CopyText, GetAskSeedMentions } from './AskScreen'
 import { Garden, GetSeed, MoveSeed, Seed, ToggleSeedTodo } from './GardenScreen'
 import { AppMessage, isOwnerMessage } from './model'
@@ -150,6 +151,7 @@ const ScreenOf = (s: Native.H<never>, stack: NativeRouter.Stack<AppRoute>, entry
     Seed: ({ params }) => Seed(s, { props: { ...params, under } }),
     Session: ({ params }) => Session(s, { props: params }),
     Notifications: ({ params }) => Notifications(s, { props: params }),
+    Approvals: ({ params }) => Approvals(s, { props: params }),
     AskCommand: ({ params }) => AskCommand(s, { props: params }),
     Artifact: ({ params, search }) => Artifact(s, { props: { ...params, state: search.state ?? '' } }),
   })
@@ -216,6 +218,7 @@ export const appLayers = Layer.mergeAll(
   SendKey.layer,
   TellChat.layer,
   ContinueChat.layer,
+  AnswerCall.layer,
   ReadRules.layer,
   RevokeRule.layer,
   SendAnswer.layer,

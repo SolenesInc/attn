@@ -21,7 +21,18 @@ import { PushToken } from 'attn-phone-core/push'
 
 export const FollowedChatView = Schema.declare((input): input is ChatView => typeof input === 'object')
 
-export const HeldRule = Schema.Struct({ id: Schema.String, answer: Schema.String, pattern: Schema.String })
+export const PermissionChoice = Schema.Literals(['now', 'session', 'always', 'refuse'])
+export type PermissionChoice = typeof PermissionChoice.Type
+
+export const HeldRule = Schema.Struct({
+  id: Schema.String,
+  answer: Schema.String,
+  pattern: Schema.String,
+  tool: Schema.String,
+  scope: Schema.String,
+  madeIn: Schema.String,
+  madeAt: Schema.Finite,
+})
 export type HeldRule = typeof HeldRule.Type
 
 const PairingFlow = Schema.Literals(['idle', 'scanning', 'pairing', 'failed'])
@@ -372,10 +383,35 @@ const screenCases = {
   SucceededContinueChat: {},
   FailedContinueChat: { message: Schema.String },
   SucceededReadRules: { answers: Schema.Array(Schema.String), rules: Schema.Array(HeldRule) },
-  FailedReadRules: {},
+  FailedReadRules: { message: Schema.String },
   PressedRevokeRule: { answer: Schema.String, ruleIds: Schema.Array(Schema.String) },
   SucceededRevokeRule: { answer: Schema.String },
   FailedRevokeRule: { answer: Schema.String, message: Schema.String },
+  MeasuredChatRoom: { height: Schema.Finite },
+  MeasuredWindow: { width: Schema.Finite, fontScale: Schema.Finite },
+  MeasuredPermission: {
+    key: Schema.String,
+    height: Schema.optionalKey(Schema.Finite),
+    lines: Schema.optionalKey(Schema.Finite),
+  },
+  CompletedPermissionPause: {},
+  PressedWaitingCall: { call: Schema.String },
+  PressedFindCall: { call: Schema.String },
+  PressedReviewCall: { call: Schema.String },
+  PressedCloseReview: {},
+  PressedRefuseWithWords: { call: Schema.String },
+  PressedLeaveRefusalWords: {},
+  ChangedRefusalWords: { call: Schema.String, value: Schema.String },
+  PressedPermissionPattern: { call: Schema.String, pick: Schema.Finite },
+  PressedAnswerCall: {
+    call: Schema.String,
+    choice: PermissionChoice,
+    patterns: Schema.Array(Schema.String),
+  },
+  SucceededAnswerCall: { call: Schema.String },
+  FailedAnswerCall: { call: Schema.String, message: Schema.String },
+  PressedApprovals: { pairingId: Schema.String },
+  PressedReadRules: {},
   PressedChatInbox: {},
   PressedCloseChatInbox: {},
   PressedRunTiming: {},
