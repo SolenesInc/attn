@@ -580,6 +580,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             dark: given.dark,
             name: name.to_owned(),
             subject: given.subject.clone(),
+            fields: self.fields.of(name),
             ..Doors::default()
         }));
         let screen = Screen::new(self.shared.clone(), doors.clone(), script.module());
@@ -638,7 +639,11 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
 
     fn start(&self, tile: &Tile<K>) {
         tile.starts.set(tile.starts.get() + 1);
-        tile.doors.borrow_mut().restart();
+        {
+            let mut doors = tile.doors.borrow_mut();
+            doors.restart();
+            doors.fields = self.fields.of(&tile.name.borrow());
+        }
         tile.screen.restart(tile.source.borrow().module());
         let script = Rc::new(start::<S>(
             &self.vm_name(&tile.name.borrow()),

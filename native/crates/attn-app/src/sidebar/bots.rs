@@ -69,7 +69,7 @@ pub(crate) fn resolve<'a>(facts: &'a Facts, name_or_id: &str) -> Option<&'a Bot>
 
 pub(crate) fn mark_color(name: &str) -> Color {
     let mut h: u32 = 0;
-    for byte in name.trim().to_lowercase().bytes() {
+    for byte in name.trim().to_ascii_lowercase().bytes() {
         h = (h.wrapping_mul(31).wrapping_add(u32::from(byte))) % 1_000_003;
     }
     rgb(MARK_COLORS[(h as usize) % MARK_COLORS.len()])

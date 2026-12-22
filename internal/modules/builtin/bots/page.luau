@@ -31,11 +31,19 @@ local function mark_initial(name: string): string
 	if #t == 0 then
 		return "?"
 	end
-	return string.upper(string.sub(t, 1, 1))
+	local cp = utf8.codepoint(t, 1)
+	if not cp then
+		return "?"
+	end
+	if (cp >= 0x61 and cp <= 0x7A) or (cp >= 0xE0 and cp <= 0xF6) or (cp >= 0xF8 and cp <= 0xFE) then
+		cp -= 0x20
+	end
+	return utf8.char(cp)
 end
 
 local function bot_mark(name: string)
 	return ui.row({
+		key = "profile.mark",
 		w = 44,
 		h = 44,
 		radius = 13,
@@ -43,6 +51,7 @@ local function bot_mark(name: string)
 		center = true,
 	}, {
 		ui.text(mark_initial(name), {
+			key = "profile.mark.initial",
 			size = 19,
 			weight = "bold",
 			color = ui.hex("#0e0e10"),
@@ -82,10 +91,17 @@ local function sync_from_bot(bot: any, initial: boolean)
 		synced_name = b_name
 		synced_desc = b_desc
 		synced_instr = b_instr
-		attn.setText("name", b_name)
-		attn.setText("description", b_desc)
-		attn.setText("instructions", b_instr)
-		if trim(b_instr) == "" then
+		if attn.text("name") == "" and b_name ~= "" then
+			attn.setText("name", b_name)
+		end
+		if attn.text("description") == "" and b_desc ~= "" then
+			attn.setText("description", b_desc)
+		end
+		if attn.text("instructions") == "" and b_instr ~= "" then
+			attn.setText("instructions", b_instr)
+		end
+		local cur_instr = attn.text("instructions")
+		if trim(b_instr) == "" or (cur_instr ~= "" and cur_instr ~= b_instr) then
 			tab = "instructions"
 			attn.focus("instructions")
 		else
@@ -126,7 +142,7 @@ local function schedule_sync(id: string)
 		return
 	end
 	sync_pending = true
-	task.delay(0, function()
+	task.defer(function()
 		sync_pending = false
 		local current = from_attn.read.value("bots", id)
 		if current then

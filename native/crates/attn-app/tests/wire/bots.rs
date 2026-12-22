@@ -489,11 +489,11 @@ fn bot_page_saves_multiline_instructions_with_keys_only_and_keeps_text_on_refusa
     world.open_desktop();
     deliver_empty_chat(&mut world, "s-ledger");
 
-    let leaves: Arc<Mutex<Vec<Value>>> = Arc::default();
-    let docked = leaves.clone();
+    let tiles: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let docked = tiles.clone();
     world.daemon.on("desktop_dock_tile", move |request| {
-        let mut leaves = docked.lock().unwrap();
-        leaves.push(json!({
+        let mut tiles = docked.lock().unwrap();
+        tiles.push(json!({
             "type": "tile",
             "tile_id": request["tile_id"],
             "tile_kind": request["tile_kind"],
@@ -502,8 +502,8 @@ fn bot_page_saves_multiline_instructions_with_keys_only_and_keeps_text_on_refusa
         arrangement(bot_desktop(
             "s-ledger",
             "Ledger",
-            &leaves,
-            leaves.len() as i64 + 1,
+            &tiles,
+            tiles.len() as i64 + 1,
         ))
     });
 
@@ -701,11 +701,11 @@ fn bot_page_profile_tab_shows_chat_model_and_confirms_removal() {
     );
     world.settle();
 
-    let leaves: Arc<Mutex<Vec<Value>>> = Arc::default();
-    let docked = leaves.clone();
+    let tiles: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let docked = tiles.clone();
     world.daemon.on("desktop_dock_tile", move |request| {
-        let mut leaves = docked.lock().unwrap();
-        leaves.push(json!({
+        let mut tiles = docked.lock().unwrap();
+        tiles.push(json!({
             "type": "tile",
             "tile_id": request["tile_id"],
             "tile_kind": request["tile_kind"],
@@ -714,8 +714,8 @@ fn bot_page_profile_tab_shows_chat_model_and_confirms_removal() {
         arrangement(bot_desktop(
             "s-ledger",
             "Ledger",
-            &leaves,
-            leaves.len() as i64 + 1,
+            &tiles,
+            tiles.len() as i64 + 1,
         ))
     });
     world.daemon.on("bot_remove", |request| {
@@ -811,4 +811,256 @@ fn bot_page_profile_tab_shows_chat_model_and_confirms_removal() {
                 .is_none()
     });
     assert_eq!(world.daemon.sent_of("bot_remove")[0]["bot"], "ledger");
+}
+
+#[test]
+fn bot_page_and_sidebar_agree_on_non_ascii_mark_initial_and_color() {
+    let mut orjan = bot("orjan", "Örjan", "s-orjan");
+    orjan.instructions = "Answer concisely.".into();
+    orjan.instructions_version = 1;
+    let orjan_session = bot_session("s-orjan", "orjan", "Örjan", "idle");
+    let initial = with_bots(
+        InitialStateMessage {
+            selected_profile_id: Some("work".into()),
+            profiles: Some(vec![Profile {
+                id: "work".into(),
+                name: "Work".into(),
+                current_desktop_id: "work/desktop_1".into(),
+                ..Profile::default()
+            }]),
+            desktops: Some(vec![bot_desktop("s-orjan", "Örjan", &[], 1)]),
+            sessions: Some(vec![orjan_session]),
+            bots: Some(vec![orjan]),
+            ..InitialStateMessage::new()
+        },
+        true,
+    );
+
+    let mut world = World::start_sized(Daemon::scripted().state(initial), (1600.0, 900.0));
+    world.daemon.emit(the_bots_module());
+    world.open_desktop();
+
+    let tiles: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let docked = tiles.clone();
+    world.daemon.on("desktop_dock_tile", move |request| {
+        let mut tiles = docked.lock().unwrap();
+        tiles.push(json!({
+            "type": "tile",
+            "tile_id": request["tile_id"],
+            "tile_kind": request["tile_kind"],
+            "tile_params": request["tile_params"],
+        }));
+        arrangement(bot_desktop(
+            "s-orjan",
+            "Örjan",
+            &tiles,
+            tiles.len() as i64 + 1,
+        ))
+    });
+
+    world.gesture(|app| app.click(Target::key("tile.p-bot.bot.page")));
+    world.settle_until("bot page opens on Profile for Örjan", |world| {
+        world
+            .screen()
+            .find(Target::role("button").name("Remove bot"))
+            .is_some()
+    });
+
+    let all = world.runtime().elements();
+    let page_initial = all
+        .iter()
+        .find(|e| {
+            e.key
+                .as_deref()
+                .is_some_and(|k| k.ends_with(":profile.mark.initial"))
+        })
+        .and_then(|e| e.text.as_deref());
+    assert_eq!(
+        page_initial,
+        Some("Ö"),
+        "page mark shows the full first UTF-8 character for Örjan"
+    );
+
+    let page_mark = all
+        .iter()
+        .find(|e| {
+            e.key
+                .as_deref()
+                .is_some_and(|k| k.ends_with(":profile.mark"))
+        })
+        .expect("page mark element");
+    let sidebar_row = all
+        .iter()
+        .find(|e| e.key.as_deref() == Some("sidebar.bot.orjan"))
+        .expect("sidebar bot row");
+    let sidebar_initial = all
+        .iter()
+        .find(|e| {
+            e.text.as_deref() == Some("Ö")
+                && std::iter::successors(Some(*e), |n| n.parent.map(|p| &all[p]))
+                    .any(|a| a.path == sidebar_row.path)
+        })
+        .expect("sidebar mark initial Ö");
+    let sidebar_mark = &all[sidebar_initial.parent.expect("sidebar mark container")];
+    assert_ne!(
+        page_mark.fill,
+        rune::Color::TRANSPARENT,
+        "page mark has a fill color"
+    );
+    assert_eq!(
+        page_mark.fill, sidebar_mark.fill,
+        "page mark and sidebar mark use the same color for Örjan"
+    );
+}
+
+#[test]
+fn bot_page_keeps_unsaved_edits_in_all_three_fields_across_script_restart() {
+    let mut ledger = bot("ledger", "Ledger", "s-ledger");
+    ledger.description = Some("Tracks expenses".into());
+    ledger.instructions = "Keep totals concise.".into();
+    ledger.instructions_version = 1;
+    let ledger_session = bot_session("s-ledger", "ledger", "Ledger", "idle");
+    let initial = with_bots(
+        InitialStateMessage {
+            selected_profile_id: Some("work".into()),
+            profiles: Some(vec![Profile {
+                id: "work".into(),
+                name: "Work".into(),
+                current_desktop_id: "work/desktop_1".into(),
+                ..Profile::default()
+            }]),
+            desktops: Some(vec![bot_desktop("s-ledger", "Ledger", &[], 1)]),
+            sessions: Some(vec![ledger_session]),
+            bots: Some(vec![ledger]),
+            ..InitialStateMessage::new()
+        },
+        true,
+    );
+
+    let mut world = World::start_sized(Daemon::scripted().state(initial), (1600.0, 900.0));
+    world.daemon.emit(the_bots_module());
+    world.open_desktop();
+
+    let tiles: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let docked = tiles.clone();
+    world.daemon.on("desktop_dock_tile", move |request| {
+        let mut tiles = docked.lock().unwrap();
+        tiles.push(json!({
+            "type": "tile",
+            "tile_id": request["tile_id"],
+            "tile_kind": request["tile_kind"],
+            "tile_params": request["tile_params"],
+        }));
+        arrangement(bot_desktop(
+            "s-ledger",
+            "Ledger",
+            &tiles,
+            tiles.len() as i64 + 1,
+        ))
+    });
+
+    world.gesture(|app| app.click(Target::key("tile.p-bot.bot.page")));
+    world.settle_until("Profile fields populate from the bot", |world| {
+        world
+            .screen()
+            .find(Target::role("text-input").name("Name"))
+            .and_then(|n| n.value)
+            .as_deref()
+            == Some("Ledger")
+    });
+
+    world.gesture(|app| app.click(Target::role("text-input").name("Name")));
+    world.gesture(|app| app.type_text(" Draft"));
+    world.gesture(|app| app.click(Target::role("text-input").name("Description")));
+    world.gesture(|app| app.type_text(" unsaved"));
+    world.settle();
+    let name_before = world
+        .screen()
+        .find(Target::role("text-input").name("Name"))
+        .and_then(|n| n.value)
+        .unwrap_or_default();
+    let desc_before = world
+        .screen()
+        .find(Target::role("text-input").name("Description"))
+        .and_then(|n| n.value)
+        .unwrap_or_default();
+    assert!(
+        name_before.contains("Draft"),
+        "Name took unsaved text before restart, got {name_before:?}"
+    );
+    let focused = world.screen().focused().map(|n| (n.role, n.name, n.key));
+    assert!(
+        desc_before.contains("unsaved"),
+        "Description took unsaved text before restart, got desc={desc_before:?}, name={name_before:?}, focused={focused:?}"
+    );
+    world.gesture(|app| app.click(Target::role("tab").name("Instructions")));
+    world.settle_until("Instructions field shows", |world| {
+        world
+            .screen()
+            .find(Target::role("multiline-text-input").name("Instructions"))
+            .is_some()
+    });
+    world.gesture(|app| app.click(Target::role("multiline-text-input").name("Instructions")));
+    world.gesture(|app| app.type_text(" Unsaved note."));
+    world.settle();
+
+    let mut next_version = the_bots_module();
+    next_version.version = 2;
+    let next_page = next_version
+        .files
+        .get("page.luau")
+        .expect("page.luau in module")
+        .replacen(
+            "key = \"save-instructions\",\n\t\t\tlabel = \"Save\",",
+            "key = \"save-instructions\",\n\t\t\tlabel = \"Save v2\",",
+            1,
+        );
+    assert!(
+        next_page.contains("Save v2"),
+        "page.luau source mutated so script actually restarts"
+    );
+    next_version.files.insert("page.luau".into(), next_page);
+    world.daemon.emit(next_version);
+    world.settle_until("restarted page script renders", |world| {
+        world
+            .screen()
+            .find(Target::role("button").name("Save v2"))
+            .is_some()
+    });
+
+    let instr = world
+        .screen()
+        .find(Target::role("multiline-text-input").name("Instructions"))
+        .and_then(|n| n.value)
+        .unwrap_or_default();
+    assert!(
+        instr.contains("Unsaved note."),
+        "Instructions keeps unsaved text across script restart, got {instr:?}"
+    );
+
+    world.gesture(|app| app.click(Target::role("tab").name("Profile")));
+    world.settle_until("Profile tab renders after restart", |world| {
+        world
+            .screen()
+            .find(Target::role("text-input").name("Name"))
+            .is_some()
+    });
+    let name_val = world
+        .screen()
+        .find(Target::role("text-input").name("Name"))
+        .and_then(|n| n.value)
+        .unwrap_or_default();
+    let desc_val = world
+        .screen()
+        .find(Target::role("text-input").name("Description"))
+        .and_then(|n| n.value)
+        .unwrap_or_default();
+    assert!(
+        name_val.contains("Draft"),
+        "Name keeps unsaved text across script restart, got {name_val:?}"
+    );
+    assert!(
+        desc_val.contains("unsaved"),
+        "Description keeps unsaved text across script restart, got {desc_val:?}"
+    );
 }

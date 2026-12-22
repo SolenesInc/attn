@@ -482,10 +482,17 @@ fn field<S: 'static>(
         let t = tokens(args.dark());
         let label = args.string("label").unwrap_or(&key).to_owned();
         let placeholder = args.string("placeholder").unwrap_or_default().to_owned();
+        let input_key = format!("{shown_as}.input");
         let mut input = match args.number("lines") {
-            None => Editor::Line(TextInput::new(&edit).label(label).placeholder(placeholder)),
+            None => Editor::Line(
+                TextInput::new(&edit)
+                    .key(input_key)
+                    .label(label)
+                    .placeholder(placeholder),
+            ),
             Some(lines) => Editor::Lines(
                 TextArea::new(&edit)
+                    .key(input_key)
                     .rows(lines as usize)
                     .label(label)
                     .placeholder(placeholder),
