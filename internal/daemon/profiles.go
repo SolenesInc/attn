@@ -418,7 +418,18 @@ func (d *Daemon) arrangementMessage(profileID string, moved []protocol.LeafMoved
 		d.logf("arrangement: encoding profile %s: %v", profileID, err)
 		return protocol.ProfileArrangementChangedMessage{}, nil, nil, false
 	}
-	return message, data, &arrangementDelivery{shown: d.markdownTilesOnCurrentDesktop(profile, desktops), seq: seq, print: sha256.Sum256(data)}, true
+	print, err := arrangementPrint(message)
+	if err != nil {
+		d.logf("arrangement: encoding profile %s: %v", profileID, err)
+		return protocol.ProfileArrangementChangedMessage{}, nil, nil, false
+	}
+	return message, data, &arrangementDelivery{shown: d.markdownTilesOnCurrentDesktop(profile, desktops), seq: seq, print: print}, true
+}
+
+func arrangementPrint(message protocol.ProfileArrangementChangedMessage) ([sha256.Size]byte, error) {
+	message.Profile.LastUsedAt = nil
+	data, err := json.Marshal(message)
+	return sha256.Sum256(data), err
 }
 
 func (d *Daemon) publishArrangementChanged(profileID string) {

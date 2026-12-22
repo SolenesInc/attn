@@ -141,6 +141,7 @@ func countArrangements(w *world, peers ...*testworld.Peer) *arrangementCounter {
 	w.settle()
 	c := &arrangementCounter{w: w, peers: peers}
 	for _, p := range peers {
+		p.Sync()
 		c.before = append(c.before, arrangementsSeen(p))
 	}
 	return c
@@ -150,6 +151,7 @@ func (c *arrangementCounter) want(t *testing.T, what string, counts ...int) {
 	t.Helper()
 	c.w.settle()
 	for i, p := range c.peers {
+		p.Sync()
 		if got := arrangementsSeen(p) - c.before[i]; got != counts[i] {
 			t.Fatalf("%s: client %d received %d arrangements, want %d", what, i, got, counts[i])
 		}
@@ -190,7 +192,6 @@ func desktopIn(desktops []protocol.Desktop, id string) (protocol.Desktop, bool) 
 }
 
 func TestShowingAPlacedLeafSelectsItForEveryClientOfItsProfileAndSurvivesARestart(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		profileID := app.SelectedProfile()
@@ -212,11 +213,17 @@ func TestShowingAPlacedLeafSelectsItForEveryClientOfItsProfileAndSurvivesARestar
 		counter.want(t, "showing an agent on another desktop", 1, 1, 0)
 		awaitShown(watcher, profileID, first.ID, paneA)
 
-		again := shownIn(t, requestShowSession(watcher, "a"), first.ID, paneA)
+		repeated := requestShowSession(watcher, "a")
+		again := shownIn(t, repeated, first.ID, paneA)
 		if again.Revision != first.Revision || again.TreeJson != first.TreeJson || len(again.Panes) != len(first.Panes) {
 			t.Fatalf("showing the shown agent again changed its desktop: %+v, was %+v", again, first)
 		}
 		counter.want(t, "showing the shown agent again answers only its requester", 0, 1, 0)
+		testworld.Await(app, protocol.EventProfilesChanged, func(m protocol.ProfilesChangedMessage) bool {
+			return slices.ContainsFunc(m.Profiles, func(p protocol.Profile) bool {
+				return p.ID == profileID && protocol.Deref(p.LastUsedAt) == protocol.Deref(repeated.Profile.LastUsedAt)
+			})
+		})
 
 		shownIn(t, requestShowLeaf(app, second.ID, paneB), second.ID, paneB)
 		counter.want(t, "showing an agent pane on another desktop", 1, 1, 0)
