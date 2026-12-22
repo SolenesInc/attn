@@ -39,6 +39,47 @@ export const dark: Palette = {
   error: '#ef7766',
 }
 
+export type ChatPalette = Palette & {
+  readonly onAccent: string
+  readonly idle: string
+  readonly approvalFill: string
+  readonly added: string
+  readonly removed: string
+  readonly shade: string
+}
+
+export const chatLight: ChatPalette = {
+  ...light,
+  sunken: '#eaeae5',
+  muted: '#666661',
+  line: '#dfdfd9',
+  waiting: '#d23aae',
+  approval: '#8a5f00',
+  working: '#006d80',
+  error: '#b8263a',
+  onAccent: '#ffffff',
+  idle: '#52515a',
+  approvalFill: '#9e6d00',
+  added: '#1a7846',
+  removed: '#b8263a',
+  shade: 'rgba(20, 20, 18, 0.36)',
+}
+
+export const chatDark: ChatPalette = {
+  ...dark,
+  line: '#2f2f2d',
+  waiting: '#ff4fd8',
+  approval: '#ffc93a',
+  working: '#2ee6f6',
+  error: '#ff7a62',
+  onAccent: '#0d1420',
+  idle: '#a8a8b2',
+  approvalFill: '#ffc93a',
+  added: '#3ee69a',
+  removed: '#ff7a62',
+  shade: 'rgba(0, 0, 0, 0.6)',
+}
+
 export const monospace = { fontFamily: 'monospace' } as const
 
 export const where = (pairing: Pairing, host: string | null = null) =>

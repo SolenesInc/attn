@@ -18,6 +18,8 @@ import { Owner, askRows } from './Owner'
 import { navigationOf } from './routes'
 import { Page, PairHint, PushNotes, pageScroll, paletteOf } from './Page'
 import { ForgetButtons, ForgetWarning } from './PairingsScreen'
+import { Icon, StateMark, chatWhere } from './chat/Marks'
+import { showsChats } from './chat/unwired'
 import { roleMark, RoleMarkView, type RoleMark } from './RoleMark'
 import {
   Badge,
@@ -28,6 +30,8 @@ import {
   Section,
   Side,
   Title,
+  chatDark,
+  chatLight,
   waitedFor,
   where,
   type H,
@@ -77,8 +81,39 @@ const MarkedTitle = (
     .style({ flexDirection: 'row', alignItems: 'center', gap: 6 })
     .children(mark === null ? null : RoleMarkView(h, palette, mark, live), title)
 
-const SessionEntry = (h: H, palette: Palette, row: SessionRow, now: number, title?: string) => {
+const ChatEntry = (h: H, owner: OwnerModel, row: SessionRow) => {
   const { session } = row
+  const palette = owner.dark ? chatDark : chatLight
+  return Row(
+    h,
+    palette,
+    row.key,
+    AppMessage.PressedSession({ pairingId: row.pairing.id, sessionId: session.id }),
+  ).children(
+    StateMark(h, palette, session.state, row.live),
+    Main(h).children(
+      Title(
+        h,
+        palette,
+        row.live ? palette.text : palette.offline,
+        session.crewMemberName ?? (session.title || session.id),
+        session.chief,
+      ),
+      Line(h, palette.muted, chatWhere(row.pairing, session, owner.homes.length)),
+      LaunchLine(h, palette, session.launch),
+    ),
+    row.live && session.waitingSince !== null
+      ? h.text
+          .style({ fontSize: 12, color: palette.muted })
+          .children(waitedFor(session.waitingSince, owner.now))
+      : null,
+    Icon(h, 'chevron', 16, palette.muted),
+  )
+}
+
+const SessionEntry = (h: H, owner: OwnerModel, palette: Palette, row: SessionRow, title?: string) => {
+  const { session } = row
+  if (showsChats && session.kind === 'chat') return ChatEntry(h, owner, row)
   const failed = launchFailed(session)
   const color = !row.live
     ? palette.offline
@@ -128,7 +163,9 @@ const SessionEntry = (h: H, palette: Palette, row: SessionRow, now: number, titl
         row.live && color !== palette.muted,
       ),
       row.live && session.waitingSince !== null
-        ? h.text.style({ fontSize: 12, color: palette.muted }).children(waitedFor(session.waitingSince, now))
+        ? h.text
+            .style({ fontSize: 12, color: palette.muted })
+            .children(waitedFor(session.waitingSince, owner.now))
         : null,
     ),
   )
@@ -240,7 +277,7 @@ const QueueBody = (h: H, owner: OwnerModel, palette: Palette) => {
   const asks = askRows(owner.homes)
   const waits = waitsOf(owner)
   const sessions = (rows: ReadonlyArray<SessionRow>) =>
-    rows.map((row) => SessionEntry(h, palette, row, owner.now))
+    rows.map((row) => SessionEntry(h, owner, palette, row))
   const entries =
     queue.crew.length +
     asks.length +
@@ -263,9 +300,9 @@ const QueueBody = (h: H, owner: OwnerModel, palette: Palette) => {
           ? BetweenSessionsEntry(h, palette, row, owner.crewStarts[row.key])
           : SessionEntry(
               h,
+              owner,
               palette,
               row,
-              owner.now,
               row.session.crewMemberName ?? row.session.title ?? row.session.id,
             ),
       ),
@@ -298,7 +335,7 @@ const QueueBody = (h: H, owner: OwnerModel, palette: Palette) => {
       queue.offline.map((row) =>
         row.kind === 'home'
           ? HomeEntry(h, palette, row, owner.forgets[row.pairing.id])
-          : SessionEntry(h, palette, row, owner.now),
+          : SessionEntry(h, owner, palette, row),
       ),
     ),
   )

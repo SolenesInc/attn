@@ -1,0 +1,597 @@
+import { Pressable } from '@effect/ui-native/kit'
+import { parseMarkdown, type Parsed } from 'attn-phone-core/asks/markdown'
+import type { ChatItem } from 'attn-phone-core/chat/items'
+import { foldKey, isCompaction } from 'attn-phone-core/chat/items'
+import type { ChatRow } from 'attn-phone-core/chat/rows'
+import type { ChatCallRow, ChatNoticeRow, ChatState, ChatUserRow } from 'attn-phone-core/chat/rows.generated'
+import {
+  answered,
+  callSubject,
+  callVerb,
+  clockTime,
+  counted,
+  dayName,
+  endedWithout,
+  heldBack,
+  took,
+  waitingFor,
+  workDone,
+} from 'attn-phone-core/chat/words'
+import { ParsedMarkdown, plainContext, type MarkdownContext, type MarkdownLook } from '../Markdown'
+import { AppMessage } from '../model'
+import { monospace, type ChatPalette, type H } from '../ui'
+import { Elapsed } from './Clocks'
+import { Icon, Spinner, StateMark, type ChatIcon } from './Marks'
+
+export type Revoke =
+  | { readonly status: 'sending' }
+  | { readonly status: 'revoked' }
+  | { readonly status: 'failed'; readonly message: string }
+
+export type Shown = {
+  readonly palette: ChatPalette
+  readonly state: ChatState | undefined
+  readonly waits: boolean
+  readonly now: number
+  readonly opened: ReadonlySet<string>
+  readonly long: ReadonlySet<string>
+  readonly copied: string | null
+  readonly revokes: Readonly<Record<string, Revoke>>
+}
+
+export const fullKey = (rowId: string) => `full/${rowId}`
+
+const parsedRows = new WeakMap<ChatRow, Parsed>()
+
+const parsedRow = (row: ChatRow & { readonly text: string }): Parsed => {
+  const known = parsedRows.get(row)
+  if (known) return known
+  const parsed = parseMarkdown(row.text)
+  parsedRows.set(row, parsed)
+  return parsed
+}
+
+const answerHeadings = [
+  { fontSize: 20, lineHeight: 26 },
+  { fontSize: 18, lineHeight: 24 },
+]
+
+const lookOf = (palette: ChatPalette, size: 'answer' | 'work'): MarkdownLook => ({
+  ...(size === 'answer'
+    ? { fontSize: 16, lineHeight: 23, color: palette.text }
+    : { fontSize: 15, lineHeight: 21, color: palette.muted }),
+  heading: (depth) => ({
+    ...(answerHeadings[depth - 1] ?? { fontSize: 17, lineHeight: 23 }),
+    fontWeight: '600',
+  }),
+  listGap: 3,
+  inlineCode: { fontSize: 13, backgroundColor: palette.sunken },
+  wide: 'scrolls',
+})
+
+const contextOf = (palette: ChatPalette, size: 'answer' | 'work'): MarkdownContext => ({
+  ...plainContext(palette, () => ({ status: 'loading' })),
+  image: () => ({ status: 'failed', message: 'Images in a chat open on your computer.' }),
+  look: lookOf(palette, size),
+})
+
+const numbers = { fontVariant: ['tabular-nums'] } as const
+
+const pressedStyle = { opacity: 0.6 }
+
+const Chevron = (h: H, palette: ChatPalette, open: boolean) =>
+  h.view
+    .style({ transform: [{ rotate: open ? '90deg' : '0deg' }] })
+    .children(Icon(h, 'chevron', 14, palette.muted))
+
+const CopyButton = (h: H, shown: Shown, rowId: string, text: string) =>
+  Pressable(h, { onPress: AppMessage.PressedCopyMessage({ rowId, text }), props: { pressedStyle } })
+    .prop('accessibilityRole', 'button')
+    .prop('accessibilityLabel', 'Copy message')
+    .style({ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' })
+    .children(
+      shown.copied === rowId
+        ? Icon(h, 'check', 16, shown.palette.muted)
+        : Icon(h, 'copy', 15, shown.palette.muted),
+    )
+
+const Time = (h: H, palette: ChatPalette, at: number | undefined) =>
+  at === undefined
+    ? null
+    : h.text.style({ fontSize: 13, color: palette.muted, ...numbers }).children(clockTime(at))
+
+const foldedMessage = 176
+const fadeHeight = 28
+const fadeStrips = 14
+
+const Fade = (h: H, color: string) =>
+  h.view
+    .prop('pointerEvents', 'none')
+    .style({ position: 'absolute', left: 0, right: 0, bottom: 0, height: fadeHeight })
+    .children(
+      ...Array.from({ length: fadeStrips }, (_, strip) =>
+        h.view
+          .key(String(strip))
+          .style({ flex: 1, backgroundColor: color, opacity: (strip + 1) / fadeStrips }),
+      ),
+    )
+
+export const longMessage = 352
+
+const Message = (h: H, shown: Shown, row: ChatUserRow) => {
+  const { palette } = shown
+  const long = shown.long.has(row.id)
+  const full = shown.opened.has(fullKey(row.id))
+  const pictures = row.pictures?.length ?? 0
+  return h.view.style({ alignItems: 'flex-end', paddingBottom: 8 }).children(
+    row.author?.id === 'attn'
+      ? h.text
+          .prop('testID', 'chat-author')
+          .style({ fontSize: 13, color: palette.muted, marginBottom: 4 })
+          .children(row.author.name)
+      : null,
+    h.view
+      .prop('testID', 'chat-message')
+      .style({
+        maxWidth: '85%',
+        backgroundColor: palette.sunken,
+        borderRadius: 20,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+      })
+      .children(
+        h.view
+          .style({ overflow: 'hidden', ...(full ? {} : { maxHeight: long ? foldedMessage : longMessage }) })
+          .children(
+            h.text
+              .prop('selectable', true)
+              .style({ fontSize: 16, lineHeight: 23, color: palette.text, flexShrink: 0 })
+              .on('layout', ({ layout }) =>
+                !long && layout.height >= longMessage
+                  ? AppMessage.MeasuredLongMessage({ rowId: row.id })
+                  : undefined,
+              )
+              .children(row.text),
+            long && !full ? Fade(h, palette.sunken) : null,
+          ),
+        pictures > 0
+          ? h.text
+              .style({ fontSize: 13, lineHeight: 23, color: palette.muted })
+              .children(counted(pictures, 'picture', 'pictures'))
+          : null,
+        long
+          ? Pressable(h, {
+              onPress: AppMessage.PressedChatFold({ key: fullKey(row.id) }),
+              props: { pressedStyle },
+            })
+              .prop('accessibilityRole', 'button')
+              .prop('accessibilityState', { expanded: full })
+              .style({ minHeight: 44, marginTop: 4, marginBottom: -8, justifyContent: 'center' })
+              .children(
+                h.text
+                  .style({ fontSize: 13, fontWeight: '600', color: palette.muted, textAlign: 'right' })
+                  .children(full ? 'Show less' : 'Show full message'),
+              )
+          : null,
+      ),
+    h.view
+      .style({ flexDirection: 'row', alignItems: 'center', minHeight: 36, marginRight: -2 })
+      .children(Time(h, palette, row.at), CopyButton(h, shown, row.id, row.text)),
+  )
+}
+
+const Compaction = (h: H, palette: ChatPalette, row: ChatNoticeRow) => {
+  const running = row.event === 'compacting'
+  const color = running
+    ? palette.working
+    : row.event === 'compaction_failed'
+      ? palette.approval
+      : palette.muted
+  const rule = () => h.view.style({ flex: 1, minWidth: 8, height: 1, backgroundColor: palette.line })
+  return h.view
+    .prop('testID', 'chat-compaction')
+    .style({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 26 })
+    .children(
+      rule(),
+      Icon(h, 'shrink', 14, color),
+      h.text
+        .style({ flexShrink: 1, fontSize: 12, lineHeight: 17, color, textAlign: 'center', ...numbers })
+        .children(running || row.at === undefined ? row.text : `${row.text}  ${clockTime(row.at)}`),
+      rule(),
+    )
+}
+
+const WorkingLine = (h: H, { palette, state, waits }: Shown) => {
+  const said = state?.status === 'compacting' ? 'Compacting' : 'Working'
+  return h.view
+    .prop('testID', 'chat-working')
+    .style({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingBottom: 10 })
+    .children(
+      waits
+        ? h.text.style({ fontSize: 14, color: palette.approval }).children('Needs your OK')
+        : h.view.style({ flexDirection: 'row', alignItems: 'center', gap: 6 }).children(
+            Spinner(h, palette, 12),
+            state?.since === undefined
+              ? h.text.style({ fontSize: 14, color: palette.muted }).children(said)
+              : Elapsed(h, {
+                  key: `${said}/${state.since}`,
+                  props: { said, since: state.since, color: palette.muted },
+                }),
+          ),
+    )
+}
+
+const Worked = (h: H, palette: ChatPalette, item: Extract<ChatItem, { readonly kind: 'worked' }>) =>
+  Pressable(h, { onPress: AppMessage.PressedChatFold({ key: foldKey(item) }), props: { pressedStyle } })
+    .prop('testID', 'chat-worked')
+    .prop('accessibilityRole', 'button')
+    .prop('accessibilityState', { expanded: item.open })
+    .style({
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      minHeight: 40,
+      borderBottomWidth: 1,
+      borderBottomColor: palette.line,
+    })
+    .children(
+      h.text
+        .style({ fontSize: 14, color: palette.muted, ...numbers })
+        .children(item.ms === undefined ? 'Worked' : `Worked for ${took(item.ms)}`),
+      Chevron(h, palette, item.open),
+    )
+
+const Group = (h: H, palette: ChatPalette, item: Extract<ChatItem, { readonly kind: 'group' }>) =>
+  Pressable(h, { onPress: AppMessage.PressedChatFold({ key: item.key }), props: { pressedStyle } })
+    .prop('testID', 'chat-group')
+    .prop('accessibilityRole', 'button')
+    .prop('accessibilityState', { expanded: item.open })
+    .style({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36 })
+    .children(
+      h.text
+        .style({ flexShrink: 1, fontSize: 14, color: palette.muted, ...numbers })
+        .children(workDone(item.works)),
+      Chevron(h, palette, item.open),
+    )
+
+const callIcon = ({ kind, server }: ChatCallRow): ChatIcon => (server ? 'other' : kind)
+
+const patchColor = (palette: ChatPalette, line: string) =>
+  line.startsWith('+') && !line.startsWith('+++')
+    ? palette.added
+    : line.startsWith('-') && !line.startsWith('---')
+      ? palette.removed
+      : line.startsWith('@@')
+        ? palette.muted
+        : palette.text
+
+const Box = (h: H, palette: ChatPalette, texts: ReadonlyArray<{ text: string; color: string }>) =>
+  h.scroll
+    .prop('testID', 'chat-output')
+    .prop('nestedScrollEnabled', true)
+    .style({
+      maxHeight: 190,
+      flexGrow: 0,
+      marginLeft: 24,
+      marginBottom: 10,
+      backgroundColor: palette.sunken,
+      borderRadius: 10,
+    })
+    .children(
+      h.scroll
+        .horizontal()
+        .prop('nestedScrollEnabled', true)
+        .prop('contentContainerStyle', { paddingHorizontal: 11, paddingVertical: 9 })
+        .children(
+          h.text
+            .prop('selectable', true)
+            .style({ ...monospace, fontSize: 13, lineHeight: 19, color: palette.text })
+            .children(
+              ...texts.map(({ text, color }, index) =>
+                h.text.key(String(index)).style({ color }).children(text),
+              ),
+            ),
+        ),
+    )
+
+const bodyOf = (palette: ChatPalette, call: ChatCallRow) => {
+  const subject = callSubject(call)
+  const command = call.command && call.command.text !== subject ? call.command.text : undefined
+  const patch = call.diff?.patch.split('\n').map((line) => ({ text: line, color: patchColor(palette, line) }))
+  const output = call.output?.text
+  const parts = [
+    ...(command === undefined ? [] : [[{ text: command, color: palette.text }]]),
+    ...(patch === undefined ? [] : [patch]),
+    ...(output === undefined || output === '' ? [] : [[{ text: output, color: palette.text }]]),
+  ]
+  const lines = parts.flatMap((part, index) =>
+    index === 0 ? part : [{ text: '', color: palette.text }, ...part],
+  )
+  const shown =
+    lines.length === 0 && heldBack(call) && subject !== '' ? [{ text: subject, color: palette.text }] : lines
+  return shown.map((line, index) => (index === 0 ? line : { ...line, text: `\n${line.text}` }))
+}
+
+const Answered = (h: H, { palette, revokes }: Shown, call: ChatCallRow) => {
+  const said = answered(call)
+  if (said === undefined) return null
+  const { words, rule } = call.approval!
+  const revoke = rule && revokes[rule.id]
+  const line = (key: string) => h.text.key(key).style({ fontSize: 13, lineHeight: 19, color: palette.muted })
+  return h.view
+    .prop('testID', 'chat-answered')
+    .style({ paddingLeft: 24, paddingBottom: 8 })
+    .children(
+      line('said').children(said),
+      words ? line('words').children(`You wrote: “${words}”`) : null,
+      rule
+        ? h.view.style({ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }).children(
+            line('rule').children(
+              'Allows ',
+              h.text.style({ ...monospace, fontSize: 12.5, color: palette.text }).children(rule.pattern),
+              `${rule.scope === 'always' ? ' in every chat' : ' in this session'} · `,
+            ),
+            revoke?.status === 'revoked'
+              ? line('gone').children('No longer in force')
+              : Pressable(h, {
+                  onPress: AppMessage.PressedRevokeRule({ ruleId: rule.id }),
+                  props: { disabled: revoke?.status === 'sending', hitSlop: 12, pressedStyle },
+                })
+                  .prop('accessibilityRole', 'button')
+                  .prop('accessibilityLabel', 'Revoke')
+                  .children(
+                    h.text
+                      .style({ fontSize: 13, lineHeight: 19, fontWeight: '600', color: palette.accent })
+                      .children(revoke?.status === 'sending' ? 'Revoking…' : 'Revoke'),
+                  ),
+          )
+        : null,
+      revoke?.status === 'failed'
+        ? h.text
+            .prop('accessibilityRole', 'alert')
+            .style({ fontSize: 13, lineHeight: 19, color: palette.error })
+            .children(revoke.message)
+        : null,
+    )
+}
+
+const Held = (h: H, palette: ChatPalette, call: ChatCallRow) =>
+  h.view
+    .prop('testID', 'chat-waiting-call')
+    .style({
+      borderWidth: 1,
+      borderColor: palette.line,
+      borderRadius: 12,
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+      marginVertical: 4,
+    })
+    .children(
+      h.view
+        .style({ flexDirection: 'row', alignItems: 'center', gap: 8 })
+        .children(
+          StateMark(h, palette, 'needs_approval', true),
+          h.text
+            .style({ flexShrink: 1, fontSize: 13, fontWeight: '600', color: palette.approval })
+            .children(`Needs your OK · ${waitingFor(call)}`),
+        ),
+      h.text
+        .prop('numberOfLines', 1)
+        .style({ ...monospace, fontSize: 13, lineHeight: 19, color: palette.muted, marginTop: 2 })
+        .children(callSubject(call)),
+    )
+
+const lineLook = { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 } as const
+
+const Call = (h: H, shown: Shown, call: ChatCallRow, open: boolean) => {
+  const { palette } = shown
+  if (call.approval?.state === 'waiting') return Held(h, palette, call)
+  const running = call.status === 'running'
+  const body = open ? bodyOf(palette, call) : []
+  const opens =
+    call.calls !== undefined ||
+    heldBack(call) ||
+    Boolean(call.output?.text || call.diff || call.command?.text)
+  const trailing =
+    call.status === 'interrupted'
+      ? 'Stopped'
+      : call.status === 'failed'
+        ? 'Failed'
+        : call.status === 'done' && !heldBack(call) && call.ms
+          ? took(call.ms)
+          : null
+  const inside = [
+    running
+      ? h.view
+          .key('icon')
+          .style({ width: 16, alignItems: 'center' })
+          .children(Spinner(h, palette, 12))
+      : Icon(h, callIcon(call), 16, palette.muted).key('icon'),
+    h.text
+      .key('verb')
+      .style({ fontSize: 14, color: running ? palette.working : palette.text })
+      .children(callVerb(call)),
+    h.text
+      .key('subject')
+      .prop('numberOfLines', 1)
+      .style({ ...monospace, flex: 1, fontSize: 13, color: palette.muted })
+      .children(callSubject(call)),
+    trailing === null
+      ? null
+      : h.text
+          .key('trailing')
+          .style({
+            fontSize: 12,
+            color: call.status === 'failed' ? palette.error : palette.muted,
+            ...numbers,
+          })
+          .children(trailing),
+    opens ? Chevron(h, palette, open).key('chevron') : null,
+  ]
+  return h.view.prop('testID', 'chat-call').children(
+    opens
+      ? Pressable(h, { onPress: AppMessage.PressedChatFold({ key: call.id }), props: { pressedStyle } })
+          .prop('accessibilityRole', 'button')
+          .prop('accessibilityState', { expanded: open })
+          .style(lineLook)
+          .children(...inside)
+      : h.view.style(lineLook).children(...inside),
+    body.length > 0 ? Box(h, palette, body) : null,
+    Answered(h, shown, call),
+  )
+}
+
+const Step = (h: H, shown: Shown, item: Extract<ChatItem, { readonly kind: 'step' }>) => {
+  const { palette } = shown
+  const { row } = item
+  switch (row._tag) {
+    case 'assistant':
+      return h.view
+        .style({ paddingBottom: 8 })
+        .children(ParsedMarkdown(h, contextOf(palette, 'work'), parsedRow(row)))
+    case 'notice':
+      return isCompaction(row)
+        ? Compaction(h, palette, row)
+        : h.text
+            .style({ fontSize: 13, lineHeight: 19, color: palette.muted, paddingBottom: 8 })
+            .children(row.text)
+    case 'call':
+      return Call(h, shown, row, item.open)
+    case 'reasoning': {
+      const said = h.text
+        .style({ fontSize: 14, color: item.thinking ? palette.working : palette.text })
+        .children(item.thinking ? 'Thinking…' : 'Thought')
+      const mark = item.thinking
+        ? h.view.style({ width: 16, alignItems: 'center' }).children(Spinner(h, palette, 12))
+        : Icon(h, 'reasoning', 16, palette.muted)
+      return h.view.prop('testID', 'chat-reasoning').children(
+        row.text.trim() === ''
+          ? h.view.style(lineLook).children(mark, said)
+          : Pressable(h, { onPress: AppMessage.PressedChatFold({ key: row.id }), props: { pressedStyle } })
+              .prop('accessibilityRole', 'button')
+              .prop('accessibilityState', { expanded: item.open })
+              .style(lineLook)
+              .children(mark, said, Chevron(h, palette, item.open)),
+        item.open && row.text.trim() !== ''
+          ? h.view
+              .style({ paddingLeft: 24, paddingBottom: 8 })
+              .children(ParsedMarkdown(h, contextOf(palette, 'work'), parsedRow(row)))
+          : null,
+      )
+    }
+  }
+}
+
+const Nested = <E>(h: H, palette: ChatPalette, depth: number, element: E): any =>
+  depth === 0
+    ? element
+    : h.view
+        .style({ marginLeft: 3, paddingLeft: 10, borderLeftWidth: 1, borderLeftColor: palette.line })
+        .children(Nested(h, palette, depth - 1, element))
+
+export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | undefined): any => {
+  const { palette } = shown
+  switch (item.kind) {
+    case 'day':
+      return h.text
+        .prop('accessibilityRole', 'header')
+        .style({
+          textAlign: 'center',
+          fontSize: 12,
+          lineHeight: 17,
+          color: palette.muted,
+          paddingTop: 14,
+          paddingBottom: 16,
+        })
+        .children(dayName(item.at, shown.now))
+    case 'user':
+      return Message(h, shown, item.row)
+    case 'notice':
+      return h.text
+        .style({
+          fontSize: 13,
+          lineHeight: 18,
+          color: palette.muted,
+          paddingBottom: 4,
+          ...(item.row.event === 'continued' ? {} : { textAlign: 'center', paddingBottom: 12 }),
+        })
+        .children(item.row.text)
+    case 'compaction':
+      return Compaction(h, palette, item.row)
+    case 'card':
+      return h.view
+        .prop('testID', 'chat-card')
+        .style({
+          borderWidth: 1,
+          borderColor: palette.line,
+          borderRadius: 12,
+          backgroundColor: palette.surface,
+          paddingVertical: 10,
+          paddingHorizontal: 12,
+          marginBottom: 26,
+        })
+        .children(
+          h.text
+            .prop('selectable', true)
+            .style({ fontSize: 15, lineHeight: 21, color: palette.text })
+            .children(item.row.text),
+        )
+    case 'working':
+      return WorkingLine(h, shown)
+    case 'worked':
+      return h.view.style({ paddingBottom: item.open ? 10 : 0 }).children(Worked(h, palette, item))
+    case 'workEnd':
+      return h.view.style({ height: 5, borderBottomWidth: 1, borderBottomColor: palette.line })
+    case 'group':
+      return Nested(h, palette, item.depth, Group(h, palette, item))
+    case 'step':
+      return Nested(h, palette, item.depth, Step(h, shown, item))
+    case 'reading':
+      return Nested(
+        h,
+        palette,
+        item.depth,
+        item.failed === undefined
+          ? h.view
+              .style(lineLook)
+              .children(
+                Spinner(h, palette, 12),
+                h.text.style({ fontSize: 14, color: palette.muted }).children('Reading…'),
+              )
+          : h.view
+              .style(lineLook)
+              .children(
+                h.text
+                  .prop('accessibilityRole', 'alert')
+                  .style({ flex: 1, fontSize: 13, color: palette.approval })
+                  .children(`Couldn’t read its calls: ${item.failed}`),
+                Retry(h, palette, AppMessage.PressedReadFold({ rowId: item.rowId })),
+              ),
+      )
+    case 'answer':
+      return h.view
+        .prop('testID', 'chat-answer')
+        .style({ paddingTop: 10 })
+        .children(
+          ParsedMarkdown(h, contextOf(palette, 'answer'), parsedRow(item.row)),
+          item.settled
+            ? h.view
+                .style({ flexDirection: 'row', alignItems: 'center', minHeight: 36, marginLeft: -10 })
+                .children(CopyButton(h, shown, item.row.id, item.row.text), Time(h, palette, item.settled.at))
+            : null,
+        )
+    case 'end':
+      return h.text
+        .prop('testID', 'chat-end')
+        .style({ fontSize: 14, lineHeight: 20, color: palette.approval, paddingTop: 10 })
+        .children(endedWithout(item.row, shown.now))
+    case 'turnEnd':
+      return h.view.style({ height: next === undefined ? 0 : 26 })
+  }
+}
+
+export const Retry = (h: H, palette: ChatPalette, onPress: AppMessage) =>
+  Pressable(h, { onPress, props: { hitSlop: 12, pressedStyle } })
+    .prop('accessibilityRole', 'button')
+    .prop('accessibilityLabel', 'Try again')
+    .children(h.text.style({ fontSize: 13, fontWeight: '600', color: palette.accent }).children('Try again'))

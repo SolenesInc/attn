@@ -1,0 +1,251 @@
+import { describe, expect, it } from 'vitest'
+import { canContinue, chatItems, type ChatItem, type Shown } from './items'
+import type { ChatRow } from './rows'
+import type { ChatState } from './rows.generated'
+
+const day = (date: number, hour = 9) => new Date(2026, 10, date, hour).getTime()
+
+const user = (id: string, at?: number): ChatRow => ({
+  _tag: 'user',
+  id,
+  entry: 1,
+  text: id,
+  ...(at === undefined ? {} : { at }),
+})
+const says = (id: string): ChatRow => ({ _tag: 'assistant', id, text: id })
+const thinks = (id: string, streaming?: boolean): ChatRow => ({
+  _tag: 'reasoning',
+  id,
+  text: id,
+  ...(streaming === undefined ? {} : { streaming }),
+})
+const call = (id: string, more: object = {}): ChatRow => ({
+  _tag: 'call',
+  id,
+  entry: 1,
+  kind: 'read',
+  name: 'Read',
+  status: 'done',
+  ...more,
+})
+const work = (id: string): ChatRow => ({ _tag: 'work', id, from: 1, to: 2, calls: { read: 2 }, files: 0 })
+const notice = (
+  id: string,
+  event: 'compacted' | 'compacting' | 'continued' | 'interrupted' | 'info',
+): ChatRow => ({
+  _tag: 'notice',
+  id,
+  entry: 1,
+  event,
+  text: id,
+})
+const card = (id: string): ChatRow => ({ _tag: 'card', id, entry: 1, module: 'm', screen: 's', text: id })
+const turn = (id: string, at?: number): ChatRow => ({
+  _tag: 'turn',
+  id,
+  entry: 1,
+  ...(at === undefined ? {} : { at }),
+})
+const stopped = (id: string): ChatRow => ({ _tag: 'end', id, entry: 1, outcome: 'interrupted' })
+
+const chat = (
+  rows: ReadonlyArray<ChatRow>,
+  more: Partial<Shown> & { status?: ChatState['status'] } = {},
+): Shown => ({
+  rows,
+  state: { status: more.status ?? 'idle' },
+  older: { more: false, reading: false },
+  unfolded: new Map(),
+  ...more,
+})
+
+const named = (item: ChatItem) => {
+  switch (item.kind) {
+    case 'worked':
+      return item.open ? 'worked, open' : 'worked'
+    case 'group':
+      return `group ${item.works.map(({ id }) => id).join('+')}${item.open ? ', open' : ''}`
+    case 'step':
+      return `${'  '.repeat(item.depth)}step ${item.key}${item.thinking ? ', thinking' : ''}`
+    case 'reading':
+      return `${'  '.repeat(item.depth)}${item.failed ?? 'reading'}`
+    case 'answer':
+      return `answer ${item.key}${item.settled ? '' : ', unsettled'}`
+    case 'working':
+    case 'workEnd':
+      return item.kind
+    case 'day':
+      return `day ${new Date(item.at).getDate()}`
+    default:
+      return `${item.kind} ${item.key}`
+  }
+}
+const lines = (shown: Shown, ...opened: ReadonlyArray<string>) =>
+  chatItems(shown, new Set(opened))
+    .filter((item) => item.kind !== 'turnEnd')
+    .map(named)
+
+describe('the turns of a chat', () => {
+  const cases: ReadonlyArray<
+    readonly [string, ReadonlyArray<ChatRow>, ReadonlyArray<string>, ReadonlyArray<string>]
+  > = [
+    ['an answer without work', [user('u'), says('a'), turn('t')], [], ['user u', 'answer a']],
+    [
+      'words before the answer fold without a call',
+      [user('u'), says('b'), says('a'), turn('t')],
+      [],
+      ['user u', 'worked', 'answer a'],
+    ],
+    [
+      'one call folds with the words around it',
+      [user('u'), says('b'), call('c'), says('a'), turn('t')],
+      ['t'],
+      ['user u', 'worked, open', 'step b', 'step c', 'workEnd', 'answer a'],
+    ],
+    [
+      'the last words answer a turn that ends in a call',
+      [user('u'), says('a'), call('c'), turn('t')],
+      [],
+      ['user u', 'worked', 'answer a'],
+    ],
+    [
+      'every settled turn keeps its own answer',
+      [user('u1'), says('a1'), turn('t1'), user('u2'), call('c'), says('a2'), turn('t2')],
+      [],
+      ['user u1', 'answer a1', 'user u2', 'worked', 'answer a2'],
+    ],
+    [
+      'a stopped turn says so outside its fold',
+      [user('u'), says('b'), call('c'), notice('n', 'interrupted'), stopped('e')],
+      [],
+      ['user u', 'worked', 'end e'],
+    ],
+    [
+      'a continued turn starts with who continued it',
+      [notice('n', 'continued'), says('a'), turn('t')],
+      [],
+      ['notice n', 'answer a'],
+    ],
+    [
+      'a card after its turn stands between two turns',
+      [user('u1'), says('a1'), turn('t1'), card('k'), user('u2'), says('a2'), turn('t2')],
+      [],
+      ['user u1', 'answer a1', 'card k', 'user u2', 'answer a2'],
+    ],
+    [
+      'a compaction inside a turn stands outside its fold',
+      [user('u'), call('c'), notice('n', 'compacted'), says('a'), turn('t')],
+      [],
+      ['user u', 'worked', 'compaction n', 'answer a'],
+    ],
+    [
+      'a turn cut at the start of the window is one turn',
+      [work('w1'), work('w2'), says('a'), turn('t')],
+      ['t'],
+      ['worked, open', 'group w1+w2', 'workEnd', 'answer a'],
+    ],
+  ]
+  it.each(cases)('%s', (_, rows, opened, expected) => {
+    expect(lines(chat(rows), ...opened)).toEqual(expected)
+  })
+})
+
+describe('a turn that runs', () => {
+  const cases: ReadonlyArray<readonly [string, ReadonlyArray<ChatRow>, ReadonlyArray<string>]> = [
+    ['nothing yet', [user('u')], ['user u', 'working']],
+    ['nothing yet after a settled turn', [says('a'), turn('t')], ['answer a', 'working']],
+    [
+      'steps show without a fold',
+      [user('u'), says('b'), call('c', { status: 'running' })],
+      ['user u', 'working', 'step b', 'step c'],
+    ],
+    [
+      'the words that stream stand as the answer',
+      [user('u'), thinks('r'), says('a')],
+      ['user u', 'working', 'step r', 'answer a, unsettled'],
+    ],
+    ['it thinks', [user('u'), thinks('r')], ['user u', 'working', 'step r, thinking']],
+    [
+      'it stops thinking at the next step',
+      [user('u'), thinks('r'), call('c')],
+      ['user u', 'working', 'step r', 'step c'],
+    ],
+    ['it says its thinking is over', [user('u'), thinks('r', false)], ['user u', 'working', 'step r']],
+  ]
+  it.each(cases)('%s', (_, rows, expected) => {
+    expect(lines(chat(rows, { status: 'working' }))).toEqual(expected)
+  })
+
+  it('shows an idle compaction as its one line', () => {
+    const rows = [user('u'), says('a'), turn('t'), notice('n', 'compacting')]
+    expect(lines(chat(rows, { status: 'compacting' }))).toEqual(['user u', 'answer a', 'compaction n'])
+  })
+})
+
+describe('opened work', () => {
+  const agent = call('agent', { kind: 'agent', calls: { read: 1 }, to: 3 })
+  it('reads the calls of a group, and those of an agent inside it', () => {
+    const rows = [user('u'), work('w'), says('a'), turn('t')]
+    const unfolded = new Map([
+      ['w', { rows: [call('c'), agent], reading: false }],
+      ['agent', { rows: [call('inner')], reading: false }],
+    ])
+    expect(lines(chat(rows, { unfolded }), 't', 'w', 'agent')).toEqual([
+      'user u',
+      'worked, open',
+      'group w, open',
+      '  step c',
+      '  step agent',
+      '    step inner',
+      'workEnd',
+      'answer a',
+    ])
+  })
+  it.each([
+    ['reading', { rows: [], reading: true }],
+    ['the home said no', { rows: [], reading: false, failed: 'the home said no' }],
+  ])('shows a group’s calls as %s', (line, unfolding) => {
+    const shown = chat([work('w'), says('a'), turn('t')], { unfolded: new Map([['w', unfolding]]) })
+    expect(lines(shown, 't', 'w')).toContain(`  ${line}`)
+  })
+})
+
+describe('days', () => {
+  const rows = [
+    user('u1', day(1)),
+    says('a1'),
+    turn('t1', day(1, 23)),
+    user('u2', day(2, 1)),
+    says('a2'),
+    turn('t2', day(2, 2)),
+    user('u3', day(2, 3)),
+    says('a3'),
+    turn('t3', day(3, 0)),
+    user('u4', day(3, 1)),
+  ]
+  const daysIn = (more: boolean) =>
+    lines(chat(rows, { older: { more, reading: false } })).filter((line) => line.startsWith('day'))
+
+  it('names the day a turn starts on once', () => {
+    expect(daysIn(false)).toEqual(['day 1', 'day 2'])
+  })
+  it('leaves out the first day while older rows can still change it', () => {
+    expect(daysIn(true)).toEqual(['day 2'])
+  })
+})
+
+it('keeps the keys of what it shows when older rows arrive before it', () => {
+  const cut = [work('w2'), says('a'), turn('t'), user('u2'), says('b'), turn('t2')]
+  const keys = (rows: ReadonlyArray<ChatRow>) => chatItems(chat(rows), new Set(['t'])).map(({ key }) => key)
+  const before = keys(cut)
+  expect(keys([user('u1'), work('w1'), ...cut]).slice(-before.length)).toEqual(before)
+})
+
+it.each([
+  ['a stopped turn', [user('u'), stopped('e')], 'idle', true],
+  ['a stopped turn with a card after it', [stopped('e'), card('k')], 'idle', true],
+  ['an answered turn', [stopped('e'), user('u'), says('a'), turn('t')], 'idle', false],
+  ['a turn that runs again', [stopped('e')], 'working', false],
+] as const)('offers Continue after %s: %s', (_, rows, status, expected) => {
+  expect(canContinue(chat(rows, { status }))).toBe(expected)
+})

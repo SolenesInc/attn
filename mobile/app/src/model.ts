@@ -13,10 +13,13 @@ import {
   PushRules,
   QueueSession,
 } from 'attn-phone-core/queue'
+import type { ChatView } from 'attn-phone-core/chat/chat'
 import { terminalKeys } from 'attn-phone-core/terminal/keys'
 import { artifactKeys } from './artifactPage'
 import { Schema } from 'effect'
 import { PushToken } from 'attn-phone-core/push'
+
+export const FollowedChatView = Schema.declare((input): input is ChatView => typeof input === 'object')
 
 const PairingFlow = Schema.Literals(['idle', 'scanning', 'pairing', 'failed'])
 
@@ -350,6 +353,26 @@ const screenCases = {
   PressedToggleBellMenu: {},
   PressedBellScope: { scope: KnownPushBellScope },
   PressedBellDuration: { durationMs: Schema.NullOr(Schema.Finite) },
+  FollowedChat: { view: FollowedChatView },
+  ReachedDay: { now: Schema.Finite },
+  ScrolledChat: { first: Schema.Finite, atEnd: Schema.Boolean, scrolling: Schema.Boolean },
+  PressedChatEnd: {},
+  PressedReadOlder: {},
+  PressedReopenChat: {},
+  PressedChatFold: { key: Schema.String },
+  PressedReadFold: { rowId: Schema.String },
+  MeasuredLongMessage: { rowId: Schema.String },
+  PressedCopyMessage: { rowId: Schema.String, text: Schema.String },
+  CompletedCopyMark: {},
+  CompletedCopyToast: {},
+  PressedContinueChat: {},
+  SucceededContinueChat: {},
+  FailedContinueChat: { message: Schema.String },
+  PressedRevokeRule: { ruleId: Schema.String },
+  SucceededRevokeRule: { ruleId: Schema.String },
+  FailedRevokeRule: { ruleId: Schema.String, message: Schema.String },
+  PressedChatInbox: {},
+  PressedCloseChatInbox: {},
   PressedRunTiming: {},
   SucceededRunTiming: { table: Schema.String },
   FailedRunTiming: { message: Schema.String },

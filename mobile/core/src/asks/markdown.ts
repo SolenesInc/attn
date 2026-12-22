@@ -39,7 +39,7 @@ export type Parsed = {
   readonly diagrams: ReadonlyArray<string>
 }
 
-const parse = (markdown: string): Parsed => {
+export const parseMarkdown = (markdown: string): Parsed => {
   const root = fromMarkdown(markdown, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] })
   const definitions = new Map<string, string>()
   walk(root, (node) => {
@@ -65,7 +65,7 @@ let parsed = new Map<string, Parsed>()
 export const parsedMarkdown = (markdown: string): Parsed => {
   const cached = parsed.get(markdown)
   if (cached) return cached
-  const fresh = parse(markdown)
+  const fresh = parseMarkdown(markdown)
   parsed.set(markdown, fresh)
   return fresh
 }

@@ -1,6 +1,7 @@
 import * as Native from '@effect/ui-native/Native'
 import { ImageRefused, fetchAskImageData } from 'attn-phone-core/asks/images'
 import { fromBase64Url, toBase64, toBase64Url } from 'attn-phone-core/bytes'
+import { newChat, type Chat, type ChatView } from 'attn-phone-core/chat/chat'
 import {
   inlineReplyCommand,
   sendInlineReply,
@@ -83,6 +84,14 @@ type Watch = {
   readonly artifactId: string
   readonly changed: (change: ArtifactChange) => void
   stop: (() => void) | null
+}
+
+export type OpenChat = Omit<Chat, 'end' | 'view'>
+
+type Following = {
+  readonly pairingId: string
+  readonly chat: Chat
+  close: (() => void) | null
 }
 
 /** What module screens keep on this phone, by pairing. */
@@ -361,6 +370,8 @@ export class Phone extends Context.Service<
       sink: TerminalSink,
     ) => OpenTerminal
     readonly watchArtifact: (pairingId: string, artifactId: string) => Stream.Stream<ArtifactChange>
+    readonly followChat: (pairingId: string, sessionId: string) => Stream.Stream<ChatView>
+    readonly followedChat: (pairingId: string, sessionId: string) => Effect.Effect<OpenChat, PhoneError>
   }
 >()('attn/Phone') {
   static readonly layer = Layer.effect(
@@ -382,6 +393,12 @@ export class Phone extends Context.Service<
         watch.stop = link.watchArtifact(watch.artifactId, watch.changed)
       }
       const watchesOf = (pairingId: string) => [...watches].filter((watch) => watch.pairingId === pairingId)
+      const followings = new Set<Following>()
+      const followOn = (link: Link, following: Following) => {
+        following.close = link.openChat(following.chat)
+      }
+      const followingsOf = (pairingId: string) =>
+        [...followings].filter((following) => following.pairingId === pairingId)
 
       const loadOrCreateKeys = async (): Promise<PhoneKeys> => {
         const existing = await readExistingDeviceKeys(keychain, deviceName)
@@ -484,6 +501,7 @@ export class Phone extends Context.Service<
                   links.set(target.id, link)
                   for (const attachment of attachmentsOf(target.id)) attachOn(link, attachment)
                   for (const watch of watchesOf(target.id)) watchOn(link, watch)
+                  for (const following of followingsOf(target.id)) followOn(link, following)
                   return link
                 }),
               ),
@@ -493,6 +511,7 @@ export class Phone extends Context.Service<
                   links.delete(target.id)
                   for (const attachment of attachmentsOf(target.id)) attachment.open = null
                   for (const watch of watchesOf(target.id)) watch.stop = null
+                  for (const following of followingsOf(target.id)) following.close = null
                   link.close()
                 }),
             ).pipe(
@@ -680,6 +699,34 @@ export class Phone extends Context.Service<
                 }),
             ).pipe(Effect.andThen(Effect.never)),
           ),
+        followChat: (pairingId, sessionId) =>
+          Stream.callback<ChatView>(
+            (queue) =>
+              Effect.acquireRelease(
+                Effect.sync(() => {
+                  const chat = newChat(sessionId, () => Queue.offerUnsafe(queue, chat.view()))
+                  const following: Following = { pairingId, chat, close: null }
+                  followings.add(following)
+                  Queue.offerUnsafe(queue, chat.view())
+                  const link = links.get(pairingId)
+                  if (link !== undefined) followOn(link, following)
+                  return following
+                }),
+                (following) =>
+                  Effect.sync(() => {
+                    followings.delete(following)
+                    following.close?.()
+                  }),
+              ).pipe(Effect.andThen(Effect.never)),
+            { bufferSize: 1, strategy: 'sliding' },
+          ),
+        followedChat: (pairingId, sessionId) =>
+          Effect.suspend(() => {
+            const following = followingsOf(pairingId).findLast(({ chat }) => chat.sessionId === sessionId)
+            return following === undefined
+              ? Effect.fail(new PhoneError({ message: 'this chat is not open' }))
+              : Effect.succeed(following.chat)
+          }),
       }
     }),
   )

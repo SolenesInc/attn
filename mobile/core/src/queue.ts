@@ -88,8 +88,12 @@ export const DelegationRole = Schema.Struct({
 })
 export type DelegationRole = typeof DelegationRole.Type
 
+export const SessionKind = Schema.Literals(['chat', 'terminal'])
+export type SessionKind = typeof SessionKind.Type
+
 export const QueueSession = Schema.Struct({
   id: Schema.String,
+  kind: Schema.NullOr(SessionKind),
   title: Schema.String,
   agent: Schema.String,
   state: SessionState,
@@ -145,6 +149,7 @@ export const hasChief = (home: Home): boolean =>
 
 export const fromHomeGatewaySession = (session: HomeGatewaySession): QueueSession => ({
   id: session.id,
+  kind: session.kind === undefined || session.kind === 'unknown' ? null : session.kind,
   title: session.title,
   agent: session.agent,
   state: session.state,
