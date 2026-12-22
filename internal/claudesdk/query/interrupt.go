@@ -1,8 +1,14 @@
 package query
 
-import "encoding/json"
+import (
+	"encoding/json"
 
-func (q *Query) Interrupt() (json.RawMessage, error) { return q.Call("interrupt") }
+	"github.com/victorarias/attn/internal/claudesdk"
+)
+
+func (q *Query) Interrupt(options claudesdk.InterruptOptions) (json.RawMessage, error) {
+	return q.Call("interrupt", options)
+}
 
 func (q *Query) StopTask(taskID string) error {
 	_, err := q.Call("stopTask", taskID)

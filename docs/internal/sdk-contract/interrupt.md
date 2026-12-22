@@ -5,7 +5,9 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) stops a turn with `interrupt()` an
 ## interrupt() stops the turn in every phase
 
 - `includePartialMessages: true` adds `--include-partial-messages`, and the CLI writes each streaming event of a reply as a `stream_event` message, so a caller can interrupt mid-reply. (`interrupt/during-text`)
-- `interrupt()` sends an `interrupt` control request and resolves with the CLI's answer, `{still_queued: []}` in every scenario below. (`interrupt/when-idle`)
+- `interrupt()` sends an `interrupt` control request and resolves with the CLI's answer, `{still_queued: []}` when no message waits. (`interrupt/when-idle`)
+- A message that waits when the turn stops survives a plain `interrupt()`: the answer names its uuid in `still_queued`, and the CLI runs it as the next turn after the stopped turn's `result`. (`interrupt/with-queued-message`)
+- `interrupt({cancelQueued: true})` sends `cancel_queued: true`. The CLI writes `command_lifecycle` `cancelled` for the waiting message, names its uuid in the answer's `cancelled`, and runs nothing after the stopped turn. (`interrupt/cancel-queued-message`)
 - When idle, the CLI answers and nothing else happens: no `result`, and the CLI exits 0 once stdin ends. (`interrupt/when-idle`)
 - During streamed text, the CLI answers at once, writes the partial `assistant` message and the stream's closing events, a user message marking the interrupt, then `result` `error_during_execution` with `terminal_reason` `aborted_streaming`. A registered `Interrupt` hook is called before the `result`. (`interrupt/during-text`)
 - During a running Bash call, the CLI stops the task (`system/task_notification` with `status` `stopped`), writes an error `tool_result`, a user message marking the interrupt, and `result` `error_during_execution` with `terminal_reason` `aborted_tools`. (`interrupt/during-tool`)

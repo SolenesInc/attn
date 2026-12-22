@@ -447,6 +447,9 @@ branch message_turns.go Message.PartialAssistant: v, ok := view[PartialAssistant
 branch message_turns.go Message.LocalCommandOutput: v, ok := view[LocalCommandOutput](m, m.Kind() == "system/local_command_output")
 	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
 
+branch message_turns.go Message.CommandLifecycle: return view[CommandLifecycle](m, m.Type == "command_lifecycle")
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
 branch message_turns.go Message.Result: v, ok := view[Result](m, m.Type == "result")
 	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
 
@@ -573,8 +576,11 @@ branch outbound_control.go callSupportedModels: return err
 branch outbound_control.go callUsageExperimental: return err
 	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
 
+branch outbound_interrupt.go callInterrupt: return fmt.Errorf("claudesdk: interrupt takes an options object: %w", err)
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
 branch outbound_interrupt.go callInterrupt: return err
-	reason: requestBody of the empty InterruptRequest cannot fail
+	reason: requestBody of an InterruptRequest, which holds one boolean, cannot fail
 
 branch outbound_interrupt.go State.writeInterrupt: return
 	request: a timing scenario that calls interrupt() before the initialize answer and lets InterruptWriteDelay (10 ms) pass with no other event, so the delayed interrupt line is written on a tick

@@ -24,6 +24,21 @@ func onUser(s *State, m Message, to Effects) { s.yield(m, to) }
 
 func onCommandLifecycle(s *State, m Message, to Effects) { s.yield(m, to) }
 
+// CommandLifecycle says what became of a message sent with a uuid: queued, started, then completed or cancelled.
+type CommandLifecycle struct {
+	CommandUUID string       `json:"command_uuid"`
+	State       CommandState `json:"state"`
+}
+
+type CommandState string
+
+const (
+	CommandQueued    CommandState = "queued"
+	CommandStarted   CommandState = "started"
+	CommandCompleted CommandState = "completed"
+	CommandCancelled CommandState = "cancelled"
+)
+
 type SystemInit struct {
 	Raw               json.RawMessage `json:"-"`
 	UUID              string          `json:"uuid"`
@@ -119,6 +134,10 @@ const (
 	TerminalToolDeferredUnavailable        TerminalReason = "tool_deferred_unavailable"
 	TerminalTurnSetupFailed                TerminalReason = "turn_setup_failed"
 )
+
+func (m Message) CommandLifecycle() (CommandLifecycle, bool) {
+	return view[CommandLifecycle](m, m.Type == "command_lifecycle")
+}
 
 func (m Message) SystemInit() (SystemInit, bool) {
 	v, ok := view[SystemInit](m, m.Kind() == "system/init")

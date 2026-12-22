@@ -18,7 +18,13 @@ type interruptState struct {
 // interrupt recordings, so 10 ms still lands before the answer and leaves a driver's close() room to come first.
 const InterruptWriteDelay = 10 * time.Millisecond
 
-type InterruptRequest struct{}
+type InterruptOptions struct {
+	CancelQueued bool `json:"cancelQueued,omitzero"`
+}
+
+type InterruptRequest struct {
+	CancelQueued bool `json:"cancel_queued,omitzero"`
+}
 
 func (InterruptRequest) Subtype() string { return "interrupt" }
 
@@ -29,11 +35,18 @@ type StopTaskRequest struct {
 func (StopTaskRequest) Subtype() string { return "stop_task" }
 
 func callInterrupt(s *State, ref string, args []json.RawMessage, to Effects) error {
+	var options InterruptOptions
+	if len(args) > 0 {
+		if err := json.Unmarshal(args[0], &options); err != nil {
+			return fmt.Errorf("claudesdk: interrupt takes an options object: %w", err)
+		}
+	}
+	request := InterruptRequest(options)
 	if s.d.Control.Answered {
-		s.call(Call{Ref: ref, Request: InterruptRequest{}}, to)
+		s.call(Call{Ref: ref, Request: request}, to)
 		return nil
 	}
-	body, err := requestBody(InterruptRequest{})
+	body, err := requestBody(request)
 	if err != nil {
 		return err
 	}

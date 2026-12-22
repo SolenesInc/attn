@@ -182,6 +182,10 @@ func (s *State) line(ev Line, to Effects) {
 }
 
 func (s *State) yield(m Message, to Effects) {
+	if s.d.Errors.ResultError && m.Type != "result" && m.Kind() != "system/session_state_changed" {
+		s.d.Errors.ResultError, s.d.Errors.StartupFailureReason = false, ""
+		s.touch()
+	}
 	if s.d.Lifecycle.Closing {
 		return
 	}

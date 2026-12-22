@@ -1,0 +1,103 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "default"
+      },
+      "steps": [
+        {
+          "send": {
+            "text": "run the build",
+            "uuid": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "await": "message:system/task_started"
+        },
+        {
+          "send": {
+            "text": "say the second line",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "priority": "next"
+          }
+        },
+        {
+          "await": "message:command_lifecycle"
+        },
+        {
+          "await": "message:command_lifecycle"
+        },
+        {
+          "await": "message:command_lifecycle"
+        },
+        {
+          "release": "build-gate"
+        },
+        {
+          "end": "input"
+        },
+        {
+          "await": "end"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "Bash",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "run the build"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Bash",
+            "input": {
+              "command": "curl -s -N -o /dev/null -H 'user-agent: sdk-parity-gate' -H 'content-type: application/json' -d '{\"model\":\"gate\",\"max_tokens\":1,\"stream\":true,\"tools\":[{\"name\":\"gate\"}],\"messages\":[{\"role\":\"user\",\"content\":\"open the build gate\"}]}' \"$ANTHROPIC_BASE_URL/v1/messages\"; echo built",
+              "description": "Build"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "open the build gate"
+      },
+      "reply": {
+        "text": "open",
+        "hold": {
+          "name": "build-gate",
+          "after": "message_start"
+        }
+      }
+    },
+    {
+      "when": {
+        "prompt": "say the second line"
+      },
+      "reply": {
+        "text": "Second line."
+      }
+    },
+    {
+      "when": {
+        "prompt": "built"
+      },
+      "reply": {
+        "text": "Built."
+      }
+    }
+  ]
+}
