@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "159b7553d38bb1912e1c1a6a05b3b300a50aa6c9",
+  "head": "ec4e85291e2512b93728105777bdc65c4d257ffa",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 282.073,
+    "ranOn": "56c56de2b584fe2926abd091391a1756e4f2cc7e"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./cmd/attnd TestAHandoverInterruptedByARestartFinishesOnTheSuccessorThatOutlivedIt",
+    "owner": "s-h0zqtc"
+  },
+  "fixesBugs": [
+    "d0e69f2"
+  ],
+  "recordings": []
+}
