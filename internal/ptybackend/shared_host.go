@@ -640,7 +640,7 @@ func (b *WorkerBackend) spawnOnSharedHost(ctx context.Context, artifact *ptyhost
 func (b *WorkerBackend) spawnAndCommit(ctx context.Context, host ptyhost.HostRegistry, session *workerSession, params ptyhost.SpawnParams) (*ptyhost.SpawnResult, error) {
 	inc := incarnationOfHost(host)
 	var result ptyhost.SpawnResult
-	owner, err := b.openSharedCall(ctx, inc.endpoint(), ptyhost.MethodSpawn, params, &result)
+	owner, err := b.openSpawn(ctx, inc.endpoint(), params, &result)
 	if err != nil {
 		return nil, err
 	}
@@ -652,6 +652,25 @@ func (b *WorkerBackend) spawnAndCommit(ctx context.Context, host ptyhost.HostReg
 		return &result, fmt.Errorf("commit shared PTY session: %w", err)
 	}
 	return &result, nil
+}
+
+func (b *WorkerBackend) openSpawn(ctx context.Context, host *workerSession, params ptyhost.SpawnParams, result *ptyhost.SpawnResult) (net.Conn, error) {
+	connectCtx, cancel := withDefaultRPCTimeout(ctx)
+	defer cancel()
+	conn, enc, dec, err := b.connectAuthed(connectCtx, host)
+	if err != nil {
+		return nil, err
+	}
+	stopHangingUp := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	err = b.completeSharedCall(ctx, conn, enc, dec, host, ptyhost.MethodSpawn, params, result)
+	if !stopHangingUp() {
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	return conn, nil
 }
 
 func (b *WorkerBackend) commitSharedSession(ctx context.Context, inc hostIncarnation, sessionID string) error {
