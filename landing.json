@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "eb607f9534c9858aca20dc88e868f25a68673cb7",
+  "head": "f09fb46c0cdd0811dab330f5718fb29b9c847871",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 238.331,
+    "ranOn": "596d0e5f73b5d987e34adb0de99be7be6f868489"
+  },
+  "fixesBugs": [
+    "ad8c8cc",
+    "1a2d182"
+  ],
+  "noMediaReason": "keyboard focus and timer behaviour, nothing new to see; covered by wire tests",
+  "recordings": []
+}
