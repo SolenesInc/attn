@@ -561,7 +561,9 @@ pub(super) fn full_frame(state: &State, t: &Tokens, content: El) -> El {
         .key(FRAME)
         .role("dialog")
         .label("The garden")
-        .modal_tx(true, |state: &mut State, _: &mut Tx| super::close(state))
+        .modal_tx(true, |state: &mut State, tx: &mut Tx| {
+            super::close(state, tx)
+        })
         .w_full()
         .h_full()
         .child(content)
@@ -653,7 +655,7 @@ fn chrome(state: &State, place: &Place, t: &Tokens) -> El {
     .push(
         GlyphButton::new(&rune_kit::glyphs::CLOSE, "Close")
             .color(t.text_muted)
-            .on_press(super::close)
+            .on_press_tx(super::close)
             .build(attn_ui::kit(t))
             .key("garden.close"),
     )
@@ -2046,7 +2048,7 @@ fn open_as_tile(id: &str, t: &Tokens) -> El {
     let id = id.to_owned();
     plain("Open as tile")
         .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-            super::close(state);
+            super::close(state, tx);
             super::open_tile(state, &id, tx)
         })
         .build(t)

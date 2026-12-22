@@ -1377,7 +1377,7 @@ pub(crate) fn pulse_strip(
             .trailing(words("→", Type::Control, t.text_secondary).a11y_hidden())
             .on_press_tx(move |state: &mut State, tx: &mut Tx| {
                 if close_garden {
-                    super::close(state);
+                    super::close(state, tx);
                 }
                 crate::sidebar::open_agent(state, &session_id, tx);
                 if state.window.tile.is_some() {

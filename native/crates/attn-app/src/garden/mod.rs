@@ -531,6 +531,7 @@ fn show(state: &mut State, frame: Mode, tx: &mut Tx) {
     window.open_drawer(Drawer::Garden);
     if was != frame {
         focus_frame(state, tx);
+        state.tick(tx);
     }
     follow(state, tx);
 }
@@ -555,7 +556,7 @@ pub(crate) fn toggle_from_icon(state: &mut State, tx: &mut Tx) {
             let frame = last_frame(state);
             show(state, frame, tx);
         }
-        _ => close(state),
+        _ => close(state, tx),
     }
 }
 
@@ -563,7 +564,7 @@ pub(crate) fn has_keyboard(tx: &Tx) -> bool {
     tx.focus_within(view::DOCK) || tx.focus_within(view::FRAME)
 }
 
-pub(crate) fn close(state: &mut State) {
+pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     let window = &mut state.window;
     window.garden.full = false;
     clear_all_overlays(window);
@@ -571,6 +572,7 @@ pub(crate) fn close(state: &mut State) {
     window.garden.search = SearchState::default();
     window.close_drawer(Drawer::Garden);
     plan_editor::detach_key(state, "garden.plan.editor");
+    state.tick(tx);
 }
 
 pub(super) fn lookup_seed(state: &State, id: &str) -> Option<Arc<Seed>> {
@@ -1949,7 +1951,7 @@ mod tests {
         assert!(state.window.ephemeral.focus.has_modal_overlay());
         assert!(state.window.ephemeral.focus.has_covering_overlay());
 
-        close(&mut state);
+        close(&mut state, &mut Tx::default());
 
         assert!(!state.window.ephemeral.focus.has_modal_overlay());
         assert!(!state.window.ephemeral.focus.has_covering_overlay());

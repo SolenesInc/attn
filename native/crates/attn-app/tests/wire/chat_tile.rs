@@ -253,6 +253,53 @@ fn a_working_chat_counts_its_seconds_only_while_its_tile_shows() {
 }
 
 #[test]
+fn a_working_chat_counts_its_seconds_again_once_what_covered_its_tile_goes() {
+    use attn_app::Action;
+    let garden = || vec![Action::BoardOpen, Action::BoardOpen];
+    let desktop = || Action::GoToDesktop {
+        desktop: DESKTOP.into(),
+    };
+    for (covers, key, uncovers) in [
+        (garden(), Some("escape"), None),
+        (garden(), None, Some(Action::BoardOpen)),
+        (vec![Action::DesktopOverview], Some("enter"), None),
+        (vec![Action::SessionGoToDashboard], None, Some(desktop())),
+    ] {
+        let mut world = opened(Daemon::scripted());
+        let ops = json!([
+            ["s", ["state", "status"], "working"],
+            ["s", ["state", "since"], attn_testkit::WALL_START_MS]
+        ]);
+        change(&mut world, 2, ops);
+        let run = |world: &mut World, action: Action| {
+            world.gesture(|app| {
+                app.update(move |state, tx| {
+                    attn_app::dispatch(state, action, tx);
+                })
+            });
+            world.settle();
+        };
+        for action in covers.clone() {
+            run(&mut world, action);
+        }
+        world.advance(Duration::from_secs(2));
+        if let Some(key) = key {
+            world.gesture(|app| app.press(key));
+            world.settle();
+        }
+        if let Some(action) = uncovers {
+            run(&mut world, action);
+        }
+        world.advance(Duration::from_secs(3));
+        assert!(
+            says(&world, "Working for 5s"),
+            "after {covers:?}: {}",
+            world.screen()
+        );
+    }
+}
+
+#[test]
 fn a_working_chat_folds_its_calls_into_one_line_that_shows_the_latest_and_opens_by_key_or_press() {
     fn ran(id: &str, entry: i64, said: &str, command: &str, status: &str) -> Value {
         json!({"_tag": "call", "id": id, "entry": entry, "kind": "execute", "name": "Bash",

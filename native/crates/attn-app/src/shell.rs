@@ -269,11 +269,11 @@ pub(crate) struct Leader {
 
 pub(crate) fn escape_drawers(state: &mut State, tx: &mut Tx) -> bool {
     if crate::garden::mode(state) == crate::garden::Mode::Full {
-        crate::garden::close(state);
+        crate::garden::close(state, tx);
         return true;
     }
     match state.window.newest_drawer() {
-        Some(Drawer::Garden) => crate::garden::close(state),
+        Some(Drawer::Garden) => crate::garden::close(state, tx),
         Some(Drawer::Automations) => crate::automations::close(state, tx),
         None => return false,
     }
@@ -1044,7 +1044,7 @@ pub(crate) fn uncover_tiles(state: &mut State, tx: &mut Tx) {
         crate::crew::close(state, tx);
     }
     if crate::garden::mode(state) == crate::garden::Mode::Full {
-        crate::garden::close(state);
+        crate::garden::close(state, tx);
     }
 }
 
@@ -1061,6 +1061,7 @@ pub(crate) fn show_desktop(state: &mut State, tx: &mut Tx) {
     }
     crate::picker::follow(state, tx);
     crate::focus::sync_tile_keyboard(state, tx);
+    state.tick(tx);
 }
 
 fn shortcuts(state: &State, t: &Tokens, layers: &mut Vec<El>) {

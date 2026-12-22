@@ -1056,7 +1056,7 @@ fn header(state: &State, place: &Place, t: &Tokens) -> El {
         )
         .push(
             super::view::quiet("Close")
-                .on_press(|state: &mut State| super::close(state))
+                .on_press_tx(super::close)
                 .build(t)
                 .key("garden.board.close"),
         )
