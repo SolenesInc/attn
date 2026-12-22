@@ -13,6 +13,7 @@ protocol_outputs=(
   internal/protocol/homegateway/schema.json
   internal/protocol/homegateway/version.go
   mobile/core/src/homeGateway/generated.ts
+  mobile/core/src/chat/rows.generated.ts
   mobile/core/src/homeGateway/version.ts
   mobile/core/src/goValues.generated.ts
   app/scripts/real-app-harness/goValues.generated.mjs

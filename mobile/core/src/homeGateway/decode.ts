@@ -1,5 +1,7 @@
+import { concatBytes } from '@noble/hashes/utils.js'
 import {
   Convert,
+  HomeGatewayApprovalRuleScope,
   HomeGatewayAskCommandRunState,
   HomeGatewayAskQuestionKind,
   HomeGatewayAskWhenOp,
@@ -26,6 +28,9 @@ import {
   type HomeGatewayAskSeedMentionsResult,
   type HomeGatewayAsks,
   type HomeGatewayChatApproveResult,
+  type HomeGatewayChatResult,
+  type HomeGatewayChatRowsResult,
+  type HomeGatewayCourierEnded,
   type HomeGatewayCrewStartResult,
   type HomeGatewayGarden,
   type HomeGatewayGardenSeeds,
@@ -77,6 +82,9 @@ export type HomeGatewayEvent =
   | TerminalEnded
   | SubmitResult
   | HomeGatewayChatApproveResult
+  | HomeGatewayChatResult
+  | HomeGatewayChatRowsResult
+  | HomeGatewayCourierEnded
   | HomeGatewayGardenSeeds
   | HomeGatewayGarden
   | HomeGatewaySeedBodyChunk
@@ -118,6 +126,8 @@ const waitEndCauses = new Set<string>(Object.values(HomeGatewayWaitEndCause))
 const waitConditionKinds = new Set<string>(Object.values(HomeGatewayWaitConditionKind))
 
 const pushLevels = new Set<string>(Object.values(HomeGatewayPushLevel))
+
+const approvalRuleScopes = new Set<string>(Object.values(HomeGatewayApprovalRuleScope))
 
 const pushBellScopes = new Set<string>(Object.values(HomeGatewayPushBellScope))
 
@@ -314,6 +324,19 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayCrewStartResult(frame)
     case 'chat_approve_result':
       return Convert.toHomeGatewayChatApproveResult(frame)
+    case 'chat_result':
+      return Convert.toHomeGatewayChatResult(
+        JSON.stringify({
+          ...message,
+          rules: message.rules?.map((rule: unknown) =>
+            withKnown(rule, 'scope', approvalRuleScopes, HomeGatewayApprovalRuleScope.Unknown),
+          ),
+        }),
+      )
+    case 'chat_rows_result':
+      return Convert.toHomeGatewayChatRowsResult(frame)
+    case 'courier_ended':
+      return Convert.toHomeGatewayCourierEnded(frame)
     case 'pairing_revoke_result':
       return Convert.toHomeGatewayPairingRevokeResult(frame)
     case 'push_prefs':
@@ -335,4 +358,52 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
     default:
       return null
   }
+}
+
+export const FrameKind = { output: 0x01, courier: 0x03, chatRows: 0x04, part: 0x05 } as const
+
+const frameId = (frame: Uint8Array, headerAfterId: number): { id: string; after: number } => {
+  const after = 2 + (frame[1] ?? 0)
+  if (frame.length < after + headerAfterId)
+    throw new Error(`a frame 0x0${frame[0]} of ${frame.length} bytes is malformed`)
+  return { id: new TextDecoder().decode(frame.subarray(2, after)), after }
+}
+
+export type CourierFrame = {
+  readonly courier: string
+  readonly n: number
+  readonly fresh: boolean
+  readonly load: Uint8Array
+}
+
+export const decodeCourierFrame = (frame: Uint8Array): CourierFrame => {
+  const { id, after } = frameId(frame, 5)
+  const n = new DataView(frame.buffer, frame.byteOffset + after).getUint32(0)
+  return { courier: id, n, fresh: (frame[after + 4]! & 1) !== 0, load: frame.subarray(after + 5) }
+}
+
+export type ChatPage = {
+  readonly event: 'chat_rows_page'
+  readonly request_id: string
+  readonly page: Uint8Array
+}
+
+export const decodeChatRowsFrame = (frame: Uint8Array): ChatPage => {
+  const { id, after } = frameId(frame, 0)
+  return { event: 'chat_rows_page', request_id: id, page: frame.subarray(after) }
+}
+
+// The largest message one Cloud Relay frame carries: 64 KiB less its 6-byte header and the 16-byte Noise tag.
+export const maxMessageBytes = (64 << 10) - 6 - 16
+
+export const partsOf = (message: Uint8Array): ReadonlyArray<Uint8Array> => {
+  if (message.length <= maxMessageBytes) return [message]
+  const slice = maxMessageBytes - 2
+  return Array.from({ length: Math.ceil(message.length / slice) }, (_, i) => {
+    const end = (i + 1) * slice
+    return concatBytes(
+      Uint8Array.of(FrameKind.part, end >= message.length ? 1 : 0),
+      message.subarray(i * slice, end),
+    )
+  })
 }

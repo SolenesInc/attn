@@ -1,7 +1,18 @@
 import { concatBytes } from '@noble/hashes/utils.js'
-import { decodeHomeGatewayEvent, type HomeGatewayEvent } from './homeGateway/decode'
+import type { ChatEnd } from './chat/chat'
+import {
+  decodeChatRowsFrame,
+  decodeCourierFrame,
+  decodeHomeGatewayEvent,
+  FrameKind,
+  partsOf,
+  type ChatPage,
+  type CourierFrame,
+  type HomeGatewayEvent,
+} from './homeGateway/decode'
 import type {
   HomeGatewayAsk,
+  HomeGatewayCourierEnded,
   HomeGatewayPushPrefs,
   HomeGatewaySeed,
   HomeGatewayCrewMemberBetweenSessions,
@@ -28,8 +39,7 @@ export const homePushReconcileApi = 17
 export const homeArtifactsApi = 18
 export const homePushRulesApi = 24
 export const homeAskDismissApi = 32
-const outputFrame = 0x01
-const partFrame = 0x05
+export const homeChatApi = 34
 const firstRetryMs = 100
 const maxRetryMs = 10_000
 
@@ -95,12 +105,15 @@ export type LinkEvent =
 
 type Pairing = { readonly pairingId: string; readonly secret: Uint8Array }
 
-export type Reply = Extract<HomeGatewayEvent, { request_id: string }>
+export type Reply = Extract<HomeGatewayEvent, { request_id: string }> | ChatPage
 
-// A request is one Home Gateway command that the home answers with one event carrying its request_id.
+export type Command = { readonly cmd: string; readonly [field: string]: unknown }
+
+// A request is one Home Gateway command that the home answers with one event carrying its request_id. A caller that
+// sends a request again because it cannot tell whether the home took it gives the request_id of the first.
 type Socket = {
   readonly close: () => void
-  readonly request: (command: { readonly cmd: string; readonly [field: string]: unknown }) => Promise<Reply>
+  readonly request: (command: Command, requestId?: string) => Promise<Reply>
   readonly send: (message: object) => boolean
 }
 
@@ -144,15 +157,26 @@ export type ArtifactChange = {
 
 type ArtifactChanged = { readonly artifactId: string } & ArtifactChange
 
+type CourierEvent =
+  | { readonly _tag: 'Frame'; readonly frame: CourierFrame }
+  | { readonly _tag: 'Ended'; readonly ended: HomeGatewayCourierEnded }
+
 export type Link = Omit<Socket, 'send'> & {
   readonly openTerminal: (terminalId: string, request: TerminalRequest, sink: TerminalSink) => OpenTerminal
   readonly watchArtifact: (artifactId: string, changed: (change: ArtifactChange) => void) => () => void
+  readonly openChat: (chat: LinkedChat) => () => void
 }
+
+type LinkedChat = { readonly sessionId: string; readonly end: ChatEnd }
 
 // The credit a phone grants each terminal: four Cloud Relay messages in flight, and always room for a whole screen.
 export const terminalCreditBytes = 256 << 10
 
-type Pending = { readonly resolve: (reply: Reply) => void; readonly reject: (error: Error) => void }
+type Pending = {
+  readonly reply: Promise<Reply>
+  readonly resolve: (reply: Reply) => void
+  readonly reject: (error: Error) => void
+}
 
 const phoneAddress = (home: Home): string =>
   `${home.cloud.replace(/^http/, 'ws')}/v1/homes/${home.homeId}/device`
@@ -195,6 +219,7 @@ const openSocket = (
   onEvent: (event: LinkEvent) => void,
   onTerminal: (event: TerminalEvent) => void,
   onArtifact: (event: ArtifactChanged) => void,
+  onCourier: (event: CourierEvent) => void,
   onEnd: (reason: string, final: boolean, revoked: boolean) => void,
 ): Socket => {
   const url = phoneAddress(home)
@@ -206,6 +231,7 @@ const openSocket = (
   let transport: Transport | undefined
   let refusal: string | undefined
   let homeAnswersPing = false
+  let homeJoinsParts = false
   let welcomed = false
   let heldParts: Array<Uint8Array> = []
   const pending = new Map<string, Pending>()
@@ -264,10 +290,14 @@ const openSocket = (
 
   const send = (type: number, payload: Uint8Array) => socket.send(encodeFrame(type, connId, payload))
   const sendHomeGateway = async (message: object) => {
-    const sending = transport
-    if (!sending) return
-    const sealed = await sending.send.encrypt(new TextEncoder().encode(JSON.stringify(message)))
-    if (!ended) send(FrameType.data, sealed)
+    const bytes = new TextEncoder().encode(JSON.stringify(message))
+    for (const frame of homeJoinsParts ? partsOf(bytes) : [bytes]) {
+      const sending = transport
+      if (!sending) return
+      const sealed = await sending.send.encrypt(frame)
+      if (ended) return
+      send(FrameType.data, sealed)
+    }
   }
 
   const authPayload = (nonce: Uint8Array): Uint8Array => {
@@ -294,7 +324,9 @@ const openSocket = (
     transport = undefined
     heldParts = []
     homeAnswersPing = false
+    homeJoinsParts = false
     welcomed = false
+    failPending(`the connection to ${home.homeName} started over`)
     asks.clear()
     seeds.clear()
     answered()
@@ -302,16 +334,34 @@ const openSocket = (
     send(FrameType.data, started.firstFrame)
   }
 
+  const settle = (reply: Reply) => {
+    const request = pending.get(reply.request_id)
+    pending.delete(reply.request_id)
+    request?.resolve(reply)
+  }
+
   const receive = (plaintext: Uint8Array) => {
-    if (plaintext[0] === outputFrame) return onTerminal(decodeOutputFrame(plaintext))
-    if (plaintext[0] !== partFrame) return receiveMessage(plaintext)
+    if (plaintext[0] !== FrameKind.part) return receiveWhole(plaintext)
     const last = plaintext[1]
     if (last !== 0 && last !== 1) throw new Error(`a part frame of ${plaintext.length} bytes is malformed`)
     heldParts.push(plaintext.subarray(2))
     if (last === 0) return
     const message = concatBytes(...heldParts)
     heldParts = []
-    receiveMessage(message)
+    receiveWhole(message)
+  }
+
+  const receiveWhole = (message: Uint8Array) => {
+    switch (message[0]) {
+      case FrameKind.output:
+        return onTerminal(decodeOutputFrame(message))
+      case FrameKind.courier:
+        return onCourier({ _tag: 'Frame', frame: decodeCourierFrame(message) })
+      case FrameKind.chatRows:
+        return settle(decodeChatRowsFrame(message))
+      default:
+        return receiveMessage(message)
+    }
   }
 
   const receiveMessage = (message: Uint8Array) => {
@@ -321,6 +371,7 @@ const openSocket = (
         clearTimeout(deadline)
         welcomed = true
         homeAnswersPing = event.api >= homePingApi
+        homeJoinsParts = event.api >= homeChatApi
         return onEvent({
           _tag: 'Welcomed',
           api: event.api,
@@ -382,6 +433,8 @@ const openSocket = (
           withdrawn: event.withdrawn ?? false,
           receiver: event.receiver ?? false,
         })
+      case 'courier_ended':
+        return onCourier({ _tag: 'Ended', ended: event })
       case 'seed_body_chunk':
       case 'seed_body_mismatch':
       case 'seed_detail':
@@ -389,6 +442,8 @@ const openSocket = (
       case 'seed_result':
       case 'submit_result':
       case 'chat_approve_result':
+      case 'chat_result':
+      case 'chat_rows_result':
       case 'ask_answer_result':
       case 'ask_dismiss_result':
       case 'ask_seed_mentions_result':
@@ -402,11 +457,8 @@ const openSocket = (
       case 'pairing_revoke_result':
       case 'push_bell_set_result':
       case 'push_bell_clear_result':
-      case 'push_prefs_set_result': {
-        const request = pending.get(event.request_id)
-        pending.delete(event.request_id)
-        return request?.resolve(event)
-      }
+      case 'push_prefs_set_result':
+        return settle(event)
       case 'unserved': {
         const request = pending.get(event.request_id)
         pending.delete(event.request_id)
@@ -486,13 +538,19 @@ const openSocket = (
       socket.close()
       failPending(`the connection to ${home.homeName} closed`)
     },
-    request: (command) =>
-      new Promise((resolve, reject) => {
-        if (ended || !transport || !welcomed) return reject(new Error(`${home.homeName} is not connected`))
-        const requestId = crypto.randomUUID()
-        pending.set(requestId, { resolve, reject })
-        inOrder(() => sendHomeGateway({ ...command, request_id: requestId }))
-      }),
+    request: (command, requestId = crypto.randomUUID()) => {
+      if (ended || !transport || !welcomed)
+        return Promise.reject(new Error(`${home.homeName} is not connected`))
+      const asked = pending.get(requestId)
+      if (asked) return asked.reply
+      let settling: Pick<Pending, 'resolve' | 'reject'> | undefined
+      const reply = new Promise<Reply>((resolve, reject) => {
+        settling = { resolve, reject }
+      })
+      pending.set(requestId, { reply, ...settling! })
+      inOrder(() => sendHomeGateway({ ...command, request_id: requestId }))
+      return reply
+    },
     send: (message) => {
       if (ended || !transport || !welcomed) return false
       inOrder(() => sendHomeGateway(message))
@@ -505,6 +563,9 @@ type Attached = { request: TerminalRequest; readonly sink: TerminalSink }
 
 const olderHome = (homeName: string) =>
   `attn on ${homeName} is too old to open terminals from a phone; update it to the latest attn`
+
+const tooOldForChats = (homeName: string) =>
+  `attn on ${homeName} is too old to open chats from a phone; update it to the latest attn`
 
 export const runLink = (
   noiseCrypto: NoiseCrypto,
@@ -521,6 +582,15 @@ export const runLink = (
   const artifacts = new Map<string, Set<(change: ArtifactChange) => void>>()
   const openArtifact = (artifactId: string) =>
     api >= homeArtifactsApi && socket?.send({ cmd: 'artifact_open', artifact_id: artifactId })
+
+  const chats = new Set<LinkedChat>()
+  const connectChat = ({ end }: LinkedChat) => {
+    if (api >= homeChatApi && socket) end.connected(socket)
+    else if (api > 0) end.unserved(tooOldForChats(home.homeName))
+  }
+  const disconnectChats = (reason: string) => {
+    for (const { end } of chats) end.disconnected(reason)
+  }
 
   const attach = (terminalId: string, attached: Attached) =>
     api >= homeTerminalApi &&
@@ -558,6 +628,14 @@ export const runLink = (
       keys,
       undefined,
       (event) => {
+        if (event._tag === 'HomeOffline') {
+          api = 0
+          disconnectChats(`${home.homeName} went offline`)
+        }
+        if (event._tag === 'Sessions') {
+          const online = new Set(event.sessions.flatMap(({ id, offline }) => (offline ? [] : [id])))
+          for (const { sessionId, end } of chats) end.reachable(online.has(sessionId))
+        }
         if (event._tag !== 'Welcomed') return onEvent(event)
         retryMs = firstRetryMs
         api = event.api
@@ -567,14 +645,22 @@ export const runLink = (
           else attach(terminalId, attached)
         }
         for (const artifactId of artifacts.keys()) openArtifact(artifactId)
+        for (const chat of chats) connectChat(chat)
       },
       onTerminal,
       ({ artifactId, ...change }) => {
         for (const changed of artifacts.get(artifactId) ?? []) changed(change)
       },
+      (event) => {
+        for (const { end } of chats) {
+          if (event._tag === 'Frame') end.received(event.frame)
+          else end.ended(event.ended)
+        }
+      },
       (reason, final, revoked) => {
         api = 0
         if (closed) return
+        disconnectChats(reason)
         if (final) return onEvent({ _tag: 'Closed', reason, revoked })
         onEvent({ _tag: 'Lost', reason })
         if (closed) return
@@ -591,8 +677,17 @@ export const runLink = (
       terminals.clear()
       artifacts.clear()
       socket?.close()
+      disconnectChats(`the connection to ${home.homeName} closed`)
+      chats.clear()
     },
-    request: (command) => socket!.request(command),
+    request: (command, requestId) => socket!.request(command, requestId),
+    openChat: (chat) => {
+      chats.add(chat)
+      connectChat(chat)
+      return () => {
+        if (chats.delete(chat)) chat.end.closed()
+      }
+    },
     watchArtifact: (artifactId, changed) => {
       const watchers = artifacts.get(artifactId) ?? new Set()
       if (watchers.size === 0) {
@@ -654,6 +749,7 @@ export const pairWithHome = (
           reject(new Error(`${home.homeName} is offline; open attn on it and scan again`))
         }
       },
+      () => {},
       () => {},
       () => {},
       (reason) => reject(new Error(reason)),

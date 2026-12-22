@@ -113,6 +113,7 @@ export class FakeCloudRelay {
   homeAnswersPings = true
   handshake: 'answers' | 'refuses' | 'predates hybrid handshakes' = 'answers'
   homePings = 0
+  largestFromPhone = 0
   welcomeApi: number | undefined
   pushKey: { readonly id: string; readonly key: string } | undefined
   onCommand:
@@ -140,6 +141,7 @@ export class FakeSocket implements Listener {
   private readonly connId = 7
   private readonly signPub: Uint8Array
   private transport: ReturnType<typeof homeAnswersHybridPairedHandshake> | undefined
+  private heldParts: ReadonlyArray<Uint8Array> = []
 
   constructor(
     readonly url: string,
@@ -177,6 +179,7 @@ export class FakeSocket implements Listener {
 
   homeGoesAway() {
     this.transport = undefined
+    this.heldParts = []
     this.deliver(frame(8, this.connId, Uint8Array.of(0)))
   }
 
@@ -217,7 +220,13 @@ export class FakeSocket implements Listener {
       this.deliver(frame(5, this.connId, this.transport.reply))
       return
     }
-    const message = JSON.parse(new TextDecoder().decode(this.transport.recv.open(payload)))
+    const opened = this.transport.recv.open(payload)
+    this.cloudRelay.largestFromPhone = Math.max(this.cloudRelay.largestFromPhone, payload.length)
+    if (opened[0] === 0x05) this.heldParts = [...this.heldParts, opened.subarray(2)]
+    if (opened[0] === 0x05 && opened[1] === 0) return
+    const whole = opened[0] === 0x05 ? join(...this.heldParts) : opened
+    this.heldParts = []
+    const message = JSON.parse(new TextDecoder().decode(whole))
     this.cloudRelay.commands.push(message)
     if (message.cmd === 'hello') {
       this.toPhone({

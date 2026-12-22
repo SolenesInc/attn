@@ -1,0 +1,160 @@
+{
+  "source": "Frames a home on API 34 sent a phone in internal/daemon tests, recorded for seed s-9cxvhw",
+  "pages": {
+    "frames": [
+      "AwdwaG9uZS0xAAAAAQFEzd1qAyEQBeB3OdcKwUab+CphCUZnW8HV4Ez6Q/Ddi5uL3p1hDt+5PHGV8AEPyRuVXAnqP/onYqtf1DlIbhUe0di3d7M67dztpI8Hc9ZnGw/66Mx6utnV2mSh0Ns3w18WBZYgNKGtJSozfIZeiXliLdEPhsKd+paZ94lXEx6/rTSo/ZoWQox0lyulLAyF8JD53lvLeA09pppTIYwxlj8AAAD//w==",
+      "AwdwaG9uZS0xAAAAAgBC+C05IzEvHeSz/AKQUdFKxUo60VCn6UBdpqOUmpaWX1SiFKujlJNfrhSrg0MZhI7VUUovKNE10zPSLc7PUYqNrY0FAAAA//8=",
+      "AwdwaG9uZS0xAAAAAwAi1r7MvKT8CpD51SBPZOQXgTydmaJkpVSWmVySX6Sko5SXmJuK4NeC9BSUlihZKZUWpxbpIseJfnl+UUqxroESKARSU4uUrNISc4pTdZRKUitAGpITc3IUjJRqY0EuBAAAAP//",
+      "AwdwaG9uZS0xAAAABADC48ICkAvB0RarY6BjoINQCrISFN4lSlaG5pbmloZmJsYWZiaGOsS7PjWvpKhSycpQB6KwVB+fNzAcrhOtlIIl/DAiqDgzLzlVKVYHxZWYqiDpJFZHqTy/KDszLx0zpotL8gtCEovSU0GJgdwsAPNzLSjgAQAAAP//",
+      "AwdwaG9uZS0xAAAABQCM01EKwjAMBuCrjDxX1iYWtbeJrIOBdZBUfNrdJduY6FMvEP7/699G+PADb/nArRBqyJJ5gISLg3F62J/wDkaZCyTcYd9ofjMkWtxxhlUnrfys/494u/h45DzvJ0rf0u8UAwZ/p2tPMRKtZpK5GGeq8vrur/CQO+y2EtsKPwAAAP//",
+      "AwdwaG9uZS0xAAAABgAiMjCMUQKjpLQoD9MDhmZwD5hCPZCal0KyFyxNzEAZu1jJytDA3BQpyYGdomOE7D3M9AhNd5jiSMkII40l5+cWJCaXhGQUpRZn5OekKMXqWJqYY1GWBw7IWB1DAwNcsuGZeSngEsvQAIsiRIIHl4wY8iX52al54NRnCoodAAAAAP//"
+    ],
+    "rows": [
+      {
+        "base64": "BCQzYzlmOTFhMy1mMTk3LTRkMzEtOWI1NS1lOWE2Y2VhYjIwZWWU0FFq9CAUBeCtDOdZSdSYqFv5+SkmMW3oREHNpGXI3oudYTKUvvRRvJz7nXtF76YQHYwiiGFLMP+ueMn2FQZrchEENsOwTneatY1QbcMI7JrfQoS5Yh5hcJmHHMqot4s73juB8zl+wmhyG1yrkkmH4C8uJpvn4KstxDFRDoLsPjIMBns+nwR28oBsIb6DfH+ksjQ6O8KInWCazy7B1ARTDAsMq++bNlaXxADD+FOSTWlO2fr8s5fWXD64TNxTlmrgUnR8amnb9oo2NddUy6GmTcsn1ctJylFSyTire6GqRiih9VFlsaM7idMN/sTIa/S/CNQhaO4C58e/GxQr51xSKa+6/f/+NQA=",
+        "request_id": "3c9f91a3-f197-4d31-9b55-e9a6ceab20ee",
+        "page": {
+          "before": 8,
+          "rows": [
+            {
+              "_tag": "user",
+              "at": 1797916438641,
+              "author": {
+                "id": "victor",
+                "name": "victor"
+              },
+              "entry": 9,
+              "id": "u/user-conversation/words-2",
+              "text": "call 3"
+            },
+            {
+              "_tag": "work",
+              "calls": {
+                "read": 3
+              },
+              "files": 0,
+              "from": 10,
+              "id": "w10",
+              "to": 12
+            },
+            {
+              "_tag": "assistant",
+              "at": 1797916439925,
+              "entry": 13,
+              "id": "m/c25372f6-66b8-4029-95c0-462f8b5f55d5-51210b38/438399",
+              "text": "made 3 calls"
+            },
+            {
+              "_tag": "turn",
+              "at": 1797916439928,
+              "entry": 14,
+              "id": "end/c25372f6-66b8-4029-95c0-462f8b5f55d5-51210b38/438812",
+              "ms": 1287
+            }
+          ]
+        }
+      },
+      {
+        "base64": "BCQzZGM3ZGFhZS01MGU1LTQ3MTgtYmFlOS01ZDdkYzE3OGUyYmGUj99ugyAcRl+l+a4h8kdQeZVlWajgZlYhAaxbGt99cTWu2a52SfjlnPPdkOKSYZ5ueCn2FQZz9gkEtsDwpms6rmvZ6poT2Lm8xQRzw+hgcB37ErfTYCf/814JfCjpE4aT++FcbUzax3D1KdsyxlAtMblMGQiK/ygw6O3lchJYyRGyxPQO8v2RN2ny1sGIlWAYLz7DMIIhxQlG7KJFbLwIIx8wNucxFxvK71Fdw9TRWu+IqeqFko0YNNX63NKaiY52qme01mJoz2pQyimquODsLNtKKiUljhWTdf4kTvfmh4gyp/DXz/XhV7vfB/fvgq7WIJgyDGeNWp/XrwEA",
+        "request_id": "3dc7daae-50e5-4718-bae9-5d7dc178e2ba",
+        "page": {
+          "rows": [
+            {
+              "_tag": "user",
+              "at": 1797916438641,
+              "author": {
+                "id": "victor",
+                "name": "victor"
+              },
+              "entry": 1,
+              "id": "u/user-conversation/words-0",
+              "text": "call 2"
+            },
+            {
+              "_tag": "work",
+              "calls": {
+                "read": 2
+              },
+              "files": 0,
+              "from": 2,
+              "id": "w2",
+              "to": 3
+            },
+            {
+              "_tag": "assistant",
+              "at": 1797916439705,
+              "entry": 4,
+              "id": "m/c25372f6-66b8-4029-95c0-462f8b5f55d5-51210b38/35533",
+              "text": "made 2 calls"
+            },
+            {
+              "_tag": "turn",
+              "at": 1797916439716,
+              "entry": 5,
+              "id": "end/c25372f6-66b8-4029-95c0-462f8b5f55d5-51210b38/35946",
+              "ms": 1075
+            }
+          ]
+        }
+      },
+      {
+        "base64": "BCQ3ZWJjNTY1Zi0xZTJjLTRjMWItYjc4MC03YjRhNjYwYTEzZDiUzlFKxDAQBuCrLP9zwjaTTJrJVUQkbVJZ2I3QjKgsvbsIoi++eIAPvjv2l7eB/HDHk5ZnZJQxLkNLVxgURXazzOJi8CLEBq3r/oHsvMGlIuN2Xon9TFu0MS7JhonECq+TDZG2tPDGXNmyIzctPp2DT14EBtre9cuX2k7+tJbrdeAwPw193fsfg/Q7CN+D1uv/D8kRDG4D2VGaj8fjcwA=",
+        "request_id": "7ebc565f-1e2c-4c1b-b780-7b4a660a13d8",
+        "page": {
+          "rows": [
+            {
+              "_tag": "assistant",
+              "at": 1797916439925,
+              "entry": 13,
+              "id": "m/c25372f6-66b8-4029-95c0-462f8b5f55d5-51210b38/438399",
+              "text": "made 3 calls"
+            },
+            {
+              "_tag": "turn",
+              "at": 1797916439928,
+              "entry": 14,
+              "id": "end/c25372f6-66b8-4029-95c0-462f8b5f55d5-51210b38/438812",
+              "ms": 1287
+            }
+          ]
+        }
+      },
+      {
+        "base64": "BCQzZWUxOTU5Ny02ZTBkLTRkZjYtYmZlMS05MGViM2EwYTgwMzakzk1OwzAQxfGrVG9tqxOnNqmvghAaf0GK4wrHBUVV746CQKyyocv/aPT0u6KeP2fYxyueG7/AwnPOEIil1QVWCYxhve690v2DSkYa4wZ5IHWUR+1JHoxKg9NJ66Cl7lRHrh/2nnOWJEOpZN4pLKePBIG3saxjNXKAQOEp/tXcuF1mWIRziWtf3Cn6BotE3zlNXJef/x3v0pgjbmLD3d/j7n7dkV5z+L+723Y/3b4GAA==",
+        "request_id": "3ee19597-6e0d-4df6-bfe1-90eb3a0a8036",
+        "page": {
+          "rows": [
+            {
+              "_tag": "call",
+              "entry": 2,
+              "id": "c/c25372f6-66b8-4029-95c0-462f8b5f55d5-51210b38/call-0-dnr06q0dyjvf",
+              "kind": "read",
+              "name": "read",
+              "status": "done",
+              "subject": "f0",
+              "summary": "read a file"
+            },
+            {
+              "_tag": "call",
+              "entry": 3,
+              "id": "c/c25372f6-66b8-4029-95c0-462f8b5f55d5-51210b38/call-1-dnr06q0e0hld",
+              "kind": "read",
+              "name": "read",
+              "status": "done",
+              "subject": "f1",
+              "summary": "read a file"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "resumed": {
+    "frames": [
+      "AwdwaG9uZS0xAAAAAQFEjlFuwjAQRO8y33Y/IKHBV0ERcu01teRkI+9SWiHfvTIg8TfSzs57pzvO6i9w0LxQySvBvKO7I/D6Q1W8Zl7hMAQaxk/vbfoaj3Y47pOdpiHacEhxDPtpjLsRBpVvAneaDUS9Uh9aOFLpgVLiqnAofIPBt68ricAhcKRfGLyauGxqDx87K1zQDDaqSxZ5eDzn4PDHhV8vHQgfAm16pphVYOCv2s+P1tyeNtfOyrEQWmvzPwAAAP//",
+      "AwdwaG9uZS0xAAAAAgBMkMEKwyAQRH9F5mwoveZXxMM22VYhdUVNTSn+e1kopMc5zPDmnQKWQOmh9yXrlEOFdT9+i5hucsBb99HRIEUh4ooZr7g0KbBI9OQzD+3kXY/ulcv0L/LSpax1ukKJmAvmO22VLRofWughbmxaYJODJDadqqFObwzv/fBfAAAA//8=",
+      "AwdwaG9uZS0xAAAAAwDC4+YCkJvBoR+rY6BjoINQCnIEKERKlKwMzS3NLQ3NTEwMjE2NdYj3T2peSVGlkpWhDkRhqT4+jxHhFZ1opRQsYRyrgxb2xZl5yalKsToo7sZUBYnbWB2l8vyi7My8dCUsSvILQhKL0lNLlGJ1yE3bsFCoBUUFAAAA//8=",
+      "AwdwaG9uZS0xAAAABACUlMHKgzAQhF9FPPujMZr8+hyFnjwEV1BaN8WNlL59MQ1N22ix1+xAhv1mZycK9oZCEQ1kFJpPHkxU4vlB7tY8pnuM/fFcAEgpU14IUXoANz1HpAaoo20UiW+BecKvrrhz1SH86qvM5P9yqxTXjBd8JQAOdPj+wi2A2urxolpz6KeOen2GuEmqQq7I0G6kSViWbU2PA4K+PjShyCfM1kcwN/rUocVdLtm4AwAA//8="
+    ]
+  }
+}

@@ -2,7 +2,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { Effect, Schema } from 'effect'
 import { fromBase64 } from '../bytes'
-import type { HomeGatewayEvent } from '../homeGateway/decode'
+import type { Reply } from '../link'
 import type {
   HomeGatewaySeed,
   HomeGatewaySeedBodyChunk,
@@ -191,7 +191,7 @@ export type LoadedSeedBody = {
   readonly bodySha256: string
 }
 
-export type SeedBodyChunkReply = HomeGatewayEvent
+export type SeedBodyChunkReply = Reply
 
 const mib = (bytes: number) => (bytes / (1 << 20)).toFixed(1)
 
