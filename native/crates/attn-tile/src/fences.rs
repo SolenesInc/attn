@@ -40,6 +40,10 @@ pub(crate) const CANVASES: usize = 16;
 /// A tripwire for fill on the GPU, which the update time does not see: no reference tile covers
 /// more than a quarter of its canvas a frame.
 pub(crate) const OVERDRAW: f64 = 64.0;
+/// The distinct warnings kept for a script, past which one that words each anew, such as with the
+/// time, adds none. All of the Sessions module's scripts together name 374 distinct fields
+/// (2026-12-22), so this holds a warning for each.
+pub(crate) const WARNINGS: usize = 400;
 /// A looping script costs three cut entries, then nothing.
 pub(crate) const STRIKES: usize = 3;
 pub(crate) const STRIKE_WINDOW_S: f64 = 10.0;

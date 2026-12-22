@@ -10,8 +10,8 @@ use std::fmt::Write as _;
 use attn_protocol::{
     ModuleApplyResult, ModuleCommand, ModuleCommandRunResult, ModuleDataChangeResult,
     ModuleDataResult, ModuleFilesResult, ModuleListResult, ModuleListing, ModuleProblem,
-    ModuleProgramListing, ModuleProgramsResult, ModuleRemoveResult, ModuleResult, ModuleShowResult,
-    ModuleUndoResult, ModuleVersion,
+    ModuleProgramListing, ModuleProgramsResult, ModuleRemoveResult, ModuleResult,
+    ModuleScreenShown, ModuleShowResult, ModuleUndoResult, ModuleVersion,
 };
 
 struct Module;
@@ -287,6 +287,44 @@ fn table(modules: &[ModuleListing]) -> String {
     aligned(HEADER, rows)
 }
 
+fn shown_screen(screen: &ModuleScreenShown) -> String {
+    let mut out = String::new();
+    let seen = if screen.shown {
+        "a window shows it"
+    } else {
+        "no window shows it, so its problems and warnings are unknown until one does"
+    };
+    let draws = match (&screen.script, &screen.surface) {
+        (Some(script), _) => script.clone(),
+        (None, Some(surface)) => format!("the surface {surface}"),
+        (None, None) => String::new(),
+    };
+    let _ = writeln!(
+        out,
+        "  {}: {draws} in the {}; {seen}",
+        screen.name, screen.place
+    );
+    for problem in &screen.problems {
+        out.push_str("    problem: ");
+        if problem.line > 0 {
+            let _ = write!(out, "line {}: ", problem.line);
+        }
+        let _ = writeln!(
+            out,
+            "{}\n      {}",
+            problem.text.replace('\n', "\n      "),
+            problem.fix
+        );
+    }
+    if !screen.warnings.is_empty() {
+        out.push_str("    warnings:\n");
+    }
+    for warning in &screen.warnings {
+        let _ = writeln!(out, "      {}", warning.replace('\n', "\n      "));
+    }
+    out
+}
+
 fn shown_module(shown: &ModuleShowResult) -> String {
     let module = &shown.module;
     let mut out = String::new();
@@ -296,33 +334,7 @@ fn shown_module(shown: &ModuleShowResult) -> String {
     if !shown.screens.is_empty() {
         out.push_str("\nscreens:\n");
         for screen in &shown.screens {
-            let seen = if screen.shown {
-                "a window shows it"
-            } else {
-                "no window shows it, so its problems are unknown until one does"
-            };
-            let draws = match (&screen.script, &screen.surface) {
-                (Some(script), _) => script.clone(),
-                (None, Some(surface)) => format!("the surface {surface}"),
-                (None, None) => String::new(),
-            };
-            let _ = writeln!(
-                out,
-                "  {}: {draws} in the {}; {seen}",
-                screen.name, screen.place
-            );
-            for problem in &screen.problems {
-                out.push_str("    problem: ");
-                if problem.line > 0 {
-                    let _ = write!(out, "line {}: ", problem.line);
-                }
-                let _ = writeln!(
-                    out,
-                    "{}\n      {}",
-                    problem.text.replace('\n', "\n      "),
-                    problem.fix
-                );
-            }
+            out.push_str(&shown_screen(screen));
         }
     }
     if !shown.data.is_empty() {

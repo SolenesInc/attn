@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 	"testing/synctest"
 
@@ -77,6 +78,51 @@ func TestModulesShowWhetherAnAppShowsEachScreenAndListItsProblemsUntilAFixedVers
 		app.Close()
 		synctest.Wait()
 		read("after the app that reported left", false, nil)
+	})
+}
+
+func TestModulesShowEachWarningOfTheRunningVersionOnceUntilAnotherVersionRunsOrItsAppLeaves(t *testing.T) {
+	inProcess(t, needsTrace)
+	requireModuleChecker(t)
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "modules_enabled", "true")
+		folder := newModuleFolder(t, cli, "feed")
+		save := func(label string, version int) {
+			t.Helper()
+			writeModuleFiles(t, folder, map[string]string{"feed.luau": "local ui = require(\"@rune/ui\")\n\nreturn {\n\trender = function()\n\t\treturn ui.text(\"" + label + "\")\n\tend,\n}\n"})
+			mark := len(app.Log())
+			runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+			awaitModuleSource(app, mark, "feed", version)
+		}
+		warn := func(tile string, version int, warnings ...string) {
+			app.Send(protocol.ModuleScreenReportMessage{Cmd: protocol.CmdModuleScreenReport, DesktopID: "desktop-1", TileID: tile, Module: "feed", Screen: "feed", Version: version, Runs: true, Warnings: warnings})
+			synctest.Wait()
+		}
+		read := func(when string, warnings ...string) {
+			t.Helper()
+			got := feedScreen(t, runModule[protocol.ModuleShowResult](t, cli, "module show", command.ModuleShowArgs{Module: "feed"}))
+			if len(got.Problems) != 0 || !slices.Equal(got.Warnings, warnings) {
+				t.Fatalf("%s module show lists the warnings %q and problems %+v, want the warnings %q alone", when, got.Warnings, got.Problems, warnings)
+			}
+		}
+
+		save("one", 1)
+		warn("tile-1", 1, "unknown colour nosuch")
+		warn("tile-2", 1, "unknown colour other", "unknown colour nosuch")
+		read("with the screen in two tiles", "unknown colour nosuch", "unknown colour other")
+
+		save("two", 2)
+		read("once another version is applied, before the app runs it")
+		warn("tile-1", 2)
+		warn("tile-2", 2)
+		read("once the app runs a version that logs none")
+
+		warn("tile-1", 2, "unknown colour nosuch")
+		app.Close()
+		synctest.Wait()
+		read("after the app that reported left")
 	})
 }
 

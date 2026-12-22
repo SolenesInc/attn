@@ -467,7 +467,8 @@ fn a_forgotten_tile_is_reported_as_running_no_more() {
             tile: "broken".into(),
             runs: false,
             problem: None,
-            line: None
+            line: None,
+            warnings: vec![],
         }]
     );
 }
@@ -614,7 +615,7 @@ fn an_error_in_a_callback_is_reported_while_the_tile_draws_on_and_clears_once_re
     assert!(
         matches!(
             reports.as_slice(),
-            [Report { tile, runs: true, problem: Some(problem), line: Some(6) }]
+            [Report { tile, runs: true, problem: Some(problem), line: Some(6), .. }]
                 if tile == "press" && problem.contains("attempt to index nil")
         ),
         "{reports:?}"
@@ -626,7 +627,8 @@ fn an_error_in_a_callback_is_reported_while_the_tile_draws_on_and_clears_once_re
             tile: "press".into(),
             runs: true,
             problem: None,
-            line: None
+            line: None,
+            warnings: vec![],
         }]
     );
     press_the_button(&mut window);
@@ -653,7 +655,8 @@ fn a_module_with_no_render_function_is_reported_and_clears_once_repaired() {
             tile: "bare".into(),
             runs: true,
             problem: None,
-            line: None
+            line: None,
+            warnings: vec![],
         }]
     );
 }

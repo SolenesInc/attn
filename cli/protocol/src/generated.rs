@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "36aafe29838e";
+pub const PROTOCOL_VERSION: &str = "7abe1d7ee5d9";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -14286,6 +14286,8 @@ pub struct ModuleScreenReportMessage {
     pub screen: String,
     pub tile_id: String,
     pub version: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<String>>,
 }
 
 impl Default for ModuleScreenReportMessage {
@@ -14300,6 +14302,7 @@ impl Default for ModuleScreenReportMessage {
             screen: Default::default(),
             tile_id: Default::default(),
             version: Default::default(),
+            warnings: Default::default(),
         }
     }
 }
@@ -14325,6 +14328,8 @@ pub struct ModuleScreenShown {
     pub surface: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub warnings: Vec<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleShowResult {

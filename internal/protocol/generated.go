@@ -12293,6 +12293,9 @@ type ModuleScreenReportMessage struct {
 
 	// Version corresponds to the JSON schema field "version".
 	Version int `json:"version"`
+
+	// Warnings corresponds to the JSON schema field "warnings".
+	Warnings []string `json:"warnings,omitempty,omitzero"`
 }
 
 type ModuleScreenShown struct {
@@ -12319,6 +12322,9 @@ type ModuleScreenShown struct {
 
 	// Title corresponds to the JSON schema field "title".
 	Title *string `json:"title,omitempty,omitzero"`
+
+	// Warnings corresponds to the JSON schema field "warnings".
+	Warnings []string `json:"warnings"`
 }
 
 type ModuleShowResult struct {

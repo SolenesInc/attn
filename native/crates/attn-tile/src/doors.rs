@@ -62,6 +62,7 @@ pub(crate) struct Doors {
     pub(crate) cleared: Vec<(String, String)>,
     pub(crate) settled: Vec<(String, String, u64)>,
     pub(crate) error: Option<Failure>,
+    pub(crate) warnings: Vec<String>,
     pub(crate) spent_ms: f64,
 }
 
@@ -132,6 +133,12 @@ impl Doors {
     pub(crate) fn publish_canvases(&self) {
         for list in self.canvases.values() {
             list.borrow_mut().publish();
+        }
+    }
+
+    pub(crate) fn warn(&mut self, warning: &str) {
+        if self.warnings.len() < fences::WARNINGS && !self.warnings.iter().any(|w| w == warning) {
+            self.warnings.push(warning.to_owned());
         }
     }
 

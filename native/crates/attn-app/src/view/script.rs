@@ -384,6 +384,7 @@ pub(crate) fn follow(
                     runs: report.runs,
                     problem: report.problem,
                     line,
+                    warnings: (!report.warnings.is_empty()).then_some(report.warnings),
                     ..ModuleScreenReportMessage::new()
                 }),
                 None => state.daemon.send(&ViewScriptReportMessage {

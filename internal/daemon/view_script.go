@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/victorarias/attn/internal/protocol"
@@ -14,11 +15,12 @@ type scriptReports struct {
 }
 
 type scriptReport struct {
-	profile string
-	view    store.HostPath
-	screen  moduleScreenRun
-	problem string
-	line    int
+	profile  string
+	view     store.HostPath
+	screen   moduleScreenRun
+	problem  string
+	line     int
+	warnings []string
 }
 
 type moduleScreenRun struct {
@@ -63,24 +65,24 @@ func (r *scriptReports) showsModule(profileID, module string) bool {
 	return false
 }
 
-func (r *scriptReports) problems(profileID string, matches func(scriptReport) bool, fix string) (runs bool, problems []protocol.ViewProblem) {
+func (r *scriptReports) said(profileID string, matches func(scriptReport) bool, fix string) (runs bool, problems []protocol.ViewProblem, warnings []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	seen := map[scriptReport]bool{}
 	for _, places := range r.byClient {
 		for _, report := range places {
 			if report.profile != profileID || !matches(report) {
 				continue
 			}
 			runs = true
-			if report.problem == "" || seen[report] {
-				continue
+			warnings = append(warnings, report.warnings...)
+			problem := protocol.ViewProblem{Line: report.line, Text: report.problem, Fix: fix}
+			if report.problem != "" && !slices.Contains(problems, problem) {
+				problems = append(problems, problem)
 			}
-			seen[report] = true
-			problems = append(problems, protocol.ViewProblem{Line: report.line, Text: report.problem, Fix: fix})
 		}
 	}
-	return runs, problems
+	slices.Sort(warnings)
+	return runs, problems, slices.Compact(warnings)
 }
 
 func (d *Daemon) handleViewScriptReport(client *wsClient, msg *protocol.ViewScriptReportMessage) {
@@ -110,7 +112,7 @@ func (d *Daemon) handleModuleScreenReport(client *wsClient, msg *protocol.Module
 		return
 	}
 	run := moduleScreenRun{module: msg.Module, screen: msg.Screen, version: msg.Version}
-	d.home.scriptReports.keep(client, place, scriptReport{profile: profile, screen: run, problem: protocol.Deref(msg.Problem), line: protocol.Deref(msg.Line)})
+	d.home.scriptReports.keep(client, place, scriptReport{profile: profile, screen: run, problem: protocol.Deref(msg.Problem), line: protocol.Deref(msg.Line), warnings: msg.Warnings})
 	d.moduleShows(profile, msg.Module)
 }
 
@@ -123,10 +125,11 @@ func (d *Daemon) forgetScriptReports(client *wsClient) {
 func (d *Daemon) scriptState(profileID string, document tileDocument, script string) (runs bool, problems []protocol.ViewProblem) {
 	view := d.viewAnswersKey(document)
 	fix := fmt.Sprintf("Fix %s and save it: the tile runs the new script at once, and this problem goes when it runs.", script)
-	return d.home.scriptReports.problems(profileID, func(r scriptReport) bool { return r.view == view }, fix)
+	runs, problems, _ = d.home.scriptReports.said(profileID, func(r scriptReport) bool { return r.view == view }, fix)
+	return runs, problems
 }
 
-func (d *Daemon) moduleScreenState(profileID string, run moduleScreenRun) (shown bool, problems []protocol.ViewProblem) {
+func (d *Daemon) moduleScreenState(profileID string, run moduleScreenRun) (shown bool, problems []protocol.ViewProblem, warnings []string) {
 	fix := fmt.Sprintf("Fix the script in the module's folder and save it: each window runs the new version at once, and this problem goes once it runs well. attn module show %s says when a save has a problem and does not run.", run.module)
-	return d.home.scriptReports.problems(profileID, func(r scriptReport) bool { return r.screen == run }, fix)
+	return d.home.scriptReports.said(profileID, func(r scriptReport) bool { return r.screen == run }, fix)
 }

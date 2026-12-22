@@ -359,6 +359,47 @@ fn a_script_s_notice_shows_its_error_s_first_line_and_the_home_is_told_the_whole
     );
 }
 
+/// The last report of the probe's screen in the tile: the version it runs and its warnings.
+fn warned(world: &World) -> (i64, Vec<String>) {
+    let told = world.daemon.sent_of("module_screen_report");
+    let last = (told.iter().rev())
+        .find(|report| report["tile_id"] == "module-tile")
+        .expect("a report of the tile's screen");
+    let warnings = last.get("warnings").and_then(Value::as_array);
+    (
+        last["version"].as_i64().expect("a version"),
+        (warnings.into_iter().flatten())
+            .filter_map(|warning| warning.as_str().map(str::to_owned))
+            .collect(),
+    )
+}
+
+#[test]
+fn a_colour_with_no_name_leaves_the_screen_drawn_and_reaches_the_home_once_until_another_version_runs()
+ {
+    let mut world = probing(Daemon::scripted(), &[]);
+    let nameless = SCREEN.replace(
+        "ui.text(\"SAID\", { key = \"KEY.said\" })",
+        "ui.text(\"two\", { key = \"KEY.said\", color = \"nosuch\" }),
+			ui.text(\"again\", { color = \"nosuch\" })",
+    );
+    assert!(nameless.contains("nosuch"));
+    world.daemon.emit(the_probe_module(2, &nameless));
+    draws(&mut world, "two");
+    assert_eq!(
+        warned(&world),
+        (2, vec!["unknown colour nosuch".to_owned()])
+    );
+    assert_eq!(notices(&world), Vec::<String>::new());
+    assert!(world.runtime_is_at_rest());
+
+    world
+        .daemon
+        .emit(the_probe_module(3, &SCREEN.replace("SAID", "three")));
+    draws(&mut world, "three");
+    assert_eq!(warned(&world), (3, vec![]));
+}
+
 fn label(world: &World, notice: &str) -> Option<String> {
     says(world, &format!("{notice}.open"))
 }

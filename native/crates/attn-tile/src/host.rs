@@ -47,14 +47,15 @@ pub struct Given {
     pub subject: Data,
 }
 
-/// A change in a tile's script: it started, failed, was stopped or runs again, or the tile is
-/// gone and `runs` is false.
+/// A change in a tile's script: it started, failed, was stopped, logged a warning or runs again, or
+/// the tile is gone and `runs` is false. `warnings` holds each distinct one since the script started.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Report<K = String> {
     pub tile: K,
     pub runs: bool,
     pub problem: Option<String>,
     pub line: Option<u32>,
+    pub warnings: Vec<String>,
 }
 
 /// What a screen's running script raised, as Luau says it, and where: the file of the module it
@@ -302,8 +303,9 @@ pub struct Stats {
     pub nodes: usize,
 }
 
-/// What the home last heard of a tile: whether a window shows and runs it, and its problem.
-type Told = (bool, Option<String>);
+/// What the home last heard of a tile: whether a window shows and runs it, its problem, and its
+/// warnings.
+type Told = (bool, Option<String>, Vec<String>);
 
 #[derive(Clone)]
 enum Life {
@@ -378,8 +380,8 @@ impl<K> Tile<K> {
 
     fn told(&self) -> Told {
         match self.shown.get() {
-            true => (true, self.problem()),
-            false => (false, None),
+            true => (true, self.problem(), self.doors.borrow().warnings.clone()),
+            false => (false, None, Vec::new()),
         }
     }
 
@@ -1375,7 +1377,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let (forgotten, fields) = (&mut self.forgotten, &mut self.fields);
         self.tiles.borrow_mut().retain(|key, tile| {
             let kept = keep.contains(key);
-            if !kept && matches!(*tile.reported.borrow(), Some((true, _))) {
+            if !kept && matches!(*tile.reported.borrow(), Some((true, ..))) {
                 forgotten.push(key.clone());
             }
             if !kept {
@@ -1395,7 +1397,8 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .collect();
         for (to, tile) in carried {
             let from = tile.key.replace(to.clone());
-            if matches!(tile.reported.replace(Some((false, None))), Some((true, _))) {
+            let gone = Some((false, None, Vec::new()));
+            if matches!(tile.reported.replace(gone), Some((true, ..))) {
                 self.forgotten.push(from);
             }
             tiles.insert(to, tile);
@@ -1410,7 +1413,8 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     }
 
     /// What changed in each tile's script since the last call: a tile that started, failed, was
-    /// stopped or runs again, a tile no window shows any more or shows again, and a forgotten tile.
+    /// stopped, logged a warning or runs again, a tile no window shows any more or shows again, and
+    /// a forgotten tile.
     pub fn reports(&mut self) -> Vec<Report<K>> {
         let mut reports: Vec<Report<K>> = self
             .forgotten
@@ -1420,17 +1424,19 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 runs: false,
                 problem: None,
                 line: None,
+                warnings: Vec::new(),
             })
             .collect();
         for tile in self.tiles.borrow().values() {
             let told = tile.told();
             if *tile.reported.borrow() != Some(told.clone()) {
-                let (runs, problem) = told.clone();
+                let (runs, problem, warnings) = told.clone();
                 reports.push(Report {
                     tile: tile.key.borrow().clone(),
                     runs,
                     line: problem.as_deref().and_then(line_of),
                     problem,
+                    warnings,
                 });
                 *tile.reported.borrow_mut() = Some(told);
             }
@@ -1603,6 +1609,8 @@ pub(crate) fn options<S: 'static>(
                         .push(line.lines().next().unwrap_or_default().to_owned());
                 } else if level == LogLevel::Error {
                     d.error = Some(Failure::new(line));
+                } else if level == LogLevel::Warn {
+                    d.warn(line);
                 }
             }
         });

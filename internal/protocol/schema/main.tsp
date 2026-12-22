@@ -5110,6 +5110,7 @@ model ModuleScreenShown {
   ...ModuleScreen;
   shown: boolean; // A window runs this screen of the running version now
   problems: ViewProblem[]; // What each window that shows it last said went wrong in its script, with the line and how to fix it
+  warnings: string[]; // Each distinct warning its script logged in a window that shows it, such as a prop or a colour the screen was drawn without
 }
 
 // Where a data name lives when module.toml keeps it off the home. window: in the app's window, gone when the window closes
@@ -6151,6 +6152,9 @@ model ModuleScreenReportMessage {
   problem?: string;
   // The line of the script the problem is at, when it names one.
   line?: int32;
+  // Each distinct warning the script logged since it started, such as a prop
+  // or a colour the screen was drawn without.
+  warnings?: string[];
 }
 
 model ViewSendResultMessage {
