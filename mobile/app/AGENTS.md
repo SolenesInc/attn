@@ -80,6 +80,9 @@ appropriate for ASCII-8BIT` unless `LANG=en_US.UTF-8`.
 - On Android, a button that starts disabled and draws no background has no native
   view, and loses its name and role when it is enabled. Give it
   `accessible`, as `src/chat/Composer.ts` does.
+- When words are put before the caret of a text field, iOS keeps the caret but
+  scrolls to where it was. `showCaret` in `src/chat/Composer.ts` scrolls to it
+  after the field has grown; the test host cannot show this.
 - Gradle does not track `node_modules`, so it reuses the cached bundle after a
   patch changes. Run `./gradlew :app:createBundleReleaseJsAndAssets --rerun` first.
 - `src/monospace.ios.ts` names Menlo because iOS has no `monospace` family and

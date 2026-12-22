@@ -34,7 +34,7 @@ import { launchText } from '../QueueScreen'
 import { navigationOf } from '../routes'
 import { Title, chatDark, chatLight, type ChatPalette, type H } from '../ui'
 import { days } from './Clocks'
-import { Composer, StopDialog, draftNote, showStart, showsReturned } from './Composer'
+import { Composer, StopDialog, draftNote, showCaret, showStart, showsReturned } from './Composer'
 import { Icon, Spinner, StateMark, chatWhere, type ChatIcon } from './Marks'
 import {
   Permission,
@@ -892,7 +892,7 @@ export const ChatScreen = Native.component({
         )
         return returned.length === 0
           ? shown
-          : shown.send(Owner, AppMessage.ReturnedWords({ ...props, returned }))
+          : shown.send(Owner, AppMessage.ReturnedWords({ ...props, returned })).run(showCaret)
       }
       case 'ReachedDay':
         return $.evolve({ now: message.now })
