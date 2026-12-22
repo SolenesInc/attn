@@ -658,6 +658,13 @@ impl Shown {
         }
     }
 
+    pub(crate) fn code(&self) -> impl Iterator<Item = Range<usize>> + '_ {
+        self.styles
+            .iter()
+            .filter(|(_, style)| *style == Style::Code)
+            .map(|(range, _)| range.clone())
+    }
+
     pub(crate) fn to_display(&self, col: usize) -> usize {
         let mut last = 0;
         for &(d, s, n) in &self.runs {

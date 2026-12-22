@@ -1388,12 +1388,12 @@ impl Editor {
     ) {
         let (shown, spans, role) = self.text_as(line, active, None);
         (
-            rune::text::layout_styled(
+            attn_ui::system::whole_code_layout(
                 &shown.text,
                 &spans,
-                &[],
+                shown.code(),
                 role.written(),
-                Some(self.row_text_width(line, active)),
+                self.row_text_width(line, active),
             ),
             shown,
         )

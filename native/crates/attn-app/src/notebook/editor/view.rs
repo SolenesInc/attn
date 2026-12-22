@@ -1181,12 +1181,7 @@ fn text_row(
         }
         let id_links = crate::markdown::ids::links(&doc.ids, &display);
         if !id_links.is_empty() {
-            let code_ranges: Vec<std::ops::Range<usize>> = shown
-                .styles
-                .iter()
-                .filter(|(_, s)| *s == Style::Code)
-                .map(|(r, _)| shift(r.clone()))
-                .collect();
+            let code_ranges: Vec<std::ops::Range<usize>> = shown.code().map(shift).collect();
             for (range, href) in id_links {
                 if range.start >= range.end || range.end > display.len() {
                     continue;
@@ -1205,12 +1200,11 @@ fn text_row(
             }
         }
     }
-    let code = shown
-        .styles
-        .iter()
-        .filter(|(_, style)| *style == Style::Code)
-        .map(|(range, _)| shift(range.clone()));
-    let body = attn_ui::system::whole_code(rich(display.clone(), spans), &display, code);
+    let body = attn_ui::system::whole_code(
+        rich(display.clone(), spans),
+        &display,
+        shown.code().map(shift),
+    );
     let mut body = written_as(body, role)
         .color(color)
         .wrap()

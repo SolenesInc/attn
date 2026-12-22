@@ -83,6 +83,69 @@ fn a_hyphenated_name_in_inline_code_stays_on_one_line_of_the_editor() {
 }
 
 #[test]
+fn a_press_and_the_caret_follow_the_drawn_lines_beside_a_hyphenated_name_in_inline_code() {
+    let leads: Vec<String> = (0..8)
+        .map(|n| format!("{}{} ", "word ".repeat(11), "w".repeat(n)))
+        .collect();
+    let body: String = leads
+        .iter()
+        .map(|lead| format!("{lead}`cargo-mutants`\n\n"))
+        .collect();
+    let disk = Disk::with(&[("knowledge/names.md", &body)]);
+    let mut world = start_with(
+        &disk,
+        Some(row(vec![pane("a"), editor_tile("n", "knowledge/names.md")])),
+    );
+    let line_px = attn_ui::system::Reading::Text.written().line_px();
+    let caret = |world: &World| {
+        let [_, y, _, height] = world
+            .screen()
+            .bounds(Target::key("notebook.tile.n.editor.caret"))
+            .expect("a caret");
+        y + height / 2.0
+    };
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.editor.line.1")));
+    world.settle();
+    let mut wrapped = 0;
+    for lead in &leads {
+        let drawn = world
+            .runtime()
+            .elements()
+            .iter()
+            .find(|e| {
+                e.text
+                    .as_deref()
+                    .is_some_and(|said| said.starts_with(lead.as_str()))
+            })
+            .map(|e| (e.rect, e.text_size.expect("a drawn line")))
+            .expect("the line is on screen");
+        let ([x, y, ..], [_, height]) = drawn;
+        if height < 1.5 * line_px {
+            continue;
+        }
+        wrapped += 1;
+        world.gesture(|d| d.click_at((x + 1.0, y + 1.5 * line_px)));
+        let second = caret(&world);
+        assert!(
+            second > y + line_px && second < y + 2.0 * line_px,
+            "the caret stands on the line that was pressed"
+        );
+        world.gesture(|d| d.press("up"));
+        assert!(caret(&world) < y + line_px, "Up reaches the first line");
+        world.gesture(|d| d.press("down"));
+        assert_eq!(caret(&world), second, "Down comes back to the second");
+        world.gesture(|d| d.type_text("X"));
+        let note = editor_text(&world, "notebook.tile.n.editor");
+        assert!(
+            note.contains(&format!("{lead}X`cargo-mutants"))
+                || note.contains(&format!("{lead}`Xcargo-mutants")),
+            "a press where the second line starts puts the caret before the name: {note}"
+        );
+    }
+    assert!(wrapped > 1, "some lines wrap before the name");
+}
+
+#[test]
 fn unified_markdown_tile_has_no_mode_switch_shares_batch_draft_and_keeps_links_pinned() {
     let rel = "writing-inbox/plan.md";
     let full = format!("{NOTEBOOK}/{rel}");

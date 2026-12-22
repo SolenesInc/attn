@@ -1,6 +1,7 @@
 use std::ops::Range;
+use std::rc::Rc;
 
-use rune::{Color, El, Span, col, el, rich, row};
+use rune::{Color, El, Span, TextStyle, col, el, rich, row};
 
 use super::{Radius, Space, Type, door};
 use crate::Tokens;
@@ -162,6 +163,21 @@ pub fn code_span(span: Span, t: Option<&Tokens>) -> Span {
         Some(t) => code.color(door::document::inline_code_ink(t)),
         None => code,
     }
+}
+
+/// The layout of `said` as [`whole_code`] draws it at `width`, for the caret and presses on it.
+pub fn whole_code_layout(
+    said: &str,
+    spans: &[Span],
+    code: impl IntoIterator<Item = Range<usize>>,
+    style: TextStyle,
+    width: f32,
+) -> Rc<rune::text::parley::Layout<rune::text::Ink>> {
+    let hyphens = rune_kit::markdown::code_hyphens(said, code);
+    if hyphens.is_empty() {
+        return rune::text::layout(said, spans, style, Some(width));
+    }
+    rune::text::layout_no_wrap(said, spans, &hyphens, style, Some(width))
 }
 
 /// `el`, which draws `said`, with the hyphenated names in its `code` ranges whole at a line's end,
