@@ -27,19 +27,21 @@ pub enum Case {
     FirstLoad,
     Scrolling,
     Nested,
+    FilterKey,
 }
 
 impl Case {
-    pub const ALL: [Case; 5] = [
+    pub const ALL: [Case; 6] = [
         Case::OneChanges,
         Case::EveryItemReads,
         Case::FirstLoad,
         Case::Scrolling,
         Case::Nested,
+        Case::FilterKey,
     ];
 
     /// The cases a change touches every item in, which attn places a slice at a time.
-    pub const SLICED: [Case; 2] = [Case::EveryItemReads, Case::FirstLoad];
+    pub const SLICED: [Case; 3] = [Case::EveryItemReads, Case::FirstLoad, Case::FilterKey];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -48,6 +50,7 @@ impl Case {
             Case::FirstLoad => "3. First load of 1,000",
             Case::Scrolling => "4. Scrolling, 3 rows a frame",
             Case::Nested => "5. Nested: one message arrives",
+            Case::FilterKey => "6. One keystroke in the filter",
         }
     }
 }
@@ -109,6 +112,14 @@ impl Sidebar {
         }
     }
 
+    fn runs(self, case: Case) -> bool {
+        match case {
+            Case::Nested => false,
+            Case::FilterKey => self == Sidebar::Shipped,
+            _ => true,
+        }
+    }
+
     fn every_item_reads(self, rep: usize) -> Change {
         match self {
             Sidebar::Copy => fixture::every_item_reads(rep),
@@ -121,6 +132,7 @@ impl Sidebar {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Spent {
     pub order: f64,
+    pub render: f64,
     pub row: f64,
     pub native: f64,
 }
@@ -128,6 +140,7 @@ pub struct Spent {
 impl std::ops::AddAssign for Spent {
     fn add_assign(&mut self, other: Spent) {
         self.order += other.order;
+        self.render += other.render;
         self.row += other.row;
         self.native += other.native;
     }
@@ -150,6 +163,7 @@ pub struct Line {
     pub p99: f64,
     pub worst: f64,
     pub order: f64,
+    pub render: f64,
     pub row: f64,
     pub native: f64,
     pub gc: f64,
@@ -203,12 +217,13 @@ pub fn run_on(
     let started = clock::now();
     let mut report = Report::default();
     let reps = reps.max(1);
-    let session_cases: Vec<Case> = cases
-        .iter()
-        .copied()
-        .filter(|c| *c != Case::Nested)
-        .collect();
-    for &sidebar in sidebars.iter().filter(|_| !session_cases.is_empty()) {
+    for &sidebar in sidebars {
+        let session_cases: Vec<Case> = (cases.iter().copied())
+            .filter(|case| sidebar.runs(*case))
+            .collect();
+        if session_cases.is_empty() {
+            continue;
+        }
         let mut s = Sessions::new(sidebar);
         let (stored, vm) = match sidebar {
             Sidebar::Copy => (
@@ -299,6 +314,7 @@ fn line(case: Case, mechanism: &'static str, samples: &[Sample]) -> Line {
         p99: quantile(&totals, 0.99),
         worst: quantile(&totals, 1.0),
         order: share(|s| s.spent.order),
+        render: share(|s| s.spent.render),
         row: share(|s| s.spent.row),
         native: share(|s| s.spent.native),
         gc: share(|s| s.gc.total_ms),
@@ -378,8 +394,9 @@ fn build_fresh(vm: &Vm, before: &[Vec<(String, u64)>], spent: &mut Spent) {
     }
 }
 
-/// Applies `changes`, places every item they affect, and builds the rows in view that moved or
-/// changed: what one change costs the drawing thread.
+/// Applies `changes`, places every item they affect, draws the screen again when what it read
+/// moved, and builds the rows in view that moved or changed: what one change costs the drawing
+/// thread.
 fn step(vm: &Vm, changes: Vec<Change>) -> Sample {
     gc::take();
     let before = in_view(vm);
@@ -391,6 +408,9 @@ fn step(vm: &Vm, changes: Vec<Change>) -> Sample {
         let at = clock::now();
         vm.place_all();
         spent.order += luau::ms(at.elapsed());
+        let at = clock::now();
+        vm.render();
+        spent.render += luau::ms(at.elapsed());
         build_fresh(vm, &before, &mut spent);
         vm.gc_step();
     });
@@ -403,7 +423,7 @@ fn step(vm: &Vm, changes: Vec<Change>) -> Sample {
 }
 
 /// The turns that place `changes` as a tile's turns do, each within the tile's slice: the
-/// drawing thread's time of each turn, with the rows in view it moved.
+/// drawing thread's time of each turn, with the render and the rows in view it moved.
 fn turns(vm: &Vm, changes: Vec<Change>) -> Vec<f64> {
     vm.apply(changes);
     let mut turns = Vec::new();
@@ -411,6 +431,7 @@ fn turns(vm: &Vm, changes: Vec<Change>) -> Vec<f64> {
         let before = in_view(vm);
         let ((), ms) = cpu_ms(|| {
             vm.screen.place(fences::PLACE_MS);
+            vm.render();
             build_fresh(vm, &before, &mut Spent::default());
             vm.gc_step();
         });
@@ -468,6 +489,9 @@ impl Sessions {
             Case::EveryItemReads => (0..reps)
                 .map(|r| step(vm, vec![sidebar.every_item_reads(r)]))
                 .collect(),
+            Case::FilterKey => (0..reps)
+                .map(|r| step(vm, vec![fixture::filter_key(r)]))
+                .collect(),
             Case::FirstLoad => (0..reps)
                 .map(|_| {
                     vm.empty(sidebar.roots());
@@ -513,6 +537,7 @@ impl Sessions {
                     vm.empty(sidebar.roots());
                     sidebar.load()
                 }
+                Case::FilterKey => vec![fixture::filter_key(r)],
                 _ => vec![sidebar.every_item_reads(r)],
             };
             all.extend(turns(vm, change));
@@ -701,7 +726,7 @@ impl Report {
             self.seconds
         );
         out.push_str(&format!(
-            "Sessions in each section after first load: {}.\n\nPlacing (the order functions with the copies of what they read), row fn and native (applying changes and finding affected items) are shares of the drawing thread's time, timed by the monotonic clock inside each sample. GC is the time inside collector steps, timed by the same clock from the VM's interrupt, which Luau calls as each step starts and ends; steps also run inside the copies and the functions as allocation assists, so GC overlaps them. The interrupt that times them is itself not measured.\n\n",
+            "Sessions in each section after first load: {}.\n\nPlacing (the order functions with the copies of what they read), render (the screen's render function), row fn and native (applying changes and finding affected items) are shares of the drawing thread's time, timed by the monotonic clock inside each sample. GC is the time inside collector steps, timed by the same clock from the VM's interrupt, which Luau calls as each step starts and ends; steps also run inside the copies and the functions as allocation assists, so GC overlaps them. The interrupt that times them is itself not measured.\n\n",
             self.sections
                 .iter()
                 .map(|(mechanism, counts)| format!(
@@ -711,16 +736,17 @@ impl Report {
                 .collect::<Vec<_>>()
                 .join("; ")
         ));
-        out.push_str("| Case | Mechanism | Median | p99 | Worst | Placing | Row fn | Native | GC | Worst GC step |\n|---|---|---|---|---|---|---|---|---|---|\n");
+        out.push_str("| Case | Mechanism | Median | p99 | Worst | Placing | Render | Row fn | Native | GC | Worst GC step |\n|---|---|---|---|---|---|---|---|---|---|---|\n");
         for l in &self.lines {
             out.push_str(&format!(
-                "| {} | {} | {:.3} | {:.3} | {:.3} | {:.0}% | {:.0}% | {:.0}% | {:.0}% | {:.3} |\n",
+                "| {} | {} | {:.3} | {:.3} | {:.3} | {:.0}% | {:.0}% | {:.0}% | {:.0}% | {:.0}% | {:.3} |\n",
                 l.case.title(),
                 l.mechanism,
                 l.median,
                 l.p99,
                 l.worst,
                 l.order,
+                l.render,
                 l.row,
                 l.native,
                 l.gc,
@@ -728,7 +754,7 @@ impl Report {
             ));
         }
         if !self.turns.is_empty() {
-            out.push_str(&format!("\n### Placed in turns, as a tile's turns place them\n\nEach turn places waiting items until it has spent {} ms, then builds the rows in view that moved and takes one collector step. A turn may not pass the tile's slice of {} ms.\n\n| Case | Mechanism | Changes | Turns | Median turn | p99 turn | Worst turn |\n|---|---|---|---|---|---|---|\n", fences::PLACE_MS, fences::TILE_SLICE_MS));
+            out.push_str(&format!("\n### Placed in turns, as a tile's turns place them\n\nEach turn places waiting items until it has spent {} ms, then draws the screen, builds the rows in view that moved and takes one collector step. A turn may not pass the tile's slice of {} ms.\n\n| Case | Mechanism | Changes | Turns | Median turn | p99 turn | Worst turn |\n|---|---|---|---|---|---|---|\n", fences::PLACE_MS, fences::TILE_SLICE_MS));
             for t in &self.turns {
                 out.push_str(&format!(
                     "| {} | {} | {} | {} | {:.3} | {:.3} | {:.3} |\n",

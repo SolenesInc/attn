@@ -311,8 +311,9 @@ pub fn sessions_load() -> Vec<Change> {
     ]))
 }
 
-/// Everything the shipped Sessions list reads: settings as attn feeds them, as strings, the
-/// harnesses attn knows, the keys of the actions its heads name, and the tiles in view.
+/// Everything the shipped Sessions screen reads on a desktop with every agent listed: settings as
+/// attn feeds them, as strings, the app, the harnesses attn knows, the keys of the actions its
+/// heads name, and the tiles in view.
 pub fn shipped_load() -> Vec<Change> {
     let on = |on: bool| Data::String(on.to_string());
     let mut changes = load(map([
@@ -333,6 +334,14 @@ pub fn shipped_load() -> Vec<Change> {
             Data::String(keys.into()),
         ));
     }
+    changes.push(Change::put(
+        path(&["attn", "app", "name"]),
+        Data::String("attn".into()),
+    ));
+    changes.push(Change::put(
+        path(&["sessions", "view", "open"]),
+        Data::Bool(true),
+    ));
     let tiles =
         (0..SESSIONS).filter(|i| placed(*i).is_some_and(|(d, order)| d == 0 && order < TILES));
     for (at, i) in tiles.enumerate() {
@@ -359,6 +368,10 @@ fn load(settings: Data) -> Vec<Change> {
                 ("order_key", Data::String(format!("a{d}"))),
                 ("slot", Data::Integer(d as i64 + 1)),
                 ("name", Data::String(format!("Desktop {}", d + 1))),
+                ("id", Data::String(desktop_id(d))),
+                ("home", Data::Bool(false)),
+                ("current", Data::Bool(d == 0)),
+                ("listed", Data::Bool(true)),
             ]),
         ));
     }
@@ -420,6 +433,17 @@ pub fn view_roles(rep: usize) -> Change {
         Change::put(roles, map(ROLE_GROUPS.map(|role| (role, Data::Bool(true)))))
     } else {
         Change::remove(roles)
+    }
+}
+
+/// The `rep`th keystroke in the shipped list's filter: the person types "task 77" a letter at a
+/// time, and clears it.
+pub fn filter_key(rep: usize) -> Change {
+    const TYPED: &str = "task 77";
+    let text = path(&["sessions", "filter", "text"]);
+    match rep % (TYPED.len() + 1) {
+        at if at < TYPED.len() => Change::put(text, Data::String(TYPED[..=at].into())),
+        _ => Change::remove(text),
     }
 }
 

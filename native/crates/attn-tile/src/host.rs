@@ -1488,20 +1488,8 @@ fn surface<S: 'static, K>(
     let id = rendered(&tile.name.borrow());
     rune::memo::memo_with_hash(id.clone(), hash, || {
         let outside = tile.doors.borrow_mut().error.take();
-        {
-            let mut doors = tile.doors.borrow_mut();
-            doors.keys.clear();
-            doors.field_keys.clear();
-            doors.key_owners.clear();
-            doors.popovers.clear();
-            doors.menus_were = std::mem::take(&mut doors.menus);
-            doors.fields = typed;
-        }
-        tile.screen.rendering();
-        tile.doors.borrow_mut().drawing = true;
-        let (el, cpu_ms) = entered(&tile.doors, || script.render_uncached::<S>("render", dark));
-        tile.doors.borrow_mut().drawing = false;
-        tile.screen.rendered();
+        tile.doors.borrow_mut().fields = typed;
+        let (el, cpu_ms) = render::<S>(&script, &tile.screen, &tile.doors, dark);
         let root = el.key_ref().map(str::to_owned);
         {
             let mut doors = tile.doors.borrow_mut();
@@ -1531,6 +1519,29 @@ fn surface<S: 'static, K>(
         *tile.render_error.borrow_mut() = failed;
         el
     })
+}
+
+/// Runs a screen's `render` and keeps what it read, and the drawing thread's time it took.
+pub(crate) fn render<S: 'static>(
+    script: &Script,
+    screen: &Screen,
+    doors: &SharedDoors,
+    dark: bool,
+) -> (El, f64) {
+    {
+        let mut doors = doors.borrow_mut();
+        doors.keys.clear();
+        doors.field_keys.clear();
+        doors.key_owners.clear();
+        doors.popovers.clear();
+        doors.menus_were = std::mem::take(&mut doors.menus);
+        doors.drawing = true;
+    }
+    screen.rendering();
+    let drawn = entered(doors, || script.render_uncached::<S>("render", dark));
+    doors.borrow_mut().drawing = false;
+    screen.rendered();
+    drawn
 }
 
 /// What leads the key of each part of the module screen drawn under `name`.

@@ -1,6 +1,7 @@
 //! A module's VM as the measured cases run it: the screen attn runs in a tile, over its own
 //! store, placing every waiting item at once unless a case slices it.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use rune_luau::Script;
@@ -14,6 +15,8 @@ pub(crate) struct Vm {
     pub(crate) script: Rc<Script>,
     pub(crate) screen: Rc<Screen>,
     shared: Rc<Shared>,
+    doors: SharedDoors,
+    drawn: Cell<Option<u64>>,
 }
 
 impl Vm {
@@ -45,6 +48,8 @@ impl Vm {
             script,
             screen,
             shared,
+            doors,
+            drawn: Cell::new(None),
         }
     }
 
@@ -67,6 +72,23 @@ impl Vm {
     /// Places every waiting item, a turn at a time.
     pub(crate) fn place_all(&self) {
         while self.screen.place(f64::INFINITY).waiting {}
+    }
+
+    /// Draws the screen again when something its last render read has moved, as a tile does.
+    pub(crate) fn render(&self) {
+        let revision = Some(self.screen.revision());
+        if self.drawn.replace(revision) == revision {
+            return;
+        }
+        drop(host::render::<()>(
+            &self.script,
+            &self.screen,
+            &self.doors,
+            true,
+        ));
+        if let Some(error) = self.script.error() {
+            panic!("render: {}", error.message);
+        }
     }
 
     pub(crate) fn row(&self, id: usize, key: &str) {
