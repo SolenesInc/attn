@@ -226,6 +226,10 @@ pub(crate) fn view(
             {
                 return false;
             }
+            if !super::keys::selects_by_word(ev) && crate::keys::moves_between_tiles(state, ev, tx)
+            {
+                return false;
+            }
             let now = tx.clock();
             let Some(editor) = access(state, &key_for_keys) else {
                 return false;

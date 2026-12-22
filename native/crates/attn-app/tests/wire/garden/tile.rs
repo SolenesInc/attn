@@ -585,3 +585,40 @@ fn a_seed_tile_open_before_its_machine_joins_a_home_stops_opening_file_links_her
 
     assert!(world.opened_links().is_empty());
 }
+
+#[test]
+fn find_in_a_seed_tile_gives_the_keyboard_back_to_the_agent() {
+    for by_keys in [false, true] {
+        let shown = with(seed("s-tile1", "Tile seed"), |s| {
+            s.body = "A needle in the plan.".into();
+        });
+        let read = shown.clone();
+        let mut world = start("s-tile1", vec![shown], move |r| {
+            document(r, read.clone(), Vec::new(), &[])
+        });
+        world.settle();
+        world.gesture(|d| d.click(Target::key("tile.t.header")));
+        super::super::keys::press(&mut world, &attn_app::Action::TerminalFind);
+        world.settle();
+        world.gesture(|d| d.type_text("needle"));
+        assert_eq!(
+            world.screen().focused().and_then(|n| n.key).as_deref(),
+            Some("seed-tile.t.viewport.find.input")
+        );
+        if by_keys {
+            super::super::keys::press(&mut world, &attn_app::Action::TerminalFocusLeft);
+        } else {
+            world.gesture(|d| d.click(Target::role("group").name("Agent a")));
+        }
+        world.gesture(|d| d.type_text("hi"));
+        let typed: String = world
+            .daemon
+            .sent_of("pty_input")
+            .iter()
+            .map(|r| r["data"].as_str().unwrap_or_default().to_owned())
+            .collect();
+        assert_eq!(typed, "hi", "by keys {by_keys}");
+        world.advance(std::time::Duration::from_secs(5));
+        assert!(world.runtime_is_at_rest());
+    }
+}

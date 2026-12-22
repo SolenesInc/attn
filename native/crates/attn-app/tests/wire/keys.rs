@@ -82,6 +82,34 @@ pub(super) fn press(world: &mut World, action: &Action) {
     world.gesture(|app| app.key(ev));
 }
 
+/// Answers each `desktop_show_leaf` as the daemon does: the asked tile becomes `shown`'s active one.
+pub(super) fn activates_shown_tiles(
+    daemon: &attn_testkit::Daemon,
+    profile: Profile,
+    shown: Desktop,
+) {
+    let revision = std::sync::atomic::AtomicI64::new(shown.revision);
+    daemon.on("desktop_show_leaf", move |r| {
+        let revision = revision.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        vec![
+            attn_testkit::message(attn_protocol::ProfileArrangementChangedMessage {
+                profile: profile.clone(),
+                desktops: vec![Desktop {
+                    active_pane_id: r["leaf_id"].as_str().unwrap().to_owned(),
+                    revision,
+                    ..shown.clone()
+                }],
+                ..attn_protocol::ProfileArrangementChangedMessage::new()
+            }),
+            serde_json::json!({
+                "event": "desktop_show_leaf_result",
+                "request_id": r["request_id"],
+                "success": true,
+            }),
+        ]
+    });
+}
+
 /// What each terminal was sent, by runtime id, in order.
 fn typed(world: &World) -> Vec<(String, String)> {
     world

@@ -158,6 +158,7 @@ pub(crate) fn bar(view: &str, finding: &Finding, count: usize, source: Source, t
         .label("Find in document")
         .placeholder("Find")
         .on_edit(move |state: &mut State| {
+            state.readings.revision += 1;
             &mut state.readings.finds.entry(edit.clone()).or_default().query
         })
         .on_change(move |state: &mut State, tx: &mut Tx| {

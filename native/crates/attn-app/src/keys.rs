@@ -69,6 +69,14 @@ pub(crate) fn context(state: &State, tx: &Tx, field: bool) -> KeyContext {
     }
 }
 
+pub(crate) fn moves_between_tiles(state: &State, ev: &KeyEvent, tx: &Tx) -> bool {
+    let ctx = context(state, tx, true);
+    matches!(
+        state.keymap.resolve_action(ev, tx, &ctx),
+        Press::Action(action) if action.walks_toward().is_some()
+    )
+}
+
 pub(crate) fn machines_field_context(state: &State, tx: &Tx) -> KeyContext {
     KeyContext {
         surface: SurfaceContext::Machines,

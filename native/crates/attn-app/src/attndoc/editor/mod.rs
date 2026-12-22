@@ -256,6 +256,7 @@ impl AttnDocEditor {
         self.undo.is_empty().hash(&mut h);
         self.redo.is_empty().hash(&mut h);
         self.active_block.hash(&mut h);
+        self.focused_block().hash(&mut h);
         if let Some(id) = self.active_block.as_deref()
             && let Some(edit) = self.edits.get(id)
         {
@@ -337,6 +338,17 @@ impl AttnDocEditor {
 
     pub(crate) fn edit_for(&self, block_id: &str) -> Option<&TextEdit> {
         self.edits.get(block_id)
+    }
+
+    pub(crate) fn focused_block(&self) -> Option<&str> {
+        self.edits
+            .iter()
+            .find(|(_, edit)| edit.focused)
+            .map(|(id, _)| id.as_str())
+    }
+
+    pub(crate) fn has_keyboard(&self, block_id: &str) -> bool {
+        self.edits.get(block_id).is_some_and(|edit| edit.focused)
     }
 
     pub(crate) fn edit_mut(&mut self, block_id: &str) -> &mut TextEdit {

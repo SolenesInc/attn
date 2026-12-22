@@ -484,14 +484,18 @@ fn desktop(tree: Value, revision: i64) -> Desktop {
     }
 }
 
+fn profile() -> Profile {
+    Profile {
+        id: "work".into(),
+        name: "Work".into(),
+        current_desktop_id: DESKTOP.into(),
+        ..Profile::default()
+    }
+}
+
 fn arrange(world: &mut World, tree: Value, revision: i64) {
     world.daemon.emit(ProfileArrangementChangedMessage {
-        profile: Profile {
-            id: "work".into(),
-            name: "Work".into(),
-            current_desktop_id: DESKTOP.into(),
-            ..Profile::default()
-        },
+        profile: profile(),
         desktops: vec![desktop(tree, revision)],
         ..ProfileArrangementChangedMessage::new()
     });

@@ -149,7 +149,9 @@ fn surface_view(
     let has_note_card = surface
         .open()
         .is_some_and(|o| matches!(o.draft, Draft::Note(_) | Draft::AttnDoc(_)));
-    let surface_el = row().key(key(id, "surface"));
+    let surface_el = row()
+        .key(key(id, "surface"))
+        .on_focus_within_change(|state: &mut State, _, _: &mut Tx| state.notebook.revision += 1);
     let surface_el = match id {
         SurfaceId::Tile(_) if !has_note_card => surface_el.fill(t.bg_panel),
         _ => surface_el,

@@ -1206,3 +1206,128 @@ fn seed_tile_a1_plan_and_annotations_are_horizontally_centered_in_normal_mode() 
     );
     assert!(world.runtime_is_at_rest());
 }
+
+const TABLE_DOC_JSON: &str = r#"{"v":1,"blocks":[
+  {"id":"b_01","t":"h2","c":["Migration Plan"]},
+  {"id":"b_02","t":"p","c":["Move the cache to Postgres."]},
+  {"id":"b_tab","t":"table","cols":[{"id":"c1","w":1},{"id":"c2","w":1}],"kids":[
+    {"id":"b_r1","t":"tr","kids":[{"id":"b_c1","t":"td","c":["Store"]},{"id":"b_c2","t":"td","c":["Owner"]}]},
+    {"id":"b_r2","t":"tr","kids":[{"id":"b_c3","t":"td","c":["Cache"]},{"id":"b_c4","t":"td","c":["Nobody"]}]}
+  ]}
+]}
+"#;
+
+fn typed_to_agent(world: &World) -> String {
+    world
+        .daemon
+        .sent_of("pty_input")
+        .iter()
+        .map(|r| r["data"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+fn block_look(world: &World, block: &str) -> Vec<(Option<rune::Color>, rune::Color)> {
+    let field = format!("seed-tile.t.plan.editor.block.{block}.input");
+    let elements = world.runtime().elements();
+    let at = elements
+        .iter()
+        .position(|e| e.key.as_deref() == Some(field.as_str()))
+        .unwrap_or_else(|| panic!("no {field}"));
+    std::iter::successors(Some(at), |&i| elements[i].parent)
+        .map(|i| &elements[i])
+        .take_while(|e| e.key.as_deref() != Some("seed-tile.t.plan.editor"))
+        .map(|e| (e.border_color, e.fill))
+        .collect()
+}
+
+fn holds_keyboard(world: &World) -> Option<String> {
+    world.screen().focused().and_then(|n| n.key)
+}
+
+#[test]
+fn a_seed_tile_gives_the_keyboard_back_to_the_agent_from_a_block_or_a_comment_and_keeps_the_text() {
+    let mut seed = a1_seed("s-a1");
+    seed.body_doc_json = Some(TABLE_DOC_JSON.into());
+    let shown = desktop(
+        attn_testkit::tree::row(vec![attn_testkit::tree::pane("a"), seed_tile("s-a1")]),
+        1,
+    );
+    let daemon = Daemon::scripted().state(InitialStateMessage {
+        profiles: Some(vec![profile()]),
+        desktops: Some(vec![shown.clone()]),
+        settings: Some(a1_settings()),
+        ..initial(vec![seed.clone()], vec![session("agent", "Agent a")])
+    });
+    daemon.on("seed_document_get", move |req| {
+        tile::document(req, seed.clone(), Vec::new(), &[])
+    });
+    daemon.on("doc_block_open", |req| {
+        snapshot_reply(req, "doc", "client", TABLE_DOC_JSON)
+    });
+    super::super::keys::activates_shown_tiles(&daemon, profile(), shown);
+    let mut world = World::start_sized(daemon, (1600.0, 900.0));
+    world.open_desktop();
+    world.settle();
+
+    let go_back = |world: &mut World, by_keys: bool| {
+        if by_keys {
+            super::super::keys::press(world, &attn_app::Action::TerminalFocusLeft);
+        } else {
+            world.gesture(|app| app.click(Target::role("group").name("Agent a")));
+        }
+    };
+    let agent = holds_keyboard(&world);
+    let blocks = ["b_c4", "b_02"];
+    let at_rest = blocks.map(|b| block_look(&world, b));
+    let mut expected = String::new();
+    for by_keys in [false, true] {
+        for (field, open) in [
+            ("block.b_c4.input", "block.b_c4.input"),
+            ("block.b_02.input", "block.b_02.input"),
+            ("annotate.input", "annotate"),
+        ] {
+            let field = format!("seed-tile.t.plan.editor.{field}");
+            let open = Target::key(format!("seed-tile.t.plan.editor.{open}"));
+            world.gesture(|app| app.click(open));
+            world.gesture(|app| app.type_text("kept"));
+            assert_eq!(holds_keyboard(&world).as_deref(), Some(field.as_str()));
+            let written = world.screen().get(Target::key(field.clone())).value;
+            assert!(
+                written.as_deref().is_some_and(|v| v.contains("kept")),
+                "{field} takes what is typed: {written:?}"
+            );
+
+            for (block, at_rest) in blocks.iter().zip(&at_rest) {
+                assert_eq!(
+                    block_look(&world, block) != *at_rest,
+                    field.contains(block),
+                    "{block} is highlighted only while it has the keyboard: {field}"
+                );
+            }
+
+            go_back(&mut world, by_keys);
+            assert_eq!(
+                blocks.map(|b| block_look(&world, b)),
+                at_rest,
+                "{field}, by keys {by_keys}"
+            );
+            world.gesture(|app| app.type_text("hi "));
+            expected.push_str("hi ");
+            assert_eq!(
+                typed_to_agent(&world),
+                expected,
+                "{field}, by keys {by_keys}"
+            );
+            assert_eq!(holds_keyboard(&world), agent, "{field}, by keys {by_keys}");
+            assert_eq!(
+                world.screen().get(Target::key(field.clone())).value,
+                written,
+                "{field} keeps its text"
+            );
+        }
+        world.gesture(|app| app.click(Target::key("seed-tile.t.plan.editor.annotate.cancel")));
+        go_back(&mut world, by_keys);
+    }
+    world.advance(std::time::Duration::from_secs(5));
+    assert!(world.runtime_is_at_rest());
+}

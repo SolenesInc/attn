@@ -1,9 +1,28 @@
-use rune::{Key, KeyEvent, Tx};
+use rune::{Key, KeyEvent, KeyPlatform, Mods, Tx};
 
 use super::{Along, Editor, Kind, Pos, Word};
 
 /// Visual lines stepped by PageUp/PageDown (~384 px at 24 px body line height, ~half a split tile).
 const PAGE_LINES: isize = 16;
+
+fn steps_by_word(m: Mods) -> bool {
+    if KeyPlatform::current() == KeyPlatform::Mac {
+        m.alt
+    } else {
+        m.ctrl
+    }
+}
+
+fn jumps_to_line_edge(m: Mods) -> bool {
+    KeyPlatform::current() == KeyPlatform::Mac && m.cmd
+}
+
+pub(crate) fn selects_by_word(ev: &KeyEvent) -> bool {
+    matches!(ev.key, Key::Left | Key::Right)
+        && ev.mods.shift
+        && steps_by_word(ev.mods)
+        && !jumps_to_line_edge(ev.mods)
+}
 
 pub(crate) fn on_key(
     editor: &mut Editor,
@@ -14,16 +33,8 @@ pub(crate) fn on_key(
 ) -> bool {
     let m = ev.mods;
     let shift = m.shift;
-    let word = if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
-        m.alt
-    } else {
-        m.ctrl
-    };
-    let line_jump = if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
-        m.cmd
-    } else {
-        false
-    };
+    let word = steps_by_word(m);
+    let line_jump = jumps_to_line_edge(m);
     if let Some(lines) = editor.collapsed_block_at(editor.doc.caret.line, has_comment) {
         let step_before = |ed: &mut Editor| {
             let to = match lines.start.checked_sub(1) {

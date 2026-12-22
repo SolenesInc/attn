@@ -197,7 +197,7 @@ fn render_block(
     on_edited: OnEdited,
     t: &Tokens,
 ) -> El {
-    let active = editor.active_block.as_deref() == Some(blk.id.as_str());
+    let active = editor.has_keyboard(&blk.id);
     let body = render_block_body(editor, blk, editor_key, lookup, access, on_edited, t);
     let mut wrapped = col().w_full().child(body);
 
@@ -876,7 +876,7 @@ fn render_table(
                 Some("right") => Align::End,
                 _ => Align::Start,
             };
-            let active = editor.active_block.as_deref() == Some(td.id.as_str());
+            let active = editor.has_keyboard(&td.id);
             let mut cell_body = col().w_full().child(block_text_field(
                 editor,
                 td,
@@ -1333,6 +1333,7 @@ fn block_text_field(
             state.notebook.closed_input = TextEdit::default();
             &mut state.notebook.closed_input
         })
+        .on_focus_change(|state: &mut State, _, _: &mut Tx| state.notebook.revision += 1)
         .on_input_change(move |state: &mut State, tx: &mut Tx| {
             let refocus =
                 write(state, &ek_change).and_then(|ed| ed.sync_block_from_input(&bid_change));

@@ -31,6 +31,14 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 - **Commenting far down a document.** Opening a comment on selected text no
   longer jumps the document to the top and hides the comment box. The document
   stays where you were reading while you write, save or cancel.
+- **Typing in a session beside an open document.** Click the session, or press
+  Cmd+Option+Left or Right (Ctrl+Shift+Left or Right on Linux), and your typing
+  goes to it, also after you edited a paragraph or a table cell, wrote in a
+  comment box or used find in the document. What you wrote there stays, and a
+  table cell or block is highlighted only while you type in it. In a review
+  document, close its search, comment or edit box first. On Linux,
+  Ctrl+Shift+Left or Right still selects words in a markdown file's text, so
+  click the session there.
 
 ## [2026-12-18]
 

@@ -3271,3 +3271,100 @@ fn solo_opens_without_live_doc_and_collab_drives_rail_threads_and_batch_send() {
     world.settle();
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn a_markdown_tile_gives_the_keyboard_back_to_the_agent_and_keeps_the_text() {
+    const PARAGRAPH: &str = "notebook.tile.m.editor.line.0";
+    const CELL: &str = "notebook.tile.m.editor.line.2";
+    const FIELD: &str = "notebook.tile.m.comment.field";
+    const FIND: &str = "notebook.tile.m.editor.find";
+    for (spot, holder) in [
+        (PARAGRAPH, "notebook.tile.m.editor"),
+        (CELL, "notebook.tile.m.editor.table.2.cell.0.0"),
+        (FIELD, FIELD),
+        (FIND, FIND),
+    ] {
+        for by_keys in [false, true] {
+            if by_keys && spot == PARAGRAPH && !mac() {
+                continue;
+            }
+            let case = format!("{holder}, by keys {by_keys}");
+            let plan = json!({
+                "type": "tile",
+                "tile_id": "m",
+                "tile_kind": "markdown",
+                "tile_params": json!({ "path": "/repo/grid.md" }).to_string(),
+                "tile_session_id": "s-a",
+            });
+            let tree = row(vec![pane("a"), plan]);
+            let mut world = start_with(&Disk::default(), Some(tree.clone()));
+            crate::wire::keys::activates_shown_tiles(
+                &world.daemon,
+                super::profile(),
+                super::desktop(tree, 1),
+            );
+            let _drafts = super::agent::serve_annotations_with(&world, Vec::new());
+            world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+                desktop_id: DESKTOP.into(),
+                tile_id: "m".into(),
+                tile_kind: "markdown".into(),
+                path: "/repo/grid.md".into(),
+                content: "Above table.\n\n| Service | Owner |\n| --- | --- |\n| api | ada |\n\nBelow table.\n".into(),
+                hash: Some("h-grid".into()),
+                ..attn_protocol::DesktopTileContentMessage::new()
+            });
+            world.settle();
+            let line = if spot == CELL { CELL } else { PARAGRAPH };
+            world.gesture(|d| d.click(Target::key(line)));
+            world.settle();
+            if spot == FIELD {
+                world.gesture(|d| {
+                    d.press("home");
+                    d.press("shift+end");
+                });
+                world.settle();
+                world.gesture(|d| {
+                    d.click(Target::key("notebook.tile.m.editor.comment-chip"));
+                });
+                world.settle();
+            }
+            if spot == FIND {
+                world.gesture(|d| d.press("mod+f"));
+                world.settle();
+            }
+            world.gesture(|d| d.type_text("kept"));
+            assert_eq!(
+                world.screen().focused().and_then(|n| n.key).as_deref(),
+                Some(holder),
+                "{case}"
+            );
+
+            if by_keys {
+                crate::wire::keys::press(&mut world, &Action::TerminalFocusLeft);
+            } else {
+                world.gesture(|d| d.click(Target::role("group").name("Agent a")));
+            }
+            world.gesture(|d| d.type_text("hi"));
+            let typed: String = world
+                .daemon
+                .sent_of("pty_input")
+                .iter()
+                .map(|r| r["data"].as_str().unwrap_or_default().to_owned())
+                .collect();
+            assert_eq!(typed, "hi", "{case}");
+            let kept = if spot == FIELD || spot == FIND {
+                spot
+            } else {
+                "notebook.tile.m.editor"
+            };
+            let text = world.screen().get(Target::key(kept)).value;
+            assert!(
+                text.as_deref()
+                    .is_some_and(|v| v.contains("kept") && !v.contains("hi")),
+                "{case}: {text:?}"
+            );
+            world.advance(Duration::from_secs(5));
+            assert!(world.runtime_is_at_rest(), "{case}");
+        }
+    }
+}
