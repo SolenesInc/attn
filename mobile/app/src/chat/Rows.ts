@@ -425,7 +425,7 @@ const lineLook = { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight
 const Call = (h: H, shown: Shown, call: ChatCallRow, open: boolean) => {
   const { palette } = shown
   if (call.approval?.state === 'waiting') return Held(h, shown, call)
-  const running = call.status === 'running'
+  const running = call.status === 'running' && !heldBack(call)
   const body = open ? bodyOf(palette, call) : []
   const opens =
     call.calls !== undefined ||
