@@ -241,7 +241,6 @@ type testHost struct {
 	terminals  *testTerminals
 	enabled    bool
 	binary     string
-	clock      *stepclock.Clock
 	mu         sync.Mutex
 	mcpServers []harness.MCPServer
 	logs       []string
@@ -271,7 +270,6 @@ func newTestHost(t *testing.T) (*testHost, adapter) {
 			removedCh: make(chan harness.TerminalID, 8),
 		},
 		enabled: true,
-		clock:   stepclock.New(),
 	}
 	a := New(func(string) harness.Host { return h }).(adapter)
 	return h, a
