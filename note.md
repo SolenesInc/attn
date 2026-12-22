@@ -1,0 +1,1 @@
+agy 1.5.27 now runs attn's own `attn_record`, `skill`, `ask` and `tell` calls without a permission card, as agy 1.5.25 already did. It names every MCP call `call_mcp_tool`, so attn reads the server and tool from the call's arguments. `attn_do` and other servers' tools still ask.
