@@ -725,7 +725,13 @@ func (c *Chat) interrupt(ctx context.Context, request string, target *protocol.C
 }
 
 func (c *Chat) place(ctx context.Context, card harness.Card) (string, error) {
-	id := "card/" + rand.Text()
+	id := chatlog.CardEntry + rand.Text()
+	if card.Key != "" {
+		id = chatlog.CardEntry + card.Key
+		if _, placed, err := c.log.Entry(ctx, id); err != nil || placed {
+			return id, err
+		}
+	}
 	_, err := c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Place{ID: id, Card: chatlog.Card{
 		Module: card.Module, Screen: card.Screen, Subject: card.Subject, Text: card.Text, At: c.Now(),
 	}}}})

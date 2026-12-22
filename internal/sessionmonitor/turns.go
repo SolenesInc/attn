@@ -238,7 +238,7 @@ func (m *Monitor) surfaceLocked(now time.Time) (time.Time, error) {
 	switch {
 	case m.policy.Routine:
 		return time.Time{}, errRoutineHasNoTurn
-	case m.turnOwedLocked():
+	case m.turnOwedLocked() && !m.policy.Bot:
 		return time.Time{}, fmt.Errorf("a turn is already owed: it opened at %s", m.turn.OpenedAt.Format(time.RFC3339Nano))
 	case m.snoozedLocked():
 		return time.Time{}, fmt.Errorf("the user snoozed the agent until %s", m.turn.SnoozedUntil.Format(time.RFC3339Nano))

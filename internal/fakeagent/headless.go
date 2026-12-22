@@ -54,6 +54,7 @@ type headlessAnswer struct {
 	Idle            bool              `json:"idle,omitempty"`
 	// LimitResets is when the usage limit that fails the turn resets, in Unix seconds.
 	LimitResets int64 `json:"limit_resets,omitempty"`
+	Dies        bool  `json:"dies,omitempty"`
 }
 
 type claudeCompaction struct {
@@ -176,6 +177,11 @@ func (task *HeadlessTask) Fail(message string) {
 // a rejected five-hour limit that resets at resets, then a failed result.
 func (task *HeadlessTask) FailAtUsageLimit(resets time.Time) {
 	task.answer <- headlessAnswer{Failure: "Usage limit reached", LimitResets: resets.Unix()}
+}
+
+// Die ends a stand-in claude chat's process in the middle of its turn, as a crash of the CLI does.
+func (task *HeadlessTask) Die() {
+	task.answer <- headlessAnswer{Dies: true}
 }
 
 // AwaitExited waits until the process running this task has exited.

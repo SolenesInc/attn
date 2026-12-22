@@ -348,7 +348,7 @@ func (d *Daemon) settleRoutineLocked(ctx context.Context, chat store.RoutineChat
 		return err
 	}
 	newest := map[string]endedRun{}
-	owing := false
+	settled, owing := h.settled[chat.Session], false
 	for _, entry := range ends.Entries {
 		ended, ok, err := d.endedRunAt(ctx, record, entry)
 		if err != nil {
@@ -365,21 +365,40 @@ func (d *Daemon) settleRoutineLocked(ctx context.Context, chat store.RoutineChat
 			}
 		}
 		if !owing {
-			if h.settled == nil {
-				h.settled = map[protocol.SessionID]int64{}
-			}
-			h.settled[chat.Session] = entry.Seq
+			settled = entry.Seq
 		}
 	}
-	return d.recordRoutineOutcomes(newest)
+	for _, ended := range newest {
+		if hasBot && ended.newlyFailed() {
+			pausepoint.At(pausepoint.RoutineRunFailing)
+			if err := d.announceFailedRun(ctx, b, ended.definition, ended.run, ended.line()); err != nil {
+				return err
+			}
+			pausepoint.At(pausepoint.RoutineRunAnnounced)
+		}
+	}
+	if err := d.recordRoutineOutcomes(newest); err != nil {
+		return err
+	}
+	if h.settled == nil {
+		h.settled = map[protocol.SessionID]int64{}
+	}
+	h.settled[chat.Session] = settled
+	return nil
 }
 
 type endedRun struct {
-	run     store.AutomationRun
-	end     chatlog.End
-	outcome chatlog.Outcome
-	answer  string
-	zone    *time.Location
+	run        store.AutomationRun
+	definition store.AutomationDefinition
+	end        chatlog.End
+	outcome    chatlog.Outcome
+	answer     string
+	zone       *time.Location
+}
+
+func (e endedRun) newlyFailed() bool {
+	unannounced := e.run.Outcome == "" || e.run.Outcome == string(chatlog.Interrupted)
+	return unannounced && couldNotFinish(string(e.outcome))
 }
 
 func (d *Daemon) endedRunAt(ctx context.Context, record *chatlog.Chat, entry chatlog.Entry) (endedRun, bool, error) {
@@ -400,7 +419,7 @@ func (d *Daemon) endedRunAt(ctx context.Context, record *chatlog.Chat, entry cha
 	if err != nil || definition == nil {
 		return endedRun{}, false, err
 	}
-	ended := endedRun{run: *run, end: end, outcome: end.Outcome, zone: routineLocation(routineSpec(*definition))}
+	ended := endedRun{run: *run, definition: *definition, end: end, outcome: end.Outcome, zone: routineLocation(routineSpec(*definition))}
 	if end.Outcome == chatlog.Answered {
 		if ended.answer, err = answerBefore(ctx, record, entry.Seq); ended.answer == "" {
 			ended.outcome = chatlog.NoReply

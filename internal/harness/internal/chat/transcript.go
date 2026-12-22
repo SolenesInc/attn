@@ -315,31 +315,15 @@ func (h *Harness) LastReply(ctx context.Context, ref harness.ConversationRef, ma
 	if err != nil {
 		return "", nil
 	}
-	speech, err := log.Speech(ctx)
-	if err != nil {
+	last, ok, err := log.LastSaid(ctx, "")
+	if err != nil || !ok {
 		return "", err
 	}
-	silent := speech.HoldsWords()
-	for before := int64(0); ; {
-		read, err := log.Page(ctx, before, PageSize)
-		if err != nil || len(read.Entries) == 0 {
-			return "", err
-		}
-		for i := len(read.Entries) - 1; i >= 0; i-- {
-			if d, ok := read.Entries[i].Data.(chatlog.End); ok {
-				silent = d.Outcome == chatlog.NoReply
-			}
-			if d, ok := read.Entries[i].Data.(chatlog.Assistant); ok && !silent {
-				if reply := statemarker.Strip(d.Text); strings.TrimSpace(reply) != "" {
-					if runes := []rune(reply); len(runes) > max {
-						reply = string(runes[len(runes)-max:])
-					}
-					return reply, nil
-				}
-			}
-		}
-		before = read.Entries[0].Seq
+	reply := statemarker.Strip(last.Data.(chatlog.Assistant).Text)
+	if runes := []rune(reply); len(runes) > max {
+		reply = string(runes[len(runes)-max:])
 	}
+	return reply, nil
 }
 
 func (h *Harness) Window(ctx context.Context, ref harness.ConversationRef) (harness.AssistantWindow, bool) {

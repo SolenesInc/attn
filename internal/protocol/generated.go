@@ -3668,6 +3668,9 @@ type ChatPlaceMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
+	// Key corresponds to the JSON schema field "key".
+	Key *string `json:"key,omitempty,omitzero"`
+
 	// Module corresponds to the JSON schema field "module".
 	Module string `json:"module"`
 

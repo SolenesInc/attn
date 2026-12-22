@@ -52,7 +52,7 @@ func (d *Daemon) placeChatCard(ctx context.Context, msg protocol.ChatPlaceMessag
 			return protocol.ChatPlaceResult{}, err
 		}
 	}
-	id, err := chat.Place(ctx, msg.SessionID, harness.Card{Module: msg.Module, Screen: msg.Screen, Subject: subject, Text: msg.Text})
+	id, err := chat.Place(ctx, msg.SessionID, harness.Card{Key: protocol.Deref(msg.Key), Module: msg.Module, Screen: msg.Screen, Subject: subject, Text: msg.Text})
 	return protocol.ChatPlaceResult{ID: id}, err
 }
 

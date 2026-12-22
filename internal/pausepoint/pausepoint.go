@@ -200,6 +200,8 @@ const (
 	RoutinePromptPlaced            = "routine-prompt-placed"
 	RoutineResultHanding           = "routine-result-handing"
 	RoutineResultPlaced            = "routine-result-placed"
+	RoutineRunFailing              = "routine-run-failing"
+	RoutineRunAnnounced            = "routine-run-announced"
 	AutomationReviewBatchSettled   = "automation-review-batch-settled"
 	AutomationAgentStarted         = "automation-agent-started"
 	AutomationRunFinalizing        = "automation-run-finalizing"

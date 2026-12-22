@@ -1,9 +1,17 @@
 package chatlog
 
 import (
+	"context"
 	"slices"
 	"strings"
+
+	"github.com/victorarias/attn/internal/statemarker"
 )
+
+const lastSaidPage = 64
+
+// CardEntry starts the id of a card's entry. The card's key follows, when it has one.
+const CardEntry = "card/"
 
 // NoReplyText is what an agent writes, and nothing else, when attn's input needs nothing from the person.
 const NoReplyText = "NO_REPLY"
@@ -52,6 +60,37 @@ func (s Speech) HoldsWords() bool { return s.ByAttn() && !s.shows }
 func (s Speech) Waits() bool { return s.HoldsWords() && !s.continued }
 
 func (s Speech) silent() bool { return s.HoldsWords() && !s.words }
+
+// LastSaid is the newest entry with words for the person: a reply, or a card whose key starts with cards. A run that
+// showed nothing has no reply.
+func (c *Chat) LastSaid(ctx context.Context, cards string) (Entry, bool, error) {
+	speech, err := c.Speech(ctx)
+	if err != nil {
+		return Entry{}, false, err
+	}
+	silent := speech.HoldsWords()
+	for before := int64(0); ; {
+		read, err := c.Page(ctx, before, lastSaidPage)
+		if err != nil || len(read.Entries) == 0 {
+			return Entry{}, false, err
+		}
+		for _, entry := range slices.Backward(read.Entries) {
+			switch d := entry.Data.(type) {
+			case End:
+				silent = d.Outcome == NoReply
+			case Card:
+				if cards != "" && strings.HasPrefix(entry.ID, CardEntry+cards) {
+					return entry, true, nil
+				}
+			case Assistant:
+				if !silent && strings.TrimSpace(statemarker.Strip(d.Text)) != "" {
+					return entry, true, nil
+				}
+			}
+		}
+		before = read.Entries[0].Seq
+	}
+}
 
 // Shown is a run's entries that a person sees while the run shows nothing: cards, notices, and calls that wait for an
 // answer with the calls that started their subagents.

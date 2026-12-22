@@ -14066,6 +14066,7 @@ model ChatApproveMessage {
 model ChatPlaceMessage {
   cmd: "chat_place";
   session_id: SessionID;
+  key?: string;       // A chat holds one card with a key: placing a second changes nothing
   module: string;
   screen: string;
   subject?: unknown;

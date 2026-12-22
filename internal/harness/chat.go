@@ -43,6 +43,7 @@ type ChatPart interface {
 }
 
 type Card struct {
+	Key     string
 	Module  string
 	Screen  string
 	Subject json.RawMessage

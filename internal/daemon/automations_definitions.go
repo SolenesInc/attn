@@ -116,7 +116,7 @@ func (d *Daemon) automationApplyWithGuards(ctx context.Context, raw, profileID, 
 		}
 		profileID = profile.ID
 	}
-	return d.automationApplyLocked(ctx, spec, canonical, profileID, guard, launch, false)
+	return d.saveAutomation(ctx, spec, canonical, profileID, guard, launch, false)
 }
 
 func (d *Daemon) automationRevert(ctx context.Context, scope string, definitionID int) (*store.AutomationDefinition, error) {
@@ -150,25 +150,38 @@ func (d *Daemon) automationRevert(ctx context.Context, scope string, definitionI
 	if err != nil {
 		return nil, &automationRefusal{Code: automationErrCodeValidation, Err: err}
 	}
-	return d.automationApplyLocked(ctx, spec, canonical, definition.ProfileID, unmoved, nil, definition.DeletedAt != nil)
+	return d.saveAutomation(ctx, spec, canonical, definition.ProfileID, unmoved, nil, definition.DeletedAt != nil)
 }
 
-func (d *Daemon) automationApplyLocked(ctx context.Context, spec automation.DefinitionSpec, canonical []byte, profileID string, guard func(*store.AutomationDefinition) error, launch *launchDesktopWrite, restore bool) (*store.AutomationDefinition, error) {
+func (d *Daemon) saveAutomation(ctx context.Context, spec automation.DefinitionSpec, canonical []byte, profileID string, guard func(*store.AutomationDefinition) error, launch *launchDesktopWrite, restore bool) (*store.AutomationDefinition, error) {
+	existing, saved, err := d.applyAutomation(ctx, spec, canonical, profileID, guard, launch, restore)
+	if err == nil {
+		d.placeRoutineChange(existing, *saved)
+	}
+	return saved, err
+}
+
+func (d *Daemon) applyAutomation(ctx context.Context, spec automation.DefinitionSpec, canonical []byte, profileID string, guard func(*store.AutomationDefinition) error, launch *launchDesktopWrite, restore bool) (existing, saved *store.AutomationDefinition, err error) {
 	d.home.automationMu.Lock()
 	defer d.home.automationMu.Unlock()
 	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("deadline exceeded waiting for an in-flight automation delivery: %w", err)
+		return nil, nil, fmt.Errorf("deadline exceeded waiting for an in-flight automation delivery: %w", err)
 	}
-	ps := d.profileStore(profileID)
-	existing, err := ps.GetAutomationDefinitionIncludingDeleted(spec.ID)
+	existing, err = d.profileStore(profileID).GetAutomationDefinitionIncludingDeleted(spec.ID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if guard != nil {
 		if err := guard(existing); err != nil {
-			return nil, err
+			return existing, nil, err
 		}
 	}
+	saved, err = d.applyAutomationLocked(spec, canonical, profileID, existing, launch, restore)
+	return existing, saved, err
+}
+
+func (d *Daemon) applyAutomationLocked(spec automation.DefinitionSpec, canonical []byte, profileID string, existing *store.AutomationDefinition, launch *launchDesktopWrite, restore bool) (*store.AutomationDefinition, error) {
+	var err error
 	now := d.clock.Now()
 	if err := spec.Trigger.Schedule.RefusePassedOneTime(now); err != nil {
 		return nil, &automationRefusal{Code: automationErrCodeValidation, Err: err}
@@ -325,24 +338,37 @@ func (d *Daemon) automationDelete(ctx context.Context, scope string, definitionI
 }
 
 func (d *Daemon) automationRemove(ctx context.Context, scope string, definitionID int, guard func(*store.AutomationDefinition) error) error {
-	d.home.automationMu.Lock()
-	defer d.home.automationMu.Unlock()
-	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("deadline exceeded waiting for an in-flight automation delivery: %w", err)
-	}
-	definition, err := d.profileStore(scope).GetAutomationDefinition(definitionID)
+	existing, err := d.removeAutomation(ctx, scope, definitionID, guard)
 	if err != nil {
 		return err
 	}
+	removed, err := d.profileStore(scope).GetAutomationDefinitionIncludingDeleted(definitionID)
+	if err != nil || removed == nil {
+		return err
+	}
+	d.placeRoutineChange(existing, *removed)
+	return nil
+}
+
+func (d *Daemon) removeAutomation(ctx context.Context, scope string, definitionID int, guard func(*store.AutomationDefinition) error) (*store.AutomationDefinition, error) {
+	d.home.automationMu.Lock()
+	defer d.home.automationMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("deadline exceeded waiting for an in-flight automation delivery: %w", err)
+	}
+	definition, err := d.profileStore(scope).GetAutomationDefinition(definitionID)
+	if err != nil {
+		return nil, err
+	}
 	if definition == nil {
-		return fmt.Errorf("automation %d not found", definitionID)
+		return nil, fmt.Errorf("automation %d not found", definitionID)
 	}
 	if guard != nil {
 		if err := guard(definition); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return d.removeAutomationLocked(definitionID, d.clock.Now())
+	return definition, d.removeAutomationLocked(definitionID, d.clock.Now())
 }
 
 func (d *Daemon) removeAutomationLocked(definitionID int, now time.Time) error {

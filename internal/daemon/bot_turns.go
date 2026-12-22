@@ -1,10 +1,15 @@
 package daemon
 
 import (
+	"context"
+	"time"
+
 	"github.com/victorarias/attn/internal/bot"
 	"github.com/victorarias/attn/internal/bus"
+	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
+	"github.com/victorarias/attn/internal/statemarker"
 )
 
 func (d *Daemon) subscribeBotTurns() {
@@ -37,7 +42,7 @@ func (d *Daemon) botRunEnded(session protocol.SessionID, ev bus.Event) {
 	if !ok {
 		return
 	}
-	line := bot.FirstLine(d.lastAssistantMessage(d.life.Context(), session))
+	line := d.botLastSaid(d.life.Context(), session).line
 	if line == "" && view.State.V.State == protocol.SessionStateIdle {
 		if live, hasLive := d.sessionRuntimeView(session); hasLive && (!turnOwed(live) || !live.Turn.V.OpenedAt.Equal(view.Turn.V.OpenedAt) || live.State.V.State != protocol.SessionStateIdle) {
 			return
@@ -47,16 +52,45 @@ func (d *Daemon) botRunEnded(session protocol.SessionID, ev bus.Event) {
 		}
 		return
 	}
-	if line != b.LastLine {
-		written, err := d.store.SetBotLastLine(session, line, busFact(FactBotChanged, b.ID))
-		if err != nil {
-			d.logf("bots: keep the last line of %s: %v", b.Name, err)
-		}
-		if written {
-			d.announceCommitted()
-		}
-	}
+	d.keepBotLastLine(b, line)
 	d.settleSeenBotChats()
+}
+
+func (d *Daemon) keepBotLastLine(b bot.Bot, line string) {
+	if line == b.LastLine {
+		return
+	}
+	written, err := d.store.SetBotLastLine(protocol.SessionID(b.SessionID), line, busFact(FactBotChanged, b.ID))
+	if err != nil {
+		d.logf("bots: keep the last line of %s: %v", b.Name, err)
+	}
+	if written {
+		d.announceCommitted()
+	}
+}
+
+type botSaid struct {
+	line string
+	card string
+	at   time.Time
+}
+
+func (d *Daemon) botLastSaid(ctx context.Context, session protocol.SessionID) botSaid {
+	log, err := d.chatLog()
+	if err != nil {
+		return botSaid{}
+	}
+	last, _, err := log.Chat(string(session)).LastSaid(ctx, routineRunCards)
+	if err != nil {
+		d.logf("bots: read what the chat %s said last: %v", session, err)
+	}
+	switch said := last.Data.(type) {
+	case chatlog.Card:
+		return botSaid{line: said.Text, card: last.ID, at: time.UnixMilli(said.At)}
+	case chatlog.Assistant:
+		return botSaid{line: bot.FirstLine(statemarker.Strip(said.Text)), at: time.UnixMilli(said.At)}
+	}
+	return botSaid{}
 }
 
 func turnOwed(view sessionmonitor.View) bool {

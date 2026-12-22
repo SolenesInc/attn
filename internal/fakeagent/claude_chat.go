@@ -291,6 +291,9 @@ func (c *chatClaude) turn(messages ...queuedUser) {
 			return
 		}
 		defer c.next()
+		if answer.Dies {
+			os.Exit(1)
+		}
 		if answer.LimitResets != 0 {
 			c.write(map[string]any{"type": "rate_limit_event", "session_id": c.session, "rate_limit_info": map[string]any{"status": "rejected", "resetsAt": answer.LimitResets, "rateLimitType": "five_hour", "utilization": 1, "isUsingOverage": false}})
 		}

@@ -51,7 +51,7 @@ func (d *Daemon) handleAutomationDeliveryError(run *store.AutomationRun, deliver
 		current, err := d.store.GetAutomationRun(run.ID)
 		return current, errors.Join(deliveryErr, recordErr, err)
 	}
-	var persistErr error
+	persistErr := d.routineRunFailedToStart(d.life.Context(), run, deliveryErr.Error())
 	if err := d.recordAutomationRunSeedOutcome(run, automationFailureComment(run, deliveryErr.Error())); err != nil {
 		persistErr = errors.Join(persistErr, err)
 	}

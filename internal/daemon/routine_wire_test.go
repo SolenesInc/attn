@@ -708,6 +708,12 @@ func TestARoutineRunWhoseAgentCannotStartReadsWhy(t *testing.T) {
 	_ = r.cli.RunCommand("routine run", "", command.RoutineRunArgs{Bot: "Ledger", Routine: "Rent check"}, &protocol.RoutineRun{})
 	if failed := r.awaitRun(rent.ID, "failed", func(run protocol.RoutineRun) bool { return run.State == "failed" }); protocol.Deref(failed.Outcome) != "failed" || !strings.Contains(protocol.Deref(failed.Line), "Not a directory") {
 		t.Errorf("the run whose agent could not start reads %+v, want failed with the reason", failed)
+	} else {
+		line := "Rent check · " + r.dueClock(failed) + " · " + protocol.Deref(failed.Line)
+		r.awaitOwed("after the agent could not start", line)
+		if card := r.requireRunCards("after the agent could not start", line)[0]; card.Session != nil {
+			t.Errorf("the card opens the session %s, and no routine chat started", *card.Session)
+		}
 	}
 	r.requireNotes()
 }

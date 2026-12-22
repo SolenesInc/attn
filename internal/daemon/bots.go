@@ -26,6 +26,7 @@ const (
 	botNotNewest    = "not_newest"
 	botsModule      = "bots"
 	botChangeScreen = "change"
+	botRunScreen    = "run"
 )
 
 type botChange struct {
@@ -272,15 +273,21 @@ func (d *Daemon) revertBot(profile, ref, what string, only int) (bot.Bot, error)
 	return reverted, nil
 }
 
-func (d *Daemon) placeBotChange(b bot.Bot, version bot.Version) {
+func (d *Daemon) placeBotCard(b bot.Bot, screen, key string, subject map[string]any, text string) error {
 	_, err := Call[protocol.ChatPlaceResult](d.life.Context(), d.router(), protocol.ChatPlaceMessage{
 		Cmd:       protocol.CmdChatPlace,
 		SessionID: protocol.SessionID(b.SessionID),
+		Key:       optional(key),
 		Module:    botsModule,
-		Screen:    botChangeScreen,
-		Subject:   map[string]any{"bot": b.ID, "what": version.What, "version": version.Version},
-		Text:      version.Title,
+		Screen:    screen,
+		Subject:   subject,
+		Text:      text,
 	})
+	return err
+}
+
+func (d *Daemon) placeBotChange(b bot.Bot, version bot.Version) {
+	err := d.placeBotCard(b, botChangeScreen, "", map[string]any{"bot": b.ID, "what": version.What, "version": version.Version}, version.Title)
 	if err != nil {
 		d.logf("bots: place the card of version %d of the %s of %s: %v", version.Version, version.What, b.ID, err)
 	}

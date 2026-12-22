@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "a8195cb15dac";
+pub const PROTOCOL_VERSION: &str = "fafc819415b2";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -4025,6 +4025,8 @@ pub struct ChatPicture {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatPlaceMessage {
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     pub module: String,
     pub screen: String,
     pub session_id: SessionID,
@@ -4037,6 +4039,7 @@ impl Default for ChatPlaceMessage {
     fn default() -> Self {
         Self {
             cmd: "chat_place".to_string(),
+            key: Default::default(),
             module: Default::default(),
             screen: Default::default(),
             session_id: Default::default(),

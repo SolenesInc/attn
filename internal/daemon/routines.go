@@ -339,7 +339,7 @@ func (d *Daemon) saveRoutine(ctx context.Context, profile string, spec automatio
 		}
 		return nil
 	}
-	saved, err := d.automationApplyLocked(ctx, checked, canonical, profile, unmoved, nil, false)
+	saved, err := d.saveAutomation(ctx, checked, canonical, profile, unmoved, nil, false)
 	if err != nil {
 		return store.AutomationDefinition{}, routineRefusal(err)
 	}
@@ -691,7 +691,7 @@ func (d *Daemon) removeRoutinesOf(b bot.Bot) error {
 		return err
 	}
 	for _, routine := range routines {
-		if err := d.automationDelete(d.life.Context(), b.ProfileID, routine.ID); err != nil {
+		if _, err := d.removeAutomation(d.life.Context(), b.ProfileID, routine.ID, nil); err != nil {
 			return err
 		}
 	}
