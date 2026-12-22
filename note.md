@@ -1,0 +1,3 @@
+attn chats can run on **attnx**, attn's own coding agent: a Rust program from [SolenesInc/attnx](https://github.com/SolenesInc/attnx) that keeps every step of a session on disk. A chat on it streams, takes a steer in the middle of a run, asks before a command on Accept edits, and goes on after a crash or a restart without doing a step twice, at home and on an outpost.
+
+It is behind the experimental setting `attnx_chat_enabled`, which is off by default, and runs on your own OpenAI API key in `attnx.openai_key`. attn does not install attnx yet, so it also needs a build on the PATH or in `attnx_chat_executable`.
