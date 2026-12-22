@@ -1,0 +1,1 @@
+Test harness only: daemons that the tests start now run with the test run's GOGC. Over 1,739 Wire tests, five alternating pairs on landing-runner, the median CPU time falls from 484 to 452 s and wall time from 251 to 247 s. Memory was not compared; ten test processes on oma had at most 1.7 GB of daemons resident.
