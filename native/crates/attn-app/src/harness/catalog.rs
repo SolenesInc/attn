@@ -34,6 +34,14 @@ pub(crate) fn adapter<'a>(harness: &'a Harness, kind: &str) -> Option<&'a Harnes
     }
 }
 
+pub(crate) fn kind_named(kind: Option<&str>) -> &'static str {
+    if kind == Some(CHAT_KIND) {
+        CHAT_KIND
+    } else {
+        TERMINAL_KIND
+    }
+}
+
 pub(crate) fn new_session_kind(harness: &Harness) -> &'static str {
     if harness.terminal.is_some() {
         TERMINAL_KIND

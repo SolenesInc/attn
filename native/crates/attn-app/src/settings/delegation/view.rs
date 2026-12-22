@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use attn_protocol::{DelegationChoice, DelegationPreferences, DelegationRole};
+use attn_protocol::{DelegationChoice, DelegationPreferences, DelegationRole, DelegationSelection};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
     Actions, Block, Column, Empty, Field, Inline, Notice, Prose, Section, SettingRow, Status,
@@ -13,13 +13,12 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Select, TextArea, TextInput};
 use super::table::{self, NEW, Slot};
 use super::{Delegation, commit, commit_undoable, page_state, page_state_mut, persist};
 use crate::State;
-use crate::settings::harnesses;
-use crate::settings::route::{self, Route, RouteHarness, Rules, Target};
+use crate::settings::route::{self, Route, Rules, Target};
 use crate::settings::sections::Section as Page;
 
-/// The "Runs on" column: as wide as the widest route chip. "Claude Code · Opus 4.5 · xhigh"
-/// measures 273.5 drawn, and "Codex · gpt-5.1-codex-max · xhigh" 247.5.
-const RUNS_ON: f32 = 280.0;
+/// The "Runs on" column: "Claude Code › sonnet · medium · Terminal" measures 318 drawn. At 325 and
+/// wider, an open role's "Instructions" label runs into the note beside it.
+const RUNS_ON: f32 = 324.0;
 const NOT_SAID: &str = "No condition yet. The agent cannot pick this.";
 const DESCRIPTION_HINT: &str =
     "Prose, as long as it needs to be. The first line is what the table shows.";
@@ -166,28 +165,24 @@ pub(in crate::settings) fn pill(state: &State, t: &Tokens) -> Option<El> {
     )))
 }
 
-fn harness_rules(state: &State, kind: Option<&str>) -> Rules {
-    let chat = crate::harness::catalog::CHAT_KIND;
-    Rules {
-        harnesses: harnesses::listed(state)
-            .iter()
-            .map(|h| match kind {
-                Some(kind) if kind == chat => RouteHarness::through(h, chat),
-                _ => RouteHarness::from(h).launching(state),
-            })
-            .collect(),
-        allow_none: true,
-        machine: true,
-        ..Rules::default()
-    }
+pub(super) fn route_through(state: &State, selection: &DelegationSelection) -> (Route, Rules) {
+    Rules::saving_kind(
+        state,
+        table::route(selection),
+        selection.kind.as_deref(),
+        Rules {
+            allow_none: true,
+            machine: true,
+            ..Rules::default()
+        },
+    )
 }
 
 fn read_route(state: &State, id: &str) -> Option<(Route, Rules)> {
     let preferences = page_state(state).preferences.as_ref()?;
-    let selection = Slot::parse(id)?.selection(preferences)?;
-    Some((
-        table::route(selection),
-        harness_rules(state, selection.kind.as_deref()),
+    Some(route_through(
+        state,
+        Slot::parse(id)?.selection(preferences)?,
     ))
 }
 
@@ -195,9 +190,7 @@ fn write_route(state: &mut State, id: &str, route: Route, tx: &mut Tx) {
     let Some(preferences) = page_state(state).preferences.as_ref() else {
         return;
     };
-    if let Some(next) =
-        Slot::parse(id).and_then(|slot| slot.with(preferences, route, &state.facts.harnesses))
-    {
+    if let Some(next) = Slot::parse(id).and_then(|slot| slot.with(preferences, route)) {
         commit(state, next, tx);
     }
 }

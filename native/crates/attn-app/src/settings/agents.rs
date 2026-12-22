@@ -193,7 +193,7 @@ fn write_route(state: &mut State, id: &str, route: Route, tx: &mut Tx) {
     }
 }
 
-pub(super) fn wanted(state: &State) -> Vec<(String, bool)> {
+pub(super) fn wanted(state: &State) -> Vec<route::Wanted> {
     override_agents(state)
         .iter()
         .filter_map(|agent| route::wanted(state, &target(agent)))

@@ -568,9 +568,9 @@ fn launch_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
     let follows = launch::harness(&shown);
     let unavailable = state.facts.harnesses_loaded
         && !follows.is_empty()
-        && !crate::settings::harnesses::listed(state)
-            .iter()
-            .any(|h| h.id == follows && crate::harness::catalog::available(h));
+        && !launch::route(state, &member.id).is_some_and(|(_, rules)| {
+            (rules.harnesses.iter()).any(|h| h.id == follows && h.available)
+        });
     let warning = unavailable.then(|| "This harness is unavailable on this daemon.".to_owned());
     let id = member.id.clone();
     let ack = &shown.acknowledged;

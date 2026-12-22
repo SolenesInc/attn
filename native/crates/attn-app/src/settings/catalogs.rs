@@ -295,11 +295,11 @@ fn machine_catalog(answer: Answer) -> Result<Catalog, String> {
     })
 }
 
-pub(crate) fn asked(state: &State, machine: bool, harness: &str) -> bool {
+pub(crate) fn asked(state: &State, machine: bool, harness: &str, kind: &'static str) -> bool {
     state.window.settings.catalogs.entries.contains_key(&(
         String::new(),
         harness.to_owned(),
-        kind_of(state, harness),
+        kind,
         machine,
     ))
 }

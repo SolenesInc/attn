@@ -305,16 +305,20 @@ fn draft_mut<'a>(state: &'a mut State, field: &table::Field) -> &'a mut TextEdit
     &mut draft.edit
 }
 
-pub(super) fn wanted(state: &State) -> Vec<(String, bool)> {
+pub(super) fn wanted(state: &State) -> Vec<super::route::Wanted> {
     let Some(preferences) = &page_state(state).preferences else {
         return Vec::new();
     };
-    let mut wanted: Vec<(String, bool)> = Vec::new();
-    for harness in table::harnesses_routed(preferences) {
-        if super::catalogs::asked(state, true, &harness)
-            && !wanted.iter().any(|(h, _)| *h == harness)
+    let mut wanted: Vec<super::route::Wanted> = Vec::new();
+    for selection in table::selections(preferences) {
+        let Some(kind) = view::route_through(state, selection).0.kind else {
+            continue;
+        };
+        let routed = (selection.harness.clone(), true, kind);
+        if super::catalogs::asked(state, true, &selection.harness, kind)
+            && !wanted.contains(&routed)
         {
-            wanted.push((harness, true));
+            wanted.push(routed);
         }
     }
     wanted

@@ -253,7 +253,7 @@ fn target(id: &str) -> Target {
     }
 }
 
-pub(super) fn wanted(state: &State) -> Vec<(String, bool)> {
+pub(super) fn wanted(state: &State) -> Vec<route::Wanted> {
     route::wanted(state, &target(ACTIVITY_ROUTE))
         .into_iter()
         .collect()

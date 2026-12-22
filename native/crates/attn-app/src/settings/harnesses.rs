@@ -162,6 +162,33 @@ pub(crate) fn listed(state: &State) -> Vec<Harness> {
         .collect()
 }
 
+fn takes_a_brief(harness: &Harness, kind: &str) -> bool {
+    catalog::adapter(harness, kind).is_some_and(|a| a.offered && a.options.initial_prompt)
+}
+
+pub(crate) fn chats_offered(state: &State) -> bool {
+    (state.facts.harnesses.iter()).any(|h| takes_a_brief(h, catalog::CHAT_KIND))
+}
+
+pub(crate) fn through(
+    state: &State,
+    kind: &'static str,
+    stored: Option<&str>,
+) -> Vec<RouteHarness> {
+    let other = if kind == catalog::CHAT_KIND {
+        catalog::TERMINAL_KIND
+    } else {
+        catalog::CHAT_KIND
+    };
+    (state.facts.harnesses.iter())
+        .filter_map(|h| {
+            let runs = [kind, other].into_iter().find(|k| takes_a_brief(h, k))?;
+            let keeps = stored == Some(h.id.as_str()) && catalog::adapter(h, kind).is_some();
+            Some(RouteHarness::through(h, if keeps { kind } else { runs }).launching(state))
+        })
+        .collect()
+}
+
 fn answers_one_shot(harness: &Harness) -> bool {
     catalog::available(harness) && catalog::new_session_options(harness).is_some_and(|o| o.one_shot)
 }

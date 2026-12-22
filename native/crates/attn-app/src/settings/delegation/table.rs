@@ -288,14 +288,12 @@ pub(super) fn added_alternative(
     Some((with_role(preferences, role, |r| r.choices.push(choice)), id))
 }
 
-pub(super) fn harnesses_routed(preferences: &DelegationPreferences) -> Vec<String> {
-    preferences
-        .roles
-        .iter()
-        .flat_map(|r| r.choices.iter().map(|c| c.selection.harness.clone()))
-        .chain([preferences.fallback.selection.harness.clone()])
-        .filter(|h| !h.is_empty())
-        .collect()
+pub(super) fn selections(
+    preferences: &DelegationPreferences,
+) -> impl Iterator<Item = &DelegationSelection> {
+    (preferences.roles.iter())
+        .flat_map(|r| r.choices.iter().map(|c| &c.selection))
+        .chain([&preferences.fallback.selection])
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -341,17 +339,11 @@ impl Slot {
         &self,
         preferences: &DelegationPreferences,
         route: Route,
-        harnesses: &[attn_protocol::Harness],
     ) -> Option<DelegationPreferences> {
-        let kept = self.selection(preferences)?;
-        let kind = if kept.harness == route.harness {
-            kept.kind.clone()
-        } else {
-            crate::harness::catalog::launch_kind(harnesses, &route.harness)
-        };
+        self.selection(preferences)?;
         let selection = DelegationSelection {
             harness: route.harness,
-            kind,
+            kind: route.kind.map(str::to_owned),
             model: route.model,
             effort: route.effort,
         };
@@ -369,11 +361,7 @@ impl Slot {
 }
 
 pub(super) fn route(selection: &DelegationSelection) -> Route {
-    Route {
-        harness: selection.harness.clone(),
-        model: selection.model.clone(),
-        effort: selection.effort.clone(),
-    }
+    Route::new(&selection.harness, &selection.model, &selection.effort)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

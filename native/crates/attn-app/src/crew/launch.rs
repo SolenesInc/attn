@@ -4,11 +4,13 @@ use rune::Tx;
 use super::autosave::{self, Edits, Phase, Sent, Spec};
 use super::member_ref;
 use crate::State;
-use crate::settings::{Route, RouteHarness, Rules};
+use crate::harness::catalog::{TERMINAL_KIND, kind_named};
+use crate::settings::{Route, Rules};
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Pending {
     pub(crate) agent: Option<String>,
+    pub(crate) kind: Option<&'static str>,
     pub(crate) model: Option<String>,
     pub(crate) effort: Option<String>,
     pub(crate) launch_desktop: Option<LaunchDesktopSetting>,
@@ -17,6 +19,7 @@ pub(crate) struct Pending {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Selection {
     pub(crate) agent: String,
+    pub(crate) kind: &'static str,
     pub(crate) model: String,
     pub(crate) effort: String,
     pub(crate) launch_desktop: Option<LaunchDesktopSetting>,
@@ -26,6 +29,7 @@ impl Selection {
     fn of(member: &CrewMember) -> Selection {
         Selection {
             agent: member.agent.clone().unwrap_or_default(),
+            kind: kind_named(member.kind.as_deref()),
             model: member.model.clone().unwrap_or_default(),
             effort: member.effort.clone().unwrap_or_default(),
             launch_desktop: member.launch_desktop.clone(),
@@ -34,6 +38,7 @@ impl Selection {
 
     fn same(&self, other: &Selection) -> bool {
         self.agent == other.agent
+            && self.kind == other.kind
             && self.model == other.model
             && self.effort == other.effort
             && json(&self.launch_desktop) == json(&other.launch_desktop)
@@ -62,6 +67,9 @@ pub(crate) fn merge(pending: &Pending, member: &CrewMember) -> Selection {
     let mut selection = Selection::of(member);
     if let Some(agent) = &pending.agent {
         selection.agent = agent.clone();
+    }
+    if let Some(kind) = pending.kind {
+        selection.kind = kind;
     }
     if let Some(model) = &pending.model {
         selection.model = model.clone();
@@ -162,6 +170,9 @@ pub(crate) fn update(state: &mut State, member: &str, change: Pending, tx: &mut 
     if change.agent.is_some() {
         draft.agent = change.agent;
     }
+    if change.kind.is_some() {
+        draft.kind = change.kind;
+    }
     if change.model.is_some() {
         draft.model = change.model;
     }
@@ -180,12 +191,7 @@ pub(crate) fn pump(state: &mut State, member: &str, tx: &mut Tx) {
         return;
     };
     let selection = merge(&write.draft, &write.acknowledged);
-    let kind = write
-        .draft
-        .agent
-        .as_deref()
-        .filter(|agent| write.acknowledged.agent.as_deref() != Some(*agent))
-        .and_then(|agent| crate::harness::catalog::launch_kind(&state.facts.harnesses, agent));
+    let kind = write.draft.kind.map(str::to_owned);
     let generation = write.generation;
     let member = member.to_owned();
     let profile_id =
@@ -243,8 +249,12 @@ fn inherited(state: &State, shown: &Shown) -> Option<Route> {
         return None;
     }
     let member = &shown.acknowledged;
+    let terminal = shown.draft.kind == TERMINAL_KIND;
     let part = |pinned: &Option<String>, setting: &str, resolved: &Option<String>| {
         if pinned.as_deref().is_some_and(|p| !p.is_empty()) {
+            if !terminal {
+                return String::new();
+            }
             state
                 .facts
                 .settings
@@ -272,17 +282,16 @@ fn inherited(state: &State, shown: &Shown) -> Option<Route> {
 
 pub(crate) fn route(state: &State, member: &str) -> Option<(Route, Rules)> {
     let shown = shown(state, member)?;
-    let rules = Rules {
-        harnesses: crate::settings::harnesses::listed(state)
-            .iter()
-            .map(|h| RouteHarness::from(h).launching(state))
-            .collect(),
-        require_available: true,
-        inherited: inherited(state, &shown),
-        ..Rules::default()
-    };
-    let value = Route::new(&shown.draft.agent, &shown.draft.model, &shown.draft.effort);
-    Some((value, rules))
+    Some(Rules::saving_kind(
+        state,
+        Route::new(&shown.draft.agent, &shown.draft.model, &shown.draft.effort),
+        Some(shown.draft.kind),
+        Rules {
+            require_available: true,
+            inherited: inherited(state, &shown),
+            ..Rules::default()
+        },
+    ))
 }
 
 pub(crate) fn write_route(state: &mut State, member: &str, route: Route, tx: &mut Tx) {
@@ -291,12 +300,13 @@ pub(crate) fn write_route(state: &mut State, member: &str, route: Route, tx: &mu
     };
     let model = route.model.clone();
     let selection = &shown.draft;
-    if route.harness != selection.agent {
+    if route.harness != selection.agent || route.kind.is_some_and(|k| k != selection.kind) {
         update(
             state,
             member,
             Pending {
                 agent: Some(route.harness),
+                kind: route.kind,
                 model: Some(model),
                 effort: Some(route.effort),
                 launch_desktop: None,

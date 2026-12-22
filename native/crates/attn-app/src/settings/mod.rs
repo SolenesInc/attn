@@ -137,12 +137,17 @@ pub(crate) fn crew_poll(state: &mut State, tx: &mut Tx) -> bool {
                 value.harness
             };
             let h = rules.harnesses.iter().find(|h| h.id == harness)?;
-            Some((h.id.clone(), h.discovery))
+            Some((h.id.clone(), h.discovery, h.kind()))
         });
     route::discover_wanted(state, false, wanted.into_iter().collect(), tx)
 }
 
 pub(crate) fn chief_poll(state: &mut State, wanted: Option<(String, bool)>, tx: &mut Tx) -> bool {
+    let wanted = wanted.map(|(id, discovery)| {
+        let kind = crate::harness::catalog::launch_kind(&state.facts.harnesses, &id);
+        let kind = crate::harness::catalog::kind_named(kind.as_deref());
+        (id, discovery, kind)
+    });
     route::discover_wanted(state, false, wanted.into_iter().collect(), tx)
 }
 

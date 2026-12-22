@@ -2137,6 +2137,80 @@ fn a_conflicting_launch_edit_takes_in_what_changed_elsewhere_keeps_what_the_user
     assert_eq!(launch_status(&world).as_deref(), Some("Saved"));
 }
 
+fn with_claude_chats(crew: CrewMember, save: CrewMember) -> World {
+    with_claude_chats_offered(true, crew, save)
+}
+
+fn with_claude_chats_offered(offered: bool, crew: CrewMember, save: CrewMember) -> World {
+    let d = daemon(vec![crew], vec![session("s1", "claude")], Vec::new());
+    let mut harnesses = super::settings::harness_catalogs::harnesses();
+    harnesses[0].chat = harnesses[0].terminal.clone();
+    harnesses[0].chat.as_mut().unwrap().offered = offered;
+    d.set_harnesses(harnesses);
+    d.answer_in_turn("crew_set", [saved(save)]);
+    let mut world = World::start(d);
+    open(&mut world);
+    world
+}
+
+fn in_a_chat(m: CrewMember) -> CrewMember {
+    with(m, |m| m.kind = Some("chat".into()))
+}
+
+fn switch_kind_and_save(world: &mut World) -> Value {
+    open_route(world, "Crew launch model");
+    press(world, Key::Tab);
+    press(world, Key::Enter);
+    let write = world.daemon.sent_of("crew_set").remove(0);
+    json!([
+        write["agent"],
+        write["kind"],
+        write["model"],
+        write["effort"]
+    ])
+}
+
+#[test]
+fn a_member_moves_from_a_terminal_to_a_chat_on_the_same_harness_and_model() {
+    let on_opus = |revision| routed(member("keel", revision), "claude", "opus", "high");
+    let mut world = with_claude_chats(on_opus(7), in_a_chat(on_opus(8)));
+    assert_eq!(
+        switch_kind_and_save(&mut world),
+        json!(["claude", "chat", "opus", "high"])
+    );
+    assert_eq!(launch_status(&world).as_deref(), Some("Saved"));
+    let shown = route_shows(&world, "keel");
+    assert!(shown.ends_with("Chat"), "{shown}");
+}
+
+#[test]
+fn a_member_moved_from_a_chat_to_a_terminal_pins_the_model_it_was_shown() {
+    let mut world = with_claude_chats(
+        in_a_chat(routed(member("keel", 7), "claude", "", "high")),
+        routed(member("keel", 8), "claude", "opus", "high"),
+    );
+    assert_eq!(
+        switch_kind_and_save(&mut world),
+        json!(["claude", "terminal", "opus", "high"])
+    );
+}
+
+#[test]
+fn a_member_that_runs_in_chats_is_warned_about_by_its_chat_adapter() {
+    for (offered, warned) in [(true, false), (false, true)] {
+        let world = with_claude_chats_offered(
+            offered,
+            in_a_chat(routed(member("keel", 7), "claude", "opus", "")),
+            member("keel", 8),
+        );
+        assert_eq!(
+            shows(&world, "crew.launch.warning"),
+            warned,
+            "chats offered: {offered}"
+        );
+    }
+}
+
 fn route_shows(world: &World, member: &str) -> String {
     world
         .screen()

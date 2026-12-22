@@ -5822,6 +5822,39 @@ fn settings_route_picker(dark: bool) {
     }
 }
 
+fn settings_route_picker_kinds(dark: bool) {
+    let mut world = settings_world(
+        dark,
+        "delegation",
+        "delegation",
+        &[],
+        |_| {},
+        |daemon| {
+            delegation_answers(daemon);
+            let mut harnesses = attn_testkit::built_in_harnesses();
+            let mut agy = harnesses[0].clone();
+            agy.id = "agy".into();
+            agy.name = "agy".into();
+            agy.terminal = None;
+            harnesses.push(agy);
+            for h in &mut harnesses {
+                for adapter in [&mut h.terminal, &mut h.chat].into_iter().flatten() {
+                    adapter.offered = true;
+                    adapter.options.initial_prompt = true;
+                }
+            }
+            daemon.set_harnesses(harnesses);
+        },
+    );
+    let chip = "settings.route.delegation.builder/default";
+    snap(&mut world, "settings-delegation-kinds", dark);
+    world.gesture(|app| app.update(|_, tx| tx.scroll_center_in_instant("settings.body", chip)));
+    world.gesture(move |app| app.update(move |_, tx| tx.focus(chip.to_owned(), true)));
+    tap(&mut world, Key::Text(" ".into()));
+    snap(&mut world, "settings-route-picker-terminal", dark);
+    tap(&mut world, Key::Tab);
+    snap(&mut world, "settings-route-picker-chat", dark);
+}
 fn route_picker_callers(dark: bool) {
     let settings = |section: &'static str, search: &'static str| {
         move || settings_world(dark, section, search, &[], |_| {}, delegation_answers)
@@ -12177,6 +12210,9 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("settings_missing_states", || settings_missing_states(dark));
         scene("settings_pricing", || settings_pricing(dark));
         scene("settings_route_picker", || settings_route_picker(dark));
+        scene("settings_route_picker_kinds", || {
+            settings_route_picker_kinds(dark)
+        });
         scene("route_picker_callers", || route_picker_callers(dark));
         scene("background_provider_picker", || {
             background_provider_picker(dark)

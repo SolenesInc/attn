@@ -1195,16 +1195,6 @@ fn typed_row(world: &World, id: &str) -> (String, bool) {
 }
 
 #[test]
-fn a_harness_that_runs_only_in_chats_is_saved_as_a_chat() {
-    let (mut world, _, _) = picker(DelegationSelection::default(), false);
-    preview_harness(&mut world, "OpenCode");
-    let saved = last_saved(&world).roles[0].choices[0].selection.clone();
-    assert_eq!(saved.harness, "opencode");
-    assert_eq!(saved.kind.as_deref(), Some("chat"));
-    rest(&mut world);
-}
-
-#[test]
 fn a_choice_saved_as_a_chat_lists_the_models_of_its_harness_s_chat_adapter() {
     let mut harnesses = picker_harnesses();
     let claude = &mut harnesses[0];
@@ -1237,6 +1227,113 @@ fn a_choice_saved_as_a_chat_lists_the_models_of_its_harness_s_chat_adapter() {
         models.iter().any(|m| m.starts_with("Chat model"))
             && !models.iter().any(|m| m.starts_with("Terminal model")),
         "a chat choice picks from what its harness runs in a chat: {models:?}"
+    );
+    rest(&mut world);
+}
+
+/// The Build role on Claude's Opus in a terminal, its picker open where Claude also runs in chats.
+fn picker_with_claude_chats() -> World {
+    let mut harnesses = picker_harnesses();
+    let claude = &mut harnesses[0];
+    claude.chat = claude.terminal.clone();
+    let (mut world, _server) = on_delegation(Spec {
+        roles: vec![build_on(selection("claude", "opus", "high"))],
+        harnesses: Some(harnesses),
+        ..Spec::default()
+    });
+    world
+        .daemon
+        .on("harness_models", |_| vec![message(claude_catalog())]);
+    open_route(&mut world, "Model for Build");
+    world
+}
+
+fn browses(world: &World) -> &'static str {
+    let chat = world
+        .screen()
+        .get(Target::key("settings.route-picker.kind.chat"))
+        .is("checked");
+    if chat { "chat" } else { "terminal" }
+}
+
+fn build_selection(world: &World) -> DelegationSelection {
+    last_saved(world).roles[0].choices[0].selection.clone()
+}
+
+#[test]
+fn a_role_moves_from_a_terminal_to_a_chat_on_the_same_harness_and_model() {
+    let mut world = picker_with_claude_chats();
+    assert_eq!(browses(&world), "terminal");
+    press(&mut world, Key::Tab);
+    assert_eq!(browses(&world), "chat");
+    assert!(saves(&world).is_empty(), "browsing a kind saves nothing");
+    assert!(
+        (options(&world, "models").iter()).all(|(_, chosen, _)| !chosen),
+        "nothing is marked saved in a kind the role does not run in"
+    );
+    press(&mut world, Key::Enter);
+    assert!(!picker_open(&world));
+    let saved = build_selection(&world);
+    assert_eq!(
+        (saved.harness.as_str(), saved.kind.as_deref()),
+        ("claude", Some("chat"))
+    );
+    assert_eq!(
+        (saved.model.as_str(), saved.effort.as_str()),
+        ("opus", "high")
+    );
+    let shown = world
+        .screen()
+        .get(Target::key(BUILD_CHIP))
+        .value
+        .unwrap_or_default();
+    assert!(shown.ends_with("Chat"), "{shown}");
+    rest(&mut world);
+}
+
+#[test]
+fn picking_a_chat_only_harness_while_terminals_are_browsed_saves_a_chat() {
+    let mut world = picker_with_claude_chats();
+    assert!(shown(&world, "settings.route-picker.source.opencode.only"));
+    preview_harness(&mut world, "OpenCode");
+    let saved = build_selection(&world);
+    assert_eq!(
+        (saved.harness.as_str(), saved.kind.as_deref()),
+        ("opencode", Some("chat"))
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn browsing_chats_from_a_terminal_only_harness_moves_to_one_that_runs_in_them() {
+    let mut world = picker_with_claude_chats();
+    for key in [Key::Left, Key::Down, Key::Down, Key::Tab] {
+        press(&mut world, key);
+    }
+    assert_eq!(browses(&world), "chat");
+    let highlighted = world.screen().active_option().and_then(|n| n.name);
+    assert!(
+        highlighted
+            .as_deref()
+            .is_some_and(|n| n.starts_with("Claude")),
+        "{highlighted:?}"
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn the_picker_offers_no_kind_while_no_harness_runs_in_a_chat() {
+    let (mut world, _server) = on_delegation(Spec {
+        roles: vec![build_on(selection("codex", "", ""))],
+        ..Spec::default()
+    });
+    open_route(&mut world, "Model for Build");
+    assert!(picker_open(&world));
+    assert!(
+        world
+            .screen()
+            .find(Target::key("settings.route-picker.kind.chat"))
+            .is_none()
     );
     rest(&mut world);
 }

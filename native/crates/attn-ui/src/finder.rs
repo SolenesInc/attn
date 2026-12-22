@@ -136,6 +136,15 @@ pub fn input_row(prefix: Option<El>, field: El, suffix: Option<El>) -> El {
     door::sides(line, OPTION_LINE, OPTION_LINE)
 }
 
+/// A row under a finder's input that narrows what it lists: `control` after its `label`, on the
+/// line the options' words start on.
+pub fn control_row(label: El, control: El) -> El {
+    let line = door::gap(row().w_full().items_center(), Space::S8)
+        .child(label)
+        .child(control);
+    door::inset(line, OPTION_LINE, Space::S8)
+}
+
 /// How far a plain text field sets its words in from its own edge.
 const PLAIN_FIELD_INSET: Space = Space::S2;
 

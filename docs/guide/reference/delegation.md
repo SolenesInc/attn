@@ -321,7 +321,9 @@ you set:
 
 - When to choose this role. The agent reads this to pick a role, so describe
   the work the role fits and what it's not for.
-- What it runs on: harness, model and effort.
+- What it runs on: harness, model and effort, and, while chats are on, whether it
+  starts in a terminal or a chat. Press Tab in the model picker to switch between
+  **Terminal** and **Chat**, which also changes the harnesses and models you can pick.
 - Its instructions: how it works and when it stops.
 
 A role can have alternatives: another model for a condition you describe, such

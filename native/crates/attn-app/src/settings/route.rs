@@ -3,7 +3,9 @@ use attn_ui::Frame;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Inline, Refusal, Stack};
 use attn_ui::finder::Hint;
-use attn_ui::system::{self, Control, IconSize, ListRow, Trigger, TriggerLook, Type, words};
+use attn_ui::system::{
+    self, Control, IconSize, ListRow, Segment, Segmented, Trigger, TriggerLook, Type, words,
+};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, row};
 use rune_kit::ScrollBar;
 use rune_kit::popover::anchored;
@@ -13,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use super::catalogs::{self, Catalog, Discovered, TIER_OVERRIDES};
 use crate::State;
 use crate::accounts::{Card, Harness};
+use crate::harness::catalog::{CHAT_KIND, TERMINAL_KIND};
 use crate::held_shell::Owner;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -20,6 +23,7 @@ pub(crate) struct Route {
     pub(crate) harness: String,
     pub(crate) model: String,
     pub(crate) effort: String,
+    pub(crate) kind: Option<&'static str>,
 }
 
 impl Route {
@@ -28,6 +32,7 @@ impl Route {
             harness: harness.into(),
             model: model.into(),
             effort: effort.into(),
+            kind: None,
         }
     }
 }
@@ -107,6 +112,8 @@ pub(crate) struct Rules {
     pub(crate) one_shot: bool,
     pub(crate) model_required: bool,
     pub(crate) served: Vec<Served>,
+    pub(crate) kind: Option<&'static str>,
+    pub(crate) switches_kind: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -120,6 +127,50 @@ pub(crate) struct Served {
 impl Rules {
     fn none_label(&self) -> &'static str {
         self.none_label.unwrap_or("None")
+    }
+
+    pub(crate) fn saving_kind(
+        state: &State,
+        stored: Route,
+        kind: Option<&str>,
+        rules: Rules,
+    ) -> (Route, Rules) {
+        let kind = crate::harness::catalog::kind_named(kind);
+        let rules = Rules {
+            harnesses: super::harnesses::through(state, kind, Some(&stored.harness)),
+            kind: Some(kind),
+            switches_kind: kind == crate::harness::catalog::CHAT_KIND
+                || super::harnesses::chats_offered(state),
+            ..rules
+        };
+        let kind = rules.kind_of(&stored.harness);
+        (Route { kind, ..stored }, rules)
+    }
+
+    fn kind_of(&self, harness: &str) -> Option<&'static str> {
+        self.kind?;
+        (self.harnesses.iter())
+            .find(|h| h.id == harness)
+            .map(RouteHarness::kind)
+    }
+
+    fn unset_runs_the_default(&self, harness: &str) -> bool {
+        !self.model_required
+            && (self.inherited.as_ref()).is_none_or(|i| {
+                if i.harness == harness {
+                    !i.model.is_empty()
+                } else {
+                    (self.harnesses.iter()).any(|h| h.id == harness && !h.default_model.is_empty())
+                }
+            })
+    }
+
+    fn only(&self, h: &RouteHarness) -> Option<&'static str> {
+        (self.kind.is_some_and(|kind| kind != h.kind())).then_some(if h.chat {
+            "Chat only"
+        } else {
+            "Terminal only"
+        })
     }
 
     fn refuses(&self, m: &HarnessModel) -> bool {
@@ -579,6 +630,7 @@ struct SourceRow {
     setup: Option<Setup>,
     disabled: bool,
     note: Option<&'static str>,
+    only: Option<&'static str>,
 }
 
 fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
@@ -593,6 +645,7 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
             setup: None,
             disabled: false,
             note: None,
+            only: None,
         });
     }
     if rules.one_shot {
@@ -634,6 +687,7 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
             setup: setup_of(card),
             disabled: rules.require_available && !h.available,
             note: (!h.available).then_some("Unavailable on this daemon"),
+            only: rules.only(h),
         });
     }
     if !stored.harness.is_empty() && !rules.harnesses.iter().any(|h| h.id == stored.harness) {
@@ -646,9 +700,11 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
             setup: None,
             disabled: true,
             note: None,
+            only: None,
         });
     }
-    let grouped = rows.iter().any(|r| r.group.as_deref() == Some("Terminal"))
+    let grouped = rules.kind.is_none()
+        && rows.iter().any(|r| r.group.as_deref() == Some("Terminal"))
         && rows.iter().any(|r| r.group.as_deref() == Some("Chat"));
     if !grouped {
         for row in &mut rows {
@@ -683,6 +739,7 @@ fn served_rows(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
                 group: None,
                 disabled: false,
                 note: None,
+                only: None,
             }
         })
         .collect();
@@ -712,6 +769,7 @@ fn served_rows(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
             setup: None,
             disabled: true,
             note: Some("Unavailable on this daemon"),
+            only: None,
         }),
         None => Some(SourceRow {
             alone: false,
@@ -726,6 +784,7 @@ fn served_rows(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
             setup: None,
             disabled: true,
             note: None,
+            only: None,
         }),
     };
     rows.extend(row);
@@ -875,15 +934,7 @@ fn shown<'a>(
                 .any(|o| o.model.as_ref().is_some_and(|m| m.id == *id))
         })
         .unwrap_or_else(|| route.model.clone());
-    let writes_default = !pins
-        && !rules.model_required
-        && (rules.inherited.as_ref()).is_none_or(|i| {
-            if i.harness == harness {
-                !i.model.is_empty()
-            } else {
-                view.harness.is_some_and(|h| !h.default_model.is_empty())
-            }
-        });
+    let writes_default = !pins && rules.unset_runs_the_default(harness);
     for option in view.options() {
         let row = match &option.model {
             Some(m) if provider.is_some_and(|p| m.provider != p) => continue,
@@ -958,6 +1009,7 @@ fn pick_of(source: &Source, row: &ModelRow, stored: &Route, rules: &Rules) -> Ro
         } else {
             String::new()
         },
+        kind: None,
     }
 }
 
@@ -1011,6 +1063,7 @@ pub(crate) struct Picker {
     anchor: Option<String>,
     opener: Option<String>,
     query: TextEdit,
+    kind: Option<&'static str>,
     column: Column,
     source: Option<Source>,
     model: Option<String>,
@@ -1034,6 +1087,7 @@ fn picker_mut(state: &mut State) -> Option<&mut Picker> {
 
 struct Open<'a> {
     p: &'a Picker,
+    saved: bool,
     value: Route,
     rules: &'a Rules,
     sources: Vec<SourceRow>,
@@ -1132,7 +1186,55 @@ fn found_key(i: usize) -> String {
     format!("{PICKER}.found.{i}")
 }
 
+fn browsed(state: &State, p: &Picker) -> Option<(Route, Rules)> {
+    let (value, rules) = (p.target.read)(state, &p.target.id)?;
+    let Some(kind) = p.kind.filter(|kind| rules.kind != Some(*kind)) else {
+        return Some((value, rules));
+    };
+    let rules = Rules {
+        harnesses: super::harnesses::through(state, kind, None),
+        kind: Some(kind),
+        inherited: rules.inherited.map(|_| Route::default()),
+        ..rules
+    };
+    if rules.kind_of(&value.harness) == value.kind {
+        return Some((value, rules));
+    }
+    let at = Route {
+        kind: rules.kind_of(&value.harness),
+        ..value
+    };
+    let view = view(state, &at, &rules);
+    let listed = if at.model.is_empty() {
+        view.default_model
+    } else {
+        view.selected
+    };
+    let keeps_effort = listed.is_some_and(|m| m.effort_levels.contains(&at.effort));
+    let route = Route {
+        model: match listed {
+            Some(m)
+                if view.default_model.is_some_and(|d| d.id == m.id)
+                    && rules.unset_runs_the_default(&at.harness) =>
+            {
+                String::new()
+            }
+            Some(m) => m.id.clone(),
+            None => String::new(),
+        },
+        effort: if keeps_effort {
+            at.effort.clone()
+        } else {
+            String::new()
+        },
+        ..at.clone()
+    };
+    Some((route, rules))
+}
+
 fn read<'a>(state: &'a State, p: &'a Picker, rules: &'a Rules, value: Route) -> Open<'a> {
+    let saved =
+        (p.target.read)(state, &p.target.id).is_some_and(|(stored, _)| stored.kind == value.kind);
     let sources = sources(state, rules, &value);
     let stored = stored_source(state, rules, &value, &sources);
     let source = p
@@ -1187,6 +1289,7 @@ fn read<'a>(state: &'a State, p: &'a Picker, rules: &'a Rules, value: Route) -> 
     });
     Open {
         p,
+        saved,
         value,
         rules,
         sources,
@@ -1246,7 +1349,7 @@ fn search(
                 route: Route {
                     harness: h.id.clone(),
                     model: typed_id.to_owned(),
-                    effort: String::new(),
+                    ..Route::default()
                 },
                 refused: shown(state, rules, value, (highlighted, stored))
                     .rows
@@ -1260,7 +1363,7 @@ fn search(
 
 fn with_open<R>(state: &State, f: impl FnOnce(&Open) -> R) -> Option<R> {
     let p = picker(state)?;
-    let (value, rules) = (p.target.read)(state, &p.target.id)?;
+    let (value, rules) = browsed(state, p)?;
     let open = read(state, p, &rules, value);
     Some(f(&open))
 }
@@ -1295,6 +1398,7 @@ pub(crate) struct ChipSaid {
     name: String,
     model: Option<String>,
     effort: Option<String>,
+    kind: Option<&'static str>,
     setup: Option<Setup>,
     missing: bool,
     open: bool,
@@ -1311,6 +1415,9 @@ impl ChipSaid {
             (Some(model), _) => said.push_str(&format!(" › {model}")),
             (None, Some(effort)) => said.push_str(&format!(" · {effort}")),
             (None, None) => {}
+        }
+        if let Some(kind) = self.kind {
+            said.push_str(&format!(" · {}", kind_label(kind)));
         }
         said
     }
@@ -1348,6 +1455,7 @@ fn chip_words(state: &State, value: &Route, rules: &Rules, target: &str) -> Chip
             model: (!view.effective.is_empty() && !view.model_label.is_empty())
                 .then(|| view.model_label.clone()),
             effort,
+            kind: value.kind.filter(|_| rules.switches_kind),
             setup: row.and_then(|r| r.setup),
             missing: view.missing,
             open: picker(state).is_some_and(|p| p.target.id == target),
@@ -1459,6 +1567,11 @@ fn chip_content(chip: &ChipWords, omit_harness_with_mark: bool, t: &Tokens) -> E
             .child(words("·", Type::Body, t.text_tertiary))
             .child(words(effort.clone(), Type::Body, t.text_secondary));
     }
+    if let Some(kind) = said.kind {
+        line = line
+            .child(words("·", Type::Body, t.text_tertiary))
+            .child(words(kind_label(kind), Type::Body, t.text_secondary));
+    }
     line.a11y_hidden()
 }
 
@@ -1513,15 +1626,17 @@ pub(crate) fn badge(state: &State, t: &Tokens, value: &Route) -> El {
     )
 }
 
+pub(crate) type Wanted = (String, bool, &'static str);
+
 pub(crate) fn discover_wanted(
     state: &mut State,
     machine: bool,
-    wanted: Vec<(String, bool)>,
+    wanted: Vec<Wanted>,
     tx: &mut Tx,
 ) -> bool {
     let mut asked = false;
     if let Some(p) = picker(state)
-        && let Some((_, rules)) = (p.target.read)(state, &p.target.id)
+        && let Some((_, rules)) = browsed(state, p)
     {
         for h in &rules.harnesses {
             if h.discovery {
@@ -1541,12 +1656,11 @@ pub(crate) fn discover_wanted(
             }
         }
     }
-    for (id, discovery) in wanted {
+    for (id, discovery, kind) in wanted {
         if discovery {
-            asked |= catalogs::discover(state, machine, &id, false, tx);
+            asked |= catalogs::discover_at(state, "", machine, &id, kind, false, tx);
         }
-        let chat = crate::harness::catalog::launch_kind(&state.facts.harnesses, &id).as_deref()
-            == Some(crate::harness::catalog::CHAT_KIND);
+        let chat = kind == crate::harness::catalog::CHAT_KIND;
         let at = Harness {
             host: String::new(),
             agent: id,
@@ -1570,10 +1684,10 @@ pub(crate) fn wanted_at(
     Some((rules.host, rules.machine, h.id.clone(), h.kind()))
 }
 
-pub(crate) fn wanted(state: &State, target: &Target) -> Option<(String, bool)> {
+pub(crate) fn wanted(state: &State, target: &Target) -> Option<Wanted> {
     let (value, rules) = (target.read)(state, &target.id)?;
     let h = rules.harnesses.iter().find(|h| h.id == value.harness)?;
-    Some((h.id.clone(), h.discovery))
+    Some((h.id.clone(), h.discovery, h.kind()))
 }
 
 pub(super) fn toggle(state: &mut State, target: Target, opener: String, tx: &mut Tx) {
@@ -1627,6 +1741,7 @@ fn open_at(
         anchor,
         opener,
         query: TextEdit::default(),
+        kind: None,
         column: Column::Sources,
         source: None,
         model: None,
@@ -1659,7 +1774,7 @@ fn open_at(
 }
 
 fn refresh_catalogs(state: &mut State, tx: &mut Tx) {
-    let Some((_, rules)) = picker(state).and_then(|p| (p.target.read)(state, &p.target.id)) else {
+    let Some((_, rules)) = picker(state).and_then(|p| browsed(state, p)) else {
         return;
     };
     for h in &rules.harnesses {
@@ -1745,6 +1860,8 @@ pub(crate) fn follow_target(state: &mut State, tx: &mut Tx) {
 
 fn write(state: &mut State, route: Route, tx: &mut Tx) {
     let Some(p) = picker(state) else { return };
+    let kind = browsed(state, p).and_then(|(_, rules)| rules.kind_of(&route.harness));
+    let route = Route { kind, ..route };
     let target = p.target.clone();
     let current = (target.read)(state, &target.id).map(|(value, _)| value);
     close(state, tx);
@@ -1757,8 +1874,8 @@ fn set_up(state: &mut State, source: &Source, tx: &mut Tx) {
     let Some(p) = picker_mut(state) else { return };
     p.source = Some(source.clone());
     p.column = Column::Setup;
-    let target = p.target.clone();
-    let Some((_, rules)) = (target.read)(state, &target.id) else {
+    follow_kind(state, tx);
+    let Some((_, rules)) = picker(state).and_then(|p| browsed(state, p)) else {
         return;
     };
     crate::accounts::act(state, harness_at(&rules, source.harness()), tx);
@@ -1847,6 +1964,43 @@ fn enter(state: &mut State, source: Source, tx: &mut Tx) {
         p.source = Some(source);
         p.column = Column::Models;
     }
+    follow_kind(state, tx);
+    sync_focus(state, tx);
+}
+
+fn follow_kind(state: &mut State, tx: &mut Tx) {
+    let kind = with_open(state, |o| {
+        o.rules
+            .kind_of(o.source.harness())
+            .filter(|kind| o.rules.kind != Some(*kind))
+    })
+    .flatten();
+    if let (Some(kind), Some(p)) = (kind, picker_mut(state)) {
+        p.kind = Some(kind);
+        refresh_catalogs(state, tx);
+    }
+}
+
+fn switch_kind(state: &mut State, kind: &'static str, tx: &mut Tx) {
+    let Some(p) = picker_mut(state) else { return };
+    p.kind = Some(kind);
+    p.found = 0;
+    let elsewhere = with_open(state, |o| {
+        (o.source != Source::None && o.rules.kind_of(o.source.harness()) != Some(kind)).then(|| {
+            (o.rules.harnesses.iter())
+                .find(|h| h.kind() == kind)
+                .map(|h| Source::Harness(h.id.clone()))
+        })
+    })
+    .flatten()
+    .flatten();
+    if let (Some(source), Some(p)) = (elsewhere, picker_mut(state)) {
+        p.source = Some(source);
+        p.model = None;
+        p.effort = None;
+        p.column = Column::Sources;
+    }
+    refresh_catalogs(state, tx);
     sync_focus(state, tx);
 }
 
@@ -1887,7 +2041,11 @@ fn on_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
             if let Some(p) = picker_mut(state) {
                 p.column = column;
             }
+            if column != Column::Sources {
+                follow_kind(state, tx);
+            }
         }
+        Step::Kind(kind) => switch_kind(state, kind, tx),
         Step::Model(id) => {
             if let Some(p) = picker_mut(state) {
                 p.model = Some(id);
@@ -1916,6 +2074,7 @@ enum Step {
     Browse(Source),
     Found(usize),
     Column(Column),
+    Kind(&'static str),
     Model(String),
     Effort(String),
 }
@@ -1941,6 +2100,12 @@ fn keyed(o: &Open, key: &KeyEvent) -> Step {
         } else {
             Step::Close
         };
+    }
+    if key.key == Key::Tab && o.rules.switches_kind {
+        return Step::Kind(match o.rules.kind {
+            Some(CHAT_KIND) => TERMINAL_KIND,
+            _ => CHAT_KIND,
+        });
     }
     if key.key == Key::Enter {
         return Step::Act(act_of(o));
@@ -2004,7 +2169,7 @@ const COLUMNS_TALL: f32 = 302.0;
 
 pub(crate) fn overlay(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El>) {
     let Some(p) = picker(state) else { return };
-    let Some((value, rules)) = (p.target.read)(state, &p.target.id) else {
+    let Some((value, rules)) = browsed(state, p) else {
         return;
     };
     let o = read(state, p, &rules, value);
@@ -2024,6 +2189,7 @@ pub(crate) fn overlay(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El
                 sync_focus(state, tx);
             })
             .child(search_row(state, &o, t))
+            .children(kind_row(&o, t))
             .child(
                 system::ring_scroll_beside_bar(columns(state, &o, scale, t))
                     .scroll(rune::ScrollSpec {
@@ -2088,6 +2254,35 @@ fn search_row(state: &State, o: &Open, t: &Tokens) -> El {
         machine,
     )
     .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle)
+}
+
+fn kind_label(kind: &str) -> &'static str {
+    if kind == CHAT_KIND {
+        "Chat"
+    } else {
+        "Terminal"
+    }
+}
+
+fn kind_row(o: &Open, t: &Tokens) -> Option<El> {
+    if !o.rules.switches_kind {
+        return None;
+    }
+    let switch = Segmented::new(format!("{PICKER}.kind"), "Open in")
+        .without_tab_stops()
+        .options([TERMINAL_KIND, CHAT_KIND].map(|kind| {
+            Segment::new(format!("{PICKER}.kind.{kind}"), kind_label(kind))
+                .chosen(o.rules.kind == Some(kind))
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| switch_kind(state, kind, tx))
+        }))
+        .build(t);
+    Some(
+        attn_ui::finder::control_row(
+            words("Open in", Type::Small, t.text_tertiary),
+            El::from(switch),
+        )
+        .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle),
+    )
 }
 
 fn stand_over_chip_unless_whole(state: &mut State, whole: bool) {
@@ -2239,7 +2434,7 @@ fn source_rows(o: &Open, t: &Tokens) -> Vec<El> {
             &r.name,
             highlighted && focused,
             highlighted,
-            stored == Some(&r.source) && r.setup.is_none(),
+            o.saved && stored == Some(&r.source) && r.setup.is_none(),
             t,
         )
         .disabled(r.disabled);
@@ -2253,6 +2448,10 @@ fn source_rows(o: &Open, t: &Tokens) -> Vec<El> {
         if let Some(setup) = r.setup {
             item = item.aside(
                 words(setup.said(), Type::Small, t.accent).key(format!("{}.setup", r.source.key())),
+            );
+        } else if let Some(only) = r.only {
+            item = item.aside(
+                words(only, Type::Small, t.text_tertiary).key(format!("{}.only", r.source.key())),
             );
         }
         if let Some(note) = r.note {
@@ -2295,7 +2494,7 @@ fn model_rows(o: &Open, t: &Tokens) -> Vec<El> {
                 &r.label,
                 highlighted && focused,
                 highlighted,
-                r.chosen,
+                o.saved && r.chosen,
                 t,
             )
             .disabled(!r.enabled);
@@ -2338,7 +2537,8 @@ fn effort_rows(o: &Open, t: &Tokens) -> Vec<El> {
         .enumerate()
         .map(|(i, effort)| {
             let highlighted = o.effort == Some(i);
-            let chosen = row.chosen
+            let chosen = o.saved
+                && row.chosen
                 && (*effort == o.value.effort
                     || (o.value.effort.is_empty() && *effort == row.default_effort));
             let next = effort_pick(&o.source, row, &o.value, o.rules, effort);
@@ -2504,8 +2704,11 @@ fn footer(state: &State, o: &Open, t: &Tokens) -> El {
             Hint::keys("", "↑↓ ←→", " move"),
             Hint::keys("", "↵", " choose"),
             Hint::keys("", "⌘↑↓", if chat { " provider" } else { " agent" }),
-            Hint::keys("", "esc", " close").at_end(),
         ]
+        .into_iter()
+        .chain((o.rules.switches_kind).then(|| Hint::keys("", "⇥", " terminal or chat")))
+        .chain([Hint::keys("", "esc", " close").at_end()])
+        .collect()
     };
     attn_ui::finder::footer(t, PICKER, hints).border_sides([1.0, 0.0, 0.0, 0.0], t.border_subtle)
 }
