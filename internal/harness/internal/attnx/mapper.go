@@ -28,6 +28,8 @@ type mapper struct {
 	cached  *saved
 	tail    chat.Tail
 	turn    chat.Turn
+	// compacting holds while no end of a run follows the newest compaction in the log.
+	compacting bool
 }
 
 func (m *mapper) Step(st *chat.Step) error {
@@ -68,6 +70,7 @@ func (m *mapper) Step(st *chat.Step) error {
 	st.Idle(fx.exit == nil && fx.s.Opened && !fx.s.Refused && !m.turn.Open && len(fx.stored) == 0)
 	st.SetBackground(nil)
 	m.turn.ReportActivity(st, m.turn.Open, fx.exit != nil, false, fx.stored)
+	st.Compacting(m.tail.Compaction())
 	return fx.save()
 }
 
@@ -86,7 +89,19 @@ func (m *mapper) state(ctx context.Context, journal string) (saved, error) {
 }
 
 func (m *mapper) sync(ctx context.Context, session string, position int64) error {
-	return m.tail.Sync(ctx, m.c, session, position, &m.turn, chat.TailOptions{TrackAllCalls: true, LoadRunningCalls: true})
+	err := m.tail.Sync(ctx, m.c, session, position, &m.turn, chat.TailOptions{
+		TrackAllCalls:    true,
+		LoadRunningCalls: true,
+		OnObserve: func(e chatlog.Entry, _ bool) {
+			if _, ended := e.Data.(chatlog.End); ended {
+				m.compacting = false
+			} else if _, ok := chat.RecoverCompaction(session, e); ok {
+				m.compacting = true
+			}
+		},
+	})
+	m.reopenAskedCompaction()
+	return err
 }
 
 func (m *mapper) Working(ctx context.Context) (bool, error) {
@@ -113,11 +128,10 @@ func (m *mapper) logf(format string, args ...any) {
 }
 
 func (m *mapper) pump(ctx context.Context, fx *effects) error {
-	fx.refuseCompactions()
 	return m.turn.Pump(ctx, fx.st, &fx.stored, chat.PumpOptions{
 		Ready:      true,
 		ActiveTurn: m.turn.Open,
-		Steers:     true,
+		Steers:     m.turn.Compact == "",
 		Steer: func(prompt chatlog.Input, parts []chatlog.Input) error {
 			request := fmt.Sprintf("%s/%d", prompt.ID, fx.st.Head.Position)
 			for _, part := range parts {
@@ -140,6 +154,10 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 			return chat.ReconcilePlan{Action: chat.Converged}, nil
 		},
 		Send: func(prompt chatlog.Input, _ chat.ReconcilePlan, catchUp string) error {
+			if prompt.Compact != "" {
+				m.tail.SetCompaction(fx.st.StartAskedCompaction(fx.s.Session, prompt, 0, fx.st.Now()))
+				return fx.submit(sending{Request: prompt.ID, Compacts: true})
+			}
 			text := prompt.Text
 			if catchUp != "" {
 				text = catchUp + "\n\n" + text
@@ -344,20 +362,6 @@ func (fx *effects) read(request string) {
 	}
 }
 
-func (fx *effects) refuseCompactions() {
-	for _, in := range slices.Clone(fx.stored) {
-		if in.Compact == "" {
-			continue
-		}
-		const why = "attnx cannot compact a chat yet"
-		inputs, entries := chat.Unsent([]chatlog.Input{in}, why, fx.st.Now())
-		fx.st.Input(inputs...)
-		fx.st.Change(entries...)
-		fx.st.Compacted(in.ID, why)
-		fx.stored = chat.RemoveInput(fx.stored, in.ID)
-	}
-}
-
 func (fx *effects) exited(exit chat.Exit) {
 	fx.exit = &exit
 	reason := cmp.Or(exit.Stderr, fmt.Sprintf("attnx ended with %d", exit.Code))
@@ -406,6 +410,7 @@ func (fx *effects) refuse(reason string) {
 	inputs, entries := chat.Unsent(fx.stored, message, fx.at())
 	fx.st.Input(inputs...)
 	fx.st.Change(entries...)
+	fx.refuseCompactions(message)
 	fx.stored = nil
 	fx.st.RefuseStart(message)
 	if fx.exit == nil && !fx.st.Ending() {
@@ -426,6 +431,7 @@ func (fx *effects) end(id string, end chatlog.End) {
 	if ref, ok := refOf(model); ok {
 		end.Model = ref.Model
 	}
+	fx.settleCompaction(&end)
 	fx.m.turn.Finish(fx.st, id, end, fx.at(), harness.ID(fx.m.h.def.ID()), false)
 	fx.m.tail.ForgetReturned()
 	fx.s.Stopping, fx.s.Retried, fx.s.Answer, fx.s.Said = false, false, 0, nil

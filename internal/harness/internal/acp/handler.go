@@ -1039,7 +1039,7 @@ func (h *handler) prepareRun(s *step, in chatlog.Input, at int64) {
 		before := h.beforeTokens()
 		h.usage = nil
 		h.awaitingSize = false
-		h.tail.SetCompaction(s.StartCompactionFor(h.agent.ID, "in/"+in.ID, at, chatlog.NoticeCompacting, chatlog.Compaction{Trigger: in.Compact, Before: before}))
+		h.tail.SetCompaction(s.StartAskedCompaction(h.agent.ID, in, before, at))
 	} else {
 		h.awaitingSize = false
 	}

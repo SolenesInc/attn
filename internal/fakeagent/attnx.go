@@ -27,6 +27,9 @@ const Attnx = Harness("attnx")
 //	fail <fifo>    holds the run until a writer opens fifo, and ends it because the model failed
 //	die            says a line and ends the process, and once a new one goes on with the run answers "went on"
 //	drop           ends the process before it takes the words, and a new one takes them as any others
+//	full           compacts before it answers, as when the next request would be too long
+//	cut            answers, and the next compaction ends the process once
+//	unplaced       answers, and ends the process before it says the positions of the answer and of its end
 //	lose           ends the process and takes the session's file with it
 //	lose <fifo>    does the same, and the next process says that the session is gone, but refuses to open it and ends
 //	               only once a writer opens fifo
@@ -37,6 +40,9 @@ const Attnx = Harness("attnx")
 //	noted <script> answers, and from then on runs script for each message that is no script, such as what attn writes
 //	anything else  answers "you said: <words>"
 //
+// A compaction fails while the model has said nothing, and otherwise leaves AttnxCompacted of AttnxFull tokens. It
+// waits at the gate of HoldACPCompact. Its messages come in the order that attnx e72328c sent them on 2026-12-22.
+//
 // With FakeAttnxRefusedKey as its key every run ends because the model refused the key.
 //
 // It tells the kit of each command it reads, by the names below, once it has acted on it.
@@ -46,6 +52,7 @@ const (
 	AttnxConfigure = "attnx configure"
 	AttnxPrompt    = "attnx submit"
 	AttnxSteer     = "attnx submit steer"
+	AttnxCompact   = "attnx compact"
 	AttnxDecide    = "attnx decide"
 	AttnxWithdraw  = "attnx withdraw"
 	AttnxStop      = "attnx stop"
@@ -62,6 +69,15 @@ var FakeAttnxModels = []string{"gpt-6.1-terra", "gpt-6-luna"}
 
 const attnxWindow = 1_050_000
 
+// AttnxFull and AttnxCompacted are the sizes that the fake attnx gives for each compaction.
+const (
+	AttnxFull      = 272_008
+	AttnxCompacted = 20_000
+)
+
+// AttnxTooShort is why the fake attnx does not compact a session in which the model has said nothing.
+const AttnxTooShort = "The conversation is too short to be compacted."
+
 type attnxAgent struct {
 	control *rpcPeer
 	path    string
@@ -72,6 +88,7 @@ type attnxAgent struct {
 	kept     attnxSession
 	stopping chan struct{}
 	asking   map[string]chan string
+	unplaced bool
 }
 
 type attnxSetup struct {
@@ -93,6 +110,9 @@ type attnxSession struct {
 	Words   string            `json:"words"`
 	Noted   string            `json:"noted"`
 	Died    bool              `json:"died"`
+
+	Compacts bool `json:"compacts"`
+	Cuts     bool `json:"cuts"`
 }
 
 type attnxItem struct {
@@ -106,6 +126,8 @@ type attnxMessage struct {
 	Text    string   `json:"text"`
 	Images  []string `json:"images"`
 	Steers  bool     `json:"steers"`
+
+	Compacts bool `json:"compacts"`
 }
 
 type attnxCommand struct {
@@ -197,6 +219,8 @@ func (a *attnxAgent) handle(c attnxCommand) bool {
 		a.tell(ACPRead{Method: AttnxConfigure, Text: a.runsOn(), Instructions: c.Setup.Instructions})
 	case "submit":
 		a.submit(c)
+	case "compact":
+		a.take(attnxMessage{Request: c.Request, Compacts: true}, ACPRead{Method: AttnxCompact})
 	case "decide":
 		a.mu.Lock()
 		waits := a.asking[c.Call]
@@ -265,7 +289,9 @@ func (a *attnxAgent) open(c attnxCommand) bool {
 	if goesOn {
 		a.say("answer", map[string]any{"answer": a.kept.Last + 1, "texts": 0})
 		a.say("status", map[string]any{"working": true})
-		a.say("status", map[string]any{"working": true, "retry": map[string]any{"at": 0, "error": "The process ended while the model answered."}})
+		if !a.kept.Compacts {
+			a.say("status", map[string]any{"working": true, "retry": map[string]any{"at": 0, "error": "The process ended while the model answered."}})
+		}
 	}
 	a.say("status", map[string]any{"working": goesOn})
 	if goesOn {
@@ -328,8 +354,13 @@ func (a *attnxAgent) commit(items ...attnxItem) {
 	a.save()
 	for _, it := range items {
 		a.say("item", map[string]any{"id": it.ID, "item": it.Item})
+		if a.unplaced && it.Item["kind"] == "end" {
+			os.Exit(1)
+		}
 	}
-	a.say("position", map[string]any{"after": a.kept.Last})
+	if !a.unplaced {
+		a.say("position", map[string]any{"after": a.kept.Last})
+	}
 }
 
 func (a *attnxAgent) save() {
@@ -355,7 +386,10 @@ func (a *attnxAgent) submit(c attnxCommand) {
 		}
 		m.Text += part.Text
 	}
-	read := ACPRead{Method: AttnxPrompt, Text: m.Text, Images: m.Images}
+	a.take(m, ACPRead{Method: AttnxPrompt, Text: m.Text, Images: m.Images})
+}
+
+func (a *attnxAgent) take(m attnxMessage, read ACPRead) {
 	a.mu.Lock()
 	if status, taken := a.kept.Taken[m.Request]; taken {
 		a.say("submission", map[string]any{"request": m.Request, "status": status})
@@ -396,19 +430,28 @@ func (a *attnxAgent) next() attnxMessage {
 }
 
 func (a *attnxAgent) place(m attnxMessage) {
-	a.kept.Words = m.Text
+	a.kept.Words, a.kept.Compacts = m.Text, m.Compacts
 	a.became(m.Request, "placed")
 	entry := a.kept.Last + 1
 	a.say("submission", map[string]any{"request": m.Request, "status": "placed", "entry": entry})
+	if m.Compacts {
+		a.commit()
+		return
+	}
 	a.commit(attnxItem{ID: strconv.FormatInt(entry, 10), Item: map[string]any{"kind": "user", "request": m.Request, "text": m.Text, "images": len(m.Images)}})
 }
 
 func (a *attnxAgent) work(stopping chan struct{}) {
 	for {
 		a.mu.Lock()
-		words := a.kept.Words
+		words, compacts := a.kept.Words, a.kept.Compacts
 		a.mu.Unlock()
-		end := a.answer(words, stopping)
+		var end string
+		if compacts {
+			end = a.compacts("manual", stopping)
+		} else {
+			end = a.answer(words, stopping)
+		}
 		a.mu.Lock()
 		if end == attnxAborted {
 			for _, m := range a.kept.Queue {
@@ -417,7 +460,7 @@ func (a *attnxAgent) work(stopping chan struct{}) {
 			}
 			a.kept.Queue = nil
 		}
-		if end != attnxAnswered || len(a.kept.Queue) == 0 {
+		if end == attnxAborted || end == attnxFailed || len(a.kept.Queue) == 0 {
 			a.end(end)
 			a.mu.Unlock()
 			return
@@ -432,9 +475,11 @@ func (a *attnxAgent) work(stopping chan struct{}) {
 }
 
 const (
-	attnxAnswered = "answered"
-	attnxAborted  = "aborted"
-	attnxFailed   = "modelError"
+	attnxAnswered  = "answered"
+	attnxAborted   = "aborted"
+	attnxFailed    = "modelError"
+	attnxCompacted = "compacted"
+	attnxTooShort  = "nothingToCompact"
 )
 
 func (a *attnxAgent) end(how string) {
@@ -446,8 +491,13 @@ func (a *attnxAgent) end(how string) {
 func (a *attnxAgent) commitEnd(how string) {
 	usage := map[string]any{"input": 10, "output": 5, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0}
 	item := map[string]any{"kind": "end", "end": how, "rounds": 0, "milliseconds": 8, "usage": usage, "context": usage}
-	if how == attnxFailed {
+	switch how {
+	case attnxFailed:
 		item["detail"] = "The model failed."
+	case attnxCompacted:
+		item["context"] = map[string]any{"input": AttnxCompacted}
+	case attnxTooShort:
+		item["detail"], item["context"] = AttnxTooShort, map[string]any{}
 	}
 	a.commit(attnxItem{ID: strconv.FormatInt(a.kept.Last+1, 10), Item: item})
 }
@@ -468,6 +518,36 @@ func (a *attnxAgent) modelCalled() {
 		model = a.setup.Model.Model
 	}
 	a.say("event", map[string]any{"event": map[string]any{"event": "modelCalled", "conversation": 1, "provider": "openai", "model": model, "attempt": 1, "end": "answered", "milliseconds": 5, "firstPieceMilliseconds": 4, "usage": map[string]any{"input": 10, "output": 5, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0}}})
+}
+
+// compacts says how a compaction for reason went, and returns the end of a run that was for nothing else.
+func (a *attnxAgent) compacts(reason string, stopping chan struct{}) string {
+	a.mu.Lock()
+	id := strconv.FormatInt(a.kept.Last+1, 10)
+	a.say("item", map[string]any{"id": id, "item": map[string]any{"kind": "compaction", "reason": reason}})
+	if a.kept.Cuts {
+		a.kept.Cuts = false
+		a.save()
+		os.Exit(1)
+	}
+	hasAnswers := slices.ContainsFunc(a.kept.Items, func(it attnxItem) bool { return it.Item["kind"] == "text" })
+	a.mu.Unlock()
+	how := attnxCompacted
+	item := map[string]any{"kind": "compaction", "reason": reason, "end": attnxCompacted, "before": AttnxFull, "after": AttnxCompacted}
+	if gate := acpCompactGatePath(); gate != "" {
+		select {
+		case <-stopping:
+			how, item = attnxAborted, map[string]any{"kind": "compaction", "reason": reason, "end": attnxAborted}
+		case <-attnxOpened(gate):
+		}
+	}
+	if how == attnxCompacted && !hasAnswers {
+		how, item = attnxTooShort, map[string]any{"kind": "compaction", "reason": reason, "end": "failed", "why": AttnxTooShort}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.commit(attnxItem{ID: id, Item: item})
+	return how
 }
 
 type attnxCall struct {
@@ -586,6 +666,21 @@ func (a *attnxAgent) answer(words string, stopping chan struct{}) string {
 		}
 		a.mu.Unlock()
 		a.speaks("went on")
+	case "full":
+		if a.compacts("threshold", stopping) == attnxAborted {
+			return attnxAborted
+		}
+		a.speaks("went on")
+	case "cut":
+		a.mu.Lock()
+		a.kept.Cuts = true
+		a.mu.Unlock()
+		a.speaks("the next compaction is cut off")
+	case "unplaced":
+		a.mu.Lock()
+		a.unplaced = true
+		a.mu.Unlock()
+		a.speaks("said once")
 	case "lose":
 		a.mu.Lock()
 		if arg != "" {

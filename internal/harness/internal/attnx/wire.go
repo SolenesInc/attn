@@ -74,6 +74,10 @@ type withdraw struct {
 	Request string `json:"request"`
 }
 
+type compact struct {
+	Request string `json:"request"`
+}
+
 type stop struct{}
 
 func (open) tag() string      { return "open" }
@@ -81,6 +85,7 @@ func (configure) tag() string { return "configure" }
 func (submit) tag() string    { return "submit" }
 func (decide) tag() string    { return "decide" }
 func (withdraw) tag() string  { return "withdraw" }
+func (compact) tag() string   { return "compact" }
 func (stop) tag() string      { return "stop" }
 
 func encode(c command) []byte {
@@ -156,6 +161,11 @@ type item struct {
 	Detail  string `json:"detail"`
 	Usage   usage  `json:"usage"`
 	Context usage  `json:"context"`
+
+	Reason string `json:"reason"`
+	Before int64  `json:"before"`
+	After  int64  `json:"after"`
+	Why    string `json:"why"`
 }
 
 type usage struct {

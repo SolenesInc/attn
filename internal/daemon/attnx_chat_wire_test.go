@@ -35,6 +35,18 @@ func TestWordsThatAnAttnxDiedBeforeTakingReachTheNextOneOnce(t *testing.T) {
 	}
 }
 
+func TestAnAnswerThatAnAttnxShowsAgainIsInTheChatOnceAndTheNextWordsAreAnswered(t *testing.T) {
+	_, app, session := attnxChat(t)
+	answerTo(t, app, session, "words-1", "unplaced")
+	if got := answerTo(t, app, session, "words-2", "and now?"); got != "you said: and now?" {
+		t.Fatalf("after an answer without a position the chat answered %q", got)
+	}
+	shown := rowTexts(readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows)
+	if want := []string{"user: unplaced", "assistant: said once", "user: and now?", "assistant: you said: and now?"}; !slices.Equal(shown, want) {
+		t.Fatalf("the chat shows %q, want %q", shown, want)
+	}
+}
+
 func TestAnAttnxChatWhoseKeyIsGoneEndsItsRunSayingSoAndGoesOnOnceItHasOneAgain(t *testing.T) {
 	_, app, session := attnxChat(t)
 	setSetting(t, app, setting.AttnxOpenAIKey.Key, "")

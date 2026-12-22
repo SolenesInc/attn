@@ -163,8 +163,8 @@ func (k *Kit) SignOutOfClaude() {
 	}
 }
 
-// HoldACPCompact holds the next /compact prompt on any fake ACP agent until the returned opener is called, so a test
-// can observe the running compaction before it completes.
+// HoldACPCompact holds the next /compact prompt on any fake ACP agent, and the next compaction on a fake attnx, until
+// the returned opener is called, so a test can observe the running compaction before it completes.
 func (k *Kit) HoldACPCompact() func() {
 	k.t.Helper()
 	return k.holdACPGate(acpCompactGate)

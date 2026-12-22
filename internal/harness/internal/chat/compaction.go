@@ -47,11 +47,14 @@ func (c *Compaction) Event() chatlog.NoticeEvent { return c.notice.Event }
 
 func (c *Compaction) Of() chatlog.Compaction { return *c.notice.Compaction }
 
+const askedKey = "in/"
+
+// InputID is the input that asked for the compaction, or "" when none did.
 func (c *Compaction) InputID() string {
 	if c == nil {
 		return ""
 	}
-	_, id, _ := strings.Cut(c.id, "/c/in/")
+	_, id, _ := strings.Cut(c.id, "/c/"+askedKey)
 	return id
 }
 
@@ -67,11 +70,23 @@ func (s *Step) StartCompactionFor(agent, key string, at int64, event chatlog.Not
 	return c
 }
 
+// StartAskedCompaction logs the compaction that in asks agent for.
+func (s *Step) StartAskedCompaction(agent string, in chatlog.Input, before, at int64) *Compaction {
+	return s.StartCompactionFor(agent, askedKey+in.ID, at, chatlog.NoticeCompacting, chatlog.Compaction{Trigger: in.Compact, Before: before})
+}
+
 func (s *Step) SetCompaction(c *Compaction, event chatlog.NoticeEvent, of chatlog.Compaction) *Compaction {
 	n := c.notice
 	n.Event, n.Compaction = event, &of
 	s.Change(chatlog.Set{ID: c.id, Data: n})
 	return &Compaction{id: c.id, notice: n}
+}
+
+func (c *Compaction) failed(message string) chatlog.Change {
+	n, of := c.notice, c.Of()
+	of.Message = message
+	n.Event, n.Compaction = chatlog.NoticeCompactionFailed, &of
+	return chatlog.Set{ID: c.id, Data: n}
 }
 
 // EndCompaction sets an open compaction to event with message, and leaves one that ended as it is.

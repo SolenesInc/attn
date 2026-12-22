@@ -126,6 +126,10 @@ const (
 // piCompactReserve: pi 1.3.0 compacts 16,384 tokens short of the window (core/settings-defaults.js).
 const piCompactReserve = 16_384
 
+// attnxCompactAt: attnx sums up the older part of a chat before a request of more than 272,000 tokens, for each
+// model that it lists (compactAt in attnx models).
+const attnxCompactAt = 272_000
+
 func CompactThreshold(id string, window int64, settingOf func(*setting.Setting) string) int64 {
 	for _, def := range Definitions {
 		if string(def.ID()) == id && def.AutoCompact != nil && window > 0 {
@@ -310,6 +314,7 @@ var Attnx = Definition{
 		protocol.ChatPermissionModeAcceptEdits: "files",
 		protocol.ChatPermissionModeYolo:        "*",
 	},
+	AutoCompact: func(window int64, _ func(*setting.Setting) string) int64 { return min(window, attnxCompactAt) },
 }
 
 var Definitions = []Definition{ClaudeCode, Codex, Agy, OpenCode, Pi, Attnx}

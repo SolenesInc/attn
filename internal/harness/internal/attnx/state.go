@@ -18,6 +18,7 @@ type saved struct {
 	Stopping bool       `json:"stopping,omitzero"`
 	Answer   int64      `json:"answer,omitzero"`
 	Said     []said     `json:"said,omitzero"`
+	Ended    int64      `json:"ended,omitzero"`
 	Retried  bool       `json:"retried,omitzero"`
 	Cut      int        `json:"cut,omitzero"`
 }
@@ -27,6 +28,7 @@ type sending struct {
 	Text     string                 `json:"text"`
 	Pictures []protocol.ChatPicture `json:"pictures,omitzero"`
 	Mode     mode                   `json:"mode"`
+	Compacts bool                   `json:"compacts,omitzero"`
 }
 
 type steering struct {

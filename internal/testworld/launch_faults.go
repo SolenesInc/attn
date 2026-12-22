@@ -63,7 +63,8 @@ func (w *World) SignOutOfClaude() { w.kit.SignOutOfClaude() }
 // SignInToACP signs the world's scripted ACP agent in, as a run of its own sign-in does.
 func (w *World) SignInToACP(agent string) { w.kit.SignInToACP(agent) }
 
-// HoldACPCompact holds the next /compact prompt on any fake ACP agent until the returned opener is called.
+// HoldACPCompact holds the next /compact prompt on any fake ACP agent, and the next compaction on a fake attnx, until
+// the returned opener is called.
 func (w *World) HoldACPCompact() func() { return w.kit.HoldACPCompact() }
 
 // HoldACPSessionNew holds the next session/new reply on any fake ACP agent until the returned opener is called.

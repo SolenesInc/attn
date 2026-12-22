@@ -144,6 +144,9 @@ func (m *mapper) setup(d chatlog.Desired, tools chat.Tools, dir string, applied 
 }
 
 func (m *mapper) submission(s sending) ([]byte, error) {
+	if s.Compacts {
+		return encode(compact{Request: s.Request}), nil
+	}
 	content, err := m.pictures(s.Pictures)
 	if err != nil {
 		return nil, err

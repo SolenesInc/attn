@@ -753,26 +753,37 @@ func (c *Chat) startFailed(ctx context.Context, reason error) {
 		return
 	}
 	open, err := runOpen(ctx, c.log)
-	if err != nil || !open && len(stored) == 0 {
+	if err != nil {
+		return
+	}
+	comp, err := openCompaction(ctx, c.log)
+	if err != nil || !open && comp == nil && len(stored) == 0 {
 		return
 	}
 	var b chatlog.Batch
 	message := "attn could not start the agent: " + reason.Error()
-	b.Inputs, b.Entries = Unsent(stored, message, c.Now())
-	if open {
+	if comp != nil {
+		b.Entries = append(b.Entries, comp.failed(message))
+	}
+	if open || comp.InputID() != "" {
 		head, err := c.log.Head(ctx)
 		if err != nil {
 			return
 		}
-		cut := chatlog.Add{ID: "end/after/" + head.Journal.Host, Data: chatlog.End{Outcome: chatlog.CutShort, Message: message, At: c.Now()}}
-		b.Entries = append([]chatlog.Change{cut}, b.Entries...)
+		cut := chatlog.End{Outcome: chatlog.CutShort, Message: message, At: c.Now()}
+		if !open {
+			cut.Outcome, cut.Message = chatlog.Answered, ""
+		}
+		b.Entries = append(b.Entries, chatlog.Add{ID: "end/after/" + head.Journal.Host, Data: cut})
 	}
+	inputs, entries := Unsent(stored, message, c.Now())
+	b.Inputs, b.Entries = inputs, append(b.Entries, entries...)
 	head, err := c.log.Commit(ctx, b)
 	if err != nil {
 		c.h.host.Logf("%s: chat %s: show that its agent could not start: %v", c.h.def.ID(), c.id, err)
 		return
 	}
-	hasNonIdle, hasRing := open, false
+	hasNonIdle, hasRing := open || comp.InputID() != "", false
 	for _, in := range stored {
 		if in.Compact != chatlog.CompactIdle {
 			hasNonIdle = true
@@ -785,12 +796,19 @@ func (c *Chat) startFailed(ctx context.Context, reason error) {
 		c.setStartRefusal(message)
 		c.drainRings(ctx)
 	}
+	c.compaction(false)
 	if hasNonIdle {
 		c.report(head, false, true, false)
 	}
+	failed := []string{comp.InputID()}
 	for _, in := range stored {
 		if in.Compact != "" {
-			c.h.host.Events().Compaction(c.id, harness.Compaction{Input: in.ID, Result: harness.CompactionFailed, Reason: message})
+			failed = append(failed, in.ID)
+		}
+	}
+	for _, id := range failed {
+		if id != "" {
+			c.h.host.Events().Compaction(c.id, harness.Compaction{Input: id, Result: harness.CompactionFailed, Reason: message})
 		}
 	}
 }

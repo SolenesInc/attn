@@ -34,6 +34,9 @@ var toolKinds = map[string]chatlog.ToolKind{
 }
 
 func (fx *effects) item(id string, it item) {
+	if entryOf(id) <= fx.s.Ended {
+		return
+	}
 	switch it.Kind {
 	case "user":
 		fx.read(it.Request)
@@ -43,9 +46,16 @@ func (fx *effects) item(id string, it item) {
 		fx.say(id, chatlog.KindReasoning, it.Text)
 	case "call":
 		fx.call(id, it)
+	case "compaction":
+		fx.compaction(id, it)
 	case "end":
 		fx.runEnded(id, it)
 	}
+}
+
+func entryOf(id string) int64 {
+	entry, _ := strconv.ParseInt(id[:strings.IndexAny(id+".", "./")], 10, 64)
+	return entry
 }
 
 func textOf(id string) (answer int64, n int, ok bool) {
@@ -302,6 +312,7 @@ func diffOf(patch string) *chatlog.Diff {
 }
 
 func (fx *effects) runEnded(id string, it item) {
+	fx.s.Ended = entryOf(id)
 	if !fx.m.turn.Open {
 		return
 	}
@@ -310,7 +321,7 @@ func (fx *effects) runEnded(id string, it item) {
 	}
 	end := chatlog.End{Outcome: chatlog.Failed, StopReason: it.End, Message: it.Detail}
 	switch it.End {
-	case "answered":
+	case "answered", compactDone:
 		end.Outcome, end.StopReason, end.Message = chatlog.Answered, "", ""
 	case "aborted":
 		end.Outcome = chatlog.Interrupted

@@ -202,6 +202,20 @@ func (t *Tail) Compaction() *Compaction { return t.compaction }
 
 func (t *Tail) SetCompaction(c *Compaction) { t.compaction = c }
 
+// CompactionFor is the compaction that StartCompactionFor logged by key under agent, or nil when there is none.
+func (t *Tail) CompactionFor(ctx context.Context, c *Chat, agent, key string) (*Compaction, error) {
+	id := compactionPrefix(agent) + key
+	if t.compaction != nil && t.compaction.id == id {
+		return t.compaction, nil
+	}
+	e, found, err := c.Log().Entry(ctx, id)
+	if err != nil || !found {
+		return nil, err
+	}
+	comp, _ := RecoverCompaction(agent, e)
+	return comp, nil
+}
+
 func (t *Tail) Call(ctx context.Context, c *Chat, id string) (chatlog.Call, bool, error) {
 	t.ensureCalls()
 	if call, ok := t.calls[id]; ok {

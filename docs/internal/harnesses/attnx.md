@@ -19,7 +19,10 @@ against a scripted OpenAI service on 2026-12-22.
 - **After a crash:** attn starts attnx again with the last `position` it
   stored, and sends again each message that attnx has not confirmed. attnx
   counts one `request` once, asks the model again for an answer that broke
-  off, and never runs an interrupted command again `[4009147]`. attn then
+  off, and never runs an interrupted command again `[4009147]`. It says
+  again each item after that position. The number at the start of an item's ID
+  is higher than those of earlier runs `[e72328c]`, so attn passes over the
+  items of a run whose end it has. attn then
   empties the words of the broken answer and writes the new ones as a new
   entry.
 - **A lost session:** when the file does not hold the position, attnx sends
@@ -51,5 +54,17 @@ against a scripted OpenAI service on 2026-12-22.
 - **Models and efforts:** `attnx models` prints both without a key, from
   OpenAI's documentation, because OpenAI's API lists only ids `[4009147]`. A
   chat that names no model runs the first one.
-- **What it lacks:** compaction, context files such as `AGENTS.md`, and skills
-  `[4009147]`. `/compact` ends with "attnx cannot compact a chat yet".
+- **Compaction:** before a request of more than `compactAt` tokens, which is
+  272,000 for each model that it lists, or when OpenAI says that a request is
+  too long, a summary takes the place of the older part of the chat and about
+  20,000 tokens stay. The `compact` command does this in a run of its own,
+  which ends as `compacted`, as `nothingToCompact`, or as any run that fails
+  or is stopped `[e72328c]`. A steer that comes while a run compacts joins it
+  after the next round of tools, or else gets a run of its own. attn holds one
+  back until a `/compact` is over.
+- **Instructions and skills:** attnx reads `~/.agents/AGENTS.md`, or else
+  `~/.claude/CLAUDE.md`, then `AGENTS.md`, or else `CLAUDE.md`, in each folder
+  from the one with `.git` down to the chat's. It lists the skills of
+  `.agents/skills` in the same folders and in the home folder, and the model
+  reads one when it fits or when the person names it. It looks again before
+  each model call and tells the model what changed `[d981d2b]`.

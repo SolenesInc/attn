@@ -70,23 +70,41 @@ func lastRun(ctx context.Context, log *chatlog.Chat, shown bool) (lastRunRead, e
 }
 
 func runOpen(ctx context.Context, log *chatlog.Chat) (bool, error) {
+	open := false
+	err := sinceEnd(ctx, log, func(e chatlog.Entry) bool {
+		open = chatlog.InRun(e.Data)
+		return !open
+	})
+	return open, err
+}
+
+func openCompaction(ctx context.Context, log *chatlog.Chat) (*Compaction, error) {
+	var open *Compaction
+	err := sinceEnd(ctx, log, func(e chatlog.Entry) bool {
+		n, ok := e.Data.(chatlog.Notice)
+		if ok && n.Compacting() {
+			open = &Compaction{id: e.ID, notice: n}
+		}
+		return !ok || n.Compaction == nil
+	})
+	return open, err
+}
+
+// sinceEnd visits the entries after the newest end of a run, newest first, until visit says to stop.
+func sinceEnd(ctx context.Context, log *chatlog.Chat, visit func(chatlog.Entry) (more bool)) error {
 	before := int64(0)
 	for {
 		page, err := log.Page(ctx, before, PageSize)
 		if err != nil {
-			return false, err
+			return err
 		}
-		for i := len(page.Entries) - 1; i >= 0; i-- {
-			data := page.Entries[i].Data
-			if _, end := data.(chatlog.End); end {
-				return false, nil
-			}
-			if chatlog.InRun(data) {
-				return true, nil
+		for _, e := range slices.Backward(page.Entries) {
+			if _, end := e.Data.(chatlog.End); end || !visit(e) {
+				return nil
 			}
 		}
 		if len(page.Entries) < PageSize {
-			return false, nil
+			return nil
 		}
 		before = page.Entries[0].Seq
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
+	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -277,6 +278,7 @@ func TestEachChatShowsItsContextWindowAndWhereItsAgentCompacts(t *testing.T) {
 		{fakeagent.OpenCode, "context 1000 64000", 64_000, protocol.Ptr(48_000)},
 		{fakeagent.Pi, fakeagent.RecordedPrompt, 272_000, protocol.Ptr(255_616)},
 		{fakeagent.Agy, "Reply with exactly one word: hello", 1_048_576, nil},
+		{fakeagent.Attnx, "hello", 1_050_000, protocol.Ptr(272_000)},
 	} {
 		t.Run(string(c.agent)+"/"+c.words, func(t *testing.T) {
 			w := newWorld(t, c.agent)
@@ -440,28 +442,106 @@ func TestSlashCompactCompactsEveryChatWithNoUserRowAndShowsRunningThenDone(t *te
 	}
 }
 
-func TestSlashCompactFailureOnPiShowsPisMessageWithoutUserOrEndRow(t *testing.T) {
-	w := newWorld(t, fakeagent.Pi)
-	w.SignInToACP(fakeagent.PiACPAgentName)
-	app := w.App()
-	session := acpChat(t, w, app, fakeagent.Pi, "")
-
+func TestSlashCompactOnAnAttnxThatDiesInItUnderARestartedDaemonShowsOneCompaction(t *testing.T) {
+	w, app, session := attnxChat(t)
+	answerTo(t, app, session, "words-1", "cut")
+	release := w.HoldACPCompact()
+	w.AwaitACPRead(fakeagent.AttnxOpen)
 	mark := sendToChat(t, app, session, "compact-1", "/compact")
-	prompt := w.AwaitACPRead(acpPrompt)
-	if !slices.Equal(prompt.Blocks, []string{"/compact"}) {
-		t.Fatalf("Pi received session/prompt blocks %q, want only [\"/compact\"]", prompt.Blocks)
-	}
-	turnEnded(app, session, mark)
+	w.AwaitACPRead(fakeagent.AttnxCompact)
+	testworld.AwaitSessionSince(app, mark, session, compactingSession)
+	w.AwaitACPRead(fakeagent.AttnxOpen)
 
+	w.restart()
+	app = w.App()
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.next()
+	sinceStaysAtTheStart(t, w, screen, "Compacting on request…")
+	release()
+	screen.awaitState(func(s protocol.ChatState) bool {
+		return s.Status == protocol.ChatStatusIdle && protocol.Deref(s.Context) == fakeagent.AttnxCompacted
+	})
 	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
 	requireNoCompactUserRow(t, rows)
-	if got, want := compactionLines(rows), []string{"Compaction failed: Nothing to compact (session too small)"}; !slices.Equal(got, want) {
-		t.Fatalf("Pi failed compaction lines are %q, want %q", got, want)
+	if got, want := compactionLines(rows), []string{"Compacted on request · 272k → 20k tokens"}; !slices.Equal(got, want) || countRows(rows, "end") != 0 {
+		t.Fatalf("after /compact the chat shows %q, want one line %q and no end", rowTexts(rows), want)
 	}
-	for _, r := range rows {
-		if r.Tag == "end" {
-			t.Fatalf("failed /compact on Pi wrote an extra end row %+v", r)
-		}
+	if got := answerTo(t, app, session, "words-2", "and now?"); got != "you said: and now?" {
+		t.Fatalf("after /compact the chat answered %q", got)
+	}
+}
+
+func TestACompactionWhoseAttnxCannotStartAgainFailsAndTheChatGoesOnOnceItCan(t *testing.T) {
+	for _, tc := range []struct {
+		name, words string
+		ends        int
+		after       []string
+	}{
+		{"on request", "/compact", 0, []string{"Compaction failed: %s", "Compacted on request · 272k → 20k tokens"}},
+		{"when full", "full", 1, []string{"Compacted when full · 272k → 20k tokens"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w, app, session := attnxChat(t)
+			answerTo(t, app, session, "words-1", "cut")
+			setSetting(t, app, setting.AttnxOpenAIKey.Key, "")
+			turnEnded(app, session, sendToChat(t, app, session, "compact-1", tc.words))
+
+			why := "attn could not start the agent: it needs an API key of OpenAI: set " + setting.AttnxOpenAIKey.Key
+			screen := watchChat(t, app, session, "screen-1", nil)
+			screen.awaitState(statusIs(protocol.ChatStatusIdle))
+			rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+			if got, want := compactionLines(rows), []string{"Compaction failed: " + why}; !slices.Equal(got, want) || countRows(rows, "end") != tc.ends {
+				t.Fatalf("without a key the chat shows %q, want one line %q and %d ends", rowTexts(rows), want, tc.ends)
+			}
+
+			setSetting(t, app, setting.AttnxOpenAIKey.Key, "sk-attnx")
+			w.restart()
+			app = w.App()
+			screen = watchChat(t, app, session, "screen-2", nil)
+			sendToChat(t, app, session, "words-2", "and now?")
+			screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "you said: and now?" })
+			rows = readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+			want := slices.Clone(tc.after)
+			for i := range want {
+				want[i] = strings.ReplaceAll(want[i], "%s", why)
+			}
+			if got := compactionLines(rows); !slices.Equal(got, want) {
+				t.Fatalf("with a key again the chat shows %q, want the lines %q", rowTexts(rows), want)
+			}
+		})
+	}
+}
+
+func TestSlashCompactThatFailsShowsTheAgentsMessageWithoutUserOrEndRow(t *testing.T) {
+	for _, tc := range []struct {
+		agent fakeagent.Harness
+		read  string
+		why   string
+	}{
+		{fakeagent.Pi, acpPrompt, "Nothing to compact (session too small)"},
+		{fakeagent.Attnx, fakeagent.AttnxCompact, fakeagent.AttnxTooShort},
+	} {
+		t.Run(string(tc.agent), func(t *testing.T) {
+			w := newWorld(t, tc.agent)
+			if tc.agent == fakeagent.Pi {
+				w.SignInToACP(fakeagent.PiACPAgentName)
+			}
+			app := w.App()
+			session := acpChat(t, w, app, tc.agent, "")
+
+			mark := sendToChat(t, app, session, "compact-1", "/compact")
+			w.AwaitACPRead(tc.read)
+			turnEnded(app, session, mark)
+
+			rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+			requireNoCompactUserRow(t, rows)
+			if got, want := compactionLines(rows), []string{"Compaction failed: " + tc.why}; !slices.Equal(got, want) {
+				t.Fatalf("the failed compaction shows %q, want %q", got, want)
+			}
+			if countRows(rows, "end") != 0 {
+				t.Fatalf("the failed /compact wrote an end row: %q", rowTexts(rows))
+			}
+		})
 	}
 }
 
@@ -589,6 +669,41 @@ func TestWordsSentToACompactingChatJoinTheRunThatCompactsAndWaitOutACompactionOn
 		}
 		next.Answer("done")
 	})
+	t.Run("attnx compacts when full", func(t *testing.T) {
+		w, app, session := attnxChat(t)
+		answerTo(t, app, session, "words-1", "hello")
+		screen := watchChat(t, app, session, "screen-1", nil)
+		screen.next()
+		release := w.HoldACPCompact()
+		mark := sendToChat(t, app, session, "words-2", "full")
+		testworld.AwaitSessionSince(app, mark, session, compactingSession)
+		sinceStaysAtTheStart(t, w, screen, "Compacting when full…")
+		if waits(t, app, screen, session, "only the payment step") {
+			t.Fatal("words sent while a run compacts wait for the run's end, want them in the run")
+		}
+		if got := w.AwaitACPRead(fakeagent.AttnxSteer).Text; got != "only the payment step" {
+			t.Fatalf("the compacting attnx read %q, want the words sent to its run", got)
+		}
+		release()
+		screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "you said: only the payment step" })
+		if got, want := screen.compactionLines(), []string{"Compacted when full · 272k → 20k tokens"}; !slices.Equal(got, want) {
+			t.Fatalf("the chat's compaction lines are %q, want %q", got, want)
+		}
+	})
+	t.Run("attnx on request", func(t *testing.T) {
+		w, app, session := attnxChat(t)
+		answerTo(t, app, session, "words-1", "hello")
+		screen := watchChat(t, app, session, "screen-1", nil)
+		screen.next()
+		release := w.HoldACPCompact()
+		mark := sendToChat(t, app, session, "compact-1", "/compact")
+		testworld.AwaitSessionSince(app, mark, session, compactingSession)
+		if !waits(t, app, screen, session, "only the payment step") {
+			t.Fatal("words sent during /compact say they steer, want them queued: there is no run to join")
+		}
+		release()
+		screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "you said: only the payment step" })
+	})
 	t.Run("opencode on request", func(t *testing.T) {
 		w := newWorld(t, fakeagent.OpenCode)
 		app := w.App()
@@ -633,6 +748,16 @@ func TestACompactingCloseOnAChatCompactsAndClosesCleanly(t *testing.T) {
 		}
 	})
 
+	t.Run("attnx", func(t *testing.T) {
+		w, app, session := attnxChat(t)
+		answerTo(t, app, session, "words-1", "hello")
+		closeCompacting(t, w.Client(), session)
+		w.AwaitACPRead(fakeagent.AttnxCompact)
+		if closed := awaitClosed(app, session); protocol.Deref(closed.CloseReason) != compactReason {
+			t.Fatalf("ledger entry = %+v, want it closed for %q", closed, compactReason)
+		}
+	})
+
 	t.Run("pi", func(t *testing.T) {
 		w := newWorld(t, fakeagent.Pi)
 		w.SignInToACP(fakeagent.PiACPAgentName)
@@ -672,6 +797,25 @@ func TestStoppingAChatDuringSlashCompactCancelsIt(t *testing.T) {
 	requireTalked(t, "stop during compact", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: protocol.SessionID(session), Target: compacting.StopTarget}))
 	if got := w.AwaitACPRead("session/cancel").Method; got != "session/cancel" {
 		t.Fatalf("stopping during /compact sent %q, want session/cancel", got)
+	}
+}
+
+func TestStoppingAnAttnxChatDuringSlashCompactEndsItAndTheNextWordsAreAnswered(t *testing.T) {
+	w, app, session := attnxChat(t)
+	answerTo(t, app, session, "words-1", "hello")
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.next()
+	defer w.HoldACPCompact()()
+	sendToChat(t, app, session, "compact-1", "/compact")
+	compacting := screen.awaitState(statusIs(protocol.ChatStatusCompacting))
+	requireTalked(t, "stop during compact", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: protocol.SessionID(session), Target: compacting.StopTarget}))
+	w.AwaitACPRead(fakeagent.AttnxStop)
+	screen.awaitState(statusIs(protocol.ChatStatusIdle))
+	if got, want := screen.compactionLines(), []string{"Compaction failed"}; !slices.Equal(got, want) {
+		t.Fatalf("the chat's compaction lines are %q, want %q", got, want)
+	}
+	if got := answerTo(t, app, session, "words-2", "and now?"); got != "you said: and now?" {
+		t.Fatalf("after the stopped /compact the chat answered %q", got)
 	}
 }
 
