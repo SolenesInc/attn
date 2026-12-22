@@ -15,9 +15,38 @@ type Turn struct {
 	CompactInput       string
 	ReportedCompaction bool
 	Turned             bool
+	logged             loggedRun
+}
+
+type loggedRun struct {
+	begun   bool
+	stopped bool
+}
+
+func (r *loggedRun) observe(e chatlog.Entry) {
+	switch d := e.Data.(type) {
+	case chatlog.End:
+		*r = loggedRun{}
+	case chatlog.Notice:
+		switch {
+		case d.Event == chatlog.NoticeInterrupted:
+			r.stopped = true
+		case d.Compaction != nil && !r.begun:
+			*r = loggedRun{begun: true}
+		}
+	default:
+		if !r.begun && chatlog.InRun(d) {
+			*r = loggedRun{begun: true}
+		}
+	}
+}
+
+func (t *Turn) Reopen() {
+	t.Open, t.Stopped = true, t.logged.stopped
 }
 
 func (t *Turn) Observe(e chatlog.Entry, openOnOutput bool) {
+	t.logged.observe(e)
 	switch d := e.Data.(type) {
 	case chatlog.User:
 		if !t.Open {

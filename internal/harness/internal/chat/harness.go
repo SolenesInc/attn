@@ -79,7 +79,7 @@ func (h *Harness) chat(s harness.SessionID) (*Chat, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Chat{h: h, id: s, log: log.Chat(string(s)), store: log, stops: map[string]bool{}, draining: map[string]bool{}}
+	c := &Chat{h: h, id: s, log: log.Chat(string(s)), store: log, draining: map[string]bool{}}
 	h.chats[s] = c
 	return c, nil
 }
@@ -319,12 +319,12 @@ func (h *Harness) Rows(ctx context.Context, s harness.SessionID, q harness.RowsQ
 	return json.Marshal(page)
 }
 
-func (h *Harness) Interrupt(ctx context.Context, s harness.SessionID, request string) error {
+func (h *Harness) Interrupt(ctx context.Context, s harness.SessionID, request string, target *protocol.ChatStopTarget) error {
 	c, err := h.heldChat(s)
 	if err != nil {
 		return err
 	}
-	return c.interrupt(ctx, request)
+	return c.interrupt(ctx, request, target)
 }
 
 func (h *Harness) Approve(ctx context.Context, s harness.SessionID, call string, a harness.Approval) error {

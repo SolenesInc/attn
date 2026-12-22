@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -245,6 +246,8 @@ type Batch struct {
 	SettleModel        *SettleModel
 	StoppedAt          *int64
 	Background         *[]BackgroundTask
+	// Running commits the batch only while this entry begins the open run, or is the open compaction outside a run.
+	Running *int64
 }
 
 type Change interface{ change() }
@@ -347,6 +350,8 @@ type Read struct {
 
 var ErrConflict = errors.New("chatlog: batch contradicts the log")
 
+var ErrNotRunning = errors.New("chatlog: what the batch is for no longer runs")
+
 var ErrRemoved = errors.New("chatlog: the chat's log is removed")
 
 func (c *Chat) Commit(ctx context.Context, b Batch) (Head, error) {
@@ -419,6 +424,11 @@ type writer struct {
 func (w *writer) apply(head *Head, b Batch) (bool, error) {
 	changed := false
 	w.touched = map[string]Data{}
+	if b.Running != nil {
+		if err := w.running(*b.Running); err != nil {
+			return false, err
+		}
+	}
 	if b.Desired != nil {
 		if b.DesiredExpectedGen != nil && head.DesiredGen != *b.DesiredExpectedGen {
 			return false, ErrConflict
@@ -648,8 +658,7 @@ func (w *writer) entry(ch Change) error {
 
 func (w *writer) openRun() (string, error) {
 	var id string
-	err := w.tx.QueryRowContext(w.ctx, `SELECT id FROM entry WHERE chat = ? AND seq > (SELECT COALESCE(MAX(seq), 0) FROM entry WHERE chat = ? AND kind = ?) AND kind IN (SELECT value FROM json_each(?)) ORDER BY seq LIMIT 1`,
-		w.chat, w.chat, KindEnd, kindList(runKinds)).Scan(&id)
+	err := w.tx.QueryRowContext(w.ctx, `SELECT id `+runStart, runStartArgs(w.chat, math.MaxInt64)...).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -666,6 +675,37 @@ func (w *writer) nextSeq() (int64, error) {
 	}
 	*w.lastSeq++
 	return *w.lastSeq, nil
+}
+
+func (w *writer) running(entry int64) error {
+	var kind string
+	var raw []byte
+	var open int64
+	err := w.tx.QueryRowContext(w.ctx, `SELECT seq `+runStart, runStartArgs(w.chat, math.MaxInt64)...).Scan(&open)
+	if err == nil && open == entry {
+		return nil
+	}
+	if err == nil {
+		return ErrNotRunning
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	err = w.tx.QueryRowContext(w.ctx, `SELECT kind, data FROM entry WHERE chat = ? AND seq = ?`, w.chat, entry).Scan(&kind, &raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotRunning
+	}
+	if err != nil {
+		return err
+	}
+	data, err := decodeData(Kind(kind), raw)
+	if err != nil {
+		return err
+	}
+	if notice, ok := data.(Notice); !ok || !notice.Compacting() {
+		return ErrNotRunning
+	}
+	return nil
 }
 
 func (w *writer) load(id string) (Data, error) {
@@ -1124,10 +1164,15 @@ func (c *Chat) EndsAfter(ctx context.Context, after int64) (bool, error) {
 	return found > 0, err
 }
 
+const runStart = `FROM entry WHERE chat = ? AND seq < ? AND kind IN (SELECT value FROM json_each(?))
+	AND seq > COALESCE((SELECT seq FROM entry WHERE chat = ? AND seq < ? AND kind = ? ORDER BY seq DESC LIMIT 1), 0) ORDER BY seq LIMIT 1`
+
+func runStartArgs(chat string, before int64) []any {
+	return []any{chat, before, kindList(runKinds), chat, before, KindEnd}
+}
+
 func (c *Chat) RunBefore(ctx context.Context, before int64) (Read, error) {
-	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq < ? AND kind IN (SELECT value FROM json_each(?))
-		AND seq > COALESCE((SELECT seq FROM entry WHERE chat = ? AND seq < ? AND kind = ? ORDER BY seq DESC LIMIT 1), 0) ORDER BY seq LIMIT 1`,
-		c.id, before, kindList(runKinds), c.id, before, KindEnd)
+	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed `+runStart, runStartArgs(c.id, before)...)
 }
 
 func (c *Chat) readEntries(ctx context.Context, query string, args ...any) (Read, error) {

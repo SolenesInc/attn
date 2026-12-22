@@ -13658,6 +13658,16 @@ model ChatState {
   commands?: ChatSlashCommand[];
   // What runs in the background, oldest first.
   background?: ChatBackgroundTask[];
+  // What a Stop sent now would stop; absent when nothing runs.
+  stopTarget?: ChatStopTarget;
+}
+
+// One run of a chat, by the entry it began with, or a compaction outside a
+// run, by its notice's entry. It stays the same until that run or compaction
+// ends.
+model ChatStopTarget {
+  conversation: string;
+  entry: safeint;
 }
 
 // The person's words to a chat, from its composer. The home places them on
@@ -13679,12 +13689,15 @@ model ChatSendMessage {
 }
 
 // Stops the run of a chat. What it said stays. The chat's interrupted row names
-// the stop by request_id, with the inputs it took back.
+// the stop by request_id, with the inputs it took back. With a target, the stop
+// is refused and changes nothing unless that is what runs when it arrives;
+// without one, it stops whatever runs.
 @extension("x-on", #{ session: "session_id" })
 model ChatStopMessage {
   cmd: "chat_stop";
   request_id: string;
   session_id: SessionID;
+  target?: ChatStopTarget;
 }
 
 // Answers the request a chat's agent sent before it runs the call: now lets

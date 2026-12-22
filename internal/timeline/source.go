@@ -256,6 +256,12 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 		state.Status = protocol.ChatStatusWorking
 		state.Since = nonzero(v.run.at)
 	}
+	switch {
+	case v.run.entry != 0:
+		state.StopTarget = &protocol.ChatStopTarget{Conversation: v.conversation, Entry: int(v.run.entry)}
+	case v.compacting != nil:
+		state.StopTarget = &protocol.ChatStopTarget{Conversation: v.conversation, Entry: int(v.compacting.seq)}
+	}
 	var tokens int64
 	for _, spent := range v.tokens {
 		tokens += spent

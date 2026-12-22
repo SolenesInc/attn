@@ -32,7 +32,7 @@ type ChatAdapter interface {
 type ChatPart interface {
 	Timeline(ctx context.Context, s SessionID) (courier.Source, error)
 	Rows(ctx context.Context, s SessionID, q RowsQuery) (json.RawMessage, error)
-	Interrupt(ctx context.Context, s SessionID, request string) error
+	Interrupt(ctx context.Context, s SessionID, request string, target *protocol.ChatStopTarget) error
 	Continue(ctx context.Context, s SessionID) error
 	Model(ctx context.Context, s SessionID, model, effort string) (chosen string, err error)
 	PermissionMode(ctx context.Context, s SessionID, mode protocol.ChatPermissionMode) error
@@ -75,6 +75,8 @@ type RowsQuery struct {
 	Work            *string
 	Waiting         bool
 }
+
+var ErrStopTargetOver = errors.New("what this Stop was for already ended; nothing was stopped")
 
 var errNoTimeline = errors.New("its harness keeps no timeline attn can watch")
 

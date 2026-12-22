@@ -111,7 +111,7 @@ func (m *mapper) Step(st *chat.Step) error {
 
 func (m *mapper) syncTurn(s saved) {
 	if !m.turn.Open && (s.Core.RunOpen() || s.Compact != "") {
-		m.turn.Open = true
+		m.turn.Reopen()
 		m.turn.Compact = s.Compact
 		m.turn.CompactInput = s.CompactInput
 	} else if m.turn.Open && s.Compact != "" {

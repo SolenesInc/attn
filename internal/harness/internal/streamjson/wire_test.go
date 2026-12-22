@@ -194,7 +194,7 @@ func TestStopGivesBackWordsClaudeHasNotReadInATurnItsBackgroundWorkBegan(t *test
 	w.passed(3)
 	w.release(1)
 	w.until("Claude queues the words", "", func(j journalRead) bool { return j.written >= 10 })
-	if err := w.h.Interrupt(context.Background(), session, "stop"); err != nil {
+	if err := w.h.Interrupt(context.Background(), session, "stop", nil); err != nil {
 		t.Fatal(err)
 	}
 	w.release(4)
@@ -340,7 +340,7 @@ func TestAnAgentThatDiesMidTurnEndsTheRunCutShort(t *testing.T) {
 func TestAnInterruptBeforeTheInitializeAnswerSendsNoInterrupt(t *testing.T) {
 	w := scripted(t, expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI))
 	w.deliver("first", "say hello", harness.VoiceUser)
-	if err := w.h.Interrupt(context.Background(), session, "stop"); err != nil {
+	if err := w.h.Interrupt(context.Background(), session, "stop", nil); err != nil {
 		t.Fatal(err)
 	}
 	w.release(1)

@@ -174,7 +174,7 @@ func (r *replay) run() {
 					return j.written >= lines
 				})
 			case step.Call == "interrupt":
-				if err := w.h.Interrupt(ctx, session, fmt.Sprint("stop/", proc)); err != nil {
+				if err := w.h.Interrupt(ctx, session, fmt.Sprint("stop/", proc), nil); err != nil {
 					t.Fatal(err)
 				}
 			case step.End == sdkparity.EndInput:

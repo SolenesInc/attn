@@ -87,6 +87,22 @@ func approvalFakes() []approvalFake {
 	}
 }
 
+// takesWords has the chat's agent take the words sent to it while it worked, and answer them.
+func (f approvalFake) takesWords(t *testing.T, w *world, words string) {
+	t.Helper()
+	var got string
+	if f.harness == fakeagent.Claude {
+		task := w.HeadlessTask()
+		got = task.Prompt
+		task.Answer("read")
+	} else {
+		got = w.AwaitACPRead(acpPrompt).Text
+	}
+	if got != words {
+		t.Fatalf("the agent took %q next, want the words that waited", got)
+	}
+}
+
 // heldChat is an idle chat whose agent asked to run rm -rf build, which waits.
 func heldChat(t *testing.T, w *world, app *testworld.Peer, fake approvalFake) (string, *chatScreen, chatRow) {
 	t.Helper()
@@ -290,6 +306,70 @@ func TestStoppingAChatAnswersItsHeldRequestAsCancelled(t *testing.T) {
 			if r := approve(t, app, session, call.ID, "approve-1", "now", ""); r.Success {
 				t.Fatal("allowing a call a stop cancelled succeeded, want it refused")
 			}
+		})
+	}
+}
+
+func TestAStopForARunThatEndedLeavesTheNextRunItsHeldCallAndTheWaitingWords(t *testing.T) {
+	for _, fake := range approvalFakes() {
+		t.Run(fake.name, func(t *testing.T) {
+			w := newWorld(t, fake.harness)
+			app := w.App()
+			session, screen, first := heldChat(t, w, app, fake)
+			ended := screen.state().StopTarget
+			if ended == nil {
+				t.Fatal("a chat that works names nothing to stop")
+			}
+			requireTalked(t, "now", approve(t, app, session, first.ID, "approve-1", "now", ""))
+			fake.heard(t, w)
+			if idle := screen.awaitState(statusIs(protocol.ChatStatusIdle)); idle.StopTarget != nil {
+				t.Fatalf("an idle chat names %+v to stop, want nothing", *idle.StopTarget)
+			}
+
+			held := awaitHeld(t, w, app, fake, screen, session, "git status")
+			const words = "then read the docs"
+			requireTalked(t, "a send while the chat works", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: words, AfterTurn: protocol.Ptr(true)}))
+			running := screen.awaitState(func(s protocol.ChatState) bool { return len(s.Inbox) == 1 })
+			stop := func(request string, target *protocol.ChatStopTarget) protocol.ChatResultMessage {
+				return talkToChat(app, request, protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: request, SessionID: protocol.SessionID(session), Target: target})
+			}
+			elsewhere := *running.StopTarget
+			elsewhere.Conversation = "another conversation"
+			for name, target := range map[string]*protocol.ChatStopTarget{"the run that ended": ended, "another conversation": &elsewhere} {
+				if r := stop("late-stop", target); r.Success || protocol.Deref(r.Error) == "" {
+					t.Fatalf("a stop for %s answered %+v, want it refused", name, r)
+				}
+			}
+			requireTalked(t, "now for the second run", approve(t, app, session, held.ID, "approve-2", "now", ""))
+			if got := fake.heard(t, w); !got.allowed || got.cancelled {
+				t.Fatalf("after a stop for the run before, the agent heard %+v, want its held call allowed", got)
+			}
+			fake.takesWords(t, w, words)
+			if answered := screen.awaitRow(func(r chatRow) bool { return r.Tag == "user" && r.Text == words }); answered.Entry <= held.Entry {
+				t.Fatalf("the waiting words went to the chat at entry %d, want them after the second run's call at %d", answered.Entry, held.Entry)
+			}
+			if slices.ContainsFunc(screen.rows, func(r chatRow) bool { return r.Event == "interrupted" }) {
+				t.Fatalf("the chat shows %q, want no interruption", rowTexts(screen.rows))
+			}
+		})
+	}
+}
+
+func TestAStopForTheRunThatWorksStopsItOnceAlsoWhenItIsSentAgainAfterARestart(t *testing.T) {
+	for _, fake := range approvalFakes() {
+		t.Run(fake.name, func(t *testing.T) {
+			w := newWorld(t, fake.harness)
+			app := w.App()
+			session, screen, _ := heldChat(t, w, app, fake)
+			stop := protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: protocol.SessionID(session), Target: screen.state().StopTarget}
+			requireTalked(t, "stop", talkToChat(app, "stop-1", stop))
+			if got := fake.heard(t, w); got.allowed || !got.cancelled {
+				t.Fatalf("after a stop for its run the agent heard %+v, want its request cancelled", got)
+			}
+			screen.awaitState(statusIs(protocol.ChatStatusIdle))
+
+			w.restart()
+			requireTalked(t, "the same stop after a restart", talkToChat(w.App(), "stop-1", stop))
 		})
 	}
 }

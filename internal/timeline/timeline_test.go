@@ -181,8 +181,8 @@ func TestEachAnsweredRunEndsInOneTurnRowWithTheSameTimesHoweverItIsRead(t *testi
 
 	commit(t, chat, chatlog.Place{ID: "k6", Card: chatlog.Card{Module: "notes", Screen: "pinned", Text: "Pinned", At: 4500}})
 	s.pull()
-	if state := s.state(); state["status"] != "idle" {
-		t.Fatalf("a card placed between runs leaves the chat %v, want it idle", state["status"])
+	if state := s.state(); state["status"] != "idle" || state["stopTarget"] != nil {
+		t.Fatalf("a card placed between runs leaves the chat %v with stop target %v, want it idle with none", state["status"], state["stopTarget"])
 	}
 	commit(t, chat, user("u7", "now build it", 5000))
 	s.pull()
@@ -511,6 +511,9 @@ func TestAFreshScreenCountsTheRunsBeforeItsWindowAndARunThatOpenedBeforeIt(t *te
 
 	timeline := s.pull()["timeline"].(map[string]any)
 	state := timeline["state"].(map[string]any)
+	if want := map[string]any{"conversation": "chat-1", "entry": 7.0}; !reflect.DeepEqual(state["stopTarget"], want) {
+		t.Fatalf("a window that starts inside the open run names %v to stop, want the run's first entry %v", state["stopTarget"], want)
+	}
 	if timeline["before"] == 0.0 || state["status"] != "working" || state["since"] != 5000.0 || state["tokens"] != 630.0 || state["context"] != 300.0 {
 		t.Fatalf("a fresh screen whose window starts inside the open run has state %v, want working since 5000 with 630 tokens and the newest context 300", state)
 	}

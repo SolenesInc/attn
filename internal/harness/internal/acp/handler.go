@@ -252,7 +252,7 @@ func (h *handler) Step(st *chat.Step) error {
 	}
 	s := newStep(st, st.Stored)
 	if comp := h.tail.Compaction(); !h.turn.Open && s.waiting(acpconn.MethodSessionPrompt) != nil && comp != nil {
-		h.turn.Open = true
+		h.turn.Reopen()
 		h.turn.Compact = cmp.Or(comp.Of().Trigger, chatlog.CompactRequest)
 		h.turn.CompactInput = comp.InputID()
 		h.turn.ReportedCompaction = !comp.Open()

@@ -51,7 +51,6 @@ type Chat struct {
 	serveStored  bool
 	closing      bool
 	idle         bool
-	stops        map[string]bool
 	draining     map[string]bool
 	startRefused string
 	stopAsked    uint64
@@ -642,14 +641,15 @@ func (c *Chat) compactsAlone(ctx context.Context) (bool, error) {
 	return ok && n.Compacting() && n.Compaction.Trigger != chatlog.CompactFull, nil
 }
 
-func (c *Chat) interrupt(ctx context.Context, request string) error {
-	c.mu.Lock()
-	done := c.stops[request]
-	c.mu.Unlock()
-	if done {
-		return nil
-	}
+func (c *Chat) interrupt(ctx context.Context, request string, target *protocol.ChatStopTarget) error {
+	stop := "stop/" + request
 	for {
+		if _, done, err := c.log.Entry(ctx, stop); err != nil || done {
+			return err
+		}
+		if target != nil && target.Conversation != string(c.id) {
+			return harness.ErrStopTargetOver
+		}
 		inputs, err := c.log.Stored(ctx)
 		if err != nil {
 			return err
@@ -670,27 +670,32 @@ func (c *Chat) interrupt(ctx context.Context, request string) error {
 				notice.Withdrawn = append(notice.Withdrawn, chatlog.Withdrawn{Input: in.ID, Author: in.Author, Text: in.Text, Pictures: in.Pictures})
 			}
 		}
-		if !running && len(moved) == 0 {
-			return nil
-		}
-		c.mu.Lock()
-		c.stopAsked++
-		c.mu.Unlock()
-		_, err = c.log.Commit(ctx, chatlog.Batch{
+		batch := chatlog.Batch{
 			Inputs:      moved,
-			Entries:     []chatlog.Change{chatlog.Add{ID: "stop/" + request, Data: notice}},
+			Entries:     []chatlog.Change{chatlog.Add{ID: stop, Data: notice}},
 			CancelHolds: true,
 			StoppedAt:   &now,
-		})
+		}
+		if target != nil {
+			batch.Running = ptr(int64(target.Entry))
+		} else {
+			if !running && len(moved) == 0 {
+				return nil
+			}
+			c.mu.Lock()
+			c.stopAsked++
+			c.mu.Unlock()
+		}
+		_, err = c.log.Commit(ctx, batch)
+		if errors.Is(err, chatlog.ErrNotRunning) {
+			return harness.ErrStopTargetOver
+		}
 		if errors.Is(err, chatlog.ErrConflict) {
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		c.mu.Lock()
-		c.stops[request] = true
-		c.mu.Unlock()
 		c.drainRings(ctx)
 		for _, id := range compacts {
 			c.h.host.Events().Compaction(c.id, harness.Compaction{Input: id, Result: harness.CompactionFailed, Reason: "stopped"})

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "893411adc031";
+pub const PROTOCOL_VERSION: &str = "5557d5aabdb9";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -4418,6 +4418,8 @@ pub struct ChatState {
     pub since: Option<i64>,
     pub status: ChatStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopTarget: Option<ChatStopTarget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tokens: Option<i64>,
 }
 pub type ChatStatus = String;
@@ -4426,6 +4428,8 @@ pub struct ChatStopMessage {
     pub cmd: String,
     pub request_id: String,
     pub session_id: SessionID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<ChatStopTarget>,
 }
 
 impl Default for ChatStopMessage {
@@ -4434,6 +4438,7 @@ impl Default for ChatStopMessage {
             cmd: "chat_stop".to_string(),
             request_id: Default::default(),
             session_id: Default::default(),
+            target: Default::default(),
         }
     }
 }
@@ -4443,6 +4448,11 @@ impl ChatStopMessage {
     pub fn new() -> Self {
         Self::default()
     }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatStopTarget {
+    pub conversation: String,
+    pub entry: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatTimeline {

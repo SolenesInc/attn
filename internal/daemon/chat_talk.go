@@ -87,7 +87,7 @@ func (d *Daemon) stopChat(ctx context.Context, msg protocol.ChatStopMessage) (ch
 	if err != nil {
 		return chatAnswer{}, err
 	}
-	return chatAnswer{}, chat.Interrupt(ctx, msg.SessionID, msg.RequestID)
+	return chatAnswer{}, chat.Interrupt(ctx, msg.SessionID, msg.RequestID, msg.Target)
 }
 
 func (d *Daemon) approveChatCall(ctx context.Context, msg protocol.ChatApproveMessage) (chatAnswer, error) {

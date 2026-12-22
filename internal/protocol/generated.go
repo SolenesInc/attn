@@ -3984,6 +3984,9 @@ type ChatState struct {
 	// Status corresponds to the JSON schema field "status".
 	Status ChatStatus `json:"status"`
 
+	// StopTarget corresponds to the JSON schema field "stopTarget".
+	StopTarget *ChatStopTarget `json:"stopTarget,omitempty,omitzero"`
+
 	// Tokens corresponds to the JSON schema field "tokens".
 	Tokens *int `json:"tokens,omitempty,omitzero"`
 }
@@ -4003,6 +4006,17 @@ type ChatStopMessage struct {
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
+
+	// Target corresponds to the JSON schema field "target".
+	Target *ChatStopTarget `json:"target,omitempty,omitzero"`
+}
+
+type ChatStopTarget struct {
+	// Conversation corresponds to the JSON schema field "conversation".
+	Conversation string `json:"conversation"`
+
+	// Entry corresponds to the JSON schema field "entry".
+	Entry int `json:"entry"`
 }
 
 type ChatTimeline struct {

@@ -662,8 +662,11 @@ func TestStoppingAChatDuringSlashCompactCancelsIt(t *testing.T) {
 	mark := sendToChat(t, app, session, "compact-1", "/compact")
 	w.AwaitACPRead(acpPrompt)
 	testworld.AwaitSessionSince(app, mark, session, compactingSession)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.next()
+	compacting := screen.awaitState(statusIs(protocol.ChatStatusCompacting))
 
-	requireTalked(t, "stop during compact", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: protocol.SessionID(session)}))
+	requireTalked(t, "stop during compact", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: protocol.SessionID(session), Target: compacting.StopTarget}))
 	if got := w.AwaitACPRead("session/cancel").Method; got != "session/cancel" {
 		t.Fatalf("stopping during /compact sent %q, want session/cancel", got)
 	}
