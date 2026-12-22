@@ -7,6 +7,7 @@ import {
   HomeGatewayPushBellScope,
   HomeGatewayPushLevel,
   HomeGatewaySeedStatus,
+  HomeGatewaySessionKind,
   HomeGatewaySessionState,
   HomeGatewayWaitConditionKind,
   HomeGatewayWaitEndCause,
@@ -18,13 +19,15 @@ import { decodeHomeGatewayEvent } from './decode'
 const session = { id: 's1', title: 'Fix the build', agent: 'claude', offline: false }
 
 describe('decodeHomeGatewayEvent', () => {
-  it('decodes a session state this build does not know as unknown', () => {
+  it('decodes a session state and kind this build does not know as unknown', () => {
     const decoded = decodeHomeGatewayEvent(
       JSON.stringify({
         event: 'sessions',
         sessions: [
           { ...session, state: 'dreaming', mood: 'calm' },
           { ...session, id: 's2', state: 'waiting', waiting_since: '2026-11-02T10:00:00Z' },
+          { ...session, id: 's3', state: 'idle', kind: 'chat' },
+          { ...session, id: 's4', state: 'idle', kind: 'canvas' },
         ],
       }),
     )
@@ -34,6 +37,8 @@ describe('decodeHomeGatewayEvent', () => {
       sessions: [
         { id: 's1', state: HomeGatewaySessionState.Unknown },
         { id: 's2', state: HomeGatewaySessionState.Waiting, waiting_since: new Date('2026-11-02T10:00:00Z') },
+        { id: 's3', kind: HomeGatewaySessionKind.Chat },
+        { id: 's4', kind: HomeGatewaySessionKind.Unknown },
       ],
     })
   })

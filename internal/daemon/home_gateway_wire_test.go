@@ -24,8 +24,12 @@ import (
 
 type testPhone struct {
 	t                *testing.T
+	phone            *testworld.Phone
+	qr               testworld.PhoneQR
 	socket           *testworld.PhoneSocket
 	fromHome         chan []byte
+	couriers         chan protocol.CourierFrame
+	chatPages        chan protocol.ChatRowsFrame
 	homeOnline       atomic.Bool
 	presence         chan struct{}
 	closed           chan struct{}
@@ -54,14 +58,34 @@ func connectPhone(t *testing.T, w *world, name, profileID string) *testPhone {
 		t.Fatalf("phone_pair_begin for %s: %s", profileID, protocol.Deref(begun.Error))
 	}
 	qr := testworld.ParsePhoneQR(t, begun.PairingCode.Qr)
-	socket, err := testworld.NewPhone(t, w.cloud, name).DialToPair(qr)
+	paired := testworld.NewPhone(t, w.cloud, name)
+	socket, err := paired.DialToPair(qr)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := socket.Pair(qr); err != nil {
 		t.Fatal(err)
 	}
-	p := &testPhone{t: t, socket: socket, fromHome: make(chan []byte, 64), presence: make(chan struct{}, 1), closed: make(chan struct{}), left: make(chan struct{}), asks: map[string]homegateway.HomeGatewayAsk{}, seeds: map[string]homegateway.HomeGatewaySeed{}}
+	return listeningPhone(t, paired, qr, socket)
+}
+
+// back is the phone connecting again after its link ended, welcomed.
+func (p *testPhone) back() *testPhone {
+	p.t.Helper()
+	socket, err := p.phone.Dial(p.qr)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	if err := socket.Resume(p.qr); err != nil {
+		p.t.Fatal(err)
+	}
+	again := listeningPhone(p.t, p.phone, p.qr, socket)
+	again.welcomed()
+	return again
+}
+
+func listeningPhone(t *testing.T, phone *testworld.Phone, qr testworld.PhoneQR, socket *testworld.PhoneSocket) *testPhone {
+	p := &testPhone{t: t, phone: phone, qr: qr, socket: socket, fromHome: make(chan []byte, 64), couriers: make(chan protocol.CourierFrame, 64), chatPages: make(chan protocol.ChatRowsFrame, 64), presence: make(chan struct{}, 1), closed: make(chan struct{}), left: make(chan struct{}), asks: map[string]homegateway.HomeGatewayAsk{}, seeds: map[string]homegateway.HomeGatewaySeed{}}
 	p.homeOnline.Store(true)
 	go p.listen()
 	t.Cleanup(func() {
@@ -94,11 +118,30 @@ func (p *testPhone) listen() {
 			}
 			continue
 		}
-		select {
-		case p.fromHome <- delivered.Message:
-		case <-p.left:
+		if !p.keep(delivered.Message) {
 			return
 		}
+	}
+}
+
+func (p *testPhone) keep(message []byte) bool {
+	switch message[0] {
+	case protocol.BinaryFrameTypeCourier:
+		frame, err := protocol.DecodeCourierFrame(message)
+		return err == nil && offer(p.couriers, frame, p.left)
+	case protocol.BinaryFrameTypeChatRows:
+		frame, err := protocol.DecodeChatRowsFrame(message)
+		return err == nil && offer(p.chatPages, frame, p.left)
+	}
+	return offer(p.fromHome, message, p.left)
+}
+
+func offer[T any](to chan<- T, message T, left <-chan struct{}) bool {
+	select {
+	case to <- message:
+		return true
+	case <-left:
+		return false
 	}
 }
 
@@ -397,6 +440,10 @@ func TestHomeGatewayAnswersACommandItCannotReadOrDoesNotServeAndKeepsThePhoneCon
 		{`{"cmd":"seed_note","request_id":"r-note","seed_id":"s-1","body":{}}`, "seed_result", "body"},
 		{`{"cmd":"seed_move","request_id":"r-move","seed_id":"s-1","verb":"park","text":1}`, "seed_result", "text"},
 		{`{"cmd":"seed_wait_end","request_id":"r-wait","seed_id":"s-1","action":2}`, "seed_result", "action"},
+		{`{"cmd":"approval_rule_revoke","request_id":"r-revoke","id":7}`, "chat_result", "id"},
+		{`{"cmd":"chat_continue","request_id":"r-continue","session_id":7}`, "chat_result", "session_id"},
+		{`{"cmd":"chat_rows","request_id":"r-rows","session_id":"s-1","from":"start"}`, "chat_rows_result", "from"},
+		{`{"cmd":"chat_stop","request_id":"r-stop","session_id":"s-1","target":"what runs"}`, "chat_result", "target"},
 		{`{"cmd":"submit_prompt","request_id":"r-submit","session_id":"s-1","text":5}`, "submit_result", "text"},
 	} {
 		var sent struct {
@@ -423,6 +470,11 @@ func TestHomeGatewayAnswersACommandItCannotReadOrDoesNotServeAndKeepsThePhoneCon
 	phone.next("terminal_error", &failed)
 	if failed.TerminalID != "t-1" || !strings.Contains(failed.Message, "terminal_attach") || !strings.Contains(failed.Message, "cols") {
 		t.Errorf("a terminal_attach with words for cols got %+v, want terminal_error for t-1 naming cols", failed)
+	}
+
+	phone.send(json.RawMessage(`{"cmd":"chat_watch","session_id":"s-1","courier":"c-1","resume":"where I was"}`))
+	if reason := phone.courierEnded("c-1").Reason; !strings.Contains(reason, "chat_watch") || !strings.Contains(reason, "resume") {
+		t.Errorf("a chat_watch with words for resume ended with %q, want it naming resume", reason)
 	}
 
 	var unserved homegateway.HomeGatewayUnserved

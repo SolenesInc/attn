@@ -159,6 +159,10 @@ type homeGatewayConn struct {
 	order       terminalOrder
 	terminalsMu sync.Mutex
 	terminals   map[protocol.TerminalID]*homeGatewayTerminal
+
+	ctx       context.Context
+	chats     *chatWatches
+	chatQueue *homeGatewayQueue
 }
 
 func (g *homeGatewayConns) add(conn *homeGatewayConn) {
@@ -306,13 +310,20 @@ func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStre
 	defer stopClosing()
 
 	conn := &homeGatewayConn{phone: phone, caller: phoneCaller(phone), stream: stream, changed: make(chan struct{}, 1), gardenChanged: make(chan struct{}, 1), modulesChanged: make(chan struct{}, 1), seedChanges: make(chan struct{}, 1), pinged: make(chan struct{}, 1), terminals: map[protocol.TerminalID]*homeGatewayTerminal{},
-		artifactsChanged: make(chan struct{}, 1), openArtifacts: map[string]struct{}{}, changedArtifacts: map[string]struct{}{}}
+		artifactsChanged: make(chan struct{}, 1), openArtifacts: map[string]struct{}{}, changedArtifacts: map[string]struct{}{}, chatQueue: newHomeGatewayQueue()}
+	ctx, cancel := context.WithCancel(d.life.Context())
+	defer cancel()
+	conn.ctx = ctx
+	conn.chats = d.homeGatewayChatWatches(conn)
 	d.home.homeGateway.add(conn)
 	defer d.home.homeGateway.remove(conn)
 	if err := d.homeGatewayWelcome(conn); err != nil {
 		return err
 	}
 
+	if !d.life.Go("homeGatewaySendQueued", func() { d.homeGatewaySendQueued(ctx, conn) }) {
+		return errDaemonStopping
+	}
 	ended := make(chan error, 1)
 	received := make(chan struct{})
 	if !d.life.Go("homeGatewayReceive", func() { defer close(received); ended <- d.homeGatewayReceive(conn) }) {
@@ -321,6 +332,7 @@ func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStre
 	defer func() {
 		stream.Close()
 		<-received
+		conn.chats.leave()
 		d.homeGatewayDetachAll(conn)
 	}()
 	for {
@@ -365,6 +377,8 @@ func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStre
 			if err := homeGatewaySend(conn, homegateway.HomeGatewayPong{Event: "pong"}); err != nil {
 				return err
 			}
+		case <-conn.chatQueue.behind:
+			return errPhoneBehind
 		case err := <-ended:
 			return err
 		}
@@ -588,6 +602,9 @@ func (d *Daemon) homeGatewaySessions(phone HomeGatewayPhone, api int) homegatewa
 			out.Launch = homeGatewayLaunch(launch.Steps)
 		}
 		d.decorateSessionWithTurn(session)
+		if api >= homeGatewayChatAPI {
+			out.Kind = protocol.Ptr(homegateway.HomeGatewaySessionKind(session.Kind))
+		}
 		if api >= homeGatewayPushClearAPI && protocol.Deref(session.TurnOwed) {
 			out.TurnOwed = protocol.Ptr(true)
 		}

@@ -19,10 +19,13 @@ using TypeSpec.JsonSchema;
 // Since api 31, module screens use @attn/store, paths in parts, and the final module names.
 // Since api 32, a phone dismisses an ask without questions with ask_dismiss.
 // Since api 33, a module names the data the phone keeps itself.
+// Since api 34, the phone reads and drives chats: chat_watch, courier_ack,
+// courier_close, chat_rows, chat_stop, chat_continue, approval_rules and
+// approval_rule_revoke, beside submit_prompt and chat_approve.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 33;
+const HOME_GATEWAY_API_VERSION = 34;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -161,6 +164,14 @@ model HomeGatewaySession {
   // Since api 17: true while the session owes you a turn, in any state. The
   // home keeps a session's push notification on the phone until this is false.
   turn_owed?: boolean;
+  // Since api 34: chat for a session chat_watch follows.
+  kind?: HomeGatewaySessionKind;
+}
+
+enum HomeGatewaySessionKind {
+  terminal,
+  chat,
+  kind_unknown: "unknown",
 }
 
 // Since api 16: phone push notification level for a pairing default or session override.
@@ -275,6 +286,131 @@ model HomeGatewayChatApproveResult {
   event: "chat_approve_result";
   request_id: string;
   error?: string;
+}
+
+// Since api 34: follows a chat of the pairing's profile, as the desktop's
+// chat_watch does. What changes comes as binary frame 0x03:
+// [0x03][id length][courier][n: uint32 BE][flags][load], whose n, fresh flag
+// and deflated load main.tsp's ChatWatchMessage defines. The phone picks the
+// courier id, 1 to 255 bytes, a new one for each fresh watch on a connection.
+// resume is the last n it applied of a courier it goes on with, also over a
+// new connection. The home refuses a watch, or ends one, with courier_ended.
+model HomeGatewayChatWatch {
+  cmd: "chat_watch";
+  session_id: string;
+  courier: string;
+  resume?: int32;
+}
+
+// Since api 34: the phone applied every message of the courier through
+// applied. The home sends more only while little is unacknowledged.
+model HomeGatewayCourierAck {
+  cmd: "courier_ack";
+  courier: string;
+  applied: int32;
+}
+
+// Since api 34: the phone no longer shows the chat.
+model HomeGatewayCourierClose {
+  cmd: "courier_close";
+  courier: string;
+}
+
+// The courier sends nothing more. With outpost, that outpost became
+// unreachable: the phone watches again with resume once the session is no
+// longer offline.
+model HomeGatewayCourierEnded {
+  event: "courier_ended";
+  courier: string;
+  reason: string;
+  outpost?: string;
+}
+
+// Since api 34: reads rows of a chat outside its courier: with from and to,
+// that range; without from, back from to (or the end) until limit rows; with
+// work, the rows a work row stands for; with waiting, only the calls that wait
+// on an answer. A read that succeeds answers with binary frame 0x04:
+// [0x04][id length][request_id][page], where page is a deflated ChatRowsPage.
+model HomeGatewayChatRows {
+  cmd: "chat_rows";
+  // 1 to 255 bytes.
+  request_id: string;
+  session_id: string;
+  from?: int32;
+  to?: int32;
+  limit?: int32;
+  work?: string;
+  waiting?: boolean;
+}
+
+// A chat_rows read that failed, and why.
+model HomeGatewayChatRowsResult {
+  event: "chat_rows_result";
+  request_id: string;
+  error: string;
+}
+
+// Since api 34: stops what the phone showed as running when the person
+// pressed Stop: target is the chat state's stopTarget. When that already
+// ended, the home refuses, and whatever runs now goes on.
+model HomeGatewayChatStop {
+  cmd: "chat_stop";
+  request_id: string;
+  session_id: string;
+  target: HomeGatewayChatStopTarget;
+}
+
+model HomeGatewayChatStopTarget {
+  conversation: string;
+  entry: safeint;
+}
+
+// Since api 34: runs a chat again from where its last run ended without an
+// answer.
+model HomeGatewayChatContinue {
+  cmd: "chat_continue";
+  request_id: string;
+  session_id: string;
+}
+
+// Since api 34: lists the approval rules of the pairing's profile.
+model HomeGatewayApprovalRules {
+  cmd: "approval_rules";
+  request_id: string;
+}
+
+// Since api 34: deletes one approval rule of the pairing's profile.
+model HomeGatewayApprovalRuleRevoke {
+  cmd: "approval_rule_revoke";
+  request_id: string;
+  id: string;
+}
+
+// A lasting yes, as main.tsp's ApprovalRule defines it.
+model HomeGatewayApprovalRule {
+  id: string;
+  tool: string;
+  pattern: string;
+  scope: HomeGatewayApprovalRuleScope;
+  // The session it was made in.
+  made_in: string;
+  made_at: utcDateTime;
+}
+
+enum HomeGatewayApprovalRuleScope {
+  session,
+  always,
+  rule_scope_unknown: "unknown",
+}
+
+// Answers chat_stop, chat_continue, approval_rules and approval_rule_revoke;
+// error is absent on success.
+model HomeGatewayChatResult {
+  event: "chat_result";
+  request_id: string;
+  error?: string;
+  // approval_rules': oldest first, absent when there are none.
+  rules?: HomeGatewayApprovalRule[];
 }
 
 // Since api 16: updates this phone pairing's default push level and/or pause state.

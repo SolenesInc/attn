@@ -12,6 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
+	"github.com/victorarias/attn/internal/timeline/timelinetest"
 )
 
 type courierRow struct {
@@ -27,18 +28,40 @@ type courierRow struct {
 }
 
 type courierItem struct {
-	Tag      string `json:"_tag"`
-	Timeline struct {
-		Rows []courierRow `json:"rows"`
-	} `json:"timeline"`
-	Ops []json.RawMessage `json:"ops"`
+	Tag      string         `json:"_tag"`
+	Timeline map[string]any `json:"timeline"`
+	Ops      []any          `json:"ops"`
+}
+
+// courierLink is what a screen follows a chat over: the app's WebSocket, or a phone's Home Gateway.
+type courierLink interface {
+	watchCourier(session, id string, resume *int)
+	awaitCourier(id string) protocol.CourierFrame
+	ackCourier(id string, applied int)
+}
+
+type appLink struct{ *testworld.Peer }
+
+func (a appLink) watchCourier(session, id string, resume *int) {
+	a.Send(protocol.ChatWatchMessage{Cmd: protocol.CmdChatWatch, SessionID: protocol.SessionID(session), Courier: id, Resume: resume})
+}
+
+func (a appLink) awaitCourier(id string) protocol.CourierFrame {
+	a.T.Helper()
+	return testworld.Await(a.Peer, testworld.EventCourierFrame, func(e protocol.CourierFrame) bool { return e.Courier == id })
+}
+
+func (a appLink) ackCourier(id string, applied int) {
+	a.Send(protocol.CourierAckMessage{Cmd: protocol.CmdCourierAck, Courier: id, Applied: applied})
 }
 
 type courierScreen struct {
 	t        *testing.T
-	app      *testworld.Peer
+	link     courierLink
 	courier  string
+	timeline map[string]any
 	rows     []courierRow
+	state    protocol.ChatState
 	n        int
 	held     int
 	inflater courier.Inflater
@@ -46,14 +69,24 @@ type courierScreen struct {
 
 func watchCourier(t *testing.T, app *testworld.Peer, session, id string, resume *int) *courierScreen {
 	t.Helper()
-	app.Send(protocol.ChatWatchMessage{Cmd: protocol.CmdChatWatch, SessionID: protocol.SessionID(session), Courier: id, Resume: resume})
-	return &courierScreen{t: t, app: app, courier: id}
+	return watchCourierOver(t, appLink{app}, session, id, resume)
+}
+
+func watchCourierOver(t *testing.T, link courierLink, session, id string, resume *int) *courierScreen {
+	t.Helper()
+	link.watchCourier(session, id, resume)
+	return &courierScreen{t: t, link: link, courier: id}
 }
 
 func (s *courierScreen) resumeOn(app *testworld.Peer, session string) *courierScreen {
 	s.t.Helper()
-	back := watchCourier(s.t, app, session, s.courier, protocol.Ptr(s.n))
-	back.rows, back.n, back.inflater = slices.Clone(s.rows), s.n, s.inflater
+	return s.resumeOver(appLink{app}, session)
+}
+
+func (s *courierScreen) resumeOver(link courierLink, session string) *courierScreen {
+	s.t.Helper()
+	back := watchCourierOver(s.t, link, session, s.courier, protocol.Ptr(s.n))
+	back.timeline, back.rows, back.state, back.n, back.inflater = s.timeline, s.rows, s.state, s.n, s.inflater
 	return back
 }
 
@@ -66,7 +99,7 @@ func (s *courierScreen) toBudget() {
 
 func (s *courierScreen) next() protocol.CourierFrame {
 	s.t.Helper()
-	event := testworld.Await(s.app, testworld.EventCourierFrame, func(e protocol.CourierFrame) bool { return e.Courier == s.courier })
+	event := s.link.awaitCourier(s.courier)
 	if !event.Fresh && event.N != s.n+1 {
 		s.t.Fatalf("courier %s sent message %d after %d", s.courier, event.N, s.n)
 	}
@@ -81,32 +114,32 @@ func (s *courierScreen) next() protocol.CourierFrame {
 	for _, item := range items {
 		switch item.Tag {
 		case "timeline":
-			s.rows = item.Timeline.Rows
+			s.timeline = item.Timeline
 		case "change":
-			for _, raw := range item.Ops {
-				var op []json.RawMessage
-				_ = json.Unmarshal(raw, &op)
-				var kind string
-				_ = json.Unmarshal(op[0], &kind)
-				if kind != "p" {
-					continue
-				}
-				var at, deleted int
-				var inserted []courierRow
-				if json.Unmarshal(op[2], &at) != nil || json.Unmarshal(op[3], &deleted) != nil || json.Unmarshal(op[4], &inserted) != nil {
-					s.t.Fatalf("splice in courier %s message %d: %s", s.courier, event.N, raw)
-				}
-				s.rows = slices.Concat(s.rows[:at], inserted, s.rows[at+deleted:])
+			if err := timelinetest.Apply(s.timeline, item.Ops); err != nil {
+				s.t.Fatalf("courier %s message %d does not apply: %v", s.courier, event.N, err)
 			}
 		}
 	}
+	raw, err := json.Marshal(s.timeline)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	var shown struct {
+		Rows  []courierRow       `json:"rows"`
+		State protocol.ChatState `json:"state"`
+	}
+	if err := json.Unmarshal(raw, &shown); err != nil {
+		s.t.Fatalf("courier %s message %d: %v", s.courier, event.N, err)
+	}
+	s.rows, s.state = shown.Rows, shown.State
 	s.n = event.N
 	s.held += len(event.Load)
 	return event
 }
 
 func (s *courierScreen) ack() {
-	s.app.Send(protocol.CourierAckMessage{Cmd: protocol.CmdCourierAck, Courier: s.courier, Applied: s.n})
+	s.link.ackCourier(s.courier, s.n)
 	s.held = 0
 }
 

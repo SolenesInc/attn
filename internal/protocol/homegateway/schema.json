@@ -1,4 +1,80 @@
 {
+  "HomeGatewayApprovalRule": {
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "made_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "made_in": {
+        "type": "string"
+      },
+      "pattern": {
+        "type": "string"
+      },
+      "scope": {
+        "$ref": "HomeGatewayApprovalRuleScope.json"
+      },
+      "tool": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "tool",
+      "pattern",
+      "scope",
+      "made_in",
+      "made_at"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayApprovalRuleRevoke": {
+    "properties": {
+      "cmd": {
+        "const": "approval_rule_revoke",
+        "type": "string"
+      },
+      "id": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayApprovalRuleScope": {
+    "enum": [
+      "session",
+      "always",
+      "unknown"
+    ],
+    "type": "string"
+  },
+  "HomeGatewayApprovalRules": {
+    "properties": {
+      "cmd": {
+        "const": "approval_rules",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id"
+    ],
+    "type": "object"
+  },
   "HomeGatewayArtifactBox": {
     "properties": {
       "height": {
@@ -1192,6 +1268,176 @@
     ],
     "type": "object"
   },
+  "HomeGatewayChatContinue": {
+    "properties": {
+      "cmd": {
+        "const": "chat_continue",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "chat_result",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "rules": {
+        "items": {
+          "$ref": "HomeGatewayApprovalRule.json"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "event",
+      "request_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatRows": {
+    "properties": {
+      "cmd": {
+        "const": "chat_rows",
+        "type": "string"
+      },
+      "from": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "limit": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      },
+      "to": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "waiting": {
+        "type": "boolean"
+      },
+      "work": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatRowsResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "chat_rows_result",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "error"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatStop": {
+    "properties": {
+      "cmd": {
+        "const": "chat_stop",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      },
+      "target": {
+        "$ref": "HomeGatewayChatStopTarget.json"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id",
+      "target"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatStopTarget": {
+    "properties": {
+      "conversation": {
+        "type": "string"
+      },
+      "entry": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "conversation",
+      "entry"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatWatch": {
+    "properties": {
+      "cmd": {
+        "const": "chat_watch",
+        "type": "string"
+      },
+      "courier": {
+        "type": "string"
+      },
+      "resume": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "session_id",
+      "courier"
+    ],
+    "type": "object"
+  },
   "HomeGatewayCheckState": {
     "enum": [
       "open",
@@ -1218,6 +1464,67 @@
     "required": [
       "confirmed",
       "total"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayCourierAck": {
+    "properties": {
+      "applied": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "cmd": {
+        "const": "courier_ack",
+        "type": "string"
+      },
+      "courier": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "courier",
+      "applied"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayCourierClose": {
+    "properties": {
+      "cmd": {
+        "const": "courier_close",
+        "type": "string"
+      },
+      "courier": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "courier"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayCourierEnded": {
+    "properties": {
+      "courier": {
+        "type": "string"
+      },
+      "event": {
+        "const": "courier_ended",
+        "type": "string"
+      },
+      "outpost": {
+        "type": "string"
+      },
+      "reason": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "courier",
+      "reason"
     ],
     "type": "object"
   },
@@ -2503,6 +2810,9 @@
       "id": {
         "type": "string"
       },
+      "kind": {
+        "$ref": "HomeGatewaySessionKind.json"
+      },
       "launch": {
         "$ref": "HomeGatewayLaunch.json"
       },
@@ -2540,6 +2850,14 @@
       "offline"
     ],
     "type": "object"
+  },
+  "HomeGatewaySessionKind": {
+    "enum": [
+      "terminal",
+      "chat",
+      "unknown"
+    ],
+    "type": "string"
   },
   "HomeGatewaySessionState": {
     "enum": [

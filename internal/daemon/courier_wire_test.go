@@ -34,6 +34,7 @@ type chatRow struct {
 	Subject   string `json:"subject"`
 	Summary   string `json:"summary"`
 	At        int64  `json:"at"`
+	Ms        int64  `json:"ms"`
 	Approval  *struct {
 		State    string                 `json:"state"`
 		Commands [][]string             `json:"commands"`
@@ -73,9 +74,31 @@ func (r *chatRow) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// courierLink is what a screen follows a chat over: the app's WebSocket, or a phone's Home Gateway.
+type courierLink interface {
+	watchCourier(session, id string, resume *int)
+	awaitCourier(id string) protocol.CourierFrame
+	ackCourier(id string, applied int)
+}
+
+type appLink struct{ *testworld.Peer }
+
+func (a appLink) watchCourier(session, id string, resume *int) {
+	a.Send(protocol.ChatWatchMessage{Cmd: protocol.CmdChatWatch, SessionID: protocol.SessionID(session), Courier: id, Resume: resume})
+}
+
+func (a appLink) awaitCourier(id string) protocol.CourierFrame {
+	a.T.Helper()
+	return testworld.Await(a.Peer, testworld.EventCourierFrame, func(e protocol.CourierFrame) bool { return e.Courier == id })
+}
+
+func (a appLink) ackCourier(id string, applied int) {
+	a.Send(protocol.CourierAckMessage{Cmd: protocol.CmdCourierAck, Courier: id, Applied: applied})
+}
+
 type chatScreen struct {
 	t        *testing.T
-	app      *testworld.Peer
+	link     courierLink
 	courier  string
 	held     map[string]any
 	rows     []chatRow
@@ -86,14 +109,24 @@ type chatScreen struct {
 
 func watchChat(t *testing.T, app *testworld.Peer, session, id string, resume *int) *chatScreen {
 	t.Helper()
-	app.Send(protocol.ChatWatchMessage{Cmd: protocol.CmdChatWatch, SessionID: protocol.SessionID(session), Courier: id, Resume: resume})
-	return &chatScreen{t: t, app: app, courier: id}
+	return watchChatOver(t, appLink{app}, session, id, resume)
+}
+
+func watchChatOver(t *testing.T, link courierLink, session, id string, resume *int) *chatScreen {
+	t.Helper()
+	link.watchCourier(session, id, resume)
+	return &chatScreen{t: t, link: link, courier: id}
 }
 
 // resumeOn is the screen coming back on another connection with its courier, its number and what it inflated.
 func (s *chatScreen) resumeOn(app *testworld.Peer, session string) *chatScreen {
 	s.t.Helper()
-	back := watchChat(s.t, app, session, s.courier, protocol.Ptr(s.n))
+	return s.resumeOver(appLink{app}, session)
+}
+
+func (s *chatScreen) resumeOver(link courierLink, session string) *chatScreen {
+	s.t.Helper()
+	back := watchChatOver(s.t, link, session, s.courier, protocol.Ptr(s.n))
 	back.rows, back.n, back.inflater = slices.Clone(s.rows), s.n, s.inflater
 	held, err := json.Marshal(s.held)
 	if err != nil {
@@ -107,7 +140,7 @@ func (s *chatScreen) resumeOn(app *testworld.Peer, session string) *chatScreen {
 
 func (s *chatScreen) received() protocol.CourierFrame {
 	s.t.Helper()
-	return testworld.Await(s.app, testworld.EventCourierFrame, func(e protocol.CourierFrame) bool { return e.Courier == s.courier })
+	return s.link.awaitCourier(s.courier)
 }
 
 func (s *chatScreen) next() protocol.CourierFrame {
@@ -154,7 +187,7 @@ func (s *chatScreen) apply(event protocol.CourierFrame) {
 }
 
 func (s *chatScreen) ack(n int) {
-	s.app.Send(protocol.CourierAckMessage{Cmd: protocol.CmdCourierAck, Courier: s.courier, Applied: n})
+	s.link.ackCourier(s.courier, n)
 }
 
 // awaitRow acknowledges what the screen applied until a row that match accepts arrives.

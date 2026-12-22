@@ -1,0 +1,477 @@
+package daemon_test
+
+import (
+	"encoding/json"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/courier"
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/protocol/homegateway"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+func (p *testPhone) watchCourier(session, id string, resume *int) {
+	p.t.Helper()
+	p.send(homegateway.HomeGatewayChatWatch{Cmd: "chat_watch", SessionID: session, Courier: id, Resume: resume})
+}
+
+func (p *testPhone) awaitCourier(id string) protocol.CourierFrame {
+	p.t.Helper()
+	guard := time.NewTimer(fakeagent.HangGuard)
+	defer guard.Stop()
+	for {
+		select {
+		case frame := <-p.couriers:
+			if frame.Courier == id {
+				return frame
+			}
+		case <-guard.C:
+			p.t.Fatalf("the home sent the phone nothing on courier %s for fakeagent.HangGuard=%s", id, fakeagent.HangGuard)
+		}
+	}
+}
+
+func (p *testPhone) ackCourier(id string, applied int) {
+	p.t.Helper()
+	p.send(homegateway.HomeGatewayCourierAck{Cmd: "courier_ack", Courier: id, Applied: applied})
+}
+
+func (p *testPhone) courierEnded(id string) homegateway.HomeGatewayCourierEnded {
+	p.t.Helper()
+	for {
+		var ended homegateway.HomeGatewayCourierEnded
+		p.next("courier_ended", &ended)
+		if ended.Courier == id {
+			return ended
+		}
+	}
+}
+
+func (p *testPhone) readChat(command homegateway.HomeGatewayChatRows) chatRowsPage {
+	p.t.Helper()
+	command.Cmd, command.RequestID = "chat_rows", uuid.NewString()
+	p.send(command)
+	guard := time.NewTimer(fakeagent.HangGuard)
+	defer guard.Stop()
+	for {
+		select {
+		case frame := <-p.chatPages:
+			if frame.RequestID != command.RequestID {
+				continue
+			}
+			raw, err := courier.Inflate(frame.Page)
+			if err != nil {
+				p.t.Fatalf("a page of %d bytes does not inflate: %v", len(frame.Page), err)
+			}
+			var page chatRowsPage
+			if err := json.Unmarshal(raw, &page); err != nil {
+				p.t.Fatalf("chat_rows page: %v: %s", err, raw)
+			}
+			return page
+		case <-guard.C:
+			p.t.Fatalf("the home answered %+v with no page for fakeagent.HangGuard=%s", command, fakeagent.HangGuard)
+		}
+	}
+}
+
+func (p *testPhone) chatRowsFailure(command homegateway.HomeGatewayChatRows) string {
+	p.t.Helper()
+	command.Cmd = "chat_rows"
+	p.send(command)
+	var failed homegateway.HomeGatewayChatRowsResult
+	p.next("chat_rows_result", &failed)
+	if failed.RequestID != command.RequestID {
+		p.t.Fatalf("chat_rows_result answers %q, want %q", failed.RequestID, command.RequestID)
+	}
+	return failed.Error
+}
+
+func (p *testPhone) talk(command any, request string) homegateway.HomeGatewayChatResult {
+	p.t.Helper()
+	var result homegateway.HomeGatewayChatResult
+	if err := json.Unmarshal(p.request(command, request), &result); err != nil || result.Event != "chat_result" {
+		p.t.Fatalf("the home answered %+v with %+v (%v), want a chat_result", command, result, err)
+	}
+	return result
+}
+
+func (p *testPhone) stopChat(session, request string, target *protocol.ChatStopTarget) homegateway.HomeGatewayChatResult {
+	p.t.Helper()
+	return p.talk(homegateway.HomeGatewayChatStop{Cmd: "chat_stop", RequestID: request, SessionID: session, Target: homegateway.HomeGatewayChatStopTarget{Conversation: target.Conversation, Entry: target.Entry}}, request)
+}
+
+func (p *testPhone) continueChat(session, request string) homegateway.HomeGatewayChatResult {
+	p.t.Helper()
+	return p.talk(homegateway.HomeGatewayChatContinue{Cmd: "chat_continue", RequestID: request, SessionID: session}, request)
+}
+
+func (p *testPhone) approvalRules() []homegateway.HomeGatewayApprovalRule {
+	p.t.Helper()
+	request := uuid.NewString()
+	listed := p.talk(homegateway.HomeGatewayApprovalRules{Cmd: "approval_rules", RequestID: request}, request)
+	requirePhoneTalked(p.t, "approval_rules", listed)
+	return listed.Rules
+}
+
+func (p *testPhone) revokeRule(id string) homegateway.HomeGatewayChatResult {
+	p.t.Helper()
+	request := uuid.NewString()
+	return p.talk(homegateway.HomeGatewayApprovalRuleRevoke{Cmd: "approval_rule_revoke", RequestID: request, ID: id}, request)
+}
+
+func (p *testPhone) submitToChat(session, request, words string) homegateway.SubmitResult {
+	p.t.Helper()
+	var result homegateway.SubmitResult
+	if err := json.Unmarshal(p.request(homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: request, SessionID: session, Text: words}, request), &result); err != nil {
+		p.t.Fatal(err)
+	}
+	return result
+}
+
+func (p *testPhone) answerCall(session, call string, choice homegateway.HomeGatewayChatApprovalChoice, patterns []string) homegateway.HomeGatewayChatApproveResult {
+	p.t.Helper()
+	request := uuid.NewString()
+	var result homegateway.HomeGatewayChatApproveResult
+	if err := json.Unmarshal(p.request(homegateway.HomeGatewayChatApprove{Cmd: "chat_approve", RequestID: request, SessionID: session, Call: call, Choice: choice, Patterns: patterns}, request), &result); err != nil {
+		p.t.Fatal(err)
+	}
+	return result
+}
+
+func requirePhoneTalked(t *testing.T, what string, r homegateway.HomeGatewayChatResult) {
+	t.Helper()
+	if r.Error != nil {
+		t.Fatalf("%s from the phone: %s", what, *r.Error)
+	}
+}
+
+// heldTurnRows are the boundaries after answered runs that the screen holds, which it leaves out of its drawn rows.
+func (s *chatScreen) heldTurnRows() []chatRow {
+	s.t.Helper()
+	raw, err := json.Marshal(s.held["rows"])
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	var rows []chatRow
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		s.t.Fatal(err)
+	}
+	return turnRowsAmong(rows)
+}
+
+func turnRowsAmong(rows []chatRow) []chatRow {
+	return slices.DeleteFunc(slices.Clone(rows), func(r chatRow) bool { return r.Tag != "turn" })
+}
+
+func phoneWorld(t *testing.T, agents ...fakeagent.Harness) (*world, *testworld.Peer) {
+	t.Helper()
+	w := newWorld(t, agents...)
+	app := w.App()
+	setSetting(t, app, "phone_access_enabled", "true")
+	return w, app
+}
+
+func TestAPhoneFollowsAChatAndAnswersItsCallsAndItsStopForARunThatEndedSparesTheNext(t *testing.T) {
+	for _, fake := range approvalFakes() {
+		t.Run(fake.name, func(t *testing.T) {
+			w, app := phoneWorld(t, fake.harness)
+			session, desktop := approvingChat(t, w, app, fake)
+			phone, sessions := welcomedPhone(t, w, app.SelectedProfile())
+			if i := slices.IndexFunc(sessions, func(s homegateway.HomeGatewaySession) bool { return s.ID == session }); i < 0 || protocol.Deref(sessions[i].Kind) != homegateway.HomeGatewaySessionKindChat {
+				t.Fatalf("the phone's sessions are %+v, want %s among them as a chat", sessions, session)
+			}
+			screen := watchChatOver(t, phone, session, "phone-1", nil)
+			if first := screen.next(); first.N != 1 || !first.Fresh {
+				t.Fatalf("the phone's first message was n %d fresh %v, want a fresh n 1", first.N, first.Fresh)
+			}
+
+			first := awaitHeld(t, w, app, fake, screen, session, "rm -rf build")
+			ended := screen.state().StopTarget
+			if waiting := phone.readChat(homegateway.HomeGatewayChatRows{SessionID: session, Waiting: protocol.Ptr(true)}).Rows; len(waiting) != 1 || waiting[0].ID != first.ID {
+				t.Fatalf("the calls that wait are %+v, want %s alone", waiting, first.ID)
+			}
+			if r := phone.answerCall(session, first.ID, homegateway.HomeGatewayChatApprovalChoiceNow, nil); r.Error != nil {
+				t.Fatalf("now from the phone: %s", *r.Error)
+			}
+			requireHeardAllowed(t, w, fake, "now from the phone")
+			screen.awaitState(statusIs(protocol.ChatStatusIdle))
+
+			held := awaitHeld(t, w, app, fake, screen, session, "git push origin main")
+			const words = "then read the docs"
+			requireTalked(t, "words that wait for the run's end", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: words, AfterTurn: protocol.Ptr(true)}))
+			screen.awaitState(func(s protocol.ChatState) bool { return len(s.Inbox) == 1 })
+			if r := phone.stopChat(session, "late-stop", ended); r.Error == nil {
+				t.Fatal("a stop from the phone for the run that ended was taken, want it refused")
+			}
+			if r := phone.talk(json.RawMessage(`{"cmd":"chat_stop","request_id":"bare-stop","session_id":"`+session+`"}`), "bare-stop"); r.Error == nil {
+				t.Fatal("a stop from the phone that names no run was taken, want it refused")
+			}
+			always := shownChoices(held)[protocol.Deref(held.Approval.Pick)]
+			if r := phone.answerCall(session, held.ID, homegateway.HomeGatewayChatApprovalChoiceAlways, always); r.Error != nil {
+				t.Fatalf("always from the phone: %s", *r.Error)
+			}
+			requireHeardAllowed(t, w, fake, "after a late stop, always from the phone")
+			fake.takesWords(t, w, words)
+			if answered := screen.awaitRow(func(r chatRow) bool { return r.Tag == "user" && r.Text == words }); answered.Entry <= held.Entry {
+				t.Fatalf("the waiting words went to the chat at entry %d, want them after the second run's call at %d", answered.Entry, held.Entry)
+			}
+			if slices.ContainsFunc(screen.rows, func(r chatRow) bool { return r.Event == "interrupted" }) {
+				t.Fatalf("the chat shows %q, want no interruption", rowTexts(screen.rows))
+			}
+			desktop.awaitRow(func(r chatRow) bool { return r.Tag == "user" && r.Text == words })
+
+			rules := phone.approvalRules()
+			if kept := approvalRules(t, app); len(rules) != 1 || len(kept) != 1 || rules[0].ID != kept[0].ID || rules[0].Pattern != always[0] || rules[0].Scope != homegateway.HomeGatewayApprovalRuleScopeAlways || rules[0].MadeIn != session || rules[0].MadeAt.IsZero() {
+				t.Fatalf("the phone lists rules %+v, want the one always rule the desktop lists, %+v", rules, kept)
+			}
+			requirePhoneTalked(t, "a revoke", phone.revokeRule(rules[0].ID))
+			if left := phone.approvalRules(); len(left) != 0 {
+				t.Fatalf("after its revoke the phone lists rules %+v, want none", left)
+			}
+			if r := phone.revokeRule(rules[0].ID); r.Error == nil {
+				t.Fatal("revoking a rule that is gone was taken, want it refused")
+			}
+		})
+	}
+}
+
+func TestAPhoneStopsTheRunItSeesAndContinuesItUntilTheChatCloses(t *testing.T) {
+	for _, fake := range chatFakes() {
+		t.Run(fake.name, func(t *testing.T) {
+			w, app := phoneWorld(t, fake.harness)
+			session := fake.idle(t, w, app)
+			phone, _ := welcomedPhone(t, w, app.SelectedProfile())
+			screen := watchChatOver(t, phone, session, "phone-1", nil)
+			held, _ := fake.held(t)
+			if r := phone.submitToChat(session, "words-1", held); !r.Delivered {
+				t.Fatalf("words from the phone to an idle chat: %s", protocol.Deref(r.Message))
+			}
+			fake.prompted(t, w, session)
+			running := screen.awaitState(func(s protocol.ChatState) bool { return s.StopTarget != nil })
+
+			requirePhoneTalked(t, "stop", phone.stopChat(session, "stop-1", running.StopTarget))
+			fake.stopped(t, w, session)
+			if request, _ := stopOf(t, screen.awaitRow(func(r chatRow) bool { return r.Kind == "interrupted" || r.Event == "interrupted" })); request != "stop-1" {
+				t.Fatalf("the chat's stop row names request %q, want the phone's stop-1", request)
+			}
+			screen.awaitState(statusIs(protocol.ChatStatusIdle))
+
+			requirePhoneTalked(t, "continue", phone.continueChat(session, "continue-1"))
+			fake.continued(t, w, session)
+			if r := phone.continueChat(session, "continue-2"); r.Error == nil {
+				t.Fatal("continuing a chat that was just continued was taken, want it refused")
+			}
+
+			app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(session)})
+			if ended := phone.courierEnded("phone-1"); ended.Outpost != nil || ended.Reason == "" {
+				t.Fatalf("closing the chat ended the phone's courier with %+v, want a reason and no outpost", ended)
+			}
+		})
+	}
+}
+
+func TestAPhonesPagesHoldTheSameRowsAndTurnBoundariesAsItsLiveTimeline(t *testing.T) {
+	w, app := phoneWorld(t, fakeagent.Codex)
+	session := idleChat(t, w, app)
+	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
+	screen := watchChatOver(t, phone, session, "phone-1", nil)
+	words := []string{"call 2", testworld.Incompressible(1, 200_000), "call 3"}
+	for i, text := range words {
+		chatTurn(t, app, session, "words-"+strconv.Itoa(i), text)
+	}
+	for len(screen.heldTurnRows()) < len(words) {
+		screen.ack(screen.next().N)
+	}
+	live := screen.heldTurnRows()
+
+	var paged, footers []chatRow
+	pages := 0
+	query := homegateway.HomeGatewayChatRows{SessionID: session, Limit: protocol.Ptr(1)}
+	for {
+		page := phone.readChat(query)
+		pages++
+		paged, footers = slices.Concat(drawnRows(slices.Clone(page.Rows)), paged), slices.Concat(turnRowsAmong(page.Rows), footers)
+		if page.Before == 0 {
+			break
+		}
+		query.To = protocol.Ptr(int(page.Before))
+	}
+	if pages < len(words) || !slices.Equal(rowIDs(paged), rowIDs(screen.rows)) {
+		t.Fatalf("%d pages read %v, want at least one a run and the rows of the live timeline, %v", pages, rowIDs(paged), rowIDs(screen.rows))
+	}
+	requireSameTurns(t, "the pages", footers, live)
+
+	last := live[len(live)-1]
+	from, to := int(last.Entry)-1, int(last.Entry)
+	split := phone.readChat(homegateway.HomeGatewayChatRows{SessionID: session, From: &from, To: &to})
+	requireSameTurns(t, "a range that starts inside the last run", turnRowsAmong(split.Rows), live[len(live)-1:])
+
+	folded := screen.rows[slices.IndexFunc(screen.rows, func(r chatRow) bool { return r.Tag == "work" })]
+	from, to = int(folded.From), int(folded.To)
+	calls := phone.readChat(homegateway.HomeGatewayChatRows{SessionID: session, From: &from, To: &to, Work: &folded.ID})
+	if len(calls.Rows) != 2 || slices.ContainsFunc(calls.Rows, func(r chatRow) bool { return r.Tag != "call" }) {
+		t.Fatalf("work row %s read %q, want the 2 calls it stands for", folded.ID, rowTexts(calls.Rows))
+	}
+}
+
+func requireSameTurns(t *testing.T, what string, got, want []chatRow) {
+	t.Helper()
+	same := func(a, b chatRow) bool {
+		return a.ID == b.ID && a.Entry == b.Entry && a.At == b.At && a.Ms == b.Ms && a.At != 0
+	}
+	if !slices.EqualFunc(got, want, same) {
+		t.Fatalf("%s hold turn rows %+v, want the live timeline's %+v", what, got, want)
+	}
+}
+
+func TestAPhoneOfAnotherProfileCanNeitherReadNorDriveAChat(t *testing.T) {
+	fake := approvalFakeOf(fakeagent.Codex)
+	w, app := phoneWorld(t, fake.harness)
+	session, desktop := approvingChat(t, w, app, fake)
+	call := awaitHeld(t, w, app, fake, desktop, session, "git push origin main")
+	requireTalked(t, "always", approveLasting(app, session, call.ID, "always", shownChoices(call)[0]...))
+	requireHeardAllowed(t, w, fake, "always")
+	desktop.awaitState(statusIs(protocol.ChatStatusIdle))
+	rule := approvalRules(t, app)[0]
+	held := awaitHeld(t, w, app, fake, desktop, session, "rm -rf build")
+	own, _ := welcomedPhone(t, w, app.SelectedProfile())
+	screen := watchChatOver(t, own, session, "phone-1", nil)
+	screen.next()
+
+	elsewhere, sessions := welcomedPhone(t, w, createProfile(app, "Elsewhere").ID)
+	if len(sessions) != 0 {
+		t.Fatalf("a phone of another profile sees sessions %+v, want none", sessions)
+	}
+	elsewhere.watchCourier(session, "phone-1", nil)
+	if ended := elsewhere.courierEnded("phone-1"); ended.Reason == "" {
+		t.Fatal("a watch from another profile ended with no reason")
+	}
+	elsewhere.ackCourier("phone-1", screen.n)
+	elsewhere.send(homegateway.HomeGatewayCourierClose{Cmd: "courier_close", Courier: "phone-1"})
+	if why := elsewhere.chatRowsFailure(homegateway.HomeGatewayChatRows{SessionID: session, RequestID: "rows"}); why == "" {
+		t.Fatal("a chat_rows from another profile failed with no reason")
+	}
+	if r := elsewhere.submitToChat(session, "words", "run it"); r.Delivered {
+		t.Error("words from another profile reached the chat")
+	}
+	if r := elsewhere.answerCall(session, held.ID, homegateway.HomeGatewayChatApprovalChoiceNow, nil); r.Error == nil {
+		t.Error("a phone of another profile answered the chat's call")
+	}
+	if r := elsewhere.stopChat(session, "stop", screen.state().StopTarget); r.Error == nil {
+		t.Error("a phone of another profile stopped the chat")
+	}
+	if r := elsewhere.continueChat(session, "continue"); r.Error == nil {
+		t.Error("a phone of another profile continued the chat")
+	}
+	if rules := elsewhere.approvalRules(); len(rules) != 0 {
+		t.Errorf("a phone of another profile lists rules %+v, want none", rules)
+	}
+	if r := elsewhere.revokeRule(rule.ID); r.Error == nil {
+		t.Error("a phone of another profile revoked the rule")
+	}
+
+	if rules := approvalRules(t, app); len(rules) != 1 || rules[0] != rule {
+		t.Errorf("the profile keeps rules %+v, want its one rule %+v", rules, rule)
+	}
+	requireTalked(t, "now", approve(t, app, session, held.ID, "approve-1", "now", ""))
+	requireHeardAllowed(t, w, fake, "after all another profile's phone sent")
+	screen.awaitState(statusIs(protocol.ChatStatusIdle))
+	if len(elsewhere.couriers) != 0 || len(elsewhere.chatPages) != 0 {
+		t.Errorf("a phone of another profile got %d courier frames and %d pages, want none", len(elsewhere.couriers), len(elsewhere.chatPages))
+	}
+}
+
+func TestAWatchStillOpeningHoldsUpNoTerminalInputAndResumesOnThePhonesNextConnection(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	carried := w.PauseAt(pausepoint.ChatWatchCarried)
+	disconnected := w.PassesOf(pausepoint.PtySizesReleased)
+	app := w.App()
+	setSetting(t, app, "phone_access_enabled", "true")
+	session := idleChat(t, w, app)
+	shell := w.Spawn(app, shellHarness, w.Path("shell"))
+	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
+
+	screen := watchChatOver(t, phone, session, "phone-1", nil)
+	carried.Await()
+	screen.next()
+	terminal := phone.attach(app.Terminal(shell), 80, 24, phoneCredit)
+	phone.send(homegateway.TerminalInput{Cmd: "terminal_input", TerminalID: terminal.id, Data: "echo beside-$((20+22))\n"})
+	for !strings.Contains(string(terminal.shown), "beside-42") {
+		terminal.read()
+	}
+
+	phone.leave()
+	<-disconnected
+	carried.Release()
+	w.awaitTimer(courier.GraceTimer)
+	chatTurn(t, app, session, "words-1", "while the phone was away")
+	back := screen.resumeOver(phone.back(), session)
+	if gap := back.next(); gap.N != screen.n+1 || gap.Fresh {
+		t.Fatalf("the phone came back to n %d fresh %v, want the gap as n %d", gap.N, gap.Fresh, screen.n+1)
+	}
+	back.awaitRow(func(r chatRow) bool { return strings.Contains(r.Text, "while the phone was away") })
+}
+
+func TestAPhoneThatStopsReadingLosesItsLinkWhileADesktopWatchOfTheSameChatRunsOn(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	read := w.PassesOf(pausepoint.ChatRowsRead)
+	app := w.App()
+	setSetting(t, app, "phone_access_enabled", "true")
+	session := idleChat(t, w, app)
+	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
+	desktop := watchChat(t, app, session, "desktop-1", nil)
+	screen := watchChatOver(t, phone, session, "phone-1", nil)
+	const wordBytes = 400_000
+	chatTurn(t, app, session, "words-1", testworld.Incompressible(1, wordBytes))
+	for len(screen.heldTurnRows()) == 0 {
+		screen.ack(screen.next().N)
+	}
+
+	resume := w.cloud.Stall()
+	defer resume()
+	// Each page holds the words and their echo, about 600 KB deflated: 60 are past the 8 MiB a home holds for a phone
+	// and what the kernel buffers between the two.
+	const pages = 60
+	for i := range pages {
+		phone.send(homegateway.HomeGatewayChatRows{Cmd: "chat_rows", SessionID: session, RequestID: "page-" + strconv.Itoa(i)})
+	}
+	for range pages {
+		<-read
+	}
+	chatTurn(t, app, session, "words-2", "while the phone reads nothing")
+	desktop.awaitRow(func(r chatRow) bool { return strings.Contains(r.Text, "you said: while the phone reads nothing") })
+
+	resume()
+	phone.awaitClosedBy(4000)
+	back := screen.resumeOver(phone.back(), session)
+	if gap := back.next(); gap.N != screen.n+1 || gap.Fresh {
+		t.Fatalf("the phone came back to n %d fresh %v, want the gap as n %d", gap.N, gap.Fresh, screen.n+1)
+	}
+	back.awaitRow(func(r chatRow) bool { return strings.Contains(r.Text, "you said: while the phone reads nothing") })
+}
+
+func TestAPhonesChatIDsAreRefusedWhenAFrameCannotCarryThem(t *testing.T) {
+	w, app := phoneWorld(t, fakeagent.Codex)
+	session := idleChat(t, w, app)
+	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
+	tooLong := strings.Repeat("x", protocol.MaxFrameID+1)
+	phone.watchCourier(session, tooLong, nil)
+	if why := phone.courierEnded(tooLong).Reason; !strings.Contains(why, strconv.Itoa(protocol.MaxFrameID)) {
+		t.Errorf("a courier id of %d bytes ended with %q, want it naming the limit", len(tooLong), why)
+	}
+	for _, id := range []string{tooLong, ""} {
+		if why := phone.chatRowsFailure(homegateway.HomeGatewayChatRows{SessionID: session, RequestID: id}); !strings.Contains(why, "request") {
+			t.Errorf("a chat_rows with a request id of %d bytes failed with %q, want it naming the id", len(id), why)
+		}
+	}
+	if screen := watchChatOver(t, phone, session, tooLong[1:], nil); screen.next().N != 1 {
+		t.Error("a courier id of the longest length did not open")
+	}
+}

@@ -4,6 +4,51 @@ package homegateway
 
 import "time"
 
+type HomeGatewayApprovalRule struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// MadeAt corresponds to the JSON schema field "made_at".
+	MadeAt time.Time `json:"made_at"`
+
+	// MadeIn corresponds to the JSON schema field "made_in".
+	MadeIn string `json:"made_in"`
+
+	// Pattern corresponds to the JSON schema field "pattern".
+	Pattern string `json:"pattern"`
+
+	// Scope corresponds to the JSON schema field "scope".
+	Scope HomeGatewayApprovalRuleScope `json:"scope"`
+
+	// Tool corresponds to the JSON schema field "tool".
+	Tool string `json:"tool"`
+}
+
+type HomeGatewayApprovalRuleRevoke struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewayApprovalRuleScope string
+
+const HomeGatewayApprovalRuleScopeAlways HomeGatewayApprovalRuleScope = "always"
+const HomeGatewayApprovalRuleScopeSession HomeGatewayApprovalRuleScope = "session"
+const HomeGatewayApprovalRuleScopeUnknown HomeGatewayApprovalRuleScope = "unknown"
+
+type HomeGatewayApprovalRules struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
 type HomeGatewayArtifactBox struct {
 	// Height corresponds to the JSON schema field "height".
 	Height int `json:"height"`
@@ -709,6 +754,104 @@ type HomeGatewayChatApproveResult struct {
 	RequestID string `json:"request_id"`
 }
 
+type HomeGatewayChatContinue struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
+type HomeGatewayChatResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Rules corresponds to the JSON schema field "rules".
+	Rules []HomeGatewayApprovalRule `json:"rules,omitempty,omitzero"`
+}
+
+type HomeGatewayChatRows struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// From corresponds to the JSON schema field "from".
+	From *int `json:"from,omitempty,omitzero"`
+
+	// Limit corresponds to the JSON schema field "limit".
+	Limit *int `json:"limit,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+
+	// To corresponds to the JSON schema field "to".
+	To *int `json:"to,omitempty,omitzero"`
+
+	// Waiting corresponds to the JSON schema field "waiting".
+	Waiting *bool `json:"waiting,omitempty,omitzero"`
+
+	// Work corresponds to the JSON schema field "work".
+	Work *string `json:"work,omitempty,omitzero"`
+}
+
+type HomeGatewayChatRowsResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error string `json:"error"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewayChatStop struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+
+	// Target corresponds to the JSON schema field "target".
+	Target HomeGatewayChatStopTarget `json:"target"`
+}
+
+type HomeGatewayChatStopTarget struct {
+	// Conversation corresponds to the JSON schema field "conversation".
+	Conversation string `json:"conversation"`
+
+	// Entry corresponds to the JSON schema field "entry".
+	Entry int `json:"entry"`
+}
+
+type HomeGatewayChatWatch struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Courier corresponds to the JSON schema field "courier".
+	Courier string `json:"courier"`
+
+	// Resume corresponds to the JSON schema field "resume".
+	Resume *int `json:"resume,omitempty,omitzero"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
 type HomeGatewayCheckState string
 
 const HomeGatewayCheckStateConfirmed HomeGatewayCheckState = "confirmed"
@@ -723,6 +866,39 @@ type HomeGatewayCheckTally struct {
 
 	// Total corresponds to the JSON schema field "total".
 	Total int `json:"total"`
+}
+
+type HomeGatewayCourierAck struct {
+	// Applied corresponds to the JSON schema field "applied".
+	Applied int `json:"applied"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Courier corresponds to the JSON schema field "courier".
+	Courier string `json:"courier"`
+}
+
+type HomeGatewayCourierClose struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Courier corresponds to the JSON schema field "courier".
+	Courier string `json:"courier"`
+}
+
+type HomeGatewayCourierEnded struct {
+	// Courier corresponds to the JSON schema field "courier".
+	Courier string `json:"courier"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Outpost corresponds to the JSON schema field "outpost".
+	Outpost *string `json:"outpost,omitempty,omitzero"`
+
+	// Reason corresponds to the JSON schema field "reason".
+	Reason string `json:"reason"`
 }
 
 type HomeGatewayCrewMemberBetweenSessions struct {
@@ -1486,6 +1662,9 @@ type HomeGatewaySession struct {
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 
+	// Kind corresponds to the JSON schema field "kind".
+	Kind *HomeGatewaySessionKind `json:"kind,omitempty,omitzero"`
+
 	// Launch corresponds to the JSON schema field "launch".
 	Launch *HomeGatewayLaunch `json:"launch,omitempty,omitzero"`
 
@@ -1513,6 +1692,12 @@ type HomeGatewaySession struct {
 	// WaitingSince corresponds to the JSON schema field "waiting_since".
 	WaitingSince *time.Time `json:"waiting_since,omitempty,omitzero"`
 }
+
+type HomeGatewaySessionKind string
+
+const HomeGatewaySessionKindChat HomeGatewaySessionKind = "chat"
+const HomeGatewaySessionKindTerminal HomeGatewaySessionKind = "terminal"
+const HomeGatewaySessionKindUnknown HomeGatewaySessionKind = "unknown"
 
 type HomeGatewaySessionState string
 

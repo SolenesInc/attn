@@ -7,6 +7,7 @@ import {
   HomeGatewayPushBellScope,
   HomeGatewayPushLevel,
   HomeGatewaySeedStatus,
+  HomeGatewaySessionKind,
   HomeGatewaySessionState,
   HomeGatewayWaitConditionKind,
   HomeGatewayWaitEndCause,
@@ -95,6 +96,8 @@ export type HomeGatewayEvent =
   | HomeGatewayAttnData
 
 const sessionStates = new Set<string>(Object.values(HomeGatewaySessionState))
+
+const sessionKinds = new Set<string>(Object.values(HomeGatewaySessionKind))
 
 const questionKinds = new Set<string>(Object.values(HomeGatewayAskQuestionKind))
 
@@ -245,6 +248,9 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
         ? message.sessions.map((session: Record<string, unknown>) => ({
             ...session,
             state: knownSessionState(session?.state),
+            ...(session?.kind
+              ? { kind: known(sessionKinds, HomeGatewaySessionKind.Unknown, session.kind) }
+              : {}),
             ...(session?.push_bell ? { push_bell: withKnownPushBell(session.push_bell) } : {}),
           }))
         : message.sessions

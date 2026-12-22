@@ -80,6 +80,15 @@ func requireOutpostCopyIsAChat(t *testing.T, pair *testworld.OutpostPair, sessio
 	t.Fatalf("the outpost holds no copy of the chat %s", session)
 }
 
+func (s *courierScreen) awaitState(match func(protocol.ChatState) bool) protocol.ChatState {
+	s.t.Helper()
+	for !match(s.state) {
+		s.next()
+		s.ack()
+	}
+	return s.state
+}
+
 func (s *courierScreen) awaitRows(match func([]courierRow) bool) {
 	s.t.Helper()
 	for !match(s.rows) {

@@ -134,6 +134,13 @@ func (c *Cloud) Cut() int { return c.proxy.cut() }
 // Outage cuts the home's connections and refuses new ones until the returned function runs.
 func (c *Cloud) Outage() (restore func()) { return c.proxy.outage() }
 
+// Stall holds everything the home sends the Cloud Relay, as an uplink that stopped moving does, until the returned
+// function runs. What the Cloud Relay sends the home still arrives.
+func (c *Cloud) Stall() (resume func()) {
+	c.proxy.uplink.Lock()
+	return sync.OnceFunc(c.proxy.uplink.Unlock)
+}
+
 func (c *Cloud) Open() int { return c.proxy.open() }
 
 // MostOpen is the most home links, the home's WebSocket to the Cloud Relay, that were ever open at once. A
@@ -167,6 +174,7 @@ type cutProxy struct {
 	target  string
 	dials   chan struct{}
 	closed  chan struct{}
+	uplink  sync.RWMutex
 	mu      sync.Mutex
 	down    bool
 	conns   map[net.Conn]net.Conn
@@ -238,7 +246,7 @@ func (p *cutProxy) serve(home net.Conn) {
 	p.mu.Unlock()
 	p.dials <- struct{}{}
 	done := make(chan struct{}, 2)
-	go func() { io.Copy(cloud, fromHome); done <- struct{}{} }()
+	go func() { io.Copy(uplink{cloud, &p.uplink}, fromHome); done <- struct{}{} }()
 	go func() { io.Copy(home, cloud); done <- struct{}{} }()
 	<-done
 	home.Close()
@@ -254,6 +262,17 @@ func (p *cutProxy) serve(home net.Conn) {
 	if tracked {
 		p.closed <- struct{}{}
 	}
+}
+
+type uplink struct {
+	to    io.Writer
+	moves *sync.RWMutex
+}
+
+func (u uplink) Write(data []byte) (int, error) {
+	u.moves.RLock()
+	defer u.moves.RUnlock()
+	return u.to.Write(data)
 }
 
 func (p *cutProxy) cut() int {
