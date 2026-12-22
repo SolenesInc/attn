@@ -420,6 +420,26 @@ func TestAWatchStillOpeningHoldsUpNoTerminalInputAndResumesOnThePhonesNextConnec
 	back.awaitRow(func(r chatRow) bool { return strings.Contains(r.Text, "while the phone was away") })
 }
 
+// stallWithPagesInFlight stops the home's uplink to the Cloud Relay while the phone reads pages of a long chat, and
+// returns once more of them wait than the home holds for a phone, so a write to the uplink is stuck.
+func stallWithPagesInFlight(t *testing.T, w *world, app *testworld.Peer, phone *testPhone, screen *chatScreen, session string, behind <-chan struct{}) (resume func()) {
+	t.Helper()
+	const wordBytes = 400_000
+	chatTurn(t, app, session, "words-1", testworld.Incompressible(1, wordBytes))
+	for len(screen.heldTurnRows()) == 0 {
+		screen.ack(screen.next().N)
+	}
+	resume = w.cloud.Stall()
+	// Each page holds the words and their echo, about 600 KB deflated: 60 are past the 8 MiB a home holds for a phone
+	// and what the kernel buffers between the two.
+	const pages = 60
+	for i := range pages {
+		phone.send(homegateway.HomeGatewayChatRows{Cmd: "chat_rows", SessionID: session, RequestID: "page-" + strconv.Itoa(i)})
+	}
+	<-behind
+	return resume
+}
+
 func TestAPhoneThatStopsReadingLosesItsLinkWhileADesktopWatchOfTheSameChatRunsOn(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	behind := w.PassesOf(pausepoint.HomeGatewayPhoneBehind)
@@ -429,21 +449,8 @@ func TestAPhoneThatStopsReadingLosesItsLinkWhileADesktopWatchOfTheSameChatRunsOn
 	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
 	desktop := watchChat(t, app, session, "desktop-1", nil)
 	screen := watchChatOver(t, phone, session, "phone-1", nil)
-	const wordBytes = 400_000
-	chatTurn(t, app, session, "words-1", testworld.Incompressible(1, wordBytes))
-	for len(screen.heldTurnRows()) == 0 {
-		screen.ack(screen.next().N)
-	}
-
-	resume := w.cloud.Stall()
+	resume := stallWithPagesInFlight(t, w, app, phone, screen, session, behind)
 	defer resume()
-	// Each page holds the words and their echo, about 600 KB deflated: 60 are past the 8 MiB a home holds for a phone
-	// and what the kernel buffers between the two.
-	const pages = 60
-	for i := range pages {
-		phone.send(homegateway.HomeGatewayChatRows{Cmd: "chat_rows", SessionID: session, RequestID: "page-" + strconv.Itoa(i)})
-	}
-	<-behind
 	chatTurn(t, app, session, "words-2", "while the phone reads nothing")
 	desktop.awaitRow(func(r chatRow) bool { return strings.Contains(r.Text, "you said: while the phone reads nothing") })
 
@@ -454,6 +461,38 @@ func TestAPhoneThatStopsReadingLosesItsLinkWhileADesktopWatchOfTheSameChatRunsOn
 		t.Fatalf("the phone came back to n %d fresh %v, want the gap as n %d", gap.N, gap.Fresh, screen.n+1)
 	}
 	back.awaitRow(func(r chatRow) bool { return strings.Contains(r.Text, "you said: while the phone reads nothing") })
+}
+
+func TestAHomeWhoseUplinkStallsInAPageDialsAgainAndThePhoneResumesItsChat(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	behind := w.PassesOf(pausepoint.HomeGatewayPhoneBehind)
+	app := w.App()
+	setSetting(t, app, "phone_access_enabled", "true")
+	session := idleChat(t, w, app)
+	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
+	screen := watchChatOver(t, phone, session, "phone-1", nil)
+	resume := stallWithPagesInFlight(t, w, app, phone, screen, session, behind)
+	defer resume()
+
+	mark := app.EventCount()
+	stopPings := w.stack.FireTimers(cloudlink.PingTimer)
+	testworld.AwaitSince(app, mark, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
+		return m.Link.State == protocol.PhoneLinkStateConnecting && protocol.Deref(m.Link.Error) == "the Cloud Relay did not answer a ping within 15s"
+	})
+	stopPings()
+	mark = app.EventCount()
+	resume()
+	testworld.AwaitSince(app, mark, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
+		return m.Link.State == protocol.PhoneLinkStateConnected
+	})
+
+	phone.leave()
+	chatTurn(t, app, session, "words-2", "while the phone was away")
+	back := screen.resumeOver(phone.back(), session)
+	if gap := back.next(); gap.N != screen.n+1 || gap.Fresh {
+		t.Fatalf("the phone came back to n %d fresh %v, want the gap as n %d", gap.N, gap.Fresh, screen.n+1)
+	}
+	back.awaitRow(func(r chatRow) bool { return strings.Contains(r.Text, "you said: while the phone was away") })
 }
 
 func TestALongMessageCrossesInPartsBothWaysAndOneLostHalfwayLeavesNothingBehind(t *testing.T) {

@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/victorarias/attn/internal/stepclock"
 	"nhooyr.io/websocket"
 )
 
@@ -30,6 +31,8 @@ const (
 	firstRetry = 100 * time.Millisecond
 	lastRetry  = 10 * time.Second
 )
+
+const PingTimer stepclock.Name = "cloud-ping"
 
 const closeReplaced websocket.StatusCode = 4409
 
@@ -586,14 +589,15 @@ func (s *session) allowlistAnswered(refusal error) {
 }
 
 func (s *session) heartbeat() {
-	ticker := time.NewTicker(pingEvery)
-	defer ticker.Stop()
+	tick := stepclock.NewTimer(PingTimer, pingEvery)
+	defer tick.Stop()
 	for {
 		select {
 		case <-s.ctx.Done():
 			return
-		case <-ticker.C:
+		case <-tick.C():
 		}
+		tick.Reset(pingEvery)
 		s.pongMu.Lock()
 		unanswered := s.pingUnseen
 		s.pingUnseen = true
@@ -602,10 +606,13 @@ func (s *session) heartbeat() {
 			s.lost(fmt.Errorf("the Cloud Relay did not answer a ping within %s", pingEvery))
 			return
 		}
-		if err := s.conn.Write(s.ctx, websocket.MessageText, []byte("ping")); err != nil {
-			s.lost(err)
-			return
-		}
+		go s.ping()
+	}
+}
+
+func (s *session) ping() {
+	if err := s.conn.Write(s.ctx, websocket.MessageText, []byte("ping")); err != nil {
+		s.lost(err)
 	}
 }
 
