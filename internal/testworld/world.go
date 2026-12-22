@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -48,20 +47,6 @@ type World struct {
 func Prepare(t testing.TB, wrapper string, harnesses ...fakeagent.Harness) *World {
 	t.Helper()
 	return prepareIn(t, worldDir(t), wrapper, stackSetup{harnesses: harnesses})
-}
-
-func PrepareInLongestDataDir(t testing.TB, wrapper string, harnesses ...fakeagent.Harness) *World {
-	t.Helper()
-	limit := 104
-	if runtime.GOOS == "linux" {
-		limit = 108
-	}
-	dir := worldDir(t)
-	dir = filepath.Join(dir, strings.Repeat("d", limit-1-len(dir+"/")-len("/"+fakeagent.ControlSocket)))
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return prepareIn(t, dir, wrapper, stackSetup{harnesses: harnesses})
 }
 
 func PrepareInDataDirNamed(t testing.TB, name, wrapper string, harnesses ...fakeagent.Harness) *World {

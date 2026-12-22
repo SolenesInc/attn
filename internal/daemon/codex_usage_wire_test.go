@@ -95,7 +95,7 @@ func TestAResumedCodexSessionCountsItsFirstReplyOnceWhenItsWatcherIsReplaced(t *
 }
 
 func TestCodexUsageCountsEveryRequestOnceAcrossARestart(t *testing.T) {
-	inProcess(t, needsClosedStore)
+	terminalsEndWithDaemon(t)
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	cwd := w.Path("shop")
@@ -112,14 +112,12 @@ func TestCodexUsageCountsEveryRequestOnceAcrossARestart(t *testing.T) {
 
 	w.restart()
 	app = w.App()
-	if restored := queriedSession(t, w.Client(), session).Usage; restored == nil || restored.TotalTokens != counted {
-		t.Fatalf("usage after the restart = %+v, want %d tokens", restored, counted)
-	}
 
 	resumed := w.Launched(session)
 	if !resumed.Resumed || resumed.ConversationID != codex.ConversationID {
 		t.Fatalf("the restarted daemon ran codex %q, want it to resume %s", resumed.Argv, codex.ConversationID)
 	}
+	awaitUsageTokens(app, session, counted)
 	app.TypeLine(session, "after tax")
 	resumed.Prompted()
 	check := "The discount stays before tax."

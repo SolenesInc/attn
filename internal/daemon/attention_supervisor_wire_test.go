@@ -528,7 +528,6 @@ func TestTheSupervisorJudgesWithTheStandardTierWhileTheTurnClassifierKeepsLight(
 }
 
 func TestConcurrentWorkingAndIdleTransitionsDoNotCancelTheAttentionStopTimer(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()
 		app, cli := w.App(), w.Client()

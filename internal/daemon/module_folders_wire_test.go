@@ -222,7 +222,7 @@ func awaitPass(t *testing.T, passes <-chan struct{}) {
 	select {
 	case <-passes:
 	case <-time.After(fakeagent.HangGuard):
-		t.Fatalf("nothing waited for the module's turn within %s", fakeagent.HangGuard)
+		t.Fatalf("no process passed the awaited pause point within %s", fakeagent.HangGuard)
 	}
 }
 

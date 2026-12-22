@@ -15,7 +15,7 @@ import (
 )
 
 func TestSessionUsageCountsEveryMessageOnceAcrossARestart(t *testing.T) {
-	inProcess(t, needsClosedStore)
+	terminalsEndWithDaemon(t)
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	cwd := w.Path("shop")
@@ -39,15 +39,13 @@ func TestSessionUsageCountsEveryMessageOnceAcrossARestart(t *testing.T) {
 
 	w.restart()
 	app = w.App()
-	if restored := queriedSession(t, w.Client(), session).Usage; restored == nil || restored.TotalTokens != counted {
-		t.Fatalf("usage after the restart = %+v, want %d tokens", restored, counted)
-	}
 
 	w.Spawn(app, fakeagent.Claude, cwd, func(m *protocol.SpawnSessionMessage) {
 		m.ID = protocol.SessionID(session)
 		m.ResumeSessionID = protocol.Ptr(session)
 	})
 	resumed := w.Launched(session)
+	awaitUsageTokens(app, session, counted)
 	app.TypeLine(session, "after tax")
 	resumed.Prompted()
 	applied := "Applied after tax. <!-- attn:state=idle -->"
@@ -97,7 +95,6 @@ func claudeTokens(text string) int {
 }
 
 func TestCodexFastPricingSurvivesTogglesAndRestart(t *testing.T) {
-	inProcess(t, needsClosedStore)
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	session := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
@@ -123,8 +120,8 @@ func TestCodexFastPricingSurvivesTogglesAndRestart(t *testing.T) {
 		}
 	}
 	w.restart()
-	usage := queriedSession(t, w.Client(), session).Usage
-	if usage == nil || usage.TotalTokens != tokens || usage.CostUsd == nil || math.Abs(*usage.CostUsd-want) > 1e-12 {
+	usage := awaitUsageTokens(w.App(), session, tokens)
+	if usage.CostUsd == nil || math.Abs(*usage.CostUsd-want) > 1e-12 {
 		t.Fatalf("restored usage = %+v, want %d tokens costing %.9f", usage, tokens, want)
 	}
 }

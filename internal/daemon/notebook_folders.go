@@ -147,7 +147,7 @@ func (d *Daemon) refuseNestedNotebookSetting(msg protocol.SetSettingMessage) err
 		return err
 	}
 	notebooks = slices.DeleteFunc(notebooks, func(nb profileNotebook) bool { return nb.path == "" })
-	defaultRoot, err := defaultNotebookRoot()
+	defaultRoot, err := notebook.InstanceRoot()
 	if err != nil {
 		return err
 	}
@@ -284,7 +284,7 @@ func (d *Daemon) receiveNotebookFolders(_ context.Context, msg protocol.Notebook
 	if status.IsHome() {
 		return struct{}{}, errors.New("only the home sends the Notebook folder list")
 	}
-	base, err := defaultNotebookRoot()
+	base, err := notebook.InstanceRoot()
 	if err != nil {
 		return struct{}{}, err
 	}

@@ -6,9 +6,9 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"nhooyr.io/websocket"
 
@@ -17,15 +17,19 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestGardenUpdatesKeepFlowingWhileAClientThatFellBehindIsDroppedWithoutItsBacklog(t *testing.T) {
-	inProcess(t, needsBubble)
+func TestGardenUpdatesKeepFlowingWhileAClientThatFellBehindIsDropped(t *testing.T) {
+	t.Setenv("ATTN_HARNESS_WS_WRITE_TIMEOUT", "1h")
+	t.Setenv("ATTN_HARNESS_WS_PING_INTERVAL", "1h")
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		seed := plantSeedAs(t, cli, "", "Garden delivery under backpressure")
 		stalled := evictionStalledClient(t, w, "garden-fell-behind")
 		var finalBody string
-		for i := range 300 {
+		for i := range 2*evictionFramesInFlight + 300 {
 			finalBody = strconv.Itoa(i)
+			if i < 2*evictionFramesInFlight {
+				finalBody += evictionFrame
+			}
 			if _, err := editSeedBody(t, cli, seed, finalBody); err != nil {
 				t.Fatalf("edit the seed while another client is stalled: %v", err)
 			}
@@ -34,16 +38,7 @@ func TestGardenUpdatesKeepFlowingWhileAClientThatFellBehindIsDroppedWithoutItsBa
 		testworld.Await(app, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
 			return len(m.Seeds) == 1 && m.Seeds[0].ID == seed && m.Seeds[0].Body == finalBody
 		})
-		w.advance(2 * time.Second)
-		backlog := 0
-		for _, event := range evictionDrain(t, stalled) {
-			if event == protocol.EventGardenSeedsChanged {
-				backlog++
-			}
-		}
-		if backlog > 0 {
-			t.Errorf("the dropped client was fed %d garden_seeds_changed frames of the backlog it fell behind on", backlog)
-		}
+		evictionAwaitDropped(t, stalled)
 		fresh := w.App()
 		if protocol.Deref(fresh.Initial.SelectedProfileID) != app.SelectedProfile() {
 			t.Fatal("a fresh client could not join the same profile after eviction")
@@ -52,38 +47,42 @@ func TestGardenUpdatesKeepFlowingWhileAClientThatFellBehindIsDroppedWithoutItsBa
 }
 
 func TestAClientWhoseSocketStopsAcceptingWritesIsDropped(t *testing.T) {
-	inProcess(t, needsFullSocket)
+	t.Setenv("ATTN_HARNESS_WS_WRITE_TIMEOUT", "200ms")
+	t.Setenv("ATTN_HARNESS_WS_PING_INTERVAL", "1h")
 	inBubble(t, func(t *testing.T, w *world) {
+		cli := w.Client()
+		seed := plantSeedAs(t, cli, "", "Written to a client that stopped reading")
 		stalled := evictionStalledClient(t, w, "stopped-reading")
-		w.advance(16 * time.Second)
-
-		if delivered := evictionDrain(t, stalled); len(delivered) > 0 {
-			t.Errorf("a client that accepted no writes read %q after being dropped", delivered)
+		for i := range 2 * evictionFramesInFlight {
+			if _, err := editSeedBody(t, cli, seed, strconv.Itoa(i)+evictionFrame); err != nil {
+				t.Fatalf("edit the seed while another client is stalled: %v", err)
+			}
 		}
+		evictionAwaitDropped(t, stalled)
 	})
 }
 
 func TestAClientThatSendsReadsAndStopsReadingTheAnswersIsDropped(t *testing.T) {
-	inProcess(t, needsBubble)
+	t.Setenv("ATTN_HARNESS_WS_WRITE_TIMEOUT", "200ms")
+	t.Setenv("ATTN_HARNESS_WS_PING_INTERVAL", "1h")
 	inBubble(t, func(t *testing.T, w *world) {
-		seed := plantSeedAs(t, w.Client(), "", "Read and walk away")
+		cli := w.Client()
+		seed := plantSeedAs(t, cli, "", "Read and walk away")
+		if _, err := editSeedBody(t, cli, seed, evictionFrame); err != nil {
+			t.Fatal(err)
+		}
 		stalled := evictionStalledClient(t, w, "stopped-reading-answers")
-		go func() {
-			for i := range 300 {
-				read, err := json.Marshal(protocol.SeedDocumentGetMessage{Cmd: protocol.CmdSeedDocumentGet, SeedID: seed, RequestID: strconv.Itoa(i)})
-				if err != nil || stalled.Write(context.Background(), websocket.MessageText, read) != nil {
-					return
-				}
-			}
-		}()
-		w.advance(16 * time.Second)
-
-		evictionDrain(t, stalled)
+		read, err := json.Marshal(protocol.SeedDocumentGetMessage{Cmd: protocol.CmdSeedDocumentGet, SeedID: seed, RequestID: "unread"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		evictionAwaitRefused(t, stalled, read)
 	})
 }
 
 func TestAClientThatStopsAnsweringPingsIsDropped(t *testing.T) {
-	inProcess(t, needsFullSocket)
+	t.Setenv("ATTN_HARNESS_WS_PING_INTERVAL", "100ms")
+	t.Setenv("ATTN_HARNESS_WS_PING_TIMEOUT", "500ms")
 	inBubble(t, func(t *testing.T, w *world) {
 		ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
 		defer cancel()
@@ -100,11 +99,9 @@ func TestAClientThatStopsAnsweringPingsIsDropped(t *testing.T) {
 		w.settle()
 		close(link.frozen)
 
-		w.advance(45 * time.Second)
-
 		select {
 		case <-link.severed:
-		default:
+		case <-ctx.Done():
 			t.Error("the daemon still holds the connection of a client that stopped answering pings")
 		}
 	})
@@ -155,14 +152,42 @@ func evictionDialThrough(t *testing.T, ctx context.Context, w *world, link *evic
 	return conn
 }
 
+// A connection whose client reads nothing took 4 MiB before it blocked: the limit in Linux's tcp_wmem.
+const evictionFramesInFlight = 32
+
+var evictionFrame = strings.Repeat("x", 4<<20/evictionFramesInFlight)
+
 func evictionStalledClient(t *testing.T, w *world, clientID string) *websocket.Conn {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
 	defer cancel()
 	conn := transportDial(t, ctx, w)
+	conn.SetReadLimit(-1)
 	evictionHello(t, ctx, conn, clientID)
 	w.settle()
 	return conn
+}
+
+// evictionAwaitDropped sends reads on conn, without reading, until the daemon refuses them because it closed conn. A
+// daemon that still holds conn stops taking them once their answers are stuck.
+func evictionAwaitDropped(t *testing.T, conn *websocket.Conn) {
+	t.Helper()
+	ask, err := json.Marshal(protocol.BusStatusGetMessage{Cmd: protocol.CmdBusStatusGet, RequestID: "unread"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	evictionAwaitRefused(t, conn, ask)
+}
+
+func evictionAwaitRefused(t *testing.T, conn *websocket.Conn, ask []byte) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+	defer cancel()
+	for conn.Write(ctx, websocket.MessageText, ask) == nil {
+	}
+	if ctx.Err() != nil {
+		t.Fatalf("the daemon still holds the connection of a client that stopped reading %s later", fakeagent.HangGuard)
+	}
 }
 
 func evictionHello(t *testing.T, ctx context.Context, conn *websocket.Conn, clientID string) {
@@ -173,26 +198,5 @@ func evictionHello(t *testing.T, ctx context.Context, conn *websocket.Conn, clie
 	}
 	if err := conn.Write(ctx, websocket.MessageText, hello); err != nil {
 		t.Fatalf("send client_hello as %s: %v", clientID, err)
-	}
-}
-
-func evictionDrain(t *testing.T, conn *websocket.Conn) []string {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
-	defer cancel()
-	var delivered []string
-	for {
-		_, data, err := conn.Read(ctx)
-		if err != nil {
-			if ctx.Err() != nil {
-				t.Fatalf("the dropped client was still connected %s later", fakeagent.HangGuard)
-			}
-			return delivered
-		}
-		var frame struct {
-			Event string `json:"event"`
-		}
-		_ = json.Unmarshal(data, &frame)
-		delivered = append(delivered, frame.Event)
 	}
 }

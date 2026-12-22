@@ -84,25 +84,7 @@ func homeNotebookRoot(configured string) (string, error) {
 	if configured = strings.TrimSpace(configured); configured != "" {
 		return expandProfileNotebookRoot(configured)
 	}
-	return defaultNotebookRoot()
-}
-
-func defaultNotebookRoot() (string, error) {
-	if root := config.HarnessNotebookRoot(); root != "" {
-		return root, nil
-	}
-	foreign, err := config.DataDirIsForeign()
-	if err != nil {
-		return "", fmt.Errorf("compare the data folder with the instance's own: %w", err)
-	}
-	if foreign {
-		return filepath.Join(config.DataDir(), "notebook"), nil
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("resolve home directory: %w", err)
-	}
-	return notebook.DefaultRoot(home, config.Instance()), nil
+	return notebook.InstanceRoot()
 }
 
 func expandProfileNotebookRoot(configured string) (string, error) {

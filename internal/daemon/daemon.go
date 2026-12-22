@@ -138,9 +138,6 @@ type Daemon struct {
 	agentToolSet          agentToolServers
 	store                 *store.Store
 	repositoryStores      repositoryStores
-	wsWriteTimeout        time.Duration
-	wsPingInterval        time.Duration
-	wsPingTimeout         time.Duration
 	listener              net.Listener
 	httpServer            *http.Server
 	httpListener          net.Listener

@@ -131,7 +131,6 @@ func TestAPluginThatQuitsCleanlyDuringResumeClosesWithoutBlocking(t *testing.T) 
 }
 
 func TestStoppingAPluginDuringResumeKeepsItsTileWhenItExitsCleanly(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"resume": true})
@@ -158,10 +157,16 @@ func TestStoppingAPluginDuringResumeKeepsItsTileWhenItExitsCleanly(t *testing.T)
 		if !result.Success {
 			t.Fatal(protocol.Deref(result.Error))
 		}
+		driver.launched()
 		exit := testworld.Await(app, protocol.EventSessionExited, func(e protocol.SessionExitedMessage) bool { return string(e.SessionID) == session })
 		if exit.ExitCode != 0 {
 			t.Fatalf("stopped plugin exited %d, want 0", exit.ExitCode)
 		}
+		finished, _ := spawnDriven(w, app, driver, cwd)
+		w.terminal(finished).Exit(0)
+		testworld.Await(app, protocol.EventSessionUnregistered, func(e protocol.WebSocketEvent) bool {
+			return e.Session != nil && string(e.Session.ID) == finished
+		})
 		state := queriedSession(t, w.Client(), session)
 		if state.TerminalExit == nil || state.TerminalExit.Code != 0 {
 			t.Fatalf("stopped plugin lost its tile: %+v", state)

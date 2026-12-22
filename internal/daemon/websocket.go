@@ -232,6 +232,7 @@ func (c *wsClient) take(message outboundMessage) {
 
 func (c *wsClient) awaitControlRoom() {
 	for len(c.controlSlots) > commandControlBacklog {
+		pausepoint.At(pausepoint.ClientCommandAwaitsRoom)
 		select {
 		case <-c.controlRoom:
 		case <-c.written:
@@ -741,9 +742,6 @@ func (d *Daemon) sendInitialState(client *wsClient, stages *commandStages) {
 const defaultWSWriteTimeout = 10 * time.Second
 
 func (d *Daemon) wsWriteTimeoutDuration() time.Duration {
-	if d.wsWriteTimeout > 0 {
-		return d.wsWriteTimeout
-	}
 	return harnessDuration("ATTN_HARNESS_WS_WRITE_TIMEOUT", defaultWSWriteTimeout)
 }
 
@@ -871,17 +869,11 @@ const (
 )
 
 func (d *Daemon) wsPingIntervalDuration() time.Duration {
-	if d.wsPingInterval > 0 {
-		return d.wsPingInterval
-	}
-	return defaultWSPingInterval
+	return harnessDuration("ATTN_HARNESS_WS_PING_INTERVAL", defaultWSPingInterval)
 }
 
 func (d *Daemon) wsPingTimeoutDuration() time.Duration {
-	if d.wsPingTimeout > 0 {
-		return d.wsPingTimeout
-	}
-	return defaultWSPingTimeout
+	return harnessDuration("ATTN_HARNESS_WS_PING_TIMEOUT", defaultWSPingTimeout)
 }
 
 func (d *Daemon) wsPingLoop(client *wsClient, done <-chan struct{}) {

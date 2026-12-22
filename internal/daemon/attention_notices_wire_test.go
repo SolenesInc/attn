@@ -250,7 +250,6 @@ func TestAStuckForegroundWorkingAgentOpensATurnWithItsVerdict(t *testing.T) {
 }
 
 func TestABackgroundParkedWorkingAgentOpensATurnWhenUnansweredOrKeptWaiting(t *testing.T) {
-	inProcess(t, needsBubble)
 	parkedWaiting := func(t *testing.T, w *world, elapsedAnswer string) *waitingAgent {
 		t.Helper()
 		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {

@@ -244,6 +244,7 @@ const (
 	MachineAnswered                = "machine-answered"
 	SharedCallJoined               = "shared-call-joined"
 	ModuleAwaitsTurn               = "module-awaits-turn"
+	ClientCommandAwaitsRoom        = "client-command-awaits-room"
 )
 
 type armed struct {

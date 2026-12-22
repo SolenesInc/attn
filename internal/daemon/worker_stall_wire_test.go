@@ -2,24 +2,30 @@ package daemon_test
 
 import (
 	"errors"
+	"slices"
+	"strings"
 	"testing"
-	"time"
 
+	"github.com/victorarias/attn/internal/daemon"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
+const recoveryIncomplete = "PTY recovery was incomplete"
+
 func TestARestartKeepsAWorkingAgentWhoseTerminalDoesNotAnswer(t *testing.T) {
-	inProcess(t, needsBubble)
 	for _, tc := range []struct {
 		name     string
 		alive    bool
 		probeErr error
-		answerAt time.Duration
+		answers  bool
+		says     string
+		retries  int
 	}{
-		{name: "its worker is alive", alive: true},
-		{name: "its liveness probe fails", probeErr: errors.New("worker health timed out")},
-		{name: "it answers before recovery gives up", answerAt: 30 * time.Second},
+		{name: "its worker is alive", alive: true, says: "worker liveness signals were still present"},
+		{name: "its liveness probe fails", probeErr: errors.New("worker health timed out"), says: "worker liveness checks were inconclusive", retries: 2},
+		{name: "it answers before recovery gives up", answers: true, says: recoveryIncomplete, retries: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			inBubbleWithAgents(t, func(t *testing.T, w *world) {
@@ -30,16 +36,30 @@ func TestARestartKeepsAWorkingAgentWhoseTerminalDoesNotAnswer(t *testing.T) {
 				agent.term.Heartbeat("busy", "Claude Code")
 
 				stall := agent.term.Stall(tc.alive, tc.probeErr)
+				recovered := w.PassesOf(pausepoint.RecoverableAgentsReviving)
 				w.restart()
-				if tc.answerAt > 0 {
-					w.advance(tc.answerAt)
-					stall.Await()
-					assertStillWorking(t, w, agent.id)
-					stall.Release()
+				awaitPass(t, recovered)
+				stall.Await()
+				assertStillWorking(t, w, agent.id)
+				warnings := w.App().Initial.Warnings
+				warns := func(text string) bool {
+					return slices.ContainsFunc(warnings, func(x protocol.DaemonWarning) bool { return strings.Contains(x.Message, text) })
 				}
-				w.advance(2 * time.Minute)
-				if tc.answerAt == 0 {
-					stall.Await()
+				if !warns(tc.says) {
+					t.Fatalf("after the restart the app is warned %+v, want %q", warnings, tc.says)
+				}
+				if tc.retries == 0 && warns(recoveryIncomplete) {
+					t.Fatalf("after the restart the app is warned %+v, want no recovery left to retry", warnings)
+				}
+				for range tc.retries {
+					w.awaitArmed(daemon.PTYRecoveryRetryTimer)
+					if tc.answers {
+						stall.Release()
+					}
+					w.clock.Fire(daemon.PTYRecoveryRetryTimer)
+				}
+				if tc.retries > 0 {
+					awaitPass(t, recovered)
 				}
 				assertStillWorking(t, w, agent.id)
 			})

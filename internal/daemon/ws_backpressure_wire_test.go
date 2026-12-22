@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
-	"strings"
-	"sync"
 	"testing"
 
 	"nhooyr.io/websocket"
@@ -17,7 +15,7 @@ import (
 )
 
 func TestAnAppBehindOnATerminalsOutputStillReachesItsAgentAndIsToldOfAnotherSessionsStateChange(t *testing.T) {
-	inProcess(t, needsBubble)
+	t.Setenv("ATTN_HARNESS_WS_WRITE_TIMEOUT", "1h")
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		noisy := w.bubbleClaude(t, app, "noisy")
@@ -29,8 +27,7 @@ func TestAnAppBehindOnATerminalsOutputStillReachesItsAgentAndIsToldOfAnotherSess
 
 		ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
 		defer cancel()
-		behind := transportDial(t, ctx, w)
-		evictionHello(t, ctx, behind, "behind")
+		behind := evictionStalledClient(t, w, "behind")
 		attach, err := json.Marshal(protocol.AttachSessionMessage{Cmd: protocol.CmdAttachSession, ID: protocol.TerminalID(noisy.self)})
 		if err != nil {
 			t.Fatal(err)
@@ -39,8 +36,14 @@ func TestAnAppBehindOnATerminalsOutputStillReachesItsAgentAndIsToldOfAnotherSess
 			t.Fatalf("attach the lagging app to %s: %v", noisy.id, err)
 		}
 		w.settle()
-		app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(noisy.self), Data: strings.Repeat("x", 1000)})
-		w.settle()
+		for i := range 2*evictionFramesInFlight + 300 {
+			screen := strconv.Itoa(i)
+			if i < 2*evictionFramesInFlight {
+				screen = evictionFrame
+			}
+			noisy.term.PaintScreen(screen)
+			w.settle()
+		}
 
 		quiet.reply("Which alias should stay? <!-- attn:state=waiting_input -->")
 
@@ -56,46 +59,32 @@ func TestAnAppBehindOnATerminalsOutputStillReachesItsAgentAndIsToldOfAnotherSess
 			t.Fatalf("a prompt typed by an app behind on %s's output did not reach %s; it got %q", noisy.id, noisy.id, noisy.prompts())
 		}
 
-		var mu sync.Mutex
-		var told, dropped bool
-		go func() {
-			for {
-				_, data, err := behind.Read(context.Background())
-				mu.Lock()
-				if err != nil {
-					dropped = true
-					mu.Unlock()
-					return
-				}
-				told = told || tellsState(data, quiet.id, protocol.SessionStateWaitingInput)
-				mu.Unlock()
+		for told := false; !told; {
+			_, data, err := behind.Read(ctx)
+			if err != nil {
+				t.Fatalf("an app behind on %s's output was never told %s is waiting for input: %v", noisy.id, quiet.id, err)
 			}
-		}()
-		w.settle()
-
-		mu.Lock()
-		defer mu.Unlock()
-		switch {
-		case !told && dropped:
-			t.Fatalf("an app behind on %s's output was disconnected instead of told %s is waiting for input", noisy.id, quiet.id)
-		case !told:
-			t.Fatalf("an app still connected after catching up on %s's output was never told %s is waiting for input", noisy.id, quiet.id)
+			told = tellsState(data, quiet.id, protocol.SessionStateWaitingInput)
 		}
 	})
 }
 
 func TestAnAppThatSendsAheadOfABusyDaemonStaysConnectedAndGetsEveryAnswer(t *testing.T) {
-	inProcess(t, needsBubble)
+	t.Setenv("ATTN_HARNESS_WS_WRITE_TIMEOUT", "1h")
 	inBubbleHeldAt(t, []string{pausepoint.DaemonInitialStateBuilt}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
-		seed := plantSeedAs(t, w.Client(), "", "Read while the daemon is busy")
+		cli := w.Client()
+		seed := plantSeedAs(t, cli, "", "Read while the daemon is busy")
+		if _, err := editSeedBody(t, cli, seed, evictionFrame); err != nil {
+			t.Fatal(err)
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
 		defer cancel()
-		app := transportDial(t, ctx, w)
-		evictionHello(t, ctx, app, "ahead-of-a-busy-daemon")
+		app := evictionStalledClient(t, w, "ahead-of-a-busy-daemon")
 		busy := held[pausepoint.DaemonInitialStateBuilt]
 		busy.Await()
+		commandsWait := w.PassesOf(pausepoint.ClientCommandAwaitsRoom)
 
-		const reads = 300
+		const reads = 400
 		sent := make(chan error, 1)
 		go func() {
 			for i := range reads {
@@ -112,7 +101,7 @@ func TestAnAppThatSendsAheadOfABusyDaemonStaysConnectedAndGetsEveryAnswer(t *tes
 		}()
 		w.settle()
 		busy.Release()
-		w.settle()
+		awaitPass(t, commandsWait)
 
 		answered := map[string]bool{}
 		for len(answered) < reads {

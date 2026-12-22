@@ -246,19 +246,23 @@ func TestResumingALiveQuerySendsOnlyWhatChangedWhileAway(t *testing.T) {
 }
 
 func TestABurstOfWritesReachesASlowReaderInAtMostTwoDeliveries(t *testing.T) {
-	inProcess(t, needsFullSocket)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		defineRequests(t, cli, gateNS)
 		subscription := docSubscribe(t, w, requestsWhere(gateNS), nil)
 		subscription.window(t)
 
+		moreThanASocketHolds := strings.Repeat("x", 1<<20)
 		const writes = 40
 		var want []string
 		last := 0
 		for i := range writes {
 			id := fmt.Sprintf("d%02d", i)
-			last = put(t, cli, gateNS, id, `{"status":"pending"}`).Seq
+			note := ""
+			if i == 0 {
+				note = moreThanASocketHolds
+			}
+			last = put(t, cli, gateNS, id, fmt.Sprintf(`{"status":"pending","note":%q}`, note)).Seq
 			want = append(want, id)
 		}
 

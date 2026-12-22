@@ -16,7 +16,7 @@ import (
 )
 
 func TestRecoveryKeepsEveryConversationThatCanResumeWithItsPaneAndReapsTheRest(t *testing.T) {
-	inProcess(t, needsHeldDaemon)
+	terminalsEndWithDaemon(t)
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "auto_approve_enabled", "false")
@@ -61,7 +61,8 @@ func TestRecoveryKeepsEveryConversationThatCanResumeWithItsPaneAndReapsTheRest(t
 		[]string{lost, untouched})
 
 	sessionRecoveryDeleteTranscript(t, codexIdleRun.ConversationID)
-	w.restartHoldingRevives()
+	w.stopMidWork()
+	w.startHoldingRevives()
 	sessionRecoveryExpect(t, w.App().Initial,
 		[]string{claudeWorking, claudeAsking, claudeWaiting, shell},
 		[]string{codexIdle, lost, untouched})

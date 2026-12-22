@@ -37,7 +37,6 @@ func TestUnrelatedAnnounceDuringMonitorApplyCannotLeakFactsInBubble(t *testing.T
 		{"view_applying", pausepoint.MonitorViewApplying},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inProcess(t, needsBubble)
 			inBubble(t, func(t *testing.T, w *world) {
 				app, cli := w.App(), w.Client()
 				setAnalyticsEnabled(app, "true")
@@ -74,7 +73,7 @@ func TestUnrelatedAnnounceDuringMonitorApplyCannotLeakFactsInBubble(t *testing.T
 					held.Release()
 					t.Fatal(err)
 				}
-				w.advance(10 * time.Second)
+				w.elapse(10 * time.Second)
 
 				if got := cursorOf("analytics-mirror"); got != cursorBefore {
 					held.Release()

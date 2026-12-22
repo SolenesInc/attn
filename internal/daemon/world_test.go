@@ -55,13 +55,7 @@ type world struct {
 // inside the test process.
 type need string
 
-const (
-	needsBubble        need = "the synctest bubble"
-	needsHeldDaemon    need = "a stop or an advance while the test holds the daemon's work"
-	needsClosedStore   need = "a stop that closes the store"
-	needsFullSocket    need = "a connection that the test can fill"
-	needsOwnDataFolder need = "a data folder that the program harness cannot serve"
-)
+const needsBubble need = "the synctest bubble"
 
 var inProcessNeeds sync.Map
 
@@ -148,13 +142,6 @@ func newWorld(t testing.TB, agents ...fakeagent.Harness) *world {
 func newWorldServingDiagnostics(t testing.TB, host string, agents ...fakeagent.Harness) *world {
 	t.Helper()
 	w := &world{World: prepareWorld(t, agents...), diagHost: host}
-	w.start()
-	return w
-}
-
-func newWorldInLongestDataDir(t *testing.T, agents ...fakeagent.Harness) *world {
-	t.Helper()
-	w := &world{World: setWorldEnv(t, testworld.PrepareInLongestDataDir(t, testworld.AttnBinary(t), agents...))}
 	w.start()
 	return w
 }
