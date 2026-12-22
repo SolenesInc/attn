@@ -1,0 +1,1 @@
+Startup order only: the PTY backend and terminals are set up before the event bus starts. Found by building the daemon with -race: three subtests of the crashed-delegation test reported a handler reading the backend while Start set it. They pass 5 of 5 runs with the race daemon. A start whose backend fails gives the same error as before.
