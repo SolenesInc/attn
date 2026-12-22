@@ -141,6 +141,7 @@ type homeGatewayConn struct {
 	modulesOn      bool
 	sentModules    *homegateway.HomeGatewayModuleSources
 	sentData       map[attnDataKey]json.RawMessage
+	moduleFacts    *dataSetFacts
 
 	sentAskIDs []string
 	sentAsks   map[string][]byte
@@ -358,10 +359,7 @@ func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStre
 			if !d.phoneAccessEnabled() {
 				return d.homeGatewayRefuse(conn, phoneAccessOff)
 			}
-			if err := d.homeGatewaySendGarden(conn); err != nil {
-				return err
-			}
-			if err := d.homeGatewaySendModules(conn); err != nil {
+			if err := d.homeGatewaySendGardenChange(conn); err != nil {
 				return err
 			}
 		case <-conn.seedChanges:
@@ -437,7 +435,11 @@ func (d *Daemon) homeGatewayWelcome(conn *homeGatewayConn) error {
 	if err := d.homeGatewaySendState(conn); err != nil {
 		return err
 	}
-	return d.homeGatewaySendGarden(conn)
+	read, err := d.homeGatewayReadGarden(conn)
+	if err != nil {
+		return err
+	}
+	return d.homeGatewaySendGarden(conn, read)
 }
 
 func (d *Daemon) homeGatewaySendState(conn *homeGatewayConn) error {

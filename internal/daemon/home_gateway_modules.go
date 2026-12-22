@@ -3,10 +3,12 @@ package daemon
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
 	"github.com/victorarias/attn/internal/cloudlink"
+	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
@@ -20,6 +22,10 @@ const desktopShortcutSlots = 9
 
 type attnDataKey struct{ slice, key string }
 
+type putAttnData func(slice, key string, value any)
+
+var gardenModuleSlices = []string{"open_asks", "asks", "waits"}
+
 func (d *Daemon) homeGatewaySendModules(conn *homeGatewayConn) error {
 	if conn.api < homeGatewayModulesAPI {
 		return nil
@@ -31,9 +37,33 @@ func (d *Daemon) homeGatewaySendModules(conn *homeGatewayConn) error {
 		}
 	}
 	data := map[attnDataKey]json.RawMessage{}
+	conn.moduleFacts = nil
 	if on {
-		data = d.attnData(conn.phone.ProfileID)
+		data, conn.moduleFacts = d.attnData(conn.phone.ProfileID)
 	}
+	return d.homeGatewaySendAttnData(conn, data)
+}
+
+// homeGatewaySendGardenModuleData sends what a garden change can move in attn's module data,
+// built over the sessions, crew and harnesses of the last full send.
+func (d *Daemon) homeGatewaySendGardenModuleData(conn *homeGatewayConn, read gardenRead) error {
+	if conn.moduleFacts == nil {
+		return nil
+	}
+	facts := *conn.moduleFacts
+	facts.asks = d.openAsks(facts.profileID)
+	asked := map[string]bool{}
+	for i := range facts.asks {
+		asked[protocol.Deref(facts.asks[i].SeedID)] = true
+	}
+	facts.seeds = read.wireWithoutBodies(slices.DeleteFunc(d.liveSeeds(read), func(seed garden.Seed) bool {
+		return !read.parties.waiting(seed) && !asked[seed.ID]
+	}))
+	data := maps.Clone(conn.sentData)
+	maps.DeleteFunc(data, func(key attnDataKey, _ json.RawMessage) bool {
+		return slices.Contains(gardenModuleSlices, key.slice)
+	})
+	facts.putGardenModuleSlices(d.attnDataPut(data))
 	return d.homeGatewaySendAttnData(conn, data)
 }
 
@@ -135,16 +165,9 @@ func (d *Daemon) homeGatewaySendAttnData(conn *homeGatewayConn, data map[attnDat
 
 // attnData is attn's own data of the profile as a module screen reads it: the slices and values
 // the desktop app's module feed (native/crates/attn-app/src/module/mod.rs) gives its screens.
-func (d *Daemon) attnData(profileID string) map[attnDataKey]json.RawMessage {
+func (d *Daemon) attnData(profileID string) (map[attnDataKey]json.RawMessage, *dataSetFacts) {
 	out := map[attnDataKey]json.RawMessage{}
-	put := func(slice, key string, value any) {
-		raw, err := json.Marshal(value)
-		if err != nil {
-			d.logf("Home Gateway: encoding %s: %v", modules.FormatPath([]string{"attn", slice, key}), err)
-			return
-		}
-		out[attnDataKey{slice, key}] = raw
-	}
+	put := d.attnDataPut(out)
 	mine := d.profileStore(profileID).ListSessions("")
 	sessions := d.sessionsForBroadcast(mine)
 	for _, session := range sessions {
@@ -175,21 +198,36 @@ func (d *Daemon) attnData(profileID string) map[attnDataKey]json.RawMessage {
 		asks:      d.openAsks(profileID),
 		seeds:     d.dataSetSeeds(profileID),
 	}
-	for id, open := range facts.openAsksBySession() {
-		put("open_asks", string(id), map[string]int{"open": open})
-	}
-	for i := range facts.asks {
-		put("asks", facts.asks[i].ID, facts.moduleAsk(&facts.asks[i]))
-	}
-	for i := range facts.seeds {
-		if openWait(facts.seeds[i]) != nil {
-			put("waits", facts.seeds[i].ID, facts.moduleWait(facts.seeds[i]))
-		}
-	}
-	return out
+	facts.putGardenModuleSlices(put)
+	return out, facts
 }
 
-func (d *Daemon) putDesktopsAndPlacements(profileID string, sessions []protocol.Session, put func(slice, key string, value any)) {
+func (d *Daemon) attnDataPut(out map[attnDataKey]json.RawMessage) putAttnData {
+	return func(slice, key string, value any) {
+		raw, err := json.Marshal(value)
+		if err != nil {
+			d.logf("Home Gateway: encoding %s: %v", modules.FormatPath([]string{"attn", slice, key}), err)
+			return
+		}
+		out[attnDataKey{slice, key}] = raw
+	}
+}
+
+func (f *dataSetFacts) putGardenModuleSlices(put putAttnData) {
+	for id, open := range f.openAsksBySession() {
+		put("open_asks", string(id), map[string]int{"open": open})
+	}
+	for i := range f.asks {
+		put("asks", f.asks[i].ID, f.moduleAsk(&f.asks[i]))
+	}
+	for i := range f.seeds {
+		if openWait(f.seeds[i]) != nil {
+			put("waits", f.seeds[i].ID, f.moduleWait(f.seeds[i]))
+		}
+	}
+}
+
+func (d *Daemon) putDesktopsAndPlacements(profileID string, sessions []protocol.Session, put putAttnData) {
 	_, stored, _, err := d.profileStore(profileID).ArrangementSeq()
 	if err != nil {
 		d.logf("Home Gateway: desktops of profile %s: %v", profileID, err)

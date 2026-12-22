@@ -621,8 +621,11 @@ func (d *Daemon) seedsForBroadcast(profileID ...string) (seeds []protocol.Seed, 
 		}
 		return nil, 0, nil
 	}
-	live := garden.LiveWindow(read.seeds, read.plots, d.pinnedGardenSeeds(read))
-	return read.wireWithoutBodies(live), len(read.seeds), gardenClosedCounts(read)
+	return read.wireWithoutBodies(d.liveSeeds(read)), len(read.seeds), gardenClosedCounts(read)
+}
+
+func (d *Daemon) liveSeeds(read gardenRead) []garden.Seed {
+	return garden.LiveWindow(read.seeds, read.plots, d.pinnedGardenSeeds(read))
 }
 
 func (d *Daemon) dataSetSeeds(profileID string) []protocol.Seed {
@@ -636,7 +639,7 @@ func (d *Daemon) dataSetSeeds(profileID string) []protocol.Seed {
 		}
 		return nil
 	}
-	return read.wireWithoutBodies(garden.LiveWindow(read.seeds, read.plots, d.pinnedGardenSeeds(read)))
+	return read.wireWithoutBodies(d.liveSeeds(read))
 }
 
 func (d *Daemon) projectGardenSeeds() {

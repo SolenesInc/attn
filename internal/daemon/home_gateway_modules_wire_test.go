@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -198,14 +199,23 @@ func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
 	}
 	wait := []string{"attn", "waits", planted.ID}
 	phone.keepUntil(data, func(d phoneAttnData) bool { return d[mod.FormatPath(wait)] != nil })
+	if _, kept := data[`["attn","sessions","s1"]`]; !kept {
+		t.Fatal("setting a wait took s1 off the phone")
+	}
 	if data.field(t, wait, "title") != "Ship the release" || data.field(t, wait, "next") != "Land after review" || data.field(t, wait, "wakes") != "open_session" {
 		t.Fatalf("%s = %s, want the wait s2 set", mod.FormatPath(wait), data[mod.FormatPath(wait)])
 	}
 	data.holdsWhatTheGuideNames(t, wait, "Wait")
+	if _, err := asTender.SeedPlant("s2", "Write the notes", "Write them.", "", ""); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := asTender.SeedWait(planted.ID, client.SeedWaitOptions{Clear: true}); err != nil {
 		t.Fatal(err)
 	}
-	phone.keepUntil(data, func(d phoneAttnData) bool { return d[mod.FormatPath(wait)] == nil })
+	if ended := phone.attnChanges(); len(ended) != 1 || !slices.Equal(ended[0].Path, wait) || ended[0].Value != nil {
+		t.Fatalf("a seed planted and then a wait ended sent %+v, want only the wait's removal", ended)
+	}
+	delete(data, mod.FormatPath(wait))
 
 	runModule[protocol.ModuleResult](t, cli, "module new", command.ModuleNewArgs{Module: "board"})
 	if modules := phone.moduleSources(); len(modules) != 2 || modules[0].Name != "board" || modules[0].Version != 1 {
