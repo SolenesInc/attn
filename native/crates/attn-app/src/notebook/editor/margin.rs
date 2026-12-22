@@ -25,6 +25,10 @@ pub(crate) const CARD_GAP: f32 = 32.0;
 const MARK_CARD_W: f32 = 260.0;
 const OVERLAY_EDGE: f32 = 8.0;
 const POPUP_GAP: f32 = 6.0;
+/// What Rune keeps between an anchored card and its boundary's edge.
+const POPUP_MARGIN: f32 = 8.0;
+/// How tall the comment card opens: 129.75 measured.
+const COMMENT_OPENS_H: f32 = 130.0;
 /// The room between two cards the margin stacks.
 const STACK_GAP: f32 = 8.0;
 /// How tall a card stands before it has been laid out: a head, two lines and its actions.
@@ -116,6 +120,7 @@ pub(crate) struct Margin {
     picked: BTreeMap<String, usize>,
     local_runs: BTreeMap<String, u64>,
     pub(crate) comment_range: Option<Range<usize>>,
+    pub(crate) comment_opening: bool,
     pub(crate) focused: Option<String>,
     pub(crate) menu: Option<SelectionMenu>,
     pub(crate) control_focused: bool,
@@ -378,7 +383,7 @@ struct Placed {
     el: El,
 }
 
-fn last_line(editor: &Editor, range: &Range<usize>) -> usize {
+pub(crate) fn last_line(editor: &Editor, range: &Range<usize>) -> usize {
     let end = editor.doc.pos(range.end);
     match end.col {
         0 if end.line > editor.doc.pos(range.start).line => end.line - 1,
@@ -550,6 +555,46 @@ fn anchor_box(editor: &Editor, key: &str, range: &Range<usize>) -> (f32, f32, f3
     (x, y_top, line_h)
 }
 
+fn comment_room(
+    editor: &Editor,
+    (key, scroll_key, anchor_key): (&str, &str, &str),
+    range: &Range<usize>,
+    (y_top, line_h): (f32, f32),
+) -> Option<El> {
+    let line = format!("{key}.line.{}", editor.doc.id(last_line(editor, range)));
+    rune::memo::layout(&line)?;
+    let reach = COMMENT_OPENS_H + POPUP_GAP + POPUP_MARGIN;
+    let only_below_fits = rune::memo::window_layout(scroll_key)
+        .and_then(|[_, view_top, _, view_h]| {
+            rune::memo::window_layout_with(anchor_key, move |[_, top, _, h]| {
+                top - reach < view_top && top + h + reach <= view_top + view_h
+            })
+        })
+        .unwrap_or(false);
+    let top = if only_below_fits {
+        y_top
+    } else {
+        y_top - reach
+    };
+    let room_key = format!("{key}.comment.room");
+    let room = el()
+        .key(room_key.clone())
+        .absolute(0.0, top)
+        .w(1.0)
+        .h(line_h + reach)
+        .inert();
+    if !editor.margin.comment_opening {
+        return Some(room);
+    }
+    let editor_key = key.to_owned();
+    Some(room.on_layout_tx(move |state: &mut State, _, tx: &mut Tx| {
+        if let Some(editor) = super::super::editor_of_mut(state, &editor_key) {
+            editor.margin.comment_opening = false;
+            tx.scroll_into_view(room_key.clone());
+        }
+    }))
+}
+
 pub(crate) fn floating(
     editor: &Editor,
     key: &str,
@@ -559,6 +604,7 @@ pub(crate) fn floating(
     t: &Tokens,
 ) -> Vec<El> {
     let margin = &editor.margin;
+    let commenting = comment.is_some();
     let (range, fixed_w, content) = if let Some((range, el)) = comment {
         (range, Some(crate::desktop::annotating::COMPOSE_W), el)
     } else if let Some(asking) = margin.asking.as_ref().filter(|a| a.of.is_none()) {
@@ -592,8 +638,8 @@ pub(crate) fn floating(
             line >= lines.start && line < lines.end
         })
         .and_then(|_| editor.active_table_cell_key(key));
-    let (anchor_el, anchor_key) = match cell_anchor {
-        Some(cell_key) => (None, cell_key),
+    let (anchor_els, anchor_key) = match cell_anchor {
+        Some(cell_key) => (Vec::new(), cell_key),
         None => {
             let (x, y_top, line_h) = anchor_box(editor, key, &range);
             let anchor_key = format!("{key}.overlay.anchor");
@@ -603,17 +649,27 @@ pub(crate) fn floating(
                 .w(1.0)
                 .h(line_h)
                 .inert();
-            (Some(anchor), anchor_key)
+            let room = commenting
+                .then(|| {
+                    comment_room(
+                        editor,
+                        (key, scroll_key, &anchor_key),
+                        &range,
+                        (y_top, line_h),
+                    )
+                })
+                .flatten();
+            (std::iter::once(anchor).chain(room).collect(), anchor_key)
         }
     };
     let positioned = content
-        .anchored(anchor_key, Side::Top, Align::Center, POPUP_GAP)
+        .anchored_fit(anchor_key, Side::Top, Align::Center, POPUP_GAP)
         .anchored_in(scroll_key);
     let positioned = match fixed_w {
         Some(w) => positioned.w(w),
         None => positioned,
     };
-    anchor_el
+    anchor_els
         .into_iter()
         .chain(std::iter::once(positioned))
         .collect()

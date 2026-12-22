@@ -27,6 +27,11 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   `attn ask` now needs at least one question. An agent can finish its seed while
   something it told you is still open.
 
+### Fixed
+- **Commenting far down a document.** Opening a comment on selected text no
+  longer jumps the document to the top and hides the comment box. The document
+  stays where you were reading while you write, save or cancel.
+
 ## [2026-12-18]
 
 ### Added

@@ -1845,6 +1845,213 @@ fn cursor_walk_and_selection_keep_table_width_blank_lines_and_sibling_code_spans
 }
 
 #[test]
+fn a_comment_box_shows_whole_beside_its_line_and_leaves_the_document_where_it_was() {
+    const BOX: &str = "notebook.tile.m.comment";
+    const FIELD: &str = "notebook.tile.m.comment.field";
+    const SCROLL: &str = "notebook.tile.m.scroll";
+    let path = "/repo/long.md";
+    let source: String = (0..100)
+        .map(|n| format!("Paragraph {n} of a long plan.\n\n"))
+        .collect();
+    let content = |source: String| attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: path.into(),
+        content: source,
+        ..attn_protocol::DesktopTileContentMessage::new()
+    };
+    let bounds = |world: &World, key: &str| world.screen().bounds(Target::key(key));
+    let shows_whole = |world: &World, key: &str| {
+        let [_, top, _, height] = bounds(world, key).unwrap_or_else(|| panic!("no {key}"));
+        let [_, view_top, _, view_height] = bounds(world, SCROLL).expect("the document's view");
+        top >= view_top && top + height <= view_top + view_height
+    };
+    for (line, height, closing) in [
+        (2, 900.0, "escape"),
+        (90, 900.0, "escape"),
+        (90, 900.0, "enter"),
+        (198, 900.0, "escape"),
+        (90, 400.0, "escape"),
+    ] {
+        let case = format!("line {line} in a window {height} tall, closed with {closing}");
+        let plan = json!({
+            "type": "tile",
+            "tile_id": "m",
+            "tile_kind": "markdown",
+            "tile_params": json!({ "path": path }).to_string(),
+            "tile_session_id": "s-a",
+        });
+        let mut world = start_with(&Disk::default(), Some(row(vec![plan])));
+        world.resize((1600.0, height));
+        world.daemon.emit(content(source.clone()));
+        world.settle();
+        let line_key = format!("notebook.tile.m.editor.line.{line}");
+        let middle = line_key.clone();
+        world.gesture(|d| {
+            d.update(move |_, tx| {
+                tx.instant();
+                tx.scroll_center(middle);
+            })
+        });
+        world.settle();
+        world.gesture(|d| {
+            d.click(Target::key(line_key.as_str()));
+            d.press("home");
+            d.press("shift+end");
+        });
+        world.settle();
+        let selected = bounds(&world, &line_key);
+
+        world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.comment-chip")));
+        world.settle();
+        assert_eq!(
+            world.screen().focused().and_then(|n| n.key).as_deref(),
+            Some(FIELD)
+        );
+        let opened = bounds(&world, &line_key);
+        if height > 400.0 {
+            assert_eq!(opened, selected, "opening moves nothing: {case}");
+        }
+        assert!(shows_whole(&world, BOX), "the whole box opens: {case}");
+        assert!(shows_whole(&world, &line_key), "beside its line: {case}");
+
+        world.gesture(|d| {
+            for _ in 0..12 {
+                d.type_text("more words");
+                d.press("shift+enter");
+            }
+        });
+        world.settle();
+        assert_eq!(bounds(&world, &line_key), opened, "typing: {case}");
+        assert!(shows_whole(&world, BOX), "the box grows in view: {case}");
+
+        world.daemon.emit(content(format!(
+            "{}{source}",
+            "Added above.\n\n".repeat(12)
+        )));
+        world.settle();
+        world.advance(Duration::from_secs(1));
+        assert_eq!(bounds(&world, &line_key), opened, "an update: {case}");
+        assert!(shows_whole(&world, BOX), "the box after an update: {case}");
+
+        world.gesture(|d| d.press(closing));
+        world.settle();
+        assert!(bounds(&world, BOX).is_none(), "the box closes: {case}");
+        assert_eq!(bounds(&world, &line_key), opened, "closing: {case}");
+        world.advance(Duration::from_secs(1));
+        assert!(world.runtime_is_at_rest(), "{case}");
+    }
+}
+
+#[test]
+fn a_comment_on_part_of_a_long_paragraph_scrolls_only_when_its_words_are_out_of_view() {
+    const EDITOR: &str = "notebook.tile.m.editor";
+    const SCROLL: &str = "notebook.tile.m.scroll";
+    let path = "/repo/long.md";
+    let source: String = (0..60)
+        .map(|n| format!("Paragraph {n} {}\n\n", "of a long plan ".repeat(70)))
+        .collect();
+    let bounds = |world: &World, key: &str| world.screen().bounds(Target::key(key));
+    let line = format!("{EDITOR}.line.40");
+    let open = || {
+        let plan = json!({
+            "type": "tile",
+            "tile_id": "m",
+            "tile_kind": "markdown",
+            "tile_params": json!({ "path": path }).to_string(),
+            "tile_session_id": "s-a",
+        });
+        let mut world = start_with(&Disk::default(), Some(row(vec![plan])));
+        world.resize((1600.0, 900.0));
+        world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+            desktop_id: DESKTOP.into(),
+            tile_id: "m".into(),
+            tile_kind: "markdown".into(),
+            path: path.into(),
+            content: source.clone(),
+            ..attn_protocol::DesktopTileContentMessage::new()
+        });
+        world.settle();
+        let middle = line.clone();
+        world.gesture(|d| {
+            d.update(move |_, tx| {
+                tx.instant();
+                tx.scroll_center(middle);
+            })
+        });
+        world.settle();
+        world
+    };
+    let scroll_by = |world: &mut World, by: f32| {
+        let [x, y, w, h] = bounds(world, SCROLL).expect("the document's view");
+        world.gesture(|d| d.runtime.wheel(x + w / 2.0, y + h / 2.0, by));
+        world.settle();
+        world.advance(Duration::from_secs(2));
+    };
+    let select_row = |world: &mut World, y: f32| {
+        let x = bounds(world, &line).expect("the paragraph")[0];
+        world.gesture(|d| {
+            d.drag_from((x + 4.0, y), (x + 120.0, y));
+            d.release((x + 120.0, y));
+        });
+        world.settle();
+    };
+    let shows_box_beside = |world: &World, row_y: f32| {
+        let [_, view_top, _, view_h] = bounds(world, SCROLL).expect("the document's view");
+        let [_, top, _, height] = bounds(world, "notebook.tile.m.comment").expect("the box");
+        let gap = (row_y - (top + height)).abs().min((top - row_y).abs());
+        assert!(
+            top >= view_top && top + height <= view_top + view_h,
+            "whole"
+        );
+        assert!(
+            gap <= 40.0,
+            "box {top}+{height} beside the words at {row_y}"
+        );
+    };
+
+    for past_top in [true, false] {
+        let mut world = open();
+        let [_, view_top, _, view_h] = bounds(&world, SCROLL).unwrap();
+        let [_, top, _, height] = bounds(&world, &line).unwrap();
+        let edge = if past_top {
+            view_top
+        } else {
+            view_top + view_h
+        };
+        scroll_by(&mut world, edge - (top + height / 2.0));
+        let cut = bounds(&world, &line).unwrap();
+        assert!(cut[1] < edge && cut[1] + cut[3] > edge, "{cut:?} at {edge}");
+        let row_y = if past_top {
+            cut[1] + cut[3] - 12.0
+        } else {
+            cut[1] + 12.0
+        };
+        select_row(&mut world, row_y);
+        assert_eq!(bounds(&world, &line), Some(cut));
+        world.gesture(|d| d.click(Target::key(format!("{EDITOR}.comment-chip"))));
+        world.settle();
+        assert_eq!(bounds(&world, &line), Some(cut), "past the top: {past_top}");
+        shows_box_beside(&world, row_y);
+    }
+
+    for away in [6000.0, -6000.0] {
+        let mut world = open();
+        let row_y = bounds(&world, &line).unwrap()[1] + 12.0;
+        select_row(&mut world, row_y);
+        scroll_by(&mut world, away);
+        assert!(bounds(&world, &line).is_none(), "scrolled {away} away");
+        world.gesture(|d| d.press("mod+alt+/"));
+        world.settle();
+        world.advance(Duration::from_secs(1));
+        let shown = bounds(&world, &line).expect("the paragraph comes back");
+        shows_box_beside(&world, shown[1] + 12.0);
+        assert!(world.runtime_is_at_rest());
+    }
+}
+
+#[test]
 fn floating_pill_waits_for_release_comment_anchors_inline_and_non_live_doc_refines() {
     let source =
         "Context before.\n\nMake this verbose sentence much shorter right now.\n\nContext after.\n";

@@ -513,7 +513,12 @@ pub(crate) fn start(state: &mut State, id: &SurfaceId, tx: &mut Tx) -> bool {
     let Some(anchor) = crate::markdown::anchor_in(&text, range.clone()) else {
         return false;
     };
+    let editor_key = view::key(id, "editor");
+    let cell = editor.active_table_cell_key(&editor_key);
+    let last_line = super::editor::margin::last_line(editor, &range);
+    let line = format!("{editor_key}.line.{}", editor.doc.id(last_line));
     editor.margin.comment_range = Some(range.clone());
+    editor.margin.comment_opening = true;
     editor.doc.set_track_edits(true);
     let agent = state.notebook.agents.entry(id.clone()).or_default();
     agent.comment = Some(Comment {
@@ -526,6 +531,14 @@ pub(crate) fn start(state: &mut State, id: &SurfaceId, tx: &mut Tx) -> bool {
     agent.notes = false;
     agent.sent = None;
     state.notebook.revision += 1;
+    match cell {
+        Some(cell) => tx.scroll_into_view(cell),
+        None => tx.read_layout(line.clone(), move |_: &mut State, laid_out, tx| {
+            if laid_out.is_none() {
+                tx.scroll_into_view(line);
+            }
+        }),
+    }
     tx.focus_when_shown(view::key(id, "comment.field"), false);
     true
 }
@@ -857,7 +870,8 @@ pub(crate) fn popover(id: &SurfaceId, comment: &Comment, name: Option<&str>, t: 
         t,
     ))
     .w_full()
-    .min_w(0.0);
+    .min_w(0.0)
+    .shrink();
     let cancel_btn = Button::new("Cancel")
         .size(Size::Compact)
         .look(Look::Quiet)
