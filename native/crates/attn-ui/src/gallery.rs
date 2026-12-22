@@ -7,10 +7,10 @@ use rune_kit::{
 use crate::blocks::{Banner, BannerTone};
 use crate::colors::scheme_for;
 use crate::system::{
-    Beside, Button as Action, Choice, FieldState, IconSize, Look, Segment, Segmented, Size, Space,
-    Tone, Trigger, TriggerLook, Type, area_box, arrows, checks, choices, code_box, disclosure,
-    door, expander, icon, icon_box, icon_button, line_box, number_box, press_area, stepper, switch,
-    tag, words,
+    Beside, Button as Action, Choice, ChoicePill, FieldState, IconSize, Look, Segment, Segmented,
+    Size, Space, Tone, Trigger, TriggerLook, Type, area_box, arrows, checks, choices, code_box,
+    disclosure, door, expander, icon, icon_box, icon_button, line_box, number_box, pills,
+    press_area, stepper, switch, tag, words,
 };
 use crate::{Tokens, kit};
 
@@ -122,6 +122,7 @@ pub const SUBJECTS: &[(&str, &[&str])] = &[
     ),
     ("Library/Icon box", &["icon.filled", "icon.dashed"]),
     ("Library/Choice", &["choices"]),
+    ("Library/Choice pills", &["pills"]),
     ("Library/Press area", &["press-area"]),
     ("Library/Disclosure", &["disclosure"]),
     ("Library/Trigger", &["trigger.field", "trigger.quiet"]),
@@ -193,6 +194,14 @@ fn library<S: 'static>(playground: Playground<S>) -> Playground<S> {
                 .variant("Recommended", |s| s.open = true)
                 .variant("Many", |s| s.many = true)
                 .variant("Reads", |s| s.reads = true),
+        )
+        .story(
+            Story::new("Library/Choice pills", Library::default, choice_pills)
+                .variant("First chosen", |_| {})
+                .variant("Focus", |s| s.rings = true)
+                .variant("Disabled", |s| s.disabled = true)
+                .variant("Narrow", |s| s.narrow = true)
+                .variant("Recommended", |s| s.open = true),
         )
         .story(
             Story::new("Library/Press area", Library::default, press_areas)
@@ -1185,6 +1194,25 @@ fn choice_list(s: &Library, cx: &mut Cx<Library>) -> El {
                     .build((i, n), &t, move |s: &mut Library, _: &mut Tx| s.chosen = i)
                     .into()
             }));
+    library_stage(&t, list)
+}
+
+fn choice_pills(s: &Library, cx: &mut Cx<Library>) -> El {
+    if s.rings {
+        cx.force_focus_rings();
+    }
+    let t = library_tokens(cx);
+    let options = ["A week before", "3 days before", LONG_NAME];
+    let n = options.len();
+    let list = pills("pills", "How early should I warn you?")
+        .w(if s.narrow { 220.0 } else { 420.0 })
+        .children(options.into_iter().enumerate().map(|(i, name)| {
+            ChoicePill::new(format!("pill.{i}"), name)
+                .aside((s.open && i == 0).then_some("Recommended"))
+                .chosen(i == s.chosen)
+                .disabled(s.disabled)
+                .build((i, n), &t, move |s: &mut Library, _: &mut Tx| s.chosen = i)
+        }));
     library_stage(&t, list)
 }
 

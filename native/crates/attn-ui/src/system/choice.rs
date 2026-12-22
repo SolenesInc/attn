@@ -321,7 +321,7 @@ impl ChoicePill {
         };
         let name = Marks::drawn(
             self.name_marks,
-            words(self.name.clone(), Type::Name, ink)
+            words(self.name.clone(), Type::Body, ink)
                 .key(format!("{}.name", self.key))
                 .wrap()
                 .shrink()
