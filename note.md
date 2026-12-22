@@ -1,0 +1,1 @@
+An agent on any machine can now change a module: `attn module pull` copies its files next to the agent, `attn module push` runs the changed copy as one version or changes nothing, and `attn module open` puts a screen in a tile. Before this, only an agent on the home's machine could edit a module. `apply` and `edit` still work; a second landing removes them.

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "26488576d2c237d824c711d568ef2168f4810cfe",
+  "head": "65ce4e4d5197a8573331d443a460cd6bc73a0dbf",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 588.442,
+    "ranOn": "65ce4e4d5197a8573331d443a460cd6bc73a0dbf"
+  },
+  "noMediaReason": "A CLI and daemon change; the app draws the tile as it already did, and the live picture shows the user's real sessions",
+  "recordings": []
+}
