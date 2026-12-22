@@ -698,7 +698,7 @@ describe('a call that needs the user’s OK', () => {
     ),
   )
 
-  it.effect('says when an answer was refused or may be lost, and takes another', () =>
+  it.effect('says when an answer may be lost, and takes another', () =>
     opened((w) =>
       Effect.gen(function* () {
         yield* shows(w, waitingOn([held('test')]))
