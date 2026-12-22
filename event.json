@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: A strong Rc cycle in surface key handlers leaks Screen and Doors on every closed tile (native/crates/attn-tile/src/surface.rs:896)",
+  "at": "2026-12-22T02:46:05.679Z",
+  "fixesBug": "411de35d374a79b8ce262b44c89554c72a8ea944"
+}
