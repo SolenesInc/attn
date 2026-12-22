@@ -1,0 +1,1 @@
+Fixes main, red since 06a0a1fe48. Bots' last words are read from the chat log, and one test still made its bot a terminal session with a transcript, which no bot is. The test now uses a chat, and still fails when the live state is read in place of the carried one. No product change.
