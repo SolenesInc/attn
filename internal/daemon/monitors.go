@@ -230,16 +230,6 @@ func (d *Daemon) releaseMonitorHolds(holds []bus.HoldToken) bool {
 	return released
 }
 
-func (d *Daemon) bindMonitorInitial(id protocol.SessionID, monitor *sessionmonitor.Monitor) {
-	initial := monitor.Snapshot()
-	initial.PullRequests.Entries = d.recordedLinks(id)
-	copied := d.copiedSession(id)
-	r := d.monitors()
-	r.mu.Lock()
-	r.bindLocked(id, monitor, initial, copied)
-	r.mu.Unlock()
-}
-
 func (d *Daemon) monitors() *monitorIndex {
 	d.monitorsOnce.Do(func() {
 		d.monitorState = &monitorIndex{
@@ -343,30 +333,34 @@ func (d *Daemon) startSessionMonitorFrom(sessionID, previousID protocol.SessionI
 			r.policyMu.Unlock()
 			return d.startSessionMonitorFrom(sessionID, previousID, candidate)
 		}
-		monitor = r.registry.Start(bound, nextStart)
-		if candidate != nil {
-			pausepoint.At(pausepoint.ConversationCandidateStart)
-		}
+		links := d.recordedLinks(sessionID)
+		copied := d.copiedSession(sessionID)
 		var releasedHolds []bus.HoldToken
-		r.mu.Lock()
-		applied := monitor.Snapshot()
-		if candidate != nil {
-			applied = storedView
-		}
-		applied.PullRequests.Entries = d.recordedLinks(sessionID)
-		r.bindLocked(sessionID, monitor, applied, d.copiedSession(sessionID))
-		if previousID != sessionID {
-			if old := r.sessions[previousID]; old != nil && old.monitor == monitor {
-				old.stopCatchUp()
-				delete(r.sessions, previousID)
-				r.deleteSnapshot(previousID)
-				releasedHolds = r.takeAllCommittedHolds(previousID)
+		nextStart.OnStart = func(m *sessionmonitor.Monitor, initial sessionmonitor.View) {
+			applied := initial
+			if candidate != nil {
+				applied = storedView
 			}
+			applied.PullRequests.Entries = links
+			r.mu.Lock()
+			r.bindLocked(sessionID, m, applied, copied)
+			if previousID != sessionID {
+				if old := r.sessions[previousID]; old != nil && old.monitor == m {
+					old.stopCatchUp()
+					delete(r.sessions, previousID)
+					r.deleteSnapshot(previousID)
+					releasedHolds = r.takeAllCommittedHolds(previousID)
+				}
+			}
+			r.mu.Unlock()
 		}
-		r.mu.Unlock()
+		monitor = r.registry.Start(bound, nextStart)
 		r.policyMu.Unlock()
 		if d.releaseMonitorHolds(releasedHolds) {
 			d.announceCommitted()
+		}
+		if candidate != nil {
+			pausepoint.At(pausepoint.ConversationCandidateStart)
 		}
 	}
 	monitor.SetTerminals(string(sessionID), d.terminals().Of(sessionID))
@@ -526,7 +520,6 @@ func homeOf(monitor *sessionmonitor.Monitor) *monitorHome { return monitor.Home(
 
 func (h *monitorHome) bind(sessionID protocol.SessionID) {
 	h.session.Store(sessionID)
-	h.monitor.Bind(string(sessionID))
 }
 
 func (h *monitorHome) sessionID() protocol.SessionID {

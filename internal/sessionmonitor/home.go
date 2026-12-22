@@ -95,15 +95,6 @@ func (m *Monitor) Policy() Policy {
 	return m.policy
 }
 
-func (m *Monitor) Bind(label string) {
-	if m == nil {
-		return
-	}
-	m.mu.Lock()
-	m.label = label
-	m.mu.Unlock()
-}
-
 func (m *Monitor) Label() string {
 	if m == nil {
 		return ""

@@ -196,6 +196,7 @@ type Start struct {
 	FreshCost    bool
 	Launch       func() Launch
 	Policy       Policy
+	OnStart      func(*Monitor, View)
 }
 
 func (r *Registry) Reuse(previous *Monitor, start Start) bool {
@@ -252,6 +253,7 @@ func (r *Registry) Start(previous *Monitor, start Start) *Monitor {
 	m.succeeds = Key{}
 	m.watch, m.conversation, m.localConversation = w, start.Conversation, "local:"+strconv.FormatUint(r.nextLocal, 10)
 	m.session = start.Session
+	m.label = string(start.Session)
 	m.SetTerminals(string(start.Session), m.terminalViews().terminals)
 	if m.pendingSession == "" {
 		m.pendingSession = start.Session
@@ -279,13 +281,17 @@ func (r *Registry) Start(previous *Monitor, start Start) *Monitor {
 			m.harnessTitle = launch.HarnessTitle
 		}
 	}
+	initial := m.snapshotLocked()
 	if start.Candidate == nil {
-		m.saved.view = m.snapshotLocked()
+		m.saved.view = initial
 		m.saved.force = false
 	} else {
 		m.saved.view = start.Saved
 		m.saved.force = true
 		m.appliedRevision = 0
+	}
+	if start.OnStart != nil {
+		start.OnStart(m, initial)
 	}
 	w.monitors[m] = struct{}{}
 	r.monitors[m] = struct{}{}

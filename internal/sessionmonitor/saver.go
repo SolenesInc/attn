@@ -136,8 +136,17 @@ func (m *Monitor) unlockCommit() {
 func (m *Monitor) publishOrQueue(view View) (bool, *conversationApply) {
 	m.lockCommit()
 	m.mu.Lock()
-	stopped := m.stopped
+	stopped, session := m.stopped, m.session
 	m.mu.Unlock()
+	if !stopped && session == "" {
+		m.traceApplied(view)
+		m.unlockCommit()
+		if !view.Turn.V.OpenedAt.IsZero() {
+			pausepoint.At(pausepoint.ConversationCandidateTurn)
+		}
+		m.react(view)
+		return true, nil
+	}
 	if stopped || !m.saveLocked(view) {
 		m.mu.Lock()
 		awaitsApply := m.savesAwaitApplyLocked()
@@ -150,14 +159,6 @@ func (m *Monitor) publishOrQueue(view View) (bool, *conversationApply) {
 		m.unlockCommit()
 		runAfter(after)
 		return false, nil
-	}
-	if m.Session() == "" {
-		m.unlockCommit()
-		if !view.Turn.V.OpenedAt.IsZero() {
-			pausepoint.At(pausepoint.ConversationCandidateTurn)
-		}
-		m.react(view)
-		return true, nil
 	}
 	m.mu.Lock()
 	if m.saved.view.Revision.V > view.Revision.V {

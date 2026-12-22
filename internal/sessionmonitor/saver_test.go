@@ -113,6 +113,7 @@ type fakeHost struct {
 	goFn    func(string, func()) bool
 	ended   bool
 	homeFn  func(*Monitor) Home
+	logFn   func(string, ...any)
 	viewOwn map[harness.TerminalID]string
 	doneCh  chan struct{}
 }
@@ -160,8 +161,15 @@ func (h *fakeHost) Clock() *stepclock.Clock  { return h.clock }
 func (h *fakeHost) Context() context.Context { return context.Background() }
 func (h *fakeHost) Done() <-chan struct{}    { return h.doneCh }
 func (h *fakeHost) Ended() bool              { h.mu.Lock(); defer h.mu.Unlock(); return h.ended }
-func (h *fakeHost) Logf(string, ...any)      {}
-func (h *fakeHost) Debug() bool              { return false }
+func (h *fakeHost) Logf(format string, args ...any) {
+	h.mu.Lock()
+	fn := h.logFn
+	h.mu.Unlock()
+	if fn != nil {
+		fn(format, args...)
+	}
+}
+func (h *fakeHost) Debug() bool { return false }
 func (h *fakeHost) HomeFor(m *Monitor) Home {
 	if h.homeFn != nil {
 		return h.homeFn(m)
@@ -471,4 +479,110 @@ func TestReleaseSaveIfIdleAndStopProtectConcurrentApplyAndOtherEpochs(t *testing
 	if len(open) != 1 || open[0].epoch != "ep-replacement" {
 		t.Fatalf("Stop() clobbered replacement epoch hold or failed to clear own epoch: open=%+v", open)
 	}
+}
+
+func TestRegistryStartBindsBeforePublishingAndPublishKeepsCandidatePhase(t *testing.T) {
+	t.Run("OnStart_runs_before_monitor_visible", func(t *testing.T) {
+		host := newFakeHost()
+		host.viewOwn["term-1"] = "s-bind"
+		saver := &fakeSaver{}
+		r := NewRegistry(host, saver)
+
+		onStartRan := false
+		var visibleInRegistry, visibleInWatch bool
+		var gotSession protocol.SessionID
+		var gotLabel string
+		var gotState protocol.SessionState
+
+		m := r.Start(nil, Start{
+			Session:  "s-bind",
+			Terminal: "term-1",
+			Launch: func() Launch {
+				return Launch{Known: true, Agent: protocol.SessionAgent("claude"), State: protocol.SessionStateIdle}
+			},
+			OnStart: func(started *Monitor, initial View) {
+				onStartRan = true
+				_, visibleInRegistry = r.monitors[started]
+				_, visibleInWatch = started.watch.monitors[started]
+				gotSession = started.session
+				gotLabel = started.label
+				gotState = initial.State.V.State
+			},
+		})
+		if !onStartRan {
+			t.Fatal("OnStart did not run during Registry.Start")
+		}
+		if visibleInRegistry || visibleInWatch {
+			t.Fatalf("monitor was already visible during OnStart (registry=%v, watch=%v)", visibleInRegistry, visibleInWatch)
+		}
+		if gotSession != "s-bind" || gotLabel != "s-bind" || gotState != protocol.SessionStateIdle {
+			t.Fatalf("OnStart saw session=%q label=%q state=%s, want s-bind / s-bind / idle", gotSession, gotLabel, gotState)
+		}
+		if got := r.Input("term-1", nil); got != m {
+			t.Fatalf("r.Input after Start = %p, want %p", got, m)
+		}
+	})
+
+	t.Run("publishOrQueue_does_not_apply_unsaved_candidate_after_promotion", func(t *testing.T) {
+		host := newFakeHost()
+		saver := &fakeSaver{}
+		applyCalls := 0
+		host.homeFn = func(*Monitor) Home {
+			return &fakeHome{
+				applyFn: func(View) (bool, func()) {
+					applyCalls++
+					return true, nil
+				},
+			}
+		}
+		r := NewRegistry(host, saver)
+		w := &TerminalWatch{terminalID: "term-1", monitors: make(map[*Monitor]struct{})}
+		candidate := &Monitor{
+			registry:   r,
+			watch:      w,
+			epoch:      "ep-cand",
+			commitGate: make(chan struct{}, 1),
+			agent:      protocol.SessionAgent("claude"),
+		}
+		candidate.home = host.HomeFor(candidate)
+
+		promoted := false
+		host.logFn = func(string, ...any) {
+			if promoted {
+				return
+			}
+			promoted = true
+			r.Start(nil, Start{
+				Session:   "s-promoted",
+				Terminal:  "term-1",
+				Candidate: candidate,
+				Launch: func() Launch {
+					return Launch{Known: true, Agent: protocol.SessionAgent("claude"), State: protocol.SessionStateLaunching}
+				},
+			})
+		}
+
+		candidate.mu.Lock()
+		candidate.input = candidate.freshLaneLocked()
+		candidate.state = StateView{State: protocol.SessionStateWorking, Sequence: 1, Cause: "hook_state"}
+		view := candidate.viewLocked()
+		candidate.mu.Unlock()
+
+		applied, queued := candidate.publishOrQueue(view)
+		if !applied || queued != nil {
+			t.Fatalf("publishOrQueue = (%v, %v), want (true, nil)", applied, queued)
+		}
+		if !promoted {
+			t.Fatal("candidate promotion hook did not run during publishOrQueue")
+		}
+		if applyCalls != 0 {
+			t.Fatalf("ApplyView called %d times for unsaved candidate publish, want 0", applyCalls)
+		}
+		saver.mu.Lock()
+		saveCalls := saver.saveCalls
+		saver.mu.Unlock()
+		if saveCalls != 0 {
+			t.Fatalf("SaveRuntime called %d times for candidate publish, want 0", saveCalls)
+		}
+	})
 }

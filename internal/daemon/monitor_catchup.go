@@ -13,6 +13,7 @@ func (h *monitorHome) catchUp(session protocol.SessionID, binding *monitorBindin
 	}
 	d := h.daemon
 	r := d.monitors()
+	revision := h.monitor.Revision()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if failure != nil {
@@ -21,7 +22,7 @@ func (h *monitorHome) catchUp(session protocol.SessionID, binding *monitorBindin
 	if r.sessions[session] != binding {
 		return
 	}
-	caughtUp := binding.applied.Revision.V >= h.monitor.Revision()
+	caughtUp := binding.applied.Revision.V >= revision
 	if caughtUp || d.life.Ended() {
 		binding.stopCatchUp()
 		return

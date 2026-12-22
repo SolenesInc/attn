@@ -268,8 +268,20 @@ func (d *Daemon) replayPendingConversations() {
 			launch.Cost = cost
 		}
 		r := d.monitors()
-		monitor := r.registry.Start(nil, sessionmonitor.Start{Session: id, Terminal: pending[0].Terminal, Conversation: conversation.NativeID, Linked: launch.Lifetime == harness.InServer, Launch: func() sessionmonitor.Launch { return launch }, Policy: d.monitorPolicyFrom(d.monitorPolicySources(), shown)})
-		d.bindMonitorInitial(id, monitor)
+		links := d.recordedLinks(id)
+		copied := d.copiedSession(id)
+		r.registry.Start(nil, sessionmonitor.Start{
+			Session: id, Terminal: pending[0].Terminal, Conversation: conversation.NativeID,
+			Linked: launch.Lifetime == harness.InServer,
+			Launch: func() sessionmonitor.Launch { return launch },
+			Policy: d.monitorPolicyFrom(d.monitorPolicySources(), shown),
+			OnStart: func(m *sessionmonitor.Monitor, initial sessionmonitor.View) {
+				initial.PullRequests.Entries = links
+				r.mu.Lock()
+				r.bindLocked(id, m, initial, copied)
+				r.mu.Unlock()
+			},
+		})
 	}
 
 	for _, monitor := range d.monitors().each() {

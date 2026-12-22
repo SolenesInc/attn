@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/daemon"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -99,6 +100,59 @@ func TestUnrelatedAnnounceDuringMonitorApplyCannotLeakFactsInBubble(t *testing.T
 				}
 			})
 		})
+	}
+}
+
+func TestMonitorSaveDuringStartBindingDoesNotStallBusOrDropReaction(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	binding := w.PauseAt(pausepoint.ConversationCandidateStart)
+	saved := w.PassesOf(pausepoint.MonitorRuntimeSaved + ":" + string(protocol.SessionStatePendingApproval))
+	bound := w.PassesOf(pausepoint.ConversationCandidateBound)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "asks_enabled", "true")
+
+	other := w.Spawn(app, fakeagent.Claude, w.Path("other"))
+	w.Launched(other)
+
+	first := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
+	agent := w.Launched(first)
+	terminal := protocol.TerminalID(app.Terminal(first))
+	app.TypeLine(first, "first prompt")
+	agent.Prompted()
+	agent.Reply("Ready. <!-- attn:state=waiting_input -->")
+	testworld.AwaitSession(app, first, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
+
+	app.TypeLine(first, "/clear")
+	agent.Prompted()
+	binding.Await()
+	released := false
+	defer func() {
+		if !released {
+			binding.Release()
+		}
+	}()
+	next := awaitSuccessor(app, first)
+
+	notifyMark := len(app.Log())
+	if err := cli.RecordNotification(terminal, protocol.HookTurnApproval, "permission_prompt"); err != nil {
+		t.Fatalf("RecordNotification: %v", err)
+	}
+	<-saved
+	if _, err := cli.AskOpen(protocol.SessionID(other), "", ":::question\nProceed?\n- [ ] Yes\n- [ ] No\n:::\n", "", w.Path("other")); err != nil {
+		t.Fatalf("AskOpen: %v", err)
+	}
+	testworld.Await(app, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool {
+		return len(m.Asks) == 1
+	})
+	testworld.AwaitSessionSince(app, notifyMark, string(next.ID), func(s protocol.Session) bool {
+		return s.State == protocol.SessionStatePendingApproval
+	})
+
+	released = true
+	binding.Release()
+	<-bound
+	if got := queriedSession(t, cli, string(next.ID)); got.State != protocol.SessionStatePendingApproval {
+		t.Fatalf("after bind finished, session %s state = %s, want pending_approval", next.ID, got.State)
 	}
 }
 
