@@ -9,8 +9,8 @@ type transcriptPoll struct {
 	passed func()
 }
 
-func startTranscriptPoll(clock *stepclock.Clock) *transcriptPoll {
-	p := &transcriptPoll{passes: make(chan chan struct{}), exited: make(chan struct{}), passed: func() {}}
+func startTranscriptPoll(clock *stepclock.Clock, firstPassed func()) *transcriptPoll {
+	p := &transcriptPoll{passes: make(chan chan struct{}), exited: make(chan struct{}), passed: firstPassed}
 	p.timer = clock.AfterFunc(TranscriptPoll, transcriptPollInterval, func() {
 		done := make(chan struct{})
 		select {

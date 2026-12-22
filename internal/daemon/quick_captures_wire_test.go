@@ -346,7 +346,6 @@ func TestQuickCapturesStartAMemberBetweenSessionsAndAreTypedOnce(t *testing.T) {
 }
 
 func TestAStartedMemberIsTypedItsQuickCaptureMidTurnAndRungAtItsFirstPrompt(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()

@@ -382,7 +382,6 @@ func TestNoNoticeGoesOutInTheFiveMinutesAfterADaemonStart(t *testing.T) {
 }
 
 func TestAWaitNoticeAnsweredBeforeARestartStaysAnsweredAfterIt(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
 		agent := waitingOnADeploy(t, w, true, stuckWaitAnswer)
 		w.advance(20 * time.Minute)

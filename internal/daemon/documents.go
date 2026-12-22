@@ -287,7 +287,7 @@ func (d *Daemon) handleDocDefine(conn net.Conn, msg *protocol.DocDefineMessage) 
 		d.sendError(conn, "no database")
 		return
 	}
-	redeclared, err := d.store.DefineDocumentCollection(schema, time.Now(), collectionRedeclaredFact(schema.Namespace, schema.Collection))
+	redeclared, err := d.store.DefineDocumentCollection(schema, d.clock.Wall(), collectionRedeclaredFact(schema.Namespace, schema.Collection))
 	if err != nil {
 		d.sendDocError(conn, err)
 		return
@@ -373,7 +373,7 @@ func (d *Daemon) handleDocPut(conn net.Conn, msg *protocol.DocPutMessage) {
 	fact := documentChangedFact(msg.Namespace, msg.Collection, msg.ID, false)
 	written, err := d.store.CommitDocumentWrite(store.DocumentWrite{
 		Schema: *schema, ID: msg.ID, Body: []byte(msg.Body), Expected: expectedRev(msg.ExpectedRev),
-	}, fact, time.Now())
+	}, fact, d.clock.Wall())
 	if err != nil {
 		d.sendDocError(conn, err)
 		return
@@ -443,7 +443,7 @@ func (d *Daemon) handleDocDelete(conn net.Conn, msg *protocol.DocDeleteMessage) 
 	fact := documentChangedFact(msg.Namespace, msg.Collection, msg.ID, true)
 	written, err := d.store.CommitDocumentWrite(store.DocumentWrite{
 		Schema: *schema, ID: msg.ID, Delete: true, Expected: expectedRev(msg.ExpectedRev),
-	}, fact, time.Now())
+	}, fact, d.clock.Wall())
 	if err != nil {
 		d.sendDocError(conn, err)
 		return

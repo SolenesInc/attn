@@ -185,7 +185,7 @@ func New(opts Options) *Bus {
 		retiring:     map[string]struct{}{},
 	}
 	if b.now == nil {
-		b.now = time.Now
+		b.now = b.clock.Wall
 	}
 	if b.log == nil {
 		b.log = func(string, ...interface{}) {}

@@ -127,14 +127,14 @@ func (d *Daemon) analyticsShipHandler(ctx context.Context, _ *jobs.Job) (any, er
 	defer d.home.analyticsUpload.run.Unlock()
 	ctx, end := d.home.analyticsUpload.begin(homeCtx)
 	defer end()
-	if !d.analyticsSharing() || d.home.analyticsUpload.waiting(time.Now()) {
+	if !d.analyticsSharing() || d.home.analyticsUpload.waiting(d.clock.Wall()) {
 		return nil, nil
 	}
 	sent, err := d.shipAnalyticsBatch(ctx)
 	if !d.analyticsSharing() {
 		return nil, nil
 	}
-	d.home.analyticsUpload.settle(err, time.Now())
+	d.home.analyticsUpload.settle(err, d.clock.Wall())
 	if err != nil {
 		return nil, fmt.Errorf("uploading analytics: %w", err)
 	}
@@ -196,7 +196,7 @@ func (d *Daemon) forwardAnalyticsBatch(ctx context.Context) (int, error) {
 	if _, err := Call[struct{}](ctx, d.router(), protocol.ForwardAnalyticsMessage{Cmd: protocol.CmdForwardAnalytics, Build: unsent.Build, Records: forwarded, Generation: unsent.Generation}); err != nil {
 		return 0, err
 	}
-	if _, err := d.store.MarkAnalyticsSent(records, time.Now()); err != nil {
+	if _, err := d.store.MarkAnalyticsSent(records, d.clock.Wall()); err != nil {
 		return 0, fmt.Errorf("the home took %d records, but marking them sent failed, so they will be forwarded again and stored once: %w", len(records), err)
 	}
 	return len(records), nil
@@ -232,7 +232,7 @@ func (d *Daemon) shipAnalyticsBatch(ctx context.Context) (int, error) {
 		}
 		return 0, err
 	}
-	vents, err := d.store.MarkAnalyticsSent(records, time.Now())
+	vents, err := d.store.MarkAnalyticsSent(records, d.clock.Wall())
 	if err != nil {
 		return 0, fmt.Errorf("attn-ingest accepted %d records, but marking them sent failed, so they will be sent again and counted as duplicates: %w", len(records), err)
 	}
@@ -325,6 +325,6 @@ func (d *Daemon) forgetAnalyticsInstall(ctx context.Context) error {
 		return fmt.Errorf("the server copy is deleted, but starting a new install failed: %w", err)
 	}
 	d.configureAnalytics()
-	d.home.analyticsUpload.settle(nil, time.Now())
+	d.home.analyticsUpload.settle(nil, d.clock.Wall())
 	return nil
 }

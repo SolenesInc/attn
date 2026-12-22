@@ -568,7 +568,6 @@ func watchPullRequestOn(t *testing.T, cli *client.Client, session string, mode p
 }
 
 func TestAMembersPullRequestWatchSurvivesItsCreatingDayAndCanBeStoppedFromTheNext(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	t.Run("survives_day_and_stops", func(t *testing.T) {
 		gh := serveRefreshedPullRequest(t)
 		inBubbleWithAgents(t, func(t *testing.T, w *world) {
@@ -591,7 +590,9 @@ func TestAMembersPullRequestWatchSurvivesItsCreatingDayAndCanBeStoppedFromTheNex
 				t.Fatal(err)
 			}
 			gh.set(func(gh *refreshedPullRequest) { gh.readinessFails = true })
-			w.advance(protocol.HeatColdInterval + protocol.HeatHotInterval)
+			for range protocol.HeatColdInterval/protocol.HeatHotInterval + 1 {
+				w.advance(protocol.HeatHotInterval)
+			}
 			nextID := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
 			if nextID == "" || string(nextID) == first.id {
 				t.Fatalf("watch did not wake next day: %q", nextID)

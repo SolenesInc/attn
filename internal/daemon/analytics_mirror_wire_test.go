@@ -223,7 +223,6 @@ func TestListAnalyticsRecordsPagesMirroredFactsNewestFirst(t *testing.T) {
 }
 
 func TestTheAnalyticsOutboxForgetsMirroredFactsAfterSevenDays(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		defineRequests(t, cli, gateNS)

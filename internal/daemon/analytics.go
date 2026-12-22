@@ -70,7 +70,7 @@ func (d *Daemon) analyticsSecretChanged() {
 }
 
 func (d *Daemon) endOutpostAnalyticsGeneration() error {
-	return d.store.SetSettingChecked(setting.AnalyticsClearedAt.Key, time.Now().UTC().Format(time.RFC3339Nano))
+	return d.store.SetSettingChecked(setting.AnalyticsClearedAt.Key, d.clock.Wall().UTC().Format(time.RFC3339Nano))
 }
 
 func (d *Daemon) analyticsCapturedSince(at time.Time) bool {
@@ -90,7 +90,7 @@ func (d *Daemon) configureAnalytics() {
 		d.logf("analytics: %v", err)
 		return
 	}
-	now := time.Now()
+	now := d.clock.Wall()
 	d.analyticsOnSince.CompareAndSwap(nil, &now)
 }
 
@@ -144,7 +144,7 @@ func createAnalyticsSecret(dataRoot, path string) error {
 }
 
 func (d *Daemon) analyticsPruneHandler(_ context.Context, _ *jobs.Job) (any, error) {
-	now := time.Now()
+	now := d.clock.Wall()
 	before, unsentBefore := now.Add(-analyticsRetention), now.Add(-analyticsRetention)
 	if d.analyticsSharing() {
 		unsentBefore = now.Add(-analyticsUnsentRetention)

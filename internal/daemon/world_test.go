@@ -261,6 +261,16 @@ func (w *world) now() time.Time {
 	return w.clock.Now()
 }
 
+// advancePastScheduledRun steps past the first run of an automation just applied whose schedule repeats every period, and
+// returns when that run was due. The daemon's first minute tick only starts the schedule, so it gets a step of its own.
+func (w *world) advancePastScheduledRun(period time.Duration) time.Time {
+	w.T.Helper()
+	w.advance(time.Minute)
+	due := w.now().UTC().Truncate(period).Add(period)
+	w.advance(due.Sub(w.now()) + time.Minute)
+	return due
+}
+
 // wall is the time the daemon and the world's fakes date events by.
 func (w *world) wall() time.Time {
 	if w.clock == nil {

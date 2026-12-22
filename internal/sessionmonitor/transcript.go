@@ -36,6 +36,7 @@ type transcriptWatcher struct {
 	usageTracker  *usageTracker
 	stopCh        chan struct{}
 	doneCh        chan struct{}
+	firstPassed   func()
 
 	mu             sync.RWMutex
 	status         protocol.SessionMessageWindowStatus
@@ -211,7 +212,9 @@ func (m *Monitor) startTranscriptWatcher(transcriptPath string, replaceCurrent b
 	watcher.preferredPath = preferredPath
 
 	predecessorDone := m.lastWatcherDone
+	watcher.firstPassed = m.registry.host.Clock().Hold()
 	if !m.registry.host.Go("runTranscriptWatcher", func() { watcher.run(predecessorDone) }) {
+		watcher.firstPassed()
 		m.mu.Unlock()
 		return
 	}
@@ -445,6 +448,10 @@ func (w *transcriptWatcher) run(predecessorDone <-chan struct{}) {
 	defer func() { w.handOverRunsAtExit(finalMeasureAt) }()
 	defer close(w.doneCh)
 
+	clock := m.registry.host.Clock()
+	poll := startTranscriptPoll(clock, w.firstPassed)
+	defer poll.stop()
+
 	if predecessorDone != nil {
 		<-predecessorDone
 	}
@@ -453,10 +460,6 @@ func (w *transcriptWatcher) run(predecessorDone <-chan struct{}) {
 		m.logf("transcript watcher: no behavior configured session=%s agent=%s", label, w.agent)
 		return
 	}
-
-	clock := m.registry.host.Clock()
-	poll := startTranscriptPoll(clock)
-	defer poll.stop()
 
 	var (
 		transcriptPath string

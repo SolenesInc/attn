@@ -229,9 +229,14 @@ func (m *Monitor) publishOrQueue(view View) (bool, *conversationApply) {
 	m.conversationApplying = apply
 	m.mu.Unlock()
 	m.unlockCommit()
-	if m.registry.host.Go("applyMonitorConversation", func() { m.applyConversation(view, apply) }) {
+	settled := m.registry.host.Clock().Hold()
+	if m.registry.host.Go("applyMonitorConversation", func() {
+		defer settled()
+		m.applyConversation(view, apply)
+	}) {
 		return true, apply
 	}
+	settled()
 	m.lockCommit()
 	m.mu.Lock()
 	m.conversationApplying = nil

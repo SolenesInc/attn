@@ -88,7 +88,6 @@ func TestARunForARetiredMemberFailsAndApplyRefusesTheMember(t *testing.T) {
 }
 
 func TestAScheduledAutomationForAMemberMessagesItWhenDue(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
@@ -98,10 +97,10 @@ func TestAScheduledAutomationForAMemberMessagesItWhenDue(t *testing.T) {
 		if applied.NextRunAt == nil || applied.Member == nil || applied.Member.Ref != "member:trellis" || applied.Member.Name != "Trellis" || applied.LaunchDesktop != nil {
 			t.Fatalf("applied = %+v, want a next run time and an automation that messages member:trellis and opens no desktop", applied)
 		}
-		w.advance(5*time.Minute + 30*time.Second)
+		due := w.advancePastScheduledRun(5 * time.Minute)
 		runs := automationRuns(t, cli, applied.ID)
-		if len(runs) != 1 || runs[0].State != "delivered" || protocol.Deref(runs[0].OccurrenceKey) != "scheduled:2000-01-01T00:05:00Z" || runs[0].Member == nil || runs[0].Member.Ref != "member:trellis" || runs[0].SeedID != nil || runs[0].SessionID != nil {
-			t.Fatalf("automation runs = %+v, want the 00:05 run delivered to Trellis with no seed or session of its own", runs)
+		if len(runs) != 1 || runs[0].State != "delivered" || protocol.Deref(runs[0].OccurrenceKey) != "scheduled:"+due.Format(time.RFC3339) || runs[0].Member == nil || runs[0].Member.Ref != "member:trellis" || runs[0].SeedID != nil || runs[0].SessionID != nil {
+			t.Fatalf("automation runs = %+v, want the run due at %s delivered to Trellis with no seed or session of its own", runs, due)
 		}
 		session := startedDay(t, w)
 		if prompt := startPrompt(t, w, session); !strings.Contains(prompt, updateStartLead) || !strings.Contains(prompt, `A run of the automation "Check-in".`) || strings.Contains(prompt, memberAutomationPrompt) {

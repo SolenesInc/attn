@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -200,7 +199,7 @@ func (d *Daemon) declaredViewStore(s viewStore, fields []protocol.ViewStoreField
 	if declared && slices.Equal(schema.Fields, want.Fields) {
 		return *schema, nil
 	}
-	if _, err := d.store.DefineDocumentCollection(want, time.Now()); err != nil {
+	if _, err := d.store.DefineDocumentCollection(want, d.clock.Wall()); err != nil {
 		return docstore.CollectionSchema{}, err
 	}
 	if schema, _, err = d.store.DocumentCollection(want.Namespace, want.Collection); err != nil {
@@ -391,7 +390,7 @@ func (d *Daemon) writeViewStoreItem(s viewStore, fields []protocol.ViewStoreFiel
 	if err != nil {
 		return docstore.Document{}, err
 	}
-	now := time.Now()
+	now := d.clock.Wall()
 	fact := documentChangedFact(schema.Namespace, schema.Collection, id, false)
 	written, err := d.store.CommitDocumentWrite(store.DocumentWrite{Schema: schema, ID: id, Body: encoded, Expected: expected}, fact, now)
 	if docstore.IsConflict(err) {
@@ -417,7 +416,7 @@ func (d *Daemon) removeViewStoreItem(s viewStore, id string) error {
 		return missing
 	}
 	fact := documentChangedFact(schema.Namespace, schema.Collection, id, true)
-	written, err := d.store.CommitDocumentWrite(store.DocumentWrite{Schema: *schema, ID: id, Delete: true}, fact, time.Now())
+	written, err := d.store.CommitDocumentWrite(store.DocumentWrite{Schema: *schema, ID: id, Delete: true}, fact, d.clock.Wall())
 	if err != nil {
 		return err
 	}
