@@ -12,8 +12,8 @@ use rune::Key;
 use serde_json::{Value, json};
 
 use super::asks::{
-    ask, cache_store, checked, click, disabled, has, name, open_sheet, picked, question, replied,
-    sent_answers, type_into, update_asks,
+    ask, cache_store, checked, click, copied, disabled, has, name, open_sheet, picked, question,
+    recommending, replied, sent_answers, type_into, update_asks,
 };
 use super::bots::{the_bots_module, with_bots};
 use super::chat_tile::{COMPOSER, chat_session, emit, focused, idle, press, start_with, timeline};
@@ -247,6 +247,68 @@ fn a_short_question_shows_its_subject_only_where_it_says_more_than_the_question(
         !has(&world, "asks.subject"),
         "a subject that repeats the question is left out"
     );
+}
+
+fn noted_warning() -> Ask {
+    let mut ask = warning();
+    let part = recommending(ask.parts.remove(0), ANSWER);
+    ask.parts.push(part);
+    let question = ask.parts[0].question.as_mut().unwrap();
+    question.choices[0].description = Some("time to compare prices".into());
+    question.choices[1].description = Some("time to cancel".into());
+    ask
+}
+
+#[test]
+fn a_question_with_notes_on_its_choices_shows_them_and_answers_with_one_press() {
+    let shows_notes = |world: &World| {
+        let choices = part("a-warn", "asks.q.q1.choices");
+        let drawn = (world.runtime().elements().iter())
+            .find_map(|e| e.key.clone().filter(|key| key.ends_with(&choices)));
+        let words = drawn.and_then(|key| super::drawn_words(world, &key));
+        words.is_some_and(|words| {
+            ["time to compare prices", "time to cancel", "Recommended"]
+                .iter()
+                .all(|note| words.contains(note))
+        })
+    };
+    let mut world = open_chat(vec![noted_warning()], vec![], json!([card_for("a-warn")]));
+    world.settle_until("the card draws the question", |world| has(world, &pill(1)));
+    assert!(shows_notes(&world));
+    assert!(!has(&world, &part("a-warn", "asks.send")));
+
+    let [x, y, w, h] = world.screen().bounds(Target::key(pill(1))).unwrap();
+    let line = y + h / 3.0;
+    let (from, to) = ((x + 14.0, line), (x + w - 4.0, line));
+    world.gesture(|app| {
+        app.drag_from(from, to);
+        app.release(to);
+    });
+    world.settle();
+    assert_eq!(copied(&mut world).as_deref(), Some(ANSWER));
+    assert!(
+        sent_answers(&world).is_empty(),
+        "selecting a choice's words answers nothing"
+    );
+
+    world.gesture(|app| {
+        app.click(Target::key(pill(1)));
+        app.click(Target::key(pill(1)));
+    });
+    world.settle();
+    let sent = sent_answers(&world);
+    assert_eq!(sent.len(), 1, "pressed twice, answered once: {sent:?}");
+    assert_eq!(sent[0]["answers"][0]["picked"], json!([ANSWER]));
+
+    let answered = replied(noted_warning(), vec![picked("q1", &[ANSWER])], None);
+    update_asks(&mut world, vec![answered.clone()]);
+    assert!(checked(&world, &pill(1)) && !checked(&world, &pill(0)));
+    assert!(shows_notes(&world));
+
+    let mut restarted = open_chat(vec![answered], vec![], json!([card_for("a-warn")]));
+    restarted.settle_until("the card draws the answer", |world| has(world, &pill(1)));
+    assert!(checked(&restarted, &pill(1)) && !has(&restarted, &part("a-warn", "asks.send")));
+    assert!(shows_notes(&restarted));
 }
 
 #[test]

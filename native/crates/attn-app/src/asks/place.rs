@@ -193,8 +193,8 @@ impl Draft {
 }
 
 /// Whether a part draws `ask` as one question with a pill for each choice, where a press
-/// answers. An ask with more to answer or to read draws whole, with Send, and so does one whose
-/// draft or answer holds more than one choice.
+/// answers. An ask with more to answer or a command to run draws whole, with Send, and so does
+/// one whose draft or answer holds more than one choice.
 pub(super) fn brief(state: &State, ask: &Ask) -> bool {
     let mut questions = super::questions(ask);
     let (Some(question), None) = (questions.next(), questions.next()) else {
@@ -202,8 +202,6 @@ pub(super) fn brief(state: &State, ask: &Ask) -> bool {
     };
     let plain = Kind::of(question) == Kind::One
         && !question.choices.is_empty()
-        && (question.choices.iter())
-            .all(|choice| choice.description.as_deref().is_none_or(str::is_empty))
         && question.default.is_none()
         && ask.re.is_none()
         && super::commands::of(ask).is_empty();
