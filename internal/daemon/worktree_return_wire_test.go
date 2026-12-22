@@ -265,11 +265,11 @@ func worktreeTender(t *testing.T, w *world, repo, branch string) (worktree strin
 		return delegated
 	})
 	waitingAndClosed(t, w, w.Client(), delegated, nil)
+	w.settle()
 	return worktree, driver, delegated
 }
 
 func TestSeedMailForAWorktreeThatCannotComeBackSaysWhy(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	t.Run("another_head_is_registered_at_its_path", func(t *testing.T) {
 		inBubbleWithAgents(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
@@ -297,6 +297,7 @@ func TestSeedMailForAWorktreeThatCannotComeBackSaysWhy(t *testing.T) {
 			worktree, _, delegated := worktreeTender(t, w, repo, "feat/tended")
 			removeOutsideAttn(t, worktree)
 			starting := w.PauseEvery(pausepoint.WorktreeReturnStarting)
+			ended := w.PauseEvery(pausepoint.TenderWorktreeReturnEnded)
 
 			sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved")
 			for attempt := 1; attempt <= inbox.MaxAttempts; attempt++ {
@@ -307,6 +308,8 @@ func TestSeedMailForAWorktreeThatCannotComeBackSaysWhy(t *testing.T) {
 					t.Fatal(err)
 				}
 				starting.Release()
+				ended.Await()
+				ended.Release()
 				w.settle()
 				runGit(t, repo, "worktree", "prune")
 				if attempt < inbox.MaxAttempts {
@@ -325,6 +328,15 @@ func TestSeedMailForAWorktreeThatCannotComeBackSaysWhy(t *testing.T) {
 			worktree, driver, delegated := worktreeTender(t, w, repo, "feat/tended")
 			removeOutsideAttn(t, worktree)
 			setup := connectPlugin(t, w, "setup", "worktree.before_create")
+			ended := w.PauseEvery(pausepoint.TenderWorktreeReturnEnded)
+			returnsEnded := func(count int) {
+				t.Helper()
+				for range count {
+					ended.Await()
+					ended.Release()
+				}
+				w.settle()
+			}
 
 			sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved")
 			held := setup.expect("worktree.before_create", nil)
@@ -332,13 +344,14 @@ func TestSeedMailForAWorktreeThatCannotComeBackSaysWhy(t *testing.T) {
 			w.settle()
 			reason := "the package cache is gone"
 			setup.fail(held, reason)
+			bothMessagesWaitedForTheFirstReturn := 2
+			returnsEnded(bothMessagesWaitedForTheFirstReturn)
 			for range inbox.MaxAttempts {
-				w.settle()
 				noResumeBlocked(t, app, cli, delegated.SeedID)
 				w.advance(inbox.AttemptDelay)
 				setup.fail(setup.expect("worktree.before_create", nil), reason)
+				returnsEnded(1)
 			}
-			w.settle()
 			noResumeBlocked(t, app, cli, delegated.SeedID)
 			stillClosed(t, cli, delegated, "a failed setup hook")
 			naming := slices.DeleteFunc(lifeShow(t, cli, delegated.SeedID).Notes, func(n protocol.SeedNote) bool { return !strings.Contains(n.Body, reason) })
