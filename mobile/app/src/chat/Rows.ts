@@ -4,6 +4,7 @@ import type { ChatItem } from 'attn-phone-core/chat/items'
 import { foldKey, isCompaction } from 'attn-phone-core/chat/items'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
 import type { ChatCallRow, ChatNoticeRow, ChatState, ChatUserRow } from 'attn-phone-core/chat/rows.generated'
+import { answerOf, patternWords } from 'attn-phone-core/chat/rules'
 import {
   answered,
   callSubject,
@@ -18,15 +19,12 @@ import {
   workDone,
 } from 'attn-phone-core/chat/words'
 import { ParsedMarkdown, plainContext, type MarkdownContext, type MarkdownLook } from '../Markdown'
-import { AppMessage } from '../model'
+import { AppMessage, type HeldRule } from '../model'
 import { monospace, type ChatPalette, type H } from '../ui'
 import { Elapsed } from './Clocks'
 import { Icon, Spinner, StateMark, type ChatIcon } from './Marks'
 
-export type Revoke =
-  | { readonly status: 'sending' }
-  | { readonly status: 'revoked' }
-  | { readonly status: 'failed'; readonly message: string }
+export type Revoke = { readonly status: 'sending' } | { readonly status: 'failed'; readonly message: string }
 
 export type Shown = {
   readonly palette: ChatPalette
@@ -36,6 +34,7 @@ export type Shown = {
   readonly opened: ReadonlySet<string>
   readonly long: ReadonlySet<string>
   readonly copied: string | null
+  readonly held: Readonly<Record<string, ReadonlyArray<HeldRule>>>
   readonly revokes: Readonly<Record<string, Revoke>>
 }
 
@@ -328,11 +327,14 @@ const bodyOf = (palette: ChatPalette, call: ChatCallRow) => {
   return shown.map((line, index) => (index === 0 ? line : { ...line, text: `\n${line.text}` }))
 }
 
-const Answered = (h: H, { palette, revokes }: Shown, call: ChatCallRow) => {
+const Answered = (h: H, { palette, held, revokes }: Shown, call: ChatCallRow) => {
   const said = answered(call)
   if (said === undefined) return null
   const { words, rule } = call.approval!
-  const revoke = rule && revokes[rule.id]
+  const answer = rule && answerOf(rule)
+  const rules = answer === undefined ? undefined : held[answer]
+  const inForce = rules !== undefined && rules.length > 0
+  const revoke = answer === undefined || !inForce ? undefined : revokes[answer]
   const line = (key: string) => h.text.key(key).style({ fontSize: 13, lineHeight: 19, color: palette.muted })
   return h.view
     .prop('testID', 'chat-answered')
@@ -344,13 +346,19 @@ const Answered = (h: H, { palette, revokes }: Shown, call: ChatCallRow) => {
         ? h.view.style({ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }).children(
             line('rule').children(
               'Allows ',
-              h.text.style({ ...monospace, fontSize: 12.5, color: palette.text }).children(rule.pattern),
-              `${rule.scope === 'always' ? ' in every chat' : ' in this session'} · ${revoke?.status === 'revoked' ? '' : 'In force · '}`,
+              h.text
+                .style({ ...monospace, fontSize: 12.5, color: palette.text })
+                .children(inForce ? rules.map(({ pattern }) => pattern).join(', ') : patternWords(rule)),
+              rule.scope === 'always' ? ' in every chat' : ' in this session',
+              rules === undefined ? '' : inForce ? ' · In force · ' : ' · No longer in force',
             ),
-            revoke?.status === 'revoked'
-              ? line('gone').children('No longer in force')
+            !inForce
+              ? null
               : Pressable(h, {
-                  onPress: AppMessage.PressedRevokeRule({ ruleId: rule.id }),
+                  onPress: AppMessage.PressedRevokeRule({
+                    answer: answerOf(rule),
+                    ruleIds: rules.map(({ id }) => id),
+                  }),
                   props: { disabled: revoke?.status === 'sending', hitSlop: 12, pressedStyle },
                 })
                   .prop('accessibilityRole', 'button')

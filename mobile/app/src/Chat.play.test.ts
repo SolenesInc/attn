@@ -193,10 +193,43 @@ describe('a live chat', () => {
         yield* shows(w, chatOf([asked('u', 'Test it'), allowed, said('a', 'Passes.'), settled('t')]))
         yield* w.press(testId('chat-worked'))
         yield* sees(w, 'pnpm test *')
+        yield* w.expect(fold('Revoke')).toBeAbsent()
+        yield* w.replyTo(w.home(personal).request('approval_rules'), {
+          event: 'chat_result',
+          rules: [
+            rule,
+            { ...rule, id: 'r-2', pattern: 'pnpm lint *' },
+            { ...rule, id: 'r-3', made_in: 's-9' },
+          ],
+        })
+        yield* sees(w, 'pnpm test *, pnpm lint * in every chat · In force')
         yield* w.press(fold('Revoke'))
-        const revoke = w.home(personal).request('approval_rule_revoke')
-        assert.strictEqual((revoke.command as { id?: unknown }).id, 'r-1')
-        yield* w.replyTo(revoke, { event: 'chat_result', success: true })
+        for (const id of ['r-1', 'r-2']) {
+          const revoke = w.home(personal).request('approval_rule_revoke')
+          assert.strictEqual((revoke.command as { id?: unknown }).id, id)
+          yield* w.replyTo(revoke, { event: 'chat_result' })
+        }
+        yield* sees(w, 'No longer in force')
+        yield* w.expect(fold('Revoke')).toBeAbsent()
+      }),
+    ),
+  )
+
+  it.effect('says a rule revoked elsewhere is no longer in force', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const rule = {
+          id: 'r-1',
+          tool: 'Bash',
+          pattern: 'pnpm test *',
+          scope: 'always',
+          made_in: 's-1',
+          made_at: '2026-11-02T11:50:00Z',
+        }
+        const allowed = call('c', { approval: { state: 'allowed', choice: 'always', rule } })
+        yield* shows(w, chatOf([asked('u', 'Test it'), allowed, said('a', 'Passes.'), settled('t')]))
+        yield* w.press(testId('chat-worked'))
+        yield* w.replyTo(w.home(personal).request('approval_rules'), { event: 'chat_result' })
         yield* sees(w, 'No longer in force')
         yield* w.expect(fold('Revoke')).toBeAbsent()
       }),

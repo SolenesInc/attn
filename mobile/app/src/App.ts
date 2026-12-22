@@ -6,7 +6,7 @@ import * as UiSchema from '@effect/ui/UiSchema'
 import { Layer, Schema } from 'effect'
 import { Artifact, LoadArtifact, SendArtifactComments } from './ArtifactScreen'
 import { AskCommand } from './AskCommandScreen'
-import { ContinueChat, RevokeRule, TellChat } from './chat/ChatScreen'
+import { ContinueChat, ReadRules, RevokeRule, TellChat } from './chat/ChatScreen'
 import { Ask, CopyText, GetAskSeedMentions } from './AskScreen'
 import { Garden, GetSeed, MoveSeed, Seed, ToggleSeedTodo } from './GardenScreen'
 import { AppMessage, isOwnerMessage } from './model'
@@ -216,6 +216,7 @@ export const appLayers = Layer.mergeAll(
   SendKey.layer,
   TellChat.layer,
   ContinueChat.layer,
+  ReadRules.layer,
   RevokeRule.layer,
   SendAnswer.layer,
   DismissAsk.layer,
