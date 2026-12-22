@@ -684,6 +684,7 @@ export const emptyChatDraft: ChatDraft = {
   returned: 0,
   sending: null,
   stops: [],
+  putAhead: null,
 }
 
 const withChatDraft = (
@@ -700,6 +701,34 @@ const withChatDraft = (
 
 const ahead = (texts: ReadonlyArray<string>, text: string): string =>
   [...texts, ...(text.trim() === '' ? [] : [text])].join('\n\n')
+
+const withWordsAhead = (draft: ChatDraft, texts: ReadonlyArray<string>): ChatDraft => {
+  if (texts.length === 0) return draft
+  const { words, of } = draft.putAhead ?? { words: '', of: draft.text }
+  return {
+    ...draft,
+    text: ahead(texts, draft.text),
+    putAhead: { words: ahead(texts, words), of },
+  }
+}
+
+const editSize = (from: string, to: string): number => {
+  const shorter = Math.min(from.length, to.length)
+  let start = 0
+  while (start < shorter && from[start] === to[start]) start++
+  let end = 0
+  while (end < shorter - start && from.at(-1 - end) === to.at(-1 - end)) end++
+  return from.length + to.length - 2 * (start + end)
+}
+
+const typedInto = (draft: ChatDraft, value: string): ChatDraft => {
+  const { text, putAhead } = draft
+  if (value === text) return draft
+  const missedWords = putAhead !== null && editSize(putAhead.of, value) < editSize(text, value)
+  return missedWords
+    ? { ...draft, text: ahead([putAhead.words], value), putAhead: { ...putAhead, of: value } }
+    : { ...draft, text: value, returned: 0, picturesLeft: 0, putAhead: null }
+}
 
 const unconfirmedIn = (drafts: OwnerModel['chatDrafts'], pairingId: string) => {
   const prefix = composerKey({ pairingId, sessionId: '' })
@@ -1616,8 +1645,13 @@ export const Owner = Native.component({
     ChangedChatDraft: ($, { pairingId, sessionId, value }) =>
       $.evolve({
         chatDrafts: (drafts) =>
-          withChatDraft(drafts, { pairingId, sessionId }, (draft) =>
-            draft.text === value ? draft : { ...draft, text: value, returned: 0, picturesLeft: 0 },
+          withChatDraft(drafts, { pairingId, sessionId }, (draft) => typedInto(draft, value)),
+      }),
+    SelectedInChatDraft: ($, { start, end, ...open }) =>
+      $.evolve({
+        chatDrafts: (drafts) =>
+          withChatDraft(drafts, open, (draft) =>
+            start !== end || end === draft.text.length ? { ...draft, putAhead: null } : draft,
           ),
       }),
     SubmittedChatDraft: ($, { pairingId, sessionId, requestId, afterTurn }) => {
@@ -1633,6 +1667,7 @@ export const Owner = Native.component({
             note: '',
             returned: 0,
             picturesLeft: 0,
+            putAhead: null,
             sending: { requestId, text, afterTurn, unconfirmed: false },
           })),
       }).run(SendWords.make({ ...open, requestId, text, afterTurn }))
@@ -1649,12 +1684,7 @@ export const Owner = Native.component({
         chatDrafts: (drafts) =>
           withChatDraft(drafts, open, (draft) =>
             draft.sending?.requestId === requestId
-              ? {
-                  ...draft,
-                  text: ahead([draft.sending.text], draft.text),
-                  note: message,
-                  sending: null,
-                }
+              ? { ...withWordsAhead(draft, [draft.sending.text]), note: message, sending: null }
               : draft,
           ),
       }),
@@ -1687,8 +1717,7 @@ export const Owner = Native.component({
             const mine = returned.filter(({ requestId }) => draft.stops.includes(requestId))
             const texts = mine.flatMap((stop) => stop.texts)
             return {
-              ...draft,
-              text: texts.length === 0 ? draft.text : ahead(texts, draft.text),
+              ...withWordsAhead(draft, texts),
               returned: draft.returned + texts.length,
               picturesLeft: mine.reduce((left, { pictures }) => left + pictures, draft.picturesLeft),
               stops: draft.stops.filter((stop) => !mine.some(({ requestId }) => requestId === stop)),

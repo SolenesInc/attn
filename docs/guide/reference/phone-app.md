@@ -90,8 +90,8 @@ The button beside the message field changes with the chat:
   end. If the computer runs an older attn, only the tap works.
 - **Stop** shows while the agent works and the field is blank. The phone asks
   before it stops the turn.
-- **Queue** shows while the agent compacts the conversation and the field has
-  words. They wait until it is done.
+- **Queue** shows while the agent compacts the conversation with no turn running
+  and the field has words. They wait until it is done.
 
 The header counts the messages that wait. Tap the count to read them. When you
 stop a turn, your waiting messages return to the message field, ahead of anything

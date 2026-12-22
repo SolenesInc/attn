@@ -136,6 +136,25 @@ export const Composer = (
               ),
         ),
     )
+  const messageField = h.input
+    .key('message')
+    .ref(Field)
+    .value(draft.text)
+    .placeholder('Message the chat')
+    .prop('multiline', true)
+    .prop('accessibilityLabel', 'Message')
+    .prop('placeholderTextColor', palette.muted)
+    .style({
+      flex: 1,
+      minHeight: 44,
+      maxHeight: options.fieldHeight,
+      paddingVertical: 11,
+      paddingHorizontal: 0,
+      fontSize: 16,
+      lineHeight: 22,
+      color: palette.text,
+    })
+    .on('input', ({ value }) => AppMessage.ChangedChatDraft({ ...open, value }))
   return h.view
     .key('composer')
     .style({
@@ -161,25 +180,11 @@ export const Composer = (
           paddingRight: 2,
         })
         .children(
-          h.input
-            .key('message')
-            .ref(Field)
-            .value(draft.text)
-            .placeholder('Message the chat')
-            .prop('multiline', true)
-            .prop('accessibilityLabel', 'Message')
-            .prop('placeholderTextColor', palette.muted)
-            .style({
-              flex: 1,
-              minHeight: 44,
-              maxHeight: options.fieldHeight,
-              paddingVertical: 11,
-              paddingHorizontal: 0,
-              fontSize: 16,
-              lineHeight: 22,
-              color: palette.text,
-            })
-            .on('input', ({ value }) => AppMessage.ChangedChatDraft({ ...open, value })),
+          draft.putAhead === null
+            ? messageField
+            : messageField.on('selectionChange', ({ selection }) =>
+                AppMessage.SelectedInChatDraft({ ...open, start: selection.start, end: selection.end }),
+              ),
           holds && enabled
             ? button
                 .prop('accessibilityActions', [{ name: 'longpress', label: 'Queue' }])
