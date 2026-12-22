@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: idle Claude chat does not restart when bots_enabled changes",
+  "at": "2026-12-22T07:36:43.319Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50984732725",
+  "repairs": "801e49f171"
+}
