@@ -341,6 +341,37 @@ describe('a live chat', () => {
     ),
   )
 
+  it.effect('says when a chat opens, holds nothing yet, or comes from a home that serves none', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* sees(w, 'Opening the chat…')
+        yield* w.showChat(chatOf([]))
+        yield* sees(w, 'No messages yet.')
+        const reason = 'Update attn on this home to read its chats here.'
+        yield* w.showChat(chatOf([], { status: { _tag: 'Unserved', reason } }))
+        yield* sees(w, reason)
+      }),
+    ),
+  )
+
+  it.effect('shows a card as its text', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const card: ChatRow = {
+          _tag: 'card',
+          id: 'k',
+          entry: 1,
+          module: 'forms',
+          screen: 'survey',
+          text: 'Pick a date for the release',
+        }
+        yield* shows(w, chatOf([asked('u', 'Ask me'), said('a', 'Sent.'), settled('t'), card]))
+        yield* sees(w, 'Pick a date for the release')
+        yield* sees(w, 'Sent.')
+      }),
+    ),
+  )
+
   it.effect('lists the queued messages and names only what attn delivered', () =>
     opened((w) =>
       Effect.gen(function* () {
