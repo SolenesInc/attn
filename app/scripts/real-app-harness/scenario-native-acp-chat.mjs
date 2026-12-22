@@ -184,7 +184,8 @@ try {
     await type(STEER);
     await driver.pressKey('Enter');
     await driver.waitFor({ key: pane('queue_tray') });
-    runner.assert(said(await driver.tree(), pane('queue_tray')).includes(STEER), 'the queued words show in the queue tray', said(await driver.tree(), pane('queue_tray')));
+    const tray = said(await driver.tree(), pane('queue_tray'));
+    runner.assert(tray.includes('Steering') && tray.includes(STEER), 'the words show in the tray as steering the run', tray);
   });
 
   await runner.step('escape_stops_the_run_and_the_continue_chord_runs_it_again', async () => {

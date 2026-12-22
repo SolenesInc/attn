@@ -1878,7 +1878,57 @@ fn prompt_history_cycles_when_empty_preserves_draft_on_arrows_and_ctrl_r_searche
 }
 
 #[test]
-fn working_footer_keeps_queue_beside_stop_guards_post_stop_click_paste_focuses_and_effort_chord_jumps()
+fn a_working_chat_steers_on_return_queues_on_mod_return_and_says_which_waits() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_send", |_| talked());
+    let mut world = start(daemon);
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(rows(), json!({"status": "working"})),
+    );
+
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.gesture(|app| app.type_text("use the other branch"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    world.gesture(|app| app.type_text("then run clippy"));
+    world.settle();
+    press_chord(&mut world, "mod+enter");
+    assert_eq!(
+        sent(&world, "chat_send"),
+        [
+            json!({"cmd": "chat_send", "session_id": SESSION, "text": "use the other branch"}),
+            json!({"cmd": "chat_send", "session_id": SESSION, "text": "then run clippy", "after_turn": true}),
+        ]
+    );
+    assert_eq!(composed(&world), "");
+
+    change(
+        &mut world,
+        2,
+        json!([["s", ["state", "inbox"], [
+            {"input": "i1", "text": "use the other branch", "steer": true},
+            {"input": "i2", "text": "then run clippy", "steer": false},
+        ]]]),
+    );
+    for (item, standing, words) in [
+        (0, "Steering", "use the other branch"),
+        (1, "Queued", "then run clippy"),
+    ] {
+        let said: Vec<String> = world
+            .screen()
+            .descendants(Target::key(format!("tile.c.chat.queue_tray.{item}")))
+            .iter()
+            .filter_map(|node| node.name.clone().or(node.value.clone()))
+            .collect();
+        assert_eq!(said, [standing, words]);
+    }
+}
+
+#[test]
+fn working_footer_keeps_steer_beside_stop_guards_post_stop_click_paste_focuses_and_effort_chord_jumps()
  {
     let mut harness = built_in_harnesses()[0].clone();
     harness.id = "opencode".into();
@@ -1918,9 +1968,9 @@ fn working_footer_keeps_queue_beside_stop_guards_post_stop_click_paste_focuses_a
         ),
     );
 
-    let queue_btn = world.screen().get(Target::key("tile.c.chat.send"));
+    let steer_btn = world.screen().get(Target::key("tile.c.chat.send"));
     let stop_btn = world.screen().get(Target::key("tile.c.chat.stop"));
-    let queue_rect = world
+    let steer_rect = world
         .screen()
         .bounds(Target::key("tile.c.chat.send"))
         .unwrap();
@@ -1928,11 +1978,11 @@ fn working_footer_keeps_queue_beside_stop_guards_post_stop_click_paste_focuses_a
         .screen()
         .bounds(Target::key("tile.c.chat.stop"))
         .unwrap();
-    assert_eq!(queue_btn.name.as_deref(), Some("Queue"));
+    assert_eq!(steer_btn.name.as_deref(), Some("Steer"));
     assert_eq!(stop_btn.name.as_deref(), Some("Stop"));
     assert!(
-        stop_rect[0] > queue_rect[0],
-        "Stop stays pinned right of Queue: stop={stop_rect:?} queue={queue_rect:?}"
+        stop_rect[0] > steer_rect[0],
+        "Stop stays pinned right of Steer: stop={stop_rect:?} steer={steer_rect:?}"
     );
 
     world.gesture(|app| app.click(Target::key("tile.c.chat.stop")));

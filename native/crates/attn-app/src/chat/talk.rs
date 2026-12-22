@@ -7,7 +7,7 @@ use attn_protocol::{
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    ActionTone, Block, Popover, chat_command_drawer, chat_command_row, chat_composer_card,
+    ActionTone, Block, Popover, Waiting, chat_command_drawer, chat_command_row, chat_composer_card,
     chat_dock, chat_field, chat_icon_action, chat_queue_tray, chat_stash_drawer, chat_stash_row,
     chat_stash_shoulder,
 };
@@ -32,6 +32,7 @@ const STASH_SNIPPET_CHARS: usize = 90;
 
 const CODE_MARK_CHORD: &str = "mod+e";
 const STRIKE_MARK_CHORD: &str = "mod+shift+x";
+const QUEUE_CHORD: &str = "mod+enter";
 #[derive(Clone)]
 pub(super) struct StashEntry {
     pub(super) id: u64,
@@ -62,6 +63,7 @@ pub(super) struct HistoryPopover {
 struct Message {
     text: String,
     pictures: Vec<ChatPicture>,
+    after_turn: bool,
 }
 
 pub(super) struct Talk {
@@ -267,6 +269,10 @@ fn all_history(chat: Option<&Chat>, talk: &Talk) -> Vec<String> {
 }
 
 pub(super) fn send(state: &mut State, session: &str, tx: &mut Tx) {
+    say(state, session, false, tx);
+}
+
+fn say(state: &mut State, session: &str, after_turn: bool, tx: &mut Tx) {
     if set_up(state, session, tx) {
         return;
     }
@@ -274,6 +280,7 @@ pub(super) fn send(state: &mut State, session: &str, tx: &mut Tx) {
     let mut message = Message {
         text: composer_md::to_markdown(&talk.draft),
         pictures: std::mem::take(&mut talk.pictures),
+        after_turn,
     };
     if message.text.is_empty() && message.pictures.is_empty() {
         return;
@@ -413,6 +420,7 @@ fn flush_sends(state: &mut State, session: &str, tx: &mut Tx) {
         session_id: session.to_owned(),
         text: message.text,
         pictures: (!pictures.is_empty()).then_some(pictures),
+        after_turn: message.after_turn.then_some(true),
         ..ChatSendMessage::new()
     };
     if !state.ask_as(request.clone(), &message, then, tx) {
@@ -505,6 +513,7 @@ fn taken_back(chat: &Chat, stops: &[String]) -> Vec<(String, Vec<Message>)> {
                     Some(Message {
                         text: input.get("text")?.as_str()?.to_owned(),
                         pictures: super::pictures::of(input),
+                        ..Message::default()
                     })
                 })
                 .collect();
@@ -547,6 +556,7 @@ fn give_back(talk: &mut Talk, messages: impl IntoIterator<Item = Message>) {
     let composed = Message {
         text: composer_md::to_markdown(&talk.draft),
         pictures: std::mem::take(&mut talk.pictures),
+        ..Message::default()
     };
     let mut texts = Vec::new();
     for message in messages.into_iter().chain([composed]) {
@@ -693,19 +703,18 @@ pub(super) fn follow(state: &mut State, tx: &mut Tx) {
     }
 }
 
-fn inbox_items(chat: &Chat) -> Vec<String> {
+fn inbox_items(chat: &Chat) -> Vec<(String, bool)> {
     let inbox = chat.state().and_then(|s| s.get("inbox")?.as_array());
     (inbox.into_iter().flatten())
         .filter_map(|item| {
+            let steers = item.get("steer").and_then(Value::as_bool) == Some(true);
             let text = one_line(item.get("text")?.as_str()?);
-            let pictures = match super::pictures::of(item).len() {
-                0 => return Some(text),
-                count => super::pictures::counted(count),
+            let said = match super::pictures::of(item).len() {
+                0 => text,
+                count if text.is_empty() => super::pictures::counted(count),
+                count => format!("{text} · {}", super::pictures::counted(count)),
             };
-            Some(match text.is_empty() {
-                true => pictures,
-                false => format!("{text} · {pictures}"),
-            })
+            Some((said, steers))
         })
         .collect()
 }
@@ -764,7 +773,11 @@ pub(super) fn dock(
         let items = queued
             .into_iter()
             .enumerate()
-            .map(|(i, text)| (format!("tile.{pane}.chat.queue_tray.{i}"), text))
+            .map(|(i, (text, steers))| Waiting {
+                key: format!("tile.{pane}.chat.queue_tray.{i}"),
+                text,
+                steers,
+            })
             .collect();
         chat_queue_tray(format!("tile.{pane}.chat.queue_tray"), items, t)
     });
@@ -1605,6 +1618,10 @@ fn composer_keys(
         changed(state);
         return true;
     }
+    if chord(QUEUE_CHORD).matches(ev) {
+        say(state, session, true, tx);
+        return true;
+    }
     if chord(STRIKE_MARK_CHORD).matches(ev) {
         talk_of(state, session).draft.toggle_mark(Mark::Strike);
         changed(state);
@@ -1743,16 +1760,13 @@ fn composer_actions(
                 ActionTone::Primary,
             )
         } else {
-            (
-                &icon::QUEUE_ADD,
-                "Queue",
-                "Return".to_owned(),
-                if has_message {
-                    ActionTone::Primary
-                } else {
-                    ActionTone::Muted
-                },
-            )
+            let tone = if has_message {
+                ActionTone::Primary
+            } else {
+                ActionTone::Muted
+            };
+            let hint = format!("Return, or {} to queue", chord_label(QUEUE_CHORD));
+            (&icon::STEER, "Steer", hint, tone)
         };
         acts.push(act(glyph, label, "send", hint, tone, send_click));
         acts.push(act(

@@ -300,7 +300,7 @@ fn a_message_sent_while_a_call_waits_refuses_the_selected_call_with_the_message_
         says(&world, "Message the chat"),
         "with no call waiting the composer talks again"
     );
-    assert_eq!(sends(&world), "Queue", "and a working chat queues again");
+    assert_eq!(sends(&world), "Steer", "and a working chat steers again");
 }
 
 fn row_in_hand(world: &World) -> Option<String> {

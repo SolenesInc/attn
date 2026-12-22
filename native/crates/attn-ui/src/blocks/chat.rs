@@ -952,52 +952,38 @@ pub fn chat_dock(key: impl Into<String>, parts: Vec<El>, t: &Tokens) -> El {
     )
 }
 
-pub fn chat_queue_tray(key: impl Into<String>, items: Vec<(String, String)>, t: &Tokens) -> El {
-    let count = items.len();
-    let tray = if count == 1 {
-        let (item_key, text) = items.into_iter().next().unwrap();
+pub struct Waiting {
+    pub key: String,
+    pub text: String,
+    pub steers: bool,
+}
+
+pub fn chat_queue_tray(key: impl Into<String>, items: Vec<Waiting>, t: &Tokens) -> El {
+    let rows = items.into_iter().map(|item| {
+        let (glyph, says) = if item.steers {
+            (&crate::icon::STEER, "Steering")
+        } else {
+            (&crate::icon::QUEUE_ADD, "Queued")
+        };
         door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
-            .key(item_key)
-            .child(icon(
-                &crate::icon::QUEUE_ADD,
-                IconSize::Small,
-                t.text_tertiary,
-            ))
-            .child(words("Queued", Type::Tag, t.text_tertiary).single_line())
+            .key(item.key)
+            .child(icon(glyph, IconSize::Small, t.text_tertiary))
+            .child(words(says, Type::Tag, t.text_tertiary).single_line())
             .child(
-                words(text, Type::Small, t.text_secondary)
+                words(item.text, Type::Small, t.text_secondary)
                     .single_line()
                     .truncate()
                     .shrink()
                     .min_w(0.0),
             )
-    } else {
-        let header = door::gap(row().items_center(), Space::S6)
-            .child(icon(
-                &crate::icon::QUEUE_ADD,
-                IconSize::Small,
-                t.text_tertiary,
-            ))
-            .child(words(format!("{count} queued"), Type::Tag, t.text_tertiary).single_line());
-        let rows = door::gap(col().w_full(), Space::S2).children(items.into_iter().map(
-            |(item_key, text)| {
-                words(text, Type::Small, t.text_secondary)
-                    .key(item_key)
-                    .w_full()
-                    .single_line()
-                    .truncate()
-            },
-        ));
-        let list = rows
-            .max_h(QUEUE_TRAY_MAX_H)
-            .scroll(rune::ScrollSpec {
-                stick_bottom: false,
-            })
-            .scroll_bar_styled(crate::scroll_bar(t));
-        door::gap(col().w_full(), Space::S4)
-            .child(header)
-            .child(list)
-    };
+    });
+    let tray = door::gap(col().w_full(), Space::S2)
+        .children(rows)
+        .max_h(QUEUE_TRAY_MAX_H)
+        .scroll(rune::ScrollSpec {
+            stick_bottom: false,
+        })
+        .scroll_bar_styled(crate::scroll_bar(t));
     let card = door::inset(
         col()
             .key(key.into())

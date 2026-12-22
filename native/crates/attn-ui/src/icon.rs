@@ -295,6 +295,12 @@ outline!(
     r#"<path d="M2.5 4.2h8.5M2.5 8h6M2.5 11.8h6M12.2 8.2v5M9.7 10.7h5"/>"#
 );
 outline!(
+    STEER,
+    16.0,
+    "1.5",
+    r#"<path d="M9.8 2.6l3.6 3.6-3.6 3.6"/><path d="M2.8 13.4V9.2a3 3 0 0 1 3-3h7.4"/>"#
+);
+outline!(
     BRAIN,
     16.0,
     "1.35",
@@ -620,6 +626,7 @@ pub fn named(name: &str) -> Option<&'static Icon> {
         "arrow-up" => &ARROW_UP,
         "play" => &PLAY,
         "queue-add" => &QUEUE_ADD,
+        "steer" => &STEER,
         "brain" => &BRAIN,
         "plug" => &PLUG,
         "slash" => &SLASH,

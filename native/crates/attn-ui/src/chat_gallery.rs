@@ -7,7 +7,7 @@ use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
     ActionTone, CallLine, CallMark, CallWhat, DiffSign, Kept, LiveCalls, RowGap, Setup, UserRun,
-    approval_answers, approval_card, call_diff_card, chat_compaction, chat_composer_card,
+    Waiting, approval_answers, approval_card, call_diff_card, chat_compaction, chat_composer_card,
     chat_dock, chat_field, chat_icon_action, chat_live_line, chat_measure, chat_meter, chat_notice,
     chat_queue_tray, chat_row, chat_rows, chat_stash_drawer, chat_stash_row, chat_stash_shoulder,
     folded_body, minimap_preview, minimap_tick, person_said, spaced_row, thought_row, thought_said,
@@ -422,15 +422,20 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
     let queued = chat_queue_tray(
         "chat.queue_tray",
         vec![
-            (
-                "chat.queue_tray.0".to_owned(),
-                if s.long {
+            Waiting {
+                key: "chat.queue_tray.0".to_owned(),
+                text: if s.long {
                     LONG_SUBJECT.to_owned()
                 } else {
                     "Also check edge cases in the lexer".to_owned()
                 },
-            ),
-            ("chat.queue_tray.1".to_owned(), "Then run clippy".to_owned()),
+                steers: true,
+            },
+            Waiting {
+                key: "chat.queue_tray.1".to_owned(),
+                text: "Then run clippy".to_owned(),
+                steers: false,
+            },
         ],
         &t,
     );
@@ -486,8 +491,8 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                 vec![
                     chat_icon_action(
                         "chat.send",
-                        &crate::icon::QUEUE_ADD,
-                        "Queue",
+                        &crate::icon::STEER,
+                        "Steer",
                         ActionTone::Primary,
                         &t,
                     ),

@@ -11,7 +11,8 @@
 //   anything else   answers "you said: <words>", then "[<n> images: <media type> <bytes> bytes, …]" when the
 //                   message came with images
 //
-// Words sent while a turn runs wait for it, and an interrupt drops them, as the CLI does.
+// Words sent while a turn holds wait for it, as the CLI's wait for a running tool, and attn's interrupt drops them
+// (interrupt/cancel-queued-message in internal/sdkparity/corpus/scenarios).
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';

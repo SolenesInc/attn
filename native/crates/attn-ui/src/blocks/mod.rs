@@ -78,7 +78,7 @@ pub use cells::Cells;
 pub use chart::Chart;
 pub use chat::{
     ActionTone, CHAT_MEASURE, CallLine, CallMark, CallWhat, DiffSign, Kept, LiveCalls,
-    MINIMAP_GUTTER, RowGap, USER_FOLD_HEIGHT, UserRun, approval_answers, approval_card,
+    MINIMAP_GUTTER, RowGap, USER_FOLD_HEIGHT, UserRun, Waiting, approval_answers, approval_card,
     approval_kept, approval_pattern, call_detail, call_diff_card, call_read_card, call_shell_card,
     call_tool_card, chat_command_drawer, chat_command_row, chat_compaction, chat_composer_card,
     chat_dock, chat_field, chat_icon_action, chat_live_line, chat_measure, chat_meter, chat_notice,
