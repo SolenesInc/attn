@@ -457,14 +457,17 @@ func TestAfterARestartAChatKeepsWhatAttnHandedItAndItsSilentRunAndItsAgentReadsO
 }
 
 func TestContinueRunsAgainARunAttnStarted(t *testing.T) {
-	for _, fake := range chatFakes() {
+	for _, fake := range append(chatFakes(), acpChatFake(fakeagent.OpenCode), acpChatFake(fakeagent.Pi)) {
 		t.Run(fake.name, func(t *testing.T) {
 			w := newWorld(t, fake.harness)
+			if fake.harness == fakeagent.Pi {
+				w.SignInToACP(fakeagent.PiACPAgentName)
+			}
 			app, cli := w.App(), w.Client()
 			registerSessions(t, w, cli, "lead")
 			session := fake.idle(t, w, app)
 			sent := protocol.SessionID(session)
-			if fake.harness == fakeagent.Codex {
+			if fake.harness != fakeagent.Claude {
 				held, _ := fake.held(t)
 				turnEnded(app, session, sendToChat(t, app, session, "words-1", "noted "+held))
 				fake.prompted(t, w, session)
@@ -555,13 +558,13 @@ func TestContinueRunsAgainTheFailedRunThatASilentRunFollowed(t *testing.T) {
 	w.HeadlessTask().Fail("the agent stopped")
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" })
 	screen.awaitState(statusIs(protocol.ChatStatusIdle))
+	failed := cardTexts(screen.rows)
 	mark := len(app.Log())
 	sendAgentMessage(t, cli, "lead", session, "the build is red")
 	w.HeadlessTask().Answer(noReply)
 	turnEnded(app, session, mark)
-	screen.awaitState(statusIs(protocol.ChatStatusIdle))
-	if last := screen.rows[len(screen.rows)-1]; last.Tag != "end" {
-		t.Fatalf("after the silent run the chat shows %q, want the failed run last", cardTexts(screen.rows))
+	if after := cardTexts(watchChat(t, app, session, "screen-2", nil).opened()); !slices.Equal(after, failed) {
+		t.Fatalf("after the silent run the chat shows %q, want the failed run alone, %q", after, failed)
 	}
 	requireTalked(t, "continue", talkToChat(app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: protocol.SessionID(session)}))
 	if got := w.HeadlessTask().Prompt; !strings.Contains(got, "Carry on from where you stopped.") {
@@ -630,11 +633,17 @@ func TestStoppingAPiChatDoesNotHandItsAgentAgainWhatAttnHandedItInOnePrompt(t *t
 }
 
 func TestAHarnessAChatSwitchesToIsToldWhatAttnHandedItAndWhichRunEndedWithNoReply(t *testing.T) {
-	for _, tc := range []struct{ from, to int }{{0, 1}, {1, 0}} {
-		agents := rungAgents()
+	for _, tc := range []struct {
+		from, to int
+		model    string
+	}{{0, 1, "gpt-5.5"}, {1, 0, "claude-sonnet-fake"}, {1, 2, "opencode/big-pickle"}, {2, 3, ""}, {3, 1, "gpt-5.5"}} {
+		agents := restartedAgents()
 		agent, next := agents[tc.from], agents[tc.to]
 		t.Run(string(agent.harness)+" to "+string(next.harness), func(t *testing.T) {
 			w := newWorld(t, agent.harness, next.harness)
+			if agent.harness == fakeagent.Pi || next.harness == fakeagent.Pi {
+				w.SignInToACP(fakeagent.PiACPAgentName)
+			}
 			app, cli := w.App(), w.Client()
 			registerSessions(t, w, cli, "lead")
 			session := chatAtRest(t, w, app, agent.harness)
@@ -644,11 +653,7 @@ func TestAHarnessAChatSwitchesToIsToldWhatAttnHandedItAndWhichRunEndedWithNoRepl
 			answered()
 			turnEnded(app, session, mark)
 
-			model := "gpt-5.5"
-			if next.harness == fakeagent.Claude {
-				model = "claude-sonnet-fake"
-			}
-			switchTo(t, app, session, "model-1", next.harness, model)
+			switchTo(t, app, session, "model-1", next.harness, tc.model)
 			sendToChat(t, app, session, "words-1", "and now?")
 			var told string
 			if next.harness == fakeagent.Claude {
