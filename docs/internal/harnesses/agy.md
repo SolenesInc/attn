@@ -13,9 +13,28 @@ Runs `agy acp` over stdio (versions are agy's; attn-side config lives in
   and answered with the chat's name `[1.5.24]` (probe on 2026-12-08). The
   definition's `HTTPTools` says so, since the capability does not.
 - **Instructions:** `initialize` states `_meta.antigravity.systemPrompt.append`
-  and no `sessionCapabilities.systemPrompt`, so attn appends its launch
-  instructions as `_meta.antigravity.systemPrompt.append` on `session/new`
-  and `session/load` `[1.5.24]` (the definition's `InstructionsMeta`).
+  and no `sessionCapabilities.systemPrompt` `[1.5.24]`, so attn appends its
+  launch instructions there (the definition's `InstructionsMeta`). agy keeps
+  the append of `session/new` for the life of the session and adds a later
+  one beside it, while the append of a `session/resume` or `session/load`
+  replaces that of the one before. So attn opens a new session with no append
+  and no servers, and resumes it at once with both. `session/resume` answers
+  with the same result as `session/new`. `[1.5.25, 1.5.27]`
+- **A late append:** the first request after an open can miss its append. It
+  went out with none in 0 or 1 of 60 new sessions, with the append on
+  `session/new` or on the resume, and with the previous resume's in 13 to 23
+  of 40 resumes of one session `[1.5.27]`. Every second request carried the
+  current one (40 of 40), and so did every first request sent 1 s after the
+  resume (80 of 80). No message says when agy has applied it.
+- **The intent map and subagents:** agy gives the model no MCP server
+  instructions, so the map goes in the launch instructions (`MapAtLaunch`).
+  A `self` subagent gets the same system prompt; `research` gets neither the
+  append nor any attn tool. 1.5.25 lists each attn tool to the model, as
+  `mcp_attn_attn_record`. 1.5.27 lists the names in the system prompt and one
+  tool, `call_mcp_tool`. On 1.5.27 `self` has that tool only in a session
+  that was resumed before its first prompt (6 of 6, against 0 of 6), and its
+  calls run as the chat's session, under the same approvals.
+  `[1.5.25, 1.5.27]`
 - **No own turns:** agy runs a background command, and a one-time or
   recurring `/schedule`, inside the prompt that started it, and answers that
   prompt only when the work ends. Probe on 2026-12-08: no update arrived with

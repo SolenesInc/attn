@@ -208,6 +208,7 @@ var Agy = Definition{
 	Download:         &antigravityCLI,
 	Args:             []string{"acp"},
 	HTTPTools:        true,
+	MapAtLaunch:      true,
 	ApprovedPrefix:   "mcp_attn_",
 	InstructionsMeta: []string{"antigravity", "systemPrompt", "append"},
 	Models:           true,

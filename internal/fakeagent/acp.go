@@ -155,7 +155,7 @@ func playACP(in io.Reader, out io.Writer, log io.Writer, script []acpExchange, h
 		if offscript != nil && err == nil {
 			var l acpLine
 			_ = json.Unmarshal(line, &l)
-			matchesNext := next < len(script) && got.Method == script[next].expect.Method
+			matchesNext := next < len(script) && playsNext(got.Method, script[next].expect.Method)
 			if answers, ok := offscript(l, matchesNext); ok {
 				for _, answer := range answers {
 					reply, err := json.Marshal(answer)
@@ -173,7 +173,7 @@ func playACP(in io.Reader, out io.Writer, log io.Writer, script []acpExchange, h
 			fmt.Fprintf(os.Stderr, "%s: line past the end of the recording: %s", ACPAgentName, line)
 			return 3
 		}
-		if err != nil || got.Method != script[next].expect.Method {
+		if err != nil || !playsNext(got.Method, script[next].expect.Method) {
 			fmt.Fprintf(os.Stderr, "%s: line %d is %s, the recording has %s next\n", ACPAgentName, next+1, line, script[next].expect.Method)
 			return 3
 		}
@@ -193,6 +193,12 @@ func playACP(in io.Reader, out io.Writer, log io.Writer, script []acpExchange, h
 		}
 		next++
 	}
+}
+
+// playsNext says whether a line of method got takes the recorded line of method want. A session/resume in a new process
+// opens the session where the recording has session/new.
+func playsNext(got, want string) bool {
+	return got == want || got == "session/resume" && want == "session/new"
 }
 
 func withRequestID(reply []byte, recorded, sent json.RawMessage) []byte {

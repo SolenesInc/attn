@@ -36,6 +36,7 @@ type handler struct {
 
 	afterStop    bool
 	startup      string
+	created      string
 	awaitingSize bool
 	lastUsed     int64
 }
@@ -310,6 +311,10 @@ func (h *handler) answered(s *step, got received, w chatlog.Wait) error {
 		s.session = session.SessionID
 		s.SetAgentSession(session.SessionID)
 		h.startup = metaText(m.Result, h.harness.def.StartupMeta)
+		if h.instructsByReopening() {
+			h.created = session.SessionID
+			return h.openSession(s)
+		}
 		h.started(s, got, session.ConfigOptions, w.Input, true)
 	case acpconn.MethodSessionResume, acpconn.MethodSessionLoad:
 		if m.Error == nil {
@@ -322,6 +327,10 @@ func (h *handler) answered(s *step, got received, w chatlog.Wait) error {
 		if w.Method == acpconn.MethodSessionResume && h.caps.LoadSession {
 			params, meta := h.loadSession(s, s.session)
 			return s.call(acpconn.MethodSessionLoad, params, meta)
+		}
+		if s.session == h.created {
+			h.setupFailed(s, got, m.Error)
+			return nil
 		}
 		return h.startOver(s, got.At)
 	case acpconn.MethodSetConfigOption:
@@ -361,6 +370,9 @@ func (h *handler) openSession(s *step) error {
 }
 
 func (h *handler) newSession(s *step) (acpconn.NewSessionParams, string) {
+	if h.instructsByReopening() {
+		return acpconn.NewSessionParams{Cwd: h.cwd(), MCPServers: []acpconn.MCPServer{}}, ""
+	}
 	tools := h.c.Tools()
 	prompt, meta, openMeta := h.instructions(s, tools)
 	return acpconn.NewSessionParams{Cwd: h.cwd(), MCPServers: h.servers(tools), SystemPrompt: prompt, Meta: meta}, encodeOpenMeta(openMeta)
@@ -412,6 +424,11 @@ func (h *handler) instructions(s *step, tools chat.Tools) (*acpconn.SystemPrompt
 
 func (h *handler) takesInstructionsInSession() bool {
 	return h.caps.SessionCapabilities.SystemPrompt != nil || len(h.harness.def.InstructionsMeta) > 0
+}
+
+func (h *handler) instructsByReopening() bool {
+	return h.caps.SessionCapabilities.SystemPrompt == nil && len(h.harness.def.InstructionsMeta) > 0 &&
+		(h.caps.SessionCapabilities.Resume != nil || h.caps.LoadSession)
 }
 
 func (h *handler) servers(resolved chat.Tools) []acpconn.MCPServer {

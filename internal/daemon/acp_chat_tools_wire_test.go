@@ -7,7 +7,10 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 )
 
-const acpNew = "session/new"
+const (
+	acpNew    = "session/new"
+	acpResume = "session/resume"
+)
 
 func attnServerOf(t *testing.T, read fakeagent.ACPRead) fakeagent.ACPServer {
 	t.Helper()
@@ -60,5 +63,74 @@ func TestAChatOverACPCallsAttnsToolsAsItsOwnSessionWithACredentialForItAlone(t *
 				t.Fatalf("the open chat's credential was refused: %v", err)
 			}
 		})
+	}
+}
+
+func servedInstructions(t *testing.T, w *world, server fakeagent.ACPServer, endpoint string) string {
+	t.Helper()
+	client, err := agentToolsCaller{w: w, bearer: bearerOf(server), endpoint: endpoint}.connect(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return client.InitializeResult().Instructions
+}
+
+func TestAnAgyChatKeepsOneCurrentMapInItsLaunchAcrossASettingChange(t *testing.T) {
+	w := newWorld(t, fakeagent.Agy)
+	app := w.App()
+	setSetting(t, app, "artifacts_enabled", "true")
+	session := acpChat(t, w, app, fakeagent.Agy, "Reply with exactly one word: hello")
+
+	kept := w.AwaitACPRead(acpNew)
+	if kept.Instructions != "" || len(kept.Servers) != 0 {
+		t.Fatalf("session/new gave agy the instructions %q and servers %+v, want neither: agy keeps them beside every later launch", kept.Instructions, kept.Servers)
+	}
+	requireLaunch := func() string {
+		t.Helper()
+		opened := w.AwaitACPRead(acpResume)
+		server := attnServerOf(t, opened)
+		theMap := servedInstructions(t, w, server, "")
+		if !strings.Contains(theMap, "seed_show") {
+			t.Fatalf("the default endpoint serves %q, want the map", theMap)
+		}
+		if got := strings.Count(opened.Instructions, theMap); got != 1 {
+			t.Fatalf("agy's launch carries the current map %d times, want once:\n%s", got, opened.Instructions)
+		}
+		if served := servedInstructions(t, w, server, server.URL); served != "" {
+			t.Fatalf("the server of an agent whose launch carries the map also says %q", served)
+		}
+		return theMap
+	}
+	before := requireLaunch()
+	if prompt := w.AwaitACPRead(acpPrompt).Text; prompt != "Reply with exactly one word: hello" {
+		t.Fatalf("agy's first prompt is %q, want the user's words alone", prompt)
+	}
+	idleRows(t, app, session, 0)
+
+	setSetting(t, app, "artifacts_enabled", "false")
+	mark := sendToChat(t, app, session, "words-1", "Reply with exactly one word: hello")
+	if after := requireLaunch(); after == before {
+		t.Fatal("the map is the same with artifacts off")
+	}
+	if rows := turnRows(t, app, session, mark); rows[len(rows)-1].Text != "hello" {
+		t.Fatalf("after the setting change agy's chat ends with %+v, want its answer", rows[len(rows)-1])
+	}
+}
+
+func TestAnOpenCodeChatGetsTheMapFromItsServerAlone(t *testing.T) {
+	w := newWorld(t, fakeagent.OpenCode)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.OpenCode, "hello")
+	opened := w.AwaitACPRead(acpNew)
+	launched := opened.Instructions + w.AwaitACPRead(acpPrompt).Text
+	idleRows(t, app, session, 0)
+
+	server := attnServerOf(t, opened)
+	theMap := servedInstructions(t, w, server, "")
+	if !strings.Contains(theMap, "seed_show") || servedInstructions(t, w, server, server.URL) != theMap {
+		t.Fatalf("OpenCode's server does not serve the whole map:\n%s", theMap)
+	}
+	if strings.Contains(launched, theMap) {
+		t.Fatalf("OpenCode's launch carries a second copy of the map:\n%s", launched)
 	}
 }

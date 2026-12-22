@@ -82,6 +82,13 @@ behind `opencode_terminal_enabled`. Rules for adding claims:
   `{env:NAME}` in the config, `OPENCODE_CONFIG_CONTENT` included, reads the
   server's environment, so a plugin server's secrets stay references.
   `[2.5.1]`
+- A remote server's `instructions` reach the lead and each subagent that may
+  use its tools, indented in the system prompt, and stay after a compaction.
+  `general` gets them; `explore` gets neither them nor the tools. A
+  conversation's `synthetic` message does not reach its subagents, so attn's
+  intent map stays in the server's instructions. On a running server a setting
+  change reached neither the open conversation nor its new subagents.
+  `[2.5.1]`
 - The `shell` tool's commands get `OPENCODE_SESSION_ID`; a local MCP server
   does not. `[2.5.1]`
 - A conversation's `permissions` (on `POST /api/session` and `PATCH
@@ -145,6 +152,13 @@ refusals only, on a free model (no test account sign-in).
   a session call, so attn puts them in front of the first prompt each of its
   sessions takes: a new chat's, and the first after a start-over. A resumed
   session took them already. Whether OpenCode follows them was not measured.
+- **The intent map and subagents:** a subagent does not get its parent's
+  first prompt, and does get the server's instructions, in the system prompt:
+  `general` and `accept-edits-helper` both had the whole map, and with the map
+  in the first prompt alone `general` had none of it. So the map stays with
+  the server. When a resumed session finds other instructions, OpenCode adds
+  the new ones to the conversation as a `<system-update>` and leaves the old
+  ones there. A new subagent gets only the current ones. `[2.4.5]`
 - **A refusal ends the turn:** by design, `reject_once` is the user stopping
   the turn (`packages/core/src/session/runner/step.ts`). OpenCode fails the
   call, "The user declined this tool call", and answers the prompt

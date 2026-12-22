@@ -26,10 +26,10 @@ func TestAnAgyChatStoppedWhileItsCommandRunsTakesTheNextWordsAndAsksAboutNoAppro
 	w := newWorld(t, fakeagent.Agy)
 	app := w.App()
 	session := acpChat(t, w, app, fakeagent.Agy, "Reply with exactly one word: hello")
-	opened := w.AwaitACPRead(acpNew)
+	opened := w.AwaitACPRead(acpResume)
 	attnServerOf(t, opened)
 	if !strings.Contains(opened.Instructions, "attn_record") {
-		t.Fatalf("session/new gave agy the instructions %q under _meta, want attn's launch instructions", opened.Instructions)
+		t.Fatalf("session/resume gave agy the instructions %q under _meta, want attn's launch instructions", opened.Instructions)
 	}
 	if got, want := strings.Join(rowTexts(idleRows(t, app, session, 0)), " | "), "user: Reply with exactly one word: hello | assistant: hello"; got != want {
 		t.Fatalf("the chat's rows are %q, want %q", got, want)

@@ -227,8 +227,24 @@ func TestACPInSessionInstructionsDriftAndClearReconcile(t *testing.T) {
 			if err := handler1.take(s2, s2.lines[0]); err != nil {
 				t.Fatal(err)
 			}
+			if len(tc.instructionsMeta) > 0 {
+				if s2.Applied.Instructed {
+					t.Fatalf("after a session/new that carried nothing Applied = %+v, want Instructed=false", s2.Applied)
+				}
+				s2 = newStep(&chat.Step{
+					Head:    chatlog.Head{AgentSession: "sess-1", Desired: head.Desired, Applied: head.Applied},
+					Desired: head.Desired,
+					Applied: head.Applied,
+					Agent:   agent,
+					Waiting: []chatlog.Wait{{RPC: 3, Method: tc.wantMethod, Input: openMeta}},
+					Got:     []chat.Received{replyLine(3, acpconn.LoadSessionResult{})},
+				}, nil)
+				if err := handler1.take(s2, s2.lines[0]); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if !s2.Applied.Instructed || !s2.Applied.InstructionsInSession || s2.Applied.InstructionsVersion != 1 || s2.Applied.Agent != "a1" {
-				t.Fatalf("after session/new Applied = %+v, want Instructed=true InstructionsInSession=true Version=1 Agent=a1", s2.Applied)
+				t.Fatalf("after opening the session Applied = %+v, want Instructed=true InstructionsInSession=true Version=1 Agent=a1", s2.Applied)
 			}
 
 			sessions.set(2, "Updated v2 instructions.")

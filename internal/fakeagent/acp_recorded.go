@@ -54,6 +54,7 @@ func runRecordedACP(journal string) int {
 		}
 	}
 	switcher := sweepOf(strings.TrimSuffix(journal, ".journal")).switcher(script)
+	resumed := resumeAnswer(script)
 	return playACP(os.Stdin, os.Stdout, io.Discard, script, heard, func(l acpLine, matchesNext bool) ([]any, bool) {
 		if l.Method == "session/prompt" {
 			var p struct {
@@ -70,6 +71,10 @@ func runRecordedACP(journal string) int {
 					map[string]any{"jsonrpc": "2.0", "id": l.ID, "result": map[string]any{"stopReason": "end_turn", "usage": map[string]any{"inputTokens": 3127, "outputTokens": 479, "cachedReadTokens": 11711, "cachedWriteTokens": 0, "thoughtTokens": 51, "totalTokens": 15317}}},
 				}, true
 			}
+		}
+		if !matchesNext && l.Method == "session/resume" {
+			heard(l)
+			return []any{map[string]any{"jsonrpc": "2.0", "id": l.ID, "result": resumed}}, true
 		}
 		if !matchesNext && switcher != nil {
 			if answer, ok := switcher(l); ok {
@@ -174,6 +179,23 @@ func (s sweep) switcher(script []acpExchange) func(acpLine) (any, bool) {
 		}
 		return map[string]any{"jsonrpc": "2.0", "id": l.ID, "result": map[string]any{"configOptions": s.on(recorded, map[any]string{"model": p.Value})}}, true
 	}
+}
+
+// resumeAnswer is what the agent answers a session/resume the recording does not have: the result of its recorded
+// session/new. agy 1.5.25 and 1.5.27 answered both with the same result, on seed s-sejrwe.
+func resumeAnswer(script []acpExchange) json.RawMessage {
+	for _, ex := range script {
+		if ex.expect.Method != "session/new" {
+			continue
+		}
+		for _, line := range ex.reply {
+			var answer acpLine
+			if json.Unmarshal(line, &answer) == nil && len(answer.Result) > 0 {
+				return answer.Result
+			}
+		}
+	}
+	return nil
 }
 
 // newSessionOptions are the config options a recorded session/new answered with.
