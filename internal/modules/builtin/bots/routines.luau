@@ -56,7 +56,7 @@ local function routines_of(bot: any): { any }
 	return mine
 end
 
-local function run(command: string, args: { [string]: any }): boolean
+local function run(command: string, args: { [string]: any }, doing: string): boolean
 	if busy then
 		return false
 	end
@@ -64,7 +64,7 @@ local function run(command: string, args: { [string]: any }): boolean
 	local answer = attn.run(command, args)
 	busy = false
 	if answer.outcome ~= "ok" then
-		refused = answer.reason or ("attn could not run " .. command .. ".")
+		refused = answer.reason or ("attn could not " .. doing .. " this routine.")
 	end
 	return answer.outcome == "ok"
 end
@@ -163,7 +163,7 @@ local function switch(key: string, routine: any)
 		on = routine.enabled,
 		disabled = busy,
 		onToggle = function(e)
-			run("routine.set", { routine = routine.id, enabled = e.on })
+			run("routine.set", { routine = routine.id, enabled = e.on }, "change")
 		end,
 	})
 end
@@ -483,7 +483,7 @@ local function draw_routine(bot: any, routine: any): { any }
 				label = "Run now",
 				disabled = busy,
 				onPress = function()
-					run("routine.run", { routine = routine.id })
+					run("routine.run", { routine = routine.id }, "run")
 				end,
 			}),
 			ui.button({
@@ -500,7 +500,7 @@ local function draw_routine(bot: any, routine: any): { any }
 				look = "danger",
 				disabled = busy,
 				onPress = function()
-					if run("routine.remove", { routine = routine.id, revision = routine.revision }) then
+					if run("routine.remove", { routine = routine.id, revision = routine.revision }, "remove") then
 						show(nil)
 					end
 				end,
