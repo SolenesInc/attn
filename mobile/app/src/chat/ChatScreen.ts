@@ -20,7 +20,7 @@ import { navigationOf } from '../routes'
 import { Title, chatDark, chatLight, type ChatPalette, type H } from '../ui'
 import { days } from './Clocks'
 import { Icon, Spinner, StateMark, chatWhere, type ChatIcon } from './Marks'
-import { ItemView, Retry, fullKey, type Revoke, type Shown } from './Rows'
+import { ItemView, Retry, fullKey, leastHeight, type Revoke, type Shown } from './Rows'
 
 const ChatAsk = Schema.Union([
   Schema.Struct({ ask: Schema.Literals(['readOlder', 'reopen']) }),
@@ -128,18 +128,25 @@ const ChatLocal = Schema.Struct({
 })
 type ChatLocal = typeof ChatLocal.Type
 
-const itemsShown = new WeakMap<
-  ChatView,
-  { readonly opened: ReadonlySet<string>; readonly items: ReadonlyArray<ChatItem> }
->()
-
-const itemsOf = (view: ChatView, opened: ReadonlySet<string>): ReadonlyArray<ChatItem> => {
-  const known = itemsShown.get(view)
-  if (known?.opened === opened) return known.items
-  const items = chatItems(view, opened)
-  itemsShown.set(view, { opened, items })
-  return items
+type Laid = {
+  readonly opened: ReadonlySet<string>
+  readonly items: ReadonlyArray<ChatItem>
+  readonly keys: ReadonlyArray<string>
+  readonly sizes: ReadonlyArray<number>
 }
+
+const laidViews = new WeakMap<ChatView, Laid>()
+
+const laidOut = (view: ChatView, opened: ReadonlySet<string>): Laid => {
+  const known = laidViews.get(view)
+  if (known?.opened === opened) return known
+  const items = chatItems(view, opened)
+  const laid = { opened, items, keys: items.map(({ key }) => key), sizes: items.map(leastHeight) }
+  laidViews.set(view, laid)
+  return laid
+}
+
+const itemsOf = (view: ChatView, opened: ReadonlySet<string>) => laidOut(view, opened).items
 
 const unread = (view: ChatView, opened: ReadonlySet<string>): ReadonlyArray<string> =>
   itemsOf(view, opened).flatMap((item) =>
@@ -162,6 +169,10 @@ const toEnd = ({ scrollTo }: ChatLocal): ScrollTo => ({
   target: ScrollTarget.End(),
   id: Number(scrollTo.id) + 1,
 })
+
+const noItem = ScrollTarget.Key({ key: 'no item' })
+
+const staying = ({ scrollTo }: ChatLocal): ScrollTo => ({ target: noItem, id: Number(scrollTo.id) + 1 })
 
 const readsOlderWithin = 10
 
@@ -610,10 +621,11 @@ const Toast = (h: H, palette: ChatPalette, text: string) =>
 const rowSize = 60
 
 const Feed = (h: H, shown: Shown, local: ChatLocal, view: ChatView, pills: boolean) => {
-  const items = itemsOf(view, local.opened)
+  const { items, keys, sizes } = laidOut(view, local.opened)
   return VirtualList(h, {
     props: {
-      keys: items.map(({ key }) => key),
+      keys,
+      sizes,
       itemSize: rowSize,
       followEnd: local.following ? { threshold: 28 } : false,
       scrollTo: local.scrollTo,
@@ -701,10 +713,12 @@ export const ChatScreen = Native.component({
         const forgotten = [...(before?.unfolded.keys() ?? [])].filter((id) => !view.unfolded.has(id))
         const opened = without(model.opened, forgotten)
         const grew = view.rows.at(-1) !== before?.rows.at(-1)
+        const follows = !model.following && model.atEnd && grew
         return $.evolve({
           view,
           opened,
-          following: (following) => following || (model.atEnd && grew),
+          following: model.following || follows,
+          scrollTo: follows ? toEnd(model) : model.scrollTo,
         }).run(...readFolds(view, opened))
       }
       case 'ReachedDay':
@@ -723,7 +737,7 @@ export const ChatScreen = Native.component({
         return $.evolve({
           atEnd,
           reachedEnd,
-          following: atEnd || lostEnd,
+          following: lostEnd || (atEnd && (model.following || scrolling)),
           scrollTo: lostEnd ? toEnd(model) : model.scrollTo,
         }).run(...(reads ? [tell({ ask: 'readOlder' })] : []))
       }
@@ -739,7 +753,9 @@ export const ChatScreen = Native.component({
         const { key } = message
         if (!model.opened.has(key)) {
           const opened = new Set(model.opened).add(key)
-          return $.evolve({ opened, following: false }).run(...readFolds(model.view, opened))
+          return $.evolve({ opened, following: false, scrollTo: staying(model) }).run(
+            ...readFolds(model.view, opened),
+          )
         }
         const rowIds = model.view === null ? [] : foldedBy(model.view, model.opened, key)
         const message_ = [...model.long].find((rowId) => fullKey(rowId) === key)
@@ -748,7 +764,7 @@ export const ChatScreen = Native.component({
           following: false,
           scrollTo:
             message_ === undefined
-              ? model.scrollTo
+              ? staying(model)
               : {
                   target: ScrollTarget.Key({ key: message_ }),
                   align: 'nearest',

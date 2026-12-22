@@ -1,10 +1,13 @@
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
+import { vi } from 'vitest'
 import type { ChatView } from 'attn-phone-core/chat/chat'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import { now, nth, minutesAgo, personal, phone, role, session, testId, type World } from './world'
+
+vi.mock(import('./chat/shows.generated'), () => ({ showsChats: true }))
 
 const ordinary: QueueSession = {
   ...session('s-1', 'Fix the gap', 'waiting', minutesAgo(4)),
