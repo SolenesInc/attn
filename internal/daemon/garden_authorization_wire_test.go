@@ -129,7 +129,6 @@ If this applies to work you delegated, update those seeds with ` + "`attn_do({sc
 }
 
 func TestTheUserChangesATendedSeedsAuthorizationFromTheApp(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "auto_approve_enabled", "false")
@@ -137,10 +136,7 @@ func TestTheUserChangesATendedSeedsAuthorizationFromTheApp(t *testing.T) {
 		seed := plantDelegationSeed(t, cli, dispatcher, "Search endpoint")
 		request := delegateAtSeed(dispatcher, w.Path("dispatcher"), seed)
 		request.Agent = protocol.Ptr("claude")
-		delegated, err := cli.Delegate(request)
-		if err != nil {
-			t.Fatal(err)
-		}
+		delegated := w.delegateWithoutFirstTurn(cli, request)
 		tender := w.bootBubbleClaude(t, string(delegated.SessionID))
 		tender.reply("Started on the endpoint. <!-- attn:state=waiting_input -->")
 		terminal := protocol.TerminalID(w.Terminal(tender.id))

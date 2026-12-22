@@ -11,7 +11,6 @@ import (
 )
 
 func TestAgentReloadAuthorizesEveryTargetInTheDelegationChain(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		parent := w.Spawn(app, fakeagent.Claude, w.Path("parent"))
@@ -25,11 +24,7 @@ func TestAgentReloadAuthorizesEveryTargetInTheDelegationChain(t *testing.T) {
 			seed := plantDelegationSeed(t, cli, caller, title)
 			msg := delegateAtSeed(caller, w.Path("parent"), seed)
 			msg.Agent = protocol.Ptr("claude")
-			result, err := cli.Delegate(msg)
-			if err != nil {
-				t.Fatal(err)
-			}
-			return string(result.SessionID)
+			return string(w.delegateWithoutFirstTurn(cli, msg).SessionID)
 		}
 		child := delegate(parent, "Build the field")
 		grandchild := delegate(child, "Review the field")

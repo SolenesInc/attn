@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -677,6 +678,37 @@ func (w *world) awaitTimer(name stepclock.Name) {
 	if seen, ok := w.clock.AwaitTimer(ctx, name); !ok {
 		w.T.Fatalf("awaitTimer(%s): no such timer armed within %s; timers pending: %v", name, fakeagent.HangGuard, seen)
 	}
+}
+
+// passFirstTurnLimit ends the wait of a delegation whose agent reports no first turn. In a bubble the limit passes by
+// itself once the test waits for the delegation.
+func (w *world) passFirstTurnLimit() {
+	w.T.Helper()
+	if w.bubbled {
+		return
+	}
+	w.awaitArmed(daemon.DelegationFirstTurnTimer)
+	w.clock.Fire(daemon.DelegationFirstTurnTimer)
+}
+
+// delegateWithoutFirstTurn delegates to an agent that reports no first turn, and returns once the wait for one is over.
+func (w *world) delegateWithoutFirstTurn(cli *client.Client, request protocol.DelegateMessage) *protocol.DelegateResult {
+	w.T.Helper()
+	type answer struct {
+		result *protocol.DelegateResult
+		err    error
+	}
+	answers := make(chan answer, 1)
+	go func() {
+		result, err := cli.Delegate(request)
+		answers <- answer{result, err}
+	}()
+	w.passFirstTurnLimit()
+	delegated := <-answers
+	if delegated.err != nil {
+		w.T.Fatal(delegated.err)
+	}
+	return delegated.result
 }
 
 // awaitArmed waits until a timer named name is armed now, however long ago it was armed. It neither waits for nor moves

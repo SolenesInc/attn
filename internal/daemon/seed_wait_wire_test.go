@@ -78,6 +78,7 @@ func pluginTenderDelegatedBy(t *testing.T, w *world, capabilities map[string]boo
 	delegations := make(chan *protocol.DelegateResult, 1)
 	go func() { delegations <- delegate() }()
 	run := driver.launched()
+	w.passFirstTurnLimit()
 	delegated := <-delegations
 	driver.mustReport("session.report_metadata", map[string]any{
 		"session_id": run.SessionID, "run_id": run.RunID, "seq": 1,
@@ -338,7 +339,6 @@ func TestAnOpenTenderEndsItsWaitByReadingAWakeButNotAGrandchildsNews(t *testing.
 }
 
 func TestShowingTheSeedThatWokeATenderEndsItsWait(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
@@ -417,7 +417,6 @@ func TestAWaitOnASeedNobodyTendsIsRefused(t *testing.T) {
 }
 
 func TestUnderTenderResumeOffADeadlineLeavesTheClosedTenderClosedAndItsWakeUnread(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
@@ -563,7 +562,6 @@ func TestWakeNowWakesAClosedTenderEarlyOnceAndCancelEndsAWaitWithoutWaking(t *te
 }
 
 func TestADeadlineTickDoesNotClobberAPendingWakeNowNotice(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
@@ -618,7 +616,6 @@ func TestReplacingAWaitWhoseWakeNoticeIsUnreadLetsTheReplacementDeadlineFire(t *
 }
 
 func TestAnUnawaitedConditionNoticeFromAnEarlierWaitDoesNotEndAReplacementWait(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "tender", "other")

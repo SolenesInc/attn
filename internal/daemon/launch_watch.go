@@ -10,10 +10,13 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
 )
 
 const delegationFirstTurnTimeout = 90 * time.Second
+
+const DelegationFirstTurnTimer stepclock.Name = "delegation-first-turn"
 
 const seedNoteScreenMaxBytes = garden.MaxNoteBytes / 2
 
@@ -104,9 +107,9 @@ func (d *Daemon) awaitDelegatedLaunch(sessionID protocol.SessionID, watch *launc
 	if launched := d.store.SessionLaunchedAt(sessionID); !launched.IsZero() {
 		wait = min(wait, max(0, wait-time.Since(launched)))
 	}
-	timer := time.NewTimer(wait)
+	timer := d.clock.NewTimer(DelegationFirstTurnTimer, wait)
 	defer timer.Stop()
-	if outcome, settled := d.awaitLaunch(sessionID, watch, timer.C); settled {
+	if outcome, settled := d.awaitLaunch(sessionID, watch, timer.C()); settled {
 		return outcome
 	}
 	d.logf("delegation first turn unconfirmed: session=%s no harness report within %s", sessionID, delegationFirstTurnTimeout)
