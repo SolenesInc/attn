@@ -504,6 +504,7 @@ const Banner = (h: H, palette: ChatPalette, home: Home, session: QueueSession, v
   const { pairing, status, reason } = home
   const box = (text: string, color: string, border: string, reopens: boolean) =>
     h.view
+      .key('banner')
       .prop('testID', 'chat-offline')
       .prop('accessibilityRole', 'alert')
       .style({
@@ -552,6 +553,7 @@ const Composer = (
   const composer = owner.composers[composerKey(open)] ?? emptyComposer
   const disabled = !sends || composer.sending || composer.text.trim() === ''
   return h.view
+    .key('composer')
     .style({
       paddingHorizontal: 12,
       paddingTop: 6,
@@ -1160,19 +1162,23 @@ export const ChatScreen = Native.component({
               .style({ flex: 1 })
               .on('layout', ({ layout }) => AppMessage.MeasuredChatRoom({ height: layout.height }))
               .children(
-                h.view.style({ flex: 1 }).children(
-                  Body(h, shown, local, session, queued.length > 0 || continues),
-                  view?.state ? Older(h, palette, view) : null,
-                  Floats(h, palette, liftOf(owner.dark), {
-                    queued: queued.length,
-                    continues,
-                    atEnd: local.atEnd || !view?.state,
-                  }),
-                ),
+                h.view
+                  .key('feed')
+                  .style({ flex: 1 })
+                  .children(
+                    Body(h, shown, local, session, queued.length > 0 || continues),
+                    view?.state ? Older(h, palette, view) : null,
+                    Floats(h, palette, liftOf(owner.dark), {
+                      queued: queued.length,
+                      continues,
+                      atEnd: local.atEnd || !view?.state,
+                    }),
+                  ),
                 PermissionPanel(h, palette, local.permission, calls, sends),
                 Banner(h, palette, home, session, view),
                 note
                   ? h.text
+                      .key('note')
                       .prop('accessibilityRole', 'alert')
                       .style({
                         fontSize: 13,

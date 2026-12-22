@@ -269,16 +269,21 @@ export const wayTo = (
   return { opened, at: shown.older.more && (first === undefined || first > entry) ? 'earlier' : 'nowhere' }
 }
 
-const lastStep = (rows: ReadonlyArray<ChatRow>): ChatRow['_tag'] | undefined =>
-  rows.findLast((row) => row._tag !== 'card' && row._tag !== 'notice')?._tag
+const lastStep = (rows: ReadonlyArray<ChatRow>): ChatRow | undefined =>
+  rows.findLast((row) => row._tag !== 'card' && row._tag !== 'notice')
+
+export const wasStopped = (rows: ReadonlyArray<ChatRow>): boolean => {
+  const last = lastStep(rows)
+  return last?._tag === 'end' && last.outcome === 'interrupted'
+}
 
 export const canContinue = ({ rows, state }: Pick<ChatView, 'rows' | 'state'>): boolean =>
-  state?.status === 'idle' && lastStep(rows) === 'end'
+  state?.status === 'idle' && lastStep(rows)?._tag === 'end'
 
 export const betweenTurns = (shown: Pick<ChatView, 'rows' | 'state' | 'waiting'>): boolean => {
   const { rows, state } = shown
   if (worksUnseen(shown)) return true
   if (state?.status !== 'compacting') return state?.status === 'idle'
-  const last = lastStep(rows)
+  const last = lastStep(rows)?._tag
   return last === undefined || last === 'turn' || last === 'end'
 }

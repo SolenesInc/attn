@@ -1,4 +1,5 @@
 import type { ChatView } from './chat'
+import { wasStopped } from './items'
 import type { ChatRow } from './rows'
 import type { ChatCallRow, Choice } from './rows.generated'
 import { callSubject } from './words'
@@ -54,7 +55,8 @@ export const outcomeOf = (
 ): Outcome => {
   const row = rowIn(view, callId)
   const approval = row?._tag === 'call' ? row.approval : undefined
-  if (approval?.state === 'cancelled') return { said: 'Not answered', by: 'nobody' }
+  if (approval ? approval.state === 'cancelled' : wasStopped(view.rows))
+    return { said: 'Not answered', by: 'nobody' }
   if (sent !== undefined && (approval === undefined || approval.choice === sent))
     return { said: saidOf[sent], by: 'phone' }
   return { said: 'Answered on computer', by: 'elsewhere' }

@@ -209,7 +209,7 @@ const Button = (
       borderColor: look.primary ? palette.accent : palette.line,
       backgroundColor: look.primary ? palette.accent : palette.sunken,
       paddingVertical: 4,
-      paddingHorizontal: look.small ? 2 : 10,
+      paddingHorizontal: look.hugs ? 14 : 4,
       opacity: disabled ? 0.5 : 1,
     })
     .children(
@@ -617,7 +617,7 @@ export const PermissionPanel = (
   live: boolean,
 ) => {
   const { face } = permission
-  const slot = h.view.style({ flexShrink: 1, paddingHorizontal: 12, paddingBottom: 2 })
+  const slot = h.view.key('permission').style({ flexShrink: 1, paddingHorizontal: 12, paddingBottom: 2 })
   if (face.shows === 'nothing' || calls.length === 0) return null
   if (face.shows === 'outcome') return slot.children(Outcome(h, palette, face.said, calls))
   const call = calls.find(({ id }) => id === face.call)

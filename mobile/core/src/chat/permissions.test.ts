@@ -74,6 +74,20 @@ describe('what a resolved call says', () => {
   })
 })
 
+describe('what a call folded into its finished run says', () => {
+  const run = { _tag: 'work', id: 'w', from: 5, to: 5, calls: { execute: 1 }, files: 0 } as ChatRow
+  const folded = (last: object) =>
+    outcomeOf({ rows: [run, last as ChatRow], unfolded: new Map() }, 'c', undefined)
+
+  it('that nobody answered it when the run was stopped', () => {
+    expect(folded({ _tag: 'end', id: 'e', entry: 6, outcome: 'interrupted' }).by).toBe('nobody')
+  })
+
+  it('that another device answered it when the run went on to finish', () => {
+    expect(folded({ _tag: 'turn', id: 'e', entry: 6 }).by).toBe('elsewhere')
+  })
+})
+
 describe('the way to a waiting call', () => {
   const waiting = call({})
   const agent = (id: string, from: number, to: number): ChatRow =>
