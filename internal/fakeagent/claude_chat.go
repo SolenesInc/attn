@@ -16,7 +16,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// claudeChat serves claude started as attn starts a chat's, whose initialize, first, sends attn's MCP server: it answers each control request,
+// claudeChat serves claude started as attn starts a chat's, which keeps its session on disk, unlike a one-shot's: it answers each control request,
 // answers each turn through the test as a headless task whose prompt is the turn's messages' text, and writes each
 // turn as Claude Code 2.1.353 writes one (attn-chat/text): running and its init as it starts, then the assistant
 // message, the result and idle, all under one session id, the one --resume names when it resumes. An interrupt ends the open turn as the CLI ends an
@@ -75,7 +75,10 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 			switch message.Request.Subtype {
 			case "initialize":
 				c.instructions, c.snapshot, c.mcpServers = message.Request.Instructions, message.Request.Snapshot, message.Request.McpServers
-				answer = map[string]any{"models": ClaudeModels, "claude_code_version": ClaudeVersion, "account": claudeAccount(cfg), "mcp_servers_applied": true}
+				answer = map[string]any{"models": ClaudeModels, "claude_code_version": ClaudeVersion, "account": claudeAccount(cfg)}
+				if len(c.mcpServers) > 0 {
+					answer["mcp_servers_applied"] = true
+				}
 			case "set_model":
 				c.mu.Lock()
 				c.model = message.Request.Model

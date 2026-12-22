@@ -50,7 +50,6 @@ func claudeQuery(cfg config) int {
 			Request   struct {
 				Subtype      string          `json:"subtype"`
 				SystemPrompt json.RawMessage `json:"systemPrompt"`
-				McpServers   json.RawMessage `json:"mcpServers"`
 			} `json:"request"`
 			Message struct {
 				Content json.RawMessage `json:"content"`
@@ -65,7 +64,7 @@ func claudeQuery(cfg config) int {
 			answer := map[string]any{}
 			switch message.Request.Subtype {
 			case "initialize":
-				if len(message.Request.McpServers) > 0 && string(message.Request.McpServers) != "{}" {
+				if !args.has("--no-session-persistence") {
 					return claudeChat(cfg, args, input, line)
 				}
 				system = claudeText(message.Request.SystemPrompt)
