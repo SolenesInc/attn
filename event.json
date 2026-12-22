@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: attnx program test hardcoded the user name",
+  "at": "2026-12-22T22:37:41.839Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51182873826",
+  "repairs": "a9b35cfa4"
+}
