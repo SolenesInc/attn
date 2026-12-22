@@ -87,6 +87,36 @@ func TestAScheduleWithoutRunsPreviewsTheTimesTheSchedulerWouldUse(t *testing.T) 
 	})
 }
 
+func TestSavingAnAutomationWithTheSameScheduleKeepsARunThatIsDueAndRunsItOnce(t *testing.T) {
+	startsIn2000(t)
+	advancesInStepsOf(t, time.Minute)
+	t.Setenv("ATTN_AUTOMATION_SCHEDULE_INTERVAL", "5m")
+	inBubble(t, func(t *testing.T, w *world) {
+		cli, id := w.Client(), 0
+		save := func(prompt string) {
+			automationUnreachableFolder(t, w, "gone", func() {
+				spec := strings.NewReplacer("* * * * *", "3 * * * *", "Tick.", prompt).Replace(automationScheduleSpec(w, "hourly", "gone", "fresh", "latest"))
+				if id != 0 {
+					spec = automationEditSpec(id, spec)
+				}
+				id = applyAutomation(t, cli, spec).ID
+			})
+		}
+		save("First.")
+		w.advance(4 * time.Minute)
+		if early := automationRuns(t, cli, id); len(early) != 0 {
+			t.Fatalf("before the tick it ran %v, want its run due and not yet started", automationOccurrenceKeys(early))
+		}
+		save("Second.")
+		w.advance(2 * time.Minute)
+		save("Third.")
+		w.advance(10 * time.Minute)
+		if got, want := automationOccurrenceKeys(automationRuns(t, cli, id)), []string{"scheduled:2000-01-01T00:03:00Z"}; !slices.Equal(got, want) {
+			t.Errorf("saved while its run was due and again after it, it ran %v, want %v", got, want)
+		}
+	})
+}
+
 func automationHasDuplicate(values []string) bool {
 	seen := map[string]bool{}
 	for _, value := range values {
@@ -124,7 +154,6 @@ launch: {driver: claude}
 location: {type: directory, path: %q}
 `, tc.cron, tc.catchUp, w.Path("gone")))
 				})
-				w.advance(time.Minute)
 				setAutomationEnabled(t, w.Client(), 1, false)
 				w.stop()
 				w.advance(tc.downtime)

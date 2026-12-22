@@ -278,8 +278,7 @@ func (s *Store) UpsertAutomationDefinitionWithLaunch(id int, name, specJSON, pro
 		previous = automation.DefinitionSpec{}
 	}
 	schedule, before := spec.Trigger.Schedule, previous.Trigger.Schedule
-	newOneTime := schedule.OneTime() && (before == nil || *before != *schedule)
-	if newOneTime || restored && schedule != nil {
+	if schedule != nil && (restored || before == nil || *before != *schedule) {
 		if err := setAutomationScheduleCursor(tx, id, now); err != nil {
 			return nil, err
 		}
