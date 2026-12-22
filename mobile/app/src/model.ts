@@ -122,6 +122,7 @@ export const ChatDraft = Schema.Struct({
   text: Schema.String,
   note: Schema.String,
   returned: Schema.Finite,
+  picturesLeft: Schema.Finite,
   sending: Schema.NullOr(
     Schema.Struct({
       requestId: Schema.String,
@@ -291,7 +292,13 @@ const ownerCases = {
   RefusedStop: { ...Sessioned, requestId: Schema.String },
   ReturnedWords: {
     ...Sessioned,
-    returned: Schema.Array(Schema.Struct({ requestId: Schema.String, texts: Schema.Array(Schema.String) })),
+    returned: Schema.Array(
+      Schema.Struct({
+        requestId: Schema.String,
+        texts: Schema.Array(Schema.String),
+        pictures: Schema.Finite,
+      }),
+    ),
   },
   UpdatedSeedNote: { ...Seeded, value: Schema.String },
   PressedAddNote: Seeded,

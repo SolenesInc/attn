@@ -292,24 +292,26 @@ export const composerAction = (
   return status === 'working' || compaction === 'full' ? 'Steer' : 'Queue'
 }
 
-export type ReturnedWords = { readonly requestId: string; readonly texts: ReadonlyArray<string> }
+export type ReturnedWords = {
+  readonly requestId: string
+  readonly texts: ReadonlyArray<string>
+  readonly pictures: number
+}
 
 export const returnedBy = (
   rows: ReadonlyArray<ChatRow>,
   stops: ReadonlyArray<string>,
 ): ReadonlyArray<ReturnedWords> =>
-  rows.flatMap((row) =>
-    row._tag === 'notice' &&
-    row.event === 'interrupted' &&
-    row.requestId !== undefined &&
-    stops.includes(row.requestId)
-      ? [
-          {
-            requestId: row.requestId,
-            texts: (row.withdrawn ?? []).flatMap(({ author, text }) =>
-              author.id === row.author?.id && text.trim() !== '' ? [text] : [],
-            ),
-          },
-        ]
-      : [],
-  )
+  rows.flatMap((row) => {
+    if (row._tag !== 'notice' || row.event !== 'interrupted') return []
+    const { requestId, author: stopper, withdrawn = [] } = row
+    if (requestId === undefined || !stops.includes(requestId)) return []
+    const own = withdrawn.filter(({ author }) => author.id === stopper?.id)
+    return [
+      {
+        requestId,
+        texts: own.map(({ text }) => text).filter((text) => text.trim() !== ''),
+        pictures: own.flatMap(({ pictures = [] }) => pictures).length,
+      },
+    ]
+  })

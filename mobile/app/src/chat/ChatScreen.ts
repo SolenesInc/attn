@@ -34,7 +34,7 @@ import { launchText } from '../QueueScreen'
 import { navigationOf } from '../routes'
 import { Title, chatDark, chatLight, type ChatPalette, type H } from '../ui'
 import { days } from './Clocks'
-import { Composer, StopDialog, draftNote, showStart } from './Composer'
+import { Composer, StopDialog, draftNote, showStart, showsReturned } from './Composer'
 import { Icon, Spinner, StateMark, chatWhere, type ChatIcon } from './Marks'
 import {
   Permission,
@@ -1204,7 +1204,7 @@ export const ChatScreen = Native.component({
                   stops: local.stop === null && view?.state?.stopTarget !== undefined,
                   takesAfterTurn: home.api >= homeAfterTurnApi,
                   hidden: isWriting(local.permission),
-                  fieldHeight: fieldHeight(local.permission, { continues, returned: draft.returned > 0 }),
+                  fieldHeight: fieldHeight(local.permission, { continues, returned: showsReturned(draft) }),
                 }),
               ),
             local.toast === null ? null : Toast(h, palette, local.toast),

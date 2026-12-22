@@ -677,7 +677,14 @@ const withComposer = (
   return withKey(composers, key, next.text === '' && !next.sending && next.note === '' ? null : next)
 }
 
-export const emptyChatDraft: ChatDraft = { text: '', note: '', returned: 0, sending: null, stops: [] }
+export const emptyChatDraft: ChatDraft = {
+  picturesLeft: 0,
+  text: '',
+  note: '',
+  returned: 0,
+  sending: null,
+  stops: [],
+}
 
 const withChatDraft = (
   drafts: OwnerModel['chatDrafts'],
@@ -686,8 +693,8 @@ const withChatDraft = (
 ): OwnerModel['chatDrafts'] => {
   const key = composerKey(open)
   const next = change(drafts[key] ?? emptyChatDraft)
-  const { text, note, sending, stops } = next
-  const blank = text === '' && note === '' && sending === null && stops.length === 0
+  const { text, note, picturesLeft, sending, stops } = next
+  const blank = text === '' && note === '' && picturesLeft === 0 && sending === null && stops.length === 0
   return withKey(drafts, key, blank ? null : next)
 }
 
@@ -1610,7 +1617,7 @@ export const Owner = Native.component({
       $.evolve({
         chatDrafts: (drafts) =>
           withChatDraft(drafts, { pairingId, sessionId }, (draft) =>
-            draft.text === value ? draft : { ...draft, text: value, returned: 0 },
+            draft.text === value ? draft : { ...draft, text: value, returned: 0, picturesLeft: 0 },
           ),
       }),
     SubmittedChatDraft: ($, { pairingId, sessionId, requestId, afterTurn }) => {
@@ -1625,6 +1632,7 @@ export const Owner = Native.component({
             text: '',
             note: '',
             returned: 0,
+            picturesLeft: 0,
             sending: { requestId, text, afterTurn, unconfirmed: false },
           })),
       }).run(SendWords.make({ ...open, requestId, text, afterTurn }))
@@ -1682,6 +1690,7 @@ export const Owner = Native.component({
               ...draft,
               text: texts.length === 0 ? draft.text : ahead(texts, draft.text),
               returned: draft.returned + texts.length,
+              picturesLeft: mine.reduce((left, { pictures }) => left + pictures, draft.picturesLeft),
               stops: draft.stops.filter((stop) => !mine.some(({ requestId }) => requestId === stop)),
             }
           }),
