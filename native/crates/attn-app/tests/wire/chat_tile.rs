@@ -508,6 +508,69 @@ fn a_chat_tile_brought_back_from_its_own_window_keeps_watching_its_chat() {
 }
 
 #[test]
+fn home_lets_go_of_the_chat_it_covers_and_coming_back_shows_its_words_and_draft_at_once() {
+    let mut world = opened(Daemon::scripted());
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.gesture(|app| app.type_text("half a thought"));
+    world.settle();
+    let watched = world.daemon.sent_of("chat_watch").len();
+
+    world.gesture(|app| app.click(Target::key("sidebar.home")));
+    world.settle();
+    assert_eq!(
+        world.daemon.sent_of("courier_close"),
+        [json!({"cmd": "courier_close", "courier": COURIER})]
+    );
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+
+    world.open_desktop();
+    assert_eq!(world.daemon.sent_of("chat_watch").len(), watched + 1);
+    assert_eq!(shown(&world), ["u1", "w1", "a1"]);
+    assert_eq!(composed(&world), "half a thought");
+
+    let late = json!([{"_tag": "assistant", "id": "a2", "entry": 5, "text": "Said while Home covered it"}]);
+    emit(&mut world, 1, true, timeline(late, idle()));
+    assert!(says(&world, "Said while Home covered it"));
+}
+
+#[test]
+fn a_chat_in_its_own_window_stays_live_while_home_covers_the_desktop_it_left() {
+    let mut world = opened(Daemon::scripted());
+    let mut popped = pane("c");
+    popped["window"] = json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0});
+    arrange(&mut world, split(vec![pane("a"), popped]), 2);
+    let window = world.tile_windows()[0].key.clone();
+    let closed = world.daemon.sent_of("courier_close").len();
+
+    world.gesture(|app| app.click(Target::key("sidebar.home")));
+    world.settle();
+
+    assert_eq!(world.daemon.sent_of("courier_close").len(), closed);
+    let rows = json!([{"_tag": "assistant", "id": "a1", "entry": 4, "text": "Still live"}]);
+    emit(&mut world, 1, true, timeline(rows, idle()));
+    let screen = world.tile_screen(&window);
+    assert!(screen.to_string().contains("Still live"), "{screen}");
+}
+
+#[test]
+fn a_chat_on_the_home_desktop_in_front_is_followed() {
+    let world = start_with(Daemon::scripted(), chat_session(None), |mut state| {
+        for desktop in state.desktops.iter_mut().flatten() {
+            desktop.kind = "home".into();
+        }
+        state.settings = Some([("surfaces_enabled".to_owned(), "true".to_owned())].into());
+        state
+    });
+
+    assert_eq!(
+        world.daemon.sent_of("chat_watch"),
+        [json!({"cmd": "chat_watch", "session_id": SESSION, "courier": COURIER})]
+    );
+    assert!(world.daemon.sent_of("courier_close").is_empty());
+}
+
+#[test]
 fn keys_walk_the_rows_and_enter_unfolds_a_work_row_into_its_calls_or_says_they_cannot_be_read() {
     let daemon = Daemon::scripted();
     daemon.answer_in_turn(

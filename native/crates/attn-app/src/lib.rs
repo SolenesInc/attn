@@ -679,6 +679,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let answered = requests::drain(state, tx);
     let mut vis = visibility::SurfaceVisibility::of(state, tx);
     let synced_terminals = sync_terminal_visibility(state, &vis, tx);
+    let covered_chats = chat::follow_cover(state, tx);
 
     let asks_open = asks::is_open(state);
     let recounted = held_shell::follow(state, tx)
@@ -778,7 +779,8 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         || noted
         || drafted
         || drains
-        || synced_terminals;
+        || synced_terminals
+        || covered_chats;
     if pre_changed {
         vis = visibility::SurfaceVisibility::of(state, tx);
         sync_terminal_visibility(state, &vis, tx);

@@ -32,7 +32,7 @@ func showApp(app *testworld.Peer, visible bool) {
 	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: visible})
 }
 
-func showHome(app *testworld.Peer) {
+func showChatOnHome(app *testworld.Peer) {
 	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true})
 }
 
@@ -122,14 +122,20 @@ func botRepliesMarkAndRing(t *testing.T, agent botAgent, queue, quiet bool) {
 	}
 
 	last = settleFromApp(app, failed)
-	showHome(app)
-	say("words-4", "anything else?", replies("anything else?", "Nothing else."), marked)
+	showChatOnHome(app)
+	say("words-4", "anything else?", replies("anything else?", "Nothing else."),
+		func(s protocol.Session) bool {
+			return s.State == protocol.SessionStateIdle && !protocol.Deref(s.TurnOwed)
+		})
+
+	app.Send(protocol.CourierCloseMessage{Cmd: protocol.CmdCourierClose, Courier: "screen-1"})
+	say("words-5", "are you sure?", replies("are you sure?", "Quite sure."), marked)
 	phone.expectLoud("waiting", reply)
-	showApp(app, true)
+	watchChat(t, app, session, "screen-1", nil)
 	last = testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.StateSince == last.StateSince && !protocol.Deref(s.TurnOwed) })
 
 	showApp(app, false)
-	say("words-5", "and tomorrow?", replies("and tomorrow?", "Nothing tomorrow."), marked)
+	say("words-6", "and tomorrow?", replies("and tomorrow?", "Nothing tomorrow."), marked)
 	phone.expectLoud("waiting", reply)
 }
 

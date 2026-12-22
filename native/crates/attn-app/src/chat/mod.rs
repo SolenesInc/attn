@@ -57,6 +57,7 @@ pub(crate) struct Tiles {
     history_popover: Option<talk::HistoryPopover>,
     permission_menu: Option<permission::PermissionMenu>,
     rules: rules::Rules,
+    covered: bool,
     revision: u64,
 }
 
@@ -586,7 +587,20 @@ fn typical(row: &Row) -> f32 {
     }
 }
 
+fn covered_by_home(state: &State) -> bool {
+    state.window.tile.is_none() && state.window.view == crate::shell::View::Home
+}
+
+pub(crate) fn follow_cover(state: &mut State, tx: &mut Tx) -> bool {
+    let changed = state.window.desk.chats.covered != covered_by_home(state);
+    if changed {
+        follow(state, tx);
+    }
+    changed
+}
+
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
+    let covered = covered_by_home(state);
     let shown_panes: Vec<(String, String)> =
         crate::desktop::terminal_panes(&state.facts, &state.window)
             .into_iter()
@@ -598,6 +612,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             .collect();
     let shown: HashSet<String> = shown_panes.iter().map(|(_, s)| s.clone()).collect();
     let chats = &mut state.window.desk.chats;
+    chats.covered = covered;
     let gone: Vec<String> = chats
         .tiles
         .keys()
@@ -652,7 +667,14 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             .get(&session)
             .is_some_and(|chat| *chat.live() == Live::Closed);
         let existed = chats.tiles.contains_key(&session);
-        if !existed || closed {
+        if covered && !existed {
+            continue;
+        }
+        if covered {
+            if !closed {
+                state.daemon.close_chat(&session);
+            }
+        } else if !existed || closed {
             state.daemon.open_chat(&session);
             chats.revision += 1;
         }
