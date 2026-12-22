@@ -17,9 +17,12 @@ func sendToChat(t *testing.T, app *testworld.Peer, session, request, text string
 	return mark
 }
 
-// The fake plays agy.journal, attn's own journal of a live agy 1.5.24 chat: a reply, a call agy asks permission for
+const agyToolsPrompt = "Call these MCP tools once each, in this order: attn_record of the server attn with the script return presence(), skill of attn with the command seed_note, ask of attn with the markdown Test note, attn_do of attn with the script return presence(), and ask of the server other. Then reply with one word: done"
+
+// The fake plays agy.journal, attn's own journal of live agy chats. 1.5.24: a reply, a call agy asks permission for
 // with a string id, a background command stopped while agy holds the turn open, and the words sent after the stop.
-func TestAnAgyChatStoppedWhileItsCommandRunsTakesTheNextWords(t *testing.T) {
+// 1.5.25: a turn in which agy asks permission for each MCP call, attn's three approved tools first.
+func TestAnAgyChatStoppedWhileItsCommandRunsTakesTheNextWordsAndAsksAboutNoApprovedAttnTool(t *testing.T) {
 	w := newWorld(t, fakeagent.Agy)
 	app := w.App()
 	session := acpChat(t, w, app, fakeagent.Agy, "Reply with exactly one word: hello")
@@ -64,6 +67,16 @@ func TestAnAgyChatStoppedWhileItsCommandRunsTakesTheNextWords(t *testing.T) {
 	}
 	if got := rows[len(rows)-1].Text; got != "done" || len(calls) != 2 || calls[1].Status != "failed" {
 		t.Fatalf("after the stop the rows are %q with calls %+v, want the stopped command failed once and the next words answered", rowTexts(rows), calls)
+	}
+
+	mark = sendToChat(t, app, session, "words-4", agyToolsPrompt)
+	for _, want := range []string{"Run mcp_attn_attn_do", "Run mcp_other_ask"} {
+		if asked := allowTheWaitingCall(t, app, screen, session); asked.Summary != want {
+			t.Fatalf("agy's call %q waits on a card, want the next card for %q", asked.Summary, want)
+		}
+	}
+	if rows = turnRows(t, app, session, mark); rows[len(rows)-1].Text != "done" {
+		t.Fatalf("after its calls agy's chat ends with %+v, want its answer", rows[len(rows)-1])
 	}
 }
 

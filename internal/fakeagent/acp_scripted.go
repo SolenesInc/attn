@@ -24,7 +24,8 @@ import (
 // CodexACPAgentName is the fake codex-acp: the scripted ACP agent, answering initialize and session/new with the lines the ACP spike recorded from codex-acp 2.13.0, and RecordedPrompt with the failed turn it
 // recorded, signed out. No other Codex turn was recorded, so other prompts get the scripted answers. A model switch gets the
 // efforts codex-acp offered on that model in its sweep (journals/codex-acp.efforts.json); a switch to one of the three
-// listed models the sweep never reached is refused.
+// listed models the sweep never reached is refused. Its sessions run the MCP servers of CODEX_CONFIG beside the session
+// call's, whose approvals it drops, as codex-acp 2.13.0's createSessionConfig and prepareMcpServer do.
 const CodexACPAgentName = "codex-acp"
 
 // OpenCode is the chat harness the fake opencode answers for.
@@ -169,13 +170,49 @@ func waitACPCompactGate() {
 	}
 }
 
-// ACPServer is an MCP server a session call named.
+// ACPServer is an MCP server an agent's session runs: one its session call named, or one its CODEX_CONFIG did, which
+// alone can carry Approved, the tools Codex runs without asking.
 type ACPServer struct {
 	Type          string `json:"type,omitempty"`
 	Name          string `json:"name"`
 	URL           string `json:"url,omitempty"`
 	Authorization string `json:"authorization,omitempty"`
 	Command       string `json:"command,omitempty"`
+
+	Approved []string `json:"approved,omitempty"`
+}
+
+func codexConfigServers() []ACPServer {
+	var config map[string]any
+	if json.Unmarshal([]byte(os.Getenv("CODEX_CONFIG")), &config) != nil {
+		return nil
+	}
+	byName := map[string]*ACPServer{}
+	for _, key := range slices.Sorted(maps.Keys(config)) {
+		path, ok := strings.CutPrefix(key, "mcp_servers.")
+		if !ok {
+			continue
+		}
+		name, setting, _ := strings.Cut(path, ".")
+		if byName[name] == nil {
+			byName[name] = &ACPServer{Type: "http", Name: name}
+		}
+		value, _ := config[key].(string)
+		tool, approval := strings.CutSuffix(strings.TrimPrefix(setting, "tools."), ".approval_mode")
+		switch {
+		case setting == "url":
+			byName[name].URL = value
+		case setting == "bearer_token_env_var":
+			byName[name].Authorization = "Bearer " + os.Getenv(value)
+		case approval && value == "approve":
+			byName[name].Approved = append(byName[name].Approved, tool)
+		}
+	}
+	servers := make([]ACPServer, 0, len(byName))
+	for _, name := range slices.Sorted(maps.Keys(byName)) {
+		servers = append(servers, *byName[name])
+	}
+	return servers
 }
 
 type acpSessionParams struct {
@@ -527,6 +564,9 @@ func (a *scriptedACP) session(l acpLine, made string) string {
 	_ = json.Unmarshal(l.Params, &p)
 	read := p.read(l.Method)
 	read.Session = cmp.Or(made, p.SessionID)
+	if a.name == CodexACPAgentName {
+		read.Servers = append(codexConfigServers(), read.Servers...)
+	}
 	a.mu.Lock()
 	a.servers = read.Servers
 	a.mu.Unlock()

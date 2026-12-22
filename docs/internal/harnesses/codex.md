@@ -387,9 +387,23 @@ on spike seed `s-0f85xz`, and
   `sessionCapabilities` `options`, `title`, `additionalDirectories` and
   `systemPrompt`, MCP over `http` and `acp` but not `sse`,
   `_meta.steering.supported`, and the auth methods `api-key` and `chat-gpt`
-  `[2.13.0]`. attn sends its MCP server, and its launch instructions with
-  `systemPrompt` mode `append`. Whether Codex honors either was not
-  measured.
+  `[2.13.0]`. attn sends its launch instructions with `systemPrompt` mode
+  `append`. Whether Codex honors them was not measured.
+- **attn's MCP server goes in `CODEX_CONFIG`:** codex-acp keeps only the URL and
+  headers of a server that `session/new` names, so an approval sent there is
+  lost (`prepareMcpServer`). attn puts its server in `CODEX_CONFIG` with
+  `approval_mode="approve"` for `attn_record`, `skill` and `ask`, beside the
+  background compaction settings, and leaves it out of `session/new`
+  (`AttnServerInEnv`). Those three then run with no card in Accept edits and no
+  Guardian review in Auto. `attn_do` gets the card or the review. Plugins' servers
+  still go in `session/new`: codex-acp runs both sets, and the plugin's tools
+  keep asking. Live turns on 2026-12-22 `[2.13.0]`.
+- **The credential stays out of `CODEX_CONFIG`:** codex-acp logs its config when
+  it starts, so the config names the variable (`bearer_token_env_var`) and the
+  agent's environment holds the value. Codex writes its whole environment, that
+  value included, to `$CODEX_HOME/shell_snapshots/*.sh` with mode 0644
+  `[codex 0.172.0]`. The credential works only for its own chat, and until the
+  chat closes.
 - **Compaction:** codex-acp sends `compaction_update` (`in_progress`,
   `completed`, `failed` or `cancelled`, with `error`) only to a client
   that declares `clientCapabilities.session.compaction`
@@ -454,7 +468,7 @@ on spike seed `s-0f85xz`, and
   before edits too. `agent` has Codex's reviewer answer `[2.13.0]` (read from
   the source).
 - **Not measured:** how a turn ends, a cancel, a second prompt during a turn,
-  usage and cost, MCP, launch instructions, permission options, what each mode
+  usage and cost, launch instructions, permission options, what each mode
   asks about, and kills in a
   turn. `test-accounts` holds no Codex sign-in (plot `s-02kyhc` F28).
 - **Idle cost:** two processes, 259 MB, and 590 ms of CPU in 20 idle seconds

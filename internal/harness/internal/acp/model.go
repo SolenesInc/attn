@@ -110,7 +110,7 @@ func (h *Harness) probe(ctx context.Context) (probed, error) {
 	defer os.RemoveAll(dir)
 	cmd := exec.CommandContext(ctx, executable, h.def.Args...)
 	cmd.Dir = dir
-	cmd.Env = h.agentEnv(executable, launchenv.Agent{})
+	cmd.Env = h.agentEnv(executable, launchenv.Agent{}, nil)
 	cmd.Stderr = io.Discard
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

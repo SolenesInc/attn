@@ -10,6 +10,7 @@
       "--model=opus",
       "--permission-prompt-tool=stdio",
       "--resume=5f0c6a1e-0b7d-4c1e-9a55-7b9e2f1d4c3a",
+      "--allowedTools=mcp__attn__attn_record,mcp__attn__skill,mcp__attn__ask",
       "--disallowedTools=AskUserQuestion",
       "--permission-mode=auto",
       "--include-partial-messages",

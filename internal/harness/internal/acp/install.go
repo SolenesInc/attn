@@ -243,8 +243,11 @@ func envValue(env []string, key string) string {
 	return ""
 }
 
-func (h *Harness) agentEnv(executable string, inAttn launchenv.Agent) []string {
-	env := inAttn.Env(launchenv.MergeEnvironment(h.host.LoginEnv(), h.def.ExtraEnv(h.host.Setting)))
+func (h *Harness) agentEnv(executable string, inAttn launchenv.Agent, attn *harness.AgentTools) []string {
+	if h.def.AttnServerInEnv && attn != nil {
+		inAttn.Own = []string{harness.AgentCredentialEnv + "=" + attn.Credential}
+	}
+	env := inAttn.Env(launchenv.MergeEnvironment(h.host.LoginEnv(), h.def.ExtraEnv(h.host.Setting, attn)))
 	if path, ok := h.ownPATH(executable, env); ok {
 		return launchenv.MergeEnvironment(env, []string{"PATH=" + path})
 	}

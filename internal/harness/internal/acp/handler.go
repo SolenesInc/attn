@@ -165,7 +165,7 @@ func (h *handler) Spawn(_ context.Context, s chat.Spawning) (chat.Spawn, error) 
 		return chat.Spawn{}, err
 	}
 	argv := append([]string{executable}, def.Args...)
-	return chat.Spawn{Argv: argv, Env: h.harness.agentEnv(executable, h.harness.inAttn(h.c.ID())), Dir: s.Dir}, nil
+	return chat.Spawn{Argv: argv, Env: h.harness.agentEnv(executable, h.harness.inAttn(h.c.ID()), h.c.Tools().Attn), Dir: s.Dir}, nil
 }
 
 func (h *handler) Working(ctx context.Context) (bool, error) {
@@ -414,7 +414,7 @@ func (h *handler) takesInstructionsInSession() bool {
 func (h *handler) tools() ([]acpconn.MCPServer, bool) {
 	resolved := h.c.Tools()
 	servers := make([]acpconn.MCPServer, 0, len(resolved.Plugins)+1)
-	if resolved.Attn != nil {
+	if resolved.Attn != nil && !h.harness.def.AttnServerInEnv {
 		auth := acpconn.HTTPHeader{Name: "Authorization", Value: "Bearer " + resolved.Attn.Credential}
 		servers = append(servers, acpconn.MCPServer{Type: "http", Name: resolved.Attn.Name, URL: resolved.Attn.URL, Headers: []acpconn.HTTPHeader{auth}})
 	}
@@ -538,6 +538,10 @@ func (h *handler) request(s *step, m acpconn.Message, at int64) error {
 	call, savedCall, err := h.heldCall(s, asked.ToolCall, at)
 	if err != nil {
 		return err
+	}
+	if slices.Contains(h.harness.def.ApprovedTools, asked.ToolCall.Name) {
+		port{h, s}.Answer(request, approval.AllowOnce{})
+		return s.failed
 	}
 	approval.Ask(s.Step, h.harness.host, h.c.ID(), call, lastingSubject(savedCall), "", request, port{h, s})
 	return s.failed

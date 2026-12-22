@@ -1,9 +1,11 @@
 package chatdef
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/victorarias/attn/internal/claudesdk"
 	"github.com/victorarias/attn/internal/download"
@@ -22,8 +24,10 @@ type Definition struct {
 	Harness           harness.Harness
 	Executable        harness.Executable
 	Args              []string
-	Env               func(settingOf func(*setting.Setting) string) []string
+	Env               func(settingOf func(*setting.Setting) string, attn *harness.AgentTools) []string
 	HTTPTools         bool
+	AttnServerInEnv   bool
+	ApprovedTools     []string
 	MarksBackground   bool
 	InstructionsMeta  []string
 	StartupMeta       []string
@@ -78,6 +82,7 @@ var ClaudeCode = Definition{
 	Harness:         claude.Harness(),
 	Executable:      harness.Executable{Default: "claude", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE"},
 	HTTPTools:       true,
+	ApprovedTools:   approvedTools("mcp__attn__"),
 	MarksBackground: true,
 	Models:          true,
 	Efforts:         EffortsInDiscovery,
@@ -125,31 +130,35 @@ func codexBackgroundCompaction(settingOf func(*setting.Setting) string) bool {
 	return settingOf != nil && setting.ParseBool(settingOf(setting.CodexChatBackgroundCompactionEnabled))
 }
 
+func approvedTools(prefix string) []string {
+	named := make([]string, len(harness.ApprovedAgentTools))
+	for i, tool := range harness.ApprovedAgentTools {
+		named[i] = prefix + tool
+	}
+	return named
+}
+
 func agentsSkills(_ func(string) string, homeDir string) ([]string, error) {
 	return []string{filepath.Join(homeDir, ".agents", "skills")}, nil
 }
 
 var Codex = Definition{
-	Protocol:   ACP,
-	Harness:    codex.Harness(),
-	Executable: harness.Executable{Default: "codex-acp", Env: "ATTN_CODEX_CHAT_EXECUTABLE", Own: "node_modules/.bin/codex-acp"},
-	Download:   &codexACP,
-	HTTPTools:  true,
-	Models:     true,
-	Efforts:    EffortsBySwitching,
-	Login:      &Terminal{OfTerminal: true, Beside: "codex", Args: []string{"login", "--device-auth"}},
-	Logout:     &Terminal{OfTerminal: true, Beside: "codex", Args: []string{"logout"}},
+	Protocol:        ACP,
+	Harness:         codex.Harness(),
+	Executable:      harness.Executable{Default: "codex-acp", Env: "ATTN_CODEX_CHAT_EXECUTABLE", Own: "node_modules/.bin/codex-acp"},
+	Download:        &codexACP,
+	HTTPTools:       true,
+	AttnServerInEnv: true,
+	Models:          true,
+	Efforts:         EffortsBySwitching,
+	Login:           &Terminal{OfTerminal: true, Beside: "codex", Args: []string{"login", "--device-auth"}},
+	Logout:          &Terminal{OfTerminal: true, Beside: "codex", Args: []string{"logout"}},
 	Modes: map[protocol.ChatPermissionMode]string{
 		protocol.ChatPermissionModeAcceptEdits: "workspace-write",
 		protocol.ChatPermissionModeAuto:        "agent",
 		protocol.ChatPermissionModeYolo:        "workspace-write",
 	},
-	Env: func(settingOf func(*setting.Setting) string) []string {
-		if !codexBackgroundCompaction(settingOf) {
-			return nil
-		}
-		return []string{"CODEX_CONFIG=" + fmt.Sprintf(`{"features":{"async_compaction":{"enabled":true,"model_async_compact_threshold_percent":%d}},"suppress_unstable_features_warning":true}`, codexBackgroundCompactPercent)}
-	},
+	Env: codexEnv,
 	AutoCompact: func(window int64, settingOf func(*setting.Setting) string) int64 {
 		percent := int64(codexCompactPercent)
 		if codexBackgroundCompaction(settingOf) {
@@ -157,6 +166,24 @@ var Codex = Definition{
 		}
 		return window * percent / codexReportedPercent
 	},
+}
+
+func codexEnv(settingOf func(*setting.Setting) string, attn *harness.AgentTools) []string {
+	config := map[string]any{}
+	if codexBackgroundCompaction(settingOf) {
+		config["features"] = map[string]any{"async_compaction": map[string]any{"enabled": true, "model_async_compact_threshold_percent": codexBackgroundCompactPercent}}
+		config["suppress_unstable_features_warning"] = true
+	}
+	if attn != nil {
+		for _, s := range codex.CodexAgentToolServer(attn.URL, codex.CodexSetting{Key: "bearer_token_env_var", Value: harness.AgentCredentialEnv}) {
+			config[s.Key] = s.Value
+		}
+	}
+	if len(config) == 0 {
+		return nil
+	}
+	raw, _ := json.Marshal(config)
+	return []string{"CODEX_CONFIG=" + string(raw)}
 }
 
 var Agy = Definition{
@@ -172,6 +199,7 @@ var Agy = Definition{
 	Download:         &antigravityCLI,
 	Args:             []string{"acp"},
 	HTTPTools:        true,
+	ApprovedTools:    approvedTools("mcp_attn_"),
 	InstructionsMeta: []string{"antigravity", "systemPrompt", "append"},
 	Models:           true,
 	Efforts:          EffortsBySwitching,
@@ -184,12 +212,20 @@ var Agy = Definition{
 }
 
 // openCodeAsks lets an OpenCode agent edit files alone and makes it ask before its other calls. The .env patterns are
-// OpenCode's defaults, which an agent's own rules replace.
-const openCodeAsks = `"*":"ask","read":{"*":"allow","*.env":"ask","*.env.*":"ask","*.env.example":"allow"},"edit":"allow","list":"allow","glob":"allow","grep":"allow","skill":"allow","todowrite":"allow","todoread":"allow"`
+// OpenCode's defaults, which an agent's own rules replace. OpenCode takes the last rule that matches a call.
+var openCodeAsks = `"*":"ask","read":{"*":"allow","*.env":"ask","*.env.*":"ask","*.env.example":"allow"},"edit":"allow","list":"allow","glob":"allow","grep":"allow","skill":"allow","todowrite":"allow","todoread":"allow"` + openCodeAllows(approvedTools("attn_"))
+
+func openCodeAllows(tools []string) string {
+	var rules strings.Builder
+	for _, tool := range tools {
+		fmt.Fprintf(&rules, `,%q:"allow"`, tool)
+	}
+	return rules.String()
+}
 
 // openCodeAgents adds the agent of Accept edits, as OpenCode's own build agent asks about no command, and the one
 // subagent it may start, as OpenCode's own subagents ask about none either.
-const openCodeAgents = `{"agent":{"accept-edits":{"mode":"primary","description":"Edits files alone and asks before its other calls.","permission":{` + openCodeAsks + `,"subagent":{"*":"deny","accept-edits-helper":"allow"}}},"accept-edits-helper":{"mode":"subagent","description":"General-purpose agent for research and tasks of several steps.","permission":{` + openCodeAsks + `,"subagent":"deny"}}}}`
+var openCodeAgents = `{"agent":{"accept-edits":{"mode":"primary","description":"Edits files alone and asks before its other calls.","permission":{` + openCodeAsks + `,"subagent":{"*":"deny","accept-edits-helper":"allow"}}},"accept-edits-helper":{"mode":"subagent","description":"General-purpose agent for research and tasks of several steps.","permission":{` + openCodeAsks + `,"subagent":"deny"}}}}`
 
 var OpenCode = Definition{
 	Protocol:          ACP,
@@ -202,7 +238,7 @@ var OpenCode = Definition{
 	Login:             &Terminal{Args: []string{"auth", "login"}},
 	Logout:            &Terminal{Args: []string{"auth", "logout"}},
 	SignInUnconfirmed: true,
-	Env: func(func(*setting.Setting) string) []string {
+	Env: func(func(*setting.Setting) string, *harness.AgentTools) []string {
 		return []string{"OPENCODE_CONFIG_CONTENT=" + openCodeAgents}
 	},
 	Modes: map[protocol.ChatPermissionMode]string{
@@ -258,11 +294,11 @@ func (def Definition) PermissionMode(picked protocol.ChatPermissionMode) protoco
 	return def.PermissionModes()[0]
 }
 
-func (def Definition) ExtraEnv(settingOf func(*setting.Setting) string) []string {
+func (def Definition) ExtraEnv(settingOf func(*setting.Setting) string, attn *harness.AgentTools) []string {
 	if def.Env == nil {
 		return nil
 	}
-	return def.Env(settingOf)
+	return def.Env(settingOf, attn)
 }
 
 func (def Definition) Facts() harness.AdapterFacts {

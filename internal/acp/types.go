@@ -394,6 +394,7 @@ const (
 
 type ToolCall struct {
 	ToolCallID string            `json:"toolCallId"`
+	Name       string            `json:"name,omitempty"`
 	Title      *string           `json:"title,omitempty"`
 	Kind       *string           `json:"kind,omitempty"`
 	Status     *string           `json:"status,omitempty"`

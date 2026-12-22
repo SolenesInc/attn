@@ -6,6 +6,11 @@
       "options": {
         "model": "opus",
         "effort": "high",
+        "allowedTools": [
+          "mcp__attn__attn_record",
+          "mcp__attn__skill",
+          "mcp__attn__ask"
+        ],
         "disallowedTools": [
           "AskUserQuestion"
         ],

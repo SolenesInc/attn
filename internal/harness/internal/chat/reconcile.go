@@ -75,8 +75,8 @@ func (s *Step) Reconcile(hasInput, isCompact bool, converge func(Drift) (Reconci
 
 func (c *Chat) toolsHash() string {
 	exe := strings.TrimSpace(c.h.host.Setting(setting.ChatExecutable.For(c.h.def.ID())))
-	extraEnv := c.h.def.ExtraEnv(c.h.host.Setting)
 	tools := c.Tools()
+	extraEnv := c.h.def.ExtraEnv(c.h.host.Setting, tools.Attn)
 	if exe == "" && len(extraEnv) == 0 && tools.Attn == nil && len(tools.Plugins) == 0 {
 		return ""
 	}

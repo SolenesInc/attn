@@ -74,7 +74,7 @@ func (m *mapper) options(s chat.Spawning, session string) (claudesdk.Options, mo
 	}
 	o := claudesdk.Options{
 		PathToClaudeCodeExecutable: claudesdk.Value(executable),
-		Env:                        append(claude.Identity(inAttn.Env(launchenv.MergeEnvironment(m.h.host.LoginEnv(), def.ExtraEnv(m.h.host.Setting)))), inheritedEnvSDKAdds...),
+		Env:                        append(claude.Identity(inAttn.Env(launchenv.MergeEnvironment(m.h.host.LoginEnv(), def.ExtraEnv(m.h.host.Setting, tools.Attn)))), inheritedEnvSDKAdds...),
 		CanUseTool:                 chatAnswersEveryCall,
 		DisallowedTools:            claudesdk.Value(disallowedTools),
 		IncludePartialMessages:     claudesdk.Value(true),
@@ -98,6 +98,9 @@ func (m *mapper) options(s chat.Spawning, session string) (claudesdk.Options, mo
 	mcpServers, err := m.mcpServers(tools)
 	if err != nil {
 		return claudesdk.Options{}, model{}, err
+	}
+	if offered {
+		o.AllowedTools = claudesdk.Value(def.ApprovedTools)
 	}
 	if len(mcpServers) > 0 {
 		o.McpServers = claudesdk.Value(mcpServers)

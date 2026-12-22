@@ -2,8 +2,10 @@ package daemon_test
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"syscall"
@@ -630,15 +632,18 @@ func TestSlashCompactOnClaudeWhileCatchUpIsOwedLeavesCatchUpForTheNextMessage(t 
 }
 
 func TestACodexChatCompactsInTheBackgroundOnlyWhileTheFlagIsOn(t *testing.T) {
-	const wantConfig = `{"features":{"async_compaction":{"enabled":true,"model_async_compact_threshold_percent":85}},"suppress_unstable_features_warning":true}`
+	compacting := map[string]any{
+		"features":                           map[string]any{"async_compaction": map[string]any{"enabled": true, "model_async_compact_threshold_percent": 85.0}},
+		"suppress_unstable_features_warning": true,
+	}
 	for _, tc := range []struct {
-		name      string
-		on        bool
-		wantEnv   string
-		threshold int
+		name       string
+		on         bool
+		wantConfig map[string]any
+		threshold  int
 	}{
-		{"off", false, "", 244_800},
-		{"on", true, wantConfig, 231_200},
+		{"off", false, map[string]any{}, 244_800},
+		{"on", true, compacting, 231_200},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(t, fakeagent.Codex)
@@ -648,13 +653,14 @@ func TestACodexChatCompactsInTheBackgroundOnlyWhileTheFlagIsOn(t *testing.T) {
 			}
 			session := acpChat(t, w, app, fakeagent.Codex, "context 1000 258400")
 			init := w.AwaitACPRead("initialize")
-			gotEnv, present := envEntry(init.Env, "CODEX_CONFIG")
-			if tc.wantEnv == "" {
-				if present {
-					t.Fatalf("with background compaction off, Codex started with CODEX_CONFIG=%q, want it absent", gotEnv)
-				}
-			} else if !present || gotEnv != tc.wantEnv {
-				t.Fatalf("with background compaction on, Codex started with CODEX_CONFIG=%q (present=%t), want %q", gotEnv, present, tc.wantEnv)
+			env, _ := envEntry(init.Env, "CODEX_CONFIG")
+			got := map[string]any{}
+			if err := json.Unmarshal([]byte(env), &got); err != nil {
+				t.Fatalf("CODEX_CONFIG=%q: %v", env, err)
+			}
+			maps.DeleteFunc(got, func(key string, _ any) bool { return strings.HasPrefix(key, "mcp_servers.attn.") })
+			if !reflect.DeepEqual(got, tc.wantConfig) {
+				t.Fatalf("with background compaction %s, Codex started with CODEX_CONFIG=%q, want %v beside attn's server", tc.name, env, tc.wantConfig)
 			}
 			screen := watchChat(t, app, session, "screen-1", nil)
 			screen.next()

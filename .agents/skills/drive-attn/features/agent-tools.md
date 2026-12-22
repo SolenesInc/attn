@@ -75,12 +75,12 @@ Steps:
 - **Linux**: `/mcp` is served on the daemon's own port on every machine.
 - **Outposts**: a session on an outpost calls that outpost's `/mcp`. Home commands run at the home as that session (refused with `home_unreachable` while the bridge is down); local commands run on the outpost even when disconnected.
 - **Profiles**: calls act strictly within the calling session's profile and refuse or hide items in other profiles.
-- **Harnesses**: Claude Code and Codex use terminal/profile credentials so calls follow the active session (including after `/clear`, `/agents`, `/resume`, and `/side`); Claude Code subagents act as their parent session. Chats use per-chat credentials (`claude`, `codex`, `agy`, `opencode`; `pi` uses CLI instructions without MCP).
+- **Harnesses**: Claude Code and Codex use terminal/profile credentials so calls follow the active session (including after `/clear`, `/agents`, `/resume`, and `/side`); Claude Code subagents act as their parent session. Chats use per-chat credentials (`claude`, `codex`, `agy`, `opencode`; `pi` uses CLI instructions without MCP). In Accept edits and Auto, a chat runs `attn_record`, `skill` and `ask` with no card and no reviewer, and leaves `attn_do` to the harness's own approval.
 - **Compatibility across versions**: sessions launched before the four-tool consolidation receive guidance naming `attn_record`/`attn_do` if they call a retired per-command tool name. Sessions launched without MCP tools continue receiving CLI-worded notifications across daemon restarts until relaunched. Plugin adapters built on SDKs before 0.6.0 do not declare `agent_tools` and use the CLI.
 
 ## Tests
 
-- Wire: `internal/daemon/agent_script_rules_wire_test.go`, `internal/daemon/agent_tools_wire_test.go`, `internal/daemon/agent_tools_*_wire_test.go`, `internal/daemon/codex_agent_tools_wire_test.go`, `internal/daemon/acp_chat_tools_wire_test.go`, `internal/daemon/plugin_agent_tools_wire_test.go`, `internal/daemon/session_reads_profile_wire_test.go`.
+- Wire: `internal/daemon/agent_script_rules_wire_test.go`, `internal/daemon/agent_tools_wire_test.go`, `internal/daemon/agent_tools_*_wire_test.go`, `internal/daemon/codex_agent_tools_wire_test.go`, `internal/daemon/acp_chat_tools_wire_test.go`, `internal/daemon/chat_approved_tools_wire_test.go`, `internal/daemon/plugin_agent_tools_wire_test.go`, `internal/daemon/session_reads_profile_wire_test.go`.
 - Stack: `cmd/attnd/agent_credential_arguments_stack_test.go`, `cmd/attnd/agent_tools_outpost_stack_test.go`, `cmd/attnd/agent_tools_delegate_outpost_stack_test.go`, `cmd/attnd/agent_tools_terminal_stack_test.go`, `cmd/attnd/plugin_agent_tools_stack_test.go`, `cmd/attnd/claude_mod_stack_test.go`, `cmd/attnd/claude_late_tools_stack_test.go`.
 - Kernel: `internal/mcpserver/schema_test.go`, `internal/catalog/mention_test.go`, `internal/catalog/teaching_test.go`.
 

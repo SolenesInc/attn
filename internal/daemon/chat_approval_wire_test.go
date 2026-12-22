@@ -147,8 +147,9 @@ func approve(t *testing.T, app *testworld.Peer, session, call, request, choice, 
 	return talkToChat(app, request, msg)
 }
 
-// allowTheWaitingCall is the person at the chat: the call its agent holds for them gets Now.
-func allowTheWaitingCall(t *testing.T, app *testworld.Peer, screen *chatScreen, session string) {
+// allowTheWaitingCall is the person at the chat: the call its agent holds for them gets Now. It returns the call as it
+// waited.
+func allowTheWaitingCall(t *testing.T, app *testworld.Peer, screen *chatScreen, session string) chatRow {
 	t.Helper()
 	call := screen.awaitRow(func(r chatRow) bool {
 		return r.Tag == "call" && r.Approval != nil && r.Approval.State == "waiting" && !slices.Contains(screen.allowed, r.ID)
@@ -157,6 +158,7 @@ func allowTheWaitingCall(t *testing.T, app *testworld.Peer, screen *chatScreen, 
 	if r := approve(t, app, session, call.ID, "allow-"+uuid.NewString(), "now", ""); !r.Success {
 		t.Fatalf("allowing %q: %s", call.Subject, protocol.Deref(r.Error))
 	}
+	return call
 }
 
 func person() string {
