@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestStaleFollowerGenerationDoesNotClobberRestartedServerTurn panics: test host has no clock",
+  "at": "2026-12-22T09:13:28.260Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51016557661",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "570ad49bfdab8a49a4dc063c47ed7d615baabfa3"
+}
