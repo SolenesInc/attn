@@ -282,6 +282,7 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdBotVersionsGet:             commandMetadata(false, false),
 	protocol.CmdAutomationStatesGet:        commandMetadata(false, false),
 	protocol.CmdAutomationVersionsGet:      commandMetadata(false, false),
+	protocol.CmdAskGet:                     commandMetadata(false, false),
 	protocol.CmdBotRemove:                  commandMetadata(false, true),
 	protocol.CmdRoutineNew:                 commandMetadata(false, true),
 	protocol.CmdRoutineSet:                 commandMetadata(false, true),

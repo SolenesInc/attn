@@ -11,6 +11,7 @@ import (
 const (
 	askCommandSource = "ask-command/"
 	askDefaultKey    = "ask-default/"
+	askAnsweredKey   = "ask-answered/"
 )
 
 // ringFrom names what rang: the newest thing a recipient has not read.

@@ -123,6 +123,11 @@ func (d *Daemon) askOpen(msg *protocol.AskOpenMessage) (protocol.Ask, error) {
 		return protocol.Ask{}, err
 	}
 	d.announceCommitted()
+	if ask.AwaitsAnswer(parts) {
+		if b, ok := d.botOfSession(session.ID); ok {
+			d.placeBotQuestion(b, opened.wire)
+		}
+	}
 	return opened.wire, nil
 }
 
@@ -348,6 +353,22 @@ func (d *Daemon) askerOf(a store.Ask) who.Party {
 	return who.Session(a.SessionID)
 }
 
+func (d *Daemon) handleAskGet(client *wsClient, msg *protocol.AskGetMessage) {
+	profileID := client.selectedProfile()
+	read := protocol.AskReadMessage{Event: protocol.EventAskRead, AskID: msg.AskID}
+	stored, err := d.profileStore(profileID).GetAsk(msg.AskID)
+	if err == nil {
+		var shown shownAsk
+		if shown, err = d.readAsk(stored); err == nil && askShownIn(profileID, shown.profileID) {
+			read.Ask = &shown.wire
+		}
+	}
+	if err != nil && !errors.Is(err, store.ErrAskGone) {
+		d.logf("asks: read %s: %v", msg.AskID, err)
+	}
+	d.sendToClient(client, read)
+}
+
 func (d *Daemon) askList(sessionID protocol.SessionID) (*protocol.AskListResult, error) {
 	profileID, err := d.store.SessionProfileID(sessionID)
 	if err != nil || d.profileStore(profileID).GetSession(sessionID) == nil {
@@ -552,7 +573,8 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 	if err != nil {
 		return err
 	}
-	text, err := ask.Reply(wire, msg.Answers, protocol.Deref(msg.Note), files, msg.ArtifactsSeen, d.answerArtifactNames(profileID, msg))
+	names := d.answerArtifactNames(profileID, msg)
+	text, err := ask.Reply(wire, msg.Answers, protocol.Deref(msg.Note), files, msg.ArtifactsSeen, names)
 	if err != nil {
 		return err
 	}
@@ -568,6 +590,12 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 		}
 	}
 	answer := inbox.Item{ID: itemID, To: to, Kind: inbox.AskAnswer, Source: stored.ID, Text: d.addressedText(stored, to, text)}
+	if _, bots := d.botOfSession(stored.SessionID); bots && to == stored.To && d.holdsInbox(stored.SessionID, to) {
+		answer.Key = askAnsweredKey + stored.ID
+		if answer.Text, err = ask.ReplyToBot(wire, msg.Answers, protocol.Deref(msg.Note), files, msg.ArtifactsSeen, names); err != nil {
+			return err
+		}
+	}
 	closedFact := busFact(FactAskClosed, stored.ID)
 	if seedID, seed := stored.To.TenderOf(); seed {
 		note := garden.Note{Seed: seedID, Kind: garden.NoteKindAnswer, Body: text}
@@ -919,7 +947,8 @@ func (d *Daemon) askRepliesForgetHandler(_ context.Context, _ *jobs.Job) (any, e
 	if err != nil {
 		return nil, fmt.Errorf("forgetting ask replies: %w", err)
 	}
-	d.announceClosedAsks(ids)
+	d.cleanupClosedAsks(ids)
+	d.announceCommitted()
 	return map[string]any{"forgotten": len(ids)}, nil
 }
 
@@ -1032,6 +1061,10 @@ func (d *Daemon) closeSeedAsks(seed garden.Seed, by who.Actor) []protocol.SeedCl
 	if seed.Status == garden.StatusHarvested {
 		asks = slices.DeleteFunc(asks, func(a store.Ask) bool { return !awaitsAnswer(a) })
 	}
+	asks = slices.DeleteFunc(asks, func(a store.Ask) bool {
+		_, bots := d.botOfSession(a.SessionID)
+		return bots && a.Reply != nil
+	})
 	ids := make([]string, len(asks))
 	for i, a := range asks {
 		ids[i] = a.ID

@@ -16,6 +16,9 @@ func (delivery Delivery) Message(session protocol.SessionID) protocol.SessionPla
 		origin = protocol.SessionPlaceOriginUserConversation
 	}
 	msg := protocol.SessionPlaceMessage{Cmd: protocol.CmdSessionPlace, SessionID: session, DeliveryID: delivery.ID.String(), Text: delivery.Text, Pictures: delivery.Pictures, Phase: phases[delivery.Placement], Origin: origin, Source: protocol.Ptr(string(delivery.origin.source)), BypassInitialGate: protocol.Ptr(delivery.BypassInitialGate), AllowUserComposer: protocol.Ptr(delivery.AllowUserComposer), Compact: protocol.Ptr(delivery.Compact), AfterTurn: protocol.Ptr(delivery.AfterTurn), Ring: delivery.Ring, From: delivery.From, BotInstructions: delivery.BotInstructions}
+	if delivery.Ask != "" {
+		msg.Ask = protocol.Ptr(delivery.Ask)
+	}
 	if delivery.voice == harness.VoiceUser && delivery.origin.kind == originMaintenance {
 		msg.UserWords = protocol.Ptr(true)
 	}
@@ -40,7 +43,7 @@ func DeliveryFromMessage(msg protocol.SessionPlaceMessage) Delivery {
 	if origin.kind == originUserConversation || protocol.Deref(msg.UserWords) {
 		voice = harness.VoiceUser
 	}
-	return Delivery{voice: voice, Turn: TurnUse(msg.Turn), ID: NewAttemptID(domain, key), Text: msg.Text, Pictures: msg.Pictures, Placement: phases[msg.Phase], origin: origin, BypassInitialGate: protocol.Deref(msg.BypassInitialGate), AllowUserComposer: protocol.Deref(msg.AllowUserComposer), Compact: protocol.Deref(msg.Compact), AfterTurn: protocol.Deref(msg.AfterTurn), Ring: msg.Ring, From: msg.From, BotInstructions: msg.BotInstructions, ExpectedDriverRun: protocol.Deref(msg.ExpectedDriverRun), ExpectedConversation: protocol.Deref(msg.ExpectedConversation)}
+	return Delivery{voice: voice, Turn: TurnUse(msg.Turn), ID: NewAttemptID(domain, key), Text: msg.Text, Pictures: msg.Pictures, Placement: phases[msg.Phase], origin: origin, BypassInitialGate: protocol.Deref(msg.BypassInitialGate), AllowUserComposer: protocol.Deref(msg.AllowUserComposer), Compact: protocol.Deref(msg.Compact), AfterTurn: protocol.Deref(msg.AfterTurn), Ring: msg.Ring, From: msg.From, BotInstructions: msg.BotInstructions, Ask: protocol.Deref(msg.Ask), ExpectedDriverRun: protocol.Deref(msg.ExpectedDriverRun), ExpectedConversation: protocol.Deref(msg.ExpectedConversation)}
 }
 
 func (attempt Attempt) Result() protocol.SessionPlaceResult {

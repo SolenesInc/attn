@@ -328,6 +328,7 @@ type Input struct {
 	// BotInstructions is the version of its bot's instructions up to which the text tells what others changed in them, nil
 	// when it tells nothing of them. Once the input is sent it is what its Move said.
 	BotInstructions *int
+	Ask             string
 }
 
 type Wait struct {
@@ -833,10 +834,10 @@ func (w *writer) input(ch InputChange) (bool, error) {
 		if ring == "" {
 			ringSettled = 1
 		}
-		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO input (chat, id, seq, author_id, author_name, text, pictures, turn, state, ring, compact, ring_settled, origin, bot_instructions_version)
-			SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM input WHERE chat = ?
+		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO input (chat, id, seq, author_id, author_name, text, pictures, turn, state, ring, compact, ring_settled, origin, ask, bot_instructions_version)
+			SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM input WHERE chat = ?
 			ON CONFLICT DO NOTHING`,
-			w.chat, in.ID, in.Author.ID, in.Author.Name, in.Text, pictures, turn, string(InputStored), ring, string(in.Compact), ringSettled, from, in.BotInstructions, w.chat)
+			w.chat, in.ID, in.Author.ID, in.Author.Name, in.Text, pictures, turn, string(InputStored), ring, string(in.Compact), ringSettled, from, in.Ask, in.BotInstructions, w.chat)
 		if err != nil {
 			return false, err
 		}
@@ -1270,7 +1271,7 @@ func (c *Chat) InputsWithPrefix(ctx context.Context, prefix string) ([]Input, er
 	if !bounded {
 		return nil, fmt.Errorf("no input id starts with %q", prefix)
 	}
-	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin, bot_instructions_version FROM input WHERE chat = ? AND id >= ? AND id < ? ORDER BY seq`, c.id, prefix, upper)
+	return readInputsWhere(ctx, c.log.read, `chat = ? AND id >= ? AND id < ?`, c.id, prefix, upper)
 }
 
 // BotInstructionsSent is the version of its bot's instructions that the chat's agent had after the last prompt it read,
@@ -1364,7 +1365,7 @@ func (c *Chat) ReadStep(ctx context.Context) (StepState, error) {
 	if err != nil {
 		return StepState{}, err
 	}
-	stored, err := readInputsFrom(ctx, tx, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin, bot_instructions_version FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
+	stored, err := readInputsWhere(ctx, tx, `chat = ? AND state = ?`, c.id, string(InputStored))
 	if err != nil {
 		return StepState{}, err
 	}
@@ -1380,7 +1381,7 @@ func (c *Chat) ReadStep(ctx context.Context) (StepState, error) {
 }
 
 func (c *Chat) Stored(ctx context.Context) ([]Input, error) {
-	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin, bot_instructions_version FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
+	return readInputsWhere(ctx, c.log.read, `chat = ? AND state = ?`, c.id, string(InputStored))
 }
 
 // CarriedBy names the inputs that went to the agent in the prompt that input ID began.
@@ -1402,15 +1403,15 @@ func (c *Chat) CarriedBy(ctx context.Context, id string) ([]string, error) {
 }
 
 func (c *Chat) UnsettledRings(ctx context.Context) ([]Input, error) {
-	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin, bot_instructions_version FROM input WHERE chat = ? AND ring != '' AND ring_settled = 0 AND state IN (?, ?) ORDER BY seq`, c.id, string(InputWithdrawn), string(InputUnsent))
+	return readInputsWhere(ctx, c.log.read, `chat = ? AND ring != '' AND ring_settled = 0 AND state IN (?, ?)`, c.id, string(InputWithdrawn), string(InputUnsent))
 }
 
 type queryRunner interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
-func readInputsFrom(ctx context.Context, q queryRunner, query string, args ...any) ([]Input, error) {
-	rows, err := q.QueryContext(ctx, query, args...)
+func readInputsWhere(ctx context.Context, q queryRunner, where string, args ...any) ([]Input, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin, ask, bot_instructions_version FROM input WHERE `+where+` ORDER BY seq`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -1419,7 +1420,7 @@ func readInputsFrom(ctx context.Context, q queryRunner, query string, args ...an
 	for rows.Next() {
 		var in Input
 		var pictures, turn, state, ring, compact, from string
-		if err := rows.Scan(&in.ID, &in.Author.ID, &in.Author.Name, &in.Text, &pictures, &turn, &state, &ring, &compact, &from, &in.BotInstructions); err != nil {
+		if err := rows.Scan(&in.ID, &in.Author.ID, &in.Author.Name, &in.Text, &pictures, &turn, &state, &ring, &compact, &from, &in.Ask, &in.BotInstructions); err != nil {
 			return nil, err
 		}
 		if in.Turn, err = turnUse(turn); err != nil {

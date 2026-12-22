@@ -56,6 +56,7 @@ type Input struct {
 	From *protocol.ChatFrom
 	// BotInstructions is the version of its bot's instructions up to which Text tells what others changed in them.
 	BotInstructions *int
+	Ask             string
 	Ring            *protocol.InboxRingRecord
 	Turn            TurnUse
 	// AfterTurn: the person asked for these words to wait for the running turn's end.

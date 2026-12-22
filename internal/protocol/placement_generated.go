@@ -40,6 +40,7 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"ask_amend":                      {Placement{LocatorHome, ""}},
 		"ask_command_check":              {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"ask_command_file_read":          {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
+		"ask_get":                        {Placement{LocatorHome, ""}},
 		"ask_open":                       {Placement{LocatorHome, ""}},
 		"attachment_discard":             {Placement{LocatorHome, ""}},
 		"attachment_get":                 {Placement{LocatorHome, ""}},
@@ -419,6 +420,18 @@ func (m AskCommandFileReadMessage) Locate() string {
 	if m.Host != nil {
 		return string(*m.Host)
 	}
+	return ""
+}
+
+func (AskGetMessage) CommandName() string {
+	return "ask_get"
+}
+
+func (m AskGetMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m AskGetMessage) Locate() string {
 	return ""
 }
 

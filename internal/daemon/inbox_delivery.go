@@ -616,7 +616,7 @@ func (d *Daemon) ringSessionLocked(ctx context.Context, session protocol.Session
 			input := sessionmonitor.InboxRingInput(uuid.NewString(), paste.text, paste.when(), paste.voice())
 			input.BypassInitialGate = !finishingStart || opening.memberID == ""
 			input.Turn = sessionmonitor.TurnUse(paste.turn)
-			input.From = paste.from
+			input.From, input.Ask = paste.from, paste.ask
 			at := d.clock.Now()
 			input.Ring = &protocol.InboxRingRecord{Address: who.ToSession(session).String(), Addresses: inboxAddressStrings(addresses), SessionID: protocol.Ptr(session), ProfileID: holder.ProfileID, Stamp: store.InboxRingStamp(at), Typed: paste.typed, Notified: paste.notified, Captures: paste.captures, AuthorizedSeeds: paste.authorizedSeeds, Turn: paste.turn, Notice: paste.notice}
 			run := d.store.GetAgentDriverRun(session)
@@ -894,6 +894,7 @@ type inboxPaste struct {
 	turn            *protocol.PeerTurn
 	notice          *protocol.SupervisorNotice
 	from            *protocol.ChatFrom
+	ask             string
 }
 
 func (p inboxPaste) voice() harness.Voice {
@@ -932,6 +933,12 @@ func (d *Daemon) inboxPaste(addresses []who.Address, profileID string, bell, wor
 	var untyped []store.InboxDelivery
 	for _, delivery := range deliveries {
 		item := delivery.Item
+		if id, answers := strings.CutPrefix(item.Key, askAnsweredKey); answers {
+			if len(paste.typed) > 0 {
+				break
+			}
+			return inboxPaste{text: item.Text, typed: []string{item.ID}, userWords: true, lapsedTurns: lapsed, ask: id}, nil
+		}
 		if !inbox.UsersVoice(item.Kind, delivery.Peer) {
 			untyped = append(untyped, delivery)
 			continue

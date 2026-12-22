@@ -6618,6 +6618,13 @@ model AutomationVersionsGetMessage {
   definition_id: safeint;
 }
 
+// Read an ask by its id, for the chat card that names it, answered with ask_read.
+@extension("x-on", #{ home: true })
+model AskGetMessage {
+  cmd: "ask_get";
+  ask_id: string;
+}
+
 // Remove a bot and its bot chat. Its bot folder stays.
 @extension("x-on", #{ home: true })
 model BotRemoveMessage {
@@ -10465,6 +10472,13 @@ model BotVersionsMessage {
   versions: BotVersion[];       // The instructions, then the description, newest first
 }
 
+// The ask that ask_get names, open or answered.
+model AskReadMessage {
+  event: "ask_read";
+  ask_id: string;
+  ask?: Ask;                    // Absent when the profile has no such ask, as after its withdrawal
+}
+
 model BotRemoveResult {
   bot: string; // The removed bot's id
 }
@@ -12908,6 +12922,8 @@ model SessionPlaceMessage {
   from?: ChatFrom;
   // The version of its bot's instructions up to which the text tells what others changed in them.
   bot_instructions?: int32;
+  // The ask of the chat's own bot that the text answers.
+  ask?: string;
 }
 model SessionPlacePicture {
   ...ChatPicture;
@@ -13230,6 +13246,8 @@ model ChatUserRow {
   author?: ChatAuthor;
   text: string;
   pictures?: ChatPicture[];
+  // The ask this message answers, whose card shows the answer.
+  ask?: string;
   // When it was written, ms since the epoch.
   at?: safeint;
 }

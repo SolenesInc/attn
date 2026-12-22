@@ -583,6 +583,7 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdAutomationVersionsGet: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
 			return d.requireAutomationInProfile(selected, msg.(*protocol.AutomationVersionsGetMessage).DefinitionID)
 		}),
+		protocol.CmdAskGet: profileHandlerScoped(),
 		protocol.CmdBotRemove: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
 			return d.requireBotInProfile(selected, msg.(*protocol.BotRemoveMessage).Bot)
 		}),

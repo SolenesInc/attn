@@ -655,7 +655,7 @@ func collectProfileSeedIDs(tx *sql.Tx, profileID string) ([]string, error) {
 }
 
 func deleteProfileAsks(tx *sql.Tx, profileID, ownedAddressesJSON string) ([]string, error) {
-	closedAsks, err := deleteAsks(tx,
+	closedAsks, err := changedAsks(tx,
 		`DELETE FROM asks WHERE session_id IN (SELECT id FROM sessions WHERE profile_id = ?)
 		 OR address IN (SELECT value FROM json_each(?)) RETURNING id`,
 		profileID, ownedAddressesJSON)
