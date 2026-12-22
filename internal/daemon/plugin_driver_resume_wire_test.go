@@ -78,7 +78,6 @@ func TestADriverThatResumesIsHandedTheConversationItWasNamedOrLastReportedAndOne
 }
 
 func TestAStalledResumeInspectionTimesOutAndIsRetriedOnTheNextRead(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{
@@ -106,7 +105,12 @@ func TestAStalledResumeInspectionTimesOutAndIsRetriedOnTheNextRead(t *testing.T)
 			t.Fatalf("inspection = %+v", check)
 		}
 		w.advance(10 * time.Second)
-		result := <-shown
+		var result *protocol.SeedShowResult
+		select {
+		case result = <-shown:
+		case <-time.After(fakeagent.HangGuard):
+			t.Fatal("a read still waits for an inspection the driver never answered")
+		}
 		if continuation := result.Seed.Continuation; continuation == nil || continuation.ResumeAvailable || !strings.Contains(protocol.Deref(continuation.ResumeReason), "resume_availability_timeout=10s") {
 			t.Fatalf("stalled inspection = %+v, want the named timeout", continuation)
 		}
@@ -179,7 +183,11 @@ func TestRecreatingAWorktreeChecksPluginStorageAfterProjectSettingsReturn(t *tes
 				if info, err := os.Stat(worktree); err != nil || !info.IsDir() {
 					t.Fatalf("refusal removed recreated worktree: %v", err)
 				}
-				if row := showSession(t, cli, session); protocol.Deref(row.ClosedAt) == "" {
+				refused := make(chan protocol.SessionLedgerEntry, 1)
+				go func() { refused <- showSession(t, cli, session) }()
+				request := driver.asked("driver.resume_available", &inspection)
+				answerResumeInspection(driver, request, inspection, func(string, string) bool { return false }, "saved conversation missing from configured storage")
+				if row := <-refused; protocol.Deref(row.ClosedAt) == "" {
 					t.Fatal("refusal reopened ledger row")
 				}
 			}

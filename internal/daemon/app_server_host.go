@@ -168,6 +168,10 @@ func (c hostClock) NewTimer(name stepclock.Name, d time.Duration) stepclock.Time
 	return c.d.clock.NewTimer(name, d)
 }
 
+func (c hostClock) WithTimeout(ctx context.Context, name stepclock.Name, d time.Duration) (context.Context, context.CancelFunc) {
+	return c.d.clock.WithTimeout(ctx, name, d)
+}
+
 func (c hostClock) AfterFunc(name stepclock.Name, d time.Duration, f func()) stepclock.Timer {
 	return c.d.clock.AfterFunc(name, d, f)
 }

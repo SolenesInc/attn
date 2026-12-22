@@ -952,7 +952,6 @@ func retriedResumeDeliversTheOriginalMail(t *testing.T, w *world, driver *driver
 }
 
 func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	t.Run("retries_after_inspection_failure", func(t *testing.T) {
 		inBubbleWithAgents(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()

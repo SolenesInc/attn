@@ -218,7 +218,6 @@ func TestADelegationReportsTheProviderWorktreeWhenItsAfterCreateHookFails(t *tes
 }
 
 func TestAWorktreeProviderGetsTheTimeoutItDeclaresOrTwoMinutesToCreate(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	for _, row := range []struct {
 		name      string
 		declared  time.Duration

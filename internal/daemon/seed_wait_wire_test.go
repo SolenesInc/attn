@@ -55,6 +55,7 @@ func endsTurnAndCloses(t *testing.T, w *world, set *protocol.SeedWaitResult, ten
 	if closed := showSession(t, w.Client(), session); protocol.Deref(closed.ClosedAt) == "" {
 		t.Fatalf("seed wait left %s open", session)
 	}
+	w.settle()
 }
 
 func stillClosed(t *testing.T, cli *client.Client, delegated *protocol.DelegateResult, what string) {

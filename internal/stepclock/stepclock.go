@@ -101,6 +101,44 @@ func (c *Clock) AfterFuncAt(name Name, at time.Time, f func()) Timer {
 	return c.newTimer(name, f, c.instant(at))
 }
 
+// WithTimeout is context.WithTimeout with its limit on the clock. Without a step clock it is context.WithTimeout.
+func (c *Clock) WithTimeout(ctx context.Context, name Name, d time.Duration) (context.Context, context.CancelFunc) {
+	if c == nil {
+		return context.WithTimeout(ctx, d)
+	}
+	cancellable, cancel := context.WithCancelCause(ctx)
+	limited := &steppedTimeout{Context: cancellable, deadline: time.Now().Add(d), done: make(chan struct{})}
+	context.AfterFunc(cancellable, func() { close(limited.done) })
+	limit := c.AfterFunc(name, d, func() { cancel(context.DeadlineExceeded) })
+	return limited, func() {
+		limit.Stop()
+		cancel(context.Canceled)
+	}
+}
+
+// steppedTimeout has its own Done channel, so a context made from it asks it for Err and reads DeadlineExceeded, as from
+// a real deadline.
+type steppedTimeout struct {
+	context.Context
+	deadline time.Time
+	done     chan struct{}
+}
+
+func (c *steppedTimeout) Deadline() (time.Time, bool) { return c.deadline, true }
+func (c *steppedTimeout) Done() <-chan struct{}       { return c.done }
+
+func (c *steppedTimeout) Err() error {
+	select {
+	case <-c.done:
+		if context.Cause(c.Context) == context.DeadlineExceeded {
+			return context.DeadlineExceeded
+		}
+		return c.Context.Err()
+	default:
+		return nil
+	}
+}
+
 func (c *Clock) Now() time.Time {
 	if c == nil {
 		return time.Now()

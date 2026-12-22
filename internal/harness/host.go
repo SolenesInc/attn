@@ -65,6 +65,7 @@ type Clock interface {
 	Wall() time.Time
 	NewTimer(name stepclock.Name, d time.Duration) stepclock.Timer
 	AfterFunc(name stepclock.Name, d time.Duration, f func()) stepclock.Timer
+	WithTimeout(ctx context.Context, name stepclock.Name, d time.Duration) (context.Context, context.CancelFunc)
 }
 
 type AgentTools struct {

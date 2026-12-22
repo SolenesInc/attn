@@ -21,6 +21,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptybackend"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -923,9 +924,13 @@ func (d *Daemon) prepareSpawnPrelock(ctx context.Context, msg *protocol.SpawnSes
 	return req, "", nil, nil
 }
 
+const spawnPrepareLimit = 30 * time.Second
+
+const spawnPrepareTimer stepclock.Name = "spawn-prepare"
+
 func (d *Daemon) runSpawnPipelineProtected(protection foregroundCleanupProtection, msg *protocol.SpawnSessionMessage, policy internalSpawnPolicy) (placed placementOutcome, rejection *spawnRejection) {
 	d.awaitSpawnHarness(msg)
-	ctx, cancel := context.WithTimeout(protection.Context(), 30*time.Second)
+	ctx, cancel := d.clock.WithTimeout(protection.Context(), spawnPrepareTimer, spawnPrepareLimit)
 	defer cancel()
 	req, redirectHolder, early, rejection := d.prepareSpawnPrelock(ctx, msg, policy)
 	if early != nil {
@@ -944,7 +949,7 @@ func (d *Daemon) runSpawnPipelineProtected(protection foregroundCleanupProtectio
 }
 
 func (d *Daemon) runSpawnPipelineLocked(protection foregroundCleanupProtection, msg *protocol.SpawnSessionMessage, policy internalSpawnPolicy) (placed placementOutcome, rejection *spawnRejection) {
-	ctx, cancel := context.WithTimeout(protection.Context(), 30*time.Second)
+	ctx, cancel := d.clock.WithTimeout(protection.Context(), spawnPrepareTimer, spawnPrepareLimit)
 	defer cancel()
 	req, redirectHolder, early, rejection := d.prepareSpawnPrelock(ctx, msg, policy)
 	if early != nil {

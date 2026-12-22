@@ -12,6 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/transcript"
 )
 
@@ -20,6 +21,8 @@ const deliverTimeout = 15 * time.Second
 
 // Full header scans: 91 real files <=125ms; 10,000 synthetic files across two directories <=7.3s.
 const resumeAvailabilityTimeout = 10 * time.Second
+
+const resumeAvailabilityTimer stepclock.Name = "resume-availability"
 
 type Source struct {
 	host    harness.Host
@@ -336,7 +339,7 @@ func (c conversations) resumable(refs []harness.ConversationRef) map[harness.Con
 	for i, ref := range refs {
 		asked[i] = resumeConversation{Agent: string(ref.Harness), CWD: ref.Dir, ResumeSessionID: ref.ID}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), resumeAvailabilityTimeout)
+	ctx, cancel := c.src.host.Clock().WithTimeout(context.Background(), resumeAvailabilityTimer, resumeAvailabilityTimeout)
 	defer cancel()
 	var result resumeAvailableResult
 	err := c.src.plugins.Call(ctx, c.plugin, "driver.resume_available", resumeAvailableParams{Conversations: asked}, &result)

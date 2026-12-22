@@ -16,12 +16,18 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 const pluginAPIVersion = 7
 const pluginHealthMethod = "attn.health"
 const pluginHealthInterval = 15 * time.Second
 const pluginHealthTimeout = 2 * time.Second
+
+const (
+	PluginHealthTimer       stepclock.Name = "plugin-health"
+	pluginHealthAnswerTimer stepclock.Name = "plugin-health-answer"
+)
 
 const (
 	jsonRPCParseError     = -32700
@@ -639,26 +645,26 @@ func (d *Daemon) callPlugin(ctx context.Context, name, method string, params int
 }
 
 func (d *Daemon) monitorPluginHealth(plugin *pluginConnection) {
-	timer := time.NewTimer(500 * time.Millisecond)
-	defer timer.Stop()
+	timer := wallClock.NewTimer(PluginHealthTimer, 500*time.Millisecond)
+	defer func() { timer.Stop() }()
 	for {
 		select {
 		case <-d.life.Done():
 			return
-		case <-timer.C:
+		case <-timer.C():
 		}
 
 		if d.ensurePluginRegistry().get(plugin.name) != plugin {
 			return
 		}
 		d.checkPluginHealth(plugin)
-		timer.Reset(pluginHealthInterval)
+		timer = d.clock.NewTimer(PluginHealthTimer, pluginHealthInterval)
 	}
 }
 
 func (d *Daemon) checkPluginHealth(plugin *pluginConnection) {
-	now := time.Now().UTC()
-	ctx, cancel := context.WithTimeout(context.Background(), pluginHealthTimeout)
+	now := d.clock.Wall().UTC()
+	ctx, cancel := d.clock.WithTimeout(context.Background(), pluginHealthAnswerTimer, pluginHealthTimeout)
 	defer cancel()
 
 	var result pluginHealthResult

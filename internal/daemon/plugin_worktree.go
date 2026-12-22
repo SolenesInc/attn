@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/git"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -32,6 +33,8 @@ const (
 	providerStatusDecline = "decline"
 	providerStatusError   = "error"
 )
+
+const worktreePluginCallTimer stepclock.Name = "worktree-plugin-call"
 
 type worktreeCreateProviderParams struct {
 	MainRepo      string  `json:"main_repo"`
@@ -99,7 +102,7 @@ func (d *Daemon) dispatchWorktreeHooks(ctx context.Context, surface string, para
 }
 
 func (d *Daemon) callWorktreeHook(ctx context.Context, handler pluginSurfaceHandler, surface string, params any) error {
-	callCtx, cancel := context.WithTimeout(ctx, handler.Timeout)
+	callCtx, cancel := d.clock.WithTimeout(ctx, worktreePluginCallTimer, handler.Timeout)
 	err := d.callPlugin(callCtx, handler.PluginName, surface, params, nil)
 	cancel()
 	if err != nil {
@@ -153,7 +156,7 @@ func (d *Daemon) dispatchWorktreeCreateProvider(ctx context.Context, mainRepo, b
 	params := beforeCreateParams(mainRepo, branch, startingFrom, requestedPath)
 	for _, provider := range providers {
 		var result worktreeCreateProviderResult
-		callCtx, cancel := context.WithTimeout(ctx, provider.Timeout)
+		callCtx, cancel := d.clock.WithTimeout(ctx, worktreePluginCallTimer, provider.Timeout)
 		err := d.callPlugin(callCtx, provider.PluginName, worktreeCreateProviderSurface, params, &result)
 		cancel()
 		if err != nil {
@@ -200,7 +203,7 @@ func (d *Daemon) dispatchWorktreeDeleteProvider(mainRepo, path, branch string, f
 	}
 	for _, provider := range providers {
 		var result worktreeDeleteProviderResult
-		ctx, cancel := context.WithTimeout(context.Background(), provider.Timeout)
+		ctx, cancel := d.clock.WithTimeout(context.Background(), worktreePluginCallTimer, provider.Timeout)
 		err := d.callPlugin(ctx, provider.PluginName, worktreeDeleteProviderSurface, params, &result)
 		cancel()
 		if err != nil {
@@ -385,7 +388,7 @@ func (d *Daemon) captureWorktreeSetup(ctx context.Context, wt *store.Worktree, p
 			return nil, keptCheckout(wt.Path, "plugin %s set it up and cannot set it up again, because it does not handle %s", plugin, worktreeCaptureSurface)
 		}
 		var result worktreeCaptureResult
-		callCtx, cancel := context.WithTimeout(ctx, handler.Timeout)
+		callCtx, cancel := d.clock.WithTimeout(ctx, worktreePluginCallTimer, handler.Timeout)
 		err := d.callPlugin(callCtx, plugin, worktreeCaptureSurface, params, &result)
 		cancel()
 		if err != nil {
@@ -421,7 +424,7 @@ func (d *Daemon) restoreWorktreeSetup(ctx context.Context, row store.SavedChecko
 		}
 		params := worktreeSetupParams{MainRepo: row.MainRepo, Path: row.Path, Branch: row.Branch, Tip: row.Head, Setup: setup.Setup}
 		var result worktreeRestoreResult
-		callCtx, cancel := context.WithTimeout(ctx, handler.Timeout)
+		callCtx, cancel := d.clock.WithTimeout(ctx, worktreePluginCallTimer, handler.Timeout)
 		err = d.callPlugin(callCtx, setup.Plugin, worktreeRestoreSurface, params, &result)
 		cancel()
 		if err != nil {

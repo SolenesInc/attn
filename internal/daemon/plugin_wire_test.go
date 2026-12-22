@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -332,7 +333,6 @@ func TestAPluginHelloConnectsItUntilItHangsUp(t *testing.T) {
 }
 
 func TestPluginHealthReachesTheAppOnlyWhenItChanges(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		installPluginTheTestPlays(t, w, "health-provider")
@@ -344,7 +344,9 @@ func TestPluginHealthReachesTheAppOnlyWhenItChanges(t *testing.T) {
 
 		poll := func(answer pluginHealth) {
 			t.Helper()
-			plugin.answer(plugin.expect("attn.health", nil), answer)
+			check, armings := plugin.expect("attn.health", nil), w.clock.Armings()
+			plugin.answer(check, answer)
+			w.awaitArmedSince(daemon.PluginHealthTimer, armings)
 			w.settle()
 		}
 		poll(pluginHealth{OK: true, Message: "ready"})
