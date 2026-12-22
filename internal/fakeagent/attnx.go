@@ -24,6 +24,8 @@ const Attnx = Harness("attnx")
 //	gate <fifo>    says a line and starts a command, then holds the run until a writer opens fifo or attn stops it
 //	call <n>       reads n files
 //	ask <command>  runs command, for which it asks unless attn lets bash run freely, and answers with what came of it
+//	program <command>
+//	               calls codemode with a program that runs command as ask does, and answers with what came of it
 //	leave <fifo> <script>
 //	               starts a command in the background, which ends once a writer opens fifo, as interrupted when a new
 //	               process goes on, or, with "next" for fifo, just before attnx takes the next message, which so crosses

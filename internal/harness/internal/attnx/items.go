@@ -31,10 +31,11 @@ const (
 var fileTools = []string{read, write, edit}
 
 var toolKinds = map[string]chatlog.ToolKind{
-	bash:  chatlog.ToolExecute,
-	read:  chatlog.ToolRead,
-	write: chatlog.ToolEdit,
-	edit:  chatlog.ToolEdit,
+	bash:     chatlog.ToolExecute,
+	codemode: chatlog.ToolExecute,
+	read:     chatlog.ToolRead,
+	write:    chatlog.ToolEdit,
+	edit:     chatlog.ToolEdit,
 }
 
 func (fx *effects) item(id string, it item) {
@@ -229,6 +230,15 @@ func (fx *effects) newCall(it item) chatlog.Call {
 	if server, tool, ok := chat.ParseMCPName(it.Tool); ok {
 		call.Server, call.Title = server, tool
 	}
+	if it.By != "" {
+		call.Parent = chat.CallID(fx.s.Session, it.By)
+	}
+	var program struct {
+		Code string `json:"code"`
+	}
+	if it.Tool == codemode && json.Unmarshal(it.Arguments, &program) == nil {
+		call.Subject = program.Code
+	}
 	var file struct {
 		Path    string `json:"path"`
 		Content string `json:"content"`
@@ -319,7 +329,7 @@ func (fx *effects) decided(entry string) {
 }
 
 func subjectOf(call chatlog.Call) *approvaljudge.Call {
-	if call.Tool == chatlog.ToolExecute {
+	if call.Name == bash {
 		return approval.Shell(call.Input, "command")
 	}
 	return approval.Tool(call.Name)

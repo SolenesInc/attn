@@ -13823,13 +13823,13 @@ model ChatCallRow {
   output?: ChatCallOutput;
   // How long it took.
   ms?: safeint;
-  // A call that started a subagent: how many calls of each ChatToolKind the
-  // subagent made, and the newest entry among them. chat_rows with entry as
-  // from, to and this row's id as work answers those calls.
+  // A call whose subagent or program made calls: how many of each ChatToolKind,
+  // and the newest entry among them. chat_rows with entry as from, to and this
+  // row's id as work answers those calls.
   calls?: Record<int32>;
   to?: safeint;
-  // A call that started a subagent: how many of the subagent's calls wait on
-  // the person's answer, whose cards show once the row unfolds.
+  // A call whose subagent or program made calls: how many of them wait on the
+  // person's answer, whose cards show once the row unfolds.
   waiting?: int32;
   // Set when its agent asked before running it: waiting while the chat
   // holds the request, then how it was answered.

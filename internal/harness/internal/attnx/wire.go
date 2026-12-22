@@ -152,6 +152,7 @@ type item struct {
 
 	Request string `json:"request"`
 	Call    string `json:"call"`
+	By      string `json:"by"`
 
 	Tool      string          `json:"tool"`
 	Arguments json.RawMessage `json:"arguments"`

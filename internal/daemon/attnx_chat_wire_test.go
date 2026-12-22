@@ -406,14 +406,29 @@ func TestAChatThatWaitsForAKeyStillAsksForItsCommandsOnceToldTo(t *testing.T) {
 	}
 }
 
-func TestAProgramOfAnAttnxChatRunsAndItsCommandWaitsForTheUser(t *testing.T) {
+func TestAProgramOfAnAttnxChatHoldsItsCallsAndTheirQuestions(t *testing.T) {
 	_, app, session := attnxChat(t)
 	setPermissionMode(t, app, session, protocol.ChatPermissionModeAcceptEdits)
 	screen := watchChat(t, app, session, "screen-1", nil)
-	sendToChat(t, app, session, "words-1", "program make build")
-	asked := screen.awaitRow(func(r chatRow) bool { return r.Approval != nil })
-	if asked.Subject != "make build" {
-		t.Fatalf("the user is asked about %q, want the command that the program runs", asked.Subject)
+	mark := sendToChat(t, app, session, "words-1", "program make build")
+	program := screen.awaitRow(func(r chatRow) bool { return r.Waiting == 1 })
+	if want := `await tools.bash({command: "make build"})`; program.Subject != want {
+		t.Fatalf("the program shows as %q, want its code %q", program.Subject, want)
+	}
+	id := protocol.SessionID(session)
+	waiting := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: id, Waiting: protocol.Ptr(true)}).Rows
+	if len(waiting) != 1 || waiting[0].Subject != "make build" {
+		t.Fatalf("the user is asked about %+v, want the command that the program runs", waiting)
+	}
+	requireTalked(t, "yes-1", approve(t, app, session, waiting[0].ID, "yes-1", "now", ""))
+	rows := turnRows(t, app, session, mark)
+	want := []string{"notice: victor switched from YOLO to Accept edits", "user: program make build", "call: ", "assistant: the program was done"}
+	if got := rowTexts(rows); !slices.Equal(got, want) {
+		t.Fatalf("the chat shows %q, want the program's command under the program: %q", got, want)
+	}
+	held := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: id, From: protocol.Ptr(int(program.Entry)), To: protocol.Ptr(int(rows[2].To)), Work: protocol.Ptr(program.ID)}).Rows
+	if len(held) != 1 || held[0].Subject != "make build" || held[0].Status != "done" {
+		t.Fatalf("the program unfolds to %+v, want the command it ran", held)
 	}
 }
 

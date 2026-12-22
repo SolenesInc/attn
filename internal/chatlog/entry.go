@@ -115,7 +115,7 @@ type Call struct {
 	Ended    int64           `json:"ended,omitempty"`
 	Task     string          `json:"task,omitempty"`
 	Approval *Approval       `json:"approval,omitempty"`
-	// Parent is the id of the call entry whose subagent made this call.
+	// Parent is the id of the call entry whose subagent or program made this call.
 	Parent string `json:"parent,omitempty"`
 }
 

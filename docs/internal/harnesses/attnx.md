@@ -51,7 +51,8 @@ against scripted services of OpenAI and Anthropic on 2026-12-22.
 - **Approvals:** attnx runs the tools in `freeTools` and asks about every
   other call. Accept edits frees the three file tools, `stop`, `codemode` and
   attn's approved tools. A call that a program makes is asked about as any other
-  `[283cc66]`. YOLO frees `*`. attnx has no mode in which a model decides.
+  `[283cc66]`, and the chat shows it under the program's row. YOLO frees `*`.
+  attnx has no mode in which a model decides.
 - **Commands in the background:** a call of `bash` with `background` is done at
   once, and its command goes on. When it ends the model hears of it, in the run
   that goes on or in one that attnx starts by itself. When the run that goes on
