@@ -197,9 +197,10 @@ const without = (opened: ReadonlySet<string>, keys: Iterable<string>): ReadonlyS
   return left.size === opened.size ? opened : left
 }
 
-const toEnd = ({ scrollTo }: ChatLocal): ScrollTo => ({
-  target: ScrollTarget.End(),
-  id: Number(scrollTo.id) + 1,
+const toEnd = ({ scrollTo }: ChatLocal) => ({
+  following: true,
+  reachedEnd: false,
+  scrollTo: { target: ScrollTarget.End(), id: Number(scrollTo.id) + 1 },
 })
 
 const noItem = ScrollTarget.Key({ key: 'no item' })
@@ -763,8 +764,7 @@ export const ChatScreen = Native.component({
           view,
           opened,
           asked: unasked.length === 0 ? asked : new Set([...asked, ...unasked]),
-          following: model.following || follows,
-          scrollTo: follows ? toEnd(model) : model.scrollTo,
+          ...(follows ? toEnd(model) : {}),
         }).run(...readFolds(view, opened), ...readRules(unasked))
       }
       case 'ReachedDay':
@@ -779,16 +779,16 @@ export const ChatScreen = Native.component({
           older?.more === true &&
           !older.reading &&
           older.failed === undefined
-        const lostEnd = model.following && !atEnd && !scrolling
         return $.evolve({
           atEnd,
           reachedEnd,
-          following: lostEnd || (atEnd && (model.following || scrolling)),
-          scrollTo: lostEnd ? toEnd(model) : model.scrollTo,
+          following: atEnd
+            ? model.following || scrolling
+            : model.following && !scrolling && !model.reachedEnd,
         }).run(...(reads ? [tell({ ask: 'readOlder' })] : []))
       }
       case 'PressedChatEnd':
-        return $.evolve({ following: true, scrollTo: toEnd(model) })
+        return $.evolve(toEnd(model))
       case 'PressedReadOlder':
         return $.run(tell({ ask: 'readOlder' }))
       case 'PressedReopenChat':
@@ -838,9 +838,7 @@ export const ChatScreen = Native.component({
       case 'PressedContinueChat':
         return model.continuing
           ? model
-          : $.evolve({ continuing: true, note: '', following: true, scrollTo: toEnd(model) }).run(
-              ContinueChat.make(props),
-            )
+          : $.evolve({ continuing: true, note: '', ...toEnd(model) }).run(ContinueChat.make(props))
       case 'SucceededContinueChat':
         return $.evolve({ continuing: false })
       case 'FailedContinueChat':
@@ -878,7 +876,7 @@ export const ChatScreen = Native.component({
       case 'PressedCloseChatInbox':
         return $.evolve({ inboxOpen: false })
       case 'SubmittedComposer':
-        return $.evolve({ note: '', following: true, scrollTo: toEnd(model) }).send(Owner, message)
+        return $.evolve({ note: '', ...toEnd(model) }).send(Owner, message)
       default: {
         const bell = bellAfter(model, message)
         if (bell) return $.evolve(bell)

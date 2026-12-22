@@ -183,20 +183,96 @@ index 1946d78ef6ec8efe62266c913c6422d2b73c0952..9cb690c24b7bc5bd620c77f2f6feaf8d
  /**
   * Whether `x, y` is inside `rect` grown by the given points on each side,
 diff --git a/dist/kit/VirtualList.js b/dist/kit/VirtualList.js
-index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..6a5081de4b175da316f4404cb298ea2b3cfbcb8b 100644
+index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..0753dcb3a7410e8bd65f23a56220b5511fdd6ce1 100644
 --- a/dist/kit/VirtualList.js
 +++ b/dist/kit/VirtualList.js
-@@ -430,7 +430,12 @@ export const VirtualList = /*#__PURE__*/Native.component({
-           })), following(model, props));
+@@ -238,7 +238,7 @@ const startOf = (model, props, offset = model.scrollOffset, given) => {
+ };
+ // After a content change, the stored offset can precede native's anchor
+ // adjustment. Keep the same visible item until the next scroll event.
+-const moved = (model, props, kept = false) => {
++const moved = (model, props, kept = false, stays = false) => {
+   if (model.viewport === 0) return {
+     model,
+     events: []
+@@ -249,7 +249,7 @@ const moved = (model, props, kept = false) => {
+     height: model.viewport,
+     anchor: kept && anchoredOf(props) ? model.position : null,
+     atStart: model.scrollOffset <= Virtualizer.edgeThreshold,
+-    atEnd: atEndOf(model, props),
++    atEnd: stays || atEndOf(model, props),
+     overflowing: model.content > model.viewport + 0.5,
+     length: Math.max(0, model.content - origin),
+     scrolled: null
+@@ -369,20 +369,30 @@ export const VirtualList = /*#__PURE__*/Native.component({
+             const rendered = new Set(Virtualizer.plan(model, props).items.map(i => Virtualizer.sizeKey(props, i)));
+             sizes = Object.fromEntries(Object.entries(sizes).filter(([key]) => rendered.has(key)));
+           }
++          // A list that follows the end stays at it when its viewport shrinks
++          // too, also when the content is as long as at the last scroll.
++          const stays = following(model, props);
+           return finish($, props, moved({
+             ...model,
+             sizes,
+             viewport: message.size,
+-            cross: message.cross
+-          }, props));
++            cross: message.cross,
++            aimed: stays ? null : model.aimed
++          }, props, stays, stays), stays);
          }
-       case "Requested":
--        return finish($, props, Virtualizer.update(model, props, Virtualizer.Message.RequestedScroll({
-+        // A request scrolls even when the content is as long as at the last
-+        // scroll to its target: the viewport can have moved since.
-+        return finish($, props, Virtualizer.update({
-+          ...model,
-+          aimed: null
-+        }, props, Virtualizer.Message.RequestedScroll({
-           scrollTo: message.scrollTo
-         })));
-       case "Resolved":
+       case "Scrolled":
+-        return finish($, props, moved({
+-          ...model,
+-          scrollOffset: message.offset,
+-          viewport: message.viewport,
+-          content: message.content
+-        }, props));
++        {
++          const next = {
++            ...model,
++            scrollOffset: message.offset,
++            viewport: message.viewport,
++            content: message.content
++          };
++          // Only a scroll upwards leaves an end the list follows: any other
++          // was on its way there when the content grew.
++          const stays = following(model, props) && message.offset >= model.scrollOffset;
++          return finish($, props, moved(next, props, false, stays), stays && !atEndOf(next, props));
++        }
+       case "ResizedContent":
+         {
+           const next = {
+@@ -390,8 +400,13 @@ export const VirtualList = /*#__PURE__*/Native.component({
+             content: message.content
+           };
+           // Following the end, the list stays at it until the scroll gets there.
++          // Native can have moved the scroll without an event, as Android does
++          // when the viewport grows, so it is sent there again.
+           return following(model, props) ? finish($, props, {
+-            model: next,
++            model: {
++              ...next,
++              aimed: null
++            },
+             events: []
+           }, true) : finish($, props, moved(next, props, true));
+         }
+@@ -399,7 +414,7 @@ export const VirtualList = /*#__PURE__*/Native.component({
+         return finish($, props, moved({
+           ...model,
+           spacer: message.at
+-        }, props, true));
++        }, props, true, following(model, props)));
+       case "LaidOutItem":
+         {
+           const {
+@@ -500,7 +515,7 @@ export const VirtualList = /*#__PURE__*/Native.component({
+       // Most scroll events leave the same items visible and send nothing.
+       // A waiting request's plan is around its target, not the viewport, so
+       // the scroll that reaches the target is sent.
+-      return props.trackScroll !== true && plan.request === null && Virtualizer.same(viewport, model.viewport) && Virtualizer.same(content, model.content) && Virtualizer.within(plan.first, start) && Virtualizer.within(plan.last, start + viewport) && offset <= Virtualizer.edgeThreshold === model.atStart && atEndOf({
++      return props.trackScroll !== true && plan.request === null && !(following(model, props) && offset !== model.scrollOffset) && Virtualizer.same(viewport, model.viewport) && Virtualizer.same(content, model.content) && Virtualizer.within(plan.first, start) && Virtualizer.within(plan.last, start + viewport) && offset <= Virtualizer.edgeThreshold === model.atStart && atEndOf({
+         scrollOffset: offset,
+         viewport,
+         content
