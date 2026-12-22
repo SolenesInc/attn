@@ -262,6 +262,11 @@ impl State {
         self.notebook.finder = None;
         self.notebook.root_picker = None;
         self.views.confirming = None;
+        self.synced_domain_rev = 0;
+        self.drafts.reset_shared_rev();
+        self.readings.reset_shared_rev();
+        self.views.reset_shared_rev();
+        self.window.garden.reset_shared_rev();
         crate::module::commands::clear(self);
     }
 
@@ -486,24 +491,29 @@ pub fn bind(
 }
 
 pub(crate) fn sync_tile_window_snapshot(state: &mut State, tx: &mut Tx) -> bool {
-    let synced_domains = sync_shared_domains(state, tx.clock());
     let facts = state.shared.facts();
     let keymap = state.shared.keymap();
     let facts_changed = !Arc::ptr_eq(&state.facts, &facts);
     let keymap_changed = !Arc::ptr_eq(&state.keymap, &keymap);
     if !facts_changed && !keymap_changed {
-        return synced_domains;
+        return sync_shared_domains(state, tx.clock());
     }
     let connected = |facts: &Facts| facts.connection == attn_client::Connection::Connected;
     let (was, is) = (connected(&state.facts), connected(&facts));
     let moved = (&state.facts.machine.id, &state.facts.machine.home)
         != (&facts.machine.id, &facts.machine.home);
+    let profile_changed = state.facts.profiles.selected != facts.profiles.selected;
     let home_closed = facts.home_closes != state.facts.home_closes;
     let machine_lost = state.facts.machine.connected && !facts.machine.connected;
     let tiles_moved = !Arc::ptr_eq(&state.facts.moved_tiles, &facts.moved_tiles);
     state.facts = facts;
     if keymap_changed {
         state.keymap = keymap;
+    }
+    if profile_changed {
+        state.synced_domain_rev = 0;
+        state.drafts.reset_shared_rev();
+        state.window.garden.reset_shared_rev();
     }
     if tiles_moved {
         state.views.follow_moves(&state.facts.moved_tiles);
@@ -530,6 +540,7 @@ pub(crate) fn sync_tile_window_snapshot(state: &mut State, tx: &mut Tx) -> bool 
     desktop::follow_window_title(state, tx);
     state.tick_tile_window(tx);
     harness::logo::follow(state, tx);
+    sync_shared_domains(state, tx.clock());
     garden::follow(state, tx);
     state.terminals.know_sessions(&state.facts);
     markdown::ids::follow(state);

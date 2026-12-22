@@ -155,13 +155,17 @@ fn take_words(state: &mut State, page: &PageId) -> String {
                 .artifacts
                 .draft_words
                 .remove(key)
-                .map(|(_, edit)| edit.text.clone());
-            let shared_text = with_comments_mut(state, page, |comments| {
+                .map(|(rev, edit)| (rev, edit.text.clone()));
+            with_comments_mut(state, page, |comments| {
+                let text = match local {
+                    Some((rev, text)) if rev == comments.words_rev => text,
+                    _ => comments.words.text.clone(),
+                };
+                comments.words = rune::TextEdit::default();
                 comments.words_rev += 1;
-                std::mem::take(&mut comments.words).text.clone()
+                text
             })
-            .unwrap_or_default();
-            local.unwrap_or(shared_text)
+            .unwrap_or_default()
         }
     }
 }
@@ -424,6 +428,7 @@ pub(crate) fn send(state: &mut State, page: &PageId, tx: &mut Tx) {
                 comments.refused = refused;
                 if sent {
                     *comments = Comments {
+                        words_rev: comments.words_rev + 1,
                         sent: Some(comments.gathered.len()),
                         ..Comments::default()
                     };

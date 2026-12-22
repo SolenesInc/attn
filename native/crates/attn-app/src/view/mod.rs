@@ -82,6 +82,10 @@ impl Tiles {
         self.window_key = key;
     }
 
+    pub(crate) fn reset_shared_rev(&mut self) {
+        self.shared_rev = 0;
+    }
+
     pub(crate) fn sync_shared(&mut self) -> bool {
         let (rev, tiles, refusals) = {
             let shared = self.shared.views.lock().unwrap();

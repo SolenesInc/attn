@@ -563,20 +563,31 @@ fn an_in_progress_artifact_comment_draft_survives_pop_out_and_bring_back() {
         said_in(&world, &window, "comment.send").is_some(),
         "the pop-out enables Send for the shared draft"
     );
+    world.tile_gesture(&window, |app| app.click(Target::key(key("comment.words"))));
+    world.tile_gesture(&window, |app| app.type_text(" edited"));
+    world.settle();
+    assert_eq!(
+        world
+            .tile_screen(&window)
+            .find(Target::key(key("comment.words")))
+            .and_then(|n| n.value)
+            .as_deref(),
+        Some("mid-comment edited")
+    );
 
     lay_out(&mut world, row(vec![pane("a"), artifact_tile(LINK)]), 3);
-    world.settle_until("main still shows the in-progress draft", |w| {
+    world.settle_until("main shows the edited draft from the pop-out", |w| {
         w.screen()
             .find(Target::key(key("comment.words")))
             .and_then(|n| n.value)
             .as_deref()
-            == Some("mid-comment")
+            == Some("mid-comment edited")
     });
     world.gesture(|app| app.click(Target::key(key("comment.send"))));
     world.settle();
     let sent = world.daemon.sent_of("artifact_comment");
     assert_eq!(sent.len(), 1, "{sent:?}");
-    assert_eq!(sent[0]["comments"][0]["words"], "mid-comment");
+    assert_eq!(sent[0]["comments"][0]["words"], "mid-comment edited");
 }
 
 #[test]

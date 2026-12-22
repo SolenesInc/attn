@@ -128,7 +128,7 @@ impl Feeds {
     }
 
     fn take_heard(&mut self) -> bool {
-        self.pending_heard.store(false, Ordering::Release);
+        let _ = self.pending_heard.swap(false, Ordering::AcqRel);
         let Feeds {
             heard: Some((_, heard)),
             by_id,

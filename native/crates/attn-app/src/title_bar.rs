@@ -60,7 +60,9 @@ pub(crate) fn title_tools(state: &State, t: &Tokens) -> Vec<El> {
             } else {
                 &attn_ui::icon::COLLAPSE
             },
-            |state, _| state.window.sidebar_hidden = !state.window.sidebar_hidden,
+            |state, tx| {
+                crate::dispatch(state, crate::Action::SessionToggleSidebar, tx);
+            },
         )
         .ink(tool_ink(false, t))
         .build(t)

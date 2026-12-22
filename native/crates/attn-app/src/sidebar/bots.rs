@@ -176,6 +176,7 @@ pub(crate) fn open_make(state: &mut State, tx: &mut Tx) {
         return;
     }
     state.window.sidebar_hidden = false;
+    crate::sidebar::bar_peek::dismiss(state);
     let bots = &mut state.window.bots;
     if bots.make.is_none() {
         let mut draft = TextEdit::default();

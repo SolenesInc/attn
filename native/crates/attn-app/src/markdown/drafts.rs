@@ -112,6 +112,12 @@ pub struct Drafts {
     seed_tiles: SeedTiles,
 }
 
+impl Drafts {
+    pub(crate) fn reset_shared_rev(&mut self) {
+        self.shared_rev = 0;
+    }
+}
+
 #[derive(Default)]
 struct SeedTiles {
     of: Arc<Vec<Desktop>>,
@@ -281,9 +287,6 @@ pub(crate) fn sync_shared(state: &mut State, now: f64) -> bool {
             return false;
         }
         if shared.profile != profile {
-            let rev = shared.revision;
-            drop(shared);
-            state.drafts.shared_rev = rev;
             return false;
         }
         (shared.revision, shared.by_uri.clone())

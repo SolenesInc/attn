@@ -393,6 +393,10 @@ impl Garden {
         self.state_menu = None;
         self.cancel_wait = None;
     }
+
+    pub(crate) fn reset_shared_rev(&mut self) {
+        self.shared_rev = 0;
+    }
 }
 
 pub(crate) fn sync_shared(state: &mut State) -> bool {
@@ -404,9 +408,6 @@ pub(crate) fn sync_shared(state: &mut State) -> bool {
             return false;
         }
         if shared.profile != selected {
-            let rev = shared.revision;
-            drop(shared);
-            state.window.garden.shared_rev = rev;
             return false;
         }
         let readings: Vec<(String, Reading)> = shared
@@ -1974,5 +1975,27 @@ mod tests {
                 .focus
                 .has_overlay(Overlay::GardenCancelWait)
         );
+    }
+
+    #[test]
+    fn pop_out_sync_snapshot_hydrates_shared_garden_after_installing_facts() {
+        let shared = Arc::new(crate::AppStore::for_instance("test"));
+        let mut facts = attn_client::Facts::default();
+        Arc::make_mut(&mut facts.profiles).selected = "work".into();
+        shared.publish_snapshot(Arc::new(facts), None);
+        shared.publish_garden_fold("work", "fold-work".into(), true, None);
+
+        let env = rune::Env {
+            system_dark: true,
+            scale: 2.0,
+        };
+        let mut rt = crate::app().headless_runtime((800.0, 600.0), env);
+        rt.update(|state, tx| {
+            state.attach_shared(shared.clone());
+            state.set_window_key(Some("win-1".into()));
+            assert!(crate::sync_tile_window_snapshot(state, tx));
+            assert!(state.window.garden.folds.contains("fold-work"));
+            assert!(!crate::sync_shared_domains(state, 0.0));
+        });
     }
 }
