@@ -39,23 +39,46 @@ func sessionReadsInboxDoorbells(session *protocol.Session) bool {
 	return session != nil && !strings.EqualFold(strings.TrimSpace(session.Agent), protocol.AgentShellValue)
 }
 
-type inboxGate chan struct{}
-
-func (g inboxGate) lock(ctx context.Context) {
-	select {
-	case g <- struct{}{}:
-		return
-	default:
-	}
-	defer stepclock.LetGo(ctx)()
-	g <- struct{}{}
+type inboxGate struct {
+	mu     sync.Mutex
+	locked bool
+	queue  []inboxTurn
 }
 
-func (g inboxGate) unlock() { <-g }
+type inboxTurn struct {
+	holdAgain func()
+	given     chan struct{}
+}
+
+func (g *inboxGate) lock(ctx context.Context) {
+	g.mu.Lock()
+	if !g.locked {
+		g.locked = true
+		g.mu.Unlock()
+		return
+	}
+	turn := inboxTurn{holdAgain: stepclock.LetGo(ctx), given: make(chan struct{})}
+	g.queue = append(g.queue, turn)
+	g.mu.Unlock()
+	<-turn.given
+}
+
+func (g *inboxGate) unlock() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if len(g.queue) == 0 {
+		g.locked = false
+		return
+	}
+	next := g.queue[0]
+	g.queue = g.queue[1:]
+	next.holdAgain()
+	close(next.given)
+}
 
 type gatedInboxState interface {
 	comparable
-	inboxGate() inboxGate
+	inboxGate() *inboxGate
 }
 
 type mailboxWake struct {
@@ -81,8 +104,8 @@ type inboxOpening struct {
 	tenderResume *tenderResumeDelivery
 }
 
-func (w *mailboxWake) inboxGate() inboxGate { return w.gate }
-func (b *doorbell) inboxGate() inboxGate    { return b.gate }
+func (w *mailboxWake) inboxGate() *inboxGate { return &w.gate }
+func (b *doorbell) inboxGate() *inboxGate    { return &b.gate }
 
 type inboxRing struct {
 	Message            protocol.SessionPlaceMessage `json:"message"`
@@ -145,11 +168,11 @@ func forgetInboxState[K comparable, S gatedInboxState](mu *sync.Mutex, states *m
 }
 
 func (d *Daemon) lockMailboxWake(ctx context.Context, a who.Address) *mailboxWake {
-	return lockInboxState(ctx, &d.home.inboxMu, &d.home.mailboxWakes, a, func() *mailboxWake { return &mailboxWake{gate: make(inboxGate, 1)} })
+	return lockInboxState(ctx, &d.home.inboxMu, &d.home.mailboxWakes, a, func() *mailboxWake { return &mailboxWake{} })
 }
 
 func (d *Daemon) lockDoorbell(ctx context.Context, session protocol.SessionID) *doorbell {
-	return lockInboxState(ctx, &d.home.inboxMu, &d.home.doorbells, session, func() *doorbell { return &doorbell{gate: make(inboxGate, 1)} })
+	return lockInboxState(ctx, &d.home.inboxMu, &d.home.doorbells, session, func() *doorbell { return &doorbell{} })
 }
 
 func (d *Daemon) forgetIdleDoorbell(session protocol.SessionID, bell *doorbell) {
