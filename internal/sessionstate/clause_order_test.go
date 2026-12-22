@@ -144,6 +144,19 @@ func TestClauseOrder(t *testing.T) {
 			wantReason: ReasonBackgroundWork,
 		},
 		{
+			why: "background work that just ended outranks the prompt-idle " +
+				"confirmation: Claude starts a turn of its own on that end, so " +
+				"settling at once shows a stop between the two",
+			evidence: evidence{TerminalEvidence: TerminalEvidence{
+				LastBusyAt: now.Add(-time.Minute)},
+				ConversationEvidence: ConversationEvidence{
+					PromptIdleAt:      now.Add(-30 * time.Second),
+					BackgroundEndedAt: now.Add(-time.Second)},
+			},
+			wantReason: ReasonSettleGrace,
+		},
+
+		{
 			why: "the harness's confirmation that the agent sits at its prompt " +
 				"outranks an open bracket: a bracket closes on a hook that may " +
 				"never arrive, and this is a second hook, on a different trigger, " +

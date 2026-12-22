@@ -93,6 +93,7 @@ func (m *mapper) Step(st *chat.Step) error {
 		}
 		st.Idle(fx.s.Core.Ready() && !fx.refused && !m.turn.Open && len(fx.stored) == 0 && len(fx.s.Core.Tasks()) == 0)
 	}
+	st.SetBackground(fx.inBackground())
 	m.turn.ReportActivity(st, m.turn.Open, fx.exit != nil, fx.quietCompact, fx.stored)
 	st.Compacting(m.tail.Compaction())
 	st.Wake(wakeAt(fx.s.Core.Due()))
@@ -142,6 +143,7 @@ func (m *mapper) lost(st *chat.Step, err error) {
 			m.end(st, chat.EndID(m.agent.ID, got), chatlog.End{Outcome: chatlog.CutShort, Calls: m.tail.Unreturned(m.agent.ID)}, got.At, false)
 		}
 	}
+	st.SetBackground(nil)
 	if !st.Ending() {
 		st.Stop()
 	}

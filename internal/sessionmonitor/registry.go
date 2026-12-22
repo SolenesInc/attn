@@ -127,6 +127,7 @@ type Monitor struct {
 	dwell                dwellPending
 	reason               string
 	compactedFrom        protocol.SessionState
+	linkRests            bool
 	trace                *statetrace.Ring
 	classifiedTurn       string
 	classifyingTurn      string

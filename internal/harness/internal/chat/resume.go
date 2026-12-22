@@ -12,6 +12,7 @@ type lastRunRead struct {
 	endID string
 	end   *chatlog.End
 	user  *chatlog.User
+	said  string
 	calls []callEntry
 }
 
@@ -40,6 +41,10 @@ func lastRun(ctx context.Context, log *chatlog.Chat) (lastRunRead, error) {
 				if run.end != nil {
 					run.user = &d
 					return run, nil
+				}
+			case chatlog.Assistant:
+				if run.end != nil && run.said == "" {
+					run.said = d.Text
 				}
 			case chatlog.Call:
 				if run.end != nil {

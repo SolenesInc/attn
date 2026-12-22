@@ -66,6 +66,7 @@ type Chat struct {
 	reported   int64
 	working    bool
 	waiting    bool
+	background bool
 	compacting bool
 }
 
@@ -230,7 +231,7 @@ func (c *Chat) run(agent Agent) {
 			}
 		}
 		if c.wasWorking() {
-			c.report(head.Position, false, true, false)
+			c.report(head, false, true, false)
 		}
 		c.syncCompactTimer(ctx)
 	}
@@ -360,7 +361,7 @@ func (c *Chat) reportRested(ctx context.Context) error {
 	if err != nil || head.Journal.Host == "" {
 		return err
 	}
-	c.report(head.Position, false, false, false)
+	c.report(head, false, false, false)
 	return nil
 }
 
@@ -409,35 +410,60 @@ func (c *Chat) wasWorking() bool {
 	return c.working || c.waiting
 }
 
-func (c *Chat) report(position int64, working, turned, waiting bool) {
+func (c *Chat) report(head chatlog.Head, working, turned, waiting bool) {
 	c.reportMu.Lock()
 	defer c.reportMu.Unlock()
+	position := head.Position
 	if position <= 0 {
 		return
 	}
+	background := !working && !waiting && len(head.Background) > 0
 	if c.reported == 0 && !working && !turned && !waiting {
-		if s := c.h.host.Sessions().Get(c.id); s != nil && s.State == protocol.SessionStateIdle {
-			c.reported = position
+		if s := c.h.host.Sessions().Get(c.id); s != nil && restsAfterRestart(s.State) {
+			c.reported, c.background = position, background
 			return
 		}
 	}
-	if c.reported != 0 && working == c.working && waiting == c.waiting && (position == c.reported || !turned) {
+	if c.reported != 0 && working == c.working && waiting == c.waiting && background == c.background && (position == c.reported || !turned) {
 		return
 	}
-	c.reported, c.working, c.waiting = position, working, waiting
-	turn := harness.TurnEnded
+	backgroundEnded := c.background && !background && !turned
+	c.reported, c.working, c.waiting, c.background = position, working, waiting, background
+	event := harness.TurnEvent{Turn: harness.TurnEnded, Epoch: c.epoch(), Seq: uint64(position)}
 	switch {
 	case waiting:
-		turn = harness.TurnApproval
+		event.Turn = harness.TurnApproval
 	case working:
-		turn = harness.TurnRunning
-	case turned && lastRunFailed(c.h.host.Life().Context(), c.log):
-		turn = harness.TurnFailed
+		event.Turn = harness.TurnRunning
+	case backgroundEnded:
+		event.Stop = &harness.Stop{Left: &harness.Left{}}
+	case turned || background:
+		last, err := lastRun(c.h.host.Life().Context(), c.log)
+		switch {
+		case err != nil || last.end == nil:
+		case turned && last.end.Outcome == chatlog.Failed:
+			event.Turn = harness.TurnFailed
+		case background && last.end.Outcome == chatlog.Answered:
+			event.Said = &last.said
+			event.Stop = &harness.Stop{Left: &harness.Left{Running: backgroundWork(head.Background)}, Yielded: true, Classifies: true}
+		}
 	}
-	c.h.host.Events().Turn(harness.FromSession(c.id), c.h.host.Clock().Now(), harness.TurnEvent{Turn: turn, Epoch: c.epoch(), Seq: uint64(position)})
+	c.h.host.Events().Turn(harness.FromSession(c.id), c.h.host.Clock().Now(), event)
 	if !working {
 		pausepoint.At(pausepoint.ChatRunEndReported)
 	}
+}
+
+func restsAfterRestart(state protocol.SessionState) bool {
+	return state == protocol.SessionStateIdle || state == protocol.SessionStateWaitingInput
+}
+
+func backgroundWork(tasks []chatlog.BackgroundTask) []protocol.BackgroundTask {
+	work := make([]protocol.BackgroundTask, 0, len(tasks))
+	for _, t := range tasks {
+		work = append(work, protocol.BackgroundTask{ID: protocol.Ptr(t.ID), Kind: protocol.Ptr(string(t.Kind)), Description: protocol.Ptr(t.Description)})
+	}
+	return work
 }
 
 func (c *Chat) compaction(open bool) {
@@ -717,7 +743,7 @@ func (c *Chat) startFailed(ctx context.Context, reason error) {
 		c.drainRings(ctx)
 	}
 	if hasNonIdle {
-		c.report(head.Position, false, true, false)
+		c.report(head, false, true, false)
 	}
 	for _, in := range stored {
 		if in.Compact != "" {

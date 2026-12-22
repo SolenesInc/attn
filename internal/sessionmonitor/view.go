@@ -241,10 +241,12 @@ func (m *Monitor) keyLocked() Key {
 
 func (m *Monitor) changeStateLocked(state string, cause Cause, request, now time.Time) bool {
 	if driver, ok := cause.(LinkTurn); ok {
-		if driver.Run == "" || driver.Seq == 0 || m.runRecord.ID != driver.Run || m.runRecord.Sequence >= driver.Seq {
+		if !m.takeLinkTurnLocked(driver) {
 			return false
 		}
-		m.runRecord.Sequence = driver.Seq
+		if m.linkRests {
+			m.linkRests, m.reason = false, ""
+		}
 		if request.After(m.lastModelRequestAt) {
 			m.lastModelRequestAt = request
 		}

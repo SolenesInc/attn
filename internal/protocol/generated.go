@@ -3143,6 +3143,26 @@ type ChatAuthor struct {
 	Name string `json:"name"`
 }
 
+type ChatBackgroundKind string
+
+const ChatBackgroundKindAgent ChatBackgroundKind = "agent"
+const ChatBackgroundKindCommand ChatBackgroundKind = "command"
+const ChatBackgroundKindOther ChatBackgroundKind = "other"
+
+type ChatBackgroundTask struct {
+	// Description corresponds to the JSON schema field "description".
+	Description *string `json:"description,omitempty,omitzero"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind ChatBackgroundKind `json:"kind"`
+
+	// Since corresponds to the JSON schema field "since".
+	Since *int `json:"since,omitempty,omitzero"`
+}
+
 type ChatCallApproval struct {
 	// Choice corresponds to the JSON schema field "choice".
 	Choice *ChatApprovalChoice `json:"choice,omitempty,omitzero"`
@@ -3928,6 +3948,9 @@ type ChatStartMessage struct {
 }
 
 type ChatState struct {
+	// Background corresponds to the JSON schema field "background".
+	Background []ChatBackgroundTask `json:"background,omitempty,omitzero"`
+
 	// Commands corresponds to the JSON schema field "commands".
 	Commands []ChatSlashCommand `json:"commands,omitempty,omitzero"`
 

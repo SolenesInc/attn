@@ -119,13 +119,13 @@ func (m *Monitor) ClassifyStop(transcriptPath string, stop StopClassification) {
 	m.classifyLastMessage(classificationStartTime, lastMessage, err, stop, assistantTurnID)
 }
 
-func (m *Monitor) ClassifyMessage(lastMessage string) {
+func (m *Monitor) ClassifyMessage(lastMessage string, stop StopClassification) {
 	if m == nil || !m.current() {
 		return
 	}
 	classificationStartTime := time.Now()
 	m.recordClassifierStarted(classificationStartTime)
-	m.classifyLastMessage(classificationStartTime, lastMessage, nil, StopClassification{}, "")
+	m.classifyLastMessage(classificationStartTime, lastMessage, nil, stop, "")
 }
 
 func (m *Monitor) classifyLastMessage(classificationStartTime time.Time, lastMessage string, err error, stop StopClassification, assistantTurnID string) {

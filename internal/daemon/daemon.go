@@ -3415,15 +3415,19 @@ func (d *Daemon) stopHookReported(msg *protocol.StopMessage) {
 	if classifies {
 		monitor.CancelAutoSettle("stop judged")
 	}
+	left := &harness.Left{Running: msg.BackgroundTasks, PendingCron: hasScheduledWork(msg)}
+	if relaxBackgroundWork {
+		left.Running = nil
+	}
 	stop := &harness.Stop{
-		Left:       &harness.Left{BackgroundWork: !relaxBackgroundWork && hasRunningWork(msg), PendingCron: hasScheduledWork(msg)},
-		Yielded:    stopIsNonTerminal(msg, relaxBackgroundWork),
+		Left:       left,
+		Yielded:    len(left.Running) > 0,
 		Classifies: classifies,
 	}
 	monitor.RecordBackgroundTasks(msg.BackgroundTasks, time.Now())
 	d.events().Turn(harness.FromTerminal(msg.ID), time.Now(), harness.TurnEvent{Turn: harness.TurnEnded, Stop: stop})
 	if stop.Yielded {
-		tasks := strings.Join(runningWork(msg), ", ")
+		tasks := strings.Join(runningWork(left.Running), ", ")
 		d.logf(
 			"handleStop: non-terminal stop session=%s scheduled_work=%d running_work=[%s]",
 			sessionID, protocol.Deref(msg.ScheduledWork), tasks,
@@ -3439,7 +3443,7 @@ func (d *Daemon) stopHookReported(msg *protocol.StopMessage) {
 		}
 		classification := sessionmonitor.StopClassification{
 			Yielded:                true,
-			RunningBackgroundTasks: runningWork(msg),
+			RunningBackgroundTasks: runningWork(left.Running),
 		}
 		d.life.Go("classifyStop", func() { monitor.ClassifyStop(msg.TranscriptPath, classification) })
 		return

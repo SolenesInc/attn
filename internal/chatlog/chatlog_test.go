@@ -146,6 +146,10 @@ func (m model) apply(b chatlog.Batch) (model, bool) {
 		next.head.AgentSession = b.AgentSession
 		changed = true
 	}
+	if b.Background != nil && !slices.Equal(*b.Background, next.head.Background) {
+		next.head.Background = *b.Background
+		changed = true
+	}
 	if !changed {
 		return m, true
 	}
@@ -196,7 +200,7 @@ func TestCommitsFollowTheLogsRule(t *testing.T) {
 			if ok != (err == nil) || !ok && !errors.Is(err, chatlog.ErrConflict) {
 				t.Fatalf("batch %#v: refused=%v, the rule says refused=%v (err %v)", b, err != nil, !ok, err)
 			}
-			if err == nil && head != want.head {
+			if err == nil && !reflect.DeepEqual(head, want.head) {
 				t.Fatalf("commit answered head %+v, want %+v", head, want.head)
 			}
 			models[target] = want
@@ -286,7 +290,7 @@ func requireState(t *rapid.T, chat *chatlog.Chat, m model) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if head != m.head {
+	if !reflect.DeepEqual(head, m.head) {
 		t.Fatalf("head %+v, want %+v", head, m.head)
 	}
 	state, err := chat.State(ctx)
@@ -434,6 +438,13 @@ func drawBatch(t *rapid.T, label string, m model) chatlog.Batch {
 		b.Answered = []int64{rapid.SampledFrom(waiting).Draw(t, label+"answered")}
 	}
 	b.AgentSession = rapid.SampledFrom([]string{"", "s1", "s2"}).Draw(t, label+"session")
+	if rapid.Bool().Draw(t, label+"background") {
+		var running []chatlog.BackgroundTask
+		for i := range rapid.IntRange(0, 2).Draw(t, label+"tasks") {
+			running = append(running, chatlog.BackgroundTask{ID: fmt.Sprintf("t%d", i), Kind: chatlog.BackgroundCommand, Description: "make", Started: rapid.Int64Range(0, 1).Draw(t, fmt.Sprintf("%sstarted%d", label, i))})
+		}
+		b.Background = &running
+	}
 	b.State = drawState(t, label)
 	if rapid.IntRange(0, 5).Draw(t, label+"contradict") == 0 {
 		contradict(t, label, m, &b)

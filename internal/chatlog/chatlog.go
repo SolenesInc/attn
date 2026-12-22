@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -172,6 +173,22 @@ type Applied struct {
 	AgentMode string `json:"agent_mode,omitempty"`
 }
 
+type BackgroundKind string
+
+const (
+	BackgroundCommand BackgroundKind = "command"
+	BackgroundAgent   BackgroundKind = "agent"
+	BackgroundOther   BackgroundKind = "other"
+)
+
+// BackgroundTask is work the chat's agent runs beside its turns. Started is in ms since the epoch.
+type BackgroundTask struct {
+	ID          string         `json:"id"`
+	Kind        BackgroundKind `json:"kind"`
+	Description string         `json:"description,omitempty"`
+	Started     int64          `json:"started,omitempty"`
+}
+
 type SettleModel struct {
 	ExpectedGen int64
 	Harness     harness.ID
@@ -194,6 +211,7 @@ type Head struct {
 	DesiredGen   int64
 	Applied      Applied
 	StoppedAt    int64
+	Background   []BackgroundTask
 }
 
 type Mark struct {
@@ -226,6 +244,7 @@ type Batch struct {
 	Applied            *Applied
 	SettleModel        *SettleModel
 	StoppedAt          *int64
+	Background         *[]BackgroundTask
 }
 
 type Change interface{ change() }
@@ -319,10 +338,11 @@ type Line struct {
 }
 
 type Read struct {
-	Position int64
-	Entries  []Entry
-	Desired  Desired
-	Applied  Applied
+	Position   int64
+	Entries    []Entry
+	Desired    Desired
+	Applied    Applied
+	Background []BackgroundTask
 }
 
 var ErrConflict = errors.New("chatlog: batch contradicts the log")
@@ -360,13 +380,18 @@ func (c *Chat) Commit(ctx context.Context, b Batch) (Head, error) {
 	if err != nil {
 		return Head{}, err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO chat (id, position, agent_session, agent_config, journal_host, journal_offset, journal_ended, out_seq, leaving_for, owed, desired, desired_gen, applied, stopped_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	background, err := backgroundText(head.Background)
+	if err != nil {
+		return Head{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO chat (id, position, agent_session, agent_config, journal_host, journal_offset, journal_ended, out_seq, leaving_for, owed, desired, desired_gen, applied, stopped_at, background)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET position = excluded.position, agent_session = excluded.agent_session,
 			agent_config = excluded.agent_config, journal_host = excluded.journal_host, journal_offset = excluded.journal_offset,
 			journal_ended = excluded.journal_ended, out_seq = excluded.out_seq, leaving_for = excluded.leaving_for, owed = excluded.owed,
-			desired = excluded.desired, desired_gen = excluded.desired_gen, applied = excluded.applied, stopped_at = excluded.stopped_at`,
-		c.id, head.Position, head.AgentSession, head.AgentConfig, head.Journal.Host, head.Journal.Offset, head.JournalEnded, head.OutSeq, leaving, head.Owed, desired, head.DesiredGen, applied, head.StoppedAt); err != nil {
+			desired = excluded.desired, desired_gen = excluded.desired_gen, applied = excluded.applied, stopped_at = excluded.stopped_at,
+			background = excluded.background`,
+		c.id, head.Position, head.AgentSession, head.AgentConfig, head.Journal.Host, head.Journal.Offset, head.JournalEnded, head.OutSeq, leaving, head.Owed, desired, head.DesiredGen, applied, head.StoppedAt, background); err != nil {
 		return Head{}, err
 	}
 	if w.state != nil {
@@ -565,6 +590,10 @@ func (w *writer) apply(head *Head, b Batch) (bool, error) {
 	}
 	if b.Applied != nil && *b.Applied != head.Applied {
 		head.Applied = *b.Applied
+		changed = true
+	}
+	if b.Background != nil && !slices.Equal(*b.Background, head.Background) {
+		head.Background = slices.Clone(*b.Background)
 		changed = true
 	}
 	if b.StoppedAt != nil && *b.StoppedAt != head.StoppedAt {
@@ -803,10 +832,10 @@ type querier interface {
 
 func readHead(ctx context.Context, q querier, chat string) (Head, error) {
 	var h Head
-	var holder, leaving, desired, applied string
+	var holder, leaving, desired, applied, background string
 	var owed sql.NullInt64
-	err := q.QueryRowContext(ctx, `SELECT position, agent_session, agent_config, journal_host, journal_offset, journal_ended, out_seq, harness, leaving_for, owed, desired, desired_gen, applied, stopped_at FROM chat WHERE id = ?`, chat).
-		Scan(&h.Position, &h.AgentSession, &h.AgentConfig, &h.Journal.Host, &h.Journal.Offset, &h.JournalEnded, &h.OutSeq, &holder, &leaving, &owed, &desired, &h.DesiredGen, &applied, &h.StoppedAt)
+	err := q.QueryRowContext(ctx, `SELECT position, agent_session, agent_config, journal_host, journal_offset, journal_ended, out_seq, harness, leaving_for, owed, desired, desired_gen, applied, stopped_at, background FROM chat WHERE id = ?`, chat).
+		Scan(&h.Position, &h.AgentSession, &h.AgentConfig, &h.Journal.Host, &h.Journal.Offset, &h.JournalEnded, &h.OutSeq, &holder, &leaving, &owed, &desired, &h.DesiredGen, &applied, &h.StoppedAt, &background)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Head{}, nil
 	}
@@ -834,6 +863,11 @@ func readHead(ctx context.Context, q querier, chat string) (Head, error) {
 	} else if a != nil {
 		h.Applied = *a
 	}
+	if b, err := jsonOf[[]BackgroundTask](background, "a chat's background tasks"); err != nil {
+		return Head{}, err
+	} else if b != nil {
+		h.Background = *b
+	}
 	return h, nil
 }
 
@@ -849,6 +883,13 @@ func appliedText(a Applied) (string, error) {
 		return "", nil
 	}
 	return jsonText(&a)
+}
+
+func backgroundText(tasks []BackgroundTask) (string, error) {
+	if len(tasks) == 0 {
+		return "", nil
+	}
+	return jsonText(&tasks)
 }
 
 func pickText(pick *harness.Choice) (string, error) {
@@ -973,7 +1014,7 @@ func (c *Chat) park(ctx context.Context, tx *sql.Tx, head Head) error {
 			return err
 		}
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE chat SET harness = '', agent_session = '', agent_config = '', journal_host = '', journal_offset = 0, journal_ended = '', journal_state = X'', owed = NULL, applied = '' WHERE id = ?`, c.id)
+	_, err = tx.ExecContext(ctx, `UPDATE chat SET harness = '', agent_session = '', agent_config = '', journal_host = '', journal_offset = 0, journal_ended = '', journal_state = X'', owed = NULL, applied = '', background = '' WHERE id = ?`, c.id)
 	return err
 }
 
@@ -1103,7 +1144,7 @@ func (c *Chat) readEntries(ctx context.Context, query string, args ...any) (Read
 		return Read{}, err
 	}
 	defer rows.Close()
-	read := Read{Position: head.Position, Desired: head.Desired, Applied: head.Applied}
+	read := Read{Position: head.Position, Desired: head.Desired, Applied: head.Applied, Background: head.Background}
 	for rows.Next() {
 		var e Entry
 		var kind string

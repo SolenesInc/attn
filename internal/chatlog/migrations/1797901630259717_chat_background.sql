@@ -1,0 +1,1 @@
+ALTER TABLE chat ADD COLUMN background TEXT NOT NULL DEFAULT '';

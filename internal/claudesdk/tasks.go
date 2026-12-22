@@ -14,6 +14,7 @@ type Task struct {
 	RunID       string `json:"run_id,omitzero"`
 	Type        string `json:"type,omitzero"`
 	Description string `json:"description,omitzero"`
+	StartTime   int64  `json:"start_time,omitzero"`
 	Ambient     bool   `json:"ambient,omitzero"`
 	Waiting     bool   `json:"waiting,omitzero"`
 }
@@ -28,6 +29,7 @@ type backgroundTasksChanged struct {
 		RunID       string `json:"run_id"`
 		TaskType    string `json:"task_type"`
 		Description string `json:"description"`
+		StartTime   int64  `json:"start_time"`
 		Ambient     bool   `json:"ambient"`
 	} `json:"tasks"`
 	WaitingTaskIDs []string `json:"waiting_task_ids"`
@@ -40,7 +42,7 @@ func (s *State) replaceTasks(m Message) {
 	}
 	var next []Task
 	for _, t := range f.Tasks {
-		next = append(next, Task{ID: t.TaskID, RunID: t.RunID, Type: t.TaskType, Description: t.Description, Ambient: t.Ambient})
+		next = append(next, Task{ID: t.TaskID, RunID: t.RunID, Type: t.TaskType, Description: t.Description, StartTime: t.StartTime, Ambient: t.Ambient})
 	}
 	for _, id := range f.WaitingTaskIDs {
 		if slices.ContainsFunc(next, func(t Task) bool { return t.ID == id }) {

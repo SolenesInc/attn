@@ -436,7 +436,7 @@ func TestAClaudeChatKeepsItsAgentThroughASettingChangeWhileBackgroundWorkRuns(t 
 	mark := sendToChat(t, app, session, "words-1", "start background work")
 	first := w.HeadlessTask()
 	first.AnswerWithCacheThenIdle("started", 1_000, 5*time.Minute, "bg-1")
-	turnEnded(app, session, mark)
+	restsOnBackground(app, session, mark)
 	w.HeadlessTask().SetBackgroundTasks("bg-1")
 
 	setSetting(t, app, "bots_enabled", "true")
@@ -446,7 +446,7 @@ func TestAClaudeChatKeepsItsAgentThroughASettingChangeWhileBackgroundWorkRuns(t 
 		t.Fatalf("with background work running, a message after bots_enabled reached Claude as %q in a process with %q, want the process that runs the work, %q", second.Prompt, second.Argv, first.Argv)
 	}
 	second.AnswerWithCacheThenIdle("still going", 1_000, 5*time.Minute, "bg-1")
-	turnEnded(app, session, mark)
+	restsOnBackground(app, session, mark)
 
 	w.HeadlessTask().SetBackgroundTasks()
 	first.AwaitExited()

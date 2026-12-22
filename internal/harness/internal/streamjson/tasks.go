@@ -1,7 +1,9 @@
 package streamjson
 
 import (
+	"cmp"
 	"encoding/json"
+	"slices"
 	"strconv"
 
 	"github.com/victorarias/attn/internal/chatlog"
@@ -121,6 +123,26 @@ func (fx *effects) background(f taskFrame) {
 	}
 	id := "task/" + fx.m.agent.ID + "/" + strconv.FormatInt(fx.got.End, 10)
 	fx.st.Change(chatlog.Add{ID: id, Data: chatlog.Notice{Event: chatlog.NoticeBackground, Text: what + " " + words, At: fx.at()}})
+}
+
+var backgroundKinds = map[string]chatlog.BackgroundKind{
+	"local_bash": chatlog.BackgroundCommand,
+	subagentTask: chatlog.BackgroundAgent,
+}
+
+func (fx *effects) inBackground() []chatlog.BackgroundTask {
+	if fx.exit != nil {
+		return nil
+	}
+	var running []chatlog.BackgroundTask
+	for _, t := range fx.s.Core.Tasks() {
+		if t.Ambient {
+			continue
+		}
+		running = append(running, chatlog.BackgroundTask{ID: t.ID, Kind: cmp.Or(backgroundKinds[t.Type], chatlog.BackgroundOther), Description: t.Description, Started: t.StartTime})
+	}
+	slices.SortStableFunc(running, func(a, b chatlog.BackgroundTask) int { return cmp.Compare(a.Started, b.Started) })
+	return running
 }
 
 func (fx *effects) taskDescription(f taskFrame) string {

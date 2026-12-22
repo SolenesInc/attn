@@ -144,6 +144,8 @@ func (s *Step) SetApplied(applied chatlog.Applied) {
 	s.batch.Applied = new(applied)
 }
 
+func (s *Step) SetBackground(running []chatlog.BackgroundTask) { s.batch.Background = &running }
+
 func (s *Step) SettleModel(harnessID harness.ID, model, effort string, notice *chatlog.Add) {
 	s.Desired.Harness, s.Desired.Model, s.Desired.Effort = harnessID, model, effort
 	s.batch.SettleModel = &chatlog.SettleModel{
@@ -435,7 +437,7 @@ func (c *Conn) step(ctx context.Context, lines []JournalLine, hostGone bool) (bo
 		c.chat.compaction(false)
 	}
 	if step.activity != nil && c.chat != nil {
-		c.chat.report(committedHead.Position, step.activity.Working, step.activity.Turned, step.waiting())
+		c.chat.report(committedHead, step.activity.Working, step.activity.Turned, step.waiting())
 	}
 	if step.compacting != nil && *step.compacting && c.chat != nil {
 		c.chat.compaction(true)

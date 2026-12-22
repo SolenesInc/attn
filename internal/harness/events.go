@@ -49,8 +49,8 @@ type Stop struct {
 }
 
 type Left struct {
-	BackgroundWork bool
-	PendingCron    bool
+	Running     []protocol.BackgroundTask
+	PendingCron bool
 }
 
 type Reporter struct {

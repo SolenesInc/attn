@@ -59,6 +59,7 @@ type ConversationEvidence struct {
 	TurnSince         time.Time
 	ToolOpen          bool
 	BackgroundWork    bool
+	BackgroundEndedAt time.Time
 	PendingCron       bool
 	Compacting        bool
 	IdleCompaction    bool
@@ -185,6 +186,10 @@ func Resolve(terminal TerminalEvidence, conversation ConversationEvidence, polic
 		return Resolution{State: protocol.SessionStateWorking, Reason: ReasonCompacting}
 	}
 
+	if !e.BackgroundEndedAt.IsZero() && now.Sub(e.BackgroundEndedAt) <= policy.SettleGrace {
+		return Resolution{Hold: true, Reason: ReasonSettleGrace}
+	}
+
 	if e.BackgroundWork {
 		if r, ok := classifierVerdict(e); ok {
 			return r
@@ -292,6 +297,7 @@ func expiryInstants(e evidence, policy Policy, now time.Time) []time.Time {
 	expires(lastActive, policy.StaleAfter+policy.SettleGrace)
 	expires(e.LastMovement, policy.StuckAfter)
 	expires(e.ClassifyingSince, policy.ClassifierTimeout)
+	expires(e.BackgroundEndedAt, policy.SettleGrace)
 	if e.LastClassifier != nil {
 		expires(e.LastClassifier.ObservedAt, policy.ParkedAfter)
 	}

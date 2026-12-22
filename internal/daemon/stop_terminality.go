@@ -9,9 +9,9 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-func runningWork(msg *protocol.StopMessage) []string {
-	running := make([]string, 0, len(msg.BackgroundTasks))
-	for _, task := range msg.BackgroundTasks {
+func runningWork(tasks []protocol.BackgroundTask) []string {
+	running := make([]string, 0, len(tasks))
+	for _, task := range tasks {
 		running = append(running, backgroundTaskLabel(task))
 	}
 	return running
@@ -31,16 +31,8 @@ func backgroundTaskLabel(task protocol.BackgroundTask) string {
 	return kind + " " + strconv.Quote(name)
 }
 
-func hasRunningWork(msg *protocol.StopMessage) bool {
-	return len(msg.BackgroundTasks) > 0
-}
-
 func hasScheduledWork(msg *protocol.StopMessage) bool {
 	return protocol.Deref(msg.ScheduledWork) > 0
-}
-
-func stopIsNonTerminal(msg *protocol.StopMessage, relaxBackgroundWork bool) bool {
-	return !relaxBackgroundWork && hasRunningWork(msg)
 }
 
 func (d *Daemon) handleBackgroundTaskStarted(conn net.Conn, msg *protocol.BackgroundTaskStartedMessage) {

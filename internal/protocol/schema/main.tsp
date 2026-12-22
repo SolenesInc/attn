@@ -13608,6 +13608,18 @@ model ChatPermission {
   modes: ChatPermissionMode[];
 }
 
+enum ChatBackgroundKind { command, agent, other }
+
+// Work the chat's agent runs beside its turns. It can go on after a run ends.
+model ChatBackgroundTask {
+  id: string;
+  kind: ChatBackgroundKind;
+  // What the agent said the task does.
+  description?: string;
+  // When it began, in ms since the epoch.
+  since?: safeint;
+}
+
 // How the chat stands, beside its rows.
 model ChatState {
   status: ChatStatus;
@@ -13629,6 +13641,8 @@ model ChatState {
   compactThreshold?: safeint;
   // Slash commands offered by the running chat harness.
   commands?: ChatSlashCommand[];
+  // What runs in the background, oldest first.
+  background?: ChatBackgroundTask[];
 }
 
 // The person's words to a chat, from its composer. The home places them on

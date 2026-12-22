@@ -83,6 +83,7 @@ type view struct {
 	runStartedAt    int64
 	desired         chatlog.Desired
 	applied         chatlog.Applied
+	background      []chatlog.BackgroundTask
 	commandsHarness string
 	wireCommands    []protocol.ChatSlashCommand
 }
@@ -99,7 +100,7 @@ func (v *view) open(ctx context.Context, chat *chatlog.Chat) error {
 		return err
 	}
 	v.position = first.Position
-	v.desired, v.applied = first.Desired, first.Applied
+	v.desired, v.applied, v.background = first.Desired, first.Applied, first.Background
 	v.window = first.Entries
 	if len(first.Entries) > 0 {
 		v.before = first.Entries[0].Seq - 1
@@ -214,7 +215,7 @@ func (v *view) setCommands(harness string, cmds []chatlog.SlashCommand) {
 
 func (v *view) apply(read chatlog.Read) {
 	v.position = read.Position
-	v.desired, v.applied = read.Desired, read.Applied
+	v.desired, v.applied, v.background = read.Desired, read.Applied, read.Background
 	v.syncCommandsHarness()
 	for _, e := range read.Entries {
 		if e.Seq <= v.newest {
@@ -283,6 +284,9 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 		state.Inbox = append(state.Inbox, protocol.ChatQueuedInput{Input: optional(in.ID), Author: author(&in.Author), Text: in.Text, Pictures: in.Pictures, Steer: in.Turn == harness.Steer})
 	}
 	state.Commands = v.wireCommands
+	for _, task := range v.background {
+		state.Background = append(state.Background, protocol.ChatBackgroundTask{ID: task.ID, Kind: protocol.ChatBackgroundKind(task.Kind), Description: optional(task.Description), Since: nonzero(task.Started)})
+	}
 	return state
 }
 

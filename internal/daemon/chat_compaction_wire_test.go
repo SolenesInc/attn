@@ -1138,7 +1138,7 @@ func TestAStoredInputWaitingApprovalOrBackgroundTaskKeepsAnIdleClaudeChatFromCom
 
 		mark := sendToChat(t, app, session, "fill-1", "start background work")
 		w.HeadlessTask().AnswerWithCacheThenIdle("started bg", 250_000, 5*time.Minute, "bg-1")
-		turnEnded(app, session, mark)
+		restsOnBackground(app, session, mark)
 
 		idleTask := w.HeadlessTask()
 		if idleTask.Prompt != fakeagent.IdlePrompt {
@@ -1156,7 +1156,7 @@ func TestAStoredInputWaitingApprovalOrBackgroundTaskKeepsAnIdleClaudeChatFromCom
 			t.Fatalf("while a background task ran past the due time Claude got %q, want \"check while bg runs\" without idle /compact", check.Prompt)
 		}
 		check.AnswerWithCacheThenIdle("still running bg", 250_000, 5*time.Minute, "bg-1")
-		turnEnded(app, session, mark)
+		restsOnBackground(app, session, mark)
 
 		idleTask2 := w.HeadlessTask()
 		if idleTask2.Prompt != fakeagent.IdlePrompt {

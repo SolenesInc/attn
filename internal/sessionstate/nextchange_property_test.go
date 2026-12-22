@@ -26,6 +26,7 @@ func policyLifetimes(p sessionstate.Policy) []time.Duration {
 		p.HeartbeatSettleAfter,
 		p.StaleAfter,
 		p.StaleAfter + p.SettleGrace,
+		p.SettleGrace,
 		p.StuckAfter,
 		p.ClassifierTimeout,
 		p.ReviewerDwell,
@@ -104,8 +105,9 @@ func evidence(t *rapid.T, p sessionstate.Policy) testEvidence {
 
 			InitialPromptOwed: sometimes(t, "initial_prompt_owed", 3),
 
-			PromptIdleAt:     rarely(t, "prompt_idle", p),
-			ClassifyingSince: instantNear(t, "classifying_since", p)},
+			PromptIdleAt:      rarely(t, "prompt_idle", p),
+			BackgroundEndedAt: rarely(t, "background_ended", p),
+			ClassifyingSince:  instantNear(t, "classifying_since", p)},
 	}
 }
 
@@ -117,7 +119,7 @@ func rarely(t *rapid.T, label string, p sessionstate.Policy) time.Time {
 }
 
 func laterInstant(t *rapid.T, label string, p sessionstate.Policy, e testEvidence, until time.Time) time.Time {
-	stamps := []time.Time{nextChangeBase, e.LastBusyAt, e.PromptIdleAt, e.ClassifyingSince, e.LastMovement}
+	stamps := []time.Time{nextChangeBase, e.LastBusyAt, e.PromptIdleAt, e.BackgroundEndedAt, e.ClassifyingSince, e.LastMovement}
 	for _, o := range []*sessionstate.Observation{e.Heartbeat, e.ProgramStatus, e.LastHarnessEvent, e.LastClassifier, e.Process} {
 		if o != nil {
 			stamps = append(stamps, o.ObservedAt)

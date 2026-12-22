@@ -431,10 +431,14 @@ func (c *chatClaude) said(turn *chatTurn, model string, answer headlessAnswer) [
 	return append(lines, result)
 }
 
+// BackgroundStart is when a stand-in claude chat's first background command started, in ms since the epoch. Each
+// later one in the list started 1 ms after the one before it.
+const BackgroundStart = 1797899052379
+
 func (c *chatClaude) backgroundTasks(ids []string) map[string]any {
 	tasks := make([]any, 0, len(ids))
-	for _, id := range ids {
-		tasks = append(tasks, map[string]any{"task_id": id, "task_type": "local_agent", "description": "background task"})
+	for i, id := range ids {
+		tasks = append(tasks, map[string]any{"task_id": id, "task_type": "local_bash", "description": "Run " + id, "start_time": BackgroundStart + int64(i)})
 	}
 	return map[string]any{"type": "system", "subtype": "background_tasks_changed", "session_id": c.session, "tasks": tasks}
 }

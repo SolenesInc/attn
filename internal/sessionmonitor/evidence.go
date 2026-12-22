@@ -279,6 +279,7 @@ func (m *Monitor) Begin(launch Launch) {
 	m.state = StateView{Quiet: true, Sequence: m.state.Sequence + 1, State: launch.State, Since: launch.StateSince, Updated: launch.StateUpdated}
 	m.followStateForOvertimeLocked()
 	m.unseenRun = sessionstate.Resolution{}
+	m.linkRests = false
 	if !launch.LastModelRequestAt.IsZero() {
 		m.lastModelRequestAt = launch.LastModelRequestAt
 	}
@@ -538,7 +539,7 @@ func (m *Monitor) RecordCompaction(active bool, trigger string) {
 	if m == nil {
 		return
 	}
-	if m.linkOwnsState() {
+	if m.harnessReportsState() {
 		m.recordLinkCompaction(active)
 		return
 	}
@@ -559,6 +560,7 @@ func (m *Monitor) RecordCompaction(active bool, trigger string) {
 func (m *Monitor) recordLinkCompaction(active bool) {
 	m.mu.Lock()
 	current := m.state.State
+	m.linkRests = m.linkRests && (m.evidence.BackgroundWork || current == protocol.SessionStateWorking)
 	var change *Change
 	switch {
 	case active && current != protocol.SessionStateWorking:
@@ -577,6 +579,9 @@ func (m *Monitor) recordLinkCompaction(active bool) {
 	}
 	m.reason = compactionReason(active)
 	m.state.Reason = m.reason
+	if !active && m.linkRests {
+		m.resolveSoonLocked()
+	}
 	view := m.viewLocked()
 	m.mu.Unlock()
 	m.publish(view)
@@ -712,6 +717,16 @@ func (m *Monitor) publishResolution(current protocol.SessionState, unseenRun ses
 func (m *Monitor) linkOwnsState() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.harnessReportsStateLocked() && !m.linkRests
+}
+
+func (m *Monitor) harnessReportsState() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.harnessReportsStateLocked()
+}
+
+func (m *Monitor) harnessReportsStateLocked() bool {
 	return m.runRecord.ID != "" && m.policy.Signals.StateAuthority == harness.StateByHarness
 }
 

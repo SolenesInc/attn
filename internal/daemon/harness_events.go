@@ -83,7 +83,7 @@ func (e harnessEvents) Turn(r harness.Reporter, at time.Time, event harness.Turn
 	case event.Turn == harness.TurnEnded:
 		if left := event.Stop.Left; left != nil {
 			monitor.RecordBackgroundReported()
-			monitor.RecordStopFacts(left.BackgroundWork, left.PendingCron)
+			monitor.RecordStopFacts(len(left.Running) > 0, left.PendingCron)
 		}
 		if !event.Stop.Yielded {
 			monitor.RecordTurnEnded(event.Stop.Classifies)
@@ -93,7 +93,7 @@ func (e harnessEvents) Turn(r harness.Reporter, at time.Time, event harness.Turn
 		monitor.RecordServerCompletion(event.Completion)
 	}
 	if said := event.Said; said != nil && event.Status {
-		e.daemon.life.Go("classifyServerAnswer", func() { monitor.ClassifyMessage(*said) })
+		e.daemon.life.Go("classifyServerAnswer", func() { monitor.ClassifyMessage(*said, sessionmonitor.StopClassification{}) })
 	}
 }
 
@@ -126,6 +126,10 @@ func (e harnessEvents) fencedTurn(sessionID protocol.SessionID, at time.Time, ev
 
 func (e harnessEvents) applyFencedTurn(sessionID protocol.SessionID, at time.Time, event harness.TurnEvent) {
 	d := e.daemon
+	if event.Stop != nil {
+		e.applyRest(sessionID, event)
+		return
+	}
 	state := fencedTurnStates[event.Turn]
 	if event.Turn == harness.TurnFailed && d.monitors().monitor(sessionID).Policy().Bot {
 		state = protocol.StateWaitingInput
@@ -147,6 +151,25 @@ func (e harnessEvents) applyFencedTurn(sessionID protocol.SessionID, at time.Tim
 		Origin:           sessionmonitor.Origin{Source: sessionmonitor.StateSourceLink, Detail: event.Epoch},
 	}) {
 		d.logf("link turn discarded: session=%s run=%s seq=%d state=%s", sessionID, event.Epoch, event.Seq, state)
+	}
+}
+
+func (e harnessEvents) applyRest(sessionID protocol.SessionID, event harness.TurnEvent) {
+	d := e.daemon
+	monitor := d.sessionMonitor(sessionID)
+	running := event.Stop.Left.Running
+	if len(running) > 0 && monitor.Policy().ChiefOfStaff {
+		event.Stop = nil
+		e.applyFencedTurn(sessionID, time.Now(), event)
+		return
+	}
+	if !monitor.RestLink(sessionmonitor.LinkTurn{Run: event.Epoch, Seq: event.Seq}, len(running) > 0, event.Stop.Classifies) {
+		d.logf("link rest discarded: session=%s run=%s seq=%d", sessionID, event.Epoch, event.Seq)
+		return
+	}
+	if event.Stop.Classifies {
+		stop := sessionmonitor.StopClassification{Yielded: event.Stop.Yielded, RunningBackgroundTasks: runningWork(running)}
+		d.life.Go("classifyChatRest", func() { monitor.ClassifyMessage(protocol.Deref(event.Said), stop) })
 	}
 }
 
