@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "a30115c478d7c6a6e17cc05f9e3a0b3816fca439",
+  "head": "65072bfde5579dfed8b52e5eb05ed5b17df6f3f9",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 75.78,
+    "ranOn": "65072bfde5579dfed8b52e5eb05ed5b17df6f3f9"
+  },
+  "noMediaReason": "The change is a refusal's text in the CLI, with no picture to show",
+  "recordings": []
+}
