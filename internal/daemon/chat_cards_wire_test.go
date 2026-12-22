@@ -5,10 +5,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -27,14 +29,21 @@ place  = "tile"
 
 const cardsScript = "local ui = require(\"@rune/ui\")\n\nreturn {\n\trender = function()\n\t\treturn ui.text(\"pinned\")\n\tend,\n}\n"
 
-// cardsChat is an idle chat whose profile has the module notes, with the chat screen pinned and the tile screen board,
-// in a folder the home has not taken yet, as one copied in by hand.
+// cardsChat is an idle chat whose profile has the module notes.
 func cardsChat(t *testing.T, w *world, h fakeagent.Harness) (*testworld.Peer, *client.Client, string) {
 	t.Helper()
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "modules_enabled", "true")
 	session := acpChat(t, w, app, h, "")
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	notesModule(t, cli, session)
+	return app, cli, session
+}
+
+// notesModule gives the session's profile the module notes, with the chat screen pinned and the tile screen board, in a
+// folder the home has not taken yet, as one copied in by hand.
+func notesModule(t *testing.T, cli *client.Client, session string) {
+	t.Helper()
 	var made protocol.ModuleResult
 	if err := cli.RunCommand("module new", protocol.SessionID(session), command.ModuleNewArgs{Module: "notes"}, &made); err != nil {
 		t.Fatalf("module new: %v", err)
@@ -45,7 +54,6 @@ func cardsChat(t *testing.T, w *world, h fakeagent.Harness) (*testworld.Peer, *c
 		t.Fatalf("module remove: %v", err)
 	}
 	writeModuleFiles(t, folder, map[string]string{"module.toml": cardsManifest, "pinned.luau": cardsScript, "board.luau": cardsScript})
-	return app, cli, session
 }
 
 func placeCard(cli *client.Client, session, card, subject, text string) (protocol.ChatPlaceResult, error) {
@@ -197,4 +205,52 @@ func TestModulesCardReadsAsItsTextToAHarnessTheChatSwitchesTo(t *testing.T) {
 	told := w.HeadlessTask()
 	requireTold(t, "Claude", told.Prompt, []string{"<card screen=\"notes/pinned\">\nPinned before the switch\n</card>"}, nil, "and now?")
 	told.Answer("noted")
+}
+
+func TestModulesCardPlacedAfterAClaudeChatsLastRunLeavesItCompactingWhileIdleAndBeforeTheNextMessage(t *testing.T) {
+	requireModuleChecker(t)
+	for _, tc := range []struct {
+		mode string
+		line string
+	}{
+		{"before_cache_expires", "Compacted while idle · 300k → 20k tokens"},
+		{"on_return", "Compacted before your message · 300k → 20k tokens"},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			w := newWorld(t, fakeagent.Claude)
+			app, cli := w.App(), w.Client()
+			for key, value := range map[string]string{"modules_enabled": "true", "chat_idle_compaction_enabled": "true", "chat_idle_compaction": tc.mode} {
+				setSetting(t, app, key, value)
+			}
+			session := claudeChatFake().idle(t, w, app)
+			notesModule(t, cli, session)
+			mark := sendToChat(t, app, session, "words-1", "fill context")
+			w.HeadlessTask().AnswerWithCache("filled", 300_000, 5*time.Minute)
+			turnEnded(app, session, mark)
+			if _, err := placeCard(cli, session, "notes/pinned", "", "Pinned after the run"); err != nil {
+				t.Fatalf("chat place: %v", err)
+			}
+
+			if tc.mode == "before_cache_expires" {
+				w.awaitArmed(harness.ChatCompactTimer)
+				w.advance(3 * time.Minute)
+			} else {
+				w.advance(6 * time.Minute)
+				mark = sendToChat(t, app, session, "words-2", "follow up")
+			}
+			compact := w.HeadlessTask()
+			if compact.Prompt != "/compact" {
+				t.Fatalf("with a card after its last run the chat sent %q, want /compact first", compact.Prompt)
+			}
+			compact.StartCompacting()
+			w.HeadlessTask().Compacted(300_000, 20_000)
+			w.HeadlessTask().Answer("")
+			if tc.mode == "on_return" {
+				w.HeadlessTask().Answer("answered")
+				turnEnded(app, session, mark)
+			}
+			screen := watchChat(t, app, session, "screen-1", nil)
+			screen.awaitRow(func(r chatRow) bool { return r.Tag == "notice" && r.Text == tc.line })
+		})
+	}
 }

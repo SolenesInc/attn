@@ -3,6 +3,7 @@ package chatlog
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/victorarias/attn/internal/protocol"
 )
@@ -20,6 +21,10 @@ const (
 )
 
 type Data interface{ Kind() Kind }
+
+var runKinds = []Kind{KindUser, KindAssistant, KindReasoning, KindCall}
+
+func InRun(d Data) bool { return slices.Contains(runKinds, d.Kind()) }
 
 type Entry struct {
 	Seq     int64

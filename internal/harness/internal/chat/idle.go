@@ -161,7 +161,9 @@ func lastIdleEnd(ctx context.Context, log *chatlog.Chat) (end chatlog.End, endSe
 						compacted = true
 					}
 				default:
-					return chatlog.End{}, 0, true, compacted, nil
+					if chatlog.InRun(d) {
+						return chatlog.End{}, 0, true, compacted, nil
+					}
 				}
 				continue
 			}

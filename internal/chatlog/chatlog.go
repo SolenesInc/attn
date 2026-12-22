@@ -648,8 +648,8 @@ func (w *writer) entry(ch Change) error {
 
 func (w *writer) openRun() (string, error) {
 	var id string
-	err := w.tx.QueryRowContext(w.ctx, `SELECT id FROM entry WHERE chat = ? AND seq > (SELECT COALESCE(MAX(seq), 0) FROM entry WHERE chat = ? AND kind = ?) AND kind NOT IN (?, ?, ?) ORDER BY seq LIMIT 1`,
-		w.chat, w.chat, KindEnd, KindEnd, KindNotice, KindCard).Scan(&id)
+	err := w.tx.QueryRowContext(w.ctx, `SELECT id FROM entry WHERE chat = ? AND seq > (SELECT COALESCE(MAX(seq), 0) FROM entry WHERE chat = ? AND kind = ?) AND kind IN (SELECT value FROM json_each(?)) ORDER BY seq LIMIT 1`,
+		w.chat, w.chat, KindEnd, kindList(runKinds)).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -1125,8 +1125,8 @@ func (c *Chat) EndsAfter(ctx context.Context, after int64) (bool, error) {
 }
 
 func (c *Chat) RunFrom(ctx context.Context, after, before int64) (Read, error) {
-	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq > ? AND seq < ? AND kind NOT IN (?, ?, ?) ORDER BY seq LIMIT 1`,
-		c.id, after, before, KindEnd, KindNotice, KindCard)
+	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq > ? AND seq < ? AND kind IN (SELECT value FROM json_each(?)) ORDER BY seq LIMIT 1`,
+		c.id, after, before, kindList(runKinds))
 }
 
 func (c *Chat) readEntries(ctx context.Context, query string, args ...any) (Read, error) {

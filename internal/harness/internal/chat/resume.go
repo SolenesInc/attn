@@ -67,11 +67,11 @@ func runOpen(ctx context.Context, log *chatlog.Chat) (bool, error) {
 			return false, err
 		}
 		for i := len(page.Entries) - 1; i >= 0; i-- {
-			switch page.Entries[i].Data.(type) {
-			case chatlog.End:
+			data := page.Entries[i].Data
+			if _, end := data.(chatlog.End); end {
 				return false, nil
-			case chatlog.Notice, chatlog.Card:
-			default:
+			}
+			if chatlog.InRun(data) {
 				return true, nil
 			}
 		}

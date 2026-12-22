@@ -141,9 +141,8 @@ func (v *view) learn(e chatlog.Entry) {
 		if d.Event == chatlog.NoticeCommands && d.Commands != nil {
 			v.applyCommands(d.Commands)
 		}
-	case chatlog.Card:
 	default:
-		if v.runStart == 0 {
+		if v.runStart == 0 && chatlog.InRun(d) {
 			v.runStart, v.runStartedAt = e.Seq, startedAt(e.Data)
 		}
 	}
