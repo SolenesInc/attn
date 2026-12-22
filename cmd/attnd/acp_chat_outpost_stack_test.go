@@ -398,6 +398,7 @@ func TestAnAlwaysAnsweredInAChatOnAnOutpostIsKeptAtTheHomeAndHoldsInEveryChatOfT
 	calls := map[*courierScreen]int{}
 	ask := func(screen *courierScreen, session, command string, settled func(courierRow) bool) courierRow {
 		t.Helper()
+		screen.awaitState(func(s protocol.ChatState) bool { return s.Status == protocol.ChatStatusIdle })
 		sendToChat(t, app, session, uuid.NewString(), "ask "+command)
 		calls[screen]++
 		var call courierRow
