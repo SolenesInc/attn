@@ -60,6 +60,7 @@ pub struct Focus {
 pub enum ScopedCommand {
     ChatContinue,
     ChatCalls,
+    ChatBackground,
     ChatModel,
     ChatEffort,
     ChatPermissionMode,
@@ -264,6 +265,12 @@ const SCOPED_BINDINGS: &[(CommandScope, ScopedCommand, &str, &str)] = &[
         ScopedCommand::ChatCalls,
         "mod+alt+c",
         "mod+alt+c",
+    ),
+    (
+        CommandScope::Chat,
+        ScopedCommand::ChatBackground,
+        "mod+alt+shift+c",
+        "mod+alt+shift+c",
     ),
     (
         CommandScope::Chat,

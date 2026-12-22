@@ -356,6 +356,86 @@ fn a_working_chat_folds_its_calls_into_one_line_that_shows_the_latest_and_opens_
 }
 
 #[test]
+fn a_chat_names_what_it_runs_in_the_background_until_it_ends_and_lists_it_by_key_or_press() {
+    const LINE: &str = "tile.c.chat.background";
+    let ran = |id: &str, said: &str| json!({"id": id, "kind": "command", "description": said, "since": attn_testkit::WALL_START_MS});
+    let mut world = start(Daemon::scripted());
+    let mut state = idle();
+    state["background"] = json!([
+        ran("unit", "Run the unit tests"),
+        ran("wire", "Run the wire tests")
+    ]);
+    emit(&mut world, 1, true, timeline(rows(), state));
+
+    for words in [
+        "Running in the background",
+        "2 commands",
+        "Run the wire tests",
+    ] {
+        assert!(says(&world, words), "no {words}: {}", world.screen());
+    }
+    assert!(!says(&world, "Run the unit tests"));
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(120)),
+        "a chat that waits on its commands draws nothing"
+    );
+
+    press_chord(&mut world, "mod+alt+shift+c");
+    assert!(world.screen().get(Target::key(LINE)).is("expanded"));
+    for words in ["Run the unit tests, since", "Run the wire tests, since"] {
+        assert!(says(&world, words), "no {words}: {}", world.screen());
+    }
+    world.gesture(|app| app.click(Target::key(LINE)));
+    world.settle();
+    assert!(!says(&world, "Run the unit tests"));
+
+    change(
+        &mut world,
+        2,
+        json!([
+            ["s", ["state", "status"], "working"],
+            ["s", ["state", "since"], attn_testkit::WALL_START_MS]
+        ]),
+    );
+    for words in ["Working for", "2 in the background"] {
+        assert!(says(&world, words), "no {words}: {}", world.screen());
+    }
+    world.gesture(|app| app.click(Target::key(LINE)));
+    world.settle();
+    assert!(says(&world, "Run the unit tests, since"));
+
+    change(
+        &mut world,
+        3,
+        json!([
+            ["s", ["state", "status"], "idle"],
+            [
+                "s",
+                ["state", "background"],
+                [ran("unit", "Run the unit tests")]
+            ]
+        ]),
+    );
+    assert!(
+        world.screen().find(Target::key(LINE)).is_none(),
+        "one command has no list to open: {}",
+        world.screen()
+    );
+    for words in ["Running in the background", "since", "Run the unit tests"] {
+        assert!(says(&world, words), "no {words}: {}", world.screen());
+    }
+
+    change(&mut world, 4, json!([["d", ["state", "background"]]]));
+    assert!(
+        !says(&world, "Running in the background"),
+        "{}",
+        world.screen()
+    );
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
 fn a_chat_tile_brought_back_from_its_own_window_keeps_watching_its_chat() {
     let mut world = opened(Daemon::scripted());
     let popped = || {

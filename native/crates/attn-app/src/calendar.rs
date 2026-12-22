@@ -155,6 +155,15 @@ pub(crate) fn day_and_clock(ms: i64) -> String {
     format!("{}/{}, {}", local.month, local.day, clock(ms))
 }
 
+/// The clock alone for a time on the day of `now_ms`, and the day with it for any other.
+pub(crate) fn clock_or_day(ms: i64, now_ms: i64) -> String {
+    let (at, now) = (LocalTime::at(ms), LocalTime::at(now_ms));
+    if (at.year, at.month, at.day) == (now.year, now.month, now.day) {
+        return clock(ms);
+    }
+    day_and_clock(ms)
+}
+
 pub(crate) fn time_of_day(ms: i64) -> String {
     clock_in(&LocalTime::at(ms), hour_cycle(), true)
 }

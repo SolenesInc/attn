@@ -187,7 +187,27 @@ pub fn chat_meter(
         )
 }
 
-/// The line above the composer while a chat works, compacts or waits: its status and, once it made
+/// The card above the composer that says what a chat does now: its live line, what it runs in the
+/// background, or both.
+pub fn chat_live_card(sections: Vec<El>, t: &Tokens) -> El {
+    let mut card = door::gap(col().w_full(), Space::S4);
+    for (i, section) in sections.into_iter().enumerate() {
+        if i > 0 {
+            card = card.child(rune::el().w_full().h(1.0).fill(t.border_subtle));
+        }
+        card = card.child(section);
+    }
+    door::corner(
+        door::inset(
+            card.fill(t.bg_panel).border(1.0, t.border_subtle),
+            Space::S4,
+            Space::S4,
+        ),
+        Radius::Card,
+    )
+}
+
+/// The live card's line while a chat works, compacts or waits: its status and, once it made
 /// calls, the current one, how many there are and how many failed.
 pub fn chat_live_line(
     key: impl Into<String>,
@@ -197,25 +217,9 @@ pub fn chat_live_line(
     calls: Option<LiveCalls>,
     t: &Tokens,
 ) -> El {
-    let label = words(said.clone(), Type::Small, ink)
-        .key(key.into())
-        .label(said)
-        .single_line()
-        .truncate()
-        .grow(1.0)
-        .min_w(0.0);
-    let head = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
-        .min_h(CALL_LINE)
-        .children(spinning.then(|| icon(&crate::icon::WORKING, IconSize::Small, ink)))
-        .child(label);
-    let card = |parts: El| {
-        door::corner(
-            door::inset(parts, Space::S12, Space::S6).border(1.0, t.border_subtle),
-            Radius::Card,
-        )
-    };
+    let head = live_head(key, said, ink, spinning.then_some(&crate::icon::WORKING));
     let Some(calls) = calls else {
-        return card(col().w_full().fill(t.bg_panel).child(head));
+        return live_section(head, None, None, t);
     };
     let count = match calls.count {
         1 => "1 call".to_owned(),
@@ -225,23 +229,8 @@ pub fn chat_live_line(
         head.children((calls.failed > 0).then(|| {
             words(format!("{} failed", calls.failed), Type::Small, t.error).single_line()
         }))
-        .child(words(count, Type::Small, activity_ink(t)).single_line())
-        .child(
-            icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_dimmed).rotate(
-                if calls.open {
-                    0.0
-                } else {
-                    -std::f32::consts::FRAC_PI_2
-                },
-            ),
-        );
-    layers::pressable(
-        card(col().w_full().child(head).child(calls.current)),
-        t.bg_panel,
-        t,
-    )
-    .role("button")
-    .expanded(calls.open)
+        .child(words(count, Type::Small, activity_ink(t)).single_line());
+    live_section(head, Some(calls.current), Some(calls.open), t)
 }
 
 pub struct LiveCalls {
@@ -249,6 +238,111 @@ pub struct LiveCalls {
     pub failed: usize,
     pub current: El,
     pub open: bool,
+}
+
+/// The live card's line for what a chat runs in the background: under it the `latest` task, and
+/// `open` once it opens the list.
+pub fn chat_background_line(
+    key: impl Into<String>,
+    (said, ink): (String, rune::Color),
+    aside: Option<String>,
+    latest: Option<BackgroundTask>,
+    open: Option<bool>,
+    t: &Tokens,
+) -> El {
+    let head = live_head(key, said, ink, Some(&crate::icon::BACKGROUND))
+        .children(aside.map(|aside| words(aside, Type::Small, activity_ink(t)).single_line()));
+    live_section(head, latest.map(|task| task.build(t)), open, t)
+}
+
+pub fn chat_background_list(tasks: Vec<BackgroundTask>, t: &Tokens) -> El {
+    col()
+        .w_full()
+        .role("list")
+        .max_h(CALL_DETAIL_MAX_H)
+        .scroll(rune::ScrollSpec {
+            stick_bottom: false,
+        })
+        .children(tasks.into_iter().map(|task| {
+            let said = match &task.since {
+                Some(since) => format!("{}, {since}", task.said),
+                None => task.said.clone(),
+            };
+            door::inset(task.build(t), Space::S8, Space::S0)
+                .role("listitem")
+                .label(said)
+        }))
+        .scroll_bar_styled(crate::scroll_bar(t))
+}
+
+pub struct BackgroundTask {
+    pub key: String,
+    pub kind: &'static rune::Icon,
+    pub said: String,
+    pub since: Option<String>,
+}
+
+impl BackgroundTask {
+    fn build(self, t: &Tokens) -> El {
+        door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
+            .key(self.key)
+            .min_h(CALL_LINE)
+            .child(icon(self.kind, IconSize::Small, t.text_tertiary))
+            .child(
+                words(self.said, Type::Small, t.text_secondary)
+                    .single_line()
+                    .truncate()
+                    .grow(1.0)
+                    .min_w(0.0),
+            )
+            .children(
+                self.since
+                    .map(|since| words(since, Type::Small, activity_ink(t)).single_line()),
+            )
+    }
+}
+
+fn live_head(
+    key: impl Into<String>,
+    said: String,
+    ink: rune::Color,
+    mark: Option<&'static rune::Icon>,
+) -> El {
+    let label = words(said.clone(), Type::Small, ink)
+        .key(key.into())
+        .label(said)
+        .single_line()
+        .truncate()
+        .grow(1.0)
+        .min_w(0.0);
+    door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
+        .min_h(CALL_LINE)
+        .children(mark.map(|mark| icon(mark, IconSize::Small, ink)))
+        .child(label)
+}
+
+fn live_section(head: El, below: Option<El>, open: Option<bool>, t: &Tokens) -> El {
+    let chevron = open.map(|open| {
+        icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_dimmed).rotate(if open {
+            0.0
+        } else {
+            -std::f32::consts::FRAC_PI_2
+        })
+    });
+    let section = door::corner(
+        door::inset(
+            col().w_full().child(head.children(chevron)).children(below),
+            Space::S8,
+            Space::S2,
+        ),
+        Radius::Control,
+    );
+    match open {
+        Some(open) => layers::pressable(section, t.bg_panel, t)
+            .role("button")
+            .expanded(open),
+        None => section,
+    }
 }
 
 /// Compact offline / connection banner placed inside the composer dock only when not live.

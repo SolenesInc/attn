@@ -252,6 +252,10 @@ fn live_key(session: &str) -> String {
     format!("chat.{session}.live")
 }
 
+fn background_key(session: &str) -> String {
+    format!("chat.{session}.background")
+}
+
 #[derive(Clone)]
 struct Item {
     key: String,
@@ -948,7 +952,7 @@ pub(crate) fn body(
             let session = session.to_owned();
             move |s: &mut State, range| cards::seen(s, &session, range)
         });
-    let live_line = state_line::live_line((pane, session), chat, tile, now_ms, t);
+    let live_card = state_line::live_card((pane, session), chat, tile, now_ms, t);
     let anchor_spacer = tile.anchor.as_ref().map(|_| {
         let spacer_h = tile.anchor_spacer_height();
         let (pane_s, session_s) = (pane.to_owned(), session.to_owned());
@@ -996,7 +1000,7 @@ pub(crate) fn body(
         .iter()
         .find(|s| s.id == session)
         .and_then(|s| crate::sidebar::bots::bot_for_session(facts, s));
-    let empty_bot = (tile.items.is_empty() && live_line.is_none())
+    let empty_bot = (tile.items.is_empty() && live_card.is_none())
         .then_some(bot)
         .flatten()
         .map(|bot| {
@@ -1069,7 +1073,7 @@ pub(crate) fn body(
             chat,
             talk,
             (tiles, pictures),
-            (chip, offline, live_line, meter),
+            (chip, offline, live_card, meter),
             bot.map(|b| b.name.as_str()),
             t,
         ))
@@ -1525,6 +1529,18 @@ pub(super) fn toggle_live_calls(state: &mut State, session: &str) {
     tile.read(session);
     if tile.row().is_some_and(|on| tile.at(on).is_none()) {
         tile.on = None;
+    }
+}
+
+pub(super) fn toggle_background(state: &mut State, session: &str) {
+    let chats = &mut state.window.desk.chats;
+    chats.revision += 1;
+    let Some(tile) = chats.tiles.get_mut(session) else {
+        return;
+    };
+    let key = background_key(session);
+    if !tile.open.remove(&key) {
+        tile.open.insert(key);
     }
 }
 

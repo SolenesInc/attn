@@ -6,12 +6,13 @@
 use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
-    ActionTone, CallLine, CallMark, CallWhat, DiffSign, Kept, LiveCalls, RowGap, Setup, UserRun,
-    Waiting, approval_answers, approval_card, call_diff_card, chat_compaction, chat_composer_card,
-    chat_dock, chat_field, chat_icon_action, chat_live_line, chat_measure, chat_meter, chat_notice,
-    chat_queue_tray, chat_row, chat_rows, chat_stash_drawer, chat_stash_row, chat_stash_shoulder,
-    folded_body, minimap_preview, minimap_tick, person_said, spaced_row, thought_row, thought_said,
-    within_work, work_line, work_rail,
+    ActionTone, BackgroundTask, CallLine, CallMark, CallWhat, DiffSign, Kept, LiveCalls, RowGap,
+    Setup, UserRun, Waiting, approval_answers, approval_card, call_diff_card, chat_background_line,
+    chat_compaction, chat_composer_card, chat_dock, chat_field, chat_icon_action, chat_live_card,
+    chat_live_line, chat_measure, chat_meter, chat_notice, chat_queue_tray, chat_row, chat_rows,
+    chat_stash_drawer, chat_stash_row, chat_stash_shoulder, folded_body, minimap_preview,
+    minimap_tick, person_said, spaced_row, thought_row, thought_said, within_work, work_line,
+    work_rail,
 };
 use crate::colors::scheme_for;
 use crate::system::{Button, Look, Part, Said, Size, Type, keys_hint, words};
@@ -392,7 +393,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
             said("Fixed: the loop now reads to the end of the input."),
             RowGap::None,
         ));
-    let status = chat_live_line(
+    let working = chat_live_line(
         "chat.status",
         "Working for 16s".to_owned(),
         t.state_working,
@@ -416,8 +417,21 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
             open: false,
         }),
         &t,
-    )
-    .w(s.width.points());
+    );
+    let background = chat_background_line(
+        "chat.background",
+        ("Running in the background".to_owned(), t.state_working),
+        Some("4 commands".to_owned()),
+        Some(BackgroundTask {
+            key: "chat.background.latest".to_owned(),
+            kind: &crate::icon::TERMINAL,
+            said: subject("Run the parser's tests on unmodified main"),
+            since: None,
+        }),
+        Some(false),
+        &t,
+    );
+    let status = chat_live_card(vec![working, background], &t).w(s.width.points());
     let width = s.width.points();
     let queued = chat_queue_tray(
         "chat.queue_tray",

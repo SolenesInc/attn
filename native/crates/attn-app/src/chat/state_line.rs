@@ -1,13 +1,124 @@
 use attn_client::{Chat, Connection, Facts, Live};
 use attn_ui::Tokens;
-use attn_ui::blocks::{LiveCalls, chat_live_line, chat_meter, chat_offline_banner};
-use rune::{El, KeyPlatform};
+use attn_ui::blocks::{
+    BackgroundTask, LiveCalls, chat_background_line, chat_background_list, chat_live_card,
+    chat_live_line, chat_meter, chat_offline_banner,
+};
+use rune::{El, KeyPlatform, col};
 use serde_json::Value;
 
 use super::Tile;
 use crate::State;
 
-pub(super) fn live_line(
+pub(super) fn live_card(
+    (pane, session): (&str, &str),
+    chat: &Chat,
+    tile: &Tile,
+    now_ms: i64,
+    t: &Tokens,
+) -> Option<El> {
+    let line = live_line((pane, session), chat, tile, now_ms, t);
+    let background = background((pane, session), chat, tile, line.is_some(), now_ms, t);
+    let sections: Vec<El> = line.into_iter().chain(background).collect();
+    (!sections.is_empty()).then(|| chat_live_card(sections, t))
+}
+
+pub(super) fn background_tasks(chat: &Chat) -> &[Value] {
+    chat.state()
+        .and_then(|state| state.get("background"))
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+fn background(
+    (pane, session): (&str, &str),
+    chat: &Chat,
+    tile: &Tile,
+    beside_live_line: bool,
+    now_ms: i64,
+    t: &Tokens,
+) -> Option<El> {
+    let running = background_tasks(chat);
+    let open = tile.open.contains(&super::background_key(session));
+    let task = |value: &Value| background_task(pane, value, now_ms);
+    let count = running.len();
+    let key = format!("tile.{pane}.chat.background.said");
+    let title = ("Running in the background".to_owned(), t.state_working);
+    let line = match running {
+        [] => return None,
+        [only] if !beside_live_line => {
+            let mut only = task(only);
+            let since = only.since.take();
+            return Some(chat_background_line(key, title, since, Some(only), None, t));
+        }
+        _ if beside_live_line => {
+            let said = (format!("{count} in the background"), t.text_secondary);
+            chat_background_line(key, said, None, None, Some(open), t)
+        }
+        [.., newest] => {
+            let newest = (!open).then(|| BackgroundTask {
+                since: None,
+                ..task(newest)
+            });
+            let count = format!("{count} {}", background_noun(running));
+            chat_background_line(key, title, Some(count), newest, Some(open), t)
+        }
+    };
+    let session = session.to_owned();
+    let line = line
+        .key(format!("tile.{pane}.chat.background"))
+        .label(match open {
+            true => "Hide what runs in the background",
+            false => "Show what runs in the background",
+        })
+        .description(crate::keymap::scoped_label(
+            crate::keymap::ScopedCommand::ChatBackground,
+            KeyPlatform::current(),
+        ))
+        .on_press(move |state: &mut State| super::toggle_background(state, &session));
+    Some(
+        col()
+            .w_full()
+            .child(line)
+            .children(open.then(|| chat_background_list(running.iter().map(task).collect(), t))),
+    )
+}
+
+fn background_task(pane: &str, value: &Value, now_ms: i64) -> BackgroundTask {
+    let field = |name: &str| value.get(name).and_then(Value::as_str);
+    let (kind, unnamed) = match field("kind") {
+        Some("command") => (&attn_ui::icon::TERMINAL, "A command"),
+        Some("agent") => (&attn_ui::icon::AGENT, "A subagent"),
+        _ => (&attn_ui::icon::WORKING, "A task"),
+    };
+    BackgroundTask {
+        key: format!(
+            "tile.{pane}.chat.background.{}",
+            field("id").unwrap_or_default()
+        ),
+        kind,
+        said: field("description").unwrap_or(unnamed).to_owned(),
+        since: value.get("since").and_then(Value::as_f64).map(|since| {
+            let since = crate::calendar::clock_or_day(since as i64, now_ms);
+            format!("since {since}")
+        }),
+    }
+}
+
+fn background_noun(running: &[Value]) -> &'static str {
+    let all = |kind: &str| {
+        running
+            .iter()
+            .all(|task| task.get("kind").and_then(Value::as_str) == Some(kind))
+    };
+    match () {
+        _ if all("command") => "commands",
+        _ if all("agent") => "subagents",
+        _ => "tasks",
+    }
+}
+
+fn live_line(
     (pane, session): (&str, &str),
     chat: &Chat,
     tile: &Tile,

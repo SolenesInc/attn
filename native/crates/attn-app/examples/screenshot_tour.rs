@@ -9247,6 +9247,48 @@ fn chat_live_calls(dark: bool) {
     snap(&mut world, "chat-live-calls-open", dark);
 }
 
+fn chat_background(dark: bool) {
+    let jobs = [
+        ("Run the two failing home-move tests on unmodified main", 27),
+        ("Run the related Go tests on the fixed branch", 20),
+        ("Review the paste change for missed surfaces", 18),
+        (
+            "Run the app chat tests, then install the test instance and paste a large screenshot into a chat",
+            16,
+        ),
+    ];
+    let background = |jobs: &[(&str, i64)]| -> Value {
+        (jobs.iter().enumerate())
+            .map(|(i, (said, minutes))| {
+                json!({"id": format!("b{i}"), "kind": if i == 2 { "agent" } else { "command" }, "description": said,
+                       "since": attn_testkit::WALL_START_MS - minutes * 60_000})
+            })
+            .collect()
+    };
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Paste a screenshot into the chat's composer. Can you make that work?"},
+        {"_tag": "assistant", "id": "a1", "entry": 2, "text": "Pasting works. Two home-move tests failed on this machine before my change, so I'm running them on unmodified main.\n\nWhen the runs finish, I'll paste screenshots in a separate test copy of the app, then land it."},
+    ]);
+    let mut state = chat_state("idle");
+    state["background"] = background(&jobs);
+    let mut world = chat_beside(dark, chat_timeline(rows.clone(), state.clone()), json!([]));
+    snap(&mut world, "chat-background", dark);
+    click(&mut world, Target::key("tile.c.chat.background"));
+    snap(&mut world, "chat-background-open", dark);
+
+    state["background"] = background(&jobs[..1]);
+    let mut world = chat_beside(dark, chat_timeline(rows.clone(), state.clone()), json!([]));
+    snap(&mut world, "chat-background-one", dark);
+
+    state["background"] = background(&jobs);
+    state["status"] = json!("working");
+    state["since"] = json!(attn_testkit::WALL_START_MS - 12_000);
+    let mut world = chat_beside(dark, chat_timeline(rows, state), json!([]));
+    snap(&mut world, "chat-background-working", dark);
+    click(&mut world, Target::key("tile.c.chat.background"));
+    snap(&mut world, "chat-background-working-open", dark);
+}
+
 fn compaction_line(event: &str, text: &str, ago_ms: i64) -> Value {
     json!({"_tag": "notice", "id": "k1", "entry": 5, "event": event, "text": text,
            "at": attn_testkit::WALL_START_MS - ago_ms})
@@ -12048,6 +12090,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("chat_tile", || chat_tile(dark));
         scene("chat_tile_working", || chat_tile_working(dark));
         scene("chat_live_calls", || chat_live_calls(dark));
+        scene("chat_background", || chat_background(dark));
         scene("chat_compaction_claude", || chat_compaction_claude(dark));
         scene("chat_compacting_codex", || chat_compacting_codex(dark));
         scene("chat_compaction_agy", || chat_compaction_agy(dark));

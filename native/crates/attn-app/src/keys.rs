@@ -324,6 +324,7 @@ fn run_scoped(state: &mut State, command: ScopedCommand, ev: &KeyEvent, tx: &mut
     match command {
         ScopedCommand::ChatContinue
         | ScopedCommand::ChatCalls
+        | ScopedCommand::ChatBackground
         | ScopedCommand::ChatModel
         | ScopedCommand::ChatEffort
         | ScopedCommand::ChatPermissionMode

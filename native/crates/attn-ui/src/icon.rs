@@ -180,6 +180,12 @@ outline!(
     r#"<path d="m2.5 4 4.5 4-4.5 4M9 12.5h4.5"/>"#
 );
 outline!(
+    BACKGROUND,
+    16.0,
+    "1.4",
+    r#"<path d="M8 2.5 14 5.5 8 8.5 2 5.5Z"/><path d="M2.5 8.5 8 11.2l5.5-2.7"/><path d="M2.5 11.3 8 14l5.5-2.7"/>"#
+);
+outline!(
     MARKDOWN,
     16.0,
     "1.3",

@@ -1268,6 +1268,12 @@ pub(super) fn run_scoped(
             super::toggle_live_calls(state, session);
             true
         }
+        crate::keymap::ScopedCommand::ChatBackground
+            if !super::state_line::background_tasks(chat).is_empty() =>
+        {
+            super::toggle_background(state, session);
+            true
+        }
         crate::keymap::ScopedCommand::ChatContinue if ended_unanswered(chat) => {
             continue_run(state, session, tx);
             true
