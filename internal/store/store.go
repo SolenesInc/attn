@@ -685,6 +685,9 @@ func deleteSessionRows(db *sql.DB, id protocol.SessionID, closedAskFact string) 
 		{"pull_request_watches", `DELETE FROM pull_request_watches WHERE address=?`, []any{"session:" + id}},
 		{"approval_rules", "DELETE FROM approval_rules WHERE scope = 'session' AND made_in = ?", []any{id}},
 	}
+	if err := deleteBotVersions(tx, "session_id", string(id)); err != nil {
+		return nil, fmt.Errorf("drop bot_versions: %w", err)
+	}
 	for _, table := range sessionOwnedTables {
 		statements = append(statements, struct {
 			table, query string

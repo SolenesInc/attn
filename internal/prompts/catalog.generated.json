@@ -28,33 +28,101 @@
                     "kind": "compose",
                     "children": [
                       {
-                        "kind": "text",
-                        "id": "session.bot",
-                        "source": "content/session/bot.md",
-                        "bindings": [
+                        "kind": "choose",
+                        "condition": {
+                          "field": {
+                            "name": "agent_tools",
+                            "kind": "flag",
+                            "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
                           {
-                            "name": "name",
-                            "node": {
-                              "kind": "input",
-                              "field": {
-                                "name": "bot_name",
-                                "kind": "text",
-                                "description": "The bot whose bot chat this session is, by its name.",
-                                "trim_space": true
+                            "kind": "text",
+                            "id": "session.bot-tools",
+                            "source": "content/session/bot-tools.md",
+                            "bindings": [
+                              {
+                                "name": "name",
+                                "node": {
+                                  "kind": "input",
+                                  "field": {
+                                    "name": "bot_name",
+                                    "kind": "text",
+                                    "description": "The bot whose bot chat this session is, by its name.",
+                                    "trim_space": true
+                                  }
+                                }
+                              },
+                              {
+                                "name": "id",
+                                "node": {
+                                  "kind": "input",
+                                  "field": {
+                                    "name": "bot_id",
+                                    "kind": "text",
+                                    "description": "That bot's id, which stays through a rename.",
+                                    "trim_space": true
+                                  }
+                                }
+                              },
+                              {
+                                "name": "folder",
+                                "node": {
+                                  "kind": "input",
+                                  "field": {
+                                    "name": "bot_folder",
+                                    "kind": "text",
+                                    "description": "That bot's bot folder.",
+                                    "trim_space": true
+                                  }
+                                }
                               }
-                            }
+                            ]
                           },
                           {
-                            "name": "folder",
-                            "node": {
-                              "kind": "input",
-                              "field": {
-                                "name": "bot_folder",
-                                "kind": "text",
-                                "description": "That bot's bot folder.",
-                                "trim_space": true
+                            "kind": "text",
+                            "id": "session.bot-cli",
+                            "source": "content/session/bot-cli.md",
+                            "bindings": [
+                              {
+                                "name": "name",
+                                "node": {
+                                  "kind": "input",
+                                  "field": {
+                                    "name": "bot_name",
+                                    "kind": "text",
+                                    "description": "The bot whose bot chat this session is, by its name.",
+                                    "trim_space": true
+                                  }
+                                }
+                              },
+                              {
+                                "name": "id",
+                                "node": {
+                                  "kind": "input",
+                                  "field": {
+                                    "name": "bot_id",
+                                    "kind": "text",
+                                    "description": "That bot's id, which stays through a rename.",
+                                    "trim_space": true
+                                  }
+                                }
+                              },
+                              {
+                                "name": "folder",
+                                "node": {
+                                  "kind": "input",
+                                  "field": {
+                                    "name": "bot_folder",
+                                    "kind": "text",
+                                    "description": "That bot's bot folder.",
+                                    "trim_space": true
+                                  }
+                                }
                               }
-                            }
+                            ]
                           }
                         ]
                       },
@@ -64,7 +132,7 @@
                           "field": {
                             "name": "bot_instructions",
                             "kind": "text",
-                            "description": "That bot's instructions, as the user wrote them.",
+                            "description": "That bot's instructions, as the bot or the user last wrote them.",
                             "trim_space": true
                           },
                           "test": "present"
@@ -82,7 +150,7 @@
                                   "field": {
                                     "name": "bot_instructions",
                                     "kind": "text",
-                                    "description": "That bot's instructions, as the user wrote them.",
+                                    "description": "That bot's instructions, as the bot or the user last wrote them.",
                                     "trim_space": true
                                   }
                                 }
@@ -97,7 +165,7 @@
                           "field": {
                             "name": "bot_instructions_cleared",
                             "kind": "flag",
-                            "description": "The user cleared that bot's instructions after setting some."
+                            "description": "That bot's instructions were cleared after it had some."
                           },
                           "test": "enabled"
                         },
@@ -12830,5 +12898,5 @@
       ]
     }
   ],
-  "definitions_hash": "373c1a7023fa33e771d6fd8481d1955197a34c459a1b1cdde583994341e92e37"
+  "definitions_hash": "c69c600ff684eb8ad0925ac1137a2e1a90851ae7d3e84e0b294938a8598dbf33"
 }

@@ -50,6 +50,7 @@ func botMessages(id string) map[string]any {
 	return map[string]any{
 		"bot_new":    protocol.BotNewMessage{Cmd: protocol.CmdBotNew, RequestID: "new-" + id, Name: "Ledger"},
 		"bot_set":    protocol.BotSetMessage{Cmd: protocol.CmdBotSet, RequestID: "set-" + id, Bot: "Ledger", Instructions: protocol.Ptr("Rhyme.")},
+		"bot_revert": protocol.BotRevertMessage{Cmd: protocol.CmdBotRevert, RequestID: "revert-" + id, Bot: "Ledger", What: protocol.BotTextInstructions},
 		"bot_remove": protocol.BotRemoveMessage{Cmd: protocol.CmdBotRemove, RequestID: "remove-" + id, Bot: "Ledger"},
 	}
 }
@@ -61,12 +62,14 @@ func TestEveryWayToMakeChangeOrRemoveABotIsRefusedWithTheSettingThatIsOff(t *tes
 	commands := map[string]any{
 		"bot new":    command.BotNewArgs{Name: "Ledger"},
 		"bot set":    command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("Rhyme.")},
+		"bot revert": command.BotRevertArgs{Bot: "Ledger", What: "instructions"},
 		"bot remove": command.BotRemoveArgs{Bot: "Ledger"},
 		"bot ls":     command.BotLsArgs{},
 	}
 	tools := map[string]map[string]any{
 		"bot_new":    {"name": "Ledger"},
 		"bot_set":    {"bot": "Ledger", "instructions": "Rhyme."},
+		"bot_revert": {"bot": "Ledger", "what": "instructions"},
 		"bot_remove": {"bot": "Ledger"},
 	}
 	refusesNaming := func(step, setting string) {
@@ -83,7 +86,7 @@ func TestEveryWayToMakeChangeOrRemoveABotIsRefusedWithTheSettingThatIsOff(t *tes
 			}
 		}
 		for name, message := range botMessages(setting) {
-			request := map[string]string{"bot_new": "new-", "bot_set": "set-", "bot_remove": "remove-"}[name] + setting
+			request := map[string]string{"bot_new": "new-", "bot_set": "set-", "bot_revert": "revert-", "bot_remove": "remove-"}[name] + setting
 			answer := outcomeOf(app, message, request)
 			if answer.Outcome != protocol.CommandOutcomeRefused || !strings.Contains(protocol.Deref(answer.Reason), setting) {
 				t.Errorf("%s: the app's %s = %+v, want refused naming %s", step, name, answer, setting)
@@ -274,11 +277,11 @@ func TestABotOnAnACPChatGetsItsInstructionsAndEachChangeWithTheNextMessageOnly(t
 			if tc.inSession {
 				resumed := w.AwaitACPRead("session/resume").Instructions
 				cleared := w.AwaitACPRead(acpPrompt).Text
-				if !strings.Contains(resumed, "cleared the instructions") || strings.Contains(resumed, "Answer in one word.") || cleared != "plainly now?" {
+				if !strings.Contains(resumed, "instructions were cleared") || strings.Contains(resumed, "Answer in one word.") || cleared != "plainly now?" {
 					t.Fatalf("after clear, session/resume = %q and prompt = %q, want cleared notice in session and plain prompt", resumed, cleared)
 				}
 			} else {
-				if cleared := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(cleared, "cleared the instructions") || strings.Contains(cleared, "Answer in one word.") || !strings.HasSuffix(cleared, "plainly now?") {
+				if cleared := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(cleared, "instructions were cleared") || strings.Contains(cleared, "Answer in one word.") || !strings.HasSuffix(cleared, "plainly now?") {
 					t.Fatalf("after the instructions were cleared the bot's prompt is %q, want word that they were cleared before the message", cleared)
 				}
 			}

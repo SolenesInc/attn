@@ -159,7 +159,7 @@ func (d *Daemon) prepareLaunchContextWithVersion(sessionID protocol.SessionID, s
 	if b, ok := d.botOfSession(sessionID); ok {
 		folder := d.botFolder(b)
 		snap.bot, snap.hasBot, snap.botFolder = b, true, folder
-		launch.Bot = hooks.LaunchBot{Name: b.Name, Folder: folder, Instructions: b.Instructions, Cleared: b.InstructionsVersion > 0 && strings.TrimSpace(b.Instructions) == ""}
+		launch.Bot = hooks.LaunchBot{ID: b.ID, Name: b.Name, Folder: folder, Instructions: b.Instructions, Cleared: b.InstructionsVersion > 0 && strings.TrimSpace(b.Instructions) == ""}
 	}
 	return launch, member.AwarenessDirs, d.hashInstructions(snap), nil
 }

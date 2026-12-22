@@ -23,9 +23,10 @@ var (
 	surfacesEnabled        = FlagField("surfaces_enabled", "List surfaces and scripted views when the session launched with surfaces_enabled on.")
 	artifactsEnabled       = FlagField("artifacts_enabled", "Offer artifacts when the session launched with artifacts_enabled on.")
 	botName                = Trimmed(TextField("bot_name", "The bot whose bot chat this session is, by its name."))
+	botID                  = Trimmed(TextField("bot_id", "That bot's id, which stays through a rename."))
 	botFolder              = Trimmed(TextField("bot_folder", "That bot's bot folder."))
-	botInstructions        = Trimmed(TextField("bot_instructions", "That bot's instructions, as the user wrote them."))
-	botInstructionsCleared = FlagField("bot_instructions_cleared", "The user cleared that bot's instructions after setting some.")
+	botInstructions        = Trimmed(TextField("bot_instructions", "That bot's instructions, as the bot or the user last wrote them."))
+	botInstructionsCleared = FlagField("bot_instructions_cleared", "That bot's instructions were cleared after it had some.")
 	chatSession            = FlagField("chat_session", "The session runs in a chat tile rather than a terminal.")
 	crewPriming            = ProducedBy(Trimmed(TextField("crew_priming", "Rendered crew identity and predecessor letter, supplied by internal/crew.")), "crew/priming")
 )
@@ -138,6 +139,10 @@ func gardenRulesWith(words func(id, path string) Node) Node {
 	return Use("session.garden", "content/garden.md", bind("ids"), bind("guide"), bind("search"), bind("planting"))
 }
 
+func botStanding(id, path string) Node {
+	return Use(id, path, Bind("name", Input(botName)), Bind("id", Input(botID)), Bind("folder", Input(botFolder)))
+}
+
 func cliWords(id, path string) Node { return Use(id+"-cli", path+"-cli.md") }
 
 var (
@@ -180,7 +185,7 @@ var session = Recipient{
 			"hooks.Launch.Instructions: Claude appends system instructions; Codex sets developer instructions; capable plugins receive launch instructions. Triggering and delivery remain with the existing adapters.",
 			Compose(
 				When(Present(botName), Compose(
-					Use("session.bot", "content/session/bot.md", Bind("name", Input(botName)), Bind("folder", Input(botFolder))),
+					toolsOr(botStanding("session.bot-tools", "content/session/bot-tools.md"), botStanding("session.bot-cli", "content/session/bot-cli.md")),
 					When(Present(botInstructions), Use("session.bot-instructions", "content/session/bot-instructions.md", Bind("instructions", Input(botInstructions)))),
 					When(Enabled(botInstructionsCleared), Use("session.bot-instructions-cleared", "content/session/bot-instructions-cleared.md")),
 				)),
@@ -247,6 +252,7 @@ type Launch struct {
 }
 
 type LaunchBot struct {
+	ID           string
 	Name         string
 	Folder       string
 	Instructions string
@@ -268,6 +274,7 @@ func (l Launch) Values() Values {
 		chatSession.Name:            strconv.FormatBool(l.Chat),
 		crewPriming.Name:            l.Crew,
 		botName.Name:                l.Bot.Name,
+		botID.Name:                  l.Bot.ID,
 		botFolder.Name:              l.Bot.Folder,
 		botInstructions.Name:        l.Bot.Instructions,
 		botInstructionsCleared.Name: strconv.FormatBool(l.Bot.Cleared),

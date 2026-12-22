@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "id": "bot-session",
+  "description": "A bot's chat whose harness received attn's tools: the standing text with the bot's name, id and folder, then its instructions.",
+  "recipient": "session",
+  "event": "launch",
+  "values": {
+    "agent_tools": "true",
+    "asks_enabled": "true",
+    "chat_session": "true",
+    "garden_available": "true",
+    "bot_name": "Ledger",
+    "bot_id": "b-7k3f9m",
+    "bot_folder": "/home/ana/Notebook/bots/ledger",
+    "bot_instructions": "Track my subscriptions. Warn me 3 days before one renews."
+  }
+}

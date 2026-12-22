@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "c459c1c49c1c";
+pub const PROTOCOL_VERSION: &str = "760cb954bf87";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2619,6 +2619,7 @@ pub type BackgroundTaskWake = String;
 pub struct Bot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    pub description_version: i64,
     pub folder: String,
     pub id: String,
     pub instructions: String,
@@ -2628,6 +2629,8 @@ pub struct Bot {
     pub name: String,
     pub profile_id: String,
     pub session_id: SessionID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub versions: Option<Vec<BotVersion>>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BotListResult {
@@ -2685,6 +2688,34 @@ pub struct BotRemoveResult {
     pub bot: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BotRevertMessage {
+    pub bot: String,
+    pub cmd: String,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i64>,
+    pub what: BotText,
+}
+
+impl Default for BotRevertMessage {
+    fn default() -> Self {
+        Self {
+            bot: Default::default(),
+            cmd: "bot_revert".to_string(),
+            request_id: Default::default(),
+            version: Default::default(),
+            what: Default::default(),
+        }
+    }
+}
+
+impl BotRevertMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BotSetMessage {
     pub bot: String,
     pub cmd: String,
@@ -2711,6 +2742,62 @@ impl Default for BotSetMessage {
 }
 
 impl BotSetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+pub type BotText = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct BotVersion {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restored_from: Option<i64>,
+    pub saved_at: String,
+    pub text: String,
+    pub title: String,
+    pub version: i64,
+    pub what: BotText,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BotVersionsGetMessage {
+    pub bot: String,
+    pub cmd: String,
+}
+
+impl Default for BotVersionsGetMessage {
+    fn default() -> Self {
+        Self {
+            bot: Default::default(),
+            cmd: "bot_versions_get".to_string(),
+        }
+    }
+}
+
+impl BotVersionsGetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BotVersionsMessage {
+    pub bot: String,
+    pub event: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub versions: Vec<BotVersion>,
+}
+
+impl Default for BotVersionsMessage {
+    fn default() -> Self {
+        Self {
+            bot: Default::default(),
+            event: "bot_versions".to_string(),
+            versions: Default::default(),
+        }
+    }
+}
+
+impl BotVersionsMessage {
     #[must_use]
     pub fn new() -> Self {
         Self::default()

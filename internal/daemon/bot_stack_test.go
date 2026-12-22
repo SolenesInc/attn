@@ -72,7 +72,7 @@ func TestABotsAgentStartsWithItsInstructionsStartsAgainWithEachChangeKeepsThemTh
 	requireTalked(t, "a send after the clear", talkToChat(app, "words-2b", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2b", SessionID: protocol.SessionID(session), Text: "plainly now?"}))
 	second.AwaitExited()
 	cleared := s.HeadlessTask()
-	if !resumes(cleared) || !strings.Contains(cleared.Instructions, "cleared the instructions") || strings.Contains(cleared.Instructions, "Answer in one word.") || cleared.Prompt != "plainly now?" {
+	if !resumes(cleared) || !strings.Contains(cleared.Instructions, "instructions were cleared") || strings.Contains(cleared.Instructions, "Answer in one word.") || cleared.Prompt != "plainly now?" {
 		t.Fatalf("after the instructions were cleared the agent started as %q with %q and was prompted with %q, want it resuming with word that they were cleared and the words alone", cleared.Argv, cleared.Instructions, cleared.Prompt)
 	}
 	cleared.Answer("sure")
@@ -91,14 +91,14 @@ func TestABotsAgentStartsWithItsInstructionsStartsAgainWithEachChangeKeepsThemTh
 		t.Fatalf("after the restart attn bot ls = %+v, want Ledger with its chat %s", listed.Bots, session)
 	}
 	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
-	if got, want := strings.Join(rowTexts(rows), " | "), "user: hello | assistant: hello, fellow | user: and now? | notice: Compacted when full · 400k → 30k tokens | assistant: fine | user: still short? | assistant: indeed | user: plainly now? | assistant: sure"; got != want {
+	if got, want := strings.Join(rowTexts(rows), " | "), "card: Wrote instructions | user: hello | assistant: hello, fellow | card: Updated instructions | user: and now? | notice: Compacted when full · 400k → 30k tokens | assistant: fine | user: still short? | assistant: indeed | card: Cleared instructions | user: plainly now? | assistant: sure | card: Wrote instructions"; got != want {
 		t.Fatalf("after the restart the bot chat's rows are %q, want %q", got, want)
 	}
 
 	requireTalked(t, "a send after the change and restart", talkToChat(app, "words-3", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-3", SessionID: protocol.SessionID(session), Text: "still there?"}))
 	cleared.AwaitExited()
 	third := s.HeadlessTask()
-	if !resumes(third) || third.Session != cleared.Session || !strings.Contains(third.Instructions, "Answer in ALL CAPS.") || strings.Contains(third.Instructions, "cleared the instructions") || third.Prompt != "still there?" {
+	if !resumes(third) || third.Session != cleared.Session || !strings.Contains(third.Instructions, "Answer in ALL CAPS.") || strings.Contains(third.Instructions, "instructions were cleared") || third.Prompt != "still there?" {
 		t.Fatalf("after the change and restart the next words reached %q in session %q with %q as %q, want the chat's session %q resumed with the updated instructions and the words alone", third.Argv, third.Session, third.Instructions, third.Prompt, cleared.Session)
 	}
 	third.Answer("YES")

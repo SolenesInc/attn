@@ -52,7 +52,7 @@ impl Family for Bot {
                 let listed: BotListResult = command::decode(run, self, cmd, &result)?;
                 table(&listed.bots)
             }
-            "show" => {
+            "show" | "revert" => {
                 let bot: BotRecord = command::decode(run, self, cmd, &result)?;
                 shown(&bot)
             }
@@ -92,8 +92,20 @@ fn shown(bot: &BotRecord) -> String {
             bot.instructions.trim_end()
         );
     }
+    if let Some(versions) = bot.versions.as_deref().filter(|v| !v.is_empty()) {
+        out.push_str("kept versions:\n");
+        out.push_str(&aligned(
+            VERSIONS_HEADER,
+            versions
+                .iter()
+                .map(|v| [v.title.clone(), v.version.to_string(), v.saved_at.clone()])
+                .collect(),
+        ));
+    }
     out
 }
+
+const VERSIONS_HEADER: [&str; 3] = ["CHANGE", "VERSION", "SAVED"];
 
 const HEADER: [&str; 4] = ["BOT", "ID", "CHAT", "LAST LINE"];
 

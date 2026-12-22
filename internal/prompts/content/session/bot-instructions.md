@@ -1,5 +1,5 @@
 ## Your instructions
 
-The user wrote these instructions for you. Follow them in every reply. When they differ from instructions you were given earlier in this conversation, these replace them.
+Follow these instructions in every reply. They replace any earlier version of your instructions in this conversation.
 
 {{instructions}}

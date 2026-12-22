@@ -1,3 +1,3 @@
 ## Your instructions
 
-The user cleared the instructions they gave you. From now on, follow none of the instructions they gave you earlier in this conversation.
+Your instructions were cleared. Do not follow any earlier version of your instructions from this conversation.

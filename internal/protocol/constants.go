@@ -367,6 +367,8 @@ const (
 	CmdRenameSession              = "rename_session"
 	CmdBotNew                     = "bot_new"
 	CmdBotSet                     = "bot_set"
+	CmdBotRevert                  = "bot_revert"
+	CmdBotVersionsGet             = "bot_versions_get"
 	CmdBotRemove                  = "bot_remove"
 	CmdSetSessionContextWindowCap = "set_session_context_window_cap"
 )
@@ -493,6 +495,7 @@ const (
 	EventSeedWaitEndResult               = "seed_wait_end_result"
 	EventCrewUpdated                     = "crew_updated"
 	EventBotsUpdated                     = "bots_updated"
+	EventBotVersions                     = "bot_versions"
 	EventCrewCharterGetResult            = "crew_charter_get_result"
 	EventCrewCharterSetResult            = "crew_charter_set_result"
 	EventCrewHandoffsGetResult           = "crew_handoffs_get_result"

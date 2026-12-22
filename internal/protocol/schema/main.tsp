@@ -7012,6 +7012,23 @@ model BotSetMessage {
   instructions?: string;
 }
 
+// Bring back a bot's text from before its newest change, as a new version.
+@extension("x-on", #{ home: true })
+model BotRevertMessage {
+  cmd: "bot_revert";
+  request_id: string;
+  bot: string;                  // The bot's id or name
+  what: BotText;
+  version?: int32;              // Refused unless this is still the newest version
+}
+
+// Read the kept versions of a bot's texts, answered with bot_versions.
+@extension("x-on", #{ home: true })
+model BotVersionsGetMessage {
+  cmd: "bot_versions_get";
+  bot: string;                  // The bot's id
+}
+
 // Remove a bot and its bot chat. Its bot folder stays.
 @extension("x-on", #{ home: true })
 model BotRemoveMessage {
@@ -10765,13 +10782,37 @@ model Bot {
   description?: string;
   instructions: string;
   instructions_version: int32;  // One more with each change of the instructions
+  description_version: int32;   // One more with each change of the description
   folder: string;               // The bot folder, on the home's machine
   session_id: SessionID;        // The bot chat
   last_line?: string;           // The first line of the bot's last message
+  versions?: BotVersion[];      // Only in bot show's answer: the kept versions of the instructions, then of the description, newest first
 }
 
 model BotListResult {
   bots: Bot[]; // By name
+}
+
+enum BotText {
+  instructions,
+  description,
+}
+
+// One change of a bot's description or instructions, by the bot or the user.
+model BotVersion {
+  what: BotText;
+  version: int32;
+  title: string;                // What the change did, such as "Updated instructions"
+  text: string;                 // The whole text after the change
+  restored_from?: int32;        // Set on a revert: the version whose text it brought back, 0 for the empty text before version 1
+  saved_at: string;
+}
+
+// The kept versions of a bot's texts, in answer to bot_versions_get.
+model BotVersionsMessage {
+  event: "bot_versions";
+  bot: string;
+  versions: BotVersion[];       // The instructions, then the description, newest first
 }
 
 model BotRemoveResult {

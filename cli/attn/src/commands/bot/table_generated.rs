@@ -49,6 +49,17 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "revert",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "bot", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "what", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "version", cli: Cli::Flag("version"), value: Value::Int, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
         name: "remove",
         result: true,
         runs_without_daemon: false,

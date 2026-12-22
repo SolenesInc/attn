@@ -534,6 +534,14 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 				return countRows(`SELECT COUNT(*) FROM artifact_versions WHERE artifact_id = ?`, f.artifactID)
 			},
 		},
+		"bot_versions": {
+			seed: func(f profileFixture) {
+				mustExec(`INSERT INTO bot_versions (bot_id, what, version, title, text, saved_at) VALUES (?, 'instructions', 1, 'Wrote instructions', 'Rhyme.', ?)`, "bot-"+f.tag, now)
+			},
+			count: func(f profileFixture) int {
+				return countRows(`SELECT COUNT(*) FROM bot_versions WHERE bot_id = ?`, "bot-"+f.tag)
+			},
+		},
 		"desktop_panes": {
 			seed: func(f profileFixture) {
 				mustExec(`INSERT INTO desktop_panes (desktop_id, pane_id, kind, session_id, runtime_id, title, created_at, updated_at) VALUES (?, ?, 'terminal', ?, ?, 'T', ?, ?)`, f.desktopID, "tile-"+f.tag, f.sessionID, "rt-"+f.tag, now, now)

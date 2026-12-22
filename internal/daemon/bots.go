@@ -22,6 +22,10 @@ const (
 	botBadName      = "bad_name"
 	botExists       = "exists"
 	botNothingToSet = "nothing_to_set"
+	botNoneBefore   = "nothing_to_revert"
+	botNotNewest    = "not_newest"
+	botsModule      = "bots"
+	botChangeScreen = "change"
 )
 
 type botChange struct {
@@ -36,6 +40,7 @@ func (d *Daemon) botCommands() map[string]command.Handler {
 		"bot show":   command.Typed(d.runBotShow),
 		"bot new":    command.Typed(d.runBotNew),
 		"bot set":    command.Typed(d.runBotSet),
+		"bot revert": command.Typed(d.runBotRevert),
 		"bot remove": command.Typed(d.runBotRemove),
 	}
 }
@@ -78,7 +83,13 @@ func (d *Daemon) runBotShow(_ context.Context, c command.Caller, a command.BotSh
 	if err != nil {
 		return nil, err
 	}
-	return d.botWire(b), nil
+	versions, err := d.profileStore(profile).BotVersions(b.ID)
+	if err != nil {
+		return nil, err
+	}
+	wire := d.botWire(b)
+	wire.Versions = botVersionsWire(versions)
+	return wire, nil
 }
 
 func (d *Daemon) runBotNew(_ context.Context, c command.Caller, a command.BotNewArgs) (any, error) {
@@ -103,6 +114,18 @@ func (d *Daemon) runBotSet(ctx context.Context, c command.Caller, a command.BotS
 		change.Name = &a.Name
 	}
 	b, err := d.setBot(ctx, profile, a.Bot, change)
+	if err != nil {
+		return nil, err
+	}
+	return d.botWire(b), nil
+}
+
+func (d *Daemon) runBotRevert(_ context.Context, c command.Caller, a command.BotRevertArgs) (any, error) {
+	profile, err := d.botsProfile(c)
+	if err != nil {
+		return nil, err
+	}
+	b, err := d.revertBot(profile, a.Bot, a.What, int(protocol.Deref(a.Version)))
 	if err != nil {
 		return nil, err
 	}
@@ -214,17 +237,53 @@ func (d *Daemon) setBot(ctx context.Context, profile, ref string, change botChan
 			return bot.Bot{}, err
 		}
 	}
-	changed, written, err := d.profileStore(profile).SetBot(current.ID, change.BotChange, busFact(FactBotChanged, current.ID), busFact(FactSessionRenamed, current.SessionID))
+	saved, err := d.profileStore(profile).SetBot(current.ID, change.BotChange, busFact(FactBotChanged, current.ID), busFact(FactSessionRenamed, current.SessionID))
 	if err != nil {
 		return bot.Bot{}, botNameRefusal(err)
 	}
-	if written {
+	if saved.Written {
 		d.announceCommitted()
-		if changed.Name != current.Name {
-			d.linkRenamed(protocol.SessionID(changed.SessionID), changed.Name)
+		if saved.Bot.Name != current.Name {
+			d.linkRenamed(protocol.SessionID(saved.Bot.SessionID), saved.Bot.Name)
 		}
 	}
-	return changed, nil
+	for _, version := range saved.Versions {
+		d.placeBotChange(saved.Bot, version)
+	}
+	return saved.Bot, nil
+}
+
+func (d *Daemon) revertBot(profile, ref, what string, only int) (bot.Bot, error) {
+	current, err := d.botNamed(profile, ref)
+	if err != nil {
+		return bot.Bot{}, err
+	}
+	reverted, version, err := d.profileStore(profile).RevertBot(current.ID, what, only, busFact(FactBotChanged, current.ID))
+	switch {
+	case errors.Is(err, store.ErrBotNothingToRevert):
+		return bot.Bot{}, command.Refuse(botNoneBefore, "attn keeps no %s of %s from before the newest change", what, current.Name)
+	case errors.Is(err, store.ErrBotVersionSuperseded):
+		return bot.Bot{}, command.Refuse(botNotNewest, "version %d is not the newest version of the %s of %s", only, what, current.Name)
+	case err != nil:
+		return bot.Bot{}, err
+	}
+	d.announceCommitted()
+	d.placeBotChange(reverted, version)
+	return reverted, nil
+}
+
+func (d *Daemon) placeBotChange(b bot.Bot, version bot.Version) {
+	_, err := Call[protocol.ChatPlaceResult](d.life.Context(), d.router(), protocol.ChatPlaceMessage{
+		Cmd:       protocol.CmdChatPlace,
+		SessionID: protocol.SessionID(b.SessionID),
+		Module:    botsModule,
+		Screen:    botChangeScreen,
+		Subject:   map[string]any{"bot": b.ID, "what": version.What, "version": version.Version},
+		Text:      version.Title,
+	})
+	if err != nil {
+		d.logf("bots: place the card of version %d of the %s of %s: %v", version.Version, version.What, b.ID, err)
+	}
 }
 
 func (d *Daemon) removeBot(profile, ref string) (bot.Bot, error) {
@@ -253,6 +312,12 @@ func (d *Daemon) handleBotMessage(client *wsClient, msg any) {
 		requestID = m.RequestID
 		change := botChange{BotChange: store.BotChange{Name: m.Name, Description: m.Description, Instructions: m.Instructions}}
 		act = func() error { _, err := d.setBot(d.life.Context(), profile, m.Bot, change); return err }
+	case *protocol.BotRevertMessage:
+		requestID = m.RequestID
+		act = func() error {
+			_, err := d.revertBot(profile, m.Bot, string(m.What), protocol.Deref(m.Version))
+			return err
+		}
 	case *protocol.BotRemoveMessage:
 		requestID = m.RequestID
 		act = func() error { _, err := d.removeBot(profile, m.Bot); return err }
@@ -262,6 +327,26 @@ func (d *Daemon) handleBotMessage(client *wsClient, msg any) {
 		err = act()
 	}
 	d.answerCommand(client, &requestID, err)
+}
+
+func (d *Daemon) handleBotVersionsGet(client *wsClient, msg *protocol.BotVersionsGetMessage) {
+	if d.botsRefusal() != nil {
+		return
+	}
+	versions, err := d.profileStore(client.selectedProfile()).BotVersions(msg.Bot)
+	if err != nil {
+		d.logf("bots: read the versions of %s: %v", msg.Bot, err)
+		return
+	}
+	d.sendToClient(client, protocol.BotVersionsMessage{Event: protocol.EventBotVersions, Bot: msg.Bot, Versions: botVersionsWire(versions)})
+}
+
+func botVersionsWire(versions []bot.Version) []protocol.BotVersion {
+	out := make([]protocol.BotVersion, 0, len(versions))
+	for _, v := range versions {
+		out = append(out, protocol.BotVersion{What: protocol.BotText(v.What), Version: v.Version, Title: v.Title, Text: v.Text, RestoredFrom: v.RestoredFrom, SavedAt: v.SavedAt})
+	}
+	return out
 }
 
 func (d *Daemon) botOfSession(id protocol.SessionID) (bot.Bot, bool) {
@@ -341,6 +426,7 @@ func (d *Daemon) botWire(b bot.Bot) protocol.Bot {
 		Name:                b.Name,
 		Instructions:        b.Instructions,
 		InstructionsVersion: b.InstructionsVersion,
+		DescriptionVersion:  b.DescriptionVersion,
 		Folder:              d.botFolder(b),
 		SessionID:           protocol.SessionID(b.SessionID),
 	}

@@ -2415,6 +2415,9 @@ type Bot struct {
 	// Description corresponds to the JSON schema field "description".
 	Description *string `json:"description,omitempty,omitzero"`
 
+	// DescriptionVersion corresponds to the JSON schema field "description_version".
+	DescriptionVersion int `json:"description_version"`
+
 	// Folder corresponds to the JSON schema field "folder".
 	Folder string `json:"folder"`
 
@@ -2439,6 +2442,9 @@ type Bot struct {
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
+
+	// Versions corresponds to the JSON schema field "versions".
+	Versions []BotVersion `json:"versions,omitempty,omitzero"`
 }
 
 type BotListResult struct {
@@ -2473,6 +2479,23 @@ type BotRemoveResult struct {
 	Bot string `json:"bot"`
 }
 
+type BotRevertMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version *int `json:"version,omitempty,omitzero"`
+
+	// What corresponds to the JSON schema field "what".
+	What BotText `json:"what"`
+}
+
 type BotSetMessage struct {
 	// Bot corresponds to the JSON schema field "bot".
 	Bot string `json:"bot"`
@@ -2491,6 +2514,50 @@ type BotSetMessage struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+}
+
+type BotText string
+
+const BotTextDescription BotText = "description"
+const BotTextInstructions BotText = "instructions"
+
+type BotVersion struct {
+	// RestoredFrom corresponds to the JSON schema field "restored_from".
+	RestoredFrom *int `json:"restored_from,omitempty,omitzero"`
+
+	// SavedAt corresponds to the JSON schema field "saved_at".
+	SavedAt string `json:"saved_at"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title string `json:"title"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+
+	// What corresponds to the JSON schema field "what".
+	What BotText `json:"what"`
+}
+
+type BotVersionsGetMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+}
+
+type BotVersionsMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Versions corresponds to the JSON schema field "versions".
+	Versions []BotVersion `json:"versions"`
 }
 
 type BotsUpdatedMessage struct {

@@ -14,17 +14,46 @@ import (
 
 const FoldersDir = "bots"
 
+const (
+	Description  = "description"
+	Instructions = "instructions"
+)
+
 type Bot struct {
 	ID                  string
 	ProfileID           string
 	Name                string
 	Description         string
+	DescriptionVersion  int
 	Instructions        string
 	InstructionsVersion int
 	Folder              string
 	SessionID           string
 	LastLine            string
 }
+
+type Version struct {
+	What         string
+	Version      int
+	Title        string
+	Text         string
+	RestoredFrom *int
+	SavedAt      string
+}
+
+func ChangeTitle(what, before, after string) string {
+	switch {
+	case strings.TrimSpace(after) == "":
+		return "Cleared " + what
+	case strings.TrimSpace(before) != "":
+		return "Updated " + what
+	case what == Description:
+		return "Set " + what
+	}
+	return "Wrote " + what
+}
+
+func RevertTitle(what string) string { return "Reverted " + what }
 
 var ErrBadName = errors.New("bad bot name")
 

@@ -57,7 +57,9 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"background_task_started":        {Placement{LocatorHere, ""}},
 		"bot_new":                        {Placement{LocatorHome, ""}},
 		"bot_remove":                     {Placement{LocatorHome, ""}},
+		"bot_revert":                     {Placement{LocatorHome, ""}},
 		"bot_set":                        {Placement{LocatorHome, ""}},
+		"bot_versions_get":               {Placement{LocatorHome, ""}},
 		"brout_apply":                    {Placement{LocatorHome, ""}},
 		"brout_test":                     {Placement{LocatorHome, ""}},
 		"browse_directory":               {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
@@ -620,6 +622,18 @@ func (m BotRemoveMessage) Locate() string {
 	return ""
 }
 
+func (BotRevertMessage) CommandName() string {
+	return "bot_revert"
+}
+
+func (m BotRevertMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BotRevertMessage) Locate() string {
+	return ""
+}
+
 func (BotSetMessage) CommandName() string {
 	return "bot_set"
 }
@@ -629,6 +643,18 @@ func (m BotSetMessage) Placement() Placement {
 }
 
 func (m BotSetMessage) Locate() string {
+	return ""
+}
+
+func (BotVersionsGetMessage) CommandName() string {
+	return "bot_versions_get"
+}
+
+func (m BotVersionsGetMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BotVersionsGetMessage) Locate() string {
 	return ""
 }
 

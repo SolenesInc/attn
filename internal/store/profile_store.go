@@ -1077,20 +1077,41 @@ func (p ProfileStore) BotOfSession(id protocol.SessionID) (bot.Bot, bool, error)
 	return b, true, nil
 }
 
-func (p ProfileStore) SetBot(id string, change BotChange, facts ...BusEvent) (bot.Bot, bool, error) {
+func (p ProfileStore) ownsBot(id string) error {
 	if !p.valid() {
-		return bot.Bot{}, false, ErrProfileRequired
+		return ErrProfileRequired
 	}
 	all, err := p.store.AllBots()
 	if err != nil {
-		return bot.Bot{}, false, err
+		return err
 	}
 	for _, b := range all {
 		if b.ID == id && b.ProfileID != p.profileID {
-			return bot.Bot{}, false, profiles.Errorf(profiles.CodeCrossProfile, "bot %s belongs to another profile", id)
+			return profiles.Errorf(profiles.CodeCrossProfile, "bot %s belongs to another profile", id)
 		}
 	}
+	return nil
+}
+
+func (p ProfileStore) SetBot(id string, change BotChange, facts ...BusEvent) (BotSaved, error) {
+	if err := p.ownsBot(id); err != nil {
+		return BotSaved{}, err
+	}
 	return p.store.SetBot(id, change, facts...)
+}
+
+func (p ProfileStore) RevertBot(id, what string, only int, facts ...BusEvent) (bot.Bot, bot.Version, error) {
+	if err := p.ownsBot(id); err != nil {
+		return bot.Bot{}, bot.Version{}, err
+	}
+	return p.store.RevertBot(id, what, only, facts...)
+}
+
+func (p ProfileStore) BotVersions(id string) ([]bot.Version, error) {
+	if err := p.ownsBot(id); err != nil {
+		return nil, err
+	}
+	return p.store.BotVersions(id)
 }
 
 func (p ProfileStore) ListNotifications() ([]NotificationRecord, error) {

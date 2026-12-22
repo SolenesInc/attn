@@ -609,6 +609,9 @@ var profileOwnedTables = []string{
 }
 
 func deleteProfileOwnedRows(tx *sql.Tx, profileID string) error {
+	if err := deleteBotVersions(tx, "profile_id", profileID); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`DELETE FROM artifact_versions WHERE artifact_id IN (SELECT id FROM artifacts WHERE profile_id = ?)`, profileID); err != nil {
 		return err
 	}

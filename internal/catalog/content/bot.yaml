@@ -13,7 +13,7 @@ groups:
       - {name: profile, placeholder: "<name|id>", doc: "the bots of this profile; required outside attn when several profiles exist"}
     sections:
       - title: Commands
-        commands: [bot ls, bot show, bot new, bot set, bot remove]
+        commands: [bot ls, bot show, bot new, bot set, bot revert, bot remove]
 
 commands:
   - name: bot ls
@@ -31,7 +31,7 @@ commands:
     grant: full
     effect: read
     doc: |
-      Reads one bot: its name, description, instructions and their version, its bot folder and its bot chat.
+      Reads one bot: its name, its description and instructions with the newest 10 versions of each, its bot folder and its bot chat.
     args:
       - {name: bot, type: bot, required: true, cli: pos}
     result: Bot
@@ -61,7 +61,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Changes only what you pass. A new name renames the bot and its bot chat together; its bot folder keeps its name. Passing `instructions` replaces the old ones and reach the bot's agent with its next message, in the same conversation. `model` and `effort` change the bot chat's model, as a pick in the chat does.
+      Changes only what you pass. A new name renames the bot and its bot chat together; its bot folder keeps its name. `instructions` replaces the whole text and reaches the bot's agent with its next message, in the same conversation. A change of the description or the instructions shows in its bot chat as a card with the changed lines. `model` and `effort` change the bot chat's model, as a pick in the chat does.
     args:
       - {name: bot, type: bot, required: true, cli: pos}
       - {name: name, type: text, cli: "--name", doc: "the bot's new name, unique in its profile"}
@@ -78,6 +78,26 @@ commands:
       - {code: exists, fix: "Pick a {name} no other bot of the profile has."}
     examples:
       - {bot: ledger, description: "Tracks subscriptions and warns before renewals"}
+
+  - name: bot revert
+    summary: bring back a bot's instructions or description from before its newest change
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Brings back the bot's instructions or description from before its newest change. Saves the result as a new version, so a second revert brings the change back.
+    args:
+      - {name: bot, type: bot, required: true, cli: pos}
+      - {name: what, type: bot_text, required: true, cli: pos, doc: "`instructions` or `description`"}
+      - {name: version, type: version, cli: "--version", doc: "the version to revert; refused unless it is the newest"}
+    result: Bot
+    receipt: [id, name, instructions_version, description_version]
+    errors:
+      - {code: not_found, fix: "Name a bot that bot_ls lists."}
+      - {code: nothing_to_revert, fix: "Set the text you want with bot_set."}
+      - {code: not_newest, fix: "Read the bot with bot_show, then revert its newest version if you still want to."}
+    examples:
+      - {bot: ledger, what: instructions}
 
   - name: bot remove
     summary: remove a bot and its bot chat, keeping its bot folder

@@ -287,6 +287,8 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdRenameSession:              commandMetadata(false, true),
 	protocol.CmdBotNew:                     commandMetadata(false, true),
 	protocol.CmdBotSet:                     commandMetadata(false, true),
+	protocol.CmdBotRevert:                  commandMetadata(false, true),
+	protocol.CmdBotVersionsGet:             commandMetadata(false, false),
 	protocol.CmdBotRemove:                  commandMetadata(false, true),
 	protocol.CmdDocDefine:                  commandMetadata(false, true),
 	protocol.CmdDocUndefine:                commandMetadata(false, true),

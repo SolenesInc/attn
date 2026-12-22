@@ -22,19 +22,44 @@ type BotChange struct {
 	Instructions *string
 }
 
-const botColumns = `id, profile_id, name, description, instructions, instructions_version, folder, session_id, last_line`
+type BotSaved struct {
+	Bot      bot.Bot
+	Written  bool
+	Versions []bot.Version
+}
+
+const botColumns = `id, profile_id, name, folder, session_id, last_line, description_version, instructions_version,
+	COALESCE((SELECT text FROM bot_versions WHERE bot_id = bots.id AND what = 'description' AND version = description_version), ''),
+	COALESCE((SELECT text FROM bot_versions WHERE bot_id = bots.id AND what = 'instructions' AND version = instructions_version), '')`
+
+func errBotsNeedSQLite() error {
+	return profiles.Errorf(profiles.CodeUnavailable, "bots need the SQLite store")
+}
 
 func scanBot(row interface{ Scan(...any) error }) (bot.Bot, error) {
 	var b bot.Bot
-	err := row.Scan(&b.ID, &b.ProfileID, &b.Name, &b.Description, &b.Instructions, &b.InstructionsVersion, &b.Folder, &b.SessionID, &b.LastLine)
+	err := row.Scan(&b.ID, &b.ProfileID, &b.Name, &b.Folder, &b.SessionID, &b.LastLine, &b.DescriptionVersion, &b.InstructionsVersion, &b.Description, &b.Instructions)
 	return b, err
+}
+
+func botIn(tx *sql.Tx, id string) (bot.Bot, error) {
+	b, err := scanBot(tx.QueryRow(`SELECT `+botColumns+` FROM bots WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return bot.Bot{}, ErrBotNotFound
+	}
+	return b, err
+}
+
+func writeBot(tx *sql.Tx, b bot.Bot) error {
+	_, err := tx.Exec(`UPDATE bots SET name = ?, description_version = ?, instructions_version = ? WHERE id = ?`, b.Name, b.DescriptionVersion, b.InstructionsVersion, b.ID)
+	return err
 }
 
 func (s *Store) botsWhere(where string, args ...any) ([]bot.Bot, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.home.db == nil {
-		return nil, profiles.Errorf(profiles.CodeUnavailable, "bots need the SQLite store")
+		return nil, errBotsNeedSQLite()
 	}
 	rows, err := s.home.db.Query(`SELECT `+botColumns+` FROM bots WHERE `+where+` ORDER BY name COLLATE NOCASE, id`, args...)
 	if err != nil {
@@ -90,7 +115,7 @@ func (s *Store) AddBotChat(session *protocol.Session, b bot.Bot, facts ...BusEve
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.home.db == nil {
-		return profiles.Errorf(profiles.CodeUnavailable, "bots need the SQLite store")
+		return errBotsNeedSQLite()
 	}
 	tx, err := s.home.db.Begin()
 	if err != nil {
@@ -103,8 +128,8 @@ func (s *Store) AddBotChat(session *protocol.Session, b bot.Bot, facts ...BusEve
 	if err := s.addCheckedIn(tx, session, b.Name, true); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`INSERT INTO bots (`+botColumns+`, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		b.ID, b.ProfileID, b.Name, b.Description, b.Instructions, b.InstructionsVersion, b.Folder, string(session.ID), b.LastLine, string(protocol.TimestampNow())); err != nil {
+	if _, err := tx.Exec(`INSERT INTO bots (id, profile_id, name, folder, session_id, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		b.ID, b.ProfileID, b.Name, b.Folder, string(session.ID), string(protocol.TimestampNow())); err != nil {
 		return err
 	}
 	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
@@ -113,54 +138,58 @@ func (s *Store) AddBotChat(session *protocol.Session, b bot.Bot, facts ...BusEve
 	return tx.Commit()
 }
 
-func (s *Store) SetBot(id string, change BotChange, facts ...BusEvent) (bot.Bot, bool, error) {
+func (s *Store) SetBot(id string, change BotChange, facts ...BusEvent) (BotSaved, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.home.db == nil {
-		return bot.Bot{}, false, profiles.Errorf(profiles.CodeUnavailable, "bots need the SQLite store")
+		return BotSaved{}, errBotsNeedSQLite()
 	}
 	tx, err := s.home.db.Begin()
 	if err != nil {
-		return bot.Bot{}, false, err
+		return BotSaved{}, err
 	}
 	defer tx.Rollback()
-	current, err := scanBot(tx.QueryRow(`SELECT `+botColumns+` FROM bots WHERE id = ?`, id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return bot.Bot{}, false, ErrBotNotFound
-	}
+	current, err := botIn(tx, id)
 	if err != nil {
-		return bot.Bot{}, false, err
+		return BotSaved{}, err
 	}
 	next := current
 	if change.Name != nil {
 		next.Name = *change.Name
 	}
-	if change.Description != nil {
-		next.Description = *change.Description
-	}
-	if change.Instructions != nil && *change.Instructions != current.Instructions {
-		next.Instructions = *change.Instructions
-		next.InstructionsVersion++
+	var versions []bot.Version
+	for _, text := range []struct {
+		what string
+		next *string
+	}{{bot.Instructions, change.Instructions}, {bot.Description, change.Description}} {
+		before, _ := botText(&next, text.what)
+		if text.next == nil || *text.next == *before {
+			continue
+		}
+		saved, err := saveBotText(tx, &next, bot.Version{What: text.what, Title: bot.ChangeTitle(text.what, *before, *text.next), Text: *text.next})
+		if err != nil {
+			return BotSaved{}, err
+		}
+		versions = append(versions, saved)
 	}
 	if next == current {
-		return current, false, nil
+		return BotSaved{Bot: current}, nil
 	}
 	if next.Name != current.Name {
 		if err := botNameHeld(tx, next.ProfileID, next.Name, next.ID); err != nil {
-			return bot.Bot{}, false, err
+			return BotSaved{}, err
 		}
 		if _, err := tx.Exec(`UPDATE sessions SET user_label = ? WHERE id = ? AND closed_at = ''`, next.Name, next.SessionID); err != nil {
-			return bot.Bot{}, false, err
+			return BotSaved{}, err
 		}
 	}
-	if _, err := tx.Exec(`UPDATE bots SET name = ?, description = ?, instructions = ?, instructions_version = ? WHERE id = ?`,
-		next.Name, next.Description, next.Instructions, next.InstructionsVersion, next.ID); err != nil {
-		return bot.Bot{}, false, err
+	if err := writeBot(tx, next); err != nil {
+		return BotSaved{}, err
 	}
 	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
-		return bot.Bot{}, false, err
+		return BotSaved{}, err
 	}
-	return next, true, tx.Commit()
+	return BotSaved{Bot: next, Written: true, Versions: versions}, tx.Commit()
 }
 
 func (s *Store) SetBotLastLine(session protocol.SessionID, line string, facts ...BusEvent) (bool, error) {
@@ -188,6 +217,9 @@ func (s *Store) SetBotLastLine(session protocol.SessionID, line string, facts ..
 }
 
 func removeSessionBotTx(tx *sql.Tx, id protocol.SessionID, fact string, at time.Time) error {
+	if err := deleteBotVersions(tx, "session_id", string(id)); err != nil {
+		return err
+	}
 	rows, err := tx.Query(`DELETE FROM bots WHERE session_id = ? RETURNING id`, string(id))
 	if err != nil {
 		return err

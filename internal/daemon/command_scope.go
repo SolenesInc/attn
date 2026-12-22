@@ -569,6 +569,12 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdBotSet: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
 			return d.requireBotInProfile(selected, msg.(*protocol.BotSetMessage).Bot)
 		}),
+		protocol.CmdBotRevert: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
+			return d.requireBotInProfile(selected, msg.(*protocol.BotRevertMessage).Bot)
+		}),
+		protocol.CmdBotVersionsGet: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
+			return d.requireBotInProfile(selected, msg.(*protocol.BotVersionsGetMessage).Bot)
+		}),
 		protocol.CmdBotRemove: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
 			return d.requireBotInProfile(selected, msg.(*protocol.BotRemoveMessage).Bot)
 		}),
@@ -1975,6 +1981,8 @@ func (d *Daemon) sendWSProfileRefusal(client *wsClient, cmd string, msg any, err
 	case *protocol.ApprovalRuleRevokeMessage:
 		d.sendToClient(client, chatResult(m.RequestID, nil, err))
 	case *protocol.BotSetMessage:
+		d.answerCommand(client, &m.RequestID, err)
+	case *protocol.BotRevertMessage:
 		d.answerCommand(client, &m.RequestID, err)
 	case *protocol.BotRemoveMessage:
 		d.answerCommand(client, &m.RequestID, err)

@@ -430,6 +430,9 @@ apply                   puts a member's saved settings into their current
 bot                     a permanent agent the user can message at any time;
 │                       like a personal assistant. A bot is not a crew member
 ├─ instructions (1)     the text attn gives the bot; like a system prompt
+├─ bot version (0..n)   one saved state of their description or their
+│                       instructions; like a revision. Each text counts its own
+│                       versions, and each change or revert makes a new one
 ├─ bot chat (1)         their one chat with the user; like a direct message.
 │                       It lasts as long as the bot and cannot be closed
 ├─ bot page (1)         the page with their details and instructions, shown

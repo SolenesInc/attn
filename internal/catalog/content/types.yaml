@@ -38,6 +38,10 @@ types:
     json: {type: string, minLength: 1}
     doc: "A bot: its name in your profile, or its id."
     placeholder: "<bot>"
+  bot_text:
+    json: {type: string, enum: [instructions, description]}
+    doc: "Which text of the bot."
+    placeholder: "<instructions|description>"
   member:
     json: {type: string, minLength: 1}
     doc: "A crew member: a name in your profile, member:<key> for its permanent key, or chief for the profile's Chief."

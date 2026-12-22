@@ -95,6 +95,7 @@ const (
 	CodeNotFollowing                = "not_following"
 	CodeNotFound                    = "not_found"
 	CodeNotHome                     = "not_home"
+	CodeNotNewest                   = "not_newest"
 	CodeNotOnScreen                 = "not_on_screen"
 	CodeNotRunning                  = "not_running"
 	CodeNotShown                    = "not_shown"
@@ -191,6 +192,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"bot show":                {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a bot that bot_ls lists."}},
 		"bot new":                 {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"bad_name": "Give the bot a name of one line that does not look like a bot id.", "exists": "Pick another {name}, or change that bot with bot_set."}},
 		"bot set":                 {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"nothing_to_set": "Pass at least one of {name}, {description}, {instructions}, {model} or {effort}.", "not_found": "Name a bot that bot_ls lists.", "bad_name": "Give the bot a name of one line that does not look like a bot id.", "exists": "Pick a {name} no other bot of the profile has."}},
+		"bot revert":              {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a bot that bot_ls lists.", "nothing_to_revert": "Set the text you want with bot_set.", "not_newest": "Read the bot with bot_show, then revert its newest version if you still want to."}},
 		"bot remove":              {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a bot that bot_ls lists."}},
 		"brout show":              {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
 		"brout apply":             {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"invalid_config": "Fix the field the message names and apply the file again."}},
@@ -570,6 +572,12 @@ type BotSetArgs struct {
 	Instructions *string `json:"instructions,omitempty"`
 	Model        string  `json:"model,omitempty"`
 	Effort       string  `json:"effort,omitempty"`
+}
+
+type BotRevertArgs struct {
+	Bot     string `json:"bot,omitempty"`
+	What    string `json:"what,omitempty"`
+	Version *int64 `json:"version,omitempty"`
 }
 
 type BotRemoveArgs struct {

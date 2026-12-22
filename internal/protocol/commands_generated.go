@@ -40,6 +40,7 @@ var CommandRuns = map[string]Locator{
 	"bot show":                LocatorHome,
 	"bot new":                 LocatorHome,
 	"bot set":                 LocatorHome,
+	"bot revert":              LocatorHome,
 	"bot remove":              LocatorHome,
 	"brout show":              LocatorHome,
 	"brout apply":             LocatorHome,
