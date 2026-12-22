@@ -1,0 +1,38 @@
+name  = "files"
+title = "Files"
+
+[screen.browser]
+script = "browser.luau"
+place  = "tile"
+
+[data.folders]
+saved = true
+
+[data.selections]
+
+[program.files]
+run  = ["python3", "files.py"]
+when = "always"
+
+[command.look]
+effect  = "read"
+allow   = ["person"]
+program = "files"
+args    = { "folder?" = "string", "version?" = "string" }
+result  = { version = "string", "folder?" = "string", "parent?" = "string", "selected?" = "string", "entries?" = [{ name = "string", path = "string", folder = "boolean", "size?" = "integer" }] }
+
+[command.select]
+effect  = "read"
+allow   = ["person"]
+program = "files"
+args    = { path = "string" }
+
+[command.selected]
+effect  = "read"
+allow   = ["person", "agent"]
+program = "files"
+args    = {}
+result  = { path = "string", "size?" = "integer" }
+
+[event.selected]
+value = { path = "string" }
