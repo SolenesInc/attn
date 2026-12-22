@@ -540,6 +540,7 @@ pub(crate) fn sync_tile_window_snapshot(state: &mut State, tx: &mut Tx) -> bool 
     desktop::follow_window_title(state, tx);
     state.tick_tile_window(tx);
     harness::logo::follow(state, tx);
+    garden::sync_profile(state);
     sync_shared_domains(state, tx.clock());
     garden::follow(state, tx);
     state.terminals.know_sessions(&state.facts);

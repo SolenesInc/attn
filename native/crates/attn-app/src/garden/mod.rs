@@ -639,7 +639,7 @@ fn shown_seeds(state: &State) -> HashSet<String> {
     shown
 }
 
-pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
+pub(crate) fn sync_profile(state: &mut State) {
     let selected_profile = state.facts.profiles.selected.clone();
     if state.window.garden.last_profile != selected_profile {
         if !state.window.garden.last_profile.is_empty() {
@@ -654,13 +654,19 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             garden.pages.clear();
             garden.search = SearchState::default();
             garden.board_walk.clear_walk();
+            garden.shared_rev = 0;
             garden.revision += 1;
         }
         if state.window.tile.is_none() {
             state.shared.sync_garden_profile(&selected_profile);
         }
-        state.window.garden.last_profile = selected_profile.clone();
+        state.window.garden.last_profile = selected_profile;
     }
+}
+
+pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
+    sync_profile(state);
+    let selected_profile = state.facts.profiles.selected.clone();
     if !v2::enabled(state) {
         state.window.garden.bed_form = None;
         state.window.garden.bed_picker = None;
@@ -1980,10 +1986,10 @@ mod tests {
     #[test]
     fn pop_out_sync_snapshot_hydrates_shared_garden_after_installing_facts() {
         let shared = Arc::new(crate::AppStore::for_instance("test"));
-        let mut facts = attn_client::Facts::default();
-        Arc::make_mut(&mut facts.profiles).selected = "work".into();
-        shared.publish_snapshot(Arc::new(facts), None);
-        shared.publish_garden_fold("work", "fold-work".into(), true, None);
+        let mut personal_facts = attn_client::Facts::default();
+        Arc::make_mut(&mut personal_facts.profiles).selected = "personal".into();
+        shared.publish_snapshot(Arc::new(personal_facts), None);
+        shared.publish_garden_fold("personal", "fold-personal".into(), true, None);
 
         let env = rune::Env {
             system_dark: true,
@@ -1994,7 +2000,18 @@ mod tests {
             state.attach_shared(shared.clone());
             state.set_window_key(Some("win-1".into()));
             assert!(crate::sync_tile_window_snapshot(state, tx));
+            assert!(state.window.garden.folds.contains("fold-personal"));
+            assert!(!crate::sync_shared_domains(state, 0.0));
+
+            state.reset_ephemeral_window(tx);
+            let mut work_facts = attn_client::Facts::default();
+            Arc::make_mut(&mut work_facts.profiles).selected = "work".into();
+            shared.publish_snapshot(Arc::new(work_facts), None);
+            shared.publish_garden_fold("work", "fold-work".into(), true, None);
+
+            assert!(crate::sync_tile_window_snapshot(state, tx));
             assert!(state.window.garden.folds.contains("fold-work"));
+            assert!(!state.window.garden.folds.contains("fold-personal"));
             assert!(!crate::sync_shared_domains(state, 0.0));
         });
     }
