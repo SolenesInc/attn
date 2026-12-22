@@ -35,6 +35,7 @@ const (
 type RowProps struct {
 	Gap  Gap               `json:"gap,omitempty"`
 	Drag bool              `json:"drag,omitempty"`
+	File string            `json:"file,omitempty"`
 	Drop string            `json:"drop,omitempty"`
 	Keys map[string]string `json:"keys,omitempty"`
 }
@@ -47,6 +48,7 @@ type ColProps struct {
 	Well bool              `json:"well,omitempty"`
 	Grow bool              `json:"grow,omitempty"`
 	Drag bool              `json:"drag,omitempty"`
+	File string            `json:"file,omitempty"`
 	Drop string            `json:"drop,omitempty"`
 	Keys map[string]string `json:"keys,omitempty"`
 }
@@ -54,6 +56,7 @@ type ColProps struct {
 // CardProps are the props of a card node. Its children on attn's raised card.
 type CardProps struct {
 	Drag    bool              `json:"drag,omitempty"`
+	File    string            `json:"file,omitempty"`
 	Drop    string            `json:"drop,omitempty"`
 	Keys    map[string]string `json:"keys,omitempty"`
 	Actions CardActions       `json:"actions,omitempty"`
@@ -68,6 +71,7 @@ type TextProps struct {
 	Text string            `json:"text"`
 	Tone Tone              `json:"tone,omitempty"`
 	Drag bool              `json:"drag,omitempty"`
+	File string            `json:"file,omitempty"`
 	Drop string            `json:"drop,omitempty"`
 	Keys map[string]string `json:"keys,omitempty"`
 }
@@ -76,6 +80,7 @@ type TextProps struct {
 type MdProps struct {
 	Text string            `json:"text"`
 	Drag bool              `json:"drag,omitempty"`
+	File string            `json:"file,omitempty"`
 	Drop string            `json:"drop,omitempty"`
 	Keys map[string]string `json:"keys,omitempty"`
 }
@@ -85,6 +90,7 @@ type BadgeProps struct {
 	Text string            `json:"text"`
 	Tone Tone              `json:"tone,omitempty"`
 	Drag bool              `json:"drag,omitempty"`
+	File string            `json:"file,omitempty"`
 	Drop string            `json:"drop,omitempty"`
 	Keys map[string]string `json:"keys,omitempty"`
 }
@@ -94,6 +100,7 @@ type DateProps struct {
 	Value string            `json:"value"`
 	Tone  Tone              `json:"tone,omitempty"`
 	Drag  bool              `json:"drag,omitempty"`
+	File  string            `json:"file,omitempty"`
 	Drop  string            `json:"drop,omitempty"`
 	Keys  map[string]string `json:"keys,omitempty"`
 }
@@ -103,6 +110,7 @@ type CheckProps struct {
 	Checked bool              `json:"checked,omitempty"`
 	Label   string            `json:"label,omitempty"`
 	Drag    bool              `json:"drag,omitempty"`
+	File    string            `json:"file,omitempty"`
 	Drop    string            `json:"drop,omitempty"`
 	Keys    map[string]string `json:"keys,omitempty"`
 	Actions CheckActions      `json:"actions,omitempty"`
@@ -119,6 +127,7 @@ type FieldProps struct {
 	Value       string            `json:"value,omitempty"`
 	Clears      bool              `json:"clears,omitempty"`
 	Drag        bool              `json:"drag,omitempty"`
+	File        string            `json:"file,omitempty"`
 	Drop        string            `json:"drop,omitempty"`
 	Keys        map[string]string `json:"keys,omitempty"`
 	Actions     FieldActions      `json:"actions,omitempty"`
@@ -133,6 +142,7 @@ type ButtonProps struct {
 	Label   string            `json:"label"`
 	Look    ButtonLook        `json:"look,omitempty"`
 	Drag    bool              `json:"drag,omitempty"`
+	File    string            `json:"file,omitempty"`
 	Drop    string            `json:"drop,omitempty"`
 	Keys    map[string]string `json:"keys,omitempty"`
 	Actions ButtonActions     `json:"actions,omitempty"`
@@ -147,6 +157,7 @@ type FormProps struct {
 	Gap     Gap               `json:"gap,omitempty"`
 	Submit  string            `json:"submit,omitempty"`
 	Drag    bool              `json:"drag,omitempty"`
+	File    string            `json:"file,omitempty"`
 	Drop    string            `json:"drop,omitempty"`
 	Keys    map[string]string `json:"keys,omitempty"`
 	Actions FormActions       `json:"actions,omitempty"`
@@ -164,6 +175,7 @@ type ChoiceProps struct {
 	Value       string            `json:"value,omitempty"`
 	Recommended string            `json:"recommended,omitempty"`
 	Drag        bool              `json:"drag,omitempty"`
+	File        string            `json:"file,omitempty"`
 	Drop        string            `json:"drop,omitempty"`
 	Keys        map[string]string `json:"keys,omitempty"`
 	Actions     ChoiceActions     `json:"actions,omitempty"`
@@ -177,6 +189,7 @@ type ChoiceActions struct {
 type StepsProps struct {
 	Submit  string            `json:"submit,omitempty"`
 	Drag    bool              `json:"drag,omitempty"`
+	File    string            `json:"file,omitempty"`
 	Drop    string            `json:"drop,omitempty"`
 	Keys    map[string]string `json:"keys,omitempty"`
 	Actions StepsActions      `json:"actions,omitempty"`
@@ -190,6 +203,7 @@ type StepsActions struct {
 type FactsProps struct {
 	Rows [][]string        `json:"rows"`
 	Drag bool              `json:"drag,omitempty"`
+	File string            `json:"file,omitempty"`
 	Drop string            `json:"drop,omitempty"`
 	Keys map[string]string `json:"keys,omitempty"`
 }
@@ -200,6 +214,7 @@ type TableProps struct {
 	Head    []string          `json:"head"`
 	Rows    [][]string        `json:"rows"`
 	Drag    bool              `json:"drag,omitempty"`
+	File    string            `json:"file,omitempty"`
 	Drop    string            `json:"drop,omitempty"`
 	Keys    map[string]string `json:"keys,omitempty"`
 }
@@ -210,6 +225,7 @@ type MediaProps struct {
 	Alt     string            `json:"alt,omitempty"`
 	Caption string            `json:"caption,omitempty"`
 	Drag    bool              `json:"drag,omitempty"`
+	File    string            `json:"file,omitempty"`
 	Drop    string            `json:"drop,omitempty"`
 	Keys    map[string]string `json:"keys,omitempty"`
 }

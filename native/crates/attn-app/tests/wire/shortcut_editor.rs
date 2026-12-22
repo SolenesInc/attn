@@ -12,22 +12,26 @@ const SETTING: &str = "keybindings_config";
 
 /// A daemon that keeps settings as the real one does: each write is answered, then broadcast.
 fn keeping(settings: &[(&str, &str)]) -> Daemon {
-    let stored: Arc<Mutex<BTreeMap<String, String>>> = Arc::new(Mutex::new(
-        settings
-            .iter()
-            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-            .collect(),
-    ));
-    let daemon = Daemon::scripted().state(InitialStateMessage {
+    let settings = (settings.iter())
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect();
+    keeping_in(InitialStateMessage {
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![Profile {
             id: "work".into(),
             name: "Work".into(),
             ..Profile::default()
         }]),
-        settings: Some(stored.lock().unwrap().clone()),
+        settings: Some(settings),
         ..InitialStateMessage::new()
-    });
+    })
+}
+
+/// [`keeping`] the settings `state` holds.
+pub(super) fn keeping_in(state: InitialStateMessage) -> Daemon {
+    let stored: Arc<Mutex<BTreeMap<String, String>>> =
+        Arc::new(Mutex::new(state.settings.clone().unwrap_or_default()));
+    let daemon = Daemon::scripted().state(state);
     daemon.on("set_setting", move |r: &Request| {
         let key = r["key"].as_str().unwrap();
         let value = r["value"].as_str().unwrap();
@@ -106,7 +110,7 @@ fn editor_open(world: &World) -> bool {
     shows(world, "dialog", "Customize Shortcuts")
 }
 
-fn open_editor(world: &mut World) {
+pub(super) fn open_editor(world: &mut World) {
     press(world, key_event(&default_chord(&Action::UiShowShortcuts)));
     click(world, "shortcuts.edit");
     assert!(editor_open(world), "{}", world.screen());
@@ -115,7 +119,7 @@ fn open_editor(world: &mut World) {
     assert_eq!(focused.as_deref(), Some("Filter shortcuts"));
 }
 
-fn click(world: &mut World, key: &str) {
+pub(super) fn click(world: &mut World, key: &str) {
     world
         .automate("press", json!({"target": {"key": key}}))
         .unwrap_or_else(|why| panic!("press {key}: {why}"));
@@ -126,7 +130,7 @@ fn keys_of(action: &Action) -> String {
 }
 
 /// The keys `spec` names, pressed and let go as the keyboard reports them by position.
-fn physical(world: &mut World, spec: &str) {
+pub(super) fn physical(world: &mut World, spec: &str) {
     let shortcut = Shortcut::parse_on(spec, platform()).unwrap_or_else(|why| panic!("{why}"));
     let (key, mods) = (shortcut.physical_key(), shortcut.modifiers());
     hit(world, key, mods);
@@ -223,7 +227,7 @@ fn keycaps(binding: Binding) -> String {
         .join(" ")
 }
 
-fn pending(world: &World) -> Option<String> {
+pub(super) fn pending(world: &World) -> Option<String> {
     world
         .screen()
         .find(Target::key("shortcut-editor.pending.text"))

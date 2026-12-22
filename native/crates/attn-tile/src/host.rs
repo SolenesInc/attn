@@ -479,6 +479,12 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         self.shared.show_surfaces(shown);
     }
 
+    /// Lets the person drag files out of tiles into other apps: what `ui.dragFile` and a surface
+    /// node's `file` hold. Off until a host turns it on, since the files are the home machine's.
+    pub fn let_files_out(&self, out: bool) {
+        self.shared.let_files_out(out);
+    }
+
     /// What the person typed into screens' fields.
     pub fn fields_mut(&mut self) -> &mut Fields {
         &mut self.fields
@@ -1644,6 +1650,7 @@ fn surface<S: 'static, K>(
         tile.screen.revision(),
         tile.screen.logos_at(),
         tile.screen.shows_surfaces(),
+        tile.screen.lets_files_out(),
         &typed,
     )
         .hash(&mut h);

@@ -3,7 +3,7 @@
 Keyboard actions are listed in a cheat sheet and rebindable; many palette commands have no shortcut. The cheat
 sheet shows the keys by category. The editor lets the user rebind an action by
 recording a combination or a two-step chord, warns when the keys belong to
-another action, and resets or unbinds an action. It also lets the user choose which
+another action, and resets or unbinds an action. A module's titled commands can take shortcuts too. It also lets the user choose which
 shortcuts the sidebar's dock shows as key hints. Rebinds and the dock are
 one daemon setting, so they follow the user to every window and survive
 restarts.
@@ -11,11 +11,13 @@ restarts.
 ## Sub-features
 
 - `cheatsheet`: every shortcut by category, with its keys, and the vim keys documents read by and lists move by while `vim_mode_enabled` is on ([markdown.md](markdown.md)).
-- `shortcut-editor`: rebind by recording keys, reset one, unbind one, or restore every default. On macOS it opens with the "Quick Capture · system-wide" section, whose global shortcut records there ([quick-capture.md](quick-capture.md)).- `conflicts`: the editor asks to Reassign when another action holds the keys, and refuses keys that a required action holds.
+- `shortcut-editor`: rebind by recording keys, reset one, unbind one, or restore every default. On macOS it opens with the "Quick Capture · system-wide" section, whose global shortcut records there ([quick-capture.md](quick-capture.md)).
+- `conflicts`: the editor asks to Reassign when another action holds the keys, and refuses keys that a required action holds.
 - `protected`: Settings, Keyboard shortcuts and Quit can be rebound but never unbound.
 - `chords`: a leader combination, then one key, within 600 ms.
 - `dock`: the shortcuts the sidebar dock shows, in order, and the dock hidden or shown.
 - `linux-bindings`: Linux defaults use Ctrl+Shift where macOS uses ⌘, Ctrl+Alt where macOS already has Shift, and Ctrl+Alt+Shift+arrows for carry and send.
+- `module-keys`: behind `tile_calls_enabled`, each module with titled commands has its own section in the editor, and the cheat sheet lists the ones that have keys under "Modules". They start with no keys, and attn's own shortcut wins when both hold the same. Kept per profile in `module.keys`.
 - `keybindings-setting`: rebinds and the dock as the home setting `keybindings_config`, read and reset from a shell.
 
 ## How to get to it
@@ -56,6 +58,7 @@ Preconditions:
 - **A chord.** Press `shortcut-editor.chord.ui.showShortcuts` and send `ctrl+shift+y`: `shortcut-editor.then.lead` answers. Send `j`: `keybindings_config` holds a `then` for `ui.showShortcuts`. Close the editor and send `ctrl+shift+y j` in one `xdotool` call, so both keys land within the chord's window: the cheat sheet opens.
 - **Unbind and reset.** Filter to `Toggle sidebar` and press `shortcut-editor.unbind.session.toggleSidebar`: `overrides` holds `session.toggleSidebar` as `null`, and `sidebar.dock.chip.session.toggleSidebar` goes. Press `shortcut-editor.reset.session.toggleSidebar`: the override goes and the chip is back.
 - **The dock.** With an empty filter, `shortcut-editor.dock.list` lists the docked shortcuts, `shortcut-editor.dock.terminal.splitVertical` first. Press `shortcut-editor.dock.down.terminal.splitVertical`: `keybindings_config`'s `dock.items` holds `terminal.splitVertical` second. Press `shortcut-editor.dock.up.terminal.splitVertical`: it is first again. Press `shortcut-editor.dock.remove.session.toggleSidebar`: it leaves `dock.items` and the sidebar's `sidebar.dock.chip.session.toggleSidebar` goes. Press `shortcut-editor.dock-pin.session.toggleSidebar`, the row's star, named "Add to dock": the chip is back, last, and the star reads "Remove from dock". Close the editor. Press `sidebar.dock.toggle`, named "Hide dock": it reads "Show dock" and `keybindings_config` holds `"collapsed":true`. Press it again to show the dock.
+- **A module's command.** With a titled command as in [modules.md](modules.md), press `shortcut-editor.keys.module.<module>/<command>` and send `ctrl+alt+y`: `./attn settings get module.keys` prints it. Close the editor and send `ctrl+alt+y`: `notice.text` says how the command ended.
 - **Restore Defaults.** Rebind any row, then press `shortcut-editor.restore`: no `.badge.<id>.customized` is left, `keybindings_config` holds empty `overrides`, and `dock.items` is the default dock again. Send `ctrl+shift+slash`: the cheat sheet opens.
 - **Restore from the shell.** `./attn settings set keybindings_config ""` prints `keybindings_config = ` and the default keys work again.
 - **Proof.** In `$P`, keep `./attn settings get keybindings_config` after each change, with its exit code, `bridge find` of the cheat sheet row before and after the rebind, the pending text and the refusal, and `bridge shot '{"path":"<P>/shortcut-editor.png"}'` with the editor open on the customized row, `<P>` written out. Name each file for its way in, such as `shortcuts-palette-editor.png`.
@@ -64,14 +67,14 @@ Preconditions:
 
 - **Durability across restarts**: rebinds and the dock live in the daemon's `keybindings_config` and come back after any restart, in every window.
 - **Linux**: plain Ctrl and a letter belong to the shell, so app actions default to Ctrl+Shift, or Ctrl+Alt where the macOS binding already has Shift (`ui.showShortcuts` is Ctrl+Shift+/; carry and send use Ctrl+Alt+Shift+arrows). The editor stores a recorded ⌘ as the accelerator, which is Ctrl on Linux.
-- **Profiles**: one set of shortcuts and one dock serve every profile.
+- **Profiles**: one set of shortcuts and one dock serve every profile, except the shortcuts of modules' commands, which each profile keeps for its own modules.
 - **Keyboard and native input**: on macOS the app adds File menu items "Stop Countdown", "Close Pane", "Pop Out or Bring Back Tile", and "Quick Capture". "Stop Countdown" follows `session.cancelCountdown` and the window hears it first, and the app keeps ⌘W from Window > Close. While a row records, app shortcuts pause so Ctrl+Shift+, records instead of opening Settings. A focused field keeps `terminal.toggleZoom`, `terminal.find`, `session.prev`, `session.next`, `session.details`, and the send-annotations keys (and ⌘B on macOS). On macOS, shortcut rows refuse Control, while the Quick Capture global shortcut accepts Control and defaults to ⌃⌥⌘Space ([quick-capture.md](quick-capture.md)). In review documents, saved app shortcuts take precedence over reading keys when applicable, while Escape, the verdict picker, name labels, and navigation result lists keep their keys ([markdown.md](markdown.md)). Bindings with Shift (or ⌥ on macOS) match the physical key so non-US layouts like Swedish (⌥8) and German (⌥5) work predictably.
 - **Compatibility across versions**: `board.open` keeps its id, so saved rebinds of the garden's key still apply. Rebinds saved under the desktop switch keys' earlier ids load under `desktop.select1` to `desktop.select9`, and the app drops ids that no longer exist. The app reads the rebinds the Tauri app saved.
 - **Flow**: ⌘↑ and ⌘↓ (`session.prev`, `session.next`) move between desktops in desktop flow and between agents in the attention queue in attention queue flow. The cheat sheet notes both.
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/keys.rs`, `native/crates/attn-app/tests/wire/shortcut_editor.rs`.
+- Wire: `native/crates/attn-app/tests/wire/keys.rs`, `native/crates/attn-app/tests/wire/shortcut_editor.rs`, `native/crates/attn-app/tests/wire/module_titled.rs`.
 
 ## Gotchas
 

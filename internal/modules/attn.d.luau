@@ -381,6 +381,7 @@ declare ui: {
 	popover: (props: Props, children: { Child }?) -> any, -- { key, anchor, open, side, align, gap, w, label, onHover, onDismiss }: draws its children in attn's own panel beside the part keyed anchor, so its child takes no fill, border or shadow of its own
 	menu: (props: Props) -> any, -- { key, anchor, open, align, width, label, title, items, note, onPick, onDismiss }: attn's row menu
 	drop: (props: Props, children: { Child }?) -> any, -- { key, desktop }: a tile let go over it moves to that desktop
+	dragFile: (props: Props, children: { Child }?) -> any, -- { key, path, onPress }: the person drags its children into another app as a copy of the file at path, a full path on the home's machine. A press on a child with an onPress of its own drags nothing, so give the press to dragFile
 	logo: (props: Props) -> any, -- { harness, state, label }: a harness's logo in the ring of an agent's state
 	field: (props: Props) -> any, -- { key, label, placeholder, lines, clears, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's text field, of one line or of lines = n
 	icon: (name: string, props: Props?) -> any, -- one of attn's icons, { size, color }

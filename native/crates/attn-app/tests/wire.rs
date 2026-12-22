@@ -121,6 +121,7 @@ mod wire {
     mod module_sidebar_actions;
     mod module_subjects;
     mod module_surfaces;
+    mod module_titled;
     mod modules;
     mod new_agent;
     mod notebook;

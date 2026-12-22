@@ -159,6 +159,7 @@ pub struct Shared {
     logos: RefCell<Logos>,
     logos_at: Cell<Option<u64>>,
     surfaces: Cell<bool>,
+    files_out: Cell<bool>,
     drew: Cell<u64>,
 }
 
@@ -188,6 +189,10 @@ impl Shared {
 
     pub(crate) fn show_surfaces(&self, shown: bool) {
         self.surfaces.set(shown);
+    }
+
+    pub(crate) fn let_files_out(&self, out: bool) {
+        self.files_out.set(out);
     }
 
     pub(crate) fn apply(&self, changes: Vec<Change>) -> Touched {
@@ -641,6 +646,10 @@ impl Screen {
 
     pub(crate) fn module(&self) -> String {
         self.module.borrow().clone()
+    }
+
+    pub(crate) fn lets_files_out(&self) -> bool {
+        self.shared.files_out.get()
     }
 
     pub(crate) fn shows_surfaces(&self) -> bool {

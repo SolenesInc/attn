@@ -41,6 +41,12 @@ impl Openers {
         let opener = self.types.get(&file_type(path)?)?.opener.as_str();
         (!opener.is_empty()).then_some(opener)
     }
+
+    pub(crate) fn opens(&self, opener: &str, path: &str) -> bool {
+        file_type(path)
+            .and_then(|file_type| self.types.get(&file_type))
+            .is_some_and(|known| known.options.iter().any(|option| option == opener))
+    }
 }
 
 pub(crate) fn types(state: &State) -> BTreeMap<String, FileType> {

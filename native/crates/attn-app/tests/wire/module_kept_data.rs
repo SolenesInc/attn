@@ -30,6 +30,7 @@ pub(super) fn every_module_of(
         profile_id: profile.into(),
         modules: (modules.into_iter())
             .map(|(module, data)| ModuleLoaded {
+                commands: Vec::new(),
                 built_in: module.built_in,
                 data: serde_json::from_value(data).unwrap_or_default(),
                 files: module.files,

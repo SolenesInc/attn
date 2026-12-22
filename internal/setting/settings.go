@@ -181,9 +181,9 @@ var (
 		Since:   "2026-12-20",
 		Search:  "bots bot assistant permanent agent chat instructions",
 	})
-	TileCallsEnabled = feature("tile_calls_enabled", "Let agents, people and modules call the tiles on a desktop, and let tiles say which files they open: a file opens in the module screen that declares its type, or in the opener chosen in file_openers, from attn open, a link and a module: true or false. Module screens also need modules_enabled. Experimental and in progress; off by default.", Info{
+	TileCallsEnabled = feature("tile_calls_enabled", "Let agents, people and modules call the tiles on a desktop, and let tiles say which files they open: a file opens in the module screen that declares its type, or in the opener chosen in file_openers, from attn open, a link, a module and a file dropped on that screen. A module command with a title is in the palette and can have a shortcut, and a screen can let the person drag files out: true or false. Module screens also need modules_enabled. Experimental and in progress; off by default.", Info{
 		Name:    "Tile calls and file openers",
-		Summary: "Let agents, people and modules call tiles, and let tiles open files by their type. In progress: a module's screen can open the file types it declares, and Settings → Files and locations picks the opener for each type. Needs Modules for module screens.",
+		Summary: "Let agents, people and modules call tiles, and let tiles open files by their type. In progress: a module's screen can open the file types it declares, Settings → Files and locations picks the opener for each type, a module's titled commands are in the palette and take shortcuts, and files drag into and out of a screen. Needs Modules for module screens.",
 		Group:   Interface,
 		Applies: Now,
 		Stage:   Experimental,

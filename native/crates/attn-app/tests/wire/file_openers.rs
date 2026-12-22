@@ -336,3 +336,142 @@ fn a_csv_an_ask_links_opens_in_its_tile_and_leaves_a_half_written_answer_in_the_
         "Lund, then"
     );
 }
+
+/// A screen that opens CSV files, whose one row drags `FOLDER/FILE` out and counts its presses.
+const ROW: &str = r#"
+local ui = require("@rune/ui")
+local presses = 0
+return {
+	render = function()
+		return ui.col({ grow = 1, minH = 0 }, {
+			ui.text(`{presses} presses`, { key = "said" }),
+			ui.dragFile({ key = "row", path = "FOLDER/FILE", onPress = function() presses += 1 end }, { ui.text("FILE") }),
+		})
+	end,
+}
+"#;
+
+/// The app with the Tables module's `grid` screen in a tile beside a terminal, CSV files opening
+/// in it, and its row dragging `file` out.
+fn start_on_grid(folder: &str, file: &str, settings: BTreeMap<String, String>) -> World {
+    let mut state = super::terminal::showing(vec![super::terminal::pane("t1", "r1")], "daemon-1");
+    state.settings = Some(settings);
+    let desktop = (state.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
+    let grid = json!({"type": "tile", "tile_id": "grid", "tile_kind": "module",
+        "tile_params": json!({"module": "tables", "screen": "grid"}).to_string()});
+    desktop.tree_json = row([pane("t1"), grid]).to_string();
+    let mut world = World::start_sized(Daemon::scripted().state(state), (1600.0, 1000.0));
+    let grid = (ROW.replace("FOLDER", folder)).replace("FILE", file);
+    world
+        .daemon
+        .emit(module("tables", &[("grid", &grid), ("chart", BLANK)]));
+    world.open_desktop();
+    world.settle_until("the grid draws", |world| said(world) == "0 presses");
+    world
+}
+
+fn middle(world: &World, key: &str) -> (f32, f32) {
+    let drawn = world.screen().get(Target::key(key)).key.unwrap_or_default();
+    (world.runtime().find(&drawn)).unwrap_or_else(|| panic!("{key} is not laid out"))
+}
+
+#[test]
+fn files_dropped_on_a_screen_open_as_attn_open_opens_them_when_it_opens_the_type_of_every_one() {
+    let names = ["cities.csv", "towns.CSV", "notes.txt"];
+    let (_held, folder) = folder_with(&names);
+    let path = |name: &str| std::path::PathBuf::from(format!("{folder}/{name}"));
+    let mut world = start_on_grid(&folder, "cities.csv", opening("csv", "tables/chart"));
+    let at = middle(&world, "said");
+    let lit = |world: &World| world.runtime().element("module.grid.drop").is_some();
+
+    world.gesture(|app| {
+        app.runtime
+            .drag_files(vec![path("cities.csv"), path("notes.txt")], Some(at))
+    });
+    assert!(!lit(&world));
+    world.gesture(|app| {
+        app.runtime
+            .drop_files(vec![path("cities.csv"), path("notes.txt")], Some(at))
+    });
+    world.settle();
+    assert!(docked(&world).is_empty(), "the screen opens no text file");
+
+    let both = vec![path("cities.csv"), path("towns.CSV")];
+    world.gesture(|app| app.runtime.drag_files(both.clone(), Some(at)));
+    assert!(lit(&world));
+    world.gesture(|app| app.runtime.drop_files(both, Some(at)));
+    world.settle();
+    let in_chart = |name: &str| {
+        let subject = json!({"path": path(name).to_str()});
+        let params = json!({"module": "tables", "screen": "chart", "subject": subject});
+        ("module".to_owned(), params)
+    };
+    assert_eq!(
+        docked(&world),
+        [in_chart("cities.csv"), in_chart("towns.CSV")],
+        "each opens in the opener the person chose for its type"
+    );
+    assert!(!lit(&world));
+    world.advance(std::time::Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symbolic_link_neither_opens_by_a_drop_nor_leaves_by_a_drag() {
+    let (_held, folder) = folder_with(&["cities.csv"]);
+    let linked = format!("{folder}/linked.csv");
+    std::os::unix::fs::symlink(format!("{folder}/cities.csv"), &linked).unwrap();
+    let mut world = start_on_grid(&folder, "linked.csv", opening("csv", "tables/grid"));
+    let at = middle(&world, "said");
+    world.gesture(|app| app.runtime.drop_files(vec![linked.into()], Some(at)));
+    world.settle();
+    assert!(docked(&world).is_empty());
+    let why = text(&world, "notice.text").unwrap_or_default();
+    assert!(why.contains("symbolic link"), "{why}");
+
+    assert!(!drags_out(&mut world));
+}
+
+/// Whether a drag of the grid's row leaves the window: a drag that starts takes the press, and
+/// one that does not leaves it a press.
+fn drags_out(world: &mut World) -> bool {
+    let before = said(world);
+    let from = middle(world, "row");
+    world.gesture(|app| {
+        app.drag_from(from, (from.0 + 20.0, from.1));
+        app.release((from.0 + 1.0, from.1));
+    });
+    world.settle();
+    said(world) == before
+}
+
+#[test]
+fn a_row_drags_its_file_out_and_a_press_on_it_stays_a_press() {
+    let (_held, folder) = folder_with(&["cities.csv"]);
+    let mut world = start_on_grid(&folder, "cities.csv", opening("csv", "tables/grid"));
+    assert!(drags_out(&mut world));
+    assert_eq!(said(&world), "0 presses");
+    world.gesture(|app| app.click(Target::key("row")));
+    world.settle_until("the press reaches the screen", |world| {
+        said(world) == "1 presses"
+    });
+
+    let mut missing = start_on_grid(&folder, "gone.csv", opening("csv", "tables/grid"));
+    assert!(!drags_out(&mut missing));
+}
+
+#[test]
+fn while_tile_calls_are_off_a_screen_takes_no_drop_and_drags_nothing_out() {
+    let (_held, folder) = folder_with(&["cities.csv"]);
+    let mut settings = opening("csv", "tables/grid");
+    settings.insert("tile_calls_enabled".into(), "false".into());
+    settings.insert("file_openers.effective".into(), String::new());
+    let mut world = start_on_grid(&folder, "cities.csv", settings);
+    let at = middle(&world, "said");
+    let file = std::path::PathBuf::from(format!("{folder}/cities.csv"));
+    world.gesture(|app| app.runtime.drop_files(vec![file], Some(at)));
+    world.settle();
+    assert!(docked(&world).is_empty());
+    assert!(!drags_out(&mut world));
+}

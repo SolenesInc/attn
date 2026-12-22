@@ -5,6 +5,7 @@ mod canvas;
 mod doors;
 mod fences;
 mod fields;
+mod files;
 mod host;
 mod kinds;
 mod local;

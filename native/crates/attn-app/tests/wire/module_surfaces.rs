@@ -108,6 +108,35 @@ fn a_surface_screen_draws_its_modules_data_and_a_press_runs_the_modules_own_comm
 }
 
 #[test]
+fn a_node_that_names_a_file_drags_it_out_only_while_tile_calls_are_on() {
+    let folder = tempfile::tempdir().unwrap();
+    let report = folder.path().join("report.pdf");
+    std::fs::write(&report, "a report").unwrap();
+    for on in [true, false] {
+        let mut state = with_the_board_sidebar(queue(one_desktop(Vec::new())), true);
+        (state.settings.as_mut().expect("settings"))
+            .insert("tile_calls_enabled".into(), on.to_string());
+        let mut world = World::start(Daemon::scripted().state(state));
+        world.daemon.emit(the_board_module());
+        world.daemon.emit(ModuleDataChangedEvent {
+            module: "board".into(),
+            profile_id: "work".into(),
+            changes: vec![ModuleDataChange {
+                path: vec!["board".into()],
+                value: Some(json!({"nodes": {
+                    "report": {"k": "text", "parent": "", "at": "a0",
+                        "p": {"text": "The report", "file": report.to_str()}},
+                }})),
+            }],
+            ..ModuleDataChangedEvent::new()
+        });
+        world.settle_until("the surface draws", |world| shows(world, "The report"));
+        let drags = (world.runtime().elements().iter()).any(|element| element.drag_out);
+        assert_eq!(drags, on);
+    }
+}
+
+#[test]
 fn a_surface_screen_draws_nothing_while_surfaces_are_off() {
     let world = World::start(Daemon::scripted().state(with_the_board_sidebar(
         queue(one_desktop(Vec::new())),

@@ -18,12 +18,14 @@ use crate::shell::Holder;
 
 mod app_data;
 mod escape;
+mod file_drop;
 pub(crate) mod machine;
 pub(crate) mod offered;
 mod problems;
 mod programs;
 
 pub(crate) use escape::unfocused as escape_unfocused;
+pub(crate) use file_drop::dragged_over;
 pub(crate) use programs::{Refusals, notices_read, unfocused as start_unfocused};
 
 pub(crate) fn escape_order(drawn: El, place: TileKey, leave_tile: bool) -> El {
@@ -450,7 +452,8 @@ pub(crate) fn tile_body(state: &State, desktop: &str, leaf: &str, params: &str, 
                 .fill(t.bg_tile)
                 .children(above(notices, t))
                 .child(escape::order(drawn, key.clone(), escape::Last::LeaveTile));
-            programs::keys(body, key)
+            let body = programs::keys(body, key.clone());
+            file_drop::taken(state, body, key, &screen, t)
         }
         Err(why) => col()
             .key(body_key(leaf))
@@ -635,6 +638,7 @@ pub(crate) struct Feed {
     module_data: BTreeMap<String, Arc<ModuleData>>,
     second: Option<i64>,
     shown: (Option<String>, Vec<String>),
+    dragged_over: Option<TileKey>,
     notifications: Option<attn_client::Notifications>,
     crew_at: usize,
     bots_at: usize,
@@ -1097,6 +1101,9 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
         return;
     }
     (state.views.scripts).show_surfaces(surfaces_on);
+    let calls_on = setting::on(&state.facts.settings, crate::file_openers::ENABLED);
+    let at_home = crate::machine::Machines::of(&state.facts).on_app_machine(None);
+    (state.views.scripts).let_files_out(calls_on && at_home);
     if !modules_on {
         let changes = state.modules.feed_surfaces(&state.facts);
         if !changes.is_empty() {

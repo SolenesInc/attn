@@ -15,6 +15,7 @@ top. Commands the user picks often rise in the list.
 - `palette-switch`: ⌘K and ⌘⇧K switch between modes while keeping typed text, and pressing the active key again closes the palette.
 - `palette-actions`: in the agent palette, ⌘⇧E settles, ⌘⇧I marks priority and ⌘⇧S snoozes the highlighted agent, without closing.
 - `palette-order`: commands rank first by how well they match, then by whether they are pinned, then by how often and how lately the user picked them in this profile.
+- `module-commands`: the titled commands of the profile's modules, behind `tile_calls_enabled` ([modules.md](modules.md)).
 - `palette-pins`: commands for the agent on screen come first: settle, reload, rename, priority, delegation chain, pull requests, seeds, stake, usage, context cap, open in editor, fork actions, and in attention queue flow snooze and unsnooze.
 
 ## How to get to it

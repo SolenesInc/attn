@@ -728,7 +728,10 @@ impl<S: 'static> Walk<'_, S> {
             .set_key_handler(&self.place.surface, id, combined_handler);
         let el = match props.as_ref().and_then(|p| p.get("drag")) {
             Some(Data::Bool(true)) => kinds::carry(el, &self.place.carried, id),
-            _ => el,
+            _ => match text("file") {
+                Some(path) => crate::files::dragged_out::<S>(el, &self.place.screen, &path),
+                None => el,
+            },
         };
         match &drop {
             Some(on) => kinds::drop_at_end(el, &self.place.carried, on),

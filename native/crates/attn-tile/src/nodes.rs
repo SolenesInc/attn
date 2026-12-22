@@ -117,6 +117,7 @@ pub(crate) fn nodes<S: 'static>(
             popover::<S>(doors.clone()),
             menu::<S>(doors.clone()),
             drop_on(doors.clone()),
+            drag_file::<S>(screen.clone(), doors.clone()),
             logo(screen.clone()),
             field::<S>(doors.clone(), fields, pastes),
         ]);
@@ -168,6 +169,27 @@ fn drop_on(doors: SharedDoors) -> HostNode {
         Ok(col().child(col().key(key).children(children)))
     })
     .props(|n| matches!(n, "key" | "desktop"))
+}
+
+/// A script's `ui.dragFile({ key, path, onPress }, { ... })`: its children laid out as `ui.col` lays
+/// them, which the person drags into another app as the file at `path`, or presses.
+fn drag_file<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
+    HostNode::new("dragFile", move |args| {
+        let key = args.string("key").ok_or("ui.dragFile needs a key")?;
+        let key = doors.borrow().part(key);
+        let path = args
+            .string("path")
+            .ok_or("ui.dragFile needs path = the full path of the file it drags out")?
+            .to_owned();
+        let press = args.press_later("onPress");
+        let children = std::mem::take(&mut args.children);
+        let mut el = col().key(key).children(children);
+        if let Some(p) = press {
+            el = el.on_press_tx(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![]));
+        }
+        Ok(crate::files::dragged_out::<S>(el, &screen, &path))
+    })
+    .props(|n| matches!(n, "key" | "path" | "onPress"))
 }
 
 /// A script's `ui.logo({ harness, state, label })`: the logo of the harness `harness` names, as

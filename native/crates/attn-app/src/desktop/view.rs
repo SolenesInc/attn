@@ -148,7 +148,10 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
             std::sync::Arc::as_ptr(&facts.modules) as usize,
             std::sync::Arc::as_ptr(&facts.bots) as usize,
             crate::sidebar::bots::enabled(facts),
-            crate::module::notices_read(state),
+            (
+                crate::module::notices_read(state),
+                crate::module::dragged_over(state).cloned(),
+            ),
         ),
         (
             outpost_names(&facts.outposts),

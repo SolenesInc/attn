@@ -666,10 +666,10 @@ fn safe_file(path: &str) -> Result<std::path::PathBuf, String> {
     let path = Path::new(path);
     let metadata = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
     if metadata.file_type().is_symlink() {
-        return Err("links in a document cannot open symbolic links".into());
+        return Err("attn opens no symbolic links here".into());
     }
     if !metadata.is_file() {
-        return Err("links in a document can only open regular files".into());
+        return Err("it is not a regular file".into());
     }
     std::fs::canonicalize(path).map_err(|e| e.to_string())
 }
