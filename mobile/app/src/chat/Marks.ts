@@ -17,11 +17,13 @@ export const Icon = (h: H, icon: ChatIcon, size: number, color: string) =>
   })
 
 export const Spinner = (h: H, palette: ChatPalette, size: number) =>
-  h.view.style({ width: size, height: size, alignItems: 'center', justifyContent: 'center' }).children(
-    ActivityIndicator(h, { props: { size: 'small', color: palette.working } }).style({
-      transform: [{ scale: size / 20 }],
-    }),
-  )
+  h.view
+    .style({ width: size, height: size, alignItems: 'center', justifyContent: 'center' })
+    .children(
+      h.view
+        .style({ width: 20, height: 20, transform: [{ scale: size / 20 }] })
+        .children(ActivityIndicator(h, { props: { size: 'small', color: palette.working } })),
+    )
 
 const markLabel = { working: 'Working', waiting: 'Waiting', idle: 'Idle' } as const
 
