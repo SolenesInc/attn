@@ -1,0 +1,1 @@
+Reverts ea7c265ab and its test. It stopped a chat's duplicate inbox notifications by making the chat refuse them mid-turn, and left the cause: a chat queues every steer until its turn ends. Until chats steer (seed s-aqpksk), a chat whose turn passes 20 minutes can again get notifications for mail it already read.
