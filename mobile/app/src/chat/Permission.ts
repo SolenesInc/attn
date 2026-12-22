@@ -1,6 +1,6 @@
 import { Modal, Pressable } from '@effect/ui-native/kit'
 import type { ChatView } from 'attn-phone-core/chat/chat'
-import { lastingOf, outcomeOf, requestOf } from 'attn-phone-core/chat/permissions'
+import { lastingOf, outcomeOf, requestOf, titleOf } from 'attn-phone-core/chat/permissions'
 import type { ChatCallRow } from 'attn-phone-core/chat/rows.generated'
 import { patternWords } from 'attn-phone-core/chat/rules'
 import { counted, waitingFor } from 'attn-phone-core/chat/words'
@@ -388,7 +388,7 @@ const Full = (
   const key = measureKey(permission, call.id)
   const answer = answerWith(permission, call)
   const off = !live || permission.answering[call.id]?.status === 'sending'
-  const { summary } = call
+  const title = titleOf(call)
   const reason = call.approval?.reason
   return Card(h, palette, key)
     .prop('pointerEvents', measuring ? 'none' : 'auto')
@@ -400,7 +400,7 @@ const Full = (
         .key('request')
         .style({ paddingHorizontal: 14 })
         .children(
-          summary
+          title
             ? h.text
                 .style({
                   fontSize: 16,
@@ -409,7 +409,7 @@ const Full = (
                   color: palette.text,
                   marginBottom: 8,
                 })
-                .children(summary)
+                .children(title)
             : null,
           h.view.style({ ...requestBox(palette), marginBottom: 8 }).children(
             RequestText(h, palette, call)
@@ -645,6 +645,7 @@ export const PermissionReview = (
   const close = AppMessage.PressedCloseReview()
   const answer = answerWith(permission, call)
   const off = !live || permission.answering[call.id]?.status === 'sending'
+  const title = titleOf(call)
   const reason = call.approval?.reason
   return Modal(h, { onRequestClose: close, animationType: 'fade', transparent: true }).children(
     h.view.style({ flex: 1, justifyContent: 'flex-end' }).children(
@@ -694,7 +695,7 @@ export const PermissionReview = (
             .style({ flexGrow: 0 })
             .prop('contentContainerStyle', { paddingTop: 14, paddingHorizontal: 16, paddingBottom: 34 })
             .children(
-              call.summary
+              title
                 ? h.text
                     .style({
                       fontSize: 17,
@@ -703,7 +704,7 @@ export const PermissionReview = (
                       color: palette.text,
                       marginBottom: 12,
                     })
-                    .children(call.summary)
+                    .children(title)
                 : null,
               h.view
                 .style({ ...requestBox(palette), marginBottom: 9 })

@@ -34,6 +34,9 @@ const patternsOf = (
 
 export const requestOf = (call: ChatCallRow): string => call.approval?.command || callSubject(call)
 
+export const titleOf = (call: ChatCallRow): string | undefined =>
+  call.summary === requestOf(call) ? undefined : call.summary
+
 const rowIn = ({ rows, unfolded }: Pick<ChatView, 'rows' | 'unfolded'>, id: string): ChatRow | undefined => {
   const held = (row: ChatRow) => row.id === id
   return rows.find(held) ?? [...unfolded.values()].flatMap((work) => work.rows).find(held)
