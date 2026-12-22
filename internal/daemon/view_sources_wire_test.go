@@ -68,6 +68,7 @@ func runCommandState(view *protocol.ViewDocument) string {
 }
 
 func TestAViewRunsItsCommandOnlyOnceTheUserStartsItAndStopsWhenTheScriptChanges(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
