@@ -40,7 +40,7 @@ func (l *lane) ptySafetyLocked(delivery Delivery) error {
 	if delivery.AllowUserComposer {
 		return nil
 	}
-	if remaining := quietRemaining(l.monitor.registry.host.LastKey(l.monitor.primaryTerminalLocked()), QuietWindow); remaining > 0 {
+	if remaining := l.monitor.quietRemaining(l.monitor.registry.host.LastKey(l.monitor.primaryTerminalLocked()), QuietWindow); remaining > 0 {
 		return &quietError{retryAfter: remaining}
 	}
 	return nil

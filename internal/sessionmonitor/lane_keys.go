@@ -11,7 +11,7 @@ func (m *Monitor) noteUserInputLocked(terminal harness.TerminalID, source string
 	if !IsComposerKeystroke(source, data) {
 		return false
 	}
-	now := time.Now()
+	now := m.registry.host.Clock().Now()
 	m.registry.host.NoteKey(terminal, now)
 	m.activityAt = now
 	return true
@@ -22,16 +22,16 @@ func (m *Monitor) NoteActivity() bool {
 		return false
 	}
 	m.mu.Lock()
-	m.activityAt = time.Now()
+	m.activityAt = m.registry.host.Clock().Now()
 	m.mu.Unlock()
 	return true
 }
 
-func quietRemaining(last time.Time, within time.Duration) time.Duration {
+func (m *Monitor) quietRemaining(last time.Time, within time.Duration) time.Duration {
 	if last.IsZero() {
 		return 0
 	}
-	remaining := within - time.Since(last)
+	remaining := within - m.registry.host.Clock().Now().Sub(last)
 	if remaining < 0 {
 		return 0
 	}

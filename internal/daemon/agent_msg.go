@@ -147,12 +147,13 @@ func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.Ag
 	case a.Interrupt:
 		message.Turn = protocol.PeerTurnInterrupt
 	}
+	beforeSave := d.clock.Now()
 	err = d.store.PutPeerMessage(message, address)
 	pausepoint.Done(pausepoint.PeerMessageSaved, err)
 	if err != nil {
 		return nil, err
 	}
-	receipt := d.deliverSavedInbox(address, message.ID, now)
+	receipt := d.deliverSavedInbox(address, message.ID, beforeSave)
 	result.MessageID = receipt.ItemID
 	result.Status = protocol.AgentMsgStatusQueued
 	if receipt.Rang {

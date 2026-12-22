@@ -566,12 +566,12 @@ func (d *Daemon) handleSeedWaitEndWS(client *wsClient, msg *protocol.SeedWaitEnd
 }
 
 func (d *Daemon) postWaitWake(seedID string, setAt time.Time, item inbox.Item, replace bool, existingWakeID string) (bool, error) {
-	savedAt := time.Now()
-	posted, err := d.store.PostWaitWake(item, seedID, setAt, savedAt, replace, existingWakeID)
+	beforeSave := d.clock.Now()
+	posted, err := d.store.PostWaitWake(item, seedID, setAt, time.Now(), replace, existingWakeID)
 	if err != nil || !posted {
 		return false, err
 	}
-	d.deliverSavedInbox(item.To, item.ID, savedAt)
+	d.deliverSavedInbox(item.To, item.ID, beforeSave)
 	return true, nil
 }
 

@@ -230,15 +230,15 @@ func (d *Daemon) endAskCommandRun(open askCommandOpen, run store.AskCommandRun, 
 		return
 	}
 	payload := map[string]any{"command": run.Command, "run": run.Run, "machine": machine, "state": run.State, "exit_code": run.ExitCode, "duration_ms": run.DurationMs}
-	savedAt := time.Now()
-	ended, err := d.store.EndAskCommandRun(run, notice, savedAt, busFactJSON(FactAskCommandEnded, run.AskID, payload))
+	beforeSave := d.clock.Now()
+	ended, err := d.store.EndAskCommandRun(run, notice, time.Now(), busFactJSON(FactAskCommandEnded, run.AskID, payload))
 	if err != nil {
 		d.logf("ask commands: ending run %d of block %d of ask %s: %v", run.Run, run.Command, run.AskID, err)
 		return
 	}
 	defer d.announceCommitted()
 	if ended && notice != nil {
-		d.deliverSavedInbox(notice.To, notice.ID, savedAt)
+		d.deliverSavedInbox(notice.To, notice.ID, beforeSave)
 	}
 }
 

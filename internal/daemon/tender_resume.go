@@ -361,7 +361,7 @@ func (d *Daemon) chargeFailedWorktreeReturn(a who.Address, seed garden.Seed, ses
 	if wake.stopped || d.life.Ended() {
 		return
 	}
-	now := time.Now()
+	now := d.clock.Now()
 	attempt, err := d.store.InboxAttempt(a)
 	if err != nil {
 		d.logf("tender resume: seed %s: %v", seed.ID, err)

@@ -14,14 +14,14 @@ func (d *Daemon) sendToInbox(item inbox.Item) (inbox.Receipt, error) {
 	if item.ID == "" {
 		item.ID = uuid.NewString()
 	}
-	savedAt := time.Now()
-	id, err := d.store.PutInbox(item, savedAt)
+	beforeSave := d.clock.Now()
+	id, err := d.store.PutInbox(item, time.Now())
 	if err != nil {
 		return inbox.Receipt{}, err
 	}
-	return d.deliverSavedInbox(item.To, id, savedAt), nil
+	return d.deliverSavedInbox(item.To, id, beforeSave), nil
 }
-func (d *Daemon) deliverSavedInbox(to who.Address, id string, savedAt time.Time) inbox.Receipt {
+func (d *Daemon) deliverSavedInbox(to who.Address, id string, beforeSave time.Time) inbox.Receipt {
 	receipt, err := d.deliverInbox(to)
 	receipt.ItemID = id
 	if err != nil {
@@ -29,7 +29,7 @@ func (d *Daemon) deliverSavedInbox(to who.Address, id string, savedAt time.Time)
 		receipt.Detail = "queued (item saved; delivery deferred)"
 		return receipt
 	}
-	if !receipt.Rang && d.inboxItemRungSince(id, savedAt) {
+	if !receipt.Rang && d.inboxItemRungSince(id, beforeSave) {
 		receipt.Rang, receipt.Outstanding, receipt.Detail = true, false, "notified"
 		if holder := d.inboxHolder(to); holder != nil {
 			receipt.Detail = "notified " + sessionDisplayName(holder)

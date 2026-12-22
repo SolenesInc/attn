@@ -5,7 +5,6 @@ import (
 	"net"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/docstore"
@@ -59,7 +58,7 @@ func (d *Daemon) seedAuthorizationRequest(msg *protocol.SeedAuthorizationMessage
 		return result, nil
 	}
 	source := protocol.TrimID(protocol.Deref(msg.SourceSessionID))
-	savedAt := time.Now()
+	beforeSave := d.clock.Now()
 	change, err := d.writeSeedAuthorization(msg.SeedID, text, by, source, true)
 	if err != nil {
 		return nil, err
@@ -72,7 +71,7 @@ func (d *Daemon) seedAuthorizationRequest(msg *protocol.SeedAuthorizationMessage
 		d.kickInbox(change.withdrawn.To)
 	}
 	if change.typed != nil {
-		d.deliverSavedInbox(change.typed.To, change.typed.ID, savedAt)
+		d.deliverSavedInbox(change.typed.To, change.typed.ID, beforeSave)
 		result.Update = d.authorizationUpdateView(d.partiesNow(), change.typed.ID)
 	}
 	result.Seed = d.seedWire(change.seed, change.doc)

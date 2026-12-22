@@ -440,13 +440,13 @@ func (d *Daemon) tellWithdrawnAsk(overseer protocol.SessionID, withdrawn store.A
 			d.logf("asks: noting the withdrawal of %s on %s: %v", withdrawn.ID, seedID, err)
 		}
 	}
-	now := time.Now()
-	message := inbox.Message{ID: uuid.NewString(), Sender: by, Body: text, CreatedAt: now.UTC().Format(time.RFC3339Nano)}
+	beforeSave := d.clock.Now()
+	message := inbox.Message{ID: uuid.NewString(), Sender: by, Body: text, CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}
 	if err := d.store.PutPeerMessage(message, withdrawn.To); err != nil {
 		d.logf("asks: telling %s that %s was withdrawn: %v", withdrawn.To, withdrawn.ID, err)
 		return
 	}
-	d.deliverSavedInbox(withdrawn.To, message.ID, now)
+	d.deliverSavedInbox(withdrawn.To, message.ID, beforeSave)
 }
 
 func (d *Daemon) seedOpenAsks(seedID string) []protocol.SeedOpenAsk {

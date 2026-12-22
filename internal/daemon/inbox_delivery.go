@@ -297,7 +297,7 @@ func (d *Daemon) deliverMailboxLocked(a who.Address, wake *mailboxWake) (inbox.R
 	if err != nil || attempt.Unread == 0 || attempt.Live == 0 {
 		return receipt, err
 	}
-	now := time.Now()
+	now := d.clock.Now()
 	_, seedMail := a.TenderOf()
 	if due := inbox.Due(attempt.Last, now); due.After(now) && (attempt.Typed == 0 || seedMail) {
 		d.armMailboxWakeLocked(a, wake, due.Sub(now))
@@ -494,7 +494,7 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		if attempt.Live == 0 && attempt.Typed == 0 {
 			return receipt, nil
 		}
-		now := time.Now()
+		now := d.clock.Now()
 		due := inbox.Due(attempt.Last, now)
 		if due.After(now) && attempt.Typed > 0 {
 			bellHeldUntil = due
@@ -551,7 +551,7 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 					}
 				}
 				if !bellHeldUntil.IsZero() {
-					d.armDoorbellLocked(session, bell, time.Until(bellHeldUntil))
+					d.armDoorbellLocked(session, bell, bellHeldUntil.Sub(d.clock.Now()))
 					receipt.Outstanding = outstanding
 					receipt.Detail = agentMessageQueuedDetail(errInboxDoorbellOutstanding)
 					return receipt, nil
@@ -577,7 +577,7 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 			input := sessionmonitor.InboxRingInput(uuid.NewString(), paste.text, paste.when(), paste.voice())
 			input.BypassInitialGate = !finishingStart || opening.memberID == ""
 			input.Turn = sessionmonitor.TurnUse(paste.turn)
-			at := time.Now()
+			at := d.clock.Now()
 			input.Ring = &protocol.InboxRingRecord{Address: who.ToSession(session).String(), Addresses: inboxAddressStrings(addresses), SessionID: protocol.Ptr(session), ProfileID: holder.ProfileID, Stamp: store.InboxRingStamp(at), Typed: paste.typed, Notified: paste.notified, Captures: paste.captures, AuthorizedSeeds: paste.authorizedSeeds, Turn: paste.turn, Notice: paste.notice}
 			run := d.store.GetAgentDriverRun(session)
 			if run.Route == "direct" && run.RunID != "" {
@@ -665,7 +665,7 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		if ring.Notified {
 			d.armDoorbellLocked(session, bell, inbox.AttemptDelay)
 		} else if !ringHeldUntil.IsZero() {
-			d.armDoorbellLocked(session, bell, time.Until(ringHeldUntil))
+			d.armDoorbellLocked(session, bell, ringHeldUntil.Sub(d.clock.Now()))
 		}
 		if remaining, err := d.store.SessionInbox(session, addresses); err == nil && remaining.Typed > 0 {
 			d.kickDoorbell(session)

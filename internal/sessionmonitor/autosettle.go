@@ -157,7 +157,7 @@ func (m *Monitor) startAutoSettleLocked(phase autoSettlePhase, window time.Durat
 	if window < 0 {
 		window = 0
 	}
-	firesAt := time.Now().Add(window)
+	firesAt := m.registry.host.Clock().Now().Add(window)
 	run, _ := m.input.currentUserRunLocked()
 	timer := &autoSettleTimer{phase: phase, firesAt: firesAt, run: run, opened: m.turn.OpenedAt}
 	timer.timer = m.registry.host.AfterFunc("autoSettle", window, func() { m.autoSettleFire(timer) })
@@ -279,7 +279,7 @@ func (m *Monitor) runAutoSettleLocked(phase, resume autoSettlePhase, armedRun ru
 		if phase == autoSettleHeld {
 			hold = resume
 		}
-		if quiet := quietRemaining(m.activityAt, autoSettleHoldQuietWindow); quiet > 0 {
+		if quiet := m.quietRemaining(m.activityAt, autoSettleHoldQuietWindow); quiet > 0 {
 			m.startAutoSettleHeldLocked(hold, quiet)
 			return "held"
 		}
@@ -294,7 +294,7 @@ func (m *Monitor) runAutoSettleLocked(phase, resume autoSettlePhase, armedRun ru
 		m.startAutoSettleLocked(autoSettleCounting, cfg.Countdown)
 		return "counting"
 	}
-	if quiet := quietRemaining(m.activityAt, autoSettleHoldQuietWindow); quiet > 0 {
+	if quiet := m.quietRemaining(m.activityAt, autoSettleHoldQuietWindow); quiet > 0 {
 		m.startAutoSettleHeldLocked(autoSettleCounting, quiet)
 		return "held"
 	}

@@ -378,12 +378,12 @@ func (d *Daemon) runTerminalOpen(ctx context.Context, c command.Caller, a comman
 }
 
 func (d *Daemon) noticeCommandNotTyped(opener protocol.SessionID, terminal protocol.TerminalID, failure error) {
-	notice, savedAt := commandNotTypedNotice(opener, terminal, failure), time.Now()
-	if err := d.store.NoticeTerminalOpenCommandNotTyped(terminal, notice, savedAt); err != nil {
+	notice, beforeSave := commandNotTypedNotice(opener, terminal, failure), d.clock.Now()
+	if err := d.store.NoticeTerminalOpenCommandNotTyped(terminal, notice, time.Now()); err != nil {
 		d.logf("terminal open: command for %s not typed (%v); telling %s: %v", terminal, failure, opener, err)
 		return
 	}
-	d.deliverSavedInbox(notice.To, notice.ID, savedAt)
+	d.deliverSavedInbox(notice.To, notice.ID, beforeSave)
 }
 
 func (d *Daemon) noticeCommandsCutByRestart() {
