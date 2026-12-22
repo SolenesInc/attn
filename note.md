@@ -1,0 +1,1 @@
+The app-stop tests now fail if attn signals a process that is not its app, which they could not notice before. The Codex intent map tests wait until a closed conversation is archived before they read it, so they no longer fail now and then.
