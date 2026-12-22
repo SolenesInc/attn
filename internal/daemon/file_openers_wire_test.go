@@ -78,7 +78,7 @@ func TestModulesOpenTheFileTypesTheirScreensDeclare(t *testing.T) {
 	folder := newModuleFolder(t, cli, "tables")
 	mark := len(app.Log())
 	writeModuleFiles(t, folder, map[string]string{"module.toml": tablesManifest})
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "tables"})
+	runFolder(t, cli, "tables")
 	testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
 		return m.Settings["file_openers.effective"] == `{"csv":{"opener":"tables/chart","default":"tables/chart","options":["tables/chart","tables/grid","notebook"]}}`
 	})
@@ -99,11 +99,11 @@ func TestModulesOpenTheFileTypesTheirScreensDeclare(t *testing.T) {
 	}
 
 	writeModuleFiles(t, folder, map[string]string{"module.toml": strings.ReplaceAll(tablesManifest, `["csv"]`, `[".CSV"]`)})
-	if code, message := refusedModule(t, cli, "module apply", command.ModuleApplyArgs{Module: "tables"}); code != "bad_manifest" || !strings.Contains(message, "screen.grid: opens") {
+	if code, message := refusedFolder(t, cli, "tables"); code != "bad_manifest" || !strings.Contains(message, "screen.grid: opens") {
 		t.Errorf("opens = [\".CSV\"] was refused with %s %q, want bad_manifest naming the screen", code, message)
 	}
 	writeModuleFiles(t, folder, map[string]string{"module.toml": strings.Replace(tablesManifest, `"tile"`, `"chat"`, 1)})
-	if code, message := refusedModule(t, cli, "module apply", command.ModuleApplyArgs{Module: "tables"}); code != "bad_manifest" || !strings.Contains(message, "opens is only for a tile or sidebar screen") {
+	if code, message := refusedFolder(t, cli, "tables"); code != "bad_manifest" || !strings.Contains(message, "opens is only for a tile or sidebar screen") {
 		t.Errorf("opens on a chat screen was refused with %s %q, want bad_manifest saying where opens goes", code, message)
 	}
 }

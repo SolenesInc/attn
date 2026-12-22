@@ -90,9 +90,7 @@ func TestAScreenReadsAPictureBundledInItsModuleFolder(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(folder, "logo.png"), png, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if applied := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "poster"}); !applied.Applied {
-		t.Fatalf("apply = %+v, want poster applied", applied)
-	}
+	runFolder(t, cli, "poster")
 	profile := awaitModuleSource(app, 0, "poster", 1).ProfileID
 	id := uuid.NewString()
 	got := testworld.Request(app, protocol.ModulePictureReadMessage{Cmd: protocol.CmdModulePictureRead, ProfileID: profile, Module: "poster", Path: "logo.png", RequestID: &id},

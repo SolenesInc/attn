@@ -109,8 +109,6 @@ var CommandRuns = map[string]Locator{
 	"module pull":             LocatorHome,
 	"module push":             LocatorHome,
 	"module open":             LocatorHome,
-	"module edit":             LocatorHome,
-	"module apply":            LocatorHome,
 	"module undo":             LocatorHome,
 	"module restore":          LocatorHome,
 	"module remove":           LocatorHome,

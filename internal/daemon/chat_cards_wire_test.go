@@ -181,8 +181,8 @@ func TestModulesCardIsPlacedByAnAgentInItsOwnChatByCommandAndByToolAndAnythingEl
 	if err := cli.RunCommand("module guide", protocol.SessionID(session), command.ModuleGuideArgs{}, &guide); err != nil {
 		t.Fatalf("module guide: %v", err)
 	}
-	if !strings.Contains(guide, "chat_place") {
-		t.Error("the module guide does not teach chat_place")
+	if !strings.Contains(guide, "attn chat place") {
+		t.Error("the module guide does not teach attn chat place")
 	}
 	for _, key := range []string{"chat_agents_enabled", "modules_enabled"} {
 		setSetting(t, app, key, "false")

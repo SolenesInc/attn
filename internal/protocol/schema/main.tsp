@@ -5042,7 +5042,7 @@ model ModuleListing {
   plugin?: string; // The enabled plugin that provides this module, when shipped by a plugin
   running: int32; // The version that runs; 0 for a shipped built-in or plugin module, and for a module no version of runs
   changed: boolean; // The folder held other files than the running version when the home last read it
-  folder?: string; // The folder to edit, on the home's machine; absent once it was deleted, and until the profile edits a plugin's module
+  folder?: string; // The folder to edit, on the home's machine; absent once it was deleted, and until the profile has a copy of a plugin's module
   versions: ModuleVersion[]; // Oldest first
   stored_bytes: safeint; // What the files of the versions hold on disk, each file once
 }
@@ -5154,11 +5154,6 @@ model ModuleUndoResult {
   module: ModuleListing;
   ran: boolean; // False when the version asked for ran already, or has a problem now, so the one before still runs
   kept?: int32; // The version that now holds the files the folder held, when no version held them before
-}
-
-model ModuleApplyResult {
-  module: ModuleListing;
-  applied: boolean; // False when the folder's version ran already, so nothing changed
 }
 
 model ModuleRemoveResult {

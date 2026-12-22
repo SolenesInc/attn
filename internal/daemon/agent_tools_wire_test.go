@@ -420,7 +420,7 @@ func TestALaunchWithoutAttnsToolsListsAFeaturesCommandsOnlyWhileItsSettingIsOn(t
 	awaitTerminalOffered(app, "plug")
 	features := map[string][]string{
 		"bots_enabled":       {"`attn bot <new|set|remove>`"},
-		"modules_enabled":    {"`attn module <guide|edit|show>`", "`attn chat place`"},
+		"modules_enabled":    {"`attn module <guide|pull|push|show>`", "`attn chat place`"},
 		"tile_calls_enabled": {"`attn tile <ls|show|call>`"},
 		"surfaces_enabled":   {"show a surface (`attn surface guide`)", "`attn surface <open|read|guide|shot>`"},
 	}

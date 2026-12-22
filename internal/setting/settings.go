@@ -165,12 +165,12 @@ var (
 	})
 	ModulesEnabled = feature("modules_enabled", "Let a profile's modules run: folders declared by module.toml that add screens, data, commands and programs, made and changed with attn module: true or false. With surfaces_enabled on too, Home is a desktop whose tiles modules draw. Experimental and in progress; off by default.", Info{
 		Name:    "Modules",
-		Summary: "Make and change modules, folders in your profile that add screens, data, commands and programs to attn, with attn module. In progress: attn checks, applies, undoes and sends a module's source to the app, and the desktop app draws a module's sidebar and tile screens, such as the built-in Sessions. With Surfaces on too, Home is a desktop of tiles that modules draw.",
+		Summary: "Make and change modules, folders in your profile that add screens, data, commands and programs to attn, with attn module. In progress: attn checks, runs, undoes and sends a module's source to the app, and the desktop app draws a module's sidebar and tile screens, such as the built-in Sessions. With Surfaces on too, Home is a desktop of tiles that modules draw.",
 		Group:   Interface,
 		Applies: Now,
 		Stage:   Experimental,
 		Since:   "2026-12-19",
-		Search:  "modules module.toml screens sessions sidebar apply undo restore luau",
+		Search:  "modules module.toml screens sessions sidebar pull push undo restore luau",
 	})
 	SurfacesEnabled = feature("surfaces_enabled", "Let agents, scripts and modules' programs draw surfaces, trees of attn's own parts described as data, with attn surface or as a module's screen, and make Home a desktop at the top of the desktops: true or false. A module's surfaces and the Home desktop also need modules_enabled. Experimental and in progress; off by default.", Info{
 		Name:    "Surfaces",

@@ -616,13 +616,13 @@ path = "modules/acme-status"
 		t.Fatalf("temp/note before disable = %+v, want ephemeral", gotTemp)
 	}
 
-	folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "acme-status"}).Module.Folder)
+	folder := copyShippedModule(t, w, cli, "acme-status")
 	overrideManifest := strings.ReplaceAll(manifestV1, "Acme Status v1", "Acme Override")
 	if err := os.WriteFile(filepath.Join(folder, "module.toml"), []byte(overrideManifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	mark = len(app.Log())
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "acme-status"})
+	runFolder(t, cli, "acme-status")
 	overrideSrc := awaitModuleSource(app, mark, "acme-status", 1)
 	if overrideSrc.Title != "Acme Override" {
 		t.Fatalf("applied override = %+v, want Acme Override", overrideSrc)
@@ -893,14 +893,13 @@ path = "modules/acme-feed"
 		pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: checkout, Link: protocol.Ptr(true)}, "link", "acme-prog-kit")
 		awaitModuleSource(app, mark, "acme-feed", 0)
 
-		edited := runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "acme-feed"})
-		editFolder := protocol.Deref(edited.Module.Folder)
+		editFolder := copyShippedModule(t, w, cli, "acme-feed")
 		info, err := os.Stat(filepath.Join(editFolder, "adapter"))
 		if err != nil {
 			t.Fatalf("stat edited adapter: %v", err)
 		}
 		if info.Mode().Perm()&0o111 == 0 {
-			t.Fatalf("module edit at version 0 dropped executable bits on plugin adapter: mode=%v", info.Mode())
+			t.Fatalf("a pull and a push at version 0 dropped executable bits on plugin adapter: mode=%v", info.Mode())
 		}
 
 		awaitStatusVer := func(mark int, want string) {

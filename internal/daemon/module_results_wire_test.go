@@ -101,7 +101,7 @@ func newMailWorld(t *testing.T, manifest string) *mailWorld {
 		t.Fatal(err)
 	}
 	mark := len(m.app.Log())
-	runModule[protocol.ModuleApplyResult](t, m.cli, "module apply", command.ModuleApplyArgs{Module: "mail"})
+	runFolder(t, m.cli, "mail")
 	m.profile = awaitModuleSource(m.app, mark, "mail", 1).ProfileID
 	m.start(t)
 	m.agent = agentToolsCaller{w: w, bearer: terminalCredential(t, w, m.app.Terminal(w.Spawn(m.app, fakeagent.Claude, w.Path("shop"))))}
@@ -338,7 +338,7 @@ func TestAVersionThatLoosensACommandDoesNotRunItUntilThePersonStartsItsProgram(t
 		saved               bool
 		loosen              func(string) string
 	}{
-		{"an act becomes a read by module apply", "always", "send", false, readsNow},
+		{"an act becomes a read by a push", "always", "send", false, readsNow},
 		{"an act becomes a read by a folder save", "always", "send", true, readsNow},
 		{"an act becomes a read in a program that starts on a call", "on-call", "send", true, readsNow},
 		{"a caller is new", "always", "archive", true, relabel("archive", `["person"]`, `["person", "agent"]`)},
@@ -351,7 +351,7 @@ func TestAVersionThatLoosensACommandDoesNotRunItUntilThePersonStartsItsProgram(t
 			mark := len(m.app.Log())
 			writeModuleFiles(t, m.folder, map[string]string{"module.toml": tc.loosen(manifest)})
 			if !tc.saved {
-				runModule[protocol.ModuleApplyResult](t, m.cli, "module apply", command.ModuleApplyArgs{Module: "mail"})
+				runFolder(t, m.cli, "mail")
 			}
 			m.awaitChanged(mark)
 
@@ -396,8 +396,8 @@ func TestAProgramStartedBeforeAttnKeptItsCommandsRunsOnUntilAVersionLoosensOne(t
 		t.Fatalf("a send to a program started before the update: %s", protocol.Deref(ran.Error))
 	}
 
+	m.closeWatchWindows()
 	mark := len(m.app.Log())
 	writeModuleFiles(t, m.folder, map[string]string{"module.toml": strings.Replace(mailManifest, `"act"`, `"read"`, 1)})
-	asPerson[protocol.ModuleApplyResult](t, m.cli, "module apply", command.ModuleApplyArgs{Module: "mail"})
 	m.awaitChanged(mark)
 }

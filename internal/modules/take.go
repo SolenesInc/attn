@@ -58,9 +58,6 @@ func (s *Store) takeable(profile, name string) error {
 		return err
 	}
 	if !isFolder(s.Folder(profile, name)) {
-		if s.isShippedLocked(name) {
-			return refused(CodeNotFound, "this profile has no folder for %s: edit it first", name)
-		}
 		return notFound(name)
 	}
 	return nil
