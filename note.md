@@ -1,0 +1,1 @@
+A reply or follow-up to something an agent told you with `attn tell` now reaches that agent after it harvested its seed, as long as its session is open. Before, the reply was kept only as a seed note, and the ask read "No agent will get this answer".
