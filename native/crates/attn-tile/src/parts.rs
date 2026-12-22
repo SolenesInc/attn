@@ -5,14 +5,15 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use attn_ui::Tokens;
-use attn_ui::blocks::{AgentState, Inline, state_mark};
+use attn_ui::blocks::{AgentState, Inline};
 use attn_ui::system::{
     self, DotSize, GroupHead, IconButton, IconSize, ListRow, PillFace, PillLook, PillWears, Type,
 };
-use rune::{Color, El, ScrollSpec, Tx, el, row};
+use rune::{Color, El, ScrollSpec, Tx, el};
 use rune_kit::ScrollBar;
 use rune_luau::{Data, HostNode, NodeArgs, Press};
 
+use crate::agents::{Lead, settled};
 use crate::doors::SharedDoors;
 use crate::nodes::{attn_part, glyph_named, type_named};
 use crate::screen::Screen;
@@ -28,12 +29,11 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors, screen: &Rc<Screen>) -> Vec
         column(doors.clone()),
         pill::<S>(doors.clone()),
         fold_row::<S>(doors.clone()),
-        logo(screen.clone(), doors.clone()),
     ]
 }
 
 /// The table in `prop`, by its fields' names.
-fn fields(args: &NodeArgs, prop: &str) -> Result<Option<Fields>, String> {
+pub(crate) fn fields(args: &NodeArgs, prop: &str) -> Result<Option<Fields>, String> {
     match args.data(prop) {
         None | Some(Data::Nil) => Ok(None),
         Some(Data::Map(fields)) => Ok(Some(fields)),
@@ -57,12 +57,12 @@ fn items(args: &NodeArgs, prop: &str) -> Result<Vec<Fields>, String> {
     }
 }
 
-fn is(fields: &Fields, name: &str) -> bool {
+pub(crate) fn is(fields: &Fields, name: &str) -> bool {
     fields.get(name) == Some(&Data::Bool(true))
 }
 
 /// The text in `value`, with a number written as Luau writes it.
-fn said(value: Option<&Data>) -> Option<String> {
+pub(crate) fn said(value: Option<&Data>) -> Option<String> {
     match value? {
         Data::String(text) => Some(text.clone()),
         Data::Integer(n) => Some(n.to_string()),
@@ -71,22 +71,32 @@ fn said(value: Option<&Data>) -> Option<String> {
     }
 }
 
-fn tokens(args: &NodeArgs, doors: &SharedDoors) -> Tokens {
+pub(crate) fn tokens(args: &NodeArgs, doors: &SharedDoors) -> Tokens {
     doors.borrow().tokens(args.dark())
 }
 
 /// The key of the part the script keyed `key`, which attn needs to key the parts inside it.
-fn key_of(args: &NodeArgs) -> Result<String, String> {
+pub(crate) fn key_of(args: &NodeArgs) -> Result<String, String> {
     (args.string("key").map(str::to_owned))
         .ok_or_else(|| "needs key = a name for it, its own on the screen".into())
 }
 
 /// The surface `on` says a part lies on.
-fn surface(args: &NodeArgs, t: &Tokens) -> Result<Color, String> {
+pub(crate) fn surface(args: &NodeArgs, t: &Tokens) -> Result<Color, String> {
     match args.string("on") {
         None | Some("panel") => Ok(t.bg_panel),
         Some("well") => Ok(ListRow::well_surface(t)),
         Some(other) => Err(format!("on is panel or well, not {other}")),
+    }
+}
+
+/// The wash `tint` lays over a row.
+pub(crate) fn tint(args: &NodeArgs, t: &Tokens) -> Result<Option<Color>, String> {
+    match args.string("tint") {
+        None => Ok(None),
+        Some("error") => Ok(Some(t.error)),
+        Some("accent") => Ok(Some(t.accent)),
+        Some(other) => Err(format!("tint is error or accent, not {other}")),
     }
 }
 
@@ -115,7 +125,7 @@ fn pressed<S: 'static>(
 }
 
 /// `el` with the script's `onPress`, or dimmed and taking no press while `disabled`.
-fn pressable<S: 'static>(el: El, args: &NodeArgs) -> El {
+pub(crate) fn pressable<S: 'static>(el: El, args: &NodeArgs) -> El {
     match (args.press_later("onPress"), args.flag("disabled")) {
         (_, true) => system::dim(el),
         (Some(p), false) => el.on_press_tx(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![])),
@@ -147,7 +157,8 @@ fn lead(args: &NodeArgs, screen: &Screen, ground: Color, t: &Tokens) -> Result<O
         return Ok(Some(ListRow::caret(*open, t)));
     }
     if let Some(Data::Map(logo)) = lead.get("logo") {
-        return logo_mark(screen, |name| logo.get(name).cloned(), ground, t).map(Some);
+        let logo = Lead::of(|name| logo.get(name).cloned())?;
+        return Ok(Some(logo.drawn(None, screen).build(ground, t)));
     }
     Err("lead is { icon }, { dot }, { caret } or { logo }".into())
 }
@@ -197,12 +208,7 @@ fn list_row<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             .cursor(args.flag("atCursor"))
             .dimmed(args.flag("dimmed"))
             .disabled(args.flag("disabled"))
-            .tint(match args.string("tint") {
-                None => None,
-                Some("error") => Some(t.error),
-                Some("accent") => Some(t.accent),
-                Some(other) => return Err(format!("tint is error or accent, not {other}")),
-            })
+            .tint(tint(args, &t)?)
             .keys(args.string("keys").map(str::to_owned), &t)
             .hover_controls(controls::<S>(args, &key, &doors)?);
         if let Some(lead) = lead(args, &screen, line.ground(&t), &t)? {
@@ -244,10 +250,12 @@ fn list_row<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
         }
         let ring = args.flag("ring");
         let drawn = line.build(&t);
-        Ok(match ring {
+        let drawn = match ring {
             true => ListRow::ringed(drawn, &t),
             false => drawn,
-        })
+        };
+        let key = doors.borrow().part(&key);
+        settled(drawn, args, &screen, &key, &t)
     })
     .props(|n| {
         matches!(
@@ -270,6 +278,7 @@ fn list_row<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
                 | "lead"
                 | "tint"
                 | "ring"
+                | "settling"
                 | "on"
                 | "controls"
                 | "onControl"
@@ -489,37 +498,4 @@ fn fold_row<S: 'static>(doors: SharedDoors) -> HostNode {
         Ok(pressable::<S>(line, args))
     })
     .props(|n| matches!(n, "key" | "label" | "open" | "onPress"))
-}
-
-fn logo_mark(
-    screen: &Screen,
-    field: impl Fn(&str) -> Option<Data>,
-    ground: Color,
-    t: &Tokens,
-) -> Result<El, String> {
-    let field = |name| said(field(name).as_ref());
-    let harness = field("harness")
-        .ok_or("a logo needs harness = a harness id, such as an agent's harness")?;
-    let face = screen
-        .logo(&harness)
-        .ok_or("a logo draws only where attn gives screens its harness logos")?;
-    let state = field("state").and_then(|state| AgentState::parse(&state).ring());
-    let mark = row()
-        .center()
-        .role("img")
-        .child(state_mark(face, state, ground, t));
-    Ok(match field("label") {
-        Some(label) => mark.label(label),
-        None => mark.role("none"),
-    })
-}
-
-/// A script's `ui.logo({ harness, state, label })`: the logo of the harness `harness` names, as
-/// attn's sidebar marks an agent, ringed by the agent's `state` when one is given.
-fn logo(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
-    attn_part("logo", &[], move |args| {
-        let t = tokens(args, &doors);
-        logo_mark(&screen, |name| args.data(name), t.bg_panel, &t)
-    })
-    .props(|n| matches!(n, "harness" | "state" | "label"))
 }

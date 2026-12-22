@@ -28,7 +28,7 @@ pub(super) fn shown(on_screen: Option<&str>, tiles: &[String]) -> BTreeMap<Strin
     shown
 }
 
-pub(super) fn app(facts: &Facts) -> BTreeMap<String, Data> {
+pub(super) fn app(facts: &Facts, home_open: bool) -> BTreeMap<String, Data> {
     let release = attn_protocol::go_values::WHATS_NEW_RELEASE;
     let dismissed = facts
         .settings
@@ -44,6 +44,7 @@ pub(super) fn app(facts: &Facts) -> BTreeMap<String, Data> {
             Data::from(attn_protocol::go_values::WHATS_NEW_BANNER),
         ),
         ("whats_new_dismissed".to_owned(), Data::Bool(dismissed)),
+        ("home_open".to_owned(), Data::Bool(home_open)),
     ])
 }
 
@@ -175,6 +176,21 @@ pub(super) fn notifications(n: &Notifications) -> BTreeMap<String, Data> {
 
 pub(super) fn window(following: bool) -> BTreeMap<String, Data> {
     BTreeMap::from([("following".to_owned(), Data::Bool(following))])
+}
+
+/// The delegation chain mark of each of `sessions` that shows one in attn's sidebar, by session.
+pub(super) fn chains(facts: &Facts, sessions: &[&Session]) -> BTreeMap<String, Data> {
+    crate::desktop::chain::triggers(sessions, facts)
+        .map(|(session, trigger)| {
+            let (kind, name) = trigger.marked();
+            let mark = BTreeMap::from([(kind.to_owned(), Data::from(name.as_str()))]);
+            let fields = BTreeMap::from([
+                ("label".to_owned(), Data::from(trigger.label())),
+                ("mark".to_owned(), Data::Map(mark)),
+            ]);
+            (session.id.clone(), Data::Map(fields))
+        })
+        .collect()
 }
 
 /// Every ask that waits for an answer, by ask id.

@@ -5,7 +5,6 @@ local from_attn = store.of("attn")
 local attn = require("@attn/attn")
 
 local rules = require("./rules")
-local marks = require("./row")
 
 local said: string? = nil
 local over_pill = false
@@ -22,7 +21,7 @@ local function row(s, read, at)
 	local desktop = here and read.value("desktops", here.desktop)
 	local name = rules.name_of(s, read)
 	local parts = {
-		marks.dot(s),
+		ui.dot({ state = s.state }),
 		ui.text(name, { size = 13, color = "text", grow = 1, shrink = true, truncate = true }),
 	}
 	if desktop and desktop.name then

@@ -42,6 +42,18 @@ return {
 }
 "#;
 
+const SETTLED: &str = r#"
+local ui = require("@rune/ui")
+return {
+	render = function()
+		return ui.agentRow({
+			key = "row", name = "Maple", harness = "claude", state = "idle",
+			settling = { firesAt = "2026-01-01T00:00:00Z" },
+		})
+	end,
+}
+"#;
+
 fn module(name: &str, source: &str) -> View {
     let mut view = View::new(LayerHost::new(spec(), Phone::new(true), SIZE));
     let entry = format!("{name}.luau");
@@ -129,4 +141,13 @@ fn a_screen_opens_an_agent_from_a_press_and_not_from_a_timer() {
     assert_eq!(view.take_asks(), None);
     tap(&mut view, "open");
     assert!(view.take_asks().is_some_and(|asked| asked.contains("a1")));
+}
+
+#[test]
+fn a_settling_line_whose_time_is_up_leaves_the_phone_at_rest() {
+    let mut view = module("settled", SETTLED);
+    view.shown(true);
+    frames(&mut view);
+    assert!(says(&view, "Settling"));
+    assert!(!view.frame().animating);
 }

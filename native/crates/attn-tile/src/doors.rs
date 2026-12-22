@@ -113,6 +113,15 @@ impl Doors {
         self.inks.tokens(dark)
     }
 
+    /// Whether the keyboard is on a control, such as a button, which Space presses: on neither a
+    /// field nor a part with keys of its own.
+    pub(crate) fn on_a_control(&self, tx: &rune::Tx) -> bool {
+        !tx.in_text_field()
+            && (tx.focused()).is_some_and(|key| {
+                !self.key_owners.contains(key) && key != crate::host::rendered(&self.name)
+            })
+    }
+
     /// The key of the element of the part the script keyed `key`.
     pub(crate) fn part(&self, key: &str) -> String {
         format!("{}{key}", self.lead)

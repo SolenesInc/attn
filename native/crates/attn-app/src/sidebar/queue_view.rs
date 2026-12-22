@@ -1,10 +1,8 @@
 use std::collections::HashSet;
 
 use attn_ui::Tokens;
-use attn_ui::blocks::Inline;
-use attn_ui::system::{
-    self, GroupHead, IconSize, ListRow, PillFace, PillLook, PillWears, Type, words,
-};
+use attn_ui::blocks::{self, AgentLead, Inline};
+use attn_ui::system::{self, GroupHead, ListRow, PillFace, PillLook, PillWears, Type, words};
 use rune::{El, ScrollSpec, Tx, col, memo, row};
 use rune_kit::ScrollBar;
 use rune_kit::TextInput;
@@ -655,8 +653,7 @@ fn memo_queue_row(
         (a, in_well, draining, cursor, shown, logos, logo_rev, *t),
         || {
             ROWS_BUILT.with(|n| n.set(n.get() + 1));
-            let bar = super::settling_bar(state, &key, &a.agent, t);
-            queue_row(state, key.clone(), a, in_well, cursor, shown, logos, t).children(bar)
+            queue_row(state, &key, a, in_well, cursor, shown, logos, t)
         },
     )
 }
@@ -913,7 +910,7 @@ fn filter(state: &State, key: String, t: &Tokens) -> El {
 #[allow(clippy::too_many_arguments)]
 fn queue_row(
     state: &State,
-    key: String,
+    key: &str,
     a: &QueueAgent,
     in_well: bool,
     cursor: bool,
@@ -921,153 +918,64 @@ fn queue_row(
     logos: bool,
     t: &Tokens,
 ) -> El {
-    let id = a.agent.id.clone();
-    let surface = if in_well {
-        ListRow::well_surface(t)
+    let agent = &a.agent;
+    let trailing = if a.age.is_empty() {
+        &a.snoozed_until
     } else {
-        t.bg_panel
+        &a.age
     };
-    let ground = if a.agent.selected {
-        if in_well {
-            t.bg_selected
-        } else {
-            t.bg_elevated
-        }
-    } else {
-        surface
+    let lead = AgentLead {
+        slot: (!a.slot.is_empty() && a.band != Band::Run).then_some(&a.slot),
+        ..lead(state, key, agent, logos, None)
     };
-    let trailing = if !a.age.is_empty() {
-        a.age.clone()
-    } else {
-        a.snoozed_until.clone()
-    };
-    let (title_kind, title_ink) = if a.band == Band::Turn {
-        let needs_you = matches!(
-            a.agent.state,
-            AgentState::WaitingInput | AgentState::PendingApproval
-        ) || a.agent.asks > 0;
-        if a.agent.selected || needs_you {
-            (Type::Name, t.text_primary)
-        } else {
-            (Type::Body, t.text_primary)
-        }
-    } else {
-        super::title_style(&a.agent, false, t)
-    };
-    let name = super::flagged(&key, &a.agent, t).shrink().child(
-        words(a.agent.name.clone(), title_kind, title_ink)
-            .single_line()
-            .truncate()
-            .shrink(),
-    );
-    let mut row = ListRow::new(key.clone(), format!("Open {}", a.agent.name))
-        .on(surface)
-        .role("listitem")
-        .unfocusable()
-        .cursor(cursor)
-        .lead(badged_lead(state, &key, a, logos, ground, t))
-        .title_el(name)
-        .in_view(a.agent.selected)
-        .tint(super::row_tint(&a.agent, shown, t))
-        .hover_controls(row_controls(&key, a));
-    if let Some(chain) = &a.agent.chain {
-        row = crate::desktop::chain::on_row(row, &key, &a.agent.id, chain, t);
+    let mut row = blocks::AgentRow::new(key, agent.name.clone(), lead)
+        .in_well(in_well)
+        .in_view(agent.selected)
+        .at_cursor(cursor)
+        .ringed(shown.opened)
+        .priority(agent.priority)
+        .asks(agent.asks)
+        .trailing(Some(trailing.clone()))
+        .tint(blocks::agent_tint(shown.picked, agent.offline, t))
+        .help(agent.hover())
+        .settling(super::settling(state, agent))
+        .on_ask({
+            let id = agent.id.clone();
+            move |state: &mut State, tx: &mut Tx| crate::asks::show_oldest(state, &id, tx)
+        })
+        .on_actions(super::opens_actions(key, agent, None));
+    if a.settle {
+        let id = agent.id.clone();
+        row = row.on_settle(move |state: &mut State, _| super::actions::settle(state, &id));
+    }
+    if a.unsnooze {
+        let id = agent.id.clone();
+        row = row.on_unsnooze(move |state: &mut State, _| super::actions::wake(state, &id));
+    }
+    if a.snooze {
+        let (id, name, under) = (
+            agent.id.clone(),
+            agent.name.clone(),
+            format!("{key}.snooze"),
+        );
+        row = row.on_snooze(move |state: &mut State, tx: &mut Tx| {
+            super::snooze::open(state, &id, name.clone(), Some(under.clone()), tx)
+        });
+    }
+    if let Some(chain) = &agent.chain {
+        row = row.chain(Some(crate::desktop::chain::chip(key, &agent.id, chain, t)));
     }
     if a.band == Band::Run
-        && let Some(run) = &a.agent.run
+        && let Some(run) = &agent.run
     {
-        row = row.badge(crate::desktop::provenance::run_view(&key, run, t));
+        row = row.run(Some(crate::desktop::provenance::run_view(key, run, t)));
     }
-    if let Some(asks) = crate::asks::marker(&key, a.agent.asks, t) {
-        row = row.aside(asks);
-    }
-    if !trailing.is_empty() {
-        row = row.aside(words(trailing, Type::Mono, t.text_dimmed).key(format!("{key}.age")));
-    }
+    let id = agent.id.clone();
     let row = row
         .build(t)
-        .a11y_value(a.agent.state.wire())
-        .help(a.agent.hover())
         .on_press_tx(move |state: &mut State, tx: &mut Tx| open_agent(state, &id, tx));
-    let row = super::outlined(row, shown, t);
-    match &a.agent.chain {
-        Some(_) => crate::desktop::chain::row_hovers(row, &key, &a.agent.id),
+    match &agent.chain {
+        Some(_) => crate::desktop::chain::row_hovers(row, key, &agent.id),
         None => row,
     }
-}
-
-fn badged_lead(
-    state: &State,
-    key: &str,
-    a: &QueueAgent,
-    logos: bool,
-    ground: rune::Color,
-    t: &Tokens,
-) -> El {
-    row()
-        .center()
-        .child(lead(state, key, &a.agent, logos, None, ground, t))
-        .children((!a.slot.is_empty() && a.band != Band::Run).then(|| {
-            system::slot_badge(format!("{key}.slot"), a.slot.clone(), ground, t).pin(
-                None,
-                None,
-                Some(-SLOT_OVERHANG),
-                Some(-SLOT_OVERHANG),
-            )
-        }))
-}
-
-/// How far the desktop's slot hangs past its lead's corner.
-const SLOT_OVERHANG: f32 = 4.0;
-
-fn row_controls(key: &str, a: &QueueAgent) -> Vec<system::IconButton> {
-    let id = &a.agent.id;
-    let name = &a.agent.name;
-    let settle = a.settle.then(|| {
-        let id = id.clone();
-        control(
-            key,
-            "settle",
-            format!("Settle {name}"),
-            "✓",
-            move |state, _| super::actions::settle(state, &id),
-        )
-    });
-    let unsnooze = a.unsnooze.then(|| {
-        let id = id.clone();
-        control(
-            key,
-            "unsnooze",
-            format!("Unsnooze {name}"),
-            "↩",
-            move |state, _| super::actions::wake(state, &id),
-        )
-    });
-    let snooze = a.snooze.then(|| {
-        let (id, name, under) = (id.clone(), name.clone(), format!("{key}.snooze"));
-        control(
-            key,
-            "snooze",
-            format!("Snooze {name}"),
-            attn_ui::glyph::MOON,
-            move |state, tx| super::snooze::open(state, &id, name.clone(), Some(under.clone()), tx),
-        )
-    });
-    unsnooze
-        .into_iter()
-        .chain(snooze)
-        .chain([super::actions_button(key, &a.agent, None)])
-        .chain(settle)
-        .collect()
-}
-
-pub(super) fn control(
-    row_key: &str,
-    name: &str,
-    label: String,
-    glyph: impl Into<attn_ui::Glyph>,
-    press: impl Fn(&mut State, &mut Tx) + 'static,
-) -> system::IconButton {
-    system::icon_button(format!("{row_key}.{name}"), label, glyph, IconSize::Small)
-        .on_press_tx(press)
 }

@@ -5,9 +5,9 @@
 use attn_app::{Action, Keymap};
 use attn_protocol::{
     AutomationProvenance, CrewMember, InitialStateMessage, LaunchDesktopSetting,
-    NotificationsUpdatedMessage, PhonePairing, PhonesUpdatedMessage, Session,
-    SessionDelegationRole, SessionPullRequest, SessionPushBell, SessionUnregisteredMessage,
-    SettingsUpdatedMessage,
+    NotificationsUpdatedMessage, OutpostInfo, PhonePairing, PhonesUpdatedMessage, Session,
+    SessionDelegationRole, SessionPullRequest, SessionPushBell, SessionStateChangedMessage,
+    SessionUnregisteredMessage, SettingsUpdatedMessage,
 };
 use std::collections::BTreeMap;
 
@@ -16,10 +16,11 @@ use attn_testkit::{Daemon, Target, VIEWPORT, World};
 use rune::Key;
 use serde_json::{Value, json};
 
+use super::asks::{ask, prose};
 use super::module_kept_data::every_module;
 use super::modules::the_sessions_module;
 use super::queue::{
-    ago, crew, daemon_shows, one_desktop, plain, queue, slotted, snoozed, tending, turn,
+    ago, changes, crew, daemon_shows, one_desktop, plain, queue, slotted, snoozed, tending, turn,
 };
 use super::sidebar::{chord, desktop, pane, session, state};
 use super::terminal_ids::slugged;
@@ -220,6 +221,36 @@ fn with_crew() -> InitialStateMessage {
     }
 }
 
+/// The queue with two asks of `a`, which owes a turn, the newer one first, and one of the crew
+/// member Keel.
+fn with_asks() -> InitialStateMessage {
+    let mut initial = with_crew();
+    initial.asks = Some(vec![
+        ask(
+            "a-newer",
+            "a",
+            "Which colour?",
+            5,
+            vec![prose("Red or blue.")],
+        ),
+        ask(
+            "a-older",
+            "a",
+            "Which store?",
+            50,
+            vec![prose("Postgres or Redis.")],
+        ),
+        ask(
+            "a-keel",
+            "sess-keel",
+            "Which port?",
+            90,
+            vec![prose("80 or 443.")],
+        ),
+    ]);
+    initial
+}
+
 fn with_a_chief(configured: bool) -> InitialStateMessage {
     InitialStateMessage {
         crew: Some(vec![chief(configured)]),
@@ -370,6 +401,32 @@ const ACTS: &[Act] = &[
         prepare: nothing,
         press: |w| open_row(w, "b"),
         seen: |w| sent(w, "desktop_show_session", &["session_id"]),
+        home: None,
+    },
+    Act {
+        name: "the mark of a row's asks opens the oldest",
+        world: with_asks,
+        prepare: nothing,
+        press: |w| click(w, "queue-turn.a.ask"),
+        seen: |w| {
+            json!([
+                name(w, "asks.ask"),
+                sent(w, "desktop_show_session", &["session_id"])
+            ])
+        },
+        home: None,
+    },
+    Act {
+        name: "the mark of a crew member's asks opens the oldest",
+        world: with_asks,
+        prepare: nothing,
+        press: |w| click(w, "sidebar.crew.keel.ask"),
+        seen: |w| {
+            json!([
+                name(w, "asks.ask"),
+                sent(w, "desktop_show_session", &["session_id"])
+            ])
+        },
         home: None,
     },
     Act {
@@ -620,6 +677,21 @@ const ACTS: &[Act] = &[
         },
         press: |w| click(w, "sidebar.home"),
         seen: |w| json!(has(w, "home")),
+        home: None,
+    },
+    Act {
+        name: "the home row is current while home shows",
+        world: the_queue,
+        prepare: |w| {
+            open_row(w, "a");
+            let agents = the_queue_agents();
+            daemon_shows(w, &agents.iter().collect::<Vec<_>>(), "a");
+        },
+        press: |w| click(w, "sidebar.home"),
+        seen: |w| {
+            let home = w.screen().get(Target::key("sidebar.home"));
+            json!([home.value, home.is("selected")])
+        },
         home: None,
     },
     Act {
@@ -985,6 +1057,164 @@ fn the_sessions_screen_shows_what_the_home_answered_only_once_it_answered() {
     }
 }
 
+/// An agent in every state its row shows apart, the rows `EVERY` names once the agent list is open.
+fn an_agent_in_every_state() -> InitialStateMessage {
+    let mut initial = queue(one_desktop(vec![
+        Session {
+            priority: Some(true),
+            delegation_role: role("builder", "Builder"),
+            ..turn("a", 30)
+        },
+        Session {
+            host: Some("studio".into()),
+            ..turn("away", 10)
+        },
+        session("w1", "working"),
+        session("l1", "launching"),
+        Session {
+            agent: "shell".into(),
+            ..session("sh", "idle")
+        },
+        snoozed("s1", 60),
+    ]));
+    initial.outposts = Some(vec![OutpostInfo {
+        id: "studio".into(),
+        name: "studio".into(),
+        state: "lost".into(),
+        reach: "unreachable".into(),
+        ..OutpostInfo::default()
+    }]);
+    initial.asks = Some(vec![ask("a-1", "a", "Which?", 5, vec![prose("One.")])]);
+    initial
+}
+
+const EVERY: [&str; 6] = [
+    "queue-turn.a",
+    "queue-turn.away",
+    "queue-settled.w1",
+    "queue-settled.l1",
+    "queue-settled.sh",
+    "queue-snoozed.s1",
+];
+
+/// Each part an agent's row can show: what a screen reader hears of it, and the pixels of the
+/// marks.
+fn row_parts(world: &mut World) -> BTreeMap<String, Value> {
+    let mut parts = BTreeMap::new();
+    for row in EVERY {
+        for part in [
+            "settle", "snooze", "unsnooze", "actions", "ask", "chain", "priority", "settling",
+            "state", "emoji", "slot",
+        ] {
+            let key = format!("{row}.{part}");
+            let node = (world.screen().find(Target::key(&*key)))
+                .map(|n| json!([n.role, n.name, n.value, n.states]));
+            parts.insert(key, json!(node));
+        }
+        let mark = world.pixels_when(&format!("{row}.state"), |_| true);
+        parts.insert(
+            format!("{row}.state in pixels"),
+            json!([mark.size(), mark.rgba()]),
+        );
+    }
+    parts
+}
+
+#[test]
+fn every_agent_s_row_shows_the_marks_and_buttons_of_attn_s_sidebar_with_harness_logos_on_and_off() {
+    for logos in ["true", "false"] {
+        let shown = |screen| {
+            let mut initial = an_agent_in_every_state();
+            let settings = initial.settings.get_or_insert_with(Default::default);
+            settings.insert("sidebar_harness_logos_enabled".into(), logos.into());
+            let settling = Session {
+                auto_settle_fires_at: Some(ago(-60)),
+                ..initial.sessions.as_ref().expect("sessions")[0].clone()
+            };
+            let mut world = started(initial, screen);
+            more_agents(&mut world);
+            changes(&mut world, settling);
+            row_parts(&mut world)
+        };
+        let (native, module) = (shown(""), shown(MODULE_SCREEN));
+        let differ: Vec<&String> = (native.keys())
+            .filter(|key| native[*key] != module[*key])
+            .collect();
+        assert_eq!(differ, Vec::<&String>::new(), "logos {logos}");
+        assert!(native["queue-turn.a.settling"].is_array(), "a settles");
+    }
+}
+
+/// The agent the keyboard's cursor is on after each press of Down, from the filter through every
+/// row of the open list and round to the first, and the pixels of its row.
+fn walked(screen: &str) -> Vec<(Option<String>, Vec<u8>)> {
+    let mut world = started(the_queue(), screen);
+    more_agents(&mut world);
+    (0..5)
+        .map(|_| {
+            world.gesture(|app| app.key(plain(Key::Down)));
+            let row = (world.screen().active_option()).expect("the cursor is on a row");
+            let drawn = world.pixels_when(&row.key.expect("a row has a key"), |_| true);
+            (row.name, drawn.rgba().to_vec())
+        })
+        .collect()
+}
+
+#[test]
+fn the_arrows_walk_the_sessions_screen_s_lists_as_one_like_attn_s_sidebar() {
+    let (native, module) = (walked(""), walked(MODULE_SCREEN));
+    let names = |rows: &[(Option<String>, Vec<u8>)]| -> Vec<Option<String>> {
+        rows.iter().map(|(name, _)| name.clone()).collect()
+    };
+    assert_eq!(names(&module), names(&native));
+    let alike: Vec<bool> = (native.iter().zip(&module)).map(|(n, m)| n == m).collect();
+    assert_eq!(alike, [true; 5], "each row wears the cursor alike");
+}
+
+/// Whether the window wants another frame half a minute into the last minute before a turn
+/// settles, and ten seconds past it.
+fn moves_while_it_settles(screen: &str) -> [bool; 2] {
+    let mut world = started(the_queue(), screen);
+    let settling = Session {
+        auto_settle_fires_at: Some(ago(-1)),
+        ..turn("a", 30)
+    };
+    let rec = world.record(1.0, 70.0, |daemon, _| {
+        daemon.emit(SessionStateChangedMessage {
+            session: settling,
+            ..SessionStateChangedMessage::new()
+        });
+    });
+    [rec.awake[30], rec.awake[rec.awake.len() - 1]]
+}
+
+#[test]
+fn a_turn_s_settling_line_moves_until_it_settles_in_the_sessions_screen_as_in_attn_s_sidebar() {
+    assert_eq!(moves_while_it_settles(""), [true, false]);
+    assert_eq!(moves_while_it_settles(MODULE_SCREEN), [true, false]);
+}
+
+/// How far the hover controls of the row `row` end before the mark of its asks, with the pointer
+/// on the row.
+fn room_before_the_ask_mark(screen: &str, initial: InitialStateMessage, row: &str) -> f32 {
+    let mut world = started(initial, screen);
+    rest_on(&mut world, Target::key(format!("{row}.state")));
+    let drawn = |part: &str| {
+        (world.screen().bounds(Target::key(format!("{row}.{part}"))))
+            .unwrap_or_else(|| panic!("{row}.{part} is on screen"))
+    };
+    let [x, _, w, _] = drawn("settle");
+    drawn("ask")[0] - (x + w)
+}
+
+#[test]
+fn a_hovered_row_s_controls_stand_apart_from_its_ask_mark_in_both_sidebars() {
+    for screen in ["", MODULE_SCREEN] {
+        let room = room_before_the_ask_mark(screen, an_agent_in_every_state(), "queue-turn.a");
+        assert_eq!(room, 4.0, "{screen:?}");
+    }
+}
+
 fn rest_on(world: &mut World, target: Target) {
     let [x, y, w, h] = world
         .screen()
@@ -1025,6 +1255,68 @@ fn resting_on_a_row_shows_the_chain_peek_of_attn_s_sidebar_from_the_sessions_scr
         "attn's sidebar shows the chain: {native}"
     );
     assert_eq!(peeked(MODULE_SCREEN), native);
+}
+
+/// Whether the chain peek of a row stands open, and the ask on screen, as the pointer rests on the
+/// row and after it presses the mark of the row's asks.
+fn asks_from_a_peeked_row(screen: &str) -> [(bool, Option<String>); 2] {
+    let mut initial = with_a_chain();
+    initial.asks = Some(vec![ask("a-1", "tb", "Which?", 5, vec![prose("One.")])]);
+    let mut world = started(initial, screen);
+    rest_on(&mut world, Target::key("queue-turn.tb.state"));
+    let drawn = |w: &World| {
+        (w.runtime().elements().iter()).any(|e| {
+            (e.key.as_deref()).is_some_and(|key| key == PEEK || key.ends_with(&format!(":{PEEK}")))
+        })
+    };
+    let seen = |w: &World| (drawn(w), name(w, "asks.ask"));
+    let resting = seen(&world);
+    click(&mut world, "queue-turn.tb.ask");
+    world.advance(std::time::Duration::from_secs(1));
+    [resting, seen(&world)]
+}
+
+#[test]
+fn the_chain_peek_of_a_row_goes_as_the_mark_of_its_asks_opens_them() {
+    let native = asks_from_a_peeked_row("");
+    assert_eq!(native, [(true, None), (false, Some("Which?".into()))]);
+    assert_eq!(asks_from_a_peeked_row(MODULE_SCREEN), native);
+}
+
+/// The pinned chain of a waiting agent before and after the agent starts to work, which takes its
+/// row out of the waiting list, and the agent Down and Return then open from the queue.
+fn pinned_as_its_agent_starts_work(screen: &str) -> Value {
+    let mut agents = with_a_chain().sessions.expect("sessions");
+    agents.push(turn("other", 5));
+    let mut world = started(queue(one_desktop(agents)), screen);
+    click(&mut world, "queue-turn.tb.chain");
+    let pinned = has(&world, PEEK);
+    world.daemon.emit(SessionStateChangedMessage {
+        session: Session {
+            delegation_role: role("builder", "Builder"),
+            dispatcher_session_id: Some("lead".into()),
+            ..session("tb", "working")
+        },
+        ..SessionStateChangedMessage::new()
+    });
+    world.settle();
+    let row_left = !has(&world, "queue-turn.tb");
+    let stays = has(&world, PEEK);
+    world.gesture(|app| app.key(plain(Key::Down)));
+    world.gesture(|app| app.key(plain(Key::Enter)));
+    let opens = sent(&world, "desktop_show_session", &["session_id"]);
+    json!({"pinned": pinned, "row_left": row_left, "stays": stays, "opens": opens})
+}
+
+#[test]
+fn a_pinned_chain_goes_as_its_agent_s_row_leaves_the_waiting_list() {
+    let native = pinned_as_its_agent_starts_work("");
+    assert_eq!(
+        native,
+        json!({"pinned": true, "row_left": true, "stays": false, "opens": [{"session_id": "other"}]}),
+        "attn's sidebar closes the chain and gives the queue the keyboard back"
+    );
+    assert_eq!(pinned_as_its_agent_starts_work(MODULE_SCREEN), native);
 }
 
 #[test]

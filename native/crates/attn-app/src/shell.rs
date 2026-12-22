@@ -70,7 +70,7 @@ pub struct Window {
     pub(crate) away: Option<Away>,
     pub(crate) shows_asked: u64,
     pub home_snoozed_open: bool,
-    pub(crate) countdowns: std::collections::HashMap<String, crate::sidebar::Countdown>,
+    pub(crate) countdowns: std::collections::HashMap<String, attn_ui::blocks::Countdown>,
     pub(crate) snooze: Option<crate::sidebar::snooze::Menu>,
     pub(crate) harness_menu: Option<crate::harness_menu::Open>,
     pub(crate) bar_peek: crate::sidebar::bar_peek::Hover,

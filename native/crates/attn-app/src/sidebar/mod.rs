@@ -19,15 +19,18 @@ use std::cell::Cell;
 
 use attn_protocol::DesktopShowSessionMessage;
 use attn_ui::Tokens;
-use attn_ui::blocks::{self, Inline, MemberState};
+use attn_ui::blocks::{
+    AgentFace, AgentLead, Countdown, SettlingLine, agent_tint, agent_title, row_control,
+    settling_line,
+};
 use attn_ui::system::{
     self, DotSize, GroupHead, IconSize, ListRow, PillFace, PillWears, Type, words,
 };
 use rune::{El, ScrollSpec, Tx, col, memo, row};
 use rune_kit::ScrollBar;
 
+pub use model::AgentState;
 pub(crate) use model::{AgentRow, Line, display_name, tile_icon};
-pub use model::{AgentState, SESSION_EMOJIS};
 use model::{DesktopHeader, TabRow, TileRow};
 
 use crate::State;
@@ -79,7 +82,7 @@ fn comes_and_goes() -> rune::Transition {
     let fades = rune::Transition::opacity();
     rune::Transition::asymmetric(rune::Transition::move_edge(rune::Edge::Leading), fades).springs(
         rune::SpringPair {
-            enter: blocks::Shelf::row_spring(),
+            enter: attn_ui::blocks::Shelf::row_spring(),
             exit: fades.springs.exit,
         },
     )
@@ -614,7 +617,7 @@ fn automation_run_row(
         (run, draining, logos_on, logo_rev, shown, mark, *t),
         || {
             ROWS_BUILT.with(|n| n.set(n.get() + 1));
-            let bar = settling_bar(state, &key, &run.row, t);
+            let bar = settling(state, &run.row).map(|line| settling_line(&key, line, t));
             let tile = Some((run.desktop.clone(), run.leaf.clone()));
             let controls = run
                 .row
@@ -862,7 +865,7 @@ fn line(
             let row = match line {
                 Line::Desktop(desktop) => desktop_row(key.clone(), desktop, keys.clone(), t),
                 Line::Agent { desktop, leaf, row } => {
-                    let bar = settling_bar(state, &key, row, t);
+                    let bar = settling(state, row).map(|line| settling_line(&key, line, t));
                     let tile = Some((desktop.clone(), leaf.clone()));
                     let controls = row
                         .settle_run
@@ -997,22 +1000,6 @@ const EDGE_LINE: f32 = 2.0;
 /// characters of body text, enough to tell agents apart.
 const NAME_MIN_W: f32 = 64.0;
 
-pub(crate) fn title_style(agent: &AgentRow, in_current: bool, t: &Tokens) -> (Type, rune::Color) {
-    let needs_you = matches!(
-        agent.state,
-        AgentState::WaitingInput | AgentState::PendingApproval
-    ) || agent.asks > 0;
-    if agent.selected || needs_you {
-        (Type::Name, t.text_primary)
-    } else if agent.state == AgentState::Working {
-        (Type::Body, t.text_primary)
-    } else if in_current {
-        (Type::Body, t.text_secondary)
-    } else {
-        (Type::Body, t.text_tertiary)
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn agent_row(
     state: &State,
@@ -1030,41 +1017,39 @@ fn agent_row(
     } else {
         t.bg_panel
     };
-    let ground = if agent.selected {
-        if in_current {
-            t.bg_selected
-        } else {
-            t.bg_elevated
-        }
-    } else {
-        surface
-    };
-    let (title_kind, title_ink) = title_style(agent, in_current, t);
+    let (title_kind, title_ink) = agent_title(
+        agent.state,
+        agent.asks,
+        agent.selected,
+        false,
+        in_current,
+        t,
+    );
     let name = words(agent.name.clone(), title_kind, title_ink)
         .key(format!("{key}.name"))
         .single_line()
         .truncate()
         .shrink()
         .min_w(NAME_MIN_W);
-    let mut row = ListRow::new(key.clone(), format!("Open {}", agent.name))
+    let row = ListRow::new(key.clone(), format!("Open {}", agent.name))
         .on(surface)
         .opaque()
-        .lead(lead(state, &key, agent, logos, None, ground, t))
+        .in_view(agent.selected);
+    let ground = row.ground(t);
+    let mut row = row
+        .lead(lead(state, &key, agent, logos, None).build(ground, t))
         .title_el(name)
-        .in_view(agent.selected)
-        .tint(row_tint(agent, shown, t))
+        .tint(agent_tint(shown.picked, agent.offline, t))
         .hover_controls(controls);
     if let Some(pr) = &agent.pr {
         row = row.badge(crate::desktop::provenance::badge_view(&key, pr, t));
     }
+    row = row.mark_control(crate::asks::opener(&key, agent, t));
     if let Some(chain) = &agent.chain {
         row = crate::desktop::chain::on_row(row, &key, &agent.id, chain, t);
     }
     if let Some(run) = &agent.run {
         row = row.badge(crate::desktop::provenance::run_view(&key, run, t));
-    }
-    if let Some(asks) = crate::asks::marker(&key, agent.asks, t) {
-        row = row.badge(asks);
     }
     if agent.state == AgentState::Recoverable {
         row = row.badge(
@@ -1079,45 +1064,20 @@ fn agent_row(
         .on_drag(|state: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
             crate::desktop::drag::gesture(state, d, tx, crate::desktop::drag::Owner::Sidebar)
         });
-    let row = outlined(row, shown, t);
+    let row = if shown.opened {
+        ListRow::ringed(row, t)
+    } else {
+        row
+    };
     match &agent.chain {
         Some(_) => crate::desktop::chain::row_hovers(row, &key, &agent.id),
         None => row,
     }
 }
 
-fn row_tint(agent: &AgentRow, shown: Shown, t: &Tokens) -> Option<rune::Color> {
-    if shown.picked {
-        Some(t.accent)
-    } else {
-        agent.offline.then_some(t.error)
-    }
-}
-
-fn outlined(row: El, shown: Shown, t: &Tokens) -> El {
-    if shown.opened {
-        ListRow::ringed(row, t)
-    } else {
-        row
-    }
-}
-
-pub(crate) fn flagged(row_key: &str, agent: &AgentRow, t: &Tokens) -> El {
-    Inline::joined()
-        .key(format!("{row_key}.identity"))
-        .children(agent.priority.then(|| priority_flag(row_key, t)))
-}
-
-pub(crate) fn priority_flag(row_key: &str, t: &Tokens) -> El {
-    system::icon(&attn_ui::icon::FLAG, IconSize::Regular, t.brand)
-        .key(format!("{row_key}.priority"))
-        .role("img")
-        .label("Priority")
-}
-
 fn rename_desktop_button(row_key: &str, desktop: &DesktopHeader) -> system::IconButton {
     let (id, under) = (desktop.id.clone(), format!("{row_key}.rename"));
-    queue_view::control(
+    control(
         row_key,
         "rename",
         format!("Rename {}", desktop.title),
@@ -1128,7 +1088,7 @@ fn rename_desktop_button(row_key: &str, desktop: &DesktopHeader) -> system::Icon
 
 fn settle_button(row_key: &str, agent: &AgentRow) -> system::IconButton {
     let id = agent.id.clone();
-    queue_view::control(
+    control(
         row_key,
         "settle",
         format!("Settle {}", agent.name),
@@ -1139,7 +1099,7 @@ fn settle_button(row_key: &str, agent: &AgentRow) -> system::IconButton {
 
 fn close_desktop_button(row_key: &str, desktop: &DesktopHeader) -> system::IconButton {
     let id = desktop.id.clone();
-    queue_view::control(
+    control(
         row_key,
         "close",
         format!("Close {}", desktop.title),
@@ -1161,39 +1121,36 @@ pub(crate) fn actions_button(
     agent: &AgentRow,
     tile: Option<(String, String)>,
 ) -> system::IconButton {
+    control(
+        row_key,
+        "actions",
+        format!("Actions for {}", agent.name),
+        "•••",
+        opens_actions(row_key, agent, tile),
+    )
+}
+
+fn opens_actions(
+    row_key: &str,
+    agent: &AgentRow,
+    tile: Option<(String, String)>,
+) -> impl Fn(&mut State, &mut Tx) + 'static {
     let (id, name, under) = (
         agent.id.clone(),
         agent.name.clone(),
         format!("{row_key}.actions"),
     );
-    queue_view::control(
-        row_key,
-        "actions",
-        format!("Actions for {}", agent.name),
-        "•••",
-        move |state, tx| {
-            session_menu::open(state, &id, name.clone(), under.clone(), tile.clone(), tx)
-        },
-    )
+    move |state, tx| session_menu::open(state, &id, name.clone(), under.clone(), tile.clone(), tx)
 }
 
-pub(crate) struct Countdown {
-    pub(crate) fires_at: String,
-    pub(crate) drain: rune::Tween<[f32; 2]>,
-}
-
-impl Countdown {
-    pub(crate) fn seen(fires_at: String, now_ms: i64) -> Countdown {
-        let left_ms = queue::epoch_ms(&fires_at).map_or(0, |at| (at - now_ms).max(0));
-        Countdown {
-            drain: rune::Tween::linear(
-                [0.0, 1.0],
-                [1.0, 1.0],
-                std::time::Duration::from_millis(left_ms as u64),
-            ),
-            fires_at,
-        }
-    }
+fn control(
+    row_key: &str,
+    name: &str,
+    label: String,
+    glyph: impl Into<attn_ui::Glyph>,
+    press: impl Fn(&mut State, &mut Tx) + 'static,
+) -> system::IconButton {
+    row_control(row_key, name, label, glyph).on_press_tx(press)
 }
 
 pub(crate) fn follow_countdowns(state: &mut State, now_ms: i64) -> bool {
@@ -1222,101 +1179,55 @@ pub(crate) fn follow_countdowns(state: &mut State, now_ms: i64) -> bool {
     for (id, fires_at) in off_screen {
         countdowns.entry(id).or_insert_with(|| {
             changed = true;
-            Countdown::seen(fires_at, now_ms)
+            countdown(fires_at, now_ms)
         });
     }
     changed
-}
-
-pub(crate) fn settling_bar(
-    state: &State,
-    row_key: &str,
-    agent: &AgentRow,
-    t: &Tokens,
-) -> Option<El> {
-    let (label, drain) = match &agent.settling {
-        model::Settling::Off => return None,
-        model::Settling::Held => ("Settling paused", None),
-        model::Settling::Counting(_) => ("Settling", state.window.countdowns.get(&agent.id)),
-    };
-    let line = rune::Shape::new().view_box(1.0, 1.0).line(
-        [0.0, 0.5],
-        [1.0, 0.5],
-        2.0,
-        rune::LineCap::Butt,
-        if drain.is_some() {
-            t.accent
-        } else {
-            t.text_muted
-        },
-    );
-    let bar = rune::canvas(line)
-        .key(format!("{row_key}.settling"))
-        .role("img")
-        .label(label)
-        .pin(Some(0.0), None, Some(0.0), Some(0.0))
-        .h(EDGE_LINE);
-    Some(match drain {
-        Some(c) => bar.live_trim(&c.drain),
-        None => bar,
-    })
 }
 
 pub(crate) fn logos(state: &State) -> bool {
     crate::setting::on(&state.facts.settings, HARNESS_LOGOS)
 }
 
-fn member_state(agent: &AgentRow) -> Option<MemberState> {
-    if crate::harness::catalog::normalize(&agent.agent) == crate::harness::catalog::TERMINAL {
-        return None;
-    }
-    agent.state.ring()
+/// How long the countdown of `fires_at` has left at `now_ms`.
+pub(crate) fn countdown(fires_at: String, now_ms: i64) -> Countdown {
+    let left_ms = queue::epoch_ms(&fires_at).map_or(0, |at| (at - now_ms).max(0));
+    Countdown::seen(fires_at, std::time::Duration::from_millis(left_ms as u64))
 }
 
-pub(crate) fn lead(
+pub(crate) fn settling<'a>(state: &'a State, agent: &AgentRow) -> Option<SettlingLine<'a>> {
+    match &agent.settling {
+        model::Settling::Off => None,
+        model::Settling::Held => Some(SettlingLine::Held),
+        model::Settling::Counting(_) => Some(SettlingLine::Counting(
+            state.window.countdowns.get(&agent.id),
+        )),
+    }
+}
+
+/// `agent`'s mark in the row or pill `row_key`, with `own` in place of its harness's logo.
+pub(crate) fn lead<'a>(
     state: &State,
-    row_key: &str,
-    agent: &AgentRow,
+    row_key: &'a str,
+    agent: &'a AgentRow,
     logos: bool,
-    own: Option<&attn_ui::Glyph>,
-    ground: rune::Color,
-    t: &Tokens,
-) -> El {
-    let marked = |face: blocks::MarkFace<'_>| {
-        rune::row()
-            .key(format!("{row_key}.state"))
-            .role("img")
-            .label(agent.lead())
-            .a11y_value(agent.state.wire())
-            .center()
-            .child(blocks::state_mark(face, member_state(agent), ground, t))
-    };
-    if let Some(own) = own.filter(|_| logos || !agent.offline) {
-        return marked(own.into());
+    own: Option<&'a attn_ui::Glyph>,
+) -> AgentLead<'a> {
+    AgentLead {
+        key: Some(row_key),
+        id: Some(&agent.id),
+        face: match own.filter(|_| logos || !agent.offline) {
+            Some(own) => AgentFace::Own(own),
+            None if logos => AgentFace::Logo(crate::harness::logo::of(state, &agent.agent)),
+            None => AgentFace::Dot,
+        },
+        state: Some(agent.state),
+        offline: agent.offline,
+        ringed: crate::harness::catalog::normalize(&agent.agent)
+            != crate::harness::catalog::TERMINAL,
+        said: Some(agent.lead()),
+        slot: None,
     }
-    if logos && agent.state == AgentState::Launching && !agent.offline {
-        return rune::row()
-            .key(format!("{row_key}.state"))
-            .role("img")
-            .label(agent.lead())
-            .a11y_value(agent.state.wire())
-            .center()
-            .child(
-                system::glyph(
-                    model::session_emoji(&agent.id),
-                    IconSize::Regular,
-                    t.text_primary,
-                )
-                .key(format!("{row_key}.emoji")),
-            );
-    }
-    if !logos {
-        return rune::row()
-            .key(format!("{row_key}.lead"))
-            .center()
-            .child(state_mark(row_key, agent, DotSize::Regular, t));
-    }
-    marked(crate::harness::logo::of(state, &agent.agent).into())
 }
 
 pub(crate) fn state_mark(row_key: &str, agent: &AgentRow, size: DotSize, t: &Tokens) -> El {
@@ -1434,7 +1345,7 @@ fn tab_row(key: String, tab: &TabRow, in_current: bool, t: &Tokens) -> El {
 
 fn move_tile_button(row_key: &str, tile: &TileRow) -> system::IconButton {
     let (desktop, leaf) = (tile.desktop.clone(), tile.id.clone());
-    queue_view::control(
+    control(
         row_key,
         "move",
         format!("Move {} to desktop", tile.title),
@@ -1447,7 +1358,7 @@ fn move_tile_button(row_key: &str, tile: &TileRow) -> system::IconButton {
 
 fn close_tile_button(row_key: &str, tile: &TileRow) -> system::IconButton {
     let (desktop, leaf) = (tile.desktop.clone(), tile.id.clone());
-    queue_view::control(
+    control(
         row_key,
         "close",
         format!("Close {}", tile.title),

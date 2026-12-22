@@ -110,7 +110,7 @@ pub struct Desk {
     pub(crate) arranging: Option<String>,
     pub(crate) nudge: Option<nudge::Nudge>,
     pub(crate) header_pop: header_pop::HeaderPop,
-    pub(crate) settling: HashMap<String, crate::sidebar::Countdown>,
+    pub(crate) settling: HashMap<String, attn_ui::blocks::Countdown>,
     pub(crate) windows: windows::Pool,
     pub(crate) split: Option<String>,
 }
@@ -441,7 +441,7 @@ pub(crate) fn follow_settling(state: &mut State, now_ms: i64) -> bool {
     for (id, fires_at) in counting {
         settling.entry(id).or_insert_with(|| {
             changed = true;
-            crate::sidebar::Countdown::seen(fires_at, now_ms)
+            crate::sidebar::countdown(fires_at, now_ms)
         });
     }
     changed

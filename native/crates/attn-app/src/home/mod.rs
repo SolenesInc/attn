@@ -474,12 +474,14 @@ fn session_row(a: &HomeAgent, t: &Tokens) -> El {
     let key = format!("home.session.{}", a.agent.id);
     memo(key.clone(), (a, *t), || {
         let id = a.agent.id.clone();
-        let name = crate::sidebar::flagged(&key, &a.agent, t).shrink().child(
-            words(a.agent.name.clone(), Type::Body, t.text_primary)
-                .single_line()
-                .truncate()
-                .shrink(),
-        );
+        let name = attn_ui::blocks::agent_identity(&key, a.agent.priority, t)
+            .shrink()
+            .child(
+                words(a.agent.name.clone(), Type::Body, t.text_primary)
+                    .single_line()
+                    .truncate()
+                    .shrink(),
+            );
         let mut row = ListRow::new(key.clone(), format!("Open {}", a.agent.name))
             .lead(state_mark(&key, &a.agent, DotSize::Small, t))
             .title_el(name)

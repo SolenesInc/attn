@@ -25,8 +25,8 @@ use crate::sidebar::queue;
 
 pub(crate) use saving::{PAUSE, poll as save_drafts};
 pub(crate) use view::{
-    ChipLevel, chip, chip_widths, document, follow_href, marker, open_command_key,
-    panel_surface_key, preview, run_scoped, sheet, title_button,
+    ChipLevel, chip, chip_widths, document, follow_href, open_command_key, panel_surface_key,
+    preview, run_scoped, sheet, title_button,
 };
 
 pub(crate) const SETTING: &str = "asks_enabled";
@@ -1144,6 +1144,31 @@ pub(crate) fn chip_of(facts: &Facts, session: &Session) -> Option<Chip> {
         ask: first.id.clone(),
         subject: inline::Line::plain(&first.subject),
         more: asks.len() - 1,
+    })
+}
+
+/// Shows the oldest open ask of the agent `session`, or the asks screen when it has none.
+pub(crate) fn show_oldest(state: &mut State, session: &str, tx: &mut Tx) {
+    let oldest = (state.facts.sessions.iter())
+        .find(|s| s.id == session)
+        .and_then(|s| {
+            of_session(&state.facts, s)
+                .first()
+                .map(|ask| ask.id.clone())
+        });
+    show(state, oldest.as_deref(), tx);
+}
+
+/// The mark of `agent`'s open asks in the row or pill `row_key`, whose press opens the oldest.
+pub(crate) fn opener(
+    row_key: &str,
+    agent: &crate::sidebar::AgentRow,
+    t: &attn_ui::Tokens,
+) -> Option<rune::El> {
+    let id = agent.id.clone();
+    (agent.asks > 0).then(|| {
+        attn_ui::blocks::asks_button(format!("{row_key}.ask"), agent.asks, t)
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| show_oldest(state, &id, tx))
     })
 }
 

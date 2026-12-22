@@ -15,6 +15,7 @@
 --                                      store.of("attn").read.value("settings", name)
 -- On the desktop only, not on the phone:
 --   shown         key: session id      Shown: each agent in a tile on screen, and the one the person acts on
+--   chains        key: session id      Chain: each agent that delegated or was delegated, whose row shows a chain mark
 --   crew          key: member id       Crew: each crew member of the profile
 --   bots          key: bot id          Bot: each bot of the profile, while bots_enabled and chat_agents_enabled are on
 --   automations   key: automation id   Automation: each automation of the profile; one whose bot is set is that bot's routine
@@ -26,7 +27,8 @@
 --   notifications                      unread: number, critical: number, and critical_title: string
 --                                      while a critical notification is unread
 --   app                                name: string, tagline: string, whats_new_release: string,
---                                      whats_new_banner: string, whats_new_dismissed: boolean
+--                                      whats_new_banner: string, whats_new_dismissed: boolean,
+--                                      home_open: boolean, whether the window shows Home
 --   pull_requests key: PR id           PullRequest: each unmuted pull request attn follows
 --   pull_requests_meta                 polling_off: string?, rate_limited_until: string?
 --   phones        key: device id       Phone: each phone paired with the profile
@@ -176,6 +178,11 @@ export type Machine = {
 
 export type Asks = {
 	open: number, -- how many of the agent's asks wait for an answer
+}
+
+export type Chain = {
+	label: string, -- what a screen reader says of the mark
+	mark: { icon: string?, letter: string? }, -- the agent's role, one of the two, as ui.agentRow takes it
 }
 
 export type Ask = {
@@ -440,9 +447,20 @@ declare ui: {
 	menu: (props: Props) -> any, -- { key, anchor, open, align, width, label, title, items, note, onPick, onDismiss }: attn's row menu
 	drop: (props: Props, children: { Child }?) -> any, -- { key, desktop }: a tile let go over it moves to that desktop
 	dragFile: (props: Props, children: { Child }?) -> any, -- { key, path, onPress }: the person drags its children into another app as a copy of the file at path, a full path on the home's machine. A press on a child with an onPress of its own drags nothing, so give the press to dragFile
-	logo: (props: Props) -> any, -- { harness, state, label }: a harness's logo in the ring of an agent's state; no ring without state, or with "launching"
+	logo: (props: {
+		harness: string,
+		state: string?, -- without it, no ring
+		label: string?, -- what a screen reader says
+		offline: boolean?, -- the agent's machine is out of reach
+		slot: (string | number)?, -- the number of the agent's desktop
+		id: string?, -- the session, which picks the mark an agent wears while it launches
+		on: string?, -- "panel", "well", "elevated" or "selected": what it lies on
+		[string]: any,
+	}) -> any, -- a harness's logo in the ring of an agent's state; the state's dot where attn shows no logos: on the phone, and while the person has them off
+	dot: (props: Props) -> any, -- { state, offline }: the dot of an agent's state
+	askMark: (props: Props) -> any, -- { key, count, onPress }: how many asks an agent has open, nothing at 0
 	field: (props: Props) -> any, -- { key, label, placeholder, lines, look, clears, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's text field, of one line or of lines = n; look = "search" draws the one that filters a list
-	icon: (name: string, props: Props?) -> any, -- one of attn's icons, { size, color }
+	icon: (name: string, props: Props?) -> any, -- one of attn's icons, { size, color }; a delegation role's is role-search, role-diamond, role-code, role-arrow, role-list, role-bug, role-spark, role-circle, role-layers or role-chain
 	well: (props: Props, children: { Child }?) -> any, -- { key }: attn's tonal well
 	-- The parts of attn's lists. Each needs its key, except gap.
 	column: (props: Props, children: { Child }?) -> any, -- { key, scroll }: stacks rows, heads and notes with the insets of attn's lists; scroll = true takes the room left and scrolls
@@ -460,7 +478,7 @@ declare ui: {
 			offline: boolean?, -- with dot: struck through
 			size: string?, -- with dot: "small"
 			caret: boolean?, -- true: what the row opens is open
-			logo: { harness: string, state: string?, label: string? }?, -- as ui.logo takes them
+			logo: { harness: string, state: string?, label: string?, offline: boolean?, slot: string?, id: string? }?, -- as ui.logo takes them
 		}?,
 		current: boolean?, -- the window is there
 		inView: boolean?, -- the row's thing is on screen
@@ -469,6 +487,7 @@ declare ui: {
 		disabled: boolean?,
 		tint: string?, -- "error" or "accent"
 		ring: boolean?, -- an accent edge
+		settling: { firesAt: string?, held: boolean? }?, -- a line that runs out at firesAt, or stands still while held
 		on: string?, -- "well" in a ui.well
 		help: string?, -- a tooltip
 		description: string?, -- read after the label
@@ -478,6 +497,40 @@ declare ui: {
 		onPress: (() -> ())?, -- in a ui.list, leave it out: the list's onOpen hears the press
 		[string]: any,
 	}, asides: { Child }?) -> any, -- a row of attn's lists; its children stand at its end
+	agentRow: (props: {
+		key: string,
+		id: string?, -- the session
+		name: string,
+		harness: string,
+		state: string,
+		says: string?, -- what a screen reader says of its mark, such as "Claude Code · working"
+		help: string?, -- a tooltip
+		offline: boolean?, -- its machine is out of reach
+		slot: (string | number)?, -- the number of its desktop
+		priority: boolean?,
+		asks: number?, -- how many asks it has open
+		trailing: string?, -- how long it has waited, or when it wakes
+		on: string?, -- "well" for an agent that owes the person a turn, in a ui.well
+		inView: boolean?, -- it is on screen
+		atCursor: boolean?, -- as in ui.listRow
+		ring: boolean?, -- as in ui.listRow
+		tint: string?, -- "error" or "accent"
+		settling: { firesAt: string?, held: boolean? }?, -- as in ui.listRow
+		run: { definition: string, number: number?, label: string? }?, -- definition: its automation's name (a session's automation.definition_name); number: the pull request it is about; label: "Automation: <definition>" when absent
+		chain: Chain?, -- its value in chains; needs onChain
+		settle: boolean?, -- which buttons it shows on hover; each needs its handler
+		snooze: boolean?,
+		unsnooze: boolean?,
+		onSettle: (() -> ())?,
+		onSnooze: ((event: { anchor: string }) -> ())?, -- anchor: what a ui.menu opens beside
+		onUnsnooze: (() -> ())?,
+		onActions: ((event: { anchor: string }) -> ())?, -- shows the ••• button
+		onAsk: (() -> ())?, -- makes the mark of its asks a button
+		onChain: ((event: { anchor: string }) -> ())?, -- a press of its chain mark
+		onChainHover: ((event: { entered: boolean }) -> ())?, -- the pointer came onto the row, or left it
+		onPress: (() -> ())?, -- as in ui.listRow
+		[string]: any,
+	}) -> any, -- an agent's row as attn's sidebar draws it
 	head: (props: {
 		key: string,
 		name: string | number | { { text: string | number, type: string?, color: string? } }, -- words, or spans set as ui.words sets them

@@ -56,23 +56,12 @@ local function folded(sections: { string }, stored: { [string]: any }?): { strin
 	return shut
 end
 
-local function caret(open: boolean)
-	return ui.text(if open then "\u{f0d7}" else "\u{f0da}", { size = 14, lineHeight = 14, w = 14, textAlign = "center", color = "text-3" })
-end
-
 local function head(section: string, count: number, open: boolean, toggle: () -> ())
 	local role = ROLE[section]
-	local said = role.label .. " " .. count
-	return ui.row({
-		key = "queue.role." .. role.key, h = 24, grow = 1, px = 4, gap = 6, align = "center", radius = 4,
-		hover = "hover", role = "button", label = said, help = said, onPress = toggle,
-	}, {
-		caret(open),
-		ui.text(string.upper(said), { size = 12, weight = "semibold", mono = true, tracking = 1, color = "text-3", truncate = true, shrink = true }),
-	})
+	return ui.head({ key = "queue.role." .. role.key, name = role.label .. " " .. count, section = true, open = open, onPress = toggle })
 end
 
 return {
 	TURN = TURN, RUNS = RUNS, FINISHED = FINISHED, of = of, holds_agents = holds_agents, key = key,
-	of_agents = of_agents, folded = folded, head = head, caret = caret,
+	of_agents = of_agents, folded = folded, head = head,
 }

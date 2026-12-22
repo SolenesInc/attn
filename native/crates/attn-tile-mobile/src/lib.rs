@@ -104,6 +104,7 @@ impl Phone {
         let ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis() as i64);
+        self.scripts.set_now_ms(ms);
         let now = attn_tile::screen::instant(ms);
         if now != self.now {
             self.scripts.set_now(&now);

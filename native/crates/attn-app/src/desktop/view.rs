@@ -858,7 +858,7 @@ struct TileCx<'a> {
     settles: &'a [(String, Settle)],
     keys: &'a HeaderKeys,
     focused: Option<&'a str>,
-    drains: &'a std::collections::HashMap<String, crate::sidebar::Countdown>,
+    drains: &'a std::collections::HashMap<String, attn_ui::blocks::Countdown>,
     dividers: bool,
     dragging: Option<&'a str>,
     rings: &'a [super::arrival::Ring],
@@ -2224,7 +2224,7 @@ fn settling_chip(
 fn settling_track(
     leaf: &str,
     settle: &Settle,
-    drain: Option<&crate::sidebar::Countdown>,
+    drain: Option<&attn_ui::blocks::Countdown>,
     t: &Tokens,
 ) -> Option<El> {
     if *settle == Settle::Kept {

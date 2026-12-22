@@ -1,6 +1,6 @@
 use attn_protocol::{AutomationProvenance, Session, SessionPullRequest};
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Cells, HeaderPiece, Inline, Popover, Stack};
+use attn_ui::blocks::{Block, Cells, HeaderPiece, Inline, Popover, Stack, run_mark};
 use attn_ui::system::{
     DotShape, DotSize, IconSize, Link, ListRow, Type, dot, glyph, icon, keys_hint, width_of, words,
 };
@@ -174,15 +174,6 @@ pub struct Run {
     said: String,
 }
 
-impl Run {
-    fn shown(&self) -> String {
-        match self.number {
-            Some(n) => format!("{} #{n}", self.definition),
-            None => self.definition.clone(),
-        }
-    }
-}
-
 pub(crate) fn run(session: &Session) -> Option<Run> {
     let automation = session.automation.as_ref()?;
     let mut said = vec![format!("Automation: {}", automation.definition_name)];
@@ -201,17 +192,7 @@ pub(crate) fn run(session: &Session) -> Option<Run> {
 }
 
 pub(crate) fn run_view(row_key: &str, run: &Run, t: &Tokens) -> El {
-    Inline::joined()
-        .key(format!("{row_key}.run"))
-        .role("img")
-        .label(run.said.clone())
-        .a11y_value(run.shown())
-        .child(words(attn_ui::glyph::BOLT, Type::Mono, t.text_tertiary))
-        .children(run.number.map(|n| {
-            words(format!("#{n}"), Type::Mono, t.text_tertiary)
-                .key(format!("{row_key}.run.number"))
-                .single_line()
-        }))
+    run_mark(row_key, run.said.clone(), &run.definition, run.number, t)
 }
 
 pub(crate) fn pull_request(session: &Session) -> Option<&SessionPullRequest> {

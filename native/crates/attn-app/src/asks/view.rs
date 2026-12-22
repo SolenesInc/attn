@@ -5,9 +5,9 @@ use attn_protocol::{Ask, AskAnswer, AskQuestion, AskSeedMention, AskThread, Sess
 use attn_ui::blocks::{Block, Byline, Disclosure, Inline, List, Popover, Section, Sheet, Stack};
 use attn_ui::system::{
     AskChip, Button, Choice, DotShape, DotSize, FieldState, IconSize, ListRow, Look, Reading, Size,
-    Tone, Type, answers, area_box, ask_mark, attention, checks, count_badge, dot, drop_overlay,
-    file_chip, file_kind, file_size, icon_button, image_tile, keycaps, keys_hint, line_box,
-    number_box, read_as, tag, words,
+    Tone, Type, answers, area_box, attention, checks, count_badge, dot, drop_overlay, file_chip,
+    file_kind, file_size, icon_button, image_tile, keycaps, keys_hint, line_box, number_box,
+    read_as, tag, words,
 };
 use attn_ui::{Frame, Tokens, glyph};
 use rune::{El, Image, Key, KeyEvent, Side, SurfaceFit, Tx, col, row};
@@ -490,15 +490,16 @@ fn byline(
         .child(said.grow(1.0))
         .children(owed.then(|| dot(t.accent, DotShape::Filled, DotSize::Small)));
     let mark = match (first.holder, &first.owner) {
-        (Some(session), _) => Some(crate::sidebar::lead(
-            state,
-            key,
-            &crate::sidebar::AgentRow::of(session, &state.facts, false),
-            crate::sidebar::logos(state),
-            None,
-            t.bg_panel,
-            t,
-        )),
+        (Some(session), _) => Some(
+            crate::sidebar::lead(
+                state,
+                key,
+                &crate::sidebar::AgentRow::of(session, &state.facts, false),
+                crate::sidebar::logos(state),
+                None,
+            )
+            .build(t.bg_panel, t),
+        ),
         (None, Owner::Crew(_)) => Some(dot(t.state_idle, DotShape::Filled, DotSize::Small)),
         (None, Owner::Waiting(_)) => Some(dot(t.text_tertiary, DotShape::Hollow, DotSize::Small)),
         (None, _) => None,
@@ -979,9 +980,8 @@ fn header(state: &State, item: &Item<'_>, t: &Tokens) -> El {
                 &crate::sidebar::AgentRow::of(s, &state.facts, false),
                 crate::sidebar::logos(state),
                 None,
-                t.bg_panel,
-                t,
             )
+            .build(t.bg_panel, t)
         }))
         .child(
             words(
@@ -2508,19 +2508,6 @@ fn view_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         _ => false,
     }
-}
-
-pub(crate) fn marker(row_key: &str, count: usize, t: &Tokens) -> Option<El> {
-    if count == 0 {
-        return None;
-    }
-    let words = format!("{count} open {}", if count == 1 { "ask" } else { "asks" });
-    Some(
-        ask_mark(count, t)
-            .key(format!("{row_key}.ask"))
-            .role("img")
-            .label(words),
-    )
 }
 
 pub(crate) fn chip(leaf: &str, session: &str, chip: &Chip, level: ChipLevel, t: &Tokens) -> El {

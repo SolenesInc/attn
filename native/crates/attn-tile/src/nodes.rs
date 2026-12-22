@@ -9,9 +9,9 @@ use rune_luau::{Data, HostNode, NodeArgs, Press};
 
 use crate::doors::SharedDoors;
 use crate::fields::{FieldsOf, Paste};
-use crate::parts;
 use crate::pictures::Shown;
 use crate::screen::{Screen, Shows};
+use crate::{agents, parts};
 
 /// The standard props that set how an element looks. A part that attn-ui draws refuses them, so
 /// it looks the same wherever a script draws it.
@@ -139,13 +139,14 @@ pub(crate) fn nodes<S: 'static>(
             well(doors.clone()),
             steady(),
             list::<S>(screen.clone(), doors.clone()),
-            popover::<S>(doors.clone()),
-            menu::<S>(doors.clone()),
+            popover::<S>(screen.clone(), doors.clone()),
+            menu::<S>(screen.clone(), doors.clone()),
             drop_on(doors.clone()),
             drag_file::<S>(screen.clone(), doors.clone()),
             field::<S>(doors.clone(), fields, pastes),
         ]);
         nodes.extend(parts::nodes::<S>(doors, screen));
+        nodes.extend(agents::nodes::<S>(doors, screen));
     }
     nodes
 }
@@ -355,7 +356,7 @@ fn align_of(align: Option<&str>) -> Result<Align, String> {
 /// fills the width it is given. `gap` is room between the two inside the popover's
 /// hover region, so the pointer crosses it without leaving either. With `onDismiss` it holds the
 /// keyboard while open, and Escape or a press outside it runs `onDismiss`. In place it draws nothing.
-fn popover<S: 'static>(doors: SharedDoors) -> HostNode {
+fn popover<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
     attn_part("popover", &[], move |args| {
         let anchor = args
             .string("anchor")
@@ -366,7 +367,7 @@ fn popover<S: 'static>(doors: SharedDoors) -> HostNode {
                 .string("key")
                 .map_or_else(|| format!("{anchor}.popover"), str::to_owned),
         );
-        let anchor = doors.borrow().part(&anchor);
+        let anchor = screen.drawn_key(doors.borrow().part(&anchor));
         let side = side_of(args.string("side"))?;
         let align = align_of(args.string("align"))?;
         let gap = args.number("gap").unwrap_or(0.0) as f32;
@@ -426,7 +427,7 @@ fn popover<S: 'static>(doors: SharedDoors) -> HostNode {
 /// or `{ separator = true }` for a line between groups. Return or a press on an item runs
 /// `onPick` with the item's `key`; Escape or a press outside runs `onDismiss`. In place it
 /// draws nothing.
-fn menu<S: 'static>(doors: SharedDoors) -> HostNode {
+fn menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
     attn_part("menu", &[], move |args| {
         let key = args
             .string("key")
@@ -447,7 +448,7 @@ fn menu<S: 'static>(doors: SharedDoors) -> HostNode {
         };
         let part = |key: &str| doors.borrow().part(key);
         let mut built = attn_ui::system::row_menu(part(&key))
-            .anchor(part(&anchor))
+            .anchor(screen.drawn_key(part(&anchor)))
             .placement(placement)
             .min_width(args.number("width").map_or(190.0, |w| w as f32))
             .open(true);
@@ -975,7 +976,9 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
         .focusable(true)
         .on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
             let Some(name) = keys.bound_name(k) else {
-                return typed(k).is_some_and(|text| keys.text(s, text, false, tx));
+                let presses =
+                    typed(k) == Some(" ") && !k.mods.shift && down.borrow().on_a_control(tx);
+                return !presses && typed(k).is_some_and(|text| keys.text(s, text, false, tx));
             };
             down.borrow_mut().held.insert(name.to_lowercase());
             keys.run(s, name, k, tx);

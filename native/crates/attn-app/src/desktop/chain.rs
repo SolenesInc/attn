@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use attn_client::Facts;
 use attn_protocol::{ActorView, ClosedDispatcher, Seed, Session, SessionLedgerEntry, WaitTender};
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, HeaderPiece, Inline, Popover, Prose, Stack};
+use attn_ui::blocks::{Block, HeaderPiece, Inline, Popover, Prose, Stack, chain_mark};
 use attn_ui::system::{
     DotShape, DotSize, IconSize, ListRow, Size, Tone, TreeLines, Type, dot, glyph, keys_hint, tag,
     words,
@@ -26,6 +26,22 @@ pub struct Trigger {
     label: String,
     mark: Mark,
     leads: bool,
+}
+
+impl Trigger {
+    pub(crate) fn label(&self) -> &str {
+        &self.label
+    }
+
+    /// The mark as a script names it: `icon` and a name of attn's icons, or `letter` and it.
+    pub(crate) fn marked(&self) -> (&'static str, String) {
+        match &self.mark {
+            Mark::Chain => ("icon", "role-chain".to_owned()),
+            Mark::Crew => ("icon", "crew-sun".to_owned()),
+            Mark::Icon(name) => ("icon", format!("role-{name}")),
+            Mark::Letter(letter) | Mark::Emoji(letter) => ("letter", letter.clone()),
+        }
+    }
 }
 
 fn dispatched_by_party(session: &Session) -> bool {
@@ -86,30 +102,46 @@ pub(crate) fn closed_entry<'a>(id: &str, state: &'a State) -> Option<&'a Session
     })
 }
 
-pub(crate) fn shown(session: &Session, facts: &Facts) -> bool {
-    let dispatches = |dispatcher: Option<&str>| dispatcher == Some(session.id.as_str());
+fn dispatched(session: &Session) -> bool {
     session.delegation_role.is_some()
         || session.dispatcher_session_id.is_some()
         || dispatched_by_party(session)
-        || facts
-            .sessions
-            .iter()
-            .any(|s| dispatches(s.dispatcher_session_id.as_deref()))
-        || waiting(facts).any(|(_, t)| dispatches(t.dispatcher_session_id.as_deref()))
-        || closed_above(facts).any(|c| dispatches(c.dispatcher_session_id.as_deref()))
+}
+
+fn dispatchers(facts: &Facts) -> impl Iterator<Item = &str> {
+    let of_live = (facts.sessions.iter()).filter_map(|s| s.dispatcher_session_id.as_deref());
+    let of_dormant = waiting(facts).filter_map(|(_, t)| t.dispatcher_session_id.as_deref());
+    let of_closed = closed_above(facts).filter_map(|c| c.dispatcher_session_id.as_deref());
+    of_live.chain(of_dormant).chain(of_closed)
+}
+
+pub(crate) fn shown(session: &Session, facts: &Facts) -> bool {
+    dispatched(session) || dispatchers(facts).any(|id| id == session.id)
 }
 
 pub(crate) fn trigger(session: &Session, facts: &Facts) -> Option<Trigger> {
-    if !shown(session, facts) {
-        return None;
-    }
+    shown(session, facts).then(|| trigger_of(session, facts))
+}
+
+/// The triggers of those of `sessions` that have one, for one pass over the garden.
+pub(crate) fn triggers<'a>(
+    sessions: &[&'a Session],
+    facts: &Facts,
+) -> impl Iterator<Item = (&'a Session, Trigger)> {
+    let above: HashSet<&str> = dispatchers(facts).collect();
+    (sessions.iter().copied())
+        .filter(move |session| dispatched(session) || above.contains(session.id.as_str()))
+        .map(move |session| (session, trigger_of(session, facts)))
+}
+
+fn trigger_of(session: &Session, facts: &Facts) -> Trigger {
     let role = session.delegation_role.as_ref().map(|r| r.name.clone());
     let chain = format!(
         "Show delegation chain for {}",
         display_name(session, &facts.harnesses)
     );
     let role_of = session.delegation_role.as_ref();
-    Some(Trigger {
+    Trigger {
         label: match &role {
             Some(role) => format!("{role} · {chain}"),
             None => chain,
@@ -117,7 +149,7 @@ pub(crate) fn trigger(session: &Session, facts: &Facts) -> Option<Trigger> {
         text: role.unwrap_or_else(|| "Delegation chain".into()),
         mark: Mark::of(role_of),
         leads: role_of.and_then(|r| r.builtin.as_deref()) == Some("orchestrator"),
-    })
+    }
 }
 
 fn earlier_dispatcher_name(dispatcher: Option<&ActorView>) -> String {
@@ -249,14 +281,17 @@ pub(crate) fn on_row(
     )
 }
 
-fn chip(row: &str, session: &str, trigger: &Trigger, t: &Tokens) -> El {
-    let host = header_pop::Host::Row(row.to_owned());
-    let pressed = (host.clone(), session.to_owned());
-    face(trigger, String::new(), Level::Icon, t.text_tertiary)
-        .button(header_pop::row_anchor(row), trigger.label.clone(), t)
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-            header_pop::press_on(state, pressed.0.clone(), &pressed.1, What::Chain, tx)
-        })
+pub(crate) fn chip(row: &str, session: &str, trigger: &Trigger, t: &Tokens) -> El {
+    let pressed = (header_pop::Host::Row(row.to_owned()), session.to_owned());
+    chain_mark(
+        header_pop::row_anchor(row),
+        trigger.label.clone(),
+        trigger.mark.glyph(),
+        t,
+    )
+    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        header_pop::press_on(state, pressed.0.clone(), &pressed.1, What::Chain, tx)
+    })
 }
 
 pub(crate) fn row_hovers(row_el: El, row: &str, session: &str) -> El {

@@ -134,15 +134,13 @@ pub fn keys_hint(
 }
 
 /// Which desktop a thing is on, as its slot number tucked against its mark on `ground`.
-pub fn slot_badge(
-    key: impl Into<String>,
-    slot: impl Into<String>,
-    ground: Color,
-    t: &Tokens,
-) -> El {
-    let badge = row()
-        .fill(ground)
-        .child(words(slot.into(), Type::Tag, t.text_dimmed).key(key.into()));
+pub fn slot_badge(key: Option<String>, slot: impl Into<String>, ground: Color, t: &Tokens) -> El {
+    let number = words(slot.into(), Type::Tag, t.text_dimmed);
+    let number = match key {
+        Some(key) => number.key(key),
+        None => number,
+    };
+    let badge = row().fill(ground).child(number);
     door::corner(door::inset(badge, Space::S2, Space::S0), Radius::Tag)
 }
 

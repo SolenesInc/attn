@@ -1,6 +1,7 @@
 //! The tile host: each scripted tile's Luau script runs in its own VM on the drawing thread,
 //! inside the fences, and builds the tile from Rune elements, attn's nodes and a canvas.
 
+mod agents;
 mod canvas;
 mod doors;
 mod fences;

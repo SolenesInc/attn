@@ -5,6 +5,8 @@ use crate::Tokens;
 
 /// The column a row's lead stands in: a regular icon, the size beside `Body` text.
 const LINE_GAP: Space = Space::S8;
+/// The gap between the controls a row keeps in view.
+const CONTROL_GAP: Space = Space::S4;
 const LEAD: f32 = 16.0;
 /// The brand bar down the start of the row in view, as long as a regular icon.
 const BAR: (f32, f32) = (2.0, 16.0);
@@ -70,6 +72,7 @@ pub struct ListRow {
     badges: Vec<El>,
     hover: Vec<IconButton>,
     inline: Vec<El>,
+    bare: bool,
     quiet: bool,
     grows: bool,
     mark: Mark,
@@ -133,6 +136,7 @@ impl ListRow {
             badges: Vec::new(),
             hover: Vec::new(),
             inline: Vec::new(),
+            bare: false,
             quiet: false,
             mark: Mark::None,
             current: false,
@@ -612,6 +616,14 @@ impl ListRow {
         self
     }
 
+    /// The first of the row's [`Self::controls`], always in view: a bare `mark` that takes a press.
+    /// It has no room of its own at its sides, so the hover controls stop short of it by the gap
+    /// between controls.
+    pub fn mark_control(mut self, mark: Option<El>) -> Self {
+        self.bare |= mark.is_some() && self.inline.is_empty();
+        self.controls(mark, Reveal::Always)
+    }
+
     /// The row is the one on screen: the selected surface and the brand bar at its start.
     pub fn in_view(mut self, in_view: bool) -> Self {
         if in_view {
@@ -964,10 +976,11 @@ impl ListRow {
         } else {
             None
         };
+        let apart = if self.bare { CONTROL_GAP.pt() } else { 0.0 };
         let over_words = if self.inline.is_empty() {
             controls_width
         } else {
-            (controls_width - LINE_GAP.pt()).max(0.0)
+            (controls_width + apart - LINE_GAP.pt()).max(0.0)
         };
         let tagged = !self.tags.is_empty();
         let under_title = tagged && (hovering || (wraps && !self.inline.is_empty()));
@@ -1128,7 +1141,7 @@ impl ListRow {
         let controls_key = format!("{}.controls", self.key);
         let grows = self.grows;
         let inline = (!self.inline.is_empty()).then(|| {
-            let controls = door::gap(row(), Space::S4).key(controls_key.clone());
+            let controls = door::gap(row(), CONTROL_GAP).key(controls_key.clone());
             let controls = if grows {
                 row().min_h(band).items_start().child(
                     controls
@@ -1154,7 +1167,7 @@ impl ListRow {
             row()
                 .key(key)
                 .group_opacity(0.0, 1.0)
-                .pin(None, Some(0.0), Some(0.0), Some(0.0))
+                .pin(None, Some(0.0), Some(apart), Some(0.0))
                 .items_center()
                 .children(self.hover.into_iter().map(|b| El::from(b.build(t))))
         });

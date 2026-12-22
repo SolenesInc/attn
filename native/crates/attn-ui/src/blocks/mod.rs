@@ -1,5 +1,6 @@
 mod actions;
 mod agent;
+mod agent_row;
 mod audio;
 mod banner;
 mod bar;
@@ -50,6 +51,7 @@ mod rhythm;
 mod screen;
 mod section;
 mod setting_row;
+mod settling;
 mod setup;
 mod sheet;
 mod shelf;
@@ -69,7 +71,11 @@ mod tray;
 mod window;
 
 pub use actions::Actions;
-pub use agent::AgentState;
+pub use agent::{AgentFace, AgentLead, AgentState, SESSION_EMOJIS, agent_title};
+pub use agent_row::{
+    AgentRow, agent_identity, agent_tint, asks_button, asks_marker, chain_mark, priority_flag,
+    row_control, run_mark,
+};
 pub use audio::{Audio, Playing};
 pub use banner::{Banner, BannerTone};
 pub use bar::Bar;
@@ -131,6 +137,7 @@ pub use rhythm::{Apart, Inline, Stack};
 pub use screen::Screen;
 pub use section::Section;
 pub use setting_row::SettingRow;
+pub use settling::{Countdown, SettlingLine, settling_line};
 pub use setup::{Setup, setup_terminal};
 pub use sheet::Sheet;
 pub use shelf::{

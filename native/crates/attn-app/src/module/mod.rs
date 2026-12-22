@@ -642,6 +642,7 @@ pub(crate) struct Feed {
     desktops_at: usize,
     current_desktop: Option<String>,
     settings_at: usize,
+    home_open: bool,
     reach_at: (usize, usize, bool),
     asks_at: usize,
     garden_at: usize,
@@ -684,6 +685,7 @@ pub(crate) struct Seen<'a> {
     following: bool,
     chats: Option<BTreeMap<String, Data>>,
     chief: Option<(String, crate::chief::Phase)>,
+    home_open: bool,
 }
 
 fn at<T>(arc: &Arc<T>) -> usize {
@@ -791,13 +793,17 @@ impl Feed {
             self.slice("desktops", desktops, &mut changes);
             self.slice("placements", placements, &mut changes);
         }
-        if at(&facts.settings) != self.settings_at {
+        let settings_moved = at(&facts.settings) != self.settings_at;
+        if settings_moved || seen.home_open != self.home_open {
+            self.home_open = seen.home_open;
+            self.slice("app", app_data::app(facts, seen.home_open), &mut changes);
+        }
+        if settings_moved {
             self.settings_at = at(&facts.settings);
             let settings = (facts.settings.iter())
                 .map(|(key, value)| (key.clone(), Data::from(value.as_str())))
                 .collect();
             self.slice("settings", settings, &mut changes);
-            self.slice("app", app_data::app(facts), &mut changes);
         }
         let reach_at = (
             at(&facts.sessions),
@@ -868,6 +874,7 @@ impl Feed {
             self.asks_from = asks_from;
             self.slice("asks", app_data::asks(facts), &mut changes);
             self.slice("waits", app_data::waits(facts), &mut changes);
+            self.slice("chains", app_data::chains(facts, &mine), &mut changes);
         }
         if at(&facts.crew) != self.crew_at || self.chief != seen.chief {
             self.crew_at = at(&facts.crew);
@@ -1181,6 +1188,7 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
         keymap: &state.keymap,
         drag: (state.window.desk.drag.as_ref()).and_then(|d| d.desktop_marks()),
         following: state.window.follow_next_turn,
+        home_open: crate::home::shown(state),
         chats,
         chief: crate::chief::member(state)
             .zip(crate::chief::view(state))
@@ -1212,12 +1220,19 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
     let logos_at = {
         use std::hash::{Hash, Hasher};
         let mut h = std::hash::DefaultHasher::new();
-        (state.logos.revision(), at(&state.facts.harnesses)).hash(&mut h);
+        let on = crate::sidebar::logos(state);
+        (on, state.logos.revision(), at(&state.facts.harnesses)).hash(&mut h);
         h.finish()
     };
-    state
-        .scripts
-        .set_logos(logos_at, || attn_tile::screen::Logos {
+    state.scripts.set_logos(logos_at, || {
+        let terminal = crate::harness::catalog::TERMINAL.to_owned();
+        if !crate::sidebar::logos(state) {
+            return attn_tile::screen::Logos {
+                terminal,
+                ..Default::default()
+            };
+        }
+        attn_tile::screen::Logos {
             of: (state.facts.harnesses.iter())
                 .map(|h| (h.id.clone(), crate::harness::logo::of(state, &h.id)))
                 .chain([(
@@ -1226,7 +1241,10 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
                 )])
                 .collect(),
             other: Some(crate::harness::logo::of(state, "")),
-        });
+            terminal,
+        }
+    });
+    state.scripts.set_now_ms(state.wall_ms());
     let second = state.wall_ms().div_euclid(1000);
     if Some(second) != state.modules.second {
         state.modules.second = Some(second);

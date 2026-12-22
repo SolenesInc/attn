@@ -1256,6 +1256,12 @@ fn lists_in_one_scroll_draw_their_sections_in_the_order_named_and_one_cursor_wal
         "the cursor walks from the first list into the second: {}",
         said(&window)
     );
+    let focused = (window.rt.elements().into_iter()).find(|e| e.focused);
+    assert_eq!(
+        focused.and_then(|e| e.key),
+        Some(part_key("items", "rest")),
+        "the keyboard goes along with the cursor"
+    );
     window.rt.key(rune::KeyEvent {
         key: rune::Key::Enter,
         mods: rune::Mods::default(),
@@ -2122,6 +2128,72 @@ fn focus_screen(window: &mut Window, name: &str) {
     window.rt.pointer_down(x, y);
     window.rt.pointer_up(x, y);
     window.frames(1);
+}
+
+#[test]
+fn space_presses_the_control_that_has_the_keyboard_inside_ui_keys_that_hear_typing() {
+    const SOURCE: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local store = require("@attn/store")
+local presses, heard = 0, ""
+local rows = store.of("t").list("items", {
+	order = function(_, _, key)
+		return { "all", key }
+	end,
+	row = function(_, _, at)
+		return ui.text(at.key, {})
+	end,
+})
+return {
+	render = function()
+		return ui.col({}, {
+			ui.keys({
+				key = "typing",
+				onText = function(e)
+					heard ..= `<{e.text}>`
+				end,
+			}, {
+				ui.col({}, {
+					ui.text(`presses={presses} heard={heard}`, {}),
+					ui.button({ key = "inside", label = "Inside", onPress = function()
+						presses += 1
+						attn.focus("rows")
+					end }),
+					ui.list({ key = "rows", from = rows, scrollY = false, onOpen = function() end }),
+				}),
+			}),
+		})
+	end,
+}
+"#;
+    let mut window = Window::screen("typing", SOURCE);
+    window.update(|world| world.scripts.apply(vec![item("ash", 1)]));
+    window.frames(3);
+    let space = || key_event(rune::Key::Text(" ".into()), false);
+    let type_ = |window: &mut Window, key| {
+        window.rt.key(key);
+        window.frames(2);
+        said(window)
+    };
+
+    let tab = || key_event(rune::Key::Tab, false);
+    type_(&mut window, tab());
+    let on_the_keys = type_(&mut window, space());
+    assert!(on_the_keys.contains("presses=0 heard=< >"), "{on_the_keys}");
+    type_(&mut window, tab());
+    let a_letter = type_(&mut window, key_event(rune::Key::Text("a".into()), false));
+    assert!(a_letter.contains("presses=0 heard=< ><a>"), "{a_letter}");
+    let on_the_button = type_(&mut window, space());
+    assert!(
+        on_the_button.contains("presses=1 heard=< ><a>"),
+        "{on_the_button}"
+    );
+    let on_the_list = type_(&mut window, space());
+    assert!(
+        on_the_list.contains("presses=1 heard=< ><a>< >"),
+        "{on_the_list}"
+    );
 }
 
 #[test]
@@ -3207,6 +3279,21 @@ fn a_part_attn_draws_refuses_a_prop_that_sets_its_look_and_names_both() {
             "ui.foldRow",
             "weight",
         ),
+        (
+            r##"ui.agentRow({ key = "a", name = "Ash", harness = "codex", state = "idle", radius = 2 })"##,
+            "ui.agentRow",
+            "radius",
+        ),
+        (
+            r##"ui.dot({ state = "idle", w = 3, fill = "accent" })"##,
+            "ui.dot",
+            "fill",
+        ),
+        (
+            r##"ui.askMark({ count = 1, color = "accent" })"##,
+            "ui.askMark",
+            "color",
+        ),
     ] {
         let problems = drawing(part);
         assert!(
@@ -3381,6 +3468,28 @@ fn a_part_says_what_it_needs_and_what_its_props_take() {
         (
             r#"ui.field({ key = "f", look = "search", lines = 3 })"#,
             "has one line",
+        ),
+        (r#"ui.dot({})"#, "needs its state"),
+        (r#"ui.askMark({ count = -1 })"#, "count is a whole number"),
+        (
+            r#"ui.logo({ harness = "codex", on = "roof" })"#,
+            "on is panel, well, elevated or selected, not roof",
+        ),
+        (
+            r#"ui.agentRow({ key = "a", harness = "codex", state = "idle" })"#,
+            "needs its name",
+        ),
+        (
+            r#"ui.agentRow({ key = "a", name = "Ash", harness = "codex", state = "idle", settle = true })"#,
+            "settle needs onSettle",
+        ),
+        (
+            r#"ui.agentRow({ key = "a", name = "Ash", harness = "codex", state = "idle", chain = { label = "Chain", mark = { letter = "B" } } })"#,
+            "chain needs onChain",
+        ),
+        (
+            r#"ui.listRow({ key = "r", title = "Ash", settling = {} })"#,
+            "settling is { firesAt = a time } or { held = true }",
         ),
     ] {
         let problems = drawing(part);
@@ -3583,6 +3692,64 @@ fn a_list_row_in_a_list_opens_its_item_and_leaves_the_keyboard_to_the_list() {
     );
 }
 
+const KEYED_LIST: &str = r##"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local items = store.of("t").list("items", {
+	order = function(it)
+		return { "shown", it.rank, it.id }
+	end,
+	row = function(it, read, at)
+		return ui.listRow({ key = it.id, title = it.name, atCursor = at.selected })
+	end,
+})
+local function listed()
+	return ui.keys({ key = "keys", keys = { "x" }, onKey = function() end }, {
+		ui.list({ key = "items", from = items }),
+	})
+end
+return { render = function() return WHOLE end }
+"##;
+
+#[test]
+fn a_list_alone_in_ui_keys_fills_the_room_left_and_scrolls_with_its_bar_at_the_edge() {
+    let under_a_line = r#"ui.col({ w = "full", grow = 1, minH = 0 }, { ui.text("Top", { h = 40, shrink = false }), listed() })"#;
+    for (whole, top) in [("listed()", 0.0), (under_a_line, 40.0)] {
+        for count in [3, 200] {
+            let source = KEYED_LIST.replace("WHOLE", whole);
+            let mut window = Window::screens(&[("keyed", &source)], (400.0, 300.0), |_| {});
+            window.update(|world| {
+                world.scripts.apply(
+                    (1..=count)
+                        .map(|rank| item(&format!("n{rank}"), rank))
+                        .collect(),
+                )
+            });
+            window.frames(3);
+            assert_eq!(problems(&mut window), Vec::<String>::new());
+            let elements = window.rt.elements();
+            let rect = |key: &str| {
+                (elements.iter())
+                    .find(|e| e.key.as_deref().is_some_and(|k| k.ends_with(key)))
+                    .unwrap_or_else(|| panic!("{key} is drawn"))
+                    .rect
+            };
+            assert_eq!(
+                rect(&part_key("keyed", "items")),
+                [0.0, top, 400.0, 300.0 - top],
+                "{count} rows in {whole}"
+            );
+            if count == 200 {
+                let bar = rect("scroll-bar");
+                assert_eq!(bar[0] + bar[2], 400.0, "the bar's right edge");
+                window.rt.wheel(200.0, 150.0, -100_000.0);
+                window.frames(3);
+                assert!(said(&window).contains("n200"), "the last row is in reach");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_search_field_stands_as_tall_as_attns_own() {
     let source = r#"
@@ -3659,4 +3826,367 @@ return {{ render = function() return ui.col({{}}, {{ {part} }}) end }}"#
         press(&mut window, "off", "p");
         assert!(window.world_mut().called.is_empty(), "{part}");
     }
+}
+
+const AGENTS: &str = r##"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local store = require("@attn/store")
+local values = store.of("t").read
+local function tell(from)
+	return function(event)
+		attn.run("tell", { from = from, anchor = event.anchor })
+	end
+end
+return {
+	render = function()
+		local peeked = values.value("peeked") == true
+		return ui.col({ w = 300 }, {
+			ui.agentRow({
+				key = "ash", name = "Ash", harness = "claude", state = "waiting_input", says = "Claude · waiting input",
+				on = "well", priority = true, asks = 2, slot = "1", trailing = "5m", ring = peeked,
+				chain = { label = "Ash's chain", mark = { letter = "P" } },
+				settle = true, snooze = true, unsnooze = true,
+				onSettle = tell("settle"), onSnooze = tell("snooze"), onUnsnooze = tell("unsnooze"), onActions = tell("actions"),
+				onAsk = tell("ask"), onChain = tell("chain"), onPress = tell("row"),
+				onChainHover = function(event)
+					attn.run("hovered", { entered = event.entered })
+				end,
+			}),
+			ui.agentRow({
+				key = "elm", name = "Elm", harness = "claude", state = "waiting_input", asks = 1, slot = "2", help = "Claude Code",
+				onSettle = tell("settle"), onSnooze = tell("snooze"), onUnsnooze = tell("unsnooze"),
+			}),
+			ui.agentRow({ key = "oak", name = "Oak", harness = "claude", state = "working", inView = true }),
+			ui.agentRow({
+				key = "fir", name = "Fir", harness = "claude", state = "working", tint = "error", offline = true,
+				run = { definition = "Review main", number = 71, label = "Automation: Review main" },
+				chain = { label = "Fir's chain", mark = { icon = "role-code" } }, onChain = tell("chain"),
+			}),
+			ui.agentRow({ key = "yew", id = "s-yew", name = "Yew", harness = "claude", state = "launching" }),
+			ui.askMark({ key = "asks", count = 3, onPress = tell("asks") }),
+			ui.askMark({ key = "none", count = 0, onPress = tell("none") }),
+			ui.dot({ state = "working" }),
+			ui.col({ key = "reached" }, { ui.dot({ state = "working" }) }),
+			ui.col({ key = "lost" }, { ui.dot({ state = "working", offline = true }) }),
+			ui.logo({ key = "away", harness = "claude", state = "working", offline = true }),
+			ui.logo({ key = "mark", harness = "claude", state = "working", label = "Claude" }),
+		})
+	end,
+}
+"##;
+
+fn agents() -> Window {
+    let mut window = Window::screen("agents", AGENTS);
+    window.frames(3);
+    assert_eq!(problems(&mut window), Vec::<String>::new());
+    window
+}
+
+fn drawn(window: &Window, key: &str) -> rune::ElementInfo {
+    (window.rt.elements().into_iter())
+        .find(|e| e.key.as_deref() == Some(&part_key("agents", key)))
+        .unwrap_or_else(|| panic!("{key} is drawn"))
+}
+
+#[test]
+fn a_press_on_a_part_of_an_agents_row_runs_its_handler_with_what_a_menu_opens_beside() {
+    let mut window = agents();
+    hover(&mut window, "agents", "ash");
+    let hovered = the_one_call(&mut window);
+    assert_eq!(hovered.command, "hovered");
+    assert_eq!(
+        hovered.args,
+        Data::Map([("entered".to_owned(), Data::Bool(true))].into())
+    );
+    for part in ["unsnooze", "snooze", "actions", "settle", "ask", "chain"] {
+        press(&mut window, "agents", &format!("ash.{part}"));
+        let heard = (part.to_owned(), None, Some(format!("ash.{part}")));
+        assert_eq!(told(&mut window), heard, "{part}");
+    }
+    press(&mut window, "agents", "ash.identity");
+    assert_eq!(told(&mut window).0, "row");
+}
+
+#[test]
+fn an_agents_row_shows_a_button_only_when_the_script_asks_for_it() {
+    let window = agents();
+    let elements = window.rt.elements();
+    let shown =
+        |key: &str| (elements.iter()).any(|e| e.key.as_deref() == Some(&part_key("agents", key)));
+    for part in ["settle", "snooze", "unsnooze"] {
+        assert!(shown(&format!("ash.{part}")), "ash asks for {part}");
+        assert!(!shown(&format!("elm.{part}")), "elm only has its handler");
+    }
+}
+
+/// What the part `key` of the agents screen draws, in pixels.
+fn picture(window: &mut Window, key: &str) -> Vec<u8> {
+    let drawn = window.rt.capture_subtree_pixels(&part_key("agents", key));
+    drawn.expect("the part is drawn").rgba().to_vec()
+}
+
+#[test]
+fn an_agent_out_of_reach_wears_another_dot_than_one_in_reach() {
+    let mut window = agents();
+    let reached = picture(&mut window, "reached");
+    assert_ne!(picture(&mut window, "lost"), reached, "ui.dot");
+    let mark = picture(&mut window, "mark.state");
+    assert_ne!(picture(&mut window, "away.state"), mark, "ui.logo");
+    let row = picture(&mut window, "oak.state");
+    assert_ne!(picture(&mut window, "fir.state"), row, "ui.agentRow");
+}
+
+#[test]
+fn the_number_of_an_agents_desktop_stands_on_the_ground_its_row_is_drawn_on() {
+    let window = agents();
+    let ui = &attn_ui::colors::scheme_for(None).colors(true).ui;
+    let elements = window.rt.elements();
+    let ground = |key: &str, number: &str| {
+        let slot = drawn(&window, &format!("{key}.slot"));
+        assert_eq!(slot.text.as_deref(), Some(number));
+        elements[slot.parent.expect("the badge around the number")].fill
+    };
+    assert_eq!(ground("elm", "2"), ui.bg_panel);
+    assert_ne!(ground("ash", "1"), ui.bg_panel, "ash is in a well");
+}
+
+#[test]
+fn a_chain_mark_draws_the_icon_or_the_letter_it_is_given() {
+    let window = agents();
+    let elements = window.rt.elements();
+    let letters = |key: &str| -> Vec<String> {
+        let mark = (elements.iter())
+            .position(|e| e.key.as_deref() == Some(&part_key("agents", key)))
+            .expect("the chain mark is drawn");
+        (elements.iter().enumerate())
+            .filter(|(at, _)| {
+                std::iter::successors(Some(*at), |up| elements[*up].parent).any(|up| up == mark)
+            })
+            .filter_map(|(_, e)| e.text.clone())
+            .collect()
+    };
+    assert_eq!(letters("ash.chain"), ["P"]);
+    assert_eq!(letters("fir.chain"), Vec::<String>::new());
+}
+
+#[test]
+fn an_agents_row_says_its_help_while_the_pointer_rests_on_it() {
+    let mut window = agents();
+    let tip = "\"role\":\"tooltip\"";
+    assert!(!said(&window).contains(tip));
+    hover(&mut window, "agents", "elm");
+    window.frames(120);
+    let tree = said(&window);
+    assert!(tree.contains(tip) && tree.contains("Claude Code"), "{tree}");
+}
+
+#[test]
+fn a_mark_of_asks_on_its_own_takes_a_press_and_draws_nothing_at_none() {
+    let mut window = agents();
+    press(&mut window, "agents", "asks");
+    assert_eq!(told(&mut window).0, "asks");
+    assert_eq!(drawn(&window, "none").rect[3], 0.0);
+}
+
+#[test]
+fn an_agents_row_keeps_its_buttons_in_attns_order_with_the_marks_that_take_a_press_at_the_end() {
+    let mut window = agents();
+    let at_rest = ["ask", "chain"].map(|part| drawn(&window, &format!("ash.{part}")).rect);
+    hover(&mut window, "agents", "ash");
+    window.frames(30);
+    let lefts = ["unsnooze", "snooze", "actions", "settle", "ask", "chain"]
+        .map(|part| drawn(&window, &format!("ash.{part}")).rect[0]);
+    assert!(lefts.windows(2).all(|w| w[0] < w[1]), "{lefts:?}");
+    let hovered = ["ask", "chain"].map(|part| drawn(&window, &format!("ash.{part}")).rect);
+    assert_eq!(at_rest, hovered, "a mark that takes a press stays in place");
+}
+
+#[test]
+fn an_agents_row_says_and_wears_what_its_props_say() {
+    let mut window = agents();
+    let ui = &attn_ui::colors::scheme_for(None).colors(true).ui;
+    assert_eq!(inks_of(&window, &["Ash"]), [Some(ui.text_primary)]);
+    let weight = |window: &Window, name: &str| {
+        (window.rt.elements().iter())
+            .find(|e| e.text.as_deref() == Some(name))
+            .and_then(|e| e.text_style.as_ref().map(|t| t.weight))
+    };
+    assert!(
+        weight(&window, "Ash") > weight(&window, "Fir"),
+        "a turn is bold"
+    );
+    assert_eq!(drawn(&window, "oak").fill, ui.bg_elevated);
+    assert_eq!(drawn(&window, "fir").fill.alpha(1.0), ui.error);
+    let tree = said(&window);
+    for named in [
+        "Open Ash",
+        "Claude · waiting input",
+        "Priority",
+        "2 open asks",
+        "1 open ask",
+        "3 open asks",
+        "Ash's chain",
+        "5m",
+        "Automation: Review main",
+        "Review main #71",
+    ] {
+        assert!(tree.contains(named), "{named}: {tree}");
+    }
+    assert!(!tree.contains("0 open"), "no asks draw no mark");
+    assert_eq!(
+        drawn(&window, "elm.ask").role,
+        "img",
+        "a mark without onAsk is no button"
+    );
+    window.update(|world| {
+        world
+            .scripts
+            .apply(vec![Change::put(path(&["t", "peeked"]), Data::Bool(true))])
+    });
+    window.frames(3);
+    assert_eq!(drawn(&window, "ash").border_color, Some(ui.accent));
+}
+
+#[test]
+fn an_agents_row_and_marks_draw_again_in_the_scheme_its_host_changes_to() {
+    let mut window = agents();
+    let tokyo = std::rc::Rc::new(attn_ui::colors::scheme_for(Some("tokyo-night")).clone());
+    window.update(|world| world.scripts.draw_in(&tokyo));
+    window.frames(2);
+    let ui = &tokyo.colors(true).ui;
+    assert_eq!(inks_of(&window, &["Ash"]), [Some(ui.text_primary)]);
+    assert_eq!(drawn(&window, "oak").fill, ui.bg_elevated);
+    let dots = (window.rt.elements().iter())
+        .filter(|e| e.fill == ui.state_working)
+        .count();
+    assert!(dots >= 2, "ui.dot and ui.logo take the scheme's ink");
+}
+
+#[test]
+fn an_agents_mark_is_its_harnesss_logo_or_the_dot_of_its_state_where_attn_gives_none() {
+    let mut window = agents();
+    let working = attn_ui::colors::scheme_for(None)
+        .colors(true)
+        .ui
+        .state_working;
+    let dots = |window: &Window| {
+        let elements = window.rt.elements();
+        let mark = (elements.iter())
+            .position(|e| e.key.as_deref() == Some(&part_key("agents", "mark.state")))
+            .expect("the mark is drawn");
+        (elements.iter().enumerate())
+            .filter(|(_, e)| e.fill == working)
+            .filter(|(at, _)| {
+                std::iter::successors(Some(*at), |up| elements[*up].parent).any(|up| up == mark)
+            })
+            .count()
+    };
+    assert_eq!(dots(&window), 1);
+    window.update(|world| {
+        world.scripts.set_logos(1, || attn_tile::screen::Logos {
+            other: Some((&attn_ui::icon::AGENT).into()),
+            ..Default::default()
+        })
+    });
+    window.frames(3);
+    assert_eq!(dots(&window), 0);
+    let face = drawn(&window, "yew.emoji").rect;
+    assert!(face[2] > 0.0, "an agent that launches wears a face");
+}
+
+const SETTLES: &str = r##"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local values = store.of("t").read
+local renders = 0
+return {
+	render = function()
+		renders += 1
+		local held = values.value("held") == true
+		local settling = if held then { held = true } else { firesAt = values.value("fires") or "2026-08-30T12:00:01.500Z" }
+		return ui.col({ w = 300 }, {
+			ui.agentRow({ key = "ash", name = "Ash", harness = "claude", state = "waiting_input", settling = settling }),
+			ui.listRow({ key = "elm", title = "Elm", settling = settling }),
+			ui.text("renders " .. renders),
+		})
+	end,
+}
+"##;
+
+/// How many points of the settling line of the row `key` are inked.
+fn line_left(window: &mut Window, key: &str) -> usize {
+    let line = part_key("settles", &format!("{key}.settling"));
+    let pixels = window
+        .rt
+        .capture_subtree_pixels(&line)
+        .expect("the line is drawn");
+    let (rgba, (width, height)) = (pixels.rgba(), pixels.size());
+    let row = (height as usize / 2) * width as usize * 4;
+    (rgba[row..row + width as usize * 4].chunks(4))
+        .filter(|p| p[3] > 127)
+        .count()
+}
+
+#[test]
+fn a_settling_line_shortens_until_its_agent_settles_and_then_draws_nothing_more() {
+    let noon_ms = attn_tile::screen::epoch("2026-08-30T12:00:00Z") * 1000;
+    let mut window = Window::screen("settles", SETTLES);
+    window.update(|world| world.scripts.set_now_ms(noon_ms));
+    window.frames(3);
+    assert_eq!(problems(&mut window), Vec::<String>::new());
+    assert!(said(&window).contains("\"Settling\""), "{}", said(&window));
+    let drawn = renders(&window);
+    for key in ["ash", "elm"] {
+        assert!(line_left(&mut window, key) > 280, "{key} starts whole");
+    }
+    let mut seen = Vec::new();
+    for _ in 0..14 {
+        assert!(window.rt.frame(0.1), "the line moves until it fires");
+        seen.push(line_left(&mut window, "ash"));
+    }
+    assert!(seen.windows(2).all(|w| w[0] > w[1]), "{seen:?}");
+    window.rt.frame(0.2);
+    assert_eq!(line_left(&mut window, "ash"), 0);
+    assert!(!window.rt.frame(0.1), "nothing moves once it fired");
+    assert_eq!(renders(&window), drawn, "the script draws nothing of it");
+}
+
+#[test]
+fn a_settling_line_goes_on_through_a_new_drawing_and_starts_whole_for_a_new_time() {
+    let noon_ms = attn_tile::screen::epoch("2026-08-30T12:00:00Z") * 1000;
+    let fires = |window: &mut Window, at: &str| {
+        let change = Change::put(path(&["t", "fires"]), Data::from(at));
+        window.update(|world| world.scripts.apply(vec![change]));
+        window.rt.frame(0.0);
+        line_left(window, "ash")
+    };
+    let mut window = Window::screen("settles", SETTLES);
+    window.update(|world| world.scripts.set_now_ms(noon_ms));
+    window.frames(3);
+    for _ in 0..5 {
+        window.rt.frame(0.1);
+    }
+    let left = line_left(&mut window, "ash");
+    let drawn = renders(&window);
+    let again = fires(&mut window, "2026-08-30T12:00:01.500Z");
+    assert!(renders(&window) > drawn, "the script drew the row again");
+    assert!(again <= left && again > 0, "{again} after {left}");
+    window.update(|world| world.scripts.set_now_ms(noon_ms + 500));
+    let anew = fires(&mut window, "2026-08-30T12:00:09Z");
+    assert!(anew > 280, "{anew} of a new countdown");
+}
+
+#[test]
+fn a_held_settling_line_stands_whole_and_still() {
+    let mut window = Window::screen("settles", SETTLES);
+    window.update(|world| {
+        world
+            .scripts
+            .apply(vec![Change::put(path(&["t", "held"]), Data::Bool(true))])
+    });
+    window.frames(3);
+    assert!(said(&window).contains("Settling paused"));
+    assert!(line_left(&mut window, "elm") > 290);
+    assert!(!window.rt.frame(0.1));
 }

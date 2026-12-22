@@ -284,7 +284,7 @@ pub(crate) fn row_face(r: &Row, key: String, place: Place, t: &Tokens) -> El {
                 .children(
                     agent
                         .priority
-                        .then(|| crate::sidebar::priority_flag(&key, t)),
+                        .then(|| attn_ui::blocks::priority_flag(&key, t)),
                 )
                 .child(row_name(&agent.name, t));
             row = row.title_el(title).lead(status_dot(&key, *status, t));

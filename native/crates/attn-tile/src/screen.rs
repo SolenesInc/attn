@@ -9,6 +9,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::{Rc, Weak};
 
+use attn_ui::blocks::Countdown;
 use rune::{El, GrowthSpec, KeyEvent, ScrollSpec, Tx, col};
 use rune_kit::ScrollBar;
 use rune_luau::mlua::{self, IntoLua, Lua, Table, Value};
@@ -168,6 +169,7 @@ pub struct Shared {
     local: RefCell<Local>,
     now: RefCell<String>,
     now_s: Cell<i64>,
+    now_ms: Cell<i64>,
     row_ms: Cell<f64>,
     logos: RefCell<Logos>,
     logos_at: Cell<Option<u64>>,
@@ -182,6 +184,8 @@ pub struct Shared {
 pub struct Logos {
     pub of: HashMap<String, rune::IconSource>,
     pub other: Option<rune::IconSource>,
+    /// The harness that runs no agent, whose mark draws no ring of a state.
+    pub terminal: String,
 }
 
 impl Shared {
@@ -257,6 +261,10 @@ impl Shared {
         }
     }
 
+    pub(crate) fn set_now_ms(&self, now_ms: i64) {
+        self.now_ms.set(now_ms);
+    }
+
     pub(crate) fn now(&self) -> String {
         self.now.borrow().clone()
     }
@@ -304,15 +312,26 @@ struct List {
     row_reads: HashMap<String, Vec<Path>>,
     pictured: HashMap<String, Drawn>,
     versions: HashMap<String, u64>,
+    /// The key each item's row gave itself, and the key its list drew it under.
+    drawn_as: HashMap<String, (String, String)>,
     clocked: HashSet<String>,
     shown: bool,
     cursor: Option<String>,
     keys: Option<Rc<[String]>>,
     sectioned: HashMap<Shows, Rc<[String]>>,
     rows_by_sections: HashMap<Shows, Rc<[Row]>>,
-    drawn: Vec<(String, Shows, Option<Press>)>,
+    drawn: Vec<DrawnList>,
     held: Option<Held>,
     moved: u64,
+}
+
+/// A `ui.list` the last render drew from a keyed list, and whether it scrolls on its own.
+#[derive(Clone)]
+struct DrawnList {
+    key: String,
+    shows: Shows,
+    open: Option<Press>,
+    scrolls: bool,
 }
 
 /// The drawn list of a keyed list that holds the keyboard, and whether it lost it by emptying.
@@ -333,6 +352,7 @@ impl List {
             row_reads: HashMap::new(),
             pictured: HashMap::new(),
             versions: HashMap::new(),
+            drawn_as: HashMap::new(),
             clocked: HashSet::new(),
             shown: false,
             cursor: None,
@@ -448,19 +468,21 @@ impl List {
     /// list, in the order it drew them.
     fn walked(&mut self) -> Vec<String> {
         let drawn: Vec<Shows> = (self.drawn.iter())
-            .map(|(_, shows, _)| shows.clone())
+            .map(|drawn| drawn.shows.clone())
             .collect();
         (drawn.iter())
             .flat_map(|shows| self.keys_in(shows).to_vec())
             .collect()
     }
 
-    /// The `onOpen` of the `ui.list` that draws `key`.
-    fn open_of(&mut self, key: &str) -> Option<Press> {
+    /// The `ui.list` that draws the item `key`.
+    fn drawing(&mut self, key: &str) -> Option<DrawnList> {
         let drawn = self.drawn.clone();
-        (drawn.into_iter())
-            .find(|(_, shows, _)| self.keys_in(shows).iter().any(|k| k == key))
-            .and_then(|(_, _, open)| open)
+        (drawn.into_iter()).find(|drawn| self.draws(&drawn.shows, key))
+    }
+
+    fn draws(&mut self, shows: &Shows, key: &str) -> bool {
+        self.keys_in(shows).iter().any(|k| k == key)
     }
 
     fn focus_changed(&mut self, key: &str, focused: bool, current: Option<&str>) -> Option<String> {
@@ -483,7 +505,7 @@ impl List {
         let drawn: Vec<(String, Shows)> = self
             .drawn
             .iter()
-            .map(|(k, shows, _)| (k.clone(), shows.clone()))
+            .map(|drawn| (drawn.key.clone(), drawn.shows.clone()))
             .collect();
         let shows = &drawn.iter().find(|(k, _)| k == &held_key)?.1;
         if !self.rows_in(shows).is_empty() {
@@ -571,12 +593,6 @@ fn row_key(list: &str, row: &str) -> String {
     format!("{list}/{row}")
 }
 
-struct Walk {
-    id: usize,
-    list: String,
-    scrolls: bool,
-}
-
 /// One screen's lists and the reads of the function running now.
 pub(crate) struct Screen {
     shared: Rc<Shared>,
@@ -603,6 +619,14 @@ pub(crate) struct Screen {
     drew: RefCell<Drawn>,
     drew_before: RefCell<Drawn>,
     drawing: RefCell<Drawn>,
+    countdowns: RefCell<HashMap<String, Settling>>,
+}
+
+/// A countdown a settling line draws, and the list item its row is of.
+struct Settling {
+    countdown: Countdown,
+    fires_at_ms: i64,
+    item: Option<(usize, String)>,
 }
 
 /// A turn of placing: when it started, what it may spend, what it placed, and the item whose order
@@ -659,6 +683,7 @@ impl Screen {
             drew: RefCell::default(),
             drew_before: RefCell::default(),
             drawing: RefCell::default(),
+            countdowns: RefCell::default(),
         })
     }
 
@@ -819,6 +844,61 @@ impl Screen {
         self.shared.logo(harness)
     }
 
+    pub(crate) fn is_terminal(&self, harness: &str) -> bool {
+        self.shared.logos.borrow().terminal == harness
+    }
+
+    /// Keeps the countdown of the part `key` to `fires_at`, from when it was first drawn, and lets
+    /// go of the ones that ended or whose row left its list.
+    pub(crate) fn keep_countdown(&self, key: &str, fires_at: &str) {
+        let now_ms = self.shared.now_ms.get();
+        let item = (self.building.borrow().as_ref()).map(|(id, item, _)| (*id, item.clone()));
+        let lists = self.lists.borrow();
+        let mut kept = self.countdowns.borrow_mut();
+        kept.retain(|_, c| {
+            c.fires_at_ms > now_ms
+                && c.item.as_ref().is_none_or(|(id, item)| {
+                    lists
+                        .get(*id)
+                        .is_some_and(|l| l.row_reads.contains_key(item))
+                })
+        });
+        if (kept.get(key)).is_some_and(|c| c.countdown.fires_at == fires_at) {
+            return;
+        }
+        let fires_at_ms = epoch_ms(fires_at);
+        let left_ms = u64::try_from(fires_at_ms - now_ms).unwrap_or(0);
+        let countdown = Countdown::seen(
+            fires_at.to_owned(),
+            std::time::Duration::from_millis(left_ms),
+        );
+        kept.insert(
+            key.to_owned(),
+            Settling {
+                countdown,
+                fires_at_ms,
+                item,
+            },
+        );
+    }
+
+    pub(crate) fn with_countdown<R>(
+        &self,
+        key: &str,
+        with: impl FnOnce(Option<&Countdown>) -> R,
+    ) -> R {
+        with(self.countdowns.borrow().get(key).map(|c| &c.countdown))
+    }
+
+    /// The key of the element drawn for the part `key`, which a `ui.list` keys by its own name
+    /// when the part is a whole row of it.
+    pub(crate) fn drawn_key(&self, key: String) -> String {
+        (self.lists.borrow().iter())
+            .flat_map(|list| list.drawn_as.values())
+            .find(|(part, _)| *part == key)
+            .map_or(key, |(_, drawn)| drawn.clone())
+    }
+
     fn moved(&self) {
         self.revision.set(self.revision.get().wrapping_add(1));
     }
@@ -921,26 +1001,26 @@ impl Screen {
     }
 
     /// Puts the cursor of the `ui.list` keyed `key` on its first row when it is on none of its
-    /// rows, as the screen hands that list the keyboard.
-    pub(crate) fn cursor_into(&self, key: &str) {
+    /// rows, as the screen hands that list the keyboard. Whether that list has a row for it.
+    pub(crate) fn cursor_into(&self, key: &str) -> bool {
         let mut lists = self.lists.borrow_mut();
         for list in lists.iter_mut() {
             let Some(shows) = (list.drawn.iter())
-                .find(|(drawn, _, _)| drawn == key)
-                .map(|(_, shows, _)| shows.clone())
+                .find(|drawn| drawn.key == key)
+                .map(|drawn| drawn.shows.clone())
             else {
                 continue;
             };
             let keys = list.keys_in(&shows);
             let Some(first) = keys.first() else {
-                return;
+                return false;
             };
             if list
                 .cursor
                 .as_ref()
                 .is_some_and(|cursor| keys.contains(cursor))
             {
-                return;
+                return true;
             }
             for row in list.cursor.iter().chain([first]) {
                 *list.versions.entry(row.clone()).or_default() += 1;
@@ -948,8 +1028,9 @@ impl Screen {
             list.cursor = Some(first.clone());
             drop(lists);
             self.moved();
-            return;
+            return true;
         }
+        false
     }
 
     pub(crate) fn list_focus_changed(&self, id: usize, key: &str, focused: bool, tx: &mut Tx) {
@@ -1132,6 +1213,7 @@ impl Screen {
                 self.shared.drew_others();
             }
             list.versions.remove(key);
+            list.drawn_as.remove(key);
             list.clocked.remove(key);
             if list.cursor.as_deref() == Some(key) {
                 list.cursor = None;
@@ -1215,7 +1297,6 @@ impl Screen {
         (self.lists.borrow().get(id)).map_or(0, |list| list.ordered.count(section))
     }
 
-    /// The row of `key` in list `id`, as its row function builds it, recording what it read.
     /// Whether a press on the row being built opens its item, or none while no row is.
     pub(crate) fn row_opens(&self) -> Option<bool> {
         let building = self.building.borrow();
@@ -1226,10 +1307,11 @@ impl Screen {
                 .get(*id)?
                 .drawn
                 .iter()
-                .any(|(.., open)| open.is_some()),
+                .any(|drawn| drawn.open.is_some()),
         )
     }
 
+    /// The row of `key` in list `id`, as its row function builds it, recording what it read.
     pub(crate) fn build_row<S: 'static>(&self, id: usize, key: &str, selected: bool) -> El {
         let Some(script) = self.script.borrow().upgrade() else {
             return rune::el();
@@ -1319,7 +1401,12 @@ impl Screen {
             .unwrap_or_default();
         let Some((moved, rows)) = (self.lists.borrow_mut().get_mut(id)).map(|list| {
             list.shown = true;
-            list.drawn.push((key.clone(), shows.clone(), open.clone()));
+            list.drawn.push(DrawnList {
+                key: key.clone(),
+                shows: shows.clone(),
+                open: open.clone(),
+                scrolls: scroll,
+            });
             let mut h = DefaultHasher::new();
             (list.moved, &shows).hash(&mut h);
             (h.finish(), list.rows_in(&shows))
@@ -1351,6 +1438,12 @@ impl Screen {
                     Some(open) => open.attach(row, vec![("key", Data::from(key))]),
                     None => row,
                 };
+                if let Some(own) = row.key_ref()
+                    && let Some(list) = screen.lists.borrow_mut().get_mut(id)
+                {
+                    let drawn = (own.to_owned(), row_key(&list_key, key));
+                    list.drawn_as.insert(key.to_owned(), drawn);
+                }
                 row.key(memo)
             })
         };
@@ -1393,19 +1486,24 @@ impl Screen {
         let screen = self.clone();
         let focus_screen = self.clone();
         let focus_key = key.clone();
-        let walk = Walk {
-            id,
-            list: key.clone(),
-            scrolls: scroll,
-        };
+        let own_key = key.clone();
+        let at = (self.lists.borrow_mut().get_mut(id))
+            .and_then(|list| {
+                let at = list.cursor.clone()?;
+                list.draws(&shows, &at).then(|| row_key(&key, &at))
+            })
+            .unwrap_or_default();
         let list = col()
             .key(key)
             .w_full()
             .focusable(true)
+            .active_descendant(at)
             .on_focus_change(move |_: &mut S, focused: bool, tx: &mut Tx| {
                 focus_screen.list_focus_changed(id, &focus_key, focused, tx);
             })
-            .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| screen.key(s, &walk, ev, tx))
+            .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+                screen.key(s, id, &own_key, ev, tx)
+            })
             .children((count > 0).then_some(stack));
         let t = self.doors.borrow().tokens(self.doors.borrow().dark);
         match scroll {
@@ -1418,8 +1516,14 @@ impl Screen {
         }
     }
 
-    fn key<S: 'static>(&self, s: &mut S, walk: &Walk, ev: &KeyEvent, tx: &mut Tx) -> bool {
-        let id = walk.id;
+    fn key<S: 'static>(
+        &self,
+        s: &mut S,
+        id: usize,
+        own_key: &str,
+        ev: &KeyEvent,
+        tx: &mut Tx,
+    ) -> bool {
         if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
             return false;
         }
@@ -1444,15 +1548,21 @@ impl Screen {
                     (Some(at), false) => at - 1,
                 };
                 let to = keys[next].clone();
-                let row = row_key(&walk.list, &to);
+                let Some(drawing) = list.drawing(&to) else {
+                    return false;
+                };
+                let row = row_key(&drawing.key, &to);
                 for key in list.cursor.iter().chain([&to]) {
                     *list.versions.entry(key.clone()).or_default() += 1;
                 }
                 list.cursor = Some(to.clone());
                 drop(lists);
                 self.moved();
-                match walk.scrolls {
-                    true => tx.scroll_into_view_in(walk.list.clone(), row),
+                if drawing.key != own_key {
+                    tx.focus(drawing.key.clone(), true);
+                }
+                match drawing.scrolls {
+                    true => tx.scroll_into_view_in(drawing.key, row),
                     false => tx.scroll_into_view(row),
                 }
                 true
@@ -1460,7 +1570,7 @@ impl Screen {
             rune::Key::Enter => {
                 let opened = (self.lists.borrow_mut().get_mut(id)).and_then(|list| {
                     let key = list.cursor.clone()?;
-                    Some((list.open_of(&key)?, key))
+                    Some((list.drawing(&key)?.open?, key))
                 });
                 match opened {
                     Some((open, key)) => {
@@ -1679,8 +1789,6 @@ fn list_id(id: i64) -> usize {
     usize::try_from(id - 1).unwrap_or(usize::MAX)
 }
 
-/// Binds `@attn/store` for the screen and keeps the functions attn calls, which
-/// [`exports`] sets on the table the script returns.
 /// Lets `ui.words` take a number for its text, as `ui.text` does. A host node is handed its leading
 /// argument only when it is a string.
 const WORDS_OF_A_NUMBER: &str = r#"
@@ -1691,6 +1799,8 @@ ui.words = function(said, ...)
 end
 "#;
 
+/// Binds `@attn/store` for the screen and keeps the functions attn calls, which
+/// [`exports`] sets on the table the script returns.
 pub(crate) fn bind(
     host: &Host<'_>,
     screen: &Rc<Screen>,
@@ -1914,6 +2024,21 @@ fn utc(at: &str) -> Cow<'_, str> {
     } else {
         Cow::Owned(instant(epoch(at) * 1000))
     }
+}
+
+/// Milliseconds since 1970 of an RFC 3339 time in UTC.
+fn epoch_ms(at: &str) -> i64 {
+    let fraction = (at.get(19..).and_then(|rest| rest.strip_prefix('.'))).unwrap_or("");
+    let ms = (fraction.bytes().chain(std::iter::repeat(b'0')))
+        .take(3)
+        .fold((0, true), |(ms, digits), b| {
+            match digits && b.is_ascii_digit() {
+                true => (ms * 10 + i64::from(b - b'0'), true),
+                false => (ms * 10, false),
+            }
+        })
+        .0;
+    epoch(at) * 1000 + ms
 }
 
 /// The RFC 3339 time in UTC, to the second, of `ms` since 1970.

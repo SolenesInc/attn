@@ -1000,6 +1000,32 @@ fn seed_words(world: &World) -> Vec<String> {
 }
 
 #[test]
+fn a_press_on_the_mark_of_an_agents_asks_opens_its_oldest_open_ask_though_the_agent_is_snoozed() {
+    let snoozed = Session {
+        turn_snoozed_until: Some("2999-01-04T09:00:00Z".into()),
+        ..api_working()
+    };
+    let newer = ask(
+        "a-newer",
+        "api",
+        "Banner words",
+        5,
+        vec![prose("Say what.")],
+    );
+    let mut world = start(
+        vec![release_day(), newer, cache_store()],
+        vec![snoozed, web_waiting()],
+    );
+    world.open_desktop();
+    world.gesture(|app| app.click(Target::key("sidebar.session.api.ask")));
+    assert_eq!(shown(&world).as_deref(), Some("Cache store"));
+    assert!(
+        world.daemon.sent_of("desktop_show_session").is_empty(),
+        "the mark's press is not the row's"
+    );
+}
+
+#[test]
 fn an_ask_about_a_seed_marks_and_opens_the_agent_whose_stake_it_is_and_names_the_seed() {
     let successor = Session {
         seed_id: Some("s-cache1".into()),

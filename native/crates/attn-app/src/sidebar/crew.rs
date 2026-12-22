@@ -332,7 +332,14 @@ fn active_pill_view(state: &State, pill: &ActivePill, logos: bool, t: &Tokens) -
         PillLook::Elevated
     };
     let ground = look.ground(t);
-    let (title_kind, title_ink) = super::title_style(&pill.agent, true, t);
+    let (title_kind, title_ink) = attn_ui::blocks::agent_title(
+        pill.agent.state,
+        pill.agent.asks,
+        pill.agent.selected,
+        false,
+        true,
+        t,
+    );
     let title_kind = if title_kind == Type::Name {
         Type::Control
     } else {
@@ -360,15 +367,7 @@ fn active_pill_view(state: &State, pill: &ActivePill, logos: bool, t: &Tokens) -
         .focusable(true)
         .a11y_value(pill.agent.state.wire())
         .help(pill.agent.hover())
-        .child(super::lead(
-            state,
-            key,
-            &pill.agent,
-            logos,
-            own.as_ref(),
-            ground,
-            t,
-        ))
+        .child(super::lead(state, key, &pill.agent, logos, own.as_ref()).build(ground, t))
         .child(
             words(pill.agent.name.clone(), title_kind, title_ink)
                 .key(format!("{key}.name"))
@@ -377,7 +376,7 @@ fn active_pill_view(state: &State, pill: &ActivePill, logos: bool, t: &Tokens) -
                 .shrink()
                 .min_w(0.0),
         )
-        .children(crate::asks::marker(key, pill.agent.asks, t))
+        .children(crate::asks::opener(key, &pill.agent, t))
         .children(pill.closing.then(|| {
             words("closing…", Type::Mono, t.text_tertiary)
                 .key(format!("{key}.closing"))

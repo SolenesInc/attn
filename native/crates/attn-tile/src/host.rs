@@ -1178,6 +1178,11 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         self.shared.set_now(now);
     }
 
+    /// The time a settling line counts down from, in milliseconds since 1970.
+    pub fn set_now_ms(&self, now_ms: i64) {
+        self.shared.set_now_ms(now_ms);
+    }
+
     /// The harness logos `ui.logo` draws, which `logos` makes when `revision` differs from the
     /// last one given.
     pub fn set_logos(&self, revision: u64, logos: impl FnOnce() -> crate::screen::Logos) {
@@ -1755,7 +1760,7 @@ pub fn part_key(drawing: &str, key: &str) -> String {
 }
 
 /// The key the drawing of the screen drawn under `name` takes, in place of its root's own.
-fn rendered(name: &str) -> String {
+pub(crate) fn rendered(name: &str) -> String {
     format!("tile.{name}.render")
 }
 
@@ -1770,15 +1775,13 @@ pub(crate) fn flush_doors_focus(doors: &SharedDoors, screen: Option<&Screen>, tx
         )
     };
     let focused = if let Some((key, ring)) = asked {
-        if let Some(screen) = screen {
-            screen.cursor_into(&key);
-        }
+        let on_a_row = screen.is_some_and(|screen| screen.cursor_into(&key));
         let target = if root.as_deref() == Some(key.as_str()) {
             rendered(&name)
         } else {
             key
         };
-        tx.focus_when_shown(target, ring);
+        tx.focus_when_shown(target, ring || on_a_row);
         true
     } else {
         false

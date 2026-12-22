@@ -48,7 +48,7 @@ fn every_character_the_app_draws_is_in_a_font_it_bundles() {
         .iter()
         .map(|label| label.emoji)
         .chain(attn_app::PullRequestRole::ALL.map(|role| role.emoji()))
-        .chain(attn_app::sidebar::SESSION_EMOJIS)
+        .chain(attn_ui::blocks::SESSION_EMOJIS)
         .collect();
     let covered = |c: char| {
         fonts.iter().any(|font| font.charmap().map(c).is_some()) || label_emoji.contains(c)

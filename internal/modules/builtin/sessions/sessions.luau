@@ -681,17 +681,13 @@ local function peek_key(event)
 	pick(rows[to].link.id)
 end
 
-local function row_of(id: string, read): string
-	local s = read.value("sessions", id)
-	local group = s and groups.of(s, read, rules.band(s, read))
-	local list = if group == groups.TURN then "queue.turns"
-		elseif group == groups.RUNS or group == groups.FINISHED then "queue.runs.list"
-		else "queue.groups"
-	return list .. "/" .. id
-end
-
 local function peek_popover(peek)
 	local read = from_attn.read
+	local s = read.value("sessions", peek.id)
+	if s == nil or row.key_of(s, read) ~= peek.row then
+		task.defer(show_peek, nil)
+		return nil
+	end
 	local surface = peek.row .. ".chain.popover"
 	local rows, earlier = chain_tree(peek.id, read)
 	if #rows == 0 then
@@ -753,7 +749,7 @@ local function peek_popover(peek)
 		face = ui.keys({ key = surface .. ".keys", keys = bound, onKey = peek_key }, { face })
 	end
 	return ui.popover({
-		key = surface, anchor = row_of(peek.id, read), open = true, side = "right", align = "start", gap = 4, w = PEEK_W, label = "Delegation chain",
+		key = surface, anchor = peek.row, open = true, side = "right", align = "start", gap = 4, w = PEEK_W, label = "Delegation chain",
 		onHover = function(event)
 			if event.entered then
 				peek_stays()
@@ -765,6 +761,16 @@ local function peek_popover(peek)
 			show_peek(nil)
 		end else nil,
 	}, { face })
+end
+
+local function open_oldest_ask(s)
+	local oldest: any = nil
+	for id, ask in from_attn.read.value("asks") or {} do
+		if ask.session == s.id and (oldest == nil or ask.created_at < oldest.at) then
+			oldest = { id = id, at = ask.created_at }
+		end
+	end
+	run("asks.show", { id = oldest and oldest.id })
 end
 
 local does = {
@@ -782,6 +788,10 @@ local does = {
 	end,
 	actions = function(s, anchor: string)
 		open_menu("session", s, anchor)
+	end,
+	ask = function(s)
+		show_peek(nil)
+		open_oldest_ask(s)
 	end,
 	peeked = function(id: string): { opened: true?, picked: true? }?
 		return store.read.value("peek", HERE, "rows", id)
@@ -822,13 +832,10 @@ local agents = from_attn.list("sessions", {
 	row = function(s, read, at)
 		if not on_desktop(read) then
 			local name = rules.name_of(s, read)
-			return ui.row({
-				key = s.id, h = 28, px = 8, gap = 6, align = "center", radius = 6, hover = "hover",
-				fill = if at.selected then "selected" else nil, role = "listitem", label = "Open " .. name,
-				onPress = function()
-					open_agent(s.id)
-				end,
-			}, { row.dot(s, read), ui.text(name, { size = 13, color = "text", truncate = true, shrink = true }) })
+			return ui.listRow({
+				key = s.id, title = name, label = "Open " .. name, atCursor = at.selected,
+				lead = { dot = s.state, offline = rules.offline(s, read) },
+			})
 		end
 		return row.agent(s, read, at, does)
 	end,
@@ -836,7 +843,8 @@ local agents = from_attn.list("sessions", {
 		if not on_desktop(from_attn.read) then
 			return ui.box({})
 		end
-		return ui.row({ pt = if groups.holds_agents(base_section(section)) then 16 else 0 }, { head(section) })
+		local gap = groups.holds_agents(base_section(section)) and ui.gap("section")
+		return ui.col({}, { gap or ui.box({}), head(section) })
 	end,
 })
 
@@ -928,23 +936,6 @@ local desktops = from_attn.list("desktops", {
 	row = none,
 })
 
-local function mark(keys: string?, key: string?)
-	return keys and ui.text(keys, { key = key, size = 12, mono = true, color = "muted" })
-end
-
-local caret = groups.caret
-
-local function action(key: string, words: string, label: string, keys: string?, press)
-	local face = { ui.text(words, { size = 12, color = "text-3" }) }
-	add(face, mark(keys))
-	return ui.row({ key = key, h = 20, px = 4, gap = 4, align = "center", radius = 5, hover = "hover", role = "button", label = label, help = keys, onPress = press }, face)
-end
-
-local function heading(key: string, words: string, trailing: { any }, named: boolean?)
-	table.insert(trailing, 1, ui.text(if named then words else string.upper(words), { size = 12, weight = if named then nil else "semibold", mono = not named, tracking = if named then 0 else 1, color = if named then "muted" else "text-3", grow = 1, shrink = true, truncate = true }))
-	return ui.row({ key = key, h = 24, px = 4, gap = 6, align = "center", role = "heading", label = words }, trailing)
-end
-
 local function waiting_head()
 	local _, _, _, roles, prefix = role_state()
 	local first = nil
@@ -961,31 +952,29 @@ local function waiting_head()
 	local keys = if first then nil else keys_of("session.jumpToWaiting")
 	local words, label = {}, {}
 	if waiting > 0 then
-		table.insert(words, ui.text(tostring(waiting), { size = 15, weight = "semibold", color = "warning" }))
-		table.insert(words, ui.text("waiting", { size = 13, weight = "semibold", color = "text" }))
+		table.insert(words, { text = waiting, type = "heading", color = "warning" })
+		table.insert(words, { text = "waiting", type = "name" })
 		table.insert(label, waiting .. " waiting")
 	end
 	if unreachable > 0 then
-		table.insert(words, ui.text((if waiting > 0 then "· " else "") .. unreachable .. " unreachable", { size = 13, weight = "semibold", color = "text-3" }))
+		add(words, waiting > 0 and { text = "·", type = "name", color = "text-3" })
+		table.insert(words, { text = unreachable .. " unreachable", type = "name", color = "text-3" })
 		table.insert(label, unreachable .. " unreachable")
 	end
 	if #words == 0 then
-		table.insert(words, ui.text("Nothing owed", { size = 13, color = "text-3" }))
+		table.insert(words, { text = "Nothing owed", type = "body", color = "text-3" })
 	end
-	local face = { ui.row({ gap = 4, align = "center", grow = 1, shrink = true, minW = 0 }, words) }
-	add(face, mark(keys, "queue.waiting-head.keys"))
-	return ui.row({
-		key = "queue.waiting-head", h = 24, grow = 1, px = 4, gap = 6, align = "center", radius = 4, role = "button",
-		hover = if waiting > 0 then "hover" else nil, disabled = waiting == 0, opacity = if waiting > 0 then 1 else 0.5,
-		label = if #label > 0 then table.concat(label, " · ") else "Nothing owed",
-		help = says(if first then "Open the oldest turn listed" else "Open the oldest turn", keys),
+	return ui.head({
+		key = "queue.waiting-head", name = words, label = if #label > 0 then table.concat(label, " · ") else "Nothing owed",
+		on = if #label > 0 then "well" else nil, keys = keys, disabled = waiting == 0,
+		description = says(if first then "Open the oldest turn listed" else "Open the oldest turn", keys),
 		onPress = function()
 			if first then
 				return open_agent(first.id)
 			end
 			run("session.jumpToWaiting")
 		end,
-	}, face)
+	})
 end
 
 local function automations_head()
@@ -993,26 +982,21 @@ local function automations_head()
 	for _, s in agents:items(groups.RUNS) do
 		needing += if rules.run_needs_you(s, from_attn.read) then 1 else 0
 	end
-	local trailing = {}
-	if needing > 0 then
-		table.insert(trailing, ui.row({
-			key = "queue.runs.needing", h = 20, px = 8, gap = 4, align = "center", radius = 10, fill = "warning", hover = "hover",
-			role = "button", label = needing .. " waiting — open next",
-			help = says("Open the oldest automation turn waiting for you", keys_of("session.nextRun")),
-			onPress = function()
-				run("session.nextRun")
-			end,
-		}, {
-			ui.box({ w = 6, h = 6, radius = 3, fill = "on-primary" }),
-			ui.text(needing .. " waiting", { size = 12, color = "on-primary", noWrap = true }),
-		}))
-	end
-	table.insert(trailing, action("queue.runs.all", "all", "Open Automations", nil, function()
-		run("automations.toggle")
-	end))
-	return ui.row({ key = "queue.runs", grow = 1, help = "Runs of automations that stay out of the queue, and the agents they delegate to" }, {
-		heading("queue.runs.head", "Automations", trailing),
+	local waiting = needing > 0 and ui.pill({
+		key = "queue.runs.needing", tone = "warning", dot = true, text = needing .. " waiting", label = needing .. " waiting — open next",
+		help = says("Open the oldest automation turn waiting for you", keys_of("session.nextRun")),
+		onPress = function()
+			run("session.nextRun")
+		end,
 	})
+	return ui.head({
+		key = "queue.runs", name = "Automations", section = true, heading = true,
+		help = "Runs of automations that stay out of the queue, and the agents they delegate to",
+		action = { key = "all", words = "all", label = "Open Automations" },
+		onAction = function()
+			run("automations.toggle")
+		end,
+	}, { waiting or nil })
 end
 
 function head(section: string)
@@ -1023,13 +1007,12 @@ function head(section: string)
 		return automations_head()
 	elseif base == groups.FINISHED then
 		local words = plural(agents:count(section), "finished run", "finished runs")
-		return ui.row({
-			key = "sidebar.automations.finished", h = 32, grow = 1, px = 8, gap = 8, align = "center", radius = 6,
-			hover = "hover", role = "button", label = words,
+		return ui.foldRow({
+			key = "sidebar.automations.finished", label = words, open = is_open("finished"),
 			onPress = function()
 				toggle("finished")
 			end,
-		}, { caret(is_open("finished")), ui.text(words, { size = 12, color = "text-3", truncate = true, shrink = true }) })
+		})
 	end
 	local folded = view("view", "folded") or {}
 	return groups.head(base, agents:count(section), not folded[groups.key(base)], function()
@@ -1049,40 +1032,26 @@ local function critical(): any
 		return nil
 	end
 	local title = from_attn.read.value("notifications", "critical_title") or "Critical notification"
-	local parts = {
-		row.wash("error", 0.07, 6),
-		ui.box({ w = 8, h = 8, radius = 4, fill = "error" }),
-		ui.text(title, { size = 13, color = "text", grow = 1, shrink = true, truncate = true }),
-	}
-	if count > 1 then
-		table.insert(parts, ui.text(tostring(count), { size = 12, mono = true, color = "error" }))
-	end
-	return ui.row({
-		key = "sidebar.critical", h = 32, px = 12, gap = 8, align = "center", hover = "hover", radius = 6, role = "button",
-		label = (if count == 1 then "1 unread critical notification: " else count .. " unread critical notifications, newest: ") .. title .. ". Open notifications.",
+	local many = count > 1 and count or nil
+	return ui.listRow({
+		key = "sidebar.critical", title = title, lead = { dot = "error" }, tint = "error", value = many,
+		label = (if many then many .. " unread critical notifications, newest: " else "1 unread critical notification: ") .. title .. ". Open notifications.",
 		onPress = function()
 			run("notifications.toggle")
 		end,
-	}, parts)
+	}, { many and ui.words(many, { type = "mono", color = "error" }) or nil })
 end
 
 local function home_row()
-	local here = false
-	for _, d in from_attn.read.value("desktops") or {} do
-		here = here or (d.current and d.home)
-	end
-	local keys = keys_of("session.goToDashboard")
-	local ink = if here then "text" else "text-2"
-	local face = { ui.icon("home", { color = ink }), ui.text("Home", { size = 13, color = ink, grow = 1 }) }
-	add(face, mark(keys, "sidebar.home.keys"))
-	return ui.row({ px = 6, py = 2 }, {
-		ui.row({
-			key = "sidebar.home", h = 32, px = 8, gap = 8, grow = 1, align = "center", radius = 6, hover = "hover",
-			fill = if here then "selected" else nil, role = "button", label = "Home", help = keys,
+	local here, keys = from_attn.read.value("app", "home_open") == true, keys_of("session.goToDashboard")
+	return ui.column({ key = "sidebar.home.column" }, {
+		ui.listRow({
+			key = "sidebar.home", title = "Home", lead = { icon = "home" }, quiet = true, keys = keys, description = keys,
+			current = here, value = if here then "current" else nil,
 			onPress = function()
 				run("session.goToDashboard")
 			end,
-		}, face),
+		}),
 	})
 end
 
@@ -1160,9 +1129,14 @@ local function pill(key: string, name: string, s, member: string?, chief: boolea
 	end
 	if s then
 		local strong = rules.active(s, read) or rules.needs_you(s, read)
-		table.insert(parts, row.lead(s, read, key))
+		table.insert(parts, ui.logo({ key = key, harness = s.agent, state = s.state, id = s.id, offline = rules.offline(s, read), label = row.says(s, read), on = if rules.active(s, read) then "selected" else "elevated" }))
 		table.insert(parts, ui.text(name, { key = key .. ".name", size = 12, weight = if strong then "semibold" else nil, color = if strong or s.state == "working" then "text" else "text-2", truncate = true, shrink = true }))
-		add(parts, row.asks(s, read, key))
+		add(parts, rules.asks(s, read) > 0 and ui.askMark({
+			key = key .. ".ask", count = rules.asks(s, read),
+			onPress = function()
+				open_oldest_ask(s)
+			end,
+		}))
 		add(parts, phase == "closing" and ui.text("closing…", { key = key .. ".closing", size = 12, color = "text-3" }))
 		table.insert(parts, more_button(key, name, function()
 			open_menu("session", s, key .. ".actions")
@@ -1222,10 +1196,12 @@ local function crew_section(): any
 		return nil
 	end
 	return ui.col({ key = "sidebar.crew.section" }, {
-		heading("sidebar.rule.crew", "Crew", {
-			action("sidebar.rule.crew.manage", "manage", "Manage crew", nil, function()
+		ui.head({
+			key = "sidebar.rule.crew", name = "Crew", section = true, heading = true,
+			action = { key = "manage", words = "manage", label = "Manage crew" },
+			onAction = function()
 				run("crew.manage")
-			end),
+			end,
 		}),
 		ui.row({ key = "sidebar.crew", role = "list", label = "Crew", wrap = true, gap = 4, py = 4 }, pills),
 	})
@@ -1264,19 +1240,14 @@ local function role_chips(by_role, present, total: number, roles: any?): any
 end
 
 local function agents_toggle(working: number, snoozed: number, more_open: boolean)
-	local more = working + snoozed
-	local words = if more == 0 then "No more agents" else plural(more, "more agent", "more agents")
-	local face = { caret(more_open), ui.text(if more == 0 then "NO MORE AGENTS" else more .. " MORE", { size = 12, weight = "semibold", mono = true, tracking = 1, color = "text-3", shrink = true, truncate = true }) }
-	local summary = {}
+	local more, summary = working + snoozed, {}
 	add(summary, working > 0 and working .. " working")
 	add(summary, snoozed > 0 and snoozed .. " snoozed")
-	if not more_open and #summary > 0 then
-		table.insert(face, ui.text(table.concat(summary, " · "), { key = "queue.agents-counts", size = 12, color = "text-3", shrink = true, truncate = true }))
-	end
-	table.insert(face, ui.box({ grow = 1 }))
-	return ui.row({
-		key = "queue.agents-toggle", h = 24, px = 4, gap = 6, align = "center", radius = 4, hover = "hover",
-		role = "button", label = words, help = "Show every agent in this profile",
+	local counts = not more_open and #summary > 0
+		and ui.words(table.concat(summary, " · "), { key = "queue.agents-counts", type = "small", color = "text-3", shrink = true, truncate = true, minW = 0 })
+	return ui.head({
+		key = "queue.agents-toggle", section = true, open = more_open, description = "Show every agent in this profile",
+		name = if more == 0 then "No more agents" else more .. " more", label = if more == 0 then "No more agents" else plural(more, "more agent", "more agents"),
 		onPress = function()
 			toggle("agents")
 			if more_open then
@@ -1286,7 +1257,7 @@ local function agents_toggle(working: number, snoozed: number, more_open: boolea
 				attn.focus("queue.filter.field")
 			end
 		end,
-	}, face)
+	}, { counts or nil })
 end
 
 local function step_back()
@@ -1301,7 +1272,7 @@ end
 local function filter_field(turn_section: string)
 	return ui.row({ key = "queue.filter", h = 32, mt = 4, align = "center" }, {
 		ui.field({
-			key = "queue.filter.field", label = "Filter agents", placeholder = "filter agents", keys = { "Down", "Escape" },
+			key = "queue.filter.field", look = "search", label = "Filter agents", placeholder = "filter agents", keys = { "Down", "Escape" },
 			onChange = function(event)
 				keep("filter", "text", event.text)
 			end,
@@ -1390,11 +1361,18 @@ local function desktop_strip()
 	if #chips > 0 then
 		table.insert(strip, ui.row({ key = "queue.desktops", role = "group", label = "Desktops", gap = 4, wrap = true }, chips))
 	end
-	table.insert(strip, heading("queue.desktop-current", here, {
-		action("queue.desktop-overview", "overview", "Desktop overview", keys_of("desktop.overview"), function()
-			run("desktop.overview")
-		end),
-	}, true))
+	local keys = keys_of("desktop.overview")
+	local overview = { ui.text("overview", { size = 12, color = "text-3" }) }
+	add(overview, keys and ui.text(keys, { size = 12, mono = true, color = "muted" }))
+	table.insert(strip, ui.row({ key = "queue.desktop-current", h = 24, px = 4, gap = 6, align = "center", role = "heading", label = here }, {
+		ui.text(here, { size = 12, color = "muted", grow = 1, shrink = true, truncate = true }),
+		ui.row({
+			key = "queue.desktop-overview", h = 20, px = 4, gap = 4, align = "center", radius = 5, hover = "hover", role = "button", label = "Desktop overview", help = keys,
+			onPress = function()
+				run("desktop.overview")
+			end,
+		}, overview),
+	}))
 	return ui.col({ key = "queue.strip" }, { ui.box({ h = 1, fill = "border" }), ui.col({ px = 6, py = 2 }, strip) })
 end
 
@@ -1604,8 +1582,6 @@ if kept_filter then
 	end)
 end
 
-local GAP = 16 -- attn's sidebar puts Space::S16 between its sections (sidebar/queue_view.rs section_gap)
-
 return {
 	render = function()
 		local by_role, present, total, active, prefix, working, snoozed = role_state()
@@ -1634,7 +1610,7 @@ return {
 			end
 			local children = { ui.row({ px = 10, pb = 6, align = "center" }, header) }
 			add(children, said and ui.text(said, { key = "said", size = 12, color = "text-2", px = 10, pb = 4 }))
-			table.insert(children, ui.list({ key = "agents", from = agents, sections = sections, onOpen = open_key }))
+			table.insert(children, ui.list({ key = "agents", from = agents, sections = sections, rowHeight = 32, onOpen = open_key }))
 			return ui.col({ key = "sessions", grow = 1, minH = 0, py = 6 }, children)
 		end
 		local more_open, finished_open = is_open("agents"), is_open("finished")
@@ -1642,20 +1618,21 @@ return {
 		local chips = role_chips(by_role, present, total, active)
 		if chips then
 			table.insert(queue, chips)
-			table.insert(queue, ui.box({ h = GAP }))
+			table.insert(queue, ui.gap("section"))
 		end
 		if agents:count(turn_section) > 0 then
 			table.insert(queue, ui.well({ key = "queue.waiting-well" }, { typing("queue.turns", list("queue.turns", { turn_section }), more_open) }))
 		else
 			table.insert(queue, waiting_head())
 		end
-		table.insert(queue, ui.box({ h = GAP }))
+		table.insert(queue, ui.gap("section"))
 		table.insert(queue, agents_toggle(working, snoozed, more_open))
 		if more_open then
 			local held, base_held = held_agent_sections(prefix)
 			table.insert(queue, filter_field(turn_section))
 			if #held == 0 then
-				table.insert(queue, ui.text("Nobody else.", { key = "queue.empty.working", size = 12, color = "muted", px = 8, py = 6 }))
+				table.insert(queue, ui.gap("section"))
+				table.insert(queue, ui.note("Nobody else.", { key = "queue.empty.working" }))
 			end
 			local folded_base = groups.folded(base_held, view("view", "folded"))
 			local folded = if prefix == "" then folded_base else {}
@@ -1667,7 +1644,7 @@ return {
 			table.insert(queue, typing("queue.groups", list("queue.groups", held, folded), more_open))
 		end
 		if agents:count(groups.RUNS) + agents:count(groups.FINISHED) > 0 then
-			table.insert(queue, ui.box({ h = GAP }))
+			table.insert(queue, ui.gap("section"))
 			if agents:count(groups.RUNS) == 0 then
 				table.insert(queue, automations_head())
 			end
@@ -1678,13 +1655,13 @@ return {
 		local crew = crew_section()
 		if crew then
 			table.insert(scrolled, crew)
-			table.insert(scrolled, ui.box({ h = GAP }))
+			table.insert(scrolled, ui.gap("section"))
 		end
 		table.insert(scrolled, ui.col({ key = "sidebar.queue", role = "list", label = "Queue" }, queue))
 		local column = {}
 		add(column, critical())
 		table.insert(column, home_row())
-		table.insert(column, ui.col({ key = "sidebar.scroll", grow = 1, minH = 0, scrollY = true, px = 6, py = 2 }, scrolled))
+		table.insert(column, ui.column({ key = "sidebar.scroll", scroll = true }, scrolled))
 		table.insert(column, desktop_strip())
 		add(column, menu and MENUS[menu.kind]())
 		add(column, renaming and rename_popover())
