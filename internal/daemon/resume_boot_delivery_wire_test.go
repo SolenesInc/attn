@@ -125,7 +125,6 @@ func TestAnAnswerWaitingForAStoppedAgentIsTypedAsSoonAsItsHarnessHasStarted(t *t
 }
 
 func TestRestartingASettledAgentOpensNoTurnAndKeepsItsState(t *testing.T) {
-	inProcess(t, needsBubble)
 	for _, restart := range agentRestarts {
 		if restart.name == "reloading it after its process exited" {
 			continue

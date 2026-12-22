@@ -156,7 +156,6 @@ func readResponses(t *testing.T, path string) map[string]any {
 }
 
 func TestAViewsAnswersOutliveARestartAndSendingThemTypesOneLineIntoTheAgentThatOpenedIt(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "surfaces_enabled", "true")

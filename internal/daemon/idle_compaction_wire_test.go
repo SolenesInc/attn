@@ -180,7 +180,6 @@ func TestAnAgentWithBackgroundWorkDoesNotGoStuckAfterAnIdleCompaction(t *testing
 }
 
 func TestACompactionThatIsNotIdleStillEndsInATurn(t *testing.T) {
-	inProcess(t, needsBubble)
 	t.Run("a compaction in the middle of a run", func(t *testing.T) {
 		inBubbleWithAgents(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()

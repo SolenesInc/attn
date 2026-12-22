@@ -49,7 +49,6 @@ func checkMemberAutomationMessage(t *testing.T, w *world, cli *client.Client, se
 }
 
 func TestAnAutomationRunReachesAMemberInSessionThroughItsMailbox(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, day := crewDayInBubble(t, w, nil)
 		cli := w.Client()

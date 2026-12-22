@@ -799,7 +799,6 @@ func waitPullRequests(m protocol.GardenSeedsChangedMessage, seed string, want fu
 }
 
 func TestWaitingSeedsListWithTheirPullRequestWatchesAndTheGardenFollowsTheWatch(t *testing.T) {
-	inProcess(t, needsBubble)
 	gh := serveWatchedPullRequest(t, watchedPullRequestGitHub{state: "OPEN", mergeStateStatus: "BLOCKED"})
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()

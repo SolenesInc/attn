@@ -405,7 +405,6 @@ func TestAQuickCaptureOutlastsFailedStartsUntilTheMemberIsUp(t *testing.T) {
 }
 
 func TestQuickCapturesBelongToTheirProfileAcrossInboxReadsAndRestart(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		a := w.TrustedApp()
 		profileA := a.SelectedProfile()
