@@ -1443,7 +1443,12 @@ mod tests {
             scale: 2.0,
         };
         let mut rt = crate::app().headless_runtime((800.0, 600.0), env);
-        let keymap = Keymap::from_setting(None, KeyPlatform::current());
+        let clashing = format!(
+            r#"{{"overrides":{{"{}":{{"key":"Enter","meta":true}},"{}":{{"key":"m","meta":true,"shift":true}}}}}}"#,
+            Action::MarkdownSendAnnotations.id(),
+            Action::MachinesOpen.id(),
+        );
+        let keymap = Keymap::from_setting(Some(&clashing), KeyPlatform::current());
         rt.update(|_, tx| {
             let chat_ctx = KeyContext {
                 surface: SurfaceContext::Chat,
