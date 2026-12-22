@@ -111,6 +111,7 @@ type Program struct {
 
 type Command struct {
 	Name    string
+	Title   string
 	Effect  Effect
 	Allow   []Caller
 	Program string
@@ -170,6 +171,7 @@ type rawProgram struct {
 }
 
 type rawCommand struct {
+	Title   string   `toml:"title"`
 	Effect  string   `toml:"effect"`
 	Allow   []string `toml:"allow"`
 	Program string   `toml:"program"`
@@ -314,7 +316,7 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 	for _, key := range sortedKeys(raw.Command) {
 		command, at := raw.Command[key], "command."+key
 		problems = append(problems, badKey(at, key)...)
-		parsed := Command{Name: key, Effect: Effect(strings.TrimSpace(command.Effect)), Program: strings.TrimSpace(command.Program)}
+		parsed := Command{Name: key, Title: strings.TrimSpace(command.Title), Effect: Effect(strings.TrimSpace(command.Effect)), Program: strings.TrimSpace(command.Program)}
 		switch parsed.Effect {
 		case EffectRead, EffectRecord, EffectAct:
 		default:
@@ -411,6 +413,20 @@ func (m Manifest) ProgramNamed(name string) (Program, bool) {
 		}
 	}
 	return Program{}, false
+}
+
+func (m Manifest) CommandsForPerson() []Command {
+	var offered []Command
+	for _, command := range m.Commands {
+		if command.Title != "" && command.Program != "" && slices.Contains(command.Allow, CallerPerson) && command.runsWithoutArgs() {
+			offered = append(offered, command)
+		}
+	}
+	return offered
+}
+
+func (c Command) runsWithoutArgs() bool {
+	return c.Args == nil || !slices.ContainsFunc(c.Args.Fields, func(field Field) bool { return !field.Optional })
 }
 
 func (m Manifest) CommandNamed(name string) (Command, bool) {

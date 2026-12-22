@@ -99,7 +99,7 @@ func (d *Daemon) sendEveryModule(client *wsClient, profile string, sources []mod
 	for _, source := range sources {
 		wire := moduleSource(source)
 		event.Modules = append(event.Modules, protocol.ModuleLoaded{
-			Module: wire.Module, Title: wire.Title, Version: wire.Version, BuiltIn: wire.BuiltIn, Files: wire.Files, Screens: wire.Screens, LocalData: wire.LocalData,
+			Module: wire.Module, Title: wire.Title, Version: wire.Version, BuiltIn: wire.BuiltIn, Files: wire.Files, Screens: wire.Screens, LocalData: wire.LocalData, Commands: wire.Commands,
 			Data: protocol.RecordUnknown{}, Programs: d.moduleProgramsEvent(profile, source).Programs,
 		})
 	}

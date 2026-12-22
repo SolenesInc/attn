@@ -5217,6 +5217,7 @@ model ModuleProgram {
 
 model ModuleCommand {
   name: string;
+  title?: string; // The title module.toml gives it, which offers it to the person in the app; absent when it gives none
   effect: ModuleEffect;
   allow: ModuleCaller[];
   program?: string; // The program that carries it out
@@ -5233,6 +5234,12 @@ model ModuleSource {
   files: Record<string>; // module.toml and the scripts, by path in the module's folder
   screens: ModuleScreen[]; // The screens module.toml declares, so an app draws them without reading TOML
   local_data: ModuleLocalData[]; // The data names the app keeps itself; the home holds every other name
+  commands: ModulePersonCommand[]; // The commands the app offers in the palette and for a key: each has a title, is run by a program, allows the person and needs no arguments
+}
+
+model ModulePersonCommand {
+  name: string;
+  title: string;
 }
 
 // Sent to a profile's apps whenever another version of one of its modules runs, while modules_enabled is on.

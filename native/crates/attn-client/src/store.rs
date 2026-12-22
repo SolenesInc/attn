@@ -6,11 +6,11 @@ use crate::layout::{Leaf, Node};
 use attn_protocol::{
     Ask, AuthorState, Bot, CrewMember, DaemonWarning, DesktopTileContentMessage, GardenBed,
     GardenClosedCounts, GitOperation, Harness, HomePathsResult, InitialStateMessage,
-    ModuleDataChangedEvent, ModuleFolderEvent, ModuleLocalData, ModuleProgramsEvent, ModuleScreen,
-    ModuleScreenProgram, ModuleSourceEvent, ModuleSourcesEvent, OutpostInfo, PR, PairedSender,
-    PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile, RepoState, Seed, SenderPairingRequest,
-    SendersUpdatedMessage, Session, SessionLedgerEntry, SharedCodexState, TerminalBinding,
-    UpdateRun, Vent, Worktree, WorktreeSweepEntry,
+    ModuleDataChangedEvent, ModuleFolderEvent, ModuleLocalData, ModulePersonCommand,
+    ModuleProgramsEvent, ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, ModuleSourcesEvent,
+    OutpostInfo, PR, PairedSender, PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile,
+    RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage, Session, SessionLedgerEntry,
+    SharedCodexState, TerminalBinding, UpdateRun, Vent, Worktree, WorktreeSweepEntry,
 };
 
 /// A desktop as the daemon sent it, with its layout tree and its panes read once on arrival.
@@ -132,6 +132,7 @@ const PROFILE_SETTINGS: &[&str] = &[
     "sidebar.screen",
     "file_openers",
     "file_openers.effective",
+    "module.keys",
 ];
 
 /// The daemon's facts as this process last heard them. Each slice sits behind its own `Arc`,
@@ -298,6 +299,7 @@ pub struct ModuleSource {
     pub files: Arc<BTreeMap<String, String>>,
     pub screens: Vec<ModuleScreen>,
     pub local_data: Vec<ModuleLocalData>,
+    pub commands: Vec<ModulePersonCommand>,
 }
 
 impl ModuleSource {
@@ -1431,6 +1433,7 @@ impl Store {
                 files: Arc::new(event.files),
                 screens: event.screens,
                 local_data: event.local_data,
+                commands: event.commands,
             };
             if (facts.modules.get(&event.module)).is_some_and(|had| had.runs_as(&source)) {
                 return Slices::NONE;
@@ -1462,6 +1465,7 @@ impl Store {
                     files: Arc::new(loaded.files),
                     screens: loaded.screens,
                     local_data: loaded.local_data,
+                    commands: loaded.commands,
                 };
                 let source = (facts.modules.get(&loaded.module))
                     .filter(|had| had.runs_as(&source))

@@ -163,7 +163,7 @@ func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.Mo
 		result.Programs = append(result.Programs, shown)
 	}
 	for _, cmd := range source.Manifest.Commands {
-		shown := protocol.ModuleCommand{Name: cmd.Name, Effect: protocol.ModuleEffect(cmd.Effect), Allow: []protocol.ModuleCaller{}}
+		shown := protocol.ModuleCommand{Name: cmd.Name, Title: optionalText(cmd.Title), Effect: protocol.ModuleEffect(cmd.Effect), Allow: []protocol.ModuleCaller{}}
 		for _, allow := range cmd.Allow {
 			shown.Allow = append(shown.Allow, protocol.ModuleCaller(allow))
 		}
@@ -425,7 +425,7 @@ func (d *Daemon) moduleVersionChanged(profile, name string) {
 
 func moduleSourceEvent(profile string, source modules.Source) protocol.ModuleSourceEvent {
 	wire := moduleSource(source)
-	return protocol.ModuleSourceEvent{Event: protocol.EventModuleSource, ProfileID: profile, Module: wire.Module, Title: wire.Title, Version: wire.Version, BuiltIn: wire.BuiltIn, Files: wire.Files, Screens: wire.Screens, LocalData: wire.LocalData}
+	return protocol.ModuleSourceEvent{Event: protocol.EventModuleSource, ProfileID: profile, Module: wire.Module, Title: wire.Title, Version: wire.Version, BuiltIn: wire.BuiltIn, Files: wire.Files, Screens: wire.Screens, LocalData: wire.LocalData, Commands: wire.Commands}
 }
 
 func moduleSource(source modules.Source) protocol.ModuleSource {
@@ -447,7 +447,11 @@ func moduleSource(source modules.Source) protocol.ModuleSource {
 			local = append(local, protocol.ModuleLocalData{Name: data.Name, In: protocol.ModuleDataIn(data.In)})
 		}
 	}
-	return protocol.ModuleSource{Module: source.Name, Title: source.Manifest.Title, Version: source.Version, BuiltIn: builtIn, Files: files, Screens: screens, LocalData: local}
+	commands := []protocol.ModulePersonCommand{}
+	for _, offered := range source.Manifest.CommandsForPerson() {
+		commands = append(commands, protocol.ModulePersonCommand{Name: offered.Name, Title: offered.Title})
+	}
+	return protocol.ModuleSource{Module: source.Name, Title: source.Manifest.Title, Version: source.Version, BuiltIn: builtIn, Files: files, Screens: screens, LocalData: local, Commands: commands}
 }
 
 func (d *Daemon) sendModuleSources(client *wsClient) {

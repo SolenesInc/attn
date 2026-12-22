@@ -11870,6 +11870,9 @@ type ModuleCommand struct {
 
 	// Result corresponds to the JSON schema field "result".
 	Result interface{} `json:"result,omitempty,omitzero"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title *string `json:"title,omitempty,omitzero"`
 }
 
 type ModuleCommandOutcome string
@@ -12099,6 +12102,9 @@ type ModuleLoaded struct {
 	// BuiltIn corresponds to the JSON schema field "built_in".
 	BuiltIn *bool `json:"built_in,omitempty,omitzero"`
 
+	// Commands corresponds to the JSON schema field "commands".
+	Commands []ModulePersonCommand `json:"commands"`
+
 	// Data corresponds to the JSON schema field "data".
 	Data RecordUnknown `json:"data"`
 
@@ -12150,6 +12156,14 @@ type ModuleOpenResult struct {
 
 	// TileID corresponds to the JSON schema field "tile_id".
 	TileID string `json:"tile_id"`
+}
+
+type ModulePersonCommand struct {
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title string `json:"title"`
 }
 
 type ModulePictureReadMessage struct {
@@ -12525,6 +12539,9 @@ type ModuleSource struct {
 	// BuiltIn corresponds to the JSON schema field "built_in".
 	BuiltIn *bool `json:"built_in,omitempty,omitzero"`
 
+	// Commands corresponds to the JSON schema field "commands".
+	Commands []ModulePersonCommand `json:"commands"`
+
 	// Files corresponds to the JSON schema field "files".
 	Files RecordString `json:"files"`
 
@@ -12547,6 +12564,9 @@ type ModuleSource struct {
 type ModuleSourceEvent struct {
 	// BuiltIn corresponds to the JSON schema field "built_in".
 	BuiltIn *bool `json:"built_in,omitempty,omitzero"`
+
+	// Commands corresponds to the JSON schema field "commands".
+	Commands []ModulePersonCommand `json:"commands"`
 
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`

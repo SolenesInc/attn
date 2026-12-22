@@ -15,6 +15,7 @@ import (
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/headless"
+	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
@@ -323,6 +324,7 @@ func (d *Daemon) withProfileSettings(base map[string]interface{}, profileID stri
 	settings[setting.GardenTenderResume.Key] = map[bool]string{true: "on", false: "off"}[d.tenderResumeOn(profileID)]
 	settings[setting.SidebarScreen.Key] = d.store.ProfileSetting(profileID, setting.SidebarScreen.Key)
 	settings[setting.FileOpeners.Key] = d.store.ProfileSetting(profileID, setting.FileOpeners.Key)
+	settings[setting.ModuleKeys.Key] = d.store.ProfileSetting(profileID, setting.ModuleKeys.Key)
 	settings[setting.FileOpenersEffective.Key] = d.fileOpenersSetting(profileID)
 	rules := d.phonePushRules(profileID)
 	settings[setting.PhonePushRoles.Key] = rules.rolesValue()
@@ -667,6 +669,23 @@ func validateKeybindingsConfig(value string) error {
 	}
 	if !json.Valid([]byte(trimmed)) {
 		return fmt.Errorf("keybindings config must be valid JSON")
+	}
+	return nil
+}
+
+func validateModuleKeys(value string) error {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	var keys map[string]map[string]any
+	if err := json.Unmarshal([]byte(value), &keys); err != nil {
+		return fmt.Errorf("%s is JSON from <module>/<command> to a shortcut, such as {\"tables/export\": {\"key\": \"e\", \"meta\": true}}: %w", setting.ModuleKeys.Key, err)
+	}
+	for named := range keys {
+		module, command, _ := strings.Cut(named, "/")
+		if !modules.ValidName(module) || !modules.ValidName(command) {
+			return fmt.Errorf("a module command is <module>/<command>, such as tables/export, not %q", named)
+		}
 	}
 	return nil
 }

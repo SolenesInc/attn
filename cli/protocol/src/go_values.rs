@@ -249,6 +249,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "file_openers", machine: false, default_on: false },
     Setting { key: "file_openers.effective", machine: false, default_on: false },
     Setting { key: "phone_push.asks_always", machine: false, default_on: false },
+    Setting { key: "module.keys", machine: false, default_on: false },
     Setting { key: "keybindings_config", machine: false, default_on: false },
     Setting { key: "sessions.filters", machine: false, default_on: false },
     Setting { key: "code_navigation_idle_stop_seconds", machine: false, default_on: false },

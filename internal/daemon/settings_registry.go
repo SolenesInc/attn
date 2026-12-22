@@ -170,6 +170,7 @@ var settingValidators = map[*setting.Setting]func(*Daemon, string, string) error
 		return err
 	},
 	setting.FileOpeners: func(d *Daemon, key, value string) error { return validateFileOpeners(value) },
+	setting.ModuleKeys:  func(d *Daemon, key, value string) error { return validateModuleKeys(value) },
 	setting.GardenTenderResume: func(d *Daemon, key, value string) error {
 		switch strings.ToLower(strings.TrimSpace(value)) {
 		case "", "on", "off":

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "85e2d77e5cb7";
+pub const PROTOCOL_VERSION: &str = "c459c1c49c1c";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -13918,6 +13918,8 @@ pub struct ModuleCommand {
     pub program: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 pub type ModuleCommandOutcome = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -14130,6 +14132,8 @@ pub struct ModuleLoaded {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built_in: Option<bool>,
     #[serde(deserialize_with = "null_as_default")]
+    pub commands: Vec<ModulePersonCommand>,
+    #[serde(deserialize_with = "null_as_default")]
     pub data: BTreeMap<String, serde_json::Value>,
     #[serde(deserialize_with = "null_as_default")]
     pub files: BTreeMap<String, String>,
@@ -14155,6 +14159,11 @@ pub struct ModuleOpenResult {
     pub desktop_id: String,
     pub screen: String,
     pub tile_id: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModulePersonCommand {
+    pub name: String,
+    pub title: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModulePictureReadMessage {
@@ -14505,6 +14514,8 @@ pub struct ModuleSource {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built_in: Option<bool>,
     #[serde(deserialize_with = "null_as_default")]
+    pub commands: Vec<ModulePersonCommand>,
+    #[serde(deserialize_with = "null_as_default")]
     pub files: BTreeMap<String, String>,
     #[serde(deserialize_with = "null_as_default")]
     pub local_data: Vec<ModuleLocalData>,
@@ -14518,6 +14529,8 @@ pub struct ModuleSource {
 pub struct ModuleSourceEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built_in: Option<bool>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub commands: Vec<ModulePersonCommand>,
     pub event: String,
     #[serde(deserialize_with = "null_as_default")]
     pub files: BTreeMap<String, String>,
@@ -14535,6 +14548,7 @@ impl Default for ModuleSourceEvent {
     fn default() -> Self {
         Self {
             built_in: Default::default(),
+            commands: Default::default(),
             event: "module_source".to_string(),
             files: Default::default(),
             local_data: Default::default(),
