@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Package init allocations past 4500 (chatdef package-level strings)",
+  "at": "2026-12-22T03:03:43.847Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50937549219",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "b278ac7b910a4e9dc977ca28347f9f6ac1c02f49"
+}
