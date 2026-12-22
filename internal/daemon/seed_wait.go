@@ -567,7 +567,7 @@ func (d *Daemon) handleSeedWaitEndWS(client *wsClient, msg *protocol.SeedWaitEnd
 
 func (d *Daemon) postWaitWake(seedID string, setAt time.Time, item inbox.Item, replace bool, existingWakeID string) (bool, error) {
 	beforeSave := d.clock.Now()
-	posted, err := d.store.PostWaitWake(item, seedID, setAt, time.Now(), replace, existingWakeID)
+	posted, err := d.store.PostWaitWake(item, seedID, setAt, d.clock.Wall(), replace, existingWakeID)
 	if err != nil || !posted {
 		return false, err
 	}
@@ -637,7 +637,7 @@ func (d *Daemon) postAwaitedSeedClosed(closed garden.Seed) {
 			text += " Its reason: " + reason
 		}
 		item := inbox.Item{ID: id, To: who.ToTenderOf(seedID), Kind: inbox.Notice, Source: closed.ID, Hint: seedWaitConditionHint, Text: text}
-		if _, err := d.store.PutInbox(item, time.Now()); err != nil {
+		if _, err := d.store.PutInbox(item, d.clock.Wall()); err != nil {
 			d.logf("seed waits: tell %s that %s closed: %v", seedID, closed.ID, err)
 			continue
 		}

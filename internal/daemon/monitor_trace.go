@@ -22,7 +22,7 @@ func (d *Daemon) recordStateObservation(sessionID protocol.SessionID, obs statet
 		monitor.Trace(obs)
 		return
 	}
-	obs = sessionmonitor.Stamped(obs)
+	obs = sessionmonitor.Stamped(obs, d.clock.Wall())
 	d.logf("%s", obs.LogLine(sessionID))
 }
 
@@ -117,7 +117,7 @@ func (d *Daemon) stateExplainResult(ctx context.Context, session *protocol.Sessi
 	if lastModelRequestAt != "" {
 		result.LastModelRequestAt = protocol.Ptr(lastModelRequestAt)
 	}
-	result.Facts = d.attentionFacts(ctx, session, view, hasView, d.clock.Now())
+	result.Facts = d.attentionFacts(ctx, session, view, hasView, d.clock.Wall())
 	result.Verdict = d.latestAttentionVerdict(session.ID)
 	return result, nil
 }
@@ -130,7 +130,7 @@ func (d *Daemon) handleHookNotification(conn net.Conn, msg *protocol.HookNotific
 	}
 	detail := strings.TrimSpace(protocol.Deref(msg.Detail))
 	d.traceStateEvidence(sessionID, sessionmonitor.Origin{Source: sessionmonitor.StateSourceHookNotify, Detail: detail}, string(msg.Turn))
-	d.events().Turn(harness.FromTerminal(msg.ID), time.Now(), notificationTurn(msg.Turn, detail))
+	d.events().Turn(harness.FromTerminal(msg.ID), d.clock.Wall(), notificationTurn(msg.Turn, detail))
 	d.sendOK(conn)
 }
 
@@ -143,7 +143,7 @@ func (d *Daemon) handleHookStopFailure(conn net.Conn, msg *protocol.HookStopFail
 	}
 	message := strings.TrimSpace(protocol.Deref(msg.ErrorMessage))
 	d.traceStateEvidence(sessionID, sessionmonitor.Origin{Source: sessionmonitor.StateSourceHookStopFailure, Detail: message}, errorType)
-	d.events().Turn(harness.FromTerminal(msg.ID), time.Now(), harness.TurnEvent{Turn: harness.TurnFailed, Detail: stopFailureDetail(errorType, message)})
+	d.events().Turn(harness.FromTerminal(msg.ID), d.clock.Wall(), harness.TurnEvent{Turn: harness.TurnFailed, Detail: stopFailureDetail(errorType, message)})
 	d.sendOK(conn)
 }
 

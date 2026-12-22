@@ -160,7 +160,7 @@ func (e harnessEvents) applyRest(sessionID protocol.SessionID, event harness.Tur
 	running := event.Stop.Left.Running
 	if len(running) > 0 && monitor.Policy().ChiefOfStaff {
 		event.Stop = nil
-		e.applyFencedTurn(sessionID, time.Now(), event)
+		e.applyFencedTurn(sessionID, d.clock.Wall(), event)
 		return
 	}
 	if !monitor.RestLink(sessionmonitor.LinkTurn{Run: event.Epoch, Seq: event.Seq}, len(running) > 0, event.Stop.Classifies) {
@@ -210,7 +210,7 @@ func (d *Daemon) recordEditedFiles(sessionID protocol.SessionID, paths []string)
 	if len(paths) == 0 {
 		return true
 	}
-	now := time.Now()
+	now := d.clock.Wall()
 	if monitor := d.sessionMonitor(sessionID); monitor != nil {
 		return monitor.ReportEditedFiles(paths, now, d.awayFromHome(sessionID))
 	}

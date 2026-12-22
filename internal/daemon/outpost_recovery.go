@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/harness"
@@ -96,7 +95,7 @@ func (d *Daemon) recoveredTerminal(terminal harness.TerminalID) outpostProbe {
 
 func (d *Daemon) recoverOutpost(ctx context.Context, host string, conn *bridge.Conn) error {
 	pausepoint.At(pausepoint.OutpostRecoveryStarted)
-	started := time.Now()
+	started := d.clock.Wall()
 	var sessions []protocol.SessionID
 	previous := map[protocol.SessionID]struct{}{}
 	placements := map[protocol.SessionID][]harness.TerminalID{}

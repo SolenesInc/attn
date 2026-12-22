@@ -328,7 +328,7 @@ func (d *Daemon) queueFlowOn() bool {
 }
 
 func (d *Daemon) touchSession(sessionID protocol.SessionID) {
-	d.sessionMonitor(sessionID).Touch(time.Now())
+	d.sessionMonitor(sessionID).Touch(d.clock.Wall())
 }
 
 func (d *Daemon) syncMonitorConversation(sessionID protocol.SessionID) {

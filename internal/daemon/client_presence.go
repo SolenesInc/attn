@@ -84,7 +84,7 @@ func (c *wsClient) presenceReport() clientPresence {
 
 func (d *Daemon) handleSetClientPresence(client *wsClient, msg *protocol.SetClientPresenceMessage) (stages commandStages) {
 	stages.finish("dispatch")
-	now := d.clock.Now()
+	now := d.clock.Wall()
 	client.setPresence(msg, now)
 	stages.finish("record_presence")
 	until := d.presentUntil(&stages)
@@ -121,7 +121,7 @@ func (d *Daemon) presentUntil(stages *commandStages) time.Time {
 }
 
 func (d *Daemon) PresenceTier() PresenceTier {
-	return d.presenceTier(d.clock.Now())
+	return d.presenceTier(d.clock.Wall())
 }
 
 func (d *Daemon) presenceTier(now time.Time) PresenceTier {

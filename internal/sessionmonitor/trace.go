@@ -29,15 +29,15 @@ func (m *Monitor) Reported() {
 		m.mu.Unlock()
 		return
 	}
-	m.firstReportAt = time.Now()
+	m.firstReportAt = m.registry.host.Clock().Wall()
 	view := m.viewLocked()
 	m.mu.Unlock()
 	m.publish(view)
 }
 
-func Stamped(obs statetrace.Observation) statetrace.Observation {
+func Stamped(obs statetrace.Observation, now time.Time) statetrace.Observation {
 	if obs.RecordedAt.IsZero() {
-		obs.RecordedAt = time.Now()
+		obs.RecordedAt = now
 	}
 	if obs.ObservedAt.IsZero() {
 		obs.ObservedAt = obs.RecordedAt
@@ -49,7 +49,7 @@ func (m *Monitor) Trace(obs statetrace.Observation) {
 	if m == nil {
 		return
 	}
-	obs = Stamped(obs)
+	obs = Stamped(obs, m.registry.host.Clock().Wall())
 	m.mu.Lock()
 	m.recordLocked(obs)
 	m.mu.Unlock()
@@ -77,7 +77,7 @@ func (m *Monitor) appliedObservationLocked(state StateView) (statetrace.Observat
 	if source == "" {
 		source = state.Cause
 	}
-	obs := Stamped(statetrace.Observation{Source: source, Claim: string(state.State), Detail: state.Origin.Detail, Cause: state.Cause, Outcome: statetrace.OutcomeApplied, ObservedAt: state.Origin.ObservedAt})
+	obs := Stamped(statetrace.Observation{Source: source, Claim: string(state.State), Detail: state.Origin.Detail, Cause: state.Cause, Outcome: statetrace.OutcomeApplied, ObservedAt: state.Origin.ObservedAt}, m.registry.host.Clock().Wall())
 	m.recordLocked(obs)
 	return obs, true
 }

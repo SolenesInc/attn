@@ -81,7 +81,7 @@ func TestSessionTranscriptPagesNewestFirstSearchesAndReadsOwnSessionOverMCP(t *t
 		claude.Reply("First reply. <!-- attn:state=idle -->")
 		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 
-		tr := fakeagent.WriteClaudeTranscript(t, dir, claude.ConversationID)
+		tr := fakeagent.WriteClaudeTranscript(t, w.wall, dir, claude.ConversationID)
 		for i := 1; i <= 105; i++ {
 			tr.Prompt(fmt.Sprintf("turn %d prompt", i))
 			tr.Answer(fmt.Sprintf("turn %d answer", i))

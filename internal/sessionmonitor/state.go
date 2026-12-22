@@ -179,7 +179,7 @@ func (m *Monitor) applyStateLocked(change Change, endedSnooze *time.Time, ended 
 	if _, ok := change.Cause.(LinkCompaction); ok {
 		return m.compactionStateLocked(change)
 	}
-	if !m.changeStateLocked(change.State, change.Cause, change.RequestStartedAt, time.Now()) {
+	if !m.changeStateLocked(change.State, change.Cause, change.RequestStartedAt, m.registry.host.Clock().Wall()) {
 		return false
 	}
 	if _, ok := change.Cause.(LinkTurn); ok && m.state.State == protocol.SessionStateWorking {
@@ -188,17 +188,17 @@ func (m *Monitor) applyStateLocked(change Change, endedSnooze *time.Time, ended 
 	m.state.Origin = change.Origin
 	m.state.Cause = CauseName(change.Cause)
 	if effects, _ := EffectsOf(change.Cause); effects.Touch {
-		m.touchedAt = time.Now()
+		m.touchedAt = m.registry.host.Clock().Wall()
 	}
 	deadline := m.turn.SnoozedUntil
 	link, _ := change.Cause.(LinkTurn)
 	stop := runStop{quiet: link.Silent || m.policy.QuietNotifications && m.notificationStopLocked()}
-	stop.openedTurn = !m.botRestsWithoutRunLocked(previous) && m.openTurnLocked(time.Now(), m.evidence.IdleCompaction || stop.quiet)
+	stop.openedTurn = !m.botRestsWithoutRunLocked(previous) && m.openTurnLocked(m.registry.host.Clock().Wall(), m.evidence.IdleCompaction || stop.quiet)
 	if !deadline.IsZero() && m.turn.SnoozedUntil.IsZero() {
 		*endedSnooze = deadline
 	}
 	m.syncAutoSettleLocked()
-	*ended = append(*ended, m.observeRunLocked(previous, change.Cause, stop, time.Now())...)
+	*ended = append(*ended, m.observeRunLocked(previous, change.Cause, stop, m.registry.host.Clock().Wall())...)
 	m.completions.applyLocked(change.ServerCompletion)
 	return true
 }

@@ -3,7 +3,6 @@ package codex
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
@@ -23,7 +22,7 @@ func (c codexConversation) Compact(_ context.Context, in harness.Input) harness.
 	conversation := target.Conversation
 	failed := func(err error) harness.Custody {
 		r.host.Events().Compaction(target.Session, harness.Compaction{Input: in.ID, Result: harness.CompactionFailed, Reason: err.Error(), TurnUnknown: true})
-		return harness.Custody{Outcome: harness.Taken, At: time.Now()}
+		return harness.Custody{Outcome: harness.Taken, At: c.shared.host.Clock().Wall()}
 	}
 	if conversation == "" {
 		return failed(fmt.Errorf("the shared Codex session has no conversation yet"))
@@ -53,7 +52,7 @@ func (c codexConversation) Compact(_ context.Context, in harness.Input) harness.
 	case busy:
 		return harness.Custody{Reason: fmt.Sprintf("busy: shared Codex conversation %s is running a turn", conversation)}
 	}
-	return harness.Custody{Outcome: harness.Taken, At: time.Now()}
+	return harness.Custody{Outcome: harness.Taken, At: c.shared.host.Clock().Wall()}
 }
 
 func (s *codexServer) armCompaction(conversation string, session protocol.SessionID, delivery string) {

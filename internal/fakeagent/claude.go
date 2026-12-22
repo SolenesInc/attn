@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/claudesdk"
@@ -32,6 +33,7 @@ var claudeFlags = flagSpec{
 }
 
 type claude struct {
+	now                 func() time.Time
 	cfg                 config
 	term                *terminal
 	hooks               hookSet
@@ -68,7 +70,7 @@ func runClaude(cfg config) int {
 		}
 		return claudeQuery(cfg)
 	}
-	return serve(cfg, claudeComposer, &claude{cfg: cfg})
+	return serve(cfg, claudeComposer, &claude{cfg: cfg, now: worldTime})
 }
 
 func claudeInit(model string) map[string]any {
@@ -390,7 +392,7 @@ func (c *claude) line(kind string, message map[string]any) map[string]any {
 	return map[string]any{
 		"type":      kind,
 		"uuid":      uuid.NewString(),
-		"timestamp": now(),
+		"timestamp": c.now().UTC().Format(time.RFC3339Nano),
 		"sessionId": c.conversation,
 		"version":   ClaudeVersion,
 		"cwd":       c.cwd,

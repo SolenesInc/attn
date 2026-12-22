@@ -560,8 +560,8 @@ func TestAClearReportedWhileItsConversationIsStillBindingIsAnswered(t *testing.T
 		cwd := w.Path("shop")
 		first := w.Spawn(app, fakeagent.Claude, cwd)
 		terminal := protocol.TerminalID(w.Terminal(first))
-		bound := fakeagent.WriteClaudeTranscript(t, cwd, string(w.terminal(first).Options.ID))
-		cleared := fakeagent.WriteClaudeTranscript(t, cwd, "after-clear")
+		bound := fakeagent.WriteClaudeTranscript(t, w.wall, cwd, string(w.terminal(first).Options.ID))
+		cleared := fakeagent.WriteClaudeTranscript(t, w.wall, cwd, "after-clear")
 
 		draining := w.PauseAt(pausepoint.TranscriptUsageDraining)
 		answered := make(chan error, 1)

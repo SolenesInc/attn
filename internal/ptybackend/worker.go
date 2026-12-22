@@ -693,7 +693,7 @@ func (b *WorkerBackend) SessionInfo(ctx context.Context, id harness.TerminalID) 
 				Source: pty.Source(info.LastSignalSource),
 				Claim:  claim,
 				Detail: info.LastSignalDetail,
-				At:     at,
+				At:     stepclock.Process().WallAt(at),
 			}
 			result.HasLastSignal = true
 		}
@@ -1270,10 +1270,7 @@ func (b *WorkerBackend) handleLifecycleEvent(session *workerSession, evt ptywork
 		if state == "" {
 			return
 		}
-		now := time.Now()
-		observation := observationFromEvent(evt, state, now)
-
-		b.reportState(session, observation)
+		b.reportState(session, observationFromEvent(evt, state, stepclock.Process().Wall()))
 	case ptyworker.EventExit:
 		exitCode := 0
 		if evt.ExitCode != nil {

@@ -161,7 +161,7 @@ func (d *Daemon) findShell(ctx context.Context, name string) (string, error) {
 func (d *Daemon) runAskCommand(session protocol.SessionID, open askCommandOpen) {
 	terminal := d.primaryTerminal(session)
 	machine := d.machineNamesByHost()[open.command.Host]
-	run, err := d.store.StartAskCommandRun(store.AskCommandRun{AskID: open.stored.ID, Command: open.command.Index, SessionID: session, Host: open.command.Host, StartedAt: time.Now()})
+	run, err := d.store.StartAskCommandRun(store.AskCommandRun{AskID: open.stored.ID, Command: open.command.Index, SessionID: session, Host: open.command.Host, StartedAt: d.clock.Wall()})
 	if err != nil {
 		d.logf("ask commands: block %d of ask %s not run: %v", open.command.Index, open.stored.ID, err)
 		return
@@ -231,7 +231,7 @@ func (d *Daemon) endAskCommandRun(open askCommandOpen, run store.AskCommandRun, 
 	}
 	payload := map[string]any{"command": run.Command, "run": run.Run, "machine": machine, "state": run.State, "exit_code": run.ExitCode, "duration_ms": run.DurationMs}
 	beforeSave := d.clock.Now()
-	ended, err := d.store.EndAskCommandRun(run, notice, time.Now(), busFactJSON(FactAskCommandEnded, run.AskID, payload))
+	ended, err := d.store.EndAskCommandRun(run, notice, d.clock.Wall(), busFactJSON(FactAskCommandEnded, run.AskID, payload))
 	if err != nil {
 		d.logf("ask commands: ending run %d of block %d of ask %s: %v", run.Run, run.Command, run.AskID, err)
 		return

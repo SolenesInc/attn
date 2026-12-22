@@ -151,7 +151,7 @@ func (d *Daemon) sendSupervisorNotice(kind protocol.SupervisorNoticeKind, verdic
 
 func (d *Daemon) checkOnWait(verdict attention.LogEntry, facts attention.Facts, view sessionmonitor.View) {
 	session := verdict.Session
-	noticedAt := d.clock.Now()
+	noticedAt := d.clock.Wall()
 	wait := &supervisedWait{since: elapsedSince(view), notice: verdict.Checkpoint, noticedAt: noticedAt, silent: view.LastModelRequestAt.V}
 	answered := false
 	a := &d.home.attention
@@ -194,7 +194,7 @@ func (d *Daemon) armWaitDeadlineLocked(session protocol.SessionID, wait *supervi
 				if d.store.Get(session) == nil || !d.on(setting.AttentionSupervisor) {
 					return
 				}
-				d.raiseAttention(d.recordAttentionEscalation(attention.LogEntry{At: d.clock.Now(), Session: session, Checkpoint: notice, Verdict: attention.Open, Decider: "rule:notice_unanswered", Label: attention.LabelStuckWait,
+				d.raiseAttention(d.recordAttentionEscalation(attention.LogEntry{At: d.clock.Wall(), Session: session, Checkpoint: notice, Verdict: attention.Open, Decider: "rule:notice_unanswered", Label: attention.LabelStuckWait,
 					Reason: fmt.Sprintf("no model request within %s of the supervisor's %s check of its background wait", minutesText(attentionNoticeAnswerWindow), checkpointAge(notice))}))
 			}
 		})
@@ -246,7 +246,7 @@ func (d *Daemon) observeWait(session protocol.SessionID, previous, view sessionm
 		if d.store.Get(session) == nil || !d.on(setting.AttentionSupervisor) {
 			return nil
 		}
-		entry := d.recordAttentionEscalation(attention.LogEntry{At: d.clock.Now(), Session: session, Checkpoint: attention.CheckpointElapsed4h, Verdict: attention.Open, Decider: "rule:kept_waiting", Label: attention.LabelStuckWait,
+		entry := d.recordAttentionEscalation(attention.LogEntry{At: d.clock.Wall(), Session: session, Checkpoint: attention.CheckpointElapsed4h, Verdict: attention.Open, Decider: "rule:kept_waiting", Label: attention.LabelStuckWait,
 			Reason: "kept waiting after the supervisor's last check of its background wait"})
 		return func() { d.raiseAttention(entry) }
 	}
@@ -259,7 +259,7 @@ func (d *Daemon) endWait(session protocol.SessionID, wait *supervisedWait) bool 
 	ended := a.endWaitLocked(session, wait)
 	a.mu.Unlock()
 	if ended {
-		d.appendAttentionLog(attention.LogEntry{Kind: attention.LogWaitEnded, At: d.clock.Now(), Session: session})
+		d.appendAttentionLog(attention.LogEntry{Kind: attention.LogWaitEnded, At: d.clock.Wall(), Session: session})
 	}
 	return ended
 }
@@ -287,7 +287,7 @@ func (d *Daemon) askDispatcher(dispatcher protocol.SessionID, verdict attention.
 	}
 	asking, _ := d.sessionRuntimeView(dispatcher)
 	delegateView, _ := d.sessionRuntimeView(delegate)
-	notice := attention.LogEntry{Kind: attention.LogNotice, At: d.clock.Now(), Session: delegate, To: dispatcher, Checkpoint: verdict.Checkpoint,
+	notice := attention.LogEntry{Kind: attention.LogNotice, At: d.clock.Wall(), Session: delegate, To: dispatcher, Checkpoint: verdict.Checkpoint,
 		Stop: delegateView.LastModelRequestAt.V, SilentSince: asking.LastModelRequestAt.V, VerdictAt: &verdict.At, Verdict: verdict.Verdict, Decider: verdict.Decider, Label: verdict.Label, Reason: verdict.Reason}
 	d.appendAttentionLog(notice)
 	d.awaitDispatcher(notice)
@@ -342,7 +342,7 @@ func (d *Daemon) awaitDispatcherLocked(notice attention.LogEntry) {
 			case notice.Verdict == attention.Finished:
 				d.markFinished(noticedVerdict(notice))
 			default:
-				now := d.clock.Now()
+				now := d.clock.Wall()
 				turn := delegateView.Turn.V
 				if !d.on(setting.AttentionSupervisor) || turn.OpenedAt.After(turn.SettledAt) || turn.SnoozedUntil.After(now) ||
 					(!notice.Checkpoint.Elapsed() && !restingAt(delegateView.State.V.State)) {
@@ -351,7 +351,7 @@ func (d *Daemon) awaitDispatcherLocked(notice attention.LogEntry) {
 				surface.At = now
 				d.surfaceAttention(d.recordAttentionEscalation(surface))
 			}
-			d.appendAttentionLog(attention.LogEntry{Kind: attention.LogNoticeDeadline, At: d.clock.Now(), Session: delegate, To: dispatcher})
+			d.appendAttentionLog(attention.LogEntry{Kind: attention.LogNoticeDeadline, At: d.clock.Wall(), Session: delegate, To: dispatcher})
 		})
 	})
 	a.dispatcherAsks[delegate] = asked

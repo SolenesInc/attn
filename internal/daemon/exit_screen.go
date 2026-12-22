@@ -62,7 +62,7 @@ func (d *Daemon) exitOf(sessionID protocol.SessionID, info ptybackend.ExitInfo) 
 			exit.Rows = int(snapshot.Screen.Rows)
 		}
 	}
-	exit.At = time.Now()
+	exit.At = d.clock.Wall()
 	return exit
 }
 

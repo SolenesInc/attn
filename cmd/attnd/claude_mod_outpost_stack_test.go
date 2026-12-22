@@ -431,7 +431,7 @@ func TestAUserMessageTheOutpostModReturnsWhileWorkingReachesTheAgentWhenItParks(
 	waits.Release()
 
 	m.run.Stream("The deploy is running in the background.")
-	transcript := fakeagent.WriteClaudeTranscript(t, m.outpost.Path("shop"), m.run.ConversationID)
+	transcript := fakeagent.WriteClaudeTranscript(t, m.outpost.Clock().Wall, m.outpost.Path("shop"), m.run.ConversationID)
 	if err := m.outpost.Client().SendStop(m.terminal, transcript.Path, client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{{Kind: protocol.Ptr("background_session"), Description: protocol.Ptr("./deploy.sh staging")}}}); err != nil {
 		t.Fatalf("stop with background work: %v", err)
 	}

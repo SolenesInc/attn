@@ -73,7 +73,7 @@ func (m *Monitor) folderTrustReader(agent string) (harness.FolderTrustReader, bo
 }
 
 func (m *Monitor) recordFolderTrustQuestion() {
-	at := time.Now()
+	at := m.registry.host.Clock().Wall()
 	m.UpdateEvidence(func(e *Evidence) bool {
 		return !m.awaitingHarness || showsFolderTrust(e)
 	}, movedAt(at, func(e *Evidence) {

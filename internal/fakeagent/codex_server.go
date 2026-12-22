@@ -647,7 +647,7 @@ func (s *codexAppServer) start(conn *codexServerConn, p codexServerParams) (any,
 	if err != nil {
 		return nil, nil, err
 	}
-	started := time.Now().UTC()
+	started := worldTime().UTC()
 	t := s.newThread(id.String(), p.CWD, p.Model, codexRolloutPath(filepath.Join(s.cfg.CodexHome, "sessions"), id.String(), started), "startup", started, conn)
 	if p.Ephemeral {
 		return map[string]any{"thread": map[string]any{"id": id.String(), "ephemeral": true}}, nil, nil
@@ -673,7 +673,7 @@ func (s *codexAppServer) fork(conn *codexServerConn, p codexServerParams) (any, 
 	if err != nil {
 		return nil, nil, err
 	}
-	started := time.Now().UTC()
+	started := worldTime().UTC()
 	t := s.newThread(id.String(), parent.c.cwd, parent.c.model, codexRolloutPath(filepath.Join(s.cfg.CodexHome, "sessions"), id.String(), started), "fork", started, conn)
 	if t.base, err = codexForkedAt(parent); err != nil {
 		return nil, nil, err
@@ -699,7 +699,7 @@ func (s *codexAppServer) forkSide(conn *codexServerConn, p codexServerParams) (a
 	if err != nil {
 		return nil, nil, err
 	}
-	t := s.newThread(id.String(), parent.c.cwd, parent.c.model, "", "fork", time.Now().UTC(), conn)
+	t := s.newThread(id.String(), parent.c.cwd, parent.c.model, "", "fork", worldTime().UTC(), conn)
 	t.c.turnID = uuid.NewString()
 	t.instructions, t.shellEnv, t.config = p.DevInstruction, map[string]string{}, p.Config
 	for key, value := range p.Config {
@@ -734,7 +734,7 @@ func (s *codexAppServer) resume(conn *codexServerConn, p codexServerParams) (any
 		if path == "" {
 			return nil, nil, fmt.Errorf("no rollout found for thread id %s", p.ThreadID)
 		}
-		t = s.newThread(p.ThreadID, cwd, p.Model, path, "resume", time.Now().UTC(), conn)
+		t = s.newThread(p.ThreadID, cwd, p.Model, path, "resume", worldTime().UTC(), conn)
 		t.written = true
 	}
 	if !loaded || reloads {
@@ -1123,7 +1123,7 @@ func (s *codexAppServer) sessionIndexPath() string {
 }
 
 func (s *codexAppServer) nameThread(id, name string) error {
-	line, err := json.Marshal(codexSessionIndexEntry{ID: id, ThreadName: name, UpdatedAt: time.Now().UTC().Format(time.RFC3339Nano)})
+	line, err := json.Marshal(codexSessionIndexEntry{ID: id, ThreadName: name, UpdatedAt: worldTime().UTC().Format(time.RFC3339Nano)})
 	if err != nil {
 		return err
 	}
@@ -1409,7 +1409,7 @@ func (s *codexAppServer) handleKit(_ *rpcPeer, method string, raw json.RawMessag
 		if err != nil {
 			return nil, err
 		}
-		started := time.Now().UTC()
+		started := worldTime().UTC()
 		t := s.newThread(id.String(), parent.c.cwd, parent.c.model, codexRolloutPath(filepath.Join(s.cfg.CodexHome, "sessions"), id.String(), started), "subagent", started, nil)
 		s.mu.Lock()
 		inherited := parent.config

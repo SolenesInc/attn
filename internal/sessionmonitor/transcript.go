@@ -195,7 +195,7 @@ func (m *Monitor) startTranscriptWatcher(transcriptPath string, replaceCurrent b
 		return
 	}
 	if startedAt.IsZero() {
-		startedAt = time.Now()
+		startedAt = m.registry.host.Clock().Wall()
 	}
 	m.mu.Lock()
 	if m.usageClosed || m.usageDrains > 0 {
@@ -475,7 +475,7 @@ func (w *transcriptWatcher) run(predecessorDone <-chan struct{}) {
 	)
 	defer func() {
 		if w.usageTracker != nil {
-			finalMeasureAt = time.Now()
+			finalMeasureAt = clock.Wall()
 			w.usageTracker.Reconcile()
 		}
 	}()
@@ -498,7 +498,7 @@ func (w *transcriptWatcher) run(predecessorDone <-chan struct{}) {
 			}
 		}
 
-		passStartedAt := time.Now()
+		passStartedAt := clock.Wall()
 		sessionState := m.sessionState()
 		usageSettled := usageState == protocol.SessionStateWorking && sessionState != protocol.SessionStateWorking
 		usageState = sessionState
@@ -591,7 +591,7 @@ func (w *transcriptWatcher) run(predecessorDone <-chan struct{}) {
 				if len(record.Raw) == 0 {
 					continue
 				}
-				now := time.Now()
+				now := clock.Wall()
 
 				lineResult := w.behavior.HandleLine(record.Raw)
 				if lineResult.Log != "" {
@@ -653,7 +653,7 @@ func (w *transcriptWatcher) run(predecessorDone <-chan struct{}) {
 			!quietSince.IsZero() &&
 			clock.Now().Sub(quietSince) >= TranscriptQuietWindow {
 			current := m.sessionState()
-			if skip, reason := w.behavior.SkipClassification(current, m.lastSeen(), time.Now()); skip {
+			if skip, reason := w.behavior.SkipClassification(current, m.lastSeen(), clock.Wall()); skip {
 				if strings.TrimSpace(reason) == "" {
 					reason = "transcript watcher: skipping classification"
 				}

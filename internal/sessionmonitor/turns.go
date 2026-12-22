@@ -183,7 +183,7 @@ func (m *Monitor) wakeLocked(deadline, at time.Time) bool {
 	m.stopWakeLocked()
 	if attention.OpensTurn(m.state.State) && !m.turn.OpenedAt.After(m.turn.SettledAt) {
 		if !at.After(m.turn.SettledAt) {
-			at = time.Now()
+			at = m.registry.host.Clock().Wall()
 		}
 		m.turn.OpenedAt = at.UTC()
 	}

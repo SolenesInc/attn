@@ -161,7 +161,8 @@ func (h adapterHost) RegisterProfileSnapshot(s harness.ProfileSnapshot) func(pro
 
 type hostClock adapterHost
 
-func (c hostClock) Now() time.Time { return c.d.clock.Now() }
+func (c hostClock) Now() time.Time  { return c.d.clock.Now() }
+func (c hostClock) Wall() time.Time { return c.d.clock.Wall() }
 
 func (c hostClock) NewTimer(name stepclock.Name, d time.Duration) stepclock.Timer {
 	return c.d.clock.NewTimer(name, d)

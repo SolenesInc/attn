@@ -13,7 +13,7 @@ func (m *Monitor) RestLink(turn LinkTurn, running, classifies bool) bool {
 	if m == nil {
 		return false
 	}
-	at := time.Now()
+	at := m.registry.host.Clock().Wall()
 	return m.UpdateEvidence(func(*Evidence) bool { return !m.takeLinkTurnLocked(turn) && !m.restatesRestLocked(turn) }, movedAt(at, func(e *Evidence) {
 		switch {
 		case running:

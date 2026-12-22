@@ -76,7 +76,7 @@ func (m *Monitor) syncAutoSettleLocked() {
 		return
 	}
 	if m.quietNotificationRunLocked() && m.turnOwedLocked() && !m.turnByAgentLocked() && m.policy.QuietNotifications {
-		m.settleForAgentLocked(time.Now(), SettledByAttn)
+		m.settleForAgentLocked(m.registry.host.Clock().Wall(), SettledByAttn)
 		m.logf("turn settled by a notification run: session=%s", m.label)
 	}
 	if m.dismissal != autoSettleDismissalOff {
@@ -258,7 +258,7 @@ func (m *Monitor) runAutoSettleLocked(phase, resume autoSettlePhase, armedRun ru
 	if !cfg.Enabled {
 		return "disabled"
 	}
-	if sessionstate.ClassifierVerdictPending(m.evidence, sessionstate.PolicyFor(m.policy.Signals), time.Now()) {
+	if sessionstate.ClassifierVerdictPending(m.evidence, sessionstate.PolicyFor(m.policy.Signals), m.registry.host.Clock().Wall()) {
 		return "classifying"
 	}
 	if m.state.State != protocol.SessionStateWorking {
@@ -298,7 +298,7 @@ func (m *Monitor) runAutoSettleLocked(phase, resume autoSettlePhase, armedRun ru
 		m.startAutoSettleHeldLocked(autoSettleCounting, quiet)
 		return "held"
 	}
-	if !m.settleLocked(armedTurn, time.Now()) {
+	if !m.settleLocked(armedTurn, m.registry.host.Clock().Wall()) {
 		return "settle-failed"
 	}
 	return "settled"
@@ -314,7 +314,7 @@ func (m *Monitor) AnswerCountdown() (answered, hadPending, rearmed bool) {
 	working := m.state.State == protocol.SessionStateWorking
 	key := m.keyLocked()
 	m.mu.Unlock()
-	view, err := m.Do(Command{Key: key, Kind: CancelCountdown}, time.Now())
+	view, err := m.Do(Command{Key: key, Kind: CancelCountdown}, m.registry.host.Clock().Wall())
 	if err != nil || !m.publish(view) {
 		return false, hadPending, false
 	}

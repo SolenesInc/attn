@@ -465,7 +465,7 @@ func (c *Chat) report(head chatlog.Head, working, turned, waiting bool) {
 			event.Silent = !unseen
 		}
 	}
-	c.h.host.Events().Turn(harness.FromSession(c.id), c.h.host.Clock().Now(), event)
+	c.h.host.Events().Turn(harness.FromSession(c.id), c.h.host.Clock().Wall(), event)
 	if !working {
 		pausepoint.At(pausepoint.ChatRunEndReported)
 	}

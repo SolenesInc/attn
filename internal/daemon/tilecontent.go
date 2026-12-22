@@ -396,12 +396,12 @@ func (d *Daemon) handleOpenSentFiles(conn net.Conn, msg *protocol.OpenSentFilesM
 	}
 	if len(paths) > 0 {
 		if monitor := d.sessionMonitor(sessionID); monitor != nil {
-			if !monitor.ReportSentFiles(paths, time.Now(), d.awayFromHome(sessionID)) {
+			if !monitor.ReportSentFiles(paths, d.clock.Wall(), d.awayFromHome(sessionID)) {
 				d.sendError(conn, "sent file monitor view was not applied")
 				return
 			}
 		} else {
-			now := time.Now()
+			now := d.clock.Wall()
 			for _, path := range paths {
 				d.receiveSentFile(sessionID, path, now, callerProfile)
 			}

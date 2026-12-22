@@ -30,7 +30,7 @@ func (d *Daemon) registerAskDefaultCron(runner *jobs.Runner) {
 }
 
 func (d *Daemon) askDefaultHandler(context.Context, *jobs.Job) (any, error) {
-	d.fireDueAskDefaults(d.clock.Now())
+	d.fireDueAskDefaults(d.clock.Wall())
 	return nil, nil
 }
 

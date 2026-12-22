@@ -3,6 +3,7 @@ package stepclock_test
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"os"
@@ -37,7 +38,7 @@ func connectProcess(t *testing.T, hub *stepclock.Hub, socket string) *steppedPro
 	t.Helper()
 	process := dialHub(t, hub, socket)
 	process.send("ready 1 steps")
-	process.receive("stepped 0s")
+	process.receive("stepped []")
 	process.armAndAwait("booted")
 	return process
 }
@@ -108,7 +109,7 @@ func listenHub(t *testing.T) (*stepclock.Hub, string) {
 	return hub, socket
 }
 
-func TestAProcessThatJoinsAfterStepsIsToldTheirSum(t *testing.T) {
+func TestAProcessThatJoinsAfterStepsIsToldEachOfThem(t *testing.T) {
 	hub, socket := listenHub(t)
 	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
 	defer cancel()
@@ -119,7 +120,34 @@ func TestAProcessThatJoinsAfterStepsIsToldTheirSum(t *testing.T) {
 	}
 	restarted := dialHub(t, hub, socket)
 	restarted.send("ready 2 steps")
-	restarted.receive("stepped 1h1m30s")
+	line, err := restarted.reader.ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	var told []struct{ By time.Duration }
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "stepped ")), &told); err != nil {
+		t.Fatalf("the process was greeted with %q: %v", line, err)
+	}
+	if len(told) != 2 || told[0].By != time.Hour || told[1].By != 90*time.Second {
+		t.Fatalf("the process was told of the steps %v, want an hour and then 90 seconds", told)
+	}
+}
+
+func TestWhatAHostStampedIsMovedOnlyByTheStepsTakenBeforeIt(t *testing.T) {
+	clock := stepclock.New()
+	first := time.Now()
+	clock.Advance(20 * time.Minute)
+	second := time.Now()
+	clock.Advance(time.Hour)
+	third := time.Now()
+	for _, stamp := range []struct {
+		at    time.Time
+		steps time.Duration
+	}{{first, 0}, {second, 20 * time.Minute}, {third, 80 * time.Minute}} {
+		if got := clock.WallAt(stamp.at).Sub(stamp.at); got != stamp.steps {
+			t.Errorf("a stamp with %s of steps before it moved by %s", stamp.steps, got)
+		}
+	}
 }
 
 func TestAProcessOfAnOlderReleaseThatJoinsAfterStepsIsSentOnlyTheNextStep(t *testing.T) {

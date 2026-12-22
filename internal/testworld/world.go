@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"nhooyr.io/websocket"
@@ -157,6 +158,13 @@ func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 			"ATTN_CODEX_EXECUTABLE="+filepath.Join(dir, "no-codex"))
 	}
 	return w
+}
+
+// StampWith has the world's fake agents date events by now, which its daemon dates them by too.
+func (w *World) StampWith(now func() time.Time) {
+	if w.kit != nil {
+		w.kit.StampWith(now)
+	}
 }
 
 // OnTranscriptWrite runs step after each transcript write a fake agent makes, before the write returns to the agent.

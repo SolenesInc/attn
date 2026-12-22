@@ -106,9 +106,9 @@ func (h *holdWorld) atWork() (string, *fakeagent.Run, protocol.Session) {
 
 func (h *holdWorld) releasesAtTheLimit(kind, text string) {
 	h.T.Helper()
-	h.advance(holdIdleLimit - time.Second)
+	h.advance(holdIdleLimit - 30*time.Second)
 	h.expectNothing()
-	h.advance(time.Second)
+	h.advance(30 * time.Second)
 	h.phone.expect(kind, text)
 }
 

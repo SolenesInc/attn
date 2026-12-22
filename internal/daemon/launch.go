@@ -390,7 +390,7 @@ func (d *Daemon) keepOrDropFailedLaunch(id protocol.SessionID, userStarted bool)
 }
 
 func (d *Daemon) openFailedLaunchTurn(id protocol.SessionID) {
-	now := time.Now()
+	now := d.clock.Wall()
 	if monitor := d.sessionMonitor(id); monitor != nil {
 		monitor.OpenFailedLaunchTurn(now)
 		return
@@ -401,7 +401,7 @@ func (d *Daemon) openFailedLaunchTurn(id protocol.SessionID) {
 }
 
 func (d *Daemon) settleFailedLaunchTurn(id protocol.SessionID) {
-	now := time.Now()
+	now := d.clock.Wall()
 	if monitor := d.sessionMonitor(id); monitor != nil {
 		monitor.SettleFailedLaunchTurn(now)
 		return

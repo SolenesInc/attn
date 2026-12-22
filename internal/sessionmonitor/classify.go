@@ -85,7 +85,7 @@ func (m *Monitor) ClassifyStop(ctx context.Context, transcriptPath string, stop 
 	if m == nil || !m.current() {
 		return
 	}
-	classificationStartTime := time.Now()
+	classificationStartTime := m.registry.host.Clock().Wall()
 	label := m.Label()
 	m.logf("classifySessionState: starting for session=%s, transcript=%s", label, transcriptPath)
 	m.mu.Lock()
@@ -123,7 +123,7 @@ func (m *Monitor) ClassifyMessage(lastMessage string, stop StopClassification) {
 	if m == nil || !m.current() {
 		return
 	}
-	classificationStartTime := time.Now()
+	classificationStartTime := m.registry.host.Clock().Wall()
 	m.recordClassifierStarted(classificationStartTime)
 	m.classifyLastMessage(classificationStartTime, lastMessage, nil, stop, "")
 }

@@ -62,6 +62,7 @@ type Life interface {
 
 type Clock interface {
 	Now() time.Time
+	Wall() time.Time
 	NewTimer(name stepclock.Name, d time.Duration) stepclock.Timer
 	AfterFunc(name stepclock.Name, d time.Duration, f func()) stepclock.Timer
 }

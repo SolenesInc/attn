@@ -4,7 +4,6 @@ import (
 	"net"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
 )
@@ -38,7 +37,7 @@ func hasScheduledWork(msg *protocol.StopMessage) bool {
 func (d *Daemon) handleBackgroundTaskStarted(conn net.Conn, msg *protocol.BackgroundTaskStartedMessage) {
 	sessionID := d.sessionInTerminal(msg.ID)
 	if task := strings.TrimSpace(msg.TaskID); task != "" {
-		d.monitorInTerminal(msg.ID, sessionID).RecordBackgroundLaunch(task, time.Now())
+		d.monitorInTerminal(msg.ID, sessionID).RecordBackgroundLaunch(task, d.clock.Wall())
 	}
 	d.sendOK(conn)
 }

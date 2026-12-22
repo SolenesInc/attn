@@ -59,7 +59,7 @@ func (d *Daemon) runAsk(ctx context.Context, c command.Caller, a command.AskArgs
 	if err != nil {
 		return nil, err
 	}
-	parts, err := ask.Parse(a.Markdown, d.clock.Now())
+	parts, err := ask.Parse(a.Markdown, d.clock.Wall())
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +101,7 @@ func (d *Daemon) runAskAmend(ctx context.Context, c command.Caller, a command.As
 	if err != nil {
 		return nil, err
 	}
-	parts, err := ask.Parse(a.Markdown, d.clock.Now())
+	parts, err := ask.Parse(a.Markdown, d.clock.Wall())
 	if err != nil {
 		return nil, err
 	}

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"sync"
-	"time"
 
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -770,7 +769,7 @@ func (d *Daemon) settleLaunchPhaseAfterRun(sessionID protocol.SessionID) {
 		return
 	}
 	d.markSessionRecoverable(sessionID)
-	if err := d.store.MarkSessionRecoverable(sessionID, time.Now()); err != nil {
+	if err := d.store.MarkSessionRecoverable(sessionID, d.clock.Wall()); err != nil {
 		d.logf("session lifecycle: mark recoverable %s: %v", sessionID, err)
 	}
 	if monitor := d.sessionMonitor(sessionID); monitor != nil {

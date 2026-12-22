@@ -16,7 +16,7 @@ func TestConversationAndPullRequestReportsRetryAfterStorageRecovers(t *testing.T
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		agent := w.bubbleClaude(t, app, "shop")
-		transcript := fakeagent.WriteClaudeTranscript(t, w.Path("moved"), agent.transcript.ConversationID)
+		transcript := fakeagent.WriteClaudeTranscript(t, w.wall, w.Path("moved"), agent.transcript.ConversationID)
 		transcript.Prompt("continue from the recovered transcript")
 		restore := w.RefuseDatabaseCommits()
 		defer restore()

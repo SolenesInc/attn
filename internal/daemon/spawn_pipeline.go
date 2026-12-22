@@ -309,7 +309,7 @@ func (d *Daemon) checkExistingSessionMembership(req *spawnRequest) *spawnRejecti
 }
 
 func (d *Daemon) normalizeSpawnRequest(req *spawnRequest) *spawnRejection {
-	req.spawnStartedAt = time.Now()
+	req.spawnStartedAt = d.clock.Wall()
 	req.existingSession = d.store.Get(req.msg.ID)
 	if req.addsTerminal {
 		if req.existingSession == nil {
@@ -615,7 +615,7 @@ func (d *Daemon) spawnShownLabel(req *spawnRequest) string {
 }
 
 func (d *Daemon) spawnSessionRecord(req *spawnRequest) *protocol.Session {
-	session := buildSpawnSessionRecord(req.msg, req.agent, req.cwd, d.spawnShownLabel(req), req.profile.ID, req.existingSession, req.policy.startsLaunching, req.isShell, !req.isShell && d.factsOrNone(req.agent, req.kind).Signals.LaunchesWorking, req.parentSessionID, nil)
+	session := buildSpawnSessionRecord(req.msg, req.agent, req.cwd, d.spawnShownLabel(req), req.profile.ID, req.existingSession, req.policy.startsLaunching, req.isShell, !req.isShell && d.factsOrNone(req.agent, req.kind).Signals.LaunchesWorking, req.parentSessionID, nil, d.clock.Wall())
 	session.Kind = req.kind
 	session.Host = req.msg.Host
 	if req.policy.command != nil {
@@ -669,7 +669,7 @@ func (d *Daemon) startSessionTerminal(ctx context.Context, session *protocol.Ses
 	if _, err := Call[struct{}](ctx, d.router(), msg); err != nil {
 		return err
 	}
-	d.terminals().noteStarted(terminal, time.Now())
+	d.terminals().noteStarted(terminal, d.clock.Wall())
 	return nil
 }
 

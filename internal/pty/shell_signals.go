@@ -182,7 +182,7 @@ func (s *Session) runShellForegroundPoller(interval time.Duration) {
 func (s *Session) observeForeground(fgPgid int) {
 	s.signalMu.Lock()
 	defer s.signalMu.Unlock()
-	now := time.Now()
+	now := s.clock.Wall()
 	s.shellSignals.observeTitlePoll(fgPgid)
 	cleared, dropped := s.programStatus.followForeground(fgPgid, s.shellSignals.shellPgid, now)
 	if dropped {

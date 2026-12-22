@@ -26,6 +26,7 @@ type Terminals struct {
 	holds          *outsideHolds
 	mu             sync.Mutex
 	clock          HostClock
+	now            func() time.Time
 	terminals      map[harness.TerminalID]*Terminal
 	onExit         func(ptybackend.ExitInfo)
 	onState        func(harness.TerminalID, pty.Observation)
@@ -72,7 +73,7 @@ type terminalStall struct {
 }
 
 func NewTerminals(t testing.TB) *Terminals {
-	b := &Terminals{holds: newOutsideHolds(t), terminals: map[harness.TerminalID]*Terminal{}, modSocket: terminalModSocket{reopened: make(chan struct{})}}
+	b := &Terminals{holds: newOutsideHolds(t), now: time.Now, terminals: map[harness.TerminalID]*Terminal{}, modSocket: terminalModSocket{reopened: make(chan struct{})}}
 	t.Cleanup(func() {
 		b.mu.Lock()
 		defer b.mu.Unlock()
@@ -81,6 +82,20 @@ func NewTerminals(t testing.TB) *Terminals {
 		}
 	})
 	return b
+}
+
+// StampWith has the terminals date what they report by now. They date it by real time otherwise, as a PTY host does.
+func (b *Terminals) StampWith(now func() time.Time) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.now = now
+}
+
+func (b *Terminals) stamp() time.Time {
+	b.mu.Lock()
+	now := b.now
+	b.mu.Unlock()
+	return now()
 }
 
 // HostClock is the stepped clock of a daemon these terminals serve as its PTY host. The terminals hold it while the
@@ -346,7 +361,7 @@ func (b *Terminals) Recover(ctx context.Context) (ptybackend.RecoveryReport, err
 	b.mu.Unlock()
 	if notify != nil {
 		for id, signal := range replay {
-			notify(id, pty.Observation{Source: pty.SourceWorkerInfo, Claim: "working", Detail: "watch subscribe replay", At: time.Now()})
+			notify(id, pty.Observation{Source: pty.SourceWorkerInfo, Claim: "working", Detail: "watch subscribe replay", At: b.stamp()})
 			notify(id, signal)
 		}
 	}
@@ -533,7 +548,7 @@ func (t *Terminal) WorkerReportsItsProcessRunning() {
 }
 
 func (t *Terminal) observe(source pty.Source, claim, detail string) {
-	t.report(pty.Observation{Source: source, Claim: claim, Detail: detail, At: time.Now()})
+	t.report(pty.Observation{Source: source, Claim: claim, Detail: detail, At: t.owner.stamp()})
 }
 
 func (t *Terminal) report(signal pty.Observation) {

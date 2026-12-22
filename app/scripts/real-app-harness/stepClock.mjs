@@ -18,7 +18,7 @@ export async function stepClock(socketPath, timeoutMs) {
   const pending = new Map();
   let revision = 0;
   let marked = 0;
-  let steppedMs = 0;
+  const steps = [];
   let armedWaiters = [];
   let idleWaiters = [];
 
@@ -65,7 +65,7 @@ export async function stepClock(socketPath, timeoutMs) {
           return;
         }
         peer.pid = Number(fields[1]);
-        if (fields[2] === 'steps') socket.write(`stepped ${steppedMs}ms\n`);
+        if (fields[2] === 'steps') socket.write(`stepped ${JSON.stringify(steps)}\n`);
         return;
       }
       if (fields[0] === 'armed' && fields.length === 4) {
@@ -109,7 +109,7 @@ export async function stepClock(socketPath, timeoutMs) {
   return {
     env: { ATTN_STEP_CLOCK_SOCK: socketPath },
     advance(duration) {
-      steppedMs += durationMs(duration);
+      steps.push({ At: new Date().toISOString(), By: Math.round(durationMs(duration) * 1e6) });
       marked = revision;
       const stepping = [...peers].filter(peer => peer.pid !== undefined);
       return guarded(() => `step clock advance ${duration}: processes [${stepping.filter(peer => !peer.closed).map(peer => peer.pid).join(', ')}] did not all advance`, () => Promise.all(stepping.map(peer => new Promise(resolve => {

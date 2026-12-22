@@ -146,6 +146,7 @@ func TestASharedCodexRunPastTwentyMinutesTakesItsMailAndTheUsersWordsInItsRunnin
 	app, cli := w.App(), w.Client()
 	registerSessions(t, w, cli, "lead")
 	session, run := sharedCodexInATurn(t, w, app)
+	codexReportsItsRun(app, run, session)
 	w.awaitArmed(sessionmonitor.OvertimeTimer)
 	if early := sendAgentMessage(t, cli, "lead", session, "rebase onto main"); early.Status != protocol.AgentMsgStatusQueued {
 		t.Fatalf("a message to a run under 20 minutes = %+v, want queued for the turn's end", early)
@@ -160,7 +161,10 @@ func TestASharedCodexRunPastTwentyMinutesTakesItsMailAndTheUsersWordsInItsRunnin
 	if got := w.CodexServer().Prompted(run.ConversationID); got != "check the rounding" {
 		t.Fatalf("the running turn took %q, want the annotation", got)
 	}
-	stayedWorkingOnOneTurn(t, app, session, before, func() { run.Reply("Rebased. <!-- attn:state=idle -->") })
+	stayedWorkingOnOneTurn(t, app, session, before, func() {
+		run.Reply("Rebased. <!-- attn:state=idle -->")
+		run.ProgramStatus("state=done:app=codex")
+	})
 }
 
 func TestAChatsRunPastTwentyMinutesTakesItsMailInItsRunningTurn(t *testing.T) {

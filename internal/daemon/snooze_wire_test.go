@@ -24,7 +24,7 @@ func TestASnoozeBeforeTheFirstConversationReportStillWakes(t *testing.T) {
 		deadline := time.Now().Add(time.Minute)
 		snoozeUntil(app, id, deadline)
 		testworld.AwaitSession(app, id, func(s protocol.Session) bool { return snoozedUntil(s).Equal(deadline) })
-		picked := fakeagent.WriteClaudeTranscript(t, cwd, "first-conversation")
+		picked := fakeagent.WriteClaudeTranscript(t, w.wall, cwd, "first-conversation")
 		if err := cli.ObserveAgentConversation(terminal, picked.ConversationID, picked.Path, ""); err != nil {
 			t.Fatal(err)
 		}
@@ -43,7 +43,7 @@ func TestAClearedConversationsSnoozeStillWakes(t *testing.T) {
 		first := w.Spawn(app, fakeagent.Claude, cwd)
 		terminal := protocol.TerminalID(w.Terminal(first))
 		for _, native := range []string{string(w.terminal(first).Options.ID), "after-clear"} {
-			transcript := fakeagent.WriteClaudeTranscript(t, cwd, native)
+			transcript := fakeagent.WriteClaudeTranscript(t, w.wall, cwd, native)
 			if err := cli.ObserveAgentConversation(terminal, transcript.ConversationID, transcript.Path, ""); err != nil {
 				t.Fatal(err)
 			}

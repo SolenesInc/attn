@@ -226,14 +226,14 @@ func (p *phonePushes) handle(ctx context.Context, ev bus.Event) error {
 }
 
 func (p *phonePushes) run(ctx context.Context) {
-	cutoff := p.d.clock.Now().Add(-sentPhonePushRetention).UnixMilli()
+	cutoff := p.d.clock.Wall().Add(-sentPhonePushRetention).UnixMilli()
 	if err := p.d.store.PruneSentPhonePushesBefore(cutoff); err != nil {
 		p.d.logf("phone push: pruning sent pushes: %v", err)
 	}
 	if held, err := p.d.store.HeldPhonePushes(); err != nil {
 		p.d.logf("phone push: reading held pushes: %v", err)
 	} else if len(held) > 0 {
-		p.held, p.restoredAt = held, p.d.clock.Now()
+		p.held, p.restoredAt = held, p.d.clock.Wall()
 	}
 	for {
 		wake := p.releaseDue(ctx)
@@ -269,20 +269,20 @@ func (p *phonePushes) handleFact(ctx context.Context, ev bus.Event) error {
 	switch ev.Name {
 	case FactAskClosed:
 		p.forget(FactAskOpened, ev.Subject)
-		return p.clearID(ctx, "a:"+ev.Subject, p.d.clock.Now().UnixMilli())
+		return p.clearID(ctx, "a:"+ev.Subject, p.d.clock.Wall().UnixMilli())
 	case FactSessionClosed, FactSessionUnregistered, FactSessionTerminated:
 		sessionID := protocol.SessionID(ev.Subject)
 		delete(p.pushedEpisode, sessionID)
 		delete(p.pushedAgentTurn, sessionID)
 		p.forget(FactSessionStateChanged, ev.Subject)
-		return p.clearID(ctx, "s:"+ev.Subject, p.d.clock.Now().UnixMilli())
+		return p.clearID(ctx, "s:"+ev.Subject, p.d.clock.Wall().UnixMilli())
 	case FactWorktreeSessionsRemoved:
-		return p.sweepRemovedSessions(ctx, p.d.clock.Now().UnixMilli())
+		return p.sweepRemovedSessions(ctx, p.d.clock.Wall().UnixMilli())
 	case FactSessionStateChanged:
 		sessionID := protocol.SessionID(ev.Subject)
 		session, view, hasView := p.d.phonePushSessionForEvent(sessionID, ev)
 		if i := p.heldAt(FactSessionStateChanged, ev.Subject); i >= 0 {
-			if session == nil || (hasView && !heldSessionValid(p.held[i], session, view, p.d.clock.Now())) {
+			if session == nil || (hasView && !heldSessionValid(p.held[i], session, view, p.d.clock.Wall())) {
 				p.forget(FactSessionStateChanged, ev.Subject)
 			}
 		}
@@ -291,11 +291,11 @@ func (p *phonePushes) handleFact(ctx context.Context, ev bus.Event) error {
 				delete(p.pushedEpisode, sessionID)
 				delete(p.pushedAgentTurn, sessionID)
 			}
-			return p.clearID(ctx, "s:"+ev.Subject, p.d.clock.Now().UnixMilli())
+			return p.clearID(ctx, "s:"+ev.Subject, p.d.clock.Wall().UnixMilli())
 		}
 		return p.push(ctx, ev)
 	case FactAskAmended:
-		return p.clearRows(ctx, "a:"+ev.Subject, p.d.clock.Now().UnixMilli(), func(row store.SentPhonePush) bool { return row.InlineReply })
+		return p.clearRows(ctx, "a:"+ev.Subject, p.d.clock.Wall().UnixMilli(), func(row store.SentPhonePush) bool { return row.InlineReply })
 	case FactAskOpened:
 		return p.push(ctx, ev)
 	default:
@@ -356,7 +356,7 @@ func (p *phonePushes) clearID(ctx context.Context, id string, clearTimeMs int64)
 
 func (p *phonePushes) clearRows(ctx context.Context, id string, clearTimeMs int64, wanted func(store.SentPhonePush) bool) error {
 	d := p.d
-	deadline := d.clock.Now().Add(phonePushFreshFor)
+	deadline := d.clock.Wall().Add(phonePushFreshFor)
 	for {
 		rows, err := d.store.SentPhonePushesForID(id)
 		if err != nil {
@@ -372,7 +372,7 @@ func (p *phonePushes) clearRows(ctx context.Context, id string, clearTimeMs int6
 		if linkDown == nil {
 			return nil
 		}
-		d.logf("phone push: waiting up to %s for the link to clear %s: %v", deadline.Sub(d.clock.Now()), id, linkDown)
+		d.logf("phone push: waiting up to %s for the link to clear %s: %v", deadline.Sub(d.clock.Wall()), id, linkDown)
 		if err := d.awaitConnect(ctx, nextConnect, deadline); err != nil {
 			if errors.Is(err, errPhonePushExpired) {
 				d.logf("phone push: dropped clear %s: the link stayed down past the %s freshness limit: %v", id, phonePushFreshFor, linkDown)
@@ -396,7 +396,7 @@ func (p *phonePushes) releaseAt() time.Time {
 }
 
 func (p *phonePushes) holds(fact, subject string) bool {
-	now := p.d.clock.Now()
+	now := p.d.clock.Wall()
 	if !now.Before(p.releaseAt()) {
 		return false
 	}
@@ -408,7 +408,7 @@ func (p *phonePushes) releaseDue(ctx context.Context) phonePushWake {
 		p.restoredAt = time.Time{}
 		return phonePushWake{}
 	}
-	if at := p.releaseAt(); p.d.clock.Now().Before(at) {
+	if at := p.releaseAt(); p.d.clock.Wall().Before(at) {
 		return phonePushWake{at: at}
 	}
 	if p.d.isRecovering() {
@@ -453,7 +453,7 @@ func (p *phonePushes) push(ctx context.Context, ev bus.Event) error {
 			pausepoint.At(pausepoint.PhonePushSent)
 			return nil
 		}
-		d.logf("phone push: waiting up to %s for the link to send %s %s: %v", note.freshUntil.Sub(d.clock.Now()), note.Kind, note.SessionID, linkDown)
+		d.logf("phone push: waiting up to %s for the link to send %s %s: %v", note.freshUntil.Sub(d.clock.Wall()), note.Kind, note.SessionID, linkDown)
 		if err := d.awaitConnect(ctx, nextConnect, note.freshUntil); err != nil {
 			if errors.Is(err, errPhonePushExpired) {
 				d.logf("phone push: dropped %s %s: the link stayed down past the %s freshness limit: %v", note.Kind, note.SessionID, phonePushFreshFor, linkDown)
@@ -523,7 +523,7 @@ func (p *phonePushes) heldNote(ctx context.Context, h store.HeldPhonePush) (phon
 	}
 	sessionID := protocol.SessionID(h.Subject)
 	session, view, ok := d.phonePushSession(sessionID)
-	if !ok || !heldSessionValid(h, session, view, d.clock.Now()) {
+	if !ok || !heldSessionValid(h, session, view, d.clock.Wall()) {
 		return phonePushNote{}, false
 	}
 	note := d.sessionNote(ctx, session, h.Kind, stateEpisode(h.Episode))
@@ -586,11 +586,11 @@ func (d *Daemon) phoneNote(ctx context.Context, pushes *phonePushes, ev bus.Even
 	case FactAskOpened:
 		note, ok = d.askNote(ev.Subject)
 	}
-	return note, ok && d.clock.Now().Before(note.freshUntil)
+	return note, ok && d.clock.Wall().Before(note.freshUntil)
 }
 
 func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[string]bool) (linkDown error) {
-	now := d.clock.Now()
+	now := d.clock.Wall()
 	pairings, err := d.store.ActivePhonePairings(now)
 	if err != nil {
 		d.logf("phone push: reading pairings: %v", err)
@@ -806,13 +806,13 @@ func (d *Daemon) inAutomationsQueue(id protocol.SessionID) bool {
 func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, ev bus.Event) (phonePushNote, bool) {
 	sessionID := protocol.SessionID(ev.Subject)
 	session, view, _ := d.phonePushSessionForEvent(sessionID, ev)
-	if session == nil || !protocol.Deref(session.TurnOwed) || turnSnoozedAt(session, d.clock.Now()) {
+	if session == nil || !protocol.Deref(session.TurnOwed) || turnSnoozedAt(session, d.clock.Wall()) {
 		delete(pushes.pushedEpisode, sessionID)
 		delete(pushes.pushedAgentTurn, sessionID)
 		return phonePushNote{}, false
 	}
 	if _, hasSnap := decodeSessionRuntimeFact(ev); hasSnap {
-		if liveView, ok := d.sessionRuntimeView(sessionID); ok && phonePushTurnSuperseded(view, liveView, d.clock.Now()) {
+		if liveView, ok := d.sessionRuntimeView(sessionID); ok && phonePushTurnSuperseded(view, liveView, d.clock.Wall()) {
 			return phonePushNote{}, false
 		}
 	}
@@ -1040,7 +1040,7 @@ func (d *Daemon) askNote(askID string) (phonePushNote, bool) {
 	}
 	title := protocol.Deref(shown.wire.SeedTitle)
 	if session := d.store.Get(stored.SessionID); session != nil {
-		if turnSnoozedAt(session, d.clock.Now()) {
+		if turnSnoozedAt(session, d.clock.Wall()) {
 			return phonePushNote{}, false
 		}
 		title = d.phoneSessionTitle(session)

@@ -16,7 +16,7 @@ func (d *Daemon) sendToInbox(item inbox.Item) (inbox.Receipt, error) {
 		item.ID = uuid.NewString()
 	}
 	beforeSave := d.clock.Now()
-	id, err := d.store.PutInbox(item, time.Now())
+	id, err := d.store.PutInbox(item, d.clock.Wall())
 	if err != nil {
 		return inbox.Receipt{}, err
 	}

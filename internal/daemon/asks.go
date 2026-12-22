@@ -52,7 +52,7 @@ func (d *Daemon) askOpen(msg *protocol.AskOpenMessage) (protocol.Ask, error) {
 	if err != nil {
 		return protocol.Ask{}, err
 	}
-	openedAt := d.clock.Now()
+	openedAt := d.clock.Wall()
 	parts, err := ask.Parse(msg.Markdown, openedAt)
 	if err != nil {
 		return protocol.Ask{}, err
@@ -179,7 +179,7 @@ func (d *Daemon) askAmend(msg *protocol.AskAmendMessage) (protocol.Ask, error) {
 	if strings.TrimSpace(msg.Markdown) == "" {
 		return protocol.Ask{}, protocol.Refuse(protocol.RefusalInvalidInput, "the amendment has no markdown; write what changed")
 	}
-	parts, err := ask.Parse(msg.Markdown, d.clock.Now())
+	parts, err := ask.Parse(msg.Markdown, d.clock.Wall())
 	if err != nil {
 		return protocol.Ask{}, err
 	}
@@ -218,7 +218,7 @@ func (d *Daemon) askAmend(msg *protocol.AskAmendMessage) (protocol.Ask, error) {
 	}
 	fact := busFact(FactAskAmended, shown.stored.ID)
 	ps := d.profileStore(shown.profileID)
-	err = ps.AmendAsk(shown.stored.ID, store.AskAmendment{Markdown: msg.Markdown, AmendedAt: d.clock.Now(), References: references}, fact)
+	err = ps.AmendAsk(shown.stored.ID, store.AskAmendment{Markdown: msg.Markdown, AmendedAt: d.clock.Wall(), References: references}, fact)
 	if errors.Is(err, store.ErrAskNotOpen) {
 		d.forgetAskImages([]string{shown.stored.ID})
 		return protocol.Ask{}, errAskGone
@@ -441,7 +441,7 @@ func (d *Daemon) tellWithdrawnAsk(overseer protocol.SessionID, withdrawn store.A
 		}
 	}
 	beforeSave := d.clock.Now()
-	message := inbox.Message{ID: uuid.NewString(), Sender: by, Body: text, CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+	message := inbox.Message{ID: uuid.NewString(), Sender: by, Body: text, CreatedAt: d.clock.Wall().UTC().Format(time.RFC3339Nano)}
 	if err := d.store.PutPeerMessage(message, withdrawn.To); err != nil {
 		d.logf("asks: telling %s that %s was withdrawn: %v", withdrawn.To, withdrawn.ID, err)
 		return
@@ -561,7 +561,7 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 		note := garden.Note{Seed: seedID, Kind: garden.NoteKindAnswer, Body: text}
 		err = d.replyToAskWithNote(profileID, stored.ID, reply, &answer, note, closedFact)
 	} else {
-		err = d.profileStore(profileID).ReplyToAsk(stored.ID, reply, &answer, time.Now(), closedFact)
+		err = d.profileStore(profileID).ReplyToAsk(stored.ID, reply, &answer, d.clock.Wall(), closedFact)
 	}
 	if errors.Is(err, store.ErrAskNotOpen) || errors.Is(err, store.ErrInboxItemExists) {
 		if submission != "" && d.answerAlreadyCommitted(profileID, stored.ID, submission) {
@@ -730,7 +730,7 @@ func (d *Daemon) commitDismissal(profileID string, stored store.Ask, wire protoc
 		note := garden.Note{Seed: seedID, Kind: garden.NoteKindNote, Body: ask.Dismissed(wire)}
 		err = d.replyToAskWithNote(profileID, stored.ID, reply, nil, note, closedFact)
 	} else {
-		err = d.profileStore(profileID).ReplyToAsk(stored.ID, reply, nil, time.Now(), closedFact)
+		err = d.profileStore(profileID).ReplyToAsk(stored.ID, reply, nil, d.clock.Wall(), closedFact)
 	}
 	if errors.Is(err, store.ErrAskNotOpen) {
 		return errAskGone
@@ -820,7 +820,7 @@ func (d *Daemon) followUpAsk(msg *protocol.AskFollowUpMessage, profileID string)
 			return d.store.PutInboxWithNote(followUp, write, fact, events, now)
 		})
 	} else {
-		err = d.store.PutNewInbox(followUp, time.Now())
+		err = d.store.PutNewInbox(followUp, d.clock.Wall())
 	}
 	if errors.Is(err, store.ErrInboxItemExists) {
 		return d.inboxHolder(to), nil
@@ -889,7 +889,7 @@ func (d *Daemon) addressedText(stored store.Ask, to who.Address, text string) st
 }
 
 func (d *Daemon) askRepliesForgetHandler(_ context.Context, _ *jobs.Job) (any, error) {
-	ids, err := d.store.ForgetRepliesBefore(time.Now().Add(-askReplyShownFor), FactAskClosed)
+	ids, err := d.store.ForgetRepliesBefore(d.clock.Wall().Add(-askReplyShownFor), FactAskClosed)
 	if err != nil {
 		return nil, fmt.Errorf("forgetting ask replies: %w", err)
 	}
@@ -1036,7 +1036,7 @@ func (d *Daemon) tellAskerOfClosedSeed(withdrawn store.Ask, seed garden.Seed, by
 	text := fmt.Sprintf("%s %s %s, which withdrew your ask %s (%q) from the user, so no answer will come.",
 		d.actorView(by).Name, seed.Status, seed.ID, withdrawn.ID, withdrawn.Subject)
 	item := inbox.Item{ID: uuid.NewString(), To: to, Kind: inbox.Notice, Source: askWithdrawnSource, Key: withdrawn.ID, Text: text}
-	if _, err := d.store.PutInbox(item, time.Now()); err != nil {
+	if _, err := d.store.PutInbox(item, d.clock.Wall()); err != nil {
 		d.logf("asks: telling %s that %s was withdrawn: %v", withdrawn.SessionID, withdrawn.ID, err)
 		return
 	}

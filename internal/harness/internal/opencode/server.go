@@ -700,7 +700,7 @@ func (r *runtime) serverMissing(ctx context.Context, profile string) {
 		if session.ProfileID != profile || !r.launched(session.ID) || r.host.Sessions().Remote(session.ID) || !inTurn(session.State) || shown[session.ID] {
 			continue
 		}
-		now := time.Now()
+		now := r.host.Clock().Wall()
 		r.host.Events().Turn(harness.FromSession(session.ID), now, harness.TurnEvent{
 			Turn:     harness.TurnAborted,
 			Inferred: true,

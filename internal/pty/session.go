@@ -54,6 +54,7 @@ type terminalQueries struct {
 }
 
 type Session struct {
+	clock        *stepclock.Clock
 	id           string
 	lifecycleID  string
 	cwd          string
@@ -447,7 +448,7 @@ func (s *Session) observeSignals(programReports []ghosttyvt.ProgramStatus, data 
 	}
 	s.signalMu.Lock()
 	defer s.signalMu.Unlock()
-	now := time.Now()
+	now := s.clock.Wall()
 	for _, obs := range s.programStatus.Observe(programReports, now) {
 		s.emitSignal(obs)
 	}

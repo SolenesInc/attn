@@ -45,7 +45,7 @@ func (d *Daemon) deliverAutomationMessage(run *store.AutomationRun, req automati
 		"definition": definition.Name, "brief": req.Prompt, "input_path": inputPath,
 	})
 	item := inbox.Item{ID: "automation-run/" + run.ID, To: to, Kind: inbox.AutomationMessage, Source: strconv.Itoa(definition.ID), Hint: definition.Name, Text: text}
-	if _, err := d.store.PutInbox(item, time.Now()); err != nil {
+	if _, err := d.store.PutInbox(item, d.clock.Wall()); err != nil {
 		return fmt.Errorf("put the message in %s's mailbox: %w", member.Name, err)
 	}
 	if err := d.store.MarkAutomationRunDelivered(run.ID, time.Now()); err != nil {

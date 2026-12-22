@@ -55,7 +55,7 @@ func (d *Daemon) gardenTime() time.Time {
 	if d.home.gardenNow != nil {
 		return d.home.gardenNow().UTC()
 	}
-	return time.Now().Add(d.clock.Advanced()).UTC()
+	return d.clock.Wall().UTC()
 }
 
 func formatGardenTime(at time.Time) string {

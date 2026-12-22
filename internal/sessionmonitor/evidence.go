@@ -53,7 +53,7 @@ func (m *Monitor) UpdateEvidence(unchanged func(*Evidence) bool, mutate func(*Ev
 	mutate(&evidence)
 	m.watch.terminal, m.evidence = evidence.TerminalEvidence, evidence.ConversationEvidence
 	m.watch.mu.Unlock()
-	m.recordUnseenRunLocked(evidence, time.Now())
+	m.recordUnseenRunLocked(evidence, m.registry.host.Clock().Wall())
 	m.resolveSoonLocked()
 	promptTaken := owed && !evidence.InitialPromptOwed
 	var view View
@@ -73,7 +73,7 @@ func (m *Monitor) RecordPTY(obs pty.Observation) bool {
 	}
 	at := obs.At
 	if at.IsZero() {
-		at = time.Now()
+		at = m.registry.host.Clock().Wall()
 	}
 	mutate, ok := PTYEvidence(obs, at)
 	if !ok {
@@ -349,7 +349,7 @@ func (m *Monitor) RecordBracket(state string) {
 	if m == nil {
 		return
 	}
-	at := time.Now()
+	at := m.registry.host.Clock().Wall()
 	m.RecordEvidence(at, func(e *Evidence) {
 		switch state {
 		case protocol.StateWorking:
@@ -421,7 +421,7 @@ func (m *Monitor) RecordTurnAborted(detail string, abortedAt, observedAt time.Ti
 		return
 	}
 	if observedAt.IsZero() {
-		observedAt = time.Now()
+		observedAt = m.registry.host.Clock().Wall()
 	}
 	at := abortedAt
 	if at.IsZero() {
@@ -443,7 +443,7 @@ func (m *Monitor) RecordTurnEnded(classifies bool) {
 	if m == nil {
 		return
 	}
-	at := time.Now()
+	at := m.registry.host.Clock().Wall()
 	m.RecordEvidence(at, func(e *Evidence) {
 		m.input.userSubmit = false
 		recordAgentStopped(e)
@@ -471,7 +471,7 @@ func (m *Monitor) RecordStopFacts(backgroundWork, pendingCron bool) {
 	if m == nil {
 		return
 	}
-	m.RecordEvidence(time.Now(), func(e *Evidence) {
+	m.RecordEvidence(m.registry.host.Clock().Wall(), func(e *Evidence) {
 		recordStop(e)
 		e.BackgroundWork = backgroundWork
 		e.PendingCron = pendingCron
@@ -482,7 +482,7 @@ func (m *Monitor) RecordReviewer(inLoop bool) {
 	if m == nil {
 		return
 	}
-	m.RecordEvidence(time.Now(), func(e *Evidence) {
+	m.RecordEvidence(m.registry.host.Clock().Wall(), func(e *Evidence) {
 		e.ReviewerInLoop = inLoop
 	})
 }
@@ -495,7 +495,7 @@ func (m *Monitor) RecordApproval(detail string) {
 	if m == nil {
 		return
 	}
-	at := time.Now()
+	at := m.registry.host.Clock().Wall()
 	m.RecordEvidence(at, func(e *Evidence) {
 		e.LastHarnessEvent = &sessionstate.Observation{
 			Source:     sessionstate.SourceHarnessEvent,
@@ -510,7 +510,7 @@ func (m *Monitor) RecordPromptIdle() {
 	if m == nil {
 		return
 	}
-	at := time.Now()
+	at := m.registry.host.Clock().Wall()
 	m.RecordEvidence(at, func(e *Evidence) {
 		e.PromptIdleAt = at
 	})
@@ -520,7 +520,7 @@ func (m *Monitor) RecordStopFailure(errorType string, message string) {
 	if m == nil {
 		return
 	}
-	at := time.Now()
+	at := m.registry.host.Clock().Wall()
 	detail := strings.TrimSpace(errorType)
 	if message = strings.TrimSpace(message); message != "" {
 		detail = detail + ": " + message
@@ -543,7 +543,7 @@ func (m *Monitor) RecordCompaction(active bool, trigger string) {
 		m.recordLinkCompaction(active)
 		return
 	}
-	now := time.Now()
+	now := m.registry.host.Clock().Wall()
 	m.RecordEvidence(now, func(e *Evidence) {
 		if active {
 			e.Compacting = true
@@ -596,7 +596,7 @@ func compactionReason(active bool) string {
 
 func (m *Monitor) compactionStateLocked(change Change) bool {
 	m.reason = compactionReason(change.State == protocol.StateWorking)
-	if !m.changeStateLocked(change.State, change.Cause, change.RequestStartedAt, time.Now()) {
+	if !m.changeStateLocked(change.State, change.Cause, change.RequestStartedAt, m.registry.host.Clock().Wall()) {
 		return false
 	}
 	m.state.Origin = change.Origin
@@ -616,7 +616,7 @@ func (m *Monitor) RecordProcessExit() {
 	if m == nil {
 		return
 	}
-	at := time.Now()
+	at := m.registry.host.Clock().Wall()
 	m.RecordEvidence(at, func(e *Evidence) {
 		e.Process = &sessionstate.Observation{
 			Source:     sessionstate.SourceProcess,
@@ -630,7 +630,7 @@ func (m *Monitor) RecordExitPublished(exit Exit) {
 	if m == nil {
 		return
 	}
-	at := time.Now()
+	at := m.registry.host.Clock().Wall()
 	m.UpdateEvidence(func(*Evidence) bool { return !SameExit(m.exit, &exit) }, movedAt(at, func(e *Evidence) {
 		e.Process = &sessionstate.Observation{
 			Source:     sessionstate.SourceProcess,
@@ -651,7 +651,7 @@ func (m *Monitor) concludeClassification(verdict func(*Evidence)) {
 	if m.current() {
 		m.SyncAutoSettle()
 	}
-	m.RecordEvidence(time.Now(), func(e *Evidence) {
+	m.RecordEvidence(m.registry.host.Clock().Wall(), func(e *Evidence) {
 		if verdict != nil {
 			verdict(e)
 		}

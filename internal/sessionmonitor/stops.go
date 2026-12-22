@@ -37,7 +37,7 @@ func (m *Monitor) MarkForcedStop() {
 		return
 	}
 	m.mu.Lock()
-	m.forcedStop = time.Now()
+	m.forcedStop = m.registry.host.Clock().Wall()
 	m.mu.Unlock()
 }
 
@@ -49,7 +49,7 @@ func (m *Monitor) ConsumeForcedStop() bool {
 	defer m.mu.Unlock()
 	at := m.forcedStop
 	m.forcedStop = time.Time{}
-	return !at.IsZero() && time.Since(at) <= forcedStopSuppressTTL
+	return !at.IsZero() && m.registry.host.Clock().Wall().Sub(at) <= forcedStopSuppressTTL
 }
 
 func (m *Monitor) ClearForcedStop() {

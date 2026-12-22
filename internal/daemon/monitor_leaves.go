@@ -42,7 +42,7 @@ func (d *Daemon) runMonitorCommand(_ context.Context, msg protocol.MonitorComman
 	if monitor == nil {
 		return result, fmt.Errorf("session %s: no monitor runs it", msg.SessionID)
 	}
-	now := time.Now()
+	now := d.clock.Wall()
 	if msg.Kind == "agent_turn" {
 		outcome, err := monitor.AgentTurn(protocol.Deref(msg.Action), now)
 		result.Applied, result.Outcome = err == nil, protocol.Ptr(outcome)

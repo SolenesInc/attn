@@ -54,6 +54,7 @@ type Kit struct {
 	nextLaunch       chan *Run
 	answerer         func(*HeadlessTask)
 	onTranscript     func()
+	now              func() time.Time
 	onModLaunch      func() (awaitPoll func())
 	launching        map[*fake]chan struct{}
 	finished         bool
@@ -482,6 +483,9 @@ func (k *Kit) accept() {
 		}
 		f := &fake{}
 		f.peer = newRPCPeer(conn, func(_ *rpcPeer, method string, params json.RawMessage) (any, error) {
+			if method == methodWorldTime {
+				return k.worldTime(), nil
+			}
 			if method == methodHeadless {
 				return k.receiveHeadlessTask(f, params)
 			}
@@ -607,6 +611,23 @@ func (k *Kit) OnModLaunch(step func() (awaitPoll func())) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.onModLaunch = step
+}
+
+// StampWith has the fakes date events by now instead of real time.
+func (k *Kit) StampWith(now func() time.Time) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.now = now
+}
+
+func (k *Kit) worldTime() time.Time {
+	k.mu.Lock()
+	now := k.now
+	k.mu.Unlock()
+	if now == nil {
+		return time.Now()
+	}
+	return now()
 }
 
 // OnTranscriptWrite runs step after each transcript write a fake makes, before that write returns to the fake.

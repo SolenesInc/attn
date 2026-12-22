@@ -3,7 +3,6 @@ package plugin
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
@@ -91,5 +90,5 @@ func (c conversation) request(_ context.Context, method string, in harness.Input
 		}
 		return harness.Custody{Outcome: outcome, Reason: reason}
 	}
-	return harness.Custody{Outcome: harness.Taken, At: time.Now()}
+	return harness.Custody{Outcome: harness.Taken, At: c.src.host.Clock().Wall()}
 }

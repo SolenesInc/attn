@@ -116,7 +116,7 @@ func (c *codex) childRollout(subagent map[string]any, parentThread, text string)
 	if err != nil {
 		return "", err
 	}
-	started := time.Now().UTC()
+	started := worldTime().UTC()
 	path := filepath.Join(c.sessionsDir(), started.Format("2006/01/02"),
 		"rollout-"+started.Format("2006-01-02T15-04-05")+"-"+id.String()+".jsonl")
 	meta := map[string]any{"id": id.String(), "cwd": c.cwd, "source": map[string]any{"subagent": subagent}}

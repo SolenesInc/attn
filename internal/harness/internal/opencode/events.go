@@ -268,7 +268,7 @@ func (f *follower) handle(ctx context.Context, e serverEvent) {
 		item, known := f.queued[d.InboxID]
 		delete(f.queued, d.InboxID)
 		if holder := f.holder(root); known && isRoot && item.kind == "user" && holder != "" {
-			f.r.host.Events().Prompt(harness.FromSession(holder), time.Now(), harness.Prompt{Text: item.text, Live: true})
+			f.r.host.Events().Prompt(harness.FromSession(holder), f.r.host.Clock().Wall(), harness.Prompt{Text: item.text, Live: true})
 		}
 	case "session.compaction.started":
 		if holder := f.holder(root); isRoot && holder != "" {
@@ -470,7 +470,7 @@ func (f *follower) holder(root string) protocol.SessionID {
 
 func (f *follower) report(root string, e harness.TurnEvent) {
 	if holder := f.holder(root); holder != "" {
-		f.r.host.Events().Turn(harness.FromSession(holder), time.Now(), e)
+		f.r.host.Events().Turn(harness.FromSession(holder), f.r.host.Clock().Wall(), e)
 	}
 }
 

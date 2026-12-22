@@ -129,7 +129,7 @@ func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.Ag
 			return nil, command.Refuse(command.CodeAsUserToShellPane, "%s is a shell pane: no agent there takes the user's words, and `{attn agent inbox}` never shows them", sessionDisplayName(target))
 		}
 	}
-	now := time.Now()
+	now := d.clock.Wall()
 	senderParty := d.partyOfSession(sender.ID)
 	counts, err := d.store.PeerMessageGuardCounts(senderParty, address, content, now.Add(-agentMessageDedupeWindow), now.Add(-agentMessageRateWindow))
 	if err != nil {

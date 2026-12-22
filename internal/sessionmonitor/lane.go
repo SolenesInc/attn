@@ -425,7 +425,7 @@ func (m *Monitor) placeLocked(ctx context.Context, delivery Delivery) (Attempt, 
 		l.closing = true
 	}
 	if delivery.origin.kind == originUserConversation {
-		m.runHeardUserLocked(time.Now())
+		m.runHeardUserLocked(m.registry.host.Clock().Wall())
 	}
 	if steering {
 		m.runSteeredLocked()
@@ -670,7 +670,7 @@ func (m *Monitor) LatestRun() uint64 {
 
 func (l *lane) creditLocked(run *runState) {
 	run.credited = true
-	l.lastUserRunAt = time.Now()
+	l.lastUserRunAt = l.monitor.registry.host.Clock().Wall()
 	if open := l.monitor.runs.open; open != nil {
 		open.credited = true
 	}

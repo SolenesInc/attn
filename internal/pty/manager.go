@@ -265,6 +265,7 @@ func (m *Manager) Spawn(opts SpawnOptions) error {
 	}
 
 	session := &Session{
+		clock:          m.clock,
 		id:             opts.ID,
 		promptExpected: ShellIntegrationExpected(usedShell, cmd.Env),
 		cwd:            opts.CWD,

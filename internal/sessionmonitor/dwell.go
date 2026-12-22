@@ -11,28 +11,31 @@ const ReviewerDwellTimer stepclock.Name = "reviewer-dwell"
 
 type dwellPending struct {
 	state protocol.SessionState
-	until time.Time
 	ends  stepclock.Timer
+	ended bool
 }
 
 func (m *Monitor) dwellReady(state protocol.SessionState, dwell time.Duration) bool {
 	host := m.registry.host
-	now := host.Clock().Now()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if dwell <= 0 {
 		m.clearDwellLocked()
 		return true
 	}
-	if m.dwell.state != state || m.dwell.until.IsZero() {
+	if m.dwell == nil || m.dwell.state != state {
 		m.clearDwellLocked()
-		until := now.Add(dwell)
-		m.dwell = dwellPending{state: state, until: until, ends: host.Clock().AfterFuncAt(ReviewerDwellTimer, until, func() {
+		pending := &dwellPending{state: state}
+		pending.ends = host.Clock().AfterFunc(ReviewerDwellTimer, dwell, func() {
+			m.mu.Lock()
+			pending.ended = true
+			m.mu.Unlock()
 			host.Do(string(ReviewerDwellTimer), m.ResolveSoon)
-		})}
+		})
+		m.dwell = pending
 		return false
 	}
-	if now.Before(m.dwell.until) {
+	if !m.dwell.ended {
 		return false
 	}
 	m.clearDwellLocked()
@@ -46,8 +49,8 @@ func (m *Monitor) clearDwell() {
 }
 
 func (m *Monitor) clearDwellLocked() {
-	if m.dwell.ends != nil {
+	if m.dwell != nil {
 		m.dwell.ends.Stop()
 	}
-	m.dwell = dwellPending{}
+	m.dwell = nil
 }

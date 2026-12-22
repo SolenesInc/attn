@@ -53,6 +53,8 @@ func TestADaemonRestartDropsOvertimeAndTheRunCountsItsTwentyMinutesAgain(t *test
 	app.TypeLine(session, "find the flaky checkout test")
 	codex.Prompted()
 	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWorking })
+	codex.ProgramStatus("state=working:app=codex")
+	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return protocol.Deref(x.StateReason) == "program_working" })
 	s.AwaitArmed(sessionmonitor.OvertimeTimer)
 	s.Advance(sessionmonitor.OvertimeAfter)
 
@@ -84,6 +86,7 @@ func TestADaemonRestartDropsOvertimeAndTheRunCountsItsTwentyMinutesAgain(t *test
 	if got := s.CodexServer().Prompted(codex.ConversationID); !strings.Contains(got, doorbellLine) {
 		t.Fatalf("20 minutes after the restart the running turn took %q, want the inbox doorbell", got)
 	}
+	codex.ProgramStatus("state=done:app=codex")
 	endedIdle(app, session, codex)
 }
 

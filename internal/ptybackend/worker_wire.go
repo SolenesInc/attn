@@ -8,6 +8,7 @@ import (
 	"github.com/victorarias/attn/internal/ghosttyvt"
 	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/ptyworker"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 func placementsFromWire(placements []ptyworker.KittyPlacement) []pty.KittyPlacement {
@@ -87,7 +88,7 @@ func observationFromEvent(evt ptyworker.EventEnvelope, claim string, fallbackAt 
 	}
 	if evt.StateObservedAt != nil {
 		if at, err := time.Parse(time.RFC3339Nano, *evt.StateObservedAt); err == nil && !at.IsZero() {
-			obs.At = at
+			obs.At = stepclock.Process().WallAt(at)
 		}
 	}
 	return obs

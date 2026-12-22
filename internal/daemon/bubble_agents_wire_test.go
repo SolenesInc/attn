@@ -98,7 +98,7 @@ func (w *world) bootBubbleClaudeWithItsMod(t *testing.T, id string, polls bool) 
 	if i := slices.Index(term.Options.AgentArgv, "-r"); i >= 0 && i+1 < len(term.Options.AgentArgv) && !strings.HasPrefix(term.Options.AgentArgv[i+1], "-") {
 		conversation = term.Options.AgentArgv[i+1]
 	}
-	agent := &bubbleClaude{t: t, w: w, id: id, self: string(term.Options.ID), cli: w.Client(), term: term, transcript: fakeagent.WriteClaudeTranscript(t, cwd, conversation), tookWait: make(chan struct{})}
+	agent := &bubbleClaude{t: t, w: w, id: id, self: string(term.Options.ID), cli: w.Client(), term: term, transcript: fakeagent.WriteClaudeTranscript(t, w.wall, cwd, conversation), tookWait: make(chan struct{})}
 	term.OnSubmit(agent.take)
 	if polls {
 		term.ClaudeStarted()

@@ -89,7 +89,7 @@ func (c codexConversation) Deliver(_ context.Context, in harness.Input) harness.
 	if err != nil {
 		return harness.Custody{Reason: fmt.Sprintf("deliver to shared Codex conversation %s: %v", conversation, err)}
 	}
-	return harness.Custody{Outcome: harness.Taken, At: time.Now(), TookAs: took}
+	return harness.Custody{Outcome: harness.Taken, At: c.shared.host.Clock().Wall(), TookAs: took}
 }
 
 func (r *codexShared) startTurn(ctx context.Context, s *codexServer, client *codexshared.Client, sessionID protocol.SessionID, conversation string, in harness.Input) (took harness.TurnUse, err error) {
@@ -302,14 +302,14 @@ func (r *codexShared) observe(sessionID protocol.SessionID, turn harness.Turn) {
 		r.report(sessionID, session, turn)
 		return
 	}
-	r.host.Sessions().TraceServerStatus(sessionID, turn, time.Now())
+	r.host.Sessions().TraceServerStatus(sessionID, turn, r.host.Clock().Wall())
 	if turn == harness.TurnEnded && r.terminalClaimsWorking(sessionID) {
 		r.checkWorkingSoon(sessionID)
 	}
 }
 
 func (r *codexShared) report(sessionID protocol.SessionID, session *protocol.Session, turn harness.Turn) {
-	now := time.Now()
+	now := r.host.Clock().Wall()
 	r.host.Sessions().TraceServerStatus(sessionID, turn, now)
 	reporter := harness.FromSession(sessionID)
 	if turn == harness.TurnEnded {

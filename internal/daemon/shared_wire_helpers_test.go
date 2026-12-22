@@ -327,7 +327,7 @@ func moddedClaudeWithVerdicts(t *testing.T, w *world, app *testworld.Peer) (stri
 func parkOnBackgroundWork(t *testing.T, w *world, cli *client.Client, run *fakeagent.Run, session string) {
 	t.Helper()
 	run.Stream("The deploy is running in the background.")
-	transcript := fakeagent.WriteClaudeTranscript(t, w.Path("shop"), run.ConversationID)
+	transcript := fakeagent.WriteClaudeTranscript(t, w.wall, w.Path("shop"), run.ConversationID)
 	if err := cli.SendStop(protocol.TerminalID(w.Terminal(session)), transcript.Path, client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{{Kind: protocol.Ptr("background_session"), Description: protocol.Ptr("./deploy.sh staging")}}}); err != nil {
 		t.Fatalf("stop with background work: %v", err)
 	}
@@ -755,6 +755,15 @@ func getSessionAnnotations(app *testworld.Peer, sessionID string) protocol.Sessi
 	return testworld.Request(app, protocol.SessionAnnotationsGetMessage{
 		Cmd: protocol.CmdSessionAnnotationsGet, RequestID: requestID, SessionID: protocol.SessionID(sessionID),
 	}, protocol.EventSessionAnnotationsGetResult, func(r protocol.SessionAnnotationsGetResultMessage) bool { return r.RequestID == requestID })
+}
+
+// codexReportsItsRun has a working fake Codex report its run in its program status, as Codex does. A title alone counts
+// as working only while Codex keeps redrawing it, so a silent one is stuck 90 s into a step.
+func codexReportsItsRun(app *testworld.Peer, codex *fakeagent.Run, session string) {
+	app.T.Helper()
+	mark := len(app.Log())
+	codex.ProgramStatus("state=working:app=codex")
+	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return protocol.Deref(s.StateReason) == "program_working" })
 }
 
 func codexAtWork(t *testing.T, w *world, app *testworld.Peer) (string, *fakeagent.Run, protocol.Session) {

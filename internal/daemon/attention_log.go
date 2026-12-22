@@ -161,7 +161,7 @@ func (d *Daemon) loadAttentionLog(homeCtx context.Context) bool {
 		if homeCtx.Err() != nil {
 			return false
 		}
-		d.appendAttentionLog(attention.LogEntry{Kind: attention.LogFollowUp, At: d.clock.Now(), Session: verdict.session, VerdictAt: &verdict.at, FollowUp: followUpUnknown})
+		d.appendAttentionLog(attention.LogEntry{Kind: attention.LogFollowUp, At: d.clock.Wall(), Session: verdict.session, VerdictAt: &verdict.at, FollowUp: followUpUnknown})
 	}
 	return homeCtx.Err() == nil
 }

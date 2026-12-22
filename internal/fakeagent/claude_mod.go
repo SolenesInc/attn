@@ -285,7 +285,7 @@ func (m *fakeMod) place(instance string, message fakeModMessage) {
 		stop := m.stop
 		m.mu.Unlock()
 		m.post("/claude/ack", map[string]any{"terminal": m.terminal, "instance": instance, "id": message.ID, "outcome": ModEventRefusedStop,
-			"stopped_turn": fmt.Sprint(stop.turn), "stopped_ms_ago": time.Since(stop.at).Milliseconds()})
+			"stopped_turn": fmt.Sprint(stop.turn), "stopped_ms_ago": worldTime().Sub(stop.at).Milliseconds()})
 		m.events <- ModEvent{Kind: ModEventRefusedStop, Text: message.Text}
 	case m.working && message.Turn == fakeModTurnSteer:
 		m.steers = append(m.steers, message)
@@ -636,7 +636,7 @@ func (m *fakeMod) handle(a *agent, method string, params json.RawMessage) (any, 
 		if !m.stopped {
 			return nil, errors.New("the mod holds no stop to date")
 		}
-		m.stop.at = time.Now().Add(-ago)
+		m.stop.at = worldTime().Add(-ago)
 		return struct{}{}, nil
 	case methodModAckHold:
 		m.mu.Lock()
@@ -757,7 +757,7 @@ func (m *fakeMod) esc() []string {
 	m.mu.Lock()
 	held, instance, turn, ended := m.takeHeldLocked(), m.instance, m.turns, m.turnOpen
 	m.working, m.stopped, m.turnOpen, m.holdEnded = false, true, false, false
-	m.stop = fakeModStop{turn: m.turns, at: time.Now()}
+	m.stop = fakeModStop{turn: m.turns, at: worldTime()}
 	m.back = append(m.back, held...)
 	m.mu.Unlock()
 	if ended {

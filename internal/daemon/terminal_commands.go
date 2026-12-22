@@ -379,7 +379,7 @@ func (d *Daemon) runTerminalOpen(ctx context.Context, c command.Caller, a comman
 
 func (d *Daemon) noticeCommandNotTyped(opener protocol.SessionID, terminal protocol.TerminalID, failure error) {
 	notice, beforeSave := commandNotTypedNotice(opener, terminal, failure), d.clock.Now()
-	if err := d.store.NoticeTerminalOpenCommandNotTyped(terminal, notice, time.Now()); err != nil {
+	if err := d.store.NoticeTerminalOpenCommandNotTyped(terminal, notice, d.clock.Wall()); err != nil {
 		d.logf("terminal open: command for %s not typed (%v); telling %s: %v", terminal, failure, opener, err)
 		return
 	}
@@ -393,7 +393,7 @@ func (d *Daemon) noticeCommandsCutByRestart() {
 		return
 	}
 	for _, command := range pending {
-		if err := d.store.NoticeTerminalOpenCommandNotTyped(command.Terminal, commandCutByRestartNotice(command), time.Now()); err != nil {
+		if err := d.store.NoticeTerminalOpenCommandNotTyped(command.Terminal, commandCutByRestartNotice(command), d.clock.Wall()); err != nil {
 			d.logf("terminal open: command for %s cut by a restart; telling %s: %v", command.Terminal, command.Opener, err)
 		}
 	}

@@ -68,6 +68,7 @@ const (
 	methodHoldRejoin           = "hold_rejoin"
 	methodFreeRejoin           = "release_rejoin"
 	methodTranscript           = "transcript_written"
+	methodWorldTime            = "world_time"
 	signalExitBase             = 128
 )
 
@@ -704,8 +705,25 @@ func reportTranscriptWrite() error {
 	return control.call(ctx, methodTranscript, struct{}{}, nil)
 }
 
+// worldTime is the time a fake dates an event by: the one its test's world dates events by, which the world's steps move.
+func worldTime() time.Time {
+	var at time.Time
+	control := transcriptReports.Load()
+	if control == nil {
+		return time.Now()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), HangGuard)
+	defer cancel()
+	if err := control.call(ctx, methodWorldTime, struct{}{}, &at); errors.Is(err, context.DeadlineExceeded) {
+		panic("the test's world did not tell its time: " + err.Error())
+	} else if err != nil {
+		return time.Now()
+	}
+	return at
+}
+
 func now() string {
-	return time.Now().UTC().Format(time.RFC3339Nano)
+	return worldTime().UTC().Format(time.RFC3339Nano)
 }
 
 type flagSpec struct {

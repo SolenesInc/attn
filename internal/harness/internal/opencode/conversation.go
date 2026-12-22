@@ -67,7 +67,7 @@ func (c conversation) Deliver(ctx context.Context, in harness.Input) harness.Cus
 	if err != nil {
 		return harness.Custody{Reason: fmt.Sprintf("deliver to OpenCode conversation %s: %v", c.id, err)}
 	}
-	return harness.Custody{Outcome: harness.Taken, At: time.Now(), TookAs: took}
+	return harness.Custody{Outcome: harness.Taken, At: c.r.host.Clock().Wall(), TookAs: took}
 }
 
 func (c conversation) place(ctx context.Context, at endpoint, id string, in harness.Input) (harness.TurnUse, error) {
@@ -164,7 +164,7 @@ func (c conversation) Compact(ctx context.Context, in harness.Input) harness.Cus
 	if running[c.id] {
 		if holder := c.r.host.Sessions().Holder(c.profile, c.id); holder != "" {
 			c.r.host.Events().Compaction(holder, harness.Compaction{Input: in.ID, Result: harness.CompactionBusy, Reason: "the conversation runs a turn"})
-			return harness.Custody{Outcome: harness.Taken, At: time.Now()}
+			return harness.Custody{Outcome: harness.Taken, At: c.r.host.Clock().Wall()}
 		}
 		return harness.Custody{Outcome: harness.Deferred, Reason: "the conversation runs a turn"}
 	}
@@ -173,7 +173,7 @@ func (c conversation) Compact(ctx context.Context, in harness.Input) harness.Cus
 		c.r.compactedIf(c.id, in.ID)
 		return harness.Custody{Reason: fmt.Sprintf("compact OpenCode conversation %s: %v", c.id, err)}
 	}
-	return harness.Custody{Outcome: harness.Taken, At: time.Now()}
+	return harness.Custody{Outcome: harness.Taken, At: c.r.host.Clock().Wall()}
 }
 
 func (r *runtime) compacting(conversation string, p pendingCompaction) {

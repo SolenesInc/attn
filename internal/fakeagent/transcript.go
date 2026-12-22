@@ -17,13 +17,14 @@ type ClaudeTranscript struct {
 }
 
 // WriteClaudeTranscript writes a conversation's transcript as a Claude launched with
-// --session-id or -r conversation would; an empty conversation is a new one.
-func WriteClaudeTranscript(t testing.TB, cwd, conversation string) *ClaudeTranscript {
+// --session-id or -r conversation would, dated by now; an empty conversation is a new one.
+func WriteClaudeTranscript(t testing.TB, now func() time.Time, cwd, conversation string) *ClaudeTranscript {
 	t.Helper()
 	if conversation == "" {
 		conversation = uuid.NewString()
 	}
 	writer := &claude{
+		now:          now,
 		cfg:          config{ToolHome: os.Getenv("ATTN_TOOL_HOME")},
 		cwd:          cwd,
 		conversation: conversation,
@@ -69,7 +70,7 @@ func (tr *ClaudeTranscript) Halt() {
 }
 
 func (tr *ClaudeTranscript) stamp() {
-	now := time.Now()
+	now := tr.writer.now()
 	if err := os.Chtimes(tr.Path, now, now); err != nil {
 		tr.t.Fatal(err)
 	}

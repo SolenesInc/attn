@@ -51,7 +51,7 @@ func (d *Daemon) checkFinished(verdict attention.LogEntry) {
 		return
 	}
 	view, _ := d.sessionRuntimeView(session)
-	agent := &finishedAgent{verdict: verdict, noticedAt: d.clock.Now(), silent: view.LastModelRequestAt.V}
+	agent := &finishedAgent{verdict: verdict, noticedAt: d.clock.Wall(), silent: view.LastModelRequestAt.V}
 	d.appendAttentionLog(attention.LogEntry{Kind: attention.LogNotice, At: agent.noticedAt, Session: session, To: session, Checkpoint: verdict.Checkpoint,
 		VerdictAt: &verdict.At, Verdict: verdict.Verdict, Decider: verdict.Decider, Label: verdict.Label, Reason: verdict.Reason, SilentSince: agent.silent})
 	a.mu.Lock()
@@ -113,7 +113,7 @@ func (d *Daemon) markFinished(verdict attention.LogEntry) {
 	agent.stopDeadline()
 	agent.silent, agent.mark = view.LastModelRequestAt.V, &mark
 	a.mu.Unlock()
-	d.appendAttentionLog(attention.LogEntry{Kind: attention.LogMarked, At: d.clock.Now(), Session: session, VerdictAt: &verdict.At,
+	d.appendAttentionLog(attention.LogEntry{Kind: attention.LogMarked, At: d.clock.Wall(), Session: session, VerdictAt: &verdict.At,
 		Verdict: verdict.Verdict, Decider: verdict.Decider, Label: verdict.Label, Reason: verdict.Reason, SilentSince: agent.silent})
 	d.broadcastSessionStateChanged(session)
 }
@@ -141,7 +141,7 @@ func (d *Daemon) unmarkAfterModelRequest(session protocol.SessionID, view sessio
 	}
 	a.mu.Unlock()
 	if marked {
-		d.appendAttentionLog(attention.LogEntry{Kind: attention.LogUnmarked, At: d.clock.Now(), Session: session})
+		d.appendAttentionLog(attention.LogEntry{Kind: attention.LogUnmarked, At: d.clock.Wall(), Session: session})
 		d.broadcastSessionStateChanged(session)
 	}
 }
@@ -162,7 +162,7 @@ func (d *Daemon) forgetFinished(session protocol.SessionID) *finishedAgent {
 	}
 	a.mu.Unlock()
 	if agent != nil {
-		d.appendAttentionLog(attention.LogEntry{Kind: attention.LogFinishedEnded, At: d.clock.Now(), Session: session})
+		d.appendAttentionLog(attention.LogEntry{Kind: attention.LogFinishedEnded, At: d.clock.Wall(), Session: session})
 	}
 	return agent
 }

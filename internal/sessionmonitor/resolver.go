@@ -5,7 +5,10 @@ import (
 
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/sessionstate"
+	"github.com/victorarias/attn/internal/stepclock"
 )
+
+const ResolverTimer stepclock.Name = "session-resolver"
 
 func (m *Monitor) ResolveSoon() {
 	if m == nil {
@@ -35,21 +38,21 @@ func (r *Registry) next() (time.Time, bool) {
 }
 
 func (r *Registry) Run() {
-	timer := time.NewTimer(0)
+	timer := r.host.Clock().NewTimer(ResolverTimer, time.Hour)
 	timer.Stop()
 	defer timer.Stop()
 	defer r.endResolving()
 	resolved := func() {}
 	for {
 		pausepoint.At(pausepoint.SessionResolverPass)
-		ran := r.host.Do("runSessionResolver", func() { r.ResolveDue(time.Now()) })
+		ran := r.host.Do("runSessionResolver", func() { r.ResolveDue(r.host.Clock().Wall()) })
 		resolved()
 		if !ran {
 			return
 		}
 		resolved = func() {}
 		if next, ok := r.next(); ok {
-			timer.Reset(time.Until(next))
+			timer.Reset(next.Sub(r.host.Clock().Wall()))
 		} else {
 			timer.Stop()
 		}
@@ -57,7 +60,7 @@ func (r *Registry) Run() {
 		case <-r.host.Done():
 			return
 		case resolved = <-r.wake:
-		case <-timer.C:
+		case <-timer.C():
 		}
 	}
 }

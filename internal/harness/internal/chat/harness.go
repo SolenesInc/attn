@@ -168,7 +168,7 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 			return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 		}
 		c.disarmCompactTimer()
-		return harness.Custody{Outcome: harness.Taken, At: cv.h.host.Clock().Now(), TookAs: took}
+		return harness.Custody{Outcome: harness.Taken, At: cv.h.host.Clock().Wall(), TookAs: took}
 	}
 	_, _ = c.syncDesired(ctx)
 	if _, err := c.log.Commit(ctx, batch); err != nil {
@@ -176,7 +176,7 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 	}
 	c.disarmCompactTimer()
 	_ = c.serve(ctx)
-	return harness.Custody{Outcome: harness.Taken, At: cv.h.host.Clock().Now(), TookAs: took}
+	return harness.Custody{Outcome: harness.Taken, At: cv.h.host.Clock().Wall(), TookAs: took}
 }
 
 func cameFrom(in harness.Input) *protocol.ChatFrom {
@@ -214,7 +214,7 @@ func (cv conversation) Compact(ctx context.Context, in harness.Input) harness.Cu
 	}
 	c.disarmCompactTimer()
 	_ = c.serve(ctx)
-	return harness.Custody{Outcome: harness.Taken, At: cv.h.host.Clock().Now(), TookAs: harness.Queue}
+	return harness.Custody{Outcome: harness.Taken, At: cv.h.host.Clock().Wall(), TookAs: harness.Queue}
 }
 
 func (cv conversation) CanCompact() error {

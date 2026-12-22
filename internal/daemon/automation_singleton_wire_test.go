@@ -115,6 +115,7 @@ func TestEditingASingletonsContractHandsItsSeedToANewSessionAndLeavesTheOldOneWo
 		t.Fatalf("the second codex run went to %s, want %s", protocol.Deref(again.SessionID), codexSession)
 	}
 	codex.DeliveredPrompt()
+	codexReportsItsRun(app, codex, string(codexSession))
 	readInbox(t, cli, string(codexSession), 0)
 
 	applyAutomation(t, cli, automationEditSpec(id, claudeSpec))

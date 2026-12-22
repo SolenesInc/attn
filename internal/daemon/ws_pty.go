@@ -307,8 +307,8 @@ func (d *Daemon) sendSpawnFailure(client *wsClient, sessionID protocol.SessionID
 	})
 }
 
-func buildSpawnSessionRecord(msg *protocol.SpawnSessionMessage, agent, cwd, label, profileID string, existing *protocol.Session, startsLaunching, isShell, pluginReportsNoState bool, parentSessionID protocol.SessionID, branchInfo *git.BranchInfo) *protocol.Session {
-	nowStr := string(protocol.TimestampNow())
+func buildSpawnSessionRecord(msg *protocol.SpawnSessionMessage, agent, cwd, label, profileID string, existing *protocol.Session, startsLaunching, isShell, pluginReportsNoState bool, parentSessionID protocol.SessionID, branchInfo *git.BranchInfo, now time.Time) *protocol.Session {
+	nowStr := string(protocol.NewTimestamp(now))
 	state := protocol.SessionStateLaunching
 	if isShell {
 		state = protocol.SessionStateIdle

@@ -444,7 +444,7 @@ func (m *claudeMod) closePoll(t *claudeModTerminal, poll *claudeModPoll, clientG
 	case delivery.compact:
 		delete(t.handed, delivery.input.ID)
 		t.compacting[delivery.input.ID] = delivery.session
-		delivery.answer <- harness.Custody{Outcome: harness.Taken, At: time.Now()}
+		delivery.answer <- harness.Custody{Outcome: harness.Taken, At: m.host.Clock().Wall()}
 	}
 	return delivery.wire()
 }
@@ -649,7 +649,7 @@ func (m *claudeMod) acknowledge(ack claudeModAck) {
 			delivery.answer <- custody
 		}
 	}
-	taken := harness.Custody{Outcome: harness.Taken, At: time.Now()}
+	taken := harness.Custody{Outcome: harness.Taken, At: m.host.Clock().Wall()}
 	switch ack.Outcome {
 	case claudeModOutcomeHeld:
 		if delivery != nil {

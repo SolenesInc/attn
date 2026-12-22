@@ -62,7 +62,7 @@ func (m *Monitor) WriteInput(ctx context.Context, terminal harness.TerminalID, d
 		if bytes.ContainsAny(data, "\r\n") {
 			m.runSteeredLocked()
 			l.userSubmit = true
-			m.runHeardUserLocked(time.Now())
+			m.runHeardUserLocked(m.registry.host.Clock().Wall())
 		}
 	}
 	m.mu.Unlock()
@@ -101,5 +101,5 @@ func (l *lane) placePTYLocked(ctx context.Context, delivery Delivery) Attempt {
 	if err := m.registry.host.Input(ctx, terminal, []byte("\r")); err != nil {
 		return Attempt{Stage: Failed, Err: err}
 	}
-	return Attempt{Stage: Placed, At: time.Now()}
+	return Attempt{Stage: Placed, At: l.monitor.registry.host.Clock().Wall()}
 }

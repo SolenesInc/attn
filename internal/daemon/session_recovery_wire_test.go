@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -70,6 +71,7 @@ func TestARestartBringsBackEveryAgentItLostAndLeavesShellsToBeOpened(t *testing.
 	inProcess(t, needsEndingTerminals)
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app := w.App()
+	w.advance(20 * time.Minute)
 	cwd := w.Path("shop")
 	converse := func(agent fakeagent.Harness) (string, *fakeagent.Run) {
 		t.Helper()

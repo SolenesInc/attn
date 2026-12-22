@@ -92,6 +92,7 @@ func StackOf(world *World, binary string) *Stack {
 	s.LaunchClaudesPolling(s.clock)
 	EndEachSessionCostWindow(t, s.clock)
 	s.OnTranscriptWrite(s.readTranscripts)
+	s.StampWith(s.clock.Wall)
 	listener, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.ParseIP("127.0.0.1")})
 	if err != nil {
 		t.Fatal(err)

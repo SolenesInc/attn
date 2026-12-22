@@ -124,7 +124,7 @@ type Monitor struct {
 	resolveAt            time.Time
 	resolvePending       bool
 	unseenRun            sessionstate.Resolution
-	dwell                dwellPending
+	dwell                *dwellPending
 	reason               string
 	compactedFrom        protocol.SessionState
 	linkRests            bool
@@ -271,7 +271,7 @@ func (r *Registry) Start(previous *Monitor, start Start) *Monitor {
 		if m.turn == (TurnStamps{}) || !launch.Turn.SnoozedUntil.IsZero() {
 			m.turn = launch.Turn
 			if m.snoozedLocked() {
-				m.openTurnLocked(r.host.Clock().Now(), false)
+				m.openTurnLocked(r.host.Clock().Wall(), false)
 			}
 		}
 		m.loadCostLocked(launch.Cost)

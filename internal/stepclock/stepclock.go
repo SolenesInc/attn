@@ -3,6 +3,7 @@ package stepclock
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"os"
@@ -32,10 +33,16 @@ func (t realTimer) C() <-chan time.Time        { return t.timer.C }
 func (t realTimer) Reset(d time.Duration) bool { return t.timer.Reset(d) }
 func (t realTimer) Stop() bool                 { return t.timer.Stop() }
 
+type step struct {
+	At time.Time
+	By time.Duration
+}
+
 type Clock struct {
 	mu      sync.Mutex
 	started time.Time
 	now     time.Time
+	steps   []step
 	pending pending[*timer]
 	holds   int
 	idled   chan struct{}
@@ -70,11 +77,12 @@ func (c *Clock) NewTimer(name Name, d time.Duration) Timer {
 	return c.newTimer(name, nil, after(d))
 }
 
+// NewTimerAt ends at an instant of Wall.
 func (c *Clock) NewTimerAt(name Name, at time.Time) Timer {
 	if c == nil {
 		return realTimer{time.NewTimer(time.Until(at))}
 	}
-	return c.newTimer(name, nil, instant(at))
+	return c.newTimer(name, nil, c.instant(at))
 }
 
 func (c *Clock) AfterFunc(name Name, d time.Duration, f func()) Timer {
@@ -84,11 +92,12 @@ func (c *Clock) AfterFunc(name Name, d time.Duration, f func()) Timer {
 	return c.newTimer(name, f, after(d))
 }
 
+// AfterFuncAt calls f at an instant of Wall.
 func (c *Clock) AfterFuncAt(name Name, at time.Time, f func()) Timer {
 	if c == nil {
 		return realTimer{time.AfterFunc(time.Until(at), f)}
 	}
-	return c.newTimer(name, f, instant(at))
+	return c.newTimer(name, f, c.instant(at))
 }
 
 func (c *Clock) Now() time.Time {
@@ -98,6 +107,26 @@ func (c *Clock) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.now
+}
+
+// Wall is real time moved by the steps so far. Stamps of events use it, so events within one step keep the order they
+// happened in, across every process on the step clock.
+func (c *Clock) Wall() time.Time { return time.Now().Add(c.Advanced()) }
+
+// WallAt is what Wall read at the real time at. It dates what a process off the step clock stamped, such as a PTY host.
+func (c *Clock) WallAt(at time.Time) time.Time {
+	if c == nil {
+		return at
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	wall := at
+	for _, s := range c.steps {
+		if !s.At.After(at) {
+			wall = wall.Add(s.By)
+		}
+	}
+	return wall
 }
 
 func (c *Clock) Advanced() time.Duration {
@@ -197,7 +226,9 @@ type deadline func(now time.Time) time.Time
 
 func after(d time.Duration) deadline { return func(now time.Time) time.Time { return now.Add(d) } }
 
-func instant(at time.Time) deadline { return func(time.Time) time.Time { return at } }
+func (c *Clock) instant(at time.Time) deadline {
+	return func(time.Time) time.Time { return at.Add(-time.Since(c.started)) }
+}
 
 func (c *Clock) newTimer(name Name, f func(), due deadline) *timer {
 	if name == "" || strings.ContainsAny(string(name), " \t\r\n") {
@@ -263,6 +294,7 @@ func (c *Clock) Advance(d time.Duration) {
 	c.mu.Lock()
 	c.pending.mark()
 	c.now = c.now.Add(d)
+	c.steps = append(c.steps, step{At: time.Now(), By: d})
 	c.fireLocked(func(t *timer) bool { return !t.deadline.After(c.now) })
 }
 
@@ -425,11 +457,12 @@ func (c *Clock) serve(socket string) {
 		panic(fmt.Sprintf("stepclock read the steps so far: %v", err))
 	}
 	steps, greeted := strings.CutPrefix(strings.TrimSpace(line), "stepped ")
-	stepped, err := time.ParseDuration(steps)
-	if !greeted || err != nil {
+	if err := json.Unmarshal([]byte(steps), &c.steps); !greeted || err != nil {
 		panic(fmt.Sprintf("stepclock invalid greeting %q", strings.TrimSpace(line)))
 	}
-	c.now = c.now.Add(stepped)
+	for _, s := range c.steps {
+		c.now = c.now.Add(s.By)
+	}
 	c.report = send
 	go func() {
 		for {

@@ -748,7 +748,7 @@ func (d *Daemon) Start() error {
 		d.life.Go("pollPRs", d.pollPRs)
 		d.life.Go("refreshGitHubHostsLoop", d.refreshGitHubHostsLoop)
 	})
-	recoveryStartedAt := time.Now()
+	recoveryStartedAt, moduleRunsEndBefore := d.clock.Wall(), time.Now()
 
 	d.life.Go("monitorBranches", d.monitorBranches)
 
@@ -801,7 +801,7 @@ func (d *Daemon) Start() error {
 			if err := d.store.EndRunningAskCommandRuns(recoveryStartedAt, "attn restarted while it ran"); err != nil {
 				d.logf("ask commands: ending the runs no daemon watches: %v", err)
 			}
-			if err := d.store.EndRunningModuleCommandRuns(recoveryStartedAt, runEndedWithTheHome); err != nil {
+			if err := d.store.EndRunningModuleCommandRuns(moduleRunsEndBefore, runEndedWithTheHome); err != nil {
 				d.logf("module commands: ending the runs no daemon watches: %v", err)
 			}
 		}
@@ -815,7 +815,7 @@ func (d *Daemon) Start() error {
 			d.resumeLaunches()
 		}
 		d.upgradeStaleTerminals()
-		d.monitors().registry.ResolveDue(time.Now())
+		d.monitors().registry.ResolveDue(d.clock.Wall())
 		d.life.Go("runSessionResolver", d.monitors().registry.Run)
 		d.life.Go("validateSharedPTYHostAfterRecovery", d.validateSharedPTYHostAfterRecovery)
 		if d.stopping() {
@@ -1470,7 +1470,7 @@ func (d *Daemon) adoptLiveTerminal(sessionID protocol.SessionID, live liveTermin
 		return
 	}
 
-	now := string(protocol.TimestampNow())
+	now := string(protocol.NewTimestamp(d.clock.Wall()))
 	directory := strings.TrimSpace(info.CWD)
 	if directory == "" {
 		report.MissingMetadata++
@@ -3364,10 +3364,10 @@ func (d *Daemon) handleState(conn net.Conn, msg *protocol.StateMessage) {
 	d.logf("hook evidence: id=%s state=%s", sessionID, msg.State)
 	d.tracePermissionMode(sessionID, protocol.Deref(msg.PermissionMode))
 	d.traceStateEvidence(sessionID, sessionmonitor.Origin{Source: sessionmonitor.StateSourceHook}, msg.State)
-	d.events().Turn(harness.FromTerminal(msg.ID), time.Now(), harness.TurnEvent{Turn: hookTurns[msg.State]})
+	d.events().Turn(harness.FromTerminal(msg.ID), d.clock.Wall(), harness.TurnEvent{Turn: hookTurns[msg.State]})
 	if strings.EqualFold(strings.TrimSpace(protocol.Deref(msg.HookEvent)), "user_prompt_submit") &&
 		strings.TrimSpace(protocol.Deref(msg.Prompt)) != "" {
-		d.events().Prompt(harness.FromTerminal(msg.ID), time.Now(), harness.Prompt{Text: protocol.Deref(msg.Prompt), Live: true, Titles: true})
+		d.events().Prompt(harness.FromTerminal(msg.ID), d.clock.Wall(), harness.Prompt{Text: protocol.Deref(msg.Prompt), Live: true, Titles: true})
 	} else {
 		d.touchSession(sessionID)
 	}
@@ -3424,8 +3424,8 @@ func (d *Daemon) stopHookReported(msg *protocol.StopMessage) {
 		Yielded:    len(left.Running) > 0,
 		Classifies: classifies,
 	}
-	monitor.RecordBackgroundTasks(msg.BackgroundTasks, time.Now())
-	d.events().Turn(harness.FromTerminal(msg.ID), time.Now(), harness.TurnEvent{Turn: harness.TurnEnded, Stop: stop})
+	monitor.RecordBackgroundTasks(msg.BackgroundTasks, d.clock.Wall())
+	d.events().Turn(harness.FromTerminal(msg.ID), d.clock.Wall(), harness.TurnEvent{Turn: harness.TurnEnded, Stop: stop})
 	if stop.Yielded {
 		tasks := strings.Join(runningWork(left.Running), ", ")
 		d.logf(
@@ -3460,7 +3460,7 @@ func (d *Daemon) stopHookReported(msg *protocol.StopMessage) {
 			monitor.ProposeConversation(sessionmonitor.ConversationObservation{NativeID: native, TranscriptPath: msg.TranscriptPath}, sessionmonitor.ConversationObserved, "", "")
 		}
 	}
-	monitor.Touch(time.Now())
+	monitor.Touch(d.clock.Wall())
 
 	if !classifies {
 		d.logf("handleStop: skipping classification for daemon-terminated session=%s", sessionID)
@@ -4228,7 +4228,7 @@ func (d *Daemon) handleInjectTestSession(conn net.Conn, msg *protocol.InjectTest
 	}
 
 	msg.Session.Agent = harnessID(msg.Session.Agent)
-	stampSessionTimestamps(&msg.Session, string(protocol.TimestampNow()))
+	stampSessionTimestamps(&msg.Session, string(protocol.NewTimestamp(d.clock.Wall())))
 	profile, err := d.requestedOrRecentProfile(msg.Session.ProfileID)
 	if err != nil {
 		d.sendError(conn, err.Error())

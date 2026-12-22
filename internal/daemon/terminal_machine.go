@@ -189,7 +189,7 @@ func (d *Daemon) startReadyOnMachine(ctx context.Context, session protocol.Sessi
 	if err != nil {
 		return err
 	}
-	startedAt := time.Now()
+	startedAt := d.clock.Wall()
 	boundBefore := false
 	if terminal != "" {
 		_, boundBefore = d.shownIn(terminal)

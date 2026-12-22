@@ -22,12 +22,12 @@ func (d *Daemon) seedRecoveredEvidence(sessionID protocol.SessionID, existing *p
 	if route, ok := d.recoveredApprovalRoute(sessionID); ok {
 		inLoop := route.ReviewerInLoop()
 		seeds = append(seeds, func(e *sessionmonitor.Evidence) { e.ReviewerInLoop = inLoop })
-		at = time.Now()
+		at = d.clock.Wall()
 	}
 	if info.HasLastSignal {
 		signalAt := info.LastSignal.At
 		if signalAt.IsZero() {
-			signalAt = time.Now()
+			signalAt = d.clock.Wall()
 		}
 		if signal, ok := sessionmonitor.PTYEvidence(info.LastSignal, signalAt); ok && !d.sessionMonitor(sessionID).HoldsPTY(info.LastSignal) {
 			seeds = append(seeds, signal)

@@ -3,6 +3,7 @@ package stepclock
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net"
@@ -23,6 +24,7 @@ type Hub struct {
 	peers    map[*peer]struct{}
 	stopped  map[int]bool
 	stepping sync.Mutex
+	steps    []step
 	stepped  time.Duration
 	firing   sync.Mutex
 	settled  chan struct{}
@@ -71,7 +73,7 @@ func Listen(socket string) (*Hub, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := &Hub{socket: socket, listener: listener, pending: newPending[peerTimer](), accepted: make(chan struct{}), peers: make(map[*peer]struct{}), stopped: make(map[int]bool), settled: make(chan struct{}), holds: make(map[*hold]struct{}), awaiting: make(map[receiptKey][]*hold), between: make(map[*betweenReceipts]struct{}), received: make(map[receiptKey]int)}
+	h := &Hub{socket: socket, listener: listener, pending: newPending[peerTimer](), accepted: make(chan struct{}), peers: make(map[*peer]struct{}), stopped: make(map[int]bool), steps: []step{}, settled: make(chan struct{}), holds: make(map[*hold]struct{}), awaiting: make(map[receiptKey][]*hold), between: make(map[*betweenReceipts]struct{}), received: make(map[receiptKey]int)}
 	go func() {
 		defer close(h.accepted)
 		for {
@@ -133,7 +135,10 @@ func (h *Hub) admit(p *peer) {
 	h.mu.Lock()
 	p.ready = true
 	if asksSteps {
-		_, p.err = fmt.Fprintf(p.conn, "stepped %s\n", h.stepped)
+		var steps []byte
+		if steps, p.err = json.Marshal(h.steps); p.err == nil {
+			_, p.err = fmt.Fprintf(p.conn, "stepped %s\n", steps)
+		}
 	}
 	h.mu.Unlock()
 	if p.err != nil {
@@ -226,6 +231,13 @@ func (h *Hub) read(p *peer, now time.Time) bool {
 	return true
 }
 
+// Wall is real time moved by the steps so far, as Clock.Wall is in every process on the hub.
+func (h *Hub) Wall() time.Time {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return time.Now().Add(h.stepped)
+}
+
 // Now asks the process pid for its clock reading: when it started, moved by every step since.
 func (h *Hub) Now(ctx context.Context, pid int) (time.Time, error) {
 	h.mu.Lock()
@@ -267,6 +279,7 @@ func (h *Hub) Advance(ctx context.Context, d time.Duration) error {
 	h.mu.Lock()
 	h.pending.mark()
 	h.stepped += d
+	h.steps = append(h.steps, step{At: time.Now(), By: d})
 	asked := h.askLocked("advanced")
 	h.mu.Unlock()
 	return command(ctx, asked, fmt.Sprintf("advance %s", d))

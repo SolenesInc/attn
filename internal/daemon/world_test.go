@@ -94,6 +94,7 @@ type daemonClock interface {
 	Fire(stepclock.Name)
 	FireEach(context.Context, stepclock.Name)
 	Now() time.Time
+	Wall() time.Time
 	AwaitIdle(context.Context) bool
 	AwaitTimer(context.Context, stepclock.Name) ([]string, bool)
 	AwaitArmed(context.Context, stepclock.Name) bool
@@ -260,6 +261,14 @@ func (w *world) now() time.Time {
 	return w.clock.Now()
 }
 
+// wall is the time the daemon and the world's fakes date events by.
+func (w *world) wall() time.Time {
+	if w.clock == nil {
+		return time.Now()
+	}
+	return w.clock.Wall()
+}
+
 // settle waits until the daemon has done all it can without the test: in a bubble, until every goroutine in it is
 // blocked; otherwise until it has read what each app connection sent, neither its held work nor the fake terminals
 // hold its clock, and every app connection holds what the daemon sent it.
@@ -308,6 +317,10 @@ func (w *world) start() {
 		w.clock = stepclock.New()
 		w.LaunchClaudesPolling(w.clock)
 		w.OnTranscriptWrite(w.readTranscripts)
+		w.StampWith(w.clock.Wall)
+		if w.terms != nil {
+			w.terms.StampWith(w.clock.Wall)
+		}
 		testworld.EndEachSessionCostWindow(w.T, w.clock)
 	}
 	if w.pauses != nil {

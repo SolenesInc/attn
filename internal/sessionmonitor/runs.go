@@ -377,7 +377,7 @@ func (m *Monitor) EndRunsAtClose() {
 		m.mu.Unlock()
 		return
 	}
-	open.EndedAt, open.Ended, open.TurnAfterStop = time.Now(), RunEndClosed, TurnAfterStopNone
+	open.EndedAt, open.Ended, open.TurnAfterStop = m.registry.host.Clock().Wall(), RunEndClosed, TurnAfterStopNone
 	m.runs.open = nil
 	run := open.measured(m.cost)
 	m.mu.Unlock()

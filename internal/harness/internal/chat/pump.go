@@ -155,7 +155,7 @@ func (t *Turn) Take(st *Step, stored *[]chatlog.Input, in chatlog.Input, prompt 
 	*stored = RemoveInput(*stored, in.ID)
 	added, ok := t.Begin(st, in, at)
 	if in.Compact == "" && st.chat != nil {
-		st.chat.h.host.Events().Prompt(harness.FromSession(st.chat.ID()), st.chat.h.host.Clock().Now(), harness.Prompt{Text: in.Text, Live: true, Titles: in.From == nil})
+		st.chat.h.host.Events().Prompt(harness.FromSession(st.chat.ID()), st.chat.h.host.Clock().Wall(), harness.Prompt{Text: in.Text, Live: true, Titles: in.From == nil})
 	}
 	return added, ok
 }

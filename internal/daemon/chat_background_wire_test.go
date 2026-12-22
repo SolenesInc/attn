@@ -8,6 +8,7 @@ import (
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -75,8 +76,11 @@ func TestAClaudeChatShowsWhatItRunsInTheBackgroundUntilItEnds(t *testing.T) {
 	})
 
 	mark = len(app.Log())
+	armings := w.clock.Armings()
 	idle.SetBackgroundTasks()
 	screen.awaitBackground()
+	w.awaitArmedSince(sessionmonitor.ResolverTimer, armings)
+	w.advance(5 * time.Second)
 	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 }
 
@@ -85,14 +89,20 @@ func TestAClaudeChatThatEndsARunWithNoReplyStillWorksWhileItsCommandsRun(t *test
 	app, cli := w.App(), w.Client()
 	registerSessions(t, w, cli, "lead")
 	session := claudeChatFake().idle(t, w, app)
+	screen := watchChat(t, app, session, "screen-1", nil)
 	mark := len(app.Log())
 	sendAgentMessage(t, cli, "lead", session, "the build is red")
 	w.HeadlessTask().AnswerWithCacheThenIdle(noReply, 1000, 5*time.Minute, "unit")
 	idle := w.HeadlessTask()
 	restsOnBackground(app, session, mark)
+	screen.awaitBackground("Run unit")
 
 	mark = len(app.Log())
+	armings := w.clock.Armings()
 	idle.SetBackgroundTasks()
+	screen.awaitBackground()
+	w.awaitArmedSince(sessionmonitor.ResolverTimer, armings)
+	w.advance(5 * time.Second)
 	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 }
 
