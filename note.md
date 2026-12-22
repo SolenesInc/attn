@@ -1,0 +1,1 @@
+The MCP server instructions every agent receives at start are 80 characters shorter: they no longer say that attn runs its commands as JS functions, or point at `skill({command})` for a command's rules. The descriptions of `attn_record` and `attn_do` say both.
