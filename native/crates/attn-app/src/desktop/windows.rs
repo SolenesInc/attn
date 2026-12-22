@@ -214,6 +214,10 @@ fn park_tile_window(state: &mut State, tx: &mut Tx) {
         tile.leaf.clear();
         tile.title = None;
     }
+    crate::chat::follow(state, tx);
+    let empty_vis = crate::visibility::SurfaceVisibility::of(state, tx);
+    crate::browser::follow(state, &empty_vis, tx);
+    crate::view::follow_scripts(state, tx.clock(), &empty_vis, tx);
     crate::follow_terminals(state, tx);
     crate::focus::sync_tile_keyboard(state, tx);
 }

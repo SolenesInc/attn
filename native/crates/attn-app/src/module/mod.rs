@@ -1175,7 +1175,7 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         return change_data(state, &tile, change, outcome, tx);
     }
     if owner.as_deref() == Some(crate::surface::OWNER) {
-        return crate::surface::act(state, command, &args, outcome, tx);
+        return crate::surface::act(state, &tile, command, &args, outcome, tx);
     }
     if let Some(module) = owner {
         return run_command(state, module, command, &args, outcome, tx);
@@ -1288,7 +1288,7 @@ fn change_data(
                 }
                 None => drop(outcome),
             }
-            state.views.scripts.apply_pending_focus(&key, tx);
+            crate::focus::apply_pending_script_focus(state, &key, tx);
         },
         tx,
     );

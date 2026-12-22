@@ -2432,7 +2432,7 @@ pub(crate) fn run_scoped(
     }
 }
 
-pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+pub(crate) fn panel_surface_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if super::panel::shows_artifact(state) && artifact_key(state, ev, tx) {
         return true;
     }
@@ -2440,9 +2440,12 @@ pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         crate::artifact::comments::leave(state, &PageId::Asks, tx);
         return true;
     }
-    if (super::panel::shown_view(state).is_some() || super::panel::shown_surface(state).is_some())
+    (super::panel::shown_view(state).is_some() || super::panel::shown_surface(state).is_some())
         && view_key(state, ev, tx)
-    {
+}
+
+pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if panel_surface_key(state, ev, tx) {
         return true;
     }
     state

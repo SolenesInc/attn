@@ -367,58 +367,24 @@ impl Garden {
         self.window_key = key;
     }
 
-    pub(crate) fn publish_reading(&self, id: &str) {
+    pub(crate) fn publish_reading(&self, profile: &str, id: &str) {
         if let Some(reading) = self.readings.get(id).cloned() {
-            self.shared
-                .publish_garden_reading(id.to_owned(), reading, self.window_key.as_deref());
+            self.shared.publish_garden_reading(
+                profile,
+                id.to_owned(),
+                reading,
+                self.window_key.as_deref(),
+            );
         }
     }
 
     pub(crate) fn publish_fold(&self, key: &str, open: bool) {
-        self.shared
-            .publish_garden_fold(key.to_owned(), open, self.window_key.as_deref());
-    }
-
-    pub(crate) fn sync_shared(&mut self) -> bool {
-        let (rev, readings, folds) = {
-            let shared = self.shared.garden.lock().unwrap();
-            if shared.revision == self.shared_rev {
-                return false;
-            }
-            (
-                shared.revision,
-                shared.readings.clone(),
-                shared.folds.clone(),
-            )
-        };
-        self.shared_rev = rev;
-        let mut changed = false;
-        for (id, reading) in readings {
-            let replace = match self.readings.get(&id) {
-                None => true,
-                Some(existing) => {
-                    existing.waiting.is_none()
-                        && (reading.answered && !existing.answered
-                            || reading.asked > existing.asked
-                            || reading.document.as_ref().map(Arc::as_ptr)
-                                != existing.document.as_ref().map(Arc::as_ptr)
-                            || reading.seed.as_ref().map(Arc::as_ptr)
-                                != existing.seed.as_ref().map(Arc::as_ptr))
-                }
-            };
-            if replace {
-                self.readings.insert(id, reading);
-                changed = true;
-            }
-        }
-        if self.folds != folds {
-            self.folds = folds;
-            changed = true;
-        }
-        if changed {
-            self.revision += 1;
-        }
-        changed
+        self.shared.publish_garden_fold(
+            &self.last_profile,
+            key.to_owned(),
+            open,
+            self.window_key.as_deref(),
+        );
     }
 
     pub(crate) fn clear_overlays(&mut self) {
@@ -427,6 +393,67 @@ impl Garden {
         self.state_menu = None;
         self.cancel_wait = None;
     }
+}
+
+pub(crate) fn sync_shared(state: &mut State) -> bool {
+    let selected = state.facts.profiles.selected.clone();
+    let shown = shown_seeds(state);
+    let (rev, readings, folds) = {
+        let shared = state.shared.garden.lock().unwrap();
+        if shared.revision == state.window.garden.shared_rev {
+            return false;
+        }
+        if shared.profile != selected {
+            let rev = shared.revision;
+            drop(shared);
+            state.window.garden.shared_rev = rev;
+            return false;
+        }
+        let readings: Vec<(String, Reading)> = shared
+            .readings
+            .iter()
+            .filter(|(id, _)| shown.contains(*id))
+            .map(|(id, reading)| (id.clone(), reading.clone()))
+            .collect();
+        (shared.revision, readings, shared.folds.clone())
+    };
+    let garden = &mut state.window.garden;
+    garden.shared_rev = rev;
+    let mut changed = false;
+    for (id, reading) in readings {
+        let replace = match garden.readings.get(&id) {
+            None => true,
+            Some(existing) => {
+                existing.waiting.is_none()
+                    && (reading.answered && !existing.answered
+                        || reading.asked > existing.asked
+                        || reading.document.as_ref().map(Arc::as_ptr)
+                            != existing.document.as_ref().map(Arc::as_ptr)
+                        || reading.seed.as_ref().map(Arc::as_ptr)
+                            != existing.seed.as_ref().map(Arc::as_ptr))
+            }
+        };
+        if replace {
+            garden.readings.insert(id, reading);
+            changed = true;
+        }
+    }
+    if garden.folds != folds {
+        garden.folds = folds;
+        changed = true;
+    }
+    if changed {
+        garden.revision += 1;
+    }
+    changed
+}
+
+fn clear_all_overlays(window: &mut crate::shell::Window) {
+    window.garden.clear_overlays();
+    window.leave_overlay(crate::focus::Overlay::GardenBedForm);
+    window.leave_overlay(crate::focus::Overlay::GardenBedPicker);
+    window.leave_overlay(crate::focus::Overlay::GardenStateMenu);
+    window.leave_overlay(crate::focus::Overlay::GardenCancelWait);
 }
 
 type Followed = (usize, usize);
@@ -538,11 +565,7 @@ pub(crate) fn has_keyboard(tx: &Tx) -> bool {
 pub(crate) fn close(state: &mut State) {
     let window = &mut state.window;
     window.garden.full = false;
-    window.garden.bed_form = None;
-    window.garden.bed_picker = None;
-    window.garden.state_menu = None;
-    window.garden.cancel_wait = None;
-    window.leave_overlay(crate::focus::Overlay::GardenCancelWait);
+    clear_all_overlays(window);
     window.garden.pages.clear();
     window.garden.search = SearchState::default();
     window.close_drawer(Drawer::Garden);
@@ -619,29 +642,33 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let selected_profile = state.facts.profiles.selected.clone();
     if state.window.garden.last_profile != selected_profile {
         if !state.window.garden.last_profile.is_empty() {
+            clear_all_overlays(&mut state.window);
             let garden = &mut state.window.garden;
             garden.bed = v2::BedFilter::All;
-            garden.bed_form = None;
-            garden.bed_picker = None;
-            garden.state_menu = None;
-            garden.cancel_wait = None;
-            state
-                .window
-                .ephemeral
-                .focus
-                .leave_overlay(crate::focus::Overlay::GardenCancelWait);
+            garden.readings.clear();
+            garden.folds.clear();
             garden.trail.clear();
             garden.wide_in = None;
             garden.pending_open = None;
             garden.pages.clear();
             garden.search = SearchState::default();
             garden.board_walk.clear_walk();
+            garden.revision += 1;
         }
-        state.window.garden.last_profile = selected_profile;
+        if state.window.tile.is_none() {
+            state.shared.sync_garden_profile(&selected_profile);
+        }
+        state.window.garden.last_profile = selected_profile.clone();
     }
     if !v2::enabled(state) {
         state.window.garden.bed_form = None;
         state.window.garden.bed_picker = None;
+        state
+            .window
+            .leave_overlay(crate::focus::Overlay::GardenBedForm);
+        state
+            .window
+            .leave_overlay(crate::focus::Overlay::GardenBedPicker);
     }
     mark_in_terminals(state);
     let shown = shown_seeds(state);
@@ -666,6 +693,11 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     readings.retain(|id, _| shown.contains(id));
     if readings.len() != before {
         state.window.garden.revision += 1;
+    }
+    if state.window.tile.is_none() {
+        state
+            .shared
+            .retain_garden_readings(&selected_profile, &shown);
     }
     for id in shown {
         if state
@@ -728,10 +760,14 @@ fn read(state: &mut State, id: String, push: Followed, tx: &mut Tx) {
         request_id: request_id.clone(),
         ..SeedDocumentGetMessage::new()
     };
+    let request_profile = state.facts.profiles.selected.clone();
     state.ask_as(
         request_id.clone(),
         &command,
         move |state, answer, tx| {
+            if state.facts.profiles.selected != request_profile {
+                return;
+            }
             let now = followed(state);
             let garden = &mut state.window.garden;
             let Some(reading) = garden
@@ -796,7 +832,7 @@ fn read(state: &mut State, id: String, push: Followed, tx: &mut Tx) {
                         }
                     }
                     state.window.garden.revision += 1;
-                    state.window.garden.publish_reading(&id);
+                    state.window.garden.publish_reading(&request_profile, &id);
                     if trail_changed || missed_a_change {
                         follow(state, tx);
                     } else {
@@ -838,7 +874,7 @@ fn read(state: &mut State, id: String, push: Followed, tx: &mut Tx) {
                 }
             }
             state.window.garden.revision += 1;
-            state.window.garden.publish_reading(&id);
+            state.window.garden.publish_reading(&request_profile, &id);
             if shrank_trail || missed_a_change {
                 follow(state, tx);
             }
@@ -1880,4 +1916,63 @@ fn walk_rows(state: &mut State, down: bool, tx: &mut Tx) -> bool {
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::focus::{FocusReturn, Overlay};
+
+    #[test]
+    fn garden_close_clears_all_modal_and_covering_overlays() {
+        let mut state = State::default();
+        state.window.open_drawer(Drawer::Garden);
+        state
+            .window
+            .push_overlay(Overlay::GardenBedForm, FocusReturn::None);
+        state
+            .window
+            .push_overlay(Overlay::GardenBedPicker, FocusReturn::None);
+        state
+            .window
+            .push_overlay(Overlay::GardenStateMenu, FocusReturn::None);
+        state
+            .window
+            .push_overlay(Overlay::GardenCancelWait, FocusReturn::None);
+        assert!(state.window.ephemeral.focus.has_modal_overlay());
+        assert!(state.window.ephemeral.focus.has_covering_overlay());
+
+        close(&mut state);
+
+        assert!(!state.window.ephemeral.focus.has_modal_overlay());
+        assert!(!state.window.ephemeral.focus.has_covering_overlay());
+        assert!(
+            !state
+                .window
+                .ephemeral
+                .focus
+                .has_overlay(Overlay::GardenBedForm)
+        );
+        assert!(
+            !state
+                .window
+                .ephemeral
+                .focus
+                .has_overlay(Overlay::GardenBedPicker)
+        );
+        assert!(
+            !state
+                .window
+                .ephemeral
+                .focus
+                .has_overlay(Overlay::GardenStateMenu)
+        );
+        assert!(
+            !state
+                .window
+                .ephemeral
+                .focus
+                .has_overlay(Overlay::GardenCancelWait)
+        );
+    }
 }

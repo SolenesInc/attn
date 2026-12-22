@@ -58,7 +58,11 @@ pub(crate) fn follow(state: &mut State) {
         .chain(crate::asks::panel::view_places(state))
         .chain(modules)
         .collect();
-    state.views.keep_only(&markdown);
+    if state.views.keep_only(&markdown) {
+        state
+            .window
+            .leave_overlay(crate::focus::Overlay::ViewConfirm);
+    }
     crate::module::commands::keep_only(state, &markdown);
     let shown: std::collections::HashSet<String> = (state.facts.desktops.iter())
         .flat_map(|d| d.leaves())

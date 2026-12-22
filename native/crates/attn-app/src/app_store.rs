@@ -104,6 +104,7 @@ pub(crate) struct SharedDraftEntry {
 
 #[derive(Default)]
 pub(crate) struct SharedDrafts {
+    pub(crate) profile: String,
     pub(crate) by_uri: HashMap<String, SharedDraftEntry>,
     pub(crate) revision: u64,
 }
@@ -123,6 +124,7 @@ pub(crate) struct SharedViews {
 
 #[derive(Default)]
 pub(crate) struct SharedGarden {
+    pub(crate) profile: String,
     pub(crate) readings: HashMap<String, crate::garden::Reading>,
     pub(crate) folds: HashSet<String>,
     pub(crate) revision: u64,
@@ -466,6 +468,10 @@ impl AppStore {
         self.artifacts.lock().unwrap().feeds.reconnected();
     }
 
+    pub(crate) fn mark_artifact_feeds_dirty(&self) {
+        self.artifacts.lock().unwrap().feeds.mark_dirty();
+    }
+
     pub(crate) fn artifact_feed(&self, id: &str) -> Option<crate::artifact::feeds::FeedInfo> {
         self.artifacts.lock().unwrap().feeds.info(id)
     }
@@ -483,12 +489,17 @@ impl AppStore {
         self.artifacts.lock().unwrap().revision
     }
 
-    pub(crate) fn artifacts_needs_poll(&self, facts: &Facts) -> bool {
+    pub(crate) fn artifacts_needs_poll(
+        &self,
+        facts: &Facts,
+        daemon: Option<&str>,
+        asks_has_artifacts: Option<bool>,
+    ) -> bool {
+        let enabled = crate::setting::on(&facts.settings, crate::artifact::SETTING);
         let artifacts = self.artifacts.lock().unwrap();
-        !artifacts.tiles.is_empty()
-            || !artifacts.feeds.is_empty()
-            || !artifacts.asks_wanted.is_empty()
+        artifacts.feeds.needs_poll(enabled, daemon)
             || !artifacts.kept.matches(facts)
+            || asks_has_artifacts.is_some_and(|has| has != !artifacts.asks_wanted.is_empty())
     }
 
     pub(crate) fn browser_revision(&self) -> u64 {
@@ -513,12 +524,17 @@ impl AppStore {
 
     pub(crate) fn publish_draft(
         &self,
+        profile: &str,
         uri: String,
         mut entry: SharedDraftEntry,
         sender: Option<&str>,
     ) -> u64 {
         let rev = {
             let mut drafts = self.drafts.lock().unwrap();
+            if drafts.profile != profile {
+                drafts.profile = profile.to_owned();
+                drafts.by_uri.clear();
+            }
             drafts.revision += 1;
             entry.revision = drafts.revision;
             drafts.by_uri.insert(uri, entry);
@@ -527,6 +543,47 @@ impl AppStore {
         self.bump_domain_rev();
         self.wake_peers(sender);
         rev
+    }
+
+    pub(crate) fn sync_drafts_profile(&self, profile: &str) {
+        let changed = {
+            let mut drafts = self.drafts.lock().unwrap();
+            if drafts.profile == profile {
+                false
+            } else {
+                drafts.profile = profile.to_owned();
+                drafts.by_uri.clear();
+                drafts.revision += 1;
+                true
+            }
+        };
+        if changed {
+            self.bump_domain_rev();
+        }
+    }
+
+    pub(crate) fn retain_drafts(&self, profile: &str, keep: &HashSet<String>) {
+        let changed = {
+            let mut drafts = self.drafts.lock().unwrap();
+            if drafts.profile != profile {
+                drafts.profile = profile.to_owned();
+                drafts.by_uri.clear();
+                drafts.revision += 1;
+                true
+            } else {
+                let before = drafts.by_uri.len();
+                drafts.by_uri.retain(|uri, _| keep.contains(uri));
+                if drafts.by_uri.len() != before {
+                    drafts.revision += 1;
+                    true
+                } else {
+                    false
+                }
+            }
+        };
+        if changed {
+            self.bump_domain_rev();
+        }
     }
 
     pub(crate) fn publish_reading_fold(
@@ -604,14 +661,39 @@ impl AppStore {
         self.bump_domain_rev();
     }
 
+    pub(crate) fn keep_only_views(&self, places: &HashSet<TileKey>) {
+        let changed = {
+            let mut views = self.views.lock().unwrap();
+            let before_tiles = views.tiles.len();
+            let before_refusals = views.refusals.len();
+            views.tiles.retain(|place, _| places.contains(place));
+            views.refusals.retain(|place, _| places.contains(place));
+            let changed =
+                views.tiles.len() != before_tiles || views.refusals.len() != before_refusals;
+            if changed {
+                views.revision += 1;
+            }
+            changed
+        };
+        if changed {
+            self.bump_domain_rev();
+        }
+    }
+
     pub(crate) fn publish_garden_reading(
         &self,
+        profile: &str,
         id: String,
         reading: crate::garden::Reading,
         sender: Option<&str>,
     ) {
         {
             let mut garden = self.garden.lock().unwrap();
+            if garden.profile != profile {
+                garden.profile = profile.to_owned();
+                garden.readings.clear();
+                garden.folds.clear();
+            }
             garden.readings.insert(id, reading);
             garden.revision += 1;
         }
@@ -619,9 +701,20 @@ impl AppStore {
         self.wake_peers(sender);
     }
 
-    pub(crate) fn publish_garden_fold(&self, key: String, open: bool, sender: Option<&str>) {
+    pub(crate) fn publish_garden_fold(
+        &self,
+        profile: &str,
+        key: String,
+        open: bool,
+        sender: Option<&str>,
+    ) {
         {
             let mut garden = self.garden.lock().unwrap();
+            if garden.profile != profile {
+                garden.profile = profile.to_owned();
+                garden.readings.clear();
+                garden.folds.clear();
+            }
             if open {
                 garden.folds.insert(key);
             } else {
@@ -631,6 +724,49 @@ impl AppStore {
         }
         self.bump_domain_rev();
         self.wake_peers(sender);
+    }
+
+    pub(crate) fn sync_garden_profile(&self, profile: &str) {
+        let changed = {
+            let mut garden = self.garden.lock().unwrap();
+            if garden.profile == profile {
+                false
+            } else {
+                garden.profile = profile.to_owned();
+                garden.readings.clear();
+                garden.folds.clear();
+                garden.revision += 1;
+                true
+            }
+        };
+        if changed {
+            self.bump_domain_rev();
+        }
+    }
+
+    pub(crate) fn retain_garden_readings(&self, profile: &str, shown: &HashSet<String>) {
+        let changed = {
+            let mut garden = self.garden.lock().unwrap();
+            if garden.profile != profile {
+                garden.profile = profile.to_owned();
+                garden.readings.clear();
+                garden.folds.clear();
+                garden.revision += 1;
+                true
+            } else {
+                let before = garden.readings.len();
+                garden.readings.retain(|id, _| shown.contains(id));
+                if garden.readings.len() != before {
+                    garden.revision += 1;
+                    true
+                } else {
+                    false
+                }
+            }
+        };
+        if changed {
+            self.bump_domain_rev();
+        }
     }
 }
 
@@ -713,7 +849,7 @@ mod tests {
             Some("denied".into()),
             Some("win-1"),
         );
-        shared.publish_garden_fold("seed-1".into(), true, Some("win-1"));
+        shared.publish_garden_fold("p1", "seed-1".into(), true, Some("win-1"));
 
         assert_eq!(shared.domain_rev(), 3);
         assert_eq!(main_wakes.load(Ordering::Relaxed), 3);
@@ -727,5 +863,107 @@ mod tests {
             main_state.readings.kept("doc.md").folds.get(&2),
             Some(&true)
         );
+    }
+
+    #[test]
+    fn shared_store_isolates_garden_and_drafts_across_profiles_and_prunes_views() {
+        let shared = Arc::new(AppStore::for_instance("test"));
+
+        shared.publish_garden_reading(
+            "p1",
+            "seed-a".into(),
+            crate::garden::Reading::default(),
+            None,
+        );
+        shared.publish_garden_fold("p1", "fold-a".into(), true, None);
+        shared.publish_draft(
+            "p1",
+            "file:///a.md".into(),
+            SharedDraftEntry {
+                marks: Vec::new(),
+                synced: Vec::new(),
+                generation: 1,
+                hydrated: true,
+                revision: 0,
+            },
+            None,
+        );
+
+        assert!(
+            shared
+                .garden
+                .lock()
+                .unwrap()
+                .readings
+                .contains_key("seed-a")
+        );
+        assert!(
+            shared
+                .drafts
+                .lock()
+                .unwrap()
+                .by_uri
+                .contains_key("file:///a.md")
+        );
+
+        shared.sync_garden_profile("p2");
+        shared.sync_drafts_profile("p2");
+        {
+            let garden = shared.garden.lock().unwrap();
+            assert_eq!(garden.profile, "p2");
+            assert!(garden.readings.is_empty());
+            assert!(garden.folds.is_empty());
+        }
+        {
+            let drafts = shared.drafts.lock().unwrap();
+            assert_eq!(drafts.profile, "p2");
+            assert!(drafts.by_uri.is_empty());
+        }
+
+        shared.publish_garden_reading(
+            "p2",
+            "seed-b1".into(),
+            crate::garden::Reading::default(),
+            None,
+        );
+        shared.publish_garden_reading(
+            "p2",
+            "seed-b2".into(),
+            crate::garden::Reading::default(),
+            None,
+        );
+        let kept_seeds: HashSet<String> = ["seed-b1".to_owned()].into_iter().collect();
+        shared.retain_garden_readings("p2", &kept_seeds);
+        {
+            let garden = shared.garden.lock().unwrap();
+            assert!(garden.readings.contains_key("seed-b1"));
+            assert!(!garden.readings.contains_key("seed-b2"));
+        }
+
+        let t1 = TileKey {
+            desktop: "d1".into(),
+            tile: "v1".into(),
+        };
+        let t2 = TileKey {
+            desktop: "d1".into(),
+            tile: "v2".into(),
+        };
+        shared.publish_view_tile(t1.clone(), crate::view::TileState::default(), None);
+        shared.publish_view_tile(t2.clone(), crate::view::TileState::default(), None);
+        shared.publish_view_refusal(t2.clone(), Some("err".into()), None);
+
+        let kept_views: HashSet<TileKey> = [t1.clone()].into_iter().collect();
+        shared.keep_only_views(&kept_views);
+        {
+            let views = shared.views.lock().unwrap();
+            assert!(views.tiles.contains_key(&t1));
+            assert!(!views.tiles.contains_key(&t2));
+            assert!(!views.refusals.contains_key(&t2));
+        }
+
+        let mut local_views = crate::view::Tiles::default();
+        local_views.attach(shared.clone());
+        assert!(local_views.sync_shared());
+        assert!(!local_views.sync_shared());
     }
 }

@@ -258,7 +258,10 @@ impl State {
         tx.blur();
         self.window.reset_ephemeral();
         self.pictures.clear_overlays();
-        self.readings.finds.clear();
+        self.readings.clear_ephemeral();
+        self.notebook.finder = None;
+        self.notebook.root_picker = None;
+        self.views.confirming = None;
         crate::module::commands::clear(self);
     }
 
@@ -445,6 +448,9 @@ pub fn bind(
             sidebar::roles::follow(state);
             palette::follow(state);
             asks::follow(state, tx);
+            if changed.intersects(Slices::ASKS) {
+                state.shared.mark_artifact_feeds_dirty();
+            }
             ledger::follow(state, was, tx);
             ledger::follow_supervisor_closes(state, tx);
             notifications::follow(state, was, tx);
@@ -457,6 +463,9 @@ pub fn bind(
             quick_capture::shortcut::follow(state);
             sidebar::advance(state, tx);
             garden::follow(state, tx);
+            state
+                .shared
+                .sync_drafts_profile(&state.facts.profiles.selected);
             state.terminals.know_sessions(&state.facts);
             markdown::ids::follow(state);
             markdown::keys::follow(state);
@@ -465,6 +474,8 @@ pub fn bind(
             crew::follow(state, tx);
             chief::follow(state, tx);
             automations::follow(state, tx);
+            sidebar::bar_peek::follow(state);
+            machines::follow(state);
             follow_terminals(state, tx);
             focus::sync_tile_keyboard(state, tx);
             annotations::draft::follow(state, tx);
@@ -523,6 +534,7 @@ pub(crate) fn sync_tile_window_snapshot(state: &mut State, tx: &mut Tx) -> bool 
     state.terminals.know_sessions(&state.facts);
     markdown::ids::follow(state);
     markdown::keys::follow(state);
+    settings::follow_route_picker(state, tx);
     chat::follow(state, tx);
     follow_terminals(state, tx);
     focus::sync_tile_keyboard(state, tx);
@@ -637,7 +649,7 @@ pub(crate) fn sync_shared_domains(state: &mut State, now: f64) -> bool {
     markdown::drafts::sync_shared(state, now)
         | state.readings.sync_shared()
         | state.views.sync_shared()
-        | state.window.garden.sync_shared()
+        | garden::sync_shared(state)
 }
 
 fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
@@ -667,7 +679,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         | launcher::follow_highlight(state, answered, tx);
     let browsed = launcher::tick(state, tx) | opener::browse_due(state, tx);
     let review_active =
-        vis.has_drawn_tile_kind(&state.facts, "review") || state.readings.reviews.has_tiles();
+        vis.has_drawn_tile_kind(&state.facts, "markdown") || state.readings.reviews.has_tiles();
     let reviewed = review_active && review::follow(state, tx);
     let notebook_active = state.window.layer() == Some(shell::Layer::Notebook)
         || vis.has_any_drawn_tile_kind(&state.facts, &["notebook", "markdown"])
@@ -676,6 +688,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let drafts_active = !state.drafts.is_idle()
         || state.window.layer() == Some(shell::Layer::Notebook)
         || garden::mode(state) != garden::Mode::Closed
+        || (asks_open && asks::panel::shown_markdown(state).is_some())
         || vis.has_any_drawn_tile_kind(&state.facts, &["markdown", "notebook", "seed"]);
     let drafted = (drafts_active && markdown::drafts::follow(state, now, tx))
         | markdown::annotating::expire(state, now)
@@ -715,9 +728,13 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         state.window.diagnostic_report.is_some() && diagnostic_report::poll(state, now, tx);
     let expired = shell::expire(state, now, tx) || expired;
     desktop::header_pop::preview_marks(state);
-    let artifacts_active = asks_open
-        || vis.has_drawn_tile_kind(&state.facts, "artifact")
-        || state.shared.artifacts_needs_poll(&state.facts);
+    let asks_has_artifacts = state.window.asks.panels.has_artifacts();
+    let artifacts_active = (asks_open && asks_has_artifacts)
+        || state.shared.artifacts_needs_poll(
+            &state.facts,
+            state.daemon.daemon(),
+            Some(asks_has_artifacts),
+        );
     let artifacts = artifacts_active && artifact::feeds::poll(state);
     let scrolled_chat = vis.window_visible
         && !vis.tiles_obscured
@@ -785,15 +802,21 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         .as_ref()
         .is_none_or(|tile| tile.leaf.is_empty());
     if parked {
-        let expired = shell::expire(state, now, tx);
+        let expired = annotations::draft::expire(state, now)
+            | annotations::draft::due(state, now, tx)
+            | shell::expire(state, now, tx);
+        view::keep_writing(state, now, tx);
         let noted = notebook::has_pending_work(state) && notebook::follow(state, now, tx);
-        return recounted || told || answered || synced_terminals || expired || noted;
+        let drafted = (!state.drafts.is_idle() && markdown::drafts::follow(state, now, tx))
+            | markdown::annotating::expire(state, now)
+            | markdown::sending::expire(state, now);
+        return recounted || told || answered || synced_terminals || expired || noted || drafted;
     }
 
     let (is_review, is_notebook_or_md, is_draft_tile, is_artifact, is_machines) =
         match vis.pop_out_tile_kind(state, &state.facts) {
-            Some("review") => (true, false, false, false, false),
-            Some("notebook" | "markdown") => (false, true, true, false, false),
+            Some("markdown") => (true, true, true, false, false),
+            Some("notebook") => (false, true, true, false, false),
             Some("seed") => (false, false, true, false, false),
             Some("artifact") => (false, false, false, true, false),
             Some(kind) if kind == machines::KIND => (false, false, false, false, true),
@@ -823,9 +846,14 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         chat::follow_clock(state);
         state.tick_tile_window(tx);
     }
-    let pointed = desktop::header_pop::follow_hosts(state) | hints::follow(state);
+    let pointed = desktop::header_pop::follow_hosts(state)
+        | hints::follow(state)
+        | settings::poll_route_picker(state, tx);
     desktop::header_pop::preview_marks(state);
-    let artifacts = (is_artifact || state.shared.artifacts_needs_poll(&state.facts))
+    let artifacts = is_artifact
+        && state
+            .shared
+            .artifacts_needs_poll(&state.facts, state.daemon.daemon(), None)
         && artifact::feeds::poll(state);
     let scrolled_chat =
         vis.window_visible && state.window.desk.chats.has_tiles() && chat::follow_scroll(state);

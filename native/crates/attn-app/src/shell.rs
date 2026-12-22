@@ -286,6 +286,7 @@ impl Window {
         self.desk.reset_ephemeral();
         self.settings.route_picker = None;
         self.garden.clear_overlays();
+        self.artifacts.clear_ephemeral();
         self.machines = Default::default();
         self.profile_switcher = Default::default();
     }

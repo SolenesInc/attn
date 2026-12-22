@@ -648,6 +648,22 @@ impl Keymap {
                 return Press::Scoped(command);
             }
         }
+        let resolved = self.resolve_action(ev, tx, ctx);
+        if resolved != Press::Unbound {
+            return resolved;
+        }
+        for scope in ctx.surface_scopes().into_iter().flatten() {
+            if let Some(command) = self.scoped_command(scope, ev, tx) {
+                return Press::Scoped(command);
+            }
+        }
+        Press::Unbound
+    }
+
+    pub fn resolve_action(&self, ev: &KeyEvent, tx: &Tx, ctx: &KeyContext) -> Press {
+        if ctx.modal {
+            return Press::Unbound;
+        }
         let matches = |chord: &Chord| chord.matches_tx_on(ev, tx, self.platform);
         for entry in &self.entries {
             let Binding::Chord(chord) = entry.binding else {
@@ -680,11 +696,6 @@ impl Keymap {
             .collect();
         if let Some(chord) = chord {
             return Press::Leader { chord, sequences };
-        }
-        for scope in ctx.surface_scopes().into_iter().flatten() {
-            if let Some(command) = self.scoped_command(scope, ev, tx) {
-                return Press::Scoped(command);
-            }
         }
         Press::Unbound
     }
@@ -1421,6 +1432,55 @@ mod tests {
                     }
                 ),
                 Press::Action(Action::MachinesKill)
+            );
+        });
+    }
+
+    #[test]
+    fn resolve_action_falls_back_past_priority_scope_for_chat_and_asks() {
+        let env = rune::Env {
+            system_dark: true,
+            scale: 2.0,
+        };
+        let mut rt = crate::app().headless_runtime((800.0, 600.0), env);
+        let keymap = Keymap::from_setting(None, KeyPlatform::current());
+        rt.update(|_, tx| {
+            let chat_ctx = KeyContext {
+                surface: SurfaceContext::Chat,
+                ..KeyContext::default()
+            };
+            let send_annotations = action_event(&keymap, &Action::MarkdownSendAnnotations);
+            assert_eq!(
+                keymap.resolve(&send_annotations, tx, &chat_ctx),
+                Press::Scoped(ScopedCommand::ChatContinue)
+            );
+            assert_eq!(
+                keymap.resolve_action(&send_annotations, tx, &chat_ctx),
+                Press::Action(Action::MarkdownSendAnnotations)
+            );
+            let open_machines = action_event(&keymap, &Action::MachinesOpen);
+            assert_eq!(
+                keymap.resolve(&open_machines, tx, &chat_ctx),
+                Press::Scoped(ScopedCommand::ChatModel)
+            );
+            assert_eq!(
+                keymap.resolve_action(&open_machines, tx, &chat_ctx),
+                Press::Action(Action::MachinesOpen)
+            );
+
+            let asks_field_ctx = KeyContext {
+                layer: Some(Layer::Asks),
+                field: true,
+                ..KeyContext::default()
+            };
+            let close_session = action_event(&keymap, &Action::SessionClose);
+            assert_eq!(
+                keymap.resolve(&close_session, tx, &asks_field_ctx),
+                Press::Scoped(ScopedCommand::AsksCloseTab)
+            );
+            assert_eq!(
+                keymap.resolve_action(&close_session, tx, &asks_field_ctx),
+                Press::Held(Action::SessionClose)
             );
         });
     }

@@ -407,12 +407,18 @@ fn go_to(state: &mut State, to: Leave, tx: &mut Tx) {
             chat::forget(state);
             if is_open(state) {
                 state.window.settings.route_picker = None;
+                state
+                    .window
+                    .leave_overlay(crate::focus::Overlay::RoutePicker);
                 crate::focus::close_layer(state, Layer::Settings, tx);
             }
         }
         Leave::Show(section) if section != state.window.settings.section => {
             state.window.settings.section = section;
             state.window.settings.route_picker = None;
+            state
+                .window
+                .leave_overlay(crate::focus::Overlay::RoutePicker);
             brout::forget(state);
             chat::forget(state);
             ensure_page_fields(state);
@@ -456,13 +462,30 @@ pub(crate) fn follow(state: &mut State, changed: Slices, home_closed: bool, tx: 
     chat::follow(state, tx);
     approvals::follow(state, tx);
     phones::follow(state, changed);
+    route::follow_target(state, tx);
+}
+
+pub(crate) fn follow_route_picker(state: &mut State, tx: &mut Tx) {
+    if state.window.settings.route_picker.is_none() {
+        return;
+    }
+    invalidate(state);
+    catalogs::follow(state);
+    route::follow_target(state, tx);
+}
+
+pub(crate) fn poll_route_picker(state: &mut State, tx: &mut Tx) -> bool {
+    if state.window.settings.route_picker.is_some()
+        && std::mem::take(&mut state.window.settings.stale)
+    {
+        return route::discover_wanted(state, false, Vec::new(), tx);
+    }
+    false
 }
 
 pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     hygiene::poll(state);
     phones::poll(state, tx);
-    route::follow_layer(state, tx);
-    route::follow_move(state, tx);
     let mut shown = false;
     if is_open(state) && std::mem::take(&mut state.window.settings.stale) {
         shown |= refresh(state, tx);

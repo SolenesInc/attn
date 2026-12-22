@@ -1654,6 +1654,7 @@ fn open_at(
     state
         .window
         .open_overlay_focus(crate::focus::Overlay::RoutePicker, FILTER, true, ret, tx);
+    sync_focus(state, tx);
     super::invalidate(state);
 }
 
@@ -1695,6 +1696,7 @@ pub(super) fn open_effort(state: &mut State, target: Target, opener: String, tx:
     {
         p.column = Column::Efforts;
     }
+    sync_focus(state, tx);
 }
 
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
@@ -1719,10 +1721,26 @@ pub(crate) fn on_layer_changed(
     }
 }
 
-pub(super) fn follow_layer(state: &mut State, tx: &mut Tx) {
-    if picker(state).is_some_and(|p| p.layer != state.window.layer()) {
-        close(state, tx);
+pub(crate) fn sync_focus(state: &mut State, tx: &mut Tx) {
+    let Some(wanted) = with_open(state, |o| o.keys_in(state)) else {
+        return;
+    };
+    if let Some(p) = picker_mut(state)
+        && p.keys_in != wanted
+    {
+        p.keys_in = wanted.clone();
+        tx.focus(wanted, true);
     }
+}
+
+pub(crate) fn follow_target(state: &mut State, tx: &mut Tx) {
+    if let Some(p) = picker(state)
+        && (p.target.read)(state, &p.target.id).is_none()
+    {
+        close(state, tx);
+        return;
+    }
+    sync_focus(state, tx);
 }
 
 fn write(state: &mut State, route: Route, tx: &mut Tx) {
@@ -1744,6 +1762,7 @@ fn set_up(state: &mut State, source: &Source, tx: &mut Tx) {
         return;
     };
     crate::accounts::act(state, harness_at(&rules, source.harness()), tx);
+    sync_focus(state, tx);
 }
 
 fn leave_setup(state: &mut State, tx: &mut Tx) {
@@ -1753,6 +1772,7 @@ fn leave_setup(state: &mut State, tx: &mut Tx) {
     if let Some(p) = picker_mut(state) {
         p.column = Column::Sources;
     }
+    sync_focus(state, tx);
 }
 
 enum Act {
@@ -1812,13 +1832,13 @@ fn alone(source: &Source) -> Route {
 fn run(state: &mut State, act: Act, tx: &mut Tx) {
     match act {
         Act::Write(route) => write(state, route, tx),
-        Act::Enter(source) => enter(state, source),
+        Act::Enter(source) => enter(state, source, tx),
         Act::SetUp(source) => set_up(state, &source, tx),
         Act::Nothing => {}
     }
 }
 
-fn enter(state: &mut State, source: Source) {
+fn enter(state: &mut State, source: Source, tx: &mut Tx) {
     if let Some(p) = picker_mut(state) {
         if p.source.as_ref() != Some(&source) {
             p.model = None;
@@ -1827,14 +1847,16 @@ fn enter(state: &mut State, source: Source) {
         p.source = Some(source);
         p.column = Column::Models;
     }
+    sync_focus(state, tx);
 }
 
-fn browse(state: &mut State, source: Source) {
+fn browse(state: &mut State, source: Source, tx: &mut Tx) {
     if let Some(p) = picker_mut(state) {
         p.source = Some(source);
         p.model = None;
         p.effort = None;
     }
+    sync_focus(state, tx);
 }
 
 fn on_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
@@ -1855,7 +1877,7 @@ fn on_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
             }
         }
         Step::Act(act) => run(state, act, tx),
-        Step::Browse(source) => browse(state, source),
+        Step::Browse(source) => browse(state, source, tx),
         Step::Found(i) => {
             if let Some(p) = picker_mut(state) {
                 p.found = i;
@@ -1881,6 +1903,7 @@ fn on_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(active) = with_open(state, |o| o.active()).flatten() {
         tx.scroll_into_view(active);
     }
+    sync_focus(state, tx);
     true
 }
 
@@ -1991,6 +2014,15 @@ pub(crate) fn overlay(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El
             .role("dialog")
             .label("Choose a model")
             .w(PICKER_WIDTH)
+            .on_layout_tx(|state: &mut State, _, tx: &mut Tx| {
+                if let Some(p) = picker_mut(state)
+                    && std::mem::take(&mut p.moved)
+                {
+                    let key = p.keys_in.clone();
+                    tx.focus(key, true);
+                }
+                sync_focus(state, tx);
+            })
             .child(search_row(state, &o, t))
             .child(
                 system::ring_scroll_beside_bar(columns(state, &o, scale, t))
@@ -2065,28 +2097,6 @@ fn stand_over_chip_unless_whole(state: &mut State, whole: bool) {
     {
         p.anchor = None;
         p.moved = true;
-    }
-}
-
-pub(super) fn follow_move(state: &mut State, tx: &mut Tx) {
-    if let Some(p) = picker(state)
-        && (p.target.read)(state, &p.target.id).is_none()
-    {
-        return close(state, tx);
-    }
-    if let Some(p) = picker_mut(state)
-        && std::mem::take(&mut p.moved)
-    {
-        tx.focus(p.keys_in.clone(), true);
-    }
-    let Some(wanted) = with_open(state, |o| o.keys_in(state)) else {
-        return;
-    };
-    if let Some(p) = picker_mut(state)
-        && p.keys_in != wanted
-    {
-        p.keys_in = wanted.clone();
-        tx.focus(wanted, true);
     }
 }
 
@@ -2262,7 +2272,7 @@ fn source_rows(o: &Open, t: &Tokens) -> Vec<El> {
                 } else if setup {
                     set_up(state, &source, tx);
                 } else {
-                    enter(state, source.clone());
+                    enter(state, source.clone(), tx);
                 }
             });
         }

@@ -144,21 +144,25 @@ impl Tiles {
         }
     }
 
-    pub(crate) fn keep_only(&mut self, places: &std::collections::HashSet<TileKey>) {
+    pub(crate) fn keep_only(&mut self, places: &std::collections::HashSet<TileKey>) -> bool {
         self.tiles.retain(|place, _| places.contains(place));
         self.refusals.retain(|place, _| places.contains(place));
         self.entries.retain(|place, _| places.contains(place));
-        if self
+        let cleared_confirming = self
             .confirming
             .as_ref()
-            .is_some_and(|c| !places.contains(&c.place))
-        {
+            .is_some_and(|c| !places.contains(&c.place));
+        if cleared_confirming {
             self.confirming = None;
             self.revision += 1;
         }
         self.writing.keep_only(places);
         self.choosing.keep_only(places);
         self.scripts.forget(places);
+        if self.window_key.is_none() {
+            self.shared.keep_only_views(places);
+        }
+        cleared_confirming
     }
 
     fn refused(&mut self, place: &TileKey, why: Option<String>) {

@@ -217,6 +217,14 @@ impl Panels {
         self.reads.retain(|file, _| read.contains(file));
     }
 
+    pub(crate) fn has_artifacts(&self) -> bool {
+        self.by_ask.values().any(|p| {
+            p.tabs
+                .iter()
+                .any(|tab| matches!(tab, Reference::Artifact(_)))
+        })
+    }
+
     pub(crate) fn artifacts(&self) -> HashSet<String> {
         (self.by_ask.values())
             .flat_map(|p| p.tabs.iter())

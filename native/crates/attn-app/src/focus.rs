@@ -556,6 +556,7 @@ impl Window {
         if layer.is_some() {
             crate::callouts::on_layer_opened(&mut self.callout, &mut self.ephemeral.focus);
             crate::chief::on_layer_opened(&mut self.chief, &mut self.ephemeral.focus);
+            crate::sidebar::bar_peek::on_hidden(&mut self.bar_peek, &mut self.ephemeral.focus);
         }
         crate::settings::route::on_layer_changed(
             &mut self.settings,
@@ -724,6 +725,20 @@ pub(crate) fn toggle_layer(state: &mut State, layer: Layer, tx: &mut Tx) {
         state.window.open_layer(layer);
         crate::browser::sync_focus(state, tx);
         crate::follow_terminals(state, tx);
+    }
+}
+
+pub(crate) fn apply_pending_script_focus(state: &mut State, place: &TileKey, tx: &mut Tx) {
+    let active_holder = state.window.ephemeral.focus.scripted_inside() == Some(place.tile.as_str());
+    let in_front = state.window.tiles_in_front()
+        || state
+            .window
+            .ephemeral
+            .focus
+            .asks_view()
+            .is_some_and(|p| p == place);
+    if active_holder && in_front && !state.window.ephemeral.focus.has_covering_overlay() {
+        state.views.scripts.apply_pending_focus(place, tx);
     }
 }
 

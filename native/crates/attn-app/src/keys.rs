@@ -176,8 +176,8 @@ fn heard_key(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> 
                 .ephemeral
                 .focus
                 .has_overlay(Overlay::HeaderPopInSheet));
-    if closed_header_pop {
-        crate::desktop::header_pop::close_returning_focus(state, tx);
+    if closed_header_pop && crate::desktop::header_pop::close_returning_focus(state, tx) {
+        return true;
     }
     route(state, ev, &ctx, trace, tx) || disarmed || closed_header_pop
 }
@@ -223,7 +223,7 @@ fn ask_terminal_key(
     {
         return true;
     }
-    crate::asks::panel_key(state, ev, tx)
+    crate::asks::panel_surface_key(state, ev, tx)
         || terminal.is_none()
         || send_to_terminal(state, terminal, ev, trace, tx)
 }
@@ -251,7 +251,8 @@ fn route(state: &mut State, ev: &KeyEvent, ctx: &KeyContext, trace: &TraceId, tx
     if route_surface_overlay(state, ev, ctx, tx) {
         return true;
     }
-    if tx.focused().is_none()
+    if ctx.layer.is_none()
+        && tx.focused().is_none()
         && !ev.mods.cmd
         && !ev.mods.ctrl
         && let Key::Text(typed) = &ev.key
@@ -279,18 +280,16 @@ fn route(state: &mut State, ev: &KeyEvent, ctx: &KeyContext, trace: &TraceId, tx
     if state.window.ephemeral.vim_prefix.is_some() && route_surface_unbound(state, ev, ctx, tx) {
         return true;
     }
-    match state.keymap.resolve(ev, tx, ctx) {
+    let press = match state.keymap.resolve(ev, tx, ctx) {
         Press::Scoped(command) => {
             if run_scoped(state, command, ev, tx) {
                 return true;
             }
-            if ev.key == Key::Escape && route_escape(state, ev, ctx, tx) {
-                return true;
-            }
-            route_layer(state, ev, ctx, tx)
-                || (ev.key != Key::Escape && route_surface_unbound(state, ev, ctx, tx))
-                || send_to_terminal(state, terminal, ev, trace, tx)
+            state.keymap.resolve_action(ev, tx, ctx)
         }
+        other => other,
+    };
+    match press {
         Press::Held(action) => {
             state.window.ephemeral.vim_prefix = None;
             let _ = crate::artifact::tile::key(state, &action, tx)
@@ -310,7 +309,7 @@ fn route(state: &mut State, ev: &KeyEvent, ctx: &KeyContext, trace: &TraceId, tx
             crate::browser::sync_focus(state, tx);
             true
         }
-        Press::Unbound => {
+        Press::Scoped(_) | Press::Unbound => {
             if ev.key == Key::Escape && route_escape(state, ev, ctx, tx) {
                 return true;
             }
@@ -759,14 +758,22 @@ pub(crate) fn on_field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> boo
     if ctx.modal {
         return false;
     }
-    if ctx.layer == Some(Layer::Asks) && crate::asks::panel_key(state, ev, tx) {
+    if ctx.layer == Some(Layer::Asks) && crate::asks::panel_surface_key(state, ev, tx) {
         return true;
     }
-    match state.keymap.resolve(ev, tx, &ctx) {
-        Press::Scoped(command) => run_scoped(state, command, ev, tx),
+    let press = match state.keymap.resolve(ev, tx, &ctx) {
+        Press::Scoped(command) => {
+            if run_scoped(state, command, ev, tx) {
+                return true;
+            }
+            state.keymap.resolve_action(ev, tx, &ctx)
+        }
+        other => other,
+    };
+    match press {
         Press::Held(_) => true,
         Press::Action(action) => run_chord(state, action, tx),
-        Press::Leader { .. } | Press::Unbound => false,
+        Press::Scoped(_) | Press::Leader { .. } | Press::Unbound => false,
     }
 }
 

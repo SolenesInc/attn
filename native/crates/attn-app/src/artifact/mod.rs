@@ -153,8 +153,15 @@ impl Shown {
 
 #[derive(Default)]
 pub(crate) struct Artifacts {
-    pub(crate) draft_words: HashMap<TileKey, rune::TextEdit>,
+    pub(crate) draft_words: HashMap<TileKey, (u64, rune::TextEdit)>,
     unshown_words: rune::TextEdit,
+}
+
+impl Artifacts {
+    pub(crate) fn clear_ephemeral(&mut self) {
+        self.draft_words.clear();
+        self.unshown_words = rune::TextEdit::default();
+    }
 }
 
 pub(crate) fn key(page: &PageId, name: &str) -> String {

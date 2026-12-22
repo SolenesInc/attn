@@ -61,6 +61,24 @@ pub(crate) fn dismiss(state: &mut State) {
     state.window.leave_overlay(crate::focus::Overlay::BarPeek);
 }
 
+pub(crate) fn on_hidden(hover: &mut Hover, focus: &mut crate::focus::FocusStack) {
+    *hover = Hover::default();
+    focus.leave_overlay(crate::focus::Overlay::BarPeek);
+}
+
+pub(crate) fn follow(state: &mut State) {
+    if !is_open(state)
+        && (state.window.bar_peek != Hover::default()
+            || state
+                .window
+                .ephemeral
+                .focus
+                .has_overlay(crate::focus::Overlay::BarPeek))
+    {
+        dismiss(state);
+    }
+}
+
 fn sync_overlay(state: &mut State) {
     if is_open(state) {
         state.window.push_overlay(

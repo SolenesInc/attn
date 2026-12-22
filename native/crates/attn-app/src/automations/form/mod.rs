@@ -200,6 +200,7 @@ pub(crate) fn choose_zone(state: &mut State, zone: &str, tx: &mut Tx) {
         f.time_zone.replace_text(zone);
         f.zone_suggestions = ZoneSuggestions::Hidden;
     }
+    sync_overlay(state);
     follow_preview(state, tx);
 }
 
@@ -566,6 +567,9 @@ pub(crate) fn save(state: &mut State, tx: &mut Tx) {
             match answer.outcome() {
                 Ok(_) => {
                     state.window.automations.form = None;
+                    state
+                        .window
+                        .leave_overlay(crate::focus::Overlay::AutomationForm);
                     tx.focus(DRAWER, false);
                     super::list(state, tx);
                 }
@@ -605,6 +609,9 @@ pub(crate) fn delete(state: &mut State, tx: &mut Tx) {
                     if automations.selected == Some(id) {
                         automations.selected = None;
                     }
+                    state
+                        .window
+                        .leave_overlay(crate::focus::Overlay::AutomationForm);
                     tx.focus(DRAWER, false);
                     super::list(state, tx);
                 }

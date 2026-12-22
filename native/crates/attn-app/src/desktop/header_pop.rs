@@ -588,8 +588,9 @@ pub(crate) fn close(state: &mut State) {
     clear_overlay(state);
 }
 
-pub(crate) fn close_returning_focus(state: &mut State, tx: &mut Tx) {
+pub(crate) fn close_returning_focus(state: &mut State, tx: &mut Tx) -> bool {
     let pop = &mut state.window.desk.header_pop;
+    let pinned = pop.open.as_ref().is_some_and(|open| open.pinned);
     pop.timer = None;
     pop.open = None;
     let popped = state
@@ -603,6 +604,7 @@ pub(crate) fn close_returning_focus(state: &mut State, tx: &mut Tx) {
     if !popped {
         clear_overlay(state);
     }
+    pinned
 }
 
 pub(crate) fn is_on(state: &State, session: &str) -> bool {

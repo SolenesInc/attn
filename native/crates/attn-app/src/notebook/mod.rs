@@ -557,13 +557,19 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
         let leaving_sid = SurfaceId::Tile(tile.clone());
         live_docs::flush(state, &leaving_sid);
         block_docs::detach(state, &leaving_sid);
-        let owner = state
-            .shared
-            .notebook
-            .lock()
-            .unwrap()
-            .tile_owners
-            .remove(&tile);
+        let still_in_desktops = state
+            .facts
+            .desktops
+            .iter()
+            .any(|d| d.leaves().iter().any(|l| l.id == tile));
+        let owner = {
+            let mut shared = state.shared.notebook.lock().unwrap();
+            if still_in_desktops {
+                shared.tile_owners.get(&tile).cloned()
+            } else {
+                shared.tile_owners.remove(&tile)
+            }
+        };
         let Some(surface) = state.notebook.tiles.remove(&tile) else {
             let sid = SurfaceId::Tile(tile);
             agent::forget(state, &sid, tx);

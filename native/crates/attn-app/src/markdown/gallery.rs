@@ -506,11 +506,11 @@ fn lens(state: &mut State) -> Option<(&mut Gallery, [f32; 2])> {
     Some((state.pictures.gallery.as_mut()?, window))
 }
 
-fn close(state: &mut State) {
+fn close(state: &mut State, tx: &mut Tx) {
     state.pictures.gallery = None;
     state
         .window
-        .leave_overlay(crate::focus::Overlay::ImagePreview);
+        .pop_overlay(crate::focus::Overlay::ImagePreview, tx);
 }
 
 pub(super) fn view(state: &State, window_controls: f32, t: &Tokens) -> Option<El> {
@@ -627,14 +627,14 @@ pub(super) fn view(state: &State, window_controls: f32, t: &Tokens) -> Option<El
             .fill(t.bg_app)
             .focusable(true)
             .no_focus_ring()
-            .modal_tx(false, |state: &mut State, _: &mut Tx| close(state))
-            .on_key(|state: &mut State, event: &KeyEvent, _: &mut Tx| {
+            .modal_tx(false, |state: &mut State, tx: &mut Tx| close(state, tx))
+            .on_key(|state: &mut State, event: &KeyEvent, tx: &mut Tx| {
                 let Some((gallery, window)) = lens(state) else {
                     return false;
                 };
                 match gallery.key(event, window) {
                     Some(true) => {
-                        close(state);
+                        close(state, tx);
                         true
                     }
                     Some(false) => true,

@@ -17,6 +17,7 @@ pub(crate) struct Comments {
     on: bool,
     picked: Option<(Pick, u32)>,
     words: rune::TextEdit,
+    words_rev: u64,
     gathered: Vec<Comment>,
     sending: bool,
     refused: Option<String>,
@@ -69,37 +70,78 @@ fn words_mut<'a>(state: &'a mut State, page: &PageId) -> &'a mut rune::TextEdit 
                 .words
         }
         PageId::Tile(key) => {
-            {
+            let shared_state = {
                 let mut shared = state.shared.artifacts.lock().unwrap();
-                if !shared.tiles.contains_key(key) {
-                    return &mut state.window.artifacts.unshown_words;
+                let state_pair = shared
+                    .tiles
+                    .get(key)
+                    .map(|shown| (shown.comments.words_rev, shown.comments.words.clone()));
+                if state_pair.is_some() {
+                    shared.revision += 1;
                 }
-                shared.revision += 1;
-            }
-            state
+                state_pair
+            };
+            let Some((rev, shared_words)) = shared_state else {
+                return &mut state.window.artifacts.unshown_words;
+            };
+            let entry = state
                 .window
                 .artifacts
                 .draft_words
                 .entry(key.clone())
-                .or_default()
+                .or_insert_with(|| (rev, shared_words.clone()));
+            if entry.0 != rev {
+                *entry = (rev, shared_words);
+            }
+            &mut entry.1
         }
     }
 }
 
-fn words_ref<'a>(
-    state: &'a State,
-    page: &PageId,
-    fallback: &'a rune::TextEdit,
-) -> &'a rune::TextEdit {
+fn words_ref<'a>(state: &'a State, page: &PageId, comments: &'a Comments) -> &'a rune::TextEdit {
     match page {
-        PageId::Asks => fallback,
+        PageId::Asks => &comments.words,
         PageId::Tile(key) => state
             .window
             .artifacts
             .draft_words
             .get(key)
-            .unwrap_or(&state.window.artifacts.unshown_words),
+            .filter(|(rev, _)| *rev == comments.words_rev)
+            .map_or(&comments.words, |(_, edit)| edit),
     }
+}
+
+fn publish_tile_words(state: &mut State, page: &PageId) {
+    let PageId::Tile(key) = page else {
+        return;
+    };
+    let Some(mut edit) = state
+        .window
+        .artifacts
+        .draft_words
+        .get(key)
+        .map(|(_, edit)| edit.clone())
+    else {
+        return;
+    };
+    edit.focused = false;
+    let rev = {
+        let mut shared = state.shared.artifacts.lock().unwrap();
+        let Some(shown) = shared.tiles.get_mut(key) else {
+            return;
+        };
+        shown.comments.words = edit;
+        shown.comments.words_rev += 1;
+        let rev = shown.comments.words_rev;
+        shared.revision += 1;
+        rev
+    };
+    if let Some(entry) = state.window.artifacts.draft_words.get_mut(key) {
+        entry.0 = rev;
+    }
+    state
+        .shared
+        .wake_peers(state.window.tile.as_ref().map(|t| t.key()));
 }
 
 fn take_words(state: &mut State, page: &PageId) -> String {
@@ -107,13 +149,20 @@ fn take_words(state: &mut State, page: &PageId) -> String {
         PageId::Asks => crate::asks::panel::shown_artifact_mut(state)
             .map(|shown| std::mem::take(&mut shown.comments.words).text.clone())
             .unwrap_or_default(),
-        PageId::Tile(key) => state
-            .window
-            .artifacts
-            .draft_words
-            .remove(key)
-            .map(|edit| edit.text.clone())
-            .unwrap_or_default(),
+        PageId::Tile(key) => {
+            let local = state
+                .window
+                .artifacts
+                .draft_words
+                .remove(key)
+                .map(|(_, edit)| edit.text.clone());
+            let shared_text = with_comments_mut(state, page, |comments| {
+                comments.words_rev += 1;
+                std::mem::take(&mut comments.words).text.clone()
+            })
+            .unwrap_or_default();
+            local.unwrap_or(shared_text)
+        }
     }
 }
 
@@ -170,6 +219,8 @@ pub(crate) fn toggle(state: &mut State, page: &PageId, tx: &mut Tx) -> bool {
     let toggled = with_comments_mut(state, page, |comments| {
         comments.on = true;
         comments.picked = None;
+        comments.words = rune::TextEdit::default();
+        comments.words_rev += 1;
         comments.refused = None;
         comments.sent = None;
     })
@@ -188,6 +239,8 @@ pub(crate) fn leave(state: &mut State, page: &PageId, tx: &mut Tx) {
     let left = with_comments_mut(state, page, |comments| {
         comments.on = false;
         comments.picked = None;
+        comments.words = rune::TextEdit::default();
+        comments.words_rev += 1;
     })
     .is_some();
     if !left {
@@ -209,6 +262,7 @@ pub(crate) fn picked(state: &mut State, page: &PageId, pick: Pick, tx: &mut Tx) 
         let fresh = shown.comments.picked.replace((pick, version)).is_none();
         if fresh {
             shown.comments.words = rune::TextEdit::default();
+            shown.comments.words_rev += 1;
         }
         Some(fresh)
     })
@@ -234,6 +288,10 @@ pub(crate) fn picked_in_pop_out(state: &mut State, key: &attn_client::TileKey, p
             return None;
         }
         let fresh = shown.comments.picked.replace((pick, version)).is_none();
+        if fresh {
+            shown.comments.words = rune::TextEdit::default();
+            shown.comments.words_rev += 1;
+        }
         Some(fresh)
     })
     .flatten();
@@ -258,21 +316,10 @@ pub(crate) fn picked_in_pop_out(state: &mut State, key: &attn_client::TileKey, p
 }
 
 fn written(state: &State, page: &PageId) -> bool {
-    let has_pick = with_comments(state, page, |c| c.on && c.picked.is_some()).unwrap_or(false);
-    if !has_pick {
-        return false;
-    }
-    match page {
-        PageId::Asks => {
-            with_comments(state, page, |c| !c.words.text.trim().is_empty()).unwrap_or(false)
-        }
-        PageId::Tile(key) => state
-            .window
-            .artifacts
-            .draft_words
-            .get(key)
-            .is_some_and(|edit| !edit.text.trim().is_empty()),
-    }
+    with_comments(state, page, |c| {
+        c.on && c.picked.is_some() && !c.words.text.trim().is_empty()
+    })
+    .unwrap_or(false)
 }
 
 fn gather(state: &mut State, page: &PageId) -> bool {
@@ -484,7 +531,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
                     .key(super::key(page, &format!("comment.{n}.remove"))),
             ))
     });
-    let edit_ref = words_ref(state, page, &comments.words);
+    let edit_ref = words_ref(state, page, &comments);
     let writing = comments.on.then(|| match &comments.picked {
         Some((pick, _)) => Stack::tight()
             .w_full()
@@ -501,6 +548,10 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
                     .on_edit({
                         let page = page.clone();
                         move |state: &mut State| words_mut(state, &page)
+                    })
+                    .on_change({
+                        let page = page.clone();
+                        move |state: &mut State, _: &mut Tx| publish_tile_words(state, &page)
                     })
                     .on_key({
                         let page = page.clone();

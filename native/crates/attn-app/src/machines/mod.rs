@@ -318,6 +318,16 @@ fn cadence(state: &State, vis: &crate::visibility::SurfaceVisibility) -> Option<
     state.window.tile.is_none().then_some(BUTTON_EVERY)
 }
 
+pub(crate) fn follow(state: &mut State) {
+    if !enabled(&state.facts) || state.facts.connection != Connection::Connected {
+        state.window.machines.hovered = false;
+        state.window.machines.focused = false;
+        state
+            .window
+            .leave_overlay(crate::focus::Overlay::MachinesCard);
+    }
+}
+
 pub(crate) fn poll(
     state: &mut State,
     now: f64,

@@ -159,6 +159,7 @@ pub(crate) fn held(state: &State) -> Option<String> {
 
 pub(crate) fn act(
     state: &mut State,
+    place: &TileKey,
     command: String,
     args: &Data,
     mut outcome: attn_tile::Outcome,
@@ -183,6 +184,7 @@ pub(crate) fn act(
     let run_id = state.next_request_id();
     outcome.run(&run_id);
     let map: std::collections::BTreeMap<String, serde_json::Value> = obj.into_iter().collect();
+    let place = place.clone();
     state.ask(
         |request_id| SurfaceActionMessage {
             action: command,
@@ -218,12 +220,7 @@ pub(crate) fn act(
                 }) => outcome.refused(error.unwrap_or_default()),
                 _ => drop(outcome),
             }
-            if let Some(place) = state.window.keyboard.as_ref().map(|h| TileKey {
-                desktop: h.desktop.clone(),
-                tile: h.pane.clone(),
-            }) {
-                state.views.scripts.apply_pending_focus(&place, tx);
-            }
+            crate::focus::apply_pending_script_focus(state, &place, tx);
         },
         tx,
     );

@@ -262,10 +262,11 @@ pub(crate) fn publish_dirty(state: &mut State) {
             )
         })
         .collect();
+    let profile = state.facts.profiles.selected.clone();
     for (uri, entry) in dirty {
         let rev = state
             .shared
-            .publish_draft(uri.clone(), entry, sender.as_deref());
+            .publish_draft(&profile, uri.clone(), entry, sender.as_deref());
         if let Some(draft) = state.drafts.drafts.get_mut(&uri) {
             draft.synced_shared_rev = rev;
         }
@@ -273,9 +274,16 @@ pub(crate) fn publish_dirty(state: &mut State) {
 }
 
 pub(crate) fn sync_shared(state: &mut State, now: f64) -> bool {
+    let profile = state.facts.profiles.selected.clone();
     let (rev, entries) = {
         let shared = state.shared.drafts.lock().unwrap();
         if shared.revision == state.drafts.shared_rev {
+            return false;
+        }
+        if shared.profile != profile {
+            let rev = shared.revision;
+            drop(shared);
+            state.drafts.shared_rev = rev;
             return false;
         }
         (shared.revision, shared.by_uri.clone())
@@ -310,11 +318,12 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     if state.facts.connection != Connection::Connected {
         return false;
     }
+    let profile = state.facts.profiles.selected.clone();
+    if state.window.tile.is_none() {
+        state.shared.sync_drafts_profile(&profile);
+    }
     let notebook_files = crate::notebook::open_markdown_paths(state);
-    let shared_entries = {
-        let shared = state.shared.drafts.lock().unwrap();
-        (!shared.by_uri.is_empty()).then(|| shared.by_uri.clone())
-    };
+    let shared = state.shared.clone();
     let seeds = state.drafts.seed_tiles.follow(&state.facts.desktops);
     let shown = shown(&state.facts, &state.window.garden, seeds, &notebook_files);
     let drafts = &mut state.drafts;
@@ -322,15 +331,22 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     drafts.drafts.retain(|uri, d| {
         d.save_due.is_some() || d.saving || d.reading || shown.iter().any(|(s, _)| s.uri() == *uri)
     });
-    let mut changed = drafts.drafts.len() != before;
+    let pruned = drafts.drafts.len() != before;
+    let mut changed = pruned;
     for (source, document) in shown {
         let uri = source.uri();
         let draft = drafts.drafts.entry(uri.clone()).or_insert_with(|| {
             changed = true;
             let mut created = Draft::new(source);
-            if let Some(entry) = shared_entries.as_ref().and_then(|map| map.get(&uri)) {
-                created.marks = entry.marks.clone();
-                created.synced = entry.synced.clone();
+            let existing = {
+                let shared = shared.drafts.lock().unwrap();
+                (shared.profile == profile)
+                    .then(|| shared.by_uri.get(&uri).cloned())
+                    .flatten()
+            };
+            if let Some(entry) = existing {
+                created.marks = entry.marks;
+                created.synced = entry.synced;
                 created.generation = entry.generation;
                 created.hydrated = entry.hydrated;
                 created.synced_shared_rev = entry.revision;
@@ -368,6 +384,10 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         }
     }
     publish_dirty(state);
+    if state.window.tile.is_none() && pruned {
+        let kept: std::collections::HashSet<String> = state.drafts.drafts.keys().cloned().collect();
+        state.shared.retain_drafts(&profile, &kept);
+    }
     let due: Vec<(String, bool)> = state
         .drafts
         .drafts

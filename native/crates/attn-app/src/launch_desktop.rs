@@ -181,10 +181,17 @@ pub(crate) fn on_layer_changed(
 
 fn sync_overlay(state: &mut State) {
     if state.window.launch_desktop.open.is_some() || state.window.launch_desktop.naming.is_some() {
-        state.window.push_overlay(
-            crate::focus::Overlay::LaunchDesktop,
-            crate::focus::FocusReturn::None,
-        );
+        if !state
+            .window
+            .ephemeral
+            .focus
+            .has_overlay(crate::focus::Overlay::LaunchDesktop)
+        {
+            state.window.push_overlay(
+                crate::focus::Overlay::LaunchDesktop,
+                crate::focus::FocusReturn::None,
+            );
+        }
     } else {
         state
             .window
@@ -250,15 +257,6 @@ fn toggle(state: &mut State, field: &Field) {
 }
 
 pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
-    let layer = state.window.layer();
-    let picker = &mut state.window.launch_desktop;
-    if picker.open.as_ref().is_some_and(|(_, l)| *l != layer) {
-        picker.open = None;
-    }
-    if picker.naming.as_ref().is_some_and(|n| n.layer != layer) {
-        picker.naming = None;
-    }
-    sync_overlay(state);
     let Some(field) = state.window.launch_desktop.reading.take() else {
         return false;
     };

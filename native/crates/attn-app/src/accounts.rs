@@ -373,6 +373,7 @@ fn wait_in_shell(state: &mut State, harness: Harness, sign_in: ChatSignIn, tx: &
     {
         open_shell(state, &harness, command, tx);
     }
+    crate::settings::route::sync_focus(state, tx);
 }
 
 pub(crate) fn install(state: &mut State, harness: Harness, tx: &mut Tx) {
@@ -637,6 +638,7 @@ fn signed(state: &mut State, harness: Harness, answer: Answer, tx: &mut Tx) {
         Some(_) => {}
         None => held_shell::close(state, |owner| *owner == harness.shell(), tx),
     }
+    crate::settings::route::sync_focus(state, tx);
 }
 
 fn open_shell(state: &mut State, harness: &Harness, command: String, tx: &mut Tx) {
@@ -708,6 +710,7 @@ pub(crate) fn shell_exited(state: &mut State, harness: Harness, exit: Option<i32
     accounts(state).changed();
     answer(state, &harness, Reply::Exited(exit == Some(0)), tx);
     held_shell::close(state, |owner| *owner == harness.shell(), tx);
+    crate::settings::route::sync_focus(state, tx);
 }
 
 pub(crate) fn cancel(state: &mut State, harness: &Harness, tx: &mut Tx) {
@@ -715,4 +718,5 @@ pub(crate) fn cancel(state: &mut State, harness: &Harness, tx: &mut Tx) {
     accounts(state).end_sign_in(harness);
     accounts(state).changed();
     held_shell::close(state, |owner| *owner == harness.shell(), tx);
+    crate::settings::route::sync_focus(state, tx);
 }

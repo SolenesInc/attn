@@ -92,6 +92,9 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
 
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     state.window.close_drawer(Drawer::Automations);
+    state
+        .window
+        .leave_overlay(crate::focus::Overlay::AutomationForm);
     let automations = &mut state.window.automations;
     automations.form = None;
     automations.pull_request = None;

@@ -124,7 +124,12 @@ fn dispatch_tile_window(state: &mut State, action: Action, tx: &mut Tx) -> Outco
 
 fn dispatch_global(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
     match action {
-        Action::SessionToggleSidebar => state.window.sidebar_hidden = !state.window.sidebar_hidden,
+        Action::SessionToggleSidebar => {
+            state.window.sidebar_hidden = !state.window.sidebar_hidden;
+            if !state.window.sidebar_hidden {
+                crate::sidebar::bar_peek::dismiss(state);
+            }
+        }
         Action::ToggleAutomations => crate::automations::toggle(state, tx),
         Action::SessionNextRun => crate::automations::runs::open_oldest(state, tx),
         Action::CreateDesktop => crate::desktop::create_desktop(state, tx),

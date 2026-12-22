@@ -423,6 +423,7 @@ fn choose_tile_engine(state: &mut State) -> bool {
         shared.engine = chosen;
         shared.revision += 1;
     }
+    state.shared.wake_peers(None);
     true
 }
 
@@ -636,31 +637,34 @@ fn open_page(state: &mut State, key: &TileKey, url: &str, now: f64) {
             restored.shown,
         )
     });
-    let mut shared = state.shared.browser.lock().unwrap();
-    let reported = shared.pending_reported.remove(key).flatten();
-    shared.revision += 1;
-    shared.pages.insert(
-        key.clone(),
-        Page {
-            profile,
-            agent_used: false,
-            last_used: now,
-            in_tile_window: false,
-            away: false,
-            url: url.to_owned(),
-            stored: url.to_owned(),
-            shown: None,
-            reported,
-            sent: Vec::new(),
-            told: Told {
-                tabs: stored,
-                settling_until: now + TITLE_SETTLE_SECS,
-                ..Told::default()
+    {
+        let mut shared = state.shared.browser.lock().unwrap();
+        let reported = shared.pending_reported.remove(key).flatten();
+        shared.revision += 1;
+        shared.pages.insert(
+            key.clone(),
+            Page {
+                profile,
+                agent_used: false,
+                last_used: now,
+                in_tile_window: false,
+                away: false,
+                url: url.to_owned(),
+                stored: url.to_owned(),
+                shown: None,
+                reported,
+                sent: Vec::new(),
+                told: Told {
+                    tabs: stored,
+                    settling_until: now + TITLE_SETTLE_SECS,
+                    ..Told::default()
+                },
+                empty: None,
+                agents_tab: None,
             },
-            empty: None,
-            agents_tab: None,
-        },
-    );
+        );
+    }
+    state.shared.wake_peers(None);
 }
 
 /// Closes the page and tells the verbs that run on it why; true when any did.
@@ -1604,6 +1608,13 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
         .into_iter()
         .partition(|key| popped_out(state, key));
     for key in out {
+        let id = PageId::Tile(key.clone());
+        if state.window.ephemeral.focus.webview() == Some(&id) {
+            state.window.ephemeral.focus.leave_webview(&id);
+            sync_focus(state, tx);
+        } else {
+            state.window.ephemeral.focus.leave_webview(&id);
+        }
         let at = {
             let shared = state.shared.browser.lock().unwrap();
             shared
@@ -1794,6 +1805,13 @@ fn apply_out_placement(state: &mut State, page: &TileKey, at: Option<Placement>,
     if show(state, page, shown_at.clone()) || empty {
         if let Some(out) = state.browser.out.as_mut().filter(|out| out.page == *page) {
             out.placed = shown_at.is_some();
+        }
+        if state.window.tile.is_some() && shown_at.is_some() {
+            let id = PageId::Tile(page.clone());
+            state.shared.to_main(Box::new(move |state, tx| {
+                state.window.ephemeral.focus.leave_webview(&id);
+                sync_focus(state, tx);
+            }));
         }
         sync_focus(state, tx);
     }
@@ -2361,15 +2379,17 @@ pub(crate) fn asks_page_keys_beside(state: &mut State, key: &str) {
 }
 
 fn keyboard_page(state: &State, tx: &Tx) -> Option<PageId> {
-    let asks_keeps = state.browser.asks.as_ref().is_some_and(|page| {
-        page.shown.is_some()
-            && state.window.ephemeral.focus.asks_webview()
-            && state.window.ephemeral.focus.asks_webview_prior() == tx.focused()
-    });
+    let covered = crate::visibility::covered(state, tx);
+    let asks_keeps = !covered.asks
+        && state.browser.asks.as_ref().is_some_and(|page| {
+            page.shown.is_some()
+                && state.window.ephemeral.focus.asks_webview()
+                && state.window.ephemeral.focus.asks_webview_prior() == tx.focused()
+        });
     if asks_keeps {
         return Some(PageId::Asks);
     }
-    if tx.focused().is_some() {
+    if tx.focused().is_some() || !state.window.tiles_in_front() || covered.tiles {
         return None;
     }
     let holder = state.window.keyboard.as_ref()?;

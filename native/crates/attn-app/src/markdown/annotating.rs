@@ -100,6 +100,13 @@ impl Readings {
         self.window_key = key;
     }
 
+    pub(crate) fn clear_ephemeral(&mut self) {
+        self.tiles.clear();
+        self.unsaved.clear();
+        self.finds.clear();
+        self.revision += 1;
+    }
+
     pub(crate) fn sync_shared(&mut self) -> bool {
         let (rev, folds) = {
             let shared = self.shared.readings.lock().unwrap();

@@ -536,6 +536,50 @@ fn a_loaded_artifact_tile_keeps_its_version_and_unsent_comments_as_it_pops_out_a
 }
 
 #[test]
+fn an_in_progress_artifact_comment_draft_survives_pop_out_and_bring_back() {
+    let (mut world, _engine) = docked_and_loaded();
+    world.gesture(|app| app.click(Target::key(key("comment"))));
+    world.settle();
+    page_says(
+        &mut world,
+        Heard::Picked {
+            page: page_id(),
+            pick: chip(),
+        },
+    );
+    world.settle();
+    world.gesture(|app| app.type_text("mid-comment"));
+    world.settle();
+
+    let window = pop_out_the_tile(&mut world);
+    world.settle_until("the pop-out shows the in-progress draft", |w| {
+        w.tile_screen(&window)
+            .find(Target::key(key("comment.words")))
+            .and_then(|n| n.value)
+            .as_deref()
+            == Some("mid-comment")
+    });
+    assert!(
+        said_in(&world, &window, "comment.send").is_some(),
+        "the pop-out enables Send for the shared draft"
+    );
+
+    lay_out(&mut world, row(vec![pane("a"), artifact_tile(LINK)]), 3);
+    world.settle_until("main still shows the in-progress draft", |w| {
+        w.screen()
+            .find(Target::key(key("comment.words")))
+            .and_then(|n| n.value)
+            .as_deref()
+            == Some("mid-comment")
+    });
+    world.gesture(|app| app.click(Target::key(key("comment.send"))));
+    world.settle();
+    let sent = world.daemon.sent_of("artifact_comment");
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0]["comments"][0]["words"], "mid-comment");
+}
+
+#[test]
 fn an_artifact_link_in_a_markdown_tile_or_a_seed_tile_docks_its_tile_beside_that_tile() {
     let mut document = tile("m", "markdown");
     document["tile_params"] = json!({ "path": "/work/a/plan.md" }).to_string().into();
