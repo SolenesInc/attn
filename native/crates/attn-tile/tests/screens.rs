@@ -953,6 +953,20 @@ return {
 }
 
 #[test]
+fn a_screen_that_owes_drawing_time_draws_all_it_placed_once_it_has_a_turn_again() {
+    let mut window = Window::screen("items", ITEMS);
+    window.frames(2);
+    window.update(|world| world.update_ms = 16.0);
+    for (rank, name) in ["ash", "birch", "cedar"].into_iter().enumerate() {
+        window.update(|world| world.scripts.apply(vec![item(name, rank as i64)]));
+        window.frames(1);
+    }
+    window.frames(30);
+    assert_eq!(order(&window), ["ash", "birch", "cedar"]);
+    assert!(said(&window).contains("3 shown"), "{}", said(&window));
+}
+
+#[test]
 fn a_head_that_reads_a_value_is_drawn_again_when_the_value_changes() {
     let named = HEADED.replace(
         "\"head \" .. section .. \" \" .. items:count(section)",

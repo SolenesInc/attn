@@ -273,6 +273,7 @@ struct Tile<K> {
     reported: RefCell<Option<Told>>,
     restart: Rc<Cell<bool>>,
     drawn: Cell<u64>,
+    owes_draw: Cell<bool>,
     shown: Cell<bool>,
     hidden_at: Cell<f64>,
     away: Cell<Option<f64>>,
@@ -638,6 +639,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             reported: RefCell::default(),
             restart: Rc::default(),
             drawn: Cell::new(0),
+            owes_draw: Cell::new(false),
             shown: Cell::new(true),
             hidden_at: Cell::new(0.0),
             away: Cell::new(None),
@@ -826,6 +828,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                     planned_ms += account.last_cost_ms;
                 }
             }
+            follow.changed |= tile.owes_draw.take();
             let script = tile.script.borrow().clone();
             if let Some(away) = tile.away.take() {
                 match &*tile.source.borrow() {
@@ -1538,6 +1541,7 @@ fn surface<S: 'static, K>(
     let mut hash = h.finish();
     if tile.drawn.get() != 0 && tile.drawn.get() != hash && !tile.account.borrow().turn {
         hash = tile.drawn.get();
+        tile.owes_draw.set(true);
     }
     tile.drawn.set(hash);
     let id = rendered(&tile.name.borrow());
