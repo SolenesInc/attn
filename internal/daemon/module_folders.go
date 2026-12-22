@@ -45,13 +45,7 @@ func newModuleFolders() moduleFolders {
 }
 
 func openModuleFolderWatch(clock *stepclock.Clock, folder string, changed func()) (*notebook.Watcher, error) {
-	part := func(name string) (string, error) {
-		if name != "." && !modules.PartOfModule(name) {
-			return "", fs.ErrInvalid
-		}
-		return name, nil
-	}
-	return notebook.NewWatcher(clock, folder, part, func([]string) { changed() })
+	return notebook.NewWatcher(clock, folder, modules.WatchedPath, func([]string) { changed() })
 }
 
 func (w *moduleWatch) on(folder string) bool {

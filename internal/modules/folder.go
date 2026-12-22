@@ -30,6 +30,15 @@ func PartOfModule(name string) bool {
 	return true
 }
 
+// WatchedPath is a path in a module's folder whose change is a change of the module, "." being the
+// folder itself.
+func WatchedPath(name string) (string, error) {
+	if name != "." && !PartOfModule(name) {
+		return "", fs.ErrInvalid
+	}
+	return name, nil
+}
+
 // contents is a module's files with the ones that may be executed.
 type contents struct {
 	Files       Files

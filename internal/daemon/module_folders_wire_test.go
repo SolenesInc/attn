@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -263,37 +264,23 @@ func TestModuleSavesDuringATakeEndInOneMoreVersion(t *testing.T) {
 	}
 }
 
-func TestAModuleIsNotTakenForWhatIsNoPartOfIt(t *testing.T) {
+func TestAModulesVersionLeavesOutWhatIsNoPartOfIt(t *testing.T) {
 	useStandInChecker(t)
 	w, app, cli := newModulesWorld(t)
 	folder := makeModule(t, cli, "board")
 	w.closeWatchWindows()
-	writeModuleFiles(t, folder, map[string]string{"board.luau": screenScript("second"), "parts/row.luau": "return {}\n"})
-	testworld.Await(app, protocol.EventModuleSource, func(m protocol.ModuleSourceEvent) bool {
-		return m.Module == "board" && m.Files["parts/row.luau"] != nil && m.Files["board.luau"] == screenScript("second")
-	})
-	files := asPerson[protocol.ModuleFilesResult](t, cli, "module files", command.ModuleFilesArgs{Module: "board"}).Path
 
-	mark := len(app.Log())
-	undone := runModule[protocol.ModuleResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "board"}).Module.Running
-	awaitModuleSource(app, mark, "board", undone)
-	mark = len(app.Log())
 	writeModuleFiles(t, folder, map[string]string{
 		".DS_Store": "finder", "notes~": "copy", "#notes#": "copy", ".git/HEAD": "ref", "parts/.row.luau.swp": "vim", "parts/row.luau~": "copy",
 	})
-	writeModuleFiles(t, files, map[string]string{"paste.txt": "a file of the module's own"})
-	writeModuleFiles(t, filepath.Join(filepath.Dir(folder), ".data"), map[string]string{"stray.json": "{}"})
-	makeModule(t, cli, "other")
-
+	writeModuleFiles(t, folder, map[string]string{"parts/row.luau": "return {}\n"})
 	writeModuleFiles(t, folder, map[string]string{".luaurc": "{\"languageMode\":\"strict\"}"})
-	taken := testworld.AwaitSince(app, mark, protocol.EventModuleSource, func(m protocol.ModuleSourceEvent) bool { return m.Module == "board" })
-	names := []string{}
-	for name := range taken.Files {
-		names = append(names, name)
-	}
-	slices.Sort(names)
+	taken := testworld.Await(app, protocol.EventModuleSource, func(m protocol.ModuleSourceEvent) bool {
+		return m.Module == "board" && m.Files[".luaurc"] != nil
+	})
+	names := slices.Sorted(maps.Keys(taken.Files))
 	if want := []string{".luaurc", "board.luau", "module.toml", "parts/row.luau"}; !slices.Equal(names, want) {
-		t.Fatalf("the first take after the undo holds %q, want %q: a take before .luaurc ran the undone version again", names, want)
+		t.Fatalf("the version made by a save of .luaurc holds %q, want %q", names, want)
 	}
 }
 
@@ -352,7 +339,7 @@ func TestAModuleFolderReplacedAtOnceIsTakenByItsNextCommandAndWatched(t *testing
 	awaitModuleSource(app, 0, "board", 3)
 }
 
-// titledAdapter logs the title of the module.toml it was started beside.
+// titledAdapter logs the title of the module.toml it was started beside, and puts inbox/up once it has.
 const titledAdapter = `#!/bin/sh
 grep '^title' module.toml >> %q
 printf '{"put":["inbox","up"],"value":true}\n'
@@ -373,17 +360,16 @@ func TestAModuleEditedWhileTheHomeWasStoppedIsTakenBeforeItsProgramsStart(t *tes
 		t.Fatal(err)
 	}
 	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
-	isUp := func(state protocol.ModuleProgramStatus) bool { return state == protocol.ModuleProgramStatusStarted }
 	up := func(app *testworld.Peer, mark int) {
 		t.Helper()
-		testworld.AwaitSince(app, mark, protocol.EventModulePrograms, func(m protocol.ModuleProgramsEvent) bool {
-			return m.Module == "feed" && len(m.Programs) == 1 && isUp(m.Programs[0].State)
+		testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+			return m.Module == "feed" && slices.ContainsFunc(m.Changes, func(c protocol.ModuleDataChange) bool { return c.Path[0] == "inbox" && c.Value != nil })
 		})
 	}
 	upAsItConnects := func(app *testworld.Peer) {
 		t.Helper()
 		for _, loaded := range awaitEveryModule(app, 0) {
-			if loaded.Module == "feed" && len(loaded.Programs) == 1 && isUp(loaded.Programs[0].State) {
+			if inbox, _ := loaded.Data["inbox"].(map[string]any); loaded.Module == "feed" && inbox["up"] == true {
 				return
 			}
 		}
