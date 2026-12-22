@@ -429,6 +429,7 @@ func TestASteerOrInterruptToAnAgentThatIsNotWorkingRingsAtOnceAsAPlainMessage(t 
 			app, cli := w.App(), w.Client()
 			registerSessions(t, w, cli, "lead")
 			session, run := moddedClaude(t, w, app)
+			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 			sent := sendPeerMessage(t, cli, "lead", session, words, flag)
 			if sent.Status != protocol.AgentMsgStatusNotified {
 				t.Fatalf("a %s to an idle agent = %+v, want it notified at once", flag, sent)
