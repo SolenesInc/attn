@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: With bots_enabled off, existing bot sessions are hidden from the queue and cannot be closed in the app (native/crates/attn-app/src/sidebar/session_menu.rs:152)",
+  "at": "2026-12-22T01:51:04.168Z",
+  "detail": "# Bot sessions unclosable with bots off\n\nCommit 138b0f614d22b29cf034676523cf58a3fa8229ca (seed s-234nxj). attn-app sidebar/session_menu.rs:152-162,397,542; desktop/actions.rs:1006-1014; desktop/close.rs:24-37; module/commands.rs:601; sidebar/queue.rs:128,258. Found by unit G of Review main pass 179 (seed s-4cardz), confirmed by an independent verifier.\n\nTrigger: a bot exists, then bots_enabled, chat_agents_enabled or modules_enabled is turned off. The daemon allows closing and refuses bot remove, but still sends session.Bot; these app sites do not check sidebar::bots::enabled, so the live bot session vanishes from the queue, its menu has no Close, and closing its pane or desktop is blocked with advice to run attn bot remove, which is refused.\n\nFix: gate the protection and queue exclusion on bots enabled (or clear session.Bot in the daemon when bots are refused and rebroadcast on toggle); wire test."
+}
