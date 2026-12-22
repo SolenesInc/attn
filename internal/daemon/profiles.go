@@ -911,21 +911,25 @@ func layoutDockEdge(edge protocol.LayoutDockEdge) (layouttree.Direction, bool) {
 
 func (d *Daemon) handleDesktopRemoveLeaf(client *wsClient, msg *protocol.DesktopRemoveLeafMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		ps := d.clientStore(client)
-		var closedSurfaceID string
-		if before, err := ps.GetDesktop(msg.DesktopID); err == nil {
-			if leaf, found := tileLeafByID(before.Tree, msg.LeafID); found && leaf.TileKind == string(layouttree.TileKindSurface) {
-				if tile, err := parseSurfaceTileParams(leaf.TileParams); err == nil {
-					closedSurfaceID = tile.Surface
-				}
-			}
-		}
-		desktop, err := ps.RemoveTile(msg.DesktopID, msg.LeafID)
-		if err == nil {
-			d.surfaceTileClosed(desktop.ProfileID, msg.DesktopID, msg.LeafID, closedSurfaceID)
-		}
+		desktop, err := d.removeTile(d.clientStore(client), desktopTileKey{desktopID: msg.DesktopID, tileID: msg.LeafID})
 		return d.desktopChanged(desktop), err
 	})
+}
+
+func (d *Daemon) removeTile(ps store.ProfileStore, key desktopTileKey) (profiles.Desktop, error) {
+	var closedSurfaceID string
+	if before, err := ps.GetDesktop(key.desktopID); err == nil {
+		if leaf, found := tileLeafByID(before.Tree, key.tileID); found && leaf.TileKind == string(layouttree.TileKindSurface) {
+			if tile, err := parseSurfaceTileParams(leaf.TileParams); err == nil {
+				closedSurfaceID = tile.Surface
+			}
+		}
+	}
+	desktop, err := ps.RemoveTile(key.desktopID, key.tileID)
+	if err == nil {
+		d.surfaceTileClosed(desktop.ProfileID, key.desktopID, key.tileID, closedSurfaceID)
+	}
+	return desktop, err
 }
 
 func (d *Daemon) handleDesktopCloseTile(client *wsClient, msg *protocol.DesktopCloseTileMessage) {

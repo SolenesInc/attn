@@ -1,0 +1,128 @@
+# The tile family: every tile on a desktop, whatever it shows, by one name.
+groups:
+  - name: tile
+    usage: "<command>"
+    summary: "list, show, call, picture, press or close a tile"
+    setting: tile_calls_enabled
+    map:
+      rows:
+        - {need: "List, call or picture any tile", tools: [tile_ls, tile_show, tile_call]}
+    doc: |
+      A tile is one frame on a desktop: a terminal, a chat, a browser page, a document, a seed, a surface or a module's screen. `tile_ls` gives each tile a name that every other command takes. A tile's methods are what you can ask of the thing it shows: `tile_show` lists them, and `tile_call` runs one without naming the thing again.
+
+      The `attn browser` commands also take `--tile <tile>`, to act on a browser tile other than the one on your session's desktop.
+    flags:
+      - {name: profile, placeholder: "<name|id>", doc: "the tiles of this profile; required outside attn when several profiles exist"}
+      - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
+    sections:
+      - title: Finding a tile and its methods
+        commands: [tile ls, tile show]
+      - title: Acting on a tile
+        commands: [tile call, tile shot, tile press, tile close]
+
+commands:
+  - name: tile ls
+    summary: list every tile of this profile, with its kind, title and desktop
+    runs: home
+    grant: full
+    effect: read
+    anyone: true
+    doc: |
+      Lists the tiles on every desktop of your profile, terminals and chats included. `tile` is the name the other tile commands take: the tile's id, or `<desktop id>/<tile id>` when tiles on two desktops share an id, as browser tiles do. `kind` is terminal, chat, browser, markdown, notebook, seed, machines, artifact, surface or module. `active` marks the tile that has the focus on its desktop.
+    result: TileListResult
+
+  - name: tile show
+    summary: list a tile's methods, or read one with its arguments and result
+    runs: home
+    grant: full
+    effect: read
+    anyone: true
+    doc: |
+      Returns the tile as `tile_ls` lists it, the file types it opens, and its methods, each with its effect (read, record or act). Pass `method` to get only that method, with its arguments and its result. A name that ends in ? is optional, `["string"]` is a list, `a|b` is one of those words, `table` is an object with fields that are not listed, and `any` is any JSON. A built-in tile's method runs the attn command in `command`, with the argument that names the tile's thing already filled in; `skill({command: "…"})` has that command's rules. A module tile's methods are the commands its module declares and you may run.
+    args:
+      - {name: tile, type: name, required: true, cli: pos, placeholder: "<tile>", doc: "the tile, as tile_ls names it"}
+      - {name: method, type: name, cli: pos, placeholder: "<method>", doc: "the one method to read in full"}
+    result: TileShowResult
+    errors:
+      - {code: no_method, fix: "Name a method that {attn tile show} lists for the tile."}
+
+  - name: tile call
+    summary: call a method of a tile and return its result
+    runs: home
+    grant: full
+    effect: act
+    anyone: true
+    doc: |
+      Runs `method` on the tile, with `args` as a JSON object of the arguments `tile_show` gives for the method, and returns the method's own result. The effect is the method's: attn_record runs a method whose effect is `read`, and attn_do runs any. A built-in method follows the rules of the command it runs, such as who may type into an agent. A module's method runs in the module's program, which hears which tile the call came from. When that program refuses, or cannot say whether it acted, the call fails with the reason and the run's id. For a module's method, `run` gives the run an id of your own: the same id again runs nothing and returns what was recorded for it.
+    args:
+      - {name: tile, type: name, required: true, cli: pos, placeholder: "<tile>", doc: "the tile, as tile_ls names it"}
+      - {name: method, type: name, required: true, cli: pos, placeholder: "<method>", doc: "a method tile_show lists"}
+      - {name: args, type: subject, cli: pos, placeholder: "<json>", doc: "the method's arguments as a JSON object; none by default"}
+      - {name: run, type: text, cli: "--run", placeholder: "<id>", doc: "a module method's run id, to ask again how a run ended; a new id by default"}
+    result: TileCallResult
+    errors:
+      - {code: no_method, fix: "Call a method that {attn tile show} lists for the tile."}
+      - {code: run_refused, fix: "The module's program refused; the message says why."}
+      - {code: run_unknown, fix: "It may have acted. Look at the tile before you call again; the run id in the message returns the same answer and runs nothing."}
+      - {code: not_allowed, fix: "Call a method that {attn tile show} lists for the tile."}
+      - {code: not_running, fix: "Ask the person to start the module's program with {attn module start}."}
+      - {code: bad_value, fix: "Pass the arguments {attn tile show} gives for the method."}
+
+  - name: tile shot
+    summary: take a picture of a tile
+    runs: home
+    grant: full
+    effect: act
+    anyone: true
+    doc: |
+      Saves a PNG of the tile as the user sees it now, and returns the file and its size. Through attn's tools it returns the picture too when your harness displays tool images. The picture is one pixel a point, matching the coordinates `tile_press` takes. A browser or artifact tile's picture is of its page. A tile that no window shows has no picture, and the refusal names its desktop. An open menu is not in the picture.
+    args:
+      - {name: tile, type: name, required: true, cli: pos, placeholder: "<tile>", doc: "the tile, as tile_ls names it"}
+      - {name: to, type: path, cli: "--to", placeholder: "<file.png>", doc: "where to save the PNG; <tile>.shot.png by default"}
+    result: TileShotResult
+    receipt: [file, width, height]
+    picture: file
+    errors:
+      - {code: not_shown, fix: "Do what the message says."}
+      - {code: app_unavailable, fix: "The app did not answer: ask the user to show the tile in a visible window, then try again."}
+      - {code: refused, fix: "Do what the message says."}
+      - {code: bad_capture, fix: "Take the picture again."}
+      - {code: write_failed, fix: "Pass a {to} in a folder you can write to."}
+
+  - name: tile press
+    summary: press keys, or move, press or drag the pointer, in a surface or a module's screen
+    runs: home
+    grant: full
+    effect: act
+    anyone: true
+    doc: |
+      Presses keys or pointer points in a tile that shows a surface or a module's screen, as the user's input would, while the user keeps the keyboard and pointer. Pass `keys` (Up, Down, Left, Right, Enter, Escape, Home, End, PageUp, PageDown, Backspace, Delete, Space, or one character, with optional `Shift+`), `hover`, `at`, or `from` with `to` in points from the picture's top left. Returns any keys nothing in the tile took. Every other kind of tile refuses a press, because it would count as the user's own: call one of the tile's methods instead. Take a `tile_shot` to see the result.
+    args:
+      - {name: tile, type: name, required: true, cli: pos, placeholder: "<tile>", doc: "the tile, as tile_ls names it"}
+      - {name: keys, type: text, list: true, cli: rest, one_of: input, placeholder: "<key>", doc: "the keys to press, in order"}
+      - {name: hover, type: tile_point, cli: "--hover", one_of: input, doc: "the point to move the pointer to, with no button down"}
+      - {name: at, type: tile_point, cli: "--at", one_of: input, doc: "the point to press"}
+      - {name: from, type: tile_point, cli: "--from", one_of: input, doc: "where a drag starts; pass to with it"}
+      - {name: to, type: tile_point, cli: "--to", doc: "where a drag ends"}
+    result: TilePressResult
+    receipt: [missed]
+    errors:
+      - {code: not_shown, fix: "Do what the message says."}
+      - {code: app_unavailable, fix: "The app did not answer: ask the user to show the tile in a visible window, then try again."}
+      - {code: unknown_key, fix: "Use a key name the message lists."}
+      - {code: refused, fix: "Do what the message says."}
+
+  - name: tile close
+    summary: close a tile
+    runs: home
+    grant: full
+    effect: act
+    anyone: true
+    doc: |
+      Removes the tile from its desktop. A surface's tile closes the surface too, and a shell's tile ends the shell. A tile that shows an agent or a chat is refused: close the agent with `agent_close`.
+    args:
+      - {name: tile, type: name, required: true, cli: pos, placeholder: "<tile>", doc: "the tile, as tile_ls names it"}
+    result: TileCloseResult
+    receipt: [tile, closed]
+    errors:
+      - {code: refused, fix: "Do what the message says."}

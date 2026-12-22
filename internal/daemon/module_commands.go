@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/catalog"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/modules"
@@ -56,16 +57,23 @@ func (d *Daemon) runModuleRun(ctx context.Context, c command.Caller, a command.M
 	if err != nil {
 		return nil, err
 	}
-	args := map[string]any{}
-	if a.Args != "" {
-		value, err := modules.DecodeValue([]byte(a.Args))
-		given, isObject := value.(map[string]any)
-		if err != nil || !isObject {
-			return nil, command.Refuse(modules.CodeBadValue, "the arguments are not one JSON object: %s", a.Args)
-		}
-		args = given
+	args, err := argumentObject([]byte(a.Args))
+	if err != nil {
+		return nil, err
 	}
 	return d.runModuleCommand(ctx, c, profile, moduleCall{module: a.Module, command: a.Command, runID: a.Run, args: args})
+}
+
+func argumentObject(raw []byte) (map[string]any, error) {
+	if len(raw) == 0 {
+		return map[string]any{}, nil
+	}
+	value, err := modules.DecodeValue(raw)
+	given, isObject := value.(map[string]any)
+	if err != nil || !isObject {
+		return nil, command.Refuse(modules.CodeBadValue, "the arguments are not one JSON object: %s", raw)
+	}
+	return given, nil
 }
 
 func (d *Daemon) handleRunModuleCommand(client *wsClient, msg *protocol.RunModuleCommandMessage) {
@@ -108,8 +116,8 @@ func (d *Daemon) runModuleCommand(ctx context.Context, c command.Caller, profile
 	if !slices.Contains(declared.Allow, caller) {
 		return protocol.ModuleCommandRunResult{}, command.Refuse(modules.CodeNotAllowed, "command %s of %s is run by %s, not by the %s", name, module, joinCallers(declared.Allow), caller)
 	}
-	if c.OnlyReads && declared.Effect != modules.EffectRead {
-		return protocol.ModuleCommandRunResult{}, &command.Refusal{Code: codeActs, Message: fmt.Sprintf("attn_record runs only a module's read commands, and command %s of %s has effect %s", name, module, declared.Effect), Fix: "Call it in a script for attn_do."}
+	if err := refuseUnlessItReads(c, catalog.Effect(declared.Effect), fmt.Sprintf("command %s of %s", name, module)); err != nil {
+		return protocol.ModuleCommandRunResult{}, err
 	}
 	if call.unprompted && declared.Effect != modules.EffectRead {
 		return protocol.ModuleCommandRunResult{}, command.Refuse(modules.CodeNotAllowed, "command %s of %s has effect %s, and a screen runs it only from the person's press or key", name, module, declared.Effect)

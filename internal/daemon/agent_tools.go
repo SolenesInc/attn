@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -35,6 +36,9 @@ type agentToolDefinition struct {
 	Signature   string          `json:"signature"`
 	Effect      catalog.Effect  `json:"effect"`
 	InputSchema json.RawMessage `json:"inputSchema"`
+	Args        map[string]any  `json:"args"`
+	Result      any             `json:"result"`
+	Setting     string          `json:"setting"`
 	Receipt     []string        `json:"receipt"`
 	Picture     string          `json:"picture"`
 }
@@ -58,11 +62,16 @@ type agentCall struct {
 }
 
 type agentToolServers struct {
-	once         sync.Once
-	server       *mcpserver.Server
+	once    sync.Once
+	server  *mcpserver.Server
+	script  *mcpserver.Schema
+	offered sync.Map
+}
+
+type offeredTools struct {
 	tools        map[string]agentTool
 	commandNames []string
-	script       *mcpserver.Schema
+	search       *catalog.SearchIndex
 }
 
 type agentTool struct {
@@ -192,30 +201,84 @@ var agentToolsCatalog = sync.OnceValue(func() agentToolCatalog {
 	return catalog
 })
 
-var agentSearchIndex = sync.OnceValue(func() *catalog.SearchIndex {
-	offered := agentToolsCatalog()
-	docs := make([]catalog.SearchDoc, len(offered.Tools))
-	for i, def := range offered.Tools {
-		docs[i] = def.searchDoc()
-	}
-	return catalog.NewSearchIndex(docs)
+var toolSettings = sync.OnceValue(func() []string {
+	return toolCatalog().ToolSettings()
 })
+
+func (d *Daemon) offeredTools() *offeredTools {
+	on := settingsOn(d, toolSettings())
+	key := strings.Join(on, ",")
+	if held, built := d.agentToolSet.offered.Load(key); built {
+		return held.(*offeredTools)
+	}
+	held, _ := d.agentToolSet.offered.LoadOrStore(key, newOfferedTools(func(key string) bool { return slices.Contains(on, key) }))
+	return held.(*offeredTools)
+}
+
+func newOfferedTools(on func(setting string) bool) *offeredTools {
+	offered := &offeredTools{tools: map[string]agentTool{}}
+	var docs []catalog.SearchDoc
+	for _, def := range agentToolsCatalog().Tools {
+		if def.Setting != "" && !on(def.Setting) {
+			continue
+		}
+		def = def.with(on)
+		offered.tools[def.Name] = agentTool{def: def, input: def.parsedInput(), receipt: catalog.ReceiptOf(def.Receipt)}
+		offered.commandNames = append(offered.commandNames, def.Name)
+		docs = append(docs, def.searchDoc())
+	}
+	offered.search = catalog.NewSearchIndex(docs)
+	return offered
+}
+
+func (def agentToolDefinition) with(on func(setting string) bool) agentToolDefinition {
+	whole, _ := toolCatalog().Command(def.Command)
+	cmd := whole.With(on)
+	if len(cmd.Args) == len(whole.Args) {
+		return def
+	}
+	var schema map[string]any
+	if err := json.Unmarshal(def.InputSchema, &schema); err != nil {
+		panic(fmt.Sprintf("%s: input schema: %v", def.Name, err))
+	}
+	properties := schema["properties"].(map[string]any)
+	args := maps.Clone(def.Args)
+	for _, a := range whole.Args {
+		if !slices.ContainsFunc(cmd.Args, func(kept catalog.Arg) bool { return kept.Name == a.Name }) {
+			delete(properties, a.Name)
+			delete(args, a.Name+"?")
+		}
+	}
+	encoded, err := json.Marshal(schema)
+	if err != nil {
+		panic(fmt.Sprintf("%s: input schema: %v", def.Name, err))
+	}
+	def.InputSchema, def.Args, def.Signature = encoded, args, toolCatalog().Signature(cmd)
+	return def
+}
+
+func settingsOn(d *Daemon, keys []string) []string {
+	var on []string
+	for _, key := range keys {
+		if s, _ := setting.Lookup(key); d.on(s) {
+			on = append(on, key)
+		}
+	}
+	return on
+}
 
 func (d *Daemon) agentToolServer() *mcpserver.Server {
 	set := &d.agentToolSet
 	set.once.Do(func() {
 		offered := agentToolsCatalog()
 		tools := []mcpserver.Tool{offered.Record.offered(recordToolName), offered.Do.offered(doToolName)}
-		set.tools = map[string]agentTool{}
 		for _, def := range offered.Tools {
-			set.tools[def.Name] = agentTool{def: def, input: def.parsedInput(), receipt: catalog.ReceiptOf(def.Receipt)}
-			set.commandNames = append(set.commandNames, def.Name)
 			if def.Tool {
 				tools = append(tools, def.offered())
 			}
 		}
 		set.script = parsedSchema(recordToolName, tools[0].InputSchema)
-		set.server = mcpserver.New(offered.Name, buildinfo.Version, tools, set.notServed)
+		set.server = mcpserver.New(offered.Name, buildinfo.Version, tools, d.notServed)
 	})
 	return set.server
 }
@@ -229,17 +292,11 @@ func (d *Daemon) servedInstructions(r *http.Request) func() string {
 
 func (d *Daemon) agentInstructions() string {
 	offered := agentToolsCatalog()
-	var on []string
-	for _, key := range offered.InstructionSettings {
-		if s, _ := setting.Lookup(key); d.on(s) {
-			on = append(on, key)
-		}
-	}
-	return offered.Instructions[strings.Join(on, ",")]
+	return offered.Instructions[strings.Join(settingsOn(d, offered.InstructionSettings), ",")]
 }
 
-func (set *agentToolServers) notServed(tool string) string {
-	if command, ok := set.tools[tool]; ok {
+func (d *Daemon) notServed(tool string) string {
+	if command, ok := d.offeredTools().tools[tool]; ok {
 		runsIt := recordToolName
 		if command.def.Effect == catalog.EffectAct {
 			runsIt = doToolName
@@ -303,7 +360,7 @@ func (d *Daemon) callAgentTool(ctx context.Context, call *agentCall, name string
 		d.logAgentRefusal(call, name, refusal)
 		return refusedResult(refusal)
 	}
-	return d.callCommandTool(ctx, call, d.agentToolSet.tools[name], arguments)
+	return d.callCommandTool(ctx, call, d.offeredTools().tools[name], arguments)
 }
 
 func (d *Daemon) refusesAgentCall(call *agentCall, meta json.RawMessage) *command.Refusal {

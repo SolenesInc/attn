@@ -81,6 +81,29 @@ func TestLeadsReadInTheOrderTheServerNamesThemWhileTheirSettingIsOn(t *testing.T
 	}
 }
 
+func TestAFamilyOrAnArgBehindASettingIsOfferedOnlyWhileItIsOn(t *testing.T) {
+	c, err := Load(catalogFS(map[string]string{
+		"seed.yaml": strings.Replace(goodFamily, "    map:\n", "    setting: seeds_on\n    map:\n", 1),
+		"list.yaml": "commands:\n  - {name: list, summary: list sessions, runs: home, grant: full, effect: read, doc: Lists sessions., map: {rows: [{need: See every session, tools: [list]}]}, args: [{name: seed, type: seed, cli: --seed, setting: list_by_seed, doc: the seed}]}\n",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ := c.Command("list")
+	show, _ := c.Command("seed show")
+	on := func(string) bool { return true }
+	off := func(string) bool { return false }
+	if c.Setting(show) != "seeds_on" || c.Setting(list) != "" {
+		t.Errorf("seed show waits for %q and list for %q, want seeds_on and none", c.Setting(show), c.Setting(list))
+	}
+	if got := c.Instructions(off); strings.Contains(got, "seed_show") || !strings.Contains(c.Instructions(on), "seed_show") {
+		t.Errorf("the instructions with every setting off name the family behind one:\n%s", got)
+	}
+	if with, without := c.Signature(list.With(on)), c.Signature(list.With(off)); !strings.Contains(with, "seed?") || strings.Contains(without, "seed") {
+		t.Errorf("list reads %s with its setting on and %s with it off", with, without)
+	}
+}
+
 func TestLoadRefusesWhatWouldBreakAHarnessOrAnUnmarkedCommand(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

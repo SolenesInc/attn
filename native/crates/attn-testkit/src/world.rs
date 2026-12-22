@@ -769,6 +769,24 @@ impl World {
         }
     }
 
+    /// Draws the window's last frame on a GPU and settles, so a picture the app asked for of the
+    /// frame as it shows is taken. A terminal's text is not in it: the app draws that itself.
+    pub fn present(&mut self) {
+        let gpu = rune::render::Gpu::headless();
+        let format = rune::render::OFFSCREEN_FORMAT;
+        let scale = self.runtime.env.scale;
+        let (width, height) = self.runtime.viewport;
+        let [width, height] = [width, height].map(|side| (side * scale).round() as u32);
+        let target = rune::render::Offscreen::with_format(&gpu.device, width, height, format);
+        rune::render::Renderer::new(&gpu.device, format).render_runtime_to_offscreen(
+            &gpu.device,
+            &gpu.queue,
+            &target,
+            &mut self.runtime,
+        );
+        self.settle();
+    }
+
     /// The pixels the element keyed `key` draws once `shown` holds of them, for a picture, which
     /// draws nothing until its decode wakes the app. `key` names an element as [`Target::key`]
     /// does, a module screen's part included.

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -62,6 +63,7 @@ type scriptRun struct {
 	d           *Daemon
 	call        *agentCall
 	tool        scriptTool
+	offered     *offeredTools
 	whole       context.Context
 	working     context.Context
 	ran         int
@@ -91,8 +93,8 @@ func (d *Daemon) runAgentScript(ctx context.Context, call *agentCall, tool scrip
 	defer killTimer.Stop()
 
 	started := time.Now()
-	run := &scriptRun{d: d, call: call, tool: tool, whole: whole, working: working}
-	out := script.Run(whole, script.Job{Source: source, Functions: d.agentToolSet.commandNames, Limits: script.DefaultLimits, Search: run.search}, run.command)
+	run := &scriptRun{d: d, call: call, tool: tool, offered: d.offeredTools(), whole: whole, working: working}
+	out := script.Run(whole, script.Job{Source: source, Functions: run.offered.commandNames, Limits: script.DefaultLimits, Search: run.search}, run.command)
 	if context.Cause(working) == errScriptCallLimit {
 		run.limit, run.limitStops = errScriptCallLimit.Error(), "no command after the limit ran"
 	}
@@ -105,14 +107,21 @@ func (d *Daemon) runAgentScript(ctx context.Context, call *agentCall, tool scrip
 	return result
 }
 
-const moduleRunCommand = "module run"
+var effectKnownOnlyAtHome = []string{"module run", "tile call"}
 
 func (run *scriptRun) homeRunsOnlyReads(tool agentTool) bool {
-	return tool.def.Command == moduleRunCommand && run.tool.most != catalog.EffectAct
+	return slices.Contains(effectKnownOnlyAtHome, tool.def.Command) && run.tool.most != catalog.EffectAct
+}
+
+func refuseUnlessItReads(c command.Caller, effect catalog.Effect, what string) error {
+	if !c.OnlyReads || effect == catalog.EffectRead {
+		return nil
+	}
+	return &command.Refusal{Code: codeActs, Message: fmt.Sprintf("attn_record runs only what reads here, and %s has effect %s", what, effect), Fix: "Call it in a script for attn_do."}
 }
 
 func (run *scriptRun) command(name string, args json.RawMessage) script.Answer {
-	tool := run.d.agentToolSet.tools[name]
+	tool := run.offered.tools[name]
 	caller := run.call.caller
 	if run.homeRunsOnlyReads(tool) {
 		tool.def.Effect, caller.OnlyReads = catalog.EffectRead, true
@@ -176,7 +185,7 @@ func (run *scriptRun) search(raw json.RawMessage) script.Answer {
 	if refusal != nil {
 		return refusedAnswer("search", refusal)
 	}
-	result := agentSearchIndex().Search(opts)
+	result := run.offered.search.Search(opts)
 	if run.tool.most != catalog.EffectAct {
 		for i := range result.Items {
 			item := &result.Items[i]
@@ -184,8 +193,8 @@ func (run *scriptRun) search(raw json.RawMessage) script.Answer {
 				continue
 			}
 			item.Note = "acts; call this command in attn_do"
-			if run.homeRunsOnlyReads(run.d.agentToolSet.tools[item.Name]) {
-				item.Note = "the module's command decides: one that reads runs here, any other in attn_do"
+			if run.homeRunsOnlyReads(run.offered.tools[item.Name]) {
+				item.Note = "what it runs decides: one that reads runs here, any other in attn_do"
 			}
 		}
 	}
@@ -306,7 +315,7 @@ func (run *scriptRun) cutOff(tool agentTool) *command.Refusal {
 }
 
 func mayHaveTakenEffect(refusal *command.Refusal) bool {
-	return refusal.Code == codeCallLimit || refusal.Code == codeHomeLost
+	return refusal.Code == codeCallLimit || refusal.Code == codeHomeLost || refusal.Code == command.CodeRunUnknown
 }
 
 func scriptAnswer(tool agentTool, result any) script.Answer {
@@ -626,10 +635,12 @@ func cutEnd(text string, limit int) string {
 	return string([]rune(text)[:limit]) + "…"
 }
 
-func commandRules(name string) (string, bool) {
+func (d *Daemon) commandRules(name string) (string, bool) {
 	name = strings.TrimPrefix(strings.NewReplacer(" ", "_", "-", "_").Replace(name), "attn_")
 	var parts, family []string
-	for _, def := range agentToolsCatalog().Tools {
+	offered := d.offeredTools()
+	for _, offeredName := range offered.commandNames {
+		def := offered.tools[offeredName].def
 		if def.Name == name {
 			parts = append(parts, def.rules()+"\n\n"+def.Description)
 		}

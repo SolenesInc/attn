@@ -1,7 +1,7 @@
 use attn_client::{Reply, TileKey};
 use attn_protocol::{ViewTilePoint, ViewTileRequestMessage, ViewTileResultMessage};
 use base64::Engine as _;
-use rune::{Key, KeyEvent, Mods, Pixels, Tx};
+use rune::{Key, KeyEvent, Mods, Tx};
 
 use crate::State;
 use crate::view::keys::{self, Hands};
@@ -56,6 +56,7 @@ enum TargetKind {
     View,
     Surface,
     Module,
+    Drawn,
 }
 
 fn target_kind(state: &State, place: &TileKey, tx: &Tx) -> Option<TargetKind> {
@@ -75,11 +76,11 @@ fn target_kind(state: &State, place: &TileKey, tx: &Tx) -> Option<TargetKind> {
         .iter()
         .find(|d| d.id == place.desktop)?;
     let leaves = desktop.leaves();
-    let (kind, _) = leaves.iter().find(|leaf| leaf.id == place.tile)?.tile()?;
-    match kind {
-        crate::surface::KIND => Some(TargetKind::Surface),
-        crate::module::KIND => Some(TargetKind::Module),
-        _ => None,
+    let leaf = leaves.iter().find(|leaf| leaf.id == place.tile)?;
+    match leaf.tile() {
+        Some((crate::surface::KIND, _)) => Some(TargetKind::Surface),
+        Some((crate::module::KIND, _)) => Some(TargetKind::Module),
+        _ => (!crate::visibility::covered(state, tx).tiles).then_some(TargetKind::Drawn),
     }
 }
 
@@ -92,33 +93,52 @@ fn picture_key(target: TargetKind, tile: &str) -> String {
         TargetKind::View => view_key(tile),
         TargetKind::Surface => script::key(tile),
         TargetKind::Module => crate::module::body_key(tile),
+        TargetKind::Drawn => format!("tile.{tile}"),
     }
 }
 
-fn pointer_key(target: TargetKind, tile: &str) -> String {
+fn pressable_key(target: TargetKind, tile: &str) -> Option<String> {
     match target {
-        TargetKind::View | TargetKind::Surface => script::key(tile),
-        TargetKind::Module => crate::module::body_key(tile),
+        TargetKind::View | TargetKind::Surface => Some(script::key(tile)),
+        TargetKind::Module => Some(crate::module::body_key(tile)),
+        TargetKind::Drawn => None,
     }
 }
 
 fn shoot(id: String, target: TargetKind, place: &TileKey, tx: &mut Tx) {
     tx.settle();
-    tx.capture_subtree(
-        picture_key(target, &place.tile),
-        move |state: &mut State, taken, tx: &mut Tx| {
-            let scale = tx.scale();
-            let reply = taken.and_then(|pixels| picture(&pixels, scale));
-            answer(state, id, reply.unwrap_or_else(failed));
-        },
-    );
+    let key = picture_key(target, &place.tile);
+    if target == TargetKind::Drawn {
+        return tx.read_layout(key, move |state: &mut State, rect, tx: &mut Tx| {
+            let Some(rect) = rect else {
+                return answer(state, id, refused("not_shown"));
+            };
+            tx.capture_frame_rect(rect, move |state: &mut State, taken, _| {
+                let reply = (taken.map_err(|why| why.to_string()))
+                    .and_then(|f| picture(f.width, f.height, &f.rgba, f.scale));
+                answer(state, id, reply.unwrap_or_else(failed));
+            });
+        });
+    }
+    tx.capture_subtree(key, move |state: &mut State, taken, tx: &mut Tx| {
+        let scale = tx.scale();
+        let reply = taken.and_then(|pixels| {
+            let (width, height, rgba) = pixels
+                .to_rgba()
+                .ok_or("the tile's picture holds no pixels")?;
+            picture(width, height, &rgba, scale)
+        });
+        answer(state, id, reply.unwrap_or_else(failed));
+    });
 }
 
-fn picture(pixels: &Pixels, scale: f32) -> Result<ViewTileResultMessage, String> {
-    let (width, height, rgba) = pixels
-        .to_rgba()
-        .ok_or("the tile's picture holds no pixels")?;
-    let (width, height, rgba) = in_points(width, height, &rgba, scale);
+fn picture(
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+    scale: f32,
+) -> Result<ViewTileResultMessage, String> {
+    let (width, height, rgba) = in_points(width, height, rgba, scale);
     let framed = rune::FramePixels {
         width,
         height,
@@ -178,6 +198,13 @@ fn press(
     request: ViewTileRequestMessage,
     tx: &mut Tx,
 ) {
+    let Some(within) = pressable_key(target, &place.tile) else {
+        return answer(
+            state,
+            id,
+            failed("a press in this tile would count as the user's own".into()),
+        );
+    };
     if let Some(names) = request.keys {
         let missed = (names.into_iter())
             .filter(|name| !give_key(state, target, place, name, tx))
@@ -213,7 +240,6 @@ fn press(
             );
         }
     };
-    let within = pointer_key(target, &place.tile);
     let tile = picture_key(target, &place.tile);
     tx.read_layout(tile.clone(), move |state: &mut State, rect, tx: &mut Tx| {
         let Some([x, y, ..]) = rect else {

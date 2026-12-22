@@ -15,6 +15,7 @@ pub const COMMANDS: &[Command] = &[
         usage: &[],
         args: &[
             Arg { name: "url", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "tile", cli: Cli::Flag("tile"), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },
     Command {
@@ -23,6 +24,7 @@ pub const COMMANDS: &[Command] = &[
         runs_without_daemon: false,
         usage: &[],
         args: &[
+            Arg { name: "tile", cli: Cli::Flag("tile"), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },
     Command {
@@ -35,6 +37,7 @@ pub const COMMANDS: &[Command] = &[
             Arg { name: "value", cli: Cli::Flag("value"), value: Value::Text, source: Source::Given, required: true, list: false },
             Arg { name: "name", cli: Cli::Flag("name"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "all", cli: Cli::Flag("all"), value: Value::Bool, source: Source::Given, required: false, list: false },
+            Arg { name: "tile", cli: Cli::Flag("tile"), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },
     Command {
@@ -48,6 +51,7 @@ pub const COMMANDS: &[Command] = &[
             Arg { name: "name", cli: Cli::Flag("name"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "state", cli: Cli::Flag("state"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "timeout", cli: Cli::Flag("timeout"), value: Value::Int, source: Source::Given, required: false, list: false },
+            Arg { name: "tile", cli: Cli::Flag("tile"), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },
     Command {
@@ -58,6 +62,7 @@ pub const COMMANDS: &[Command] = &[
         args: &[
             Arg { name: "selector", cli: Cli::Flag("selector"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "element", cli: Cli::Flag("element"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "tile", cli: Cli::Flag("tile"), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },
     Command {
@@ -69,6 +74,7 @@ pub const COMMANDS: &[Command] = &[
             Arg { name: "selector", cli: Cli::Flag("selector"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "element", cli: Cli::Flag("element"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "text", cli: Cli::Flag("text"), value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "tile", cli: Cli::Flag("tile"), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },
     Command {
@@ -78,6 +84,7 @@ pub const COMMANDS: &[Command] = &[
         usage: &[],
         args: &[
             Arg { name: "text", cli: Cli::Flag("text"), value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "tile", cli: Cli::Flag("tile"), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },
     Command {
@@ -88,6 +95,7 @@ pub const COMMANDS: &[Command] = &[
         args: &[
             Arg { name: "x", cli: Cli::Flag("x"), value: Value::Int, source: Source::Given, required: false, list: false },
             Arg { name: "y", cli: Cli::Flag("y"), value: Value::Int, source: Source::Given, required: false, list: false },
+            Arg { name: "tile", cli: Cli::Flag("tile"), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },
     Command {
@@ -96,6 +104,7 @@ pub const COMMANDS: &[Command] = &[
         runs_without_daemon: false,
         usage: &[],
         args: &[
+            Arg { name: "tile", cli: Cli::Flag("tile"), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },
     Command {
@@ -104,6 +113,7 @@ pub const COMMANDS: &[Command] = &[
         runs_without_daemon: false,
         usage: &[],
         args: &[
+            Arg { name: "tile", cli: Cli::Flag("tile"), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },
     Command {
@@ -112,6 +122,7 @@ pub const COMMANDS: &[Command] = &[
         runs_without_daemon: false,
         usage: &[],
         args: &[
+            Arg { name: "tile", cli: Cli::Flag("tile"), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },
     Command {
@@ -120,6 +131,7 @@ pub const COMMANDS: &[Command] = &[
         runs_without_daemon: false,
         usage: &[],
         args: &[
+            Arg { name: "tile", cli: Cli::Flag("tile"), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },
     Command {
@@ -131,6 +143,7 @@ pub const COMMANDS: &[Command] = &[
             Arg { name: "action", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
             Arg { name: "params", cli: Cli::Flag("params"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "wait", cli: Cli::Internal, value: Value::Bool, source: Source::Given, required: false, list: false },
+            Arg { name: "tile", cli: Cli::Flag("tile"), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },
     Command {
@@ -140,6 +153,7 @@ pub const COMMANDS: &[Command] = &[
         usage: &[],
         args: &[
             Arg { name: "path", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "tile", cli: Cli::Flag("tile"), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },
     Command {
@@ -151,6 +165,7 @@ pub const COMMANDS: &[Command] = &[
             Arg { name: "path", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "params", cli: Cli::Flag("params"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "wait", cli: Cli::Internal, value: Value::Bool, source: Source::Given, required: false, list: false },
+            Arg { name: "tile", cli: Cli::Flag("tile"), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },
 ];

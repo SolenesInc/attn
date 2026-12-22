@@ -3,8 +3,9 @@
 The in-app browser is a tile that the user and their agents open and drive. An
 agent opens a page beside itself, reads the page as a structured snapshot,
 clicks and types, and captures screenshots or PDFs. The user watches the same
-tile, navigates it, and signs in by hand when a site asks. Each desktop has at
-most one browser tile, and the tile's cookies and storage outlive restarts.
+tile, navigates it, and signs in by hand when a site asks. Opening a page uses
+one browser tile on each desktop, and moving another there makes a second. A
+tile's cookies and storage outlive restarts.
 
 ## Sub-features
 
@@ -49,6 +50,7 @@ most one browser tile, and the tile's cookies and storage outlive restarts.
 - `attn browser` (`internal/catalog/content/browser.yaml`, `cli/attn/src/commands/browser/mod.rs`, `internal/daemon/commands_browser.go`; each verb takes `--session <id>`):
   - `open <url>`, `snapshot`, `find --using <strategy> --value <value> [--name <name>] [--all]`, `wait --using <strategy> --value <value> [--state attached|visible|hidden|detached] [--timeout <ms>]`
   - `click --selector <css>|--element <id>`, `type --selector <css>|--element <id> --text <text>`, `press --text <key>`, `scroll [--x <px>] [--y <px>]`
+  - With `tile_calls_enabled` on, every verb takes `--tile <tile>` to act on another browser tile of the profile than the one on the session's desktop ([desktops.md](desktops.md) `tile-commands`).
   - `reload`, `back`, `forward`, `cookies`, `command <action> [--params <json>]`, `screenshot [path]`, `pdf [path] [--params <json>]`
 - MCP tools: every verb except `wait` as `browser_<verb>` over `/mcp` (`browser_wait` is omitted; use `browser_snapshot` or `browser_find`). Captures default to `attn-browser.png` or `attn-browser.pdf` in the session's start folder (mode 0600) and print the absolute path.
 - Prompts: `attn skill --reference browser` (`internal/prompts/content/skills/attn/references/browser.md`) and `internal/prompts/content/skills/attn/SKILL.md`.

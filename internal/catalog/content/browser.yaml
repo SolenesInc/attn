@@ -53,6 +53,7 @@ commands:
       Opens the browser tile on your session's desktop at `url`, or navigates the tile that is open there. Only http and https URLs open.
     args:
       - {name: url, type: url, required: true, cli: pos, doc: "the page to open"}
+      - {name: tile, type: name, cli: "--tile", setting: tile_calls_enabled, placeholder: "<tile>", doc: "a browser tile, as tile_ls names it; the one on your session's desktop by default"}
     result: BrowserOpenResult
     examples:
       - {url: "http://localhost:3000"}
@@ -65,6 +66,8 @@ commands:
     needs_session: true
     doc: |
       Returns a semantic snapshot of the page: its state, and the locators and element references the other commands take.
+    args:
+      - {name: tile, type: name, cli: "--tile", setting: tile_calls_enabled, placeholder: "<tile>", doc: "a browser tile, as tile_ls names it; the one on your session's desktop by default"}
     result: BrowserResult
 
   - name: browser find
@@ -80,6 +83,7 @@ commands:
       - {name: value, type: text, required: true, cli: "--value", doc: "what the strategy looks for"}
       - {name: name, type: text, cli: "--name", doc: "the accessible name the element must have"}
       - {name: all, type: bool, cli: "--all", doc: "return every matching element"}
+      - {name: tile, type: name, cli: "--tile", setting: tile_calls_enabled, placeholder: "<tile>", doc: "a browser tile, as tile_ls names it; the one on your session's desktop by default"}
     result: BrowserResult
     examples:
       - {using: role, value: textbox, name: Search}
@@ -98,6 +102,7 @@ commands:
       - {name: name, type: text, cli: "--name", doc: "the accessible name the element must have"}
       - {name: state, type: text, cli: "--state", placeholder: "<attached|visible|hidden|detached>", doc: "the state to wait for"}
       - {name: timeout, type: milliseconds, cli: "--timeout", doc: "how long to wait, in milliseconds"}
+      - {name: tile, type: name, cli: "--tile", setting: tile_calls_enabled, placeholder: "<tile>", doc: "a browser tile, as tile_ls names it; the one on your session's desktop by default"}
     result: BrowserResult
 
   - name: browser click
@@ -110,6 +115,7 @@ commands:
     args:
       - {name: selector, type: text, cli: "--selector", one_of: target, placeholder: "<css>", doc: "a CSS selector"}
       - {name: element, type: text, cli: "--element", one_of: target, placeholder: "<id>", doc: "an element reference"}
+      - {name: tile, type: name, cli: "--tile", setting: tile_calls_enabled, placeholder: "<tile>", doc: "a browser tile, as tile_ls names it; the one on your session's desktop by default"}
     result: BrowserResult
 
   - name: browser type
@@ -123,6 +129,7 @@ commands:
       - {name: selector, type: text, cli: "--selector", one_of: target, placeholder: "<css>", doc: "a CSS selector"}
       - {name: element, type: text, cli: "--element", one_of: target, placeholder: "<id>", doc: "an element reference"}
       - {name: text, type: typed_text, required: true, cli: "--text", doc: "the input's new value"}
+      - {name: tile, type: name, cli: "--tile", setting: tile_calls_enabled, placeholder: "<tile>", doc: "a browser tile, as tile_ls names it; the one on your session's desktop by default"}
     result: BrowserResult
     examples:
       - {element: attn-element-1, text: query}
@@ -136,6 +143,7 @@ commands:
       Presses and releases the key `text`, such as Enter or a letter.
     args:
       - {name: text, type: text, required: true, cli: "--text", placeholder: "<key>", doc: "the key"}
+      - {name: tile, type: name, cli: "--tile", setting: tile_calls_enabled, placeholder: "<tile>", doc: "a browser tile, as tile_ls names it; the one on your session's desktop by default"}
     result: BrowserResult
 
   - name: browser scroll
@@ -148,6 +156,7 @@ commands:
     args:
       - {name: x, type: pixels, cli: "--x", doc: "pixels to scroll right"}
       - {name: "y", type: pixels, cli: "--y", doc: "pixels to scroll down"}
+      - {name: tile, type: name, cli: "--tile", setting: tile_calls_enabled, placeholder: "<tile>", doc: "a browser tile, as tile_ls names it; the one on your session's desktop by default"}
     result: BrowserResult
 
   - name: browser back
@@ -157,6 +166,8 @@ commands:
     effect: act
     doc: |
       Goes back one page in the tile's history.
+    args:
+      - {name: tile, type: name, cli: "--tile", setting: tile_calls_enabled, placeholder: "<tile>", doc: "a browser tile, as tile_ls names it; the one on your session's desktop by default"}
     result: BrowserResult
 
   - name: browser forward
@@ -166,6 +177,8 @@ commands:
     effect: act
     doc: |
       Goes forward one page in the tile's history.
+    args:
+      - {name: tile, type: name, cli: "--tile", setting: tile_calls_enabled, placeholder: "<tile>", doc: "a browser tile, as tile_ls names it; the one on your session's desktop by default"}
     result: BrowserResult
 
   - name: browser reload
@@ -175,6 +188,8 @@ commands:
     effect: act
     doc: |
       Reloads the page in the tile.
+    args:
+      - {name: tile, type: name, cli: "--tile", setting: tile_calls_enabled, placeholder: "<tile>", doc: "a browser tile, as tile_ls names it; the one on your session's desktop by default"}
     result: BrowserResult
 
   - name: browser cookies
@@ -184,6 +199,8 @@ commands:
     effect: act
     doc: |
       Lists the cookies of the current page.
+    args:
+      - {name: tile, type: name, cli: "--tile", setting: tile_calls_enabled, placeholder: "<tile>", doc: "a browser tile, as tile_ls names it; the one on your session's desktop by default"}
     result: BrowserResult
 
   - name: browser command
@@ -197,6 +214,7 @@ commands:
       - {name: action, type: name, required: true, cli: pos, placeholder: "<action>", doc: "the action, such as get_title or find_element"}
       - {name: params, type: text, cli: "--params", placeholder: "<json>", doc: "the action's parameters, as a JSON object; {} by default"}
       - {name: wait, type: bool, cli: internal, doc: "allow a params timeout up to 120000 ms; the CLI always sets it"}
+      - {name: tile, type: name, cli: "--tile", setting: tile_calls_enabled, placeholder: "<tile>", doc: "a browser tile, as tile_ls names it; the one on your session's desktop by default"}
     result: BrowserResult
     examples:
       - {action: find_element, params: '{"using":"label","value":"Email"}'}
@@ -210,6 +228,7 @@ commands:
       Saves a PNG of the page at `path`, attn-browser.png by default, readable only by you, and returns the absolute path.
     args:
       - {name: path, type: path, cli: pos, placeholder: "<path>", doc: "where to save the PNG"}
+      - {name: tile, type: name, cli: "--tile", setting: tile_calls_enabled, placeholder: "<tile>", doc: "a browser tile, as tile_ls names it; the one on your session's desktop by default"}
     result: BrowserFileResult
     errors:
       - {code: bad_capture, fix: "Take the capture again; the host answered with data that is not base64."}
@@ -226,6 +245,7 @@ commands:
       - {name: path, type: path, cli: pos, placeholder: "<path>", doc: "where to save the PDF"}
       - {name: params, type: text, cli: "--params", placeholder: "<json>", doc: "the print options, as a JSON object; {} by default"}
       - {name: wait, type: bool, cli: internal, doc: "allow a params timeout up to 120000 ms; the CLI always sets it"}
+      - {name: tile, type: name, cli: "--tile", setting: tile_calls_enabled, placeholder: "<tile>", doc: "a browser tile, as tile_ls names it; the one on your session's desktop by default"}
     result: BrowserFileResult
     errors:
       - {code: bad_capture, fix: "Take the capture again; the host answered with data that is not base64."}

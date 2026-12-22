@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
-import { launchFreshAppAndConnect, parseCommonArgs } from './common.mjs';
+import { launchFreshAppAndConnect, parseCommonArgs, queueDaemonSettingRestore } from './common.mjs';
 import { DaemonObserver } from './daemonObserver.mjs';
-import { createWindowDriver } from './platform.mjs';
+import { instanceCliEnv, instanceForAppPath } from './harnessInstance.mjs';
+import { appCliInTree, createWindowDriver } from './platform.mjs';
 import { createScenarioRunner } from './scenarioRunner.mjs';
 import { UiAutomationClient } from './uiAutomationClient.mjs';
 
@@ -39,6 +41,28 @@ printf '\\033[?1000l\\033[?1006l'
 stty sane
 printf '\\r\\nDONE\\n'
 `;
+
+function inkPoints(image, [x, y, w, h], scale) {
+  const pixel = (px, py) => image.data.subarray((py * image.width + px) * 4, (py * image.width + px) * 4 + 3);
+  const counts = new Map();
+  for (let py = y; py < y + h; py += 1) {
+    for (let px = x; px < x + w; px += 1) {
+      const key = pixel(px, py).join(',');
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  const background = [...counts].reduce((most, entry) => (entry[1] > most[1] ? entry : most))[0].split(',').map(Number);
+  let ink = 0;
+  for (let py = y; py < y + h; py += 1) {
+    for (let px = x; px < x + w; px += 1) {
+      const [r, g, b] = pixel(px, py);
+      if (Math.abs(r - background[0]) + Math.abs(g - background[1]) + Math.abs(b - background[2]) > INK_LEVELS) ink += 1;
+    }
+  }
+  return { inkPoints: ink / (scale * scale), scale, background };
+}
+
+const attn = (...args) => execFileSync(appCliInTree(options.appPath), args, { encoding: 'utf8', env: instanceCliEnv(instanceForAppPath(options.appPath)) });
 
 try {
   const checksFocus = process.platform === 'darwin';
@@ -84,25 +108,23 @@ try {
     const image = PNG.sync.read(fs.readFileSync(shot));
     const window = await driver.find({ key: 'window' });
     const scale = Math.max(1, Math.round(image.width / window.rect[2]));
-    const [x, y, w, h] = (await driver.find(terminal())).rect.map((v) => Math.round(v * scale));
-    const pixel = (px, py) => image.data.subarray((py * image.width + px) * 4, (py * image.width + px) * 4 + 3);
-    const counts = new Map();
-    for (let py = y; py < y + h; py += 1) {
-      for (let px = x; px < x + w; px += 1) {
-        const key = pixel(px, py).join(',');
-        counts.set(key, (counts.get(key) ?? 0) + 1);
-      }
-    }
-    const background = [...counts].reduce((most, entry) => (entry[1] > most[1] ? entry : most))[0].split(',').map(Number);
-    let ink = 0;
-    for (let py = y; py < y + h; py += 1) {
-      for (let px = x; px < x + w; px += 1) {
-        const [r, g, b] = pixel(px, py);
-        if (Math.abs(r - background[0]) + Math.abs(g - background[1]) + Math.abs(b - background[2]) > INK_LEVELS) ink += 1;
-      }
-    }
-    const inkPoints = ink / (scale * scale);
-    runner.assert(inkPoints >= DRAWN_INK_POINTS, `the terminal draws its text: ${DRAWN_INK_POINTS} or more square points stand out from its background`, { inkPoints, scale, background });
+    const drawn = inkPoints(image, (await driver.find(terminal())).rect.map((v) => Math.round(v * scale)), scale);
+    runner.assert(drawn.inkPoints >= DRAWN_INK_POINTS, `the terminal draws its text: ${DRAWN_INK_POINTS} or more square points stand out from its background`, drawn);
+  });
+
+  await runner.step('text_reaches_the_tile_shot', async () => {
+    queueDaemonSettingRestore(observer, 'tile_calls_enabled');
+    attn('settings', 'set', 'tile_calls_enabled', 'true');
+    const { tiles } = JSON.parse(attn('tile', 'ls', '--json'));
+    const { tile } = tiles.find(({ kind, title }) => kind === 'terminal' && title === 'shop');
+    const shot = path.join(runner.runDir, 'native-terminal-tile.png');
+    attn('tile', 'shot', tile, '--to', shot);
+    const image = PNG.sync.read(fs.readFileSync(shot));
+    const [left, top] = (await driver.find({ key: `tile.${tile}` })).rect;
+    const [x, y, w, h] = (await driver.find(terminal())).rect;
+    const region = [x - left, y - top, w, h].map(Math.floor);
+    const drawn = inkPoints(image, region, 1);
+    runner.assert(drawn.inkPoints >= DRAWN_INK_POINTS, `the tile's picture holds the terminal's text: ${DRAWN_INK_POINTS} or more square points stand out from its background`, drawn);
   });
 
   await runner.step('mouse_reaches_the_program', async () => {

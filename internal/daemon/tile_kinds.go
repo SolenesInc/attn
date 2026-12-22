@@ -20,17 +20,63 @@ type tileKindRules struct {
 	hasTabs         bool
 	opens           []string
 	opensWhenChosen bool
+	methods         tileMethodFamily
+	browserPage     bool
+	refusesPress    string
+}
+
+type tileMethodFamily struct {
+	family    string
+	filledArg string
+}
+
+const (
+	tileKindTerminal layouttree.TileKind = "terminal"
+	tileKindChat     layouttree.TileKind = "chat"
+)
+
+const pressCountsAsTheUsers = "a press in this tile would count as the user's own; {attn tile show} lists its methods, and {attn tile call} runs one"
+
+var paneKinds = []tileKindRules{
+	{
+		kind: tileKindTerminal, methods: tileMethodFamily{family: "terminal", filledArg: "terminal"},
+		refusesPress: "a terminal's keys go through {attn terminal send}, which checks who may type there",
+	},
+	{
+		kind: tileKindChat, methods: tileMethodFamily{family: "agent", filledArg: "target"},
+		refusesPress: "a press in a chat could answer a question that is for the user; message its agent with {attn agent msg}",
+	},
 }
 
 var tileKinds = []tileKindRules{
-	{kind: layouttree.TileKindMarkdown, params: (*Daemon).markdownTileParams, keepsContent: (*Daemon).keptMarkdownFile, sameContent: (*Daemon).sameMarkdownFile, opens: filetypes.Markdown},
-	{kind: layouttree.TileKindBrowser, params: (*Daemon).browserTileParams, mayDropParams: true, hasTabs: true},
-	{kind: layouttree.TileKindSeed, params: (*Daemon).seedTileParams, inProfile: (*Daemon).seedTileInProfile},
-	{kind: layouttree.TileKindNotebook, params: (*Daemon).notebookTileParams, sameContent: (*Daemon).sameNotebookFile, mayDropParams: true, opens: slices.Concat(filetypes.Markdown, filetypes.Text), opensWhenChosen: true},
-	{kind: layouttree.TileKindMachines},
-	{kind: layouttree.TileKindArtifact, params: (*Daemon).artifactTileParams},
+	{
+		kind: layouttree.TileKindMarkdown, params: (*Daemon).markdownTileParams, keepsContent: (*Daemon).keptMarkdownFile, sameContent: (*Daemon).sameMarkdownFile, opens: filetypes.Markdown,
+		methods:      tileMethodFamily{family: "doc", filledArg: "path"},
+		refusesPress: pressCountsAsTheUsers,
+	},
+	{
+		kind: layouttree.TileKindBrowser, params: (*Daemon).browserTileParams, mayDropParams: true, hasTabs: true, browserPage: true,
+		methods:      tileMethodFamily{family: "browser", filledArg: "tile"},
+		refusesPress: "a browser page takes its input through {attn browser click}, {attn browser type} and {attn browser press}, which take the tile too",
+	},
+	{
+		kind: layouttree.TileKindSeed, params: (*Daemon).seedTileParams, inProfile: (*Daemon).seedTileInProfile,
+		methods:      tileMethodFamily{family: "seed", filledArg: "seed"},
+		refusesPress: pressCountsAsTheUsers,
+	},
+	{
+		kind: layouttree.TileKindNotebook, params: (*Daemon).notebookTileParams, sameContent: (*Daemon).sameNotebookFile, mayDropParams: true, opens: slices.Concat(filetypes.Markdown, filetypes.Text), opensWhenChosen: true,
+		methods:      tileMethodFamily{family: "doc", filledArg: "path"},
+		refusesPress: pressCountsAsTheUsers,
+	},
+	{kind: layouttree.TileKindMachines, methods: tileMethodFamily{family: "machine"}, refusesPress: pressCountsAsTheUsers},
+	{
+		kind: layouttree.TileKindArtifact, params: (*Daemon).artifactTileParams, browserPage: true,
+		methods:      tileMethodFamily{family: "artifact", filledArg: "artifact"},
+		refusesPress: "an artifact's page takes no input from agents; ask the user to try it",
+	},
 	{kind: layouttree.TileKindModule, params: (*Daemon).newModuleTileParams, keepsContent: (*Daemon).keptModuleScreen, sameContent: (*Daemon).sameModuleScreen},
-	{kind: layouttree.TileKindSurface, params: (*Daemon).surfaceTileParams},
+	{kind: layouttree.TileKindSurface, params: (*Daemon).surfaceTileParams, methods: tileMethodFamily{family: "surface", filledArg: "surface"}},
 }
 
 func rulesOfTileKind(kind string) (tileKindRules, bool) {

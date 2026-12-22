@@ -82,40 +82,45 @@ func (d *Daemon) writeViewShot(_ context.Context, msg protocol.ViewShotWriteMess
 	return struct{}{}, writePrivateFile(msg.Path, picture)
 }
 
-func viewPressRequest(a command.SurfacePressArgs) (protocol.ViewTileRequestMessage, error) {
+type tilePress struct {
+	keys                []string
+	hover, at, from, to string
+}
+
+func viewPressRequest(a tilePress) (protocol.ViewTileRequestMessage, error) {
 	request := protocol.ViewTileRequestMessage{Action: protocol.ViewTileActionPress}
 	switch {
-	case len(a.Keys) > 0:
-		for _, raw := range a.Keys {
+	case len(a.keys) > 0:
+		for _, raw := range a.keys {
 			key, ok := viewKey(raw)
 			if !ok {
 				return request, command.Refuse(command.CodeUnknownKey, "unknown key %q; keys are %s, or one character, each with an optional Shift+", raw, strings.Join(viewKeyNames, ", "))
 			}
 			request.Keys = append(request.Keys, key)
 		}
-	case a.At != "":
-		at, err := tilePoint("at", a.At)
+	case a.at != "":
+		at, err := tilePoint("at", a.at)
 		if err != nil {
 			return request, err
 		}
 		request.At = &at
-	case a.Hover != "":
-		hover, err := tilePoint("hover", a.Hover)
+	case a.hover != "":
+		hover, err := tilePoint("hover", a.hover)
 		if err != nil {
 			return request, err
 		}
 		request.Hover = &hover
-	case a.From != "" && a.To != "":
-		from, err := tilePoint("from", a.From)
+	case a.from != "" && a.to != "":
+		from, err := tilePoint("from", a.from)
 		if err != nil {
 			return request, err
 		}
-		to, err := tilePoint("to", a.To)
+		to, err := tilePoint("to", a.to)
 		if err != nil {
 			return request, err
 		}
 		request.Drag = &protocol.ViewTileDrag{From: from, To: to}
-	case a.From != "" || a.To != "":
+	case a.from != "" || a.to != "":
 		return request, command.Usage("a drag needs both {from} and {to}")
 	default:
 		return request, command.Usage("pass {keys}, {at}, {hover}, or {from} and {to}")

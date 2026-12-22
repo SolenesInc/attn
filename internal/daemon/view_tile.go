@@ -54,7 +54,7 @@ func (d *Daemon) runViewShot(ctx context.Context, c command.Caller, a command.Vi
 }
 
 func (d *Daemon) runViewPress(ctx context.Context, c command.Caller, a command.ViewPressArgs) (any, error) {
-	request, err := viewPressRequest(command.SurfacePressArgs{Keys: a.Keys, Hover: a.Hover, At: a.At, From: a.From, To: a.To})
+	request, err := viewPressRequest(tilePress{keys: a.Keys, hover: a.Hover, at: a.At, from: a.From, to: a.To})
 	if err != nil {
 		return nil, err
 	}

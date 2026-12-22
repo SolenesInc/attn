@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "760cb954bf87";
+pub const PROTOCOL_VERSION: &str = "d8552ffbd237";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -24029,6 +24029,14 @@ impl TileAssetReadResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TileCallResult {
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TileCloseResult {
+    pub closed: bool,
+    pub tile: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TileDocument {
     pub content: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -24232,6 +24240,53 @@ impl TileDocumentsWatchMessage {
     pub fn new() -> Self {
         Self::default()
     }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TileListResult {
+    #[serde(deserialize_with = "null_as_default")]
+    pub tiles: Vec<TileListing>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TileListing {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active: Option<bool>,
+    pub desktop: String,
+    pub desktop_id: String,
+    pub kind: String,
+    pub tile: String,
+    pub title: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TileMethod {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub args: Option<BTreeMap<String, serde_json::Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    pub effect: ModuleEffect,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TilePressResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missed: Option<Vec<String>>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TileShotResult {
+    pub file: String,
+    pub height: i64,
+    pub width: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TileShowResult {
+    #[serde(deserialize_with = "null_as_default")]
+    pub methods: Vec<TileMethod>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opens: Option<Vec<String>>,
+    pub tile: TileListing,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TileWindowFrame {

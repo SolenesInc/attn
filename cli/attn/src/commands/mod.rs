@@ -41,6 +41,7 @@ pub mod surface;
 pub mod tell;
 pub mod terminal;
 pub mod ticket;
+pub mod tile;
 pub mod top_level;
 mod top_level_generated;
 pub mod turn;

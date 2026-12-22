@@ -24,6 +24,9 @@ type toolDefinition struct {
 	Signature   string         `json:"signature"`
 	Effect      catalog.Effect `json:"effect"`
 	InputSchema map[string]any `json:"inputSchema"`
+	Args        any            `json:"args,omitempty"`
+	Result      any            `json:"result,omitempty"`
+	Setting     string         `json:"setting,omitempty"`
 	Receipt     []string       `json:"receipt,omitempty"`
 	Picture     string         `json:"picture,omitempty"`
 }
@@ -52,18 +55,23 @@ func writeTools(c *catalog.Catalog, goRoot string) error {
 			Signature:   c.Signature(cmd),
 			Effect:      cmd.Effect,
 			InputSchema: g.inputSchema(cmd),
+			Setting:     c.Setting(cmd),
 			Receipt:     cmd.Receipt,
 			Picture:     cmd.Picture,
+		}
+		if len(tool.InputSchema["properties"].(map[string]any)) > 0 {
+			tool.Args = argsForm(tool.InputSchema)
 		}
 		if n := utf8.RuneCountInString(tool.Description); cmd.Tool && n > catalog.MaxUpfrontChars {
 			g.problems = append(g.problems, fmt.Sprintf("%s: the description of %s is %d characters, over the limit of %d that Claude Code keeps", where, tool.Name, n, catalog.MaxUpfrontChars))
 		}
-		if len(cmd.Receipt) > 0 || cmd.Picture != "" {
+		if cmd.Result != "" {
 			schema, err := bundledSchema(cmd.Result)
 			if err != nil {
 				return fmt.Errorf("%s: result %s: %w", where, cmd.Result, err)
 			}
 			defs, _ := schema["$defs"].(map[string]any)
+			tool.Result = typeForm(schema, defs, typeFormDepth)
 			if err := checkReceipt(schema, defs, catalog.ReceiptOf(cmd.Receipt), ""); err != nil {
 				return fmt.Errorf("%s: receipt of %s: %w", where, cmd.Result, err)
 			}
@@ -186,6 +194,7 @@ func bundledSchema(model string) (map[string]any, error) {
 	}
 	defs := map[string]any{}
 	pending := refsIn(root)
+	takeLocalDefs(root, defs)
 	for len(pending) > 0 {
 		name := pending[0]
 		pending = pending[1:]
@@ -198,11 +207,18 @@ func bundledSchema(model string) (map[string]any, error) {
 		}
 		defs[name] = def
 		pending = append(pending, refsIn(def)...)
+		takeLocalDefs(def, defs)
 	}
 	if len(defs) > 0 {
 		root["$defs"] = defs
 	}
 	return root, nil
+}
+
+func takeLocalDefs(schema, defs map[string]any) {
+	local, _ := schema["$defs"].(map[string]any)
+	delete(schema, "$defs")
+	maps.Copy(defs, local)
 }
 
 func checkReceipt(schema, defs map[string]any, receipt catalog.Receipt, at string) error {
@@ -227,6 +243,69 @@ func checkReceipt(schema, defs map[string]any, receipt catalog.Receipt, at strin
 		}
 	}
 	return nil
+}
+
+const typeFormDepth = 1
+
+func argsForm(input map[string]any) any {
+	encoded, _ := json.Marshal(input)
+	var schema map[string]any
+	_ = json.Unmarshal(encoded, &schema)
+	defs, _ := schema["$defs"].(map[string]any)
+	return typeForm(schema, defs, typeFormDepth)
+}
+
+func typeForm(schema, defs map[string]any, depth int) any {
+	if ref, ok := schema["$ref"].(string); ok {
+		return typeForm(defs[strings.TrimPrefix(ref, defsPrefix)].(map[string]any), defs, depth)
+	}
+	if items, ok := schema["items"].(map[string]any); ok {
+		return []any{typeForm(items, defs, depth)}
+	}
+	if words, ok := schema["enum"].([]any); ok {
+		return wordsForm(words)
+	}
+	properties := objectProperties(schema, defs)
+	switch kind, _ := schema["type"].(string); {
+	case len(properties) > 0 && depth > 0:
+		required := requiredProperties(schema, defs)
+		form := map[string]any{}
+		for name, property := range properties {
+			if !slices.Contains(required, name) {
+				name += "?"
+			}
+			value, _ := property.(map[string]any)
+			form[name] = typeForm(value, defs, depth-1)
+		}
+		return form
+	case len(properties) > 0 || kind == "object":
+		return "table"
+	case kind != "":
+		return kind
+	}
+	return "any"
+}
+
+func wordsForm(words []any) string {
+	written := make([]string, len(words))
+	for i, word := range words {
+		written[i] = fmt.Sprint(word)
+	}
+	return strings.Join(written, "|")
+}
+
+func requiredProperties(schema, defs map[string]any) []string {
+	var names []string
+	bases, _ := schema["allOf"].([]any)
+	for _, base := range bases {
+		ref := base.(map[string]any)["$ref"].(string)
+		names = append(names, requiredProperties(defs[strings.TrimPrefix(ref, defsPrefix)].(map[string]any), defs)...)
+	}
+	own, _ := schema["required"].([]any)
+	for _, name := range own {
+		names = append(names, fmt.Sprint(name))
+	}
+	return names
 }
 
 func objectProperties(schema, defs map[string]any) map[string]any {
@@ -258,6 +337,9 @@ func readModelSchema(model string) (map[string]any, error) {
 func refsIn(schema any) []string {
 	var refs []string
 	eachRef(schema, func(node map[string]any, ref string) {
+		if strings.HasPrefix(ref, defsPrefix) {
+			return
+		}
 		name := strings.TrimSuffix(ref, ".json")
 		node["$ref"] = defsPrefix + name
 		refs = append(refs, name)

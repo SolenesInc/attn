@@ -73,6 +73,7 @@ const (
 	CodeNoAlternative               = "no_alternative"
 	CodeNoChecker                   = "no_checker"
 	CodeNoDocument                  = "no_document"
+	CodeNoMethod                    = "no_method"
 	CodeNoQuestion                  = "no_question"
 	CodeNoRole                      = "no_role"
 	CodeNoRouting                   = "no_routing"
@@ -120,6 +121,8 @@ const (
 	CodeReviewerWithoutFormalReview = "reviewer_without_formal_review"
 	CodeRevisionConflict            = "revision_conflict"
 	CodeRichBlockDeleteRefused      = "rich_block_delete_refused"
+	CodeRunRefused                  = "run_refused"
+	CodeRunUnknown                  = "run_unknown"
 	CodeSectionNotFound             = "section_not_found"
 	CodeSessionNotFound             = "session_not_found"
 	CodeSessionOrCrewMemberNotFound = "session_or_crew_member_not_found"
@@ -368,6 +371,12 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"terminal wait":           {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"timeout": "Wait longer with a larger {timeout}, or read the terminal later."}},
 		"terminal move":           {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"terminal close":          {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
+		"tile ls":                 {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false},
+		"tile show":               {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_method": "Name a method that {attn tile show} lists for the tile."}},
+		"tile call":               {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_method": "Call a method that {attn tile show} lists for the tile.", "run_refused": "The module's program refused; the message says why.", "run_unknown": "It may have acted. Look at the tile before you call again; the run id in the message returns the same answer and runs nothing.", "not_allowed": "Call a method that {attn tile show} lists for the tile.", "not_running": "Ask the person to start the module's program with {attn module start}.", "bad_value": "Pass the arguments {attn tile show} gives for the method."}},
+		"tile shot":               {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_shown": "Do what the message says.", "app_unavailable": "The app did not answer: ask the user to show the tile in a visible window, then try again.", "refused": "Do what the message says.", "bad_capture": "Take the picture again.", "write_failed": "Pass a {to} in a folder you can write to."}},
+		"tile press":              {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_shown": "Do what the message says.", "app_unavailable": "The app did not answer: ask the user to show the tile in a visible window, then try again.", "unknown_key": "Use a key name the message lists.", "refused": "Do what the message says."}},
+		"tile close":              {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"refused": "Do what the message says."}},
 		"turn open":               {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"turn settle":             {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"vent":                    {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
@@ -596,10 +605,12 @@ type BroutTestArgs struct {
 }
 
 type BrowserOpenArgs struct {
-	URL string `json:"url,omitempty"`
+	URL  string `json:"url,omitempty"`
+	Tile string `json:"tile,omitempty"`
 }
 
 type BrowserSnapshotArgs struct {
+	Tile string `json:"tile,omitempty"`
 }
 
 type BrowserFindArgs struct {
@@ -607,6 +618,7 @@ type BrowserFindArgs struct {
 	Value string `json:"value,omitempty"`
 	Name  string `json:"name,omitempty"`
 	All   bool   `json:"all,omitempty"`
+	Tile  string `json:"tile,omitempty"`
 }
 
 type BrowserWaitArgs struct {
@@ -615,54 +627,66 @@ type BrowserWaitArgs struct {
 	Name    string `json:"name,omitempty"`
 	State   string `json:"state,omitempty"`
 	Timeout *int64 `json:"timeout,omitempty"`
+	Tile    string `json:"tile,omitempty"`
 }
 
 type BrowserClickArgs struct {
 	Selector string `json:"selector,omitempty"`
 	Element  string `json:"element,omitempty"`
+	Tile     string `json:"tile,omitempty"`
 }
 
 type BrowserTypeArgs struct {
 	Selector string  `json:"selector,omitempty"`
 	Element  string  `json:"element,omitempty"`
 	Text     *string `json:"text,omitempty"`
+	Tile     string  `json:"tile,omitempty"`
 }
 
 type BrowserPressArgs struct {
 	Text string `json:"text,omitempty"`
+	Tile string `json:"tile,omitempty"`
 }
 
 type BrowserScrollArgs struct {
-	X *int64 `json:"x,omitempty"`
-	Y *int64 `json:"y,omitempty"`
+	X    *int64 `json:"x,omitempty"`
+	Y    *int64 `json:"y,omitempty"`
+	Tile string `json:"tile,omitempty"`
 }
 
 type BrowserBackArgs struct {
+	Tile string `json:"tile,omitempty"`
 }
 
 type BrowserForwardArgs struct {
+	Tile string `json:"tile,omitempty"`
 }
 
 type BrowserReloadArgs struct {
+	Tile string `json:"tile,omitempty"`
 }
 
 type BrowserCookiesArgs struct {
+	Tile string `json:"tile,omitempty"`
 }
 
 type BrowserCommandArgs struct {
 	Action string `json:"action,omitempty"`
 	Params string `json:"params,omitempty"`
 	Wait   bool   `json:"wait,omitempty"`
+	Tile   string `json:"tile,omitempty"`
 }
 
 type BrowserScreenshotArgs struct {
 	Path string `json:"path,omitempty"`
+	Tile string `json:"tile,omitempty"`
 }
 
 type BrowserPdfArgs struct {
 	Path   string `json:"path,omitempty"`
 	Params string `json:"params,omitempty"`
 	Wait   bool   `json:"wait,omitempty"`
+	Tile   string `json:"tile,omitempty"`
 }
 
 type CalloutAnchorsArgs struct {
@@ -1599,6 +1623,39 @@ type TerminalMoveArgs struct {
 type TerminalCloseArgs struct {
 	Terminal string `json:"terminal,omitempty"`
 	Desktop  string `json:"desktop,omitempty"`
+}
+
+type TileLsArgs struct {
+}
+
+type TileShowArgs struct {
+	Tile   string `json:"tile,omitempty"`
+	Method string `json:"method,omitempty"`
+}
+
+type TileCallArgs struct {
+	Tile   string          `json:"tile,omitempty"`
+	Method string          `json:"method,omitempty"`
+	Args   json.RawMessage `json:"args,omitempty"`
+	Run    string          `json:"run,omitempty"`
+}
+
+type TileShotArgs struct {
+	Tile string `json:"tile,omitempty"`
+	To   string `json:"to,omitempty"`
+}
+
+type TilePressArgs struct {
+	Tile  string   `json:"tile,omitempty"`
+	Keys  []string `json:"keys,omitempty"`
+	Hover string   `json:"hover,omitempty"`
+	At    string   `json:"at,omitempty"`
+	From  string   `json:"from,omitempty"`
+	To    string   `json:"to,omitempty"`
+}
+
+type TileCloseArgs struct {
+	Tile string `json:"tile,omitempty"`
 }
 
 type TurnOpenArgs struct {

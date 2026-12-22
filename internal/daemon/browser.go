@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/protocol"
 )
@@ -27,6 +28,7 @@ type browserControlResult struct {
 
 type browserTarget struct {
 	desktopID string
+	tileID    string
 	location  agentLocation
 	layout    layouttree.Node
 }
@@ -105,23 +107,58 @@ func (d *Daemon) browserTargetFor(sessionID protocol.SessionID) (browserTarget, 
 	}
 	return browserTarget{
 		desktopID: desktop.ID,
+		tileID:    browserTileID,
 		location:  location,
 		layout:    desktop.Tree,
 	}, nil
 }
 
-func (d *Daemon) openBrowser(rawURL string, session protocol.SessionID) error {
+func (d *Daemon) namedBrowserTarget(c command.Caller, name string) (*browserTarget, error) {
+	if name == "" {
+		return nil, nil
+	}
+	profile, err := d.tilesProfile(c)
+	if err != nil {
+		return nil, err
+	}
+	tile, err := d.namedTile(profile.ID, name)
+	if err != nil {
+		return nil, err
+	}
+	if tile.kind != string(layouttree.TileKindBrowser) {
+		return nil, command.Refuse(codeNotABrowser, "%s is a %s tile, not a browser", tile.name, tile.kind)
+	}
+	desktop, err := d.profileStore(profile.ID).GetDesktop(tile.key.desktopID)
+	if err != nil {
+		return nil, err
+	}
+	return &browserTarget{
+		desktopID: desktop.ID,
+		tileID:    tile.key.tileID,
+		location:  agentLocation{profileID: profile.ID, desktopID: desktop.ID},
+		layout:    desktop.Tree,
+	}, nil
+}
+
+func (d *Daemon) browserTargetOf(session protocol.SessionID, named *browserTarget) (browserTarget, error) {
+	if named != nil {
+		return *named, nil
+	}
+	return d.browserTargetFor(session)
+}
+
+func (d *Daemon) openBrowser(rawURL string, session protocol.SessionID, named *browserTarget) error {
 	targetURL, err := validateBrowserURL(rawURL)
 	if err != nil {
 		return err
 	}
-	target, err := d.browserTargetFor(session)
+	target, err := d.browserTargetOf(session, named)
 	if err != nil {
 		return err
 	}
-	alreadyOpen := browserTileOn(target.layout)
+	alreadyOpen := target.open()
 	if _, _, err := d.openAgentTile(target.location, agentTile{
-		tileID:   browserTileID,
+		tileID:   target.tileID,
 		tileKind: string(layouttree.TileKindBrowser),
 		params:   targetURL,
 	}, false); err != nil {
@@ -147,6 +184,8 @@ type browserControl struct {
 	selector *string
 	text     *string
 	session  protocol.SessionID
+	tile     string
+	named    *browserTarget
 }
 
 func (d *Daemon) sendBrowserNavigation(target browserTarget, targetURL string) {
@@ -157,16 +196,16 @@ func (d *Daemon) sendBrowserNavigation(target browserTarget, targetURL string) {
 		Event:     protocol.EventBrowserControlRequest,
 		RequestID: fmt.Sprintf("browser-open-%d", time.Now().UnixNano()),
 		DesktopID: target.desktopID,
-		TileID:    browserTileID,
+		TileID:    target.tileID,
 		Action:    "navigate",
 		Text:      protocol.Ptr(targetURL),
 	}
 	d.sendBrowserHostRequest(d.browserHost(), request)
 }
 
-func browserTileOn(layout layouttree.Node) bool {
-	for _, tile := range layouttree.TileLeaves(layout) {
-		if tile.TileID == browserTileID && tile.TileKind == string(layouttree.TileKindBrowser) && tile.TileParams != "" {
+func (target browserTarget) open() bool {
+	for _, tile := range layouttree.TileLeaves(target.layout) {
+		if tile.TileID == target.tileID && tile.TileKind == string(layouttree.TileKindBrowser) && tile.TileParams != "" {
 			return true
 		}
 	}
@@ -241,11 +280,14 @@ func (d *Daemon) runBrowserControl(msg *browserControl) browserControlResult {
 		}
 	}
 
-	target, err := d.browserTargetFor(msg.session)
+	target, err := d.browserTargetOf(msg.session, msg.named)
 	if err != nil {
 		return browserControlResult{err: err.Error()}
 	}
-	if !browserTileOn(target.layout) {
+	if !target.open() {
+		if msg.named != nil {
+			return browserControlResult{err: "that browser tile shows no page yet; open one in it first"}
+		}
 		return browserControlResult{err: "no browser tile is open for that session"}
 	}
 
@@ -267,7 +309,7 @@ func (d *Daemon) runLocalBrowserControl(
 	request := &protocol.BrowserControlRequestMessage{
 		Event:     protocol.EventBrowserControlRequest,
 		DesktopID: target.desktopID,
-		TileID:    browserTileID,
+		TileID:    target.tileID,
 		Action:    action,
 		Params:    msg.params,
 	}

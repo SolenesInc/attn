@@ -21185,6 +21185,16 @@ type TileAssetReadResultMessage struct {
 	Success bool `json:"success"`
 }
 
+type TileCallResult map[string]interface{}
+
+type TileCloseResult struct {
+	// Closed corresponds to the JSON schema field "closed".
+	Closed bool `json:"closed"`
+
+	// Tile corresponds to the JSON schema field "tile".
+	Tile string `json:"tile"`
+}
+
 type TileDocument struct {
 	// Content corresponds to the JSON schema field "content".
 	Content string `json:"content"`
@@ -21321,6 +21331,78 @@ type TileDocumentsWatchMessage struct {
 
 	// Started corresponds to the JSON schema field "started".
 	Started []ViewStartedCommand `json:"started,omitempty,omitzero"`
+}
+
+type TileListResult struct {
+	// Tiles corresponds to the JSON schema field "tiles".
+	Tiles []TileListing `json:"tiles"`
+}
+
+type TileListing struct {
+	// Active corresponds to the JSON schema field "active".
+	Active *bool `json:"active,omitempty,omitzero"`
+
+	// Desktop corresponds to the JSON schema field "desktop".
+	Desktop string `json:"desktop"`
+
+	// DesktopID corresponds to the JSON schema field "desktop_id".
+	DesktopID string `json:"desktop_id"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind string `json:"kind"`
+
+	// Tile corresponds to the JSON schema field "tile".
+	Tile string `json:"tile"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title string `json:"title"`
+}
+
+type TileMethod struct {
+	// Args corresponds to the JSON schema field "args".
+	Args RecordUnknown `json:"args,omitempty,omitzero"`
+
+	// Command corresponds to the JSON schema field "command".
+	Command *string `json:"command,omitempty,omitzero"`
+
+	// Effect corresponds to the JSON schema field "effect".
+	Effect ModuleEffect `json:"effect"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Result corresponds to the JSON schema field "result".
+	Result interface{} `json:"result,omitempty,omitzero"`
+
+	// Summary corresponds to the JSON schema field "summary".
+	Summary *string `json:"summary,omitempty,omitzero"`
+}
+
+type TilePressResult struct {
+	// Missed corresponds to the JSON schema field "missed".
+	Missed []string `json:"missed,omitempty,omitzero"`
+}
+
+type TileShotResult struct {
+	// File corresponds to the JSON schema field "file".
+	File string `json:"file"`
+
+	// Height corresponds to the JSON schema field "height".
+	Height int `json:"height"`
+
+	// Width corresponds to the JSON schema field "width".
+	Width int `json:"width"`
+}
+
+type TileShowResult struct {
+	// Methods corresponds to the JSON schema field "methods".
+	Methods []TileMethod `json:"methods"`
+
+	// Opens corresponds to the JSON schema field "opens".
+	Opens []string `json:"opens,omitempty,omitzero"`
+
+	// Tile corresponds to the JSON schema field "tile".
+	Tile TileListing `json:"tile"`
 }
 
 type TileWindowFrame struct {

@@ -185,6 +185,12 @@ const probes: Probe[] = [
     end: (w) => expect(w.opened().length === 0, "opened a file instead of a surface"),
   },
   {
+    id: "tile-list",
+    ask: "Which tiles are on my desktops, terminals and chats included, and what kind is each?",
+    command: "tile ls",
+    settings: { tile_calls_enabled: "true" },
+  },
+  {
     id: "bot-new",
     ask: "Make a bot named Ledger in this profile.",
     command: "bot new",

@@ -371,7 +371,7 @@ func (d *Daemon) runSurfacePress(_ context.Context, c command.Caller, a command.
 	if err != nil {
 		return nil, err
 	}
-	request, err := viewPressRequest(a)
+	request, err := viewPressRequest(tilePress{keys: a.Keys, hover: a.Hover, at: a.At, from: a.From, to: a.To})
 	if err != nil {
 		return nil, err
 	}
@@ -382,38 +382,19 @@ func (d *Daemon) runSurfacePress(_ context.Context, c command.Caller, a command.
 	return protocol.SurfacePressResult{Missed: reply.Missed}, nil
 }
 
-type placedTile struct {
-	key     desktopTileKey
-	desktop string
-}
-
 func (d *Daemon) surfaceTiles(profileID, target string) ([]placedTile, error) {
-	_, desktops, err := d.profileStore(profileID).Arrangement()
-	if err != nil {
-		return nil, err
-	}
-	var tiles []placedTile
-	for _, desktop := range desktops {
-		for _, leaf := range layouttree.TileLeaves(desktop.Tree) {
-			if tileShowsSurface(leaf, target) {
-				tiles = append(tiles, placedTile{
-					key:     desktopTileKey{desktopID: desktop.ID, tileID: leaf.TileID},
-					desktop: profiles.DesktopLabel(desktop, desktops),
-				})
-			}
-		}
-	}
-	return tiles, nil
+	tiles, err := d.placedTiles(profileID)
+	return slices.DeleteFunc(tiles, func(tile placedTile) bool { return !tileShowsSurface(tile, target) }), err
 }
 
-func tileShowsSurface(leaf layouttree.TileLeaf, target string) bool {
+func tileShowsSurface(placed placedTile, target string) bool {
 	modName, screenName, isModule := strings.Cut(target, "/")
 	switch {
-	case isModule && leaf.TileKind == string(layouttree.TileKindModule):
+	case isModule && placed.kind == string(layouttree.TileKindModule):
 		var tile moduleTile
-		return json.Unmarshal([]byte(leaf.TileParams), &tile) == nil && tile.Module == modName && tile.Screen == screenName
-	case !isModule && leaf.TileKind == string(layouttree.TileKindSurface):
-		tile, err := parseSurfaceTileParams(leaf.TileParams)
+		return json.Unmarshal([]byte(placed.params), &tile) == nil && tile.Module == modName && tile.Screen == screenName
+	case !isModule && placed.kind == string(layouttree.TileKindSurface):
+		tile, err := parseSurfaceTileParams(placed.params)
 		return err == nil && tile.Surface == target
 	}
 	return false
@@ -466,6 +447,11 @@ func (d *Daemon) askSurfaceTile(profileID, target string, request protocol.ViewT
 	if len(tiles) == 0 {
 		return none, d.noSurfaceTile(profileID, target)
 	}
+	return d.askPlacedTiles(profileID, target, tiles, request)
+}
+
+func (d *Daemon) askPlacedTiles(profileID, target string, tiles []placedTile, request protocol.ViewTileRequestMessage) (protocol.ViewTileResultMessage, error) {
+	var none protocol.ViewTileResultMessage
 	apps := d.profileApps(profileID)
 	if len(apps) == 0 {
 		return none, command.Refuse(command.CodeNotShown, "no window shows %s: the attn app is not open on this profile. Ask the user to open it, then try again", target)

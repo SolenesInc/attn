@@ -822,6 +822,46 @@
                         "kind": "when",
                         "condition": {
                           "field": {
+                            "name": "tile_calls_enabled",
+                            "kind": "flag",
+                            "description": "List the tile commands when the session launched with tile_calls_enabled on."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "join",
+                            "children": [
+                              {
+                                "kind": "choose",
+                                "condition": {
+                                  "field": {
+                                    "name": "agent_tools",
+                                    "kind": "flag",
+                                    "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                  },
+                                  "test": "enabled"
+                                },
+                                "children": [
+                                  {
+                                    "kind": "compose"
+                                  },
+                                  {
+                                    "kind": "text",
+                                    "id": "session.attn-map.tile",
+                                    "source": "content/session/attn-map/tile.md",
+                                    "keep_final_newline": true
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "when",
+                        "condition": {
+                          "field": {
                             "name": "surfaces_enabled",
                             "kind": "flag",
                             "description": "List surfaces and scripted views when the session launched with surfaces_enabled on."
@@ -12931,5 +12971,5 @@
       ]
     }
   ],
-  "definitions_hash": "b1062c75cee7fb72dd2692f7978b56d6a8295ec6a3e6b646d3647a35eb19036e"
+  "definitions_hash": "486d8982f17b73c2be66932031381214747de589f2589103b067d0b7e4beb6f5"
 }

@@ -162,6 +162,7 @@ mod wire {
     mod terminal_links;
     mod terminal_view;
     mod tile_header;
+    mod tile_shots;
     mod update_run;
     mod view_tiles;
     mod views;

@@ -21,6 +21,7 @@ type instructionSnapshot struct {
 	vent                bool
 	toolVents           bool
 	modules             bool
+	tileCalls           bool
 	surfaces            bool
 	artifacts           bool
 	gardenBeds          string
@@ -38,6 +39,7 @@ func (d *Daemon) baseInstructionSnapshot(sessionID protocol.SessionID) instructi
 	snap := instructionSnapshot{
 		gardenV2:  d.on(setting.GardenV2Enabled),
 		modules:   d.on(setting.ModulesEnabled),
+		tileCalls: d.on(setting.TileCallsEnabled),
 		surfaces:  d.on(setting.SurfacesEnabled),
 		artifacts: d.on(setting.ArtifactsEnabled),
 	}
@@ -75,6 +77,9 @@ func (d *Daemon) hashInstructions(snap instructionSnapshot) int {
 	writeField("vent", strconv.FormatBool(snap.vent))
 	writeField("tool_vents", strconv.FormatBool(snap.toolVents))
 	writeField("modules", strconv.FormatBool(snap.modules))
+	if snap.tileCalls {
+		writeField("tile_calls", "true")
+	}
 	writeField("surfaces", strconv.FormatBool(snap.surfaces))
 	writeField("artifacts", strconv.FormatBool(snap.artifacts))
 	if snap.gardenBeds != "" {
@@ -134,6 +139,7 @@ func (d *Daemon) prepareLaunchContextWithVersion(sessionID protocol.SessionID, s
 		Vent:                   snap.vent,
 		ToolVents:              snap.toolVents,
 		Modules:                snap.modules,
+		TileCalls:              snap.tileCalls,
 		Surfaces:               snap.surfaces,
 		Artifacts:              snap.artifacts,
 		SelfReportPullRequests: selfReportPullRequests,
@@ -185,6 +191,7 @@ func instructionSettingKey(key string) bool {
 	switch key {
 	case setting.GardenV2Enabled.Key,
 		setting.ModulesEnabled.Key,
+		setting.TileCallsEnabled.Key,
 		setting.SurfacesEnabled.Key,
 		setting.ArtifactsEnabled.Key,
 		setting.AsksEnabled.Key,

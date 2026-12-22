@@ -64,6 +64,7 @@ var catalogFamilies = map[string]bool{
 	"tell":               true,
 	"terminal":           true,
 	"ticket":             false,
+	"tile":               true,
 	"turn":               true,
 	"update":             false,
 	"vent":               true,

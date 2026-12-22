@@ -92,6 +92,7 @@ type Group struct {
 	Sections  []Section  `yaml:"sections"`
 	Reference *Reference `yaml:"reference"`
 	Map       *FamilyMap `yaml:"map"`
+	Setting   string     `yaml:"setting"`
 	File      string     `yaml:"-"`
 }
 
@@ -188,6 +189,7 @@ type Arg struct {
 	MaxLength   int      `yaml:"maxLength"`
 	Placeholder string   `yaml:"placeholder"`
 	Doc         string   `yaml:"doc"`
+	Setting     string   `yaml:"setting"`
 }
 
 const CLIInternal = "internal"
@@ -257,7 +259,11 @@ func Load(fsys fs.FS) (*Catalog, error) {
 			return nil, err
 		}
 		for i := range family.Groups {
-			family.Groups[i].File = name
+			group := &family.Groups[i]
+			group.File = name
+			if group.Setting != "" && group.Map != nil {
+				group.Map.Setting = group.Setting
+			}
 		}
 		for i := range family.Commands {
 			family.Commands[i].File = name
@@ -330,6 +336,50 @@ func (c *Catalog) GroupCommands(group string) []*Command {
 	return out
 }
 
+func (c *Catalog) Setting(cmd *Command) string {
+	family, _, _ := strings.Cut(cmd.Name, " ")
+	if group, ok := c.Group(family); ok {
+		return group.Setting
+	}
+	return ""
+}
+
+func (c *Catalog) ToolSettings() []string {
+	var keys []string
+	for i := range c.Commands {
+		cmd := &c.Commands[i]
+		if !cmd.IsTool() {
+			continue
+		}
+		keys = append(keys, c.Setting(cmd))
+		for _, a := range cmd.Args {
+			keys = append(keys, a.Setting)
+		}
+	}
+	slices.Sort(keys)
+	return slices.DeleteFunc(slices.Compact(keys), func(key string) bool { return key == "" })
+}
+
+func (c *Command) With(on func(setting string) bool) *Command {
+	offered := *c
+	offered.Args = nil
+	for _, a := range c.Args {
+		if a.Setting == "" || on(a.Setting) {
+			offered.Args = append(offered.Args, a)
+		}
+	}
+	return &offered
+}
+
+func (c *Catalog) WithoutGatedArgs() *Catalog {
+	always := *c
+	always.Commands = make([]Command, len(c.Commands))
+	for i := range c.Commands {
+		always.Commands[i] = *c.Commands[i].With(func(string) bool { return false })
+	}
+	return &always
+}
+
 func (c *Command) ToolName() string {
 	return strings.NewReplacer(" ", "_", "-", "_").Replace(c.Name)
 }
@@ -352,7 +402,7 @@ func (c *Catalog) TopLevel() []TopLevel {
 	var out []TopLevel
 	for i := range c.Groups {
 		if g := &c.Groups[i]; !strings.Contains(g.Name, " ") {
-			out = append(out, TopLevel{Name: g.Name, Summary: g.Summary, Group: g})
+			out = append(out, TopLevel{Name: g.Name, Summary: g.Summary, Hidden: g.Setting != "", Group: g})
 		}
 	}
 	for i := range c.Commands {
@@ -564,6 +614,9 @@ func (c *Catalog) check() []string {
 			}
 			if a.CLIOnly && a.Required {
 				add("%s: cli_only on an arg that is required; a tool must be able to make the call without it", argWhere)
+			}
+			if a.Setting != "" && (a.Required || cmd.Upfront || cmd.Tool) {
+				add("%s: setting on an arg of a command that needs it, or that is served whatever the setting says; an agent must be able to make the call without it", argWhere)
 			}
 		}
 		for _, example := range cmd.Examples {

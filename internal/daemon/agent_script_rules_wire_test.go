@@ -36,10 +36,10 @@ func (s sessionTools) notes(seed string) []string {
 	return bodies
 }
 
-const actsAsItsModuleDeclares = "module_run"
+var actsAsWhatItRunsDeclares = []string{"module_run", "tile_call"}
 
 func TestAttnRecordRunsEveryRecordAndRefusesEveryAct(t *testing.T) {
-	s := newSessionTools(t)
+	s := newSessionTools(t, "tile_calls_enabled")
 	var record, act []string
 	for _, cmd := range builtinCatalog(t).Commands {
 		switch {
@@ -70,15 +70,17 @@ return refused`, strings.Join(append(slices.Clone(record), act...), " ")))
 	}
 	for _, name := range act {
 		want := "acts"
-		if name == actsAsItsModuleDeclares {
+		if slices.Contains(actsAsWhatItRunsDeclares, name) {
 			want = command.CodeUsage
 		}
 		if outcome[name] != want {
 			t.Errorf("attn_record answered the act %s with %q, want %s", name, outcome[name], want)
 		}
 	}
-	if !slices.Contains(act, actsAsItsModuleDeclares) {
-		t.Errorf("the catalog's acts %v lack %s", act, actsAsItsModuleDeclares)
+	for _, name := range actsAsWhatItRunsDeclares {
+		if !slices.Contains(act, name) {
+			t.Errorf("the catalog's acts %v lack %s", act, name)
+		}
 	}
 	seed := plantForTools(t, s.w)
 	if text, failed := s.agent.script(t, "attn_record", "seed_note({seed: '"+seed+"', text: 'Recorded.'});\nseed_harvest({seed: '"+seed+"', reason: 'Done'});"); !failed || !strings.Contains(text, "line 2") || !strings.Contains(text, "attn_do") {

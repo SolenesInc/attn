@@ -5525,6 +5525,55 @@ model SurfacePressResult {
   missed?: string[];
 }
 
+// A tile of the caller's profile. `tile` names it in every tile command: its id, or <desktop id>/<tile id>
+// when tiles on two desktops share the id.
+model TileListing {
+  tile: string;
+  kind: string; // terminal, chat, or a tile kind
+  title: string;
+  desktop: string;
+  desktop_id: string;
+  active?: boolean; // The tile has the focus on its desktop
+}
+
+model TileListResult {
+  tiles: TileListing[];
+}
+
+// A method of a tile. Types take the forms module.toml declares: a name ending in ? is optional.
+model TileMethod {
+  name: string;
+  effect: ModuleEffect;
+  summary?: string;
+  command?: string; // The attn command a built-in method runs; absent for a module's
+  args?: Record<unknown>;
+  result?: unknown;
+}
+
+model TileShowResult {
+  tile: TileListing;
+  opens?: string[]; // The file types the tile opens
+  methods: TileMethod[];
+}
+
+// The method's own result, whatever JSON it is.
+model TileCallResult is Record<unknown>;
+
+model TileShotResult {
+  file: string;
+  width: int32;
+  height: int32;
+}
+
+model TilePressResult {
+  missed?: string[]; // The keys nothing in the tile took
+}
+
+model TileCloseResult {
+  tile: string;
+  closed: boolean;
+}
+
 // An app runs an action on a session surface (outside any module) for the person.
 @extension("x-on", #{ home: true })
 model SurfaceActionMessage {

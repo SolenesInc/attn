@@ -20,6 +20,7 @@ var (
 	ventEnabled            = FlagField("vent_enabled", "Include vent guidance when the session launched with usage analytics on.")
 	toolVentsEnabled       = FlagField("tool_vents_enabled", "Offer tool vents when the session launched with analytics.tool_vents on.")
 	modulesEnabled         = FlagField("modules_enabled", "List modules when the session launched with modules_enabled on.")
+	tileCallsEnabled       = FlagField("tile_calls_enabled", "List the tile commands when the session launched with tile_calls_enabled on.")
 	surfacesEnabled        = FlagField("surfaces_enabled", "List surfaces and scripted views when the session launched with surfaces_enabled on.")
 	artifactsEnabled       = FlagField("artifacts_enabled", "Offer artifacts when the session launched with artifacts_enabled on.")
 	botName                = Trimmed(TextField("bot_name", "The bot whose bot chat this session is, by its name."))
@@ -118,12 +119,14 @@ func attnMapNode(launch, tools bool) Node {
 	}
 	artifactRows := []attnMapRow{{"artifact", []string{"artifact"}}}
 	moduleRows := []attnMapRow{{"module", []string{"module"}}}
+	tileRows := []attnMapRow{{"tile", []string{"tile"}}}
 	surfaceRows := []attnMapRow{{"surface", []string{"surface"}}, {"view", []string{"view"}}}
-	everyRow := slices.Concat(attnMapRows, artifactRows, moduleRows, surfaceRows)
+	everyRow := slices.Concat(attnMapRows, artifactRows, moduleRows, tileRows, surfaceRows)
 	parts = append(parts, cliTeaching(attnMapPart("table"), attnMapFamilies(everyRow)...))
 	parts = append(parts, attnMapTable(attnMapRows, true)...)
 	parts = append(parts, When(Enabled(artifactsEnabled), Join("", attnMapTable(artifactRows, true)...)))
 	parts = append(parts, When(Enabled(modulesEnabled), Join("", attnMapTable(moduleRows, true)...)))
+	parts = append(parts, When(Enabled(tileCallsEnabled), Join("", attnMapTable(tileRows, true)...)))
 	parts = append(parts, When(Enabled(surfacesEnabled), Join("", attnMapTable(surfaceRows, true)...)))
 	return Trim(Join("", parts...))
 }
@@ -243,6 +246,7 @@ type Launch struct {
 	Vent                   bool
 	ToolVents              bool
 	Modules                bool
+	TileCalls              bool
 	Surfaces               bool
 	Artifacts              bool
 	Chat                   bool
@@ -271,6 +275,7 @@ func (l Launch) Values() Values {
 		ventEnabled.Name:            strconv.FormatBool(l.Vent),
 		toolVentsEnabled.Name:       strconv.FormatBool(l.ToolVents),
 		modulesEnabled.Name:         strconv.FormatBool(l.Modules),
+		tileCallsEnabled.Name:       strconv.FormatBool(l.TileCalls),
 		surfacesEnabled.Name:        strconv.FormatBool(l.Surfaces),
 		artifactsEnabled.Name:       strconv.FormatBool(l.Artifacts),
 		chatSession.Name:            strconv.FormatBool(l.Chat),

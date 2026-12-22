@@ -315,7 +315,7 @@ func (d *Daemon) handleDesktopUpdateTile(client *wsClient, msg *protocol.Desktop
 }
 
 func (d *Daemon) artifactTileParams(profileID, link string) (string, error) {
-	id, _, _ := strings.Cut(strings.TrimPrefix(link, artifactAddressStart), "#")
+	id := artifactOfLink(link)
 	if !strings.HasPrefix(link, artifactAddressStart) || !strings.HasPrefix(id, artifactIDPrefix) {
 		return "", profiles.Errorf(profiles.CodeInvalid, "an artifact tile opens a link such as %sart-7k3f9m#b, not %q", artifactAddressStart, link)
 	}
