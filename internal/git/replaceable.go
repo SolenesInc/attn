@@ -39,7 +39,7 @@ var systemLitter = []string{".DS_Store"}
 
 var bazelWorkspaceFiles = []string{"MODULE.bazel", "WORKSPACE.bazel", "WORKSPACE"}
 
-func SortIgnored(root string, ignored []string, vouched []Vouched) IgnoredEntries {
+func SortIgnored(root string, ignored []string, vouched []Vouched, rebuildable Rebuildable) IgnoredEntries {
 	ignoredSet := make(map[string]bool, len(ignored))
 	for _, entry := range ignored {
 		ignoredSet[strings.TrimSuffix(entry, "/")] = true
@@ -50,7 +50,7 @@ func SortIgnored(root string, ignored []string, vouched []Vouched) IgnoredEntrie
 	}
 	var sorted IgnoredEntries
 	for _, entry := range ignored {
-		if replaceableIgnored(root, entry, ignoredSet) || vouchedIgnored(root, entry, vouchedSet) {
+		if replaceableIgnored(root, entry, ignoredSet) || vouchedIgnored(root, entry, vouchedSet) || rebuildable.Covers(entry) {
 			sorted.Replaceable = append(sorted.Replaceable, entry)
 		} else {
 			sorted.Kept = append(sorted.Kept, entry)

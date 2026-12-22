@@ -359,6 +359,13 @@ func mergedSignalContext(ctx context.Context, client *git.Client, facts *reposit
 			return store.MergedSignalNone, context.Cause(ctx)
 		}
 	}
+	landed, err := client.LandedAsPatches(ctx, facts.repo, facts.integrationSHA, ref)
+	if err != nil {
+		return store.MergedSignalNone, fmt.Errorf("looking for the changes of %s on %s: %w", ref, facts.integrationBranch, err)
+	}
+	if landed {
+		return store.MergedSignalPatch, nil
+	}
 	return store.MergedSignalNone, nil
 }
 
@@ -367,7 +374,7 @@ func commitsBeyondTheMergeContext(ctx context.Context, client *git.Client, facts
 		return 0, nil
 	}
 	switch signal {
-	case store.MergedSignalAncestor, store.MergedSignalTree:
+	case store.MergedSignalAncestor, store.MergedSignalTree, store.MergedSignalPatch:
 		return 0, nil
 	}
 	ahead, err := client.CommitsAhead(ctx, facts.repo, facts.integrationSHA, state.Branch)

@@ -99,7 +99,7 @@ func (c *Client) IgnoredEntries(ctx context.Context, path string) (IgnoredEntrie
 	if err != nil {
 		return IgnoredEntries{}, err
 	}
-	return SortIgnored(root, splitNUL(ignored), nil), nil
+	return SortIgnored(root, splitNUL(ignored), nil, nil), nil
 }
 
 type WorktreeSetup struct {

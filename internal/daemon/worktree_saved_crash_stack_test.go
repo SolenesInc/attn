@@ -63,6 +63,11 @@ func TestASaveOrRestoreCutOffByACrashSettlesWhenTheDaemonStarts(t *testing.T) {
 	}
 	start()
 	repo := reopenRepoWithOrigin(t)
+	writeFile(t, filepath.Join(repo, ".attn", "rebuildable"), "shopd\n")
+	runGit(t, repo, "add", ".attn")
+	runGit(t, repo, "commit", "-m", "declare what the build makes again")
+	runGit(t, repo, "push", "-q", "origin", "main")
+	writeFile(t, filepath.Join(repo, ".git", "info", "exclude"), "/shopd\n")
 	closed := func(branch string) savedWorktree {
 		return closedNestedSession(t, s.World, s.App(), s.Client(), repo, branch)
 	}
@@ -79,6 +84,24 @@ func TestASaveOrRestoreCutOffByACrashSettlesWhenTheDaemonStarts(t *testing.T) {
 		}
 		reopensInPlace(point, saved)
 	}
+
+	halfway := closed("feat/halfway")
+	writeFile(t, filepath.Join(halfway.worktree, "shopd"), "binary\n")
+	s.Stop()
+	s.StartCrashingAt(pausepoint.SavedCheckoutRecorded)
+	<-settled
+	deleteSent(halfway.worktree)()
+	s.AwaitCrash()
+	commit := strings.TrimSpace(runGit(t, repo, "for-each-ref", "--format=%(objectname)", "refs/attn/worktrees/"))
+	aside := filepath.Join(filepath.Dir(halfway.worktree), "."+filepath.Base(halfway.worktree)+".attn-removing-"+commit[:12])
+	if err := os.Rename(halfway.worktree, aside); err != nil {
+		t.Fatal(err)
+	}
+	start()
+	if _, err := os.Stat(aside); !os.IsNotExist(err) {
+		t.Errorf("the restart left %s, which holds only what the build makes again: %v", aside, err)
+	}
+	reopensInPlace("halfway", halfway)
 
 	for _, point := range []string{pausepoint.SavedCheckoutRestoring, pausepoint.SavedCheckoutRestored} {
 		saved := savedNestedSession(t, s.World, s.App(), s.Client(), repo, "feat/"+point)

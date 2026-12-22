@@ -374,8 +374,17 @@ func (d *Daemon) readWorktreeContents(ctx context.Context, row *store.Worktree, 
 	case failure != nil:
 		hold(store.WorktreeSweepUnknown, "%v", failure.err)
 	default:
-		if ignored := git.SortIgnored(candidate.path, read.Ignored.Kept, vouchedEntries(setup)).Kept; len(ignored) > 0 {
-			hold(store.WorktreeSweepKeptUnsaveable, "ignored %s may hold files no build or plugin recreates", keptIgnoredSummary(ignored))
+		rebuildable, err := d.rebuildablePaths(ctx, how.lane, row.MainRepo)
+		if err != nil {
+			hold(store.WorktreeSweepUnknown, "%v", err)
+			return
+		}
+		why, err := d.unrecoverableIn(ctx, how.lane, row, read.Ignored.Kept, vouchedEntries(setup), rebuildable)
+		switch {
+		case err != nil:
+			hold(store.WorktreeSweepUnknown, "%v", err)
+		case why != "":
+			hold(store.WorktreeSweepKeptUnsaveable, "%s", why)
 		}
 	}
 }

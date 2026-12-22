@@ -122,8 +122,16 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 		return failure
 	}
 	vouched := vouchedEntries(setup)
-	if kept := git.SortIgnored(wt.Path, unsaved.Ignored.Kept, vouched).Kept; len(kept) > 0 {
-		return keptCheckout(wt.Path, "ignored %s may hold files no build or plugin recreates", keptIgnoredSummary(kept))
+	rebuildable, err := d.rebuildablePaths(protection.Context(), gitInteractive, wt.MainRepo)
+	if err != nil {
+		return &removalFailure{err: fmt.Errorf("kept %s: %w", wt.Path, err)}
+	}
+	why, err := d.unrecoverableIn(protection.Context(), gitInteractive, wt, unsaved.Ignored.Kept, vouched, rebuildable)
+	if err != nil {
+		return &removalFailure{err: fmt.Errorf("kept %s: %w", wt.Path, err)}
+	}
+	if why != "" {
+		return keptCheckout(wt.Path, "%s", why)
 	}
 	plan, err := Call[protocol.WorktreeRemovalPlan](protection.Context(), d.router(), protocol.WorktreeRemovalPrepareMessage{
 		Cmd: protocol.CmdWorktreeRemovalPrepare, MainRepo: wt.MainRepo, Path: wt.Path, Branch: wt.Branch,
@@ -148,7 +156,7 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 	saved, err := checkoutMutationValue(protection.Context(), d, lease, checkoutKey{path: wt.Path, mainRepo: wt.MainRepo, branch: wt.Branch}, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) (git.SavedCheckout, error) {
 		return client.SaveCheckout(ctx, wt.Path, row.Ref, "")
 	})
-	saved.Vouched = vouched
+	saved.Vouched, saved.Rebuildable = vouched, rebuildable
 	if err != nil {
 		_ = d.store.ForgetSavedCheckout(generation)
 		var unsaveable *git.Refusal
@@ -430,8 +438,13 @@ func (d *Daemon) checkFinishedCheckout(path string, allowInFlight bool) error {
 }
 
 func (d *Daemon) finishInterruptedRemoval(protection worktreeCleanupProtection, wt *store.Worktree, row store.SavedCheckout, lease *checkoutLease) *removalFailure {
+	rebuildable, err := d.rebuildablePaths(protection.Context(), gitInteractive, row.MainRepo)
+	if err != nil {
+		return &removalFailure{err: fmt.Errorf("finishing the removal of %s failed: %w", wt.Path, err), unclassified: true}
+	}
 	saved := gitSavedCheckout(row)
-	err := d.runCheckoutMutation(protection.Context(), lease, checkoutKey{path: row.Path, mainRepo: row.MainRepo, branch: row.Branch}, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+	saved.Rebuildable = rebuildable
+	err = d.runCheckoutMutation(protection.Context(), lease, checkoutKey{path: row.Path, mainRepo: row.MainRepo, branch: row.Branch}, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
 		return client.RemoveSavedCheckout(ctx, saved)
 	})
 	var refusal *git.Refusal

@@ -18,14 +18,15 @@ import (
 )
 
 type SavedCheckout struct {
-	Ref     string
-	Commit  string
-	Path    string
-	GitDir  string
-	Branch  string
-	Head    string
-	Ignored []string
-	Vouched []Vouched
+	Ref         string
+	Commit      string
+	Path        string
+	GitDir      string
+	Branch      string
+	Head        string
+	Ignored     []string
+	Vouched     []Vouched
+	Rebuildable Rebuildable
 }
 
 type Refusal struct{ Reasons []string }
@@ -332,7 +333,9 @@ func (c *Client) RestoreSavedCheckout(ctx context.Context, repoDir string, saved
 }
 
 func (saved SavedCheckout) keptIgnored(root string) func([]string) []string {
-	return func(ignored []string) []string { return SortIgnored(root, ignored, saved.Vouched).Kept }
+	return func(ignored []string) []string {
+		return SortIgnored(root, ignored, saved.Vouched, saved.Rebuildable).Kept
+	}
 }
 
 func (c *Client) TakeBackRestore(ctx context.Context, repoDir, path string) error {

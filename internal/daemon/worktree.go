@@ -492,6 +492,7 @@ func (d *Daemon) deleteDeletableWorktreeBranch(ctx context.Context, client *git.
 }
 
 func (d *Daemon) finalizeDeletedWorktree(protection worktreeCleanupProtection, wt *store.Worktree, seeds []string, opts deleteWorktreeOptions, lease *checkoutLease) *removalFailure {
+	d.forgetCheckoutsRemovedWith(protection.Context(), wt, lease)
 	fact := busFact(FactWorktreeDeleted, wt.Path)
 	if d.store.RemoveWorktree(wt.Path, fact) {
 		d.announceCommitted()

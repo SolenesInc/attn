@@ -192,6 +192,9 @@ func (d *Daemon) worktreeSweepPassWithLease(lease *worktreeSweepLease, now time.
 			if cause := context.Cause(ctx); cause != nil {
 				return refreshed, removed, kept, cause
 			}
+			if wentWithItsParent := d.store.GetWorktree(candidate.state.Path) == nil; wentWithItsParent {
+				continue
+			}
 			observation, observeErr := d.observeWorktreeContext(ctx, facts, candidate.state, now)
 			if observeErr != nil {
 				if context.Cause(ctx) != nil {

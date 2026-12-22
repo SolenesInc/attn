@@ -19,6 +19,10 @@ const AUTOMATION_NUMBER = 42;
 // launches of the 14-PR fixture before the oldest entry falls off.
 const REQUEST_LOG_LIMIT = 500;
 
+// A daemon that uses the server polls it every 90 s (internal/daemon/daemon.go), so an hour
+// without a request means that its run ended without `--stop`.
+const IDLE_EXIT_MS = 60 * 60 * 1000;
+
 function serverIdentity(fixturePath) {
   const digest = crypto.createHash('sha256').update(fs.readFileSync(SCRIPT_PATH));
   digest.update(String(fixturePath || ''));
@@ -324,6 +328,8 @@ async function runStop({ port }) {
 
 function runServe({ port, host, fixture }) {
   const server = createServer({ host, fixturePath: fixture, identity: serverIdentity(fixture) });
+  const idleExit = setTimeout(() => process.exit(0), IDLE_EXIT_MS);
+  server.on('request', () => idleExit.refresh());
   server.listen(port, '127.0.0.1', () => {
     const address = server.address();
     process.stdout.write(`${JSON.stringify({ url: `http://127.0.0.1:${address.port}`, host, pid: process.pid })}\n`);

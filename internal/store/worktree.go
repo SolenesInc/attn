@@ -43,6 +43,7 @@ const (
 	MergedSignalPullRequest MergedSignal = "pull_request"
 	MergedSignalAncestor    MergedSignal = "ancestor"
 	MergedSignalTree        MergedSignal = "tree"
+	MergedSignalPatch       MergedSignal = "patch"
 )
 
 type Worktree struct {

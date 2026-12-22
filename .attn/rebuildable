@@ -1,0 +1,22 @@
+# Ignored files that this repository's builds and tools make again. Removing a worktree
+# deletes them; any other ignored file keeps the worktree. attn reads this file from main.
+attn
+attnd
+cm
+test-history
+coverage.out
+third_party
+dist/pty-host
+dist/outpost
+internal/ghosttyvt/native_paths_generated_*.go
+internal/linked/native_paths_generated_*.go
+internal/protocol/schema/tsp-output
+internal/protocol/schema/tsp-output-home-gateway
+cmd/attn-ingest/attn-ingest
+cmd/prompt-editor/web/sheet/dist
+website/dist
+website/.astro
+app/scripts/real-app-harness/.build
+
+# The base checkout of scripts/native-screenshot-tour, reset on every run.
+native/target/screenshot-tour-base
