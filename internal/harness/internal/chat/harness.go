@@ -129,6 +129,9 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 	} else if refusal := c.startRefusal(); refusal != "" {
 		return harness.Custody{Outcome: harness.Deferred, Reason: refusal}
 	}
+	if in.Turn == harness.Steer && in.Ring != nil && in.Ring.Notified {
+		return harness.Custody{Outcome: harness.Rejected, Reason: "a chat takes no inbox notification into its running turn"}
+	}
 	took, err := c.tookAs(ctx, in.Turn)
 	if err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
