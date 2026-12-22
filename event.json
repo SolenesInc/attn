@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Leaving full-screen Garden never re-arms age_wake, so working and compacting chat timers freeze (native/crates/attn-app/src/garden/mod.rs:422)",
+  "at": "2026-12-22T04:01:52.932Z",
+  "detail": "# Chat elapsed timers freeze after full-screen Garden\n\nCommit f393c1e4036ea42caa936e7270a7ec065172fa7e (Unify native app surface visibility and idle polling gates), garden/mod.rs:422-472, garden/view.rs:564,656, shell.rs:265-276,994-1004. Found by unit I of Review main pass 179 (seed s-8s21fg), verified.\n\nTrigger: a chat tile is working or compacting; open full-screen Garden, wait over a second, then close it or dock it. The age_wake tick fired while tiles were hidden and cleared itself; leaving Full is local state and never calls state.tick, so \"Working for Xs\" stays frozen until an unrelated daemon update.\n\nFix: call state.tick(tx) whenever leaving Garden Full (garden::close and show on Full to Dock); wire test with a fake clock. Keep idle repaint at zero."
+}
