@@ -1,8 +1,9 @@
 //! One scripted tile in a native view of the phone app: each view owns a
 //! `rune::embed::LayerHost` that runs the tile host with that view's tile alone. iOS drives a
 //! [`View`] through the C functions in `ios.rs`, Android through the JNI methods in `android.rs`.
+//! The tests drive one on any machine, over the host without a surface in `headless.rs`.
 
-#![cfg(any(target_os = "ios", target_os = "android"))]
+#![cfg(any(target_os = "ios", target_os = "android", test))]
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
@@ -11,14 +12,22 @@ use attn_protocol::ViewPartScript;
 use attn_tile::store::Change;
 use attn_tile::{Ask, Called, Data, Given, Keep, Kept, Saved, Scripts};
 use attn_ui::colors::scheme_for;
+#[cfg(any(target_os = "ios", target_os = "android"))]
 use rune::embed::{EmbedFrame, LayerHost};
 use rune::{AppSpec, Cx, El, Key, KeyEvent, Mods, TouchPhase, Tx, Waker, col};
 use serde_json::{Value, json};
 
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+use headless::{EmbedFrame, LayerHost};
+
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+mod headless;
 #[cfg(target_os = "ios")]
 mod ios;
+#[cfg(all(test, not(any(target_os = "ios", target_os = "android"))))]
+mod tests;
 
 const TILE: &str = "phone";
 const OPEN_AGENT: &str = "agent.open";
@@ -90,6 +99,7 @@ impl Phone {
         follow.changed
     }
 
+    #[allow(clippy::disallowed_methods)]
     fn tell_time(&mut self) {
         let ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -517,6 +527,6 @@ fn key_named(name: &str) -> Option<Key> {
 pub(crate) fn log(line: &str) {
     #[cfg(target_os = "android")]
     android::logcat(line);
-    #[cfg(target_os = "ios")]
+    #[cfg(not(target_os = "android"))]
     eprintln!("attn-tile {line}");
 }

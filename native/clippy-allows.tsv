@@ -9,4 +9,5 @@ native/crates/attn-term/src/font.rs	the terminal's cell font, which the design s
 native/crates/attn-term/src/render.rs	the terminal's cell font, which the design system does not set
 native/crates/attn-client/src/wall.rs	the one read of the system's wall clock
 native/crates/attn-tile/src/timing/clock.rs	module code is timed on the platform's monotonic clock, which no test clock stands in for
+native/crates/attn-tile-mobile/src/lib.rs	the phone's library reads the wall clock itself: it does not link attn-client
 native/crates/attn-ui/tests/ui/rules.rs	the tests state the type roles apart from the library
