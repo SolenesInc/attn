@@ -617,10 +617,6 @@ func TestSupervisorConcurrentAcquireLeaseVsReconcileAndRequestRestartRaceSafety(
 		sup.ReconcileWhenQuiet("p1")
 		<-swapEntered
 
-		if _, ok := inst.TryAcquireLease(nil); ok {
-			t.Fatal("TryAcquireLease succeeded while swap was draining")
-		}
-
 		acquired := make(chan func(), 1)
 		go func() {
 			acquired <- sup.AcquireLease("p1")

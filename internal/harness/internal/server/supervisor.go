@@ -184,17 +184,6 @@ func (i *Instance[T]) AcquireLease(onZero func()) func() {
 	}
 }
 
-func (i *Instance[T]) TryAcquireLease(onZero func()) (func(), bool) {
-	i.mu.Lock()
-	if i.draining {
-		i.mu.Unlock()
-		return nil, false
-	}
-	i.leases++
-	i.mu.Unlock()
-	return i.releaseLeaseFunc(onZero), true
-}
-
 func (i *Instance[T]) releaseLeaseFunc(onZero func()) func() {
 	return sync.OnceFunc(func() {
 		i.mu.Lock()
@@ -259,12 +248,6 @@ func (i *Instance[T]) endDrain() {
 	if done != nil {
 		close(done)
 	}
-}
-
-func (i *Instance[T]) Drifted(desired Spec) bool {
-	i.mu.Lock()
-	defer i.mu.Unlock()
-	return drifted(i.applied, desired)
 }
 
 func drifted(applied, desired Spec) bool {
