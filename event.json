@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Clicking a field in an Asks-panel session surface steals focus back to the first focusable node, so it cannot be typed into (native/crates/attn-app/src/asks/panel.rs:1365)",
+  "at": "2026-12-22T02:45:40.752Z",
+  "detail": "# Field focus stolen in Asks-panel surfaces\n\nCommit 5aa01dbb3fc409b6f76dd1a262f2ba3c4d2ac699 (Add attn surface CLI, session surfaces, one-task kinds; seed s-qqsvb9), asks/panel.rs:454-456, 1252, 1365-1367. Found by unit F of Review main pass 179 (seed s-mhcda8), verified by a fresh subagent.\n\nTrigger: a session surface linked from an Ask with a focusable control before a field; click the field and type. give_view_keys in on_press_within calls tx.focus on the tile script unconditionally, yanking focus to the first focusable descendant.\n\nFix: only focus when !tx.focus_within(target) (as focus.rs:501); wire test that types into the second field."
+}
