@@ -330,10 +330,11 @@ it('returns the words of its own stops alone, and only those of whoever stopped'
       withdrawn: [
         { author: victor, text: `first for ${requestId}` },
         { author: { id: 'attn', name: 'attn' }, text: 'mail arrived' },
-        { author: victor, text: 'second' },
+        { author: victor, text: 'second', pictures: [{ id: 'shot' }] },
+        { author: victor, text: '', pictures: [{ id: 'a' }, { id: 'b' }] },
       ],
     }) as ChatRow
   expect(returnedBy([interrupted('mine'), interrupted('desktop')], ['mine', 'waits'])).toEqual([
-    { requestId: 'mine', texts: ['first for mine', 'second'] },
+    { requestId: 'mine', texts: ['first for mine', 'second'], pictures: 3 },
   ])
 })

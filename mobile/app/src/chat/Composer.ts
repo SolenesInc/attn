@@ -23,7 +23,17 @@ const ShowStart = Command.make('attn/ShowStart', { args: {} }, () =>
 )
 export const showStart = ShowStart.make().pipe(Command.asNoop)
 
-const Returned = (h: H, palette: ChatPalette, count: number) =>
+const returnedSaid = ({ returned, picturesLeft }: ChatDraft): string => {
+  const left = counted(picturesLeft, 'picture', 'pictures')
+  if (returned === 0) return `${left} did not come back`
+  const back = `${counted(returned, 'message', 'messages')} back in your draft`
+  return picturesLeft === 0 ? back : `${back}, without ${left}`
+}
+
+export const showsReturned = ({ returned, picturesLeft }: ChatDraft): boolean =>
+  returned > 0 || picturesLeft > 0
+
+const Returned = (h: H, palette: ChatPalette, draft: ChatDraft) =>
   h.view
     .key('returned')
     .style({
@@ -31,22 +41,25 @@ const Returned = (h: H, palette: ChatPalette, count: number) =>
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: 6,
+      minHeight: 44,
       paddingHorizontal: 8,
     })
     .children(
       h.text
         .prop('accessibilityLiveRegion', 'polite')
         .style({ flexShrink: 1, fontSize: 13, lineHeight: 17, color: palette.muted })
-        .children(`${counted(count, 'message', 'messages')} back in your draft`),
-      Pressable(h, { onPress: AppMessage.PressedShowStart(), props: { pressedStyle: { opacity: 0.6 } } })
-        .prop('accessibilityRole', 'button')
-        .prop('accessibilityLabel', 'Show start')
-        .style({ minHeight: 44, paddingHorizontal: 4, justifyContent: 'center' })
-        .children(
-          h.text
-            .style({ fontSize: 14, lineHeight: 18, fontWeight: '600', color: palette.accent })
-            .children('Show start'),
-        ),
+        .children(returnedSaid(draft)),
+      draft.returned === 0
+        ? null
+        : Pressable(h, { onPress: AppMessage.PressedShowStart(), props: { pressedStyle: { opacity: 0.6 } } })
+            .prop('accessibilityRole', 'button')
+            .prop('accessibilityLabel', 'Show start')
+            .style({ minHeight: 44, paddingHorizontal: 4, justifyContent: 'center' })
+            .children(
+              h.text
+                .style({ fontSize: 14, lineHeight: 18, fontWeight: '600', color: palette.accent })
+                .children('Show start'),
+            ),
     )
 
 export const Composer = (
@@ -110,7 +123,7 @@ export const Composer = (
       display: options.hidden ? 'none' : 'flex',
     })
     .children(
-      draft.returned > 0 ? Returned(h, palette, draft.returned) : null,
+      showsReturned(draft) ? Returned(h, palette, draft) : null,
       h.view
         .key('field')
         .style({

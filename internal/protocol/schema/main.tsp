@@ -13569,7 +13569,8 @@ model ChatState {
   // While working: attn's input began the run, and it has nothing to show yet,
   // so a screen draws nothing for it.
   silent?: boolean;
-  // While compacting.
+  // While compacting. The phone reads it: idle leaves it nothing to stop. When it
+  // is missing, Stop can cancel the compaction.
   compaction?: ChatCompactionCause;
   `model`?: ChatModelSelection;
   permission?: ChatPermission;

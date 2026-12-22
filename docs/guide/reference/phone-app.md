@@ -96,7 +96,7 @@ The button beside the message field changes with the chat:
 The header counts the messages that wait. Tap the count to read them. When you
 stop a turn, your waiting messages return to the message field, ahead of anything
 you typed since. **Show start** goes to the first of them. Pictures that you
-attached on the computer do not return to the phone.
+attached on the computer do not return, and the phone says how many are missing.
 
 After a turn that stopped or failed, **Continue** lets the agent go on. When the
 agent needs an approval, a panel above the message field shows the request and

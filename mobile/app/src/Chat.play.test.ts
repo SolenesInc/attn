@@ -993,6 +993,38 @@ describe('stopping a chat', () => {
     ),
   )
 
+  it.effect('says which pictures of the queued messages did not come back', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const rows = [asked('u', 'Go on')]
+        const stopAnd = (withdrawn: ReadonlyArray<{ text: string; pictures: ReadonlyArray<string> }>) =>
+          Effect.gen(function* () {
+            yield* w.showChat(chatOf(rows, working()))
+            yield* confirmStop(w)
+            const notice = interrupted(stopSent(w).stopped!.requestId)
+            const taken = withdrawn.map(({ text, pictures }) => ({
+              author: victor,
+              text,
+              pictures: pictures.map((id) => ({ id })),
+            }))
+            yield* w.showChat(chatOf([...rows, { ...notice, withdrawn: taken } as ChatRow, stopped]))
+          })
+        yield* stopAnd([{ text: '', pictures: ['a', 'b'] }])
+        yield* sees(w, '2 pictures did not come back')
+        yield* w.expect(button('Show start')).toBeAbsent()
+        yield* w.type(field, 'Never mind')
+        yield* lacks(w, '2 pictures did not come back')
+        yield* w.type(field, '')
+        yield* stopAnd([
+          { text: 'Like this', pictures: ['a'] },
+          { text: 'Then the docs', pictures: [] },
+        ])
+        yield* sees(w, '2 messages back in your draft, without 1 picture')
+        assert.strictEqual(yield* written(w), 'Like this\n\nThen the docs')
+      }),
+    ),
+  )
+
   it.effect('returns the messages of a stop whose answer was lost, and never stops again by itself', () =>
     opened((w) =>
       Effect.gen(function* () {
