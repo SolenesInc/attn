@@ -10,6 +10,7 @@ import (
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -68,7 +69,6 @@ func runCommandState(view *protocol.ViewDocument) string {
 }
 
 func TestAViewRunsItsCommandOnlyOnceTheUserStartsItAndStopsWhenTheScriptChanges(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
@@ -128,6 +128,7 @@ func TestAViewRunsItsCommandOnlyOnceTheUserStartsItAndStopsWhenTheScriptChanges(
 		})
 
 		app.Close()
+		w.awaitDisarmed(daemon.ViewCommandTimer)
 		w.advance(10 * time.Minute)
 		if runs := viewRuns(t, folder); runs != 3 {
 			t.Errorf("with no window showing the view its command ran %d times, want the 3 runs from before", runs)
@@ -158,7 +159,6 @@ func openLiveView(t *testing.T, app *testworld.Peer, cli *client.Client, view st
 }
 
 func TestARunThatPrintsWhatItPrintedLastTimeSendsTheTileNothing(t *testing.T) {
-	inProcess(t, needsHeldWork)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")

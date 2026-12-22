@@ -136,6 +136,7 @@ type daemonClock interface {
 	AwaitIdle(context.Context) bool
 	AwaitTimer(context.Context, stepclock.Name) ([]string, bool)
 	AwaitArmed(context.Context, stepclock.Name) bool
+	AwaitDisarmed(context.Context, stepclock.Name) bool
 	Armings() uint64
 	AwaitArmedSince(context.Context, stepclock.Name, uint64) bool
 }
@@ -714,6 +715,17 @@ func (w *world) awaitTimer(name stepclock.Name) {
 	defer cancel()
 	if seen, ok := w.clock.AwaitTimer(ctx, name); !ok {
 		w.T.Fatalf("awaitTimer(%s): no such timer armed within %s; timers pending: %v", name, fakeagent.HangGuard, seen)
+	}
+}
+
+// awaitDisarmed waits until the daemon no longer has a timer named name armed.
+func (w *world) awaitDisarmed(name stepclock.Name) {
+	w.T.Helper()
+	w.stepped("awaitDisarmed")
+	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+	defer cancel()
+	if !w.clock.AwaitDisarmed(ctx, name) {
+		w.T.Fatalf("awaitDisarmed(%s): still armed after %s", name, fakeagent.HangGuard)
 	}
 }
 

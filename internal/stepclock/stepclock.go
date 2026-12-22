@@ -181,6 +181,9 @@ func (c *Clock) Advanced() time.Duration {
 // on it can end. Without a step clock it does nothing.
 func Receipt(tag string) { Process().Receipt(tag) }
 
+// AppDropped tags the receipt a daemon sends once it has dropped the app connection that came from address.
+func AppDropped(address string) string { return "app-dropped:" + address }
+
 func (c *Clock) Receipt(tag string) {
 	if c == nil || c.report == nil {
 		return
@@ -378,6 +381,10 @@ func (c *Clock) AwaitTimer(ctx context.Context, name Name) ([]string, bool) {
 
 func (c *Clock) AwaitArmed(ctx context.Context, name Name) bool {
 	return c.pending.awaitArmed(ctx, &c.mu, name, 0)
+}
+
+func (c *Clock) AwaitDisarmed(ctx context.Context, name Name) bool {
+	return c.pending.awaitDisarmed(ctx, &c.mu, name)
 }
 
 func (c *Clock) Armings() uint64 {

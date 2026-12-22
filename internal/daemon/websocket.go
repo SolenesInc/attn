@@ -22,6 +22,7 @@ import (
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptybackend"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/who"
 )
 
@@ -621,6 +622,7 @@ func normalizeWSHost(value string) string {
 }
 
 func (d *Daemon) handleWS(w http.ResponseWriter, r *http.Request) {
+	defer d.clock.Receipt(stepclock.AppDropped(r.RemoteAddr))
 	relay := appRelayFrom(r.Context())
 	machineLink := r.URL.Path == machineWSPath
 	if relay == nil && !machineLink && d.dialsHome() {
@@ -673,11 +675,18 @@ func (d *Daemon) handleWS(w http.ResponseWriter, r *http.Request) {
 
 	d.life.Go("wsPingLoop", func() { d.wsPingLoop(client, client.gone) })
 	d.life.Go("wsWritePump", func() { d.wsWritePump(client) })
-	d.life.Go("wsMsgPump", func() { d.wsMsgPump(client) })
+	pumped := make(chan struct{})
+	if !d.life.Go("wsMsgPump", func() {
+		defer close(pumped)
+		d.wsMsgPump(client)
+	}) {
+		close(pumped)
+	}
 	d.wsReadPump(client)
 
 	close(client.gone)
 	d.endPhonePairingCodesHeldBy(client)
+	<-pumped
 }
 
 func (d *Daemon) sendInitialState(client *wsClient, stages *commandStages) {

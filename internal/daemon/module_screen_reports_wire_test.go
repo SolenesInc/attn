@@ -4,7 +4,6 @@ import (
 	"reflect"
 	"slices"
 	"testing"
-	"testing/synctest"
 
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/protocol"
@@ -32,7 +31,6 @@ func feedScreen(t *testing.T, show protocol.ModuleShowResult) protocol.ModuleScr
 }
 
 func TestModulesShowWhetherAnAppShowsEachScreenAndListItsProblemsUntilAFixedVersionRunsOrItsAppLeaves(t *testing.T) {
-	inProcess(t, needsBubble)
 	requireModuleChecker(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -76,13 +74,12 @@ func TestModulesShowWhetherAnAppShowsEachScreenAndListItsProblemsUntilAFixedVers
 
 		reportModuleScreen(w, app, 2, true, failed, 5)
 		app.Close()
-		synctest.Wait()
+		w.settle()
 		read("after the app that reported left", false, nil)
 	})
 }
 
 func TestModulesShowEachWarningOfTheRunningVersionOnceUntilAnotherVersionRunsOrItsAppLeaves(t *testing.T) {
-	inProcess(t, needsBubble)
 	requireModuleChecker(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -98,7 +95,7 @@ func TestModulesShowEachWarningOfTheRunningVersionOnceUntilAnotherVersionRunsOrI
 		}
 		warn := func(tile string, version int, warnings ...string) {
 			app.Send(protocol.ModuleScreenReportMessage{Cmd: protocol.CmdModuleScreenReport, DesktopID: "desktop-1", TileID: tile, Module: "feed", Screen: "feed", Version: version, Runs: true, Warnings: warnings})
-			synctest.Wait()
+			w.settle()
 		}
 		read := func(when string, warnings ...string) {
 			t.Helper()
@@ -121,7 +118,7 @@ func TestModulesShowEachWarningOfTheRunningVersionOnceUntilAnotherVersionRunsOrI
 
 		warn("tile-1", 2, "unknown colour nosuch")
 		app.Close()
-		synctest.Wait()
+		w.settle()
 		read("after the app that reported left")
 	})
 }

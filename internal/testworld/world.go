@@ -27,15 +27,16 @@ import (
 )
 
 type World struct {
-	T        testing.TB
-	Dir      string
-	Socket   string
-	Vars     []string
-	kit      *fakeagent.Kit
-	Dial     func(ctx context.Context) (net.Conn, error)
-	DialUnix func() (net.Conn, error)
-	WSAddr   string
-	peers    []*Peer
+	T         testing.TB
+	Dir       string
+	Socket    string
+	Vars      []string
+	kit       *fakeagent.Kit
+	Dial      func(ctx context.Context) (net.Conn, error)
+	DialUnix  func() (net.Conn, error)
+	WSAddr    string
+	peers     []*Peer
+	appClosed func(address string)
 
 	unansweredTrust map[string]bool
 	outside         *outsideHolds
@@ -279,8 +280,15 @@ func (w *World) dialPath(path string, hello protocol.ClientHelloMessage, header 
 	w.T.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
 	defer cancel()
+	var address string
 	transport := &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return w.Dial(ctx) },
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			conn, err := w.Dial(ctx)
+			if err == nil {
+				address = conn.LocalAddr().String()
+			}
+			return conn, err
+		},
 	}
 	conn, _, err := websocket.Dial(ctx, "ws://"+w.WSAddr+path, &websocket.DialOptions{
 		HTTPClient: &http.Client{Transport: transport},
@@ -291,6 +299,9 @@ func (w *World) dialPath(path string, hello protocol.ClientHelloMessage, header 
 	}
 	conn.SetReadLimit(-1)
 	p := newPeer(w.T, conn)
+	if w.appClosed != nil {
+		p.onClose = func() { w.appClosed(address) }
+	}
 	p.Send(hello)
 	return p
 }
@@ -321,11 +332,13 @@ func (w *World) SyncPeers() {
 	}
 }
 
+// ClosePeers closes every app as the daemon stops, so no settle waits for it to drop them.
 func (w *World) ClosePeers() {
 	for _, p := range w.peers {
 		if w.T.Failed() {
 			p.LogScreens()
 		}
+		p.onClose = nil
 		p.Close()
 	}
 	w.peers = nil

@@ -367,9 +367,9 @@ func (d *Daemon) followViewRuns(path string) bool {
 			ctx, stop := context.WithCancel(d.life.Context())
 			run.command, run.script, run.stop, run.failure = r.command, r.script, stop, ""
 			command, script := r.command, r.script
-			d.life.Go("viewRun", func() {
+			d.goHeld("viewRun", func(held context.Context) {
 				defer stop()
-				d.rerunViewCommand(ctx, path, run, command, script)
+				d.rerunViewCommand(ctx, held, path, run, command, script)
 			})
 			changed = true
 		case state != protocol.ViewRunStateStarted && run.stop != nil:
@@ -395,7 +395,7 @@ func (d *Daemon) followViewRuns(path string) bool {
 
 const ViewCommandTimer stepclock.Name = "view-command"
 
-func (d *Daemon) rerunViewCommand(ctx context.Context, path string, run *viewRun, command viewCommand, script string) {
+func (d *Daemon) rerunViewCommand(ctx, held context.Context, path string, run *viewRun, command viewCommand, script string) {
 	folder := filepath.Dir(path)
 	for {
 		began := d.clock.Wall()
@@ -438,12 +438,20 @@ func (d *Daemon) rerunViewCommand(ctx context.Context, path string, run *viewRun
 		for !next.After(d.clock.Wall()) {
 			next = next.Add(command.every)
 		}
-		timer := d.clock.NewTimerAt(ViewCommandTimer, next)
+		resume, due := stepclock.LetGo(held), make(chan struct{})
+		timer := d.clock.AfterFuncAt(ViewCommandTimer, next, func() {
+			resume()
+			close(due)
+		})
 		select {
 		case <-ctx.Done():
-			timer.Stop()
+			if timer.Stop() {
+				resume()
+			} else {
+				<-due
+			}
 			return
-		case <-timer.C():
+		case <-due:
 		}
 	}
 }

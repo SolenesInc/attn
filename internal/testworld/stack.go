@@ -90,6 +90,7 @@ func StackOf(world *World, binary string) *Stack {
 	s := &Stack{World: world, binary: binary, worldVars: len(world.Vars)}
 	s.clock = listenForClock(t, s.Dir)
 	s.LaunchClaudesPolling(s.clock)
+	s.appClosed = s.holdUntilDropped
 	EndEachSessionCostWindow(t, s.clock)
 	s.OnTranscriptWrite(s.readTranscripts)
 	s.StampWith(s.clock.Wall)
@@ -469,5 +470,12 @@ func (s *Stack) AwaitStopped() {
 		}
 	case <-time.After(fakeagent.HangGuard):
 		s.T.Fatalf("daemon did not stop within %s", fakeagent.HangGuard)
+	}
+}
+
+// holdUntilDropped has the next settle wait until the daemon has dropped the app connection that came from address.
+func (s *Stack) holdUntilDropped(address string) {
+	if s.daemon != nil {
+		s.clock.HoldUntilReceived("the daemon dropping the app connection from "+address, s.daemon.Pid, stepclock.AppDropped(address))
 	}
 }

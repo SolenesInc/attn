@@ -53,6 +53,7 @@ type Peer struct {
 	typed     int
 	syncs     map[string]chan struct{}
 	link      bool
+	onClose   func()
 }
 
 func newPeer(t testing.TB, conn *websocket.Conn) *Peer {
@@ -424,9 +425,13 @@ func (p *Peer) EventCount() int {
 
 func (p *Peer) Close() {
 	p.mu.Lock()
+	closed := p.closing
 	p.closing = true
 	p.mu.Unlock()
 	_ = p.conn.Close(websocket.StatusNormalClosure, "")
+	if p.onClose != nil && !closed {
+		p.onClose()
+	}
 }
 
 func (p *Peer) TypeLine(sessionID, text string) {

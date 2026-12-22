@@ -384,6 +384,25 @@ func (h *Hub) HoldUntilReceipt(name string, pid int, tag string) (release func()
 	return h.hold(&hold{name: name, receipt: receiptKey{pid, tag}, awaiting: true})
 }
 
+// HoldUntilReceived holds the hub as HoldUntilReceipt does, unless process pid has already sent a receipt tagged tag or is
+// not on the hub.
+func (h *Hub) HoldUntilReceived(name string, pid int, tag string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	key := receiptKey{pid, tag}
+	if h.received[key] > 0 {
+		return
+	}
+	for p := range h.peers {
+		if p.ready && p.pid == pid {
+			held := &hold{name: name, receipt: key, awaiting: true}
+			h.holds[held] = struct{}{}
+			h.awaiting[key] = append(h.awaiting[key], held)
+			return
+		}
+	}
+}
+
 // HoldBetweenReceipts holds the hub as Hold does from each receipt tagged from until the next one tagged until, both sent
 // by process pid. It starts held unless the last of the two the process has sent is until, and it ends for good when stop
 // is called or the process leaves.

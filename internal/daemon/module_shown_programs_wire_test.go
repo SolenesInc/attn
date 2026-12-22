@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/client"
@@ -126,7 +125,6 @@ func (m *watchedModule) report(app *testworld.Peer, desktop, tile string, runs b
 }
 
 func TestModulesRunAShownProgramAtItsIntervalWhileATileShowsThemAndOnceMoreWhenTheyAreBack(t *testing.T) {
-	inProcess(t, needsBubble)
 	requireModuleChecker(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -161,7 +159,7 @@ func TestModulesRunAShownProgramAtItsIntervalWhileATileShowsThemAndOnceMoreWhenT
 			app.Send(protocol.ModuleScreenReportMessage{Cmd: protocol.CmdModuleScreenReport, DesktopID: "desktop-1", TileID: "tile-1", Module: "feed", Screen: "feed", Version: 1, Runs: true})
 		}
 		app.Close()
-		synctest.Wait()
+		w.settle()
 		m.advance(time.Minute)
 		m.ran("watch", 5, "a minute after the app that showed it left with reports still queued")
 		m.report(w.App(), "desktop-1", "tile-1", true)
@@ -170,7 +168,6 @@ func TestModulesRunAShownProgramAtItsIntervalWhileATileShowsThemAndOnceMoreWhenT
 }
 
 func TestModulesRunAShownProgramForTheSidebarAndForAnyAppButNotForATitleBar(t *testing.T) {
-	inProcess(t, needsBubble)
 	requireModuleChecker(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		first, second, cli := w.App(), w.App(), w.Client()
@@ -190,13 +187,15 @@ func TestModulesRunAShownProgramForTheSidebarAndForAnyAppButNotForATitleBar(t *t
 		m.ran("watch", 1, "once the sidebar shows the module")
 		m.report(second, "desktop-1", "tile-1", true)
 		first.Close()
-		synctest.Wait()
+		w.settle()
 		m.advance(10 * time.Second)
 		m.ran("watch", 2, "after one of two apps that showed the module left")
 
 		second.Send(protocol.ViewScriptReportMessage{Cmd: protocol.CmdViewScriptReport, DesktopID: "desktop-1", TileID: "tile-1"})
-		synctest.Wait()
-		m.advance(time.Minute)
+		m.settle()
+		for range 6 {
+			m.advance(10 * time.Second)
+		}
 		m.ran("watch", 2, "a minute after the module's last tile closed")
 		m.ran("steady", 9, "a minute after the module's last tile closed")
 	})
