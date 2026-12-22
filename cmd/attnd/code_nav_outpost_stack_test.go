@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/bridge"
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/procwait"
 	"github.com/victorarias/attn/internal/protocol"
@@ -131,6 +132,7 @@ func TestAnOutpostStopsTheLanguageServerOfAReviewTheHomeShowedWhenTheHomeIsGoneA
 	if err := os.WriteFile(document, []byte(edited), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	outpost.FirePending(daemon.TileDocumentPollTimer)
 	awaitOutpostTileContent(app, pair.Host, edited)
 	ask()
 }
