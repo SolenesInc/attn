@@ -1,0 +1,1 @@
+Closing an app in a wire test now holds the step clock until the daemon has dropped that app, and scheduled module and view runs hold it while they work. Eight more wire tests run the daemon as a program.
