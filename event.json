@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Switching Home to built-in modules aborts on a duplicate tile id when Home already holds that module tile (internal/profiles/home.go:148)",
+  "at": "2026-12-22T01:50:54.573Z",
+  "detail": "# SwapHomeBuiltIns duplicates tile ids\n\nCommit 1ee46c0aeb09ef87fc2c848560ed93441d5d4243 (seed s-vdfc35). internal/profiles/home.go:148-201, internal/daemon/home_desktop.go:28-53. Found by unit G of Review main pass 179 (seed s-4cardz), reproduced by an independent verifier at 5ba3604f2.\n\nTrigger: with views_enabled and modules_enabled on, Home already holds a built-in module tile (Show Sessions in a tile docks tile-module-sessions-sessions); the user turns surfaces_enabled on and views_enabled off. SwapHomeBuiltIns rewrites tile-view-sessions to the same id; EditDesktopArrangement fails layouttree.Validate, the whole swap aborts and Home stays on three unparseable view tiles.\n\nFix: when the target id already exists, drop the redundant tile (fixing activeID) so the swap always succeeds; regression test."
+}
