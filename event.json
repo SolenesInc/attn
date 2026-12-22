@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: released daemons panicked on the step clock greeting in PTY upgrade tests",
+  "at": "2026-12-22T06:40:08.928Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50982311756",
+  "repairs": "5c90dcb0b"
+}
