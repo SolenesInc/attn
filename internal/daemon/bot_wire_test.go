@@ -461,6 +461,27 @@ func TestABotsInstructionsReconcileOnContinueDuringARunAndAcrossRestartAfterComp
 			if got := strings.Contains(after, "Answer in rhymes."); got != tc.wantReinjected {
 				t.Fatalf("after compaction + daemon restart, %s prompt = %q, want reinjected=%v", tc.harness, after, tc.wantReinjected)
 			}
+
+			cli = w.Client()
+			runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("Answer in ALL CAPS.")})
+			w.restart()
+			app = w.App()
+			testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+			w.DropACPReads("session/resume")
+			talkUntilIdle(t, app, session, "words-3", "after change and restart")
+			if tc.wantReinjected {
+				afterChange := w.AwaitACPRead(acpPrompt).Text
+				if !strings.Contains(afterChange, "Answer in ALL CAPS.") || strings.Contains(afterChange, "Answer in rhymes.") || !strings.HasSuffix(afterChange, "after change and restart") {
+					t.Fatalf("after instructions change + daemon restart, %s prompt = %q, want new instructions in front of the message", tc.harness, afterChange)
+				}
+			} else {
+				resumed := w.AwaitACPRead("session/resume").Instructions
+				afterChange := w.AwaitACPRead(acpPrompt).Text
+				if !strings.Contains(resumed, "Answer in ALL CAPS.") || strings.Contains(resumed, "Answer in rhymes.") || afterChange != "after change and restart" {
+					t.Fatalf("after instructions change + daemon restart, %s session/resume = %q and prompt = %q, want updated instructions in session and plain prompt", tc.harness, resumed, afterChange)
+				}
+			}
 		})
 	}
 

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -79,6 +78,8 @@ func TestABotsAgentStartsWithItsInstructionsStartsAgainWithEachChangeKeepsThemTh
 	cleared.Answer("sure")
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "sure" })
 
+	botSetInstructions(t, s, "Ledger", "Answer in ALL CAPS.")
+
 	s.Signal(syscall.SIGKILL)
 	s.AwaitCrash()
 	s.Start()
@@ -94,17 +95,15 @@ func TestABotsAgentStartsWithItsInstructionsStartsAgainWithEachChangeKeepsThemTh
 		t.Fatalf("after the restart the bot chat's rows are %q, want %q", got, want)
 	}
 
-	s.AwaitArmed(harness.ChatIdleTimer)
-	s.FirePending(harness.ChatIdleTimer)
+	requireTalked(t, "a send after the change and restart", talkToChat(app, "words-3", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-3", SessionID: protocol.SessionID(session), Text: "still there?"}))
 	cleared.AwaitExited()
-	requireTalked(t, "a send after the restart", talkToChat(app, "words-3", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-3", SessionID: protocol.SessionID(session), Text: "still there?"}))
 	third := s.HeadlessTask()
-	if !resumes(third) || third.Session != cleared.Session || third.Prompt != "still there?" {
-		t.Fatalf("after the restart the next words reached %q in session %q as %q, want the chat's session %q resumed with the words alone", third.Argv, third.Session, third.Prompt, cleared.Session)
+	if !resumes(third) || third.Session != cleared.Session || !strings.Contains(third.Instructions, "Answer in ALL CAPS.") || strings.Contains(third.Instructions, "cleared the instructions") || third.Prompt != "still there?" {
+		t.Fatalf("after the change and restart the next words reached %q in session %q with %q as %q, want the chat's session %q resumed with the updated instructions and the words alone", third.Argv, third.Session, third.Instructions, third.Prompt, cleared.Session)
 	}
-	third.Answer("yes")
+	third.Answer("YES")
 	screen = watchChat(t, app, session, "screen-2", nil)
-	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "yes" })
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "YES" })
 
 	if set := s.Attn("bot", "set", "Ledger", "--model", "claude-opus-fake", "--effort", "high"); set.Code != 0 {
 		t.Fatalf("attn bot set --model: %s%s", set.Stdout, set.Stderr)
