@@ -298,6 +298,7 @@ pub(crate) fn follow(
         .flatten();
     let notebook = crate::notebook::images(state);
     let tile_notebook_key = crate::notebook::tile_images_key(state);
+    let tile_surface_key = crate::surface::tile_images_key(state);
     let nb_root = crate::notebook::notebook_root(state);
     let seeds = crate::garden::read_bodies(state);
     let panel = crate::asks::panel::shown_markdown(state);
@@ -310,6 +311,7 @@ pub(crate) fn follow(
         &shown_ask,
         &notebook,
         tile_notebook_key,
+        tile_surface_key,
         &nb_root,
         state.views.scripts.pictures_drawn(),
         crate::chat::shown(state),

@@ -102,6 +102,20 @@ func isSurfaceID(id string) bool {
 	return true
 }
 
+func surfaceMetaChanges(id, title, host string) []modules.Change {
+	var titleVal, hostVal any
+	if title != "" {
+		titleVal = title
+	}
+	if host != "" {
+		hostVal = host
+	}
+	return []modules.Change{
+		{Path: []string{id, "title"}, Value: titleVal},
+		{Path: []string{id, "host"}, Value: hostVal},
+	}
+}
+
 func (d *Daemon) surfaceTileParams(profileID, params string) (string, error) {
 	if !d.on(setting.SurfacesEnabled) {
 		return "", profiles.Errorf(profiles.CodeInvalid, "a surface tile needs the setting %s on", setting.SurfacesEnabled.Key)
@@ -112,12 +126,18 @@ func (d *Daemon) surfaceTileParams(profileID, params string) (string, error) {
 	}
 	d.home.surfaces.mu.Lock()
 	s := d.home.surfaces.byID[tile.Surface]
-	ok := s != nil && s.profileID == profileID
+	var ok bool
+	var title, host string
+	if s != nil && s.profileID == profileID {
+		ok = true
+		title = cmp.Or(tile.Title, s.title)
+		host = cmp.Or(tile.Host, s.host)
+	}
 	d.home.surfaces.mu.Unlock()
 	if !ok {
 		return "", profiles.Errorf(profiles.CodeNotFound, "no surface %s in this profile", tile.Surface)
 	}
-	return encodeSurfaceTileParams(tile.Surface, tile.Title, tile.Host), nil
+	return encodeSurfaceTileParams(tile.Surface, title, host), nil
 }
 
 func (d *Daemon) surfacesProfile(c command.Caller) (profiles.Profile, error) {
@@ -169,6 +189,18 @@ func (d *Daemon) sendSessionSurfaces(client *wsClient) {
 			Path:  []string{s.id, "nodes"},
 			Value: s.tree.Snapshot(),
 		})
+		if s.title != "" {
+			changes = append(changes, protocol.ModuleDataChange{
+				Path:  []string{s.id, "title"},
+				Value: s.title,
+			})
+		}
+		if s.host != "" {
+			changes = append(changes, protocol.ModuleDataChange{
+				Path:  []string{s.id, "host"},
+				Value: s.host,
+			})
+		}
 	}
 	d.home.surfaces.mu.Unlock()
 	if len(changes) == 0 {

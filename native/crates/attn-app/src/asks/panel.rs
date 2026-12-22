@@ -357,13 +357,22 @@ pub(crate) fn shown_surface(state: &State) -> Option<(TileKey, String)> {
     Some((surface_place(&ask, id), id.clone()))
 }
 
-pub(crate) fn surface_places(state: &State) -> Vec<TileKey> {
-    (state.window.asks.panels.by_ask.iter())
+pub(crate) fn surface_tabs(state: &State) -> Vec<(TileKey, String)> {
+    let mut tabs: Vec<(TileKey, String)> = (state.window.asks.panels.by_ask.iter())
         .flat_map(|(ask, panel)| panel.tabs.iter().map(move |tab| (ask, tab)))
         .filter_map(|(ask, tab)| match tab {
-            Reference::Surface { id } => Some(surface_place(ask, id)),
+            Reference::Surface { id } => Some((surface_place(ask, id), id.clone())),
             _ => None,
         })
+        .collect();
+    tabs.sort_by(|a, b| a.0.cmp(&b.0));
+    tabs
+}
+
+pub(crate) fn surface_places(state: &State) -> Vec<TileKey> {
+    surface_tabs(state)
+        .into_iter()
+        .map(|(place, _)| place)
         .collect()
 }
 
@@ -1437,7 +1446,9 @@ fn tab_name(state: &State, machines: &crate::machine::Machines, tab: &Reference)
             }
         }
         Reference::Artifact(id) => state.shared.artifact_name(id).unwrap_or_else(|| id.clone()),
-        Reference::Surface { id } => id.clone(),
+        Reference::Surface { id } => {
+            crate::surface::title_of(&state.facts, id).unwrap_or_else(|| id.clone())
+        }
         Reference::Web(url) => {
             let rest = url.split_once("://").map_or(url.as_str(), |(_, rest)| rest);
             rest.split(['/', '?', '#'])

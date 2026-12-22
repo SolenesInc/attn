@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/layouttree"
+	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/surface"
@@ -294,6 +295,9 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 			writeSurfaceStreamAckError(conn, writeTimeout, fmt.Sprintf("no surface %s in this profile", existingID))
 			return
 		}
+		if host != "" {
+			held.host = host
+		}
 		s = held
 	}
 	if s == nil {
@@ -318,12 +322,13 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 	id := s.id
 	tileID := s.tileID
 	title := s.title
+	surfaceHost := s.host
 	d.home.surfaces.mu.Unlock()
 
 	desktop, dockedTile, err := d.openAgentTile(loc, agentTile{
 		tileID:    tileID,
 		tileKind:  string(layouttree.TileKindSurface),
-		params:    encodeSurfaceTileParams(id, title, host),
+		params:    encodeSurfaceTileParams(id, title, surfaceHost),
 		sessionID: sessionID,
 	}, !noFocus)
 	if err != nil {
@@ -359,6 +364,7 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 	if prevStream != nil {
 		prevStream.notifyClosed(prevName)
 	}
+	d.broadcastSurfaceChanges(profile.ID, surfaceMetaChanges(id, title, surfaceHost))
 
 	if err := stream.say(surfaceStreamAck{
 		OK:        true,
@@ -430,7 +436,8 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 			if line.Surface != "" && s.name == "" {
 				s.name = line.Surface
 			}
-			if line.Title != "" {
+			titleChanged := line.Title != "" && line.Title != s.title
+			if titleChanged {
 				s.title = line.Title
 			}
 			var refused []surface.Refusal
@@ -443,6 +450,9 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 				s.tree.ResolveMedia(dir)
 			}
 			changes := s.tree.Changes(s.id)
+			if titleChanged {
+				changes = append(changes, modules.Change{Path: []string{s.id, "title"}, Value: s.title})
+			}
 			s.tree.Commit()
 			surfaceName := cmp.Or(line.Surface, s.name, id)
 			d.home.surfaces.mu.Unlock()

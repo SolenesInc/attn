@@ -279,3 +279,87 @@ fn a_session_surface_linked_from_an_ask_draws_beside_the_question() {
         "v2.4.0"
     );
 }
+
+#[test]
+fn an_outpost_session_surface_in_the_asks_panel_reads_pictures_from_its_host_and_shows_its_title() {
+    const PNG_4X3: &str = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAEklEQVR4nGP4z8DwHxkzEBQAAGHtF+mRbBMEAAAAAElFTkSuQmCC";
+    let href = "attn://surface/sf-out001";
+    let asked = super::asks::ask(
+        "a-out",
+        "web",
+        "Check outpost preview",
+        5,
+        vec![
+            super::asks::prose(&format!("Open [preview]({href}).")),
+            super::asks::question("go", "one", "Proceed?", &["Yes", "No"]),
+        ],
+    );
+    let mut world = super::asks::start(
+        vec![asked],
+        vec![super::asks::api_working(), super::asks::web_waiting()],
+    );
+    world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
+        settings: Some(BTreeMap::from([("surfaces_enabled".into(), "true".into())])),
+        ..attn_protocol::SettingsUpdatedMessage::new()
+    });
+    world.daemon.on("tile_asset_read", |r| {
+        let on_outpost = r.get("host").and_then(|v| v.as_str()) == Some("ai-sandbox")
+            && r["path"] == "/far/shot.png";
+        message(attn_protocol::TileAssetReadResultMessage {
+            request_id: r["request_id"].as_str().map(str::to_owned),
+            success: on_outpost,
+            data_uri: on_outpost.then(|| format!("data:image/png;base64,{PNG_4X3}")),
+            error: (!on_outpost).then(|| "wrong host".to_owned()),
+            ..attn_protocol::TileAssetReadResultMessage::new()
+        })
+    });
+    let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
+    world.daemon.emit(ModuleDataChangedEvent {
+        module: "_surface".into(),
+        profile_id: "work".into(),
+        changes: vec![ModuleDataChange {
+            path: vec!["sf-out001".into()],
+            value: Some(json!({
+                "title": "Outpost review",
+                "host": "ai-sandbox",
+                "nodes": {
+                    "img": node("media", "", "a0", json!({"src": "/far/shot.png", "alt": "Deploy preview"})),
+                },
+            })),
+        }],
+        ..ModuleDataChangedEvent::new()
+    });
+
+    super::asks::open_sheet(&mut world);
+    world.settle();
+    world.gesture(|app| app.click(Target::key(href)));
+    world.settle_until(
+        "the outpost surface requests its picture from ai-sandbox",
+        |world| !world.daemon.sent_of("tile_asset_read").is_empty(),
+    );
+    world.settle();
+
+    let reads = world.daemon.sent_of("tile_asset_read");
+    assert_eq!(reads.len(), 1, "expected one tile_asset_read: {reads:?}");
+    assert_eq!(reads[0]["path"], "/far/shot.png");
+    assert_eq!(
+        reads[0]["host"], "ai-sandbox",
+        "asks-panel surface must read media from the surface's outpost host"
+    );
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("asks.panel.tab.0"))
+            .and_then(|n| n.name),
+        Some("Outpost review".to_owned()),
+        "asks-panel tab shows the session surface's title"
+    );
+    assert!(
+        world
+            .screen()
+            .descendants(Target::key("asks.panel.view"))
+            .into_iter()
+            .any(|n| n.role == "image"),
+        "the outpost picture draws in the asks panel"
+    );
+}

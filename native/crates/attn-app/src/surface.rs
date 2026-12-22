@@ -45,6 +45,45 @@ pub(crate) fn tile_title(params: &str) -> String {
     }
 }
 
+fn meta_str<'a>(facts: &'a Facts, id: &str, field: &str) -> Option<&'a str> {
+    let attn_client::ModuleData::Map(surfaces) = facts.module_data.get(OWNER)?.as_ref() else {
+        return None;
+    };
+    let attn_client::ModuleData::Map(surface) = surfaces.get(id)?.as_ref() else {
+        return None;
+    };
+    let attn_client::ModuleData::Value(serde_json::Value::String(value)) =
+        surface.get(field)?.as_ref()
+    else {
+        return None;
+    };
+    (!value.is_empty()).then_some(value.as_str())
+}
+
+pub(crate) fn host_of(facts: &Facts, id: &str) -> Option<String> {
+    meta_str(facts, id, "host").map(str::to_owned).or_else(|| {
+        tiles(facts).find_map(|(_, params)| {
+            let (surface, _, host) = parse_params(params)?;
+            (surface == id)
+                .then_some(host)
+                .flatten()
+                .filter(|h| !h.is_empty())
+        })
+    })
+}
+
+pub(crate) fn title_of(facts: &Facts, id: &str) -> Option<String> {
+    meta_str(facts, id, "title").map(str::to_owned).or_else(|| {
+        tiles(facts).find_map(|(_, params)| {
+            let (surface, title, _) = parse_params(params)?;
+            (surface == id)
+                .then_some(title)
+                .flatten()
+                .filter(|t| !t.is_empty())
+        })
+    })
+}
+
 pub(crate) fn tile_body(
     state: &State,
     desktop: &str,
@@ -62,6 +101,9 @@ pub(crate) fn tile_body(
         desktop: desktop.to_owned(),
         tile: leaf.to_owned(),
     };
+    let host = host
+        .filter(|h| !h.is_empty())
+        .or_else(|| host_of(&state.facts, &id));
     let pictures = state.pictures.of(host.as_deref());
     let drawn = state
         .views
@@ -79,11 +121,34 @@ pub(crate) fn panel_body(state: &State, place: &TileKey, id: &str, t: &attn_ui::
             t,
         );
     }
-    let pictures = state.pictures.of(None);
+    let host = host_of(&state.facts, id);
+    let pictures = state.pictures.of(host.as_deref());
     state
         .views
         .scripts
         .draw_surface_screen(place, &place.tile, OWNER, id, Some(&pictures), t.dark)
+}
+
+pub(crate) fn tile_images_key(state: &State) -> u64 {
+    use std::hash::{Hash, Hasher};
+    if !enabled(&state.facts) {
+        return 0;
+    }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for (key, params) in tiles(&state.facts) {
+        let host = parse_params(params).and_then(|(id, _, host)| {
+            host.filter(|h| !h.is_empty())
+                .or_else(|| host_of(&state.facts, &id))
+        });
+        key.tile.hash(&mut hasher);
+        host.hash(&mut hasher);
+    }
+    for (key, id) in crate::asks::panel::surface_tabs(state) {
+        let host = host_of(&state.facts, &id);
+        key.tile.hash(&mut hasher);
+        host.hash(&mut hasher);
+    }
+    hasher.finish()
 }
 
 pub(crate) fn tile_images(state: &State) -> Vec<(String, Option<String>, String)> {
@@ -92,14 +157,18 @@ pub(crate) fn tile_images(state: &State) -> Vec<(String, Option<String>, String)
     }
     let mut out = Vec::new();
     for (key, params) in tiles(&state.facts) {
-        let host = parse_params(params).and_then(|(_, _, host)| host);
+        let host = parse_params(params).and_then(|(id, _, host)| {
+            host.filter(|h| !h.is_empty())
+                .or_else(|| host_of(&state.facts, &id))
+        });
         for (path, _) in state.views.scripts.pictures(&key) {
             out.push((key.tile.clone(), host.clone(), path));
         }
     }
-    for key in crate::asks::panel::surface_places(state) {
+    for (key, id) in crate::asks::panel::surface_tabs(state) {
+        let host = host_of(&state.facts, &id);
         for (path, _) in state.views.scripts.pictures(&key) {
-            out.push((key.tile.clone(), None, path));
+            out.push((key.tile.clone(), host.clone(), path));
         }
     }
     out

@@ -118,7 +118,7 @@ func (d *Daemon) runSurfaceOpen(ctx context.Context, c command.Caller, a command
 	}
 	refused := surface.ApplyFrames(s.tree, frames)
 	s.tree.ResolveMedia(filepath.Dir(path))
-	changes := s.tree.Changes(s.id)
+	changes := append(s.tree.Changes(s.id), surfaceMetaChanges(s.id, s.title, s.host)...)
 	s.tree.Commit()
 	nodeCount := s.tree.Count()
 	tileID := s.tileID

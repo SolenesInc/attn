@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"io"
 	"net"
@@ -13,8 +14,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/protocol"
@@ -531,4 +534,120 @@ func TestOwnerlessSurfaceSubmitRefusesWhenNoStreamOrSessionListens(t *testing.T)
 	if res.Outcome == nil || *res.Outcome != protocol.ModuleCommandOutcomeRefused {
 		t.Fatalf("ownerless submit without live stream = %+v, want outcome=refused", res)
 	}
+}
+
+func TestOutpostSessionSurfaceKeepsHostAndTitleAcrossLinksAndReconnect(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		farConnCh := make(chan *bridge.Conn, 1)
+		doc := `{"title":"Outpost review","nodes":[{"id":"img","k":"media","p":{"src":"shot.png","alt":"Preview"}}]}`
+		startFarOutpostWith(t, w, func(conn *bridge.Conn) { farConnCh <- conn }, bridge.Handlers{
+			daemon.BridgeCall: func(_ *bridge.Conn, incoming bridge.NewChannel) {
+				bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
+					var call struct {
+						Cmd string `json:"cmd"`
+					}
+					if err := json.Unmarshal(raw, &call); err != nil {
+						return nil, err
+					}
+					if call.Cmd == protocol.CmdTileDocumentRead {
+						return protocol.TileDocument{Content: doc, Version: 1}, nil
+					}
+					return struct{}{}, nil
+				})
+			},
+		})
+
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "surfaces_enabled", "true")
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
+		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
+		}).Outposts[0].ID
+		farConn := <-farConnCh
+
+		openMark := len(app.Log())
+		openArgs := mustJSON(t, command.SurfaceOpenArgs{Path: "/far/review/form.surface.json"})
+		frame := mustJSON(t, protocol.RunCommandMessage{
+			Cmd:       protocol.CmdRunCommand,
+			Command:   "surface open",
+			SessionID: protocol.Ptr(protocol.SessionID("s1")),
+			Args:      json.RawMessage(openArgs),
+		})
+		ch, reqs, err := farConn.Open(context.Background(), "forward", []byte(`{"caller":"s1"}`))
+		if err != nil {
+			t.Fatalf("open forward channel: %v", err)
+		}
+		go bridge.DiscardRequests(reqs)
+		if _, err := ch.Write(append(frame, '\n')); err != nil {
+			t.Fatalf("write forward frame: %v", err)
+		}
+		var openReply protocol.Response
+		if err := json.NewDecoder(ch).Decode(&openReply); err != nil || !openReply.Ok {
+			t.Fatalf("outpost surface open: ok=%v error=%q refusal=%+v err=%v", openReply.Ok, protocol.Deref(openReply.Error), openReply.Refusal, err)
+		}
+		_ = ch.Close()
+
+		var opened protocol.SurfaceOpenResult
+		rawResult, err := json.Marshal(openReply.CommandResult)
+		if err != nil {
+			t.Fatalf("marshal CommandResult: %v", err)
+		}
+		if err := json.Unmarshal(rawResult, &opened); err != nil {
+			t.Fatalf("decode SurfaceOpenResult: %v", err)
+		}
+
+		hasMeta := func(changes []protocol.ModuleDataChange, field, want string) bool {
+			return slices.ContainsFunc(changes, func(c protocol.ModuleDataChange) bool {
+				return len(c.Path) == 2 && c.Path[0] == opened.Surface && c.Path[1] == field && c.Value == want
+			})
+		}
+		testworld.AwaitSince(app, openMark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+			return m.Module == "_surface" && hasMeta(m.Changes, "host", host) && hasMeta(m.Changes, "title", "Outpost review")
+		})
+
+		linkTileID := "tile-surface-link-" + opened.Surface
+		dockReqID := "dock-bare-link"
+		dockMark := len(app.Log())
+		app.Send(protocol.DesktopDockTileMessage{
+			Cmd:        protocol.CmdDesktopDockTile,
+			DesktopID:  opened.DesktopID,
+			TileID:     linkTileID,
+			TileKind:   string(layouttree.TileKindSurface),
+			TileParams: protocol.Ptr(`{"surface":"` + opened.Surface + `"}`),
+			RequestID:  dockReqID,
+		})
+		dockRes := testworld.AwaitSince(app, dockMark, protocol.EventProfileActionResult, func(m protocol.ProfileActionResultMessage) bool {
+			return m.RequestID == dockReqID
+		})
+		if !dockRes.Success {
+			t.Fatalf("dock bare surface link failed: %+v", dockRes)
+		}
+
+		var docked struct {
+			Surface string `json:"surface"`
+			Title   string `json:"title"`
+			Host    string `json:"host"`
+		}
+		var foundLinkTile bool
+		for _, leaf := range desktopTree(t, currentDesktop(t, w)).tiles() {
+			if leaf.TileID == linkTileID {
+				foundLinkTile = true
+				if err := json.Unmarshal([]byte(leaf.TileParams), &docked); err != nil {
+					t.Fatalf("parse docked tile_params %q: %v", leaf.TileParams, err)
+				}
+			}
+		}
+		if !foundLinkTile {
+			t.Fatalf("docked link tile %s not found on desktop", linkTileID)
+		}
+		if docked.Title != "Outpost review" || docked.Host != host {
+			t.Fatalf("bare link tile_params = %+v, want title=%q host=%q", docked, "Outpost review", host)
+		}
+
+		fresh := w.App()
+		testworld.Await(fresh, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+			return m.Module == "_surface" && hasMeta(m.Changes, "host", host) && hasMeta(m.Changes, "title", "Outpost review")
+		})
+	})
 }
