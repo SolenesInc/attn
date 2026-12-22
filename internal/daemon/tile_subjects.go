@@ -64,7 +64,7 @@ func (d *Daemon) tileTitle(tile placedTile) string {
 	case layouttree.TileKindModule:
 		var shown moduleTile
 		if json.Unmarshal([]byte(tile.params), &shown) == nil {
-			return shown.Module + "/" + shown.Screen
+			return strings.TrimSpace(shown.Module + "/" + shown.Screen + " " + shown.fileName())
 		}
 	case layouttree.TileKindMarkdown:
 		if document, err := d.tileDocumentOf(tile.profileID, tile.params); err == nil {

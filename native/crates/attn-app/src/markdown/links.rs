@@ -640,6 +640,12 @@ pub(crate) fn open_path(
 ) -> Result<(), String> {
     let path = normalized(path);
     let away = Away::of(&crate::machine::Machines::of(&state.facts), None);
+    if away.is_none() && !opens_here(&path, &state.readings.openers) {
+        return Err(match extension(&path) {
+            Some(file_type) => format!("Nothing in attn opens .{file_type} files."),
+            None => "Nothing in attn opens files without a type.".to_owned(),
+        });
+    }
     let verdict = verdict(
         Some(&Target::Local(path.clone())),
         away.as_ref().map(|a| a.name.as_str()),

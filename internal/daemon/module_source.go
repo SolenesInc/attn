@@ -593,6 +593,16 @@ type moduleTile struct {
 	Subject json.RawMessage `json:"subject,omitempty"`
 }
 
+func (tile moduleTile) fileName() string {
+	var subject struct {
+		Path string `json:"path"`
+	}
+	if json.Unmarshal(tile.Subject, &subject) != nil || subject.Path == "" {
+		return ""
+	}
+	return filepath.Base(subject.Path)
+}
+
 func (d *Daemon) moduleTileParams(params string) (string, error) {
 	if !d.on(setting.ModulesEnabled) {
 		return "", profiles.Errorf(profiles.CodeInvalid, "a module tile needs the setting %s on", setting.ModulesEnabled.Key)
