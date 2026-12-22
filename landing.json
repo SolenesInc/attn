@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "a016db63019d5d93e5e2160ed73de491618152c3",
+  "head": "ffdf914873dc464d9ea073e9877202e5bc74a2e5",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 269.645,
+    "ranOn": "3f3a32796d6ae8da83fb07f38d0391b7507d94c3"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestAYoloOpenCodeSessionRunsWithoutAskingWhileAnInteractiveOneOnTheSameServerStillAsks",
+    "owner": "f99d9619e4"
+  },
+  "fixesBugs": [
+    "12e413d"
+  ],
+  "noMediaReason": "test-only change, nothing visible",
+  "recordings": []
+}
