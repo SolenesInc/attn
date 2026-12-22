@@ -101,7 +101,7 @@ impl Terminals {
         let height = self
             .panes
             .get(id)
-            .and_then(|term| term.slot)
+            .and_then(|term| term.layout.slot)
             .map_or(0.0, |((_, h), _)| h);
         height * RESULTS_SHARE
     }

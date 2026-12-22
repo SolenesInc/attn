@@ -1650,3 +1650,47 @@ fn hidden_home_and_covered_window_terminals_do_not_stream_and_reattach_when_show
     world.advance(Duration::from_secs(2));
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn a_terminal_takes_keys_and_clicks_every_time_a_fullscreen_layer_over_it_closes() {
+    let mut world = World::start(one_terminal());
+    world.open_desktop();
+    let mut attached = world.daemon.sent_of("attach_session").len();
+    assert_eq!(attached, 1);
+
+    for time in ["first", "second", "third"] {
+        world.gesture(|app| {
+            app.update(|state, tx| {
+                attn_app::dispatch(state, attn_app::Action::ShowAsks { ask: None }, tx);
+            })
+        });
+        assert_eq!(
+            world.daemon.sent_of("detach_session").len(),
+            attached,
+            "Asks covers the terminal a {time} time"
+        );
+        world.gesture(|app| app.press("escape"));
+        world.advance(Duration::from_secs(1));
+
+        attached += 1;
+        assert_eq!(
+            world.daemon.sent_of("attach_session").len(),
+            attached,
+            "the terminal attaches after Asks closes a {time} time"
+        );
+        output(&world, 1, b"\x1b[?1000h\x1b[?1006h");
+        world.settle();
+        let before = inputs(&world).len();
+        let clicked = cell(&world, 2, 1);
+        world.gesture(|app| app.type_text("x"));
+        world.gesture(|app| app.click_at(clicked));
+        let heard = inputs(&world).split_off(before);
+        assert_eq!(heard.first(), Some(&typed("x")), "{time} time");
+        assert!(
+            heard
+                .iter()
+                .any(|(data, source)| source == "pointer" && data.starts_with("\x1b[<0;")),
+            "the program hears the click after Asks closes a {time} time: {heard:?}"
+        );
+    }
+}

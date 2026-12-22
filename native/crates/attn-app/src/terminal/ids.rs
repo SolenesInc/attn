@@ -84,7 +84,7 @@ struct Placed {
 
 impl Placed {
     fn of(term: &mut Term, metrics: &Metrics) -> Option<Placed> {
-        let (slot, scale) = term.slot?;
+        let (slot, scale) = term.layout.slot?;
         Some(Placed {
             metrics: *metrics,
             size: term.vt.size(),

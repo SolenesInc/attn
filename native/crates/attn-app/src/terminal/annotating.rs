@@ -622,7 +622,7 @@ impl Terminals {
     }
 
     pub(crate) fn slot_size(&self, id: &str) -> Option<(f32, f32)> {
-        self.panes.get(id)?.slot.map(|(size, _)| size)
+        self.panes.get(id)?.layout.slot.map(|(size, _)| size)
     }
 
     pub(crate) fn annotation_layers(&self) -> Vec<Shown> {
@@ -656,7 +656,7 @@ impl Terminals {
                         .iter()
                         .map(|a| (a.id.clone(), a.label.clone(), a.comment.clone()))
                         .collect(),
-                    slot: term.slot.map(|(size, _)| bits(size)),
+                    slot: term.layout.slot.map(|(size, _)| bits(size)),
                     note: (
                         m.note.text.clone(),
                         m.note.anchor,

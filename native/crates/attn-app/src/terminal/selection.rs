@@ -368,7 +368,7 @@ pub(super) fn selection_cell(
     metrics: &attn_term::Metrics,
     at: (f32, f32),
 ) -> Option<(u16, u16)> {
-    let (slot, scale) = term.slot?;
+    let (slot, scale) = term.layout.slot?;
     metrics.cell_in(term.vt.size(), slot, scale, at)
 }
 

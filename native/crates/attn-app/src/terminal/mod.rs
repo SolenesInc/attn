@@ -228,9 +228,7 @@ impl HeldInput {
 pub struct Terminals {
     pub(crate) inbox: TerminalInbox,
     panes: HashMap<String, Term>,
-    hidden_screens: HashMap<String, (Grid, Option<(Tile, f32)>)>,
-    pending_slots: HashMap<String, ((f32, f32), f32)>,
-    last_scale: Option<f32>,
+    hidden: HashMap<String, Hidden>,
     snapshots: HashMap<String, snapshots::Snapshot>,
     pub(crate) links: Links,
     daemon_instance: String,
@@ -265,8 +263,7 @@ struct Term {
     place: links::Place,
     recoverable: bool,
     watermark: Option<u32>,
-    tile: Option<Tile>,
-    slot: Option<((f32, f32), f32)>,
+    layout: Layout,
     caret: Live<[f32; 4]>,
     sent_size: Option<(u16, u16)>,
     sent_at: f64,
@@ -394,6 +391,28 @@ struct Tile {
     pixels: (u32, u32),
 }
 
+impl Tile {
+    fn fitting((w, h): (f32, f32), scale: f32, metrics: &Metrics) -> Tile {
+        let size = metrics.fit(w, h, scale);
+        Tile {
+            size,
+            pixels: metrics.pixels(size, scale),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Layout {
+    slot: Option<((f32, f32), f32)>,
+    tile: Option<Tile>,
+}
+
+#[derive(Default)]
+struct Hidden {
+    screen: Option<Grid>,
+    layout: Layout,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Phase {
     Waiting,
@@ -426,8 +445,7 @@ impl Term {
             place: links::Place::default(),
             recoverable: false,
             watermark: None,
-            tile: None,
-            slot: None,
+            layout: Layout::default(),
             caret: Live::new([0.0; 4]),
             sent_size: None,
             sent_at: f64::NEG_INFINITY,
@@ -525,8 +543,11 @@ impl Terminals {
             release(&id, &mut term, None, 0, rides);
             let mut screen = std::mem::take(&mut term.grid);
             screen.set_images(Vec::new(), 0);
-            let saved_tile = term.tile.zip(term.slot.map(|(_, s)| s));
-            self.hidden_screens.insert(id.clone(), (screen, saved_tile));
+            let hidden = Hidden {
+                screen: Some(screen),
+                layout: term.layout,
+            };
+            self.hidden.insert(id.clone(), hidden);
             if self.inbox.release(&id)
                 && self.links.up(term.via)
                 && matches!(
@@ -540,34 +561,22 @@ impl Terminals {
                 });
             }
         }
-        self.hidden_screens
-            .retain(|id, _| crate::desktop::held_terminals(facts).any(|held| held.runtime == id));
-        self.pending_slots
+        self.hidden
             .retain(|id, _| crate::desktop::held_terminals(facts).any(|held| held.runtime == id));
         self.held.follow(facts);
         let metrics = self.metrics();
         for (id, agent, recoverable, place, via, streams) in drawn {
-            let hidden_screens = &mut self.hidden_screens;
-            let pending_slots = &mut self.pending_slots;
-            let last_scale = self.last_scale;
+            let hidden = &mut self.hidden;
             let theme = &self.theme;
             let term = self.panes.entry(id.clone()).or_insert_with_key(|id| {
                 let mut term = Term::new(agent.is_some(), theme);
-                if let Some((screen, tile)) = hidden_screens.remove(id) {
-                    term.grid = screen;
-                    term.tile = tile
-                        .filter(|(_, saved_scale)| last_scale.is_none_or(|cur| cur == *saved_scale))
-                        .map(|(tile, _)| tile);
-                    term.holding_hidden_screen = true;
-                }
-                if let Some(((w, h), scale)) = pending_slots.remove(id) {
-                    term.slot = Some(((w, h), scale));
+                if let Some(Hidden { screen, layout }) = hidden.remove(id) {
+                    if let Some(screen) = screen {
+                        term.grid = screen;
+                        term.holding_hidden_screen = true;
+                    }
+                    term.layout = layout;
                     place_caret(&mut term, &metrics);
-                    let size = metrics.fit(w, h, scale);
-                    term.tile = Some(Tile {
-                        size,
-                        pixels: metrics.pixels(size, scale),
-                    });
                 }
                 term
             });
@@ -720,31 +729,31 @@ impl Terminals {
     }
 
     pub(crate) fn laid_out(&mut self, id: &str, (w, h): (f32, f32), scale: f32, tx: &mut Tx) {
-        self.last_scale = Some(scale);
         let metrics = self.metrics();
         if w <= 0.0 || h <= 0.0 {
             return;
         }
         let Some(term) = self.panes.get_mut(id) else {
-            self.pending_slots.insert(id.to_owned(), ((w, h), scale));
+            self.hidden.entry(id.to_owned()).or_default().layout = Layout {
+                slot: Some(((w, h), scale)),
+                tile: Some(Tile::fitting((w, h), scale, &metrics)),
+            };
             return;
         };
-        self.pending_slots.remove(id);
-        let scale_changed = term.slot.is_some_and(|(_, previous)| previous != scale);
-        term.slot = Some(((w, h), scale));
+        let scale_changed = term
+            .layout
+            .slot
+            .is_some_and(|(_, previous)| previous != scale);
+        term.layout.slot = Some(((w, h), scale));
         place_caret(term, &metrics);
-        let size = metrics.fit(w, h, scale);
-        if term.agent && mid_layout(size, term.vt.size(), (w, h), scale, &metrics) {
+        let next = Tile::fitting((w, h), scale, &metrics);
+        if term.agent && mid_layout(next.size, term.vt.size(), (w, h), scale, &metrics) {
             return;
         }
-        let next = Tile {
-            size,
-            pixels: metrics.pixels(size, scale),
-        };
-        if scale_changed && term.tile != Some(next) {
+        if scale_changed && term.layout.tile != Some(next) {
             term.sent_size = None;
         }
-        term.tile = Some(next);
+        term.layout.tile = Some(next);
         let now = tx.clock();
         match &mut term.phase {
             Phase::Waiting => self.attach_waiting(now),
@@ -766,39 +775,36 @@ impl Terminals {
     }
 
     pub(crate) fn set_scale(&mut self, scale: f32, ids: &[String]) {
-        self.last_scale = Some(scale);
-        for (_, saved) in self.hidden_screens.values_mut() {
-            if saved.is_some_and(|(_, saved_scale)| saved_scale != scale) {
-                *saved = None;
+        for hidden in self.hidden.values_mut() {
+            if hidden
+                .layout
+                .slot
+                .is_some_and(|(_, fitted)| fitted != scale)
+            {
+                hidden.layout = Layout::default();
             }
         }
-        self.pending_slots
-            .retain(|_, (_, saved_scale)| *saved_scale == scale);
         let metrics = self.metrics();
         for id in ids {
             let Some(term) = self.panes.get_mut(id) else {
                 continue;
             };
-            let Some(((w, h), previous)) = term.slot else {
+            let Some(((w, h), previous)) = term.layout.slot else {
                 continue;
             };
             if previous == scale {
                 continue;
             }
-            term.slot = Some(((w, h), scale));
+            term.layout.slot = Some(((w, h), scale));
             place_caret(term, &metrics);
-            let size = metrics.fit(w, h, scale);
-            if term.agent && mid_layout(size, term.vt.size(), (w, h), scale, &metrics) {
+            let next = Tile::fitting((w, h), scale, &metrics);
+            if term.agent && mid_layout(next.size, term.vt.size(), (w, h), scale, &metrics) {
                 continue;
             }
-            let next = Tile {
-                size,
-                pixels: metrics.pixels(size, scale),
-            };
-            if term.tile == Some(next) {
+            if term.layout.tile == Some(next) {
                 continue;
             }
-            term.tile = Some(next);
+            term.layout.tile = Some(next);
             match &mut term.phase {
                 Phase::Live => {
                     term.sent_size = None;
@@ -815,11 +821,14 @@ impl Terminals {
 
     fn attach_waiting(&mut self, now: f64) {
         for (id, term) in &mut self.panes {
-            if term.phase != Phase::Waiting || term.tile.is_none() || !self.links.up(term.via) {
+            if term.phase != Phase::Waiting
+                || term.layout.tile.is_none()
+                || !self.links.up(term.via)
+            {
                 continue;
             }
             let daemon = &self.links.to(term.via);
-            let tile = term.tile.expect("checked above");
+            let tile = term.layout.tile.expect("checked above");
             let policy = if term.recoverable {
                 Policy::Revive
             } else {
@@ -1383,6 +1392,7 @@ impl Terminals {
             return false;
         };
         let row_h = term
+            .layout
             .slot
             .map_or(metrics.cell_h, |(_, scale)| metrics.cell_points(scale).1);
         let lines = term.pointer.wheel.take(-dy / row_h);
@@ -1443,6 +1453,7 @@ impl Terminals {
         let term = self.panes.get(id)?;
         let h = term.caret.get()[3];
         let cell_h = term
+            .layout
             .slot
             .map_or(metrics.cell_h, |(_, scale)| metrics.cell_points(scale).1);
         Some((FONT_SIZE * h / cell_h, h))
@@ -1531,6 +1542,7 @@ impl Terminals {
         }
         let top = term.vt.view_top();
         let cell = term
+            .layout
             .slot
             .map_or((0, 0), |(_, scale)| metrics.pixels((1, 1), scale));
         let placed = Terminals::kitty_images(images, id, term, top, cell);
@@ -1572,7 +1584,11 @@ impl Terminals {
     pub(crate) fn fitted_for_other_scale(&self, scale: f32) -> impl Iterator<Item = &str> {
         self.panes
             .iter()
-            .filter(move |(_, term)| term.slot.is_some_and(|(_, previous)| previous != scale))
+            .filter(move |(_, term)| {
+                term.layout
+                    .slot
+                    .is_some_and(|(_, previous)| previous != scale)
+            })
             .map(|(id, _)| id.as_str())
     }
 
@@ -1603,14 +1619,14 @@ fn answer(id: &str, term: &mut Term, daemon: &Route) {
 }
 
 fn place_caret(term: &mut Term, metrics: &Metrics) {
-    if let Some((slot, scale)) = term.slot {
+    if let Some((slot, scale)) = term.layout.slot {
         let rect = metrics.cell_rect(term.vt.size(), slot, scale, term.vt.cursor());
         term.caret.set(rect);
     }
 }
 
 fn cell_at(term: &mut Term, metrics: &Metrics, at: (f32, f32)) -> Option<(u16, u16)> {
-    let (slot, scale) = term.slot?;
+    let (slot, scale) = term.layout.slot?;
     metrics.cell_at(term.vt.size(), slot, scale, at)
 }
 
@@ -1673,7 +1689,7 @@ pub(crate) fn append_capped(path: &std::path::Path, line: &str, at_ms: i64) -> s
 
 fn send_attach(id: &str, term: &mut Term, attaching: Attaching, daemon: &Route) {
     let revive = attaching.policy == Policy::Revive;
-    let size = term.tile.map(|t| t.size).filter(|_| revive);
+    let size = term.layout.tile.map(|t| t.size).filter(|_| revive);
     let _ = daemon.send(&AttachSessionMessage {
         id: id.into(),
         attach_policy: Some(attaching.policy.wire().into()),
@@ -1692,7 +1708,7 @@ enum Pixels {
 
 fn send_resize(id: &str, term: &mut Term, now: f64, pixels: Pixels, daemon: &Route) {
     term.resize_due = None;
-    let Some(tile) = term.tile else {
+    let Some(tile) = term.layout.tile else {
         return;
     };
     if term.sent_size == Some(tile.size) {
