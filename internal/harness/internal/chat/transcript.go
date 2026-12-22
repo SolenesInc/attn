@@ -315,7 +315,7 @@ func (h *Harness) LastReply(ctx context.Context, ref harness.ConversationRef, ma
 	if err != nil {
 		return "", nil
 	}
-	last, ok, err := log.LastSaid(ctx, "")
+	last, ok, err := log.LastSaid(ctx, func(string) bool { return false })
 	if err != nil || !ok {
 		return "", err
 	}

@@ -295,3 +295,146 @@ func TestABotsAnsweredAskStaysReadableAfterItLeavesTheListAndGoesWithTheBot(t *t
 		t.Errorf("after the bot's chat was closed with bots off its ask reads %+v, want it gone", gone)
 	}
 }
+
+func askingBot(t *testing.T) (*routineWorld, *pushedPhone) {
+	t.Helper()
+	w, app, cli, phone := phonePushWorldRunning(t, true, true, pairHybrid, fakeagent.Claude)
+	r := &routineWorld{world: w, t: t, app: app, cli: cli}
+	turnBotsOn(t, app)
+	setSetting(t, app, "asks_enabled", "true")
+	r.bot = runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+	testworld.AwaitSession(app, string(r.bot.SessionID), func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	return r, phone
+}
+
+// asks has the user write to the bot, which opens a question and ends its run with `words`.
+func (r *routineWorld) asks(words string) protocol.Ask {
+	r.t.Helper()
+	mark := len(r.app.Log())
+	r.say(r.bot.SessionID, "track my subscriptions")
+	task := r.HeadlessTask()
+	asked := askFrom(r.t, r.cli, r.bot.SessionID, "", firstJobAsk, "What first?", r.Path("shop"))
+	task.Answer(words)
+	turnEnded(r.app, string(r.bot.SessionID), mark)
+	return asked
+}
+
+func (r *routineWorld) failsARun() (line string) {
+	r.t.Helper()
+	rent := r.hourly("Rent check", "Check the rent.")
+	r.run("Rent check")
+	r.HeadlessTask().Fail("the network is down")
+	failed := r.awaitOutcome(rent.ID, "failed")
+	line = "Rent check · " + r.dueClock(failed) + " · " + protocol.Deref(failed.Line)
+	r.awaitOwed("after the failed run", line)
+	return line
+}
+
+func (r *routineWorld) settles() {
+	r.t.Helper()
+	settleFromApp(r.app, testworld.AwaitSessionFromConnect(r.App(), string(r.bot.SessionID), func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) }))
+}
+
+func (r *routineWorld) awaitSettled(step, line string) {
+	r.t.Helper()
+	testworld.AwaitSessionFromConnect(r.App(), string(r.bot.SessionID), func(s protocol.Session) bool {
+		return s.State == protocol.SessionStateIdle && !protocol.Deref(s.TurnOwed)
+	})
+	r.awaitLine(step, line)
+}
+
+const askedFirst = "Asked you: What first?"
+
+func TestAQuestionWithoutWordsIsTheBotsLastLineAndRingsThePhoneOnceUntilItIsAnswered(t *testing.T) {
+	r, phone := askingBot(t)
+	asked := r.asks("")
+	r.awaitOwed("after a question without words", askedFirst)
+	phone.expect("ask", "What first?")
+
+	mark := len(r.app.Log())
+	requireAnswered(t, r.app, asked.ID, protocol.AskAnswer{Key: "q1", Picked: []string{"Find renewals"}})
+	r.HeadlessTask().Answer("")
+	turnEnded(r.app, string(r.bot.SessionID), mark)
+	r.awaitSettled("after the answer and a run without words", "")
+	phone.expectClear(r.app.SelectedProfile(), "a:"+asked.ID)
+}
+
+func TestAWithdrawnQuestionGivesTheBotsRowBackWhatItSaidBefore(t *testing.T) {
+	r, _ := askingBot(t)
+	line := r.failsARun()
+	r.settles()
+	asked := r.asks("")
+	r.awaitOwed("after a question without words", askedFirst)
+	if err := r.cli.AskClose(r.bot.SessionID, asked.ID, "The user wrote it in the chat."); err != nil {
+		t.Fatal(err)
+	}
+	r.awaitSettled("after the question was withdrawn", line)
+}
+
+func TestASeenQuestionLosesItsUnreadMarkAndStaysTheBotsLastLineUntilItIsAnswered(t *testing.T) {
+	r, _ := askingBot(t)
+	r.talk("hello", "Two renew this month.")
+	asked := r.asks("")
+	r.awaitOwed("after a question without words", askedFirst)
+	showApp(r.app, true)
+	watchChat(t, r.app, string(r.bot.SessionID), "screen-1", nil)
+	r.awaitSettled("after the user saw the chat", askedFirst)
+	mark := len(r.app.Log())
+	requireAnswered(t, r.app, asked.ID, protocol.AskAnswer{Key: "q1", Picked: []string{"Find renewals"}})
+	r.HeadlessTask().Answer("")
+	turnEnded(r.app, string(r.bot.SessionID), mark)
+	r.awaitLine("after the answer and a run without words", "Two renew this month.")
+}
+
+func TestAQuestionFromARunThatShowsNothingOpensTheBotsTurnOnce(t *testing.T) {
+	r, phone := askingBot(t)
+	r.hourly("Rent check", "Check the rent.")
+	silently := func(during func()) {
+		t.Helper()
+		r.run("Rent check")
+		r.HeadlessTask().Answer("The rent is due.")
+		mark := len(r.app.Log())
+		note := r.HeadlessTask()
+		during()
+		note.Answer(noReply)
+		turnEnded(r.app, string(r.bot.SessionID), mark)
+	}
+	silently(func() { askFrom(t, r.cli, r.bot.SessionID, "", firstJobAsk, "What first?", r.Path("shop")) })
+	r.awaitOwed("after a question from a run that showed nothing", askedFirst)
+	phone.expect("ask", "What first?")
+
+	r.settles()
+	silently(func() {})
+	r.awaitSettled("after another run that showed nothing", askedFirst)
+	r.talk("hello", "Two renew this month.")
+	owed := testworld.AwaitSessionFromConnect(r.App(), string(r.bot.SessionID), func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
+	if opened := protocol.Timestamp(protocol.Deref(owed.TurnOpenedAt)).Time(); opened.Before(protocol.Timestamp(owed.StateSince).Time()) {
+		t.Errorf("the turn opened at %v, before the bot replied at %s, so the seen question opened it again", opened, owed.StateSince)
+	}
+}
+
+func TestAQuestionInAChatThatHomeHidesKeepsTheBotsTurnOpenUntilTheChatIsSeen(t *testing.T) {
+	r, _ := askingBot(t)
+	w, app, session := r.world, r.app, string(r.bot.SessionID)
+	showApp(app, true)
+
+	line := r.failsARun()
+	asked := r.asks("Two renew this month.")
+	r.awaitOwed("after the question", "Two renew this month.")
+	r.requireRunCards("after the question", line)
+	want := []string{"bots/change  Made the routine Rent check", "bots/run  " + line, "bots/question " + asked.ID + " Asked you: What first?"}
+	if cards := questionCards(t, app, r.bot.SessionID); !slices.Equal(cards, want) {
+		t.Fatalf("the chat's cards are %q, want %q", cards, want)
+	}
+
+	mark := len(app.Log())
+	watchChat(t, app, session, "screen-1", nil)
+	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return !protocol.Deref(s.TurnOwed) })
+	if open := readAsk(app, asked.ID); open == nil || open.Reply != nil {
+		t.Fatalf("once the chat was seen the question reads %+v, want it still open", open)
+	}
+	requireAnswered(t, app, asked.ID, protocol.AskAnswer{Key: "q1", Picked: []string{"Find renewals"}})
+	if task := w.HeadlessTask(); !strings.HasSuffix(task.Prompt, "The user answered \"What first?\": Find renewals") {
+		t.Fatalf("after the answer the bot was given %q, want the answer", task.Prompt)
+	}
+}
