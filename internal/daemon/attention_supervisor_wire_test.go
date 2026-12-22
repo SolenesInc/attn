@@ -376,7 +376,6 @@ func TestABackgroundWaitIsJudgedWhenAnotherChangeFallsDueWithItsTwentyMinuteChec
 }
 
 func TestABackgroundWaitIsJudgedTwentyMinutesAfterTheLastModelRequest(t *testing.T) {
-	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "s1")
