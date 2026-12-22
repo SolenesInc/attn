@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: racing SDK parity scenarios",
+  "at": "2026-12-22T23:31:02.729Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51023642884",
+  "repairs": "c63bb7c64"
+}
