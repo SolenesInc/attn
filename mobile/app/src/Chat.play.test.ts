@@ -817,6 +817,13 @@ const waits = (...texts: ReadonlyArray<string>) => ({
   inbox: texts.map((text) => ({ text, steer: false, author: victor })),
 })
 const field = Locator.tag('input')
+const compactionAt = (event: 'compacting' | 'compaction_failed', text: string): ChatRow => ({
+  _tag: 'notice',
+  id: event,
+  entry: 1,
+  event,
+  text,
+})
 const written = (w: World) => w.prop(field, 'value')
 const dialog = testId('chat-stop')
 const submitted = (w: World) => w.home(personal).request('submit_prompt')
@@ -922,6 +929,28 @@ describe('the message field of a chat', () => {
     ),
   )
 })
+
+it.effect('stops a compaction it was asked for, and has nothing to stop in one while idle', () =>
+  opened((w) =>
+    Effect.gen(function* () {
+      const compacting = compactionAt('compacting', 'Compacting')
+      const target = { conversation: 'one', entry: 1 }
+      yield* shows(w, chatOf([compacting], { state: { status: 'compacting', compaction: 'idle' } }))
+      yield* w.expect(button('Stop')).toBeAbsent()
+      yield* w.showChat(
+        chatOf([compacting], { state: { status: 'compacting', compaction: 'request', stopTarget: target } }),
+      )
+      yield* w.type(field, 'And then the docs')
+      yield* w.press(button('Queue'))
+      assert.propertyVal(submitted(w).command, 'text', 'And then the docs')
+      yield* confirmStop(w)
+      assert.deepStrictEqual(stopSent(w).stopped?.target, target)
+      yield* w.showChat(chatOf([compactionAt('compaction_failed', 'Compaction failed: stopped')]))
+      yield* sees(w, 'Compaction failed: stopped')
+      yield* w.expect(button('Continue')).toBeAbsent()
+    }),
+  ),
+)
 
 describe('stopping a chat', () => {
   const interrupted = (requestId: string, ...texts: ReadonlyArray<string>): ChatRow => ({
