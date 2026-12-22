@@ -116,7 +116,7 @@ fn main() -> ExitCode {
     let waker = handle.clone();
     let main = handle.clone();
     let logo_cache_dir = launch.instance.data_dir.join("cache").join("harness-logos");
-    let (links, _window) = attn_app::connect(
+    let (_links, _window) = attn_app::connect(
         &store,
         attn_app::LastProfile::in_dir(&launch.instance.data_dir),
         |terminals, replies| launch.link_config(terminals, replies, performance),
@@ -124,6 +124,8 @@ fn main() -> ExitCode {
         move || waker.wake(),
         move |update| handle.update_if(update),
     );
+    #[cfg(target_os = "macos")]
+    let links = &_links;
     #[cfg(target_os = "macos")]
     let _network = {
         let home = links.home.commands();
