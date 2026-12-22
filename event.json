@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: chat.model from a bot Page opens an invisible modal that traps keyboard focus when the chat tile is not mounted (native/crates/attn-app/src/module/commands.rs:492)",
+  "at": "2026-12-22T01:51:14.357Z",
+  "detail": "# Invisible focus-trapping model picker\n\nCommit 138b0f614d22b29cf034676523cf58a3fa8229ca (seed s-234nxj). attn-app module/commands.rs:492-511, settings/route.rs:1936-1973, chat/talk.rs:1653-1676; internal/modules/builtin/bots/page.luau:354-372. Found by unit G of Review main pass 179 (seed s-4cardz), reproduced by an independent verifier.\n\nTrigger: a bot's chat was loaded once; the user views the bot Page without the chat tile mounted in that view (other desktop, zoomed Page, pop-out) and clicks Chat model. The picker anchors to the chat composer chip key, which is absent: nothing paints or hit-tests, yet ModalScope traps focus in the invisible filter until dismissed.\n\nFix: anchor to a mounted element in the caller's tile, falling back to a window-centred modal; return focus to a real element; wire test."
+}
