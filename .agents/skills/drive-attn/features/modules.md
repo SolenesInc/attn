@@ -49,6 +49,7 @@ the daemon sends the app no module, the app shows attn's own sidebar, and a
 - `phone-screen`: an iPhone at Home Gateway api 31+ runs the profile's sidebar screen (`sidebar.screen`, else the first `sidebar` screen) from `module_sources` and `attn_data`; older builds get no modules and say "This home shows no module screen."; presses open agents, other commands/writes refuse, and "Share timing" exports script timing.
 - `screen-problems`: each window reports its module screens' script problems to the home (`module_screen_report`), and `attn module show` says for each screen of the running version whether a window shows it and lists its problems, kept in memory per app connection and profile. The phone reports none.
 - `surfaces`: behind `surfaces_enabled`, a `[screen.<name>]` with `surface = "<data>"` draws the tree of nodes its module's program writes, and each node's action runs one of the module's commands; `attn module guide surface` lists the kinds, and `examples/modules/kanban` is the example.
+- `screen-shot`: `attn surface shot|press <module>/<screen>` pictures a module screen's tile and presses in it, with `modules_enabled` alone, using whichever tile of the screen a window shows. The picture and its points cover the whole tile body, the programs notice included, and leave out open menus. Tests: `module_shot_wire_test.go`, `module_shots.rs`.
 - `session-surfaces`: behind `surfaces_enabled`, `attn surface open|read|shot|press|ls|close|guide` shows a one-task surface beside a session (printing plain text outside attn or on a sessionless file open), delivers answers to the session's inbox or refuses if no listener exists, sweeps orphan tiles on restart and copy close, and draws `attn://surface/<id>` links beside asks.
 - `agent-steps`: with the attention queue flow on, next and previous agent follow the sidebar screen's first list while it fills the sidebar place, shown or hidden; with it off they step desktops, as without modules.
 
@@ -67,6 +68,7 @@ the daemon sends the app no module, the app shows attn's own sidebar, and a
 ### Agents
 
 - `attn module ...` (`internal/catalog/content/module.yaml`; MCP tools `module_*`). The attn map's row "Build or change a module (sidebar, title bar, tile)" in MCP instructions and "Build or change an attn module (sidebar, title bar, or tile app)" in the CLI launch map (both behind `modules_enabled`) point to `module guide`.
+- `attn surface shot|press <module>/<screen>`: `attn module guide` names both in its workflow.
 - `attn surface ...` (`internal/catalog/content/surface.yaml`; MCP tools `surface_*`). The lead and the row "Show or read a surface" in MCP instructions, and the row "Show the user something for one task" in the CLI launch map, all behind `surfaces_enabled`, point to `surface guide`.
 
 ### Triggers
@@ -80,6 +82,7 @@ Preconditions:
 - The baseline instance, with a copy of real data for comparing with attn's own sidebar, and the app in the macOS VM ([macOS VM](../../../../docs/internal/macos-vm.md)) for anything you look at.
 - Run `./attn settings set modules_enabled true` and `./attn settings set queue_mode_enabled true` before launching the app.
 
+- **A screen seen and pressed.** Open a module screen in a tile, then run `./attn surface shot <module>/<screen> --to /tmp/screen.png` from a mock agent or with `--profile`, read the picture, `./attn surface press <module>/<screen> --at x,y` on a button in it, and shoot again. With the tile out of view the refusal names its desktop.
 - **Off.** With `modules_enabled` off, `./attn module ls` refuses naming the setting and `./attn settings set sidebar.screen sessions/sessions` leaves attn's own sidebar (`sidebar.queue`) on screen.
 - **Sidebar.** Open the palette, type `sessions sidebar`, `enter`: `module.sidebar` replaces `sidebar.queue` and lists the same agents in the same order. `bridge shot` both sidebars for the comparison.
 - **Order follows a change.** `./attn turn open` from a mock agent: its row moves into `queue.turns` inside `queue.waiting-well` and `queue.waiting-head` counts it. `mod+down` from Home opens the head's agent; again opens the next in the list's order.

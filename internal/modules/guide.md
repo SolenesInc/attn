@@ -16,6 +16,7 @@ Read the part you need before editing:
 3. Edit files in that folder. Dotfiles other than `.luaurc` (and dot-prefixed folders) are ignored when building a version. For Luau screens, keep the path of each `store.list` call and the `key` of each `ui.list` stable across versions so the user's cursor and scroll position stay put. Script-local variables reset on reload, so put durable state in `[data]`.
 4. Run `attn module apply <module>`. attn validates `module.toml`, compiles every Luau script, and starts each screen once against empty data. On refusal, the running version stays.
 5. Ask the user to open the screen (from the palette for a tile screen, or **Show \<Screen\> in the sidebar** in attention queue flow), then run `attn module show <module>` to check for runtime errors in draw or handlers. A screen no window shows reports no problems.
+6. Look at a screen a tile shows with `attn surface shot <module>/<screen>`, and try it with `attn surface press <module>/<screen> <key>` (or `--at x,y`, a point of the picture). An open menu is not in the picture.
 
 To revert, run `attn module undo <module>` (the folder keeps your edits; for a built-in module's first version, the built-in runs again). To discard your profile's copy of a built-in module, run `attn module restore <module>`.
 

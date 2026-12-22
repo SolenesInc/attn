@@ -397,6 +397,12 @@ fn title_of(name: &str) -> String {
     .replace(['-', '_'], " ")
 }
 
+/// The element that holds all a module tile draws, so its picture and its points cover the
+/// notice above the screen too.
+pub(crate) fn body_key(leaf: &str) -> String {
+    format!("module.{leaf}.body")
+}
+
 pub(crate) fn tile_body(state: &State, desktop: &str, leaf: &str, params: &str, t: &Tokens) -> El {
     match tile_screen(&state.facts, params) {
         Ok(screen) => {
@@ -408,18 +414,20 @@ pub(crate) fn tile_body(state: &State, desktop: &str, leaf: &str, params: &str, 
             let drawn = screen.draw(state, &key, leaf, subject, t);
             let notice = programs::notice(state, &screen.module, leaf, t);
             let body = col()
-                .key(format!("module.{leaf}.body"))
+                .key(body_key(leaf))
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
+                .fill(t.bg_tile)
                 .children(notice.map(|notice| Reader::new().push_all([notice]).bare(t)))
                 .child(escape::order(drawn, key.clone(), escape::Last::LeaveTile));
             programs::keys(body, key)
         }
         Err(why) => col()
-            .key(format!("module.{leaf}.missing"))
+            .key(body_key(leaf))
             .w_full()
             .grow(1.0)
+            .fill(t.bg_tile)
             .center()
             .child(attn_ui::system::words(
                 why,

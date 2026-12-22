@@ -35,7 +35,7 @@ impl FrameCost {
     }
 }
 
-pub(super) fn of(view: &ViewDocument) -> Option<&ViewPart> {
+pub(crate) fn of(view: &ViewDocument) -> Option<&ViewPart> {
     (view.parts.iter()).find(|part| part.script.is_some() && part.problem.is_none())
 }
 

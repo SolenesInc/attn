@@ -61,7 +61,6 @@ var allowedClientLoopSends = map[string]string{
 	"internal/daemon/module_source.go (*Daemon).toProfileClients":            "filters to client.selectedProfile() == profile",
 	"internal/daemon/plugin_declarative.go (*Daemon).reconcilePluginModules": "sends plugin module state scoped to client.selectedProfile()",
 	"internal/daemon/profiles.go (*Daemon).handleProfileDelete":              "re-selects clients on the deleted profile onto the remaining profile and refreshes their snapshots",
-	"internal/daemon/surface_commands.go (*Daemon).askSurfaceTile":           "filters to trusted apps on profileID",
 	"internal/daemon/surface_session.go (*Daemon).surfacesSettingChanged":    "sendSessionSurfaces sends session surfaces scoped to client.selectedProfile()",
 }
 

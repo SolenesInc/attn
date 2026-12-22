@@ -1,9 +1,8 @@
-pub(crate) mod agent;
 mod answers;
 mod commands;
 mod draw;
-mod keys;
-mod script;
+pub(crate) mod keys;
+pub(crate) mod script;
 mod sounds;
 mod start;
 pub(crate) mod values;

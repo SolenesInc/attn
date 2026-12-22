@@ -109,6 +109,7 @@ mod wire {
     mod module_programs;
     mod module_pull_requests;
     mod module_screens;
+    mod module_shots;
     mod module_sidebar_actions;
     mod module_subjects;
     mod module_surfaces;

@@ -286,7 +286,7 @@ pub(crate) fn drain(state: &mut State, tx: &mut Tx) -> bool {
     for reply in replies {
         if crate::callouts::receive(state, &reply, tx)
             || crate::browser::receive(state, &reply, tx)
-            || crate::view::agent::receive(state, &reply, tx)
+            || crate::tile_agent::receive(state, &reply, tx)
             || crate::notebook::receive(state, &reply, tx)
             || crate::garden::receive(state, &reply, tx)
         {

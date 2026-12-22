@@ -79,6 +79,7 @@ mod system_idle;
 #[cfg(target_os = "macos")]
 pub mod tauri_settings;
 mod terminal;
+mod tile_agent;
 mod title_bar;
 mod update_run;
 mod view;

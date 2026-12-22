@@ -1,18 +1,17 @@
 package daemon
 
 import (
-	"bytes"
 	"cmp"
 	"context"
-	"encoding/base64"
 	"encoding/json"
-	"image/png"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/layouttree"
+	"github.com/victorarias/attn/internal/modules"
+	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/surface"
@@ -305,13 +304,16 @@ func (d *Daemon) runSurfaceRead(ctx context.Context, c command.Caller, a command
 			}
 		}
 		d.home.surfaces.mu.Unlock()
-		_, _, shown := d.surfaceTileTarget(profile.ID, s.id)
+		tiles, err := d.surfaceTiles(profile.ID, s.id)
+		if err != nil {
+			return nil, err
+		}
 		return protocol.SurfaceReadResult{
 			Surface: s.id,
 			Title:   optionalReason(title),
 			Plain:   plain,
 			Nodes:   nodes,
-			Shown:   protocol.Ptr(shown),
+			Shown:   protocol.Ptr(len(tiles) > 0),
 			Answers: answers,
 		}, nil
 
@@ -333,8 +335,18 @@ func (d *Daemon) runSurfaceClose(_ context.Context, c command.Caller, a command.
 	return protocol.SurfaceCloseResult{Surface: a.Surface, Closed: true}, nil
 }
 
+func (d *Daemon) surfaceTileProfile(c command.Caller, target string) (profiles.Profile, error) {
+	if !strings.Contains(target, "/") {
+		return d.surfacesProfile(c)
+	}
+	if !d.on(setting.ModulesEnabled) {
+		return profiles.Profile{}, setting.ModulesEnabled.Refusal()
+	}
+	return d.resolveGardenProfile(c.Session, c.Profile, "")
+}
+
 func (d *Daemon) runSurfaceShot(ctx context.Context, c command.Caller, a command.SurfaceShotArgs) (any, error) {
-	profile, err := d.surfacesProfile(c)
+	profile, err := d.surfaceTileProfile(c, a.Surface)
 	if err != nil {
 		return nil, err
 	}
@@ -347,36 +359,19 @@ func (d *Daemon) runSurfaceShot(ctx context.Context, c command.Caller, a command
 	if err != nil {
 		return nil, err
 	}
-	picture, err := base64.StdEncoding.DecodeString(protocol.Deref(reply.Png))
-	if err != nil {
-		return nil, command.Refuse(command.CodeBadCapture, "the app's picture is not base64: %v", err)
-	}
-	size, err := png.DecodeConfig(bytes.NewReader(picture))
-	if err != nil {
-		return nil, command.Refuse(command.CodeBadCapture, "the app's picture is not a PNG: %v", err)
-	}
-	write := protocol.ViewShotWriteMessage{Cmd: protocol.CmdViewShotWrite, Path: to, Png: *reply.Png}
-	if host := callerHost(ctx); host != "" {
-		write.Host = protocol.Ptr(host)
-	}
-	if _, err := Call[struct{}](ctx, d.router(), write); err != nil {
-		return nil, command.Refuse(command.CodeWriteFailed, "write %s: %v", to, err)
-	}
-	return protocol.SurfaceShotResult{File: to, Width: size.Width, Height: size.Height}, nil
-}
-
-func (d *Daemon) runSurfacePress(_ context.Context, c command.Caller, a command.SurfacePressArgs) (any, error) {
-	profile, err := d.surfacesProfile(c)
+	width, height, err := d.saveShot(ctx, to, reply)
 	if err != nil {
 		return nil, err
 	}
-	request, err := viewPressRequest(command.ViewPressArgs{
-		Keys:  a.Keys,
-		Hover: a.Hover,
-		At:    a.At,
-		From:  a.From,
-		To:    a.To,
-	})
+	return protocol.SurfaceShotResult{File: to, Width: width, Height: height}, nil
+}
+
+func (d *Daemon) runSurfacePress(_ context.Context, c command.Caller, a command.SurfacePressArgs) (any, error) {
+	profile, err := d.surfaceTileProfile(c, a.Surface)
+	if err != nil {
+		return nil, err
+	}
+	request, err := viewPressRequest(a)
 	if err != nil {
 		return nil, err
 	}
@@ -387,80 +382,114 @@ func (d *Daemon) runSurfacePress(_ context.Context, c command.Caller, a command.
 	return protocol.SurfacePressResult{Missed: reply.Missed}, nil
 }
 
-func (d *Daemon) surfaceTileTarget(profileID, target string) (desktopTileKey, bool, bool) {
+type placedTile struct {
+	key     desktopTileKey
+	desktop string
+}
+
+func (d *Daemon) surfaceTiles(profileID, target string) ([]placedTile, error) {
 	_, desktops, err := d.profileStore(profileID).Arrangement()
 	if err != nil {
-		return desktopTileKey{}, false, false
+		return nil, err
 	}
-	modName, screenName, isModule := strings.Cut(target, "/")
+	var tiles []placedTile
 	for _, desktop := range desktops {
 		for _, leaf := range layouttree.TileLeaves(desktop.Tree) {
-			if isModule && leaf.TileKind == string(layouttree.TileKindModule) {
-				var mt moduleTile
-				if json.Unmarshal([]byte(leaf.TileParams), &mt) == nil && mt.Module == modName && mt.Screen == screenName {
-					return desktopTileKey{desktopID: desktop.ID, tileID: leaf.TileID}, true, true
-				}
-			}
-			if !isModule && leaf.TileKind == string(layouttree.TileKindSurface) {
-				if st, err := parseSurfaceTileParams(leaf.TileParams); err == nil && st.Surface == target {
-					return desktopTileKey{desktopID: desktop.ID, tileID: leaf.TileID}, true, true
-				}
+			if tileShowsSurface(leaf, target) {
+				tiles = append(tiles, placedTile{
+					key:     desktopTileKey{desktopID: desktop.ID, tileID: leaf.TileID},
+					desktop: profiles.DesktopLabel(desktop, desktops),
+				})
 			}
 		}
 	}
-	return desktopTileKey{}, false, false
+	return tiles, nil
+}
+
+func tileShowsSurface(leaf layouttree.TileLeaf, target string) bool {
+	modName, screenName, isModule := strings.Cut(target, "/")
+	switch {
+	case isModule && leaf.TileKind == string(layouttree.TileKindModule):
+		var tile moduleTile
+		return json.Unmarshal([]byte(leaf.TileParams), &tile) == nil && tile.Module == modName && tile.Screen == screenName
+	case !isModule && leaf.TileKind == string(layouttree.TileKindSurface):
+		tile, err := parseSurfaceTileParams(leaf.TileParams)
+		return err == nil && tile.Surface == target
+	}
+	return false
+}
+
+func (d *Daemon) moduleScreen(profileID, target string) (modules.Screen, error) {
+	modName, screenName, _ := strings.Cut(target, "/")
+	source, err := d.home.modules.Running(profileID, modName)
+	if err != nil {
+		return modules.Screen{}, refusedModule(err)
+	}
+	var names []string
+	for _, screen := range source.Manifest.Screens {
+		if screen.Name == screenName {
+			return screen, nil
+		}
+		names = append(names, screen.Name)
+	}
+	return modules.Screen{}, command.Refuse(command.CodeNotFound, "module %s has no screen %s; its screens: %s", modName, screenName, cmp.Or(strings.Join(names, ", "), "none"))
+}
+
+func (d *Daemon) noSurfaceTile(profileID, target string) error {
+	if !strings.Contains(target, "/") {
+		return command.Refuse(command.CodeNotShown, "no tile shows surface %s; open it again with {attn surface open}, passing its file and the id %s", target, target)
+	}
+	screen, err := d.moduleScreen(profileID, target)
+	if err != nil {
+		return err
+	}
+	if screen.Place == modules.PlaceTitleBar {
+		return command.Refuse(command.CodeNotShown, "%s draws in the title bar, so no tile shows it and attn cannot picture or press it. Check its problems with {attn module show} instead", target)
+	}
+	return command.Refuse(command.CodeNotShown, "no tile shows %s; ask the user to open it from the command palette, then try again", target)
 }
 
 func (d *Daemon) askSurfaceTile(profileID, target string, request protocol.ViewTileRequestMessage) (protocol.ViewTileResultMessage, error) {
-	if !strings.Contains(target, "/") {
-		if _, err := d.lookupSessionSurface(profileID, target); err != nil {
-			return protocol.ViewTileResultMessage{}, err
+	var none protocol.ViewTileResultMessage
+	if strings.Contains(target, "/") {
+		if _, err := d.moduleScreen(profileID, target); err != nil {
+			return none, err
 		}
+	} else if _, err := d.lookupSessionSurface(profileID, target); err != nil {
+		return none, err
 	}
-	key, found, _ := d.surfaceTileTarget(profileID, target)
-	notShown := command.Refuse(command.CodeNotShown, "no window shows surface %s now", target)
-	if !found {
-		return protocol.ViewTileResultMessage{}, notShown
+	tiles, err := d.surfaceTiles(profileID, target)
+	if err != nil {
+		return none, err
 	}
-	var apps []*wsClient
-	if d.wsHub != nil {
-		d.wsHub.ForEachClient(func(client *wsClient) {
-			if client.isTrustedAppClient() && client.selectedProfile() == profileID {
-				apps = append(apps, client)
-			}
-		})
+	if len(tiles) == 0 {
+		return none, d.noSurfaceTile(profileID, target)
 	}
+	apps := d.profileApps(profileID)
 	if len(apps) == 0 {
-		return protocol.ViewTileResultMessage{}, notShown
+		return none, command.Refuse(command.CodeNotShown, "no window shows %s: the attn app is not open on this profile. Ask the user to open it, then try again", target)
 	}
-	request.Event = protocol.EventViewTileRequest
-	request.DesktopID, request.TileID = key.desktopID, key.tileID
-	var lastErr error
-	for _, app := range apps {
-		reply, err := d.viewTileRequests.ask(app, viewTileTimeout, func(requestID string) bool {
-			request.RequestID = requestID
-			return d.sendToClient(app, request)
-		}, viewTileReply{err: command.Refuse(command.CodeAppUnavailable, "the attn app is unavailable")},
-			viewTileReply{err: command.Refuse(command.CodeAppUnavailable, "the attn app did not answer within %s; a covered or minimized window draws nothing. Ask the user to show the tile, then try again", viewTileTimeout)})
-		if err == nil {
-			err = reply.err
+	var failed error
+	var desktops []string
+	for _, tile := range tiles {
+		if !slices.Contains(desktops, tile.desktop) {
+			desktops = append(desktops, tile.desktop)
 		}
-		if err != nil {
-			lastErr = err
-			continue
+		for _, app := range apps {
+			result, err := d.askTile(app, tile.key, request)
+			switch {
+			case err != nil:
+				failed = err
+			case result.Refused != nil && *result.Refused == protocol.ViewTileRefusalNotShown:
+			case !result.Success:
+				return result, command.Refuse(command.CodeRefused, "%s", cmp.Or(protocol.Deref(result.Error), "the app could not act on the tile"))
+			default:
+				return result, nil
+			}
 		}
-		result := reply.result
-		if result.Refused != nil && *result.Refused == protocol.ViewTileRefusalNotShown {
-			lastErr = notShown
-			continue
-		}
-		if !result.Success {
-			return result, command.Refuse(command.CodeRefused, "%s", cmp.Or(protocol.Deref(result.Error), "the app could not act on the tile"))
-		}
-		return result, nil
 	}
-	if lastErr != nil {
-		return protocol.ViewTileResultMessage{}, lastErr
+	if failed != nil {
+		return none, failed
 	}
-	return protocol.ViewTileResultMessage{}, notShown
+	return none, command.Refuse(command.CodeNotShown, "no window shows %s now: its tile is on %s. Ask the user to bring that tile into view, then try again; another desktop, a maximized tile, an open panel or a folded tile can hide it", target, strings.Join(desktops, " and "))
 }

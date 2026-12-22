@@ -3,8 +3,9 @@ use attn_protocol::{ViewTilePoint, ViewTileRequestMessage, ViewTileResultMessage
 use base64::Engine as _;
 use rune::{Key, KeyEvent, Mods, Pixels, Tx};
 
-use super::keys::{self, Hands};
 use crate::State;
+use crate::view::keys::{self, Hands};
+use crate::view::script;
 
 pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> bool {
     if reply.event != "view_tile_request" {
@@ -54,6 +55,7 @@ fn act(state: &mut State, place: TileKey, request: ViewTileRequestMessage, tx: &
 enum TargetKind {
     View,
     Surface,
+    Module,
 }
 
 fn target_kind(state: &State, place: &TileKey, tx: &Tx) -> Option<TargetKind> {
@@ -67,38 +69,43 @@ fn target_kind(state: &State, place: &TileKey, tx: &Tx) -> Option<TargetKind> {
     if (state.facts.tile_contents.get(place)).is_some_and(|c| c.message.view.is_some()) {
         return Some(TargetKind::View);
     }
-    let is_surface = state
+    let desktop = state
         .facts
         .desktops
         .iter()
-        .find(|d| d.id == place.desktop)
-        .and_then(|d| {
-            d.leaves().into_iter().find(|leaf| {
-                leaf.id == place.tile
-                    && leaf
-                        .tile()
-                        .is_some_and(|(k, _)| k == crate::surface::KIND || k == crate::module::KIND)
-            })
-        })
-        .is_some();
-    is_surface.then_some(TargetKind::Surface)
+        .find(|d| d.id == place.desktop)?;
+    let leaves = desktop.leaves();
+    let (kind, _) = leaves.iter().find(|leaf| leaf.id == place.tile)?.tile()?;
+    match kind {
+        crate::surface::KIND => Some(TargetKind::Surface),
+        crate::module::KIND => Some(TargetKind::Module),
+        _ => None,
+    }
 }
 
 fn view_key(tile: &str) -> String {
     format!("tile.{tile}.view")
 }
 
-fn capture_key(target: TargetKind, tile: &str) -> String {
+fn picture_key(target: TargetKind, tile: &str) -> String {
     match target {
         TargetKind::View => view_key(tile),
-        TargetKind::Surface => super::script::key(tile),
+        TargetKind::Surface => script::key(tile),
+        TargetKind::Module => crate::module::body_key(tile),
+    }
+}
+
+fn pointer_key(target: TargetKind, tile: &str) -> String {
+    match target {
+        TargetKind::View | TargetKind::Surface => script::key(tile),
+        TargetKind::Module => crate::module::body_key(tile),
     }
 }
 
 fn shoot(id: String, target: TargetKind, place: &TileKey, tx: &mut Tx) {
     tx.settle();
     tx.capture_subtree(
-        capture_key(target, &place.tile),
+        picture_key(target, &place.tile),
         move |state: &mut State, taken, tx: &mut Tx| {
             let scale = tx.scale();
             let reply = taken.and_then(|pixels| picture(&pixels, scale));
@@ -188,7 +195,7 @@ fn press(
     if target == TargetKind::View {
         let scripted = (state.facts.tile_contents.get(place))
             .and_then(|c| c.message.view.as_ref())
-            .and_then(super::script::of)
+            .and_then(script::of)
             .is_some();
         if !scripted {
             return answer(state, id, refused("needs_script"));
@@ -206,17 +213,17 @@ fn press(
             );
         }
     };
-    let script = super::script::key(&place.tile);
-    let tile = capture_key(target, &place.tile);
+    let within = pointer_key(target, &place.tile);
+    let tile = picture_key(target, &place.tile);
     tx.read_layout(tile.clone(), move |state: &mut State, rect, tx: &mut Tx| {
         let Some([x, y, ..]) = rect else {
             return answer(state, id, refused("not_shown"));
         };
         let at = |p: &ViewTilePoint| [x + p.x as f32, y + p.y as f32];
         match &pointer {
-            Pointer::Hover(p) => tx.point_in(script, at(p)),
-            Pointer::Press(p) => tx.press_in(script, at(p)),
-            Pointer::Drag(from, to) => tx.drag_in(script, at(from), at(to)),
+            Pointer::Hover(p) => tx.point_in(within, at(p)),
+            Pointer::Press(p) => tx.press_in(within, at(p)),
+            Pointer::Drag(from, to) => tx.drag_in(within, at(from), at(to)),
         }
         answer_once_given(id, tile, tx);
     });
@@ -251,7 +258,7 @@ fn give_key(
     let Some(ev) = key_event(name) else {
         return false;
     };
-    if target == TargetKind::Surface {
+    if target != TargetKind::View {
         if state.views.scripts.press_surface_key(place, &ev) {
             return true;
         }
