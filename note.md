@@ -1,0 +1,3 @@
+The Sessions sidebar no longer says "Nothing owed" above rows that wait for you. A module screen caches each list's heads and rows, and a head that counted a second list kept the old count when the two lists were placed in different frames, which happens on a busy machine. Counting a list is now a read like any other, so the head is drawn again when that list moves. This holds for every module's lists.
+
+Native wire tests now settle only once every module screen has placed its items, so they stop failing on a loaded machine. With 20 copies pinned to 2 cores, `every_action_of_attn_s_sidebar_...` failed 34 of 140 runs before and 0 of 140 after.
