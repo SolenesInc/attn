@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: PTY upgrade tests: released daemons panic on the step clock greeting",
+  "at": "2026-12-22T06:24:05.557Z",
+  "fixesBug": "85782f5be41ac599fd8672554afbf5160e18f899"
+}
