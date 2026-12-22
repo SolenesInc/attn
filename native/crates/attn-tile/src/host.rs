@@ -11,7 +11,7 @@ use attn_ui::system::{Button, Look};
 use rune::{El, Tx, Waker, col};
 use rune_luau::{Data, LogLevel, Script, ScriptOptions, Sources, mlua};
 
-use crate::doors::{self, Done, Doors, SharedDoors};
+use crate::doors::{self, Done, Doors, Failure, SharedDoors};
 use crate::fences::{self, Account};
 use crate::fields::{Fields, FieldsOf, Paste, PastesOf};
 use crate::kinds;
@@ -58,10 +58,12 @@ pub struct Report<K = String> {
 }
 
 /// What a screen's running script raised, as Luau says it, and where: the file of the module it
-/// names, else the screen's own script.
+/// names, else the screen's own script. A failed `render` stands until one succeeds, and any
+/// other error `closes` with [`Scripts::close_raised`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Raised {
     pub text: String,
+    pub closes: bool,
     pub file: Option<String>,
     pub line: Option<u32>,
 }
@@ -347,8 +349,12 @@ impl<K> Tile<K> {
                 .render_error
                 .borrow()
                 .clone()
-                .or_else(|| self.doors.borrow().error.clone()),
+                .or_else(|| Some(self.doors.borrow().error.as_ref()?.text.clone())),
         }
+    }
+
+    fn closed(&self) -> bool {
+        (self.doors.borrow().error.as_ref()).is_some_and(|error| error.closed)
     }
 
     fn told(&self) -> Told {
@@ -1225,16 +1231,32 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     }
 
     /// What the script running at `key` raised and [`Scripts::reports`] says: none while it runs
-    /// well, and none for one that failed to start or that attn stopped, whose card says why.
+    /// well, none for one that failed to start or that attn stopped, whose card says why, and none
+    /// for an error the person closed.
     pub fn raised(&self, key: &K) -> Option<Raised> {
         let tiles = self.tiles.borrow();
         let tile = tiles.get(key).filter(|tile| tile.running())?;
+        let closes = tile.render_error.borrow().is_none();
+        if closes && tile.closed() {
+            return None;
+        }
         let text = tile.problem()?;
         Some(Raised {
+            closes,
             file: tile.source.borrow().file_of(&text),
             line: line_of(&text),
             text,
         })
+    }
+
+    /// Leaves out of [`Scripts::raised`] the error a handler or an order function of the script at
+    /// `key` raised, until the script raises one again.
+    pub fn close_raised(&self, key: &K) {
+        if let Some(tile) = self.tiles.borrow().get(key)
+            && let Some(error) = &mut tile.doors.borrow_mut().error
+        {
+            error.closed = true;
+        }
     }
 
     /// Moves whenever what a tile draws may have changed: a turn that changed it, a handler the
@@ -1254,6 +1276,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 tile.starts.get(),
                 tile.givens.get(),
                 tile.problem(),
+                tile.closed(),
                 tile.screen.revision(),
             )
                 .hash(&mut h);
@@ -1546,7 +1569,7 @@ pub(crate) fn options<S: 'static>(
                     d.fence_hits
                         .push(line.lines().next().unwrap_or_default().to_owned());
                 } else if level == LogLevel::Error {
-                    d.error = Some(line.to_owned());
+                    d.error = Some(Failure::new(line));
                 }
             }
         });
@@ -1620,7 +1643,7 @@ fn surface<S: 'static, K>(
                 .fence_hits
                 .push(format!("render used {cpu_ms:.0} ms in one built-in call"));
         }
-        *tile.render_error.borrow_mut() = failed;
+        *tile.render_error.borrow_mut() = failed.map(|failed| failed.text);
         el
     })
 }

@@ -60,11 +60,27 @@ pub(crate) struct Doors {
     pub(crate) fence_hits: Vec<String>,
     pub(crate) cleared: Vec<(String, String)>,
     pub(crate) settled: Vec<(String, String, u64)>,
-    pub(crate) error: Option<String>,
+    pub(crate) error: Option<Failure>,
     pub(crate) spent_ms: f64,
 }
 
 pub(crate) type SharedDoors = Rc<RefCell<Doors>>;
+
+/// An error the script raised, and whether the person closed the notice of it.
+#[derive(Clone, Hash)]
+pub(crate) struct Failure {
+    pub(crate) text: String,
+    pub(crate) closed: bool,
+}
+
+impl Failure {
+    pub(crate) fn new(text: &str) -> Failure {
+        Failure {
+            text: text.to_owned(),
+            closed: false,
+        }
+    }
+}
 
 /// An attn command a screen ran with `attn.run`, a write a screen ran with `store.put` or
 /// `store.remove`, or an action a surface's node ran, and what takes its outcome. A surface's

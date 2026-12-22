@@ -7,7 +7,7 @@ use attn_protocol::{
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::browser::press;
 use super::module_screens::{says, with_modules};
@@ -18,6 +18,17 @@ const SCREEN: &str = r#"
 local ui = require("@rune/ui")
 local store = require("@attn/store")
 local rows = require("./lib/rows")
+local marks = store.list("marks", {
+	order = function(mark, read, key)
+		if mark.bad then
+			error("order went wrong")
+		end
+		return { "kept", key }
+	end,
+	row = function(mark, read, at)
+		return ui.text("mark", {})
+	end,
+})
 return {
 	render = function()
 		if store.read.value("broken") then
@@ -31,6 +42,7 @@ return {
 				rows.fail()
 			end }),
 			ui.text("SAID", { key = "KEY.said" }),
+			ui.list({ key = "KEY.marks", from = marks, scrollY = false }),
 		})
 	end,
 }
@@ -123,16 +135,35 @@ fn folder(path: &str, problems: Vec<ModuleProblem>) -> ModuleFolderEvent {
     }
 }
 
-fn breaks_render(broken: bool) -> ModuleDataChangedEvent {
+fn data(path: &[&str], value: Value) -> ModuleDataChangedEvent {
     ModuleDataChangedEvent {
         module: "probe".into(),
         profile_id: "work".into(),
         changes: vec![ModuleDataChange {
-            path: vec!["broken".into()],
-            value: Some(json!(broken)),
+            path: path.iter().map(|part| (*part).to_owned()).collect(),
+            value: Some(value),
         }],
         ..ModuleDataChangedEvent::new()
     }
+}
+
+fn breaks_render(broken: bool) -> ModuleDataChangedEvent {
+    data(&["broken"], json!(broken))
+}
+
+fn close_button(world: &World, notice: &str) -> bool {
+    let key = format!("{notice}.dismiss");
+    (world
+        .screen()
+        .descendants(Target::key("window"))
+        .into_iter())
+    .any(|node| node.key.as_deref() == Some(key.as_str()))
+}
+
+fn close(world: &mut World, notice: &str) {
+    let key = format!("{notice}.dismiss");
+    world.gesture(|app| app.click(Target::key(key.as_str())));
+    world.settle();
 }
 
 /// Every notice about a module's problem the window shows, by its key.
@@ -259,6 +290,75 @@ fn a_script_s_error_shows_above_its_screen_until_render_succeeds_or_another_vers
     );
 }
 
+#[test]
+fn a_handler_s_or_an_order_function_s_error_closes_until_the_script_raises_one_again() {
+    let mut world = probing(Daemon::scripted(), &[]);
+    let syntax = problem(Some("side.luau"), Some(3), "expected 'end'");
+    world.daemon.emit(folder("/modules/probe", vec![syntax]));
+    for (handler, notice) in [
+        ("panel.handler", TILE_SCRIPT),
+        ("side.handler", SIDEBAR_SCRIPT),
+    ] {
+        for _ in 0..2 {
+            world.gesture(|app| app.click(Target::key(handler)));
+            world.settle_until("the same error shows again", |world| {
+                says(world, notice).is_some()
+            });
+            close(&mut world, notice);
+            assert_eq!(says(&world, notice), None);
+        }
+    }
+
+    world
+        .daemon
+        .emit(data(&["marks", "a"], json!({"bad": true})));
+    world.settle_until("the order function's error shows", |world| {
+        [TILE_SCRIPT, SIDEBAR_SCRIPT]
+            .iter()
+            .all(|key| says(world, key).is_some_and(|said| said.contains("order went wrong")))
+    });
+    close(&mut world, TILE_SCRIPT);
+    assert_eq!(says(&world, TILE_SCRIPT), None);
+    assert!(
+        says(&world, SIDEBAR_SCRIPT).is_some(),
+        "each drawing's notice closes on its own"
+    );
+
+    world.daemon.emit(breaks_render(true));
+    world.settle_until("the failing render's error shows", |world| {
+        [TILE_SCRIPT, SIDEBAR_SCRIPT]
+            .iter()
+            .all(|key| says(world, key).is_some_and(|said| said.contains("draw went wrong")))
+    });
+    for notice in [TILE_FOLDER, SIDEBAR_FOLDER, TILE_SCRIPT, SIDEBAR_SCRIPT] {
+        assert!(says(&world, notice).is_some());
+        assert!(!close_button(&world, notice), "{notice} is still true");
+    }
+}
+
+#[test]
+fn a_script_s_notice_shows_its_error_s_first_line_and_the_home_is_told_the_whole_of_it() {
+    let mut world = probing(Daemon::scripted(), &[]);
+    world.gesture(|app| app.click(Target::key("panel.rows")));
+    world.settle_until("the error shows", |world| {
+        says(world, TILE_SCRIPT).is_some()
+    });
+    assert_eq!(
+        says(&world, TILE_SCRIPT).as_deref(),
+        Some("runtime error: lib/rows.luau:4: rows went wrong")
+    );
+    close(&mut world, TILE_SCRIPT);
+    let told = world.daemon.sent_of("module_screen_report");
+    let last = (told.iter().rev())
+        .find(|report| report["tile_id"] == "module-tile")
+        .expect("a report of the tile's screen");
+    let problem = last["problem"].as_str().expect("the problem still stands");
+    assert!(
+        problem.contains("rows went wrong") && problem.contains("stack traceback"),
+        "{problem}"
+    );
+}
+
 fn label(world: &World, notice: &str) -> Option<String> {
     says(world, &format!("{notice}.open"))
 }
@@ -303,7 +403,7 @@ fn a_problem_s_button_opens_its_file_at_its_line_as_a_terminal_s_link_does() {
 
     world.gesture(|app| app.click(Target::key("panel.handler")));
     world.settle_until("the error in the screen's own script names it", |world| {
-        label(world, TILE_SCRIPT).as_deref() == Some("panel.luau:12")
+        label(world, TILE_SCRIPT).as_deref() == Some("panel.luau:23")
     });
     world.gesture(|app| app.click(Target::key("panel.rows")));
     world.settle_until("an error in another file names that file", |world| {

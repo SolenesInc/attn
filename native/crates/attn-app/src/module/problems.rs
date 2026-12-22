@@ -1,8 +1,8 @@
 use attn_client::TileKey;
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Notice};
-use attn_ui::system::{Button, Size};
-use rune::Tx;
+use attn_ui::blocks::{Block, Inline, Notice};
+use attn_ui::system::{Button, IconSize, Size, icon_button};
+use rune::{El, Tx};
 
 use crate::State;
 use crate::shell::Holder;
@@ -44,7 +44,11 @@ fn folder(state: &State, module: &str, name: &str, beside: &Holder, t: &Tokens) 
         line: first.line.and_then(|line| line.try_into().ok()),
     };
     let notice = Notice::warn(key.clone(), said);
-    Some(opening(state, module, notice, &key, at, beside, t))
+    let notice = match open(state, module, &key, at, beside, t) {
+        Some(open) => notice.action(open),
+        None => notice,
+    };
+    Some(notice.build(t))
 }
 
 fn script(
@@ -61,24 +65,37 @@ fn script(
         file: raised.file,
         line: raised.line,
     };
-    let notice = Notice::error(key.clone(), raised.text);
-    Some(opening(state, module, notice, &key, at, beside, t))
+    let said = raised.text.lines().next().unwrap_or_default().to_owned();
+    let notice = Notice::error(key.clone(), said);
+    let actions = [
+        open(state, module, &key, at, beside, t),
+        raised.closes.then(|| close(&key, place, t)),
+    ];
+    let mut actions = actions.into_iter().flatten().peekable();
+    let notice = match actions.peek() {
+        Some(_) => notice.action(Inline::tight().children(actions)),
+        None => notice,
+    };
+    Some(notice.build(t))
 }
 
-/// `notice` with the button that opens the module's file it is about, when that file is known.
-fn opening(
-    state: &State,
-    module: &str,
-    notice: Notice,
-    key: &str,
-    at: At,
-    beside: &Holder,
-    t: &Tokens,
-) -> Block {
-    let folder = state.facts.module_folders.get(module);
-    let Some((file, folder)) = at.file.zip(folder) else {
-        return notice.build(t);
-    };
+/// The button that takes the script's notice away until the script raises an error again.
+fn close(key: &str, place: &TileKey, t: &Tokens) -> El {
+    let place = place.clone();
+    icon_button(
+        format!("{key}.dismiss"),
+        "Dismiss the script's error",
+        attn_ui::glyph::TIMES,
+        IconSize::Regular,
+    )
+    .on_press(move |state: &mut State| state.views.scripts.close_raised(&place))
+    .build(t)
+    .into()
+}
+
+/// The button that opens the module's file a notice is about, when that file is known.
+fn open(state: &State, module: &str, key: &str, at: At, beside: &Holder, t: &Tokens) -> Option<El> {
+    let (file, folder) = at.file.zip(state.facts.module_folders.get(module))?;
     let label = match at.line {
         Some(line) => format!("{file}:{line}"),
         None => file.clone(),
@@ -92,5 +109,5 @@ fn opening(
         })
         .build(t)
         .key(format!("{key}.open"));
-    notice.action(button).build(t)
+    Some(button.into())
 }

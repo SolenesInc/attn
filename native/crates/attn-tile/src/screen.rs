@@ -13,7 +13,7 @@ use rune::{El, GrowthSpec, KeyEvent, ScrollSpec, Tx, col};
 use rune_luau::mlua::{self, IntoLua, Lua, Table, Value};
 use rune_luau::{Data, Host, Press, Script};
 
-use crate::doors::{self, SharedDoors};
+use crate::doors::{self, Failure, SharedDoors};
 use crate::fences;
 use crate::local::{Kept, Local, Saved};
 use crate::order::{Ordered, Part, Position, Readers, Run};
@@ -1012,7 +1012,7 @@ impl Screen {
             current: None,
         });
         while let Err(error) = script.query(PLACE, []) {
-            self.doors.borrow_mut().error = Some(error.summary().to_owned());
+            self.doors.borrow_mut().error = Some(Failure::new(error.summary()));
             let failed = (self.placing.borrow_mut().as_mut()).and_then(|p| p.current.take());
             let Some((id, key)) = failed else { break };
             self.finish(id, &key, true, Run::default());
