@@ -29,7 +29,7 @@ func TestProfileDeletionRefusesAnAutomationUntilItIsDeleted(t *testing.T) {
 		if !applied.Success {
 			t.Fatalf("apply Side automation: %+v", applied)
 		}
-		w.advancePastScheduledRun(2 * time.Minute)
+		w.advancePastScheduledRun(*applied.Definition)
 		runs := automationRuns(t, cli, 1)
 		if len(runs) != 1 || runs[0].State != "delivered" {
 			t.Fatalf("first occurrence: %+v", runs)

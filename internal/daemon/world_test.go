@@ -292,13 +292,15 @@ func (w *world) now() time.Time {
 	return w.clock.Now()
 }
 
-// advancePastScheduledRun steps past the first run of an automation just applied whose schedule repeats every period, and
-// returns when that run was due. The daemon's first minute tick only starts the schedule, so it gets a step of its own.
-func (w *world) advancePastScheduledRun(period time.Duration) time.Time {
+// advancePastScheduledRun steps one schedule tick past the next run the daemon named for an automation just applied, and
+// returns when that run was due.
+func (w *world) advancePastScheduledRun(applied protocol.AutomationDefinitionSummary) time.Time {
 	w.T.Helper()
-	w.advance(time.Minute)
-	due := w.now().UTC().Truncate(period).Add(period)
-	w.advance(due.Sub(w.now()) + time.Minute)
+	due, err := time.Parse(time.RFC3339, protocol.Deref(applied.NextRunAt))
+	if err != nil {
+		w.T.Fatalf("automation %d names no next run: %v", applied.ID, err)
+	}
+	w.advance(due.Sub(w.now()) + daemon.AutomationScheduleTick)
 	return due
 }
 

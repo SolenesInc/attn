@@ -97,7 +97,7 @@ func TestAScheduledAutomationForAMemberMessagesItWhenDue(t *testing.T) {
 		if applied.NextRunAt == nil || applied.Member == nil || applied.Member.Ref != "member:trellis" || applied.Member.Name != "Trellis" || applied.LaunchDesktop != nil {
 			t.Fatalf("applied = %+v, want a next run time and an automation that messages member:trellis and opens no desktop", applied)
 		}
-		due := w.advancePastScheduledRun(5 * time.Minute)
+		due := w.advancePastScheduledRun(applied)
 		runs := automationRuns(t, cli, applied.ID)
 		if len(runs) != 1 || runs[0].State != "delivered" || protocol.Deref(runs[0].OccurrenceKey) != "scheduled:"+due.Format(time.RFC3339) || runs[0].Member == nil || runs[0].Member.Ref != "member:trellis" || runs[0].SeedID != nil || runs[0].SessionID != nil {
 			t.Fatalf("automation runs = %+v, want the run due at %s delivered to Trellis with no seed or session of its own", runs, due)

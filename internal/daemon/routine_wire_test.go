@@ -207,7 +207,7 @@ func TestADueRoutineRunsInItsOwnChatAndItsAnswerReachesTheBotsChat(t *testing.T)
 
 func TestARoutinesScheduleCountsFromTheMomentItIsSet(t *testing.T) {
 	r := newRoutineWorld(t)
-	r.advance(r.untilNextHour() - daemon.AutomationScheduleTick - 10*time.Second)
+	r.advance(time.Hour + r.untilNextHour() - daemon.AutomationScheduleTick - 10*time.Second)
 	rent := r.hourly("Rent check", "Check the rent.")
 	r.advance(daemon.AutomationScheduleTick)
 	r.HeadlessTask().Answer(noReply)
@@ -224,7 +224,9 @@ func TestARoutinesScheduleCountsFromTheMomentItIsSet(t *testing.T) {
 	}
 	r.advance(45 * time.Minute)
 	r.HeadlessTask().Answer(noReply)
-	next := r.awaitRun(rent.ID, "no_reply", func(run protocol.RoutineRun) bool { return run.ID != first.ID && protocol.Deref(run.Outcome) == "no_reply" })
+	next := r.awaitRun(rent.ID, "no_reply", func(run protocol.RoutineRun) bool {
+		return run.ID != first.ID && protocol.Deref(run.Outcome) == "no_reply"
+	})
 	if due, err := time.Parse(time.RFC3339, next.At); err != nil || due.Minute() != 30 {
 		t.Errorf("the moved routine ran for %s (%v), want half past", next.At, err)
 	}
