@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A bot chat on the Home desktop never counts as seen, so its turn stays owed and the phone keeps ringing",
+  "at": "2026-12-22T14:09:08.563Z",
+  "detail": "seenChats() skips any client that reports dashboard_visible=true, and the app reports that whenever the current desktop is the listed Home desktop, so it skips the client that is showing the chat.\n\nLocation: internal/daemon/bot_turns.go:110\nTrigger: surfaces_enabled and bots on, the Home desktop in front, open a bot from the sidebar (a chat on no desktop is placed on the current desktop, internal/store/profiles.go:1491-1509 and 1796-1799) and talk to it. dashboard_visible comes from native/crates/attn-app/src/home/mod.rs:153-158.\nEffect: after every reply the turn stays owed (unread mark) and the phone rings loudly (internal/daemon/phone_push.go:829, same botChatSeen) while the user reads the chat. Nothing settles it while the chat stays on Home. Before the commit it counted as seen. The commit's test models only the old Home screen covering a desktop.\nConfirmed by reading the code at 0d9d14555; no test was run.\n\nA fix needs: the daemon must learn that the chat is hidden, not that Home is in front. For example the app stops following chats while View::Home covers the desktop and seenChats drops the DashboardVisible test. Add a wire test for a chat whose tile is on the Home desktop.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/bot_turns.go",
+    "line": 110
+  },
+  "culprit": "8c73cd83fa5ea8e24ea9b7201419cbff3c909f81"
+}
