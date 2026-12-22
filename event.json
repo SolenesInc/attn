@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Edit fence and PR observation read different clocks",
+  "at": "2026-12-22T07:08:38.507Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50982311756",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "af6976d50d9fdaae1fd928a1e9d20e832923a5b4"
+}
