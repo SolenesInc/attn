@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: TestStaleFollowerGenerationDoesNotClobberRestartedServerTurn panics: test host has no clock",
+  "at": "2026-12-22T09:13:33.499Z",
+  "fixesBug": "d1e400af5d19b225f8379e5fdbfc5f3111ac0179"
+}
