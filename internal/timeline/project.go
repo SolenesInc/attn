@@ -146,7 +146,7 @@ func place(entries []chatlog.Entry, o Options) (items []placed, held map[string]
 		p := placed{id: e.ID, seq: e.Seq}
 		switch d := e.Data.(type) {
 		case chatlog.User:
-			p.row = protocol.ChatUserRow{Tag: "user", ID: e.ID, Entry: int(e.Seq), Author: author(&d.Author), Text: d.Text, Pictures: d.Pictures, At: nonzero(d.At)}
+			p.row = protocol.ChatUserRow{Tag: "user", ID: e.ID, Entry: int(e.Seq), Author: author(&d.Author), Text: d.Text, Pictures: d.Pictures, Ask: optional(d.Ask), At: nonzero(d.At)}
 			p.message = true
 		case chatlog.Attn:
 			p.row = protocol.ChatAttnRow{Tag: "attn", ID: e.ID, Entry: int(e.Seq), From: d.From, Text: d.Text, At: nonzero(d.At)}

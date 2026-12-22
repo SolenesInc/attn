@@ -85,6 +85,7 @@ type Delivery struct {
 	Ring                 *protocol.InboxRingRecord
 	// From says where attn's own input came from.
 	From *protocol.ChatFrom
+	Ask  string
 }
 
 func MaintenanceInput(domain Maintenance, key string, text string, placement Placement) Delivery {
@@ -483,7 +484,7 @@ func (l *lane) unlockedWhilePlacing(work func()) {
 }
 
 func (l *lane) placeOverConversationLocked(ctx context.Context, delivery Delivery, duringQuestion bool) (Attempt, bool) {
-	in := harness.Input{ID: delivery.ID.String(), Text: delivery.Text, Pictures: delivery.Pictures, Voice: delivery.voice, From: delivery.From, Ring: delivery.Ring, Turn: delivery.Turn, AfterTurn: delivery.AfterTurn, PendingApproval: duringQuestion, AskedInTurn: l.questionInTurn}
+	in := harness.Input{ID: delivery.ID.String(), Text: delivery.Text, Pictures: delivery.Pictures, Voice: delivery.voice, From: delivery.From, Ask: delivery.Ask, Ring: delivery.Ring, Turn: delivery.Turn, AfterTurn: delivery.AfterTurn, PendingApproval: duringQuestion, AskedInTurn: l.questionInTurn}
 	facts := l.monitor.sessionFactsLocked()
 	var custody harness.Custody
 	l.unlockedWhilePlacing(func() {

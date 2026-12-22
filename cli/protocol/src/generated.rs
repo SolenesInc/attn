@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "0d08cfbf2c60";
+pub const PROTOCOL_VERSION: &str = "62a37fe6c7f0";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -1176,6 +1176,27 @@ impl AskFollowUpResultMessage {
         Self::default()
     }
 }
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AskGetMessage {
+    pub ask_id: String,
+    pub cmd: String,
+}
+
+impl Default for AskGetMessage {
+    fn default() -> Self {
+        Self {
+            ask_id: Default::default(),
+            cmd: "ask_get".to_string(),
+        }
+    }
+}
+
+impl AskGetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AskImage {
     pub data_base64: String,
@@ -1320,6 +1341,30 @@ pub struct AskQuestion {
     pub when: Option<Vec<AskWhen>>,
 }
 pub type AskQuestionKind = String;
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AskReadMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<Ask>,
+    pub ask_id: String,
+    pub event: String,
+}
+
+impl Default for AskReadMessage {
+    fn default() -> Self {
+        Self {
+            ask: Default::default(),
+            ask_id: Default::default(),
+            event: "ask_read".to_string(),
+        }
+    }
+}
+
+impl AskReadMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AskReference {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4795,6 +4840,8 @@ impl ChatTurnRow {
 pub struct ChatUserRow {
     pub _tag: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author: Option<ChatAuthor>,
@@ -4809,6 +4856,7 @@ impl Default for ChatUserRow {
     fn default() -> Self {
         Self {
             _tag: "user".to_string(),
+            ask: Default::default(),
             at: Default::default(),
             author: Default::default(),
             entry: Default::default(),
@@ -21741,6 +21789,8 @@ pub struct SessionPlaceMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_user_composer: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bypass_initial_gate: Option<bool>,
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -21773,6 +21823,7 @@ impl Default for SessionPlaceMessage {
         Self {
             after_turn: Default::default(),
             allow_user_composer: Default::default(),
+            ask: Default::default(),
             bypass_initial_gate: Default::default(),
             cmd: "session_place".to_string(),
             compact: Default::default(),

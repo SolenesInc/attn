@@ -19,7 +19,6 @@ import (
 
 	"github.com/victorarias/attn/internal/sessioncost"
 	"github.com/victorarias/attn/internal/stepclock"
-	"github.com/victorarias/attn/internal/who"
 
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/launchcontract"
@@ -688,6 +687,10 @@ func deleteSessionRows(db *sql.DB, id protocol.SessionID, closedAskFact string) 
 	if err := deleteBotVersions(tx, "session_id", string(id)); err != nil {
 		return nil, fmt.Errorf("drop bot_versions: %w", err)
 	}
+	asks, err := closeSessionAsks(tx, id)
+	if err != nil {
+		return nil, err
+	}
 	for _, table := range sessionOwnedTables {
 		statements = append(statements, struct {
 			table, query string
@@ -698,10 +701,6 @@ func deleteSessionRows(db *sql.DB, id protocol.SessionID, closedAskFact string) 
 		if _, err := tx.Exec(statement.query, statement.args...); err != nil {
 			return nil, fmt.Errorf("drop %s: %w", statement.table, err)
 		}
-	}
-	asks, err := closeAsksTo(tx, who.ToSession(id))
-	if err != nil {
-		return nil, err
 	}
 	if err := appendFactsForIDs(tx, closedAskFact, asks, stepclock.Process().Wall()); err != nil {
 		return nil, err

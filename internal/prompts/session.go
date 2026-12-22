@@ -81,6 +81,10 @@ func botStanding(id, path string) Node {
 	return Use(id, path, Bind("name", Input(botName)), Bind("id", Input(botID)), Bind("folder", Input(botFolder)))
 }
 
+func botInterview(id, path string) Node {
+	return Use(id, path, Bind("id", Input(botID)), Bind("folder", Input(botFolder)))
+}
+
 func cliWords(id, path string) Node { return Use(id+"-cli", path+"-cli.md") }
 
 var (
@@ -126,8 +130,10 @@ var session = Recipient{
 			Compose(
 				When(Present(botName), Compose(
 					toolsOr(botStanding("session.bot-tools", "content/session/bot-tools.md"), botStanding("session.bot-cli", "content/session/bot-cli.md")),
-					When(Present(botInstructions), Use("session.bot-instructions", "content/session/bot-instructions.md", Bind("instructions", Input(botInstructions)))),
 					When(Enabled(botInstructionsCleared), Use("session.bot-instructions-cleared", "content/session/bot-instructions-cleared.md")),
+					Choose(Present(botInstructions),
+						Use("session.bot-instructions", "content/session/bot-instructions.md", Bind("instructions", Input(botInstructions))),
+						toolsOr(botInterview("session.bot-interview-tools", "content/session/bot-interview-tools.md"), botInterview("session.bot-interview-cli", "content/session/bot-interview-cli.md"))),
 				)),
 				When(Present(crewPriming), Compose(crewCleared, Input(crewPriming), quickCaptureGuidance)),
 				launchAttnMap,

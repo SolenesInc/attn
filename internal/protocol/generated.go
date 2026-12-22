@@ -1207,6 +1207,14 @@ type AskFollowUpResultMessage struct {
 	Success bool `json:"success"`
 }
 
+type AskGetMessage struct {
+	// AskID corresponds to the JSON schema field "ask_id".
+	AskID string `json:"ask_id"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+}
+
 type AskImage struct {
 	// DataBase64 corresponds to the JSON schema field "data_base64".
 	DataBase64 string `json:"data_base64"`
@@ -1344,6 +1352,17 @@ const AskQuestionKindFile AskQuestionKind = "file"
 const AskQuestionKindNumber AskQuestionKind = "number"
 const AskQuestionKindOne AskQuestionKind = "one"
 const AskQuestionKindText AskQuestionKind = "text"
+
+type AskReadMessage struct {
+	// Ask corresponds to the JSON schema field "ask".
+	Ask *Ask `json:"ask,omitempty,omitzero"`
+
+	// AskID corresponds to the JSON schema field "ask_id".
+	AskID string `json:"ask_id"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+}
 
 type AskReference struct {
 	// Host corresponds to the JSON schema field "host".
@@ -4330,6 +4349,9 @@ type ChatTurnRow struct {
 type ChatUserRow struct {
 	// Tag corresponds to the JSON schema field "_tag".
 	Tag string `json:"_tag"`
+
+	// Ask corresponds to the JSON schema field "ask".
+	Ask *string `json:"ask,omitempty,omitzero"`
 
 	// At corresponds to the JSON schema field "at".
 	At *int `json:"at,omitempty,omitzero"`
@@ -19245,6 +19267,9 @@ type SessionPlaceMessage struct {
 
 	// AllowUserComposer corresponds to the JSON schema field "allow_user_composer".
 	AllowUserComposer *bool `json:"allow_user_composer,omitempty,omitzero"`
+
+	// Ask corresponds to the JSON schema field "ask".
+	Ask *string `json:"ask,omitempty,omitzero"`
 
 	// BypassInitialGate corresponds to the JSON schema field "bypass_initial_gate".
 	BypassInitialGate *bool `json:"bypass_initial_gate,omitempty,omitzero"`

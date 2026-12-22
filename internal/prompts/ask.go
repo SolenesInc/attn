@@ -40,15 +40,26 @@ func askRecipient() Recipient {
 	files := Trimmed(ProducedBy(text("files", "The files the answer carried, one retrieval line each, rendered by the adapter."), "session/quick-capture-file"))
 	runs := text("runs", "One line per run of the ask's command blocks, and one per block never opened, rendered by the adapter.")
 	artifactsSeen := text("artifacts_seen", "One line per artifact of the ask the user opened in the app they answered from, with the version it showed when they sent, rendered by the adapter.")
+	rest := func() Node {
+		return Compose(
+			When(Present(note), fragment("note", note)),
+			When(Present(files), Use("ask.files", "content/ask/files.md", Bind("files", Input(files)))),
+			When(Present(artifactsSeen), Use("ask.artifacts-seen", "content/ask/artifacts-seen.md", Bind("artifacts_seen", Input(artifactsSeen)))),
+			When(Present(runs), Use("ask.runs", "content/ask/runs.md", Bind("runs", Input(runs)))))
+	}
+	botQuestion := text("question", "The question as the bot asked it, on one line.")
+	botAnswer := text("answer", "What the user picked, wrote and attached for the question, joined by the adapter.")
+	botLine := Choose(Present(botAnswer),
+		fragment("answer-bot", botQuestion, botAnswer),
+		fragment("answer-bot-unanswered", botQuestion))
+	botLines := ProducedBy(text("lines", "Each question's line in order, joined by the adapter."), "ask/answer-bot-line")
+	botReply := Compose(When(Present(botLines), Input(botLines)), rest())
 	reply := Use("ask.answer", "content/ask/answer.md",
 		Bind("subject", Input(text("subject", "Quoted ask subject."))),
 		Bind("ask_id", Input(text("ask_id", "Ask ID."))),
 		Bind("body", Compose(
 			When(Present(entries), Input(entries)),
-			When(Present(note), fragment("note", note)),
-			When(Present(files), Use("ask.files", "content/ask/files.md", Bind("files", Input(files)))),
-			When(Present(artifactsSeen), Use("ask.artifacts-seen", "content/ask/artifacts-seen.md", Bind("artifacts_seen", Input(artifactsSeen)))),
-			When(Present(runs), Use("ask.runs", "content/ask/runs.md", Bind("runs", Input(runs)))))))
+			rest())))
 	block := func() Node { return Input(text("block", "The block's number among the ask's command blocks, from 1.")) }
 	amend := Use("ask.command-amend", "content/ask/command-amend.md", Bind("ask_id", Input(text("ask_id", "Ask ID."))))
 	runNumber := text("run", "The run's number among the block's runs, from 2; absent for its first run.")
@@ -113,6 +124,8 @@ func askRecipient() Recipient {
 		On("help-details", "message_fragment", "The rest of attn ask --help after the markdown's syntax: a worked example, which seed an ask is about, images, and what to do after asking.", askHelpMore),
 		On("tool-details", "message_fragment", "The rest of the ask tool's description after the markdown's syntax: a worked question and where image paths resolve. Launch rules and the ask reference say the rest.", askToolMore),
 		On("answer", "inbox_content", "The user's answer, typed into the conversation of the ask's addressee: the seed's tender, or the asking agent when the ask is about no seed. A seed also keeps it as a note. The adapter validates answers against the ask.", reply),
+		On("answer-bot", "inbox_content", "The user's answer to an ask that a bot opened from its own chat, which reaches the bot as the user's message in that chat.", botReply),
+		On("answer-bot-line", "message_fragment", "One question of a bot's own ask and the user's answer to it.", botLine),
 		On("dismissed", "message_fragment", "That the user dismissed an ask without questions. It is a note on the ask's seed, and what attn ask show says of the ask afterward. No agent is woken with it.", dismissed),
 		On("follow-up", "inbox_content", "The user's follow-up on an ask they already answered or dismissed, typed into the conversation of whoever holds the ask now, as the answer was. A seed also keeps it as a note.", followUp),
 		On("entry", "message_fragment", "One question and the user's answer to it.", entry),

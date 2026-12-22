@@ -23,6 +23,7 @@ type chatRow struct {
 	Work      string `json:"work"`
 	Kind      string `json:"kind"`
 	Text      string `json:"text"`
+	Ask       string `json:"ask"`
 	Event     string `json:"event"`
 	Status    string `json:"status"`
 	Outcome   string `json:"outcome"`

@@ -54,6 +54,7 @@ type Input struct {
 	Voice    Voice
 	// From says where attn's own input came from.
 	From *protocol.ChatFrom
+	Ask  string
 	Ring *protocol.InboxRingRecord
 	Turn TurnUse
 	// AfterTurn: the person asked for these words to wait for the running turn's end.

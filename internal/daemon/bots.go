@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/victorarias/attn/internal/ask"
 	"github.com/victorarias/attn/internal/bot"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/protocol"
@@ -27,6 +28,7 @@ const (
 	botsModule      = "bots"
 	botChangeScreen = "change"
 	botRunScreen    = "run"
+	botAskScreen    = "question"
 )
 
 type botChange struct {
@@ -271,6 +273,12 @@ func (d *Daemon) revertBot(profile, ref, what string, only int) (bot.Bot, error)
 	d.announceCommitted()
 	d.placeBotChange(reverted, version)
 	return reverted, nil
+}
+
+func (d *Daemon) placeBotQuestion(b bot.Bot, asked protocol.Ask) {
+	if err := d.placeBotCard(b, botAskScreen, "", map[string]any{"ask": asked.ID}, "Asked you: "+ask.Plain(asked.Subject)); err != nil {
+		d.logf("bots: place the card of the ask %s of %s: %v", asked.ID, b.ID, err)
+	}
 }
 
 func (d *Daemon) placeBotCard(b bot.Bot, screen, key string, subject map[string]any, text string) error {

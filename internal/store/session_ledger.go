@@ -192,7 +192,7 @@ func (s *Store) closeSessionTx(tx *sql.Tx, id protocol.SessionID, closed Session
 	if _, err := tx.Exec(`DELETE FROM approval_rules WHERE scope = 'session' AND made_in = ?`, id); err != nil {
 		return false, false, nil, fmt.Errorf("close session %s approval rules: %w", id, err)
 	}
-	asks, err := closeAsksTo(tx, who.ToSession(id))
+	asks, err := closeSessionAsks(tx, id)
 	if err != nil {
 		return false, false, nil, fmt.Errorf("close session %s asks: %w", id, err)
 	}

@@ -1753,6 +1753,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		})
 	case protocol.CmdBotVersionsGet:
 		d.life.Go("handleBotVersionsGet", func() { d.handleBotVersionsGet(client, msg.(*protocol.BotVersionsGetMessage)) })
+	case protocol.CmdAskGet:
+		d.life.Go("handleAskGet", func() { d.handleAskGet(client, msg.(*protocol.AskGetMessage)) })
 	case protocol.CmdBotNew, protocol.CmdBotSet, protocol.CmdBotRevert, protocol.CmdBotRemove:
 		d.life.Go("handleBotMessage", func() { d.handleBotMessage(client, msg) })
 	case protocol.CmdRoutineNew, protocol.CmdRoutineSet, protocol.CmdRoutineRemove, protocol.CmdRoutineRun, protocol.CmdRoutineRevert:
