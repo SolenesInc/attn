@@ -416,6 +416,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
       .key(key)
       .horizontal()
       .prop('nestedScrollEnabled', true)
+      .prop('showsHorizontalScrollIndicator', false)
       .prop('contentContainerStyle', { minWidth: '100%' })
       .style({ borderWidth: 1, borderColor: palette.line, borderRadius: 12, flexGrow: 0 })
       .children(
@@ -432,7 +433,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
                   .style({
                     paddingHorizontal: 12,
                     paddingVertical: 7,
-                    lineHeight: 20,
+                    lineHeight: 23,
                     borderTopWidth: index === 0 ? 0 : 1,
                     borderTopColor: palette.line,
                     ...(index === 0

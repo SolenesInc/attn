@@ -19,7 +19,7 @@ export type ChatItem = { readonly key: string } & (
   | { readonly kind: 'day'; readonly at: number }
   | { readonly kind: 'user'; readonly row: ChatUserRow }
   | { readonly kind: 'notice'; readonly row: ChatNoticeRow }
-  | { readonly kind: 'compaction'; readonly row: ChatNoticeRow }
+  | { readonly kind: 'compaction'; readonly row: ChatNoticeRow; readonly inTurn: boolean }
   | { readonly kind: 'card'; readonly row: ChatCardRow }
   | { readonly kind: 'working' }
   | { readonly kind: 'worked'; readonly ms?: number; readonly open: boolean }
@@ -74,7 +74,7 @@ const runOf = (rows: ReadonlyArray<ChatRow>, boundary: Boundary | undefined): Ru
       case 'notice':
         if (row.event === 'interrupted') break
         if (work.length === 0) before.push(row)
-        else if (isCompaction(row)) compactions.push(row)
+        else if (boundary && isCompaction(row)) compactions.push(row)
         else work.push(row)
         break
       case 'assistant':
@@ -175,7 +175,9 @@ const runItems = (run: Run, shown: Shown, opened: ReadonlySet<string>): Readonly
   const items: Array<ChatItem> = before.map((row) => {
     if (row._tag === 'user') return { kind: 'user', key: row.id, row }
     if (row._tag === 'card') return { kind: 'card', key: row.id, row }
-    return { kind: isCompaction(row) ? 'compaction' : 'notice', key: row.id, row }
+    return isCompaction(row)
+      ? { kind: 'compaction', key: row.id, row, inTurn: false }
+      : { kind: 'notice', key: row.id, row }
   })
   if (live) items.push({ kind: 'working', key: `${key}/working` })
   else if (work.length > 0)
@@ -187,7 +189,7 @@ const runItems = (run: Run, shown: Shown, opened: ReadonlySet<string>): Readonly
     })
   if (live || opened.has(key)) items.push(...stepItems(work, shown, opened, 0, live && !answer))
   if (!live && work.length > 0 && opened.has(key)) items.push({ kind: 'workEnd', key: `${key}/workEnd` })
-  for (const row of compactions) items.push({ kind: 'compaction', key: row.id, row })
+  for (const row of compactions) items.push({ kind: 'compaction', key: row.id, row, inTurn: true })
   if (answer)
     items.push({
       kind: 'answer',

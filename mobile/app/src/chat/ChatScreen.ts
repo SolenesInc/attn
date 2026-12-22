@@ -175,6 +175,7 @@ const noItem = ScrollTarget.Key({ key: 'no item' })
 const staying = ({ scrollTo }: ChatLocal): ScrollTo => ({ target: noItem, id: Number(scrollTo.id) + 1 })
 
 const readsOlderWithin = 10
+const nearEnd = 28
 
 const Header = (
   h: H,
@@ -627,11 +628,16 @@ const Feed = (h: H, shown: Shown, local: ChatLocal, view: ChatView, pills: boole
       keys,
       sizes,
       itemSize: rowSize,
-      followEnd: local.following ? { threshold: 28 } : false,
+      followEnd: local.following,
       scrollTo: local.scrollTo,
     },
     onEmit: {
-      Scrolled: ({ first, atEnd, scrolling }) => AppMessage.ScrolledChat({ first, atEnd, scrolling }),
+      Scrolled: ({ first, atEnd, scrolling, length, offset, height }) =>
+        AppMessage.ScrolledChat({
+          first,
+          atEnd: atEnd || (scrolling && length - offset - height <= nearEnd),
+          scrolling,
+        }),
     },
     view: (list) =>
       list

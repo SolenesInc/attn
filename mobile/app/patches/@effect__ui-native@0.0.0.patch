@@ -182,3 +182,21 @@ index 1946d78ef6ec8efe62266c913c6422d2b73c0952..9cb690c24b7bc5bd620c77f2f6feaf8d
  
  /**
   * Whether `x, y` is inside `rect` grown by the given points on each side,
+diff --git a/dist/kit/VirtualList.js b/dist/kit/VirtualList.js
+index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..6a5081de4b175da316f4404cb298ea2b3cfbcb8b 100644
+--- a/dist/kit/VirtualList.js
++++ b/dist/kit/VirtualList.js
+@@ -430,7 +430,12 @@ export const VirtualList = /*#__PURE__*/Native.component({
+           })), following(model, props));
+         }
+       case "Requested":
+-        return finish($, props, Virtualizer.update(model, props, Virtualizer.Message.RequestedScroll({
++        // A request scrolls even when the content is as long as at the last
++        // scroll to its target: the viewport can have moved since.
++        return finish($, props, Virtualizer.update({
++          ...model,
++          aimed: null
++        }, props, Virtualizer.Message.RequestedScroll({
+           scrollTo: message.scrollTo
+         })));
+       case "Resolved":

@@ -182,7 +182,7 @@ const Message = (h: H, shown: Shown, row: ChatUserRow) => {
   )
 }
 
-const Compaction = (h: H, palette: ChatPalette, row: ChatNoticeRow) => {
+const Compaction = (h: H, palette: ChatPalette, row: ChatNoticeRow, inTurn: boolean) => {
   const running = row.event === 'compacting'
   const color = running
     ? palette.working
@@ -192,7 +192,13 @@ const Compaction = (h: H, palette: ChatPalette, row: ChatNoticeRow) => {
   const rule = () => h.view.style({ flex: 1, minWidth: 8, height: 1, backgroundColor: palette.line })
   return h.view
     .prop('testID', 'chat-compaction')
-    .style({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 26 })
+    .style({
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingTop: inTurn ? 12 : 0,
+      paddingBottom: inTurn ? 4 : 26,
+    })
     .children(
       rule(),
       Icon(h, 'shrink', 14, color),
@@ -207,7 +213,15 @@ const WorkingLine = (h: H, { palette, state, waits }: Shown) => {
   const said = state?.status === 'compacting' ? 'Compacting' : 'Working'
   return h.view
     .prop('testID', 'chat-working')
-    .style({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingBottom: 10 })
+    .style({
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      minHeight: 40,
+      marginBottom: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: palette.line,
+    })
     .children(
       waits
         ? h.text.style({ fontSize: 14, color: palette.approval }).children('Needs your OK')
@@ -331,7 +345,7 @@ const Answered = (h: H, { palette, revokes }: Shown, call: ChatCallRow) => {
             line('rule').children(
               'Allows ',
               h.text.style({ ...monospace, fontSize: 12.5, color: palette.text }).children(rule.pattern),
-              `${rule.scope === 'always' ? ' in every chat' : ' in this session'} · `,
+              `${rule.scope === 'always' ? ' in every chat' : ' in this session'} · ${revoke?.status === 'revoked' ? '' : 'In force · '}`,
             ),
             revoke?.status === 'revoked'
               ? line('gone').children('No longer in force')
@@ -394,12 +408,13 @@ const Call = (h: H, shown: Shown, call: ChatCallRow, open: boolean) => {
     call.calls !== undefined ||
     heldBack(call) ||
     Boolean(call.output?.text || call.diff || call.command?.text)
-  const trailing =
-    call.status === 'interrupted'
+  const trailing = heldBack(call)
+    ? null
+    : call.status === 'interrupted'
       ? 'Stopped'
       : call.status === 'failed'
         ? 'Failed'
-        : call.status === 'done' && !heldBack(call) && call.ms
+        : call.status === 'done' && call.ms
           ? took(call.ms)
           : null
   const inside = [
@@ -453,7 +468,7 @@ const Step = (h: H, shown: Shown, item: Extract<ChatItem, { readonly kind: 'step
         .children(ParsedMarkdown(h, contextOf(palette, 'work'), parsedRow(row)))
     case 'notice':
       return isCompaction(row)
-        ? Compaction(h, palette, row)
+        ? Compaction(h, palette, row, true)
         : h.text
             .style({ fontSize: 13, lineHeight: 19, color: palette.muted, paddingBottom: 8 })
             .children(row.text)
@@ -510,12 +525,13 @@ export const leastHeight = (item: ChatItem): number => {
     case 'notice':
       return 22
     case 'compaction':
-      return 43
+      return item.inTurn ? 33 : 43
     case 'card':
       return 21 * linesAtLeast(item.row.text) + 48
     case 'worked':
+      return item.open ? 50 : 40
     case 'working':
-      return 40
+      return 50
     case 'group':
     case 'reading':
       return 36
@@ -564,7 +580,7 @@ export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | un
         })
         .children(item.row.text)
     case 'compaction':
-      return Compaction(h, palette, item.row)
+      return Compaction(h, palette, item.row, item.inTurn)
     case 'card':
       return h.view
         .prop('testID', 'chat-card')
