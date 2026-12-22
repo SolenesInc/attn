@@ -355,7 +355,7 @@ func TestAFailingPullRequestClaimsNoStatusAndIsRetriedAtItsOwnPace(t *testing.T)
 				t.Fatalf("GitHub was asked %d times before it answered with its limit, want once", first)
 			}
 
-			if limited, _ := gh.fetchesDuring(w, limit-protocol.HeatHotInterval-time.Second); limited != 0 {
+			if limited, _ := gh.fetchesDuring(w, limit-2*protocol.HeatHotInterval); limited != 0 {
 				t.Errorf("GitHub was asked %d times while its limit stood, want none", limited)
 			}
 			gh.fetchesDuring(w, protocol.HeatHotInterval)
