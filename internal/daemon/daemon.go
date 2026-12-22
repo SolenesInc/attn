@@ -3952,7 +3952,7 @@ func (d *Daemon) doPRPoll() {
 			continue
 		}
 
-		observedAt := time.Now()
+		observedAt := d.clock.Now()
 		prs, err := client.FetchAll()
 		if err != nil {
 			if errors.Is(err, github.ErrRateLimited) {
@@ -4286,7 +4286,7 @@ func (d *Daemon) doRefreshPRsWithResult() error {
 		if !ok {
 			continue
 		}
-		observedAt := time.Now()
+		observedAt := d.clock.Now()
 		prs, err := client.FetchAll()
 		if err != nil {
 			d.logf("PR refresh error for %s: %v", host, err)

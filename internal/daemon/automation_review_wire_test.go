@@ -85,6 +85,7 @@ func TestReviewBatchKeepsTheRepositoryFilterAcrossAnEdit(t *testing.T) {
 	}
 	spec := automationReviewSpec("review", "github_review_requested", automationReviewOverride(r.clone))
 	excluded := strings.Replace(spec, "trigger: {type: github_review_requested}", "trigger: {type: github_review_requested, repositories: {mode: all_accessible, exclude: [github.test/acme/shop]}}", 1)
+	r.w.elapse(time.Second)
 	applyAutomation(t, r.cli, automationEditSpec(1, excluded))
 	unblock()
 	settled.Await()
