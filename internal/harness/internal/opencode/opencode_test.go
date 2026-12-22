@@ -23,6 +23,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessioncost"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/transcript"
 )
 
@@ -234,6 +235,7 @@ type testHost struct {
 	harness.Host
 	dataDir    string
 	life       *testLife
+	clock      *stepclock.Clock
 	events     *testEvents
 	sessions   *testSessions
 	terminals  *testTerminals
@@ -255,6 +257,7 @@ func newTestHost(t *testing.T) (*testHost, adapter) {
 	h := &testHost{
 		dataDir: t.TempDir(),
 		life:    life,
+		clock:   stepclock.New(),
 		events:  &testEvents{},
 		sessions: &testSessions{
 			holders:       map[string]harness.SessionID{},
@@ -273,6 +276,7 @@ func newTestHost(t *testing.T) (*testHost, adapter) {
 }
 
 func (h *testHost) Life() harness.Life               { return h.life }
+func (h *testHost) Clock() harness.Clock             { return h.clock }
 func (h *testHost) Events() harness.Events           { return h.events }
 func (h *testHost) Sessions() harness.HostSessions   { return h.sessions }
 func (h *testHost) Terminals() harness.HostTerminals { return h.terminals }
