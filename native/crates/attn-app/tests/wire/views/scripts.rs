@@ -582,9 +582,13 @@ fn a_tile_that_never_returns_is_stopped_while_its_neighbor_draws_on() {
 
 /// The scripted view tile `m` popped out into a window of its own, beside its neighbor `n`.
 pub(super) fn popped_out() -> Desktop {
+    desktop(row(vec![tile("n", NEIGHBOR), popped_out_m()]), "n")
+}
+
+fn popped_out_m() -> Value {
     let mut m = tile("m", VIEW);
     m["window"] = json!({"x": 600.0, "y": 20.0, "width": 700.0, "height": 500.0});
-    desktop(row(vec![tile("n", NEIGHBOR), m]), "n")
+    m
 }
 
 pub(super) fn said_in_window(world: &World, window: &str) -> String {
@@ -621,6 +625,48 @@ fn a_popped_out_tile_whose_window_is_off_screen_runs_no_entry_and_hears_how_long
     let back = format!("back after 5 s at frame {before}");
     let said = said_in_window(&world, &window);
     assert!(said.contains(&back), "{back:?} is not said in {said:?}");
+}
+
+#[test]
+fn a_popped_out_tile_moved_to_another_desktop_keeps_its_script_running() {
+    let mut world = start_on(popped_out());
+    show(&mut world, scripted(AWAY, two_cards()));
+    let window = world.tile_windows().remove(0).key;
+    frames(&mut world, 10);
+    let count = |world: &World| -> u64 {
+        let said = said_in_window(world, &window);
+        (said.split_once(" frames"))
+            .and_then(|(count, _)| count.split_whitespace().last()?.parse().ok())
+            .unwrap_or_else(|| panic!("the popped-out tile counts no frames: {said:?}"))
+    };
+    let before = count(&world);
+    assert!(before >= 10, "{before}");
+
+    let [n, m] = [tile("n", NEIGHBOR), popped_out_m()];
+    let mut to = desktop(m, "m");
+    to.id = "work/desktop_2".into();
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: profile(),
+        desktops: vec![desktop(n, "n"), to.clone()],
+        moved_leaves: Some(vec![LeafMoved {
+            from_desktop_id: DESKTOP.into(),
+            from_leaf_id: "m".into(),
+            to_desktop_id: to.id.clone(),
+            to_leaf_id: "m".into(),
+        }]),
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.daemon.emit(DesktopTileContentMessage {
+        desktop_id: to.id,
+        ..content(Some(scripted(AWAY, two_cards())), None)
+    });
+    world.settle();
+    frames(&mut world, 2);
+    assert!(
+        count(&world) > before,
+        "{:?}",
+        said_in_window(&world, &window)
+    );
 }
 
 #[test]

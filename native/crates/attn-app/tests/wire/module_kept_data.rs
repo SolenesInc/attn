@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use attn_protocol::{
-    ModuleLoaded, ModuleLocalData, ModuleScreen, ModuleSourceEvent, ModuleSourcesEvent, Profile,
-    ProfileArrangementChangedMessage,
+    LeafMoved, ModuleLoaded, ModuleLocalData, ModuleScreen, ModuleSourceEvent, ModuleSourcesEvent,
+    Profile, ProfileArrangementChangedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
@@ -307,6 +307,57 @@ fn a_tile_closed_after_a_reconnect_lets_its_screen_go() {
         said(&world, "same").as_deref(),
         Some("pressed 0 home - window seen machine kept"),
         "a tile that opens again starts its screen again"
+    );
+}
+
+#[test]
+fn a_popped_out_tile_moved_to_another_desktop_keeps_its_screen_and_window_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut world = tiled(&["same"], &dir.path().join("prefs.json"));
+    world
+        .daemon
+        .emit(every_module(vec![pressed_module("same", 1)]));
+    world.settle();
+    arrange(&mut world, vec![tile("tile-popped", true)]);
+    let window = world.tile_windows()[0].key.clone();
+    world.tile_gesture(&window, |d| d.click(Target::key("same.press")));
+    world.settle();
+
+    let mut left = one_desktop(vec![session("a1", "working")])
+        .desktops
+        .expect("desktops")
+        .remove(0);
+    left.tree_json = pane("p0").to_string();
+    left.active_pane_id = "p0".into();
+    let mut to = left.clone();
+    to.id = "d-second".into();
+    to.tree_json = tile("tile-popped", true).to_string();
+    to.panes = Vec::new();
+    to.active_pane_id = "tile-popped".into();
+    let moved = LeafMoved {
+        from_desktop_id: left.id.clone(),
+        from_leaf_id: "tile-popped".into(),
+        to_desktop_id: to.id.clone(),
+        to_leaf_id: "tile-popped".into(),
+    };
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: left.id.clone(),
+            ..Profile::default()
+        },
+        desktops: vec![left, to],
+        moved_leaves: Some(vec![moved]),
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+
+    let said =
+        (world.tile_screen(&window).find(Target::key("same.said"))).and_then(|n| n.name.clone());
+    assert_eq!(
+        said.as_deref(),
+        Some("pressed 1 home - window seen machine kept")
     );
 }
 

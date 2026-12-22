@@ -241,6 +241,22 @@ fn assign_tile_window(state: &mut State, desktop: String, leaf: String, tx: &mut
     crate::focus::sync_tile_keyboard(state, tx);
 }
 
+/// The window's tile went to another desktop with its window, which keeps all it shows.
+fn move_tile_window(state: &mut State, desktop: String, leaf: String, tx: &mut Tx) {
+    state.window.hold_keyboard(&desktop, &leaf);
+    if let Some(tile) = &mut state.window.tile {
+        tile.desktop.clone_from(&desktop);
+        tile.leaf.clone_from(&leaf);
+        state
+            .shared
+            .set_pop_out_target(&tile.key, Some((desktop, leaf)));
+    }
+    crate::sync_tile_window_snapshot(state, tx);
+    follow_title(state, tx);
+    crate::follow_terminals(state, tx);
+    crate::focus::sync_tile_keyboard(state, tx);
+}
+
 #[derive(Default)]
 pub struct Pool {
     pub opener: Option<Arc<dyn Opener>>,
@@ -328,13 +344,24 @@ pub(crate) fn follow(state: &mut State) {
                 .collect::<Vec<_>>()
         })
         .collect();
+    let is_wanted =
+        |desktop: &str, leaf: &str| (wanted.iter()).any(|w| w.desktop == desktop && w.leaf == leaf);
     let mut hidden_keys = Vec::new();
     for pooled in &mut pool.windows {
-        let gone = pooled.held.as_ref().is_some_and(|held| {
-            !wanted
-                .iter()
-                .any(|w| w.desktop == held.desktop && w.leaf == held.leaf)
-        });
+        if let Some(held) = &mut pooled.held
+            && !is_wanted(&held.desktop, &held.leaf)
+            && let Some((_, to)) = (facts.moved_tiles.iter())
+                .find(|(from, _)| from.desktop == held.desktop && from.tile == held.leaf)
+            && is_wanted(&to.desktop, &to.tile)
+        {
+            held.desktop.clone_from(&to.desktop);
+            held.leaf.clone_from(&to.tile);
+            let (desktop, leaf) = (to.desktop.clone(), to.tile.clone());
+            pooled.window.update(changes(Box::new(move |state, tx| {
+                move_tile_window(state, desktop, leaf, tx);
+            })));
+        }
+        let gone = (pooled.held.as_ref()).is_some_and(|held| !is_wanted(&held.desktop, &held.leaf));
         if gone && !pooled.closed {
             pooled.window.hide();
         }
