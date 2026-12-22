@@ -2,10 +2,12 @@ package daemon_test
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -178,4 +180,51 @@ func TestAPickInAChatChangesThatChatAloneAndNoTerminalDefaultReachesAChat(t *tes
 	setSetting(t, app, "default_terminal_model_claude", "haiku")
 	runsOn("a chat after a pick, with a terminal default", newChat("after"), "default", "default")
 	crewRunsOn("a crew member with a terminal default", "rowan", "default", "default")
+}
+
+func TestAChatSendInFlightWhenTheClientSwitchesProfileStillReachesTheChat(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	homeID := app.SelectedProfile()
+	side := createProfile(app, "Side")
+	observer := w.AppOn(homeID)
+	session := idleChat(t, w, app)
+	screen := watchChat(t, observer, session, "obs", nil)
+	screen.next()
+
+	delivering := w.PauseAt(pausepoint.SessionInputDelivering)
+	handed := w.PassesOf(pausepoint.SessionInputHanded)
+	app.Send(protocol.ChatSendMessage{
+		Cmd:       protocol.CmdChatSend,
+		RequestID: "send-before-switch",
+		SessionID: protocol.SessionID(session),
+		Text:      "finish after switch",
+	})
+	delivering.Await()
+	selectProfile(app, side.ID)
+	delivering.Release()
+	<-handed
+
+	requireTalked(t, "follow-up send", talkToChat(observer, "after-switch", protocol.ChatSendMessage{
+		Cmd:       protocol.CmdChatSend,
+		RequestID: "after-switch",
+		SessionID: protocol.SessionID(session),
+		Text:      "are you there",
+	}))
+	screen.awaitRow(func(r chatRow) bool { return r.Text == "you said: are you there" })
+	if !slices.ContainsFunc(screen.rows, func(r chatRow) bool { return r.Text == "you said: finish after switch" }) {
+		t.Fatalf("the chat's rows after switching profile mid-send are %+v; want the in-flight send answered", screen.rows)
+	}
+
+	_ = testworld.Request(app, protocol.GetSettingsMessage{
+		Cmd: protocol.CmdGetSettings, RequestID: protocol.Ptr("sync-after-chat-send"),
+	}, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+		return protocol.Deref(m.RequestID) == "sync-after-chat-send"
+	})
+	for _, raw := range app.Log() {
+		var result protocol.ChatResultMessage
+		if json.Unmarshal(raw, &result) == nil && result.Event == protocol.EventChatResult && result.RequestID == "send-before-switch" {
+			t.Errorf("the client got chat_result for a chat in the profile it left: %s", raw)
+		}
+	}
 }

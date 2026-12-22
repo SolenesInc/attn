@@ -59,7 +59,7 @@ func (d *Daemon) inChatProfile(client *wsClient, session protocol.SessionID, req
 		return
 	}
 	d.life.Go("answerChat", func() {
-		_, err := call(profileCtx)
+		_, err := call(d.life.Context())
 		if profileCtx.Err() != nil {
 			return
 		}
