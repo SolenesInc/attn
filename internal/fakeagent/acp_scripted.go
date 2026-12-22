@@ -61,6 +61,8 @@ const RecordedPrompt = "recorded"
 //	gate <fifo>      streams a line and starts a call, then holds the turn until a writer opens fifo, which ends
 //	                 both, or attn cancels it
 //	deaf <fifo>      as gate, in a turn that leaves each steer to attn, as an agent whose turn is ending does
+//	waking <fifo>    as gate, but it says nothing until it has left one steer to attn, as OpenCode 2.4.5 does with a
+//	                 steer that comes before its run starts
 //	mute <fifo>      as gate, in a turn that leaves each steer to attn, but says so only once it has ended
 //	chatty <fifo>    as gate, in a turn that says a line after each steer it takes, as pi does when it streams on
 //	belated <fifo>   as gate, in a turn that takes each steer, but says so only once it has ended
@@ -348,6 +350,8 @@ type scriptedACP struct {
 	working string
 	// deaf: the turn that runs takes no steer.
 	deaf bool
+	// refused: gets the steers left to attn by a turn that says nothing until it has left one.
+	refused chan struct{}
 	// chatty: the turn that runs says a line after each steer it takes.
 	chatty bool
 	// afterwards: the outcome with which the turn that runs answers its steers, which unanswered holds, once it has
@@ -484,7 +488,7 @@ func (a *scriptedACP) settled(id json.RawMessage) (unanswered []json.RawMessage,
 		return nil, ""
 	}
 	unanswered, outcome = a.unanswered, a.afterwards
-	a.working, a.deaf, a.chatty, a.afterwards, a.unanswered = "", false, false, "", nil
+	a.working, a.deaf, a.refused, a.chatty, a.afterwards, a.unanswered = "", false, nil, false, "", nil
 	return unanswered, outcome
 }
 
@@ -642,6 +646,9 @@ func (a *scriptedACP) handle(l acpLine) {
 		a.sendStartup()
 		a.mu.Lock()
 		a.working = string(l.ID)
+		if strings.HasPrefix(last, "waking ") {
+			a.deaf, a.refused = true, make(chan struct{}, 1)
+		}
 		a.mu.Unlock()
 		go a.turn(l.ID, session, last)
 	case l.ID != nil:
@@ -682,6 +689,7 @@ func (a *scriptedACP) steer(l acpLine) {
 	if a.working == "" || a.deaf {
 		outcome = "promptRequired"
 	}
+	refused := a.refused
 	waits := a.afterwards != ""
 	if waits {
 		a.unanswered = append(a.unanswered, l.ID)
@@ -689,6 +697,10 @@ func (a *scriptedACP) steer(l acpLine) {
 	a.mu.Unlock()
 	if !waits {
 		a.reply(l.ID, map[string]any{"outcome": outcome})
+	}
+	select {
+	case refused <- struct{}{}:
+	default:
 	}
 	if chatty {
 		a.say(session, "still at the gate")
@@ -778,7 +790,18 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		return
 	}
 	switch command {
-	case "gate", "deaf", "mute", "belated", "chatty":
+	case "gate", "deaf", "mute", "belated", "chatty", "waking":
+		a.mu.Lock()
+		refused := a.refused
+		a.mu.Unlock()
+		if refused != nil {
+			select {
+			case <-refused:
+			case <-a.cancel:
+				ended("cancelled")
+				return
+			}
+		}
 		a.mu.Lock()
 		a.chatty = command == "chatty"
 		a.deaf, a.afterwards = command == "deaf", map[string]string{"mute": "promptRequired", "belated": "injected"}[command]

@@ -162,7 +162,11 @@ refusals only, on a free model (no test account sign-in).
 - **Steering:** `_session/steering` behaves as
   [codex-acp's](codex.md#turns-and-sign-in) does: `injected` into the running
   turn, and a cancel after it runs nothing more and keeps the steer's words in
-  the conversation. Live turns on 2026-12-22 `[2.4.5]`.
+  the conversation. Live turns on 2026-12-22 `[2.4.5]`. A steer that comes
+  before the turn's first output can get `promptRequired`, `noRunningTurn`,
+  and one sent at that output is `injected`, so attn sends a refused steer
+  once more at the run's first output. Codex, Pi and agy took a steer 2 ms
+  after the prompt. Probes on `s-388tcn` `[2.4.5]`.
 - **A refusal ends the turn:** by design, `reject_once` is the user stopping
   the turn (`packages/core/src/session/runner/step.ts`). OpenCode fails the
   call, "The user declined this tool call", and answers the prompt

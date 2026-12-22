@@ -152,6 +152,31 @@ func TestStopCancelsTheRunOfAnAgentThatHasNotAnsweredASteerAndGivesTheSteerBack(
 	}
 }
 
+func TestWordsAnOpenCodeChatRefusesBeforeItsRunStartsReachTheRunInOrderOnceItAnswers(t *testing.T) {
+	w := newWorld(t, fakeagent.OpenCode)
+	app := w.App()
+	fake := acpChatFake(fakeagent.OpenCode)
+	session := fake.idle(t, w, app)
+	held, _ := fake.held(t)
+	opening := w.PauseAt(fake.committing)
+	sendToChat(t, app, session, "words-1", strings.Replace(held, "gate", "waking", 1))
+	opening.Await()
+	const second, third = "only the payment step", "and skip the docs"
+	sendToChat(t, app, session, "words-2", second)
+	opening.Release()
+	fake.prompted(t, w, session)
+	if got := fake.readsSteer(w); got != second {
+		t.Fatalf("the starting run was steered with %q, want %q", got, second)
+	}
+	if got := fake.readsSteer(w); got != second {
+		t.Fatalf("once it answered, the run was steered with %q, want the words it had refused, %q", got, second)
+	}
+	sendToChat(t, app, session, "words-3", third)
+	if got := fake.readsSteer(w); got != third {
+		t.Fatalf("after the words it had refused the run was steered with %q, want %q", got, third)
+	}
+}
+
 func TestStopGivesBackASteerClaudeHasNotTaken(t *testing.T) {
 	fake := claudeChatFake()
 	w := newWorld(t, fake.harness)

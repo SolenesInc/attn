@@ -38,6 +38,7 @@ type handler struct {
 
 	afterStop    bool
 	steerRefused bool
+	runSpoke     bool
 	startup      string
 	created      string
 	awaitingSize bool
@@ -885,6 +886,7 @@ func (h *handler) chunk(s *step, kind string, u *acpconn.ContentChunk, got recei
 	default:
 		return
 	}
+	h.forgetEarlyRefusal()
 	newest := h.tail.Newest()
 	if newest.Data != nil && newest.Data.Kind() == data.Kind() && (u.MessageID == "" || u.MessageID == h.message) {
 		s.Change(chatlog.Append{ID: newest.ID, Text: u.Content.Text})
@@ -894,6 +896,12 @@ func (h *handler) chunk(s *step, kind string, u *acpconn.ContentChunk, got recei
 	s.Change(chatlog.Add{ID: id, Data: data})
 	h.tail.SetNewest(chatlog.Entry{ID: id, Data: data})
 	h.message = u.MessageID
+}
+
+func (h *handler) forgetEarlyRefusal() {
+	if !h.runSpoke {
+		h.steerRefused, h.runSpoke = false, true
+	}
 }
 
 func (h *handler) toolCall(s *step, kind string, u *acpconn.ToolCall, at int64) error {
@@ -906,6 +914,7 @@ func (h *handler) toolCall(s *step, kind string, u *acpconn.ToolCall, at int64) 
 		if kind != acpconn.UpdateToolCall || !h.turn.Open {
 			return nil
 		}
+		h.forgetEarlyRefusal()
 		call = chatlog.Call{Tool: chatlog.ToolOther, Status: chatlog.CallRunning, Started: at}
 	}
 	if u.Ended() && call.Approval != nil && call.Approval.State == chatlog.ApprovalWaiting {
@@ -1055,7 +1064,7 @@ func (h *handler) endRun(s *step, got received, end chatlog.End) {
 	quiet := h.turn.Compact == chatlog.CompactIdle
 	h.tail.SetNewest(h.turn.Finish(s.Step, chat.EndID(h.agent.ID, got.Received), end, got.At, h.harness.def.ID(), quiet))
 	h.afterStop = end.Outcome == chatlog.Interrupted
-	h.steerRefused = false
+	h.steerRefused, h.runSpoke = false, false
 	h.tail.ForgetReturned()
 }
 
