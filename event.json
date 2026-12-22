@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The notebook editor draws a row with the hyphen wrap rule but places the caret and clicks without it",
+  "at": "2026-12-22T09:43:30.240Z",
+  "detail": "# The notebook editor draws a row with the hyphen wrap rule but places the caret and clicks without it\n\nCommit 32f4c918e38b2c3d45473e3d8b428eb6ed8b3c49, native/crates/attn-app/src/notebook/editor/view.rs:1213. Found by unit M of Review main pass 180 (seed s-chxmnc), confirmed by a fresh verifier reading code at 98bba5d647; no test run.\n\nTrigger: a note paragraph with hyphenated inline code (cargo-mutants) that wraps inside the name. text_row draws through attn_ui::system::whole_code (mark.rs:169); Editor::laid_out (notebook/editor/mod.rs:1381) still uses rune::text::layout_styled, which takes no no-wrap ranges at Rune d36325c.\n\nWhy: caret, click position, row height and up/down are wrong from the wrap to the end of the paragraph.\n\nFix: one layout for both (laid_out takes the same ranges, or the editor row drops whole_code until Rune accepts them). Add a regression test.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/editor/view.rs",
+    "line": 1213
+  },
+  "culprit": "32f4c918e38b2c3d45473e3d8b428eb6ed8b3c49"
+}
