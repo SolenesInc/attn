@@ -7,6 +7,7 @@ import (
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
 )
 
 func TestUnreadInboxRingsAtMostThreeTimesFiveMinutesApart(t *testing.T) {
@@ -378,7 +379,7 @@ func TestAQueuedInboxItemNeverReopensAClosedSession(t *testing.T) {
 		recipient := w.bubbleClaude(t, app, "recipient")
 		registerSessions(t, w, cli, "sender")
 		app.TypeLine(recipient.id, "keep working")
-		w.advance(0)
+		testworld.AwaitSession(app, recipient.id, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 		sent := sendAgentMessage(t, cli, "sender", recipient.id, "read after work")
 		if sent.Status != protocol.AgentMsgStatusQueued {
 			t.Fatalf("busy send=%+v", sent)
