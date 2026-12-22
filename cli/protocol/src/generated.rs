@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "f516215c9251";
+pub const PROTOCOL_VERSION: &str = "b90441a47101";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -1407,6 +1407,8 @@ pub struct AskShowResult {
     pub markdown: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overseen: Option<bool>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AskThread {

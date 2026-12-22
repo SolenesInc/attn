@@ -182,11 +182,15 @@ fn shown(result: &AskShowResult) -> String {
         }
     }
     if !result.held && result.outcome.is_none() {
-        let _ = writeln!(
-            out,
-            "Not your ask. The user answers it, and the answer goes to its asker. Withdraw it with attn ask close {} -m \"<why>\".",
-            ask.id
-        );
+        out.push_str("Not your ask. The user answers it, and the answer goes to its asker.");
+        if result.overseen == Some(true) {
+            let _ = write!(
+                out,
+                " Withdraw it with attn ask close {} -m \"<why>\".",
+                ask.id
+            );
+        }
+        out.push('\n');
     }
     let _ = writeln!(out, "\n{}", result.markdown.trim_end_matches('\n'));
     for part in &ask.parts {

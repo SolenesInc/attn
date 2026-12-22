@@ -119,7 +119,7 @@ commands:
     effect: read
     upfront: true
     doc: |
-      Prints one ask you hold or oversee: who asked, its seed, its age and its text. An ask that closed in the last day shows what became of it.
+      Prints one ask you hold or oversee, or that another chat of your bot opened: who asked, its seed, its age and its text. An ask that closed in the last day shows what became of it.
     args:
       - {name: ask, type: text, required: true, cli: pos, placeholder: "<id>", doc: "the ask's id"}
     result: AskShowResult

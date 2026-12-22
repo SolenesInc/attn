@@ -7644,8 +7644,9 @@ model OverseenAsk {
   from: ActorView;
 }
 
-// held is false for an ask the session oversees and does not hold. markdown
-// is the ask as its agent wrote it. outcome is absent while the ask is open;
+// held is false for an ask the session does not hold. overseen is set when it
+// oversees the asker, and so may withdraw the ask. markdown is the ask as its
+// agent wrote it. outcome is absent while the ask is open;
 // afterward it is markdown: the user's answers, note and file names, or that
 // they dismissed the ask.
 model AskShowResult {
@@ -7654,6 +7655,7 @@ model AskShowResult {
   outcome?: string;
   from: ActorView;
   held: boolean;
+  overseen?: boolean;
 }
 
 // The ask a session withdrew (`attn ask close`).

@@ -1436,6 +1436,9 @@ type AskShowResult struct {
 
 	// Outcome corresponds to the JSON schema field "outcome".
 	Outcome *string `json:"outcome,omitempty,omitzero"`
+
+	// Overseen corresponds to the JSON schema field "overseen".
+	Overseen *bool `json:"overseen,omitempty,omitzero"`
 }
 
 type AskThread struct {

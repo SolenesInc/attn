@@ -637,6 +637,15 @@ func (d *Daemon) botRunning(session protocol.SessionID) (bot.Bot, bool) {
 	return b, ok
 }
 
+func (d *Daemon) sameBotRuns(one, other protocol.SessionID) bool {
+	a, ok := d.botRunning(one)
+	if !ok {
+		return false
+	}
+	b, ok := d.botRunning(other)
+	return ok && a.ID == b.ID
+}
+
 func (d *Daemon) routineChatOfSession(session protocol.SessionID) (store.RoutineChat, bool) {
 	if d.store == nil {
 		return store.RoutineChat{}, false

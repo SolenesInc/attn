@@ -318,6 +318,7 @@ const (
 	askOutOfReach askReach = iota
 	askHeld
 	askOverseen
+	askOfSameBot
 )
 
 func (d *Daemon) askReach(sessionID protocol.SessionID, held func(who.Address) bool, a shownAsk) askReach {
@@ -370,14 +371,21 @@ func (d *Daemon) askList(sessionID protocol.SessionID) (*protocol.AskListResult,
 
 func (d *Daemon) reachableOpenAsk(sessionID protocol.SessionID, askID string) (shownAsk, askReach, error) {
 	shown, reach, err := d.reachableAsk(sessionID, askID)
+	if err == nil && reach == askOfSameBot {
+		return shownAsk{}, askOutOfReach, errAskUnreachable(askID)
+	}
 	if err == nil && shown.stored.Reply != nil {
 		return shownAsk{}, askOutOfReach, protocol.Refuse(protocol.RefusalWrongState, "%s is no longer open; read what became of it with `{attn ask show %s}`", askID, askID)
 	}
 	return shown, reach, err
 }
 
+func errAskUnreachable(askID string) error {
+	return fmt.Errorf("%s is not an open ask of this session or of an agent it oversees, nor one that closed in the last day", askID)
+}
+
 func (d *Daemon) reachableAsk(sessionID protocol.SessionID, askID string) (shownAsk, askReach, error) {
-	unreachable := fmt.Errorf("%s is not an open ask of this session or of an agent it oversees, nor one that closed in the last day", askID)
+	unreachable := errAskUnreachable(askID)
 	profileID, err := d.store.SessionProfileID(sessionID)
 	if err != nil {
 		return shownAsk{}, askOutOfReach, unreachable
@@ -391,6 +399,9 @@ func (d *Daemon) reachableAsk(sessionID protocol.SessionID, askID string) (shown
 		return shownAsk{}, askOutOfReach, err
 	}
 	reach := d.askReach(sessionID, d.askAddressHeldBy(sessionID), shown)
+	if reach == askOutOfReach && d.sameBotRuns(sessionID, shown.stored.SessionID) {
+		return shown, askOfSameBot, nil
+	}
 	if reach == askOutOfReach {
 		return shownAsk{}, askOutOfReach, unreachable
 	}
@@ -407,7 +418,7 @@ func (d *Daemon) askShow(sessionID protocol.SessionID, askID string) (*protocol.
 		return nil, err
 	}
 	return &protocol.AskShowResult{
-		Ask: shown.wire, Markdown: shown.stored.Markdown, Outcome: optionalText(outcome), From: d.actorView(d.askerOf(shown.stored).Actor()), Held: reach == askHeld,
+		Ask: shown.wire, Markdown: shown.stored.Markdown, Outcome: optionalText(outcome), From: d.actorView(d.askerOf(shown.stored).Actor()), Held: reach == askHeld, Overseen: optionalTrue(reach == askOverseen),
 	}, nil
 }
 

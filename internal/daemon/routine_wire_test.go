@@ -616,6 +616,60 @@ return JSON.stringify([id, shown, removed]);`)
 	r.awaitOutcome(rent.ID, "no_reply")
 }
 
+func TestABotsChatAndItsRoutineChatsReadEachOthersAsksAndNobodyElseDoes(t *testing.T) {
+	r := newRoutineWorld(t)
+	rent := r.hourly("Rent check", "Check the rent.")
+	r.run("Rent check")
+	run := r.HeadlessTask()
+	chat := r.chatOf(rent.ID)
+	other := runBot[protocol.Bot](t, r.cli, "bot new", command.BotNewArgs{Name: "Porter"})
+	registerSessions(t, r.world, r.cli, "ordinary")
+	open := func(asker protocol.SessionID) string {
+		t.Helper()
+		asked, err := r.cli.AskOpen(asker, "", cacheAsk, "", r.Path("shop"))
+		if err != nil {
+			t.Fatalf("%s asks: %v", asker, err)
+		}
+		return asked.ID
+	}
+	fromRun, fromBot := open(chat), open(r.bot.SessionID)
+
+	for reader, askID := range map[protocol.SessionID]string{r.bot.SessionID: fromRun, chat: fromBot} {
+		if shown, err := r.cli.AskShow(reader, askID); err != nil || shown.Held || protocol.Deref(shown.Overseen) || shown.Markdown != cacheAsk {
+			t.Errorf("%s reads %s as %+v (%v), want the ask, neither held nor overseen", reader, askID, shown, err)
+		}
+		if _, err := r.cli.AskAmend(reader, askID, "One more fact.", r.Path("shop")); err == nil {
+			t.Errorf("%s amended %s, which another chat of its bot asked", reader, askID)
+		}
+		if err := r.cli.AskClose(reader, askID, "no longer needed"); err == nil {
+			t.Errorf("%s withdrew %s, which another chat of its bot asked", reader, askID)
+		}
+		var followUp protocol.Ask
+		if err := r.cli.RunCommand("ask", reader, command.AskArgs{Markdown: cacheAsk, Re: askID, BaseDir: r.Path("shop")}, &followUp); err == nil {
+			t.Errorf("%s followed up %s, which another chat of its bot asked", reader, askID)
+		}
+	}
+	for _, stranger := range []protocol.SessionID{other.SessionID, "ordinary"} {
+		for _, askID := range []string{fromRun, fromBot} {
+			if shown, err := r.cli.AskShow(stranger, askID); err == nil {
+				t.Errorf("%s reads %s as %+v, want it refused", stranger, askID, shown)
+			}
+		}
+	}
+
+	run.Answer(noReply)
+	r.awaitOutcome(rent.ID, "no_reply")
+	answerCacheAsk(t, r.app, fromRun)
+	told := r.HeadlessTask()
+	told.Answer(noReply)
+	r.awaitRow(chat, func(row chatRow) bool { return row.Text == told.Prompt && strings.Contains(row.Text, fromRun) })
+	for _, row := range r.rows(r.bot.SessionID) {
+		if strings.Contains(row.Text, fromRun) {
+			t.Errorf("the bot's chat holds %q, want the answer only in the routine chat that asked", row.Text)
+		}
+	}
+}
+
 func TestTheRoutineCommandsRefuseWhatTheyCannotDo(t *testing.T) {
 	r := newRoutineWorld(t)
 	runBot[protocol.Routine](t, r.cli, "routine new", command.RoutineNewArgs{Bot: "Ledger", Name: "Rent check", Cron: "0 9 * * *", Prompt: "Check the rent."})

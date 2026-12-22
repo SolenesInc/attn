@@ -869,8 +869,8 @@ func TestAnAgentReadsAndWithdrawsTheAsksOfTheAgentsItOversees(t *testing.T) {
 		t.Fatalf("the dispatcher oversees %+v, want %s from %s", listed.Overseen, asked.ID, delegated.SessionID)
 	}
 	shown, err := cli.AskShow("caller", asked.ID)
-	if err != nil || shown.Held || shown.Markdown != cacheAsk || protocol.Deref(shown.Ask.SeedID) != seed {
-		t.Fatalf("the dispatcher reads %+v (%v), want the delegate's ask about %s, not held", shown, err, seed)
+	if err != nil || shown.Held || !protocol.Deref(shown.Overseen) || shown.Markdown != cacheAsk || protocol.Deref(shown.Ask.SeedID) != seed {
+		t.Fatalf("the dispatcher reads %+v (%v), want the delegate's ask about %s, overseen and not held", shown, err, seed)
 	}
 	if own, err := cli.AskShow(delegated.SessionID, asked.ID); err != nil || !own.Held {
 		t.Fatalf("the delegate reads its own ask as %+v (%v), want it held", own, err)
