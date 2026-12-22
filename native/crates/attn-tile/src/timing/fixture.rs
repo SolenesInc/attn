@@ -86,6 +86,10 @@ pub fn placed(i: usize) -> Option<(usize, usize)> {
     (i < 900).then_some((i % DESKTOPS, i / DESKTOPS))
 }
 
+fn seed_id(i: usize) -> Option<String> {
+    (!i.is_multiple_of(3)).then(|| format!("s-{:06x}", i * 7919 % 0xff_ffff))
+}
+
 fn parent(i: usize) -> Option<usize> {
     match i % 8 {
         1 if i >= DESKTOPS => Some(i - DESKTOPS),
@@ -192,7 +196,7 @@ pub fn session(i: usize, version: usize) -> Session {
         "push_bell": { "level": "turns", "until": minutes_after(120) },
         "repository": format!("/Users/victor/projects/victor/{repo}"),
         "repository_origin": format!("github.com/solenesinc/{repo}"),
-        "seed_id": if i.is_multiple_of(3) { Value::Null } else { json!(format!("s-{:06x}", i * 7919 % 0xff_ffff)) },
+        "seed_id": seed_id(i),
         "state": state,
         "state_reason": "program_working",
         "state_since": minutes_before(i % 90 + version % 5),
@@ -390,6 +394,23 @@ fn load(settings: Data) -> Vec<Change> {
             changes.push(Change::put(
                 vec!["attn".into(), "open_asks".into(), id.clone()],
                 map([("open", Data::Integer((i % 3 + 1) as i64))]),
+            ));
+        }
+        if let Some(seed) = seed_id(i) {
+            changes.push(Change::put(
+                vec!["attn".into(), "seeds".into(), seed.clone()],
+                map([
+                    ("id", Data::String(seed)),
+                    (
+                        "title",
+                        Data::String(format!("Measure module code, part {i}")),
+                    ),
+                    (
+                        "step_slug",
+                        Data::String(format!("measure-module-code-part-{i}")),
+                    ),
+                    ("status", Data::String("growing".into())),
+                ]),
             ));
         }
         changes.push(Change::put(
