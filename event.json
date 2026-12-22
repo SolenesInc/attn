@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Review batch fence and PR observation read two clocks, so a stepped-clock daemon started runs for a repository just excluded (tests only; production reads one wall clock)",
+  "at": "2026-12-22T07:06:10.949Z",
+  "fixesBug": "d6888ab5e607e10b909d111b684edf2895b9692d"
+}
