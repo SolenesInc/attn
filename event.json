@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A written reply to a tell about a harvested seed reaches no agent",
+  "at": "2026-12-22T09:30:19.554Z",
+  "detail": "# A written reply to a tell about a harvested seed reaches no agent\n\nCommit 2259ab0502f80cc70601c566730d37b57486ad62, internal/daemon/asks.go:1006 (with answerAddress at :839). Found by unit G of Review main pass 180 (seed s-fvjrp1), confirmed by a fresh subagent with a code trace and a throwaway test at 98bba5d647.\n\nTrigger: an agent runs attn tell about the seed it tends and harvests it, which this commit allows (asks.go:924-934, 1006-1008). The user then writes a reply to the tell, or a follow-up after dismissing it.\n\nWhat happens: the ask is still addressed to the seed's tender and harvest clears the tender (internal/garden/lifecycle.go:180). answerAsk and followUpAsk save the reply as a seed note and an inbox item nobody holds, and answer success. With a Chief the apps send it to the Chief as a stranded ask. The asking session is still open and gets nothing.\n\nWhy it matters: attn tell prints \"If the user writes back, attn types it into this conversation\" (cli/attn/src/commands/tell/mod.rs:23). The apps warn \"No agent will get this answer\"; the phone says \"The asker is gone\", which is untrue.\n\nFix needs: a reply or follow-up to such an ask reaches the still-open asking session (the ask's session_id), and the ask does not read as stranded while that session lives. Failing that, the tell receipt stops promising delivery. Add a regression test.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/asks.go",
+    "line": 1006
+  },
+  "culprit": "2259ab0502f80cc70601c566730d37b57486ad62"
+}
