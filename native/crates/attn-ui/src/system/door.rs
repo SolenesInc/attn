@@ -58,20 +58,8 @@ pub(crate) fn inline_code(span: Span) -> Span {
     span.mono().size(super::Reading::InlineCode.style().size)
 }
 
-pub(crate) fn written_inline_code(span: Span, ground: Option<rune::Color>) -> Span {
-    let code = span.mono().size(super::Reading::InlineCode.written().size);
-    match ground {
-        Some(bg) => {
-            let mut styled = code.bg(bg, Space::S2.pt());
-            styled.bg_pad_y = Some(Space::S2.pt());
-            styled
-        }
-        None => code,
-    }
-}
-
 pub(crate) fn written_footnote(span: Span) -> Span {
-    span.size(super::Reading::InlineCode.written().size)
+    span.size(document::MARK_SIZE)
 }
 
 pub(crate) fn row_menu(key: String) -> rune_kit::Menu {

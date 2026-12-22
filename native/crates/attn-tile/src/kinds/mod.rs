@@ -229,6 +229,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         .key(key),
         "md" => Markdown::new(props.text("text").unwrap_or_default())
             .streaming(true)
+            .style(attn_ui::system::note_style(t.text_primary, &t))
             .build(attn_ui::kit(&t))
             .key(key),
         "badge" => tinted_pill(

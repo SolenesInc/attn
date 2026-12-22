@@ -51,6 +51,38 @@ fn mermaid_fence_draws_as_a_diagram_in_the_editor_and_expands_on_click() {
 }
 
 #[test]
+fn a_hyphenated_name_in_inline_code_stays_on_one_line_of_the_editor() {
+    let leads: Vec<String> = (8..=14).map(|n| "word ".repeat(n)).collect();
+    let body: String = leads
+        .iter()
+        .flat_map(|lead| {
+            ["cargo-mutants", "cargo_mutants"].map(|name| format!("{lead}`{name}`\n\n"))
+        })
+        .collect();
+    let disk = Disk::with(&[("knowledge/names.md", &body)]);
+    let world = start_with(
+        &disk,
+        Some(row(vec![pane("a"), editor_tile("n", "knowledge/names.md")])),
+    );
+    let widths = |name: &str| -> Vec<f32> {
+        world
+            .runtime()
+            .elements()
+            .iter()
+            .filter(|e| e.text.as_deref().is_some_and(|said| said.ends_with(name)))
+            .map(|e| e.text_size.expect("a drawn line")[0])
+            .collect()
+    };
+    let hyphenated = widths("cargo-mutants");
+    assert_eq!(hyphenated.len(), leads.len(), "every line is on screen");
+    assert_eq!(
+        hyphenated,
+        widths("cargo_mutants"),
+        "a line of the editor ends before the name, as the reader's does, not at its hyphen"
+    );
+}
+
+#[test]
 fn unified_markdown_tile_has_no_mode_switch_shares_batch_draft_and_keeps_links_pinned() {
     let rel = "writing-inbox/plan.md";
     let full = format!("{NOTEBOOK}/{rel}");
@@ -2284,7 +2316,7 @@ fn inline_table_grid_edits_navigates_mutates_toggles_raw_and_undoes() {
 
     let long_desc = "This row holds a deliberately long description spanning multiple visual lines in the rendered markdown table so entering inline edit mode must preserve both the narrow ID column and the wrapped multi-line height of the active cell rather than collapsing it to a single horizontally scrolling input line. Adding a second full sentence ensures the text reliably wraps to at least three visual lines even across a wide desktop markdown tile.";
     let link_cell = "[RFC](https://example.com/spec/table-editing)";
-    let line_h = attn_ui::system::Reading::Item.line_height();
+    let line_h = attn_ui::system::Reading::Minor.line_height();
     world.daemon.emit(attn_protocol::DesktopTileContentMessage {
         desktop_id: DESKTOP.into(),
         tile_id: "m".into(),

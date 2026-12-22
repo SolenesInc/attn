@@ -3,6 +3,7 @@ use rune_kit::MarkdownStyle;
 use rune_kit::syntax::Syntax;
 
 use crate::Tokens;
+use crate::colors::{READS, mix_srgb, moved_until_it_reads};
 use crate::system::reading::HEAD_WEIGHT;
 use crate::system::{Reading, Space, Type};
 
@@ -17,7 +18,7 @@ pub(crate) const fn style(role: Reading) -> TextStyle {
 }
 
 pub(crate) const fn written_mark() -> TextStyle {
-    TextStyle::new(Reading::InlineCode.metrics().0, 400.0)
+    TextStyle::new(MARK_SIZE, 400.0)
         .lh(Reading::Code.metrics().2)
         .mono()
         .features("'liga' 0, 'calt' 0")
@@ -33,7 +34,7 @@ pub(crate) fn list_marker_box(
     tabular: bool,
     color: Color,
 ) -> rune::El {
-    let mut font = written(Reading::Item);
+    let mut font = written(Reading::Text);
     if tabular {
         font = font.features("'liga' 0, 'calt' 0, 'tnum' 1");
     }
@@ -53,7 +54,7 @@ pub(crate) fn task_ring(checked: bool, t: &Tokens) -> rune::El {
     } else {
         t.text_secondary.alpha(0.5)
     };
-    let top = ((Reading::Item.line_height() - CHECKBOX) * 0.5).max(0.0);
+    let top = ((Reading::Text.line_height() - CHECKBOX) * 0.5).max(0.0);
     let mut ring = rune::el()
         .size(CHECKBOX, CHECKBOX)
         .mt(top)
@@ -206,7 +207,7 @@ pub(crate) const TABLE_CELL_PAD_X: f32 = Space::S12.pt();
 pub(crate) const TABLE_CELL_PAD_Y: f32 = Space::S8.pt();
 
 pub(crate) const fn table_cell_font(header: bool) -> TextStyle {
-    let base = style(Reading::Item).features("'tnum' 1");
+    let base = style(Reading::Minor).features("'tnum' 1");
     if header {
         TextStyle {
             weight: HEAD_WEIGHT,
@@ -283,7 +284,7 @@ pub(crate) fn table_grid_cell_text(
         .align(align)
         .wrap()
         .w_full()
-        .min_h(Reading::Item.line_height());
+        .min_h(Reading::Minor.line_height());
     if !strikes.is_empty() {
         el = el.strikes(strikes);
     }
@@ -303,7 +304,7 @@ pub(crate) fn table_grid_cell_input(
         .caret(ink, crate::kit(t).selection())
         .reveal_caret_on_focus(true)
         .w_full()
-        .min_h(Reading::Item.line_height())
+        .min_h(Reading::Minor.line_height())
 }
 
 pub(crate) fn table_grid_frame(
@@ -344,6 +345,15 @@ pub(crate) fn table_raw_overlay(e: rune::El) -> rune::El {
     e.pin(Some(Space::S4.pt()), Some(Space::S4.pt()), None, None)
 }
 
+pub(crate) fn inline_code_ink(t: &Tokens) -> Color {
+    let quiet = mix_srgb(t.bg_tile, t.text_primary, 0.66);
+    [t.bg_tile, t.bg_panel, t.bg_elevated]
+        .into_iter()
+        .fold(quiet, |ink, ground| {
+            moved_until_it_reads(ink, t.text_primary, ground, READS)
+        })
+}
+
 pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
     let kit = crate::kit(t);
     let text = t.text_primary.alpha(0.9);
@@ -366,18 +376,22 @@ pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
         .heading_margin(3, pt(Space::S24), pt(Space::S8))
         .heading_margin(4, pt(Space::S16), pt(Space::S8))
         .heading_margins_collapse(true)
-        .list_font(Reading::Item.style())
+        .list_font(Reading::Text.style())
         .list_marker(t.accent.alpha(0.6))
         .list(LIST_INDENT, LIST_GAP)
-        .list_margin(LIST_GAP, LIST_GAP)
+        .list_margin(LIST_GAP, pt(Space::S16))
         .list_markers_outside(true)
         .list_marker_gap(LIST_MARKER_GAP)
         .link_underline(Color::TRANSPARENT)
         .inline_code_size(Reading::InlineCode.style().size)
         .inline_code_font(1.0, 400.0)
-        .inline_code_pad(pt(Space::S6))
-        .inline_code_pad_y(pt(Space::S2))
-        .inline_code_bg(t.bg_elevated)
+        .inline_code_pad(CODE_PAD)
+        .inline_code_pad_y(0.0)
+        .inline_code_bg(Color::TRANSPARENT)
+        .inline_code_text(inline_code_ink(t))
+        .strong_color(t.text_primary)
+        .strong_weight(HEAD_WEIGHT)
+        .prose_lines(crate::blocks::DOCUMENT)
         .code_block_font(Reading::Code.style())
         .code_block(t.bg_elevated.alpha(0.5), t.border.alpha(0.3))
         .code_block_padding(pt(Space::S16), pt(Space::S12))
@@ -390,7 +404,7 @@ pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
         .rule(t.border.alpha(0.3))
         .rule_margin(pt(Space::S32), pt(Space::S32))
         .lines(1.0)
-        .table_font(Reading::Item.style())
+        .table_font(Reading::Minor.style())
         .table_outline(None)
         .table_header_rule(t.border)
         .table_rules(t.border.alpha(0.5))
@@ -432,6 +446,7 @@ pub(crate) fn note(ink: Color, t: &Tokens) -> MarkdownStyle {
         .body_font(body)
         .list_font(body)
         .list(Space::S24.pt(), Space::S4.pt())
+        .inline_code_size(NOTE_CODE)
         .text(ink)
         .deep_heading(ink)
 }
@@ -443,9 +458,15 @@ pub(crate) const ALERT_RAIL: f32 = 3.0;
 /// A task's checkbox, as tall as a line of list text is high less its leading.
 pub(crate) const CHECKBOX: f32 = 16.0;
 pub(crate) const LIST_INDENT: f32 = Space::S24.pt();
-pub(crate) const LIST_GAP: f32 = Space::S6.pt();
+pub(crate) const LIST_GAP: f32 = Space::S8.pt();
 pub(crate) const LIST_MARKER_GAP: f32 = Space::S8.pt();
 pub(crate) const QUOTE_PAD: f32 = Space::S16.pt();
 const CHECK_RING: f32 = 11.0;
 /// `Body` read as a document: 13 on a 20 line.
 const NOTE_LINE: f32 = 20.0;
+/// Code inside a note's sentence, as far under `Body` as `InlineCode` is under `Text`.
+const NOTE_CODE: f32 = 12.0;
+/// The marks a writer types, hung before their line, and a footnote's number.
+pub(crate) const MARK_SIZE: f32 = 12.0;
+/// Room beside inline code, which has no ground to pad.
+const CODE_PAD: f32 = 0.0;

@@ -16,11 +16,11 @@ pub enum Reading {
     Heading,
     /// A heading below that: 15/600, the text's size in its weight.
     Subheading,
-    /// A list item or a table cell: 14/400, a step under the text so a list reads as a list.
-    Item,
+    /// A table cell or a choice's note: 14/400, a step under the text.
+    Minor,
     /// A block of code: 13/400 mono.
     Code,
-    /// Code inside a sentence: 12/400 mono, the interface's floor.
+    /// Code inside a sentence: 13.5/400 mono, whose lowercase stands as tall as `Text`'s.
     InlineCode,
     /// A diagram's labels: 16/400.
     Diagram,
@@ -43,9 +43,9 @@ impl Reading {
             Reading::Title => (20.0, 700.0, 26.0),
             Reading::Heading => (17.0, 600.0, 24.0),
             Reading::Subheading => (15.0, 600.0, 22.0),
-            Reading::Item => (14.0, 400.0, 22.0),
+            Reading::Minor => (14.0, 400.0, 22.0),
             Reading::Code => (13.0, 400.0, 20.0),
-            Reading::InlineCode => (12.0, 400.0, 16.0),
+            Reading::InlineCode => (13.5, 400.0, 16.0),
             Reading::Diagram => (16.0, 400.0, 24.0),
         }
     }

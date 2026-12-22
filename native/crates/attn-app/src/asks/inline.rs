@@ -1,7 +1,8 @@
 use std::ops::Range;
 
+use attn_ui::Tokens;
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
-use rune::{Color, El, Link, Span};
+use rune::{El, Link, Span};
 
 use crate::markdown::ids;
 use crate::terminal::Subject;
@@ -37,7 +38,7 @@ impl Line {
         parsed(source).map_or_else(|| source.to_owned(), |line| line.text)
     }
 
-    pub(crate) fn drawn(&self, el: El, link: Color, code: Color) -> El {
+    pub(crate) fn drawn(&self, el: El, t: &Tokens) -> El {
         if self.marks.is_empty() {
             return el;
         }
@@ -51,25 +52,32 @@ impl Line {
         let spans: Vec<Span> = cuts
             .windows(2)
             .filter_map(|run| {
-                let marks: Vec<&Mark> = self
+                let mut marks: Vec<&Mark> = self
                     .marks
                     .iter()
                     .filter(|(at, _)| at.start <= run[0] && run[1] <= at.end)
                     .map(|(_, mark)| mark)
                     .collect();
+                marks.sort_by_key(|mark| matches!(mark, Mark::Link(_)));
                 (!marks.is_empty()).then(|| {
                     marks
                         .into_iter()
                         .fold(Span::new(run[0], run[1]), |span, mark| match mark {
-                            Mark::Strong => span.bold(),
+                            Mark::Strong => attn_ui::system::strong_span(span, Some(t)),
                             Mark::Emphasis => span.italic(),
-                            Mark::Code => attn_ui::system::code_span(span, Some(code)),
-                            Mark::Link(_) => span.color(link).underline(link),
+                            Mark::Code => attn_ui::system::code_span(span, Some(t)),
+                            Mark::Link(_) => span.color(t.accent).underline(t.accent),
                         })
                 })
             })
             .collect();
-        self.links().fold(el.spans(spans), |el, (at, href)| {
+        let code = self
+            .marks
+            .iter()
+            .filter(|(_, mark)| matches!(mark, Mark::Code))
+            .map(|(at, _)| at.clone());
+        let el = attn_ui::system::whole_code(el.spans(spans), &self.text, code);
+        self.links().fold(el, |el, (at, href)| {
             let link = Link::new(at.clone(), href);
             el.link(match ids::subject(href) {
                 Some(Subject::Seed(seed)) => link.help(format!("Open {seed} in the Garden")),

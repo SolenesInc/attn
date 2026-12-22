@@ -165,7 +165,9 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
         ]
       case 'inlineCode':
         return [
-          h.text.style({ ...monospace, fontSize: 14, backgroundColor: palette.sunken }).children(node.value),
+          h.text
+            .style({ ...monospace, fontSize: 14, ...(inLink ? {} : { color: palette.code }) })
+            .children(node.value),
         ]
       case 'break':
         return ['\n']

@@ -22,8 +22,12 @@ pub(crate) const COPY_FLOOR: f32 = 288.0;
 pub(crate) const PROMPT: f32 = READING + 2.0 * crate::system::Space::S24.pt();
 /// The longest a line of a document runs, wider than the reading measure since a document is
 /// read on its own. Receipt: attn's own docs (glossary, testing, the guide's front page) set in
-/// `Reading::Text` average 6.6 to 7.1 points a character, so a line holds 91 to 97 characters.
-pub const DOCUMENT: f32 = 640.0;
+/// `Reading::Text` average 6.6 to 7.1 points a character, so a line holds 79 to 85 characters.
+pub const DOCUMENT: f32 = 560.0;
+
+/// The widest a panel over a tile runs: a popover that holds a document, or the notices stacked
+/// over a terminal. It holds a full document line and the insets beside it.
+pub(crate) const OVER_TILE: f32 = 640.0;
 
 /// The column a fact's name takes: the longest name, "Shared terminal host", measures 118 in
 /// `Small`.

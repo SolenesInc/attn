@@ -1,6 +1,9 @@
+use std::ops::Range;
+
 use rune::{Color, El, Span, col, el, rich, row};
 
 use super::{Radius, Space, Type, door};
+use crate::Tokens;
 
 /// A meter's length and height, kept from the garden's plot bar.
 const METER: f32 = 160.0;
@@ -151,19 +154,34 @@ pub fn grounded(span: Span, ground: Color) -> Span {
     door::grounded(span, ground)
 }
 
-/// `span` as code inside a sentence, in `InlineCode`, on `ground` when there is one.
-pub fn code_span(span: Span, ground: Option<Color>) -> Span {
+/// `span` as code inside a sentence, in `InlineCode`, and quieter than the sentence when it is
+/// drawn in `t`'s colours, as [`document_style`](super::document_style) sets it.
+pub fn code_span(span: Span, t: Option<&Tokens>) -> Span {
     let code = door::inline_code(span);
-    match ground {
-        Some(ground) => grounded(code, ground),
+    match t {
+        Some(t) => code.color(door::document::inline_code_ink(t)),
         None => code,
     }
 }
 
-/// `span` as code inside a sentence a person writes, at `InlineCode` with vertical pill padding,
-/// on `ground` when there is one.
-pub fn written_code_span(span: Span, ground: Option<Color>) -> Span {
-    door::written_inline_code(span, ground)
+/// `el`, which draws `said`, with the hyphenated names in its `code` ranges whole at a line's end,
+/// as the reader keeps them.
+pub fn whole_code(el: El, said: &str, code: impl IntoIterator<Item = Range<usize>>) -> El {
+    let hyphens = rune_kit::markdown::code_hyphens(said, code);
+    if hyphens.is_empty() {
+        return el;
+    }
+    el.wrap_anywhere().no_wrap_ranges(hyphens)
+}
+
+/// `span` as bold inside a sentence, in full ink when it is drawn in `t`'s colours, as
+/// [`document_style`](super::document_style) sets it.
+pub fn strong_span(span: Span, t: Option<&Tokens>) -> Span {
+    let strong = span.bold();
+    match t {
+        Some(t) => strong.color(t.text_primary),
+        None => strong,
+    }
 }
 
 pub fn written_footnote_span(span: Span, color: Option<Color>) -> Span {

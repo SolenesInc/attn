@@ -300,7 +300,8 @@ fn gap_between(prev: Option<RowKind>, next: Option<RowKind>) -> RowGap {
     }
     let pb = gap_block(prev);
     let nb = gap_block(next);
-    if pb != nb || nb == GapBlock::User {
+    let next_turn = prev == Some(RowKind::Assistant) && next == Some(RowKind::Work);
+    if pb != nb || nb == GapBlock::User || next_turn {
         return RowGap::Large;
     }
     if gap_kind(prev) == gap_kind(next) {

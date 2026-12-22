@@ -457,8 +457,7 @@ fn role_ink(role: Reading, shown: &Shown, checked_done: bool, t: &Tokens) -> Col
         Reading::Title => t.text_primary,
         Reading::Heading => text_ink(t),
         Reading::Subheading => t.text_primary.alpha(0.8),
-        Reading::Item if checked_done || shown.footnote_def => t.text_secondary,
-        Reading::Text if shown.quote => t.text_secondary,
+        Reading::Text if checked_done || shown.footnote_def || shown.quote => t.text_secondary,
         _ => text_ink(t),
     }
 }
@@ -971,17 +970,21 @@ fn line_row(
 }
 
 /// The spans of a line's styles: weight, slant, type and size, which its row is drawn and
-/// measured with alike, and in `t`'s colours when given, its bullet in the brand colour and a
+/// measured with alike, and in `t`'s colours when given, a link's over its words', its bullet in the brand colour and a
 /// link to a missing note in it too, underlined in dashes of the error colour and followed by its
 /// warning.
 pub(crate) fn spans(shown: &Shown, italic_quote: bool, t: Option<&Tokens>) -> Vec<Span> {
     let mut spans = Vec::new();
-    for (range, style) in &shown.styles {
+    let (links, words): (Vec<_>, Vec<_>) = shown
+        .styles
+        .iter()
+        .partition(|(_, style)| *style == Style::Link);
+    for (range, style) in words.into_iter().chain(links) {
         let span = Span::new(range.start, range.end);
         let span = match style {
-            Style::Strong => span.bold(),
+            Style::Strong => attn_ui::system::strong_span(span, t),
             Style::Emphasis => span.italic(),
-            Style::Code => attn_ui::system::written_code_span(span, t.map(|t| t.bg_elevated)),
+            Style::Code => attn_ui::system::code_span(span, t),
             Style::Strike => span,
             Style::Link => match t {
                 Some(t) => span.color(t.accent),
@@ -1193,7 +1196,13 @@ fn text_row(
             }
         }
     }
-    let mut body = written_as(rich(display, spans), role)
+    let code = shown
+        .styles
+        .iter()
+        .filter(|(_, style)| *style == Style::Code)
+        .map(|(range, _)| shift(range.clone()));
+    let body = attn_ui::system::whole_code(rich(display.clone(), spans), &display, code);
+    let mut body = written_as(body, role)
         .color(color)
         .wrap()
         .w_full()

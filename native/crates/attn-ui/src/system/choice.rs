@@ -207,7 +207,7 @@ impl Choice {
             .children(self.note.map(|note| {
                 let note = words(note, Type::Small, t.text_tertiary);
                 let note = if self.reads {
-                    read_as(note, Reading::Item)
+                    read_as(note, Reading::Minor)
                 } else {
                     note
                 };

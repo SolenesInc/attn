@@ -2,7 +2,7 @@ use rune::{El, col, row};
 
 use super::actions::Actions;
 use super::block::{Block, Kind, Opens, Room, bounded, scrolling, spaced};
-use super::measure::DOCUMENT;
+use super::measure::OVER_TILE;
 use crate::system::{Said, Size, Space, Type, door, words};
 use crate::{Frame, Tokens};
 
@@ -172,7 +172,7 @@ impl Popover {
         };
         let panel = frame.draw_clipped(door::inset(surface, Space::S0, INSET));
         let panel = if self.reading {
-            panel.max_w(DOCUMENT)
+            panel.max_w(OVER_TILE)
         } else {
             panel.w(WIDTH)
         };

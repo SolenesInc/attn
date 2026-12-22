@@ -396,7 +396,7 @@ fn render_block_body(
             let body = block_text_field(
                 editor,
                 blk,
-                Reading::Item,
+                Reading::Text,
                 false,
                 Align::Start,
                 Some("To-do"),
@@ -420,7 +420,7 @@ fn render_block_body(
                 let body = block_text_field(
                     editor,
                     item,
-                    Reading::Item,
+                    Reading::Text,
                     false,
                     Align::Start,
                     Some("List item"),
@@ -451,7 +451,7 @@ fn render_block_body(
             let body = block_text_field(
                 editor,
                 blk,
-                Reading::Item,
+                Reading::Text,
                 false,
                 Align::Start,
                 Some("List item"),
@@ -880,7 +880,7 @@ fn render_table(
             let mut cell_body = col().w_full().child(block_text_field(
                 editor,
                 td,
-                Reading::Item,
+                Reading::Minor,
                 false,
                 align,
                 None,

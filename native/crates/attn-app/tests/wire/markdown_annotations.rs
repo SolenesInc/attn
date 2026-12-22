@@ -1594,8 +1594,8 @@ fn tab_from_the_notes_close_reaches_overall_note_clear_all_then_each_notes_remov
 
 const EVERY_BLOCK: &str = "# Plan\n\n## Section heading text\n\nPlain paragraph text here.\n\n- Bullet item text\n- Parent item text\n  - Nested item text\n\n1. Ordered item text\n\n- [ ] Task item text\n\n> Quoted paragraph text\n\n> - Quoted list item text\n\n> [!NOTE]\n> Alert body text here\n\n| Head cell text | Other |\n|---|---|\n| Body cell text | x |\n\n```rust\nfn code_line_text() {}\n```\n\n```diff\n-removed line text\n+added line text\n```\n\n<details open>\n<summary>Summary label text</summary>\n\nDetails body text\n\n</details>\n\nFootnoted text here[^1]\n\n[^1]: Footnote body text\n";
 
-/// Drags from the start of the text `from` to 60 points into the text `to`, scrolled into
-/// view, and lets go.
+/// Drags from the start of the text `from` to 60 points into the text `to`, scrolled to
+/// where the toolbar over them clears the tile's head, and lets go.
 fn drag_across(world: &mut World, from: &str, to: &str) {
     let at = |world: &World, name: &str| {
         let drawn = world.runtime().elements();
@@ -1610,11 +1610,13 @@ fn drag_across(world: &mut World, from: &str, to: &str) {
         (x, y + 8.0)
     };
     for _ in 0..20 {
-        let (x, y) = at(world, to);
-        if y < 850.0 {
-            break;
-        }
-        world.gesture(|app| app.runtime.wheel(x + 4.0, 450.0, -120.0));
+        let ((x, y), (_, top)) = (at(world, to), at(world, from));
+        let by = match (y < 850.0, top > 160.0) {
+            (true, true) => break,
+            (true, false) => 120.0,
+            (false, _) => -120.0,
+        };
+        world.gesture(|app| app.runtime.wheel(x + 4.0, 450.0, by));
         world.settle();
     }
     let ((x0, y0), (x1, y1)) = (at(world, from), at(world, to));

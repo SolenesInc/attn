@@ -78,7 +78,7 @@ pub use link::Link;
 pub use list_row::{ListRow, Reveal, TreeLines};
 pub use mark::{
     bar_stack, code_span, dot_on_line, grounded, marked, meter, meter_of, meter_ticked, sparkline,
-    with_command, written_code_span, written_footnote_span,
+    strong_span, whole_code, with_command, written_footnote_span,
 };
 pub use pager::pager;
 pub use press_area::{pick_area, press_area};

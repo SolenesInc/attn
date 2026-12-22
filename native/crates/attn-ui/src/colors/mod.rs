@@ -373,4 +373,18 @@ mod tests {
         let schemes: Vec<&str> = SCHEMES.iter().map(|s| s.id).collect();
         assert_eq!(schemes, files);
     }
+
+    #[test]
+    fn inline_code_reads_in_every_scheme() {
+        for scheme in SCHEMES.iter() {
+            for t in [&scheme.dark.ui, &scheme.light.ui] {
+                let span = crate::system::code_span(rune::Span::new(0, 1), Some(t));
+                let code = span.color.expect("an ink");
+                for ground in [t.bg_tile, t.bg_panel, t.bg_elevated] {
+                    let read = contrast(code, ground);
+                    assert!(read >= READS, "{}: {read} on {ground:?}", scheme.id);
+                }
+            }
+        }
+    }
 }

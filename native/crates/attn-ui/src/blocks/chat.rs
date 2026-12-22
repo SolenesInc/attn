@@ -1,7 +1,8 @@
-use rune::{El, col, row};
+use rune::{Color, El, col, row};
 use rune_kit::ScrollBar;
 
 use crate::Tokens;
+use crate::colors::{READS, moved_until_it_reads};
 use crate::system::{
     IconSize, Radius, Said, Space, Type, door, icon, layers, meter_of, meter_ticked, tonal_chip,
     words,
@@ -46,7 +47,7 @@ impl RowGap {
             RowGap::Joined => Space::S2,
             RowGap::Small => Space::S4,
             RowGap::Medium => Space::S8,
-            RowGap::Large => Space::S16,
+            RowGap::Large => Space::S24,
         }
     }
 }
@@ -62,6 +63,11 @@ pub struct UserRun {
 pub fn chat_rows(key: impl Into<String>) -> El {
     let rows = col().key(key.into()).w_full();
     door::inset(rows, Space::S32, Space::S16)
+}
+
+/// The ink of what the agent did between its words, told from them and still read as text.
+fn activity_ink(t: &Tokens) -> Color {
+    moved_until_it_reads(t.text_muted, t.text_primary, t.bg_tile, READS)
 }
 
 /// Centers a chat row at [`CHAT_MEASURE`], aligning user bubbles, work rows, cards, and composer.
@@ -149,7 +155,7 @@ pub fn chat_compaction(said: String, at: Option<String>, ink: rune::Color, t: &T
         .child(rule())
         .child(icon(&crate::icon::COMPACTION, IconSize::Small, ink))
         .child(words(said, Type::Small, ink).wrap().shrink().min_w(0.0))
-        .children(at.map(|at| words(at, Type::Small, t.text_dimmed).single_line()))
+        .children(at.map(|at| words(at, Type::Small, activity_ink(t)).single_line()))
         .child(rule())
 }
 
@@ -219,7 +225,7 @@ pub fn chat_live_line(
         head.children((calls.failed > 0).then(|| {
             words(format!("{} failed", calls.failed), Type::Small, t.error).single_line()
         }))
-        .child(words(count, Type::Small, t.text_dimmed).single_line())
+        .child(words(count, Type::Small, activity_ink(t)).single_line())
         .child(
             icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_dimmed).rotate(
                 if calls.open {
@@ -329,10 +335,10 @@ pub fn thought_row(
     };
     let head = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
         .min_h(CALL_LINE)
-        .child(icon(&crate::icon::BRAIN, IconSize::Small, t.text_dimmed))
+        .child(icon(&crate::icon::BRAIN, IconSize::Small, t.text_muted))
         .child(head_label)
         .child(
-            icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_dimmed).rotate(if open {
+            icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_muted).rotate(if open {
                 0.0
             } else {
                 -std::f32::consts::FRAC_PI_2
@@ -407,7 +413,7 @@ impl CallLine {
             line = line.child(what.single_line().truncate().shrink().min_w(0.0));
         }
         line = line.child(match self.summary {
-            Some(summary) => words(summary, Type::Small, t.text_dimmed)
+            Some(summary) => words(summary, Type::Small, activity_ink(t))
                 .single_line()
                 .truncate()
                 .grow(1.0)
@@ -427,7 +433,7 @@ impl CallLine {
             ));
         }
         if let Some(took) = self.took {
-            line = line.child(words(took, Type::Mono, t.text_dimmed).single_line());
+            line = line.child(words(took, Type::Mono, activity_ink(t)).single_line());
         }
         let status_icon = match self.mark {
             CallMark::Running => Some((&crate::icon::WORKING, t.state_working)),
@@ -440,7 +446,7 @@ impl CallLine {
         }
         match self.opens {
             Some(open) => line.child(
-                icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_dimmed).rotate(if open {
+                icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_muted).rotate(if open {
                     0.0
                 } else {
                     -std::f32::consts::FRAC_PI_2
@@ -872,14 +878,14 @@ pub fn work_line(
         .min_h(CALL_LINE)
         .child(words(lead, Type::Small, t.text_tertiary).single_line())
         .child(
-            icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_dimmed).rotate(if open {
+            icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_muted).rotate(if open {
                 0.0
             } else {
                 -std::f32::consts::FRAC_PI_2
             }),
         )
         .child(
-            words(did, Type::Small, t.text_dimmed)
+            words(did, Type::Small, activity_ink(t))
                 .single_line()
                 .truncate()
                 .shrink()
@@ -1275,4 +1281,20 @@ pub fn chat_composer_card(
     .child(field)
     .child(toolbar);
     door::corner(card, Radius::Panel)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::colors::{SCHEMES, contrast};
+
+    #[test]
+    fn a_chats_activity_reads_in_every_scheme() {
+        for scheme in SCHEMES.iter() {
+            for t in [&scheme.dark.ui, &scheme.light.ui] {
+                let read = contrast(activity_ink(t), t.bg_tile);
+                assert!(read >= READS, "{}: {read}", scheme.id);
+            }
+        }
+    }
 }

@@ -28,8 +28,8 @@ const OPEN_SEED: &str = "asks.open-seed";
 const LIST: &str = "asks.list";
 
 /// The list rail's width and the reading column's measure, as the person chose them from the
-/// asks sheet's third prototype. At `Reading::Text` the measure holds about 90 characters, as the
-/// document reader's 640 holds 91 to 97. Tables and pictures take the column the rail leaves.
+/// asks sheet's third prototype. The answers and a list's code run to the measure, and lines of
+/// prose stop at a document's. Tables and pictures take the column the rail leaves.
 const RAIL_W: f32 = 264.0;
 const MEASURE: f32 = 620.0;
 /// The narrowest the question's column gets beside an open panel: the measure and the body's
@@ -613,11 +613,11 @@ impl<'a> Prose<'a> {
 
     fn line(&self, source: &str) -> (String, bool, impl FnOnce(El) -> El + 'static) {
         let line = Line::of(source, |text| mentions::links(text, self.names, self.ids));
-        let (link, code) = (self.t.accent, self.t.bg_elevated);
+        let t = *self.t;
         let document = self.document();
         let (words, linked) = (line.text.clone(), line.has_links());
         (words, linked, move |el: El| {
-            let el = line.drawn(el, link, code);
+            let el = line.drawn(el, &t);
             if !linked {
                 return el;
             }

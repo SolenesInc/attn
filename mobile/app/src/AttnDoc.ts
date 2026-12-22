@@ -404,10 +404,9 @@ export const AttnDoc = (h: H, context: AttnDocContext, detail: SeedDetail) => {
     if (code) {
       style['fontFamily'] = monospace.fontFamily
       style['fontSize'] = 14
-      style['backgroundColor'] = bgColor ?? palette.sunken
-    } else if (bgColor) {
-      style['backgroundColor'] = bgColor
+      style['color'] = palette.code
     }
+    if (bgColor) style['backgroundColor'] = bgColor
     if (linkHref !== null) {
       style['color'] = textColor ?? palette.accent
       return h.text

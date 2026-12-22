@@ -2,7 +2,7 @@ use rune::{El, col, row};
 use rune_kit::ScrollBar;
 
 use super::Block;
-use super::measure::DOCUMENT;
+use super::measure::OVER_TILE;
 use crate::Tokens;
 use crate::system::{Radius, Space, door};
 
@@ -25,7 +25,7 @@ pub fn terminal_notices(key: impl Into<String>, notices: Vec<Block>, room: f32, 
         .collect::<Vec<_>>();
     let notices = super::stacked(grounded)
         .w_full()
-        .max_w(DOCUMENT)
+        .max_w(OVER_TILE)
         .max_h((room - 2.0 * Space::S12.pt()).max(0.0))
         .scroll(rune::ScrollSpec {
             stick_bottom: false,

@@ -781,12 +781,11 @@ impl Editor {
     }
 
     fn role(shown: &Shown) -> Reading {
-        match (shown.heading, shown.list.is_some() || shown.footnote_def) {
-            (Some(1), _) => Reading::Title,
-            (Some(2), _) => Reading::Heading,
-            (Some(_), _) => Reading::Subheading,
-            (None, true) => Reading::Item,
-            (None, false) => Reading::Text,
+        match shown.heading {
+            Some(1) => Reading::Title,
+            Some(2) => Reading::Heading,
+            Some(_) => Reading::Subheading,
+            None => Reading::Text,
         }
     }
 
