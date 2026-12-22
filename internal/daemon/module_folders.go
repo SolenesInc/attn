@@ -29,10 +29,12 @@ type moduleFolders struct {
 }
 
 // moduleWatch holds the watched folder open, so a folder made again in its place is never the same
-// file, and a watch left on a deleted folder shows.
+// file, and a watch left on a deleted folder shows. Taken says that a take of the folder has ended
+// since the watch began.
 type moduleWatch struct {
 	watcher *notebook.Watcher
 	folder  *os.File
+	taken   bool
 }
 
 func newModuleFolders() moduleFolders {
@@ -187,7 +189,8 @@ func (d *Daemon) moduleSettled(key moduleKey) bool {
 	if _, err := os.Stat(folder); errors.Is(err, fs.ErrNotExist) {
 		return true
 	}
-	return folders.watches[key].on(folder)
+	watch := folders.watches[key]
+	return watch.on(folder) && watch.taken
 }
 
 // settleModule takes a folder the home does not watch, such as one copied in by hand, before it
@@ -231,6 +234,9 @@ func (d *Daemon) takeModule(key moduleKey, by modules.Maker) (modules.Taken, err
 	folders.mu.Lock()
 	if d.takesModuleFolders() {
 		folders.setUp[key] = true
+	}
+	if watch := folders.watches[key]; watch != nil {
+		watch.taken = true
 	}
 	folders.mu.Unlock()
 	switch {
