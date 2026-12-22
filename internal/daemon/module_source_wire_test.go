@@ -243,18 +243,19 @@ func TestAnAppliedModuleReachesTheAppAndUndoRunsTheVersionBefore(t *testing.T) {
 		awaitModuleSource(app, mark, "notes", 2)
 
 		mark = len(app.Log())
-		undone := runModule[protocol.ModuleResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "notes"})
-		if undone.Module.Running != 1 || !undone.Module.Changed {
-			t.Fatalf("undo = %+v, want version 1 running and the folder still holding version 2's change", undone.Module)
+		undone := runModule[protocol.ModuleUndoResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "notes"})
+		if !undone.Ran || undone.Module.Running != 1 || undone.Module.Changed || readModuleFiles(t, folder)["module.toml"] != notesManifest {
+			t.Fatalf("undo = %+v, want version 1 running and its files in the folder", undone)
 		}
 		if got := awaitModuleSource(app, mark, "notes", 1).Files["module.toml"]; got != notesManifest {
 			t.Fatalf("after undo the app received module.toml %q, want version 1's", got)
 		}
 
 		mark = len(app.Log())
+		writeModuleFiles(t, folder, map[string]string{"module.toml": changed})
 		redone := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "notes"})
 		if !redone.Applied || redone.Module.Running != 2 || len(redone.Module.Versions) != 2 {
-			t.Fatalf("applying the undone folder = %+v, want version 2 running again and no version 3", redone)
+			t.Fatalf("applying version 2's files again = %+v, want version 2 running again and no version 3", redone)
 		}
 		awaitModuleSource(app, mark, "notes", 2)
 
@@ -302,7 +303,7 @@ func TestAnAppliedModuleReachesTheAppAndUndoRunsTheVersionBefore(t *testing.T) {
 	})
 }
 
-func TestModulesRunTheBuiltInAgainWhenItsFirstVersionIsUndoneAndKeepTheEdits(t *testing.T) {
+func TestModulesRunTheBuiltInAgainWhenItsFirstVersionIsUndone(t *testing.T) {
 	requireModuleChecker(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -333,9 +334,9 @@ func TestModulesRunTheBuiltInAgainWhenItsFirstVersionIsUndoneAndKeepTheEdits(t *
 		}
 
 		mark = len(app.Log())
-		undone := runModule[protocol.ModuleResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "sessions"})
-		if undone.Module.Running != 0 || !undone.Module.Changed {
-			t.Fatalf("module undo = %+v, want the built-in running and the folder's edits kept", undone.Module)
+		undone := runModule[protocol.ModuleUndoResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "sessions"})
+		if undone.Module.Running != 0 || undone.Module.Changed || readModuleFiles(t, folder)["sessions.luau"] != shipped["sessions.luau"] {
+			t.Fatalf("module undo = %+v, want the built-in running and the shipped files in the folder", undone.Module)
 		}
 		undoneEvent := awaitModuleSource(app, mark, "sessions", 0)
 		if !protocol.Deref(undoneEvent.BuiltIn) || undoneEvent.Files["sessions.luau"] != shipped["sessions.luau"] {
@@ -346,9 +347,9 @@ func TestModulesRunTheBuiltInAgainWhenItsFirstVersionIsUndoneAndKeepTheEdits(t *
 		}
 
 		mark = len(app.Log())
-		again := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "sessions"})
-		if !again.Applied || again.Module.Running != 1 || len(again.Module.Versions) != 1 {
-			t.Fatalf("applying the edits again = %+v, want version 1 running again", again)
+		again := runModule[protocol.ModuleUndoResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "sessions", To: protocol.Ptr(int64(1))})
+		if !again.Ran || again.Module.Running != 1 || len(again.Module.Versions) != 1 || readModuleFiles(t, folder)["sessions.luau"] != edited {
+			t.Fatalf("undo to version 1 = %+v, want version 1 running again and the edits in the folder", again)
 		}
 		awaitModuleSource(app, mark, "sessions", 1)
 	})
@@ -445,7 +446,7 @@ func TestModulesCheckEveryScriptBeforeTheAppReceivesIt(t *testing.T) {
 		}
 
 		mark = len(app.Log())
-		runModule[protocol.ModuleResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "board"})
+		runModule[protocol.ModuleUndoResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "board"})
 		if got := awaitModuleSource(app, mark, "board", 1).Files["board.luau"]; got != first {
 			t.Fatalf("after undo the app received board.luau %q, want version 1's", got)
 		}
@@ -466,7 +467,7 @@ func TestModulesCheckEveryScriptBeforeTheAppReceivesIt(t *testing.T) {
 		awaitModuleSource(app, mark, "sessions", 1)
 
 		mark = len(app.Log())
-		restored := runModule[protocol.ModuleResult](t, cli, "module restore", command.ModuleRestoreArgs{Module: "sessions"})
+		restored := runModule[protocol.ModuleUndoResult](t, cli, "module restore", command.ModuleRestoreArgs{Module: "sessions"})
 		if restored.Module.Running != 0 || restored.Module.Changed || !reflect.DeepEqual(readModuleFiles(t, sessions)["sessions.luau"], string(shipped)) {
 			t.Fatalf("restore = %+v, want the built-in running and its folder holding the shipped files", restored.Module)
 		}
@@ -902,6 +903,26 @@ func TestAGatedBuiltInModuleShowsOnlyWhileItsFeatureIsOn(t *testing.T) {
 	})
 }
 
+// changeStoredFile changes a file in the versions of the module of folder, wherever the home stores it.
+func changeStoredFile(t *testing.T, folder, from, to string) {
+	t.Helper()
+	changed := 0
+	err := filepath.WalkDir(filepath.Join(filepath.Dir(folder), ".versions", filepath.Base(folder)), func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		content, err := os.ReadFile(path)
+		if err != nil || string(content) != from {
+			return err
+		}
+		changed++
+		return os.WriteFile(path, []byte(to), 0o600)
+	})
+	if err != nil || changed != 1 {
+		t.Fatalf("changed %d stored files (%v), want one", changed, err)
+	}
+}
+
 func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
@@ -922,10 +943,7 @@ func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 	})
 
 	brokenManifest := strings.Replace(notesManifest, "saved = true", "keep = true", 1)
-	runningManifest := filepath.Join(filepath.Dir(notesFolder), ".versions", "notes", "1", "module.toml")
-	if err := os.WriteFile(runningManifest, []byte(brokenManifest), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	changeStoredFile(t, notesFolder, notesManifest, brokenManifest)
 	if err := os.WriteFile(filepath.Join(notesFolder, "module.toml"), []byte(brokenManifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -967,7 +985,8 @@ func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 		t.Fatalf("module programs notes = %s %q, want bad_manifest naming keep", code, msg)
 	}
 
-	writeModuleFiles(t, notesFolder, map[string]string{"module.toml": strings.Replace(notesManifest, `"Notes"`, `"Notes 2"`, 1)})
+	secondManifest := strings.Replace(notesManifest, `"Notes"`, `"Notes 2"`, 1)
+	writeModuleFiles(t, notesFolder, map[string]string{"module.toml": secondManifest})
 	mark := len(app.Log())
 	applied := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "notes"})
 	if !applied.Applied || applied.Module.Running != 2 || len(applied.Module.Problems) > 0 {
@@ -981,24 +1000,20 @@ func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 		t.Fatalf("saved data after recovery = %v, want %q", got.Value, "kept value")
 	}
 
-	writeModuleFiles(t, notesFolder, map[string]string{
-		"module.toml": strings.Replace(notesManifest, `title = "Notes"`, `title = "Notes 3"`, 1),
-	})
+	thirdManifest := strings.Replace(notesManifest, `title = "Notes"`, `title = "Notes 3"`, 1)
+	writeModuleFiles(t, notesFolder, map[string]string{"module.toml": thirdManifest})
 	applied = runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "notes"})
 	if applied.Module.Running != 3 {
 		t.Fatalf("version 3 apply = %+v", applied)
 	}
-	v3Manifest := filepath.Join(filepath.Dir(notesFolder), ".versions", "notes", "3", "module.toml")
-	if err := os.WriteFile(v3Manifest, []byte(brokenManifest), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	changeStoredFile(t, notesFolder, thirdManifest, brokenManifest)
 	w.restart()
 	app, cli = w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
 	if listed, ok := listedModule(t, cli, "notes"); !ok || !slices.ContainsFunc(listed.Problems, func(p protocol.ModuleProblem) bool { return strings.Contains(p.Text, "keep") }) {
 		t.Fatalf("module ls notes after v3 corruption = %+v (ok=%v)", listed, ok)
 	}
-	undone := runModule[protocol.ModuleResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "notes"})
+	undone := runModule[protocol.ModuleUndoResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "notes"})
 	if undone.Module.Running != 2 || len(undone.Module.Problems) > 0 {
 		t.Fatalf("module undo = %+v, want running=2 with no problem", undone)
 	}
@@ -1009,10 +1024,7 @@ func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 		t.Fatalf("saved data after undo = %v, want %q", got.Value, "kept value")
 	}
 
-	v2Manifest := filepath.Join(filepath.Dir(notesFolder), ".versions", "notes", "2", "module.toml")
-	if err := os.WriteFile(v2Manifest, []byte(brokenManifest), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	changeStoredFile(t, notesFolder, secondManifest, brokenManifest)
 	writeModuleFiles(t, notesFolder, map[string]string{
 		"module.toml": strings.Replace(notesManifest, `title = "Notes"`, `title = "Notes 4"`, 1),
 	})
@@ -1023,7 +1035,7 @@ func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 	}
 	awaitModuleSource(app, mark, "notes", 4)
 	mark = len(app.Log())
-	undoneBroken := runModule[protocol.ModuleResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "notes"})
+	undoneBroken := runModule[protocol.ModuleUndoResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "notes"})
 	if undoneBroken.Module.Running != 2 || !slices.ContainsFunc(undoneBroken.Module.Problems, func(p protocol.ModuleProblem) bool { return strings.Contains(p.Text, "keep") }) {
 		t.Fatalf("undo to broken v2 = %+v, want running=2 with problem naming keep", undoneBroken)
 	}

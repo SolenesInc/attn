@@ -140,23 +140,57 @@ func readFolder(dir string) (contents, error) {
 	return read, nil
 }
 
-func writeFolder(dir string, c contents) error {
+// writeFolder makes a folder that holds the module files held hold the files with instead. It leaves
+// what is no part of the module, and removes a subfolder it empties.
+func writeFolder(dir string, held, with contents) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	for name, content := range c.Files {
+	for name := range held.Files {
+		if with.Files.Has(name) {
+			continue
+		}
+		gone := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.Remove(gone); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		for parent := filepath.Dir(gone); parent != dir && os.Remove(parent) == nil; {
+			parent = filepath.Dir(parent)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(with.Files)) {
 		target := filepath.Join(dir, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
+		mode := os.FileMode(0o644)
+		if with.Executables[name] {
+			mode = 0o755
 		}
-		if err := os.WriteFile(target, content, 0o644); err != nil {
-			return err
-		}
-		if c.Executables[name] {
-			if err := os.Chmod(target, 0o755); err != nil {
+		if before, ok := held.Files[name]; !ok || !bytes.Equal(before, with.Files[name]) {
+			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+				return err
+			}
+			if err := os.Remove(target); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			if err := os.WriteFile(target, with.Files[name], mode); err != nil {
+				return err
+			}
+		} else if held.Executables[name] != with.Executables[name] {
+			if err := os.Chmod(target, mode); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// holdsOthers says whether a folder holds something that is no part of a module, at any depth.
+func holdsOthers(dir string) bool {
+	found := errors.New("found")
+	err := filepath.WalkDir(dir, func(at string, _ fs.DirEntry, err error) error {
+		if err == nil && at != dir && !PartOfModule(filepath.Base(at)) {
+			return found
+		}
+		return nil
+	})
+	return errors.Is(err, found)
 }

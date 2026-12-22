@@ -365,7 +365,7 @@ func TestASaveRightAfterARestoreRuns(t *testing.T) {
 	writeModuleFiles(t, folder, map[string]string{"sessions.luau": screenScript("the person's")})
 	awaitModuleSource(app, 0, "sessions", 1)
 	mark := len(app.Log())
-	runModule[protocol.ModuleResult](t, cli, "module restore", command.ModuleRestoreArgs{Module: "sessions"})
+	runModule[protocol.ModuleUndoResult](t, cli, "module restore", command.ModuleRestoreArgs{Module: "sessions"})
 	writeModuleFiles(t, folder, map[string]string{"sessions.luau": screenScript("saved since")})
 	testworld.AwaitSince(app, mark, protocol.EventModuleSource, func(m protocol.ModuleSourceEvent) bool {
 		return m.Module == "sessions" && m.Files["sessions.luau"] == screenScript("saved since")
@@ -385,7 +385,7 @@ func TestWhatWaitedForAModuleWhileModulesWereTurnedOffDoesNothing(t *testing.T) 
 	awaitPass(t, awaitsTurn)
 	undone := make(chan error, 1)
 	go func() {
-		undone <- cli.RunCommand("module undo", "s1", command.ModuleUndoArgs{Module: "board"}, &protocol.ModuleResult{})
+		undone <- cli.RunCommand("module undo", "s1", command.ModuleUndoArgs{Module: "board"}, &protocol.ModuleUndoResult{})
 	}()
 	awaitPass(t, awaitsTurn)
 
@@ -684,6 +684,10 @@ func TestAnUntouchedCopyOfAPluginsModuleFollowsThePluginAndAChangedOneStays(t *t
 	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "acme"})
 	update("Three")
 	expect("after an update beside a changed copy", "Mine", 1)
+	runModule[protocol.ModuleUndoResult](t, cli, "module restore", command.ModuleRestoreArgs{Module: "acme"})
+	expect("after restore", "Three", 0)
+	update("Four")
+	expect("after an update of the plugin whose copy was restored", "Four", 0)
 }
 
 func TestWhileAModuleIsCheckedOthersAnswerAndItsUndoWaits(t *testing.T) {
@@ -704,7 +708,7 @@ func TestWhileAModuleIsCheckedOthersAnswerAndItsUndoWaits(t *testing.T) {
 	awaitModuleSource(app, mark, "other", 2)
 
 	undone := make(chan error, 1)
-	var result protocol.ModuleResult
+	var result protocol.ModuleUndoResult
 	go func() {
 		undone <- cli.RunCommand("module undo", "s1", command.ModuleUndoArgs{Module: "board"}, &result)
 	}()
@@ -718,6 +722,180 @@ func TestWhileAModuleIsCheckedOthersAnswerAndItsUndoWaits(t *testing.T) {
 	}
 	awaitModuleSource(app, mark, "board", 2)
 	awaitModuleSource(app, mark, "board", 1)
+	if got := readModuleFiles(t, board)["board.luau"]; strings.Contains(got, heldScript) {
+		t.Fatalf("after the undo the folder holds %q, want version 1's script", got)
+	}
+}
+
+func undoModule(t *testing.T, cli *client.Client, args command.ModuleUndoArgs) protocol.ModuleUndoResult {
+	t.Helper()
+	return runModule[protocol.ModuleUndoResult](t, cli, "module undo", args)
+}
+
+// notRun is the numbers of the versions module show lists as not run.
+func notRun(module protocol.ModuleListing) []int {
+	var numbers []int
+	for _, version := range module.Versions {
+		if !version.Ran {
+			numbers = append(numbers, version.Version)
+		}
+	}
+	return numbers
+}
+
+func TestUndoWritesTheVersionsFilesAndGoesBackAndForth(t *testing.T) {
+	useStandInChecker(t)
+	w, app, cli := newModulesWorld(t)
+	folder := makeModule(t, cli, "board")
+	first := readModuleFiles(t, folder)
+	writeModuleFiles(t, folder, map[string]string{"board.luau": screenScript("second"), "rows.luau": "return {}\n"})
+	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "board"})
+	w.closeWatchWindows()
+	second := readModuleFiles(t, folder)
+	versions := len(shownModule(t, cli, "board").Versions)
+
+	for _, step := range []struct {
+		to      *int64
+		running int
+		files   map[string]string
+	}{
+		{nil, 1, first},
+		{protocol.Ptr(int64(versions)), versions, second},
+		{nil, 1, first},
+	} {
+		mark := len(app.Log())
+		undone := undoModule(t, cli, command.ModuleUndoArgs{Module: "board", To: step.to})
+		if !undone.Ran || undone.Module.Running != step.running || undone.Module.Changed || !reflect.DeepEqual(readModuleFiles(t, folder), step.files) {
+			t.Fatalf("undo to %v = %s and the folder holds %v, want version %d and its files", step.to, jsonOf(t, undone), readModuleFiles(t, folder), step.running)
+		}
+		awaitModuleSource(app, mark, "board", step.running)
+		if taken := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "board"}); taken.Applied || len(taken.Module.Versions) != versions {
+			t.Fatalf("a take after the undo = %s, want nothing new to run", jsonOf(t, taken))
+		}
+	}
+	for args, want := range map[command.ModuleUndoArgs]string{
+		{Module: "board"}: "nothing_to_undo",
+		{Module: "board", To: protocol.Ptr(int64(99))}: "not_found",
+		{Module: "board", To: protocol.Ptr(int64(0))}:  "not_built_in",
+	} {
+		if code, _ := refusedModule(t, cli, "module undo", args); code != want {
+			t.Errorf("undo to %v was refused with %s, want %s", args.To, code, want)
+		}
+	}
+}
+
+func TestUndoKeepsABrokenSaveAndPutsItBackWithItsProblem(t *testing.T) {
+	requireModuleChecker(t)
+	w, app, cli := newModulesWorld(t)
+	folder := makeModule(t, cli, "board")
+	good := readModuleFiles(t, folder)["board.luau"]
+	w.closeWatchWindows()
+	broken := "local ui = require(\"@rune/ui\")\nlocal x = = 1\nreturn {}\n"
+	writeModuleFiles(t, folder, map[string]string{"board.luau": broken, ".env": "KEY=1"})
+	awaitModuleFolder(app, 0, "board", hasProblems)
+
+	expect := func(when string, undone protocol.ModuleUndoResult, script string, problems int) {
+		t.Helper()
+		files := readModuleFiles(t, folder)
+		if undone.Ran || undone.Module.Running != 1 || !slices.Equal(notRun(undone.Module), []int{2}) || len(undone.Module.Problems) != problems || files["board.luau"] != script || files[".env"] != "KEY=1" {
+			t.Fatalf("%s = %s and the folder holds %v, want version 1 running, version 2 not run and %d problems", when, jsonOf(t, undone), files, problems)
+		}
+	}
+	mark := len(app.Log())
+	cleared := undoModule(t, cli, command.ModuleUndoArgs{Module: "board", To: protocol.Ptr(int64(1))})
+	expect("undo to the version that runs", cleared, good, 0)
+	if protocol.Deref(cleared.Kept) != 2 {
+		t.Fatalf("undo over the broken save = %s, want it to say that version 2 holds the files", jsonOf(t, cleared))
+	}
+	awaitModuleFolder(app, mark, "board", hasNoProblem)
+
+	mark = len(app.Log())
+	back := undoModule(t, cli, command.ModuleUndoArgs{Module: "board", To: protocol.Ptr(int64(2))})
+	expect("undo to the broken save", back, broken, 1)
+	if back.Kept != nil {
+		t.Fatalf("undo over version 1's files = %s, want nothing new kept", jsonOf(t, back))
+	}
+	if problem := back.Module.Problems[0]; protocol.Deref(problem.File) != "board.luau" || protocol.Deref(problem.Line) != 2 {
+		t.Fatalf("undo to the broken save lists the problem %s, want board.luau line 2", jsonOf(t, problem))
+	}
+	awaitModuleFolder(app, mark, "board", hasProblems)
+}
+
+func TestFilesKeptBeforeTheyRanRunOnlyAfterTheirCheck(t *testing.T) {
+	checker := useStandInChecker(t)
+	w, app, cli := newModulesWorld(t)
+	folder := makeModule(t, cli, "board")
+	first := readModuleFiles(t, folder)
+	kept := map[string]string{"board.luau": screenScript("kept before it ran")}
+	writeModuleFiles(t, folder, kept)
+	if undone := undoModule(t, cli, command.ModuleUndoArgs{Module: "board", To: protocol.Ptr(int64(1))}); !slices.Equal(notRun(undone.Module), []int{2}) || !reflect.DeepEqual(readModuleFiles(t, folder), first) {
+		t.Fatalf("undo over a save not yet taken = %s, want it kept as version 2 that did not run", jsonOf(t, undone))
+	}
+	checked := checker.checks("board")
+
+	w.closeWatchWindows()
+	mark := len(app.Log())
+	writeModuleFiles(t, folder, kept)
+	awaitModuleSource(app, mark, "board", 2)
+	shown := shownModule(t, cli, "board")
+	if now := checker.checks("board"); now != checked+1 || len(shown.Versions) != 2 || len(notRun(shown)) != 0 {
+		t.Fatalf("the kept files ran after %d checks as %s, want one check and version 2 marked as run", now-checked, jsonOf(t, shown))
+	}
+}
+
+func TestRestoreKeepsTheProfilesVersionsAndTheFolderFollowsAttnAgain(t *testing.T) {
+	useStandInChecker(t)
+	w, app, cli := newModulesWorld(t)
+	folder := awaitModuleFolder(app, 0, "sessions", hasNoProblem).Folder
+	shipped := readModuleFiles(t, folder)
+	mine := maps.Clone(shipped)
+	mine["sessions.luau"] += "-- mine\n"
+	writeModuleFiles(t, folder, mine)
+	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "sessions"})
+
+	expect := func(when string, module protocol.ModuleListing, running int, files map[string]string) {
+		t.Helper()
+		if module.Running != running || len(module.Versions) != 1 || module.Changed || !reflect.DeepEqual(readModuleFiles(t, folder), files) {
+			t.Fatalf("%s module show says %s, want version %d of 1 and its files in the folder", when, jsonOf(t, module), running)
+		}
+	}
+	restore := func() protocol.ModuleListing {
+		t.Helper()
+		return runModule[protocol.ModuleUndoResult](t, cli, "module restore", command.ModuleRestoreArgs{Module: "sessions"}).Module
+	}
+	mark := len(app.Log())
+	expect("after restore", restore(), 0, shipped)
+	awaitModuleSource(app, mark, "sessions", 0)
+	expect("after undo to the changed version", undoModule(t, cli, command.ModuleUndoArgs{Module: "sessions", To: protocol.Ptr(int64(1))}).Module, 1, mine)
+	expect("after a second restore", restore(), 0, shipped)
+
+	w.stop()
+	asAnOlderAttnRestoredIt(t, folder)
+	w.start()
+	app, cli = w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	expect("after an update of attn", shownModule(t, cli, "sessions"), 0, shipped)
+}
+
+// asAnOlderAttnRestoredIt gives the restored folder of Sessions the files an older attn shipped, and
+// their hash where the home keeps the one it wrote.
+func asAnOlderAttnRestoredIt(t *testing.T, folder string) {
+	t.Helper()
+	if err := os.RemoveAll(folder); err != nil {
+		t.Fatal(err)
+	}
+	writeModuleFiles(t, folder, olderSessions)
+	path := filepath.Join(filepath.Dir(folder), ".versions", "sessions", "versions.json")
+	var kept, older map[string]any
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(json.Unmarshal(content, &kept), json.Unmarshal([]byte(olderSessionsHistory), &older)); err != nil {
+		t.Fatal(err)
+	}
+	kept["shipped"] = older["shipped"]
+	writeModuleFiles(t, filepath.Dir(path), map[string]string{"versions.json": jsonOf(t, kept)})
 }
 
 func TestListingModulesReadsNoFolder(t *testing.T) {

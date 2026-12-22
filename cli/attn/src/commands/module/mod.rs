@@ -1,6 +1,7 @@
 mod help_generated;
 mod table_generated;
 
+use super::support::format_bytes;
 use super::{Run, Stop, print_stdout};
 use crate::client::Reply;
 use crate::command::{self, Command, Family, Parsed};
@@ -9,7 +10,8 @@ use std::fmt::Write as _;
 use attn_protocol::{
     ModuleApplyResult, ModuleCommandRunResult, ModuleDataChangeResult, ModuleDataResult,
     ModuleFilesResult, ModuleListResult, ModuleListing, ModuleProblem, ModuleProgramListing,
-    ModuleProgramsResult, ModuleRemoveResult, ModuleResult, ModuleShowResult, ModuleVersion,
+    ModuleProgramsResult, ModuleRemoveResult, ModuleResult, ModuleShowResult, ModuleUndoResult,
+    ModuleVersion,
 };
 
 struct Module;
@@ -76,6 +78,10 @@ impl Family for Module {
                         module.name
                     )
                 }
+            }
+            "undo" | "restore" => {
+                let undone: ModuleUndoResult = command::decode(run, self, cmd, &result)?;
+                undone_module(&undone)
             }
             "remove" => {
                 let removed: ModuleRemoveResult = command::decode(run, self, cmd, &result)?;
@@ -224,6 +230,23 @@ fn first_problem(module: &ModuleListing) -> String {
     }
 }
 
+fn undone_module(undone: &ModuleUndoResult) -> String {
+    let module = &undone.module;
+    let mut out = if undone.ran || !module.problems.is_empty() {
+        summary(module)
+    } else {
+        format!("{}: {} runs already\n", module.name, runs(module))
+    };
+    if let Some(kept) = undone.kept {
+        let _ = writeln!(
+            out,
+            "kept: the folder's files, as version {kept}; attn module undo {} --to {kept} puts them back",
+            module.name
+        );
+    }
+    out
+}
+
 fn maker(version: &ModuleVersion) -> String {
     let Some(maker) = &version.made_by else {
         return String::new();
@@ -235,7 +258,9 @@ fn maker(version: &ModuleVersion) -> String {
     }
 }
 
-const HEADER: [&str; 6] = ["MODULE", "TITLE", "RUNS", "CHANGED", "FOLDER", "PROBLEM"];
+const HEADER: [&str; 8] = [
+    "MODULE", "TITLE", "RUNS", "VERSIONS", "STORED", "CHANGED", "FOLDER", "PROBLEM",
+];
 
 fn table(modules: &[ModuleListing]) -> String {
     let rows = modules
@@ -245,6 +270,8 @@ fn table(modules: &[ModuleListing]) -> String {
                 module.name.clone(),
                 module.title.clone().unwrap_or_default(),
                 runs(module),
+                module.versions.len().to_string(),
+                format_bytes(module.stored_bytes),
                 if module.changed { "yes" } else { "" }.to_string(),
                 module.folder.clone().unwrap_or_default(),
                 first_problem(module),
@@ -332,20 +359,21 @@ fn shown_module(shown: &ModuleShowResult) -> String {
         }
     }
     if !module.versions.is_empty() {
-        out.push_str("\nversions:\n");
+        let _ = writeln!(
+            out,
+            "\nversions: {}, {} stored",
+            module.versions.len(),
+            format_bytes(module.stored_bytes)
+        );
         for version in &module.versions {
-            let mark = if version.version == module.running {
-                "  (runs)"
-            } else {
-                ""
-            };
-            let before = match version.previous {
-                0 => String::new(),
-                previous => format!(", after version {previous}"),
+            let mark = match (version.version == module.running, version.ran) {
+                (true, _) => "  (runs)",
+                (false, true) => "",
+                (false, false) => "  (did not run)",
             };
             let _ = writeln!(
                 out,
-                "  {}: made {}{}{before}{mark}",
+                "  {}: made {}{}{mark}",
                 version.version,
                 version.applied_at,
                 maker(version)

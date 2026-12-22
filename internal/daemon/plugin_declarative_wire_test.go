@@ -819,7 +819,7 @@ path = "modules/acme-status"
 	}
 
 	mark = len(app.Log())
-	runModule[protocol.ModuleResult](t, cli, "module restore", command.ModuleRestoreArgs{Module: "acme-status"})
+	runModule[protocol.ModuleUndoResult](t, cli, "module restore", command.ModuleRestoreArgs{Module: "acme-status"})
 	restoredSrc := awaitModuleSource(app, mark, "acme-status", 0)
 	if restoredSrc.Title != "Acme Status v1" {
 		t.Fatalf("restored source = %+v, want Acme Status v1", restoredSrc)
@@ -849,8 +849,8 @@ path = "modules/acme-status"
 	testworld.AwaitSince(app, mark, protocol.EventModuleRemoved, func(m protocol.ModuleRemovedEvent) bool {
 		return m.Module == "acme-status"
 	})
-	if _, ok := listedModule(t, cli, "acme-status"); ok {
-		t.Fatal("acme-status is still listed after plugin disabled")
+	if listed, _ := listedModule(t, cli, "acme-status"); listed.Running != 0 || listed.Title != nil || listed.Plugin != nil {
+		t.Fatalf("after its plugin is disabled acme-status is listed as %+v, want nothing of it running", listed)
 	}
 
 	mark = len(app.Log())

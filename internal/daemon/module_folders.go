@@ -222,7 +222,7 @@ func (d *Daemon) takeModule(key moduleKey, by modules.Maker) (modules.Taken, err
 	folders := &d.home.moduleFolders
 	first := !folders.isSetUp(key)
 	if first {
-		if err := d.home.modules.SetUp(key.profile, key.module); err != nil {
+		if err := d.home.modules.SetUp(key.profile, key.module, time.Now()); err != nil {
 			d.logf("module %s of profile %s: writing its folder: %v", key.module, key.profile, err)
 		}
 	}

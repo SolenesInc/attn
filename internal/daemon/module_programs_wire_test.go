@@ -491,7 +491,7 @@ func TestAProgramsPutReachesTheAppAsOneChangeAndSavedDataSurvivesARestart(t *tes
 		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "notes" && m.Changes[0].Value == nil
 	})
 	mark = len(app.Log())
-	asPerson[protocol.ModuleResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "feed"})
+	asPerson[protocol.ModuleUndoResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "feed"})
 	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
 		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "notes" && fmt.Sprint(m.Changes[0].Value) == "map[today:call Ada]"
 	})

@@ -11958,6 +11958,9 @@ type ModuleListing struct {
 	// Running corresponds to the JSON schema field "running".
 	Running int `json:"running"`
 
+	// StoredBytes corresponds to the JSON schema field "stored_bytes".
+	StoredBytes int `json:"stored_bytes"`
+
 	// Title corresponds to the JSON schema field "title".
 	Title *string `json:"title,omitempty,omitzero"`
 
@@ -12381,6 +12384,17 @@ type ModuleSourcesEvent struct {
 	ProfileID string `json:"profile_id"`
 }
 
+type ModuleUndoResult struct {
+	// Kept corresponds to the JSON schema field "kept".
+	Kept *int `json:"kept,omitempty,omitzero"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module ModuleListing `json:"module"`
+
+	// Ran corresponds to the JSON schema field "ran".
+	Ran bool `json:"ran"`
+}
+
 type ModuleVersion struct {
 	// AppliedAt corresponds to the JSON schema field "applied_at".
 	AppliedAt string `json:"applied_at"`
@@ -12388,8 +12402,8 @@ type ModuleVersion struct {
 	// MadeBy corresponds to the JSON schema field "made_by".
 	MadeBy *ModuleVersionMaker `json:"made_by,omitempty,omitzero"`
 
-	// Previous corresponds to the JSON schema field "previous".
-	Previous int `json:"previous"`
+	// Ran corresponds to the JSON schema field "ran".
+	Ran bool `json:"ran"`
 
 	// Version corresponds to the JSON schema field "version".
 	Version int `json:"version"`

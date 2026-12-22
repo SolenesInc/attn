@@ -20,7 +20,7 @@ Read the part you need before editing:
 
 A `chat` screen is a chat card an agent places with `chat_place`. Its script restarts each time the card scrolls into view.
 
-To revert, run `attn module undo <module>` (for a built-in module's first version, the built-in runs again). The folder keeps your edits, so the next save there, or the next start of attn's home, runs them again: change the files before then to keep the undo. To drop your profile's changes to a built-in module, run `attn module restore <module>`.
+To revert, run `attn module undo <module>`: the version that ran before runs again, and its files go back into the folder. Before a built-in module's first version, the built-in ran. `attn module undo <module> --to <version>` runs any version `attn module show` lists, which is also how to go forward again. Undo loses nothing: when no version holds the folder's files, such as a save with a problem, attn keeps them as a version that did not run. To run a built-in module as attn ships it, run `attn module restore <module>`; your versions stay.
 
 ## module.toml
 

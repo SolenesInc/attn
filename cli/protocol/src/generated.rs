@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "5557d5aabdb9";
+pub const PROTOCOL_VERSION: &str = "4b87095b99ae";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -13989,6 +13989,7 @@ pub struct ModuleListing {
     #[serde(deserialize_with = "null_as_default")]
     pub problems: Vec<ModuleProblem>,
     pub running: i64,
+    pub stored_bytes: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     #[serde(deserialize_with = "null_as_default")]
@@ -14404,11 +14405,18 @@ impl ModuleSourcesEvent {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleUndoResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept: Option<i64>,
+    pub module: ModuleListing,
+    pub ran: bool,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleVersion {
     pub applied_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub made_by: Option<ModuleVersionMaker>,
-    pub previous: i64,
+    pub ran: bool,
     pub version: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

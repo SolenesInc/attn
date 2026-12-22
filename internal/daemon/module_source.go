@@ -201,7 +201,7 @@ func (d *Daemon) runModuleEdit(_ context.Context, c command.Caller, a command.Mo
 		return nil, err
 	}
 	defer leave()
-	if _, err := d.home.modules.Edit(key.profile, a.Module); err != nil {
+	if _, err := d.home.modules.Edit(key.profile, a.Module, time.Now()); err != nil {
 		return nil, refusedModule(err)
 	}
 	d.settleModuleInTurn(key)
@@ -222,35 +222,44 @@ func (d *Daemon) runModuleApply(_ context.Context, c command.Caller, a command.M
 }
 
 func (d *Daemon) runModuleUndo(_ context.Context, c command.Caller, a command.ModuleUndoArgs) (any, error) {
-	key, leave, err := d.moduleTurn(c, a.Module)
-	if err != nil {
-		return nil, err
+	var to *int
+	if a.To != nil {
+		to = protocol.Ptr(int(*a.To))
 	}
-	defer leave()
-	d.settleModuleInTurn(key)
-	if _, err := d.home.modules.Undo(key.profile, a.Module); err != nil {
-		return nil, refusedModule(err)
-	}
-	d.moduleVersionChanged(key.profile, a.Module)
-	return d.moduleResult(key)
+	return d.undoModule(c, a.Module, to)
 }
 
 func (d *Daemon) runModuleRestore(_ context.Context, c command.Caller, a command.ModuleRestoreArgs) (any, error) {
-	key, leave, err := d.moduleTurn(c, a.Module)
+	return d.undoModule(c, a.Module, protocol.Ptr(0))
+}
+
+func (d *Daemon) undoModule(c command.Caller, module string, to *int) (any, error) {
+	key, leave, err := d.moduleTurn(c, module)
 	if err != nil {
 		return nil, err
 	}
 	defer leave()
-	hadProblems := len(d.home.modules.Problems(key.profile, a.Module)) > 0
-	if _, err := d.home.modules.Restore(key.profile, a.Module); err != nil {
-		return nil, refusedModule(err)
+	d.settleModuleInTurn(key)
+	undone, err := d.home.modules.Undo(key.profile, module, to, d.checkModuleScripts, time.Now())
+	if undone.Ran {
+		d.moduleVersionChanged(key.profile, module)
 	}
-	if hadProblems {
+	if undone.ProblemsChanged {
 		d.toProfileClients(key.profile, d.moduleFolderEvent(key))
 	}
-	d.moduleVersionChanged(key.profile, a.Module)
+	if err != nil {
+		return nil, refusedModule(err)
+	}
 	d.settleModuleInTurn(key)
-	return d.moduleResult(key)
+	m, err := d.home.modules.Get(key.profile, module)
+	if err != nil {
+		return nil, refusedModule(err)
+	}
+	result := protocol.ModuleUndoResult{Module: d.moduleListing(key.profile, m), Ran: undone.Ran}
+	if undone.Kept > 0 {
+		result.Kept = protocol.Ptr(undone.Kept)
+	}
+	return result, nil
 }
 
 func (d *Daemon) runModuleRemove(_ context.Context, c command.Caller, a command.ModuleRemoveArgs) (any, error) {
@@ -284,7 +293,7 @@ func (d *Daemon) moduleResult(key moduleKey) (any, error) {
 }
 
 func (d *Daemon) moduleListing(profile string, m modules.Module) protocol.ModuleListing {
-	listing := protocol.ModuleListing{Name: m.Name, BuiltIn: m.BuiltIn, Running: m.Running, Changed: m.Changed, Problems: moduleProblems(m.Problems), Versions: []protocol.ModuleVersion{}}
+	listing := protocol.ModuleListing{Name: m.Name, BuiltIn: m.BuiltIn, Running: m.Running, StoredBytes: int(m.StoredBytes), Changed: m.Changed, Problems: moduleProblems(m.Problems), Versions: []protocol.ModuleVersion{}}
 	if m.Plugin != "" {
 		listing.Plugin = protocol.Ptr(m.Plugin)
 	}
@@ -299,7 +308,7 @@ func (d *Daemon) moduleListing(profile string, m modules.Module) protocol.Module
 		}
 	}
 	for _, v := range m.Versions {
-		version := protocol.ModuleVersion{Version: v.Number, Previous: v.Previous, AppliedAt: v.AppliedAt.Format(time.RFC3339)}
+		version := protocol.ModuleVersion{Version: v.Number, Ran: !v.NotRun, AppliedAt: v.AppliedAt.Format(time.RFC3339)}
 		if v.MadeBy.Kind != "" {
 			version.MadeBy = &protocol.ModuleVersionMaker{Kind: protocol.ModuleMakerKind(v.MadeBy.Kind)}
 			if v.MadeBy.Session != "" {

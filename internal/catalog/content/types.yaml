@@ -60,6 +60,10 @@ types:
     json: {type: integer, minimum: 1}
     doc: "A body version, as the edit entries in notes show it."
     placeholder: "<version>"
+  module_version:
+    json: {type: integer, minimum: 0}
+    doc: "A module's version, as module_show lists it; 0 is a built-in module as attn ships it, or a plugin's as the plugin does."
+    placeholder: "<version>"
   markdown:
     json: {type: string, minLength: 1}
     doc: "Markdown."

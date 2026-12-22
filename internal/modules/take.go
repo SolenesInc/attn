@@ -6,29 +6,33 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"time"
 )
 
-// Taken is what a take did: Ran says that another version runs than before, and ProblemsChanged
-// that the folder's problems are others than the last take found.
+// Taken is what a take or an undo did: Ran says that another version runs than before, and
+// ProblemsChanged that the folder's problems are others than the last take found. Kept is the
+// version an undo kept the folder's files as, when no version held them.
 type Taken struct {
 	Module          Module
 	Ran             bool
 	ProblemsChanged bool
+	Kept            int
 }
 
 // Take checks the module's folder and makes it the version that runs. A folder with a problem
 // changes nothing: the store keeps its problems, and Take refuses with them. A folder the same as
-// the shipped module or an earlier version makes no version: that one runs. The takes, undos and
+// the shipped module or an earlier version makes no version: that one runs, after a check when it
+// has not run before. The takes, undos and
 // removals of one module must not overlap; those of others may, also while check runs.
 func (s *Store) Take(profile, name string, by Maker, check Check, now time.Time) (Taken, error) {
 	if err := s.takeable(profile, name); err != nil {
 		return Taken{ProblemsChanged: s.keepFound(profile, name, nil)}, err
 	}
-	folder, err := readFolder(s.Folder(profile, name))
-	found := foundFolder{}
-	ran := false
+	err := s.finishWriting(profile, name, now)
+	folder, found, ran := contents{}, foundFolder{}, false
+	if err == nil {
+		folder, err = readFolder(s.Folder(profile, name))
+	}
 	if err == nil {
 		found.hash = folder.hash()
 		ran, err = s.run(profile, name, folder, Version{Hash: found.hash, MadeBy: by, AppliedAt: now.UTC()}, check)
@@ -99,7 +103,7 @@ func (s *Store) run(profile, name string, folder contents, version Version, chec
 		return false, err
 	}
 	defer os.RemoveAll(staging)
-	if err := writeFolder(staging, folder); err != nil {
+	if err := writeFolder(staging, contents{}, folder); err != nil {
 		return false, err
 	}
 	if folder.Files.HasScripts() {
@@ -111,11 +115,11 @@ func (s *Store) run(profile, name string, folder contents, version Version, chec
 			return false, refusedFor(CodeBadScript, "a script failed its check, so the running version stays:\n", "\n", problems)
 		}
 	}
-	return true, s.runNext(profile, name, staging, version)
+	return true, s.runChecked(profile, name, folder, version)
 }
 
-// runKnown runs the shipped module or the earlier version whose files hash to hash, when there is
-// one. The untouched copy of a module that nothing ships now, such as a disabled plugin's, runs
+// runKnown runs the shipped module or the version that ran before whose files hash to hash, when
+// there is one. The untouched copy of a module that nothing ships now, such as a disabled plugin's, runs
 // nothing.
 func (s *Store) runKnown(profile, name, hash string) (known, ran bool, err error) {
 	s.mu.Lock()
@@ -129,23 +133,22 @@ func (s *Store) runKnown(profile, name, hash string) (known, ran bool, err error
 		known, recorded = true, hash
 	} else if !ok && h.Shipped == hash {
 		known = true
-	} else {
-		for _, earlier := range slices.Backward(h.Versions) {
-			if earlier.Hash == hash {
-				known, number = true, earlier.Number
-				break
-			}
-		}
+	} else if at := h.holding(hash); at >= 0 && !h.Versions[at].NotRun {
+		known, number = true, h.Versions[at].Number
 	}
-	ran = known && number != h.Running
+	ran = known && number != h.running()
 	if !ran && recorded == h.Shipped {
 		return known, false, nil
 	}
-	h.Running, h.Shipped = number, recorded
+	if ran {
+		h.Ran = append(h.Ran, number)
+	}
+	h.Shipped = recorded
 	return known, ran, s.writeHistory(profile, name, h)
 }
 
-func (s *Store) runNext(profile, name, staging string, version Version) error {
+// runChecked runs files that passed their check: as the version that holds them already, or as the next.
+func (s *Store) runChecked(profile, name string, folder contents, version Version) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.removedProfiles[profile] {
@@ -155,115 +158,14 @@ func (s *Store) runNext(profile, name, staging string, version Version) error {
 	if err != nil {
 		return err
 	}
-	version.Number, version.Previous = h.newest()+1, h.Running
-	versions := s.versions(profile, name)
-	if err := os.MkdirAll(versions, 0o755); err != nil {
-		return err
-	}
-	kept := filepath.Join(versions, strconv.Itoa(version.Number))
-	if err := os.RemoveAll(kept); err != nil {
-		return err
-	}
-	if err := os.Rename(staging, kept); err != nil {
-		return err
-	}
-	h.Versions = append(h.Versions, version)
-	h.Running = version.Number
-	return s.writeHistory(profile, name, h)
-}
-
-// SetUp gives a built-in module its folder in the profile, and brings a folder that still holds
-// the shipped files it was written with to the ones shipped now. A folder changed since is the
-// person's, and stays.
-func (s *Store) SetUp(profile, name string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	shipped, ok := s.shippedLocked(name)
-	if !ok || s.removedProfiles[profile] {
-		return nil
-	}
-	h, err := s.history(profile, name)
-	if err != nil {
-		return err
-	}
-	folder := s.Folder(profile, name)
-	if !isFolder(folder) {
-		if !s.isBuiltInLocked(name) {
-			return nil
-		}
-		return s.writeRunning(profile, name, h)
-	}
-	if h.Shipped == "" || h.Shipped == shipped.hash {
-		return nil
-	}
-	if held, err := readFolder(folder); err != nil || held.hash() != h.Shipped {
-		return nil
-	}
-	return s.writeShipped(profile, name, h)
-}
-
-// writeRunning writes what runs into the module's missing folder.
-func (s *Store) writeRunning(profile, name string, h history) error {
-	if h.Running == 0 && s.isShippedLocked(name) {
-		return s.writeShipped(profile, name, h)
-	}
-	running, err := s.runningContents(profile, name, h.Running)
-	if err != nil {
-		return err
-	}
-	return s.replaceFolder(profile, name, running)
-}
-
-// writeShipped writes a module's shipped files into its folder and records their hash.
-func (s *Store) writeShipped(profile, name string, h history) error {
-	shipped, _ := s.shippedLocked(name)
-	if err := s.replaceFolder(profile, name, shipped.contents); err != nil {
-		return err
-	}
-	h.Shipped = shipped.hash
-	return s.writeHistory(profile, name, h)
-}
-
-// replaceFolder swaps the module's whole folder, so a home that stops in the middle leaves the old
-// folder, the new one or none, and never a mix that would pass for the person's own change.
-func (s *Store) replaceFolder(profile, name string, with contents) error {
-	folder := s.Folder(profile, name)
-	next := filepath.Join(s.root, profile, ".versions", ".next-"+name)
-	last := filepath.Join(s.root, profile, ".versions", ".last-"+name)
-	for _, left := range []string{next, last} {
-		if err := os.RemoveAll(left); err != nil {
+	at := h.holding(version.Hash)
+	if at < 0 {
+		if err := s.keep(profile, name, &h, folder, version); err != nil {
 			return err
 		}
+		at = len(h.Versions) - 1
 	}
-	if err := writeFolder(next, with); err != nil {
-		return err
-	}
-	if err := os.Rename(folder, last); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	if err := os.Rename(next, folder); err != nil {
-		return err
-	}
-	if err := keepOthers(last, folder); err != nil {
-		return err
-	}
-	return os.RemoveAll(last)
-}
-
-// keepOthers moves what is no part of the module, such as a .git, into the folder that replaces
-// the one it was in.
-func keepOthers(last, folder string) error {
-	entries, err := os.ReadDir(last)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	for _, entry := range entries {
-		if PartOfModule(entry.Name()) {
-			continue
-		}
-		if err := os.Rename(filepath.Join(last, entry.Name()), filepath.Join(folder, entry.Name())); err != nil {
-			return err
-		}
-	}
-	return nil
+	h.Versions[at].NotRun = false
+	h.Ran = append(h.Ran, h.Versions[at].Number)
+	return s.writeHistory(profile, name, h)
 }
