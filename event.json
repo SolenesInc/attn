@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: time a GitHub observation on the clock that fences it",
+  "at": "2026-12-22T07:07:00.440Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50982311756",
+  "repairs": "af6976d50"
+}
