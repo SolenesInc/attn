@@ -913,8 +913,15 @@ func (d *Daemon) reopenSessionRuntimeProtected(
 	}
 
 	d.waitForSessionTeardown(plan.SessionID)
-	_ = d.sessionPhase(protection.Context(), plan.SessionID)
-	launchCtx, endLaunchRun, startErr := d.sessionLifecycles.beginLaunch(d.life.Context(), plan.SessionID)
+	phase := d.sessionPhase(protection.Context(), plan.SessionID)
+	var launchCtx context.Context
+	var endLaunchRun func()
+	var startErr error
+	if priorSession != nil && phase == sessionPhaseHidden {
+		launchCtx, endLaunchRun, startErr = d.sessionLifecycles.beginAttachedRun(d.life.Context(), plan.SessionID)
+	} else {
+		launchCtx, endLaunchRun, startErr = d.sessionLifecycles.beginLaunch(d.life.Context(), plan.SessionID)
+	}
 	if startErr != nil {
 		return nil, fmt.Errorf("reopen %s: %w", plan.SessionID, startErr)
 	}

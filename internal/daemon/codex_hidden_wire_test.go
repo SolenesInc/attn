@@ -828,3 +828,57 @@ func TestAClosedSharedCodexSubagentStopsResolvingItsParentEvenAfterALateHook(t *
 		}
 	}
 }
+
+func TestAHiddenSharedCodexSessionReopensFromLedgerAndSeedResume(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "shop")
+	session, seed := string(delegated.SessionID), delegated.SeedID
+	first := w.Launched(session)
+	conversation := first.ConversationID
+	first.Prompted()
+	first.Reply("Ready. <!-- attn:state=waiting_input -->")
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+
+	moveOn(t, app, first, app.Terminal(session), "/new", "start another task")
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
+
+	reopenMark := len(app.Log())
+	reopened := reopenOverTheWebSocket(app, session)
+	if !reopened.Success {
+		t.Fatalf("reopen hidden session %s: %s", session, protocol.Deref(reopened.Error))
+	}
+	testworld.AwaitSessionSince(app, reopenMark, session, func(s protocol.Session) bool { return !protocol.Deref(s.Hidden) })
+	back := w.Launched(session)
+	if !back.Resumed || back.ConversationID != conversation {
+		t.Fatalf("reopened Codex shows %s (resumed=%v), want conversation %s", back.ConversationID, back.Resumed, conversation)
+	}
+	promptMark := len(app.Log())
+	app.TypeLine(session, "keep going")
+	if got := back.Prompted(); got != "keep going" || back.ConversationID != conversation {
+		t.Fatalf("reopened Codex took %q in %s, want it in %s", got, back.ConversationID, conversation)
+	}
+	testworld.AwaitSessionSince(app, promptMark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	replyMark := len(app.Log())
+	back.Reply("Still ready. <!-- attn:state=waiting_input -->")
+	testworld.AwaitSessionSince(app, replyMark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+
+	hideMark := len(app.Log())
+	moveOn(t, app, back, app.Terminal(session), "/new", "start a third task")
+	testworld.AwaitSessionSince(app, hideMark, session, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
+
+	resumeMark := len(app.Log())
+	resumed := seedResumeRequest(app, seed)
+	if !resumed.Success || protocol.Deref(resumed.SessionID) != delegated.SessionID {
+		t.Fatalf("resume seed %s with hidden tender %s: %+v (%s)", seed, session, resumed, protocol.Deref(resumed.Error))
+	}
+	testworld.AwaitSessionSince(app, resumeMark, session, func(s protocol.Session) bool { return !protocol.Deref(s.Hidden) })
+	resumedRun := w.Launched(session)
+	if !resumedRun.Resumed || resumedRun.ConversationID != conversation {
+		t.Fatalf("seed-resumed Codex shows %s (resumed=%v), want conversation %s", resumedRun.ConversationID, resumedRun.Resumed, conversation)
+	}
+	app.TypeLine(session, "finish the seed")
+	if got := resumedRun.Prompted(); got != "finish the seed" || resumedRun.ConversationID != conversation {
+		t.Fatalf("seed-resumed Codex took %q in %s, want it in %s", got, resumedRun.ConversationID, conversation)
+	}
+}
