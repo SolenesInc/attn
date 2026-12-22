@@ -138,6 +138,32 @@ final class PhoneProof: XCTestCase {
     XCUIDevice.shared.press(.home)
   }
 
+  func test17ChatReply() {
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+    if let dir = env["ATTN_PROOF_DIR"] {
+      try? Data().write(to: URL(fileURLWithPath: dir).appendingPathComponent(".push-chat-reply"))
+    }
+    let note = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'take an umbrella'")).firstMatch
+    XCTAssertTrue(note.waitForExistence(timeout: 30), "no notification for the chat's reply")
+    XCUIDevice.shared.press(.home)
+    shot("chat-reply-lock")
+    note.swipeLeft()
+    let view = springboard.buttons["View"]
+    if !view.waitForExistence(timeout: 5) { note.swipeLeft() }
+    XCTAssertTrue(view.waitForExistence(timeout: 10), "a swipe shows no View")
+    view.tap()
+    let send = springboard.buttons["Send"]
+    XCTAssertTrue(send.waitForExistence(timeout: 10), "the chat's notification opened no reply field")
+    shot("chat-reply-field")
+    springboard.typeText("Pack the umbrella in the car")
+    shot("chat-reply-typed")
+    send.tap()
+    let answered = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Not sent'")).firstMatch
+    XCTAssertTrue(answered.waitForExistence(timeout: 30), "the reply did not reach attn, which answers an unpaired home with Not sent")
+    shot("chat-reply-sent")
+  }
+
   func swipeFromLeftEdge(across fraction: CGFloat) {
     let width = app.windows.firstMatch.frame.width
     let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 8, dy: 0))

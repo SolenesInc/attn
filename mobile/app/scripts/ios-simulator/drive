@@ -34,6 +34,13 @@ Steps, always run in this order (default: pair relaunch push asks garden termina
             screen. The marker reaches the agent as a prompt, so run it on
             your own session from the background while you are idle; skipped
             without --session
+  chat-reply
+            launches the app with no pairing, locks the screen, delivers the
+            notification a chat's reply shows (category ATTN_TEXT_REPLY),
+            long-presses it, and sends words from its Reply field; the
+            unpaired app answers Not sent. simctl push never runs the
+            extension, so the payload carries what it sets; not in the default
+            steps
   approval  launches the app with no pairing; each test then asks for, by a
             .push-NAME file, the notification a chat's waiting call shows,
             which simctl push delivers (category ATTN_APPROVAL, then
@@ -96,7 +103,7 @@ while [ $# -gt 0 ]; do
     --udid) udid=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
     -h | --help) usage; exit 0 ;;
-    pair | relaunch | push | asks | garden | terminal | type | approval | notifications | forget | timing | tile) steps+=("$1"); shift ;;
+    pair | relaunch | push | asks | garden | terminal | type | approval | chat-reply | notifications | forget | timing | tile) steps+=("$1"); shift ;;
     *) usage >&2; exit 64 ;;
   esac
 done
@@ -194,9 +201,13 @@ push_approval() {
     }))' "$2" "$3" "$4" >"$out/$1.apns"
 }
 
+push_chat_reply() {
+  printf '%s' '{"aps":{"alert":{"title":"Iris","body":"Good morning. Light rain until about 11:00, so take an umbrella if you go out before lunch."},"sound":"default","category":"ATTN_TEXT_REPLY"},"home_id":"proof","profile_id":"proof","session_id":"s-proof","ask_id":"","call":"","inline_action_kind":"waiting_text"}' >"$out/$1.apns"
+}
+
 marker=phone-proof-$(date +%s)
 status=0
-for step in pair relaunch push asks garden terminal type approval notifications forget timing tile; do
+for step in pair relaunch push asks garden terminal type chat-reply approval notifications forget timing tile; do
   [[ " ${steps[*]} " == *" $step "* ]] || continue
   case $step in
     pair) run_test test1Pair ;;
@@ -220,6 +231,11 @@ for step in pair relaunch push asks garden terminal type approval notifications 
       run_test test8Type
       [ $status -ne 0 ] || ! cmp -s "$out/type-scrolled.png" "$out/type-bottom.png" ||
         { echo "type: the double tap left the terminal scrolled back" >&2; status=1; }
+      ;;
+    chat-reply)
+      push_chat_reply chat-reply
+      run_test test13ApprovalLaunch
+      [ $status -ne 0 ] || run_test test17ChatReply
       ;;
     approval)
       push_approval approval ATTN_APPROVAL 'git push origin main' '["git push *"]'
