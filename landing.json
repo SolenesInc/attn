@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "f8ad6a8eb04895ef7ff61002bb1ca7c42d02d47d",
+  "head": "e84da1cf1ef992121ee106ffa650650c0c26b419",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 354.098,
+    "ranOn": "122b09fbf7103fb7cda65c90e95f3d3496e2f6a4"
+  },
+  "noMediaReason": "tests and one internal timer; nothing to see in the app",
+  "recordings": []
+}

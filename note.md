@@ -1,0 +1,1 @@
+32 more of the daemon's Wire tests start it as a separate program, the way it runs for people. The wait for a delegate's first turn now follows the daemon's clock, so these tests no longer sit through 90 real seconds. In production the wait is unchanged.
