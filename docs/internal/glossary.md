@@ -269,7 +269,9 @@ address                 who an item is for: a session or a mailbox
 │        ├─ steer       joins the running turn at its next step
 │        └─ interrupt   stops the running turn; the message starts the next one
 └─ ask (0..n)           a question an agent sends the user, who answers in
-                        their own time; like a decision request
+                        their own time; like a decision request. An ask with
+                        no question only tells the user something; like a
+                        notice
    ├─ seed (at most 1)  the work the ask is about; the ask is addressed to
    │                    the seed's tender
    ├─ question (0..n)   pick one, pick any, or write an answer
@@ -289,6 +291,8 @@ address                 who an item is for: a session or a mailbox
    │                    the ask's addressee, or of the chief when no agent
    │                    holds that address, as the user's message; a seed
    │                    also keeps it as a note
+   ├─ dismissal (at most 1) the user closing an ask with no question without
+   │                    a reply; like dismissing a notification
    └─ stranded          an open ask whose answer no agent would get: the
                         asking session closed, or nobody tends its seed and
                         no tender resume would bring its tender back; like
