@@ -1,0 +1,153 @@
+package modules
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+)
+
+// PartOfModule says whether a path in a module's folder belongs to the module. A name that starts
+// with a dot does not, .luaurc aside, nor does a copy an editor leaves: notes~ or #notes#.
+func PartOfModule(name string) bool {
+	for part := range strings.SplitSeq(name, "/") {
+		switch {
+		case part == ".luaurc":
+		case strings.HasPrefix(part, "."), strings.HasSuffix(part, "~"):
+			return false
+		case strings.HasPrefix(part, "#") && strings.HasSuffix(part, "#"):
+			return false
+		}
+	}
+	return true
+}
+
+// contents is a module's files with the ones that may be executed.
+type contents struct {
+	Files       Files
+	Executables map[string]bool
+}
+
+func (c contents) clone() contents {
+	files := make(Files, len(c.Files))
+	for name, content := range c.Files {
+		files[name] = bytes.Clone(content)
+	}
+	return contents{Files: files, Executables: maps.Clone(c.Executables)}
+}
+
+func (c contents) hash() string {
+	sum := sha256.New()
+	for _, name := range slices.Sorted(maps.Keys(c.Files)) {
+		fmt.Fprintf(sum, "%d:%s %t %d:", len(name), name, c.Executables[name], len(c.Files[name]))
+		sum.Write(c.Files[name])
+	}
+	return hex.EncodeToString(sum.Sum(nil))
+}
+
+var shippedBuiltIns = sync.OnceValue(func() map[string]shippedModule {
+	shipped := map[string]shippedModule{}
+	for _, name := range BuiltIns() {
+		files, _ := Shipped(name)
+		built := contents{Files: files}
+		shipped[name] = shippedModule{contents: built, hash: built.hash()}
+	}
+	return shipped
+})
+
+func isFolder(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+// readFolder reads every file of a module's folder, or refuses it with each file it cannot take.
+func readFolder(dir string) (contents, error) {
+	read := contents{Files: Files{}, Executables: map[string]bool{}}
+	var problems []Problem
+	err := filepath.WalkDir(dir, func(at string, entry fs.DirEntry, err error) error {
+		rel, relErr := filepath.Rel(dir, at)
+		if relErr != nil {
+			return relErr
+		}
+		name := filepath.ToSlash(rel)
+		if at != dir && !PartOfModule(name) {
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		unreadable := func(err error) error {
+			var at *fs.PathError
+			switch {
+			case errors.Is(err, fs.ErrNotExist):
+				return nil
+			case errors.As(err, &at):
+				err = at.Err
+			}
+			problems = append(problems, Problem{File: name, Text: "attn cannot read it: " + err.Error()})
+			return nil
+		}
+		if err != nil {
+			if at == dir {
+				return err
+			}
+			return unreadable(err)
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		if !entry.Type().IsRegular() {
+			problems = append(problems, Problem{File: name, Text: "it is not a regular file: a module's folder holds files and folders only"})
+			return nil
+		}
+		content, err := os.ReadFile(at)
+		if err != nil {
+			return unreadable(err)
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return unreadable(err)
+		}
+		read.Files[name] = content
+		if info.Mode().Perm()&0o111 != 0 {
+			read.Executables[name] = true
+		}
+		return nil
+	})
+	if err != nil {
+		return contents{}, err
+	}
+	if len(problems) > 0 {
+		return contents{}, refusedFor(CodeBadFolder, "", "; ", problems)
+	}
+	return read, nil
+}
+
+func writeFolder(dir string, c contents) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	for name, content := range c.Files {
+		target := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(target, content, 0o644); err != nil {
+			return err
+		}
+		if c.Executables[name] {
+			if err := os.Chmod(target, 0o755); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

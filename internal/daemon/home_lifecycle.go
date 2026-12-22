@@ -135,6 +135,7 @@ type Home struct {
 	scriptReports       scriptReports
 	keptViewFolders     keptViewFolders
 	viewFollows         viewFollows
+	moduleFolders       moduleFolders
 	shipping            sync.Mutex
 	viewStoreSchemas    viewStoreSchemaCache
 
@@ -166,6 +167,7 @@ func newHome(modulesDir string) *Home {
 		dataSets:                    newDataSets(),
 		desktopTiles:                newDesktopTileDelivery(),
 		delegationWaitsForFirstTurn: true,
+		moduleFolders:               newModuleFolders(),
 	}
 	if modulesDir != "" {
 		h.modules = modules.NewStore(modulesDir)
@@ -322,7 +324,7 @@ func (h *Home) Hold(d *Daemon, id string) {
 	d.configurePhoneAccess()
 	d.reloadBrout()
 	d.configureNotebookSync()
-	d.stopEveryModuleProgram()
+	d.stopModules()
 	d.pauseInbox()
 	d.pauseAttentionCheckpoints()
 	d.stopEmptyDesktopRemoval()
@@ -395,7 +397,7 @@ func (d *Daemon) activateHomeSubsystems(homeCtx context.Context) {
 	if homeCtx.Err() != nil {
 		return
 	}
-	d.startModulePrograms()
+	d.setUpModules()
 	if homeCtx.Err() != nil {
 		return
 	}
@@ -454,7 +456,7 @@ func (h *Home) ApplyEnrollment(d *Daemon, opts homeReconcile) {
 	h.mu.Unlock()
 	if !isHome {
 		h.analyticsUpload.withdraw()
-		d.stopEveryModuleProgram()
+		d.stopModules()
 		d.pauseInbox()
 		d.pauseAttentionCheckpoints()
 		d.stopEmptyDesktopRemoval()

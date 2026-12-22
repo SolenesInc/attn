@@ -1375,7 +1375,7 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 	case protocol.CmdKeptConversationForget:
 		d.handleKeptConversationForgetWS(client, msg.(*protocol.KeptConversationForgetMessage))
 	case protocol.CmdModuleProgramSet:
-		d.handleModuleProgramSet(client, msg.(*protocol.ModuleProgramSetMessage))
+		d.life.Go("moduleProgramSetWS", func() { d.handleModuleProgramSet(client, msg.(*protocol.ModuleProgramSetMessage)) })
 	case protocol.CmdRunModuleCommand:
 		d.life.Go("runModuleCommandWS", func() { d.handleRunModuleCommand(client, msg.(*protocol.RunModuleCommandMessage)) })
 	case protocol.CmdChangeModuleData:

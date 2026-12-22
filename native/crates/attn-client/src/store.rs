@@ -6,10 +6,11 @@ use crate::layout::{Leaf, Node};
 use attn_protocol::{
     Ask, AuthorState, Bot, CrewMember, DaemonWarning, DesktopTileContentMessage, GardenBed,
     GardenClosedCounts, GitOperation, Harness, HomePathsResult, InitialStateMessage,
-    ModuleDataChangedEvent, ModuleProgramsEvent, ModuleScreen, ModuleSourceEvent, OutpostInfo, PR,
-    PairedSender, PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile, RepoState, Seed,
-    SenderPairingRequest, SendersUpdatedMessage, Session, SessionLedgerEntry, SharedCodexState,
-    TerminalBinding, UpdateRun, Vent, Worktree, WorktreeSweepEntry,
+    ModuleDataChangedEvent, ModuleFolderEvent, ModuleProgramsEvent, ModuleScreen,
+    ModuleSourceEvent, OutpostInfo, PR, PairedSender, PhonesUpdatedMessage, PluginInfo,
+    PluginIssue, Profile, RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage, Session,
+    SessionLedgerEntry, SharedCodexState, TerminalBinding, UpdateRun, Vent, Worktree,
+    WorktreeSweepEntry,
 };
 
 /// A desktop as the daemon sent it, with its layout tree and its panes read once on arrival.
@@ -153,6 +154,9 @@ pub struct Facts {
     /// Each program's state as screens read it, by module and then program, for the selected
     /// profile.
     pub module_programs: Arc<BTreeMap<String, BTreeMap<String, String>>>,
+    /// Each module's folder at the home and what keeps it from running, by module, for the selected
+    /// profile.
+    pub module_folders: Arc<BTreeMap<String, ModuleFolder>>,
     pub desktops: Arc<Vec<Desktop>>,
     /// The tiles the last arrangement moved between the selected profile's desktops, each from
     /// where it was to where it is, as the daemon said; each arrangement replaces them.
@@ -261,6 +265,22 @@ impl SessionRevisions {
         self.last += 1;
         self.of.insert(id.to_owned(), self.last);
     }
+}
+
+/// A module's folder at the home.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ModuleFolder {
+    pub path: String,
+    pub problems: Vec<FolderProblem>,
+}
+
+/// One problem that keeps a module's folder from running, in a file of the folder and on a line of
+/// it where they are known.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FolderProblem {
+    pub file: Option<String>,
+    pub line: Option<i64>,
+    pub text: String,
 }
 
 /// One module's files as they run for the selected profile, and the screens its manifest
@@ -1039,6 +1059,7 @@ impl Store {
             facts.modules = Arc::default();
             facts.module_data = Arc::default();
             facts.module_programs = Arc::default();
+            facts.module_folders = Arc::default();
             facts.shared_codex = Arc::new(Some(SharedCodex {
                 profile_id: state.selected_profile_id.clone().unwrap_or_default(),
                 state: state.shared_codex,
@@ -1401,14 +1422,40 @@ impl Store {
 
     pub(crate) fn remove_module(&self, profile: &str, module: &str) {
         self.change(|facts| {
-            if profile != facts.profiles.selected || !facts.modules.contains_key(module) {
+            let known =
+                facts.modules.contains_key(module) || facts.module_folders.contains_key(module);
+            if profile != facts.profiles.selected || !known {
                 return Slices::NONE;
             }
+            Arc::make_mut(&mut facts.module_folders).remove(module);
             Arc::make_mut(&mut facts.modules).remove(module);
             Arc::make_mut(&mut facts.module_data).remove(module);
             if facts.module_programs.contains_key(module) {
                 Arc::make_mut(&mut facts.module_programs).remove(module);
             }
+            Slices::MODULES
+        });
+    }
+
+    pub(crate) fn set_module_folder(&self, event: ModuleFolderEvent) {
+        self.change(|facts| {
+            if event.profile_id != facts.profiles.selected {
+                return Slices::NONE;
+            }
+            let folder = ModuleFolder {
+                path: event.folder,
+                problems: (event.problems.into_iter())
+                    .map(|problem| FolderProblem {
+                        file: problem.file,
+                        line: problem.line,
+                        text: problem.text,
+                    })
+                    .collect(),
+            };
+            if facts.module_folders.get(&event.module) == Some(&folder) {
+                return Slices::NONE;
+            }
+            Arc::make_mut(&mut facts.module_folders).insert(event.module, folder);
             Slices::MODULES
         });
     }
@@ -1639,6 +1686,7 @@ impl Store {
                 facts.modules = Arc::default();
                 facts.module_data = Arc::default();
                 facts.module_programs = Arc::default();
+                facts.module_folders = Arc::default();
                 facts.bots = Arc::default();
                 changed |= Slices::SETTINGS
                     | Slices::ASKS

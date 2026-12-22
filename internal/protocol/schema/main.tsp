@@ -5027,20 +5027,36 @@ enum ModuleCaller { person, agent }
 // A profile's module as the home keeps it, while modules_enabled is on.
 model ModuleListing {
   name: string;
-  title?: string; // From the running version's module.toml; absent for a module never applied or whose running version failed to load
-  problem?: string; // Why the running version could not be loaded, such as a manifest error
+  title?: string; // From the running version's module.toml; absent for a module no version of runs, or whose running version failed to load
+  problems: ModuleProblem[]; // What keeps the folder from running as the next version, and why the running version failed to load
   built_in: boolean;
   plugin?: string; // The enabled plugin that provides this module, when shipped by a plugin
-  running: int32; // The version that runs; 0 for a shipped built-in or plugin module, and for a module never applied
-  changed: boolean; // The folder holds changes not yet applied
-  folder?: string; // The folder to edit, on the home's machine; absent while a shipped module has no copy in the profile
+  running: int32; // The version that runs; 0 for a shipped built-in or plugin module, and for a module no version of runs
+  changed: boolean; // The folder held other files than the running version when the home last read it
+  folder?: string; // The folder to edit, on the home's machine; absent once it was deleted, and while a plugin's module has no copy in the profile
   versions: ModuleVersion[]; // Oldest first
 }
 
 model ModuleVersion {
   version: int32;
-  previous: int32; // The version that ran when this one was applied; 0 for none
+  previous: int32; // The version that ran when this one was made; 0 for none
   applied_at: string; // RFC3339
+  made_by?: ModuleVersionMaker; // Absent for a version made before attn recorded it
+}
+
+// folder: a save in the module's folder; person and agent: a command, by a caller outside an agent session or in one.
+enum ModuleMakerKind { folder, person, agent }
+
+model ModuleVersionMaker {
+  kind: ModuleMakerKind;
+  session_id?: string; // The agent's session
+}
+
+// What is wrong with a module's folder.
+model ModuleProblem {
+  file?: string; // By its path in the folder; absent when it is not known
+  line?: int32; // Absent when it is not known
+  text: string;
 }
 
 model ModuleListResult {
@@ -5053,7 +5069,7 @@ model ModuleResult {
 
 model ModuleApplyResult {
   module: ModuleListing;
-  applied: boolean; // False when the folder matched the running version, so nothing changed
+  applied: boolean; // False when the folder's version ran already, so nothing changed
 }
 
 model ModuleRemoveResult {
@@ -5110,7 +5126,7 @@ model ModuleCommand {
 }
 
 // The version of a module that runs for a profile, sent to its apps on connect, when they switch to the profile, and
-// at each apply, undo and restore, while modules_enabled is on.
+// whenever another version runs, while modules_enabled is on.
 model ModuleSourceEvent {
   event: "module_source";
   profile_id: string;
@@ -5141,6 +5157,16 @@ model ModuleProgramsEvent {
   profile_id: string;
   module: string;
   programs: ModuleScreenProgram[];
+}
+
+// A module's folder at the home and what keeps it from running, sent to the profile's apps on connect, when they switch
+// to the profile, and whenever its problems change, while modules_enabled is on. The version before keeps running.
+model ModuleFolderEvent {
+  event: "module_folder";
+  profile_id: string;
+  module: string;
+  folder: string; // On the home's machine
+  problems: ModuleProblem[]; // Empty when the home took the folder as it is
 }
 
 // A profile's own module was removed.
@@ -12684,6 +12710,7 @@ alias DaemonEvent =
   | KeptConversationForgetResultEvent
   | KeptConversationsChangedEvent
   | ModuleSourceEvent
+  | ModuleFolderEvent
   | ModuleRemovedEvent
   | ModuleProgramsEvent
   | ModuleDataChangedEvent

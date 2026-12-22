@@ -11741,6 +11741,23 @@ type ModuleFilesResult struct {
 	Path string `json:"path"`
 }
 
+type ModuleFolderEvent struct {
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Folder corresponds to the JSON schema field "folder".
+	Folder string `json:"folder"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// Problems corresponds to the JSON schema field "problems".
+	Problems []ModuleProblem `json:"problems"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+}
+
 type ModuleListResult struct {
 	// Modules corresponds to the JSON schema field "modules".
 	Modules []ModuleListing `json:"modules"`
@@ -11762,8 +11779,8 @@ type ModuleListing struct {
 	// Plugin corresponds to the JSON schema field "plugin".
 	Plugin *string `json:"plugin,omitempty,omitzero"`
 
-	// Problem corresponds to the JSON schema field "problem".
-	Problem *string `json:"problem,omitempty,omitzero"`
+	// Problems corresponds to the JSON schema field "problems".
+	Problems []ModuleProblem `json:"problems"`
 
 	// Running corresponds to the JSON schema field "running".
 	Running int `json:"running"`
@@ -11774,6 +11791,12 @@ type ModuleListing struct {
 	// Versions corresponds to the JSON schema field "versions".
 	Versions []ModuleVersion `json:"versions"`
 }
+
+type ModuleMakerKind string
+
+const ModuleMakerKindAgent ModuleMakerKind = "agent"
+const ModuleMakerKindFolder ModuleMakerKind = "folder"
+const ModuleMakerKindPerson ModuleMakerKind = "person"
 
 type ModulePictureReadMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
@@ -11814,6 +11837,17 @@ type ModulePlace string
 const ModulePlaceSidebar ModulePlace = "sidebar"
 const ModulePlaceTile ModulePlace = "tile"
 const ModulePlaceTitleBar ModulePlace = "title-bar"
+
+type ModuleProblem struct {
+	// File corresponds to the JSON schema field "file".
+	File *string `json:"file,omitempty,omitzero"`
+
+	// Line corresponds to the JSON schema field "line".
+	Line *int `json:"line,omitempty,omitzero"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
 
 type ModuleProgram struct {
 	// Always corresponds to the JSON schema field "always".
@@ -12103,11 +12137,22 @@ type ModuleVersion struct {
 	// AppliedAt corresponds to the JSON schema field "applied_at".
 	AppliedAt string `json:"applied_at"`
 
+	// MadeBy corresponds to the JSON schema field "made_by".
+	MadeBy *ModuleVersionMaker `json:"made_by,omitempty,omitzero"`
+
 	// Previous corresponds to the JSON schema field "previous".
 	Previous int `json:"previous"`
 
 	// Version corresponds to the JSON schema field "version".
 	Version int `json:"version"`
+}
+
+type ModuleVersionMaker struct {
+	// Kind corresponds to the JSON schema field "kind".
+	Kind ModuleMakerKind `json:"kind"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID *string `json:"session_id,omitempty,omitzero"`
 }
 
 type MonitorAssistantWindowMessage struct {

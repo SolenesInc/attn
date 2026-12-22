@@ -44,7 +44,7 @@ func TestModulesShowWhetherAnAppShowsEachScreenAndListItsProblemsUntilAFixedVers
 		awaitModuleSource(app, mark, "feed", 1)
 
 		failed := "runtime error: feed.luau:5: boom"
-		fix := "Fix the script in the module's folder and run attn module apply feed: each window runs the new version at once, and this problem goes once it runs well."
+		fix := "Fix the script in the module's folder and save it: each window runs the new version at once, and this problem goes once it runs well. attn module show feed says when a save has a problem and does not run."
 		read := func(when string, shown bool, problems []protocol.ViewProblem) {
 			t.Helper()
 			got := feedScreen(t, runModule[protocol.ModuleShowResult](t, cli, "module show", command.ModuleShowArgs{Module: "feed"}))
@@ -109,13 +109,13 @@ func TestModulesRefuseAScreenReportForAModuleOfAnotherProfile(t *testing.T) {
 		}
 
 		failed := "runtime error: feed.luau:5: boom"
-		reportModuleScreen(app, 1, true, failed, 5)
+		reportModuleScreen(app, 2, true, failed, 5)
 		if got := shownInOther(); got.Shown || len(got.Problems) != 0 {
 			t.Fatalf("an app showing the first profile reported feed, and the other profile's module show says it is shown %v with problems %+v, want neither", got.Shown, got.Problems)
 		}
 
 		selectProfile(app, other.ID)
-		reportModuleScreen(app, 1, true, failed, 5)
+		reportModuleScreen(app, 2, true, failed, 5)
 		if got := shownInOther(); !got.Shown || len(got.Problems) != 1 || got.Problems[0].Text != failed {
 			t.Fatalf("once the app shows the other profile its report is shown %v with problems %+v, want shown with %q", got.Shown, got.Problems, failed)
 		}

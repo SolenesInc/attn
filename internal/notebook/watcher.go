@@ -278,7 +278,7 @@ func (w *Watcher) visible(absPath string) bool {
 		return true
 	}
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
-		if strings.HasPrefix(part, ".") {
+		if strings.HasPrefix(part, ".") && part != ".luaurc" {
 			return false
 		}
 	}

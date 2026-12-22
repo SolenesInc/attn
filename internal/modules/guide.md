@@ -12,13 +12,13 @@ Read the part you need before editing:
 ## Workflow
 
 1. Run `attn module ls` to list modules, and `attn module show <module>` to inspect a module's screens, data, programs, and commands.
-2. Run `attn module edit <module>` (or `attn module new <module>`) to get the module's folder. The first edit of a built-in module copies it into your profile.
-3. Edit files in that folder. Dotfiles other than `.luaurc` (and dot-prefixed folders) are ignored when building a version. For Luau screens, keep the path of each `store.list` call and the `key` of each `ui.list` stable across versions so the user's cursor and scroll position stay put. Script-local variables reset on reload, so put durable state in `[data]`.
-4. Run `attn module apply <module>`. attn validates `module.toml`, compiles every Luau script, and starts each screen once against empty data. On refusal, the running version stays.
+2. Run `attn module edit <module>` (or `attn module new <module>`) to get the module's folder. A built-in module's folder follows attn's updates until you change a file in it.
+3. Edit files in that folder. attn leaves out dotfiles other than `.luaurc`, dot-prefixed folders, and the copies editors make (`name~`, `#name#`). For Luau screens, keep the path of each `store.list` call and the `key` of each `ui.list` stable across versions so the user's cursor and scroll position stay put. Script-local variables reset on reload, so put durable state in `[data]`.
+4. Save. attn takes the folder on each save with no command: it validates `module.toml`, compiles every Luau script, starts each screen once against empty data, and runs the folder, as the next version when its files are new. When a save has a problem, the running version stays, and `attn module show <module>` lists each problem with its file and line. To wait for that check, run `attn module apply <module>`: it answers with the version or the problems. A save between two files of one change can run a mix of old and new.
 5. Ask the user to open the screen (from the palette for a tile screen, or **Show \<Screen\> in the sidebar** in attention queue flow), then run `attn module show <module>` to check for runtime errors in draw or handlers. A screen no window shows reports no problems.
 6. Look at a screen a tile shows with `attn surface shot <module>/<screen>`, and try it with `attn surface press <module>/<screen> <key>` (or `--at x,y`, a point of the picture). An open menu is not in the picture.
 
-To revert, run `attn module undo <module>` (the folder keeps your edits; for a built-in module's first version, the built-in runs again). To discard your profile's copy of a built-in module, run `attn module restore <module>`.
+To revert, run `attn module undo <module>` (for a built-in module's first version, the built-in runs again). The folder keeps your edits, so the next save there, or the next start of attn's home, runs them again: change the files before then to keep the undo. To drop your profile's changes to a built-in module, run `attn module restore <module>`.
 
 ## module.toml
 

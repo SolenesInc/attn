@@ -127,6 +127,6 @@ func (d *Daemon) scriptState(profileID string, document tileDocument, script str
 }
 
 func (d *Daemon) moduleScreenState(profileID string, run moduleScreenRun) (shown bool, problems []protocol.ViewProblem) {
-	fix := fmt.Sprintf("Fix the script in the module's folder and run attn module apply %s: each window runs the new version at once, and this problem goes once it runs well.", run.module)
+	fix := fmt.Sprintf("Fix the script in the module's folder and save it: each window runs the new version at once, and this problem goes once it runs well. attn module show %s says when a save has a problem and does not run.", run.module)
 	return d.home.scriptReports.problems(profileID, func(r scriptReport) bool { return r.screen == run }, fix)
 }

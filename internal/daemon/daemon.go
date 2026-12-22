@@ -235,6 +235,7 @@ type Daemon struct {
 	rootWatcherMu       sync.Mutex
 	fsWatch             func(*stepclock.Clock, string, string, func([]string)) (*notebook.Watcher, error)
 	folderWatch         func(*stepclock.Clock, string, func(), func(error)) *notebook.FolderWatcher
+	moduleFolderWatch   func(*stepclock.Clock, string, func()) (*notebook.Watcher, error)
 	clock               *stepclock.Clock
 	vitals              *machinevitals.Sampler
 	processes           *machinevitals.Processes
@@ -464,6 +465,7 @@ func New(socketPath string) *Daemon {
 		notebookSyncWatch:   true,
 		fsWatch:             openFsWatch,
 		folderWatch:         openFolderWatch,
+		moduleFolderWatch:   openModuleFolderWatch,
 		listenAgentSocket:   unixsock.ListenAtomically,
 		clock:               stepclock.Process(),
 		vitals:              machinevitals.New(stepclock.Process()),
@@ -707,7 +709,7 @@ func (d *Daemon) Start() error {
 	d.life.Go("tileDocumentsHere", func() { d.keepTileDocumentsWatched(d.life.Context(), "", nil) })
 	d.startViewFollows()
 	if startupHomeActive() {
-		d.startModulePrograms()
+		d.setUpModules()
 	}
 
 	if hooks, ok := d.ptyBackend.(ptybackend.LifecycleHooks); ok {
@@ -1672,6 +1674,7 @@ func (d *Daemon) stop() {
 	d.closeBroutEndpoint()
 	d.stopHarnesses()
 	d.stopViewFollows()
+	d.stopModuleFolders()
 	d.life.wait(d.logf)
 	d.stopMonitorCatchUps()
 	d.codeNav.Stop()

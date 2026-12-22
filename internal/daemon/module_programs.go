@@ -125,7 +125,7 @@ type programProcess struct {
 func (d *Daemon) launchProgram(key programKey, source modules.Source, program modules.Program) (*programProcess, error) {
 	log := d.openProgramLog(key)
 	cmd := exec.Command(program.Run[0], program.Run[1:]...)
-	dir, err := d.home.modules.RunFolder(key.profile, key.module, key.program, source.Version, source.Files)
+	dir, err := d.home.modules.RunFolder(key.profile, key.program, source)
 	if err != nil {
 		closeLog(log)
 		return nil, err
@@ -642,7 +642,7 @@ func (d *Daemon) syncModulePrograms(profile, module string) {
 	ps := d.modulePrograms()
 	wanted := map[programKey]bool{}
 	source, err := d.home.modules.Running(profile, module)
-	if err == nil && d.home.Active() && d.on(setting.ModulesEnabled) {
+	if err == nil && d.home.Active() && d.on(setting.ModulesEnabled) && d.home.moduleFolders.isSetUp(moduleKey{profile, module}) {
 		starts, err := d.home.modules.Starts(profile, module)
 		if err != nil {
 			d.logf("module %s: reading its programs' starts: %v", module, err)
@@ -669,25 +669,19 @@ func (d *Daemon) syncModulePrograms(profile, module string) {
 	d.sendModulePrograms(profile, module)
 }
 
-func (d *Daemon) startModulePrograms() {
-	if d.home.modules == nil || !d.home.Active() {
-		return
-	}
-	starts, err := d.home.modules.EveryStart()
+// startModulePrograms starts what the person had started, once the module is set up.
+func (d *Daemon) startModulePrograms(key moduleKey) {
+	starts, err := d.home.modules.Starts(key.profile, key.module)
 	if err != nil {
-		d.logf("module programs: reading starts: %v", err)
-		return
+		d.logf("module %s: reading its programs' starts: %v", key.module, err)
 	}
-	seen := map[[2]string]bool{}
-	for _, start := range starts {
-		if module := [2]string{start.Profile, start.Module}; !seen[module] {
-			seen[module] = true
-			d.syncModulePrograms(start.Profile, start.Module)
-		}
+	if len(starts) > 0 {
+		d.syncModulePrograms(key.profile, key.module)
 	}
 }
 
-func (d *Daemon) stopEveryModuleProgram() {
+func (d *Daemon) stopModules() {
+	d.stopModuleFolders()
 	ps := d.modulePrograms()
 	ps.mu.Lock()
 	keys := slices.Collect(maps.Values(ps.keys))
@@ -845,7 +839,7 @@ func callerKind(c command.Caller) modules.Caller {
 }
 
 func (d *Daemon) runModulePrograms(_ context.Context, c command.Caller, a command.ModuleProgramsArgs) (any, error) {
-	profile, err := d.modulesProfile(c)
+	profile, err := d.namedModule(c, a.Module)
 	if err != nil {
 		return nil, err
 	}
@@ -873,7 +867,7 @@ func (d *Daemon) runModulePrograms(_ context.Context, c command.Caller, a comman
 }
 
 func (d *Daemon) runModuleFiles(_ context.Context, c command.Caller, a command.ModuleFilesArgs) (any, error) {
-	profile, err := d.modulesProfile(c)
+	profile, err := d.namedModule(c, a.Module)
 	if err != nil {
 		return nil, err
 	}
@@ -979,9 +973,12 @@ func (d *Daemon) sendModulePrograms(profile, module string) {
 }
 
 func (d *Daemon) runModuleStart(_ context.Context, c command.Caller, a command.ModuleStartArgs) (any, error) {
-	if err := d.requireActiveHomeModule(); err != nil {
+	key, leave, err := d.moduleTurn(c, a.Module)
+	if err != nil {
 		return nil, err
 	}
+	defer leave()
+	d.settleModuleInTurn(key)
 	profile, source, programs, err := d.namedPrograms(c, a.Module, a.Program)
 	if err != nil {
 		return nil, err
@@ -990,7 +987,7 @@ func (d *Daemon) runModuleStart(_ context.Context, c command.Caller, a command.M
 		return nil, command.Refuse("person_only", "only the person starts a program; an agent session asked to start %s", programsLabel(a.Module, a.Program))
 	}
 	if source.Version == 0 && source.Plugin == "" {
-		return nil, command.Refuse(modules.CodeNotApplied, "%s runs as attn ships it, with no applied folder for a program to run in", a.Module)
+		return nil, command.Refuse(modules.CodeNotApplied, "%s runs as attn ships it, and a program runs only from a version of the profile's own", a.Module)
 	}
 	result := protocol.ModuleProgramsResult{Programs: []protocol.ModuleProgramListing{}}
 	for _, program := range programs {
@@ -1006,9 +1003,12 @@ func (d *Daemon) runModuleStart(_ context.Context, c command.Caller, a command.M
 }
 
 func (d *Daemon) runModuleStop(_ context.Context, c command.Caller, a command.ModuleStopArgs) (any, error) {
-	if err := d.requireActiveHomeModule(); err != nil {
+	key, leave, err := d.moduleTurn(c, a.Module)
+	if err != nil {
 		return nil, err
 	}
+	defer leave()
+	d.settleModuleInTurn(key)
 	profile, source, programs, err := d.namedPrograms(c, a.Module, a.Program)
 	if err != nil {
 		return nil, err

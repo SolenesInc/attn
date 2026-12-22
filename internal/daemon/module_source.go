@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -111,7 +112,7 @@ func (d *Daemon) runModuleLs(_ context.Context, c command.Caller, _ command.Modu
 }
 
 func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.ModuleShowArgs) (any, error) {
-	profile, err := d.modulesProfile(c)
+	profile, err := d.namedModule(c, a.Module)
 	if err != nil {
 		return nil, err
 	}
@@ -169,18 +170,18 @@ func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.Mo
 }
 
 func (d *Daemon) runModuleNew(_ context.Context, c command.Caller, a command.ModuleNewArgs) (any, error) {
-	if err := d.requireActiveHomeModule(); err != nil {
-		return nil, err
-	}
-	profile, err := d.modulesProfile(c)
+	key, leave, err := d.moduleTurn(c, a.Module)
 	if err != nil {
 		return nil, err
 	}
-	m, err := d.home.modules.New(profile, a.Module, starterModule(a.Module))
-	if err != nil {
+	defer leave()
+	if _, err := d.home.modules.New(key.profile, a.Module, starterModule(a.Module)); err != nil {
 		return nil, refusedModule(err)
 	}
-	return protocol.ModuleResult{Module: d.moduleListing(profile, m)}, nil
+	if _, err := d.takeModule(key, makerOf(c)); err != nil {
+		d.logf("new module %s: %v", a.Module, err)
+	}
+	return d.moduleResult(key)
 }
 
 func starterModule(name string) modules.Files {
@@ -192,81 +193,74 @@ func starterModule(name string) modules.Files {
 }
 
 func (d *Daemon) runModuleEdit(_ context.Context, c command.Caller, a command.ModuleEditArgs) (any, error) {
-	if err := d.requireActiveHomeModule(); err != nil {
-		return nil, err
-	}
-	profile, err := d.modulesProfile(c)
+	key, leave, err := d.moduleTurn(c, a.Module)
 	if err != nil {
 		return nil, err
 	}
-	m, err := d.home.modules.Edit(profile, a.Module)
-	if err != nil {
+	defer leave()
+	if _, err := d.home.modules.Edit(key.profile, a.Module); err != nil {
 		return nil, refusedModule(err)
 	}
-	return protocol.ModuleResult{Module: d.moduleListing(profile, m)}, nil
+	d.settleModuleInTurn(key)
+	return d.moduleResult(key)
 }
 
-func (d *Daemon) runModuleApply(ctx context.Context, c command.Caller, a command.ModuleApplyArgs) (any, error) {
-	if err := d.requireActiveHomeModule(); err != nil {
-		return nil, err
-	}
-	profile, err := d.modulesProfile(c)
+func (d *Daemon) runModuleApply(_ context.Context, c command.Caller, a command.ModuleApplyArgs) (any, error) {
+	key, leave, err := d.moduleTurn(c, a.Module)
 	if err != nil {
 		return nil, err
 	}
-	m, applied, err := d.home.modules.Apply(profile, a.Module, d.checkModuleScripts(ctx), time.Now())
+	defer leave()
+	taken, err := d.takeModule(key, makerOf(c))
 	if err != nil {
 		return nil, refusedModule(err)
 	}
-	if applied {
-		d.moduleVersionChanged(profile, a.Module)
-	}
-	return protocol.ModuleApplyResult{Module: d.moduleListing(profile, m), Applied: applied}, nil
+	return protocol.ModuleApplyResult{Module: d.moduleListing(key.profile, taken.Module), Applied: taken.Ran}, nil
 }
 
 func (d *Daemon) runModuleUndo(_ context.Context, c command.Caller, a command.ModuleUndoArgs) (any, error) {
-	if err := d.requireActiveHomeModule(); err != nil {
-		return nil, err
-	}
-	profile, err := d.modulesProfile(c)
+	key, leave, err := d.moduleTurn(c, a.Module)
 	if err != nil {
 		return nil, err
 	}
-	m, err := d.home.modules.Undo(profile, a.Module)
-	if err != nil {
+	defer leave()
+	d.settleModuleInTurn(key)
+	if _, err := d.home.modules.Undo(key.profile, a.Module); err != nil {
 		return nil, refusedModule(err)
 	}
-	d.moduleVersionChanged(profile, a.Module)
-	return protocol.ModuleResult{Module: d.moduleListing(profile, m)}, nil
+	d.moduleVersionChanged(key.profile, a.Module)
+	return d.moduleResult(key)
 }
 
 func (d *Daemon) runModuleRestore(_ context.Context, c command.Caller, a command.ModuleRestoreArgs) (any, error) {
-	if err := d.requireActiveHomeModule(); err != nil {
-		return nil, err
-	}
-	profile, err := d.modulesProfile(c)
+	key, leave, err := d.moduleTurn(c, a.Module)
 	if err != nil {
 		return nil, err
 	}
-	m, err := d.home.modules.Restore(profile, a.Module)
-	if err != nil {
+	defer leave()
+	hadProblems := len(d.home.modules.Problems(key.profile, a.Module)) > 0
+	if _, err := d.home.modules.Restore(key.profile, a.Module); err != nil {
 		return nil, refusedModule(err)
 	}
-	d.moduleVersionChanged(profile, a.Module)
-	return protocol.ModuleResult{Module: d.moduleListing(profile, m)}, nil
+	if hadProblems {
+		d.toProfileClients(key.profile, d.moduleFolderEvent(key))
+	}
+	d.moduleVersionChanged(key.profile, a.Module)
+	d.settleModuleInTurn(key)
+	return d.moduleResult(key)
 }
 
 func (d *Daemon) runModuleRemove(_ context.Context, c command.Caller, a command.ModuleRemoveArgs) (any, error) {
-	if err := d.requireActiveHomeModule(); err != nil {
-		return nil, err
-	}
-	profile, err := d.modulesProfile(c)
+	key, leave, err := d.moduleTurn(c, a.Module)
 	if err != nil {
 		return nil, err
 	}
-	if err := d.home.modules.Remove(profile, a.Module); err != nil {
+	defer leave()
+	if err := d.home.modules.Remove(key.profile, a.Module); err != nil {
 		return nil, refusedModule(err)
 	}
+	d.home.moduleFolders.forget(func(k moduleKey) bool { return k == key })
+	profile := key.profile
 	d.syncModulePrograms(profile, a.Module)
 	d.forgetModuleData(profile, a.Module)
 	if err := d.forgetPastes(profile, protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindModule, ID: a.Module}); err != nil {
@@ -277,8 +271,16 @@ func (d *Daemon) runModuleRemove(_ context.Context, c command.Caller, a command.
 	return protocol.ModuleRemoveResult{Module: a.Module}, nil
 }
 
+func (d *Daemon) moduleResult(key moduleKey) (any, error) {
+	m, err := d.home.modules.Get(key.profile, key.module)
+	if err != nil {
+		return nil, refusedModule(err)
+	}
+	return protocol.ModuleResult{Module: d.moduleListing(key.profile, m)}, nil
+}
+
 func (d *Daemon) moduleListing(profile string, m modules.Module) protocol.ModuleListing {
-	listing := protocol.ModuleListing{Name: m.Name, BuiltIn: m.BuiltIn, Running: m.Running, Changed: m.Changed, Versions: []protocol.ModuleVersion{}}
+	listing := protocol.ModuleListing{Name: m.Name, BuiltIn: m.BuiltIn, Running: m.Running, Changed: m.Changed, Problems: moduleProblems(m.Problems), Versions: []protocol.ModuleVersion{}}
 	if m.Plugin != "" {
 		listing.Plugin = protocol.Ptr(m.Plugin)
 	}
@@ -289,33 +291,55 @@ func (d *Daemon) moduleListing(profile string, m modules.Module) protocol.Module
 		if source, err := d.home.modules.Running(profile, m.Name); err == nil {
 			listing.Title = protocol.Ptr(source.Manifest.Title)
 		} else {
-			listing.Problem = protocol.Ptr(err.Error())
+			listing.Problems = append(listing.Problems, protocol.ModuleProblem{Text: fmt.Sprintf("version %d, which runs, does not load: %v", m.Running, err)})
 		}
 	}
 	for _, v := range m.Versions {
-		listing.Versions = append(listing.Versions, protocol.ModuleVersion{Version: v.Number, Previous: v.Previous, AppliedAt: v.AppliedAt.Format(time.RFC3339)})
+		version := protocol.ModuleVersion{Version: v.Number, Previous: v.Previous, AppliedAt: v.AppliedAt.Format(time.RFC3339)}
+		if v.MadeBy.Kind != "" {
+			version.MadeBy = &protocol.ModuleVersionMaker{Kind: protocol.ModuleMakerKind(v.MadeBy.Kind)}
+			if v.MadeBy.Session != "" {
+				version.MadeBy.SessionID = protocol.Ptr(v.MadeBy.Session)
+			}
+		}
+		listing.Versions = append(listing.Versions, version)
 	}
 	return listing
 }
 
-func (d *Daemon) checkModuleScripts(ctx context.Context) modules.Check {
-	return func(dir string, manifest modules.Manifest) error {
-		checker, err := moduleChecker()
-		if err != nil {
-			return command.Refuse(modules.CodeNoChecker, "attn cannot check the module's scripts, so it applied nothing: %v", err)
+func (d *Daemon) checkModuleScripts(dir string, manifest modules.Manifest) ([]modules.Problem, error) {
+	checker, err := moduleChecker()
+	if err != nil {
+		return nil, command.Refuse(modules.CodeNoChecker, "attn cannot check the module's scripts, so the running version stays: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(d.life.Context(), moduleCheckWithin)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, checker, append([]string{dir, manifest.Name}, manifest.Scripts()...)...).Output()
+	if err == nil {
+		return nil, nil
+	}
+	if ctx.Err() != nil {
+		return nil, fmt.Errorf("checking the module's scripts: %w", ctx.Err())
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+		detail := ""
+		if exit != nil {
+			detail = strings.TrimSpace(string(exit.Stderr))
 		}
-		ctx, cancel := context.WithTimeout(ctx, moduleCheckWithin)
-		defer cancel()
-		out, err := exec.CommandContext(ctx, checker, append([]string{dir, manifest.Name}, manifest.Scripts()...)...).CombinedOutput()
-		var exit *exec.ExitError
-		switch {
-		case err == nil:
-			return nil
-		case errors.As(err, &exit) && exit.ExitCode() == 1:
-			return command.Refuse(modules.CodeBadScript, "a script failed its check, so the running version stays:\n%s", strings.TrimSpace(string(out)))
-		default:
-			return fmt.Errorf("checking the module's scripts: %w: %s", err, strings.TrimSpace(string(out)))
+		return nil, fmt.Errorf("checking the module's scripts: %w: %s", err, detail)
+	}
+	var problems []modules.Problem
+	lines := json.NewDecoder(bytes.NewReader(out))
+	for {
+		var problem modules.Problem
+		switch err := lines.Decode(&problem); {
+		case errors.Is(err, io.EOF):
+			return problems, nil
+		case err != nil:
+			return nil, fmt.Errorf("reading what %s found: %w", modules.CheckerName, err)
 		}
+		problems = append(problems, problem)
 	}
 }
 
@@ -390,6 +414,16 @@ func (d *Daemon) sendModuleSources(client *wsClient) {
 		d.sendModuleData(client, profile, source.Manifest)
 		d.sendToClient(client, d.moduleProgramsEvent(profile, source))
 	}
+	listed, err := d.home.modules.List(profile)
+	if err != nil {
+		d.logf("modules of profile %s: %v", profile, err)
+		return
+	}
+	for _, m := range listed {
+		if m.Folder != "" {
+			d.sendToClient(client, d.moduleFolderEvent(moduleKey{profile, m.Name}))
+		}
+	}
 }
 
 func (d *Daemon) builtInModuleChanged(name string) {
@@ -398,6 +432,7 @@ func (d *Daemon) builtInModuleChanged(name string) {
 	}
 	on := d.home.modules.BuiltInRefusal(name) == nil
 	if !on {
+		d.home.moduleFolders.forget(func(key moduleKey) bool { return key.module == name })
 		d.stopModulePrograms(name)
 	}
 	d.wsHub.ForEachClient(func(client *wsClient) {
@@ -419,14 +454,14 @@ func (d *Daemon) builtInModuleChanged(name string) {
 		d.sendToClient(client, d.moduleProgramsEvent(profile, source))
 	})
 	if on {
-		d.startModulePrograms()
+		d.setUpModules()
 	}
 	d.home.homeGateway.nudgeModules()
 }
 
 func (d *Daemon) modulesTurnedOn() {
 	d.wsHub.ForEachClient(d.sendModuleSources)
-	d.startModulePrograms()
+	d.setUpModules()
 }
 
 func (d *Daemon) surfacesRefusal() error {
@@ -448,7 +483,7 @@ func (d *Daemon) syncSurfaceModules(on bool) {
 	}
 	if on {
 		d.wsHub.ForEachClient(d.sendModuleSources)
-		d.startModulePrograms()
+		d.setUpAgain(pluginNames)
 		d.home.homeGateway.nudgeModules()
 		return
 	}

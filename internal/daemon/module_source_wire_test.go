@@ -46,6 +46,7 @@ func listedModule(t *testing.T, cli *client.Client, name string) (protocol.Modul
 	return protocol.ModuleListing{}, false
 }
 
+// writeModuleFiles saves each file as an editor does, whole in one step.
 func writeModuleFiles(t *testing.T, folder string, files map[string]string) {
 	t.Helper()
 	for name, content := range files {
@@ -53,7 +54,16 @@ func writeModuleFiles(t *testing.T, folder string, files map[string]string) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		saved := filepath.Join(t.TempDir(), filepath.Base(name))
+		if err := os.WriteFile(saved, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if info, err := os.Stat(path); err == nil {
+			if err := os.Chmod(saved, info.Mode().Perm()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Rename(saved, path); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -66,10 +76,33 @@ func awaitModuleSource(app *testworld.Peer, mark int, module string, version int
 	})
 }
 
+// newModuleFolder gives a folder with the starting module that the home has not taken yet, as one
+// copied in by hand, so the first command that names it makes version 1.
 func newModuleFolder(t *testing.T, cli *client.Client, name string) string {
 	t.Helper()
 	made := runModule[protocol.ModuleResult](t, cli, "module new", command.ModuleNewArgs{Module: name})
-	return protocol.Deref(made.Module.Folder)
+	folder := protocol.Deref(made.Module.Folder)
+	files := readModuleFiles(t, folder)
+	runModule[protocol.ModuleRemoveResult](t, cli, "module remove", command.ModuleRemoveArgs{Module: name})
+	writeModuleFiles(t, folder, files)
+	return folder
+}
+
+func readModuleFiles(t *testing.T, folder string) map[string]string {
+	t.Helper()
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, entry := range entries {
+		content, err := os.ReadFile(filepath.Join(folder, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[entry.Name()] = string(content)
+	}
+	return files
 }
 
 func TestModuleCommandsAreRefusedWhileModulesAreOff(t *testing.T) {
@@ -294,8 +327,8 @@ func TestAHomeWithoutTheScriptCheckerAppliesNothing(t *testing.T) {
 		setSetting(t, app, "modules_enabled", "true")
 		newModuleFolder(t, cli, "board")
 		code, message := refusedModule(t, cli, "module apply", command.ModuleApplyArgs{Module: "board"})
-		if code != "no_checker" || !strings.Contains(message, "applied nothing") {
-			t.Fatalf("apply without the checker = %s %q, want no_checker saying it applied nothing", code, message)
+		if code != "no_checker" || !strings.Contains(message, "the running version stays") {
+			t.Fatalf("apply without the checker = %s %q, want no_checker saying the running version stays", code, message)
 		}
 		if listed, _ := listedModule(t, cli, "board"); listed.Running != 0 || len(listed.Versions) != 0 {
 			t.Fatalf("after the refused apply module ls shows %+v, want nothing applied", listed)
@@ -378,8 +411,8 @@ func TestModulesCheckEveryScriptBeforeTheAppReceivesIt(t *testing.T) {
 
 		mark = len(app.Log())
 		restored := runModule[protocol.ModuleResult](t, cli, "module restore", command.ModuleRestoreArgs{Module: "sessions"})
-		if restored.Module.Running != 0 || restored.Module.Folder != nil {
-			t.Fatalf("restore = %+v, want the built-in running with no folder", restored.Module)
+		if restored.Module.Running != 0 || restored.Module.Changed || !reflect.DeepEqual(readModuleFiles(t, sessions)["sessions.luau"], string(shipped)) {
+			t.Fatalf("restore = %+v, want the built-in running and its folder holding the shipped files", restored.Module)
 		}
 		builtIn := awaitModuleSource(app, mark, "sessions", 0)
 		if got := builtIn.Files["sessions.luau"]; got != string(shipped) {
@@ -420,9 +453,12 @@ func TestModuleNamesStayInTheProfileAndOneBrokenModuleSpoilsNoOther(t *testing.T
 			t.Fatal(err)
 		}
 
+		if code, message := refusedModule(t, cli, "module apply", command.ModuleApplyArgs{Module: "keep"}); code != "bad_folder" || !strings.HasPrefix(message, "link: ") {
+			t.Errorf("applying a folder with a link = %s %q, want bad_folder naming link", code, message)
+		}
 		listed, ok := listedModule(t, cli, "keep")
-		if !ok || !listed.Changed {
-			t.Fatalf("module ls with a link in keep's folder shows %+v, want keep listed with changes not applied", listed)
+		if !ok || !listed.Changed || len(listed.Problems) != 1 || protocol.Deref(listed.Problems[0].File) != "link" {
+			t.Fatalf("module ls with a link in keep's folder shows %+v, want keep listed with the link as its problem", listed)
 		}
 		if _, ok := listedModule(t, cli, "gone"); ok {
 			t.Fatal("module ls lists gone, whose folder was deleted before any version applied")
@@ -865,7 +901,7 @@ func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 	}
 
 	listed, ok := listedModule(t, cli, "notes")
-	if !ok || !strings.Contains(protocol.Deref(listed.Problem), "keep") {
+	if !ok || !slices.ContainsFunc(listed.Problems, func(p protocol.ModuleProblem) bool { return strings.Contains(p.Text, "keep") }) {
 		t.Fatalf("module ls notes = %+v (ok=%v), want problem naming keep", listed, ok)
 	}
 	if code, msg := refusedModule(t, cli, "module show", command.ModuleShowArgs{Module: "notes"}); code != "bad_manifest" || !strings.Contains(msg, "keep") {
@@ -875,10 +911,10 @@ func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 		t.Fatalf("module programs notes = %s %q, want bad_manifest naming keep", code, msg)
 	}
 
-	writeModuleFiles(t, notesFolder, map[string]string{"module.toml": notesManifest})
+	writeModuleFiles(t, notesFolder, map[string]string{"module.toml": strings.Replace(notesManifest, `"Notes"`, `"Notes 2"`, 1)})
 	mark := len(app.Log())
 	applied := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "notes"})
-	if !applied.Applied || applied.Module.Running != 2 || applied.Module.Problem != nil {
+	if !applied.Applied || applied.Module.Running != 2 || len(applied.Module.Problems) > 0 {
 		t.Fatalf("recovery apply = %+v, want version 2 running with no problem", applied)
 	}
 	awaitModuleSource(app, mark, "notes", 2)
@@ -903,11 +939,11 @@ func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 	w.restart()
 	app, cli = w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	if listed, ok := listedModule(t, cli, "notes"); !ok || !strings.Contains(protocol.Deref(listed.Problem), "keep") {
+	if listed, ok := listedModule(t, cli, "notes"); !ok || !slices.ContainsFunc(listed.Problems, func(p protocol.ModuleProblem) bool { return strings.Contains(p.Text, "keep") }) {
 		t.Fatalf("module ls notes after v3 corruption = %+v (ok=%v)", listed, ok)
 	}
 	undone := runModule[protocol.ModuleResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "notes"})
-	if undone.Module.Running != 2 || undone.Module.Problem != nil {
+	if undone.Module.Running != 2 || len(undone.Module.Problems) > 0 {
 		t.Fatalf("module undo = %+v, want running=2 with no problem", undone)
 	}
 	got = asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{
@@ -932,7 +968,7 @@ func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 	awaitModuleSource(app, mark, "notes", 4)
 	mark = len(app.Log())
 	undoneBroken := runModule[protocol.ModuleResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "notes"})
-	if undoneBroken.Module.Running != 2 || !strings.Contains(protocol.Deref(undoneBroken.Module.Problem), "keep") {
+	if undoneBroken.Module.Running != 2 || !slices.ContainsFunc(undoneBroken.Module.Problems, func(p protocol.ModuleProblem) bool { return strings.Contains(p.Text, "keep") }) {
 		t.Fatalf("undo to broken v2 = %+v, want running=2 with problem naming keep", undoneBroken)
 	}
 	testworld.AwaitSince(app, mark, protocol.EventModuleRemoved, func(m protocol.ModuleRemovedEvent) bool {

@@ -82,8 +82,8 @@ built-in view           a view that ships with attn: attn, Sessions or Pull
 module                  a folder in one profile that adds module screens,
 │                       module data, module commands and module programs to
 │                       attn; like a plugin. Its module.toml declares it
-├─ module version (0..n)  one applied state of the folder; like a release.
-│                       Undo runs the version before it
+├─ module version (0..n)  one state of the folder that attn ran; like a
+│                       release. Undo runs the version before it
 ├─ module screen (0..n) what a module shows: drawn by a Luau script, or
 │  │                    by attn from a surface
 │  ├─ screen place (1)  where attn shows the module screen: a tile, the
@@ -107,9 +107,9 @@ module                  a folder in one profile that adds module screens,
 │                       unknown, with a reason
 └─ module program (0..n)  a process the module declares; attn starts,
                         restarts and stops it; like a service
-built-in module         a module that ships inside attn, such as Sessions; a
-                        profile's edited copy replaces it, and restore deletes
-                        the copy
+built-in module         a module that ships inside attn, such as Sessions; its
+                        folder in a profile follows attn's updates until it is
+                        changed, and restore brings the shipped files back
 app                     a module screen whose screen place is a tile, opened
                         from Home or the palette
 ```

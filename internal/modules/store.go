@@ -85,15 +85,34 @@ func Shipped(name string) (Files, bool) {
 	return files, err == nil
 }
 
+type MakerKind string
+
+const (
+	MadeByFolder MakerKind = "folder"
+	MadeByPerson MakerKind = "person"
+	MadeByAgent  MakerKind = "agent"
+)
+
+// A Maker is who made a version: a save in the folder, or the person or agent session that asked.
+type Maker struct {
+	Kind    MakerKind `json:"kind"`
+	Session string    `json:"session,omitempty"`
+}
+
 type Version struct {
 	Number    int       `json:"version"`
 	Previous  int       `json:"previous"`
 	AppliedAt time.Time `json:"applied_at"`
+	MadeBy    Maker     `json:"made_by"`
+	Hash      string    `json:"hash"`
 }
 
+// history is a module's versions.json. Shipped is the hash of the shipped files last written into
+// the module's folder: while the folder still has it, the folder follows what ships.
 type history struct {
 	Running  int       `json:"running"`
 	Versions []Version `json:"versions"`
+	Shipped  string    `json:"shipped,omitempty"`
 }
 
 func (h history) version(number int) (Version, bool) {
@@ -121,6 +140,7 @@ type Module struct {
 	Running  int
 	Versions []Version
 	Changed  bool
+	Problems []Problem
 }
 
 func (m Module) Runs() bool { return m.Running > 0 || m.BuiltIn || m.Plugin != "" }
@@ -132,28 +152,47 @@ type PluginModule struct {
 }
 
 type Source struct {
-	Name     string
-	Plugin   string
-	Version  int
-	Manifest Manifest
-	Files    Files
+	Name        string
+	Plugin      string
+	Version     int
+	Manifest    Manifest
+	Files       Files
+	Executables map[string]bool
 }
 
-// Check runs the script checker over a module's folder and refuses it with the reason.
-type Check func(dir string, manifest Manifest) error
+// Check runs the script checker over a module's folder and gives the problems of its scripts.
+type Check func(dir string, manifest Manifest) ([]Problem, error)
 
 // Store keeps each profile's modules: the folder a person or agent edits at
-// <root>/<profile>/<name>/, and a numbered copy of each applied version at
+// <root>/<profile>/<name>/, and a numbered copy of each version at
 // <root>/<profile>/.versions/<name>/<n>/, beside versions.json naming the one that runs.
 type Store struct {
-	root          string
-	mu            sync.Mutex
-	pluginModules map[string]PluginModule
-	pluginGate    func() error
-	gates         map[string]func() error
+	root            string
+	mu              sync.Mutex
+	pluginModules   map[string]shippedModule
+	pluginGate      func() error
+	gates           map[string]func() error
+	found           map[moduleKey]foundFolder
+	removedProfiles map[string]bool
 }
 
-func NewStore(root string) *Store { return &Store{root: root} }
+type moduleKey struct{ profile, name string }
+
+// foundFolder is what the last take of a module's folder found in it.
+type foundFolder struct {
+	hash     string
+	problems []Problem
+}
+
+type shippedModule struct {
+	plugin string
+	contents
+	hash string
+}
+
+func NewStore(root string) *Store {
+	return &Store{root: root, found: map[moduleKey]foundFolder{}, removedProfiles: map[string]bool{}}
+}
 
 func (s *Store) SetPluginModuleGate(refuse func() error) {
 	s.mu.Lock()
@@ -187,6 +226,13 @@ func (s *Store) builtInRefusal(name string) error {
 	return gate()
 }
 
+// Access refuses a name no module has, and a built-in module whose setting is off.
+func (s *Store) Access(name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.access(name)
+}
+
 func (s *Store) access(name string) error {
 	if err := knownName(name); err != nil {
 		return err
@@ -195,17 +241,10 @@ func (s *Store) access(name string) error {
 }
 
 func (s *Store) SetPluginModules(provided map[string]PluginModule) {
-	cloned := make(map[string]PluginModule, len(provided))
+	cloned := make(map[string]shippedModule, len(provided))
 	for name, entry := range provided {
-		files := make(Files, len(entry.Files))
-		for k, v := range entry.Files {
-			files[k] = slices.Clone(v)
-		}
-		cloned[name] = PluginModule{
-			Plugin:      entry.Plugin,
-			Files:       files,
-			Executables: maps.Clone(entry.Executables),
-		}
+		shipped := contents{Files: entry.Files, Executables: entry.Executables}.clone()
+		cloned[name] = shippedModule{plugin: entry.Plugin, contents: shipped, hash: shipped.hash()}
 	}
 	s.mu.Lock()
 	s.pluginModules = cloned
@@ -233,19 +272,24 @@ func (s *Store) isBuiltInLocked(name string) bool {
 	return BuiltIn(name) && s.builtInRefusal(name) == nil
 }
 
-func (s *Store) pluginModuleLocked(name string) (PluginModule, bool) {
+func (s *Store) pluginModuleLocked(name string) (shippedModule, bool) {
 	if BuiltIn(name) || s.pluginGate != nil && s.pluginGate() != nil {
-		return PluginModule{}, false
+		return shippedModule{}, false
 	}
 	entry, ok := s.pluginModules[name]
 	return entry, ok
 }
 
-func (s *Store) isShippedLocked(name string) bool {
+// shippedLocked is the module as attn or a plugin ships it, when one does.
+func (s *Store) shippedLocked(name string) (shippedModule, bool) {
 	if s.isBuiltInLocked(name) {
-		return true
+		return shippedBuiltIns()[name], true
 	}
-	_, ok := s.pluginModuleLocked(name)
+	return s.pluginModuleLocked(name)
+}
+
+func (s *Store) isShippedLocked(name string) bool {
+	_, ok := s.shippedLocked(name)
 	return ok
 }
 
@@ -255,7 +299,7 @@ func (s *Store) versions(profile, name string) string {
 	return filepath.Join(s.root, profile, ".versions", name)
 }
 
-// VersionFolder holds an applied version's files.
+// VersionFolder holds a version's files.
 func (s *Store) VersionFolder(profile, name string, version int) string {
 	return filepath.Join(s.versions(profile, name), strconv.Itoa(version))
 }
@@ -277,28 +321,14 @@ func PastedPicture(id string) string { return path.Join("pasted", id+".png") }
 
 // RunFolder is a fresh copy of a version's files for one program to run in, so what the program
 // writes beside itself never changes the version.
-func (s *Store) RunFolder(profile, name, program string, version int, files Files) (string, error) {
-	dir := filepath.Join(s.runFolders(profile, name), program)
+func (s *Store) RunFolder(profile, program string, source Source) (string, error) {
+	dir := filepath.Join(s.runFolders(profile, source.Name), program)
 	if err := os.RemoveAll(dir); err != nil {
 		return "", err
 	}
 	syscall.ForkLock.RLock()
-	err := writeFolder(dir, files)
-	syscall.ForkLock.RUnlock()
-	if err != nil {
-		return "", err
-	}
-	if version > 0 {
-		return dir, copyExecutable(s.VersionFolder(profile, name, version), dir, files)
-	}
-	s.mu.Lock()
-	pm, ok := s.pluginModuleLocked(name)
-	executables := maps.Clone(pm.Executables)
-	s.mu.Unlock()
-	if ok {
-		return dir, applyExecutables(dir, executables)
-	}
-	return dir, nil
+	defer syscall.ForkLock.RUnlock()
+	return dir, writeFolder(dir, contents{Files: source.Files, Executables: source.Executables})
 }
 
 func (s *Store) runFolders(profile, name string) string {
@@ -365,22 +395,17 @@ func (s *Store) module(profile, name string) (Module, error) {
 	}
 	m := Module{Name: name, BuiltIn: s.isBuiltInLocked(name), Running: h.Running, Versions: h.Versions}
 	if pm, ok := s.pluginModuleLocked(name); ok {
-		m.Plugin = pm.Plugin
+		m.Plugin = pm.plugin
 	}
-	folder := s.Folder(profile, name)
-	if info, err := os.Stat(folder); err == nil && info.IsDir() {
+	if folder := s.Folder(profile, name); isFolder(folder) {
 		m.Folder = folder
 	}
 	if m.Folder == "" && !m.Runs() && len(h.Versions) == 0 {
 		return Module{}, notFound(name)
 	}
-	if m.Folder != "" {
-		running, err := s.runningFiles(profile, name, h.Running)
-		if err != nil {
-			return Module{}, err
-		}
-		edited, err := readFolder(m.Folder)
-		m.Changed = err != nil || !same(edited, running)
+	if found, taken := s.found[moduleKey{profile, name}]; taken && m.Folder != "" {
+		m.Problems = found.problems
+		m.Changed = len(found.problems) > 0 || found.hash != s.runningHash(name, h)
 	}
 	return m, nil
 }
@@ -414,21 +439,21 @@ func (s *Store) running(profile, name string) (Source, error) {
 	if h.Running == 0 && !s.isShippedLocked(name) {
 		return Source{}, notFound(name)
 	}
-	files, err := s.runningFiles(profile, name, h.Running)
+	running, err := s.runningContents(profile, name, h.Running)
 	if err != nil {
 		return Source{}, err
 	}
-	manifest, err := ParseManifest(name, files)
+	manifest, err := ParseManifest(name, running.Files)
 	if err != nil {
 		return Source{}, err
 	}
 	plugin := ""
 	if h.Running == 0 {
 		if pm, ok := s.pluginModuleLocked(name); ok {
-			plugin = pm.Plugin
+			plugin = pm.plugin
 		}
 	}
-	return Source{Name: name, Plugin: plugin, Version: h.Running, Manifest: manifest, Files: files}, nil
+	return Source{Name: name, Plugin: plugin, Version: h.Running, Manifest: manifest, Files: running.Files, Executables: running.Executables}, nil
 }
 
 // Sources is every module of the profile that can run, as it runs; a module whose running
@@ -454,118 +479,22 @@ func (s *Store) Sources(profile string) ([]Source, error) {
 	return sources, nil
 }
 
-func (s *Store) runningFiles(profile, name string, running int) (Files, error) {
+// runningContents is a copy the caller owns, so a source it goes into never changes under a reader.
+func (s *Store) runningContents(profile, name string, running int) (contents, error) {
 	if running == 0 {
-		if s.isBuiltInLocked(name) {
-			files, _ := Shipped(name)
-			return files, nil
-		}
-		if pm, ok := s.pluginModuleLocked(name); ok {
-			files := make(Files, len(pm.Files))
-			for k, v := range pm.Files {
-				files[k] = slices.Clone(v)
-			}
-			return files, nil
-		}
-		return nil, nil
+		shipped, _ := s.shippedLocked(name)
+		return shipped.clone(), nil
 	}
 	return readFolder(s.VersionFolder(profile, name, running))
 }
 
-// Apply checks the module's folder and makes it the version that runs. A folder the same as an
-// applied version makes no version: that version runs, and applied says whether it ran before.
-// The checker runs only over a folder that holds scripts.
-func (s *Store) Apply(profile, name string, check Check, now time.Time) (module Module, applied bool, err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.access(name); err != nil {
-		return Module{}, false, err
+func (s *Store) runningHash(name string, h history) string {
+	if h.Running == 0 {
+		shipped, _ := s.shippedLocked(name)
+		return shipped.hash
 	}
-	folder := s.Folder(profile, name)
-	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
-		if s.isShippedLocked(name) {
-			return Module{}, false, refused(CodeNotFound, "this profile has no folder for %s: edit it first", name)
-		}
-		return Module{}, false, notFound(name)
-	}
-	h, err := s.history(profile, name)
-	if err != nil {
-		return Module{}, false, err
-	}
-	number := h.newest() + 1
-	versions := s.versions(profile, name)
-	staging := filepath.Join(s.root, profile, ".versions", ".staging-"+name)
-	if err := os.RemoveAll(staging); err != nil {
-		return Module{}, false, err
-	}
-	defer os.RemoveAll(staging)
-	files, err := readFolder(folder)
-	if err != nil {
-		return Module{}, false, err
-	}
-	if err := writeFolder(staging, files); err != nil {
-		return Module{}, false, err
-	}
-	if err := copyExecutable(folder, staging, files); err != nil {
-		return Module{}, false, err
-	}
-	manifest, err := ParseManifest(name, files)
-	if err != nil {
-		return Module{}, false, err
-	}
-	if err := manifest.refuseCallsToTimedPrograms(); err != nil {
-		return Module{}, false, err
-	}
-	if h.Running == 0 && s.isShippedLocked(name) {
-		shipped, err := s.runningFiles(profile, name, 0)
-		if err != nil {
-			return Module{}, false, err
-		}
-		if same(files, shipped) {
-			module, err := s.module(profile, name)
-			return module, false, err
-		}
-	}
-	for _, earlier := range slices.Backward(h.Versions) {
-		applied, err := s.runningFiles(profile, name, earlier.Number)
-		if err != nil {
-			return Module{}, false, err
-		}
-		if !same(files, applied) {
-			continue
-		}
-		runs := earlier.Number != h.Running
-		if runs {
-			h.Running = earlier.Number
-			if err := s.writeHistory(profile, name, h); err != nil {
-				return Module{}, false, err
-			}
-		}
-		module, err := s.module(profile, name)
-		return module, runs, err
-	}
-	if files.HasScripts() {
-		if err := check(staging, manifest); err != nil {
-			return Module{}, false, err
-		}
-	}
-	final := filepath.Join(versions, strconv.Itoa(number))
-	if err := os.MkdirAll(versions, 0o755); err != nil {
-		return Module{}, false, err
-	}
-	if err := os.RemoveAll(final); err != nil {
-		return Module{}, false, err
-	}
-	if err := os.Rename(staging, final); err != nil {
-		return Module{}, false, err
-	}
-	h.Versions = append(h.Versions, Version{Number: number, Previous: h.Running, AppliedAt: now.UTC()})
-	h.Running = number
-	if err := s.writeHistory(profile, name, h); err != nil {
-		return Module{}, false, err
-	}
-	module, err = s.module(profile, name)
-	return module, true, err
+	running, _ := h.version(h.Running)
+	return running.Hash
 }
 
 // Undo makes the version that ran before the running one run again, the built-in itself before a
@@ -587,11 +516,11 @@ func (s *Store) Undo(profile, name string) (Module, error) {
 		if _, err := s.module(profile, name); err != nil {
 			return Module{}, err
 		}
-		return Module{}, refused(CodeNothingToUndo, "no version of %s runs: apply it first", name)
+		return Module{}, refused(CodeNothingToUndo, "no version of %s runs: fix the problems module show lists for its folder", name)
 	}
 	current, _ := h.version(h.Running)
 	if current.Previous == 0 && !s.isShippedLocked(name) {
-		return Module{}, refused(CodeNothingToUndo, "version %d is the first applied version of %s", current.Number, name)
+		return Module{}, refused(CodeNothingToUndo, "version %d is the first version of %s", current.Number, name)
 	}
 	h.Running = current.Previous
 	if err := s.writeHistory(profile, name, h); err != nil {
@@ -600,8 +529,8 @@ func (s *Store) Undo(profile, name string) (Module, error) {
 	return s.module(profile, name)
 }
 
-// Restore removes the profile's copy of a built-in module, its folder and its versions, so the
-// built-in runs.
+// Restore removes the profile's copy of a shipped module, its folder and its versions, so the
+// shipped one runs. A built-in module's folder then holds the shipped files.
 func (s *Store) Restore(profile, name string) (Module, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -614,10 +543,15 @@ func (s *Store) Restore(profile, name string) (Module, error) {
 		}
 		return Module{}, refused(CodeNotBuiltIn, "%s is not a shipped module: there is nothing to restore", name)
 	}
-	if err := os.RemoveAll(s.Folder(profile, name)); err != nil {
+	if err := os.RemoveAll(s.versions(profile, name)); err != nil {
 		return Module{}, err
 	}
-	if err := os.RemoveAll(s.versions(profile, name)); err != nil {
+	delete(s.found, moduleKey{profile, name})
+	if s.isBuiltInLocked(name) {
+		if err := s.writeShipped(profile, name, history{}); err != nil {
+			return Module{}, err
+		}
+	} else if err := os.RemoveAll(s.Folder(profile, name)); err != nil {
 		return Module{}, err
 	}
 	return s.module(profile, name)
@@ -634,7 +568,7 @@ func (s *Store) Remove(profile, name string) error {
 		return refused(CodeBuiltIn, "%s is a built-in module: restore it to drop this profile's copy", name)
 	}
 	if pm, ok := s.pluginModuleLocked(name); ok {
-		return refused(CodeBuiltIn, "%s comes from plugin %s: restore it to drop this profile's copy, or disable the plugin to remove it", name, pm.Plugin)
+		return refused(CodeBuiltIn, "%s comes from plugin %s: restore it to drop this profile's copy, or disable the plugin to remove it", name, pm.plugin)
 	}
 	if _, err := s.module(profile, name); err != nil {
 		return err
@@ -644,6 +578,7 @@ func (s *Store) Remove(profile, name string) error {
 			return err
 		}
 	}
+	delete(s.found, moduleKey{profile, name})
 	return nil
 }
 
@@ -654,10 +589,12 @@ func (s *Store) RemoveProfile(profile string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.removedProfiles[profile] = true
+	maps.DeleteFunc(s.found, func(key moduleKey, _ foundFolder) bool { return key.profile == profile })
 	return os.RemoveAll(filepath.Join(s.root, profile))
 }
 
-// New writes a new module's folder. Nothing runs until it is applied.
+// New writes a new module's folder. A take of the folder runs it.
 func (s *Store) New(profile, name string, files Files) (Module, error) {
 	if !ValidName(name) {
 		return Module{}, refused(CodeBadName, "%q is not a module name: use lowercase letters, digits and dashes, starting with a letter", name)
@@ -674,19 +611,18 @@ func (s *Store) New(profile, name string, files Files) (Module, error) {
 		return Module{}, refused(CodeExists, "%s is a built-in module: edit it to change it", name)
 	}
 	if pm, ok := s.pluginModuleLocked(name); ok {
-		return Module{}, refused(CodeExists, "%s comes from plugin %s: edit it to change it", name, pm.Plugin)
+		return Module{}, refused(CodeExists, "%s comes from plugin %s: edit it to change it", name, pm.plugin)
 	}
 	if _, err := s.module(profile, name); err == nil {
 		return Module{}, refused(CodeExists, "this profile already has a module %s", name)
 	}
-	if err := writeFolder(s.Folder(profile, name), files); err != nil {
+	if err := writeFolder(s.Folder(profile, name), contents{Files: files}); err != nil {
 		return Module{}, err
 	}
 	return s.module(profile, name)
 }
 
-// Edit gives the folder to edit: a built-in module's shipped files the first time, or the
-// running version's files when the folder is gone.
+// Edit gives the module's folder, writing what runs there when the profile has none.
 func (s *Store) Edit(profile, name string) (Module, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -697,21 +633,12 @@ func (s *Store) Edit(profile, name string) (Module, error) {
 	if err != nil || module.Folder != "" {
 		return module, err
 	}
-	files, err := s.runningFiles(profile, name, module.Running)
+	h, err := s.history(profile, name)
 	if err != nil {
 		return Module{}, err
 	}
-	if err := writeFolder(s.Folder(profile, name), files); err != nil {
+	if err := s.writeRunning(profile, name, h); err != nil {
 		return Module{}, err
-	}
-	if module.Running > 0 {
-		if err := copyExecutable(s.VersionFolder(profile, name, module.Running), s.Folder(profile, name), files); err != nil {
-			return Module{}, err
-		}
-	} else if pm, ok := s.pluginModuleLocked(name); ok {
-		if err := applyExecutables(s.Folder(profile, name), pm.Executables); err != nil {
-			return Module{}, err
-		}
 	}
 	return s.module(profile, name)
 }
@@ -745,84 +672,6 @@ func (s *Store) writeHistory(profile, name string, h history) error {
 		return err
 	}
 	return os.Rename(tmp, filepath.Join(dir, "versions.json"))
-}
-
-func copyExecutable(from, to string, files Files) error {
-	for name := range files {
-		info, err := os.Stat(filepath.Join(from, filepath.FromSlash(name)))
-		if err != nil {
-			return err
-		}
-		if info.Mode().Perm()&0o111 != 0 {
-			if err := os.Chmod(filepath.Join(to, filepath.FromSlash(name)), 0o755); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func applyExecutables(dir string, executables map[string]bool) error {
-	for name, exec := range executables {
-		if !exec {
-			continue
-		}
-		if err := os.Chmod(filepath.Join(dir, filepath.FromSlash(name)), 0o755); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func readFolder(dir string) (Files, error) {
-	files := Files{}
-	err := filepath.WalkDir(dir, func(at string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if at == dir {
-			return nil
-		}
-		name := entry.Name()
-		if strings.HasPrefix(name, ".") {
-			if entry.IsDir() {
-				return filepath.SkipDir
-			}
-			if name != ".luaurc" {
-				return nil
-			}
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, at)
-		if err != nil {
-			return err
-		}
-		if !entry.Type().IsRegular() {
-			return refused(CodeBadFolder, "%s is not a regular file: a module's folder holds files and folders only", filepath.ToSlash(rel))
-		}
-		content, err := os.ReadFile(at)
-		files[filepath.ToSlash(rel)] = content
-		return err
-	})
-	return files, err
-}
-
-func writeFolder(dir string, files Files) error {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	for name, content := range files {
-		target := filepath.Join(dir, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(target, content, 0o644); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func isLuauFile(name string) bool {
@@ -863,24 +712,11 @@ func (s Source) ProgramHash(program Program) string {
 		field("when=shown")
 	}
 	for _, name := range slices.Sorted(maps.Keys(s.Files)) {
-		if name == ManifestName || (!countLuau && isLuauFile(name)) {
+		if name == ManifestName || !PartOfModule(name) || (!countLuau && isLuauFile(name)) {
 			continue
 		}
 		field(name)
 		field(string(s.Files[name]))
 	}
 	return hex.EncodeToString(sum.Sum(nil))
-}
-
-func same(a, b Files) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for name, content := range a {
-		other, ok := b[name]
-		if !ok || !bytes.Equal(content, other) {
-			return false
-		}
-	}
-	return true
 }

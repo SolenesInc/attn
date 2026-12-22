@@ -6,23 +6,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 )
-
-// A Start is the person's start of a program, on the files of the version that ran then. The program
-// runs while the running version's files hash the same.
-type Start struct {
-	Profile string
-	Module  string
-	Program string
-	Hash    string
-}
 
 func (s *Store) startsFile(profile, name string) string {
 	return filepath.Join(s.root, profile, ".programs", name+".json")
 }
 
-// Starts maps each started program of the module to the hash of the files it was started on.
+// Starts maps each program the person started to the hash of the files of the version that ran then.
+// The program runs while the running version's files hash the same.
 func (s *Store) Starts(profile, name string) (map[string]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -63,30 +54,6 @@ func (s *Store) SetStart(profile, name, program, hash string) error {
 		return err
 	}
 	return writeWhole(s.startsFile(profile, name), content)
-}
-
-// EveryStart lists the starts of every profile, for a home that starts again.
-func (s *Store) EveryStart() ([]Start, error) {
-	paths, err := filepath.Glob(filepath.Join(s.root, "*", ".programs", "*.json"))
-	if err != nil {
-		return nil, err
-	}
-	var all []Start
-	for _, path := range paths {
-		profile := filepath.Base(filepath.Dir(filepath.Dir(path)))
-		name := strings.TrimSuffix(filepath.Base(path), ".json")
-		if !ValidName(name) {
-			continue
-		}
-		starts, err := s.Starts(profile, name)
-		if err != nil {
-			return nil, err
-		}
-		for program, hash := range starts {
-			all = append(all, Start{Profile: profile, Module: name, Program: program, Hash: hash})
-		}
-	}
-	return all, nil
 }
 
 func writeWhole(path string, content []byte) error {

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "22a1c74d12b3";
+pub const PROTOCOL_VERSION: &str = "f72aa8c86e04";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -13745,6 +13745,34 @@ pub type ModuleEffect = String;
 pub struct ModuleFilesResult {
     pub path: String,
 }
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModuleFolderEvent {
+    pub event: String,
+    pub folder: String,
+    pub module: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub problems: Vec<ModuleProblem>,
+    pub profile_id: String,
+}
+
+impl Default for ModuleFolderEvent {
+    fn default() -> Self {
+        Self {
+            event: "module_folder".to_string(),
+            folder: Default::default(),
+            module: Default::default(),
+            problems: Default::default(),
+            profile_id: Default::default(),
+        }
+    }
+}
+
+impl ModuleFolderEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleListResult {
     #[serde(deserialize_with = "null_as_default")]
@@ -13759,14 +13787,15 @@ pub struct ModuleListing {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub problem: Option<String>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub problems: Vec<ModuleProblem>,
     pub running: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     #[serde(deserialize_with = "null_as_default")]
     pub versions: Vec<ModuleVersion>,
 }
+pub type ModuleMakerKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModulePictureReadMessage {
     pub cmd: String,
@@ -13826,6 +13855,14 @@ impl ModulePictureReadResultEvent {
     }
 }
 pub type ModulePlace = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleProblem {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<i64>,
+    pub text: String,
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleProgram {
     pub always: bool,
@@ -14106,8 +14143,16 @@ impl ModuleSourceEvent {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleVersion {
     pub applied_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_by: Option<ModuleVersionMaker>,
     pub previous: i64,
     pub version: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleVersionMaker {
+    pub kind: ModuleMakerKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MonitorAssistantWindowMessage {

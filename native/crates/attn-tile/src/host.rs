@@ -1329,7 +1329,7 @@ pub(crate) fn failed_start(summary: &str) -> String {
     }
 }
 
-fn line_of(problem: &str) -> Option<u32> {
+pub(crate) fn line_of(problem: &str) -> Option<u32> {
     let (_, rest) = problem.split_once(".luau:")?;
     rest.split(':').next()?.parse().ok()
 }

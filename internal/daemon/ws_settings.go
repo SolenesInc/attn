@@ -174,7 +174,7 @@ func (d *Daemon) applySettingChange(key, value string, committed bool) {
 		if setting.ParseBool(value) {
 			d.modulesTurnedOn()
 		} else {
-			d.stopEveryModuleProgram()
+			d.stopModules()
 		}
 		d.homeDesktopsListingChanged()
 	}

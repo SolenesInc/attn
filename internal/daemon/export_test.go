@@ -103,6 +103,7 @@ func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener
 		}
 		d.fsWatch = func(*stepclock.Clock, string, string, func([]string)) (*notebook.Watcher, error) { return nil, nil }
 		d.folderWatch = func(*stepclock.Clock, string, func(), func(error)) *notebook.FolderWatcher { return nil }
+		d.moduleFolderWatch = func(*stepclock.Clock, string, func()) (*notebook.Watcher, error) { return nil, nil }
 	}
 	d.listener = unix
 	d.httpListener = ws

@@ -195,7 +195,7 @@ func readDeclaredModuleFiles(pluginDir string, decl ModuleDeclaration) (modules.
 		if rel == "." {
 			return nil
 		}
-		if strings.HasPrefix(entry.Name(), ".") && entry.Name() != ".luaurc" {
+		if !modules.PartOfModule(filepath.ToSlash(rel)) {
 			if entry.IsDir() {
 				return filepath.SkipDir
 			}

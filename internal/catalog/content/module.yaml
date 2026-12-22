@@ -8,7 +8,7 @@ groups:
       rows:
         - {need: "Build or change a module (sidebar, title bar, tile)", tools: [module_guide]}
     doc: |
-      A module is a folder in your profile, declared by `module.toml`, that adds screens, data, commands, and programs to attn. Start with `module_guide`. Edit files in the module's folder, apply with `module_apply`, and revert with `module_undo` or `module_restore`.
+      A module is a folder in your profile, declared by `module.toml`, that adds screens, data, commands, and programs to attn. Start with `module_guide`. Edit files in the module's folder: attn takes the folder on each save and runs it when it has no problem. `module_show` lists the problems. Revert with `module_undo` or `module_restore`.
     flags:
       - {name: profile, placeholder: "<name|id>", doc: "the modules of this profile; required outside attn when several profiles exist"}
       - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
@@ -41,7 +41,7 @@ commands:
     grant: full
     effect: read
     doc: |
-      Lists the built-in modules and this profile's own, each with its title, the version that runs (0 for a built-in as it ships), whether its folder holds changes not yet applied, its folder on the home's machine, and any problem that kept the running version from loading.
+      Lists the built-in modules and this profile's own, each with its title, the version that runs (0 for a built-in as it ships), whether its folder holds other files than that version, its folder on the home's machine, and each problem that keeps the folder from running, with its file and line.
     result: ModuleListResult
 
   - name: module show
@@ -50,7 +50,7 @@ commands:
     grant: full
     effect: read
     doc: |
-      Reads a module as it runs: its title, its screens with their places, its data, its programs and its commands with their effects and callers, from the running version's `module.toml`. For each screen it says whether a window shows it now, and lists each problem its script hit there, such as an error in a draw or a handler, with its line and how to fix it. A screen no window shows has no problems listed: they are unknown until one does. A problem goes when the app runs a version without it, when the screen is hidden, or when the app closes. Also lists every applied version with the version that ran before it, and says whether the folder holds changes not yet applied.
+      Reads a module as it runs: its title, its screens with their places, its data, its programs and its commands with their effects and callers, from the running version's `module.toml`. For each screen it says whether a window shows it now, and lists each problem its script hit there, such as an error in a draw or a handler, with its line and how to fix it. A screen no window shows has no problems listed: they are unknown until one does. A problem goes when the app runs a version without it, when the screen is hidden, or when the app closes. Also lists every version with who made it (a save in the folder, the person, or an agent's session) and the version that ran before it. When the last save in the folder has a problem, that save does not run: each problem is listed with its file and line, and the version before stays. A folder copied in by hand is taken when you name its module here.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleShowResult
@@ -63,7 +63,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Makes the folder of a new module in this profile, with a `module.toml` and one screen, `<module>.luau`, shown in a tile. Nothing runs until you apply it with `module_apply`. Returns the folder on the home's machine.
+      Makes the folder of a new module in this profile, with a `module.toml` and one screen, `<module>.luau`, shown in a tile, and runs it as version 1. From then on each save in the folder runs. Returns the folder on the home's machine.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>", doc: "the module's name: lowercase letters, digits and dashes, starting with a letter, and not attn"}
     result: ModuleResult
@@ -72,12 +72,12 @@ commands:
       - {code: exists, fix: "Pick another {module}, or change the module with module_edit."}
 
   - name: module edit
-    summary: get a module's folder to edit, copying a built-in into the profile
+    summary: get a module's folder to edit
     runs: home
     grant: full
     effect: act
     doc: |
-      Returns the folder of a module to edit on the home's machine. The first edit of a built-in module copies what attn ships into this profile's folder; it keeps running as shipped until you apply the copy, and from then on the copy replaces it for this profile. A module whose folder was deleted gets its running version's files back.
+      Returns the folder of a module to edit on the home's machine. Each save there runs with no command. Every profile has a folder for each built-in module: it follows attn's updates until you change it, and from then on it is this profile's own version. The first edit of a plugin's module copies the plugin's files into the profile, and that copy follows the plugin's updates in the same way. A module whose folder was deleted gets its running version's files back.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleResult
@@ -90,16 +90,16 @@ commands:
     grant: full
     effect: act
     doc: |
-      Checks the module's folder and makes it the version that runs, then sends it to every app showing this profile. The check reads `module.toml`, then compiles every script in the folder and starts each screen once against empty data. A refused apply names the reason and the running version stays. A folder the same as the running version makes no version, and a folder the same as an earlier version runs that version again.
+      Takes the module's folder now and answers with the result. attn also takes a folder by itself on each save: this waits for that result, and runs the folder again after an undo. The check reads `module.toml`, then compiles every script in the folder and starts each screen once against empty data. A refused apply names each problem and the running version stays. A folder the same as the running version makes no version, a folder the same as an earlier version runs that version again, and a built-in module's folder with the files attn ships runs the built-in. Every app showing this profile gets the version that runs.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleApplyResult
     errors:
-      - {code: not_found, fix: "Name a module listed by module_ls; to change a built-in module, call module_edit first."}
-      - {code: bad_manifest, fix: "Fix each problem the message names in module.toml, then apply again. The running version stays."}
-      - {code: bad_script, fix: "Fix the script the message names, then apply again. The running version stays."}
+      - {code: not_found, fix: "Name a module listed by module_ls; when it has no folder, call module_edit first."}
+      - {code: bad_manifest, fix: "Fix each problem the message names in module.toml and save it. The running version stays."}
+      - {code: bad_script, fix: "Fix the script the message names and save it. The running version stays."}
       - {code: bad_folder, fix: "Keep only regular files and folders in the module's folder."}
-      - {code: no_checker, fix: "This attn has no attn-module-check beside attnd, so nothing was applied. Install the attn app, which carries it."}
+      - {code: no_checker, fix: "This attn has no attn-module-check beside attnd, so the running version stays. Install the attn app, which carries it."}
 
   - name: module undo
     summary: make the version that ran before run again
@@ -107,21 +107,21 @@ commands:
     grant: full
     effect: act
     doc: |
-      Makes the version that ran before the running one run again, and sends it to every app showing this profile. Before a built-in module's first applied version, the built-in ran, so it runs again. The folder keeps its files, so changes not yet applied stay; apply it to run it again.
+      Makes the version that ran before the running one run again, and sends it to every app showing this profile. Before a built-in module's first version, the built-in ran, so it runs again. The folder keeps its files, so the next save there, or the next start of attn's home, runs them again: change the files before then to keep the undo.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleResult
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
-      - {code: nothing_to_undo, fix: "Nothing ran before the running version: the built-in runs, or it is your own module's first applied version."}
+      - {code: nothing_to_undo, fix: "Nothing ran before the running version: the built-in runs, or it is your own module's first version."}
 
   - name: module restore
-    summary: drop the profile's copy of a built-in module so the built-in runs
+    summary: drop the profile's changes to a built-in module so the built-in runs
     runs: home
     grant: full
     effect: act
     doc: |
-      Deletes this profile's copy of a built-in module, its folder and every applied version, so the module runs as attn ships it, and sends it to every app showing this profile.
+      Deletes this profile's versions of a built-in module and writes the files attn ships into its folder, so the module runs as attn ships it and follows attn's updates again. For a plugin's module it deletes the profile's copy, its folder and its versions. Sends the module to every app showing this profile.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleResult
@@ -135,13 +135,13 @@ commands:
     grant: full
     effect: act
     doc: |
-      Deletes one of this profile's own modules, its folder and every applied version, and tells every app showing this profile that it is gone.
+      Deletes one of this profile's own modules, its folder and every version, and tells every app showing this profile that it is gone.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleRemoveResult
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
-      - {code: built_in, fix: "A built-in module cannot be removed: drop this profile's copy with module_restore."}
+      - {code: built_in, fix: "A built-in module cannot be removed: drop this profile's changes with module_restore."}
 
   - name: module programs
     summary: list the programs of this profile's modules and how each runs
@@ -164,7 +164,7 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Starts one declared program of the running version, or all of them when `program` is omitted. Only a caller outside an agent session may start a program. `when = "always"` stays running and restarts on crash, `when = "on-call"` spawns per command call, and `every` runs periodically, with `when = "shown"` only while a tile or the sidebar shows the module. Programs run in a fresh copy of the applied version and store durable files in `ATTN_MODULE_FILES`. Returns the started programs.
+      Starts one declared program of the running version, or all of them when `program` is omitted. Only a caller outside an agent session may start a program. `when = "always"` stays running and restarts on crash, `when = "on-call"` spawns per command call, and `every` runs periodically, with `when = "shown"` only while a tile or the sidebar shows the module. Programs run in a fresh copy of the running version and store durable files in `ATTN_MODULE_FILES`. Returns the started programs.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: program, type: name, cli: pos, placeholder: "<program>", doc: "only this program; every program of the module by default"}
@@ -172,7 +172,7 @@ commands:
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
       - {code: not_declared, fix: "Name a program module_programs lists for the module."}
-      - {code: not_applied, fix: "Apply the module with module_apply first: a program runs from an applied version."}
+      - {code: not_applied, fix: "Save a change in the module's folder first: a program runs from a version of the profile's own."}
       - {code: person_only, fix: "Ask the person to start it from a terminal outside an agent session."}
 
   - name: module stop

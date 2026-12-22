@@ -11,16 +11,16 @@ use attn_protocol::{
     GitOperationStartedMessage, HarnessCatalogMessage, HarnessModelsChangedMessage,
     HomePathsResult, HomePathsResultMessage, HomeUnreachableMessage, InitialStateMessage,
     InstallCodexUpdateResultMessage, KittyImageResultMessage, KittyPlacementsMessage,
-    ModuleDataChangedEvent, ModuleProgramsEvent, ModuleRemovedEvent, ModuleSourceEvent,
-    NotificationListResultMessage, NotificationsUpdatedMessage, OutpostsUpdatedMessage,
-    PROTOCOL_VERSION, PRsUpdatedMessage, PluginsUpdatedMessage, ProfileArrangementChangedMessage,
-    ProfilesChangedMessage, PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage,
-    QuickCaptureUnreadMessage, RateLimitedMessage, ReposUpdatedMessage, RuntimeRespawnedMessage,
-    SessionClosedMessage, SessionExitedMessage, SessionMessagesChangedMessage,
-    SessionRegisteredMessage, SessionUnregisteredMessage, SessionsUpdatedMessage,
-    SettingsUpdatedMessage, SharedCodexChangedMessage, TerminalBindingsUpdatedMessage,
-    UpdateChangedMessage, VentsUpdatedMessage, WorktreeStateChangedEvent, WorktreeSweptEvent,
-    go_values,
+    ModuleDataChangedEvent, ModuleFolderEvent, ModuleProgramsEvent, ModuleRemovedEvent,
+    ModuleSourceEvent, NotificationListResultMessage, NotificationsUpdatedMessage,
+    OutpostsUpdatedMessage, PROTOCOL_VERSION, PRsUpdatedMessage, PluginsUpdatedMessage,
+    ProfileArrangementChangedMessage, ProfilesChangedMessage, PtyDesyncMessage, PtyResizedMessage,
+    QuickCaptureReadMessage, QuickCaptureUnreadMessage, RateLimitedMessage, ReposUpdatedMessage,
+    RuntimeRespawnedMessage, SessionClosedMessage, SessionExitedMessage,
+    SessionMessagesChangedMessage, SessionRegisteredMessage, SessionUnregisteredMessage,
+    SessionsUpdatedMessage, SettingsUpdatedMessage, SharedCodexChangedMessage,
+    TerminalBindingsUpdatedMessage, UpdateChangedMessage, VentsUpdatedMessage,
+    WorktreeStateChangedEvent, WorktreeSweptEvent, go_values,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -1135,6 +1135,11 @@ impl Task {
             "module_programs" => {
                 self.store
                     .set_module_programs(parse::<ModuleProgramsEvent>(&header.event, text)?);
+                None
+            }
+            "module_folder" => {
+                self.store
+                    .set_module_folder(parse::<ModuleFolderEvent>(&header.event, text)?);
                 None
             }
             "module_removed" => {

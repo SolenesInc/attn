@@ -233,6 +233,7 @@ const (
 	PhonePushSent                  = "phone-push-sent"
 	MachineAnswered                = "machine-answered"
 	SharedCallJoined               = "shared-call-joined"
+	ModuleAwaitsTurn               = "module-awaits-turn"
 )
 
 type armed struct {

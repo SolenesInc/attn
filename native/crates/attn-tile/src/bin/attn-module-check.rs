@@ -12,7 +12,7 @@ fn main() -> ExitCode {
     let screens = &args[2..];
     let problems = attn_tile::module::check(Path::new(folder), module, screens);
     for problem in &problems {
-        println!("{problem}");
+        println!("{}", problem.json());
     }
     match problems.is_empty() {
         true => ExitCode::SUCCESS,

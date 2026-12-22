@@ -454,6 +454,7 @@ func (d *Daemon) handleProfileCreate(client *wsClient, msg *protocol.ProfileCrea
 		}
 		return profileActionOutcome{profile: &profile, desktops: []profiles.Desktop{desktop}, publish: func() {
 			d.notebookFoldersChanged()
+			d.setUpModulesOf(profile.ID)
 			d.announceCommitted()
 			for _, profileID := range chiefProfiles {
 				d.publishArrangementChanged(profileID)
@@ -493,6 +494,7 @@ func (d *Daemon) handleProfileDelete(client *wsClient, msg *protocol.ProfileDele
 		d.evictProfileViewStoreSchemas(deleted.ID)
 		d.forgetProfileFollowRefusals(deleted.ID)
 		d.closeProfileSurfaces(deleted.ID)
+		d.home.moduleFolders.forget(func(key moduleKey) bool { return key.profile == deleted.ID })
 		d.stopProfileModulePrograms(deleted.ID)
 		d.dropProfileModuleData(deleted.ID)
 		if d.home.modules != nil {

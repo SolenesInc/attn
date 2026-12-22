@@ -147,10 +147,9 @@ func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
 		t.Fatalf(`["attn","open_asks","s2"] open = %v, want 1`, got)
 	}
 
-	newModuleFolder(t, cli, "board")
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "board"})
+	runModule[protocol.ModuleResult](t, cli, "module new", command.ModuleNewArgs{Module: "board"})
 	if modules := phone.moduleSources(); len(modules) != 2 || modules[0].Name != "board" || modules[0].Version != 1 {
-		t.Fatalf("after applying board the phone got modules %+v, want board version 1 beside sessions", modules)
+		t.Fatalf("after making board the phone got modules %+v, want board version 1 beside sessions", modules)
 	}
 	setSetting(t, app, "modules_enabled", "false")
 	if modules := phone.moduleSources(); len(modules) != 0 {
@@ -167,6 +166,7 @@ func TestModulesAndValuesLargerThanAFrameReachAPhoneWhole(t *testing.T) {
 	setSetting(t, app, "modules_enabled", "true")
 	placeSessions(t, w, app, cli, "s1")
 	profile := app.SelectedProfile()
+	board := newModuleFolder(t, cli, "board")
 	phone := connectPhone(t, w, "phone-a", profile)
 	phone.welcomed()
 	if modules := phone.moduleSources(); len(modules) != 1 || modules[0].Name != "sessions" {
@@ -174,7 +174,6 @@ func TestModulesAndValuesLargerThanAFrameReachAPhoneWhole(t *testing.T) {
 	}
 
 	words := "-- " + strings.Repeat("x", cloudlink.MaxMessageBytes) + "\n"
-	board := newModuleFolder(t, cli, "board")
 	writeModuleFiles(t, board, map[string]string{"words.luau": words})
 	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "board"})
 	modules := phone.moduleSources()

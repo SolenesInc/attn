@@ -35,7 +35,7 @@ type programCall struct {
 const runEndedWithTheHome = "attn restarted while it ran"
 
 func (d *Daemon) runModuleRun(ctx context.Context, c command.Caller, a command.ModuleRunArgs) (any, error) {
-	profile, err := d.modulesProfile(c)
+	profile, err := d.namedModule(c, a.Module)
 	if err != nil {
 		return nil, err
 	}

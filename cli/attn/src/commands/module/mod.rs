@@ -8,8 +8,8 @@ use std::fmt::Write as _;
 
 use attn_protocol::{
     ModuleApplyResult, ModuleCommandRunResult, ModuleDataChangeResult, ModuleDataResult,
-    ModuleFilesResult, ModuleListResult, ModuleListing, ModuleProgramListing, ModuleProgramsResult,
-    ModuleRemoveResult, ModuleResult, ModuleShowResult,
+    ModuleFilesResult, ModuleListResult, ModuleListing, ModuleProblem, ModuleProgramListing,
+    ModuleProgramsResult, ModuleRemoveResult, ModuleResult, ModuleShowResult, ModuleVersion,
 };
 
 struct Module;
@@ -64,12 +64,16 @@ impl Family for Module {
             "apply" => {
                 let applied: ModuleApplyResult = command::decode(run, self, cmd, &result)?;
                 let module = &applied.module;
+                let version = match module.running {
+                    0 => "the shipped module".to_string(),
+                    version => format!("version {version}"),
+                };
                 if applied.applied {
-                    format!("{}: version {} runs now\n", module.name, module.running)
+                    format!("{}: {version} runs now\n", module.name)
                 } else {
                     format!(
-                        "{}: the folder is the same as version {}, which runs\n",
-                        module.name, module.running
+                        "{}: the folder is the same as {version}, which runs\n",
+                        module.name
                     )
                 }
             }
@@ -177,31 +181,58 @@ fn runs(module: &ModuleListing) -> String {
     match (module.running, module.built_in, module.plugin.as_deref()) {
         (0, true, _) => "built in".to_string(),
         (0, false, Some(plugin)) => format!("plugin {plugin}"),
-        (0, false, None) => "not applied".to_string(),
+        (0, false, None) => "nothing".to_string(),
         (version, _, _) => format!("version {version}"),
     }
 }
 
 fn summary(module: &ModuleListing) -> String {
     let mut out = if module.running == 0 && !module.built_in && module.plugin.is_none() {
-        format!(
-            "{}: nothing applied yet; apply the folder to run it",
-            module.name
-        )
+        format!("{}: no version runs", module.name)
     } else {
         format!("{}: {} runs", module.name, runs(module))
     };
-    if module.changed && module.running > 0 {
-        out.push_str("; the folder has changes not applied");
+    if module.changed && runs(module) != "nothing" {
+        out.push_str("; the folder holds other files");
     }
     out.push('\n');
     if let Some(folder) = &module.folder {
         let _ = writeln!(out, "folder: {folder}");
     }
-    if let Some(problem) = &module.problem {
-        let _ = writeln!(out, "problem: {problem}");
+    for problem in &module.problems {
+        let _ = writeln!(out, "problem: {}", placed(problem));
     }
     out
+}
+
+fn placed(problem: &ModuleProblem) -> String {
+    match (&problem.file, problem.line) {
+        (Some(file), Some(line)) => format!("{file}:{line}: {}", problem.text),
+        (Some(file), None) => format!("{file}: {}", problem.text),
+        (None, _) => problem.text.clone(),
+    }
+}
+
+fn first_problem(module: &ModuleListing) -> String {
+    let Some(first) = module.problems.first() else {
+        return String::new();
+    };
+    let line = placed(first).lines().next().unwrap_or_default().to_string();
+    match module.problems.len() - 1 {
+        0 => line,
+        more => format!("{line} (and {more} more)"),
+    }
+}
+
+fn maker(version: &ModuleVersion) -> String {
+    let Some(maker) = &version.made_by else {
+        return String::new();
+    };
+    match (maker.kind.as_str(), maker.session_id.as_deref()) {
+        ("folder", _) => " by a save in the folder".to_string(),
+        ("agent", Some(session)) => format!(" by agent {session}"),
+        (kind, _) => format!(" by the {kind}"),
+    }
 }
 
 const HEADER: [&str; 6] = ["MODULE", "TITLE", "RUNS", "CHANGED", "FOLDER", "PROBLEM"];
@@ -216,7 +247,7 @@ fn table(modules: &[ModuleListing]) -> String {
                 runs(module),
                 if module.changed { "yes" } else { "" }.to_string(),
                 module.folder.clone().unwrap_or_default(),
-                module.problem.clone().unwrap_or_default(),
+                first_problem(module),
             ]
         })
         .collect();
@@ -314,8 +345,10 @@ fn shown_module(shown: &ModuleShowResult) -> String {
             };
             let _ = writeln!(
                 out,
-                "  {}: applied {}{before}{mark}",
-                version.version, version.applied_at
+                "  {}: made {}{}{before}{mark}",
+                version.version,
+                version.applied_at,
+                maker(version)
             );
         }
     }

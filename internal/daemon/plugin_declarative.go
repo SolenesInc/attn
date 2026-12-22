@@ -266,6 +266,7 @@ func (d *Daemon) reconcilePluginModules(removedModules, activeModules []string) 
 			}
 		}
 	}
+	d.setUpAgain(activeModules)
 	if !d.on(setting.ModulesEnabled) || !d.on(setting.SurfacesEnabled) {
 		return
 	}

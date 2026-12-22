@@ -165,12 +165,12 @@ const ReservedName = "attn"
 func ParseManifest(name string, files Files) (Manifest, error) {
 	content, ok := files[ManifestName]
 	if !ok {
-		return Manifest{}, refused(CodeBadManifest, "the module's folder has no %s", ManifestName)
+		return Manifest{}, badManifest(inManifest([]string{"the module's folder has none"}))
 	}
 	var raw rawManifest
 	meta, err := toml.Decode(string(content), &raw)
 	if err != nil {
-		return Manifest{}, refused(CodeBadManifest, "%s: %v", ManifestName, err)
+		return Manifest{}, badManifest([]Problem{badTOML(err)})
 	}
 	var problems []string
 	for _, key := range meta.Undecoded() {
@@ -287,9 +287,19 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 		m.Commands = append(m.Commands, parsed)
 	}
 	if len(problems) > 0 {
-		return Manifest{}, refused(CodeBadManifest, "%s: %s", ManifestName, strings.Join(problems, "; "))
+		return Manifest{}, badManifest(inManifest(problems))
 	}
 	return m, nil
+}
+
+// badTOML places the parser's error by the "toml: line 3" it begins with: only a syntax error
+// carries the line as a field, and a value of the wrong type names it in the text alone.
+func badTOML(err error) Problem {
+	problem := Problem{File: ManifestName, Text: strings.TrimPrefix(err.Error(), "toml: ")}
+	if _, err := fmt.Sscanf(problem.Text, "line %d", &problem.Line); err == nil {
+		problem.Text = strings.TrimLeft(strings.TrimPrefix(problem.Text, fmt.Sprintf("line %d", problem.Line)), ": ")
+	}
+	return problem
 }
 
 func parseCallers(at string, raw []string) (callers []Caller, problems []string) {
@@ -339,7 +349,7 @@ func (m Manifest) refuseCallsToTimedPrograms() error {
 		}
 	}
 	if len(problems) > 0 {
-		return refused(CodeBadManifest, "%s: %s", ManifestName, strings.Join(problems, "; "))
+		return badManifest(inManifest(problems))
 	}
 	return nil
 }
@@ -380,8 +390,9 @@ const (
 )
 
 type Refusal struct {
-	Code    string
-	Message string
+	Code     string
+	Message  string
+	Problems []Problem
 }
 
 func (r *Refusal) Error() string { return r.Message }

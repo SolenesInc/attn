@@ -216,6 +216,9 @@ func refuseSurfaceWrite(manifest modules.Manifest, path []string) error {
 }
 
 func (d *Daemon) runModuleDataGet(_ context.Context, c command.Caller, a command.ModuleDataGetArgs) (any, error) {
+	if _, err := d.namedModule(c, a.Module); err != nil {
+		return nil, err
+	}
 	path, err := parseDataPath(a.Path)
 	if err != nil {
 		return nil, err
@@ -242,6 +245,9 @@ func (d *Daemon) runModuleDataGet(_ context.Context, c command.Caller, a command
 }
 
 func (d *Daemon) runModuleDataPut(_ context.Context, c command.Caller, a command.ModuleDataPutArgs) (any, error) {
+	if _, err := d.namedModule(c, a.Module); err != nil {
+		return nil, err
+	}
 	path, err := parseDataPath(a.Path)
 	if err != nil {
 		return nil, err
@@ -254,6 +260,9 @@ func (d *Daemon) runModuleDataPut(_ context.Context, c command.Caller, a command
 }
 
 func (d *Daemon) runModuleDataRemove(_ context.Context, c command.Caller, a command.ModuleDataRemoveArgs) (any, error) {
+	if _, err := d.namedModule(c, a.Module); err != nil {
+		return nil, err
+	}
 	path, err := parseDataPath(a.Path)
 	if err != nil {
 		return nil, err
