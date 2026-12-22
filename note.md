@@ -1,0 +1,1 @@
+Eight more wire tests run the daemon as a program. The limits those tests wait out (plugin health answers, resume inspections, worktree plugin calls, spawn preparation) are now on the daemon clock; production keeps real time.
