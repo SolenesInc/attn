@@ -109,7 +109,7 @@ func accountsCommand(args []string) error {
 		default:
 			again := sdkparity.Diff(name, sdkparity.Normalize(reference.recording), sdkparity.Normalize(paired.recording), sdkparity.Accounts, sdkparity.Deviations())
 			if len(again) == 0 {
-				fmt.Fprintf(w, "%s: paired reference run reproduces the first, so the difference is the port's\n", name)
+				fmt.Fprintf(w, "%s: paired reference run reproduces the first: the port differs, or the CLI or the model varies too rarely for one pair to show\n", name)
 			} else {
 				fmt.Fprintf(w, "%s: paired reference run differs from the first on %d channels, so the CLI or the model varies here:\n%s\n", name, len(again), again[0])
 			}

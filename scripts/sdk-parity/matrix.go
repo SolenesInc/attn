@@ -334,7 +334,7 @@ func (c *cliRuns) diagnose(w io.Writer, name string, first sdkparity.Recording) 
 	}
 	diffs := sdkparity.Diff(name, sdkparity.Normalize(first), sdkparity.Normalize(paired), sdkparity.Live, stableAcrossRuns())
 	if len(diffs) == 0 {
-		fmt.Fprintf(w, "%s: paired reference run reproduces the first, so the difference is the port's\n", name)
+		fmt.Fprintf(w, "%s: paired reference run reproduces the first: the port differs, or the CLI varies too rarely for one pair to show\n", name)
 		return nil
 	}
 	fmt.Fprintf(w, "%s: paired reference run differs from the first on %d channels, so the CLI may order these frames itself:\n%s\n", name, len(diffs), diffs[0])
