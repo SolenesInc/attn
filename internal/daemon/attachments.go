@@ -184,11 +184,6 @@ func (d *Daemon) checkAttachmentOwner(profileID string, owner protocol.Attachmen
 			return errAskGone
 		}
 		return nil
-	case protocol.AttachmentOwnerKindView:
-		if !d.showsViewOwning(profileID, owner) {
-			return fmt.Errorf("no tile shows the view %s", owner.ID)
-		}
-		return nil
 	case protocol.AttachmentOwnerKindModule:
 		if !d.on(setting.ModulesEnabled) {
 			return fmt.Errorf("a picture pasted into a module needs the setting %s on", setting.ModulesEnabled.Key)

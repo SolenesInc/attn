@@ -29,7 +29,6 @@ var jsonDaemonResults = map[string]any{
 	"review check":       protocol.ReviewCheckResult{},
 	"seed wait":          protocol.SeedWaitResult{},
 	"seed export":        protocol.SeedExportResult{Text: protocol.Ptr("# seed\n")},
-	"view export":        protocol.ViewExportResult{View: "x", Files: protocol.RecordString{}},
 	"session snooze":     protocol.SessionSnoozeResult{},
 	"session unsnooze":   protocol.SessionSnoozeResult{},
 	"terminal run":       protocol.TerminalRunResult{Exited: protocol.Ptr(true), ExitCode: protocol.Ptr(3)},

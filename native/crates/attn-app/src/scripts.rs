@@ -76,11 +76,9 @@ pub(crate) fn key(tile: &str) -> String {
 }
 
 pub(crate) fn holder(state: &State) -> Option<TileKey> {
-    crate::view::script_holder(state).or_else(|| {
-        let tile = crate::module::held(state)?;
-        let desktop = state.window.keyboard.as_ref()?.desktop.clone();
-        Some(TileKey { desktop, tile })
-    })
+    let tile = crate::module::held(state)?;
+    let desktop = state.window.keyboard.as_ref()?.desktop.clone();
+    Some(TileKey { desktop, tile })
 }
 
 pub(crate) fn step_out(state: &mut State) -> bool {
@@ -104,6 +102,13 @@ pub(crate) fn enter(state: &mut State, tile: &str, ev: &KeyEvent, tx: &mut Tx) -
     true
 }
 
+pub(crate) fn enter_held(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if tx.focused().is_some() || ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
+        return false;
+    }
+    holder(state).is_some_and(|place| enter(state, &place.tile, ev, tx))
+}
+
 pub(crate) fn follow(
     state: &mut State,
     now: f64,
@@ -111,19 +116,14 @@ pub(crate) fn follow(
     tx: &mut Tx,
 ) -> bool {
     crate::module::feed(state, vis);
-    let mut shown = crate::view::hear_scripts(state, vis);
-    let modules = crate::module::shown(state, vis);
-    shown.extend(modules.iter().cloned());
+    let shown = crate::module::shown(state, vis);
     let update_ms = state.frame_cost.last_ms();
     let follow = (state.scripts).follow(&shown, now, update_ms, tx);
-    for asked in follow.asked {
-        crate::view::carry_out(state, asked, tx);
-    }
     for called in follow.called {
         crate::module::carry_out(state, called, tx);
     }
     crate::module::machine::save(state, follow.saved);
-    crate::markdown::images::follow_modules(state, &modules, tx);
+    crate::markdown::images::follow_modules(state, &shown, tx);
     report(state);
     follow.changed
 }
@@ -131,27 +131,27 @@ pub(crate) fn follow(
 fn report(state: &mut State) {
     let window = state.window.tile.as_ref().map(TileWindow::key);
     for report in state.scripts.reports() {
-        let runs_at = crate::module::running_at(state, &report.tile);
-        if runs_at.is_none() && crate::surface::has_tile(state, &report.tile) {
+        let running = crate::module::running_at(state, &report.tile);
+        if running.is_none() && report.runs {
             continue;
         }
+        let (module, screen, version) = running
+            .map(|(screen, version)| (screen.module, screen.name, version))
+            .unwrap_or_default();
         let (place, runs) = (report.tile.clone(), report.runs);
-        let send = || match runs_at {
-            Some((screen, version)) => {
-                let _ = state.daemon.send(&ModuleScreenReportMessage {
-                    desktop_id: report.tile.desktop,
-                    tile_id: report.tile.tile,
-                    module: screen.module,
-                    screen: screen.name,
-                    version,
-                    runs: report.runs,
-                    problem: report.problem,
-                    line: report.line.map(i64::from),
-                    warnings: (!report.warnings.is_empty()).then_some(report.warnings),
-                    ..ModuleScreenReportMessage::new()
-                });
-            }
-            None => crate::view::report_script(state, report),
+        let send = || {
+            let _ = state.daemon.send(&ModuleScreenReportMessage {
+                desktop_id: report.tile.desktop,
+                tile_id: report.tile.tile,
+                module,
+                screen,
+                version,
+                runs: report.runs,
+                problem: report.problem,
+                line: report.line.map(i64::from),
+                warnings: (!report.warnings.is_empty()).then_some(report.warnings),
+                ..ModuleScreenReportMessage::new()
+            });
         };
         state.shared.report_tile(&place, window, runs, send);
     }

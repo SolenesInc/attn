@@ -19,27 +19,6 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-const declarativeViewV1 = `# Acme Status
-
-:::data file="status.json" as="status"
-:::
-
-:::facts
-Env | {status.env}
-:::
-`
-
-const declarativeViewV2 = `# Acme Status v2
-
-:::data file="status.json" as="status"
-:::
-
-:::facts
-Env | {status.env}
-Release | v2
-:::
-`
-
 func writeDeclarativePlugin(t *testing.T, dir, manifest string, files map[string]string, execFiles ...string) string {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -70,11 +49,9 @@ func writeDeclarativePlugin(t *testing.T, dir, manifest string, files map[string
 	return dir
 }
 
-func TestDeclarativePluginActivatesWithoutProcessAndManagesViewsAndOverrides(t *testing.T) {
+func TestDeclarativePluginActivatesWithoutProcess(t *testing.T) {
 	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "surfaces_enabled", "true")
+	app := w.App()
 
 	checkout := writeDeclarativePlugin(t, w.Path("checkouts", "acme-kit"), `name = "acme-kit"
 version = "0.1.0"
@@ -82,17 +59,11 @@ attn_api_version = 7
 description = "Acme declarative bundle"
 skills = ["skills"]
 
-[[views]]
-name = "acme-status"
-path = "views/status"
-
 [[mcp_servers]]
 name = "acme-api"
 description = "Acme API"
 url = "https://mcp.acme.example/v1"
 `, map[string]string{
-		"views/status/view.md":     declarativeViewV1,
-		"views/status/status.json": `{"env":"staging"}`,
 		"skills/acme-ops/SKILL.md": "---\nname: acme-ops\ndescription: Acme ops\n---\nCheck status.\n",
 	})
 
@@ -105,7 +76,7 @@ url = "https://mcp.acme.example/v1"
 			!p.Running &&
 			!p.Connected &&
 			p.Disabled == nil &&
-			slices.Equal(p.Surfaces, []string{"mcp", "skills", "views"})
+			slices.Equal(p.Surfaces, []string{"mcp", "skills"})
 	})
 	if len(listed) != 1 {
 		t.Fatalf("listed plugins = %+v, want only acme-kit", listed)
@@ -114,58 +85,11 @@ url = "https://mcp.acme.example/v1"
 		t.Fatalf("declarative-only plugin spawned runtime entries %v, want zero subprocesses", entries)
 	}
 
-	var viewList protocol.ViewListResult
-	if err := cli.RunCommand("view list", "s1", command.ViewListArgs{}, &viewList); err != nil {
-		t.Fatalf("view list: %v", err)
-	}
-	acmeIdx := slices.IndexFunc(viewList.Views, func(v protocol.ViewListing) bool { return v.Name == "acme-status" })
-	if acmeIdx < 0 || viewList.Views[acmeIdx].BuiltIn || protocol.Deref(viewList.Views[acmeIdx].Plugin) != "acme-kit" || viewList.Views[acmeIdx].Version != nil {
-		t.Fatalf("view list = %+v, want acme-status from plugin acme-kit with no override version", viewList.Views)
-	}
-
-	var readV1 protocol.ViewReadResult
-	if err := cli.RunCommand("view read", "s1", command.ViewReadArgs{View: "acme-status"}, &readV1); err != nil {
-		t.Fatalf("view read acme-status: %v", err)
-	}
-	if !strings.Contains(readV1.Text, "# Acme Status") || !strings.Contains(fmt.Sprint(readV1.Values), "staging") {
-		t.Fatalf("view read acme-status = text %q values %+v, want v1 view and staging data", readV1.Text, readV1.Values)
-	}
-
-	var showRes protocol.ViewShowResult
-	if err := cli.RunCommand("view show", "s1", command.ViewShowArgs{View: "acme-status"}, &showRes); err != nil {
-		t.Fatalf("view show acme-status: %v", err)
-	}
-	if !showRes.Added || showRes.View != "acme-status" {
-		t.Fatalf("view show = %+v, want added tile", showRes)
-	}
-
-	if err := cli.RunCommand("view delete", "s1", command.ViewDeleteArgs{View: "acme-status"}, nil); err == nil || !strings.Contains(err.Error(), "provided by plugin acme-kit") {
-		t.Fatalf("view delete on unedited plugin view = %v, want refusal naming plugin", err)
-	}
-
-	if err := os.WriteFile(filepath.Join(checkout, "views", "status", "view.md"), []byte(declarativeViewV2), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	pluginsAct(t, app, protocol.ReloadPluginMessage{Cmd: protocol.CmdReloadPlugin, Name: "acme-kit"}, "reload", "acme-kit")
-	var readV2 protocol.ViewReadResult
-	if err := cli.RunCommand("view read", "s1", command.ViewReadArgs{View: "acme-status"}, &readV2); err != nil {
-		t.Fatalf("view read after reload: %v", err)
-	}
-	if !strings.Contains(readV2.Text, "Release | v2") {
-		t.Fatalf("view read after reload = %q, want updated v2 view", readV2.Text)
-	}
-
 	pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "acme-kit", Enabled: false}, "disable", "acme-kit")
 	pluginsListed(app, "acme-kit disabled", func(plugins []protocol.PluginInfo) bool {
 		p, ok := pluginsNamed(plugins, "acme-kit")
 		return ok && protocol.Deref(p.Disabled) && p.RuntimeState == "stopped" && protocol.Deref(p.HealthStatus) == "disabled" && !p.Running
 	})
-	if err := cli.RunCommand("view read", "s1", command.ViewReadArgs{View: "acme-status"}, &protocol.ViewReadResult{}); err == nil {
-		t.Fatalf("view read succeeded while plugin was disabled, want not found")
-	}
-	if _, err := os.Stat(filepath.Dir(readV2.Path)); !os.IsNotExist(err) {
-		t.Errorf("unmodified plugin view folder %s remained after disable (%v)", filepath.Dir(readV2.Path), err)
-	}
 
 	pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "acme-kit", Enabled: true}, "enable", "acme-kit")
 	pluginsListed(app, "acme-kit re-enabled", func(plugins []protocol.PluginInfo) bool {
@@ -173,118 +97,8 @@ url = "https://mcp.acme.example/v1"
 		return ok && p.Disabled == nil && p.RuntimeState == "loaded" && protocol.Deref(p.HealthStatus) == "healthy"
 	})
 
-	var exported protocol.ViewExportResult
-	if err := cli.RunCommand("view export", "s1", command.ViewExportArgs{View: "acme-status"}, &exported); err != nil {
-		t.Fatalf("view export acme-status: %v", err)
-	}
-	exportedView, _ := exported.Files["view.md"].(string)
-	stamp, _, _ := strings.Cut(exportedView, "\n")
-	editDir := w.Path("edited-acme-status")
-	writeViewFolder(t, editDir, map[string]string{
-		"view.md":     stamp + "\n# Custom Acme Override\n\n:::facts\nOwner | User\n:::\n",
-		"status.json": `{"env":"custom"}`,
-	})
-	var editRes protocol.ViewEditResult
-	if err := cli.RunCommand("view edit", "s1", command.ViewEditArgs{View: "acme-status", From: editDir, Note: "user override"}, &editRes); err != nil {
-		t.Fatalf("view edit acme-status: %v", err)
-	}
-	if editRes.Version != 2 {
-		t.Fatalf("view edit version = %d, want 2", editRes.Version)
-	}
-
-	var readOverride protocol.ViewReadResult
-	if err := cli.RunCommand("view read", "s1", command.ViewReadArgs{View: "acme-status"}, &readOverride); err != nil {
-		t.Fatalf("view read edited acme-status: %v", err)
-	}
-	if !strings.Contains(readOverride.Text, "Custom Acme Override") {
-		t.Fatalf("view read = %q, want kept user override to win over plugin view", readOverride.Text)
-	}
-
 	pluginsRefused(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "../checkouts/acme-kit", Enabled: true}, "enable", "invalid plugin name")
 	pluginsRefused(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "..", Enabled: false}, "disable", "invalid plugin name")
-
-	var restored protocol.ViewRestoreResult
-	if err := cli.RunCommand("view restore", "s1", command.ViewRestoreArgs{View: "acme-status", Original: true}, &restored); err != nil {
-		t.Fatalf("view restore --original acme-status: %v", err)
-	}
-	if !protocol.Deref(restored.Original) || protocol.Deref(restored.Plugin) != "acme-kit" {
-		t.Fatalf("view restore --original = %+v, want original=true plugin=acme-kit", restored)
-	}
-	var readRestored protocol.ViewReadResult
-	if err := cli.RunCommand("view read", "s1", command.ViewReadArgs{View: "acme-status"}, &readRestored); err != nil {
-		t.Fatalf("view read after restore --original: %v", err)
-	}
-	if !strings.Contains(readRestored.Text, "Release | v2") {
-		t.Fatalf("view read after restore --original = %q, want plugin v2 restored", readRestored.Text)
-	}
-
-	editDir2 := w.Path("edited-acme-status-2")
-	writeViewFolder(t, editDir2, map[string]string{
-		"view.md":     stamp + "\n# Custom Acme Override\n\n:::facts\nOwner | User\n:::\n",
-		"status.json": `{"env":"custom"}`,
-	})
-	if err := cli.RunCommand("view edit", "s1", command.ViewEditArgs{View: "acme-status", From: editDir2, Note: "user override again"}, &editRes); err != nil {
-		t.Fatalf("view edit acme-status again: %v", err)
-	}
-
-	pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "acme-kit", Enabled: false}, "disable", "acme-kit")
-	var readAfterDisable protocol.ViewReadResult
-	if err := cli.RunCommand("view read", "s1", command.ViewReadArgs{View: "acme-status"}, &readAfterDisable); err != nil {
-		t.Fatalf("kept override failed after plugin disable: %v", err)
-	}
-	if !strings.Contains(readAfterDisable.Text, "Custom Acme Override") {
-		t.Fatalf("view read after disable = %q, want kept override preserved", readAfterDisable.Text)
-	}
-
-	pluginsAct(t, app, protocol.UninstallPluginMessage{Cmd: protocol.CmdUninstallPlugin, Name: "acme-kit"}, "uninstall", "acme-kit")
-	var readAfterUninstall protocol.ViewReadResult
-	if err := cli.RunCommand("view read", "s1", command.ViewReadArgs{View: "acme-status"}, &readAfterUninstall); err != nil {
-		t.Fatalf("kept override failed after plugin uninstall: %v", err)
-	}
-	if !strings.Contains(readAfterUninstall.Text, "Custom Acme Override") {
-		t.Fatalf("view read after uninstall = %q, want kept override preserved", readAfterUninstall.Text)
-	}
-}
-
-func TestRestoreOriginalKeepsAKeptViewThatSharesAPluginViewName(t *testing.T) {
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "surfaces_enabled", "true")
-
-	own := w.Path("own-status")
-	writeViewFolder(t, own, map[string]string{"view.md": "# My Status\n\n:::facts\nOwner | Me\n:::\n"})
-	if err := cli.RunCommand("view keep", "s1", command.ViewKeepArgs{Name: "acme-status", Path: own}, &protocol.ViewKeepResult{}); err != nil {
-		t.Fatalf("view keep acme-status: %v", err)
-	}
-	checkout := writeDeclarativePlugin(t, w.Path("checkouts", "acme-kit"), `name = "acme-kit"
-version = "0.1.0"
-attn_api_version = 7
-
-[[views]]
-name = "acme-status"
-path = "views/status"
-`, map[string]string{
-		"views/status/view.md":     declarativeViewV1,
-		"views/status/status.json": `{"env":"staging"}`,
-	})
-	pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: checkout, Link: protocol.Ptr(true)}, "link", "acme-kit")
-	pluginsListed(app, "acme-kit loaded", func(plugins []protocol.PluginInfo) bool {
-		p, ok := pluginsNamed(plugins, "acme-kit")
-		return ok && p.RuntimeState == "loaded"
-	})
-
-	err := cli.RunCommand("view restore", "s1", command.ViewRestoreArgs{View: "acme-status", Original: true}, &protocol.ViewRestoreResult{})
-	if err == nil || !strings.Contains(err.Error(), "has no original") {
-		t.Fatalf("view restore --original on the profile's own view = %v, want a refusal", err)
-	}
-	var read protocol.ViewReadResult
-	if err := cli.RunCommand("view read", "s1", command.ViewReadArgs{View: "acme-status"}, &read); err != nil {
-		t.Fatalf("view read after the refusal: %v", err)
-	}
-	if !strings.Contains(read.Text, "# My Status") || protocol.Deref(read.Version) != 1 {
-		t.Fatalf("view read after the refusal = version %d text %q, want the kept view untouched", protocol.Deref(read.Version), read.Text)
-	}
 }
 
 func TestDeclarativePluginSkillsSyncWithProvenanceAndPreserveUserSkills(t *testing.T) {
@@ -615,6 +429,7 @@ func TestMixedRPCAndDeclarativePluginRunsProcessAndExposesDeclarativeSurfaces(t 
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "surfaces_enabled", "true")
+	setSetting(t, app, "modules_enabled", "true")
 
 	checkout := writeDeclarativePlugin(t, w.Path("checkouts", "hybrid-kit"), `name = "hybrid-kit"
 version = "0.1.0"
@@ -624,30 +439,27 @@ attn_api_version = 7
 kind = "executable"
 path = "run"
 
-[[views]]
-name = "hybrid-view"
-path = "view.md"
+[[modules]]
+name = "hybrid-board"
+path = "board"
 
 [[mcp_servers]]
 name = "hybrid-api"
 url = "https://mcp.hybrid.example/v1"
 `, map[string]string{
-		"run":          pluginsIdle,
-		"package.json": `{"name":"hybrid-kit","private":true}`,
-		"view.md":      "# Hybrid\n\n:::facts\nMode | mixed\n:::\n",
+		"run":               pluginsIdle,
+		"package.json":      `{"name":"hybrid-kit","private":true}`,
+		"board/module.toml": "name = \"hybrid-board\"\ntitle = \"Hybrid board\"\n\n[screen.board]\nscript = \"board.luau\"\nplace = \"tile\"\n",
+		"board/board.luau":  "return { render = function() end }\n",
 	}, "run")
 
 	pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: checkout, Link: protocol.Ptr(true)}, "link", "hybrid-kit")
 	pluginsListed(app, "hybrid-kit running with declarative surfaces", func(plugins []protocol.PluginInfo) bool {
 		p, ok := pluginsNamed(plugins, "hybrid-kit")
-		return ok && p.Running && slices.Equal(p.Surfaces, []string{"mcp", "views"})
+		return ok && p.Running && slices.Equal(p.Surfaces, []string{"mcp", "modules"})
 	})
-	var readRes protocol.ViewReadResult
-	if err := cli.RunCommand("view read", "s1", command.ViewReadArgs{View: "hybrid-view"}, &readRes); err != nil {
-		t.Fatalf("view read hybrid-view: %v", err)
-	}
-	if !strings.Contains(readRes.Text, "Mode | mixed") {
-		t.Fatalf("view read hybrid-view = %q, want Mode | mixed", readRes.Text)
+	if listed, ok := listedModule(t, cli, "hybrid-board"); !ok || protocol.Deref(listed.Title) != "Hybrid board" {
+		t.Fatalf("module ls shows hybrid-board as %+v, want it listed from the plugin", listed)
 	}
 
 	pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "hybrid-kit", Enabled: false}, "disable", "hybrid-kit")

@@ -1366,7 +1366,6 @@ type AskReferenceKind string
 
 const AskReferenceKindCommand AskReferenceKind = "command"
 const AskReferenceKindFile AskReferenceKind = "file"
-const AskReferenceKindView AskReferenceKind = "view"
 
 type AskReply struct {
 	// AnsweredAt corresponds to the JSON schema field "answered_at".
@@ -1480,23 +1479,6 @@ type AsksUpdatedMessage struct {
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID string `json:"profile_id"`
-}
-
-type AsksViewShowMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// DesktopID corresponds to the JSON schema field "desktop_id".
-	DesktopID *string `json:"desktop_id,omitempty,omitzero"`
-
-	// Host corresponds to the JSON schema field "host".
-	Host *string `json:"host,omitempty,omitzero"`
-
-	// Path corresponds to the JSON schema field "path".
-	Path *string `json:"path,omitempty,omitzero"`
-
-	// TileID corresponds to the JSON schema field "tile_id".
-	TileID *string `json:"tile_id,omitempty,omitzero"`
 }
 
 type AttachBlock struct {
@@ -1694,7 +1676,6 @@ const AttachmentOwnerKindAskRun AttachmentOwnerKind = "ask_run"
 const AttachmentOwnerKindChat AttachmentOwnerKind = "chat"
 const AttachmentOwnerKindModule AttachmentOwnerKind = "module"
 const AttachmentOwnerKindQuickCapture AttachmentOwnerKind = "quick_capture"
-const AttachmentOwnerKindView AttachmentOwnerKind = "view"
 
 type AttachmentPutMessage struct {
 	// AttachmentID corresponds to the JSON schema field "attachment_id".
@@ -7050,9 +7031,6 @@ type DesktopTileContentMessage struct {
 	// "annotations_generation".
 	AnnotationsGeneration *int `json:"annotations_generation,omitempty,omitzero"`
 
-	// Answers corresponds to the JSON schema field "answers".
-	Answers *ViewAnswers `json:"answers,omitempty,omitzero"`
-
 	// Content corresponds to the JSON schema field "content".
 	Content string `json:"content"`
 
@@ -7082,12 +7060,6 @@ type DesktopTileContentMessage struct {
 
 	// TileKind corresponds to the JSON schema field "tile_kind".
 	TileKind string `json:"tile_kind"`
-
-	// View corresponds to the JSON schema field "view".
-	View *ViewDocument `json:"view,omitempty,omitzero"`
-
-	// ViewCommands corresponds to the JSON schema field "view_commands".
-	ViewCommands []ViewCommand `json:"view_commands,omitempty,omitzero"`
 }
 
 type DesktopUpdateTileMessage struct {
@@ -12713,7 +12685,7 @@ type ModuleScreenShown struct {
 	Place ModulePlace `json:"place"`
 
 	// Problems corresponds to the JSON schema field "problems".
-	Problems []ViewProblem `json:"problems"`
+	Problems []ScreenProblem `json:"problems"`
 
 	// Script corresponds to the JSON schema field "script".
 	Script *string `json:"script,omitempty,omitzero"`
@@ -13335,9 +13307,6 @@ type OpenMarkdownResultMessage struct {
 }
 
 type OpenResult struct {
-	// Commands corresponds to the JSON schema field "commands".
-	Commands []ViewRunCommand `json:"commands,omitempty,omitzero"`
-
 	// Opened corresponds to the JSON schema field "opened".
 	Opened string `json:"opened"`
 
@@ -16361,6 +16330,17 @@ type SavedWorktreePhase string
 const SavedWorktreePhaseRestoring SavedWorktreePhase = "restoring"
 const SavedWorktreePhaseSaved SavedWorktreePhase = "saved"
 const SavedWorktreePhaseSaving SavedWorktreePhase = "saving"
+
+type ScreenProblem struct {
+	// Fix corresponds to the JSON schema field "fix".
+	Fix string `json:"fix"`
+
+	// Line corresponds to the JSON schema field "line".
+	Line int `json:"line"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
 
 type SecretValue struct {
 	// Value corresponds to the JSON schema field "value".
@@ -21493,6 +21473,11 @@ type TierDefaults struct {
 	Standard *string `json:"standard,omitempty,omitzero"`
 }
 
+type TileAction string
+
+const TileActionPress TileAction = "press"
+const TileActionShot TileAction = "shot"
+
 type TileAssetReadMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -21549,9 +21534,6 @@ type TileDocument struct {
 
 	// Version corresponds to the JSON schema field "version".
 	Version int `json:"version"`
-
-	// View corresponds to the JSON schema field "view".
-	View *ViewDocument `json:"view,omitempty,omitzero"`
 }
 
 type TileDocumentChangedMessage struct {
@@ -21667,9 +21649,14 @@ type TileDocumentsWatchMessage struct {
 
 	// Host corresponds to the JSON schema field "host".
 	Host *string `json:"host,omitempty,omitzero"`
+}
 
-	// Started corresponds to the JSON schema field "started".
-	Started []ViewStartedCommand `json:"started,omitempty,omitzero"`
+type TileDrag struct {
+	// From corresponds to the JSON schema field "from".
+	From TilePoint `json:"from"`
+
+	// To corresponds to the JSON schema field "to".
+	To TilePoint `json:"to"`
 }
 
 type TileEvent struct {
@@ -21725,9 +21712,73 @@ type TileMethod struct {
 	Summary *string `json:"summary,omitempty,omitzero"`
 }
 
+type TilePoint struct {
+	// X corresponds to the JSON schema field "x".
+	X float64 `json:"x"`
+
+	// Y corresponds to the JSON schema field "y".
+	Y float64 `json:"y"`
+}
+
 type TilePressResult struct {
 	// Missed corresponds to the JSON schema field "missed".
 	Missed []string `json:"missed,omitempty,omitzero"`
+}
+
+type TileRefusal string
+
+const TileRefusalNotShown TileRefusal = "not_shown"
+
+type TileRequestMessage struct {
+	// Action corresponds to the JSON schema field "action".
+	Action TileAction `json:"action"`
+
+	// At corresponds to the JSON schema field "at".
+	At *TilePoint `json:"at,omitempty,omitzero"`
+
+	// DesktopID corresponds to the JSON schema field "desktop_id".
+	DesktopID string `json:"desktop_id"`
+
+	// Drag corresponds to the JSON schema field "drag".
+	Drag *TileDrag `json:"drag,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Hover corresponds to the JSON schema field "hover".
+	Hover *TilePoint `json:"hover,omitempty,omitzero"`
+
+	// Keys corresponds to the JSON schema field "keys".
+	Keys []string `json:"keys,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// TileID corresponds to the JSON schema field "tile_id".
+	TileID string `json:"tile_id"`
+}
+
+type TileResultMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Missed corresponds to the JSON schema field "missed".
+	Missed []string `json:"missed,omitempty,omitzero"`
+
+	// Png corresponds to the JSON schema field "png".
+	Png *string `json:"png,omitempty,omitzero"`
+
+	// Refused corresponds to the JSON schema field "refused".
+	Refused *TileRefusal `json:"refused,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
 }
 
 type TileShotResult struct {
@@ -21739,6 +21790,20 @@ type TileShotResult struct {
 
 	// Width corresponds to the JSON schema field "width".
 	Width int `json:"width"`
+}
+
+type TileShotWriteMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host *string `json:"host,omitempty,omitzero"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Png corresponds to the JSON schema field "png".
+	Png string `json:"png"`
 }
 
 type TileShowResult struct {
@@ -22160,1173 +22225,6 @@ type VentsUpdatedMessage struct {
 	Vents []Vent `json:"vents"`
 }
 
-type ViewAnswer struct {
-	// Attachments corresponds to the JSON schema field "attachments".
-	Attachments []string `json:"attachments,omitempty,omitzero"`
-
-	// Part corresponds to the JSON schema field "part".
-	Part *string `json:"part,omitempty,omitzero"`
-
-	// Picked corresponds to the JSON schema field "picked".
-	Picked []string `json:"picked,omitempty,omitzero"`
-
-	// Row corresponds to the JSON schema field "row".
-	Row *string `json:"row,omitempty,omitzero"`
-
-	// Step corresponds to the JSON schema field "step".
-	Step *ViewStep `json:"step,omitempty,omitzero"`
-
-	// Text corresponds to the JSON schema field "text".
-	Text *string `json:"text,omitempty,omitzero"`
-}
-
-type ViewAnswerMessage struct {
-	// Answer corresponds to the JSON schema field "answer".
-	Answer ViewAnswer `json:"answer"`
-
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// DesktopID corresponds to the JSON schema field "desktop_id".
-	DesktopID string `json:"desktop_id"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// TileID corresponds to the JSON schema field "tile_id".
-	TileID string `json:"tile_id"`
-}
-
-type ViewAnswerResultMessage struct {
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
-	// Event corresponds to the JSON schema field "event".
-	Event string `json:"event"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// Success corresponds to the JSON schema field "success".
-	Success bool `json:"success"`
-}
-
-type ViewAnswers struct {
-	// Drafts corresponds to the JSON schema field "drafts".
-	Drafts []ViewAnswer `json:"drafts"`
-
-	// Files corresponds to the JSON schema field "files".
-	Files []Attachment `json:"files"`
-
-	// Owner corresponds to the JSON schema field "owner".
-	Owner AttachmentOwner `json:"owner"`
-
-	// Sent corresponds to the JSON schema field "sent".
-	Sent *ViewSent `json:"sent,omitempty,omitzero"`
-}
-
-type ViewColumn struct {
-	// Cell corresponds to the JSON schema field "cell".
-	Cell []ViewTemplatePiece `json:"cell"`
-
-	// Header corresponds to the JSON schema field "header".
-	Header string `json:"header"`
-}
-
-type ViewCommand struct {
-	// Args corresponds to the JSON schema field "args".
-	Args []string `json:"args,omitempty,omitzero"`
-
-	// Command corresponds to the JSON schema field "command".
-	Command string `json:"command"`
-
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
-	// Part corresponds to the JSON schema field "part".
-	Part int `json:"part"`
-
-	// Phase corresponds to the JSON schema field "phase".
-	Phase ViewCommandPhase `json:"phase"`
-
-	// Rows corresponds to the JSON schema field "rows".
-	Rows []string `json:"rows,omitempty,omitzero"`
-}
-
-type ViewCommandCall struct {
-	// Args corresponds to the JSON schema field "args".
-	Args []string `json:"args"`
-
-	// Command corresponds to the JSON schema field "command".
-	Command string `json:"command"`
-}
-
-type ViewCommandPhase string
-
-const ViewCommandPhaseBusy ViewCommandPhase = "busy"
-const ViewCommandPhaseDone ViewCommandPhase = "done"
-const ViewCommandPhaseFailed ViewCommandPhase = "failed"
-
-type ViewCommandRunMessage struct {
-	// Args corresponds to the JSON schema field "args".
-	Args []string `json:"args"`
-
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Host corresponds to the JSON schema field "host".
-	Host *string `json:"host,omitempty,omitzero"`
-
-	// Line corresponds to the JSON schema field "line".
-	Line string `json:"line"`
-
-	// Path corresponds to the JSON schema field "path".
-	Path string `json:"path"`
-
-	// ScriptSHA256 corresponds to the JSON schema field "script_sha256".
-	ScriptSHA256 string `json:"script_sha256"`
-}
-
-type ViewDataAddResult struct {
-	// Item corresponds to the JSON schema field "item".
-	Item interface{} `json:"item"`
-
-	// Set corresponds to the JSON schema field "set".
-	Set string `json:"set"`
-
-	// View corresponds to the JSON schema field "view".
-	View string `json:"view"`
-}
-
-type ViewDataListResult struct {
-	// Items corresponds to the JSON schema field "items".
-	Items []interface{} `json:"items"`
-
-	// Set corresponds to the JSON schema field "set".
-	Set string `json:"set"`
-
-	// View corresponds to the JSON schema field "view".
-	View string `json:"view"`
-}
-
-type ViewDataRemoveResult struct {
-	// ID corresponds to the JSON schema field "id".
-	ID string `json:"id"`
-
-	// Set corresponds to the JSON schema field "set".
-	Set string `json:"set"`
-
-	// View corresponds to the JSON schema field "view".
-	View string `json:"view"`
-}
-
-type ViewDataSetResult struct {
-	// Item corresponds to the JSON schema field "item".
-	Item interface{} `json:"item"`
-
-	// Set corresponds to the JSON schema field "set".
-	Set string `json:"set"`
-
-	// View corresponds to the JSON schema field "view".
-	View string `json:"view"`
-}
-
-type ViewDeleteResult struct {
-	// Closed corresponds to the JSON schema field "closed".
-	Closed []ViewShownOn `json:"closed"`
-
-	// Stores corresponds to the JSON schema field "stores".
-	Stores []ViewStoreRemoved `json:"stores"`
-
-	// View corresponds to the JSON schema field "view".
-	View string `json:"view"`
-}
-
-type ViewDocument struct {
-	// Commands corresponds to the JSON schema field "commands".
-	Commands []ViewRunCommand `json:"commands"`
-
-	// Language corresponds to the JSON schema field "language".
-	Language int `json:"language"`
-
-	// Parts corresponds to the JSON schema field "parts".
-	Parts []ViewPart `json:"parts"`
-
-	// Problems corresponds to the JSON schema field "problems".
-	Problems []ViewProblem `json:"problems"`
-
-	// Sources corresponds to the JSON schema field "sources".
-	Sources []ViewSource `json:"sources"`
-
-	// Values corresponds to the JSON schema field "values".
-	Values []ViewValues `json:"values"`
-}
-
-type ViewEditResult struct {
-	// PreviousVersion corresponds to the JSON schema field "previous_version".
-	PreviousVersion int `json:"previous_version"`
-
-	// Version corresponds to the JSON schema field "version".
-	Version int `json:"version"`
-
-	// View corresponds to the JSON schema field "view".
-	View string `json:"view"`
-}
-
-type ViewExportResult struct {
-	// Files corresponds to the JSON schema field "files".
-	Files RecordString `json:"files"`
-
-	// Folder corresponds to the JSON schema field "folder".
-	Folder *string `json:"folder,omitempty,omitzero"`
-
-	// Kept corresponds to the JSON schema field "kept".
-	Kept []string `json:"kept,omitempty,omitzero"`
-
-	// Version corresponds to the JSON schema field "version".
-	Version int `json:"version"`
-
-	// View corresponds to the JSON schema field "view".
-	View string `json:"view"`
-}
-
-type ViewFact struct {
-	// Label corresponds to the JSON schema field "label".
-	Label string `json:"label"`
-
-	// Value corresponds to the JSON schema field "value".
-	Value []ViewTemplatePiece `json:"value"`
-}
-
-type ViewFolder struct {
-	// Bytes corresponds to the JSON schema field "bytes".
-	Bytes int `json:"bytes"`
-
-	// Files corresponds to the JSON schema field "files".
-	Files RecordString `json:"files"`
-
-	// Missing corresponds to the JSON schema field "missing".
-	Missing []string `json:"missing"`
-}
-
-type ViewFolderReadMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Host corresponds to the JSON schema field "host".
-	Host *string `json:"host,omitempty,omitzero"`
-
-	// Path corresponds to the JSON schema field "path".
-	Path string `json:"path"`
-}
-
-type ViewFolderWriteMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Files corresponds to the JSON schema field "files".
-	Files RecordString `json:"files"`
-
-	// Host corresponds to the JSON schema field "host".
-	Host *string `json:"host,omitempty,omitzero"`
-
-	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
-
-	// View corresponds to the JSON schema field "view".
-	View string `json:"view"`
-}
-
-type ViewFolderWritten struct {
-	// Folder corresponds to the JSON schema field "folder".
-	Folder string `json:"folder"`
-}
-
-type ViewFollowResult struct {
-	// Follows corresponds to the JSON schema field "follows".
-	Follows *string `json:"follows,omitempty,omitzero"`
-
-	// Version corresponds to the JSON schema field "version".
-	Version int `json:"version"`
-
-	// View corresponds to the JSON schema field "view".
-	View string `json:"view"`
-}
-
-type ViewForkResult struct {
-	// From corresponds to the JSON schema field "from".
-	From string `json:"from"`
-
-	// Version corresponds to the JSON schema field "version".
-	Version int `json:"version"`
-
-	// View corresponds to the JSON schema field "view".
-	View string `json:"view"`
-}
-
-type ViewFormat string
-
-const ViewFormatAgo ViewFormat = "ago"
-const ViewFormatDuration ViewFormat = "duration"
-
-type ViewHideResult struct {
-	// DesktopID corresponds to the JSON schema field "desktop_id".
-	DesktopID string `json:"desktop_id"`
-
-	// Removed corresponds to the JSON schema field "removed".
-	Removed []string `json:"removed"`
-
-	// View corresponds to the JSON schema field "view".
-	View string `json:"view"`
-}
-
-type ViewItems struct {
-	// Field corresponds to the JSON schema field "field".
-	Field []string `json:"field,omitempty,omitzero"`
-
-	// File corresponds to the JSON schema field "file".
-	File *string `json:"file,omitempty,omitzero"`
-}
-
-type ViewKeepResult struct {
-	// Version corresponds to the JSON schema field "version".
-	Version int `json:"version"`
-
-	// View corresponds to the JSON schema field "view".
-	View string `json:"view"`
-}
-
-type ViewListResult struct {
-	// Views corresponds to the JSON schema field "views".
-	Views []ViewListing `json:"views"`
-}
-
-type ViewListing struct {
-	// BuiltIn corresponds to the JSON schema field "built_in".
-	BuiltIn bool `json:"built_in"`
-
-	// Follows corresponds to the JSON schema field "follows".
-	Follows *string `json:"follows,omitempty,omitzero"`
-
-	// Name corresponds to the JSON schema field "name".
-	Name string `json:"name"`
-
-	// Plugin corresponds to the JSON schema field "plugin".
-	Plugin *string `json:"plugin,omitempty,omitzero"`
-
-	// Shown corresponds to the JSON schema field "shown".
-	Shown []ViewShownOn `json:"shown"`
-
-	// Version corresponds to the JSON schema field "version".
-	Version *int `json:"version,omitempty,omitzero"`
-
-	// Versions corresponds to the JSON schema field "versions".
-	Versions []ViewVersionListing `json:"versions,omitempty,omitzero"`
-}
-
-type ViewMedia struct {
-	// File corresponds to the JSON schema field "file".
-	File []ViewTemplatePiece `json:"file"`
-
-	// Label corresponds to the JSON schema field "label".
-	Label []ViewTemplatePiece `json:"label"`
-}
-
-type ViewOwnCommand struct {
-	// Args corresponds to the JSON schema field "args".
-	Args [][]ViewTemplatePiece `json:"args"`
-
-	// Confirm corresponds to the JSON schema field "confirm".
-	Confirm []ViewTemplatePiece `json:"confirm,omitempty,omitzero"`
-
-	// Name corresponds to the JSON schema field "name".
-	Name string `json:"name"`
-
-	// Program corresponds to the JSON schema field "program".
-	Program string `json:"program"`
-
-	// Written corresponds to the JSON schema field "written".
-	Written string `json:"written"`
-}
-
-type ViewPart struct {
-	// Chart corresponds to the JSON schema field "chart".
-	Chart *ViewPartChart `json:"chart,omitempty,omitzero"`
-
-	// Commands corresponds to the JSON schema field "commands".
-	Commands *ViewPartCommands `json:"commands,omitempty,omitzero"`
-
-	// Compare corresponds to the JSON schema field "compare".
-	Compare *ViewPartCompare `json:"compare,omitempty,omitzero"`
-
-	// Controls corresponds to the JSON schema field "controls".
-	Controls *ViewPartControls `json:"controls,omitempty,omitzero"`
-
-	// Data corresponds to the JSON schema field "data".
-	Data *ViewPartData `json:"data,omitempty,omitzero"`
-
-	// Each corresponds to the JSON schema field "each".
-	Each *ViewPartEach `json:"each,omitempty,omitzero"`
-
-	// Entry corresponds to the JSON schema field "entry".
-	Entry *ViewPartEntry `json:"entry,omitempty,omitzero"`
-
-	// Facts corresponds to the JSON schema field "facts".
-	Facts *ViewPartFacts `json:"facts,omitempty,omitzero"`
-
-	// Line corresponds to the JSON schema field "line".
-	Line int `json:"line"`
-
-	// List corresponds to the JSON schema field "list".
-	List *ViewPartList `json:"list,omitempty,omitzero"`
-
-	// Markdown corresponds to the JSON schema field "markdown".
-	Markdown *ViewPartMarkdown `json:"markdown,omitempty,omitzero"`
-
-	// Media corresponds to the JSON schema field "media".
-	Media *ViewPartMedia `json:"media,omitempty,omitzero"`
-
-	// Name corresponds to the JSON schema field "name".
-	Name string `json:"name"`
-
-	// OneByOne corresponds to the JSON schema field "one_by_one".
-	OneByOne *ViewPartOneByOne `json:"one_by_one,omitempty,omitzero"`
-
-	// Problem corresponds to the JSON schema field "problem".
-	Problem *ViewProblem `json:"problem,omitempty,omitzero"`
-
-	// Question corresponds to the JSON schema field "question".
-	Question *ViewPartQuestion `json:"question,omitempty,omitzero"`
-
-	// QuestionFile corresponds to the JSON schema field "question_file".
-	QuestionFile *ViewPartQuestionFile `json:"question_file,omitempty,omitzero"`
-
-	// QuestionMulti corresponds to the JSON schema field "question_multi".
-	QuestionMulti *ViewPartQuestionMulti `json:"question_multi,omitempty,omitzero"`
-
-	// QuestionText corresponds to the JSON schema field "question_text".
-	QuestionText *ViewPartQuestionText `json:"question_text,omitempty,omitzero"`
-
-	// Script corresponds to the JSON schema field "script".
-	Script *ViewPartScript `json:"script,omitempty,omitzero"`
-
-	// Status corresponds to the JSON schema field "status".
-	Status *ViewPartStatus `json:"status,omitempty,omitzero"`
-
-	// Table corresponds to the JSON schema field "table".
-	Table *ViewPartTable `json:"table,omitempty,omitzero"`
-
-	// Tasks corresponds to the JSON schema field "tasks".
-	Tasks *ViewPartTasks `json:"tasks,omitempty,omitzero"`
-}
-
-type ViewPartChart struct {
-	// Items corresponds to the JSON schema field "items".
-	Items ViewItems `json:"items"`
-
-	// X corresponds to the JSON schema field "x".
-	X []string `json:"x"`
-
-	// Y corresponds to the JSON schema field "y".
-	Y []string `json:"y"`
-}
-
-type ViewPartCommands struct {
-	// Commands corresponds to the JSON schema field "commands".
-	Commands []ViewOwnCommand `json:"commands"`
-}
-
-type ViewPartCompare struct {
-	// Media corresponds to the JSON schema field "media".
-	Media []ViewMedia `json:"media"`
-}
-
-type ViewPartControls struct {
-	// Controls corresponds to the JSON schema field "controls".
-	Controls []ViewCommandCall `json:"controls"`
-}
-
-type ViewPartData struct {
-	// As corresponds to the JSON schema field "as".
-	As *string `json:"as,omitempty,omitzero"`
-
-	// Attn corresponds to the JSON schema field "attn".
-	Attn *string `json:"attn,omitempty,omitzero"`
-
-	// Every corresponds to the JSON schema field "every".
-	Every *string `json:"every,omitempty,omitzero"`
-
-	// Fields corresponds to the JSON schema field "fields".
-	Fields []ViewStoreField `json:"fields,omitempty,omitzero"`
-
-	// File corresponds to the JSON schema field "file".
-	File *string `json:"file,omitempty,omitzero"`
-
-	// Run corresponds to the JSON schema field "run".
-	Run *string `json:"run,omitempty,omitzero"`
-
-	// Store corresponds to the JSON schema field "store".
-	Store *string `json:"store,omitempty,omitzero"`
-}
-
-type ViewPartEach struct {
-	// Blocks corresponds to the JSON schema field "blocks".
-	Blocks []ViewPart `json:"blocks"`
-
-	// Foldable corresponds to the JSON schema field "foldable".
-	Foldable *bool `json:"foldable,omitempty,omitzero"`
-
-	// Items corresponds to the JSON schema field "items".
-	Items ViewItems `json:"items"`
-}
-
-type ViewPartEntry struct {
-	// Command corresponds to the JSON schema field "command".
-	Command ViewCommandCall `json:"command"`
-
-	// Text corresponds to the JSON schema field "text".
-	Text *string `json:"text,omitempty,omitzero"`
-}
-
-type ViewPartFacts struct {
-	// Facts corresponds to the JSON schema field "facts".
-	Facts []ViewFact `json:"facts"`
-}
-
-type ViewPartList struct {
-	// Count corresponds to the JSON schema field "count".
-	Count *bool `json:"count,omitempty,omitzero"`
-
-	// Foldable corresponds to the JSON schema field "foldable".
-	Foldable *bool `json:"foldable,omitempty,omitzero"`
-
-	// Items corresponds to the JSON schema field "items".
-	Items ViewItems `json:"items"`
-
-	// Slots corresponds to the JSON schema field "slots".
-	Slots ViewPartListSlots `json:"slots"`
-}
-
-type ViewPartListSlots struct {
-	// Aside corresponds to the JSON schema field "aside".
-	Aside []ViewTemplatePiece `json:"aside,omitempty,omitzero"`
-
-	// Controls corresponds to the JSON schema field "controls".
-	Controls []ViewCommandCall `json:"controls,omitempty,omitzero"`
-
-	// Empty corresponds to the JSON schema field "empty".
-	Empty *string `json:"empty,omitempty,omitzero"`
-
-	// GroupAside corresponds to the JSON schema field "group_aside".
-	GroupAside []ViewTemplatePiece `json:"group_aside,omitempty,omitzero"`
-
-	// GroupControls corresponds to the JSON schema field "group_controls".
-	GroupControls []ViewCommandCall `json:"group_controls,omitempty,omitzero"`
-
-	// Lead corresponds to the JSON schema field "lead".
-	Lead []ViewTemplatePiece `json:"lead,omitempty,omitzero"`
-
-	// Press corresponds to the JSON schema field "press".
-	Press *ViewCommandCall `json:"press,omitempty,omitzero"`
-
-	// Sub corresponds to the JSON schema field "sub".
-	Sub []ViewTemplatePiece `json:"sub,omitempty,omitzero"`
-
-	// Title corresponds to the JSON schema field "title".
-	Title []ViewTemplatePiece `json:"title,omitempty,omitzero"`
-}
-
-type ViewPartMarkdown struct {
-	// Text corresponds to the JSON schema field "text".
-	Text []ViewTemplatePiece `json:"text"`
-}
-
-type ViewPartMedia struct {
-	// File corresponds to the JSON schema field "file".
-	File []ViewTemplatePiece `json:"file"`
-
-	// Label corresponds to the JSON schema field "label".
-	Label []ViewTemplatePiece `json:"label"`
-}
-
-type ViewPartOneByOne struct {
-	// Blocks corresponds to the JSON schema field "blocks".
-	Blocks []ViewPart `json:"blocks"`
-
-	// Items corresponds to the JSON schema field "items".
-	Items ViewItems `json:"items"`
-}
-
-type ViewPartQuestion struct {
-	// Name corresponds to the JSON schema field "name".
-	Name string `json:"name"`
-
-	// Question corresponds to the JSON schema field "question".
-	Question AskQuestion `json:"question"`
-}
-
-type ViewPartQuestionFile struct {
-	// Name corresponds to the JSON schema field "name".
-	Name string `json:"name"`
-
-	// Question corresponds to the JSON schema field "question".
-	Question AskQuestion `json:"question"`
-}
-
-type ViewPartQuestionMulti struct {
-	// Name corresponds to the JSON schema field "name".
-	Name string `json:"name"`
-
-	// Question corresponds to the JSON schema field "question".
-	Question AskQuestion `json:"question"`
-}
-
-type ViewPartQuestionText struct {
-	// Name corresponds to the JSON schema field "name".
-	Name string `json:"name"`
-
-	// Question corresponds to the JSON schema field "question".
-	Question AskQuestion `json:"question"`
-
-	// Value corresponds to the JSON schema field "value".
-	Value []ViewTemplatePiece `json:"value,omitempty,omitzero"`
-}
-
-type ViewPartScript struct {
-	// File corresponds to the JSON schema field "file".
-	File string `json:"file"`
-
-	// Source corresponds to the JSON schema field "source".
-	Source string `json:"source"`
-}
-
-type ViewPartStatus struct {
-	// Field corresponds to the JSON schema field "field".
-	Field []string `json:"field"`
-}
-
-type ViewPartTable struct {
-	// Columns corresponds to the JSON schema field "columns".
-	Columns []ViewColumn `json:"columns"`
-
-	// Items corresponds to the JSON schema field "items".
-	Items ViewItems `json:"items"`
-}
-
-type ViewPartTasks struct {
-	// Tasks corresponds to the JSON schema field "tasks".
-	Tasks []ViewTask `json:"tasks"`
-}
-
-type ViewPressResult struct {
-	// Missed corresponds to the JSON schema field "missed".
-	Missed []string `json:"missed,omitempty,omitzero"`
-}
-
-type ViewProblem struct {
-	// Fix corresponds to the JSON schema field "fix".
-	Fix string `json:"fix"`
-
-	// Line corresponds to the JSON schema field "line".
-	Line int `json:"line"`
-
-	// Text corresponds to the JSON schema field "text".
-	Text string `json:"text"`
-}
-
-type ViewReadResult struct {
-	// Answers corresponds to the JSON schema field "answers".
-	Answers RecordUnknown `json:"answers"`
-
-	// Commands corresponds to the JSON schema field "commands".
-	Commands []ViewRunCommand `json:"commands"`
-
-	// Language corresponds to the JSON schema field "language".
-	Language int `json:"language"`
-
-	// Path corresponds to the JSON schema field "path".
-	Path string `json:"path"`
-
-	// Problems corresponds to the JSON schema field "problems".
-	Problems []ViewProblem `json:"problems"`
-
-	// Rows corresponds to the JSON schema field "rows".
-	Rows RecordUnknown `json:"rows"`
-
-	// Script corresponds to the JSON schema field "script".
-	Script *string `json:"script,omitempty,omitzero"`
-
-	// ScriptRuns corresponds to the JSON schema field "script_runs".
-	ScriptRuns *bool `json:"script_runs,omitempty,omitzero"`
-
-	// Sources corresponds to the JSON schema field "sources".
-	Sources []ViewSource `json:"sources"`
-
-	// Text corresponds to the JSON schema field "text".
-	Text string `json:"text"`
-
-	// Values corresponds to the JSON schema field "values".
-	Values []ViewValues `json:"values"`
-
-	// Version corresponds to the JSON schema field "version".
-	Version *int `json:"version,omitempty,omitzero"`
-
-	// View corresponds to the JSON schema field "view".
-	View *string `json:"view,omitempty,omitzero"`
-}
-
-type ViewReloadResult struct {
-	// Follows corresponds to the JSON schema field "follows".
-	Follows string `json:"follows"`
-
-	// Saved corresponds to the JSON schema field "saved".
-	Saved bool `json:"saved"`
-
-	// Version corresponds to the JSON schema field "version".
-	Version int `json:"version"`
-
-	// View corresponds to the JSON schema field "view".
-	View string `json:"view"`
-}
-
-type ViewRenameResult struct {
-	// From corresponds to the JSON schema field "from".
-	From string `json:"from"`
-
-	// Version corresponds to the JSON schema field "version".
-	Version int `json:"version"`
-
-	// View corresponds to the JSON schema field "view".
-	View string `json:"view"`
-}
-
-type ViewResponsesWriteMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Host corresponds to the JSON schema field "host".
-	Host *string `json:"host,omitempty,omitzero"`
-
-	// Responses corresponds to the JSON schema field "responses".
-	Responses string `json:"responses"`
-
-	// View corresponds to the JSON schema field "view".
-	View string `json:"view"`
-}
-
-type ViewResponsesWritten struct {
-	// Path corresponds to the JSON schema field "path".
-	Path string `json:"path"`
-}
-
-type ViewRestoreResult struct {
-	// Original corresponds to the JSON schema field "original".
-	Original *bool `json:"original,omitempty,omitzero"`
-
-	// Plugin corresponds to the JSON schema field "plugin".
-	Plugin *string `json:"plugin,omitempty,omitzero"`
-
-	// RestoredFrom corresponds to the JSON schema field "restored_from".
-	RestoredFrom *int `json:"restored_from,omitempty,omitzero"`
-
-	// Version corresponds to the JSON schema field "version".
-	Version *int `json:"version,omitempty,omitzero"`
-
-	// View corresponds to the JSON schema field "view".
-	View string `json:"view"`
-}
-
-type ViewRunCommand struct {
-	// Change corresponds to the JSON schema field "change".
-	Change *string `json:"change,omitempty,omitzero"`
-
-	// Every corresponds to the JSON schema field "every".
-	Every *string `json:"every,omitempty,omitzero"`
-
-	// Line corresponds to the JSON schema field "line".
-	Line string `json:"line"`
-
-	// Name corresponds to the JSON schema field "name".
-	Name *string `json:"name,omitempty,omitzero"`
-
-	// ScriptSHA256 corresponds to the JSON schema field "script_sha256".
-	ScriptSHA256 string `json:"script_sha256"`
-
-	// State corresponds to the JSON schema field "state".
-	State ViewRunState `json:"state"`
-}
-
-type ViewRunMessage struct {
-	// Args corresponds to the JSON schema field "args".
-	Args []string `json:"args,omitempty,omitzero"`
-
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Command corresponds to the JSON schema field "command".
-	Command string `json:"command"`
-
-	// DesktopID corresponds to the JSON schema field "desktop_id".
-	DesktopID string `json:"desktop_id"`
-
-	// Part corresponds to the JSON schema field "part".
-	Part int `json:"part"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// Rows corresponds to the JSON schema field "rows".
-	Rows []string `json:"rows,omitempty,omitzero"`
-
-	// Text corresponds to the JSON schema field "text".
-	Text *string `json:"text,omitempty,omitzero"`
-
-	// TileID corresponds to the JSON schema field "tile_id".
-	TileID string `json:"tile_id"`
-}
-
-type ViewRunResultMessage struct {
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
-	// Event corresponds to the JSON schema field "event".
-	Event string `json:"event"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// Success corresponds to the JSON schema field "success".
-	Success bool `json:"success"`
-}
-
-type ViewRunState string
-
-const ViewRunStateChanged ViewRunState = "changed"
-const ViewRunStateStarted ViewRunState = "started"
-const ViewRunStateWaiting ViewRunState = "waiting"
-
-type ViewScriptReportMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// DesktopID corresponds to the JSON schema field "desktop_id".
-	DesktopID string `json:"desktop_id"`
-
-	// Line corresponds to the JSON schema field "line".
-	Line *int `json:"line,omitempty,omitzero"`
-
-	// Problem corresponds to the JSON schema field "problem".
-	Problem *string `json:"problem,omitempty,omitzero"`
-
-	// Runs corresponds to the JSON schema field "runs".
-	Runs bool `json:"runs"`
-
-	// TileID corresponds to the JSON schema field "tile_id".
-	TileID string `json:"tile_id"`
-}
-
-type ViewSendMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// DesktopID corresponds to the JSON schema field "desktop_id".
-	DesktopID string `json:"desktop_id"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// TileID corresponds to the JSON schema field "tile_id".
-	TileID string `json:"tile_id"`
-}
-
-type ViewSendResultMessage struct {
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
-	// Event corresponds to the JSON schema field "event".
-	Event string `json:"event"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// Sent corresponds to the JSON schema field "sent".
-	Sent *ViewSent `json:"sent,omitempty,omitzero"`
-
-	// Success corresponds to the JSON schema field "success".
-	Success bool `json:"success"`
-}
-
-type ViewSent struct {
-	// At corresponds to the JSON schema field "at".
-	At string `json:"at"`
-
-	// Responses corresponds to the JSON schema field "responses".
-	Responses string `json:"responses"`
-
-	// Told corresponds to the JSON schema field "told".
-	Told bool `json:"told"`
-}
-
-type ViewShotResult struct {
-	// File corresponds to the JSON schema field "file".
-	File string `json:"file"`
-
-	// Height corresponds to the JSON schema field "height".
-	Height int `json:"height"`
-
-	// Width corresponds to the JSON schema field "width".
-	Width int `json:"width"`
-}
-
-type ViewShotWriteMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Host corresponds to the JSON schema field "host".
-	Host *string `json:"host,omitempty,omitzero"`
-
-	// Path corresponds to the JSON schema field "path".
-	Path string `json:"path"`
-
-	// Png corresponds to the JSON schema field "png".
-	Png string `json:"png"`
-}
-
-type ViewShowResult struct {
-	// Added corresponds to the JSON schema field "added".
-	Added bool `json:"added"`
-
-	// DesktopID corresponds to the JSON schema field "desktop_id".
-	DesktopID string `json:"desktop_id"`
-
-	// TileID corresponds to the JSON schema field "tile_id".
-	TileID string `json:"tile_id"`
-
-	// View corresponds to the JSON schema field "view".
-	View string `json:"view"`
-}
-
-type ViewShownOn struct {
-	// Desktop corresponds to the JSON schema field "desktop".
-	Desktop string `json:"desktop"`
-
-	// DesktopID corresponds to the JSON schema field "desktop_id".
-	DesktopID string `json:"desktop_id"`
-
-	// TileID corresponds to the JSON schema field "tile_id".
-	TileID string `json:"tile_id"`
-}
-
-type ViewSource struct {
-	// As corresponds to the JSON schema field "as".
-	As *string `json:"as,omitempty,omitzero"`
-
-	// Data corresponds to the JSON schema field "data".
-	Data bool `json:"data"`
-
-	// ID corresponds to the JSON schema field "id".
-	ID string `json:"id"`
-
-	// Kind corresponds to the JSON schema field "kind".
-	Kind ViewSourceKind `json:"kind"`
-
-	// Notice corresponds to the JSON schema field "notice".
-	Notice *string `json:"notice,omitempty,omitzero"`
-
-	// State corresponds to the JSON schema field "state".
-	State ViewSourceState `json:"state"`
-}
-
-type ViewSourceKind string
-
-const ViewSourceKindAttn ViewSourceKind = "attn"
-const ViewSourceKindFile ViewSourceKind = "file"
-const ViewSourceKindRun ViewSourceKind = "run"
-const ViewSourceKindStore ViewSourceKind = "store"
-
-type ViewSourceState string
-
-const ViewSourceStateFailed ViewSourceState = "failed"
-const ViewSourceStateOk ViewSourceState = "ok"
-const ViewSourceStateOutOfDate ViewSourceState = "out_of_date"
-const ViewSourceStateRunning ViewSourceState = "running"
-const ViewSourceStateUnavailable ViewSourceState = "unavailable"
-const ViewSourceStateWaiting ViewSourceState = "waiting"
-
-type ViewStartMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// DesktopID corresponds to the JSON schema field "desktop_id".
-	DesktopID string `json:"desktop_id"`
-
-	// TileID corresponds to the JSON schema field "tile_id".
-	TileID string `json:"tile_id"`
-}
-
-type ViewStartedCommand struct {
-	// Line corresponds to the JSON schema field "line".
-	Line string `json:"line"`
-
-	// Path corresponds to the JSON schema field "path".
-	Path string `json:"path"`
-
-	// ScriptSHA256 corresponds to the JSON schema field "script_sha256".
-	ScriptSHA256 string `json:"script_sha256"`
-}
-
-type ViewStep string
-
-const ViewStepKept ViewStep = "kept"
-const ViewStepSkipped ViewStep = "skipped"
-
-type ViewStoreField struct {
-	// Name corresponds to the JSON schema field "name".
-	Name string `json:"name"`
-
-	// Type corresponds to the JSON schema field "type".
-	Type ViewStoreType `json:"type"`
-}
-
-type ViewStoreRemoved struct {
-	// Items corresponds to the JSON schema field "items".
-	Items int `json:"items"`
-
-	// Set corresponds to the JSON schema field "set".
-	Set string `json:"set"`
-}
-
-type ViewStoreType string
-
-const ViewStoreTypeNumber ViewStoreType = "number"
-const ViewStoreTypeText ViewStoreType = "text"
-const ViewStoreTypeYesNo ViewStoreType = "yes-no"
-
-type ViewTask struct {
-	// Checked corresponds to the JSON schema field "checked".
-	Checked bool `json:"checked"`
-
-	// Text corresponds to the JSON schema field "text".
-	Text []ViewTemplatePiece `json:"text"`
-}
-
-type ViewTemplatePiece struct {
-	// Field corresponds to the JSON schema field "field".
-	Field []string `json:"field,omitempty,omitzero"`
-
-	// Format corresponds to the JSON schema field "format".
-	Format *ViewFormat `json:"format,omitempty,omitzero"`
-
-	// Text corresponds to the JSON schema field "text".
-	Text *string `json:"text,omitempty,omitzero"`
-}
-
-type ViewTileAction string
-
-const ViewTileActionPress ViewTileAction = "press"
-const ViewTileActionShot ViewTileAction = "shot"
-
-type ViewTileDrag struct {
-	// From corresponds to the JSON schema field "from".
-	From ViewTilePoint `json:"from"`
-
-	// To corresponds to the JSON schema field "to".
-	To ViewTilePoint `json:"to"`
-}
-
-type ViewTilePoint struct {
-	// X corresponds to the JSON schema field "x".
-	X float64 `json:"x"`
-
-	// Y corresponds to the JSON schema field "y".
-	Y float64 `json:"y"`
-}
-
-type ViewTileRefusal string
-
-const ViewTileRefusalNeedsScript ViewTileRefusal = "needs_script"
-const ViewTileRefusalNotShown ViewTileRefusal = "not_shown"
-
-type ViewTileRequestMessage struct {
-	// Action corresponds to the JSON schema field "action".
-	Action ViewTileAction `json:"action"`
-
-	// At corresponds to the JSON schema field "at".
-	At *ViewTilePoint `json:"at,omitempty,omitzero"`
-
-	// DesktopID corresponds to the JSON schema field "desktop_id".
-	DesktopID string `json:"desktop_id"`
-
-	// Drag corresponds to the JSON schema field "drag".
-	Drag *ViewTileDrag `json:"drag,omitempty,omitzero"`
-
-	// Event corresponds to the JSON schema field "event".
-	Event string `json:"event"`
-
-	// Hover corresponds to the JSON schema field "hover".
-	Hover *ViewTilePoint `json:"hover,omitempty,omitzero"`
-
-	// Keys corresponds to the JSON schema field "keys".
-	Keys []string `json:"keys,omitempty,omitzero"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// TileID corresponds to the JSON schema field "tile_id".
-	TileID string `json:"tile_id"`
-}
-
-type ViewTileResultMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
-	// Missed corresponds to the JSON schema field "missed".
-	Missed []string `json:"missed,omitempty,omitzero"`
-
-	// Png corresponds to the JSON schema field "png".
-	Png *string `json:"png,omitempty,omitzero"`
-
-	// Refused corresponds to the JSON schema field "refused".
-	Refused *ViewTileRefusal `json:"refused,omitempty,omitzero"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// Success corresponds to the JSON schema field "success".
-	Success bool `json:"success"`
-}
-
-type ViewValues struct {
-	// Kind corresponds to the JSON schema field "kind".
-	Kind ViewSourceKind `json:"kind"`
-
-	// Source corresponds to the JSON schema field "source".
-	Source string `json:"source"`
-
-	// Values corresponds to the JSON schema field "values".
-	Values interface{} `json:"values"`
-}
-
-type ViewVersionListing struct {
-	// Note corresponds to the JSON schema field "note".
-	Note *string `json:"note,omitempty,omitzero"`
-
-	// RestoredFrom corresponds to the JSON schema field "restored_from".
-	RestoredFrom *int `json:"restored_from,omitempty,omitzero"`
-
-	// SavedAt corresponds to the JSON schema field "saved_at".
-	SavedAt string `json:"saved_at"`
-
-	// SavedBy corresponds to the JSON schema field "saved_by".
-	SavedBy *string `json:"saved_by,omitempty,omitzero"`
-
-	// Version corresponds to the JSON schema field "version".
-	Version int `json:"version"`
-}
-
 type WaitSessionMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -23578,9 +22476,6 @@ type WebSocketEvent struct {
 
 	// Total corresponds to the JSON schema field "total".
 	Total *int `json:"total,omitempty,omitzero"`
-
-	// View corresponds to the JSON schema field "view".
-	View *ViewDocument `json:"view,omitempty,omitzero"`
 
 	// Warnings corresponds to the JSON schema field "warnings".
 	Warnings []DaemonWarning `json:"warnings,omitempty,omitzero"`

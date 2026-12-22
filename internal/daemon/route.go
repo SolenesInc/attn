@@ -105,6 +105,13 @@ func OriginOf(ctx context.Context) (Origin, bool) {
 	return origin, ok
 }
 
+func callerHost(ctx context.Context) string {
+	if origin, remote := OriginOf(ctx); remote {
+		return origin.Host
+	}
+	return ""
+}
+
 func (r *Router) bridge(msg protocol.Placed) (*bridge.Conn, error) {
 	d := r.daemon
 	var host string

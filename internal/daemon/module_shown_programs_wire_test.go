@@ -188,8 +188,7 @@ func TestModulesRunAShownProgramForTheSidebarAndForAnyAppButNotForATitleBar(t *t
 		m.advance(10 * time.Second)
 		m.ran("watch", 2, "after one of two apps that showed the module left")
 
-		second.Send(protocol.ViewScriptReportMessage{Cmd: protocol.CmdViewScriptReport, DesktopID: "desktop-1", TileID: "tile-1"})
-		m.settle()
+		m.report(second, "desktop-1", "tile-1", false)
 		for range 6 {
 			m.advance(10 * time.Second)
 		}

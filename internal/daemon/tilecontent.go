@@ -21,7 +21,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
-	"github.com/victorarias/attn/internal/views"
 	"github.com/victorarias/attn/internal/who"
 )
 
@@ -54,19 +53,6 @@ func (d *Daemon) markdownTileDocument(params string) (tileDocument, error) {
 		host = d.machineFor(located.Host).Outpost()
 	}
 	return tileDocument{host: host, path: located.Path}, nil
-}
-
-func (d *Daemon) tileDocumentOf(profileID, params string) (tileDocument, error) {
-	if view, named := profiles.ViewNamed(params); named {
-		if views.BuiltIn(view) {
-			return d.builtInViewDocument(profileID, view)
-		}
-		if d.hasPluginView(view) {
-			return d.pluginViewDocument(profileID, view)
-		}
-		return d.keptViewDocument(profileID, view)
-	}
-	return d.markdownTileDocument(params)
 }
 
 func (d *Daemon) storedTileParams(document tileDocument) string {
@@ -216,22 +202,17 @@ func observeTileContent(path string, sig tileContentSig, now time.Time) (tileCon
 	return next, next.hasHash != sig.hasHash || next.hash != sig.hash
 }
 
-type openedDocument struct {
-	problems []protocol.ReviewProblem
-	commands []protocol.ViewRunCommand
-}
-
-func (d *Daemon) openMarkdownTile(host, path string, callerSessionID protocol.SessionID, focus bool, selectedProfile ...string) (desktopID, tileID string, found openedDocument, err error) {
+func (d *Daemon) openMarkdownTile(host, path string, callerSessionID protocol.SessionID, focus bool, selectedProfile ...string) (desktopID, tileID string, problems []protocol.ReviewProblem, err error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
-		return "", "", found, fmt.Errorf("path is required")
+		return "", "", nil, fmt.Errorf("path is required")
 	}
 	if !filepath.IsAbs(path) {
-		return "", "", found, fmt.Errorf("path must be absolute: %s", path)
+		return "", "", nil, fmt.Errorf("path must be absolute: %s", path)
 	}
 	location, err := d.currentAgentInProfile(callerSessionID, firstProfile(selectedProfile))
 	if err != nil {
-		return "", "", found, err
+		return "", "", nil, err
 	}
 	host = d.machineFor(host).Outpost()
 	document := tileDocument{host: host, path: filepath.Clean(path)}
@@ -242,14 +223,10 @@ func (d *Daemon) openMarkdownTile(host, path string, callerSessionID protocol.Se
 	}
 	opened, err := Call[protocol.TileDocument](d.life.Context(), d.router(), read)
 	if err != nil {
-		return "", "", found, d.tileDocumentError(host, err)
+		return "", "", nil, d.tileDocumentError(host, err)
 	}
-	switch {
-	case opened.Review != nil:
-		found.problems = opened.Review.Problems
-	case opened.View != nil:
-		found.problems = openProblems(d.withUnkeptStoreProblem(opened.View, document, location.profileID))
-		found.commands = d.scopeViewCommands(opened.View, document, location.profileID).Commands
+	if opened.Review != nil {
+		problems = opened.Review.Problems
 	}
 	if host == "" {
 		d.bumpLocalTileDocument(document)
@@ -265,9 +242,9 @@ func (d *Daemon) openMarkdownTile(host, path string, callerSessionID protocol.Se
 	defer d.openTileMu.Unlock()
 	desktop, tileID, err := d.openAgentTile(location, tile, focus)
 	if err != nil {
-		return "", "", found, err
+		return "", "", nil, err
 	}
-	return desktop.ID, tileID, found, nil
+	return desktop.ID, tileID, problems, nil
 }
 
 func (d *Daemon) openSeedTile(seedID string, callerSessionID protocol.SessionID, standalone, focus bool, selectedProfile ...string) (desktopID, tileID string, err error) {
@@ -367,11 +344,11 @@ func (d *Daemon) openMarkdownFor(ctx context.Context, c command.Caller, path str
 	if origin, remote := OriginOf(ctx); remote {
 		host = origin.Host
 	}
-	_, _, found, err := d.openMarkdownTile(host, path, c.Session, false, c.Profile)
+	_, _, problems, err := d.openMarkdownTile(host, path, c.Session, false, c.Profile)
 	if err != nil {
 		return nil, fmt.Errorf("open_markdown: %w", err)
 	}
-	return protocol.OpenResult{Opened: filepath.Clean(path), Problems: found.problems, Commands: found.commands}, nil
+	return protocol.OpenResult{Opened: filepath.Clean(path), Problems: problems}, nil
 }
 
 func (d *Daemon) handleOpenMarkdown(ctx context.Context, conn net.Conn, msg *protocol.OpenMarkdownMessage, caller protocol.SessionID, callerProfile string) {
@@ -379,13 +356,13 @@ func (d *Daemon) handleOpenMarkdown(ctx context.Context, conn net.Conn, msg *pro
 	if sessionID == "" {
 		sessionID = caller
 	}
-	desktopID, tileID, found, err := d.openMarkdownTile(markdownOpenHost(ctx, msg), msg.Path, sessionID, false, callerProfile)
+	desktopID, tileID, problems, err := d.openMarkdownTile(markdownOpenHost(ctx, msg), msg.Path, sessionID, false, callerProfile)
 	if err != nil {
 		d.sendError(conn, fmt.Sprintf("open_markdown: %v", err))
 		return
 	}
 	d.logf("open_markdown: %s as %s on desktop %s", strings.TrimSpace(msg.Path), tileID, desktopID)
-	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, ReviewProblems: found.problems})
+	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, ReviewProblems: problems})
 }
 
 func (d *Daemon) handleOpenSeed(conn net.Conn, msg *protocol.OpenSeedMessage, callerProfile string) {

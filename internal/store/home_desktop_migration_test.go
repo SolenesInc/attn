@@ -69,7 +69,7 @@ func TestTheHomeDesktopMigrationGivesEveryLiveProfileOneHomeAtTheTop(t *testing.
 			t.Errorf("profile %s desktops changed from %v to %v beside Home", profile.Name, before[profile.ID], kept)
 		}
 		columns := layouttree.Columns(homes[0].Tree)
-		if len(columns) != 2 || !slices.Equal(layouttree.LeafIDs(columns[0]), []string{"tile-view-attn", "tile-view-sessions"}) || !slices.Equal(layouttree.LeafIDs(columns[1]), []string{"tile-view-pull-requests"}) {
+		if len(columns) != 2 || !slices.Equal(layouttree.LeafIDs(columns[0]), []string{"tile-module-about-attn", "tile-module-sessions-home"}) || !slices.Equal(layouttree.LeafIDs(columns[1]), []string{"tile-module-pull-requests-pull-requests"}) {
 			t.Errorf("profile %s Home holds %s, want attn above Sessions, then Pull requests", profile.Name, mustEncode(t, homes[0].Tree))
 		}
 	}

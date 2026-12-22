@@ -521,33 +521,3 @@ func (s *Server) Reset() {
 	s.requests = []*RequestLog{}
 	s.PRs = []MockPR{}
 }
-
-func (s *Server) HasApproveRequest(repo string, number int) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	path := fmt.Sprintf("/repos/%s/pulls/%d/reviews", repo, number)
-	for _, req := range s.requests {
-		if req.Method == "POST" && req.Path == path {
-			if event, ok := req.Body["event"].(string); ok && event == "APPROVE" {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func (s *Server) HasMergeRequest(repo string, number int, method string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	path := fmt.Sprintf("/repos/%s/pulls/%d/merge", repo, number)
-	for _, req := range s.requests {
-		if req.Method == "PUT" && req.Path == path {
-			if m, ok := req.Body["merge_method"].(string); ok && m == method {
-				return true
-			}
-		}
-	}
-	return false
-}

@@ -30,7 +30,7 @@ func moduleFolder(t *testing.T, dir string) map[string]string {
 		if info.Mode()&0o111 != 0 {
 			name += "*"
 		}
-		files[name] = fileText(t, at)
+		files[name] = string(readFile(t, at))
 		return nil
 	})
 	if err != nil {

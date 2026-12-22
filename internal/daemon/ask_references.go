@@ -13,7 +13,6 @@ import (
 	"github.com/victorarias/attn/internal/document"
 	"github.com/victorarias/attn/internal/machinename"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/setting"
 )
 
 func (d *Daemon) askReferences(subject, markdown string, place ask.Place, writtenIn, askID string) ([]protocol.AskReference, error) {
@@ -57,31 +56,7 @@ func (d *Daemon) askReferences(subject, markdown string, place ask.Place, writte
 		}
 		references[i].Path = filepath.Join(homes[host], strings.TrimPrefix(reference.Path, "~"))
 	}
-	d.tagViews(references)
 	return references, nil
-}
-
-func (d *Daemon) tagViews(references []protocol.AskReference) {
-	if !d.on(setting.SurfacesEnabled) || !d.on(setting.ArtifactsEnabled) {
-		return
-	}
-	for i, reference := range references {
-		if ext := strings.ToLower(filepath.Ext(reference.Path)); reference.Kind != protocol.AskReferenceKindFile || (ext != ".md" && ext != ".markdown") {
-			continue
-		}
-		read := protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, Path: reference.Path}
-		if host := d.machineFor(protocol.Deref(reference.Host)).Outpost(); host != "" {
-			read.Host = protocol.Ptr(host)
-		}
-		document, err := Call[protocol.TileDocument](d.life.Context(), d.router(), read)
-		if err != nil {
-			d.logf("ask link %s: whether it is a view: %v", reference.Text, err)
-			continue
-		}
-		if document.View != nil {
-			references[i].Kind = protocol.AskReferenceKindView
-		}
-	}
 }
 
 func whereInAsk(reference protocol.AskReference) string {

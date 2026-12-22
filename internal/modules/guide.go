@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/viewlang/catalog"
 )
 
 //go:embed guide.md
@@ -29,12 +28,8 @@ var storeTypes string
 // Guide is the default module guide overview, workflow, and module.toml reference.
 func Guide() string { return guide }
 
-// LuauGuide teaches writing Luau module screens, with the shared @rune/ui reference spliced in.
-func LuauGuide() string {
-	ui := strings.Replace(catalog.ScriptSection("@rune/ui"), "#### @rune/ui", "## Draw with @rune/ui", 1)
-	draws, rest, _ := strings.Cut(luauGuide, "## attn's elements in a screen")
-	return draws + strings.TrimRight(ui, "\n") + "\n\n## attn's elements in a screen" + rest
-}
+// LuauGuide teaches writing Luau module screens.
+func LuauGuide() string { return luauGuide }
 
 // ProgramsGuide teaches writing module programs, their stdio JSON protocol, and module data.
 func ProgramsGuide() string { return programsGuide }

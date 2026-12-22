@@ -1,10 +1,8 @@
 package daemon_test
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -340,44 +338,16 @@ func TestAnAutomationThatStaysOutOfTheQueueTakesItsDelegatesIntoTheAutomationsQu
 	listed("join_queue true")
 }
 
-func TestTheSessionsDataSetsTurnsHoldRunsThatJoinTheQueueAndLeaveOutTheAutomationsQueueWhereADelegateStaysAfterItsRunCloses(t *testing.T) {
+func TestADelegateStaysInTheAutomationsQueueAfterItsRunCloses(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "surfaces_enabled", "true")
 	setSetting(t, app, "queue_mode_enabled", "true")
 	q := startTwoQueues(t, w)
-	for _, id := range []protocol.SessionID{q.ordinary, q.outsideRun, q.delegate, q.joiningRun} {
+	for _, id := range []protocol.SessionID{q.outsideRun, q.delegate} {
 		if err := cli.UpdateState(protocol.TerminalID(w.Terminal(string(id))), protocol.StateWaitingInput); err != nil {
 			t.Fatalf("%s waits for input: %v", id, err)
 		}
 		testworld.AwaitSession(app, string(id), func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
-	}
-
-	folder := w.Path("turns")
-	view := filepath.Join(folder, "view.md")
-	writeViewFolder(t, folder, map[string]string{"view.md": sessionsView})
-	if _, err := cli.OpenMarkdown(view, q.ordinary); err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	turns := func(v *protocol.ViewDocument) []string {
-		var set struct {
-			Turns []struct {
-				ID string `json:"id"`
-			} `json:"turns"`
-		}
-		_ = json.Unmarshal([]byte(viewValues(v)["sessions"]), &set)
-		var ids []string
-		for _, row := range set.Turns {
-			ids = append(ids, row.ID)
-		}
-		slices.Sort(ids)
-		return ids
-	}
-	want := []string{string(q.ordinary), string(q.joiningRun)}
-	slices.Sort(want)
-	shown := awaitRunTile(app, view, 0, func(v *protocol.ViewDocument) bool { return len(turns(v)) > 0 })
-	if got := turns(shown.View); !slices.Equal(got, want) {
-		t.Errorf("the Sessions view's turns are %v, want the ordinary agent and the run that joins the queue %v", got, want)
 	}
 
 	closeSession(t, cli, string(q.outsideRun), "the triage is done")

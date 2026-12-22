@@ -114,8 +114,8 @@ impl TileLook {
         )
     }
 
-    pub(super) fn of(home: bool, views: bool, chosen: TileLook) -> TileLook {
-        match (views, home) {
+    pub(super) fn of(home: bool, shown: bool, chosen: TileLook) -> TileLook {
+        match (shown, home) {
             (false, _) => TileLook::Flush,
             (true, true) => TileLook::Islands,
             (true, false) => chosen,

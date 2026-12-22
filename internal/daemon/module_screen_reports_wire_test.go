@@ -44,11 +44,11 @@ func TestModulesShowWhetherAnAppShowsEachScreenAndListItsProblemsUntilAFixedVers
 
 		failed := "runtime error: feed.luau:5: boom"
 		fix := "Fix the script in the module's folder and save it: each window runs the new version at once, and this problem goes once it runs well. attn module show feed says when a save has a problem and does not run."
-		read := func(when string, shown bool, problems []protocol.ViewProblem) {
+		read := func(when string, shown bool, problems []protocol.ScreenProblem) {
 			t.Helper()
 			got := feedScreen(t, runModule[protocol.ModuleShowResult](t, cli, "module show", command.ModuleShowArgs{Module: "feed"}))
 			if problems == nil {
-				problems = []protocol.ViewProblem{}
+				problems = []protocol.ScreenProblem{}
 			}
 			if got.Shown != shown || !reflect.DeepEqual(got.Problems, problems) {
 				t.Fatalf("%s module show says feed is shown %v with problems %+v, want %v with %+v", when, got.Shown, got.Problems, shown, problems)
@@ -59,7 +59,7 @@ func TestModulesShowWhetherAnAppShowsEachScreenAndListItsProblemsUntilAFixedVers
 		reportModuleScreen(w, app, 1, true, "", 0)
 		read("once an app runs the screen", true, nil)
 		reportModuleScreen(w, app, 1, true, failed, 5)
-		read("after its handler raised an error", true, []protocol.ViewProblem{{Line: 5, Text: failed, Fix: fix}})
+		read("after its handler raised an error", true, []protocol.ScreenProblem{{Line: 5, Text: failed, Fix: fix}})
 
 		writeModuleFiles(t, folder, map[string]string{"feed.luau": "local ui = require(\"@rune/ui\")\n\nreturn {\n\trender = function()\n\t\treturn ui.button({ label = \"Go\", onPress = function() end })\n\tend,\n}\n"})
 		mark = len(app.Log())

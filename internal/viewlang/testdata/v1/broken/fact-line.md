@@ -1,3 +1,0 @@
-:::facts
-Head {head.sha}
-:::

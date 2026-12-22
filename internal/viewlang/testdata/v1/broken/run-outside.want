@@ -1,4 +1,0 @@
-line 1: run= runs "../tools/status.sh", which is outside the view's folder
-fix: Run a program by its name, such as "gh", or put it in the view's folder and name it from there, such as "scripts/status.sh".
-
-data on line 1 shows the problem of line 1

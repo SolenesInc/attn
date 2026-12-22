@@ -140,7 +140,7 @@ func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.Mo
 	for _, screen := range source.Manifest.Screens {
 		declared := moduleScreen(screen)
 		shown, problems, warnings := d.moduleScreenState(profile, moduleScreenRun{module: a.Module, screen: screen.Name, version: source.Version})
-		result.Screens = append(result.Screens, protocol.ModuleScreenShown{Name: declared.Name, Title: declared.Title, Script: declared.Script, Surface: declared.Surface, Place: declared.Place, At: declared.At, Shown: shown, Problems: append([]protocol.ViewProblem{}, problems...), Warnings: append([]string{}, warnings...)})
+		result.Screens = append(result.Screens, protocol.ModuleScreenShown{Name: declared.Name, Title: declared.Title, Script: declared.Script, Surface: declared.Surface, Place: declared.Place, At: declared.At, Shown: shown, Problems: append([]protocol.ScreenProblem{}, problems...), Warnings: append([]string{}, warnings...)})
 	}
 	for _, data := range source.Manifest.Data {
 		shown := protocol.ModuleData{Name: data.Name, Saved: data.Saved, Allow: []protocol.ModuleCaller{}}

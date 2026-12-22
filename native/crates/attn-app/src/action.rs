@@ -73,7 +73,6 @@ macro_rules! actions {
             SetTileLook { look: crate::desktop::TileLook },
             ClearDraggedWidths { desktop: String },
             UseDefaultTileWidth { desktop: String },
-            ShowView { view: crate::home::BuiltInView },
             /// `subject`: what the screen is opened for, as JSON text.
             ShowModuleScreen { module: String, screen: String, subject: Option<String> },
             /// A module's titled command, offered only in the profile that runs the module.
@@ -142,7 +141,6 @@ macro_rules! actions {
                     Action::SetTileLook { .. } => "tileLook.set",
                     Action::ClearDraggedWidths { .. } => "shelf.clearDraggedWidths",
                     Action::UseDefaultTileWidth { .. } => "shelf.useDefaultTileWidth",
-                    Action::ShowView { .. } => "view.show",
                     Action::ShowModuleScreen { .. } => "module.showScreen",
                     Action::RunModuleCommand { .. } => "module.runCommand",
                     Action::SortDesktops { .. } => "desktop.sort",
@@ -212,7 +210,6 @@ macro_rules! actions {
                     Action::SetTileLook { .. } => "Change the tile look",
                     Action::ClearDraggedWidths { .. } => "Clear dragged widths",
                     Action::UseDefaultTileWidth { .. } => "Use the default tile width",
-                    Action::ShowView { .. } => "Show a view",
                     Action::ShowModuleScreen { .. } => "Show a module screen",
                     Action::RunModuleCommand { .. } => "Run a module's command",
                     Action::SortDesktops { .. } => "Sort desktops",

@@ -895,34 +895,6 @@ fn on_member(state: &mut State, command: &str, member: &str, tx: &mut Tx) -> Res
     }
 }
 
-/// Runs `command` on agent `id` for a view, which hears only a refusal the app makes itself.
-pub(crate) fn act(state: &mut State, command: &str, id: &str, tx: &mut Tx) -> Result<(), String> {
-    let session = agent(state, id)?;
-    match on_agent(
-        state,
-        None,
-        command,
-        &session,
-        &Args(&Data::Map(Default::default())),
-        tx,
-    )? {
-        Ran::Here => {}
-        Ran::AtHome {
-            request_id,
-            message,
-            ..
-        } => {
-            let refused = move |state: &mut State, answer: Answer, tx: &mut Tx| {
-                if let Err(why) = outcome_of(answer) {
-                    state.window.notify(why, tx);
-                }
-            };
-            state.ask_as(request_id, &message, refused, tx);
-        }
-    }
-    Ok(())
-}
-
 fn agent(state: &State, id: &str) -> Result<Session, String> {
     (state.facts.sessions.iter())
         .find(|s| s.id == id && in_profile(&state.facts, &s.profile_id))

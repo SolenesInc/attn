@@ -81,9 +81,6 @@ func (d *Daemon) selectProfile(client *wsClient, profileID string) {
 		d.dropBlockDocsOutside(client, profileID)
 		d.dropFsWatchClient(client)
 		d.dropLiveDocClient(client)
-		client.arrangementMu.Lock()
-		client.asksView = nil
-		client.arrangementMu.Unlock()
 	}
 }
 
@@ -501,8 +498,6 @@ func (d *Daemon) handleProfileDelete(client *wsClient, msg *protocol.ProfileDele
 		if err != nil {
 			return profileActionOutcome{}, err
 		}
-		d.evictProfileViewStoreSchemas(deleted.ID)
-		d.forgetProfileFollowRefusals(deleted.ID)
 		d.closeProfileSurfaces(deleted.ID)
 		d.home.moduleFolders.forget(func(key moduleKey) bool { return key.profile == deleted.ID })
 		d.stopProfileModulePrograms(deleted.ID)
@@ -519,7 +514,6 @@ func (d *Daemon) handleProfileDelete(client *wsClient, msg *protocol.ProfileDele
 		d.cleanupDeletedProfileChatLogs(deleted.ID)
 		d.forgetProfileWorktreeCreators(deleted.ID)
 		d.reconcileDeletedProfileSavedCheckouts(deleted.ID)
-		d.unwatchUnfollowedFolders()
 		remaining, err := d.store.MostRecentlyUsedProfile()
 		if err != nil {
 			return profileActionOutcome{}, err

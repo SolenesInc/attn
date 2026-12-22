@@ -1,2 +1,0 @@
-<!-- attn-view one -->
-# Notes

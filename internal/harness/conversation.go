@@ -13,7 +13,7 @@ type Voice uint8
 const (
 	// VoiceAttn is attn's own: agent mail, heartbeats, nudges, maintenance.
 	VoiceAttn Voice = iota
-	// VoiceUser is the user's words: annotations, prompts the user sends, user input items (Quick Captures, ask answers, authorizations, view answers) and peer messages sent --as-user.
+	// VoiceUser is the user's words: annotations, prompts the user sends, user input items (Quick Captures, ask answers, authorizations, surface answers) and peer messages sent --as-user.
 	VoiceUser
 )
 

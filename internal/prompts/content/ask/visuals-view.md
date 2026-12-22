@@ -1,2 +1,0 @@
-
-- Layout, flow or key handling of attn's own UI that the user must try before deciding: with the experimental settings `surfaces_enabled` and `scripted_tiles_enabled` on, and `artifacts_enabled` left on, as it is by default, write a scripted view and link its `.md` file in the ask, such as `[try both key flows](switcher.md)`, keeping the question in the ask. The app draws the view beside the question, and the phone tells the user to open it on a computer.

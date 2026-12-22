@@ -165,7 +165,7 @@ func (d *Daemon) homeGatewaySendAttnData(conn *homeGatewayConn, data map[attnDat
 
 // attnData is attn's own data of the profile as a module screen reads it: the slices and values
 // the desktop app's module feed (native/crates/attn-app/src/module/mod.rs) gives its screens.
-func (d *Daemon) attnData(profileID string) (map[attnDataKey]json.RawMessage, *dataSetFacts) {
+func (d *Daemon) attnData(profileID string) (map[attnDataKey]json.RawMessage, *moduleFacts) {
 	out := map[attnDataKey]json.RawMessage{}
 	put := d.attnDataPut(out)
 	mine := d.profileStore(profileID).ListSessions("")
@@ -190,13 +190,13 @@ func (d *Daemon) attnData(profileID string) (map[attnDataKey]json.RawMessage, *d
 		_, _, err := d.outpostConn(host)
 		put("machines", host, map[string]bool{"reachable": err == nil})
 	}
-	facts := &dataSetFacts{
+	facts := &moduleFacts{
 		profileID: profileID,
 		sessions:  sessions,
 		harnesses: d.harnessCatalog(),
 		crew:      d.crewForBroadcast(),
 		asks:      d.openAsks(profileID),
-		seeds:     d.dataSetSeeds(profileID),
+		seeds:     d.moduleSeeds(profileID),
 	}
 	facts.putGardenModuleSlices(put)
 	return out, facts
@@ -213,7 +213,7 @@ func (d *Daemon) attnDataPut(out map[attnDataKey]json.RawMessage) putAttnData {
 	}
 }
 
-func (f *dataSetFacts) putGardenModuleSlices(put putAttnData) {
+func (f *moduleFacts) putGardenModuleSlices(put putAttnData) {
 	for id, open := range f.openAsksBySession() {
 		put("open_asks", string(id), map[string]int{"open": open})
 	}
@@ -295,7 +295,7 @@ func (d *Daemon) openAsks(profileID string) []protocol.Ask {
 	return open
 }
 
-func (f *dataSetFacts) openAsksBySession() map[protocol.SessionID]int {
+func (f *moduleFacts) openAsksBySession() map[protocol.SessionID]int {
 	counts := map[protocol.SessionID]int{}
 	for i := range f.asks {
 		for j := range f.sessions {
@@ -317,11 +317,22 @@ type moduleAsk struct {
 	SnoozedUntil string `json:"snoozed_until,omitempty"`
 }
 
-func (f *dataSetFacts) moduleAsk(ask *protocol.Ask) moduleAsk {
-	row := f.askRow(ask)
-	out := moduleAsk{From: row.From, Subject: row.Subject, Session: row.Session, ToChief: row.ToChief, Questions: row.Questions, CreatedAt: row.CreatedAt}
-	if holder := f.askHolder(ask); holder != nil {
+func (f *moduleFacts) moduleAsk(ask *protocol.Ask) moduleAsk {
+	holder := f.askHolder(ask)
+	out := moduleAsk{
+		From:      f.askFrom(ask, holder),
+		Subject:   ask.Subject,
+		ToChief:   protocol.Deref(ask.Stranded) && f.chief() != nil,
+		CreatedAt: ask.CreatedAt,
+	}
+	if holder != nil {
+		out.Session = string(holder.ID)
 		out.SnoozedUntil = protocol.Deref(holder.TurnSnoozedUntil)
+	}
+	for _, part := range ask.Parts {
+		if part.Question != nil {
+			out.Questions++
+		}
 	}
 	return out
 }
@@ -340,7 +351,7 @@ type moduleWait struct {
 	ResumeBlocked string `json:"resume_blocked,omitempty"`
 }
 
-func (f *dataSetFacts) moduleWait(seed protocol.Seed) moduleWait {
+func (f *moduleFacts) moduleWait(seed protocol.Seed) moduleWait {
 	wait := seed.Wait
 	out := moduleWait{
 		Title:         seed.Title,

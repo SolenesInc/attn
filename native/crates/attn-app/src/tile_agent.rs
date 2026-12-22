@@ -1,17 +1,16 @@
 use attn_client::{Reply, TileKey};
-use attn_protocol::{ViewTilePoint, ViewTileRequestMessage, ViewTileResultMessage};
+use attn_protocol::{TilePoint, TileRequestMessage, TileResultMessage};
 use base64::Engine as _;
 use rune::{Key, KeyEvent, Mods, Tx};
 
 use crate::State;
 use crate::scripts;
-use crate::view::keys::{self, Hands};
 
 pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> bool {
-    if reply.event != "view_tile_request" {
+    if reply.event != "tile_request" {
         return false;
     }
-    let Some(request) = reply.parse::<ViewTileRequestMessage>() else {
+    let Some(request) = reply.parse::<TileRequestMessage>() else {
         return true;
     };
     let place = TileKey {
@@ -35,7 +34,7 @@ fn holds(state: &State, place: &TileKey) -> bool {
     }
 }
 
-fn act(state: &mut State, place: TileKey, request: ViewTileRequestMessage, tx: &mut Tx) {
+fn act(state: &mut State, place: TileKey, request: TileRequestMessage, tx: &mut Tx) {
     let id = request.request_id.clone();
     let Some(target) = target_kind(state, &place, tx) else {
         return answer(state, id, refused("not_shown"));
@@ -53,7 +52,6 @@ fn act(state: &mut State, place: TileKey, request: ViewTileRequestMessage, tx: &
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TargetKind {
-    View,
     Surface,
     Module,
     Drawn,
@@ -66,9 +64,6 @@ fn target_kind(state: &State, place: &TileKey, tx: &Tx) -> Option<TargetKind> {
     });
     if !on_screen {
         return None;
-    }
-    if (state.facts.tile_contents.get(place)).is_some_and(|c| c.message.view.is_some()) {
-        return Some(TargetKind::View);
     }
     let desktop = state
         .facts
@@ -84,13 +79,8 @@ fn target_kind(state: &State, place: &TileKey, tx: &Tx) -> Option<TargetKind> {
     }
 }
 
-fn view_key(tile: &str) -> String {
-    format!("tile.{tile}.view")
-}
-
 fn picture_key(target: TargetKind, tile: &str) -> String {
     match target {
-        TargetKind::View => view_key(tile),
         TargetKind::Surface => scripts::key(tile),
         TargetKind::Module => crate::module::body_key(tile),
         TargetKind::Drawn => format!("tile.{tile}"),
@@ -99,7 +89,7 @@ fn picture_key(target: TargetKind, tile: &str) -> String {
 
 fn pressable_key(target: TargetKind, tile: &str) -> Option<String> {
     match target {
-        TargetKind::View | TargetKind::Surface => Some(scripts::key(tile)),
+        TargetKind::Surface => Some(scripts::key(tile)),
         TargetKind::Module => Some(crate::module::body_key(tile)),
         TargetKind::Drawn => None,
     }
@@ -132,12 +122,7 @@ fn shoot(id: String, target: TargetKind, place: &TileKey, tx: &mut Tx) {
     });
 }
 
-fn picture(
-    width: u32,
-    height: u32,
-    rgba: &[u8],
-    scale: f32,
-) -> Result<ViewTileResultMessage, String> {
+fn picture(width: u32, height: u32, rgba: &[u8], scale: f32) -> Result<TileResultMessage, String> {
     let (width, height, rgba) = in_points(width, height, rgba, scale);
     let framed = rune::FramePixels {
         width,
@@ -148,10 +133,10 @@ fn picture(
     let png = framed
         .to_png()
         .ok_or("the tile's picture did not encode as PNG")?;
-    Ok(ViewTileResultMessage {
+    Ok(TileResultMessage {
         success: true,
         png: Some(base64::engine::general_purpose::STANDARD.encode(png)),
-        ..ViewTileResultMessage::new()
+        ..TileResultMessage::new()
     })
 }
 
@@ -195,7 +180,7 @@ fn press(
     id: String,
     target: TargetKind,
     place: &TileKey,
-    request: ViewTileRequestMessage,
+    request: TileRequestMessage,
     tx: &mut Tx,
 ) {
     let Some(within) = pressable_key(target, &place.tile) else {
@@ -207,26 +192,17 @@ fn press(
     };
     if let Some(names) = request.keys {
         let missed = (names.into_iter())
-            .filter(|name| !give_key(state, target, place, name, tx))
+            .filter(|name| !give_key(state, place, name, tx))
             .collect();
         return answer(
             state,
             id,
-            ViewTileResultMessage {
+            TileResultMessage {
                 success: true,
                 missed: Some(missed),
-                ..ViewTileResultMessage::new()
+                ..TileResultMessage::new()
             },
         );
-    }
-    if target == TargetKind::View {
-        let scripted = (state.facts.tile_contents.get(place))
-            .and_then(|c| c.message.view.as_ref())
-            .and_then(crate::view::scripted_part)
-            .is_some();
-        if !scripted {
-            return answer(state, id, refused("needs_script"));
-        }
     }
     let pointer = match (request.at, request.drag, request.hover) {
         (Some(at), ..) => Pointer::Press(at),
@@ -245,7 +221,7 @@ fn press(
         let Some([x, y, ..]) = rect else {
             return answer(state, id, refused("not_shown"));
         };
-        let at = |p: &ViewTilePoint| [x + p.x as f32, y + p.y as f32];
+        let at = |p: &TilePoint| [x + p.x as f32, y + p.y as f32];
         match &pointer {
             Pointer::Hover(p) => tx.point_in(within, at(p)),
             Pointer::Press(p) => tx.press_in(within, at(p)),
@@ -260,40 +236,29 @@ fn answer_once_given(id: String, tile: String, tx: &mut Tx) {
         answer(
             state,
             id,
-            ViewTileResultMessage {
+            TileResultMessage {
                 success: true,
-                ..ViewTileResultMessage::new()
+                ..TileResultMessage::new()
             },
         );
     });
 }
 
 enum Pointer {
-    Hover(ViewTilePoint),
-    Press(ViewTilePoint),
-    Drag(ViewTilePoint, ViewTilePoint),
+    Hover(TilePoint),
+    Press(TilePoint),
+    Drag(TilePoint, TilePoint),
 }
 
-fn give_key(
-    state: &mut State,
-    target: TargetKind,
-    place: &TileKey,
-    name: &str,
-    tx: &mut Tx,
-) -> bool {
+fn give_key(state: &mut State, place: &TileKey, name: &str, tx: &mut Tx) -> bool {
     let Some(ev) = key_event(name) else {
         return false;
     };
-    if target != TargetKind::View {
-        if state.scripts.press_surface_key(place, &ev, tx) {
-            return true;
-        }
-        let script = state.scripts.keys(place);
-        return script.iter().any(|keys| keys.press(state, &ev, tx));
+    if state.scripts.press_surface_key(place, &ev, tx) {
+        return true;
     }
     let script = state.scripts.keys(place);
     script.iter().any(|keys| keys.press(state, &ev, tx))
-        || keys::take(state, place, &ev, Hands::Agent, tx)
 }
 
 fn key_event(name: &str) -> Option<KeyEvent> {
@@ -327,22 +292,22 @@ fn key_event(name: &str) -> Option<KeyEvent> {
     })
 }
 
-fn refused(why: &str) -> ViewTileResultMessage {
-    ViewTileResultMessage {
+fn refused(why: &str) -> TileResultMessage {
+    TileResultMessage {
         refused: Some(why.to_owned()),
-        ..ViewTileResultMessage::new()
+        ..TileResultMessage::new()
     }
 }
 
-fn failed(error: String) -> ViewTileResultMessage {
-    ViewTileResultMessage {
+fn failed(error: String) -> TileResultMessage {
+    TileResultMessage {
         error: Some(error),
-        ..ViewTileResultMessage::new()
+        ..TileResultMessage::new()
     }
 }
 
-fn answer(state: &State, request_id: String, result: ViewTileResultMessage) {
-    let _ = state.daemon.send(&ViewTileResultMessage {
+fn answer(state: &State, request_id: String, result: TileResultMessage) {
+    let _ = state.daemon.send(&TileResultMessage {
         request_id,
         ..result
     });

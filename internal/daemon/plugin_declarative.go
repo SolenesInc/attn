@@ -3,8 +3,6 @@ package daemon
 import (
 	"encoding/json"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -16,14 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/plugins"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
-	"github.com/victorarias/attn/internal/views"
 )
-
-type pluginViewEntry struct {
-	name     string
-	plugin   string
-	manifest plugins.Manifest
-}
 
 type pluginModuleEntry struct {
 	name     string
@@ -31,14 +22,8 @@ type pluginModuleEntry struct {
 	manifest plugins.Manifest
 }
 
-type pluginViewListing struct {
-	name   string
-	plugin string
-}
-
 type declarativePluginState struct {
 	mu         sync.RWMutex
-	views      map[string]pluginViewEntry
 	modules    map[string]pluginModuleEntry
 	skills     []attnskill.PluginSkill
 	mcpServers []harness.MCPServer
@@ -88,7 +73,7 @@ func (d *Daemon) setPluginDisabled(name string, disabled bool) error {
 	return nil
 }
 
-func (d *Daemon) refreshDeclarativePlugins() (removedViews, activeViews, removedModules, activeModules []string) {
+func (d *Daemon) refreshDeclarativePlugins() (removedModules, activeModules []string) {
 	catalog, _ := discoverPluginManifests(d.pluginDir)
 	priorities := d.pluginPriorities()
 	disabled := d.disabledPlugins()
@@ -111,7 +96,6 @@ func (d *Daemon) refreshDeclarativePlugins() (removedViews, activeViews, removed
 		return enabled[i].Name < enabled[j].Name
 	})
 
-	nextViews := map[string]pluginViewEntry{}
 	nextModules := map[string]pluginModuleEntry{}
 	var nextSkills []attnskill.PluginSkill
 	seenSkill := map[string]bool{}
@@ -119,18 +103,6 @@ func (d *Daemon) refreshDeclarativePlugins() (removedViews, activeViews, removed
 	seenMCP := map[string]bool{}
 
 	for _, manifest := range enabled {
-		for _, v := range manifest.Views {
-			if views.BuiltIn(v.Name) {
-				continue
-			}
-			if _, exists := nextViews[v.Name]; !exists {
-				nextViews[v.Name] = pluginViewEntry{
-					name:     v.Name,
-					plugin:   manifest.Name,
-					manifest: manifest,
-				}
-			}
-		}
 		for _, m := range manifest.Modules {
 			if modules.BuiltIn(m.Name) {
 				continue
@@ -180,14 +152,6 @@ func (d *Daemon) refreshDeclarativePlugins() (removedViews, activeViews, removed
 	}
 
 	d.declarativePlugins.mu.Lock()
-	for name := range d.declarativePlugins.views {
-		if _, exists := nextViews[name]; !exists {
-			removedViews = append(removedViews, name)
-		}
-	}
-	for name := range nextViews {
-		activeViews = append(activeViews, name)
-	}
 	for name := range d.declarativePlugins.modules {
 		if _, exists := nextModules[name]; !exists {
 			removedModules = append(removedModules, name)
@@ -196,18 +160,15 @@ func (d *Daemon) refreshDeclarativePlugins() (removedViews, activeViews, removed
 	for name := range nextModules {
 		activeModules = append(activeModules, name)
 	}
-	d.declarativePlugins.views = nextViews
 	d.declarativePlugins.modules = nextModules
 	d.declarativePlugins.skills = nextSkills
 	d.declarativePlugins.mcpServers = nextMCP
 	d.declarativePlugins.mu.Unlock()
 
-	slices.Sort(removedViews)
-	slices.Sort(activeViews)
 	slices.Sort(removedModules)
 	slices.Sort(activeModules)
 	d.syncPluginModuleStore(activeModules)
-	return removedViews, activeViews, removedModules, activeModules
+	return removedModules, activeModules
 }
 
 func (d *Daemon) syncPluginModuleStore(activeModules []string) {
@@ -236,8 +197,7 @@ func (d *Daemon) syncPluginModuleStore(activeModules []string) {
 }
 
 func (d *Daemon) reconcileDeclarativePlugins() {
-	removedViews, activeViews, removedModules, activeModules := d.refreshDeclarativePlugins()
-	d.reconcilePluginViewFolders(removedViews, activeViews)
+	removedModules, activeModules := d.refreshDeclarativePlugins()
 	d.reconcilePluginModules(removedModules, activeModules)
 	d.ensurePluginSkills()
 }
@@ -292,97 +252,6 @@ func (d *Daemon) reconcilePluginModules(removedModules, activeModules []string) 
 	})
 	d.home.homeGateway.nudgeModules()
 	d.sendFileOpeners()
-}
-
-func (d *Daemon) reconcilePluginViewFolders(removedViews, activeViews []string) {
-	if d.store == nil || (len(removedViews) == 0 && len(activeViews) == 0) {
-		return
-	}
-	allProfiles, err := d.store.ListProfiles(true)
-	if err != nil {
-		d.logf("list profiles to reconcile plugin views: %v", err)
-		return
-	}
-	var bumpedPaths []string
-	for _, profile := range allProfiles {
-		ps := d.profileStore(profile.ID)
-		for _, name := range removedViews {
-			_, kept, err := ps.KeptView(name)
-			if err != nil || kept {
-				continue
-			}
-			folder, err := keptViewFolder(profile.ID, name)
-			if err != nil {
-				continue
-			}
-			if _, statErr := os.Stat(folder); statErr == nil {
-				if err := os.RemoveAll(folder); err != nil {
-					d.logf("remove plugin view folder %s: %v", folder, err)
-					continue
-				}
-				bumpedPaths = append(bumpedPaths, filepath.Join(folder, views.ViewFile))
-			}
-			d.home.dataSets.dirtyView(profile.ID, name)
-		}
-		for _, name := range activeViews {
-			_, kept, err := ps.KeptView(name)
-			if err != nil || kept {
-				continue
-			}
-			folder, err := keptViewFolder(profile.ID, name)
-			if err != nil {
-				continue
-			}
-			if _, statErr := os.Stat(folder); statErr == nil {
-				if err := d.shipPluginView(profile.ID, name); err != nil {
-					d.logf("refresh plugin view %s: %v", name, err)
-				}
-				d.home.dataSets.dirtyView(profile.ID, name)
-			}
-		}
-	}
-	if len(bumpedPaths) > 0 {
-		d.tileDocuments.bump(bumpedPaths)
-	}
-	d.noteViewsChanged()
-	d.nudgeDesktopTileContent()
-}
-
-func (d *Daemon) hasPluginView(name string) bool {
-	d.declarativePlugins.mu.RLock()
-	defer d.declarativePlugins.mu.RUnlock()
-	_, ok := d.declarativePlugins.views[name]
-	return ok
-}
-
-func (d *Daemon) pluginViewOwner(name string) (string, bool) {
-	d.declarativePlugins.mu.RLock()
-	defer d.declarativePlugins.mu.RUnlock()
-	entry, ok := d.declarativePlugins.views[name]
-	return entry.plugin, ok
-}
-
-func (d *Daemon) pluginViewListings() []pluginViewListing {
-	d.declarativePlugins.mu.RLock()
-	listings := make([]pluginViewListing, 0, len(d.declarativePlugins.views))
-	for _, entry := range d.declarativePlugins.views {
-		listings = append(listings, pluginViewListing{name: entry.name, plugin: entry.plugin})
-	}
-	d.declarativePlugins.mu.RUnlock()
-	sort.Slice(listings, func(i, j int) bool {
-		return listings[i].name < listings[j].name
-	})
-	return listings
-}
-
-func (d *Daemon) pluginViewFiles(name string) (views.Files, error) {
-	d.declarativePlugins.mu.RLock()
-	entry, ok := d.declarativePlugins.views[name]
-	d.declarativePlugins.mu.RUnlock()
-	if !ok {
-		return nil, notKept(name)
-	}
-	return entry.manifest.ViewFiles(name)
 }
 
 func (d *Daemon) enabledPluginSkills() []attnskill.PluginSkill {

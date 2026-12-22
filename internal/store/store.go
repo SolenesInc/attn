@@ -52,7 +52,6 @@ type Store struct {
 	profilesSeq            int64
 	emptyDesktop           func(emptiedAt time.Time)
 	homeListed             atomic.Bool
-	homeModules            atomic.Bool
 	terminalBindings       func([]TerminalBinding)
 	keychainOf             string
 	secretWrites           sync.Mutex

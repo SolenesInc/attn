@@ -571,7 +571,7 @@ func (d *Daemon) everyRun(key programKey, e *everyProgram) {
 	ps.mu.Lock()
 	source, program := e.source, e.program
 	busy := e.starting || e.process != nil || e.timer != nil
-	unseen := program.When == modules.WhenShown && !d.home.scriptReports.showsModule(key.profile, key.module)
+	unseen := program.When == modules.WhenShown && !d.home.moduleScreenReports.showsModule(key.profile, key.module)
 	if e.stopped || ps.closing || busy || unseen {
 		ps.mu.Unlock()
 		return

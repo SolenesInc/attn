@@ -128,10 +128,7 @@ func (d *Daemon) requireTileParamsInProfile(profileID, kind, params string) erro
 	return nil
 }
 
-func (d *Daemon) markdownTileParams(profileID, params string) (string, error) {
-	if view, named := profiles.ViewNamed(params); named {
-		return d.storedViewTileParams(profileID, view)
-	}
+func (d *Daemon) markdownTileParams(_, params string) (string, error) {
 	document, err := d.markdownTileDocument(params)
 	if err != nil {
 		return "", profiles.Errorf(profiles.CodeInvalid, "%v", err)

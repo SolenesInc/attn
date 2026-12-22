@@ -628,14 +628,14 @@ func (d *Daemon) liveSeeds(read gardenRead) []garden.Seed {
 	return garden.LiveWindow(read.seeds, read.plots, d.pinnedGardenSeeds(read))
 }
 
-func (d *Daemon) dataSetSeeds(profileID string) []protocol.Seed {
+func (d *Daemon) moduleSeeds(profileID string) []protocol.Seed {
 	if d.store == nil {
 		return nil
 	}
 	read, err := d.readGarden(profileID)
 	if err != nil {
 		if !docstore.IsUndeclaredCollection(err) {
-			d.logf("garden: reading seeds for the data sets: %v", err)
+			d.logf("garden: reading seeds for modules: %v", err)
 		}
 		return nil
 	}

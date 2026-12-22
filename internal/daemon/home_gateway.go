@@ -141,7 +141,7 @@ type homeGatewayConn struct {
 	modulesOn      bool
 	sentModules    *homegateway.HomeGatewayModuleSources
 	sentData       map[attnDataKey]json.RawMessage
-	moduleFacts    *dataSetFacts
+	moduleFacts    *moduleFacts
 
 	sentAskIDs []string
 	sentAsks   map[string][]byte

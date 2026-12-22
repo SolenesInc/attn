@@ -70,7 +70,6 @@ const internalDaemonTestProblem = "internal/daemon tests belong in package daemo
 
 var allowedInternalDaemonTests = map[string]string{
 	"internal/daemon/daemon_run_test.go":             "legacy internal test; move to package daemon_test when rewritten",
-	"internal/daemon/data_set_fields_test.go":        "legacy internal test; move to package daemon_test when rewritten",
 	"internal/daemon/export_test.go":                 "test bridge exposing internal hooks to daemon_test",
 	"internal/daemon/internal_helpers_test.go":       "legacy internal test helper",
 	"internal/daemon/phone_push_truncation_test.go":  "legacy internal test; move to package daemon_test when rewritten",

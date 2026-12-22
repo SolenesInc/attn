@@ -24,6 +24,7 @@ pub(crate) mod machine;
 pub(crate) mod offered;
 mod problems;
 mod programs;
+pub(crate) mod typing;
 
 pub(crate) use escape::unfocused as escape_unfocused;
 pub(crate) use file_drop::dragged_over;
@@ -439,6 +440,7 @@ pub(crate) fn tile_body(state: &State, desktop: &str, leaf: &str, params: &str, 
             };
             let subject = tile_subject(params).map_or(Data::Nil, |s| crate::scripts::data_of(&s));
             let drawn = screen.draw(state, &key, leaf, subject, t);
+            let drawn = typing::composing(state, drawn, &key);
             let tile = Holder {
                 desktop: desktop.to_owned(),
                 pane: leaf.to_owned(),

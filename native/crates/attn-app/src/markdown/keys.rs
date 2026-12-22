@@ -55,14 +55,8 @@ pub(crate) fn follow(state: &mut State) {
             desktop,
             tile: leaf.id.clone(),
         })
-        .chain(crate::asks::panel::view_places(state))
         .chain(modules)
         .collect();
-    if state.views.keep_only(&markdown) {
-        state
-            .window
-            .leave_overlay(crate::focus::Overlay::ViewConfirm);
-    }
     state.scripts.forget(&markdown);
     crate::module::commands::keep_only(state, &markdown);
     let shown: std::collections::HashSet<String> = (state.facts.desktops.iter())

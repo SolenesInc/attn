@@ -286,7 +286,10 @@ func (d *Daemon) runModuleOpen(_ context.Context, c command.Caller, a command.Mo
 	}
 	desktopID := profile.CurrentDesktopID
 	if a.Desktop != "" {
-		desktop, err := d.viewDesktop(profile, a.Desktop)
+		desktop, err := d.resolveDesktopRef(profile, a.Desktop)
+		if profiles.IsNotFound(err) {
+			return nil, command.Refuse(command.CodeNotFound, "%v", err)
+		}
 		if err != nil {
 			return nil, err
 		}

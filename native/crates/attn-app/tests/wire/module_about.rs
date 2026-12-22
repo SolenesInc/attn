@@ -14,7 +14,7 @@ use super::sidebar::session;
 const ABOUT_LUAU: &str = include_str!("../../../../../internal/modules/builtin/about/attn.luau");
 const RED_PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAEklEQVR4nGP4z8DwHxkzEBQAAGHtF+mRbBMEAAAAAElFTkSuQmCC";
 
-fn about_module() -> ModuleSourceEvent {
+pub(super) fn about_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "about".into(),
         title: "attn".into(),

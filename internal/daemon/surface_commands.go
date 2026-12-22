@@ -355,7 +355,7 @@ func (d *Daemon) runSurfaceShot(ctx context.Context, c command.Caller, a command
 	if err != nil {
 		return nil, err
 	}
-	reply, err := d.askSurfaceTile(profile.ID, a.Surface, protocol.ViewTileRequestMessage{Action: protocol.ViewTileActionShot})
+	reply, err := d.askSurfaceTile(profile.ID, a.Surface, protocol.TileRequestMessage{Action: protocol.TileActionShot})
 	if err != nil {
 		return nil, err
 	}
@@ -371,7 +371,7 @@ func (d *Daemon) runSurfacePress(_ context.Context, c command.Caller, a command.
 	if err != nil {
 		return nil, err
 	}
-	request, err := viewPressRequest(tilePress{keys: a.Keys, hover: a.Hover, at: a.At, from: a.From, to: a.To})
+	request, err := tilePressRequest(tilePress{keys: a.Keys, hover: a.Hover, at: a.At, from: a.From, to: a.To})
 	if err != nil {
 		return nil, err
 	}
@@ -431,8 +431,8 @@ func (d *Daemon) noSurfaceTile(profileID, target string) error {
 	return command.Refuse(command.CodeNotShown, "no tile shows %s; put it in one with {attn module open}, then try again", target)
 }
 
-func (d *Daemon) askSurfaceTile(profileID, target string, request protocol.ViewTileRequestMessage) (protocol.ViewTileResultMessage, error) {
-	var none protocol.ViewTileResultMessage
+func (d *Daemon) askSurfaceTile(profileID, target string, request protocol.TileRequestMessage) (protocol.TileResultMessage, error) {
+	var none protocol.TileResultMessage
 	if strings.Contains(target, "/") {
 		if _, err := d.moduleScreen(profileID, target); err != nil {
 			return none, err
@@ -450,8 +450,8 @@ func (d *Daemon) askSurfaceTile(profileID, target string, request protocol.ViewT
 	return d.askPlacedTiles(profileID, target, tiles, request)
 }
 
-func (d *Daemon) askPlacedTiles(profileID, target string, tiles []placedTile, request protocol.ViewTileRequestMessage) (protocol.ViewTileResultMessage, error) {
-	var none protocol.ViewTileResultMessage
+func (d *Daemon) askPlacedTiles(profileID, target string, tiles []placedTile, request protocol.TileRequestMessage) (protocol.TileResultMessage, error) {
+	var none protocol.TileResultMessage
 	apps := d.profileApps(profileID)
 	if len(apps) == 0 {
 		return none, command.Refuse(command.CodeNotShown, "no window shows %s: the attn app is not open on this profile. Ask the user to open it, then try again", target)
@@ -467,7 +467,7 @@ func (d *Daemon) askPlacedTiles(profileID, target string, tiles []placedTile, re
 			switch {
 			case err != nil:
 				failed = err
-			case result.Refused != nil && *result.Refused == protocol.ViewTileRefusalNotShown:
+			case result.Refused != nil && *result.Refused == protocol.TileRefusalNotShown:
 			case !result.Success:
 				return result, command.Refuse(command.CodeRefused, "%s", cmp.Or(protocol.Deref(result.Error), "the app could not act on the tile"))
 			default:

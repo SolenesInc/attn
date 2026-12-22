@@ -85,7 +85,6 @@ mod tile_agent;
 mod tile_kinds;
 mod title_bar;
 mod update_run;
-mod view;
 mod vim;
 mod visibility;
 mod warnings;
@@ -109,7 +108,6 @@ pub use deep_link::open_link;
 pub use dispatch::dispatch;
 pub use editor::{EditorLaunch, record_editor_launches, take_editor_launches};
 pub use frame::{Folders, use_folders, use_prefs};
-pub use home::BuiltInView;
 pub use home::pull_requests::Role as PullRequestRole;
 pub use keymap::{
     Binding, CommandScope, KeyContext, Keymap, PageKey, ScopedCommand, SurfaceContext, Zoom,
@@ -167,7 +165,6 @@ pub struct State {
     pub logos: harness::logo::Logos,
     pub drafts: markdown::Drafts,
     pub readings: markdown::Readings,
-    pub(crate) views: view::Tiles,
     pub(crate) scripts: scripts::Scripts,
     pub opener: opener::Opener,
     pub notebook: notebook::Notebook,
@@ -237,7 +234,6 @@ impl State {
         }
         self.audio.attach(shared.audio_focus());
         self.readings.attach(shared.clone());
-        self.views.attach(shared.clone());
         self.window.garden.attach(shared.clone());
         self.synced_domain_rev = 0;
         if self.instance.is_empty() {
@@ -249,7 +245,6 @@ impl State {
 
     pub(crate) fn set_window_key(&mut self, key: Option<String>) {
         self.readings.set_window_key(key.clone());
-        self.views.set_window_key(key.clone());
         self.window.garden.set_window_key(key);
     }
 
@@ -264,11 +259,9 @@ impl State {
         self.readings.clear_ephemeral();
         self.notebook.finder = None;
         self.notebook.root_picker = None;
-        self.views.confirming = None;
         self.synced_domain_rev = 0;
         self.drafts.reset_shared_rev();
         self.readings.reset_shared_rev();
-        self.views.reset_shared_rev();
         self.window.garden.reset_shared_rev();
         crate::module::commands::clear(self);
     }
@@ -289,7 +282,6 @@ impl State {
             .chain(settings::phones::next_change(self, now_ms))
             .chain(review::setup::next_change(self, now_ms))
             .chain(ledger::next_change(self, now_ms))
-            .chain(view::next_change(&self.facts.tile_contents, now_ms))
             .chain(chat::next_change(self, now_ms, true))
             .min()
             .map(|at| match self.age_wake {
@@ -305,14 +297,10 @@ impl State {
         }
         self.window.now_ms = self.wall_ms();
         let now_ms = self.window.now_ms;
-        self.age_wake = view::next_change(&self.facts.tile_contents, now_ms)
-            .into_iter()
-            .chain(chat::next_change(self, now_ms, true))
-            .min()
-            .map(|at| match self.age_wake {
-                Some(armed) if armed.at_ms == at => armed,
-                _ => AgeWake::arm(at, now_ms, tx),
-            });
+        self.age_wake = chat::next_change(self, now_ms, true).map(|at| match self.age_wake {
+            Some(armed) if armed.at_ms == at => armed,
+            _ => AgeWake::arm(at, now_ms, tx),
+        });
     }
 }
 
@@ -353,7 +341,6 @@ pub fn bind(
         state.attach_shared(shared.clone());
         state.pictures.start(wake.clone());
         state.shared.start_artifact_feeds();
-        state.views.sounds.start(wake.clone());
         state.scripts.set_waker(wake.clone());
         state.logos.start(wake);
         state
@@ -392,7 +379,6 @@ pub fn bind(
             let tiles_moved = !Arc::ptr_eq(&state.facts.moved_tiles, &facts.moved_tiles);
             state.facts = facts;
             if tiles_moved {
-                state.views.follow_moves(&state.facts.moved_tiles);
                 state.scripts.moved(&state.facts.moved_tiles);
             }
             desktop::keep_away_active(state);
@@ -421,7 +407,6 @@ pub fn bind(
                 crew::reconnected(state, tx);
                 scripts::reconnected(state);
                 state.shared.artifact_feeds_reconnected();
-                asks::panel::reconnected(state);
             }
             if let Some(keymap) = keymap {
                 if let Some(menus) = &state.menus {
@@ -522,7 +507,6 @@ pub(crate) fn sync_tile_window_snapshot(state: &mut State, tx: &mut Tx) -> bool 
         state.window.garden.reset_shared_rev();
     }
     if tiles_moved {
-        state.views.follow_moves(&state.facts.moved_tiles);
         state.scripts.moved(&state.facts.moved_tiles);
     }
     if moved {
@@ -667,7 +651,6 @@ pub(crate) fn sync_shared_domains(state: &mut State, now: f64) -> bool {
     state.synced_domain_rev = rev;
     markdown::drafts::sync_shared(state, now)
         | state.readings.sync_shared()
-        | state.views.sync_shared()
         | garden::sync_shared(state)
 }
 
@@ -692,7 +675,6 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         | recounted;
     asks::save_drafts(state, now, tx);
     let unanswered = asks::give_up_unanswered(state, now, tx);
-    view::keep_writing(state, now, tx);
     annotations::draft::follow(state, tx);
     let expired = annotations::draft::expire(state, now) | annotations::draft::due(state, now, tx);
     let launched = (state.window.launch_desktop.is_active() && launch_desktop::poll(state, tx))
@@ -785,16 +767,13 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         sync_terminal_visibility(state, &vis, tx);
     }
 
-    let pictured = markdown::follow_images(state, now, &vis, tx)
-        | harness::logo::poll(state, tx)
-        | view::follow_sounds(state, &vis, tx);
+    let pictured = markdown::follow_images(state, now, &vis, tx) | harness::logo::poll(state, tx);
     machines::poll(state, now, &vis, tx);
     presence::follow(state, vis.window_visible);
     let browsed_pages = browser::follow(state, &vis, tx);
     let launch_tiles = launch_tile::poll(state, now, &vis, tx);
     let lost_keyboard = focus::return_tile_keyboard(state, tx);
     let scripted = scripts::follow(state, now, &vis, tx);
-    asks::panel::follow_view(state, tx);
     pre_changed || lost_keyboard || scripted || browsed_pages || pictured || launch_tiles
 }
 
@@ -820,7 +799,6 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         let expired = annotations::draft::expire(state, now)
             | annotations::draft::due(state, now, tx)
             | shell::expire(state, now, tx);
-        view::keep_writing(state, now, tx);
         let noted = notebook::has_pending_work(state) && notebook::follow(state, now, tx);
         let drafted = (!state.drafts.is_idle() && markdown::drafts::follow(state, now, tx))
             | markdown::annotating::expire(state, now)
@@ -837,7 +815,6 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
             Some(kind) if kind == machines::KIND => (false, false, false, false, true),
             _ => (false, false, false, false, false),
         };
-    view::keep_writing(state, now, tx);
     annotations::draft::follow(state, tx);
     let expired = annotations::draft::expire(state, now)
         | annotations::draft::due(state, now, tx)
@@ -888,9 +865,7 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         sync_terminal_visibility(state, &vis, tx);
     }
 
-    let pictured = markdown::follow_images(state, now, &vis, tx)
-        | harness::logo::poll(state, tx)
-        | view::follow_sounds(state, &vis, tx);
+    let pictured = markdown::follow_images(state, now, &vis, tx) | harness::logo::poll(state, tx);
     if is_machines {
         machines::poll(state, now, &vis, tx);
     }

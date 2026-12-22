@@ -24,6 +24,15 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 func runSurface[T any](t *testing.T, cli *client.Client, session protocol.SessionID, name string, args any) T {
 	t.Helper()
 	var out T

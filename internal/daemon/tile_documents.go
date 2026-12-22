@@ -12,7 +12,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -20,41 +19,25 @@ import (
 
 	"github.com/victorarias/attn/internal/fsdoc"
 	"github.com/victorarias/attn/internal/notebook"
-	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/review"
-	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/stepclock"
-	"github.com/victorarias/attn/internal/viewlang"
 )
-
-type documentKinds struct {
-	view    bool
-	scripts bool
-}
-
-func (d *Daemon) documentKinds() documentKinds {
-	return documentKinds{view: d.on(setting.SurfacesEnabled), scripts: d.on(setting.ScriptedTilesEnabled)}
-}
 
 type watchedTileDocument struct {
 	sig     tileContentSig
-	kinds   documentKinds
 	shown   map[string]tileContentSig
 	version int
 }
 
-func (doc *watchedTileDocument) watchShown(path string, kinds documentKinds, now time.Time) {
-	doc.kinds, doc.shown = kinds, nil
+func (doc *watchedTileDocument) watchShown(path string, now time.Time) {
+	doc.shown = nil
 	content, err := readMarkdownFile(path)
 	if err != nil {
 		return
 	}
 	var files []string
-	switch {
-	case kinds.view && viewlang.IsView(content):
-		files = viewFiles(path, content, kinds.scripts)
-	case review.IsReview(content):
+	if review.IsReview(content) {
 		files = review.StopFiles(content)
 	}
 	doc.shown = map[string]tileContentSig{}
@@ -63,7 +46,7 @@ func (doc *watchedTileDocument) watchShown(path string, kinds documentKinds, now
 	}
 }
 
-func (doc *watchedTileDocument) observe(path string, kinds documentKinds, now time.Time) bool {
+func (doc *watchedTileDocument) observe(path string, now time.Time) bool {
 	next, differs := observeTileContent(path, doc.sig, now)
 	doc.sig = next
 	for file, sig := range doc.shown {
@@ -71,8 +54,8 @@ func (doc *watchedTileDocument) observe(path string, kinds documentKinds, now ti
 		doc.shown[file] = next
 		differs = differs || shownDiffers
 	}
-	if differs || kinds != doc.kinds {
-		doc.watchShown(path, kinds, now)
+	if differs {
+		doc.watchShown(path, now)
 		return true
 	}
 	return false
@@ -93,16 +76,12 @@ func newTileDocumentWatch() tileDocumentWatch {
 func (d *Daemon) unwatchTileDocuments(paths []string) {
 	for _, path := range paths {
 		d.releaseCodeNavigation(path)
-		d.followViewRuns(path)
 	}
 }
 
 func (d *Daemon) watchTileDocuments(_ context.Context, msg protocol.TileDocumentsWatchMessage) (protocol.TileDocumentVersions, error) {
 	w := &d.tileDocuments
 	now := d.clock.Now()
-	kinds := d.documentKinds()
-	pausepoint.At(pausepoint.ViewStartedTaking)
-	restarted := d.viewRuns.setStarted(msg.Started)
 	w.mu.Lock()
 	listed := make(map[string]*watchedTileDocument, len(msg.Documents))
 	for _, path := range msg.Documents {
@@ -110,7 +89,7 @@ func (d *Daemon) watchTileDocuments(_ context.Context, msg protocol.TileDocument
 		if doc == nil {
 			w.versions++
 			doc = &watchedTileDocument{sig: refreshTileContentHash(path, statSig(path), now), version: w.versions}
-			doc.watchShown(path, kinds, now)
+			doc.watchShown(path, now)
 		}
 		listed[path] = doc
 	}
@@ -123,13 +102,6 @@ func (d *Daemon) watchTileDocuments(_ context.Context, msg protocol.TileDocument
 	w.watched = listed
 	w.mu.Unlock()
 	d.unwatchTileDocuments(unlisted)
-	var changed []string
-	for _, path := range msg.Documents {
-		if d.followViewRuns(path) || slices.Contains(restarted, path) {
-			changed = append(changed, path)
-		}
-	}
-	w.bump(changed)
 	answer := protocol.TileDocumentVersions{Documents: make([]protocol.TileDocumentVersion, 0, len(msg.Documents))}
 	for _, path := range msg.Documents {
 		answer.Documents = append(answer.Documents, protocol.TileDocumentVersion{Path: path, Version: w.version(path)})
@@ -141,12 +113,12 @@ func (d *Daemon) watchTileDocuments(_ context.Context, msg protocol.TileDocument
 	return answer, nil
 }
 
-func (w *tileDocumentWatch) observe(kinds documentKinds, now time.Time) []protocol.TileDocumentVersion {
+func (w *tileDocumentWatch) observe(now time.Time) []protocol.TileDocumentVersion {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	var changed []protocol.TileDocumentVersion
 	for path, doc := range w.watched {
-		if doc.observe(path, kinds, now) {
+		if doc.observe(path, now) {
 			w.versions++
 			doc.version = w.versions
 			changed = append(changed, protocol.TileDocumentVersion{Path: path, Version: doc.version})
@@ -155,7 +127,7 @@ func (w *tileDocumentWatch) observe(kinds documentKinds, now time.Time) []protoc
 	return changed
 }
 
-func (w *tileDocumentWatch) bumpWritten(filePath, text, hexHash string, kinds documentKinds, now time.Time) (int, []protocol.TileDocumentVersion) {
+func (w *tileDocumentWatch) bumpWritten(filePath, text, hexHash string, now time.Time) (int, []protocol.TileDocumentVersion) {
 	w.mu.Lock()
 	_, watched := w.watched[filePath]
 	w.mu.Unlock()
@@ -172,7 +144,7 @@ func (w *tileDocumentWatch) bumpWritten(filePath, text, hexHash string, kinds do
 		sig.hasHash = true
 		sig.hashCheckedAt = now
 	}
-	isSpecial := (kinds.view && viewlang.IsView(text)) || review.IsReview(text)
+	isReview := review.IsReview(text)
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -180,15 +152,14 @@ func (w *tileDocumentWatch) bumpWritten(filePath, text, hexHash string, kinds do
 	if doc == nil {
 		return 0, nil
 	}
-	wasSpecial := len(doc.shown) > 0
+	wasReview := len(doc.shown) > 0
 	alreadyObserved := doc.sig.missing == sig.missing &&
 		doc.sig.mod == sig.mod &&
 		doc.sig.size == sig.size &&
 		doc.sig.hasHash == sig.hasHash &&
-		doc.sig.hash == sig.hash &&
-		doc.kinds == kinds
+		doc.sig.hash == sig.hash
 	if alreadyObserved {
-		if isSpecial || wasSpecial {
+		if isReview || wasReview {
 			return 0, nil
 		}
 		return doc.version, nil
@@ -196,11 +167,10 @@ func (w *tileDocumentWatch) bumpWritten(filePath, text, hexHash string, kinds do
 	doc.sig = sig
 	w.versions++
 	doc.version = w.versions
-	if isSpecial || wasSpecial {
-		doc.watchShown(filePath, kinds, now)
+	if isReview || wasReview {
+		doc.watchShown(filePath, now)
 		return 0, []protocol.TileDocumentVersion{{Path: filePath, Version: doc.version}}
 	}
-	doc.kinds = kinds
 	return doc.version, nil
 }
 
@@ -301,11 +271,7 @@ func (w *tileDocumentWatch) stopPoll() {
 }
 
 func (d *Daemon) pollTileDocuments() {
-	changed := d.tileDocuments.observe(d.documentKinds(), d.clock.Now())
-	for _, document := range changed {
-		d.followViewRuns(document.Path)
-	}
-	d.reportTileDocuments(changed)
+	d.reportTileDocuments(d.tileDocuments.observe(d.clock.Now()))
 }
 
 func (d *Daemon) readTileDocument(ctx context.Context, msg protocol.TileDocumentReadMessage) (protocol.TileDocument, error) {
@@ -323,12 +289,6 @@ func (d *Daemon) readTileDocument(ctx context.Context, msg protocol.TileDocument
 		return answer, nil
 	}
 	answer.Hash = protocol.Ptr(notebook.Hash([]byte(content)))
-	kinds := d.documentKinds()
-	if kinds.view && viewlang.IsView(content) {
-		d.releaseCodeNavigation(msg.Path)
-		answer.View = d.readView(msg.Path, content, kinds.scripts)
-		return answer, nil
-	}
 	if !review.IsReview(content) {
 		d.releaseCodeNavigation(msg.Path)
 		return answer, nil
@@ -466,35 +426,26 @@ func (d *Daemon) writeTileDocument(_ context.Context, msg protocol.TileDocumentW
 	}
 	result.Hash = protocol.Ptr(hash)
 	d.broadcastFsChanged(dir, originUI, base)
-	version, changed := d.tileDocuments.bumpWritten(clean, msg.Content, hash, d.documentKinds(), d.clock.Now())
+	version, changed := d.tileDocuments.bumpWritten(clean, msg.Content, hash, d.clock.Now())
 	if version > 0 {
 		result.Version = protocol.Ptr(version)
 	}
-	d.notifyWrittenTileDocument(clean, version, changed)
+	d.notifyWrittenTileDocument(changed)
 	return result, nil
 }
 
 func (d *Daemon) syncLocalWrittenTileDocument(filePath, content, hash string) {
 	clean := filepath.Clean(filePath)
-	version, changed := d.tileDocuments.bumpWritten(clean, content, hash, d.documentKinds(), d.clock.Now())
+	version, changed := d.tileDocuments.bumpWritten(clean, content, hash, d.clock.Now())
 	if version > 0 {
 		d.recordWrittenTileDocument(tileDocument{path: clean}, content, hash, version)
 	}
-	d.notifyWrittenTileDocument(clean, version, changed)
+	d.notifyWrittenTileDocument(changed)
 }
 
-func (d *Daemon) notifyWrittenTileDocument(clean string, version int, changed []protocol.TileDocumentVersion) {
+func (d *Daemon) notifyWrittenTileDocument(changed []protocol.TileDocumentVersion) {
 	if len(changed) > 0 {
-		d.life.Go("reportTileDocuments", func() {
-			d.followViewRuns(clean)
-			d.reportTileDocuments(changed)
-		})
-		return
-	}
-	if version > 0 && d.viewRuns.has(clean) {
-		d.life.Go("followViewRuns", func() {
-			d.followViewRuns(clean)
-		})
+		d.life.Go("reportTileDocuments", func() { d.reportTileDocuments(changed) })
 	}
 }
 

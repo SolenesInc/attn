@@ -1,2 +1,0 @@
-:::script file="board.lua"
-:::

@@ -250,10 +250,6 @@ impl Desk {
         self.rows.get(desktop).cloned().unwrap_or_default()
     }
 
-    pub(crate) fn row_ref(&self, desktop: &str) -> Option<&RowState> {
-        self.rows.get(desktop)
-    }
-
     pub(crate) fn acting_leaf(&self, desktop: &Desktop) -> String {
         match self.row(&desktop.id).view {
             View::Focused(leaf) => leaf,

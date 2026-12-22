@@ -689,26 +689,20 @@ pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
     if !bands {
         return root;
     }
-    crate::markdown::with_image_preview(
-        root,
-        layers(state, &t, (cx.env().scale, cx.is_reduced_motion())),
-        state,
-        cx,
-        &t,
-    )
-    .children(
-        crate::hints::words_layers(state, &t)
-            .into_iter()
-            .map(El::window_layer),
-    )
-    .children(crate::markdown::annotating::layers(state, cx, &t))
-    .children(crate::markdown::sending::layers(state, cx, &t))
-    .children(crate::notebook::refine_menus(state, &t))
-    .children(
-        crate::callouts::layers(state, cx, &t)
-            .into_iter()
-            .map(El::window_layer),
-    )
+    crate::markdown::with_image_preview(root, layers(state, &t, cx.env().scale), state, cx, &t)
+        .children(
+            crate::hints::words_layers(state, &t)
+                .into_iter()
+                .map(El::window_layer),
+        )
+        .children(crate::markdown::annotating::layers(state, cx, &t))
+        .children(crate::markdown::sending::layers(state, cx, &t))
+        .children(crate::notebook::refine_menus(state, &t))
+        .children(
+            crate::callouts::layers(state, cx, &t)
+                .into_iter()
+                .map(El::window_layer),
+        )
 }
 
 /// The least height the bands leave the work under them: a tile's header, 41, and four
@@ -974,14 +968,14 @@ pub(crate) fn chrome_overlays(state: &State, t: &Tokens) -> Vec<El> {
     layers
 }
 
-fn layers(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<El> {
-    let mut layers = over_tiles(state, t, (scale, reduced));
+fn layers(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
+    let mut layers = over_tiles(state, t, scale);
     layers.extend(crate::desktop::arrange::hint_bar(state, t).map(El::window_layer));
     layers.extend(chrome_overlays(state, t));
     layers
 }
 
-fn over_tiles(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<El> {
+fn over_tiles(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
     let window = &state.window;
     let mut layers: Vec<El> = crate::garden::frame_layer(state, t).into_iter().collect();
     match window.layer() {
@@ -1006,7 +1000,7 @@ fn over_tiles(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<E
         Some(Layer::Notebook) => layers.push(crate::notebook::fullscreen(state, t)),
         Some(Layer::Crew) => crate::crew::overlays(state, t, scale, &mut layers),
         Some(Layer::SharedCodex) => crate::harness::codex::confirm(state, t, &mut layers),
-        Some(Layer::Asks) => layers.push(crate::asks::sheet(state, t, (scale, reduced))),
+        Some(Layer::Asks) => layers.push(crate::asks::sheet(state, t, scale)),
         Some(Layer::BannerDetails(band, shown)) => {
             banner_details(state, band, shown, t, &mut layers)
         }
@@ -1016,7 +1010,6 @@ fn over_tiles(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<E
     crate::garden::overlay(state, t, &mut layers);
     layers.extend(crate::home::pull_requests::merge_confirmation(state, t));
     layers.extend(crate::module::confirmation(state, t));
-    layers.extend(crate::view::confirmation(state, t));
     crate::notebook::root_picker_overlay(state, t, &mut layers);
     crate::automations::form::overlay(state, t, &mut layers);
     layers.extend(crate::desktop::width_control_layer(state, t));

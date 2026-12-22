@@ -12,14 +12,14 @@ command's own behavior belongs to its feature's file, such as
 ## Sub-features
 
 - `tools-claude`: Claude Code receives the five attn tools over HTTP MCP, auto-allowing `attn_record`, `skill`, `ask`, and `tell` while leaving `attn_do` to normal approval, scoped to the terminal's active session.
-- `tools-pictures`: `view_shot` returns captured screenshots as image content on Claude Code and as file paths on Codex and plugin harnesses.
+- `tools-pictures`: `surface_shot` and `tile_shot` return captured screenshots as image content on Claude Code and as file paths on Codex and plugin harnesses.
 - `tools-script`: `attn_do` runs any attn script command, while `attn_record` runs only reads and records and refuses action commands (`module_run` and `tile_call` run there when what they run has the effect `read`), returning output plus a `changed:` summary.
 - `tools-help`: `skill()` lists attn capabilities and `skill({command})` prints a command's or family's signature and rules, guiding agents away from retired per-command tool names.
 - `tools-codex`: shared Codex conversations get attn's MCP tools automatically, auto-approving `attn_record`, `skill`, `ask`, and `tell` while routing `attn_do` through Codex approval and tracking conversation switches.
 - `tools-plugin-driver`: a plugin adapter that declares `agent_tools` receives attn's MCP endpoint on spawn and resume ([harnesses.md](harnesses.md) `plugin-driver`).
 - `tools-outposts`: a session on an outpost calls that outpost's own `/mcp`, which runs home commands at the home as that session ([outposts.md](outposts.md) `remote-tools`).
 - `tools-chat`: chat sessions (`chat_agents_enabled`) on supported harnesses receive attn's HTTP MCP server and launch instructions scoped to that chat session.
-- `tools-teaching`: agents learn the intent map (asks before surfaces, and views only for scripted tiles, when `surfaces_enabled` is on) from the MCP server's instructions, and script rules and common command signatures from the tool descriptions. Claude Code gets the map in its launch instructions instead, and its subagents from `SubagentStart` hooks.
+- `tools-teaching`: agents learn the intent map (asks before surfaces, when `surfaces_enabled` is on) from the MCP server's instructions, and script rules and common command signatures from the tool descriptions. Claude Code gets the map in its launch instructions instead, and its subagents from `SubagentStart` hooks.
 - `tools-texts`: prompts, inbox rings, delegation briefs, crew messages, and garden updates name commands as tool calls for sessions launched with attn's tools, and as CLI commands otherwise.
 - `tools-call-log`: every tool call, script run, and MCP handshake writes an `agent tools:` line to the serving machine's daemon log with command, credential, session, and outcome.
 - `tools-first-turn`: Claude Code's mod holds the first turn (and mail-resumed turns) until attn's MCP server connects so the opening brief already has attn's tools.

@@ -8,9 +8,15 @@ use std::time::Duration;
 
 pub(super) const HOME: &str = "work/home";
 
-fn view(name: &str) -> Value {
-    let mut tile = tile(&format!("tile-view-{name}"), "markdown");
-    tile["tile_params"] = json!({ "view": name }).to_string().into();
+const ATTN: &str = "tile-module-about-attn";
+const SESSIONS: &str = "tile-module-sessions-home";
+const PULL_REQUESTS: &str = "tile-module-pull-requests-pull-requests";
+
+fn screen(tile_id: &str, module: &str, screen: &str) -> Value {
+    let mut tile = tile(tile_id, "module");
+    tile["tile_params"] = json!({ "module": module, "screen": screen })
+        .to_string()
+        .into();
     tile
 }
 
@@ -21,9 +27,15 @@ fn desktops() -> Vec<Desktop> {
             profile_id: "work".into(),
             kind: "home".into(),
             order_key: "a".into(),
-            tree_json: row([below(view("attn"), view("sessions")), view("pull-requests")])
-                .to_string(),
-            active_pane_id: "tile-view-attn".into(),
+            tree_json: row([
+                below(
+                    screen(ATTN, "about", "attn"),
+                    screen(SESSIONS, "sessions", "home"),
+                ),
+                screen(PULL_REQUESTS, "pull-requests", "pull-requests"),
+            ])
+            .to_string(),
+            active_pane_id: ATTN.into(),
             revision: 1,
             ..Desktop::default()
         },
@@ -59,6 +71,7 @@ fn start_with_desktops(current: &str, queue: bool, desktops: Vec<Desktop>) -> Wo
             settings: Some(
                 [
                     ("surfaces_enabled".to_owned(), "true".to_owned()),
+                    ("modules_enabled".to_owned(), "true".to_owned()),
                     ("queue_mode_enabled".to_owned(), queue.to_string()),
                 ]
                 .into_iter()
@@ -68,7 +81,15 @@ fn start_with_desktops(current: &str, queue: bool, desktops: Vec<Desktop>) -> Wo
         },
         vec![],
     );
-    let world = World::start_sized(daemon, (1600.0, 900.0));
+    let mut world = World::start_sized(daemon, (1600.0, 900.0));
+    world
+        .daemon
+        .emit(super::module_kept_data::every_module(vec![
+            super::module_about::about_module(),
+            super::module_sessions_home::the_home_screen(),
+            super::module_pull_requests::pull_requests_module(),
+        ]));
+    world.settle();
     world.daemon.on("desktop_reset_home", |r: &Request| {
         json!({
             "event": "profile_action_result",
@@ -98,10 +119,10 @@ fn the_app_opens_on_home_and_lists_it_with_the_desktops_in_place_of_the_desktop_
 {
     for queue in [false, true] {
         let world = start(HOME, queue);
-        for name in ["attn", "sessions", "pull-requests"] {
+        for tile in [ATTN, SESSIONS, PULL_REQUESTS] {
             assert!(
-                has(&world, &format!("tile.tile-view-{name}")),
-                "queue={queue}: Home's {name} tile is not drawn"
+                has(&world, &format!("tile.{tile}")),
+                "queue={queue}: Home's {tile} is not drawn"
             );
         }
         assert_eq!(
@@ -171,15 +192,15 @@ fn home_draws_nothing_while_nothing_changes() {
 }
 
 #[test]
-fn a_view_dragged_by_its_header_into_the_lower_band_of_sessions_stacks_under_it() {
+fn a_tile_dragged_by_its_header_into_the_lower_band_of_sessions_stacks_under_it() {
     let mut world = start(HOME, false);
     let [x, y, w, h] = world
         .runtime()
-        .presented("tile.tile-view-sessions")
+        .presented(&format!("tile.{SESSIONS}"))
         .expect("Home draws its Sessions tile")
         .0;
     let to = (x + w * 0.5, y + h * 0.9);
-    world.gesture(|app| app.drag_over(Target::key("tile.tile-view-pull-requests.header"), to));
+    world.gesture(|app| app.drag_over(Target::key(format!("tile.{PULL_REQUESTS}.header")), to));
     assert!(
         has(&world, "drag.ghost") && has(&world, "drag.target"),
         "a drag by an island tile's header shows its ghost and where it lands"
@@ -202,8 +223,8 @@ fn a_view_dragged_by_its_header_into_the_lower_band_of_sessions_stacks_under_it(
     assert_eq!(
         moves,
         [json!({
-            "leaf_id": "tile-view-pull-requests",
-            "anchor_id": "tile-view-sessions",
+            "leaf_id": PULL_REQUESTS,
+            "anchor_id": SESSIONS,
             "edge": "bottom",
             "target_desktop_id": HOME,
         })]

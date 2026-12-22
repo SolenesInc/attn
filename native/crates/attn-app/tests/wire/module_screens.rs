@@ -218,6 +218,22 @@ return {
 }
 "#;
 
+const HEARS_TEXT: &str = r#"
+local ui = require("@rune/ui")
+local said, pastes, picture = "", 0, "none"
+return {
+	render = function()
+		return ui.keys({ key = "draft.keys", autofocus = true,
+			onText = function(e)
+				said ..= e.text
+				if e.paste then pastes += 1 end
+			end,
+			onPaste = function(e) picture = `{e.kind} {e.width}x{e.height}` end },
+			{ ui.col({}, { ui.text(`[{said}] {pastes} pastes, picture {picture}`, { key = "draft.said" }) }) })
+	end,
+}
+"#;
+
 fn the_reply_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "reply".into(),
@@ -890,6 +906,49 @@ fn answer_put(world: &World, put: &serde_json::Value, error: Option<&str>) {
 }
 
 #[test]
+fn a_module_screens_keys_hear_typed_composed_and_pasted_text_and_a_pasted_picture_until_escape() {
+    let mut world = in_a_tile_beside_an_agent(ModuleSourceEvent {
+        module: "draft".into(),
+        title: "Draft".into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([("draft.luau".to_owned(), HEARS_TEXT.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "draft".into(),
+            place: "tile".into(),
+            script: Some("draft.luau".into()),
+            surface: None,
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    });
+    world.daemon.on("attachment_put", |_| Vec::new());
+    press(&mut world, Action::TerminalFocusRight);
+    world.settle_until("the input method is on in the screen", |world| {
+        world.runtime().ime_area.is_some()
+            && says(world, "draft.said").as_deref() == Some("[] 0 pastes, picture none")
+    });
+
+    world.gesture(|app| app.type_text("Hi "));
+    world.gesture(|app| app.runtime.ime(rune::Ime::Commit("é".into())));
+    world.clipboard.set_text("ok 👍");
+    world.gesture(|app| app.press("mod+v"));
+    paste_red(&mut world);
+    let heard = "[Hi éok 👍] 1 pastes, picture image 4x3";
+    assert_eq!(says(&world, "draft.said").as_deref(), Some(heard));
+
+    world.gesture(|app| app.press("escape"));
+    world.gesture(|app| app.runtime.ime(rune::Ime::Commit("ã".into())));
+    world.clipboard.set_text("late");
+    world.gesture(|app| app.press("mod+v"));
+    world.settle();
+    assert_eq!(
+        says(&world, "draft.said").as_deref(),
+        Some(heard),
+        "text reached the screen after Escape left it"
+    );
+}
+
+#[test]
 fn typing_after_a_picture_is_pasted_into_a_module_screens_field_goes_on_into_the_field() {
     let module = ModuleSourceEvent {
         module: "paste".into(),
@@ -1128,10 +1187,6 @@ fn the_home_hears_a_module_screen_s_handler_error_with_its_line_and_each_version
         "the home hears the sidebar screen runs version 1",
         |world| side_reports(world).last() == Some(&(1, true, None, None)),
     );
-    assert!(
-        world.daemon.sent_of("view_script_report").is_empty(),
-        "a module screen's report is not a view's"
-    );
 
     world.gesture(|app| app.click(Target::key("side.handler")));
     world.settle_until("the home hears the handler's error", |world| {
@@ -1165,15 +1220,14 @@ fn the_home_hears_a_module_screen_s_handler_error_with_its_line_and_each_version
     );
 }
 
-/// The module tiles the home holds as shown, as it keeps them from the requests after `since`: a
-/// view's report that a module's tile runs names no view, so the home keeps nothing for it.
+/// The module tiles the home holds as shown, as it keeps them from the requests after `since`.
 pub(super) fn tiles_the_home_holds(world: &World, since: usize) -> BTreeSet<String> {
     let mut held = BTreeSet::new();
     for report in world.daemon.sent().into_iter().skip(since) {
         let tile = report["tile_id"].as_str().unwrap_or_default().to_owned();
         match (report["cmd"].as_str(), report["runs"] == true) {
             (Some("module_screen_report"), true) => held.insert(tile),
-            (Some("module_screen_report" | "view_script_report"), false) => held.remove(&tile),
+            (Some("module_screen_report"), false) => held.remove(&tile),
             _ => continue,
         };
     }

@@ -460,6 +460,8 @@ func (d *Daemon) handleDocDelete(conn net.Conn, msg *protocol.DocDeleteMessage) 
 	})
 }
 
+const viewStoresNamespace = "views/"
+
 func rejectOwnedDocumentNamespace(namespace string) error {
 	namespace = strings.TrimSpace(namespace)
 	switch {
@@ -475,7 +477,7 @@ func rejectOwnedDocumentNamespace(namespace string) error {
 		)
 	case strings.HasPrefix(namespace, viewStoresNamespace):
 		return fmt.Errorf(
-			"the generic document API cannot access namespace %q; use attn view data commands to read or change a kept view's items",
+			"the generic document API cannot access namespace %q; it belongs to a profile",
 			namespace,
 		)
 	}

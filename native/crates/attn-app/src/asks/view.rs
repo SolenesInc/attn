@@ -122,7 +122,7 @@ fn send_chord() -> &'static str {
     }
 }
 
-pub(crate) fn sheet(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> El {
+pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
     let lists = Lists::of(&state.facts, state.window.now_ms);
     let live = lists.live.len();
     let replied = lists.replied.len();
@@ -157,7 +157,7 @@ pub(crate) fn sheet(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) ->
     );
     let beside_panel = shown
         .as_deref()
-        .and_then(|id| super::panel::view(state, id, (scale, reduced), t));
+        .and_then(|id| super::panel::view(state, id, scale, t));
     let artifact_wide = super::panel::wide(state);
     let beside = match beside_panel {
         Some(_) => wide >= RAIL_W + QUESTION_W + PANEL_LEAST,
@@ -881,13 +881,12 @@ fn placed_files(machines: &crate::machine::Machines, ask: &Ask) -> Vec<links::Pl
     ask.references
         .iter()
         .flatten()
-        .filter(|r| r.kind == "file" || r.kind == "view")
+        .filter(|r| r.kind == "file")
         .map(|r| links::Placed {
             href: r.text.clone(),
             path: r.path.clone(),
             host: r.host.clone(),
             away: links::Away::of(machines, r.host.as_deref()),
-            view: r.kind == "view",
         })
         .collect()
 }
@@ -2441,8 +2440,7 @@ pub(crate) fn panel_surface_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -
         crate::artifact::comments::leave(state, &PageId::Asks, tx);
         return true;
     }
-    (super::panel::shown_view(state).is_some() || super::panel::shown_surface(state).is_some())
-        && view_key(state, ev, tx)
+    super::panel::shown_surface(state).is_some() && surface_key(state, ev, tx)
 }
 
 pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -2489,7 +2487,7 @@ fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-fn view_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+fn surface_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     use crate::action::Action;
     let ctx = crate::keys::context(state, tx, false);
     let action = match state.keymap.resolve(ev, tx, &ctx) {
@@ -2501,7 +2499,7 @@ fn view_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             super::panel::toggle_wide(state);
             true
         }
-        Action::TerminalFocusRight => super::panel::give_view_keys(state, tx),
+        Action::TerminalFocusRight => super::panel::give_surface_keys(state, tx),
         Action::TerminalFocusLeft => {
             super::panel::hand_back(state, tx);
             true

@@ -313,8 +313,6 @@ func (d *Daemon) waitEndOf(seed garden.Seed, wait store.SeedWait, item inbox.Ite
 		end.Cause, end.Detail = garden.WaitEndAnswer, "the default of an ask"
 	case item.Kind == inbox.Notice && item.Source == askWithdrawnSource:
 		end.Cause, end.Detail = garden.WaitEndAnswer, "ask "+item.Key+" withdrawn"
-	case item.Kind == inbox.ViewAnswers:
-		end.Cause, end.Detail = garden.WaitEndAnswer, "the answers to "+item.Source
 	case item.Kind == inbox.SurfaceAnswers:
 		end.Cause, end.Detail = garden.WaitEndAnswer, "the answers to "+item.Source
 	case item.Kind == inbox.ArtifactComments:

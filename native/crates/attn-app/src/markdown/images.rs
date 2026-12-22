@@ -354,11 +354,7 @@ pub(crate) fn follow(
                 .is_some_and(|h| crate::notebook::tile_saved_hash(state, &key.tile) == Some(h));
             let fresh = state.pictures.documents.get(key) != Some(&read) && !self_write;
             documents.insert(key.clone(), read);
-            let source: std::borrow::Cow<str> = match &c.view {
-                Some(view) => crate::view::shown_markdown(view).into(),
-                None => c.content.as_str().into(),
-            };
-            let shown = std::iter::once((c.path.as_str(), source.as_ref())).chain(
+            let shown = std::iter::once((c.path.as_str(), c.content.as_str())).chain(
                 stops
                     .iter()
                     .map(|(path, text)| (path.as_str(), text.as_str())),

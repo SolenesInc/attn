@@ -21,13 +21,13 @@ groups:
 
 commands:
   - name: surface guide
-    summary: read when to use a surface, a module, an ask or a view, and how to write a surface
+    summary: read when to use a surface, a module or an ask, and how to write a surface
     runs: here
     grant: any
     effect: read
     upfront: true
     doc: |
-      Returns the surface guide: when to choose a surface, a module, an ask or a view, how to write a surface file or stream lines from a script, working examples for forms and stepping through items one at a time (`steps`), how to link a surface from an ask, and every kind attn draws. With `kinds`, returns the catalog of kinds alone.
+      Returns the surface guide: when to choose a surface, a module or an ask, how to write a surface file or stream lines from a script, working examples for forms and stepping through items one at a time (`steps`), how to link a surface from an ask, and every kind attn draws. With `kinds`, returns the catalog of kinds alone.
     args:
       - {name: part, type: name, cli: pos, placeholder: "kinds", doc: "kinds, for the catalog of node kinds alone"}
     errors:

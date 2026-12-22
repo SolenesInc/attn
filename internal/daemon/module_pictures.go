@@ -39,7 +39,7 @@ func (d *Daemon) readModulePicture(msg *protocol.ModulePictureReadMessage) (stri
 		return "", refusedModule(err)
 	}
 	mimeType, err := assetMimeTypeFor(msg.Path)
-	if err != nil || !strings.HasPrefix(mimeType, "image/") {
+	if err != nil {
 		return "", fmt.Errorf("%s is not a picture attn shows", msg.Path)
 	}
 	var fileErr error

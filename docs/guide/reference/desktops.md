@@ -36,9 +36,9 @@ and a single ⚡ chip while agents of the automations queue are open on desktops
 
 ### The Home desktop
 
-With **Surfaces** on in **Settings → Experimental**, Home is a desktop. It sits at
-the top of your desktops and holds Attn's brand line above **Sessions**, with
-**Pull requests** in the next column. Cmd+Shift+H (Ctrl+Alt+H on Linux), the
+With **Surfaces** and **Modules** both on in **Settings → Experimental**, Home is
+a desktop. It sits at the top of your desktops and holds Attn's brand line above
+**Sessions**, with **Pull requests** in the next column. Cmd+Shift+H (Ctrl+Alt+H on Linux), the
 Home line in the sidebar, and "Home" in the command palette all take you there.
 Home has no digit, so Cmd+1 still opens Desktop 1. You can't close or rename
 Home, and it stays when empty. You can drag Home in the sidebar like any
@@ -47,23 +47,23 @@ palette moves Home back to the top with its three built-in tiles and keeps any
 other tiles you placed after them. Attn opens on the desktop you were last on,
 including Home.
 
-With **Modules** off, each built-in tile on Home shows a view, and any agent can
-change those views for you. See [Views](views.md) for how. With **Modules** on,
-each shows a module's screen.
+Each built-in tile on Home shows a module's screen. Any agent can change a
+built-in module for you, and take its changes back.
 
-When you turn **Surfaces** off, Home leaves your desktops. Any tiles you placed on
-Home move to your current desktop, or to your first desktop if you were on Home.
-When you turn **Surfaces** on again, Home returns with its three built-in tiles.
+When you turn **Surfaces** or **Modules** off, Home leaves your desktops. Any
+tiles you placed on Home move to your current desktop, or to your first desktop
+if you were on Home. When both are on again, Home returns with its three built-in
+tiles.
 
 Home has island tiles: each tile is rounded, edged with a fine line and set
 apart on the sidebar's background, with no line between the tiles and the
 sidebar or the title bar.
-While **Surfaces** is on, your other desktops have flush tiles, edge to edge, until
+While Home is a desktop, your other desktops have flush tiles, edge to edge, until
 you choose islands for them under **Tile look** in Settings → General, or with
 "Tile look: islands" in the command palette; "Tile look: flush" puts them back.
 Island tiles show which tile is active by brightening its edge and dimming the
-others, so the tile focus style applies only to flush tiles. With **Surfaces** off,
-every desktop has flush tiles.
+others, so the tile focus style applies only to flush tiles. With **Surfaces** or
+**Modules** off, every desktop has flush tiles.
 
 ## Tiles
 

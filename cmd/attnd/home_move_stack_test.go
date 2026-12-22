@@ -29,7 +29,6 @@ import (
 	"github.com/victorarias/attn/internal/github/mockserver"
 	"github.com/victorarias/attn/internal/homemove"
 	"github.com/victorarias/attn/internal/pausepoint"
-	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/stepclock"
@@ -671,31 +670,6 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 	requireApplied(t, applyBroutAt(home, typeSafeDocument(typesafe.URL, movedKey)))
 	awaitBroutServing(t, app)
 	requireStdout(t, home.Attn("settings", "set", "surfaces_enabled", "true"), "true")
-	writeView(t, home.Path("made"), needsMe+"\n:::question size\nWhich size?\n- [ ] 48 px\n- [ ] 64 px\n:::\n", map[string]string{"rows.json": `[{"name": "first"}]`})
-	requireStdout(t, home.Attn("view", "keep", home.Path("made"), "--name", "needs-me"), "kept needs-me as version 1")
-	homeDesktop := profiles.HomeDesktopID(profile)
-	app.Send(protocol.DesktopSetCurrentMessage{Cmd: protocol.CmdDesktopSetCurrent, ProfileID: profile, DesktopID: homeDesktop, RequestID: "home"})
-	requireStdout(t, home.Attn("view", "show", "needs-me"), "put needs-me on desktop "+homeDesktop)
-	testworld.Await(app, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
-		return m.TileID == "tile-view-needs-me" && m.View != nil
-	})
-	answered := testworld.Request(app, protocol.ViewAnswerMessage{Cmd: protocol.CmdViewAnswer, RequestID: "size", DesktopID: homeDesktop, TileID: "tile-view-needs-me", Answer: protocol.ViewAnswer{Part: protocol.Ptr("size"), Picked: []string{"64 px"}}},
-		protocol.EventViewAnswerResult, func(r protocol.ViewAnswerResultMessage) bool { return r.RequestID == "size" })
-	if !answered.Success {
-		t.Fatalf("answering needs-me before the move: %s", protocol.Deref(answered.Error))
-	}
-	requireStdout(t, home.Attn("view", "export", "needs-me", "--to", home.Path("exported")))
-	edited := strings.Replace(fileText(t, home.Path("exported", "view.md")), "# Needs me", "# Moved with the home", 1)
-	writeView(t, home.Path("exported"), edited, map[string]string{})
-	requireStdout(t, home.Attn("view", "edit", "needs-me", "--from", home.Path("exported")), "as version 2")
-	var keptBefore protocol.ViewReadResult
-	home.Attn("view", "read", "needs-me", "--json").JSON(t, &keptBefore)
-	requireStdout(t, home.Attn("view", "export", "sessions", "--to", home.Path("sessions")))
-	writeView(t, home.Path("sessions"), strings.Replace(fileText(t, home.Path("sessions", "view.md")), "## Your turn", "## Yours at the new home", 1), map[string]string{})
-	requireStdout(t, home.Attn("view", "edit", "sessions", "--from", home.Path("sessions")), "as version 2")
-	writeView(t, home.Path("todo"), "# To do\n\n:::data store=\"items\"\ntext: text\ndone: yes-no\n:::\n\n:::list items\ntitle: {text}\n:::\n", map[string]string{})
-	requireStdout(t, home.Attn("view", "keep", home.Path("todo"), "--name", "todo"), "kept todo as version 1")
-	requireStdout(t, home.Attn("view", "data", "add", "todo", "items", "--item", `{"text": "moves with the home"}`), "added ", " to todo/items")
 
 	commitChat(t, filepath.Join(home.Dir, chatlog.FileName), "c-moved", "the home's agent")
 	commitChat(t, filepath.Join(outpost.Dir, chatlog.FileName), "c-own", "the outpost's own agent")
@@ -732,19 +706,6 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 			t.Fatalf("the Cloud Relay saw %d home sockets at once:\n%s", most, cloud.Connections())
 		}
 	})
-	t.Run("a kept view that runs no command keeps its versions and moves with the home", func(t *testing.T) {
-		if listing := viewListing(t, outpost, "needs-me"); len(listing.Versions) != 2 || protocol.Deref(listing.Version) != 2 {
-			t.Fatalf("needs-me at the new home: %+v", listing)
-		}
-		var read protocol.ViewReadResult
-		outpost.Attn("view", "read", "needs-me", "--json").JSON(t, &read)
-		if !strings.HasPrefix(keptBefore.Path, home.Dir) || !strings.HasPrefix(read.Path, outpost.Dir) || read.Text != keptBefore.Text || !strings.Contains(read.Text, "# Moved with the home") || len(read.Values) != 1 {
-			t.Fatalf("needs-me read at the new home: %+v; before the move: %+v", read, keptBefore)
-		}
-		testworld.Await(newHome, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
-			return m.TileID == "tile-view-needs-me" && m.Answers != nil && len(m.Answers.Drafts) == 1 && slices.Equal(m.Answers.Drafts[0].Picked, []string{"64 px"})
-		})
-	})
 	t.Run("the chat log moves with the home and the target keeps its own aside", func(t *testing.T) {
 		if got := chatAgentSession(t, filepath.Join(outpost.Dir, chatlog.FileName), "c-moved"); got != "the home's agent" {
 			t.Errorf("the new home's chat log holds c-moved with agent %q, want the home's", got)
@@ -758,16 +719,6 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 		if got := chatPicture(t, filepath.Join(home.Dir, chatlog.FileName), "c-moved", "p-sent"); got != base64.StdEncoding.EncodeToString(sentPicture) {
 			t.Errorf("the old home holds %d characters of the chat's picture, want the picture", len(got))
 		}
-	})
-	t.Run("an edit of attn's view is read at the new home", func(t *testing.T) {
-		var read protocol.ViewReadResult
-		outpost.Attn("view", "read", "sessions", "--json").JSON(t, &read)
-		if !strings.HasPrefix(read.Path, outpost.Dir) || !strings.Contains(read.Text, "## Yours at the new home") || protocol.Deref(read.Version) != 2 {
-			t.Fatalf("sessions read at the new home: %+v", read)
-		}
-	})
-	t.Run("a kept view's store keeps its items", func(t *testing.T) {
-		requireStdout(t, outpost.Attn("view", "data", "list", "todo", "items"), `"text":"moves with the home"`, `"done":false`)
 	})
 	t.Run("a home with more files than one ssh packet can name moves them all", func(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(outpost.Dir, "plugins", "many", fmt.Sprintf("module-%04d.js", manyPluginFiles-1))); err != nil {

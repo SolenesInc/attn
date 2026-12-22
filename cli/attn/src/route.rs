@@ -3,7 +3,7 @@ use crate::commands::{
     codex, conversation, crew, delegate, doc, enrollment, guide, handoff, home, instance_env,
     instance_resolve, journal, list, machine, model, module, nav, onboarding, open, pr, presence,
     print_stdout, review, routine, seed, send, session, settings, skill, state, surface, tell,
-    terminal, ticket, tile, top_level, turn, vent, view, workflow, worktree,
+    terminal, ticket, tile, top_level, turn, vent, workflow, worktree,
 };
 use crate::hooks::{COMMANDS, Failure, Hook, terminal_from_env};
 use crate::instance::Paths;
@@ -117,7 +117,6 @@ fn native_command(name: &str, verb: Option<&str>, argv: &[OsString]) -> Option<N
         ("terminal", _) => native(terminal::run, true),
         ("journal", _) => native(journal::run, true),
         ("artifact", _) => native(artifact::run, true),
-        ("view", _) => native(view::run, true),
         ("review", _) => native(review::run, true),
         ("nav", _) => native(nav::run, true),
         ("open", _) => native(open::run, true),

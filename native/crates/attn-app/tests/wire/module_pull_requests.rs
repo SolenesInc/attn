@@ -14,7 +14,7 @@ use super::sidebar::session;
 const PULL_REQUESTS_LUAU: &str =
     include_str!("../../../../../internal/modules/builtin/pull-requests/pull-requests.luau");
 
-fn pull_requests_module() -> ModuleSourceEvent {
+pub(super) fn pull_requests_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "pull-requests".into(),
         title: "Pull requests".into(),

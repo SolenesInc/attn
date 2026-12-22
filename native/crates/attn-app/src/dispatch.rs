@@ -148,7 +148,6 @@ fn dispatch_global(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
         Action::BrowserOpenTile => crate::browser::open_for_address(state, tx),
         Action::BrowserDevTools => return Outcome::Unavailable,
         Action::NotebookOpenTile => crate::notebook::open_tile(state, tx),
-        Action::ShowView { view } => crate::home::show_tile(state, view, tx),
         Action::ShowModuleScreen {
             module,
             screen,

@@ -2,12 +2,11 @@
 
 A surface is a tree of built-in UI nodes that attn draws in a tile beside your session, or beside a question in an ask. You describe the nodes in JSON, and attn handles layout, themes, keyboard navigation, typing, and sending the person's answers back to your inbox.
 
-## When to use a surface, a module, an ask, or a view
+## When to use a surface, a module, or an ask
 
 - **Surface** (`attn surface`): one task in this session — stepping through items one at a time, reviewing a table or facts, filling out a form, or streaming live status from a short script. Lives with your session and closes when your session closes.
 - **Ask** (`attn ask`): a decision the person answers in their own time in the asks view (and on the phone). You can link a live surface from an ask with `[label](attn://surface/<id>)` to draw it beside the question.
-- **Module** (`attn module`): persistent UI that belongs to the profile across sessions — a sidebar, a board with saved data, or a tool opened from the palette.
-- **View with a script** (`attn view guide script`): a tile for this session that no surface kind can draw, such as a key flow of attn's own UI to try or a small game. Your Luau script draws the whole tile.
+- **Module** (`attn module`): persistent UI that belongs to the profile across sessions — a sidebar, a board with saved data, or a tool opened from the palette. Also a tile that no surface kind can draw, such as a key flow of attn's own UI to try or a small game: your Luau script draws the whole screen (`attn module guide luau`).
 
 ## Opening a surface from a file
 

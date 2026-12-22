@@ -60,8 +60,8 @@ fn step(state: &mut State, place: &TileKey, last: Last, ev: &KeyEvent, tx: &mut 
 }
 
 fn give_back(state: &mut State, place: &TileKey, tx: &mut Tx) {
-    if state.window.ephemeral.focus.asks_view() == Some(place) {
-        tx.focus(crate::asks::panel::VIEW_KEYS, false);
+    if state.window.ephemeral.focus.asks_surface() == Some(place) {
+        tx.focus(crate::asks::panel::SURFACE_KEYS, false);
     } else {
         tx.blur();
     }

@@ -40,7 +40,7 @@ const (
 	ledgerReceiptChars = 20_000 // A plot of 96 children answered 12,940.
 )
 
-const scriptPictureLimit = 16 // The busiest script in the view bench's 185 runs took 8 shots.
+const scriptPictureLimit = 16 // The busiest script of 185 benchmarked agent runs took 8 shots.
 
 const (
 	codeActs         = "acts"

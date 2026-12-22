@@ -47,7 +47,6 @@ pub mod top_level;
 mod top_level_generated;
 pub mod turn;
 pub mod vent;
-pub mod view;
 pub mod workflow;
 pub mod worktree;
 

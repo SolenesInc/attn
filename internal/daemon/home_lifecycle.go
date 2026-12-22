@@ -128,16 +128,10 @@ type Home struct {
 	surfaces            sessionSurfaces
 	programsOnce        sync.Once
 	programs            *modulePrograms
-	dataSets            dataSets
-	dataSetsUnsubscribe func()
 	desktopTiles        desktopTileDelivery
-	scriptReports       scriptReports
-	keptViewFolders     keptViewFolders
-	viewFollows         viewFollows
+	moduleScreenReports moduleScreenReports
 	moduleFolders       moduleFolders
 	tileWaits           tileWaits
-	shipping            sync.Mutex
-	viewStoreSchemas    viewStoreSchemaCache
 
 	attachmentMu                sync.Mutex
 	askTerminalsUnsubscribe     func()
@@ -166,7 +160,6 @@ type Home struct {
 func newHome(modulesDir string) *Home {
 	h := &Home{
 		gitHubHostsKnown:            make(chan struct{}),
-		dataSets:                    newDataSets(),
 		desktopTiles:                newDesktopTileDelivery(),
 		delegationWaitsForFirstTurn: true,
 		moduleFolders:               newModuleFolders(),

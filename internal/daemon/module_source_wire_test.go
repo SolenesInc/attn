@@ -522,7 +522,6 @@ func TestModulesCheckEveryScriptBeforeTheAppReceivesIt(t *testing.T) {
 			{"local x = = 1\nreturn {}\n", "board.luau:1: Expected identifier"},
 			{"local missing = nil\nreturn { render = function() end, value = missing.field }\n", "board.luau:2: attempt to index nil"},
 			{"return { draw = function() end }\n", "returns no render function"},
-			{"local tile = require(\"@attn/tile\")\nreturn { render = function() end }\n", "@attn/tile is for views: a module screen reads its size with attn.size() and changes something later with task.delay"},
 			{"local kept = require(\"@attn/kept\")\nreturn { render = function() end }\n", "@attn/kept"},
 		} {
 			writeModuleFiles(t, folder, map[string]string{"board.luau": broken.script})
@@ -776,157 +775,70 @@ func TestSurfaceBuiltInModulesAppearOnlyWhileSurfacesAreOn(t *testing.T) {
 	})
 }
 
-func TestHomeShowsModuleScreensWhileModulesAreOnAndViewsWhileTheyAreOff(t *testing.T) {
+func TestHomeIsADesktopOfModuleScreensOnlyWhileSurfacesAndModulesAreOn(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		profileID := protocol.Deref(w.App().Initial.SelectedProfileID)
-		homeOf := func() *protocol.Desktop {
-			for _, d := range w.App().Initial.Desktops {
-				if d.Kind == protocol.DesktopKindHome {
-					found := d
-					return &found
+		ownTiles := []string{"tile-module-about-attn", "tile-module-pull-requests-pull-requests", "tile-module-sessions-home"}
+		homeTiles := func() (protocol.Desktop, []string) {
+			desktops := w.App().Initial.Desktops
+			at := slices.IndexFunc(desktops, func(d protocol.Desktop) bool { return d.Kind == protocol.DesktopKindHome })
+			if at < 0 {
+				return protocol.Desktop{}, nil
+			}
+			var ids []string
+			for id, tile := range desktopTree(t, desktops[at]).tiles() {
+				if tile.TileKind != "module" {
+					t.Fatalf("Home tile %s = %+v, want a module's screen", id, tile)
 				}
+				ids = append(ids, id)
 			}
-			return nil
+			slices.Sort(ids)
+			return desktops[at], ids
 		}
-
-		setSetting(t, app, "modules_enabled", "true")
-		if homeOf() != nil {
-			t.Fatal("Home desktop is listed while surfaces_enabled is off")
+		requireHome := func(when string, want []string) protocol.Desktop {
+			t.Helper()
+			home, tiles := homeTiles()
+			if !slices.Equal(tiles, want) {
+				t.Fatalf("%s, Home shows %v, want %v", when, tiles, want)
+			}
+			return home
 		}
 
 		setSetting(t, app, "surfaces_enabled", "true")
-		home := homeOf()
-		if home == nil {
-			t.Fatal("Home desktop is not listed while modules_enabled and surfaces_enabled are on")
-		}
-		tiles := desktopTree(t, *home).tiles()
-		for _, want := range []string{
-			"tile-module-about-attn",
-			"tile-module-sessions-home",
-			"tile-module-pull-requests-pull-requests",
-		} {
-			if tiles[want].TileKind != "module" {
-				t.Fatalf("Home tile %s = %+v, want tile_kind module (all tiles: %+v)", want, tiles[want], tiles)
-			}
-		}
-		if len(tiles) != 3 {
-			t.Fatalf("Home tiles with modules_enabled on = %+v, want only the three module tiles", tiles)
-		}
-
-		resetReq := "reset-home-modules"
-		reset := testworld.Request(app, protocol.DesktopResetHomeMessage{
-			Cmd: protocol.CmdDesktopResetHome, ProfileID: profileID, RequestID: resetReq,
-		}, protocol.EventProfileActionResult, func(m protocol.ProfileActionResultMessage) bool {
-			return m.RequestID == resetReq
-		})
-		if !reset.Success {
-			t.Fatalf("reset Home desktop: %s", protocol.Deref(reset.Error))
-		}
-		tiles = desktopTree(t, *homeOf()).tiles()
-		if tiles["tile-module-pull-requests-pull-requests"].TileKind != "module" || tiles["tile-module-sessions-home"].TileKind != "module" || len(tiles) != 3 {
-			t.Fatalf("after ResetHomeDesktop, tiles = %+v, want the three module tiles", tiles)
-		}
-
-		setSetting(t, app, "modules_enabled", "false")
-		tiles = desktopTree(t, *homeOf()).tiles()
-		for _, want := range []string{"tile-view-attn", "tile-view-sessions", "tile-view-pull-requests"} {
-			if tiles[want].TileKind != "markdown" {
-				t.Fatalf("with modules_enabled off, Home tile %s = %+v, want markdown view tile", want, tiles[want])
-			}
-		}
-
+		requireHome("with modules_enabled off", nil)
 		setSetting(t, app, "modules_enabled", "true")
-		tiles = desktopTree(t, *homeOf()).tiles()
-		if tiles["tile-module-about-attn"].TileKind != "module" {
-			t.Fatalf("with modules_enabled on again, tiles = %+v, want built-in module tiles", tiles)
-		}
-		for _, view := range []string{"sessions", "pull-requests"} {
-			if _, message := refusedModule(t, cli, "view show", command.ViewShowArgs{View: view}); !strings.Contains(message, "modules_enabled") {
-				t.Fatalf("view show %s on Home while it shows modules = %q, want a refusal naming modules_enabled", view, message)
-			}
-		}
+		home := requireHome("with both settings on", ownTiles)
 
-		setSetting(t, app, "surfaces_enabled", "false")
-		if homeOf() != nil {
-			t.Fatal("Home desktop is still listed after surfaces_enabled turned off")
-		}
-		for _, d := range w.App().Initial.Desktops {
-			for id := range desktopTree(t, d).tiles() {
-				if strings.HasPrefix(id, "tile-module-") {
-					t.Fatalf("ordinary desktop %s received built-in Home tile %s after hiding Home", d.ID, id)
-				}
-			}
-		}
-	})
-}
-
-func listedHome(t *testing.T, w *world) protocol.Desktop {
-	t.Helper()
-	desktops := w.App().Initial.Desktops
-	at := slices.IndexFunc(desktops, func(d protocol.Desktop) bool { return d.Kind == protocol.DesktopKindHome })
-	if at < 0 {
-		t.Fatal("Home desktop is not listed while surfaces_enabled is on")
-	}
-	return desktops[at]
-}
-
-func TestAScreenThePersonAddedToHomeKeepsItsPlaceWhenHomeTurnsToModules(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "surfaces_enabled", "true")
-		setSetting(t, app, "modules_enabled", "true")
-		ordinary := currentDesktop(t, w)
-		const pullRequests = "tile-module-pull-requests-pull-requests"
-		docked := dockOnDesktop(app, ordinary, protocol.DesktopDockTileMessage{
-			TileID: pullRequests, TileKind: "module",
-			TileParams: protocol.Ptr(`{"module":"pull-requests","screen":"pull-requests"}`), Edge: protocol.LayoutDockEdgeRight,
-		})
-		if !docked.Success {
-			t.Fatalf("dock the Pull requests module: %s", protocol.Deref(docked.Error))
-		}
-
-		setSetting(t, app, "modules_enabled", "false")
-		const move = "pull-requests-to-home"
-		moved := desktopRequest(app, protocol.DesktopMoveLeafMessage{
-			Cmd: protocol.CmdDesktopMoveLeaf, SourceDesktopID: ordinary.ID, TargetDesktopID: protocol.Ptr(listedHome(t, w).ID), RequestID: move,
-			LeafID: pullRequests, AnchorID: protocol.Ptr("tile-view-sessions"), Edge: protocol.Ptr(protocol.LayoutDockEdgeTop),
-		}, move)
-		if !moved.Success {
-			t.Fatalf("move the Pull requests module onto Home: %s", protocol.Deref(moved.Error))
-		}
-
-		setSetting(t, app, "modules_enabled", "true")
-		want := []string{"tile-module-about-attn", pullRequests, "tile-module-sessions-home"}
-		if shown := desktopTree(t, listedHome(t, w)).leafIDs(); !slices.Equal(shown, want) {
-			t.Fatalf("Home shows %v in order, want %v", shown, want)
-		}
-	})
-}
-
-func TestASessionsModuleThePersonAddedToHomeStaysTheirsWhenModulesTurnOffAndOn(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "surfaces_enabled", "true")
-		setSetting(t, app, "modules_enabled", "true")
-		const sessions = "tile-module-sessions-sessions"
-		docked := dockOnDesktop(app, listedHome(t, w), protocol.DesktopDockTileMessage{
-			TileID: sessions, TileKind: "module",
+		const sidebar = "tile-module-sessions-sessions"
+		docked := dockOnDesktop(app, home, protocol.DesktopDockTileMessage{
+			TileID: sidebar, TileKind: "module",
 			TileParams: protocol.Ptr(`{"module":"sessions","screen":"sessions"}`), Edge: protocol.LayoutDockEdgeRight,
 		})
 		if !docked.Success {
 			t.Fatalf("dock the Sessions module on Home: %s", protocol.Deref(docked.Error))
 		}
-		for _, turn := range []struct{ modules, own string }{{"false", "tile-view-sessions"}, {"true", "tile-module-sessions-home"}} {
-			setSetting(t, app, "modules_enabled", turn.modules)
-			tiles := desktopTree(t, listedHome(t, w)).tiles()
-			if tiles[sessions].TileKind != "module" || tiles[turn.own].TileID != turn.own || len(tiles) != 4 {
-				t.Fatalf("Home tiles with modules_enabled %s = %+v, want the person's Sessions sidebar screen and Home's own %s", turn.modules, tiles, turn.own)
-			}
+		const resetReq = "reset-home"
+		reset := testworld.Request(app, protocol.DesktopResetHomeMessage{
+			Cmd: protocol.CmdDesktopResetHome, ProfileID: profileID, RequestID: resetReq,
+		}, protocol.EventProfileActionResult, func(m protocol.ProfileActionResultMessage) bool { return m.RequestID == resetReq })
+		if !reset.Success {
+			t.Fatalf("reset Home: %s", protocol.Deref(reset.Error))
 		}
+		requireHome("after a reset", append(slices.Clone(ownTiles), sidebar))
+
+		setSetting(t, app, "modules_enabled", "false")
+		requireHome("with modules_enabled off again", nil)
+		moved := desktopTree(t, currentDesktop(t, w)).tiles()
+		if moved[sidebar].TileKind != "module" || len(moved) != 1 {
+			t.Fatalf("the current desktop's tiles are %+v once Home is hidden, want only the screen the person added", moved)
+		}
+
+		setSetting(t, app, "modules_enabled", "true")
+		requireHome("with modules_enabled on again", ownTiles)
+		setSetting(t, app, "surfaces_enabled", "false")
+		requireHome("with surfaces_enabled off", nil)
 	})
 }
 

@@ -422,7 +422,7 @@ func TestALaunchWithoutAttnsToolsListsAFeaturesCommandsOnlyWhileItsSettingIsOn(t
 		"bots_enabled":       {"`attn bot <new|set|remove>`"},
 		"modules_enabled":    {"`attn module <guide|edit|show>`", "`attn chat place`"},
 		"tile_calls_enabled": {"`attn tile <ls|show|call>`"},
-		"surfaces_enabled":   {"show a surface (`attn surface guide`)", "`attn surface <open|read|guide|shot>`", "`attn view <guide|shot|export|edit>`"},
+		"surfaces_enabled":   {"show a surface (`attn surface guide`)", "`attn surface <open|read|guide|shot>`"},
 	}
 	check := func(folder, on string) {
 		t.Helper()

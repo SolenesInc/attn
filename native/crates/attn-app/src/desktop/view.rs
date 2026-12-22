@@ -182,20 +182,15 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
             (
                 state.drafts.revision,
                 state.readings.revision,
-                (
-                    (
-                        state.views.revision,
-                        state.scripts.revision(),
-                        state
-                            .window
-                            .ephemeral
-                            .focus
-                            .scripted_inside()
-                            .map(str::to_owned),
-                        reduced,
-                    ),
-                    crate::view::ticks(&facts.tile_contents, state.window.now_ms),
-                ),
+                ((
+                    state.scripts.revision(),
+                    state
+                        .window
+                        .ephemeral
+                        .focus
+                        .scripted_inside()
+                        .map(str::to_owned),
+                ),),
                 desk.header_pop.mark_anchor(),
                 state.window.ephemeral.hints.shown().cloned(),
             ),
@@ -206,7 +201,6 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                 desk.launch_tiles.revision(),
                 desktop.map(|d| crate::launch_tile::reads(facts, d)),
             ),
-            state.window.follow_next_turn,
             (
                 crate::chat::reads(state),
                 crate::machines::reads(state),
@@ -232,13 +226,10 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                     (&state.drafts, &state.readings),
                     (
                         state.window.ephemeral.hints.shown(),
-                        (
-                            &state.views,
-                            crate::machines::TileReads {
-                                machines: &state.window.machines,
-                                logos: &state.logos,
-                            },
-                        ),
+                        crate::machines::TileReads {
+                            machines: &state.window.machines,
+                            logos: &state.logos,
+                        },
                         &crate::chat::chips(state),
                     ),
                 ),
@@ -247,13 +238,11 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                     scale,
                     state.window.now_ms,
                     (focus_style, arranging, nudged.as_ref()),
-                    (state.window.follow_next_turn, reduced),
                 ),
             ))
         })
     });
-    let tabs =
-        desktop.and_then(|d| review_tabs(d, &facts.tile_contents, desk.row(&d.id).view.clone(), t));
+    let tabs = desktop.and_then(|d| review_tabs(d, desk.row(&d.id).view.clone(), t));
     let islands = desktop.is_some_and(|d| super::lays_out_islands(d, &facts.settings));
     let tiles = col()
         .key(TILES)
@@ -291,12 +280,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
         .child(attn_ui::blocks::tile_area(tiles))
 }
 
-fn review_tabs(
-    desktop: &Desktop,
-    contents: &attn_client::TileContents,
-    view: super::layout::View,
-    t: &Tokens,
-) -> Option<El> {
+fn review_tabs(desktop: &Desktop, view: super::layout::View, t: &Tokens) -> Option<El> {
     let super::layout::View::Focused(shown) = view else {
         return None;
     };
@@ -305,12 +289,7 @@ fn review_tabs(
         .into_iter()
         .filter_map(|leaf| match leaf.tile()? {
             (kind @ ("markdown" | "seed"), params) => {
-                let key = attn_client::TileKey {
-                    desktop: desktop.id.clone(),
-                    tile: leaf.id.clone(),
-                };
-                let content = contents.get(&key).map(|c| &*c.message);
-                let name = crate::sidebar::model::document_tab(kind, params, content);
+                let name = crate::sidebar::model::document_tab(kind, params);
                 Some((leaf.id.clone(), name))
             }
             _ => None,
@@ -595,7 +574,7 @@ pub(super) fn lone(
     desktop: &Desktop,
     leaf: &Leaf,
     t: &Tokens,
-    (scale, reduced): (f32, bool),
+    scale: f32,
     chrome_leading: f32,
 ) -> El {
     let settles = settles(desktop, &state.facts);
@@ -646,9 +625,6 @@ pub(super) fn lone(
         contents: &state.facts.tile_contents,
         outposts: &state.facts.outposts,
         pictures: &state.pictures,
-        view_tiles: &state.views,
-        scripts: &state.scripts,
-        typing_script: state.window.ephemeral.focus.scripted_inside(),
         notebook: &state.notebook,
         machines: crate::machines::TileReads {
             machines: &state.window.machines,
@@ -673,8 +649,6 @@ pub(super) fn lone(
         scale,
         now_ms: state.window.now_ms,
         chrome_leading,
-        following: state.window.follow_next_turn,
-        reduced,
     };
     tile(leaf, &cx).w_full().h_full()
 }
@@ -690,7 +664,6 @@ type Drawing<'a> = (
     f32,
     i64,
     (super::FocusStyle, bool, Option<&'a super::nudge::Shown>),
-    (bool, bool),
 );
 
 type Stores<'a> = (
@@ -701,7 +674,7 @@ type Stores<'a> = (
     (&'a crate::markdown::Drafts, &'a crate::markdown::Readings),
     (
         Option<&'a crate::hints::Shown>,
-        (&'a crate::view::Tiles, crate::machines::TileReads<'a>),
+        crate::machines::TileReads<'a>,
         &'a [crate::chat::Chip],
     ),
 );
@@ -711,8 +684,8 @@ fn screen(
     desktop: Option<&Desktop>,
     (settles, keys, sublines): HeaderReads,
     holder: Option<&Holder>,
-    (terminals, pictures, notebook, seeds, marks, (hints, (view_tiles, machines), chips)): Stores,
-    (t, scale, now_ms, (focus_style, arranging, nudged), (following, reduced)): Drawing,
+    (terminals, pictures, notebook, seeds, marks, (hints, machines, chips)): Stores,
+    (t, scale, now_ms, (focus_style, arranging, nudged)): Drawing,
 ) -> El {
     let (desk, facts) = (&state.window.desk, &state.facts);
     match desktop {
@@ -771,9 +744,6 @@ fn screen(
                     contents: &facts.tile_contents,
                     outposts: &facts.outposts,
                     pictures,
-                    view_tiles,
-                    scripts: &state.scripts,
-                    typing_script: state.window.ephemeral.focus.scripted_inside(),
                     notebook,
                     machines,
                     acting: &acting,
@@ -789,8 +759,6 @@ fn screen(
                     scale,
                     now_ms,
                     chrome_leading: 0.0,
-                    following,
-                    reduced,
                     folded: &folded,
                 };
                 let placed = desk.placement(&desktop.id, &rendered);
@@ -873,9 +841,6 @@ struct TileCx<'a> {
     contents: &'a attn_client::TileContents,
     outposts: &'a [attn_protocol::OutpostInfo],
     pictures: &'a crate::markdown::Pictures,
-    view_tiles: &'a crate::view::Tiles,
-    scripts: &'a crate::scripts::Scripts,
-    typing_script: Option<&'a str>,
     notebook: &'a crate::notebook::Notebook,
     machines: crate::machines::TileReads<'a>,
     acting: &'a str,
@@ -891,8 +856,6 @@ struct TileCx<'a> {
     t: &'a Tokens,
     scale: f32,
     chrome_leading: f32,
-    following: bool,
-    reduced: bool,
     folded: &'a [String],
 }
 
@@ -1254,41 +1217,23 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                             .child(body)
                     } else {
                         let machines = crate::machine::Machines::of(cx.facts);
-                        match content {
-                            Some(content) if let Some(view) = content.message.view.as_ref() => {
-                                crate::view::body(
-                                    (&leaf.id, held, &title),
-                                    (session.as_deref(), cx.keys.send_marks.as_deref()),
-                                    (content, view),
-                                    machines,
-                                    (cx.view_tiles, cx.scripts, cx.pictures, &cx.marks.1.openers),
-                                    (
-                                        cx.now_ms,
-                                        cx.following,
-                                        cx.reduced,
-                                        cx.typing_script == Some(leaf.id.as_str()),
-                                    ),
-                                    t,
-                                )
-                            }
-                            content => crate::markdown::body(
-                                (&leaf.id, held),
-                                &title,
-                                session.as_deref(),
-                                content,
-                                (
-                                    machines,
-                                    crate::review::setup::Servers {
-                                        sessions: &cx.facts.sessions,
-                                        settings: &cx.facts.settings,
-                                        harnesses: &cx.facts.harnesses,
-                                        now_ms: cx.now_ms,
-                                    },
-                                ),
-                                (cx.pictures, cx.marks.0, cx.marks.1),
-                                t,
+                        crate::markdown::body(
+                            (&leaf.id, held),
+                            &title,
+                            session.as_deref(),
+                            content,
+                            (
+                                machines,
+                                crate::review::setup::Servers {
+                                    sessions: &cx.facts.sessions,
+                                    settings: &cx.facts.settings,
+                                    harnesses: &cx.facts.harnesses,
+                                    now_ms: cx.now_ms,
+                                },
                             ),
-                        }
+                            (cx.pictures, cx.marks.0, cx.marks.1),
+                            t,
+                        )
                     }
                 }
                 Some(TileKind::Seed) => crate::garden::tile_body(
@@ -1419,7 +1364,7 @@ fn document_controls(leaf: &Leaf, cx: &TileCx) -> Option<El> {
             });
             let (path, host, review) = match content {
                 Some(content) => {
-                    if content.message.path.is_empty() || content.message.view.is_some() {
+                    if content.message.path.is_empty() {
                         return None;
                     }
                     (
@@ -1730,7 +1675,6 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
                     .filter(crate::browser::inspectable)
                     .map(|page| devtools_button(&key, page, cx)),
                 (is_tile
-                    && crate::BuiltInView::shown_in(leaf).is_none()
                     && !crate::home::is_home_module(leaf))
                 .then(|| pop_out_button(&cx.desktop.id, &leaf.id, popped, Place::Tile, cx)),
                 is_tile.then(|| close_tile_button(&key, &cx.desktop.id, &leaf.id, cx.t)),

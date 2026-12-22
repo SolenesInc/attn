@@ -27,7 +27,7 @@ const (
 	protocolSchemas = "internal/protocol/schema/tsp-output/json-schema"
 )
 
-var everyFeatureOn = prompts.Values{"artifacts_enabled": "true", "surfaces_enabled": "true"}
+var everyFeatureOn = prompts.Values{"artifacts_enabled": "true", "modules_enabled": "true", "surfaces_enabled": "true"}
 
 var catalogValues = map[string]string{
 	"default_results":         fmt.Sprint(garden.DefaultSearchResults),

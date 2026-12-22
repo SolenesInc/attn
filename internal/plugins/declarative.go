@@ -16,14 +16,7 @@ import (
 
 	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/prompts"
-	"github.com/victorarias/attn/internal/viewlang"
-	"github.com/victorarias/attn/internal/views"
 )
-
-type ViewDeclaration struct {
-	Name string `toml:"name" json:"name"`
-	Path string `toml:"path" json:"path"`
-}
 
 type ModuleDeclaration struct {
 	Name string `toml:"name" json:"name"`
@@ -71,22 +64,10 @@ func (m Manifest) DeclaredSurfaces() []string {
 	if len(m.Skills) > 0 {
 		surfaces = append(surfaces, "skills")
 	}
-	if len(m.Views) > 0 {
-		surfaces = append(surfaces, "views")
-	}
 	if len(m.Modules) > 0 {
 		surfaces = append(surfaces, "modules")
 	}
 	return surfaces
-}
-
-func (m Manifest) ViewFiles(name string) (views.Files, error) {
-	for _, decl := range m.Views {
-		if decl.Name == name {
-			return readDeclaredViewFiles(m.Dir, decl)
-		}
-	}
-	return nil, fmt.Errorf("plugin %q declares no view %q", m.Name, name)
 }
 
 func (m Manifest) ModuleSource(name string) (modules.PluginModule, error) {
@@ -119,9 +100,6 @@ func (m Manifest) ResolvedMCPCommand(decl MCPServerDeclaration) string {
 }
 
 func validateDeclarative(manifest *Manifest) error {
-	if err := validateDeclaredViews(manifest); err != nil {
-		return err
-	}
 	if err := validateDeclaredModules(manifest); err != nil {
 		return err
 	}
@@ -224,13 +202,13 @@ func readDeclaredModuleFiles(pluginDir string, decl ModuleDeclaration) (modules.
 		if !stat.Mode().IsRegular() {
 			return fmt.Errorf("%s: unsupported file type", rel)
 		}
-		data, err := readFileBounded(resolved, views.MaxBytes-totalBytes)
+		data, err := readFileBounded(resolved, modules.MaxCopyBytes-totalBytes)
 		if err != nil {
 			return fmt.Errorf("%s: %w", rel, err)
 		}
 		totalBytes += len(data)
-		if totalBytes > views.MaxBytes {
-			return fmt.Errorf("module files exceed %d bytes", views.MaxBytes)
+		if totalBytes > modules.MaxCopyBytes {
+			return fmt.Errorf("module files exceed %d bytes", modules.MaxCopyBytes)
 		}
 		slash := filepath.ToSlash(rel)
 		files[slash] = data
@@ -246,144 +224,6 @@ func readDeclaredModuleFiles(pluginDir string, decl ModuleDeclaration) (modules.
 		return nil, nil, err
 	}
 	return files, executables, nil
-}
-
-func validateDeclaredViews(manifest *Manifest) error {
-	seen := make(map[string]bool, len(manifest.Views))
-	for i := range manifest.Views {
-		v := &manifest.Views[i]
-		v.Name = strings.TrimSpace(v.Name)
-		v.Path = strings.TrimSpace(v.Path)
-		if err := views.CheckName(v.Name); err != nil {
-			return fmt.Errorf("views[%d].name: %w", i, err)
-		}
-		if seen[v.Name] {
-			return fmt.Errorf("views[%d].name %q is duplicated", i, v.Name)
-		}
-		seen[v.Name] = true
-		if v.Path == "" {
-			return fmt.Errorf("views[%d].path is required", i)
-		}
-		if _, err := readDeclaredViewFiles(manifest.Dir, *v); err != nil {
-			return fmt.Errorf("views[%d] (%s): %w", i, v.Name, err)
-		}
-	}
-	return nil
-}
-
-func readDeclaredViewFiles(pluginDir string, decl ViewDeclaration) (views.Files, error) {
-	target, rootReal, err := resolveWithinPluginDir(pluginDir, decl.Path)
-	if err != nil {
-		return nil, fmt.Errorf("path %q: %w", decl.Path, err)
-	}
-	info, err := os.Stat(target)
-	if err != nil {
-		return nil, fmt.Errorf("path %q: %w", decl.Path, err)
-	}
-	files := views.Files{}
-	totalBytes := 0
-	var viewContent []byte
-	if info.IsDir() {
-		viewFile := filepath.Join(target, views.ViewFile)
-		viewReal, err := ensureResolvedWithin(rootReal, viewFile)
-		if err != nil {
-			return nil, fmt.Errorf("path %q: %s: %w", decl.Path, views.ViewFile, err)
-		}
-		viewInfo, err := os.Stat(viewReal)
-		if err != nil {
-			return nil, fmt.Errorf("path %q: %s: %w", decl.Path, views.ViewFile, err)
-		}
-		if !viewInfo.Mode().IsRegular() {
-			return nil, fmt.Errorf("path %q: %s must be a regular file", decl.Path, views.ViewFile)
-		}
-		err = filepath.WalkDir(target, func(current string, entry fs.DirEntry, walkErr error) error {
-			if walkErr != nil {
-				return walkErr
-			}
-			rel, err := filepath.Rel(target, current)
-			if err != nil {
-				return err
-			}
-			if rel == "." {
-				return nil
-			}
-			if strings.HasPrefix(entry.Name(), ".") {
-				if entry.IsDir() {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			resolved, err := ensureResolvedWithin(rootReal, current)
-			if err != nil {
-				return fmt.Errorf("%s: %w", rel, err)
-			}
-			if entry.Type()&os.ModeSymlink != 0 {
-				stat, err := os.Stat(resolved)
-				if err != nil {
-					return fmt.Errorf("%s: %w", rel, err)
-				}
-				if stat.IsDir() {
-					return fmt.Errorf("%s: symlinked directories are not supported inside plugin views", rel)
-				}
-			}
-			if entry.IsDir() {
-				return nil
-			}
-			stat, err := os.Stat(resolved)
-			if err != nil {
-				return fmt.Errorf("%s: %w", rel, err)
-			}
-			if !stat.Mode().IsRegular() {
-				return fmt.Errorf("%s: unsupported file type", rel)
-			}
-			data, err := readFileBounded(resolved, views.MaxBytes-totalBytes)
-			if err != nil {
-				return fmt.Errorf("%s: %w", rel, err)
-			}
-			totalBytes += len(data)
-			if totalBytes > views.MaxBytes {
-				return fmt.Errorf("view files exceed %d bytes", views.MaxBytes)
-			}
-			files[filepath.ToSlash(rel)] = data
-			return nil
-		})
-		if err != nil {
-			return nil, err
-		}
-		viewContent = files[views.ViewFile]
-	} else {
-		if !info.Mode().IsRegular() {
-			return nil, fmt.Errorf("path %q must be a regular file or directory", decl.Path)
-		}
-		if !strings.EqualFold(filepath.Ext(target), ".md") {
-			return nil, fmt.Errorf("path %q must be a .md file or directory containing %s", decl.Path, views.ViewFile)
-		}
-		data, err := readFileBounded(target, views.MaxBytes)
-		if err != nil {
-			return nil, fmt.Errorf("path %q: %w", decl.Path, err)
-		}
-		if len(data) > views.MaxBytes {
-			return nil, fmt.Errorf("view file exceeds %d bytes", views.MaxBytes)
-		}
-		viewContent = data
-		files[views.ViewFile] = data
-	}
-
-	if !viewlang.IsView(string(viewContent)) {
-		return nil, fmt.Errorf("path %q is not a view: it opens no part of the view language", decl.Path)
-	}
-	checked := viewlang.Check(string(viewContent), viewlang.Folder{Scripts: func(file string) ([]byte, error) {
-		content, ok := files[filepath.ToSlash(filepath.Clean(file))]
-		if !ok {
-			return nil, fs.ErrNotExist
-		}
-		return content, nil
-	}})
-	if len(checked.Problems) > 0 {
-		first := checked.Problems[0]
-		return nil, fmt.Errorf("view has %d problem(s), first at line %d: %s %s", len(checked.Problems), first.Line, first.Text, first.Fix)
-	}
-	return files, nil
 }
 
 func validateDeclaredSkills(manifest *Manifest) error {

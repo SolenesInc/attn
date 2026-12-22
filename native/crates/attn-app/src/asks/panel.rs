@@ -1,11 +1,11 @@
 use std::collections::{HashMap, HashSet};
-use std::hash::{Hash, Hasher};
+use std::hash::Hash;
 
 use attn_client::{Facts, TileKey};
 use attn_protocol::{
-    AskAnswerArtifact, AsksViewShowMessage, DesktopShowSessionMessage, SessionPlacement,
-    SpawnResultMessage, SpawnSessionMessage, TerminalBinding, TileDocumentReadMessage,
-    TileDocumentReadResultMessage, UnregisterMessage,
+    AskAnswerArtifact, DesktopShowSessionMessage, SessionPlacement, SpawnResultMessage,
+    SpawnSessionMessage, TerminalBinding, TileDocumentReadMessage, TileDocumentReadResultMessage,
+    UnregisterMessage,
 };
 use attn_ui::blocks::{
     Block, CountSide, Inline, MemberState, Place, Prose, Sheet, Shelf, ShelfEntry, ShelfMember,
@@ -28,7 +28,6 @@ pub(crate) enum Reference {
     Web(String),
     Artifact(String),
     Terminal(String),
-    View { host: Option<String>, path: String },
     Surface { id: String },
 }
 
@@ -45,9 +44,7 @@ pub(crate) struct Panel {
 impl Reference {
     fn widens(&self) -> Option<Reference> {
         match self {
-            Reference::Artifact(_) | Reference::View { .. } | Reference::Surface { .. } => {
-                Some(self.clone())
-            }
+            Reference::Artifact(_) | Reference::Surface { .. } => Some(self.clone()),
             Reference::Seed(_)
             | Reference::Markdown { .. }
             | Reference::Web(_)
@@ -84,7 +81,6 @@ pub(crate) struct Panels {
     closing: HashSet<String>,
     drawing: Option<String>,
     strip_px: Option<f32>,
-    told_view: Option<(TileKey, Option<String>, String)>,
 }
 
 pub(super) struct Keep {
@@ -165,7 +161,6 @@ impl Panels {
                 | Reference::Markdown { .. }
                 | Reference::Web(_)
                 | Reference::Artifact(_)
-                | Reference::View { .. }
                 | Reference::Surface { .. } => true,
             });
             panel.shown = shown
@@ -175,9 +170,7 @@ impl Panels {
                 && shown_ask == Some(ask.as_str())
                 && !matches!(
                     panel.shown(),
-                    Some(
-                        Reference::Terminal(_) | Reference::View { .. } | Reference::Surface { .. }
-                    )
+                    Some(Reference::Terminal(_) | Reference::Surface { .. })
                 )
             {
                 left_terminal = true;
@@ -210,7 +203,6 @@ impl Panels {
                 | Reference::Web(_)
                 | Reference::Artifact(_)
                 | Reference::Terminal(_)
-                | Reference::View { .. }
                 | Reference::Surface { .. } => None,
             })
             .collect();
@@ -267,7 +259,6 @@ pub(crate) fn shown_seed(state: &State) -> Option<String> {
         | Reference::Web(_)
         | Reference::Artifact(_)
         | Reference::Terminal(_)
-        | Reference::View { .. }
         | Reference::Surface { .. } => None,
     }
 }
@@ -296,7 +287,6 @@ pub(crate) fn shown_web(state: &State) -> Option<String> {
         Reference::Seed(_)
         | Reference::Markdown { .. }
         | Reference::Terminal(_)
-        | Reference::View { .. }
         | Reference::Surface { .. } => None,
     }
 }
@@ -333,15 +323,6 @@ pub(crate) fn shows_artifact(state: &State) -> bool {
     shown_artifact(state).is_some()
 }
 
-fn view_place(ask: &str, host: Option<&str>, path: &str) -> TileKey {
-    let mut hasher = std::hash::DefaultHasher::new();
-    (host, path).hash(&mut hasher);
-    TileKey {
-        desktop: attn_client::ASKS_DESKTOP.to_owned(),
-        tile: format!("{ask}-{:x}", hasher.finish()),
-    }
-}
-
 fn surface_place(ask: &str, id: &str) -> TileKey {
     TileKey {
         desktop: attn_client::ASKS_DESKTOP.to_owned(),
@@ -376,92 +357,25 @@ pub(crate) fn surface_places(state: &State) -> Vec<TileKey> {
         .collect()
 }
 
-pub(crate) fn shown_view(state: &State) -> Option<(TileKey, Option<String>, String)> {
-    let ask = shown_ask(state)?;
-    let Reference::View { host, path } = state.window.asks.panels.of(&ask)?.shown()? else {
-        return None;
-    };
-    Some((
-        view_place(&ask, host.as_deref(), path),
-        host.clone(),
-        path.clone(),
-    ))
-}
-
-pub(crate) fn view_places(state: &State) -> Vec<TileKey> {
-    (state.window.asks.panels.by_ask.iter())
-        .flat_map(|(ask, panel)| panel.tabs.iter().map(move |tab| (ask, tab)))
-        .filter_map(|(ask, tab)| match tab {
-            Reference::View { host, path } => Some(view_place(ask, host.as_deref(), path)),
-            _ => None,
-        })
-        .collect()
-}
-
-pub(crate) fn ask_at(state: &State, place: &TileKey) -> Option<String> {
-    (state.window.asks.panels.by_ask.iter()).find_map(|(ask, panel)| {
-        let draws = |tab: &Reference| {
-            matches!(tab, Reference::View { host, path } if view_place(ask, host.as_deref(), path) == *place)
-        };
-        panel.tabs.iter().any(draws).then(|| ask.clone())
-    })
-}
-
-pub(crate) fn follow_view(state: &mut State, _tx: &mut Tx) {
-    let shown = shown_view(state);
-    let panels = &mut state.window.asks.panels;
-    if panels.told_view == shown {
-        return;
-    }
-    let message = match &shown {
-        Some((place, host, path)) => AsksViewShowMessage {
-            desktop_id: Some(place.desktop.clone()),
-            tile_id: Some(place.tile.clone()),
-            host: host.clone(),
-            path: Some(path.clone()),
-            ..AsksViewShowMessage::new()
-        },
-        None => AsksViewShowMessage::new(),
-    };
-    if state.daemon.send(&message).is_ok() {
-        state.window.asks.panels.told_view = shown;
-    }
-}
-
-pub(crate) fn reconnected(state: &mut State) {
-    state.window.asks.panels.told_view = None;
-}
-
-pub(crate) fn keys_view(state: &State) -> Option<TileKey> {
+fn keys_place(state: &State) -> Option<TileKey> {
     if crate::visibility::covered_layout(state).asks {
         return None;
     }
-    state.window.ephemeral.focus.asks_view()?;
-    shown_view(state)
-        .map(|(place, ..)| place)
-        .or_else(|| shown_surface(state).map(|(place, _)| place))
+    state.window.ephemeral.focus.asks_surface()?;
+    shown_surface(state).map(|(place, _)| place)
 }
 
 pub(crate) fn keys_script(state: &State) -> Option<TileKey> {
-    let place = keys_view(state)?;
-    let has_script = crate::view::scripted_key(state, &place).is_some()
-        || (shown_surface(state).is_some() && crate::surface::enabled(&state.facts));
-    has_script.then_some(place)
+    keys_place(state).filter(|_| crate::surface::enabled(&state.facts))
 }
 
-pub(crate) fn give_view_keys(state: &mut State, tx: &mut Tx) -> bool {
-    let (place, script) = if let Some((place, ..)) = shown_view(state) {
-        let script = crate::view::scripted_key(state, &place);
-        (place, script)
-    } else if let Some((place, _)) = shown_surface(state) {
-        let script =
-            crate::surface::enabled(&state.facts).then(|| crate::scripts::key(&place.tile));
-        (place, script)
-    } else {
+pub(crate) fn give_surface_keys(state: &mut State, tx: &mut Tx) -> bool {
+    let Some((place, _)) = shown_surface(state) else {
         return false;
     };
+    let script = crate::surface::enabled(&state.facts).then(|| crate::scripts::key(&place.tile));
     state.window.ephemeral.focus.push_asks_panel(
-        crate::focus::FocusScope::AsksView(place.clone()),
+        crate::focus::FocusScope::AsksSurface(place.clone()),
         crate::focus::FocusReturn::None,
     );
     if script.is_some() {
@@ -469,7 +383,7 @@ pub(crate) fn give_view_keys(state: &mut State, tx: &mut Tx) -> bool {
     } else {
         state.window.ephemeral.focus.step_out_scripted();
     }
-    let target = script.as_deref().unwrap_or(VIEW_KEYS);
+    let target = script.as_deref().unwrap_or(SURFACE_KEYS);
     if !tx.focus_within(target) {
         tx.focus(target, false);
     }
@@ -558,7 +472,7 @@ pub(crate) fn open(state: &mut State, reference: Reference, tx: &mut Tx) {
         return;
     };
     let was_keys = state.window.ephemeral.focus.asks_terminal()
-        || state.window.ephemeral.focus.asks_view().is_some();
+        || state.window.ephemeral.focus.asks_surface().is_some();
     let panel = state.window.asks.panels.by_ask.entry(ask).or_default();
     let was_shown = panel.shown().cloned();
     panel.shown = match panel.tabs.iter().position(|tab| *tab == reference) {
@@ -580,10 +494,7 @@ pub(crate) fn open(state: &mut State, reference: Reference, tx: &mut Tx) {
     match reference {
         Reference::Markdown { host, path } => read(state, host, path, tx),
         Reference::Seed(_) => crate::garden::follow(state, tx),
-        Reference::Web(_)
-        | Reference::Artifact(_)
-        | Reference::View { .. }
-        | Reference::Surface { .. } => {}
+        Reference::Web(_) | Reference::Artifact(_) | Reference::Surface { .. } => {}
         Reference::Terminal(_) => {
             if was_shown != Some(reference) {
                 crate::follow_terminals(state, tx);
@@ -899,7 +810,7 @@ pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) -> bool {
         return false;
     };
     let was_keys = state.window.ephemeral.focus.asks_terminal()
-        || state.window.ephemeral.focus.asks_view().is_some();
+        || state.window.ephemeral.focus.asks_surface().is_some();
     let Some(panel) = state.window.asks.panels.by_ask.get_mut(&ask) else {
         return false;
     };
@@ -1071,7 +982,6 @@ fn icon_of(tab: &Reference) -> &'static rune::Icon {
         Reference::Markdown { .. } => &attn_ui::icon::MARKDOWN,
         Reference::Web(_) | Reference::Artifact(_) => &attn_ui::icon::BROWSER,
         Reference::Terminal(_) => &attn_ui::icon::TERMINAL,
-        Reference::View { .. } => &attn_ui::icon::MARKDOWN,
         Reference::Surface { .. } => &attn_ui::icon::BOARD,
     }
 }
@@ -1084,12 +994,7 @@ fn state_of(state: &State, tab: &Reference) -> Option<MemberState> {
     (state.terminals.runs_command(runtime)).then_some(MemberState::Working)
 }
 
-pub(crate) fn view(
-    state: &State,
-    ask: &str,
-    (scale, reduced): (f32, bool),
-    t: &Tokens,
-) -> Option<El> {
+pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<El> {
     let panel = state.window.asks.panels.of(ask)?;
     let shown = panel.shown()?;
     let machines = crate::machine::Machines::of(&state.facts);
@@ -1210,60 +1115,6 @@ pub(crate) fn view(
             }
         }
         Reference::Web(_) => sheet.drawing(crate::browser::page_slot(PAGE.to_owned())),
-        Reference::View { host, path } => {
-            let place = view_place(ask, host.as_deref(), path);
-            let content = state.facts.tile_contents.get(&place);
-            let sheet =
-                match content.map(|c| (c, c.message.view.as_ref(), c.message.error.as_ref())) {
-                    Some((_, _, Some(why))) => sheet.push(
-                        Prose::empty("asks.panel.note", format!("Could not read {path}: {why}"))
-                            .build(t),
-                    ),
-                    Some((content, Some(view), None)) => sheet.drawing(
-                        holding_view_keys(crate::view::body(
-                            (
-                                &place.tile,
-                                state.window.ephemeral.focus.asks_view().is_some(),
-                                &tab_name(state, &machines, shown),
-                            ),
-                            (None, None),
-                            (content, view),
-                            crate::machine::Machines::of(&state.facts),
-                            (
-                                &state.views,
-                                &state.scripts,
-                                &state.pictures,
-                                &state.readings.openers,
-                            ),
-                            (
-                                state.window.now_ms,
-                                state.window.follow_next_turn,
-                                reduced,
-                                state.window.ephemeral.focus.scripted_inside()
-                                    == Some(place.tile.as_str()),
-                            ),
-                            t,
-                        ))
-                        .w_full()
-                        .grow(1.0)
-                        .min_h(0.0),
-                    ),
-                    Some((content, None, None)) => sheet.fill(markdown(
-                        state,
-                        &machines,
-                        host.as_deref(),
-                        path,
-                        (&content.message.content, content.revision),
-                        t,
-                    )),
-                    None => sheet
-                        .push(Prose::empty("asks.panel.note", format!("Reading {path}…")).build(t)),
-                };
-            match wide(state) {
-                true => sheet.top(question_strip(state, ask, t)),
-                false => sheet,
-            }
-        }
         Reference::Artifact(_) => {
             let sheet = sheet.drawing(crate::browser::page_slot(PAGE.to_owned()));
             let sheet = match crate::artifact::comments::view(state, &PageId::Asks, t) {
@@ -1282,7 +1133,7 @@ pub(crate) fn view(
         Reference::Surface { id } => {
             let place = surface_place(ask, id);
             let sheet = sheet.drawing(
-                holding_view_keys(crate::surface::panel_body(state, &place, id, t))
+                holding_surface_keys(crate::surface::panel_body(state, &place, id, t))
                     .w_full()
                     .grow(1.0)
                     .min_h(0.0),
@@ -1366,26 +1217,27 @@ fn holding_keys(shown: El) -> El {
 
 pub(crate) const TERMINAL: &str = "asks.panel.terminal";
 
-fn holding_view_keys(shown: El) -> El {
+fn holding_surface_keys(shown: El) -> El {
     col()
-        .key(VIEW_KEYS)
+        .key(SURFACE_KEYS)
         .role("group")
-        .label("View")
+        .label("Surface")
         .focusable(true)
         .no_focus_ring()
         .on_key_preview(|state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
             if ev.key != rune::Key::Escape || !crate::scripts::step_out(state) {
                 return false;
             }
-            tx.focus(VIEW_KEYS, false);
+            tx.focus(SURFACE_KEYS, false);
             true
         })
         .on_key(|state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
             if super::view::panel_key(state, ev, tx) {
                 return true;
             }
-            if let Some(place) = keys_view(state)
-                && crate::view::take_key(state, &place, ev, tx)
+            if !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt)
+                && let Some(place) = keys_place(state)
+                && crate::scripts::enter(state, &place.tile, ev, tx)
             {
                 return true;
             }
@@ -1396,12 +1248,12 @@ fn holding_view_keys(shown: El) -> El {
             !matches!(ev.key, rune::Key::Modifier { .. })
         })
         .on_press_within(|state: &mut State, tx: &mut Tx| {
-            give_view_keys(state, tx);
+            give_surface_keys(state, tx);
         })
         .child(shown)
 }
 
-pub(crate) const VIEW_KEYS: &str = "asks.panel.view";
+pub(crate) const SURFACE_KEYS: &str = "asks.panel.surface";
 
 pub(crate) const MOVE: &str = "asks.panel.move";
 
@@ -1443,7 +1295,7 @@ fn tab_name(state: &State, machines: &crate::machine::Machines, tab: &Reference)
                 }
             })
             .unwrap_or_else(|| "Terminal".to_owned()),
-        Reference::Markdown { host, path } | Reference::View { host, path } => {
+        Reference::Markdown { host, path } => {
             let name = path.rsplit('/').next().unwrap_or(path).to_owned();
             match machines.away(host.as_deref()) {
                 Some(machine) => format!("{name} · {machine}"),

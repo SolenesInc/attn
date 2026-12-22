@@ -264,7 +264,7 @@ fn split_rect(state: &State, desktop: &str, split: &str) -> Option<[f32; 4]> {
 
 /// The shortest a divider leaves a stacked tile: room for the tallest tile header, an agent's,
 /// inside the gap around an island tile, so every tile's title, Focus and close stay in reach.
-/// Measured on 2026-11-28: a view's header 37pt, an agent's 41pt, and an island tile 8pt
+/// Measured on 2026-11-28: a document's header 37pt, an agent's 41pt, and an island tile 8pt
 /// shorter than its place.
 fn stacked_floor() -> f32 {
     TileHeader::height(true) + super::tile_look::ISLAND_GAP

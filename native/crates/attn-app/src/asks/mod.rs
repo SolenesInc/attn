@@ -23,7 +23,7 @@ use crate::State;
 use crate::shell::Layer;
 use crate::sidebar::queue;
 
-pub(crate) use saving::{PAUSE, poll as save_drafts};
+pub(crate) use saving::poll as save_drafts;
 pub(crate) use view::{
     ChipLevel, chip, chip_widths, document, follow_href, open_command_key, panel_surface_key,
     preview, run_scoped, sheet, title_button,
@@ -1465,7 +1465,7 @@ fn sync_store(state: &mut State, tx: &mut Tx) -> bool {
         .then(|| state.shown_ask().map(|(id, _)| id))
         .flatten();
     let panel_has_keys = state.window.ephemeral.focus.asks_terminal()
-        || state.window.ephemeral.focus.asks_view().is_some();
+        || state.window.ephemeral.focus.asks_surface().is_some();
     let kept =
         state
             .window
@@ -1572,44 +1572,6 @@ pub(crate) fn add_condition(state: &mut State, ask: &str, question: &str, tx: &m
     activate(state, ask, Stop::Question(question.to_owned()));
     let ring = tx.by_keys() || tx.focus_visible();
     tx.focus(view::condition_key(question), ring);
-}
-
-pub(crate) fn proposed(state: &mut State, ask: &str, name: &str, value: &serde_json::Value) {
-    let Some(found) = state.facts.asks.iter().find(|a| a.id == ask).cloned() else {
-        return;
-    };
-    let Some(question) = questions(&found)
-        .find(|q| q.key == name)
-        .filter(|_| found.reply.is_none() && state.window.asks.sending.is_none())
-    else {
-        return;
-    };
-    let words = |value: &serde_json::Value| match value {
-        serde_json::Value::String(text) => text.clone(),
-        other => other.to_string(),
-    };
-    let kind = Kind::of(question);
-    let labels: Vec<&str> = question.choices.iter().map(|c| c.label.as_str()).collect();
-    let answer = state.answer(ask, name);
-    match kind {
-        Kind::One if labels.contains(&words(value).as_str()) => {
-            answer.replace_picks(kind, vec![words(value)]);
-            answer.other = TextEdit::default();
-        }
-        Kind::One => {
-            answer.replace_picks(kind, Vec::new());
-            answer.other = rewritten(&answer.other, words(value));
-        }
-        Kind::Any => {
-            let picked = match value {
-                serde_json::Value::Array(items) => items.iter().map(words).collect(),
-                one => vec![words(one)],
-            };
-            answer.replace_picks(kind, picked);
-        }
-        Kind::Text | Kind::Number => answer.text = rewritten(&answer.text, words(value)),
-        Kind::File | Kind::Unknown => {}
-    }
 }
 
 pub(crate) fn accept_recommended(state: &mut State, ask: &str) {

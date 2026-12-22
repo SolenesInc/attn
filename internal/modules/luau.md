@@ -38,7 +38,7 @@ return {
 - `read.value(...parts)` subscribes to that exact path; read the narrowest value needed. The `read` passed to `order` and `row` reads that list's owner; call `store.read` or `store.of(other).read` for another owner. Items and `read` results are read-only.
 - `ui.list` scrolls on its own, so keep it the last child of a column with `grow = 1, minH = 0`. Pass `scrollY = false` to share scroll with an enclosing `ui.col({ scrollY = true })`.
 - Draw `ui.field`, `ui.keys`, `ui.popover`, and `ui.menu` from `render` (anchored to a row part by key when needed), never inside `row` or `head`, because cached rows drop those parts on redraw.
-- Do not require `@attn/tile` (that is for views; the check refuses it). Use `attn.size()` for layout size (treat `0, 0` before first layout as wide). Per-frame motion uses `attn.everyFrame(true)` with exported `frame(dt)`: return `true` only when parts must rebuild (`nil` or `false` updates canvases and `ui.live` values without rebuilding parts). `task.wait(seconds)` and `task.delay(seconds, fn)` are for waiting.
+- Use `attn.size()` for layout size (treat `0, 0` before first layout as wide). Per-frame motion uses `attn.everyFrame(true)` with exported `frame(dt)`: return `true` only when parts must rebuild (`nil` or `false` updates canvases and `ui.live` values without rebuilding parts). `task.wait(seconds)` and `task.delay(seconds, fn)` are for waiting.
 - `attn.run(command, args)` and a write to home data (`store.put(...parts, value)`, `store.remove(...parts)`) run only from a user act (press, key/text, submit, paste, menu pick, drop, or link press — not `frame`, `reappear`, hover, `onFocus`, drag move, or scroll) and return `{ outcome, result, reason, run }`. The module's own commands with `effect = "read"` also run with no such act: from a scroll, a hover, a timer, or a task (in `frame` and `reappear`, wrap it in `task.spawn`), but never while a screen draws or orders a list. A handler may run at most one command or home write first; after it answers, only `store.put`, `store.remove` and reads may run (sequentially). Writes to window and machine data answer at once from any handler, timer, or `frame`, outside that limit. On the phone only `agent.open` runs; other commands and home writes return `refused`.
 - Bind `Escape` in a screen only while it has somewhere to go back to (such as closing a detail view), so `Escape` still lets the user leave the tile.
 - A `ui.list` row's key, for an `anchor` or `attn.scrollIntoView`, is `<list key>/<item key>`.
@@ -46,6 +46,29 @@ return {
 - Each tile keeps its own `attn.subject()` for life, along with separate field drafts and list cursors.
 - In a sidebar screen, put the main agent list first: ⌘↓ / ⌘↑ walk it. A sidebar screen draws inside attn's sidebar frame (with its resize edge) in the attention queue flow only, and keeps its state across flow switches and daemon reconnects.
 - The phone omits desktop-only `store.of("attn")` data (listed under "On the desktop only" in `attn module guide types`), so handle `nil` or empty values if the screen also shows on the phone.
+
+## Draw with @rune/ui
+
+Containers take `(props, children)`: `ui.col` stacks its children, `ui.row` lines them up, `ui.box` holds them as a row whose `pin`ned children sit on top, out of the flow. `ui.spacer()` takes the free room in a row or a column. A child is an element, a string or number (drawn as text), or `nil` to skip.
+
+- `ui.text(content, props?)`: one run of text. `ui.rich(items, props?)` mixes runs: each item is a string or `{ text, color, bold, weight, italic, mono, size, underline, strike, href }`, and `onLink` hears a pressed `href`.
+- `ui.virtualList({ count, renderRow = fn(i), estimatedRowHeight, rowKey = fn(i), version, rowVersions, key, gap })`: a long list that builds only the rows in view. Give it `grow = 1`, or it sizes to all its rows. Bump `version` when rows are added, removed or reordered.
+- `ui.each(items, key, version, build)`: one child per item, rebuilt only when that item's `version` field changes.
+- `ui.hex("#rrggbb")`: a colour outside the palette.
+- `ui.live(x, y)` for `offset`, or `ui.live(n)` for `scale`, `rotate` or `opacity`: a value to pass as that prop. `v:set(...)` moves what binds it at the next paint, and `v:get()` reads it back.
+
+Props every element takes, spelled as here:
+
+- Size: `w`, `h` (points, `"full"` or `"40%"`), `grow`, `shrink`, `minW`, `maxW`, `minH`, `maxH`, `aspect`.
+- Spacing: `pad`, `px`, `py`, `pt`, `pr`, `pb`, `pl`, the same with `m` for margins, `gap`, `align` (`start`, `center`, `end`, `stretch`), `justify` (`start`, `center`, `end`, `between`), `center`, `wrap`, `cols`.
+- Look: `fill`, `border`, `borderWidth`, `radius`, `clip`, `opacity`, `shadow`, `gradient`, `hover`, `press`, `cursor`, `selected`, `disabled`.
+- Text, on `ui.text` and `ui.rich`: `size`, `weight` (`regular`, `medium`, `semibold`, `bold`), `color`, `mono`, `tabular`, `truncate`, `maxLines`, `noWrap`, `textAlign` (`start`, `center`, `end`), `lineHeight`.
+- Input: `key`, `onPress`, `onHover`, `focusable`, `role`, `label`, `help` (a tooltip).
+- Place and motion: `pin = { left, top, right, bottom }` (points from the edges of the parent `ui.box`; give two to place a label, all four to cover the box), `offset = { x, y }`, `scale`, `rotate` (degrees), `raise` (draw above siblings), `layout = true` (spring to a new place), `matched = "name"` (fly between two renders), `enter` and `exit` (such as `"fade slide-up:8 spring:0.25"`, or `"none"`).
+
+A wrong type stops the script with an error naming the prop, such as `pad must be a number, got string`. Flags take `true`, not `1`.
+
+Colours are attn's palette names: `bg`, `panel`, `tile`, `elevated`, `selected`, `input`, `button`, `border`, `border-hover`, `border-subtle`, `focus`, `text`, `text-2`, `text-3`, `muted`, `accent`, `brand`, `primary`, `on-primary`, `success`, `warning`, `error`, and the states `working`, `waiting`, `idle`, `approval`, `scheduled`, `unknown`. They follow the theme. An unknown name draws nothing, with no error.
 
 ## attn's elements in a screen
 

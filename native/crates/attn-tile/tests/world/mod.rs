@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::AtomicU32;
 
-use attn_protocol::ViewPartScript;
+use attn_tile::OneFile;
 use attn_tile::{Asked, Called, Data, Given, Pictures, Saved, Scripts, Stats};
 use rune::{App, AppSpec, Cx, El, Env, Runtime, Tx, Waker, col, el, row};
 
@@ -18,7 +18,7 @@ pub type ScreenFiles = Arc<BTreeMap<String, String>>;
 
 pub struct World {
     pub scripts: Scripts<World>,
-    pub tiles: Vec<(String, ViewPartScript)>,
+    pub tiles: Vec<(String, OneFile)>,
     pub screens: Vec<(String, String, ScreenFiles)>,
     pub pictures: Option<Pictures>,
     pub subjects: BTreeMap<String, Data>,
@@ -47,19 +47,11 @@ fn cpu_ms<T>(f: impl FnOnce() -> T) -> (T, f64) {
     )
 }
 
-/// The tile `name`: one of the view language's reference tiles, which `attn view guide script`
-/// shows, or one of this crate's own test tiles in `tiles/`.
-pub fn tile(name: &str) -> ViewPartScript {
-    let manifest = env!("CARGO_MANIFEST_DIR");
-    let path = [
-        format!("{manifest}/../../../internal/viewlang/testdata/v1/tiles/{name}.luau"),
-        format!("{manifest}/tiles/{name}.luau"),
-    ]
-    .into_iter()
-    .find(|path| std::path::Path::new(path).exists())
-    .unwrap_or_else(|| panic!("no tile {name}"));
+/// The test tile `name` in `tiles/`.
+pub fn tile(name: &str) -> OneFile {
+    let path = format!("{}/tiles/{name}.luau", env!("CARGO_MANIFEST_DIR"));
     let source = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    ViewPartScript {
+    OneFile {
         file: format!("{name}.luau"),
         source,
     }
@@ -88,8 +80,8 @@ pub fn board() -> Data {
     )
 }
 
-pub fn inline(source: &str) -> ViewPartScript {
-    ViewPartScript {
+pub fn inline(source: &str) -> OneFile {
+    OneFile {
         file: "tile.luau".into(),
         source: source.into(),
     }
@@ -102,7 +94,7 @@ fn view(world: &World, cx: &mut Cx<World>) -> El {
 }
 
 fn grid(world: &World, _: &mut Cx<World>) -> El {
-    let shown: Vec<&(String, ViewPartScript)> = world
+    let shown: Vec<&(String, OneFile)> = world
         .tiles
         .iter()
         .filter(|(key, _)| world.shown.contains(key))
@@ -181,12 +173,12 @@ pub struct Window {
 
 impl Window {
     /// The tiles, all shown, laid out `COLUMNS` to a row, each in a `CELL`.
-    pub fn new(tiles: Vec<(&str, ViewPartScript)>) -> Window {
+    pub fn new(tiles: Vec<(&str, OneFile)>) -> Window {
         Window::sized(tiles, CELL)
     }
 
-    pub fn sized(tiles: Vec<(&str, ViewPartScript)>, cell: (f32, f32)) -> Window {
-        let tiles: Vec<(String, ViewPartScript)> =
+    pub fn sized(tiles: Vec<(&str, OneFile)>, cell: (f32, f32)) -> Window {
+        let tiles: Vec<(String, OneFile)> =
             tiles.into_iter().map(|(k, p)| (k.to_owned(), p)).collect();
         let rows = tiles.len().div_ceil(COLUMNS).max(1);
         let size = (

@@ -15,7 +15,6 @@ import (
 	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/surface"
-	"github.com/victorarias/attn/internal/viewlang"
 )
 
 type surfaceMetric struct {
@@ -51,12 +50,6 @@ func (e *editor) surfacesReport(ctx context.Context, base string) (surfacesRepor
 		}
 	}
 
-	viewRef, err := viewlang.Reference()
-	if err != nil {
-		return surfacesReport{}, err
-	}
-	scriptPart, _ := viewRef.Part("script")
-
 	metrics := []surfaceMetric{
 		{"internal/prompts", "session/launch (tools, terminal)", utf8.RuneCountInString(toolsLaunch.Instructions()), 0},
 		{"internal/prompts", "session/launch (CLI, terminal)", utf8.RuneCountInString(baseLaunch.Instructions()), 0},
@@ -72,8 +65,6 @@ func (e *editor) surfacesReport(ctx context.Context, base string) (surfacesRepor
 		{"internal/modules", "module guide surface", utf8.RuneCountInString(modules.SurfaceGuide() + "\n" + surface.Reference()), 0},
 		{"internal/modules", "module guide types", utf8.RuneCountInString(modules.Types()), 0},
 		{"internal/surface", "surface guide", utf8.RuneCountInString(surface.Guide()), 0},
-		{"internal/viewlang", "view guide", utf8.RuneCountInString(viewRef.Guide), 0},
-		{"internal/viewlang", "view guide script", utf8.RuneCountInString(scriptPart), 0},
 	}
 
 	report := surfacesReport{Base: base, Metrics: metrics}
@@ -98,9 +89,6 @@ func isPromptSurfaceFile(path string) bool {
 		return true
 	}
 	if strings.HasPrefix(path, "internal/surface/catalog/") || path == "internal/surface/reference.md" || path == "internal/surface/guide.md" {
-		return true
-	}
-	if path == "internal/viewlang/reference.md" || strings.HasPrefix(path, "internal/viewlang/catalog/") {
 		return true
 	}
 	return false

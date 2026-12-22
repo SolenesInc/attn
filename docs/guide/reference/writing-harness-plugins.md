@@ -6,9 +6,9 @@ when it takes an initial prompt, and Attn launches it in a terminal like Claude 
 no restart. You write a harness driver in TypeScript with
 [`@victorarias/attn-plugin`](https://www.npmjs.com/package/@victorarias/attn-plugin),
 or in any language that speaks the JSON-RPC described below. A plugin can also
-declaratively bundle views, agent skills, and MCP server configs in
+declaratively bundle modules, agent skills, and MCP server configs in
 `attn-plugin.toml`, either on its own without a plugin process or alongside a
-driver. See [Declarative bundles: views, skills and MCP servers](#declarative-bundles-views-skills-and-mcp-servers).
+driver. See [Declarative bundles: modules, skills and MCP servers](#declarative-bundles-modules-skills-and-mcp-servers).
 
 What you need: `bun` on the machine that runs the Attn daemon, and an Attn
 daemon built from source revision `13595cac6922bb7b2d3d89d62e4879be500f7aa3`
@@ -243,14 +243,14 @@ drives:
 
 To turn an installed plugin off without deleting its files, run
 `attn plugin disable <name>`. Attn stops its process if it has one and withdraws
-its declared views, skills, and MCP servers. Disable refuses a plugin that owns
+its declared modules, skills, and MCP servers. Disable refuses a plugin that owns
 an active driver run. Run `attn plugin enable <name>` to
 turn it back on.
 
 Both commands act on the plugin installed on the machine you run them on.
 Disabling it on an outpost withdraws its skills and MCP servers from agents
-there. Views and agent launches come from the home, so disabling it at the home
-also removes its views for outpost agents and stops outposts from starting its
+there. Modules and agent launches come from the home, so disabling it at the home
+also removes its modules for outpost agents and stops outposts from starting its
 harness.
 
 Settings → Plugins offers them as buttons: Reload on a linked plugin, Update on
@@ -270,11 +270,11 @@ keeps the version it loaded until its session reloads or a new session starts.
 
 `attn plugin remove` still refuses a plugin that owns a running session.
 
-## Declarative bundles: views, skills and MCP servers
+## Declarative bundles: modules, skills and MCP servers
 
-A plugin that only ships views, skills or MCP servers needs no `[plugin]`
+A plugin that only ships modules, skills or MCP servers needs no `[plugin]`
 entrypoint and no runtime dependency. Leave `[plugin]` out of `attn-plugin.toml`
-and declare at least one of `views`, `skills` or `mcp_servers`:
+and declare at least one of `modules`, `skills` or `mcp_servers`:
 
 ```toml
 name = "acme-kit"
@@ -284,9 +284,9 @@ description = "Acme dashboards, skills and MCP tools"
 
 skills = ["skills"]
 
-[[views]]
+[[modules]]
 name = "acme-status"
-path = "views/status"
+path = "modules/status"
 
 [[mcp_servers]]
 name = "acme-api"
@@ -309,24 +309,23 @@ ACME_ENV = "${ACME_ENV}"
 Attn starts no subprocess and runs no `bun install` for a declarative-only
 plugin. `attn plugin list` reports it as `runtime_state: "loaded"` and
 `health_status: "healthy"`, and lists its declared `surfaces` (`mcp`, `skills`,
-`views`). A process plugin with `[plugin]` can declare the same sections too.
-When two enabled plugins declare the same view, skill, or MCP server name, the
+`modules`). A process plugin with `[plugin]` can declare the same sections too.
+When two enabled plugins declare the same module, skill, or MCP server name, the
 higher-priority plugin wins. Every declared path must stay inside the plugin
 directory. Symlinks pointing outside the plugin directory are refused at load
 time.
 
-- **Views (`[[views]]`)**: each entry takes a valid view `name` (it cannot
-  shadow Attn's built-in views) and a relative `path` to a `.md` view file or a
-  folder containing `view.md`, checked with the view language when the manifest
-  loads. Enabled plugin views appear in `attn view list` and open with
-  `attn view show`, `read`, `export`, `edit`, and `fork`. A kept user or agent
-  edit overrides the plugin's copy. While that plugin provides the name,
-  `attn view restore <name> --original` drops the edit. If you disable or
-  uninstall the plugin, the edit stays in the profile, and you cannot restore
-  the original until the plugin provides the view again. A view you kept or
-  forked under the same name also hides the plugin's copy, but it is your own
-  view, so it has no original. An unmodified plugin view is removed cleanly when
-  the plugin is disabled or uninstalled.
+- **Modules (`[[modules]]`)**: each entry takes a valid module `name` and a
+  relative `path` to a folder with a `module.toml`, checked when the plugin's
+  manifest loads. The folder may not hold symlinked directories, and its files may
+  add up to at most 4 MiB. Attn's built-in module wins over a plugin's module of
+  the same name. The modules of enabled plugins run while both **Surfaces** and
+  **Modules** are on in **Settings → Experimental**. `attn module ls` lists
+  them, and `attn module open` shows a screen. `attn module edit` copies the
+  plugin's files into the profile. The copy follows plugin updates until it is
+  changed; from then on the profile's version runs, and
+  `attn module restore <name>` goes back to the plugin's files. An unmodified
+  plugin module goes away when the plugin is disabled or uninstalled.
 - **Skills (`skills`)**: a list of relative directories inside the plugin, each
   holding `<skill>/SKILL.md` subdirectories without symlinks (they cannot shadow
   `attn` or Attn's bundled workflow skills). Attn syncs enabled plugin skills

@@ -228,7 +228,7 @@ fn desktop() {
             inline(&circles(4_000))
         };
         let moving: Vec<String> = (0..animated).map(|i| format!("tile-{i}")).collect();
-        let mut tiles: Vec<(String, attn_protocol::ViewPartScript)> =
+        let mut tiles: Vec<(String, attn_tile::OneFile)> =
             moving.iter().map(|n| (n.clone(), script.clone())).collect();
         tiles.extend((0..idle).map(|i| (format!("idle-{i}"), tile("board"))));
         let mut cells = Vec::new();

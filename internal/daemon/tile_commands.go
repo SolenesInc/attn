@@ -421,19 +421,19 @@ func (d *Daemon) runTileShot(ctx context.Context, c command.Caller, a command.Ti
 	return protocol.TileShotResult{File: to, Width: width, Height: height}, nil
 }
 
-func (d *Daemon) pictureOf(tile placedTile) (protocol.ViewTileResultMessage, error) {
+func (d *Daemon) pictureOf(tile placedTile) (protocol.TileResultMessage, error) {
 	if !tile.rules().browserPage {
-		return d.askPlacedTiles(tile.profileID, tile.name, []placedTile{tile}, protocol.ViewTileRequestMessage{Action: protocol.ViewTileActionShot})
+		return d.askPlacedTiles(tile.profileID, tile.name, []placedTile{tile}, protocol.TileRequestMessage{Action: protocol.TileActionShot})
 	}
 	if d.browserHost() == nil {
-		return protocol.ViewTileResultMessage{}, command.Refuse(command.CodeAppUnavailable, "the attn app is not open, so no page can be pictured")
+		return protocol.TileResultMessage{}, command.Refuse(command.CodeAppUnavailable, "the attn app is not open, so no page can be pictured")
 	}
 	page := browserTarget{desktopID: tile.key.desktopID, tileID: tile.key.tileID}
 	taken := d.runLocalBrowserControl(page, "screenshot", "", &browserControl{}, browserControlDefaultTimeout)
 	if taken.err != "" {
-		return protocol.ViewTileResultMessage{}, command.Refuse(command.CodeRefused, "%s", taken.err)
+		return protocol.TileResultMessage{}, command.Refuse(command.CodeRefused, "%s", taken.err)
 	}
-	return protocol.ViewTileResultMessage{Png: &taken.data}, nil
+	return protocol.TileResultMessage{Png: &taken.data}, nil
 }
 
 func (d *Daemon) runTilePress(_ context.Context, c command.Caller, a command.TilePressArgs) (any, error) {
@@ -441,7 +441,7 @@ func (d *Daemon) runTilePress(_ context.Context, c command.Caller, a command.Til
 	if err != nil {
 		return nil, err
 	}
-	request, err := viewPressRequest(tilePress{keys: a.Keys, hover: a.Hover, at: a.At, from: a.From, to: a.To})
+	request, err := tilePressRequest(tilePress{keys: a.Keys, hover: a.Hover, at: a.At, from: a.From, to: a.To})
 	if err != nil {
 		return nil, err
 	}

@@ -36,7 +36,7 @@ func TestSurfacesCommandReportsAllPromptSurfaces(t *testing.T) {
 			t.Errorf("metric %s / %s reports the limit %d; every catalog text but the server instructions has one", m.Surface, m.Name, m.Limit)
 		}
 	}
-	for _, want := range []string{"internal/prompts", "internal/catalog", "internal/modules", "internal/surface", "internal/viewlang"} {
+	for _, want := range []string{"internal/prompts", "internal/catalog", "internal/modules", "internal/surface"} {
 		if !seen[want] {
 			t.Errorf("surfaces report omitted %s", want)
 		}

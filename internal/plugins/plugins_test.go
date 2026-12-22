@@ -99,7 +99,8 @@ func TestDiscoverSkipsAPluginStillBeingInstalled(t *testing.T) {
 }
 
 func TestLoadManifestDeclarativeBundlesValidateEverySurfaceAndRefuseUnsafeDeclarations(t *testing.T) {
-	const validView = "# Acme Status\n\n:::facts\nService | Acme\n:::\n"
+	const validModule = "name = \"acme-status\"\ntitle = \"Acme Status\"\n\n[screen.status]\nscript = \"status.luau\"\nplace = \"tile\"\n"
+	const validScreen = "return { render = function() end }\n"
 	const validSkill = "---\nname: acme-deploy\ndescription: Deploy Acme\n---\nRun deploy.\n"
 
 	type file struct {
@@ -107,7 +108,7 @@ func TestLoadManifestDeclarativeBundlesValidateEverySurfaceAndRefuseUnsafeDeclar
 		mode os.FileMode
 	}
 
-	t.Run("declarative-only plugin loads views skills and mcp servers without a process", func(t *testing.T) {
+	t.Run("declarative-only plugin loads modules skills and mcp servers without a process", func(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "acme-kit")
 		files := map[string]file{
 			ManifestName: {body: `name = "acme-kit"
@@ -116,13 +117,9 @@ attn_api_version = 7
 description = "Acme bundle"
 skills = ["skills"]
 
-[[views]]
+[[modules]]
 name = "acme-status"
-path = "views/status"
-
-[[views]]
-name = "acme-single"
-path = "views/single.md"
+path = "modules/status"
 
 [[mcp_servers]]
 name = "acme-api"
@@ -147,9 +144,8 @@ name = "acme-npx"
 command = "npx"
 args = ["-y", "@acme/mcp"]
 `, mode: 0o644},
-			"views/status/view.md":          {body: validView, mode: 0o644},
-			"views/status/data.json":        {body: `{"ok":true}`, mode: 0o644},
-			"views/single.md":               {body: validView, mode: 0o644},
+			"modules/status/module.toml":    {body: validModule, mode: 0o644},
+			"modules/status/status.luau":    {body: validScreen, mode: 0o644},
 			"skills/acme-deploy/SKILL.md":   {body: validSkill, mode: 0o644},
 			"skills/acme-deploy/ref/doc.md": {body: "reference\n", mode: 0o644},
 			"bin/acme-mcp":                  {body: "#!/bin/sh\nexit 0\n", mode: 0o755},
@@ -171,22 +167,8 @@ args = ["-y", "@acme/mcp"]
 		if manifest.HasProcess() {
 			t.Errorf("HasProcess = true, want false for declarative-only manifest")
 		}
-		if got, want := manifest.DeclaredSurfaces(), []string{"mcp", "skills", "views"}; !slices.Equal(got, want) {
+		if got, want := manifest.DeclaredSurfaces(), []string{"mcp", "skills", "modules"}; !slices.Equal(got, want) {
 			t.Errorf("DeclaredSurfaces = %v, want %v", got, want)
-		}
-		folderFiles, err := manifest.ViewFiles("acme-status")
-		if err != nil {
-			t.Fatalf("ViewFiles(acme-status): %v", err)
-		}
-		if string(folderFiles["view.md"]) != validView || string(folderFiles["data.json"]) != `{"ok":true}` {
-			t.Errorf("ViewFiles(acme-status) = %v, want view.md and data.json", folderFiles)
-		}
-		singleFiles, err := manifest.ViewFiles("acme-single")
-		if err != nil {
-			t.Fatalf("ViewFiles(acme-single): %v", err)
-		}
-		if string(singleFiles["view.md"]) != validView || len(singleFiles) != 1 {
-			t.Errorf("ViewFiles(acme-single) = %v, want only view.md", singleFiles)
 		}
 		skills, err := manifest.BundledSkills()
 		if err != nil {
@@ -214,16 +196,17 @@ attn_api_version = 7
 kind = "executable"
 path = "bin/driver"
 
-[[views]]
-name = "hybrid-board"
-path = "board.md"
+[[modules]]
+name = "acme-status"
+path = "board"
 
 [[mcp_servers]]
 name = "hybrid-mcp"
 url = "https://mcp.hybrid.example"
 `, mode: 0o644},
-			"bin/driver": {body: "#!/bin/sh\nexit 0\n", mode: 0o755},
-			"board.md":   {body: validView, mode: 0o644},
+			"bin/driver":        {body: "#!/bin/sh\nexit 0\n", mode: 0o755},
+			"board/module.toml": {body: validModule, mode: 0o644},
+			"board/status.luau": {body: validScreen, mode: 0o644},
 		} {
 			path := filepath.Join(root, filepath.FromSlash(rel))
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -240,7 +223,7 @@ url = "https://mcp.hybrid.example"
 		if !manifest.HasProcess() {
 			t.Errorf("HasProcess = false, want true")
 		}
-		if got, want := manifest.DeclaredSurfaces(), []string{"mcp", "views"}; !slices.Equal(got, want) {
+		if got, want := manifest.DeclaredSurfaces(), []string{"mcp", "modules"}; !slices.Equal(got, want) {
 			t.Errorf("DeclaredSurfaces = %v, want %v", got, want)
 		}
 	})
@@ -255,38 +238,20 @@ url = "https://mcp.hybrid.example"
 		{
 			name:     "neither process nor declarative surface",
 			manifest: "name = \"empty\"\nversion = \"0.1.0\"\nattn_api_version = 7\n",
-			wantErr:  "manifest must declare a [plugin] entrypoint or at least one view, module, skill directory, or MCP server",
+			wantErr:  "manifest must declare a [plugin] entrypoint or at least one module, skill directory, or MCP server",
 		},
 		{
-			name:     "view shadows built-in view",
-			manifest: "name = \"v\"\nversion = \"0.1.0\"\nattn_api_version = 7\n\n[[views]]\nname = \"sessions\"\npath = \"v.md\"\n",
-			files:    map[string]file{"v.md": {validView, 0o644}},
-			wantErr:  "is one of attn's own views",
-		},
-		{
-			name:     "view path traversal",
-			manifest: "name = \"v\"\nversion = \"0.1.0\"\nattn_api_version = 7\n\n[[views]]\nname = \"escape\"\npath = \"../outside.md\"\n",
-			files:    map[string]file{"../outside.md": {validView, 0o644}},
+			name:     "module path traversal",
+			manifest: "name = \"m\"\nversion = \"0.1.0\"\nattn_api_version = 7\n\n[[modules]]\nname = \"acme-status\"\npath = \"../outside\"\n",
+			files:    map[string]file{"../outside/module.toml": {validModule, 0o644}, "../outside/status.luau": {validScreen, 0o644}},
 			wantErr:  "must stay within the plugin directory",
 		},
 		{
-			name:     "view symlink escaping plugin directory",
-			manifest: "name = \"v\"\nversion = \"0.1.0\"\nattn_api_version = 7\n\n[[views]]\nname = \"escape\"\npath = \"link.md\"\n",
-			files:    map[string]file{"../outside.md": {validView, 0o644}},
-			symlinks: map[string]string{"link.md": "../outside.md"},
+			name:     "module symlink escaping plugin directory",
+			manifest: "name = \"m\"\nversion = \"0.1.0\"\nattn_api_version = 7\n\n[[modules]]\nname = \"acme-status\"\npath = \"link\"\n",
+			files:    map[string]file{"../outside/module.toml": {validModule, 0o644}, "../outside/status.luau": {validScreen, 0o644}},
+			symlinks: map[string]string{"link": "../outside"},
 			wantErr:  "must stay within the plugin directory",
-		},
-		{
-			name:     "view invalid viewlang syntax",
-			manifest: "name = \"v\"\nversion = \"0.1.0\"\nattn_api_version = 7\n\n[[views]]\nname = \"bad\"\npath = \"bad.md\"\n",
-			files:    map[string]file{"bad.md": {"# Broken\n\n:::facts\nA | 1\n:::\n\n:::lst rows\n:::\n", 0o644}},
-			wantErr:  "view has 1 problem",
-		},
-		{
-			name:     "view plain markdown without parts",
-			manifest: "name = \"v\"\nversion = \"0.1.0\"\nattn_api_version = 7\n\n[[views]]\nname = \"plain\"\npath = \"plain.md\"\n",
-			files:    map[string]file{"plain.md": {"# Just markdown\n", 0o644}},
-			wantErr:  "is not a view",
 		},
 		{
 			name:     "skill path traversal",
@@ -307,12 +272,6 @@ url = "https://mcp.hybrid.example"
 			files:    map[string]file{"skills/demo/SKILL.md": {validSkill, 0o644}, "shared.md": {"ref", 0o644}},
 			symlinks: map[string]string{"skills/demo/ref.md": "../../shared.md"},
 			wantErr:  "symlinks are not supported inside plugin skills",
-		},
-		{
-			name:     "view script missing file refused",
-			manifest: "name = \"v\"\nversion = \"0.1.0\"\nattn_api_version = 7\n\n[[views]]\nname = \"scripted\"\npath = \"views/scripted\"\n",
-			files:    map[string]file{"views/scripted/view.md": {"# Scripted\n\n:::script file=\"app.luau\"\n:::\n", 0o644}},
-			wantErr:  "not in the view's folder",
 		},
 		{
 			name:     "skill shadows reserved attn-workflow",
@@ -398,8 +357,7 @@ func TestDeclarativePluginInstallAndReloadSkipBunInstall(t *testing.T) {
 	source := filepath.Join(t.TempDir(), "src-kit")
 	dest := t.TempDir()
 	for rel, body := range map[string]string{
-		ManifestName:   "name = \"src-kit\"\nversion = \"0.1.0\"\nattn_api_version = 7\n\n[[views]]\nname = \"kit-view\"\npath = \"view.md\"\n",
-		"view.md":      "# Kit\n\n:::facts\nStatus | ok\n:::\n",
+		ManifestName:   "name = \"src-kit\"\nversion = \"0.1.0\"\nattn_api_version = 7\n\n[[mcp_servers]]\nname = \"kit-api\"\nurl = \"https://mcp.kit.example\"\n",
 		"package.json": "{not valid json",
 	} {
 		path := filepath.Join(source, rel)

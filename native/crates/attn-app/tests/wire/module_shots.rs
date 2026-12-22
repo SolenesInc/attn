@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use attn_protocol::{
     ModuleDataChange, ModuleDataChangedEvent, ModuleProgramSetResultEvent, ModuleProgramsEvent,
-    ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, ViewTilePoint, ViewTileRequestMessage,
+    ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, TilePoint, TileRequestMessage,
 };
 use attn_testkit::{Target, World, message};
 use base64::Engine as _;
@@ -102,8 +102,8 @@ fn crashed_beside_an_agent(drawn_by: DrawnBy, theme: &str) -> World {
     world
 }
 
-fn ask(world: &mut World, id: &str, request: ViewTileRequestMessage) -> Value {
-    world.daemon.emit(ViewTileRequestMessage {
+fn ask(world: &mut World, id: &str, request: TileRequestMessage) -> Value {
+    world.daemon.emit(TileRequestMessage {
         request_id: id.into(),
         desktop_id: "d1".into(),
         tile_id: "module-tile".into(),
@@ -111,7 +111,7 @@ fn ask(world: &mut World, id: &str, request: ViewTileRequestMessage) -> Value {
     });
     world.settle();
     world.settle();
-    (world.daemon.sent_of("view_tile_result").into_iter())
+    (world.daemon.sent_of("tile_result").into_iter())
         .find(|r| r["request_id"] == id)
         .unwrap_or_else(|| panic!("the window never answered {id}"))
 }
@@ -120,9 +120,9 @@ fn shot(world: &mut World) -> image::RgbaImage {
     let answer = ask(
         world,
         "shot",
-        ViewTileRequestMessage {
+        TileRequestMessage {
             action: "shot".into(),
-            ..ViewTileRequestMessage::new()
+            ..TileRequestMessage::new()
         },
     );
     let png = (base64::engine::general_purpose::STANDARD)
@@ -144,13 +144,13 @@ fn press_at(world: &mut World, id: &str, target: Target) {
     let answer = ask(
         world,
         id,
-        ViewTileRequestMessage {
+        TileRequestMessage {
             action: "press".into(),
-            at: Some(ViewTilePoint {
+            at: Some(TilePoint {
                 x: f64::from(x + w / 2.0),
                 y: f64::from(y + h / 2.0),
             }),
-            ..ViewTileRequestMessage::new()
+            ..TileRequestMessage::new()
         },
     );
     assert_eq!(answer["success"], true, "{answer}");

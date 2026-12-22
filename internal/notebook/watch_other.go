@@ -25,8 +25,6 @@ func newTreeBackend(root string) (treeBackend, error) {
 	return newNotifyBackend(root, true)
 }
 
-func fileWatchKey(filePath string) string { return filepath.Dir(filePath) }
-
 func newFileBackend(filePath string) (treeBackend, error) {
 	return newNotifyBackend(filepath.Dir(filePath), false)
 }

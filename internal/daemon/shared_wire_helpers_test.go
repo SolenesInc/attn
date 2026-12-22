@@ -397,16 +397,6 @@ func memberTendsASeed(t *testing.T, w *world, day protocol.SessionID) string {
 	return seed
 }
 
-const sessionsView = `# Sessions
-
-:::data attn="sessions"
-:::
-
-:::list turns
-title: {name}
-:::
-`
-
 func assertOneFailureNote(t *testing.T, shown *protocol.SeedShowResult, seed, failure, redelegate string) {
 	t.Helper()
 	var failures []protocol.SeedNote
@@ -489,11 +479,6 @@ func gardenDocumentNote(t *testing.T, cli *client.Client, session, seedID, kind,
 func requestLogo(app *testworld.Peer, hash string) protocol.HarnessLogoResultMessage {
 	return testworld.Request(app, protocol.HarnessLogoMessage{Cmd: protocol.CmdHarnessLogo, RequestID: "logo-" + hash, Hash: hash},
 		protocol.EventHarnessLogoResult, func(m protocol.HarnessLogoResultMessage) bool { return m.RequestID == "logo-"+hash })
-}
-
-func requestSwitchDesktop(app *testworld.Peer, profileID, desktopID string) protocol.ProfileActionResultMessage {
-	id := uuid.NewString()
-	return profileRequest(app, protocol.DesktopSetCurrentMessage{Cmd: protocol.CmdDesktopSetCurrent, RequestID: id, ProfileID: profileID, DesktopID: desktopID}, id)
 }
 
 func launchIntentReload(t *testing.T, app *testworld.Peer, session string) {

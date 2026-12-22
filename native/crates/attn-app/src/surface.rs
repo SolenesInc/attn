@@ -209,11 +209,6 @@ pub(crate) fn tiles(facts: &Facts) -> impl Iterator<Item = (TileKey, &str)> + '_
         })
 }
 
-pub(crate) fn has_tile(state: &State, place: &TileKey) -> bool {
-    tiles(&state.facts).any(|(key, _)| key == *place)
-        || crate::asks::panel::surface_places(state).contains(place)
-}
-
 pub(crate) fn held(state: &State) -> Option<String> {
     if !state.window.tiles_in_front() || !enabled(&state.facts) {
         return None;

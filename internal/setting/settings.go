@@ -163,23 +163,23 @@ var (
 		Since:   "2026-12-18",
 		Search:  "attn docs attndoc block editor seeds launcher notes tables columns callouts",
 	})
-	ModulesEnabled = feature("modules_enabled", "Let a profile's modules run: folders declared by module.toml that add screens, data, commands and programs, made and changed with attn module: true or false. Experimental and in progress; off by default.", Info{
+	ModulesEnabled = feature("modules_enabled", "Let a profile's modules run: folders declared by module.toml that add screens, data, commands and programs, made and changed with attn module: true or false. With surfaces_enabled on too, Home is a desktop whose tiles modules draw. Experimental and in progress; off by default.", Info{
 		Name:    "Modules",
-		Summary: "Make and change modules, folders in your profile that add screens, data, commands and programs to attn, with attn module. In progress: attn checks, applies, undoes and sends a module's source to the app, and the desktop app draws a module's sidebar and tile screens, such as the built-in Sessions.",
+		Summary: "Make and change modules, folders in your profile that add screens, data, commands and programs to attn, with attn module. In progress: attn checks, applies, undoes and sends a module's source to the app, and the desktop app draws a module's sidebar and tile screens, such as the built-in Sessions. With Surfaces on too, Home is a desktop of tiles that modules draw.",
 		Group:   Interface,
 		Applies: Now,
 		Stage:   Experimental,
 		Since:   "2026-12-19",
 		Search:  "modules module.toml screens sessions sidebar apply undo restore luau",
 	})
-	SurfacesEnabled = feature("surfaces_enabled", "Make Home a desktop at the top of the desktops, let agents, scripts and modules' programs draw surfaces, trees of attn's own parts described as data, with attn surface or as a module's screen, and draw a markdown file written in the view language part by part: true or false. A module's surfaces also need modules_enabled. Experimental and in progress; off by default.", Info{
+	SurfacesEnabled = feature("surfaces_enabled", "Let agents, scripts and modules' programs draw surfaces, trees of attn's own parts described as data, with attn surface or as a module's screen, and make Home a desktop at the top of the desktops: true or false. A module's surfaces and the Home desktop also need modules_enabled. Experimental and in progress; off by default.", Info{
 		Name:    "Surfaces",
-		Summary: "Make Home a desktop of tiles, and let agents and scripts show surfaces, such as forms, tables, steps and boards, drawn from attn's own parts in a tile. Also draws view files opened with attn open. With Modules on, modules draw Home's tiles, and surfaces too, as the Kanban module draws its board. In progress: the desktop app draws surfaces; the phone does not yet.",
+		Summary: "Let agents and scripts show surfaces, such as forms, tables, steps and boards, drawn from attn's own parts in a tile. With Modules on, Home is a desktop of tiles that modules draw, and modules draw surfaces too, as the Kanban module draws its board. In progress: the desktop app draws surfaces; the phone does not yet.",
 		Group:   Interface,
 		Applies: Now,
 		Stage:   Experimental,
 		Since:   "2026-12-20",
-		Search:  "surfaces views tiles home dashboard sessions pull requests asp kanban board program screen cards drag drop",
+		Search:  "surfaces tiles home dashboard sessions pull requests asp kanban board program screen cards drag drop",
 	})
 	BotsEnabled = feature("bots_enabled", "Let you make bots: permanent agents you message at any time, each with its own chat, instructions and folder, made and changed with attn bot. Needs chat_agents_enabled and modules_enabled: true or false. Experimental and in progress; off by default.", Info{
 		Name:    "Bots",
@@ -198,15 +198,6 @@ var (
 		Stage:   Experimental,
 		Since:   "2026-12-22",
 		Search:  "tiles tile calls methods file openers file types open with csv modules",
-	})
-	ScriptedTilesEnabled = feature("scripted_tiles_enabled", "Let a view name a Luau script that draws its whole tile, written as :::script file=<name>.luau: true or false. Needs surfaces_enabled. Experimental; off by default.", Info{
-		Name:    "Scripted tiles",
-		Summary: "Let a view draw its whole tile from a Luau script in its folder. Needs Surfaces.",
-		Group:   Interface,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-12-05",
-		Search:  "views tiles script luau games boards draw",
 	})
 	ArtifactsEnabled = feature("artifacts_enabled", "Let agents publish artifacts, self-contained web pages the user opens from an ask on any machine and on the phone, with attn artifact publish: true or false. On by default.", Info{
 		Name:    "Artifacts",

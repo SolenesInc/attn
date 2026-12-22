@@ -1,7 +1,6 @@
 package daemon_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -12,18 +11,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
-
-func closedWhileWaiting(t *testing.T, w *world, cli *client.Client, delegated *protocol.DelegateResult) {
-	t.Helper()
-	if _, err := waitAs(t, cli, delegated, false); err != nil {
-		t.Fatalf("seed wait --stay: %v", err)
-	}
-	if _, err := cli.AgentClose(string(delegated.SessionID), delegated.SessionID, "the user told me to close"); err != nil {
-		t.Fatalf("close the tender: %v", err)
-	}
-	w.settle()
-	stillClosed(t, cli, delegated, "the close")
-}
 
 func wokenWithDetail(t *testing.T, cli *client.Client, seed string, cause protocol.SeedWaitEndCause, detail string) {
 	t.Helper()
@@ -58,34 +45,6 @@ func TestAWaitEndsWhenAnotherAgentWithdrawsAnAskOfItsTender(t *testing.T) {
 			t.Fatalf("the tender's seed mail reads %q, want its ask %s withdrawn", mail, asked.ID)
 		}
 		wokenWithDetail(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseAnswer, "ask "+asked.ID+" withdrawn")
-	})
-}
-
-func TestAWaitEndsWhenTheUserSendsTheAnswersToAViewItsClosedTenderOpened(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		setSetting(t, app, "surfaces_enabled", "true")
-		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
-		folder := w.Path("check")
-		view := filepath.Join(folder, "view.md")
-		writeViewFolder(t, folder, map[string]string{"view.md": twelveClipsView, "clips.jsonl": twelveClips()})
-		if _, err := cli.OpenMarkdown(view, delegated.SessionID); err != nil {
-			t.Fatalf("open the view: %v", err)
-		}
-		opened := awaitViewTile(app, view, func(protocol.DesktopTileContentMessage) bool { return true })
-		tile := viewTileOf{desktop: opened.DesktopID, tile: opened.TileID}
-		closedWhileWaiting(t, w, cli, delegated)
-
-		answerView(t, app, tile, transcribed("clip-01", "what clip 1 really said"))
-		if sent := sendView(t, app, tile); !sent.Told {
-			t.Fatalf("sending the view answered %+v, want its waiting tender told", sent)
-		}
-		responses := filepath.Join(folder, "view.responses.json")
-		resumedForItsOwnWork(t, w, driver, delegated, "the view's answers")
-		if typed := strings.Join(w.terminal(string(delegated.SessionID)).Submitted(), "\n"); !strings.Contains(typed, responses) {
-			t.Fatalf("the resumed tender received %q, want the responses at %s", typed, responses)
-		}
-		wokenWithDetail(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseAnswer, "the answers to "+view)
 	})
 }
 

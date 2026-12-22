@@ -8,52 +8,12 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
-func (d *Daemon) homeDesktopUsesModules() bool {
-	return d.homeDesktopListed() && d.on(setting.ModulesEnabled)
-}
-
 func (d *Daemon) homeDesktopListed() bool {
-	return d.on(setting.SurfacesEnabled)
-}
-
-func (d *Daemon) listHomeDesktops() {
-	listed := d.homeDesktopListed()
-	useModules := d.homeDesktopUsesModules()
-	d.store.SetHomeDesktopMode(listed, useModules)
-	if listed {
-		d.reconcileHomeDesktops(useModules)
-	}
-}
-
-func (d *Daemon) reconcileHomeDesktops(useModules bool) {
-	live, err := d.store.ListProfiles(false)
-	if err != nil {
-		d.logf("home desktop: list profiles: %v", err)
-		return
-	}
-	for _, profile := range live {
-		home, err := d.store.HomeDesktop(profile.ID)
-		if err != nil {
-			continue
-		}
-		if _, _, changed := profiles.SwapHomeBuiltIns(home.Tree, home.ActivePaneID, useModules); !changed {
-			continue
-		}
-		if _, err := d.store.EditDesktopArrangement(home.ID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
-			tree, active, changed := profiles.SwapHomeBuiltIns(desktop.Tree, desktop.ActivePaneID, useModules)
-			if changed {
-				desktop.Tree = tree
-				desktop.ActivePaneID = active
-			}
-			return desktop, nil
-		}); err != nil {
-			d.logf("home desktop: swap built-ins for profile %s: %v", profile.ID, err)
-		}
-	}
+	return d.on(setting.SurfacesEnabled) && d.on(setting.ModulesEnabled)
 }
 
 func (d *Daemon) homeDesktopsListingChanged() {
-	d.listHomeDesktops()
+	d.store.ListHomeDesktop(d.homeDesktopListed())
 	d.settleHiddenHomeDesktops()
 	live, err := d.store.ListProfiles(false)
 	if err != nil {

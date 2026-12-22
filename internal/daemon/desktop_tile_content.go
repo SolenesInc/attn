@@ -27,38 +27,21 @@ type desktopMarkdownTile struct {
 }
 
 type heldTileDocument struct {
-	version       int
-	newest        int
-	reading       bool
-	serial        int
-	content       string
-	hash          string
-	review        *protocol.ReviewBundle
-	view          *protocol.ViewDocument
-	answers       map[string]*protocol.ViewAnswers
-	answerSerial  map[string]int
-	startedSerial map[string]int
-	commands      []protocol.ViewCommand
-	err           error
-	annotations   int
-	profiles      []string
-	kept          keptViewKey
+	version     int
+	newest      int
+	reading     bool
+	serial      int
+	content     string
+	hash        string
+	review      *protocol.ReviewBundle
+	err         error
+	annotations int
 }
 
 type deliveredTileFile struct {
-	document      tileDocument
-	serial        int
-	dataSets      int
-	answerSerial  int
-	startedSerial int
-	err           string
-}
-
-type deliveredTileEntry struct {
-	file      deliveredTileFile
-	params    string
-	profileID string
-	viewsSeq  int
+	document tileDocument
+	serial   int
+	err      string
 }
 
 type tileWatcher struct {
@@ -69,10 +52,9 @@ type tileWatcher struct {
 type desktopTileDelivery struct {
 	mu        sync.Mutex
 	nudge     chan struct{}
-	viewsSeq  int
 	documents map[tileDocument]*heldTileDocument
 	watching  map[string]*tileWatcher
-	delivered map[*wsClient]map[desktopTileKey]deliveredTileEntry
+	delivered map[*wsClient]map[desktopTileKey]deliveredTileFile
 }
 
 func newDesktopTileDelivery() desktopTileDelivery {
@@ -80,14 +62,8 @@ func newDesktopTileDelivery() desktopTileDelivery {
 		nudge:     make(chan struct{}, 1),
 		documents: map[tileDocument]*heldTileDocument{},
 		watching:  map[string]*tileWatcher{},
-		delivered: map[*wsClient]map[desktopTileKey]deliveredTileEntry{},
+		delivered: map[*wsClient]map[desktopTileKey]deliveredTileFile{},
 	}
-}
-
-func (d *Daemon) noteViewsChanged() {
-	d.home.desktopTiles.mu.Lock()
-	d.home.desktopTiles.viewsSeq++
-	d.home.desktopTiles.mu.Unlock()
 }
 
 func (d *Daemon) nudgeDesktopTileContent() {
@@ -153,7 +129,7 @@ func (h *wsHub) deliverArrangementLocked(client *wsClient, message outboundMessa
 	return outcome
 }
 
-func desktopTileContentMessage(key desktopTileKey, document tileDocument, held *heldTileDocument, view *protocol.ViewDocument, answers *protocol.ViewAnswers) protocol.DesktopTileContentMessage {
+func desktopTileContentMessage(key desktopTileKey, document tileDocument, held *heldTileDocument) protocol.DesktopTileContentMessage {
 	message := protocol.DesktopTileContentMessage{
 		Event:     protocol.EventDesktopTileContent,
 		DesktopID: key.desktopID,
@@ -162,14 +138,9 @@ func desktopTileContentMessage(key desktopTileKey, document tileDocument, held *
 		Path:      document.path,
 		Content:   held.content,
 		Review:    held.review,
-		View:      view,
 	}
 	if held.hash != "" {
 		message.Hash = protocol.Ptr(held.hash)
-	}
-	if view != nil {
-		message.Answers = answers
-		message.ViewCommands = pruneViewCommands(held.commands, view)
 	}
 	if document.host != "" {
 		message.Host = protocol.Ptr(document.host)
@@ -203,64 +174,37 @@ func (d *Daemon) deliverDesktopTileContent() {
 		d.wsHub.ForEachClient(func(client *wsClient) { clients = append(clients, client) })
 	}
 	connected := map[*wsClient]bool{}
-	shown := map[tileDocument][]string{}
-	wanted := map[dataSetKey]bool{}
-	shapedViews := map[tileDocument][]*protocol.ViewDocument{}
-	unshaped := map[tileDocument]bool{}
+	shown := map[tileDocument]bool{}
 	for _, client := range clients {
 		connected[client] = true
-		d.deliverToClient(client, shown, wanted, shapedViews, unshaped)
+		d.deliverToClient(client, shown)
 	}
-	d.home.dataSets.want(wanted)
 	for client := range delivery.delivered {
 		if !connected[client] {
 			delete(delivery.delivered, client)
 		}
 	}
-	for document, held := range delivery.documents {
-		profiles, isShown := shown[document]
-		if !isShown {
+	for document := range delivery.documents {
+		if !shown[document] {
 			delete(delivery.documents, document)
-			delivery.signalHostLocked(document.host)
-			continue
-		}
-		if len(held.commands) > 0 && !unshaped[document] && len(shapedViews[document]) > 0 {
-			held.commands = pruneViewCommands(held.commands, shapedViews[document]...)
-		}
-		slices.Sort(profiles)
-		if profiles = slices.Compact(profiles); !slices.Equal(profiles, held.profiles) {
-			held.profiles = profiles
 			delivery.signalHostLocked(document.host)
 		}
 	}
 }
 
-func (d *Daemon) deliverToClient(
-	client *wsClient,
-	shown map[tileDocument][]string,
-	wanted map[dataSetKey]bool,
-	shapedViews map[tileDocument][]*protocol.ViewDocument,
-	unshaped map[tileDocument]bool,
-) {
+func (d *Daemon) deliverToClient(client *wsClient, shown map[tileDocument]bool) {
 	delivery := &d.home.desktopTiles
 	client.arrangementMu.Lock()
 	defer client.arrangementMu.Unlock()
 	delivered := delivery.delivered[client]
 	onShown := map[desktopTileKey]bool{}
-	profileID := client.selectedProfile()
-	for _, tile := range client.shownPlaces() {
+	for _, tile := range client.shownTiles {
 		onShown[tile.key] = true
 		prev, hadDelivered := delivered[tile.key]
-		var document tileDocument
-		var err error
-		if hadDelivered && prev.file.err == "" && prev.params == tile.params && prev.profileID == profileID && prev.viewsSeq == delivery.viewsSeq {
-			document = prev.file.document
-		} else {
-			document, err = d.tileDocumentOf(profileID, tile.params)
-		}
+		document, err := d.markdownTileDocument(tile.params)
 		if err != nil {
 			want := deliveredTileFile{err: err.Error()}
-			if hadDelivered && prev.file == want {
+			if hadDelivered && prev == want {
 				continue
 			}
 			message := protocol.DesktopTileContentMessage{
@@ -274,13 +218,13 @@ func (d *Daemon) deliverToClient(
 				continue
 			}
 			if delivered == nil {
-				delivered = map[desktopTileKey]deliveredTileEntry{}
+				delivered = map[desktopTileKey]deliveredTileFile{}
 				delivery.delivered[client] = delivered
 			}
-			delivered[tile.key] = deliveredTileEntry{file: want, params: tile.params, profileID: profileID, viewsSeq: delivery.viewsSeq}
+			delivered[tile.key] = want
 			continue
 		}
-		shown[document] = append(shown[document], profileID)
+		shown[document] = true
 		held := delivery.documents[document]
 		if held == nil {
 			held = d.holdTileDocumentLocked(document)
@@ -288,63 +232,20 @@ func (d *Daemon) deliverToClient(
 		if held.serial == 0 {
 			continue
 		}
-		scopedView := held.view
-		var revision int
-		if scopedView != nil {
-			kept := held.kept.forProfile(profileID)
-			for _, key := range viewSourceKeys(scopedView, kept, profileID) {
-				wanted[key] = true
-			}
-			var shaped bool
-			scopedView, revision, shaped = d.withDataSets(scopedView, kept, profileID)
-			if !shaped {
-				unshaped[document] = true
-				continue
-			}
-			shapedViews[document] = append(shapedViews[document], scopedView)
-		}
-		want := deliveredTileFile{
-			document:      document,
-			serial:        held.serial,
-			dataSets:      revision,
-			answerSerial:  held.answerSerial[profileID],
-			startedSerial: held.startedSerial[profileID],
-		}
-		if hadDelivered && prev.file == want {
-			if prev.viewsSeq != delivery.viewsSeq || prev.params != tile.params || prev.profileID != profileID {
-				prev.params = tile.params
-				prev.profileID = profileID
-				prev.viewsSeq = delivery.viewsSeq
-				delivered[tile.key] = prev
-			}
+		want := deliveredTileFile{document: document, serial: held.serial}
+		if hadDelivered && prev == want {
 			continue
 		}
-		var answers *protocol.ViewAnswers
-		if scopedView != nil {
-			scopedView = d.scopeViewCommands(scopedView, document, profileID)
-			scopedView = d.withFollowRefusal(scopedView, held.kept.forProfile(profileID))
-			if held.answers == nil || held.answers[profileID] == nil {
-				if read, readErr := d.viewAnswers(profileID, document); readErr != nil {
-					d.logf("view answers of %s: %v", document.path, readErr)
-				} else {
-					if held.answers == nil {
-						held.answers = map[string]*protocol.ViewAnswers{}
-					}
-					held.answers[profileID] = &read
-				}
-			}
-			answers = held.answers[profileID]
-		}
-		message := desktopTileContentMessage(tile.key, document, held, scopedView, answers)
+		message := desktopTileContentMessage(tile.key, document, held)
 		message.Review = d.withCodeNavSetups(document.host, message.Review)
 		if !d.sendToClient(client, message) {
 			continue
 		}
 		if delivered == nil {
-			delivered = map[desktopTileKey]deliveredTileEntry{}
+			delivered = map[desktopTileKey]deliveredTileFile{}
 			delivery.delivered[client] = delivered
 		}
-		delivered[tile.key] = deliveredTileEntry{file: want, params: tile.params, profileID: profileID, viewsSeq: delivery.viewsSeq}
+		delivered[tile.key] = want
 	}
 	for key := range delivered {
 		if !onShown[key] {
@@ -356,11 +257,6 @@ func (d *Daemon) deliverToClient(
 func (d *Daemon) holdTileDocumentLocked(document tileDocument) *heldTileDocument {
 	delivery := &d.home.desktopTiles
 	held := &heldTileDocument{}
-	if kept, err := d.keptViewOf(document); err != nil {
-		d.logf("tile %s: which kept view it is: %v", document.path, err)
-	} else {
-		held.kept = kept
-	}
 	delivery.documents[document] = held
 	delivery.signalHostLocked(document.host)
 	if _, watched := delivery.watching[document.host]; !watched && document.host != "" {
@@ -387,24 +283,16 @@ func (d *Daemon) keepTileDocumentsWatched(ctx context.Context, host string, conn
 	delivery := &d.home.desktopTiles
 	watcher := &tileWatcher{changed: make(chan struct{}, 1), conn: conn}
 	delivery.mu.Lock()
-	delivery.viewsSeq++
 	delivery.watching[host] = watcher
 	for document, held := range delivery.documents {
 		if document.host == host {
 			delivery.documents[document] = &heldTileDocument{
-				serial:        held.serial,
-				content:       held.content,
-				hash:          held.hash,
-				review:        held.review,
-				view:          held.view,
-				answers:       held.answers,
-				answerSerial:  held.answerSerial,
-				startedSerial: held.startedSerial,
-				commands:      held.commands,
-				err:           held.err,
-				annotations:   held.annotations,
-				profiles:      held.profiles,
-				kept:          held.kept,
+				serial:      held.serial,
+				content:     held.content,
+				hash:        held.hash,
+				review:      held.review,
+				err:         held.err,
+				annotations: held.annotations,
 			}
 		}
 	}
@@ -424,15 +312,12 @@ func (d *Daemon) keepTileDocumentsWatched(ctx context.Context, host string, conn
 	for {
 		delivery.mu.Lock()
 		message := protocol.TileDocumentsWatchMessage{Cmd: protocol.CmdTileDocumentsWatch, Documents: []string{}}
-		showing := map[string][]string{}
-		for document, held := range delivery.documents {
+		for document := range delivery.documents {
 			if document.host == host {
 				message.Documents = append(message.Documents, document.path)
-				showing[document.path] = held.profiles
 			}
 		}
 		delivery.mu.Unlock()
-		message.Started = d.startedViewCommands(host, showing)
 		if host != "" {
 			message.Host = protocol.Ptr(host)
 		}
@@ -455,151 +340,6 @@ func (d *Daemon) keepTileDocumentsWatched(ctx context.Context, host string, conn
 	}
 }
 
-func (d *Daemon) startedViewCommands(host string, showing map[string][]string) []protocol.ViewStartedCommand {
-	machineID := d.machineFor(host).ID()
-	var started []protocol.ViewStartedCommand
-	for path, profiles := range showing {
-		seen := map[protocol.ViewStartedCommand]bool{}
-		for _, profileID := range profiles {
-			commands, err := d.store.StartedViewCommands(profileID, path, machineID)
-			if err != nil {
-				d.logf("started commands of %s: %v", path, err)
-				continue
-			}
-			for _, command := range commands {
-				entry := protocol.ViewStartedCommand{Path: path, Line: command.Line, ScriptSHA256: command.ScriptSHA256}
-				if !seen[entry] {
-					seen[entry] = true
-					started = append(started, entry)
-				}
-			}
-		}
-	}
-	return started
-}
-
-func (d *Daemon) scopeViewCommands(view *protocol.ViewDocument, document tileDocument, profileID string) *protocol.ViewDocument {
-	if view == nil || len(view.Commands) == 0 {
-		return view
-	}
-	started, err := d.store.StartedViewCommands(profileID, document.path, d.machineFor(document.host).ID())
-	if err != nil {
-		d.logf("started commands of %s for %s: %v", document.path, profileID, err)
-		return view
-	}
-	lines := make([]string, 0, len(view.Commands))
-	for _, cmd := range view.Commands {
-		lines = append(lines, cmd.Line)
-	}
-	startedWire := make([]protocol.ViewStartedCommand, 0, len(started))
-	for _, s := range started {
-		startedWire = append(startedWire, protocol.ViewStartedCommand{Path: document.path, Line: s.Line, ScriptSHA256: s.ScriptSHA256})
-	}
-	scoped := *view
-	scoped.Commands = slices.Clone(view.Commands)
-	stateByLine := make(map[string]protocol.ViewRunState, len(scoped.Commands))
-	for i := range scoped.Commands {
-		cmd := &scoped.Commands[i]
-		state, change := profileViewCommandState(*cmd, startedWire, lines)
-		cmd.State, cmd.Change = state, change
-		stateByLine[cmd.Line] = state
-	}
-	var dropValues map[string]bool
-	scoped.Sources = slices.Clone(view.Sources)
-	for i := range scoped.Sources {
-		source := &scoped.Sources[i]
-		if source.Kind != protocol.ViewSourceKindRun || source.State == protocol.ViewSourceStateUnavailable {
-			continue
-		}
-		state, known := stateByLine[source.ID]
-		if !known || state == protocol.ViewRunStateStarted {
-			continue
-		}
-		if state == protocol.ViewRunStateChanged && source.State == protocol.ViewSourceStateOutOfDate {
-			continue
-		}
-		source.State, source.Notice = protocol.ViewSourceStateWaiting, nil
-		if dropValues == nil {
-			dropValues = map[string]bool{}
-		}
-		dropValues[source.ID] = true
-	}
-	if len(dropValues) > 0 {
-		keptValues := make([]protocol.ViewValues, 0, len(view.Values))
-		for _, v := range view.Values {
-			if v.Kind != protocol.ViewSourceKindRun || !dropValues[v.Source] {
-				keptValues = append(keptValues, v)
-			}
-		}
-		scoped.Values = keptValues
-	}
-	return &scoped
-}
-
-func profileViewCommandState(cmd protocol.ViewRunCommand, started []protocol.ViewStartedCommand, lines []string) (protocol.ViewRunState, *string) {
-	matchedLine := false
-	for _, s := range started {
-		if s.Line != cmd.Line {
-			continue
-		}
-		if s.ScriptSHA256 == cmd.ScriptSHA256 {
-			return protocol.ViewRunStateStarted, nil
-		}
-		matchedLine = true
-	}
-	if matchedLine {
-		if cmd.State == protocol.ViewRunStateChanged && cmd.Change != nil {
-			return protocol.ViewRunStateChanged, cmd.Change
-		}
-		return protocol.ViewRunStateChanged, protocol.Ptr("changed since you started it")
-	}
-	if was, replaced := replacedViewLine(started, lines); replaced {
-		return protocol.ViewRunStateChanged, protocol.Ptr(fmt.Sprintf("was %q when you started it", was))
-	}
-	return protocol.ViewRunStateWaiting, nil
-}
-
-func (d *Daemon) handleViewStart(client *wsClient, msg *protocol.ViewStartMessage) {
-	if err := d.startView(client, client.selectedProfile(), msg.DesktopID, msg.TileID); err != nil {
-		d.logf("view_start %s on %s: %v", msg.TileID, msg.DesktopID, err)
-	}
-}
-
-func (d *Daemon) startView(client *wsClient, profileID, desktopID, tileID string) error {
-	tile, err := d.shownViewTile(client, profileID, desktopID, tileID)
-	if err != nil {
-		return err
-	}
-	document := tile.document
-	delivery := &d.home.desktopTiles
-	delivery.mu.Lock()
-	held := delivery.documents[document]
-	var commands []store.StartedViewCommand
-	if held != nil && held.view != nil {
-		for _, command := range held.view.Commands {
-			commands = append(commands, store.StartedViewCommand{Line: command.Line, ScriptSHA256: command.ScriptSHA256})
-		}
-	}
-	delivery.mu.Unlock()
-	if len(commands) == 0 {
-		return fmt.Errorf("the tile shows no view with commands")
-	}
-	if err := d.profileStore(profileID).StartViewCommands(document.path, d.machineFor(document.host).ID(), commands, d.clock.Wall()); err != nil {
-		return err
-	}
-	delivery.mu.Lock()
-	if held := delivery.documents[document]; held != nil {
-		if held.startedSerial == nil {
-			held.startedSerial = map[string]int{}
-		}
-		held.startedSerial[profileID]++
-	}
-	delivery.signalHostLocked(document.host)
-	delivery.mu.Unlock()
-	d.nudgeDesktopTileContent()
-	return nil
-}
-
 func callTileDocuments[R any](ctx context.Context, d *Daemon, conn *bridge.Conn, msg protocol.Placed) (R, error) {
 	if conn == nil {
 		return Call[R](ctx, d.router(), msg)
@@ -620,7 +360,7 @@ func (d *Daemon) failTileDocuments(host string, err error) {
 func (d *Daemon) failTileDocumentsLocked(host string, err error) {
 	for document, held := range d.home.desktopTiles.documents {
 		if document.host == host {
-			held.content, held.hash, held.review, held.view, held.commands, held.err = "", "", nil, nil, nil, err
+			held.content, held.hash, held.review, held.err = "", "", nil, err
 			held.serial++
 		}
 	}
@@ -638,7 +378,7 @@ func (d *Daemon) recordWrittenTileDocument(document tileDocument, content, hash 
 		held.newest = max(held.newest, version)
 		if !held.reading && version > held.version {
 			held.version = version
-			held.content, held.hash, held.review, held.view, held.commands, held.answers, held.err = content, hash, nil, nil, nil, nil, nil
+			held.content, held.hash, held.review, held.err = content, hash, nil, nil
 			held.serial++
 			notify = true
 		}
@@ -693,10 +433,7 @@ func (d *Daemon) readStaleTileDocumentLocked(document tileDocument, held *heldTi
 		held.reading = false
 		if delivery.documents[document] == held {
 			held.version = max(target, answer.Version)
-			held.content, held.hash, held.review, held.view, held.answers, held.err = answer.Content, protocol.Deref(answer.Hash), answer.Review, answer.View, nil, err
-			if answer.View == nil {
-				held.commands = nil
-			}
+			held.content, held.hash, held.review, held.err = answer.Content, protocol.Deref(answer.Hash), answer.Review, err
 			held.serial++
 			d.readStaleTileDocumentLocked(document, held)
 		}

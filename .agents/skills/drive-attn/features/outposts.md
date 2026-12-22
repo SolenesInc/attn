@@ -23,7 +23,7 @@ removes outposts in Settings. Agents open shells and delegate onto them with
 - `offline`: a terminal whose outpost is unreachable stays in place, marked offline, and sends no typing.
 - `ledger-resume`: a closed outpost session's ledger row names the outpost, and resume brings the session back on that outpost with its conversation and cost ([ledger.md](ledger.md)).
 - `garden-resume`: offers Resume on seeds whose closed session ran on an outpost, verifying on press and reporting unreachable outposts separately from missing state ([delegation.md](delegation.md)).
-- `markdown-tiles`: opens outpost markdown files as inline-editable tiles (with Refine, annotations, explicit `+ Collab`, and remote images), keeping review documents and views read-only ([markdown.md](markdown.md)).
+- `markdown-tiles`: opens outpost markdown files as inline-editable tiles (with Refine, annotations, explicit `+ Collab`, and remote images), keeping review documents read-only ([markdown.md](markdown.md)).
 - `launcher-reads`: runs directory browsing, repository inspection, harness discovery, and worktree creation or deletion on the target outpost while checking the home's open seeds before deleting worktrees.
 - `launcher-machines`: with `repository_resolver_enabled` off ([agent-launch.md](agent-launch.md) `launcher-routed`), lists recents across all machines with machine badges and combined harnesses, acting on each row's machine.
 - `launcher-addresses`: accepts `<machine>:<path>` (and `home:`) in the launcher to browse or target a specific machine, completing machine names with `Tab` and suggesting other machines when a folder is missing.

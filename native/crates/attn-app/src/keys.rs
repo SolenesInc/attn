@@ -33,7 +33,7 @@ pub(crate) fn keyboard_terminal(state: &State, tx: &Tx) -> Option<String> {
         ActiveFocus::HeldShell(_) => crate::held_shell::keys_terminal(state),
         ActiveFocus::AsksTerminal => crate::asks::panel::keys_terminal(state),
         ActiveFocus::Tile(_) => state.window.typing_terminal(&state.facts),
-        ActiveFocus::AsksView(_)
+        ActiveFocus::AsksSurface(_)
         | ActiveFocus::WebView(_)
         | ActiveFocus::Field
         | ActiveFocus::Control
@@ -105,9 +105,6 @@ fn surface_context(state: &State, terminal: bool, page: bool) -> SurfaceContext 
     }
     if crate::scripts::holder(state).is_some() {
         return SurfaceContext::Module;
-    }
-    if crate::view::is_held(state) {
-        return SurfaceContext::View;
     }
     if crate::markdown::keys::is_held(state) {
         return SurfaceContext::MarkdownReading;
@@ -365,10 +362,6 @@ fn run_scoped(state: &mut State, command: ScopedCommand, ev: &KeyEvent, tx: &mut
         | ScopedCommand::ReviewNote
         | ScopedCommand::ReviewQuestion
         | ScopedCommand::ReviewExpand => crate::review::on_key(state, ev, tx),
-        ScopedCommand::ViewClipToggle
-        | ScopedCommand::ViewClipBack
-        | ScopedCommand::ViewClipForward
-        | ScopedCommand::ViewStart => crate::view::on_key(state, ev, tx),
         ScopedCommand::MarkdownEdit => crate::markdown::reading_key(state, ev, tx),
     }
 }
@@ -425,16 +418,11 @@ fn route_surface_unbound(state: &mut State, ev: &KeyEvent, ctx: &KeyContext, tx:
         SurfaceContext::Review { overlay: false } => crate::review::on_key(state, ev, tx),
         SurfaceContext::LaunchFailed => crate::launch_tile::on_key(state, ev, tx),
         SurfaceContext::Chat => crate::chat::on_key(state, ev, tx),
-        SurfaceContext::View => crate::view::on_key(state, ev, tx),
-        SurfaceContext::Module => {
-            crate::view::on_key(state, ev, tx)
-                || (tx.focused().is_none() && crate::module::start_unfocused(state, ev, tx))
-        }
         SurfaceContext::MarkdownReading => crate::markdown::reading_key(state, ev, tx),
         _ => false,
     };
     primary
-        || crate::view::on_key(state, ev, tx)
+        || crate::scripts::enter_held(state, ev, tx)
         || (tx.focused().is_none() && crate::module::start_unfocused(state, ev, tx))
         || crate::markdown::reading_key(state, ev, tx)
 }
@@ -652,8 +640,7 @@ fn composed(state: &mut State, ime: &Ime, tx: &mut Tx) -> bool {
         return true;
     }
     if let Ime::Commit(text) = ime
-        && !text.is_empty()
-        && crate::view::type_into_script(state, text, false, tx)
+        && crate::module::typing::text(state, text, false, tx)
     {
         return true;
     }
@@ -701,8 +688,7 @@ pub(crate) fn on_paste(state: &mut State, content: &ClipboardContent, tx: &mut T
     if !content.text().is_empty() && crate::chat::paste(state, content.text(), tx) {
         return;
     }
-    if !content.text().is_empty() && crate::view::type_into_script(state, content.text(), true, tx)
-    {
+    if crate::module::typing::text(state, content.text(), true, tx) {
         return;
     }
     if crate::chat::paste_picture(state, content, tx) {
@@ -710,7 +696,7 @@ pub(crate) fn on_paste(state: &mut State, content: &ClipboardContent, tx: &mut T
     }
     if content.text().is_empty()
         && let Some(image) = content.image()
-        && crate::view::paste_into_script(state, image, tx)
+        && crate::module::typing::picture(state, image, tx)
     {
         return;
     }

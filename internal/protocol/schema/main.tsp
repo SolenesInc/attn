@@ -1,5 +1,4 @@
 import "@typespec/json-schema";
-import "./view.tsp";
 
 using TypeSpec.JsonSchema;
 
@@ -1288,7 +1287,7 @@ model QuickCaptureResult {
 // module: a picture the person pasted into a field of the module's screen, which lands as pasted/<attachment_id>.png in
 // the files folder of the module the id names, and stays a day.
 // chat: a picture the person pasted into the composer of the chat whose session the id names. It goes when the chat closes.
-enum AttachmentOwnerKind { quick_capture, ask, ask_run, view, module, chat }
+enum AttachmentOwnerKind { quick_capture, ask, ask_run, module, chat }
 model AttachmentOwner {
   kind: AttachmentOwnerKind;
   id: string;
@@ -5183,10 +5182,17 @@ model ModuleScreen {
   at?: ModuleAt; // Where a title-bar screen stands in the title bar: start, middle or end
 }
 
+// The line is in the screen's script, and 0 when the problem names none.
+model ScreenProblem {
+  line: int32;
+  text: string;
+  fix: string;
+}
+
 model ModuleScreenShown {
   ...ModuleScreen;
   shown: boolean; // A window runs this screen of the running version now
-  problems: ViewProblem[]; // What each window that shows it last said went wrong in its script, with the line and how to fix it
+  problems: ScreenProblem[]; // What each window that shows it last said went wrong in its script, with the line and how to fix it
   warnings: string[]; // Each distinct warning its script logged in a window that shows it, such as a prop or a colour the screen was drawn without
 }
 
@@ -5946,11 +5952,6 @@ model DesktopTileContentMessage {
   hash?: string;
   error?: string;
   review?: ReviewBundle;
-  view?: ViewDocument;
-  // The user's answers to a view, which the home keeps.
-  answers?: ViewAnswers;
-  // How each view command a control ran last stands, while the home holds it.
-  view_commands?: ViewCommand[];
   // Rises when the document's annotation draft changed outside the app, as
   // when an agent answers a question; the app then reads the draft again.
   annotations_generation?: safeint;
@@ -5963,17 +5964,6 @@ model TileDocumentsWatchMessage {
   cmd: "tile_documents_watch";
   host?: string;
   documents: string[];
-  // The commands of the views among documents that the user started, so the
-  // machine runs them while the documents stay listed.
-  started?: ViewStartedCommand[];
-}
-
-// A command of the view at path that the user started: its line, and the
-// sha256 of the files of the view's folder that the line names.
-model ViewStartedCommand {
-  path: string;
-  line: string;
-  script_sha256: string;
 }
 
 model TileDocumentVersion {
@@ -6018,8 +6008,6 @@ model TileDocument {
   error?: string;
   // Present for a review document.
   review?: ReviewBundle;
-  // Present for a view while surfaces_enabled is on.
-  view?: ViewDocument;
 }
 
 // Hash-CAS write of a markdown tile document on the machine that holds it.
@@ -6044,238 +6032,6 @@ model TileDocumentWriteResultMessage {
   error?: string;
 }
 
-// A view, checked on the machine that holds its file, with the values of the
-// sources that machine reads.
-model ViewDocument {
-  language: int32;
-  parts: ViewPart[];
-  problems: ViewProblem[];
-  sources: ViewSource[];
-  values: ViewValues[];
-  // The commands the view runs, which run only once the user starts them.
-  commands: ViewRunCommand[];
-}
-
-// A run= command of a view, or one of its own commands, as the user sees it
-// before and after starting it.
-model ViewRunCommand {
-  line: string;
-  // The name of a view's own command, which a control runs; absent for run=.
-  name?: string;
-  every?: string;
-  // The sha256 of the files of the view's folder that the line names, which
-  // view_start records.
-  script_sha256: string;
-  state: ViewRunState;
-  // What changed since the user started it, while state is changed.
-  change?: string;
-}
-
-enum ViewRunState {
-  waiting,
-  started,
-  changed,
-}
-
-// The user's key on a view's tile: starts the commands the tile was last sent.
-model ViewStartMessage {
-  cmd: "view_start";
-  desktop_id: string;
-  tile_id: string;
-}
-
-// The user pressed a control of the view a tile shows. part is the line of
-// the part that holds the control, and rows the ids of the rows it is in,
-// outermost first, as answers name rows. text is what the user typed into an
-// entry.
-model ViewRunMessage {
-  cmd: "view_run";
-  request_id: string;
-  desktop_id: string;
-  tile_id: string;
-  command: string;
-  // The command's arguments as the control names them, which tell two
-  // controls of one command apart.
-  args?: string[];
-  part: int32;
-  rows?: string[];
-  text?: string;
-}
-
-// Whether the home took the run. How the run goes is the tile's
-// view_commands.
-model ViewRunResultMessage {
-  event: "view_run_result";
-  request_id: string;
-  success: boolean;
-  error?: string;
-}
-
-// A view command that a control ran, in the part and rows it ran from.
-model ViewCommand {
-  command: string;
-  // The command's arguments as the control names them, which tell two
-  // controls of one command apart.
-  args?: string[];
-  part: int32;
-  rows?: string[];
-  phase: ViewCommandPhase;
-  // Why it failed, while phase is failed.
-  error?: string;
-}
-
-enum ViewCommandPhase {
-  busy,
-  done,
-  failed,
-}
-
-// The home runs a view's own command on the machine that holds the view, with
-// its arguments filled from the row. script_sha256 is the script the user
-// started line under; the machine runs the command only while its files still
-// hash to it.
-@extension("x-on", #[#{ machine: "host" }, #{ here: true }])
-model ViewCommandRunMessage {
-  cmd: "view_command_run";
-  host?: string;
-  path: string;
-  line: string;
-  args: string[];
-  script_sha256: string;
-}
-
-// One place a view's values come from. A file's id is its path from the
-// view's folder.
-model ViewSource {
-  id: string;
-  kind: ViewSourceKind;
-  // Named by a :::data part, so its values are the view's data: at the top,
-  // or under as. A file named only as items is read for those items alone.
-  data: boolean;
-  as?: string;
-  state: ViewSourceState;
-  notice?: string;
-}
-
-enum ViewSourceKind {
-  file,
-  run,
-  attn,
-  store,
-}
-
-enum ViewSourceState {
-  ok,
-  failed,
-  unavailable,
-  // A command the user has not started, which has no values yet.
-  waiting,
-  // A command's first run since it started, before it has values.
-  running,
-  // A command that stopped, whose last values are kept.
-  out_of_date,
-}
-
-model ViewValues {
-  source: string;
-  kind: ViewSourceKind;
-  values: unknown;
-}
-
-// One answer the user gave a view. With part, it answers that question, in
-// the row of an each or one-by-one when row is set: picked holds a choice
-// question's labels, text a written answer. Without part, step is what the
-// user did with that one-by-one row. An answer that holds none of picked,
-// text and step takes the earlier one back.
-model ViewAnswer {
-  part?: string;
-  row?: string;
-  picked?: string[];
-  text?: string;
-  // The files the user gave a question-file, by attachment id.
-  attachments?: string[];
-  step?: ViewStep;
-}
-
-enum ViewStep {
-  kept,
-  skipped,
-}
-
-model ViewAnswers {
-  drafts: ViewAnswer[];
-  sent?: ViewSent;
-  // The owner a file given to the view uploads as.
-  owner: AttachmentOwner;
-  // The files the drafts give, as the home holds them.
-  files: Attachment[];
-}
-
-// The last time the user sent a view's answers. told is false when the agent
-// that opened the view was gone, so nothing reached a conversation.
-model ViewSent {
-  at: string;
-  responses: string;
-  told: boolean;
-}
-
-// The user answered a question of the view a tile shows. The home keeps the
-// answer as a draft at once.
-model ViewAnswerMessage {
-  cmd: "view_answer";
-  request_id: string;
-  desktop_id: string;
-  tile_id: string;
-  answer: ViewAnswer;
-}
-
-model ViewAnswerResultMessage {
-  event: "view_answer_result";
-  request_id: string;
-  success: boolean;
-  error?: string;
-}
-
-// The user sent a view's answers. The home writes the responses file beside
-// the view and types one line into the conversation of the agent that opened
-// it.
-model ViewSendMessage {
-  cmd: "view_send";
-  request_id: string;
-  desktop_id: string;
-  tile_id: string;
-}
-
-// The view file the Asks panel of this window shows, at a place the app
-// names that is on no desktop. The home delivers it as desktop_tile_content
-// for that place and takes the place's view messages, as for a tile, until
-// the app names another view or none (no tile_id).
-model AsksViewShowMessage {
-  cmd: "asks_view_show";
-  desktop_id?: string;
-  tile_id?: string;
-  host?: string;
-  path?: string;
-}
-
-// The app started the script of a tile it shows, the script failed or was
-// stopped, or the tile was hidden or closed. The home keeps the last report of
-// each tile on each desktop while the app stays connected, and view read says
-// from it whether an app runs the view's script and lists its problem.
-model ViewScriptReportMessage {
-  cmd: "view_script_report";
-  desktop_id: string;
-  tile_id: string;
-  // False while no window shows the tile, or once it closed: the app runs
-  // none of its script. The home forgets the place's report, a module
-  // screen's too, as the app no longer knows what a closed place showed.
-  runs: boolean;
-  // Why the script failed or was stopped; absent while it runs well.
-  problem?: string;
-  // The line of the script the problem is at, when it names one.
-  line?: int32;
-}
-
 // The app started the script of a module screen it shows, the script failed
 // or was stopped, or the screen was hidden. The home keeps the last report of
 // each place while the app stays connected, for a module of the profile the
@@ -6291,6 +6047,7 @@ model ModuleScreenReportMessage {
   screen: string;
   version: int32; // The module version whose script the place runs
   // False while no window shows the place: the app runs none of its script.
+  // module, screen and version are empty once the place is gone.
   runs: boolean;
   // Why the script failed, was stopped, or an entry into it such as a handler
   // raised an error; absent while it runs well.
@@ -6302,304 +6059,63 @@ model ModuleScreenReportMessage {
   warnings?: string[];
 }
 
-model ViewSendResultMessage {
-  event: "view_send_result";
-  request_id: string;
-  success: boolean;
-  error?: string;
-  sent?: ViewSent;
-}
-
-// The home writes a view's responses beside the view, on the machine that
-// holds it.
-@extension("x-on", #[#{ machine: "host" }, #{ here: true }])
-model ViewResponsesWriteMessage {
-  cmd: "view_responses_write";
-  host?: string;
-  view: string;
-  responses: string;
-}
-
-model ViewResponsesWritten {
-  path: string;
-}
-
-// The home reads the folder of a view an agent keeps or edits, on the
-// agent's machine: the view file and the files it names inside the folder.
-@extension("x-on", #[#{ machine: "host" }, #{ here: true }])
-model ViewFolderReadMessage {
-  cmd: "view_folder_read";
-  host?: string;
-  // The view file, or the folder that holds view.md.
-  path: string;
-}
-
-model ViewFolder {
-  // Each file by its path inside the folder, as base64; the view file is view.md.
-  files: Record<string>;
-  // The files the view file names that the folder lacks.
-  missing: string[];
-  // The size of the view file and the files it names; past the limit a view
-  // keeps, the files are left out.
-  bytes: safeint;
-}
-
-// The home gives the machine a kept view runs on the files of its newest
-// version, in place of the ones before. No files removes the view's folder.
-@extension("x-on", #[#{ machine: "host" }, #{ here: true }])
-model ViewFolderWriteMessage {
-  cmd: "view_folder_write";
-  host?: string;
-  profile_id: string;
-  view: string;
-  // Each file by its path inside the folder, as base64.
-  files: Record<string>;
-}
-
-model ViewFolderWritten {
-  folder: string;
-}
-
-// The daemon asks the app that shows a view's tile for a picture of the tile's
+// The daemon asks the app that shows a tile for a picture of the tile's
 // body, or to press in it as a person would, without moving the keyboard or the
 // pointer. Points are in the tile's own points from its top left, as the
 // picture shows them.
-model ViewTileRequestMessage {
-  event: "view_tile_request";
+model TileRequestMessage {
+  event: "tile_request";
   request_id: string;
   desktop_id: string;
   tile_id: string;
-  action: ViewTileAction;
+  action: TileAction;
   // Key names as a script's ui.keys lists them, each with an optional Shift+.
   keys?: string[];
-  at?: ViewTilePoint;
-  drag?: ViewTileDrag;
-  hover?: ViewTilePoint;
+  at?: TilePoint;
+  drag?: TileDrag;
+  hover?: TilePoint;
 }
 
-enum ViewTileAction {
+enum TileAction {
   shot,
   press,
 }
 
-model ViewTilePoint {
+model TilePoint {
   x: float64;
   y: float64;
 }
 
-model ViewTileDrag {
-  from: ViewTilePoint;
-  to: ViewTilePoint;
+model TileDrag {
+  from: TilePoint;
+  to: TilePoint;
 }
 
-model ViewTileResultMessage {
-  cmd: "view_tile_result";
+model TileResultMessage {
+  cmd: "tile_result";
   request_id: string;
   success: boolean;
   // A shot's PNG, as base64, one pixel a point.
   png?: string;
   // The keys of a press that nothing in the tile took.
   missed?: string[];
-  refused?: ViewTileRefusal;
+  refused?: TileRefusal;
   error?: string;
 }
 
-// Why the app did not act: no window of it draws the tile now, or a point or a
-// drag went to a tile without a script.
-enum ViewTileRefusal {
+// Why the app did not act: no window of it draws the tile now.
+enum TileRefusal {
   not_shown,
-  needs_script,
 }
 
-// The home puts a view's picture on the machine of the agent that asked for it.
+// The home puts a tile's picture on the machine of the agent that asked for it.
 @extension("x-on", #[#{ machine: "host" }, #{ here: true }])
-model ViewShotWriteMessage {
-  cmd: "view_shot_write";
+model TileShotWriteMessage {
+  cmd: "tile_shot_write";
   host?: string;
   path: string;
   // The PNG, as base64.
   png: string;
-}
-
-model ViewShotResult {
-  file: string;
-  width: int32;
-  height: int32;
-}
-
-model ViewPressResult {
-  // The keys that nothing in the tile took, in the order they were pressed.
-  missed?: string[];
-}
-
-model ViewKeepResult {
-  view: string;
-  version: int32;
-}
-
-model ViewListResult {
-  views: ViewListing[];
-}
-
-model ViewListing {
-  name: string;
-  built_in: boolean;
-  plugin?: string;
-  // The newest version; absent for a built-in or plugin view that was never edited.
-  version?: int32;
-  // The desktops that show it.
-  shown: ViewShownOn[];
-  // Every version, oldest first, when the list asks for one view.
-  versions?: ViewVersionListing[];
-  // The folder on the home's machine the view follows, when it follows one.
-  follows?: string;
-}
-
-model ViewShownOn {
-  desktop_id: string;
-  desktop: string;
-  tile_id: string;
-}
-
-model ViewVersionListing {
-  version: int32;
-  note?: string;
-  restored_from?: int32;
-  saved_at: string;
-  saved_by?: string;
-}
-
-model ViewReadResult {
-  // The kept view read, when it was named.
-  view?: string;
-  version?: int32;
-  // Where the view file is, on the machine that holds it.
-  path: string;
-  text: string;
-  language: int32;
-  problems: ViewProblem[];
-  // The file of the tile script the view runs, while scripted tiles are on.
-  script?: string;
-  // Whether an app runs that script now, in a tile it shows.
-  script_runs?: boolean;
-  // What the user answered so far, as the responses file holds it once they
-  // send: top-level answers by name, and each row's answers by its id.
-  answers: Record<unknown>;
-  rows: Record<unknown>;
-  sources: ViewSource[];
-  values: ViewValues[];
-  commands: ViewRunCommand[];
-}
-
-model ViewExportResult {
-  view: string;
-  version: int32;
-  // The text of each file by its path inside the view's folder; view.md
-  // carries the stamp an edit needs on its first line.
-  files: Record<string>;
-  // The files that are not text, which an edit keeps unless the folder replaces them.
-  kept?: string[];
-  // The folder the CLI wrote the files to.
-  folder?: string;
-}
-
-model ViewEditResult {
-  view: string;
-  version: int32;
-  previous_version: int32;
-}
-
-model ViewRestoreResult {
-  view: string;
-  // The version the restore saved; absent when it dropped an override.
-  version?: int32;
-  restored_from?: int32;
-  // The restore dropped the override of a built-in or plugin view, which shows its shipped copy again.
-  original?: boolean;
-  plugin?: string;
-}
-
-model ViewFollowResult {
-  view: string;
-  // The folder it follows now; absent once it stopped following.
-  follows?: string;
-  // The newest version, which the folder's files are when it follows one.
-  version: int32;
-}
-
-model ViewReloadResult {
-  view: string;
-  follows: string;
-  version: int32;
-  // Whether the folder held a change, which the reload saved as version.
-  saved: boolean;
-}
-
-model ViewRenameResult {
-  view: string;
-  from: string;
-  version: int32;
-}
-
-model ViewForkResult {
-  view: string;
-  from: string;
-  version: int32;
-}
-
-model ViewDeleteResult {
-  view: string;
-  // The tiles that showed it, now closed.
-  closed: ViewShownOn[];
-  // Its stores, deleted with it.
-  stores: ViewStoreRemoved[];
-}
-
-model ViewStoreRemoved {
-  set: string;
-  // How many items it held.
-  items: int32;
-}
-
-model ViewShowResult {
-  view: string;
-  desktop_id: string;
-  tile_id: string;
-  // False when the desktop already showed the view.
-  added: boolean;
-}
-
-model ViewHideResult {
-  view: string;
-  desktop_id: string;
-  // The tiles taken off the desktop.
-  removed: string[];
-}
-
-// A kept view's store: each item is its id and the fields the view's newest
-// version declares, oldest first.
-model ViewDataListResult {
-  view: string;
-  set: string;
-  items: unknown[];
-}
-
-model ViewDataAddResult {
-  view: string;
-  set: string;
-  item: unknown;
-}
-
-model ViewDataSetResult {
-  view: string;
-  set: string;
-  item: unknown;
-}
-
-model ViewDataRemoveResult {
-  view: string;
-  set: string;
-  id: string;
 }
 
 // A review document resolved on the machine that holds its files. Line
@@ -6716,8 +6232,6 @@ model ReviewNavigation {
 model OpenResult {
   opened: string;
   problems?: ReviewProblem[];
-  // A view's commands, which wait for the user to start them on the tile.
-  commands?: ViewRunCommand[];
 }
 
 model ReviewProblem {
@@ -7380,12 +6894,9 @@ model AskPart {
   amended_at?: utcDateTime;
 }
 
-// A view is a linked file written in the view language, which the app draws
-// beside the question; the home tags it when the ask opens or is amended.
 enum AskReferenceKind {
   file,
   command,
-  view,
 }
 
 // A place an ask's subject or markdown names: a link's file, or the folder
@@ -12559,7 +12070,6 @@ model WebSocketEvent {
   tile_kind?: string;
   content?: string;
   review?: ReviewBundle;
-  view?: ViewDocument;
   runtime_id?: TerminalID;
   session_id?: SessionID;
   session?: Session;
@@ -13277,8 +12787,6 @@ alias DaemonEvent =
   | AskDismissResultMessage
   | AskFollowUpResultMessage
   | AskDraftSaveResultMessage
-  | ViewAnswerResultMessage
-  | ViewSendResultMessage
   | ArtifactCommentResultMessage
   | AskImageResultMessage
   | AskSeedMentionsResultMessage

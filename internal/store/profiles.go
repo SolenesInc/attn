@@ -400,7 +400,7 @@ func (s *Store) CreateProfile(name string, createdFact ...string) (profiles.Prof
 		if desktop, err = insertDesktop(tx, now, profile.ID, "", profiles.FirstShortcutSlot); err != nil {
 			return err
 		}
-		if err := insertHomeDesktopMode(tx, now, profile.ID, s.homeModules.Load()); err != nil {
+		if err := insertHomeDesktop(tx, now, profile.ID); err != nil {
 			return err
 		}
 		profile.CurrentDesktopID = desktop.ID

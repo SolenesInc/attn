@@ -808,35 +808,22 @@
                                   }
                                 },
                                 {
-                                  "name": "view",
+                                  "name": "module",
                                   "node": {
                                     "kind": "when",
                                     "condition": {
                                       "field": {
-                                        "name": "artifacts_enabled",
+                                        "name": "modules_enabled",
                                         "kind": "flag",
-                                        "description": "Offer artifacts in the ask guidance when the session launched with artifacts_enabled on."
+                                        "description": "Offer module screens in the ask guidance when the session launched with modules_enabled on."
                                       },
                                       "test": "enabled"
                                     },
                                     "children": [
                                       {
-                                        "kind": "when",
-                                        "condition": {
-                                          "field": {
-                                            "name": "surfaces_enabled",
-                                            "kind": "flag",
-                                            "description": "Offer surfaces and scripted views in the ask guidance when the session launched with surfaces_enabled on."
-                                          },
-                                          "test": "enabled"
-                                        },
-                                        "children": [
-                                          {
-                                            "kind": "text",
-                                            "id": "ask.visuals-view",
-                                            "source": "content/ask/visuals-view.md"
-                                          }
-                                        ]
+                                        "kind": "text",
+                                        "id": "ask.visuals-module",
+                                        "source": "content/ask/visuals-module.md"
                                       }
                                     ]
                                   }
@@ -849,7 +836,7 @@
                                       "field": {
                                         "name": "surfaces_enabled",
                                         "kind": "flag",
-                                        "description": "Offer surfaces and scripted views in the ask guidance when the session launched with surfaces_enabled on."
+                                        "description": "Offer surfaces in the ask guidance when the session launched with surfaces_enabled on."
                                       },
                                       "test": "enabled"
                                     },
@@ -8904,35 +8891,22 @@
                       }
                     },
                     {
-                      "name": "view",
+                      "name": "module",
                       "node": {
                         "kind": "when",
                         "condition": {
                           "field": {
-                            "name": "artifacts_enabled",
+                            "name": "modules_enabled",
                             "kind": "flag",
-                            "description": "Offer artifacts in the ask guidance when the session launched with artifacts_enabled on."
+                            "description": "Offer module screens in the ask guidance when the session launched with modules_enabled on."
                           },
                           "test": "enabled"
                         },
                         "children": [
                           {
-                            "kind": "when",
-                            "condition": {
-                              "field": {
-                                "name": "surfaces_enabled",
-                                "kind": "flag",
-                                "description": "Offer surfaces and scripted views in the ask guidance when the session launched with surfaces_enabled on."
-                              },
-                              "test": "enabled"
-                            },
-                            "children": [
-                              {
-                                "kind": "text",
-                                "id": "ask.visuals-view",
-                                "source": "content/ask/visuals-view.md"
-                              }
-                            ]
+                            "kind": "text",
+                            "id": "ask.visuals-module",
+                            "source": "content/ask/visuals-module.md"
                           }
                         ]
                       }
@@ -8945,7 +8919,7 @@
                           "field": {
                             "name": "surfaces_enabled",
                             "kind": "flag",
-                            "description": "Offer surfaces and scripted views in the ask guidance when the session launched with surfaces_enabled on."
+                            "description": "Offer surfaces in the ask guidance when the session launched with surfaces_enabled on."
                           },
                           "test": "enabled"
                         },
@@ -9040,35 +9014,22 @@
                       }
                     },
                     {
-                      "name": "view",
+                      "name": "module",
                       "node": {
                         "kind": "when",
                         "condition": {
                           "field": {
-                            "name": "artifacts_enabled",
+                            "name": "modules_enabled",
                             "kind": "flag",
-                            "description": "Offer artifacts in the ask guidance when the session launched with artifacts_enabled on."
+                            "description": "Offer module screens in the ask guidance when the session launched with modules_enabled on."
                           },
                           "test": "enabled"
                         },
                         "children": [
                           {
-                            "kind": "when",
-                            "condition": {
-                              "field": {
-                                "name": "surfaces_enabled",
-                                "kind": "flag",
-                                "description": "Offer surfaces and scripted views in the ask guidance when the session launched with surfaces_enabled on."
-                              },
-                              "test": "enabled"
-                            },
-                            "children": [
-                              {
-                                "kind": "text",
-                                "id": "ask.visuals-view",
-                                "source": "content/ask/visuals-view.md"
-                              }
-                            ]
+                            "kind": "text",
+                            "id": "ask.visuals-module",
+                            "source": "content/ask/visuals-module.md"
                           }
                         ]
                       }
@@ -9081,7 +9042,7 @@
                           "field": {
                             "name": "surfaces_enabled",
                             "kind": "flag",
-                            "description": "Offer surfaces and scripted views in the ask guidance when the session launched with surfaces_enabled on."
+                            "description": "Offer surfaces in the ask guidance when the session launched with surfaces_enabled on."
                           },
                           "test": "enabled"
                         },
@@ -10516,57 +10477,6 @@
                     "name": "choice",
                     "kind": "text",
                     "description": "The default choice's label."
-                  }
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "view",
-      "description": "Views: markdown files with parts that attn draws in a tile, and the answers the user sends back.",
-      "events": [
-        {
-          "id": "answers-sent",
-          "delivery": "inbox_content",
-          "description": "The user sent their answers to a view, typed into the conversation of the agent that opened it: one summary line and the path of the responses file beside the view.",
-          "body": {
-            "kind": "text",
-            "id": "view.answers-sent",
-            "source": "content/view/answers-sent.md",
-            "bindings": [
-              {
-                "name": "title",
-                "node": {
-                  "kind": "input",
-                  "field": {
-                    "name": "title",
-                    "kind": "text",
-                    "description": "Quoted view title: its first heading, or its file's name."
-                  }
-                }
-              },
-              {
-                "name": "summary",
-                "node": {
-                  "kind": "input",
-                  "field": {
-                    "name": "summary",
-                    "kind": "text",
-                    "description": "What the user did, counted by the adapter, such as 7 kept, 4 changed (clip-03, clip-05), 1 skipped (clip-07)."
-                  }
-                }
-              },
-              {
-                "name": "responses",
-                "node": {
-                  "kind": "input",
-                  "field": {
-                    "name": "responses",
-                    "kind": "text",
-                    "description": "The path of the responses file, on the machine that holds the view."
                   }
                 }
               }
@@ -12350,5 +12260,5 @@
       ]
     }
   ],
-  "definitions_hash": "2e21eca7d543ee6963225ce939abc8e3a3d67463082e0739ead0d520ae09751b"
+  "definitions_hash": "6dd7996c8919469d0b27a6dd5caf902785b529faeb0d329aa90a134c3a74662e"
 }

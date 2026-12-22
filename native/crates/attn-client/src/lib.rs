@@ -29,7 +29,7 @@ pub use store::{
     MigrationMarker, ModuleData, ModuleSource, Notifications, Pane, Plugins, Profiles,
     PullRequests, Refusal, SURFACES as MODULE_SURFACES, SWEEPS_KEPT, SessionRevisions, SharedCodex,
     Shows, Slices, Store, Subscription, TileContent, TileContents, TileKey, WorktreePush,
-    WorktreePushes, view_has_ages,
+    WorktreePushes,
 };
 pub use wall::WallClock;
 

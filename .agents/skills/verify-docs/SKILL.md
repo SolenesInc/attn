@@ -18,8 +18,8 @@ This skill covers:
 
 Product prompts (`internal/prompts/**`), tool/CLI/MCP catalog text
 (`internal/catalog/content/*.yaml`), embedded agent guides
-(`internal/modules/`, `internal/surface/`, `internal/viewlang/`), and bundled
-skills are verified by `verify-prompts`.
+(`internal/modules/`, `internal/surface/`), and bundled skills are verified by
+`verify-prompts`.
 
 ## Read
 

@@ -68,7 +68,6 @@ type wsClient struct {
 
 	arrangementMu      sync.Mutex
 	shownTiles         []desktopMarkdownTile
-	asksView           *desktopMarkdownTile
 	arrangementsHeld   int
 	arrangementsMissed bool
 	arrangementPrint   [sha256.Size]byte
@@ -806,11 +805,11 @@ func (d *Daemon) wsMsgPump(client *wsClient) {
 	}
 
 	d.releasePtySizes(client)
-	d.forgetScriptReports(client)
+	d.forgetModuleScreenReports(client)
 	d.browserControl.failFor(client, browserControlResult{err: "the in-app browser host disconnected"})
 	d.calloutRequests.failFor(client, calloutReply{err: fmt.Errorf("the attn app disconnected")})
 	d.appPerformanceRequests.failFor(client, nil)
-	d.viewTileRequests.failFor(client, viewTileAppGone)
+	d.tileRequests.failFor(client, tileAppGone)
 	d.logf("WebSocket message pump exited")
 }
 
@@ -852,7 +851,7 @@ func isAppResultFrame(data []byte) bool {
 	var peek struct {
 		Cmd string `json:"cmd"`
 	}
-	return json.Unmarshal(data, &peek) == nil && (peek.Cmd == protocol.CmdBrowserControlResult || peek.Cmd == protocol.CmdCalloutResult || peek.Cmd == protocol.CmdAppPerformanceResult || peek.Cmd == protocol.CmdViewTileResult)
+	return json.Unmarshal(data, &peek) == nil && (peek.Cmd == protocol.CmdBrowserControlResult || peek.Cmd == protocol.CmdCalloutResult || peek.Cmd == protocol.CmdAppPerformanceResult || peek.Cmd == protocol.CmdTileResult)
 }
 
 func (c *wsClient) sendChannelClosed() bool {
@@ -1033,10 +1032,6 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleDesktopDockTile(client, msg.(*protocol.DesktopDockTileMessage))
 	case protocol.CmdDesktopUpdateTile:
 		d.handleDesktopUpdateTile(client, msg.(*protocol.DesktopUpdateTileMessage))
-	case protocol.CmdViewStart:
-		d.handleViewStart(client, msg.(*protocol.ViewStartMessage))
-	case protocol.CmdViewRun:
-		d.handleViewRun(client, msg.(*protocol.ViewRunMessage))
 	case protocol.CmdClientHello:
 		return d.handleClientHello(client, msg.(*protocol.ClientHelloMessage))
 	case protocol.CmdDelegate:
@@ -1490,18 +1485,10 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleTileDocumentReadWS(client, msg.(*protocol.TileDocumentReadMessage))
 	case protocol.CmdTileDocumentWrite:
 		d.handleTileDocumentWriteWS(client, msg.(*protocol.TileDocumentWriteMessage))
-	case protocol.CmdViewAnswer:
-		d.handleViewAnswer(client, msg.(*protocol.ViewAnswerMessage))
-	case protocol.CmdViewSend:
-		d.handleViewSend(client, msg.(*protocol.ViewSendMessage))
 	case protocol.CmdArtifactComment:
 		d.handleArtifactComment(client, msg.(*protocol.ArtifactCommentMessage))
-	case protocol.CmdViewScriptReport:
-		d.handleViewScriptReport(client, msg.(*protocol.ViewScriptReportMessage))
 	case protocol.CmdModuleScreenReport:
 		d.handleModuleScreenReport(client, msg.(*protocol.ModuleScreenReportMessage))
-	case protocol.CmdAsksViewShow:
-		d.handleAsksViewShow(client, msg.(*protocol.AsksViewShowMessage))
 	case protocol.CmdReviewFile:
 		d.handleReviewFileWS(client, msg.(*protocol.ReviewFileMessage))
 	case protocol.CmdReviewSearch:
@@ -1753,8 +1740,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleAppPerformanceResult(client, msg.(*protocol.AppPerformanceResultMessage))
 	case protocol.CmdBrowserControlResult:
 		d.handleBrowserControlResult(client, msg.(*protocol.BrowserControlResultMessage))
-	case protocol.CmdViewTileResult:
-		d.handleViewTileResult(client, msg.(*protocol.ViewTileResultMessage))
+	case protocol.CmdTileResult:
+		d.handleTileResult(client, msg.(*protocol.TileResultMessage))
 	case protocol.CmdRenameSession:
 		rename := msg.(*protocol.RenameSessionMessage)
 		d.inSessionOrder(client, rename.SessionID, func() { d.handleRenameSession(client, rename) })

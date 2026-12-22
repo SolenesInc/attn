@@ -11,7 +11,7 @@ use crate::sync_queue::{PendingMutations, RefusalOutcome};
 
 /// How long editing pauses before the draft is saved: an annotation note's pause, measured to
 /// clear an ordinary gap between keystrokes, 100 to 250 ms.
-pub(crate) const PAUSE: f64 = 0.4;
+const PAUSE: f64 = 0.4;
 
 pub(super) struct DraftSync {
     queue: PendingMutations<Value>,

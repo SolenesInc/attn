@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/layouttree"
+	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/stepclock"
 )
 
@@ -239,7 +241,7 @@ func copySchemaImage(dst *sql.DB, image []byte) error {
 }
 
 func copySchemaImageWithIdentity(dst *sql.DB, image []byte, machineID, machineName string) error {
-	homeTree, err := homeTreeJSON(false)
+	homeTree, err := layouttree.EncodeLayout(profiles.HomeTree())
 	if err != nil {
 		return err
 	}

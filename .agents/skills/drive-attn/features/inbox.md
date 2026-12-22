@@ -46,7 +46,7 @@ queue. `internal/inbox/` and `internal/daemon/inbox_delivery.go` own delivery.
 - Item arrival, an ended ring, a safe prompt, or overtime rings the session reading the address, retrying up to 3 attempts 5 minutes apart (`internal/daemon/inbox_delivery.go`).
 - Mail for a crew member between sessions starts a session first ([crew.md](crew.md)).
 - Seed mail that ends a seed's wait resumes a closed session tender first when `garden.tender_resume` is on ([garden.md](garden.md) `seed-wait`); other seed updates wait in the seed's mailbox.
-- Seed updates ([garden.md](garden.md)), PR watch updates ([pull-requests.md](pull-requests.md)), answers ([asks.md](asks.md)), quick captures ([quick-capture.md](quick-capture.md)), authorization changes ([delegation.md](delegation.md)), artifact comments ([artifacts.md](artifacts.md)), view and surface answers, crew notices ([crew.md](crew.md)), and attention supervisor notices ([queue-flow.md](queue-flow.md)) arrive through this inbox.
+- Seed updates ([garden.md](garden.md)), PR watch updates ([pull-requests.md](pull-requests.md)), answers ([asks.md](asks.md)), quick captures ([quick-capture.md](quick-capture.md)), authorization changes ([delegation.md](delegation.md)), artifact comments ([artifacts.md](artifacts.md)), surface answers, crew notices ([crew.md](crew.md)), and attention supervisor notices ([queue-flow.md](queue-flow.md)) arrive through this inbox.
 
 ## Driving it
 

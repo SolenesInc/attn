@@ -19,11 +19,11 @@ use attn_protocol::{
     Harness, HarnessModel, HarnessModelsResultMessage, InitialStateMessage,
     InstallCodexUpdateResultMessage, LaunchDesktopResultMessage, LaunchDesktopSetting, LaunchStep,
     MachineAgents, MachineCapacity, MachineDisk, MachineReading, MachineVitals,
-    MachinesReadResultMessage, Notification, NotificationListResultMessage, OutpostInfo,
-    OutpostUpdate, PR, PartyView, PhoneLink, PhonesUpdatedMessage, Profile, RateLimitedMessage,
-    RecentFilesResultMessage, RecentLocation, RecentLocationsResultMessage,
-    RecordCommandUsageResultMessage, RefreshPRsResultMessage, RepoInfo,
-    RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
+    MachinesReadResultMessage, ModuleScreen, ModuleSourceEvent, Notification,
+    NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR, PartyView, PhoneLink,
+    PhonesUpdatedMessage, Profile, RateLimitedMessage, RecentFilesResultMessage, RecentLocation,
+    RecentLocationsResultMessage, RecordCommandUsageResultMessage, RefreshPRsResultMessage,
+    RepoInfo, RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
     ResolveSessionsResultMessage, ResolvedSession, ReviewBundle, ReviewFile, ReviewFlow,
     ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant, ReviewNotShown, ReviewNote,
     ReviewRow, ReviewStop, Seed, SeedCheck, SeedContinuation, SeedDocument,
@@ -8582,14 +8582,45 @@ fn home_full(dark: bool) {
     snap(&mut world, "home-full-host-hover", dark);
 }
 
+macro_rules! built_in_files {
+    ($module:literal: $($file:literal),+) => {
+        BTreeMap::from([$((
+            $file.to_owned(),
+            include_str!(concat!("../../../../internal/modules/builtin/", $module, "/", $file))
+                .to_owned(),
+        )),+])
+    };
+}
+
+fn built_in_screen(
+    module: &str,
+    screen: &str,
+    files: BTreeMap<String, String>,
+) -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: module.into(),
+        title: module.into(),
+        profile_id: PROFILE.into(),
+        built_in: Some(true),
+        files,
+        screens: vec![ModuleScreen {
+            name: screen.into(),
+            place: "tile".into(),
+            script: Some(format!("{screen}.luau")),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    }
+}
+
 fn home_desktop(dark: bool) {
     let mut state = home_full_state(dark);
-    let view = |name: &str| {
+    let screen = |module: &str, screen: &str| {
         json!({
             "type": "tile",
-            "tile_id": format!("tile-view-{name}"),
-            "tile_kind": "markdown",
-            "tile_params": json!({ "view": name }).to_string(),
+            "tile_id": format!("tile-module-{module}-{screen}"),
+            "tile_kind": "module",
+            "tile_params": json!({ "module": module, "screen": screen }).to_string(),
         })
     };
     let tree = json!({
@@ -8598,9 +8629,9 @@ fn home_desktop(dark: bool) {
         "children": [
             {
                 "type": "split", "split_id": "home-first-column", "direction": "horizontal",
-                "ratio": 0.25, "children": [view("attn"), view("sessions")],
+                "ratio": 0.25, "children": [screen("about", "attn"), screen("sessions", "home")],
             },
-            view("pull-requests"),
+            screen("pull-requests", "pull-requests"),
         ],
     });
     let home = format!("{PROFILE}/home");
@@ -8613,10 +8644,9 @@ fn home_desktop(dark: bool) {
         current_desktop_id: home,
         ..profile()
     }]);
-    state
-        .settings
-        .get_or_insert_default()
-        .insert("surfaces_enabled".into(), "true".into());
+    let settings = state.settings.get_or_insert_default();
+    settings.insert("surfaces_enabled".into(), "true".into());
+    settings.insert("modules_enabled".into(), "true".into());
     let mut prefs = rune::prefs::Prefs::memory();
     prefs
         .set(
@@ -8625,6 +8655,21 @@ fn home_desktop(dark: bool) {
         )
         .expect("memory prefs keep every value");
     let mut world = World::start_sized_with_prefs(scripted().state(state), window(), prefs);
+    for source in [
+        built_in_screen("about", "attn", built_in_files!("about": "attn.luau")),
+        built_in_screen(
+            "sessions",
+            "home",
+            built_in_files!("sessions": "home.luau", "home_bands.luau", "rules.luau"),
+        ),
+        built_in_screen(
+            "pull-requests",
+            "pull-requests",
+            built_in_files!("pull-requests": "pull-requests.luau"),
+        ),
+    ] {
+        world.daemon.emit(source);
+    }
     world.gesture(|app| app.move_to((1.0, 1.0)));
     snap(&mut world, "home-desktop", dark);
 }

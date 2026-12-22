@@ -142,21 +142,14 @@ pub struct TileRow {
     pub kind: String,
     pub title: String,
     pub selected: bool,
-    pub view: bool,
 }
 
 impl TileRow {
     pub fn word(&self) -> &'static str {
-        if self.view {
-            return "VIEW";
-        }
         TileKind::parse(&self.kind).map_or("TILE", TileKind::word)
     }
 
     pub fn icon(&self) -> &'static rune::Icon {
-        if self.view {
-            return &attn_ui::icon::BOARD;
-        }
         tile_icon(&self.kind)
     }
 }
@@ -212,9 +205,6 @@ pub(crate) fn tile_title_with_draft(
     garden: Option<&crate::garden::Garden>,
     artifacts: Option<&crate::AppStore>,
 ) -> String {
-    if let Some(view) = crate::BuiltInView::shown_by(kind, Some(params)) {
-        return view.title().to_owned();
-    }
     match TileKind::parse(kind) {
         Some(TileKind::Seed) if !params.is_empty() => garden
             .and_then(|g| crate::garden::shown_seed(g, seeds, params))
@@ -262,17 +252,7 @@ fn basename_or(path: &str, unnamed: &str) -> String {
     }
 }
 
-pub fn document_tab(
-    kind: &str,
-    params: &str,
-    content: Option<&attn_protocol::DesktopTileContentMessage>,
-) -> String {
-    if let Some(view) = crate::BuiltInView::shown_by(kind, Some(params)) {
-        return view.title().to_owned();
-    }
-    if let Some(title) = content.and_then(scripted_title) {
-        return title;
-    }
+pub fn document_tab(kind: &str, params: &str) -> String {
     let path = if kind == "markdown" {
         path_in(params)
     } else {
@@ -293,30 +273,10 @@ fn basename(path: &str) -> String {
         .to_owned()
 }
 
-fn scripted_title(content: &attn_protocol::DesktopTileContentMessage) -> Option<String> {
-    let scripted = (content.view.as_ref())
-        .is_some_and(|view| view.parts.iter().any(|part| part.script.is_some()));
-    let first = (content.content.lines().map(str::trim))
-        .find(|line| !line.is_empty() && !(line.starts_with("<!--") && line.ends_with("-->")))?;
-    (scripted && first.starts_with("# "))
-        .then(|| document_title(&content.content))
-        .flatten()
-}
-
-fn shows_a_view(kind: &str, params: &str) -> bool {
-    kind == "markdown"
-        && serde_json::from_str::<Value>(params).is_ok_and(|v| v.get("view").is_some())
-}
-
 fn path_in(params: &str) -> String {
     serde_json::from_str::<Value>(params)
         .ok()
-        .and_then(|v| {
-            v.get("path")
-                .or_else(|| v.get("view"))
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        })
+        .and_then(|v| v.get("path").and_then(Value::as_str).map(str::to_owned))
         .unwrap_or_else(|| params.to_owned())
 }
 
@@ -747,7 +707,6 @@ pub fn desktop_lines(
                         selected: shown && leaf.id == desktop.active_pane_id,
                         id: leaf.id.clone(),
                         kind: kind.to_owned(),
-                        view: shows_a_view(kind, params),
                     }));
                     children.extend(tab_lines(&desktop.id, leaf));
                 }

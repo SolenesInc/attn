@@ -260,7 +260,6 @@ type Daemon struct {
 	openTileMu sync.Mutex
 
 	tileDocuments  tileDocumentWatch
-	viewRuns       viewRuns
 	codeNav        *codenav.Manager
 	codeNavOutside codeNavOutside
 	codeNavSetups  codeNavSetups
@@ -268,7 +267,7 @@ type Daemon struct {
 	browserControl         appRequests[browserControlResult]
 	calloutRequests        appRequests[calloutReply]
 	appPerformanceRequests appRequests[*protocol.AppPerformance]
-	viewTileRequests       appRequests[viewTileReply]
+	tileRequests           appRequests[tileReply]
 
 	eventBus       *bus.Bus
 	busUnsubscribe func()
@@ -466,7 +465,6 @@ func New(socketPath string) *Daemon {
 		wsHub:               newWSHub(),
 		startedAt:           stepclock.Process().Wall(),
 		tileDocuments:       newTileDocumentWatch(),
-		viewRuns:            newViewRuns(),
 		logger:              logger,
 		debugLogging:        logger != nil && logger.DebugEnabled(),
 		ghRegistry:          github.NewClientRegistry(),
@@ -583,7 +581,7 @@ func (d *Daemon) Start() error {
 	d.home.emptyDesktops.grace = emptyDesktopGraceFromEnv()
 	d.store.OnEmptyDesktop(d.desktopEmptied)
 	if startupHomeActive() {
-		d.listHomeDesktops()
+		d.store.ListHomeDesktop(d.homeDesktopListed())
 		d.sweepOrphanSurfaceTiles("")
 	}
 	d.removeLegacyStateFile()
@@ -688,10 +686,7 @@ func (d *Daemon) Start() error {
 
 	d.life.Go("runDesktopTileContent", func() { d.runDesktopTileContent(d.life.Done()) })
 	d.life.Go("runTileDocumentWatcher", func() { d.runTileDocumentWatcher(d.life.Done()) })
-	d.life.Go("removeOrphanViewValues", removeOrphanViewValues)
-	d.life.Go("runDataSets", func() { d.runDataSets(d.life.Done()) })
 	d.life.Go("tileDocumentsHere", func() { d.keepTileDocumentsWatched(d.life.Context(), "", nil) })
-	d.startViewFollows()
 	if startupHomeActive() {
 		d.setUpModules()
 	}
@@ -1668,7 +1663,6 @@ func (d *Daemon) stop() {
 	}
 	d.closeBroutEndpoint()
 	d.stopHarnesses()
-	d.stopViewFollows()
 	d.stopModuleFolders()
 	d.life.wait(d.logf)
 	d.stopMonitorCatchUps()

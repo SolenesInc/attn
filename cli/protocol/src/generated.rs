@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "b90441a47101";
+pub const PROTOCOL_VERSION: &str = "f7e26ee80edd";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -1446,37 +1446,6 @@ impl Default for AsksUpdatedMessage {
 }
 
 impl AsksUpdatedMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AsksViewShowMessage {
-    pub cmd: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub desktop_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tile_id: Option<String>,
-}
-
-impl Default for AsksViewShowMessage {
-    fn default() -> Self {
-        Self {
-            cmd: "asks_view_show".to_string(),
-            desktop_id: Default::default(),
-            host: Default::default(),
-            path: Default::default(),
-            tile_id: Default::default(),
-        }
-    }
-}
-
-impl AsksViewShowMessage {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -8011,8 +7980,6 @@ impl DesktopShowSessionMessage {
 pub struct DesktopTileContentMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub annotations_generation: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub answers: Option<ViewAnswers>,
     pub content: String,
     pub desktop_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8027,17 +7994,12 @@ pub struct DesktopTileContentMessage {
     pub review: Option<ReviewBundle>,
     pub tile_id: String,
     pub tile_kind: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub view: Option<ViewDocument>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub view_commands: Option<Vec<ViewCommand>>,
 }
 
 impl Default for DesktopTileContentMessage {
     fn default() -> Self {
         Self {
             annotations_generation: Default::default(),
-            answers: Default::default(),
             content: Default::default(),
             desktop_id: Default::default(),
             error: Default::default(),
@@ -8048,8 +8010,6 @@ impl Default for DesktopTileContentMessage {
             review: Default::default(),
             tile_id: Default::default(),
             tile_kind: Default::default(),
-            view: Default::default(),
-            view_commands: Default::default(),
         }
     }
 }
@@ -14728,7 +14688,7 @@ pub struct ModuleScreenShown {
     pub name: String,
     pub place: ModulePlace,
     #[serde(deserialize_with = "null_as_default")]
-    pub problems: Vec<ViewProblem>,
+    pub problems: Vec<ScreenProblem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub script: Option<String>,
     pub shown: bool,
@@ -15495,8 +15455,6 @@ impl OpenMarkdownResultMessage {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct OpenResult {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub commands: Option<Vec<ViewRunCommand>>,
     pub opened: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problems: Option<Vec<ReviewProblem>>,
@@ -19058,6 +19016,12 @@ pub struct SavedWorktree {
     pub saved_at: String,
 }
 pub type SavedWorktreePhase = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ScreenProblem {
+    pub fix: String,
+    pub line: i64,
+    pub text: String,
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SecretValue {
     pub value: String,
@@ -24353,6 +24317,7 @@ pub struct TierDefaults {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standard: Option<String>,
 }
+pub type TileAction = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TileAssetReadMessage {
     pub cmd: String,
@@ -24428,8 +24393,6 @@ pub struct TileDocument {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<ReviewBundle>,
     pub version: i64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub view: Option<ViewDocument>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TileDocumentChangedMessage {
@@ -24602,8 +24565,6 @@ pub struct TileDocumentsWatchMessage {
     pub documents: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub started: Option<Vec<ViewStartedCommand>>,
 }
 
 impl Default for TileDocumentsWatchMessage {
@@ -24612,7 +24573,6 @@ impl Default for TileDocumentsWatchMessage {
             cmd: "tile_documents_watch".to_string(),
             documents: Default::default(),
             host: Default::default(),
-            started: Default::default(),
         }
     }
 }
@@ -24622,6 +24582,11 @@ impl TileDocumentsWatchMessage {
     pub fn new() -> Self {
         Self::default()
     }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TileDrag {
+    pub from: TilePoint,
+    pub to: TilePoint,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TileEvent {
@@ -24658,15 +24623,121 @@ pub struct TileMethod {
     pub summary: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TilePoint {
+    pub x: f64,
+    pub y: f64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TilePressResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missed: Option<Vec<String>>,
+}
+pub type TileRefusal = String;
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TileRequestMessage {
+    pub action: TileAction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<TilePoint>,
+    pub desktop_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drag: Option<TileDrag>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hover: Option<TilePoint>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys: Option<Vec<String>>,
+    pub request_id: String,
+    pub tile_id: String,
+}
+
+impl Default for TileRequestMessage {
+    fn default() -> Self {
+        Self {
+            action: Default::default(),
+            at: Default::default(),
+            desktop_id: Default::default(),
+            drag: Default::default(),
+            event: "tile_request".to_string(),
+            hover: Default::default(),
+            keys: Default::default(),
+            request_id: Default::default(),
+            tile_id: Default::default(),
+        }
+    }
+}
+
+impl TileRequestMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TileResultMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missed: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub png: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<TileRefusal>,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl Default for TileResultMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "tile_result".to_string(),
+            error: Default::default(),
+            missed: Default::default(),
+            png: Default::default(),
+            refused: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
+impl TileResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TileShotResult {
     pub file: String,
     pub height: i64,
     pub width: i64,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TileShotWriteMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    pub path: String,
+    pub png: String,
+}
+
+impl Default for TileShotWriteMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "tile_shot_write".to_string(),
+            host: Default::default(),
+            path: Default::default(),
+            png: Default::default(),
+        }
+    }
+}
+
+impl TileShotWriteMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TileShowResult {
@@ -25107,1019 +25178,6 @@ impl VentsUpdatedMessage {
         Self::default()
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewAnswer {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub attachments: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub picked: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub row: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub step: Option<ViewStep>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ViewAnswerMessage {
-    pub answer: ViewAnswer,
-    pub cmd: String,
-    pub desktop_id: String,
-    pub request_id: String,
-    pub tile_id: String,
-}
-
-impl Default for ViewAnswerMessage {
-    fn default() -> Self {
-        Self {
-            answer: Default::default(),
-            cmd: "view_answer".to_string(),
-            desktop_id: Default::default(),
-            request_id: Default::default(),
-            tile_id: Default::default(),
-        }
-    }
-}
-
-impl ViewAnswerMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ViewAnswerResultMessage {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    pub event: String,
-    pub request_id: String,
-    pub success: bool,
-}
-
-impl Default for ViewAnswerResultMessage {
-    fn default() -> Self {
-        Self {
-            error: Default::default(),
-            event: "view_answer_result".to_string(),
-            request_id: Default::default(),
-            success: Default::default(),
-        }
-    }
-}
-
-impl ViewAnswerResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewAnswers {
-    #[serde(deserialize_with = "null_as_default")]
-    pub drafts: Vec<ViewAnswer>,
-    #[serde(deserialize_with = "null_as_default")]
-    pub files: Vec<Attachment>,
-    pub owner: AttachmentOwner,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sent: Option<ViewSent>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewColumn {
-    #[serde(deserialize_with = "null_as_default")]
-    pub cell: Vec<ViewTemplatePiece>,
-    pub header: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewCommand {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub args: Option<Vec<String>>,
-    pub command: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    pub part: i64,
-    pub phase: ViewCommandPhase,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rows: Option<Vec<String>>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewCommandCall {
-    #[serde(deserialize_with = "null_as_default")]
-    pub args: Vec<String>,
-    pub command: String,
-}
-pub type ViewCommandPhase = String;
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ViewCommandRunMessage {
-    #[serde(deserialize_with = "null_as_default")]
-    pub args: Vec<String>,
-    pub cmd: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host: Option<String>,
-    pub line: String,
-    pub path: String,
-    pub script_sha256: String,
-}
-
-impl Default for ViewCommandRunMessage {
-    fn default() -> Self {
-        Self {
-            args: Default::default(),
-            cmd: "view_command_run".to_string(),
-            host: Default::default(),
-            line: Default::default(),
-            path: Default::default(),
-            script_sha256: Default::default(),
-        }
-    }
-}
-
-impl ViewCommandRunMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewDataAddResult {
-    pub item: serde_json::Value,
-    pub set: String,
-    pub view: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewDataListResult {
-    #[serde(deserialize_with = "null_as_default")]
-    pub items: Vec<serde_json::Value>,
-    pub set: String,
-    pub view: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewDataRemoveResult {
-    pub id: String,
-    pub set: String,
-    pub view: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewDataSetResult {
-    pub item: serde_json::Value,
-    pub set: String,
-    pub view: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewDeleteResult {
-    #[serde(deserialize_with = "null_as_default")]
-    pub closed: Vec<ViewShownOn>,
-    #[serde(deserialize_with = "null_as_default")]
-    pub stores: Vec<ViewStoreRemoved>,
-    pub view: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewDocument {
-    #[serde(deserialize_with = "null_as_default")]
-    pub commands: Vec<ViewRunCommand>,
-    pub language: i64,
-    #[serde(deserialize_with = "null_as_default")]
-    pub parts: Vec<ViewPart>,
-    #[serde(deserialize_with = "null_as_default")]
-    pub problems: Vec<ViewProblem>,
-    #[serde(deserialize_with = "null_as_default")]
-    pub sources: Vec<ViewSource>,
-    #[serde(deserialize_with = "null_as_default")]
-    pub values: Vec<ViewValues>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewEditResult {
-    pub previous_version: i64,
-    pub version: i64,
-    pub view: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewExportResult {
-    #[serde(deserialize_with = "null_as_default")]
-    pub files: BTreeMap<String, String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub folder: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kept: Option<Vec<String>>,
-    pub version: i64,
-    pub view: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewFact {
-    pub label: String,
-    #[serde(deserialize_with = "null_as_default")]
-    pub value: Vec<ViewTemplatePiece>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewFolder {
-    pub bytes: i64,
-    #[serde(deserialize_with = "null_as_default")]
-    pub files: BTreeMap<String, String>,
-    #[serde(deserialize_with = "null_as_default")]
-    pub missing: Vec<String>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ViewFolderReadMessage {
-    pub cmd: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host: Option<String>,
-    pub path: String,
-}
-
-impl Default for ViewFolderReadMessage {
-    fn default() -> Self {
-        Self {
-            cmd: "view_folder_read".to_string(),
-            host: Default::default(),
-            path: Default::default(),
-        }
-    }
-}
-
-impl ViewFolderReadMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ViewFolderWriteMessage {
-    pub cmd: String,
-    #[serde(deserialize_with = "null_as_default")]
-    pub files: BTreeMap<String, String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host: Option<String>,
-    pub profile_id: String,
-    pub view: String,
-}
-
-impl Default for ViewFolderWriteMessage {
-    fn default() -> Self {
-        Self {
-            cmd: "view_folder_write".to_string(),
-            files: Default::default(),
-            host: Default::default(),
-            profile_id: Default::default(),
-            view: Default::default(),
-        }
-    }
-}
-
-impl ViewFolderWriteMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewFolderWritten {
-    pub folder: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewFollowResult {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub follows: Option<String>,
-    pub version: i64,
-    pub view: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewForkResult {
-    pub from: String,
-    pub version: i64,
-    pub view: String,
-}
-pub type ViewFormat = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewHideResult {
-    pub desktop_id: String,
-    #[serde(deserialize_with = "null_as_default")]
-    pub removed: Vec<String>,
-    pub view: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewItems {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub field: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub file: Option<String>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewKeepResult {
-    pub version: i64,
-    pub view: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewListResult {
-    #[serde(deserialize_with = "null_as_default")]
-    pub views: Vec<ViewListing>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewListing {
-    pub built_in: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub follows: Option<String>,
-    pub name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub plugin: Option<String>,
-    #[serde(deserialize_with = "null_as_default")]
-    pub shown: Vec<ViewShownOn>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub versions: Option<Vec<ViewVersionListing>>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewMedia {
-    #[serde(deserialize_with = "null_as_default")]
-    pub file: Vec<ViewTemplatePiece>,
-    #[serde(deserialize_with = "null_as_default")]
-    pub label: Vec<ViewTemplatePiece>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewOwnCommand {
-    #[serde(deserialize_with = "null_as_default")]
-    pub args: Vec<Vec<ViewTemplatePiece>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub confirm: Option<Vec<ViewTemplatePiece>>,
-    pub name: String,
-    pub program: String,
-    pub written: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPart {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub chart: Option<ViewPartChart>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub commands: Option<ViewPartCommands>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub compare: Option<ViewPartCompare>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub controls: Option<ViewPartControls>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub data: Option<ViewPartData>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub each: Option<ViewPartEach>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub entry: Option<ViewPartEntry>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub facts: Option<ViewPartFacts>,
-    pub line: i64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub list: Option<ViewPartList>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub markdown: Option<ViewPartMarkdown>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub media: Option<ViewPartMedia>,
-    pub name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub one_by_one: Option<ViewPartOneByOne>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub problem: Option<ViewProblem>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub question: Option<ViewPartQuestion>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub question_file: Option<ViewPartQuestionFile>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub question_multi: Option<ViewPartQuestionMulti>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub question_text: Option<ViewPartQuestionText>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub script: Option<ViewPartScript>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<ViewPartStatus>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub table: Option<ViewPartTable>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tasks: Option<ViewPartTasks>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartChart {
-    pub items: ViewItems,
-    #[serde(deserialize_with = "null_as_default")]
-    pub x: Vec<String>,
-    #[serde(deserialize_with = "null_as_default")]
-    pub y: Vec<String>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartCommands {
-    #[serde(deserialize_with = "null_as_default")]
-    pub commands: Vec<ViewOwnCommand>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartCompare {
-    #[serde(deserialize_with = "null_as_default")]
-    pub media: Vec<ViewMedia>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartControls {
-    #[serde(deserialize_with = "null_as_default")]
-    pub controls: Vec<ViewCommandCall>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartData {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub r#as: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub attn: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub every: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fields: Option<Vec<ViewStoreField>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub file: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub run: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub store: Option<String>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartEach {
-    #[serde(deserialize_with = "null_as_default")]
-    pub blocks: Vec<ViewPart>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub foldable: Option<bool>,
-    pub items: ViewItems,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartEntry {
-    pub command: ViewCommandCall,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartFacts {
-    #[serde(deserialize_with = "null_as_default")]
-    pub facts: Vec<ViewFact>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartList {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub count: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub foldable: Option<bool>,
-    pub items: ViewItems,
-    pub slots: ViewPartListSlots,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartListSlots {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub aside: Option<Vec<ViewTemplatePiece>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub controls: Option<Vec<ViewCommandCall>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub empty: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub group_aside: Option<Vec<ViewTemplatePiece>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub group_controls: Option<Vec<ViewCommandCall>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lead: Option<Vec<ViewTemplatePiece>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub press: Option<ViewCommandCall>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sub: Option<Vec<ViewTemplatePiece>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<Vec<ViewTemplatePiece>>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartMarkdown {
-    #[serde(deserialize_with = "null_as_default")]
-    pub text: Vec<ViewTemplatePiece>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartMedia {
-    #[serde(deserialize_with = "null_as_default")]
-    pub file: Vec<ViewTemplatePiece>,
-    #[serde(deserialize_with = "null_as_default")]
-    pub label: Vec<ViewTemplatePiece>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartOneByOne {
-    #[serde(deserialize_with = "null_as_default")]
-    pub blocks: Vec<ViewPart>,
-    pub items: ViewItems,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartQuestion {
-    pub name: String,
-    pub question: AskQuestion,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartQuestionFile {
-    pub name: String,
-    pub question: AskQuestion,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartQuestionMulti {
-    pub name: String,
-    pub question: AskQuestion,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartQuestionText {
-    pub name: String,
-    pub question: AskQuestion,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub value: Option<Vec<ViewTemplatePiece>>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartScript {
-    pub file: String,
-    pub source: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartStatus {
-    #[serde(deserialize_with = "null_as_default")]
-    pub field: Vec<String>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartTable {
-    #[serde(deserialize_with = "null_as_default")]
-    pub columns: Vec<ViewColumn>,
-    pub items: ViewItems,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPartTasks {
-    #[serde(deserialize_with = "null_as_default")]
-    pub tasks: Vec<ViewTask>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewPressResult {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub missed: Option<Vec<String>>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewProblem {
-    pub fix: String,
-    pub line: i64,
-    pub text: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewReadResult {
-    #[serde(deserialize_with = "null_as_default")]
-    pub answers: BTreeMap<String, serde_json::Value>,
-    #[serde(deserialize_with = "null_as_default")]
-    pub commands: Vec<ViewRunCommand>,
-    pub language: i64,
-    pub path: String,
-    #[serde(deserialize_with = "null_as_default")]
-    pub problems: Vec<ViewProblem>,
-    #[serde(deserialize_with = "null_as_default")]
-    pub rows: BTreeMap<String, serde_json::Value>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub script: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub script_runs: Option<bool>,
-    #[serde(deserialize_with = "null_as_default")]
-    pub sources: Vec<ViewSource>,
-    pub text: String,
-    #[serde(deserialize_with = "null_as_default")]
-    pub values: Vec<ViewValues>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub view: Option<String>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewReloadResult {
-    pub follows: String,
-    pub saved: bool,
-    pub version: i64,
-    pub view: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewRenameResult {
-    pub from: String,
-    pub version: i64,
-    pub view: String,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ViewResponsesWriteMessage {
-    pub cmd: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host: Option<String>,
-    pub responses: String,
-    pub view: String,
-}
-
-impl Default for ViewResponsesWriteMessage {
-    fn default() -> Self {
-        Self {
-            cmd: "view_responses_write".to_string(),
-            host: Default::default(),
-            responses: Default::default(),
-            view: Default::default(),
-        }
-    }
-}
-
-impl ViewResponsesWriteMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewResponsesWritten {
-    pub path: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewRestoreResult {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub original: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub plugin: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub restored_from: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version: Option<i64>,
-    pub view: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewRunCommand {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub change: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub every: Option<String>,
-    pub line: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    pub script_sha256: String,
-    pub state: ViewRunState,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ViewRunMessage {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub args: Option<Vec<String>>,
-    pub cmd: String,
-    pub command: String,
-    pub desktop_id: String,
-    pub part: i64,
-    pub request_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rows: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-    pub tile_id: String,
-}
-
-impl Default for ViewRunMessage {
-    fn default() -> Self {
-        Self {
-            args: Default::default(),
-            cmd: "view_run".to_string(),
-            command: Default::default(),
-            desktop_id: Default::default(),
-            part: Default::default(),
-            request_id: Default::default(),
-            rows: Default::default(),
-            text: Default::default(),
-            tile_id: Default::default(),
-        }
-    }
-}
-
-impl ViewRunMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ViewRunResultMessage {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    pub event: String,
-    pub request_id: String,
-    pub success: bool,
-}
-
-impl Default for ViewRunResultMessage {
-    fn default() -> Self {
-        Self {
-            error: Default::default(),
-            event: "view_run_result".to_string(),
-            request_id: Default::default(),
-            success: Default::default(),
-        }
-    }
-}
-
-impl ViewRunResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-pub type ViewRunState = String;
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ViewScriptReportMessage {
-    pub cmd: String,
-    pub desktop_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub line: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub problem: Option<String>,
-    pub runs: bool,
-    pub tile_id: String,
-}
-
-impl Default for ViewScriptReportMessage {
-    fn default() -> Self {
-        Self {
-            cmd: "view_script_report".to_string(),
-            desktop_id: Default::default(),
-            line: Default::default(),
-            problem: Default::default(),
-            runs: Default::default(),
-            tile_id: Default::default(),
-        }
-    }
-}
-
-impl ViewScriptReportMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ViewSendMessage {
-    pub cmd: String,
-    pub desktop_id: String,
-    pub request_id: String,
-    pub tile_id: String,
-}
-
-impl Default for ViewSendMessage {
-    fn default() -> Self {
-        Self {
-            cmd: "view_send".to_string(),
-            desktop_id: Default::default(),
-            request_id: Default::default(),
-            tile_id: Default::default(),
-        }
-    }
-}
-
-impl ViewSendMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ViewSendResultMessage {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    pub event: String,
-    pub request_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sent: Option<ViewSent>,
-    pub success: bool,
-}
-
-impl Default for ViewSendResultMessage {
-    fn default() -> Self {
-        Self {
-            error: Default::default(),
-            event: "view_send_result".to_string(),
-            request_id: Default::default(),
-            sent: Default::default(),
-            success: Default::default(),
-        }
-    }
-}
-
-impl ViewSendResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewSent {
-    pub at: String,
-    pub responses: String,
-    pub told: bool,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewShotResult {
-    pub file: String,
-    pub height: i64,
-    pub width: i64,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ViewShotWriteMessage {
-    pub cmd: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host: Option<String>,
-    pub path: String,
-    pub png: String,
-}
-
-impl Default for ViewShotWriteMessage {
-    fn default() -> Self {
-        Self {
-            cmd: "view_shot_write".to_string(),
-            host: Default::default(),
-            path: Default::default(),
-            png: Default::default(),
-        }
-    }
-}
-
-impl ViewShotWriteMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewShowResult {
-    pub added: bool,
-    pub desktop_id: String,
-    pub tile_id: String,
-    pub view: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewShownOn {
-    pub desktop: String,
-    pub desktop_id: String,
-    pub tile_id: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewSource {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub r#as: Option<String>,
-    pub data: bool,
-    pub id: String,
-    pub kind: ViewSourceKind,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub notice: Option<String>,
-    pub state: ViewSourceState,
-}
-pub type ViewSourceKind = String;
-pub type ViewSourceState = String;
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ViewStartMessage {
-    pub cmd: String,
-    pub desktop_id: String,
-    pub tile_id: String,
-}
-
-impl Default for ViewStartMessage {
-    fn default() -> Self {
-        Self {
-            cmd: "view_start".to_string(),
-            desktop_id: Default::default(),
-            tile_id: Default::default(),
-        }
-    }
-}
-
-impl ViewStartMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewStartedCommand {
-    pub line: String,
-    pub path: String,
-    pub script_sha256: String,
-}
-pub type ViewStep = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewStoreField {
-    pub name: String,
-    pub r#type: ViewStoreType,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewStoreRemoved {
-    pub items: i64,
-    pub set: String,
-}
-pub type ViewStoreType = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewTask {
-    pub checked: bool,
-    #[serde(deserialize_with = "null_as_default")]
-    pub text: Vec<ViewTemplatePiece>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewTemplatePiece {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub field: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub format: Option<ViewFormat>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-}
-pub type ViewTileAction = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewTileDrag {
-    pub from: ViewTilePoint,
-    pub to: ViewTilePoint,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewTilePoint {
-    pub x: f64,
-    pub y: f64,
-}
-pub type ViewTileRefusal = String;
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ViewTileRequestMessage {
-    pub action: ViewTileAction,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub at: Option<ViewTilePoint>,
-    pub desktop_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub drag: Option<ViewTileDrag>,
-    pub event: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hover: Option<ViewTilePoint>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub keys: Option<Vec<String>>,
-    pub request_id: String,
-    pub tile_id: String,
-}
-
-impl Default for ViewTileRequestMessage {
-    fn default() -> Self {
-        Self {
-            action: Default::default(),
-            at: Default::default(),
-            desktop_id: Default::default(),
-            drag: Default::default(),
-            event: "view_tile_request".to_string(),
-            hover: Default::default(),
-            keys: Default::default(),
-            request_id: Default::default(),
-            tile_id: Default::default(),
-        }
-    }
-}
-
-impl ViewTileRequestMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ViewTileResultMessage {
-    pub cmd: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub missed: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub png: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refused: Option<ViewTileRefusal>,
-    pub request_id: String,
-    pub success: bool,
-}
-
-impl Default for ViewTileResultMessage {
-    fn default() -> Self {
-        Self {
-            cmd: "view_tile_result".to_string(),
-            error: Default::default(),
-            missed: Default::default(),
-            png: Default::default(),
-            refused: Default::default(),
-            request_id: Default::default(),
-            success: Default::default(),
-        }
-    }
-}
-
-impl ViewTileResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewValues {
-    pub kind: ViewSourceKind,
-    pub source: String,
-    pub values: serde_json::Value,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ViewVersionListing {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub restored_from: Option<i64>,
-    pub saved_at: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub saved_by: Option<String>,
-    pub version: i64,
-}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WaitSessionMessage {
     pub cmd: String,
@@ -26317,8 +25375,6 @@ pub struct WebSocketEvent {
     pub tile_kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub view: Option<ViewDocument>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub warnings: Option<Vec<DaemonWarning>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

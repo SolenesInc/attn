@@ -141,7 +141,7 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdCalloutResult:             globalScope("request-correlated reply from the connected app"),
 		protocol.CmdAppPerformanceResult:      globalScope("request-correlated reply from the connected app"),
 		protocol.CmdBrowserControlResult:      globalScope("request-correlated reply from the connected app"),
-		protocol.CmdViewTileResult:            globalScope("request-correlated reply from the connected app"),
+		protocol.CmdTileResult:                globalScope("request-correlated reply from the connected app"),
 
 		protocol.CmdStartUpdate: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			m := msg.(*protocol.StartUpdateMessage)
@@ -751,9 +751,6 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdAskSeedMentions: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			return d.requireAskInProfile(selected, msg.(*protocol.AskSeedMentionsMessage).AskID)
 		}),
-		protocol.CmdAsksViewShow: profileAuthorized(func(d *Daemon, selected string, msg any) error {
-			return d.requireDesktopInProfile(selected, protocol.Deref(msg.(*protocol.AsksViewShowMessage).DesktopID))
-		}),
 		protocol.CmdArtifactComment: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			return d.requireArtifactInProfile(selected, msg.(*protocol.ArtifactCommentMessage).ArtifactID)
 		}),
@@ -783,25 +780,6 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdAttachmentDiscard: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
 			m := msg.(*protocol.AttachmentDiscardMessage)
 			return d.requireClientProfile(selected, protocol.Deref(m.ProfileID))
-		}),
-		protocol.CmdViewStart: profileAuthorized(func(d *Daemon, selected string, msg any) error {
-			return d.requireDesktopInProfile(selected, msg.(*protocol.ViewStartMessage).DesktopID)
-		}),
-		protocol.CmdViewRun: profileAuthorized(func(d *Daemon, selected string, msg any) error {
-			return d.requireDesktopInProfile(selected, msg.(*protocol.ViewRunMessage).DesktopID)
-		}),
-		protocol.CmdViewAnswer: profileAuthorized(func(d *Daemon, selected string, msg any) error {
-			return d.requireDesktopInProfile(selected, msg.(*protocol.ViewAnswerMessage).DesktopID)
-		}),
-		protocol.CmdViewSend: profileAuthorized(func(d *Daemon, selected string, msg any) error {
-			return d.requireDesktopInProfile(selected, msg.(*protocol.ViewSendMessage).DesktopID)
-		}),
-		protocol.CmdViewScriptReport: profileAuthorized(func(d *Daemon, selected string, msg any) error {
-			m := msg.(*protocol.ViewScriptReportMessage)
-			if !m.Runs {
-				return nil
-			}
-			return d.requireDesktopInProfile(selected, m.DesktopID)
 		}),
 
 		protocol.CmdOpenMarkdown: profileAuthorized(func(d *Daemon, selected string, msg any) error {
@@ -2097,12 +2075,6 @@ func (d *Daemon) sendWSProfileRefusal(client *wsClient, cmd string, msg any, err
 		d.sendToClient(client, protocol.QuickCaptureResultMessage{Event: protocol.EventQuickCaptureResult, ProfileID: client.selectedProfile(), RequestID: scopeOf(msg).requestID, Error: protocol.Ptr(reason)})
 	case *protocol.AttachmentPutMessage, *protocol.AttachmentGetMessage, *protocol.AttachmentDiscardMessage:
 		d.sendToClient(client, protocol.AttachmentResultMessage{Event: protocol.EventAttachmentResult, ProfileID: client.selectedProfile(), RequestID: scopeOf(msg).requestID, Error: protocol.Ptr(reason)})
-	case *protocol.ViewRunMessage:
-		d.sendToClient(client, protocol.ViewRunResultMessage{Event: protocol.EventViewRunResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
-	case *protocol.ViewAnswerMessage:
-		d.sendToClient(client, protocol.ViewAnswerResultMessage{Event: protocol.EventViewAnswerResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
-	case *protocol.ViewSendMessage:
-		d.sendToClient(client, protocol.ViewSendResultMessage{Event: protocol.EventViewSendResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
 	case *protocol.OpenMarkdownMessage:
 		d.sendToClient(client, protocol.OpenMarkdownResultMessage{Event: protocol.EventOpenMarkdownResult, RequestID: m.RequestID, Path: m.Path, Error: protocol.Ptr(reason)})
 	case *protocol.OpenSeedMessage:

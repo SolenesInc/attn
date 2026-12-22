@@ -116,13 +116,6 @@ pub(crate) struct SharedReadings {
 }
 
 #[derive(Default)]
-pub(crate) struct SharedViews {
-    pub(crate) tiles: HashMap<TileKey, crate::view::TileState>,
-    pub(crate) refusals: HashMap<TileKey, String>,
-    pub(crate) revision: u64,
-}
-
-#[derive(Default)]
 pub(crate) struct SharedGarden {
     pub(crate) profile: String,
     pub(crate) readings: HashMap<String, crate::garden::Reading>,
@@ -147,7 +140,6 @@ pub struct AppStore {
     pub(crate) notebook: Mutex<SharedNotebook>,
     pub(crate) drafts: Mutex<SharedDrafts>,
     pub(crate) readings: Mutex<SharedReadings>,
-    pub(crate) views: Mutex<SharedViews>,
     pub(crate) garden: Mutex<SharedGarden>,
     hub: Mutex<WindowHub>,
     last_window_showing: Mutex<HashMap<TileKey, Option<String>>>,
@@ -602,84 +594,6 @@ impl AppStore {
         self.wake_peers(sender);
     }
 
-    pub(crate) fn publish_view_tile(
-        &self,
-        place: TileKey,
-        tile: crate::view::TileState,
-        sender: Option<&str>,
-    ) {
-        {
-            let mut views = self.views.lock().unwrap();
-            views.tiles.insert(place, tile);
-            views.revision += 1;
-        }
-        self.bump_domain_rev();
-        self.wake_peers(sender);
-    }
-
-    pub(crate) fn publish_view_refusal(
-        &self,
-        place: TileKey,
-        why: Option<String>,
-        sender: Option<&str>,
-    ) {
-        let changed = {
-            let mut views = self.views.lock().unwrap();
-            let changed = match why {
-                Some(why) => views.refusals.insert(place, why.clone()) != Some(why),
-                None => views.refusals.remove(&place).is_some(),
-            };
-            if changed {
-                views.revision += 1;
-            }
-            changed
-        };
-        if changed {
-            self.bump_domain_rev();
-            self.wake_peers(sender);
-        }
-    }
-
-    pub(crate) fn follow_view_moves(&self, moves: &[(TileKey, TileKey)]) {
-        if moves.is_empty() {
-            return;
-        }
-        {
-            let mut views = self.views.lock().unwrap();
-            let moved_tiles: Vec<(TileKey, crate::view::TileState)> = moves
-                .iter()
-                .filter_map(|(from, to)| views.tiles.remove(from).map(|v| (to.clone(), v)))
-                .collect();
-            views.tiles.extend(moved_tiles);
-            let moved_refusals: Vec<(TileKey, String)> = moves
-                .iter()
-                .filter_map(|(from, to)| views.refusals.remove(from).map(|v| (to.clone(), v)))
-                .collect();
-            views.refusals.extend(moved_refusals);
-            views.revision += 1;
-        }
-        self.bump_domain_rev();
-    }
-
-    pub(crate) fn keep_only_views(&self, places: &HashSet<TileKey>) {
-        let changed = {
-            let mut views = self.views.lock().unwrap();
-            let before_tiles = views.tiles.len();
-            let before_refusals = views.refusals.len();
-            views.tiles.retain(|place, _| places.contains(place));
-            views.refusals.retain(|place, _| places.contains(place));
-            let changed =
-                views.tiles.len() != before_tiles || views.refusals.len() != before_refusals;
-            if changed {
-                views.revision += 1;
-            }
-            changed
-        };
-        if changed {
-            self.bump_domain_rev();
-        }
-    }
-
     pub(crate) fn publish_garden_reading(
         &self,
         profile: &str,
@@ -841,19 +755,11 @@ mod tests {
         assert_eq!(shared.domain_rev(), 0);
 
         shared.publish_reading_fold("doc.md".into(), 2, true, Some("win-1"));
-        shared.publish_view_refusal(
-            TileKey {
-                desktop: "d1".into(),
-                tile: "v1".into(),
-            },
-            Some("denied".into()),
-            Some("win-1"),
-        );
         shared.publish_garden_fold("p1", "seed-1".into(), true, Some("win-1"));
 
-        assert_eq!(shared.domain_rev(), 3);
-        assert_eq!(main_wakes.load(Ordering::Relaxed), 3);
-        assert_eq!(win2_wakes.load(Ordering::Relaxed), 3);
+        assert_eq!(shared.domain_rev(), 2);
+        assert_eq!(main_wakes.load(Ordering::Relaxed), 2);
+        assert_eq!(win2_wakes.load(Ordering::Relaxed), 2);
         assert_eq!(win1_wakes.load(Ordering::Relaxed), 0);
         assert_eq!(parked_wakes.load(Ordering::Relaxed), 0);
 
@@ -866,7 +772,7 @@ mod tests {
     }
 
     #[test]
-    fn shared_store_isolates_garden_and_drafts_across_profiles_and_prunes_views() {
+    fn shared_store_isolates_garden_and_drafts_across_profiles() {
         let shared = Arc::new(AppStore::for_instance("test"));
 
         shared.publish_garden_reading(
@@ -939,31 +845,5 @@ mod tests {
             assert!(garden.readings.contains_key("seed-b1"));
             assert!(!garden.readings.contains_key("seed-b2"));
         }
-
-        let t1 = TileKey {
-            desktop: "d1".into(),
-            tile: "v1".into(),
-        };
-        let t2 = TileKey {
-            desktop: "d1".into(),
-            tile: "v2".into(),
-        };
-        shared.publish_view_tile(t1.clone(), crate::view::TileState::default(), None);
-        shared.publish_view_tile(t2.clone(), crate::view::TileState::default(), None);
-        shared.publish_view_refusal(t2.clone(), Some("err".into()), None);
-
-        let kept_views: HashSet<TileKey> = [t1.clone()].into_iter().collect();
-        shared.keep_only_views(&kept_views);
-        {
-            let views = shared.views.lock().unwrap();
-            assert!(views.tiles.contains_key(&t1));
-            assert!(!views.tiles.contains_key(&t2));
-            assert!(!views.refusals.contains_key(&t2));
-        }
-
-        let mut local_views = crate::view::Tiles::default();
-        local_views.attach(shared.clone());
-        assert!(local_views.sync_shared());
-        assert!(!local_views.sync_shared());
     }
 }

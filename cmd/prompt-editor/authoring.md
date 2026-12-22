@@ -1,7 +1,7 @@
 Treat every edit to an agent-facing prompt, MCP server instruction, tool or CLI
 description (`internal/catalog/content/*.yaml`), embedded agent guide
-(`internal/modules/`, `internal/surface/`, `internal/viewlang/`), or bundled
-skill as a revision of the instructions an agent receives.
+(`internal/modules/`, `internal/surface/`), or bundled skill as a revision of
+the instructions an agent receives.
 
 Before editing:
 
@@ -33,9 +33,8 @@ Apply the four-question Cut Test to every added or changed passage:
    `session/launch`). Place each instruction at the latest moment the agent
    needs it:
    - **On demand:** `attn <command> --help`, `attn skill --reference <name>`,
-     `attn module guide [part]`, `attn surface guide`, `attn view guide`, and
-     `attn guide`. Default home for everything; launch or output must point to
-     it.
+     `attn module guide [part]`, `attn surface guide`, and `attn guide`. Default
+     home for everything; launch or output must point to it.
    - **Output:** command results, refusals, invitations, and notifications. Use
      this when attn can see the moment, because the agent cannot skip it.
    - **Launch:** `session/launch`, MCP `instructions`, and `upfront: true`

@@ -1,3 +1,0 @@
-:::list ../rows
-title: {name}
-:::

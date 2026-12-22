@@ -256,7 +256,7 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             Command::new(
                 "put-home-back",
                 "Put Home back to its default",
-                &["desktop", "home", "order", "default", "reset", "views"],
+                &["desktop", "home", "order", "default", "reset", "modules"],
                 Action::PutHomeBack {
                     profile: profile.clone(),
                 },
@@ -498,20 +498,6 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         .describe("Dock an editor beside your terminals, opened on any folder")
         .shortcut(Some(Action::NotebookOpenTile)),
     );
-    if crate::surface::enabled(facts)
-        && !crate::module::enabled(facts)
-        && facts.current_desktop().is_some()
-    {
-        commands.extend(crate::BuiltInView::ALL.map(|view| {
-            Command::new(
-                &format!("view-{}", view.name()),
-                &format!("Show {} in a tile", view.title()),
-                &["view", "tile", "dock", "home", "dashboard", view.name()],
-                Action::ShowView { view },
-            )
-            .describe("Put it in a tile on this desktop, or go to the tile that shows it")
-        }));
-    }
     for screen in crate::module::screens(facts) {
         if screen.opens_in_a_tile() && facts.current_desktop().is_some() {
             commands.push(

@@ -5,7 +5,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use attn_protocol::ViewPartScript;
 use attn_ui::blocks::{Notice, Reader};
 use attn_ui::system::{Button, Look};
 use rune::{El, Tx, Waker, col};
@@ -22,6 +21,13 @@ use crate::screen::{self, Screen, Shared};
 use crate::store::{Change, Touched};
 use crate::surface;
 use crate::times::{ChangeSummary, ChangeTimes};
+
+/// A tile's script in one file.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OneFile {
+    pub file: String,
+    pub source: String,
+}
 
 /// What a script asked of attn, which the app carries out as its other parts' doors do.
 #[derive(Clone, Debug, PartialEq)]
@@ -186,7 +192,7 @@ impl std::fmt::Debug for Outcome {
 /// one line a surface screen runs to draw the surface its module keeps under `from`.
 #[derive(Clone)]
 enum Source {
-    View(ViewPartScript),
+    View(OneFile),
     Module {
         module: String,
         entry: String,
@@ -523,7 +529,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         &self,
         key: &K,
         name: &str,
-        script: &ViewPartScript,
+        script: &OneFile,
         version: u64,
         given: impl FnOnce() -> Given,
     ) -> El {
@@ -1836,7 +1842,7 @@ pub fn drags(picked: &rune::Picked) -> bool {
 
 /// The names a tile script can use from `@rune/ui` and `@attn/tile`.
 pub fn names() -> Vec<String> {
-    let part = ViewPartScript {
+    let part = OneFile {
         file: "names.luau".into(),
         source: listing(&[
             ("ui", "require(\"@rune/ui\")"),

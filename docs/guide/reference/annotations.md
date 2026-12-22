@@ -59,8 +59,7 @@ Notebook, a local folder, or an outpost — to invite live same-profile agents
 into a shared session with live edits, suggestion cards, and two-way anchored
 threads in the steady right margin rail. In a plain markdown tile, typing over a
 selection edits the file directly; use the selection toolbar as described in
-[In a Notebook note](#in-a-notebook-note). Review documents and views stay
-read-only.
+[In a Notebook note](#in-a-notebook-note). Review documents stay read-only.
 
 In a seed tile (or a review document's prose), select text with no modifier. A
 toolbar opens with the three labels, ⚡ for more, a comment button and a delete

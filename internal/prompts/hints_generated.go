@@ -54,6 +54,5 @@ var catalogHints = Hints{
 		{Family: "tile", Setting: "tile_calls_enabled", Shell: "- List, call or picture any tile: `attn tile <ls|show|call>`. A terminal, a browser page and a module's screen are tiles too.", Tool: "- List, call or picture any tile: tile_ls, tile_show, tile_call"},
 		{Family: "turn", Setting: "", Shell: "- Bring the user to you after a notification: `attn turn open`", Tool: "- Bring the user to you after a notification: turn_open"},
 		{Family: "vent", Setting: "", Shell: "- Report what got in your way: `attn vent`", Tool: "- Report what got in your way: vent"},
-		{Family: "view", Setting: "surfaces_enabled", Shell: "- Change a view on Home, or show a tile your own Luau script draws: `attn view <guide|shot|export|edit>`. A tile your own script draws needs `scripted_tiles_enabled`.", Tool: "- Change a view on Home, or show a tile your own Luau script draws: view_guide, view_shot"},
 	},
 }

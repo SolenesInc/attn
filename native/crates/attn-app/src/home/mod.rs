@@ -26,115 +26,21 @@ const LOGO_SIDE: f32 = 64.0;
 /// with nothing in it.
 pub(crate) const CARD_LEAST: (f32, f32) = (300.0, 200.0);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum BuiltInView {
-    Attn,
-    Sessions,
-    PullRequests,
-}
-
-impl BuiltInView {
-    pub const ALL: [BuiltInView; 3] = [
-        BuiltInView::Attn,
-        BuiltInView::Sessions,
-        BuiltInView::PullRequests,
-    ];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            BuiltInView::Attn => "attn",
-            BuiltInView::Sessions => "sessions",
-            BuiltInView::PullRequests => "pull-requests",
-        }
-    }
-
-    pub fn title(self) -> &'static str {
-        match self {
-            BuiltInView::Attn => "attn",
-            BuiltInView::Sessions => "Sessions",
-            BuiltInView::PullRequests => "Pull requests",
-        }
-    }
-
-    pub fn params(self) -> String {
-        serde_json::json!({ "view": self.name() }).to_string()
-    }
-
-    pub fn named_by(params: &str) -> Option<BuiltInView> {
-        let named: serde_json::Value = serde_json::from_str(params).ok()?;
-        let name = named.get("view")?.as_str()?;
-        BuiltInView::ALL
-            .into_iter()
-            .find(|view| view.name() == name)
-    }
-
-    pub(crate) fn shown_by(kind: &str, params: Option<&str>) -> Option<BuiltInView> {
-        (kind == "markdown")
-            .then_some(params)
-            .flatten()
-            .and_then(BuiltInView::named_by)
-    }
-
-    pub(crate) fn shown_in(leaf: &attn_client::layout::Leaf) -> Option<BuiltInView> {
-        let (kind, params) = leaf.tile()?;
-        BuiltInView::shown_by(kind, Some(params))
-    }
-
-    pub(crate) fn tile_id(self) -> String {
-        format!("tile-view-{}", self.name())
-    }
-
-    fn onto(self, board: Board, state: &State, t: &Tokens) -> Board {
-        match self {
-            BuiltInView::Attn => {
-                let board = board.brand(
-                    logo(state.pictures.logo()),
-                    "attn",
-                    "attention hub",
-                    settings(t),
-                );
-                match crate::whats_new::banner(state, t) {
-                    Some(banner) => board.top(banner),
-                    None => board,
-                }
-            }
-            BuiltInView::Sessions => sessions(board, state, t),
-            BuiltInView::PullRequests => {
-                let board = match pull_requests::rate_limit_notice(state, t) {
-                    Some(limited) => board.top(limited),
-                    None => board,
-                };
-                board.card(pull_requests::home_card(state, t))
-            }
-        }
-    }
-}
-
 pub(crate) fn view(state: &State, t: &Tokens) -> El {
-    BuiltInView::ALL
-        .into_iter()
-        .fold(Board::new("home", "Home"), |board, view| {
-            view.onto(board, state, t)
-        })
-        .build(t)
-}
-
-pub(crate) fn show_tile(state: &mut State, view: BuiltInView, tx: &mut Tx) {
-    let Some(desktop) = state.facts.current_desktop() else {
-        return;
-    };
-    let shown = shown_on(desktop)
-        .find(|(_, shown)| *shown == view)
-        .map(|(tile, _)| tile);
-    let docked = crate::desktop::Docked {
-        desktop: desktop.id.clone(),
-        anchor: None,
-        tile: view.tile_id(),
-        kind: "markdown",
-        params: view.params(),
-        refused: "Could not show the view",
-    };
-    crate::desktop::show_or_dock(state, shown, docked, tx);
+    let mut board = Board::new("home", "Home").brand(
+        logo(state.pictures.logo()),
+        "attn",
+        "attention hub",
+        settings(t),
+    );
+    if let Some(banner) = crate::whats_new::banner(state, t) {
+        board = board.top(banner);
+    }
+    board = sessions(board, state, t);
+    if let Some(limited) = pull_requests::rate_limit_notice(state, t) {
+        board = board.top(limited);
+    }
+    board.card(pull_requests::home_card(state, t)).build(t)
 }
 
 pub(crate) fn go(state: &mut State, following: bool, tx: &mut Tx) {
@@ -159,54 +65,36 @@ pub(crate) fn shown(state: &State) -> bool {
 
 pub(crate) fn desktop_enabled(settings: &std::collections::BTreeMap<String, String>) -> bool {
     crate::setting::on(settings, crate::surface::ENABLED)
+        && crate::setting::on(settings, crate::module::ENABLED)
+}
+
+fn module_screen(leaf: &attn_client::layout::Leaf) -> Option<(String, String)> {
+    let (kind, params) = leaf.tile()?;
+    if kind != crate::module::KIND {
+        return None;
+    }
+    let parsed = serde_json::from_str::<serde_json::Value>(params).ok()?;
+    let named = |field: &str| Some(parsed.get(field)?.as_str()?.to_owned());
+    Some((named("module")?, named("screen")?))
 }
 
 pub(crate) fn is_home_module(leaf: &attn_client::layout::Leaf) -> bool {
-    let Some((kind, params)) = leaf.tile() else {
-        return false;
-    };
-    if kind != "module" {
-        return false;
-    }
-    let Ok(parsed) = serde_json::from_str::<serde_json::Value>(params) else {
-        return false;
-    };
-    let module = parsed.get("module").and_then(serde_json::Value::as_str);
-    let screen = parsed.get("screen").and_then(serde_json::Value::as_str);
-    matches!(
-        (module, screen),
-        (Some("about"), Some("attn"))
-            | (Some("sessions"), Some("home"))
-            | (Some("pull-requests"), Some("pull-requests"))
-    )
+    module_screen(leaf).is_some_and(|(module, screen)| {
+        matches!(
+            (module.as_str(), screen.as_str()),
+            ("about", "attn") | ("sessions", "home") | ("pull-requests", "pull-requests")
+        )
+    })
 }
 
 pub(crate) fn shows_sessions(desktop: Option<&attn_client::Desktop>) -> bool {
     desktop.is_some_and(|desktop| {
-        shown_on(desktop).any(|(_, view)| view == BuiltInView::Sessions)
-            || desktop.leaves().into_iter().any(|leaf| {
-                let Some((kind, params)) = leaf.tile() else {
-                    return false;
-                };
-                if kind != "module" {
-                    return false;
-                }
-                let Ok(parsed) = serde_json::from_str::<serde_json::Value>(params) else {
-                    return false;
-                };
-                parsed.get("module").and_then(serde_json::Value::as_str) == Some("sessions")
-                    && parsed.get("screen").and_then(serde_json::Value::as_str) == Some("home")
-            })
+        desktop
+            .leaves()
+            .into_iter()
+            .filter_map(module_screen)
+            .any(|(module, screen)| (module.as_str(), screen.as_str()) == ("sessions", "home"))
     })
-}
-
-pub(crate) fn shown_on(
-    desktop: &attn_client::Desktop,
-) -> impl Iterator<Item = (String, BuiltInView)> + '_ {
-    desktop
-        .leaves()
-        .into_iter()
-        .filter_map(|leaf| Some((leaf.id.clone(), BuiltInView::shown_in(leaf)?)))
 }
 
 fn sessions_reads<'a>(state: &'a State, home: &'a model::Home) -> impl Hash + 'a {

@@ -447,16 +447,6 @@ func (w *world) awaitTimer(name stepclock.Name) {
 	}
 }
 
-// awaitDisarmed waits until the daemon no longer has a timer named name armed.
-func (w *world) awaitDisarmed(name stepclock.Name) {
-	w.T.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
-	defer cancel()
-	if !w.clock.AwaitDisarmed(ctx, name) {
-		w.T.Fatalf("awaitDisarmed(%s): still armed after %s", name, fakeagent.HangGuard)
-	}
-}
-
 // passFirstTurnLimit ends the wait of a delegation whose agent reports no first turn.
 func (w *world) passFirstTurnLimit() {
 	w.T.Helper()

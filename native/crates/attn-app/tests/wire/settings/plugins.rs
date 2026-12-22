@@ -367,7 +367,7 @@ fn a_declarative_plugin_shows_loaded_surfaces_and_toggles_disable_and_enable() {
         runtime_phase: Some("loaded".into()),
         runtime_state: "loaded".into(),
         health_status: Some("healthy".into()),
-        surfaces: Some(vec!["mcp".into(), "skills".into(), "views".into()]),
+        surfaces: Some(vec!["mcp".into(), "modules".into(), "skills".into()]),
         can_uninstall: true,
         ..PluginInfo::default()
     };
@@ -380,7 +380,7 @@ fn a_declarative_plugin_shows_loaded_surfaces_and_toggles_disable_and_enable() {
     );
     assert_eq!(
         named(&world, &plugin_part("acme-kit", "surfaces")).as_deref(),
-        Some("Surfaces mcp, skills, views")
+        Some("Surfaces mcp, modules, skills")
     );
 
     click(&mut world, &plugin_part("acme-kit", "disable"));

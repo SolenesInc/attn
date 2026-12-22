@@ -91,10 +91,6 @@ pub enum ScopedCommand {
     ReviewNote,
     ReviewQuestion,
     ReviewExpand,
-    ViewClipToggle,
-    ViewClipBack,
-    ViewClipForward,
-    ViewStart,
     MarkdownEdit,
 }
 
@@ -106,7 +102,6 @@ pub enum CommandScope {
     Overview,
     Arrange,
     Review,
-    View,
     MarkdownReading,
 }
 
@@ -123,7 +118,6 @@ pub enum SurfaceContext {
     MarkdownAnnotating,
     MarkdownReading,
     LaunchFailed,
-    View,
     Module,
     Machines,
 }
@@ -175,7 +169,6 @@ impl KeyContext {
         }
         let surface = match self.surface {
             SurfaceContext::Review { overlay: false } => Some(CommandScope::Review),
-            SurfaceContext::View => Some(CommandScope::View),
             SurfaceContext::MarkdownReading => Some(CommandScope::MarkdownReading),
             _ => None,
         };
@@ -423,25 +416,6 @@ const SCOPED_BINDINGS: &[(CommandScope, ScopedCommand, &str, &str)] = &[
         "a",
     ),
     (CommandScope::Review, ScopedCommand::ReviewExpand, "e", "e"),
-    (
-        CommandScope::View,
-        ScopedCommand::ViewClipToggle,
-        "space",
-        "space",
-    ),
-    (
-        CommandScope::View,
-        ScopedCommand::ViewClipBack,
-        "shift+left",
-        "shift+left",
-    ),
-    (
-        CommandScope::View,
-        ScopedCommand::ViewClipForward,
-        "shift+right",
-        "shift+right",
-    ),
-    (CommandScope::View, ScopedCommand::ViewStart, "r", "r"),
     (
         CommandScope::MarkdownReading,
         ScopedCommand::MarkdownEdit,
@@ -1435,17 +1409,6 @@ mod tests {
                     }
                 ),
                 Press::Unbound
-            );
-            assert_eq!(
-                keymap.resolve(
-                    &event("r"),
-                    tx,
-                    &KeyContext {
-                        surface: SurfaceContext::View,
-                        ..KeyContext::default()
-                    }
-                ),
-                Press::Scoped(ScopedCommand::ViewStart)
             );
             assert_eq!(
                 keymap.resolve(

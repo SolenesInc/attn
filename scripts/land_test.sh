@@ -379,9 +379,9 @@ printf 'setting\n' >internal/setting/example.txt
 gate 'Settings declaration change'
 expect_checks 'check-types' sync
 
-mkdir -p internal/viewlang/catalog
-printf 'part\n' >internal/viewlang/catalog/example.txt
-gate 'View language catalog change'
+mkdir -p internal/surface/catalog
+printf 'kind\n' >internal/surface/catalog/example.txt
+gate 'Surface catalog change'
 expect_checks 'check-types check-prompts' sync
 
 printf 'Home Gateway\n' >internal/protocol/schema/home_gateway.tsp

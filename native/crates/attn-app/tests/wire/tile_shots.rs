@@ -1,4 +1,4 @@
-use attn_protocol::{ViewTilePoint, ViewTileRequestMessage};
+use attn_protocol::{TilePoint, TileRequestMessage};
 use attn_testkit::tree::{pane, row, tile};
 use attn_testkit::{Daemon, Target, World};
 use base64::Engine as _;
@@ -19,9 +19,9 @@ fn a_terminal_beside_the_machines() -> World {
     world
 }
 
-fn ask(world: &mut World, tile: &str, request: ViewTileRequestMessage) -> Value {
-    let id = format!("ask-{}", world.daemon.sent_of("view_tile_result").len());
-    world.daemon.emit(ViewTileRequestMessage {
+fn ask(world: &mut World, tile: &str, request: TileRequestMessage) -> Value {
+    let id = format!("ask-{}", world.daemon.sent_of("tile_result").len());
+    world.daemon.emit(TileRequestMessage {
         request_id: id.clone(),
         desktop_id: "d1".into(),
         tile_id: tile.into(),
@@ -29,7 +29,7 @@ fn ask(world: &mut World, tile: &str, request: ViewTileRequestMessage) -> Value 
     });
     world.settle();
     world.present();
-    (world.daemon.sent_of("view_tile_result").into_iter())
+    (world.daemon.sent_of("tile_result").into_iter())
         .find(|r| r["request_id"] == id.as_str())
         .unwrap_or_else(|| panic!("the window never answered about {tile}"))
 }
@@ -41,9 +41,9 @@ fn a_shot_of_a_terminal_and_of_a_tile_attn_draws_is_the_whole_tile() {
         let answer = ask(
             &mut world,
             tile,
-            ViewTileRequestMessage {
+            TileRequestMessage {
                 action: "shot".into(),
-                ..ViewTileRequestMessage::new()
+                ..TileRequestMessage::new()
             },
         );
         let png = (base64::engine::general_purpose::STANDARD)
@@ -74,24 +74,24 @@ fn a_press_in_a_tile_attn_draws_is_refused_and_presses_nothing() {
     let [x, y, w, h] = screen
         .bounds(Target::key("tile.m1.close"))
         .expect("the header's close button");
-    let on_close = ViewTilePoint {
+    let on_close = TilePoint {
         x: f64::from(x - left + w / 2.0),
         y: f64::from(y - top + h / 2.0),
     };
     for request in [
-        ViewTileRequestMessage {
+        TileRequestMessage {
             at: Some(on_close),
-            ..ViewTileRequestMessage::new()
+            ..TileRequestMessage::new()
         },
-        ViewTileRequestMessage {
+        TileRequestMessage {
             keys: Some(vec!["Enter".into()]),
-            ..ViewTileRequestMessage::new()
+            ..TileRequestMessage::new()
         },
     ] {
         let answer = ask(
             &mut world,
             "m1",
-            ViewTileRequestMessage {
+            TileRequestMessage {
                 action: "press".into(),
                 ..request
             },
@@ -120,9 +120,9 @@ fn a_tile_under_a_dialog_is_refused_as_not_shown() {
     let answer = ask(
         &mut world,
         "p0",
-        ViewTileRequestMessage {
+        TileRequestMessage {
             action: "shot".into(),
-            ..ViewTileRequestMessage::new()
+            ..TileRequestMessage::new()
         },
     );
     assert_eq!(answer["refused"], "not_shown", "{answer}");
@@ -134,9 +134,9 @@ fn a_tile_out_of_view_is_refused_as_not_shown() {
     let answer = ask(
         &mut world,
         "elsewhere",
-        ViewTileRequestMessage {
+        TileRequestMessage {
             action: "shot".into(),
-            ..ViewTileRequestMessage::new()
+            ..TileRequestMessage::new()
         },
     );
     assert_eq!(answer["refused"], "not_shown", "{answer}");

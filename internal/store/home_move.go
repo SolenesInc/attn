@@ -227,6 +227,8 @@ func schemaOfThisBuild(path string) error {
 	return nil
 }
 
+const viewFileName = "view.md"
+
 func moveHomeHeldViews(tx *sql.Tx, from, to string) error {
 	for _, statement := range []string{
 		`UPDATE main.view_drafts SET host = ?2 WHERE host = ?1 AND EXISTS (SELECT 1 FROM main.views v WHERE v.machine_id = '' AND v.folder != '' AND v.profile_id = main.view_drafts.profile_id AND v.folder || '/' || '` + viewFileName + `' = main.view_drafts.path)`,

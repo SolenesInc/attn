@@ -1,7 +1,6 @@
 mod actions;
 mod agent;
 mod agent_row;
-mod audio;
 mod banner;
 mod bar;
 mod block;
@@ -9,12 +8,10 @@ mod board;
 mod byline;
 mod card;
 mod cells;
-mod chart;
 mod chat;
 mod checklist;
 mod choices;
 mod columns;
-mod data_table;
 mod dialog;
 mod disclosure;
 mod drag_marks;
@@ -76,7 +73,6 @@ pub use agent_row::{
     AgentRow, agent_identity, agent_tint, asks_button, asks_marker, chain_mark, priority_flag,
     row_control, run_mark,
 };
-pub use audio::{Audio, Playing};
 pub use banner::{Banner, BannerTone};
 pub use bar::Bar;
 pub use block::Block;
@@ -84,7 +80,6 @@ pub use board::{Board, BoardCard};
 pub use byline::Byline;
 pub use card::{Card, Standing};
 pub use cells::Cells;
-pub use chart::Chart;
 pub use chat::{
     ActionTone, BackgroundTask, CHAT_MEASURE, CallLine, CallMark, CallWhat, DiffSign, Kept,
     LiveCalls, MINIMAP_GUTTER, RowGap, USER_FOLD_HEIGHT, UserRun, Waiting, approval_answers,
@@ -100,7 +95,6 @@ pub use chat::{
 pub use checklist::{Checklist, StepMark};
 pub use choices::{Choices, swatches};
 pub use columns::Columns;
-pub use data_table::DataTable;
 pub use dialog::{Dialog, DialogSize, TOUR_DRAWING};
 pub use disclosure::Disclosure;
 pub use drag_marks::{drag_ghost, drop_target};

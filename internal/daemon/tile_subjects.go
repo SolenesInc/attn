@@ -67,7 +67,7 @@ func (d *Daemon) tileTitle(tile placedTile) string {
 			return strings.TrimSpace(shown.Module + "/" + shown.Screen + " " + shown.fileName())
 		}
 	case layouttree.TileKindMarkdown:
-		if document, err := d.tileDocumentOf(tile.profileID, tile.params); err == nil {
+		if document, err := d.markdownTileDocument(tile.params); err == nil {
 			return filepath.Base(document.path)
 		}
 	case layouttree.TileKindNotebook:
@@ -84,7 +84,7 @@ func artifactOfLink(link string) string {
 }
 
 func (d *Daemon) shownDocument(c command.Caller, tile placedTile) (string, error) {
-	document, err := d.tileDocumentOf(tile.profileID, tile.params)
+	document, err := d.markdownTileDocument(tile.params)
 	if err != nil {
 		return "", err
 	}

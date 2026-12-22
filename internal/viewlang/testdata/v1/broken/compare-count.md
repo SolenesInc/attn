@@ -1,3 +1,0 @@
-:::compare
-![Before](before.png)
-:::

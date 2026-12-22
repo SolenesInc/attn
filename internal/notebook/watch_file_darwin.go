@@ -10,9 +10,8 @@ import (
 )
 
 const (
-	dirEntryVnodeFlags = unix.NOTE_RENAME | unix.NOTE_DELETE | unix.NOTE_REVOKE
-	dirVnodeFlags      = unix.NOTE_WRITE | unix.NOTE_RENAME | unix.NOTE_DELETE | unix.NOTE_REVOKE
-	fileVnodeFlags     = unix.NOTE_WRITE | unix.NOTE_EXTEND | unix.NOTE_ATTRIB | unix.NOTE_RENAME | unix.NOTE_DELETE | unix.NOTE_REVOKE
+	dirVnodeFlags  = unix.NOTE_WRITE | unix.NOTE_RENAME | unix.NOTE_DELETE | unix.NOTE_REVOKE
+	fileVnodeFlags = unix.NOTE_WRITE | unix.NOTE_EXTEND | unix.NOTE_ATTRIB | unix.NOTE_RENAME | unix.NOTE_DELETE | unix.NOTE_REVOKE
 )
 
 type fileSig struct {
@@ -30,11 +29,15 @@ func readFileSig(path string) fileSig {
 	if err := unix.Lstat(path, &st); err != nil {
 		return fileSig{}
 	}
-	sig := fileSig{exists: true, dev: int64(st.Dev), ino: st.Ino, mode: st.Mode}
-	if st.Mode&unix.S_IFMT != unix.S_IFDIR {
-		sig.size, sig.modSec, sig.modNsec = st.Size, st.Mtim.Sec, st.Mtim.Nsec
+	return fileSig{
+		exists:  true,
+		dev:     int64(st.Dev),
+		ino:     st.Ino,
+		size:    st.Size,
+		mode:    st.Mode,
+		modSec:  st.Mtim.Sec,
+		modNsec: st.Mtim.Nsec,
 	}
-	return sig
 }
 
 type kqueueFileBackend struct {
@@ -50,8 +53,6 @@ type kqueueFileBackend struct {
 	stopped   chan struct{}
 	closeOnce sync.Once
 }
-
-func fileWatchKey(filePath string) string { return filePath }
 
 func newFileBackend(filePath string) (treeBackend, error) {
 	dir := filepath.Dir(filePath)
@@ -137,15 +138,11 @@ func (b *kqueueFileBackend) reopenFileFD() {
 	if err != nil {
 		return
 	}
-	flags := uint32(fileVnodeFlags)
-	if isDir(b.filePath) {
-		flags = dirEntryVnodeFlags
-	}
 	reg := []unix.Kevent_t{{
 		Ident:  uint64(fd),
 		Filter: unix.EVFILT_VNODE,
 		Flags:  unix.EV_ADD | unix.EV_ENABLE | unix.EV_CLEAR,
-		Fflags: flags,
+		Fflags: fileVnodeFlags,
 	}}
 	if _, err := unix.Kevent(b.kq, reg, nil, nil); err != nil {
 		_ = unix.Close(fd)

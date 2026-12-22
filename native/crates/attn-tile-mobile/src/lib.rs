@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
-use attn_protocol::ViewPartScript;
+use attn_tile::OneFile;
 use attn_tile::store::Change;
 use attn_tile::{Ask, Called, Data, Given, Keep, Kept, Saved, Scripts};
 use attn_ui::colors::scheme_for;
@@ -43,7 +43,7 @@ struct Module {
 
 pub struct Phone {
     scripts: Scripts<Phone, ()>,
-    script: Option<ViewPartScript>,
+    script: Option<OneFile>,
     module: Option<Module>,
     fed: HashSet<Vec<String>>,
     now: String,
@@ -365,7 +365,7 @@ impl View {
     }
 
     pub fn set_script(&mut self, file: &str, source: &str) {
-        let script = ViewPartScript {
+        let script = OneFile {
             file: file.to_owned(),
             source: source.to_owned(),
         };

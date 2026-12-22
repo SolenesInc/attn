@@ -324,7 +324,7 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
     assert_eq!(nav(&world), ["Files and locations", "Experimental"]);
     assert_eq!(state(&mut world)["search"], "sweep");
 
-    for feature in ["Garden v2", "Phone access", "Views"] {
+    for feature in ["Garden v2", "Phone access", "Modules"] {
         retype(&mut world, "settings.search.field", feature);
         assert!(
             nav(&world).contains(&"Experimental".to_owned()),

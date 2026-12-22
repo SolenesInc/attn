@@ -112,8 +112,10 @@ func TestAttnDocPlumbingWorksAcrossF3SitesWithFlagOff(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AskOpen with .attndoc reference: %v", err)
 	}
-	if kinds := referenceKinds(asked.References); kinds[docPath] != protocol.AskReferenceKindFile {
-		t.Fatalf("ask references for .attndoc = %v, want file", kinds)
+	if !slices.ContainsFunc(asked.References, func(r protocol.AskReference) bool {
+		return r.Text == docPath && r.Kind == protocol.AskReferenceKindFile
+	}) {
+		t.Fatalf("ask references for .attndoc = %+v, want file", asked.References)
 	}
 
 	planted, err := cli.SeedPlant(protocol.SessionID(writer), "Seed with attndoc file", "See attached doc.", "", "")

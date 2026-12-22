@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,6 +17,15 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
+
+func awaitOutpostInSync(app *testworld.Peer, host string) {
+	app.T.Helper()
+	testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+		return slices.ContainsFunc(m.Outposts, func(row protocol.OutpostInfo) bool {
+			return row.ID == host && row.State == protocol.OutpostStateConnected && row.Notebook != nil && row.Notebook.State == protocol.OutpostNotebookStateInSync
+		})
+	})
+}
 
 func TestAnArtifactPublishedOnAnOutpostIsKeptAtTheHomeAndServedOnTheOutpostWithItsNewVersionsAndTakesCommentsThere(t *testing.T) {
 	home := testworld.NewStack(t)

@@ -1,6 +1,6 @@
 ---
 name: verify-prompts
-description: Use before landing or opening a pull request whose changes edit product prompts (`internal/prompts/**`), tool/CLI/MCP catalog text (`internal/catalog/content/*.yaml`), embedded agent guides (`internal/modules/*.md`, `internal/modules/attn.d.luau`, `internal/surface/{guide.md,reference.md,catalog/**}`, `internal/viewlang/{reference.md,catalog/**}`), or bundled skills.
+description: Use before landing or opening a pull request whose changes edit product prompts (`internal/prompts/**`), tool/CLI/MCP catalog text (`internal/catalog/content/*.yaml`), embedded agent guides (`internal/modules/*.md`, `internal/modules/attn.d.luau`, `internal/surface/{guide.md,reference.md,catalog/**}`), or bundled skills.
 ---
 
 # Verify prompts
@@ -29,8 +29,7 @@ the four-question Cut Test. Read it first. This skill does not repeat it.
      `instructions`, `attn_record`, and `attn_do` descriptions.
    - For a command family (`internal/catalog/content/<family>.yaml`): read the
      group doc, all commands in the family, its generated reference, and any
-     embedded guide (`internal/modules/`, `internal/surface/`,
-     `internal/viewlang/`).
+     embedded guide (`internal/modules/`, `internal/surface/`).
    - For a bundled skill (`internal/prompts/content/skills/**`): read the skill,
      its parent/sibling skills, and `session/launch` to catch duplicated rules.
 

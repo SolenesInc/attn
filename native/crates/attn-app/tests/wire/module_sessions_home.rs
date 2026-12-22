@@ -19,7 +19,7 @@ const BANDS: &str =
 const RULES: &str = include_str!("../../../../../internal/modules/builtin/sessions/rules.luau");
 const TILE: &str = "tile.tile-sessions";
 
-fn the_home_screen() -> ModuleSourceEvent {
+pub(super) fn the_home_screen() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "sessions".into(),
         title: "Sessions".into(),

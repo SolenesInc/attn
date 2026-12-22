@@ -265,17 +265,13 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"tile_document_read":             {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"tile_document_write":            {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"tile_documents_watch":           {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
+		"tile_shot_write":                {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"transcript_activity":            {Placement{LocatorSession, "session_id"}},
 		"unregister":                     {Placement{LocatorHome, ""}},
 		"update_from_source":             {Placement{LocatorMachine, "host"}},
 		"update_outpost":                 {Placement{LocatorHome, ""}},
 		"update_request":                 {Placement{LocatorHome, ""}},
 		"update_status":                  {Placement{LocatorHome, ""}},
-		"view_command_run":               {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
-		"view_folder_read":               {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
-		"view_folder_write":              {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
-		"view_responses_write":           {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
-		"view_shot_write":                {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"wake_turn":                      {Placement{LocatorHome, ""}},
 		"worktree_discard":               {Placement{LocatorHere, ""}},
 		"worktree_keep":                  {Placement{LocatorHere, ""}},
@@ -3258,6 +3254,24 @@ func (m TileDocumentsWatchMessage) Locate() string {
 	return ""
 }
 
+func (TileShotWriteMessage) CommandName() string {
+	return "tile_shot_write"
+}
+
+func (m TileShotWriteMessage) Placement() Placement {
+	if m.Host != nil {
+		return Placement{LocatorMachine, "host"}
+	}
+	return Placement{LocatorHere, ""}
+}
+
+func (m TileShotWriteMessage) Locate() string {
+	if m.Host != nil {
+		return string(*m.Host)
+	}
+	return ""
+}
+
 func (TranscriptActivityMessage) CommandName() string {
 	return "transcript_activity"
 }
@@ -3327,96 +3341,6 @@ func (m UpdateStatusMessage) Placement() Placement {
 }
 
 func (m UpdateStatusMessage) Locate() string {
-	return ""
-}
-
-func (ViewCommandRunMessage) CommandName() string {
-	return "view_command_run"
-}
-
-func (m ViewCommandRunMessage) Placement() Placement {
-	if m.Host != nil {
-		return Placement{LocatorMachine, "host"}
-	}
-	return Placement{LocatorHere, ""}
-}
-
-func (m ViewCommandRunMessage) Locate() string {
-	if m.Host != nil {
-		return string(*m.Host)
-	}
-	return ""
-}
-
-func (ViewFolderReadMessage) CommandName() string {
-	return "view_folder_read"
-}
-
-func (m ViewFolderReadMessage) Placement() Placement {
-	if m.Host != nil {
-		return Placement{LocatorMachine, "host"}
-	}
-	return Placement{LocatorHere, ""}
-}
-
-func (m ViewFolderReadMessage) Locate() string {
-	if m.Host != nil {
-		return string(*m.Host)
-	}
-	return ""
-}
-
-func (ViewFolderWriteMessage) CommandName() string {
-	return "view_folder_write"
-}
-
-func (m ViewFolderWriteMessage) Placement() Placement {
-	if m.Host != nil {
-		return Placement{LocatorMachine, "host"}
-	}
-	return Placement{LocatorHere, ""}
-}
-
-func (m ViewFolderWriteMessage) Locate() string {
-	if m.Host != nil {
-		return string(*m.Host)
-	}
-	return ""
-}
-
-func (ViewResponsesWriteMessage) CommandName() string {
-	return "view_responses_write"
-}
-
-func (m ViewResponsesWriteMessage) Placement() Placement {
-	if m.Host != nil {
-		return Placement{LocatorMachine, "host"}
-	}
-	return Placement{LocatorHere, ""}
-}
-
-func (m ViewResponsesWriteMessage) Locate() string {
-	if m.Host != nil {
-		return string(*m.Host)
-	}
-	return ""
-}
-
-func (ViewShotWriteMessage) CommandName() string {
-	return "view_shot_write"
-}
-
-func (m ViewShotWriteMessage) Placement() Placement {
-	if m.Host != nil {
-		return Placement{LocatorMachine, "host"}
-	}
-	return Placement{LocatorHere, ""}
-}
-
-func (m ViewShotWriteMessage) Locate() string {
-	if m.Host != nil {
-		return string(*m.Host)
-	}
 	return ""
 }
 

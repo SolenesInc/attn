@@ -8,7 +8,7 @@ Documents open in a single rendered, editable tile on the home or an outpost in 
 
 The user can mark up the document in place and send their notes to you as one message.
 
-With the experimental setting `surfaces_enabled` on, a document written in the view language opens as a view: attn draws its parts, and the user's answers come back to you as one message. Write a view only for a tile that your Luau script draws (`attn view guide script`); show a form, items one by one, a table or live status as a surface (`attn surface guide`).
+To show a form, items one by one, a table or live status, open a surface instead (`attn surface guide`), when the setting `surfaces_enabled` is on.
 
 ## Opening a document
 

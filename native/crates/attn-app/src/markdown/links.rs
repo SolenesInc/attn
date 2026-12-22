@@ -141,7 +141,6 @@ pub(crate) struct Placed {
     pub(crate) path: String,
     pub(crate) host: Option<String>,
     pub(crate) away: Option<Away>,
-    pub(crate) view: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -370,13 +369,7 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
         if placed.away.is_none() && open_in_tile(state, &placed.path, document.tile.as_ref(), tx) {
             return;
         }
-        if placed.view && crate::asks::is_open(state) {
-            let reference = crate::asks::panel::Reference::View {
-                host: placed.host,
-                path: placed.path,
-            };
-            crate::asks::panel::open(state, reference, tx);
-        } else if is_markdown(&placed.path) {
+        if is_markdown(&placed.path) {
             open_markdown(
                 state,
                 placed.path,

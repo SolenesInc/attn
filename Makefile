@@ -289,10 +289,6 @@ lint-go: $(NATIVE_VT_DEP)
 	if printf '%s\n' "$$deps" | grep -E '/internal/(daemon|store|garden)(/|$$)'; then \
 		echo "internal/sessionmonitor must not import the home's packages listed above: it reads only its Policy, View and Host" >&2; exit 1; \
 	fi
-	@deps=$$(go list -deps ./internal/viewlang/catalog) || exit 1; \
-	if printf '%s\n' "$$deps" | grep '^github.com/victorarias/attn/' | grep -v '^github.com/victorarias/attn/internal/viewlang/catalog$$'; then \
-		echo "internal/viewlang/catalog must not import attn packages so cmd/viewgen builds when internal/protocol does not" >&2; exit 1; \
-	fi
 
 lint-harness: $(NATIVE_VT_DEP)
 	go run ./scripts/harnesslint
@@ -544,7 +540,6 @@ ensure-go-jsonschema:
 # only on the schemas.
 generate-types: export LC_ALL = C
 generate-types: ensure-go-jsonschema $(SCHEMA_NODE_MODULES) $(ATTND_LINKED_DEP)
-	go run ./cmd/viewgen internal/viewlang/testdata/v1 internal/protocol/schema/view.tsp internal/viewlang/reference.md cli/protocol/src/view_parts.rs
 	go run ./cmd/surfacegen internal/surface/kinds_generated.go native/crates/attn-tile/src/kinds/catalog_generated.rs internal/surface/kinds.d.luau internal/surface/reference.md
 	rm -rf internal/protocol/schema/tsp-output/json-schema
 	cd internal/protocol/schema && pnpm exec tsp compile .
@@ -591,7 +586,7 @@ generate-types: ensure-go-jsonschema $(SCHEMA_NODE_MODULES) $(ATTND_LINKED_DEP)
 # diff runs and this passes silently — commit the edit if you are trying to
 # reproduce a drift failure locally.
 check-types: generate-types
-	git diff --exit-code internal/protocol/schema/view.tsp internal/viewlang/reference.md cli/protocol/src/view_parts.rs internal/surface/kinds_generated.go native/crates/attn-tile/src/kinds/catalog_generated.rs internal/surface/kinds.d.luau internal/surface/reference.md internal/protocol/generated.go internal/protocol/placement_generated.go internal/protocol/protocol_version.go internal/protocol/homegateway mobile/core/src/homeGateway/generated.ts mobile/core/src/homeGateway/version.ts mobile/core/src/chat/rows.generated.ts mobile/core/src/goValues.generated.ts app/scripts/real-app-harness/goValues.generated.mjs cli/protocol/src/generated.rs cli/protocol/src/go_values.rs cli/testdata 'cli/attn/src/commands/*/help_generated.rs' 'cli/attn/src/commands/*/table_generated.rs' cli/attn/src/commands/top_level_generated.rs internal/protocol/commands_generated.go internal/command/args_generated.go internal/daemon/agent_tools_generated.json internal/prompts/tool_families_generated.go internal/prompts/hints_generated.go internal/prompts/content/skills/attn/references/garden.md docs/guide/reference/harnesses.md || { \
+	git diff --exit-code internal/surface/kinds_generated.go native/crates/attn-tile/src/kinds/catalog_generated.rs internal/surface/kinds.d.luau internal/surface/reference.md internal/protocol/generated.go internal/protocol/placement_generated.go internal/protocol/protocol_version.go internal/protocol/homegateway mobile/core/src/homeGateway/generated.ts mobile/core/src/homeGateway/version.ts mobile/core/src/chat/rows.generated.ts mobile/core/src/goValues.generated.ts app/scripts/real-app-harness/goValues.generated.mjs cli/protocol/src/generated.rs cli/protocol/src/go_values.rs cli/testdata 'cli/attn/src/commands/*/help_generated.rs' 'cli/attn/src/commands/*/table_generated.rs' cli/attn/src/commands/top_level_generated.rs internal/protocol/commands_generated.go internal/command/args_generated.go internal/daemon/agent_tools_generated.json internal/prompts/tool_families_generated.go internal/prompts/hints_generated.go internal/prompts/content/skills/attn/references/garden.md docs/guide/reference/harnesses.md || { \
 		echo "generated files are out of date; run \`make generate-types\` and commit the changes" >&2; \
 		exit 1; \
 	}

@@ -260,21 +260,7 @@ fn the_names_a_script_can_use_change_only_on_purpose() {
     let names = attn_tile::names().join("\n") + "\n";
     assert!(
         held == names,
-        "the names a tile script can use changed. They are part of the view language: a name taken away \
-         needs a new language version or the name kept. Write the new list to {path} on purpose.\n{names}"
-    );
-    let page = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../internal/viewlang/catalog/script.md"
-    );
-    let page = std::fs::read_to_string(page).unwrap_or_default();
-    let unwritten: Vec<String> = attn_tile::names()
-        .into_iter()
-        .filter(|name| !page.contains(&format!("`{name}")))
-        .collect();
-    assert!(
-        unwritten.is_empty(),
-        "the script page of attn view guide does not say how to use {unwritten:?}"
+        "the names a tile script can use changed. Write the new list to {path} on purpose.\n{names}"
     );
 }
 
@@ -661,7 +647,7 @@ fn a_module_with_no_render_function_is_reported_and_clears_once_repaired() {
     );
 }
 
-fn label(text: &str) -> attn_protocol::ViewPartScript {
+fn label(text: &str) -> attn_tile::OneFile {
     inline(&format!(
         r#"local ui = require("@rune/ui")
 return {{ render = function() return ui.text("{text}") end }}"#
@@ -721,7 +707,7 @@ fn a_restarted_script_starts_with_none_of_the_tile_state_a_failed_start_left() {
     );
 }
 
-fn reads_at_start(caption: &str) -> attn_protocol::ViewPartScript {
+fn reads_at_start(caption: &str) -> attn_tile::OneFile {
     inline(&format!(
         r#"
 local tile = require("@attn/tile")

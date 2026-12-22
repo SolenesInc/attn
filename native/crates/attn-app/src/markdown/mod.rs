@@ -231,7 +231,7 @@ pub(crate) fn still(
         revision, message, ..
     } = content;
     let failed = message.error.as_deref().is_some_and(|e| !e.is_empty());
-    if failed || message.content.trim().is_empty() || message.view.is_some() {
+    if failed || message.content.trim().is_empty() {
         return None;
     }
     let widest = if message.review.is_some() {
@@ -721,7 +721,6 @@ struct MarkdownParams<'a> {
     path: Option<std::borrow::Cow<'a, str>>,
     #[serde(borrow)]
     host: Option<std::borrow::Cow<'a, str>>,
-    view: Option<serde::de::IgnoredAny>,
 }
 
 fn parse_params(params: &str) -> Option<MarkdownParams<'_>> {
@@ -739,9 +738,6 @@ pub(crate) fn path_from_params(params: &str) -> Option<String> {
     }
     if trimmed.starts_with('{') {
         let parsed = serde_json::from_str::<MarkdownParams<'_>>(trimmed).ok()?;
-        if parsed.view.is_some() {
-            return None;
-        }
         return parsed
             .path
             .filter(|s| !s.is_empty())
@@ -763,7 +759,7 @@ pub(crate) fn plain_markdown_tile(
     keep_error: bool,
 ) -> Option<(String, Option<String>)> {
     let c = content?;
-    if c.message.view.is_some() || c.message.review.is_some() {
+    if c.message.review.is_some() {
         return None;
     }
     if !keep_error && c.message.error.as_deref().is_some_and(|e| !e.is_empty()) {

@@ -54,7 +54,6 @@ mod wire {
     mod ask_drafts;
     mod ask_files;
     mod ask_terminals;
-    mod ask_views;
     mod asks;
     mod audio;
     mod automation;
@@ -165,7 +164,5 @@ mod wire {
     mod tile_header;
     mod tile_shots;
     mod update_run;
-    mod view_tiles;
-    mod views;
     mod vim_reading;
 }

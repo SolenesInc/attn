@@ -38,7 +38,7 @@ pub(crate) fn pops_out(state: &State, desktop: &str, leaf: &str) -> bool {
         .find(|d| d.id == desktop)
         .and_then(attn_client::Desktop::tree)
         .is_some_and(|tree| {
-            matches!(tree.find_leaf(leaf), Some(Node::Leaf(leaf)) if crate::BuiltInView::shown_in(leaf).is_none() && !crate::home::is_home_module(leaf))
+            matches!(tree.find_leaf(leaf), Some(Node::Leaf(leaf)) if !crate::home::is_home_module(leaf))
         })
 }
 
@@ -140,7 +140,6 @@ impl Setup {
             state.attach_shared(shared.clone());
             state.pictures.start(wake.clone());
             state.shared.start_artifact_feeds();
-            state.views.sounds.start(wake.clone());
             state.scripts.set_waker(wake.clone());
             state.logos.start(wake);
             let (daemon, machine) = shared.links();
@@ -518,7 +517,7 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
             desktop,
             leaf,
             &t,
-            (cx.env().scale, cx.is_reduced_motion()),
+            cx.env().scale,
             cx.chrome_insets().leading,
         ))
     });

@@ -22,19 +22,19 @@ func appShowingTile(app *testworld.Peer, picture string) func(shown string, tile
 	return func(shown string, tiles int) []string {
 		var asked []string
 		for len(asked) < tiles {
-			request := testworld.AwaitSince(app, 0, protocol.EventViewTileRequest, func(m protocol.ViewTileRequestMessage) bool {
+			request := testworld.AwaitSince(app, 0, protocol.EventTileRequest, func(m protocol.TileRequestMessage) bool {
 				return !answered[m.RequestID]
 			})
 			answered[request.RequestID] = true
 			asked = append(asked, request.TileID)
-			reply := protocol.ViewTileResultMessage{Cmd: protocol.CmdViewTileResult, RequestID: request.RequestID}
+			reply := protocol.TileResultMessage{Cmd: protocol.CmdTileResult, RequestID: request.RequestID}
 			if request.TileID != shown {
-				reply.Refused = protocol.Ptr(protocol.ViewTileRefusalNotShown)
+				reply.Refused = protocol.Ptr(protocol.TileRefusalNotShown)
 				app.Send(reply)
 				continue
 			}
 			reply.Success = true
-			if request.Action == protocol.ViewTileActionShot {
+			if request.Action == protocol.TileActionShot {
 				reply.Png = protocol.Ptr(picture)
 			}
 			app.Send(reply)
