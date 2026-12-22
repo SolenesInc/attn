@@ -1,0 +1,1 @@
+When a computer's upload to the Cloud Relay stalls in the middle of a large message, attn now notices within two 15-second pings and connects again. Before, it kept the dead link and every phone of that computer stayed cut off until the operating system gave up on the connection.
