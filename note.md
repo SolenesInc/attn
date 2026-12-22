@@ -1,0 +1,1 @@
+Repairs a flaky test: `rate_limited_host` checked GitHub's rate limit less than a second before its reset, so a run that started late in a second passed the reset and failed. It now checks 30 seconds before. No product change.
