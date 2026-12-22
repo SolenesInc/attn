@@ -558,6 +558,9 @@ func TestWordsSentToACompactingChatJoinTheRunThatCompactsAndWaitOutACompactionOn
 		if waits(t, app, screen, session, "only the payment step") {
 			t.Fatal("words sent while a run compacts wait for the run's end, want them in the run")
 		}
+		if got := w.AwaitClaudeWaiting(); got != "only the payment step" {
+			t.Fatalf("the compacting Claude read %q, want the words sent to its run", got)
+		}
 		w.HeadlessTask().Compacted(980_009, 2_900)
 		w.HeadlessTask().Answer("")
 		joined := w.HeadlessTask()
