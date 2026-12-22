@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Idle Claude chat does not restart when bots_enabled changes",
+  "at": "2026-12-22T07:36:51.069Z",
+  "fixesBug": "5077e754b3d7e229fccbf2976e90be95f27bc1e6"
+}
