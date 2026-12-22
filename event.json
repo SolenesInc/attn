@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestAProgramOfAnAttnxChatHoldsItsCallsAndTheirQuestions expected user \"victor\"",
+  "at": "2026-12-22T22:37:45.861Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51182873826",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "a9b35cfa43dadf70c08cc846f35cb8d0c782e01c"
+}
