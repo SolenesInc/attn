@@ -20,6 +20,7 @@ what it runs with no session:
 - [OpenCode](harnesses/opencode.md): terminal (private per-profile server, API,
   view observer plugin) and chat (`opencode acp`).
 - [agy](harnesses/agy.md) and [Pi](harnesses/pi.md): chat only over ACP.
+- [attnx](harnesses/attnx.md): chat only over `attnx serve`.
 
 ## Cross-harness external constraints
 

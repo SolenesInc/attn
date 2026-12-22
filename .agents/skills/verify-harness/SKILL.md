@@ -69,7 +69,7 @@ follow [the harness contract](../../../docs/internal/harness-contract.md).
      `TestEveryHarnessAnswersTheContractWithItsFake`
      (`internal/daemon/harness_conformance_test.go`) exercises it,
      including any changed meaning, across Claude Code, Codex, OpenCode, the
-     chats (stream-json and ACP), and a terminal plugin (`house`).
+     chats (stream-json, ACP and `attnx serve`), and a terminal plugin (`house`).
    - For any other part of the contract, name the wire tests that cover each
      kind of harness, and report any kind none of them covers.
    - When plugins supply or rely on the member, check that
@@ -79,11 +79,11 @@ follow [the harness contract](../../../docs/internal/harness-contract.md).
 ## Test each lead against every harness
 
 For each lead in generic code, work out what the code does across every harness
-kind: Claude Code, Codex, OpenCode, a chat on stream-json or over ACP, and a terminal plugin.
+kind: Claude Code, Codex, OpenCode, a chat on stream-json, ACP or `attnx serve`, and a terminal plugin.
 Start with the `AdapterFacts` field or optional part that decides which
 harnesses reach the code at all. Then read each adapter's side in
 `internal/harness/internal/` (`claude`, `codex`, `opencode`, `chat` with
-`streamjson` and `acp`, `plugin`) instead of assuming it. For the plugin process itself, read
+`streamjson`, `acp` and `attnx`, `plugin`) instead of assuming it. For the plugin process itself, read
 its checkout when you have one, and otherwise read the fake harnesses in
 `internal/fakeagent/`. Code whose rule holds for all of them without knowing
 which harness it has is not a leak. Display-only formatting that degrades
@@ -93,7 +93,7 @@ harnesses and wrong for others is a finding, even when no test fails today.
 
 They differ most in how attn learns what they do and how they live across
 machines. Claude Code and Codex report through CLI hooks and a transcript file,
-and Codex and OpenCode run servers. A chat reports over its protocol (stream-json or ACP) from the
+and Codex and OpenCode run servers. A chat reports over its protocol (stream-json, ACP or `attnx serve`) from the
 harness host and keeps its rows in attn's chat log. A terminal plugin may
 report nothing but its screen. Any harness can have a missing executable, and a
 plugin harness can be unregistered after a restart or owned by another plugin

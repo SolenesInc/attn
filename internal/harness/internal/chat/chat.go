@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -385,11 +386,17 @@ func (c *Chat) remove(ctx context.Context) {
 	if head, err := c.log.Head(ctx); err == nil {
 		c.removeJournal(head.Journal.Host)
 	}
+	if err := os.RemoveAll(c.Folder()); err != nil {
+		c.h.host.Logf("%s: remove the files of chat %s: %v", c.h.def.ID(), c.id, err)
+	}
 	if err := c.store.Remove(ctx, string(c.id)); err != nil {
 		c.h.host.Logf("%s: remove the log of chat %s: %v", c.h.def.ID(), c.id, err)
 	}
 	c.h.forget(c)
 }
+
+// Folder is where a mapper keeps files of the chat that are not in its log. It goes when the chat closes.
+func (c *Chat) Folder() string { return filepath.Join(c.h.host.DataDir(), "chats", string(c.id)) }
 
 func (c *Chat) removeJournal(mark string) {
 	incarnation, id, ok := JournalOf(mark)
@@ -736,18 +743,30 @@ func (c *Chat) serve(ctx context.Context) error {
 func (c *Chat) startFailed(ctx context.Context, reason error) {
 	c.h.host.Logf("%s: chat %s: start its agent: %v", c.h.def.ID(), c.id, reason)
 	stored, err := c.log.Stored(ctx)
-	if err != nil || len(stored) == 0 {
+	if err != nil {
+		return
+	}
+	open, err := runOpen(ctx, c.log)
+	if err != nil || !open && len(stored) == 0 {
 		return
 	}
 	var b chatlog.Batch
 	message := "attn could not start the agent: " + reason.Error()
 	b.Inputs, b.Entries = Unsent(stored, message, c.Now())
+	if open {
+		head, err := c.log.Head(ctx)
+		if err != nil {
+			return
+		}
+		cut := chatlog.Add{ID: "end/after/" + head.Journal.Host, Data: chatlog.End{Outcome: chatlog.CutShort, Message: message, At: c.Now()}}
+		b.Entries = append([]chatlog.Change{cut}, b.Entries...)
+	}
 	head, err := c.log.Commit(ctx, b)
 	if err != nil {
 		c.h.host.Logf("%s: chat %s: show that its agent could not start: %v", c.h.def.ID(), c.id, err)
 		return
 	}
-	hasNonIdle, hasRing := false, false
+	hasNonIdle, hasRing := open, false
 	for _, in := range stored {
 		if in.Compact != chatlog.CompactIdle {
 			hasNonIdle = true

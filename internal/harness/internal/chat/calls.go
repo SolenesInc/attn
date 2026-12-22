@@ -36,7 +36,6 @@ func Diff(old, new string) *chatlog.Diff {
 	if new != "" {
 		added = strings.Split(strings.TrimSuffix(new, "\n"), "\n")
 	}
-	d := &chatlog.Diff{Added: len(added), Removed: len(removed)}
 	var patch []string
 	for _, l := range removed {
 		patch = append(patch, "-"+l)
@@ -44,10 +43,24 @@ func Diff(old, new string) *chatlog.Diff {
 	for _, l := range added {
 		patch = append(patch, "+"+l)
 	}
-	if len(patch) > patchLines {
-		patch, d.Truncated = patch[:patchLines], true
+	return Patch(patch)
+}
+
+// Patch is the diff whose lines start with "-", "+" or " ".
+func Patch(lines []string) *chatlog.Diff {
+	d := &chatlog.Diff{}
+	for _, l := range lines {
+		switch {
+		case strings.HasPrefix(l, "+"):
+			d.Added++
+		case strings.HasPrefix(l, "-"):
+			d.Removed++
+		}
 	}
-	d.Patch = strings.Join(patch, "\n")
+	if len(lines) > patchLines {
+		lines, d.Truncated = lines[:patchLines], true
+	}
+	d.Patch = strings.Join(lines, "\n")
 	return d
 }
 

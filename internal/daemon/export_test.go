@@ -63,6 +63,7 @@ func RegisteredHarnesses(t testing.TB, socketPath, plugin, driver string) []harn
 	d := NewForTesting(t, socketPath)
 	d.installEnrollmentLocked(enrollment.Status{Role: enrollment.RoleHome})
 	d.store.SetSetting(setting.ChatAgentsEnabled.Key, "true")
+	d.store.SetSetting(setting.AttnxChatEnabled.Key, "true")
 	d.store.SetSetting(setting.OpenCodeTerminalEnabled.Key, "true")
 	if _, err := d.loginEnv.Wait(d.life.Context()); err != nil {
 		t.Fatalf("capture the login environment: %v", err)

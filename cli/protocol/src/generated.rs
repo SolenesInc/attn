@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "600fce0b342c";
+pub const PROTOCOL_VERSION: &str = "a8195cb15dac";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -16945,6 +16945,27 @@ impl RateLimitedMessage {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReadSecretMessage {
+    pub cmd: String,
+    pub key: String,
+}
+
+impl Default for ReadSecretMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "read_secret".to_string(),
+            key: Default::default(),
+        }
+    }
+}
+
+impl ReadSecretMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecentFilesMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -18890,6 +18911,10 @@ pub struct SavedWorktree {
     pub saved_at: String,
 }
 pub type SavedWorktreePhase = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SecretValue {
+    pub value: String,
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Seed {
     #[serde(default, skip_serializing_if = "Option::is_none")]

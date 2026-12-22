@@ -2,13 +2,15 @@
 
 Every harness sits behind `internal/harness/` and the pushed wire catalog
 (`harness_catalog` / `harness_logo`). Adapters live under
-`internal/harness/internal/{claude,codex,opencode,chat,acp,streamjson,chatdef,plugin}`
+`internal/harness/internal/{claude,codex,opencode,chat,acp,streamjson,attnx,chatdef,plugin}`
 (shared marks live in `internal/harness/internal/marks`). Chat harnesses run
 on the shared `chat` package, with one chat mapper per protocol behind
-`chat.Mapper`: `acp` for ACP harnesses, and `streamjson` for Claude Code's
-stream-json through the Claude Agent SDK port (`internal/claudesdk`). Code
-holding a session resolves its adapter by harness and kind; sessionless code
-names the kind or walks every adapter.
+`chat.Mapper`: `acp` for ACP harnesses, `streamjson` for Claude Code's
+stream-json through the Claude Agent SDK port (`internal/claudesdk`), and
+`attnx` for `attnx serve`, whose messages are defined in
+`crates/attnx-protocol/src/wire.rs` of SolenesInc/attnx. Code holding a
+session resolves its adapter by harness and kind; sessionless code names the
+kind or walks every adapter.
 
 ## Leak policy
 
@@ -56,7 +58,7 @@ unless the harness must ship built-in. For a built-in harness:
    `Protocol`, and `chatAdapters` in `internal/harness/builtin/builtin.go`
    runs it through that protocol's chat mapper. A new chat
    harness speaks `ACP` and names its `Efforts` source. `StreamJSON` is
-   Claude Code's alone. Read `internal/harness/{harness,chat}.go` for
+   Claude Code's alone, and `AttnxServe` is attnx's. Read `internal/harness/{harness,chat}.go` for
    `Harness`, `Adapter`, `ChatAdapter`, `Provider`, and `Options` flags
    (`ModelEfforts`, `AutoApproveUnreviewed`, `AutoApprove`).
 2. Register in `internal/harness/builtin/builtin.go` (`All`) and

@@ -48,7 +48,7 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Changes a setting. An empty `value` restores the default of a setting that has one, or clears it where its description allows. On an outpost, a home setting is saved at the home. A setting that another command sets, as {attn brout apply} sets brout.config and brout.secrets, is refused here.
+      Changes a setting. An empty `value` restores the default of a setting that has one, or clears it where its description allows. On an outpost, a home setting is saved at the home. A setting that another command sets, as {attn brout apply} sets brout.config and brout.secrets, is refused here. On the command line, `-` as the value of a secret setting, such as attnx.openai_key, reads the value from stdin without its trailing newline, which keeps it out of shell history and process lists. Every other setting, and a secret set through a tool, takes `-` as the value itself.
     args:
       - {name: key, type: setting_key, required: true, cli: pos}
       - {name: value, type: clearable, required: true, cli: pos, placeholder: "<value>", doc: "the new value; empty restores the default"}

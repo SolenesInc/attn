@@ -185,6 +185,7 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"quick_capture_get":              {Placement{LocatorHome, ""}},
 		"quick_capture_list":             {Placement{LocatorHome, ""}},
 		"quick_capture_send":             {Placement{LocatorHome, ""}},
+		"read_secret":                    {Placement{LocatorHome, ""}},
 		"record_analytics":               {Placement{LocatorHere, ""}},
 		"rename_session":                 {Placement{LocatorHome, ""}},
 		"reopen_inspect":                 {Placement{LocatorMachine, "host"}},
@@ -2244,6 +2245,18 @@ func (m QuickCaptureSendMessage) Placement() Placement {
 }
 
 func (m QuickCaptureSendMessage) Locate() string {
+	return ""
+}
+
+func (ReadSecretMessage) CommandName() string {
+	return "read_secret"
+}
+
+func (m ReadSecretMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m ReadSecretMessage) Locate() string {
 	return ""
 }
 

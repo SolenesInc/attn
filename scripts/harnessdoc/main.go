@@ -22,7 +22,8 @@ const (
 
 type stubHost struct {
 	harness.Host
-	lastSetting string
+	allOn bool
+	asked []string
 }
 
 func (*stubHost) Logf(string, ...any) {}
@@ -31,7 +32,12 @@ func (h *stubHost) Setting(s *setting.Setting) string {
 	if s == nil {
 		return ""
 	}
-	h.lastSetting = s.Key
+	if !slices.Contains(h.asked, s.Key) {
+		h.asked = append(h.asked, s.Key)
+	}
+	if h.allOn {
+		return "true"
+	}
 	return s.Default
 }
 
@@ -119,12 +125,15 @@ func renderTable(host *stubHost, columns []column) string {
 		{
 			label: "Offered by default",
 			cell: func(c column) string {
-				host.lastSetting = ""
+				host.allOn, host.asked = false, nil
 				if c.adapter.Health(ctx).Offered {
 					return "Yes"
 				}
-				if host.lastSetting != "" {
-					return fmt.Sprintf("Experimental (`%s`)", host.lastSetting)
+				host.allOn, host.asked = true, nil
+				offered := c.adapter.Health(ctx).Offered
+				host.allOn = false
+				if offered && len(host.asked) > 0 {
+					return fmt.Sprintf("Experimental (`%s`)", strings.Join(host.asked, "`, `"))
 				}
 				return "No"
 			},

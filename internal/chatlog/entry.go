@@ -27,6 +27,18 @@ var runKinds = []Kind{KindUser, KindAttn, KindAssistant, KindReasoning, KindCall
 
 func InRun(d Data) bool { return slices.Contains(runKinds, d.Kind()) }
 
+// IsTakenBack holds for words that the agent took back, as when it starts an answer again after its model's service
+// failed. An entry cannot go, so it stays with no words.
+func IsTakenBack(d Data) bool {
+	switch d := d.(type) {
+	case Assistant:
+		return d.Text == ""
+	case Reasoning:
+		return d.Text == ""
+	}
+	return false
+}
+
 type Entry struct {
 	Seq     int64
 	ID      string

@@ -27,6 +27,7 @@ func (d *Daemon) machineParts() map[string]machinePart {
 	})
 	runs(parts, false, d.applySetting)
 	runs(parts, true, d.readSettings)
+	runs(parts, true, d.readSecret)
 	runs(parts, false, d.broutApply)
 	runs(parts, true, d.broutTest)
 	runs(parts, false, d.applyMonitorView)

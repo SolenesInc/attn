@@ -13424,6 +13424,15 @@ model CompactingCloseFinishMessage {
 
 model CompactingCloseVerdict { stays_open?: string; }
 
+// An outpost asks its home for the value of a secret setting, which it needs to start a program and never stores.
+@extension("x-on", #{ home: true })
+model ReadSecretMessage {
+  cmd: "read_secret";
+  key: string;
+}
+
+model SecretValue { value: string; }
+
 // A compacting close let go of a session's input lane, so the home's inbox can try again.
 @extension("x-on", #{ home: true })
 model SessionInputReopenedMessage {

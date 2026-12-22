@@ -134,6 +134,9 @@ func (d *Daemon) applySetting(_ context.Context, msg protocol.SetSettingMessage)
 			return nil, err
 		}
 	}
+	if spec.Kind == setting.Secret {
+		return d.applySecret(spec, msg.Value)
+	}
 	if err := d.store.SetSettingChecked(d.storedSettingKey(msg.Key), msg.Value, busFact(FactSettingChanged, msg.Key)); err != nil {
 		if turnsAnalyticsOn {
 			d.configureAnalytics()
@@ -147,6 +150,29 @@ func (d *Daemon) applySetting(_ context.Context, msg protocol.SetSettingMessage)
 	if notice != "" {
 		entry.Notice = &notice
 	}
+	return &entry, nil
+}
+
+func (d *Daemon) secret(ctx context.Context, s *setting.Setting) (string, error) {
+	kept, err := Call[protocol.SecretValue](ctx, d.router(), protocol.ReadSecretMessage{Cmd: protocol.CmdReadSecret, Key: s.Key})
+	return kept.Value, err
+}
+
+func (d *Daemon) readSecret(_ context.Context, msg protocol.ReadSecretMessage) (protocol.SecretValue, error) {
+	if spec, known := setting.Lookup(msg.Key); !known || spec.Kind != setting.Secret {
+		return protocol.SecretValue{}, fmt.Errorf("%s is no secret setting", msg.Key)
+	}
+	value, err := d.store.Secret(msg.Key)
+	return protocol.SecretValue{Value: value}, err
+}
+
+func (d *Daemon) applySecret(spec *setting.Setting, value string) (*protocol.SettingEntry, error) {
+	shown, err := d.store.SetSecret(spec.Key, value)
+	if err != nil {
+		return nil, err
+	}
+	d.settingChanged(spec.Key, shown)
+	entry := d.settingEntry(spec, spec.Key, shown)
 	return &entry, nil
 }
 

@@ -238,9 +238,9 @@ func TestARunAttnStartedShowsFromItsFirstWordThatIsNoSilenceAndACallThatWaitsSho
 			app, cli := w.App(), w.Client()
 			registerSessions(t, w, cli, "lead")
 			session, screen := approvingChat(t, w, app, fake)
-			if fake.harness == fakeagent.Codex {
+			if fake.harness != fakeagent.Claude {
 				turnEnded(app, session, sendToChat(t, app, session, "words-1", "noted ask rm -rf build"))
-				w.AwaitACPRead(acpPrompt)
+				w.AwaitACPRead(fake.prompt)
 			}
 			sendAgentMessage(t, cli, "lead", session, "the build is red")
 			if fake.harness == fakeagent.Claude {

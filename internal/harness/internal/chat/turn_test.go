@@ -86,12 +86,14 @@ type stubHost struct {
 	life     stubLife
 	sessions stubSessions
 	events   *stubEvents
+	dir      string
 }
 
 func (h *stubHost) Clock() harness.Clock           { return h.clock }
 func (h *stubHost) Life() harness.Life             { return h.life }
 func (h *stubHost) Sessions() harness.HostSessions { return h.sessions }
 func (h *stubHost) Events() harness.Events         { return h.events }
+func (h *stubHost) DataDir() string                { return h.dir }
 func (h *stubHost) ChatTools(harness.SessionID) (harness.AgentTools, bool) {
 	return harness.AgentTools{}, false
 }
@@ -487,6 +489,7 @@ func TestChatRemoveSettlesStoredAndUnsettledRingsBeforeDeletingLog(t *testing.T)
 		clock:  stepclock.New(),
 		life:   stubLife{ctx: ctx},
 		events: &stubEvents{},
+		dir:    dir,
 	}
 	hosts := harnesshost.New(harnesshost.Config{DataRoot: dir, DaemonInstanceID: "test"})
 	def := chatdef.Definition{
@@ -522,7 +525,16 @@ func TestChatRemoveSettlesStoredAndUnsettledRingsBeforeDeletingLog(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(c.Folder(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(c.Folder(), "agent.db"), []byte("words"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	c.remove(ctx)
+	if _, err := os.Stat(c.Folder()); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a closed chat's files outlive it: %v", err)
+	}
 
 	got := map[string]bool{}
 	events.mu.Lock()

@@ -21,6 +21,8 @@ type Host interface {
 	Logf(format string, args ...any)
 	Events() Events
 	Setting(s *setting.Setting) string
+	// Secret is the value of a secret setting, of which Setting shows only where it is kept.
+	Secret(ctx context.Context, s *setting.Setting) (string, error)
 	LoginEnv() []string
 	SpawnRoutingEnv() []string
 	ServerTools(subject string) (AgentTools, bool)

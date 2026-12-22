@@ -4,6 +4,7 @@ import (
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/acp"
+	"github.com/victorarias/attn/internal/harness/internal/attnx"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/harness/internal/chatdef"
 	"github.com/victorarias/attn/internal/harness/internal/claude"
@@ -34,6 +35,7 @@ func All(host func(owner string) harness.Host, chats Chats) []harness.Harness {
 var chatAdapters = map[chatdef.Protocol]func(chatdef.Definition, harness.Adapter, harness.Host, chat.Deps) harness.ChatAdapter{
 	chatdef.ACP:        acp.New,
 	chatdef.StreamJSON: streamjson.New,
+	chatdef.AttnxServe: attnx.New,
 }
 
 type PluginHarnesses interface {

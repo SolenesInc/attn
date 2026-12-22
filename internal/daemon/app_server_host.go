@@ -45,10 +45,13 @@ type adapterHost struct {
 
 func (d *Daemon) host(owner string) harness.Host { return adapterHost{d: d, owner: owner} }
 
-func (h adapterHost) Life() harness.Life                       { return &h.d.life }
-func (h adapterHost) Logf(format string, args ...any)          { h.d.logf(format, args...) }
-func (h adapterHost) Events() harness.Events                   { return h.d.events() }
-func (h adapterHost) Setting(s *setting.Setting) string        { return h.d.setting(s) }
+func (h adapterHost) Life() harness.Life                { return &h.d.life }
+func (h adapterHost) Logf(format string, args ...any)   { h.d.logf(format, args...) }
+func (h adapterHost) Events() harness.Events            { return h.d.events() }
+func (h adapterHost) Setting(s *setting.Setting) string { return h.d.setting(s) }
+func (h adapterHost) Secret(ctx context.Context, s *setting.Setting) (string, error) {
+	return h.d.secret(ctx, s)
+}
 func (h adapterHost) LoginEnv() []string                       { return h.d.latestLoginEnv() }
 func (h adapterHost) SpawnRoutingEnv() []string                { return h.d.spawnRoutingEnv() }
 func (h adapterHost) Sessions() harness.HostSessions           { return hostSessions(h) }

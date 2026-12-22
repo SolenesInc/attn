@@ -45,9 +45,16 @@ func TestAChatNoOneSetAModeForIsOnYoloAndRunsWhatItsAgentAsksAbout(t *testing.T)
 			session := acpChat(t, w, app, fake.harness, "")
 			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 			screen := watchChat(t, app, session, "screen", nil)
-			screen.awaitPermission(protocol.ChatPermissionModeYolo, everyPermissionMode...)
+			screen.awaitPermission(protocol.ChatPermissionModeYolo, fake.modes...)
 
 			fake.ask(t, w, app, session, "rm -rf build")
+			if fake.harness == fakeagent.Attnx {
+				ran := screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" && r.Status == "done" })
+				if ran.Approval != nil {
+					t.Fatalf("the call that ran shows the approval %+v, want none: attnx asks about nothing on YOLO", *ran.Approval)
+				}
+				return
+			}
 			if got := fake.heard(t, w); !got.allowed {
 				t.Fatalf("the agent heard %+v, want its call allowed with nobody asked", got)
 			}
@@ -61,7 +68,7 @@ func TestSwitchingAChatToYoloRunsTheCallThatWaits(t *testing.T) {
 			w := newWorld(t, fake.harness)
 			app := w.App()
 			session, screen, call := heldChat(t, w, app, fake)
-			screen.awaitPermission(protocol.ChatPermissionModeAcceptEdits, everyPermissionMode...)
+			screen.awaitPermission(protocol.ChatPermissionModeAcceptEdits, fake.modes...)
 
 			setPermissionMode(t, app, session, protocol.ChatPermissionModeYolo)
 			if got := fake.heard(t, w); !got.allowed {

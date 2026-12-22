@@ -1,0 +1,620 @@
+package fakeagent
+
+import (
+	"bufio"
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+)
+
+// Attnx is the chat harness the fake attnx answers for.
+const Attnx = Harness("attnx")
+
+// The fake attnx speaks the protocol of `attnx serve`, whose messages it sends in the order that attnx 4009147 sent
+// them on 2026-12-22. It keeps its session in the file attn names, so a new process goes on with the run of the one
+// before. Its model answers each message by its words:
+//
+//	gate <fifo>    says a line and starts a command, then holds the run until a writer opens fifo or attn stops it
+//	call <n>       reads n files
+//	ask <command>  runs command, for which it asks unless attn lets bash run freely, and answers with what came of it
+//	fail <fifo>    holds the run until a writer opens fifo, and ends it because the model failed
+//	die            says a line and ends the process, and once a new one goes on with the run answers "went on"
+//	drop           ends the process before it takes the words, and a new one takes them as any others
+//	lose           ends the process and takes the session's file with it
+//	record <script>
+//	               calls attn's attn_record tool with script and answers with its result
+//	model          answers "on <model> at <effort>"
+//	say <words>    answers words, a quoted Go string
+//	noted <script> answers, and from then on runs script for each message that is no script, such as what attn writes
+//	anything else  answers "you said: <words>"
+//
+// With FakeAttnxRefusedKey as its key every run ends because the model refused the key.
+//
+// It tells the kit of each command it reads, by the names below, once it has acted on it.
+const (
+	AttnxOpen      = "attnx open"
+	AttnxConfigure = "attnx configure"
+	AttnxPrompt    = "attnx submit"
+	AttnxSteer     = "attnx submit steer"
+	AttnxDecide    = "attnx decide"
+	AttnxWithdraw  = "attnx withdraw"
+	AttnxStop      = "attnx stop"
+)
+
+// FakeAttnxRefusedKey is a key that the fake attnx's model service refuses.
+const FakeAttnxRefusedKey = "sk-refused"
+
+// AttnxCancelled is the Text of the AttnxDecide with which a stop answers a call that waits.
+const AttnxCancelled = `{"decision":"cancelled"}`
+
+// FakeAttnxModels are the models the fake attnx offers, the first of which it runs when attn names none.
+var FakeAttnxModels = []string{"gpt-6.1-terra", "gpt-6-luna"}
+
+const attnxWindow = 1_050_000
+
+type attnxAgent struct {
+	control *rpcPeer
+	path    string
+
+	mu       sync.Mutex
+	out      *json.Encoder
+	setup    attnxSetup
+	kept     attnxSession
+	stopping chan struct{}
+	asking   map[string]chan string
+}
+
+type attnxSetup struct {
+	Model *struct {
+		Provider string `json:"provider"`
+		Model    string `json:"model"`
+	} `json:"model"`
+	Effort       string   `json:"effort"`
+	Instructions string   `json:"instructions"`
+	FreeTools    []string `json:"freeTools"`
+}
+
+type attnxSession struct {
+	Last    int64             `json:"last"`
+	Items   []attnxItem       `json:"items"`
+	Queue   []attnxMessage    `json:"queue"`
+	Taken   map[string]string `json:"taken"`
+	Working bool              `json:"working"`
+	Words   string            `json:"words"`
+	Noted   string            `json:"noted"`
+	Died    bool              `json:"died"`
+}
+
+type attnxItem struct {
+	ID   string         `json:"id"`
+	At   int64          `json:"at"`
+	Item map[string]any `json:"item"`
+}
+
+type attnxMessage struct {
+	Request string   `json:"request"`
+	Text    string   `json:"text"`
+	Images  []string `json:"images"`
+	Steers  bool     `json:"steers"`
+}
+
+type attnxCommand struct {
+	Type    string     `json:"type"`
+	After   int64      `json:"after"`
+	Setup   attnxSetup `json:"setup"`
+	Request string     `json:"request"`
+	Mode    string     `json:"mode"`
+	Content []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+		Data string `json:"data"`
+	} `json:"content"`
+	Call     string `json:"call"`
+	Decision string `json:"decision"`
+	Words    string `json:"words"`
+}
+
+func runAttnx() int {
+	if slices.Equal(os.Args[1:], []string{"models"}) {
+		_ = json.NewEncoder(os.Stdout).Encode(attnxOffers())
+		return 0
+	}
+	if len(os.Args) != 5 || !slices.Equal(os.Args[1:4], []string{"serve", "--stdio", "--session"}) {
+		fmt.Fprintf(os.Stderr, "attnx: fake attnx started with %q\n", os.Args)
+		return 2
+	}
+	if os.Getenv("OPENAI_API_KEY") == "" {
+		fmt.Fprintln(os.Stderr, "attnx: OPENAI_API_KEY must hold a key of the OpenAI API")
+		return 1
+	}
+	cfg, err := loadConfig(programDir())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "attnx: %v\n", err)
+		return 1
+	}
+	control, err := dialControl(cfg, nil)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "attnx: %v\n", err)
+		return 1
+	}
+	a := &attnxAgent{control: control.start(), path: os.Args[4], out: json.NewEncoder(os.Stdout), asking: map[string]chan string{}}
+	if kept, err := os.ReadFile(a.path); err == nil {
+		if err := json.Unmarshal(kept, &a.kept); err != nil {
+			fmt.Fprintf(os.Stderr, "attnx: read the session: %v\n", err)
+			return 1
+		}
+	}
+	if a.kept.Taken == nil {
+		a.kept.Taken = map[string]string{}
+	}
+	reader := bufio.NewReaderSize(os.Stdin, 1<<20)
+	for {
+		line, err := reader.ReadBytes('\n')
+		if err != nil {
+			return 0
+		}
+		var c attnxCommand
+		if err := json.Unmarshal(line, &c); err != nil {
+			fmt.Fprintf(os.Stderr, "attnx: read %s: %v\n", line, err)
+			return 1
+		}
+		if !a.handle(c) {
+			return 1
+		}
+	}
+}
+
+func attnxOffers() []map[string]any {
+	var offers []map[string]any
+	for _, model := range FakeAttnxModels {
+		offers = append(offers, map[string]any{"provider": "openai", "id": model, "name": strings.ToUpper(model), "contextWindow": attnxWindow, "efforts": []string{"low", "medium", "high"}})
+	}
+	return offers
+}
+
+func (a *attnxAgent) tell(read ACPRead) {
+	_ = a.control.call(context.Background(), methodACPRead, read, nil)
+}
+
+func (a *attnxAgent) handle(c attnxCommand) bool {
+	switch c.Type {
+	case "open":
+		return a.open(c)
+	case "configure":
+		a.mu.Lock()
+		a.setup = c.Setup
+		a.mu.Unlock()
+		a.tell(ACPRead{Method: AttnxConfigure, Text: a.runsOn(), Instructions: c.Setup.Instructions})
+	case "submit":
+		a.submit(c)
+	case "decide":
+		a.mu.Lock()
+		waits := a.asking[c.Call]
+		delete(a.asking, c.Call)
+		a.mu.Unlock()
+		if waits == nil {
+			a.emit("refused", map[string]any{"why": "nothing waits for a decision on " + c.Call})
+			break
+		}
+		answer, _ := json.Marshal(map[string]string{"decision": c.Decision, "words": c.Words})
+		a.tell(ACPRead{Method: AttnxDecide, Text: string(answer)})
+		waits <- string(answer)
+	case "withdraw":
+		a.mu.Lock()
+		if at := slices.IndexFunc(a.kept.Queue, func(m attnxMessage) bool { return m.Request == c.Request }); at >= 0 {
+			a.kept.Queue = slices.Delete(a.kept.Queue, at, at+1)
+			a.became(c.Request, "unanswered")
+			a.save()
+		}
+		a.say("submission", map[string]any{"request": c.Request, "status": a.kept.Taken[c.Request]})
+		a.mu.Unlock()
+		a.tell(ACPRead{Method: AttnxWithdraw})
+	case "stop":
+		a.mu.Lock()
+		stopping := a.stopping
+		a.stopping = nil
+		cancelled := len(a.asking) > 0
+		a.mu.Unlock()
+		if cancelled {
+			a.tell(ACPRead{Method: AttnxDecide, Text: AttnxCancelled})
+		}
+		if stopping != nil {
+			close(stopping)
+		}
+		a.tell(ACPRead{Method: AttnxStop})
+	}
+	return true
+}
+
+func (a *attnxAgent) open(c attnxCommand) bool {
+	a.mu.Lock()
+	if c.After > a.kept.Last {
+		a.say("lost", map[string]any{"after": c.After})
+		a.say("refused", map[string]any{"why": fmt.Sprintf("the session does not hold position %d", c.After)})
+		a.mu.Unlock()
+		return false
+	}
+	a.setup = c.Setup
+	a.say("opened", map[string]any{"protocol": 1, "models": attnxOffers()})
+	for _, it := range a.kept.Items {
+		if it.At > c.After {
+			a.say("item", map[string]any{"id": it.ID, "item": it.Item})
+		}
+	}
+	if a.kept.Last > c.After {
+		a.say("position", map[string]any{"after": a.kept.Last})
+	}
+	goesOn := a.kept.Working
+	if goesOn {
+		a.say("answer", map[string]any{"answer": a.kept.Last + 1, "texts": 0})
+		a.say("status", map[string]any{"working": true})
+		a.say("status", map[string]any{"working": true, "retry": map[string]any{"at": 0, "error": "The process ended while the model answered."}})
+	}
+	a.say("status", map[string]any{"working": goesOn})
+	if goesOn {
+		a.stopping = make(chan struct{})
+		go a.work(a.stopping)
+	}
+	a.mu.Unlock()
+	read := ACPRead{Method: AttnxOpen, Text: a.runsOn(), Env: os.Environ(), Instructions: c.Setup.Instructions, Session: filepath.Base(a.path)}
+	for name, s := range attnxServers() {
+		read.Servers = append(read.Servers, ACPServer{Name: name, URL: s.url, Authorization: s.authorization})
+	}
+	a.tell(read)
+	return true
+}
+
+func attnxServers() map[string]httpMCPServer {
+	var named map[string]struct {
+		URL     string            `json:"url"`
+		Headers map[string]string `json:"headers"`
+	}
+	_ = json.Unmarshal([]byte(os.Getenv("ATTNX_MCP_SERVERS")), &named)
+	servers := map[string]httpMCPServer{}
+	for name, s := range named {
+		servers[name] = httpMCPServer{url: s.URL, authorization: s.Headers["Authorization"]}
+	}
+	return servers
+}
+
+func (a *attnxAgent) runsOn() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	model := "openai/" + FakeAttnxModels[0]
+	if m := a.setup.Model; m != nil {
+		model = m.Provider + "/" + m.Model
+	}
+	return "on " + model + " at " + cmp.Or(a.setup.Effort, "default")
+}
+
+func (a *attnxAgent) emit(kind string, fields map[string]any) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.say(kind, fields)
+}
+
+func (a *attnxAgent) say(kind string, fields map[string]any) {
+	fields["type"] = kind
+	_ = a.out.Encode(fields)
+}
+
+// commit stores items in one step, which has the next position, and then says them.
+func (a *attnxAgent) commit(items ...attnxItem) {
+	a.kept.Last++
+	for _, it := range items {
+		it.At = a.kept.Last
+		a.kept.Items = append(slices.DeleteFunc(a.kept.Items, func(was attnxItem) bool { return was.ID == it.ID }), it)
+	}
+	a.save()
+	for _, it := range items {
+		a.say("item", map[string]any{"id": it.ID, "item": it.Item})
+	}
+	a.say("position", map[string]any{"after": a.kept.Last})
+}
+
+func (a *attnxAgent) save() {
+	kept, err := json.Marshal(a.kept)
+	if err == nil {
+		err = os.WriteFile(a.path+".new", kept, 0o600)
+	}
+	if err == nil {
+		err = os.Rename(a.path+".new", a.path)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "attnx: store the session: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func (a *attnxAgent) submit(c attnxCommand) {
+	m := attnxMessage{Request: c.Request, Steers: c.Mode == "steer"}
+	for _, part := range c.Content {
+		if part.Type == "image" {
+			m.Images = append(m.Images, part.Data)
+			continue
+		}
+		m.Text += part.Text
+	}
+	read := ACPRead{Method: AttnxPrompt, Text: m.Text, Images: m.Images}
+	a.mu.Lock()
+	if status, taken := a.kept.Taken[m.Request]; taken {
+		a.say("submission", map[string]any{"request": m.Request, "status": status})
+		a.mu.Unlock()
+		return
+	}
+	if m.Text == "drop" && !a.kept.Died {
+		a.kept.Died = true
+		a.save()
+		os.Exit(1)
+	}
+	a.kept.Queue = append(a.kept.Queue, m)
+	a.became(m.Request, "queued")
+	if a.kept.Working {
+		if m.Steers {
+			read.Method = AttnxSteer
+		}
+		a.save()
+		a.say("submission", map[string]any{"request": m.Request, "status": "queued"})
+	} else {
+		a.kept.Working, a.stopping = true, make(chan struct{})
+		a.place(a.next())
+		a.say("status", map[string]any{"working": true})
+		go a.work(a.stopping)
+	}
+	a.mu.Unlock()
+	a.tell(read)
+}
+
+func (a *attnxAgent) became(request, status string) { a.kept.Taken[request] = status }
+
+// next takes the message whose turn it is: the first steer, or else the first message.
+func (a *attnxAgent) next() attnxMessage {
+	at := max(0, slices.IndexFunc(a.kept.Queue, func(m attnxMessage) bool { return m.Steers }))
+	m := a.kept.Queue[at]
+	a.kept.Queue = slices.Delete(a.kept.Queue, at, at+1)
+	return m
+}
+
+func (a *attnxAgent) place(m attnxMessage) {
+	a.kept.Words = m.Text
+	a.became(m.Request, "placed")
+	entry := a.kept.Last + 1
+	a.say("submission", map[string]any{"request": m.Request, "status": "placed", "entry": entry})
+	a.commit(attnxItem{ID: strconv.FormatInt(entry, 10), Item: map[string]any{"kind": "user", "request": m.Request, "text": m.Text, "images": len(m.Images)}})
+}
+
+func (a *attnxAgent) work(stopping chan struct{}) {
+	for {
+		a.mu.Lock()
+		words := a.kept.Words
+		a.mu.Unlock()
+		end := a.answer(words, stopping)
+		a.mu.Lock()
+		if end == attnxAborted {
+			for _, m := range a.kept.Queue {
+				a.became(m.Request, "unanswered")
+				a.say("submission", map[string]any{"request": m.Request, "status": "unanswered", "reason": "aborted"})
+			}
+			a.kept.Queue = nil
+		}
+		if end != attnxAnswered || len(a.kept.Queue) == 0 {
+			a.end(end)
+			a.mu.Unlock()
+			return
+		}
+		m := a.next()
+		if !m.Steers {
+			a.commitEnd(end)
+		}
+		a.place(m)
+		a.mu.Unlock()
+	}
+}
+
+const (
+	attnxAnswered = "answered"
+	attnxAborted  = "aborted"
+	attnxFailed   = "modelError"
+)
+
+func (a *attnxAgent) end(how string) {
+	a.kept.Working, a.kept.Words, a.stopping = false, "", nil
+	a.commitEnd(how)
+	a.say("status", map[string]any{"working": false})
+}
+
+func (a *attnxAgent) commitEnd(how string) {
+	usage := map[string]any{"input": 10, "output": 5, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0}
+	item := map[string]any{"kind": "end", "end": how, "rounds": 0, "milliseconds": 8, "usage": usage, "context": usage}
+	if how == attnxFailed {
+		item["detail"] = "The model failed."
+	}
+	a.commit(attnxItem{ID: strconv.FormatInt(a.kept.Last+1, 10), Item: item})
+}
+
+// speaks answers with text, which the model has said whole.
+func (a *attnxAgent) speaks(text string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	answer := a.kept.Last + 1
+	a.modelCalled()
+	a.commit(attnxItem{ID: fmt.Sprintf("%d.0", answer), Item: map[string]any{"kind": "text", "text": text}})
+	a.say("answer", map[string]any{"answer": answer, "texts": 1})
+}
+
+func (a *attnxAgent) modelCalled() {
+	model := FakeAttnxModels[0]
+	if a.setup.Model != nil {
+		model = a.setup.Model.Model
+	}
+	a.say("event", map[string]any{"event": map[string]any{"event": "modelCalled", "conversation": 1, "provider": "openai", "model": model, "attempt": 1, "end": "answered", "milliseconds": 5, "firstPieceMilliseconds": 4, "usage": map[string]any{"input": 10, "output": 5, "cacheRead": 0, "cacheWrite": 0, "reasoning": 0}}})
+}
+
+type attnxCall struct {
+	id   string
+	item map[string]any
+}
+
+// calls answers with a line, when there is one, and a call of tool.
+func (a *attnxAgent) calls(line, tool string, arguments map[string]any) attnxCall {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	answer := a.kept.Last + 1
+	var items []attnxItem
+	if line != "" {
+		items = append(items, attnxItem{ID: fmt.Sprintf("%d.0", answer), Item: map[string]any{"kind": "text", "text": line}})
+	}
+	call := attnxCall{id: fmt.Sprintf("%d/call0", answer), item: map[string]any{"kind": "call", "tool": tool, "arguments": arguments, "status": "pending", "text": "", "images": 0}}
+	a.modelCalled()
+	a.commit(append(items, attnxItem{ID: call.id, Item: call.item})...)
+	return call
+}
+
+func (a *attnxAgent) shows(call attnxCall, status string) {
+	call.item["status"] = status
+	a.say("item", map[string]any{"id": call.id, "item": call.item})
+}
+
+func (a *attnxAgent) returns(call attnxCall, end, text string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	call.item["status"], call.item["end"], call.item["text"] = "done", end, text
+	a.commit(attnxItem{ID: call.id, Item: call.item})
+}
+
+func attnxOpened(fifo string) chan struct{} {
+	opened := make(chan struct{})
+	go func() {
+		if f, err := os.Open(fifo); err == nil {
+			f.Close()
+		}
+		close(opened)
+	}()
+	return opened
+}
+
+// answer runs the script of words, and says how the run ends when no message waits.
+func (a *attnxAgent) answer(words string, stopping chan struct{}) string {
+	if os.Getenv("OPENAI_API_KEY") == FakeAttnxRefusedKey {
+		return attnxFailed
+	}
+	command, arg, _ := strings.Cut(words, " ")
+	switch command {
+	case "fail":
+		select {
+		case <-stopping:
+			return attnxAborted
+		case <-attnxOpened(arg):
+			return attnxFailed
+		}
+	case "gate":
+		call := a.calls("before the gate", "bash", map[string]any{"command": "wait " + arg})
+		a.mu.Lock()
+		a.shows(call, "running")
+		a.mu.Unlock()
+		select {
+		case <-stopping:
+			a.returns(call, "aborted", "")
+			return attnxAborted
+		case <-attnxOpened(arg):
+		}
+		a.returns(call, "done", "opened")
+		a.mu.Lock()
+		steered := slices.ContainsFunc(a.kept.Queue, func(m attnxMessage) bool { return m.Steers })
+		a.mu.Unlock()
+		if !steered {
+			a.speaks("after the gate")
+		}
+	case "call":
+		n, _ := strconv.Atoi(arg)
+		for i := range n {
+			a.returns(a.calls("", "read", map[string]any{"path": "f" + strconv.Itoa(i)}), "done", "words")
+		}
+		a.speaks("made " + arg + " calls")
+	case "ask":
+		call := a.calls("", "bash", map[string]any{"command": arg})
+		end, text, stopped := a.permitted(call, stopping)
+		a.returns(call, end, text)
+		if stopped {
+			return attnxAborted
+		}
+		a.speaks("the call was " + end)
+	case "die":
+		a.mu.Lock()
+		died := a.kept.Died
+		if !died {
+			a.kept.Died = true
+			a.save()
+			a.say("item", map[string]any{"id": fmt.Sprintf("%d.0", a.kept.Last+1), "item": map[string]any{"kind": "text", "text": "words that nothing stored"}})
+			os.Exit(1)
+		}
+		a.mu.Unlock()
+		a.speaks("went on")
+	case "lose":
+		a.mu.Lock()
+		_ = os.Remove(a.path)
+		os.Exit(1)
+	case "record":
+		result, err := callMCPTool(attnxServers()["attn"], "attn_record", map[string]any{"script": arg}, nil)
+		if err != nil {
+			result.Text = "attn_record failed: " + err.Error()
+		}
+		a.speaks(result.Text)
+	case "model":
+		a.speaks(a.runsOn())
+	case "say":
+		text, err := strconv.Unquote(arg)
+		if err != nil {
+			text = err.Error()
+		}
+		a.speaks(text)
+	case "noted":
+		a.mu.Lock()
+		a.kept.Noted = arg
+		a.mu.Unlock()
+		a.speaks("noted")
+	default:
+		a.mu.Lock()
+		noted := a.kept.Noted
+		a.mu.Unlock()
+		if noted != "" {
+			return a.answer(noted, stopping)
+		}
+		a.speaks("you said: " + words)
+	}
+	return attnxAnswered
+}
+
+func (a *attnxAgent) permitted(call attnxCall, stopping chan struct{}) (end, text string, stopped bool) {
+	a.mu.Lock()
+	if slices.Contains(a.setup.FreeTools, "*") || slices.Contains(a.setup.FreeTools, "bash") {
+		a.shows(call, "running")
+		a.mu.Unlock()
+		return "done", "ran", false
+	}
+	answered := make(chan string, 1)
+	a.asking[call.id] = answered
+	a.shows(call, "asking")
+	a.mu.Unlock()
+	select {
+	case <-stopping:
+		a.mu.Lock()
+		delete(a.asking, call.id)
+		a.mu.Unlock()
+		return "aborted", "", true
+	case raw := <-answered:
+		var got struct{ Decision, Words string }
+		_ = json.Unmarshal([]byte(raw), &got)
+		if got.Decision == "allow" {
+			return "done", "ran", false
+		}
+		return "refused", got.Words, false
+	}
+}

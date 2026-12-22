@@ -151,6 +151,9 @@ func Main() {
 	if name == string(Pi) {
 		os.Exit(runPi())
 	}
+	if name == string(Attnx) {
+		os.Exit(runAttnx())
+	}
 	if journal, ok := recordedACPAgents[name]; ok {
 		os.Exit(runRecordedACP(journal))
 	}

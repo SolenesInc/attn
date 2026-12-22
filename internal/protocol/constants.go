@@ -762,6 +762,7 @@ const (
 	CmdCompactingCloseBegin   = "compacting_close_begin"
 	CmdCompactingCloseCheck   = "compacting_close_check"
 	CmdCompactingCloseFinish  = "compacting_close_finish"
+	CmdReadSecret             = "read_secret"
 	CmdSessionInputReopened   = "session_input_reopened"
 	CmdTranscriptActivity     = "transcript_activity"
 	CmdMonitorAssistantWindow = "monitor_assistant_window"

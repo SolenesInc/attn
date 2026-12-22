@@ -27,8 +27,13 @@ type approvalFake struct {
 	harness fakeagent.Harness
 	ask     func(t *testing.T, w *world, app *testworld.Peer, session, command string)
 	heard   func(t *testing.T, w *world) heard
-	// reason is why the agent says its mode left the call to the user; ACP has no field for it.
+	// reason is why the agent says its mode left the call to the user; ACP and attnx have no field for it.
 	reason string
+	// modes are the permission modes a chat on it offers.
+	modes []protocol.ChatPermissionMode
+	// prompt and answer name the reads of a stand-in that answers each message by its words: a message, and the answer
+	// to its request.
+	prompt, answer string
 }
 
 const autoModeReason = "Your auto mode rule: rm -rf needs explicit confirmation."
@@ -39,6 +44,7 @@ func approvalFakes() []approvalFake {
 			name:    string(fakeagent.Claude),
 			harness: fakeagent.Claude,
 			reason:  autoModeReason,
+			modes:   everyPermissionMode,
 			ask: func(t *testing.T, w *world, app *testworld.Peer, session, command string) {
 				request := uuid.NewString()
 				requireTalked(t, "a send", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: "run " + command}))
@@ -65,11 +71,10 @@ func approvalFakes() []approvalFake {
 		{
 			name:    string(fakeagent.Codex),
 			harness: fakeagent.Codex,
-			ask: func(t *testing.T, w *world, app *testworld.Peer, session, command string) {
-				request := uuid.NewString()
-				requireTalked(t, "a send", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: "ask " + command}))
-				w.AwaitACPRead(acpPrompt)
-			},
+			modes:   everyPermissionMode,
+			prompt:  acpPrompt,
+			answer:  fakeagent.ACPPermission,
+			ask:     asksByWords(acpPrompt),
 			heard: func(t *testing.T, w *world) heard {
 				var r struct {
 					Outcome struct {
@@ -84,6 +89,31 @@ func approvalFakes() []approvalFake {
 				return heard{allowed: r.Outcome.OptionID == "once", cancelled: r.Outcome.Outcome == "cancelled"}
 			},
 		},
+		{
+			name:    string(fakeagent.Attnx),
+			harness: fakeagent.Attnx,
+			modes:   []protocol.ChatPermissionMode{protocol.ChatPermissionModeAcceptEdits, protocol.ChatPermissionModeYolo},
+			prompt:  fakeagent.AttnxPrompt,
+			answer:  fakeagent.AttnxDecide,
+			ask:     asksByWords(fakeagent.AttnxPrompt),
+			heard: func(t *testing.T, w *world) heard {
+				var r struct{ Decision, Words string }
+				read := w.AwaitACPRead(fakeagent.AttnxDecide)
+				if err := json.Unmarshal([]byte(read.Text), &r); err != nil {
+					t.Fatalf("attnx was told %s: %v", read.Text, err)
+				}
+				return heard{allowed: r.Decision == "allow", cancelled: r.Decision == "cancelled", message: r.Words}
+			},
+		},
+	}
+}
+
+// asksByWords sends "ask <command>", and waits until the stand-in read it as prompt.
+func asksByWords(prompt string) func(*testing.T, *world, *testworld.Peer, string, string) {
+	return func(t *testing.T, w *world, app *testworld.Peer, session, command string) {
+		request := uuid.NewString()
+		requireTalked(t, "a send", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: "ask " + command}))
+		w.AwaitACPRead(prompt)
 	}
 }
 
@@ -96,7 +126,7 @@ func (f approvalFake) takesWords(t *testing.T, w *world, words string) {
 		got = task.Prompt
 		task.Answer("read")
 	} else {
-		got = w.AwaitACPRead(acpPrompt).Text
+		got = w.AwaitACPRead(f.prompt).Text
 	}
 	if got != words {
 		t.Fatalf("the agent took %q next, want the words that waited", got)
@@ -401,8 +431,8 @@ func TestARequestHeldThroughADaemonRestartGetsOneAnswerAfterIt(t *testing.T) {
 				return
 			}
 			requireTalked(t, "the next send", talkToChat(app, "next-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "next-1", SessionID: protocol.SessionID(session), Text: "and now?"}))
-			w.AwaitACPRead(acpPrompt)
-			if n := w.ACPReadCount(fakeagent.ACPPermission); n != 1 {
+			w.AwaitACPRead(fake.prompt)
+			if n := w.ACPReadCount(fake.answer); n != 1 {
 				t.Fatalf("the agent read %d answers to its one request, want 1", n)
 			}
 		})
@@ -438,7 +468,7 @@ func TestAnInterruptToAChatHoldingARequestAnswersItCancelledAndStartsTheNextTurn
 				next.Answer("leaving it alone")
 				return
 			}
-			if got := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(got, words) {
+			if got := w.AwaitACPRead(fake.prompt).Text; !strings.Contains(got, words) {
 				t.Fatalf("after the interrupt the chat took %q, want the interrupt's message", got)
 			}
 		})

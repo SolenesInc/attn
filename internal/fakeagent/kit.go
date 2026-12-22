@@ -104,6 +104,7 @@ func Install(t testing.TB, dir, binary string, harnesses []Harness, wrapper, rea
 	links[CodexACPAgentName] = binary
 	links[OpenCodeACPAgentName] = binary
 	links[PiACPAgentName] = binary
+	links[string(Attnx)] = binary
 	links[string(Pi)] = binary
 	for name := range recordedACPAgents {
 		links[name] = binary
@@ -280,6 +281,7 @@ func (k *Kit) Env() []string {
 		"ATTN_OPENCODE_CHAT_EXECUTABLE=" + filepath.Join(k.cfg.Bin, "opencode"),
 		"ATTN_OPENCODE_EXECUTABLE=" + filepath.Join(k.cfg.Bin, OpenCodeACPAgentName),
 		"ATTN_PI_CHAT_EXECUTABLE=" + filepath.Join(k.cfg.Bin, "pi-acp"),
+		"ATTN_ATTNX_CHAT_EXECUTABLE=" + filepath.Join(k.cfg.Bin, string(Attnx)),
 		"ATTN_WRAPPER_PATH=" + filepath.Join(k.cfg.Bin, attnName),
 	}
 }

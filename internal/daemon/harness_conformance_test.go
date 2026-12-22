@@ -13,7 +13,7 @@ import (
 )
 
 func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
-	w := prepareWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Agy, fakeagent.OpenCode, fakeagent.Pi)
+	w := prepareWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Agy, fakeagent.OpenCode, fakeagent.Pi, fakeagent.Attnx)
 	harnesses := daemon.RegisteredHarnesses(t, w.Socket, "attn-plug", `{
 		"agent": "house",
 		"display_name": "House",
@@ -70,6 +70,11 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 		},
 		{
 			Harness: harness.Harness{ID: "pi", DisplayName: "Pi"}, Kind: harness.Chat, Facts: harness.AdapterFacts{Executable: harness.Executable{Default: "pi-acp", Env: "ATTN_PI_CHAT_EXECUTABLE", Own: "node_modules/.bin/pi-acp"}, Options: harness.Options{InitialPrompt: true, ModelPin: true, EffortPin: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, AgentTools: true},
+			SkillDirs: []string{home + "/.agents/skills"},
+			Offered:   true,
+		},
+		{
+			Harness: harness.Harness{ID: "attnx", DisplayName: "attnx"}, Kind: harness.Chat, Facts: harness.AdapterFacts{Executable: harness.Executable{Default: "attnx", Env: "ATTN_ATTNX_CHAT_EXECUTABLE"}, Options: harness.Options{InitialPrompt: true, ModelPin: true, EffortPin: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, AgentTools: true},
 			SkillDirs: []string{home + "/.agents/skills"},
 			Offered:   true,
 		},

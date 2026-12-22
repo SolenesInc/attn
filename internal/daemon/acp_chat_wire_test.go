@@ -22,6 +22,10 @@ import (
 func acpChat(t *testing.T, w *world, app *testworld.Peer, h fakeagent.Harness, prompt string) string {
 	t.Helper()
 	setSetting(t, app, "chat_agents_enabled", "true")
+	if h == fakeagent.Attnx {
+		setSetting(t, app, "attnx_chat_enabled", "true")
+		setSetting(t, app, "attnx.openai_key", "sk-attnx")
+	}
 	return w.Spawn(app, h, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
 		inChat(m)
 		if prompt != "" {
@@ -377,7 +381,7 @@ type chatFake struct {
 }
 
 func chatFakes() []chatFake {
-	return []chatFake{claudeChatFake(), acpChatFake(fakeagent.Codex)}
+	return []chatFake{claudeChatFake(), acpChatFake(fakeagent.Codex), attnxChatFake()}
 }
 
 // claudeChatFake drives a Claude chat on the stand-in claude, which answers each user message as a headless task.
@@ -439,7 +443,16 @@ func claudeChatFake() chatFake {
 	}
 }
 
+func attnxChatFake() chatFake {
+	return scriptedChatFake(fakeagent.Attnx, fakeagent.AttnxPrompt, fakeagent.AttnxSteer, fakeagent.AttnxStop)
+}
+
 func acpChatFake(h fakeagent.Harness) chatFake {
+	return scriptedChatFake(h, acpPrompt, acpSteer, acpCancel)
+}
+
+// scriptedChatFake drives a chat on a stand-in that answers each message by its words, and names what it reads.
+func scriptedChatFake(h fakeagent.Harness, prompt, steer, cancel string) chatFake {
 	sends := 0
 	return chatFake{
 		name:       string(h),
@@ -463,15 +476,15 @@ func acpChatFake(h fakeagent.Harness) chatFake {
 				f.Close()
 			}
 		},
-		prompted: func(_ *testing.T, w *world, _ string) string { return w.AwaitACPRead(acpPrompt).Text },
+		prompted: func(_ *testing.T, w *world, _ string) string { return w.AwaitACPRead(prompt).Text },
 		received: func(_ *testing.T, w *world) (string, []string) {
-			read := w.AwaitACPRead(acpPrompt)
+			read := w.AwaitACPRead(prompt)
 			return read.Text, read.Images
 		},
-		taken:      func(w *world, _ string) int { return w.ACPReadCount(acpPrompt) },
-		readsSteer: func(w *world) string { return w.AwaitACPRead(acpSteer).Text },
+		taken:      func(w *world, _ string) int { return w.ACPReadCount(prompt) },
+		readsSteer: func(w *world) string { return w.AwaitACPRead(steer).Text },
 		steered: func(t *testing.T, w *world, _, words string, release func()) []string {
-			got := w.AwaitACPRead(acpSteer)
+			got := w.AwaitACPRead(steer)
 			if got.Text != words {
 				t.Fatalf("the working agent was steered with %q, want the words sent while it worked", got.Text)
 			}
@@ -479,18 +492,18 @@ func acpChatFake(h fakeagent.Harness) chatFake {
 			return got.Images
 		},
 		queued: func(t *testing.T, w *world, _, words string) {
-			if got := w.AwaitACPRead(acpPrompt).Text; got != words {
+			if got := w.AwaitACPRead(prompt).Text; got != words {
 				t.Fatalf("when its run ended the chat took %q next, want the words that waited", got)
 			}
 		},
-		stopped:   func(_ *testing.T, w *world, _ string) { w.AwaitACPRead(acpCancel) },
-		continued: func(_ *testing.T, w *world, _ string) { w.AwaitACPRead(acpPrompt) },
+		stopped:   func(_ *testing.T, w *world, _ string) { w.AwaitACPRead(cancel) },
+		continued: func(_ *testing.T, w *world, _ string) { w.AwaitACPRead(prompt) },
 		activity: func(t *testing.T, w *world, sender *testworld.Peer, session string) {
 			sends++
 			request := "activity-" + strconv.Itoa(sends)
 			mark := len(sender.Log())
 			requireTalked(t, "a send", talkToChat(sender, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: "call 1"}))
-			w.AwaitACPRead(acpPrompt)
+			w.AwaitACPRead(prompt)
 			turnEnded(sender, session, mark)
 		},
 		activityRows: 3,

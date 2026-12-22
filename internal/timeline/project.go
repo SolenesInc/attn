@@ -137,6 +137,9 @@ func place(entries []chatlog.Entry, o Options) (items []placed, held map[string]
 	for i, e := range entries {
 		run := next
 		next.learn(e)
+		if chatlog.IsTakenBack(e.Data) {
+			continue
+		}
 		runOver := o.Over || i < lastEnd
 		streaming := o.Live && i == newest && !runOver
 		p := placed{id: e.ID, seq: e.Seq}

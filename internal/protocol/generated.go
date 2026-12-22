@@ -14519,6 +14519,14 @@ type RateLimitedMessage struct {
 	RateLimitResource string `json:"rate_limit_resource"`
 }
 
+type ReadSecretMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Key corresponds to the JSON schema field "key".
+	Key string `json:"key"`
+}
+
 type RecentFilesMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -16219,6 +16227,11 @@ type SavedWorktreePhase string
 const SavedWorktreePhaseRestoring SavedWorktreePhase = "restoring"
 const SavedWorktreePhaseSaved SavedWorktreePhase = "saved"
 const SavedWorktreePhaseSaving SavedWorktreePhase = "saving"
+
+type SecretValue struct {
+	// Value corresponds to the JSON schema field "value".
+	Value string `json:"value"`
+}
 
 type Seed struct {
 	// Authorization corresponds to the JSON schema field "authorization".

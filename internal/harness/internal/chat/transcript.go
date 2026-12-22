@@ -249,11 +249,11 @@ func entryEvents(log *chatlog.Chat, e chatlog.Entry, newest, over bool) ([]trans
 	case chatlog.Attn:
 		events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindAttn, Role: "attn", Text: d.Text})
 	case chatlog.Assistant:
-		if open = newest; !open {
+		if open = newest; !open && !chatlog.IsTakenBack(d) {
 			events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindAssistant, Role: "assistant", Text: d.Text})
 		}
 	case chatlog.Reasoning:
-		if open = newest; !open {
+		if open = newest; !open && !chatlog.IsTakenBack(d) {
 			events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindThinking, Role: "assistant", Text: d.Text})
 		}
 	case chatlog.Call:

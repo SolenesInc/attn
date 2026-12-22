@@ -221,6 +221,7 @@ const (
 	StreamJSONBatchCommitting      = "stream-json-batch-committing"
 	StreamJSONBatchCommitted       = "stream-json-batch-committed"
 	StreamJSONModelNoted           = "stream-json-model-noted"
+	AttnxModelNoted                = "attnx-model-noted"
 	ACPPromptOwed                  = "acp-prompt-owed"
 	OpenCodeServerAsking           = "opencode-server-asking"
 	OpenCodeServerIdle             = "opencode-server-idle"

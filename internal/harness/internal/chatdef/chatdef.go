@@ -19,7 +19,9 @@ import (
 )
 
 type Definition struct {
-	Protocol          Protocol
+	Protocol Protocol
+	// Feature is the setting that offers the harness, besides chat_agents_enabled.
+	Feature           *setting.Setting
 	Close             *harnesshost.Finish
 	Harness           harness.Harness
 	Executable        harness.Executable
@@ -54,6 +56,7 @@ type Protocol string
 const (
 	ACP        Protocol = "acp"
 	StreamJSON Protocol = "stream-json"
+	AttnxServe Protocol = "attnx-serve"
 )
 
 type EffortSource uint8
@@ -63,8 +66,8 @@ const (
 	// EffortsBySwitching: the probe sets its session to each listed model in turn and reads thought_level from each
 	// answer, as codex-acp 2.13.0, pi-acp 0.0.36 and agy 1.5.24 offer only the current model's efforts there.
 	EffortsBySwitching
-	// EffortsInDiscovery: model discovery reads each model's supportedEffortLevels from the initialize answer, as
-	// Claude Code 2.1.353 lists them.
+	// EffortsInDiscovery: model discovery reads each model's efforts from one answer, as Claude Code 2.1.353 lists them
+	// in supportedEffortLevels of initialize and attnx in efforts of attnx models.
 	EffortsInDiscovery
 )
 
@@ -291,7 +294,25 @@ var Pi = Definition{
 	AutoCompact:     func(window int64, _ func(*setting.Setting) string) int64 { return window - piCompactReserve },
 }
 
-var Definitions = []Definition{ClaudeCode, Codex, Agy, OpenCode, Pi}
+// Attnx's modes say which tools attnx serve runs without asking: the ones for files, or every one.
+var Attnx = Definition{
+	Protocol:        AttnxServe,
+	Feature:         setting.AttnxChatEnabled,
+	Harness:         harness.Harness{ID: "attnx", DisplayName: "attnx", SkillDirs: agentsSkills},
+	Executable:      harness.Executable{Default: "attnx", Env: "ATTN_ATTNX_CHAT_EXECUTABLE"},
+	HTTPTools:       true,
+	MapAtLaunch:     true,
+	ApprovedPrefix:  "mcp__attn__",
+	MarksBackground: true,
+	Models:          true,
+	Efforts:         EffortsInDiscovery,
+	Modes: map[protocol.ChatPermissionMode]string{
+		protocol.ChatPermissionModeAcceptEdits: "files",
+		protocol.ChatPermissionModeYolo:        "*",
+	},
+}
+
+var Definitions = []Definition{ClaudeCode, Codex, Agy, OpenCode, Pi, Attnx}
 
 func Of(id harness.ID) (Definition, bool) {
 	for _, def := range Definitions {

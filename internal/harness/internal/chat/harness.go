@@ -38,7 +38,17 @@ func New(def chatdef.Definition, host harness.Host, deps Deps, mapper func(*Chat
 
 var ErrOff = fmt.Errorf("chats are off: turn on %s", setting.ChatAgentsEnabled.Key)
 
-func (h *Harness) Enabled() bool { return setting.ParseBool(h.host.Setting(setting.ChatAgentsEnabled)) }
+func (h *Harness) Enabled() bool { return h.off() == nil }
+
+func (h *Harness) off() error {
+	if !setting.ParseBool(h.host.Setting(setting.ChatAgentsEnabled)) {
+		return ErrOff
+	}
+	if f := h.def.Feature; f != nil && !setting.ParseBool(h.host.Setting(f)) {
+		return fmt.Errorf("%s is off in chats: turn on %s", h.def.Harness.DisplayName, f.Key)
+	}
+	return nil
+}
 
 func (h *Harness) Facts() harness.AdapterFacts { return h.def.Facts() }
 
@@ -51,8 +61,8 @@ func (h *Harness) Plan(req harness.LaunchRequest) (harness.Planned, error) {
 }
 
 func (h *Harness) Launch(ctx context.Context, req harness.LaunchRequest) (harness.Command, error) {
-	if !h.Enabled() {
-		return harness.Command{}, ErrOff
+	if err := h.off(); err != nil {
+		return harness.Command{}, err
 	}
 	c, err := h.chat(req.Session)
 	if err != nil {
@@ -101,8 +111,8 @@ func (h *Harness) heldChat(s harness.SessionID) (*Chat, error) {
 	if s == "" {
 		return nil, harness.NoChat(s)
 	}
-	if !h.Enabled() {
-		return nil, ErrOff
+	if err := h.off(); err != nil {
+		return nil, err
 	}
 	return h.chat(s)
 }
@@ -230,10 +240,7 @@ func (cv conversation) CanCompact() error {
 	if cv.session == "" {
 		return harness.NoChat(cv.session)
 	}
-	if !cv.h.Enabled() {
-		return ErrOff
-	}
-	return nil
+	return cv.h.off()
 }
 
 func (h *Harness) End(ctx context.Context, e harness.Ending) {
