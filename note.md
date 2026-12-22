@@ -1,0 +1,1 @@
+Fix two review-main pass 179 unit G bugs: gate bot session close guards and queue exclusions on Bots being enabled across the native app, built-in Sessions module, and daemon sessions data set (`39173d3`), and anchor the `chat.model` route picker to the caller or fall back over the window when the chat pane's chip is unmounted (`4be61e9`).
