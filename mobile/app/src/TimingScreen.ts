@@ -6,6 +6,7 @@ import { AppMessage, isOwnerMessage } from './model'
 import { Owner } from './Owner'
 import { Page, pageScroll, paletteOf } from './Page'
 import { Phone } from './Phone'
+import { monospace } from './monospace'
 import { navigationOf } from './routes'
 import { PrimaryButton } from './ui'
 
@@ -111,7 +112,7 @@ export const Timing = Native.component({
                   .prop('testID', 'timing-table')
                   .prop('selectable', true)
                   .style({
-                    fontFamily: owner.os === 'ios' ? 'Menlo' : 'monospace',
+                    ...monospace,
                     fontSize: 11,
                     color: palette.text,
                   })

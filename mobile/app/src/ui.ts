@@ -2,6 +2,7 @@ import { Pressable } from '@effect/ui-native/kit'
 import type * as Native from '@effect/ui-native/Native'
 import type { Pairing } from 'attn-phone-core/pairing'
 import type { AppMessage } from './model'
+import { monospace } from './monospace'
 
 export type H = Native.H<AppMessage>
 export type Scroll = Native.ScrollElement<AppMessage, never, Native.ScrollEvents, 'scroll'>
@@ -80,8 +81,6 @@ export const chatDark: ChatPalette = {
   shade: 'rgba(0, 0, 0, 0.6)',
 }
 
-export const monospace = { fontFamily: 'monospace' } as const
-
 export const where = (pairing: Pairing, host: string | null = null) =>
   [pairing.homeName, pairing.profileName, host].filter(Boolean).join(' · ')
 
@@ -154,7 +153,7 @@ export const Chevron = (h: H, palette: Palette) =>
   h.text.prop('importantForAccessibility', 'no').style({ fontSize: 20, color: palette.muted }).children('›')
 
 const barLooks = {
-  key: { box: { flex: 1, minWidth: 0 }, text: { fontFamily: 'monospace' } },
+  key: { box: { flex: 1, minWidth: 0 }, text: monospace },
   hide: { box: { flexGrow: 0, flexShrink: 0, paddingHorizontal: 10 }, text: { fontWeight: '600' } },
 } as const
 
