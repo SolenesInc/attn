@@ -1,4 +1,3 @@
-// Package filetypes is the one list of the file types attn opens, by lower-case extension without its dot.
 package filetypes
 
 import (
@@ -17,11 +16,9 @@ var Text = []string{
 	"yml", "zsh",
 }
 
-// TextNames are the text files known by their lower-case name.
 var TextNames = []string{"brewfile", "dockerfile", "license", "makefile", "readme"}
 
-// Documents are the types besides images that a link hands to the machine's own app.
-var Documents = []string{"pdf", "rst", "text", "txt"}
+var SystemDocuments = []string{"pdf", "rst", "text", "txt"}
 
 var imageMIME = map[string]string{
 	"bmp":  "image/bmp",
@@ -50,13 +47,11 @@ func Of(path string) string {
 	return strings.ToLower(strings.TrimPrefix(extension, "."))
 }
 
-// System says whether a link hands files of the type to the machine's own app.
-func System(fileType string) bool {
+func OpensInSystemApp(fileType string) bool {
 	_, image := imageMIME[fileType]
-	return image || slices.Contains(Documents, fileType)
+	return image || slices.Contains(SystemDocuments, fileType)
 }
 
-// Linked says whether a link in a document opens the type when no tile was chosen for it.
-func Linked(fileType string) bool {
-	return System(fileType) || slices.Contains(Markdown, fileType)
+func OpensFromLink(fileType string) bool {
+	return OpensInSystemApp(fileType) || slices.Contains(Markdown, fileType)
 }

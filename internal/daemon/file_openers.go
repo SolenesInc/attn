@@ -15,7 +15,6 @@ import (
 
 	"github.com/victorarias/attn/internal/filetypes"
 	"github.com/victorarias/attn/internal/layouttree"
-	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
@@ -23,8 +22,6 @@ import (
 
 const systemOpener = "system"
 
-// fileOpeners is what opens one file type in a profile. Opener is empty while the type opens as it
-// does without openers.
 type fileOpeners struct {
 	Opener  string   `json:"opener,omitempty"`
 	Default string   `json:"default,omitempty"`
@@ -62,7 +59,7 @@ func openersOf(fileType string, screens []string, chosen string) fileOpeners {
 			of.Default = string(rules.kind)
 		}
 	}
-	if filetypes.System(fileType) {
+	if filetypes.OpensInSystemApp(fileType) {
 		of.Options = append(of.Options, systemOpener)
 	}
 	if of.Default == "" && len(screens) > 0 {
@@ -94,7 +91,7 @@ func (d *Daemon) moduleScreensByFileType(profileID string) map[string][]string {
 			if screen.Surface != "" && !d.on(setting.SurfacesEnabled) {
 				continue
 			}
-			for _, fileType := range screenOpens(screen) {
+			for _, fileType := range screen.Opens {
 				byType[fileType] = append(byType[fileType], source.Name+"/"+screen.Name)
 			}
 		}
@@ -104,8 +101,6 @@ func (d *Daemon) moduleScreensByFileType(profileID string) map[string][]string {
 	}
 	return byType
 }
-
-func screenOpens(modules.Screen) []string { return nil }
 
 func parseFileOpeners(value string) (map[string]string, error) {
 	if strings.TrimSpace(value) == "" {
@@ -128,7 +123,7 @@ func validateFileOpeners(value string) error {
 			return fmt.Errorf("a file type is a lower-case extension without its dot, such as csv, not %q", fileType)
 		}
 		if opener == systemOpener {
-			if !filetypes.System(fileType) {
+			if !filetypes.OpensInSystemApp(fileType) {
 				return fmt.Errorf("attn does not hand .%s files to the system's app from a link", fileType)
 			}
 			continue
@@ -164,7 +159,7 @@ func (d *Daemon) openerOf(profileID, path string) string {
 }
 
 func (d *Daemon) linkOpens(profileID, path string) bool {
-	return filetypes.Linked(filetypes.Of(path)) || d.openerOf(profileID, path) != ""
+	return filetypes.OpensFromLink(filetypes.Of(path)) || d.openerOf(profileID, path) != ""
 }
 
 func (d *Daemon) openInChosenTile(path string, callerSessionID protocol.SessionID, selectedProfile string) (opened bool, err error) {
@@ -219,4 +214,10 @@ func (d *Daemon) fileTile(opener, path string) (agentTile, error) {
 	}
 	sum := sha256.Sum256([]byte(params))
 	return agentTile{tileID: "tile-module-" + hex.EncodeToString(sum[:8]), tileKind: string(layouttree.TileKindModule), params: params}, nil
+}
+
+func (d *Daemon) sendFileOpeners() {
+	if d.on(setting.TileCallsEnabled) {
+		d.projectSettingsUpdated(setting.FileOpenersEffective.Key)
+	}
 }

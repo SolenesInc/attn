@@ -424,7 +424,6 @@ fn open_link(state: &mut State, args: &Args, tx: &mut Tx) -> Result<(), String> 
     crate::markdown::links::hand_over(state, &url, in_tile, tx)
 }
 
-/// Opens the file `args.path` as a link in a document opens it, beside the screen's own tile.
 fn open_file(state: &mut State, tile: &TileKey, args: &Args, tx: &mut Tx) -> Result<(), String> {
     if !crate::setting::on(&state.facts.settings, crate::file_openers::ENABLED) {
         return Err(format!(
@@ -437,7 +436,7 @@ fn open_file(state: &mut State, tile: &TileKey, args: &Args, tx: &mut Tx) -> Res
             "attn.run(\"{FILE_OPEN}\") needs path, a file's absolute path"
         ));
     };
-    let on_a_desktop = tile.desktop != super::SIDEBAR && tile.desktop != super::TITLE_BAR;
+    let on_a_desktop = (state.facts.desktops.iter()).any(|d| d.id == tile.desktop);
     crate::markdown::links::open_path(state, &path, on_a_desktop.then_some(tile), tx)
 }
 

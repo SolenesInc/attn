@@ -291,6 +291,7 @@ func (d *Daemon) reconcilePluginModules(removedModules, activeModules []string) 
 		}
 	})
 	d.home.homeGateway.nudgeModules()
+	d.sendFileOpeners()
 }
 
 func (d *Daemon) reconcilePluginViewFolders(removedViews, activeViews []string) {

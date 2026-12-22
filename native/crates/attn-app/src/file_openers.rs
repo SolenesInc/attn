@@ -14,8 +14,6 @@ pub(crate) const ENABLED: &str = "tile_calls_enabled";
 pub(crate) const SYSTEM: &str = "system";
 pub(crate) const EDITOR: &str = "notebook";
 
-/// What opens one file type, as the home worked it out. `opener` is empty while the type opens as
-/// it does without openers.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Hash)]
 #[serde(default)]
 pub(crate) struct FileType {
@@ -25,8 +23,6 @@ pub(crate) struct FileType {
     pub(crate) options: Vec<String>,
 }
 
-/// The tiles that open files by type, empty while the app runs on another machine than the home,
-/// whose files the tiles read.
 #[derive(Clone, Default, PartialEq, Eq, Hash)]
 pub(crate) struct Openers {
     told: String,
@@ -75,7 +71,6 @@ pub(crate) fn follow(state: &mut State) {
     state.readings.revision += 1;
 }
 
-/// Opens `path` in the tile that opens its type, or as markdown without one.
 pub(crate) fn open(
     state: &mut State,
     path: String,

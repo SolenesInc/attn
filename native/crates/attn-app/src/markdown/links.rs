@@ -614,7 +614,6 @@ pub(crate) fn open_file(
     );
 }
 
-/// Opens the file a link names in the tile that opens its type, and says whether one does.
 pub(crate) fn open_in_tile(
     state: &mut State,
     path: &str,
@@ -633,7 +632,6 @@ pub(crate) fn open_in_tile(
     true
 }
 
-/// Opens `path` for a module as a link in a document opens it.
 pub(crate) fn open_path(
     state: &mut State,
     path: &str,

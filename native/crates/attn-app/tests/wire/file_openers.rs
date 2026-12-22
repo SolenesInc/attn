@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use attn_protocol::{
-    DesktopPane, DesktopTileContentMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent,
-    Session, SettingsUpdatedMessage,
+    AskReference, DesktopPane, DesktopTileContentMessage, InitialStateMessage, ModuleScreen,
+    ModuleSourceEvent, Session, SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
@@ -57,8 +57,8 @@ fn module(name: &str, screens: &[(&str, &str)]) -> ModuleSourceEvent {
     }
 }
 
-fn opening_csv_in(opener: &str) -> BTreeMap<String, String> {
-    let openers = json!({"csv": {
+fn opening(file_type: &str, opener: &str) -> BTreeMap<String, String> {
+    let openers = json!({file_type: {
         "opener": opener,
         "default": "tables/grid",
         "options": ["tables/chart", "tables/grid"],
@@ -93,7 +93,7 @@ fn start(folder: &str, opener: &str, files: &[&str]) -> World {
         profile_id: "work".into(),
         ..Session::default()
     }]);
-    state.settings = Some(opening_csv_in(opener));
+    state.settings = Some(opening("csv", opener));
     let desktop = (state.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
     let document = json!({"type": "tile", "tile_id": "doc", "tile_kind": "markdown",
         "tile_params": json!({"path": format!("{folder}/doc.md")}).to_string()});
@@ -207,7 +207,7 @@ fn a_csv_opens_in_the_opener_of_its_type_from_a_document_a_terminal_and_a_module
         ),
     ] {
         world.daemon.emit(SettingsUpdatedMessage {
-            settings: Some(opening_csv_in(opener)),
+            settings: Some(opening("csv", opener)),
             ..SettingsUpdatedMessage::new()
         });
         world.settle();
@@ -227,7 +227,7 @@ fn a_csv_opens_in_the_opener_of_its_type_from_a_document_a_terminal_and_a_module
 #[cfg(unix)]
 #[test]
 fn a_document_and_a_module_open_neither_an_executable_nor_a_symbolic_link() {
-    let files = ["setup.command", "setup.exe", "linked.csv"];
+    let files = ["setup.exe", "setup.command", "linked.csv"];
     let (_held, folder) = folder_with(&["cities.csv", files[0], files[1]]);
     let linked = format!("{folder}/linked.csv");
     std::os::unix::fs::symlink(format!("{folder}/cities.csv"), linked).unwrap();
@@ -241,4 +241,98 @@ fn a_document_and_a_module_open_neither_an_executable_nor_a_symbolic_link() {
         }
         assert!(said(&world).contains("refused"), "{file}: {}", said(&world));
     }
+
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(opening("exe", "tables/grid")),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+    for from in [From::Document, From::Terminal, From::Module] {
+        let before = docked(&world).len();
+        open(&mut world, from, "setup.exe");
+        let subject = json!({"path": format!("{folder}/setup.exe")});
+        assert_eq!(
+            docked(&world)[before..],
+            [(
+                "module".to_owned(),
+                json!({"module": "tables", "screen": "grid", "subject": subject})
+            )],
+            "a screen that declares exe shows the file: {from:?}"
+        );
+        assert!(world.opened_links().is_empty(), "{from:?} starts nothing");
+    }
+}
+
+#[test]
+fn a_csv_a_chat_card_opens_shows_in_its_tile_on_the_desktop() {
+    let (_held, folder) = folder_with(&["cities.csv"]);
+    let chat = super::chat_tile::chat_session(None);
+    let mut world = super::chat_tile::start_with(Daemon::scripted(), chat, |mut state| {
+        (state.settings.get_or_insert_default()).extend(opening("csv", "tables/grid"));
+        state
+    });
+    world.open_desktop();
+    let script = (FILES.replace("FILES", "\"cities.csv\"")).replace("FOLDER", &folder);
+    let mut card = module("files", &[("files", &script)]);
+    card.screens[0].place = "chat".into();
+    world.daemon.emit(card);
+    world.daemon.emit(module("tables", &[("grid", BLANK)]));
+    let rows = json!([{"_tag": "card", "id": "card/k1", "entry": 1, "module": "files",
+        "screen": "files", "subject": {}, "text": "The cities"}]);
+    let card = super::chat_tile::timeline(rows, super::chat_tile::idle());
+    super::chat_tile::emit(&mut world, 1, true, card);
+    world.settle_until("the card draws", |world| said(world) == "nothing run");
+
+    world.gesture(|app| app.click(Target::key("open.cities.csv")));
+    world.settle();
+    let path = format!("{folder}/cities.csv");
+    let opened = json!({"module": "tables", "screen": "grid", "subject": {"path": path}});
+    assert_eq!(docked(&world), [("module".to_owned(), opened)]);
+}
+
+#[test]
+fn a_csv_an_ask_links_opens_in_its_tile_and_leaves_a_half_written_answer_in_the_ask() {
+    let (_held, folder) = folder_with(&["cities.csv"]);
+    let path = format!("{folder}/cities.csv");
+    let mut asked = super::asks::ask(
+        "a-1",
+        "api",
+        "Cities",
+        5,
+        vec![
+            super::asks::prose("Read [the cities](cities.csv)."),
+            super::asks::question("q1", "text", "Which city first?", &[]),
+        ],
+    );
+    asked.base_dir = folder.clone();
+    asked.references = Some(vec![AskReference {
+        kind: "file".into(),
+        text: "cities.csv".into(),
+        path: path.clone(),
+        line: 1,
+        ..AskReference::default()
+    }]);
+    let settings = opening("csv", "tables/grid");
+    let settings: Vec<(&str, &str)> = (settings.iter())
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .collect();
+    let state = super::queue::one_desktop(vec![super::asks::api_working()]);
+    let mut world = super::asks::start_on(state, vec![asked], &settings);
+    world
+        .daemon
+        .emit(module("tables", &[("grid", BLANK), ("chart", BLANK)]));
+    super::asks::open_sheet(&mut world);
+    super::asks::type_into(&mut world, "asks.q.q1.text.field", "Lund, then");
+
+    world.gesture(|app| app.click(Target::key("cities.csv")));
+    world.settle();
+    let opened = json!({"module": "tables", "screen": "grid", "subject": {"path": path}});
+    assert_eq!(docked(&world), [("module".to_owned(), opened)]);
+    assert!(!super::asks::has(&world, "asks.q.q1.text.field"));
+
+    super::asks::open_sheet(&mut world);
+    assert_eq!(
+        super::asks::field_text(&world, "asks.q.q1.text.field"),
+        "Lund, then"
+    );
 }

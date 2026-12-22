@@ -165,7 +165,7 @@ func writeConstants(out *strings.Builder) {
 		{"MARKDOWN_FILE_TYPES", filetypes.Markdown},
 		{"TEXT_FILE_TYPES", filetypes.Text},
 		{"TEXT_FILE_NAMES", filetypes.TextNames},
-		{"DOCUMENT_FILE_TYPES", filetypes.Documents},
+		{"DOCUMENT_FILE_TYPES", filetypes.SystemDocuments},
 		{"IMAGE_FILE_TYPES", filetypes.Images()},
 	} {
 		items := make([]string, len(c.value))

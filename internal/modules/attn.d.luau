@@ -293,7 +293,11 @@ declare attn: {
 	size: () -> { w: number, h: number }, -- the size of the screen's drawing, 0, 0 before its first layout; a render that reads it draws again when it changes
 	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing
 	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list or ui.keys keyed key
-	subject: () -> any?, -- what the screen's tile or chat card was opened for, kept for its life; nil without one
+	-- What the screen's tile or chat card was opened for, kept for its life; nil without one. A file whose
+	-- type the screen's opens in module.toml names, as a lower-case extension, opens the screen for
+	-- { path }, the file's absolute path, unless the user chose another opener in Settings; needs
+	-- tile_calls_enabled.
+	subject: () -> any?,
 	drawing: () -> string, -- names this drawing of the screen, the same across versions; window data is shared by every drawing in the window, so put what is one drawing's own under it: store.put("filter", attn.drawing(), text)
 	text: (key: string) -> string, -- the text of the ui.field keyed key, or ""; a render that reads it draws again as it changes
 	-- Puts text in the ui.field keyed key, all selected, and returns whether it did: after the

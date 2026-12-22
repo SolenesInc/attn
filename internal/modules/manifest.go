@@ -5,12 +5,15 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/victorarias/attn/internal/filetypes"
 )
 
 const ManifestName = "module.toml"
@@ -77,6 +80,7 @@ type Screen struct {
 	Surface string
 	Place   Place
 	At      At
+	Opens   []string
 }
 
 // DataIn is where a data name lives.
@@ -140,11 +144,12 @@ type rawManifest struct {
 }
 
 type rawScreen struct {
-	Title   string `toml:"title"`
-	Script  string `toml:"script"`
-	Surface string `toml:"surface"`
-	Place   string `toml:"place"`
-	At      string `toml:"at"`
+	Title   string   `toml:"title"`
+	Script  string   `toml:"script"`
+	Surface string   `toml:"surface"`
+	Place   string   `toml:"place"`
+	At      string   `toml:"at"`
+	Opens   []string `toml:"opens"`
 }
 
 type rawData struct {
@@ -239,6 +244,8 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 		default:
 			problems = append(problems, fmt.Sprintf("%s: at %q is not start, middle or end", at, screen.At))
 		}
+		opens, bad := parseOpens(at, parsed.Place, screen.Opens)
+		parsed.Opens, problems = opens, append(problems, bad...)
 		m.Screens = append(m.Screens, parsed)
 	}
 	for _, key := range sortedKeys(raw.Data) {
@@ -327,6 +334,22 @@ func badTOML(err error) Problem {
 		problem.Text = strings.TrimLeft(strings.TrimPrefix(problem.Text, fmt.Sprintf("line %d", problem.Line)), ": ")
 	}
 	return problem
+}
+
+func parseOpens(at string, place Place, raw []string) (fileTypes, problems []string) {
+	if len(raw) > 0 && place != PlaceTile && place != PlaceSidebar {
+		return nil, []string{at + ": opens is only for a tile or sidebar screen"}
+	}
+	for _, fileType := range raw {
+		if fileType == "" || filetypes.Of("file."+fileType) != fileType {
+			problems = append(problems, fmt.Sprintf("%s: opens %q is not a lower-case extension without its dot, such as csv", at, fileType))
+			continue
+		}
+		if !slices.Contains(fileTypes, fileType) {
+			fileTypes = append(fileTypes, fileType)
+		}
+	}
+	return fileTypes, problems
 }
 
 func parseCallers(at string, raw []string) (callers []Caller, problems []string) {

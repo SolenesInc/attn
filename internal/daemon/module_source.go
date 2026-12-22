@@ -271,6 +271,7 @@ func (d *Daemon) runModuleRemove(_ context.Context, c command.Caller, a command.
 	}
 	d.toProfileClients(profile, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: a.Module})
 	d.home.homeGateway.nudgeModules()
+	d.sendFileOpeners()
 	return protocol.ModuleRemoveResult{Module: a.Module}, nil
 }
 
@@ -370,6 +371,7 @@ func isExecutable(path string) bool {
 }
 
 func (d *Daemon) moduleVersionChanged(profile, name string) {
+	defer d.sendFileOpeners()
 	source, err := d.home.modules.Running(profile, name)
 	if err != nil {
 		d.logf("module %s: reading the version that runs: %v", name, err)
