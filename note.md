@@ -1,0 +1,1 @@
+drive-attn feature map audited against 04048e9e5: every feature re-driven where reachable, stale recipes and missing ways in fixed, a Bots file added. `sign-in.sh` now lets background tasks and model calls authenticate with the test account. Bugs found: s-wqhtap (app crash dragging the sidebar with the Notebook finder open), s-550tr5 (sidebar resize handle half covered).
