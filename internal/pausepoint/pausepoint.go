@@ -139,6 +139,7 @@ const (
 	DelegationLaunchRecovering     = "delegation-launch-recovering"
 	DelegationSpawning             = "delegation-spawning"
 	CodexServerExitHandled         = "codex-server-exit-handled"
+	CodexInitialRestartRead        = "codex-initial-restart-read"
 	CodexTurnStarting              = "codex-turn-starting"
 	TerminalExitReconciled         = "terminal-exit-reconciled"
 	CopyBatchStaged                = "copy-batch-staged"

@@ -160,7 +160,9 @@ func newCodexShared(host harness.Host, facts func() harness.AdapterFacts) *codex
 		Fact:     factSharedCodexChanged,
 		Snapshot: snapshotSharedCodex,
 		Initial: func(profile string, msg *protocol.InitialStateMessage) {
-			msg.SharedCodex = r.wireState(profile)
+			seen := r.seeRestart(profile)
+			pausepoint.At(pausepoint.CodexInitialRestartRead)
+			msg.SharedCodex = r.stateFrom(profile, seen)
 		},
 		Changed: func(profile string) any {
 			return r.changedMessage(profile)

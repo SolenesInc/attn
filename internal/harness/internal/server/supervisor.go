@@ -323,6 +323,12 @@ func (i *Instance[T]) Restart() RestartState {
 	return i.restart
 }
 
+func (i *Instance[T]) Observed() (Spec, RestartState) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return i.applied, i.restart
+}
+
 func (i *Instance[T]) SetForceAt(at time.Time) {
 	i.mu.Lock()
 	defer i.mu.Unlock()

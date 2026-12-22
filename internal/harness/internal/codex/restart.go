@@ -67,6 +67,10 @@ func (r *codexShared) shouldRestart(inst *server.Instance[*codexServer], applied
 	if inst.State.client() == nil || applied.Version == "" || restart.Swapping {
 		return false
 	}
+	return restartOwed(applied, desired, restart)
+}
+
+func restartOwed(applied, desired server.Spec, restart server.RestartState) bool {
 	versionDrift := codexReleaseVersion(desired.Version) && desired.Version != applied.Version
 	configDrift := desired.ConfigHash != "" && applied.ConfigHash != "" && desired.ConfigHash != applied.ConfigHash
 	return restart.Requested || versionDrift || configDrift

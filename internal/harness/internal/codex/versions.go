@@ -228,7 +228,26 @@ func (r *codexShared) versionLabel(ctx context.Context) string {
 	return "Codex " + version
 }
 
+type codexRestartSeen struct {
+	server  *codexServer
+	applied server.Spec
+	restart server.RestartState
+}
+
+func (r *codexShared) seeRestart(profile string) codexRestartSeen {
+	s := r.existingServer(profile)
+	if s == nil {
+		return codexRestartSeen{}
+	}
+	applied, restart := s.inst.Observed()
+	return codexRestartSeen{server: s, applied: applied, restart: restart}
+}
+
 func (r *codexShared) wireState(profile string) *protocol.SharedCodexState {
+	return r.stateFrom(profile, r.seeRestart(profile))
+}
+
+func (r *codexShared) stateFrom(profile string, seen codexRestartSeen) *protocol.SharedCodexState {
 	if profile == "" {
 		return nil
 	}
@@ -241,12 +260,7 @@ func (r *codexShared) wireState(profile string) *protocol.SharedCodexState {
 		}
 	}
 	r.mu.Unlock()
-	s := r.existingServer(profile)
-	running, restart := "", server.RestartState{}
-	if s != nil {
-		running = s.inst.Applied().Version
-		restart = s.inst.Restart()
-	}
+	running, restart := seen.applied.Version, seen.restart
 	desired, _ := r.desiredSpec(profile)
 	refusedKey := r.sup.RefusalKey(desired)
 	state := &protocol.SharedCodexState{
@@ -260,11 +274,11 @@ func (r *codexShared) wireState(profile string) *protocol.SharedCodexState {
 		state.Restart = protocol.SharedCodexRestartRestarting
 	case restart.Refusal != "" && restart.RefusedOn == refusedKey:
 		state.Restart, state.Error = protocol.SharedCodexRestartFailed, &restart.Refusal
-	case running != "" && (restart.Requested || (installed != "" && running != installed) || r.sup.DriftPending(profile)):
+	case running != "" && restartOwed(seen.applied, desired, restart):
 		state.Restart = protocol.SharedCodexRestartPending
 	}
 	if state.Restart == protocol.SharedCodexRestartPending || state.Restart == protocol.SharedCodexRestartRestarting {
-		state.Blockers, _ = r.waitingOn(s)
+		state.Blockers, _ = r.waitingOn(seen.server)
 	}
 	if !restart.ForceAt.IsZero() {
 		state.ForceAt = protocol.Ptr(restart.ForceAt.UTC().Format(time.RFC3339Nano))

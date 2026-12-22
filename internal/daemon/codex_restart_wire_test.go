@@ -480,19 +480,20 @@ func TestARestartNamesEachSessionOnceByWhatMostNeedsTheUser(t *testing.T) {
 	})
 }
 
-func TestSharedCodexRestartsOnceQuietWhenPersistedConfigHashDrifts(t *testing.T) {
+func sharedCodexOwedAConfigRestart(t *testing.T) (w *world, app *testworld.Peer, codex *fakeagent.Run, old *fakeagent.CodexServer, configFile, wantHash string) {
+	t.Helper()
 	t.Setenv("ATTN_PTY_HOST_BINARY", testworld.SharedHostBinary(t))
 	w, app, session, codex := sharedCodexOn(t, "0.162.1")
 	t.Cleanup(func() { ptyhost.ReapDataDir(w.Dir) })
 	app.TypeLine(session, "work on config drift")
 	codex.Prompted()
-	old := w.CodexServer()
+	old = w.CodexServer()
 
 	matches, err := filepath.Glob(filepath.Join(codexshared.SocketDir(w.Dir), "*.config"))
 	if err != nil || len(matches) != 1 {
 		t.Fatalf("persisted codex config hash files = %v (%v), want 1", matches, err)
 	}
-	configFile := matches[0]
+	configFile = matches[0]
 	originalHash, err := os.ReadFile(configFile)
 	if err != nil || len(strings.TrimSpace(string(originalHash))) == 0 {
 		t.Fatalf("read persisted config hash %s: %q (%v)", configFile, string(originalHash), err)
@@ -507,6 +508,27 @@ func TestSharedCodexRestartsOnceQuietWhenPersistedConfigHashDrifts(t *testing.T)
 		return restartState(s, "0.162.1", "0.162.1", protocol.SharedCodexRestartPending) &&
 			slices.Equal(s.Blockers, blockedBy(session, protocol.SharedCodexBlockerReasonTurn))
 	})
+	return w, app, codex, old, configFile, strings.TrimSpace(string(originalHash))
+}
+
+func TestAnAppThatConnectsAsASharedCodexRestartBeginsIsNotToldNoneIsOwed(t *testing.T) {
+	w, app, _, _, _, _ := sharedCodexOwedAConfigRestart(t)
+
+	reading := w.PauseAt(pausepoint.CodexInitialRestartRead)
+	joining := w.ConnectApp()
+	reading.Await()
+	if result := restartSharedCodex(t, app, true); !result.Success {
+		t.Fatalf("restart now: %s", protocol.Deref(result.Error))
+	}
+	reading.Release()
+	initial := testworld.Await[protocol.InitialStateMessage](joining, protocol.EventInitialState, nil)
+	if !restartState(initial.SharedCodex, "0.162.1", "0.162.1", protocol.SharedCodexRestartPending) {
+		t.Fatalf("the app that connected as the restart began was told %+v, want a pending restart", initial.SharedCodex)
+	}
+}
+
+func TestSharedCodexRestartsOnceQuietWhenPersistedConfigHashDrifts(t *testing.T) {
+	_, app, codex, old, configFile, wantHash := sharedCodexOwedAConfigRestart(t)
 
 	old.Reply(codex.ConversationID, "Done. <!-- attn:state=idle -->")
 	awaitSharedCodex(app, func(s *protocol.SharedCodexState) bool {
@@ -518,7 +540,7 @@ func TestSharedCodexRestartsOnceQuietWhenPersistedConfigHashDrifts(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.TrimSpace(string(refreshed)); got != strings.TrimSpace(string(originalHash)) {
-		t.Fatalf("refreshed config hash = %q, want %q", got, strings.TrimSpace(string(originalHash)))
+	if got := strings.TrimSpace(string(refreshed)); got != wantHash {
+		t.Fatalf("refreshed config hash = %q, want %q", got, wantHash)
 	}
 }
