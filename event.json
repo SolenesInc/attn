@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The daemon is never told an ask view stopped showing once the asks sheet closes",
+  "at": "2026-12-22T09:43:21.840Z",
+  "detail": "# The daemon is never told an ask view stopped showing once the asks sheet closes\n\nCommit 972bb594eab191e4dcecfba3cb1101ea199c7e40, native/crates/attn-app/src/lib.rs:796. Found by unit M of Review main pass 180 (seed s-chxmnc), confirmed by a fresh verifier reading code at 98bba5d647; no test run.\n\nTrigger: open an ask, show its View tab, close the sheet. poll calls asks::panel::follow_view only while asks::is_open; follow_view (asks/panel.rs:410) is the only sender of AsksViewShowMessage and shown_view is None when closed, so the clearing message never goes. The parent called it every poll.\n\nWhy: internal/daemon/asks_view.go:9-32 keeps client.asksView, so the daemon keeps sending tile content for a hidden view until another ask view shows, the profile switches or the app reconnects.\n\nFix: drop the is_open gate; follow_view returns early when told_view == shown. Add a close step to tests/wire/ask_views.rs.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/lib.rs",
+    "line": 796
+  },
+  "culprit": "972bb594eab191e4dcecfba3cb1101ea199c7e40"
+}
