@@ -10,8 +10,9 @@ import (
 )
 
 type Tools struct {
-	Attn    *harness.AgentTools
-	Plugins []MCPServer
+	Attn      *harness.AgentTools
+	LaunchMap string
+	Plugins   []MCPServer
 }
 
 type MCPServer struct {
@@ -31,6 +32,9 @@ func (c *Chat) Tools() Tools {
 	var out Tools
 	if c.h.def.HTTPTools {
 		if tools, offered := c.h.host.ChatTools(c.id); offered {
+			if c.h.def.MapAtLaunch {
+				tools, out.LaunchMap = tools.MapAtLaunch()
+			}
 			out.Attn = &tools
 		}
 	}

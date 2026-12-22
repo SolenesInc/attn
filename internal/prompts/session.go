@@ -34,6 +34,8 @@ var claudeCodePeerTools = FlagField("claude_code_peer_tools", "The session's har
 
 var agentToolsCarried = FlagField("agent_tools", "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer.")
 
+var intentMap = Trimmed(TextField("intent_map", "The map of attn's tools, when the launch carries it instead of attn's MCP server."))
+
 func toolsOr(tools, cli Node) Node { return Choose(Enabled(agentToolsCarried), tools, cli) }
 
 func cliTeaching(node Node, families ...string) Node {
@@ -184,6 +186,7 @@ var session = Recipient{
 				)),
 				When(Present(crewPriming), Compose(crewCleared, Input(crewPriming), quickCaptureGuidance)),
 				launchAttnMap,
+				When(Present(intentMap), Input(intentMap)),
 				agentGuidance,
 				When(Enabled(gardenAvailable), Compose(
 					gardenRules,
@@ -239,6 +242,7 @@ type Launch struct {
 	Crew                   string
 	Bot                    LaunchBot
 	AgentTools             bool
+	IntentMap              string
 	ClaudeCodePeerTools    bool
 }
 
@@ -268,6 +272,7 @@ func (l Launch) Values() Values {
 		botInstructions.Name:        l.Bot.Instructions,
 		botInstructionsCleared.Name: strconv.FormatBool(l.Bot.Cleared),
 		agentToolsCarried.Name:      strconv.FormatBool(l.AgentTools),
+		intentMap.Name:              l.IntentMap,
 		claudeCodePeerTools.Name:    strconv.FormatBool(l.ClaudeCodePeerTools),
 	}
 }

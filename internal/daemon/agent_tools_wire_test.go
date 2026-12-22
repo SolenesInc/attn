@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -444,6 +445,62 @@ func TestAttnsInstructionsOfferAnArtifactBetweenTheAskAndTheSurfaceOnlyWhileArti
 	setSetting(t, app, "artifacts_enabled", "false")
 	if off := instructions(); strings.Contains(off, artifact) || strings.Contains(off, "(artifacts)") {
 		t.Fatalf("with artifacts off, the instructions still offer an artifact:\n%s", off)
+	}
+}
+
+func TestAClientWhoseLaunchCarriesTheMapGetsTheSameToolsWithoutASecondCopyOfIt(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	seed := plantForTools(t, w)
+	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
+	served := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
+	atLaunch := served
+	atLaunch.endpoint = "http://" + w.WSAddr + "/mcp?map=launch"
+
+	type opened struct {
+		instructions string
+		tools        string
+		err          error
+	}
+	open := func(c agentToolsCaller) opened {
+		client, err := c.connect(t)
+		if err != nil {
+			return opened{err: err}
+		}
+		listed, err := client.ListTools(context.Background(), nil)
+		if err != nil {
+			return opened{err: err}
+		}
+		tools, err := json.Marshal(listed.Tools)
+		return opened{instructions: client.InitializeResult().Instructions, tools: string(tools), err: err}
+	}
+	const pairs = 8
+	results := [2][pairs]opened{}
+	var clients sync.WaitGroup
+	for i := range pairs {
+		clients.Go(func() { results[0][i] = open(served) })
+		clients.Go(func() { results[1][i] = open(atLaunch) })
+	}
+	clients.Wait()
+	want := results[0][0]
+	if want.err != nil || !strings.Contains(want.instructions, "seed_show") {
+		t.Fatalf("the default endpoint opened with %+v, want the map", want)
+	}
+	for i := range pairs {
+		if got := results[0][i]; got != want {
+			t.Errorf("client %d of the default endpoint got %+v, want %+v", i, got, want)
+		}
+		if got := results[1][i]; got.err != nil || got.instructions != "" || got.tools != want.tools {
+			t.Errorf("client %d whose launch carries the map got %+v, want no instructions and the tools %s", i, got, want.tools)
+		}
+	}
+
+	atLaunch.mustCall(t, "seed_note", map[string]any{"seed": seed, "text": "Read the map at launch."})
+	if author, _ := newestNoteAuthor(t, w, seed); author != session {
+		t.Errorf("the note is by %s, want %s", author, session)
+	}
+	if _, err := (agentToolsCaller{w: w, endpoint: atLaunch.endpoint}).connect(t); err == nil || !strings.Contains(err.Error(), "Unauthorized") {
+		t.Errorf("connecting with no credential gave %v, want 401 Unauthorized", err)
 	}
 }
 

@@ -259,13 +259,13 @@ func (h hostSessions) InstructionsVersion(id harness.SessionID) int {
 	return h.d.instructionsVersion(protocol.SessionID(id))
 }
 
-func (h hostSessions) Instructions(id harness.SessionID, agentTools bool) (string, int) {
+func (h hostSessions) Instructions(id harness.SessionID, agentTools bool, launchMap string) (string, int) {
 	launch, _, version, err := h.d.prepareLaunchContextWithVersion(id, false, agentTools)
 	if err != nil {
 		h.d.logf("no attn instructions for session %s: %v", id, err)
-		return "", h.d.instructionsVersion(protocol.SessionID(id))
+		return launchMap, h.d.instructionsVersion(protocol.SessionID(id))
 	}
-	launch.AgentTools = agentTools
+	launch.AgentTools, launch.IntentMap = agentTools, launchMap
 	return launch.Instructions(), version
 }
 func (h hostSessions) Reload(id harness.SessionID, cols, rows int) error {

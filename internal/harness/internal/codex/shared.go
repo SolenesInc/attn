@@ -856,7 +856,7 @@ func (r *codexShared) prepare(connection context.Context, v *codexView, m *codex
 	}
 	grantCodexApprovals(params, info.ApprovalRoute)
 	if method != "thread/resume" {
-		if instructions, _ := r.host.Sessions().Instructions(launchAs, hasTools); instructions != "" {
+		if instructions, _ := r.host.Sessions().Instructions(launchAs, hasTools, ""); instructions != "" {
 			prior, _ := params["developerInstructions"].(string)
 			params["developerInstructions"] = strings.TrimSpace(prior + "\n\n" + instructions)
 		}

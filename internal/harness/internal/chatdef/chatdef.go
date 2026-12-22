@@ -27,6 +27,7 @@ type Definition struct {
 	Env               func(settingOf func(*setting.Setting) string, attn *harness.AgentTools) []string
 	HTTPTools         bool
 	AttnServerInEnv   bool
+	MapAtLaunch       bool
 	ApprovedTools     []string
 	MarksBackground   bool
 	InstructionsMeta  []string

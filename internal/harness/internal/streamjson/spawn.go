@@ -88,7 +88,7 @@ func (m *mapper) options(s chat.Spawning, session string) (claudesdk.Options, mo
 		Type:   claudesdk.SystemPromptPreset,
 		Preset: systemPromptPreset,
 	}
-	text, instrVersion := m.h.host.Sessions().Instructions(m.c.ID(), offered)
+	text, instrVersion := m.h.host.Sessions().Instructions(m.c.ID(), offered, tools.LaunchMap)
 	if instrVersion != 0 {
 		prompt.Snapshot = claudesdk.Value(false)
 	}

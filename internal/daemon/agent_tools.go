@@ -16,6 +16,7 @@ import (
 	"github.com/victorarias/attn/internal/buildinfo"
 	"github.com/victorarias/attn/internal/catalog"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/mcpserver"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/script"
@@ -80,7 +81,7 @@ func (d *Daemon) agentToolsHandler() http.Handler {
 			return
 		}
 		started := time.Now()
-		method := server.Serve(w, r, func(ctx context.Context, tool string, arguments, meta json.RawMessage) mcpserver.Result {
+		method := server.Serve(w, r, d.servedInstructions(r), func(ctx context.Context, tool string, arguments, meta json.RawMessage) mcpserver.Result {
 			return d.callAgentTool(ctx, call, tool, arguments, meta)
 		})
 		if method == "initialize" || method == "tools/list" {
@@ -214,9 +215,16 @@ func (d *Daemon) agentToolServer() *mcpserver.Server {
 			}
 		}
 		set.script = parsedSchema(recordToolName, tools[0].InputSchema)
-		set.server = mcpserver.New(offered.Name, buildinfo.Version, d.agentInstructions, tools, set.notServed)
+		set.server = mcpserver.New(offered.Name, buildinfo.Version, tools, set.notServed)
 	})
 	return set.server
+}
+
+func (d *Daemon) servedInstructions(r *http.Request) func() string {
+	if harness.LaunchCarriesMap(r.URL.Query()) {
+		return func() string { return "" }
+	}
+	return d.agentInstructions
 }
 
 func (d *Daemon) agentInstructions() string {

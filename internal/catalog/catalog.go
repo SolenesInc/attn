@@ -639,8 +639,57 @@ func (t TopLevel) File() string {
 	return t.Command.File
 }
 
+type IntentMap struct {
+	Opening string
+	Rows    []MapRow
+	Notes   []string
+}
+
+func (c *Catalog) IntentMap(on func(setting string) bool) IntentMap {
+	var m IntentMap
+	leadOf := map[string]string{}
+	for _, top := range c.TopLevel() {
+		family := top.Map()
+		if family == nil || family.Setting != "" && !on(family.Setting) {
+			continue
+		}
+		if lead := strings.TrimSpace(family.Lead); lead != "" {
+			leadOf[top.Name] = lead
+		}
+		m.Rows = append(m.Rows, family.Rows...)
+		if text := strings.TrimSpace(family.Notes); text != "" {
+			m.Notes = append(m.Notes, text)
+		}
+	}
+	var opening []string
+	for _, family := range c.Server.Leads {
+		if lead, on := leadOf[family]; on {
+			opening = append(opening, lead)
+		}
+	}
+	m.Opening = strings.Join(append(opening, strings.TrimSpace(c.Server.Intro)), " ")
+	return m
+}
+
+func (r MapRow) toolLine() string {
+	line := "- " + strings.TrimSpace(r.Need) + ": " + strings.Join(r.Tools, ", ")
+	if reading := r.reading(); reading != "" {
+		line += " (" + reading + ")"
+	}
+	return line
+}
+
 func (c *Catalog) Instructions(on func(setting string) bool) string {
-	return c.instructions(c.Server.Intro, on)
+	m := c.IntentMap(on)
+	parts := []string{m.Opening}
+	if len(m.Rows) > 0 {
+		lines := make([]string, len(m.Rows))
+		for i, row := range m.Rows {
+			lines[i] = row.toolLine()
+		}
+		parts = append(parts, strings.Join(lines, "\n"))
+	}
+	return strings.Join(append(parts, m.Notes...), "\n\n")
 }
 
 func (c *Catalog) InstructionSettings() []string {
@@ -674,41 +723,6 @@ func (c *Catalog) scriptDescription(text string, runs func(Effect) bool) string 
 		}
 	}
 	return strings.Join(parts, "\n")
-}
-
-func (c *Catalog) instructions(intro string, on func(setting string) bool) string {
-	var rows, notes []string
-	leadOf := map[string]string{}
-	for _, top := range c.TopLevel() {
-		m := top.Map()
-		if m == nil || m.Setting != "" && !on(m.Setting) {
-			continue
-		}
-		if lead := strings.TrimSpace(m.Lead); lead != "" {
-			leadOf[top.Name] = lead
-		}
-		for _, row := range m.Rows {
-			line := "- " + strings.TrimSpace(row.Need) + ": " + strings.Join(row.Tools, ", ")
-			if reading := row.reading(); reading != "" {
-				line += " (" + reading + ")"
-			}
-			rows = append(rows, line)
-		}
-		if text := strings.TrimSpace(m.Notes); text != "" {
-			notes = append(notes, text)
-		}
-	}
-	var leads []string
-	for _, family := range c.Server.Leads {
-		if lead, on := leadOf[family]; on {
-			leads = append(leads, lead)
-		}
-	}
-	parts := []string{strings.Join(append(leads, strings.TrimSpace(intro)), " ")}
-	if len(rows) > 0 {
-		parts = append(parts, strings.Join(rows, "\n"))
-	}
-	return strings.Join(append(parts, notes...), "\n\n")
 }
 
 func (c *Catalog) mapShares() string {

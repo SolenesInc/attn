@@ -93,6 +93,8 @@ func (c *Chat) toolsHash() string {
 		writeField("attn.name", tools.Attn.Name)
 		writeField("attn.url", tools.Attn.URL)
 		writeField("attn.cred", tools.Attn.Credential)
+		writeField("attn.map", tools.Attn.Instructions)
+		writeField("attn.launch_map", tools.LaunchMap)
 	}
 	for _, srv := range tools.Plugins {
 		writeField("plugin.name", srv.Name)

@@ -817,6 +817,29 @@
                 ]
               },
               {
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "intent_map",
+                    "kind": "text",
+                    "description": "The map of attn's tools, when the launch carries it instead of attn's MCP server.",
+                    "trim_space": true
+                  },
+                  "test": "present"
+                },
+                "children": [
+                  {
+                    "kind": "input",
+                    "field": {
+                      "name": "intent_map",
+                      "kind": "text",
+                      "description": "The map of attn's tools, when the launch carries it instead of attn's MCP server.",
+                      "trim_space": true
+                    }
+                  }
+                ]
+              },
+              {
                 "kind": "compose",
                 "children": [
                   {
@@ -12773,5 +12796,5 @@
       ]
     }
   ],
-  "definitions_hash": "f317c43df54231f00c716d25a846570304da34a4e3f798b184a771b15cb9c6b9"
+  "definitions_hash": "41a77304557d9b111088a4dc05732f80c2ff3467107128475efe8f5cec5c4d50"
 }

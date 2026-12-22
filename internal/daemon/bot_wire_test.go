@@ -414,6 +414,13 @@ func TestNonBotACPChatReconcilesInstructionDriftAcrossSettingChanges(t *testing.
 	if second := w.AwaitACPRead(acpPrompt).Text; second != "after views" {
 		t.Fatalf("second prompt = %q, want plain 'after views'", second)
 	}
+
+	setSetting(t, app, "bots_enabled", "true")
+	talkUntilIdle(t, app, session, "words-3", "after bots")
+	w.AwaitACPRead("session/resume")
+	if third := w.AwaitACPRead(acpPrompt).Text; third != "after bots" {
+		t.Fatalf("third prompt = %q, want plain 'after bots'", third)
+	}
 }
 
 func TestSwitchingProfilesSendsThatProfilesBots(t *testing.T) {

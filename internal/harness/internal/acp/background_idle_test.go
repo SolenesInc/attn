@@ -66,11 +66,11 @@ func (s bgTestSessions) Get(id harness.SessionID) *protocol.Session {
 	}
 	return &protocol.Session{ID: id, Directory: s.dir, Agent: "test-acp", Kind: harness.Chat}
 }
-func (bgTestSessions) Remote(harness.SessionID) bool                         { return false }
-func (bgTestSessions) BeginLaunch(harness.SessionID, string, string, string) {}
-func (bgTestSessions) RestoreRun(harness.SessionID, string)                  {}
-func (bgTestSessions) Instructions(harness.SessionID, bool) (string, int)    { return "", 0 }
-func (bgTestSessions) InstructionsVersion(harness.SessionID) int             { return 0 }
+func (bgTestSessions) Remote(harness.SessionID) bool                              { return false }
+func (bgTestSessions) BeginLaunch(harness.SessionID, string, string, string)      {}
+func (bgTestSessions) RestoreRun(harness.SessionID, string)                       {}
+func (bgTestSessions) Instructions(harness.SessionID, bool, string) (string, int) { return "", 0 }
+func (bgTestSessions) InstructionsVersion(harness.SessionID) int                  { return 0 }
 
 type bgTestEvents struct{ harness.Events }
 

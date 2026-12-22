@@ -64,17 +64,16 @@ func (c Content) MarshalJSON() ([]byte, error) {
 type Call func(ctx context.Context, tool string, arguments, meta json.RawMessage) Result
 
 type Server struct {
-	name         string
-	version      string
-	instructions func() string
-	tools        []Tool
-	notServed    func(tool string) string
+	name      string
+	version   string
+	tools     []Tool
+	notServed func(tool string) string
 }
 
-func New(name, version string, instructions func() string, tools []Tool, notServed func(tool string) string) *Server {
+func New(name, version string, tools []Tool, notServed func(tool string) string) *Server {
 	sorted := slices.Clone(tools)
 	slices.SortFunc(sorted, func(a, b Tool) int { return strings.Compare(a.Name, b.Name) })
-	return &Server{name: name, version: version, instructions: instructions, tools: sorted, notServed: notServed}
+	return &Server{name: name, version: version, tools: sorted, notServed: notServed}
 }
 
 type request struct {
@@ -102,7 +101,7 @@ const (
 	codeInvalidParams  = -32602
 )
 
-func (s *Server) Serve(w http.ResponseWriter, r *http.Request, call Call) (method string) {
+func (s *Server) Serve(w http.ResponseWriter, r *http.Request, instructions func() string, call Call) (method string) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
@@ -127,13 +126,13 @@ func (s *Server) Serve(w http.ResponseWriter, r *http.Request, call Call) (metho
 		return req.Method
 	}
 	reply := response{JSONRPC: "2.0", ID: req.ID}
-	reply.Result, reply.Error = s.answer(r.Context(), req, call)
+	reply.Result, reply.Error = s.answer(r.Context(), req, instructions, call)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(reply)
 	return req.Method
 }
 
-func (s *Server) answer(ctx context.Context, req request, call Call) (any, *rpcError) {
+func (s *Server) answer(ctx context.Context, req request, instructions func() string, call Call) (any, *rpcError) {
 	if req.JSONRPC != "2.0" {
 		return nil, &rpcError{Code: codeInvalidRequest, Message: `jsonrpc must be "2.0"`}
 	}
@@ -153,7 +152,7 @@ func (s *Server) answer(ctx context.Context, req request, call Call) (any, *rpcE
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]string{"name": s.name, "version": s.version},
-			"instructions":    s.instructions(),
+			"instructions":    instructions(),
 		}, nil
 	case "ping":
 		return struct{}{}, nil

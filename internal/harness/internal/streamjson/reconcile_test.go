@@ -34,7 +34,7 @@ type spawnTestSessions struct {
 func (s *spawnTestSessions) Get(id harness.SessionID) *protocol.Session {
 	return &protocol.Session{ID: id, Directory: s.dir, Agent: string(chatdef.ClaudeCode.ID()), Kind: harness.Chat}
 }
-func (s *spawnTestSessions) Instructions(harness.SessionID, bool) (string, int) {
+func (s *spawnTestSessions) Instructions(harness.SessionID, bool, string) (string, int) {
 	return s.instructions, s.version
 }
 func (s *spawnTestSessions) InstructionsVersion(harness.SessionID) int { return s.version }

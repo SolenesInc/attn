@@ -358,15 +358,15 @@ func (h *handler) openSession(s *step) error {
 }
 
 func (h *handler) newSession(s *step) (acpconn.NewSessionParams, string) {
-	tools, hasAttn := h.tools()
-	prompt, meta, openMeta := h.instructions(s, hasAttn)
-	return acpconn.NewSessionParams{Cwd: h.cwd(), MCPServers: tools, SystemPrompt: prompt, Meta: meta}, encodeOpenMeta(openMeta)
+	tools := h.c.Tools()
+	prompt, meta, openMeta := h.instructions(s, tools)
+	return acpconn.NewSessionParams{Cwd: h.cwd(), MCPServers: h.servers(tools), SystemPrompt: prompt, Meta: meta}, encodeOpenMeta(openMeta)
 }
 
 func (h *handler) loadSession(s *step, session string) (acpconn.LoadSessionParams, string) {
-	tools, hasAttn := h.tools()
-	prompt, meta, openMeta := h.instructions(s, hasAttn)
-	return acpconn.LoadSessionParams{SessionID: session, Cwd: h.cwd(), MCPServers: tools, SystemPrompt: prompt, Meta: meta}, encodeOpenMeta(openMeta)
+	tools := h.c.Tools()
+	prompt, meta, openMeta := h.instructions(s, tools)
+	return acpconn.LoadSessionParams{SessionID: session, Cwd: h.cwd(), MCPServers: h.servers(tools), SystemPrompt: prompt, Meta: meta}, encodeOpenMeta(openMeta)
 }
 
 func encodeOpenMeta(m sessionOpenMeta) string {
@@ -382,7 +382,7 @@ func decodeOpenMeta(raw string) sessionOpenMeta {
 	return m
 }
 
-func (h *handler) instructions(s *step, hasAttn bool) (*acpconn.SystemPrompt, map[string]any, sessionOpenMeta) {
+func (h *handler) instructions(s *step, tools chat.Tools) (*acpconn.SystemPrompt, map[string]any, sessionOpenMeta) {
 	openMeta := sessionOpenMeta{
 		InstructionsInSess: h.takesInstructionsInSession(),
 		ToolsHash:          s.Desired.ToolsHash,
@@ -390,7 +390,7 @@ func (h *handler) instructions(s *step, hasAttn bool) (*acpconn.SystemPrompt, ma
 	if !openMeta.InstructionsInSess {
 		return nil, nil, openMeta
 	}
-	text, version := h.harness.host.Sessions().Instructions(h.c.ID(), hasAttn)
+	text, version := h.harness.host.Sessions().Instructions(h.c.ID(), tools.HasAttn(), tools.LaunchMap)
 	openMeta.Instructed = true
 	openMeta.InstructionsVersion = version
 	if text == "" {
@@ -411,8 +411,7 @@ func (h *handler) takesInstructionsInSession() bool {
 	return h.caps.SessionCapabilities.SystemPrompt != nil || len(h.harness.def.InstructionsMeta) > 0
 }
 
-func (h *handler) tools() ([]acpconn.MCPServer, bool) {
-	resolved := h.c.Tools()
+func (h *handler) servers(resolved chat.Tools) []acpconn.MCPServer {
 	servers := make([]acpconn.MCPServer, 0, len(resolved.Plugins)+1)
 	if resolved.Attn != nil && !h.harness.def.AttnServerInEnv {
 		auth := acpconn.HTTPHeader{Name: "Authorization", Value: "Bearer " + resolved.Attn.Credential}
@@ -433,7 +432,7 @@ func (h *handler) tools() ([]acpconn.MCPServer, bool) {
 		}
 		servers = append(servers, acpconn.MCPServer{Name: srv.Name, Command: srv.Command, Args: srv.Args, Env: env})
 	}
-	return servers, resolved.HasAttn()
+	return servers
 }
 
 func (h *handler) startOver(s *step, at int64) error {
@@ -1115,7 +1114,8 @@ func (h *handler) reconcile(s *step, drift chat.Drift, hasInput, isCompact bool)
 		}
 	}
 	if drift.Instructions && hasInput && !isCompact {
-		text, version := h.harness.host.Sessions().Instructions(h.c.ID(), h.c.Tools().HasAttn())
+		tools := h.c.Tools()
+		text, version := h.harness.host.Sessions().Instructions(h.c.ID(), tools.HasAttn(), tools.LaunchMap)
 		if text != "" {
 			return chat.ReconcilePlan{Action: chat.InjectPrompt, Instructions: text, InstructionsVersion: version}, nil
 		}
