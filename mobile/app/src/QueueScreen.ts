@@ -81,6 +81,14 @@ const MarkedTitle = (
     .style({ flexDirection: 'row', alignItems: 'center', gap: 6 })
     .children(mark === null ? null : RoleMarkView(h, palette, mark, live), title)
 
+const roleMarkOf = (session: QueueSession): RoleMark | null =>
+  roleMark(
+    session.crewMember !== null || session.chief
+      ? { icon: session.crewMemberIcon, png: session.crewMemberIconPng }
+      : null,
+    session.delegationRole,
+  )
+
 const ChatEntry = (h: H, owner: OwnerModel, row: SessionRow) => {
   const { session } = row
   const palette = owner.dark ? chatDark : chatLight
@@ -92,12 +100,18 @@ const ChatEntry = (h: H, owner: OwnerModel, row: SessionRow) => {
   ).children(
     StateMark(h, palette, session.state, row.live),
     Main(h).children(
-      Title(
+      MarkedTitle(
         h,
         palette,
-        row.live ? palette.text : palette.offline,
-        session.crewMemberName ?? (session.title || session.id),
-        session.chief,
+        roleMarkOf(session),
+        row.live,
+        Title(
+          h,
+          palette,
+          row.live ? palette.text : palette.offline,
+          session.crewMemberName ?? (session.title || session.id),
+          session.chief,
+        ),
       ),
       Line(h, palette.muted, chatWhere(row.pairing, session, owner.homes.length)),
       LaunchLine(h, palette, session.launch),
@@ -136,12 +150,7 @@ const SessionEntry = (h: H, owner: OwnerModel, palette: Palette, row: SessionRow
       MarkedTitle(
         h,
         palette,
-        roleMark(
-          session.crewMember !== null || session.chief
-            ? { icon: session.crewMemberIcon, png: session.crewMemberIconPng }
-            : null,
-          session.delegationRole,
-        ),
+        roleMarkOf(session),
         row.live,
         Title(
           h,
