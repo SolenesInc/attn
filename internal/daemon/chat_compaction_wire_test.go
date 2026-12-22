@@ -90,11 +90,14 @@ func compactingSession(s protocol.Session) bool {
 	return s.State == protocol.SessionStateWorking && protocol.Deref(s.StateReason) == "compacting"
 }
 
-// sinceStaysAtTheStart checks the chat shows it compacting since the compaction's line was written, also once the
-// clock has moved on.
-func sinceStaysAtTheStart(t *testing.T, w *world, screen *chatScreen, running string) {
+// sinceStaysAtTheStart checks the chat shows it compacting for cause since the compaction's line was written, also once
+// the clock has moved on.
+func sinceStaysAtTheStart(t *testing.T, w *world, screen *chatScreen, cause protocol.ChatCompactionCause, running string) {
 	t.Helper()
 	compacting := screen.awaitState(statusIs(protocol.ChatStatusCompacting))
+	if protocol.Deref(compacting.Compaction) != cause {
+		t.Fatalf("the chat's state names the compaction's cause %q, want %q", protocol.Deref(compacting.Compaction), cause)
+	}
 	line := screen.awaitRow(func(r chatRow) bool { return r.Tag == "notice" && r.Event == "compacting" })
 	if line.Text != running || line.At == 0 || compacting.Since == nil || int64(*compacting.Since) != line.At {
 		t.Fatalf("while compacting the chat shows %q at %d, since %v, want %q since its line", line.Text, line.At, compacting.Since, running)
@@ -123,7 +126,7 @@ func TestAClaudeChatThatCompactsWhenFullShowsItCompactingThenOneLineWithItsSizes
 	mark = sendToChat(t, app, session, "words-2", "one more")
 	w.HeadlessTask().StartCompacting()
 	testworld.AwaitSessionSince(app, mark, session, compactingSession)
-	sinceStaysAtTheStart(t, w, screen, "Compacting when full…")
+	sinceStaysAtTheStart(t, w, screen, protocol.ChatCompactionCauseFull, "Compacting when full…")
 	w.HeadlessTask().Compacted(980_009, 2_900)
 	w.HeadlessTask().Answer("after the compaction")
 	turnEnded(app, session, mark)
@@ -158,7 +161,7 @@ func TestAClaudeChatThatCompactsWhileIdleShowsItWorkingToThePhoneAndOpensNoTurn(
 	w.HeadlessTask().StartCompacting()
 	testworld.AwaitSessionSince(app, compacting, session, compactingSession)
 	phoneSees(t, phone, session, homegateway.HomeGatewaySessionStateWorking)
-	sinceStaysAtTheStart(t, w, screen, "Compacting while idle…")
+	sinceStaysAtTheStart(t, w, screen, protocol.ChatCompactionCauseIdle, "Compacting while idle…")
 	w.HeadlessTask().Compacted(400_000, 30_000)
 	w.HeadlessTask().Answer("")
 	ended := testworld.AwaitSessionSince(app, compacting, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
@@ -217,7 +220,7 @@ func TestAnACPChatShowsItsAgentsCompactionAsOneLine(t *testing.T) {
 			mark = sendToChat(t, app, session, "words-2", "compact 412000 "+tc.after+" "+path)
 			w.AwaitACPRead(acpPrompt)
 			testworld.AwaitSessionSince(app, mark, session, compactingSession)
-			sinceStaysAtTheStart(t, w, screen, "Compacting when full…")
+			sinceStaysAtTheStart(t, w, screen, protocol.ChatCompactionCauseFull, "Compacting when full…")
 			open()
 			if got := compactionLines(turnRows(t, app, session, mark)); strings.Join(got, "|") != tc.line {
 				t.Fatalf("the chat's compaction lines are %q, want %q", got, tc.line)
@@ -249,7 +252,7 @@ func TestACodexChatThatCompactsWhileIdleOpensNoTurnAndTakesNoInstructionsAfterIt
 	compacting := len(app.Log())
 	startNow()
 	testworld.AwaitSessionSince(app, compacting, session, compactingSession)
-	sinceStaysAtTheStart(t, w, screen, "Compacting while idle…")
+	sinceStaysAtTheStart(t, w, screen, protocol.ChatCompactionCauseIdle, "Compacting while idle…")
 	endNow()
 	ended := testworld.AwaitSessionSince(app, compacting, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	if protocol.Deref(ended.TurnOwed) || protocol.Deref(ended.TurnOpenedAt) != protocol.Deref(settled.TurnOpenedAt) {
@@ -335,7 +338,7 @@ func TestSlashCompactCompactsEveryChatWithNoUserRowAndShowsRunningThenDone(t *te
 		}
 		task.StartCompacting()
 		compacting := testworld.AwaitSessionSince(app, mark, session, compactingSession)
-		sinceStaysAtTheStart(t, w, screen, "Compacting on request…")
+		sinceStaysAtTheStart(t, w, screen, protocol.ChatCompactionCauseRequest, "Compacting on request…")
 		w.HeadlessTask().Compacted(400_000, 30_000)
 		w.HeadlessTask().Answer("")
 		testworld.AwaitStateAfter(app, compacting, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
@@ -394,7 +397,7 @@ func TestSlashCompactCompactsEveryChatWithNoUserRowAndShowsRunningThenDone(t *te
 				t.Fatalf("%s received session/prompt blocks %q, want only [\"/compact\"]", tc.name, prompt.Blocks)
 			}
 			compacting := testworld.AwaitSessionSince(app, mark, session, compactingSession)
-			sinceStaysAtTheStart(t, w, screen, "Compacting on request…")
+			sinceStaysAtTheStart(t, w, screen, protocol.ChatCompactionCauseRequest, "Compacting on request…")
 			release()
 			testworld.AwaitStateAfter(app, compacting, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 
@@ -456,7 +459,7 @@ func TestSlashCompactOnAnAttnxThatDiesInItUnderARestartedDaemonShowsOneCompactio
 	app = w.App()
 	screen := watchChat(t, app, session, "screen-1", nil)
 	screen.next()
-	sinceStaysAtTheStart(t, w, screen, "Compacting on request…")
+	sinceStaysAtTheStart(t, w, screen, protocol.ChatCompactionCauseRequest, "Compacting on request…")
 	release()
 	screen.awaitState(func(s protocol.ChatState) bool {
 		return s.Status == protocol.ChatStatusIdle && protocol.Deref(s.Context) == fakeagent.AttnxCompacted
@@ -677,7 +680,7 @@ func TestWordsSentToACompactingChatJoinTheRunThatCompactsAndWaitOutACompactionOn
 		release := w.HoldACPCompact()
 		mark := sendToChat(t, app, session, "words-2", "full")
 		testworld.AwaitSessionSince(app, mark, session, compactingSession)
-		sinceStaysAtTheStart(t, w, screen, "Compacting when full…")
+		sinceStaysAtTheStart(t, w, screen, protocol.ChatCompactionCauseFull, "Compacting when full…")
 		if waits(t, app, screen, session, "only the payment step") {
 			t.Fatal("words sent while a run compacts wait for the run's end, want them in the run")
 		}

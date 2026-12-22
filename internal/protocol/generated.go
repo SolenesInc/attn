@@ -3545,6 +3545,13 @@ type ChatCardRow struct {
 	Text string `json:"text"`
 }
 
+type ChatCompactionCause string
+
+const ChatCompactionCauseFull ChatCompactionCause = "full"
+const ChatCompactionCauseIdle ChatCompactionCause = "idle"
+const ChatCompactionCauseRequest ChatCompactionCause = "request"
+const ChatCompactionCauseReturn ChatCompactionCause = "return"
+
 type ChatContinueMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -4218,6 +4225,9 @@ type ChatState struct {
 
 	// CompactThreshold corresponds to the JSON schema field "compactThreshold".
 	CompactThreshold *int `json:"compactThreshold,omitempty,omitzero"`
+
+	// Compaction corresponds to the JSON schema field "compaction".
+	Compaction *ChatCompactionCause `json:"compaction,omitempty,omitzero"`
 
 	// Context corresponds to the JSON schema field "context".
 	Context *int `json:"context,omitempty,omitzero"`

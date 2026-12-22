@@ -13996,6 +13996,11 @@ model ChatRateLimit {
 
 enum ChatStatus { idle, working, compacting }
 
+// Why a chat compacts. idle: its cache is about to expire and nobody waits.
+// full: the run's context is full, and the run goes on after it. request: the
+// person asked for it with /compact. `return`: the person's message waits for it.
+enum ChatCompactionCause { idle, full, request, `return` }
+
 model ChatModelSelection {
   harness: string;                     // the harness whose model is selected
   `model`?: string;
@@ -14056,6 +14061,8 @@ model ChatState {
   // While working: attn's input began the run, and it has nothing to show yet,
   // so a screen draws nothing for it.
   silent?: boolean;
+  // While compacting.
+  compaction?: ChatCompactionCause;
   `model`?: ChatModelSelection;
   permission?: ChatPermission;
   // Oldest first.

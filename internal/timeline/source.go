@@ -91,6 +91,7 @@ type view struct {
 type compacting struct {
 	seq   int64
 	since int64
+	cause chatlog.CompactTrigger
 }
 
 func (v *view) open(ctx context.Context, chat *chatlog.Chat) error {
@@ -198,7 +199,7 @@ func (v *view) sized(d chatlog.End) {
 func (v *view) compaction(seq int64, d chatlog.Notice) {
 	switch {
 	case d.Compacting():
-		v.compacting = &compacting{seq: seq, since: d.At}
+		v.compacting = &compacting{seq: seq, since: d.At, cause: d.Compaction.Trigger}
 		return
 	case v.compacting != nil && v.compacting.seq == seq:
 		v.compacting = nil
@@ -319,6 +320,7 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 	case v.compacting != nil:
 		state.Status = protocol.ChatStatusCompacting
 		state.Since = nonzero(v.compacting.since)
+		state.Compaction = protocol.Ptr(protocol.ChatCompactionCause(v.compacting.cause))
 	case v.run.entry != 0:
 		state.Status = protocol.ChatStatusWorking
 		state.Since = nonzero(v.run.at)
