@@ -2899,6 +2899,24 @@ fn slash_command_drawer_filters_completes_and_dismisses_without_stopping_working
 }
 
 #[test]
+fn undo_goes_back_past_words_the_composer_made_bold() {
+    let mut world = opened(Daemon::scripted());
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.gesture(|app| app.type_text("hello "));
+    world.gesture(|app| app.type_text("**world**"));
+    world.settle();
+    assert_eq!(composed(&world), "hello world");
+
+    press_chord(&mut world, "mod+z");
+    let typed = composed(&world);
+    assert!(typed.starts_with("hello **world"), "{typed}");
+    for _ in 0..typed.len() {
+        press_chord(&mut world, "mod+z");
+    }
+    assert_eq!(composed(&world), "");
+}
+
+#[test]
 fn rich_composer_auto_formats_markdown_and_serializes_clean_markdown_on_send() {
     let daemon = Daemon::scripted();
     daemon.on("chat_send", |_| talked());

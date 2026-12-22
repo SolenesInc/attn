@@ -1344,6 +1344,10 @@ pub fn minimap_preview(
 pub fn chat_field(edit: &rune::TextEdit, placeholder: impl Into<String>, t: &Tokens) -> El {
     crate::system::text_input(edit, Type::Body)
         .rich_style(door::composer_rich_style(t))
+        .pill_style({
+            let (bg, fg) = (t.bg_elevated, t.text_primary);
+            move |_| rune::PillStyle::new().bg(bg).fg(fg)
+        })
         .w_full()
         .max_h(COMPOSER_MAX_H)
         .color(t.text_primary)

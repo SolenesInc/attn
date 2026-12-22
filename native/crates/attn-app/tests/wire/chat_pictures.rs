@@ -10,7 +10,7 @@ use rune::{ClipboardContent, ClipboardImage, Key};
 use serde_json::{Value, json};
 
 use super::chat_tile::{
-    SESSION, change, chat_session, emit, idle, press, rows, start_as, talked, timeline,
+    SESSION, change, chat_session, emit, idle, press, press_chord, rows, start_as, talked, timeline,
 };
 
 const COMPOSER: &str = "tile.c.chat.composer";
@@ -159,7 +159,7 @@ fn a_pasted_picture_goes_with_the_words_once_it_is_uploaded_and_a_removed_one_do
     world.settle();
     assert_eq!(
         sends(&world),
-        [("why is it red?".to_owned(), vec![kept.clone()])]
+        [("[Picture 1] why is it red?".to_owned(), vec![kept.clone()])]
     );
     let discards = world.daemon.sent_of("attachment_discard");
     assert_eq!(discards.len(), 1);
@@ -167,7 +167,7 @@ fn a_pasted_picture_goes_with_the_words_once_it_is_uploaded_and_a_removed_one_do
 
     let mut after = rows().as_array().cloned().unwrap();
     after.push(
-        json!({"_tag": "user", "id": "u9", "entry": 9, "text": "why is it red?",
+        json!({"_tag": "user", "id": "u9", "entry": 9, "text": "[Picture 1] why is it red?",
                       "pictures": [picture(&kept, 40, 30)]}),
     );
     emit(&mut world, 1, true, timeline(Value::Array(after), idle()));
@@ -175,6 +175,83 @@ fn a_pasted_picture_goes_with_the_words_once_it_is_uploaded_and_a_removed_one_do
     assert!(
         world.daemon.sent_of("attachment_get").is_empty(),
         "drawn from the bytes the app pasted"
+    );
+}
+
+#[test]
+fn a_picture_sits_in_the_text_where_it_was_pasted_and_the_message_names_it_there() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Reply(talked())]);
+    daemon.on("attachment_put", taken);
+    let mut world = chat_on(daemon);
+    let write = |world: &mut World, text: &str| {
+        world.gesture(|app| app.type_text(text));
+        world.settle();
+    };
+    write(&mut world, "**compare ");
+    let first = paste(&mut world, &png(40, 30));
+    write(&mut world, "closely** with");
+    let second = paste(&mut world, &png(30, 40));
+    write(&mut world, "please");
+    let said = "compare Picture 1 closely with Picture 2 please";
+    let both = vec![first.clone(), second.clone()];
+    assert_eq!(
+        (composed(&world).as_str(), attached(&world)),
+        (said, both.clone())
+    );
+    assert!(world.runtime_is_at_rest(), "a chip stops the app");
+
+    press_chord(&mut world, "mod+a");
+    press_chord(&mut world, "mod+x");
+    assert_eq!((composed(&world).as_str(), attached(&world)), ("", vec![]));
+    press_chord(&mut world, "mod+v");
+    assert_eq!(
+        (composed(&world).as_str(), attached(&world)),
+        (said, both.clone()),
+        "pictures cut with their words come back with them"
+    );
+
+    world.gesture(|app| app.click(Target::key(format!("tile.c.chat.picture.{first}.remove"))));
+    world.settle();
+    assert_eq!(
+        (composed(&world).as_str(), attached(&world)),
+        ("compare closely with Picture 2 please", vec![second])
+    );
+    press_chord(&mut world, "mod+z");
+    assert_eq!(
+        (composed(&world).as_str(), attached(&world)),
+        (said, both.clone())
+    );
+
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        sends(&world),
+        [(
+            "**compare [Picture 1] closely** with [Picture 2] please".to_owned(),
+            both
+        )]
+    );
+}
+
+#[test]
+fn stashed_words_leave_their_pictures_in_the_composer_and_come_back_beside_them() {
+    let daemon = Daemon::scripted();
+    daemon.on("attachment_put", taken);
+    let mut world = chat_on(daemon);
+    world.gesture(|app| app.type_text("look"));
+    world.settle();
+    let id = paste(&mut world, &png(40, 30));
+    world.gesture(|app| app.type_text("here"));
+    world.settle();
+    press_chord(&mut world, "mod+s");
+    assert_eq!(
+        (composed(&world).as_str(), attached(&world)),
+        ("Picture 1", vec![id.clone()])
+    );
+    press_chord(&mut world, "mod+s");
+    assert_eq!(
+        (composed(&world).as_str(), attached(&world)),
+        ("Picture 1\n\nlook here", vec![id])
     );
 }
 
@@ -232,7 +309,7 @@ fn a_picture_comes_back_to_the_composer_when_its_message_is_refused_or_a_stop_ta
     world.settle();
     assert_eq!(
         (composed(&world).as_str(), attached(&world)),
-        ("look", vec![id.clone()])
+        ("Picture 1 look", vec![id.clone()])
     );
 
     press(&mut world, Key::Enter);
@@ -252,7 +329,7 @@ fn a_picture_comes_back_to_the_composer_when_its_message_is_refused_or_a_stop_ta
     emit(&mut world, 1, true, timeline(Value::Array(after), idle()));
     assert_eq!(
         (composed(&world).as_str(), attached(&world)),
-        ("", vec![id])
+        ("Picture 1", vec![id])
     );
 }
 
@@ -299,7 +376,7 @@ fn a_stop_takes_back_a_message_that_still_waits_for_its_upload() {
     world.settle();
     assert_eq!(
         (composed(&world).as_str(), attached(&world)),
-        ("look", vec![id])
+        ("Picture 1 look", vec![id])
     );
     assert!(sends(&world).is_empty());
 }
@@ -321,6 +398,6 @@ fn words_that_refuse_a_waiting_call_send_the_picture_beside_them_as_its_own_mess
 
     let refused = world.daemon.sent_of("chat_approve");
     assert_eq!(refused.len(), 1);
-    assert_eq!(refused[0]["words"], "not like this");
+    assert_eq!(refused[0]["words"], "[Picture 1] not like this");
     assert_eq!(sends(&world), [(String::new(), vec![id])]);
 }

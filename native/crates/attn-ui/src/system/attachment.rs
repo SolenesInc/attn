@@ -67,6 +67,26 @@ pub fn image_tile(
     door::clip_inside_corner(door::corner(tile, Radius::Card), Radius::Card)
 }
 
+/// The number of a picture among several, in its tile's lower corner: the one a message's words
+/// name it by.
+pub fn tile_number(number: usize, t: &Tokens) -> El {
+    let badge = door::corner(
+        door::inset(
+            row().fill(t.bg_overlay).items_center(),
+            Space::S6,
+            Space::S2,
+        ),
+        Radius::Tag,
+    )
+    .child(words(number.to_string(), Type::Small, t.text_primary));
+    door::inset(
+        row().absolute(0.0, 0.0).w_full().h_full().items_end(),
+        Space::S4,
+        Space::S4,
+    )
+    .child(badge)
+}
+
 /// What lies over a surface while files are dragged over it: the surface washed out, an accent
 /// edge, and `said` in its middle.
 pub fn drop_overlay(key: impl Into<String>, said: impl Into<Said>, t: &Tokens) -> El {

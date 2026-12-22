@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -5,11 +6,12 @@ use attn_protocol::{AttachmentDiscardMessage, AttachmentOwner, ChatPicture};
 use attn_ui::Tokens;
 use attn_ui::blocks::chat_pictures;
 use attn_ui::glyph;
-use attn_ui::system::{IconSize, icon_button, image_tile};
+use attn_ui::system::{IconSize, icon_button, image_tile, tile_number};
 use rune::{ClipboardImage, El, SurfaceFit, Tx};
 use serde_json::Value;
 
-use super::talk;
+use super::composer_md::picture_label;
+use super::talk::{self, Attached};
 use crate::State;
 use crate::asks::attach::{self, Chunked, Uploaded, upload};
 use crate::markdown::images::{self, CHAT_PICTURE_WIDTH, Pictures};
@@ -93,13 +95,13 @@ pub(super) fn discard(state: &mut State, id: &str, tx: &mut Tx) {
 /// The pictures that go with the next message, each with the button that takes it off.
 pub(super) fn tray(
     (pane, session): (&str, &str),
-    attached: &[ChatPicture],
+    attached: &[Attached],
     pictures: &Pictures,
     t: &Tokens,
 ) -> Option<El> {
-    let tiles: Vec<El> = (attached.iter().enumerate())
-        .map(|(i, picture)| {
-            let name = named(i, attached.len());
+    let tiles: Vec<El> = (attached.iter())
+        .map(|Attached { number, picture }| {
+            let name = picture_label(*number);
             let (owner, id) = (session.to_owned(), picture.id.clone());
             let remove = icon_button(
                 format!("tile.{pane}.chat.picture.{}.remove", picture.id),
@@ -107,12 +109,12 @@ pub(super) fn tray(
                 glyph::TIMES,
                 IconSize::Small,
             )
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| talk::detach(state, &owner, &id, tx))
+            .on_press(move |state: &mut State| talk::detach(state, &owner, &id))
             .build(t);
             tile(
                 (pane, session),
                 picture,
-                &name,
+                (&name, (attached.len() > 1).then_some(*number)),
                 pictures,
                 attach::TILE,
                 Some(remove.into()),
@@ -136,11 +138,11 @@ pub(super) fn said(
 ) -> Option<El> {
     let tiles: Vec<El> = (sent.iter().enumerate())
         .map(|(i, picture)| {
-            let name = named(i, sent.len());
+            let number = i + 1;
             tile(
                 (pane, session),
                 picture,
-                &name,
+                (&picture_label(number), (sent.len() > 1).then_some(number)),
                 pictures,
                 said_size(picture),
                 None,
@@ -151,10 +153,23 @@ pub(super) fn said(
     (!tiles.is_empty()).then(|| chat_pictures(tiles).role("list").label("Pictures"))
 }
 
-fn named(i: usize, count: usize) -> String {
-    match count {
-        1 => "Picture".to_owned(),
-        _ => format!("Picture {}", i + 1),
+pub(super) fn thumbnails(
+    session: &str,
+    attached: &[Attached],
+    pictures: &Pictures,
+) -> HashMap<String, rune::Pixels> {
+    (attached.iter())
+        .filter_map(|held| {
+            let shown = pictures.of_chat(session, &held.picture.id).flatten()?;
+            Some((held.picture.id.clone(), shown.pixels().clone()))
+        })
+        .collect()
+}
+
+pub(super) fn open(state: &mut State, session: &str, id: &str, tx: &mut Tx) {
+    match state.pictures.of_chat(session, id).flatten() {
+        Some(image) => images::show(state, image, "Picture", tx),
+        None => images::read_chat(state, session, id, tx),
     }
 }
 
@@ -167,7 +182,7 @@ fn said_size(picture: &ChatPicture) -> (f32, f32) {
 fn tile(
     (pane, session): (&str, &str),
     picture: &ChatPicture,
-    name: &str,
+    (name, number): (&str, Option<usize>),
     pictures: &Pictures,
     size: (f32, f32),
     remove: Option<El>,
@@ -182,14 +197,12 @@ fn tile(
             .pixels_fit(image.pixels(), SurfaceFit::Fill)
     });
     let (drawn_in, drawn) = (session.to_owned(), picture.id.clone());
-    let (pressed_in, pressed, alt) = (session.to_owned(), picture.id.clone(), name.to_owned());
+    let (pressed_in, pressed) = (session.to_owned(), picture.id.clone());
     let key = format!("tile.{pane}.chat.picture.{}", picture.id);
     image_tile(key, name, frame, size, remove, t)
+        .children(number.map(|number| tile_number(number, t)))
         .on_layout_tx(move |state: &mut State, _, tx: &mut Tx| {
             images::want_chat(state, &drawn_in, &drawn, tx)
         })
-        .on_press_tx(move |state: &mut State, tx: &mut Tx| match &shown {
-            Some(image) => images::show(state, image.clone(), &alt, tx),
-            None => images::read_chat(state, &pressed_in, &pressed, tx),
-        })
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| open(state, &pressed_in, &pressed, tx))
 }

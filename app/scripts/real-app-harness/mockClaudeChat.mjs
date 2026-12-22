@@ -44,7 +44,7 @@ function flag(args, name) {
 
 function contentText(content) {
   if (typeof content === 'string') return content;
-  return (content ?? []).map((block) => (typeof block === 'string' ? block : block?.text ?? '')).join('\n');
+  return (content ?? []).flatMap((block) => (typeof block === 'string' ? block : block?.text ?? [])).join('\n');
 }
 
 function contentImages(content) {

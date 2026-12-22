@@ -44,7 +44,7 @@ mod trigger;
 mod type_role;
 
 pub use ask::{AskChip, ask_mark};
-pub use attachment::{drop_overlay, file_chip, file_kind, file_size, image_tile};
+pub use attachment::{drop_overlay, file_chip, file_kind, file_size, image_tile, tile_number};
 pub use attndoc::{
     ATTNDOC_WIDE_MEASURE, attndoc_block_gutter_handle, attndoc_block_input, attndoc_block_row,
     attndoc_callout, attndoc_chip_strip, attndoc_code_frame, attndoc_column_pane,

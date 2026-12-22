@@ -1,4 +1,4 @@
-use rune::{Block, Mark, TextEdit};
+use rune::{Block, Mark, MarkRange, TextEdit};
 
 pub(super) fn new_draft() -> TextEdit {
     TextEdit::new("")
@@ -20,6 +20,162 @@ pub(super) fn new_draft() -> TextEdit {
             Block::Quote,
             Block::Code,
         ])
+}
+
+pub(super) fn picture_label(number: usize) -> String {
+    format!("Picture {number}")
+}
+
+pub(super) fn insert_picture(edit: &mut TextEdit, id: &str, number: usize) {
+    edit.clear_extra_carets();
+    edit.undo_group(|edit| {
+        if edit.active_block() == Block::Code {
+            open_line_below_code(edit);
+        }
+        let (start, _) = edit.range();
+        if (edit.text[..start].chars().next_back()).is_some_and(|c| !c.is_whitespace()) {
+            edit.insert(" ");
+        }
+        edit.insert_pill(id, &picture_label(number));
+        if !edit.text[edit.focus..].starts_with(' ') {
+            edit.insert(" ");
+        }
+    });
+}
+
+fn open_line_below_code(edit: &mut TextEdit) {
+    let from = edit.line_of_byte(edit.focus);
+    let end = (edit.paragraphs().into_iter().skip(from))
+        .take_while(|line| line.block == Block::Code)
+        .last()
+        .map_or(edit.text.len(), |line| line.range.end);
+    edit.set_caret(end);
+    edit.insert("\n");
+    edit.set_block(Block::Paragraph);
+}
+
+pub(super) fn remove_picture(edit: &mut TextEdit, id: &str) {
+    let mut places: Vec<_> = (edit.pills())
+        .filter(|(_, pill)| *pill == id)
+        .map(|(range, _)| range)
+        .collect();
+    places.reverse();
+    edit.undo_group(|edit| {
+        for place in places {
+            let end = place.end + usize::from(edit.text[place.end..].starts_with(' '));
+            cut(edit, place.start..end);
+        }
+    });
+}
+
+fn cut(edit: &mut TextEdit, range: std::ops::Range<usize>) {
+    let caret = match edit.focus {
+        at if at >= range.end => at - range.len(),
+        at => at.min(range.start),
+    };
+    edit.set_selection(range.start, range.end);
+    edit.insert("");
+    edit.set_caret(caret);
+}
+
+/// Leaves the label of a picture this draft does not hold as plain words: a chip pasted from
+/// another chat, or one an undo brings back after its picture failed to upload.
+pub(super) fn keep_pictures(edit: &mut TextEdit, held: impl Fn(&str) -> bool) {
+    if edit.pills().all(|(_, id)| held(id)) {
+        return;
+    }
+    let marks = (edit.marks().iter())
+        .filter(|m| !matches!(&m.mark, Mark::Pill(id) if !held(id)))
+        .cloned()
+        .collect();
+    edit.set_marks(marks);
+}
+
+pub(super) fn holds_only_pictures(edit: &TextEdit) -> bool {
+    let mut from = 0;
+    for (range, _) in edit.pills() {
+        if !edit.text[from..range.start].trim().is_empty() {
+            return false;
+        }
+        from = range.end;
+    }
+    edit.text[from..].trim().is_empty()
+}
+
+/// A draft's text and chips, put together from messages.
+#[derive(Default)]
+pub(super) struct Rebuilt {
+    text: String,
+    marks: Vec<MarkRange>,
+}
+
+impl Rebuilt {
+    /// Adds a message's words, with a chip where they name one of its pictures, given as
+    /// their ids and the numbers they take in the draft. A picture the words do not name goes
+    /// after them.
+    pub(super) fn add(&mut self, said: &str, pictures: &[(String, usize)]) {
+        if !self.text.is_empty() {
+            self.text.push_str("\n\n");
+        }
+        let mut unnamed: Vec<_> = pictures.iter().collect();
+        let mut rest = said;
+        while let Some((at, index)) = next_named(rest, pictures.len()) {
+            self.text.push_str(&rest[..at.start]);
+            self.put(&pictures[index]);
+            unnamed.retain(|(id, _)| *id != pictures[index].0);
+            rest = &rest[at.end..];
+        }
+        self.text.push_str(rest);
+        for picture in unnamed {
+            if (self.text.chars().next_back()).is_some_and(|c| !c.is_whitespace()) {
+                self.text.push(' ');
+            }
+            self.put(picture);
+        }
+    }
+
+    fn put(&mut self, (id, number): &(String, usize)) {
+        let start = self.text.len();
+        self.text.push_str(&picture_label(*number));
+        self.marks.push(MarkRange {
+            start,
+            end: self.text.len(),
+            mark: Mark::Pill(id.clone()),
+        });
+    }
+
+    pub(super) fn into_draft(self, edit: &mut TextEdit) {
+        edit.replace_text(self.text);
+        edit.set_marks(self.marks);
+    }
+}
+
+fn named(number: usize) -> String {
+    format!("[{}]", picture_label(number))
+}
+
+fn next_named(text: &str, count: usize) -> Option<(std::ops::Range<usize>, usize)> {
+    (0..count)
+        .filter_map(|index| {
+            let name = named(index + 1);
+            let start = text.find(&name)?;
+            Some((start..start + name.len(), index))
+        })
+        .min_by_key(|(at, _)| at.start)
+}
+
+pub(super) fn words_alone(text: &str, pictures: usize) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some((at, _)) = next_named(rest, pictures) {
+        out.push_str(&rest[..at.start]);
+        rest = &rest[at.end..];
+        if out.is_empty() || out.ends_with(char::is_whitespace) {
+            rest = rest.strip_prefix(' ').unwrap_or(rest);
+        }
+    }
+    out.push_str(rest);
+    out.trim().to_owned()
 }
 
 pub(super) fn enter_code_fence(edit: &mut TextEdit) -> bool {
@@ -116,15 +272,17 @@ fn apply_inline_delimiter(edit: &mut TextEdit, line_start: usize, focus: usize) 
         if inner_start >= inner_end {
             return false;
         }
-        let inner = edit.text[inner_start..inner_end].to_owned();
-        if inner.trim().is_empty() {
+        if edit.text[inner_start..inner_end].trim().is_empty() {
             return false;
         }
-        let inner_len = inner.len();
+        let inner_len = inner_end - inner_start;
         edit.set_selection(abs_open, focus);
-        edit.insert(&inner);
-        edit.set_selection(abs_open, abs_open + inner_len);
-        edit.set_mark(mark.clone());
+        edit.undo_group(|edit| {
+            cut(edit, inner_end..focus);
+            cut(edit, abs_open..inner_start);
+            edit.set_selection(abs_open, abs_open + inner_len);
+            edit.set_mark(mark.clone());
+        });
         edit.set_caret(abs_open + inner_len);
         edit.remove_mark(&mark);
         return true;
@@ -178,7 +336,9 @@ fn match_inline_closing(before: &str) -> Option<(usize, usize, Mark)> {
     None
 }
 
-pub(super) fn to_markdown(edit: &TextEdit) -> String {
+/// The draft as Markdown, with each chip as the name of its picture: `[Picture 1]` for the
+/// first of `pictures`, the ids in the order they are sent.
+pub(super) fn to_markdown(edit: &TextEdit, pictures: &[String]) -> String {
     if edit.text.trim().is_empty() {
         return String::new();
     }
@@ -209,7 +369,7 @@ pub(super) fn to_markdown(edit: &TextEdit) -> String {
             continue;
         }
 
-        let inline = render_inline(&edit.text, p.range.clone(), marks);
+        let inline = render_inline(&edit.text, p.range.clone(), marks, pictures);
         let formatted = match p.block {
             Block::Paragraph => {
                 ordered_counts.fill(0);
@@ -291,16 +451,22 @@ fn code_fence_for(lines: &[&str]) -> String {
     "`".repeat((max_run + 1).max(3))
 }
 
-fn render_inline(text: &str, range: std::ops::Range<usize>, marks: &[rune::MarkRange]) -> String {
+fn render_inline(
+    text: &str,
+    range: std::ops::Range<usize>,
+    marks: &[MarkRange],
+    pictures: &[String],
+) -> String {
     if range.is_empty() {
         return String::new();
     }
-    let relevant: Vec<&rune::MarkRange> = marks
+    let relevant: Vec<&MarkRange> = marks
         .iter()
         .filter(|m| m.end > range.start && m.start < range.end)
+        .filter(|m| m.mark.pill_id().is_none())
         .collect();
     if relevant.is_empty() {
-        return text[range].to_owned();
+        return with_pictures_named(text, range, marks, pictures);
     }
 
     let mut cuts = vec![range.start, range.end];
@@ -317,7 +483,7 @@ fn render_inline(text: &str, range: std::ops::Range<usize>, marks: &[rune::MarkR
         if a >= b {
             continue;
         }
-        let slice = &text[a..b];
+        let slice = with_pictures_named(text, a..b, marks, pictures);
         let mut bold = false;
         let mut italic = false;
         let mut strike = false;
@@ -336,9 +502,9 @@ fn render_inline(text: &str, range: std::ops::Range<usize>, marks: &[rune::MarkR
             }
         }
         let mut piece = if code {
-            wrap_inline_code(slice)
+            wrap_inline_code(&slice)
         } else {
-            slice.to_owned()
+            slice
         };
         if strike {
             piece = format!("~~{piece}~~");
@@ -354,6 +520,29 @@ fn render_inline(text: &str, range: std::ops::Range<usize>, marks: &[rune::MarkR
         }
         out.push_str(&piece);
     }
+    out
+}
+
+fn with_pictures_named(
+    text: &str,
+    range: std::ops::Range<usize>,
+    marks: &[MarkRange],
+    pictures: &[String],
+) -> String {
+    let mut out = String::new();
+    let mut from = range.start;
+    for m in marks {
+        let index = (m.mark.pill_id()).and_then(|id| pictures.iter().position(|p| p == id));
+        if let Some(index) = index
+            && m.start >= from
+            && m.end <= range.end
+        {
+            out.push_str(&text[from..m.start]);
+            out.push_str(&named(index + 1));
+            from = m.end;
+        }
+    }
+    out.push_str(&text[from..range.end]);
     out
 }
 
