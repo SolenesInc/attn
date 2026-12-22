@@ -43,11 +43,12 @@ return {
 - `ui.list` scrolls on its own, so keep it the last child of a column with `grow = 1, minH = 0`. Pass `scrollY = false` to share scroll with an enclosing `ui.col({ scrollY = true })`.
 - Draw `ui.field`, `ui.keys`, `ui.popover`, and `ui.menu` from `render` (anchored to a row part by key when needed), never inside `row` or `head`, because cached rows drop those parts on redraw.
 - Do not require `@attn/tile` (that is for views; the check refuses it). Use `attn.size()` for layout size (treat `0, 0` before first layout as wide). Per-frame motion uses `attn.everyFrame(true)` with exported `frame(dt)`: return `true` only when parts must rebuild (`nil` or `false` updates canvases and `ui.live` values without rebuilding parts). `task.wait(seconds)` and `task.delay(seconds, fn)` are for waiting.
-- `attn.run(command, args)`, `store.put(...parts, value)`, and `store.remove(...parts)` run only from a user act (press, key/text, submit, paste, menu pick, drop, or link press — not `frame`, `reappear`, hover, `onFocus`, drag move, or scroll) and return `{ outcome, reason, run }`. A handler may run at most one command or write first; after it answers, only `store.put` and `store.remove` may run (sequentially). On the phone only `agent.open` runs; other commands and writes return `refused`.
+- `attn.run(command, args)` and a write to home data (`store.put(...parts, value)`, `store.remove(...parts)`) run only from a user act (press, key/text, submit, paste, menu pick, drop, or link press — not `frame`, `reappear`, hover, `onFocus`, drag move, or scroll) and return `{ outcome, reason, run }`. A handler may run at most one command or home write first; after it answers, only `store.put` and `store.remove` may run (sequentially). Writes to window and machine data answer at once from any handler, timer, or `frame`, outside that limit. On the phone only `agent.open` runs; other commands and home writes return `refused`.
 - Bind `Escape` in a screen only while it has somewhere to go back to (such as closing a detail view), so `Escape` still lets the user leave the tile.
+- A `ui.list` row's key, for an `anchor` or `attn.scrollIntoView`, is `<list key>/<item key>`.
 - Give every `ui.keys` a `key` (the check requires it). Keys are scoped to each screen drawing (`attn.focus`, `attn.scrollIntoView`, and overlay `anchor` act only on the calling drawing). `attn.focus(key)` on a `ui.list` puts its cursor on its first row unless it is already on one of its rows. A `ui.keys` hears unbound typed keys in `onText` (`{ text, paste }`), including while a `ui.list` inside holds focus, so typing on a list can feed a field with `attn.appendText(key, text)` and `attn.focus(key)`. Neither `attn.setText` nor `attn.appendText` runs the field's `onChange`; read `attn.text(key)` for the updated text.
 - Each tile keeps its own `attn.subject()` for life, along with separate field drafts and list cursors.
-- In a sidebar screen, put the main agent list first so attention-queue shortcuts (⌘↓ / ⌘↑) walk it. A sidebar screen draws inside attn's sidebar frame (with its resize edge) in the attention queue flow only, and keeps its state across flow switches and daemon reconnects.
+- In a sidebar screen, put the main agent list first: ⌘↓ / ⌘↑ walk it. A sidebar screen draws inside attn's sidebar frame (with its resize edge) in the attention queue flow only, and keeps its state across flow switches and daemon reconnects.
 - The phone omits desktop-only `store.of("attn")` data (listed under "On the desktop only" in `attn module guide types`), so handle `nil` or empty values if the screen also shows on the phone.
 
 ## attn's elements in a screen
@@ -66,33 +67,11 @@ return {
 
 ## A module's own data
 
-A module declares `[data.<name>]` in `module.toml`; its own screens read it with `store.read.value("<name>", ...)` and list it with `store.list("<name>", spec)` (desktop only; not sent to the phone). Store collections as maps keyed by item id so `store.list("<name>", spec)` updates one item at a time.
+A module declares `[data.<name>]` in `module.toml`; its own screens read it with `store.read.value("<name>", ...)` and list it with `store.list("<name>", spec)`. Store collections as maps keyed by item id so `store.list("<name>", spec)` updates one item at a time.
 
-Screens write their own module's data with `store.put(...parts, value)` and `store.remove(...parts)` when the data's `allow` includes `"person"`. Because `attn.now()` has 1-second resolution, deduplicate time-based keys:
+Without `in`, a name lives at the home, where programs, agents, and other machines reach it, but not the phone. Use `in = "window"` for a typed filter, open peek, or picked row, and `in = "machine"` for filter choices and folded sections. Both survive a reload and a home restart, and work on phones. A window's drawings of a screen share them: `attn.drawing()` names each one.
 
-```luau
-local function add(title: string)
-	local added = attn.now()
-	local key, n = added, 1
-	while store.read.value("todo", key) ~= nil do
-		n += 1
-		key = added .. "-" .. n
-	end
-	store.put("todo", key, { title = title, added = added })
-end
-```
-
-To save state after a command, run the command first and then write:
-
-```luau
-onPress = function()
-	local draft = attn.text("draft")
-	local sent = attn.run("reply", { text = draft })
-	if sent.outcome ~= "ok" then
-		store.put("drafts", "reply", { text = draft, reason = sent.reason })
-	end
-end
-```
+Screens write their own module's data with `store.put(...parts, value)` and `store.remove(...parts)` (home data must `allow` `"person"`). `attn.now()` has 1-second resolution: add a counter when a key made from it is taken.
 
 ## When it goes wrong
 
