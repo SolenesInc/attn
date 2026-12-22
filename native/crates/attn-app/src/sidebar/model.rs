@@ -5,6 +5,8 @@ use attn_client::Facts;
 use attn_protocol::{Harness, Session};
 use serde_json::Value;
 
+use crate::tile_kinds::TileKind;
+
 /// Desktops 1 to 9 have their own shortcut slot; the rest number on from 10.
 const SHORTCUT_SLOTS: i64 = 9;
 
@@ -195,17 +197,7 @@ impl TileRow {
         if self.view {
             return "VIEW";
         }
-        match self.kind.as_str() {
-            "seed" => "SEED",
-            "markdown" => "DOC",
-            "browser" => "WEB",
-            "notebook" => "NOTE",
-            crate::machines::KIND => "MACH",
-            crate::artifact::tile::KIND => "ART",
-            crate::module::KIND => "MOD",
-            crate::surface::KIND => "SRF",
-            _ => "TILE",
-        }
+        TileKind::parse(&self.kind).map_or("TILE", TileKind::word)
     }
 
     pub fn icon(&self) -> &'static rune::Icon {
@@ -217,16 +209,7 @@ impl TileRow {
 }
 
 pub fn tile_icon(kind: &str) -> &'static rune::Icon {
-    match kind {
-        "seed" => &attn_ui::icon::GARDEN,
-        "markdown" => &attn_ui::icon::MARKDOWN,
-        "browser" => &attn_ui::icon::BROWSER,
-        crate::machines::KIND => &attn_ui::icon::MACHINES,
-        crate::artifact::tile::KIND => &attn_ui::icon::ARTIFACT,
-        crate::module::KIND => &attn_ui::icon::BOARD,
-        crate::surface::KIND => &attn_ui::icon::BOARD,
-        _ => &attn_ui::icon::NOTEBOOK,
-    }
+    TileKind::parse(kind).map_or(&attn_ui::icon::NOTEBOOK, TileKind::icon)
 }
 
 fn web_site(url: &str) -> String {
@@ -277,16 +260,8 @@ pub(crate) fn tile_title_with_draft(
     if let Some(view) = crate::BuiltInView::shown_by(kind, Some(params)) {
         return view.title().to_owned();
     }
-    let readable = content.filter(|c| c.error.as_deref().is_none_or(str::is_empty));
-    if kind == "markdown"
-        && let Some(title) = readable
-            .and_then(|c| document_title(&c.content))
-            .or_else(|| draft_title.map(str::to_owned))
-    {
-        return title;
-    }
-    match kind {
-        "seed" if !params.is_empty() => garden
+    match TileKind::parse(kind) {
+        Some(TileKind::Seed) if !params.is_empty() => garden
             .and_then(|g| crate::garden::shown_seed(g, seeds, params))
             .or_else(|| {
                 seeds
@@ -295,30 +270,35 @@ pub(crate) fn tile_title_with_draft(
                     .map(std::sync::Arc::as_ref)
             })
             .map_or_else(|| params.to_owned(), |s| s.title.clone()),
-        "seed" => "seed".into(),
-        "browser" if !params.is_empty() => web_site(params),
-        crate::machines::KIND => "Machines".into(),
-        crate::module::KIND => crate::module::tile_title(modules, params),
-        crate::surface::KIND => crate::surface::tile_title(params),
-        crate::artifact::tile::KIND => crate::artifact::tile::title(artifacts, params),
-        "notebook" => crate::notebook::Params::parse(params)
+        Some(TileKind::Seed) => "seed".into(),
+        Some(TileKind::Browser) if !params.is_empty() => web_site(params),
+        Some(TileKind::Machines) => "Machines".into(),
+        Some(TileKind::Module) => crate::module::tile_title(modules, params),
+        Some(TileKind::Surface) => crate::surface::tile_title(params),
+        Some(TileKind::Artifact) => crate::artifact::tile::title(artifacts, params),
+        Some(TileKind::Notebook) => crate::notebook::Params::parse(params)
             .path
             .map_or_else(|| "Editor".into(), |path| basename(&path)),
-        _ => {
-            let path = if kind == "markdown" {
-                content
+        Some(TileKind::Markdown) => content
+            .filter(|c| c.error.as_deref().is_none_or(str::is_empty))
+            .and_then(|c| document_title(&c.content))
+            .or_else(|| draft_title.map(str::to_owned))
+            .unwrap_or_else(|| {
+                let path = content
                     .map(|c| c.path.clone())
                     .filter(|p| !p.is_empty())
-                    .unwrap_or_else(|| path_in(params))
-            } else {
-                params.to_owned()
-            };
-            if path.is_empty() {
-                kind.to_owned()
-            } else {
-                basename(&path)
-            }
-        }
+                    .unwrap_or_else(|| path_in(params));
+                basename_or(&path, kind)
+            }),
+        Some(TileKind::Browser) | None => basename_or(params, kind),
+    }
+}
+
+fn basename_or(path: &str, unnamed: &str) -> String {
+    if path.is_empty() {
+        unnamed.to_owned()
+    } else {
+        basename(path)
     }
 }
 

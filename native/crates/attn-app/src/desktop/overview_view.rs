@@ -6,6 +6,7 @@ use rune::{El, Tx, el, memo};
 use super::layout::{self, Column, Leaf, LeafKind, Node, Rows};
 use super::overview::{self, Overview, Spot};
 use crate::State;
+use crate::tile_kinds::TileKind;
 
 struct Arrangement {
     columns: Vec<Column>,
@@ -330,9 +331,9 @@ fn picture(
                 Miniature::screen(screen, ground)
             }),
         LeafKind::Tile { kind, params, .. } if current => {
-            let body = match kind.as_str() {
-                "markdown" => document(state, desktop, &leaf.id, full.0, t),
-                "seed" => Some(seed(state, desktop, &leaf.id, params.as_deref(), t)),
+            let body = match TileKind::parse(kind) {
+                Some(TileKind::Markdown) => document(state, desktop, &leaf.id, full.0, t),
+                Some(TileKind::Seed) => Some(seed(state, desktop, &leaf.id, params.as_deref(), t)),
                 _ => None,
             };
             body.map(|body| Miniature::body(body, full, scale, t))

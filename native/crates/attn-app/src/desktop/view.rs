@@ -16,6 +16,7 @@ use crate::State;
 use crate::shell::Holder;
 use crate::sidebar::queue;
 use crate::terminal::{InApp, Release, Terminals, accelerator};
+use crate::tile_kinds::TileKind;
 
 /// The tile area's element.
 pub(super) const TILES: &str = "tiles";
@@ -1018,20 +1019,6 @@ fn terminal_name(title: &str, session: Option<&Session>) -> String {
     }
 }
 
-pub(crate) fn tile_kind_label(kind: &str) -> &str {
-    match kind {
-        "markdown" => "Markdown",
-        "browser" => "Browser",
-        "seed" => "Seed",
-        "notebook" => "Editor",
-        crate::machines::KIND => "Machines",
-        crate::artifact::tile::KIND => "Artifact",
-        crate::module::KIND => "Module",
-        crate::surface::KIND => "Surface",
-        other => other,
-    }
-}
-
 pub(crate) fn pane_of<'a>(desktop: &'a Desktop, id: &str) -> Option<&'a Pane> {
     desktop.panes.iter().find(|p| p.pane_id == id)
 }
@@ -1208,153 +1195,143 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                 ..
             },
             _,
-        ) if kind == "markdown" => {
-            let key = attn_client::TileKey {
-                desktop: desktop.id.clone(),
-                tile: leaf.id.clone(),
-            };
-            let content = cx.contents.get(&key);
-            let raw_params = params.as_deref().unwrap_or("");
-            let keep_dirty = cx
-                .notebook
-                .tiles
-                .get(&leaf.id)
-                .and_then(|s| s.open())
-                .is_some_and(|o| {
-                    o.live.is_some()
-                        || o.block_ot
-                        || o.dirty()
-                        || o.save.writing.is_some()
-                        || o.save.conflict.is_some()
-                });
-            let show_editor = crate::markdown::plain_markdown_tile(raw_params, content, keep_dirty)
-                .is_some()
-                || (content.is_none() && cx.notebook.tiles.contains_key(&leaf.id));
-            if show_editor {
-                let agent = crate::notebook::agent::shown_in_tile(
-                    cx.facts,
-                    cx.notebook,
-                    cx.marks.0,
+        ) => {
+            let params = params.as_deref().unwrap_or("");
+            match TileKind::parse(kind) {
+                Some(TileKind::Markdown) => {
+                    let key = attn_client::TileKey {
+                        desktop: desktop.id.clone(),
+                        tile: leaf.id.clone(),
+                    };
+                    let content = cx.contents.get(&key);
+                    let keep_dirty = cx
+                        .notebook
+                        .tiles
+                        .get(&leaf.id)
+                        .and_then(|s| s.open())
+                        .is_some_and(|o| {
+                            o.live.is_some()
+                                || o.block_ot
+                                || o.dirty()
+                                || o.save.writing.is_some()
+                                || o.save.conflict.is_some()
+                        });
+                    let show_editor =
+                        crate::markdown::plain_markdown_tile(params, content, keep_dirty).is_some()
+                            || (content.is_none() && cx.notebook.tiles.contains_key(&leaf.id));
+                    if show_editor {
+                        let agent = crate::notebook::agent::shown_in_tile(
+                            cx.facts,
+                            cx.notebook,
+                            cx.marks.0,
+                            &leaf.id,
+                            session.as_deref(),
+                        );
+                        let body = crate::notebook::tile_body(
+                            cx.notebook,
+                            cx.facts,
+                            cx.marks,
+                            &leaf.id,
+                            (&cx.keys.notebook, agent),
+                            cx.now_ms,
+                            t,
+                        );
+                        col()
+                            .key(format!("tile.{}.document", leaf.id))
+                            .role("document")
+                            .label(&title)
+                            .holds_keys(held)
+                            .w_full()
+                            .grow(1.0)
+                            .min_h(0.0)
+                            .child(body)
+                    } else {
+                        let machines = crate::machine::Machines::of(cx.facts);
+                        match content {
+                            Some(content) if let Some(view) = content.message.view.as_ref() => {
+                                crate::view::body(
+                                    (&leaf.id, held, &title),
+                                    (session.as_deref(), cx.keys.send_marks.as_deref()),
+                                    (content, view),
+                                    machines,
+                                    (cx.view_tiles, cx.pictures),
+                                    (
+                                        cx.now_ms,
+                                        cx.following,
+                                        cx.reduced,
+                                        cx.typing_script == Some(leaf.id.as_str()),
+                                    ),
+                                    t,
+                                )
+                            }
+                            content => crate::markdown::body(
+                                (&leaf.id, held),
+                                &title,
+                                session.as_deref(),
+                                content,
+                                (
+                                    machines,
+                                    crate::review::setup::Servers {
+                                        sessions: &cx.facts.sessions,
+                                        settings: &cx.facts.settings,
+                                        harnesses: &cx.facts.harnesses,
+                                        now_ms: cx.now_ms,
+                                    },
+                                ),
+                                (cx.pictures, cx.marks.0, cx.marks.1),
+                                t,
+                            ),
+                        }
+                    }
+                }
+                Some(TileKind::Seed) => crate::garden::tile_body(
+                    &desktop.id,
                     &leaf.id,
-                    session.as_deref(),
-                );
-                let body = crate::notebook::tile_body(
-                    cx.notebook,
+                    params,
+                    cx.seeds,
+                    Some(cx.marks.0),
+                    t,
+                ),
+                Some(TileKind::Notebook) => {
+                    let agent = crate::notebook::agent::shown_in_tile(
+                        cx.facts,
+                        cx.notebook,
+                        cx.marks.0,
+                        &leaf.id,
+                        session.as_deref(),
+                    );
+                    crate::notebook::tile_body(
+                        cx.notebook,
+                        cx.facts,
+                        cx.marks,
+                        &leaf.id,
+                        (&cx.keys.notebook, agent),
+                        cx.now_ms,
+                        t,
+                    )
+                }
+                Some(TileKind::Machines) => crate::machines::tile_body(
+                    cx.machines,
                     cx.facts,
-                    cx.marks,
-                    &leaf.id,
-                    (&cx.keys.notebook, agent),
+                    &cx.keys.machines,
                     cx.now_ms,
                     t,
-                );
-                col()
-                    .key(format!("tile.{}.document", leaf.id))
-                    .role("document")
-                    .label(&title)
-                    .holds_keys(held)
-                    .w_full()
-                    .grow(1.0)
-                    .min_h(0.0)
-                    .child(body)
-            } else {
-                let machines = crate::machine::Machines::of(cx.facts);
-                match content {
-                    Some(content) if let Some(view) = content.message.view.as_ref() => {
-                        crate::view::body(
-                            (&leaf.id, held, &title),
-                            (session.as_deref(), cx.keys.send_marks.as_deref()),
-                            (content, view),
-                            machines,
-                            (cx.view_tiles, cx.pictures),
-                            (
-                                cx.now_ms,
-                                cx.following,
-                                cx.reduced,
-                                cx.typing_script == Some(leaf.id.as_str()),
-                            ),
-                            t,
-                        )
-                    }
-                    content => crate::markdown::body(
-                        (&leaf.id, held),
-                        &title,
-                        session.as_deref(),
-                        content,
-                        (
-                            machines,
-                            crate::review::setup::Servers {
-                                sessions: &cx.facts.sessions,
-                                settings: &cx.facts.settings,
-                                harnesses: &cx.facts.harnesses,
-                                now_ms: cx.now_ms,
-                            },
-                        ),
-                        (cx.pictures, cx.marks.0, cx.marks.1),
-                        t,
-                    ),
+                ),
+                Some(TileKind::Browser) => {
+                    crate::browser::page_area(cx.browsers, &browser_page(desktop, leaf), t)
                 }
+                Some(TileKind::Artifact) => {
+                    crate::artifact::tile::body(cx.state, &desktop.id, &leaf.id, params, t)
+                }
+                Some(TileKind::Module) => {
+                    crate::module::tile_body(cx.state, &desktop.id, &leaf.id, params, t)
+                }
+                Some(TileKind::Surface) => {
+                    crate::surface::tile_body(cx.state, &desktop.id, &leaf.id, params, t)
+                }
+                None => empty(t, kind),
             }
         }
-        (LeafKind::Tile { kind, params, .. }, _) if kind == "seed" => crate::garden::tile_body(
-            &desktop.id,
-            &leaf.id,
-            params.as_deref().unwrap_or(""),
-            cx.seeds,
-            Some(cx.marks.0),
-            t,
-        ),
-        (LeafKind::Tile { kind, session, .. }, _) if kind == "notebook" => {
-            let agent = crate::notebook::agent::shown_in_tile(
-                cx.facts,
-                cx.notebook,
-                cx.marks.0,
-                &leaf.id,
-                session.as_deref(),
-            );
-            crate::notebook::tile_body(
-                cx.notebook,
-                cx.facts,
-                cx.marks,
-                &leaf.id,
-                (&cx.keys.notebook, agent),
-                cx.now_ms,
-                t,
-            )
-        }
-        (LeafKind::Tile { kind, .. }, _) if kind == crate::machines::KIND => {
-            crate::machines::tile_body(cx.machines, cx.facts, &cx.keys.machines, cx.now_ms, t)
-        }
-        (LeafKind::Tile { kind, .. }, _) if kind == crate::browser::KIND => {
-            crate::browser::page_area(cx.browsers, &browser_page(desktop, leaf), t)
-        }
-        (LeafKind::Tile { kind, params, .. }, _) if kind == crate::artifact::tile::KIND => {
-            crate::artifact::tile::body(
-                cx.state,
-                &desktop.id,
-                &leaf.id,
-                params.as_deref().unwrap_or(""),
-                t,
-            )
-        }
-        (LeafKind::Tile { kind, params, .. }, _) if kind == crate::module::KIND => {
-            crate::module::tile_body(
-                cx.state,
-                &desktop.id,
-                &leaf.id,
-                params.as_deref().unwrap_or(""),
-                t,
-            )
-        }
-        (LeafKind::Tile { kind, params, .. }, _) if kind == crate::surface::KIND => {
-            crate::surface::tile_body(
-                cx.state,
-                &desktop.id,
-                &leaf.id,
-                params.as_deref().unwrap_or(""),
-                t,
-            )
-        }
-        (LeafKind::Tile { kind, .. }, _) => empty(t, tile_kind_label(kind)),
     });
     let look = super::tile_look::Look::of(
         matches!(leaf.kind, LeafKind::Pane),

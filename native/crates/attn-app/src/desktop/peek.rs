@@ -17,6 +17,7 @@ use super::shelf::Shelf;
 use crate::State;
 use crate::requests::Answer;
 use crate::sidebar::AgentState;
+use crate::tile_kinds::TileKind;
 
 const OPEN_DELAY: f64 = 0.18;
 const SWITCH_DELAY: f64 = 0.06;
@@ -740,7 +741,10 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
         .map(|s| AgentState::parse(&s.state));
     let kind = match tree.find_leaf(&open.leaf) {
         Some(Node::Leaf(l)) => match &l.kind {
-            LeafKind::Tile { kind, .. } => Some(super::view::tile_kind_label(kind).to_owned()),
+            LeafKind::Tile { kind, .. } => Some(
+                TileKind::parse(kind)
+                    .map_or_else(|| kind.clone(), |known| known.label().to_owned()),
+            ),
             LeafKind::Pane => None,
         },
         _ => None,

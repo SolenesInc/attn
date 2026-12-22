@@ -134,8 +134,8 @@ func (d *Daemon) resolvedDesktopTileDock(desktopID string, dock desktopTileDock)
 	existing, docked := tileLeafByID(desktop.Tree, dock.tileID)
 	if !docked {
 		dock.params, err = d.validatedNewTileParams(desktop.ProfileID, dock.tileKind, dock.params)
-		if err == nil && dock.tileKind == string(layouttree.TileKindSeed) {
-			err = d.requireSeedInProfile(dock.params, desktop.ProfileID, false)
+		if err == nil {
+			err = d.requireTileParamsInProfile(desktop.ProfileID, dock.tileKind, dock.params)
 		}
 		return dock, err
 	}
@@ -146,34 +146,10 @@ func (d *Daemon) resolvedDesktopTileDock(desktopID string, dock desktopTileDock)
 		dock.sessionID = existing.TileSessionID
 	}
 	dock.params, err = d.effectiveTileParams(desktop.ProfileID, existing, dock.params)
-	if err == nil && dock.tileKind == string(layouttree.TileKindSeed) {
-		err = d.requireSeedInProfile(dock.params, desktop.ProfileID, false)
+	if err == nil {
+		err = d.requireTileParamsInProfile(desktop.ProfileID, dock.tileKind, dock.params)
 	}
 	return dock, err
-}
-
-func (d *Daemon) effectiveTileParams(profileID string, tile layouttree.TileLeaf, requested string) (string, error) {
-	if requested == "" || requested == tile.TileParams {
-		return tile.TileParams, nil
-	}
-	if tile.TileKind == string(layouttree.TileKindMarkdown) {
-		want, wantErr := d.markdownTileDocument(requested)
-		if shown, err := d.markdownTileDocument(tile.TileParams); wantErr == nil && err == nil && shown == want {
-			return d.storedTileParams(shown), nil
-		}
-		return "", profiles.Errorf(profiles.CodeInvalid, "markdown tile %s keeps its file %s; dock a new tile for another file", tile.TileID, tile.TileParams)
-	}
-	if tile.TileKind == string(layouttree.TileKindModule) {
-		want, err := d.moduleTileParams(requested)
-		if err != nil {
-			return "", err
-		}
-		if shown, err := d.moduleTileParams(tile.TileParams); err == nil && shown == want {
-			return shown, nil
-		}
-		return "", profiles.Errorf(profiles.CodeInvalid, "module tile %s keeps its screen %s; dock a new tile for another screen", tile.TileID, tile.TileParams)
-	}
-	return d.validatedTileParams(profileID, tile.TileKind, requested)
 }
 
 func (d *Daemon) checkedTileSession(desktop profiles.Desktop, sessionID protocol.SessionID) error {
@@ -191,58 +167,6 @@ func (d *Daemon) checkedTileSession(desktop profiles.Desktop, sessionID protocol
 		return profiles.Errorf(profiles.CodeCrossProfile, "session %s belongs to profile %q and desktop %s to profile %q; a tile can only follow an agent of its own profile", sessionID, profileID, desktop.ID, desktop.ProfileID)
 	}
 	return nil
-}
-
-func (d *Daemon) validatedNewTileParams(profileID, kind, params string) (string, error) {
-	switch layouttree.TileKind(kind) {
-	case layouttree.TileKindMarkdown:
-		if view, named := profiles.ViewNamed(params); named {
-			return d.storedViewTileParams(profileID, view)
-		}
-		document, err := d.markdownTileDocument(params)
-		if err != nil {
-			return "", profiles.Errorf(profiles.CodeInvalid, "%v", err)
-		}
-		return d.storedTileParams(document), nil
-	case layouttree.TileKindBrowser:
-		if params == "" {
-			return "", nil
-		}
-		return d.validatedTileParams(profileID, kind, params)
-	case layouttree.TileKindSeed, layouttree.TileKindNotebook, layouttree.TileKindArtifact:
-		return d.validatedTileParams(profileID, kind, params)
-	case layouttree.TileKindMachines:
-		return "", nil
-	case layouttree.TileKindModule:
-		return d.moduleTileParams(params)
-	case layouttree.TileKindSurface:
-		return d.surfaceTileParams(profileID, params)
-	}
-	return "", profiles.Errorf(profiles.CodeInvalid, "tile kind %q is not one of markdown, browser, seed, notebook, machines, artifact, module or surface", kind)
-}
-
-func (d *Daemon) validatedTileParams(profileID, kind, params string) (string, error) {
-	switch kind {
-	case string(layouttree.TileKindArtifact):
-		return d.artifactTileParams(profileID, params)
-	case string(layouttree.TileKindSurface):
-		return d.surfaceTileParams(profileID, params)
-	case string(layouttree.TileKindBrowser):
-		url, err := validateBrowserURL(params)
-		if err != nil {
-			return "", profiles.Errorf(profiles.CodeInvalid, "%v", err)
-		}
-		return url, nil
-	case string(layouttree.TileKindNotebook):
-		return params, nil
-	case string(layouttree.TileKindSeed):
-		if _, _, err := d.readSeed(params); err != nil {
-			return "", profiles.Errorf(profiles.CodeNotFound, "%v", err)
-		}
-		return params, nil
-	default:
-		return "", profiles.Errorf(profiles.CodeInvalid, "tile parameters cannot be updated for tile kind %q", kind)
-	}
 }
 
 type desktopTileUpdate struct {
@@ -328,23 +252,21 @@ func (d *Daemon) checkedDesktopTileUpdate(desktopID string, update desktopTileUp
 	if err := d.checkedTileSession(desktop, update.sessionID); err != nil {
 		return update, err
 	}
-	if update.tabs != nil && tile.TileKind != string(layouttree.TileKindBrowser) {
+	rules, _ := rulesOfTileKind(tile.TileKind)
+	if update.tabs != nil && !rules.hasTabs {
 		return update, profiles.Errorf(profiles.CodeInvalid, "tile %s is a %s tile; only a browser tile has tabs", update.tileID, tile.TileKind)
 	}
 	if !update.hasParams {
 		return update, nil
 	}
 	if update.params == "" {
-		switch layouttree.TileKind(tile.TileKind) {
-		case layouttree.TileKindNotebook, layouttree.TileKindBrowser:
+		if rules.mayDropParams {
 			return update, nil
 		}
 		return update, profiles.Errorf(profiles.CodeInvalid, "a %s tile cannot drop its tile_params; only a notebook tile falls back to the default root, and a browser tile to an empty tab", tile.TileKind)
 	}
-	if tile.TileKind == string(layouttree.TileKindSeed) {
-		if err := d.requireSeedInProfile(update.params, desktop.ProfileID, false); err != nil {
-			return update, err
-		}
+	if err := d.requireTileParamsInProfile(desktop.ProfileID, tile.TileKind, update.params); err != nil {
+		return update, err
 	}
 	update.params, err = d.effectiveTileParams(desktop.ProfileID, tile, update.params)
 	return update, err

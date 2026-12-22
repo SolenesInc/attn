@@ -116,18 +116,12 @@ func (d *Daemon) openAgentTile(location agentLocation, tile agentTile, focus boo
 }
 
 func (d *Daemon) openTileID(desktop profiles.Desktop, tile agentTile) string {
-	if tile.tileKind != string(layouttree.TileKindMarkdown) {
-		return tile.tileID
-	}
-	want, err := d.markdownTileDocument(tile.params)
-	if err != nil {
+	rules, _ := rulesOfTileKind(tile.tileKind)
+	if rules.sameContent == nil {
 		return tile.tileID
 	}
 	for _, leaf := range layouttree.TileLeaves(desktop.Tree) {
-		if leaf.TileKind != tile.tileKind {
-			continue
-		}
-		if shown, err := d.markdownTileDocument(leaf.TileParams); err == nil && shown == want {
+		if leaf.TileKind == tile.tileKind && rules.sameContent(d, leaf.TileParams, tile.params) {
 			return leaf.TileID
 		}
 	}

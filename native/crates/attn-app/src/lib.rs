@@ -80,6 +80,7 @@ mod system_idle;
 pub mod tauri_settings;
 mod terminal;
 mod tile_agent;
+mod tile_kinds;
 mod title_bar;
 mod update_run;
 mod view;
