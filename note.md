@@ -1,0 +1,1 @@
+The glossary now says what a module version is in plain words: one saved copy of the module's files, like a commit. It said "one state of the folder that attn ran", but attn now also saves files that never ran, such as a broken save that undo is about to write over. The user approved the wording.
