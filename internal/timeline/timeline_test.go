@@ -191,6 +191,55 @@ func TestTheCallsOfARunThatIsOverFoldIntoOneWorkRowThatChatRowsUnfolds(t *testin
 	s.matches()
 }
 
+func TestAMessageFoldsTheCallsBeforeItWhileTheRunGoesOnButNeverACallStillRunning(t *testing.T) {
+	chat, s := openChat(t)
+	s.pull()
+	waits := chatlog.Call{Tool: chatlog.ToolExecute, Name: "Bash", Subject: "git push", Status: chatlog.CallRunning, Started: 1300}
+	commit(t, chat, user("u1", "ship it", 1000),
+		call("c2", chatlog.ToolRead, "a.go", chatlog.CallDone, 1100),
+		call("c3", chatlog.ToolRead, "b.go", chatlog.CallDone, 1200),
+		chatlog.Add{ID: "c4", Data: waits},
+		chatlog.Add{ID: "a5", Data: chatlog.Assistant{Text: "Pushing next.", At: 1400}},
+		call("c6", chatlog.ToolRead, "c.go", chatlog.CallDone, 1500),
+		call("c7", chatlog.ToolRead, "d.go", chatlog.CallDone, 1600))
+	s.pull()
+	if got := tags(s.rows()); got != "user:u1 work:w2 call:c4 assistant:a5 call:c6 call:c7" {
+		t.Fatalf("while a call before the message still runs: %s", got)
+	}
+	s.matches()
+	waits.Status, waits.Ended = chatlog.CallDone, 1700
+	commit(t, chat, chatlog.Set{ID: "c4", Data: waits})
+	s.pull()
+	if got := tags(s.rows()); got != "user:u1 work:w2 assistant:a5 call:c6 call:c7" {
+		t.Fatalf("once every call before the message is over: %s", got)
+	}
+	if got := tags(readRows(t, chat, timeline.Query{From: 2, To: 4, Work: "w2"})); got != "call:c2 call:c3 call:c4" {
+		t.Fatalf("the work row stands for %s", got)
+	}
+	s.matches()
+}
+
+func TestACommandItsSubjectCutsIsCarriedInFull(t *testing.T) {
+	chat, s := openChat(t)
+	s.pull()
+	script := "cat > a.txt <<'E'\nhello\nE"
+	commit(t, chat, user("u1", "write it", 1000),
+		call("c2", chatlog.ToolExecute, script, chatlog.CallRunning, 1100),
+		call("c3", chatlog.ToolExecute, "make", chatlog.CallRunning, 1200),
+		call("c4", chatlog.ToolExecute, strings.Repeat("x", timeline.CommandChars+1), chatlog.CallRunning, 1300))
+	s.pull()
+	rows := s.rows()
+	if got, want := rows[1]["command"], (map[string]any{"text": script}); !reflect.DeepEqual(got, want) || rows[1]["subject"] != "cat > a.txt <<'E'" {
+		t.Fatalf("a script shows %v as its command and %v as its subject", got, rows[1]["subject"])
+	}
+	if got, held := rows[2]["command"]; held {
+		t.Fatalf("a command its subject holds whole carries %v again", got)
+	}
+	if got, want := rows[3]["command"], (map[string]any{"text": strings.Repeat("x", timeline.CommandChars), "truncated": true}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("a command past the limit is not cut to it: %v", got)
+	}
+}
+
 func TestASubagentsCallsStandUnderTheCallThatStartedItWhichChatRowsUnfolds(t *testing.T) {
 	chat, s := openChat(t)
 	s.pull()

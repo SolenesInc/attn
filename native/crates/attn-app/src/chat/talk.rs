@@ -729,7 +729,7 @@ pub(super) fn dock(
     chat: &Chat,
     talk: &Talk,
     (tiles, pictures): (&Tiles, &crate::markdown::images::Pictures),
-    (chip, offline, meter): (Option<&ChipWords>, Option<El>, Option<El>),
+    (chip, offline, live, meter): (Option<&ChipWords>, Option<El>, Option<El>, Option<El>),
     bot_name: Option<&str>,
     t: &Tokens,
 ) -> El {
@@ -797,6 +797,7 @@ pub(super) fn dock(
     .key(format!("tile.{pane}.chat.composer.card"));
     let parts = offline
         .into_iter()
+        .chain(live)
         .chain(slash_drawer)
         .chain(shoulder)
         .chain(stash_drawer)
@@ -1248,6 +1249,10 @@ pub(super) fn run_scoped(
             if super::permission::has_a_choice(chat) =>
         {
             super::permission::toggle(state, pane, session, tx);
+            true
+        }
+        crate::keymap::ScopedCommand::ChatCalls if working(chat) => {
+            super::toggle_live_calls(state, session);
             true
         }
         crate::keymap::ScopedCommand::ChatContinue if ended_unanswered(chat) => {

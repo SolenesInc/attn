@@ -6,15 +6,15 @@
 use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
-    ActionTone, CallLine, CallMark, DiffSign, Kept, RowGap, Setup, UserRun, approval_answers,
-    approval_card, call_diff_card, chat_compaction, chat_composer_card, chat_dock, chat_field,
-    chat_icon_action, chat_live_status, chat_measure, chat_meter, chat_notice, chat_queue_tray,
-    chat_row, chat_rows, chat_stash_drawer, chat_stash_row, chat_stash_shoulder, folded_body,
-    minimap_preview, minimap_tick, person_said, spaced_row, thought_row, within_work, work_line,
-    work_rail,
+    ActionTone, CallLine, CallMark, CallWhat, DiffSign, Kept, LiveCalls, RowGap, Setup, UserRun,
+    approval_answers, approval_card, call_diff_card, chat_compaction, chat_composer_card,
+    chat_dock, chat_field, chat_icon_action, chat_live_line, chat_measure, chat_meter, chat_notice,
+    chat_queue_tray, chat_row, chat_rows, chat_stash_drawer, chat_stash_row, chat_stash_shoulder,
+    folded_body, minimap_preview, minimap_tick, person_said, spaced_row, thought_row, thought_said,
+    within_work, work_line, work_rail,
 };
 use crate::colors::scheme_for;
-use crate::system::{Button, Look, Size, Type, keys_hint, words};
+use crate::system::{Button, Look, Part, Said, Size, Type, keys_hint, words};
 
 #[derive(Default)]
 pub struct Chats {
@@ -124,8 +124,8 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                 repeat: Option<usize>| {
         CallLine {
             kind: &crate::icon::TERMINAL,
-            verb: verb.to_owned(),
-            subject: Some(subject(short)),
+            verb: Some(verb.to_owned()),
+            what: Some(CallWhat::Subject(subject(short))),
             summary: s
                 .long
                 .then(|| "What the model said the call is for, at length".to_owned()),
@@ -223,6 +223,22 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
             )
             .key("chat.thought"),
             RowGap::Small,
+        ))
+        .child(spaced_row(
+            chat_row(
+                thought_said(
+                    Said::parts([
+                        Part::Text("The loop stops one token early, so ".to_owned()),
+                        Part::Code("parse_line".to_owned()),
+                        Part::Text(" drops the last word of each line.".to_owned()),
+                    ]),
+                    &t,
+                ),
+                false,
+                &t,
+            )
+            .key("chat.thought.said"),
+            RowGap::Medium,
         ))
         .child(spaced_row(
             chat_row(
@@ -376,11 +392,29 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
             said("Fixed: the loop now reads to the end of the input."),
             RowGap::None,
         ));
-    let status = chat_live_status(
+    let status = chat_live_line(
         "chat.status",
         "Working for 16s".to_owned(),
         t.state_working,
         true,
+        Some(LiveCalls {
+            count: 12,
+            failed: 1,
+            current: CallLine {
+                kind: &crate::icon::TERMINAL,
+                verb: None,
+                what: Some(CallWhat::Said(subject("Run the parser's tests"))),
+                summary: None,
+                added: None,
+                removed: None,
+                repeat: None,
+                took: None,
+                mark: CallMark::Done,
+                opens: None,
+            }
+            .build(&t),
+            open: false,
+        }),
         &t,
     )
     .w(s.width.points());

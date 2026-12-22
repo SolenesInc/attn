@@ -21,6 +21,7 @@ type placed struct {
 	id      string
 	seq     int64
 	end     bool
+	message bool
 	folds   bool
 	call    *chatlog.Call
 	began   int64
@@ -29,7 +30,7 @@ type placed struct {
 
 func Rows(entries []chatlog.Entry, o Options) []Row {
 	items, held := place(entries, o)
-	rows, made := fold(items, o.Over)
+	rows, made := fold(items, o.Over || o.Work != "")
 	for parent, calls := range held {
 		made[parent] = calls
 	}
@@ -66,9 +67,10 @@ func place(entries []chatlog.Entry, o Options) (items []placed, held map[string]
 		switch d := e.Data.(type) {
 		case chatlog.User:
 			p.row = protocol.ChatUserRow{Tag: "user", ID: e.ID, Entry: int(e.Seq), Author: author(&d.Author), Text: d.Text, Pictures: d.Pictures, At: nonzero(d.At)}
+			p.message = true
 		case chatlog.Assistant:
 			p.row = protocol.ChatAssistantRow{Tag: "assistant", ID: e.ID, Entry: nonzero(e.Seq), Text: d.Text, Streaming: truthy(streaming), At: nonzero(d.At)}
-			p.began = d.At
+			p.message, p.began = true, d.At
 		case chatlog.Reasoning:
 			p.row = protocol.ChatReasoningRow{Tag: "reasoning", ID: e.ID, Entry: nonzero(e.Seq), Text: d.Text, Streaming: truthy(streaming), At: nonzero(d.At)}
 			p.folds, p.began = true, d.At
@@ -82,7 +84,7 @@ func place(entries []chatlog.Entry, o Options) (items []placed, held map[string]
 				}
 				continue
 			}
-			p.folds = true
+			p.folds = row.Status != protocol.ChatCallStatusRunning
 			parents[e.ID] = &row
 		case chatlog.Notice:
 			if d.Quiet() {
@@ -139,6 +141,7 @@ func callRow(e chatlog.Entry, d chatlog.Call, runOver bool) protocol.ChatCallRow
 		Server:  optional(d.Server),
 		Subject: optional(subject),
 		Summary: optional(summary),
+		Command: presentCommand(d.Tool, d.Subject, subject),
 		Status:  protocol.ChatCallStatus(status),
 		Diff:    presentDiff(d.Diff),
 		Output:  presentOutput(d.Tool, d.Output, status),
@@ -267,7 +270,7 @@ func fold(items []placed, over bool) (rows []placed, made map[string][]placed) {
 	if !over {
 		settled = -1
 		for i := len(items) - 1; i >= 0; i-- {
-			if items[i].end {
+			if items[i].end || items[i].message {
 				settled = i
 				break
 			}

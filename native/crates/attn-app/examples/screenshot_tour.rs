@@ -9208,6 +9208,44 @@ fn chat_tile(dark: bool) {
     snap(&mut world, "chat-tile", dark);
 }
 
+fn chat_live_calls(dark: bool) {
+    let ran = |id: &str, entry: i64, says: &str, command: &str, status: &str| {
+        let mut call = chat_call(id, "execute", "Bash", command, status);
+        call["entry"] = json!(entry);
+        call["summary"] = json!(says);
+        call
+    };
+    let mut tests = ran(
+        "c9",
+        12,
+        "Run the parser's tests",
+        "cd native && cargo test -p parser --test lines",
+        "failed",
+    );
+    tests["command"] = json!({"text": "cd native && cargo test -p parser --test lines\n  -- --nocapture trailing_newline"});
+    tests["output"] = json!({"text": "running 14 tests\ntest result: FAILED. 13 passed; 1 failed"});
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "The parser drops the last token of a file with no trailing newline. Can you fix it?"},
+        {"_tag": "assistant", "id": "a1", "entry": 2, "text": "I'll find where the line is split and check who calls it."},
+        ran("c3", 3, "List the parser's sources", "ls -la native/crates/parser/src", "done"),
+        chat_call("c4", "read", "Read", "src/parser.rs", "done"),
+        {"_tag": "reasoning", "id": "t5", "entry": 5, "text": "`parse_line` pops the last token before it checks for a newline, so a file that ends without one loses a word. The caller in `lexer.rs` may rely on that.\n\nI should read it before changing anything."},
+        ran("c6", 6, "Find every caller of parse_line", "rg -n 'parse_line' native/crates", "done"),
+        chat_call("c7", "read", "Read", "src/lexer.rs", "done"),
+        {"_tag": "reasoning", "id": "t8", "entry": 8, "text": "Nothing relies on it. The fix is to drop the `pop`, then run the tests."},
+        chat_call("c8", "edit", "Edit", "src/parser.rs", "done"),
+        tests,
+        ran("c10", 13, "Run the one failing test with its output", "cargo test -p parser trailing_newline", "running"),
+    ]);
+    let mut state = chat_state("working");
+    state["since"] = json!(attn_testkit::WALL_START_MS - 74_000);
+    let mut world = chat_beside(dark, chat_timeline(rows, state), json!([]));
+    snap(&mut world, "chat-live-calls", dark);
+    click(&mut world, Target::key("tile.c.chat.live_calls"));
+    click(&mut world, Target::key("chat.chat.c9"));
+    snap(&mut world, "chat-live-calls-open", dark);
+}
+
 fn compaction_line(event: &str, text: &str, ago_ms: i64) -> Value {
     json!({"_tag": "notice", "id": "k1", "entry": 5, "event": event, "text": text,
            "at": attn_testkit::WALL_START_MS - ago_ms})
@@ -12008,6 +12046,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("markdown_missing", || markdown_missing(dark));
         scene("chat_tile", || chat_tile(dark));
         scene("chat_tile_working", || chat_tile_working(dark));
+        scene("chat_live_calls", || chat_live_calls(dark));
         scene("chat_compaction_claude", || chat_compaction_claude(dark));
         scene("chat_compacting_codex", || chat_compacting_codex(dark));
         scene("chat_compaction_agy", || chat_compaction_agy(dark));

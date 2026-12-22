@@ -3128,6 +3128,14 @@ const ChatCallApprovalStateCancelled ChatCallApprovalState = "cancelled"
 const ChatCallApprovalStateRefused ChatCallApprovalState = "refused"
 const ChatCallApprovalStateWaiting ChatCallApprovalState = "waiting"
 
+type ChatCallCommand struct {
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+
+	// Truncated corresponds to the JSON schema field "truncated".
+	Truncated *bool `json:"truncated,omitempty,omitzero"`
+}
+
 type ChatCallDiff struct {
 	// Added corresponds to the JSON schema field "added".
 	Added int `json:"added"`
@@ -3162,6 +3170,9 @@ type ChatCallRow struct {
 
 	// Calls corresponds to the JSON schema field "calls".
 	Calls RecordInt32 `json:"calls,omitempty,omitzero"`
+
+	// Command corresponds to the JSON schema field "command".
+	Command *ChatCallCommand `json:"command,omitempty,omitzero"`
 
 	// Diff corresponds to the JSON schema field "diff".
 	Diff *ChatCallDiff `json:"diff,omitempty,omitzero"`

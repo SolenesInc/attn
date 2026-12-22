@@ -644,7 +644,7 @@ func TestTheAttnChatRecordingsShowTheirWorkAsTheACPChatShowedIt(t *testing.T) {
 		},
 		"attn-chat/tool-call": func(t *testing.T, r *replay) {
 			bash := callOf(t, r, "Bash")
-			requireCalls(t, r, chatlog.Call{Tool: chatlog.ToolExecute, Name: "Bash", Subject: "touch marker", Status: chatlog.CallDone, Approval: &chatlog.Approval{State: chatlog.ApprovalAllowed, Choice: chatlog.ChoiceNow}, Output: chatlog.Output{Text: toolResultOf(t, *r.e.Recording, bash)}})
+			requireCalls(t, r, chatlog.Call{Tool: chatlog.ToolExecute, Name: "Bash", Title: "Touch the marker file", Subject: "touch marker", Status: chatlog.CallDone, Approval: &chatlog.Approval{State: chatlog.ApprovalAllowed, Choice: chatlog.ChoiceNow}, Output: chatlog.Output{Text: toolResultOf(t, *r.e.Recording, bash)}})
 			requireSaid(t, r, "assistant Noted.")
 			if got, want := endsShown(r), []chatlog.End{opus(2400, 4, 0.00968)}; !reflect.DeepEqual(got, want) {
 				t.Errorf("the run ends %s, want %s", jsonOf(t, got), jsonOf(t, want))
@@ -658,7 +658,7 @@ func TestTheAttnChatRecordingsShowTheirWorkAsTheACPChatShowedIt(t *testing.T) {
 			)
 		},
 		"attn-chat/failed-tool": func(t *testing.T, r *replay) {
-			requireCalls(t, r, chatlog.Call{Tool: chatlog.ToolExecute, Name: "Bash", Subject: "ls does-not-exist", Status: chatlog.CallFailed, Output: chatlog.Output{Text: toolResultOf(t, *r.e.Recording, callOf(t, r, "Bash"))}})
+			requireCalls(t, r, chatlog.Call{Tool: chatlog.ToolExecute, Name: "Bash", Title: "List the missing folder", Subject: "ls does-not-exist", Status: chatlog.CallFailed, Output: chatlog.Output{Text: toolResultOf(t, *r.e.Recording, callOf(t, r, "Bash"))}})
 			if got := dataOf[chatlog.End](r.w.entries()); len(got) != 1 || got[0].Outcome != chatlog.Answered {
 				t.Errorf("the run ends %+v, want it answered: a failed call does not fail the run", got)
 			}

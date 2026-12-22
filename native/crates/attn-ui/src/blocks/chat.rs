@@ -3,7 +3,8 @@ use rune_kit::ScrollBar;
 
 use crate::Tokens;
 use crate::system::{
-    IconSize, Radius, Space, Type, door, icon, layers, meter_of, meter_ticked, tonal_chip, words,
+    IconSize, Radius, Said, Space, Type, door, icon, layers, meter_of, meter_ticked, tonal_chip,
+    words,
 };
 
 pub const CHAT_MEASURE: f32 = 736.0;
@@ -15,6 +16,7 @@ const CALL_LINE: f32 = 24.0;
 const CALL_DETAIL_MAX_H: f32 = 320.0;
 const COMPOSER_MAX_H: f32 = 220.0;
 const THOUGHT_PREVIEW_MAX_H: f32 = 68.0;
+const THOUGHT_LINES: usize = 3;
 const WORK_RAIL_WIDTH: f32 = 14.0;
 const QUEUE_TRAY_MAX_H: f32 = 96.0;
 const STASH_MENU_MAX_H: f32 = 160.0;
@@ -179,31 +181,68 @@ pub fn chat_meter(
         )
 }
 
-/// Inline status line shown beneath the timeline while working, compacting, or waiting.
-pub fn chat_live_status(
+/// The line above the composer while a chat works, compacts or waits: its status and, once it made
+/// calls, the current one, how many there are and how many failed.
+pub fn chat_live_line(
     key: impl Into<String>,
     said: String,
     ink: rune::Color,
     spinning: bool,
+    calls: Option<LiveCalls>,
     t: &Tokens,
 ) -> El {
-    let key = key.into();
     let label = words(said.clone(), Type::Small, ink)
-        .key(key)
+        .key(key.into())
         .label(said)
         .single_line()
-        .truncate();
-    let line = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
+        .truncate()
+        .grow(1.0)
+        .min_w(0.0);
+    let head = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
         .min_h(CALL_LINE)
         .children(spinning.then(|| icon(&crate::icon::WORKING, IconSize::Small, ink)))
         .child(label);
-    let rule = rune::el().w_full().h(1.0).fill(t.border_subtle);
-    let inner = door::gap(col().w_full(), Space::S4).child(line).child(rule);
-    door::inset(
-        col().w_full().child(chat_measure(inner)),
-        Space::S16,
-        Space::S4,
+    let card = |parts: El| {
+        door::corner(
+            door::inset(parts, Space::S12, Space::S6).border(1.0, t.border_subtle),
+            Radius::Card,
+        )
+    };
+    let Some(calls) = calls else {
+        return card(col().w_full().fill(t.bg_panel).child(head));
+    };
+    let count = match calls.count {
+        1 => "1 call".to_owned(),
+        n => format!("{n} calls"),
+    };
+    let head =
+        head.children((calls.failed > 0).then(|| {
+            words(format!("{} failed", calls.failed), Type::Small, t.error).single_line()
+        }))
+        .child(words(count, Type::Small, t.text_dimmed).single_line())
+        .child(
+            icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_dimmed).rotate(
+                if calls.open {
+                    0.0
+                } else {
+                    -std::f32::consts::FRAC_PI_2
+                },
+            ),
+        );
+    layers::pressable(
+        card(col().w_full().child(head).child(calls.current)),
+        t.bg_panel,
+        t,
     )
+    .role("button")
+    .expanded(calls.open)
+}
+
+pub struct LiveCalls {
+    pub count: usize,
+    pub failed: usize,
+    pub current: El,
+    pub open: bool,
 }
 
 /// Compact offline / connection banner placed inside the composer dock only when not live.
@@ -255,6 +294,13 @@ pub fn chat_scroll_to_end(key: impl Into<String>, t: &Tokens) -> El {
         .key(key.into())
         .role("button")
         .label("Scroll to end")
+}
+
+pub fn thought_said(said: Said, t: &Tokens) -> El {
+    words(said, Type::Body, t.text_secondary)
+        .w_full()
+        .wrap()
+        .max_lines(THOUGHT_LINES)
 }
 
 pub fn thought_row(
@@ -321,10 +367,17 @@ pub enum CallMark {
     Interrupted,
 }
 
+pub enum CallWhat {
+    /// What it acts on: a file, a command, a pattern.
+    Subject(String),
+    /// What its agent said it does.
+    Said(String),
+}
+
 pub struct CallLine {
     pub kind: &'static rune::Icon,
-    pub verb: String,
-    pub subject: Option<String>,
+    pub verb: Option<String>,
+    pub what: Option<CallWhat>,
     pub summary: Option<String>,
     pub added: Option<i64>,
     pub removed: Option<i64>,
@@ -340,15 +393,18 @@ impl CallLine {
         let mut line = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
             .min_h(CALL_LINE)
             .child(icon(self.kind, IconSize::Small, t.text_tertiary))
-            .child(words(self.verb, Type::Small, ink).single_line());
-        if let Some(subject) = self.subject {
-            line = line.child(
-                words(subject, Type::Mono, t.text_primary.alpha(0.85))
-                    .single_line()
-                    .truncate()
-                    .shrink()
-                    .min_w(0.0),
+            .children(
+                self.verb
+                    .map(|verb| words(verb, Type::Small, ink).single_line()),
             );
+        if let Some(what) = self.what {
+            let what = match what {
+                CallWhat::Subject(subject) => {
+                    words(subject, Type::Mono, t.text_primary.alpha(0.85))
+                }
+                CallWhat::Said(said) => words(said, Type::Small, ink),
+            };
+            line = line.child(what.single_line().truncate().shrink().min_w(0.0));
         }
         line = line.child(match self.summary {
             Some(summary) => words(summary, Type::Small, t.text_dimmed)
@@ -504,19 +560,30 @@ pub fn call_read_card(
 /// Framed shell-command card matching T3 Code's `ShellCommandBlock`: `$ <command>` header strip
 /// with bash syntax highlighting, followed by a scrollable mono output region.
 pub fn call_shell_card(
-    command: String,
+    (command, command_kept): (String, Kept),
     output: Option<(String, Kept)>,
+    running: bool,
     copy: Option<El>,
     t: &Tokens,
 ) -> El {
-    let left = door::gap(row().items_center().min_w(0.0), Space::S6)
+    let typed = door::gap(row().w_full().items_start().min_w(0.0), Space::S6)
         .child(words("$", Type::Mono, t.text_dimmed).single_line())
         .child(
             door::code_line(command, Some("bash"), t.text_primary, t)
-                .truncate()
-                .shrink()
+                .wrap()
+                .grow(1.0)
                 .min_w(0.0),
         );
+    let typed = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .max_h(CALL_DETAIL_MAX_H)
+        .scroll(rune::ScrollSpec {
+            stick_bottom: false,
+        })
+        .child(typed)
+        .scroll_bar_styled(crate::scroll_bar(t));
+    let left = kept_part(typed, command_kept, "the command", t);
     let header = call_card_header(left, copy, t);
     let body = match output {
         Some((text, kept)) if !text.trim().is_empty() => {
@@ -528,7 +595,16 @@ pub fn call_shell_card(
             kept_part(scroll_xy_pane(printed, t), kept, "the output", t)
         }
         _ => door::inset(
-            words("No output", Type::Small, t.text_dimmed).single_line(),
+            words(
+                if running {
+                    "No output yet"
+                } else {
+                    "No output"
+                },
+                Type::Small,
+                t.text_dimmed,
+            )
+            .single_line(),
             Space::S12,
             Space::S8,
         ),

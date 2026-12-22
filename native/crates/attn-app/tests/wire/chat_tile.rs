@@ -253,6 +253,109 @@ fn a_working_chat_counts_its_seconds_only_while_its_tile_shows() {
 }
 
 #[test]
+fn a_working_chat_folds_its_calls_into_one_line_that_shows_the_latest_and_opens_by_key_or_press() {
+    fn ran(id: &str, entry: i64, said: &str, command: &str, status: &str) -> Value {
+        json!({"_tag": "call", "id": id, "entry": entry, "kind": "execute", "name": "Bash",
+               "subject": command, "summary": said, "status": status, "ms": 40})
+    }
+    const LINE: &str = "tile.c.chat.live_calls";
+    let mut world = start(Daemon::scripted());
+    let mut tests = ran("c3", 5, "Run the parser's tests", "cargo test", "running");
+    tests["command"] = json!({"text": "cargo test\n  --package parser"});
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Fix the parser"},
+        ran("c1", 2, "List the sources", "ls src", "done"),
+        {"_tag": "reasoning", "id": "t1", "entry": 3, "text": "The loop stops early in `parse_line`."},
+        ran("c2", 4, "rg parse_line", "/bin/zsh -lc 'rg parse_line'", "failed"),
+        tests,
+    ]);
+    let mut state = idle();
+    state["status"] = json!("working");
+    emit(&mut world, 1, true, timeline(rows, state));
+
+    assert_eq!(shown(&world), ["u1", "t1"], "{}", world.screen());
+    for words in ["Run the parser's tests", "3 calls", "1 failed"] {
+        assert!(says(&world, words), "no {words}: {}", world.screen());
+    }
+    assert!(!says(&world, "List the sources"));
+    assert!(
+        !says(&world, "Thinking"),
+        "a thought that calls came after is over"
+    );
+
+    change(
+        &mut world,
+        2,
+        json!([
+            ["s", ["rows", 4, "status"], "done"],
+            [
+                "s",
+                ["rows", 5],
+                ran("c4", 6, "Check the format", "cargo fmt --check", "running")
+            ]
+        ]),
+    );
+    assert!(says(&world, "Check the format") && says(&world, "4 calls"));
+    assert!(!says(&world, "Run the parser's tests"));
+
+    change(
+        &mut world,
+        3,
+        json!([["s", ["rows", 6], {"_tag": "notice", "id": "n1", "entry": 7, "event": "compacting", "text": "Compacting when full…"}]]),
+    );
+    assert_eq!(
+        shown(&world),
+        ["u1", "t1", "n1"],
+        "a notice leaves the calls before it folded"
+    );
+    assert!(says(&world, "4 calls"));
+
+    press_chord(&mut world, "mod+alt+c");
+    assert_eq!(shown(&world), ["u1", "c1", "t1", "c2", "c3", "c4", "n1"]);
+    assert!(world.screen().get(Target::key(LINE)).is("expanded"));
+    assert!(
+        says(&world, "Ran rg parse_line"),
+        "a title that is the command without its shell reads as a command: {}",
+        world.screen()
+    );
+    world.gesture(|app| app.click(Target::key(row("c3"))));
+    world.settle();
+    assert!(
+        says(&world, "--package parser"),
+        "an open command shows all of itself: {}",
+        world.screen()
+    );
+
+    world.gesture(|app| app.click(Target::key(LINE)));
+    world.settle();
+    assert_eq!(shown(&world), ["u1", "t1", "n1"]);
+
+    change(
+        &mut world,
+        4,
+        json!([["s", ["rows", 5, "approval"], {"state": "waiting"}]]),
+    );
+    assert_eq!(
+        shown(&world),
+        ["u1", "t1", "c4", "n1"],
+        "a call that waits on the person shows while the others are folded"
+    );
+    assert!(says(&world, "cargo fmt --check"));
+
+    change(
+        &mut world,
+        5,
+        json!([
+            ["s", ["rows", 5, "approval"], {"state": "allowed", "choice": "now"}],
+            ["s", ["rows", 5, "status"], "done"],
+            ["s", ["state", "status"], "idle"]
+        ]),
+    );
+    assert!(world.screen().find(Target::key(LINE)).is_none());
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
 fn a_chat_tile_brought_back_from_its_own_window_keeps_watching_its_chat() {
     let mut world = opened(Daemon::scripted());
     let popped = || {
@@ -2084,6 +2187,7 @@ fn new_turn_top_anchors_through_reasoning_and_short_answer_then_releases_on_tool
     );
     world.advance(Duration::from_secs(1));
     let work_rect = world.screen().bounds(Target::key(row("w_new"))).unwrap();
+    let view_rect = world.screen().bounds(Target::key(VIEW)).unwrap();
     assert!(
         work_rect[1] + work_rect[3] <= view_rect[1] + view_rect[3] + 2.0,
         "tail-follow keeps the newly added work row in view at the bottom: work={work_rect:?} view={view_rect:?}"
@@ -2692,7 +2796,7 @@ fn assistant_markdown_tables_break_out_full_width_and_expanded_calls_clean_mcp_a
         world.gesture(|app| app.click(Target::key(row(id))));
         world.settle();
     }
-    assert!(says(&world, "$ cargo test"));
+    assert!(says(&world, "$") && says(&world, "Copy command and output"));
     assert!(says(&world, "test result: ok. 12 passed"));
     assert!(says(&world, "fn parse() -> bool { true }"));
     assert!(world.runtime_is_at_rest());

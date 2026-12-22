@@ -51,14 +51,22 @@ func Diff(old, new string) *chatlog.Diff {
 	return d
 }
 
-var subjectKeys = []string{"command", "CommandLine", "file_path", "notebook_path", "path", "pattern", "url", "query", "description"}
+var (
+	subjectKeys     = []string{"command", "CommandLine", "file_path", "notebook_path", "path", "pattern", "url", "query", "description"}
+	descriptionKeys = []string{"description", "toolSummary"}
+)
 
-func Subject(input json.RawMessage) string {
+func Subject(input json.RawMessage) string { return firstText(input, subjectKeys) }
+
+// Description is what the agent said the call with this input does.
+func Description(input json.RawMessage) string { return firstText(input, descriptionKeys) }
+
+func firstText(input json.RawMessage, keys []string) string {
 	var args map[string]any
 	if json.Unmarshal(input, &args) != nil {
 		return ""
 	}
-	for _, key := range subjectKeys {
+	for _, key := range keys {
 		if s, ok := args[key].(string); ok && s != "" {
 			return s
 		}

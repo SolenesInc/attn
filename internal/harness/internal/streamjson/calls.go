@@ -66,6 +66,9 @@ func (fx *effects) callInput(id, name string, input json.RawMessage, parent stri
 	if len(input) > 0 && string(input) != "{}" {
 		call.Input = input
 		call.Subject = chat.Subject(input)
+		if call.Tool == chatlog.ToolExecute {
+			call.Title = chat.Description(input)
+		}
 		call.Diff = diffOf(name, input)
 	}
 	fx.putCall(id, call, known)

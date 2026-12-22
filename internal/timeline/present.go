@@ -18,6 +18,9 @@ const (
 	// ErrorChars is what a failed call shows at least. Receipt: of 2,741 errors in those sessions 95%
 	// fit.
 	ErrorChars = 4096
+	// CommandChars is the characters of a command a row carries when its subject cuts it. Receipt: 81 of the 88
+	// commands one Claude Code chat ran on 2026-12-22 are this long or shorter.
+	CommandChars = 4096
 )
 
 // outputChars is the characters of a call's output a row carries, by kind. Receipt: of 58,656
@@ -49,6 +52,16 @@ func optional(text string) *string {
 		return nil
 	}
 	return &text
+}
+
+func presentCommand(kind chatlog.ToolKind, whole, subject string) *protocol.ChatCallCommand {
+	if kind != chatlog.ToolExecute || whole == subject {
+		return nil
+	}
+	if len(whole) <= CommandChars {
+		return &protocol.ChatCallCommand{Text: whole}
+	}
+	return &protocol.ChatCallCommand{Text: validPrefix(whole, CommandChars), Truncated: truthy(true)}
 }
 
 func presentOutput(kind chatlog.ToolKind, out chatlog.Output, status chatlog.CallStatus) *protocol.ChatCallOutput {

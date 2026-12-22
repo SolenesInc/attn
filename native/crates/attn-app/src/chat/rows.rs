@@ -3,11 +3,12 @@ use std::rc::Rc;
 
 use attn_client::{Row, RowKind};
 use attn_ui::blocks::{
-    CHAT_MEASURE, CallLine, CallMark, DiffSign, Kept, call_detail, call_diff_card, call_read_card,
-    call_shell_card, call_tool_card, chat_compaction, chat_measure, chat_notice, chat_row,
-    folded_body, person_said, spaced_row, thought_row, within_work, work_line, work_rail,
+    CHAT_MEASURE, CallLine, CallMark, CallWhat, DiffSign, Kept, call_detail, call_diff_card,
+    call_read_card, call_shell_card, call_tool_card, chat_compaction, chat_measure, chat_notice,
+    chat_row, folded_body, person_said, spaced_row, thought_row, thought_said, within_work,
+    work_line, work_rail,
 };
-use attn_ui::system::{Button, Look, Size};
+use attn_ui::system::{Button, Look, Part, Said, Size};
 use attn_ui::{GlyphButton, Tokens, glyph};
 use rune::{El, Tx, col, memo, row};
 use rune_kit::Markdown;
@@ -72,7 +73,11 @@ pub(super) fn build(
         && match item.row.value().get("streaming").and_then(Value::as_bool) {
             Some(streaming) => streaming,
             None => {
-                i + 1 == tile.items.len() && tile.chat.as_deref().is_some_and(super::talk::working)
+                i + 1 == tile.items.len()
+                    && tile.chat.as_deref().is_some_and(|chat| {
+                        super::talk::working(chat)
+                            && (chat.rows().last()).is_some_and(|last| last.id() == item.row.id())
+                    })
             }
         };
     let user_tall = item.row.kind() == Some(RowKind::User) && tile.user_tall.contains(&item.key);
@@ -149,6 +154,7 @@ pub(super) fn build(
                 notebook_root: doc.notebook_root.as_deref(),
                 ids: ids.as_ref(),
                 row: &item.row,
+                folded_in: within.is_some(),
                 open,
                 reading,
                 streaming_thought,
@@ -244,6 +250,8 @@ pub(super) fn opens(row: &Row) -> bool {
         Some(RowKind::Call) => {
             row.value().get("diff").is_some()
                 || row.value().get("output").is_some()
+                || row.value().get("command").is_some()
+                || said_by_its_agent(row.value()).is_some()
                 || row.holds_rows()
         }
         Some(RowKind::Reasoning) => !text(row.value(), "text").trim().is_empty(),
@@ -265,6 +273,7 @@ struct RowCtx<'a> {
     notebook_root: Option<&'a str>,
     ids: Option<&'a crate::terminal::Known>,
     row: &'a Row,
+    folded_in: bool,
     open: bool,
     reading: Unfolding,
     streaming_thought: bool,
@@ -370,7 +379,9 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
                 col().w_full().hover_group().child(body).child(bar)
             }
         }
-        Some(RowKind::Reasoning) => reasoning(value, ctx.open, ctx.streaming_thought, t),
+        Some(RowKind::Reasoning) => {
+            reasoning(value, ctx.open, ctx.streaming_thought, ctx.folded_in, t)
+        }
         Some(RowKind::Call) if ctx.row.waits() => super::approval::card(
             (ctx.pane, ctx.session, ctx.key),
             ctx.row,
@@ -434,8 +445,14 @@ pub(super) fn compaction(row: &Row) -> Option<Compaction> {
     }
 }
 
-fn reasoning(value: &Value, open: bool, streaming: bool, t: &Tokens) -> El {
+fn reasoning(value: &Value, open: bool, streaming: bool, folded_in: bool, t: &Tokens) -> El {
     let thought = text(value, "text").trim();
+    if !folded_in && !streaming && !thought.is_empty() {
+        return match open {
+            true => note_markdown(thought, false, t.text_secondary, t),
+            false => thought_said(first_paragraph(thought), t),
+        };
+    }
     let lead = if streaming {
         "Thinking…".to_owned()
     } else if let Some(ms) = value.get("ms").and_then(Value::as_f64).filter(|&m| m > 0.0) {
@@ -451,6 +468,25 @@ fn reasoning(value: &Value, open: bool, streaming: bool, t: &Tokens) -> El {
     let show_body = (open || streaming) && !thought.is_empty();
     let body = show_body.then(|| note_markdown(thought, streaming, t.text_secondary, t));
     thought_row(open, streaming, lead, preview, body, t)
+}
+
+fn first_paragraph(thought: &str) -> Said {
+    let mut lines = thought.lines().map(str::trim);
+    let mut paragraph = lines
+        .by_ref()
+        .take_while(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if lines.next().is_some() {
+        paragraph.push_str(" …");
+    }
+    let pieces: Vec<&str> = paragraph.split('`').collect();
+    let closed = pieces.len() % 2 == 1;
+    Said::parts(pieces.iter().enumerate().map(|(i, piece)| match i % 2 {
+        1 if closed || i + 1 < pieces.len() => Part::Code((*piece).to_owned()),
+        1 => Part::Text(format!("`{piece}")),
+        _ => Part::Text((*piece).to_owned()),
+    }))
 }
 
 fn note_markdown(source: &str, streaming: bool, ink: rune::Color, t: &Tokens) -> El {
@@ -621,6 +657,85 @@ fn format_json_if_valid(raw: &str) -> Option<String> {
     serde_json::to_string_pretty(&val).ok()
 }
 
+/// What the agent said a command does, when its row holds the command too.
+fn said_by_its_agent(value: &Value) -> Option<&str> {
+    if text(value, "kind") != "execute" || value.get("server").is_some() {
+        return None;
+    }
+    let command = Some(text(value, "subject")).filter(|command| !command.is_empty())?;
+    let said = text(value, "summary");
+    (!redundant_summary(said, "", text(value, "name"), Some(command))).then_some(said)
+}
+
+fn call_line(
+    value: &Value,
+    pres: CallPresentation,
+    (repeat, combined_ms): (usize, Option<f64>),
+    mark: CallMark,
+    opens: Option<bool>,
+) -> CallLine {
+    let diff = value.get("diff");
+    let counted = |field: &str| diff.and_then(|d| d.get(field)).and_then(Value::as_i64);
+    let said = said_by_its_agent(value);
+    let bare_command = said.filter(|said| {
+        value
+            .pointer("/command/text")
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| text(value, "subject"))
+            .contains(said)
+    });
+    let summary = match said {
+        Some(_) => outcome(value, None),
+        None => summary(
+            value,
+            &pres.verb,
+            text(value, "name"),
+            pres.subject.as_deref(),
+            pres.extra_summary,
+        ),
+    };
+    CallLine {
+        kind: pres.icon,
+        verb: (said.is_none()
+            || bare_command.is_some()
+            || super::approval::held_back(value).is_some())
+        .then_some(pres.verb),
+        what: match (bare_command, said) {
+            (Some(command), _) => Some(CallWhat::Subject(command.to_owned())),
+            (None, Some(said)) => Some(CallWhat::Said(said.to_owned())),
+            (None, None) => pres.subject.map(CallWhat::Subject),
+        },
+        summary,
+        added: counted("added"),
+        removed: counted("removed"),
+        repeat: (repeat > 1).then_some(repeat),
+        took: (text(value, "status") != "running")
+            .then(|| combined_ms.or_else(|| value.get("ms").and_then(Value::as_f64)))
+            .flatten()
+            .map(took),
+        mark,
+        opens,
+    }
+}
+
+/// The call a working chat's live line shows.
+pub(super) fn current_call(row: &Row, t: &Tokens) -> El {
+    let value = row.value();
+    let status = text(value, "status");
+    let mark = match status {
+        "failed" => CallMark::Failed,
+        _ => CallMark::Done,
+    };
+    call_line(
+        value,
+        call_presentation(value, status),
+        (1, None),
+        mark,
+        None,
+    )
+    .build(t)
+}
+
 fn call(
     ctx: &RowCtx<'_>,
     value: &Value,
@@ -632,41 +747,25 @@ fn call(
     let status = text(value, "status");
     let kind = text(value, "kind");
     let name = text(value, "name");
-    let over = status != "running";
     let diff = value.get("diff");
     let pres = call_presentation(value, status);
     let icon_glyph = pres.icon;
-    let verb_text = pres.verb;
-    let subject = pres.subject;
-    let summary_text = summary(
-        value,
-        &verb_text,
-        name,
-        subject.as_deref(),
-        pres.extra_summary,
-    );
+    let verb_text = pres.verb.clone();
+    let subject = pres.subject.clone();
     let added = diff.and_then(|d| d.get("added")).and_then(Value::as_i64);
     let removed = diff.and_then(|d| d.get("removed")).and_then(Value::as_i64);
-    let line = CallLine {
-        kind: icon_glyph,
-        verb: verb_text.clone(),
-        subject: subject.clone(),
-        summary: summary_text,
-        added,
-        removed,
-        repeat: (repeat > 1).then_some(repeat),
-        took: over
-            .then(|| combined_ms.or_else(|| value.get("ms").and_then(Value::as_f64)))
-            .flatten()
-            .map(took),
-        mark: match status {
+    let line = call_line(
+        value,
+        pres,
+        (repeat, combined_ms),
+        match status {
             "running" => CallMark::Running,
             "failed" => CallMark::Failed,
             "interrupted" => CallMark::Interrupted,
             _ => CallMark::Done,
         },
         opens,
-    }
+    )
     .build(t);
     let refused = super::approval::refused_with(value)
         .map(|words| chat_notice(format!("You wrote: “{words}”"), t.text_tertiary));
@@ -724,7 +823,12 @@ fn call(
             t,
         )
     } else if kind == "execute" {
-        let cmd = subject.clone().unwrap_or_else(|| name.to_owned());
+        let whole = value.get("command");
+        let cmd = whole
+            .map(|whole| text(whole, "text").to_owned())
+            .or_else(|| subject.clone())
+            .unwrap_or_else(|| name.to_owned());
+        let cmd_kept = whole.map_or(Kept::Whole, |whole| kept(whole, Kept::Start));
         let copy_src = output
             .as_ref()
             .map(|(o, _)| format!("{cmd}\n{o}"))
@@ -738,7 +842,7 @@ fn call(
             false,
             t,
         ));
-        call_shell_card(cmd, output, copy, t)
+        call_shell_card((cmd, cmd_kept), output, status == "running", copy, t)
     } else if kind == "read"
         && let Some((printed, out_kept)) = output
     {
@@ -794,7 +898,11 @@ fn summary(
             .filter(|s| !redundant_summary(s, verb, name, subject))
             .map(str::to_owned)
     });
-    let parts: Vec<String> = raw
+    outcome(value, raw)
+}
+
+fn outcome(value: &Value, said: Option<String>) -> Option<String> {
+    let parts: Vec<String> = said
         .into_iter()
         .chain(did(value))
         .chain(super::approval::answered(value).map(str::to_owned))

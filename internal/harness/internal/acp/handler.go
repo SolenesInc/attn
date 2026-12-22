@@ -964,6 +964,9 @@ func mergeCall(c *chatlog.Call, u *acpconn.ToolCall, at int64) {
 			c.Subject = subject
 		}
 	}
+	if said := chat.Description(c.Input); said != "" && c.Tool == chatlog.ToolExecute {
+		c.Title = said
+	}
 	if task := u.BackgroundTask(); task != "" {
 		c.Task = task
 	}

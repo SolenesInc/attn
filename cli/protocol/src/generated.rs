@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "2afc3f19048b";
+pub const PROTOCOL_VERSION: &str = "22a1c74d12b3";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3433,6 +3433,12 @@ pub struct ChatCallApproval {
 }
 pub type ChatCallApprovalState = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatCallCommand {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub truncated: Option<bool>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatCallDiff {
     pub added: i64,
     pub patch: String,
@@ -3455,6 +3461,8 @@ pub struct ChatCallRow {
     pub approval: Option<ChatCallApproval>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calls: Option<BTreeMap<String, i64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<ChatCallCommand>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diff: Option<ChatCallDiff>,
     pub entry: i64,
@@ -3484,6 +3492,7 @@ impl Default for ChatCallRow {
             _tag: "call".to_string(),
             approval: Default::default(),
             calls: Default::default(),
+            command: Default::default(),
             diff: Default::default(),
             entry: Default::default(),
             id: Default::default(),

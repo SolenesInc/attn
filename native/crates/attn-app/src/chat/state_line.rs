@@ -1,14 +1,14 @@
 use attn_client::{Chat, Connection, Facts, Live};
 use attn_ui::Tokens;
-use attn_ui::blocks::{chat_live_status, chat_meter, chat_offline_banner};
-use rune::El;
+use attn_ui::blocks::{LiveCalls, chat_live_line, chat_meter, chat_offline_banner};
+use rune::{El, KeyPlatform};
 use serde_json::Value;
 
 use super::Tile;
 use crate::State;
 
-pub(super) fn inline_status(
-    pane: &str,
+pub(super) fn live_line(
+    (pane, session): (&str, &str),
     chat: &Chat,
     tile: &Tile,
     now_ms: i64,
@@ -27,13 +27,37 @@ pub(super) fn inline_status(
         Some("compacting") => (busy("Compacting"), t.state_working, false),
         _ => return None,
     };
-    Some(chat_live_status(
+    let calls = tile.live.current.as_ref().map(|current| LiveCalls {
+        count: tile.live.count,
+        failed: tile.live.failed,
+        current: super::rows::current_call(current, t),
+        open: tile.live.open,
+    });
+    let presses = calls.is_some();
+    let line = chat_live_line(
         format!("tile.{pane}.chat.status"),
         status,
         ink,
         spinning,
+        calls,
         t,
-    ))
+    )
+    .key(format!("tile.{pane}.chat.live_calls"));
+    if !presses {
+        return Some(line);
+    }
+    let session = session.to_owned();
+    Some(
+        line.label(match tile.live.open {
+            true => "Hide calls",
+            false => "Show calls",
+        })
+        .description(crate::keymap::scoped_label(
+            crate::keymap::ScopedCommand::ChatCalls,
+            KeyPlatform::current(),
+        ))
+        .on_press(move |state: &mut State| super::toggle_live_calls(state, &session)),
+    )
 }
 
 pub(super) fn offline_banner(pane: &str, chat: &Chat, facts: &Facts, t: &Tokens) -> Option<El> {

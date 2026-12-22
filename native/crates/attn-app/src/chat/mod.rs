@@ -156,6 +156,7 @@ struct TurnAnchor {
 struct Tile {
     chat: Option<Arc<Chat>>,
     items: Vec<Item>,
+    live: LiveCalls,
     generation: u64,
     open: HashSet<String>,
     on: Option<String>,
@@ -177,6 +178,70 @@ struct Tile {
     picks: HashMap<String, usize>,
     holds_answers_that_made_rules: bool,
     read_rules: bool,
+}
+
+/// The calls a working chat made since its last message. They stay out of the list while the live
+/// line is closed.
+#[derive(Default)]
+struct LiveCalls {
+    open: bool,
+    /// The index of the first row after that message.
+    from: usize,
+    count: usize,
+    failed: usize,
+    current: Option<Arc<Row>>,
+}
+
+impl LiveCalls {
+    fn of(chat: &Chat, open: bool) -> LiveCalls {
+        let mut live = LiveCalls {
+            open,
+            from: live_from(chat),
+            ..LiveCalls::default()
+        };
+        for row in chat.rows().skip(live.from) {
+            if row.kind() != Some(RowKind::Call) {
+                continue;
+            }
+            let status = |row: &Row| field_str(row.value(), "status").map(str::to_owned);
+            let runs = |row: &Row| status(row).as_deref() == Some("running");
+            live.count += 1;
+            live.failed += usize::from(status(row).as_deref() == Some("failed"));
+            if runs(row) || !live.current.as_deref().is_some_and(runs) {
+                live.current = Some(row.clone());
+            }
+        }
+        live
+    }
+}
+
+/// Where the rows since a working chat's last message start.
+fn live_from(chat: &Chat) -> usize {
+    if !talk::working(chat) {
+        return chat.rows().count();
+    }
+    chat.rows()
+        .enumerate()
+        .filter(|(_, row)| {
+            !matches!(
+                row.kind(),
+                Some(RowKind::Call | RowKind::Reasoning | RowKind::Notice)
+            )
+        })
+        .last()
+        .map_or(0, |(i, _)| i + 1)
+}
+
+fn folds_into_live_line(row: &Row) -> bool {
+    row.kind() == Some(RowKind::Call)
+        && !row.waits()
+        && !row.holds_rows()
+        && !approval::made_rules(row.value())
+        && approval::held_back(row.value()).is_none()
+}
+
+fn live_key(session: &str) -> String {
+    format!("chat.{session}.live")
 }
 
 #[derive(Clone)]
@@ -318,9 +383,10 @@ impl Tile {
     }
 
     fn has_tool_after(&self, idx: usize) -> bool {
-        self.items[idx + 1..]
-            .iter()
-            .any(|item| matches!(item.row.kind(), Some(RowKind::Call | RowKind::Work)))
+        self.live.count > 0
+            || self.items[idx + 1..]
+                .iter()
+                .any(|item| matches!(item.row.kind(), Some(RowKind::Call | RowKind::Work)))
     }
 
     fn set_anchor(&mut self, row_key: String) {
@@ -377,9 +443,11 @@ impl Tile {
         let Some(chat) = &self.chat else {
             self.generation += 1;
             self.items.clear();
+            self.live = LiveCalls::default();
             self.waiting.clear();
             return;
         };
+        let live = LiveCalls::of(chat, self.open.contains(&live_key(session)));
         let held: HashMap<&str, &Item> = self
             .items
             .iter()
@@ -387,8 +455,8 @@ impl Tile {
             .collect();
         let mut revisions = self.revisions;
         let mut raw: Vec<Item> = Vec::with_capacity(self.items.len().max(64));
-        for row in chat.rows() {
-            if row.kind().is_none() {
+        for (i, row) in chat.rows().enumerate() {
+            if row.kind().is_none() || i >= live.from && !live.open && folds_into_live_line(row) {
                 continue;
             }
             let id = row.id();
@@ -480,6 +548,7 @@ impl Tile {
         self.holds_answers_that_made_rules =
             (raw.iter()).any(|item| approval::made_rules(item.row.value()));
         self.items = raw;
+        self.live = live;
     }
 
     fn at(&self, key: &str) -> Option<usize> {
@@ -843,8 +912,7 @@ pub(crate) fn body(
             },
         )
         .virtual_rows_version(tile.generation);
-    let live_status = state_line::inline_status(pane, chat, tile, now_ms, t);
-    let has_lane = live_status.is_some();
+    let live_line = state_line::live_line((pane, session), chat, tile, now_ms, t);
     let anchor_spacer = tile.anchor.as_ref().map(|_| {
         let spacer_h = tile.anchor_spacer_height();
         let (pane_s, session_s) = (pane.to_owned(), session.to_owned());
@@ -879,7 +947,6 @@ pub(crate) fn body(
             release_anchor_on_wheel(state, &wheel_session, ev.dy, tx)
         })
         .child(list)
-        .children(live_status)
         .children(anchor_spacer);
     let rows = match tile.row() {
         Some(item) => rows.active_descendant(item.to_owned()),
@@ -893,7 +960,7 @@ pub(crate) fn body(
         .iter()
         .find(|s| s.id == session)
         .and_then(|s| crate::sidebar::bots::bot_for_session(facts, s));
-    let empty_bot = (tile.items.is_empty() && !has_lane)
+    let empty_bot = (tile.items.is_empty() && live_line.is_none())
         .then_some(bot)
         .flatten()
         .map(|bot| {
@@ -966,7 +1033,7 @@ pub(crate) fn body(
             chat,
             talk,
             (tiles, pictures),
-            (chip, offline, meter),
+            (chip, offline, live_line, meter),
             bot.map(|b| b.name.as_str()),
             t,
         ))
@@ -1393,6 +1460,22 @@ pub(crate) fn toggle(state: &mut State, session: &str, key: &str) {
         }
     }
     tile.read(session);
+}
+
+pub(super) fn toggle_live_calls(state: &mut State, session: &str) {
+    let chats = &mut state.window.desk.chats;
+    chats.revision += 1;
+    let Some(tile) = chats.tiles.get_mut(session) else {
+        return;
+    };
+    let key = live_key(session);
+    if !tile.open.remove(&key) {
+        tile.open.insert(key);
+    }
+    tile.read(session);
+    if tile.row().is_some_and(|on| tile.at(on).is_none()) {
+        tile.on = None;
+    }
 }
 
 pub(super) fn collapse_work(

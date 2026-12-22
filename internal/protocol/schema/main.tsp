@@ -13283,6 +13283,12 @@ model ChatCallOutput {
   first_line?: int32;
 }
 
+// A command in full: its first characters, at most 4,096.
+model ChatCallCommand {
+  text: string;
+  truncated?: boolean;
+}
+
 // One call of a tool.
 model ChatCallRow {
   _tag: "call";
@@ -13298,6 +13304,8 @@ model ChatCallRow {
   subject?: string;
   // What the agent said the call does, where that differs from subject.
   summary?: string;
+  // Set when subject shows only part of the command.
+  command?: ChatCallCommand;
   status: ChatCallStatus;
   diff?: ChatCallDiff;
   output?: ChatCallOutput;

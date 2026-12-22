@@ -470,7 +470,7 @@ func TestACallsOutputIsBoundedAsTheACPChatBoundedIt(t *testing.T) {
 	}
 	out := long.String()
 	steps := []step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"), state("running"), systemInit(),
-		toolUse("toolu_bash", "Bash", map[string]any{"command": "make"}), toolResult("toolu_bash", out),
+		toolUse("toolu_bash", "Bash", map[string]any{"command": "make", "description": "Build the app"}), toolResult("toolu_bash", out),
 		toolUse("toolu_read", "Read", map[string]any{"file_path": "build.log"}), toolResult("toolu_read", out),
 		toolUse("toolu_glob", "Glob", map[string]any{"pattern": "*.go"}), toolResult("toolu_glob", "main.go"),
 		assistant("built it"), result("built it", 0.01), state("idle")}
@@ -481,6 +481,9 @@ func TestACallsOutputIsBoundedAsTheACPChatBoundedIt(t *testing.T) {
 	calls := callsByName(w)
 	if got := calls["Bash"].Output; !got.Truncated || got.Text != out[len(out)-4096:] {
 		t.Errorf("the command shows %d characters ending %q, want its last 4,096 and a cut", len(got.Text), got.Text[max(len(got.Text)-20, 0):])
+	}
+	if got := calls["Bash"]; got.Subject != "make" || got.Title != "Build the app" {
+		t.Errorf("the command is %q, said to %q, want make, said to Build the app", got.Subject, got.Title)
 	}
 	if got := calls["Read"].Output; !got.Truncated || got.Text != out[:4096] {
 		t.Errorf("the read shows %d characters starting %q, want its first 4,096 and a cut", len(got.Text), got.Text[:min(len(got.Text), 20)])
