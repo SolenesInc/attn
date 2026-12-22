@@ -1201,7 +1201,7 @@ export const ChatScreen = Native.component({
                 Composer(h, palette, open, draft, {
                   action: view === null ? 'Send' : composerAction(view, draft.text.trim() !== ''),
                   live: sends,
-                  stops: local.stop === null && view?.state?.stopTarget !== undefined,
+                  stops: local.stop?.status !== 'sent' && view?.state?.stopTarget !== undefined,
                   takesAfterTurn: home.api >= homeAfterTurnApi,
                   hidden: isWriting(local.permission),
                   fieldHeight: fieldHeight(local.permission, { continues, returned: showsReturned(draft) }),
