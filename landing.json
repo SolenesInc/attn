@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "70a21e6527d79fe95f80b8e997a3efa55964573f",
+  "head": "efd577e84574e9f5245aa12401aadd60d0878cb8",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 776.106,
+    "ranOn": "9f2a21dc2cf4273a14e318d3423f707fb17cb8ae"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./cmd/attnd TestPluginCommandsReplaceReloadAndUpdateAHarnessWhileItsSessionTakesInput",
+    "owner": "s-mtyhqv"
+  },
+  "recordings": []
+}
