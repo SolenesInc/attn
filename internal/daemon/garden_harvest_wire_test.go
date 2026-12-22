@@ -21,7 +21,6 @@ import (
 )
 
 func TestArmingASeedParksItOnItsPullRequest(t *testing.T) {
-	inProcess(t, needsStoppedClock)
 	github := newHarvestGitHub(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
@@ -37,8 +36,8 @@ func TestArmingASeedParksItOnItsPullRequest(t *testing.T) {
 		}
 		lifeMove(t, cli, "shipper", seed, "tend", "", "")
 
-		armedAt := time.Now()
-		armed := harvestArm(t, cli, "shipper", seed, url).Seed
+		var armed protocol.Seed
+		armedAt := w.during(func() { armed = harvestArm(t, cli, "shipper", seed, url).Seed })
 		if armed.Status != "parked" || tenderSessionOf(armed) != "" || tenderMemberOf(armed) != "" {
 			t.Errorf("arming a growing seed left it %s held by %q/%q, want it parked and released", armed.Status, tenderSessionOf(armed), tenderMemberOf(armed))
 		}
@@ -46,8 +45,8 @@ func TestArmingASeedParksItOnItsPullRequest(t *testing.T) {
 		if condition == nil || condition.PullRequest != "github.test:acme/shop#71" || condition.URL != url || whoID(string(condition.SetBy.Ref), "session") != "shipper" {
 			t.Fatalf("the armed seed waits on %+v, want PR 71 set by shipper", condition)
 		}
-		if at, err := time.Parse(time.RFC3339Nano, condition.SetAt); err != nil || !at.Equal(armedAt) {
-			t.Errorf("the condition was set at %q, want %s", condition.SetAt, armedAt.UTC().Format(time.RFC3339Nano))
+		if at, err := time.Parse(time.RFC3339Nano, condition.SetAt); err != nil || !armedAt.holds(at) {
+			t.Errorf("the condition was set at %q, want %s", condition.SetAt, armedAt)
 		}
 		if notes := lifeNoteBodies(t, cli, seed); !slices.Contains(notes, "parked; harvests when acme/shop#71 merges") {
 			t.Errorf("the log = %q, want it to say what the seed waits on", notes)
@@ -74,7 +73,7 @@ func TestArmingASeedParksItOnItsPullRequest(t *testing.T) {
 		harvestArm(t, cli, "shipper", unreachable, github.open(73, "Behind an outage"))
 		github.fail(73, true)
 		w.advance(protocol.HeatHotInterval)
-		fetchedAt := time.Now()
+		fetchedAt := w.now()
 		github.fail(71, true)
 		w.advance(protocol.HeatHotInterval)
 

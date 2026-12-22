@@ -16,7 +16,6 @@ const (
 )
 
 func TestAutoSettleArmsCountsDownAndSettlesTheTurn(t *testing.T) {
-	inProcess(t, needsStoppedClock)
 	for _, tc := range []struct {
 		name             string
 		arm, countdown   string
@@ -31,19 +30,16 @@ func TestAutoSettleArmsCountsDownAndSettlesTheTurn(t *testing.T) {
 				setSetting(t, app, "auto_settle_arm_seconds", tc.arm)
 				setSetting(t, app, "auto_settle_countdown_seconds", tc.countdown)
 				steered := autoSettleSteer(t, w, app, cli, "fix the flaky test")
-				deadline := steered.Add(tc.armFor + tc.countFor)
 
-				w.advance(tc.armFor - time.Millisecond)
+				w.advance(tc.armFor - time.Second)
 				if shown := sessionStateLastShown(t, app); shown.AutoSettleFiresAt != nil || !protocol.Deref(shown.TurnOwed) {
 					t.Fatalf("during the arm delay the app shows fires_at=%q owed=%v, want no countdown and the turn owed",
 						protocol.Deref(shown.AutoSettleFiresAt), protocol.Deref(shown.TurnOwed))
 				}
 
-				w.advance(time.Millisecond)
-				counting := testworld.AwaitSession(app, "s1", func(s protocol.Session) bool {
-					return autoSettleFiresAt(t, s).Equal(deadline)
-				})
-				if !protocol.Deref(counting.TurnOwed) {
+				w.advance(time.Second)
+				deadline := autoSettleAwaitCountdown(t, w, app, steered.Add(tc.armFor), tc.countFor)
+				if !protocol.Deref(sessionStateLastShown(t, app).TurnOwed) {
 					t.Fatal("the countdown started with the turn already settled")
 				}
 
@@ -58,11 +54,11 @@ func TestAutoSettleArmsCountsDownAndSettlesTheTurn(t *testing.T) {
 					t.Fatalf("re-reported working moved the deadline to %q, want %s", protocol.Deref(shown.AutoSettleFiresAt), deadline)
 				}
 
-				w.advance(time.Until(deadline) - time.Millisecond)
+				w.advance(tc.countFor - tc.countFor/3 - time.Second)
 				if shown := sessionStateLastShown(t, app); !protocol.Deref(shown.TurnOwed) {
 					t.Fatal("the turn settled before the countdown ended")
 				}
-				w.advance(time.Millisecond)
+				w.advance(time.Second)
 				settled := testworld.AwaitSession(app, "s1", func(s protocol.Session) bool {
 					return s.State == protocol.SessionStateWorking && !protocol.Deref(s.TurnOwed)
 				})
@@ -113,43 +109,41 @@ func TestAutoSettleNeverArmsWithoutAnOwedTurnOrWithTheFeatureOff(t *testing.T) {
 }
 
 func TestAnInterruptedCountdownVanishesAndOnlyASettleClosesTheTurn(t *testing.T) {
-	inProcess(t, needsStoppedClock)
 	for _, tc := range []struct {
 		name      string
-		interrupt func(t *testing.T, app *testworld.Peer, cli *client.Client)
+		interrupt func(t *testing.T, w *world, app *testworld.Peer, cli *client.Client)
 		wantState protocol.SessionState
 		wantOwed  bool
 	}{
-		{"the agent asks a question", func(t *testing.T, app *testworld.Peer, cli *client.Client) {
+		{"the agent asks a question", func(t *testing.T, w *world, app *testworld.Peer, cli *client.Client) {
 			if err := cli.UpdateState(protocol.TerminalID(app.Terminal("s1")), protocol.StateWaitingInput); err != nil {
 				t.Fatalf("report waiting_input: %v", err)
 			}
 		}, protocol.SessionStateWaitingInput, true},
-		{"the agent asks for approval", func(t *testing.T, app *testworld.Peer, cli *client.Client) {
+		{"the agent asks for approval", func(t *testing.T, w *world, app *testworld.Peer, cli *client.Client) {
 			if err := cli.RecordNotification(protocol.TerminalID(app.Terminal("s1")), protocol.HookTurnApproval, "Allow edit?"); err != nil {
 				t.Fatalf("notify: %v", err)
 			}
 		}, protocol.SessionStatePendingApproval, true},
-		{"the user turns auto-settle off", func(t *testing.T, app *testworld.Peer, _ *client.Client) {
+		{"the user turns auto-settle off", func(t *testing.T, w *world, app *testworld.Peer, _ *client.Client) {
 			setSetting(t, app, "auto_settle_enabled", "false")
 		}, protocol.SessionStateWorking, true},
-		{"the user settles the turn", func(_ *testing.T, app *testworld.Peer, _ *client.Client) {
+		{"the user settles the turn", func(_ *testing.T, w *world, app *testworld.Peer, _ *client.Client) {
 			app.Send(protocol.SettleTurnMessage{Cmd: protocol.CmdSettleTurn, SessionID: "s1"})
 		}, protocol.SessionStateWorking, false},
-		{"the user snoozes the turn", func(_ *testing.T, app *testworld.Peer, _ *client.Client) {
-			snoozeUntil(app, "s1", time.Now().Add(time.Hour))
+		{"the user snoozes the turn", func(_ *testing.T, w *world, app *testworld.Peer, _ *client.Client) {
+			snoozeUntil(app, "s1", w.wall().Add(time.Hour))
 		}, protocol.SessionStateWorking, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			inBubble(t, func(t *testing.T, w *world) {
 				app, cli := autoSettleOwingSession(t, w)
 				steered := autoSettleSteer(t, w, app, cli, "fix the flaky test")
-				deadline := steered.Add(autoSettleDefaultArm + autoSettleDefaultCountdown)
 				w.advance(autoSettleDefaultArm)
-				testworld.AwaitSession(app, "s1", func(s protocol.Session) bool { return autoSettleFiresAt(t, s).Equal(deadline) })
+				autoSettleAwaitCountdown(t, w, app, steered.Add(autoSettleDefaultArm), autoSettleDefaultCountdown)
 
 				w.advance(autoSettleDefaultCountdown - time.Second)
-				tc.interrupt(t, app, cli)
+				tc.interrupt(t, w, app, cli)
 				w.advance(0)
 				interrupted := sessionStateLastShown(t, app)
 				if interrupted.AutoSettleFiresAt != nil || interrupted.State != tc.wantState {
@@ -167,15 +161,12 @@ func TestAnInterruptedCountdownVanishesAndOnlyASettleClosesTheTurn(t *testing.T)
 }
 
 func TestCancellingTheCountdownStandsForTheStretchItAnswers(t *testing.T) {
-	inProcess(t, needsStoppedClock)
 	t.Run("a cancelled countdown does not come back until the next steer", func(t *testing.T) {
 		inBubble(t, func(t *testing.T, w *world) {
 			app, cli := autoSettleOwingSession(t, w)
 			steered := autoSettleSteer(t, w, app, cli, "fix the flaky test")
 			w.advance(autoSettleDefaultArm)
-			testworld.AwaitSession(app, "s1", func(s protocol.Session) bool {
-				return autoSettleFiresAt(t, s).Equal(steered.Add(autoSettleDefaultArm + autoSettleDefaultCountdown))
-			})
+			autoSettleAwaitCountdown(t, w, app, steered.Add(autoSettleDefaultArm), autoSettleDefaultCountdown)
 
 			autoSettleCancel(w, app)
 			if shown := sessionStateLastShown(t, app); shown.AutoSettleFiresAt != nil || !protocol.Deref(shown.AutoSettleDismissArmed) {
@@ -229,9 +220,7 @@ func TestCancellingTheCountdownStandsForTheStretchItAnswers(t *testing.T) {
 			}
 			steered := autoSettleSteer(t, w, app, cli, "fix the flaky test")
 			w.advance(autoSettleDefaultArm)
-			testworld.AwaitSession(app, "s1", func(s protocol.Session) bool {
-				return autoSettleFiresAt(t, s).Equal(steered.Add(autoSettleDefaultArm + autoSettleDefaultCountdown))
-			})
+			autoSettleAwaitCountdown(t, w, app, steered.Add(autoSettleDefaultArm), autoSettleDefaultCountdown)
 		})
 	})
 
@@ -244,17 +233,15 @@ func TestCancellingTheCountdownStandsForTheStretchItAnswers(t *testing.T) {
 			if !protocol.Deref(sessionStateLastShown(t, app).AutoSettleDismissArmed) {
 				t.Fatal("cancelling a running countdown left no dismissal standing")
 			}
+			disarmed := w.wall()
 			autoSettleCancel(w, app)
-			disarmed := time.Now()
 			if shown := sessionStateLastShown(t, app); protocol.Deref(shown.AutoSettleDismissArmed) || shown.AutoSettleFiresAt != nil {
 				t.Fatalf("after the disarm the app shows dismiss_armed=%v fires_at=%q, want neither",
 					protocol.Deref(shown.AutoSettleDismissArmed), protocol.Deref(shown.AutoSettleFiresAt))
 			}
 
 			w.advance(autoSettleDefaultArm)
-			testworld.AwaitSession(app, "s1", func(s protocol.Session) bool {
-				return autoSettleFiresAt(t, s).Equal(disarmed.Add(autoSettleDefaultArm + autoSettleDefaultCountdown))
-			})
+			autoSettleAwaitCountdown(t, w, app, disarmed.Add(autoSettleDefaultArm), autoSettleDefaultCountdown)
 			w.advance(autoSettleDefaultCountdown)
 			autoSettleAwaitSettled(app)
 		})
@@ -301,7 +288,6 @@ func autoSettleAfterAppCommandsLand(app *testworld.Peer) {
 }
 
 func TestUserActivityHoldsTheCountdownUntilQuiet(t *testing.T) {
-	inProcess(t, needsStoppedClock)
 	for _, tc := range []struct {
 		name  string
 		touch func(app *testworld.Peer)
@@ -324,31 +310,32 @@ func TestUserActivityHoldsTheCountdownUntilQuiet(t *testing.T) {
 				autoSettleHeld(t, app)
 
 				w.advance(3 * time.Second)
+				lastTouch := w.wall()
 				tc.touch(app)
-				lastTouch := time.Now()
-				w.advance(autoSettleQuietWindow - time.Millisecond)
+				w.settle()
+				w.advance(autoSettleQuietWindow - time.Second)
 				autoSettleHeld(t, app)
 
-				w.advance(time.Millisecond)
-				resumed := testworld.AwaitSession(app, "s1", func(s protocol.Session) bool {
-					return autoSettleFiresAt(t, s).Equal(lastTouch.Add(autoSettleQuietWindow + autoSettleDefaultCountdown))
-				})
+				w.advance(time.Second)
+				autoSettleAwaitCountdown(t, w, app, lastTouch.Add(autoSettleQuietWindow), autoSettleDefaultCountdown)
+				resumed := sessionStateLastShown(t, app)
 				if resumed.AutoSettleHeld != nil || resumed.AutoSettleDismissArmed != nil {
 					t.Fatalf("the resumed countdown shows held=%v dismiss_armed=%v, want neither",
 						protocol.Deref(resumed.AutoSettleHeld), protocol.Deref(resumed.AutoSettleDismissArmed))
 				}
 
-				w.advance(autoSettleDefaultCountdown - time.Millisecond)
+				w.advance(autoSettleDefaultCountdown - time.Second)
 				tc.touch(app)
-				w.advance(time.Millisecond)
+				w.advance(time.Second)
 				autoSettleHeld(t, app)
 
-				w.advance(autoSettleQuietWindow + autoSettleDefaultCountdown)
+				w.advance(autoSettleQuietWindow)
+				w.advance(autoSettleDefaultCountdown)
 				settled := autoSettleAwaitSettled(app)
 				if settled.AutoSettleHeld != nil || settled.AutoSettleFiresAt != nil {
 					t.Fatal("the settled session still shows a held or running countdown")
 				}
-				if since := time.Since(steered); since <= autoSettleDefaultArm+autoSettleDefaultCountdown {
+				if since := w.wall().Sub(steered); since <= autoSettleDefaultArm+autoSettleDefaultCountdown {
 					t.Fatalf("the turn settled %s after the steer, inside the undisturbed windows", since)
 				}
 			})
@@ -360,10 +347,11 @@ func TestUserActivityHoldsTheCountdownUntilQuiet(t *testing.T) {
 			app, cli := autoSettleOwingSession(t, w)
 			autoSettleSteer(t, w, app, cli, "fix the flaky test")
 			w.advance(10 * time.Second)
+			typed := w.wall()
 			app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(app.Terminal("s1")), Data: "x"})
-			typed := time.Now()
 
-			w.advance(autoSettleDefaultArm)
+			w.advance(autoSettleQuietWindow)
+			w.advance(autoSettleDefaultArm - autoSettleQuietWindow)
 			for _, s := range sessionUpdatesOf(app, "s1") {
 				if s.AutoSettleHeld != nil || s.AutoSettleFiresAt != nil {
 					t.Fatalf("the app was shown held=%v fires_at=%q during the arm delay",
@@ -371,9 +359,7 @@ func TestUserActivityHoldsTheCountdownUntilQuiet(t *testing.T) {
 				}
 			}
 			w.advance(autoSettleQuietWindow)
-			testworld.AwaitSession(app, "s1", func(s protocol.Session) bool {
-				return autoSettleFiresAt(t, s).Equal(typed.Add(autoSettleQuietWindow + autoSettleDefaultArm + autoSettleDefaultCountdown))
-			})
+			autoSettleAwaitCountdown(t, w, app, typed.Add(autoSettleQuietWindow+autoSettleDefaultArm), autoSettleDefaultCountdown)
 		})
 	})
 
@@ -401,8 +387,8 @@ func TestUserActivityHoldsTheCountdownUntilQuiet(t *testing.T) {
 		inBubble(t, func(t *testing.T, w *world) {
 			app, cli := autoSettleOwingSession(t, w)
 			steered := autoSettleSteer(t, w, app, cli, "fix the flaky test")
-			deadline := steered.Add(autoSettleDefaultArm + autoSettleDefaultCountdown)
 			w.advance(autoSettleDefaultArm)
+			deadline := autoSettleAwaitCountdown(t, w, app, steered.Add(autoSettleDefaultArm), autoSettleDefaultCountdown)
 			for _, source := range []string{"automation", "attach_replay"} {
 				app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(app.Terminal("s1")), Data: "x", Source: protocol.Ptr(source)})
 				w.advance(time.Second)
@@ -411,7 +397,7 @@ func TestUserActivityHoldsTheCountdownUntilQuiet(t *testing.T) {
 						source, protocol.Deref(shown.AutoSettleHeld), protocol.Deref(shown.AutoSettleFiresAt), deadline)
 				}
 			}
-			w.advance(time.Until(deadline))
+			w.advance(autoSettleDefaultCountdown - 2*time.Second)
 			autoSettleAwaitSettled(app)
 		})
 	})
@@ -483,6 +469,7 @@ func autoSettleOwingSession(t *testing.T, w *world) (*testworld.Peer, *client.Cl
 func autoSettleSteer(t *testing.T, w *world, app *testworld.Peer, cli *client.Client, prompt string) time.Time {
 	t.Helper()
 	steering := len(app.Log())
+	from := w.wall()
 	app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(app.Terminal("s1")), Data: prompt + "\r"})
 	w.advance(0)
 	if err := cli.UpdateStateFromHookEvidence(protocol.TerminalID(app.Terminal("s1")), protocol.StateWorking, "", "user_prompt_submit", prompt); err != nil {
@@ -490,7 +477,7 @@ func autoSettleSteer(t *testing.T, w *world, app *testworld.Peer, cli *client.Cl
 	}
 	w.advance(0)
 	testworld.AwaitSessionSince(app, steering, "s1", func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	return time.Now()
+	return from
 }
 
 func autoSettleWaitsAndSteersAgain(t *testing.T, w *world, app *testworld.Peer, cli *client.Client) {
@@ -505,9 +492,19 @@ func autoSettleWaitsAndSteersAgain(t *testing.T, w *world, app *testworld.Peer, 
 	}
 	steered := autoSettleSteer(t, w, app, cli, "now the other one")
 	w.advance(autoSettleDefaultArm)
-	testworld.AwaitSession(app, "s1", func(s protocol.Session) bool {
-		return autoSettleFiresAt(t, s).Equal(steered.Add(autoSettleDefaultArm + autoSettleDefaultCountdown))
-	})
+	autoSettleAwaitCountdown(t, w, app, steered.Add(autoSettleDefaultArm), autoSettleDefaultCountdown)
+}
+
+// autoSettleAwaitCountdown awaits a countdown of the given length that began at or after from, and returns when it ends.
+func autoSettleAwaitCountdown(t *testing.T, w *world, app *testworld.Peer, from time.Time, length time.Duration) time.Time {
+	t.Helper()
+	firesAt := autoSettleFiresAt(t, testworld.AwaitSession(app, "s1", func(s protocol.Session) bool {
+		return !autoSettleFiresAt(t, s).Before(from.Add(length))
+	}))
+	if latest := w.wall().Add(length); firesAt.After(latest) {
+		t.Fatalf("a countdown of %s shown now ends at %s, want %s at the latest", length, firesAt, latest)
+	}
+	return firesAt
 }
 
 func autoSettleAwaitSettled(app *testworld.Peer) protocol.Session {

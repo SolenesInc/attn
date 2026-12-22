@@ -157,7 +157,7 @@ func (m *Monitor) startAutoSettleLocked(phase autoSettlePhase, window time.Durat
 	if window < 0 {
 		window = 0
 	}
-	firesAt := m.registry.host.Clock().Now().Add(window)
+	firesAt := m.registry.host.Clock().Wall().Add(window)
 	run, _ := m.input.currentUserRunLocked()
 	timer := &autoSettleTimer{phase: phase, firesAt: firesAt, run: run, opened: m.turn.OpenedAt}
 	timer.timer = m.registry.host.AfterFunc("autoSettle", window, func() { m.autoSettleFire(timer) })

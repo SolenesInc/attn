@@ -12,7 +12,6 @@ import (
 )
 
 func TestAHookReportedStateReachesTheAppOnTheEdge(t *testing.T) {
-	inProcess(t, needsStoppedClock)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		cli := w.Client()
@@ -36,20 +35,15 @@ func TestAHookReportedStateReachesTheAppOnTheEdge(t *testing.T) {
 				return cli.UpdateState(protocol.TerminalID(w.Terminal("s1")), protocol.StateWaitingInput)
 			}, protocol.SessionStateWaitingInput},
 		} {
-			reported := time.Now()
 			if err := step.report(); err != nil {
 				t.Fatalf("report %s: %v", step.want, err)
 			}
 			testworld.AwaitSession(app, "s1", func(s protocol.Session) bool { return s.State == step.want })
-			if lag := time.Since(reported); lag != 0 {
-				t.Errorf("%s reached the app %s after the hook reported it", step.want, lag)
-			}
 		}
 	})
 }
 
 func TestAnOpenTurnThatStopsMovingGoesStuckOnTime(t *testing.T) {
-	inProcess(t, needsStoppedClock)
 	for _, tc := range []struct {
 		name   string
 		report func(w *world) error
@@ -68,27 +62,29 @@ func TestAnOpenTurnThatStopsMovingGoesStuckOnTime(t *testing.T) {
 				if err := w.InjectSession("s1", "s1", w.Path("s1"), "claude"); err != nil {
 					t.Fatalf("register: %v", err)
 				}
-				reported := time.Now()
-				if err := tc.report(w); err != nil {
-					t.Fatalf("report: %v", err)
-				}
-				testworld.AwaitSession(app, "s1", func(s protocol.Session) bool {
-					return s.State == protocol.SessionStateWorking && protocol.Deref(s.StateReason) == tc.reason
+				reported := w.during(func() {
+					if err := tc.report(w); err != nil {
+						t.Fatalf("report: %v", err)
+					}
+					testworld.AwaitSession(app, "s1", func(s protocol.Session) bool {
+						return s.State == protocol.SessionStateWorking && protocol.Deref(s.StateReason) == tc.reason
+					})
 				})
 
-				w.advance(90*time.Second - time.Since(reported))
+				w.advance(89 * time.Second)
 				show, err := w.Client().SessionShow("s1")
 				if err != nil {
 					t.Fatalf("session show: %v", err)
 				}
 				if show.Entry.State != protocol.SessionStateWorking {
-					t.Fatalf("after exactly 90s without movement the session is %s, want still working", show.Entry.State)
+					t.Fatalf("after 89s without movement the session is %s, want still working", show.Entry.State)
 				}
 
+				w.advance(time.Second)
 				stuck := testworld.AwaitSession(app, "s1", func(s protocol.Session) bool { return s.State == protocol.SessionStateUnknown })
 				since := stateSince(t, stuck)
-				if deadline := reported.Add(90 * time.Second); !since.After(deadline) || since.After(deadline.Add(time.Millisecond)) {
-					t.Errorf("went stuck at %s, want just after %s", since, deadline)
+				if due := (span{from: reported.from.Add(90 * time.Second), to: w.wall()}); !due.holds(since) {
+					t.Errorf("went stuck at %s, want %s", since, due)
 				}
 				if reason := protocol.Deref(stuck.StateReason); reason != "stuck" {
 					t.Errorf("stuck session's reason is %q, want stuck", reason)

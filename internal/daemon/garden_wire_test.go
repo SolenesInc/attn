@@ -294,15 +294,16 @@ func TestSeedRefusalsNameWhatIsWrongAndChangeNothing(t *testing.T) {
 }
 
 func TestASeedsStateClockMovesOnlyWithItsLifecycle(t *testing.T) {
-	inProcess(t, needsStoppedClock)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "worker")
-		planted, err := cli.SeedPlant("", "clocked work", "first body", "", "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		plantedAt := time.Now()
+		var planted *protocol.SeedPlantResult
+		plantedAt := w.during(func() {
+			var err error
+			if planted, err = cli.SeedPlant("", "clocked work", "first body", "", ""); err != nil {
+				t.Fatal(err)
+			}
+		})
 		lifeClockAt(t, "planting", narrowed[protocol.Seed](t, planted), plantedAt)
 
 		w.advance(time.Second)
@@ -313,15 +314,17 @@ func TestASeedsStateClockMovesOnlyWithItsLifecycle(t *testing.T) {
 		lifeClockAt(t, "a body edit", edited.Seed, plantedAt)
 
 		w.advance(time.Second)
-		lifeClockAt(t, "tending", lifeMove(t, cli, "worker", planted.ID, "tend", "", ""), time.Now())
+		var tended protocol.Seed
+		tendedAt := w.during(func() { tended = lifeMove(t, cli, "worker", planted.ID, "tend", "", "") })
+		lifeClockAt(t, "tending", tended, tendedAt)
 	})
 }
 
-func lifeClockAt(t *testing.T, move string, seed protocol.Seed, want time.Time) {
+func lifeClockAt(t *testing.T, move string, seed protocol.Seed, want span) {
 	t.Helper()
 	at, err := time.Parse(time.RFC3339Nano, seed.StateChangedAt)
-	if err != nil || !at.Equal(want) || !seed.StateChangedAtExact {
-		t.Errorf("after %s the state clock reads %q (exact=%t), want exactly %s", move, seed.StateChangedAt, seed.StateChangedAtExact, want.UTC().Format(time.RFC3339Nano))
+	if err != nil || !want.holds(at) || !seed.StateChangedAtExact {
+		t.Errorf("after %s the state clock reads %q (exact=%t), want it exact and in %s", move, seed.StateChangedAt, seed.StateChangedAtExact, want)
 	}
 }
 

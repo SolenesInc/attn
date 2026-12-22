@@ -58,8 +58,6 @@ type need string
 const (
 	needsBubble        need = "the synctest bubble"
 	needsHeldDaemon    need = "a stop or an advance while the test holds the daemon's work"
-	needsHeldWork      need = "a clock hold on work the daemon starts by itself"
-	needsStoppedClock  need = "a clock that stands still between steps"
 	needsTestProcess   need = "a fake or a setting that the test puts in its own process"
 	needsClosedStore   need = "a stop that closes the store"
 	needsFullSocket    need = "a connection that the test can fill"
@@ -311,6 +309,23 @@ func (w *world) wall() time.Time {
 		return time.Now()
 	}
 	return w.clock.Wall()
+}
+
+// span is a stretch of the clock that wall reads.
+type span struct{ from, to time.Time }
+
+// during runs act and answers when it ran. An act that ends before the daemon has done its part settles first.
+func (w *world) during(act func()) span {
+	w.T.Helper()
+	from := w.wall()
+	act()
+	return span{from: from, to: w.wall()}
+}
+
+func (s span) holds(at time.Time) bool { return !at.Before(s.from) && !at.After(s.to) }
+
+func (s span) String() string {
+	return s.from.UTC().Format(time.RFC3339Nano) + " to " + s.to.UTC().Format(time.RFC3339Nano)
 }
 
 // settle waits until the daemon has done all it can without the test: in a bubble, until every goroutine in it is

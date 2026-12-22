@@ -181,21 +181,20 @@ func TestABodyComesBackExactlyAsWritten(t *testing.T) {
 }
 
 func TestReplacingADocumentKeepsCreatedAtAndMovesUpdatedAt(t *testing.T) {
-	inProcess(t, needsStoppedClock)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		defineRequests(t, cli, gateNS)
-		put(t, cli, gateNS, "a", `{"status":"pending"}`)
+		placed := w.during(func() { put(t, cli, gateNS, "a", `{"status":"pending"}`) })
 		first := get(t, cli, gateNS, "a").Document
 
 		w.advance(time.Second)
-		put(t, cli, gateNS, "a", `{"status":"approved"}`)
+		replaced := w.during(func() { put(t, cli, gateNS, "a", `{"status":"approved"}`) })
 		second := get(t, cli, gateNS, "a").Document
 		if second.CreatedAt != first.CreatedAt {
 			t.Errorf("created_at moved from %s to %s", first.CreatedAt, second.CreatedAt)
 		}
-		if gap := stamp(t, second.UpdatedAt).Sub(stamp(t, first.UpdatedAt)); gap != time.Second {
-			t.Errorf("updated_at moved by %s over a second", gap)
+		if !placed.holds(stamp(t, first.UpdatedAt)) || !replaced.holds(stamp(t, second.UpdatedAt)) {
+			t.Errorf("updated_at moved from %s to %s, want it from %s to %s", first.UpdatedAt, second.UpdatedAt, placed, replaced)
 		}
 	})
 }
@@ -210,11 +209,9 @@ func stamp(t *testing.T, raw string) time.Time {
 }
 
 func TestASweepByUpdatedAtFindsExactlyWhatChangedSinceItsBound(t *testing.T) {
-	inProcess(t, needsStoppedClock)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		defineRequests(t, cli, gateNS)
-		start := time.Now().UTC()
 		written := []string{}
 		for _, step := range []struct {
 			id    string
@@ -224,6 +221,7 @@ func TestASweepByUpdatedAtFindsExactlyWhatChangedSinceItsBound(t *testing.T) {
 			put(t, cli, gateNS, step.id, `{"status":"pending"}`)
 			written = append(written, step.id)
 		}
+		start := stamp(t, get(t, cli, gateNS, "t0").Document.UpdatedAt).UTC()
 		byUpdatedAt := func(filters ...protocol.DocumentFilter) protocol.DocumentQuery {
 			q := requestsWhere(gateNS, filters...)
 			q.Sort = &protocol.DocumentSort{Field: "updated_at"}

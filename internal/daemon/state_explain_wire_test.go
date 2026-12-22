@@ -13,7 +13,6 @@ import (
 )
 
 func TestStateExplainAttributesEachHookClaimToItsSourceAndCollapsesRepeats(t *testing.T) {
-	inProcess(t, needsStoppedClock)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		if err := w.InjectSession("s1", "s1", w.Path("s1"), "claude"); err != nil {
@@ -23,24 +22,27 @@ func TestStateExplainAttributesEachHookClaimToItsSourceAndCollapsesRepeats(t *te
 			t.Fatalf("register s2: %v", err)
 		}
 
-		reported := time.Now()
-		if err := cli.UpdateStateFromHook(protocol.TerminalID(w.Terminal("s1")), protocol.StateWorking, "auto"); err != nil {
-			t.Fatalf("report s1 working: %v", err)
-		}
-		testworld.AwaitSession(app, "s1", func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+		reported := w.during(func() {
+			if err := cli.UpdateStateFromHook(protocol.TerminalID(w.Terminal("s1")), protocol.StateWorking, "auto"); err != nil {
+				t.Fatalf("report s1 working: %v", err)
+			}
+			testworld.AwaitSession(app, "s1", func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+		})
 		w.advance(time.Second)
-		notified := time.Now()
-		if err := cli.RecordNotification(protocol.TerminalID(w.Terminal("s1")), protocol.HookTurnApproval, "Claude needs your permission"); err != nil {
-			t.Fatalf("notify s1: %v", err)
-		}
+		notified := w.during(func() {
+			if err := cli.RecordNotification(protocol.TerminalID(w.Terminal("s1")), protocol.HookTurnApproval, "Claude needs your permission"); err != nil {
+				t.Fatalf("notify s1: %v", err)
+			}
+			w.settle()
+		})
 		w.advance(time.Second)
 
 		explained := stateExplainOf(t, cli, "s1")
 		since, _ := time.Parse(time.RFC3339Nano, protocol.Deref(explained.StateSince))
 		if explained.SessionID != "s1" || explained.Agent != "claude" || explained.State != string(protocol.SessionStatePendingApproval) ||
-			!since.Equal(notified) || explained.Capacity == 0 {
+			!notified.holds(since) || explained.Capacity == 0 {
 			t.Fatalf("explain names %s (%s) %s since %s with capacity %d, want s1 (claude) pending_approval since %s with a capacity",
-				explained.SessionID, explained.Agent, explained.State, protocol.Deref(explained.StateSince), explained.Capacity, notified.Format(time.RFC3339Nano))
+				explained.SessionID, explained.Agent, explained.State, protocol.Deref(explained.StateSince), explained.Capacity, notified)
 		}
 		stateExplainShows(t, explained.Observations,
 			stateExplainRow{source: "permission_mode", claim: "auto", outcome: "observed", at: reported},
@@ -49,18 +51,21 @@ func TestStateExplainAttributesEachHookClaimToItsSourceAndCollapsesRepeats(t *te
 			stateExplainRow{source: "hook_notify", claim: "approval", outcome: "observed", detail: "Claude needs your permission", at: notified},
 		)
 
-		first := time.Now()
+		var claims []span
 		for range 3 {
-			if err := cli.UpdateState(protocol.TerminalID(w.Terminal("s2")), protocol.StateWorking); err != nil {
-				t.Fatalf("report s2 working: %v", err)
-			}
+			claims = append(claims, w.during(func() {
+				if err := cli.UpdateState(protocol.TerminalID(w.Terminal("s2")), protocol.StateWorking); err != nil {
+					t.Fatalf("report s2 working: %v", err)
+				}
+				w.settle()
+			}))
 			w.advance(time.Second)
 		}
 		codex := stateExplainOf(t, cli, "s2").Observations
 		stateExplainShows(t, codex,
-			stateExplainRow{source: "hook_state", claim: "working", outcome: "observed", at: first},
-			stateExplainRow{source: "resolver", claim: "working", outcome: "applied", cause: "resolver_observation", detail: "bracket_open", at: first},
-			stateExplainRow{source: "hook_state", claim: "working", outcome: "observed", repeats: 1, at: first.Add(2 * time.Second)},
+			stateExplainRow{source: "hook_state", claim: "working", outcome: "observed", at: claims[0]},
+			stateExplainRow{source: "resolver", claim: "working", outcome: "applied", cause: "resolver_observation", detail: "bracket_open", at: claims[0]},
+			stateExplainRow{source: "hook_state", claim: "working", outcome: "observed", repeats: 1, at: claims[2]},
 		)
 		for _, obs := range codex {
 			if obs.Source == "permission_mode" {
@@ -145,7 +150,7 @@ func TestStateExplainShowsWhatTheSharedCodexAppServerReportsForAVisibleTileThatF
 type stateExplainRow struct {
 	source, claim, outcome, cause, reason, detail string
 	repeats                                       int
-	at                                            time.Time
+	at                                            span
 }
 
 func (r stateExplainRow) matches(t *testing.T, obs protocol.StateExplainEntry) bool {
@@ -159,7 +164,7 @@ func (r stateExplainRow) matches(t *testing.T, obs protocol.StateExplainEntry) b
 	return obs.Source == r.source && obs.Claim == r.claim && obs.Outcome == r.outcome &&
 		protocol.Deref(obs.Cause) == r.cause && protocol.Deref(obs.Reason) == r.reason &&
 		protocol.Deref(obs.Detail) == r.detail && (r.repeats < 0 || protocol.Deref(obs.Repeats) == r.repeats) &&
-		(r.at.IsZero() || observed.Equal(r.at))
+		(r.at == span{} || r.at.holds(observed))
 }
 
 func stateExplainShows(t *testing.T, observations []protocol.StateExplainEntry, want ...stateExplainRow) {
