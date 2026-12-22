@@ -1519,6 +1519,8 @@ func (d *Daemon) scheduleDeferredWorkerReconciliation(previousRunSessions map[pr
 	})
 }
 
+const PTYRecoveryRetryTimer stepclock.Name = "pty-recovery-retry"
+
 func (d *Daemon) runDeferredWorkerReconciliation(maxAttempts int, retryInterval time.Duration, previousRunSessions map[protocol.SessionID]struct{}, recoveryStartedAt time.Time) {
 	if d.ptyBackend == nil || maxAttempts <= 0 {
 		return
@@ -1534,10 +1536,12 @@ func (d *Daemon) runDeferredWorkerReconciliation(maxAttempts int, retryInterval 
 		default:
 		}
 		if attempt > 1 && retryInterval > 0 {
+			retry := d.clock.NewTimer(PTYRecoveryRetryTimer, retryInterval)
 			select {
 			case <-d.life.Done():
+				retry.Stop()
 				return
-			case <-time.After(retryInterval):
+			case <-retry.C():
 			}
 		}
 
@@ -1954,6 +1958,8 @@ func (d *Daemon) removeExitedPTYSession(info ptybackend.ExitInfo) error {
 	return d.removeRetrying(info.ID, func(ctx context.Context) error { return d.removeExitedRuntime(ctx, info.ID, info.LifecycleID) })
 }
 
+const PTYRemovalRetryTimer stepclock.Name = "pty-removal-retry"
+
 func (d *Daemon) removeRetrying(terminal harness.TerminalID, remove func(context.Context) error) error {
 	if d.ptyBackend == nil {
 		return nil
@@ -1967,9 +1973,11 @@ func (d *Daemon) removeRetrying(terminal harness.TerminalID, remove func(context
 	d.life.Go("removePTYSession", func() {
 		backoff := 250 * time.Millisecond
 		for i := 0; i < 4; i++ {
+			retry := d.clock.NewTimer(PTYRemovalRetryTimer, backoff)
 			select {
-			case <-time.After(backoff):
+			case <-retry.C():
 			case <-d.life.Done():
+				retry.Stop()
 				return
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

@@ -519,6 +519,8 @@ func (d *Daemon) reportDelegationFailure(id string, failure error) {
 	}
 }
 
+const DelegationRecordRetryTimer stepclock.Name = "delegation-record-retry"
+
 func (d *Daemon) persistDelegationTerminal(ctx context.Context, id string, state protocol.DelegationOperationState, progress, profileID, worktreePath string, result *protocol.DelegateResult, operationErr error) {
 	delay := 100 * time.Millisecond
 	for {
@@ -528,10 +530,12 @@ func (d *Daemon) persistDelegationTerminal(ctx context.Context, id string, state
 			d.logf("persist terminal delegation operation %s: %v", id, err)
 		}
 		holdAgain := stepclock.LetGo(ctx)
+		retry := d.clock.NewTimer(DelegationRecordRetryTimer, delay)
 		select {
 		case <-d.life.Done():
-		case <-time.After(delay):
+		case <-retry.C():
 		}
+		retry.Stop()
 		holdAgain()
 		if d.stopping() {
 			return

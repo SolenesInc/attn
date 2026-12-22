@@ -15,6 +15,7 @@ import (
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/viewlang/catalog"
 )
 
@@ -264,9 +265,11 @@ func factAffectsDataSet(ev bus.Event, key dataSetKey) bool {
 	return false
 }
 
+const DataSetsTimer stepclock.Name = "data-sets"
+
 func (d *Daemon) runDataSets(done <-chan struct{}) {
 	sets := &d.home.dataSets
-	timer := time.NewTimer(time.Hour)
+	timer := d.clock.NewTimer(DataSetsTimer, time.Hour)
 	timer.Stop()
 	for {
 		select {
@@ -274,18 +277,18 @@ func (d *Daemon) runDataSets(done <-chan struct{}) {
 			timer.Stop()
 			return
 		case <-sets.wake:
-		case <-timer.C:
+		case <-timer.C():
 		}
 		next := d.reshapeDataSets()
 		timer.Stop()
 		if !next.IsZero() {
-			timer.Reset(time.Until(next))
+			timer = d.clock.NewTimerAt(DataSetsTimer, next)
 		}
 	}
 }
 
 func (d *Daemon) reshapeDataSets() time.Time {
-	now := time.Now()
+	now := d.clock.Wall()
 	sets := &d.home.dataSets
 	sets.mu.Lock()
 	byProfile := map[string][]string{}

@@ -15,6 +15,8 @@ const daemonDir = "internal/daemon"
 
 const adapterDirs = "internal/harness/internal/*"
 
+const monitorDir = "internal/sessionmonitor"
+
 func main() {
 	violations, err := lifetimeViolations()
 	if err != nil {
@@ -40,6 +42,11 @@ func lifetimeViolations() ([]string, error) {
 		return nil, err
 	}
 	paths = append(paths, adapters...)
+	monitors, err := filepath.Glob(filepath.Join(monitorDir, "*.go"))
+	if err != nil {
+		return nil, err
+	}
+	paths = append(paths, monitors...)
 	fset := token.NewFileSet()
 	var violations []string
 	for _, path := range paths {
@@ -72,11 +79,13 @@ func lifetimeViolations() ([]string, error) {
 				case *ast.CallExpr:
 					if isTimeAfterFunc(node) {
 						problem = "time.AfterFunc: use d.life.AfterFunc (or Host.Life().AfterFunc in a harness adapter) so a timer that fires during stop does nothing"
+					} else if timer := wallTimer(node); timer != "" && !boundsSomethingReal[path+" "+name] {
+						problem = "time." + timer + ": use d.clock.NewTimer (or Host.Clock().NewTimer in a harness adapter) so a test can step past the wait; if it limits a socket, a process, a file or a lock that a stepped clock cannot move, add the function to boundsSomethingReal"
 					} else if isUnownedGoCall(node) {
 						problem = "group.Go: use d.life.Go (or Host.Life().Go in a harness adapter) so Daemon.stop waits for it, or runJoined for children joined before their shutdown-drained caller returns"
 					}
 				}
-				if problem == "" {
+				if problem == "" || onMonitorHost(path, node) {
 					return true
 				}
 				violations = append(violations, fset.Position(node.Pos()).String()+" in "+name+": "+problem)
@@ -86,6 +95,49 @@ func lifetimeViolations() ([]string, error) {
 	}
 	sort.Strings(violations)
 	return violations, nil
+}
+
+// boundsSomethingReal names the functions whose wait limits or polls a thing outside the daemon. On a stepped clock that
+// stands still, such a wait would never end.
+var boundsSomethingReal = map[string]bool{
+	"internal/daemon/app_relay.go (*Daemon).serveRelayedApp":                      true,
+	"internal/daemon/app_requests.go (*appRequests).ask":                          true,
+	"internal/harness/internal/claude/cli.go extractLastAssistantWithRetry":       true,
+	"internal/harness/internal/opencode/conversation.go (conversation).interrupt": true,
+	"internal/daemon/daemon.go (*Daemon).awaitPIDLockRelease":                     true,
+	"internal/daemon/daemon.go (*Daemon).reconcileStartupWorkerSessions":          true,
+	"internal/sessionmonitor/lane_pty.go (*lane).placePTYLocked":                  true,
+	"internal/harness/internal/opencode/server.go (*runtime).warm":                true,
+	"internal/harness/internal/server/subprocess.go RunSubprocess":                true,
+	"internal/harness/internal/server/supervisor.go (*Supervisor).PollReady":      true,
+	"internal/harness/internal/server/supervisor.go (*Supervisor).StopProcess":    true,
+	"internal/harness/internal/claude/trust.go lockClaudeConfig":                  true,
+	"internal/daemon/plugin_rpc.go (*Daemon).monitorPluginHealth":                 true,
+	"internal/daemon/websocket.go (*Daemon).wsPingLoop":                           true,
+	"internal/daemon/websocket.go (*wsClient).sendStream":                         true,
+	"internal/daemon/ws_eviction.go (*wsClient).hangUp":                           true,
+	"internal/daemon/ws_session.go (*Daemon).findMissingFilesHere":                true,
+}
+
+// onMonitorHost says that the session monitor starts this call on its own host, which is the daemon's lifetime.
+func onMonitorHost(path string, node ast.Node) bool {
+	call, ok := node.(*ast.CallExpr)
+	return ok && filepath.Dir(path) == monitorDir && isUnownedGoCall(call)
+}
+
+func wallTimer(call *ast.CallExpr) string {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return ""
+	}
+	if pkg, ok := sel.X.(*ast.Ident); !ok || pkg.Name != "time" {
+		return ""
+	}
+	switch sel.Sel.Name {
+	case "After", "NewTimer", "NewTicker", "Tick", "Sleep":
+		return sel.Sel.Name
+	}
+	return ""
 }
 
 func isUnownedGoCall(call *ast.CallExpr) bool {

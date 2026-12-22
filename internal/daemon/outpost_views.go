@@ -15,6 +15,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessioncost"
 	"github.com/victorarias/attn/internal/sessionmonitor"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 func (d *Daemon) runsHere(session *protocol.Session) bool {
@@ -73,10 +74,15 @@ func (d *Daemon) applyMonitorView(ctx context.Context, msg protocol.ApplyMonitor
 	return result, nil
 }
 
+const OutpostViewsRetryTimer stepclock.Name = "outpost-views-retry"
+
 func (d *Daemon) sendOutpostViews(ctx context.Context, conn *bridge.Conn) {
 	pausepoint.At(pausepoint.OutpostViewsSending)
 	acknowledged := map[protocol.SessionID]sessionmonitor.View{}
 	var retry time.Duration
+	again := d.clock.NewTimer(OutpostViewsRetryTimer, time.Hour)
+	again.Stop()
+	defer again.Stop()
 	for {
 		var failure error
 		r := d.monitors()
@@ -114,7 +120,7 @@ func (d *Daemon) sendOutpostViews(ctx context.Context, conn *bridge.Conn) {
 				monitor.RecordExitPublished(*exit)
 			}
 		}
-		var again <-chan time.Time
+		again.Stop()
 		if failure != nil {
 			if retry == 0 {
 				retry = jobs.DefaultBackoffBase
@@ -122,13 +128,13 @@ func (d *Daemon) sendOutpostViews(ctx context.Context, conn *bridge.Conn) {
 				retry = min(retry*2, jobs.DefaultBackoffCap)
 			}
 			d.logf("outpost views: %v; sending again in %s", failure, retry)
-			again = time.After(retry)
+			again.Reset(retry)
 		} else {
 			retry = 0
 		}
 		select {
 		case <-changed:
-		case <-again:
+		case <-again.C():
 		case <-conn.Done():
 			return
 		case <-ctx.Done():

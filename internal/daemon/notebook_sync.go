@@ -1526,6 +1526,8 @@ func (d *Daemon) forgetNotebookSyncPeer(peer string) {
 	}
 }
 
+const NotebookSeedFileWaitTimer stepclock.Name = "notebook-seed-file-wait"
+
 const notebookSeedFileWaitTripwire = 8 * time.Hour
 
 func (d *Daemon) waitForNotebookSeedFile(ctx context.Context, origin Origin, receipt *seedFileTransferReceipt) error {
@@ -1534,7 +1536,7 @@ func (d *Daemon) waitForNotebookSeedFile(ctx context.Context, origin Origin, rec
 		return err
 	}
 	path := filepath.Join(root, "seeds", receipt.SeedID, receipt.Filename)
-	timer := time.NewTimer(notebookSeedFileWaitTripwire)
+	timer := d.clock.NewTimer(NotebookSeedFileWaitTimer, notebookSeedFileWaitTripwire)
 	defer timer.Stop()
 	for {
 		changed := d.notebookSyncChanges()
@@ -1560,7 +1562,7 @@ func (d *Daemon) waitForNotebookSeedFile(ctx context.Context, origin Origin, rec
 			return fmt.Errorf("%s; lost %s; retry the same command after reconnecting", pending, origin.Name)
 		case <-ctx.Done():
 			return fmt.Errorf("%s; %w", pending, ctx.Err())
-		case <-timer.C:
+		case <-timer.C():
 			return fmt.Errorf("%s; wait limit=%s exceeded; retry the same command", pending, notebookSeedFileWaitTripwire)
 		}
 	}

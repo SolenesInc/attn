@@ -15,12 +15,18 @@ import (
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptybackend"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 const bridgeCallCopy = "copy"
 
+const OutpostCopyRetryTimer stepclock.Name = "outpost-copy-retry"
+
 func (d *Daemon) sendOutpostCopy(ctx context.Context, host string, conn *bridge.Conn) {
 	var retry time.Duration
+	again := d.clock.NewTimer(OutpostCopyRetryTimer, time.Hour)
+	again.Stop()
+	defer again.Stop()
 	for {
 		if !d.home.WaitActive(ctx) {
 			return
@@ -36,7 +42,7 @@ func (d *Daemon) sendOutpostCopy(ctx context.Context, host string, conn *bridge.
 			retry = 0
 			continue
 		}
-		var again <-chan time.Time
+		again.Stop()
 		if err != nil {
 			if ctx.Err() != nil {
 				return
@@ -51,11 +57,11 @@ func (d *Daemon) sendOutpostCopy(ctx context.Context, host string, conn *bridge.
 				retry = min(retry*2, jobs.DefaultBackoffCap)
 			}
 			d.logf("outpost %s copy: %v; sending again in %s", host, err, retry)
-			again = time.After(retry)
+			again.Reset(retry)
 		}
 		select {
 		case <-changed:
-		case <-again:
+		case <-again.C():
 		case <-conn.Done():
 			return
 		case <-ctx.Done():

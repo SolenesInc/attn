@@ -16,6 +16,7 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessioncost"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 const (
@@ -88,6 +89,8 @@ type eventData struct {
 	} `json:"form"`
 }
 
+const FollowRetryTimer stepclock.Name = "opencode-follow-retry"
+
 func (r *runtime) follow(ctx context.Context, s *serverEntry, at endpoint, gen uint64) {
 	f := &follower{r: r, s: s, at: at, gen: gen, parents: map[string]string{}, turns: map[string]*turn{}, queued: map[string]queuedItem{}, calls: map[string]trackedCall{}}
 	for {
@@ -106,13 +109,15 @@ func (r *runtime) follow(ctx context.Context, s *serverEntry, at endpoint, gen u
 			return
 		}
 		r.host.Logf("opencode: the event stream of profile %s's server ended (%v); connecting again", profileLabel(s.profile), err)
+		retry := r.host.Clock().NewTimer(FollowRetryTimer, followRetry)
 		select {
 		case <-ctx.Done():
+			retry.Stop()
 			if r.host.Life().Context().Err() == nil && errors.Is(context.Cause(ctx), errServerDied) {
 				f.serverGone()
 			}
 			return
-		case <-time.After(followRetry):
+		case <-retry.C():
 		}
 	}
 }

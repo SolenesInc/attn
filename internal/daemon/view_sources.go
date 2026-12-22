@@ -23,6 +23,7 @@ import (
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/viewlang"
 )
 
@@ -392,10 +393,12 @@ func (d *Daemon) followViewRuns(path string) bool {
 	return changed
 }
 
+const ViewCommandTimer stepclock.Name = "view-command"
+
 func (d *Daemon) rerunViewCommand(ctx context.Context, path string, run *viewRun, command viewCommand, script string) {
 	folder := filepath.Dir(path)
 	for {
-		began := time.Now()
+		began := d.clock.Wall()
 		if viewScript(folder, viewScriptFiles(folder, command.words())) != script {
 			if d.followViewRuns(path) {
 				d.reportTileDocuments(d.tileDocuments.bump([]string{path}))
@@ -432,15 +435,15 @@ func (d *Daemon) rerunViewCommand(ctx context.Context, path string, run *viewRun
 			return
 		}
 		next := began.Add(command.every)
-		for !next.After(time.Now()) {
+		for !next.After(d.clock.Wall()) {
 			next = next.Add(command.every)
 		}
-		timer := time.NewTimer(time.Until(next))
+		timer := d.clock.NewTimerAt(ViewCommandTimer, next)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
 			return
-		case <-timer.C:
+		case <-timer.C():
 		}
 	}
 }
