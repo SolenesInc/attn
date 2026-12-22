@@ -107,7 +107,7 @@ func (d *Daemon) seenChats() map[protocol.SessionID]bool {
 		return seen
 	}
 	d.wsHub.ForEachClient(func(client *wsClient) {
-		if !client.presenceReport().Visible {
+		if sight := client.presenceReport(); !sight.Visible || sight.DashboardVisible {
 			return
 		}
 		for _, session := range client.chats.sessions() {

@@ -32,6 +32,10 @@ func showApp(app *testworld.Peer, visible bool) {
 	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: visible})
 }
 
+func showHome(app *testworld.Peer) {
+	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true})
+}
+
 type botAgent struct {
 	harness fakeagent.Harness
 	answer  func(w *world, words, reply string) string
@@ -118,8 +122,14 @@ func botRepliesMarkAndRing(t *testing.T, agent botAgent, queue, quiet bool) {
 	}
 
 	last = settleFromApp(app, failed)
-	showApp(app, false)
+	showHome(app)
 	say("words-4", "anything else?", replies("anything else?", "Nothing else."), marked)
+	phone.expectLoud("waiting", reply)
+	showApp(app, true)
+	last = testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.StateSince == last.StateSince && !protocol.Deref(s.TurnOwed) })
+
+	showApp(app, false)
+	say("words-5", "and tomorrow?", replies("and tomorrow?", "Nothing tomorrow."), marked)
 	phone.expectLoud("waiting", reply)
 }
 
