@@ -10,16 +10,19 @@ func AwaitTaskDone(app *Peer, kind string) {
 		if !listed.Success {
 			app.T.Fatalf("task list: %s", protocol.Deref(listed.Error))
 		}
+		done, unfinished := false, false
 		for _, task := range listed.Tasks {
 			if task.Kind != kind {
 				continue
 			}
-			if task.State == "done" {
-				return
-			}
+			done = done || task.State == "done"
+			unfinished = unfinished || task.State == "queued" || task.State == "running"
 			if task.State == "failed" || task.State == "dead" {
 				app.T.Fatalf("task %s %s: %s", kind, task.State, protocol.Deref(task.LastError))
 			}
+		}
+		if done && !unfinished {
+			return
 		}
 		Await[protocol.TasksChangedMessage](app, protocol.EventTasksChanged, nil)
 	}

@@ -78,8 +78,8 @@ func TestAChatSwitchesHarnessAndBackAndEachHarnessResumesItsOwnSessionToldOnlyWh
 func TestAPickOfAnotherHarnessAsClaudeNotesItsModelShowsOneSwitchAndRunsThePick(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app := w.App()
-	session := acpChat(t, w, app, fakeagent.Claude, "find the flaky test")
 	noted := w.PauseAt(pausepoint.StreamJSONModelNoted)
+	session := acpChat(t, w, app, fakeagent.Claude, "find the flaky test")
 	w.HeadlessTask().Answer("found it")
 	noted.Await()
 	switching := len(app.Log())
