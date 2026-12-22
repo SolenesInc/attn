@@ -37,7 +37,6 @@ func filesOfAttachment(t *testing.T, w *world, id string) []string {
 }
 
 func TestAnUploadRacingAnAsksWithdrawalCannotBringItsFileBack(t *testing.T) {
-	inProcess(t, needsBubble)
 	for _, race := range []struct {
 		name, point    string
 		firstChunkSent bool

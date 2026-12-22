@@ -355,7 +355,6 @@ func TestAnAnswerTypedIntoAWorkingAgentAfterARestartLeavesItsResultToTheUser(t *
 }
 
 func TestAnAskStoredBeforeDefaultsReadsItsDefaultLineAsContext(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
@@ -1218,7 +1217,6 @@ When: mode = Custom
 `
 
 func TestConditionalAndNumericAskValidationReplyAndHiddenAttachmentDiscard(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.TrustedApp(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")

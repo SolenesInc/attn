@@ -373,7 +373,6 @@ func TestAStartedMemberIsTypedItsQuickCaptureMidTurnAndRungAtItsFirstPrompt(t *t
 }
 
 func TestAQuickCaptureOutlastsFailedStartsUntilTheMemberIsUp(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
@@ -382,15 +381,20 @@ func TestAQuickCaptureOutlastsFailedStartsUntilTheMemberIsUp(t *testing.T) {
 		if err := os.MkdirAll(workDir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		setCrew(t, cli, "trellis", protocol.CrewSetMessage{Cwd: protocol.Ptr(workDir)})
+		setCrew(t, cli, "trellis", protocol.CrewSetMessage{Cwd: protocol.Ptr(workDir), Agent: protocol.Ptr("claude")})
 		if err := os.Remove(workDir); err != nil {
 			t.Fatal(err)
 		}
 		mailbox := protocol.QuickCaptureMailbox{Kind: protocol.QuickCaptureMailboxKindCrewMember, MemberID: protocol.Ptr("trellis")}
 		sent := sendQuickCapture(t, app, mailbox, "look at this when you can")
-		w.advance(30 * time.Minute)
+		for range 6 {
+			w.advance(5 * time.Minute)
+		}
 		if binding := crewRosterMember(t, cli, "trellis").BindingSession; binding != nil {
 			t.Fatalf("a member whose launch directory is gone was woken in %s", *binding)
+		}
+		if _, err := cli.CrewStart("trellis", "", ""); err == nil || !strings.Contains(err.Error(), "which is not there") {
+			t.Fatalf("starting a member whose launch directory is gone = %v; want it refused for that directory", err)
 		}
 
 		if err := os.MkdirAll(workDir, 0o755); err != nil {

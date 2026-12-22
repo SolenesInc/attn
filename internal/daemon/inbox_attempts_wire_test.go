@@ -77,7 +77,6 @@ func TestMailForAnAgentUnderAFreshDraftRingsOnceTheUserIsQuiet(t *testing.T) {
 }
 
 func TestAReadReleasesTheOutstandingRingForNewMail(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		recipient := w.bubbleClaude(t, app, "shop")
@@ -462,7 +461,6 @@ func TestRestartDuringAMailStartWaitsAndSpendsAnotherAttempt(t *testing.T) {
 }
 
 func TestRereadingAnOldPeerMessageDoesNotReleaseANewerOutstandingRing(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		day := w.bubbleClaude(t, w.App(), "recipient")
