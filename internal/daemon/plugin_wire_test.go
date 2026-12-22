@@ -332,7 +332,7 @@ func TestAPluginHelloConnectsItUntilItHangsUp(t *testing.T) {
 }
 
 func TestPluginHealthReachesTheAppOnlyWhenItChanges(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsSteppedClock)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		installPluginTheTestPlays(t, w, "health-provider")

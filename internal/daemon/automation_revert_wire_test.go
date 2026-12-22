@@ -79,7 +79,7 @@ func TestRevertUndoesTheNewestChangeToAnAutomationARemovalIncluded(t *testing.T)
 }
 
 func TestRevertRefusesAOneTimeScheduleWhoseTimeHasPassed(t *testing.T) {
-	inProcess(t, needsTrace)
+	startsIn2000(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		if err := os.MkdirAll(w.Path("gone"), 0o755); err != nil {
@@ -103,7 +103,7 @@ func TestRevertRefusesAOneTimeScheduleWhoseTimeHasPassed(t *testing.T) {
 }
 
 func TestAScheduleBroughtBackStartsNoRunForATimeThatPassedWhileItWasRemoved(t *testing.T) {
-	inProcess(t, needsTrace)
+	startsIn2000(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		id := 0

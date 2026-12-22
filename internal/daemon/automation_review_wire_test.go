@@ -414,7 +414,7 @@ type automationReviewWorld struct {
 }
 
 func TestAReviewWithNoOverrideFetchesIntoTheRepositoryStoreOverThePersonsOwnRemote(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsTestProcess)
 	r, store := newAutomationStoreReviewWorld(t)
 	r.github.Request(42, r.head, false)
 	r.refresh()

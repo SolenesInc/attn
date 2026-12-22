@@ -231,7 +231,7 @@ func TestASlowVerdictForOneSessionDoesNotBlockAnotherSession(t *testing.T) {
 }
 
 func TestStartingWorkDuringJudgingDiscardsStaleVerdict(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsHeldDaemon)
 	t.Run("finished verdict", func(t *testing.T) {
 		var onJudge func()
 		done := make(chan struct{})

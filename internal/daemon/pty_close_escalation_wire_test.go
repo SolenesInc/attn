@@ -14,7 +14,7 @@ import (
 )
 
 func TestClosingAPaneEndsItsProcessWhateverSignalsItIgnores(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsSteppedClock)
 	w := newWorld(t)
 	app := w.App()
 	cwd := w.Path("shop")

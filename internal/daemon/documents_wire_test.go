@@ -181,7 +181,7 @@ func TestABodyComesBackExactlyAsWritten(t *testing.T) {
 }
 
 func TestReplacingADocumentKeepsCreatedAtAndMovesUpdatedAt(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsStoppedClock)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		defineRequests(t, cli, gateNS)
@@ -210,7 +210,7 @@ func stamp(t *testing.T, raw string) time.Time {
 }
 
 func TestASweepByUpdatedAtFindsExactlyWhatChangedSinceItsBound(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsStoppedClock)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		defineRequests(t, cli, gateNS)

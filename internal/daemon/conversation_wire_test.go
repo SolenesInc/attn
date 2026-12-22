@@ -396,7 +396,7 @@ func TestADelegateThatClearsLeavesItsSeedAndMailWithItsClosedSession(t *testing.
 }
 
 func TestAClearedTerminalComesBackShowingItsNewSessionInItsNewConversation(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	cwd := w.Path("shop")

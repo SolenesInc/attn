@@ -176,7 +176,7 @@ func TestTypeSafeDecidesAnUnsurePointBeforeTheHeadlessCall(t *testing.T) {
 }
 
 func TestATypeSafeFailureFallsBackToTheHeadlessCallAndSaysWhy(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsSteppedClock)
 	for _, c := range []struct {
 		name     string
 		fail     func(t *testing.T, w *world, typesafe *testworld.SystemOne)
@@ -345,7 +345,7 @@ func filesUnder(t *testing.T, dir string, values ...string) []string {
 }
 
 func TestNoSecretOfTheBroutDocumentLeavesTheKeychain(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsTestProcess)
 	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
 	keychain := testworld.StartKeychain(t)
 	t.Setenv(config.TestKeychainEnv, keychain.URL)
@@ -403,7 +403,7 @@ headers = { "x-team-token" = %q }
 }
 
 func TestAKeychainReadThatNeverAnswersHoldsNoCheckpoint(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsTestProcess)
 	keychain := testworld.StartKeychain(t)
 	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
 	t.Setenv(config.TestKeychainEnv, keychain.URL)
@@ -466,7 +466,7 @@ func TestAKeychainReadThatNeverAnswersHoldsNoCheckpoint(t *testing.T) {
 }
 
 func TestABroutDocumentTheKeychainRefusedToReadIsReadAgainAtTheNextCheckpoint(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsTestProcess)
 	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
 	keychain := testworld.StartKeychain(t)
 	t.Setenv(config.TestKeychainEnv, keychain.URL)
@@ -627,7 +627,7 @@ func broutStored(t *testing.T, w *world, keychain *testworld.Keychain) broutAtRe
 }
 
 func TestAHomeWithATypeSafeKeyStartsOnTheTypesafeProvider(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsTestProcess)
 	const key = "ts-older-build-6b1f3d9e2c"
 	for _, store := range []string{"keychain", "database"} {
 		for _, interrupted := range []bool{false, true} {

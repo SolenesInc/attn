@@ -144,7 +144,6 @@ func TestAPushWaitsWhileYouAreAtTheComputerAndGoesOutWhenPresenceLapses(t *testi
 }
 
 func TestInputDuringAHoldMovesTheReleaseToOneIdleLimitAfterIt(t *testing.T) {
-	inProcess(t, needsTrace)
 	h := newHoldWorld(t)
 	h.typeAtTheComputer()
 	h.ask("reviewer", "Ship it?")
@@ -154,7 +153,10 @@ func TestInputDuringAHoldMovesTheReleaseToOneIdleLimitAfterIt(t *testing.T) {
 	h.awaitHeld()
 	h.advance(holdIdleLimit - 60*time.Second)
 	h.expectNothing()
-	h.releasesAtTheLimit("ask", "Ship it?")
+	h.advance(30 * time.Second)
+	h.expectNothing()
+	h.advance(30 * time.Second)
+	h.phone.expect("ask", "Ship it?")
 }
 
 func TestAHeldPushYouHandledAtTheComputerIsNeverSent(t *testing.T) {

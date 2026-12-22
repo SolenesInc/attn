@@ -96,7 +96,7 @@ func TestAgentMessageRefusesARecentDuplicateFromTheSameSender(t *testing.T) {
 }
 
 func TestAgentMessageIsReadableByIDOnlyByItsRecipientAndSurvivesARestart(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	recipient, agent := mailIdleAgent(w, app, "shop")

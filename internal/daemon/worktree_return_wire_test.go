@@ -698,7 +698,7 @@ func TestADeleteThatStoppedAfterTheCheckoutLeftItsPathFinishesWhenRetried(t *tes
 }
 
 func TestARecoverableSessionWhoseWorktreeWasRemovedIsRevivedInsideItsWorktreeBroughtBack(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	repo := reopenRepoWithOrigin(t)
@@ -724,7 +724,7 @@ func TestARecoverableSessionWhoseWorktreeWasRemovedIsRevivedInsideItsWorktreeBro
 }
 
 func TestRevivingARecoverableSessionRefusesAnUnfinishedCheckout(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	repo := reopenRepoWithOrigin(t)

@@ -447,7 +447,6 @@ func TestUnderTenderResumeOffADeadlineLeavesTheClosedTenderClosedAndItsWakeUnrea
 }
 
 func TestADeadlineTickThatReadAWaitBeforeItsSeedWasHarvestedPostsOnlyTheReplacement(t *testing.T) {
-	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "tender")
@@ -458,7 +457,8 @@ func TestADeadlineTickThatReadAWaitBeforeItsSeedWasHarvestedPostsOnlyTheReplacem
 		}
 
 		read := w.PauseAt(pausepoint.SeedWaitRead)
-		w.advance(2 * time.Minute)
+		w.settle()
+		w.elapse(2 * time.Minute)
 		read.Await()
 		lifeMove(t, cli, "tender", seed, "harvest", "Rolled out.", "")
 		replantAndWaitAgain(t, cli, "tender", seed)

@@ -14,7 +14,8 @@ import (
 )
 
 func TestRetentionPrunesOnlySettledRunsPastTheKeepCountAndMinimumAge(t *testing.T) {
-	inProcess(t, needsTrace)
+	startsIn2000(t)
+	advancesInStepsOf(t, time.Minute)
 	t.Setenv("ATTN_AUTOMATION_RETENTION_KEEP", "1")
 	t.Setenv("ATTN_AUTOMATION_RETENTION_MIN_AGE", "3m")
 	t.Setenv("ATTN_AUTOMATION_RETENTION_SWEEP_INTERVAL", "2m")
@@ -83,7 +84,8 @@ location: {type: directory, path: %q}
 }
 
 func TestRetentionKeepsAContinuingThreadsRunsWhilePruningFreshOnes(t *testing.T) {
-	inProcess(t, needsTrace)
+	startsIn2000(t)
+	advancesInStepsOf(t, time.Minute)
 	t.Setenv("ATTN_AUTOMATION_RETENTION_KEEP", "0")
 	t.Setenv("ATTN_AUTOMATION_RETENTION_MIN_AGE", "0s")
 	t.Setenv("ATTN_AUTOMATION_RETENTION_SWEEP_INTERVAL", "5m")
@@ -170,7 +172,8 @@ func TestRetentionRemovesFinishedCleanCheckoutsAndKeepsDirtyAndLiveOnes(t *testi
 }
 
 func TestARemovedAutomationLeavesNothingBehindAfterFourteenDays(t *testing.T) {
-	inProcess(t, needsTrace)
+	startsIn2000(t)
+	advancesInStepsOf(t, time.Minute)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		if err := os.MkdirAll(w.Path("check"), 0o755); err != nil {

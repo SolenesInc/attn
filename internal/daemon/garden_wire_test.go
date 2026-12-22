@@ -294,7 +294,7 @@ func TestSeedRefusalsNameWhatIsWrongAndChangeNothing(t *testing.T) {
 }
 
 func TestASeedsStateClockMovesOnlyWithItsLifecycle(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsStoppedClock)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "worker")

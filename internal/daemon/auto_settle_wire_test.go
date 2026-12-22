@@ -16,7 +16,7 @@ const (
 )
 
 func TestAutoSettleArmsCountsDownAndSettlesTheTurn(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsStoppedClock)
 	for _, tc := range []struct {
 		name             string
 		arm, countdown   string
@@ -113,7 +113,7 @@ func TestAutoSettleNeverArmsWithoutAnOwedTurnOrWithTheFeatureOff(t *testing.T) {
 }
 
 func TestAnInterruptedCountdownVanishesAndOnlyASettleClosesTheTurn(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsStoppedClock)
 	for _, tc := range []struct {
 		name      string
 		interrupt func(t *testing.T, app *testworld.Peer, cli *client.Client)
@@ -167,7 +167,7 @@ func TestAnInterruptedCountdownVanishesAndOnlyASettleClosesTheTurn(t *testing.T)
 }
 
 func TestCancellingTheCountdownStandsForTheStretchItAnswers(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsStoppedClock)
 	t.Run("a cancelled countdown does not come back until the next steer", func(t *testing.T) {
 		inBubble(t, func(t *testing.T, w *world) {
 			app, cli := autoSettleOwingSession(t, w)
@@ -301,7 +301,7 @@ func autoSettleAfterAppCommandsLand(app *testworld.Peer) {
 }
 
 func TestUserActivityHoldsTheCountdownUntilQuiet(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsStoppedClock)
 	for _, tc := range []struct {
 		name  string
 		touch func(app *testworld.Peer)

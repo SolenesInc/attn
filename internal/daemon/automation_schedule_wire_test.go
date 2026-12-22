@@ -15,7 +15,8 @@ import (
 )
 
 func TestAScheduledAutomationFiresOncePerDueInstantWhileEnabled(t *testing.T) {
-	inProcess(t, needsTrace)
+	startsIn2000(t)
+	advancesInStepsOf(t, time.Minute)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		definitions := map[string]int{}
@@ -56,7 +57,7 @@ func TestAScheduledAutomationFiresOncePerDueInstantWhileEnabled(t *testing.T) {
 }
 
 func TestAScheduleWithoutRunsPreviewsTheTimesTheSchedulerWouldUse(t *testing.T) {
-	inProcess(t, needsTrace)
+	startsIn2000(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		preview := func(cron, timeZone string) protocol.AutomationSchedulePreviewResultMessage {
@@ -98,7 +99,7 @@ func automationHasDuplicate(values []string) bool {
 }
 
 func TestAfterDowntimeAScheduleCatchesUpOnlyAsItsPolicyAllows(t *testing.T) {
-	inProcess(t, needsTrace)
+	startsIn2000(t)
 	for _, tc := range []struct {
 		name     string
 		cron     string
@@ -160,7 +161,7 @@ func automationIsListed(t *testing.T, cli *client.Client, id int) bool {
 }
 
 func TestAOneTimeAutomationRunsOnceAtItsTimeAndIsThenGoneWhateverHappened(t *testing.T) {
-	inProcess(t, needsTrace)
+	startsIn2000(t)
 	for _, tc := range []struct {
 		name    string
 		catchUp string
@@ -199,7 +200,7 @@ func TestAOneTimeAutomationRunsOnceAtItsTimeAndIsThenGoneWhateverHappened(t *tes
 }
 
 func TestAOneTimeAutomationMovedToALaterTimeWaitsForThatTime(t *testing.T) {
-	inProcess(t, needsTrace)
+	startsIn2000(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		w.advance(30 * time.Second)
@@ -270,7 +271,8 @@ func automationOccurrenceKeys(runs []protocol.AutomationRunSummary) []string {
 }
 
 func TestEditingAScheduledAutomationKeepsItsSeedAndReplacesItsSessionOnlyForAContractChange(t *testing.T) {
-	inProcess(t, needsTrace)
+	startsIn2000(t)
+	advancesInStepsOf(t, time.Minute)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		definitionID := 0
@@ -320,7 +322,8 @@ location: {type: directory, path: %q}
 }
 
 func TestAutomationSummariesNameTheNextRunOnlyWhileAScheduleIsEnabled(t *testing.T) {
-	inProcess(t, needsTrace)
+	startsIn2000(t)
+	advancesInStepsOf(t, time.Minute)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		if err := os.MkdirAll(w.Path("check"), 0o755); err != nil {

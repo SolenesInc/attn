@@ -31,22 +31,24 @@ import (
 // its pause points, unless its test is marked inProcess for one thing a program does not offer yet.
 type world struct {
 	*testworld.World
-	need     need
-	stack    *testworld.Stack
-	cloud    *testworld.Cloud
-	bubbled  bool
-	unix     net.Listener
-	ws       net.Listener
-	diag     net.Listener
-	daemon   *daemon.WireDaemon
-	terms    *testworld.Terminals
-	ptyHost  []string
-	clock    daemonClock
-	pauses   *testworld.Pauses
-	ssh      *testworld.SSH
-	diagHost string
-	diagPort string
-	running  bool
+	need          need
+	stack         *testworld.Stack
+	cloud         *testworld.Cloud
+	bubbled       bool
+	unix          net.Listener
+	ws            net.Listener
+	diag          net.Listener
+	daemon        *daemon.WireDaemon
+	terms         *testworld.Terminals
+	ptyHost       []string
+	clock         daemonClock
+	pauses        *testworld.Pauses
+	ssh           *testworld.SSH
+	diagHost      string
+	diagPort      string
+	running       bool
+	startedIn2000 bool
+	ending        bool
 }
 
 // need is what a test still needs that a daemon started as a program does not offer, so its worlds start the daemon
@@ -54,10 +56,15 @@ type world struct {
 type need string
 
 const (
-	needsBubble          need = "the synctest bubble"
-	needsTrace           need = "a trace of why it fails as a program"
-	needsEndingTerminals need = "terminals that end with the daemon"
-	needsSteppedClock    need = "daemon timers and time readings on the stepped clock"
+	needsBubble        need = "the synctest bubble"
+	needsHeldDaemon    need = "a stop or an advance while the test holds the daemon's work"
+	needsHeldWork      need = "a clock hold on work the daemon starts by itself"
+	needsStoppedClock  need = "a clock that stands still between steps"
+	needsTestProcess   need = "a fake or a setting that the test puts in its own process"
+	needsClosedStore   need = "a stop that closes the store"
+	needsFullSocket    need = "a connection that the test can fill"
+	needsOwnDataFolder need = "a data folder that the program harness cannot serve"
+	needsSteppedClock  need = "daemon timers and time readings on the stepped clock"
 )
 
 var inProcessNeeds sync.Map
@@ -70,14 +77,49 @@ func inProcess(t testing.TB, n need) {
 }
 
 func needOf(t testing.TB) need {
+	n, _ := markOf(t, &inProcessNeeds).(need)
+	return n
+}
+
+var endingTerminals sync.Map
+
+// terminalsEndWithDaemon has every stop the test and its subtests make end the daemon's terminals too, as a reboot of
+// the machine does. In process they always end with it.
+func terminalsEndWithDaemon(t testing.TB) {
+	t.Helper()
+	endingTerminals.Store(t.Name(), true)
+	t.Cleanup(func() { endingTerminals.Delete(t.Name()) })
+}
+
+var startingIn2000 sync.Map
+
+// startsIn2000 has a daemon the test and its subtests start as a program begin at 2000-01-01T00:00Z, as every daemon in
+// a synctest bubble does.
+func startsIn2000(t testing.TB) {
+	t.Helper()
+	startingIn2000.Store(t.Name(), true)
+	t.Cleanup(func() { startingIn2000.Delete(t.Name()) })
+}
+
+var advanceSteps sync.Map
+
+// advancesInStepsOf has every advance the test and its subtests make of a daemon started as a program go step by step
+// and settle after each, so timers due within it fire in turn. Without it they all fire at its end.
+func advancesInStepsOf(t testing.TB, step time.Duration) {
+	t.Helper()
+	advanceSteps.Store(t.Name(), step)
+	t.Cleanup(func() { advanceSteps.Delete(t.Name()) })
+}
+
+func markOf(t testing.TB, marks *sync.Map) any {
 	name := t.Name()
 	for {
-		if n, ok := inProcessNeeds.Load(name); ok {
-			return n.(need)
+		if mark, ok := marks.Load(name); ok {
+			return mark
 		}
 		parent, _, nested := strings.Cut(name, "/")
 		if !nested {
-			return ""
+			return nil
 		}
 		name = parent
 	}
@@ -226,6 +268,12 @@ func (w *world) startProgram() {
 			w.ptyHost = w.terms.ServePTYHost(w.T, w.program().Clock().Hub)
 		}
 		vars = append(vars, w.ptyHost...)
+	}
+	if markOf(w.T, &startingIn2000) != nil && !w.startedIn2000 {
+		w.startedIn2000 = true
+		if err := w.program().Clock().Hub.Advance(context.Background(), time.Until(time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC))); err != nil {
+			w.T.Fatalf("start the stepped clock in 2000: %v", err)
+		}
 	}
 	w.program().StartUntilReady(vars...)
 	if w.terms != nil {
@@ -439,6 +487,7 @@ func (w *world) end() {
 		w.stack.ReleasePauses()
 	}
 	w.FinishLaunches()
+	w.ending = true
 	w.stop()
 }
 
@@ -453,7 +502,11 @@ func (w *world) stop() {
 	}
 	w.running = false
 	if w.stack != nil {
-		w.stack.Stop()
+		if markOf(w.T, &endingTerminals) != nil && !w.ending {
+			w.stack.Reboot()
+		} else {
+			w.stack.Stop()
+		}
 		return
 	}
 	if w.pauses != nil {
@@ -530,6 +583,12 @@ func (w *world) advance(d time.Duration) {
 		synctest.Wait()
 	case w.stack != nil:
 		w.settle()
+		if step, ok := markOf(w.T, &advanceSteps).(time.Duration); ok {
+			for ; d > step; d -= step {
+				w.clock.Advance(step)
+				w.settle()
+			}
+		}
 		w.clock.Advance(d)
 		w.settle()
 	default:

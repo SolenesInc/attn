@@ -21,7 +21,7 @@ import (
 )
 
 func TestArmingASeedParksItOnItsPullRequest(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsStoppedClock)
 	github := newHarvestGitHub(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()

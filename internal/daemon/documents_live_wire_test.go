@@ -246,7 +246,7 @@ func TestResumingALiveQuerySendsOnlyWhatChangedWhileAway(t *testing.T) {
 }
 
 func TestABurstOfWritesReachesASlowReaderInAtMostTwoDeliveries(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsFullSocket)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		defineRequests(t, cli, gateNS)

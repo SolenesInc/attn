@@ -16,7 +16,7 @@ import (
 )
 
 func TestRecoveryKeepsEveryConversationThatCanResumeWithItsPaneAndReapsTheRest(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	inProcess(t, needsHeldDaemon)
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "auto_approve_enabled", "false")
@@ -68,7 +68,7 @@ func TestRecoveryKeepsEveryConversationThatCanResumeWithItsPaneAndReapsTheRest(t
 }
 
 func TestARestartBringsBackEveryAgentItLostAndLeavesShellsToBeOpened(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app := w.App()
 	w.advance(20 * time.Minute)
@@ -148,7 +148,7 @@ func sessionRecoveryDeleteTranscript(t *testing.T, conversationID string) {
 }
 
 func TestOpeningAnAgentJustAsTheDaemonRevivesItAttachesToTheRevivedAgent(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))

@@ -8,7 +8,7 @@ import (
 )
 
 func TestAPluginSessionWhoseAgentDiedWithTheDaemonComesBackResumable(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	w := newWorld(t, fakeagent.Plug)
 	app := w.App()
 	awaitTerminalOffered(app, "plug")
@@ -36,7 +36,7 @@ func TestAPluginSessionWhoseAgentDiedWithTheDaemonComesBackResumable(t *testing.
 }
 
 func TestAPlugAgentComesBackOnItsOwnOnceItsDriverRegistersAfterARestart(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	w := newWorld(t, fakeagent.Plug)
 	app := w.App()
 	awaitTerminalOffered(app, "plug")

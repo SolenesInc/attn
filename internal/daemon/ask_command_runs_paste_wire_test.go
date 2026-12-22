@@ -14,7 +14,7 @@ import (
 )
 
 func TestABlockOfSeveralLinesInAShellThatTakesNoPasteIsTypedLineByLineAndNotRun(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsTestProcess)
 	w := &world{World: prepareWorld(t, fakeagent.Claude)}
 	shell := filepath.Join(w.Dir, "recorder", "bash")
 	if err := os.MkdirAll(filepath.Dir(shell), 0o755); err != nil {

@@ -11,7 +11,7 @@ import (
 )
 
 func TestProfileDeletionAccountsForDelegationsStillPreparingTheirCheckout(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsTestProcess)
 	for _, named := range []bool{false, true} {
 		t.Run(map[bool]string{false: "production", true: "named"}[named], func(t *testing.T) {
 			if named {

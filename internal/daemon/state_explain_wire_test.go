@@ -13,7 +13,7 @@ import (
 )
 
 func TestStateExplainAttributesEachHookClaimToItsSourceAndCollapsesRepeats(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsStoppedClock)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		if err := w.InjectSession("s1", "s1", w.Path("s1"), "claude"); err != nil {
@@ -71,7 +71,7 @@ func TestStateExplainAttributesEachHookClaimToItsSourceAndCollapsesRepeats(t *te
 }
 
 func TestStateExplainFollowsASessionThroughItsTurnARestartAndItsClose(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	spawned, _, _ := w.RequestSpawn(app, fakeagent.Claude, w.Path("shop"))

@@ -182,7 +182,7 @@ func TestTheCrownCarriesItsPlotProgress(t *testing.T) {
 }
 
 func TestStaleListsOnlyTheQuietOpenSeeds(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsSteppedClock)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "sess-a")

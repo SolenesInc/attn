@@ -230,7 +230,7 @@ func TestWakingAMemberStartsOneDayWhereItWorksAndBindsItOnTheRoster(t *testing.T
 }
 
 func TestCrewHomesJoinTheRosterAndAMemberWhoseSessionEndsIsReleasedForAFreshStart(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	w := newCrewWorld(t, fakeagent.Claude)
 	app := w.App()
 	cli := w.Client()
@@ -566,7 +566,7 @@ func TestARestartReimportsCrewHomesWithoutRewritingTheRoster(t *testing.T) {
 }
 
 func TestACopiedCrewUsesOnlyItsOwnFilesAndCanCloseSessions(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsTestProcess)
 	source := newCrewWorld(t)
 	source.stop()
 	copied := &world{World: prepareWorld(t, fakeagent.Claude)}

@@ -162,7 +162,7 @@ func TestADelegatedCheckoutThatCannotBeHonouredIsRefusedByName(t *testing.T) {
 }
 
 func TestADelegationNeverSharesACheckoutWithoutConsent(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	w := newWorld(t, fakeagent.Codex)
 	cli := w.Client()
 	repo := newRepo(t, "shop")

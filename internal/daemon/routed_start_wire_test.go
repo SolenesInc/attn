@@ -686,7 +686,7 @@ func TestARoutedStartWithAWorktreeUsesAndListsTheForkCloneThatHoldsTheRepository
 }
 
 func TestARoutedStartWithAWorktreeClonesTheMissingRepositoryThenChecksOutTheBranchFetchingItFirst(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsTestProcess)
 	forge := t.TempDir()
 	origin := filepath.Join(forge, "acme", "shop.git")
 	runGit(t, "", "init", "-q", "--bare", "-b", "main", origin)

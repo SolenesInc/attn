@@ -44,7 +44,7 @@ func TestTheAppsOtherCommandsAnswerWhileASpawnStartsItsSharedCodexAppServer(t *t
 }
 
 func TestClosingASessionAnswersWhileItsResumeWaitsForItsSharedCodexAppServer(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	for _, way := range []string{"unregister", "desktop_close_tile"} {
 		t.Run(way, func(t *testing.T) {
 			w, app, session, _ := stoppedSharedCodexSessionWithNoAppServer(t)
@@ -84,7 +84,7 @@ func TestClosingASessionAnswersWhileItsResumeWaitsForItsSharedCodexAppServer(t *
 }
 
 func TestReopeningASessionClosedWhileItsResumeWaitedKeepsItsConversationLive(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	w, app, session, conversation := stoppedSharedCodexSessionWithNoAppServer(t)
 	boot := w.HoldNextCodexServerBoot()
 	app.Send(protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(session), Cols: 100, Rows: 30})
@@ -136,7 +136,7 @@ func appCommandAnswers(app *testworld.Peer) {
 }
 
 func TestAReviveThatWaitsForItsSharedCodexAppServerQueuesOnlyItsOwnTerminalsCommands(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	w, app, codex, claude := revivableSharedCodexAndClaudeSessions(t)
 
 	boot := w.HoldNextBoot()

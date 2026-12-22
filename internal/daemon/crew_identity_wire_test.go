@@ -224,7 +224,7 @@ func TestAFailedCrewStartKeepsItsLastLedgerRow(t *testing.T) {
 }
 
 func TestAnUnclosedCrewDayStaysInTheOpenLedgerAfterANewStart(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	w := newCrewWorld(t, fakeagent.Claude)
 	day := crewDayLeftRecoverable(t, w, "Keel")
 	cli := w.Client()

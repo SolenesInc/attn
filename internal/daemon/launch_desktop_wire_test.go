@@ -135,7 +135,7 @@ func TestReopenReturnsToItsNumberedDesktopEvenAfterItWasRemoved(t *testing.T) {
 }
 
 func TestANamedDesktopIsNeverRemovedUntilItsNameIsCleared(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsSteppedClock)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		profile := app.SelectedProfile()

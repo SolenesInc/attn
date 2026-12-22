@@ -29,7 +29,7 @@ func inBubbleUploadingTo(t *testing.T, link *testworld.IngestLink, script func(t
 }
 
 func TestSharingUploadsTheOutboxToAttnIngestUntilTheUserForgetsTheInstall(t *testing.T) {
-	inProcess(t, needsTrace)
+	startsIn2000(t)
 	clickHouse := testworld.NewClickHouse(t)
 	ingest := testworld.StartIngest(t, clickHouse)
 	link := ingest.Link(t)

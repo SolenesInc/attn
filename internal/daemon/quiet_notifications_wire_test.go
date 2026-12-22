@@ -538,7 +538,7 @@ func TestTheReplyToACaptureThatStopsBeforeItsPlacementReturnsStaysOwed(t *testin
 }
 
 func TestTheReplyToACaptureStaysOwedThroughADoorbellAfterARestart(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	w, _, cli := quietNotificationsWorld(t, true)
 	app := w.TrustedApp()
 	session, agent, owed := owingIdleAgent(t, w, app, cli)
@@ -610,7 +610,7 @@ func TestWithTheQueueFlowOffAnAgentOpensAndSettlesItsOwnTurn(t *testing.T) {
 }
 
 func TestAnAgentsOwnTurnOutlivesARestart(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	w, app, cli := quietNotificationsWorld(t, true)
 	session, _, owed := owingIdleAgent(t, w, app, cli)
 	settleFromApp(app, owed)
@@ -667,7 +667,7 @@ func TestAnAgentsRequestForItsTurnWaitsOutTheUsersSnooze(t *testing.T) {
 }
 
 func TestAnAgentsRequestForItsTurnOutlivesARestartBeforeItStops(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	w, app, cli := quietNotificationsWorld(t, true)
 	session, agent, owed := owingIdleAgent(t, w, app, cli)
 	settled := settleFromApp(app, owed)

@@ -15,7 +15,7 @@ import (
 )
 
 func TestSessionUsageCountsEveryMessageOnceAcrossARestart(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsClosedStore)
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	cwd := w.Path("shop")
@@ -97,7 +97,7 @@ func claudeTokens(text string) int {
 }
 
 func TestCodexFastPricingSurvivesTogglesAndRestart(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsClosedStore)
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	session := w.Spawn(app, fakeagent.Codex, w.Path("shop"))

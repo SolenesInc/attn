@@ -52,7 +52,7 @@ func TestGardenUpdatesKeepFlowingWhileAClientThatFellBehindIsDroppedWithoutItsBa
 }
 
 func TestAClientWhoseSocketStopsAcceptingWritesIsDropped(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsFullSocket)
 	inBubble(t, func(t *testing.T, w *world) {
 		stalled := evictionStalledClient(t, w, "stopped-reading")
 		w.advance(16 * time.Second)
@@ -83,7 +83,7 @@ func TestAClientThatSendsReadsAndStopsReadingTheAnswersIsDropped(t *testing.T) {
 }
 
 func TestAClientThatStopsAnsweringPingsIsDropped(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsFullSocket)
 	inBubble(t, func(t *testing.T, w *world) {
 		ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
 		defer cancel()

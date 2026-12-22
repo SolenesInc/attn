@@ -54,7 +54,7 @@ func titleTaskFor(t *testing.T, w *world, h fakeagent.Harness) *fakeagent.Headle
 }
 
 func TestToolFreeHeadlessTasksRunReadOnlyWithOnlyTheirProvidersEnvironment(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsTestProcess)
 	for _, tc := range []struct {
 		harness    fakeagent.Harness
 		model      string

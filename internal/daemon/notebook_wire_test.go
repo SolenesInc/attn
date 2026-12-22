@@ -49,7 +49,7 @@ func notebookSetting(app *testworld.Peer, key, value string) protocol.SettingsUp
 }
 
 func TestADaemonOnATemporaryDataFolderKeepsItsDefaultNotebookInside(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsOwnDataFolder)
 	w := &world{World: prepareWorld(t)}
 	t.Setenv("ATTN_HARNESS_DATA_DIR", "")
 	t.Setenv("ATTN_HARNESS_NOTEBOOK_ROOT", "")

@@ -56,7 +56,7 @@ func TestASharedCodexLaunchIsOneSessionThatWorksWaitsAndCountsItsUsage(t *testin
 }
 
 func TestSharedCodexRunsInADataDirAtTheSocketPathLimit(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsOwnDataFolder)
 	w := newWorldInLongestDataDir(t, fakeagent.Codex)
 	app := w.App()
 	session := w.Spawn(app, fakeagent.Codex, w.Path("shop"))

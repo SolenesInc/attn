@@ -376,7 +376,7 @@ func TestADeletedProfilesSessionCannotReopen(t *testing.T) {
 }
 
 func TestReopenTellsAGitFailureFromARefusal(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsTestProcess)
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	repo := reopenRepoWithOrigin(t)

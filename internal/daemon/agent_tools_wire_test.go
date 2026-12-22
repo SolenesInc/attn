@@ -179,7 +179,7 @@ func TestAToolCallActsAsTheSessionTheCredentialsTerminalShows(t *testing.T) {
 }
 
 func TestATerminalsCredentialEndsWithItsTerminalAndOutlivesADaemonRestart(t *testing.T) {
-	inProcess(t, needsEndingTerminals)
+	terminalsEndWithDaemon(t)
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	seed := plantForTools(t, w)

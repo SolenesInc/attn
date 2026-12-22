@@ -539,7 +539,7 @@ func TestDeclarativePluginMCPServersReachClaudeWithoutLeakingSecretsOrAffectingH
 }
 
 func TestDeclarativePluginMCPServersReachCodexInItsConversationConfigUntilThePluginIsDisabled(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsTestProcess)
 	const (
 		apiSecret    = "codex-api-secret-99"
 		customSecret = "codex-custom-secret-88"
