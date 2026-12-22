@@ -51,7 +51,6 @@ func TestConversationKeepSurvivesAnUnavailableCrewHome(t *testing.T) {
 }
 
 func TestConversationKeepPausesExpiryUntilCrewHomesAreReadable(t *testing.T) {
-	inProcess(t, needsTestProcess)
 	w := newCrewWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	delegated := seedResumeDelegate(t, w, fakeagent.Claude, "api")
@@ -65,16 +64,17 @@ func TestConversationKeepPausesExpiryUntilCrewHomesAreReadable(t *testing.T) {
 	if kept := lifeShow(t, cli, delegated.SeedID).Seed.Continuation.KeptConversation; kept == nil || kept.DeleteAfter == nil {
 		t.Fatalf("released conversation: %+v", kept)
 	}
-	home := crewHome(w, "keel")
-	if err := os.Rename(home, home+"-saved"); err != nil {
+	home, saved := crewHome(w, "keel"), filepath.Join(w.Dir, "keel-saved")
+	if err := os.Rename(home, saved); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("ATTN_CONVERSATION_KEEP_GRACE_DAYS", "0")
+	w.restart()
 	keepPassAfterAnotherSessionCloses(t, w)
 	if kept := lifeShow(t, cli, delegated.SeedID).Seed.Continuation.KeptConversation; kept == nil || kept.DeletedAt != nil {
 		t.Fatalf("expired copy deleted with unreadable crew references: %+v", kept)
 	}
-	if err := os.Rename(home+"-saved", home); err != nil {
+	if err := os.Rename(saved, home); err != nil {
 		t.Fatal(err)
 	}
 	keepPassAfterAnotherSessionCloses(t, w)

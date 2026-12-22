@@ -11,16 +11,11 @@ import (
 )
 
 func TestProfileDeletionAccountsForDelegationsStillPreparingTheirCheckout(t *testing.T) {
-	inProcess(t, needsTestProcess)
 	for _, named := range []bool{false, true} {
 		t.Run(map[bool]string{false: "production", true: "named"}[named], func(t *testing.T) {
 			if named {
 				t.Setenv("ATTN_INSTANCE", "scope-delete")
 			}
-			w := newWorld(t, fakeagent.Codex)
-			app, cli := w.App(), w.Client()
-			side := createProfile(app, "Side")
-			selectProfile(app, side.ID)
 			repo := newRepo(t, "shop")
 			root, err := filepath.EvalSymlinks(filepath.Dir(repo))
 			if err != nil {
@@ -28,11 +23,15 @@ func TestProfileDeletionAccountsForDelegationsStillPreparingTheirCheckout(t *tes
 			}
 			path := filepath.Join(root, "pending-checkout")
 			base := strings.TrimSpace(runGit(t, repo, "rev-parse", "HEAD"))
+			gate := newMaintenanceGitGate(t, "worktree add -b pending "+path+" "+base)
+			w := newWorld(t, fakeagent.Codex)
+			app, cli := w.App(), w.Client()
+			side := createProfile(app, "Side")
+			selectProfile(app, side.ID)
 			source := w.Spawn(w.AppOn(side.ID), fakeagent.Codex, repo)
 			if queriedSession(t, cli, source).ProfileID != side.ID {
 				t.Fatal("delegation source must belong to Side")
 			}
-			gate := newMaintenanceGitGate(t, "worktree add -b pending "+path+" "+base)
 			gate.arm(t)
 			request := delegateCheckoutAt(repo, delegateNewWorktree("pending", "main"))
 			request.RequestID = uuid.NewString()

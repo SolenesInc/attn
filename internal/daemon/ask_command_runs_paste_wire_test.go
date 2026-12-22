@@ -14,7 +14,6 @@ import (
 )
 
 func TestABlockOfSeveralLinesInAShellThatTakesNoPasteIsTypedLineByLineAndNotRun(t *testing.T) {
-	inProcess(t, needsTestProcess)
 	w := &world{World: prepareWorld(t, fakeagent.Claude)}
 	shell := filepath.Join(w.Dir, "recorder", "bash")
 	if err := os.MkdirAll(filepath.Dir(shell), 0o755); err != nil {
@@ -47,7 +46,8 @@ func TestABlockOfSeveralLinesInAShellThatTakesNoPasteIsTypedLineByLineAndNotRun(
 	w.advance(daemon.BracketedPasteGrace)
 
 	refused := testworld.Await(app, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool {
-		return len(m.Asks) == 1 && len(m.Asks[0].Commands) == 1 && len(m.Asks[0].Commands[0].Runs) == 1
+		return len(m.Asks) == 1 && len(m.Asks[0].Commands) == 1 && len(m.Asks[0].Commands[0].Runs) == 1 &&
+			m.Asks[0].Commands[0].Runs[0].State != protocol.AskCommandRunStateRunning
 	}).Asks[0].Commands[0].Runs[0]
 	if refused.State != protocol.AskCommandRunStateRefused {
 		t.Errorf("the run reads %+v; want refused, since the shell would mark each line as a command of its own", refused)

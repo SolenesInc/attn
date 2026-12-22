@@ -414,7 +414,6 @@ type automationReviewWorld struct {
 }
 
 func TestAReviewWithNoOverrideFetchesIntoTheRepositoryStoreOverThePersonsOwnRemote(t *testing.T) {
-	inProcess(t, needsTestProcess)
 	r, store := newAutomationStoreReviewWorld(t)
 	r.github.Request(42, r.head, false)
 	r.refresh()
@@ -447,11 +446,10 @@ func newAutomationStoreReviewWorld(t *testing.T) (*automationReviewWorld, string
 	if err := fakeagent.WriteExecutable(sshServer, []byte("#!/bin/sh\nfor command; do :; done\ncd \""+forge+"\" && exec sh -c \"$command\"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("GIT_SSH_COMMAND", sshServer)
-	t.Setenv("GIT_SSH_VARIANT", "simple")
-
 	r := &automationReviewWorld{t: t, github: newAutomationGitHub(t), head: head}
-	r.w = newWorld(t, fakeagent.Claude)
+	r.w = &world{World: prepareWorld(t, fakeagent.Claude)}
+	r.w.Vars = append(r.w.Vars, "GIT_SSH_COMMAND="+sshServer, "GIT_SSH_VARIANT=simple")
+	r.w.start()
 	r.app, r.cli = r.w.App(), r.w.Client()
 	projects := t.TempDir()
 	own := filepath.Join(projects, "shop")

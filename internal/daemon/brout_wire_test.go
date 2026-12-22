@@ -345,10 +345,10 @@ func filesUnder(t *testing.T, dir string, values ...string) []string {
 }
 
 func TestNoSecretOfTheBroutDocumentLeavesTheKeychain(t *testing.T) {
-	inProcess(t, needsTestProcess)
-	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
-	keychain := testworld.StartKeychain(t)
-	t.Setenv(config.TestKeychainEnv, keychain.URL)
+	w := titlingWorld(t, fakeagent.Claude)
+	w.UseKeychain()
+	w.start()
+	app, _ := withSupervisor(t, w, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
 	setAnalyticsEnabled(app, "true")
 	gateway := testworld.StartSystemOne(t)
 	const key, header = "scan-key-5e2b9d7c1a", "scan-header-8f3c6a0e4b"
@@ -403,10 +403,10 @@ headers = { "x-team-token" = %q }
 }
 
 func TestAKeychainReadThatNeverAnswersHoldsNoCheckpoint(t *testing.T) {
-	inProcess(t, needsTestProcess)
-	keychain := testworld.StartKeychain(t)
-	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
-	t.Setenv(config.TestKeychainEnv, keychain.URL)
+	w := titlingWorld(t, fakeagent.Claude)
+	keychain := w.UseKeychain()
+	w.start()
+	app, judged := withSupervisor(t, w, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
 	typesafe := typeSafeAt(t, w, app)
 	if shown := w.App().Initial.Settings[setting.BroutSecrets.Key]; shown != setting.SecretInKeychain {
 		t.Fatalf("settings show brout.secrets as %v, want %s", shown, setting.SecretInKeychain)
@@ -421,7 +421,9 @@ func TestAKeychainReadThatNeverAnswersHoldsNoCheckpoint(t *testing.T) {
 		t.Errorf("while the keychain read waits, brout.state is %q", state)
 	}
 
-	session, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
+	session, _ := stopsQuietly(t, w, app)
+	w.elapse(attentionStopWait)
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
 
 	if n := judgedCount(judged); n != 1 {
 		t.Errorf("the headless call ran %d times while the keychain read hung, want 1", n)
@@ -463,13 +465,14 @@ func TestAKeychainReadThatNeverAnswersHoldsNoCheckpoint(t *testing.T) {
 	if state := broutState(w); state != "off: brout.config is not read yet" {
 		t.Errorf("after restarting with a hung keychain read, brout.state is %q", state)
 	}
+	keychain.AnswerReads()
 }
 
 func TestABroutDocumentTheKeychainRefusedToReadIsReadAgainAtTheNextCheckpoint(t *testing.T) {
-	inProcess(t, needsTestProcess)
-	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
-	keychain := testworld.StartKeychain(t)
-	t.Setenv(config.TestKeychainEnv, keychain.URL)
+	w := titlingWorld(t, fakeagent.Claude)
+	keychain := w.UseKeychain()
+	w.start()
+	app, judged := withSupervisor(t, w, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
 	typesafe := typeSafeAt(t, w, app)
 	w.stop()
 	keychain.FailReads("the login keyring is locked")
@@ -627,19 +630,19 @@ func broutStored(t *testing.T, w *world, keychain *testworld.Keychain) broutAtRe
 }
 
 func TestAHomeWithATypeSafeKeyStartsOnTheTypesafeProvider(t *testing.T) {
-	inProcess(t, needsTestProcess)
 	const key = "ts-older-build-6b1f3d9e2c"
 	for _, store := range []string{"keychain", "database"} {
 		for _, interrupted := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s store, interrupted %v", store, interrupted), func(t *testing.T) {
-				w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
+				w := titlingWorld(t, fakeagent.Claude)
 				typesafe := testworld.StartSystemOne(t)
 				t.Setenv(config.TypeSafeURLEnv, typesafe.URL)
 				var keychain *testworld.Keychain
 				if store == "keychain" {
-					keychain = testworld.StartKeychain(t)
-					t.Setenv(config.TestKeychainEnv, keychain.URL)
+					keychain = w.UseKeychain()
 				}
+				w.start()
+				app, judged := withSupervisor(t, w, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
 				if interrupted {
 					applyBrout(t, app, typeSafeConfig(typesafe.URL, key))
 				}

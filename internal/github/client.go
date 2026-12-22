@@ -98,7 +98,8 @@ func newClientWithToken(stopPacing context.Context, logf func(format string, arg
 		baseURL: baseURL,
 		token:   token,
 		httpClient: &http.Client{
-			Timeout: 30 * time.Second,
+			Timeout:   30 * time.Second,
+			Transport: mockGatewayTransport(),
 		},
 		rateLimits:  make(map[string]*RateLimitInfo),
 		spend:       make(map[string]*spendWindow),

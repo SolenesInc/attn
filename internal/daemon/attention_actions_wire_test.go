@@ -22,6 +22,13 @@ const openAnswer = `{"verdict":"OPEN","label":"unread report","reason":"the fix 
 
 func stopsQuietlyAndWaitsForItsVerdict(t *testing.T, w *world, app *testworld.Peer) (string, protocol.Session) {
 	t.Helper()
+	session, stopped := stopsQuietly(t, w, app)
+	w.advance(attentionStopWait)
+	return session, stopped
+}
+
+func stopsQuietly(t *testing.T, w *world, app *testworld.Peer) (string, protocol.Session) {
+	t.Helper()
 	session, agent, settled := settledAgent(t, w, app)
 	working, _ := notificationRunStarts(t, app, w.Client(), agent, session, settled, "the review is in")
 	stopped := runEnds(w, app, agent, working, "The review found one bug, so I fixed it and landed it.")
@@ -29,7 +36,6 @@ func stopsQuietlyAndWaitsForItsVerdict(t *testing.T, w *world, app *testworld.Pe
 		t.Fatalf("the quiet stop opened a turn: %+v", stopped)
 	}
 	w.awaitTimer(daemon.AttentionStopTimer)
-	w.advance(attentionStopWait)
 	return session, stopped
 }
 

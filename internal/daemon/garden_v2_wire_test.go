@@ -420,7 +420,6 @@ func TestGardenV2ToggleOffHidesAndRestoresBedsAndPulse(t *testing.T) {
 }
 
 func TestGardenV2AutoRoutesWorktreesSubdirsAndSymlinks(t *testing.T) {
-	inProcess(t, needsTestProcess)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "garden_v2_enabled", "true")
@@ -451,19 +450,12 @@ func TestGardenV2AutoRoutesWorktreesSubdirsAndSymlinks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	attnBin := testworld.AttnBinary(t)
-	cliEnv := append(os.Environ(), "ATTN_SOCKET_PATH="+w.Socket, "ATTN_DATA_DIR="+filepath.Dir(w.Socket), "ATTN_SESSION_ID=")
-	addCmd := exec.Command(attnBin, "seed", "bed", "add", "Payments", "--repo", "./payments-link", "--json")
-	addCmd.Dir = filepath.Dir(symlinkRoot)
-	addCmd.Env = cliEnv
-	created, err := addCmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("attn seed bed add with relative repo: %v\n%s", err, created)
+	attn := func(dir string, args ...string) testworld.Result {
+		t.Helper()
+		return w.stack.Run(testworld.Invocation{Args: args, Dir: dir, Env: []string{"ATTN_SESSION_ID="}})
 	}
 	var added protocol.SeedBedResult
-	if err := json.Unmarshal(created, &added); err != nil {
-		t.Fatalf("decode bed add result: %v\n%s", err, created)
-	}
+	attn(filepath.Dir(symlinkRoot), "seed", "bed", "add", "Payments", "--repo", "./payments-link", "--json").JSON(t, &added)
 	bed := added.Bed
 	canonicalRepo, err := filepath.EvalSymlinks(realRoot)
 	if err != nil {
@@ -484,17 +476,8 @@ func TestGardenV2AutoRoutesWorktreesSubdirsAndSymlinks(t *testing.T) {
 		t.Fatalf("absolute local alias saved as %v, want home:%s", boundAlias.Repos, canonicalRepo)
 	}
 
-	plantCmd := exec.Command(attnBin, "seed", "plant", "--json", "Planted from linked worktree")
-	plantCmd.Dir = wtDir
-	plantCmd.Env = cliEnv
-	plantOut, err := plantCmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("attn seed plant in worktree: %v\n%s", err, plantOut)
-	}
 	var planted protocol.SeedPlantResult
-	if err := json.Unmarshal(plantOut, &planted); err != nil {
-		t.Fatalf("decode plant result: %v\n%s", err, plantOut)
-	}
+	attn(wtDir, "seed", "plant", "--json", "Planted from linked worktree").JSON(t, &planted)
 	wtShow, err := cli.SeedShow("", planted.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -503,14 +486,12 @@ func TestGardenV2AutoRoutesWorktreesSubdirsAndSymlinks(t *testing.T) {
 		t.Fatalf("worktree seed bed_id = %q, want %q", protocol.Deref(wtShow.Seed.BedID), bed.ID)
 	}
 
-	assignErrCmd := exec.Command(attnBin, "seed", "bed", "assign", planted.ID)
-	assignErrCmd.Env = cliEnv
-	assignErrOut, err := assignErrCmd.CombinedOutput()
-	if err == nil {
-		t.Fatalf("attn seed bed assign without target succeeded: %s", assignErrOut)
+	unassigned := attn("", "seed", "bed", "assign", planted.ID)
+	if unassigned.Code == 0 {
+		t.Fatalf("attn seed bed assign without target succeeded: %+v", unassigned)
 	}
-	if strings.Contains(string(assignErrOut), "{bed}") {
-		t.Fatalf("seed bed assign error leaked literal placeholder: %s", assignErrOut)
+	if strings.Contains(unassigned.Stdout+unassigned.Stderr, "{bed}") {
+		t.Fatalf("seed bed assign error leaked literal placeholder: %+v", unassigned)
 	}
 
 	bareBed := mustRunSeedCmd[protocol.SeedBedResult](t, cli, "seed bed add", "", map[string]any{

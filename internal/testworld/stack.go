@@ -44,7 +44,6 @@ type Stack struct {
 	clock               *stepclock.Hub
 	wsListener          *net.TCPListener
 	inherit             bool
-	worldVars           int
 }
 
 type stackSetup struct {
@@ -87,7 +86,7 @@ func NewStack(t *testing.T, opts ...StackOption) *Stack {
 func StackOf(world *World, binary string) *Stack {
 	t := world.T
 	t.Helper()
-	s := &Stack{World: world, binary: binary, worldVars: len(world.Vars)}
+	s := &Stack{World: world, binary: binary}
 	s.clock = listenForClock(t, s.Dir)
 	s.LaunchClaudesPolling(s.clock)
 	s.appClosed = s.holdUntilDropped
@@ -394,7 +393,7 @@ func (s *Stack) startingEnv() []string {
 	}
 	if s.inherit {
 		env = append(env, setBetween(startEnv, runEnv)...)
-		env = append(env, s.Vars[s.worldVars:]...)
+		env = append(env, s.Vars[s.prepared:]...)
 		return append(env, setBetween(runEnv, os.Environ())...)
 	}
 	return append(env, s.Vars...)

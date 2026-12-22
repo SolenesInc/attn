@@ -539,17 +539,14 @@ func TestDeclarativePluginMCPServersReachClaudeWithoutLeakingSecretsOrAffectingH
 }
 
 func TestDeclarativePluginMCPServersReachCodexInItsConversationConfigUntilThePluginIsDisabled(t *testing.T) {
-	inProcess(t, needsTestProcess)
 	const (
 		apiSecret    = "codex-api-secret-99"
 		customSecret = "codex-custom-secret-88"
 		stdioSecret  = "codex-stdio-secret-77"
 	)
-	t.Setenv("ACME_API_TOKEN", apiSecret)
-	t.Setenv("ACME_CUSTOM_SECRET", customSecret)
-	t.Setenv("ACME_STDIO_TOKEN", stdioSecret)
-
-	w := newWorld(t, fakeagent.Codex)
+	w := &world{World: prepareWorld(t, fakeagent.Codex)}
+	w.Vars = append(w.Vars, "ACME_API_TOKEN="+apiSecret, "ACME_CUSTOM_SECRET="+customSecret, "ACME_STDIO_TOKEN="+stdioSecret)
+	w.start()
 	app := w.App()
 	installMCPKit(t, w, app)
 

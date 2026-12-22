@@ -198,16 +198,14 @@ func (r *pluginReplacement) result() protocol.PluginActionResultMessage {
 }
 
 func TestInstallingAndRemovingAPluginFromGit(t *testing.T) {
-	inProcess(t, needsTestProcess)
 	alive := filepath.Join(t.TempDir(), "alive")
 	if err := syscall.Mkfifo(alive, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	repo := pluginsGitRepo(t, "#!/bin/sh\nexec sleep 3600 3>'"+alive+"'\n")
-	t.Setenv("GIT_CONFIG_COUNT", "1")
-	t.Setenv("GIT_CONFIG_KEY_0", "url.file://"+filepath.Dir(repo)+"/.insteadOf")
-	t.Setenv("GIT_CONFIG_VALUE_0", "https://plugins.example/")
-	w := newWorld(t)
+	w := &world{World: prepareWorld(t)}
+	w.Vars = append(w.Vars, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=url.file://"+filepath.Dir(repo)+"/.insteadOf", "GIT_CONFIG_VALUE_0=https://plugins.example/")
+	w.start()
 	app := w.App()
 
 	pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: "https://plugins.example/" + filepath.Base(repo)}, "install", "attn-snipe")

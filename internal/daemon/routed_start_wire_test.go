@@ -686,7 +686,6 @@ func TestARoutedStartWithAWorktreeUsesAndListsTheForkCloneThatHoldsTheRepository
 }
 
 func TestARoutedStartWithAWorktreeClonesTheMissingRepositoryThenChecksOutTheBranchFetchingItFirst(t *testing.T) {
-	inProcess(t, needsTestProcess)
 	forge := t.TempDir()
 	origin := filepath.Join(forge, "acme", "shop.git")
 	runGit(t, "", "init", "-q", "--bare", "-b", "main", origin)
@@ -694,10 +693,9 @@ func TestARoutedStartWithAWorktreeClonesTheMissingRepositoryThenChecksOutTheBran
 	runGit(t, pusher, "push", "-q", "origin", "main")
 	feature := commitFile(t, pusher, "feature.txt", "feature\n")
 	runGit(t, pusher, "push", "-q", "origin", "HEAD:feature")
-	t.Setenv("GIT_CONFIG_COUNT", "1")
-	t.Setenv("GIT_CONFIG_KEY_0", "url.file://"+forge+"/.insteadOf")
-	t.Setenv("GIT_CONFIG_VALUE_0", "https://forge.test/")
-	w := newWorld(t)
+	w := &world{World: prepareWorld(t)}
+	w.Vars = append(w.Vars, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=url.file://"+forge+"/.insteadOf", "GIT_CONFIG_VALUE_0=https://forge.test/")
+	w.start()
 	app := w.App()
 	projects := resolverOn(t, app)
 

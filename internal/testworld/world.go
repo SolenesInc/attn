@@ -31,6 +31,7 @@ type World struct {
 	Dir       string
 	Socket    string
 	Vars      []string
+	prepared  int
 	kit       *fakeagent.Kit
 	Dial      func(ctx context.Context) (net.Conn, error)
 	DialUnix  func() (net.Conn, error)
@@ -158,6 +159,7 @@ func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 			"ATTN_CLAUDE_EXECUTABLE="+filepath.Join(dir, "no-claude"),
 			"ATTN_CODEX_EXECUTABLE="+filepath.Join(dir, "no-codex"))
 	}
+	w.prepared = len(w.Vars)
 	return w
 }
 

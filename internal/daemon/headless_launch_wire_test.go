@@ -54,7 +54,6 @@ func titleTaskFor(t *testing.T, w *world, h fakeagent.Harness) *fakeagent.Headle
 }
 
 func TestToolFreeHeadlessTasksRunReadOnlyWithOnlyTheirProvidersEnvironment(t *testing.T) {
-	inProcess(t, needsTestProcess)
 	for _, tc := range []struct {
 		harness    fakeagent.Harness
 		model      string
@@ -97,16 +96,15 @@ func TestToolFreeHeadlessTasksRunReadOnlyWithOnlyTheirProvidersEnvironment(t *te
 		},
 	} {
 		t.Run(string(tc.harness), func(t *testing.T) {
-			w := newTitlingWorld(t, tc.harness)
+			w := titlingWorld(t, tc.harness)
+			w.Vars = append(w.Vars,
+				"ANTHROPIC_BASE_URL=https://anthropic.example", "OPENAI_BASE_URL=https://openai.example",
+				"GH_TOKEN=gh-token", "UNRELATED_SECRET=secret", "ATTN_SESSION_ID=someone-else",
+				"CODEX_THREAD_ID=thread", "CODEX_CA_CERTIFICATE=/dummy/ca.pem",
+			)
+			w.start()
 			if !awaitTerminalOffered(w.App(), string(tc.harness)).Options.OneShot {
 				t.Fatalf("the app is told %s cannot run headless tasks, want one_shot true", tc.harness)
-			}
-			for key, value := range map[string]string{
-				"ANTHROPIC_BASE_URL": "https://anthropic.example", "OPENAI_BASE_URL": "https://openai.example",
-				"GH_TOKEN": "gh-token", "UNRELATED_SECRET": "secret", "ATTN_SESSION_ID": "someone-else",
-				"CODEX_THREAD_ID": "thread", "CODEX_CA_CERTIFICATE": "/dummy/ca.pem",
-			} {
-				t.Setenv(key, value)
 			}
 			setSetting(t, w.App(), "headless_context_window_cap", "150000")
 

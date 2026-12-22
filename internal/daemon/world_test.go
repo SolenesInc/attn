@@ -58,7 +58,6 @@ type need string
 const (
 	needsBubble        need = "the synctest bubble"
 	needsHeldDaemon    need = "a stop or an advance while the test holds the daemon's work"
-	needsTestProcess   need = "a fake or a setting that the test puts in its own process"
 	needsClosedStore   need = "a stop that closes the store"
 	needsFullSocket    need = "a connection that the test can fill"
 	needsOwnDataFolder need = "a data folder that the program harness cannot serve"

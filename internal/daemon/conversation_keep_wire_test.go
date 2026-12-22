@@ -86,7 +86,6 @@ func TestKeptClaudeConversationRestoresForSeedResumeAndLedgerReopen(t *testing.T
 }
 
 func TestKeptConversationReleaseReplantAndDeletionAreVisible(t *testing.T) {
-	inProcess(t, needsTestProcess)
 	t.Setenv("ATTN_CONVERSATION_KEEP_GRACE_DAYS", "")
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -112,6 +111,8 @@ func TestKeptConversationReleaseReplantAndDeletionAreVisible(t *testing.T) {
 	lifeMove(t, cli, "", delegated.SeedID, "wither", "abandoned again", "")
 	testworld.AwaitTaskDone(app, "conversation_keep")
 	t.Setenv("ATTN_CONVERSATION_KEEP_GRACE_DAYS", "0")
+	w.restart()
+	app = w.App()
 	keepPassAfterAnotherSessionCloses(t, w)
 	deleted := lifeShow(t, cli, delegated.SeedID).Seed.Continuation.KeptConversation
 	if deleted == nil || protocol.Deref(deleted.DeletedAt) == "" {

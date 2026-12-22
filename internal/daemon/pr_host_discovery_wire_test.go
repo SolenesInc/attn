@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/github"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/prreadiness"
@@ -38,22 +40,38 @@ func newTwoHostGitHub(t *testing.T) *twoHostGitHub {
 	script := `#!/bin/sh
 case "$1 $2" in
   "--version "*) echo 'gh version 2.98.0 (2026-08-20)' ;;
-  "auth status") /bin/cat "$FAKE_GH_DIR/status.json" ;;
-  "auth token") [ -e "$FAKE_GH_DIR/no-token-$4" ] && exit 1; echo 'test-token' ;;
+  "auth status") /bin/cat "${0%/*}/status.json" ;;
+  "auth token") [ -e "${0%/*}/no-token-$4" ] && exit 1; echo 'test-token' ;;
 esac
 `
 	if err := fakeagent.WriteExecutable(filepath.Join(gh.dir, "gh"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	gh.reportHosts(map[string]string{hostA: "success", hostB: "success"})
-	t.Setenv("FAKE_GH_DIR", gh.dir)
+	useGitHubHosts(t, gh.dir, gh)
+	return gh
+}
+
+// useGitHubHosts gives the worlds the test starts from here on the gh in dir, and answers their requests to every
+// GitHub host with answers.
+func useGitHubHosts(t *testing.T, dir string, answers http.RoundTripper) {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		req.URL.Scheme, req.URL.Host = req.Header.Get("X-Forwarded-Proto"), req.Host
+		answer, err := answers.RoundTrip(req)
+		if err != nil {
+			http.Error(rw, err.Error(), http.StatusBadGateway)
+			return
+		}
+		defer answer.Body.Close()
+		rw.WriteHeader(answer.StatusCode)
+		_, _ = io.Copy(rw, answer.Body)
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv(github.MockGatewayEnv, server.Listener.Addr().String())
 	t.Setenv("ATTN_MOCK_GH_URL", "")
 	t.Setenv("ATTN_GITHUB_POLLING", "on")
-	t.Setenv("PATH", gh.dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	original := http.DefaultTransport
-	http.DefaultTransport = gh
-	t.Cleanup(func() { http.DefaultTransport = original })
-	return gh
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 func (gh *twoHostGitHub) reportHosts(states map[string]string) {
@@ -173,7 +191,6 @@ func otherHost(host string) string {
 }
 
 func TestAPullRequestListChangeDuringHostDiscoveryKeepsTheMutesOfHostsNotYetFound(t *testing.T) {
-	inProcess(t, needsTestProcess)
 	refresh := func(t *testing.T, app *testworld.Peer) { refreshPRs(t, app) }
 	for _, entry := range []struct {
 		name              string
@@ -238,7 +255,6 @@ func TestAPullRequestListChangeDuringHostDiscoveryKeepsTheMutesOfHostsNotYetFoun
 }
 
 func TestARefreshDuringHostDiscoveryRemovesAClosedPullRequestOfAFoundHostOnly(t *testing.T) {
-	inProcess(t, needsTestProcess)
 	gh := newTwoHostGitHub(t)
 	w := worldWithBothHostsMuted(t)
 
@@ -254,7 +270,6 @@ func TestARefreshDuringHostDiscoveryRemovesAClosedPullRequestOfAFoundHostOnly(t 
 }
 
 func TestAHostThatCannotBeUsedForNowKeepsItsPullRequestsAndMutes(t *testing.T) {
-	inProcess(t, needsTestProcess)
 	for _, outage := range []struct {
 		name          string
 		begin, finish func(gh *twoHostGitHub)
@@ -310,7 +325,6 @@ func TestAHostThatCannotBeUsedForNowKeepsItsPullRequestsAndMutes(t *testing.T) {
 }
 
 func TestSigningOutOfAHostRemovesItsPullRequests(t *testing.T) {
-	inProcess(t, needsTestProcess)
 	gh := newTwoHostGitHub(t)
 	w := worldWithBothHostsMuted(t)
 
@@ -415,7 +429,6 @@ func (gh *routedGitHub) saw(endpoint string) bool {
 }
 
 func TestHostDiscoveryUsesConfiguredAPIHostAndGHEComSubdomains(t *testing.T) {
-	inProcess(t, needsTestProcess)
 	dir := t.TempDir()
 	status, err := json.Marshal(map[string]any{
 		"hosts": map[string][]map[string]any{
@@ -434,7 +447,7 @@ func TestHostDiscoveryUsesConfiguredAPIHostAndGHEComSubdomains(t *testing.T) {
 	script := `#!/bin/sh
 case "$1 $2" in
   "--version "*) echo 'gh version 2.104.0 (2026-11-12)' ;;
-  "auth status") /bin/cat "$FAKE_GH_DIR/status.json" ;;
+  "auth status") /bin/cat "${0%/*}/status.json" ;;
   "auth token") echo 'test-token' ;;
   "config get")
     if [ "$3" = "api_host" ]; then
@@ -450,14 +463,8 @@ esac
 	if err := fakeagent.WriteExecutable(filepath.Join(dir, "gh"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("FAKE_GH_DIR", dir)
-	t.Setenv("ATTN_MOCK_GH_URL", "")
-	t.Setenv("ATTN_GITHUB_POLLING", "on")
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	gh := &routedGitHub{}
-	original := http.DefaultTransport
-	http.DefaultTransport = gh
-	t.Cleanup(func() { http.DefaultTransport = original })
+	useGitHubHosts(t, dir, gh)
 
 	w := &world{World: prepareWorld(t, fakeagent.Claude)}
 	w.start()

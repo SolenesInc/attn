@@ -11,6 +11,7 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
+	"os/exec"
 )
 
 func TestReopeningALiveOrUnknownSessionChangesNothing(t *testing.T) {
@@ -376,8 +377,18 @@ func TestADeletedProfilesSessionCannotReopen(t *testing.T) {
 }
 
 func TestReopenTellsAGitFailureFromARefusal(t *testing.T) {
-	inProcess(t, needsTestProcess)
-	w := newWorld(t, fakeagent.Codex)
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	onPath := t.TempDir()
+	broken := filepath.Join(onPath, "broken")
+	if err := fakeagent.WriteExecutable(filepath.Join(onPath, "git"), []byte("#!/bin/sh\n[ -e '"+broken+"' ] || exec '"+git+"' \"$@\"\necho 'fatal: git is broken' >&2\nexit 128\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w := &world{World: prepareWorld(t, fakeagent.Codex)}
+	w.PutOnPath(onPath)
+	w.start()
 	app, cli := w.App(), w.Client()
 	repo := reopenRepoWithOrigin(t)
 	present := closedReopenCodex(t, w, app, cli, reopenWorktree(t, repo, "feat/present"))
@@ -392,11 +403,9 @@ func TestReopenTellsAGitFailureFromARefusal(t *testing.T) {
 		}
 	}
 
-	broken := t.TempDir()
-	if err := fakeagent.WriteExecutable(filepath.Join(broken, "git"), []byte("#!/bin/sh\necho 'fatal: git is broken' >&2\nexit 128\n"), 0o755); err != nil {
+	if err := os.WriteFile(broken, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", broken+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	if verdict := reopenVerdict(t, cli, present); !verdict.Reopenable || !slices.Equal(verdict.Actions, []protocol.SessionReopenAction{protocol.SessionReopenActionReopen}) {
 		t.Errorf("with git failing, the session whose directory is present = %+v, want it still reopenable", verdict)
