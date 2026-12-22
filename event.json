@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A Stack test edits an outpost document after reconnect without stepping the tile-document poll, so it hangs when the first read comes before the edit",
+  "at": "2026-12-22T03:02:32.516Z",
+  "severity": "p1",
+  "source": "ci",
+  "location": {
+    "path": "cmd/attnd/code_nav_outpost_stack_test.go",
+    "line": 134
+  },
+  "culprit": "2d922b16ab9683a02e46831d0efe9b3b69e2d83a"
+}
