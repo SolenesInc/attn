@@ -27,6 +27,12 @@ pub(crate) struct LiveDocs {
     next: u64,
 }
 
+impl LiveDocs {
+    pub(crate) fn is_idle(&self) -> bool {
+        self.slots.is_empty() && self.attaching.is_empty()
+    }
+}
+
 struct Slot {
     home: Home,
     path: String,
@@ -1159,53 +1165,61 @@ fn hold(state: &mut State, key: u64, tx: &mut Tx) {
         return;
     };
     let text = slot.client.text();
-    let (home, path, target_path, target_host, notebook, doc, client) = (
-        slot.home,
-        slot.path,
-        slot.target_path,
-        slot.target_host,
-        slot.notebook,
-        slot.client.doc,
-        slot.client.id,
+    {
+        let mut shared = state.shared.notebook.lock().unwrap();
+        shared.stopped_live.push(super::SharedStoppedLive {
+            home: slot.home,
+            path: slot.path,
+            target_path: slot.target_path,
+            target_host: slot.target_host,
+            notebook: slot.notebook,
+            doc: slot.client.doc,
+            client: slot.client.id,
+            text,
+            why,
+        });
+        shared.revision += 1;
+    }
+    state.shared.wake_main();
+}
+
+pub(super) fn accept_stopped(state: &mut State, stopped: super::SharedStoppedLive, tx: &mut Tx) {
+    let key = state.notebook.live.next;
+    state.notebook.live.next += 1;
+    let snapshot = Snapshot {
+        doc: stopped.doc,
+        client: stopped.client,
+        rev: 0,
+        document: Document {
+            fragment: Fragment {
+                text: stopped.text,
+                ..Fragment::default()
+            },
+            ..Document::default()
+        },
+        pending_op_applied: None,
+        since_entries: Vec::new(),
+    };
+    state.notebook.live.slots.insert(
+        key,
+        Slot {
+            home: stopped.home,
+            path: stopped.path,
+            target_path: stopped.target_path,
+            target_host: stopped.target_host,
+            notebook: stopped.notebook,
+            client: Client::opened(snapshot),
+            link: Link::Stopped {
+                why: stopped.why,
+                seen: false,
+            },
+            asking: Vec::new(),
+            opening: Vec::new(),
+            refresh_surface: None,
+            asked: 0,
+        },
     );
-    crate::desktop::to_main(
-        state,
-        Box::new(move |state: &mut State, tx: &mut Tx| {
-            let key = state.notebook.live.next;
-            state.notebook.live.next += 1;
-            let snapshot = Snapshot {
-                doc,
-                client,
-                rev: 0,
-                document: Document {
-                    fragment: Fragment {
-                        text,
-                        ..Fragment::default()
-                    },
-                    ..Document::default()
-                },
-                pending_op_applied: None,
-                since_entries: Vec::new(),
-            };
-            state.notebook.live.slots.insert(
-                key,
-                Slot {
-                    home,
-                    path,
-                    target_path,
-                    target_host,
-                    notebook,
-                    client: Client::opened(snapshot),
-                    link: Link::Stopped { why, seen: false },
-                    asking: Vec::new(),
-                    opening: Vec::new(),
-                    refresh_surface: None,
-                    asked: 0,
-                },
-            );
-            tell(state, key, tx);
-        }),
-    );
+    tell(state, key, tx);
 }
 
 fn tell(state: &mut State, key: u64, tx: &mut Tx) {

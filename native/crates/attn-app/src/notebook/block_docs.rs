@@ -22,6 +22,15 @@ pub(crate) struct BlockDocs {
     attach_gen: u64,
 }
 
+impl BlockDocs {
+    pub(crate) fn is_idle(&self) -> bool {
+        self.sessions.is_empty()
+            && self.attaching.is_empty()
+            && self.reconnect_wanted.is_empty()
+            && self.after_sync.is_empty()
+    }
+}
+
 pub(crate) fn attach(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     let Some((load, path, host)) = state.notebook.surface(id).and_then(|s| {
         let open = s.open()?;

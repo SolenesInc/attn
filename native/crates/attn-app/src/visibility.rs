@@ -18,6 +18,32 @@ enum LayerCover {
     Fullscreen,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TerminalVisibilityKey {
+    window_visible: bool,
+    window_held: bool,
+    desktop_id: Option<String>,
+    drawn_tiles: Vec<String>,
+}
+
+impl TerminalVisibilityKey {
+    pub(crate) fn from_visibility(vis: &SurfaceVisibility) -> Self {
+        Self {
+            window_visible: vis.window_visible,
+            window_held: vis.window_held,
+            desktop_id: vis.desktop_id.clone(),
+            drawn_tiles: vis.drawn_tiles.clone(),
+        }
+    }
+
+    pub(crate) fn matches(&self, vis: &SurfaceVisibility) -> bool {
+        self.window_visible == vis.window_visible
+            && self.window_held == vis.window_held
+            && self.desktop_id == vis.desktop_id
+            && self.drawn_tiles == vis.drawn_tiles
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SurfaceVisibility {
     pub(crate) window_visible: bool,
@@ -27,6 +53,7 @@ pub(crate) struct SurfaceVisibility {
     pub(crate) desktop_id: Option<String>,
     pub(crate) screen_leaves: Vec<String>,
     pub(crate) body_leaves: Vec<String>,
+    pub(crate) drawn_tiles: Vec<String>,
 }
 
 impl SurfaceVisibility {
@@ -41,8 +68,8 @@ impl SurfaceVisibility {
     fn compute(state: &State, window_visible: bool) -> Self {
         let held = window_held(state);
         let obscured = tiles_obscured(state);
-        let (desktop_id, has_area, screen_leaves, body_leaves) =
-            visible_leaves(state, window_visible, obscured);
+        let (desktop_id, has_area, screen_leaves, body_leaves, drawn_tiles) =
+            visible_leaves(state, window_visible, held, obscured);
         Self {
             window_visible,
             window_held: held,
@@ -51,6 +78,7 @@ impl SurfaceVisibility {
             desktop_id,
             screen_leaves,
             body_leaves,
+            drawn_tiles,
         }
     }
 
@@ -73,7 +101,7 @@ impl SurfaceVisibility {
     }
 
     pub(crate) fn shows_tile_kind(&self, facts: &Facts, kind: &str) -> bool {
-        if !self.has_area {
+        if !self.has_area || self.body_leaves.is_empty() {
             return false;
         }
         let Some((desktop, leaves)) = self.bodies(facts) else {
@@ -82,6 +110,46 @@ impl SurfaceVisibility {
         desktop.leaves().into_iter().any(|leaf| {
             leaves.contains(&leaf.id) && leaf.tile().is_some_and(|(tile, _)| tile == kind)
         })
+    }
+
+    pub(crate) fn has_drawn_tile_kind(&self, facts: &Facts, kind: &str) -> bool {
+        self.has_any_drawn_tile_kind(facts, &[kind])
+    }
+
+    pub(crate) fn has_any_drawn_tile_kind(&self, facts: &Facts, kinds: &[&str]) -> bool {
+        if !self.window_visible || self.window_held || self.drawn_tiles.is_empty() {
+            return false;
+        }
+        let Some(desktop) = self.desktop(facts) else {
+            return false;
+        };
+        desktop.leaves().into_iter().any(|leaf| {
+            self.drawn_tiles.contains(&leaf.id)
+                && leaf.tile().is_some_and(|(tile, _)| kinds.contains(&tile))
+        })
+    }
+
+    pub(crate) fn pop_out_tile_kind<'f>(&self, state: &State, facts: &'f Facts) -> Option<&'f str> {
+        let tile = state.window.tile.as_ref().filter(|t| !t.leaf.is_empty())?;
+        let desktop = facts.desktops.iter().find(|d| d.id == tile.desktop)?;
+        desktop
+            .leaves()
+            .into_iter()
+            .find(|leaf| leaf.id == tile.leaf)
+            .and_then(|leaf| leaf.tile().map(|(kind, _)| kind))
+    }
+
+    pub(crate) fn drawn_terminal_tiles<'f>(&self, facts: &'f Facts) -> Vec<&'f attn_client::Pane> {
+        if self.window_held {
+            return Vec::new();
+        }
+        let Some(desktop) = self.desktop(facts) else {
+            return Vec::new();
+        };
+        self.drawn_tiles
+            .iter()
+            .filter_map(|tile| desktop.panes.iter().find(|pane| pane.pane_id == *tile))
+            .collect()
     }
 
     pub(crate) fn visible_panes<'f>(&self, facts: &'f Facts) -> Vec<&'f attn_client::Pane> {
@@ -121,7 +189,7 @@ pub(crate) fn window_held(state: &State) -> bool {
         && (crate::crew::is_open(state)
             || crate::garden::mode(state) == crate::garden::Mode::Full
             || matches!(
-                state.window.layer,
+                state.window.layer(),
                 Some(Layer::Ledger | Layer::Notebook | Layer::Asks)
             ))
 }
@@ -129,7 +197,21 @@ pub(crate) fn window_held(state: &State) -> bool {
 pub(crate) fn tiles_obscured(state: &State) -> bool {
     state.window.tile.is_none()
         && (window_held(state)
-            || matches!(state.window.layer, Some(Layer::Overview | Layer::Settings)))
+            || matches!(
+                state.window.layer(),
+                Some(Layer::Overview | Layer::Settings)
+            ))
+}
+
+pub(crate) fn title_bar_covered(state: &State) -> bool {
+    !matches!(
+        state.window.layer(),
+        None | Some(Layer::Notifications | Layer::Overview | Layer::Arrange)
+    ) || crate::garden::mode(state) == crate::garden::Mode::Full
+}
+
+pub(crate) fn callout_blocked(state: &State) -> bool {
+    state.window.layer().is_some()
 }
 
 pub(crate) fn tiles_show(state: &State, window_visible: bool) -> bool {
@@ -149,15 +231,24 @@ pub(crate) fn covered_layout(state: &State) -> Covered {
 pub(crate) fn drawn_terminals<'f>(
     state: &State,
     facts: &'f Facts,
+    vis: &SurfaceVisibility,
 ) -> Vec<crate::terminal::Drawn<'f>> {
     let window = &state.window;
-    let ahead = window
-        .keyboard_ahead(facts)
+    let visible = vis.drawn_terminal_tiles(facts);
+    let keyboard = (!vis.window_held && vis.desktop_id.is_some())
         .then(|| window.keyboard_pane(facts))
-        .flatten();
-    let mut drawn: Vec<crate::terminal::Drawn<'f>> = crate::desktop::terminal_panes(facts, window)
+        .flatten()
+        .filter(|pane| {
+            let popped = window.tile.is_none()
+                && window
+                    .keyboard
+                    .as_ref()
+                    .is_some_and(|h| crate::desktop::is_popped(state, &h.desktop, &h.pane));
+            !popped && !visible.iter().any(|shown| std::ptr::eq(*shown, *pane))
+        });
+    let mut drawn: Vec<crate::terminal::Drawn<'f>> = visible
         .into_iter()
-        .chain(ahead)
+        .chain(keyboard)
         .filter_map(|pane| {
             let runtime = crate::desktop::kept_terminal(facts, pane)?;
             Some(crate::terminal::Drawn {
@@ -167,8 +258,8 @@ pub(crate) fn drawn_terminals<'f>(
             })
         })
         .collect();
-    drawn.extend(crate::asks::panel::drawn_terminals(state, facts));
-    drawn.extend(crate::held_shell::drawn_terminals(state, facts));
+    drawn.extend(crate::asks::panel::drawn_terminals(state, facts, vis));
+    drawn.extend(crate::held_shell::drawn_terminals(state, facts, vis));
     drawn
 }
 
@@ -180,10 +271,9 @@ fn covered_with(state: &State, window_visible: bool) -> Covered {
         };
     }
     if state.window.tile.is_some() {
-        let tiles = pop_out_covered(state);
+        let tiles = state.window.ephemeral.focus.has_pop_out_covering_overlay();
         return Covered { tiles, asks: tiles };
     }
-    let callout = crate::callouts::is_shown(state);
     let garden_full = crate::garden::mode(state) == crate::garden::Mode::Full;
     let asks_open = crate::asks::is_open(state);
     let layer = layer_cover(state);
@@ -192,17 +282,25 @@ fn covered_with(state: &State, window_visible: bool) -> Covered {
         LayerCover::Fullscreen => !asks_open,
         LayerCover::Desktop | LayerCover::None => false,
     };
-    let over =
-        callout || layer_over_asks || floating_over_tiles(state) || state.pictures.has_overlay();
+    let pointer_over = pointer_visual_over_tiles(state);
+    let module_popover = crate::module::has_popover(state);
+    let over_tiles = layer_over_asks
+        || state.window.ephemeral.focus.has_covering_overlay()
+        || pointer_over
+        || module_popover;
+    let over_asks = layer_over_asks
+        || state.window.ephemeral.focus.has_asks_covering_overlay()
+        || pointer_over
+        || module_popover;
     Covered {
-        tiles: over || garden_full || asks_open || layer == LayerCover::Desktop,
-        asks: over,
+        tiles: over_tiles || garden_full || asks_open || layer == LayerCover::Desktop,
+        asks: over_asks,
     }
 }
 
 fn layer_cover(state: &State) -> LayerCover {
     let window = &state.window;
-    match window.layer {
+    match window.layer() {
         Some(Layer::Ledger | Layer::Notebook | Layer::Asks) => LayerCover::Fullscreen,
         Some(Layer::Overview) => LayerCover::Desktop,
         Some(Layer::Palette(Palette::Search | Palette::Files))
@@ -216,15 +314,11 @@ fn layer_cover(state: &State) -> LayerCover {
         Some(Layer::NewSession) => bool_modal(window.launching.dialog.is_some()),
         Some(Layer::CloseDesktop) => bool_modal(window.closing_desktop.is_some()),
         Some(Layer::RemoveBot) => bool_modal(window.bots.removing.is_some()),
-        Some(Layer::Crew) => bool_modal(
-            window.settings.route_picker.is_some() || crate::launch_desktop::has_overlay(state),
-        ),
         Some(Layer::SharedCodex) => bool_modal(crate::harness::codex::is_confirming(state)),
         Some(Layer::BannerDetails(band, shown)) => {
             bool_modal(crate::shell::banner_details_shown(state, band, shown))
         }
-        None => bool_modal(window.settings.route_picker.is_some()),
-        Some(Layer::Arrange) => LayerCover::None,
+        Some(Layer::Crew | Layer::Arrange) | None => LayerCover::None,
     }
 }
 
@@ -236,78 +330,63 @@ fn bool_modal(open: bool) -> LayerCover {
     }
 }
 
-fn shared_overlays(state: &State) -> bool {
-    let window = &state.window;
-    (crate::garden::v2::enabled(state)
-        && (window.garden.bed_form.is_some() || window.garden.bed_picker.is_some()))
-        || crate::garden::state_menu_open(state)
-        || window.settings.route_picker.is_some()
-        || window.desk.chats.has_overlay()
-        || state.pictures.has_overlay()
-        || crate::module::is_confirming(state)
-}
-
-fn pop_out_covered(state: &State) -> bool {
-    shared_overlays(state)
-        || crate::callouts::is_shown(state)
-        || crate::desktop::shows_mark_card(state)
-}
-
-fn floating_over_tiles(state: &State) -> bool {
-    let window = &state.window;
-    shared_overlays(state)
-        || window.pull_requests.is_merging()
-        || state.views.confirming.is_some()
-        || state.notebook.root_picker.is_some()
-        || crate::automations::form::has_overlay(state)
-        || window.desk.width_control.frame
-        || window.desk.width_control.control
-        || window.desk.peeks.open.is_some()
-        || (!crate::desktop::header_pop::is_in_sheet(state)
-            && window.desk.header_pop.open.is_some())
-        || crate::sidebar::bar_peek::is_open(state)
-        || crate::module::has_popover(state)
-        || crate::machines::card_open(state)
-        || window.snooze.is_some()
-        || window.harness_menu.is_some()
-        || window.session_menu.is_some()
-        || window.crew_rows.has_menu()
-        || window.chief.draft.is_some()
-        || window.rename.is_some()
-        || window.context_cap.is_some()
-        || window.desk.width_label.is_some()
-        || window.desk.drag.as_ref().is_some_and(|d| d.active)
-        || state.facts.sender_pairing.is_some()
+fn pointer_visual_over_tiles(state: &State) -> bool {
+    let desk = &state.window.desk;
+    desk.width_control.frame
+        || desk.width_control.control
+        || desk.width_label.is_some()
+        || desk.drag.as_ref().is_some_and(|d| d.active)
 }
 
 fn visible_leaves(
     state: &State,
     window_visible: bool,
+    held: bool,
     obscured: bool,
-) -> (Option<String>, bool, Vec<String>, Vec<String>) {
+) -> (Option<String>, bool, Vec<String>, Vec<String>, Vec<String>) {
     if let Some(tile) = &state.window.tile {
+        if tile.leaf.is_empty() {
+            return (None, true, Vec::new(), Vec::new(), Vec::new());
+        }
         let Some(desktop) = state.facts.desktops.iter().find(|d| d.id == tile.desktop) else {
-            return (None, true, Vec::new(), Vec::new());
+            return (None, true, Vec::new(), Vec::new(), Vec::new());
         };
         let popped = crate::desktop::is_popped(state, &tile.desktop, &tile.leaf);
         let screen: Vec<String> = popped.then(|| tile.leaf.clone()).into_iter().collect();
-        let bodies = if window_visible {
+        let shown = if window_visible {
             screen.clone()
         } else {
             Vec::new()
         };
-        return (Some(desktop.id.clone()), true, screen, bodies);
+        return (
+            Some(desktop.id.clone()),
+            true,
+            screen.clone(),
+            shown,
+            screen,
+        );
     }
     if state.window.view != View::Desktop {
-        return (None, false, Vec::new(), Vec::new());
+        return (None, false, Vec::new(), Vec::new(), Vec::new());
     }
     let Some(desktop) = state.facts.current_desktop() else {
-        return (None, false, Vec::new(), Vec::new());
+        return (None, false, Vec::new(), Vec::new(), Vec::new());
     };
     let has_area = state.window.desk.area().is_some();
     let desk = &state.window.desk;
     let Some((tree, plan)) = desk.plan(&state.facts, desktop) else {
-        return (Some(desktop.id.clone()), has_area, Vec::new(), Vec::new());
+        let drawn = if !held && desktop.tree().is_none() {
+            desktop.panes.iter().map(|p| p.pane_id.clone()).collect()
+        } else {
+            Vec::new()
+        };
+        return (
+            Some(desktop.id.clone()),
+            has_area,
+            Vec::new(),
+            Vec::new(),
+            drawn,
+        );
     };
     let rendered = plan.rendered(&tree, &desk.row(&desktop.id).view, &desktop.active_pane_id);
     let screen: Vec<String> = rendered
@@ -315,7 +394,7 @@ fn visible_leaves(
         .into_iter()
         .map(|l| l.id.clone())
         .collect();
-    let bodies = if window_visible && !obscured {
+    let unfolded = if !obscured || !held {
         let folded = desk.folded(&desktop.id, &rendered);
         screen
             .iter()
@@ -325,5 +404,125 @@ fn visible_leaves(
     } else {
         Vec::new()
     };
-    (Some(desktop.id.clone()), has_area, screen, bodies)
+    let bodies = if window_visible && !obscured {
+        unfolded.clone()
+    } else {
+        Vec::new()
+    };
+    let drawn = if !held { unfolded } else { Vec::new() };
+    (Some(desktop.id.clone()), has_area, screen, bodies, drawn)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use attn_client::{Desktop, Facts};
+
+    use super::*;
+    use crate::focus::{FocusReturn, Overlay};
+
+    fn state_with_terminal() -> State {
+        let mut state = State::default();
+        let desktop = Desktop::from(attn_protocol::Desktop {
+            id: "d1".into(),
+            profile_id: "work".into(),
+            name: "Desktop 1".into(),
+            active_pane_id: "t1".into(),
+            panes: vec![attn_protocol::DesktopPane {
+                desktop_id: "d1".into(),
+                pane_id: "t1".into(),
+                runtime_id: "r1".into(),
+                session_id: "s1".into(),
+                title: "Agent t1".into(),
+                kind: "agent".into(),
+            }],
+            ..attn_protocol::Desktop::default()
+        });
+        let mut facts = Facts::default();
+        let profiles = Arc::make_mut(&mut facts.profiles);
+        profiles.selected = "work".into();
+        profiles.all = vec![attn_protocol::Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "d1".into(),
+            ..attn_protocol::Profile::default()
+        }];
+        facts.desktops = Arc::new(vec![desktop]);
+        state.facts = Arc::new(facts);
+        state
+    }
+
+    #[test]
+    fn occlusion_derives_from_focus_stack_and_layers() {
+        let mut state = state_with_terminal();
+        state.window.view = View::Desktop;
+        assert_eq!(
+            covered_layout(&state),
+            Covered {
+                tiles: false,
+                asks: false,
+            }
+        );
+
+        state
+            .window
+            .push_overlay(Overlay::Callout, FocusReturn::None);
+        assert_eq!(
+            covered_layout(&state),
+            Covered {
+                tiles: true,
+                asks: true,
+            }
+        );
+        state.window.leave_overlay(Overlay::Callout);
+
+        state
+            .window
+            .push_overlay(Overlay::HeaderPopInSheet, FocusReturn::None);
+        assert_eq!(
+            covered_layout(&state),
+            Covered {
+                tiles: false,
+                asks: false,
+            }
+        );
+        state.window.leave_overlay(Overlay::HeaderPopInSheet);
+
+        state.window.open_layer(Layer::Settings);
+        assert_eq!(
+            covered_layout(&state),
+            Covered {
+                tiles: true,
+                asks: true,
+            }
+        );
+        assert!(title_bar_covered(&state));
+        assert!(callout_blocked(&state));
+    }
+
+    #[test]
+    fn drawn_terminals_and_visibility_key_follow_surface_visibility() {
+        let mut state = state_with_terminal();
+        state.window.view = View::Home;
+        let home_vis = SurfaceVisibility::layout(&state);
+        assert!(drawn_terminals(&state, &state.facts, &home_vis).is_empty());
+
+        state.window.view = View::Desktop;
+        let desk_vis = SurfaceVisibility::layout(&state);
+        let drawn = drawn_terminals(&state, &state.facts, &desk_vis);
+        assert_eq!(drawn.len(), 1);
+        assert_eq!(drawn[0].runtime, "r1");
+
+        let key = TerminalVisibilityKey::from_visibility(&desk_vis);
+        assert!(key.matches(&desk_vis));
+        let hidden_vis = SurfaceVisibility::compute(&state, false);
+        assert!(!key.matches(&hidden_vis));
+
+        state.window.open_layer(Layer::Asks);
+        let held_vis = SurfaceVisibility::layout(&state);
+        assert!(held_vis.window_held);
+        assert!(!key.matches(&held_vis));
+        assert!(drawn_terminals(&state, &state.facts, &held_vis).is_empty());
+    }
 }

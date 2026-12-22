@@ -371,10 +371,14 @@ impl Sheet<'_> {
 
 fn toggle_fold(state: &mut State, key: &str) {
     let garden = &mut state.window.garden;
-    if !garden.folds.remove(key) {
+    let open = if garden.folds.remove(key) {
+        false
+    } else {
         garden.folds.insert(key.to_owned());
-    }
+        true
+    };
     garden.revision += 1;
+    garden.publish_fold(key, open);
 }
 
 fn judge(spot: &Spot, state: &mut State, verb: &'static str, summary: Option<String>, tx: &mut Tx) {

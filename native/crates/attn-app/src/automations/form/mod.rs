@@ -384,17 +384,24 @@ impl Form {
     }
 }
 
-pub(crate) fn form(state: &State) -> Option<&Form> {
-    state.window.automations.form.as_ref()
+pub(super) fn sync_overlay(state: &mut State) {
+    let open = form(state).is_some_and(|f| {
+        matches!(f.zone_suggestions, ZoneSuggestions::Shown { .. }) || f.open_select.is_some()
+    });
+    if open {
+        state.window.push_overlay(
+            crate::focus::Overlay::AutomationForm,
+            crate::focus::FocusReturn::None,
+        );
+    } else {
+        state
+            .window
+            .leave_overlay(crate::focus::Overlay::AutomationForm);
+    }
 }
 
-pub(crate) fn has_overlay(state: &State) -> bool {
-    let Some(f) = form(state) else { return false };
-    (state.window.layer.is_none()
-        && (state.window.settings.route_picker.is_some()
-            || crate::launch_desktop::has_overlay(state)))
-        || matches!(f.zone_suggestions, ZoneSuggestions::Shown { .. })
-        || f.open_select.is_some()
+pub(crate) fn form(state: &State) -> Option<&Form> {
+    state.window.automations.form.as_ref()
 }
 
 pub(crate) fn form_mut(state: &mut State) -> Option<&mut Form> {
@@ -504,6 +511,9 @@ pub(crate) fn choose_desktop(
 
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     if state.window.automations.form.take().is_some() {
+        state
+            .window
+            .leave_overlay(crate::focus::Overlay::AutomationForm);
         crate::settings::close_route_picker(state, tx);
         tx.focus(DRAWER, false);
     }
@@ -754,16 +764,21 @@ pub(crate) fn follow_focus(state: &mut State, tx: &mut Tx) -> bool {
             f.check(which);
             changed = true;
         }
+        let mut hid_zones = false;
         if focused.as_deref() != Some(view::TIME_ZONE)
             && f.zone_suggestions != ZoneSuggestions::Hidden
         {
             f.zone_suggestions = ZoneSuggestions::Hidden;
             changed = true;
+            hid_zones = true;
         }
         let stays = matches!(focused.as_deref(), Some(view::DELETE | DRAWER));
         if f.delete_armed && !stays {
             f.delete_armed = false;
             changed = true;
+        }
+        if hid_zones {
+            sync_overlay(state);
         }
     }
     changed |= follow_preview(state, tx);

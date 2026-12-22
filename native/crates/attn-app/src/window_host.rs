@@ -157,16 +157,11 @@ fn capture(window: u64, path: &str) -> Command {
     command
 }
 
-pub struct NativeOpener {
-    pub store: attn_client::Store,
-    pub links: (attn_client::Commands, attn_client::Commands),
-    pub wall: crate::WallClock,
-}
+pub struct NativeOpener;
 
 struct NativeWindow {
     window: rune::WindowHandle,
     handle: AppHandle<State>,
-    _bound: attn_client::Subscription,
 }
 
 impl crate::desktop::Opener for NativeOpener {
@@ -198,7 +193,6 @@ impl crate::desktop::Opener for NativeOpener {
         let window = rune::open_window(spec);
         crate::frame::tile_window_opened(&window);
         let placed = window.clone();
-        let shared = setup.shared.clone();
         let terminals = {
             let handle = handle.clone();
             setup.terminals.for_window(move || handle.wake())
@@ -207,24 +201,12 @@ impl crate::desktop::Opener for NativeOpener {
             let handle = handle.clone();
             Arc::new(move |update| handle.update_if(update))
         };
-        handle.update(setup.into_update(Box::new(move || content_frame(&placed)), deliver));
-        let bound = crate::bind(
-            shared,
-            &self.store,
-            self.links.clone(),
+        handle.update(setup.into_update(
+            Box::new(move || content_frame(&placed)),
             terminals,
-            self.wall.clone(),
-            crate::LastProfile::default(),
-            {
-                let handle = handle.clone();
-                move |update| handle.update(update)
-            },
-        );
-        Box::new(NativeWindow {
-            window,
-            handle,
-            _bound: bound,
-        })
+            deliver,
+        ));
+        Box::new(NativeWindow { window, handle })
     }
 }
 

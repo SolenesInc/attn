@@ -97,10 +97,16 @@ fn leave(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// Leaves the tile holding attn's keyboard: attn's keys work again, and Return goes back in.
 pub(crate) fn leave_tile(state: &mut State, tx: &mut Tx) {
-    if let Some(tile) = state.window.focus.scripted_holder().map(str::to_owned) {
+    if let Some(tile) = state
+        .window
+        .ephemeral
+        .focus
+        .scripted_holder()
+        .map(str::to_owned)
+    {
         state.views.scripts.release_keyboard_by_name(&tile);
     }
-    state.window.focus.step_out_scripted();
+    state.window.ephemeral.focus.step_out_scripted();
     tx.blur();
 }
 
@@ -108,12 +114,12 @@ pub(crate) fn leave_tile(state: &mut State, tx: &mut Tx) {
 /// with nothing around it to take the keys.
 pub(crate) fn keep_unfocused(state: &mut State, tx: &mut Tx) {
     tx.blur();
-    state.window.focus.keep_scripted_unfocused();
+    state.window.ephemeral.focus.keep_scripted_unfocused();
 }
 
 /// The tile whose screen has attn's keyboard inside it.
 pub(crate) fn inside(state: &State) -> Option<&str> {
-    state.window.focus.scripted_inside()
+    state.window.ephemeral.focus.scripted_inside()
 }
 
 pub(crate) fn key(tile: &str) -> String {
@@ -135,14 +141,20 @@ pub(crate) fn holder(state: &State) -> Option<TileKey> {
 }
 
 pub(super) fn step_out(state: &mut State) -> bool {
-    if let Some(tile) = state.window.focus.scripted_holder().map(str::to_owned) {
+    if let Some(tile) = state
+        .window
+        .ephemeral
+        .focus
+        .scripted_holder()
+        .map(str::to_owned)
+    {
         state.views.scripts.release_keyboard_by_name(&tile);
     }
-    state.window.focus.step_out_scripted()
+    state.window.ephemeral.focus.step_out_scripted()
 }
 
 pub(super) fn enter(state: &mut State, tile: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if ev.key != Key::Enter || !state.window.focus.enter_scripted(tile) {
+    if ev.key != Key::Enter || !state.window.ephemeral.focus.enter_scripted(tile) {
         return false;
     }
     tx.focus(key(tile), true);

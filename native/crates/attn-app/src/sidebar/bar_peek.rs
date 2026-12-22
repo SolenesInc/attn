@@ -53,16 +53,29 @@ pub(crate) fn anchor_hovered(state: &mut State, anchor: Anchor, inside: bool) {
     } else if hover.at == Some(anchor) {
         hover.anchor = false;
     }
+    sync_overlay(state);
 }
 
 pub(crate) fn dismiss(state: &mut State) {
     state.window.bar_peek = Hover::default();
+    state.window.leave_overlay(crate::focus::Overlay::BarPeek);
+}
+
+fn sync_overlay(state: &mut State) {
+    if is_open(state) {
+        state.window.push_overlay(
+            crate::focus::Overlay::BarPeek,
+            crate::focus::FocusReturn::None,
+        );
+    } else {
+        state.window.leave_overlay(crate::focus::Overlay::BarPeek);
+    }
 }
 
 fn shown(state: &State) -> Option<Anchor> {
     let hover = state.window.bar_peek;
     let open = (hover.anchor || hover.peek)
-        && state.window.layer.is_none()
+        && state.window.layer().is_none()
         && state.window.sidebar_hidden
         && super::actions::queue_flow(state);
     hover.at.filter(|_| open)
@@ -147,6 +160,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
             .child(panel)
             .on_hover_change(|state: &mut State, inside, _: &mut Tx| {
                 state.window.bar_peek.peek = inside;
+                sync_overlay(state);
             })
             .anchored_fit(anchor.key(), Side::Bottom, align, 0.0),
     )

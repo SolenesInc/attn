@@ -69,6 +69,32 @@ pub enum ScopedCommand {
     AsksNextTab,
     AsksPrevTab,
     AsksCloseTab,
+    OverviewDismiss,
+    OverviewSend,
+    OverviewLand,
+    ArrangeExit,
+    ArrangeShorter,
+    ArrangeTaller,
+    ArrangeNarrower,
+    ArrangeWider,
+    ArrangeEqualize,
+    ArrangeAccordion,
+    ReviewBack,
+    ReviewHelp,
+    ReviewFill,
+    ReviewSwitchSide,
+    ReviewSearch,
+    ReviewOpenEditor,
+    ReviewEdit,
+    ReviewUndo,
+    ReviewNote,
+    ReviewQuestion,
+    ReviewExpand,
+    ViewClipToggle,
+    ViewClipBack,
+    ViewClipForward,
+    ViewStart,
+    MarkdownEdit,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -76,6 +102,11 @@ pub enum CommandScope {
     Chat,
     ChatStashMenu,
     AsksPanel,
+    Overview,
+    Arrange,
+    Review,
+    View,
+    MarkdownReading,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -93,6 +124,7 @@ pub enum SurfaceContext {
     LaunchFailed,
     View,
     Module,
+    Machines,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -119,8 +151,34 @@ impl KeyContext {
     }
 
     pub fn layer_holds(&self, action: &Action) -> bool {
-        let acts_in_layer = *action == Action::SessionDetails && self.detail_sheet;
+        let acts_in_layer = (*action == Action::SessionDetails && self.detail_sheet)
+            || (self.page && page_key(action).is_some());
         !acts_in_layer && self.layer.is_some_and(|layer| layer_holds(layer, action))
+    }
+
+    fn priority_scopes(&self) -> [Option<CommandScope>; 3] {
+        let layer = match self.layer {
+            Some(Layer::Asks) => Some(CommandScope::AsksPanel),
+            Some(Layer::Overview) if !self.field => Some(CommandScope::Overview),
+            Some(Layer::Arrange) if !self.field => Some(CommandScope::Arrange),
+            _ => None,
+        };
+        let chat = (self.chat_composer || (!self.field && self.surface == SurfaceContext::Chat))
+            .then_some(CommandScope::Chat);
+        [layer, chat, None]
+    }
+
+    fn surface_scopes(&self) -> [Option<CommandScope>; 2] {
+        if self.field {
+            return [None, None];
+        }
+        let surface = match self.surface {
+            SurfaceContext::Review { overlay: false } => Some(CommandScope::Review),
+            SurfaceContext::View => Some(CommandScope::View),
+            SurfaceContext::MarkdownReading => Some(CommandScope::MarkdownReading),
+            _ => None,
+        };
+        [surface, None]
     }
 }
 
@@ -233,6 +291,12 @@ const SCOPED_BINDINGS: &[(CommandScope, ScopedCommand, &str, &str)] = &[
     ),
     (
         CommandScope::AsksPanel,
+        ScopedCommand::AsksSend,
+        "ctrl+enter",
+        "ctrl+enter",
+    ),
+    (
+        CommandScope::AsksPanel,
         ScopedCommand::AsksNextTab,
         "mod+shift+]",
         "mod+shift+]",
@@ -248,6 +312,134 @@ const SCOPED_BINDINGS: &[(CommandScope, ScopedCommand, &str, &str)] = &[
         ScopedCommand::AsksCloseTab,
         "mod+w",
         "mod+shift+w",
+    ),
+    (
+        CommandScope::Overview,
+        ScopedCommand::OverviewDismiss,
+        "escape",
+        "escape",
+    ),
+    (
+        CommandScope::Overview,
+        ScopedCommand::OverviewSend,
+        "shift+enter",
+        "shift+enter",
+    ),
+    (
+        CommandScope::Overview,
+        ScopedCommand::OverviewLand,
+        "enter",
+        "enter",
+    ),
+    (
+        CommandScope::Arrange,
+        ScopedCommand::ArrangeExit,
+        "escape",
+        "escape",
+    ),
+    (
+        CommandScope::Arrange,
+        ScopedCommand::ArrangeExit,
+        "enter",
+        "enter",
+    ),
+    (
+        CommandScope::Arrange,
+        ScopedCommand::ArrangeShorter,
+        "shift+up",
+        "shift+up",
+    ),
+    (
+        CommandScope::Arrange,
+        ScopedCommand::ArrangeTaller,
+        "shift+down",
+        "shift+down",
+    ),
+    (
+        CommandScope::Arrange,
+        ScopedCommand::ArrangeNarrower,
+        "shift+left",
+        "shift+left",
+    ),
+    (
+        CommandScope::Arrange,
+        ScopedCommand::ArrangeWider,
+        "shift+right",
+        "shift+right",
+    ),
+    (
+        CommandScope::Arrange,
+        ScopedCommand::ArrangeEqualize,
+        "0",
+        "0",
+    ),
+    (
+        CommandScope::Arrange,
+        ScopedCommand::ArrangeAccordion,
+        "a",
+        "a",
+    ),
+    (
+        CommandScope::Arrange,
+        ScopedCommand::ArrangeAccordion,
+        "shift+a",
+        "shift+a",
+    ),
+    (
+        CommandScope::Review,
+        ScopedCommand::ReviewBack,
+        "ctrl+o",
+        "ctrl+o",
+    ),
+    (CommandScope::Review, ScopedCommand::ReviewHelp, "?", "?"),
+    (CommandScope::Review, ScopedCommand::ReviewFill, "z", "z"),
+    (
+        CommandScope::Review,
+        ScopedCommand::ReviewSwitchSide,
+        "b",
+        "b",
+    ),
+    (CommandScope::Review, ScopedCommand::ReviewSearch, "/", "/"),
+    (
+        CommandScope::Review,
+        ScopedCommand::ReviewOpenEditor,
+        "o",
+        "o",
+    ),
+    (CommandScope::Review, ScopedCommand::ReviewEdit, "i", "i"),
+    (CommandScope::Review, ScopedCommand::ReviewUndo, "u", "u"),
+    (CommandScope::Review, ScopedCommand::ReviewNote, "c", "c"),
+    (
+        CommandScope::Review,
+        ScopedCommand::ReviewQuestion,
+        "a",
+        "a",
+    ),
+    (CommandScope::Review, ScopedCommand::ReviewExpand, "e", "e"),
+    (
+        CommandScope::View,
+        ScopedCommand::ViewClipToggle,
+        "space",
+        "space",
+    ),
+    (
+        CommandScope::View,
+        ScopedCommand::ViewClipBack,
+        "shift+left",
+        "shift+left",
+    ),
+    (
+        CommandScope::View,
+        ScopedCommand::ViewClipForward,
+        "shift+right",
+        "shift+right",
+    ),
+    (CommandScope::View, ScopedCommand::ViewStart, "r", "r"),
+    (
+        CommandScope::MarkdownReading,
+        ScopedCommand::MarkdownEdit,
+        "i",
+        "i",
     ),
 ];
 
@@ -286,6 +478,8 @@ pub enum Zoom {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Press {
     Action(Action),
+    Scoped(ScopedCommand),
+    Held(Action),
     Leader {
         chord: Chord,
         sequences: Vec<(Action, Chord)>,
@@ -432,7 +626,67 @@ impl Keymap {
     }
 
     pub fn resolve(&self, ev: &KeyEvent, tx: &Tx, ctx: &KeyContext) -> Press {
-        self.press(ev, tx, ctx.focus())
+        if ctx.modal {
+            return match self.press(
+                ev,
+                tx,
+                Focus {
+                    field: ctx.field,
+                    ..Focus::default()
+                },
+            ) {
+                Press::Action(action) => Press::Held(action),
+                Press::Leader { sequences, .. } => sequences
+                    .into_iter()
+                    .next()
+                    .map_or(Press::Unbound, |(action, _)| Press::Held(action)),
+                other => other,
+            };
+        }
+        for scope in ctx.priority_scopes().into_iter().flatten() {
+            if let Some(command) = self.scoped_command(scope, ev, tx) {
+                return Press::Scoped(command);
+            }
+        }
+        let matches = |chord: &Chord| chord.matches_tx_on(ev, tx, self.platform);
+        for entry in &self.entries {
+            let Binding::Chord(chord) = entry.binding else {
+                continue;
+            };
+            if matches(&chord) && applies_ctx(entry, ctx) {
+                return if ctx.layer_holds(&entry.action) {
+                    Press::Held(entry.action.clone())
+                } else {
+                    Press::Action(entry.action.clone())
+                };
+            }
+        }
+        if ctx.field {
+            return Press::Unbound;
+        }
+        let mut chord = None;
+        let sequences: Vec<(Action, Chord)> = self
+            .entries
+            .iter()
+            .filter_map(|entry| match entry.binding {
+                Binding::Sequence { leader, then }
+                    if matches(&leader) && applies_ctx(entry, ctx) =>
+                {
+                    chord.get_or_insert(leader);
+                    Some((entry.action.clone(), then))
+                }
+                _ => None,
+            })
+            .collect();
+        if let Some(chord) = chord {
+            return Press::Leader { chord, sequences };
+        }
+        for scope in ctx.surface_scopes().into_iter().flatten() {
+            if let Some(command) = self.scoped_command(scope, ev, tx) {
+                return Press::Scoped(command);
+            }
+        }
+        Press::Unbound
     }
 
     pub fn scoped_command(
@@ -441,14 +695,6 @@ impl Keymap {
         ev: &KeyEvent,
         tx: &Tx,
     ) -> Option<ScopedCommand> {
-        if scope == CommandScope::AsksPanel
-            && ev.key == rune::Key::Enter
-            && (ev.mods.cmd || ev.mods.ctrl)
-            && !ev.mods.alt
-            && !ev.mods.shift
-        {
-            return Some(ScopedCommand::AsksSend);
-        }
         self.scoped
             .iter()
             .find(|entry| entry.scope == scope && entry.chord.matches_tx_on(ev, tx, self.platform))
@@ -565,6 +811,19 @@ fn applies(entry: &Entry, focus: Focus) -> bool {
         Action::SessionRefreshPrs => !focus.terminal,
         _ => true,
     }
+}
+
+fn applies_ctx(entry: &Entry, ctx: &KeyContext) -> bool {
+    let machines_field_action = ctx.surface == SurfaceContext::Machines
+        && !ctx.page
+        && matches!(
+            entry.action,
+            Action::MachinesKill | Action::MachinesSort | Action::MachinesRoute
+        );
+    if machines_field_action {
+        return true;
+    }
+    applies(entry, ctx.focus())
 }
 
 fn kept(action: &Action, binding: Binding, platform: KeyPlatform) -> Kept {
@@ -978,3 +1237,191 @@ const LINUX: &[(Action, &str)] = &[
     (Action::MarkdownSendAnnotations, "mod+shift+enter"),
     (Action::TerminalSendAnnotations, "mod+shift+enter"),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(spec: &str) -> KeyEvent {
+        let chord = Chord::parse(spec).unwrap_or_else(|why| panic!("parse {spec}: {why}"));
+        attn_automation::key_event(&chord).unwrap_or_else(|why| panic!("event {spec}: {why}"))
+    }
+
+    fn action_event(keymap: &Keymap, action: &Action) -> KeyEvent {
+        match keymap.binding(action) {
+            Some(Binding::Chord(chord)) => attn_automation::key_event(&chord).unwrap(),
+            other => panic!("{} has no single chord: {other:?}", action.id()),
+        }
+    }
+
+    #[test]
+    fn resolve_honors_full_key_context() {
+        let env = rune::Env {
+            system_dark: true,
+            scale: 2.0,
+        };
+        let mut rt = crate::app().headless_runtime((800.0, 600.0), env);
+        let keymap = Keymap::from_setting(None, KeyPlatform::current());
+        rt.update(|_, tx| {
+            let modal_ctx = KeyContext {
+                modal: true,
+                layer: Some(Layer::Asks),
+                ..KeyContext::default()
+            };
+            assert_eq!(
+                keymap.resolve(&action_event(&keymap, &Action::SessionNew), tx, &modal_ctx),
+                Press::Held(Action::SessionNew)
+            );
+            assert_ne!(
+                keymap.resolve(&event("mod+enter"), tx, &modal_ctx),
+                Press::Scoped(ScopedCommand::AsksSend)
+            );
+
+            let asks_ctx = KeyContext {
+                layer: Some(Layer::Asks),
+                field: true,
+                ..KeyContext::default()
+            };
+            assert_eq!(
+                keymap.resolve(&event("mod+enter"), tx, &asks_ctx),
+                Press::Scoped(ScopedCommand::AsksSend)
+            );
+            assert_eq!(
+                keymap.resolve(&event("ctrl+enter"), tx, &asks_ctx),
+                Press::Scoped(ScopedCommand::AsksSend)
+            );
+            assert_eq!(
+                keymap.resolve(&action_event(&keymap, &Action::DockAsks), tx, &asks_ctx),
+                Press::Action(Action::DockAsks)
+            );
+            assert_eq!(
+                keymap.resolve(&action_event(&keymap, &Action::SessionNew), tx, &asks_ctx),
+                Press::Held(Action::SessionNew)
+            );
+
+            let asks_page_ctx = KeyContext {
+                layer: Some(Layer::Asks),
+                page: true,
+                ..KeyContext::default()
+            };
+            assert_eq!(
+                keymap.resolve(
+                    &action_event(&keymap, &Action::SessionRefreshPrs),
+                    tx,
+                    &asks_page_ctx
+                ),
+                Press::Action(Action::SessionRefreshPrs)
+            );
+
+            let overview_ctx = KeyContext {
+                layer: Some(Layer::Overview),
+                ..KeyContext::default()
+            };
+            assert_eq!(
+                keymap.resolve(&event("escape"), tx, &overview_ctx),
+                Press::Scoped(ScopedCommand::OverviewDismiss)
+            );
+            assert_eq!(
+                keymap.resolve(&event("enter"), tx, &overview_ctx),
+                Press::Scoped(ScopedCommand::OverviewLand)
+            );
+            assert_eq!(
+                keymap.resolve(&event("shift+enter"), tx, &overview_ctx),
+                Press::Scoped(ScopedCommand::OverviewSend)
+            );
+            assert_eq!(
+                keymap.resolve(
+                    &action_event(&keymap, &Action::SessionDetails),
+                    tx,
+                    &KeyContext {
+                        layer: Some(Layer::Overview),
+                        detail_sheet: true,
+                        ..KeyContext::default()
+                    }
+                ),
+                Press::Action(Action::SessionDetails)
+            );
+
+            let arrange_ctx = KeyContext {
+                layer: Some(Layer::Arrange),
+                ..KeyContext::default()
+            };
+            assert_eq!(
+                keymap.resolve(&event("a"), tx, &arrange_ctx),
+                Press::Scoped(ScopedCommand::ArrangeAccordion)
+            );
+            assert_eq!(
+                keymap.resolve(&event("shift+right"), tx, &arrange_ctx),
+                Press::Scoped(ScopedCommand::ArrangeWider)
+            );
+
+            let chat_composer_ctx = KeyContext {
+                field: true,
+                chat_composer: true,
+                ..KeyContext::default()
+            };
+            assert_eq!(
+                keymap.resolve(&event("mod+enter"), tx, &chat_composer_ctx),
+                Press::Scoped(ScopedCommand::ChatContinue)
+            );
+            assert_eq!(
+                keymap.resolve(&event("mod+s"), tx, &chat_composer_ctx),
+                Press::Scoped(ScopedCommand::ChatStash)
+            );
+
+            let review_ctx = KeyContext {
+                surface: SurfaceContext::Review { overlay: false },
+                ..KeyContext::default()
+            };
+            assert_eq!(
+                keymap.resolve(&event("z"), tx, &review_ctx),
+                Press::Scoped(ScopedCommand::ReviewFill)
+            );
+            assert_eq!(
+                keymap.resolve(
+                    &event("z"),
+                    tx,
+                    &KeyContext {
+                        surface: SurfaceContext::Review { overlay: true },
+                        ..KeyContext::default()
+                    }
+                ),
+                Press::Unbound
+            );
+            assert_eq!(
+                keymap.resolve(
+                    &event("r"),
+                    tx,
+                    &KeyContext {
+                        surface: SurfaceContext::View,
+                        ..KeyContext::default()
+                    }
+                ),
+                Press::Scoped(ScopedCommand::ViewStart)
+            );
+            assert_eq!(
+                keymap.resolve(
+                    &event("i"),
+                    tx,
+                    &KeyContext {
+                        surface: SurfaceContext::MarkdownReading,
+                        ..KeyContext::default()
+                    }
+                ),
+                Press::Scoped(ScopedCommand::MarkdownEdit)
+            );
+            assert_eq!(
+                keymap.resolve(
+                    &action_event(&keymap, &Action::MachinesKill),
+                    tx,
+                    &KeyContext {
+                        surface: SurfaceContext::Machines,
+                        field: true,
+                        ..KeyContext::default()
+                    }
+                ),
+                Press::Action(Action::MachinesKill)
+            );
+        });
+    }
+}

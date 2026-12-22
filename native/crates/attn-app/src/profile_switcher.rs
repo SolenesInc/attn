@@ -44,7 +44,7 @@ enum Mode {
 }
 
 fn is_open(state: &State) -> bool {
-    state.window.layer == Some(Layer::ProfileSwitcher)
+    state.window.layer() == Some(Layer::ProfileSwitcher)
 }
 
 fn held_chord(tx: &Tx) -> Option<Mods> {

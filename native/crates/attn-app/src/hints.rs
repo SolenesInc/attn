@@ -208,7 +208,7 @@ pub(crate) fn start(state: &mut State, tx: &mut Tx) -> bool {
     }
     tx.find_links(links, move |state: &mut State, links, tx| {
         if !covers(tx.mods(), mods) {
-            state.window.hints = Hints::Ended;
+            state.window.ephemeral.hints = Hints::Ended;
             return;
         }
         let elements = found.take();
@@ -227,20 +227,20 @@ pub(crate) fn start(state: &mut State, tx: &mut Tx) -> bool {
         }
         held.take_in(&panes);
         held.shown = draw(state, &held, panes);
-        state.window.hints = Hints::On(Box::new(held));
+        state.window.ephemeral.hints = Hints::On(Box::new(held));
     });
     true
 }
 
 pub(crate) fn follow(state: &mut State) -> bool {
-    match &state.window.hints {
+    match &state.window.ephemeral.hints {
         Hints::On(held) => label_again(state, held.readings.clone()),
         Hints::Off | Hints::Ended => false,
     }
 }
 
 pub(crate) fn shown(rt: &Runtime<State>) -> Option<(Vec<ShownLink>, Vec<Option<ElementInfo>>)> {
-    if !rt.state.window.hints.on() {
+    if !rt.state.window.ephemeral.hints.on() {
         return None;
     }
     let keys = elements(&rt.state);
@@ -271,7 +271,7 @@ pub(crate) fn words_drawn(
     links: &[ShownLink],
     elements: &[Option<ElementInfo>],
 ) -> bool {
-    let Hints::On(held) = &state.window.hints else {
+    let Hints::On(held) = &state.window.ephemeral.hints else {
         return false;
     };
     let readings = readings(state, links, elements);
@@ -358,7 +358,8 @@ fn holds([x, y, w, h]: [f32; 4], [ix, iy, iw, ih]: [f32; 4]) -> bool {
 }
 
 fn label_again(state: &mut State, readings: Vec<Reading>) -> bool {
-    let Hints::On(mut held) = std::mem::replace(&mut state.window.hints, Hints::Ended) else {
+    let Hints::On(mut held) = std::mem::replace(&mut state.window.ephemeral.hints, Hints::Ended)
+    else {
         return false;
     };
     let panes = panes(state, &readings);
@@ -370,14 +371,14 @@ fn label_again(state: &mut State, readings: Vec<Reading>) -> bool {
     let shown = draw(state, &held, panes);
     let changed = shown != held.shown;
     held.shown = shown;
-    state.window.hints = Hints::On(held);
+    state.window.ephemeral.hints = Hints::On(held);
     changed
 }
 
 pub(crate) fn on_modifiers(state: &mut State, mods: Mods) -> bool {
-    match &state.window.hints {
+    match &state.window.ephemeral.hints {
         Hints::On(held) if !covers(mods, held.mods) => {
-            state.window.hints = Hints::Ended;
+            state.window.ephemeral.hints = Hints::Ended;
             true
         }
         _ => false,
@@ -388,11 +389,11 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if matches!(ev.key, Key::Modifier { .. }) {
         return false;
     }
-    let held = match &mut state.window.hints {
+    let held = match &mut state.window.ephemeral.hints {
         Hints::Off => return false,
         Hints::Ended if tx.key_repeat() => return true,
         Hints::Ended => {
-            state.window.hints = Hints::Off;
+            state.window.ephemeral.hints = Hints::Off;
             return false;
         }
         Hints::On(held) => held,
@@ -401,7 +402,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     if ev.key == Key::Escape {
-        state.window.hints = Hints::Ended;
+        state.window.ephemeral.hints = Hints::Ended;
         return true;
     }
     let Some(letter) = letter(ev, tx) else {
@@ -428,7 +429,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn open(state: &mut State, target: &Target, tx: &mut Tx) {
-    let Hints::On(held) = std::mem::replace(&mut state.window.hints, Hints::Ended) else {
+    let Hints::On(held) = std::mem::replace(&mut state.window.ephemeral.hints, Hints::Ended) else {
         return;
     };
     match target {
@@ -685,7 +686,7 @@ pub(crate) fn layer(
 }
 
 pub(crate) fn words_layers(state: &State, t: &Tokens) -> Vec<El> {
-    let Some(shown) = state.window.hints.shown() else {
+    let Some(shown) = state.window.ephemeral.hints.shown() else {
         return Vec::new();
     };
     let panes = shown.panes.iter().enumerate();

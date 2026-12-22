@@ -78,7 +78,8 @@ impl Terminals {
     fn picture(&self, id: &str) -> Option<&Grid> {
         let last_shown = || {
             let held = self.panes.get(id).filter(|t| t.holding_hidden_screen);
-            held.map(|t| &t.grid).or(self.hidden_screens.get(id))
+            held.map(|t| &t.grid)
+                .or_else(|| self.hidden_screens.get(id).map(|(grid, _)| grid))
         };
         self.live_grid(id)
             .or(match self.snapshots.get(id) {

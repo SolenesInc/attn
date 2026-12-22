@@ -57,8 +57,8 @@ pub(crate) struct Tiles {
 }
 
 impl Tiles {
-    pub(crate) fn has_overlay(&self) -> bool {
-        self.history_popover.is_some()
+    pub(crate) fn has_tiles(&self) -> bool {
+        !self.tiles.is_empty()
     }
 
     pub(crate) fn clear_overlays(&mut self) {
@@ -591,6 +591,8 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         .filter(|s| !shown.contains(*s))
         .cloned()
         .collect();
+    let mut cleared_stash = false;
+    let mut cleared_history = false;
     for session in gone {
         if let Some(tile) = chats.tiles.remove(&session) {
             chats.remember(&session, tile.snapshot());
@@ -601,6 +603,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             .is_some_and(|m| m.session == session)
         {
             chats.stash_menu = None;
+            cleared_stash = true;
         }
         if chats
             .history_popover
@@ -608,6 +611,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             .is_some_and(|p| p.session == session)
         {
             chats.history_popover = None;
+            cleared_history = true;
         }
         if chats
             .permission_menu
@@ -659,13 +663,25 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     for (session, work_id) in to_unfold {
         state.daemon.unfold_work(&session, &work_id);
     }
+    if cleared_stash {
+        state.window.leave_overlay(crate::focus::Overlay::ChatStash);
+    }
+    if cleared_history {
+        state
+            .window
+            .leave_overlay(crate::focus::Overlay::ChatHistory);
+    }
     talk::follow(state, tx);
     let shown: Vec<String> = state.window.desk.chats.tiles.keys().cloned().collect();
     talk::discover(state, &shown, tx);
     crate::accounts::follow(state, &shown, tx);
     approval::follow(state, tx);
     set_up_new(state, tx);
-    state.tick(tx);
+    if state.window.tile.is_some() {
+        state.tick_tile_window(tx);
+    } else {
+        state.tick(tx);
+    }
 }
 
 pub(crate) fn set_up_new(state: &mut State, tx: &mut Tx) {
@@ -1288,7 +1304,7 @@ fn read_of(
     if !vim {
         return None;
     }
-    match crate::vim::step(&mut state.window.vim_prefix, view, ev, tx) {
+    match crate::vim::step(&mut state.window.ephemeral.vim_prefix, view, ev, tx) {
         crate::vim::Step::Command(command) => match command {
             crate::vim::Command::LineDown => Some(Read::Step(1)),
             crate::vim::Command::LineUp => Some(Read::Step(-1)),

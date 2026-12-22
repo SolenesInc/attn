@@ -54,7 +54,14 @@ pub(crate) fn open(
     }) {
         state.tick(tx);
     }
-    tx.focus(format!("{MENU}.{first}"), true);
+    let ret = crate::focus::FocusReturn::from_tx(tx);
+    state.window.open_overlay_focus(
+        crate::focus::Overlay::SessionMenu,
+        format!("{MENU}.{first}"),
+        true,
+        ret,
+        tx,
+    );
     state.window.session_menu = Some(Menu {
         session: session.to_owned(),
         name,
@@ -73,6 +80,9 @@ pub(crate) fn follow(state: &mut State) {
         .is_some_and(|menu| !state.facts.sessions.iter().any(|s| s.id == menu.session));
     if gone {
         state.window.session_menu = None;
+        state
+            .window
+            .leave_overlay(crate::focus::Overlay::SessionMenu);
     }
 }
 
@@ -96,6 +106,9 @@ fn member_of(state: &State, session: &str) -> Option<String> {
 fn target(state: &mut State) -> Option<Session> {
     let menu = state.window.session_menu.take()?;
     state
+        .window
+        .leave_overlay(crate::focus::Overlay::SessionMenu);
+    state
         .facts
         .sessions
         .iter()
@@ -105,6 +118,9 @@ fn target(state: &mut State) -> Option<Session> {
 
 fn rename(state: &mut State, tx: &mut Tx) {
     if let Some(menu) = state.window.session_menu.take() {
+        state
+            .window
+            .leave_overlay(crate::focus::Overlay::SessionMenu);
         super::rename::session(
             state,
             &menu.session,
@@ -262,6 +278,9 @@ fn set_bell(
     tx: &mut Tx,
 ) {
     state.window.session_menu = None;
+    state
+        .window
+        .pop_overlay(crate::focus::Overlay::SessionMenu, tx);
     let until = until_ms.map(iso);
     state.ask(
         |request_id| SessionPushBellSetMessage {
@@ -284,6 +303,9 @@ fn set_bell(
 
 fn clear_bell(state: &mut State, session_id: String, tx: &mut Tx) {
     state.window.session_menu = None;
+    state
+        .window
+        .pop_overlay(crate::focus::Overlay::SessionMenu, tx);
     state.ask(
         |request_id| SessionPushBellClearMessage {
             session_id,
@@ -316,7 +338,12 @@ fn phone_notifications_menu(
         .min_width(216.0)
         .label(format!("Phone notifications for {}", menu.name))
         .open(true)
-        .on_close(|state: &mut State| state.window.session_menu = None)
+        .on_close_tx(|state: &mut State, tx: &mut Tx| {
+            state.window.session_menu = None;
+            state
+                .window
+                .pop_overlay(crate::focus::Overlay::SessionMenu, tx);
+        })
         .group_label("PHONE NOTIFICATIONS");
     let level_item = |key: &str, label: &str, level: &'static str, detail: Option<String>| {
         let session_id = id.clone();
@@ -420,13 +447,21 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
         .min_width(190.0)
         .label(format!("Actions for {}", menu.name))
         .open(true)
-        .on_close(|state: &mut State| state.window.session_menu = None);
+        .on_close_tx(|state: &mut State, tx: &mut Tx| {
+            state.window.session_menu = None;
+            state
+                .window
+                .pop_overlay(crate::focus::Overlay::SessionMenu, tx);
+        });
     if chief_slot.is_some() {
         kit_menu = kit_menu.item(
             MenuItem::new("Harness and model…")
                 .key(format!("{MENU}.route"))
                 .on_select_tx(|state: &mut State, tx: &mut Tx| {
                     state.window.session_menu = None;
+                    state
+                        .window
+                        .leave_overlay(crate::focus::Overlay::SessionMenu);
                     crate::chief::edit(state, tx);
                 }),
         );
@@ -443,6 +478,9 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
                 item("member-details", (&attn_ui::icon::CHIEF).into(), label).on_select_tx(
                     move |state: &mut State, tx: &mut Tx| {
                         let opener = state.window.session_menu.take().map(|m| m.under);
+                        state
+                            .window
+                            .leave_overlay(crate::focus::Overlay::SessionMenu);
                         if is_chief {
                             super::crew::charter(state, &member, opener, tx);
                         } else {
@@ -455,9 +493,12 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
     }
     kit_menu = kit_menu
         .item(
-            item("priority", (&attn_ui::icon::FLAG).into(), priority_label).on_select(
-                move |state: &mut State| {
+            item("priority", (&attn_ui::icon::FLAG).into(), priority_label).on_select_tx(
+                move |state: &mut State, tx: &mut Tx| {
                     state.window.session_menu = None;
+                    state
+                        .window
+                        .pop_overlay(crate::focus::Overlay::SessionMenu, tx);
                     super::actions::set_priority(state, &id, !priority);
                 },
             ),
@@ -478,6 +519,9 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
             )
             .on_select_tx(move |state: &mut State, tx: &mut Tx| {
                 state.window.session_menu = None;
+                state
+                    .window
+                    .leave_overlay(crate::focus::Overlay::SessionMenu);
                 crate::palette::open_move_to_desktop(state, desktop.clone(), leaf.clone(), tx);
             }),
         );
@@ -519,6 +563,9 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
             )
             .on_select_tx(|state: &mut State, tx: &mut Tx| {
                 state.window.session_menu = None;
+                state
+                    .window
+                    .pop_overlay(crate::focus::Overlay::SessionMenu, tx);
                 crate::chief::close(state, tx);
             }),
         );
@@ -538,6 +585,9 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
                 )
                 .on_select_tx(move |state: &mut State, tx: &mut Tx| {
                     state.window.session_menu = None;
+                    state
+                        .window
+                        .pop_overlay(crate::focus::Overlay::SessionMenu, tx);
                     crate::crew::ask_to_close(state, &member_id, tx);
                 }),
             );

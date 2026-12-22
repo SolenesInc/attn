@@ -75,6 +75,9 @@ const COPIED_SECONDS: f64 = 2.0;
 
 #[derive(Default)]
 pub struct Readings {
+    shared: std::sync::Arc<crate::AppStore>,
+    shared_rev: u64,
+    window_key: Option<String>,
     pub(crate) tiles: HashMap<String, Reading>,
     unsaved: HashMap<String, String>,
     closed: TextEdit,
@@ -88,6 +91,31 @@ pub struct Readings {
 }
 
 impl Readings {
+    pub(crate) fn attach(&mut self, shared: std::sync::Arc<crate::AppStore>) {
+        self.shared = shared;
+        self.shared_rev = 0;
+    }
+
+    pub(crate) fn set_window_key(&mut self, key: Option<String>) {
+        self.window_key = key;
+    }
+
+    pub(crate) fn sync_shared(&mut self) -> bool {
+        let (rev, folds) = {
+            let shared = self.shared.readings.lock().unwrap();
+            if shared.revision == self.shared_rev {
+                return false;
+            }
+            (shared.revision, shared.folds.clone())
+        };
+        self.shared_rev = rev;
+        if self.folds != folds {
+            self.folds = folds;
+            self.revision += 1;
+            return true;
+        }
+        false
+    }
     pub(crate) fn kept(&self, view: &str) -> Kept {
         Kept {
             folds: self.folds.get(view).cloned().unwrap_or_default(),
@@ -151,6 +179,8 @@ impl Readings {
             .or_default()
             .insert(at, open);
         self.revision += 1;
+        self.shared
+            .publish_reading_fold(view.to_owned(), at, open, self.window_key.as_deref());
     }
 
     fn get_mut(&mut self, tile: &str) -> Option<&mut Reading> {

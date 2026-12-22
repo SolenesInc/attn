@@ -123,7 +123,14 @@ pub(crate) fn open(
     under: Option<String>,
     tx: &mut Tx,
 ) {
-    tx.focus(format!("{MENU}.snooze.{}", CHOICES[0].id()), true);
+    let ret = crate::focus::FocusReturn::from_tx(tx);
+    state.window.open_overlay_focus(
+        crate::focus::Overlay::Snooze,
+        format!("{MENU}.snooze.{}", CHOICES[0].id()),
+        true,
+        ret,
+        tx,
+    );
     state.tick(tx);
     state.window.snooze = Some(Menu {
         session: session.to_owned(),
@@ -144,13 +151,15 @@ pub(crate) fn follow(state: &mut State) {
     });
     if gone {
         state.window.snooze = None;
+        state.window.leave_overlay(crate::focus::Overlay::Snooze);
     }
 }
 
-fn choose(state: &mut State, choice: Choice) {
+fn choose(state: &mut State, choice: Choice, tx: &mut Tx) {
     let Some(menu) = state.window.snooze.take() else {
         return;
     };
+    state.window.pop_overlay(crate::focus::Overlay::Snooze, tx);
     if menu.wait {
         let _ = state.daemon.send(&WaitSessionMessage {
             session_id: menu.session,
@@ -186,14 +195,17 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
         .min_width(216.0)
         .label(title.clone())
         .open(true)
-        .on_close(|state: &mut State| state.window.snooze = None)
+        .on_close_tx(|state: &mut State, tx: &mut Tx| {
+            state.window.snooze = None;
+            state.window.pop_overlay(crate::focus::Overlay::Snooze, tx);
+        })
         .group_label(title.to_uppercase());
     for choice in CHOICES {
         kit_menu = kit_menu.item(
             MenuItem::new(choice.label())
                 .key(format!("{MENU}.{mode}.{}", choice.id()))
                 .detail(choice.detail(menu.opened_ms))
-                .on_select(move |state: &mut State| choose(state, choice)),
+                .on_select_tx(move |state: &mut State, tx: &mut Tx| choose(state, choice, tx)),
         );
     }
     if !menu.wait {

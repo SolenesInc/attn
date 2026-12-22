@@ -123,15 +123,15 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(tile) = held_editor_tile(state) {
         let scroll = format!("notebook.tile.{tile}.scroll");
         if vim::enabled(&state.facts.settings) {
-            if matches!(&ev.key, Key::Text(t) if t == "i")
-                && !ev.mods.cmd
-                && !ev.mods.ctrl
-                && !ev.mods.alt
-                && state.window.vim_prefix.is_none()
+            if state.window.ephemeral.vim_prefix.is_none()
+                && state
+                    .keymap
+                    .scoped_command(crate::keymap::CommandScope::MarkdownReading, ev, tx)
+                    == Some(crate::keymap::ScopedCommand::MarkdownEdit)
             {
                 return crate::notebook::focus_tile_editor(state, &tile, tx);
             }
-            match vim::step(&mut state.window.vim_prefix, &scroll, ev, tx) {
+            match vim::step(&mut state.window.ephemeral.vim_prefix, &scroll, ev, tx) {
                 Step::Pending => return true,
                 Step::Command(command) => {
                     return match command {
@@ -196,7 +196,7 @@ pub(crate) fn step(state: &mut State, doc: &Doc, ev: &KeyEvent, tx: &mut Tx) -> 
     if !vim::enabled(&state.facts.settings) {
         return Step::None;
     }
-    vim::step(&mut state.window.vim_prefix, &doc.view, ev, tx)
+    vim::step(&mut state.window.ephemeral.vim_prefix, &doc.view, ev, tx)
 }
 
 pub(crate) fn read(state: &mut State, doc: &Doc, command: Command, tx: &mut Tx) -> bool {

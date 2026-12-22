@@ -153,11 +153,8 @@ impl Shown {
 
 #[derive(Default)]
 pub(crate) struct Artifacts {
-    pub(crate) feeds: feeds::Feeds,
-    tiles: HashMap<TileKey, Shown>,
-    kept: tile::Kept,
+    pub(crate) draft_words: HashMap<TileKey, rune::TextEdit>,
     unshown_words: rune::TextEdit,
-    revision: u64,
 }
 
 pub(crate) fn key(page: &PageId, name: &str) -> String {
@@ -167,20 +164,42 @@ pub(crate) fn key(page: &PageId, name: &str) -> String {
     }
 }
 
-pub(crate) fn shown<'a>(state: &'a State, page: &PageId) -> Option<&'a Shown> {
+pub(crate) fn with_shown<R>(
+    state: &State,
+    page: &PageId,
+    f: impl FnOnce(&Shown) -> R,
+) -> Option<R> {
     match page {
-        PageId::Asks => crate::asks::panel::shown_artifact(state),
-        PageId::Tile(key) => state.window.artifacts.tiles.get(key),
+        PageId::Asks => crate::asks::panel::shown_artifact(state).map(f),
+        PageId::Tile(key) => {
+            let shared = state.shared.artifacts.lock().unwrap();
+            shared.tiles.get(key).map(f)
+        }
     }
 }
 
-pub(crate) fn shown_mut<'a>(state: &'a mut State, page: &PageId) -> Option<&'a mut Shown> {
+pub(crate) fn with_shown_mut<R>(
+    state: &mut State,
+    page: &PageId,
+    f: impl FnOnce(&mut Shown) -> R,
+) -> Option<R> {
     match page {
-        PageId::Asks => crate::asks::panel::shown_artifact_mut(state),
+        PageId::Asks => crate::asks::panel::shown_artifact_mut(state).map(f),
         PageId::Tile(key) => {
-            let artifacts = &mut state.window.artifacts;
-            artifacts.revision += 1;
-            artifacts.tiles.get_mut(key)
+            let result = {
+                let mut shared = state.shared.artifacts.lock().unwrap();
+                let out = shared.tiles.get_mut(key).map(f);
+                if out.is_some() {
+                    shared.revision += 1;
+                }
+                out
+            };
+            if result.is_some() {
+                state
+                    .shared
+                    .wake_peers(state.window.tile.as_ref().map(|t| t.key()));
+            }
+            result
         }
     }
 }
@@ -198,57 +217,73 @@ pub(crate) fn holder(state: &State, page: &PageId) -> Option<Holder> {
     }
 }
 
-pub(crate) fn held_mut<'a>(
-    state: &'a mut State,
+pub(crate) fn with_held_mut<R>(
+    state: &mut State,
     holder: &Holder,
     id: &str,
-) -> Option<&'a mut Shown> {
+    f: impl FnOnce(&mut Shown) -> R,
+) -> Option<R> {
     match holder {
-        Holder::Ask(ask) => crate::asks::panel::artifact_of(state, ask, id),
-        Holder::Tile(key) => shown_mut(state, &PageId::Tile(key.clone())).filter(|s| s.id == id),
+        Holder::Ask(ask) => crate::asks::panel::artifact_of(state, ask, id).map(f),
+        Holder::Tile(key) => {
+            let result = {
+                let mut shared = state.shared.artifacts.lock().unwrap();
+                let out = shared.tiles.get_mut(key).filter(|s| s.id == id).map(f);
+                if out.is_some() {
+                    shared.revision += 1;
+                }
+                out
+            };
+            if result.is_some() {
+                state
+                    .shared
+                    .wake_peers(state.window.tile.as_ref().map(|t| t.key()));
+            }
+            result
+        }
     }
 }
 
 pub(crate) fn served(state: &mut State, page: &PageId, url: &str, version: u32) -> Option<String> {
     let loaded = self::page(url)?;
-    let shown = shown_mut(state, page).filter(|shown| shown.id == loaded.id)?;
-    if loaded.version.is_none() {
-        shown.at_latest = Some(version);
-    }
-    shown.pinned = Some(version);
-    Some(loaded.id)
+    with_shown_mut(state, page, |shown| {
+        if shown.id != loaded.id {
+            return None;
+        }
+        if loaded.version.is_none() {
+            shown.at_latest = Some(version);
+        }
+        shown.pinned = Some(version);
+        Some(loaded.id.clone())
+    })
+    .flatten()
 }
 
 pub(crate) fn located(state: &mut State, page: &PageId, url: &str) {
     let Some(at) = self::page(url) else {
         return;
     };
-    if let Some(shown) = shown_mut(state, page).filter(|shown| shown.id == at.id) {
-        shown.state = at.state;
-    }
+    with_shown_mut(state, page, |shown| {
+        if shown.id == at.id {
+            shown.state = at.state;
+        }
+    });
 }
 
 pub(crate) fn offered(state: &State, page: &PageId) -> Option<u32> {
-    let shown = shown(state, page)?;
-    let feed = state.window.artifacts.feeds.of(&shown.id)?;
+    let (id, pinned) = with_shown(state, page, |shown| (shown.id.clone(), shown.pinned))?;
+    let feed = state.shared.artifact_feed(&id)?;
     let latest = feed.latest.filter(|_| !feed.withdrawn)?;
-    (latest > shown.pinned?).then_some(latest)
+    (latest > pinned?).then_some(latest)
 }
 
 pub(crate) fn load_offered(state: &mut State, page: &PageId) -> bool {
     let Some(version) = offered(state, page) else {
         return false;
     };
-    if let Some(shown) = shown_mut(state, page) {
+    with_shown_mut(state, page, |shown| {
         shown.pinned = Some(version);
-    }
-    if let PageId::Tile(key) = page
-        && state.window.tile.is_some()
-    {
-        state
-            .shared
-            .stage_artifact_pinned_for_main(key.clone(), version);
-    }
+    });
     true
 }
 

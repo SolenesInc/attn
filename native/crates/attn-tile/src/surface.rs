@@ -1034,10 +1034,16 @@ impl<S: 'static> Walk<'_, S> {
         let on_key: KeyAction<S> = {
             let key_action = key_action.clone();
             let screen = Rc::downgrade(&self.place.screen);
-            Rc::new(move |_: &mut S, k: &rune::KeyEvent, _: &mut Tx| {
-                screen
-                    .upgrade()
-                    .is_some_and(|screen| key_action(&screen, k))
+            let doors = self.place.doors.clone();
+            Rc::new(move |_: &mut S, k: &rune::KeyEvent, tx: &mut Tx| {
+                let Some(screen) = screen.upgrade() else {
+                    return false;
+                };
+                let handled = key_action(&screen, k);
+                if handled {
+                    crate::host::flush_doors_focus(&doors, Some(&screen), tx);
+                }
+                handled
             })
         };
         (
@@ -1231,10 +1237,16 @@ impl<S: 'static> Walk<'_, S> {
         let on_key: KeyAction<S> = {
             let key_action = key_action.clone();
             let screen = Rc::downgrade(&self.place.screen);
-            Rc::new(move |_: &mut S, k: &rune::KeyEvent, _: &mut Tx| {
-                screen
-                    .upgrade()
-                    .is_some_and(|screen| key_action(&screen, k))
+            let doors = self.place.doors.clone();
+            Rc::new(move |_: &mut S, k: &rune::KeyEvent, tx: &mut Tx| {
+                let Some(screen) = screen.upgrade() else {
+                    return false;
+                };
+                let handled = key_action(&screen, k);
+                if handled {
+                    crate::host::flush_doors_focus(&doors, Some(&screen), tx);
+                }
+                handled
             })
         };
         (

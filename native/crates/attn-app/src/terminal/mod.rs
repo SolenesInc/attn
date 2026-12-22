@@ -228,7 +228,9 @@ impl HeldInput {
 pub struct Terminals {
     pub(crate) inbox: TerminalInbox,
     panes: HashMap<String, Term>,
-    hidden_screens: HashMap<String, Grid>,
+    hidden_screens: HashMap<String, (Grid, Option<(Tile, f32)>)>,
+    pending_slots: HashMap<String, ((f32, f32), f32)>,
+    last_scale: Option<f32>,
     snapshots: HashMap<String, snapshots::Snapshot>,
     pub(crate) links: Links,
     daemon_instance: String,
@@ -398,6 +400,7 @@ enum Phase {
     Attaching(Attaching),
     Retrying { at: f64, attaching: Attaching },
     Live,
+    Paused,
     Away,
     Stopped,
 }
@@ -464,6 +467,7 @@ impl Terminals {
         facts: &Facts,
         drawn: &[Drawn<'_>],
         keyboard: Option<String>,
+        window_visible: bool,
         now: f64,
     ) {
         self.follow_connection(facts);
@@ -521,7 +525,8 @@ impl Terminals {
             release(&id, &mut term, None, 0, rides);
             let mut screen = std::mem::take(&mut term.grid);
             screen.set_images(Vec::new(), 0);
-            self.hidden_screens.insert(id.clone(), screen);
+            let saved_tile = term.tile.zip(term.slot.map(|(_, s)| s));
+            self.hidden_screens.insert(id.clone(), (screen, saved_tile));
             if self.inbox.release(&id)
                 && self.links.up(term.via)
                 && matches!(
@@ -537,15 +542,32 @@ impl Terminals {
         }
         self.hidden_screens
             .retain(|id, _| crate::desktop::held_terminals(facts).any(|held| held.runtime == id));
+        self.pending_slots
+            .retain(|id, _| crate::desktop::held_terminals(facts).any(|held| held.runtime == id));
         self.held.follow(facts);
+        let metrics = self.metrics();
         for (id, agent, recoverable, place, via, streams) in drawn {
             let hidden_screens = &mut self.hidden_screens;
+            let pending_slots = &mut self.pending_slots;
+            let last_scale = self.last_scale;
             let theme = &self.theme;
             let term = self.panes.entry(id.clone()).or_insert_with_key(|id| {
                 let mut term = Term::new(agent.is_some(), theme);
-                if let Some(screen) = hidden_screens.remove(id) {
+                if let Some((screen, tile)) = hidden_screens.remove(id) {
                     term.grid = screen;
+                    term.tile = tile
+                        .filter(|(_, saved_scale)| last_scale.is_none_or(|cur| cur == *saved_scale))
+                        .map(|(tile, _)| tile);
                     term.holding_hidden_screen = true;
+                }
+                if let Some(((w, h), scale)) = pending_slots.remove(id) {
+                    term.slot = Some(((w, h), scale));
+                    place_caret(&mut term, &metrics);
+                    let size = metrics.fit(w, h, scale);
+                    term.tile = Some(Tile {
+                        size,
+                        pixels: metrics.pixels(size, scale),
+                    });
                 }
                 term
             });
@@ -571,18 +593,31 @@ impl Terminals {
                 self.focused.take_if(|f| f == &id);
             }
             term.reached |= streams;
-            match (streams, term.phase) {
-                (true, Phase::Away) => term.phase = Phase::Waiting,
+            match (streams && window_visible, term.phase) {
+                (true, Phase::Away | Phase::Paused) => term.phase = Phase::Waiting,
                 (false, Phase::Attaching(_) | Phase::Retrying { .. } | Phase::Live) => {
-                    if self.links.up(term.via) {
+                    if self.inbox.release(&id) && self.links.up(term.via) {
                         let _ = &self.links.to(term.via).send(&DetachSessionMessage {
                             id: id.clone(),
                             ..DetachSessionMessage::new()
                         });
                     }
-                    Terminals::go_away(&self.held, &id, term);
+                    if !streams {
+                        Terminals::go_away(&self.held, &id, term);
+                    } else {
+                        term.phase = Phase::Paused;
+                        term.sent_size = None;
+                        term.resize_due = None;
+                    }
                 }
-                (false, Phase::Waiting) => Terminals::go_away(&self.held, &id, term),
+                (false, Phase::Waiting) => {
+                    if !streams {
+                        Terminals::go_away(&self.held, &id, term);
+                    } else {
+                        term.phase = Phase::Paused;
+                    }
+                }
+                (false, Phase::Paused) if !streams => Terminals::go_away(&self.held, &id, term),
                 _ => {}
             }
             term.place = place;
@@ -612,7 +647,9 @@ impl Terminals {
         for via in [Reach::Home, Reach::Machine] {
             if was.of(via) && !up.of(via) {
                 for term in self.panes.values_mut().filter(|t| t.via == via) {
-                    term.phase = Phase::Waiting;
+                    if term.phase != Phase::Paused {
+                        term.phase = Phase::Waiting;
+                    }
                     term.sent_size = None;
                 }
             }
@@ -683,13 +720,16 @@ impl Terminals {
     }
 
     pub(crate) fn laid_out(&mut self, id: &str, (w, h): (f32, f32), scale: f32, tx: &mut Tx) {
+        self.last_scale = Some(scale);
         let metrics = self.metrics();
-        let Some(term) = self.panes.get_mut(id) else {
-            return;
-        };
         if w <= 0.0 || h <= 0.0 {
             return;
         }
+        let Some(term) = self.panes.get_mut(id) else {
+            self.pending_slots.insert(id.to_owned(), ((w, h), scale));
+            return;
+        };
+        self.pending_slots.remove(id);
         let scale_changed = term.slot.is_some_and(|(_, previous)| previous != scale);
         term.slot = Some(((w, h), scale));
         place_caret(term, &metrics);
@@ -721,11 +761,19 @@ impl Terminals {
             Phase::Attaching(attaching) | Phase::Retrying { attaching, .. } => {
                 attaching.relaid = true;
             }
-            Phase::Away | Phase::Stopped => {}
+            Phase::Away | Phase::Paused | Phase::Stopped => {}
         }
     }
 
     pub(crate) fn set_scale(&mut self, scale: f32, ids: &[String]) {
+        self.last_scale = Some(scale);
+        for (_, saved) in self.hidden_screens.values_mut() {
+            if saved.is_some_and(|(_, saved_scale)| saved_scale != scale) {
+                *saved = None;
+            }
+        }
+        self.pending_slots
+            .retain(|_, (_, saved_scale)| *saved_scale == scale);
         let metrics = self.metrics();
         for id in ids {
             let Some(term) = self.panes.get_mut(id) else {
@@ -760,7 +808,7 @@ impl Terminals {
                 Phase::Attaching(attaching) | Phase::Retrying { attaching, .. } => {
                     attaching.relaid = true;
                 }
-                Phase::Waiting | Phase::Away | Phase::Stopped => {}
+                Phase::Waiting | Phase::Paused | Phase::Away | Phase::Stopped => {}
             }
         }
     }
@@ -906,7 +954,7 @@ impl Terminals {
                 let Some(term) = self
                     .panes
                     .get_mut(&terminal)
-                    .filter(|t| t.phase != Phase::Away)
+                    .filter(|t| !matches!(t.phase, Phase::Away | Phase::Paused))
                 else {
                     return;
                 };
@@ -984,7 +1032,11 @@ impl Terminals {
     }
 
     fn restart(&mut self, id: &str, policy: Option<Policy>, now: f64, daemon: &Route) {
-        let Some(term) = self.panes.get_mut(id).filter(|t| t.phase != Phase::Away) else {
+        let Some(term) = self
+            .panes
+            .get_mut(id)
+            .filter(|t| !matches!(t.phase, Phase::Away | Phase::Paused))
+        else {
             return;
         };
         let streaming = matches!(term.phase, Phase::Attaching(_) | Phase::Live);
@@ -1182,7 +1234,7 @@ impl Terminals {
         let daemon = &self.links.to(via);
         let outcome = match term.phase {
             Phase::Live => Decision::Sent,
-            Phase::Waiting | Phase::Attaching(_) | Phase::Retrying { .. } => {
+            Phase::Waiting | Phase::Attaching(_) | Phase::Retrying { .. } | Phase::Paused => {
                 self.held.hold(id, data, trace);
                 Decision::Held
             }
@@ -1407,7 +1459,7 @@ impl Terminals {
     pub(crate) fn has_output(&self, id: &str) -> bool {
         self.panes
             .get(id)
-            .is_some_and(|term| matches!(term.phase, Phase::Live | Phase::Stopped))
+            .is_some_and(|term| matches!(term.phase, Phase::Live | Phase::Stopped | Phase::Paused))
     }
 
     pub(crate) fn text(&mut self, id: &str) -> Option<String> {

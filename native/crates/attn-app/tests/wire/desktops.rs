@@ -3402,3 +3402,78 @@ fn sending_to_the_shelf_unstacks_holds_or_moves_the_tile_and_shows_the_next() {
     world.advance(Duration::from_secs(10));
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn pop_out_window_stays_at_rest_without_main_pollers_and_recycles_cleanly() {
+    let mut world = start(vec![desktop(
+        1,
+        "b",
+        Some(row([popped(pane("a"), OUT), pane("b")])),
+    )]);
+    let key = only_window(&world).key;
+    world.advance(Duration::from_secs(6));
+    assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
+
+    let main_commits = world.runtime().stats.commits;
+    let tile_commits = world.tile_runtime(&key).stats.commits;
+    world.advance(Duration::from_secs(10));
+    assert_eq!(world.runtime().stats.commits, main_commits);
+    assert_eq!(world.tile_runtime(&key).stats.commits, tile_commits);
+    assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
+    assert!(
+        world
+            .tile_screen(&key)
+            .find(Target::role("dialog"))
+            .is_none()
+    );
+
+    let find =
+        match Keymap::from_setting(None, attn_testkit::platform()).binding(&Action::TerminalFind) {
+            Some(Binding::Chord(chord)) => key_event(&chord),
+            other => panic!("TerminalFind has no single chord: {other:?}"),
+        };
+    world.tile_gesture(&key, |app| app.key(find));
+    assert_eq!(
+        world
+            .tile_screen(&key)
+            .focused()
+            .and_then(|n| n.key)
+            .as_deref(),
+        Some("terminal.r-a.find.field")
+    );
+
+    arrange(
+        &mut world,
+        "work/desktop_1",
+        vec![desktop(1, "b", Some(row([pane("a"), pane("b")])))],
+    );
+    arrange(
+        &mut world,
+        "work/desktop_1",
+        vec![desktop(
+            1,
+            "a",
+            Some(row([pane("a"), popped(pane("b"), OUT)])),
+        )],
+    );
+    let reused = only_window(&world).key;
+    assert_eq!(reused, key);
+    assert_eq!(
+        world
+            .tile_screen(&reused)
+            .focused()
+            .and_then(|n| n.key)
+            .as_deref(),
+        Some("terminal.r-b")
+    );
+    assert!(
+        world
+            .tile_screen(&reused)
+            .find(Target::key("terminal.r-a.find.field"))
+            .is_none()
+    );
+    world.tile_gesture(&reused, |app| app.type_text("ok"));
+    assert_eq!(typed_into(&world, "r-b"), "ok");
+    world.advance(Duration::from_secs(6));
+    assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
+}

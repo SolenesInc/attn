@@ -255,6 +255,17 @@ fn ask_confirm(
     if let Some(previous) = state.module_confirm.take() {
         previous.outcome.refused(CANCELLED);
     }
+    let ret = if tile.desktop != super::SIDEBAR && tile.desktop != super::TITLE_BAR {
+        crate::focus::FocusReturn::Control {
+            key: format!("tile.{}.render", tile.tile),
+            ring: true,
+        }
+    } else {
+        crate::focus::FocusReturn::None
+    };
+    state
+        .window
+        .push_overlay(crate::focus::Overlay::ModuleConfirm, ret);
     state.module_confirm = Some(Confirming {
         tile: tile.clone(),
         spec,
@@ -309,12 +320,6 @@ fn drawing_name(tile: &TileKey) -> String {
     }
 }
 
-fn focus_back(tile: &TileKey, tx: &mut Tx) {
-    if tile.desktop != super::SIDEBAR && tile.desktop != super::TITLE_BAR {
-        tx.focus(format!("tile.{}.render", tile.tile), true);
-    }
-}
-
 fn confirm(state: &mut State, tx: &mut Tx) {
     let Some(Confirming {
         tile,
@@ -326,15 +331,19 @@ fn confirm(state: &mut State, tx: &mut Tx) {
     else {
         return;
     };
-    focus_back(&tile, tx);
+    state
+        .window
+        .pop_overlay(crate::focus::Overlay::ModuleConfirm, tx);
     execute(state, &tile, spec, &args, outcome, tx);
 }
 
 fn cancel(state: &mut State, tx: &mut Tx) {
-    let Some(Confirming { tile, outcome, .. }) = state.module_confirm.take() else {
+    let Some(Confirming { outcome, .. }) = state.module_confirm.take() else {
         return;
     };
-    focus_back(&tile, tx);
+    state
+        .window
+        .pop_overlay(crate::focus::Overlay::ModuleConfirm, tx);
     outcome.refused(CANCELLED);
 }
 
@@ -342,6 +351,9 @@ pub(crate) fn clear(state: &mut State) {
     if let Some(confirming) = state.module_confirm.take() {
         confirming.outcome.refused(CANCELLED);
     }
+    state
+        .window
+        .leave_overlay(crate::focus::Overlay::ModuleConfirm);
 }
 
 pub(crate) fn keep_only(state: &mut State, kept: &HashSet<TileKey>) {
@@ -352,10 +364,6 @@ pub(crate) fn keep_only(state: &mut State, kept: &HashSet<TileKey>) {
     {
         clear(state);
     }
-}
-
-pub(crate) fn is_confirming(state: &State) -> bool {
-    state.module_confirm.is_some()
 }
 
 pub(crate) fn confirmation(state: &State, t: &Tokens) -> Vec<El> {

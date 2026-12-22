@@ -696,7 +696,7 @@ pub(crate) fn keep_away_active(state: &mut State) {
     let Some(away) = state.window.away.clone() else {
         return;
     };
-    let facts = &mut state.facts;
+    let facts = std::sync::Arc::make_mut(&mut state.facts);
     let mut changed: Option<Vec<attn_client::Desktop>> = None;
     for (at, desktop) in facts.desktops.iter().enumerate() {
         let Some(leaf) = away.active.get(&desktop.id) else {

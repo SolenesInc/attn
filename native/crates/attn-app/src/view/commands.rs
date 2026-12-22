@@ -331,6 +331,10 @@ impl<'a> Commands<'a> {
                 };
                 match &question {
                     Some(question) => {
+                        let ret = back
+                            .clone()
+                            .map(|key| crate::focus::FocusReturn::Control { key, ring: true })
+                            .unwrap_or_else(|| crate::focus::FocusReturn::from_tx(tx));
                         state.views.confirming = Some(Confirming {
                             place: place.clone(),
                             run,
@@ -339,7 +343,13 @@ impl<'a> Commands<'a> {
                             back: back.clone(),
                         });
                         state.views.revision += 1;
-                        tx.focus("view.confirm.yes".to_owned(), true);
+                        state.window.open_overlay_focus(
+                            crate::focus::Overlay::ViewConfirm,
+                            "view.confirm.yes",
+                            true,
+                            ret,
+                            tx,
+                        );
                     }
                     None => send(state, &place, (run, back.clone()), tx),
                 }
@@ -510,9 +520,9 @@ fn send(
 fn end_confirming(state: &mut State, tx: &mut Tx) -> Option<Confirming> {
     let confirming = state.views.confirming.take()?;
     state.views.revision += 1;
-    if let Some(back) = &confirming.back {
-        tx.focus(back.clone(), true);
-    }
+    state
+        .window
+        .pop_overlay(crate::focus::Overlay::ViewConfirm, tx);
     Some(confirming)
 }
 

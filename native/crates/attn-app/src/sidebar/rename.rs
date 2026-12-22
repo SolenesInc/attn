@@ -101,8 +101,21 @@ fn open(
 ) {
     let mut edit = TextEdit::new(was.clone());
     edit.anchor = 0;
-    tx.focus(format!("{}.field", named.key()), true);
     state.window.session_menu = None;
+    state
+        .window
+        .leave_overlay(crate::focus::Overlay::SessionMenu);
+    let ret = crate::focus::FocusReturn::Control {
+        key: under.key().to_owned(),
+        ring: false,
+    };
+    state.window.open_overlay_focus(
+        crate::focus::Overlay::Rename,
+        format!("{}.field", named.key()),
+        true,
+        ret,
+        tx,
+    );
     state.window.rename = Some(Rename {
         named,
         under,
@@ -125,6 +138,7 @@ pub(crate) fn follow(state: &mut State) {
         });
     if gone {
         state.window.rename = None;
+        state.window.leave_overlay(crate::focus::Overlay::Rename);
     }
 }
 
@@ -138,6 +152,7 @@ fn submit(state: &mut State, tx: &mut Tx) {
     let name = rename.edit.text.trim().to_owned();
     if name == rename.was.trim() {
         state.window.rename = None;
+        state.window.pop_overlay(crate::focus::Overlay::Rename, tx);
         return;
     }
     let named = rename.named.clone();
@@ -164,7 +179,7 @@ fn submit(state: &mut State, tx: &mut Tx) {
             state.ask_as(
                 id.clone(),
                 &command,
-                move |state, answer, _| {
+                move |state, answer, tx| {
                     let result: Option<RenameResultMessage> = answer.parse();
                     let refused = match result {
                         Some(r) if r.success => None,
@@ -176,7 +191,7 @@ fn submit(state: &mut State, tx: &mut Tx) {
                                 }),
                         ),
                     };
-                    settle(state, &named, refused);
+                    settle(state, &named, refused, tx);
                 },
                 tx,
             );
@@ -191,14 +206,14 @@ fn submit(state: &mut State, tx: &mut Tx) {
                     name,
                     ..DesktopRenameMessage::new()
                 },
-                move |state, answer: Answer, _| settle(state, &named, answer.outcome().err()),
+                move |state, answer: Answer, tx| settle(state, &named, answer.outcome().err(), tx),
                 tx,
             );
         }
     }
 }
 
-fn settle(state: &mut State, named: &Named, refused: Option<String>) {
+fn settle(state: &mut State, named: &Named, refused: Option<String>, tx: &mut Tx) {
     let Some(rename) = state
         .window
         .rename
@@ -208,7 +223,10 @@ fn settle(state: &mut State, named: &Named, refused: Option<String>) {
         return;
     };
     match refused {
-        None => state.window.rename = None,
+        None => {
+            state.window.rename = None;
+            state.window.pop_overlay(crate::focus::Overlay::Rename, tx);
+        }
         Some(why) => {
             rename.saving = false;
             rename.refused = Some(why);
@@ -291,11 +309,10 @@ fn popover(rename: &Rename, t: &Tokens) -> El {
                 ),
         )
         .build(t)
-        .modal_tx(true, |state: &mut State, _: &mut Tx| {
-            state.window.rename = None
-        })
+        .modal_tx(true, cancel)
 }
 
-fn cancel(state: &mut State, _: &mut Tx) {
+fn cancel(state: &mut State, tx: &mut Tx) {
     state.window.rename = None;
+    state.window.pop_overlay(crate::focus::Overlay::Rename, tx);
 }

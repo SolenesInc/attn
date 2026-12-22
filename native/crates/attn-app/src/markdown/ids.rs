@@ -58,21 +58,21 @@ pub(crate) fn pointed(reading: El, cards: Cards) -> El {
     reading
         .on_pointer_move_local(move |state: &mut State, p, tx: &mut Tx| {
             let at = (!p.pressing).then_some([p.window_x, p.window_y]);
-            if state.window.words.inside {
+            if state.window.ephemeral.words.inside {
                 if !point(state, at, cards, tx) {
                     tx.live_only();
                 }
                 return;
             }
-            state.window.words.inside = true;
+            state.window.ephemeral.words.inside = true;
             tx.find_links(HREF, move |state: &mut State, links, tx| {
-                state.window.words.links = links;
+                state.window.ephemeral.words.links = links;
                 point(state, at, cards, tx);
             });
         })
         .on_hover_change(move |state: &mut State, inside, tx: &mut Tx| {
             if !inside {
-                state.window.words = Pointed::default();
+                state.window.ephemeral.words = Pointed::default();
                 point(state, None, cards, tx);
             }
             tx.live_only();
@@ -80,7 +80,7 @@ pub(crate) fn pointed(reading: El, cards: Cards) -> El {
 }
 
 fn point(state: &mut State, at: Option<[f32; 2]>, cards: Cards, tx: &mut Tx) -> bool {
-    let links = state.window.words.links.iter();
+    let links = state.window.ephemeral.words.links.iter();
     let mark = at.and_then(|at| {
         links
             .filter_map(|link| mark_under(link, at))
@@ -122,7 +122,7 @@ pub(crate) fn open(state: &mut State, target: Subject, tx: &mut Tx) {
 
 pub(crate) fn followed(state: &State) -> bool {
     let window = &state.window;
-    window.words.inside || window.hints.on() || header_pop::hovers_words(state)
+    window.ephemeral.words.inside || window.ephemeral.hints.on() || header_pop::hovers_words(state)
 }
 
 pub(crate) fn drawn(state: &mut State, links: Vec<ShownLink>) -> bool {
@@ -134,8 +134,8 @@ pub(crate) fn drawn(state: &mut State, links: Vec<ShownLink>) -> bool {
         same.any(|link| link.lines.contains(&at))
     };
     let let_go = header_pop::words_drawn(state, shown);
-    if state.window.words.inside {
-        state.window.words.links = links;
+    if state.window.ephemeral.words.inside {
+        state.window.ephemeral.words.links = links;
     }
     let_go
 }

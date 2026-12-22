@@ -9,6 +9,7 @@ use rune::{El, Tx, col};
 
 use super::Shown;
 use crate::State;
+use crate::app_store::AppStore;
 use crate::browser::PageId;
 use crate::desktop::layout::LeafKind;
 use crate::requests::Refused;
@@ -24,51 +25,39 @@ fn link_of(id: &str, at: Option<&str>) -> String {
 }
 
 #[derive(Default)]
-pub(super) struct Kept {
+pub(crate) struct Kept {
     of: Arc<Vec<Desktop>>,
     profile: String,
-    leaf: Option<(String, String)>,
+}
+
+impl Kept {
+    pub(crate) fn matches(&self, facts: &Facts) -> bool {
+        Arc::ptr_eq(&self.of, &facts.desktops) && self.profile == facts.profiles.selected
+    }
 }
 
 pub(super) fn keep(state: &mut State) -> bool {
-    let mut changed = sync_shared(state);
-    let window = state.window.tile.is_some();
-    let leaf = crate::desktop::tile_window_leaf(state);
     let facts = &state.facts;
-    let artifacts = &mut state.window.artifacts;
-    let kept = &artifacts.kept;
-    if Arc::ptr_eq(&kept.of, &facts.desktops)
-        && kept.profile == facts.profiles.selected
-        && kept.leaf == leaf
-    {
-        return changed;
+    let mut shared = state.shared.artifacts.lock().unwrap();
+    if shared.kept.matches(facts) {
+        return false;
     }
-    let wanted: Vec<(TileKey, String)> = tiles_of(facts)
-        .filter(|(key, _)| {
-            !window || leaf.as_ref() == Some(&(key.desktop.clone(), key.tile.clone()))
-        })
-        .collect();
-    artifacts.kept = Kept {
+    let wanted: Vec<(TileKey, String)> = tiles_of(facts).collect();
+    shared.kept = Kept {
         of: facts.desktops.clone(),
         profile: facts.profiles.selected.clone(),
-        leaf,
     };
-    let before = artifacts.tiles.len();
-    artifacts.tiles.retain(|key, shown| {
+    let before = shared.tiles.len();
+    shared.tiles.retain(|key, shown| {
         (wanted.iter())
             .any(|(k, link)| k == key && super::link(link).is_some_and(|(id, _)| id == shown.id))
     });
-    changed |= artifacts.tiles.len() != before;
+    let mut changed = shared.tiles.len() != before;
     for (key, link) in wanted {
         let Some((id, at)) = super::link(&link) else {
             continue;
         };
-        if window && let Some(handed) = state.shared.take_artifact_for_window(&key) {
-            artifacts.tiles.insert(key, handed);
-            changed = true;
-            continue;
-        }
-        artifacts.tiles.entry(key).or_insert_with(|| {
+        shared.tiles.entry(key).or_insert_with(|| {
             changed = true;
             Shown {
                 state: at,
@@ -77,41 +66,7 @@ pub(super) fn keep(state: &mut State) -> bool {
         });
     }
     if changed {
-        artifacts.revision += 1;
-    }
-    changed
-}
-
-pub(crate) fn sync_shared(state: &mut State) -> bool {
-    if state.window.tile.is_some() {
-        let Some((desktop, tile)) = crate::desktop::tile_window_leaf(state) else {
-            return false;
-        };
-        let key = TileKey { desktop, tile };
-        let Some(handed) = state.shared.take_artifact_for_window(&key) else {
-            return false;
-        };
-        state.window.artifacts.tiles.insert(key, handed);
-        state.window.artifacts.revision += 1;
-        return true;
-    }
-    let updates = state.shared.take_artifact_updates_for_main();
-    if updates.comments.is_empty() && updates.pinned.is_empty() {
-        return false;
-    }
-    let mut changed = false;
-    for (key, id, settled) in updates.comments {
-        let holder = super::Holder::Tile(key);
-        if let Some(shown) = super::held_mut(state, &holder, &id) {
-            shown.comments = settled;
-            changed = true;
-        }
-    }
-    for (key, version) in updates.pinned {
-        if let Some(shown) = super::shown_mut(state, &PageId::Tile(key)) {
-            shown.pinned = Some(version);
-            changed = true;
-        }
+        shared.revision += 1;
     }
     changed
 }
@@ -139,17 +94,9 @@ fn tiles_of(facts: &Facts) -> impl Iterator<Item = (TileKey, String)> + '_ {
         })
 }
 
-pub(super) fn shown_ids(state: &State) -> impl Iterator<Item = String> + '_ {
-    state
-        .window
-        .artifacts
-        .tiles
-        .values()
-        .map(|shown| shown.id.clone())
-}
-
 pub(crate) fn page_url(state: &State, key: &TileKey, link: &str) -> Option<String> {
-    match state.window.artifacts.tiles.get(key) {
+    let shared = state.shared.artifacts.lock().unwrap();
+    match shared.tiles.get(key) {
         Some(shown) => Some(shown.url()),
         None => super::link(link).map(|(id, at)| super::page_url(&id, None, at.as_deref())),
     }
@@ -157,7 +104,7 @@ pub(crate) fn page_url(state: &State, key: &TileKey, link: &str) -> Option<Strin
 
 pub(crate) fn reads(state: &State) -> (u64, usize) {
     (
-        state.window.artifacts.revision,
+        state.shared.artifact_revision(),
         Arc::as_ptr(&state.keymap) as usize,
     )
 }
@@ -219,50 +166,15 @@ pub(crate) fn open_beside(
         },
         refused,
         move |state, _, tx| {
-            if let Some(shown) = super::shown_mut(state, &PageId::Tile(page.clone())) {
+            super::with_shown_mut(state, &PageId::Tile(page.clone()), |shown| {
                 shown.state = at;
                 shown.pinned = None;
                 shown.at_latest = None;
-            }
+            });
             crate::browser::show_page(state, &page, tx);
         },
         tx,
     );
-}
-
-pub(crate) fn hand_to_window(state: &mut State, desktop: &str, leaf: &str) {
-    let key = TileKey {
-        desktop: desktop.to_owned(),
-        tile: leaf.to_owned(),
-    };
-    let Some(shown) = state.window.artifacts.tiles.get_mut(&key) else {
-        return;
-    };
-    let handed = Shown {
-        id: shown.id.clone(),
-        state: shown.state.clone(),
-        pinned: shown.pinned,
-        at_latest: shown.at_latest,
-        comments: shown.comments.take_settled().unwrap_or_default(),
-    };
-    state.shared.stage_artifact_for_window(key, handed);
-}
-
-pub(crate) fn hand_to_main(state: &mut State) {
-    let Some((desktop, tile)) = crate::desktop::tile_window_leaf(state) else {
-        return;
-    };
-    let key = TileKey { desktop, tile };
-    let Some(shown) = state.window.artifacts.tiles.get_mut(&key) else {
-        return;
-    };
-    let Some(comments) = shown.comments.take_settled() else {
-        return;
-    };
-    let id = shown.id.clone();
-    state
-        .shared
-        .stage_artifact_comments_for_main(key, id, comments);
 }
 
 fn acting_page(state: &State) -> Option<PageId> {
@@ -271,7 +183,14 @@ fn acting_page(state: &State) -> Option<PageId> {
         desktop: desktop.id.clone(),
         tile: leaf,
     };
-    (state.window.artifacts.tiles.contains_key(&key)).then_some(PageId::Tile(key))
+    let exists = state
+        .shared
+        .artifacts
+        .lock()
+        .unwrap()
+        .tiles
+        .contains_key(&key);
+    exists.then_some(PageId::Tile(key))
 }
 
 pub(crate) fn key(state: &mut State, action: &crate::action::Action, tx: &mut Tx) -> bool {
@@ -287,12 +206,12 @@ pub(crate) fn key(state: &mut State, action: &crate::action::Action, tx: &mut Tx
     }
 }
 
-pub(crate) fn title(feeds: Option<&super::feeds::Feeds>, link: &str) -> String {
+pub(crate) fn title(shared: Option<&AppStore>, link: &str) -> String {
     let Some((id, _)) = super::link(link) else {
         return link.to_owned();
     };
-    (feeds.and_then(|feeds| feeds.of(&id)))
-        .and_then(|feed| feed.name.clone())
+    shared
+        .and_then(|shared| shared.artifact_name(&id))
         .unwrap_or(id)
 }
 
@@ -305,7 +224,7 @@ pub(crate) fn body(state: &State, desktop: &str, leaf: &str, link: &str, t: &Tok
     if !crate::browser::hosts_pages() {
         return elsewhere(&page, link, t);
     }
-    let name = title(Some(&state.window.artifacts.feeds), link);
+    let name = title(Some(&state.shared), link);
     let sheet = Sheet::new(super::key(&page, "sheet"), name)
         .headless()
         .drawing(crate::browser::page_slot(crate::browser::page_key(&key)));
@@ -341,6 +260,12 @@ fn elsewhere(page: &PageId, link: &str, t: &Tokens) -> El {
     col()
         .w_full()
         .h_full()
-        .center()
-        .child(Stack::loose().child(said).children(button.map(El::from)))
+        .items_center()
+        .justify_center()
+        .child(
+            Stack::loose()
+                .items_center()
+                .child(said)
+                .children(button.map(El::from)),
+        )
 }

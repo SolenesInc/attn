@@ -791,7 +791,7 @@ fn text_size(panel: &mut Panel, ev: &KeyEvent, tx: &mut Tx) -> bool {
             start_leader(&mut panel.leader, chord, sequences, tx);
             true
         }
-        Press::Unbound => false,
+        Press::Unbound | Press::Scoped(_) | Press::Held(_) => false,
     }
 }
 

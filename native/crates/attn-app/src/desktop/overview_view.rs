@@ -119,7 +119,7 @@ fn asking(state: &State, desktop: &Desktop) -> Vec<Asking> {
                 (
                     Some(&state.window.garden),
                     Some(&state.notebook),
-                    Some(&state.window.artifacts.feeds),
+                    Some(&state.shared),
                 ),
                 tree,
                 &unseen,
@@ -266,7 +266,7 @@ fn row(
                 (
                     Some(&state.window.garden),
                     Some(&state.notebook),
-                    Some(&state.window.artifacts.feeds),
+                    Some(&state.shared),
                 ),
                 tree,
                 &unseen,
@@ -392,7 +392,7 @@ fn strip(state: &State, desktop: &Desktop, t: &Tokens) -> El {
                 (
                     Some(&state.window.garden),
                     Some(&state.notebook),
-                    Some(&state.window.artifacts.feeds),
+                    Some(&state.shared),
                 ),
                 tree,
                 &unseen,

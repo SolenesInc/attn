@@ -934,12 +934,12 @@ fn steps_walks_items_with_press_surface_key_and_submits_verdicts_and_values() {
     );
 
     let press = |window: &mut Window, key: Key| {
-        window.update(|w| {
+        window.update_tx(|w, tx| {
             let ev = KeyEvent {
                 key,
                 mods: Mods::default(),
             };
-            assert!(w.scripts.press_surface_key(&"board".to_owned(), &ev));
+            assert!(w.scripts.press_surface_key(&"board".to_owned(), &ev, tx));
         });
         window.frames(2);
     };
@@ -1104,12 +1104,12 @@ fn nested_steps_and_digit_press_preserve_multiple_initial_value_and_dispatch_cha
         ],
     );
 
-    window.update(|w| {
+    window.update_tx(|w, tx| {
         let ev = KeyEvent {
             key: Key::Text("2".into()),
             mods: Mods::default(),
         };
-        assert!(w.scripts.press_surface_key(&"board".to_owned(), &ev));
+        assert!(w.scripts.press_surface_key(&"board".to_owned(), &ev, tx));
     });
     window.frames(2);
 
@@ -1124,12 +1124,12 @@ fn nested_steps_and_digit_press_preserve_multiple_initial_value_and_dispatch_cha
         Some(&Data::List(vec![Data::from("alpha"), Data::from("beta")]))
     );
 
-    window.update(|w| {
+    window.update_tx(|w, tx| {
         let ev = KeyEvent {
             key: Key::Enter,
             mods: Mods::default(),
         };
-        assert!(w.scripts.press_surface_key(&"board".to_owned(), &ev));
+        assert!(w.scripts.press_surface_key(&"board".to_owned(), &ev, tx));
     });
     window.frames(2);
     assert!(
@@ -1176,17 +1176,23 @@ fn press_surface_key_runs_bound_keys_and_ignores_inactive_steps() {
         ],
     );
 
-    window.update(|w| {
+    window.update_tx(|w, tx| {
         let inactive = KeyEvent {
             key: Key::Text("y".into()),
             mods: Mods::default(),
         };
-        assert!(!w.scripts.press_surface_key(&"board".to_owned(), &inactive));
+        assert!(
+            !w.scripts
+                .press_surface_key(&"board".to_owned(), &inactive, tx)
+        );
         let active = KeyEvent {
             key: Key::Text("x".into()),
             mods: Mods::default(),
         };
-        assert!(w.scripts.press_surface_key(&"board".to_owned(), &active));
+        assert!(
+            w.scripts
+                .press_surface_key(&"board".to_owned(), &active, tx)
+        );
     });
     window.frames(2);
 
@@ -1244,12 +1250,12 @@ fn closing_a_surface_screen_with_key_handlers_frees_its_screen() {
         "expected test, world, and live screen to hold pictures"
     );
 
-    window.update(|w| {
+    window.update_tx(|w, tx| {
         let ev = KeyEvent {
             key: Key::Text("x".into()),
             mods: Mods::default(),
         };
-        assert!(w.scripts.press_surface_key(&"board".to_owned(), &ev));
+        assert!(w.scripts.press_surface_key(&"board".to_owned(), &ev, tx));
         w.shown.clear();
         w.screens.clear();
         w.pictures = None;

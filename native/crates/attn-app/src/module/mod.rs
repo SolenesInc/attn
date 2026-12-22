@@ -34,7 +34,7 @@ pub(crate) fn escape_order(drawn: El, place: TileKey, leave_tile: bool) -> El {
     )
 }
 pub(crate) mod commands;
-pub(crate) use commands::{confirmation, is_confirming};
+pub(crate) use commands::confirmation;
 mod pastes;
 use crate::sidebar::{actions, snooze};
 pub(crate) use pastes::{Pastes, pasted};
@@ -1270,6 +1270,7 @@ fn change_data(
     };
     let value = change.value.as_ref().map(crate::view::value_of);
     let profile_id = state.facts.profiles.selected.clone();
+    let key = key.clone();
     state.ask(
         |request_id| ChangeModuleDataMessage {
             module,
@@ -1279,12 +1280,15 @@ fn change_data(
             request_id: Some(request_id),
             ..ChangeModuleDataMessage::new()
         },
-        move |_, answer, _| match answer.parse::<ChangeModuleDataResultEvent>() {
-            Some(ChangeModuleDataResultEvent { success: true, .. }) => outcome.ok(),
-            Some(ChangeModuleDataResultEvent { error, .. }) => {
-                outcome.refused(error.unwrap_or_default())
+        move |state, answer, tx| {
+            match answer.parse::<ChangeModuleDataResultEvent>() {
+                Some(ChangeModuleDataResultEvent { success: true, .. }) => outcome.ok(),
+                Some(ChangeModuleDataResultEvent { error, .. }) => {
+                    outcome.refused(error.unwrap_or_default())
+                }
+                None => drop(outcome),
             }
-            None => drop(outcome),
+            state.views.scripts.apply_pending_focus(&key, tx);
         },
         tx,
     );

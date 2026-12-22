@@ -115,7 +115,7 @@ pub(crate) fn member_ref(key: &str) -> String {
 }
 
 pub(crate) fn is_open(state: &State) -> bool {
-    state.window.layer == Some(Layer::Crew)
+    state.window.layer() == Some(Layer::Crew)
 }
 
 pub(crate) fn members(state: &State) -> Vec<&CrewMember> {

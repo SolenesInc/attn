@@ -14,19 +14,16 @@ pub(crate) fn address_key(page: &TileKey) -> String {
     format!("tile.{}.address.{}", page.tile, page.desktop)
 }
 
-pub(crate) fn address_input(browsers: &super::Browsers, page: &TileKey, stored: &str) -> TextInput {
-    let shown = browsers
-        .address(page)
-        .cloned()
-        .unwrap_or_else(|| rune::TextEdit::new(stored));
+pub(crate) fn address_input(state: &State, page: &TileKey, stored: &str) -> TextInput {
+    let shown = state.browser.shown_address(&state.shared, page, stored);
     let (edited, submitted) = (page.clone(), page.clone());
     TextInput::new(&shown)
         .key(address_key(page))
         .label("Browser address")
-        .on_edit(move |state: &mut State| state.browser.address_mut(&edited))
+        .on_edit(move |state: &mut State| state.browser.edit_address(&state.shared, &edited))
         .on_focus_change(|state: &mut State, focused, tx| {
             if focused {
-                super::hand_keys(state, tx);
+                super::sync_focus(state, tx);
             }
         })
         .on_submit(move |state: &mut State, tx: &mut Tx| {
@@ -54,15 +51,15 @@ pub(crate) fn tabs_key(page: &TileKey) -> String {
     format!("tile.{}.tabs.{}", page.tile, page.desktop)
 }
 
-pub(crate) fn page_area(browsers: &super::Browsers, page: &TileKey, t: &Tokens) -> El {
+pub(crate) fn page_area(state: &State, page: &TileKey, t: &Tokens) -> El {
     let area = page_slot(page_key(page));
     if super::hosts_pages() {
-        return match browsers.tabs(page) {
+        return match state.shared.browser.lock().unwrap().tabs.get(page).cloned() {
             Some(strip) => col()
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
-                .child(tab_strip(page, strip, t))
+                .child(tab_strip(page, &strip, t))
                 .child(area),
             None => area,
         };

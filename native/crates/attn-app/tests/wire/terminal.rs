@@ -487,6 +487,7 @@ fn the_terminal_answers_its_programs_queries_except_those_the_daemon_answers() {
 #[test]
 fn the_screen_takes_the_size_the_daemon_gives_the_pty_without_answering_it() {
     let mut world = World::start(one_terminal());
+    world.open_desktop();
     let asked = sizes(&world);
 
     world.daemon.emit(PtyResizedMessage {
@@ -712,10 +713,11 @@ fn a_terminal_no_longer_drawn_is_detached() {
 
 #[test]
 fn the_daemon_hears_which_terminal_has_the_keyboard() {
-    let world = World::start(Daemon::scripted().state(showing(
+    let mut world = World::start(Daemon::scripted().state(showing(
         vec![pane("t1", "r1"), pane("t2", "r2")],
         "daemon-1",
     )));
+    world.open_desktop();
 
     let focused: Vec<_> = world
         .daemon
@@ -1606,4 +1608,45 @@ fn a_screen_reader_does_not_hear_a_terminal_behind_another_window_or_hidden_by_h
         Some("in-front-output"),
         "the full Garden covers the terminal, whose pending output is dropped"
     );
+}
+
+#[test]
+fn hidden_home_and_covered_window_terminals_do_not_stream_and_reattach_when_shown() {
+    let mut world = World::start(one_terminal());
+    assert!(
+        world.daemon.sent_of("attach_session").is_empty(),
+        "View::Home must not attach hidden desktop terminals"
+    );
+
+    world.open_desktop();
+    assert_eq!(world.daemon.sent_of("attach_session").len(), 1);
+    output(&world, 1, b"visible-before");
+    world.settle();
+    assert_eq!(row(&mut world, 0), "visible-before");
+
+    world.cover(true);
+    assert_eq!(
+        world.daemon.sent_of("detach_session").len(),
+        1,
+        "a covered window detaches its terminal stream"
+    );
+
+    world.cover(false);
+    assert_eq!(
+        world.daemon.sent_of("attach_session").len(),
+        2,
+        "an uncovered window reattaches its terminal stream"
+    );
+    output(&world, 2, b" visible-after");
+    world.settle();
+    assert_eq!(row(&mut world, 0), "visible-before visible-after");
+
+    world.gesture(|app| app.click(attn_testkit::Target::key("sidebar.home")));
+    assert_eq!(
+        world.daemon.sent_of("detach_session").len(),
+        2,
+        "returning to Home detaches desktop terminals"
+    );
+    world.advance(Duration::from_secs(2));
+    assert!(world.runtime_is_at_rest());
 }

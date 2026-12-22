@@ -33,25 +33,31 @@ pub(crate) struct Away {
 }
 
 #[derive(Default)]
+pub struct WindowEphemeral {
+    pub(crate) focus: crate::focus::FocusStack,
+    pub notice: Option<Notice>,
+    pub(crate) leader: Option<Leader>,
+    pub(crate) vim_prefix: Option<crate::vim::Pending>,
+    pub(crate) hints: crate::hints::Hints,
+    pub(crate) words: crate::markdown::ids::Pointed,
+    pub(crate) terminal_vis: Option<crate::visibility::TerminalVisibilityKey>,
+    pub(crate) acting_override: Option<Holder>,
+}
+
+#[derive(Default)]
 pub struct Window {
     pub view: View,
     pub(crate) told_closes: u64,
     pub sidebar_hidden: bool,
     pub drawers: Vec<Drawer>,
-    pub layer: Option<Layer>,
-    pub(crate) focus: crate::focus::FocusStack,
+    pub ephemeral: WindowEphemeral,
     pub overview: Option<crate::desktop::Overview>,
     pub(crate) main_size: (f32, f32),
     pub(crate) callout: Option<crate::callouts::Callout>,
     pub(crate) whats_new: crate::whats_new::Tour,
     pub(crate) diagnostic_report: Option<crate::diagnostic_report::Draft>,
-    pub notice: Option<Notice>,
-    pub(crate) leader: Option<Leader>,
-    pub(crate) vim_prefix: Option<crate::vim::Pending>,
     pub keyboard: Option<Holder>,
     pub(crate) desk: crate::desktop::Desk,
-    pub(crate) hints: crate::hints::Hints,
-    pub(crate) words: crate::markdown::ids::Pointed,
     pub(crate) search: crate::palette::Search,
     pub agent_list_open: bool,
     pub(crate) automations_finished_open: bool,
@@ -79,7 +85,6 @@ pub struct Window {
     pub(crate) context_cap: Option<crate::context_cap::ContextCap>,
     pub(crate) sender_pairing: crate::sender_pairing::SenderPairing,
     pub(crate) tile: Option<crate::desktop::TileWindow>,
-    acting_override: Option<Holder>,
     pub(crate) garden: crate::garden::Garden,
     pub(crate) asks: crate::asks::Asks,
     pub(crate) artifacts: crate::artifact::Artifacts,
@@ -170,7 +175,7 @@ pub(crate) fn opens_details(band: Band) -> impl Fn(&mut State, &mut Tx) + 'stati
 }
 
 pub(crate) fn close_details(state: &mut State, tx: &mut Tx) {
-    if let Some(layer @ Layer::BannerDetails(..)) = state.window.layer {
+    if let Some(layer @ Layer::BannerDetails(..)) = state.window.layer() {
         crate::focus::close_layer(state, layer, tx);
     }
 }
@@ -195,7 +200,7 @@ pub(crate) fn banner_details_shown(state: &State, band: Band, shown: u64) -> boo
 }
 
 pub(crate) fn follow_details(state: &mut State) -> bool {
-    let Some(layer @ Layer::BannerDetails(band, shown)) = state.window.layer else {
+    let Some(layer @ Layer::BannerDetails(band, shown)) = state.window.layer() else {
         return false;
     };
     let moved_on = message(state, band) != Some(shown);
@@ -276,6 +281,15 @@ pub(crate) fn escape_drawers(state: &mut State, tx: &mut Tx) -> bool {
 }
 
 impl Window {
+    pub(crate) fn reset_ephemeral(&mut self) {
+        self.ephemeral = WindowEphemeral::default();
+        self.desk.reset_ephemeral();
+        self.settings.route_picker = None;
+        self.garden.clear_overlays();
+        self.machines = Default::default();
+        self.profile_switcher = Default::default();
+    }
+
     pub(crate) fn go_home(&mut self) {
         self.close_overview();
         self.view = View::Home;
@@ -290,6 +304,12 @@ impl Window {
     pub(crate) fn leave_for_home(&mut self, following: bool) {
         crate::desktop::arrange::end(self);
         self.desk.header_pop = Default::default();
+        self.ephemeral
+            .focus
+            .leave_overlay(crate::focus::Overlay::HeaderPop);
+        self.ephemeral
+            .focus
+            .leave_overlay(crate::focus::Overlay::HeaderPopInSheet);
         self.follow_next_turn = following;
         self.desk.awaited = None;
     }
@@ -313,7 +333,7 @@ impl Window {
     }
 
     pub(crate) fn tiles_in_front(&self) -> bool {
-        self.tile.is_some() || (self.view == View::Desktop && self.layer.is_none())
+        self.tile.is_some() || (self.view == View::Desktop && self.layer().is_none())
     }
 
     pub(crate) fn typing_terminal(&self, facts: &Facts) -> Option<String> {
@@ -349,14 +369,14 @@ impl Window {
     }
 
     pub(crate) fn acting_override(&self) -> Option<&Holder> {
-        self.acting_override.as_ref()
+        self.ephemeral.acting_override.as_ref()
     }
 
     pub(crate) fn acting_for(&self) -> Option<&Holder> {
-        let palette = (self.layer == Some(Layer::Palette(Palette::Search)))
+        let palette = (self.layer() == Some(Layer::Palette(Palette::Search)))
             .then_some(self.search.tile.as_ref())
             .flatten();
-        self.acting_override.as_ref().or(palette)
+        self.ephemeral.acting_override.as_ref().or(palette)
     }
 
     pub(crate) fn shows(&self, drawer: Drawer) -> bool {
@@ -428,7 +448,7 @@ impl Window {
         tx: &mut Tx,
     ) {
         let until = tx.clock() + seconds;
-        self.notice = Some(Notice {
+        self.ephemeral.notice = Some(Notice {
             text,
             profile,
             until,
@@ -441,15 +461,24 @@ impl Window {
 
     pub(crate) fn follow(&mut self, facts: &Facts) {
         if self
+            .ephemeral
             .notice
             .as_ref()
             .and_then(|n| n.profile.as_deref())
             .is_some_and(|p| p != facts.profiles.selected)
         {
-            self.notice = None;
+            self.ephemeral.notice = None;
         }
         let was = self.desk.shown_desktop().map(str::to_owned);
         self.desk.follow(facts);
+        if self.desk.header_pop.open.is_none() {
+            self.ephemeral
+                .focus
+                .leave_overlay(crate::focus::Overlay::HeaderPop);
+            self.ephemeral
+                .focus
+                .leave_overlay(crate::focus::Overlay::HeaderPopInSheet);
+        }
         if self.tile.is_some() {
             return;
         }
@@ -526,11 +555,20 @@ pub(crate) fn expire(state: &mut State, _: f64, tx: &mut Tx) -> bool {
     let now = tx.clock();
     let window = &mut state.window;
     let notice = window
+        .ephemeral
         .notice
         .take_if(|n| !n.held && now >= n.until)
         .is_some();
-    let leader = window.leader.take_if(|l| now >= l.until).is_some();
-    let vim = window.vim_prefix.take_if(|p| now >= p.until).is_some();
+    let leader = window
+        .ephemeral
+        .leader
+        .take_if(|l| now >= l.until)
+        .is_some();
+    let vim = window
+        .ephemeral
+        .vim_prefix
+        .take_if(|p| now >= p.until)
+        .is_some();
     let label = window
         .desk
         .width_label
@@ -541,6 +579,9 @@ pub(crate) fn expire(state: &mut State, _: f64, tx: &mut Tx) -> bool {
         .label_until
         .take_if(|until| now >= *until)
         .is_some();
+    if leader {
+        crate::browser::sync_focus(state, tx);
+    }
     switched || notice || leader || vim || label || sidebar_label
 }
 
@@ -570,7 +611,12 @@ pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
                 &t,
                 away,
                 crate::update_run::current(state),
-                state.window.notice.as_ref().map(|n| n.text.as_str()),
+                state
+                    .window
+                    .ephemeral
+                    .notice
+                    .as_ref()
+                    .map(|n| n.text.as_str()),
                 crate::settings::machines::undoable_move(state),
                 crate::settings::machines::rollback_failure(state),
             ),
@@ -599,6 +645,9 @@ pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
         .h_full()
         .fill(t.bg_app)
         .on_window_focus(window_focused)
+        .on_focus_within_change(|state: &mut State, _, tx: &mut Tx| {
+            crate::browser::sync_focus(state, tx);
+        })
         .on_paste_content(crate::keys::on_paste)
         .child(title_bar(state, cx, &t))
         .children(
@@ -701,7 +750,7 @@ fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
         .children(instance_marker(state, t))
         .children(connected.then(|| crate::profile_switcher::pill(state, short_profile, t)));
     let parts = [left, middle, right];
-    let covered = connected && title_bar_covered(state);
+    let covered = connected && crate::visibility::title_bar_covered(state);
     let bar = if crate::desktop::shows_islands(state) {
         attn_ui::blocks::WindowBar::unruled(leading, trailing, TITLE_BAR_HEIGHT, t)
     } else {
@@ -726,13 +775,6 @@ fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
                 part
             }
         }))
-}
-
-fn title_bar_covered(state: &State) -> bool {
-    !matches!(
-        state.window.layer,
-        None | Some(Layer::Notifications | Layer::Overview | Layer::Arrange)
-    ) || crate::garden::mode(state) == crate::garden::Mode::Full
 }
 
 const COVERED_OPACITY: f32 = 0.45;
@@ -886,16 +928,16 @@ pub(crate) fn with_acting_tile<R>(
     holder: Holder,
     f: impl FnOnce(&mut State) -> R,
 ) -> R {
-    let previous = state.window.acting_override.replace(holder);
+    let previous = state.window.ephemeral.acting_override.replace(holder);
     let result = f(state);
-    state.window.acting_override = previous;
+    state.window.ephemeral.acting_override = previous;
     result
 }
 
 pub(crate) fn chrome_overlays(state: &State, t: &Tokens) -> Vec<El> {
     let window = &state.window;
     let mut layers = Vec::new();
-    if let Some(leader) = &window.leader {
+    if let Some(leader) = &window.ephemeral.leader {
         layers.push(floating_status(
             "leader",
             format!(
@@ -905,7 +947,7 @@ pub(crate) fn chrome_overlays(state: &State, t: &Tokens) -> Vec<El> {
             t,
         ));
     }
-    if let Some(notice) = &window.notice {
+    if let Some(notice) = &window.ephemeral.notice {
         layers.push(match &notice.offer {
             None => told(notice, t),
             Some(offer) => offering(notice, offer, t),
@@ -924,7 +966,7 @@ fn layers(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<El> {
 fn over_tiles(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<El> {
     let window = &state.window;
     let mut layers: Vec<El> = crate::garden::frame_layer(state, t).into_iter().collect();
-    match window.layer {
+    match window.layer() {
         Some(Layer::Palette(Palette::Search)) => layers.push(crate::palette::view(state, t)),
         Some(Layer::Palette(Palette::Files)) => layers.push(crate::opener::view(state, t)),
         Some(Layer::NewSession) => layers.extend(crate::picker::dialog(state, t)),
@@ -1006,13 +1048,16 @@ pub(crate) fn uncover_tiles(state: &mut State, tx: &mut Tx) {
 }
 
 fn close_layer(state: &mut State, tx: &mut Tx) {
-    if let Some(layer) = state.window.layer {
+    if let Some(layer) = state.window.layer() {
         crate::focus::close_layer(state, layer, tx);
     }
 }
 
 pub(crate) fn show_desktop(state: &mut State, tx: &mut Tx) {
     state.window.show_desktop(tx);
+    if state.window.layer().is_none() {
+        crate::callouts::on_layers_cleared(state, tx);
+    }
     crate::picker::follow(state, tx);
     crate::focus::sync_tile_keyboard(state, tx);
 }
@@ -1102,7 +1147,7 @@ fn toast_card(glyph: El, body: El, t: &Tokens) -> El {
 const TOAST_W: f32 = 360.0;
 
 fn hold_notice(state: &mut State, inside: bool, tx: &mut Tx) {
-    let Some(notice) = &mut state.window.notice else {
+    let Some(notice) = &mut state.window.ephemeral.notice else {
         return;
     };
     notice.held = inside;
@@ -1113,7 +1158,13 @@ fn hold_notice(state: &mut State, inside: bool, tx: &mut Tx) {
 }
 
 fn take_offer(state: &mut State, tx: &mut Tx) {
-    let Some(offer) = state.window.notice.as_mut().and_then(|n| n.offer.as_mut()) else {
+    let Some(offer) = state
+        .window
+        .ephemeral
+        .notice
+        .as_mut()
+        .and_then(|n| n.offer.as_mut())
+    else {
         return;
     };
     if offer.done {

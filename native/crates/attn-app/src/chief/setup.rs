@@ -17,7 +17,7 @@ const PRIMARY: &str = "chief-setup.primary";
 const RECHECK: &str = "chief-setup.recheck";
 
 pub(crate) struct Draft {
-    key: String,
+    pub(super) key: String,
     first_run: bool,
     route: Route,
     notebook_root: Option<String>,
@@ -322,14 +322,40 @@ fn shown(state: &State) -> Option<(View, &Draft)> {
     Some((view, draft))
 }
 
-pub(super) fn poll(state: &mut State, tx: &mut Tx) -> bool {
+pub(super) fn open_draft(state: &mut State, tx: &mut Tx) {
+    follow_store(state, tx);
+    let Some((view, draft)) = shown(state) else {
+        return;
+    };
+    let form = form(state, draft, view.busy);
+    let target = form.focus_target(draft.last_radio);
+    let wants_focus = target.is_none();
+    let target = target.unwrap_or_else(|| POP.to_owned());
+    if let Some(d) = state.window.chief.draft.as_mut() {
+        d.wants_focus = wants_focus;
+        d.held = false;
+    }
+    state.window.open_overlay_focus(
+        crate::focus::Overlay::ChiefSetup,
+        target,
+        true,
+        crate::focus::FocusReturn::None,
+        tx,
+    );
+}
+
+pub(super) fn follow_store(state: &mut State, tx: &mut Tx) {
     if !super::setup_shows(state) {
-        return state.window.chief.draft.take().is_some();
+        if state.window.chief.draft.take().is_some() {
+            state
+                .window
+                .leave_overlay(crate::focus::Overlay::ChiefSetup);
+        }
+        return;
     }
     let Some(view) = super::view(state) else {
-        return false;
+        return;
     };
-    let mut changed = false;
     let created = state
         .window
         .chief
@@ -353,14 +379,13 @@ pub(super) fn poll(state: &mut State, tx: &mut Tx) -> bool {
             held: false,
             holder: None,
         });
-        changed = true;
     }
     let Some((view, draft)) = shown(state) else {
-        return changed;
+        return;
     };
-    let form = form(state, draft, view.busy);
+    let built = form(state, draft, view.busy);
     if draft.route.harness.is_empty()
-        && let Some((harness, _)) = &form.harness
+        && let Some((harness, _)) = &built.harness
     {
         let route = Route {
             harness: harness.clone(),
@@ -370,11 +395,72 @@ pub(super) fn poll(state: &mut State, tx: &mut Tx) -> bool {
         if let Some(d) = state.window.chief.draft.as_mut() {
             d.route = route;
         }
-        changed = true;
     }
-    changed |= crate::settings::chief_poll(state, form.harness.clone(), tx);
-    changed |= follow_focus(state, &form, created, tx);
-    changed
+    crate::settings::chief_poll(state, built.harness.clone(), tx);
+    if created {
+        let Some((view, draft)) = shown(state) else {
+            return;
+        };
+        let built = form(state, draft, view.busy);
+        let target = built.focus_target(None);
+        let wants_focus = target.is_none();
+        let target = target.unwrap_or_else(|| POP.to_owned());
+        if let Some(d) = state.window.chief.draft.as_mut() {
+            d.wants_focus = wants_focus;
+        }
+        state.window.open_overlay_focus(
+            crate::focus::Overlay::ChiefSetup,
+            target,
+            true,
+            crate::focus::FocusReturn::None,
+            tx,
+        );
+    } else {
+        reconcile_ready_focus(state, tx);
+    }
+}
+
+pub(crate) fn on_catalog_settled(state: &mut State, tx: &mut Tx) {
+    reconcile_ready_focus(state, tx);
+}
+
+fn reconcile_ready_focus(state: &mut State, tx: &mut Tx) {
+    let Some((view, draft)) = shown(state) else {
+        return;
+    };
+    let form = form(state, draft, view.busy);
+    let focused = tx.focused().map(str::to_owned);
+    let anchor = super::row_key(state).unwrap_or_default();
+    let within = |f: &str, root: &str| f == root || f.starts_with(&format!("{root}."));
+    let holder_went = draft
+        .holder
+        .as_deref()
+        .is_some_and(|h| !form.still_shows(h));
+    let on_pending_host = focused
+        .as_deref()
+        .is_none_or(|f| f == POP || within(f, &anchor));
+    let target = if draft.wants_focus && on_pending_host {
+        form.focus_target(draft.last_radio)
+    } else if holder_went {
+        Some(
+            form.focus_target(draft.last_radio)
+                .unwrap_or_else(|| POP.to_owned()),
+        )
+    } else {
+        None
+    };
+    let Some(target) = target else {
+        return;
+    };
+    if let Some(d) = state.window.chief.draft.as_mut() {
+        d.wants_focus = target == POP;
+        d.holder = Some(target.clone());
+    }
+    if focused.as_deref() != Some(target.as_str()) {
+        state
+            .window
+            .focus_overlay(crate::focus::Overlay::ChiefSetup, target, true, tx);
+    }
 }
 
 fn radio_group(key: &str) -> Option<Group> {
@@ -383,52 +469,52 @@ fn radio_group(key: &str) -> Option<Group> {
         .find(|g| key.starts_with(&g.prefix()))
 }
 
-fn follow_focus(state: &mut State, form: &Form, created: bool, tx: &mut Tx) -> bool {
+fn on_popover_focus_within(state: &mut State, within: bool, tx: &mut Tx) {
     let anchor = super::row_key(state).unwrap_or_default();
-    let within = |f: &str, root: &str| f == root || f.starts_with(&format!("{root}."));
-    let Some(draft) = state.window.chief.draft.as_mut() else {
-        return false;
-    };
+    let inside_root = |f: &str, root: &str| f == root || f.starts_with(&format!("{root}."));
+    if within {
+        let focused = tx.focused().map(str::to_owned);
+        if let Some(draft) = state.window.chief.draft.as_mut() {
+            draft.held = true;
+            draft.holder = focused.clone();
+            if let Some(group) = focused.as_deref().and_then(radio_group) {
+                draft.last_radio = Some(group);
+                draft.wants_focus = false;
+            } else if focused.as_deref() != Some(POP) {
+                draft.last_radio = None;
+                draft.wants_focus = false;
+            }
+        }
+        return;
+    }
     let focused = tx.focused().map(str::to_owned);
-    let holder_went = draft
-        .holder
+    let moved_elsewhere = focused
         .as_deref()
-        .is_some_and(|h| focused.as_deref() != Some(h) && !form.still_shows(h));
-    let focused = focused.filter(|_| !holder_went);
-    draft.holder = focused.clone().filter(|f| within(f, POP));
-    let inside = focused.as_deref().is_some_and(|f| within(f, POP));
-    let unsettled = focused
-        .as_deref()
-        .is_none_or(|f| f == POP || within(f, &anchor));
-    if draft.held && !inside && !unsettled {
+        .is_some_and(|f| !inside_root(f, POP) && (anchor.is_empty() || !inside_root(f, &anchor)));
+    if moved_elsewhere && state.window.chief.draft.as_ref().is_some_and(|d| d.held) {
         super::dismiss(state, false, tx);
-        return true;
     }
-    draft.held |= inside;
-    if let Some(group) = focused.as_deref().and_then(radio_group) {
-        draft.last_radio = Some(group);
-        draft.wants_focus = false;
-        return false;
-    }
-    if !created && !unsettled {
-        draft.last_radio = None;
-        draft.wants_focus = false;
-        return false;
-    }
-    if focused.is_some() && !draft.wants_focus && draft.last_radio.is_none() {
-        return false;
-    }
-    let target = form.focus_target(draft.last_radio);
-    draft.wants_focus |= target.is_none();
-    let target = target.unwrap_or_else(|| POP.to_owned());
-    if focused.as_deref() == Some(target.as_str()) {
-        return false;
-    }
-    tx.focus(target, true);
-    true
 }
 
-fn pick(state: &mut State, pick: &Pick) {
+fn on_group_focus_within(state: &mut State, group: Group, within: bool, tx: &mut Tx) {
+    let Some(draft) = state.window.chief.draft.as_mut() else {
+        return;
+    };
+    if within {
+        draft.held = true;
+        draft.last_radio = Some(group);
+        draft.wants_focus = false;
+        if let Some(focused) = tx.focused() {
+            draft.holder = Some(focused.to_owned());
+        }
+    } else if tx.focused().is_some_and(|f| f != POP) && draft.last_radio == Some(group) {
+        draft.last_radio = None;
+        draft.wants_focus = false;
+        draft.holder = tx.focused().map(str::to_owned);
+    }
+}
+
+fn pick(state: &mut State, pick: &Pick, tx: &mut Tx) {
     let Some((view, draft)) = shown(state) else {
         return;
     };
@@ -456,6 +542,12 @@ fn pick(state: &mut State, pick: &Pick) {
     if let Some(d) = state.window.chief.draft.as_mut() {
         d.route = route;
     }
+    if matches!(pick, Pick::Harness(_))
+        && let Some((view, draft)) = shown(state)
+    {
+        let form = form(state, draft, view.busy);
+        crate::settings::chief_poll(state, form.harness, tx);
+    }
 }
 
 fn submit(state: &mut State, tx: &mut Tx) {
@@ -480,6 +572,9 @@ fn recheck(state: &mut State, tx: &mut Tx) {
         return;
     };
     let harness = form(state, draft, view.busy).harness.map(|(h, _)| h);
+    if let Some(d) = state.window.chief.draft.as_mut() {
+        d.wants_focus = true;
+    }
     let _ = state.daemon.send(&GetSettingsMessage::new());
     if let Some(harness) = harness {
         crate::settings::rediscover_models(state, &harness, tx);
@@ -493,10 +588,16 @@ fn recheck_models(state: &mut State, tx: &mut Tx) {
     let Some((harness, _)) = form(state, draft, view.busy).harness else {
         return;
     };
+    if let Some(d) = state.window.chief.draft.as_mut() {
+        d.wants_focus = true;
+    }
     crate::settings::rediscover_models(state, &harness, tx);
 }
 
 pub(crate) fn set_aside(state: &mut State) -> Option<Box<Draft>> {
+    state
+        .window
+        .leave_overlay(crate::focus::Overlay::ChiefSetup);
     state.window.chief.draft.take().map(Box::new)
 }
 
@@ -537,14 +638,14 @@ fn radios(group: Group, choices: &[Choice], busy: bool, t: &Tokens) -> El {
     };
     let press = |c: &Choice| {
         let p = c.pick.clone();
-        move |state: &mut State, _: &mut Tx| {
+        move |state: &mut State, tx: &mut Tx| {
             if let Some(p) = &p {
-                pick(state, p);
+                pick(state, p, tx);
             }
         }
     };
     let key = format!("{POP}.{}", group.id());
-    match group {
+    let built: El = match group {
         Group::Harness | Group::Effort => Segmented::new(key, group.label())
             .disabled(busy)
             .options(choices.iter().map(|c| {
@@ -562,11 +663,24 @@ fn radios(group: Group, choices: &[Choice], busy: bool, t: &Tokens) -> El {
                         .compact()
                         .chosen(c.checked)
                         .disabled(busy);
-                    El::from(choice.build((i, n), t, press(c)))
+                    let item_key = c.key.clone();
+                    El::from(choice.build((i, n), t, press(c))).on_focus_change(
+                        move |state: &mut State, focused: bool, _: &mut Tx| {
+                            if focused && let Some(draft) = state.window.chief.draft.as_mut() {
+                                draft.held = true;
+                                draft.last_radio = Some(Group::Model);
+                                draft.wants_focus = false;
+                                draft.holder = Some(item_key.clone());
+                            }
+                        },
+                    )
                 },
             ))
         }
-    }
+    };
+    built.on_focus_within_change(move |state: &mut State, within: bool, tx: &mut Tx| {
+        on_group_focus_within(state, group, within, tx);
+    })
 }
 
 fn field(key: &str, label: &'static str, control: El, t: &Tokens) -> Block {
@@ -738,8 +852,9 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let frame = Frame::panel(t);
     let surface = popover
         .build(t)
+        .on_focus_within_change(on_popover_focus_within)
         .on_press_outside(|state: &mut State, tx: &mut Tx| {
-            let over_the_window = state.window.layer.is_some();
+            let over_the_window = state.window.layer().is_some();
             super::dismiss(state, !over_the_window, tx)
         });
     let notch = el()

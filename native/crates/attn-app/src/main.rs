@@ -114,7 +114,6 @@ fn main() -> ExitCode {
             None
         });
     let waker = handle.clone();
-    let wall = attn_app::WallClock::system();
     let main = handle.clone();
     let logo_cache_dir = launch.instance.data_dir.join("cache").join("harness-logos");
     let (links, _window) = attn_app::connect(
@@ -130,11 +129,7 @@ fn main() -> ExitCode {
         let home = links.home.commands();
         attn_app::network::watch(move || home.network_changed())
     };
-    let opener = Arc::new(attn_app::window_host::NativeOpener {
-        store: store.clone(),
-        links: links.commands(),
-        wall,
-    });
+    let opener = Arc::new(attn_app::window_host::NativeOpener);
     #[cfg(target_os = "macos")]
     let capture = (
         store.clone(),

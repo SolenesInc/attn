@@ -141,7 +141,9 @@ pub(crate) fn read(state: &mut State, id: &SurfaceId, path: String, tx: &mut Tx)
 
 pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Nav, tx: &mut Tx) {
     if matches!(id, SurfaceId::Fullscreen) {
-        state.notebook.last_path = Some(path.clone());
+        let mut shared = state.shared.notebook.lock().unwrap();
+        shared.last_path = Some(path.clone());
+        shared.revision += 1;
     }
     remember_path(state, id, &path, tx);
     let root = root_of(state, id);
@@ -623,26 +625,19 @@ fn landed(state: &mut State, place: &Place, tx: &mut Tx) {
             {
                 let (tile, host, root, open) = shelved.into_parts();
                 let (path, content, hash) = (open.path, open.disk, open.hash);
-                crate::desktop::to_main(
-                    state,
-                    Box::new(move |state: &mut State, _: &mut Tx| {
-                        let sid = SurfaceId::Tile(tile);
-                        if let Some(surface) = state.notebook.surface_mut(&sid)
-                            && surface.host == host
-                            && surface.root == root
-                            && let Some(shown) = surface.open_mut()
-                            && shown.path == path
-                            && shown.live.is_none()
-                            && !shown.block_ot
-                            && !shown.dirty()
-                            && shown.save.writing.is_none()
-                            && (shown.disk != content || shown.hash != hash)
-                        {
-                            shown.reread(content, hash);
-                            state.notebook.revision += 1;
-                        }
-                    }),
-                );
+                {
+                    let mut shared = state.shared.notebook.lock().unwrap();
+                    shared.rereads.push(super::SharedReread {
+                        tile,
+                        host,
+                        root,
+                        path,
+                        content,
+                        hash,
+                    });
+                    shared.revision += 1;
+                }
+                state.shared.wake_main();
             }
         }
     }

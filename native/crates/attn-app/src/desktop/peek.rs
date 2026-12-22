@@ -201,6 +201,7 @@ pub(crate) fn dismiss(state: &mut State, tx: &mut Tx) -> bool {
     let Some(open) = peeks.open.take() else {
         return false;
     };
+    state.window.leave_overlay(crate::focus::Overlay::DeskPeek);
     if tx.focused() == Some(field_key(&open.leaf).as_str()) {
         tx.blur();
     }
@@ -241,6 +242,7 @@ pub(crate) fn expire(state: &mut State, tx: &mut Tx) -> bool {
             }) => show(state, desktop, leaf, &entry),
             _ => {
                 peeks.open = None;
+                state.window.leave_overlay(crate::focus::Overlay::DeskPeek);
             }
         }
     }
@@ -291,6 +293,10 @@ fn show(state: &mut State, desktop: String, leaf: String, entry: &str) {
         runtime,
         screen: Screen::default(),
     });
+    state.window.push_overlay(
+        crate::focus::Overlay::DeskPeek,
+        crate::focus::FocusReturn::None,
+    );
 }
 
 fn start_read(state: &mut State, runtime: String, tx: &mut Tx) {
@@ -478,7 +484,7 @@ fn title(state: &State, open: &Open) -> String {
                 (
                     Some(&state.window.garden),
                     Some(&state.notebook),
-                    Some(&state.window.artifacts.feeds),
+                    Some(&state.shared),
                 ),
                 tree,
                 &open.leaf,
@@ -730,7 +736,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
         (
             Some(&state.window.garden),
             Some(&state.notebook),
-            Some(&state.window.artifacts.feeds),
+            Some(&state.shared),
         ),
         tree,
         &open.leaf,

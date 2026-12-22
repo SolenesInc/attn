@@ -297,6 +297,10 @@ impl Window {
         self.rt.update(|world, _| f(world));
     }
 
+    pub fn update_tx(&mut self, f: impl FnOnce(&mut World, &mut Tx)) {
+        self.rt.update(f);
+    }
+
     pub fn stats(&self, tile: &str) -> Stats {
         self.world()
             .scripts

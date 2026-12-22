@@ -14,13 +14,11 @@ pub struct Notebook {
     pub(crate) fullscreen: Option<Surface>,
     pub(crate) tiles: BTreeMap<String, Surface>,
     pub(crate) shelf: Shelf,
-    pub(crate) last_path: Option<String>,
     pub(crate) visited: BTreeMap<String, Vec<(String, i64)>>,
     pub(crate) watches: BTreeMap<(String, Option<String>), Option<String>>,
     pub(crate) finder: Option<super::finder::Finder>,
     pub(crate) after_save: BTreeMap<SurfaceId, super::io::Then>,
     pub(crate) last_agents_prune_desktops: usize,
-    pub(crate) tile_owners: BTreeMap<String, (String, String)>,
     pub(crate) root_picker: Option<String>,
     pub(crate) window_w: f32,
     pub(crate) revision: u64,
@@ -28,7 +26,6 @@ pub struct Notebook {
     pub(crate) block_docs: super::block_docs::BlockDocs,
     pub(crate) agents: BTreeMap<SurfaceId, super::agent::Agent>,
     pub(crate) collab: BTreeMap<SurfaceId, super::collab::CollabUi>,
-    pub(crate) landing: BTreeMap<String, usize>,
     pub(crate) closed_input: TextEdit,
     pub(crate) next_local_refine: u64,
     next_write: u64,
@@ -501,6 +498,12 @@ impl Notebook {
 pub(crate) struct Shelf {
     edits: Vec<Shelved>,
     next: u64,
+}
+
+impl Shelf {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.edits.is_empty()
+    }
 }
 
 pub(crate) struct Shelved {

@@ -98,7 +98,7 @@ fn icon_of(session: &attn_protocol::Session) -> Glyph {
 pub(crate) type TitleSources<'a> = (
     Option<&'a crate::garden::Garden>,
     Option<&'a crate::notebook::Notebook>,
-    Option<&'a crate::artifact::feeds::Feeds>,
+    Option<&'a crate::AppStore>,
 );
 
 pub(super) fn member(
@@ -279,7 +279,7 @@ impl Shelf {
                             (
                                 Some(&state.window.garden),
                                 Some(&state.notebook),
-                                Some(&state.window.artifacts.feeds),
+                                Some(&state.shared),
                             ),
                         ),
                         &tree,

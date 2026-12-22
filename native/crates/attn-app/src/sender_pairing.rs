@@ -35,13 +35,33 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     if state.window.sender_pairing.shown == request {
         return;
     }
-    let focus = request.is_some();
+    let was_shown = state.window.sender_pairing.shown.is_some();
     state.window.sender_pairing = SenderPairing {
-        shown: request,
+        shown: request.clone(),
         ..SenderPairing::default()
     };
-    if focus {
-        tx.focus(DENY, true);
+    match (was_shown, request.is_some()) {
+        (false, true) => {
+            let ret = crate::focus::FocusReturn::from_tx(tx);
+            state.window.open_overlay_focus(
+                crate::focus::Overlay::SenderPairing,
+                DENY,
+                true,
+                ret,
+                tx,
+            );
+        }
+        (true, true) => {
+            state
+                .window
+                .focus_overlay(crate::focus::Overlay::SenderPairing, DENY, true, tx);
+        }
+        (true, false) => {
+            state
+                .window
+                .pop_overlay(crate::focus::Overlay::SenderPairing, tx);
+        }
+        (false, false) => {}
     }
 }
 

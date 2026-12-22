@@ -194,28 +194,36 @@ pub(crate) fn act(
             surface,
             ..SurfaceActionMessage::new()
         },
-        move |_, answer, _| match answer.parse::<SurfaceActionResultEvent>() {
-            Some(SurfaceActionResultEvent {
-                success: true,
-                outcome: Some(ref out),
-                reason,
-                ..
-            }) => match out.as_str() {
-                "ok" => outcome.ok(),
-                "refused" => outcome.refused(reason.unwrap_or_default()),
-                _ => outcome.unknown(reason),
-            },
-            Some(SurfaceActionResultEvent {
-                success: true,
-                outcome: None,
-                ..
-            }) => outcome.ok(),
-            Some(SurfaceActionResultEvent {
-                success: false,
-                error,
-                ..
-            }) => outcome.refused(error.unwrap_or_default()),
-            _ => drop(outcome),
+        move |state, answer, tx| {
+            match answer.parse::<SurfaceActionResultEvent>() {
+                Some(SurfaceActionResultEvent {
+                    success: true,
+                    outcome: Some(ref out),
+                    reason,
+                    ..
+                }) => match out.as_str() {
+                    "ok" => outcome.ok(),
+                    "refused" => outcome.refused(reason.unwrap_or_default()),
+                    _ => outcome.unknown(reason),
+                },
+                Some(SurfaceActionResultEvent {
+                    success: true,
+                    outcome: None,
+                    ..
+                }) => outcome.ok(),
+                Some(SurfaceActionResultEvent {
+                    success: false,
+                    error,
+                    ..
+                }) => outcome.refused(error.unwrap_or_default()),
+                _ => drop(outcome),
+            }
+            if let Some(place) = state.window.keyboard.as_ref().map(|h| TileKey {
+                desktop: h.desktop.clone(),
+                tile: h.pane.clone(),
+            }) {
+                state.views.scripts.apply_pending_focus(&place, tx);
+            }
         },
         tx,
     );

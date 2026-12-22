@@ -650,10 +650,17 @@ pub(crate) fn take(
     }
     let tile = place.tile.clone();
     let place = place.clone();
-    let heard = match (&ev.key, ev.mods.shift) {
-        (Key::Text(text), _) if text == " " => Some(Listen::Toggle),
-        (Key::Left, true) => Some(Listen::Seek(-super::sounds::SEEK_SECONDS)),
-        (Key::Right, true) => Some(Listen::Seek(super::sounds::SEEK_SECONDS)),
+    let scoped = state
+        .keymap
+        .scoped_command(crate::keymap::CommandScope::View, ev, tx);
+    let heard = match scoped {
+        Some(crate::keymap::ScopedCommand::ViewClipToggle) => Some(Listen::Toggle),
+        Some(crate::keymap::ScopedCommand::ViewClipBack) => {
+            Some(Listen::Seek(-super::sounds::SEEK_SECONDS))
+        }
+        Some(crate::keymap::ScopedCommand::ViewClipForward) => {
+            Some(Listen::Seek(super::sounds::SEEK_SECONDS))
+        }
         _ => None,
     };
     if let Some(heard) = heard

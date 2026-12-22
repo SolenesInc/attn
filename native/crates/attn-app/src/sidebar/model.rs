@@ -255,7 +255,7 @@ pub(crate) fn tile_title_with_draft(
     draft_title: Option<&str>,
     seeds: &[std::sync::Arc<attn_protocol::Seed>],
     garden: Option<&crate::garden::Garden>,
-    artifacts: Option<&crate::artifact::feeds::Feeds>,
+    artifacts: Option<&crate::AppStore>,
 ) -> String {
     if let Some(view) = crate::BuiltInView::shown_by(kind, Some(params)) {
         return view.title().to_owned();
@@ -700,7 +700,7 @@ pub fn desktop_lines(
     facts: &Facts,
     garden: Option<&crate::garden::Garden>,
     notebook: Option<&crate::notebook::Notebook>,
-    artifacts: Option<&crate::artifact::feeds::Feeds>,
+    artifacts: Option<&crate::AppStore>,
     home: bool,
     on_screen: &[String],
     crew_entries: &[super::crew::DesktopEntry],

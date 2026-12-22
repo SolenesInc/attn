@@ -98,7 +98,7 @@ pub(super) fn blocks(state: &State, t: &Tokens) -> Vec<Block> {
     let list = extensions.added.iter().fold(
         List::new(KEY, format!("Chrome extensions in {name}")).heading(),
         |list, added| {
-            let waits = state.browser.extension_waits(profile, &added.id);
+            let waits = crate::browser::extension_waits(&state.shared, profile, &added.id);
             list.row(row(added, waits, busy, t))
         },
     );
@@ -149,7 +149,7 @@ pub(super) fn blocks(state: &State, t: &Tokens) -> Vec<Block> {
     if let Some(why) = &extensions.refused {
         blocks.push(Notice::error(ERROR, why.clone()).build(t));
     }
-    if let Some(why) = state.browser.extensions_refused(profile) {
+    if let Some(why) = crate::browser::extensions_refused(&state.shared, profile) {
         blocks.push(
             Notice::error(
                 format!("{KEY}.settled"),

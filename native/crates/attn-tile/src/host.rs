@@ -492,12 +492,22 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
 
     /// Sends a synthetic key press (such as from `attn surface press`) to the surface drawn at
     /// `key`.
-    pub fn press_surface_key(&self, key: &K, ev: &rune::KeyEvent) -> bool {
+    pub fn press_surface_key(&self, key: &K, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
         let tile = self.tiles.borrow().get(key).cloned();
         let Some(tile) = tile.filter(|t| t.running()) else {
             return false;
         };
-        crate::surface::press_key(&tile.screen, &tile.doors, ev)
+        let handled = crate::surface::press_key(&tile.screen, &tile.doors, ev);
+        if handled {
+            flush_doors_focus(&tile.doors, Some(&tile.screen), tx);
+        }
+        handled
+    }
+
+    pub fn apply_pending_focus(&self, key: &K, tx: &mut Tx) -> bool {
+        let tile = self.tiles.borrow().get(key).cloned();
+        tile.filter(|t| t.running())
+            .is_some_and(|tile| flush_doors_focus(&tile.doors, Some(&tile.screen), tx))
     }
 
     fn draw_source(
@@ -530,21 +540,23 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let started_animating = !was_animating && tile.doors.borrow().animate;
         let wake_after = tile.screen.render_wake_at();
         let new_deadline = wake_after.is_some() && wake_after != wake_before;
-        if (*tile.reported.borrow() != Some(tile.told())
-            || tile.doors.borrow().focus.is_some()
-            || started_animating
-            || new_deadline)
+        if (*tile.reported.borrow() != Some(tile.told()) || started_animating || new_deadline)
             && let Some(waker) = self.waker.borrow().clone()
         {
             waker();
         }
         let doors = tile.doors.clone();
+        let mount_doors = tile.doors.clone();
+        let mount_screen = tile.screen.clone();
         col()
             .key(format!("tile.{}.script", tile.name.borrow()))
             .w_full()
             .grow(1.0)
             .min_h(0.0)
             .clip_soft(0.0)
+            .on_mount(move |_: &mut S, tx: &mut Tx| {
+                let _ = flush_doors_focus(&mount_doors, Some(&mount_screen), tx);
+            })
             .on_layout_any(move |rect, _| doors.borrow_mut().size = [rect[2], rect[3]])
             .child(body)
     }
@@ -762,9 +774,6 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 tile.screen.release_keyboard();
             }
             tile.shown.set(here);
-            if here {
-                tile.screen.keep_keyboard(tx);
-            }
         }
         let mut cheapest_first: Vec<&Rc<Tile<K>>> = tiles
             .iter()
@@ -957,22 +966,6 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             }
         }
         for tile in &tiles {
-            let (asked, root) = {
-                let mut doors = tile.doors.borrow_mut();
-                (doors.focus.take(), doors.root.clone())
-            };
-            if let Some((key, ring)) = asked {
-                tile.screen.cursor_into(&key);
-                let name = tile.name.borrow();
-                tx.focus(
-                    if root == Some(key.clone()) {
-                        rendered(&name)
-                    } else {
-                        key
-                    },
-                    ring,
-                );
-            }
             if let Some(key) = tile.doors.borrow_mut().reveal.take() {
                 tx.scroll_into_view_in(rendered(&tile.name.borrow()), key);
             }
@@ -1358,6 +1351,7 @@ pub(crate) fn options<S: 'static>(
     pastes: Option<Paste<S>>,
 ) -> ScriptOptions {
     let (around, read, logged) = (doors.clone(), doors.clone(), doors.clone());
+    let around_screen = screen.cloned();
     let (bound, started_doors, binds, exported) = (
         doors.clone(),
         doors.clone(),
@@ -1425,11 +1419,16 @@ pub(crate) fn options<S: 'static>(
             };
             let ((), ms) = fences::cpu_ms(|| run(tx.as_deref_mut()));
             around.borrow().publish_canvases();
-            let mut d = around.borrow_mut();
-            d.spent_ms += ms;
-            d.user_event = false;
-            if d.fence_hits.len() > hits {
-                d.asks.truncate(asks);
+            {
+                let mut d = around.borrow_mut();
+                d.spent_ms += ms;
+                d.user_event = false;
+                if d.fence_hits.len() > hits {
+                    d.asks.truncate(asks);
+                }
+            }
+            if let Some(tx) = tx.as_deref_mut() {
+                flush_doors_focus(&around, around_screen.as_deref(), tx);
             }
         })
         .around_read(move |_, run| {
@@ -1547,6 +1546,36 @@ pub fn part_key(drawing: &str, key: &str) -> String {
 /// The key the drawing of the screen drawn under `name` takes, in place of its root's own.
 fn rendered(name: &str) -> String {
     format!("tile.{name}.render")
+}
+
+pub(crate) fn flush_doors_focus(doors: &SharedDoors, screen: Option<&Screen>, tx: &mut Tx) -> bool {
+    let (asked, root, name, reveal) = {
+        let mut d = doors.borrow_mut();
+        (
+            d.focus.take(),
+            d.root.clone(),
+            d.name.clone(),
+            d.reveal.take(),
+        )
+    };
+    let focused = if let Some((key, ring)) = asked {
+        if let Some(screen) = screen {
+            screen.cursor_into(&key);
+        }
+        let target = if root.as_deref() == Some(key.as_str()) {
+            rendered(&name)
+        } else {
+            key
+        };
+        tx.focus_when_shown(target, ring);
+        true
+    } else {
+        false
+    };
+    if let Some(key) = reveal {
+        tx.scroll_into_view_in(rendered(&name), key);
+    }
+    focused
 }
 
 fn entered<T>(doors: &SharedDoors, f: impl FnOnce() -> T) -> (T, f64) {

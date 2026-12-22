@@ -409,6 +409,7 @@ pub(crate) fn remove_marks(state: &mut State, id: &SurfaceId, mark_ids: &[String
     }
     if removed {
         state.drafts.revision += 1;
+        crate::markdown::drafts::publish_dirty(state);
         crate::markdown::drafts::save_now(state, &uri, tx);
     }
     let empty = state.drafts.get(&uri).is_none_or(|d| d.marks.is_empty());

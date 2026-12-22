@@ -44,11 +44,6 @@ pub(crate) use view::{frame_layer, panel};
 pub(super) struct CancelWaitConfirm {
     pub(super) seed_id: String,
     pub(super) tender: String,
-    pub(super) back: Option<String>,
-}
-
-pub(crate) fn modal_open(state: &State) -> bool {
-    state.window.garden.cancel_wait.is_some() || v2::modal_open(state)
 }
 
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
@@ -58,8 +53,6 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
         cancel_wait_dialog(confirm, t, layers);
     }
 }
-
-pub(crate) use state_menu::is_open as state_menu_open;
 
 pub(super) fn wake_wait_now(state: &mut State, seed_id: &str, tx: &mut Tx) {
     let seed_id = seed_id.to_owned();
@@ -83,19 +76,28 @@ pub(super) fn ask_cancel_wait(
     back: Option<String>,
     tx: &mut Tx,
 ) {
+    let ret = back
+        .clone()
+        .map(|key| crate::focus::FocusReturn::Control { key, ring: true })
+        .unwrap_or_else(|| crate::focus::FocusReturn::from_tx(tx));
     state.window.garden.cancel_wait = Some(CancelWaitConfirm {
         seed_id: seed_id.to_owned(),
         tender: tender.to_owned(),
-        back,
     });
-    tx.focus("garden.wait.cancel.yes", true);
+    state.window.open_overlay_focus(
+        crate::focus::Overlay::GardenCancelWait,
+        "garden.wait.cancel.yes",
+        true,
+        ret,
+        tx,
+    );
 }
 
 fn dismiss_cancel_wait(state: &mut State, tx: &mut Tx) {
-    if let Some(confirm) = state.window.garden.cancel_wait.take()
-        && let Some(back) = confirm.back
-    {
-        tx.focus(back, true);
+    if state.window.garden.cancel_wait.take().is_some() {
+        state
+            .window
+            .pop_overlay(crate::focus::Overlay::GardenCancelWait, tx);
     }
 }
 
@@ -103,9 +105,9 @@ fn confirm_cancel_wait(state: &mut State, tx: &mut Tx) {
     let Some(confirm) = state.window.garden.cancel_wait.take() else {
         return;
     };
-    if let Some(back) = confirm.back {
-        tx.focus(back, true);
-    }
+    state
+        .window
+        .pop_overlay(crate::focus::Overlay::GardenCancelWait, tx);
     let seed_id = confirm.seed_id;
     state.act(
         |request_id| SeedWaitEndMessage {
@@ -322,6 +324,9 @@ pub(super) struct SearchState {
 
 #[derive(Default)]
 pub(crate) struct Garden {
+    shared: Arc<crate::AppStore>,
+    shared_rev: u64,
+    window_key: Option<String>,
     marked: (usize, String),
     reach: (Vec<(String, String)>, usize),
     pushes: (usize, usize),
@@ -352,10 +357,82 @@ pub(crate) struct Garden {
     pub(super) plan_editors: plan_editor::PlanEditors,
 }
 
+impl Garden {
+    pub(crate) fn attach(&mut self, shared: Arc<crate::AppStore>) {
+        self.shared = shared;
+        self.shared_rev = 0;
+    }
+
+    pub(crate) fn set_window_key(&mut self, key: Option<String>) {
+        self.window_key = key;
+    }
+
+    pub(crate) fn publish_reading(&self, id: &str) {
+        if let Some(reading) = self.readings.get(id).cloned() {
+            self.shared
+                .publish_garden_reading(id.to_owned(), reading, self.window_key.as_deref());
+        }
+    }
+
+    pub(crate) fn publish_fold(&self, key: &str, open: bool) {
+        self.shared
+            .publish_garden_fold(key.to_owned(), open, self.window_key.as_deref());
+    }
+
+    pub(crate) fn sync_shared(&mut self) -> bool {
+        let (rev, readings, folds) = {
+            let shared = self.shared.garden.lock().unwrap();
+            if shared.revision == self.shared_rev {
+                return false;
+            }
+            (
+                shared.revision,
+                shared.readings.clone(),
+                shared.folds.clone(),
+            )
+        };
+        self.shared_rev = rev;
+        let mut changed = false;
+        for (id, reading) in readings {
+            let replace = match self.readings.get(&id) {
+                None => true,
+                Some(existing) => {
+                    existing.waiting.is_none()
+                        && (reading.answered && !existing.answered
+                            || reading.asked > existing.asked
+                            || reading.document.as_ref().map(Arc::as_ptr)
+                                != existing.document.as_ref().map(Arc::as_ptr)
+                            || reading.seed.as_ref().map(Arc::as_ptr)
+                                != existing.seed.as_ref().map(Arc::as_ptr))
+                }
+            };
+            if replace {
+                self.readings.insert(id, reading);
+                changed = true;
+            }
+        }
+        if self.folds != folds {
+            self.folds = folds;
+            changed = true;
+        }
+        if changed {
+            self.revision += 1;
+        }
+        changed
+    }
+
+    pub(crate) fn clear_overlays(&mut self) {
+        self.bed_form = None;
+        self.bed_picker = None;
+        self.state_menu = None;
+        self.cancel_wait = None;
+    }
+}
+
 type Followed = (usize, usize);
 
-#[derive(Default)]
-struct Reading {
+#[derive(Clone, Default)]
+pub(crate) struct Reading {
     asked: Option<Followed>,
     waiting: Option<String>,
     document: Option<Arc<SeedDocument>>,
@@ -465,6 +542,7 @@ pub(crate) fn close(state: &mut State) {
     window.garden.bed_picker = None;
     window.garden.state_menu = None;
     window.garden.cancel_wait = None;
+    window.leave_overlay(crate::focus::Overlay::GardenCancelWait);
     window.garden.pages.clear();
     window.garden.search = SearchState::default();
     window.close_drawer(Drawer::Garden);
@@ -547,6 +625,11 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             garden.bed_picker = None;
             garden.state_menu = None;
             garden.cancel_wait = None;
+            state
+                .window
+                .ephemeral
+                .focus
+                .leave_overlay(crate::focus::Overlay::GardenCancelWait);
             garden.trail.clear();
             garden.wide_in = None;
             garden.pending_open = None;
@@ -713,6 +796,7 @@ fn read(state: &mut State, id: String, push: Followed, tx: &mut Tx) {
                         }
                     }
                     state.window.garden.revision += 1;
+                    state.window.garden.publish_reading(&id);
                     if trail_changed || missed_a_change {
                         follow(state, tx);
                     } else {
@@ -754,6 +838,7 @@ fn read(state: &mut State, id: String, push: Followed, tx: &mut Tx) {
                 }
             }
             state.window.garden.revision += 1;
+            state.window.garden.publish_reading(&id);
             if shrank_trail || missed_a_change {
                 follow(state, tx);
             }
@@ -1734,9 +1819,10 @@ pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn app_key(state: &State, ev: &KeyEvent, find: bool, tx: &Tx) -> bool {
-    if !matches!(state.window.hints, crate::hints::Hints::Off)
+    if !matches!(state.window.ephemeral.hints, crate::hints::Hints::Off)
         || state
             .window
+            .ephemeral
             .leader
             .as_ref()
             .is_some_and(|leader| tx.clock() < leader.until)
@@ -1746,13 +1832,10 @@ fn app_key(state: &State, ev: &KeyEvent, find: bool, tx: &Tx) -> bool {
     if ev.key == Key::Escape {
         return false;
     }
-    let ctx = crate::keymap::KeyContext {
-        page: crate::browser::holds_keys(state),
-        ..crate::keymap::KeyContext::default()
-    };
+    let ctx = crate::keys::context(state, tx, false);
     match state.keymap.resolve(ev, tx, &ctx) {
         Press::Unbound => false,
-        Press::Action(Action::TerminalFind) => !find,
+        Press::Action(Action::TerminalFind) | Press::Held(Action::TerminalFind) => !find,
         _ => true,
     }
 }

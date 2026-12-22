@@ -57,7 +57,7 @@ impl Overview {
 }
 
 pub(crate) fn open(state: &State) -> Option<&Overview> {
-    (state.window.layer == Some(Layer::Overview))
+    (state.window.layer() == Some(Layer::Overview))
         .then_some(state.window.overview.as_ref())
         .flatten()
 }
@@ -411,15 +411,43 @@ pub(crate) fn held_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     cancels
 }
 
+pub(crate) fn run_scoped(
+    state: &mut State,
+    command: crate::keymap::ScopedCommand,
+    tx: &mut Tx,
+) -> bool {
+    let Some(overview) = open(state) else {
+        return false;
+    };
+    match command {
+        crate::keymap::ScopedCommand::OverviewDismiss => dismiss(state, tx),
+        crate::keymap::ScopedCommand::OverviewSend => send(state, tx),
+        crate::keymap::ScopedCommand::OverviewLand => {
+            let at = overview.at.clone();
+            land(state, at, tx);
+        }
+        _ => return false,
+    }
+    true
+}
+
 pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if held_key(state, ev, tx) {
         return true;
     }
-    let Some(overview) = open(state) else {
+    if open(state).is_none() {
         return false;
-    };
+    }
     if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
         return false;
+    }
+    if let Some(command) =
+        state
+            .keymap
+            .scoped_command(crate::keymap::CommandScope::Overview, ev, tx)
+        && run_scoped(state, command, tx)
+    {
+        return true;
     }
     let toward = match crate::vim::list_key(&state.facts.settings, ev) {
         Key::Left => Some(Toward::Left),
@@ -433,12 +461,6 @@ pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     match &ev.key {
-        Key::Escape => dismiss(state, tx),
-        Key::Enter if ev.mods.shift => send(state, tx),
-        Key::Enter => {
-            let at = overview.at.clone();
-            land(state, at, tx);
-        }
         Key::Text(typed) => {
             let Some(slot) = typed.parse::<i64>().ok().filter(|n| (1..=9).contains(n)) else {
                 return false;

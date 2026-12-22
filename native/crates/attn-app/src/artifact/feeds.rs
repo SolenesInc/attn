@@ -14,6 +14,20 @@ pub(crate) struct Feeds {
     links: u64,
 }
 
+impl Feeds {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.by_id.is_empty()
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct FeedInfo {
+    pub(crate) name: Option<String>,
+    pub(crate) latest: Option<u32>,
+    pub(crate) withdrawn: bool,
+    pub(crate) receiver: Option<Receiver>,
+}
+
 pub(crate) struct Feed {
     pub(crate) name: Option<String>,
     pub(crate) latest: Option<u32>,
@@ -73,13 +87,25 @@ enum Event {
 }
 
 impl Feeds {
-    pub(crate) fn start(&mut self, wake: rune::Waker) {
-        self.wake = Some(wake);
-        self.heard = Some(channel());
+    pub(crate) fn start_once(&mut self, wake: rune::Waker) {
+        if self.heard.is_none() {
+            self.wake = Some(wake);
+            self.heard = Some(channel());
+        }
     }
 
     pub(crate) fn of(&self, id: &str) -> Option<&Feed> {
         self.by_id.get(id)
+    }
+
+    pub(crate) fn info(&self, id: &str) -> Option<FeedInfo> {
+        let feed = self.by_id.get(id)?;
+        Some(FeedInfo {
+            name: feed.name.clone(),
+            latest: feed.latest,
+            withdrawn: feed.withdrawn,
+            receiver: feed.receiver.clone(),
+        })
     }
     pub(crate) fn reconnected(&mut self) {
         self.links += 1;
@@ -236,27 +262,42 @@ impl Events {
 
 pub(crate) fn poll(state: &mut State) -> bool {
     let tiles = super::tile::keep(state);
-    let changed = state.window.artifacts.feeds.take_heard();
-    if changed {
-        state.window.artifacts.revision += 1;
-    }
-    let panels = &state.window.asks.panels;
-    let artifacts = &state.window.artifacts;
-    if artifacts.feeds.by_id.is_empty() && !panels.has_artifacts() && artifacts.tiles.is_empty() {
-        return changed || tiles;
-    }
-    let wanted = if crate::setting::on(&state.facts.settings, super::SETTING) {
-        let mut wanted = panels.artifacts();
-        wanted.extend(super::tile::shown_ids(state));
-        wanted
-    } else {
-        HashSet::new()
-    };
-    state
+    let asks_wanted = state
         .window
-        .artifacts
-        .feeds
-        .keep(wanted, state.daemon.daemon());
+        .tile
+        .is_none()
+        .then(|| state.window.asks.panels.artifacts());
+    let enabled = crate::setting::on(&state.facts.settings, super::SETTING);
+    let daemon = state.daemon.daemon();
+    let changed = {
+        let mut shared = state.shared.artifacts.lock().unwrap();
+        if let Some(asks_wanted) = asks_wanted {
+            shared.asks_wanted = asks_wanted;
+        }
+        let changed = shared.feeds.take_heard();
+        if changed {
+            shared.revision += 1;
+        }
+        if !shared.feeds.by_id.is_empty()
+            || !shared.asks_wanted.is_empty()
+            || !shared.tiles.is_empty()
+        {
+            let wanted = if enabled {
+                let mut wanted = shared.asks_wanted.clone();
+                wanted.extend(shared.tiles.values().map(|shown| shown.id.clone()));
+                wanted
+            } else {
+                HashSet::new()
+            };
+            shared.feeds.keep(wanted, daemon);
+        }
+        changed
+    };
+    if changed || tiles {
+        state
+            .shared
+            .wake_peers(state.window.tile.as_ref().map(|t| t.key()));
+    }
     changed || tiles
 }
 

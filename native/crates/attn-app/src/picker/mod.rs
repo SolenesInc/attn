@@ -170,7 +170,7 @@ pub(crate) fn new_session(
         && let Some(launcher) = state.window.launching.shown_inline()
     {
         let key = launcher.field_key();
-        if state.window.layer.is_none() {
+        if state.window.layer().is_none() {
             tx.focus(key, false);
         }
         return;
@@ -180,7 +180,7 @@ pub(crate) fn new_session(
 
 pub(crate) fn new_note(state: &mut State, tx: &mut Tx) {
     let which = match state.window.launching.shown_inline() {
-        Some(launcher) if state.window.layer.is_none() => {
+        Some(launcher) if state.window.layer().is_none() => {
             tx.focus(launcher.field_key(), false);
             Which::Inline
         }

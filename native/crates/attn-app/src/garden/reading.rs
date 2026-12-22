@@ -136,7 +136,7 @@ fn list_key(state: &mut State, reader: Option<Doc>, ev: &KeyEvent, tx: &mut Tx) 
         tx.focus(READER, false);
         return true;
     }
-    let command = match vim::step(&mut state.window.vim_prefix, LIST, ev, tx) {
+    let command = match vim::step(&mut state.window.ephemeral.vim_prefix, LIST, ev, tx) {
         Step::Pending => return true,
         Step::Command(command) => command,
         Step::None => return false,

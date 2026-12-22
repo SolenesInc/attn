@@ -955,6 +955,7 @@ fn select(f: &Form, c: Choice) -> Select {
                     Some(open) if open == toggled => None,
                     _ => Some(toggled.clone()),
                 };
+                super::sync_overlay(state);
             }
         })
         .on_close(move |state: &mut State| {
@@ -962,11 +963,13 @@ fn select(f: &Form, c: Choice) -> Select {
                 && f.open_select.as_deref() == Some(closed.as_str())
             {
                 f.open_select = None;
+                super::sync_overlay(state);
             }
         })
         .on_choose(move |state: &mut State, label: &str, _: &mut Tx| {
             if let Some(f) = form_mut(state) {
                 f.open_select = None;
+                super::sync_overlay(state);
             }
             if let Some(i) = options.iter().position(|o| o == label) {
                 pick(state, i);
@@ -1186,6 +1189,7 @@ fn zone_keys(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Some(i) => ZoneSuggestions::Shown { active: Some(i) },
         None => ZoneSuggestions::Hidden,
     };
+    super::sync_overlay(state);
     true
 }
 
@@ -1214,7 +1218,7 @@ fn zone_suggestions(f: &Form, t: &Tokens, layers: &mut Vec<El>) {
 
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let Some(f) = form(state) else { return };
-    if state.window.layer.is_none() {
+    if state.window.layer().is_none() {
         crate::launch_desktop::overlay(state, t, layers);
     }
     zone_suggestions(f, t, layers);
@@ -1320,6 +1324,7 @@ fn choice_trigger(f: &Form, c: &Choice, t: &Tokens) -> El {
                     Some(open) if open == toggled => None,
                     _ => Some(toggled.clone()),
                 };
+                super::sync_overlay(state);
             }
         }),
     )
@@ -1447,6 +1452,7 @@ fn next_runs(f: &Form, t: &Tokens) -> Vec<Block> {
         .on_change(|s: &mut State, tx: &mut Tx| {
             if let Some(f) = form_mut(s) {
                 f.zone_suggestions = ZoneSuggestions::Shown { active: None };
+                super::sync_overlay(s);
             }
             super::follow_preview(s, tx);
         })

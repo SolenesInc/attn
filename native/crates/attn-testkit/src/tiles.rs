@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use attn_app::State;
 use attn_app::desktop::layout::Frame;
 use attn_app::desktop::{Opened, Opener, Setup};
-use attn_client::{Pulse, Store, Subscription};
+use attn_client::Pulse;
 use rune::{Compositor, Env, Runtime};
 
 use crate::screen::Screen;
@@ -118,7 +118,6 @@ pub(crate) struct TileRuntime {
     pub frame: Arc<Mutex<Frame>>,
     terminals: attn_app::TerminalInbox,
     screens: attn_app::screen::Screens,
-    _bound: Subscription,
 }
 
 /// One of the app's tile windows, as a test sees it.
@@ -132,15 +131,7 @@ pub struct TileWindowView {
 }
 
 impl TileRuntime {
-    pub(crate) fn open(
-        key: String,
-        frame: Frame,
-        setup: Setup,
-        store: &Store,
-        daemon: (attn_client::Commands, attn_client::Commands),
-        pulse: &Pulse,
-        wall: attn_app::WallClock,
-    ) -> TileRuntime {
+    pub(crate) fn open(key: String, frame: Frame, setup: Setup, pulse: &Pulse) -> TileRuntime {
         let env = Env {
             system_dark: true,
             scale: 2.0,
@@ -153,7 +144,6 @@ impl TileRuntime {
         let inbox: Arc<Mutex<Vec<attn_app::UpdateIf>>> = Arc::default();
         let placed = Arc::new(Mutex::new(frame));
         let read = placed.clone();
-        let shared = setup.shared.clone();
         let terminals = {
             let pulse = pulse.clone();
             setup.terminals.for_window(move || pulse.beat())
@@ -165,29 +155,15 @@ impl TileRuntime {
                 pulse.beat();
             })
         };
-        let set_up = setup.into_update(Box::new(move || Some(*read.lock().unwrap())), deliver_if);
+        let set_up = setup.into_update(
+            Box::new(move || Some(*read.lock().unwrap())),
+            terminals.clone(),
+            deliver_if,
+        );
         inbox.lock().unwrap().push(Box::new(move |state, tx| {
             set_up(state, tx);
             true
         }));
-        let bound = {
-            let (inbox, pulse) = (inbox.clone(), pulse.clone());
-            attn_app::bind(
-                shared,
-                store,
-                daemon,
-                terminals.clone(),
-                wall,
-                attn_app::LastProfile::default(),
-                move |update: attn_app::Update| {
-                    inbox.lock().unwrap().push(Box::new(move |state, tx| {
-                        update(state, tx);
-                        true
-                    }));
-                    pulse.beat();
-                },
-            )
-        };
         TileRuntime {
             key,
             runtime,
@@ -197,7 +173,6 @@ impl TileRuntime {
             frame: placed,
             terminals,
             screens: attn_app::screen::Screens::default(),
-            _bound: bound,
         }
     }
 

@@ -21,7 +21,7 @@ pub(crate) struct TileReads<'a> {
     pub(crate) machines: &'a Machines,
     pub(crate) logos: &'a crate::harness::logo::Logos,
 }
-pub(crate) use view::{button, card, card_open, health_tag, ink, tile_body};
+pub(crate) use view::{button, card, health_tag, ink, tile_body};
 
 pub(crate) const KIND: &str = "machines";
 const SETTING: &str = "machines_enabled";

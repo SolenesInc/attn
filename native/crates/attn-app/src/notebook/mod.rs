@@ -38,6 +38,34 @@ use crate::opener::NOTEBOOK_ROOT;
 use crate::requests::Refused;
 use crate::shell::Layer;
 
+pub(crate) struct SharedReread {
+    pub(crate) tile: String,
+    pub(crate) host: Option<String>,
+    pub(crate) root: Option<String>,
+    pub(crate) path: String,
+    pub(crate) content: String,
+    pub(crate) hash: String,
+}
+
+pub(crate) struct SharedSettled {
+    pub(crate) tile: String,
+    pub(crate) host: Option<String>,
+    pub(crate) root: Option<String>,
+    pub(crate) open: model::Handed,
+}
+
+pub(crate) struct SharedStoppedLive {
+    pub(crate) home: Home,
+    pub(crate) path: String,
+    pub(crate) target_path: String,
+    pub(crate) target_host: Option<String>,
+    pub(crate) notebook: Option<String>,
+    pub(crate) doc: String,
+    pub(crate) client: String,
+    pub(crate) text: String,
+    pub(crate) why: String,
+}
+
 const AUTOSAVE_S: f64 = attn_protocol::go_values::LIVE_DOC_WRITE_OUT_DELAY_MS as f64 / 1000.0;
 /// How long "Saved" shows after a save.
 const SAVED_S: f64 = 2.5;
@@ -106,7 +134,8 @@ fn start_fullscreen(state: &mut State, tx: &mut Tx) {
     let changes = changes_of(state, None);
     state.notebook.fullscreen = Some(Surface::new(None, notebook_root(state), changes));
     io::list(state, &id, "", tx);
-    match state.notebook.last_path.clone() {
+    let last_path = state.shared.notebook.lock().unwrap().last_path.clone();
+    match last_path {
         Some(path) => io::read(state, &id, path, tx),
         None => open_preferred(state, tx),
     }
@@ -323,13 +352,24 @@ fn params_for_markdown_file(state: &State, path: &str, host: Option<&str>) -> Pa
 }
 
 pub(crate) fn land_caret(state: &mut State, path: String, line: usize) {
-    state.notebook.landing.insert(path, line);
+    {
+        let mut shared = state.shared.notebook.lock().unwrap();
+        shared.landing.insert(path, line);
+        shared.revision += 1;
+    }
+    state
+        .shared
+        .wake_peers(state.window.tile.as_ref().map(|t| t.key()));
 }
 
 fn land_carets(state: &mut State, tx: &mut Tx) -> bool {
-    if state.notebook.landing.is_empty() {
-        return false;
-    }
+    let pending: std::collections::BTreeMap<String, usize> = {
+        let shared = state.shared.notebook.lock().unwrap();
+        if shared.landing.is_empty() {
+            return false;
+        }
+        shared.landing.clone()
+    };
     let landed: Vec<(String, String, usize)> = state
         .notebook
         .surfaces()
@@ -338,16 +378,25 @@ fn land_carets(state: &mut State, tx: &mut Tx) -> bool {
             let model::Draft::Note(editor) = &open.draft else {
                 return None;
             };
-            let line = *state.notebook.landing.get(&open.path)?;
+            let line = *pending.get(&open.path)?;
             (matches!(open.home, model::Home::Notebook(_)) && line <= editor.doc.len())
                 .then(|| (open.path.clone(), view::key(&id, "editor"), line))
         })
         .collect();
-    for (path, key, line) in &landed {
-        state.notebook.landing.remove(path);
+    if landed.is_empty() {
+        return false;
+    }
+    {
+        let mut shared = state.shared.notebook.lock().unwrap();
+        for (path, _, _) in &landed {
+            shared.landing.remove(path);
+        }
+        shared.revision += 1;
+    }
+    for (_, key, line) in &landed {
         reveal_line(state, key, Some(*line), tx);
     }
-    !landed.is_empty()
+    true
 }
 
 fn tile_root(state: &State) -> Option<String> {
@@ -427,6 +476,17 @@ fn shown_tiles(state: &State) -> Vec<(String, Params, bool, Option<String>)> {
         .collect()
 }
 
+pub(crate) fn has_pending_work(state: &State) -> bool {
+    state.notebook.fullscreen.is_some()
+        || !state.notebook.tiles.is_empty()
+        || !state.notebook.watches.is_empty()
+        || !state.notebook.agents.is_empty()
+        || !state.notebook.shelf.is_empty()
+        || !state.notebook.live.is_idle()
+        || !state.notebook.block_docs.is_idle()
+        || (state.window.tile.is_none() && state.shared.notebook_has_pending())
+}
+
 pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     if state.facts.connection != Connection::Connected {
         state.notebook.watches.clear();
@@ -434,7 +494,8 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     }
     let before = state.notebook.revision;
     let mut changed = place_tiles(state, tx);
-    changed |= hand_settled_to_main(state);
+    changed |= sync_shared(state, tx);
+    changed |= hand_settled_to_shared(state);
     changed |= bring_forward(state, tx);
     changed |= follow_watches(state, tx);
     changed |= follow_notebook(state, tx);
@@ -496,7 +557,13 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
         let leaving_sid = SurfaceId::Tile(tile.clone());
         live_docs::flush(state, &leaving_sid);
         block_docs::detach(state, &leaving_sid);
-        let owner = state.notebook.tile_owners.remove(&tile);
+        let owner = state
+            .shared
+            .notebook
+            .lock()
+            .unwrap()
+            .tile_owners
+            .remove(&tile);
         let Some(surface) = state.notebook.tiles.remove(&tile) else {
             let sid = SurfaceId::Tile(tile);
             agent::forget(state, &sid, tx);
@@ -556,7 +623,10 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
     for (tile, params, pinned, host) in shown {
         if let Some(owner) = drawn_owner.as_ref() {
             state
+                .shared
                 .notebook
+                .lock()
+                .unwrap()
                 .tile_owners
                 .insert(tile.clone(), owner.clone());
         }
@@ -769,24 +839,88 @@ fn show_returning(state: &mut State, tile: &str, open: model::Open, tx: &mut Tx)
     }
 }
 
-fn hand_settled_to_main(state: &mut State) -> bool {
+fn sync_shared(state: &mut State, tx: &mut Tx) -> bool {
+    if state.window.tile.is_some() {
+        return false;
+    }
+    let (rereads, settled, stopped_live) = {
+        let mut shared = state.shared.notebook.lock().unwrap();
+        if shared.rereads.is_empty() && shared.settled.is_empty() && shared.stopped_live.is_empty()
+        {
+            return false;
+        }
+        (
+            std::mem::take(&mut shared.rereads),
+            std::mem::take(&mut shared.settled),
+            std::mem::take(&mut shared.stopped_live),
+        )
+    };
+    let mut changed = false;
+    for reread in rereads {
+        let sid = SurfaceId::Tile(reread.tile);
+        if let Some(surface) = state.notebook.surface_mut(&sid)
+            && surface.host == reread.host
+            && surface.root == reread.root
+            && let Some(shown) = surface.open_mut()
+            && shown.path == reread.path
+            && shown.live.is_none()
+            && !shown.block_ot
+            && !shown.dirty()
+            && shown.save.writing.is_none()
+            && (shown.disk != reread.content || shown.hash != reread.hash)
+        {
+            shown.reread(reread.content, reread.hash);
+            changed = true;
+        }
+    }
+    for entry in settled {
+        take(
+            state,
+            entry.tile,
+            entry.host,
+            entry.root,
+            entry.open.open(),
+            tx,
+        );
+        changed = true;
+    }
+    for stopped in stopped_live {
+        live_docs::accept_stopped(state, stopped, tx);
+        changed = true;
+    }
+    changed
+}
+
+fn hand_settled_to_shared(state: &mut State) -> bool {
     if state.window.tile.is_none() {
         return false;
     }
     let settled = state.notebook.shelf.settled();
-    for id in &settled {
-        if let Some(shelved) = state.notebook.shelf.remove(*id) {
+    if settled.is_empty() {
+        return false;
+    }
+    let mut moved = Vec::with_capacity(settled.len());
+    for id in settled {
+        if let Some(shelved) = state.notebook.shelf.remove(id) {
             let (tile, host, root, open) = shelved.into_parts();
-            let handed = open.hand();
-            crate::desktop::to_main(
-                state,
-                Box::new(move |state: &mut State, tx: &mut Tx| {
-                    take(state, tile, host, root, handed.open(), tx)
-                }),
-            );
+            moved.push(SharedSettled {
+                tile,
+                host,
+                root,
+                open: open.hand(),
+            });
         }
     }
-    !settled.is_empty()
+    if moved.is_empty() {
+        return false;
+    }
+    {
+        let mut shared = state.shared.notebook.lock().unwrap();
+        shared.settled.extend(moved);
+        shared.revision += 1;
+    }
+    state.shared.wake_main();
+    true
 }
 
 fn take(
@@ -1386,7 +1520,7 @@ pub(crate) fn refine_menus(state: &State, t: &attn_ui::Tokens) -> Vec<rune::El> 
 }
 
 pub(crate) fn in_notebook(state: &State, tx: &Tx) -> bool {
-    state.window.layer == Some(crate::shell::Layer::Notebook)
+    state.window.layer() == Some(crate::shell::Layer::Notebook)
         || tx
             .focused()
             .is_some_and(|f| f.starts_with("notebook.tile."))
@@ -1701,7 +1835,8 @@ fn tile_desktop(state: &State, id: &SurfaceId) -> Option<(String, String)> {
     let SurfaceId::Tile(tile) = id else {
         return None;
     };
-    let (_, desktop) = state.notebook.tile_owners.get(tile)?;
+    let shared = state.shared.notebook.lock().unwrap();
+    let (_, desktop) = shared.tile_owners.get(tile)?;
     Some((desktop.clone(), tile.clone()))
 }
 

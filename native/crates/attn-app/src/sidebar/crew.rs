@@ -45,10 +45,6 @@ impl Rows {
     pub(crate) fn armed(&self) -> Option<(String, Phase)> {
         self.arm.as_ref().map(|arm| (arm.member.clone(), arm.phase))
     }
-
-    pub(crate) fn has_menu(&self) -> bool {
-        self.menu.is_some()
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -577,21 +573,25 @@ pub(crate) fn row_prefixes() -> [String; 1] {
 pub(crate) const CLASSIC_ROW: &str = "sidebar.crew";
 
 fn open_menu(state: &mut State, member: &str, under: &str, tx: &mut Tx) {
+    let ret = crate::focus::FocusReturn::from_tx(tx);
     state.window.crew_rows.menu = Some(Menu {
         member: member.to_owned(),
         under: under.to_owned(),
     });
     let chief = crate::chief::member(state).is_some_and(|c| c.id == member);
-    tx.focus(
+    state.window.open_overlay_focus(
+        crate::focus::Overlay::CrewMenu,
         format!("{MENU}.{}", if chief { "route" } else { "details" }),
         true,
+        ret,
+        tx,
     );
 }
 
 pub(crate) fn details(state: &mut State, member: &str, opener: Option<String>, tx: &mut Tx) {
     crate::crew::open(state, Some(member.to_owned()), tx);
     if let Some(key) = opener {
-        state.window.focus.set_layer_return(
+        state.window.ephemeral.focus.set_layer_return(
             crate::shell::Layer::Crew,
             crate::focus::FocusReturn::Control { key, ring: true },
         );
@@ -606,7 +606,7 @@ pub(crate) fn charter(state: &mut State, member: &str, opener: Option<String>, t
         tx,
     );
     if let Some(key) = opener {
-        state.window.focus.set_layer_return(
+        state.window.ephemeral.focus.set_layer_return(
             crate::shell::Layer::Crew,
             crate::focus::FocusReturn::Control { key, ring: true },
         );
@@ -633,7 +633,12 @@ pub(crate) fn menu_view(state: &State, t: &Tokens) -> Vec<El> {
         .min_width(200.0)
         .label(format!("Actions for {name}"))
         .open(true)
-        .on_close(|state: &mut State| state.window.crew_rows.menu = None);
+        .on_close_tx(|state: &mut State, tx: &mut Tx| {
+            state.window.crew_rows.menu = None;
+            state
+                .window
+                .pop_overlay(crate::focus::Overlay::CrewMenu, tx);
+        });
     if let Some(desktop) = desktop {
         kit_menu = kit_menu.group_label(desktop);
     }
@@ -644,6 +649,7 @@ pub(crate) fn menu_view(state: &State, t: &Tokens) -> Vec<El> {
                 .key(format!("{MENU}.route"))
                 .on_select_tx(|state: &mut State, tx: &mut Tx| {
                     state.window.crew_rows.menu = None;
+                    state.window.leave_overlay(crate::focus::Overlay::CrewMenu);
                     crate::chief::edit(state, tx);
                 }),
         );
@@ -662,6 +668,7 @@ pub(crate) fn menu_view(state: &State, t: &Tokens) -> Vec<El> {
         ))
         .on_select_tx(move |state: &mut State, tx: &mut Tx| {
             let opener = state.window.crew_rows.menu.take().map(|m| m.under);
+            state.window.leave_overlay(crate::focus::Overlay::CrewMenu);
             if is_chief {
                 charter(state, &id, opener, tx);
             } else {
@@ -675,6 +682,9 @@ pub(crate) fn menu_view(state: &State, t: &Tokens) -> Vec<El> {
                 .key(format!("{MENU}.start"))
                 .on_select_tx(|state: &mut State, tx: &mut Tx| {
                     state.window.crew_rows.menu = None;
+                    state
+                        .window
+                        .pop_overlay(crate::focus::Overlay::CrewMenu, tx);
                     crate::chief::start(state, tx);
                 }),
         );

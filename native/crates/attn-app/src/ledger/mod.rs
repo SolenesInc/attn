@@ -126,7 +126,7 @@ impl Verb {
 }
 
 pub(crate) fn is_open(state: &State) -> bool {
-    state.window.layer == Some(Layer::Ledger)
+    state.window.layer() == Some(Layer::Ledger)
 }
 
 fn shows_sessions(state: &State) -> bool {

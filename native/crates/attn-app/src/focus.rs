@@ -6,6 +6,15 @@ use crate::browser::PageId;
 use crate::held_shell::Owner as ShellOwner;
 use crate::shell::{Holder, Layer, Window};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ScriptedMode {
+    PendingFocus { force: bool },
+    Active,
+    Unfocused,
+    SteppedOut,
+    BlurredAt(u64),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum FocusScope {
     Layer(Layer),
@@ -14,13 +23,77 @@ pub(crate) enum FocusScope {
     AsksTerminal,
     AsksView(TileKey),
     WebView(PageId),
+    ScriptedTile { place: TileKey, mode: ScriptedMode },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Overlay {
-    ChatStash,
+    Callout,
+    ChiefSetup,
+    HeaderPop,
+    HeaderPopInSheet,
+    Snooze,
+    HarnessMenu,
+    SessionMenu,
+    CrewMenu,
+    Rename,
+    ContextCap,
+    SenderPairing,
+    RoutePicker,
+    GardenStateMenu,
+    GardenCancelWait,
     GardenBedForm,
     GardenBedPicker,
+    ChatStash,
+    ChatHistory,
+    PullRequestMerge,
+    ViewConfirm,
+    ModuleConfirm,
+    NotebookRootPicker,
+    AutomationForm,
+    LaunchDesktop,
+    ImagePreview,
+    MachinesCard,
+    DeskPeek,
+    BarPeek,
+}
+
+impl Overlay {
+    pub(crate) fn is_modal(self) -> bool {
+        matches!(
+            self,
+            Overlay::Snooze
+                | Overlay::GardenCancelWait
+                | Overlay::GardenBedForm
+                | Overlay::GardenBedPicker
+                | Overlay::ModuleConfirm
+        )
+    }
+
+    pub(crate) fn covers_tiles(self) -> bool {
+        !matches!(self, Overlay::HeaderPopInSheet)
+    }
+
+    pub(crate) fn covers_asks(self) -> bool {
+        !matches!(self, Overlay::HeaderPopInSheet)
+    }
+
+    pub(crate) fn in_pop_out(self) -> bool {
+        matches!(
+            self,
+            Overlay::Callout
+                | Overlay::HeaderPop
+                | Overlay::HeaderPopInSheet
+                | Overlay::RoutePicker
+                | Overlay::GardenStateMenu
+                | Overlay::GardenBedForm
+                | Overlay::GardenBedPicker
+                | Overlay::ChatStash
+                | Overlay::ChatHistory
+                | Overlay::ImagePreview
+                | Overlay::ModuleConfirm
+        )
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,86 +141,70 @@ pub(crate) enum ActiveFocus {
 #[derive(Clone, Debug)]
 struct Entry {
     scope: FocusScope,
-    prior_layer: Option<Layer>,
     on_pop: FocusReturn,
-}
-
-#[derive(Default)]
-struct ScriptedTile {
-    holder: Option<TileKey>,
-    blurred: Option<(u64, String)>,
-    inside: bool,
-    unfocused: bool,
-    pending_focus: bool,
 }
 
 #[derive(Default)]
 pub struct FocusStack {
     entries: Vec<Entry>,
-    scripted: ScriptedTile,
 }
 
 impl FocusStack {
-    pub(crate) fn open_layer(
-        &mut self,
-        current_layer: &mut Option<Layer>,
-        layer: Layer,
-        on_pop: FocusReturn,
-    ) {
-        let prior_layer = if let Some(at) = self
+    pub(crate) fn layer(&self) -> Option<Layer> {
+        self.entries.iter().rev().find_map(|e| match e.scope {
+            FocusScope::Layer(layer) => Some(layer),
+            _ => None,
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn top_scope(&self) -> Option<&FocusScope> {
+        self.entries.last().map(|e| &e.scope)
+    }
+
+    pub(crate) fn is_top_layer(&self, layer: Layer) -> bool {
+        for entry in self.entries.iter().rev() {
+            match entry.scope {
+                FocusScope::Layer(found) => return found == layer,
+                FocusScope::Overlay(overlay) if overlay.covers_asks() => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    pub(crate) fn open_layer(&mut self, layer: Layer, on_pop: FocusReturn) {
+        if let Some(at) = self
             .entries
             .iter()
             .rposition(|e| matches!(e.scope, FocusScope::Layer(_)))
         {
-            let kept = self.entries[at].prior_layer;
             self.entries.truncate(at);
-            kept
-        } else {
-            None
-        };
+        }
         self.entries.push(Entry {
             scope: FocusScope::Layer(layer),
-            prior_layer,
             on_pop,
         });
-        *current_layer = Some(layer);
     }
 
-    pub(crate) fn push_layer(
-        &mut self,
-        current_layer: &mut Option<Layer>,
-        layer: Layer,
-        on_pop: FocusReturn,
-    ) {
-        let prior_layer = *current_layer;
+    pub(crate) fn push_layer(&mut self, layer: Layer, on_pop: FocusReturn) {
         self.entries.push(Entry {
             scope: FocusScope::Layer(layer),
-            prior_layer,
             on_pop,
         });
-        *current_layer = Some(layer);
     }
 
-    pub(crate) fn pop_layer(
-        &mut self,
-        current_layer: &mut Option<Layer>,
-        layer: Layer,
-    ) -> Option<FocusReturn> {
-        if *current_layer != Some(layer) {
+    pub(crate) fn pop_layer(&mut self, layer: Layer) -> Option<FocusReturn> {
+        if self.layer() != Some(layer) {
             return None;
         }
-        if let Some(at) = self
+        let at = self
             .entries
             .iter()
-            .rposition(|e| e.scope == FocusScope::Layer(layer))
-        {
-            let entry = self.entries[at].clone();
-            self.entries.truncate(at);
-            *current_layer = entry.prior_layer;
-            return Some(entry.on_pop);
-        }
-        *current_layer = None;
-        Some(FocusReturn::Modal)
+            .rposition(|e| e.scope == FocusScope::Layer(layer))?;
+        let on_pop = self.entries[at].on_pop.clone();
+        self.entries.truncate(at);
+        Some(on_pop)
     }
 
     pub(crate) fn set_layer_return(&mut self, layer: Layer, on_pop: FocusReturn) {
@@ -164,11 +221,7 @@ impl FocusStack {
     pub(crate) fn push_overlay(&mut self, overlay: Overlay, on_pop: FocusReturn) {
         let scope = FocusScope::Overlay(overlay);
         self.entries.retain(|e| e.scope != scope);
-        self.entries.push(Entry {
-            scope,
-            prior_layer: None,
-            on_pop,
-        });
+        self.entries.push(Entry { scope, on_pop });
     }
 
     pub(crate) fn pop_overlay(&mut self, overlay: Overlay) -> Option<FocusReturn> {
@@ -177,9 +230,87 @@ impl FocusStack {
         Some(self.entries.remove(at).on_pop)
     }
 
-    pub(crate) fn leave_overlay(&mut self, overlay: Overlay) {
+    pub(crate) fn leave_overlay(&mut self, overlay: Overlay) -> bool {
         let scope = FocusScope::Overlay(overlay);
+        let before = self.entries.len();
         self.entries.retain(|e| e.scope != scope);
+        self.entries.len() != before
+    }
+
+    pub(crate) fn has_overlay(&self, overlay: Overlay) -> bool {
+        self.entries
+            .iter()
+            .any(|e| e.scope == FocusScope::Overlay(overlay))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn top_overlay(&self) -> Option<Overlay> {
+        self.entries.iter().rev().find_map(|e| match e.scope {
+            FocusScope::Overlay(overlay) => Some(overlay),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn has_modal_overlay(&self) -> bool {
+        self.entries.iter().any(|e| match e.scope {
+            FocusScope::Overlay(overlay) => overlay.is_modal(),
+            _ => false,
+        })
+    }
+
+    pub(crate) fn has_covering_overlay(&self) -> bool {
+        self.entries.iter().any(|e| match e.scope {
+            FocusScope::Overlay(overlay) => overlay.covers_tiles(),
+            _ => false,
+        })
+    }
+
+    pub(crate) fn has_asks_covering_overlay(&self) -> bool {
+        self.entries.iter().any(|e| match e.scope {
+            FocusScope::Overlay(overlay) => overlay.covers_asks(),
+            _ => false,
+        })
+    }
+
+    pub(crate) fn has_pop_out_covering_overlay(&self) -> bool {
+        self.entries.iter().any(|e| match e.scope {
+            FocusScope::Overlay(overlay) => overlay.in_pop_out(),
+            _ => false,
+        })
+    }
+
+    pub(crate) fn push_webview(&mut self, page: PageId, on_pop: FocusReturn) {
+        self.entries
+            .retain(|e| !matches!(e.scope, FocusScope::WebView(_)));
+        self.entries.push(Entry {
+            scope: FocusScope::WebView(page),
+            on_pop,
+        });
+    }
+
+    pub(crate) fn leave_webview(&mut self, page: &PageId) -> bool {
+        let before = self.entries.len();
+        self.entries
+            .retain(|e| !matches!(&e.scope, FocusScope::WebView(p) if p == page));
+        self.entries.len() != before
+    }
+
+    pub(crate) fn clear_webview(&mut self) -> Option<PageId> {
+        let at = self
+            .entries
+            .iter()
+            .rposition(|e| matches!(e.scope, FocusScope::WebView(_)))?;
+        match self.entries.remove(at).scope {
+            FocusScope::WebView(page) => Some(page),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn webview(&self) -> Option<&PageId> {
+        self.entries.iter().rev().find_map(|e| match &e.scope {
+            FocusScope::WebView(page) => Some(page),
+            _ => None,
+        })
     }
 
     pub(crate) fn push_held_shell(&mut self, owner: ShellOwner, on_pop: FocusReturn) {
@@ -189,11 +320,7 @@ impl FocusStack {
         }
         self.entries
             .retain(|e| !matches!(e.scope, FocusScope::HeldShell(_)));
-        self.entries.push(Entry {
-            scope,
-            prior_layer: None,
-            on_pop,
-        });
+        self.entries.push(Entry { scope, on_pop });
     }
 
     pub(crate) fn pop_held_shell(&mut self) -> Option<(ShellOwner, FocusReturn)> {
@@ -224,11 +351,7 @@ impl FocusStack {
 
     pub(crate) fn push_asks_panel(&mut self, scope: FocusScope, on_pop: FocusReturn) {
         self.clear_asks_panel();
-        self.entries.push(Entry {
-            scope,
-            prior_layer: None,
-            on_pop,
-        });
+        self.entries.push(Entry { scope, on_pop });
     }
 
     pub(crate) fn clear_asks_panel(&mut self) -> bool {
@@ -293,57 +416,126 @@ impl FocusStack {
         self.entries.len() != before
     }
 
+    fn scripted_entry(&self) -> Option<(&TileKey, ScriptedMode)> {
+        self.entries.iter().rev().find_map(|e| match &e.scope {
+            FocusScope::ScriptedTile { place, mode }
+                if !matches!(mode, ScriptedMode::BlurredAt(_)) =>
+            {
+                Some((place, *mode))
+            }
+            _ => None,
+        })
+    }
+
+    fn scripted_entry_mut(&mut self) -> Option<(&TileKey, &mut ScriptedMode)> {
+        self.entries
+            .iter_mut()
+            .rev()
+            .find_map(|e| match &mut e.scope {
+                FocusScope::ScriptedTile { place, mode }
+                    if !matches!(mode, ScriptedMode::BlurredAt(_)) =>
+                {
+                    Some((&*place, mode))
+                }
+                _ => None,
+            })
+    }
+
     pub(crate) fn scripted_inside(&self) -> Option<&str> {
-        self.scripted
-            .holder
-            .as_ref()
-            .filter(|_| self.scripted.inside)
-            .map(|place| place.tile.as_str())
+        self.scripted_entry()
+            .filter(|(_, mode)| !matches!(mode, ScriptedMode::SteppedOut))
+            .map(|(place, _)| place.tile.as_str())
     }
 
     pub(crate) fn scripted_holder(&self) -> Option<&str> {
-        self.scripted
-            .holder
-            .as_ref()
-            .map(|place| place.tile.as_str())
+        self.scripted_entry().map(|(place, _)| place.tile.as_str())
     }
 
     pub(crate) fn set_scripted_inside(&mut self, place: TileKey) {
-        self.scripted.holder = Some(place);
-        self.scripted.inside = true;
-        self.scripted.unfocused = false;
-        self.scripted.pending_focus = false;
+        self.entries
+            .retain(|e| !matches!(e.scope, FocusScope::ScriptedTile { .. }));
+        self.entries.push(Entry {
+            scope: FocusScope::ScriptedTile {
+                place,
+                mode: ScriptedMode::Active,
+            },
+            on_pop: FocusReturn::None,
+        });
     }
 
     pub(crate) fn step_out_scripted(&mut self) -> bool {
-        if self.scripted.holder.is_none() || !self.scripted.inside {
+        let Some((_, mode)) = self.scripted_entry_mut() else {
+            return false;
+        };
+        if matches!(*mode, ScriptedMode::SteppedOut) {
             return false;
         }
-        self.scripted.inside = false;
-        self.scripted.unfocused = false;
-        self.scripted.pending_focus = false;
+        *mode = ScriptedMode::SteppedOut;
         true
     }
 
     pub(crate) fn keep_scripted_unfocused(&mut self) {
-        self.scripted.unfocused = true;
-        self.scripted.pending_focus = false;
+        if let Some((_, mode)) = self.scripted_entry_mut() {
+            *mode = ScriptedMode::Unfocused;
+        }
     }
 
     pub(crate) fn enter_scripted(&mut self, tile: &str) -> bool {
-        if self
-            .scripted
-            .holder
-            .as_ref()
-            .map(|place| place.tile.as_str())
-            != Some(tile)
-        {
+        let Some((place, mode)) = self.scripted_entry_mut() else {
+            return false;
+        };
+        if place.tile != tile {
             return false;
         }
-        self.scripted.inside = true;
-        self.scripted.unfocused = false;
-        self.scripted.pending_focus = false;
+        *mode = ScriptedMode::Active;
         true
+    }
+
+    fn replace_scripted(&mut self, target: Option<TileKey>, blurred: Option<TileKey>, commit: u64) {
+        let prior_blur = self
+            .entries
+            .iter()
+            .rposition(|e| matches!(e.scope, FocusScope::ScriptedTile { .. }))
+            .and_then(|at| match self.entries.remove(at).scope {
+                FocusScope::ScriptedTile {
+                    place,
+                    mode: ScriptedMode::BlurredAt(at_commit),
+                } => Some((place.tile, at_commit)),
+                _ => None,
+            });
+        match target {
+            Some(place) => {
+                let force = blurred.as_ref().is_some_and(|b| b.tile == place.tile)
+                    || prior_blur.is_some_and(|(tile, at)| at == commit && tile == place.tile);
+                self.entries.push(Entry {
+                    scope: FocusScope::ScriptedTile {
+                        place,
+                        mode: ScriptedMode::PendingFocus { force },
+                    },
+                    on_pop: FocusReturn::None,
+                });
+            }
+            None => {
+                if let Some(place) = blurred {
+                    self.entries.push(Entry {
+                        scope: FocusScope::ScriptedTile {
+                            place,
+                            mode: ScriptedMode::BlurredAt(commit),
+                        },
+                        on_pop: FocusReturn::None,
+                    });
+                }
+            }
+        }
+    }
+
+    fn take_scripted_pending(&mut self) -> Option<(TileKey, bool)> {
+        let (place, mode) = self.scripted_entry_mut()?;
+        let ScriptedMode::PendingFocus { force } = *mode else {
+            return None;
+        };
+        *mode = ScriptedMode::Active;
+        Some((place.clone(), force))
     }
 }
 
@@ -355,34 +547,100 @@ fn is_asks_panel_scope(scope: &FocusScope) -> bool {
 }
 
 impl Window {
+    pub fn layer(&self) -> Option<Layer> {
+        self.ephemeral.focus.layer()
+    }
+
+    fn reconcile_layer_overlays(&mut self) {
+        let layer = self.ephemeral.focus.layer();
+        if layer.is_some() {
+            crate::callouts::on_layer_opened(&mut self.callout, &mut self.ephemeral.focus);
+            crate::chief::on_layer_opened(&mut self.chief, &mut self.ephemeral.focus);
+        }
+        crate::settings::route::on_layer_changed(
+            &mut self.settings,
+            &mut self.ephemeral.focus,
+            layer,
+        );
+        crate::launch_desktop::on_layer_changed(
+            &mut self.launch_desktop,
+            &mut self.ephemeral.focus,
+            layer,
+        );
+    }
+
     pub(crate) fn open_layer(&mut self, layer: Layer) {
         self.open_layer_with(layer, FocusReturn::Modal);
     }
 
     pub(crate) fn open_layer_with(&mut self, layer: Layer, on_pop: FocusReturn) {
-        self.focus.open_layer(&mut self.layer, layer, on_pop);
+        self.ephemeral.focus.open_layer(layer, on_pop);
+        self.reconcile_layer_overlays();
     }
 
     pub(crate) fn push_layer(&mut self, layer: Layer, on_pop: FocusReturn) {
-        self.focus.push_layer(&mut self.layer, layer, on_pop);
+        self.ephemeral.focus.push_layer(layer, on_pop);
+        self.reconcile_layer_overlays();
     }
 
     pub(crate) fn leave_layer(&mut self, layer: Layer) -> bool {
-        self.focus.pop_layer(&mut self.layer, layer).is_some()
+        let left = self.ephemeral.focus.pop_layer(layer).is_some();
+        if left {
+            self.reconcile_layer_overlays();
+        }
+        left
     }
 
     pub(crate) fn push_overlay(&mut self, overlay: Overlay, on_pop: FocusReturn) {
-        self.focus.push_overlay(overlay, on_pop);
+        self.ephemeral.focus.push_overlay(overlay, on_pop);
+    }
+
+    pub(crate) fn open_overlay_focus(
+        &mut self,
+        overlay: Overlay,
+        key: impl Into<String>,
+        ring: bool,
+        on_pop: FocusReturn,
+        tx: &mut Tx,
+    ) {
+        self.ephemeral.focus.push_overlay(overlay, on_pop);
+        tx.focus(key.into(), ring);
+    }
+
+    pub(crate) fn focus_overlay(
+        &mut self,
+        overlay: Overlay,
+        key: impl Into<String>,
+        ring: bool,
+        tx: &mut Tx,
+    ) {
+        if self.ephemeral.focus.has_overlay(overlay) {
+            tx.focus(key.into(), ring);
+        }
+    }
+
+    pub(crate) fn focus_layer_target(
+        &mut self,
+        layer: Layer,
+        key: impl Into<String>,
+        ring: bool,
+        tx: &mut Tx,
+    ) -> bool {
+        if !self.ephemeral.focus.is_top_layer(layer) {
+            return false;
+        }
+        tx.focus(key.into(), ring);
+        true
     }
 
     pub(crate) fn pop_overlay(&mut self, overlay: Overlay, tx: &mut Tx) -> Option<FocusReturn> {
-        let ret = self.focus.pop_overlay(overlay)?;
+        let ret = self.ephemeral.focus.pop_overlay(overlay)?;
         self.apply_focus_return(ret.clone(), tx);
         Some(ret)
     }
 
     pub(crate) fn leave_overlay(&mut self, overlay: Overlay) {
-        self.focus.leave_overlay(overlay);
+        self.ephemeral.focus.leave_overlay(overlay);
     }
 
     pub(crate) fn apply_focus_return(&self, ret: FocusReturn, tx: &mut Tx) {
@@ -401,7 +659,7 @@ impl Window {
 
     pub(crate) fn focus_inline_if_empty(&self, tx: &mut Tx) {
         if self.view == crate::shell::View::Desktop
-            && self.layer.is_none()
+            && self.layer().is_none()
             && !self.drawer_has_keyboard(tx)
             && let Some(launcher) = self.launching.shown_inline()
         {
@@ -411,25 +669,25 @@ impl Window {
 }
 
 pub(crate) fn active(state: &State, tx: &Tx) -> ActiveFocus {
-    if let Some(owner) = state.window.focus.held_shell()
+    if let Some(owner) = state.window.ephemeral.focus.held_shell()
         && crate::held_shell::focused(tx.focused())
     {
         return ActiveFocus::HeldShell(owner.clone());
     }
     if !crate::visibility::covered(state, tx).asks {
-        if state.window.focus.asks_terminal()
+        if state.window.ephemeral.focus.asks_terminal()
             && matches!(tx.focused(), Some(crate::asks::panel::TERMINAL) | None)
         {
             return ActiveFocus::AsksTerminal;
         }
-        if let Some(place) = state.window.focus.asks_view() {
+        if let Some(place) = state.window.ephemeral.focus.asks_view() {
             return ActiveFocus::AsksView(place.clone());
         }
     }
-    if let Some(page) = crate::browser::holding_keys(state)
+    if let Some(page) = state.window.ephemeral.focus.webview()
         && tx.focused().is_none()
     {
-        return ActiveFocus::WebView(page);
+        return ActiveFocus::WebView(page.clone());
     }
     if tx.in_text_field() {
         return ActiveFocus::Field;
@@ -446,76 +704,184 @@ pub(crate) fn active(state: &State, tx: &Tx) -> ActiveFocus {
 }
 
 pub(crate) fn close_layer(state: &mut State, layer: Layer, tx: &mut Tx) -> bool {
-    let Some(on_pop) = state.window.focus.pop_layer(&mut state.window.layer, layer) else {
+    let Some(on_pop) = state.window.ephemeral.focus.pop_layer(layer) else {
         return false;
     };
+    state.window.reconcile_layer_overlays();
     state.window.apply_focus_return(on_pop, tx);
-    if state.window.layer.is_none() {
+    if state.window.layer().is_none() {
+        crate::callouts::on_layers_cleared(state, tx);
         sync_tile_keyboard(state, tx);
         state.tick(tx);
     }
+    crate::browser::sync_focus(state, tx);
+    crate::follow_terminals(state, tx);
     true
 }
 
 pub(crate) fn toggle_layer(state: &mut State, layer: Layer, tx: &mut Tx) {
     if !close_layer(state, layer, tx) {
         state.window.open_layer(layer);
+        crate::browser::sync_focus(state, tx);
+        crate::follow_terminals(state, tx);
     }
 }
 
 pub(crate) fn sync_tile_keyboard(state: &mut State, tx: &mut Tx) {
     let target = crate::asks::panel::keys_view(state).or_else(|| crate::view::script_holder(state));
-    let in_front = state.window.tiles_in_front() || state.window.focus.asks_view().is_some();
-    let changed = state.window.focus.scripted.holder != target;
+    let in_front =
+        state.window.tiles_in_front() || state.window.ephemeral.focus.asks_view().is_some();
     let commit = rune::commit_generation();
-    if changed {
-        if let Some(left) = state.window.focus.scripted.holder.take() {
+    let current = state
+        .window
+        .ephemeral
+        .focus
+        .scripted_entry()
+        .map(|(place, _)| place.clone());
+    if current != target {
+        let mut blurred = None;
+        if let Some(left) = current {
             let prefix = crate::view::script_key(&left.tile);
             if tx.focus_within(&prefix) {
                 tx.blur();
-                state.window.focus.scripted.blurred = Some((commit, left.tile.clone()));
+                blurred = Some(left.clone());
             }
             state.views.scripts.release_keyboard_by_name(&left.tile);
         }
-        state.window.focus.scripted.holder = target.clone();
-        state.window.focus.scripted.inside = target.is_some();
-        state.window.focus.scripted.unfocused = false;
-        state.window.focus.scripted.pending_focus = target.is_some();
+        state
+            .window
+            .ephemeral
+            .focus
+            .replace_scripted(target, blurred, commit);
     }
     if !in_front {
+        crate::browser::sync_focus(state, tx);
         return;
     }
-    let scripted = &mut state.window.focus.scripted;
-    if !scripted.pending_focus || !scripted.inside || scripted.unfocused {
-        return;
+    if let Some((place, force)) = state.window.ephemeral.focus.take_scripted_pending() {
+        let key = crate::view::script_key(&place.tile);
+        if !state.views.scripts.apply_pending_focus(&place, tx) && (force || !tx.focus_within(&key))
+        {
+            tx.focus_when_shown(key, false);
+        }
     }
-    let Some(place) = scripted.holder.clone() else {
-        return;
-    };
-    scripted.pending_focus = false;
-    let blurred_this_commit = scripted
-        .blurred
-        .take_if(|(at, tile)| *at == commit && *tile == place.tile)
-        .is_some();
-    let key = crate::view::script_key(&place.tile);
-    if blurred_this_commit || !tx.focus_within(&key) {
-        tx.focus_when_shown(key, false);
-    }
+    crate::browser::sync_focus(state, tx);
 }
 
 pub(crate) fn enter_tile_pressed(state: &mut State, leaf: &str, tx: &Tx) {
-    if state
-        .window
-        .focus
-        .scripted
-        .holder
-        .as_ref()
-        .map(|place| place.tile.as_str())
-        == Some(leaf)
+    if state.window.ephemeral.focus.scripted_holder() == Some(leaf)
         && tx.focus_within(&format!("tile.{leaf}"))
     {
-        state.window.focus.scripted.inside = true;
-        state.window.focus.scripted.unfocused = false;
-        state.window.focus.scripted.pending_focus = false;
+        state.window.ephemeral.focus.enter_scripted(leaf);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn place(desktop: &str, tile: &str) -> TileKey {
+        TileKey {
+            desktop: desktop.into(),
+            tile: tile.into(),
+        }
+    }
+
+    #[test]
+    fn focus_stack_derives_layer_and_restores_focus_return_on_pop() {
+        let mut stack = FocusStack::default();
+        assert_eq!(stack.layer(), None);
+        assert_eq!(stack.top_scope(), None);
+
+        let settings_return = FocusReturn::Control {
+            key: "titlebar.settings".into(),
+            ring: true,
+        };
+        stack.open_layer(Layer::Settings, settings_return.clone());
+        assert_eq!(stack.layer(), Some(Layer::Settings));
+        assert!(stack.is_top_layer(Layer::Settings));
+        assert_eq!(stack.top_scope(), Some(&FocusScope::Layer(Layer::Settings)));
+
+        let editor_return = FocusReturn::Control {
+            key: "settings.shortcuts".into(),
+            ring: false,
+        };
+        stack.push_layer(Layer::ShortcutEditor, editor_return.clone());
+        assert_eq!(stack.layer(), Some(Layer::ShortcutEditor));
+        assert!(stack.is_top_layer(Layer::ShortcutEditor));
+        assert!(!stack.is_top_layer(Layer::Settings));
+
+        assert_eq!(stack.pop_layer(Layer::Settings), None);
+        assert_eq!(stack.pop_layer(Layer::ShortcutEditor), Some(editor_return));
+        assert_eq!(stack.layer(), Some(Layer::Settings));
+        assert!(stack.is_top_layer(Layer::Settings));
+
+        assert_eq!(stack.pop_layer(Layer::Settings), Some(settings_return));
+        assert_eq!(stack.layer(), None);
+    }
+
+    #[test]
+    fn focus_stack_owns_overlays_webviews_and_scripted_tile_state() {
+        let mut stack = FocusStack::default();
+        stack.open_layer(Layer::Asks, FocusReturn::Blur);
+        assert!(stack.is_top_layer(Layer::Asks));
+
+        stack.push_overlay(
+            Overlay::HeaderPopInSheet,
+            FocusReturn::Control {
+                key: "asks.body".into(),
+                ring: false,
+            },
+        );
+        assert_eq!(stack.top_overlay(), Some(Overlay::HeaderPopInSheet));
+        assert!(stack.is_top_layer(Layer::Asks));
+        assert!(!stack.has_covering_overlay());
+        assert!(!stack.has_asks_covering_overlay());
+        assert!(stack.has_pop_out_covering_overlay());
+        assert!(!stack.has_modal_overlay());
+
+        let snooze_return = FocusReturn::Control {
+            key: "sidebar.agent.1".into(),
+            ring: true,
+        };
+        stack.push_overlay(Overlay::Snooze, snooze_return.clone());
+        assert_eq!(stack.top_overlay(), Some(Overlay::Snooze));
+        assert!(stack.has_modal_overlay());
+        assert!(stack.has_covering_overlay());
+        assert!(stack.has_asks_covering_overlay());
+        assert!(!stack.is_top_layer(Layer::Asks));
+        assert_eq!(stack.pop_overlay(Overlay::Snooze), Some(snooze_return));
+        assert!(!stack.has_modal_overlay());
+
+        let tile_page = PageId::Tile(place("d1", "browser"));
+        stack.push_webview(tile_page.clone(), FocusReturn::None);
+        assert_eq!(stack.webview(), Some(&tile_page));
+        assert_eq!(
+            stack.top_scope(),
+            Some(&FocusScope::WebView(tile_page.clone()))
+        );
+        assert!(stack.leave_webview(&tile_page));
+        assert_eq!(stack.webview(), None);
+
+        let first = place("d1", "m");
+        let second = place("d2", "m");
+        stack.replace_scripted(Some(first.clone()), None, 10);
+        assert_eq!(stack.take_scripted_pending(), Some((first.clone(), false)));
+        assert_eq!(stack.scripted_inside(), Some("m"));
+        assert!(stack.step_out_scripted());
+        assert_eq!(stack.scripted_inside(), None);
+        assert_eq!(stack.scripted_holder(), Some("m"));
+        assert!(stack.enter_scripted("m"));
+        assert_eq!(stack.scripted_inside(), Some("m"));
+
+        stack.replace_scripted(None, Some(first), 11);
+        assert_eq!(stack.scripted_holder(), None);
+        stack.replace_scripted(Some(second.clone()), None, 11);
+        assert_eq!(stack.take_scripted_pending(), Some((second.clone(), true)));
+
+        stack.replace_scripted(None, Some(second), 12);
+        let third = place("d3", "m");
+        stack.replace_scripted(Some(third.clone()), None, 13);
+        assert_eq!(stack.take_scripted_pending(), Some((third, false)));
     }
 }

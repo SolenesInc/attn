@@ -134,7 +134,11 @@ fn attached(state: &State) -> Vec<&TerminalBinding> {
 pub(crate) fn drawn_terminals<'f>(
     state: &State,
     facts: &'f attn_client::Facts,
+    _vis: &crate::visibility::SurfaceVisibility,
 ) -> Vec<crate::terminal::Drawn<'f>> {
+    if state.window.tile.is_some() {
+        return Vec::new();
+    }
     let shown: Vec<String> = (attached(state).iter())
         .map(|b| b.terminal_id.clone())
         .collect();
@@ -149,22 +153,18 @@ pub(crate) fn drawn_terminals<'f>(
 }
 
 pub(crate) fn keys_terminal(state: &State) -> Option<String> {
-    let keys = state.window.focus.held_shell()?;
+    let keys = state.window.ephemeral.focus.held_shell()?;
     (on_screen(state).into_iter())
         .find(|b| Owner::of(&state.facts, b).as_ref() == Some(keys))
         .map(|b| b.terminal_id.clone())
 }
 
-pub(crate) fn holds(state: &State) -> bool {
-    state.window.focus.held_shell().is_some()
-}
-
 pub(crate) fn holds_keys(state: &State, owner: &Owner) -> bool {
-    state.window.focus.held_shell() == Some(owner)
+    state.window.ephemeral.focus.held_shell() == Some(owner)
 }
 
 pub(crate) fn holding(state: &State) -> Option<&Owner> {
-    state.window.focus.held_shell()
+    state.window.ephemeral.focus.held_shell()
 }
 
 pub(crate) fn quoted(word: &str) -> String {
@@ -185,7 +185,11 @@ pub(crate) fn paste(state: &mut State, content: &rune::ClipboardContent, tx: &mu
 
 pub(crate) fn open(state: &mut State, owner: Owner, spawn: SpawnSessionMessage, tx: &mut Tx) {
     let ret = crate::focus::FocusReturn::from_tx(tx);
-    state.window.focus.push_held_shell(owner.clone(), ret);
+    state
+        .window
+        .ephemeral
+        .focus
+        .push_held_shell(owner.clone(), ret);
     if held(state, &owner).is_some() {
         return tx.focus(owner.terminal_key(), false);
     }
@@ -334,7 +338,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn hand_back(state: &mut State, tx: &mut Tx) -> bool {
-    let Some((owner, _)) = state.window.focus.pop_held_shell() else {
+    let Some((owner, _)) = state.window.ephemeral.focus.pop_held_shell() else {
         return false;
     };
     match owner {
@@ -382,9 +386,13 @@ pub(crate) fn holding_keys(shown: El, owner: &Owner) -> El {
         .on_focus_change(move |state: &mut State, now_focused, tx: &mut Tx| {
             if now_focused {
                 let ret = crate::focus::FocusReturn::from_tx(tx);
-                state.window.focus.push_held_shell(focused.clone(), ret);
+                state
+                    .window
+                    .ephemeral
+                    .focus
+                    .push_held_shell(focused.clone(), ret);
             } else {
-                state.window.focus.leave_held_shell(&blurred);
+                state.window.ephemeral.focus.leave_held_shell(&blurred);
             }
         })
         .w_full()

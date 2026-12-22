@@ -76,15 +76,18 @@ pub(crate) fn button(state: &State, t: &Tokens) -> Option<El> {
         let machines = &mut state.window.machines;
         machines.hovered = false;
         machines.focused = false;
+        sync_card_overlay(state);
         super::open(state, tx);
     })
     .build(t);
     let button = El::from(button)
         .on_hover_change(|state: &mut State, inside, _: &mut Tx| {
             state.window.machines.hovered = inside;
+            sync_card_overlay(state);
         })
         .on_focus_change(|state: &mut State, focused, _: &mut Tx| {
             state.window.machines.focused = focused;
+            sync_card_overlay(state);
         });
     Some(crate::shell::title_bar_slot(BUTTON_SLOT, button))
 }
@@ -142,6 +145,19 @@ pub(crate) fn card(state: &State, t: &Tokens) -> Option<El> {
             .build(t)
             .anchored_fit(BUTTON_SLOT, Side::Bottom, Align::End, 0.0),
     )
+}
+
+fn sync_card_overlay(state: &mut State) {
+    if card_open(state) {
+        state.window.push_overlay(
+            crate::focus::Overlay::MachinesCard,
+            crate::focus::FocusReturn::None,
+        );
+    } else {
+        state
+            .window
+            .leave_overlay(crate::focus::Overlay::MachinesCard);
+    }
 }
 
 pub(crate) fn card_open(state: &State) -> bool {

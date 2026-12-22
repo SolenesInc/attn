@@ -88,19 +88,36 @@ fn select(
         .on_toggle(move |state: &mut State| {
             state.notebook.revision += 1;
             state.notebook.root_picker = match state.notebook.root_picker.take() {
-                Some(open) if open == toggled => None,
-                _ => Some(toggled.clone()),
+                Some(open) if open == toggled => {
+                    state
+                        .window
+                        .leave_overlay(crate::focus::Overlay::NotebookRootPicker);
+                    None
+                }
+                _ => {
+                    state.window.push_overlay(
+                        crate::focus::Overlay::NotebookRootPicker,
+                        crate::focus::FocusReturn::None,
+                    );
+                    Some(toggled.clone())
+                }
             };
         })
         .on_close(move |state: &mut State| {
             if state.notebook.root_picker.as_deref() == Some(closed.as_str()) {
                 state.notebook.revision += 1;
                 state.notebook.root_picker = None;
+                state
+                    .window
+                    .leave_overlay(crate::focus::Overlay::NotebookRootPicker);
             }
         })
         .on_choose(move |state: &mut State, label: &str, tx: &mut Tx| {
             state.notebook.revision += 1;
             state.notebook.root_picker = None;
+            state
+                .window
+                .leave_overlay(crate::focus::Overlay::NotebookRootPicker);
             if label == BROWSE {
                 let tile = tile.clone();
                 return crate::folders::choose(

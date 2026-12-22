@@ -1,11 +1,13 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
 
-use attn_client::{Reply, TileKey};
+use attn_client::{Commands, Facts, Reply, TileKey};
 use rune::OwnedIcon;
 
-use crate::{Update, UpdateIf};
+use crate::keymap::Keymap;
+use crate::{Update, UpdateIf, WallClock};
 
 pub type DeliverIf = Arc<dyn Fn(UpdateIf) + Send + Sync>;
 
@@ -60,15 +62,12 @@ struct SharedLogos {
 }
 
 #[derive(Default)]
-pub(crate) struct ArtifactMainUpdates {
-    pub(crate) comments: Vec<(TileKey, String, crate::artifact::comments::Comments)>,
-    pub(crate) pinned: Vec<(TileKey, u32)>,
-}
-
-#[derive(Default)]
-struct SharedArtifacts {
-    to_window: HashMap<TileKey, crate::artifact::Shown>,
-    to_main: ArtifactMainUpdates,
+pub(crate) struct SharedArtifacts {
+    pub(crate) feeds: crate::artifact::feeds::Feeds,
+    pub(crate) tiles: HashMap<TileKey, crate::artifact::Shown>,
+    pub(crate) kept: crate::artifact::tile::Kept,
+    pub(crate) asks_wanted: HashSet<String>,
+    pub(crate) revision: u64,
 }
 
 struct WindowEntry {
@@ -84,13 +83,70 @@ struct WindowHub {
 }
 
 #[derive(Default)]
+pub(crate) struct SharedNotebook {
+    pub(crate) last_path: Option<String>,
+    pub(crate) landing: BTreeMap<String, usize>,
+    pub(crate) tile_owners: BTreeMap<String, (String, String)>,
+    pub(crate) rereads: Vec<crate::notebook::SharedReread>,
+    pub(crate) settled: Vec<crate::notebook::SharedSettled>,
+    pub(crate) stopped_live: Vec<crate::notebook::SharedStoppedLive>,
+    pub(crate) revision: u64,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct SharedDraftEntry {
+    pub(crate) marks: Vec<attn_protocol::MarkdownAnnotation>,
+    pub(crate) synced: Vec<attn_protocol::MarkdownAnnotation>,
+    pub(crate) generation: i64,
+    pub(crate) hydrated: bool,
+    pub(crate) revision: u64,
+}
+
+#[derive(Default)]
+pub(crate) struct SharedDrafts {
+    pub(crate) by_uri: HashMap<String, SharedDraftEntry>,
+    pub(crate) revision: u64,
+}
+
+#[derive(Default)]
+pub(crate) struct SharedReadings {
+    pub(crate) folds: HashMap<String, BTreeMap<usize, bool>>,
+    pub(crate) revision: u64,
+}
+
+#[derive(Default)]
+pub(crate) struct SharedViews {
+    pub(crate) tiles: HashMap<TileKey, crate::view::TileState>,
+    pub(crate) refusals: HashMap<TileKey, String>,
+    pub(crate) revision: u64,
+}
+
+#[derive(Default)]
+pub(crate) struct SharedGarden {
+    pub(crate) readings: HashMap<String, crate::garden::Reading>,
+    pub(crate) folds: HashSet<String>,
+    pub(crate) revision: u64,
+}
+
+#[derive(Default)]
 pub struct AppStore {
+    facts: RwLock<Arc<Facts>>,
+    keymap: RwLock<Arc<Keymap>>,
+    links: RwLock<(Commands, Commands)>,
+    wall: RwLock<WallClock>,
+    domain_rev: AtomicU64,
     logos: Mutex<SharedLogos>,
     audio_focus: Arc<Mutex<AudioFocus>>,
     instance: Mutex<String>,
     debug_dir: Mutex<Option<PathBuf>>,
     frame_cost: Mutex<crate::view::FrameCost>,
-    artifacts: Mutex<SharedArtifacts>,
+    pub(crate) artifacts: Mutex<SharedArtifacts>,
+    pub(crate) browser: Mutex<crate::browser::SharedBrowser>,
+    pub(crate) notebook: Mutex<SharedNotebook>,
+    pub(crate) drafts: Mutex<SharedDrafts>,
+    pub(crate) readings: Mutex<SharedReadings>,
+    pub(crate) views: Mutex<SharedViews>,
+    pub(crate) garden: Mutex<SharedGarden>,
     hub: Mutex<WindowHub>,
     last_window_showing: Mutex<HashMap<TileKey, Option<String>>>,
 }
@@ -103,6 +159,89 @@ impl AppStore {
         }
     }
 
+    pub(crate) fn set_runtime(&self, links: (Commands, Commands), wall: WallClock) {
+        *self.links.write().unwrap() = links;
+        *self.wall.write().unwrap() = wall;
+    }
+
+    pub(crate) fn links(&self) -> (Commands, Commands) {
+        self.links.read().unwrap().clone()
+    }
+
+    pub(crate) fn wall(&self) -> WallClock {
+        self.wall.read().unwrap().clone()
+    }
+
+    pub(crate) fn publish_snapshot(&self, facts: Arc<Facts>, keymap: Option<Arc<Keymap>>) {
+        *self.facts.write().unwrap() = facts;
+        if let Some(keymap) = keymap {
+            *self.keymap.write().unwrap() = keymap;
+        }
+    }
+
+    pub(crate) fn facts(&self) -> Arc<Facts> {
+        self.facts.read().unwrap().clone()
+    }
+
+    pub(crate) fn keymap(&self) -> Arc<Keymap> {
+        self.keymap.read().unwrap().clone()
+    }
+
+    pub(crate) fn notify_pop_outs_snapshot(&self) {
+        self.wake_pop_outs_for(|| Box::new(crate::sync_tile_window_snapshot));
+    }
+
+    pub(crate) fn notify_window(&self, desktop: &str, tile: &str, update: UpdateIf) -> bool {
+        let deliver = {
+            let hub = self.hub.lock().unwrap();
+            hub.windows
+                .values()
+                .find(|entry| {
+                    entry
+                        .assigned
+                        .as_ref()
+                        .is_some_and(|(d, t)| d == desktop && t == tile)
+                })
+                .map(|entry| entry.deliver.clone())
+        };
+        let Some(deliver) = deliver else {
+            return false;
+        };
+        deliver(update);
+        true
+    }
+
+    pub(crate) fn wake_main(&self) {
+        self.wake_main_for(Box::new(|_, _| true));
+    }
+
+    pub(crate) fn wake_peers(&self, sender: Option<&str>) {
+        if sender.is_some() {
+            self.wake_main();
+        }
+        let targets: Vec<DeliverIf> = {
+            let hub = self.hub.lock().unwrap();
+            hub.windows
+                .iter()
+                .filter(|(key, entry)| entry.assigned.is_some() && Some(key.as_str()) != sender)
+                .map(|(_, entry)| entry.deliver.clone())
+                .collect()
+        };
+        for deliver in targets {
+            deliver(Box::new(|_, _| true));
+        }
+    }
+
+    pub(crate) fn wake_all(&self) {
+        self.wake_main();
+        self.wake_pop_outs_for(|| Box::new(|_, _| true));
+    }
+
+    pub(crate) fn waker(self: &Arc<Self>) -> rune::Waker {
+        let shared = Arc::clone(self);
+        Arc::new(move || shared.wake_all())
+    }
+
     pub fn register_main(&self, deliver: DeliverIf) {
         self.hub.lock().unwrap().main = Some(deliver);
     }
@@ -111,14 +250,14 @@ impl AppStore {
         &self,
         key: String,
         desktop: String,
-        leaf: String,
+        tile: String,
         deliver: DeliverIf,
     ) {
         self.hub.lock().unwrap().windows.insert(
             key,
             WindowEntry {
                 deliver,
-                assigned: Some((desktop, leaf)),
+                assigned: Some((desktop, tile)),
             },
         );
     }
@@ -318,46 +457,180 @@ impl AppStore {
         self.frame_cost.lock().unwrap().clone()
     }
 
-    pub(crate) fn stage_artifact_for_window(&self, key: TileKey, shown: crate::artifact::Shown) {
-        self.artifacts.lock().unwrap().to_window.insert(key, shown);
-        self.wake_pop_outs_for(|| Box::new(|state, _| crate::artifact::tile::sync_shared(state)));
+    pub(crate) fn start_artifact_feeds(self: &Arc<Self>) {
+        let wake = self.waker();
+        self.artifacts.lock().unwrap().feeds.start_once(wake);
     }
 
-    pub(crate) fn take_artifact_for_window(&self, key: &TileKey) -> Option<crate::artifact::Shown> {
-        self.artifacts.lock().unwrap().to_window.remove(key)
+    pub(crate) fn artifact_feeds_reconnected(&self) {
+        self.artifacts.lock().unwrap().feeds.reconnected();
     }
 
-    pub(crate) fn stage_artifact_comments_for_main(
+    pub(crate) fn artifact_feed(&self, id: &str) -> Option<crate::artifact::feeds::FeedInfo> {
+        self.artifacts.lock().unwrap().feeds.info(id)
+    }
+
+    pub(crate) fn artifact_name(&self, id: &str) -> Option<String> {
+        self.artifacts
+            .lock()
+            .unwrap()
+            .feeds
+            .of(id)
+            .and_then(|feed| feed.name.clone())
+    }
+
+    pub(crate) fn artifact_revision(&self) -> u64 {
+        self.artifacts.lock().unwrap().revision
+    }
+
+    pub(crate) fn artifacts_needs_poll(&self, facts: &Facts) -> bool {
+        let artifacts = self.artifacts.lock().unwrap();
+        !artifacts.tiles.is_empty()
+            || !artifacts.feeds.is_empty()
+            || !artifacts.asks_wanted.is_empty()
+            || !artifacts.kept.matches(facts)
+    }
+
+    pub(crate) fn browser_revision(&self) -> u64 {
+        self.browser.lock().unwrap().revision
+    }
+
+    pub(crate) fn notebook_has_pending(&self) -> bool {
+        let notebook = self.notebook.lock().unwrap();
+        !notebook.rereads.is_empty()
+            || !notebook.settled.is_empty()
+            || !notebook.stopped_live.is_empty()
+            || !notebook.landing.is_empty()
+    }
+
+    pub(crate) fn domain_rev(&self) -> u64 {
+        self.domain_rev.load(Ordering::Relaxed)
+    }
+
+    fn bump_domain_rev(&self) {
+        self.domain_rev.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn publish_draft(
         &self,
-        key: TileKey,
-        id: String,
-        comments: crate::artifact::comments::Comments,
+        uri: String,
+        mut entry: SharedDraftEntry,
+        sender: Option<&str>,
+    ) -> u64 {
+        let rev = {
+            let mut drafts = self.drafts.lock().unwrap();
+            drafts.revision += 1;
+            entry.revision = drafts.revision;
+            drafts.by_uri.insert(uri, entry);
+            drafts.revision
+        };
+        self.bump_domain_rev();
+        self.wake_peers(sender);
+        rev
+    }
+
+    pub(crate) fn publish_reading_fold(
+        &self,
+        view: String,
+        at: usize,
+        open: bool,
+        sender: Option<&str>,
     ) {
-        self.artifacts
-            .lock()
-            .unwrap()
-            .to_main
-            .comments
-            .push((key, id, comments));
-        self.wake_main_for(Box::new(|state, _| {
-            crate::artifact::tile::sync_shared(state)
-        }));
+        {
+            let mut readings = self.readings.lock().unwrap();
+            readings.folds.entry(view).or_default().insert(at, open);
+            readings.revision += 1;
+        }
+        self.bump_domain_rev();
+        self.wake_peers(sender);
     }
 
-    pub(crate) fn stage_artifact_pinned_for_main(&self, key: TileKey, version: u32) {
-        self.artifacts
-            .lock()
-            .unwrap()
-            .to_main
-            .pinned
-            .push((key, version));
-        self.wake_main_for(Box::new(|state, _| {
-            crate::artifact::tile::sync_shared(state)
-        }));
+    pub(crate) fn publish_view_tile(
+        &self,
+        place: TileKey,
+        tile: crate::view::TileState,
+        sender: Option<&str>,
+    ) {
+        {
+            let mut views = self.views.lock().unwrap();
+            views.tiles.insert(place, tile);
+            views.revision += 1;
+        }
+        self.bump_domain_rev();
+        self.wake_peers(sender);
     }
 
-    pub(crate) fn take_artifact_updates_for_main(&self) -> ArtifactMainUpdates {
-        std::mem::take(&mut self.artifacts.lock().unwrap().to_main)
+    pub(crate) fn publish_view_refusal(
+        &self,
+        place: TileKey,
+        why: Option<String>,
+        sender: Option<&str>,
+    ) {
+        let changed = {
+            let mut views = self.views.lock().unwrap();
+            let changed = match why {
+                Some(why) => views.refusals.insert(place, why.clone()) != Some(why),
+                None => views.refusals.remove(&place).is_some(),
+            };
+            if changed {
+                views.revision += 1;
+            }
+            changed
+        };
+        if changed {
+            self.bump_domain_rev();
+            self.wake_peers(sender);
+        }
+    }
+
+    pub(crate) fn follow_view_moves(&self, moves: &[(TileKey, TileKey)]) {
+        if moves.is_empty() {
+            return;
+        }
+        {
+            let mut views = self.views.lock().unwrap();
+            let moved_tiles: Vec<(TileKey, crate::view::TileState)> = moves
+                .iter()
+                .filter_map(|(from, to)| views.tiles.remove(from).map(|v| (to.clone(), v)))
+                .collect();
+            views.tiles.extend(moved_tiles);
+            let moved_refusals: Vec<(TileKey, String)> = moves
+                .iter()
+                .filter_map(|(from, to)| views.refusals.remove(from).map(|v| (to.clone(), v)))
+                .collect();
+            views.refusals.extend(moved_refusals);
+            views.revision += 1;
+        }
+        self.bump_domain_rev();
+    }
+
+    pub(crate) fn publish_garden_reading(
+        &self,
+        id: String,
+        reading: crate::garden::Reading,
+        sender: Option<&str>,
+    ) {
+        {
+            let mut garden = self.garden.lock().unwrap();
+            garden.readings.insert(id, reading);
+            garden.revision += 1;
+        }
+        self.bump_domain_rev();
+        self.wake_peers(sender);
+    }
+
+    pub(crate) fn publish_garden_fold(&self, key: String, open: bool, sender: Option<&str>) {
+        {
+            let mut garden = self.garden.lock().unwrap();
+            if open {
+                garden.folds.insert(key);
+            } else {
+                garden.folds.remove(&key);
+            }
+            garden.revision += 1;
+        }
+        self.bump_domain_rev();
+        self.wake_peers(sender);
     }
 }
 
@@ -372,4 +645,87 @@ fn reply_update(reply: Reply) -> UpdateIf {
         state.requests.inbox.push(reply);
         true
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicUsize;
+
+    use super::*;
+    use crate::State;
+
+    fn counter_deliver(count: Arc<AtomicUsize>) -> DeliverIf {
+        Arc::new(move |_| {
+            count.fetch_add(1, Ordering::Relaxed);
+        })
+    }
+
+    #[test]
+    fn shared_store_shares_snapshots_and_domains_without_self_wakes() {
+        let shared = Arc::new(AppStore::for_instance("test"));
+        let main_wakes = Arc::new(AtomicUsize::new(0));
+        let win1_wakes = Arc::new(AtomicUsize::new(0));
+        let win2_wakes = Arc::new(AtomicUsize::new(0));
+        let parked_wakes = Arc::new(AtomicUsize::new(0));
+
+        shared.register_main(counter_deliver(main_wakes.clone()));
+        shared.register_pop_out(
+            "win-1".into(),
+            "d1".into(),
+            "t1".into(),
+            counter_deliver(win1_wakes.clone()),
+        );
+        shared.register_pop_out(
+            "win-2".into(),
+            "d1".into(),
+            "t2".into(),
+            counter_deliver(win2_wakes.clone()),
+        );
+        shared.register_pop_out(
+            "win-parked".into(),
+            "d1".into(),
+            "t3".into(),
+            counter_deliver(parked_wakes.clone()),
+        );
+        shared.set_pop_out_target("win-parked", None);
+
+        let facts = Arc::new(Facts::default());
+        let keymap = Arc::new(Keymap::default());
+        shared.publish_snapshot(facts.clone(), Some(keymap.clone()));
+        assert!(Arc::ptr_eq(&shared.facts(), &facts));
+        assert!(Arc::ptr_eq(&shared.keymap(), &keymap));
+
+        let mut main_state = State::default();
+        main_state.attach_shared(shared.clone());
+        let mut pop_state = State::default();
+        pop_state.attach_shared(shared.clone());
+        pop_state.set_window_key(Some("win-1".into()));
+
+        assert!(!crate::sync_shared_domains(&mut main_state, 0.0));
+        assert_eq!(shared.domain_rev(), 0);
+
+        shared.publish_reading_fold("doc.md".into(), 2, true, Some("win-1"));
+        shared.publish_view_refusal(
+            TileKey {
+                desktop: "d1".into(),
+                tile: "v1".into(),
+            },
+            Some("denied".into()),
+            Some("win-1"),
+        );
+        shared.publish_garden_fold("seed-1".into(), true, Some("win-1"));
+
+        assert_eq!(shared.domain_rev(), 3);
+        assert_eq!(main_wakes.load(Ordering::Relaxed), 3);
+        assert_eq!(win2_wakes.load(Ordering::Relaxed), 3);
+        assert_eq!(win1_wakes.load(Ordering::Relaxed), 0);
+        assert_eq!(parked_wakes.load(Ordering::Relaxed), 0);
+
+        assert!(crate::sync_shared_domains(&mut main_state, 0.0));
+        assert!(!crate::sync_shared_domains(&mut main_state, 0.0));
+        assert_eq!(
+            main_state.readings.kept("doc.md").folds.get(&2),
+            Some(&true)
+        );
+    }
 }

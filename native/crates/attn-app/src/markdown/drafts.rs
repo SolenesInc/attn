@@ -1,7 +1,5 @@
 use std::collections::HashMap;
 use std::ops::Range;
-use std::rc::Rc;
-
 use std::sync::Arc;
 
 use attn_client::{Connection, Desktop, Facts};
@@ -84,6 +82,8 @@ pub(crate) struct Draft {
     pub(crate) source: Source,
     pub(crate) marks: Vec<MarkdownAnnotation>,
     pub(crate) revision: u64,
+    published_revision: u64,
+    synced_shared_rev: u64,
     synced: Vec<MarkdownAnnotation>,
     generation: i64,
     pub(crate) hydrated: bool,
@@ -92,7 +92,7 @@ pub(crate) struct Draft {
     read_due: Option<f64>,
     save_due: Option<f64>,
     pub(crate) orphans: Vec<String>,
-    pub(crate) passages: Option<(u64, Rc<Passages>)>,
+    pub(crate) passages: Option<(u64, Arc<Passages>)>,
     pub(crate) painted: Vec<Painted>,
     unplaced: bool,
 }
@@ -108,6 +108,7 @@ pub(crate) struct Painted {
 pub struct Drafts {
     drafts: HashMap<String, Draft>,
     pub(crate) revision: u64,
+    shared_rev: u64,
     seed_tiles: SeedTiles,
 }
 
@@ -136,6 +137,10 @@ impl SeedTiles {
 }
 
 impl Drafts {
+    pub(crate) fn is_idle(&self) -> bool {
+        self.drafts.is_empty()
+    }
+
     pub(crate) fn get(&self, uri: &str) -> Option<&Draft> {
         self.drafts.get(uri)
     }
@@ -165,6 +170,8 @@ impl Draft {
             source,
             marks: Vec::new(),
             revision: 0,
+            published_revision: 0,
+            synced_shared_rev: 0,
             synced: Vec::new(),
             generation: 0,
             hydrated: false,
@@ -234,11 +241,80 @@ impl Draft {
     }
 }
 
+pub(crate) fn publish_dirty(state: &mut State) {
+    let sender = state.window.tile.as_ref().map(|t| t.key().to_owned());
+    let dirty: Vec<(String, crate::app_store::SharedDraftEntry)> = state
+        .drafts
+        .drafts
+        .iter_mut()
+        .filter(|(_, d)| d.hydrated && d.revision != d.published_revision)
+        .map(|(uri, d)| {
+            d.published_revision = d.revision;
+            (
+                uri.clone(),
+                crate::app_store::SharedDraftEntry {
+                    marks: d.marks.clone(),
+                    synced: d.synced.clone(),
+                    generation: d.generation,
+                    hydrated: d.hydrated,
+                    revision: 0,
+                },
+            )
+        })
+        .collect();
+    for (uri, entry) in dirty {
+        let rev = state
+            .shared
+            .publish_draft(uri.clone(), entry, sender.as_deref());
+        if let Some(draft) = state.drafts.drafts.get_mut(&uri) {
+            draft.synced_shared_rev = rev;
+        }
+    }
+}
+
+pub(crate) fn sync_shared(state: &mut State, now: f64) -> bool {
+    let (rev, entries) = {
+        let shared = state.shared.drafts.lock().unwrap();
+        if shared.revision == state.drafts.shared_rev {
+            return false;
+        }
+        (shared.revision, shared.by_uri.clone())
+    };
+    state.drafts.shared_rev = rev;
+    let mut changed = false;
+    for (uri, entry) in entries {
+        if let Some(draft) = state.drafts.drafts.get_mut(&uri)
+            && entry.revision > draft.synced_shared_rev
+        {
+            draft.marks = entry.marks;
+            draft.synced = entry.synced;
+            draft.generation = draft.generation.max(entry.generation);
+            draft.hydrated |= entry.hydrated;
+            draft.synced_shared_rev = entry.revision;
+            draft.revision += 1;
+            draft.published_revision = draft.revision;
+            draft.unplaced = true;
+            if draft.passages.is_some() {
+                draft.place(now);
+            }
+            changed = true;
+        }
+    }
+    if changed {
+        state.drafts.revision += 1;
+    }
+    changed
+}
+
 pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     if state.facts.connection != Connection::Connected {
         return false;
     }
     let notebook_files = crate::notebook::open_markdown_paths(state);
+    let shared_entries = {
+        let shared = state.shared.drafts.lock().unwrap();
+        (!shared.by_uri.is_empty()).then(|| shared.by_uri.clone())
+    };
     let seeds = state.drafts.seed_tiles.follow(&state.facts.desktops);
     let shown = shown(&state.facts, &state.window.garden, seeds, &notebook_files);
     let drafts = &mut state.drafts;
@@ -248,9 +324,21 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     });
     let mut changed = drafts.drafts.len() != before;
     for (source, document) in shown {
-        let draft = drafts.drafts.entry(source.uri()).or_insert_with(|| {
+        let uri = source.uri();
+        let draft = drafts.drafts.entry(uri.clone()).or_insert_with(|| {
             changed = true;
-            Draft::new(source)
+            let mut created = Draft::new(source);
+            if let Some(entry) = shared_entries.as_ref().and_then(|map| map.get(&uri)) {
+                created.marks = entry.marks.clone();
+                created.synced = entry.synced.clone();
+                created.generation = entry.generation;
+                created.hydrated = entry.hydrated;
+                created.synced_shared_rev = entry.revision;
+                if entry.hydrated {
+                    created.read_due = None;
+                }
+            }
+            created
         });
         if document.generation.is_some_and(|g| g > draft.generation)
             && !draft.reading
@@ -266,7 +354,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         {
             draft.passages = Some((
                 document.revision,
-                Rc::new(Passages::read(
+                Arc::new(Passages::read(
                     text,
                     &super::read_as(text),
                     attn_ui::unpainted_kit(),
@@ -279,6 +367,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
             changed = true;
         }
     }
+    publish_dirty(state);
     let due: Vec<(String, bool)> = state
         .drafts
         .drafts
@@ -425,6 +514,7 @@ fn fetch(
                 None => draft.read_due = Some(now + READ_RETRY),
             }
             tx.wake_at(now);
+            publish_dirty(state);
             then(state, hydrated, tx);
         },
         tx,
@@ -478,6 +568,7 @@ fn save(state: &mut State, uri: &str, now: bool, tx: &mut Tx) {
                 }
                 None => draft.save_due = Some(now + SAVE_RETRY),
             }
+            publish_dirty(state);
             tx.wake_at(now);
         },
         tx,
@@ -523,6 +614,7 @@ pub(crate) fn add_mark<F>(
         draft.marks.push(mark);
         draft.changed(now);
         state.drafts.revision += 1;
+        publish_dirty(state);
         if save_immediately {
             save_now(state, &uri, tx);
         }
@@ -624,6 +716,7 @@ pub(crate) fn submit_review(
                         }
                         kept = draft.marks.len();
                     }
+                    publish_dirty(state);
                     match r.error.clone().filter(|e| !e.is_empty()) {
                         Some(warning) => Sent::Warning(warning),
                         None => Sent::Done {

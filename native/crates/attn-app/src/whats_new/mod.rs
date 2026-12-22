@@ -232,7 +232,7 @@ pub(crate) fn banner(state: &State, t: &Tokens) -> Option<Block> {
 }
 
 pub(crate) fn dialog(state: &State, t: &Tokens, layers: &mut Vec<El>) {
-    if state.window.layer != Some(Layer::WhatsNew) {
+    if state.window.layer() != Some(Layer::WhatsNew) {
         return;
     }
     let steps = steps(&state.keymap);

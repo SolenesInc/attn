@@ -82,7 +82,7 @@ impl Severity {
 }
 
 pub(crate) fn is_open(state: &State) -> bool {
-    state.window.layer == Some(Layer::Notifications)
+    state.window.layer() == Some(Layer::Notifications)
 }
 
 pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {

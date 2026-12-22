@@ -25,7 +25,7 @@ const HINTS: &[(&[&str], &str)] = &[
 pub(crate) fn open(state: &State) -> bool {
     let window = &state.window;
     let arranged = window.desk.arranging.as_deref();
-    window.layer == Some(Layer::Arrange)
+    window.layer() == Some(Layer::Arrange)
         && window.view == View::Desktop
         && window.tile.is_none()
         && arranged.is_some()
@@ -68,24 +68,53 @@ pub(crate) fn follow(state: &mut State) {
     }
 }
 
+pub(crate) fn run_scoped(
+    state: &mut State,
+    command: crate::keymap::ScopedCommand,
+    tx: &mut Tx,
+) -> bool {
+    if !open(state) {
+        return false;
+    }
+    match command {
+        crate::keymap::ScopedCommand::ArrangeExit => {
+            end(&mut state.window);
+        }
+        crate::keymap::ScopedCommand::ArrangeShorter => {
+            super::divider::resize(state, Resize::Shorter, tx)
+        }
+        crate::keymap::ScopedCommand::ArrangeTaller => {
+            super::divider::resize(state, Resize::Taller, tx)
+        }
+        crate::keymap::ScopedCommand::ArrangeNarrower => {
+            super::divider::resize(state, Resize::Narrower, tx)
+        }
+        crate::keymap::ScopedCommand::ArrangeWider => {
+            super::divider::resize(state, Resize::Wider, tx)
+        }
+        crate::keymap::ScopedCommand::ArrangeEqualize => super::divider::equalize_stack(state, tx),
+        crate::keymap::ScopedCommand::ArrangeAccordion => super::accordion::toggle(state, tx),
+        _ => return false,
+    }
+    true
+}
+
 pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !open(state) || ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo {
         return false;
     }
+    if let Some(command) = state
+        .keymap
+        .scoped_command(crate::keymap::CommandScope::Arrange, ev, tx)
+        && run_scoped(state, command, tx)
+    {
+        return true;
+    }
     match &crate::vim::list_key(&state.facts.settings, ev) {
-        Key::Escape | Key::Enter => {
-            end(&mut state.window);
-        }
         Key::Up if !ev.mods.shift => move_in_stack(state, false, tx),
         Key::Down if !ev.mods.shift => move_in_stack(state, true, tx),
-        Key::Up => super::divider::resize(state, Resize::Shorter, tx),
-        Key::Down => super::divider::resize(state, Resize::Taller, tx),
-        Key::Right if ev.mods.shift => super::divider::resize(state, Resize::Wider, tx),
-        Key::Left if ev.mods.shift => super::divider::resize(state, Resize::Narrower, tx),
-        Key::Left => stack_key(state, false, tx),
-        Key::Right => stack_key(state, true, tx),
-        Key::Text(typed) if typed == "0" => super::divider::equalize_stack(state, tx),
-        Key::Text(typed) if typed.eq_ignore_ascii_case("a") => super::accordion::toggle(state, tx),
+        Key::Left if !ev.mods.shift => stack_key(state, false, tx),
+        Key::Right if !ev.mods.shift => stack_key(state, true, tx),
         _ => {}
     }
     true

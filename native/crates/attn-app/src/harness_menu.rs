@@ -37,6 +37,10 @@ pub(crate) fn open(state: &mut State, start: Start, under: String, tx: &mut Tx) 
     let facts = &state.facts;
     let focused = last_pick(&facts.settings, &facts.harnesses)
         .or_else(|| offered(&facts.harnesses).next().map(|h| h.id.clone()));
+    let ret = crate::focus::FocusReturn::from_tx(tx);
+    state
+        .window
+        .push_overlay(crate::focus::Overlay::HarnessMenu, ret);
     if let Some(agent) = focused {
         tx.focus(item_key(&agent), true);
     }
@@ -47,6 +51,9 @@ fn choose(state: &mut State, agent: &str, tx: &mut Tx) {
     let Some(open) = state.window.harness_menu.take() else {
         return;
     };
+    state
+        .window
+        .leave_overlay(crate::focus::Overlay::HarnessMenu);
     crate::picker::set_setting(state, crate::picker::SAVED_AGENT, agent);
     match open.start {
         Start::CodeNavSetup { tile } => {
@@ -88,7 +95,12 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
         .min_width(216.0)
         .label("Choose a harness")
         .open(true)
-        .on_close(|state: &mut State| state.window.harness_menu = None)
+        .on_close_tx(|state: &mut State, tx: &mut Tx| {
+            state.window.harness_menu = None;
+            state
+                .window
+                .pop_overlay(crate::focus::Overlay::HarnessMenu, tx);
+        })
         .anchor(open.under.clone());
     let mut any = false;
     for (place, harness) in offered(&facts.harnesses).enumerate() {

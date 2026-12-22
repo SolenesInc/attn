@@ -97,7 +97,6 @@ enum Phase {
 struct Merging {
     pr: String,
     number: i64,
-    button: String,
 }
 
 #[derive(Default)]
@@ -108,6 +107,12 @@ pub(crate) struct PullRequests {
     merged: HashSet<String>,
     folded_repos: HashSet<String>,
     refresh: Refresh,
+}
+
+impl PullRequests {
+    pub(crate) fn has_active_work(&self) -> bool {
+        !self.acts.is_empty() || !self.muting.is_empty() || !self.merged.is_empty()
+    }
 }
 
 fn active<'a>(facts: &'a Facts, tracked: &PullRequests) -> Vec<&'a PR> {
@@ -234,11 +239,17 @@ pub(crate) fn mute(state: &mut State, pr: &str) {
 }
 
 pub(crate) fn ask_merge(state: &mut State, pr: &str, number: i64, button: String) {
+    let ret = crate::focus::FocusReturn::Control {
+        key: button.clone(),
+        ring: true,
+    };
     state.window.pull_requests.merging = Some(Merging {
         pr: pr.to_owned(),
         number,
-        button,
     });
+    state
+        .window
+        .push_overlay(crate::focus::Overlay::PullRequestMerge, ret);
 }
 
 fn confirm_merge(state: &mut State, tx: &mut Tx) {
@@ -248,8 +259,10 @@ fn confirm_merge(state: &mut State, tx: &mut Tx) {
 }
 
 fn end_merge(state: &mut State, tx: &mut Tx) -> Option<String> {
-    let Merging { pr, button, .. } = state.window.pull_requests.merging.take()?;
-    tx.focus(button, true);
+    let Merging { pr, .. } = state.window.pull_requests.merging.take()?;
+    state
+        .window
+        .pop_overlay(crate::focus::Overlay::PullRequestMerge, tx);
     Some(pr)
 }
 
@@ -840,12 +853,6 @@ fn open_url(state: &mut State, url: &str, tx: &mut Tx) {
         state
             .window
             .notify(format!("Could not open {url}: {why}"), tx);
-    }
-}
-
-impl PullRequests {
-    pub(crate) fn is_merging(&self) -> bool {
-        self.merging.is_some()
     }
 }
 

@@ -434,7 +434,7 @@ pub(crate) fn target(state: &State) -> Option<SurfaceId> {
 }
 
 pub(crate) fn active_surface(state: &State) -> Option<SurfaceId> {
-    if state.window.layer == Some(crate::shell::Layer::Notebook) {
+    if state.window.layer() == Some(crate::shell::Layer::Notebook) {
         return Some(SurfaceId::Fullscreen);
     }
     let (_, leaf) = state.window.acting(&state.facts)?;

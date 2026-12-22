@@ -81,10 +81,6 @@ pub struct Pictures {
 }
 
 impl Pictures {
-    pub(crate) fn has_overlay(&self) -> bool {
-        self.shown.is_some() || self.gallery.is_some()
-    }
-
     pub(crate) fn clear_overlays(&mut self) {
         self.shown = None;
         self.gallery = None;
@@ -979,7 +975,14 @@ pub(crate) fn show(state: &mut State, image: Image, alt: &str, tx: &mut Tx) {
     if let Some(source) = source {
         fetch(state, source, opened, tx);
     }
-    tx.focus(image_zoom::KEY, false);
+    let ret = crate::focus::FocusReturn::from_tx(tx);
+    state.window.open_overlay_focus(
+        crate::focus::Overlay::ImagePreview,
+        image_zoom::KEY,
+        false,
+        ret,
+        tx,
+    );
 }
 
 fn opened(state: &mut State, source: Source, bytes: Option<Vec<u8>>) {
@@ -1012,7 +1015,14 @@ pub(crate) fn show_diagram(
         layout,
         source: source.to_owned(),
     });
-    tx.focus(image_zoom::KEY, false);
+    let ret = crate::focus::FocusReturn::from_tx(tx);
+    state.window.open_overlay_focus(
+        crate::focus::Overlay::ImagePreview,
+        image_zoom::KEY,
+        false,
+        ret,
+        tx,
+    );
 }
 
 pub(crate) fn over(
@@ -1080,7 +1090,11 @@ fn preview(state: &State, reduced_motion: bool, t: &attn_ui::Tokens) -> Option<E
     };
     let preview = preview
         .icons(&ZOOM_OUT, &ZOOM_IN)
-        .on_close(|s: &mut State, _| s.pictures.shown = None)
+        .on_close(|s: &mut State, tx: &mut Tx| {
+            s.pictures.shown = None;
+            s.window
+                .pop_overlay(crate::focus::Overlay::ImagePreview, tx);
+        })
         .build(
             &state.pictures.zoom,
             attn_ui::kit(t),

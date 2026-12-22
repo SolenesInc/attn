@@ -78,7 +78,7 @@ fn idle_days(state: &State, t: &Tokens) -> Block {
 
 fn chromium_engine(state: &State, t: &Tokens) -> Vec<Block> {
     let key = "settings.chromium.engine";
-    let tiles = state.browser.tile_engine();
+    let tiles = crate::browser::tile_engine(&state.shared);
     if !setting::on(&state.facts.settings, crate::browser::CHROMIUM) {
         return match tiles {
             Some(TileEngine::Chromium) => vec![

@@ -14,6 +14,16 @@ pub(crate) enum Outcome {
     Pending,
 }
 
+impl Outcome {
+    fn from_bool(ran: bool) -> Outcome {
+        if ran {
+            Outcome::Ran
+        } else {
+            Outcome::Unavailable
+        }
+    }
+}
+
 pub fn dispatch(state: &mut State, action: Action, tx: &mut Tx) -> bool {
     match run(state, action.clone(), tx) {
         Outcome::Ran => true,
@@ -28,114 +38,11 @@ pub fn dispatch(state: &mut State, action: Action, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
-    if let Some(ran) =
-        crate::module::step(state, &action, tx).or_else(|| crate::machines::run(state, &action, tx))
-    {
-        return if ran {
-            Outcome::Ran
-        } else {
-            Outcome::Unavailable
-        };
-    }
-    if action == Action::NotebookNextReview {
-        return if crate::notebook::review::next(state, tx) {
-            Outcome::Ran
-        } else {
-            Outcome::Unavailable
-        };
-    }
-    if action == Action::NotebookComment {
-        return if crate::notebook::agent::comment(state, tx) {
-            Outcome::Ran
-        } else {
-            Outcome::Unavailable
-        };
-    }
-    if action == Action::NotebookChooseAgent {
-        return if crate::notebook::agent::choose(state, tx) {
-            Outcome::Ran
-        } else {
-            Outcome::Unavailable
-        };
-    }
-    if action == Action::SessionHistoryBack && crate::notebook::walk_history(state, -1, tx) {
-        return Outcome::Ran;
-    }
-    if action == Action::SessionHistoryForward && crate::notebook::walk_history(state, 1, tx) {
-        return Outcome::Ran;
-    }
-    if action == Action::MarkdownSendAnnotations && crate::notebook::agent::send_active(state, tx) {
-        return Outcome::Ran;
-    }
-    if action == Action::NotebookToggleFiles {
-        return if crate::notebook::toggle_files(state, tx) {
-            Outcome::Ran
-        } else {
-            Outcome::Unavailable
-        };
-    }
-    if action == Action::BrowserNewTab {
-        let Some(page) = crate::browser::tile_with_keys(state, tx) else {
-            return Outcome::Unavailable;
-        };
-        crate::browser::new_tab(state, &page, tx);
-        return Outcome::Ran;
-    }
-    if matches!(action, Action::BrowserPreviousTab | Action::BrowserNextTab) {
-        let by = if action == Action::BrowserNextTab {
-            1
-        } else {
-            -1
-        };
-        return if crate::browser::step_tab(state, by) {
-            Outcome::Ran
-        } else {
-            Outcome::Unavailable
-        };
-    }
-    if matches!(action, Action::SessionClose | Action::TerminalClose)
-        && crate::browser::close_shown_tab_out(state)
-    {
-        return Outcome::Ran;
-    }
-    if action == Action::TerminalLabelIds {
-        return if crate::hints::start(state, tx) {
-            Outcome::Ran
-        } else {
-            Outcome::Unavailable
-        };
+    if let Some(outcome) = dispatch_surface(state, &action, tx) {
+        return outcome;
     }
     if state.window.tile.is_some() {
-        if action == Action::FileOpen && crate::notebook::find_note(state, tx) {
-            return Outcome::Ran;
-        }
-        if action == Action::TerminalFind {
-            return if crate::desktop::find_in_tile(state, tx) {
-                Outcome::Ran
-            } else {
-                Outcome::Unavailable
-            };
-        }
-        if action == Action::SessionDetails && crate::desktop::shows_mark_card(state) {
-            crate::desktop::header_pop::take_keyboard(state, tx);
-            return Outcome::Ran;
-        }
-        if action == Action::ProfileSwitch {
-            crate::profile_switcher::cycle_from_tile(state, tx);
-            return Outcome::Ran;
-        }
-        if matches!(
-            action,
-            Action::TerminalSendAnnotations | Action::MarkdownSendAnnotations
-        ) && crate::desktop::run(state, &action, tx)
-        {
-            return Outcome::Ran;
-        }
-        return if crate::desktop::forward_to_main(state, action) {
-            Outcome::Ran
-        } else {
-            Outcome::Unavailable
-        };
+        return dispatch_tile_window(state, action, tx);
     }
     if crate::palette::queue_action(state, &action, tx)
         || crate::sidebar::dispatch(state, &action, tx)
@@ -144,9 +51,80 @@ pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
     {
         return Outcome::Ran;
     }
-    let window = &mut state.window;
+    dispatch_global(state, action, tx)
+}
+
+fn dispatch_surface(state: &mut State, action: &Action, tx: &mut Tx) -> Option<Outcome> {
+    if let Some(ran) =
+        crate::module::step(state, action, tx).or_else(|| crate::machines::run(state, action, tx))
+    {
+        return Some(Outcome::from_bool(ran));
+    }
     match action {
-        Action::SessionToggleSidebar => window.sidebar_hidden = !window.sidebar_hidden,
+        Action::NotebookNextReview => {
+            Some(Outcome::from_bool(crate::notebook::review::next(state, tx)))
+        }
+        Action::NotebookComment => Some(Outcome::from_bool(crate::notebook::agent::comment(
+            state, tx,
+        ))),
+        Action::NotebookChooseAgent => Some(Outcome::from_bool(crate::notebook::agent::choose(
+            state, tx,
+        ))),
+        Action::NotebookToggleFiles => {
+            Some(Outcome::from_bool(crate::notebook::toggle_files(state, tx)))
+        }
+        Action::SessionHistoryBack if crate::notebook::walk_history(state, -1, tx) => {
+            Some(Outcome::Ran)
+        }
+        Action::SessionHistoryForward if crate::notebook::walk_history(state, 1, tx) => {
+            Some(Outcome::Ran)
+        }
+        Action::MarkdownSendAnnotations if crate::notebook::agent::send_active(state, tx) => {
+            Some(Outcome::Ran)
+        }
+        Action::BrowserNewTab => {
+            let Some(page) = crate::browser::tile_with_keys(state, tx) else {
+                return Some(Outcome::Unavailable);
+            };
+            crate::browser::new_tab(state, &page, tx);
+            Some(Outcome::Ran)
+        }
+        Action::BrowserPreviousTab => Some(Outcome::from_bool(crate::browser::step_tab(state, -1))),
+        Action::BrowserNextTab => Some(Outcome::from_bool(crate::browser::step_tab(state, 1))),
+        Action::SessionClose | Action::TerminalClose
+            if crate::browser::close_shown_tab_out(state) =>
+        {
+            Some(Outcome::Ran)
+        }
+        Action::TerminalLabelIds => Some(Outcome::from_bool(crate::hints::start(state, tx))),
+        _ => None,
+    }
+}
+
+fn dispatch_tile_window(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
+    match action {
+        Action::FileOpen if crate::notebook::find_note(state, tx) => Outcome::Ran,
+        Action::TerminalFind => Outcome::from_bool(crate::desktop::find_in_tile(state, tx)),
+        Action::SessionDetails if crate::desktop::shows_mark_card(state) => {
+            crate::desktop::header_pop::take_keyboard(state, tx);
+            Outcome::Ran
+        }
+        Action::ProfileSwitch => {
+            crate::profile_switcher::cycle_from_tile(state, tx);
+            Outcome::Ran
+        }
+        Action::TerminalSendAnnotations | Action::MarkdownSendAnnotations
+            if crate::desktop::run(state, &action, tx) =>
+        {
+            Outcome::Ran
+        }
+        other => Outcome::from_bool(crate::desktop::forward_to_main(state, other)),
+    }
+}
+
+fn dispatch_global(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
+    match action {
+        Action::SessionToggleSidebar => state.window.sidebar_hidden = !state.window.sidebar_hidden,
         Action::ToggleAutomations => crate::automations::toggle(state, tx),
         Action::SessionNextRun => crate::automations::runs::open_oldest(state, tx),
         Action::CreateDesktop => crate::desktop::create_desktop(state, tx),
@@ -186,7 +164,7 @@ pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
         Action::BoardOpen => crate::garden::toggle_frame(state, tx),
         Action::UiActionMenu => crate::palette::open(state, Face::Agents, tx),
         Action::UiCommandPalette => crate::palette::open(state, Face::Commands, tx),
-        Action::FileOpen if window.layer == Some(Layer::Palette(Palette::Files)) => {
+        Action::FileOpen if state.window.layer() == Some(Layer::Palette(Palette::Files)) => {
             crate::opener::close(state, tx)
         }
         Action::FileOpen => {

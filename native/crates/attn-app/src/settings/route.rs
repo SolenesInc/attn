@@ -1617,9 +1617,13 @@ fn open_at(
             .map(str::to_owned)
             .filter(|f| !f.starts_with(PICKER))
     });
+    let ret = opener
+        .clone()
+        .map(|key| crate::focus::FocusReturn::Control { key, ring: true })
+        .unwrap_or_else(|| crate::focus::FocusReturn::from_tx(tx));
     state.window.settings.route_picker = Some(Picker {
         target,
-        layer: state.window.layer,
+        layer: state.window.layer(),
         anchor,
         opener,
         query: TextEdit::default(),
@@ -1647,7 +1651,9 @@ fn open_at(
         p.column = column;
     }
     refresh_catalogs(state, tx);
-    tx.focus(FILTER.to_owned(), true);
+    state
+        .window
+        .open_overlay_focus(crate::focus::Overlay::RoutePicker, FILTER, true, ret, tx);
     super::invalidate(state);
 }
 
@@ -1691,12 +1697,30 @@ pub(super) fn open_effort(state: &mut State, target: Target, opener: String, tx:
     }
 }
 
-pub(crate) fn close(state: &mut State, _: &mut Tx) {
+pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     state.window.settings.route_picker = None;
+    state
+        .window
+        .pop_overlay(crate::focus::Overlay::RoutePicker, tx);
+}
+
+pub(crate) fn on_layer_changed(
+    settings: &mut super::Dialog,
+    focus: &mut crate::focus::FocusStack,
+    layer: Option<crate::shell::Layer>,
+) {
+    if settings
+        .route_picker
+        .as_ref()
+        .is_some_and(|p| p.layer != layer)
+    {
+        settings.route_picker = None;
+        focus.leave_overlay(crate::focus::Overlay::RoutePicker);
+    }
 }
 
 pub(super) fn follow_layer(state: &mut State, tx: &mut Tx) {
-    if picker(state).is_some_and(|p| p.layer != state.window.layer) {
+    if picker(state).is_some_and(|p| p.layer != state.window.layer()) {
         close(state, tx);
     }
 }

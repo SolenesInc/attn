@@ -25,7 +25,7 @@ pub(crate) fn rows(state: &State, query: &str) -> Vec<Row> {
         facts,
         Some(&state.window.garden),
         Some(&state.notebook),
-        Some(&state.window.artifacts.feeds),
+        Some(&state.shared),
         false,
         &[],
         &crate::sidebar::crew::desktop_entries(state),

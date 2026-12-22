@@ -213,7 +213,7 @@ pub(crate) fn discover_at(
             epoch,
         },
     );
-    let settle = move |state: &mut State, found: Result<Catalog, String>| {
+    let settle = move |state: &mut State, found: Result<Catalog, String>, tx: &mut Tx| {
         let catalogs = &mut state.window.settings.catalogs;
         let current = catalogs.generation;
         let Some(entry) = catalogs.entries.get_mut(&key).filter(|e| e.epoch == epoch) else {
@@ -234,6 +234,7 @@ pub(crate) fn discover_at(
             }
         }
         catalogs.revision += 1;
+        crate::chief::setup::on_catalog_settled(state, tx);
     };
     let id = harness.to_owned();
     if host.is_empty() {
@@ -246,7 +247,7 @@ pub(crate) fn discover_at(
                 machine_models: machine.then_some(true),
                 ..HarnessModelsMessage::new()
             },
-            move |state, answer, _: &mut Tx| settle(state, home_catalog(answer)),
+            move |state, answer, tx: &mut Tx| settle(state, home_catalog(answer), tx),
             tx,
         );
     } else {
@@ -261,7 +262,7 @@ pub(crate) fn discover_at(
                 machine_models: machine.then_some(true),
                 ..AgentCatalogMessage::new()
             },
-            move |state, answer, _: &mut Tx| settle(state, machine_catalog(answer)),
+            move |state, answer, tx: &mut Tx| settle(state, machine_catalog(answer), tx),
             tx,
         );
     }

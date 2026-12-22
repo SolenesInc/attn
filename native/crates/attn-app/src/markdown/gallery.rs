@@ -423,7 +423,10 @@ pub(super) fn open(state: &mut State, ask: &str, path: &str, tx: &mut Tx) -> boo
     for source in sources {
         images::fetch(state, source, arrived, tx);
     }
-    tx.focus(KEY, false);
+    let ret = crate::focus::FocusReturn::from_tx(tx);
+    state
+        .window
+        .open_overlay_focus(crate::focus::Overlay::ImagePreview, KEY, false, ret, tx);
     true
 }
 
@@ -505,6 +508,9 @@ fn lens(state: &mut State) -> Option<(&mut Gallery, [f32; 2])> {
 
 fn close(state: &mut State) {
     state.pictures.gallery = None;
+    state
+        .window
+        .leave_overlay(crate::focus::Overlay::ImagePreview);
 }
 
 pub(super) fn view(state: &State, window_controls: f32, t: &Tokens) -> Option<El> {

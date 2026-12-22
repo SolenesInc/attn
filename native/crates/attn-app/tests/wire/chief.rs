@@ -1059,3 +1059,40 @@ fn refreshed_catalog(world: &mut World) {
     });
     world.settle();
 }
+
+#[test]
+fn idle_poll_and_store_updates_do_not_grab_focus_back_from_user() {
+    let mut world = start(initial(
+        true,
+        bound(chief(true), "chief-day"),
+        vec![chief_day()],
+    ));
+    open_route(&mut world, true);
+    assert!(shows(&world, SETUP));
+    assert_eq!(focused(&world).as_deref(), Some(PRIMARY));
+
+    tab_to(&mut world, "chief-setup.harness.claude", true);
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some("chief-setup.harness.claude")
+    );
+    assert!(shows(&world, SETUP));
+
+    world.daemon.emit(CrewUpdatedMessage {
+        members: vec![bound(chief(true), "chief-day")],
+        ..CrewUpdatedMessage::new()
+    });
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(settings(true)),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+    world.advance(Duration::from_secs(2));
+
+    assert!(shows(&world, SETUP));
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some("chief-setup.harness.claude")
+    );
+    assert!(world.runtime_is_at_rest());
+}

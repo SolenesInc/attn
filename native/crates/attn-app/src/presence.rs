@@ -15,8 +15,13 @@ pub(crate) fn follow(state: &State, visible: bool) {
 
 pub(crate) fn visibility(state: &mut State, visible: bool, tx: &mut Tx) {
     crate::browser::place_again(state);
+    crate::follow_terminals(state, tx);
     follow(state, visible);
-    state.tick(tx);
+    if state.window.tile.is_some() {
+        state.tick_tile_window(tx);
+    } else {
+        state.tick(tx);
+    }
     if !visible {
         tx.live_only();
     }

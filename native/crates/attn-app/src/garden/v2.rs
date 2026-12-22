@@ -37,11 +37,6 @@ pub(crate) fn enabled(state: &State) -> bool {
     crate::setting::on(&state.facts.settings, SETTING)
 }
 
-pub(crate) fn modal_open(state: &State) -> bool {
-    enabled(state)
-        && (state.window.garden.bed_form.is_some() || state.window.garden.bed_picker.is_some())
-}
-
 pub(crate) fn beds(state: &State) -> &[GardenBed] {
     state.facts.garden.beds_of(&state.facts.profiles.selected)
 }
@@ -1219,6 +1214,7 @@ fn picker_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             } else if focused == PICKER_NEW {
                 let back = match state
                     .window
+                    .ephemeral
                     .focus
                     .pop_overlay(crate::focus::Overlay::GardenBedPicker)
                 {
@@ -1297,6 +1293,7 @@ fn bed_picker_popover(state: &State, picker: &BedPicker, t: &Tokens) -> El {
             .on_press_tx(|state: &mut State, tx: &mut Tx| {
                 let back = match state
                     .window
+                    .ephemeral
                     .focus
                     .pop_overlay(crate::focus::Overlay::GardenBedPicker)
                 {

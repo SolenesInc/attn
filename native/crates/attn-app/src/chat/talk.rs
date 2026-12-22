@@ -1344,7 +1344,17 @@ fn open_history_popover(state: &mut State, pane: &str, session: &str, tx: &mut T
         highlighted: 0,
     });
     chats.revision += 1;
-    tx.focus(history_filter_key(pane), true);
+    state.window.leave_overlay(crate::focus::Overlay::ChatStash);
+    state.window.open_overlay_focus(
+        crate::focus::Overlay::ChatHistory,
+        history_filter_key(pane),
+        true,
+        crate::focus::FocusReturn::Control {
+            key: composer_key(pane),
+            ring: false,
+        },
+        tx,
+    );
     true
 }
 
@@ -1550,7 +1560,13 @@ fn apply_history_entry(state: &mut State, text: String, tx: &mut Tx) {
     talk.draft.replace_text(text);
     talk.history_nav = None;
     changed(state);
-    tx.focus(composer_key(&pop.pane), false);
+    if state
+        .window
+        .pop_overlay(crate::focus::Overlay::ChatHistory, tx)
+        .is_none()
+    {
+        tx.focus(composer_key(&pop.pane), false);
+    }
 }
 
 fn close_history_popover(state: &mut State, tx: &mut Tx) {
@@ -1558,7 +1574,13 @@ fn close_history_popover(state: &mut State, tx: &mut Tx) {
         return;
     };
     changed(state);
-    tx.focus(composer_key(&pop.pane), false);
+    if state
+        .window
+        .pop_overlay(crate::focus::Overlay::ChatHistory, tx)
+        .is_none()
+    {
+        tx.focus(composer_key(&pop.pane), false);
+    }
 }
 
 fn composer_keys(

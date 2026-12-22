@@ -47,7 +47,7 @@ struct Pending {
 }
 
 pub(crate) fn is_open(state: &State) -> bool {
-    state.window.layer == Some(Layer::ShortcutEditor)
+    state.window.layer() == Some(Layer::ShortcutEditor)
 }
 
 pub(crate) fn open(state: &mut State, tx: &mut Tx) {

@@ -411,10 +411,8 @@ pub(crate) fn receive(state: &mut State, reply: &Reply) -> Option<bool> {
 }
 
 pub(crate) fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    match state
-        .keymap
-        .resolve(ev, tx, &crate::keymap::KeyContext::default())
-    {
+    let ctx = crate::keys::machines_field_context(state, tx);
+    match state.keymap.resolve(ev, tx, &ctx) {
         Press::Action(Action::MachinesKill) => return tx.key_repeat() || kill(state, tx),
         Press::Action(Action::MachinesSort) => return tx.key_repeat() || sort(state, tx),
         Press::Action(Action::MachinesRoute) => return super::take_route(state, tx),

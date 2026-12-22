@@ -129,6 +129,9 @@ pub struct Reviews {
 }
 
 impl Reviews {
+    pub(crate) fn has_tiles(&self) -> bool {
+        !self.tiles.is_empty()
+    }
     pub(crate) fn keys_measured(&mut self, tile: &str, width: f32, tx: &mut Tx) -> bool {
         let width = Some(width.round() as u32);
         let review = self.tiles.entry(tile.to_owned()).or_default();
@@ -1272,15 +1275,19 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let step = if reads_labels {
         vim::Step::None
     } else {
-        vim::step(&mut state.window.vim_prefix, &tile, ev, tx)
+        vim::step(&mut state.window.ephemeral.vim_prefix, &tile, ev, tx)
     };
     if step == vim::Step::Pending {
         return true;
     }
-    let back_key = matches!(ev.key, Key::Command(c) if c.eq_ignore_ascii_case(&'o'))
-        && ev.mods.ctrl
-        && !ev.mods.cmd
-        && !ev.mods.alt;
+    let scoped = if reads_labels || step != vim::Step::None {
+        None
+    } else {
+        state
+            .keymap
+            .scoped_command(crate::keymap::CommandScope::Review, ev, tx)
+    };
+    let back_key = scoped == Some(crate::keymap::ScopedCommand::ReviewBack);
     let chord = ev.mods.cmd || ev.mods.ctrl || ev.mods.alt;
     let motion = Motion::of(ev, step);
     if chord && !back_key && motion.is_none() {

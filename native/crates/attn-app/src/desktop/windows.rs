@@ -118,7 +118,12 @@ pub struct Setup {
 }
 
 impl Setup {
-    pub fn into_update(self, placement: Placement, deliver: DeliverIf) -> Update {
+    pub fn into_update(
+        self,
+        placement: Placement,
+        terminals: crate::TerminalInbox,
+        deliver: DeliverIf,
+    ) -> Update {
         let Setup {
             key,
             desktop,
@@ -128,9 +133,29 @@ impl Setup {
             held,
             ..
         } = self;
+        let woken = deliver.clone();
+        let wake: rune::Waker = Arc::new(move || woken(Box::new(|_, _| true)));
         shared.register_pop_out(key.clone(), desktop.clone(), leaf.clone(), deliver);
         Box::new(move |state: &mut State, tx: &mut Tx| {
             state.attach_shared(shared.clone());
+            state.pictures.start(wake.clone());
+            state.shared.start_artifact_feeds();
+            state.views.sounds.start(wake.clone());
+            state.views.scripts.set_waker(wake.clone());
+            state.logos.start(wake);
+            let (daemon, machine) = shared.links();
+            let wall = shared.wall();
+            state
+                .terminals
+                .trace
+                .lock()
+                .unwrap()
+                .started_at(wall.clone());
+            state.wall = wall;
+            state.terminals.links.home = daemon.clone();
+            state.daemon = daemon;
+            state.terminals.links.machine = machine;
+            state.terminals.inbox = terminals;
             if let Some(debug_dir) = shared.debug_dir() {
                 state.terminals.latency.log_to(&debug_dir);
                 state.terminals.trace.lock().unwrap().log_to(&debug_dir);
@@ -138,6 +163,7 @@ impl Setup {
             state.terminals.trace = trace;
             state.terminals.held = held;
             state.window.hold_keyboard(&desktop, &leaf);
+            state.set_window_key(Some(key.clone()));
             state.window.tile = Some(TileWindow {
                 key,
                 desktop,
@@ -146,6 +172,7 @@ impl Setup {
                 quitting: false,
                 title: None,
             });
+            crate::sync_tile_window_snapshot(state, tx);
             follow_title(state, tx);
             crate::follow_terminals(state, tx);
             crate::focus::sync_tile_keyboard(state, tx);
@@ -180,30 +207,8 @@ fn changes(update: Update) -> UpdateIf {
     })
 }
 
-fn clear_ephemeral_window_state(state: &mut State, tx: &mut Tx) {
-    tx.blur();
-    state.window.focus = Default::default();
-    state.window.layer = None;
-    state.window.notice = None;
-    state.window.leader = None;
-    state.window.vim_prefix = None;
-    state.window.hints = Default::default();
-    state.window.words = Default::default();
-    state.window.desk.header_pop = Default::default();
-    state.window.desk.chats.clear_overlays();
-    state.window.settings.route_picker = None;
-    state.window.garden.bed_form = None;
-    state.window.garden.bed_picker = None;
-    state.window.machines = Default::default();
-    state.window.profile_switcher = Default::default();
-    state.pictures.clear_overlays();
-    state.readings.finds.clear();
-    crate::module::commands::clear(state);
-}
-
 fn park_tile_window(state: &mut State, tx: &mut Tx) {
-    crate::artifact::tile::hand_to_main(state);
-    clear_ephemeral_window_state(state, tx);
+    state.reset_ephemeral_window(tx);
     if let Some(tile) = &mut state.window.tile {
         state.shared.set_pop_out_target(&tile.key, None);
         tile.leaf.clear();
@@ -214,7 +219,7 @@ fn park_tile_window(state: &mut State, tx: &mut Tx) {
 }
 
 fn assign_tile_window(state: &mut State, desktop: String, leaf: String, tx: &mut Tx) {
-    clear_ephemeral_window_state(state, tx);
+    state.reset_ephemeral_window(tx);
     state.window.hold_keyboard(&desktop, &leaf);
     if let Some(tile) = &mut state.window.tile {
         tile.desktop = desktop.clone();
@@ -224,6 +229,7 @@ fn assign_tile_window(state: &mut State, desktop: String, leaf: String, tx: &mut
             .shared
             .set_pop_out_target(&tile.key, Some((desktop, leaf)));
     }
+    crate::sync_tile_window_snapshot(state, tx);
     follow_title(state, tx);
     crate::follow_terminals(state, tx);
     crate::focus::sync_tile_keyboard(state, tx);
@@ -240,14 +246,6 @@ pub struct Pool {
 impl Pool {
     pub(crate) fn shows_a_window(&self) -> bool {
         self.windows.iter().any(|w| w.held.is_some() && !w.closed)
-    }
-
-    pub(crate) fn to_window(&self, desktop: &str, leaf: &str, update: Update) -> bool {
-        let Some(pooled) = self.window_for(desktop, leaf) else {
-            return false;
-        };
-        pooled.window.update(changes(update));
-        true
     }
 
     pub(crate) fn focus_window(&self, desktop: &str, leaf: &str, update: Update) -> bool {
@@ -341,7 +339,6 @@ pub(crate) fn follow(state: &mut State) {
             pooled.closed = false;
         }
     }
-    let mut newly_held = Vec::new();
     for want in wanted {
         let held = pool.windows.iter_mut().find(|p| {
             p.held
@@ -356,7 +353,6 @@ pub(crate) fn follow(state: &mut State) {
             continue;
         }
         let (desktop, leaf) = (want.desktop.clone(), want.leaf.clone());
-        newly_held.push((desktop.clone(), leaf.clone()));
         match pool.windows.iter_mut().find(|p| p.held.is_none()) {
             Some(pooled) => {
                 pooled.window.update(changes(Box::new(move |state, tx| {
@@ -396,9 +392,6 @@ pub(crate) fn follow(state: &mut State) {
     }
     for key in hidden_keys {
         state.shared.remove_tile_focus(&key);
-    }
-    for (desktop, leaf) in newly_held {
-        crate::artifact::tile::hand_to_window(state, &desktop, &leaf);
     }
 }
 
@@ -504,6 +497,9 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
             crate::terminal::window_focused(state, focused, tx);
             state.views.scripts.window_focused(focused);
         })
+        .on_focus_within_change(|state: &mut State, _, tx: &mut Tx| {
+            crate::browser::sync_focus(state, tx);
+        })
         .on_paste_content(crate::keys::on_paste)
         .on_layout(|state: &mut State, [_, _, w, _]: [f32; 4]| {
             if state.notebook.window_w != w {
@@ -551,7 +547,7 @@ pub(crate) fn follow_title(state: &mut State, tx: &mut Tx) {
                     (
                         Some(&state.window.garden),
                         Some(&state.notebook),
-                        Some(&state.window.artifacts.feeds),
+                        Some(&state.shared),
                     ),
                     leaf,
                 )),

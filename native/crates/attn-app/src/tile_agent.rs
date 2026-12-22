@@ -259,7 +259,7 @@ fn give_key(
         return false;
     };
     if target != TargetKind::View {
-        if state.views.scripts.press_surface_key(place, &ev) {
+        if state.views.scripts.press_surface_key(place, &ev, tx) {
             return true;
         }
         let script = state.views.scripts.keys(place);

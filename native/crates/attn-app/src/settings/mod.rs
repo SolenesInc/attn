@@ -296,7 +296,7 @@ fn invalidate(state: &mut State) {
 }
 
 pub(crate) fn is_open(state: &State) -> bool {
-    state.window.layer == Some(Layer::Settings)
+    state.window.layer() == Some(Layer::Settings)
 }
 
 pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {

@@ -202,7 +202,10 @@ fn answer_show(state: &mut State, request: CalloutShowRequestMessage, tx: &mut T
             anchors.push(step.anchor.clone());
         }
     }
-    if !showing(state, &request.profile_id) || covered(state) || request.steps.is_empty() {
+    if !showing(state, &request.profile_id)
+        || crate::visibility::callout_blocked(state)
+        || request.steps.is_empty()
+    {
         send(state, result(request.request_id, vec![], anchors));
         return;
     }
@@ -241,14 +244,18 @@ fn show(state: &mut State, request: CalloutShowRequestMessage, tx: &mut Tx) {
         released,
     };
     state.window.callout = Some(callout);
+    let on_pop = if released {
+        crate::focus::FocusReturn::None
+    } else {
+        crate::focus::FocusReturn::Blur
+    };
+    state
+        .window
+        .push_overlay(crate::focus::Overlay::Callout, on_pop);
     reveal(state, tx);
     if !released {
         take_keys(state, tx);
     }
-}
-
-fn covered(state: &State) -> bool {
-    state.window.layer.is_some()
 }
 
 fn reveal(state: &mut State, tx: &mut Tx) {
@@ -313,17 +320,28 @@ fn advance(state: &mut State, tx: &mut Tx) {
     let step = callout.step().clone();
     state.window.callout = None;
     if let Some(session) = step.session_id.filter(|_| step.anchor == "agent") {
+        state.window.leave_overlay(crate::focus::Overlay::Callout);
         crate::sidebar::open_agent(state, &session, tx);
     } else if let Some(desktop) = step.desktop_id.filter(|_| step.anchor == "desktop") {
+        state.window.leave_overlay(crate::focus::Overlay::Callout);
         crate::dispatch::run(state, Action::GoToDesktop { desktop }, tx);
-    } else {
+    } else if state
+        .window
+        .pop_overlay(crate::focus::Overlay::Callout, tx)
+        .is_none()
+    {
         tx.blur();
     }
 }
 
 fn end(state: &mut State, tx: &mut Tx) {
-    if state.window.callout.take().is_some_and(|c| !c.released) {
-        tx.blur();
+    let Some(callout) = state.window.callout.take() else {
+        return;
+    };
+    if callout.released {
+        state.window.leave_overlay(crate::focus::Overlay::Callout);
+    } else {
+        state.window.pop_overlay(crate::focus::Overlay::Callout, tx);
     }
 }
 
@@ -342,7 +360,13 @@ fn pressed_outside(state: &mut State, tx: &mut Tx) {
 fn take_keys(state: &mut State, tx: &mut Tx) {
     if let Some(callout) = &mut state.window.callout {
         callout.released = false;
-        tx.focus(CARD, false);
+        state.window.open_overlay_focus(
+            crate::focus::Overlay::Callout,
+            CARD,
+            false,
+            crate::focus::FocusReturn::Blur,
+            tx,
+        );
     }
 }
 
@@ -372,28 +396,54 @@ fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
-    let covered = covered(state);
-    let selected = state.facts.profiles.selected.clone();
-    let Some(callout) = &mut state.window.callout else {
-        return false;
+pub(crate) fn on_layer_opened(callout: &mut Option<Callout>, focus: &mut crate::focus::FocusStack) {
+    let Some(active) = callout.as_mut() else {
+        return;
     };
-    if callout.profile != selected || (covered && !callout.tour()) {
-        state.window.callout = None;
-        return true;
+    focus.leave_overlay(crate::focus::Overlay::Callout);
+    if active.tour() {
+        active.hidden = true;
+    } else {
+        *callout = None;
     }
-    if covered == callout.hidden {
-        return false;
-    }
-    callout.hidden = covered;
-    if !covered && !callout.released {
-        tx.focus(CARD, false);
-    }
-    true
 }
 
-pub(crate) fn is_shown(state: &State) -> bool {
-    state.window.callout.as_ref().is_some_and(|c| !c.hidden)
+pub(crate) fn on_layers_cleared(state: &mut State, tx: &mut Tx) {
+    let Some(callout) = state.window.callout.as_mut() else {
+        return;
+    };
+    if !callout.hidden {
+        return;
+    }
+    callout.hidden = false;
+    let released = callout.released;
+    if released {
+        state.window.push_overlay(
+            crate::focus::Overlay::Callout,
+            crate::focus::FocusReturn::None,
+        );
+    } else {
+        state.window.open_overlay_focus(
+            crate::focus::Overlay::Callout,
+            CARD,
+            false,
+            crate::focus::FocusReturn::Blur,
+            tx,
+        );
+    }
+}
+
+pub(crate) fn follow_profile(state: &mut State) {
+    let selected = &state.facts.profiles.selected;
+    if state
+        .window
+        .callout
+        .as_ref()
+        .is_some_and(|c| c.profile != *selected)
+    {
+        state.window.callout = None;
+        state.window.leave_overlay(crate::focus::Overlay::Callout);
+    }
 }
 
 pub(crate) fn layers(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {

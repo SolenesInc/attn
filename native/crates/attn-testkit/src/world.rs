@@ -1037,16 +1037,8 @@ impl World {
         for order in orders {
             match order {
                 crate::tiles::Order::Open { key, frame, setup } => {
-                    let daemon = (self.link().commands(), self.machine_commands());
-                    let tile = crate::tiles::TileRuntime::open(
-                        key.clone(),
-                        frame,
-                        setup,
-                        &self.store,
-                        daemon,
-                        &self.pulse,
-                        wall_clock(&self.wall_ms),
-                    );
+                    let tile =
+                        crate::tiles::TileRuntime::open(key.clone(), frame, setup, &self.pulse);
                     self.tiles.push(tile);
                     self.keyboard = Some(key);
                 }
@@ -1659,13 +1651,6 @@ impl World {
     /// Messages in flight on a connection that has ended are lost with it, so the counts are
     /// compared only while the link reads the daemon's newest connection, and not once the
     /// daemon has cut it, as nothing the link sends then arrives.
-    fn machine_commands(&self) -> attn_client::Commands {
-        self.machine_link
-            .as_ref()
-            .map(Link::commands)
-            .unwrap_or_default()
-    }
-
     fn quiet(&self) -> bool {
         let machine_quiet = match (self.machine.as_ref(), self.machine_link.as_ref()) {
             (Some(machine), Some(link)) => self.caught_up(link.traffic(), machine.traffic()),

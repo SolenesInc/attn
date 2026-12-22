@@ -49,6 +49,12 @@ pub(crate) struct Picker {
     naming: Option<Naming>,
 }
 
+impl Picker {
+    pub(crate) fn is_active(&self) -> bool {
+        self.open.is_some() || self.reading.is_some() || self.naming.is_some()
+    }
+}
+
 #[derive(Default)]
 struct Read {
     desktops: Option<Vec<Desktop>>,
@@ -154,16 +160,36 @@ fn is_open(state: &State, field: &Field) -> bool {
         .launch_desktop
         .open
         .as_ref()
-        .is_some_and(|(open, layer)| open.key == field.key && *layer == state.window.layer)
+        .is_some_and(|(open, layer)| open.key == field.key && *layer == state.window.layer())
 }
 
-pub(crate) fn has_overlay(state: &State) -> bool {
-    let picker = &state.window.launch_desktop;
-    picker.naming.is_some()
-        || picker
-            .open
-            .as_ref()
-            .is_some_and(|(_, layer)| *layer == state.window.layer)
+pub(crate) fn on_layer_changed(
+    picker: &mut Picker,
+    focus: &mut crate::focus::FocusStack,
+    layer: Option<crate::shell::Layer>,
+) {
+    if picker.open.as_ref().is_some_and(|(_, l)| *l != layer) {
+        picker.open = None;
+    }
+    if picker.naming.as_ref().is_some_and(|n| n.layer != layer) {
+        picker.naming = None;
+    }
+    if picker.open.is_none() && picker.naming.is_none() {
+        focus.leave_overlay(crate::focus::Overlay::LaunchDesktop);
+    }
+}
+
+fn sync_overlay(state: &mut State) {
+    if state.window.launch_desktop.open.is_some() || state.window.launch_desktop.naming.is_some() {
+        state.window.push_overlay(
+            crate::focus::Overlay::LaunchDesktop,
+            crate::focus::FocusReturn::None,
+        );
+    } else {
+        state
+            .window
+            .leave_overlay(crate::focus::Overlay::LaunchDesktop);
+    }
 }
 
 fn select(state: &State, field: &Field) -> Select {
@@ -187,10 +213,12 @@ fn select(state: &State, field: &Field) -> Select {
             let picker = &mut state.window.launch_desktop;
             if picker.open.as_ref().is_some_and(|(f, _)| f.key == closed) {
                 picker.open = None;
+                sync_overlay(state);
             }
         })
         .on_choose(move |state: &mut State, label: &str, tx: &mut Tx| {
             state.window.launch_desktop.open = None;
+            sync_overlay(state);
             let Some((_, choice)) = options.iter().find(|(l, _)| l == label) else {
                 return;
             };
@@ -213,14 +241,16 @@ fn select(state: &State, field: &Field) -> Select {
 fn toggle(state: &mut State, field: &Field) {
     if is_open(state, field) {
         state.window.launch_desktop.open = None;
+        sync_overlay(state);
         return;
     }
-    state.window.launch_desktop.open = Some((field.clone(), state.window.layer));
+    state.window.launch_desktop.open = Some((field.clone(), state.window.layer()));
     state.window.launch_desktop.reading = Some(field.clone());
+    sync_overlay(state);
 }
 
 pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
-    let layer = state.window.layer;
+    let layer = state.window.layer();
     let picker = &mut state.window.launch_desktop;
     if picker.open.as_ref().is_some_and(|(_, l)| *l != layer) {
         picker.open = None;
@@ -228,6 +258,7 @@ pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
     if picker.naming.as_ref().is_some_and(|n| n.layer != layer) {
         picker.naming = None;
     }
+    sync_overlay(state);
     let Some(field) = state.window.launch_desktop.reading.take() else {
         return false;
     };
@@ -267,11 +298,20 @@ fn name_new(state: &mut State, field: &Field, slot: i64, tx: &mut Tx) {
     edit.set_selection(0, name.len());
     state.window.launch_desktop.naming = Some(Naming {
         field: field.clone(),
-        layer: state.window.layer,
+        layer: state.window.layer(),
         slot,
         name: edit,
     });
-    tx.focus(NAME_FIELD, true);
+    state.window.open_overlay_focus(
+        crate::focus::Overlay::LaunchDesktop,
+        NAME_FIELD,
+        true,
+        crate::focus::FocusReturn::Control {
+            key: field.select_key(),
+            ring: false,
+        },
+        tx,
+    );
 }
 
 const NAME_FIELD: &str = "launch-desktop.name";
@@ -288,12 +328,16 @@ fn use_name(state: &mut State, tx: &mut Tx) {
     let field = naming.field;
     let setting = new_desktop(&field.profile_id, name, naming.slot);
     (field.on_change)(state, &field.item_id, setting, tx);
-    tx.focus(field.select_key(), false);
+    state
+        .window
+        .pop_overlay(crate::focus::Overlay::LaunchDesktop, tx);
 }
 
 fn cancel_name(state: &mut State, tx: &mut Tx) {
-    if let Some(naming) = state.window.launch_desktop.naming.take() {
-        tx.focus(naming.field.select_key(), false);
+    if state.window.launch_desktop.naming.take().is_some() {
+        state
+            .window
+            .pop_overlay(crate::focus::Overlay::LaunchDesktop, tx);
     }
 }
 

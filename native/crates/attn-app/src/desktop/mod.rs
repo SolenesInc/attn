@@ -58,7 +58,7 @@ pub use overview::Overview;
 pub(crate) use overview::{
     HOLD_OPENS_OVERVIEW, chord as overview_chord, create as create_desktop,
     follow as follow_overview, held_key as overview_held_key, key as overview_key,
-    on_modifiers as overview_modifiers,
+    on_modifiers as overview_modifiers, run_scoped as overview_scoped,
 };
 pub(crate) use overview_view::{miniatures, view as overview};
 pub(crate) use peek::view as peek;
@@ -229,6 +229,16 @@ pub(crate) fn expire(state: &mut State, tx: &mut Tx) -> bool {
 }
 
 impl Desk {
+    pub(crate) fn reset_ephemeral(&mut self) {
+        self.header_pop = Default::default();
+        self.rects.clear();
+        self.chats.clear_overlays();
+        self.peeks = Default::default();
+        self.drag = None;
+        self.width_control = Default::default();
+        self.width_label = None;
+    }
+
     pub(crate) fn area(&self) -> Option<Area> {
         let reported = self.reported_area?;
         let laid_out = rune::memo::layout(view::TILES).map(|r| Area::at(r, reported.px_per_col));

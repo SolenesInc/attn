@@ -225,7 +225,7 @@ pub(crate) struct Listing {
 
 fn blocked_by_modal(state: &State) -> bool {
     matches!(
-        state.window.layer,
+        state.window.layer(),
         Some(
             Layer::Settings
                 | Layer::Shortcuts
@@ -452,7 +452,7 @@ fn clear_search_modes(state: &mut State) {
 }
 
 fn is_open(state: &State) -> bool {
-    state.window.layer == Some(Layer::Palette(Palette::Search))
+    state.window.layer() == Some(Layer::Palette(Palette::Search))
 }
 
 fn ask_history(state: &mut State, tx: &mut Tx) {
@@ -516,7 +516,7 @@ fn leaf_label(state: &State, desktop: &str, leaf: &str) -> Option<String> {
         (
             Some(&state.window.garden),
             Some(&state.notebook),
-            Some(&state.window.artifacts.feeds),
+            Some(&state.shared),
         ),
         tree,
         leaf,

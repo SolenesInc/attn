@@ -9,8 +9,8 @@ use crate::State;
 use crate::browser::PageId;
 
 pub(crate) fn receiver(state: &State, page: &PageId, t: &Tokens) -> Option<El> {
-    let shown = super::shown(state, page)?;
-    let feed = state.window.artifacts.feeds.of(&shown.id)?;
+    let id = super::with_shown(state, page, |shown| shown.id.clone())?;
+    let feed = state.shared.artifact_feed(&id)?;
     let said = match feed.receiver.as_ref()? {
         Receiver::To(name) => format!("Comments go to {name}"),
         Receiver::Nobody(why) => format!("Nobody receives comments: {why}"),
@@ -20,7 +20,7 @@ pub(crate) fn receiver(state: &State, page: &PageId, t: &Tokens) -> Option<El> {
 }
 
 pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
-    let shown = super::shown(state, page)?;
+    let (id, pinned) = super::with_shown(state, page, |shown| (shown.id.clone(), shown.pinned))?;
     let said = |words: String, key: &str| {
         attn_ui::system::words(words, attn_ui::system::Type::Body, t.text_secondary)
             .key(key.to_owned())
@@ -32,13 +32,13 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
         .key(super::key(page, "bar"))
         .w_full()
         .min_h(Size::Regular.height());
-    if (state.window.artifacts.feeds.of(&shown.id)).is_some_and(|f| f.withdrawn) {
+    if state.shared.artifact_feed(&id).is_some_and(|f| f.withdrawn) {
         let words = "This artifact was withdrawn.".to_owned();
         let bar = bar.child(said(words, &super::key(page, "withdrawn")));
         return Some(Block::custom(super::key(page, "block"), bar));
     }
     let newer = super::offered(state, page)
-        .zip(shown.pinned)
+        .zip(pinned)
         .map(|(version, shown)| {
             let load = match comments::label_of(state, &crate::action::Action::SessionRefreshPrs) {
                 Some(key) => format!("New version {version}  {key}"),

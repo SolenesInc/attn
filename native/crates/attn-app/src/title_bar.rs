@@ -105,7 +105,7 @@ pub(crate) fn title_panels(state: &State, t: &Tokens) -> Vec<El> {
                             crate::dispatch(state, crate::Action::NotebookOpenFullscreen, tx);
                         },
                     ),
-                    state.window.layer == Some(crate::shell::Layer::Notebook),
+                    state.window.layer() == Some(crate::shell::Layer::Notebook),
                 ),
                 (
                     tool(

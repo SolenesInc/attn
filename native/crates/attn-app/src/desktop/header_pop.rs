@@ -87,7 +87,7 @@ pub(crate) struct Front {
 impl Front {
     pub(crate) fn of(state: &State) -> Front {
         Front {
-            layer: state.window.layer,
+            layer: state.window.layer(),
             desktop: (state.window.acting(&state.facts)).map(|(desktop, _)| desktop.id.clone()),
         }
     }
@@ -266,7 +266,7 @@ fn rest(state: &mut State, host: &Host, session: &str, what: What, tx: &mut Tx) 
 }
 
 fn rests(state: &mut State, opening: Pop, tx: &mut Tx) -> bool {
-    if state.window.hints.on() {
+    if state.window.ephemeral.hints.on() {
         return false;
     }
     let what = opening.what;
@@ -287,6 +287,7 @@ fn rests(state: &mut State, opening: Pop, tx: &mut Tx) -> bool {
             pop.picked = first;
             what.reveal(&opening, first, tx);
             pop.open = Some(opening);
+            sync_overlay(state);
         }
         delay => {
             let at = tx.clock() + delay;
@@ -409,13 +410,45 @@ fn pinned(state: &mut State, host: Host, session: &str, what: What, tx: &mut Tx)
 }
 
 fn hold(state: &mut State, open: Pop, picked: usize, tx: &mut Tx) {
+    let surface = open.surface();
+    let ret = crate::focus::FocusReturn::from_tx(tx);
     let pop = &mut state.window.desk.header_pop;
     pop.timer = None;
     pop.picked = picked;
-    tx.focus(open.surface(), true);
     open.what.reveal(&open, picked, tx);
     pop.open = Some(open);
+    let overlay = overlay_kind(state);
+    state
+        .window
+        .open_overlay_focus(overlay, surface, true, ret, tx);
     crate::garden::follow(state, tx);
+}
+
+fn overlay_kind(state: &State) -> crate::focus::Overlay {
+    if is_in_sheet(state) {
+        crate::focus::Overlay::HeaderPopInSheet
+    } else {
+        crate::focus::Overlay::HeaderPop
+    }
+}
+
+fn clear_overlay(state: &mut State) {
+    state.window.leave_overlay(crate::focus::Overlay::HeaderPop);
+    state
+        .window
+        .leave_overlay(crate::focus::Overlay::HeaderPopInSheet);
+}
+
+pub(crate) fn sync_overlay(state: &mut State) {
+    if state.window.desk.header_pop.open.is_some() {
+        let kind = overlay_kind(state);
+        clear_overlay(state);
+        state
+            .window
+            .push_overlay(kind, crate::focus::FocusReturn::None);
+    } else {
+        clear_overlay(state);
+    }
 }
 
 pub(crate) fn take_keyboard(state: &mut State, tx: &mut Tx) {
@@ -552,6 +585,24 @@ pub(crate) fn close(state: &mut State) {
     let pop = &mut state.window.desk.header_pop;
     pop.timer = None;
     pop.open = None;
+    clear_overlay(state);
+}
+
+pub(crate) fn close_returning_focus(state: &mut State, tx: &mut Tx) {
+    let pop = &mut state.window.desk.header_pop;
+    pop.timer = None;
+    pop.open = None;
+    let popped = state
+        .window
+        .pop_overlay(crate::focus::Overlay::HeaderPop, tx)
+        .is_some()
+        || state
+            .window
+            .pop_overlay(crate::focus::Overlay::HeaderPopInSheet, tx)
+            .is_some();
+    if !popped {
+        clear_overlay(state);
+    }
 }
 
 pub(crate) fn is_on(state: &State, session: &str) -> bool {
@@ -581,7 +632,7 @@ pub(crate) fn words_anchor(state: &State) -> Option<El> {
 }
 
 pub(crate) fn is_in_sheet(state: &State) -> bool {
-    let modal = matches!(state.window.layer, Some(Layer::Asks | Layer::Crew))
+    let modal = matches!(state.window.layer(), Some(Layer::Asks | Layer::Crew))
         || crate::garden::mode(state) == crate::garden::Mode::Full;
     let marking = state.window.desk.header_pop.marking();
     modal && marking.is_some_and(|on| on.place.in_words())
@@ -671,6 +722,9 @@ pub(crate) fn follow_hosts(state: &mut State) -> bool {
     if timer_gone {
         pop.timer = None;
     }
+    if open_gone {
+        clear_overlay(state);
+    }
     open_gone || timer_gone
 }
 
@@ -696,5 +750,6 @@ pub(crate) fn expire(state: &mut State, now: f64) -> bool {
         }
         _ => None,
     };
+    sync_overlay(state);
     true
 }

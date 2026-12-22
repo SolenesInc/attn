@@ -26,7 +26,7 @@ use crate::sidebar::queue;
 pub(crate) use saving::{PAUSE, poll as save_drafts};
 pub(crate) use view::{
     ChipLevel, chip, chip_widths, document, follow_href, marker, open_command_key, panel_key,
-    preview, sheet, title_button,
+    preview, run_scoped, sheet, title_button,
 };
 
 pub(crate) const SETTING: &str = "asks_enabled";
@@ -1346,7 +1346,7 @@ impl State {
 }
 
 pub(crate) fn is_open(state: &State) -> bool {
-    state.window.layer == Some(Layer::Asks)
+    state.window.layer() == Some(Layer::Asks)
 }
 
 pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
@@ -1377,7 +1377,7 @@ pub(crate) fn show(state: &mut State, ask: Option<&str>, tx: &mut Tx) {
     if let Some(ask) = ask {
         state.window.asks.selected = Some(ask);
     }
-    follow(state, tx);
+    sync_store(state, tx);
     focus_active(state, tx);
 }
 
@@ -1404,16 +1404,16 @@ pub(crate) fn focus_active(state: &mut State, tx: &mut Tx) {
         crate::follow_terminals(state, tx);
     }
     let ring = tx.by_keys() || tx.focus_visible();
-    match shown_open(state) {
-        Some(ask) => {
-            let input = input_of(state, &ask, &active(state, &ask));
-            tx.focus(input, ring)
-        }
-        None => tx.focus(SHEET, ring),
-    }
+    let target = match shown_open(state) {
+        Some(ask) => input_of(state, &ask, &active(state, &ask)),
+        None => SHEET.to_owned(),
+    };
+    state
+        .window
+        .focus_layer_target(Layer::Asks, target, ring, tx);
 }
 
-pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
+fn sync_store(state: &mut State, tx: &mut Tx) -> bool {
     let open: Vec<String> = state
         .facts
         .asks
@@ -1432,8 +1432,8 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let shown_before = is_open(state)
         .then(|| state.shown_ask().map(|(id, _)| id))
         .flatten();
-    let panel_has_keys =
-        state.window.focus.asks_terminal() || state.window.focus.asks_view().is_some();
+    let panel_has_keys = state.window.ephemeral.focus.asks_terminal()
+        || state.window.ephemeral.focus.asks_view().is_some();
     let kept =
         state
             .window
@@ -1450,7 +1450,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     motion::sync(state, tx);
     panel::follow_drawn(state, tx);
     if !is_open(state) {
-        return;
+        return false;
     }
     if let Some((was, false)) = &state.window.asks.focused_on
         && state.window.asks.selected.as_ref() == Some(was)
@@ -1466,7 +1466,16 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     state.window.asks.selected = shown.as_ref().map(|(id, _)| id.clone());
     mentions::follow(state, shown.as_ref().map(|(id, _)| id.as_str()), tx);
     crate::garden::follow(state, tx);
-    if shown == state.window.asks.focused_on && !kept.left_terminal {
+    kept.left_terminal
+}
+
+pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
+    let left_terminal = sync_store(state, tx);
+    if !is_open(state) {
+        return;
+    }
+    let shown = state.shown_ask();
+    if shown == state.window.asks.focused_on && !left_terminal {
         return;
     }
     if let Some((ask, _)) = &state.window.asks.focused_on
@@ -1488,7 +1497,8 @@ pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) {
     };
     let next = next.ask.id.clone();
     state.window.asks.selected = Some(next);
-    follow(state, tx);
+    sync_store(state, tx);
+    focus_active(state, tx);
 }
 
 fn choose(state: &mut State, ask: &str, question: &str, kind: Kind, label: &str) {

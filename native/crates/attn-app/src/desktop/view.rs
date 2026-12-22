@@ -178,18 +178,23 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                     (
                         state.views.revision,
                         state.views.scripts.revision(),
-                        state.window.focus.scripted_inside().map(str::to_owned),
+                        state
+                            .window
+                            .ephemeral
+                            .focus
+                            .scripted_inside()
+                            .map(str::to_owned),
                         reduced,
                     ),
                     crate::view::ticks(&facts.tile_contents, state.window.now_ms),
                 ),
                 desk.header_pop.mark_anchor(),
-                state.window.hints.shown().cloned(),
+                state.window.ephemeral.hints.shown().cloned(),
             ),
             (
                 state.notebook.revision,
                 state.notebook.finder.as_ref().map(|f| f.query.focused),
-                state.browser.revision(),
+                state.browser.revision(&state.shared),
                 desk.launch_tiles.revision(),
                 desktop.map(|d| crate::launch_tile::reads(facts, d)),
             ),
@@ -217,9 +222,8 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                     &state.notebook,
                     &crate::garden::TileReads::of(state),
                     (&state.drafts, &state.readings),
-                    &state.browser,
                     (
-                        state.window.hints.shown(),
+                        state.window.ephemeral.hints.shown(),
                         (
                             &state.views,
                             crate::machines::TileReads {
@@ -613,7 +617,7 @@ pub(super) fn lone(
         refusals: &state.window.desk.refusals,
         nudged: None,
         mark_anchor: state.window.desk.header_pop.mark_anchor(),
-        hints: state.window.hints.shown(),
+        hints: state.window.ephemeral.hints.shown(),
         launch_tiles: &state.window.desk.launch_tiles,
         chats: &state.window.desk.chats,
         chips: &crate::chat::chips(state),
@@ -632,7 +636,7 @@ pub(super) fn lone(
         outposts: &state.facts.outposts,
         pictures: &state.pictures,
         view_tiles: &state.views,
-        typing_script: state.window.focus.scripted_inside(),
+        typing_script: state.window.ephemeral.focus.scripted_inside(),
         notebook: &state.notebook,
         machines: crate::machines::TileReads {
             machines: &state.window.machines,
@@ -641,7 +645,6 @@ pub(super) fn lone(
         acting: &leaf.id,
         facts: &state.facts,
         marks: (&state.drafts, &state.readings),
-        browsers: &state.browser,
         stale: &stale_builds(&state.facts.sessions, &state.window.desk),
         folded: &[],
         forks: &super::fork_offer::offers(
@@ -684,7 +687,6 @@ type Stores<'a> = (
     &'a crate::notebook::Notebook,
     &'a crate::garden::TileReads<'a>,
     (&'a crate::markdown::Drafts, &'a crate::markdown::Readings),
-    &'a crate::browser::Browsers,
     (
         Option<&'a crate::hints::Shown>,
         (&'a crate::view::Tiles, crate::machines::TileReads<'a>),
@@ -697,15 +699,7 @@ fn screen(
     desktop: Option<&Desktop>,
     (settles, keys, sublines): HeaderReads,
     holder: Option<&Holder>,
-    (
-        terminals,
-        pictures,
-        notebook,
-        seeds,
-        marks,
-        browsers,
-        (hints, (view_tiles, machines), chips),
-    ): Stores,
+    (terminals, pictures, notebook, seeds, marks, (hints, (view_tiles, machines), chips)): Stores,
     (t, scale, now_ms, (focus_style, arranging, nudged), (following, reduced)): Drawing,
 ) -> El {
     let (desk, facts) = (&state.window.desk, &state.facts);
@@ -766,13 +760,12 @@ fn screen(
                     outposts: &facts.outposts,
                     pictures,
                     view_tiles,
-                    typing_script: state.window.focus.scripted_inside(),
+                    typing_script: state.window.ephemeral.focus.scripted_inside(),
                     notebook,
                     machines,
                     acting: &acting,
                     facts,
                     marks,
-                    browsers,
                     stale: &stale,
                     launch_tiles: &desk.launch_tiles,
                     chats: &desk.chats,
@@ -874,7 +867,6 @@ struct TileCx<'a> {
     acting: &'a str,
     facts: &'a attn_client::Facts,
     marks: (&'a crate::markdown::Drafts, &'a crate::markdown::Readings),
-    browsers: &'a crate::browser::Browsers,
     stale: &'a [String],
     launch_tiles: &'a crate::launch_tile::LaunchTiles,
     chats: &'a crate::chat::Tiles,
@@ -978,7 +970,7 @@ pub(crate) fn leaf_title(
     (garden, notebook, artifacts): (
         Option<&crate::garden::Garden>,
         Option<&crate::notebook::Notebook>,
-        Option<&crate::artifact::feeds::Feeds>,
+        Option<&crate::AppStore>,
     ),
     leaf: &Leaf,
 ) -> String {
@@ -1051,7 +1043,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         (
             Some(cx.seeds.garden),
             Some(cx.notebook),
-            Some(&cx.state.window.artifacts.feeds),
+            Some(&cx.state.shared),
         ),
         leaf,
     );
@@ -1319,7 +1311,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                     t,
                 ),
                 Some(TileKind::Browser) => {
-                    crate::browser::page_area(cx.browsers, &browser_page(desktop, leaf), t)
+                    crate::browser::page_area(cx.state, &browser_page(desktop, leaf), t)
                 }
                 Some(TileKind::Artifact) => {
                     crate::artifact::tile::body(cx.state, &desktop.id, &leaf.id, params, t)
@@ -1571,7 +1563,7 @@ pub(crate) fn header_source(state: &State, leaf: &str) -> Option<super::drag::So
             (
                 Some(&state.window.garden),
                 Some(&state.notebook),
-                Some(&state.window.artifacts.feeds),
+                Some(&state.shared),
             ),
             &tree,
             leaf,
@@ -1619,7 +1611,7 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
     let header = match &leaf.kind {
         LeafKind::Tile { kind, params, .. } if kind == crate::browser::KIND => header.title_field(
             crate::browser::address_input(
-                cx.browsers,
+                cx.state,
                 &browser_page(cx.desktop, leaf),
                 params.as_deref().unwrap_or(""),
             ),

@@ -34,6 +34,9 @@ pub(crate) use sounds::follow as follow_sounds;
 pub(crate) use values::{Data, Scope};
 
 pub struct Tiles {
+    shared: std::sync::Arc<crate::AppStore>,
+    shared_rev: u64,
+    window_key: Option<String>,
     pub(crate) revision: u64,
     pub(crate) steps_revision: u64,
     tiles: HashMap<TileKey, TileState>,
@@ -52,6 +55,9 @@ impl Default for Tiles {
         scripts.keep_fields(|state: &mut crate::State| state.views.scripts.fields_mut());
         scripts.keep_pastes(crate::module::pasted);
         Tiles {
+            shared: std::sync::Arc::default(),
+            shared_rev: 0,
+            window_key: None,
             revision: 0,
             steps_revision: 0,
             tiles: HashMap::new(),
@@ -67,13 +73,54 @@ impl Default for Tiles {
 }
 
 impl Tiles {
+    pub(crate) fn attach(&mut self, shared: std::sync::Arc<crate::AppStore>) {
+        self.shared = shared;
+        self.shared_rev = 0;
+    }
+
+    pub(crate) fn set_window_key(&mut self, key: Option<String>) {
+        self.window_key = key;
+    }
+
+    pub(crate) fn sync_shared(&mut self) -> bool {
+        let (rev, tiles, refusals) = {
+            let shared = self.shared.views.lock().unwrap();
+            if shared.revision == self.shared_rev {
+                return false;
+            }
+            (
+                shared.revision,
+                shared.tiles.clone(),
+                shared.refusals.clone(),
+            )
+        };
+        self.shared_rev = rev;
+        let mut changed = false;
+        if self.tiles != tiles {
+            self.tiles = tiles;
+            changed = true;
+        }
+        if self.refusals != refusals {
+            self.refusals = refusals;
+            changed = true;
+        }
+        if changed {
+            self.revision += 1;
+        }
+        changed
+    }
+
     fn of(&self, place: &TileKey) -> TileState {
         self.tiles.get(place).cloned().unwrap_or_default()
     }
 
     fn change(&mut self, place: &TileKey, change: impl FnOnce(&mut TileState)) {
-        change(self.tiles.entry(place.clone()).or_default());
+        let entry = self.tiles.entry(place.clone()).or_default();
+        change(entry);
+        let updated = entry.clone();
         self.revision += 1;
+        self.shared
+            .publish_view_tile(place.clone(), updated, self.window_key.as_deref());
     }
 
     pub(crate) fn follow_moves(&mut self, moves: &[(TileKey, TileKey)]) {
@@ -92,6 +139,9 @@ impl Tiles {
         self.choosing.follow_moves(moves);
         self.scripts.moved(moves);
         self.revision += 1;
+        if self.window_key.is_none() {
+            self.shared.follow_view_moves(moves);
+        }
     }
 
     pub(crate) fn keep_only(&mut self, places: &std::collections::HashSet<TileKey>) {
@@ -112,12 +162,14 @@ impl Tiles {
     }
 
     fn refused(&mut self, place: &TileKey, why: Option<String>) {
-        let changed = match why {
-            Some(why) => self.refusals.insert(place.clone(), why.clone()) != Some(why),
+        let changed = match &why {
+            Some(why) => self.refusals.insert(place.clone(), why.clone()) != Some(why.clone()),
             None => self.refusals.remove(place).is_some(),
         };
         if changed {
             self.revision += 1;
+            self.shared
+                .publish_view_refusal(place.clone(), why, self.window_key.as_deref());
         }
     }
 }

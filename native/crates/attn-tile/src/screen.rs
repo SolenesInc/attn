@@ -397,54 +397,66 @@ impl List {
             .and_then(|(_, _, open)| open)
     }
 
-    /// Which drawn list should hold the keyboard now that `focused` does. A list that holds it
-    /// and empties draws 0 high and loses it, so another drawn list with rows takes it, and the
-    /// emptied one takes it back once it has rows again; focus moved anywhere else is left alone.
-    fn keyboard_to(&mut self, focused: Option<&str>) -> Option<String> {
-        let drawn: Vec<(String, Shows)> = (self.drawn.iter())
-            .map(|(key, shows, _)| (key.clone(), shows.clone()))
-            .collect();
-        if let Some((key, _)) = drawn.iter().find(|(key, _)| Some(key.as_str()) == focused) {
+    fn focus_changed(&mut self, key: &str, focused: bool, current: Option<&str>) -> Option<String> {
+        if focused {
             self.held = Some(Held {
-                key: key.clone(),
+                key: key.to_owned(),
                 emptied: false,
             });
             return None;
         }
-        if focused.is_some() {
+        if current.is_some() {
             self.held = None;
             return None;
         }
-        let held = self.held.take()?;
-        let shows = &drawn.iter().find(|(key, _)| *key == held.key)?.1;
+        let held_key = self
+            .held
+            .as_ref()
+            .filter(|h| h.key == key)
+            .map(|h| h.key.clone())?;
+        let drawn: Vec<(String, Shows)> = self
+            .drawn
+            .iter()
+            .map(|(k, shows, _)| (k.clone(), shows.clone()))
+            .collect();
+        let shows = &drawn.iter().find(|(k, _)| k == &held_key)?.1;
         if !self.rows_in(shows).is_empty() {
-            if !held.emptied {
-                return None;
-            }
-            let key = held.key;
-            self.held = Some(Held {
-                key: key.clone(),
-                emptied: false,
-            });
-            return Some(key);
+            self.held = None;
+            return None;
         }
-        let other = (drawn.iter()).find(|(_, shows)| !self.rows_in(shows).is_empty());
+        let other = drawn
+            .iter()
+            .find(|(_, shows)| !self.rows_in(shows).is_empty());
         match other {
-            Some((key, _)) => {
+            Some((other_key, _)) => {
                 self.held = Some(Held {
-                    key: key.clone(),
+                    key: other_key.clone(),
                     emptied: false,
                 });
-                Some(key.clone())
+                Some(other_key.clone())
             }
             None => {
                 self.held = Some(Held {
+                    key: held_key,
                     emptied: true,
-                    ..held
                 });
                 None
             }
         }
+    }
+
+    fn regained_rows(&mut self, key: &str, current: Option<&str>) -> Option<String> {
+        if current.is_some() {
+            self.held = None;
+            return None;
+        }
+        let held = self.held.as_ref().filter(|h| h.emptied)?;
+        let _ = held;
+        self.held = Some(Held {
+            key: key.to_owned(),
+            emptied: false,
+        });
+        Some(key.to_owned())
     }
 
     fn forget_heads_of_empty_sections(&mut self) {
@@ -833,13 +845,27 @@ impl Screen {
         }
     }
 
-    /// Keeps the keyboard with a keyed list whose focused `ui.list` emptied.
-    pub(crate) fn keep_keyboard(&self, tx: &mut Tx) {
-        let focused = tx.focused().map(str::to_owned);
-        for list in self.lists.borrow_mut().iter_mut() {
-            if let Some(key) = list.keyboard_to(focused.as_deref()) {
-                tx.focus(key, false);
-            }
+    pub(crate) fn list_focus_changed(&self, id: usize, key: &str, focused: bool, tx: &mut Tx) {
+        let current = tx.focused().map(str::to_owned);
+        let next = self
+            .lists
+            .borrow_mut()
+            .get_mut(id)
+            .and_then(|list| list.focus_changed(key, focused, current.as_deref()));
+        if let Some(target) = next {
+            tx.focus(target, false);
+        }
+    }
+
+    pub(crate) fn list_regained_rows(&self, id: usize, key: &str, tx: &mut Tx) {
+        let current = tx.focused().map(str::to_owned);
+        let next = self
+            .lists
+            .borrow_mut()
+            .get_mut(id)
+            .and_then(|list| list.regained_rows(key, current.as_deref()));
+        if let Some(target) = next {
+            tx.focus(target, false);
         }
     }
 
@@ -1217,6 +1243,8 @@ impl Screen {
             })
         };
         let count = rows.len();
+        let mount_screen = self.clone();
+        let mount_key = key.clone();
         let stack = col()
             .key("rows")
             .w_full()
@@ -1231,8 +1259,13 @@ impl Screen {
                     None => rune::el(),
                 },
             )
-            .virtual_rows_version(moved);
+            .virtual_rows_version(moved)
+            .on_mount(move |_: &mut S, tx: &mut Tx| {
+                mount_screen.list_regained_rows(id, &mount_key, tx);
+            });
         let screen = self.clone();
+        let focus_screen = self.clone();
+        let focus_key = key.clone();
         let walk = Walk {
             id,
             viewport: scroll.then(|| key.clone()),
@@ -1241,8 +1274,11 @@ impl Screen {
             .key(key)
             .w_full()
             .focusable(true)
+            .on_focus_change(move |_: &mut S, focused: bool, tx: &mut Tx| {
+                focus_screen.list_focus_changed(id, &focus_key, focused, tx);
+            })
             .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| screen.key(s, &walk, ev, tx))
-            .child(stack);
+            .children((count > 0).then_some(stack));
         match scroll {
             true => list.grow(1.0).min_h(0.0).scroll(ScrollSpec::default()),
             false => list,

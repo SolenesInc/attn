@@ -33,6 +33,7 @@ pub(crate) fn open(state: &mut State, session: &str, tx: &mut Tx) {
         String::new()
     });
     edit.anchor = 0;
+    let ret = crate::focus::FocusReturn::from_tx(tx);
     state.window.context_cap = Some(ContextCap {
         session: session.to_owned(),
         name: display_name(found, &state.facts.harnesses),
@@ -41,7 +42,13 @@ pub(crate) fn open(state: &mut State, session: &str, tx: &mut Tx) {
         refused: None,
         saving: false,
     });
-    tx.focus(format!("{KEY}.field"), true);
+    state.window.open_overlay_focus(
+        crate::focus::Overlay::ContextCap,
+        format!("{KEY}.field"),
+        true,
+        ret,
+        tx,
+    );
 }
 
 pub(crate) fn follow(state: &mut State) {
@@ -52,12 +59,18 @@ pub(crate) fn follow(state: &mut State) {
         .is_some_and(|c| !state.facts.sessions.iter().any(|s| s.id == c.session));
     if gone {
         state.window.context_cap = None;
+        state
+            .window
+            .leave_overlay(crate::focus::Overlay::ContextCap);
     }
 }
 
-fn close(state: &mut State, _: &mut Tx) {
+fn close(state: &mut State, tx: &mut Tx) {
     if state.window.context_cap.as_ref().is_some_and(|c| !c.saving) {
         state.window.context_cap = None;
+        state
+            .window
+            .pop_overlay(crate::focus::Overlay::ContextCap, tx);
     }
 }
 
@@ -77,6 +90,9 @@ fn submit(state: &mut State, tx: &mut Tx) {
     };
     if cap == prompt.current {
         state.window.context_cap = None;
+        state
+            .window
+            .pop_overlay(crate::focus::Overlay::ContextCap, tx);
         return;
     }
     prompt.saving = true;
@@ -108,7 +124,12 @@ fn submit(state: &mut State, tx: &mut Tx) {
                 return;
             };
             match refused {
-                None => state.window.context_cap = None,
+                None => {
+                    state.window.context_cap = None;
+                    state
+                        .window
+                        .pop_overlay(crate::focus::Overlay::ContextCap, tx);
+                }
                 Some(why) => {
                     prompt.saving = false;
                     prompt.refused = Some(why);

@@ -196,7 +196,15 @@ pub(crate) fn sheet(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) ->
         .role("dialog")
         .label("Asks")
         .modal_tx(true, super::close)
-        .on_press_within(|state: &mut State, _: &mut Tx| crate::browser::asks_page_lets_go(state))
+        .on_press_within(|state: &mut State, tx: &mut Tx| {
+            crate::browser::asks_page_lets_go(state, tx)
+        })
+        .on_key_preview(|state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+            if ev.key == Key::Tab && state.window.ephemeral.focus.asks_webview() {
+                crate::browser::asks_page_lets_go(state, tx);
+            }
+            false
+        })
         .on_paste_content(super::paste_on_sheet)
         .w_full()
         .h_full();
@@ -2407,6 +2415,23 @@ fn sheet_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
+pub(crate) fn run_scoped(
+    state: &mut State,
+    command: crate::keymap::ScopedCommand,
+    tx: &mut Tx,
+) -> bool {
+    match command {
+        crate::keymap::ScopedCommand::AsksSend => {
+            super::send(state, tx);
+            true
+        }
+        crate::keymap::ScopedCommand::AsksNextTab => super::panel::step(state, 1, tx),
+        crate::keymap::ScopedCommand::AsksPrevTab => super::panel::step(state, -1, tx),
+        crate::keymap::ScopedCommand::AsksCloseTab => super::panel::close_tab(state, tx),
+        _ => false,
+    }
+}
+
 pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if super::panel::shows_artifact(state) && artifact_key(state, ev, tx) {
         return true;
@@ -2420,19 +2445,10 @@ pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     {
         return true;
     }
-    match state
+    state
         .keymap
         .scoped_command(crate::keymap::CommandScope::AsksPanel, ev, tx)
-    {
-        Some(crate::keymap::ScopedCommand::AsksSend) => {
-            super::send(state, tx);
-            true
-        }
-        Some(crate::keymap::ScopedCommand::AsksNextTab) => super::panel::step(state, 1, tx),
-        Some(crate::keymap::ScopedCommand::AsksPrevTab) => super::panel::step(state, -1, tx),
-        Some(crate::keymap::ScopedCommand::AsksCloseTab) => super::panel::close_tab(state, tx),
-        _ => false,
-    }
+        .is_some_and(|command| run_scoped(state, command, tx))
 }
 
 fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -2440,11 +2456,10 @@ fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if crate::artifact::comments::send_key(state, &PageId::Asks, ev, tx) {
         return true;
     }
-    let Press::Action(action) = state
-        .keymap
-        .resolve(ev, tx, &crate::keymap::KeyContext::default())
-    else {
-        return false;
+    let ctx = crate::keys::context(state, tx, false);
+    let action = match state.keymap.resolve(ev, tx, &ctx) {
+        Press::Action(action) | Press::Held(action) => action,
+        _ => return false,
     };
     match action {
         Action::TerminalToggleMaximize => {
@@ -2452,14 +2467,14 @@ fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 crate::browser::asks_page_keys_beside(state, super::SHEET);
                 tx.focus(super::SHEET, false);
             } else {
-                crate::browser::asks_page_lets_go(state);
+                crate::browser::asks_page_lets_go(state, tx);
                 super::focus_active(state, tx);
             }
             true
         }
         Action::TerminalFocusRight => crate::browser::asks_page_takes_keys(state, tx),
         Action::TerminalFocusLeft => {
-            crate::browser::asks_page_lets_go(state);
+            crate::browser::asks_page_lets_go(state, tx);
             true
         }
         Action::NotebookComment => crate::artifact::comments::toggle(state, &PageId::Asks, tx),
@@ -2472,11 +2487,10 @@ fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 fn view_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     use crate::action::Action;
-    let Press::Action(action) = state
-        .keymap
-        .resolve(ev, tx, &crate::keymap::KeyContext::default())
-    else {
-        return false;
+    let ctx = crate::keys::context(state, tx, false);
+    let action = match state.keymap.resolve(ev, tx, &ctx) {
+        Press::Action(action) | Press::Held(action) => action,
+        _ => return false,
     };
     match action {
         Action::TerminalToggleMaximize => {

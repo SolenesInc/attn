@@ -41,10 +41,16 @@ pub(crate) fn remind_every(settings: &BTreeMap<String, String>) -> f64 {
 #[derive(Default)]
 pub(crate) struct Motion {
     seen: Option<(String, HashSet<String>)>,
-    sheet_open: bool,
+    pub(crate) sheet_open: bool,
     pub(crate) pulse: Option<Pulse>,
     reminder: Option<Reminder>,
     played: u64,
+}
+
+impl Motion {
+    pub(crate) fn is_active(&self) -> bool {
+        self.pulse.is_some() || self.reminder.is_some()
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

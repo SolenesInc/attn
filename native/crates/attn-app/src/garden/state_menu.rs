@@ -108,27 +108,44 @@ impl Sheet<'_> {
 }
 
 fn toggle(state: &mut State, open: Open, tx: &mut Tx) {
-    let garden = &mut state.window.garden;
-    if garden.state_menu.take().is_some_and(|was| was == open) {
-        tx.focus(trigger_key(&open.at), true);
+    let was_same = state
+        .window
+        .garden
+        .state_menu
+        .take()
+        .is_some_and(|was| was == open);
+    state.window.garden.revision += 1;
+    if was_same {
+        state
+            .window
+            .pop_overlay(crate::focus::Overlay::GardenStateMenu, tx);
     } else {
-        garden.state_menu = Some(open);
+        let ret = crate::focus::FocusReturn::Control {
+            key: trigger_key(&open.at),
+            ring: true,
+        };
+        state
+            .window
+            .push_overlay(crate::focus::Overlay::GardenStateMenu, ret);
+        state.window.garden.state_menu = Some(open);
     }
-    garden.revision += 1;
 }
 
 fn close(state: &mut State, tx: &mut Tx) {
-    let garden = &mut state.window.garden;
-    if let Some(open) = garden.state_menu.take() {
-        garden.revision += 1;
-        tx.focus(trigger_key(&open.at), true);
+    if state.window.garden.state_menu.take().is_some() {
+        state.window.garden.revision += 1;
+        state
+            .window
+            .pop_overlay(crate::focus::Overlay::GardenStateMenu, tx);
     }
 }
 
 fn choose(state: &mut State, open: &Open, verb: Verb, tx: &mut Tx) {
-    let garden = &mut state.window.garden;
-    garden.state_menu = None;
-    garden.revision += 1;
+    state.window.garden.state_menu = None;
+    state.window.garden.revision += 1;
+    state
+        .window
+        .leave_overlay(crate::focus::Overlay::GardenStateMenu);
     let moving = board::VERBS
         .into_iter()
         .any(|other| spot(&open.at, &open.seed, other).busy(state));
@@ -219,8 +236,4 @@ pub(super) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
         })
     };
     menu.build(attn_ui::kit(t), layers);
-}
-
-pub(crate) fn is_open(state: &State) -> bool {
-    state.window.garden.state_menu.is_some()
 }

@@ -424,10 +424,14 @@ fn menu<S: 'static>(doors: SharedDoors) -> HostNode {
         let mut layer = Vec::new();
         built.build(attn_ui::kit(&t), &mut layer);
         let mut d = doors.borrow_mut();
-        d.popovers.extend(layer);
-        if let Some(item) = first.filter(|_| !d.menus_were.contains(&key)) {
-            d.focus = Some((item, true));
+        if let Some(item) = first.filter(|_| !d.menus_were.contains(&key))
+            && let Some(surface) = layer.pop()
+        {
+            layer.push(surface.on_mount(move |_: &mut S, tx: &mut Tx| {
+                tx.focus(item.clone(), true);
+            }));
         }
+        d.popovers.extend(layer);
         d.menus.insert(key);
         Ok(el().absolute(0.0, 0.0))
     })

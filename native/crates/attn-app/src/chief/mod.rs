@@ -157,6 +157,13 @@ pub(crate) fn setup_error(state: &State) -> Option<&str> {
         .map(|(_, e)| e.as_str())
 }
 
+pub(crate) fn on_layer_opened(chief: &mut Chief, focus: &mut crate::focus::FocusStack) {
+    if let Some(draft) = chief.draft.take() {
+        chief.editor = Some((draft.key, false));
+        focus.leave_overlay(crate::focus::Overlay::ChiefSetup);
+    }
+}
+
 pub(crate) fn edit(state: &mut State, tx: &mut Tx) {
     let Some(key) = member(state).map(|m| m.id.clone()) else {
         return;
@@ -165,7 +172,7 @@ pub(crate) fn edit(state: &mut State, tx: &mut Tx) {
     state.window.close_overview();
     state.window.chief.error = None;
     state.window.chief.editor = Some((key, true));
-    setup::poll(state, tx);
+    setup::open_draft(state, tx);
 }
 
 pub(crate) fn open_setup(state: &mut State, tx: &mut Tx) {
@@ -177,17 +184,28 @@ pub(crate) fn open_setup(state: &mut State, tx: &mut Tx) {
 
 pub(crate) fn dismiss(state: &mut State, return_focus: bool, tx: &mut Tx) {
     let Some((key, by_user)) = setup_wanted(state) else {
+        state.window.chief.draft = None;
+        state
+            .window
+            .leave_overlay(crate::focus::Overlay::ChiefSetup);
         return;
     };
     state.window.chief.editor = Some((key, false));
     state.window.chief.draft = None;
-    match (return_focus, by_user) {
-        (false, _) => {}
-        (true, true) => focus_row(state, tx),
-        (true, false) => {
-            tx.blur();
-            state.window.focus_inline_if_empty(tx);
-        }
+    if !return_focus {
+        state
+            .window
+            .leave_overlay(crate::focus::Overlay::ChiefSetup);
+        return;
+    }
+    state
+        .window
+        .leave_overlay(crate::focus::Overlay::ChiefSetup);
+    if by_user {
+        focus_row(state, tx);
+    } else {
+        tx.blur();
+        state.window.focus_inline_if_empty(tx);
     }
 }
 
@@ -359,6 +377,9 @@ pub(crate) fn set_up(
             if chief.editor.as_ref().is_some_and(|(k, _)| *k == key) {
                 chief.editor = Some((key.clone(), false));
                 chief.draft = None;
+                state
+                    .window
+                    .leave_overlay(crate::focus::Overlay::ChiefSetup);
             }
             if first_run && is_current(state, &key) {
                 start_chief(state, key, tx);
@@ -376,8 +397,10 @@ pub(crate) fn set_up(
     );
 }
 
-pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
-    let mut changed = false;
+pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
+    if state.window.tile.is_some() {
+        return;
+    }
     let seen = view(state).map(|v| (v.key, v.phase));
     if seen != state.window.chief.seen {
         if seen
@@ -388,18 +411,16 @@ pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
             crate::dispatch(state, Action::SessionToggleSidebar, tx);
         }
         state.window.chief.seen = seen;
-        changed = true;
     }
-    if state.window.layer.is_some() && setup_shows(state) {
+    if state.window.layer().is_some() && setup_shows(state) {
         dismiss(state, false, tx);
-        changed = true;
     }
     if let Some((key, by_user)) = setup_wanted(state)
         && !by_user
         && state.window.chief.automatic.as_deref() != Some(key.as_str())
     {
         let quiet = state.facts.desktops.iter().all(|d| d.panes.is_empty())
-            && state.window.layer.is_none()
+            && state.window.layer().is_none()
             && tx
                 .focused()
                 .is_none_or(|f| crate::picker::rests_on_inline(state, f));
@@ -408,7 +429,6 @@ pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
         } else {
             state.window.chief.editor = Some((key, false));
         }
-        changed = true;
     }
-    changed | setup::poll(state, tx)
+    setup::follow_store(state, tx);
 }

@@ -12,7 +12,7 @@ use crate::State;
 use crate::action::Action;
 use crate::browser::{PageId, Pick, PickLayer};
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Comments {
     on: bool,
     picked: Option<(Pick, u32)>,
@@ -23,6 +23,7 @@ pub(crate) struct Comments {
     sent: Option<usize>,
 }
 
+#[derive(Clone)]
 struct Comment {
     pick: Pick,
     version: u32,
@@ -32,10 +33,6 @@ struct Comment {
 impl Comments {
     fn untouched(&self) -> bool {
         !self.on && self.gathered.is_empty() && self.refused.is_none() && self.sent.is_none()
-    }
-
-    pub(super) fn take_settled(&mut self) -> Option<Comments> {
-        (!self.sending && !self.untouched()).then(|| std::mem::take(self))
     }
 
     fn layer(&self) -> PickLayer {
@@ -48,23 +45,80 @@ impl Comments {
     }
 }
 
-fn comments<'a>(state: &'a State, page: &PageId) -> Option<&'a Comments> {
-    super::shown(state, page).map(|shown| &shown.comments)
+fn with_comments<R>(state: &State, page: &PageId, f: impl FnOnce(&Comments) -> R) -> Option<R> {
+    super::with_shown(state, page, |shown| f(&shown.comments))
 }
 
-fn comments_mut<'a>(state: &'a mut State, page: &PageId) -> Option<&'a mut Comments> {
-    super::shown_mut(state, page).map(|shown| &mut shown.comments)
+fn with_comments_mut<R>(
+    state: &mut State,
+    page: &PageId,
+    f: impl FnOnce(&mut Comments) -> R,
+) -> Option<R> {
+    super::with_shown_mut(state, page, |shown| f(&mut shown.comments))
 }
 
 fn words_mut<'a>(state: &'a mut State, page: &PageId) -> &'a mut rune::TextEdit {
-    if comments(state, page).is_none() {
-        return &mut state.window.artifacts.unshown_words;
+    match page {
+        PageId::Asks => {
+            if crate::asks::panel::shown_artifact(state).is_none() {
+                return &mut state.window.artifacts.unshown_words;
+            }
+            &mut crate::asks::panel::shown_artifact_mut(state)
+                .expect("shown")
+                .comments
+                .words
+        }
+        PageId::Tile(key) => {
+            {
+                let mut shared = state.shared.artifacts.lock().unwrap();
+                if !shared.tiles.contains_key(key) {
+                    return &mut state.window.artifacts.unshown_words;
+                }
+                shared.revision += 1;
+            }
+            state
+                .window
+                .artifacts
+                .draft_words
+                .entry(key.clone())
+                .or_default()
+        }
     }
-    &mut comments_mut(state, page).expect("shown").words
+}
+
+fn words_ref<'a>(
+    state: &'a State,
+    page: &PageId,
+    fallback: &'a rune::TextEdit,
+) -> &'a rune::TextEdit {
+    match page {
+        PageId::Asks => fallback,
+        PageId::Tile(key) => state
+            .window
+            .artifacts
+            .draft_words
+            .get(key)
+            .unwrap_or(&state.window.artifacts.unshown_words),
+    }
+}
+
+fn take_words(state: &mut State, page: &PageId) -> String {
+    match page {
+        PageId::Asks => crate::asks::panel::shown_artifact_mut(state)
+            .map(|shown| std::mem::take(&mut shown.comments.words).text.clone())
+            .unwrap_or_default(),
+        PageId::Tile(key) => state
+            .window
+            .artifacts
+            .draft_words
+            .remove(key)
+            .map(|edit| edit.text.clone())
+            .unwrap_or_default(),
+    }
 }
 
 fn sync(state: &State, page: &PageId) {
-    let layer = comments(state, page).map_or(PickLayer::Off, Comments::layer);
+    let layer = with_comments(state, page, Comments::layer).unwrap_or(PickLayer::Off);
     crate::browser::pick_in(page, layer);
 }
 
@@ -79,9 +133,9 @@ fn back_to_holder(page: &PageId, tx: &mut Tx) {
     }
 }
 
-fn page_lets_go(state: &mut State, page: &PageId) {
+fn page_lets_go(state: &mut State, page: &PageId, tx: &Tx) {
     match page {
-        PageId::Asks => crate::browser::asks_page_lets_go(state),
+        PageId::Asks => crate::browser::asks_page_lets_go(state, tx),
         PageId::Tile(_) => {}
     }
 }
@@ -89,18 +143,20 @@ fn page_lets_go(state: &mut State, page: &PageId) {
 const QUOTE_CHARS: usize = 60;
 
 pub(crate) fn offered(state: &State, page: &PageId) -> bool {
-    let Some(shown) = super::shown(state, page) else {
+    let Some((id, pinned)) =
+        super::with_shown(state, page, |shown| (shown.id.clone(), shown.pinned))
+    else {
         return false;
     };
-    let feed = state.window.artifacts.feeds.of(&shown.id);
-    shown.pinned.is_some()
+    let feed = state.shared.artifact_feed(&id);
+    pinned.is_some()
         && feed.is_some_and(|feed| {
             matches!(feed.receiver, Some(super::feeds::Receiver::To(_))) && !feed.withdrawn
         })
 }
 
 pub(crate) fn on(state: &State, page: &PageId) -> bool {
-    comments(state, page).is_some_and(|c| c.on)
+    with_comments(state, page, |c| c.on).unwrap_or(false)
 }
 
 pub(crate) fn toggle(state: &mut State, page: &PageId, tx: &mut Tx) -> bool {
@@ -111,66 +167,131 @@ pub(crate) fn toggle(state: &mut State, page: &PageId, tx: &mut Tx) -> bool {
     if !offered(state, page) {
         return false;
     }
-    let Some(comments) = comments_mut(state, page) else {
+    let toggled = with_comments_mut(state, page, |comments| {
+        comments.on = true;
+        comments.picked = None;
+        comments.refused = None;
+        comments.sent = None;
+    })
+    .is_some();
+    if !toggled {
         return false;
-    };
-    comments.on = true;
-    comments.picked = None;
-    comments.refused = None;
-    comments.sent = None;
+    }
+    if let PageId::Tile(key) = page {
+        state.window.artifacts.draft_words.remove(key);
+    }
     sync(state, page);
     true
 }
 
 pub(crate) fn leave(state: &mut State, page: &PageId, tx: &mut Tx) {
-    let Some(comments) = comments_mut(state, page) else {
+    let left = with_comments_mut(state, page, |comments| {
+        comments.on = false;
+        comments.picked = None;
+    })
+    .is_some();
+    if !left {
         return;
-    };
-    comments.on = false;
-    comments.picked = None;
+    }
+    if let PageId::Tile(key) = page {
+        state.window.artifacts.draft_words.remove(key);
+    }
     sync(state, page);
     back_to_holder(page, tx);
 }
 
 pub(crate) fn picked(state: &mut State, page: &PageId, pick: Pick, tx: &mut Tx) -> bool {
-    let wanted = super::shown_mut(state, page)
-        .and_then(|shown| shown.pinned.map(|version| (&mut shown.comments, version)))
-        .filter(|(c, _)| matches!(c.layer(), PickLayer::Armed | PickLayer::Marked));
-    let Some((comments, version)) = wanted else {
+    let outcome = super::with_shown_mut(state, page, |shown| {
+        let version = shown.pinned?;
+        if !matches!(shown.comments.layer(), PickLayer::Armed | PickLayer::Marked) {
+            return None;
+        }
+        let fresh = shown.comments.picked.replace((pick, version)).is_none();
+        if fresh {
+            shown.comments.words = rune::TextEdit::default();
+        }
+        Some(fresh)
+    })
+    .flatten();
+    let Some(fresh) = outcome else {
         sync(state, page);
         return false;
     };
-    if comments.picked.replace((pick, version)).is_none() {
-        comments.words = rune::TextEdit::default();
+    if fresh && let PageId::Tile(key) = page {
+        state.window.artifacts.draft_words.remove(key);
     }
     sync(state, page);
-    page_lets_go(state, page);
+    page_lets_go(state, page, tx);
     tx.focus(super::key(page, "comment.words"), false);
     true
 }
 
+pub(crate) fn picked_in_pop_out(state: &mut State, key: &attn_client::TileKey, pick: Pick) -> bool {
+    let page = PageId::Tile(key.clone());
+    let outcome = super::with_shown_mut(state, &page, |shown| {
+        let version = shown.pinned?;
+        if !matches!(shown.comments.layer(), PickLayer::Armed | PickLayer::Marked) {
+            return None;
+        }
+        let fresh = shown.comments.picked.replace((pick, version)).is_none();
+        Some(fresh)
+    })
+    .flatten();
+    sync(state, &page);
+    let Some(fresh) = outcome else {
+        return false;
+    };
+    let focus_key = super::key(&page, "comment.words");
+    let tile_key = key.clone();
+    state.shared.notify_window(
+        &key.desktop,
+        &key.tile,
+        Box::new(move |state, tx| {
+            if fresh {
+                state.window.artifacts.draft_words.remove(&tile_key);
+            }
+            tx.focus(focus_key, false);
+            true
+        }),
+    );
+    true
+}
+
 fn written(state: &State, page: &PageId) -> bool {
-    comments(state, page)
-        .is_some_and(|c| c.on && c.picked.is_some() && !c.words.text.trim().is_empty())
+    let has_pick = with_comments(state, page, |c| c.on && c.picked.is_some()).unwrap_or(false);
+    if !has_pick {
+        return false;
+    }
+    match page {
+        PageId::Asks => {
+            with_comments(state, page, |c| !c.words.text.trim().is_empty()).unwrap_or(false)
+        }
+        PageId::Tile(key) => state
+            .window
+            .artifacts
+            .draft_words
+            .get(key)
+            .is_some_and(|edit| !edit.text.trim().is_empty()),
+    }
 }
 
 fn gather(state: &mut State, page: &PageId) -> bool {
     if !written(state, page) {
         return false;
     }
-    let Some(comments) = comments_mut(state, page) else {
-        return false;
-    };
-    let words = std::mem::take(&mut comments.words);
-    let Some((pick, version)) = comments.picked.take() else {
-        return false;
-    };
-    comments.gathered.push(Comment {
-        pick,
-        version,
-        words: words.text.trim().to_owned(),
-    });
-    true
+    let words = take_words(state, page);
+    with_comments_mut(state, page, |comments| {
+        let Some((pick, version)) = comments.picked.take() else {
+            return false;
+        };
+        comments.gathered.push(Comment {
+            pick,
+            version,
+            words: words.trim().to_owned(),
+        });
+        true
+    })
+    .unwrap_or(false)
 }
 
 fn add(state: &mut State, page: &PageId) -> bool {
@@ -182,49 +303,51 @@ fn add(state: &mut State, page: &PageId) -> bool {
 }
 
 fn remove(state: &mut State, page: &PageId, n: usize) {
-    if let Some(comments) = comments_mut(state, page)
-        && n < comments.gathered.len()
-    {
-        comments.gathered.remove(n);
-    }
+    with_comments_mut(state, page, |comments| {
+        if n < comments.gathered.len() {
+            comments.gathered.remove(n);
+        }
+    });
 }
 
 pub(crate) fn send(state: &mut State, page: &PageId, tx: &mut Tx) {
     let (Some(holder), Some(id)) = (
         super::holder(state, page),
-        super::shown(state, page).map(|shown| shown.id.clone()),
+        super::with_shown(state, page, |shown| shown.id.clone()),
     ) else {
         return;
     };
-    if comments(state, page).is_some_and(|c| !c.sending) {
+    if with_comments(state, page, |c| !c.sending).unwrap_or(false) {
         gather(state, page);
     }
-    let Some(comments) = comments_mut(state, page) else {
+    let prepared = with_comments_mut(state, page, |comments| {
+        let last = comments.gathered.last().filter(|_| !comments.sending)?;
+        let window = ArtifactWindow {
+            width: last.pick.window[0],
+            height: last.pick.window[1],
+        };
+        let sent: Vec<ArtifactComment> = (comments.gathered.iter())
+            .map(|comment| ArtifactComment {
+                version: i64::from(comment.version),
+                text: comment.pick.text.clone(),
+                path: comment.pick.path.clone(),
+                r#box: ArtifactBox {
+                    x: comment.pick.rect[0],
+                    y: comment.pick.rect[1],
+                    width: comment.pick.rect[2],
+                    height: comment.pick.rect[3],
+                },
+                words: comment.words.clone(),
+            })
+            .collect();
+        comments.sending = true;
+        comments.refused = None;
+        Some((window, sent))
+    })
+    .flatten();
+    let Some((window, sent)) = prepared else {
         return;
     };
-    let Some(last) = comments.gathered.last().filter(|_| !comments.sending) else {
-        return;
-    };
-    let window = ArtifactWindow {
-        width: last.pick.window[0],
-        height: last.pick.window[1],
-    };
-    let sent: Vec<ArtifactComment> = (comments.gathered.iter())
-        .map(|comment| ArtifactComment {
-            version: i64::from(comment.version),
-            text: comment.pick.text.clone(),
-            path: comment.pick.path.clone(),
-            r#box: ArtifactBox {
-                x: comment.pick.rect[0],
-                y: comment.pick.rect[1],
-                width: comment.pick.rect[2],
-                height: comment.pick.rect[3],
-            },
-            words: comment.words.clone(),
-        })
-        .collect();
-    comments.sending = true;
-    comments.refused = None;
     sync(state, page);
     let artifact_id = id.clone();
     let page = page.clone();
@@ -246,20 +369,22 @@ pub(crate) fn send(state: &mut State, page: &PageId, tx: &mut Tx) {
                 None => Some("the daemon did not answer, so the comments may not have gone".into()),
             };
             let shown = super::holder(state, &page).as_ref() == Some(&holder)
-                && super::shown(state, &page).is_some_and(|shown| shown.id == id);
-            let Some(comments) =
-                super::held_mut(state, &holder, &id).map(|shown| &mut shown.comments)
-            else {
-                return;
-            };
+                && super::with_shown(state, &page, |shown| shown.id == id).unwrap_or(false);
             let sent = refused.is_none();
-            comments.sending = false;
-            comments.refused = refused;
-            if sent {
-                *comments = Comments {
-                    sent: Some(comments.gathered.len()),
-                    ..Comments::default()
-                };
+            let updated = super::with_held_mut(state, &holder, &id, |shown| {
+                let comments = &mut shown.comments;
+                comments.sending = false;
+                comments.refused = refused;
+                if sent {
+                    *comments = Comments {
+                        sent: Some(comments.gathered.len()),
+                        ..Comments::default()
+                    };
+                }
+            })
+            .is_some();
+            if !updated {
+                return;
             }
             if shown {
                 sync(state, &page);
@@ -317,7 +442,7 @@ fn quote(pick: &Pick) -> String {
 }
 
 pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
-    let comments = comments(state, page)?;
+    let comments = with_comments(state, page, Clone::clone)?;
     if comments.untouched() {
         return None;
     }
@@ -359,6 +484,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
                     .key(super::key(page, &format!("comment.{n}.remove"))),
             ))
     });
+    let edit_ref = words_ref(state, page, &comments.words);
     let writing = comments.on.then(|| match &comments.picked {
         Some((pick, _)) => Stack::tight()
             .w_full()
@@ -367,7 +493,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
                 super::key(page, "comment.on"),
             ))
             .child(El::from(area_box(
-                TextArea::new(&comments.words)
+                TextArea::new(edit_ref)
                     .key(super::key(page, "comment.words"))
                     .rows(2)
                     .label("Your comment".to_owned())
