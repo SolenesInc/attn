@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "613162434197685f0050bc030895228bca8cc4e8",
+  "head": "9ab042c0bccd7ed53b297d718c8e0b8a29f5326e",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 218.822,
+    "ranOn": "9ab042c0bccd7ed53b297d718c8e0b8a29f5326e"
+  },
+  "noMediaReason": "daemon behavior shown by CLI output; no screen changed",
+  "recordings": []
+}
