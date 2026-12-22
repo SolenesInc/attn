@@ -588,7 +588,9 @@ fn typical(row: &Row) -> f32 {
 }
 
 fn covered_by_home(state: &State) -> bool {
-    state.window.tile.is_none() && state.window.view == crate::shell::View::Home
+    state.window.tile.is_none()
+        && (state.window.view == crate::shell::View::Home
+            || (state.window.desk.chats.covered && crate::desktop::goes_to_another(state)))
 }
 
 pub(crate) fn follow_cover(state: &mut State, tx: &mut Tx) -> bool {

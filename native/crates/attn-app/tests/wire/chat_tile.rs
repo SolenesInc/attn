@@ -534,6 +534,64 @@ fn home_lets_go_of_the_chat_it_covers_and_coming_back_shows_its_words_and_draft_
     assert!(says(&world, "Said while Home covered it"));
 }
 
+/// A window on the old Home, over a desktop whose chat it follows, beside a second desktop.
+fn on_home_over_a_chat(asks: &str) -> World {
+    let mut world = opened(Daemon::scripted());
+    current(&mut world, DESKTOP, 2);
+    world.gesture(|app| app.click(Target::key("sidebar.home")));
+    world.settle();
+    world.daemon.answer_in_turn(asks, [Answer::Hold]);
+    world
+}
+
+fn reply_to_last(world: &mut World, cmd: &str, outcome: Value) {
+    let asked = world.daemon.sent_of(cmd).pop().expect("the window asked");
+    let mut reply = json!({"event": "profile_action_result", "action": cmd});
+    reply
+        .as_object_mut()
+        .unwrap()
+        .extend(outcome.as_object().unwrap().clone());
+    world.daemon.reply_to(&asked, reply);
+    world.settle();
+}
+
+#[test]
+fn a_chat_home_covers_is_not_followed_on_the_way_from_home_to_another_desktop() {
+    use attn_app::Action;
+    for (way, asks) in [
+        (Action::DesktopSelect2, "desktop_set_current"),
+        (Action::DesktopSelect4, "desktop_create"),
+        (Action::DesktopSend2, "desktop_move_leaf"),
+    ] {
+        let mut world = on_home_over_a_chat(asks);
+        let watched = world.daemon.sent_of("chat_watch").len();
+        let asked = world.daemon.sent_of(asks).len();
+
+        super::keys::press(&mut world, &way);
+        world.settle();
+        assert_eq!(world.daemon.sent_of(asks).len(), asked + 1, "{asks}");
+        current(&mut world, "work/desktop_2", 3);
+        reply_to_last(&mut world, asks, json!({"success": true}));
+
+        assert_eq!(world.daemon.sent_of("chat_watch").len(), watched, "{asks}");
+        assert!(world.screen().find(Target::key(VIEW)).is_none(), "{asks}");
+    }
+}
+
+#[test]
+fn a_chat_left_on_screen_by_a_refused_switch_from_home_is_followed_again() {
+    let mut world = on_home_over_a_chat("desktop_set_current");
+    let watched = world.daemon.sent_of("chat_watch").len();
+
+    super::keys::press(&mut world, &attn_app::Action::DesktopSelect2);
+    world.settle();
+    let refusal = json!({"success": false, "error": "the desktop is gone"});
+    reply_to_last(&mut world, "desktop_set_current", refusal);
+
+    assert_eq!(world.daemon.sent_of("chat_watch").len(), watched + 1);
+    assert_eq!(shown(&world), ["u1", "w1", "a1"]);
+}
+
 #[test]
 fn a_chat_in_its_own_window_stays_live_while_home_covers_the_desktop_it_left() {
     let mut world = opened(Daemon::scripted());
