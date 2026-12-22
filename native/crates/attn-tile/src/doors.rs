@@ -329,8 +329,7 @@ pub(crate) fn bind_attn(
     m.raw_set(
         "scrollIntoView",
         host.lua().create_function(move |_, key: String| {
-            let part = d.borrow().part(&key);
-            d.borrow_mut().reveal = Some(part);
+            d.borrow_mut().reveal = Some(key);
             Ok(())
         })?,
     )?;

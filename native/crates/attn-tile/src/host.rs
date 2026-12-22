@@ -1094,7 +1094,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         }
         for tile in &tiles {
             if let Some(key) = tile.doors.borrow_mut().reveal.take() {
-                tx.scroll_into_view_in(rendered(&tile.name.borrow()), key);
+                reveal(&tile.name.borrow(), &key, tx);
             }
         }
         for tile in &tiles {
@@ -1755,7 +1755,7 @@ fn rendered(name: &str) -> String {
 }
 
 pub(crate) fn flush_doors_focus(doors: &SharedDoors, screen: Option<&Screen>, tx: &mut Tx) -> bool {
-    let (asked, root, name, reveal) = {
+    let (asked, root, name, asked_reveal) = {
         let mut d = doors.borrow_mut();
         (
             d.focus.take(),
@@ -1778,10 +1778,17 @@ pub(crate) fn flush_doors_focus(doors: &SharedDoors, screen: Option<&Screen>, tx
     } else {
         false
     };
-    if let Some(key) = reveal {
-        tx.scroll_into_view_in(rendered(&name), key);
+    if let Some(key) = asked_reveal {
+        reveal(&name, &key, tx);
     }
     focused
+}
+
+/// Scrolls the part of the drawing `name` that its script keyed `key` into view, or the row that a
+/// `ui.virtualList` there keys so with `rowKey`: Rune keeps those row keys as the script gave them.
+fn reveal(name: &str, key: &str, tx: &mut Tx) {
+    tx.scroll_into_view_in(rendered(name), part_key(name, key));
+    tx.scroll_into_view_in(rendered(name), key);
 }
 
 /// Builds again whatever a script keeps with `view:Memo` and `ui.each`, which know light from dark

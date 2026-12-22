@@ -343,7 +343,7 @@ declare attn: {
 	run: (command: string, args: { [string]: any }?) -> Outcome,
 	now: () -> string, -- the time as RFC 3339, to the second, for a handler to stamp what it writes
 	size: () -> { w: number, h: number }, -- the size of the screen's drawing, 0, 0 before its first layout; a render that reads it draws again when it changes
-	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing
+	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing; for a ui.virtualList's row, key is what its rowKey returns
 	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list or ui.keys keyed key
 	-- What the screen's tile or chat card was opened for, kept for its life; nil without one. A file whose
 	-- type the screen's opens in module.toml names, as a lower-case extension, opens the screen for

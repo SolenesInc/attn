@@ -1651,6 +1651,39 @@ fn scroll_into_view_brings_a_part_of_a_scrolling_column_into_view_in_its_own_dra
     assert_eq!(a, 0.0, "the other drawing of the screen stays where it was");
 }
 
+const REVEALS_A_ROW: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+return {
+	render = function()
+		return ui.col({ grow = 1, minH = 0 }, {
+			ui.row({ key = "reveal", h = 20, role = "button", label = "reveal", onPress = function()
+				attn.scrollIntoView("file 300.txt")
+			end }, { ui.text("reveal") }),
+			ui.virtualList({ key = "parts", count = 400, estimatedRowHeight = 20, grow = 1, minH = 0, version = 1,
+				rowKey = function(i) return `file {i}.txt` end,
+				renderRow = function(i) return ui.row({ h = 20 }, { ui.text(`file {i}.txt`) }) end }),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn scroll_into_view_brings_a_row_of_a_virtual_list_that_is_not_built_yet_into_view() {
+    let mut window = Window::screen("a", REVEALS_A_ROW);
+    window.frames(3);
+    assert!(!said(&window).contains("file 300.txt"));
+    let tree = window.rt.accessibility_json();
+    let bounds = &find(&tree, &part_key("a", "reveal")).expect("its button is drawn")["bounds"];
+    let at = |i: usize| bounds[i].as_f64().expect("bounds are numbers") as f32;
+    let (x, y) = (at(0) + at(2) / 2.0, at(1) + at(3) / 2.0);
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    window.frames(30);
+    assert!(scroll_of(&window, "a") > 0.0);
+    assert!(said(&window).contains("file 300.txt"), "{}", said(&window));
+}
+
 #[test]
 fn a_module_screen_s_ui_keys_without_a_key_is_refused_with_what_to_give() {
     let source = r#"
