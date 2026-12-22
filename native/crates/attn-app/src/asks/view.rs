@@ -2004,7 +2004,7 @@ fn drop_zone(at: &At, question: &str, files: &[&attach::File], dropping: bool, t
         .w_full()
         .children(file_tray(at, files, t))
         .child(pick)
-        .child(words(paste, Type::Small, t.text_tertiary))
+        .children((at.in_panel()).then(|| words(paste, Type::Small, t.text_tertiary)))
         .children(dropping.then(|| {
             drop_overlay(
                 format!("asks.q.{question}.dropping"),
