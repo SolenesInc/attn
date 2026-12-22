@@ -1,4 +1,4 @@
-import { Modal, Pressable } from '@effect/ui-native/kit'
+import { Keyboard, Modal, Pressable } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
 import * as Renderer from '@effect/ui/Renderer'
@@ -22,6 +22,27 @@ const ShowStart = Command.make('attn/ShowStart', { args: {} }, () =>
   ),
 )
 export const showStart = ShowStart.make().pipe(Command.asNoop)
+
+const nextFrame = Effect.callback<void>((resume) => {
+  if (typeof requestAnimationFrame !== 'function') return resume(Effect.void)
+  const frame = requestAnimationFrame(() => resume(Effect.void))
+  return Effect.sync(() => cancelAnimationFrame(frame))
+})
+
+const ShowCaret = Command.make('attn/ShowCaret', { args: {} }, () =>
+  Effect.gen(function* () {
+    const device = yield* Native.Device
+    if (device.os !== 'ios') return
+    yield* nextFrame
+    const field = yield* Renderer.Refs.use((refs) => refs.lookup(Field))
+    if (Option.isNone(field)) return
+    const typing = (yield* Keyboard.get) !== undefined
+    const host = yield* Native.Host
+    if (typing) host.focus(field.value)
+    else Native.setSelection(host, field.value, String(field.value.props.text ?? '').length)
+  }),
+)
+export const showCaret = ShowCaret.make().pipe(Command.asNoop)
 
 const returnedSaid = ({ returned, picturesLeft }: ChatDraft): string => {
   const left = counted(picturesLeft, 'picture', 'pictures')
