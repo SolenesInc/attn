@@ -326,6 +326,237 @@
       ],
       "client_first": false,
       "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hi there\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent split+join and text-editing replace on same block preserve full text",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello world\"]}\n]}\n",
+      "client_ops": [
+        {"op": "split", "block_id": "b1", "at": 5, "new_id": "b2", "new_type": "p"},
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "server_ops": [
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "h2", "c": ["Say: Hello world"]}}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"h2\",\"c\":[\"Say: Hello world\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent split+join and type-only replace on same block preserve full text",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello world\"]}\n]}\n",
+      "client_ops": [
+        {"op": "split", "block_id": "b1", "at": 5, "new_id": "b2", "new_type": "p"},
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "server_ops": [
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "h2", "c": ["Hello world"]}}
+      ],
+      "client_first": true,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"h2\",\"c\":[\"Hello world\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent split+join and replace rewriting both halves with marks converge cleanly",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[[\"Hello\",[[\"b\"]]],\" world\"]}\n]}\n",
+      "client_ops": [
+        {"op": "split", "block_id": "b1", "at": 5, "new_id": "b2", "new_type": "p"},
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "server_ops": [
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "h2", "c": [["Hello", [["b"]]], "X ", ["world!", [["i"]]]]}}
+      ],
+      "client_first": true,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"h2\",\"c\":[[\"Hello\",[[\"b\"]]],\"X \",[\"world!\",[[\"i\"]]]]}\n]}\n"
+    },
+    {
+      "name": "concurrent split+edit+join and replace on same block converge cleanly",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello world\"]}\n]}\n",
+      "client_ops": [
+        {"op": "split", "block_id": "b1", "at": 5, "new_id": "b2", "new_type": "p"},
+        {"op": "splice", "block_id": "b2", "at": 0, "ins": "Z"},
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "server_ops": [
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "h2", "c": ["Say: Hello world"]}}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"h2\",\"c\":[\"Say: HelloZ world\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent join and replace on target and source blocks preserve both edits",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Old1\"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"Old2\"]}\n]}\n",
+      "client_ops": [
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "server_ops": [
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "h2", "c": ["New1"]}},
+        {"op": "replace", "block_id": "b2", "block": {"id": "b2", "t": "p", "c": ["New2"]}}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"h2\",\"c\":[\"New1New2\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent split+join and replace to non-text block converge cleanly",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello world\"]}\n]}\n",
+      "client_ops": [
+        {"op": "split", "block_id": "b1", "at": 5, "new_id": "b2", "new_type": "p"},
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "server_ops": [
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "divider"}}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"divider\"}\n]}\n"
+    },
+    {
+      "name": "the same join on both sides and a replace of the joined block keep one copy of the source",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"A\"]},\n  {\"id\":\"b2\",\"t\":\"toggle\",\"c\":[\"B\"],\"kids\":[{\"id\":\"k1\",\"t\":\"p\",\"c\":[\"Kid\"]}]}\n]}\n",
+      "client_ops": [
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "server_ops": [
+        {"op": "join", "target_id": "b1", "source_id": "b2"},
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "toggle", "c": ["AB2"], "kids": [{"id": "k1", "t": "p", "c": ["Kid"]}]}}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"AB2\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"p\",\"c\":[\"Kid\"]}\n  ]}\n]}\n"
+    },
+    {
+      "name": "a kid inserted into a join source and carried by its replace lands once in the target",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"A\"]},\n  {\"id\":\"b2\",\"t\":\"toggle\",\"c\":[\"B\"]}\n]}\n",
+      "client_ops": [
+        {"op": "insert", "parent_id": "b2", "index": 0, "block": {"id": "k1", "t": "p", "c": ["Kid"]}},
+        {"op": "replace", "block_id": "b2", "block": {"id": "b2", "t": "toggle", "c": ["B2"], "kids": [{"id": "k1", "t": "p", "c": ["Kid"]}, {"id": "k2", "t": "p", "c": ["Kid2"]}]}}
+      ],
+      "server_ops": [
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"AB2\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"p\",\"c\":[\"Kid\"]},\n    {\"id\":\"k2\",\"t\":\"p\",\"c\":[\"Kid2\"]}\n  ]}\n]}\n"
+    },
+    {
+      "name": "a kid moved out of a join source survives the replace of the source",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"A\"]},\n  {\"id\":\"b2\",\"t\":\"toggle\",\"c\":[\"B\"],\"kids\":[{\"id\":\"s1\",\"t\":\"p\",\"c\":[\"S1\"]}]}\n]}\n",
+      "client_ops": [
+        {"op": "move", "block_id": "s1", "parent_id": "", "index": 2},
+        {"op": "replace", "block_id": "b2", "block": {"id": "b2", "t": "toggle", "c": ["B2"]}}
+      ],
+      "server_ops": [
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"AB2\"]},\n  {\"id\":\"s1\",\"t\":\"p\",\"c\":[\"S1\"]}\n]}\n"
+    },
+    {
+      "name": "an edit inside a join source survives a replace of the join target",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"A\"]},\n  {\"id\":\"b2\",\"t\":\"toggle\",\"c\":[\"B\"],\"kids\":[{\"id\":\"k1\",\"t\":\"toggle\",\"c\":[\"Child\"],\"kids\":[{\"id\":\"g1\",\"t\":\"p\",\"c\":[\"Grand\"]}]}]}\n]}\n",
+      "client_ops": [
+        {"op": "splice", "block_id": "k1", "at": 5, "ins": "!"},
+        {"op": "delete", "block_id": "g1"},
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "toggle", "c": ["A2"]}}
+      ],
+      "server_ops": [
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"A2B\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"toggle\",\"c\":[\"Child!\"]}\n  ]}\n]}\n"
+    },
+    {
+      "name": "a join source replaced by a table stays a block of its own",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Intro\"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"placeholder\"]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]}\n]}\n",
+      "client_ops": [
+        {"op": "replace", "block_id": "b2", "block": {"id": "b2", "t": "table", "kids": [{"id": "r1", "t": "tr", "kids": [{"id": "d1", "t": "td", "c": ["Cell"]}]}]}}
+      ],
+      "server_ops": [
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Intro\"]},\n  {\"id\":\"b2\",\"t\":\"table\",\"kids\":[\n    {\"id\":\"r1\",\"t\":\"tr\",\"kids\":[\n      {\"id\":\"d1\",\"t\":\"td\",\"c\":[\"Cell\"]}\n    ]}\n  ]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]}\n]}\n"
+    },
+    {
+      "name": "a join target replaced by a divider leaves the source text standing",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello\"]},\n  {\"id\":\"b2\",\"t\":\"li\",\"c\":[\"World\"],\"kids\":[{\"id\":\"k1\",\"t\":\"p\",\"c\":[\"Kid\"]}]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]}\n]}\n",
+      "client_ops": [
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "divider"}}
+      ],
+      "server_ops": [
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"divider\"},\n  {\"id\":\"b2\",\"t\":\"li\",\"c\":[\"World\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"p\",\"c\":[\"Kid\"]}\n  ]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"End\"]}\n]}\n"
+    },
+    {
+      "name": "chained joins and a replace of the outer target keep every text",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"A\"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"B\"]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"C\"]}\n]}\n",
+      "client_ops": [
+        {"op": "join", "target_id": "b2", "source_id": "b3"},
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "h2", "c": ["A2"]}}
+      ],
+      "server_ops": [
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"h2\",\"c\":[\"A2BC\"]}\n]}\n"
+    },
+    {
+      "name": "a join target split and then replaced keeps the source text once after the split",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello world\"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"!\"]}\n]}\n",
+      "client_ops": [
+        {"op": "split", "block_id": "b1", "at": 5, "new_id": "n1", "new_type": "p"},
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "h2", "c": ["Hello"]}}
+      ],
+      "server_ops": [
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"h2\",\"c\":[\"Hello\"]},\n  {\"id\":\"n1\",\"t\":\"p\",\"c\":[\" world!\"]}\n]}\n"
+    },
+    {
+      "name": "a join inside a join source keeps the record of the source current for its replace",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"li\",\"c\":[\"A\"]},\n  {\"id\":\"b2\",\"t\":\"li\",\"c\":[\"B\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"li\",\"c\":[\"K\"]},\n    {\"id\":\"k2\",\"t\":\"li\",\"c\":[\"L\"]}\n  ]}\n]}\n",
+      "client_ops": [
+        {"op": "join", "target_id": "k1", "source_id": "k2"},
+        {"op": "replace", "block_id": "b2", "block": {"id": "b2", "t": "li", "c": ["B2"], "kids": [{"id": "k1", "t": "li", "c": ["KL!"]}]}}
+      ],
+      "server_ops": [
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"li\",\"c\":[\"AB2\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"li\",\"c\":[\"KL!\"]}\n  ]}\n]}\n"
+    },
+    {
+      "name": "a plain replace of a join source takes no mark from the target",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[[\"A\",[[\"b\"]]]]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"Old\"]}\n]}\n",
+      "client_ops": [
+        {"op": "replace", "block_id": "b2", "block": {"id": "b2", "t": "p", "c": ["New"]}}
+      ],
+      "server_ops": [
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[[\"A\",[[\"b\"]]],\"New\"]}\n]}\n"
+    },
+    {
+      "name": "a kid inserted into a join source lands after the kids of the target",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"A\"],\"kids\":[{\"id\":\"a1\",\"t\":\"p\",\"c\":[\"a\"]}]},\n  {\"id\":\"b2\",\"t\":\"toggle\",\"c\":[\"B\"]}\n]}\n",
+      "client_ops": [
+        {"op": "insert", "parent_id": "b2", "index": 0, "block": {"id": "s1", "t": "p", "c": ["s"]}}
+      ],
+      "server_ops": [
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"toggle\",\"c\":[\"AB\"],\"kids\":[\n    {\"id\":\"a1\",\"t\":\"p\",\"c\":[\"a\"]},\n    {\"id\":\"s1\",\"t\":\"p\",\"c\":[\"s\"]}\n  ]}\n]}\n"
+    },
+    {
+      "name": "a block inserted after a join source keeps its place",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"A\"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"B\"]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"C\"]}\n]}\n",
+      "client_ops": [
+        {"op": "insert", "parent_id": "", "index": 2, "block": {"id": "n1", "t": "p", "c": ["N"]}}
+      ],
+      "server_ops": [
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"AB\"]},\n  {\"id\":\"n1\",\"t\":\"p\",\"c\":[\"N\"]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"C\"]}\n]}\n"
     }
   ],
   "rejected": [

@@ -6,9 +6,10 @@ import {
   decodeMark,
   type JsonValue,
   type Mark,
+  marshalAttnDocCanonical,
   type Run,
 } from './codec'
-import { utf16ToUtf8Offset, utf8ToUtf16Offset } from './offsets'
+import { utf8ToUtf16Offset } from './offsets'
 
 export type BlockOp =
   | { readonly op: 'insert'; readonly parent_id: string; readonly index: number; readonly block: Block }
@@ -63,8 +64,16 @@ export type BlockOp =
       readonly op: 'join'
       readonly target_id: string
       readonly source_id: string
+      readonly parent_id?: string
+      readonly index?: number
+      readonly target_type?: string
       readonly target_len?: number
+      readonly target_mark_tags?: ReadonlyArray<string>
+      readonly target_kids_len?: number
+      readonly source?: Block
     }
+
+type CommittedJoin = Required<Extract<BlockOp, { op: 'join' }>>
 
 const encoder = new TextEncoder()
 const utf8ByteLength = (s: string): number => encoder.encode(s).byteLength
@@ -149,13 +158,21 @@ export const decodeBlockOp = (raw: unknown): BlockOp => {
         parent_id: str('parent_id'),
         index: num('index'),
       }
-    case 'join':
+    case 'join': {
+      const source = obj['source']
       return {
         op: 'join',
         target_id: str('target_id'),
         source_id: str('source_id'),
+        parent_id: str('parent_id'),
+        index: num('index'),
+        target_type: str('target_type'),
         target_len: num('target_len'),
+        target_mark_tags: strArr('target_mark_tags'),
+        target_kids_len: num('target_kids_len'),
+        ...(source !== undefined && source !== null ? { source: decodeBlock(source) } : {}),
       }
+    }
     default:
       throw new Error(`unknown op ${String(op)}`)
   }
@@ -625,8 +642,17 @@ export const applyBlockOps = (
           throw new Error('cannot join ancestor and descendant')
         }
         for (const kid of source.kids ?? []) validateChildPlacement(target.t, kid.t)
-        const targetPlain = runsPlainText(target.c)
-        const targetLen = utf16ToUtf8Offset(targetPlain, targetPlain.length)
+        const slot = findSlot(blocks, '', op.source_id)!
+        const rec: CommittedJoin = {
+          ...op,
+          parent_id: slot.parentId,
+          index: slot.index,
+          target_type: target.t,
+          target_len: utf8ByteLength(runsPlainText(target.c)),
+          target_mark_tags: distinctMarkTags(target.c),
+          target_kids_len: target.kids?.length ?? 0,
+          source: cloneBlock(source),
+        }
         const removed = removeBlock(blocks, op.source_id)!
         const combined = coalesceRuns([...(target.c ?? []), ...(removed.c ?? [])])
         if (combined.length > 0) target.c = combined
@@ -634,7 +660,7 @@ export const applyBlockOps = (
         if (removed.kids && removed.kids.length > 0) {
           target.kids = [...(target.kids ?? []), ...removed.kids]
         }
-        committed.push({ ...op, target_len: targetLen })
+        committed.push(rec)
         break
       }
     }
@@ -773,13 +799,27 @@ const diffReplaceTextSplices = (blockId: string, oldText: string, newText: strin
   ])
 }
 
+const dropInlineAgainstReplace = (
+  inlineOp: Extract<BlockOp, { op: 'splice' | 'format' | 'split' }>,
+  repl: Extract<BlockOp, { op: 'replace' }>,
+): [BlockOp[], BlockOp[]] => {
+  if (
+    inlineOp.op === 'split' &&
+    inlineOp.new_id !== '' &&
+    !(repl.deleted_ids ?? []).includes(inlineOp.new_id)
+  ) {
+    return [[], [{ ...repl, deleted_ids: [...(repl.deleted_ids ?? []), inlineOp.new_id] }]]
+  }
+  return [[], [repl]]
+}
+
 const transformInlineVsReplace = (
   inlineOp: Extract<BlockOp, { op: 'splice' | 'format' | 'split' }>,
   repl: Extract<BlockOp, { op: 'replace' }>,
   inlineFirst: boolean,
 ): [BlockOp[], BlockOp[]] => {
   if (repl.old_text === undefined || !supportsInlineTextBlockType(repl.block.t)) {
-    return [[], [repl]]
+    return dropInlineAgainstReplace(inlineOp, repl)
   }
   const oldText = repl.old_text
   let spliceStartU16 = 0
@@ -813,13 +853,13 @@ const transformInlineVsReplace = (
         break
       case 'split':
         if (!Number.isInteger(inlineOp.at) || inlineOp.at < 0) {
-          return [[], [repl]]
+          return dropInlineAgainstReplace(inlineOp, repl)
         }
         splitAtU16 = utf8ToUtf16Offset(oldText, inlineOp.at)
         break
     }
   } catch {
-    return [[], [repl]]
+    return dropInlineAgainstReplace(inlineOp, repl)
   }
 
   const newText = runsPlainText(repl.block.c)
@@ -858,7 +898,7 @@ const transformInlineVsReplace = (
     }
     case 'split': {
       if (rebasedInline.length !== 1 || rebasedInline[0]!.op !== 'split') {
-        return [[], [repl]]
+        return dropInlineAgainstReplace(inlineOp, repl)
       }
       const sp = rebasedInline[0]!
       let leftRuns: Run[]
@@ -866,7 +906,7 @@ const transformInlineVsReplace = (
       try {
         ;[leftRuns, rightRuns] = splitRunsAt(repl.block.c ?? [], sp.at)
       } catch {
-        return [[], [repl]]
+        return dropInlineAgainstReplace(inlineOp, repl)
       }
       const leftBlock = cloneBlock(repl.block)
       if (leftRuns.length > 0) leftBlock.c = leftRuns
@@ -947,42 +987,293 @@ const transformFormatVsSplit = (
   ]
 }
 
-const transformOpAgainstJoin = (c: BlockOp, s: Extract<BlockOp, { op: 'join' }>): BlockOp[] => {
-  const tLen = s.target_len ?? 0
-  if (c.op === 'splice' && c.block_id === s.source_id)
-    return [{ ...c, block_id: s.target_id, at: c.at + tLen }]
-  if (c.op === 'format' && c.block_id === s.source_id) {
-    return [{ ...c, block_id: s.target_id, start: c.start + tLen, end: c.end + tLen }]
+const distinctMarkTags = (runs: ReadonlyArray<Run> | undefined): string[] => {
+  const seen = new Set<string>()
+  for (const r of runs ?? []) {
+    for (const m of r.marks) {
+      if (m.tag) seen.add(m.tag)
+    }
   }
-  if (c.op === 'split' && c.block_id === s.source_id)
-    return [{ ...c, block_id: s.target_id, at: c.at + tLen }]
-  if (c.op === 'delete' && c.block_id === s.source_id) return []
-  if ((c.op === 'set_attr' || c.op === 'replace') && c.block_id === s.source_id) return []
-  if (c.op === 'move' && (c.block_id === s.source_id || c.parent_id === s.source_id)) return []
-  if (c.op === 'insert' && c.parent_id === s.source_id) return []
-  if (c.op === 'join') {
-    if (c.source_id === s.source_id) return []
-    if (c.target_id === s.source_id) return [{ ...c, target_id: s.target_id }]
-  }
-  return [c]
+  return [...seen].sort()
 }
 
-const adjustSiblingIndex = (c: BlockOp, s: BlockOp, cFirst: boolean): BlockOp => {
-  if (c.op !== 'insert' && c.op !== 'move') return c
-  if (
-    s.op === 'insert' &&
-    c.parent_id === s.parent_id &&
-    (s.index < c.index || (s.index === c.index && !cFirst))
-  ) {
-    return { ...c, index: c.index + 1 }
+const unionDistinctStrings = (
+  a: ReadonlyArray<string> | undefined,
+  b: ReadonlyArray<string> | undefined,
+): string[] => {
+  const seen = new Set<string>()
+  for (const s of a ?? []) {
+    if (s) seen.add(s)
   }
-  if (s.op === 'split' && c.parent_id === (s.parent_id ?? '') && (s.index ?? 0) <= c.index) {
-    return { ...c, index: c.index + 1 }
+  for (const s of b ?? []) {
+    if (s) seen.add(s)
   }
-  if (s.op === 'delete' && c.parent_id === (s.parent_id ?? '') && (s.index ?? 0) < c.index) {
-    return { ...c, index: c.index - 1 }
+  return [...seen].sort()
+}
+
+const runsEqual = (a: ReadonlyArray<Run> | undefined, b: ReadonlyArray<Run> | undefined): boolean => {
+  const ra = a ?? []
+  const rb = b ?? []
+  if (ra.length !== rb.length) return false
+  for (let i = 0; i < ra.length; i++) {
+    if (ra[i]!.text !== rb[i]!.text || !marksEqual(ra[i]!.marks, rb[i]!.marks)) return false
   }
-  return c
+  return true
+}
+
+const blocksSliceEqual = (
+  a: ReadonlyArray<Block> | undefined,
+  b: ReadonlyArray<Block> | undefined,
+): boolean => {
+  const ba = a ?? []
+  const bb = b ?? []
+  if (ba.length !== bb.length) return false
+  if (ba.length === 0) return true
+  return (
+    marshalAttnDocCanonical({ v: ATTN_DOC_SCHEMA_VERSION, blocks: ba }) ===
+    marshalAttnDocCanonical({ v: ATTN_DOC_SCHEMA_VERSION, blocks: bb })
+  )
+}
+
+const joinHolds = (targetType: string, source: Block): boolean => {
+  if (!supportsInlineTextBlockType(targetType) || !supportsInlineTextBlockType(source.t)) return false
+  try {
+    for (const kid of source.kids ?? []) validateChildPlacement(targetType, kid.t)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const mergeJoinSource = (target: Block, source: Block): Block => {
+  const merged = cloneBlock(target)
+  const src = cloneBlock(source)
+  const runs = coalesceRuns([...(merged.c ?? []), ...(src.c ?? [])])
+  const kids = [...(merged.kids ?? []), ...(src.kids ?? [])]
+  if (runs.length > 0) merged.c = runs
+  if (kids.length > 0) merged.kids = kids
+  return merged
+}
+
+const joinAfterJoin = (c: CommittedJoin, j: CommittedJoin): BlockOp[] => {
+  if (c.source_id === j.source_id) return []
+  let next = c
+  if (c.target_id === j.source_id) {
+    next = {
+      ...next,
+      target_id: j.target_id,
+      target_type: j.target_type,
+      target_len: c.target_len + j.target_len,
+      target_kids_len: c.target_kids_len + j.target_kids_len,
+      target_mark_tags: unionDistinctStrings(c.target_mark_tags, j.target_mark_tags),
+    }
+  }
+  const source =
+    c.source_id === j.target_id ? mergeJoinSource(c.source, j.source) : sourceAfterOp(c.source, j)
+  return [{ ...next, source, ...slotAgainstJoin(c.parent_id, c.index, j) }]
+}
+
+const insertJoinSource = (j: CommittedJoin, source: Block): BlockOp => ({
+  op: 'insert',
+  parent_id: j.parent_id,
+  index: j.index,
+  block: cloneBlock(source),
+})
+
+const spliceJoinedText = (j: CommittedJoin, newText: string): BlockOp[] =>
+  diffReplaceTextSplices(j.target_id, runsPlainText(j.source.c), newText).map((sp) =>
+    sp.op === 'splice' ? { ...sp, at: sp.at + j.target_len } : sp,
+  )
+
+const deleteJoinedKids = (j: CommittedJoin): BlockOp[] =>
+  (j.source.kids ?? []).map((kid) => ({
+    op: 'delete',
+    block_id: kid.id,
+    parent_id: j.target_id,
+    index: j.target_kids_len,
+    deleted_ids: collectOrderedIds([cloneBlock(kid)]),
+  }))
+
+const rewriteJoinedRuns = (j: CommittedJoin, runs: ReadonlyArray<Run>): BlockOp[] => {
+  if (runsEqual(j.source.c, runs)) return []
+  const newText = runsPlainText(runs)
+  const out = spliceJoinedText(j, newText)
+  if (newText === '') return out
+  for (const tag of unionDistinctStrings(distinctMarkTags(j.source.c), j.target_mark_tags)) {
+    out.push({
+      op: 'format',
+      block_id: j.target_id,
+      start: j.target_len,
+      end: j.target_len + utf8ByteLength(newText),
+      mark: { tag, args: [] },
+      mode: 'remove',
+    })
+  }
+  let at = j.target_len
+  for (const run of runs) {
+    const end = at + utf8ByteLength(run.text)
+    for (const mark of run.marks) {
+      out.push({ op: 'format', block_id: j.target_id, start: at, end, mark, mode: 'add' })
+    }
+    at = end
+  }
+  return out
+}
+
+const transformReplaceVsJoinTarget = (
+  c: Extract<BlockOp, { op: 'replace' }>,
+  j: CommittedJoin,
+): [BlockOp[], BlockOp[]] => {
+  const repl = c.old_text === undefined ? c : { ...c, old_text: c.old_text + runsPlainText(j.source.c) }
+  if (!joinHolds(c.block.t, j.source)) {
+    const deletedIds = [...(c.deleted_ids ?? []), ...collectOrderedIds(cloneBlock(j.source).kids ?? [])]
+    return [[{ ...repl, deleted_ids: deletedIds }, insertJoinSource(j, j.source)], []]
+  }
+  const join: CommittedJoin = {
+    ...j,
+    target_type: c.block.t,
+    target_len: utf8ByteLength(runsPlainText(c.block.c)),
+    target_mark_tags: distinctMarkTags(c.block.c),
+    target_kids_len: c.block.kids?.length ?? 0,
+  }
+  return [[{ ...repl, block: mergeJoinSource(c.block, j.source) }], [join]]
+}
+
+const transformReplaceVsJoinSource = (block: Block, j: CommittedJoin): [BlockOp[], BlockOp[]] => {
+  const source: Block = { ...cloneBlock(block), id: j.source_id }
+  if (!joinHolds(j.target_type, source)) {
+    return [[...spliceJoinedText(j, ''), ...deleteJoinedKids(j), insertJoinSource(j, source)], []]
+  }
+  const out = rewriteJoinedRuns(j, source.c ?? [])
+  if (!blocksSliceEqual(j.source.kids, source.kids)) {
+    out.push(...deleteJoinedKids(j))
+    for (const [i, kid] of (source.kids ?? []).entries()) {
+      out.push({ op: 'insert', parent_id: j.target_id, index: j.target_kids_len + i, block: kid })
+    }
+  }
+  return [out, [{ ...j, source }]]
+}
+
+const transformSplitVsJoinTarget = (
+  c: Extract<BlockOp, { op: 'split' }>,
+  j: CommittedJoin,
+): [BlockOp[], BlockOp[]] => {
+  const moves = (j.source.kids ?? []).map((kid, index): BlockOp => ({
+    op: 'move',
+    block_id: kid.id,
+    parent_id: c.new_id,
+    index,
+  }))
+  const join: CommittedJoin = {
+    ...j,
+    index: shiftedIndex(j.parent_id, j.index, c, false),
+    target_id: c.new_id,
+    target_type: c.new_type ?? '',
+    target_len: Math.max(0, j.target_len - c.at),
+    target_kids_len: 0,
+  }
+  return [[c, ...moves], [join]]
+}
+
+const joinAfterOp = (join: CommittedJoin, c: BlockOp): CommittedJoin => {
+  const j = { ...join, index: shiftedIndex(join.parent_id, join.index, c, false) }
+  if (c.op === 'splice' && c.block_id === j.target_id) {
+    j.target_len = Math.max(0, j.target_len - c.del + utf8ByteLength(c.ins))
+  } else if (c.op === 'format' && c.block_id === j.target_id && c.mode === 'add') {
+    j.target_mark_tags = unionDistinctStrings(j.target_mark_tags, [c.mark.tag])
+  } else if (c.op === 'insert' && c.parent_id === j.target_id) {
+    j.target_kids_len += 1
+  } else if (c.op === 'delete' && c.parent_id === j.target_id) {
+    j.target_kids_len = Math.max(0, j.target_kids_len - 1)
+  } else if (c.op === 'move') {
+    if (c.from_parent_id === j.target_id) j.target_kids_len = Math.max(0, j.target_kids_len - 1)
+    if (c.parent_id === j.target_id) j.target_kids_len += 1
+    if (c.block_id === j.source_id) return { ...j, parent_id: c.parent_id, index: c.index }
+  }
+  return { ...j, source: sourceAfterOp(j.source, c) }
+}
+
+const sourceAfterOp = (source: Block, c: BlockOp): Block => {
+  const blocks = [cloneBlock(source)]
+  const touches = (id: string): boolean => id !== '' && findBlock(blocks, id) !== undefined
+  const blockId = c.op === 'join' ? c.target_id : c.op === 'insert' ? '' : c.block_id
+  const parentId = c.op === 'insert' || c.op === 'move' ? c.parent_id : ''
+  if (!touches(blockId) && !touches(parentId)) return source
+  if (c.op === 'move' && !touches(parentId)) {
+    removeBlock(blocks, blockId)
+    return findBlock(blocks, source.id) ?? source
+  }
+  try {
+    const next = applyBlockOps({ v: ATTN_DOC_SCHEMA_VERSION, blocks }, [c]).doc
+    return next.blocks.find((b) => b.id === source.id) ?? source
+  } catch {
+    return source
+  }
+}
+
+const transformOpVsJoin = (c: BlockOp, join: Extract<BlockOp, { op: 'join' }>): [BlockOp[], BlockOp[]] => {
+  const j = committedJoin(join)
+  if (c.op === 'join') {
+    const cj = committedJoin(c)
+    return [joinAfterJoin(cj, j), joinAfterJoin(j, cj)]
+  }
+  if (c.op === 'replace' && c.block_id === j.target_id) return transformReplaceVsJoinTarget(c, j)
+  if (c.op === 'replace' && c.block_id === j.source_id) return transformReplaceVsJoinSource(c.block, j)
+  if (c.op === 'split' && c.block_id === j.target_id) return transformSplitVsJoinTarget(c, j)
+  return [transformOpAgainstJoin(c, j), [joinAfterOp(j, c)]]
+}
+
+const committedJoin = (join: Extract<BlockOp, { op: 'join' }>): CommittedJoin => ({
+  parent_id: '',
+  index: 0,
+  target_type: '',
+  target_len: 0,
+  target_mark_tags: [],
+  target_kids_len: 0,
+  source: { id: join.source_id, t: 'p' },
+  ...join,
+})
+
+const transformOpAgainstJoin = (c: BlockOp, j: CommittedJoin): BlockOp[] => {
+  switch (c.op) {
+    case 'splice':
+    case 'split':
+      if (c.block_id !== j.source_id) return [c]
+      return [{ ...c, block_id: j.target_id, at: c.at + j.target_len }]
+    case 'format':
+      if (c.block_id !== j.source_id) return [c]
+      return [{ ...c, block_id: j.target_id, start: c.start + j.target_len, end: c.end + j.target_len }]
+    case 'delete':
+    case 'set_attr':
+      return c.block_id === j.source_id ? [] : [c]
+    case 'insert':
+    case 'move':
+      if (c.op === 'move' && c.block_id === j.source_id) return []
+      return [{ ...c, ...slotAgainstJoin(c.parent_id, c.index, j) }]
+    default:
+      return [c]
+  }
+}
+
+const slotAgainstJoin = (
+  parentId: string,
+  index: number,
+  j: CommittedJoin,
+): { readonly parent_id: string; readonly index: number } =>
+  parentId === j.source_id
+    ? { parent_id: j.target_id, index: index + j.target_kids_len }
+    : { parent_id: parentId, index: shiftedIndex(parentId, index, j, false) }
+
+const adjustSiblingIndex = (c: BlockOp, s: BlockOp, cFirst: boolean): BlockOp =>
+  c.op === 'insert' || c.op === 'move' ? { ...c, index: shiftedIndex(c.parent_id, c.index, s, cFirst) } : c
+
+const shiftedIndex = (parentId: string, index: number, s: BlockOp, cFirst: boolean): number => {
+  if (!('parent_id' in s) || (s.parent_id ?? '') !== parentId) return index
+  const at = s.index ?? 0
+  if (s.op === 'insert') return at < index || (at === index && !cFirst) ? index + 1 : index
+  if (s.op === 'split') return at <= index ? index + 1 : index
+  if (s.op === 'delete' || s.op === 'join') return at < index ? index - 1 : index
+  return index
 }
 
 const idInDeleted = (id: string, rootId: string, deleted?: ReadonlyArray<string>): boolean =>
@@ -1066,19 +1357,10 @@ const transformOpPair = (a: BlockOp, b: BlockOp, aFirst: boolean): [BlockOp[], B
     }
     return [[a], [b]]
   }
-  if (b.op === 'join') {
-    let targetLen = b.target_len ?? 0
-    if (a.op === 'splice' && a.block_id === b.target_id) {
-      targetLen = Math.max(0, targetLen - a.del + utf8ByteLength(a.ins))
-    }
-    return [transformOpAgainstJoin(a, b), [{ ...b, target_len: targetLen }]]
-  }
+  if (b.op === 'join') return transformOpVsJoin(a, b)
   if (a.op === 'join') {
-    let targetLen = a.target_len ?? 0
-    if (b.op === 'splice' && b.block_id === a.target_id) {
-      targetLen = Math.max(0, targetLen - b.del + utf8ByteLength(b.ins))
-    }
-    return [[{ ...a, target_len: targetLen }], transformOpAgainstJoin(b, a)]
+    const [bAfter, aAfter] = transformOpVsJoin(b, a)
+    return [aAfter, bAfter]
   }
   if (a.op === 'insert' && b.op === 'insert') {
     if (a.parent_id === b.parent_id) {

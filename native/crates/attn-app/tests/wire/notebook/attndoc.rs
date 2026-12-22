@@ -960,6 +960,49 @@ fn attndoc_editor_syncs_live_block_ot_ops_and_receives_remote_edits() {
         "Hello!",
         "local inverse-op undo after remote OT edit must revert only local text and preserve remote '!'"
     );
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.block.b_01.input")));
+        d.press("enter");
+    });
+    world.settle();
+    let split: Value = world
+        .daemon
+        .sent_of("doc_block_op")
+        .iter()
+        .flat_map(|msg| {
+            serde_json::from_str::<Vec<Value>>(msg["ops_json"].as_str().unwrap()).unwrap()
+        })
+        .find(|op| op["op"] == "split")
+        .expect("Enter sends a split");
+    let new_id = split["new_id"].as_str().unwrap();
+    let right = &"Hello!"[split["at"].as_u64().unwrap_or(0) as usize..];
+    let remote_rev = rev.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    world.daemon.emit(attn_protocol::DocBlockOpsMessage {
+        doc: "bd-live".into(),
+        client: "c-app".into(),
+        rev: remote_rev,
+        op_id: "remote-op-2".into(),
+        stamp: format!("s{remote_rev}"),
+        ops_json: json!([{
+            "op": "replace",
+            "block_id": new_id,
+            "block": { "id": new_id, "t": "h2", "c": [format!("{right} and more")] },
+            "old_text": right,
+        }])
+        .to_string(),
+        ..attn_protocol::DocBlockOpsMessage::new()
+    });
+    world.settle();
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.undo")));
+    });
+    world.settle();
+    assert_eq!(
+        input_value(&world, &format!("{prefix}.block.b_01.input")),
+        "Hello! and more",
+        "undo of Enter must join the block a remote client replaced"
+    );
     assert!(
         world.daemon.sent_of("fs_write").is_empty(),
         "live Block OT session must not trigger concurrent raw fs_write autosaves"

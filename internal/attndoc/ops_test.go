@@ -46,6 +46,19 @@ func TestGoldenBlockOTVectors(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ApplyOps(client): %v", err)
 			}
+			roundTripOps := func(label string, ops []attndoc.Op) []attndoc.Op {
+				raw, err := json.Marshal(ops)
+				if err != nil {
+					t.Fatalf("marshal %s ops: %v", label, err)
+				}
+				var out []attndoc.Op
+				if err := json.Unmarshal(raw, &out); err != nil {
+					t.Fatalf("unmarshal %s ops: %v", label, err)
+				}
+				return out
+			}
+			committedServer = roundTripOps("server", committedServer)
+			committedClient = roundTripOps("client", committedClient)
 			transformedClient := attndoc.TransformOps(committedClient, committedServer, tc.ClientFirst)
 			serverFirstDoc, _, err := attndoc.ApplyOps(afterServer, transformedClient)
 			if err != nil {
@@ -117,9 +130,9 @@ func TestBlockOTTP1ConvergenceProperty(t *testing.T) {
 			return out
 		}
 
-		drawOp := func(label, splitID string) attndoc.Op {
+		drawOps := func(label, splitID string) []attndoc.Op {
 			bs := boundaries(initialText)
-			kind := rapid.IntRange(0, 3).Draw(t, label+"_kind")
+			kind := rapid.IntRange(0, 5).Draw(t, label+"_kind")
 			switch kind {
 			case 0:
 				at := rapid.SampledFrom(bs).Draw(t, label+"_at")
@@ -131,10 +144,10 @@ func TestBlockOTTP1ConvergenceProperty(t *testing.T) {
 				}
 				del := rapid.SampledFrom(delCandidates).Draw(t, label+"_del")
 				ins := rapid.StringOfN(rapid.SampledFrom([]rune{'x', 'y', '本', '🔥'}), 0, 3, -1).Draw(t, label+"_ins")
-				return attndoc.Op{Op: attndoc.OpSplice, BlockID: "b1", At: at, Del: del, Ins: ins}
+				return []attndoc.Op{{Op: attndoc.OpSplice, BlockID: "b1", At: at, Del: del, Ins: ins}}
 			case 1:
 				at := rapid.SampledFrom(bs).Draw(t, label+"_split_at")
-				return attndoc.Op{Op: attndoc.OpSplit, BlockID: "b1", At: at, NewID: splitID, NewType: attndoc.BlockParagraph}
+				return []attndoc.Op{{Op: attndoc.OpSplit, BlockID: "b1", At: at, NewID: splitID, NewType: attndoc.BlockParagraph}}
 			case 2:
 				s := rapid.SampledFrom(bs).Draw(t, label+"_fmt_start")
 				var ends []int
@@ -144,7 +157,21 @@ func TestBlockOTTP1ConvergenceProperty(t *testing.T) {
 					}
 				}
 				e := rapid.SampledFrom(ends).Draw(t, label+"_fmt_end")
-				return attndoc.Op{Op: attndoc.OpFormat, BlockID: "b1", Start: s, End: e, Mark: &attndoc.Mark{Tag: attndoc.MarkBold}, Mode: attndoc.FormatAdd}
+				return []attndoc.Op{{Op: attndoc.OpFormat, BlockID: "b1", Start: s, End: e, Mark: &attndoc.Mark{Tag: attndoc.MarkBold}, Mode: attndoc.FormatAdd}}
+			case 3:
+				at := rapid.SampledFrom(bs).Draw(t, label+"_sj_at")
+				return []attndoc.Op{
+					{Op: attndoc.OpSplit, BlockID: "b1", At: at, NewID: splitID, NewType: attndoc.BlockParagraph},
+					{Op: attndoc.OpJoin, TargetID: "b1", SourceID: splitID},
+				}
+			case 4:
+				at := rapid.SampledFrom(bs).Draw(t, label+"_sej_at")
+				ins := rapid.StringOfN(rapid.SampledFrom([]rune{'x', 'y', '本', '🔥'}), 1, 2, -1).Draw(t, label+"_sej_ins")
+				return []attndoc.Op{
+					{Op: attndoc.OpSplit, BlockID: "b1", At: at, NewID: splitID, NewType: attndoc.BlockParagraph},
+					{Op: attndoc.OpSplice, BlockID: splitID, At: 0, Ins: ins},
+					{Op: attndoc.OpJoin, TargetID: "b1", SourceID: splitID},
+				}
 			default:
 				newText := rapid.StringOfN(rapid.SampledFrom([]rune{'a', 'b', 'c', 'z', '日', '🚀'}), 0, 8, -1).Draw(t, label+"_replace_text")
 				newType := rapid.SampledFrom([]string{attndoc.BlockParagraph, attndoc.BlockHeading2}).Draw(t, label+"_replace_type")
@@ -152,22 +179,30 @@ func TestBlockOTTP1ConvergenceProperty(t *testing.T) {
 				if newText != "" {
 					runs = []attndoc.Run{{Text: newText}}
 				}
-				return attndoc.Op{Op: attndoc.OpReplace, BlockID: "b1", Block: &attndoc.Block{ID: "b1", T: newType, C: runs}}
+				return []attndoc.Op{{Op: attndoc.OpReplace, BlockID: "b1", Block: &attndoc.Block{ID: "b1", T: newType, C: runs}}}
 			}
 		}
 
-		aOp := drawOp("a", "b_a")
-		bOp := drawOp("b", "b_b")
-		if aOp.Op == attndoc.OpSplit && bOp.Op == attndoc.OpSplit {
+		aOps := drawOps("a", "b_a")
+		bOps := drawOps("b", "b_b")
+		hasSplit := func(ops []attndoc.Op) bool {
+			for _, op := range ops {
+				if op.Op == attndoc.OpSplit {
+					return true
+				}
+			}
+			return false
+		}
+		if hasSplit(aOps) && hasSplit(bOps) {
 			t.Skip("two concurrent splits create distinct sibling IDs")
 		}
 		aFirst := rapid.Bool().Draw(t, "aFirst")
 
-		afterA, committedA, err := attndoc.ApplyOps(base, []attndoc.Op{aOp})
+		afterA, committedA, err := attndoc.ApplyOps(base, aOps)
 		if err != nil {
 			t.Fatalf("ApplyOps(a): %v", err)
 		}
-		afterB, committedB, err := attndoc.ApplyOps(base, []attndoc.Op{bOp})
+		afterB, committedB, err := attndoc.ApplyOps(base, bOps)
 		if err != nil {
 			t.Fatalf("ApplyOps(b): %v", err)
 		}

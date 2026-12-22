@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use rune::TextEdit;
 use serde_json::{Map, Value, json};
 
-use crate::attndoc::ot::{self, BlockOp};
+use crate::attndoc::ot::{self, BlockOp, JoinOp};
 use crate::attndoc::{Block, Doc, Mark, Run, SCHEMA_VERSION, marshal_canonical};
 
 /// Tripwire cap on per-doc undo entries (200 coalesced editing operations).
@@ -794,11 +794,7 @@ impl AttnDocEditor {
         let prev_id = prev.id.clone();
         let prev_len = prev.plain_text().len();
         if !self.apply_local_ops(
-            vec![BlockOp::Join {
-                target_id: prev_id.clone(),
-                source_id: block_id.to_owned(),
-                target_len: prev_len,
-            }],
+            vec![BlockOp::Join(JoinOp::new(prev_id.clone(), block_id))],
             true,
             None,
         ) {
@@ -1870,11 +1866,15 @@ fn inverse_ops_for_sequence(before: &Doc, committed: &[BlockOp]) -> Vec<BlockOp>
     let mut cur = before.clone();
     let mut inverses = Vec::with_capacity(committed.len());
     for op in committed {
-        if let Some(inv) = inverse_single_op(&cur, op) {
-            inverses.push(inv);
-        }
+        let inverse = inverse_single_op(&cur, op);
         if let Ok((next, _)) = ot::apply_ops(&cur, std::slice::from_ref(op)) {
             cur = next;
+        }
+        if let Some(inverse) = inverse {
+            match ot::apply_ops(&cur, std::slice::from_ref(&inverse)) {
+                Ok((_, committed_inverse)) => inverses.extend(committed_inverse),
+                Err(_) => inverses.push(inverse),
+            }
         }
     }
     inverses.reverse();
@@ -1972,20 +1972,14 @@ fn inverse_single_op(before: &Doc, op: &BlockOp) -> Option<BlockOp> {
             add: !*add,
         }),
         BlockOp::Split {
-            block_id,
-            at,
-            new_id,
-            ..
-        } => Some(BlockOp::Join {
-            target_id: block_id.clone(),
-            source_id: new_id.clone(),
-            target_len: *at,
-        }),
-        BlockOp::Join {
+            block_id, new_id, ..
+        } => Some(BlockOp::Join(JoinOp::new(block_id, new_id))),
+        BlockOp::Join(JoinOp {
             target_id,
             source_id,
             target_len,
-        } => {
+            ..
+        }) => {
             let src = before.block(source_id)?;
             Some(BlockOp::Split {
                 block_id: target_id.clone(),

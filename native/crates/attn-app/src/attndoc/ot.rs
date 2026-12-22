@@ -58,11 +58,37 @@ pub(crate) enum BlockOp {
         parent_id: String,
         index: usize,
     },
-    Join {
-        target_id: String,
-        source_id: String,
-        target_len: usize,
-    },
+    Join(JoinOp),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct JoinOp {
+    pub(crate) target_id: String,
+    pub(crate) source_id: String,
+    parent_id: String,
+    index: usize,
+    target_type: String,
+    pub(crate) target_len: usize,
+    target_mark_tags: Vec<String>,
+    target_kids_len: usize,
+    source: Block,
+}
+
+impl JoinOp {
+    pub(crate) fn new(target_id: impl Into<String>, source_id: impl Into<String>) -> Self {
+        let source_id = source_id.into();
+        Self {
+            target_id: target_id.into(),
+            source: Block::new(source_id.clone(), "p"),
+            source_id,
+            parent_id: String::new(),
+            index: 0,
+            target_type: String::new(),
+            target_len: 0,
+            target_mark_tags: Vec::new(),
+            target_kids_len: 0,
+        }
+    }
 }
 
 pub(crate) fn decode_op(val: &Value) -> Result<BlockOp, String> {
@@ -178,11 +204,19 @@ pub(crate) fn decode_op(val: &Value) -> Result<BlockOp, String> {
             parent_id: str_field("parent_id"),
             index: usize_field("index"),
         }),
-        "join" => Ok(BlockOp::Join {
-            target_id: str_field("target_id"),
-            source_id: str_field("source_id"),
-            target_len: usize_field("target_len"),
-        }),
+        "join" => {
+            let mut join = JoinOp::new(str_field("target_id"), str_field("source_id"));
+            join.parent_id = str_field("parent_id");
+            join.index = usize_field("index");
+            join.target_type = str_field("target_type");
+            join.target_len = usize_field("target_len");
+            join.target_mark_tags = str_vec("target_mark_tags");
+            join.target_kids_len = usize_field("target_kids_len");
+            if let Some(source) = obj.get("source").filter(|v| !v.is_null()) {
+                join.source = decode_block(source)?;
+            }
+            Ok(BlockOp::Join(join))
+        }
         other => Err(format!("unknown op {other}")),
     }
 }
@@ -331,18 +365,30 @@ pub(crate) fn encode_op(op: &BlockOp) -> Value {
             }
             Value::Object(m)
         }
-        BlockOp::Join {
-            target_id,
-            source_id,
-            target_len,
-        } => {
+        BlockOp::Join(join) => {
             let mut m = serde_json::Map::new();
             m.insert("op".into(), json!("join"));
-            m.insert("target_id".into(), json!(target_id));
-            m.insert("source_id".into(), json!(source_id));
-            if *target_len > 0 {
-                m.insert("target_len".into(), json!(target_len));
+            m.insert("target_id".into(), json!(join.target_id));
+            m.insert("source_id".into(), json!(join.source_id));
+            if !join.parent_id.is_empty() {
+                m.insert("parent_id".into(), json!(join.parent_id));
             }
+            if join.index > 0 {
+                m.insert("index".into(), json!(join.index));
+            }
+            if !join.target_type.is_empty() {
+                m.insert("target_type".into(), json!(join.target_type));
+            }
+            if join.target_len > 0 {
+                m.insert("target_len".into(), json!(join.target_len));
+            }
+            if !join.target_mark_tags.is_empty() {
+                m.insert("target_mark_tags".into(), json!(join.target_mark_tags));
+            }
+            if join.target_kids_len > 0 {
+                m.insert("target_kids_len".into(), json!(join.target_kids_len));
+            }
+            m.insert("source".into(), encode_block_value(&join.source));
             Value::Object(m)
         }
     }
@@ -669,11 +715,11 @@ fn apply_op(doc: &mut Doc, op: BlockOp) -> Result<BlockOp, String> {
                 index: idx + 1,
             })
         }
-        BlockOp::Join {
+        BlockOp::Join(JoinOp {
             target_id,
             source_id,
             ..
-        } => {
+        }) => {
             if target_id.is_empty() || source_id.is_empty() || target_id == source_id {
                 return Err("join requires distinct target_id and source_id".to_owned());
             }
@@ -689,20 +735,32 @@ fn apply_op(doc: &mut Doc, op: BlockOp) -> Result<BlockOp, String> {
             for kid in &source.kids {
                 validate_child_placement(&target.t, &kid.t)?;
             }
+            let target_type = target.t.clone();
             let target_len = runs_plain_text(&target.c).len();
+            let target_mark_tags = distinct_mark_tags(&target.c);
+            let target_kids_len = target.kids.len();
+            let (parent_id, index) = find_slot(&doc.blocks, "", &source_id)
+                .ok_or_else(|| format!("block {source_id} not found"))?;
             let removed = remove_block(&mut doc.blocks, &source_id)
                 .ok_or_else(|| format!("block {source_id} not found"))?;
+            let source = removed.clone();
             let target_mut = find_block_mut(&mut doc.blocks, &target_id)
                 .ok_or_else(|| format!("block {target_id} not found"))?;
             let mut combined = std::mem::take(&mut target_mut.c);
             combined.extend(removed.c);
             target_mut.c = coalesce_runs(combined);
             target_mut.kids.extend(removed.kids);
-            Ok(BlockOp::Join {
+            Ok(BlockOp::Join(JoinOp {
                 target_id,
                 source_id,
+                parent_id,
+                index,
+                target_type,
                 target_len,
-            })
+                target_mark_tags,
+                target_kids_len,
+                source,
+            }))
         }
     }
 }
@@ -1051,71 +1109,10 @@ fn transform_op_pair(a: BlockOp, b: BlockOp, a_first: bool) -> (Vec<BlockOp>, Ve
                 }],
             )
         }
-        (
-            a,
-            BlockOp::Join {
-                target_id,
-                source_id,
-                mut target_len,
-            },
-        ) => {
-            let join_ref = BlockOp::Join {
-                target_id: target_id.clone(),
-                source_id: source_id.clone(),
-                target_len,
-            };
-            if let BlockOp::Splice {
-                ref block_id,
-                del,
-                ref ins,
-                ..
-            } = a
-                && block_id == &target_id
-            {
-                target_len = target_len.saturating_sub(del) + ins.len();
-            }
-            let a_after = transform_op_against_join(a, &join_ref);
-            (
-                a_after,
-                vec![BlockOp::Join {
-                    target_id,
-                    source_id,
-                    target_len,
-                }],
-            )
-        }
-        (
-            BlockOp::Join {
-                target_id,
-                source_id,
-                mut target_len,
-            },
-            b,
-        ) => {
-            let join_ref = BlockOp::Join {
-                target_id: target_id.clone(),
-                source_id: source_id.clone(),
-                target_len,
-            };
-            if let BlockOp::Splice {
-                ref block_id,
-                del,
-                ref ins,
-                ..
-            } = b
-                && block_id == &target_id
-            {
-                target_len = target_len.saturating_sub(del) + ins.len();
-            }
-            let b_after = transform_op_against_join(b, &join_ref);
-            (
-                vec![BlockOp::Join {
-                    target_id,
-                    source_id,
-                    target_len,
-                }],
-                b_after,
-            )
+        (a, BlockOp::Join(b)) => transform_op_vs_join(a, b),
+        (BlockOp::Join(a), b) => {
+            let (b_after, a_after) = transform_op_vs_join(b, a);
+            (a_after, b_after)
         }
         (
             BlockOp::Insert {
@@ -1249,6 +1246,20 @@ fn diff_replace_text_ops(block_id: &str, old_text: &str, new_text: &str) -> Vec<
     }])
 }
 
+fn drop_inline_against_replace(
+    inline_op: &BlockOp,
+    mut repl: BlockOp,
+) -> (Vec<BlockOp>, Vec<BlockOp>) {
+    if let (BlockOp::Split { new_id, .. }, BlockOp::Replace { deleted_ids, .. }) =
+        (inline_op, &mut repl)
+        && !new_id.is_empty()
+        && !deleted_ids.iter().any(|id| id == new_id)
+    {
+        deleted_ids.push(new_id.clone());
+    }
+    (Vec::new(), vec![repl])
+}
+
 fn transform_inline_vs_replace(
     inline_op: BlockOp,
     repl: BlockOp,
@@ -1264,10 +1275,10 @@ fn transform_inline_vs_replace(
         unreachable!()
     };
     let Some(old_text) = old_text.as_deref() else {
-        return (Vec::new(), vec![repl]);
+        return drop_inline_against_replace(&inline_op, repl);
     };
     if !supports_inline_text_block_type(&block.t) {
-        return (Vec::new(), vec![repl]);
+        return drop_inline_against_replace(&inline_op, repl);
     }
     match &inline_op {
         BlockOp::Splice { at, del, .. } => {
@@ -1289,7 +1300,7 @@ fn transform_inline_vs_replace(
         }
         BlockOp::Split { at, .. } => {
             if *at > old_text.len() || !old_text.is_char_boundary(*at) {
-                return (Vec::new(), vec![repl]);
+                return drop_inline_against_replace(&inline_op, repl);
             }
         }
         _ => return (Vec::new(), vec![repl]),
@@ -1360,7 +1371,19 @@ fn transform_inline_vs_replace(
                 }],
             )
         }
-        BlockOp::Split { at, .. } => {
+        BlockOp::Split {
+            at,
+            new_id: ref orig_new_id,
+            ..
+        } => {
+            let split_stub = BlockOp::Split {
+                block_id: block_id.clone(),
+                at,
+                new_id: orig_new_id.clone(),
+                new_type: String::new(),
+                parent_id: String::new(),
+                index: 0,
+            };
             let [
                 BlockOp::Split {
                     at: new_at,
@@ -1370,10 +1393,10 @@ fn transform_inline_vs_replace(
                 },
             ] = rebased_inline.as_slice()
             else {
-                return (Vec::new(), vec![repl]);
+                return drop_inline_against_replace(&split_stub, repl);
             };
             let Ok((left_runs, right_runs)) = split_runs_at(&block.c, *new_at) else {
-                return (Vec::new(), vec![repl]);
+                return drop_inline_against_replace(&split_stub, repl);
             };
             let mut left_block = block.clone();
             left_block.c = left_runs;
@@ -1441,11 +1464,7 @@ fn op_targets_block(op: &BlockOp, block_id: &str) -> bool {
             parent_id: p,
             ..
         } => b == block_id || p == block_id,
-        BlockOp::Join {
-            target_id,
-            source_id,
-            ..
-        } => target_id == block_id || source_id == block_id,
+        BlockOp::Join(join) => join.target_id == block_id || join.source_id == block_id,
     }
 }
 
@@ -1712,105 +1731,379 @@ fn transform_format_vs_split(f: BlockOp, split: &BlockOp) -> Vec<BlockOp> {
     ]
 }
 
-fn transform_op_against_join(c: BlockOp, s: &BlockOp) -> Vec<BlockOp> {
-    let BlockOp::Join {
-        target_id: s_target,
-        source_id: s_source,
-        target_len,
-    } = s
+fn distinct_mark_tags(runs: &[Run]) -> Vec<String> {
+    let mut tags = Vec::new();
+    for r in runs {
+        for m in &r.marks {
+            if !m.tag.is_empty() && !tags.iter().any(|t| t == &m.tag) {
+                tags.push(m.tag.clone());
+            }
+        }
+    }
+    tags.sort();
+    tags
+}
+
+fn union_distinct_strings(a: &[String], b: &[String]) -> Vec<String> {
+    let mut out = a.to_vec();
+    for s in b {
+        if !s.is_empty() && !out.iter().any(|x| x == s) {
+            out.push(s.clone());
+        }
+    }
+    out.sort();
+    out
+}
+
+fn transform_op_vs_join(c: BlockOp, j: JoinOp) -> (Vec<BlockOp>, Vec<BlockOp>) {
+    match c {
+        BlockOp::Join(c) => (join_after_join(c.clone(), &j), join_after_join(j, &c)),
+        BlockOp::Replace {
+            block_id,
+            block,
+            deleted_ids,
+            old_text,
+        } if block_id == j.target_id => {
+            transform_replace_vs_join_target(block, deleted_ids, old_text, j)
+        }
+        BlockOp::Replace {
+            block_id, block, ..
+        } if block_id == j.source_id => transform_replace_vs_join_source(block, j),
+        BlockOp::Split { ref block_id, .. } if *block_id == j.target_id => {
+            transform_split_vs_join_target(c, j)
+        }
+        c => {
+            let join = join_after_op(j.clone(), &c);
+            (transform_op_against_join(c, &j), vec![BlockOp::Join(join)])
+        }
+    }
+}
+
+fn join_holds(target_type: &str, source: &Block) -> bool {
+    supports_inline_text_block_type(target_type)
+        && supports_inline_text_block_type(&source.t)
+        && source
+            .kids
+            .iter()
+            .all(|kid| validate_child_placement(target_type, &kid.t).is_ok())
+}
+
+fn merge_join_source(mut target: Block, source: &Block) -> Block {
+    target.c.extend(source.c.iter().cloned());
+    target.c = coalesce_runs(target.c);
+    target.kids.extend(source.kids.iter().cloned());
+    target
+}
+
+fn join_after_join(mut c: JoinOp, j: &JoinOp) -> Vec<BlockOp> {
+    if c.source_id == j.source_id {
+        return Vec::new();
+    }
+    if c.target_id == j.source_id {
+        c.target_id = j.target_id.clone();
+        c.target_type = j.target_type.clone();
+        c.target_len += j.target_len;
+        c.target_kids_len += j.target_kids_len;
+        c.target_mark_tags = union_distinct_strings(&c.target_mark_tags, &j.target_mark_tags);
+    }
+    c.source = if c.source_id == j.target_id {
+        merge_join_source(c.source, &j.source)
+    } else {
+        source_after_op(c.source, &BlockOp::Join(j.clone()))
+    };
+    insertion_against_join(&mut c.parent_id, &mut c.index, j);
+    vec![BlockOp::Join(c)]
+}
+
+fn transform_replace_vs_join_target(
+    block: Block,
+    mut deleted_ids: Vec<String>,
+    old_text: Option<String>,
+    mut j: JoinOp,
+) -> (Vec<BlockOp>, Vec<BlockOp>) {
+    let block_id = j.target_id.clone();
+    let old_text = old_text.map(|old| old + &runs_plain_text(&j.source.c));
+    if !join_holds(&block.t, &j.source) {
+        deleted_ids.extend(collect_ordered_ids(&j.source.kids));
+        let source = j.source.clone();
+        return (
+            vec![
+                BlockOp::Replace {
+                    block_id,
+                    block,
+                    deleted_ids,
+                    old_text,
+                },
+                insert_join_source(&j, source),
+            ],
+            Vec::new(),
+        );
+    }
+    j.target_type = block.t.clone();
+    j.target_len = runs_plain_text(&block.c).len();
+    j.target_mark_tags = distinct_mark_tags(&block.c);
+    j.target_kids_len = block.kids.len();
+    (
+        vec![BlockOp::Replace {
+            block_id,
+            block: merge_join_source(block, &j.source),
+            deleted_ids,
+            old_text,
+        }],
+        vec![BlockOp::Join(j)],
+    )
+}
+
+fn transform_replace_vs_join_source(
+    mut source: Block,
+    mut j: JoinOp,
+) -> (Vec<BlockOp>, Vec<BlockOp>) {
+    source.id = j.source_id.clone();
+    if !join_holds(&j.target_type, &source) {
+        let mut out = splice_joined_text(&j, "");
+        out.extend(delete_joined_kids(&j));
+        out.push(insert_join_source(&j, source));
+        return (out, Vec::new());
+    }
+    let mut out = rewrite_joined_runs(&j, &source.c);
+    if j.source.kids != source.kids {
+        out.extend(delete_joined_kids(&j));
+        for (i, kid) in source.kids.iter().enumerate() {
+            out.push(BlockOp::Insert {
+                parent_id: j.target_id.clone(),
+                index: j.target_kids_len + i,
+                block: kid.clone(),
+            });
+        }
+    }
+    j.source = source;
+    (out, vec![BlockOp::Join(j)])
+}
+
+fn insert_join_source(j: &JoinOp, source: Block) -> BlockOp {
+    BlockOp::Insert {
+        parent_id: j.parent_id.clone(),
+        index: j.index,
+        block: source,
+    }
+}
+
+fn splice_joined_text(j: &JoinOp, new_text: &str) -> Vec<BlockOp> {
+    let mut out = diff_replace_text_ops(&j.target_id, &runs_plain_text(&j.source.c), new_text);
+    for op in &mut out {
+        if let BlockOp::Splice { at, .. } = op {
+            *at += j.target_len;
+        }
+    }
+    out
+}
+
+fn delete_joined_kids(j: &JoinOp) -> Vec<BlockOp> {
+    j.source
+        .kids
+        .iter()
+        .map(|kid| BlockOp::Delete {
+            block_id: kid.id.clone(),
+            parent_id: j.target_id.clone(),
+            index: j.target_kids_len,
+            deleted_ids: collect_ordered_ids(std::slice::from_ref(kid)),
+        })
+        .collect()
+}
+
+fn rewrite_joined_runs(j: &JoinOp, runs: &[Run]) -> Vec<BlockOp> {
+    if j.source.c == runs {
+        return Vec::new();
+    }
+    let new_text = runs_plain_text(runs);
+    let mut out = splice_joined_text(j, &new_text);
+    if new_text.is_empty() {
+        return out;
+    }
+    for tag in union_distinct_strings(&distinct_mark_tags(&j.source.c), &j.target_mark_tags) {
+        out.push(BlockOp::Format {
+            block_id: j.target_id.clone(),
+            start: j.target_len,
+            end: j.target_len + new_text.len(),
+            mark: Mark {
+                tag,
+                args: Vec::new(),
+            },
+            add: false,
+        });
+    }
+    let mut at = j.target_len;
+    for run in runs {
+        for mark in &run.marks {
+            out.push(BlockOp::Format {
+                block_id: j.target_id.clone(),
+                start: at,
+                end: at + run.text.len(),
+                mark: mark.clone(),
+                add: true,
+            });
+        }
+        at += run.text.len();
+    }
+    out
+}
+
+fn transform_split_vs_join_target(split: BlockOp, mut j: JoinOp) -> (Vec<BlockOp>, Vec<BlockOp>) {
+    let BlockOp::Split {
+        at,
+        new_id,
+        new_type,
+        ..
+    } = &split
     else {
         unreachable!()
     };
+    j.index = shifted_index(&j.parent_id, j.index, &split, false);
+    j.target_id = new_id.clone();
+    j.target_type = new_type.clone();
+    j.target_len = j.target_len.saturating_sub(*at);
+    j.target_kids_len = 0;
+    let moves = j
+        .source
+        .kids
+        .iter()
+        .enumerate()
+        .map(|(index, kid)| BlockOp::Move {
+            block_id: kid.id.clone(),
+            parent_id: j.target_id.clone(),
+            index,
+            from_parent_id: String::new(),
+            from_index: None,
+        });
+    let out = std::iter::once(split.clone()).chain(moves).collect();
+    (out, vec![BlockOp::Join(j)])
+}
+
+fn join_after_op(mut j: JoinOp, c: &BlockOp) -> JoinOp {
+    j.index = shifted_index(&j.parent_id, j.index, c, false);
     match c {
         BlockOp::Splice {
-            mut block_id,
-            mut at,
-            del,
-            ins,
-        } => {
-            if block_id == *s_source {
-                block_id = s_target.clone();
-                at += *target_len;
-            }
-            vec![BlockOp::Splice {
-                block_id,
-                at,
-                del,
-                ins,
-            }]
+            block_id, del, ins, ..
+        } if *block_id == j.target_id => {
+            j.target_len = j.target_len.saturating_sub(*del) + ins.len();
         }
         BlockOp::Format {
-            mut block_id,
-            mut start,
-            mut end,
+            block_id,
             mark,
-            add,
-        } => {
-            if block_id == *s_source {
-                block_id = s_target.clone();
-                start += *target_len;
-                end += *target_len;
-            }
-            vec![BlockOp::Format {
-                block_id,
-                start,
-                end,
-                mark,
-                add,
-            }]
+            add: true,
+            ..
+        } if *block_id == j.target_id => {
+            j.target_mark_tags =
+                union_distinct_strings(&j.target_mark_tags, std::slice::from_ref(&mark.tag));
         }
-        BlockOp::Split {
-            mut block_id,
-            mut at,
-            new_id,
-            new_type,
-            parent_id,
-            index,
-        } => {
-            if block_id == *s_source {
-                block_id = s_target.clone();
-                at += *target_len;
-            }
-            vec![BlockOp::Split {
-                block_id,
-                at,
-                new_id,
-                new_type,
-                parent_id,
-                index,
-            }]
-        }
-        BlockOp::Delete { ref block_id, .. }
-        | BlockOp::SetAttr { ref block_id, .. }
-        | BlockOp::Replace { ref block_id, .. }
-            if block_id == s_source =>
-        {
-            Vec::new()
+        BlockOp::Insert { parent_id, .. } if *parent_id == j.target_id => j.target_kids_len += 1,
+        BlockOp::Delete { parent_id, .. } if *parent_id == j.target_id => {
+            j.target_kids_len = j.target_kids_len.saturating_sub(1);
         }
         BlockOp::Move {
-            ref block_id,
-            ref parent_id,
+            block_id,
+            parent_id,
+            index,
+            from_parent_id,
             ..
-        } if block_id == s_source || parent_id == s_source => Vec::new(),
-        BlockOp::Insert { ref parent_id, .. } if parent_id == s_source => Vec::new(),
-        BlockOp::Join {
-            mut target_id,
-            source_id,
-            target_len: tl,
         } => {
-            if source_id == *s_source {
-                return Vec::new();
+            if *from_parent_id == j.target_id {
+                j.target_kids_len = j.target_kids_len.saturating_sub(1);
             }
-            if target_id == *s_source {
-                target_id = s_target.clone();
+            if *parent_id == j.target_id {
+                j.target_kids_len += 1;
             }
-            vec![BlockOp::Join {
-                target_id,
-                source_id,
-                target_len: tl,
-            }]
+            if *block_id == j.source_id {
+                j.parent_id = parent_id.clone();
+                j.index = *index;
+                return j;
+            }
         }
-        other => vec![other],
+        _ => {}
+    }
+    j.source = source_after_op(j.source, c);
+    j
+}
+
+fn source_after_op(source: Block, c: &BlockOp) -> Block {
+    let subtree = std::slice::from_ref(&source);
+    let touches = |id: &str| !id.is_empty() && find_block(subtree, id).is_some();
+    let (block_id, parent_id) = match c {
+        BlockOp::Insert { parent_id, .. } => ("", parent_id.as_str()),
+        BlockOp::Move {
+            block_id,
+            parent_id,
+            ..
+        } => (block_id.as_str(), parent_id.as_str()),
+        BlockOp::Delete { block_id, .. }
+        | BlockOp::SetAttr { block_id, .. }
+        | BlockOp::Replace { block_id, .. }
+        | BlockOp::Splice { block_id, .. }
+        | BlockOp::Format { block_id, .. }
+        | BlockOp::Split { block_id, .. } => (block_id.as_str(), ""),
+        BlockOp::Join(join) => (join.target_id.as_str(), ""),
+    };
+    if !touches(block_id) && !touches(parent_id) {
+        return source;
+    }
+    let mut doc = Doc {
+        v: SCHEMA_VERSION,
+        page: None,
+        blocks: vec![source.clone()],
+        extra: BTreeMap::new(),
+    };
+    if matches!(c, BlockOp::Move { .. }) && !touches(parent_id) {
+        remove_block(&mut doc.blocks, block_id);
+    } else if let Ok((next, _)) = apply_ops(&doc, std::slice::from_ref(c)) {
+        doc = next;
+    }
+    find_block(&doc.blocks, &source.id)
+        .cloned()
+        .unwrap_or(source)
+}
+
+fn transform_op_against_join(mut c: BlockOp, j: &JoinOp) -> Vec<BlockOp> {
+    match &mut c {
+        BlockOp::Splice { block_id, at, .. } | BlockOp::Split { block_id, at, .. }
+            if *block_id == j.source_id =>
+        {
+            block_id.clone_from(&j.target_id);
+            *at += j.target_len;
+        }
+        BlockOp::Format {
+            block_id,
+            start,
+            end,
+            ..
+        } if *block_id == j.source_id => {
+            block_id.clone_from(&j.target_id);
+            *start += j.target_len;
+            *end += j.target_len;
+        }
+        BlockOp::Delete { block_id, .. }
+        | BlockOp::SetAttr { block_id, .. }
+        | BlockOp::Move { block_id, .. }
+            if *block_id == j.source_id =>
+        {
+            return Vec::new();
+        }
+        BlockOp::Insert {
+            parent_id, index, ..
+        }
+        | BlockOp::Move {
+            parent_id, index, ..
+        } => insertion_against_join(parent_id, index, j),
+        _ => {}
+    }
+    vec![c]
+}
+
+fn insertion_against_join(parent_id: &mut String, index: &mut usize, j: &JoinOp) {
+    if *parent_id == j.source_id {
+        parent_id.clone_from(&j.target_id);
+        *index += j.target_kids_len;
+    } else if *parent_id == j.parent_id && j.index < *index {
+        *index -= 1;
     }
 }
 
@@ -2437,6 +2730,10 @@ mod tests {
                 apply_ops(&base, &server_ops).unwrap_or_else(|e| panic!("{name}: server: {e}"));
             let (after_client, committed_client) =
                 apply_ops(&base, &client_ops).unwrap_or_else(|e| panic!("{name}: client_arm: {e}"));
+            let committed_server = decode_ops_json(&encode_ops_json(&committed_server))
+                .unwrap_or_else(|e| panic!("{name}: wire round-trip server: {e}"));
+            let committed_client = decode_ops_json(&encode_ops_json(&committed_client))
+                .unwrap_or_else(|e| panic!("{name}: wire round-trip client: {e}"));
             let transformed_client =
                 transform_ops(&committed_client, &committed_server, client_first);
             let (server_first_doc, _) = apply_ops(&after_server, &transformed_client)
