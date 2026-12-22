@@ -442,11 +442,12 @@ func (d *Daemon) tellWithdrawnAsk(overseer protocol.SessionID, withdrawn store.A
 	}
 	beforeSave := d.clock.Now()
 	message := inbox.Message{ID: uuid.NewString(), Sender: by, Body: text, CreatedAt: d.clock.Wall().UTC().Format(time.RFC3339Nano)}
-	if err := d.store.PutPeerMessage(message, withdrawn.To); err != nil {
-		d.logf("asks: telling %s that %s was withdrawn: %v", withdrawn.To, withdrawn.ID, err)
+	to := d.replyAddress(withdrawn)
+	if err := d.store.PutPeerMessage(message, to); err != nil {
+		d.logf("asks: telling %s that %s was withdrawn: %v", to, withdrawn.ID, err)
 		return
 	}
-	d.deliverSavedInbox(withdrawn.To, message.ID, beforeSave)
+	d.deliverSavedInbox(to, message.ID, beforeSave)
 }
 
 func (d *Daemon) seedOpenAsks(seedID string) []protocol.SeedOpenAsk {
@@ -506,7 +507,7 @@ func (d *Daemon) answerAsk(msg *protocol.AskAnswerMessage, profileID string) err
 	}
 	d.kickInboxAfterCommit(to)
 	d.announceCommitted()
-	if holder := d.inboxHolder(stored.To); holder != nil && holder.State != protocol.SessionStatePendingApproval {
+	if holder := d.inboxHolder(d.replyAddress(stored)); holder != nil && holder.State != protocol.SessionStatePendingApproval {
 		d.handBackTurn(holder.ID)
 	}
 	return nil
@@ -830,7 +831,7 @@ func (d *Daemon) followUpAsk(msg *protocol.AskFollowUpMessage, profileID string)
 	}
 	d.kickInboxAfterCommit(to)
 	holder := d.inboxHolder(to)
-	if holder != nil && to == stored.To && holder.State != protocol.SessionStatePendingApproval {
+	if holder != nil && to == d.replyAddress(stored) && holder.State != protocol.SessionStatePendingApproval {
 		d.handBackTurn(holder.ID)
 	}
 	return holder, nil
@@ -838,7 +839,7 @@ func (d *Daemon) followUpAsk(msg *protocol.AskFollowUpMessage, profileID string)
 
 func (d *Daemon) answerAddress(profileID string, stored store.Ask, toChief bool) (who.Address, error) {
 	if !toChief {
-		return stored.To, nil
+		return d.replyAddress(stored), nil
 	}
 	if !d.askStranded(stored, "") {
 		return who.Address{}, protocol.Refuse(protocol.RefusalWrongState, "%s is not stranded: %s takes the answer, so send it there instead of to the Chief", stored.ID, d.askTaker(stored))
@@ -853,8 +854,22 @@ func (d *Daemon) answerAddress(profileID string, stored store.Ask, toChief bool)
 	return chief.Address(), nil
 }
 
+func (d *Daemon) replyAddress(a store.Ask) who.Address {
+	seedID, toSeed := a.To.TenderOf()
+	if !toSeed || awaitsAnswer(a) {
+		return a.To
+	}
+	if seed, _, err := d.readSeed(seedID); err != nil || !seed.Tender.IsZero() {
+		return a.To
+	}
+	if asker := d.inboxAddressOf(a.SessionID); d.inboxHolder(asker) != nil {
+		return asker
+	}
+	return a.To
+}
+
 func (d *Daemon) askTaker(a store.Ask) string {
-	if name, held := d.addresseeName(a.To); held {
+	if name, held := d.addresseeName(d.replyAddress(a)); held {
 		return name
 	}
 	seedID, _ := a.To.TenderOf()
@@ -870,7 +885,7 @@ func (d *Daemon) askerName(profileID string, id protocol.SessionID) string {
 }
 
 func (d *Daemon) addressedText(stored store.Ask, to who.Address, text string) string {
-	if to == stored.To {
+	if to == d.replyAddress(stored) {
 		return text
 	}
 	profileID := d.profileOfSession(stored.SessionID)
@@ -1048,10 +1063,11 @@ func (d *Daemon) askStranded(a store.Ask, closing protocol.SessionID) bool {
 }
 
 func (d *Daemon) whyStranded(a store.Ask, closing protocol.SessionID) string {
-	if _, member := a.To.Member(); member {
+	to := d.replyAddress(a)
+	if _, member := to.Member(); member {
 		return ""
 	}
-	if id, session := a.To.Session(); session {
+	if id, session := to.Session(); session {
 		if id == closing || d.store.Get(id) == nil {
 			return "the session that asked has closed"
 		}

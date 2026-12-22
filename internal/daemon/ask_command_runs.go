@@ -280,7 +280,7 @@ func (d *Daemon) askCommandRunNotice(open askCommandOpen, run store.AskCommandRu
 	default:
 		values["why"] = "attn did not see it end: " + run.Why + "."
 	}
-	notice := askAgentNotice(open.stored, prompts.RenderText("ask", event, values))
+	notice := d.askAgentNotice(open.stored, prompts.RenderText("ask", event, values))
 	return &notice
 }
 
@@ -307,13 +307,13 @@ func (d *Daemon) tellAskCommandUnseen(stored store.Ask, command ask.Command, mac
 }
 
 func (d *Daemon) tellAskAgent(stored store.Ask, text string) {
-	if _, err := d.sendToInbox(askAgentNotice(stored, text)); err != nil {
+	if _, err := d.sendToInbox(d.askAgentNotice(stored, text)); err != nil {
 		d.logf("ask commands: telling %s about ask %s: %v", stored.To, stored.ID, err)
 	}
 }
 
-func askAgentNotice(stored store.Ask, text string) inbox.Item {
-	return inbox.Item{ID: uuid.NewString(), To: stored.To, Kind: inbox.Notice, Source: askCommandSource + stored.ID, Text: text}
+func (d *Daemon) askAgentNotice(stored store.Ask, text string) inbox.Item {
+	return inbox.Item{ID: uuid.NewString(), To: d.replyAddress(stored), Kind: inbox.Notice, Source: askCommandSource + stored.ID, Text: text}
 }
 
 func lastBytes(text string, limit int) string {

@@ -3060,6 +3060,10 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
     let mut ask_dead = ask("a-dead", "s-dead", "Dead session ask", 5, vec![prose("D")]);
     ask_dead.stranded = Some(true);
 
+    let mut ask_told = ask("a-told", "s-b", "Told before harvest", 3, vec![prose("T")]);
+    ask_told.seed_id = Some("s-orphan".into());
+    ask_told.seed_title = Some("Orphan seed".into());
+
     let mut state = one_desktop(vec![chief, successor]);
     state.seeds = Some(vec![
         handed_over,
@@ -3082,6 +3086,7 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
             ask_dead,
             ask_wait2,
             ask_orphan2,
+            ask_told,
         ],
         &[],
     );
@@ -3090,11 +3095,15 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
     assert_eq!(
         rows(&world),
         [
-            "a-hand", "a-two", "a-keel1", "a-keel2", "a-wait1", "a-wait2", "a-chief", "a-orp1",
-            "a-orp2", "a-dead",
+            "a-hand", "a-two", "a-told", "a-keel1", "a-keel2", "a-wait1", "a-wait2", "a-chief",
+            "a-orp1", "a-orp2", "a-dead",
         ]
     );
-    assert_eq!(name(&world, "asks.group.session.s-b"), "successor, 2 asks");
+    assert_eq!(
+        name(&world, "asks.group.session.s-b"),
+        "successor, 3 asks",
+        "an ask without questions about a seed nobody tends stays with its open asker"
+    );
     assert!(!has(&world, "asks.group.session.s-a"));
     assert_eq!(
         name(&world, "asks.group.crew.keel"),

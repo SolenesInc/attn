@@ -714,7 +714,7 @@ func TestAHarvestWaitsForAnAsksAnswerButNotForAnAskWithoutQuestionsAndAWitherWit
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.Launched(string(delegated.SessionID))
+	delegate := w.Launched(string(delegated.SessionID))
 	side := plantSeedAs(t, cli, string(delegated.SessionID), "Tune the queue")
 	moveDelegationSeed(t, cli, string(delegated.SessionID), side, "tend", "")
 	askWith := func(seed, named, markdown string) protocol.Ask {
@@ -755,19 +755,51 @@ func TestAHarvestWaitsForAnAsksAnswerButNotForAnAskWithoutQuestionsAndAWitherWit
 	if !answered.Success {
 		t.Fatalf("answering failed: %s", protocol.Deref(answered.Error))
 	}
-	told := askWith(side, side, landedAsk)
+	told, repliedTo := askWith(side, side, landedAsk), askWith(side, side, landedAsk)
 	harvested, err := cli.SeedTransition(delegated.SessionID, side, "harvest", "tuned with Postgres", false, client.SeedTransitionOptions{})
 	if err != nil || harvested.Seed.Status != "harvested" || len(harvested.ClosedAsks) != 0 {
 		t.Fatalf("harvest after the answer = %+v, %v; want it harvested with no ask withdrawn", harvested, err)
 	}
 	testworld.Await(app, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool {
-		return len(m.Asks) == 1 && m.Asks[0].ID == told.ID && m.Asks[0].Reply == nil && protocol.Deref(m.Asks[0].Stranded)
+		return len(m.Asks) == 2 && !slices.ContainsFunc(m.Asks, func(a protocol.Ask) bool {
+			return a.Reply != nil || a.Stranded != nil || (a.ID != told.ID && a.ID != repliedTo.ID)
+		})
 	})
-	if listed, err := cli.AskList(delegated.SessionID); err != nil || len(listed.Asks) != 1 || listed.Asks[0].ID != told.ID {
-		t.Fatalf("after its harvest the asker lists %+v (%v), want %s, which it can still amend or withdraw", listed, err, told.ID)
+	if listed, err := cli.AskList(delegated.SessionID); err != nil || len(listed.Asks) != 2 || listed.Asks[0].ID != told.ID {
+		t.Fatalf("after its harvest the asker lists %+v (%v), want %s and %s, which it can still amend or withdraw", listed, err, told.ID, repliedTo.ID)
 	}
+	delegate.Prompted()
+	rests := func(said string) {
+		t.Helper()
+		mark := len(app.Log())
+		delegate.Reply(said + " <!-- attn:state=waiting_input -->")
+		testworld.AwaitSessionSince(app, mark, string(delegated.SessionID), func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+	}
+	if got := delegate.DeliveredPrompt(); !strings.Contains(got, "Answer: Postgres") {
+		t.Fatalf("in its first turn the asker was typed %q, want the answer to %s", got, asked.ID)
+	}
+	rests("Tuned the queue with Postgres.")
+	replied := testworld.Request(app, protocol.AskAnswerMessage{
+		Cmd: protocol.CmdAskAnswer, RequestID: "reply", AskID: repliedTo.ID, Answers: []protocol.AskAnswer{}, Note: protocol.Ptr("Keep the old index too."),
+	}, protocol.EventAskAnswerResult, func(r protocol.AskAnswerResultMessage) bool { return r.RequestID == "reply" })
+	if !replied.Success {
+		t.Fatalf("replying to an ask that outlived its seed's harvest failed: %s", protocol.Deref(replied.Error))
+	}
+	if got := delegate.DeliveredPrompt(); !strings.Contains(got, "Keep the old index too.") || strings.Contains(got, "would reach no agent") {
+		t.Fatalf("after the user's reply the asker was typed %q, want the reply as its own", got)
+	}
+	rests("Kept it.")
 	if dismissed := dismissAsk(app, told.ID); !dismissed.Success {
 		t.Fatalf("dismissing an ask that outlived its seed's harvest failed: %s", protocol.Deref(dismissed.Error))
+	}
+	followedUp := testworld.Request(app, protocol.AskFollowUpMessage{
+		Cmd: protocol.CmdAskFollowUp, RequestID: "late", AskID: told.ID, Text: "One more thing: drop the cache.",
+	}, protocol.EventAskFollowUpResult, func(r protocol.AskFollowUpResultMessage) bool { return r.RequestID == "late" })
+	if !followedUp.Success || protocol.Deref(followedUp.Holder) != delegated.SessionID {
+		t.Fatalf("a follow-up on the dismissed ask = %+v, want it taken by the asker %s", followedUp, delegated.SessionID)
+	}
+	if got := delegate.DeliveredPrompt(); !strings.Contains(got, "One more thing: drop the cache.") {
+		t.Fatalf("after the user's follow-up the asker was typed %q, want the follow-up", got)
 	}
 	log, err := cli.SeedNotes(delegated.SessionID, side, client.SeedNotesQuery{})
 	if err != nil || !slices.ContainsFunc(log.Notes, func(n protocol.SeedNote) bool {

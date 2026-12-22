@@ -968,13 +968,16 @@ pub(crate) fn belongs_to(ask: &Ask, session: &Session, facts: &Facts) -> bool {
     if let Some(seed) = &ask.seed_id {
         let seeds = facts.garden.of(&facts.profiles.selected);
         return match seeds.iter().find(|s| &s.id == seed) {
-            Some(known) => known.tender.as_ref().is_some_and(|tender| {
-                session
-                    .crew_member
-                    .as_ref()
-                    .is_some_and(|member| tender.r#ref == format!("member:{member}"))
-                    || tender.session_id.as_deref() == Some(session.id.as_str())
-            }),
+            Some(known) => match &known.tender {
+                Some(tender) => {
+                    session
+                        .crew_member
+                        .as_ref()
+                        .is_some_and(|member| tender.r#ref == format!("member:{member}"))
+                        || tender.session_id.as_deref() == Some(session.id.as_str())
+                }
+                None => ask.session_id == session.id && questions(ask).next().is_none(),
+            },
             None => session.seed_id.as_ref() == Some(seed),
         };
     }

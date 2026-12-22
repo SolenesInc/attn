@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/victorarias/attn/internal/ask"
 	"github.com/victorarias/attn/internal/buildinfo"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/protocol"
@@ -663,7 +664,7 @@ func (f *dataSetFacts) askBelongsTo(a *protocol.Ask, s *protocol.Session) bool {
 			return protocol.Deref(s.SeedID) == seedID
 		}
 		if seed.Tender == nil {
-			return false
+			return a.SessionID == s.ID && !ask.AwaitsAnswer(a.Parts)
 		}
 		member := protocol.Deref(s.CrewMember)
 		return (member != "" && string(seed.Tender.Ref) == "member:"+member) || protocol.Deref(seed.Tender.SessionID) == s.ID

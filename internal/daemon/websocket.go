@@ -1522,7 +1522,7 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 	case protocol.CmdAskAnswer:
 		answer := msg.(*protocol.AskAnswerMessage)
 		if stored, err := d.clientStore(client).GetOpenAsk(strings.TrimSpace(answer.AskID)); err == nil {
-			if holder := d.inboxHolder(stored.To); holder != nil {
+			if holder := d.inboxHolder(d.replyAddress(stored)); holder != nil {
 				d.inSessionOrder(client, holder.ID, func() { d.handleAskAnswer(client, answer) })
 				return
 			}
@@ -1538,7 +1538,7 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 	case protocol.CmdAskFollowUp:
 		followUp := msg.(*protocol.AskFollowUpMessage)
 		if stored, err := d.clientStore(client).GetAsk(strings.TrimSpace(followUp.AskID)); err == nil {
-			if holder := d.inboxHolder(stored.To); holder != nil {
+			if holder := d.inboxHolder(d.replyAddress(stored)); holder != nil {
 				d.inSessionOrder(client, holder.ID, func() { d.handleAskFollowUp(client, followUp) })
 				return
 			}
