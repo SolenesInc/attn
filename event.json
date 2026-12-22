@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Scripted views, module screens and surface tiles lose keyboard focus for good after closing a layer or clicking a non-focusable area (native/crates/attn-app/src/focus.rs:448)",
+  "at": "2026-12-22T04:01:41.273Z",
+  "detail": "# Scripted tiles lose keyboard focus\n\nCommit 7b917fbc74d5dabc4cf74337b094413473892563 (Unify native app focus stack and scoped key routing), focus.rs:358-364,448-504 and desktop/actions.rs:646-657. Found by unit I of Review main pass 179 (seed s-8s21fg), verified by a fresh subagent with wire tests.\n\nTrigger: a scripted view, module screen or surface tile holds focus; open and close Overview, Asks or Crew, close What's New or Diagnostic Report by its button, or click a non-focusable region of the tile. open_layer never invalidates focus.scripted.holder, so sync_tile_keyboard sees no change and does not refocus; tx.focused() stays None and every scripted key handler is dead.\n\nFix: invalidate focus.scripted on layer open, or refocus the tile script whenever it is in front, scripted.inside and not focus_within (respecting tile popovers); wire tests."
+}
