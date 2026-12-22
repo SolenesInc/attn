@@ -57,6 +57,15 @@ func (s *Store) SetStart(profile, name, program, hash string) error {
 }
 
 func writeWhole(path string, content []byte) error {
+	return replaceFile(path, content, func(*os.File) error { return nil })
+}
+
+// writeDurably is writeWhole for a file that a power cut must not leave empty.
+func writeDurably(path string, content []byte) error {
+	return replaceFile(path, content, (*os.File).Sync)
+}
+
+func replaceFile(path string, content []byte, settle func(*os.File) error) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
@@ -65,11 +74,8 @@ func writeWhole(path string, content []byte) error {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(content); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
+	_, err = tmp.Write(content)
+	if err := errors.Join(err, settle(tmp), tmp.Close()); err != nil {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)

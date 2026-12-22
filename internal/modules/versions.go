@@ -98,11 +98,11 @@ func (s *Store) writeHistory(profile, name string, h history) error {
 	if err != nil {
 		return err
 	}
-	return writeWhole(filepath.Join(s.versions(profile, name), "versions.json"), content)
+	return writeDurably(filepath.Join(s.versions(profile, name), "versions.json"), content)
 }
 
 // fromFolders reads the history of a home that kept each version whole in a numbered folder. The
-// one that runs becomes version 1, and the others go.
+// one that runs becomes version 1, and the others go. When it cannot be read, all of them stay.
 func (s *Store) fromFolders(profile, name string, content []byte) (history, error) {
 	var old struct {
 		Running  int       `json:"running"`
@@ -117,9 +117,13 @@ func (s *Store) fromFolders(profile, name string, content []byte) (history, erro
 		if version.Number != old.Running {
 			continue
 		}
-		held, err := readFolder(filepath.Join(s.versions(profile, name), strconv.Itoa(version.Number)))
-		if err != nil {
+		folder := filepath.Join(s.versions(profile, name), strconv.Itoa(version.Number))
+		held, err := readFolder(folder)
+		if errors.Is(err, fs.ErrNotExist) {
 			break
+		}
+		if err != nil {
+			return history{}, fmt.Errorf("version %d of %s, the one that runs, cannot be read from %s, so attn leaves its versions as they are: %v", version.Number, name, folder, err)
 		}
 		if err := s.keep(profile, name, &h, held, version); err != nil {
 			return history{}, err
@@ -169,10 +173,10 @@ func (s *Store) keep(profile, name string, h *history, files contents, version V
 		hash := hex.EncodeToString(sum[:])
 		version.Files[file] = storedFile{Hash: hash, Size: int64(len(content)), Executable: files.Executables[file]}
 		stored := s.storedFile(profile, name, hash)
-		if _, err := os.Stat(stored); err == nil {
+		if info, err := os.Stat(stored); err == nil && info.Size() == int64(len(content)) {
 			continue
 		}
-		if err := writeWhole(stored, content); err != nil {
+		if err := writeDurably(stored, content); err != nil {
 			return err
 		}
 	}

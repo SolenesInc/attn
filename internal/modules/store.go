@@ -351,7 +351,10 @@ func (s *Store) List(profile string) ([]Module, error) {
 			continue
 		}
 		if err != nil {
-			return nil, err
+			module = Module{Name: name, BuiltIn: s.isBuiltInLocked(name), Problems: problemsOf(err)}
+			if folder := s.Folder(profile, name); isFolder(folder) {
+				module.Folder = folder
+			}
 		}
 		modules = append(modules, module)
 	}
@@ -525,8 +528,12 @@ func (s *Store) New(profile, name string, files Files) (Module, error) {
 	if pm, ok := s.pluginModuleLocked(name); ok {
 		return Module{}, refused(CodeExists, "%s comes from plugin %s: edit it to change it", name, pm.plugin)
 	}
-	if _, err := s.module(profile, name); err == nil {
+	_, err := s.module(profile, name)
+	if err == nil {
 		return Module{}, refused(CodeExists, "this profile already has a module %s", name)
+	}
+	if refusal, ok := AsRefusal(err); !ok || refusal.Code != CodeNotFound {
+		return Module{}, err
 	}
 	if err := writeFolder(s.Folder(profile, name), contents{}, contents{Files: files}); err != nil {
 		return Module{}, err

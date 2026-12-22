@@ -231,6 +231,90 @@ func TestAHistoryOfNumberedFoldersBecomesTheRunningVersionAndKeepsItsStartedProg
 	}
 }
 
+func TestAnOldHistoryWhoseRunningVersionCannotBeReadStaysUntilItCan(t *testing.T) {
+	root := t.TempDir()
+	s := NewStore(root)
+	folder, versions := s.Folder(inProfile, "feed"), filepath.Join(root, inProfile, ".versions", "feed")
+	for _, number := range []string{"1", "2", "3"} {
+		saveFiles(t, filepath.Join(versions, number), map[string]string{"module.toml": feedToml, "sync": "# " + number})
+	}
+	saveFiles(t, versions, map[string]string{"versions.json": numberedHistory})
+	saveFiles(t, folder, map[string]string{"module.toml": feedToml, "sync": "# the person's"})
+	saveFiles(t, s.Folder(inProfile, "board"), boardFiles("1"))
+	take(t, s, "board")
+	old, mine := filesIn(t, versions), filesIn(t, folder)
+
+	unreadable := filepath.Join(versions, "3", "sync")
+	if err := os.Chmod(unreadable, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetUp(inProfile, "feed", time.Now()); err == nil || !strings.Contains(err.Error(), "version 3 of feed") {
+		t.Fatalf("setting up over a version attn cannot read = %v, want it to name version 3", err)
+	}
+	if _, err := s.Take(inProfile, "feed", Maker{Kind: MadeByFolder}, passes, time.Now()); err == nil {
+		t.Fatal("a take ran the folder over a history attn cannot read")
+	}
+	if _, err := s.New(inProfile, "feed", Files{"module.toml": []byte(feedToml)}); err == nil {
+		t.Fatal("a new module took the place of one whose history attn cannot read")
+	}
+	listed, err := s.List(inProfile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range listed {
+		if m.Name == "feed" && len(m.Problems) == 0 || m.Name == "board" && m.Running != 1 {
+			t.Errorf("listed %+v, want the problem on feed alone and board running", m)
+		}
+	}
+	if err := os.Chmod(unreadable, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	expectFiles(t, "after it was refused", versions, old)
+	expectFiles(t, "after it was refused", folder, mine)
+
+	if err := s.SetUp(inProfile, "feed", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if source := feedSource(t, s); source.Version != 1 || string(source.Files["sync"]) != "# 3" {
+		t.Fatalf("once it can be read version %d runs with %q, want version 3's files as version 1", source.Version, source.Files["sync"])
+	}
+}
+
+func TestAnOldHistoryWithoutItsRunningVersionStartsAgainFromTheFolder(t *testing.T) {
+	root := t.TempDir()
+	s := NewStore(root)
+	saveFiles(t, filepath.Join(root, inProfile, ".versions", "feed"), map[string]string{"versions.json": numberedHistory})
+	saveFiles(t, s.Folder(inProfile, "feed"), map[string]string{"module.toml": feedToml, "sync": "# the person's"})
+	if err := s.SetUp(inProfile, "feed", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if m := take(t, s, "feed"); m.Running != 1 || versionsOf(m) != "1" {
+		t.Fatalf("version %d of %s runs, want the folder's files as version 1", m.Running, versionsOf(m))
+	}
+}
+
+func TestAStoredFileThatAPowerCutEmptiedIsWrittenAgainByTheNextVersionWithIt(t *testing.T) {
+	root := t.TempDir()
+	s := NewStore(root)
+	folder := s.Folder(inProfile, "board")
+	saveFiles(t, folder, boardFiles("1"))
+	take(t, s, "board")
+	stored := filepath.Join(root, inProfile, ".versions", "board", "files")
+	for name := range filesIn(t, stored) {
+		if err := os.Truncate(filepath.Join(stored, name), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saveFiles(t, folder, boardFiles("2"))
+	take(t, s, "board")
+	saveFiles(t, folder, boardFiles("3"))
+	take(t, s, "board")
+	if _, err := s.Undo(inProfile, "board", nil, passes, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	expectFiles(t, "after undo", folder, boardFiles("2"))
+}
+
 // stopWriting makes a write of the module stop at a subfolder attn may not write in, as a home that stops there does.
 func stopWriting(t *testing.T, subfolder string, write func() error) {
 	t.Helper()
