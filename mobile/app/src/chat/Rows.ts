@@ -68,8 +68,7 @@ const lookOf = (palette: ChatPalette, size: 'answer' | 'work'): MarkdownLook => 
   listGap: 3,
   listMarker: { color: size === 'answer' ? palette.text : palette.muted, minWidth: 17, paddingRight: 4 },
   listDot: { size: 5, left: 3, color: size === 'answer' ? palette.text : palette.muted },
-  inlineCode: { fontSize: 13, backgroundColor: palette.sunken },
-  inlineCodeSides: 8,
+  inlineCode: { fontSize: 13, rounded: { color: palette.sunken, radius: 5, above: 1, sides: 8 } },
   wide: 'scrolls',
 })
 

@@ -14,6 +14,7 @@ import type { SeedMentionIndex } from 'attn-phone-core/asks/seedMentions'
 import type { Code as CodeNode, Nodes, RootContent, Table } from 'mdast'
 import { AppMessage, type DiagramState } from './model'
 import { monospace } from './monospace'
+import { RoundedRun, roundedBackdrop, type RoundedLook } from './roundedText'
 import type { H, Palette } from './ui'
 import { diagramPage, webView } from './WebView'
 
@@ -50,9 +51,8 @@ export type MarkdownLook = {
   readonly inlineCode: {
     readonly fontSize: number
     readonly color?: string
-    readonly backgroundColor?: string
+    readonly rounded?: RoundedLook & { readonly sides: number }
   }
-  readonly inlineCodeSides?: number
   readonly wide: 'fits' | 'scrolls'
 }
 
@@ -142,10 +142,20 @@ const pageLook = (palette: Palette): MarkdownLook => ({
 
 const noBreakSpace = String.fromCharCode(0xa0)
 
+const holdsCode = (node: Nodes): boolean =>
+  node.type === 'inlineCode' || ('children' in node && node.children.some(holdsCode))
+
 const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<string, string>) => {
   const { palette, look = pageLook(context.palette) } = context
   const body = { fontSize: look.fontSize, lineHeight: look.lineHeight, color: look.color }
   const CodeBlock = look.wide === 'scrolls' ? WideCode : Code
+
+  const textBlock = (
+    key: string,
+    node: Nodes,
+    text: Native.TextElement<AppMessage, any, Native.TextEvents>,
+  ): Block =>
+    look.inlineCode.rounded && holdsCode(node) ? roundedBackdrop.key(key).children(text) : text.key(key)
 
   const mentionText = (text: string): ReadonlyArray<Inline> => {
     const { mentions, openMention } = context
@@ -208,15 +218,12 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
             .children(...inlineChildren(node, inLink, images)),
         ]
       case 'inlineCode': {
-        const side = (key: string) =>
-          look.inlineCodeSides === undefined
-            ? null
-            : h.text.key(key).style({ fontSize: look.inlineCodeSides }).children(noBreakSpace)
-        return [
-          h.text
-            .style({ ...monospace, ...look.inlineCode, ...(inLink ? { color: undefined } : {}) })
-            .children(side('before'), node.value, side('after')),
-        ]
+        const { rounded, ...style } = look.inlineCode
+        const code = h.text.style({ ...monospace, ...style, ...(inLink ? { color: undefined } : {}) })
+        if (rounded === undefined) return [code.children(node.value)]
+        const { sides, ...shape } = rounded
+        const side = (key: string) => h.text.key(key).style({ fontSize: sides }).children(noBreakSpace)
+        return [RoundedRun(shape).children(code.children(side('before'), node.value, side('after')))]
       }
       case 'break':
         return ['\n']
@@ -409,12 +416,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
     const shown = imagesIn(node)
     return [
       ...(text.some((piece) => typeof piece !== 'string' || piece.trim() !== '')
-        ? [
-            h.text
-              .key(key)
-              .style({ ...body, ...style })
-              .children(...text),
-          ]
+        ? [textBlock(key, node, h.text.style({ ...body, ...style }).children(...text))]
         : []),
       ...shown.map((one, index) => image(`${key}/image${index}`, one.src, one.alt)),
     ]
@@ -437,8 +439,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
             .children(
               ...node.children.map((row, index) => {
                 const cell = row.children[column]
-                return h.text
-                  .key(String(index))
+                const text = h.text
                   .prop('numberOfLines', 1)
                   .style({
                     paddingHorizontal: 12,
@@ -451,6 +452,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
                       : { fontSize: 14, color: look.color }),
                   })
                   .children(...(cell ? inlineChildren(cell, false, 'alt') : []))
+                return textBlock(String(index), cell ?? row, text)
               }),
             ),
         ),
@@ -466,14 +468,17 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
         return paragraph(key, node)
       case 'heading':
         return [
-          h.text
-            .key(key)
-            .prop('accessibilityRole', 'header')
-            .style({
-              color: look.color,
-              ...look.heading(node.depth),
-            })
-            .children(...inlineChildren(node, false, 'alt')),
+          textBlock(
+            key,
+            node,
+            h.text
+              .prop('accessibilityRole', 'header')
+              .style({
+                color: look.color,
+                ...look.heading(node.depth),
+              })
+              .children(...inlineChildren(node, false, 'alt')),
+          ),
         ]
       case 'code':
         if (node.lang === 'mermaid') return [diagram(key, node.value)]

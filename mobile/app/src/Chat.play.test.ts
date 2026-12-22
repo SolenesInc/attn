@@ -172,6 +172,40 @@ describe('a live chat', () => {
     ),
   )
 
+  it.effect('gives every inline code its rounded background, wherever Markdown puts it', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const places = [
+          '# A `heading`',
+          'Words, `one` and `two`, **bold `three`**, [a `link`](https://attn.codes).',
+          '- An `item`',
+          '> A `quote`',
+          '| Name | Use |\n| --- | --- |\n| `cell` | plain |',
+          'No code.',
+        ]
+        yield* shows(w, chatOf([asked('u', 'Which?'), said('a', places.join('\n\n')), settled('t')]))
+        const tagged = (tag: string): Locator.Locator => ({
+          description: tag,
+          all: (root) => Locator.elements(root).filter((node) => node.tag === tag),
+        })
+        const codes = (nodes: ReadonlyArray<Parameters<typeof Locator.textOf>[0]>) =>
+          nodes.map((node) => Locator.textOf(node).trim())
+        const backed = (yield* w.all(tagged('rounded-backdrop'))).flatMap(tagged('rounded-run').all)
+        assert.deepStrictEqual(codes(backed), [
+          'heading',
+          'one',
+          'two',
+          'three',
+          'link',
+          'item',
+          'quote',
+          'cell',
+        ])
+        assert.deepStrictEqual(codes(yield* w.all(tagged('rounded-run'))), codes(backed))
+      }),
+    ),
+  )
+
   it.effect('folds a long message, and shows it whole and less again', () =>
     opened((w) =>
       Effect.gen(function* () {
