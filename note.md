@@ -1,0 +1,1 @@
+os/exec now copies an update step's output in one goroutine. Found by building the daemon with -race: eight cmd/attnd update tests reported it and two hung. All ten pass with the fix and the race daemon.
