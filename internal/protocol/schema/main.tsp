@@ -10964,6 +10964,7 @@ model BotRemoveResult {
 // The automations automation_states_get asked for.
 model AutomationStatesMessage {
   event: "automation_states";
+  profile_id: string;
   definition_ids?: safeint[];   // The ids asked for; one with no state is gone. Absent: these are all of them
   automations: AutomationState[]; // By id
 }

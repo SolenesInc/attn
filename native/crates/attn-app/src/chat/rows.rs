@@ -467,11 +467,12 @@ fn source(ctx: &RowCtx<'_>, from: &Value, t: &Tokens) -> Option<El> {
         _ => return None,
     };
     let (target, opens_session) = (target.to_owned(), session.is_some());
+    let beside = ctx.session.to_owned();
     let button = Button::new(label)
         .look(Look::Quiet)
         .size(Size::Compact)
         .on_press_tx(move |s: &mut State, tx: &mut Tx| match opens_session {
-            true => crate::sidebar::open_agent(s, &target, tx),
+            true => crate::sidebar::open_agent_beside(s, &target, Some(&beside), tx),
             false => crate::garden::open_seed_or_tile(s, &target, tx),
         })
         .build(t);

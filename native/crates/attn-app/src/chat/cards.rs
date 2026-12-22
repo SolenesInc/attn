@@ -122,6 +122,10 @@ fn arrived(facts: &Facts, subject: &Value) -> bool {
     let Some(names) = subject.as_object() else {
         return true;
     };
+    let automation = crate::module::automation_named(subject);
+    if automation.is_some_and(|id| !facts.automation_versions.contains_key(&id)) {
+        return false;
+    }
     names.iter().all(|(kind, id)| {
         let id = id.as_str().unwrap_or_default();
         match kind.as_str() {

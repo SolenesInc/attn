@@ -1533,19 +1533,33 @@ pub(crate) fn open_tile(state: &mut State, desktop: &str, tile: &str, tx: &mut T
 }
 
 pub(crate) fn open_agent(state: &mut State, session: &str, tx: &mut Tx) {
+    open_agent_beside(state, session, None, tx);
+}
+
+/// Shows the agent `session`; one on no desktop gets a tile beside that of the agent `beside`.
+pub(crate) fn open_agent_beside(
+    state: &mut State,
+    session: &str,
+    beside: Option<&str>,
+    tx: &mut Tx,
+) {
     let tiled = pane_of(state, session);
     if let Some((desktop, leaf)) = &tiled
         && !crate::desktop::is_popped(state, desktop, leaf)
     {
         crate::desktop::give_keyboard(state, desktop, leaf, tx);
     }
-    show_agent(state, session, tx);
+    show_agent_beside(state, session, beside, tx);
     if tiled.is_none() {
         crate::desktop::arrival::hand_keyboard(state);
     }
 }
 
 pub(crate) fn show_agent(state: &mut State, session: &str, tx: &mut Tx) {
+    show_agent_beside(state, session, None, tx);
+}
+
+fn show_agent_beside(state: &mut State, session: &str, beside: Option<&str>, tx: &mut Tx) {
     let shown = pane_of(state, session);
     if let Some((desktop, leaf)) = &shown
         && state.window.desk.pick(desktop, leaf)
@@ -1565,10 +1579,12 @@ pub(crate) fn show_agent(state: &mut State, session: &str, tx: &mut Tx) {
     let awaited = crate::desktop::arrival::Shown::Session(session.to_owned());
     crate::desktop::arrival::expect(state, awaited.clone(), true, tx);
     let session_id = session.to_owned();
+    let beside_session_id = beside.map(str::to_owned);
     state.ask(
         |request_id| DesktopShowSessionMessage {
             request_id,
             session_id,
+            beside_session_id,
             ..DesktopShowSessionMessage::new()
         },
         move |state: &mut State, answer, tx: &mut Tx| {

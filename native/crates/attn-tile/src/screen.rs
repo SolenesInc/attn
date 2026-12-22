@@ -1515,12 +1515,13 @@ impl Screen {
     }
 
     fn passed(&self, at: &str) -> bool {
-        if at <= self.shared.now.borrow().as_str() {
+        let at = &utc(at);
+        if at.as_ref() <= self.shared.now.borrow().as_str() {
             return true;
         }
         let mut wake = self.wake_at.borrow_mut();
-        if wake.as_deref().is_none_or(|w| at < w) {
-            *wake = Some(at.to_owned());
+        if wake.as_deref().is_none_or(|w| at.as_ref() < w) {
+            *wake = Some(at.to_string());
         }
         false
     }
@@ -1530,9 +1531,18 @@ impl Screen {
         self.shared.now_s() - epoch(at)
     }
 
+    /// A label changes only as the local day turns, so a render waits for that; a list's row has
+    /// no wake of its own and follows the minute.
     fn time_label(&self, at: &str) -> String {
-        self.read_clock.set(true);
         let (at, now) = (epoch(at) * 1000, self.shared.now_s() * 1000);
+        if self.building.borrow().is_some() || self.heading.borrow().is_some() {
+            self.read_clock.set(true);
+        } else {
+            let today = rune::time::LocalTime::at(now);
+            let spent = i64::from(today.hour) * 3600 + i64::from(today.minute) * 60;
+            let left_s = 86_400 - spent - self.shared.now_s().rem_euclid(60);
+            self.passed(&instant(now + left_s * 1000));
+        }
         let local = rune::time::LocalTime::at(at);
         let time = format!("{}:{:02}", local.hour, local.minute);
         let day = |ms: i64| {
@@ -1851,7 +1861,28 @@ pub fn epoch(at: &str) -> i64 {
     let doy = (153 * mp + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     let days = era * 146_097 + doe - 719_468;
-    days * 86_400 + n(11, 13) * 3600 + n(14, 16) * 60 + n(17, 19)
+    let offset_s = match at.get(19..).and_then(|rest| rest.find(['+', '-'])) {
+        Some(sign) => {
+            let sign = 19 + sign;
+            let ahead = n(sign + 1, sign + 3) * 3600 + n(sign + 4, sign + 6) * 60;
+            if at[sign..].starts_with('-') {
+                -ahead
+            } else {
+                ahead
+            }
+        }
+        None => 0,
+    };
+    days * 86_400 + n(11, 13) * 3600 + n(14, 16) * 60 + n(17, 19) - offset_s
+}
+
+/// An RFC 3339 time written in UTC, so two of them compare as text.
+fn utc(at: &str) -> Cow<'_, str> {
+    if at.ends_with('Z') {
+        Cow::Borrowed(at)
+    } else {
+        Cow::Owned(instant(epoch(at) * 1000))
+    }
 }
 
 /// The RFC 3339 time in UTC, to the second, of `ms` since 1970.

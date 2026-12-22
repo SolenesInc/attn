@@ -145,7 +145,7 @@ fn field_of_key(key: &str) -> Option<fn(&Field) -> bool> {
     Some(check)
 }
 
-fn local_zone() -> String {
+pub(crate) fn local_zone() -> String {
     let named = std::env::var("TZ").ok().map(|tz| {
         let tz = tz.strip_prefix(':').unwrap_or(&tz);
         tz.split_once("zoneinfo/")

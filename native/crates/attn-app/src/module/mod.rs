@@ -3,8 +3,9 @@ use std::sync::Arc;
 
 use attn_client::{Facts, ModuleData, TileKey};
 use attn_protocol::{
-    BotVersionsGetMessage, ChangeModuleDataMessage, ChangeModuleDataResultEvent, ModuleRunTile,
-    RunModuleCommandMessage, RunModuleCommandResultEvent, Session,
+    AutomationStatesGetMessage, AutomationVersionsGetMessage, BotVersionsGetMessage,
+    ChangeModuleDataMessage, ChangeModuleDataResultEvent, ModuleRunTile, RunModuleCommandMessage,
+    RunModuleCommandResultEvent, Session,
 };
 use attn_tile::store::Change;
 use attn_tile::{Called, Data, Keep, Kept};
@@ -656,6 +657,10 @@ pub(crate) struct Feed {
     bots_at: (usize, usize),
     versions_asked: BTreeMap<String, (i64, i64)>,
     bots_enabled: bool,
+    automations_at: (usize, usize),
+    /// What `Facts::automations_changed` was when the app last asked for automations.
+    automations_asked: Option<u64>,
+    automation_versions_asked: BTreeMap<i64, i64>,
     chats_global_at: (usize, usize, u64, u64),
     chats_inputs: BTreeMap<String, app_data::ChatInput>,
     chief: Option<(String, crate::chief::Phase)>,
@@ -876,6 +881,11 @@ impl Feed {
             self.bots_at = bots_at;
             self.bots_enabled = bots_on;
             self.slice("bots", app_data::bots(facts), &mut changes);
+        }
+        let automations_at = (at(&facts.automations), at(&facts.automation_versions));
+        if automations_at != self.automations_at {
+            self.automations_at = automations_at;
+            self.slice("automations", app_data::automations(facts), &mut changes);
         }
         if let Some(chats) = seen.chats {
             self.slice("chats", chats, &mut changes);
@@ -1190,6 +1200,12 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
         let _ = state.daemon.send(&attn_protocol::PhonesGetMessage::new());
     }
     ask_bot_versions(state, vis);
+    if profile_changed {
+        state.modules.automations_asked = None;
+        state.modules.automation_versions_asked.clear();
+    }
+    ask_automations(state);
+    ask_automation_versions(state, vis);
     if !changes.is_empty() {
         state.views.scripts.apply(changes);
     }
@@ -1222,20 +1238,70 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
     }
 }
 
-/// The bots that the subject of a shown screen names, in a tile or in a chat.
-fn bots_named(state: &State, vis: &crate::visibility::SurfaceVisibility) -> BTreeSet<String> {
-    let named = |subject: &serde_json::Value| Some(subject.get("bot")?.as_str()?.to_owned());
-    let mut bots: BTreeSet<String> = crate::chat::subjects_shown(state, vis)
-        .filter_map(named)
+/// What `named` finds in the subjects of the shown screens, in tiles and in chats.
+fn named_by_subjects<T: Ord>(
+    state: &State,
+    vis: &crate::visibility::SurfaceVisibility,
+    named: impl Fn(&serde_json::Value) -> Option<T>,
+) -> BTreeSet<T> {
+    let mut found: BTreeSet<T> = crate::chat::subjects_shown(state, vis)
+        .filter_map(&named)
         .collect();
     if let Some((desktop, leaves)) = vis.bodies(&state.facts) {
-        bots.extend(
+        found.extend(
             module_tiles(&state.facts)
                 .filter(|(key, _)| key.desktop == desktop.id && leaves.contains(&key.tile))
                 .filter_map(|(_, params)| named(&tile_subject(params)?)),
         );
     }
-    bots
+    found
+}
+
+/// Asks the home for the profile's automations once, then again for each one it says changed.
+fn ask_automations(state: &mut State) {
+    let changed = state.facts.automations_changed;
+    let definition_ids = match state.modules.automations_asked {
+        Some(asked) if asked == changed => return,
+        Some(asked) => Some(
+            (state.facts.automation_changes.iter())
+                .filter(|(_, at)| **at > asked)
+                .map(|(id, _)| *id)
+                .collect(),
+        ),
+        None => None,
+    };
+    let asked = state.daemon.send(&AutomationStatesGetMessage {
+        definition_ids,
+        ..AutomationStatesGetMessage::new()
+    });
+    if asked.is_ok() {
+        state.modules.automations_asked = Some(changed);
+    }
+}
+
+/// Asks the home for the kept versions of each automation a shown screen's subject names, and
+/// again once the automation has a newer one.
+fn ask_automation_versions(state: &mut State, vis: &crate::visibility::SurfaceVisibility) {
+    for id in named_by_subjects(state, vis, automation_named) {
+        let Some(revision) = state.facts.automations.get(&id).map(|a| a.revision) else {
+            continue;
+        };
+        if state.modules.automation_versions_asked.get(&id) == Some(&revision) {
+            continue;
+        }
+        let asked = state.daemon.send(&AutomationVersionsGetMessage {
+            definition_id: id,
+            ..AutomationVersionsGetMessage::new()
+        });
+        if asked.is_ok() {
+            (state.modules.automation_versions_asked).insert(id, revision);
+        }
+    }
+}
+
+/// The automation a screen's subject names, as `automation` or as `routine`.
+pub(crate) fn automation_named(subject: &serde_json::Value) -> Option<i64> {
+    (subject.get("automation").or_else(|| subject.get("routine")))?.as_i64()
 }
 
 /// Asks the home for the kept versions of each bot a shown screen's subject names, and again once
@@ -1244,7 +1310,8 @@ fn ask_bot_versions(state: &mut State, vis: &crate::visibility::SurfaceVisibilit
     if !crate::sidebar::bots::enabled(&state.facts) {
         return;
     }
-    for id in bots_named(state, vis) {
+    let named = |subject: &serde_json::Value| Some(subject.get("bot")?.as_str()?.to_owned());
+    for id in named_by_subjects(state, vis, named) {
         let Some(bot) = state.facts.bots.iter().find(|bot| bot.id == id) else {
             continue;
         };
@@ -1262,9 +1329,12 @@ fn ask_bot_versions(state: &mut State, vis: &crate::visibility::SurfaceVisibilit
     }
 }
 
-/// Lets the versions of the bots in view be asked for again on a new connection.
+/// Lets the automations, and the versions of the bots and automations in view, be asked for again
+/// on a new connection.
 pub(crate) fn reconnected(state: &mut State) {
     state.modules.versions_asked.clear();
+    state.modules.automations_asked = None;
+    state.modules.automation_versions_asked.clear();
 }
 
 /// Tells the scripts which data names the modules of the selected profile keep in the window and on

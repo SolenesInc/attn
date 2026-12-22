@@ -353,6 +353,18 @@ pub(super) fn bots(facts: &Facts) -> BTreeMap<String, Data> {
         .collect()
 }
 
+pub(super) fn automations(facts: &Facts) -> BTreeMap<String, Data> {
+    (facts.automations.iter())
+        .map(|(id, automation)| {
+            let mut fields = serde_json::json!(automation);
+            if let Some(versions) = facts.automation_versions.get(id) {
+                fields["versions"] = serde_json::json!(versions);
+            }
+            (id.to_string(), crate::view::data_of(&fields))
+        })
+        .collect()
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct ChatInput {
     pub(super) agent: String,

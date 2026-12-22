@@ -4,10 +4,11 @@ use attn_client::{REFRESH_PRS_ID, TileKey, pr_action_id};
 use attn_protocol::{
     ApprovePRMessage, BotNewMessage, BotRevertMessage, BotSetMessage, CancelCountdownMessage,
     ChatModelMessage, CommandOutcomeEvent, CrewCloseMessage, CrewStartMessage, PR,
-    RefreshPRsMessage, ReloadSessionMessage, RenameSessionMessage, SeedWaitEndMessage, Session,
-    SessionPushBellClearMessage, SessionPushBellSetMessage, SetSessionPriorityMessage,
-    SetSettingMessage, SettleTurnMessage, SnoozeTurnMessage, UnregisterMessage, WaitSessionMessage,
-    WakeTurnMessage,
+    RefreshPRsMessage, ReloadSessionMessage, RenameSessionMessage, RoutineNewMessage,
+    RoutineRemoveMessage, RoutineRevertMessage, RoutineRunMessage, RoutineSetMessage,
+    SeedWaitEndMessage, Session, SessionPushBellClearMessage, SessionPushBellSetMessage,
+    SetSessionPriorityMessage, SetSettingMessage, SettleTurnMessage, SnoozeTurnMessage,
+    UnregisterMessage, WaitSessionMessage, WakeTurnMessage,
 };
 use attn_tile::{Data, Outcome};
 use attn_ui::blocks::Actions;
@@ -32,6 +33,7 @@ enum Target {
     Agent,
     Member,
     Bot,
+    Routine,
     PullRequest,
     Desktop,
     Seed,
@@ -108,6 +110,11 @@ const COMMANDS: &[CommandSpec] = &[
     cmd("bot.revert", Target::Bot),
     cmd("bot.remove", Target::Bot),
     cmd("bot.page", Target::Bot),
+    cmd("routine.new", Target::Routine),
+    cmd("routine.set", Target::Routine),
+    cmd("routine.remove", Target::Routine),
+    cmd("routine.run", Target::Routine),
+    cmd("routine.revert", Target::Routine),
 ];
 
 const LINK_OPEN: &str = "link.open";
@@ -286,6 +293,10 @@ fn execute(
         }
         Target::Bot => {
             let ran = on_bot(state, command, &args, tx);
+            ask_home(state, ran, outcome, tx);
+        }
+        Target::Routine => {
+            let ran = on_routine(state, command, &args);
             ask_home(state, ran, outcome, tx);
         }
     }
@@ -679,12 +690,97 @@ fn on_seed(
     }
 }
 
-fn on_bot(state: &mut State, command: &str, args: &Args, tx: &mut Tx) -> Result<Ran, String> {
-    if !crate::sidebar::bots::enabled(&state.facts) {
-        return Err(
-            "Bots is off. Turn it on in Settings → Experimental → Bots (bots_enabled)".into(),
+fn bots_on(state: &State) -> Result<(), String> {
+    if crate::sidebar::bots::enabled(&state.facts) {
+        return Ok(());
+    }
+    Err("Bots is off. Turn it on in Settings → Experimental → Bots (bots_enabled)".into())
+}
+
+fn on_routine(state: &mut State, command: &str, args: &Args) -> Result<Ran, String> {
+    bots_on(state)?;
+    let request_id = state.next_request_id();
+    let asked = request_id.clone();
+    let (cron, at) = (args.text("cron"), args.text("at"));
+    let (time_zone, catch_up) = (args.text("time_zone"), args.text("catch_up"));
+    if command == "routine.new" {
+        let (Some(bot), Some(name), Some(prompt)) =
+            (args.text("bot"), args.text("name"), args.text("prompt"))
+        else {
+            return Err(
+                "attn.run(\"routine.new\") needs bot, the bot's id or name, name and prompt".into(),
+            );
+        };
+        return at_home(
+            asked,
+            RoutineNewMessage {
+                bot,
+                name,
+                cron,
+                at,
+                time_zone: Some(time_zone.unwrap_or_else(crate::automations::form::local_zone)),
+                catch_up,
+                prompt,
+                request_id,
+                ..RoutineNewMessage::new()
+            },
         );
     }
+    let Some(routine) = args.whole("routine") else {
+        return Err(format!(
+            "attn.run(\"{command}\") needs routine, the routine's id in automations"
+        ));
+    };
+    let revision = args.whole("revision");
+    match command {
+        "routine.set" => at_home(
+            asked,
+            RoutineSetMessage {
+                routine,
+                revision,
+                name: args.text("name"),
+                cron,
+                at,
+                time_zone,
+                catch_up,
+                prompt: args.text("prompt"),
+                enabled: args.flag("enabled"),
+                request_id,
+                ..RoutineSetMessage::new()
+            },
+        ),
+        "routine.remove" => at_home(
+            asked,
+            RoutineRemoveMessage {
+                routine,
+                revision,
+                request_id,
+                ..RoutineRemoveMessage::new()
+            },
+        ),
+        "routine.run" => at_home(
+            asked,
+            RoutineRunMessage {
+                routine,
+                request_id,
+                ..RoutineRunMessage::new()
+            },
+        ),
+        "routine.revert" => at_home(
+            asked,
+            RoutineRevertMessage {
+                routine,
+                revision,
+                request_id,
+                ..RoutineRevertMessage::new()
+            },
+        ),
+        _ => Err(format!("a screen cannot run {command}")),
+    }
+}
+
+fn on_bot(state: &mut State, command: &str, args: &Args, tx: &mut Tx) -> Result<Ran, String> {
+    bots_on(state)?;
     let request_id = state.next_request_id();
     match command {
         "bot.new" => match args.text("name") {
@@ -857,7 +953,11 @@ fn on_agent(
     let asked = Some(request_id.clone());
     match command {
         "agent.open" => {
-            crate::sidebar::open_agent(state, &id, tx);
+            let beside = match args.text("beside") {
+                Some(beside) => Some(agent(state, &beside)?.id),
+                None => None,
+            };
+            crate::sidebar::open_agent_beside(state, &id, beside.as_deref(), tx);
             Ok(Ran::Here)
         }
         "chat.model" => {

@@ -1184,7 +1184,11 @@ fn toggle<S: 'static>(doors: SharedDoors, module_screen: bool) -> HostNode {
             name,
             &label,
             on,
-            Beside::Label,
+            if args.flag("hideLabel") {
+                Beside::Nothing
+            } else {
+                Beside::Label
+            },
             args.flag("disabled"),
             &t,
             move |s, tx| {
@@ -1195,5 +1199,10 @@ fn toggle<S: 'static>(doors: SharedDoors, module_screen: bool) -> HostNode {
         )
         .into())
     })
-    .props(|n| matches!(n, "label" | "on" | "onToggle" | "name" | "disabled"))
+    .props(|n| {
+        matches!(
+            n,
+            "label" | "hideLabel" | "on" | "onToggle" | "name" | "disabled"
+        )
+    })
 }

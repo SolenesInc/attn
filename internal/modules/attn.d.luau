@@ -17,6 +17,7 @@
 --   shown         key: session id      Shown: each agent in a tile on screen, and the one the person acts on
 --   crew          key: member id       Crew: each crew member of the profile
 --   bots          key: bot id          Bot: each bot of the profile, while bots_enabled and chat_agents_enabled are on
+--   automations   key: automation id   Automation: each automation of the profile; one whose bot is set is that bot's routine
 --   chats         key: session id      Chat: each chat session's current harness, model, effort and composer display label
 --   harnesses     key: harness id      Harness: each harness a session's agent names
 --   runs          key: session id      Run: each agent an automation started, itself or through
@@ -79,6 +80,42 @@ export type BotVersion = {
 	title: string, -- what the change did, such as "Updated instructions"
 	text: string, -- the whole text after the change
 	restored_from: number?, -- on a revert: the version whose text it brought back, 0 for the empty text before version 1
+	saved_at: string,
+}
+
+export type Automation = {
+	id: number, -- as text, its key in automations
+	name: string,
+	enabled: boolean,
+	removed: boolean, -- true also once a one-time schedule's time has passed
+	bot: string?, -- the id of the bot whose routine it is
+	when: string, -- the trigger in words, such as "Weekdays at 08:30"
+	cron: string?, -- on a schedule that repeats
+	at: string?, -- on a one-time schedule: the local time in time_zone, such as 2026-12-20T09:00
+	time_zone: string?,
+	next_run_at: string?,
+	prompt: string,
+	revision: number, -- counts each change
+	session: string?, -- the routine's chat
+	runs: { AutomationRun }, -- the newest 10 that were not cancelled, newest first
+	versions: { AutomationVersion }?, -- while a shown screen's subject has the id as automation or routine: the newest 10, newest first
+}
+
+export type AutomationRun = {
+	id: string,
+	at: string, -- when it was due, with the schedule's UTC offset
+	state: string, -- pending, delivered or failed
+	outcome: string?, -- once a routine's run ended: answered, no_reply, failed, cut_short or interrupted
+	line: string?, -- the first line of what the run said, or why it failed
+	session: string?, -- the agent that did the run, while attn has it
+}
+
+export type AutomationVersion = {
+	revision: number,
+	name: string,
+	when: string,
+	prompt: string,
+	removed: boolean, -- true on the version that removed it
 	saved_at: string,
 }
 
@@ -274,7 +311,7 @@ declare store: {
 declare attn: {
 	-- Runs a command and returns how it ended. `attn module guide luau` says when a screen may run one.
 	-- attn's own commands are its actions, by action id. On the agent id names:
-	--   agent.open               { id }           shows the agent
+	--   agent.open               { id, beside? }  shows the agent; beside: the id of an open agent, for an agent on no desktop to open next to
 	--   chat.model               { id, harness?, model?, effort?, anchor? }  changes a chat's harness, model or effort; without them, opens attn's model picker
 	--   session.settle           { id }           settles the agent's owed turn
 	--   session.snooze           { id, until? }   until: RFC 3339, or 30m, 1h, 2h, 4h, 8h, tomorrow,
@@ -330,6 +367,14 @@ declare attn: {
 	--   bot.revert               { bot, what, version? }  brings back the bot's instructions or description from before its newest change; what: instructions or description; version: refused unless it is the newest
 	--   bot.remove               { bot }          asks the person to confirm removing the bot, naming what goes and what stays
 	--   bot.page                 { bot }          opens or focuses the bot's page beside its chat
+	-- On routines, while bots are on as above (routine is the routine's id in automations; revision: refused unless it is the newest):
+	--   routine.new              { bot, name, prompt, cron?, at?, time_zone?, catch_up? }  gives the bot a routine; cron or at;
+	--                                              time_zone: this machine's when absent; catch_up, for runs that
+	--                                              came due while attn was not running: latest, the default, or skip
+	--   routine.set              { routine, revision?, name?, prompt?, cron?, at?, time_zone?, catch_up?, enabled? }  changes what is given
+	--   routine.remove           { routine, revision? }
+	--   routine.run              { routine }      runs it now
+	--   routine.revert           { routine, revision? }  takes back its newest change, a removal included
 	-- These run as their keys would: session.new, crew.manage, chief.setup, notifications.toggle,
 	-- automations.toggle, session.goToDashboard, session.jumpToWaiting, session.nextRun,
 	-- sidebar.agentList, desktop.overview, ui.actionMenu, ui.openSettings, whatsNew.open,
@@ -388,7 +433,7 @@ declare ui: {
 	live: (...number) -> any, -- a value for offset (x, y) or scale, rotate or opacity (n); v:set(...) moves it at the next paint
 	keys: (props: Props, children: { Child }?) -> any, -- { keys = { { name, what it does } }, onKey, onText, onPaste, autofocus }: the screen's own keys
 	button: (props: Props) -> any, -- { label, look, disabled, onPress }, or { icon, key, label } for an icon button
-	switch: (props: Props) -> any, -- { label, on, onToggle, name, disabled }
+	switch: (props: Props) -> any, -- { label, hideLabel, on, onToggle, name, disabled }; with hideLabel, only assistive technology reads the label
 	drag: (props: Props, children: { Child }?) -> any, -- { onDrag = fn(e) }: makes its child draggable
 	canvas: (props: Props) -> any, -- { key, onPointer }: shows the drawing of attn.canvas(key)
 	popover: (props: Props, children: { Child }?) -> any, -- { key, anchor, open, side, align, gap, w, label, onHover, onDismiss }: draws its children in attn's own panel beside the part keyed anchor, so its child takes no fill, border or shadow of its own

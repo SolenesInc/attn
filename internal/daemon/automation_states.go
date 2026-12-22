@@ -11,12 +11,13 @@ import (
 )
 
 func (d *Daemon) handleAutomationStatesGet(client *wsClient, msg *protocol.AutomationStatesGetMessage) {
-	definitions, err := d.automationsAsked(client.selectedProfile(), msg.DefinitionIds)
+	profile := client.selectedProfile()
+	definitions, err := d.automationsAsked(profile, msg.DefinitionIds)
 	if err != nil {
 		d.logf("automations: read their states: %v", err)
 		return
 	}
-	answer := protocol.AutomationStatesMessage{Event: protocol.EventAutomationStates, DefinitionIds: msg.DefinitionIds, Automations: make([]protocol.AutomationState, 0, len(definitions))}
+	answer := protocol.AutomationStatesMessage{Event: protocol.EventAutomationStates, ProfileID: profile, DefinitionIds: msg.DefinitionIds, Automations: make([]protocol.AutomationState, 0, len(definitions))}
 	for _, definition := range definitions {
 		state, err := d.automationStateWire(definition)
 		if err != nil {

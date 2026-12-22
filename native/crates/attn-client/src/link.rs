@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use attn_protocol::{
     AppPerformanceResultMessage, AsksUpdatedMessage, AttachResultMessage, AuthorsUpdatedMessage,
+    AutomationStatesMessage, AutomationVersionsMessage, AutomationsChangedMessage,
     BotVersionsMessage, BotsUpdatedMessage, ClientHelloMessage, CommandErrorMessage,
     CourierEndedEvent, CrewUpdatedMessage, FsChangedMessage, GardenBedsUpdatedMessage,
     GardenSeedsChangedMessage, GardenSeedsUpdatedMessage, GetScreenSnapshotResultMessage,
@@ -1250,7 +1251,22 @@ impl Task {
                 None
             }
             "automations_changed" => {
-                self.store.automations_changed();
+                let message: AutomationsChangedMessage = parse(&header.event, text)?;
+                self.store.automations_changed(message.definition_ids);
+                None
+            }
+            "automation_states" => {
+                let message: AutomationStatesMessage = parse(&header.event, text)?;
+                self.store.set_automations(
+                    &message.profile_id,
+                    message.definition_ids,
+                    message.automations,
+                );
+                None
+            }
+            "automation_versions" => {
+                let message: AutomationVersionsMessage = parse(&header.event, text)?;
+                (self.store).set_automation_versions(message.definition_id, message.versions);
                 None
             }
             "kept_conversations_changed" => {

@@ -2473,7 +2473,7 @@ return {
         world.scripts.set_now("2026-12-19T10:00:00Z");
         world.scripts.apply(vec![Change::put(
             path(&["t", "until"]),
-            Data::from("2026-12-19T10:00:30Z"),
+            Data::from("2026-12-19T11:00:30+01:00"),
         )]);
     });
     window.frames(3);

@@ -4,13 +4,14 @@ use std::sync::{Arc, Mutex, Weak};
 use crate::chat::Chat;
 use crate::layout::{Leaf, Node};
 use attn_protocol::{
-    Ask, AuthorState, Bot, BotVersion, CrewMember, DaemonWarning, DesktopTileContentMessage,
-    GardenBed, GardenClosedCounts, GitOperation, Harness, HomePathsResult, InitialStateMessage,
-    ModuleDataChangedEvent, ModuleFolderEvent, ModuleLocalData, ModulePersonCommand,
-    ModuleProgramsEvent, ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, ModuleSourcesEvent,
-    OutpostInfo, PR, PairedSender, PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile,
-    RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage, Session, SessionLedgerEntry,
-    SharedCodexState, TerminalBinding, UpdateRun, Vent, Worktree, WorktreeSweepEntry,
+    Ask, AuthorState, AutomationState, AutomationVersion, Bot, BotVersion, CrewMember,
+    DaemonWarning, DesktopTileContentMessage, GardenBed, GardenClosedCounts, GitOperation, Harness,
+    HomePathsResult, InitialStateMessage, ModuleDataChangedEvent, ModuleFolderEvent,
+    ModuleLocalData, ModulePersonCommand, ModuleProgramsEvent, ModuleScreen, ModuleScreenProgram,
+    ModuleSourceEvent, ModuleSourcesEvent, OutpostInfo, PR, PairedSender, PhonesUpdatedMessage,
+    PluginInfo, PluginIssue, Profile, RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage,
+    Session, SessionLedgerEntry, SharedCodexState, TerminalBinding, UpdateRun, Vent, Worktree,
+    WorktreeSweepEntry,
 };
 
 /// A desktop as the daemon sent it, with its layout tree and its panes read once on arrival.
@@ -236,6 +237,12 @@ pub struct Facts {
     pub harness_models_changed: Arc<BTreeMap<(String, String), u64>>,
     /// Rises each time the daemon says automation definitions or their runs changed.
     pub automations_changed: u64,
+    /// What `automations_changed` rose to when the daemon last named each automation, by id.
+    pub automation_changes: Arc<BTreeMap<i64, u64>>,
+    /// The selected profile's automations as the app last read them, by id.
+    pub automations: Arc<BTreeMap<i64, AutomationState>>,
+    /// The kept versions of each automation the app asked about, by its id, newest first.
+    pub automation_versions: Arc<BTreeMap<i64, Vec<AutomationVersion>>>,
     pub github: Arc<GitHub>,
     pub worktrees: Arc<WorktreePushes>,
     /// The paths git operations run on now, by operation id.
@@ -1643,9 +1650,45 @@ impl Store {
         });
     }
 
-    pub(crate) fn automations_changed(&self) {
+    pub(crate) fn automations_changed(&self, ids: Vec<i64>) {
         self.change(|facts| {
             facts.automations_changed += 1;
+            let changes = Arc::make_mut(&mut facts.automation_changes);
+            changes.extend(ids.into_iter().map(|id| (id, facts.automations_changed)));
+            Slices::AUTOMATIONS
+        });
+    }
+
+    /// Takes in what a read of the automations `asked` for found, or of every automation when it
+    /// named none: one that was asked for and not found is gone.
+    pub(crate) fn set_automations(
+        &self,
+        profile: &str,
+        asked: Option<Vec<i64>>,
+        found: Vec<AutomationState>,
+    ) {
+        self.change(|facts| {
+            if profile != facts.profiles.selected {
+                return Slices::NONE;
+            }
+            let automations = Arc::make_mut(&mut facts.automations);
+            match asked {
+                Some(asked) => automations.retain(|id, _| !asked.contains(id)),
+                None => automations.clear(),
+            }
+            automations.extend(found.into_iter().map(|a| (a.id, a)));
+            Arc::make_mut(&mut facts.automation_versions)
+                .retain(|id, _| facts.automations.contains_key(id));
+            Slices::AUTOMATIONS
+        });
+    }
+
+    pub(crate) fn set_automation_versions(&self, id: i64, versions: Vec<AutomationVersion>) {
+        self.change(|facts| {
+            if !facts.automations.contains_key(&id) {
+                return Slices::NONE;
+            }
+            Arc::make_mut(&mut facts.automation_versions).insert(id, versions);
             Slices::AUTOMATIONS
         });
     }
@@ -1783,12 +1826,15 @@ impl Store {
                 facts.module_folders = Arc::default();
                 facts.bots = Arc::default();
                 facts.bot_versions = Arc::default();
+                facts.automations = Arc::default();
+                facts.automation_versions = Arc::default();
                 changed |= Slices::SETTINGS
                     | Slices::ASKS
                     | Slices::VENTS
                     | Slices::HOME_PATHS
                     | Slices::MODULES
-                    | Slices::BOTS;
+                    | Slices::BOTS
+                    | Slices::AUTOMATIONS;
                 if facts
                     .tile_contents
                     .tiles
