@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Returning from outpost to home without a restart skips the home startup initializers: Garden and Crew commands fail, module programs stay stopped, Home desktop hidden (internal/daemon/home_lifecycle.go:221)",
+  "at": "2026-12-22T03:42:26.921Z",
+  "detail": "# Home.ApplyEnrollment skips home initializers\n\nCommit 2578effbaa0ac98c458d7e525c29daf3fb6fb602 (with a0fdd88e9), home_lifecycle.go:221-246 and daemon.go:682-696,755-761,799-801,941-945. Found by unit K of Review main pass 179 (seed s-n3ew9k), verified by a fresh subagent at 5ba3604f2.\n\nTrigger: a daemon that booted as an outpost (including a former home after attn home move) returns to standalone home via attn enrollment leave or leaveRemovedHome. ApplyEnrollment does not call listHomeDesktops, ensureGardenCollections, ensureCrewCollections/importCrewHomes/ensureChiefs, startModulePrograms or startAttentionCheckpoints (and refreshChangedSettings runs before the role flips). Until restart: Garden/Crew commands fail with UndeclaredCollectionError on a fresh home.db, module programs stay stopped, the Home desktop is hidden, attention checkpoints never start.\n\nFix: one home-activation helper used by boot, ApplyEnrollment and Resume; stack test. Check current main first: the Home runtime was extracted after this head."
+}
