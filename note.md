@@ -1,0 +1,1 @@
+Closing the asks sheet while an ask's view tab is shown now tells the home that the view is gone. Since 972bb594e the home kept the view's document held and kept sending its content to a hidden panel. Fixes bug 877ae94; a wire test closes and reopens the sheet.
