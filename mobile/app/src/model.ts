@@ -132,6 +132,7 @@ export const ChatDraft = Schema.Struct({
     }),
   ),
   stops: Schema.Array(Schema.String),
+  putAhead: Schema.NullOr(Schema.Struct({ words: Schema.String, of: Schema.String })),
 })
 export type ChatDraft = typeof ChatDraft.Type
 
@@ -284,6 +285,7 @@ const ownerCases = {
   DeliveredPrompt: { key: Schema.String, text: Schema.String },
   FailedPrompt: { key: Schema.String, message: Schema.String },
   ChangedChatDraft: { ...Sessioned, value: Schema.String },
+  SelectedInChatDraft: { ...Sessioned, start: Schema.Finite, end: Schema.Finite },
   SubmittedChatDraft: { ...Sessioned, requestId: Schema.String, afterTurn: Schema.Boolean },
   DeliveredWords: { ...Sessioned, requestId: Schema.String },
   RefusedWords: { ...Sessioned, requestId: Schema.String, message: Schema.String },

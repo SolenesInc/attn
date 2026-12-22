@@ -1024,6 +1024,43 @@ describe('stopping a chat', () => {
     ),
   )
 
+  it.effect('keeps the returned messages and a key pressed as they come back', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const rows = [asked('u', 'Go on')]
+        yield* shows(w, chatOf(rows, working(1, waits('First', 'Second'))))
+        yield* confirmStop(w)
+        const { requestId } = stopSent(w).stopped!
+        yield* w.showChat(chatOf([...rows, interrupted(requestId, 'First', 'Second'), stopped]))
+        yield* w.type(field, 'N')
+        yield* w.type(field, 'Ne')
+        assert.strictEqual(yield* written(w), 'First\n\nSecond\n\nNe')
+        yield* sees(w, '2 messages back in your draft')
+        yield* w.type(field, 'First\n\nSecond\n\nNew')
+        assert.strictEqual(yield* written(w), 'First\n\nSecond\n\nNew')
+        yield* lacks(w, '2 messages back in your draft')
+        yield* w.type(field, 'New')
+        assert.strictEqual(yield* written(w), 'New')
+      }),
+    ),
+  )
+
+  it.effect('lets the user replace the returned messages at once', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const rows = [asked('u', 'Go on')]
+        yield* shows(w, chatOf(rows, working(1, waits('First'))))
+        yield* confirmStop(w)
+        const { requestId } = stopSent(w).stopped!
+        yield* w.showChat(chatOf([...rows, interrupted(requestId, 'First'), stopped]))
+        yield* w.fire(field, 'selectionChange', { selection: { start: 0, end: 5 } })
+        yield* w.type(field, 'N')
+        assert.strictEqual(yield* written(w), 'N')
+        yield* lacks(w, 'back in your draft')
+      }),
+    ),
+  )
+
   it.effect('says which pictures of the queued messages did not come back', () =>
     opened((w) =>
       Effect.gen(function* () {
