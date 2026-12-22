@@ -61,7 +61,7 @@ func (e *editor) surfacesReport(ctx context.Context, base string) (surfacesRepor
 		{"internal/prompts", "session/launch (tools, terminal)", utf8.RuneCountInString(toolsLaunch.Instructions()), 0},
 		{"internal/prompts", "session/launch (CLI, terminal)", utf8.RuneCountInString(baseLaunch.Instructions()), 0},
 		{"internal/prompts", "session/launch (tools, chat)", utf8.RuneCountInString(chatLaunch.Instructions()), 0},
-		{"internal/catalog", "MCP server instructions (all settings on)", utf8.RuneCountInString(cat.Instructions(func(string) bool { return true })), catalog.MaxUpfrontChars},
+		{"internal/catalog", "MCP server instructions (all settings on)", utf8.RuneCountInString(cat.Instructions(func(string) bool { return true })), 0},
 		{"internal/catalog", "attn_record description", utf8.RuneCountInString(cat.RecordDescription()), catalog.MaxUpfrontChars},
 		{"internal/catalog", "attn_do description", utf8.RuneCountInString(cat.DoDescription()), catalog.MaxUpfrontChars},
 		{"internal/catalog", fmt.Sprintf("longest group doc (%s)", maxGroupName), maxGroupDoc, catalog.MaxGroupDocChars},

@@ -12,11 +12,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/victorarias/attn/internal/catalog"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -593,9 +595,6 @@ func TestTheServerOffersExactlyFiveToolsEachWholeInTheFirstRequest(t *testing.T)
 		t.Fatal(err)
 	}
 	const claudeCodeKeeps = 4096
-	if kept := len([]rune(session.InitializeResult().Instructions)); kept == 0 || kept > claudeCodeKeeps {
-		t.Errorf("the server's instructions are %d characters; Claude Code keeps %d", kept, claudeCodeKeeps)
-	}
 	onlyReads := map[string]bool{"attn_do": false, "attn_record": false, "ask": false, "tell": false, "skill": true}
 	var names []string
 	for _, tool := range listed.Tools {
@@ -615,5 +614,23 @@ func TestTheServerOffersExactlyFiveToolsEachWholeInTheFirstRequest(t *testing.T)
 	}
 	if slices.Sort(names); !slices.Equal(names, slices.Sorted(maps.Keys(onlyReads))) {
 		t.Errorf("the server offers %v, want exactly %v", names, slices.Sorted(maps.Keys(onlyReads)))
+	}
+
+	written, err := catalog.Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	features := written.InstructionSettings()
+	for _, off := range append([]string{"none"}, features...) {
+		for _, key := range features {
+			setSetting(t, app, key, strconv.FormatBool(key != off))
+		}
+		session, err := agent.connect(t)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := session.InitializeResult().Instructions, written.Instructions(func(key string) bool { return key != off }); got != want {
+			t.Errorf("with %s of %v off, the server's instructions are\n%s\nwant every row and note the catalog has for the rest:\n%s", off, features, got, want)
+		}
 	}
 }

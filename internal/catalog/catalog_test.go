@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -104,6 +105,26 @@ func TestAFamilyOrAnArgBehindASettingIsOfferedOnlyWhileItIsOn(t *testing.T) {
 	}
 }
 
+func TestAnIntentMapOfAnySizeLoadsWithEveryRowAndItsClosingNote(t *testing.T) {
+	const closing = "Read the newest entry first."
+	for _, entries := range []int{100, 1_000} {
+		var rows, commands strings.Builder
+		var want []string
+		for i := range entries {
+			want = append(want, fmt.Sprintf("- Read archived entry %d of the shop: zarchive_entry_%d", i, i))
+			fmt.Fprintf(&rows, "        - {need: Read archived entry %d of the shop, tools: [zarchive_entry_%d]}\n", i, i)
+			fmt.Fprintf(&commands, "  - {name: zarchive entry-%d, summary: one entry, runs: home, grant: full, effect: read, doc: Reads one entry.}\n", i)
+		}
+		c, err := Load(catalogFS(map[string]string{"zarchive.yaml": "groups:\n  - name: zarchive\n    usage: \"<command>\"\n    summary: archived entries\n    map:\n      notes: " + closing + "\n      rows:\n" + rows.String() + "commands:\n" + commands.String()}))
+		if err != nil {
+			t.Fatalf("a family of %d entries was refused: %v", entries, err)
+		}
+		if got := c.Instructions(func(string) bool { return true }); !strings.HasSuffix(got, "- Read a seed: seed_show\n"+strings.Join(want, "\n")+"\n\n"+closing) {
+			t.Errorf("the instructions of a family of %d entries do not end with every row and the closing note:\n%s", entries, got)
+		}
+	}
+}
+
 func TestLoadRefusesWhatWouldBreakAHarnessOrAnUnmarkedCommand(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -128,9 +149,9 @@ func TestLoadRefusesWhatWouldBreakAHarnessOrAnUnmarkedCommand(t *testing.T) {
 			want: []string{"types.yaml", `type "either"`, `"anyOf" holds an empty object at 1`},
 		},
 		{
-			name:  "an intent map over Claude Code's cut",
-			files: map[string]string{ServerFile: strings.Replace(goodServer, "Reach for attn to track work.", strings.Repeat("x", 4097), 1)},
-			want:  []string{"server.yaml", "characters, over the limit of 4096", "server.yaml 4097, seed.yaml 20"},
+			name:  "a family whose map has no rows",
+			files: map[string]string{"seed.yaml": strings.Replace(goodFamily, "      rows:\n        - {need: Read a seed, tools: [seed_show]}\n", "      rows: []\n", 1)},
+			want:  []string{"seed.yaml: family \"seed\"", "map has no rows"},
 		},
 		{
 			name: "an attn_record description over Claude Code's cut once its signatures are in it",

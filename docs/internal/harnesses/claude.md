@@ -296,9 +296,10 @@ the vision check and the model call spare. Rules for adding claims:
 - **Upfront texts `[2.1.332]`:** a tool in the first request
   (`_meta["anthropic/alwaysLoad"]`) has its description cut at 4,096 characters,
   and the server's `instructions` are cut at 4,096 too. Only a tool loaded
-  through tool search gets 16,384 (read from the binary). attn's
-  descriptions (3,606 at most) and its instructions arrived whole at 3,375
-  characters (measured); the generator refuses any over 4,096.
+  through tool search gets 16,384 (read from the binary). A
+  3,958-character description arrived whole (measured on 2.1.340); the generator
+  refuses any over 4,096. attn's instructions have no limit, because Claude gets
+  the intent map at launch and from hooks instead.
   `OTEL_LOG_RAW_API_BODIES=file:<dir>` with `CLAUDE_CODE_ENABLE_TELEMETRY=1` and `OTEL_LOGS_EXPORTER=otlp` writes each
   request's body to `<dir>`.
 - **Call timeout `[2.1.332, measured]`:** a server entry's `timeout` ends a

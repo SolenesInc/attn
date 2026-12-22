@@ -24,7 +24,7 @@ const (
 	TypesFile  = "types.yaml"
 	ServerFile = "server.yaml"
 
-	// Claude Code 2.1.340 cuts MCP server instructions at 4,096 characters; a 3,958-character tool description arrives whole.
+	// Claude Code 2.1.353 cuts the description of a tool in every request at 4,096 characters.
 	MaxUpfrontChars = 4096
 
 	// Measured max group doc across 32 catalog groups after trimming module.yaml: 1,245 chars (vent, 2026-12-21).
@@ -425,9 +425,6 @@ func (c *Catalog) check() []string {
 	var problems []string
 	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
 
-	if n := utf8.RuneCountInString(c.Instructions(func(string) bool { return true })); n > MaxUpfrontChars {
-		add("%s: server instructions are %d characters, over the limit of %d that Claude Code keeps; cut the intent map (%s)", ServerFile, n, MaxUpfrontChars, c.mapShares())
-	}
 	for _, upfront := range []struct{ name, text, cut string }{
 		{"attn_do", c.DoDescription(), "cut do.text or a command's upfront: true"},
 		{"attn_record", c.RecordDescription(), "cut record.text or a command's upfront: true"},
@@ -776,22 +773,6 @@ func (c *Catalog) scriptDescription(text string, runs func(Effect) bool) string 
 		}
 	}
 	return strings.Join(parts, "\n")
-}
-
-func (c *Catalog) mapShares() string {
-	shares := []string{fmt.Sprintf("%s %d", ServerFile, utf8.RuneCountInString(c.Server.Intro))}
-	for _, top := range c.TopLevel() {
-		m := top.Map()
-		if m == nil {
-			continue
-		}
-		n := utf8.RuneCountInString(m.Lead + m.Notes)
-		for _, row := range m.Rows {
-			n += utf8.RuneCountInString(row.Need + strings.Join(row.Tools, ", ") + row.reading())
-		}
-		shares = append(shares, fmt.Sprintf("%s %d", top.File(), n))
-	}
-	return strings.Join(shares, ", ")
 }
 
 func (c *Catalog) mapProblems() []string {

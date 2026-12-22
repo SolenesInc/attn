@@ -12,8 +12,9 @@
 # signature after `record.text` when its effect is read or record, and after
 # `do.text` when it acts. `record.text` names every command of effect record.
 # Commands marked `tool` are served as tools of their own. Claude Code cuts
-# the instructions and each description at 4,096 characters, so the generator
-# refuses a longer one, the instructions measured with every setting on.
+# each description at 4,096 characters, so the generator refuses a longer one.
+# The instructions have no limit: Claude Code would cut them too, so attn gives
+# it the same text at launch, where it arrives whole.
 server:
   name: attn
   description: attn's commands to track, report or hand off work, and to reach the user and other agents.

@@ -32,6 +32,9 @@ func TestSurfacesCommandReportsAllPromptSurfaces(t *testing.T) {
 		if m.Chars == 0 {
 			t.Errorf("metric %s / %s reported 0 chars", m.Surface, m.Name)
 		}
+		if limited := m.Limit > 0; m.Surface == "internal/catalog" && limited == strings.HasPrefix(m.Name, "MCP server instructions") {
+			t.Errorf("metric %s / %s reports the limit %d; every catalog text but the server instructions has one", m.Surface, m.Name, m.Limit)
+		}
 	}
 	for _, want := range []string{"internal/prompts", "internal/catalog", "internal/modules", "internal/surface", "internal/viewlang"} {
 		if !seen[want] {
