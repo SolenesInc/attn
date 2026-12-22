@@ -71,6 +71,12 @@ export type FoldedRow = ChatWorkRow | ChatCallRow
 export const holdsRows = (row: ChatRow): row is FoldedRow =>
   row._tag === 'work' || (row._tag === 'call' && row.calls !== undefined)
 
+export const holdsEntry = (row: ChatRow, entry: number): boolean => {
+  if (!holdsRows(row)) return false
+  const [from, to] = row._tag === 'work' ? [row.from, row.to] : [row.entry, row.to ?? row.entry]
+  return from <= entry && entry <= to
+}
+
 export type Page = { readonly rows: ReadonlyArray<ChatRow>; readonly before: number | undefined }
 
 export const readPage = (deflated: Uint8Array): Page => {

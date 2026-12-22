@@ -103,6 +103,17 @@ describe('a chat in Queue', () => {
   )
 })
 
+it.effect('shows every chat in Queue that needs an OK', () =>
+  phone({ pairings: [personal] }, (w) =>
+    Effect.gen(function* () {
+      const needing = { ...ordinary, state: 'needs_approval' as const }
+      yield* w.home(personal).sessions([needing, { ...needing, id: 's-2', title: 'Ship the fix' }])
+      yield* sees(w, 'Fix the gap')
+      yield* sees(w, 'Ship the fix')
+    }),
+  ),
+)
+
 describe('a live chat', () => {
   it.effect('follows the chat only while its screen shows', () =>
     opened((w) =>
@@ -467,6 +478,296 @@ describe('a live chat', () => {
           assert.deepStrictEqual(w.chats(), [])
         }),
       { ...ordinary, kind: 'terminal', terminalId: 'term-1' },
+    ),
+  )
+})
+
+const held = (id: string, more: object = {}, approval: object = {}): ChatCallRow =>
+  call(id, {
+    status: 'running',
+    summary: `Run ${id}`,
+    command: { text: `pnpm ${id}` },
+    approval: {
+      state: 'waiting',
+      tool: 'Bash',
+      command: `pnpm ${id} --watch`,
+      reason: 'Changes files',
+      commands: [['pnpm', id, '--watch']],
+      choices: [[0], [2], [1]],
+      pick: 1,
+      ...approval,
+    },
+    waiting: 1,
+    ...more,
+  }) as ChatCallRow
+
+const resolved = (row: ChatCallRow, approval: object): ChatCallRow =>
+  ({ ...row, status: 'done', waiting: 0, approval }) as ChatCallRow
+
+const waitingOn = (calls: ReadonlyArray<ChatCallRow>, others: ReadonlyArray<ChatRow> = []): ChatView =>
+  chatOf([asked('u', 'Test it'), ...others, ...calls], {
+    state: { status: 'working', since: now },
+    waiting: { calls },
+  })
+
+const panel = testId('permission')
+const review = testId('permission-review')
+const button = (label: string | RegExp) => role('button', label)
+const pause = TestClock.adjust('1 second')
+
+const roomy = (w: World, { lines = 1, height = 320, room = 700 } = {}) =>
+  Effect.gen(function* () {
+    yield* w.fire(testId('chat-room'), 'layout', { layout: { x: 0, y: 0, width: 390, height: room } })
+    yield* w.fire(testId('permission-request'), 'textLayout', {
+      lines: Array.from({ length: lines }, () => ({ text: 'x' })),
+    })
+    yield* w.fire(panel, 'layout', { layout: { x: 0, y: 0, width: 366, height } })
+  })
+
+const disabled = (w: World, label: string) =>
+  Effect.map(
+    w.prop(button(label), 'accessibilityState'),
+    (state) => (state as { disabled: boolean }).disabled,
+  )
+
+const answersTaken = (w: World) => w.take('chat', ({ asked }) => asked === 'answer').answered
+
+describe('a call that needs the user’s OK', () => {
+  it.effect('sends exactly the answer pressed, with the pattern shown', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* shows(w, waitingOn([held('test')]))
+        yield* roomy(w)
+        yield* pause
+        yield* sees(w, 'pnpm test *')
+        yield* w.press(button('Next pattern'))
+        yield* sees(w, 'pnpm *')
+        yield* w.press(button('Always'))
+        assert.deepStrictEqual(answersTaken(w), { call: 'test', choice: 'always', patterns: ['pnpm *'] })
+      }),
+    ),
+  )
+
+  it.effect('sends one pattern for each command of a compound call', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const compound = held(
+          'test',
+          {},
+          {
+            command: 'pnpm test && git push',
+            commands: [
+              ['pnpm', 'test'],
+              ['git', 'push'],
+            ],
+            choices: [
+              [0, 0],
+              [1, 1],
+            ],
+            pick: 0,
+          },
+        )
+        yield* shows(w, waitingOn([compound]))
+        yield* roomy(w)
+        yield* pause
+        yield* w.press(button('This session'))
+        assert.deepStrictEqual(answersTaken(w), {
+          call: 'test',
+          choice: 'session',
+          patterns: ['pnpm test', 'git push'],
+        })
+      }),
+    ),
+  )
+
+  it.effect('offers no lasting answer for a call that names no pattern', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const unnamed = held('test', {}, { commands: undefined, choices: undefined, pick: undefined })
+        yield* shows(w, waitingOn([unnamed]))
+        yield* roomy(w)
+        yield* pause
+        yield* w.expect(button('This session')).toBeAbsent()
+        yield* w.expect(button('Always')).toBeAbsent()
+        yield* w.press(button('Now'))
+        assert.deepStrictEqual(answersTaken(w), { call: 'test', choice: 'now' })
+      }),
+    ),
+  )
+
+  it.effect('refuses with the words written for that call, apart from the message being written', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const inputs = Locator.tag('input')
+        yield* shows(w, waitingOn([held('test')]))
+        yield* w.type(inputs, 'Then the header')
+        yield* roomy(w)
+        yield* pause
+        yield* w.press(button('Refuse with a reason…'))
+        yield* w.type(nth(inputs, 0), 'Use the fake')
+        yield* w.press(button('Back to the request'))
+        yield* pause
+        assert.strictEqual(yield* w.prop(inputs, 'value'), 'Then the header')
+        yield* w.press(button('Refuse with a reason…'))
+        yield* pause
+        yield* w.press(button('Refuse'))
+        assert.deepStrictEqual(answersTaken(w), { call: 'test', choice: 'refuse', words: 'Use the fake' })
+        assert.strictEqual(yield* w.prop(nth(inputs, 1), 'value'), 'Then the header')
+      }),
+    ),
+  )
+
+  it.effect('cannot answer the next call with a second tap on the last one', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const [first, second] = [held('one'), held('two')]
+        yield* shows(w, waitingOn([first, second]))
+        yield* roomy(w)
+        yield* w.press(button('Now'))
+        assert.throws(() => answersTaken(w))
+        yield* pause
+        yield* w.press(button('Now'))
+        assert.isTrue(yield* disabled(w, 'Now'))
+        const answer = w.take('chat', ({ asked }) => asked === 'answer')
+        assert.strictEqual(answer.answered?.call, 'one')
+        yield* w.answer(answer, undefined)
+        const done = resolved(first, { state: 'allowed', choice: 'now' })
+        yield* w.showChat(waitingOn([second], [done]))
+        yield* sees(w, 'Allowed once')
+        yield* sees(w, '1 request left')
+        yield* w.expect(button('Now')).toBeAbsent()
+        yield* w.press(button('Review next'))
+        const now = Locator.inside(review, button('Now'))
+        yield* w.press(now)
+        assert.throws(() => answersTaken(w))
+        yield* pause
+        yield* w.press(now)
+        assert.strictEqual(answersTaken(w)?.call, 'two')
+      }),
+    ),
+  )
+
+  it.effect('closes its review when the computer answers it, and says so while others wait', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const [first, second] = [held('one'), held('two')]
+        yield* shows(w, waitingOn([first, second]))
+        yield* roomy(w, { lines: 12 })
+        yield* w.press(button('Review'))
+        yield* w.expect(review).toExist()
+        const done = resolved(first, { state: 'allowed', choice: 'session' })
+        yield* w.showChat(waitingOn([second], [done]))
+        yield* w.expect(review).toBeAbsent()
+        yield* sees(w, 'Answered on computer')
+        yield* w.showChat(waitingOn([], [done, resolved(second, { state: 'refused', choice: 'refuse' })]))
+        yield* w.expect(panel).toBeAbsent()
+        yield* w.expect(testId('permission-outcome')).toBeAbsent()
+      }),
+    ),
+  )
+
+  it.effect('selects the waiting call the user taps, and keeps it while others come and go', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const [first, second, third] = [held('one'), held('two'), held('three')]
+        yield* shows(w, waitingOn([first, second]))
+        yield* roomy(w)
+        yield* w.press(nth(testId('chat-waiting-call'), 1))
+        yield* w.showChat(waitingOn([second, third], [resolved(first, { state: 'cancelled' })]))
+        yield* roomy(w)
+        yield* pause
+        yield* w.press(button('Refuse'))
+        assert.deepStrictEqual(answersTaken(w), { call: 'two', choice: 'refuse' })
+      }),
+    ),
+  )
+
+  it.effect('says when an answer was refused or may be lost, and takes another', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* shows(w, waitingOn([held('test')]))
+        yield* roomy(w)
+        yield* pause
+        yield* w.press(button('Now'))
+        yield* w.refuse(
+          w.take('chat', ({ asked }) => asked === 'answer'),
+          'the connection closed',
+        )
+        yield* sees(w, 'Your answer may not have arrived: the connection closed')
+        yield* w.press(button('Refuse'))
+        assert.strictEqual(answersTaken(w)?.choice, 'refuse')
+      }),
+    ),
+  )
+
+  it.effect('takes no answer while the home is away', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* shows(w, waitingOn([held('test')]))
+        yield* roomy(w)
+        yield* pause
+        yield* w.showChat({ ...waitingOn([held('test')]), status: { _tag: 'Offline', reason: 'gone' } })
+        assert.isTrue(yield* disabled(w, 'Now'))
+      }),
+    ),
+  )
+
+  it.effect('opens the folds over a waiting call to show it', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const agent = call('a', {
+          kind: 'agent',
+          name: 'Agent',
+          status: 'running',
+          to: 9,
+          calls: { execute: 1 },
+          waiting: 1,
+        })
+        const inside = held('test', { entry: 5 })
+        const view = (more: Partial<ChatView> = {}): ChatView => ({
+          ...waitingOn([], [agent]),
+          waiting: { calls: [inside] },
+          ...more,
+        })
+        yield* shows(w, view())
+        yield* w.press(button('Show the call in the chat'))
+        assert.include(w.chats()[0]!.told, 'unfold a')
+        yield* w.showChat(view({ unfolded: new Map([['a', { rows: [inside], reading: false }]]) }))
+        yield* w.expect(testId('chat-waiting-call')).toExist()
+      }),
+    ),
+  )
+})
+
+describe('the approval rules of a home', () => {
+  it.effect('lists each rule with where it applies, and revokes one', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        const rule = {
+          id: 'r-1',
+          tool: 'Bash',
+          pattern: 'pnpm test *',
+          scope: 'always',
+          made_in: 's-1',
+          made_at: '2026-11-02T11:50:00Z',
+        }
+        yield* w.home(personal).welcome(35)
+        yield* w.home(personal).sessions([ordinary])
+        yield* w.press(role('tab', 'Pairings'))
+        yield* w.press(button('Approvals'))
+        const rules = [rule, { ...rule, id: 'r-2', pattern: '', scope: 'session', made_in: 's-9' }]
+        yield* w.replyTo(w.home(personal).request('approval_rules'), { event: 'chat_result', rules })
+        yield* sees(w, 'every Bash call')
+        const shown = yield* w.texts(testId('approval-rule'))
+        assert.include(shown[0], 'Always, in every chat · made in Fix the gap')
+        assert.include(shown[1], 'This session · made in a closed chat')
+        yield* w.press(nth(button('Revoke'), 0))
+        const revoke = w.home(personal).request('approval_rule_revoke')
+        assert.strictEqual((revoke.command as { id?: unknown }).id, 'r-1')
+        yield* w.replyTo(revoke, { event: 'chat_result' })
+        yield* w.replyTo(w.home(personal).request('approval_rules'), { event: 'chat_result' })
+        yield* sees(w, 'No rules. Answering a call with This session or Always makes one.')
+      }),
     ),
   )
 })

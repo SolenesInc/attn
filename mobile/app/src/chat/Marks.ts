@@ -38,12 +38,18 @@ export const Spinner = (h: H, palette: ChatPalette, size: number) =>
 
 const markLabel = { working: 'Working', waiting: 'Waiting', idle: 'Idle' } as const
 
-export const StateMark = (h: H, palette: ChatPalette, state: QueueSession['state'], live: boolean) => {
+export const StateMark = (
+  h: H,
+  palette: ChatPalette,
+  key: string,
+  state: QueueSession['state'],
+  live: boolean,
+) => {
   if (live && state === 'needs_approval')
     return h.view
       .prop('accessible', true)
       .prop('accessibilityLabel', 'Needs approval')
-      .children(ApprovalMark(h, { props: { color: palette.approvalFill } }))
+      .children(ApprovalMark(h, { key, props: { color: palette.approvalFill } }))
   const shown = state === 'working' || state === 'waiting' ? state : 'idle'
   const mark = h.view.prop('accessible', true).prop('accessibilityLabel', live ? markLabel[shown] : 'Offline')
   if (!live)

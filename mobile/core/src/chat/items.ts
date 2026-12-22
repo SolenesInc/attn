@@ -1,5 +1,5 @@
 import type { ChatView } from './chat'
-import { holdsRows, type ChatRow, type FoldedRow } from './rows'
+import { firstEntry, holdsEntry, holdsRows, type ChatRow, type FoldedRow } from './rows'
 import type {
   ChatAssistantRow,
   ChatAttnRow,
@@ -243,6 +243,30 @@ export const chatItems = (shown: Shown, opened: ReadonlySet<string>): ReadonlyAr
   )
     items.push({ kind: 'working', key: 'live/working' }, { kind: 'turnEnd', key: 'live/turnEnd' })
   return items
+}
+
+export type Way = {
+  readonly opened: ReadonlySet<string>
+  readonly at: 'shown' | 'reading' | 'earlier' | 'nowhere'
+}
+
+const foldsAway = (item: ChatItem, entry: number): boolean =>
+  (item.kind === 'group' && !item.open && item.works.some((work) => holdsEntry(work, entry))) ||
+  (item.kind === 'step' && !item.open && holdsEntry(item.row, entry))
+
+export const wayTo = (
+  shown: Shown,
+  opened: ReadonlySet<string>,
+  { id, entry }: Pick<ChatCallRow, 'id' | 'entry'>,
+): Way => {
+  const items = chatItems(shown, opened)
+  if (items.some(({ key }) => key === id)) return { opened, at: 'shown' }
+  if (items.some((item) => item.kind === 'reading' && item.failed === undefined))
+    return { opened, at: 'reading' }
+  const fold = items.find((item) => foldsAway(item, entry))
+  if (fold) return wayTo(shown, new Set(opened).add(fold.key), { id, entry })
+  const first = shown.rows.map(firstEntry).find((at) => at !== undefined)
+  return { opened, at: shown.older.more && (first === undefined || first > entry) ? 'earlier' : 'nowhere' }
 }
 
 const lastStep = (rows: ReadonlyArray<ChatRow>): ChatRow['_tag'] | undefined =>

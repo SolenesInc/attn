@@ -6,7 +6,7 @@ import * as Component from '@effect/ui/Component'
 import * as Renderer from '@effect/ui/Renderer'
 import { Locator, Play, TestHost } from '@effect/ui/testing'
 import type { PhoneAsk } from 'attn-phone-core/asks/ask'
-import type { ChatView } from 'attn-phone-core/chat/chat'
+import type { ChatAnswer, ChatView } from 'attn-phone-core/chat/chat'
 import type { GardenSeed, SeedDetail } from 'attn-phone-core/garden/seed'
 import type { SeedWait } from 'attn-phone-core/garden/wait'
 import type {
@@ -416,7 +416,12 @@ export type Call =
       readonly src: string
     } & Pending<string>)
   | ({ readonly kind: 'copy'; readonly text: string } & Pending<void>)
-  | ({ readonly kind: 'chat'; readonly sessionId: string; readonly asked: ChatAsked } & Pending<void>)
+  | ({
+      readonly kind: 'chat'
+      readonly sessionId: string
+      readonly asked: ChatAsked
+      readonly answered?: { readonly call: string } & ChatAnswer
+    } & Pending<void>)
   | ({ readonly kind: 'timing'; readonly reps: number } & Pending<string>)
   | ({ readonly kind: 'moduleTiming'; readonly instance: string } & Pending<string>)
 
@@ -603,9 +608,9 @@ const makeWorld = (options: Options) =>
               candidate.open && candidate.pairingId === pairingId && candidate.sessionId === sessionId,
           )
           if (chat === undefined) return Effect.fail(new PhoneError({ message: 'this chat is not open' }))
-          const ask = (asked: ChatAsked) =>
+          const ask = (asked: ChatAsked, answered?: { readonly call: string } & ChatAnswer) =>
             new Promise<void>((succeed, fail) => {
-              calls.push({ kind: 'chat', sessionId, asked, succeed, fail })
+              calls.push({ kind: 'chat', sessionId, asked, ...(answered && { answered }), succeed, fail })
             })
           return Effect.succeed({
             sessionId,
@@ -615,7 +620,7 @@ const makeWorld = (options: Options) =>
             readWaiting: () => void chat.told.push('readWaiting'),
             reopen: () => void chat.told.push('reopen'),
             submit: () => ask('submit'),
-            answer: () => ask('answer'),
+            answer: (call, answer) => ask('answer', { call, ...answer }),
             stop: () => ask('stop'),
             continue: () => ask('continue'),
           })
@@ -908,7 +913,7 @@ const describeCall = (call: Call) => {
     case 'copy':
       return { kind: call.kind, text: call.text }
     case 'chat':
-      return { kind: call.kind, sessionId: call.sessionId, asked: call.asked }
+      return { kind: call.kind, sessionId: call.sessionId, asked: call.asked, answered: call.answered }
     case 'timing':
       return { kind: call.kind, reps: call.reps }
     case 'moduleTiming':

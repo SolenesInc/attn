@@ -98,7 +98,7 @@ const ChatEntry = (h: H, owner: OwnerModel, row: SessionRow) => {
     row.key,
     AppMessage.PressedSession({ pairingId: row.pairing.id, sessionId: session.id }),
   ).children(
-    StateMark(h, palette, session.state, row.live),
+    StateMark(h, palette, row.key, session.state, row.live),
     Main(h).children(
       MarkedTitle(
         h,
