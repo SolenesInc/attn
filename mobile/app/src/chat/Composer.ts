@@ -88,6 +88,7 @@ export const Composer = (
     props: { disabled: !enabled, pressedStyle: { opacity: 0.7 } },
   })
     .key(action)
+    .prop('accessible', true)
     .prop('accessibilityRole', 'button')
     .prop('accessibilityLabel', action)
     .prop('accessibilityState', { disabled: !enabled })

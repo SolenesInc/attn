@@ -77,6 +77,9 @@ appropriate for ASCII-8BIT` unless `LANG=en_US.UTF-8`.
   size; it now leaves only when a person scrolls up, which `Chat.play.test.ts`
   covers. On Android a view command runs before the layout of its own frame, so
   the scroll to the end after the keyboard opens waits a frame.
+- On Android, a button that starts disabled and draws no background has no native
+  view, and loses its name and role when it is enabled. Give it
+  `accessible`, as `src/chat/Composer.ts` does.
 - Gradle does not track `node_modules`, so it reuses the cached bundle after a
   patch changes. Run `./gradlew :app:createBundleReleaseJsAndAssets --rerun` first.
 - `src/monospace.ios.ts` names Menlo because iOS has no `monospace` family and
