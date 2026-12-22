@@ -237,25 +237,37 @@ func TestATerminalSessionRefusesAModelOfAnotherHarness(t *testing.T) {
 	}
 }
 
-func TestAChatSwitchedToAHarnessWithoutAttnsToolsReadsItsInboxAsShellCommandsAndAsToolCallsOnceBack(t *testing.T) {
+func TestAChatSwitchedToPiAndBackToItTakesAttnsMapWithEachPiAgentAndNeverInAPrompt(t *testing.T) {
 	w := newWorld(t, fakeagent.Agy, fakeagent.Pi)
-	app, cli := w.App(), w.Client()
+	w.SignInToACP(fakeagent.PiACPAgentName)
+	app := w.App()
 	session := acpChat(t, w, app, fakeagent.Agy, "")
+	w.AwaitACPRead(acpNew)
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	registerSessions(t, w, cli, "planter")
-	seed := plantSeedAs(t, cli, "planter", "discount field")
-	gardenNudgeWatch(t, cli, session, seed, false)
 
 	switchTo(t, app, session, "model-1", fakeagent.Pi, "")
-	gardenNudgeNote(t, cli, "planter", seed, "on pi", true)
-	if items := readInbox(t, cli, session, 0).Items; len(items) != 1 || !strings.Contains(items[0].Content, "attn seed show "+seed) {
-		t.Fatalf("on Pi, which takes no attn tools, the chat's inbox holds %q, want its read written as a shell command", inboxContents(items))
-	}
+	turnRows(t, app, session, sendToChat(t, app, session, "words-1", "presence"))
+	onPi := w.AwaitACPRead(acpNew)
+	attnServerOf(t, onPi)
+	first := w.AwaitACPRead(acpPrompt).Text
 
 	switchTo(t, app, session, "model-2", fakeagent.Agy, "gemini-4-carbon")
-	gardenNudgeNote(t, cli, "planter", seed, "back on claude", true)
-	if items := readInbox(t, cli, session, 0).Items; len(items) != 1 || !strings.Contains(items[0].Content, `seed_show({seed: "`+seed) {
-		t.Fatalf("back on Claude the chat's inbox holds %q, want its read written as a tool call", inboxContents(items))
+	switchTo(t, app, session, "model-3", fakeagent.Pi, "")
+	rows := turnRows(t, app, session, sendToChat(t, app, session, "words-2", "presence"))
+	back := w.AwaitACPRead("session/load")
+	attnServerOf(t, back)
+	second := w.AwaitACPRead(acpPrompt).Text
+
+	if back.Session != onPi.Session || back.Instructions != onPi.Instructions || !strings.Contains(back.Instructions, "seed_show") {
+		t.Fatalf("back on Pi the chat loaded session %q with %q, want %q with the map it had, %q", back.Session, back.Instructions, onPi.Session, onPi.Instructions)
+	}
+	for _, prompt := range []string{first, second} {
+		if strings.Contains(prompt, "seed_show") || !strings.HasSuffix(prompt, "presence") {
+			t.Fatalf("Pi's prompt is %q, want the words without attn's map", prompt)
+		}
+	}
+	if answer := rows[len(rows)-1].Text; !strings.Contains(answer, session) {
+		t.Fatalf("back on Pi the chat's presence call answered %q, want it to name the chat's session %s", answer, session)
 	}
 }
 

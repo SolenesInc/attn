@@ -370,7 +370,7 @@ func TestAnOpenCodeChatThatCompactedGivesAttnsInstructionsToItsNextPromptAcrossA
 	}
 }
 
-func TestAPiChatThatCompactedOnRequestGivesAttnsInstructionsToItsNextPromptAcrossADaemonRestart(t *testing.T) {
+func TestAPiChatThatCompactedOnRequestKeepsAttnsInstructionsOutOfItsNextPromptAcrossADaemonRestart(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Pi))
 	s.SignInToACP(fakeagent.PiACPAgentName)
@@ -393,8 +393,8 @@ func TestAPiChatThatCompactedOnRequestGivesAttnsInstructionsToItsNextPromptAcros
 	app = s.App()
 	testworld.AwaitSessionFromConnect(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
 	talkUntilIdle(t, app, session, "words-2", "after")
-	if next := s.AwaitACPRead(acpPrompt).Text; !strings.Contains(next, "attn seed show") || !strings.HasSuffix(next, "after") {
-		t.Fatalf("after /compact and a daemon restart Pi's prompt is %q, want attn's instructions in front of the words", next)
+	if next := s.AwaitACPRead(acpPrompt).Text; next != "after" {
+		t.Fatalf("after /compact and a daemon restart Pi's prompt is %q, want the words alone: its system prompt holds attn's instructions", next)
 	}
 }
 

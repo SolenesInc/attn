@@ -28,6 +28,7 @@ type Definition struct {
 	HTTPTools         bool
 	AttnServerInEnv   bool
 	MapAtLaunch       bool
+	PiCommand         string
 	ApprovedPrefix    string
 	MCPCaller         string
 	MarksBackground   bool
@@ -278,6 +279,10 @@ var Pi = Definition{
 	Harness:         harness.Harness{ID: "pi", DisplayName: "Pi", SkillDirs: agentsSkills},
 	Executable:      harness.Executable{Default: "pi-acp", Env: "ATTN_PI_CHAT_EXECUTABLE", Own: "node_modules/.bin/pi-acp"},
 	Download:        &piACP,
+	HTTPTools:       true,
+	AttnServerInEnv: true,
+	MapAtLaunch:     true,
+	PiCommand:       "pi",
 	Models:          true,
 	Efforts:         EffortsBySwitching,
 	StartupMeta:     []string{"piAcp", "startupInfo"},

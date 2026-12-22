@@ -186,8 +186,8 @@ func acpCompactGatePath() string { return acpGatePath(acpCompactGate) }
 
 func waitACPCompactGate() { waitACPGate(acpCompactGate) }
 
-// ACPServer is an MCP server an agent's session runs: one its session call named, or one its CODEX_CONFIG did, which
-// alone can carry Approved, the tools Codex runs without asking.
+// ACPServer is an MCP server an agent's session runs: one its session call named, one attn's Pi extension registers, or
+// one its CODEX_CONFIG named, which alone can carry Approved, the tools Codex runs without asking.
 type ACPServer struct {
 	Type          string `json:"type,omitempty"`
 	Name          string `json:"name"`
@@ -229,6 +229,57 @@ func codexConfigServers() []ACPServer {
 		servers = append(servers, *byName[name])
 	}
 	return servers
+}
+
+// piExtensionHost loads the extension named by -e and runs its handlers as pi 1.3.0 does: a -e extension before the
+// user's, one of which here fixes the prompt text by adding to it, and built-in MCP last, which lists the servers in
+// options.sections.mcp_servers. It fails when the extension refuses the run or leaves its credential in the environment,
+// and prints the servers and the appended system prompt. The order and shapes are from pi's dist/core/extensions/runner.js,
+// dist/core/package-manager.js and dist/extensions/mcp/index.js.
+//
+//go:embed pi_extension_host.mjs
+var piExtensionHost string
+
+func runPi() int {
+	at := slices.Index(os.Args, "-e")
+	if at < 0 || at+1 == len(os.Args) {
+		fmt.Fprintf(os.Stderr, "fake pi: started with %q, want an extension\n", os.Args)
+		return 2
+	}
+	node := exec.Command("node", "--input-type=module", "-e", piExtensionHost, os.Args[at+1])
+	node.Stdout, node.Stderr = os.Stdout, os.Stderr
+	if err := node.Run(); err != nil {
+		fmt.Fprintf(os.Stderr, "fake pi: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// piSession is what a session of pi-acp 0.0.36 runs: PI_ACP_PI_COMMAND, or pi, with pi-acp's own environment. pi-acp
+// drops the servers a session call names.
+func piSession() ([]ACPServer, string) {
+	command := os.Getenv("PI_ACP_PI_COMMAND")
+	if command == "" {
+		return nil, ""
+	}
+	pi := exec.Command(command, "--mode", "rpc", "--no-themes")
+	pi.Stderr = os.Stderr
+	out, err := pi.Output()
+	var started struct {
+		Servers      []ACPServer `json:"servers"`
+		Instructions string      `json:"instructions"`
+	}
+	if err == nil {
+		err = json.Unmarshal(out, &started)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fake pi-acp: %s: %v\n", command, err)
+		os.Exit(1)
+	}
+	for i := range started.Servers {
+		started.Servers[i].Type = "http"
+	}
+	return started.Servers, started.Instructions
 }
 
 type acpSessionParams struct {
@@ -654,6 +705,9 @@ func (a *scriptedACP) session(l acpLine, made string) string {
 	read.Session = cmp.Or(made, p.SessionID)
 	if a.name == CodexACPAgentName {
 		read.Servers = append(codexConfigServers(), read.Servers...)
+	}
+	if a.name == PiACPAgentName {
+		read.Servers, read.Instructions = piSession()
 	}
 	a.mu.Lock()
 	a.servers = read.Servers

@@ -126,32 +126,31 @@ func TestAnOpenCodeChatGetsAttnsToolsOverHTTPAndAttnsInstructionsInFrontOfItsFir
 	}
 }
 
-// The fake Pi answers initialize as pi.journal recorded pi-acp 0.0.36: no systemPrompt and no MCP over HTTP. Signed in,
-// it takes the first prompt. The fake OpenCode takes attn's tools and no systemPrompt.
-func TestAChatsAgentThatTakesNoSystemPromptFindsAttnsInstructionsInFrontOfItsFirstPromptNamingTheWayItReachesAttn(t *testing.T) {
-	w := newWorld(t, fakeagent.Pi, fakeagent.OpenCode)
+// The fake pi-acp runs attn's own launcher, and the fake pi loads attn's own extension from it.
+func TestAPiChatTakesAttnsMapInItsSystemPromptAndAChangedMapReachesItOpenWithoutTouchingItsPrompts(t *testing.T) {
+	w := newWorld(t, fakeagent.Pi)
 	w.SignInToACP(fakeagent.PiACPAgentName)
 	app := w.App()
-	for _, c := range []struct {
-		agent      fakeagent.Harness
-		names      string
-		namesNot   string
-		withServer bool
-	}{
-		{fakeagent.Pi, "attn seed show", "attn_record", false},
-		{fakeagent.OpenCode, "attn_record", "attn seed show", true},
-	} {
-		session := acpChat(t, w, app, c.agent, "hello")
-		if opened := w.AwaitACPRead(acpNew); (len(opened.Servers) > 0) != c.withServer || opened.Instructions != "" {
-			t.Fatalf("%s: session/new named the servers %+v and the instructions %q", c.agent, opened.Servers, opened.Instructions)
-		}
-		first := w.AwaitACPRead(acpPrompt).Text
-		if !strings.HasSuffix(first, "hello") || !strings.Contains(first, c.names) || strings.Contains(first, c.namesNot) {
-			t.Fatalf("%s's first prompt is %q, want attn's launch instructions naming %q and not %q in front of the words", c.agent, first, c.names, c.namesNot)
-		}
-		if last := idleRows(t, app, session, 0); last[len(last)-1].Text != "you said: hello" {
-			t.Fatalf("%s's chat ends with %+v", c.agent, last[len(last)-1])
-		}
+	session := acpChat(t, w, app, fakeagent.Pi, "hello")
+	opened := w.AwaitACPRead(acpNew)
+	if server := attnServerOf(t, opened); !strings.HasSuffix(server.URL, "/mcp?map=launch") {
+		t.Errorf("Pi runs attn's server at %s, want the address that leaves the map to Pi's system prompt", server.URL)
+	}
+	if !strings.HasPrefix(opened.Instructions, "USER_APPEND_SYSTEM") || !strings.Contains(opened.Instructions, "seed_show") || strings.Contains(opened.Instructions, "bot_new") {
+		t.Fatalf("Pi's system prompt gained %q, want the user's own APPEND_SYSTEM.md, then attn's map of its tools without the bots, which are off", opened.Instructions)
+	}
+	if first := w.AwaitACPRead(acpPrompt).Text; first != "hello" {
+		t.Fatalf("Pi's first prompt is %q, want the words alone", first)
+	}
+	idleRows(t, app, session, 0)
+
+	turnBotsOn(t, app)
+	sendToChat(t, app, session, "words-1", "and now?")
+	if resumed := w.AwaitACPRead("session/load"); resumed.Session != opened.Session || !strings.Contains(resumed.Instructions, "bot_new") {
+		t.Fatalf("with bots on, Pi came back to session %q with %q, want %q with a map that names them", resumed.Session, resumed.Instructions, opened.Session)
+	}
+	if next := w.AwaitACPRead(acpPrompt).Text; next != "and now?" {
+		t.Fatalf("Pi's prompt after its map changed is %q, want the words alone", next)
 	}
 }
 
@@ -160,9 +159,7 @@ func TestAPiChatWithNoSignInEndsItsFirstRunWithWhatPiAsks(t *testing.T) {
 	w := newWorld(t, fakeagent.Pi)
 	app := w.App()
 	session := acpChat(t, w, app, fakeagent.Pi, "Reply with exactly one word: hello")
-	if read := w.AwaitACPRead(acpNew); len(read.Servers) != 0 {
-		t.Fatalf("session/new named %+v, want no MCP server for an agent that takes none over HTTP", read.Servers)
-	}
+	w.AwaitACPRead(acpNew)
 	rows := idleRows(t, app, session, 0)
 	if len(rows) != 2 || rows[1].Tag != "end" || rows[1].Outcome != "failed" || !strings.Contains(rows[1].Message, "Authentication required") {
 		t.Fatalf("the chat's rows are %+v, want the words and a failed end that says pi needs a sign-in", rows)

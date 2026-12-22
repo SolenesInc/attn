@@ -25,9 +25,12 @@ func bearerOf(server fakeagent.ACPServer) string {
 }
 
 func TestAChatOverACPCallsAttnsToolsAsItsOwnSessionWithACredentialForItAlone(t *testing.T) {
-	for _, h := range []fakeagent.Harness{fakeagent.Codex, fakeagent.Codex} {
+	for _, h := range []fakeagent.Harness{fakeagent.Codex, fakeagent.Pi} {
 		t.Run(string(h), func(t *testing.T) {
 			w := newWorld(t, h)
+			if h == fakeagent.Pi {
+				w.SignInToACP(fakeagent.PiACPAgentName)
+			}
 			app, cli := w.App(), w.Client()
 
 			first := acpChat(t, w, app, h, "presence")

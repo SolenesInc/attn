@@ -32,6 +32,7 @@ type handler struct {
 	turn        chat.Turn
 	capsJournal string
 	caps        agentCaps
+	launched    *launched
 	message     string
 	usage       *acpconn.UsageUpdate
 
@@ -53,6 +54,16 @@ type sessionOpenMeta struct {
 	InstructionsInSess  bool   `json:"instructions_in_session,omitempty"`
 	InstructionsVersion int    `json:"instructions_version,omitempty"`
 	ToolsHash           string `json:"tools_hash,omitempty"`
+}
+
+type agentState struct {
+	agentCaps
+	Launched *launched `json:"launched,omitempty"`
+}
+
+type launched struct {
+	InstructionsVersion int    `json:"instructions_version"`
+	ToolsHash           string `json:"tools_hash"`
 }
 
 type step struct {
@@ -181,8 +192,21 @@ func (h *handler) Spawn(_ context.Context, s chat.Spawning) (chat.Spawn, error) 
 	if err != nil {
 		return chat.Spawn{}, err
 	}
-	argv := append([]string{executable}, def.Args...)
-	return chat.Spawn{Argv: argv, Env: h.harness.agentEnv(executable, h.harness.inAttn(h.c.ID()), h.c.Tools().Attn), Dir: s.Dir}, nil
+	tools := h.c.Tools()
+	spawn := chat.Spawn{
+		Argv: append([]string{executable}, def.Args...),
+		Env:  h.harness.agentEnv(executable, h.harness.inAttn(h.c.ID()), tools.Attn),
+		Dir:  s.Dir,
+	}
+	if def.PiCommand == "" || !tools.HasAttn() {
+		return spawn, nil
+	}
+	text, version := h.harness.host.Sessions().Instructions(h.c.ID(), true, tools.LaunchMap)
+	if spawn.Env, err = h.harness.withPiExtension(spawn.Env, *tools.Attn, text); err != nil {
+		return chat.Spawn{}, err
+	}
+	spawn.State, err = json.Marshal(agentState{Launched: &launched{InstructionsVersion: version, ToolsHash: s.Desired.ToolsHash}})
+	return spawn, err
 }
 
 func (h *handler) Working(ctx context.Context) (bool, error) {
@@ -228,14 +252,15 @@ func (h *handler) loadCaps(ctx context.Context, journal string) error {
 	if journal == "" || h.capsJournal == journal {
 		return nil
 	}
-	h.caps = agentCaps{}
 	raw, err := h.c.Log().State(ctx)
 	if err != nil {
 		return err
 	}
+	var state agentState
 	if len(raw) > 0 {
-		_ = json.Unmarshal(raw, &h.caps)
+		_ = json.Unmarshal(raw, &state)
 	}
+	h.caps, h.launched = state.agentCaps, state.Launched
 	h.capsJournal = journal
 	return nil
 }
@@ -330,7 +355,7 @@ func (h *handler) answered(s *step, got received, w chatlog.Wait) error {
 		}
 		h.caps = agentCaps{AgentCapabilities: init.AgentCapabilities, Steering: init.Meta.Steering.Supported}
 		h.capsJournal = s.Head.Journal.Host
-		if raw, err := json.Marshal(h.caps); err == nil {
+		if raw, err := json.Marshal(agentState{h.caps, h.launched}); err == nil {
 			s.SetState(raw)
 		}
 		return h.openSession(s)
@@ -472,6 +497,14 @@ func decodeOpenMeta(raw string) sessionOpenMeta {
 }
 
 func (h *handler) instructions(s *step, tools chat.Tools) (*acpconn.SystemPrompt, map[string]any, sessionOpenMeta) {
+	if h.launched != nil {
+		return nil, nil, sessionOpenMeta{
+			Instructed:          true,
+			InstructionsInSess:  true,
+			InstructionsVersion: h.launched.InstructionsVersion,
+			ToolsHash:           h.launched.ToolsHash,
+		}
+	}
 	openMeta := sessionOpenMeta{
 		InstructionsInSess: h.takesInstructionsInSession(),
 		ToolsHash:          s.Desired.ToolsHash,
@@ -1209,7 +1242,7 @@ func (h *handler) started(s *step, got received, options []acpconn.ConfigOption,
 	case meta.InstructionsInSess:
 		applied.Instructed = meta.Instructed
 		applied.InstructionsVersion = meta.InstructionsVersion
-	case s.Applied.Harness == h.harness.def.ID():
+	case s.Applied.Harness == h.harness.def.ID() && !s.Applied.InstructionsInSession:
 		applied.Instructed = s.Applied.Instructed
 		applied.InstructionsVersion = s.Applied.InstructionsVersion
 	}

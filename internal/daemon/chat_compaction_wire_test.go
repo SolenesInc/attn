@@ -369,7 +369,7 @@ func TestSlashCompactCompactsEveryChatWithNoUserRowAndShowsRunningThenDone(t *te
 		{"codex", fakeagent.Codex, "", "context 200000 258400", "after", "Compacted on request · 200k → 31k tokens", protocol.Ptr(31_000), ""},
 		{"opencode", fakeagent.OpenCode, "", "context 412000 1000000", "after", "Compacted on request · from 412k tokens", nil, "attn_record"},
 		{"agy", fakeagent.Agy, "", "Reply with exactly one word: hello", "List the files in this folder.", "Compacted on request · from 10k tokens", nil, ""},
-		{"pi", fakeagent.Pi, fakeagent.PiACPAgentName, "context 120000 272000", "after", "Compacted on request · from 120k tokens", nil, "attn seed show"},
+		{"pi", fakeagent.Pi, fakeagent.PiACPAgentName, "context 120000 272000", "after", "Compacted on request · from 120k tokens", nil, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(t, tc.agent)

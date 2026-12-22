@@ -148,6 +148,9 @@ func Main() {
 	if name == ScriptedACPAgentName || name == CodexACPAgentName || name == OpenCodeACPAgentName || name == PiACPAgentName {
 		os.Exit(runScriptedACP(name))
 	}
+	if name == string(Pi) {
+		os.Exit(runPi())
+	}
 	if journal, ok := recordedACPAgents[name]; ok {
 		os.Exit(runRecordedACP(journal))
 	}

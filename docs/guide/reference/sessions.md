@@ -344,7 +344,7 @@ The rule holds for every way Attn starts an agent: a session you open, a delegat
 
 In any other folder the harness asks, and the session waits for you at the question. `attn state explain` names it. An automation run never waits at the question. It fails and says why, as [Automations](automations.md) describes.
 
-OpenCode, agy and Pi chats start without a folder-trust question. Pi skips a folder's own `.pi` settings and extensions until you trust the folder in Pi.
+OpenCode, agy and Pi chats start without a folder-trust question. Pi skips a folder's own `.pi` settings and extensions until you trust the folder in Pi. A Pi chat connects to attn as an MCP server named `attn`, so do not name another server `attn` in Pi's `mcp.json`.
 </details>
 
 <details>

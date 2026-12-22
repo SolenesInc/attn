@@ -1,13 +1,11 @@
 package claudemod
 
 import (
-	"bytes"
 	"embed"
-	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 
+	"github.com/victorarias/attn/internal/embedfiles"
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/unixsock"
 )
@@ -42,40 +40,5 @@ func Install(dir string) error {
 	if err != nil {
 		return err
 	}
-	return fs.WalkDir(root, ".", func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return err
-		}
-		want, err := fs.ReadFile(root, path)
-		if err != nil {
-			return err
-		}
-		target := filepath.Join(dir, filepath.FromSlash(path))
-		if have, err := os.ReadFile(target); err == nil && bytes.Equal(have, want) {
-			return nil
-		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
-		}
-		return writeWhole(target, want)
-	})
-}
-
-func writeWhole(target string, content []byte) error {
-	staging, err := os.CreateTemp(filepath.Dir(target), ".install-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(staging.Name())
-	if _, err := staging.Write(content); err != nil {
-		staging.Close()
-		return fmt.Errorf("write %s: %w", target, err)
-	}
-	if err := staging.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(staging.Name(), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(staging.Name(), target)
+	return embedfiles.Install(dir, root, 0o644)
 }
