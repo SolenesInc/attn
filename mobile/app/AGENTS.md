@@ -23,6 +23,13 @@ app). Platform-free code lives in `../core`.
   tap until JS listens or takes it with `launchTap`. Taps sent to `MainActivity`
   are dropped when Android recreates a killed activity before React Native has a
   context.
+- A notification tap reaches JS with only the fields that `tapInfo`
+  (`ios/AttnPushModule.swift`) and `Tap` (`AttnPushModule.kt`) list, and the
+  iOS extension must copy each one into `userInfo`. A field missing from one of
+  them is dropped without an error.
+- iOS takes a reply field's placeholder from the notification's category, which
+  the app registers at launch, so it cannot name the chat. Android sets it for
+  each notification.
 - Core and app must share one copy of `effect` and `@noble/*`: `metro.config.ts`,
   `tsconfig.json` `paths` (extensionless so Vite's release pre-bundle loads
   them), and `vitest.config.ts` keep them deduped.
