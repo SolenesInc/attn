@@ -85,7 +85,21 @@ func spawnStubbornApp(t *testing.T, extraEnv ...string) int {
 	return cmd.Process.Pid
 }
 
-func spawnForeignProcess(t *testing.T) int {
+type foreignProcess struct {
+	pid int
+	in  io.Writer
+	out io.Reader
+}
+
+func (p foreignProcess) echo() error {
+	if _, err := io.WriteString(p.in, "\n"); err != nil {
+		return err
+	}
+	_, err := io.ReadFull(p.out, make([]byte, 1))
+	return err
+}
+
+func spawnForeignProcess(t *testing.T) foreignProcess {
 	t.Helper()
 	cmd := exec.Command("cat")
 	in, err := cmd.StdinPipe()
@@ -103,13 +117,11 @@ func spawnForeignProcess(t *testing.T) int {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
 	})
-	if _, err := io.WriteString(in, "\n"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := io.ReadFull(out, make([]byte, 1)); err != nil {
+	stranger := foreignProcess{pid: cmd.Process.Pid, in: in, out: out}
+	if err := stranger.echo(); err != nil {
 		t.Fatalf("cat did not echo, so it may not be running yet: %v", err)
 	}
-	return cmd.Process.Pid
+	return stranger
 }
 
 func shrinkAppStopWaits(t *testing.T) {
@@ -180,7 +192,8 @@ func stoppedInstance(t *testing.T) instanceResolved {
 func TestStopInstanceAppLeavesAForeignPIDAlone(t *testing.T) {
 	shrinkAppStopWaits(t)
 	r := sandboxedInstance(t)
-	pid := spawnForeignProcess(t)
+	stranger := spawnForeignProcess(t)
+	pid := stranger.pid
 	writeAppPID(t, r.DataDir, pid)
 
 	msg, err := stopInstanceApp(r)
@@ -190,8 +203,8 @@ func TestStopInstanceAppLeavesAForeignPIDAlone(t *testing.T) {
 	if !strings.Contains(err.Error(), strconv.Itoa(pid)) {
 		t.Fatalf("stopInstanceApp error = %v, want it to name pid %d", err, pid)
 	}
-	if processGone(pid) {
-		t.Fatalf("pid %d was signalled; a pid file naming a stranger must never be", pid)
+	if err := stranger.echo(); err != nil {
+		t.Fatalf("pid %d was signalled; a pid file naming a stranger must never be: %v", pid, err)
 	}
 }
 
@@ -221,7 +234,8 @@ func TestCleanInstanceRemovesTheAppLocalDataOnlyAfterTheAppExits(t *testing.T) {
 func TestQuitAppPIDRevalidatesOwnershipBeforeSignalling(t *testing.T) {
 	shrinkAppStopWaits(t)
 	r := sandboxedInstance(t)
-	pid := spawnForeignProcess(t)
+	stranger := spawnForeignProcess(t)
+	pid := stranger.pid
 	writeAppPID(t, r.DataDir, pid)
 	pidPath := filepath.Join(r.DataDir, "app.pid")
 
@@ -232,8 +246,8 @@ func TestQuitAppPIDRevalidatesOwnershipBeforeSignalling(t *testing.T) {
 	if !strings.Contains(msg, "another process") {
 		t.Fatalf("quitAppPID = %q, want it to report the pid is another process now", msg)
 	}
-	if processGone(pid) {
-		t.Fatalf("pid %d was signalled after ownership was lost", pid)
+	if err := stranger.echo(); err != nil {
+		t.Fatalf("pid %d was signalled after ownership was lost: %v", pid, err)
 	}
 	if _, err := os.Stat(pidPath); !os.IsNotExist(err) {
 		t.Fatalf("stale app.pid survived: %v", err)
@@ -243,7 +257,8 @@ func TestQuitAppPIDRevalidatesOwnershipBeforeSignalling(t *testing.T) {
 func TestStopInstanceAppFailsClosedOnAnUnidentifiablePID(t *testing.T) {
 	shrinkAppStopWaits(t)
 	r := sandboxedInstance(t)
-	pid := spawnForeignProcess(t)
+	stranger := spawnForeignProcess(t)
+	pid := stranger.pid
 	writeAppPID(t, r.DataDir, pid)
 
 	previous := lookupProcessExecutable
@@ -258,8 +273,8 @@ func TestStopInstanceAppFailsClosedOnAnUnidentifiablePID(t *testing.T) {
 	if !strings.Contains(err.Error(), "could not be identified") {
 		t.Fatalf("cleanInstance error = %v, want it to report the pid could not be identified", err)
 	}
-	if processGone(pid) {
-		t.Fatalf("pid %d was signalled although it could not be identified", pid)
+	if err := stranger.echo(); err != nil {
+		t.Fatalf("pid %d was signalled although it could not be identified: %v", pid, err)
 	}
 	for _, dir := range append(socketDirs(r), r.DataDir, r.AppPath, r.AppLocalData) {
 		if !fileExists(dir) {
@@ -271,7 +286,7 @@ func TestStopInstanceAppFailsClosedOnAnUnidentifiablePID(t *testing.T) {
 func TestCleanInstanceAbortsWhenTheAppRelaunchesWhileStopping(t *testing.T) {
 	shrinkAppStopWaits(t)
 	r := sandboxedInstance(t)
-	relaunched := spawnForeignProcess(t)
+	relaunched := spawnForeignProcess(t).pid
 	pidPath := filepath.Join(r.DataDir, "app.pid")
 	pid := spawnStubbornApp(t, "ATTN_APP_STOP_HELPER_RELAUNCH="+pidPath+"|"+strconv.Itoa(relaunched))
 	writeAppPID(t, r.DataDir, pid)
