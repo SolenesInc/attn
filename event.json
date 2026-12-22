@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: phone outpost courier test reads stale frames after resume",
+  "at": "2026-12-22T08:43:37.050Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51010589671",
+  "repairs": "37e2447e2"
+}
