@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'codes.attn'
+version = '0.0.0'
+
+android {
+  namespace "codes.attn.roundedtext"
+}
+
+dependencies {
+  implementation 'com.facebook.react:react-android'
+}
