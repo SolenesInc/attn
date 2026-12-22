@@ -1,0 +1,1 @@
+Main's Go lint job is green again: a prompt scenario still passed an input that b837b0235 removed. `make check-prompts` now also checks the prompt scenarios, so the landing gate catches this before the push instead of CI after it.
