@@ -3,8 +3,10 @@ package daemon_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
@@ -421,6 +423,37 @@ func TestNonBotACPChatReconcilesInstructionDriftAcrossSettingChanges(t *testing.
 	if third := w.AwaitACPRead(acpPrompt).Text; third != "after bots" {
 		t.Fatalf("third prompt = %q, want plain 'after bots'", third)
 	}
+}
+
+func TestAClaudeChatKeepsItsAgentThroughASettingChangeWhileBackgroundWorkRuns(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	session := claudeChatFake().idle(t, w, app)
+
+	mark := sendToChat(t, app, session, "words-1", "start background work")
+	first := w.HeadlessTask()
+	first.AnswerWithCacheThenIdle("started", 1_000, 5*time.Minute, "bg-1")
+	turnEnded(app, session, mark)
+	w.HeadlessTask().SetBackgroundTasks("bg-1")
+
+	setSetting(t, app, "bots_enabled", "true")
+	mark = sendToChat(t, app, session, "words-2", "how is it going?")
+	second := w.HeadlessTask()
+	if second.Prompt != "how is it going?" || !slices.Equal(second.Argv, first.Argv) {
+		t.Fatalf("with background work running, a message after bots_enabled reached Claude as %q in a process with %q, want the process that runs the work, %q", second.Prompt, second.Argv, first.Argv)
+	}
+	second.AnswerWithCacheThenIdle("still going", 1_000, 5*time.Minute, "bg-1")
+	turnEnded(app, session, mark)
+
+	w.HeadlessTask().SetBackgroundTasks()
+	first.AwaitExited()
+	mark = sendToChat(t, app, session, "words-3", "and now?")
+	third := w.HeadlessTask()
+	if slices.Equal(third.Argv, first.Argv) {
+		t.Fatalf("once the background work ended Claude still runs with %q, want it resumed with the new commands", third.Argv)
+	}
+	third.Answer("done")
+	turnEnded(app, session, mark)
 }
 
 func TestSwitchingProfilesSendsThatProfilesBots(t *testing.T) {

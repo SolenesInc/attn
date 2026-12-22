@@ -583,7 +583,7 @@ func (fx *effects) reconcile(drift chat.Drift, runOpen bool) (chat.ReconcilePlan
 	if fx.s.Switching != nil {
 		return chat.ReconcilePlan{Action: chat.Converging}, nil
 	}
-	if !runOpen && (drift.Instructions || drift.Tools) {
+	if !runOpen && len(fx.s.Core.Tasks()) == 0 && (drift.Instructions || drift.Tools) {
 		return chat.ReconcilePlan{Action: chat.RestartWhenIdle}, nil
 	}
 	now := fx.running()

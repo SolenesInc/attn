@@ -1091,7 +1091,8 @@ func (h *handler) reconcile(s *step, drift chat.Drift, hasInput, isCompact bool)
 	}
 	canRestart := s.session == "" || h.caps.SessionCapabilities.Resume != nil || h.caps.LoadSession
 	takesInSession := s.Applied.InstructionsInSession || h.takesInstructionsInSession()
-	if s.Applied.Agent == h.agent.ID && canRestart && (drift.Tools || (drift.Instructions && takesInSession)) {
+	owesRestart := s.Applied.Agent == h.agent.ID && canRestart && (drift.Tools || (drift.Instructions && takesInSession))
+	if owesRestart && !h.tail.HasActiveBackground(h.agent.ID) {
 		return chat.ReconcilePlan{Action: chat.RestartWhenIdle}, nil
 	}
 	if s.config.option(acpconn.CategoryModel) != nil {
@@ -1113,7 +1114,7 @@ func (h *handler) reconcile(s *step, drift chat.Drift, hasInput, isCompact bool)
 			s.SettleModel(h.harness.def.ID(), cmp.Or(s.Desired.Model, now.ID), cmp.Or(s.Desired.Effort, now.Effort), nil)
 		}
 	}
-	if drift.Instructions && hasInput && !isCompact {
+	if drift.Instructions && !owesRestart && hasInput && !isCompact {
 		tools := h.c.Tools()
 		text, version := h.harness.host.Sessions().Instructions(h.c.ID(), tools.HasAttn(), tools.LaunchMap)
 		if text != "" {

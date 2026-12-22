@@ -249,6 +249,24 @@ func TestACPInSessionInstructionsDriftAndClearReconcile(t *testing.T) {
 					t.Fatalf("idle drift plan = %+v, want RestartWhenIdle", planIdle)
 				}
 
+				background := chat.CallID(agent.ID, "bg-1")
+				handler1.tail.PutCall(background, chatlog.Call{Task: "bg-1", Status: chatlog.CallRunning})
+				planBusy, err := handler1.reconcile(sDrift, chat.Drift{Instructions: true, Tools: true}, true, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if planBusy.Action != chat.Converged || sDrift.Applied != s2.Applied {
+					t.Fatalf("drift plan while background work runs = %+v with Applied %+v, want the restart held and still owed", planBusy, sDrift.Applied)
+				}
+				handler1.tail.DeleteCall(background)
+				planDone, err := handler1.reconcile(sDrift, chat.Drift{Instructions: true, Tools: true}, true, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if planDone.Action != chat.RestartWhenIdle {
+					t.Fatalf("drift plan once background work ended = %+v, want RestartWhenIdle", planDone)
+				}
+
 				rawCaps, err := json.Marshal(tc.initCaps)
 				if err != nil {
 					t.Fatal(err)
