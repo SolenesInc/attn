@@ -557,6 +557,32 @@
       ],
       "client_first": false,
       "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"AB\"]},\n  {\"id\":\"n1\",\"t\":\"p\",\"c\":[\"N\"]},\n  {\"id\":\"b3\",\"t\":\"p\",\"c\":[\"C\"]}\n]}\n"
+    },
+    {
+      "name": "an edit inside a block replaced in the same batch lands once",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello\"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"Old\"]}\n]}\n",
+      "client_ops": [
+        {"op": "replace", "block_id": "b2", "block": {"id": "b2", "t": "toggle", "c": ["T"], "kids": [{"id": "k1", "t": "p", "c": ["Kid"]}]}},
+        {"op": "splice", "block_id": "k1", "at": 3, "ins": "!"}
+      ],
+      "server_ops": [
+        {"op": "splice", "block_id": "b1", "at": 5, "ins": "?"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello?\"]},\n  {\"id\":\"b2\",\"t\":\"toggle\",\"c\":[\"T\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"p\",\"c\":[\"Kid!\"]}\n  ]}\n]}\n"
+    },
+    {
+      "name": "an edit inside a block inserted in the same batch lands once",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello\"]}\n]}\n",
+      "client_ops": [
+        {"op": "insert", "parent_id": "", "index": 1, "block": {"id": "b2", "t": "toggle", "c": ["T"], "kids": [{"id": "k1", "t": "p", "c": ["Kid"]}]}},
+        {"op": "splice", "block_id": "k1", "at": 3, "ins": "!"}
+      ],
+      "server_ops": [
+        {"op": "splice", "block_id": "b1", "at": 5, "ins": "?"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello?\"]},\n  {\"id\":\"b2\",\"t\":\"toggle\",\"c\":[\"T\"],\"kids\":[\n    {\"id\":\"k1\",\"t\":\"p\",\"c\":[\"Kid!\"]}\n  ]}\n]}\n"
     }
   ],
   "rejected": [

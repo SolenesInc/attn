@@ -105,9 +105,10 @@ func applyOpInPlace(doc *Doc, op Op) (Doc, Op, error) {
 		idx := clampIndex(op.Index, len(*listPtr))
 		cp := CloneBlock(*op.Block)
 		*listPtr = slices.Insert(*listPtr, idx, cp)
+		inserted := CloneBlock(cp)
 		rec := op
 		rec.Index = idx
-		rec.Block = &cp
+		rec.Block = &inserted
 		return *doc, rec, nil
 
 	case OpDelete:
@@ -259,10 +260,11 @@ func applyOpInPlace(doc *Doc, op Op) (Doc, Op, error) {
 			}
 		}
 		oldText := RunsPlainText(blkPtr.C)
+		replacement := CloneBlock(cp)
 		*blkPtr = cp
 		rec := op
 		rec.BlockID = targetID
-		rec.Block = &cp
+		rec.Block = &replacement
 		rec.DeletedIDs = removedDescendants
 		rec.OldText = &oldText
 		return *doc, rec, nil
