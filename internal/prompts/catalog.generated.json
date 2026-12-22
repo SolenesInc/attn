@@ -10058,6 +10058,40 @@
           }
         },
         {
+          "id": "follow-up-bot",
+          "delivery": "inbox_content",
+          "description": "The user's follow-up on an answered ask that a bot opened from its own chat, which reaches the bot as the user's message in that chat.",
+          "body": {
+            "kind": "text",
+            "id": "ask.follow-up-bot",
+            "source": "content/ask/follow-up-bot.md",
+            "bindings": [
+              {
+                "name": "subject",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "subject",
+                    "kind": "text",
+                    "description": "The ask's subject, on one line."
+                  }
+                }
+              },
+              {
+                "name": "text",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "text",
+                    "kind": "text",
+                    "description": "The user's follow-up, as they wrote it."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
           "id": "entry",
           "delivery": "message_fragment",
           "description": "One question and the user's answer to it.",
@@ -12914,5 +12948,5 @@
       ]
     }
   ],
-  "definitions_hash": "b963adad2da81fe87dd62b25a9af7a6e3cc2869c811a6aea32c07fc6bc77c222"
+  "definitions_hash": "fb826314cf8f946d5739df10b7ccc0bfcd71d7b77df4702cba4312fdee790732"
 }

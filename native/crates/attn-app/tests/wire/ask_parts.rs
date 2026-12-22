@@ -234,6 +234,22 @@ fn a_press_on_a_choice_answers_a_short_question_once_and_the_card_then_shows_the
 }
 
 #[test]
+fn a_short_question_shows_its_subject_only_where_it_says_more_than_the_question() {
+    let mut same = warning();
+    same.subject = "How early should I warn you?".into();
+    let mut world = open_chat(vec![warning()], vec![], json!([card_for("a-warn")]));
+    world.settle_until("the card draws the question", |world| has(world, &pill(1)));
+    assert!(says(&world, "Renewal warnings") && says(&world, "How early should I warn you?"));
+
+    let mut world = open_chat(vec![same], vec![], json!([card_for("a-warn")]));
+    world.settle_until("the card draws the question", |world| has(world, &pill(1)));
+    assert!(
+        !has(&world, "asks.subject"),
+        "a subject that repeats the question is left out"
+    );
+}
+
+#[test]
 fn a_question_whose_body_has_more_to_read_or_answer_draws_whole_with_send() {
     let id = "a-cache1";
     let mut world = open_chat(vec![cache_store()], vec![], json!([card_for(id)]));

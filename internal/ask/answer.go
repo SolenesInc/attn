@@ -128,16 +128,26 @@ func Answered(ask protocol.Ask) (string, error) {
 	return strings.Join(sections, "\n\n"), nil
 }
 
+// FollowUp words the user's follow-up for the ask's addressee.
 func FollowUp(ask protocol.Ask, text string) (string, error) {
+	return followUp(text, func(text string) string {
+		return prompts.RenderText("ask", "follow-up", prompts.Values{"subject": strconv.Quote(ask.Subject), "ask_id": ask.ID, "text": blockquote(text)})
+	})
+}
+
+// FollowUpToBot words the user's follow-up for the bot that asked from its own chat.
+func FollowUpToBot(ask protocol.Ask, text string) (string, error) {
+	return followUp(text, func(text string) string {
+		return prompts.RenderText("ask", "follow-up-bot", prompts.Values{"subject": Plain(ask.Subject), "text": text})
+	})
+}
+
+func followUp(text string, words func(string) string) (string, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return "", fmt.Errorf("write the follow-up")
 	}
-	followUp := prompts.RenderText("ask", "follow-up", prompts.Values{
-		"subject": strconv.Quote(ask.Subject),
-		"ask_id":  ask.ID,
-		"text":    blockquote(text),
-	})
+	followUp := words(text)
 	if len(followUp) > MaxAnswerBytes {
 		return "", fmt.Errorf("a follow-up holds at most %d KiB", MaxAnswerBytes>>10)
 	}
