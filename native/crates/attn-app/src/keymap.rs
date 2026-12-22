@@ -23,7 +23,7 @@ impl Binding {
         }
     }
 
-    fn collides(&self, other: &Binding, platform: KeyPlatform) -> bool {
+    pub(crate) fn collides(&self, other: &Binding, platform: KeyPlatform) -> bool {
         match (self, other) {
             (
                 Binding::Sequence { leader: a, then: x },

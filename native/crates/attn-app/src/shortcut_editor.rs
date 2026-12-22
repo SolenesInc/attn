@@ -305,6 +305,16 @@ fn apply(
             name_of(state, protected)
         )));
     }
+    let own = |holder: &&Action| holder.module_command().is_none();
+    if action.module_command().is_some()
+        && let Some(held) = holders.iter().find(own)
+    {
+        return Err(ShortcutError::Backend(format!(
+            "{} runs “{}” in every profile. Unbind that first.",
+            keymap.label(binding),
+            name_of(state, held)
+        )));
+    }
     if !holders.is_empty() {
         state.window.shortcut_editor.pending = Some(Pending {
             action: action.clone(),
@@ -401,21 +411,34 @@ fn write_overrides(state: &mut State, changes: Vec<(Action, Option<Value>)>, tx:
 
 fn write_module_keys(state: &mut State, changes: Vec<(Action, Option<Value>)>, tx: &mut Tx) {
     let stored = Stored::modules(state);
+    let platform = keymap(state).platform();
     let mut keys = object_of(value_in(state, &stored));
     for (action, value) in changes {
         let Some(name) = action.module_command() else {
             continue;
         };
-        match value.filter(|value| !value.is_null()) {
-            Some(value) => keys.insert(name, value),
-            None => keys.remove(&name),
-        };
+        keys.remove(&name);
+        if let Some(value) = value.filter(|value| !value.is_null()) {
+            free_module_keys(&mut keys, &value, platform);
+            keys.insert(name, value);
+        }
     }
     let value = match keys.is_empty() {
         true => String::new(),
         false => Value::Object(keys).to_string(),
     };
     write(state, stored, value, tx);
+}
+
+/// Takes the keys of `value` from every command that `keys` holds, also one whose module is gone
+/// or no longer offers it, so that the command does not take them back when it returns.
+fn free_module_keys(keys: &mut Map<String, Value>, value: &Value, platform: KeyPlatform) {
+    let Some(binding) = keymap::parse_binding(value, platform) else {
+        return;
+    };
+    keys.retain(|_, held| {
+        keymap::parse_binding(held, platform).is_none_or(|held| !binding.collides(&held, platform))
+    });
 }
 
 fn write_own(state: &mut State, changes: Vec<(Action, Option<Value>)>, tx: &mut Tx) {

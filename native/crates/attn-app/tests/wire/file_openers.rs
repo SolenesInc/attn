@@ -354,13 +354,23 @@ return {
 /// The app with the Tables module's `grid` screen in a tile beside a terminal, CSV files opening
 /// in it, and its row dragging `file` out.
 fn start_on_grid(folder: &str, file: &str, settings: BTreeMap<String, String>) -> World {
+    start_on_grid_of(folder, file, settings, |daemon| daemon)
+}
+
+fn start_on_grid_of(
+    folder: &str,
+    file: &str,
+    settings: BTreeMap<String, String>,
+    placed: impl FnOnce(Daemon) -> Daemon,
+) -> World {
     let mut state = super::terminal::showing(vec![super::terminal::pane("t1", "r1")], "daemon-1");
     state.settings = Some(settings);
     let desktop = (state.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
     let grid = json!({"type": "tile", "tile_id": "grid", "tile_kind": "module",
         "tile_params": json!({"module": "tables", "screen": "grid"}).to_string()});
     desktop.tree_json = row([pane("t1"), grid]).to_string();
-    let mut world = World::start_sized(Daemon::scripted().state(state), (1600.0, 1000.0));
+    let daemon = placed(Daemon::scripted().state(state));
+    let mut world = World::start_sized(daemon, (1600.0, 1000.0));
     let grid = (ROW.replace("FOLDER", folder)).replace("FILE", file);
     world
         .daemon
@@ -414,6 +424,15 @@ fn files_dropped_on_a_screen_open_as_attn_open_opens_them_when_it_opens_the_type
     assert!(!lit(&world));
     world.advance(std::time::Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
+
+    let mut in_the_system_app = start_on_grid(&folder, "cities.csv", opening("csv", ""));
+    in_the_system_app.gesture(|app| app.runtime.drop_files(vec![path("cities.csv")], Some(at)));
+    in_the_system_app.settle();
+    assert_eq!(text(&in_the_system_app, "notice.text"), None);
+    assert!(
+        in_the_system_app.opened_links().is_empty(),
+        "a drop starts no program"
+    );
 }
 
 #[cfg(unix)]
@@ -462,16 +481,23 @@ fn a_row_drags_its_file_out_and_a_press_on_it_stays_a_press() {
 }
 
 #[test]
-fn while_tile_calls_are_off_a_screen_takes_no_drop_and_drags_nothing_out() {
+fn off_or_away_from_the_home_s_machine_a_screen_takes_no_drop_and_drags_nothing_out() {
     let (_held, folder) = folder_with(&["cities.csv"]);
-    let mut settings = opening("csv", "tables/grid");
-    settings.insert("tile_calls_enabled".into(), "false".into());
-    settings.insert("file_openers.effective".into(), String::new());
-    let mut world = start_on_grid(&folder, "cities.csv", settings);
-    let at = middle(&world, "said");
-    let file = std::path::PathBuf::from(format!("{folder}/cities.csv"));
-    world.gesture(|app| app.runtime.drop_files(vec![file], Some(at)));
-    world.settle();
-    assert!(docked(&world).is_empty());
-    assert!(!drags_out(&mut world));
+    let mut off = opening("csv", "tables/grid");
+    off.insert("tile_calls_enabled".into(), "false".into());
+    off.insert("file_openers.effective".into(), String::new());
+    let on = opening("csv", "tables/grid");
+    for mut world in [
+        start_on_grid(&folder, "cities.csv", off),
+        start_on_grid_of(&folder, "cities.csv", on, |daemon| {
+            daemon.relaying_to("mac-1", "oma")
+        }),
+    ] {
+        let at = middle(&world, "said");
+        let file = std::path::PathBuf::from(format!("{folder}/cities.csv"));
+        world.gesture(|app| app.runtime.drop_files(vec![file], Some(at)));
+        world.settle();
+        assert!(docked(&world).is_empty());
+        assert!(!drags_out(&mut world));
+    }
 }

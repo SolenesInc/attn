@@ -11,7 +11,9 @@ use rune::Chord;
 use serde_json::{Value, json};
 
 use super::palette;
-use super::shortcut_editor::{click, keeping_in, open_editor, pending, physical};
+use super::shortcut_editor::{
+    alert, click, default_chord, keeping_in, open_editor, pending, physical,
+};
 
 const BLANK: &str = r#"
 local ui = require("@rune/ui")
@@ -166,12 +168,22 @@ fn the_palette_runs_a_titled_command_for_the_active_tile_first_and_says_how_it_e
 
 #[test]
 fn a_key_the_person_sets_runs_the_command_once_however_long_it_is_held() {
-    let mut world = started(keeping_in(showing(&["g1"], "g1")));
+    let mut state = showing(&["g1"], "g1");
+    let key = |key: &str| json!({"key": key, "meta": true, "alt": true});
+    let of_a_removed_module = json!({"gone/export": key("y"), "gone/sync": key("u")});
+    let settings = state.settings.as_mut().unwrap();
+    settings.insert("module.keys".into(), of_a_removed_module.to_string());
+    let mut world = started(keeping_in(state));
     world
         .daemon
         .on("run_module_command", |r| ended(r, "ok", None, None));
     open_editor(&mut world);
     click(&mut world, KEYS_OF_COUNT);
+    let of_attn = default_chord(&attn_app::Action::SessionNew);
+    physical(&mut world, &of_attn.to_string());
+    assert_eq!(pending(&world), None, "attn's own key is every profile's");
+    assert!(alert(&world).is_some_and(|why| why.contains("in every profile")));
+    assert!(world.daemon.sent_of("set_setting").is_empty());
     physical(&mut world, "mod+alt+y");
     assert_eq!(pending(&world), None);
     click(&mut world, "shortcut-editor.done");
@@ -179,6 +191,10 @@ fn a_key_the_person_sets_runs_the_command_once_however_long_it_is_held() {
         .find(|write| write["key"] == "module.keys")
         .expect("the key is kept");
     assert_eq!(write["profile_id"], "work");
+    let kept: Value = serde_json::from_str(write["value"].as_str().unwrap()).unwrap();
+    assert!(kept.get("tables/count").is_some(), "{kept}");
+    assert!(kept.get("gone/export").is_none(), "its key is taken");
+    assert_eq!(kept["gone/sync"], key("u"));
 
     press(&mut world, "mod+alt+y");
     assert_eq!(runs(&world).len(), 1);

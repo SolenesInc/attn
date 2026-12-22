@@ -45,7 +45,9 @@ impl Openers {
     pub(crate) fn opens(&self, opener: &str, path: &str) -> bool {
         file_type(path)
             .and_then(|file_type| self.types.get(&file_type))
-            .is_some_and(|known| known.options.iter().any(|option| option == opener))
+            .is_some_and(|known| {
+                !known.opener.is_empty() && known.options.iter().any(|option| option == opener)
+            })
     }
 }
 

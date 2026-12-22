@@ -3,16 +3,17 @@
 Keyboard actions are listed in a cheat sheet and rebindable; many palette commands have no shortcut. The cheat
 sheet shows the keys by category. The editor lets the user rebind an action by
 recording a combination or a two-step chord, warns when the keys belong to
-another action, and resets or unbinds an action. A module's titled commands can take shortcuts too. It also lets the user choose which
-shortcuts the sidebar's dock shows as key hints. Rebinds and the dock are
-one daemon setting, so they follow the user to every window and survive
-restarts.
+another action, and resets or unbinds an action. It also lets the user choose
+which shortcuts the sidebar's dock shows as key hints. A module's titled
+commands can take shortcuts too. attn's rebinds and the dock are one home
+setting, and the module commands' shortcuts are a setting of each profile, so
+they follow the user to every window and survive restarts.
 
 ## Sub-features
 
 - `cheatsheet`: every shortcut by category, with its keys, and the vim keys documents read by and lists move by while `vim_mode_enabled` is on ([markdown.md](markdown.md)).
 - `shortcut-editor`: rebind by recording keys, reset one, unbind one, or restore every default. On macOS it opens with the "Quick Capture · system-wide" section, whose global shortcut records there ([quick-capture.md](quick-capture.md)).
-- `conflicts`: the editor asks to Reassign when another action holds the keys, and refuses keys that a required action holds.
+- `conflicts`: the editor asks to Reassign when another action holds the keys, and refuses keys that a required action holds. A module's command cannot take a key of attn's own, because that key is every profile's.
 - `protected`: Settings, Keyboard shortcuts and Quit can be rebound but never unbound.
 - `chords`: a leader combination, then one key, within 600 ms.
 - `dock`: the shortcuts the sidebar dock shows, in order, and the dock hidden or shown.

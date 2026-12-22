@@ -77,7 +77,7 @@ fn defaults() -> Keymap {
 }
 
 /// The single combination `action` has by default on this platform, as `Chord::parse` reads it.
-fn default_chord(action: &Action) -> Chord {
+pub(super) fn default_chord(action: &Action) -> Chord {
     match defaults().binding(action) {
         Some(Binding::Chord(chord)) => chord,
         other => panic!("{} has no single chord: {other:?}", action.id()),
@@ -234,7 +234,7 @@ pub(super) fn pending(world: &World) -> Option<String> {
         .and_then(|n| n.name)
 }
 
-fn alert(world: &World) -> Option<String> {
+pub(super) fn alert(world: &World) -> Option<String> {
     world
         .screen()
         .all(Target::role("alert"))
