@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -224,14 +225,12 @@ func (s *Store) writeVersion(profile, name string, h *history, number int, now t
 		return err
 	}
 	folder := s.Folder(profile, name)
-	held := contents{}
-	if isFolder(folder) {
-		if held, err = readFolder(folder); err != nil {
-			return cannotKeep(err)
-		}
-		if err := s.keepHeld(profile, name, h, held, now); err != nil {
-			return err
-		}
+	held, err := replaceable(folder, version)
+	if err != nil {
+		return err
+	}
+	if err := s.keepHeld(profile, name, h, held, now); err != nil {
+		return err
 	}
 	h.Writing = &number
 	if err := s.writeHistory(profile, name, *h); err != nil {
@@ -245,6 +244,26 @@ func (s *Store) writeVersion(profile, name string, h *history, number int, now t
 		h.Shipped = version.hash()
 	}
 	return s.writeHistory(profile, name, *h)
+}
+
+// replaceable is the module files a folder holds, none when there is no folder. It refuses a folder
+// that attn cannot keep, or in which it cannot write the files of with.
+func replaceable(folder string, with contents) (contents, error) {
+	if !isFolder(folder) {
+		return contents{}, nil
+	}
+	held, err := readFolder(folder)
+	if err != nil {
+		return contents{}, cannotKeep(err)
+	}
+	left, err := leftInFolders(folder, held, with)
+	if err != nil {
+		return contents{}, err
+	}
+	if len(left) > 0 {
+		return contents{}, refused(CodeBadFolder, "a file here has the name of a folder in %s that still holds %s, so nothing changed", folder, strings.Join(left, ", "))
+	}
+	return held, nil
 }
 
 func cannotKeep(err error) error {

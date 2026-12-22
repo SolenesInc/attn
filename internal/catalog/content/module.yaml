@@ -109,7 +109,7 @@ commands:
       - {code: bad_name, fix: "Give module.toml a name of lowercase letters, digits and dashes, starting with a letter, and not attn."}
       - {code: bad_manifest, fix: "Fix each problem the message names in module.toml and push again. The running version stays."}
       - {code: bad_script, fix: "Fix the script the message names and push again. The running version stays."}
-      - {code: bad_folder, fix: "Remove or replace each file the message names. When it names .attn-pull, pull the module into a new folder, make your change there, and push that folder."}
+      - {code: bad_folder, fix: "Remove or replace each file the message names. When it names a folder that still holds something, that is the module's folder on the home: ask the user to take it out there, then push again. When it names .attn-pull, pull the module into a new folder, make your change there, and push that folder."}
       - {code: too_large, fix: "Take the large files out of the folder and push again."}
       - {code: no_checker, fix: "This attn has no attn-module-check beside attnd, so the running version stays. Install the attn app, which carries it."}
       - {code: write_failed, fix: "The module runs your files. Make the folder writable, then push it again to record that: pushing the same files changes nothing."}

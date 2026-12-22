@@ -141,6 +141,61 @@ func TestModulesRunAWholePushedFolderOrChangeNothing(t *testing.T) {
 	}
 }
 
+func TestModulesReplaceNoFolderThatHoldsWhatIsNoPartOfThem(t *testing.T) {
+	requireModuleChecker(t)
+	w, app, cli := newModulesWorld(t)
+	w.closeWatchWindows()
+	withFile, withFolder := boardFiles("one"), boardFiles("one")
+	withFile["parts"] = "one file\n"
+	withFolder["parts/row.txt"] = "a row\n"
+	flat, nested := w.Path("flat"), w.Path("nested")
+	writeModuleFiles(t, flat, withFile)
+	writeModuleFiles(t, nested, withFolder)
+	pushModule(t, cli, flat)
+	pushModule(t, cli, nested)
+	folder := protocol.Deref(shownModule(t, cli, "board").Folder)
+	store := filepath.Dir(filepath.Dir(folder))
+	newer := maps.Clone(withFile)
+	newer["parts"] = "another file\n"
+	writeModuleFiles(t, flat, newer)
+
+	for left, leave := range map[string]func(string) error{
+		"parts/.DS_Store": func(at string) error { return os.WriteFile(at, []byte("finder"), 0o644) },
+		"parts/empty":     func(at string) error { return os.Mkdir(at, 0o755) },
+	} {
+		at := filepath.Join(folder, filepath.FromSlash(left))
+		if err := leave(at); err != nil {
+			t.Fatal(err)
+		}
+		shown, paths := jsonOf(t, shownModule(t, cli, "board")), pathsUnder(t, store)
+		for command, args := range map[string]any{
+			"module push": command.ModulePushArgs{Folder: flat},
+			"module undo": command.ModuleUndoArgs{Module: "board"},
+		} {
+			if code, message := refusedModule(t, cli, command, args); code != "bad_folder" || !strings.Contains(message, left) {
+				t.Fatalf("%s of a file parts over a folder that holds %s: %s %q, want bad_folder naming it", command, left, code, message)
+			}
+			if after := jsonOf(t, shownModule(t, cli, "board")); after != shown {
+				t.Fatalf("the refused %s left %s, want %s", command, after, shown)
+			}
+			if after := pathsUnder(t, store); !slices.Equal(after, paths) {
+				t.Fatalf("the refused %s changed the home's module folders from %q to %q", command, paths, after)
+			}
+		}
+		if err := os.Remove(at); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := os.WriteFile(filepath.Join(folder, "parts", ".DS_Store"), []byte("finder"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	refusedModule(t, cli, "module push", command.ModulePushArgs{Folder: flat})
+	mark := len(app.Log())
+	writeModuleFiles(t, folder, map[string]string{"board.luau": screenScript("saved after")})
+	awaitModuleSource(app, mark, "board", 3)
+}
+
 func TestModulesStartAProgramAgainOnlyWhenThePersonPushedItsChange(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()

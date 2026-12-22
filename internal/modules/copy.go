@@ -228,19 +228,17 @@ func (s *Store) runPushed(profile, name string, c Copy, version Version, now tim
 	if err := s.refuseStale(profile, name, h, version.Hash, c.Pulled); err != nil {
 		return Taken{}, err
 	}
-	if folder := s.Folder(profile, name); isFolder(folder) {
-		held, err := readFolder(folder)
-		if err != nil {
-			return Taken{}, cannotKeep(err)
+	present, err := replaceable(s.Folder(profile, name), c.contents())
+	if err != nil {
+		return Taken{}, err
+	}
+	if present.hash() != version.Hash {
+		newest := h.newest()
+		if err := s.keepHeld(profile, name, &h, present, now); err != nil {
+			return Taken{}, err
 		}
-		if held.hash() != version.Hash {
-			newest := h.newest()
-			if err := s.keepHeld(profile, name, &h, held, now); err != nil {
-				return Taken{}, err
-			}
-			if h.newest() > newest {
-				taken.Kept = h.newest()
-			}
+		if h.newest() > newest {
+			taken.Kept = h.newest()
 		}
 	}
 	number, held := s.versionHolding(name, h, version.Hash)

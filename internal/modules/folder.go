@@ -194,6 +194,49 @@ func writeFolder(dir string, held, with contents) error {
 	return nil
 }
 
+// leftInFolders is what stays in the folders a write replaces with files: what is no part of the
+// module, and empty folders.
+func leftInFolders(dir string, held, with contents) ([]string, error) {
+	var left []string
+	for _, name := range slices.Sorted(maps.Keys(with.Files)) {
+		target := filepath.Join(dir, filepath.FromSlash(name))
+		if !isFolder(target) {
+			continue
+		}
+		err := filepath.WalkDir(target, func(at string, entry fs.DirEntry, err error) error {
+			if err != nil || at == target {
+				return err
+			}
+			rel, err := filepath.Rel(dir, at)
+			if err != nil {
+				return err
+			}
+			found := filepath.ToSlash(rel)
+			if held.Files.Has(found) || entry.IsDir() && PartOfModule(found) && held.anyUnder(found) {
+				return nil
+			}
+			left = append(left, found)
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return left, nil
+}
+
+func (c contents) anyUnder(folder string) bool {
+	for name := range c.Files {
+		if strings.HasPrefix(name, folder+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // holdsOthers says whether a folder holds something that is no part of a module, at any depth.
 func holdsOthers(dir string) bool {
 	found := errors.New("found")
