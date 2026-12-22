@@ -179,6 +179,23 @@ fn closing_the_views_tab_tells_the_home_the_panel_shows_no_view() {
     assert!(!says(&world, "Try the switcher"));
 }
 
+#[test]
+fn closing_the_sheet_tells_the_home_the_view_is_gone_and_opening_it_names_the_view_again() {
+    let mut world = on_the_view();
+    let shown = told(&world).last().cloned().unwrap();
+    open_sheet(&mut world);
+    world.settle();
+    assert!(!has(&world, "asks.ask"), "the sheet is closed");
+    let last = told(&world).last().cloned().unwrap();
+    assert!(last.get("tile_id").is_none(), "no view: {last}");
+
+    open_sheet(&mut world);
+    world.settle();
+    let again = told(&world).last().cloned().unwrap();
+    assert_eq!(again["tile_id"], shown["tile_id"]);
+    assert_eq!(again["path"], VIEW);
+}
+
 fn focused(world: &World) -> Option<String> {
     world.screen().focused().and_then(|n| n.key)
 }

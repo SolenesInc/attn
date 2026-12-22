@@ -793,9 +793,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let launch_tiles = launch_tile::poll(state, now, &vis, tx);
     let lost_keyboard = focus::return_tile_keyboard(state, tx);
     let scripted = view::follow_scripts(state, now, &vis, tx);
-    if asks::is_open(state) {
-        asks::panel::follow_view(state, tx);
-    }
+    asks::panel::follow_view(state, tx);
     pre_changed || lost_keyboard || scripted || browsed_pages || pictured || launch_tiles
 }
 
