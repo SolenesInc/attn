@@ -106,6 +106,6 @@ func (d *Daemon) forgetModuleScreenReports(client *wsClient) {
 }
 
 func (d *Daemon) moduleScreenState(profileID string, run moduleScreenRun) (shown bool, problems []protocol.ScreenProblem, warnings []string) {
-	fix := fmt.Sprintf("Fix the script in the module's folder and save it: each window runs the new version at once, and this problem goes once it runs well. attn module show %s says when a save has a problem and does not run.", run.module)
+	fix := fmt.Sprintf("Fix the script in a copy from attn module pull %s, then push the copy: each window runs the new version at once, and this problem goes once it runs well.", run.module)
 	return d.home.moduleScreenReports.said(profileID, run, fix)
 }

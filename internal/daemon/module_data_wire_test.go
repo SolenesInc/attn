@@ -36,9 +36,7 @@ func TestModulesLetAScreenChangeItsModulesDataAsThePerson(t *testing.T) {
 	folder := newModuleFolder(t, cli, "tasks")
 	writeModuleFiles(t, folder, tasksModuleFiles(t))
 	mark := len(app.Log())
-	if applied := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "tasks"}); !applied.Applied {
-		t.Fatalf("apply = %+v, want the tasks module applied", applied)
-	}
+	runFolder(t, cli, "tasks")
 	profile := awaitModuleSource(app, mark, "tasks", 1).ProfileID
 	change := func(path []string, value any) (protocol.ChangeModuleDataResultEvent, protocol.ModuleDataChangedEvent) {
 		t.Helper()
@@ -117,7 +115,7 @@ func TestModulesTellAnAppWhichDataItKeepsAndTheHomeHoldsNoneOfIt(t *testing.T) {
 	files["module.toml"] += "\n[data.filter]\nin = \"window\"\n\n[data.folded]\nin = \"machine\"\n"
 	writeModuleFiles(t, newModuleFolder(t, cli, "tasks"), files)
 	mark := len(app.Log())
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "tasks"})
+	runFolder(t, cli, "tasks")
 	applied := awaitModuleSource(app, mark, "tasks", 1)
 	want := []protocol.ModuleLocalData{{Name: "filter", In: protocol.ModuleDataInWindow}, {Name: "folded", In: protocol.ModuleDataInMachine}}
 	if !slices.Equal(applied.LocalData, want) {
@@ -183,9 +181,7 @@ func TestModulesKeepWhatAScreenWritesAfterTheHomeRestarts(t *testing.T) {
 	folder := newModuleFolder(t, cli, "tasks")
 	writeModuleFiles(t, folder, tasksModuleFiles(t))
 	mark := len(app.Log())
-	if applied := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "tasks"}); !applied.Applied {
-		t.Fatalf("apply = %+v, want the tasks module applied", applied)
-	}
+	runFolder(t, cli, "tasks")
 	profile := awaitModuleSource(app, mark, "tasks", 1).ProfileID
 	kept := map[string]any{"title": "on my way", "refused": "program telegram of tasks, which runs command reply, is not running"}
 	id := "kept-reply"

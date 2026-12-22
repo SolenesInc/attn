@@ -53,9 +53,7 @@ func newWatchedModule(t *testing.T, w *world, cli *client.Client) *watchedModule
 func (m *watchedModule) apply(manifest string) {
 	m.t.Helper()
 	writeModuleFiles(m.t, m.folder, map[string]string{"module.toml": manifest})
-	if applied := runModule[protocol.ModuleApplyResult](m.t, m.cli, "module apply", command.ModuleApplyArgs{Module: "feed"}); !applied.Applied {
-		m.t.Fatalf("apply = %+v, want a new version", applied)
-	}
+	runFolder(m.t, m.cli, "feed")
 	m.settle()
 }
 
@@ -263,7 +261,7 @@ func TestModulesListAShownProgramAsWaitingWhileItIsDueAndStopItWhenItsLineChange
 		m.ran("watch", 3, "started again while its module is shown")
 
 		writeModuleFiles(t, m.folder, map[string]string{"module.toml": strings.Replace(watchManifest, "every = \"10s\"\n", "", 1)})
-		if code, message := refusedModule(t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"}); code != "bad_manifest" || !strings.Contains(message, "program.watch") {
+		if code, message := refusedFolder(t, cli, "feed"); code != "bad_manifest" || !strings.Contains(message, "program.watch") {
 			t.Fatalf("applying when = \"shown\" without every = %s %q, want bad_manifest naming program.watch", code, message)
 		}
 	})

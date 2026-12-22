@@ -12028,14 +12028,6 @@ const ModelTierSourceOverride ModelTierSource = "override"
 const ModelTierSourceShipped ModelTierSource = "shipped"
 const ModelTierStandard ModelTier = "standard"
 
-type ModuleApplyResult struct {
-	// Applied corresponds to the JSON schema field "applied".
-	Applied bool `json:"applied"`
-
-	// Module corresponds to the JSON schema field "module".
-	Module ModuleListing `json:"module"`
-}
-
 type ModuleAt string
 
 const ModuleAtEnd ModuleAt = "end"

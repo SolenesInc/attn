@@ -100,7 +100,7 @@ Screens write their own module's data with `store.put(...parts, value)` and `sto
 
 ## When it goes wrong
 
-- A save runs with no command. One with a problem does not run: `attn module show <module>` lists each problem with its file and line.
+- A push with a problem changes nothing and lists each problem with its file and line. A save in the module's own folder with a problem does not run, and `attn module show <module>` lists its problems.
 - An error in a handler or an `order` function leaves the screen drawn. A tile and the sidebar show the error above the screen; the title bar and a chat card do not. `attn module show <module>` lists a script's errors and warnings only while a desktop window shows the screen. Phone screens report neither there.
 - An `order` function that errors omits its item and reports the error once.
 - A warning names a prop or colour that the screen ignored, such as ``unknown prop `p` (ignored)``, or holds text the script passed to `warn`. The screen still draws, and only `attn module show` lists warnings.

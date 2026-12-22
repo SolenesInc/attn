@@ -34,6 +34,14 @@ func pushModule(t *testing.T, cli *client.Client, folder string) protocol.Module
 	return runModule[protocol.ModulePushResult](t, cli, "module push", command.ModulePushArgs{Folder: folder})
 }
 
+// copyShippedModule gives the profile a folder of its own for a module that a plugin ships, with the
+// files the plugin ships.
+func copyShippedModule(t *testing.T, w *world, cli *client.Client, name string) (folder string) {
+	t.Helper()
+	pushModule(t, cli, pullModule(t, cli, name, w.Path("copies", name)))
+	return moduleFolder(t, cli, name)
+}
+
 func pathsUnder(t *testing.T, dir string) []string {
 	t.Helper()
 	var paths []string

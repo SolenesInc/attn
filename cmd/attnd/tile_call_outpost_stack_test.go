@@ -37,7 +37,7 @@ func TestAnAgentOnAnOutpostCallsTheHomesTilesByTheEffectTheHomeDecides(t *testin
 			t.Fatal(err)
 		}
 	}
-	person("module", "apply", "mail")
+	person("module", "push", *made.Module.Folder)
 	person("module", "start", "mail")
 	started, desktop, _ := o.home.RequestSpawn(o.pair.App, fakeagent.Claude, o.outpost.Path("shop"), func(m *protocol.SpawnSessionMessage) { m.Host = &o.pair.Host })
 	claude := o.outpost.LaunchedCarrying(o.pair.App.Terminal(string(started.ID)))

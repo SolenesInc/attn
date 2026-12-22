@@ -90,7 +90,7 @@ func newBoardModule(t *testing.T, app *testworld.Peer, cli *client.Client, frame
 		t.Fatal(err)
 	}
 	mark := len(app.Log())
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "board"})
+	runFolder(t, cli, "board")
 	awaitModuleSource(app, mark, "board", 1)
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "board", Program: "board"})
 }
@@ -480,7 +480,7 @@ func TestTurningSurfacesOnDrawsTheSurfaceOfAProgramAlreadyRunning(t *testing.T) 
 		t.Fatal(err)
 	}
 	mark := len(app.Log())
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "drawn"})
+	runFolder(t, cli, "drawn")
 	awaitModuleSource(app, mark, "drawn", 1)
 	mark = len(app.Log())
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "drawn", Program: "drawn"})

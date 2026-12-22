@@ -72,13 +72,13 @@ func TestAScreenHearsAProgramStartStopChangeAndCrashButNothingAsATimedOneRuns(t 
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
 	ctl := newFeedModule(t, w, cli)
-	folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "feed"}).Module.Folder)
+	folder := moduleFolder(t, cli, "feed")
 	writeModuleFiles(t, folder, map[string]string{"module.toml": feedManifest + pollProgram, "poll": pollScript})
 	if err := os.Chmod(filepath.Join(folder, "poll"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	mark := len(app.Log())
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+	runFolder(t, cli, "feed")
 	awaitScreenPrograms(app, mark, screenPrograms{"adapter": protocol.ModuleProgramStatusStopped, "poll": protocol.ModuleProgramStatusStopped})
 
 	armings := w.clock.Armings()
@@ -104,7 +104,7 @@ func TestAScreenHearsAProgramStartStopChangeAndCrashButNothingAsATimedOneRuns(t 
 
 	mark = len(app.Log())
 	writeModuleFiles(t, folder, map[string]string{"settings.json": "{}"})
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+	runFolder(t, cli, "feed")
 	awaitScreenPrograms(app, mark, screenPrograms{"adapter": protocol.ModuleProgramStatusChanged, "poll": protocol.ModuleProgramStatusChanged})
 
 	mark = len(app.Log())

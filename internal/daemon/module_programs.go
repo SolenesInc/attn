@@ -998,7 +998,7 @@ func (d *Daemon) runModuleStart(_ context.Context, c command.Caller, a command.M
 		return nil, command.Refuse("person_only", "only the person starts a program; an agent session asked to start %s", programsLabel(a.Module, a.Program))
 	}
 	if source.Version == 0 && source.Plugin == "" {
-		return nil, command.Refuse(modules.CodeNotApplied, "%s runs as attn ships it, and a program runs only from a version of the profile's own", a.Module)
+		return nil, command.Refuse(modules.CodeBuiltIn, "%s runs as attn ships it, and a program runs only from a version of the profile's own", a.Module)
 	}
 	result := protocol.ModuleProgramsResult{Programs: []protocol.ModuleProgramListing{}}
 	for _, program := range programs {

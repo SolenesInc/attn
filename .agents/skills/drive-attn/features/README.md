@@ -343,7 +343,7 @@ HEAD.
 - [Profiles](profiles.md) (people): Separate worlds for the user's work. Nothing in one profile exists in another.
 - [Outposts](outposts.md) (both): Agents and terminals on other machines, driven from the home's app.
 - [Bots](bots.md) (both): Permanent agents the user messages at any time, behind an experimental setting.
-- [Modules](modules.md) (both): Luau screens over attn's own data, in the sidebar or a tile, written and applied by agents, behind an experimental setting.
+- [Modules](modules.md) (both): Luau screens over attn's own data, in the sidebar or a tile, written and pushed by agents, behind an experimental setting.
 - [Machine health](machines.md) (both): Each machine's load and one health word, in a tile, a title-bar button, Settings and `attn machine ls`, behind an experimental setting.
 - [Phones](phones.md) (people): A paired phone sees one profile's agents through the Home Gateway.
 

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "0d08cfbf2c60";
+pub const PROTOCOL_VERSION: &str = "ea02dc8b907c";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -14104,11 +14104,6 @@ impl ModelCostsResultEvent {
 }
 pub type ModelTier = String;
 pub type ModelTierSource = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ModuleApplyResult {
-    pub applied: bool,
-    pub module: ModuleListing,
-}
 pub type ModuleAt = String;
 pub type ModuleCaller = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

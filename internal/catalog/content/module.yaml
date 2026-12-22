@@ -6,9 +6,9 @@ groups:
     map:
       setting: modules_enabled
       rows:
-        - {need: "Build or change a module (sidebar, title bar, tile)", tools: [module_guide], cli_extra: [module edit, module show]}
+        - {need: "Build or change a module (sidebar, title bar, tile)", tools: [module_guide], cli_extra: [module pull, module push, module show]}
     doc: |
-      A module is a folder in your profile, declared by `module.toml`, that adds screens, data, commands, and programs to attn. Start with `module_guide`. Edit files in the module's folder: attn takes the folder on each save and runs it when it has no problem. `module_show` lists the problems. Revert with `module_undo` or `module_restore`.
+      A module is a folder in your profile, declared by `module.toml`, that adds screens, data, commands, and programs to attn. Start with `module_guide`. To change one, copy it with `module_pull`, change the copy, and run it with `module_push`, which answers with the version or the problems. Revert with `module_undo` or `module_restore`.
     flags:
       - {name: profile, placeholder: "<name|id>", doc: "the modules of this profile; required outside attn when several profiles exist"}
       - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
@@ -16,7 +16,7 @@ groups:
       - title: Reading modules
         commands: [module guide, module ls, module show]
       - title: Changing modules
-        commands: [module new, module pull, module push, module open, module edit, module apply, module undo, module restore, module remove]
+        commands: [module new, module pull, module push, module open, module undo, module restore, module remove]
       - title: Programs and commands
         commands: [module programs, module start, module stop, module run, module files]
       - title: A module's data
@@ -97,7 +97,7 @@ commands:
     doc: |
       Sends a folder on your machine to the home, which checks it, makes the module's folder hold exactly its files, and runs them. The module is the one `name` in the folder's `module.toml` gives, whatever the folder is called; a name the profile does not have makes a new module, and a built-in's name makes this profile's own version of it. Nothing changes until the check passes: it reads `module.toml`, compiles every script and starts each screen once against empty data, and a push with problems is refused with each of them.
 
-      A folder that `module_pull` wrote is refused when the module changed since. After a push, the same folder can be pushed again without a new pull. A folder with no `.attn-pull`, such as one kept in a repository, replaces whatever the module holds. Nothing is lost: when no version holds the files the module's folder held, attn first keeps them as a version that did not run, and `kept` names it. Files the same as an earlier version run that version again.
+      A folder that `module_pull` wrote is refused when the module changed since. After a push, the same folder can be pushed again without a new pull. A folder with no `.attn-pull`, such as one kept in a repository, replaces whatever the module holds. When no version holds the files the module's folder held, attn first keeps them as a version that did not run, and `kept` names it. Files the same as an earlier version run that version again.
 
       A changed program stops. A person's push starts again the programs they had started; an agent's push leaves them stopped. `waiting` names each program that only the person can start.
     args:
@@ -132,36 +132,6 @@ commands:
       - {code: no_target, fix: "When the message lists screens, pass one of them as {screen}. Otherwise none of the module's screens opens in a tile."}
       - {code: not_allowed, fix: "Pass a {screen} whose place is tile or sidebar."}
 
-  - name: module edit
-    summary: get a module's folder to edit
-    runs: home
-    grant: full
-    effect: act
-    doc: |
-      Returns the folder of a module to edit on the home's machine. Each save there runs with no command. Every profile has a folder for each built-in module: it follows attn's updates until you change it, and from then on it is this profile's own version. The first edit of a plugin's module copies the plugin's files into the profile, and that copy follows the plugin's updates in the same way. A module whose folder was deleted gets its running version's files back.
-    args:
-      - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
-    result: ModuleResult
-    errors:
-      - {code: not_found, fix: "Name a module listed by module_ls."}
-
-  - name: module apply
-    summary: check a module's folder and make it the version that runs
-    runs: home
-    grant: full
-    effect: act
-    doc: |
-      Takes the module's folder now and answers with the result. attn also takes a folder by itself on each save: this waits for that result. The check reads `module.toml`, then compiles every script in the folder and starts each screen once against empty data. A refused apply names each problem and the running version stays. A folder the same as the running version makes no version, a folder the same as an earlier version runs that version again, and a built-in module's folder with the files attn ships runs the built-in. Every app showing this profile gets the version that runs.
-    args:
-      - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
-    result: ModuleApplyResult
-    errors:
-      - {code: not_found, fix: "Name a module listed by module_ls; when it has no folder, call module_edit first."}
-      - {code: bad_manifest, fix: "Fix each problem the message names in module.toml and save it. The running version stays."}
-      - {code: bad_script, fix: "Fix the script the message names and save it. The running version stays."}
-      - {code: bad_folder, fix: "Keep only regular files and folders in the module's folder."}
-      - {code: no_checker, fix: "This attn has no attn-module-check beside attnd, so the running version stays. Install the attn app, which carries it."}
-
   - name: module undo
     summary: make the version that ran before run again
     runs: home
@@ -170,7 +140,7 @@ commands:
     doc: |
       Makes the version that ran before the running one run again, writes its files into the module's folder, and sends it to every app showing this profile. Before a built-in module's first version, the built-in ran, so it runs again. Pass `to` to run any version `module_show` lists, which is also how to go forward again: undo without `to` then returns to where you were.
 
-      Nothing in the folder is lost: when no version holds its files, such as a save with a problem, attn first keeps them as a version that did not run, and the answer names it. A file that is no part of a module, such as `.env` or `.git`, stays as it is. A version that did not run goes back into the folder and is checked as a save is: it runs when it has no problem, and otherwise the answer lists its problems and the running version stays. For the version that runs already, undo only puts its files back into the folder.
+      When no version holds the folder's files, such as a save with a problem, attn first keeps them as a version that did not run, and the answer names it. A file that is no part of a module, such as `.env` or `.git`, stays as it is. A version that did not run goes back into the folder and is checked as a save is: it runs when it has no problem, and otherwise the answer lists its problems and the running version stays. For the version that runs already, undo only puts its files back into the folder.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: to, type: module_version, cli: "--to", doc: "the version to run, as module_show lists it, or 0 for the module as attn or its plugin ships it; the version that ran before by default"}
@@ -239,7 +209,7 @@ commands:
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
       - {code: not_declared, fix: "Name a program module_programs lists for the module."}
-      - {code: not_applied, fix: "Save a change in the module's folder first: a program runs from a version of the profile's own."}
+      - {code: built_in, fix: "Change the module with module_pull and module_push first: a program runs from a version of the profile's own."}
       - {code: person_only, fix: "Ask the person to start it from a terminal outside an agent session."}
 
   - name: module stop
