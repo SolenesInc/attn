@@ -361,11 +361,13 @@ func TestAChatOverACPRecordsTheMarkdownFileItsCallEditedAndThePullRequestItsComm
 type chatFake struct {
 	name         string
 	harness      fakeagent.Harness
+	committing   string
 	idle         func(t *testing.T, w *world, app *testworld.Peer) string
 	held         func(t *testing.T) (words string, release func())
 	prompted     func(t *testing.T, w *world, session string) string
 	received     func(t *testing.T, w *world) (words string, images []string)
 	taken        func(w *world, session string) int
+	readsSteer   func(w *world) (words string)
 	steered      func(t *testing.T, w *world, session, words string, release func()) (images []string)
 	queued       func(t *testing.T, w *world, session, words string)
 	stopped      func(t *testing.T, w *world, session string)
@@ -388,8 +390,9 @@ func claudeChatFake() chatFake {
 		return current
 	}
 	return chatFake{
-		name:    string(fakeagent.Claude),
-		harness: fakeagent.Claude,
+		name:       string(fakeagent.Claude),
+		harness:    fakeagent.Claude,
+		committing: pausepoint.StreamJSONBatchCommitting,
 		idle: func(t *testing.T, w *world, app *testworld.Peer) string {
 			session := acpChat(t, w, app, fakeagent.Claude, "")
 			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
@@ -403,7 +406,8 @@ func claudeChatFake() chatFake {
 			task := take(w)
 			return task.Prompt, task.Images
 		},
-		taken: func(*world, string) int { return taken },
+		taken:      func(*world, string) int { return taken },
+		readsSteer: func(w *world) string { return w.AwaitClaudeWaiting() },
 		steered: func(t *testing.T, w *world, _, words string, release func()) []string {
 			if got := w.AwaitClaudeWaiting(); got != words {
 				t.Fatalf("Claude read %q while it worked, want the words that steer it", got)
@@ -438,8 +442,9 @@ func claudeChatFake() chatFake {
 func acpChatFake(h fakeagent.Harness) chatFake {
 	sends := 0
 	return chatFake{
-		name:    string(h),
-		harness: h,
+		name:       string(h),
+		harness:    h,
+		committing: pausepoint.ChatBatchCommitting,
 		idle: func(t *testing.T, w *world, app *testworld.Peer) string {
 			session := acpChat(t, w, app, h, "")
 			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
@@ -463,7 +468,8 @@ func acpChatFake(h fakeagent.Harness) chatFake {
 			read := w.AwaitACPRead(acpPrompt)
 			return read.Text, read.Images
 		},
-		taken: func(w *world, _ string) int { return w.ACPReadCount(acpPrompt) },
+		taken:      func(w *world, _ string) int { return w.ACPReadCount(acpPrompt) },
+		readsSteer: func(w *world) string { return w.AwaitACPRead(acpSteer).Text },
 		steered: func(t *testing.T, w *world, _, words string, release func()) []string {
 			got := w.AwaitACPRead(acpSteer)
 			if got.Text != words {

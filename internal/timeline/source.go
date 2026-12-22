@@ -349,7 +349,7 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 		if in.Compact != "" {
 			continue
 		}
-		state.Inbox = append(state.Inbox, protocol.ChatQueuedInput{Input: optional(in.ID), Author: author(&in.Author), Text: in.Text, Pictures: in.Pictures, From: in.From, Steer: in.Turn == harness.Steer})
+		state.Inbox = append(state.Inbox, protocol.ChatQueuedInput{Input: optional(in.ID), Author: author(&in.Author), Text: in.Text, Pictures: in.Pictures, From: in.From, Steer: v.run.entry != 0 && in.Turn == harness.Steer})
 	}
 	state.Commands = v.wireCommands
 	for _, task := range v.background {

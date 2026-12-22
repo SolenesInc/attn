@@ -64,6 +64,37 @@ func TestWordsSentTwiceUnderOneRequestReachTheChatOnceAndWordsSentWhileItWorksJo
 	}
 }
 
+func TestWordsSentBeforeAChatsRunOpensReachItBeforeWordsSentOnceItWorks(t *testing.T) {
+	for _, fake := range chatFakes() {
+		t.Run(fake.name, func(t *testing.T) {
+			w := newWorld(t, fake.harness)
+			app := w.App()
+			session := fake.idle(t, w, app)
+			say := func(request, words string) {
+				t.Helper()
+				requireTalked(t, "a send", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: words}))
+			}
+			held, _ := fake.held(t)
+			const second, third = "only the payment step", "and skip the docs"
+			opening := w.PauseAt(fake.committing)
+			say("words-1", held)
+			opening.Await()
+			say("words-2", second)
+			opening.Release()
+			if got := fake.prompted(t, w, session); got != held {
+				t.Fatalf("the chat's agent first got %q, want the words sent first", got)
+			}
+			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+			say("words-3", third)
+			for _, want := range []string{second, third} {
+				if got := fake.readsSteer(w); got != want {
+					t.Fatalf("the working agent read %q, want %q: the user's words in the order they were sent", got, want)
+				}
+			}
+		})
+	}
+}
+
 func TestStopEndsTheChatsRunAndItsRowNamesTheStopWithTheWordsThatWaitedAndContinueRunsItAgain(t *testing.T) {
 	for _, fake := range chatFakes() {
 		t.Run(fake.name, func(t *testing.T) {

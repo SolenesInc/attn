@@ -446,10 +446,17 @@ func TestAnInputTheChatHoldsWaitsInItsInbox(t *testing.T) {
 	if _, err := chat.Commit(context.Background(), chatlog.Batch{Inputs: []chatlog.InputChange{chatlog.Take{Input: in}}}); err != nil {
 		t.Fatal(err)
 	}
+	waits := func(steer bool) []any {
+		return []any{map[string]any{"input": "in-1", "author": map[string]any{"id": "person:you", "name": "You"}, "text": "also this", "steer": steer}}
+	}
 	s.pull()
-	want := []any{map[string]any{"input": "in-1", "author": map[string]any{"id": "person:you", "name": "You"}, "text": "also this", "steer": true}}
-	if !reflect.DeepEqual(s.state()["inbox"], want) {
-		t.Fatalf("inbox %v, want %v", s.state()["inbox"], want)
+	if want := waits(false); !reflect.DeepEqual(s.state()["inbox"], want) {
+		t.Fatalf("with no run to join the inbox is %v, want %v", s.state()["inbox"], want)
+	}
+	commit(t, chat, user("u1", "go", 1))
+	s.pull()
+	if want := waits(true); !reflect.DeepEqual(s.state()["inbox"], want) {
+		t.Fatalf("while a run works the inbox is %v, want %v", s.state()["inbox"], want)
 	}
 	if _, err := chat.Commit(context.Background(), chatlog.Batch{Inputs: []chatlog.InputChange{chatlog.Move{ID: "in-1", To: chatlog.InputSent}}, Entries: []chatlog.Change{user("in-1", "also this", 5)}}); err != nil {
 		t.Fatal(err)
