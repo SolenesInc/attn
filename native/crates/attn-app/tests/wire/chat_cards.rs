@@ -1,13 +1,14 @@
 use std::collections::BTreeMap;
 
 use attn_protocol::{
-    Bot, BotsUpdatedMessage, GardenSeedsUpdatedMessage, InitialStateMessage, ModuleLocalData,
-    ModuleRemovedEvent, ModuleScreen, ModuleSourceEvent,
+    Bot, BotVersionsMessage, BotsUpdatedMessage, GardenSeedsUpdatedMessage, InitialStateMessage,
+    ModuleLocalData, ModuleRemovedEvent, ModuleScreen, ModuleSourceEvent,
 };
 use attn_testkit::{Daemon, Node, Target, World};
 use rune::Key;
 use serde_json::{Value, json};
 
+use super::bots::with_bots;
 use super::chat_tile::{
     COMPOSER, chat_session, emit, focused, idle, press, shown, start_with, timeline,
 };
@@ -208,7 +209,9 @@ fn a_home_that_restarted_hears_again_which_card_shows_and_that_its_module_is_gon
 
 #[test]
 fn a_card_for_a_bot_draws_its_screen_once_the_app_holds_the_bot() {
-    let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
+    let mut world = start_with(Daemon::scripted(), chat_session(None), |state| {
+        with_bots(with_modules(state), true)
+    });
     world.open_desktop();
     world.daemon.emit(notes());
     world.settle();
@@ -229,6 +232,14 @@ fn a_card_for_a_bot_draws_its_screen_once_the_app_holds_the_bot() {
             ..Bot::default()
         }],
         ..BotsUpdatedMessage::new()
+    });
+    world.settle_until("the app asks for the versions the bot carries", |world| {
+        world.daemon.sent_of("bot_versions_get").len() == 1
+    });
+    assert_eq!(drawn(&world), None);
+    world.daemon.emit(BotVersionsMessage {
+        bot: "b-1".into(),
+        ..BotVersionsMessage::new()
     });
     world.settle_until("the card draws its screen for its bot", |world| {
         drawn(world).as_deref() == Some("pinned b-1")

@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 
 use attn_app::{Action, Keymap};
 use attn_protocol::{
-    AutomationProvenance, Bot, CrewMember, GardenBed, GardenSeedsUpdatedMessage,
-    HarnessCatalogMessage, InitialStateMessage, ModuleLocalData, ModuleScreen, ModuleSourceEvent,
-    NotificationsUpdatedMessage, PR, PhonePairing, PhonesUpdatedMessage, Seed, Session,
-    SettingsUpdatedMessage,
+    AutomationProvenance, Bot, BotVersionsMessage, CrewMember, GardenBed,
+    GardenSeedsUpdatedMessage, HarnessCatalogMessage, InitialStateMessage, ModuleLocalData,
+    ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage, PR, PhonePairing,
+    PhonesUpdatedMessage, Seed, Session, SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 use serde_json::json;
@@ -677,6 +677,8 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         description: Some("Tracks expenses".into()),
         instructions: "Keep it brief.".into(),
         instructions_version: 1,
+        description_version: 1,
+        versions: None,
         folder: "/notebook/bots/ledger".into(),
         session_id: "c".into(),
         last_line: Some("Ready.".into()),
@@ -750,6 +752,10 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         ..PhonesUpdatedMessage::new()
     });
     world.gesture(|app| app.key(chord(Action::DesktopSelect1)));
+    world.daemon.emit(BotVersionsMessage {
+        bot: "ledger".into(),
+        ..BotVersionsMessage::new()
+    });
     let chat_timeline = json!([{"_tag": "timeline", "timeline": {
         "conversation": "c1",
         "rows": [],

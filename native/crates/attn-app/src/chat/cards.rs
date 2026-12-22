@@ -61,6 +61,23 @@ fn rows_in_view(state: &State) -> impl Iterator<Item = (&str, &Row)> {
     })
 }
 
+fn rows_on_screen<'a>(
+    state: &'a State,
+    vis: &SurfaceVisibility,
+) -> impl Iterator<Item = (&'a str, &'a Row)> {
+    let on_screen = vis.visible_panes(&state.facts);
+    rows_in_view(state)
+        .filter(move |(session, _)| on_screen.iter().any(|pane| pane.session_id == *session))
+}
+
+/// The subjects of the cards in view in the chats on screen, whether they have arrived or not.
+pub(crate) fn subjects_shown<'a>(
+    state: &'a State,
+    vis: &SurfaceVisibility,
+) -> impl Iterator<Item = &'a Value> {
+    rows_on_screen(state, vis).filter_map(|(_, row)| row.value().get("subject"))
+}
+
 /// The cards in view in every chat attn holds, whose scripts attn keeps.
 pub(crate) fn in_view(state: &State) -> Vec<TileKey> {
     rows_in_view(state)
@@ -70,9 +87,7 @@ pub(crate) fn in_view(state: &State) -> Vec<TileKey> {
 
 /// The cards in view in the chats on screen whose subject has arrived, whose scripts run.
 pub(crate) fn shown(state: &State, vis: &SurfaceVisibility) -> Vec<TileKey> {
-    let on_screen = vis.visible_panes(&state.facts);
-    rows_in_view(state)
-        .filter(|(session, _)| on_screen.iter().any(|pane| pane.session_id == *session))
+    rows_on_screen(state, vis)
         .filter(|(_, row)| has_its_subject(state, row))
         .map(|(session, row)| key(session, row))
         .collect()
@@ -116,7 +131,9 @@ fn arrived(facts: &Facts, subject: &Value) -> bool {
                 .iter()
                 .any(|seed| seed.id == id),
             "ask" => facts.asks.iter().any(|ask| ask.id == id),
-            "bot" => facts.bots.iter().any(|bot| bot.id == id),
+            "bot" => {
+                facts.bots.iter().any(|bot| bot.id == id) && facts.bot_versions.contains_key(id)
+            }
             _ => true,
         }
     })

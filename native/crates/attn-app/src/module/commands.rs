@@ -2,9 +2,9 @@ use std::collections::HashSet;
 
 use attn_client::{REFRESH_PRS_ID, TileKey, pr_action_id};
 use attn_protocol::{
-    ApprovePRMessage, BotNewMessage, BotSetMessage, CancelCountdownMessage, ChatModelMessage,
-    CommandOutcomeEvent, CrewCloseMessage, CrewStartMessage, PR, RefreshPRsMessage,
-    ReloadSessionMessage, RenameSessionMessage, SeedWaitEndMessage, Session,
+    ApprovePRMessage, BotNewMessage, BotRevertMessage, BotSetMessage, CancelCountdownMessage,
+    ChatModelMessage, CommandOutcomeEvent, CrewCloseMessage, CrewStartMessage, PR,
+    RefreshPRsMessage, ReloadSessionMessage, RenameSessionMessage, SeedWaitEndMessage, Session,
     SessionPushBellClearMessage, SessionPushBellSetMessage, SetSessionPriorityMessage,
     SetSettingMessage, SettleTurnMessage, SnoozeTurnMessage, UnregisterMessage, WaitSessionMessage,
     WakeTurnMessage,
@@ -105,6 +105,7 @@ const COMMANDS: &[CommandSpec] = &[
     cmd("crew.details", Target::Member),
     cmd("bot.new", Target::Bot),
     cmd("bot.set", Target::Bot),
+    cmd("bot.revert", Target::Bot),
     cmd("bot.remove", Target::Bot),
     cmd("bot.page", Target::Bot),
 ];
@@ -157,6 +158,14 @@ impl Args<'_> {
 
     fn text(&self, name: &str) -> Option<String> {
         self.get(name).and_then(Data::as_str).map(str::to_owned)
+    }
+
+    fn whole(&self, name: &str) -> Option<i64> {
+        match self.get(name)? {
+            Data::Integer(whole) => Some(*whole),
+            Data::Number(number) if number.fract() == 0.0 => Some(*number as i64),
+            _ => None,
+        }
     }
 
     fn flag(&self, name: &str) -> Option<bool> {
@@ -714,6 +723,21 @@ fn on_bot(state: &mut State, command: &str, args: &Args, tx: &mut Tx) -> Result<
                     instructions,
                     request_id,
                     ..BotSetMessage::new()
+                },
+            )
+        }
+        "bot.revert" => {
+            let (Some(bot), Some(what)) = (args.text("bot"), args.text("what")) else {
+                return Err("attn.run(\"bot.revert\") needs bot, the bot's id or name, and what, instructions or description".into());
+            };
+            at_home(
+                request_id.clone(),
+                BotRevertMessage {
+                    bot,
+                    what,
+                    version: args.whole("version"),
+                    request_id,
+                    ..BotRevertMessage::new()
                 },
             )
         }

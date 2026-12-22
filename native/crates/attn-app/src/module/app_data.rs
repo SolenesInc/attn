@@ -331,6 +331,10 @@ pub(super) fn bots(facts: &Facts) -> BTreeMap<String, Data> {
                     "instructions_version".to_owned(),
                     Data::Integer(b.instructions_version),
                 ),
+                (
+                    "description_version".to_owned(),
+                    Data::Integer(b.description_version),
+                ),
                 ("folder".to_owned(), Data::from(b.folder.as_str())),
                 ("session_id".to_owned(), Data::from(b.session_id.as_str())),
             ]);
@@ -339,6 +343,10 @@ pub(super) fn bots(facts: &Facts) -> BTreeMap<String, Data> {
             }
             if let Some(last_line) = b.last_line.as_deref().filter(|l| !l.is_empty()) {
                 fields.insert("last_line".to_owned(), Data::from(last_line));
+            }
+            if let Some(versions) = facts.bot_versions.get(&b.id) {
+                let versions = serde_json::json!(versions);
+                fields.insert("versions".to_owned(), crate::view::data_of(&versions));
             }
             (b.id.clone(), Data::Map(fields))
         })

@@ -222,6 +222,16 @@ local function switch_tab(next_tab: string)
 	end
 end
 
+local function take_asked_tab(id: string)
+	task.defer(function()
+		local asked = store.read.value("open-tab", id)
+		if asked then
+			store.remove("open-tab", id)
+			switch_tab(asked)
+		end
+	end)
+end
+
 local function tab_button(id: string, label: string, active: boolean)
 	return ui.col({
 		key = "tab." .. id,
@@ -503,6 +513,12 @@ return {
 			schedule_sync(bot_id)
 		end
 
+		local asked = store.read.value("open-tab", bot_id)
+		if asked then
+			take_asked_tab(bot_id)
+		end
+		local showing = asked or tab
+
 		local tab_bar = ui.keys({
 			key = "page.tabs.keys",
 			keys = {
@@ -523,12 +539,12 @@ return {
 				px = 16,
 				gap = 14,
 			}, {
-				tab_button("profile", "Profile", tab == "profile"),
-				tab_button("instructions", "Instructions", tab == "instructions"),
+				tab_button("profile", "Profile", showing == "profile"),
+				tab_button("instructions", "Instructions", showing == "instructions"),
 			}),
 		})
 
-		local body = if tab == "instructions" then render_instructions(bot) else render_profile(bot)
+		local body = if showing == "instructions" then render_instructions(bot) else render_profile(bot)
 
 		return ui.col({ key = "page", grow = 1, minH = 0, fill = "tile" }, {
 			tab_bar,

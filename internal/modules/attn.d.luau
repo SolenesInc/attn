@@ -66,9 +66,20 @@ export type Bot = {
 	description: string?,
 	instructions: string,
 	instructions_version: number,
+	description_version: number,
+	versions: { BotVersion }?, -- while a shown screen's subject names the bot: the newest 10 versions of each text, newest first
 	folder: string,
 	session_id: string,
 	last_line: string?, -- the first line of the bot's last reply as plain text
+}
+
+export type BotVersion = {
+	what: string, -- instructions or description
+	version: number, -- from 1, counted for each text
+	title: string, -- what the change did, such as "Updated instructions"
+	text: string, -- the whole text after the change
+	restored_from: number?, -- on a revert: the version whose text it brought back, 0 for the empty text before version 1
+	saved_at: string,
 }
 
 export type Chat = {
@@ -316,6 +327,7 @@ declare attn: {
 	-- On bots, while bots_enabled and chat_agents_enabled are on (bot is the bot's id or name):
 	--   bot.new                  { name? }        makes a bot and opens its chat; without name, opens the sidebar name box
 	--   bot.set                  { bot, name?, description?, instructions? }  updates the bot
+	--   bot.revert               { bot, what, version? }  brings back the bot's instructions or description from before its newest change; what: instructions or description; version: refused unless it is the newest
 	--   bot.remove               { bot }          asks the person to confirm removing the bot, naming what goes and what stays
 	--   bot.page                 { bot }          opens or focuses the bot's page beside its chat
 	-- These run as their keys would: session.new, crew.manage, chief.setup, notifications.toggle,

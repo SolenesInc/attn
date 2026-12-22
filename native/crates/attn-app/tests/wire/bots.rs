@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     Bot, BotsUpdatedMessage, Desktop, DesktopPane, HarnessCatalogMessage, InitialStateMessage,
-    ModuleScreen, ModuleSourceEvent, Profile, ProfileArrangementChangedMessage, Session,
-    SessionRegisteredMessage, SettingsUpdatedMessage,
+    ModuleLocalData, ModuleScreen, ModuleSourceEvent, Profile, ProfileArrangementChangedMessage,
+    Session, SessionRegisteredMessage, SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World, key_event, message};
@@ -17,26 +17,44 @@ use super::settings::harness_catalogs::{model as catalog_model, options, picker_
 use super::sidebar::session;
 
 const PAGE: &str = include_str!("../../../../../internal/modules/builtin/bots/page.luau");
+const CHANGE: &str = include_str!("../../../../../internal/modules/builtin/bots/change.luau");
+const DIFF: &str = include_str!("../../../../../internal/modules/builtin/bots/diff.luau");
 
-fn the_bots_module() -> ModuleSourceEvent {
+pub(super) fn the_bots_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "bots".into(),
         title: "Bot".into(),
         profile_id: "work".into(),
         version: 1,
-        files: BTreeMap::from([("page.luau".to_owned(), PAGE.to_owned())]),
-        screens: vec![ModuleScreen {
-            name: "page".into(),
-            place: "tile".into(),
-            title: Some("Bot".into()),
-            script: Some("page.luau".into()),
-            ..ModuleScreen::default()
+        files: BTreeMap::from([
+            ("page.luau".to_owned(), PAGE.to_owned()),
+            ("change.luau".to_owned(), CHANGE.to_owned()),
+            ("diff.luau".to_owned(), DIFF.to_owned()),
+        ]),
+        screens: vec![
+            ModuleScreen {
+                name: "page".into(),
+                place: "tile".into(),
+                title: Some("Bot".into()),
+                script: Some("page.luau".into()),
+                ..ModuleScreen::default()
+            },
+            ModuleScreen {
+                name: "change".into(),
+                place: "chat".into(),
+                script: Some("change.luau".into()),
+                ..ModuleScreen::default()
+            },
+        ],
+        local_data: vec![ModuleLocalData {
+            name: "open-tab".into(),
+            r#in: "window".into(),
         }],
         ..ModuleSourceEvent::new()
     }
 }
 
-fn with_bots(mut state: InitialStateMessage, bots_on: bool) -> InitialStateMessage {
+pub(super) fn with_bots(mut state: InitialStateMessage, bots_on: bool) -> InitialStateMessage {
     let settings = state.settings.get_or_insert_with(BTreeMap::new);
     settings.insert("modules_enabled".into(), "true".into());
     settings.insert("chat_agents_enabled".into(), "true".into());
@@ -44,7 +62,7 @@ fn with_bots(mut state: InitialStateMessage, bots_on: bool) -> InitialStateMessa
     state
 }
 
-fn bot(id: &str, name: &str, session_id: &str) -> Bot {
+pub(super) fn bot(id: &str, name: &str, session_id: &str) -> Bot {
     Bot {
         id: id.into(),
         profile_id: "work".into(),
@@ -52,13 +70,15 @@ fn bot(id: &str, name: &str, session_id: &str) -> Bot {
         description: None,
         instructions: String::new(),
         instructions_version: 0,
+        description_version: 0,
+        versions: None,
         folder: format!("/notebook/bots/{id}"),
         session_id: session_id.into(),
         last_line: None,
     }
 }
 
-fn bot_session(id: &str, bot_id: &str, name: &str, state: &str) -> Session {
+pub(super) fn bot_session(id: &str, bot_id: &str, name: &str, state: &str) -> Session {
     Session {
         id: id.into(),
         label: name.into(),
@@ -72,7 +92,12 @@ fn bot_session(id: &str, bot_id: &str, name: &str, state: &str) -> Session {
     }
 }
 
-fn bot_desktop(session_id: &str, name: &str, leaves: &[Value], revision: i64) -> Desktop {
+pub(super) fn bot_desktop(
+    session_id: &str,
+    name: &str,
+    leaves: &[Value],
+    revision: i64,
+) -> Desktop {
     let mut parts = vec![pane("p-bot")];
     parts.extend(leaves.iter().cloned());
     let active_pane_id = leaves
@@ -105,7 +130,7 @@ fn bot_desktop(session_id: &str, name: &str, leaves: &[Value], revision: i64) ->
     }
 }
 
-fn arrangement(desktop: Desktop) -> Value {
+pub(super) fn arrangement(desktop: Desktop) -> Value {
     message(ProfileArrangementChangedMessage {
         profile: Profile {
             id: "work".into(),

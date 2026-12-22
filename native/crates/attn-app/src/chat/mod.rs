@@ -29,7 +29,7 @@ mod state_line;
 mod talk;
 
 pub(crate) use cards::{
-    in_view as cards_in_view, screen_at as card_screen_at, shown as cards_shown,
+    in_view as cards_in_view, screen_at as card_screen_at, shown as cards_shown, subjects_shown,
 };
 pub(crate) use state_line::{model_id, next_change};
 pub(crate) use talk::{composer_key, model_target, session_of_target};

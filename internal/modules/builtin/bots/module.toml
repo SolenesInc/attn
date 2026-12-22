@@ -4,3 +4,10 @@ title = "Bot"
 [screen.page]
 script = "page.luau"
 place  = "tile"
+
+[screen.change]
+script = "change.luau"
+place  = "chat"
+
+[data.open-tab]
+in = "window"

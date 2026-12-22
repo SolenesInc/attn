@@ -5,14 +5,14 @@ use std::time::Duration;
 
 use attn_protocol::{
     AppPerformanceResultMessage, AsksUpdatedMessage, AttachResultMessage, AuthorsUpdatedMessage,
-    BotsUpdatedMessage, ClientHelloMessage, CommandErrorMessage, CourierEndedEvent,
-    CrewUpdatedMessage, FsChangedMessage, GardenBedsUpdatedMessage, GardenSeedsChangedMessage,
-    GardenSeedsUpdatedMessage, GetScreenSnapshotResultMessage, GitHubHostsUpdatedMessage,
-    GitOperationStartedMessage, HarnessCatalogMessage, HarnessModelsChangedMessage,
-    HomePathsResult, HomePathsResultMessage, HomeUnreachableMessage, InitialStateMessage,
-    InstallCodexUpdateResultMessage, KittyImageResultMessage, KittyPlacementsMessage,
-    ModuleDataChangedEvent, ModuleFolderEvent, ModuleProgramsEvent, ModuleRemovedEvent,
-    ModuleSourceEvent, ModuleSourcesEvent, NotificationListResultMessage,
+    BotVersionsMessage, BotsUpdatedMessage, ClientHelloMessage, CommandErrorMessage,
+    CourierEndedEvent, CrewUpdatedMessage, FsChangedMessage, GardenBedsUpdatedMessage,
+    GardenSeedsChangedMessage, GardenSeedsUpdatedMessage, GetScreenSnapshotResultMessage,
+    GitHubHostsUpdatedMessage, GitOperationStartedMessage, HarnessCatalogMessage,
+    HarnessModelsChangedMessage, HomePathsResult, HomePathsResultMessage, HomeUnreachableMessage,
+    InitialStateMessage, InstallCodexUpdateResultMessage, KittyImageResultMessage,
+    KittyPlacementsMessage, ModuleDataChangedEvent, ModuleFolderEvent, ModuleProgramsEvent,
+    ModuleRemovedEvent, ModuleSourceEvent, ModuleSourcesEvent, NotificationListResultMessage,
     NotificationsUpdatedMessage, OutpostsUpdatedMessage, PROTOCOL_VERSION, PRsUpdatedMessage,
     PluginsUpdatedMessage, ProfileArrangementChangedMessage, ProfilesChangedMessage,
     PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage, QuickCaptureUnreadMessage,
@@ -1161,6 +1161,11 @@ impl Task {
             "bots_updated" => {
                 let message: BotsUpdatedMessage = parse(&header.event, text)?;
                 self.store.set_bots(&message.profile_id, message.bots);
+                None
+            }
+            "bot_versions" => {
+                let message: BotVersionsMessage = parse(&header.event, text)?;
+                self.store.set_bot_versions(message.bot, message.versions);
                 None
             }
             "home_paths_result" => {

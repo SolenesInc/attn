@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex, Weak};
 use crate::chat::Chat;
 use crate::layout::{Leaf, Node};
 use attn_protocol::{
-    Ask, AuthorState, Bot, CrewMember, DaemonWarning, DesktopTileContentMessage, GardenBed,
-    GardenClosedCounts, GitOperation, Harness, HomePathsResult, InitialStateMessage,
+    Ask, AuthorState, Bot, BotVersion, CrewMember, DaemonWarning, DesktopTileContentMessage,
+    GardenBed, GardenClosedCounts, GitOperation, Harness, HomePathsResult, InitialStateMessage,
     ModuleDataChangedEvent, ModuleFolderEvent, ModuleLocalData, ModulePersonCommand,
     ModuleProgramsEvent, ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, ModuleSourcesEvent,
     OutpostInfo, PR, PairedSender, PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile,
@@ -200,6 +200,9 @@ pub struct Facts {
     pub crew: Arc<Vec<CrewMember>>,
     /// The selected profile's bots, as the daemon last sent them.
     pub bots: Arc<Vec<Bot>>,
+    /// The kept versions of the texts of each bot the app asked about, by bot id: of its
+    /// instructions and its description, each newest first.
+    pub bot_versions: Arc<BTreeMap<String, Vec<BotVersion>>>,
     /// When the daemon last said an agent retrieved a quick capture from its inbox, by capture
     /// id; `None` once it said the capture is unread again.
     pub capture_reads: Arc<BTreeMap<String, Option<String>>>,
@@ -1579,7 +1582,25 @@ impl Store {
             {
                 return Slices::NONE;
             }
+            if facts
+                .bot_versions
+                .keys()
+                .any(|id| !bots.iter().any(|b| b.id == *id))
+            {
+                Arc::make_mut(&mut facts.bot_versions)
+                    .retain(|id, _| bots.iter().any(|b| b.id == *id));
+            }
             facts.bots = Arc::new(bots);
+            Slices::BOTS
+        });
+    }
+
+    pub(crate) fn set_bot_versions(&self, bot: String, versions: Vec<BotVersion>) {
+        self.change(|facts| {
+            if !facts.bots.iter().any(|b| b.id == bot) {
+                return Slices::NONE;
+            }
+            Arc::make_mut(&mut facts.bot_versions).insert(bot, versions);
             Slices::BOTS
         });
     }
@@ -1760,6 +1781,7 @@ impl Store {
                 facts.module_programs = Arc::default();
                 facts.module_folders = Arc::default();
                 facts.bots = Arc::default();
+                facts.bot_versions = Arc::default();
                 changed |= Slices::SETTINGS
                     | Slices::ASKS
                     | Slices::VENTS
@@ -1939,6 +1961,7 @@ fn same_bot(a: &Bot, b: &Bot) -> bool {
         && a.description == b.description
         && a.instructions == b.instructions
         && a.instructions_version == b.instructions_version
+        && a.description_version == b.description_version
         && a.folder == b.folder
         && a.session_id == b.session_id
         && a.last_line == b.last_line

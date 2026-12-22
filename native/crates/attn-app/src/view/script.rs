@@ -404,6 +404,7 @@ pub(crate) fn follow(
 
 pub(crate) fn reconnected(state: &mut State) {
     state.views.scripts.report_again();
+    crate::module::reconnected(state);
 }
 
 fn carry_out(state: &mut State, Asked { tile: place, ask }: Asked<TileKey>, tx: &mut Tx) {

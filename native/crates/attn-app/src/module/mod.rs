@@ -1,10 +1,10 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use attn_client::{Facts, ModuleData, TileKey};
 use attn_protocol::{
-    ChangeModuleDataMessage, ChangeModuleDataResultEvent, ModuleRunTile, RunModuleCommandMessage,
-    RunModuleCommandResultEvent, Session,
+    BotVersionsGetMessage, ChangeModuleDataMessage, ChangeModuleDataResultEvent, ModuleRunTile,
+    RunModuleCommandMessage, RunModuleCommandResultEvent, Session,
 };
 use attn_tile::store::Change;
 use attn_tile::{Called, Data, Keep, Kept};
@@ -641,7 +641,8 @@ pub(crate) struct Feed {
     dragged_over: Option<TileKey>,
     notifications: Option<attn_client::Notifications>,
     crew_at: usize,
-    bots_at: usize,
+    bots_at: (usize, usize),
+    versions_asked: BTreeMap<String, (i64, i64)>,
     bots_enabled: bool,
     chats_global_at: (usize, usize, u64, u64),
     chats_inputs: BTreeMap<String, app_data::ChatInput>,
@@ -858,8 +859,9 @@ impl Feed {
             self.chief = seen.chief;
         }
         let bots_on = crate::sidebar::bots::enabled(facts);
-        if at(&facts.bots) != self.bots_at || bots_on != self.bots_enabled {
-            self.bots_at = at(&facts.bots);
+        let bots_at = (at(&facts.bots), at(&facts.bot_versions));
+        if bots_at != self.bots_at || bots_on != self.bots_enabled {
+            self.bots_at = bots_at;
             self.bots_enabled = bots_on;
             self.slice("bots", app_data::bots(facts), &mut changes);
         }
@@ -1095,6 +1097,8 @@ fn machines(facts: &Facts, mine: &[&Session]) -> BTreeMap<String, Data> {
 
 pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility) {
     let modules_on = enabled(&state.facts);
+    let bots = &state.facts.bots;
+    (state.modules.versions_asked).retain(|id, _| bots.iter().any(|bot| bot.id == *id));
     keep_local_data(state);
     let surfaces_on = crate::surface::enabled(&state.facts);
     if !modules_on && !surfaces_on {
@@ -1173,6 +1177,7 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
         state.modules.phones_asked = true;
         let _ = state.daemon.send(&attn_protocol::PhonesGetMessage::new());
     }
+    ask_bot_versions(state, vis);
     if !changes.is_empty() {
         state.views.scripts.apply(changes);
     }
@@ -1203,6 +1208,51 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
             .scripts
             .set_now(&crate::calendar::iso(second * 1000));
     }
+}
+
+/// The bots that the subject of a shown screen names, in a tile or in a chat.
+fn bots_named(state: &State, vis: &crate::visibility::SurfaceVisibility) -> BTreeSet<String> {
+    let named = |subject: &serde_json::Value| Some(subject.get("bot")?.as_str()?.to_owned());
+    let mut bots: BTreeSet<String> = crate::chat::subjects_shown(state, vis)
+        .filter_map(named)
+        .collect();
+    if let Some((desktop, leaves)) = vis.bodies(&state.facts) {
+        bots.extend(
+            module_tiles(&state.facts)
+                .filter(|(key, _)| key.desktop == desktop.id && leaves.contains(&key.tile))
+                .filter_map(|(_, params)| named(&tile_subject(params)?)),
+        );
+    }
+    bots
+}
+
+/// Asks the home for the kept versions of each bot a shown screen's subject names, and again once
+/// either text of the bot has changed.
+fn ask_bot_versions(state: &mut State, vis: &crate::visibility::SurfaceVisibility) {
+    if !crate::sidebar::bots::enabled(&state.facts) {
+        return;
+    }
+    for id in bots_named(state, vis) {
+        let Some(bot) = state.facts.bots.iter().find(|bot| bot.id == id) else {
+            continue;
+        };
+        let now = (bot.instructions_version, bot.description_version);
+        if state.modules.versions_asked.get(&id) == Some(&now) {
+            continue;
+        }
+        let asked = state.daemon.send(&BotVersionsGetMessage {
+            bot: id.clone(),
+            ..BotVersionsGetMessage::new()
+        });
+        if asked.is_ok() {
+            state.modules.versions_asked.insert(id, now);
+        }
+    }
+}
+
+/// Lets the versions of the bots in view be asked for again on a new connection.
+pub(crate) fn reconnected(state: &mut State) {
+    state.modules.versions_asked.clear();
 }
 
 /// Tells the scripts which data names the modules of the selected profile keep in the window and on

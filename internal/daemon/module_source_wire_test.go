@@ -453,6 +453,36 @@ func TestAHomeWithoutTheScriptCheckerAppliesNothing(t *testing.T) {
 	})
 }
 
+func TestModulesThatAreBuiltInPassTheCheckTheirFoldersGetWhenAPersonEditsThem(t *testing.T) {
+	requireModuleChecker(t)
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		for _, feature := range []string{"modules_enabled", "surfaces_enabled", "chat_agents_enabled", "bots_enabled"} {
+			setSetting(t, app, feature, "true")
+		}
+		listed := runModule[protocol.ModuleListResult](t, cli, "module ls", command.ModuleLsArgs{}).Modules
+		if _, ok := listedModule(t, cli, "bots"); !ok {
+			t.Fatalf("module ls lists %+v, want bots among them", listed)
+		}
+		for _, module := range listed {
+			edited := runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: module.Name}).Module
+			manifest := filepath.Join(protocol.Deref(edited.Folder), "module.toml")
+			content, err := os.ReadFile(manifest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(manifest, append(content, "\n# edited\n"...), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			checked := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: module.Name})
+			if len(checked.Module.Problems) != 0 {
+				t.Errorf("the built-in module %s has problems: %+v", module.Name, checked.Module.Problems)
+			}
+		}
+	})
+}
+
 func requireModuleChecker(t *testing.T) {
 	t.Helper()
 	if os.Getenv("ATTN_MODULE_CHECK_BIN") != "" {

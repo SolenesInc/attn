@@ -62,7 +62,7 @@ pub(super) fn build(
     if item.row.kind() == Some(RowKind::Card) {
         let selected = tile.row() == Some(item.key.as_str());
         let card = super::cards::card(state, pane, session, (i, &item.row), t);
-        return spaced_row(chat_row(card, selected, t), item.gap);
+        return spaced_row(chat_measure(chat_row(card, selected, t)), item.gap);
     }
     let open = tile.is_open(&item.key, &item.row);
     let selected = tile.row() == Some(item.key.as_str());
