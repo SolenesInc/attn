@@ -282,7 +282,8 @@ gate() {
   : >"$LAND_CHECK_LOG"
   git add -A
   git commit -qm "$message"
-  env LAND_BASE="$(git rev-parse origin/main)" "$@" bash "$root/scripts/land-gate.sh" ${LAND_FLAGS:-} >"$work/output" 2>&1 || { cat "$work/output" >&2; return 1; }
+  : >"$work/output"
+  env LAND_BASE="$(git rev-parse origin/main)" "$@" bash "$root/scripts/land-gate.sh" ${LAND_FLAGS:-} >>"$work/output" 2>&1 || { cat "$work/output" >&2; return 1; }
   git push -q origin HEAD:main
 }
 
@@ -507,7 +508,8 @@ refuses() {
   printf '\n' >>"$changing"
   git add -A
   git commit -qm "$1"
-  if env LAND_BASE="$(git rev-parse origin/main)" "$2" bash "$root/scripts/land-gate.sh" >"$work/failure" 2>&1; then
+  : >"$work/failure"
+  if env LAND_BASE="$(git rev-parse origin/main)" "$2" bash "$root/scripts/land-gate.sh" >>"$work/failure" 2>&1; then
     echo "gate exited 0 despite $1" >&2
     exit 1
   fi
@@ -537,7 +539,8 @@ printf '// gate fails\n' >>app/scripts/real-app-harness/scenario-native-row-over
 git add -A
 git commit -qm 'Scenario change whose gate fails while its scenario runs'
 : >"$LAND_CHECK_LOG"
-if env LAND_BASE="$(git rev-parse origin/main)" LAND_SOAK_HOLD="$work/soak-hold" LAND_GATE_AWAITS_SOAK="$work/soak-hold/watching" LAND_CHECK_EXIT=1 bash "$root/scripts/land-gate.sh" >"$work/output" 2>&1; then
+: >"$work/output"
+if env LAND_BASE="$(git rev-parse origin/main)" LAND_SOAK_HOLD="$work/soak-hold" LAND_GATE_AWAITS_SOAK="$work/soak-hold/watching" LAND_CHECK_EXIT=1 bash "$root/scripts/land-gate.sh" >>"$work/output" 2>&1; then
   echo 'a gate failure exited 0' >&2
   exit 1
 fi
@@ -548,7 +551,8 @@ no_land_scenario_refs
 
 # Scenario pass record survives a rebase with the same diff, and invalidates when diff changes.
 : >"$LAND_CHECK_LOG"
-env LAND_BASE="$(git rev-parse origin/main)" bash "$root/scripts/land-gate.sh" >"$work/output" 2>&1 || { cat "$work/output" >&2; exit 1; }
+: >"$work/output"
+env LAND_BASE="$(git rev-parse origin/main)" bash "$root/scripts/land-gate.sh" >>"$work/output" 2>&1 || { cat "$work/output" >&2; exit 1; }
 grep -qF 'soak workflow run' "$LAND_CHECK_LOG" || { echo 'the scenario did not run' >&2; cat "$work/output" >&2; exit 1; }
 grep -qxF 'native-row-overview github https://example.invalid/runs/7' "$(record_for_landing)" || { echo 'a passed scenario left no pass record' >&2; exit 1; }
 git -C "$LAND_OTHER" pull -q origin main
@@ -559,7 +563,8 @@ git -C "$LAND_OTHER" push -q origin HEAD:main
 git fetch -q origin main
 git rebase -q origin/main
 : >"$LAND_CHECK_LOG"
-env LAND_BASE="$(git rev-parse origin/main)" bash "$root/scripts/land-gate.sh" >"$work/output" 2>&1 || { cat "$work/output" >&2; exit 1; }
+: >"$work/output"
+env LAND_BASE="$(git rev-parse origin/main)" bash "$root/scripts/land-gate.sh" >>"$work/output" 2>&1 || { cat "$work/output" >&2; exit 1; }
 if grep -qF soak "$LAND_CHECK_LOG"; then echo 'an unchanged diff ran its scenario again after a rebase' >&2; cat "$work/output" >&2; exit 1; fi
 expect_output 'scenario native-row-overview passed on this diff already: https://example.invalid/runs/7'
 grep -qF 'check-harness' "$LAND_CHECK_LOG" || { echo 'a gate with recorded scenarios skipped its checks' >&2; exit 1; }
@@ -567,7 +572,8 @@ printf 'changed diff\n' >>README.md
 git add -A
 git commit -q --amend --no-edit
 : >"$LAND_CHECK_LOG"
-env LAND_BASE="$(git rev-parse origin/main)" bash "$root/scripts/land-gate.sh" >"$work/output" 2>&1 || { cat "$work/output" >&2; exit 1; }
+: >"$work/output"
+env LAND_BASE="$(git rev-parse origin/main)" bash "$root/scripts/land-gate.sh" >>"$work/output" 2>&1 || { cat "$work/output" >&2; exit 1; }
 grep -qF 'soak workflow run' "$LAND_CHECK_LOG" || { echo 'a changed diff did not run its scenario again' >&2; cat "$work/output" >&2; exit 1; }
 git push -q origin HEAD:main
 
@@ -659,7 +665,8 @@ printf '// gate fails on the runner\n' >>app/scripts/real-app-harness/scenario-n
 git add -A
 git commit -qm 'Scenario change whose gate fails while it runs on the landing runner'
 : >"$LAND_CHECK_LOG"
-if env LAND_BASE="$(git rev-parse origin/main)" LAND_RUNNER_HOLD="$work/runner-hold" LAND_GATE_AWAITS_SOAK="$work/runner-hold/watching" LAND_CHECK_EXIT=1 bash "$root/scripts/land-gate.sh" >"$work/output" 2>&1; then
+: >"$work/output"
+if env LAND_BASE="$(git rev-parse origin/main)" LAND_RUNNER_HOLD="$work/runner-hold" LAND_GATE_AWAITS_SOAK="$work/runner-hold/watching" LAND_CHECK_EXIT=1 bash "$root/scripts/land-gate.sh" >>"$work/output" 2>&1; then
   echo 'a gate failure exited 0' >&2
   exit 1
 fi
