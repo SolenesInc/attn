@@ -263,6 +263,9 @@ func (h *handler) take(s *step, got received) error {
 			h.endRun(s, got, h.exitEnd(s, *got.Exited))
 		} else {
 			h.tail.SetCompaction(s.EndCompaction(h.tail.Compaction(), chatlog.NoticeCompactionFailed, ""))
+			if !s.Ending() && !s.Switching() && s.Head.Applied.Agent != h.agent.ID && len(s.stored) > 0 {
+				h.failStart(s, got, exitStartError(h.harness.def.Harness.DisplayName, *got.Exited))
+			}
 		}
 		if got.Exited.Stderr != "" {
 			h.harness.host.Logf("%s: chat %s: agent %s exited %d: %s", h.harness.def.ID(), h.c.ID(), h.agent.ID, got.Exited.Code, got.Exited.Stderr)
@@ -449,23 +452,46 @@ func (h *handler) cwd() string {
 }
 
 func (h *handler) setupFailed(s *step, got received, err error) {
-	if len(s.stored) > 0 {
-		in := s.stored[0]
-		s.Input(chatlog.Move{ID: in.ID, To: chatlog.InputUnsent})
-		h.openRun(s, in, got.At)
-		end := failedEnd(err)
-		end.StopReason = chat.StopUnsent
-		h.endRun(s, got, end)
-		if len(s.stored) > 1 {
-			inputs, entries := chat.Unsent(s.stored[1:], end.Message, got.At)
-			s.Input(inputs...)
-			s.Change(entries...)
-		}
-		s.RefuseStart(end.Message)
-		s.stored = nil
-	}
+	h.failStart(s, got, err)
 	h.harness.host.Logf("%s: chat %s: the agent refused its session: %v", h.harness.def.ID(), h.c.ID(), err)
 	s.Stop()
+}
+
+func (h *handler) failStart(s *step, got received, err error) {
+	if len(s.stored) == 0 {
+		return
+	}
+	if got.At == 0 {
+		got.At = h.c.Now()
+	}
+	in := s.stored[0]
+	s.Input(chatlog.Move{ID: in.ID, To: chatlog.InputUnsent})
+	h.openRun(s, in, got.At)
+	end := failedEnd(err)
+	end.StopReason = chat.StopUnsent
+	h.endRun(s, got, end)
+	if len(s.stored) > 1 {
+		inputs, entries := chat.Unsent(s.stored[1:], end.Message, got.At)
+		s.Input(inputs...)
+		s.Change(entries...)
+		for _, extra := range s.stored[1:] {
+			if extra.Compact != "" {
+				s.Compacted(extra.ID, end.Message)
+			}
+		}
+	}
+	s.RefuseStart(end.Message)
+	s.stored = nil
+}
+
+func exitStartError(name string, exit chat.Exit) error {
+	if exit.HostGone {
+		return errors.New("attn could not start the agent: harness host gone")
+	}
+	if msg := strings.TrimSpace(exit.Stderr); msg != "" {
+		return fmt.Errorf("attn could not start the agent: %s exited with code %d: %s", name, exit.Code, msg)
+	}
+	return fmt.Errorf("attn could not start the agent: %s exited with code %d", name, exit.Code)
 }
 
 func (h *handler) exitEnd(s *step, exit chat.Exit) chatlog.End {

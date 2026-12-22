@@ -274,39 +274,113 @@ func TestAChatStopHoldSurvivesDaemonRestartAndUnsentStartKeepsItsRingUnread(t *t
 	})
 
 	t.Run("async-refused-start-returns-ring-unread-without-spinning", func(t *testing.T) {
-		w := newWorld(t, fakeagent.Claude)
-		app, cli := w.App(), w.Client()
-		registerSessions(t, w, cli, "lead")
-		session := claudeChatFake().idle(t, w, app)
+		for _, tc := range []struct {
+			name    string
+			harness fakeagent.Harness
+			setting string
+			execEnv string
+			ready   func(*testing.T, *world, *testworld.Peer) string
+			await   func(*testing.T, *world, string) string
+		}{
+			{
+				name:    "claude",
+				harness: fakeagent.Claude,
+				setting: "claude_chat_executable",
+				execEnv: "ATTN_CLAUDE_EXECUTABLE",
+				ready: func(t *testing.T, w *world, app *testworld.Peer) string {
+					session := claudeChatFake().idle(t, w, app)
+					mark := sendToChat(t, app, session, "init-1", "hi")
+					w.HeadlessTask().Answer("ok")
+					turnEnded(app, session, mark)
+					return session
+				},
+				await: func(_ *testing.T, w *world, reply string) string {
+					task := w.HeadlessTask()
+					task.Answer(reply)
+					return task.Prompt
+				},
+			},
+			{
+				name:    "acp",
+				harness: fakeagent.Codex,
+				setting: "codex_chat_executable",
+				execEnv: "ATTN_CODEX_CHAT_EXECUTABLE",
+				ready: func(t *testing.T, w *world, app *testworld.Peer) string {
+					session := acpChat(t, w, app, fakeagent.Codex, "hi")
+					w.AwaitACPRead(acpPrompt)
+					idleRows(t, app, session, 0)
+					return session
+				},
+				await: func(_ *testing.T, w *world, _ string) string {
+					return w.AwaitACPRead(acpPrompt).Text
+				},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				w := newWorld(t, tc.harness)
+				app, cli := w.App(), w.Client()
+				registerSessions(t, w, cli, "lead")
+				session := tc.ready(t, w, app)
 
-		broken := filepath.Join(t.TempDir(), "broken-claude")
-		if err := fakeagent.WriteExecutable(broken, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		setSetting(t, app, "claude_chat_executable", broken)
+				handled := w.PassesOf(pausepoint.ChatAgentEndHandled)
+				spawnsPath := filepath.Join(t.TempDir(), "spawns")
+				broken := filepath.Join(t.TempDir(), "broken-"+tc.name)
+				brokenScript := "#!/bin/sh\nprintf 'x\\n' >> '" + spawnsPath + "'\necho 'broken binary' >&2\nexit 1\n"
+				if err := fakeagent.WriteExecutable(broken, []byte(brokenScript), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				setSetting(t, app, tc.setting, broken)
+				<-handled
 
-		settled := w.PauseAt(pausepoint.InboxRingSettled)
-		sent := sendPeerMessage(t, cli, "lead", session, "Audit the migration.")
-		settled.Await()
-		settled.Release()
+				settled := w.PauseAt(pausepoint.InboxRingSettled)
+				sent := sendPeerMessage(t, cli, "lead", session, "Audit the migration.")
+				settled.Await()
+				settled.Release()
+				<-handled
 
-		if status := peerMessageStatus(t, cli, "lead", sent.MessageID); status.ReadAt != nil {
-			t.Fatalf("peer message after agent exited before init was still marked read: %+v", status)
-		}
+				if status := peerMessageStatus(t, cli, "lead", sent.MessageID); status.ReadAt != nil {
+					t.Fatalf("peer message after agent exited before init was still marked read: %+v", status)
+				}
+				second := sendPeerMessage(t, cli, "lead", session, "Second audit.")
+				if second.Status != protocol.AgentMsgStatusQueued {
+					t.Fatalf("second peer message after start refusal = %+v, want queued without spinning", second)
+				}
+				if status := peerMessageStatus(t, cli, "lead", second.MessageID); status.ReadAt != nil {
+					t.Fatalf("second peer message after start refusal was marked read: %+v", status)
+				}
+				rawSpawns, err := os.ReadFile(spawnsPath)
+				if err != nil {
+					t.Fatalf("read spawn count: %v", err)
+				}
+				if got := len(strings.Split(strings.TrimSpace(string(rawSpawns)), "\n")); got != 1 {
+					t.Fatalf("broken %s binary spawned %d times, want 1", tc.name, got)
+				}
 
-		if err := fakeagent.WriteExecutable(broken, []byte("#!/bin/sh\nexec \"$ATTN_CLAUDE_EXECUTABLE\" \"$@\"\n"), 0o755); err != nil {
-			t.Fatal(err)
+				sendToChat(t, app, session, "fail-1", "try broken")
+				<-handled
+				rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+				sawFailedUser := false
+				for i, r := range rows {
+					if r.Tag == "user" && r.Text == "try broken" && i+1 < len(rows) && rows[i+1].Tag == "end" && rows[i+1].Outcome == "failed" {
+						sawFailedUser = true
+					}
+				}
+				if !sawFailedUser {
+					t.Fatalf("rows after user prompt hit broken %s binary = %+v, want user row followed by failed end row", tc.name, rows)
+				}
+
+				if err := fakeagent.WriteExecutable(broken, []byte("#!/bin/sh\nexec \"$"+tc.execEnv+"\" \"$@\"\n"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				sendToChat(t, app, session, "words-1", "hello")
+				if first := tc.await(t, w, "hi"); first != "hello" {
+					t.Fatalf("first prompt after repair = %q, want hello", first)
+				}
+				mail := tc.await(t, w, "audited")
+				if !strings.Contains(mail, "Audit the migration.") && !strings.Contains(mail, "inbox") {
+					t.Fatalf("after fixing broken %s binary, chat got %q, want the returned peer message or inbox doorbell", tc.name, mail)
+				}
+			})
 		}
-		sendToChat(t, app, session, "words-1", "hello")
-		first := w.HeadlessTask()
-		if first.Prompt != "hello" {
-			t.Fatalf("first prompt after repair = %q, want hello", first.Prompt)
-		}
-		first.Answer("hi")
-		mail := w.HeadlessTask()
-		if !strings.Contains(mail.Prompt, "Audit the migration.") && !strings.Contains(mail.Prompt, "inbox") {
-			t.Fatalf("after fixing broken claude binary, chat got %q, want the returned peer message or inbox doorbell", mail.Prompt)
-		}
-		mail.Answer("audited")
 	})
 }
