@@ -1727,23 +1727,45 @@ fn choice_pills(
     let at = prose.at;
     let answers = matches!(answer, Shown::Draft(_)) && !taken;
     let n = question.choices.len();
+    let notes: Vec<Option<&str>> = (question.choices.iter())
+        .map(|choice| {
+            choice
+                .description
+                .as_deref()
+                .filter(|note| !note.is_empty())
+        })
+        .collect();
+    let noted = notes.iter().any(Option::is_some);
     pills(
         at.key(format!("asks.q.{}.choices", question.key)),
         &Line::plain(&question.prompt),
     )
-    .children(question.choices.iter().enumerate().map(|(i, choice)| {
-        let (ask, key, label) = (at.ask.clone(), question.key.clone(), choice.label.clone());
-        let (name, linked, marked) = prose.line(&choice.label);
-        let recommended = question.recommended.as_deref() == Some(choice.label.as_str());
-        ChoicePill::new(at.key(choice_key(&question.key, i)), name)
-            .name_marks(marked, linked)
-            .aside(recommended.then_some("Recommended"))
-            .chosen(answer.picked(&choice.label))
-            .disabled(!answers)
-            .build((i, n), t, move |state: &mut State, tx: &mut Tx| {
-                super::answer_with(state, &ask, &key, &label, tx)
-            })
-    }))
+    .children(
+        question
+            .choices
+            .iter()
+            .zip(notes)
+            .enumerate()
+            .map(|(i, (choice, note))| {
+                let (ask, key, label) =
+                    (at.ask.clone(), question.key.clone(), choice.label.clone());
+                let (name, linked, marked) = prose.line(&choice.label);
+                let recommended = question.recommended.as_deref() == Some(choice.label.as_str());
+                let mut pill = ChoicePill::new(at.key(choice_key(&question.key, i)), name)
+                    .name_marks(marked, linked)
+                    .wide(noted);
+                if let Some(note) = note {
+                    let (note, linked, marked) = prose.line(note);
+                    pill = pill.note(note).note_marks(marked, linked);
+                }
+                pill.aside(recommended.then_some("Recommended"))
+                    .chosen(answer.picked(&choice.label))
+                    .disabled(!answers)
+                    .build((i, n), t, move |state: &mut State, tx: &mut Tx| {
+                        super::answer_with(state, &ask, &key, &label, tx)
+                    })
+            }),
+    )
 }
 
 fn choice_list(

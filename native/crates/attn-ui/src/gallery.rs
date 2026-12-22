@@ -201,7 +201,11 @@ fn library<S: 'static>(playground: Playground<S>) -> Playground<S> {
                 .variant("Focus", |s| s.rings = true)
                 .variant("Disabled", |s| s.disabled = true)
                 .variant("Narrow", |s| s.narrow = true)
-                .variant("Recommended", |s| s.open = true),
+                .variant("Recommended", |s| s.open = true)
+                .variant("With notes", |s| {
+                    s.long = true;
+                    s.open = true;
+                }),
         )
         .story(
             Story::new("Library/Press area", Library::default, press_areas)
@@ -1207,8 +1211,12 @@ fn choice_pills(s: &Library, cx: &mut Cx<Library>) -> El {
     let list = pills("pills", "How early should I warn you?")
         .w(if s.narrow { 220.0 } else { 420.0 })
         .children(options.into_iter().enumerate().map(|(i, name)| {
-            ChoicePill::new(format!("pill.{i}"), name)
-                .aside((s.open && i == 0).then_some("Recommended"))
+            let pill = ChoicePill::new(format!("pill.{i}"), name).wide(s.long);
+            let pill = match s.long && i != 1 {
+                true => pill.note("Leaves time to compare prices before the renewal is paid."),
+                false => pill,
+            };
+            pill.aside((s.open && i == 0).then_some("Recommended"))
                 .chosen(i == s.chosen)
                 .disabled(s.disabled)
                 .build((i, n), &t, move |s: &mut Library, _: &mut Tx| s.chosen = i)

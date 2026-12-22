@@ -37,7 +37,7 @@ pub(super) fn question(key: &str, kind: &str, prompt: &str, choices: &[&str]) ->
     }
 }
 
-fn recommending(mut part: AskPart, recommended: &str) -> AskPart {
+pub(super) fn recommending(mut part: AskPart, recommended: &str) -> AskPart {
     part.question.as_mut().unwrap().recommended = Some(recommended.into());
     part
 }
@@ -426,7 +426,7 @@ fn drag_across(world: &mut World, key: &str) {
     world.settle();
 }
 
-fn copied(world: &mut World) -> Option<String> {
+pub(super) fn copied(world: &mut World) -> Option<String> {
     world.clipboard.set_text("");
     world.gesture(|app| app.press("mod+c"));
     world.clipboard.text().map(|t| t.to_string())
