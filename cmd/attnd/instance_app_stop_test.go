@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -86,14 +87,28 @@ func spawnStubbornApp(t *testing.T, extraEnv ...string) int {
 
 func spawnForeignProcess(t *testing.T) int {
 	t.Helper()
-	cmd := exec.Command("sleep", "300")
+	cmd := exec.Command("cat")
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := cmd.Start(); err != nil {
-		t.Fatalf("spawn sleep: %v", err)
+		t.Fatalf("spawn cat: %v", err)
 	}
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill()
-		_, _ = cmd.Process.Wait()
+		_ = cmd.Wait()
 	})
+	if _, err := io.WriteString(in, "\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(out, make([]byte, 1)); err != nil {
+		t.Fatalf("cat did not echo, so it may not be running yet: %v", err)
+	}
 	return cmd.Process.Pid
 }
 
