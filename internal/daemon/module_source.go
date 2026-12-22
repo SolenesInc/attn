@@ -141,6 +141,9 @@ func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.Mo
 	}
 	for _, data := range source.Manifest.Data {
 		shown := protocol.ModuleData{Name: data.Name, Saved: data.Saved, Allow: []protocol.ModuleCaller{}}
+		if data.In != modules.DataAtHome {
+			shown.In = protocol.Ptr(protocol.ModuleDataIn(data.In))
+		}
 		for _, allow := range data.Allow {
 			shown.Allow = append(shown.Allow, protocol.ModuleCaller(allow))
 		}
@@ -383,6 +386,11 @@ func (d *Daemon) moduleVersionChanged(profile, name string) {
 }
 
 func moduleSourceEvent(profile string, source modules.Source) protocol.ModuleSourceEvent {
+	wire := moduleSource(source)
+	return protocol.ModuleSourceEvent{Event: protocol.EventModuleSource, ProfileID: profile, Module: wire.Module, Title: wire.Title, Version: wire.Version, BuiltIn: wire.BuiltIn, Files: wire.Files, Screens: wire.Screens, LocalData: wire.LocalData}
+}
+
+func moduleSource(source modules.Source) protocol.ModuleSource {
 	files := protocol.RecordString{}
 	for name, content := range source.Files.Wire() {
 		files[name] = content
@@ -395,24 +403,32 @@ func moduleSourceEvent(profile string, source modules.Source) protocol.ModuleSou
 	if source.Version == 0 && source.Plugin == "" && modules.BuiltIn(source.Name) {
 		builtIn = protocol.Ptr(true)
 	}
-	return protocol.ModuleSourceEvent{Event: protocol.EventModuleSource, ProfileID: profile, Module: source.Name, Title: source.Manifest.Title, Version: source.Version, BuiltIn: builtIn, Files: files, Screens: screens}
+	local := []protocol.ModuleLocalData{}
+	for _, data := range source.Manifest.Data {
+		if data.In != modules.DataAtHome {
+			local = append(local, protocol.ModuleLocalData{Name: data.Name, In: protocol.ModuleDataIn(data.In)})
+		}
+	}
+	return protocol.ModuleSource{Module: source.Name, Title: source.Manifest.Title, Version: source.Version, BuiltIn: builtIn, Files: files, Screens: screens, LocalData: local}
 }
 
 func (d *Daemon) sendModuleSources(client *wsClient) {
 	d.sendSessionSurfaces(client)
 	profile := client.selectedProfile()
-	if profile == "" || !d.on(setting.ModulesEnabled) {
+	if profile == "" {
 		return
 	}
-	sources, err := d.home.modules.Sources(profile)
-	if err != nil {
-		d.logf("modules of profile %s: %v", profile, err)
-		return
+	var sources []modules.Source
+	if d.on(setting.ModulesEnabled) {
+		var err error
+		if sources, err = d.home.modules.Sources(profile); err != nil {
+			d.logf("modules of profile %s: %v", profile, err)
+			return
+		}
 	}
-	for _, source := range sources {
-		d.sendToClient(client, moduleSourceEvent(profile, source))
-		d.sendModuleData(client, profile, source.Manifest)
-		d.sendToClient(client, d.moduleProgramsEvent(profile, source))
+	d.sendEveryModule(client, profile, sources)
+	if !d.on(setting.ModulesEnabled) {
+		return
 	}
 	listed, err := d.home.modules.List(profile)
 	if err != nil {
@@ -462,6 +478,11 @@ func (d *Daemon) builtInModuleChanged(name string) {
 func (d *Daemon) modulesTurnedOn() {
 	d.wsHub.ForEachClient(d.sendModuleSources)
 	d.setUpModules()
+}
+
+func (d *Daemon) modulesTurnedOff() {
+	d.stopModules()
+	d.wsHub.ForEachClient(d.sendModuleSources)
 }
 
 func (d *Daemon) surfacesRefusal() error {

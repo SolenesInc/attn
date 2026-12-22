@@ -27,7 +27,7 @@ import {
   readPairingCode,
   type LinkTarget,
 } from 'attn-phone-core/pairing'
-import type { Fed } from 'attn-phone-core/moduleData'
+import { MachineData, type Fed, type ModuleSave } from 'attn-phone-core/moduleData'
 import { phoneKeysFromSecrets, randomPhoneKeySecrets, type PhoneKeys } from 'attn-phone-core/phoneKeys'
 import { Clock, Context, Data, Effect, Layer, Queue, Schema, Stream } from 'effect'
 import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry'
@@ -85,9 +85,16 @@ type Watch = {
   stop: (() => void) | null
 }
 
+/** What module screens keep on this phone, by pairing. */
+export type PhoneModuleData = Readonly<Record<string, MachineData>>
+
+export type ModuleSaved = { readonly instance: string; readonly saves: ReadonlyArray<ModuleSave> }
+
 const StoredPairings = Schema.fromJsonString(Schema.Array(Pairing))
 const pairingsKey = 'pairings'
 const keysKey = 'device-keys'
+const StoredModuleData = Schema.fromJsonString(Schema.Record(Schema.String, MachineData))
+const moduleDataKey = 'module-data'
 // Read by the notification services without the app: { [key id]: { key, pairing } }, both base64url.
 const pushKeysKey = 'push-keys'
 type StoredPushKeys = Record<string, { readonly key: string; readonly pairing: string }>
@@ -138,6 +145,11 @@ const readStoredPairings = async (
     .flat()
     .filter((pairing, index, all) => all.findIndex((first) => first.id === pairing.id) === index)
   return { pairings, merged: lists.length > 1 }
+}
+
+const readStoredModuleData = async (keychain: native.AttnKeychain): Promise<PhoneModuleData> => {
+  const stored = await keychain.get(moduleDataKey)
+  return stored === null ? {} : Schema.decodeSync(StoredModuleData)(stored)
 }
 
 const stringField = (value: unknown): string => (typeof value === 'string' ? value : '')
@@ -337,6 +349,9 @@ export class Phone extends Context.Service<
     ) => Effect.Effect<string, PhoneError | ImageRefusedError>
     readonly copy: (text: string) => Effect.Effect<void, PhoneError>
     readonly timing: (reps: number) => Effect.Effect<string, PhoneError>
+    readonly loadModuleData: Effect.Effect<PhoneModuleData, PhoneError>
+    readonly saveModuleData: (data: PhoneModuleData) => Effect.Effect<void, PhoneError>
+    readonly moduleSaves: Stream.Stream<ModuleSaved>
     readonly feedModule: (instance: string, fed: Fed) => Effect.Effect<void>
     readonly moduleTiming: (instance: string) => Effect.Effect<string, PhoneError>
     readonly attachTerminal: (
@@ -518,6 +533,30 @@ export class Phone extends Context.Service<
             catch: phoneError,
           }),
         timing: (reps) => Effect.tryPromise({ try: () => native.tileView().timing(reps), catch: phoneError }),
+        loadModuleData: Effect.tryPromise({
+          try: () => readStoredModuleData(keychain),
+          catch: phoneError,
+        }),
+        saveModuleData: (data) =>
+          Effect.tryPromise({
+            try: () => keychain.set(moduleDataKey, JSON.stringify(data)),
+            catch: phoneError,
+          }),
+        moduleSaves: Stream.callback<ModuleSaved>((queue) =>
+          Effect.acquireRelease(
+            Effect.sync(() =>
+              device.os === 'ios'
+                ? native.tileView().addListener('onSave', ({ instance, saves }) =>
+                    Queue.offerUnsafe(queue, {
+                      instance,
+                      saves: JSON.parse(saves) as ReadonlyArray<ModuleSave>,
+                    }),
+                  )
+                : undefined,
+            ),
+            (listening) => Effect.sync(() => listening?.remove()),
+          ).pipe(Effect.andThen(Effect.never)),
+        ),
         feedModule: (instance, fed) =>
           Effect.sync(() => {
             if (device.os === 'ios') native.tileView().feed(instance, JSON.stringify(fed))

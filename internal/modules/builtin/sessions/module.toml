@@ -6,9 +6,16 @@ script = "sessions.luau"
 place  = "sidebar"
 
 [data.view]
-saved = true
+in = "machine"
+
+[data.lists]
+in = "window"
 
 [data.filter]
+in = "window"
+
+[data.peek]
+in = "window"
 
 [screen.bar]
 script = "bar.luau"

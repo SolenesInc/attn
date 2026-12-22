@@ -1,7 +1,7 @@
 import { Pressable, Share } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
-import { sidebarScreen } from 'attn-phone-core/moduleData'
+import { keptBy, sidebarScreen } from 'attn-phone-core/moduleData'
 import { Effect, Schema } from 'effect'
 import { AppMessage, isOwnerMessage } from './model'
 import { Owner, moduleInstance } from './Owner'
@@ -84,6 +84,7 @@ export const ModuleScreen = Native.component({
               .prop('moduleName', shown.module.name)
               .prop('moduleEntry', shown.screen.script)
               .prop('moduleFiles', JSON.stringify(shown.module.files))
+              .prop('moduleKept', JSON.stringify(keptBy(shown.module, owner.moduleData[pairingId] ?? {})))
               .style({ flex: 1 })
               .on('ready', () => AppMessage.ReadiedModuleView({ pairingId }))
               .on('ask', ({ asks }: { readonly asks: string }) => AppMessage.AskedByModule({ asks })),

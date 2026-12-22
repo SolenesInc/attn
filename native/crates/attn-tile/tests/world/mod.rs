@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicU32;
 
 use attn_protocol::ViewPartScript;
-use attn_tile::{Asked, Called, Data, Given, Pictures, Scripts, Stats};
+use attn_tile::{Asked, Called, Data, Given, Pictures, Saved, Scripts, Stats};
 use rune::{App, AppSpec, Cx, El, Env, Runtime, Tx, Waker, col, el, row};
 
 pub const CELL: (f32, f32) = (300.0, 200.0);
@@ -26,6 +26,7 @@ pub struct World {
     pub update_ms: f64,
     pub asked: Vec<Asked>,
     pub called: Vec<Called>,
+    pub saved: Vec<Saved>,
     pub wakes: Arc<AtomicU32>,
     pub given: Given,
     pub givens_taken: std::cell::Cell<u32>,
@@ -158,6 +159,7 @@ fn poll(world: &mut World, now: f64, tx: &mut Tx) -> bool {
     world.poll_ms.set(world.poll_ms.get() + ms);
     world.asked.extend(follow.asked);
     world.called.extend(follow.called);
+    world.saved.extend(follow.saved);
     follow.changed
 }
 
@@ -196,6 +198,7 @@ impl Window {
             update_ms: 0.0,
             asked: Vec::new(),
             called: Vec::new(),
+            saved: Vec::new(),
             wakes: Arc::default(),
             cell,
             givens_taken: std::cell::Cell::new(0),

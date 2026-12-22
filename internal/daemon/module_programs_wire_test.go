@@ -103,25 +103,14 @@ func awaitAdapterPID(app *testworld.Peer, mark int) int {
 	return pidOf(app, event.Changes[0].Value)
 }
 
-// awaitConnectedAdapterPID reads the adapter's pid from what a newly connected app receives: the
-// whole inbox on connect when the adapter put it before, or its put when it comes after.
+// awaitConnectedAdapterPID reads the adapter's pid from what a newly connected app receives: with
+// its modules when the adapter put it before, or its put when it comes after.
 func awaitConnectedAdapterPID(app *testworld.Peer) int {
 	app.T.Helper()
-	var pid any
-	testworld.AwaitSince(app, 0, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
-		for _, change := range m.Changes {
-			switch path := strings.Join(change.Path, "/"); {
-			case path == "inbox/pid":
-				pid = change.Value
-			case path == "inbox":
-				if inbox, ok := change.Value.(map[string]any); ok {
-					pid = inbox["pid"]
-				}
-			}
-		}
-		return m.Module == "feed" && pid != nil
-	})
-	return pidOf(app, pid)
+	if inbox, ok := awaitLoadedModule(app, 0, "feed", 1).Data["inbox"].(map[string]any); ok && inbox["pid"] != nil {
+		return pidOf(app, inbox["pid"])
+	}
+	return awaitAdapterPID(app, 0)
 }
 
 func pidOf(app *testworld.Peer, value any) int {
@@ -175,7 +164,6 @@ func TestAnAppThatConnectsWhileAProgramStartsGetsWhatTheProgramPuts(t *testing.T
 	}()
 	launched.Await()
 	connecting := w.App()
-	awaitModuleSource(connecting, 0, "feed", 1)
 	launched.Release()
 	awaitConnectedAdapterPID(connecting)
 	if err := <-started; err != nil {
@@ -484,9 +472,8 @@ func TestAProgramsPutReachesTheAppAsOneChangeAndSavedDataSurvivesARestart(t *tes
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "feed", Program: "adapter"})
 	w.restart()
 	app, cli = w.App(), w.Client()
-	connected := testworld.AwaitSince(app, 0, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool { return m.Module == "feed" })
-	if len(connected.Changes) != 1 || strings.Join(connected.Changes[0].Path, "/") != "notes" || fmt.Sprint(connected.Changes[0].Value) != "map[today:call Ada]" {
-		t.Fatalf("after a restart the app received %+v, want the saved notes alone and no inbox, which is not saved", connected.Changes)
+	if connected := awaitLoadedModule(app, 0, "feed", 1); fmt.Sprint(connected.Data) != "map[notes:map[today:call Ada]]" {
+		t.Fatalf("after a restart the app received %v, want the saved notes alone and no inbox, which is not saved", connected.Data)
 	}
 	if got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: json.RawMessage(`["notes","today"]`)}); got.Value != "call Ada" {
 		t.Fatalf(`module data get feed ["notes","today"] after a restart = %v, want the saved value`, got.Value)

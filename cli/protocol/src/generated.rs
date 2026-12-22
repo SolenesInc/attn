@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "6938733596a2";
+pub const PROTOCOL_VERSION: &str = "01fbc8de8ffb";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -13828,6 +13828,8 @@ pub struct ModuleCommandRunResult {
 pub struct ModuleData {
     #[serde(deserialize_with = "null_as_default")]
     pub allow: Vec<ModuleCaller>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#in: Option<ModuleDataIn>,
     pub name: String,
     pub saved: bool,
 }
@@ -13871,6 +13873,7 @@ impl ModuleDataChangedEvent {
         Self::default()
     }
 }
+pub type ModuleDataIn = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleDataResult {
     pub module: String,
@@ -13933,6 +13936,29 @@ pub struct ModuleListing {
     pub title: Option<String>,
     #[serde(deserialize_with = "null_as_default")]
     pub versions: Vec<ModuleVersion>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleLoaded {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub built_in: Option<bool>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub data: BTreeMap<String, serde_json::Value>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub files: BTreeMap<String, String>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub local_data: Vec<ModuleLocalData>,
+    pub module: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub programs: Vec<ModuleScreenProgram>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub screens: Vec<ModuleScreen>,
+    pub title: String,
+    pub version: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleLocalData {
+    pub r#in: ModuleDataIn,
+    pub name: String,
 }
 pub type ModuleMakerKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -14243,6 +14269,20 @@ pub struct ModuleShowResult {
     #[serde(deserialize_with = "null_as_default")]
     pub screens: Vec<ModuleScreenShown>,
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleSource {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub built_in: Option<bool>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub files: BTreeMap<String, String>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub local_data: Vec<ModuleLocalData>,
+    pub module: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub screens: Vec<ModuleScreen>,
+    pub title: String,
+    pub version: i64,
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModuleSourceEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -14250,6 +14290,8 @@ pub struct ModuleSourceEvent {
     pub event: String,
     #[serde(deserialize_with = "null_as_default")]
     pub files: BTreeMap<String, String>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub local_data: Vec<ModuleLocalData>,
     pub module: String,
     pub profile_id: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -14264,6 +14306,7 @@ impl Default for ModuleSourceEvent {
             built_in: Default::default(),
             event: "module_source".to_string(),
             files: Default::default(),
+            local_data: Default::default(),
             module: Default::default(),
             profile_id: Default::default(),
             screens: Default::default(),
@@ -14274,6 +14317,30 @@ impl Default for ModuleSourceEvent {
 }
 
 impl ModuleSourceEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModuleSourcesEvent {
+    pub event: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub modules: Vec<ModuleLoaded>,
+    pub profile_id: String,
+}
+
+impl Default for ModuleSourcesEvent {
+    fn default() -> Self {
+        Self {
+            event: "module_sources".to_string(),
+            modules: Default::default(),
+            profile_id: Default::default(),
+        }
+    }
+}
+
+impl ModuleSourcesEvent {
     #[must_use]
     pub fn new() -> Self {
         Self::default()

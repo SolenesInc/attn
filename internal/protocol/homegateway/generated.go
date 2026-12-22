@@ -825,6 +825,9 @@ type HomeGatewayModule struct {
 	// Files corresponds to the JSON schema field "files".
 	Files RecordString `json:"files"`
 
+	// LocalData corresponds to the JSON schema field "local_data".
+	LocalData []HomeGatewayModuleLocalData `json:"local_data,omitempty,omitzero"`
+
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
@@ -833,6 +836,19 @@ type HomeGatewayModule struct {
 
 	// Version corresponds to the JSON schema field "version".
 	Version int `json:"version"`
+}
+
+type HomeGatewayModuleDataIn string
+
+const HomeGatewayModuleDataInMachine HomeGatewayModuleDataIn = "machine"
+const HomeGatewayModuleDataInWindow HomeGatewayModuleDataIn = "window"
+
+type HomeGatewayModuleLocalData struct {
+	// In corresponds to the JSON schema field "in".
+	In HomeGatewayModuleDataIn `json:"in"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
 }
 
 type HomeGatewayModuleScreen struct {

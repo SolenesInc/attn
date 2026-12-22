@@ -1408,6 +1408,12 @@
       "files": {
         "$ref": "#/$defs/RecordString"
       },
+      "local_data": {
+        "items": {
+          "$ref": "HomeGatewayModuleLocalData.json"
+        },
+        "type": "array"
+      },
       "name": {
         "type": "string"
       },
@@ -1428,6 +1434,28 @@
       "version",
       "screens",
       "files"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayModuleDataIn": {
+    "enum": [
+      "window",
+      "machine"
+    ],
+    "type": "string"
+  },
+  "HomeGatewayModuleLocalData": {
+    "properties": {
+      "in": {
+        "$ref": "HomeGatewayModuleDataIn.json"
+      },
+      "name": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "in"
     ],
     "type": "object"
   },

@@ -27,6 +27,7 @@ local ROLE_ICON = {
 	prototypers = "role-layers", ["other-roles"] = "role-list", sessions = "agent",
 }
 
+local HERE = attn.drawing()
 local said: string? = nil
 
 local function plural(n: number, one: string, many: string): string
@@ -34,9 +35,7 @@ local function plural(n: number, one: string, many: string): string
 end
 
 local OPEN = "agent.open"
-local more_local = false
-local pending_open: boolean?, pending_finished: boolean?, filter_synced = nil, nil, false
-local menu: any, renaming: any, armed: any, peek: any, peek_turn = nil, nil, nil, nil, 0
+local menu: any, renaming: any, armed: any, peek_turn = nil, nil, nil, 0
 local chained: any = nil
 
 local function base_section(section: string): string
@@ -83,44 +82,42 @@ local function on(command: string, s, done: string?)
 	heard(attn.run(command, { id = s.id }), if done then done .. " " .. rules.name_of(s, from_attn.read) else nil)
 end
 
-local function keep_open(name: string, on: boolean)
-	heard(if on then store.put("view", name, true) else store.remove("view", name), nil)
-end
-
-local function is_more_open(): boolean
-	if not on_desktop(from_attn.read) then
-		return more_local
-	end
-	local saved_open = view("view", "open") == true
-	if pending_open ~= nil and saved_open == pending_open then
-		pending_open = nil
-	end
-	return if pending_open ~= nil then pending_open else saved_open
-end
-
-local function is_finished_open(): boolean
-	local saved_finished = view("view", "finished") == true
-	if pending_finished ~= nil and saved_finished == pending_finished then
-		pending_finished = nil
-	end
-	return if pending_finished ~= nil then pending_finished else saved_finished
-end
-
-local function put(a: string, b: string, value: any?)
-	if value == nil or next(value) == nil then
-		heard(store.remove(a, b), nil)
+local function set(name: string, key: string, value: any?)
+	if value == nil then
+		store.remove(name, HERE, key)
 	else
-		heard(store.put(a, b, value), nil)
+		store.put(name, HERE, key, value)
 	end
+end
+
+local function keep_view(key: string, value: any?)
+	said = nil
+	if value == nil then
+		store.remove("view", key)
+	else
+		store.put("view", key, value)
+	end
+end
+
+local function keep(name: string, key: string, value: any?)
+	said = nil
+	set(name, key, value)
+end
+
+local function is_open(list: string): boolean
+	return view("lists", HERE, list) == true
+end
+
+local function toggle(list: string)
+	keep("lists", list, if is_open(list) then nil else true)
 end
 
 local function chosen_roles(): any?
-	local roles = store.read.value("view", "roles")
-	return if roles and next(roles) ~= nil then roles else nil
+	return store.read.value("view", "roles")
 end
 
 local function section_for(s, read, group: string): string?
-	local typed = store.read.value("filter", "text")
+	local typed = store.read.value("filter", HERE, "text")
 	if groups.holds_agents(group) and typed ~= nil and string.find(string.lower(rules.name_of(s, read)), string.lower(typed), 1, true) == nil then
 		return nil
 	end
@@ -143,6 +140,34 @@ local function trimmed(text: string): string
 	return (string.gsub(text, "^%s*(.-)%s*$", "%1"))
 end
 
+local function peeked(): any?
+	return view("peek", HERE, "open")
+end
+
+local function mark_row(mark: string, was: string?, now: string?)
+	if was == now then
+		return
+	end
+	if was then
+		store.remove("peek", HERE, mark, was)
+	end
+	if now then
+		store.put("peek", HERE, mark, now, true)
+	end
+end
+
+local function pick(id: string?)
+	mark_row("picked_row", view("peek", HERE, "picked"), id)
+	set("peek", "picked", id)
+end
+
+local function show_peek(now: any?)
+	local was = peeked()
+	mark_row("opened_row", was and was.id, now and now.id)
+	set("peek", "open", now)
+	pick(now and now.id)
+end
+
 local function peek_stays()
 	peek_turn += 1
 end
@@ -151,8 +176,9 @@ local function peek_soon_closes()
 	peek_turn += 1
 	local turn = peek_turn
 	task.delay(PEEK_CLOSES, function()
+		local peek = peeked()
 		if peek_turn == turn and peek and not peek.pinned then
-			peek = nil
+			show_peek(nil)
 		end
 	end)
 end
@@ -452,26 +478,40 @@ local function who(key: string, link, read)
 	})
 end
 
-local function details(surface: string, rows, picked: number, read)
+local function details(surface: string, rows, picked: number, pinned: boolean, read)
 	local key = surface .. ".picked"
-	local link = rows[picked].link
-	local parts = { who(key, link, read) }
-	local s = link.live
-	local routed = routes(read)
-	if routed then
-		routed = false
-		for _, it in rows do
-			routed = routed or (it.link.live ~= nil and it.link.live.agent ~= "shell")
+	local parts, routed, leads = {}, false, false
+	local function steady(part: (string, any) -> any?)
+		local shown, some = {}, false
+		for at, it in rows do
+			local made = part(if at == picked then key else surface .. ".room." .. at, it.link)
+			some = some or made ~= nil
+			table.insert(shown, if at == picked then 1 else #shown + 1, made or ui.box({}))
 		end
+		add(parts, some and ui.steady({}, shown))
 	end
-	add(parts, routed and s and s.agent ~= "shell" and routing_line(key, s, read))
-	local doing = if s then s.activity elseif link.closed then link.closed.branch else nil
-	add(parts, doing and trimmed(doing) ~= "" and ui.text(doing, { key = key .. ".doing", size = 13, color = "text-2", wrap = true, maxLines = 2 }))
+	for _, it in rows do
+		routed = routed or (it.link.live ~= nil and it.link.live.agent ~= "shell")
+		leads = leads or #goes(it.link, read) > 0
+	end
+	steady(function(room, link)
+		return who(room, link, read)
+	end)
+	if routed and routes(read) then
+		steady(function(room, link)
+			local s = link.live
+			return if s and s.agent ~= "shell" then routing_line(room, s, read) else nil
+		end)
+	end
+	steady(function(room, link)
+		local doing = if link.live then link.live.activity elseif link.closed then link.closed.branch else nil
+		return if doing and trimmed(doing) ~= "" then ui.text(doing, { key = room .. ".doing", size = 13, color = "text-2", wrap = true, maxLines = 2 }) else nil
+	end)
 	local buttons = {}
-	for _, go in goes(link, read) do
-		table.insert(buttons, go_button(key, go, peek.pinned == true))
+	for _, go in goes(rows[picked].link, read) do
+		table.insert(buttons, go_button(key, go, pinned))
 	end
-	add(parts, #buttons > 0 and ui.row({ key = key .. ".goes", h = 26, gap = 4, align = "center", minW = 0 }, buttons))
+	add(parts, leads and ui.row({ key = key .. ".goes", h = 26, gap = 4, align = "center", minW = 0 }, buttons))
 	return ui.col({ key = key, gap = 8, minW = 0 }, parts)
 end
 
@@ -504,11 +544,11 @@ local function tree_lines(depths: { number }, at: number, picked: boolean)
 end
 
 local function select_agent(id: string)
-	peek = nil
+	show_peek(nil)
 	open_agent(id)
 end
 
-local function tree_row(surface: string, rows, depths, at: number, picked: boolean, read)
+local function tree_row(surface: string, of: string, rows, depths, at: number, picked: boolean, read)
 	local item = rows[at]
 	local link = item.link
 	local key = surface .. ".agent." .. (at - 1)
@@ -529,7 +569,7 @@ local function tree_row(surface: string, rows, depths, at: number, picked: boole
 	end
 	local s, label, aside, mark = link.live, nil, nil, nil
 	if s then
-		local current = s.id == peek.id
+		local current = s.id == of
 		label = name .. " · " .. (if s.delegation_role then s.delegation_role.name else rules.harness(s, read)) .. (if current then " · current" else "")
 		table.insert(parts, ui.box({ w = 8, h = 8, radius = 4, fill = row.INK[s.state] or "text-3" }))
 		table.insert(parts, ui.text(shown, { key = key .. ".title", size = 13, weight = if picked then "semibold" else nil, color = "text", truncate = true, shrink = true, grow = 1 }))
@@ -555,8 +595,8 @@ local function tree_row(surface: string, rows, depths, at: number, picked: boole
 		key = key, h = 32, pl = 8 + 12 * item.depth + 8, pr = 8, gap = 8, align = "center", radius = 6, hover = "hover",
 		role = "listitem", label = label, selected = picked,
 		onHover = function(event)
-			if event.entered and peek then
-				peek.picked = at
+			if event.entered and peeked() then
+				pick(link.id)
 			end
 		end,
 		onPress = s and function()
@@ -567,7 +607,19 @@ end
 
 local VIM = { h = "left", j = "down", k = "up", l = "right" }
 
+local function picked_at(rows, of: string): number
+	local picked, current = view("peek", HERE, "picked"), 1
+	for at, it in rows do
+		if it.link.id == picked then
+			return at
+		end
+		current = if it.link.id == of then at else current
+	end
+	return current
+end
+
 local function peek_key(event)
+	local peek = peeked()
 	if peek == nil then
 		return
 	end
@@ -580,64 +632,73 @@ local function peek_key(event)
 	for at, it in rows do
 		depths[at] = it.depth
 	end
-	local at = math.clamp(peek.picked or 1, 1, #rows)
+	local at = picked_at(rows, peek.id)
+	local to = at
 	local name = string.lower(event.name)
 	name = (rules.setting(read, "vim_mode_enabled") and VIM[name]) or name
 	if name == "up" then
-		peek.picked = math.max(at - 1, 1)
+		to = math.max(at - 1, 1)
 	elseif name == "down" then
-		peek.picked = math.min(at + 1, #rows)
+		to = math.min(at + 1, #rows)
 	elseif name == "home" then
-		peek.picked = 1
+		to = 1
 	elseif name == "end" then
-		peek.picked = #rows
+		to = #rows
 	elseif name == "left" then
 		for up = at - 1, 1, -1 do
 			if depths[up] < depths[at] then
-				peek.picked = up
+				to = up
 				break
 			end
 		end
 	elseif name == "right" then
-		peek.picked = if depths[at + 1] == depths[at] + 1 then at + 1 else at
+		to = if depths[at + 1] == depths[at] + 1 then at + 1 else at
 	elseif name == "enter" then
 		local live = rows[at].link.live
 		if live then
-			select_agent(live.id)
+			return select_agent(live.id)
 		end
 	else
 		for _, go in goes(rows[at].link, read) do
 			if go.letter == name and go.press then
-				peek = nil
-				go.press()
+				show_peek(nil)
+				return go.press()
 			end
 		end
 	end
+	pick(rows[to].link.id)
 end
 
-local function peek_popover()
+local function row_of(id: string, read): string
+	local s = read.value("sessions", id)
+	local group = s and groups.of(s, read)
+	local list = if group == groups.TURN then "queue.turns"
+		elseif group == groups.RUNS or group == groups.FINISHED then "queue.runs.list"
+		else "queue.groups"
+	return list .. "/" .. id
+end
+
+local function peek_popover(peek)
 	local read = from_attn.read
 	local surface = peek.row .. ".chain.popover"
 	local rows, earlier = chain_tree(peek.id, read)
 	if #rows == 0 then
 		return nil
 	end
-	local depths, need, current = {}, 0, 1
+	local depths, need = {}, 0
 	for at, it in rows do
 		depths[at] = it.depth
-		current = if it.link.id == peek.id then at else current
 		need += if it.link.live and needs_of(it.link.live, read) then 1 else 0
 	end
-	peek.picked = math.clamp(peek.picked or current, 1, #rows)
-	local picked = peek.picked
+	local picked = picked_at(rows, peek.id)
 	local lone = #rows == 1
-	local sections = { ui.col({ px = 12, gap = 12 }, { details(surface, rows, picked, read) }) }
+	local sections = { ui.col({ px = 12, gap = 12 }, { details(surface, rows, picked, peek.pinned == true, read) }) }
 	local body = {}
 	add(body, earlier and ui.text("Started by " .. earlier .. ", which attn cannot show.", { key = surface .. ".earlier", size = 12, color = "text-3" }))
 	if not lone then
 		local tree = {}
 		for at = 1, #rows do
-			table.insert(tree, tree_row(surface, rows, depths, at, at == picked, read))
+			table.insert(tree, tree_row(surface, peek.id, rows, depths, at, at == picked, read))
 		end
 		table.insert(body, ui.col({ key = surface .. ".agents", role = "list", label = "Agents in delegation chain" }, tree))
 	end
@@ -680,18 +741,16 @@ local function peek_popover()
 		face = ui.keys({ key = surface .. ".keys", keys = bound, onKey = peek_key }, { face })
 	end
 	return ui.popover({
-		key = surface, anchor = peek.row .. ".ring", open = true, side = "right", align = "start", gap = 4, w = PEEK_W, label = "Delegation chain",
+		key = surface, anchor = row_of(peek.id, read), open = true, side = "right", align = "start", gap = 4, w = PEEK_W, label = "Delegation chain",
 		onHover = function(event)
-			if peek == nil or peek.pinned then
-				return
-			elseif event.entered then
+			if event.entered then
 				peek_stays()
 			else
 				peek_soon_closes()
 			end
 		end,
 		onDismiss = if peek.pinned then function()
-			peek = nil
+			show_peek(nil)
 		end else nil,
 	}, { face })
 end
@@ -713,12 +772,13 @@ local does = {
 		open_menu("session", s, anchor)
 	end,
 	peek = function(s, row_key: string, entered: boolean)
+		local peek = peeked()
 		if peek and peek.pinned then
 			return
 		elseif entered then
 			peek_stays()
 			if not (peek and peek.row == row_key) then
-				peek = { id = s.id, row = row_key }
+				show_peek({ id = s.id, row = row_key })
 			end
 		elseif peek and peek.row == row_key then
 			peek_soon_closes()
@@ -726,10 +786,11 @@ local does = {
 	end,
 	chain = function(s, row_key: string)
 		peek_stays()
+		local peek = peeked()
 		if peek and peek.pinned and peek.row == row_key then
-			peek = nil
+			show_peek(nil)
 		else
-			peek = { id = s.id, row = row_key, pinned = true }
+			show_peek({ id = s.id, row = row_key, pinned = true })
 			attn.focus(row_key .. ".chain.popover.keys")
 		end
 	end,
@@ -753,7 +814,10 @@ local agents = from_attn.list("sessions", {
 				end,
 			}, { row.dot(s, read), ui.text(name, { size = 13, color = "text", truncate = true, shrink = true }) })
 		end
-		return row.agent(s, read, at, does)
+		return row.agent(s, read, at, does, {
+			opened = store.read.value("peek", HERE, "opened_row", s.id) == true,
+			picked = store.read.value("peek", HERE, "picked_row", s.id) == true,
+		})
 	end,
 	head = function(section)
 		if not on_desktop(from_attn.read) then
@@ -945,24 +1009,20 @@ function head(section: string)
 	elseif base == groups.RUNS then
 		return automations_head()
 	elseif base == groups.FINISHED then
-		local finished_open = is_finished_open()
 		local words = plural(agents:count(section), "finished run", "finished runs")
 		return ui.row({
 			key = "sidebar.automations.finished", h = 32, grow = 1, px = 8, gap = 8, align = "center", radius = 6,
 			hover = "hover", role = "button", label = words,
 			onPress = function()
-				local next_open = not is_finished_open()
-				pending_finished = next_open
-				keep_open("finished", next_open)
-				pending_finished = nil
+				toggle("finished")
 			end,
-		}, { caret(finished_open), ui.text(words, { size = 12, color = "text-3", truncate = true, shrink = true }) })
+		}, { caret(is_open("finished")), ui.text(words, { size = 12, color = "text-3", truncate = true, shrink = true }) })
 	end
 	local folded = view("view", "folded") or {}
 	return groups.head(base, agents:count(section), not folded[groups.key(base)], function()
 		local now = table.clone(folded)
 		now[groups.key(base)] = if now[groups.key(base)] then nil else true
-		put("view", "folded", now)
+		keep_view("folded", if next(now) then now else nil)
 	end)
 end
 
@@ -1167,7 +1227,7 @@ local function role_chips(by_role, present, total: number, roles: any?): any
 	end
 	local chips = {
 		chip("queue.chip.all", "All " .. total, roles == nil, ui.text("All", { size = 12, color = if roles == nil then "text" else "text-3" }), function()
-			put("view", "roles", nil)
+			keep_view("roles", nil)
 		end),
 	}
 	for _, role in present do
@@ -1184,7 +1244,7 @@ local function role_chips(by_role, present, total: number, roles: any?): any
 					all = false
 				end
 			end
-			put("view", "roles", if all then nil else chosen)
+			keep_view("roles", if all or next(chosen) == nil then nil else chosen)
 		end))
 	end
 	return ui.row({ key = "queue.chips", role = "list", label = "Filter by role", wrap = true, gap = 4, py = 4 }, chips)
@@ -1207,34 +1267,24 @@ local function agents_toggle(working: number, snoozed: number, more_open: boolea
 		key = "queue.agents-toggle", h = 24, px = 4, gap = 6, align = "center", radius = 4, hover = "hover",
 		role = "button", label = words, help = says("Show every agent in this profile", keys),
 		onPress = function()
-			local next_open = not is_more_open()
-			pending_open = next_open
-			if next_open then
+			toggle("agents")
+			if more_open then
+				attn.setText("queue.filter.field", "")
+				keep("filter", "text", nil)
+			else
 				attn.focus("queue.filter.field")
-				keep_open("open", true)
-				pending_open = nil
-				return
 			end
-			filter_synced = true
-			attn.setText("queue.filter.field", "")
-			keep_open("open", false)
-			put("filter", "text", nil)
-			pending_open = nil
 		end,
 	}, face)
 end
 
 local function step_back()
-	if (view("filter", "text") or "") == "" then
-		pending_open = false
-		keep_open("open", false)
-		pending_open = nil
-		return
+	if (view("filter", HERE, "text") or "") == "" then
+		return keep("lists", "agents", nil)
 	end
-	filter_synced = true
 	attn.setText("queue.filter.field", "")
 	attn.focus("queue.filter.field")
-	put("filter", "text", nil)
+	keep("filter", "text", nil)
 end
 
 local function filter_field(turn_section: string)
@@ -1242,8 +1292,7 @@ local function filter_field(turn_section: string)
 		ui.field({
 			key = "queue.filter.field", label = "Filter agents", placeholder = "filter agents", keys = { "Down", "Escape" },
 			onChange = function(event)
-				filter_synced = true
-				heard(store.put("filter", "text", event.text), nil)
+				keep("filter", "text", event.text)
 			end,
 			onKey = function(event)
 				if event.name ~= "Escape" then
@@ -1271,10 +1320,9 @@ local function typing(key: string, child, more_open: boolean)
 			if event.paste or not word_char(event.text) then
 				return
 			end
-			filter_synced = true
 			attn.appendText("queue.filter.field", event.text)
 			attn.focus("queue.filter.field")
-			heard(store.put("filter", "text", attn.text("queue.filter.field")), nil)
+			keep("filter", "text", attn.text("queue.filter.field"))
 		end,
 	}, { child })
 end
@@ -1536,6 +1584,15 @@ local function list(key: string, sections: { string }, folded: { string }?)
 	return ui.list({ key = key, from = agents, sections = sections, folded = folded, scrollY = false, rowHeight = 32, onOpen = open_key })
 end
 
+local kept_filter = view("filter", HERE, "text")
+if kept_filter then
+	task.defer(function()
+		if attn.text("queue.filter.field") == "" then
+			attn.setText("queue.filter.field", kept_filter)
+		end
+	end)
+end
+
 local GAP = 16 -- attn's sidebar puts Space::S16 between its sections (sidebar/queue_view.rs section_gap)
 
 return {
@@ -1547,18 +1604,19 @@ return {
 			for _, section in held do
 				more += agents:count(section)
 			end
+			local more_open = is_open("agents")
 			local header = { ui.text(waiting .. " waiting", { key = "waiting-head", size = 13, weight = "semibold", color = if waiting > 0 then "warning" else "text-2", grow = 1 }) }
 			if more > 0 then
 				table.insert(header, ui.row({
 					key = "more-toggle", h = 24, px = 6, gap = 4, align = "center", radius = 6, hover = "hover", role = "button",
-					label = if more_local then "Hide " .. plural(more, "more agent", "more agents") else plural(more, "more agent", "more agents"),
+					label = if more_open then "Hide " .. plural(more, "more agent", "more agents") else plural(more, "more agent", "more agents"),
 					onPress = function()
-						more_local = not more_local
+						toggle("agents")
 					end,
 				}, { ui.text(more .. " more", { size = 12, color = "text-3" }) }))
 			end
 			local sections = { turn_section }
-			if more_local then
+			if more_open then
 				for _, section in held do
 					table.insert(sections, section)
 				end
@@ -1568,18 +1626,7 @@ return {
 			table.insert(children, ui.list({ key = "agents", from = agents, sections = sections, onOpen = open_key }))
 			return ui.col({ key = "sessions", grow = 1, minH = 0, py = 6 }, children)
 		end
-		local more_open, finished_open = is_more_open(), is_finished_open()
-		if not filter_synced then
-			local saved_filter = view("filter", "text")
-			if saved_filter and saved_filter ~= "" then
-				filter_synced = true
-				task.defer(function()
-					if attn.text("queue.filter.field") == "" then
-						attn.setText("queue.filter.field", saved_filter)
-					end
-				end)
-			end
-		end
+		local more_open, finished_open = is_open("agents"), is_open("finished")
 		local queue = {}
 		local chips = role_chips(by_role, present, total, active)
 		if chips then
@@ -1630,7 +1677,8 @@ return {
 		table.insert(column, desktop_strip())
 		add(column, menu and MENUS[menu.kind]())
 		add(column, renaming and rename_popover())
-		add(column, peek and peek_popover())
+		local peek = peeked()
+		add(column, peek and peek_popover(peek))
 		return ui.col({ key = "sidebar", grow = 1, minH = 0, role = "region", label = "Sidebar" }, column)
 	end,
 }

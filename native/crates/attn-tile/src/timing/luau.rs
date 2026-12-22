@@ -30,6 +30,7 @@ impl Vm {
         let shared = Rc::new(Shared::default());
         shared.set_now(now);
         let doors = SharedDoors::default();
+        name.clone_into(&mut doors.borrow_mut().name);
         let screen = Screen::new(shared.clone(), doors.clone(), name.to_owned());
         let options = host::options::<()>(entry, &doors, Some(&screen), None, None);
         let sources = (files.iter()).fold(rune_luau::Sources::new(), |sources, (path, text)| {

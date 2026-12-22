@@ -22,6 +22,7 @@ import {
   ReconcilePush,
   RegisterPush,
   RevokePairing,
+  SaveModuleData,
   SavePairings,
   ScanCode,
   SendAnswer,
@@ -227,6 +228,7 @@ export const appLayers = Layer.mergeAll(
   RunTiming.layer,
   ModuleTiming.layer,
   FeedModule.layer,
+  SaveModuleData.layer,
 )
 
 export const App = AppNoDeps.pipe(Component.provide(appLayers.pipe(Layer.provideMerge(Phone.layer))))

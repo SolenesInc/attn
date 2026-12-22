@@ -10,6 +10,7 @@ use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World, message};
 use serde_json::{Value, json};
 
+use super::module_kept_data::every_module_of;
 use super::palette::chord;
 use super::queue::{one_desktop, plain};
 use super::sidebar::session;
@@ -334,10 +335,10 @@ fn a_reply_the_home_refuses_is_kept_in_the_modules_saved_data_by_the_same_press_
     );
 
     world.reconnect();
-    world.daemon.emit(the_inbox_module());
-    world
-        .daemon
-        .emit(inbox_changed(&["drafts"], Some(json!({"reply": kept}))));
+    world.daemon.emit(every_module_of(
+        "work",
+        [(the_inbox_module(), json!({"drafts": {"reply": kept}}))],
+    ));
     world.settle_until(
         "the kept reply shows again from the home's saved data",
         |world| drafts_shown(world) == [shown.clone()],

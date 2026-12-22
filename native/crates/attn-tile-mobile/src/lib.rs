@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use attn_protocol::ViewPartScript;
 use attn_tile::store::Change;
-use attn_tile::{Ask, Called, Data, Given, Scripts};
+use attn_tile::{Ask, Called, Data, Given, Keep, Kept, Saved, Scripts};
 use attn_ui::colors::scheme_for;
 use rune::embed::{EmbedFrame, LayerHost};
 use rune::{AppSpec, Cx, El, Key, KeyEvent, Mods, TouchPhase, Tx, Waker, col};
@@ -43,6 +43,7 @@ pub struct Phone {
     shown: bool,
     update_ms: f64,
     asked: Vec<Ask>,
+    saves: Vec<Saved>,
 }
 
 impl Phone {
@@ -61,6 +62,7 @@ impl Phone {
             shown: false,
             update_ms: 0.0,
             asked: Vec::new(),
+            saves: Vec::new(),
         }
     }
 
@@ -76,6 +78,7 @@ impl Phone {
         let follow = self.scripts.follow(&shown, now, self.update_ms, tx);
         self.asked
             .extend(follow.asked.into_iter().map(|asked| asked.ask));
+        self.saves.extend(follow.saved);
         for called in follow.called {
             self.carry_out(called);
         }
@@ -115,7 +118,7 @@ impl Phone {
                 "store.remove"
             };
             return outcome.refused(format!(
-                "{name}: on the phone a screen cannot write module data yet"
+                "{name}: on the phone a screen writes only data with in = \"window\" or \"machine\"; the home's data is written on the desktop"
             ));
         }
         let id = match &args {
@@ -177,6 +180,26 @@ impl Phone {
         if !changes.is_empty() {
             self.scripts.apply(changes);
         }
+    }
+
+    /// Takes which data names of a module the phone keeps, and what it saved of them,
+    /// `{"module": name, "names": {name: "window" | "machine"}, "saved": {name: value}}`.
+    fn keep(&mut self, kept: &Value) {
+        let module = kept["module"].as_str().unwrap_or_default().to_owned();
+        let names = (kept["names"].as_object().into_iter().flatten())
+            .filter_map(|(name, place)| {
+                let keep = match place.as_str()? {
+                    "window" => Keep::Window,
+                    "machine" => Keep::Machine,
+                    _ => return None,
+                };
+                Some((name.clone(), keep))
+            })
+            .collect();
+        let unsaved = (self.scripts).keep("", Kept::from([(module, names)]), |_, name| {
+            kept["saved"].get(name).map(data)
+        });
+        self.saves.extend(unsaved);
     }
 
     fn unused() -> Phone {
@@ -264,7 +287,7 @@ impl View {
             drew,
             animating,
             wake_after: wake_after_secs,
-            asked: !phone.asked.is_empty(),
+            asked: !phone.asked.is_empty() || !phone.saves.is_empty(),
         }
     }
 
@@ -312,6 +335,7 @@ impl View {
             phone.shown = shown;
             if !shown {
                 phone.follow(tx.clock(), tx);
+                phone.saves.extend(phone.scripts.take_unsaved());
             }
         });
     }
@@ -348,6 +372,15 @@ impl View {
         self.host
             .runtime_mut()
             .update(move |phone, _| phone.module = Some(module));
+        Ok(())
+    }
+
+    /// The module data the phone keeps, as [`Phone::keep`] takes it.
+    pub fn set_kept(&mut self, kept: &str) -> Result<(), String> {
+        let kept: Value = serde_json::from_str(kept).map_err(|e| e.to_string())?;
+        self.host
+            .runtime_mut()
+            .update(move |phone, _| phone.keep(&kept));
         Ok(())
     }
 
@@ -411,6 +444,26 @@ impl View {
                         Ask::Run { command, args } => {
                             json!({ "kind": "run", "command": command, "args": args.to_json() })
                         }
+                    })
+                    .collect(),
+            )
+            .to_string()
+        })
+    }
+
+    /// The data for the phone app to save since the last call, as a JSON array of
+    /// `{"module", "name", "value"?}` with no value for a name that was removed, or none.
+    pub fn take_saves(&mut self) -> Option<String> {
+        let saves = std::mem::take(&mut self.host.runtime_mut().state.saves);
+        (!saves.is_empty()).then(|| {
+            Value::Array(
+                (saves.into_iter())
+                    .map(|saved| {
+                        let mut save = json!({ "module": saved.module, "name": saved.name });
+                        if let Some(value) = saved.value {
+                            save["value"] = value.to_json();
+                        }
+                        save
                     })
                     .collect(),
             )

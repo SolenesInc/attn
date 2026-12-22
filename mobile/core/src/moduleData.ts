@@ -13,11 +13,18 @@ export const ModuleScreen = Schema.Struct({
 })
 export type ModuleScreen = typeof ModuleScreen.Type
 
+/** A data name the phone keeps itself: while the module's view lives, or saved for the pairing too. */
+export const ModuleLocalData = Schema.Struct({
+  name: Schema.String,
+  in: Schema.Literals(['window', 'machine']),
+})
+
 export const ModuleSource = Schema.Struct({
   name: Schema.String,
   version: Schema.Finite,
   screens: Schema.Array(ModuleScreen),
   files: Schema.Record(Schema.String, Schema.String),
+  local_data: Schema.optionalKey(Schema.Array(ModuleLocalData)),
 })
 export type ModuleSource = typeof ModuleSource.Type
 
@@ -40,6 +47,36 @@ export const applyChanges = (data: AttnData, changes: ReadonlyArray<DataChange>)
 export type Fed = { readonly reset: boolean; readonly changes: ReadonlyArray<DataChange> }
 
 export const everything = (data: AttnData): Fed => ({ reset: true, changes: Object.values(data) })
+
+/** What a pairing's module screens keep on this phone, by module and data name. */
+export const MachineData = Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown))
+export type MachineData = typeof MachineData.Type
+
+/** A data name to save, or with no value to drop. */
+export const ModuleSave = Schema.Struct({
+  module: Schema.String,
+  name: Schema.String,
+  value: Schema.optionalKey(Schema.Unknown),
+})
+export type ModuleSave = typeof ModuleSave.Type
+
+export const savedIn = (data: MachineData, saves: ReadonlyArray<ModuleSave>): MachineData => {
+  const saved: Record<string, Record<string, unknown>> = { ...data }
+  for (const { module, name, value } of saves) {
+    const names = { ...saved[module] }
+    if (value === undefined) delete names[name]
+    else names[name] = value
+    saved[module] = names
+  }
+  return saved
+}
+
+/** What a module view takes to keep the module's window and machine data. */
+export const keptBy = (module: ModuleSource, data: MachineData) => ({
+  module: module.name,
+  names: Object.fromEntries((module.local_data ?? []).map((kept) => [kept.name, kept.in])),
+  saved: data[module.name] ?? {},
+})
 
 export type ShownScreen = { readonly module: ModuleSource; readonly screen: ModuleScreen }
 

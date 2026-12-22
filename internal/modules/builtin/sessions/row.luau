@@ -134,12 +134,13 @@ local function controls(s, read, key: string, does, right: number)
 	return ui.row({ key = key .. ".controls", gap = 2, revealOnHover = true, pin = { right = right, top = 6 } }, shown)
 end
 
-local function agent(s, read, at, does)
+local function agent(s, read, at, does, peeked: { opened: boolean, picked: boolean })
 	local band = rules.band(s, read)
 	local key = (PREFIX[band or "working"] or "queue-settled") .. "." .. s.id
 	local name = rules.name_of(s, read)
 	local here = rules.active(s, read)
-	local ground = if here then (if band == "turn" then "selected" else "elevated") else nil
+	local tint = if peeked.picked then "accent" elseif rules.offline(s, read) then "error" else nil
+	local ground = if here and not tint then (if band == "turn" then "selected" else "elevated") else nil
 	local strong = here or rules.needs_you(s, read)
 	local identity = {}
 	add(identity, s.priority and ui.row({ key = key .. ".priority", role = "img", label = "Priority" }, { ui.icon("flag", { color = "brand" }) }))
@@ -148,7 +149,7 @@ local function agent(s, read, at, does)
 		color = if strong or band == "turn" or s.state == "working" then "text" else "text-3",
 	}))
 	local parts = {}
-	add(parts, rules.offline(s, read) and wash("error", 0.07, 6))
+	add(parts, tint and wash(tint, if here then 0.12 else 0.07, 6))
 	table.insert(parts, badged(s, read, key, band, ground or (if band == "turn" then "elevated" else "panel")))
 	table.insert(parts, ui.row({ key = key .. ".identity", gap = 4, align = "center", grow = 1, shrink = true, minW = 0 }, identity))
 	add(parts, asks(s, read, key))
@@ -160,7 +161,7 @@ local function agent(s, read, at, does)
 	local chained = chain(s, read, key, does)
 	table.insert(parts, controls(s, read, key, does, if chained then 30 else 6))
 	add(parts, chained)
-	add(parts, chained and ui.box({ key = key .. ".ring", revealOnHover = true, radius = 6, border = "accent", pin = { left = 0, right = 0, top = 0, bottom = 0 } }))
+	add(parts, peeked.opened and ui.box({ key = key .. ".ring", radius = 6, border = "accent", pin = { left = 0, right = 0, top = 0, bottom = 0 } }))
 	local settling = rules.settling(s, read)
 	add(parts, settling and ui.box({
 		key = key .. ".settling", role = "img", label = if settling == "counting" then "Settling" else "Settling paused",

@@ -17,7 +17,7 @@ A module program is a home-machine process declared under `[program.<name>]` tha
 
 Write one JSON object per line to stdout (a line over 16 MiB terminates the program):
 
-- `{"put": ["inbox", "chats", "111"], "value": {...}}` — sets a path under a declared `[data.<name>]`. After an initial map put, put changed items individually so screens redraw only changed rows.
+- `{"put": ["inbox", "chats", "111"], "value": {...}}` — sets a path under a `[data.<name>]` declared without `in`. After an initial map put, put changed items individually so screens redraw only changed rows.
 - `{"remove": ["inbox", "chats", "111"]}` — removes the value at that path.
 - `{"changes": [{"put": [...], "value": ...}, {"remove": [...]}]}` — applies a batch atomically as one save and one screen update (on error, none applies and stderr logs why).
 - `{"get": ["inbox", "chats"]}` — reads a path (including `saved = true` data across restarts). attn replies on stdin in order, seeing earlier lines: `{"got": [...], "value": ...}`, `{"got": [...]}` when absent, or `{"got": [...], "reason": "..."}` on refusal.
@@ -25,4 +25,4 @@ Write one JSON object per line to stdout (a line over 16 MiB terminates the prog
 
 For each command run, attn writes `{"run": "<run id>", "command": "<name>", "args": {...}}` to stdin. Answer each run once (in any order); unanswered runs end `unknown` if the program exits. attn never hands the same `run id` twice, so you can pass it as an idempotency key to external services.
 
-Agents and users can also read and write `[data.<name>]` directly with `attn module data get`, `attn module data put`, and `attn module data remove` (taking a JSON array of path parts, where `allow` permits the caller) and run commands with `attn module run`.
+Agents and users can also read and write the same data directly with `attn module data get`, `attn module data put`, and `attn module data remove` (taking a JSON array of path parts, where `allow` permits the caller) and run commands with `attn module run`.

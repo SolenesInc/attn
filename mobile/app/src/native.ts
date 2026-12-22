@@ -109,6 +109,10 @@ type AttnTileView = {
   readonly timing: (reps: number) => Promise<string>
   readonly feed: (instance: string, fed: string) => void
   readonly moduleTiming: (instance: string) => Promise<string | null>
+  readonly addListener: (
+    event: 'onSave',
+    listener: (event: { readonly instance: string; readonly saves: string }) => void,
+  ) => NativeSubscription
 }
 
 export const crypto = (): AttnCrypto => expoModule('AttnCrypto')

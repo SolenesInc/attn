@@ -45,7 +45,7 @@ fn held(state: &State) -> Option<Doc> {
 }
 
 pub(crate) fn follow(state: &mut State) {
-    let modules = crate::module::held_places(state);
+    let modules = crate::module::places(state);
     let selected = &state.facts.profiles.selected;
     let markdown: std::collections::HashSet<attn_client::TileKey> = (state.facts.desktops.iter())
         .filter(|d| selected.is_empty() || d.profile_id.is_empty() || &d.profile_id == selected)

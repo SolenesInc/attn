@@ -76,6 +76,29 @@ func awaitModuleSource(app *testworld.Peer, mark int, module string, version int
 	})
 }
 
+// awaitEveryModule returns the modules an app is sent in one step: as it connects, as its profile changes and as
+// modules turn on or off.
+func awaitEveryModule(app *testworld.Peer, mark int) []protocol.ModuleLoaded {
+	app.T.Helper()
+	return testworld.AwaitSince(app, mark, protocol.EventModuleSources, func(protocol.ModuleSourcesEvent) bool { return true }).Modules
+}
+
+func awaitLoadedModule(app *testworld.Peer, mark int, module string, version int) protocol.ModuleLoaded {
+	app.T.Helper()
+	return loadedModule(app.T, awaitEveryModule(app, mark), module, version)
+}
+
+func loadedModule(t testing.TB, modules []protocol.ModuleLoaded, module string, version int) protocol.ModuleLoaded {
+	t.Helper()
+	for _, loaded := range modules {
+		if loaded.Module == module && loaded.Version == version {
+			return loaded
+		}
+	}
+	t.Fatalf("the app was sent %d modules, want %s at version %d among them", len(modules), module, version)
+	return protocol.ModuleLoaded{}
+}
+
 // newModuleFolder gives a folder with the starting module that the home has not taken yet, as one
 // copied in by hand, so the first command that names it makes version 1.
 func newModuleFolder(t *testing.T, cli *client.Client, name string) string {
@@ -124,7 +147,13 @@ func TestModuleCommandsAreRefusedWhileModulesAreOff(t *testing.T) {
 		}
 		mark := len(app.Log())
 		setSetting(t, app, "modules_enabled", "true")
-		awaitModuleSource(app, mark, "sessions", 0)
+		awaitLoadedModule(app, mark, "sessions", 0)
+
+		mark = len(app.Log())
+		setSetting(t, app, "modules_enabled", "false")
+		if left := awaitEveryModule(app, mark); len(left) != 0 {
+			t.Fatalf("turning modules off left the app %d modules, want none", len(left))
+		}
 	})
 }
 
@@ -239,10 +268,27 @@ func TestAnAppliedModuleReachesTheAppAndUndoRunsTheVersionBefore(t *testing.T) {
 		}
 
 		fresh := w.App()
-		if got := awaitModuleSource(fresh, 0, "notes", 2).Files["module.toml"]; got != changed {
+		sent := awaitEveryModule(fresh, 0)
+		if got := loadedModule(t, sent, "notes", 2).Files["module.toml"]; got != changed {
 			t.Fatalf("an app connecting now received module.toml %q, want version 2's", got)
 		}
-		awaitModuleSource(fresh, 0, "sessions", 0)
+		loadedModule(t, sent, "sessions", 0)
+
+		home := fresh.SelectedProfile()
+		side := createProfile(app, "Side")
+		inProfile := func(profileID string) []protocol.ModuleLoaded {
+			mark := len(fresh.Log())
+			selectProfile(fresh, profileID)
+			return testworld.AwaitSince(fresh, mark, protocol.EventModuleSources, func(m protocol.ModuleSourcesEvent) bool {
+				return m.ProfileID == profileID
+			}).Modules
+		}
+		there := inProfile(side.ID)
+		loadedModule(t, there, "sessions", 0)
+		if slices.ContainsFunc(there, func(m protocol.ModuleLoaded) bool { return m.Module == "notes" }) {
+			t.Fatal("an app that changed profile was sent notes, a module of the profile it left")
+		}
+		loadedModule(t, inProfile(home), "notes", 2)
 
 		mark = len(app.Log())
 		runModule[protocol.ModuleRemoveResult](t, cli, "module remove", command.ModuleRemoveArgs{Module: "notes"})
@@ -261,16 +307,26 @@ func TestModulesRunTheBuiltInAgainWhenItsFirstVersionIsUndoneAndKeepTheEdits(t *
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
+		mark := len(app.Log())
 		setSetting(t, app, "modules_enabled", "true")
-		shippedEvent := awaitModuleSource(app, 0, "sessions", 0)
+		shippedEvent := awaitLoadedModule(app, mark, "sessions", 0)
 		if !protocol.Deref(shippedEvent.BuiltIn) {
 			t.Fatalf("shipped built-in sessions source = %+v, want built_in=true", shippedEvent)
+		}
+		wantPlaces := []protocol.ModuleLocalData{
+			{Name: "filter", In: protocol.ModuleDataInWindow},
+			{Name: "lists", In: protocol.ModuleDataInWindow},
+			{Name: "peek", In: protocol.ModuleDataInWindow},
+			{Name: "view", In: protocol.ModuleDataInMachine},
+		}
+		if !reflect.DeepEqual(shippedEvent.LocalData, wantPlaces) {
+			t.Fatalf("shipped sessions keeps %+v in the app, want %+v", shippedEvent.LocalData, wantPlaces)
 		}
 		shipped := shippedEvent.Files
 		folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "sessions"}).Module.Folder)
 		edited := strings.Replace(shipped["sessions.luau"].(string), "Nothing owed", "All clear", 1)
 		writeModuleFiles(t, folder, map[string]string{"sessions.luau": edited})
-		mark := len(app.Log())
+		mark = len(app.Log())
 		runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "sessions"})
 		if applied := awaitModuleSource(app, mark, "sessions", 1); protocol.Deref(applied.BuiltIn) {
 			t.Fatalf("edited built-in sessions source = %+v, want built_in=false", applied)
@@ -464,7 +520,7 @@ func TestModuleNamesStayInTheProfileAndOneBrokenModuleSpoilsNoOther(t *testing.T
 			t.Fatal("module ls lists gone, whose folder was deleted before any version applied")
 		}
 		fresh := w.App()
-		awaitModuleSource(fresh, 0, "sessions", 0)
+		awaitLoadedModule(fresh, 0, "sessions", 0)
 	})
 }
 
@@ -555,8 +611,9 @@ func TestSurfaceBuiltInModulesAppearOnlyWhileSurfacesAreOn(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
+		mark := len(app.Log())
 		setSetting(t, app, "modules_enabled", "true")
-		awaitModuleSource(app, 0, "sessions", 0)
+		awaitLoadedModule(app, mark, "sessions", 0)
 		if _, ok := listedModule(t, cli, "about"); ok {
 			t.Fatal("about is listed while surfaces_enabled is off")
 		}
@@ -578,7 +635,7 @@ func TestSurfaceBuiltInModulesAppearOnlyWhileSurfacesAreOn(t *testing.T) {
 			}
 		}
 
-		mark := len(app.Log())
+		mark = len(app.Log())
 		setSetting(t, app, "surfaces_enabled", "true")
 		about := awaitModuleSource(app, mark, "about", 0)
 		if !protocol.Deref(about.BuiltIn) || about.Title != "attn" || len(about.Screens) != 1 || about.Screens[0].Name != "attn" {
@@ -879,8 +936,9 @@ func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
 	app, cli = w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
 
-	awaitModuleSource(app, 0, "sessions", 0)
-	awaitModuleSource(app, 0, "feed", 1)
+	sent := awaitEveryModule(app, 0)
+	loadedModule(t, sent, "sessions", 0)
+	loadedModule(t, sent, "feed", 1)
 	phone := connectPhone(t, w, "phone-broken", profile)
 	phone.welcomed()
 	phoneMods := phone.moduleSources()

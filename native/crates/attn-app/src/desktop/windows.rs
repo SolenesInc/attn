@@ -209,6 +209,7 @@ fn changes(update: Update) -> UpdateIf {
 
 fn park_tile_window(state: &mut State, tx: &mut Tx) {
     state.reset_ephemeral_window(tx);
+    crate::module::forget_screens(state);
     if let Some(tile) = &mut state.window.tile {
         state.shared.set_pop_out_target(&tile.key, None);
         tile.leaf.clear();
@@ -224,6 +225,7 @@ fn park_tile_window(state: &mut State, tx: &mut Tx) {
 
 fn assign_tile_window(state: &mut State, desktop: String, leaf: String, tx: &mut Tx) {
     state.reset_ephemeral_window(tx);
+    crate::module::forget_screens(state);
     state.window.hold_keyboard(&desktop, &leaf);
     if let Some(tile) = &mut state.window.tile {
         tile.desktop = desktop.clone();
@@ -608,6 +610,7 @@ fn report_frame(state: &State) {
 }
 
 pub fn on_quit(state: &mut State, _: &mut Tx) {
+    crate::module::machine::save_the_rest(state);
     report_frame(state);
     if let Some(tile) = &mut state.window.tile {
         tile.quitting = true;

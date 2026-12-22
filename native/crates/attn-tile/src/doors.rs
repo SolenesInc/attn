@@ -266,7 +266,7 @@ pub(crate) fn bind(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
 /// `text` in the screen's `ui.field` keyed `key`, all of it selected, so typing replaces it, and
 /// after the handler waited on `attn.run` or a store write only if the person has not typed in that
 /// field since the press; `attn.text(key)` is the text of that field; `attn.subject()` is what the
-/// screen was opened for, or nil.
+/// screen was opened for, or nil; `attn.drawing()` names the drawing, the same across versions.
 pub(crate) fn bind_attn(
     host: &Host<'_>,
     doors: SharedDoors,
@@ -354,6 +354,12 @@ pub(crate) fn bind_attn(
         "subject",
         host.lua()
             .create_function(move |_, ()| Ok(d.borrow().subject.clone()))?,
+    )?;
+    let d = doors.clone();
+    m.raw_set(
+        "drawing",
+        host.lua()
+            .create_function(move |_, ()| Ok(d.borrow().name.clone()))?,
     )?;
     let d = doors.clone();
     m.raw_set(
@@ -484,68 +490,90 @@ pub(crate) fn parse_parts(fn_name: &str, values: &[mlua::Value]) -> mlua::Result
     Ok(path)
 }
 
+type ReadChange = fn(&mlua::Lua, mlua::MultiValue) -> mlua::Result<Change>;
+
+/// What `store.put` and `store.remove` run: `put_here` and `remove_here` for the names `kept_here` says
+/// the app keeps itself, `put_home` and `remove_home` for the others.
 pub(crate) fn bind_store_writes(
     host: &Host<'_>,
+    screen: &Rc<Screen>,
     doors: SharedDoors,
     at_press: mlua::Table,
-) -> mlua::Result<(mlua::Function, mlua::Function)> {
-    let d_put = doors.clone();
-    let p_put = at_press.clone();
-    let put = host.async_function("store.put", move |lua, args, done| {
-        let mut values: Vec<mlua::Value> = args.into_iter().collect();
-        if values.is_empty() {
-            return Err(mlua::Error::runtime(
-                "store.put: path needs at least one part",
-            ));
-        }
-        if values.len() == 1 {
-            let _ = parse_parts("store.put", &values)?;
-            return Err(mlua::Error::runtime(
-                "store.put: value is nil (use store.remove to clear a path)",
-            ));
-        }
-        let value = values.pop().expect("checked len >= 2");
-        let path = parse_parts("store.put", &values)?;
-        if matches!(value, mlua::Value::Nil) {
-            return Err(mlua::Error::runtime(
-                "store.put: value is nil (use store.remove to clear a path)",
-            ));
-        }
-        let value: Data = mlua::FromLua::from_lua(value, lua)?;
-        let mut d = d_put.borrow_mut();
-        if !claim_press(lua, &p_put, &mut d, true)? {
-            return Err(mlua::Error::runtime(
-                "store.put: a write runs from the person's own press or key",
-            ));
-        }
-        d.calls.push(Call {
-            owner: None,
-            command: String::new(),
-            args: Data::Nil,
-            write: Some(Change::put(path, value)),
-            done: Done::Script(done),
-        });
-        Ok(())
-    })?;
-    let remove = host.async_function("store.remove", move |lua, args, done| {
-        let values: Vec<mlua::Value> = args.into_iter().collect();
-        let path = parse_parts("store.remove", &values)?;
-        let mut d = doors.borrow_mut();
-        if !claim_press(lua, &at_press, &mut d, true)? {
-            return Err(mlua::Error::runtime(
-                "store.remove: a write runs from the person's own press or key",
-            ));
-        }
-        d.calls.push(Call {
-            owner: None,
-            command: String::new(),
-            args: Data::Nil,
-            write: Some(Change::remove(path)),
-            done: Done::Script(done),
-        });
-        Ok(())
-    })?;
-    Ok((put, remove))
+) -> mlua::Result<mlua::Table> {
+    let here = |called: &'static str, read: ReadChange| {
+        let screen = screen.clone();
+        host.lua()
+            .create_function(move |lua, args: mlua::MultiValue| {
+                screen.write_here(called, read(lua, args)?)?;
+                let done = lua.create_table()?;
+                done.raw_set("outcome", "ok")?;
+                Ok(done)
+            })
+    };
+    let home = |called: &'static str, read: ReadChange| {
+        let (doors, at_press) = (doors.clone(), at_press.clone());
+        host.async_function(called, move |lua, args, done| {
+            let change = read(lua, args)?;
+            let mut d = doors.borrow_mut();
+            if !claim_press(lua, &at_press, &mut d, true)? {
+                return Err(mlua::Error::runtime(format!(
+                    "{called}: a write to data at the home runs from the person's own press or key"
+                )));
+            }
+            d.calls.push(Call {
+                owner: None,
+                command: String::new(),
+                args: Data::Nil,
+                write: Some(change),
+                done: Done::Script(done),
+            });
+            Ok(())
+        })
+    };
+    let writes = host.lua().create_table()?;
+    let kept = screen.clone();
+    writes.raw_set(
+        "kept_here",
+        host.lua().create_function(move |_, name: mlua::Value| {
+            Ok(match name {
+                mlua::Value::String(name) => kept.kept_here(&name.to_str()?),
+                _ => false,
+            })
+        })?,
+    )?;
+    writes.raw_set("put_here", here("store.put", put_change)?)?;
+    writes.raw_set("remove_here", here("store.remove", remove_change)?)?;
+    writes.raw_set("put_home", home("store.put", put_change)?)?;
+    writes.raw_set("remove_home", home("store.remove", remove_change)?)?;
+    Ok(writes)
+}
+
+fn put_change(lua: &mlua::Lua, args: mlua::MultiValue) -> mlua::Result<Change> {
+    let mut values: Vec<mlua::Value> = args.into_iter().collect();
+    if values.is_empty() {
+        return Err(mlua::Error::runtime(
+            "store.put: path needs at least one part",
+        ));
+    }
+    if values.len() == 1 {
+        let _ = parse_parts("store.put", &values)?;
+        return Err(mlua::Error::runtime(
+            "store.put: value is nil (use store.remove to clear a path)",
+        ));
+    }
+    let value = values.pop().expect("checked len >= 2");
+    let path = parse_parts("store.put", &values)?;
+    if matches!(value, mlua::Value::Nil) {
+        return Err(mlua::Error::runtime(
+            "store.put: value is nil (use store.remove to clear a path)",
+        ));
+    }
+    Ok(Change::put(path, mlua::FromLua::from_lua(value, lua)?))
+}
+
+fn remove_change(_: &mlua::Lua, args: mlua::MultiValue) -> mlua::Result<Change> {
+    let values: Vec<mlua::Value> = args.into_iter().collect();
+    Ok(Change::remove(parse_parts("store.remove", &values)?))
 }
 
 fn weight(value: &Data) -> usize {

@@ -363,6 +363,7 @@ pub(crate) fn follow(
     for called in follow.called {
         crate::module::carry_out(state, called, tx);
     }
+    crate::module::machine::save(state, follow.saved);
     crate::markdown::images::follow_modules(state, &modules, tx);
     let window = state.window.tile.as_ref().map(TileWindow::key);
     for report in state.views.scripts.reports() {

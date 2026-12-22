@@ -7,7 +7,7 @@ use attn_protocol::{
     RunModuleCommandResultEvent, Session,
 };
 use attn_tile::store::Change;
-use attn_tile::{Called, Data};
+use attn_tile::{Called, Data, Keep, Kept};
 use attn_ui::Tokens;
 use attn_ui::blocks::Reader;
 use rune::{El, Tx, col};
@@ -17,6 +17,7 @@ use crate::setting;
 
 mod app_data;
 mod escape;
+pub(crate) mod machine;
 mod programs;
 
 pub(crate) use escape::unfocused as escape_unfocused;
@@ -479,50 +480,8 @@ fn module_tiles(facts: &Facts) -> impl Iterator<Item = (TileKey, &str)> + '_ {
         })
 }
 
-/// The places of module screens to keep. Each initial state from the home empties `facts.modules`
-/// until its `module_source` frames follow one by one in alphabetical order; while a reconnect is
-/// replaying those sources, previously held places stay until their own module arrives (or
-/// `modules_enabled` turns off, the profile changes, or `sidebar.screen` moves away).
-pub(crate) fn held_places(state: &mut State) -> Vec<TileKey> {
-    let selected = state.facts.profiles.selected.clone();
-    let on = enabled(&state.facts);
-    if !on || state.modules.held.0 != selected {
-        state.modules.pending.clear();
-    } else if state.facts.modules.is_empty() && !state.modules.held.1.is_empty() {
-        for key in &state.modules.held.1 {
-            if key.desktop != CHAT && !state.modules.pending.contains(key) {
-                state.modules.pending.push(key.clone());
-            }
-        }
-    }
-    let mut places = places(state);
-    if !state.modules.pending.is_empty() {
-        let wanted_sidebar = state
-            .facts
-            .settings
-            .get(SIDEBAR_SETTING)
-            .map(|s| s.trim().to_owned());
-        state.modules.pending.retain(|key| {
-            let module = key.tile.split('/').next().unwrap_or("");
-            if state.facts.modules.contains_key(module) {
-                return false;
-            }
-            if key.desktop == SIDEBAR && wanted_sidebar.as_deref() != Some(key.tile.as_str()) {
-                return false;
-            }
-            true
-        });
-        for key in &state.modules.pending {
-            if !places.contains(key) {
-                places.push(key.clone());
-            }
-        }
-    }
-    state.modules.held = (selected, places.clone());
-    places
-}
-
-fn places(state: &State) -> Vec<TileKey> {
+/// The places of module screens to keep.
+pub(crate) fn places(state: &State) -> Vec<TileKey> {
     let facts = &state.facts;
     let mut out: Vec<TileKey> = if enabled(facts) {
         (sidebar_screen(facts).map(|s| sidebar_key(&s)).into_iter())
@@ -532,7 +491,11 @@ fn places(state: &State) -> Vec<TileKey> {
                     .flat_map(|at| title_bar_screens(state, at))
                     .map(|s| title_bar_key(&s)),
             )
-            .chain(module_tiles(facts).map(|(key, _)| key))
+            .chain(
+                module_tiles(facts)
+                    .filter(|(_, params)| tile_screen(facts, params).is_ok())
+                    .map(|(key, _)| key),
+            )
             .chain(crate::chat::cards_in_view(state))
             .collect()
     } else {
@@ -631,8 +594,8 @@ pub(crate) fn shown(state: &State, vis: &crate::visibility::SurfaceVisibility) -
 #[derive(Default)]
 pub(crate) struct Feed {
     profile: Option<String>,
-    held: (String, Vec<TileKey>),
-    pending: Vec<TileKey>,
+    modules: Option<Arc<Modules>>,
+    kept: Kept,
     sessions_at: usize,
     revisions_at: usize,
     desktops_at: usize,
@@ -704,14 +667,12 @@ impl Feed {
         let mut changes = Vec::new();
         if self.profile.as_deref() != Some(facts.profiles.selected.as_str()) {
             self.profile = Some(facts.profiles.selected.clone());
-            for module in std::mem::take(&mut self.module_data).into_keys() {
-                changes.push(Change::remove(path(&[&module])));
-            }
+            self.own_data(&BTreeMap::new(), &mut changes);
             self.module_data_at = 0;
         }
         if at(&facts.module_data) != self.module_data_at {
             self.module_data_at = at(&facts.module_data);
-            self.own_data(facts, &mut changes);
+            self.own_data(&facts.module_data, &mut changes);
         }
         changes
     }
@@ -728,11 +689,11 @@ impl Feed {
                     changes.push(Change::remove(path(&["attn", name, key])));
                 }
             }
-            for module in self.module_data.keys() {
-                changes.push(Change::remove(path(&[module])));
-            }
+            self.own_data(&BTreeMap::new(), &mut changes);
             *self = Feed {
                 profile: Some(profile.clone()),
+                modules: self.modules.take(),
+                kept: std::mem::take(&mut self.kept),
                 ..Feed::default()
             };
         }
@@ -889,33 +850,37 @@ impl Feed {
         }
         if at(&facts.module_data) != self.module_data_at {
             self.module_data_at = at(&facts.module_data);
-            self.own_data(facts, &mut changes);
+            self.own_data(&facts.module_data, &mut changes);
         }
         self.sessions_at = at(&facts.sessions);
         changes
     }
 
-    /// Feeds each module's own data under `[<module>, <name>, ...]`, compared map by map down to
-    /// what differs and skipping every part whose pointer is unchanged, so a put of one message
-    /// inside one chat reaches the screen as that message's change.
-    fn own_data(&mut self, facts: &Facts, changes: &mut Vec<Change>) {
-        let now = &*facts.module_data;
-        for module in self
-            .module_data
-            .keys()
-            .filter(|module| !now.contains_key(*module))
-        {
-            changes.push(Change::remove(path(&[module])));
+    /// Feeds the data the home holds for each module under `[<module>, <name>, ...]`, compared map
+    /// by map down to what differs and skipping every part whose pointer is unchanged, so a put
+    /// of one message inside one chat reaches the screen as that message's change. A name the
+    /// app keeps itself is not the home's to change.
+    fn own_data(&mut self, now: &BTreeMap<String, Arc<ModuleData>>, changes: &mut Vec<Change>) {
+        let empty = Arc::new(ModuleData::default());
+        let mut own = Vec::new();
+        let gone = (self.module_data.keys()).filter(|module| !now.contains_key(*module));
+        for module in now.keys().chain(gone) {
+            diff(
+                &mut path(&[module]),
+                self.module_data.get(module).unwrap_or(&empty),
+                now.get(module).unwrap_or(&empty),
+                &mut own,
+            );
         }
-        for (module, data) in now {
-            match self.module_data.get(module) {
-                Some(had) => {
-                    let mut at = path(&[module]);
-                    diff(&mut at, had, data, changes);
-                }
-                None => changes.push(Change::put(path(&[module]), data_of(data))),
-            }
-        }
+        changes.extend(
+            own.into_iter()
+                .filter(|change| match change.path.as_slice() {
+                    [module, name, ..] => {
+                        (self.kept.get(module)).is_none_or(|names| !names.contains_key(name))
+                    }
+                    _ => true,
+                }),
+        );
         self.module_data = now.clone();
     }
 }
@@ -1082,6 +1047,7 @@ fn machines(facts: &Facts, mine: &[&Session]) -> BTreeMap<String, Data> {
 
 pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility) {
     let modules_on = enabled(&state.facts);
+    keep_local_data(state);
     let surfaces_on = crate::surface::enabled(&state.facts);
     if !modules_on && !surfaces_on {
         return;
@@ -1184,6 +1150,48 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
             .views
             .scripts
             .set_now(&crate::calendar::iso(second * 1000));
+    }
+}
+
+/// Tells the scripts which data names the modules of the selected profile keep in the window and on
+/// this machine, before the home's data is fed.
+fn keep_local_data(state: &mut State) {
+    let facts = &state.facts;
+    let profile = &facts.profiles.selected;
+    if state.modules.profile.as_ref() == Some(profile)
+        && (state.modules.modules.as_ref()).is_some_and(|had| Arc::ptr_eq(had, &facts.modules))
+    {
+        return;
+    }
+    let kept: Kept = (facts.modules.iter())
+        .map(|(module, source)| {
+            let names = (source.local_data.iter())
+                .map(|data| (data.name.clone(), keep_of(&data.r#in)))
+                .collect();
+            (module.clone(), names)
+        })
+        .collect();
+    let unsaved = (state.views.scripts).keep(profile, kept.clone(), machine::of(profile));
+    state.modules.modules = Some(facts.modules.clone());
+    state.modules.kept = kept;
+    machine::save(state, unsaved);
+}
+
+/// Lets go of this window's screens and what they keep, for a window that closes or shows another
+/// tile.
+pub(crate) fn forget_screens(state: &mut State) {
+    let profile = &state.facts.profiles.selected;
+    let unsaved = (state.views.scripts).keep(profile, Kept::new(), |_, _| None);
+    state.views.scripts.forget(&HashSet::new());
+    state.modules.modules = None;
+    state.modules.kept = Kept::new();
+    machine::save(state, unsaved);
+}
+
+fn keep_of(place: &str) -> Keep {
+    match place {
+        "machine" => Keep::Machine,
+        _ => Keep::Window,
     }
 }
 
@@ -1516,7 +1524,7 @@ mod tests {
             ..Facts::default()
         };
         let mut changes = Vec::new();
-        feed.own_data(&facts, &mut changes);
+        feed.own_data(&facts.module_data, &mut changes);
         changes
     }
 
@@ -1532,8 +1540,11 @@ mod tests {
         data.insert("tasks".to_owned(), Arc::new(ModuleData::of(first.clone())));
         assert_eq!(
             changed(&mut feed, &data),
-            vec![Change::put(at("tasks"), crate::view::data_of(&first))],
-            "a module's first data arrives whole"
+            vec![
+                Change::put(at("tasks/done"), crate::view::data_of(&first["done"])),
+                Change::put(at("tasks/todo"), crate::view::data_of(&first["todo"])),
+            ],
+            "a module's first data arrives name by name"
         );
 
         let steps: Vec<(&str, &str, Option<serde_json::Value>, Vec<Change>)> = vec![
@@ -1597,7 +1608,7 @@ mod tests {
         data.remove("tasks");
         assert_eq!(
             changed(&mut feed, &data),
-            vec![Change::remove(at("tasks"))],
+            vec![Change::remove(at("tasks/todo"))],
             "a removed module"
         );
     }

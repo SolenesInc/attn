@@ -306,7 +306,7 @@ fn r_starts_the_programs_from_the_screen_s_list_and_the_tile_but_not_from_its_fi
     world.settle_until("the notice shows", |world| notice(world).is_some());
     press(&mut world, Action::TerminalFocusRight);
     world.settle();
-    world.gesture(|app| app.click(Target::key("a1")));
+    world.gesture(|app| app.click(Target::key("watch.agents/a1")));
     world.settle();
     let focused = world.screen().focused().and_then(|node| node.key);
     assert_eq!(

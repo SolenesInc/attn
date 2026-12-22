@@ -5,6 +5,9 @@ import UIKit
 public class AttnTileViewModule: Module {
   public func definition() -> ModuleDefinition {
     Name("AttnTileView")
+    Events("onSave")
+
+    OnCreate { TileHost.onSave = { [weak self] instance, saves in self?.sendEvent("onSave", ["instance": instance, "saves": saves]) } }
 
     Function("forget") { (instance: String) in
       TileHost.all.removeValue(forKey: instance)?.close()
@@ -44,6 +47,7 @@ public class AttnTileViewModule: Module {
       Prop("moduleName") { (view: AttnTileView, name: String) in view.moduleName = name }
       Prop("moduleEntry") { (view: AttnTileView, entry: String) in view.moduleEntry = entry }
       Prop("moduleFiles") { (view: AttnTileView, files: String) in view.moduleFiles = files }
+      Prop("moduleKept") { (view: AttnTileView, kept: String) in view.moduleKept = kept }
     }
   }
 }
@@ -83,7 +87,9 @@ final class Waking {
 
 final class TileHost {
   static var all: [String: TileHost] = [:]
+  static var onSave: ((String, String) -> Void)?
 
+  let instance: String
   let layer = CAMetalLayer()
   private(set) var view: OpaquePointer?
   private var link: CADisplayLink?
@@ -95,12 +101,14 @@ final class TileHost {
     didSet {
       if shown != oldValue {
         attn_tile_view_shown(view, shown)
+        giveSaves()
         if shown { want() } else { schedule() }
       }
     }
   }
 
-  init?(size: CGSize, scale: CGFloat, dark: Bool) {
+  init?(instance: String, size: CGSize, scale: CGFloat, dark: Bool) {
+    self.instance = instance
     layer.contentsScale = scale
     layer.frame = CGRect(origin: .zero, size: size)
     layer.isOpaque = true
@@ -170,6 +178,18 @@ final class TileHost {
     want()
   }
 
+  func setKept(_ kept: String) {
+    attn_tile_view_set_kept(view, kept)
+    giveSaves()
+    want()
+  }
+
+  private func giveSaves() {
+    guard let saves = attn_tile_view_take_saves(view) else { return }
+    defer { attn_tile_string_free(saves) }
+    TileHost.onSave?(instance, String(cString: saves))
+  }
+
   func feed(_ fed: String) {
     attn_tile_view_feed(view, fed)
     want()
@@ -188,10 +208,13 @@ final class TileHost {
       timer = item
       DispatchQueue.main.asyncAfter(deadline: .now() + frame.wake_after, execute: item)
     }
-    if frame.asked, let asks = attn_tile_view_take_asks(view) {
-      let json = String(cString: asks)
-      attn_tile_string_free(asks)
-      onAsk?(json)
+    if frame.asked {
+      if let asks = attn_tile_view_take_asks(view) {
+        let json = String(cString: asks)
+        attn_tile_string_free(asks)
+        onAsk?(json)
+      }
+      giveSaves()
     }
     schedule()
   }
@@ -237,6 +260,7 @@ public final class AttnTileView: ExpoView {
   var moduleName = "" { didSet { if moduleName != oldValue { giveModule() } } }
   var moduleEntry = "" { didSet { if moduleEntry != oldValue { giveModule() } } }
   var moduleFiles = "" { didSet { if moduleFiles != oldValue { giveModule() } } }
+  var moduleKept = "" { didSet { if moduleKept != oldValue { giveKept() } } }
   var scriptFile = "" { didSet { if scriptFile != oldValue { giveScript() } } }
   var scriptSource = "" { didSet { if scriptSource != oldValue { giveScript() } } }
   var given = "" { didSet { if given != oldValue { giveGiven() } } }
@@ -280,7 +304,7 @@ public final class AttnTileView: ExpoView {
     host?.onAsk = nil
     host?.layer.removeFromSuperlayer()
     let scale = window?.screen.scale ?? UIScreen.main.scale
-    let host = TileHost.all[instance] ?? TileHost(size: bounds.size, scale: scale, dark: traitCollection.userInterfaceStyle == .dark)
+    let host = TileHost.all[instance] ?? TileHost(instance: instance, size: bounds.size, scale: scale, dark: traitCollection.userInterfaceStyle == .dark)
     self.host = host
     guard let host else { return }
     TileHost.all[instance] = host
@@ -289,6 +313,7 @@ public final class AttnTileView: ExpoView {
     host.resize(bounds.size, scale: scale)
     giveScript()
     giveGiven()
+    giveKept()
     giveModule()
     look()
     onReady([:])
@@ -297,6 +322,11 @@ public final class AttnTileView: ExpoView {
   private func giveModule() {
     guard !moduleName.isEmpty, !moduleEntry.isEmpty, !moduleFiles.isEmpty else { return }
     host?.setModule(name: moduleName, entry: moduleEntry, files: moduleFiles)
+  }
+
+  private func giveKept() {
+    guard !moduleKept.isEmpty else { return }
+    host?.setKept(moduleKept)
   }
 
   private func giveScript() {

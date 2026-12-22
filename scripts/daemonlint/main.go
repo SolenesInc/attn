@@ -56,6 +56,7 @@ var allowedClientLoopSends = map[string]string{
 	"internal/daemon/garden.go (*Daemon).projectGardenUnchanged":             "sendGardenUnchanged sends each client its own profile's unchanged garden version",
 	"internal/daemon/home_paths.go (*Daemon).sendHomePathsToEachApp":         "computes and sends home paths scoped to client.selectedProfile()",
 	"internal/daemon/module_source.go (*Daemon).builtInModuleChanged":        "sends module state scoped to client.selectedProfile()",
+	"internal/daemon/module_source.go (*Daemon).modulesTurnedOff":            "sendModuleSources sends module state scoped to client.selectedProfile()",
 	"internal/daemon/module_source.go (*Daemon).modulesTurnedOn":             "sendModuleSources sends module state scoped to client.selectedProfile()",
 	"internal/daemon/module_source.go (*Daemon).syncSurfaceModules":          "sends surface module state scoped to client.selectedProfile()",
 	"internal/daemon/module_source.go (*Daemon).toProfileClients":            "filters to client.selectedProfile() == profile",

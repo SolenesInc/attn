@@ -216,11 +216,13 @@ declare store: {
 	-- Items and what read returns are read-only.
 	list: (...any) -> List,
 	read: Read,
-	-- Puts a value into this module's own data at (...parts), where its [data] allow names
-	-- "person": store.put("todo", key, value). Runs only from the person's own press or key.
+	-- Puts a value into this module's own data at (...parts): store.put("todo", key, value).
+	-- Data with in = "window" or "machine" is written at once, from any handler, a timer or frame.
+	-- Data at the home is written only from the person's own press or key, where its [data] allow
+	-- names "person".
 	put: (...any) -> Outcome,
-	-- Removes the value at (...parts) in this module's own data, where its [data] allow names
-	-- "person": store.remove("todo", key). Runs only from the person's own press or key.
+	-- Removes the value at (...parts) in this module's own data, on put's terms:
+	-- store.remove("todo", key).
 	remove: (...any) -> Outcome,
 	-- Read-only view of another owner's data, such as store.of("attn") for attn's own data.
 	of: (owner: string) -> StoreOf,
@@ -280,15 +282,16 @@ declare attn: {
 	-- A command that changes the home gives its outcome once the home answers. On the phone
 	-- only agent.open runs; the others refuse.
 	-- Any other name runs the module's own [command.<name>] with args as given.
-	-- A handler's first call is one command or store write. After its answer, the handler may
-	-- call only store.put and store.remove, any number of times, each after the one before it
-	-- answered.
+	-- A handler's first call is one command or write to home data. After its answer, the handler
+	-- may call only store.put and store.remove, any number of times, each after the one before it
+	-- answered. Writes to window and machine data do not count.
 	run: (command: string, args: { [string]: any }?) -> Outcome,
 	now: () -> string, -- the time as RFC 3339, to the second, for a handler to stamp what it writes
 	size: () -> { w: number, h: number }, -- the size of the screen's drawing, 0, 0 before its first layout; a render that reads it draws again when it changes
 	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing
 	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list or ui.keys keyed key
 	subject: () -> any?, -- what the screen's tile or chat card was opened for, kept for its life; nil without one
+	drawing: () -> string, -- names this drawing of the screen, the same across versions; window data is shared by every drawing in the window, so put what is one drawing's own under it: store.put("filter", attn.drawing(), text)
 	text: (key: string) -> string, -- the text of the ui.field keyed key, or ""; a render that reads it draws again as it changes
 	-- Puts text in the ui.field keyed key, all selected, and returns whether it did: after the
 	-- handler waited on attn.run, only if the person has not typed in that field since the press.
@@ -328,13 +331,14 @@ declare ui: {
 	switch: (props: Props) -> any, -- { label, on, onToggle, name, disabled }
 	drag: (props: Props, children: { Child }?) -> any, -- { onDrag = fn(e) }: makes its child draggable
 	canvas: (props: Props) -> any, -- { key, onPointer }: shows the drawing of attn.canvas(key)
-	popover: (props: Props, children: { Child }?) -> any, -- { key, anchor, open, side, align, gap, w, label, onHover, onDismiss }: draws its children in attn's own panel beside anchor, so its child takes no fill, border or shadow of its own
+	popover: (props: Props, children: { Child }?) -> any, -- { key, anchor, open, side, align, gap, w, label, onHover, onDismiss }: draws its children in attn's own panel beside the part keyed anchor, so its child takes no fill, border or shadow of its own
 	menu: (props: Props) -> any, -- { key, anchor, open, align, width, label, title, items, note, onPick, onDismiss }: attn's row menu
 	drop: (props: Props, children: { Child }?) -> any, -- { key, desktop }: a tile let go over it moves to that desktop
 	logo: (props: Props) -> any, -- { harness, state, label }: a harness's logo in the ring of an agent's state
 	field: (props: Props) -> any, -- { key, label, placeholder, lines, clears, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's text field, of one line or of lines = n
 	icon: (name: string, props: Props?) -> any, -- one of attn's icons, { size, color }
 	well: (props: Props, children: { Child }?) -> any, -- { key }: attn's tonal well
+	steady: (props: Props, children: { Child }) -> any, -- shows its first child in the room of the tallest of them, so what stands below stays put as the shown one changes; the others are never seen, and each child takes keys of its own
 	image: (props: Props) -> any, -- { key, src, w, h, fit, radius, alt, help, onPress }: a picture from the module's files folder
 	list: (props: {
 		from: List,

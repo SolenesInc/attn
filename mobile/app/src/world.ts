@@ -38,7 +38,7 @@ import type {
   TerminalRequest,
   TerminalSink,
 } from 'attn-phone-core/link'
-import type { Fed } from 'attn-phone-core/moduleData'
+import type { Fed, ModuleSave } from 'attn-phone-core/moduleData'
 import type { Pairing } from 'attn-phone-core/pairing'
 import type { CrewMemberBetweenSessions, QueueSession } from 'attn-phone-core/queue'
 import { Effect, Layer, Queue, Stream } from 'effect'
@@ -47,7 +47,15 @@ import { AppNoDeps, appLayers } from './App'
 import { AppRoute } from './routes'
 import { islandName } from './terminal/Island'
 import { deliverWebViewMessage } from './webViewMessages'
-import { ImageRefusedError, Phone, PhoneError, type HomeCommand, type PushEvent } from './Phone'
+import {
+  ImageRefusedError,
+  Phone,
+  PhoneError,
+  type HomeCommand,
+  type ModuleSaved,
+  type PhoneModuleData,
+  type PushEvent,
+} from './Phone'
 import type { PushHome, PushTap, PushToken } from 'attn-phone-core/push'
 
 export const personal: Pairing = {
@@ -417,6 +425,8 @@ type Options = {
   readonly unreadablePairings?: string
   readonly pairingsLoad?: 'answered' | 'pending'
   readonly platform?: 'android' | 'ios'
+  /** What an earlier run of the app saved of its module screens, as `savedModuleData` gives it. */
+  readonly moduleData?: PhoneModuleData
 }
 
 const sendingFailure = (message: string) => new PhoneError({ message })
@@ -426,6 +436,7 @@ const makeWorld = (options: Options) =>
     let stored: ReadonlyArray<Pairing> = options.pairings ?? []
     const saves: Array<ReadonlyArray<Pairing>> = []
     let saveFailure: string | null = null
+    let storedModuleData: PhoneModuleData = options.moduleData ?? {}
     const calls: Array<Call> = []
     const sent: Array<{ readonly pairingId: string; readonly command: HomeCommand }> = []
     const reconciled: Array<{
@@ -460,6 +471,7 @@ const makeWorld = (options: Options) =>
       })
     const pushEvents = yield* Queue.unbounded<PushEvent>()
     const taps = yield* Queue.unbounded<PushTap>()
+    const moduleSaves = yield* Queue.unbounded<ModuleSaved>()
 
     const pending = <A, E extends PhoneError | ImageRefusedError = PhoneError>(
       call: (answer: Pending<A>) => Call,
@@ -523,6 +535,12 @@ const makeWorld = (options: Options) =>
         })),
       copy: (text) => pending((answer) => ({ kind: 'copy', text, ...answer })),
       timing: (reps) => pending((answer) => ({ kind: 'timing', reps, ...answer })),
+      loadModuleData: Effect.sync(() => storedModuleData),
+      saveModuleData: (data) =>
+        Effect.sync(() => {
+          storedModuleData = data
+        }),
+      moduleSaves: Stream.fromQueue(moduleSaves),
       feedModule: (instance, fed) =>
         Effect.sync(() => {
           fedModules.push({ instance, fed })
@@ -751,6 +769,10 @@ const makeWorld = (options: Options) =>
       sent: (cmd?: string) => sent.filter((entry) => cmd === undefined || entry.command.cmd === cmd),
       reconciled: () => reconciled,
       fedModules: () => fedModules,
+      /** The native view of a module screen gives data to save. */
+      moduleSaves: (instance: string, saves: ReadonlyArray<ModuleSave>) =>
+        Effect.andThen(Queue.offer(moduleSaves, { instance, saves }), settle),
+      savedModuleData: () => storedModuleData,
       saves: () => saves,
       failSaves: (message: string | null) => {
         saveFailure = message

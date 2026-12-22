@@ -92,6 +92,32 @@ func (d *Daemon) changeModuleDataWith(profile string, manifest modules.Manifest,
 	return true, nil
 }
 
+// sendEveryModule replaces every module a client holds, with the data and programs of each. The data's
+// lock is held until the event is queued, so no later change to the data reaches the client before it.
+func (d *Daemon) sendEveryModule(client *wsClient, profile string, sources []modules.Source) {
+	event := protocol.ModuleSourcesEvent{Event: protocol.EventModuleSources, ProfileID: profile, Modules: []protocol.ModuleLoaded{}}
+	for _, source := range sources {
+		wire := moduleSource(source)
+		event.Modules = append(event.Modules, protocol.ModuleLoaded{
+			Module: wire.Module, Title: wire.Title, Version: wire.Version, BuiltIn: wire.BuiltIn, Files: wire.Files, Screens: wire.Screens, LocalData: wire.LocalData,
+			Data: protocol.RecordUnknown{}, Programs: d.moduleProgramsEvent(profile, source).Programs,
+		})
+	}
+	d.home.moduleData.mu.Lock()
+	defer d.home.moduleData.mu.Unlock()
+	for i, source := range sources {
+		tree, err := d.moduleTreeLocked(profile, source.Manifest)
+		if err != nil {
+			d.logf("module %s: reading its data: %v", source.Name, err)
+			continue
+		}
+		for name, value := range tree {
+			event.Modules[i].Data[name] = value
+		}
+	}
+	d.sendToClient(client, event)
+}
+
 func (d *Daemon) sendModuleData(client *wsClient, profile string, manifest modules.Manifest) {
 	d.home.moduleData.mu.Lock()
 	defer d.home.moduleData.mu.Unlock()
@@ -111,8 +137,8 @@ func (d *Daemon) sendModuleData(client *wsClient, profile string, manifest modul
 }
 
 // reconcileModuleData fits the data the home holds to a version that declares other names: a name
-// no longer declared goes, and a saved name newly declared (or loaded for the first time after a
-// broken version is fixed) comes back from its file.
+// no longer declared, or no longer at the home, goes, and a saved name newly declared (or loaded for
+// the first time after a broken version is fixed) comes back from its file.
 func (d *Daemon) reconcileModuleData(profile string, manifest modules.Manifest) {
 	d.home.moduleData.mu.Lock()
 	defer d.home.moduleData.mu.Unlock()
@@ -139,7 +165,7 @@ func (d *Daemon) reconcileModuleData(profile string, manifest modules.Manifest) 
 	}
 	event := protocol.ModuleDataChangedEvent{Event: protocol.EventModuleDataChanged, ProfileID: profile, Module: manifest.Name}
 	for _, name := range slices.Sorted(maps.Keys(tree)) {
-		if _, declared := manifest.DataNamed(name); !declared {
+		if _, atHome := manifest.HomeData(name); !atHome {
 			delete(tree, name)
 			event.Changes = append(event.Changes, protocol.ModuleDataChange{Path: []string{name}})
 		}

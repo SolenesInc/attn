@@ -130,13 +130,26 @@ func dataEvents(t *testing.T, app *testworld.Peer, mark int) []protocol.ModuleDa
 	return events
 }
 
-// held is the board module's data as the app holds it, from every change it received.
+// held is the board module's data as the app holds it: what came with the module, then every change after.
 func held(t *testing.T, app *testworld.Peer) modules.Tree {
 	t.Helper()
 	tree := modules.Tree{}
-	for _, event := range dataEvents(t, app, 0) {
-		for _, change := range event.Changes {
-			tree.Apply(modules.Change{Path: change.Path, Value: change.Value})
+	for _, raw := range app.Log() {
+		var sent protocol.ModuleSourcesEvent
+		if json.Unmarshal(raw, &sent) == nil && sent.Event == protocol.EventModuleSources {
+			tree = modules.Tree{}
+			for _, loaded := range sent.Modules {
+				if loaded.Module == "board" {
+					tree = modules.Tree(loaded.Data)
+				}
+			}
+			continue
+		}
+		var changed protocol.ModuleDataChangedEvent
+		if json.Unmarshal(raw, &changed) == nil && changed.Event == protocol.EventModuleDataChanged && changed.Module == "board" {
+			for _, change := range changed.Changes {
+				tree.Apply(modules.Change{Path: change.Path, Value: change.Value})
+			}
 		}
 	}
 	return tree

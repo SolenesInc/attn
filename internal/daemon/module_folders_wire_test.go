@@ -165,7 +165,7 @@ func TestModulesRunASaveWithNoCommandAndKeepTheVersionBeforeABrokenOne(t *testin
 		}
 	}
 	fresh := w.App()
-	if got := awaitModuleSource(fresh, 0, "board", 2).Files["board.luau"]; got != script {
+	if got := awaitLoadedModule(fresh, 0, "board", 2).Files["board.luau"]; got != script {
 		t.Fatalf("an app connecting after the broken save received board.luau %q, want version 2's", got)
 	}
 	awaitModuleFolder(fresh, 0, "board", func(p []protocol.ModuleProblem) bool { return reflect.DeepEqual(p, broken.Problems) })
@@ -320,7 +320,7 @@ func TestACommandThatNamesAModuleTakesAFolderTheHomeDoesNotWatch(t *testing.T) {
 	if shown := shownModule(t, cli, "copied"); shown.Running != 2 || shown.Folder != nil || shown.Changed || len(shown.Problems) != 0 {
 		t.Fatalf("with its folder deleted module show says %s, want version 2 running and no folder", jsonOf(t, shown))
 	}
-	awaitModuleSource(w.App(), 0, "copied", 2)
+	awaitLoadedModule(w.App(), 0, "copied", 2)
 
 	writeModuleFiles(t, copied, files("third"))
 	if shown := shownModule(t, cli, "copied"); shown.Running != 3 || protocol.Deref(shown.Folder) != copied {
@@ -373,11 +373,21 @@ func TestAModuleEditedWhileTheHomeWasStoppedIsTakenBeforeItsProgramsStart(t *tes
 		t.Fatal(err)
 	}
 	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+	isUp := func(state protocol.ModuleProgramStatus) bool { return state == protocol.ModuleProgramStatusStarted }
 	up := func(app *testworld.Peer, mark int) {
 		t.Helper()
 		testworld.AwaitSince(app, mark, protocol.EventModulePrograms, func(m protocol.ModuleProgramsEvent) bool {
-			return m.Module == "feed" && len(m.Programs) == 1 && m.Programs[0].State == protocol.ModuleProgramStatusStarted
+			return m.Module == "feed" && len(m.Programs) == 1 && isUp(m.Programs[0].State)
 		})
+	}
+	upAsItConnects := func(app *testworld.Peer) {
+		t.Helper()
+		for _, loaded := range awaitEveryModule(app, 0) {
+			if loaded.Module == "feed" && len(loaded.Programs) == 1 && isUp(loaded.Programs[0].State) {
+				return
+			}
+		}
+		up(app, 0)
 	}
 	titles := func() string {
 		t.Helper()
@@ -395,7 +405,7 @@ func TestAModuleEditedWhileTheHomeWasStoppedIsTakenBeforeItsProgramsStart(t *tes
 	writeModuleFiles(t, folder, map[string]string{"module.toml": titledManifest("While-stopped")})
 	w.start()
 	app, cli = w.App(), w.Client()
-	up(app, 0)
+	upAsItConnects(app)
 	if got, want := titles(), `"Before" "While-stopped"`; got != want {
 		t.Fatalf("the program started beside the titles %s, want %s: the home took the edit first", got, want)
 	}
@@ -416,7 +426,7 @@ func TestAModuleEditedWhileTheHomeWasStoppedIsTakenBeforeItsProgramsStart(t *tes
 	if err := <-started; err != nil {
 		t.Fatalf("a start asked while the home took the edit: %v", err)
 	}
-	up(w.App(), 0)
+	upAsItConnects(w.App())
 	if got, want := titles(), `"Before" "While-stopped" "Asked-meanwhile"`; got != want {
 		t.Fatalf("the program started beside the titles %s, want %s: the start waited for the take", got, want)
 	}
@@ -460,10 +470,11 @@ func TestABuiltInModulesFolderFollowsAttnUntilItIsChanged(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
+	mark := len(app.Log())
 	setSetting(t, app, "modules_enabled", "true")
-	folder := awaitModuleFolder(app, 0, "sessions", hasNoProblem).Folder
+	folder := awaitModuleFolder(app, mark, "sessions", hasNoProblem).Folder
 	shipped := readModuleFiles(t, folder)
-	if source := awaitModuleSource(app, 0, "sessions", 0); source.Files["sessions.luau"] != shipped["sessions.luau"] {
+	if source := awaitLoadedModule(app, mark, "sessions", 0); source.Files["sessions.luau"] != shipped["sessions.luau"] {
 		t.Fatal("turning modules on wrote another sessions.luau into the profile than the one attn ships")
 	}
 	inSessions := func(files map[string]string) {
@@ -519,7 +530,7 @@ func TestABuiltInModulesFolderFollowsAttnUntilItIsChanged(t *testing.T) {
 	expect("after one more start", 1, 1, changed)
 
 	w.closeWatchWindows()
-	mark := len(app.Log())
+	mark = len(app.Log())
 	writeModuleFiles(t, folder, shipped)
 	awaitModuleSource(app, mark, "sessions", 0)
 	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "sessions"})

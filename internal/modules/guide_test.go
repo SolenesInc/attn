@@ -6,10 +6,10 @@ import (
 )
 
 const (
-	// Measured 2026-12-21 after splitting guide.md by task and cutting UI narration:
-	// Guide = 3,240 chars, LuauGuide = 9,582 chars, ProgramsGuide = 3,204 chars.
-	maxOverviewGuideChars = 4200
-	maxLuauGuideChars     = 11500
+	// Measured 2026-12-22, with saves that run, surface shot, and window and machine data in the overview:
+	// Guide = 4,259 chars, LuauGuide = 11,499 chars, ProgramsGuide = 3,648 chars.
+	maxOverviewGuideChars = 5400
+	maxLuauGuideChars     = 13800
 	maxProgramsGuideChars = 4200
 )
 

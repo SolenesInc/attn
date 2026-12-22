@@ -205,7 +205,7 @@ func TestModulesSkipAPhoneBuiltBeforePartFrames(t *testing.T) {
 	for _, phoneBuild := range []struct {
 		api     int
 		modules bool
-	}{{protocol.HomeGatewayPartsAPI - 1, false}, {30, false}, {31, true}} {
+	}{{protocol.HomeGatewayPartsAPI - 1, false}, {32, false}, {33, true}} {
 		phone := connectPhone(t, w, fmt.Sprintf("phone-%d", phoneBuild.api), profile)
 		phone.hello(phoneBuild.api)
 		var welcome homegateway.HomeGatewayWelcome

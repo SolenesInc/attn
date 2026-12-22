@@ -3,17 +3,19 @@
 //! app, or the same change shows, and what the home answers reaches the screen only once it does.
 
 use attn_protocol::{
-    AutomationProvenance, CrewMember, InitialStateMessage, LaunchDesktopSetting, ModuleDataChange,
-    ModuleDataChangedEvent, ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage,
-    PhonePairing, PhonesUpdatedMessage, Session, SessionDelegationRole, SessionPullRequest,
-    SessionPushBell, SessionUnregisteredMessage, SettingsUpdatedMessage,
+    AutomationProvenance, CrewMember, InitialStateMessage, LaunchDesktopSetting,
+    NotificationsUpdatedMessage, PhonePairing, PhonesUpdatedMessage, Session,
+    SessionDelegationRole, SessionPullRequest, SessionPushBell, SessionUnregisteredMessage,
+    SettingsUpdatedMessage,
 };
 use std::collections::BTreeMap;
 
-use attn_testkit::{Daemon, Target, World, message};
+use attn_testkit::tree::row;
+use attn_testkit::{Daemon, Target, VIEWPORT, World};
 use rune::Key;
 use serde_json::{Value, json};
 
+use super::module_kept_data::every_module;
 use super::modules::the_sessions_module;
 use super::queue::{ago, crew, daemon_shows, one_desktop, plain, queue, slotted, snoozed, turn};
 use super::sidebar::{desktop, pane, session, state};
@@ -32,28 +34,16 @@ struct Act {
     home: Option<&'static str>,
 }
 
-fn started(mut initial: InitialStateMessage, screen: &str) -> World {
+fn started(initial: InitialStateMessage, screen: &str) -> World {
+    started_sized(initial, screen, VIEWPORT)
+}
+
+fn started_sized(mut initial: InitialStateMessage, screen: &str, size: (f32, f32)) -> World {
     let settings = initial.settings.get_or_insert_with(Default::default);
     settings.insert("modules_enabled".into(), "true".into());
     settings.insert("queue_mode_enabled".into(), "true".into());
     settings.insert("sidebar.screen".into(), screen.into());
-    let world = World::start(Daemon::scripted().state(initial));
-    world.daemon.on("change_module_data", |request| {
-        let path: Vec<String> = serde_json::from_value(request["path"].clone()).unwrap_or_default();
-        vec![
-            json!({"event": "change_module_data_result", "success": true,
-                "result": {"module": "sessions", "path": path.clone(), "changed": true}}),
-            message(ModuleDataChangedEvent {
-                module: "sessions".into(),
-                profile_id: "work".into(),
-                changes: vec![ModuleDataChange {
-                    path,
-                    value: request.get("value").cloned(),
-                }],
-                ..ModuleDataChangedEvent::new()
-            }),
-        ]
-    });
+    let world = World::start_sized(Daemon::scripted().state(initial), size);
     world.daemon.emit(the_sessions_module());
     let mut world = world;
     let module = !screen.is_empty();
@@ -897,45 +887,17 @@ fn the_sessions_screen_keeps_its_open_list_folds_role_choice_and_filter_across_a
     );
 
     world.reconnect();
-    // Emit an alphabetically earlier module before sessions, matching the daemon's sorted replay.
-    world.daemon.emit(ModuleSourceEvent {
-        module: "about".into(),
-        profile_id: "work".into(),
-        version: 1,
-        screens: vec![ModuleScreen {
-            name: "attn".into(),
-            title: Some("attn".into()),
-            place: "tile".into(),
-            script: Some("attn.luau".into()),
-            ..ModuleScreen::default()
-        }],
-        files: BTreeMap::from([(
-            "attn.luau".into(),
-            "local ui = require(\"@rune/ui\")\nreturn { render = function() return ui.box({}) end }\n".into(),
-        )]),
-        ..ModuleSourceEvent::new()
-    });
-    world.settle();
-    world.daemon.emit(the_sessions_module());
-    for change in world.daemon.sent_of("change_module_data") {
-        let path: Vec<String> = serde_json::from_value(change["path"].clone()).unwrap_or_default();
-        world.daemon.emit(ModuleDataChangedEvent {
-            module: "sessions".into(),
-            profile_id: "work".into(),
-            changes: vec![ModuleDataChange {
-                path,
-                value: change.get("value").cloned(),
-            }],
-            ..ModuleDataChangedEvent::new()
-        });
-    }
-    world.settle_until("the screen draws again", |world| {
-        has(world, "module.sidebar")
-    });
     assert_eq!(
         held(&world),
         before,
-        "a reconnect keeps what the screen held even when earlier modules arrive first"
+        "the screen stays while the home has yet to send its modules"
+    );
+    world.daemon.emit(every_module(vec![the_sessions_module()]));
+    world.settle();
+    assert_eq!(
+        held(&world),
+        before,
+        "a reconnect keeps what the screen held"
     );
 
     sidebar_screen(&mut world, "");
@@ -944,6 +906,10 @@ fn the_sessions_screen_keeps_its_open_list_folds_role_choice_and_filter_across_a
         held(&world),
         before,
         "showing attn's own sidebar and back keeps it"
+    );
+    assert!(
+        world.daemon.sent_of("change_module_data").is_empty(),
+        "the home was asked to keep it"
     );
 }
 
@@ -1026,6 +992,30 @@ fn resting_on_a_row_shows_the_chain_peek_of_attn_s_sidebar_from_the_sessions_scr
         "attn's sidebar shows the chain: {native}"
     );
     assert_eq!(peeked(MODULE_SCREEN), native);
+}
+
+#[test]
+fn the_chain_peek_opens_beside_the_row_it_was_asked_for_when_the_sidebar_and_a_tile_show_the_sessions_screen()
+ {
+    let mut initial = with_a_chain();
+    let desktop = (initial.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
+    let beside: Value = serde_json::from_str(&desktop.tree_json).expect("a tree");
+    let tile = json!({"type": "tile", "tile_id": "tile-sessions", "tile_kind": "module",
+        "tile_params": json!({"module": "sessions", "screen": "sessions"}).to_string()});
+    desktop.tree_json = row([beside, tile]).to_string();
+    let mut world = started_sized(initial, MODULE_SCREEN, (4000.0, 900.0));
+    let named = Target::role("list-item").name("Open tb");
+    world.gesture(|app| app.click(Target::role("list-item").name("Open tb")));
+    world.settle();
+    let rows = world.screen().all(named);
+    assert_eq!(rows.len(), 2, "a row in the sidebar and one in the tile");
+    for row in rows {
+        let at = Target::key(row.key.expect("a row has a key"));
+        let [x, y, w, h] = world.screen().bounds(at).expect("the row is on screen");
+        world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
+        world.advance(std::time::Duration::from_secs(1));
+        assert_eq!(world.screen().all(Target::key(PEEK)).len(), 1);
+    }
 }
 
 /// Where the first item of the menu that `open` opens stands against the button that opened it.

@@ -13,6 +13,7 @@ use base64::Engine;
 use serde_json::json;
 
 use super::browser::press;
+use super::module_kept_data::every_module;
 use super::queue::one_desktop;
 use super::sidebar::session;
 
@@ -966,7 +967,7 @@ fn a_home_that_restarted_hears_again_which_module_tile_shows_and_that_it_closed(
     let restarted = world.daemon.sent().len();
     world.reconnect();
     world.settle();
-    world.daemon.emit(the_chats_module());
+    world.daemon.emit(every_module(vec![the_chats_module()]));
     world.settle_until(
         "the restarted home hears the tile shows its screen",
         |world| tiles_the_home_holds(world, restarted) == shown,
@@ -1045,7 +1046,7 @@ fn the_home_holds_a_module_tile_as_shown_while_any_window_of_the_app_shows_it() 
     let restarted = world.daemon.sent().len();
     world.daemon.answer_hello_with(popped);
     world.reconnect();
-    world.daemon.emit(the_chats_module());
+    world.daemon.emit(every_module(vec![the_chats_module()]));
     world.settle();
     assert_eq!(
         tiles_the_home_holds(&world, restarted),
@@ -1439,6 +1440,7 @@ fn programs_of(profile: &str, module: &str, states: &[(&str, &str)]) -> ModulePr
 
 fn programs_shown(world: &World) -> Vec<String> {
     ["other/sync", "watch/actions", "watch/feed"]
+        .map(|row| format!("programs.list/{row}"))
         .iter()
         .filter_map(|key| says(world, key))
         .collect()
@@ -1495,6 +1497,15 @@ fn a_module_screen_reads_each_program_s_state_as_the_home_sends_it_until_its_mod
     world.settle_until("a removed module's programs leave the list", |world| {
         programs_shown(world) == ["watch/actions started", "watch/feed crashed"]
     });
+
+    world.reconnect();
+    let mut sent = every_module(vec![the_programs_module()]);
+    sent.modules[0].programs = programs_of("work", "watch", &[("feed", "started")]).programs;
+    world.daemon.emit(sent);
+    world.settle_until(
+        "after a reconnect the states are those sent with the modules",
+        |world| programs_shown(world) == ["watch/feed started"],
+    );
 }
 
 const STILL: &str = r#"

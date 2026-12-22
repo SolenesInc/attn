@@ -15,13 +15,14 @@ use rune_luau::{Data, Host, Press, Script};
 
 use crate::doors::{self, SharedDoors};
 use crate::fences;
+use crate::local::{Kept, Local, Saved};
 use crate::order::{Ordered, Part, Position, Readers, Run};
 use crate::pictures::{self, Drawn, Pictures, Shown};
 use crate::store::{Change, Path, Store, Touched};
 use crate::surface::Surfaces;
 
 const STORE: &str = r##"
-local own_owner, make_reader, declare, item_of, current, count, len, put_fn, remove_fn, next_item, placed, items, heading, sections, keys, desc = ...
+local own_owner, make_reader, declare, item_of, current, count, len, writes, next_item, placed, items, heading, sections, keys, desc = ...
 local lists = {}
 local List = {}
 List.__index = List
@@ -60,6 +61,14 @@ local function check_parts(fn_name: string, n: number, ...)
 	end
 	return path
 end
+local function write(here, home)
+	return function(...)
+		if writes.kept_here((...)) then
+			return here(...)
+		end
+		return home(...)
+	end
+end
 local function make_owner(owner: string, with_writes: boolean)
 	local reader = make_reader(owner)
 	local view = {
@@ -84,8 +93,8 @@ local function make_owner(owner: string, with_writes: boolean)
 		end,
 	}
 	if with_writes then
-		view.put = put_fn
-		view.remove = remove_fn
+		view.put = write(writes.put_here, writes.put_home)
+		view.remove = write(writes.remove_here, writes.remove_home)
 		view.of = function(...)
 			local n = select("#", ...)
 			local owner_arg = if n >= 1 then select(1, ...) else nil
@@ -143,6 +152,7 @@ pub(crate) const HEAD: &str = "__head";
 #[derive(Default)]
 pub struct Shared {
     pub(crate) store: RefCell<Store>,
+    local: RefCell<Local>,
     now: RefCell<String>,
     now_s: Cell<i64>,
     row_ms: Cell<f64>,
@@ -182,6 +192,39 @@ impl Shared {
 
     pub(crate) fn apply(&self, changes: Vec<Change>) -> Touched {
         self.store.borrow_mut().apply(changes)
+    }
+
+    /// Keeps `names` of `profile` in the app, and gives the changes that brings to the data and
+    /// what the machine names kept until now still had to save.
+    pub(crate) fn keep(
+        &self,
+        profile: &str,
+        names: Kept,
+        saved: impl Fn(&str, &str) -> Option<Data>,
+    ) -> (Vec<Change>, Vec<Saved>) {
+        let mut local = self.local.borrow_mut();
+        if local.is(profile, &names) {
+            return (Vec::new(), Vec::new());
+        }
+        let unsaved = local.take_unsaved(&self.store.borrow());
+        (local.keep(profile, names, saved), unsaved)
+    }
+
+    pub(crate) fn heard(&self, saved: Vec<Saved>) -> Vec<Change> {
+        self.local.borrow().heard(saved)
+    }
+
+    /// The paths that screens' own writes moved since the last call.
+    pub(crate) fn take_written(&self) -> Touched {
+        self.local.borrow_mut().take_written()
+    }
+
+    pub(crate) fn saves_due(&self, now: f64) -> (Vec<Saved>, Option<f64>) {
+        self.local.borrow_mut().due(now, &self.store.borrow())
+    }
+
+    pub(crate) fn take_unsaved(&self) -> Vec<Saved> {
+        self.local.borrow_mut().take_unsaved(&self.store.borrow())
     }
 
     pub(crate) fn set_now(&self, now: &str) {
@@ -500,9 +543,15 @@ impl Row {
     }
 }
 
+/// The element key of the row `row` of the list drawn under the element key `list`.
+fn row_key(list: &str, row: &str) -> String {
+    format!("{list}/{row}")
+}
+
 struct Walk {
     id: usize,
-    viewport: Option<String>,
+    list: String,
+    scrolls: bool,
 }
 
 /// One screen's lists and the reads of the function running now.
@@ -598,6 +647,28 @@ impl Screen {
 
     pub(crate) fn store(&self) -> std::cell::Ref<'_, Store> {
         self.shared.store.borrow()
+    }
+
+    /// Whether the app keeps the module's data `name` itself.
+    pub(crate) fn kept_here(&self, name: &str) -> bool {
+        (self.shared.local.borrow()).keeps(&self.module.borrow(), name)
+    }
+
+    /// Makes a change to the module's data that the app keeps, at once. The screens that read
+    /// it hear of it on the window's next turn.
+    pub(crate) fn write_here(&self, called: &str, mut change: Change) -> mlua::Result<()> {
+        if self.doors.borrow().drawing
+            || self.placing.borrow().is_some()
+            || self.script.borrow().upgrade().is_none()
+        {
+            return Err(mlua::Error::runtime(format!(
+                "{called}: a screen changes its data from a handler, a timer or frame, not while it starts, draws or orders a list"
+            )));
+        }
+        change.path.insert(0, self.module());
+        let touched = self.shared.apply(vec![change]);
+        self.shared.local.borrow_mut().wrote(touched);
+        Ok(())
     }
 
     pub(crate) fn surfaces(&self) -> std::cell::Ref<'_, Surfaces> {
@@ -1245,6 +1316,7 @@ impl Screen {
         let count = rows.len();
         let mount_screen = self.clone();
         let mount_key = key.clone();
+        let rows_of = key.clone();
         let stack = col()
             .key("rows")
             .w_full()
@@ -1252,7 +1324,10 @@ impl Screen {
             .virtual_rows(
                 count,
                 row_height,
-                move |_: &S, i| Cow::Owned(row_keys.get(i).map(Row::key).unwrap_or_default()),
+                move |_: &S, i| {
+                    let row = row_keys.get(i).map(Row::key).unwrap_or_default();
+                    Cow::Owned(row_key(&rows_of, &row))
+                },
                 move |_: &S, i| match rows.get(i) {
                     Some(Row::Item(key)) => build(key),
                     Some(Row::Head(section)) => head(section),
@@ -1268,7 +1343,8 @@ impl Screen {
         let focus_key = key.clone();
         let walk = Walk {
             id,
-            viewport: scroll.then(|| key.clone()),
+            list: key.clone(),
+            scrolls: scroll,
         };
         let list = col()
             .key(key)
@@ -1311,15 +1387,16 @@ impl Screen {
                     (Some(at), false) => at - 1,
                 };
                 let to = keys[next].clone();
+                let row = row_key(&walk.list, &to);
                 for key in list.cursor.iter().chain([&to]) {
                     *list.versions.entry(key.clone()).or_default() += 1;
                 }
                 list.cursor = Some(to.clone());
                 drop(lists);
                 self.moved();
-                match &walk.viewport {
-                    Some(viewport) => tx.scroll_into_view_in(viewport.clone(), to),
-                    None => tx.scroll_into_view(to),
+                match walk.scrolls {
+                    true => tx.scroll_into_view_in(walk.list.clone(), row),
+                    false => tx.scroll_into_view(row),
                 }
                 true
             }
@@ -1600,7 +1677,7 @@ pub(crate) fn bind(
         read.set_readonly(true);
         Ok(read)
     })?;
-    let (put_fn, remove_fn) = doors::bind_store_writes(host, doors, at_press)?;
+    let writes = doors::bind_store_writes(host, screen, doors, at_press)?;
     let s = screen.clone();
     let declare = lua.create_function(
         move |_, (owner, parts, headed, rowed): (String, Vec<String>, bool, bool)| {
@@ -1690,8 +1767,7 @@ pub(crate) fn bind(
             current,
             count,
             len,
-            put_fn,
-            remove_fn,
+            writes,
             next_item,
             placed,
             items,

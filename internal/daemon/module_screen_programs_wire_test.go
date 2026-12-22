@@ -2,8 +2,10 @@ package daemon_test
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,21 +27,18 @@ const pollScript = "#!/bin/sh\nprintf '{\"put\":[\"inbox\",\"polled\"],\"value\"
 
 type screenPrograms map[string]protocol.ModuleProgramStatus
 
+func screenProgramsOf(programs []protocol.ModuleScreenProgram) screenPrograms {
+	states := screenPrograms{}
+	for _, program := range programs {
+		states[program.Program] = program.State
+	}
+	return states
+}
+
 func awaitScreenPrograms(app *testworld.Peer, mark int, want screenPrograms) {
 	app.T.Helper()
 	testworld.AwaitSince(app, mark, protocol.EventModulePrograms, func(m protocol.ModuleProgramsEvent) bool {
-		got := screenPrograms{}
-		for _, program := range m.Programs {
-			got[program.Program] = program.State
-		}
-		return m.Module == "feed" && len(got) == len(want) && func() bool {
-			for name, state := range want {
-				if got[name] != state {
-					return false
-				}
-			}
-			return true
-		}()
+		return m.Module == "feed" && maps.Equal(screenProgramsOf(m.Programs), want)
 	})
 }
 
@@ -130,5 +129,9 @@ func TestAScreenHearsAProgramStartStopChangeAndCrashButNothingAsATimedOneRuns(t 
 	w.advance(supervise.RestartBackoff[len(supervise.RestartBackoff)-1])
 	awaitScreenPrograms(app, mark, screenPrograms{"adapter": protocol.ModuleProgramStatusCrashed, "poll": protocol.ModuleProgramStatusStarted})
 
-	awaitScreenPrograms(w.App(), 0, screenPrograms{"adapter": protocol.ModuleProgramStatusCrashed, "poll": protocol.ModuleProgramStatusStarted})
+	connected := awaitEveryModule(w.App(), 0)
+	feed := connected[slices.IndexFunc(connected, func(m protocol.ModuleLoaded) bool { return m.Module == "feed" })]
+	if got, want := screenProgramsOf(feed.Programs), (screenPrograms{"adapter": protocol.ModuleProgramStatusCrashed, "poll": protocol.ModuleProgramStatusStarted}); !maps.Equal(got, want) {
+		t.Fatalf("an app connecting now was sent the program states %v, want %v", got, want)
+	}
 }

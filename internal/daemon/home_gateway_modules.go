@@ -13,7 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/setting"
 )
 
-const homeGatewayModulesAPI = 31
+const homeGatewayModulesAPI = 33
 
 // desktopShortcutSlots is the number of desktops a shortcut reaches, as the desktop app numbers them.
 const desktopShortcutSlots = 9
@@ -79,7 +79,13 @@ func (d *Daemon) homeGatewayModules(profileID string) []homegateway.HomeGatewayM
 			}
 			screens = append(screens, homegateway.HomeGatewayModuleScreen{Name: screen.Name, Script: screen.Script, Place: string(screen.Place)})
 		}
-		out = append(out, homegateway.HomeGatewayModule{Name: source.Name, Version: source.Version, Screens: screens, Files: files})
+		module := homegateway.HomeGatewayModule{Name: source.Name, Version: source.Version, Screens: screens, Files: files}
+		for _, data := range source.Manifest.Data {
+			if data.In != modules.DataAtHome {
+				module.LocalData = append(module.LocalData, homegateway.HomeGatewayModuleLocalData{Name: data.Name, In: homegateway.HomeGatewayModuleDataIn(data.In)})
+			}
+		}
+		out = append(out, module)
 	}
 	return out
 }

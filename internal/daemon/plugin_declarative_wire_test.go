@@ -787,7 +787,7 @@ path = "modules/acme-status"
 
 	mark := len(app.Log())
 	setSetting(t, app, "surfaces_enabled", "true")
-	src := awaitModuleSource(app, mark, "acme-status", 0)
+	src := awaitLoadedModule(app, mark, "acme-status", 0)
 	if protocol.Deref(src.BuiltIn) || src.Title != "Acme Status v1" {
 		t.Fatalf("plugin module source = %+v, want built_in=false Acme Status v1", src)
 	}
@@ -1145,10 +1145,15 @@ path = "modules/acme-feed"
 
 		mark = len(app.Log())
 		setSetting(t, app, "surfaces_enabled", "true")
-		awaitModuleSource(app, mark, "acme-feed", 0)
-		testworld.AwaitSince(app, mark, protocol.EventModulePrograms, func(m protocol.ModuleProgramsEvent) bool {
-			return m.Module == "acme-feed" && len(m.Programs) == 1 && m.Programs[0].State == protocol.ModuleProgramStatusStarted
-		})
+		loaded := awaitLoadedModule(app, mark, "acme-feed", 0)
+		if len(loaded.Programs) != 1 {
+			t.Fatalf("the module came back with programs %+v, want its adapter", loaded.Programs)
+		}
+		if loaded.Programs[0].State != protocol.ModuleProgramStatusStarted {
+			testworld.AwaitSince(app, mark, protocol.EventModulePrograms, func(m protocol.ModuleProgramsEvent) bool {
+				return m.Module == "acme-feed" && len(m.Programs) == 1 && m.Programs[0].State == protocol.ModuleProgramStatusStarted
+			})
+		}
 
 		pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "acme-prog-kit", Enabled: false}, "disable", "acme-prog-kit")
 		ended.Await()

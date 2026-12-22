@@ -5105,10 +5105,20 @@ model ModuleScreenShown {
   problems: ViewProblem[]; // What each window that shows it last said went wrong in its script, with the line and how to fix it
 }
 
+// Where a data name lives when module.toml keeps it off the home. window: in the app's window, gone when the window closes
+// or shows another profile; machine: the same, and saved on the app's machine for the profile.
+enum ModuleDataIn { window, machine }
+
 model ModuleData {
   name: string;
+  in?: ModuleDataIn; // Absent for data that lives at the home
   saved: boolean; // Saved to files and read back when the home restarts
-  allow: ModuleCaller[]; // The callers that may write it from the command line or a screen
+  allow: ModuleCaller[]; // The callers that may write it from the command line or a screen; empty for data off the home
+}
+
+model ModuleLocalData {
+  name: string;
+  in: ModuleDataIn;
 }
 
 // When a module's program runs. shown goes with every: runs start only while a tile or the sidebar shows a screen of the
@@ -5131,17 +5141,37 @@ model ModuleCommand {
   program?: string; // The program that carries it out
 }
 
-// The version of a module that runs for a profile, sent to its apps on connect, when they switch to the profile, and
-// whenever another version runs, while modules_enabled is on.
-model ModuleSourceEvent {
-  event: "module_source";
-  profile_id: string;
+// The version of a module that runs for a profile.
+model ModuleSource {
   module: string;
   title: string; // The module's title, as module.toml gives it
   version: int32; // 0: as shipped by attn or a plugin
   built_in?: boolean; // true only when this module runs attn's shipped built-in, unchanged
   files: Record<string>; // module.toml and the scripts, by path in the module's folder
   screens: ModuleScreen[]; // The screens module.toml declares, so an app draws them without reading TOML
+  local_data: ModuleLocalData[]; // The data names the app keeps itself; the home holds every other name
+}
+
+// Sent to a profile's apps whenever another version of one of its modules runs, while modules_enabled is on.
+model ModuleSourceEvent {
+  event: "module_source";
+  profile_id: string;
+  ...ModuleSource;
+}
+
+// A module with the data the home holds for it and the state of its programs.
+model ModuleLoaded {
+  ...ModuleSource;
+  data: Record<unknown>; // By data name
+  programs: ModuleScreenProgram[];
+}
+
+// Every module of a profile, sent to an app on connect, when it switches to the profile, and when modules_enabled turns
+// on or off. It replaces every module the app holds, with its data and its programs; none while modules_enabled is off.
+model ModuleSourcesEvent {
+  event: "module_sources";
+  profile_id: string;
+  modules: ModuleLoaded[];
 }
 
 // A program as a screen reads it in store.of("attn")'s programs.
@@ -5155,8 +5185,8 @@ model ModuleScreenProgram {
 // started: the person started it, whether a process of it runs now or not.
 enum ModuleProgramStatus { stopped, changed, crashed, started }
 
-// The state of each program of a module, sent to the profile's apps on connect, when they switch to the profile, and
-// when one of its programs starts, stops or crashes for good, or a version is applied, while modules_enabled is on.
+// The state of each program of a module, sent to the profile's apps when one of its programs starts, stops or crashes for
+// good, or a version is applied, while modules_enabled is on.
 // Nothing is sent as a program that runs every so often starts and ends its runs.
 model ModuleProgramsEvent {
   event: "module_programs";
@@ -12754,6 +12784,7 @@ alias DaemonEvent =
   | KeptConversationsChangedEvent
   | ModuleSourceEvent
   | ModuleFolderEvent
+  | ModuleSourcesEvent
   | ModuleRemovedEvent
   | ModuleProgramsEvent
   | ModuleDataChangedEvent

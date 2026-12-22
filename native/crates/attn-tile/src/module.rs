@@ -91,6 +91,7 @@ pub fn check(folder: &Path, module: &str, screens: &[String]) -> Vec<Problem> {
 
 fn start(sources: &Sources, module: &str, screen: &str) -> Result<(), Problem> {
     let doors = SharedDoors::default();
+    screen.clone_into(&mut doors.borrow_mut().name);
     let bound = Screen::new(Rc::default(), doors.clone(), module.to_owned());
     let options = host::options::<()>(screen, &doors, Some(&bound), None, None);
     let script = Script::with_options(screen, sources.clone().entry(screen), options);

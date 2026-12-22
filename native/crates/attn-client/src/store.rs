@@ -6,11 +6,11 @@ use crate::layout::{Leaf, Node};
 use attn_protocol::{
     Ask, AuthorState, Bot, CrewMember, DaemonWarning, DesktopTileContentMessage, GardenBed,
     GardenClosedCounts, GitOperation, Harness, HomePathsResult, InitialStateMessage,
-    ModuleDataChangedEvent, ModuleFolderEvent, ModuleProgramsEvent, ModuleScreen,
-    ModuleSourceEvent, OutpostInfo, PR, PairedSender, PhonesUpdatedMessage, PluginInfo,
-    PluginIssue, Profile, RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage, Session,
-    SessionLedgerEntry, SharedCodexState, TerminalBinding, UpdateRun, Vent, Worktree,
-    WorktreeSweepEntry,
+    ModuleDataChangedEvent, ModuleFolderEvent, ModuleLocalData, ModuleProgramsEvent, ModuleScreen,
+    ModuleScreenProgram, ModuleSourceEvent, ModuleSourcesEvent, OutpostInfo, PR, PairedSender,
+    PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile, RepoState, Seed, SenderPairingRequest,
+    SendersUpdatedMessage, Session, SessionLedgerEntry, SharedCodexState, TerminalBinding,
+    UpdateRun, Vent, Worktree, WorktreeSweepEntry,
 };
 
 /// A desktop as the daemon sent it, with its layout tree and its panes read once on arrival.
@@ -267,6 +267,9 @@ impl SessionRevisions {
     }
 }
 
+/// The name session surfaces travel under in `Facts::module_data`, beside the modules' own data.
+pub const SURFACES: &str = "_surface";
+
 /// A module's folder at the home.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ModuleFolder {
@@ -283,8 +286,8 @@ pub struct FolderProblem {
     pub text: String,
 }
 
-/// One module's files as they run for the selected profile, and the screens its manifest
-/// declares.
+/// One module's files as they run for the selected profile, the screens its manifest declares
+/// and the data names the app keeps itself.
 #[derive(Clone, Debug)]
 pub struct ModuleSource {
     pub title: String,
@@ -292,6 +295,21 @@ pub struct ModuleSource {
     pub built_in: bool,
     pub files: Arc<BTreeMap<String, String>>,
     pub screens: Vec<ModuleScreen>,
+    pub local_data: Vec<ModuleLocalData>,
+}
+
+impl ModuleSource {
+    fn runs_as(&self, other: &ModuleSource) -> bool {
+        self.version == other.version
+            && self.built_in == other.built_in
+            && self.files == other.files
+    }
+}
+
+fn states(programs: Vec<ModuleScreenProgram>) -> BTreeMap<String, String> {
+    (programs.into_iter())
+        .map(|program| (program.program, program.state))
+        .collect()
 }
 
 /// A module's data as the home's changes left it. Each map holds its entries behind their own
@@ -1056,10 +1074,14 @@ impl Store {
                 &facts.sessions,
                 facts.session_revisions.last,
             ));
-            facts.modules = Arc::default();
-            facts.module_data = Arc::default();
-            facts.module_programs = Arc::default();
-            facts.module_folders = Arc::default();
+            if state.selected_profile_id.as_deref() != Some(facts.profiles.selected.as_str()) {
+                facts.modules = Arc::default();
+                facts.module_data = Arc::default();
+                facts.module_programs = Arc::default();
+                facts.module_folders = Arc::default();
+            } else if facts.module_data.contains_key(SURFACES) {
+                Arc::make_mut(&mut facts.module_data).remove(SURFACES);
+            }
             facts.shared_codex = Arc::new(Some(SharedCodex {
                 profile_id: state.selected_profile_id.clone().unwrap_or_default(),
                 state: state.shared_codex,
@@ -1406,16 +1428,62 @@ impl Store {
                 built_in: event.built_in == Some(true) && event.version == 0,
                 files: Arc::new(event.files),
                 screens: event.screens,
+                local_data: event.local_data,
             };
-            let same = |had: &Arc<ModuleSource>| {
-                had.version == source.version
-                    && had.built_in == source.built_in
-                    && had.files == source.files
-            };
-            if facts.modules.get(&event.module).is_some_and(same) {
+            if (facts.modules.get(&event.module)).is_some_and(|had| had.runs_as(&source)) {
                 return Slices::NONE;
             }
             Arc::make_mut(&mut facts.modules).insert(event.module, Arc::new(source));
+            Slices::MODULES
+        });
+    }
+
+    /// Replaces every module of the selected profile with its data and its programs, at once. A
+    /// module that runs as before, and data that is as it was, keep their pointers. The home sends
+    /// each module's folder after it.
+    pub(crate) fn set_modules(&self, event: ModuleSourcesEvent) {
+        self.change(|facts| {
+            if event.profile_id != facts.profiles.selected {
+                return Slices::NONE;
+            }
+            let mut modules = BTreeMap::new();
+            let mut programs = BTreeMap::new();
+            let mut data: BTreeMap<String, Arc<ModuleData>> = (facts.module_data.get(SURFACES))
+                .map(|surfaces| (SURFACES.to_owned(), surfaces.clone()))
+                .into_iter()
+                .collect();
+            for loaded in event.modules {
+                let source = ModuleSource {
+                    title: loaded.title,
+                    version: loaded.version,
+                    built_in: loaded.built_in == Some(true) && loaded.version == 0,
+                    files: Arc::new(loaded.files),
+                    screens: loaded.screens,
+                    local_data: loaded.local_data,
+                };
+                let source = (facts.modules.get(&loaded.module))
+                    .filter(|had| had.runs_as(&source))
+                    .cloned()
+                    .unwrap_or_else(|| Arc::new(source));
+                modules.insert(loaded.module.clone(), source);
+                programs.insert(loaded.module.clone(), states(loaded.programs));
+                if !loaded.data.is_empty() {
+                    let values = ModuleData::Map(
+                        (loaded.data.into_iter())
+                            .map(|(name, value)| (name, Arc::new(ModuleData::of(value))))
+                            .collect(),
+                    );
+                    let values = (facts.module_data.get(&loaded.module))
+                        .filter(|had| ***had == values)
+                        .cloned()
+                        .unwrap_or_else(|| Arc::new(values));
+                    data.insert(loaded.module, values);
+                }
+            }
+            facts.modules = Arc::new(modules);
+            facts.module_data = Arc::new(data);
+            facts.module_programs = Arc::new(programs);
+            facts.module_folders = Arc::default();
             Slices::MODULES
         });
     }
@@ -1465,9 +1533,7 @@ impl Store {
             if event.profile_id != facts.profiles.selected {
                 return Slices::NONE;
             }
-            let programs: BTreeMap<String, String> = (event.programs.into_iter())
-                .map(|program| (program.program, program.state))
-                .collect();
+            let programs = states(event.programs);
             if facts.module_programs.get(&event.module) == Some(&programs) {
                 return Slices::NONE;
             }

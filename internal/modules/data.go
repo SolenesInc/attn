@@ -78,8 +78,8 @@ func (t Tree) Get(path []string) (any, bool) {
 	return at, true
 }
 
-// CheckChange refuses a change whose path does not start with a declared name or has an empty
-// key, so a refused change leaves the data as it was.
+// CheckChange refuses a change whose path does not start with a declared name that the home holds or
+// has an empty key, so a refused change leaves the data as it was.
 func (m Manifest) CheckChange(change Change) (Data, error) {
 	if len(change.Path) == 0 {
 		return Data{}, refused(CodeBadPath, "a path starts with one of the module's data names")
@@ -87,6 +87,9 @@ func (m Manifest) CheckChange(change Change) (Data, error) {
 	declared, ok := m.DataNamed(change.Path[0])
 	if !ok {
 		return Data{}, refused(CodeNotDeclared, "%s declares no data %q", m.Name, change.Path[0])
+	}
+	if declared.In != DataAtHome {
+		return Data{}, refused(CodeNotAllowed, "%s keeps its data %q in the app (in = %q), where only its screens read and write it", m.Name, declared.Name, declared.In)
 	}
 	if slices.Contains(change.Path, "") {
 		return Data{}, refused(CodeBadPath, "the path %s has an empty key", FormatPath(change.Path))

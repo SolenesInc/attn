@@ -106,6 +106,7 @@ mod wire {
     mod module_data;
     mod module_drops;
     mod module_escape;
+    mod module_kept_data;
     mod module_menus;
     mod module_pictures;
     mod module_programs;

@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use attn_ui::blocks::{MemberState, state_mark};
+use attn_ui::blocks::{MemberState, Stack, state_mark};
 use attn_ui::system::{Beside, Button, FieldState, IconSize, ListRow, Look, switch};
 use attn_ui::{Frame, Tokens};
 use rune::{Align, Drag, El, KeyEvent, Phase, PointerEvent, Side, Tx, canvas_with, col, el, row};
@@ -110,6 +110,7 @@ pub(crate) fn nodes<S: 'static>(
             icon(),
             image(screen.clone()),
             well(doors.clone()),
+            steady(),
             list::<S>(screen.clone(), doors.clone()),
             popover::<S>(doors.clone()),
             menu::<S>(doors.clone()),
@@ -243,6 +244,19 @@ fn well(doors: SharedDoors) -> HostNode {
         Ok(ListRow::well(key, true, &t).children(children))
     })
     .props(|n| n == "key")
+}
+
+/// A script's `ui.steady({}, { shown, other, ... })`: its first child, in the room of the tallest
+/// of them all, so what stands under a part that changes with the pick stays where it is. The
+/// others are never seen, pressed or read out.
+fn steady() -> HostNode {
+    HostNode::new("steady", |args| {
+        let mut children = std::mem::take(&mut args.children).into_iter();
+        let shown = children
+            .next()
+            .ok_or("ui.steady needs a child to show, then the others it keeps room for")?;
+        Ok(Stack::steady(shown, children))
+    })
 }
 
 fn side_of(side: Option<&str>) -> Result<Side, String> {

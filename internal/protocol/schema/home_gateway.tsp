@@ -18,10 +18,11 @@ using TypeSpec.JsonSchema;
 // width and glyph, ui.icon role-* marks, and ui.keys child-key preservation.
 // Since api 31, module screens use @attn/store, paths in parts, and the final module names.
 // Since api 32, a phone dismisses an ask without questions with ask_dismiss.
+// Since api 33, a module names the data the phone keeps itself.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 32;
+const HOME_GATEWAY_API_VERSION = 33;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -335,6 +336,19 @@ model HomeGatewayModule {
   version: int32;
   screens: HomeGatewayModuleScreen[];
   files: Record<string>;
+  // Since api 33: the data names the phone keeps itself, for a screen to write.
+  local_data?: HomeGatewayModuleLocalData[];
+}
+
+// window: gone when the app closes; machine: also saved on the phone for the pairing.
+enum HomeGatewayModuleDataIn {
+  window,
+  machine,
+}
+
+model HomeGatewayModuleLocalData {
+  name: string;
+  in: HomeGatewayModuleDataIn;
 }
 
 model HomeGatewayModuleScreen {

@@ -591,6 +591,7 @@ const (
 	EventKeptConversationForgetResult    = "kept_conversation_forget_result"
 	EventKeptConversationsChanged        = "kept_conversations_changed"
 	EventModuleSource                    = "module_source"
+	EventModuleSources                   = "module_sources"
 	EventModuleRemoved                   = "module_removed"
 	EventModulePrograms                  = "module_programs"
 	EventModuleFolder                    = "module_folder"

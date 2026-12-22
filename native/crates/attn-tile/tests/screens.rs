@@ -2,7 +2,7 @@
 mod world;
 
 use attn_tile::store::{Change, path};
-use attn_tile::{Data, Report, part_key};
+use attn_tile::{Data, Keep, Kept, Report, Saved, part_key};
 use world::Window;
 
 const ITEMS: &str = r#"
@@ -432,7 +432,10 @@ fn the_shipped_sessions_screen_draws_simple_rows_without_desktop_data_and_opens_
     assert!(tree.contains("Open placed"), "{tree}");
     assert!(tree.contains("1 waiting"), "{tree}");
     assert!(!tree.contains("script failed"), "{tree}");
-    let (x, y) = window.rt.find("placed").expect("the agent's row is drawn");
+    let (x, y) = window
+        .rt
+        .find(&part_key("sessions", "agents/placed"))
+        .expect("the agent's row is drawn");
     window.rt.pointer_down(x, y);
     window.rt.pointer_up(x, y);
     window.frames(2);
@@ -2491,5 +2494,217 @@ return {
     assert!(
         retired_problems.iter().any(|p| p.contains("@attn/kept")),
         "requiring @attn/kept must fail: {retired_problems:?}"
+    );
+}
+
+const KEEPS: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local store = require("@attn/store")
+local count = 0
+attn.everyFrame(true)
+return {
+	frame = function(_dt)
+		if store.read.value("seen", "hover") and not store.read.value("seen", "frame") then
+			store.put("seen", "frame", "framed")
+		end
+	end,
+	render = function()
+		local seen, kept = store.read.value("seen") or {}, store.read.value("kept") or {}
+		return ui.col({ grow = 1 }, {
+			ui.text("hover " .. (seen.hover or "-") .. " frame " .. (seen.frame or "-") .. " timer " .. (kept.timer or "-") .. " count " .. (kept.count or 0), {}),
+			ui.row({ key = "pill", w = 60, h = 20, role = "button", label = "pill", onHover = function(event)
+				if event.entered then
+					store.put("seen", "hover", "hovered")
+				end
+			end }, { ui.text("pill", {}) }),
+			ui.row({ key = "home", w = 60, h = 20, role = "button", label = "home", onHover = function(event)
+				if event.entered then
+					store.put("drafts", "hover", true)
+				end
+			end }, { ui.text("home", {}) }),
+			ui.button({ key = "later", label = "Later", onPress = function()
+				task.delay(1, function()
+					store.put("kept", "timer", "timed")
+				end)
+			end }),
+			ui.button({ key = "both", label = "Both", onPress = function()
+				store.put("seen", "hover", "pressed")
+				attn.run("reply", { text = "after" })
+			end }),
+			ui.button({ key = "count", label = "Count", onPress = function()
+				for _ = 1, 5 do
+					count += 1
+					store.put("kept", "count", count)
+				end
+			end }),
+			ui.button({ key = "clear", label = "Clear", onPress = function()
+				store.remove("kept", "timer")
+				store.remove("kept")
+			end }),
+		})
+	end,
+}
+"#;
+
+fn kept_names() -> Kept {
+    [(
+        "keeps".to_owned(),
+        [
+            ("seen".to_owned(), Keep::Window),
+            ("kept".to_owned(), Keep::Machine),
+        ]
+        .into(),
+    )]
+    .into()
+}
+
+/// The screen of `profile` in a window just opened, on a machine that holds what `saved` left.
+fn keeping(profile: &str, saved: &[Saved]) -> Window {
+    let mut window = Window::screen("keeps", KEEPS);
+    window.update(|world| shows_profile(world, profile, saved));
+    window.frames(2);
+    window
+}
+
+fn shows_profile(world: &mut world::World, profile: &str, saved: &[Saved]) {
+    let of_profile = |module: &str, name: &str| {
+        (saved.iter().rev())
+            .find(|s| s.profile == profile && s.module == module && s.name == name)
+            .and_then(|s| s.value.clone())
+    };
+    let unsaved = (world.scripts).keep(profile, kept_names(), of_profile);
+    world.saved.extend(unsaved);
+}
+
+fn hover(window: &mut Window, screen: &str, key: &str) {
+    let (x, y) = (window.rt.find(&part_key(screen, key))).expect("the part is drawn");
+    window.rt.pointer_move(x, y);
+    window.frames(3);
+}
+
+#[test]
+fn a_screen_writes_what_the_app_keeps_from_a_hover_a_frame_and_a_timer_without_asking_the_home() {
+    let mut window = keeping("work", &[]);
+    hover(&mut window, "keeps", "pill");
+    assert!(
+        said(&window).contains("hover hovered frame framed timer - count 0"),
+        "{}",
+        said(&window)
+    );
+    press(&mut window, "keeps", "later");
+    window.frames(70);
+    assert!(
+        said(&window).contains("hover hovered frame framed timer timed"),
+        "{}",
+        said(&window)
+    );
+    assert_eq!(problems(&mut window), Vec::<String>::new());
+    assert!(window.world().called.is_empty(), "the home was asked");
+}
+
+#[test]
+fn a_handler_that_writes_what_the_app_keeps_still_runs_its_command() {
+    let mut window = keeping("work", &[]);
+    press(&mut window, "keeps", "both");
+    let call = the_one_call(&mut window);
+    assert_eq!((call.command.as_str(), call.write), ("reply", None));
+    assert!(said(&window).contains("hover pressed"), "{}", said(&window));
+    assert_eq!(problems(&mut window), Vec::<String>::new());
+}
+
+#[test]
+fn a_write_to_data_at_the_home_from_a_hover_is_refused() {
+    let mut window = keeping("work", &[]);
+    hover(&mut window, "keeps", "home");
+    assert!(window.world().called.is_empty(), "the hover wrote");
+    let problems = problems(&mut window);
+    assert!(
+        matches!(problems.as_slice(), [problem] if problem.contains("from the person's own press or key")),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn a_write_to_what_the_app_keeps_while_the_screen_draws_or_starts_is_an_error() {
+    let at_start = KEEPS.replace(
+        "local count = 0",
+        "local count = 0\nstore.put(\"seen\", \"x\", 1)",
+    );
+    let from_render = KEEPS.replace(
+        "\t\treturn ui.col({ grow = 1 }, {",
+        "\t\tstore.put(\"seen\", \"x\", 1)\n\t\treturn ui.col({ grow = 1 }, {",
+    );
+    for (name, source) in [("start", at_start), ("render", from_render)] {
+        let mut window = Window::screen("keeps", &source);
+        window.update(|world| shows_profile(world, "work", &[]));
+        window.frames(2);
+        let problems = problems(&mut window);
+        assert!(
+            matches!(problems.as_slice(), [problem] if problem.contains("store.put") && problem.contains("from a handler, a timer or frame")),
+            "{name}: {problems:?}"
+        );
+    }
+}
+
+#[test]
+fn what_a_screen_keeps_on_the_machine_outlasts_the_app_for_its_profile_alone() {
+    let mut window = keeping("work", &[]);
+    hover(&mut window, "keeps", "pill");
+    press(&mut window, "keeps", "later");
+    window.frames(70);
+    let saved = std::mem::take(&mut window.world_mut().saved);
+    assert!(
+        saved
+            .iter()
+            .all(|s| (s.profile.as_str(), s.name.as_str()) == ("work", "kept")),
+        "{saved:?}"
+    );
+
+    let mut again = keeping("work", &saved);
+    assert!(
+        said(&again).contains("hover - frame - timer timed"),
+        "after a restart: {}",
+        said(&again)
+    );
+    again.update(|world| shows_profile(world, "play", &saved));
+    again.frames(2);
+    assert!(
+        said(&again).contains("hover - frame - timer -"),
+        "in another profile: {}",
+        said(&again)
+    );
+    again.update(|world| shows_profile(world, "work", &saved));
+    again.frames(2);
+    press(&mut again, "keeps", "clear");
+    again.frames(70);
+    let cleared = std::mem::take(&mut again.world_mut().saved);
+    assert!(
+        matches!(cleared.as_slice(), [Saved { value: None, .. }]),
+        "{cleared:?}"
+    );
+}
+
+#[test]
+fn quick_writes_to_the_machine_leave_the_last_value_saved_also_when_the_window_closes_first() {
+    let count = |saved: &Saved| match &saved.value {
+        Some(Data::Map(fields)) => fields.get("count").cloned(),
+        _ => None,
+    };
+    let mut window = keeping("work", &[]);
+    press(&mut window, "keeps", "count");
+    press(&mut window, "keeps", "count");
+    press(&mut window, "keeps", "count");
+    window.frames(70);
+    let last = window.world().saved.last().and_then(count);
+    assert_eq!(last, Some(Data::Integer(15)));
+
+    press(&mut window, "keeps", "count");
+    press(&mut window, "keeps", "count");
+    let left = window.world().scripts.take_unsaved();
+    assert_eq!(
+        left.last().and_then(count),
+        Some(Data::Integer(25)),
+        "what a closing window still saves"
     );
 }

@@ -77,6 +77,12 @@ program = "send"
 		{"a command with a bad effect, caller and program", head + "[command.go]\neffect = \"write\"\nallow = [\"robot\"]\nprogram = \"none\"\n", []string{
 			`command.go: effect "write" is not read, record or act`, `command.go: allow "robot" is not person or agent`, `command.go: program "none" is not declared`}},
 		{"data with a caller that is not person or agent", head + "[data.cards]\nallow = [\"robot\"]\n", []string{`data.cards: allow "robot" is not person or agent`}},
+		{"data in the window and on the machine", head + "[data.filter]\nin = \"window\"\n[data.folded]\nin = \"machine\"\n", nil},
+		{"data somewhere else", head + "[data.filter]\nin = \"home\"\n", []string{`data.filter: in "home" is not window or machine; leave in out for data at the home`}},
+		{"window or machine data that is saved or names callers", head + "[data.filter]\nin = \"window\"\nsaved = true\n[data.folded]\nin = \"machine\"\nallow = [\"person\"]\n", []string{
+			`data.filter: saved is for data at the home; leave it out with in = "window"`, `data.folded: allow is for data at the home; leave it out with in = "machine"`}},
+		{"a surface in window data", head + "[data.cards]\nin = \"window\"\n[screen.a]\nsurface = \"cards\"\nplace = \"tile\"\n", []string{
+			`screen.a: surface "cards" is data with in = "window", and a program draws a surface only in data at the home`}},
 		{"a command nobody may call", head + "[command.go]\neffect = \"read\"\n", []string{"command.go: allow is required"}},
 		{"retired keep key", head + "[data.cards]\nkeep = true\n", []string{"data.cards.keep is not a key module.toml takes"}},
 		{"retired by key on data", head + "[data.cards]\nby = [\"person\"]\n", []string{"data.cards.by is not a key module.toml takes"}},

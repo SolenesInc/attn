@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use attn_app::{Action, Keymap};
 use attn_protocol::{
     AutomationProvenance, Bot, CrewMember, GardenBed, GardenSeedsUpdatedMessage,
-    HarnessCatalogMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent,
+    HarnessCatalogMessage, InitialStateMessage, ModuleLocalData, ModuleScreen, ModuleSourceEvent,
     NotificationsUpdatedMessage, PR, PhonePairing, PhonesUpdatedMessage, Seed, Session,
     SettingsUpdatedMessage,
 };
@@ -57,6 +57,17 @@ pub(super) fn the_sessions_module() -> ModuleSourceEvent {
                 at: Some("middle".into()),
             },
         ],
+        local_data: [
+            ("filter", "window"),
+            ("lists", "window"),
+            ("peek", "window"),
+            ("view", "machine"),
+        ]
+        .map(|(name, place)| ModuleLocalData {
+            name: name.into(),
+            r#in: place.into(),
+        })
+        .into(),
         ..ModuleSourceEvent::new()
     }
 }

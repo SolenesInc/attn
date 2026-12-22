@@ -7,7 +7,7 @@ use crate::State;
 use crate::setting;
 
 pub(crate) const KIND: &str = "surface";
-pub(crate) const OWNER: &str = "_surface";
+pub(crate) const OWNER: &str = attn_client::MODULE_SURFACES;
 pub(crate) const ENABLED: &str = "surfaces_enabled";
 
 pub(crate) fn enabled(facts: &Facts) -> bool {

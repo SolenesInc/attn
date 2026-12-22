@@ -191,6 +191,16 @@ pub unsafe extern "C" fn attn_tile_view_set_module(
 }
 
 /// # Safety
+/// `v` is a live view from `attn_tile_view_new`; `kept` is NUL-terminated JSON.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_set_kept(v: *mut View, kept: *const c_char) {
+    // SAFETY: as the function's contract says.
+    if let Err(e) = view!(v).set_kept(unsafe { text(kept) }) {
+        log(&format!("kept data is not JSON: {e}"));
+    }
+}
+
+/// # Safety
 /// `v` is a live view from `attn_tile_view_new`; `fed` is NUL-terminated JSON.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn attn_tile_view_feed(v: *mut View, fed: *const c_char) {
@@ -229,6 +239,20 @@ pub unsafe extern "C" fn attn_tile_view_take_asks(v: *mut View) -> *mut c_char {
     };
     view.take_asks()
         .and_then(|asks| CString::new(asks).ok())
+        .map_or(std::ptr::null_mut(), CString::into_raw)
+}
+
+/// The data to save, as a JSON array the caller frees with `attn_tile_string_free`, or null.
+///
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_take_saves(v: *mut View) -> *mut c_char {
+    let Some(view) = (unsafe { v.as_mut() }) else {
+        return std::ptr::null_mut();
+    };
+    view.take_saves()
+        .and_then(|saves| CString::new(saves).ok())
         .map_or(std::ptr::null_mut(), CString::into_raw)
 }
 

@@ -15,10 +15,11 @@ use crate::doors::{self, Done, Doors, SharedDoors};
 use crate::fences::{self, Account};
 use crate::fields::{Fields, FieldsOf, Paste, PastesOf};
 use crate::kinds;
+use crate::local::{Kept, Saved};
 use crate::nodes::{self, Dragged};
 use crate::pictures::{Drawn, Pictures};
 use crate::screen::{self, Screen, Shared};
-use crate::store::Change;
+use crate::store::{Change, Touched};
 use crate::surface;
 use crate::times::{ChangeSummary, ChangeTimes};
 
@@ -61,6 +62,8 @@ pub struct Follow<K = String> {
     pub changed: bool,
     pub asked: Vec<Asked<K>>,
     pub called: Vec<Called<K>>,
+    /// The data screens keep on this machine that the host saves now.
+    pub saved: Vec<Saved>,
 }
 
 impl<K> Default for Follow<K> {
@@ -69,6 +72,7 @@ impl<K> Default for Follow<K> {
             changed: false,
             asked: Vec::new(),
             called: Vec::new(),
+            saved: Vec::new(),
         }
     }
 }
@@ -287,6 +291,19 @@ struct Tile<K> {
 impl<K> Tile<K> {
     fn running(&self) -> bool {
         matches!(*self.life.borrow(), Life::Running)
+    }
+
+    /// Takes the paths a change of module data touched, and forgets what the person typed in the
+    /// surface nodes that it took away.
+    fn touched(&self, touched: &Touched) {
+        let removed = self.screen.touched(touched);
+        if !removed.is_empty() {
+            let name = self.name.borrow().clone();
+            let mut doors = self.doors.borrow_mut();
+            for key in removed {
+                doors.cleared.push((name.clone(), key));
+            }
+        }
     }
 
     fn problem(&self) -> Option<String> {
@@ -920,6 +937,16 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 waiting = true;
             }
         }
+        let written = self.shared.take_written();
+        follow.changed |= !written.paths.is_empty();
+        for tile in &tiles {
+            tile.touched(&written);
+        }
+        let (saved, next_save_s) = self.shared.saves_due(now);
+        follow.saved = saved;
+        if let Some(s) = next_save_s {
+            tx.wake_after(Duration::from_secs_f64(s));
+        }
         let (still_waiting, placed_any) = self.place(&tiles, shown, tx);
         waiting |= still_waiting;
         follow.changed |= placed_any;
@@ -995,14 +1022,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let ((), ms) = fences::cpu_ms(|| {
             let touched = self.shared.apply(changes);
             for tile in tiles.values() {
-                let removed = tile.screen.touched(&touched);
-                if !removed.is_empty() {
-                    let name = tile.name.borrow().clone();
-                    let mut doors = tile.doors.borrow_mut();
-                    for key in removed {
-                        doors.cleared.push((name.clone(), key));
-                    }
-                }
+                tile.touched(&touched);
             }
         });
         times.changed(ms);
@@ -1012,6 +1032,39 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         {
             waker();
         }
+    }
+
+    /// Keeps the data `names` of `profile` in this window: screens write them at once, and a write to
+    /// any other name goes to the home. A name kept as before keeps its value, any other starts
+    /// from what `saved` gives for it on this machine or empty, and one no longer kept goes, all
+    /// of them when `profile` is another. What it returns is still to be saved.
+    #[must_use]
+    pub fn keep(
+        &self,
+        profile: &str,
+        names: Kept,
+        saved: impl Fn(&str, &str) -> Option<Data>,
+    ) -> Vec<Saved> {
+        let (changes, unsaved) = self.shared.keep(profile, names, saved);
+        if !changes.is_empty() {
+            self.apply(changes);
+        }
+        unsaved
+    }
+
+    /// Takes in what the screens of another window of the app `saved` on this machine.
+    pub fn hear_saved(&self, saved: Vec<Saved>) {
+        let changes = self.shared.heard(saved);
+        if !changes.is_empty() {
+            self.apply(changes);
+        }
+    }
+
+    /// The data screens keep on this machine that [`Scripts::follow`] has yet to give the host to
+    /// save, for a window that closes or stops drawing.
+    #[must_use]
+    pub fn take_unsaved(&self) -> Vec<Saved> {
+        self.shared.take_unsaved()
     }
 
     /// The time screens read, as RFC 3339 in UTC.
