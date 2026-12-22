@@ -523,7 +523,6 @@ func TestTheFortyNinthTenderResumeInADayIsRefusedLoudlyAndTheMailWaitsForTheWind
 }
 
 func TestAWakeResumesAWaitingCrewMemberWithItsNote(t *testing.T) {
-	inProcess(t, needsBubble)
 	t.Run("resumes_with_note", func(t *testing.T) {
 		inBubbleWithAgents(t, func(t *testing.T, w *world) {
 			cli, seed, first := waitingCrewMember(t, w)
@@ -711,7 +710,6 @@ func TestAnAnswerThatWakesAWaitingClaudeCrewMemberWaitsForItsStartupPromptAndMod
 }
 
 func TestNewsACrewMemberLeftUnreadBeforeItsWaitStillReachesItAfterItsHandoff(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli, seed, first := crewMemberTending(t, w)
 		gardenNudgeNote(t, cli, "sender", seed, "Build is red on main", true)

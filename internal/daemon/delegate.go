@@ -27,6 +27,7 @@ import (
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/who"
 )
 
@@ -366,7 +367,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 	}
 	named, kind := delegationHarness(caller, msg.Agent, msg.Kind)
 	if named != "" {
-		d.awaitHarness(named)
+		d.awaitHarnessUnder(protection.Context(), named)
 	}
 	agent, err := d.resolveDelegationAgent(named, kind)
 	if err != nil {
@@ -476,7 +477,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 			result.Role = protocol.Ptr(resolved.RoleName)
 		}
 		if watch != nil {
-			if err := d.confirmDelegatedLaunch(operationID, sessionID, agent, watch, result); err != nil {
+			if err := d.confirmDelegatedLaunch(protection.Context(), operationID, sessionID, agent, watch, result); err != nil {
 				return nil, err
 			}
 		}
@@ -601,7 +602,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 	if session.Branch != nil && strings.TrimSpace(*session.Branch) != "" {
 		result.Branch = protocol.Ptr(strings.TrimSpace(*session.Branch))
 	}
-	if err := d.confirmDelegatedLaunch(operationID, sessionID, agent, watch, result); err != nil {
+	if err := d.confirmDelegatedLaunch(protection.Context(), operationID, sessionID, agent, watch, result); err != nil {
 		return nil, err
 	}
 	return result, nil
@@ -694,12 +695,14 @@ func (d *Daemon) delegationDestination(source *protocol.Session, desktopRef stri
 	return profile, &launchPlacement{desktopID: desktopID, direction: layouttree.DirectionVertical}, nil
 }
 
-func (d *Daemon) confirmDelegatedLaunch(operationID string, sessionID protocol.SessionID, agent string, watch *launchWatch, result *protocol.DelegateResult) error {
+func (d *Daemon) confirmDelegatedLaunch(ctx context.Context, operationID string, sessionID protocol.SessionID, agent string, watch *launchWatch, result *protocol.DelegateResult) error {
 	if operationID != "" {
 		_ = d.store.UpdateDelegationOperation(operationID, protocol.DelegationOperationStatePreparing,
 			fmt.Sprintf("waiting for %s's first turn", agent), "", "", "", nil, nil, time.Now())
 	}
+	holdAgain := stepclock.LetGo(ctx)
 	outcome := d.awaitDelegatedLaunch(sessionID, watch)
+	holdAgain()
 	if outcome.interrupted {
 		return errDelegationInterrupted
 	}

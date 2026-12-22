@@ -18,6 +18,7 @@ import (
 	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/who"
 )
@@ -105,7 +106,7 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 		}
 		if existing.Operation.State == protocol.DelegationOperationStateAccepted || existing.Operation.State == protocol.DelegationOperationStatePreparing {
 			operationID := existing.Operation.OperationID
-			d.life.Go("runDelegationOperation", func() { d.runDelegationOperation(operationID) })
+			d.goDelegationOperation(operationID)
 		}
 		return &existing.Operation, nil
 	} else if lookupErr != nil && !errors.Is(lookupErr, sql.ErrNoRows) {
@@ -205,16 +206,26 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 	}
 	if claimed || record.Operation.State == protocol.DelegationOperationStateAccepted || record.Operation.State == protocol.DelegationOperationStatePreparing {
 		operationID := record.Operation.OperationID
-		d.life.Go("runDelegationOperation", func() { d.runDelegationOperation(operationID) })
+		d.goDelegationOperation(operationID)
 	}
 	return &record.Operation, nil
 }
 
-func (d *Daemon) runDelegationOperation(id string) {
-	homeCtx, ok := d.home.Context()
-	if !ok {
+func (d *Daemon) goDelegationOperation(id string) {
+	homeCtx, active := d.home.Context()
+	if !active {
 		return
 	}
+	ctx, release := d.clock.HoldUnder(homeCtx)
+	if !d.life.Go("runDelegationOperation", func() {
+		defer release()
+		d.runDelegationOperation(ctx, id)
+	}) {
+		release()
+	}
+}
+
+func (d *Daemon) runDelegationOperation(homeCtx context.Context, id string) {
 	if !d.beginDelegationRun(id) {
 		return
 	}
@@ -237,14 +248,14 @@ func (d *Daemon) runDelegationOperation(id string) {
 	}
 	var target delegationTarget
 	if err := json.Unmarshal([]byte(record.RequestJSON), &target); err != nil {
-		d.finishDelegationFailure(id, err)
+		d.finishDelegationFailure(homeCtx, id, err)
 		return
 	}
 	if err := d.waitForDelegationHost(homeCtx, id, target.Host); err != nil {
 		if homeCtx.Err() != nil {
 			return
 		}
-		d.finishDelegationFailure(id, err)
+		d.finishDelegationFailure(homeCtx, id, err)
 		return
 	}
 	release, held := d.life.Hold("runDelegationOperation")
@@ -296,15 +307,20 @@ func (d *Daemon) waitForDelegationHost(homeCtx context.Context, id, host string)
 			}
 			reported = true
 		}
+		holdAgain := stepclock.LetGo(homeCtx)
 		select {
 		case <-homeCtx.Done():
-			return homeCtx.Err()
 		case <-changed:
+		}
+		holdAgain()
+		if err := homeCtx.Err(); err != nil {
+			return err
 		}
 	}
 }
 
 func (d *Daemon) runDelegationOperationProtected(protection foregroundCleanupProtection, record *store.DelegationOperationRecord) {
+	ctx := protection.Context()
 	id := record.Operation.OperationID
 	_ = d.store.UpdateDelegationOperation(id, protocol.DelegationOperationStatePreparing,
 		"validating delegation request", "", "", "", nil, nil, time.Now())
@@ -312,7 +328,7 @@ func (d *Daemon) runDelegationOperationProtected(protection foregroundCleanupPro
 		Assignment json.RawMessage `json:"assignment"`
 	}
 	if err := json.Unmarshal([]byte(record.RequestJSON), &shape); err != nil {
-		d.finishDelegationFailure(id, fmt.Errorf("decode accepted delegation request: %w", err))
+		d.finishDelegationFailure(ctx, id, fmt.Errorf("decode accepted delegation request: %w", err))
 		return
 	}
 	if len(shape.Assignment) == 0 || string(shape.Assignment) == "null" {
@@ -320,8 +336,8 @@ func (d *Daemon) runDelegationOperationProtected(protection foregroundCleanupPro
 		survives := false
 		if existing != nil {
 			var err error
-			if survives, err = d.delegatedRuntimeSurvives(protection.Context(), existing.ID); err != nil {
-				d.finishDelegationFailure(id, fmt.Errorf("check the delegated session's runtime: %w", err))
+			if survives, err = d.delegatedRuntimeSurvives(ctx, existing.ID); err != nil {
+				d.finishDelegationFailure(ctx, id, fmt.Errorf("check the delegated session's runtime: %w", err))
 				return
 			}
 		}
@@ -330,20 +346,20 @@ func (d *Daemon) runDelegationOperationProtected(protection foregroundCleanupPro
 			if seedID, ok := d.gardenDispatchCrown(existing.ID); ok {
 				result.SeedID = seedID
 			}
-			d.persistDelegationTerminal(id, protocol.DelegationOperationStateCompleted, "reconciled legacy delegated session", existing.ProfileID, protocol.Deref(record.Operation.WorktreePath), result, nil)
+			d.persistDelegationTerminal(ctx, id, protocol.DelegationOperationStateCompleted, "reconciled legacy delegated session", existing.ProfileID, protocol.Deref(record.Operation.WorktreePath), result, nil)
 			return
 		}
-		d.finishDelegationFailure(id, fmt.Errorf("%w; no live successor can prove the old implicit launch intent. Submit a new request with the known seed, cwd, and checkout", errLegacyDelegationRequest))
+		d.finishDelegationFailure(ctx, id, fmt.Errorf("%w; no live successor can prove the old implicit launch intent. Submit a new request with the known seed, cwd, and checkout", errLegacyDelegationRequest))
 		return
 	}
 	var msg protocol.DelegateMessage
 	if err := json.Unmarshal([]byte(record.RequestJSON), &msg); err != nil {
-		d.finishDelegationFailure(id, fmt.Errorf("decode accepted delegation request: %w", err))
+		d.finishDelegationFailure(ctx, id, fmt.Errorf("decode accepted delegation request: %w", err))
 		return
 	}
 	var target delegationTarget
 	if err := json.Unmarshal([]byte(record.RequestJSON), &target); err != nil {
-		d.finishDelegationFailure(id, err)
+		d.finishDelegationFailure(ctx, id, err)
 		return
 	}
 	msg.Host = protocol.Ptr(target.Host)
@@ -354,7 +370,7 @@ func (d *Daemon) runDelegationOperationProtected(protection foregroundCleanupPro
 	if target.Repository != "" {
 		placed, err := d.placeDelegationRepository(id, target, msg.Checkout)
 		if err != nil {
-			d.finishDelegationFailure(id, err)
+			d.finishDelegationFailure(ctx, id, err)
 			return
 		}
 		placement, msg.Cwd, msg.Repo = &placed, placed.Path, nil
@@ -362,7 +378,7 @@ func (d *Daemon) runDelegationOperationProtected(protection foregroundCleanupPro
 	var resolved *delegationprefs.Resolved
 	if record.ResolvedPreferences != "" {
 		if err := json.Unmarshal([]byte(record.ResolvedPreferences), &resolved); err != nil {
-			d.finishDelegationFailure(id, fmt.Errorf("decode resolved preferences: %w", err))
+			d.finishDelegationFailure(ctx, id, fmt.Errorf("decode resolved preferences: %w", err))
 			return
 		}
 	}
@@ -372,7 +388,7 @@ func (d *Daemon) runDelegationOperationProtected(protection foregroundCleanupPro
 		record.HandoverSeedRev, record.HandoverTender, id, record.ParentSeedID, d.delegationCaller(target, msg.SourceSessionID),
 	)
 	if err != nil {
-		d.finishDelegationFailure(id, err)
+		d.finishDelegationFailure(ctx, id, err)
 		return
 	}
 	resolvedSeedID := strings.TrimSpace(protocol.Deref(runtime.Plot))
@@ -391,16 +407,16 @@ func (d *Daemon) runDelegationOperationProtected(protection foregroundCleanupPro
 		handoffNoteID = strings.TrimSpace(protocol.Deref(runtime.Handover.NoteID))
 	}
 	if err := d.store.RecordDelegationResolution(id, resolvedSeedID, runtime.Cwd, resolvedBranch, baseCommit, handoffNoteID, time.Now()); err != nil {
-		d.finishDelegationFailure(id, fmt.Errorf("record resolved delegation: %w", err))
+		d.finishDelegationFailure(ctx, id, fmt.Errorf("record resolved delegation: %w", err))
 		return
 	}
 	if err := d.plantDelegatedBriefProtected(protection, runtime); err != nil {
-		d.finishDelegationFailure(id, fmt.Errorf("plant the delegation's seed: %w", err))
+		d.finishDelegationFailure(ctx, id, fmt.Errorf("plant the delegation's seed: %w", err))
 		return
 	}
 	crashpoint.At(crashAfterDelegatedSeedPlanted)
 	if err := d.watchDelegatedSeed(runtime); err != nil {
-		d.finishDelegationFailure(id, fmt.Errorf("watch the delegation's seed: %w", err))
+		d.finishDelegationFailure(ctx, id, fmt.Errorf("watch the delegation's seed: %w", err))
 		return
 	}
 	result, launchErr := d.delegateOperationProtected(protection, runtime, id, record.Operation.SessionID, protocol.Deref(record.Operation.WorktreePath), record.WorktreeOwned, record.WorktreeToken, record.ChiefSessionID, resolved)
@@ -408,12 +424,12 @@ func (d *Daemon) runDelegationOperationProtected(protection foregroundCleanupPro
 		return
 	}
 	if launchErr != nil {
-		d.finishDelegationFailure(id, launchErr)
+		d.finishDelegationFailure(ctx, id, launchErr)
 		return
 	}
 	result.Repository = placement
 	result.Routing = target.Route
-	d.persistDelegationTerminal(id, protocol.DelegationOperationStateCompleted,
+	d.persistDelegationTerminal(ctx, id, protocol.DelegationOperationStateCompleted,
 		"delegation ready", protocol.Deref(result.ProfileID), "", result, nil)
 }
 
@@ -454,13 +470,13 @@ func repositoryPlacementLine(placement protocol.RepositoryPlacement, machine str
 	return line
 }
 
-func (d *Daemon) finishDelegationFailure(id string, err error) {
+func (d *Daemon) finishDelegationFailure(ctx context.Context, id string, err error) {
 	if d.stopping() {
 		d.logf("delegate operation %s stays pending across daemon stop: %v", id, err)
 		return
 	}
 	d.reportDelegationFailure(id, err)
-	d.persistDelegationTerminal(id, protocol.DelegationOperationStateFailed,
+	d.persistDelegationTerminal(ctx, id, protocol.DelegationOperationStateFailed,
 		"delegation failed", "", "", nil, err)
 }
 
@@ -503,7 +519,7 @@ func (d *Daemon) reportDelegationFailure(id string, failure error) {
 	}
 }
 
-func (d *Daemon) persistDelegationTerminal(id string, state protocol.DelegationOperationState, progress, profileID, worktreePath string, result *protocol.DelegateResult, operationErr error) {
+func (d *Daemon) persistDelegationTerminal(ctx context.Context, id string, state protocol.DelegationOperationState, progress, profileID, worktreePath string, result *protocol.DelegateResult, operationErr error) {
 	delay := 100 * time.Millisecond
 	for {
 		if err := d.store.UpdateDelegationOperation(id, state, progress, profileID, "", worktreePath, result, operationErr, time.Now()); err == nil {
@@ -511,13 +527,17 @@ func (d *Daemon) persistDelegationTerminal(id string, state protocol.DelegationO
 		} else {
 			d.logf("persist terminal delegation operation %s: %v", id, err)
 		}
+		holdAgain := stepclock.LetGo(ctx)
 		select {
 		case <-d.life.Done():
-			return
 		case <-time.After(delay):
-			if delay < 5*time.Second {
-				delay *= 2
-			}
+		}
+		holdAgain()
+		if d.stopping() {
+			return
+		}
+		if delay < 5*time.Second {
+			delay *= 2
 		}
 	}
 }
@@ -657,7 +677,7 @@ func (d *Daemon) resumePendingDelegations() {
 	}
 	for i := range records {
 		operationID := records[i].Operation.OperationID
-		d.life.Go("runDelegationOperation", func() { d.runDelegationOperation(operationID) })
+		d.goDelegationOperation(operationID)
 	}
 }
 

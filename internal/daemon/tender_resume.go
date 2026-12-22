@@ -210,7 +210,7 @@ func (d *Daemon) seedMailWake(a who.Address, seedID string) (waking seedMailWaki
 	return waking, "", nil
 }
 
-func (d *Daemon) awaitTenderHarness(seedID string) {
+func (d *Daemon) awaitTenderHarness(ctx context.Context, seedID string) {
 	seed, _, err := d.readSeed(seedID)
 	if err != nil {
 		return
@@ -220,7 +220,7 @@ func (d *Daemon) awaitTenderHarness(seedID string) {
 		return
 	}
 	if entry := d.store.SessionLedgerEntry(sessionID); entry != nil {
-		d.awaitHarness(entry.Agent)
+		d.awaitHarnessUnder(ctx, entry.Agent)
 	}
 }
 

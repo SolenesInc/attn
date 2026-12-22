@@ -259,7 +259,9 @@ func (d *Daemon) showLoginEnvFailure(latest *loginCapture, shown string) string 
 	return failure
 }
 
-func (d *Daemon) awaitHarness(agent string) {
+func (d *Daemon) awaitHarness(agent string) { d.awaitHarnessUnder(context.Background(), agent) }
+
+func (d *Daemon) awaitHarnessUnder(ctx context.Context, agent string) {
 	agent = strings.TrimSpace(strings.ToLower(agent))
 	if agent == "" || agent == protocol.AgentShellValue {
 		return
@@ -276,17 +278,22 @@ func (d *Daemon) awaitHarness(agent string) {
 	}
 	for {
 		registered, next := d.ensurePluginRegistry().driverOrRegistration(agent)
-		if registered {
+		if registered || !d.awaitPluginRegistration(ctx, agent, next) {
 			return
 		}
-		pausepoint.At(pausepoint.LaunchAwaitsPluginHarness)
-		select {
-		case <-next:
-		case <-d.pluginStartEnded:
-			d.logf("harness %q: no plugin registered it within %s of the login environment capture", agent, pluginStartLimit)
-			return
-		case <-d.life.Done():
-			return
-		}
+	}
+}
+
+func (d *Daemon) awaitPluginRegistration(ctx context.Context, agent string, next <-chan struct{}) bool {
+	defer stepclock.LetGo(ctx)()
+	pausepoint.At(pausepoint.LaunchAwaitsPluginHarness)
+	select {
+	case <-next:
+		return true
+	case <-d.pluginStartEnded:
+		d.logf("harness %q: no plugin registered it within %s of the login environment capture", agent, pluginStartLimit)
+		return false
+	case <-d.life.Done():
+		return false
 	}
 }

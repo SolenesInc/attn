@@ -727,7 +727,6 @@ func (d *bubbleDelegation) turnOpenedByTheDispatchersSilence(when string) {
 }
 
 func TestADispatchersSilenceAcrossARestartOpensTheDelegatesTurnOnceTheStartHoldEnds(t *testing.T) {
-	inProcess(t, needsBubble)
 	for _, tc := range []struct {
 		name string
 		down func(*bubbleDelegation)
@@ -758,7 +757,6 @@ func TestADispatchersSilenceAcrossARestartOpensTheDelegatesTurnOnceTheStartHoldE
 }
 
 func TestADispatcherThatClosesInsideItsWindowLeavesTheDelegatesTurnToItsSilence(t *testing.T) {
-	inProcess(t, needsBubble)
 	for _, tc := range []struct {
 		name    string
 		restart bool
@@ -789,7 +787,6 @@ func TestADispatcherThatClosesInsideItsWindowLeavesTheDelegatesTurnToItsSilence(
 }
 
 func TestADispatcherThatAnswersAroundARestartLeavesTheDelegatesTurnClosed(t *testing.T) {
-	inProcess(t, needsBubble)
 	t.Run("it answers before the restart", func(t *testing.T) {
 		inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
 			d := delegateStopsQuietlyInBubble(t, w)
@@ -821,7 +818,6 @@ func TestADispatcherThatAnswersAroundARestartLeavesTheDelegatesTurnClosed(t *tes
 }
 
 func TestADelegateClosedInItsDispatchersWindowStaysClosedAcrossARestart(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
 		d := delegateStopsQuietlyInBubble(t, w)
 		d.noticesTheDispatcher()
@@ -839,7 +835,6 @@ func TestADelegateClosedInItsDispatchersWindowStaysClosedAcrossARestart(t *testi
 }
 
 func TestADelegatesTurnOpenedByItsDispatchersSilenceAndSettledStaysSettledAcrossARestart(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
 		d := delegateStopsQuietlyInBubble(t, w)
 		d.noticesTheDispatcher()

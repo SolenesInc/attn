@@ -319,7 +319,7 @@ func (d *Daemon) deliverMailboxLocked(ctx context.Context, a who.Address, wake *
 		return receipt, nil
 	}
 	if seedID, seedMail := a.TenderOf(); seedMail {
-		d.awaitTenderHarness(seedID)
+		d.awaitTenderHarness(ctx, seedID)
 		if d.life.Ended() {
 			return receipt, nil
 		}

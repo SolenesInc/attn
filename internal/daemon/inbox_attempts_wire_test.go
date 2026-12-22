@@ -309,7 +309,6 @@ func TestAGardenBellForACaseVariantTenderReachesTheRegisteredMember(t *testing.T
 }
 
 func TestMailForAMemberTendedSeedResumesTheTender(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
