@@ -122,10 +122,10 @@ export const push = (): AttnPush | undefined => installedModule('AttnPush')
 export const clipboard = (): ExpoClipboard => expoModule('ExpoClipboard')
 export const tileView = (): AttnTileView => expoModule('AttnTileView')
 
-export const tileViewName = () => {
-  tileView()
+export const viewName = (module: string) => {
+  expoModule(module)
   const app = (globalThis as ExpoGlobal).expo?.__expo_app_identifier__
-  return app ? `ViewManagerAdapter_AttnTileView_${app}` : 'ViewManagerAdapter_AttnTileView'
+  return app ? `ViewManagerAdapter_${module}_${app}` : `ViewManagerAdapter_${module}`
 }
 
 export const noiseCrypto = (native: AttnCrypto): NoiseCrypto => ({

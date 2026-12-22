@@ -22,7 +22,7 @@ import { ParsedMarkdown, plainContext, type MarkdownContext, type MarkdownLook }
 import { AppMessage, type HeldRule } from '../model'
 import { monospace, type ChatPalette, type H } from '../ui'
 import { Elapsed } from './Clocks'
-import { Icon, Spinner, StateMark, type ChatIcon } from './Marks'
+import { Icon, Spinner, StateMark, turning, type ChatIcon } from './Marks'
 
 export type Revoke = { readonly status: 'sending' } | { readonly status: 'failed'; readonly message: string }
 
@@ -65,6 +65,7 @@ const lookOf = (palette: ChatPalette, size: 'answer' | 'work'): MarkdownLook => 
   }),
   listGap: 3,
   listMarker: { color: size === 'answer' ? palette.text : palette.muted, minWidth: 17, paddingRight: 4 },
+  listDot: { size: 5, left: 3, color: size === 'answer' ? palette.text : palette.muted },
   inlineCode: { fontSize: 13, backgroundColor: palette.sunken },
   wide: 'scrolls',
 })
@@ -80,9 +81,7 @@ const numbers = { fontVariant: ['tabular-nums'] } as const
 const pressedStyle = { opacity: 0.6 }
 
 const Chevron = (h: H, palette: ChatPalette, open: boolean) =>
-  h.view
-    .style({ transform: [{ rotate: open ? '90deg' : '0deg' }] })
-    .children(Icon(h, 'chevron', 14, palette.muted))
+  turning.prop('angle', open ? 90 : 0).children(Icon(h, 'chevron', 14, palette.muted))
 
 const CopyButton = (h: H, shown: Shown, rowId: string, text: string) =>
   Pressable(h, { onPress: AppMessage.PressedCopyMessage({ rowId, text }), props: { pressedStyle } })

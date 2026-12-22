@@ -62,12 +62,18 @@ const says = (row: ChatRow | undefined): row is ChatAssistantRow =>
   row?._tag === 'assistant' && row.text.trim() !== ''
 
 const runOf = (rows: ReadonlyArray<ChatRow>, boundary: Boundary | undefined): Run => {
+  const continued = new Set(
+    rows.flatMap((row) => (row._tag === 'notice' && row.event === 'continued' ? [`u/${row.id}`] : [])),
+  )
   const before: Array<ChatUserRow | ChatNoticeRow | ChatCardRow> = []
   const work: Array<StepRow | ChatWorkRow> = []
   const compactions: Array<ChatNoticeRow> = []
   for (const row of rows) {
     switch (row._tag) {
       case 'user':
+        if (row.author?.id === 'attn' && continued.has(row.id)) break
+        before.push(row)
+        break
       case 'card':
         before.push(row)
         break

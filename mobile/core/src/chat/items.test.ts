@@ -12,6 +12,7 @@ const user = (id: string, at?: number): ChatRow => ({
   text: id,
   ...(at === undefined ? {} : { at }),
 })
+const delivered = (id: string): ChatRow => ({ ...(user(id) as object), author: { id: 'attn', name: 'attn' } }) as ChatRow
 const says = (id: string): ChatRow => ({ _tag: 'assistant', id, text: id })
 const thinks = (id: string, streaming?: boolean): ChatRow => ({
   _tag: 'reasoning',
@@ -125,6 +126,18 @@ describe('the turns of a chat', () => {
       [notice('n', 'continued'), says('a'), turn('t')],
       [],
       ['notice n', 'answer a'],
+    ],
+    [
+      "attn's words that carry a stopped turn on are not shown beside who continued it",
+      [notice('n', 'continued'), delivered('u/n'), says('a'), turn('t')],
+      [],
+      ['notice n', 'answer a'],
+    ],
+    [
+      'a failed message sent again by continuing it stays, as does what attn delivers',
+      [notice('n', 'continued'), user('u/n'), delivered('d'), says('a'), turn('t')],
+      [],
+      ['notice n', 'user u/n', 'user d', 'answer a'],
     ],
     [
       'a card after its turn stands between two turns',
