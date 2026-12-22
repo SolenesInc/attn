@@ -212,6 +212,14 @@ service; measured with project skills in .agents/skills on gpt-6.2-sol]`
 - **Server version:** `initialize` returns `userAgent` as
   `<originator>/<version> (...)`, where `originator` is fixed to the first
   client's `clientInfo.name` `[0.162.1]`.
+- **Request order:** the app-server queues requests by what they are about,
+  across all connections. Most requests that name a conversation run one at a
+  time; `thread/start`, `thread/turns/list` and `thread/loaded/list` wait in no
+  queue `[0.167.0]`. `config/read` queues with config and plugin requests, not
+  with conversations: it answers while a `thread/inject_items` hangs and waits
+  while a `marketplace/add` clones `[0.179.0]`. The TUI reads the config itself
+  at startup and before `/new`, so it waits there before attn sends its own
+  `config/read` `[0.167.0]`.
 
 ### Conversations, resume, permissions and subagents
 

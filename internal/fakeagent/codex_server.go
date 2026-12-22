@@ -95,6 +95,7 @@ type codexServerConn struct {
 	ws       *websocket.Conn
 	writeMu  sync.Mutex
 	terminal bool
+	lastOf   map[string]chan struct{}
 }
 
 type codexServerThread struct {
@@ -262,7 +263,7 @@ func (s *codexAppServer) serve(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	ws.SetReadLimit(-1)
-	conn := &codexServerConn{ws: ws}
+	conn := &codexServerConn{ws: ws, lastOf: map[string]chan struct{}{}}
 	s.mu.Lock()
 	s.conns[conn] = true
 	s.mu.Unlock()
@@ -283,26 +284,69 @@ func (s *codexAppServer) serve(w http.ResponseWriter, req *http.Request) {
 		if len(m.ID) == 0 {
 			continue
 		}
-		result, after, err := s.handle(conn, m)
-		if !conn.terminal && (m.Method == "turn/start" || m.Method == "turn/steer") {
+		conn.afterEarlier(codexRequestScope(m), func() { s.answer(conn, m) })
+	}
+}
+
+func (s *codexAppServer) answer(conn *codexServerConn, m codexshared.Message) {
+	result, after, err := s.handle(conn, m)
+	if m.Method == "turn/start" || m.Method == "turn/steer" {
+		s.mu.Lock()
+		typed := conn.terminal
+		s.mu.Unlock()
+		if !typed {
 			s.awaitHeldReply(heldTurnReply)
 		}
-		if m.Method == "thread/inject_items" && err == nil {
-			if refusal := s.awaitHeldReply(heldInjectReply); refusal != "" {
-				err = codexRefusal(refusal)
-			}
-		}
-		reply := codexshared.Message{ID: m.ID}
-		if err != nil {
-			reply.Error, _ = json.Marshal(map[string]any{"code": -32600, "message": err.Error()})
-		} else if reply.Result, err = json.Marshal(result); err != nil {
-			return
-		}
-		conn.send(reply)
-		if after != nil {
-			after()
+	}
+	if m.Method == "thread/inject_items" && err == nil {
+		if refusal := s.awaitHeldReply(heldInjectReply); refusal != "" {
+			err = codexRefusal(refusal)
 		}
 	}
+	reply := codexshared.Message{ID: m.ID}
+	if err != nil {
+		reply.Error, _ = json.Marshal(map[string]any{"code": -32600, "message": err.Error()})
+	} else if reply.Result, err = json.Marshal(result); err != nil {
+		_ = conn.ws.CloseNow()
+		return
+	}
+	conn.send(reply)
+	if after != nil {
+		after()
+	}
+}
+
+// codexRequestScope names what a request waits for on its connection: earlier requests about the same conversation, or
+// about the config. Requests with no scope wait for nothing. Codex 0.179.0 answered config/read in 7 ms on a connection
+// whose thread/inject_items never got its reply.
+func codexRequestScope(m codexshared.Message) string {
+	if strings.HasPrefix(m.Method, "config/") {
+		return "config"
+	}
+	if m.Method == "thread/turns/list" {
+		return ""
+	}
+	var p struct {
+		ThreadID string `json:"threadId"`
+	}
+	_ = json.Unmarshal(m.Params, &p)
+	return p.ThreadID
+}
+
+func (c *codexServerConn) afterEarlier(scope string, run func()) {
+	if scope == "" {
+		go run()
+		return
+	}
+	earlier, done := c.lastOf[scope], make(chan struct{})
+	c.lastOf[scope] = done
+	go func() {
+		defer close(done)
+		if earlier != nil {
+			<-earlier
+		}
+		run()
+	}()
 }
 
 func (c *codexServerConn) send(v any) {

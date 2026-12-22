@@ -187,6 +187,7 @@ export async function runSharedMockServer() {
 
   const handlers = {
     initialize: () => ({ result: { userAgent: `codex-mock/${version} (mock)`, codexHome, platformFamily: 'unix', platformOs: process.platform } }),
+    'config/read': () => ({ result: { config: {} } }),
     'thread/start': (conn, params) => {
       const id = `mock-${randomUUID()}`;
       const started = new Date();

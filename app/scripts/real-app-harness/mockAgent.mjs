@@ -480,7 +480,7 @@ export function transcriptMessages(text) {
 }
 
 export function transcriptTurns(text) {
-  return transcriptMessages(text).filter((message) => !message.text.startsWith('<!-- attn:state='));
+  return transcriptMessages(text).filter((message) => message.role !== 'developer' && !message.text.startsWith('<!-- attn:state='));
 }
 
 function firstFileEndingWith(root, suffix) {
