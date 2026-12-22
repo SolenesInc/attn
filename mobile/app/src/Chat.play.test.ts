@@ -387,6 +387,7 @@ describe('a live chat', () => {
         yield* w.showChat(chatOf([...rows, waits], { state, waiting: { calls: [waits] } }))
         yield* w.expect(testId('chat-working')).toExist()
         yield* w.expect(testId('chat-waiting-call')).toExist()
+        yield* w.expect(role('button', 'Send')).toBeAbsent()
       }),
     ),
   )

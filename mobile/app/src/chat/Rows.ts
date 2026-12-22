@@ -121,6 +121,7 @@ const Fade = (h: H, color: string) =>
     )
 
 export const longMessage = 352
+// At most 52 characters fit a line on a 402 pt phone, so a guess from 60 stays below the real height.
 const charactersPerLine = 60
 
 const Message = (h: H, shown: Shown, row: ChatUserRow) => {
