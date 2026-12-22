@@ -10,16 +10,22 @@
           "await": "result"
         },
         {
+          "release": "helper"
+        },
+        {
+          "await": "message:system/task_notification"
+        },
+        {
+          "await": "message:system/task_notification"
+        },
+        {
+          "await": "message:system/task_notification"
+        },
+        {
+          "release": "main-turn"
+        },
+        {
           "await": "result"
-        },
-        {
-          "await": "message:system/task_started"
-        },
-        {
-          "await": "message:system/task_started"
-        },
-        {
-          "await": "message:system/task_started"
         },
         {
           "await": "result"
@@ -73,7 +79,11 @@
               "run_in_background": true
             }
           }
-        ]
+        ],
+        "hold": {
+          "name": "helper",
+          "after": "message_start"
+        }
       }
     },
     {
@@ -83,6 +93,18 @@
       "times": 1,
       "reply": {
         "text": "The command runs."
+      }
+    },
+    {
+      "when": {
+        "prompt": "is waiting on its own background work"
+      },
+      "reply": {
+        "text": "Noted.",
+        "hold": {
+          "name": "main-turn",
+          "after": "message_start"
+        }
       }
     }
   ]

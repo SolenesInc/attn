@@ -1,9 +1,9 @@
 {
   "scenario": "hooks/subagent-start-stop",
-  "scenario_sha256": "978ee834358ba08472c371eabda737e2756b76a4b9726d6a6bff69e62a4ccd99",
+  "scenario_sha256": "2f97cfc68003b17400a644fc1567ec38918eb0ce972d591174e33d7780c9cef8",
   "sdk": "0.3.353",
   "cli": "2.1.353",
   "platform": "linux-amd64",
-  "duration_ms": 376,
+  "duration_ms": 399,
   "identical_runs": 10
 }

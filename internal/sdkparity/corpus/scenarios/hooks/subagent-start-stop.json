@@ -13,6 +13,9 @@
           "await": "result"
         },
         {
+          "release": "subagent"
+        },
+        {
           "await": "message:system/task_notification"
         },
         {
@@ -62,7 +65,11 @@
         "prompt": "say hello for the scripted subagent"
       },
       "reply": {
-        "text": "Hello from the subagent."
+        "text": "Hello from the subagent.",
+        "hold": {
+          "name": "subagent",
+          "after": "message_start"
+        }
       }
     }
   ]

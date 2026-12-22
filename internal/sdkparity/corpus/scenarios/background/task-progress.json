@@ -58,7 +58,11 @@
               "file_path": "README.md"
             }
           }
-        ]
+        ],
+        "hold": {
+          "name": "subagent",
+          "after": "message_start"
+        }
       }
     },
     {
@@ -66,11 +70,7 @@
         "prompt": "A file the subagent reads"
       },
       "reply": {
-        "text": "The readme is one line long.",
-        "hold": {
-          "name": "subagent",
-          "after": "message_start"
-        }
+        "text": "The readme is one line long."
       }
     }
   ]
