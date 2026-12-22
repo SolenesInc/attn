@@ -316,71 +316,79 @@ func TestAChatStopHoldSurvivesDaemonRestartAndUnsentStartKeepsItsRingUnread(t *t
 				},
 			},
 		} {
-			t.Run(tc.name, func(t *testing.T) {
-				w := newWorld(t, tc.harness)
-				app, cli := w.App(), w.Client()
-				registerSessions(t, w, cli, "lead")
-				session := tc.ready(t, w, app)
+			for _, exitCase := range []struct {
+				name   string
+				script string
+			}{
+				{name: "exit-1", script: "echo 'broken binary' >&2\nexit 1\n"},
+				{name: "exit-0", script: "exit 0\n"},
+			} {
+				t.Run(tc.name+"/"+exitCase.name, func(t *testing.T) {
+					w := newWorld(t, tc.harness)
+					app, cli := w.App(), w.Client()
+					registerSessions(t, w, cli, "lead")
+					session := tc.ready(t, w, app)
 
-				handled := w.PassesOf(pausepoint.ChatAgentEndHandled)
-				spawnsPath := filepath.Join(t.TempDir(), "spawns")
-				broken := filepath.Join(t.TempDir(), "broken-"+tc.name)
-				brokenScript := "#!/bin/sh\nprintf 'x\\n' >> '" + spawnsPath + "'\necho 'broken binary' >&2\nexit 1\n"
-				if err := fakeagent.WriteExecutable(broken, []byte(brokenScript), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				setSetting(t, app, tc.setting, broken)
-				<-handled
-
-				settled := w.PauseAt(pausepoint.InboxRingSettled)
-				sent := sendPeerMessage(t, cli, "lead", session, "Audit the migration.")
-				settled.Await()
-				settled.Release()
-				<-handled
-
-				if status := peerMessageStatus(t, cli, "lead", sent.MessageID); status.ReadAt != nil {
-					t.Fatalf("peer message after agent exited before init was still marked read: %+v", status)
-				}
-				second := sendPeerMessage(t, cli, "lead", session, "Second audit.")
-				if second.Status != protocol.AgentMsgStatusQueued {
-					t.Fatalf("second peer message after start refusal = %+v, want queued without spinning", second)
-				}
-				if status := peerMessageStatus(t, cli, "lead", second.MessageID); status.ReadAt != nil {
-					t.Fatalf("second peer message after start refusal was marked read: %+v", status)
-				}
-				rawSpawns, err := os.ReadFile(spawnsPath)
-				if err != nil {
-					t.Fatalf("read spawn count: %v", err)
-				}
-				if got := len(strings.Split(strings.TrimSpace(string(rawSpawns)), "\n")); got != 1 {
-					t.Fatalf("broken %s binary spawned %d times, want 1", tc.name, got)
-				}
-
-				sendToChat(t, app, session, "fail-1", "try broken")
-				<-handled
-				rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
-				sawFailedUser := false
-				for i, r := range rows {
-					if r.Tag == "user" && r.Text == "try broken" && i+1 < len(rows) && rows[i+1].Tag == "end" && rows[i+1].Outcome == "failed" {
-						sawFailedUser = true
+					handled := w.PassesOf(pausepoint.ChatAgentEndHandled)
+					spawnsPath := filepath.Join(t.TempDir(), "spawns")
+					broken := filepath.Join(t.TempDir(), "broken-"+tc.name)
+					brokenScript := "#!/bin/sh\nprintf 'x\\n' >> '" + spawnsPath + "'\n" + exitCase.script
+					if err := fakeagent.WriteExecutable(broken, []byte(brokenScript), 0o755); err != nil {
+						t.Fatal(err)
 					}
-				}
-				if !sawFailedUser {
-					t.Fatalf("rows after user prompt hit broken %s binary = %+v, want user row followed by failed end row", tc.name, rows)
-				}
+					setSetting(t, app, tc.setting, broken)
+					<-handled
 
-				if err := fakeagent.WriteExecutable(broken, []byte("#!/bin/sh\nexec \"$"+tc.execEnv+"\" \"$@\"\n"), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				sendToChat(t, app, session, "words-1", "hello")
-				if first := tc.await(t, w, "hi"); first != "hello" {
-					t.Fatalf("first prompt after repair = %q, want hello", first)
-				}
-				mail := tc.await(t, w, "audited")
-				if !strings.Contains(mail, "Audit the migration.") && !strings.Contains(mail, "inbox") {
-					t.Fatalf("after fixing broken %s binary, chat got %q, want the returned peer message or inbox doorbell", tc.name, mail)
-				}
-			})
+					settled := w.PauseAt(pausepoint.InboxRingSettled)
+					sent := sendPeerMessage(t, cli, "lead", session, "Audit the migration.")
+					settled.Await()
+					settled.Release()
+					<-handled
+
+					if status := peerMessageStatus(t, cli, "lead", sent.MessageID); status.ReadAt != nil {
+						t.Fatalf("peer message after agent exited before init was still marked read: %+v", status)
+					}
+					second := sendPeerMessage(t, cli, "lead", session, "Second audit.")
+					if second.Status != protocol.AgentMsgStatusQueued {
+						t.Fatalf("second peer message after start refusal = %+v, want queued without spinning", second)
+					}
+					if status := peerMessageStatus(t, cli, "lead", second.MessageID); status.ReadAt != nil {
+						t.Fatalf("second peer message after start refusal was marked read: %+v", status)
+					}
+					rawSpawns, err := os.ReadFile(spawnsPath)
+					if err != nil {
+						t.Fatalf("read spawn count: %v", err)
+					}
+					if got := len(strings.Split(strings.TrimSpace(string(rawSpawns)), "\n")); got != 1 {
+						t.Fatalf("broken %s binary spawned %d times, want 1", tc.name, got)
+					}
+
+					sendToChat(t, app, session, "fail-1", "try broken")
+					<-handled
+					rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+					sawFailedUser := false
+					for i, r := range rows {
+						if r.Tag == "user" && r.Text == "try broken" && i+1 < len(rows) && rows[i+1].Tag == "end" && rows[i+1].Outcome == "failed" {
+							sawFailedUser = true
+						}
+					}
+					if !sawFailedUser {
+						t.Fatalf("rows after user prompt hit broken %s binary = %+v, want user row followed by failed end row", tc.name, rows)
+					}
+
+					if err := fakeagent.WriteExecutable(broken, []byte("#!/bin/sh\nexec \"$"+tc.execEnv+"\" \"$@\"\n"), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					sendToChat(t, app, session, "words-1", "hello")
+					if first := tc.await(t, w, "hi"); first != "hello" {
+						t.Fatalf("first prompt after repair = %q, want hello", first)
+					}
+					mail := tc.await(t, w, "audited")
+					if !strings.Contains(mail, "Audit the migration.") && !strings.Contains(mail, "inbox") {
+						t.Fatalf("after fixing broken %s binary, chat got %q, want the returned peer message or inbox doorbell", tc.name, mail)
+					}
+				})
+			}
 		}
 	})
 }

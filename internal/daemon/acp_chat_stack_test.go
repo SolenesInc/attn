@@ -584,3 +584,114 @@ func TestAnIdleClaudeCompactionSurvivesADaemonRestartAndFiresAtCacheExpiryLead(t
 	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
 	requireNoCompactUserRow(t, rows)
 }
+
+func TestAChatWhoseHarnessHostDiesDuringStartupReturnsItsPeerRingUnread(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		harness fakeagent.Harness
+		setting string
+		execEnv string
+		await   func(*testworld.Stack, string) string
+	}{
+		{
+			name:    "claude",
+			harness: fakeagent.Claude,
+			setting: "claude_chat_executable",
+			execEnv: "ATTN_CLAUDE_EXECUTABLE",
+			await: func(s *testworld.Stack, reply string) string {
+				task := s.HeadlessTask()
+				task.Answer(reply)
+				return task.Prompt
+			},
+		},
+		{
+			name:    "acp",
+			harness: fakeagent.Codex,
+			setting: "codex_chat_executable",
+			execEnv: "ATTN_CODEX_CHAT_EXECUTABLE",
+			await: func(s *testworld.Stack, _ string) string {
+				return s.AwaitACPRead(acpPrompt).Text
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := testworld.NewStack(t, testworld.WithAgents(tc.harness))
+			handled := s.PassesOf(pausepoint.ChatAgentEndHandled)
+			settled := s.PauseAt(pausepoint.InboxRingSettled)
+			s.Start()
+			app, cli := s.App(), s.Client()
+			setSetting(t, app, "chat_agents_enabled", "true")
+			if err := s.InjectSession("lead", "lead", s.Path("lead"), "claude"); err != nil {
+				t.Fatalf("register lead: %v", err)
+			}
+			session := s.Spawn(app, tc.harness, s.Path("shop"), inChat)
+			testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+			defer s.FireTimers(harness.ChatRetryTimer)()
+
+			mark := len(app.Log())
+			requireTalked(t, "initial send", talkToChat(app, "init-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "init-1", SessionID: protocol.SessionID(session), Text: "hi"}))
+			tc.await(s, "ok")
+			turnEnded(app, session, mark)
+
+			tmp := t.TempDir()
+			startedPath := filepath.Join(tmp, "started")
+			if err := syscall.Mkfifo(startedPath, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			startedFile, err := os.OpenFile(startedPath, os.O_RDWR, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer startedFile.Close()
+
+			stalled := filepath.Join(tmp, "stalled-"+tc.name)
+			script := "#!/bin/sh\nprintf 'x' > '" + startedPath + "'\nexec cat >/dev/null\n"
+			if err := fakeagent.WriteExecutable(stalled, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+
+			setSetting(t, app, tc.setting, stalled)
+			<-handled
+
+			sent := sendPeerMessage(t, cli, "lead", session, "Audit after host loss.")
+			buf := make([]byte, 1)
+			if _, err := startedFile.Read(buf); err != nil {
+				t.Fatalf("await stalled %s startup: %v", tc.name, err)
+			}
+
+			s.KillHarnessHosts()
+
+			settled.Await()
+			settled.Release()
+			<-handled
+
+			if status := peerMessageStatus(t, cli, "lead", sent.MessageID); status.ReadAt != nil {
+				t.Fatalf("peer message after HostGone during startup was still marked read: %+v", status)
+			}
+			rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+			sawHostGone := false
+			for _, r := range rows {
+				if r.Tag == "end" && r.Outcome == "failed" && strings.Contains(r.Message, "harness host gone") {
+					sawHostGone = true
+				}
+			}
+			if !sawHostGone {
+				t.Fatalf("rows after HostGone during %s startup = %+v, want a failed end row mentioning harness host gone", tc.name, rows)
+			}
+
+			if err := fakeagent.WriteExecutable(stalled, []byte("#!/bin/sh\nexec \"$"+tc.execEnv+"\" \"$@\"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			requireTalked(t, "next words", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "hello"}))
+			if first := tc.await(s, "hi"); first != "hello" {
+				t.Fatalf("first prompt after host recovery = %q, want hello", first)
+			}
+			mail := tc.await(s, "audited")
+			if !strings.Contains(mail, "Audit after host loss.") && !strings.Contains(mail, "inbox") {
+				t.Fatalf("after host recovery, chat got %q, want the returned peer message or inbox doorbell", mail)
+			}
+		})
+	}
+}

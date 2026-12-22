@@ -383,7 +383,13 @@ func (fx *effects) id() string {
 
 func (fx *effects) exited(exit chat.Exit) {
 	fx.exit = &exit
-	fx.feed(claudesdk.Exited{At: fx.got.At * int64(time.Millisecond), Code: claudesdk.Value(exit.Code), Stderr: exit.Stderr})
+	ev := claudesdk.Exited{At: fx.got.At * int64(time.Millisecond), Stderr: exit.Stderr}
+	if exit.HostGone {
+		ev.Signal = "harness host gone"
+	} else {
+		ev.Code = claudesdk.Value(exit.Code)
+	}
+	fx.feed(ev)
 	fx.closeCompaction()
 	if fx.s.CompactInput != "" {
 		fx.st.Compacted(fx.s.CompactInput, "agent exited during compaction")
@@ -759,8 +765,12 @@ func (fx *effects) Ended(e claudesdk.Ended) {
 	switch {
 	case errors.As(e.Err, &exit) && exit.StartupFailureReason == resumeTargetNotFound:
 		fx.lostSession()
+	case fx.exit != nil && (fx.st.Ending() || fx.st.Switching()):
+	case fx.exit != nil && fx.exit.HostGone && len(fx.stored) == 0:
 	case e.Err != nil && (fx.exit == nil || !fx.s.Core.Ready()):
 		fx.refuse(e.Err)
+	case fx.exit != nil && !fx.s.Core.Ready() && len(fx.stored) > 0:
+		fx.refuse(errors.New("exited before initializing"))
 	}
 }
 
