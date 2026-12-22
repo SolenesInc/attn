@@ -20,7 +20,6 @@ import (
 var hashedSubject = regexp.MustCompile(`^h:[0-9a-f]{12}$`)
 
 func TestTheMirrorShipsAFactsUnclassifiedStringsAsLengthsAndItsSubjectHashed(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli, app := w.Client(), w.App()
 		defineRequests(t, cli, gateNS)
@@ -55,7 +54,6 @@ func TestTheMirrorShipsAFactsUnclassifiedStringsAsLengthsAndItsSubjectHashed(t *
 }
 
 func TestAMirroredSettingChangeNamesTheSettingAndNotItsConcreteKey(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		setAnalyticsEnabled(app, "true")
@@ -78,7 +76,6 @@ func TestAMirroredSettingChangeNamesTheSettingAndNotItsConcreteKey(t *testing.T)
 }
 
 func TestTheChangeThatTurnsAnalyticsOnIsMirroredWhenAnotherFactIsAnnouncedFirst(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		committed := w.PauseAt(pausepoint.SettingCommitted)
@@ -109,7 +106,6 @@ func TestTheChangeThatTurnsAnalyticsOnIsMirroredWhenAnotherFactIsAnnouncedFirst(
 }
 
 func TestDisablingAnalyticsUnregistersTheMirrorAndReenablingStartsAtTheHead(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli, app := w.Client(), w.App()
 		defineRequests(t, cli, gateNS)
@@ -162,7 +158,6 @@ func mirroredDocumentChanges(t *testing.T, app *testworld.Peer) []analytics.Reco
 }
 
 func TestTheMirrorLeavesSessionCostFactsOutOfTheOutbox(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		setAnalyticsEnabled(app, "true")
@@ -191,7 +186,6 @@ func TestTheMirrorLeavesSessionCostFactsOutOfTheOutbox(t *testing.T) {
 }
 
 func TestListAnalyticsRecordsPagesMirroredFactsNewestFirst(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli, app := w.Client(), w.App()
 		defineRequests(t, cli, gateNS)
@@ -284,7 +278,6 @@ func recordSeqs(t *testing.T, rows []protocol.AnalyticsOutboxRow) []int64 {
 }
 
 func TestTheUserSeesTheOutboxSizeAndClearsIt(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli, app := w.Client(), w.App()
 		defineRequests(t, cli, gateNS)

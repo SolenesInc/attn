@@ -54,7 +54,6 @@ func TestUnreadInboxRingsAtMostThreeTimesFiveMinutesApart(t *testing.T) {
 }
 
 func TestMailForAnAgentUnderAFreshDraftRingsOnceTheUserIsQuiet(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		recipient := w.typedAgent(t, app)

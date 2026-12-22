@@ -593,7 +593,6 @@ func applyPair(t *testing.T, cli *client.Client, folder string, files map[string
 }
 
 func TestModulesLeaveProgramsRunningWhenAScreenChangesAndStopOnlyTheProgramWhoseEntryChanges(t *testing.T) {
-	inProcess(t, needsTrace)
 	requireModuleChecker(t)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
@@ -701,7 +700,6 @@ when = "always"
 }
 
 func TestModulesLetThePersonStartAndStopEveryProgramOfAModuleAtOnce(t *testing.T) {
-	inProcess(t, needsTrace)
 	requireModuleChecker(t)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()

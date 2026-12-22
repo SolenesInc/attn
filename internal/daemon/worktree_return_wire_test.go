@@ -421,7 +421,6 @@ func blockAnnouncedOnce(t *testing.T, app *testworld.Peer, cli *client.Client, s
 }
 
 func TestSeedMailForAWorktreeWhoseRestoreStoppedPartwayBlocksAndSaysWhy(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		repo := reopenRepoWithOrigin(t)

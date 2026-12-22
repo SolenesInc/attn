@@ -102,7 +102,6 @@ func TestAnIdleSessionStaysIdleHoweverLongItIsQuiet(t *testing.T) {
 }
 
 func TestAReasonChangeAloneReachesTheApp(t *testing.T) {
-	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		working := sessionStateEvidenceAtWork(t, w, app, cli)

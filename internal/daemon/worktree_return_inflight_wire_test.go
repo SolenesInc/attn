@@ -15,7 +15,6 @@ import (
 )
 
 func TestMailForATenderWhoseSavedWorktreeIsStillComingBackWaitsForIt(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		repo := reopenRepoWithOrigin(t)
@@ -100,7 +99,6 @@ func TestASessionSharingAWorktreeThatIsComingBackStartsOnlyOnceItIsWhole(t *test
 }
 
 func TestAWaitingSeedWhoseTendersWorktreeIsGoneIsShownFromAStatAlone(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		repo := reopenRepoWithOrigin(t)

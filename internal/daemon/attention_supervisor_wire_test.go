@@ -293,7 +293,6 @@ const (
 )
 
 func TestAVerdictsFollowUpStaysTypedWhenTheUserSnoozesBeforeTypingAndSettlesAfter(t *testing.T) {
-	inProcess(t, needsTrace)
 	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
 	session, agent, settled := settledAgent(t, w, app)
 	working, _ := notificationRunStarts(t, app, w.Client(), agent, session, settled, "the review is in")
@@ -556,7 +555,6 @@ func TestConcurrentWorkingAndIdleTransitionsDoNotCancelTheAttentionStopTimer(t *
 }
 
 func TestAttentionFactsCarryOpenToolReasonAndConsistentTurnFromCanonicalSnapshot(t *testing.T) {
-	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "s1")

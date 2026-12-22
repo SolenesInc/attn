@@ -298,7 +298,6 @@ func TestReloadingAFollowedViewFollowsTheFolderNowAtItsPath(t *testing.T) {
 }
 
 func TestDeletingAProfileStopsFollowingItsViewsAcrossRestart(t *testing.T) {
-	inProcess(t, needsTrace)
 	w := newFsWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
@@ -377,7 +376,6 @@ func TestDeletingAProfileStopsFollowingItsViewsAcrossRestart(t *testing.T) {
 }
 
 func TestReloadFollowedAfterStopOrFolderSwitchDoesNotCommitStaleState(t *testing.T) {
-	inProcess(t, needsTrace)
 	t.Run("stop during in-flight reload commits no stale version or watcher", func(t *testing.T) {
 		w := newFsWorld(t)
 		folder := w.Path("lookout")

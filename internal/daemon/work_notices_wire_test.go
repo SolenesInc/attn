@@ -33,7 +33,6 @@ func wokenWithDetail(t *testing.T, cli *client.Client, seed string, cause protoc
 }
 
 func TestAWaitEndsWhenAnotherAgentWithdrawsAnAskOfItsTender(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
@@ -63,7 +62,6 @@ func TestAWaitEndsWhenAnotherAgentWithdrawsAnAskOfItsTender(t *testing.T) {
 }
 
 func TestAWaitEndsWhenTheUserSendsTheAnswersToAViewItsClosedTenderOpened(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "surfaces_enabled", "true")

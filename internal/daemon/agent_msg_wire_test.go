@@ -84,7 +84,6 @@ func TestABurstOfMailRingsOnceAndKeepsItsBodiesOutOfThePrompt(t *testing.T) {
 }
 
 func TestOneInboxReadReturnsGardenAndPeerMailOldestFirstExactlyOnce(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "watcher", "worker", "sender")

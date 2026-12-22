@@ -69,7 +69,6 @@ func openedAt(s protocol.Session) time.Time {
 }
 
 func TestAReplacedSnoozeWakesOnlyAtItsOwnDeadline(t *testing.T) {
-	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		cli := w.Client()
@@ -79,8 +78,8 @@ func TestAReplacedSnoozeWakesOnlyAtItsOwnDeadline(t *testing.T) {
 		}
 		testworld.AwaitSession(app, "s1", func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
 
-		first := time.Now().Add(time.Minute)
-		replacement := time.Now().Add(2 * time.Minute)
+		first := w.now().Add(time.Minute)
+		replacement := first.Add(time.Minute)
 		snoozeUntil(app, "s1", first)
 		testworld.AwaitSession(app, "s1", func(s protocol.Session) bool { return snoozedUntil(s).Equal(first) })
 		snoozeUntil(app, "s1", replacement)
@@ -93,7 +92,7 @@ func TestAReplacedSnoozeWakesOnlyAtItsOwnDeadline(t *testing.T) {
 				protocol.Deref(held.TurnSnoozedUntil), protocol.Deref(held.TurnOwed))
 		}
 
-		w.advance(time.Until(replacement))
+		w.advance(replacement.Sub(w.now()))
 		testworld.AwaitSession(app, "s1", func(s protocol.Session) bool {
 			return openedAt(s).Equal(replacement) && protocol.Deref(s.TurnOwed) && protocol.Deref(s.TurnSnoozedUntil) == ""
 		})

@@ -501,7 +501,6 @@ func TestRemovingASeedsWorktreeNotesItOnTheSeed(t *testing.T) {
 }
 
 func TestTheSweepForgetsARepositoryWhoseFolderIsGoneUntilAttnMakesAWorktreeThere(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setAnalyticsEnabled(app, "true")

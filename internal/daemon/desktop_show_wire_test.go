@@ -323,7 +323,6 @@ func TestShowingAnUnplacedAgentPlacesItOnTheCurrentDesktop(t *testing.T) {
 }
 
 func TestShowingAnAgentOrLeafOfAnotherProfileIsRefused(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		home := app.SelectedProfile()
