@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: phone outpost chat test re-reads held courier frames",
+  "at": "2026-12-22T08:55:27.649Z",
+  "fixesBug": "44dafdcc075e909577a07275a786ef20a2458ab6"
+}
