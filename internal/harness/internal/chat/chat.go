@@ -63,8 +63,8 @@ type Chat struct {
 
 	reportMu sync.Mutex
 	reported int64
-	// rested is the end of the newest run when the chat last came to rest, nil until this daemon knows it.
-	rested     *int64
+	// rested is the end of the newest run when the chat last came to rest, or when this daemon loaded the chat.
+	rested     int64
 	working    bool
 	waiting    bool
 	background bool
@@ -431,11 +431,6 @@ func (c *Chat) report(head chatlog.Head, working, turned, waiting bool) {
 	backgroundEnded := c.background && !background && !turned
 	c.reported, c.working, c.waiting, c.background = position, working, waiting, background
 	ctx := c.h.host.Life().Context()
-	if working && !turned && c.rested == nil {
-		if last, err := lastRun(ctx, c.log, false); err == nil {
-			c.rested = &last.endSeq
-		}
-	}
 	event := harness.TurnEvent{Turn: harness.TurnEnded, Epoch: c.epoch(), Seq: uint64(position)}
 	switch {
 	case waiting:
@@ -446,11 +441,11 @@ func (c *Chat) report(head chatlog.Head, working, turned, waiting bool) {
 		event.Stop = &harness.Stop{Left: &harness.Left{}}
 	case turned || background:
 		last, err := lastRun(ctx, c.log, false)
-		unseen := c.rested != nil && last.end != nil
-		if unseen && err == nil {
-			unseen, err = c.log.ShownEndAfter(ctx, *c.rested)
+		unseen := false
+		if err == nil {
+			unseen, err = c.log.ShownEndAfter(ctx, c.rested)
 		}
-		c.rested = &last.endSeq
+		c.rested = last.endSeq
 		switch {
 		case err != nil || last.end == nil:
 		case turned && last.end.Outcome == chatlog.Failed:

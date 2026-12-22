@@ -79,7 +79,12 @@ func (h *Harness) chat(s harness.SessionID) (*Chat, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Chat{h: h, id: s, log: log.Chat(string(s)), store: log, draining: map[string]bool{}}
+	kept := log.Chat(string(s))
+	rested, err := kept.LastEnd(h.host.Life().Context())
+	if err != nil {
+		return nil, err
+	}
+	c := &Chat{h: h, id: s, log: kept, store: log, rested: rested, draining: map[string]bool{}}
 	h.chats[s] = c
 	return c, nil
 }

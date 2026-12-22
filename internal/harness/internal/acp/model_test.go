@@ -41,6 +41,8 @@ func (h modelTestHost) PluginMCPServers() []harness.MCPServer { return nil }
 
 func (h modelTestHost) Clock() harness.Clock { return h.clock }
 
+func (h modelTestHost) Life() harness.Life { return reconcileACPLife{ctx: context.Background()} }
+
 func newTestHarness(t *testing.T, id harness.ID, displayName string, log *chatlog.Log) *Harness {
 	t.Helper()
 	return newHarness(chatdef.Definition{Harness: harness.Harness{ID: id, DisplayName: displayName}}, nil, modelTestHost{clock: stepclock.New()}, chat.Deps{Log: func() (*chatlog.Log, error) { return log, nil }})

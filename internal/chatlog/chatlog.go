@@ -696,7 +696,7 @@ func (w *writer) outcome(outcome Outcome) (Outcome, error) {
 }
 
 // speechBefore is what the run open at before had said by then, with the entries of touched in place of those stored.
-// It is zero when a person's message started the run.
+// It holds nothing said when a person's message or the agent started the run.
 func speechBefore(ctx context.Context, q querier, chat string, before int64, touched map[string]Data) (Speech, error) {
 	var speech Speech
 	var opener Kind
@@ -705,7 +705,7 @@ func speechBefore(ctx context.Context, q querier, chat string, before int64, tou
 		return speech, err
 	}
 	if err == nil && opener != KindAttn {
-		return speech, nil
+		return Speech{begun: true}, nil
 	}
 	rows, err := q.QueryContext(ctx, `SELECT id, kind, data FROM entry WHERE chat = ? AND seq < ? AND kind IN (?, ?, ?, ?)
 		AND seq > COALESCE((SELECT seq FROM entry WHERE chat = ? AND seq < ? AND kind = ? ORDER BY seq DESC LIMIT 1), 0) ORDER BY seq`,
@@ -1241,6 +1241,13 @@ func (c *Chat) EndsAfter(ctx context.Context, after int64) (bool, error) {
 	var found int
 	err := c.log.read.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM entry WHERE chat = ? AND seq > ? AND kind = ? LIMIT 1)`, c.id, after, KindEnd).Scan(&found)
 	return found > 0, err
+}
+
+// LastEnd is the end of the newest run that ended, 0 when none has.
+func (c *Chat) LastEnd(ctx context.Context) (int64, error) {
+	var seq int64
+	err := c.log.read.QueryRowContext(ctx, `SELECT COALESCE((SELECT seq FROM entry WHERE chat = ? AND kind = ? ORDER BY seq DESC LIMIT 1), 0)`, c.id, KindEnd).Scan(&seq)
+	return seq, err
 }
 
 // ShownEndAfter tells whether a run that shows has ended after the entry at seq.

@@ -599,6 +599,63 @@ func TestAnAnswerThatASilentRunFollowsAtOnceStillMarksTheBotsChatAndRingsThePhon
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
 }
 
+func TestAfterARestartAnAnswerThatASilentRunFollowsAtOnceStillOpensATurn(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	turnBotsOn(t, app)
+	setSetting(t, app, "new_chat_harness", string(fakeagent.Codex))
+	made := runBot[protocol.Bot](t, w.Client(), "bot new", command.BotNewArgs{Name: "Ledger"})
+	session := string(made.SessionID)
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	fake := acpChatFake(fakeagent.Codex)
+	turnEnded(app, session, sendToChat(t, app, session, "words-1", "noted say "+strconv.Quote(noReply)))
+	fake.prompted(t, w, session)
+	settleFromApp(app, testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) }))
+
+	w.restart()
+	app = w.App()
+	testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool {
+		return s.State == protocol.SessionStateIdle && !protocol.Deref(s.TurnOwed)
+	})
+	registerSessions(t, w, w.Client(), "lead")
+	held, release := fake.held(t)
+	mark := sendToChat(t, app, session, "words-2", strings.Replace(held, "gate", "deaf", 1))
+	fake.prompted(t, w, session)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	sendPeerMessage(t, w.Client(), "lead", session, "the build is red", "steer")
+	screen.awaitState(func(s protocol.ChatState) bool { return len(s.Inbox) == 1 })
+	release()
+	fake.prompted(t, w, session)
+	if rested := turnEnded(app, session, mark); !protocol.Deref(rested.TurnOwed) {
+		t.Fatal("the bot answered the person and then ended a run with no reply, and the chat owes no turn")
+	}
+}
+
+func TestAScreenOpenedInAPersonsRunKeepsShowingItWhenAttnSteersTheRun(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	registerSessions(t, w, cli, "lead")
+	session := chatAtRest(t, w, app, fakeagent.Codex)
+	fake := acpChatFake(fakeagent.Codex)
+	held, release := fake.held(t)
+	mark := sendToChat(t, app, session, "words-1", held)
+	fake.prompted(t, w, session)
+	inCall := func(r chatRow) bool { return r.Tag == "call" }
+	watchChat(t, app, session, "screen-1", nil).awaitRow(inCall)
+	screen := watchChat(t, app, session, "screen-2", nil)
+	screen.awaitRow(inCall)
+	before := cardTexts(screen.rows)
+	sendPeerMessage(t, cli, "lead", session, "the build is red", "steer")
+	state := screen.awaitState(func(s protocol.ChatState) bool {
+		return protocol.Deref(s.Silent) || len(attnRows(screen.rows)) > 0
+	})
+	if after := cardTexts(screen.rows); protocol.Deref(state.Silent) || len(after) != len(before)+1 || !slices.Equal(after[:len(before)], before) {
+		t.Fatalf("after attn steered the person's run the screen shows %q, want attn's line after %q", after, before)
+	}
+	release()
+	turnEnded(app, session, mark)
+}
+
 func TestStoppingAPiChatDoesNotHandItsAgentAgainWhatAttnHandedItInOnePrompt(t *testing.T) {
 	w := newWorld(t, fakeagent.Pi)
 	w.SignInToACP(fakeagent.PiACPAgentName)
