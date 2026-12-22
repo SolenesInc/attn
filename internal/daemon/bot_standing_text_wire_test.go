@@ -84,6 +84,16 @@ func TestABotReadsHowToInterviewTheUserOnlyWhileItHasNoInstructions(t *testing.T
 	}
 }
 
+func TestARoutineRunOfABotWithNoInstructionsReadsNothingAboutAnInterview(t *testing.T) {
+	r := newRoutineWorld(t)
+	r.hourly("Rent check", "Check the rent.")
+	r.run("Rent check")
+	read := r.HeadlessTask().Instructions
+	if !strings.Contains(read, standingText(t, "tools", r.bot)) || strings.Contains(read, "Start without instructions") {
+		t.Fatalf("a routine run of a bot with no instructions reads %q, want the bot's standing text and nothing about an interview", read)
+	}
+}
+
 func TestEveryBotReadsTheStandingTextWithItsOwnNameIDAndFolderAndARenamedBotReadsItsNewName(t *testing.T) {
 	for _, h := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex, fakeagent.OpenCode} {
 		for _, form := range []string{"tools", "cli"} {

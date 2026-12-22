@@ -26,6 +26,7 @@ var (
 	botID                  = Trimmed(TextField("bot_id", "That bot's id, which stays through a rename."))
 	botFolder              = Trimmed(TextField("bot_folder", "That bot's bot folder."))
 	botInstructions        = Trimmed(TextField("bot_instructions", "That bot's instructions, as the bot or the user last wrote them."))
+	botChat                = FlagField("bot_chat", "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats.")
 	botInstructionsCleared = FlagField("bot_instructions_cleared", "That bot's instructions were cleared after it had some.")
 	chatSession            = FlagField("chat_session", "The session runs in a chat tile rather than a terminal.")
 	crewPriming            = ProducedBy(Trimmed(TextField("crew_priming", "Rendered crew identity and predecessor letter, supplied by internal/crew.")), "crew/priming")
@@ -133,7 +134,7 @@ var session = Recipient{
 					When(Enabled(botInstructionsCleared), Use("session.bot-instructions-cleared", "content/session/bot-instructions-cleared.md")),
 					Choose(Present(botInstructions),
 						Use("session.bot-instructions", "content/session/bot-instructions.md", Bind("instructions", Input(botInstructions))),
-						toolsOr(botInterview("session.bot-interview-tools", "content/session/bot-interview-tools.md"), botInterview("session.bot-interview-cli", "content/session/bot-interview-cli.md"))),
+						When(Enabled(botChat), toolsOr(botInterview("session.bot-interview-tools", "content/session/bot-interview-tools.md"), botInterview("session.bot-interview-cli", "content/session/bot-interview-cli.md")))),
 				)),
 				When(Present(crewPriming), Compose(crewCleared, Input(crewPriming), quickCaptureGuidance)),
 				launchAttnMap,
@@ -201,6 +202,7 @@ type LaunchBot struct {
 	Folder       string
 	Instructions string
 	Cleared      bool
+	InBotChat    bool
 }
 
 func (l Launch) on(setting string) bool { return slices.Contains(l.Settings, setting) }
@@ -225,6 +227,7 @@ func (l Launch) Values() Values {
 		botFolder.Name:              l.Bot.Folder,
 		botInstructions.Name:        l.Bot.Instructions,
 		botInstructionsCleared.Name: strconv.FormatBool(l.Bot.Cleared),
+		botChat.Name:                strconv.FormatBool(l.Bot.InBotChat),
 		agentToolsCarried.Name:      strconv.FormatBool(l.AgentTools),
 		intentMap.Name:              l.IntentMap,
 		claudeCodePeerTools.Name:    strconv.FormatBool(l.ClaudeCodePeerTools),
