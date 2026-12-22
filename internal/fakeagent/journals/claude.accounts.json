@@ -2,14 +2,14 @@
  "cli": "2.1.353",
  "accounts": {
   "claude.ai": {
-   "apiProvider": "firstParty",
    "email": "ada@example.com",
    "organization": "ada@example.com's Organization",
-   "subscriptionType": "Claude Ultra"
+   "subscriptionType": "Claude Max",
+   "apiProvider": "firstParty"
   },
   "signed-out": {
-   "apiProvider": "firstParty",
-   "tokenSource": "none"
+   "tokenSource": "none",
+   "apiProvider": "firstParty"
   }
  }
 }

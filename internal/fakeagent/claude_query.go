@@ -88,7 +88,7 @@ func claudeQuery(cfg config) int {
 }
 
 // ClaudeAccount and ClaudeOrganization are the email and organization a signed-in stand-in claude answers initialize
-// with, in place of the recorded person's.
+// with. sdk-parity account-answers signs the CLI it records in under them.
 const (
 	ClaudeAccount      = "ada@example.com"
 	ClaudeOrganization = ClaudeAccount + "'s Organization"

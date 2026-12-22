@@ -17,10 +17,9 @@ are in [SDK parity](../../../docs/internal/sdk-parity.md).
 
 The automation starts you on the home, a Mac, but a bump runs on ai-sandbox,
 so you delegate it to a Builder there. A bump needs Linux: `account-answers`
-reads the claude.ai sign-in from a file, and macOS keeps it in the Keychain
-instead. The corpus was also recorded on linux-amd64. You do the rest of the
-run yourself. The Builder follows [Move the pin](#move-the-pin) and the
-sections it links.
+signs the CLI in through a file, where macOS uses the Keychain, and the corpus
+was recorded on linux-amd64. You do the rest of the run yourself. The Builder
+follows [Move the pin](#move-the-pin) and the sections it links.
 
 Your stake is the seed named in the automation's opening message. Scheduled
 runs come to you on the same stake, so leave it open between runs. A run the
@@ -125,11 +124,9 @@ your stake is the seed of this bump.
    verification checks. `bump` never runs `account-answers`, so even a bump
    with no classification problems fails
    `TestTheStandInClaudeAnswersTheAccountsThePinnedCLIAnswered` until that file
-   matches the new pin. `account-answers` starts the CLI on a copy of this
-   machine's own claude.ai sign-in, because the test account signs in with a
-   token and answers no email or plan. It sends `initialize` and no prompt.
-   Run it only when your authorization allows that sign-in. Otherwise ask the
-   user with `ask` first, and go on when they allow it.
+   matches the new pin. `account-answers` uses the test account, like the
+   accounts tier, and sends no prompt. When it fails, treat that as a failed
+   check under step 6.
 
    ```sh
    go run ./scripts/sdk-parity account-answers
