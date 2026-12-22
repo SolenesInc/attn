@@ -15,6 +15,7 @@ import (
 
 	"github.com/victorarias/attn/internal/approvaljudge"
 	"github.com/victorarias/attn/internal/chatlog"
+	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -207,6 +208,7 @@ func (c *Chat) run(agent Agent) {
 	again, ending, serveStored, closing := c.again, c.ending, c.serveStored, c.closing
 	c.ending, c.again, c.serveStored = false, false, false
 	c.mu.Unlock()
+	crashpoint.At(pausepoint.ChatAgentEnded)
 	pausepoint.At(pausepoint.ChatAgentEnded)
 	defer pausepoint.At(pausepoint.ChatAgentEndHandled)
 	switch {
@@ -347,6 +349,26 @@ func (c *Chat) recover(ctx context.Context) error {
 		c.h.host.Life().Go("chat", func() { c.run(agent) })
 	}
 	return nil
+}
+
+// goOn starts an agent for the run that the last one left open, when no agent works on it. When none can start, such as
+// on an outpost whose home is not connected yet, the run stays open for the next message.
+func (c *Chat) goOn(ctx context.Context) error {
+	c.mu.Lock()
+	running := c.agent != nil
+	c.mu.Unlock()
+	if running {
+		return nil
+	}
+	head, err := c.log.Head(ctx)
+	if err != nil || head.JournalEnded == "" || head.JournalEnded != head.Journal.Host {
+		return err
+	}
+	working, err := c.h.mapper(c).Working(ctx)
+	if err != nil || !working {
+		return err
+	}
+	return c.start(ctx, "", nil)
 }
 
 func (c *Chat) reportRested(ctx context.Context) error {

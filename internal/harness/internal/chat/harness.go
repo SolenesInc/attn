@@ -276,6 +276,9 @@ func (h *Harness) Recover(ctx context.Context, point harness.RecoverPoint) {
 			err = c.claim(ctx)
 		}
 		if err == nil {
+			err = c.goOn(ctx)
+		}
+		if err == nil {
 			err = c.reportRested(ctx)
 		}
 		if err == nil {

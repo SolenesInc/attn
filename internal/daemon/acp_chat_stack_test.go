@@ -15,6 +15,7 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -143,6 +144,51 @@ func TestAChatsAgentReachesItsInstancesDaemonFromItsShellAndItsCommitCarriesTheC
 	requireTalked(t, "a commit", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "run git commit -q --allow-empty -m probe && git log -1 --format=%B"}))
 	if got := screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && strings.Contains(r.Text, "probe") }).Text; !strings.Contains(got, "Attn-Session: "+session) {
 		t.Fatalf("the commit the chat's agent made reads %q, want the trailer Attn-Session: %s", got, session)
+	}
+}
+
+func TestARunWhoseAttnxDiedGoesOnThroughADaemonKilledBeforeItStartedTheNextOne(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, words string
+		shown       []string
+		cannotStart bool
+	}{
+		{"an answer", "die", []string{"user: die", "assistant: went on"}, false},
+		{"a compaction", "/compact", []string{"notice: Compacted on request · 272k → 20k tokens"}, false},
+		{"an answer, once attnx can start again", "die", []string{"user: die", "assistant: went on"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Attnx))
+			s.StartCrashingAt(pausepoint.ChatAgentEnded)
+			app := s.App()
+			setSetting(t, app, setting.ChatAgentsEnabled.Key, "true")
+			setSetting(t, app, setting.AttnxChatEnabled.Key, "true")
+			setSetting(t, app, setting.AttnxOpenAIKey.Key, "sk-attnx")
+			session := s.Spawn(app, fakeagent.Attnx, s.Path("shop"), inChat)
+			testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+			before := len(talkUntilIdle(t, app, session, "words-1", "cut"))
+			if tc.cannotStart {
+				setSetting(t, app, setting.AttnxOpenAIKey.Key, "")
+			}
+			requireTalked(t, tc.words, talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: tc.words}))
+			s.AwaitCrash()
+
+			s.Start()
+			app = s.App()
+			if tc.cannotStart {
+				setSetting(t, app, setting.AttnxOpenAIKey.Key, "sk-attnx")
+			} else {
+				testworld.AwaitSessionFromConnect(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+			}
+			rows := talkUntilIdle(t, app, session, "words-3", "and now?")
+			requireEachRowOnce(t, rows)
+			shown := slices.DeleteFunc(rowTexts(rows[before:]), func(row string) bool { return strings.HasPrefix(row, "notice: Asking the model again") })
+			if want := append(tc.shown, "user: and now?", "assistant: you said: and now?"); !slices.Equal(shown, want) {
+				t.Fatalf("after the restart the chat goes on with %q, want %q", shown, want)
+			}
+		})
 	}
 }
 
