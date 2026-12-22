@@ -429,7 +429,7 @@ func TestAProgramOfAnAttnxChatHoldsItsCallsAndTheirQuestions(t *testing.T) {
 	}
 	requireTalked(t, "yes-1", approve(t, app, session, waiting[0].ID, "yes-1", "now", ""))
 	rows := turnRows(t, app, session, mark)
-	want := []string{"notice: victor switched from YOLO to Accept edits", "user: program make build", "call: ", "assistant: the program was done"}
+	want := []string{"notice: " + person() + " switched from YOLO to Accept edits", "user: program make build", "call: ", "assistant: the program was done"}
 	if got := rowTexts(rows); !slices.Equal(got, want) {
 		t.Fatalf("the chat shows %q, want the program's command under the program: %q", got, want)
 	}
