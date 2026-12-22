@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Shared Codex publishes restart none while a restart is in flight",
+  "at": "2026-12-22T00:46:34.649Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50923802591",
+  "severity": "p2",
+  "source": "ci",
+  "location": {
+    "path": "internal/harness/internal/codex/versions.go",
+    "line": 263
+  },
+  "culprit": "1b81f83efd8ab777cd36233c243228746c6b0dfa"
+}
