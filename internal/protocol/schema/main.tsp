@@ -4445,12 +4445,15 @@ model DesktopSetActivePaneMessage {
 // Shows an open agent of any live profile in one transaction. Every open
 // agent has a pane: it becomes the active leaf, its desktop current, its
 // profile the requesting client's. Every client on that profile gets one
-// arrangement. A hidden shared Codex session gets a new terminal tile on the
-// current desktop whose Codex resumes its conversation.
+// arrangement. An agent that is on no desktop gets a tile first: beside the tile
+// of beside_session_id, or beside the active tile of the current desktop. A
+// hidden shared Codex session's tile is a terminal whose Codex resumes its
+// conversation.
 model DesktopShowSessionMessage {
   cmd: "desktop_show_session";
   request_id: string;
   session_id: SessionID;
+  beside_session_id?: SessionID;
 }
 
 // Opens the session that session_id was forked from beside it: in the column
@@ -7089,6 +7092,21 @@ model BotRevertMessage {
 model BotVersionsGetMessage {
   cmd: "bot_versions_get";
   bot: string;                  // The bot's id
+}
+
+// Read the profile's automations with their newest runs, answered with
+// automation_states. A client reads them again as automations_changed names them.
+@extension("x-on", #{ home: true })
+model AutomationStatesGetMessage {
+  cmd: "automation_states_get";
+  definition_ids?: safeint[];   // Absent: every automation, with the removed ones attn still keeps
+}
+
+// Read the kept versions of an automation, answered with automation_versions.
+@extension("x-on", #{ home: true })
+model AutomationVersionsGetMessage {
+  cmd: "automation_versions_get";
+  definition_id: safeint;
 }
 
 // Remove a bot and its bot chat. Its bot folder stays.
@@ -10941,6 +10959,56 @@ model BotVersionsMessage {
 
 model BotRemoveResult {
   bot: string; // The removed bot's id
+}
+
+// The automations automation_states_get asked for.
+model AutomationStatesMessage {
+  event: "automation_states";
+  definition_ids?: safeint[];   // The ids asked for; one with no state is gone. Absent: these are all of them
+  automations: AutomationState[]; // By id
+}
+
+model AutomationState {
+  id: safeint;
+  name: string;
+  enabled: boolean;
+  removed: boolean;
+  bot?: string;                 // The bot it runs as; such an automation is a routine
+  when: string;                 // The trigger in words
+  cron?: string;
+  at?: string;                  // One local date and time in time_zone
+  time_zone?: string;
+  next_run_at?: string;
+  prompt: string;
+  revision: int32;
+  session?: SessionID;          // The routine chat, while it is open
+  runs: AutomationStateRun[];   // The newest 10 that started or failed, newest first
+}
+
+model AutomationStateRun {
+  id: string;
+  at: string;                   // When the run was due, or when it was asked for
+  state: string;
+  outcome?: string;             // How a routine's run ended
+  line?: string;                // The first line of what a routine's run reported, or why a run failed
+  session?: SessionID;          // The agent that ran it, while its session is open
+}
+
+// The kept versions of an automation, in answer to automation_versions_get.
+model AutomationVersionsMessage {
+  event: "automation_versions";
+  definition_id: safeint;
+  versions: AutomationVersion[]; // Newest first
+}
+
+// One change of what an automation is, or its removal.
+model AutomationVersion {
+  revision: int32;
+  name: string;
+  when: string;
+  prompt: string;
+  removed: boolean;
+  saved_at: string;
 }
 
 enum RoutineCatchUp {

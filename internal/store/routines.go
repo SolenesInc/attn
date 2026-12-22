@@ -67,10 +67,10 @@ func (s *Store) RoutineChatOf(routine int) (RoutineChat, bool, error) {
 }
 
 func (s *Store) ListRoutines(botID string) ([]AutomationDefinition, error) {
-	return s.routinesWhere(`deleted_at='' AND json_extract(spec_json,'$.bot')=? ORDER BY name COLLATE NOCASE,id`, botID)
+	return s.automationDefinitionsWhere(`deleted_at='' AND json_extract(spec_json,'$.bot')=? ORDER BY name COLLATE NOCASE,id`, botID)
 }
 
-func (s *Store) routinesWhere(where string, args ...any) ([]AutomationDefinition, error) {
+func (s *Store) automationDefinitionsWhere(where string, args ...any) ([]AutomationDefinition, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.home.db == nil {

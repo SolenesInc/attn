@@ -11,6 +11,7 @@ type AutomationVersion struct {
 	Revision int
 	SpecJSON string
 	Removed  bool
+	SavedAt  time.Time
 }
 
 func keepUnversionedAutomationSpec(tx *sql.Tx, definitionID int) error {
@@ -36,7 +37,7 @@ func (s *Store) ListAutomationVersions(definitionID int) ([]AutomationVersion, e
 	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, err := s.home.db.Query(`SELECT revision,spec_json,removed FROM automation_definition_versions WHERE definition_id=? ORDER BY revision DESC`, definitionID)
+	rows, err := s.home.db.Query(`SELECT revision,spec_json,removed,saved_at FROM automation_definition_versions WHERE definition_id=? ORDER BY revision DESC`, definitionID)
 	if err != nil {
 		return nil, err
 	}
@@ -44,12 +45,21 @@ func (s *Store) ListAutomationVersions(definitionID int) ([]AutomationVersion, e
 	var out []AutomationVersion
 	for rows.Next() {
 		var version AutomationVersion
-		if err := rows.Scan(&version.Revision, &version.SpecJSON, &version.Removed); err != nil {
+		var savedAt string
+		if err := rows.Scan(&version.Revision, &version.SpecJSON, &version.Removed, &savedAt); err != nil {
 			return nil, err
 		}
+		version.SavedAt = parseStoredTime(savedAt)
 		out = append(out, version)
 	}
 	return out, rows.Err()
+}
+
+func (p ProfileStore) ListAutomationDefinitionsIncludingDeleted() ([]AutomationDefinition, error) {
+	if !p.valid() {
+		return nil, ErrProfileRequired
+	}
+	return p.store.automationDefinitionsWhere(`profile_id=? ORDER BY id`, p.profileID)
 }
 
 func (s *Store) ListExpiredAutomationDefinitionIDs(cutoff time.Time) ([]int, error) {

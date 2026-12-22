@@ -53,7 +53,9 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"automation_runs_get":            {Placement{LocatorHome, ""}},
 		"automation_schedule_preview":    {Placement{LocatorHome, ""}},
 		"automation_set_enabled":         {Placement{LocatorHome, ""}},
+		"automation_states_get":          {Placement{LocatorHome, ""}},
 		"automation_validate":            {Placement{LocatorHome, ""}},
+		"automation_versions_get":        {Placement{LocatorHome, ""}},
 		"background_task_started":        {Placement{LocatorHere, ""}},
 		"bot_new":                        {Placement{LocatorHome, ""}},
 		"bot_remove":                     {Placement{LocatorHome, ""}},
@@ -580,6 +582,18 @@ func (m AutomationSetEnabledMessage) Locate() string {
 	return ""
 }
 
+func (AutomationStatesGetMessage) CommandName() string {
+	return "automation_states_get"
+}
+
+func (m AutomationStatesGetMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m AutomationStatesGetMessage) Locate() string {
+	return ""
+}
+
 func (AutomationValidateMessage) CommandName() string {
 	return "automation_validate"
 }
@@ -589,6 +603,18 @@ func (m AutomationValidateMessage) Placement() Placement {
 }
 
 func (m AutomationValidateMessage) Locate() string {
+	return ""
+}
+
+func (AutomationVersionsGetMessage) CommandName() string {
+	return "automation_versions_get"
+}
+
+func (m AutomationVersionsGetMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m AutomationVersionsGetMessage) Locate() string {
 	return ""
 }
 

@@ -2337,6 +2337,89 @@ type AutomationShowResult struct {
 	SpecYaml string `json:"spec_yaml"`
 }
 
+type AutomationState struct {
+	// At corresponds to the JSON schema field "at".
+	At *string `json:"at,omitempty,omitzero"`
+
+	// Bot corresponds to the JSON schema field "bot".
+	Bot *string `json:"bot,omitempty,omitzero"`
+
+	// Cron corresponds to the JSON schema field "cron".
+	Cron *string `json:"cron,omitempty,omitzero"`
+
+	// Enabled corresponds to the JSON schema field "enabled".
+	Enabled bool `json:"enabled"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID int `json:"id"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// NextRunAt corresponds to the JSON schema field "next_run_at".
+	NextRunAt *string `json:"next_run_at,omitempty,omitzero"`
+
+	// Prompt corresponds to the JSON schema field "prompt".
+	Prompt string `json:"prompt"`
+
+	// Removed corresponds to the JSON schema field "removed".
+	Removed bool `json:"removed"`
+
+	// Revision corresponds to the JSON schema field "revision".
+	Revision int `json:"revision"`
+
+	// Runs corresponds to the JSON schema field "runs".
+	Runs []AutomationStateRun `json:"runs"`
+
+	// Session corresponds to the JSON schema field "session".
+	Session *SessionID `json:"session,omitempty,omitzero"`
+
+	// TimeZone corresponds to the JSON schema field "time_zone".
+	TimeZone *string `json:"time_zone,omitempty,omitzero"`
+
+	// When corresponds to the JSON schema field "when".
+	When string `json:"when"`
+}
+
+type AutomationStateRun struct {
+	// At corresponds to the JSON schema field "at".
+	At string `json:"at"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Line corresponds to the JSON schema field "line".
+	Line *string `json:"line,omitempty,omitzero"`
+
+	// Outcome corresponds to the JSON schema field "outcome".
+	Outcome *string `json:"outcome,omitempty,omitzero"`
+
+	// Session corresponds to the JSON schema field "session".
+	Session *SessionID `json:"session,omitempty,omitzero"`
+
+	// State corresponds to the JSON schema field "state".
+	State string `json:"state"`
+}
+
+type AutomationStatesGetMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// DefinitionIds corresponds to the JSON schema field "definition_ids".
+	DefinitionIds []int `json:"definition_ids,omitempty,omitzero"`
+}
+
+type AutomationStatesMessage struct {
+	// Automations corresponds to the JSON schema field "automations".
+	Automations []AutomationState `json:"automations"`
+
+	// DefinitionIds corresponds to the JSON schema field "definition_ids".
+	DefinitionIds []int `json:"definition_ids,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+}
+
 type AutomationValidateMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -2365,6 +2448,45 @@ type AutomationValidateResultMessage struct {
 
 	// Success corresponds to the JSON schema field "success".
 	Success bool `json:"success"`
+}
+
+type AutomationVersion struct {
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Prompt corresponds to the JSON schema field "prompt".
+	Prompt string `json:"prompt"`
+
+	// Removed corresponds to the JSON schema field "removed".
+	Removed bool `json:"removed"`
+
+	// Revision corresponds to the JSON schema field "revision".
+	Revision int `json:"revision"`
+
+	// SavedAt corresponds to the JSON schema field "saved_at".
+	SavedAt string `json:"saved_at"`
+
+	// When corresponds to the JSON schema field "when".
+	When string `json:"when"`
+}
+
+type AutomationVersionsGetMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// DefinitionID corresponds to the JSON schema field "definition_id".
+	DefinitionID int `json:"definition_id"`
+}
+
+type AutomationVersionsMessage struct {
+	// DefinitionID corresponds to the JSON schema field "definition_id".
+	DefinitionID int `json:"definition_id"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Versions corresponds to the JSON schema field "versions".
+	Versions []AutomationVersion `json:"versions"`
 }
 
 type AutomationsChangedMessage struct {
@@ -6904,6 +7026,9 @@ type DesktopShowLeafMessage struct {
 }
 
 type DesktopShowSessionMessage struct {
+	// BesideSessionID corresponds to the JSON schema field "beside_session_id".
+	BesideSessionID *SessionID `json:"beside_session_id,omitempty,omitzero"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 

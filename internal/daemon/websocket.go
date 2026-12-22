@@ -1768,6 +1768,12 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 	case protocol.CmdRenameSession:
 		rename := msg.(*protocol.RenameSessionMessage)
 		d.inSessionOrder(client, rename.SessionID, func() { d.handleRenameSession(client, rename) })
+	case protocol.CmdAutomationStatesGet:
+		d.life.Go("handleAutomationStatesGet", func() { d.handleAutomationStatesGet(client, msg.(*protocol.AutomationStatesGetMessage)) })
+	case protocol.CmdAutomationVersionsGet:
+		d.life.Go("handleAutomationVersionsGet", func() {
+			d.handleAutomationVersionsGet(client, msg.(*protocol.AutomationVersionsGetMessage))
+		})
 	case protocol.CmdBotVersionsGet:
 		d.life.Go("handleBotVersionsGet", func() { d.handleBotVersionsGet(client, msg.(*protocol.BotVersionsGetMessage)) })
 	case protocol.CmdBotNew, protocol.CmdBotSet, protocol.CmdBotRevert, protocol.CmdBotRemove:

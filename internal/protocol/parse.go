@@ -341,6 +341,8 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdBotSet:                     decodeInto[BotSetMessage],
 	CmdBotRevert:                  decodeInto[BotRevertMessage],
 	CmdBotVersionsGet:             decodeInto[BotVersionsGetMessage],
+	CmdAutomationStatesGet:        decodeInto[AutomationStatesGetMessage],
+	CmdAutomationVersionsGet:      decodeInto[AutomationVersionsGetMessage],
 	CmdBotRemove:                  decodeInto[BotRemoveMessage],
 	CmdRoutineNew:                 decodeInto[RoutineNewMessage],
 	CmdRoutineSet:                 decodeInto[RoutineSetMessage],

@@ -806,7 +806,13 @@ func (d *Daemon) leafShown(client *wsClient, profile profiles.Profile, desktop p
 
 func (d *Daemon) handleDesktopShowSession(client *wsClient, msg *protocol.DesktopShowSessionMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		return d.showSession(client, msg.SessionID, nil, func() {})
+		var beside *launchPlacement
+		if msg.BesideSessionID != nil {
+			if beside = d.placementBeside(*msg.BesideSessionID); beside != nil {
+				beside.focus = true
+			}
+		}
+		return d.showSession(client, msg.SessionID, beside, func() {})
 	})
 }
 

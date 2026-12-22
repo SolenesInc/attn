@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "fafc819415b2";
+pub const PROTOCOL_VERSION: &str = "47ea02311f31";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2499,6 +2499,89 @@ pub struct AutomationShowResult {
     pub definition: AutomationDefinitionSummary,
     pub spec_yaml: String,
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AutomationState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cron: Option<String>,
+    pub enabled: bool,
+    pub id: i64,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_run_at: Option<String>,
+    pub prompt: String,
+    pub removed: bool,
+    pub revision: i64,
+    #[serde(deserialize_with = "null_as_default")]
+    pub runs: Vec<AutomationStateRun>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<SessionID>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_zone: Option<String>,
+    pub when: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AutomationStateRun {
+    pub at: String,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<SessionID>,
+    pub state: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AutomationStatesGetMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition_ids: Option<Vec<i64>>,
+}
+
+impl Default for AutomationStatesGetMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "automation_states_get".to_string(),
+            definition_ids: Default::default(),
+        }
+    }
+}
+
+impl AutomationStatesGetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AutomationStatesMessage {
+    #[serde(deserialize_with = "null_as_default")]
+    pub automations: Vec<AutomationState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition_ids: Option<Vec<i64>>,
+    pub event: String,
+}
+
+impl Default for AutomationStatesMessage {
+    fn default() -> Self {
+        Self {
+            automations: Default::default(),
+            definition_ids: Default::default(),
+            event: "automation_states".to_string(),
+        }
+    }
+}
+
+impl AutomationStatesMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationValidateMessage {
     pub cmd: String,
@@ -2549,6 +2632,60 @@ impl Default for AutomationValidateResultMessage {
 }
 
 impl AutomationValidateResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AutomationVersion {
+    pub name: String,
+    pub prompt: String,
+    pub removed: bool,
+    pub revision: i64,
+    pub saved_at: String,
+    pub when: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AutomationVersionsGetMessage {
+    pub cmd: String,
+    pub definition_id: i64,
+}
+
+impl Default for AutomationVersionsGetMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "automation_versions_get".to_string(),
+            definition_id: Default::default(),
+        }
+    }
+}
+
+impl AutomationVersionsGetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AutomationVersionsMessage {
+    pub definition_id: i64,
+    pub event: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub versions: Vec<AutomationVersion>,
+}
+
+impl Default for AutomationVersionsMessage {
+    fn default() -> Self {
+        Self {
+            definition_id: Default::default(),
+            event: "automation_versions".to_string(),
+            versions: Default::default(),
+        }
+    }
+}
+
+impl AutomationVersionsMessage {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -7842,6 +7979,8 @@ impl DesktopShowLeafMessage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopShowSessionMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beside_session_id: Option<SessionID>,
     pub cmd: String,
     pub request_id: String,
     pub session_id: SessionID,
@@ -7850,6 +7989,7 @@ pub struct DesktopShowSessionMessage {
 impl Default for DesktopShowSessionMessage {
     fn default() -> Self {
         Self {
+            beside_session_id: Default::default(),
             cmd: "desktop_show_session".to_string(),
             request_id: Default::default(),
             session_id: Default::default(),

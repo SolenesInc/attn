@@ -197,7 +197,11 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 			return d.requireDesktopInProfile(selected, msg.(*protocol.DesktopSetActivePaneMessage).DesktopID)
 		}),
 		protocol.CmdDesktopShowSession: profileAuthorized(func(d *Daemon, selected string, msg any) error {
-			return d.requireSessionInProfile(selected, msg.(*protocol.DesktopShowSessionMessage).SessionID)
+			show := msg.(*protocol.DesktopShowSessionMessage)
+			if err := d.requireSessionInProfile(selected, show.SessionID); err != nil || show.BesideSessionID == nil {
+				return err
+			}
+			return d.requireSessionInProfile(selected, *show.BesideSessionID)
 		}),
 		protocol.CmdDesktopShowLeaf: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			m := msg.(*protocol.DesktopShowLeafMessage)
@@ -574,6 +578,10 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		}),
 		protocol.CmdBotVersionsGet: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
 			return d.requireBotInProfile(selected, msg.(*protocol.BotVersionsGetMessage).Bot)
+		}),
+		protocol.CmdAutomationStatesGet: profileHandlerScoped(),
+		protocol.CmdAutomationVersionsGet: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
+			return d.requireAutomationInProfile(selected, msg.(*protocol.AutomationVersionsGetMessage).DefinitionID)
 		}),
 		protocol.CmdBotRemove: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
 			return d.requireBotInProfile(selected, msg.(*protocol.BotRemoveMessage).Bot)
