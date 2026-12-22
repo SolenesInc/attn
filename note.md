@@ -1,0 +1,1 @@
+The weekly Agent SDK parity automation now hands each pin bump to a Builder on ai-sandbox, because recording the CLI's account answers needs Linux. The bump asks before it uses a machine's own claude.ai sign-in unless its authorization already allows that.
