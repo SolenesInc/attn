@@ -117,8 +117,10 @@ func TestAnAttnxChatWhoseKeyWasRefusedRunsWithTheOneSetSince(t *testing.T) {
 	}
 }
 
-func TestAnAttnxChatWithAnAnthropicKeyAloneRunsClaudeAndTakesNoKeyFromTheShell(t *testing.T) {
+func TestAnAttnxChatWithAnAnthropicKeyAloneRunsClaudeAndTakesNoKeyOrAddressFromTheShell(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "sk-of-the-shell")
+	t.Setenv("OPENAI_BASE_URL", "http://gateway.test/v1")
+	t.Setenv("ANTHROPIC_BASE_URL", "http://gateway.test")
 	w := newWorld(t, fakeagent.Attnx)
 	app := w.App()
 	turnChatsOn(t, app, fakeagent.Attnx)
@@ -140,8 +142,13 @@ func TestAnAttnxChatWithAnAnthropicKeyAloneRunsClaudeAndTakesNoKeyFromTheShell(t
 		t.Fatalf("with a key of Anthropic alone the chat answered %q", got)
 	}
 	env := w.AwaitACPRead(fakeagent.AttnxOpen).Env
-	if !slices.Contains(env, "ANTHROPIC_API_KEY=sk-ant-attnx") || slices.ContainsFunc(env, func(v string) bool { return strings.HasPrefix(v, "OPENAI_API_KEY=") }) {
-		t.Fatal("attnx runs without the key that is set, or with one that only the shell has")
+	if !slices.Contains(env, "ANTHROPIC_API_KEY=sk-ant-attnx") {
+		t.Fatal("attnx runs without the key that is set")
+	}
+	for _, name := range []string{"OPENAI_API_KEY", "OPENAI_BASE_URL", "ANTHROPIC_BASE_URL"} {
+		if slices.ContainsFunc(env, func(v string) bool { return strings.HasPrefix(v, name+"=") }) {
+			t.Errorf("attnx runs with the %s of the shell", name)
+		}
 	}
 	state := watchChat(t, app, session, "screen-1", nil).awaitState(func(s protocol.ChatState) bool { return s.ContextWindow != nil })
 	if *state.ContextWindow != 1_000_000 || protocol.Deref(state.CompactThreshold) != 872_000 {

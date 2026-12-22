@@ -30,11 +30,13 @@ against scripted services of OpenAI and Anthropic on 2026-12-22.
   chat, and the next message starts a new session.
 - **The keys:** `OPENAI_API_KEY` from `attnx.openai_key` and
   `ANTHROPIC_API_KEY` from `attnx.anthropic_key`. One is enough `[5c1a765]`, and
-  attn never passes on one that only the person's shell has. attnx removes the
-  keys and `ATTNX_MCP_SERVERS` from the environment of its commands and of the
-  MCP servers that it starts `[5c1a765]`. A command can still read a key from
-  attnx's own process, as any program of the same user can. An outpost reads
-  the keys from the home each time it starts attnx, and stores them nowhere.
+  attn never passes on one that only the person's shell has, nor the shell's
+  `OPENAI_BASE_URL` and `ANTHROPIC_BASE_URL`, which would send the key to
+  another host. attnx removes the keys and `ATTNX_MCP_SERVERS` from the
+  environment of its commands and of the MCP servers that it starts
+  `[5c1a765]`. A command can still read a key from attnx's own process, as any
+  program of the same user can. An outpost reads the keys from the home each
+  time it starts attnx, and stores them nowhere.
   attn stops attnx after a run that ended because the model failed, so the next
   run starts with the keys that are set then. When a chat moves to a model whose
   key its attnx started without, attn starts attnx again with the next message.

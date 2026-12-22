@@ -10,13 +10,13 @@ import (
 )
 
 type provider struct {
-	id, name, env string
-	key           *setting.Setting
+	id, name, env, address string
+	key                    *setting.Setting
 }
 
 var providers = []provider{
-	{id: "openai", name: "OpenAI", env: "OPENAI_API_KEY", key: setting.AttnxOpenAIKey},
-	{id: "anthropic", name: "Anthropic", env: "ANTHROPIC_API_KEY", key: setting.AttnxAnthropicKey},
+	{id: "openai", name: "OpenAI", env: "OPENAI_API_KEY", address: "OPENAI_BASE_URL", key: setting.AttnxOpenAIKey},
+	{id: "anthropic", name: "Anthropic", env: "ANTHROPIC_API_KEY", address: "ANTHROPIC_BASE_URL", key: setting.AttnxAnthropicKey},
 }
 
 func providerOf(model string) (provider, bool) {
@@ -60,7 +60,7 @@ func (h *Harness) keys(ctx context.Context, model string) (env, of []string, err
 func onlyFromAttn() []string {
 	own := []string{mcpServersEnv}
 	for _, p := range providers {
-		own = append(own, p.env)
+		own = append(own, p.env, p.address)
 	}
 	return own
 }
