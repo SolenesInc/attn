@@ -207,7 +207,9 @@ const noItem = ScrollTarget.Key({ key: 'no item' })
 
 const staying = ({ scrollTo }: ChatLocal): ScrollTo => ({ target: noItem, id: Number(scrollTo.id) + 1 })
 
+// 7 to 12 items fill a 402 by 874 pt phone, so an older page is asked for about a screen before the first item.
 const readsOlderWithin = 10
+// The distance the approved page calls the end.
 const nearEnd = 28
 
 const Header = (
@@ -653,6 +655,7 @@ const Toast = (h: H, palette: ChatPalette, text: string) =>
         .children(text),
     )
 
+// Every item passes its own size, so none is laid out at this one.
 const rowSize = 60
 
 const Feed = (h: H, shown: Shown, local: ChatLocal, view: ChatView, pills: boolean) => {
