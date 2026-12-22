@@ -129,13 +129,15 @@ func askForPermissionMode(app *testworld.Peer, session string, mode protocol.Cha
 	return talkToChat(app, request, protocol.ChatPermissionModeMessage{Cmd: protocol.CmdChatPermissionMode, RequestID: request, SessionID: protocol.SessionID(session), Mode: mode})
 }
 
-// askedAbout has the chat's agent ask to run command, and returns the call's row once attn answered it or holds it.
+// askedAbout has the idle chat's agent ask to run command, and returns the call's row once attn answered it or holds it.
+// It waits until the chat is idle, since words sent to a run that works join that run.
 func askedAbout(t *testing.T, w *world, app *testworld.Peer, fake approvalFake, screen *chatScreen, session, command string) chatRow {
 	t.Helper()
 	var before []string
 	for _, r := range screen.rows {
 		before = append(before, r.ID)
 	}
+	screen.awaitState(statusIs(protocol.ChatStatusIdle))
 	fake.ask(t, w, app, session, command)
 	return screen.awaitRow(func(r chatRow) bool {
 		return r.Tag == "call" && r.Subject == command && r.Approval != nil && !slices.Contains(before, r.ID)
