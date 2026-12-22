@@ -1,0 +1,1 @@
+Nine glossary entries now say what they mean in plainer words: terminal, link, launch, default place, attention supervisor, facts, overtime, charter and asks view. No term changes its meaning. The user approved each wording.
