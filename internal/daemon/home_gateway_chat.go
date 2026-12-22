@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 )
@@ -42,6 +43,7 @@ func (q *homeGatewayQueue) add(message []byte) {
 	if q.bytes > homeGatewayQueueTripwire {
 		q.messages = nil
 		close(q.behind)
+		pausepoint.At(pausepoint.HomeGatewayPhoneBehind)
 		return
 	}
 	q.messages = append(q.messages, message)

@@ -422,7 +422,7 @@ func TestAWatchStillOpeningHoldsUpNoTerminalInputAndResumesOnThePhonesNextConnec
 
 func TestAPhoneThatStopsReadingLosesItsLinkWhileADesktopWatchOfTheSameChatRunsOn(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
-	read := w.PassesOf(pausepoint.ChatRowsRead)
+	behind := w.PassesOf(pausepoint.HomeGatewayPhoneBehind)
 	app := w.App()
 	setSetting(t, app, "phone_access_enabled", "true")
 	session := idleChat(t, w, app)
@@ -443,9 +443,7 @@ func TestAPhoneThatStopsReadingLosesItsLinkWhileADesktopWatchOfTheSameChatRunsOn
 	for i := range pages {
 		phone.send(homegateway.HomeGatewayChatRows{Cmd: "chat_rows", SessionID: session, RequestID: "page-" + strconv.Itoa(i)})
 	}
-	for range pages {
-		<-read
-	}
+	<-behind
 	chatTurn(t, app, session, "words-2", "while the phone reads nothing")
 	desktop.awaitRow(func(r chatRow) bool { return strings.Contains(r.Text, "you said: while the phone reads nothing") })
 

@@ -204,6 +204,7 @@ const (
 	PtySizeOwnerChecked            = "pty-size-owner-checked"
 	PtySizesReleased               = "pty-sizes-released"
 	HomeGatewayScreenCaptured      = "home-gateway-screen-captured"
+	HomeGatewayPhoneBehind         = "home-gateway-phone-behind"
 	RetiredSkillChecked            = "retired-skill-checked"
 	AttachmentRowRead              = "attachment-row-read"
 	AttachmentOwnerChecked         = "attachment-owner-checked"
