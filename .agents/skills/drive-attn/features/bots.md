@@ -11,6 +11,8 @@ commands.
 - `bot-make`: make a bot from the sidebar's inline box or `attn bot new`.
 - `bot-edit`: rename a bot, or change its description, instructions or model.
 - `bot-change`: each change of a bot's description or instructions is a numbered version, shown as a card in its chat with the changed lines. Revert brings back the text from before the newest change.
+- `bot-interview`: a bot with no instructions asks what it needs to know in its chat, then writes its description and instructions itself.
+- `bot-question`: an ask the bot opens from its own chat shows there as a card, which the user answers in place or in the Asks panel.
 - `bot-remove`: remove a bot and its chat; its folder stays.
 - `bot-page`: the bot's page beside its chat.
 - `routine-edit`: make, list, read, change, remove or revert a bot's routine, on a cron or once at a set time. It runs on the home's clock unless it names a time zone.
@@ -33,6 +35,8 @@ Needs `bots_enabled`, `chat_agents_enabled` and `modules_enabled`.
 - A change card in the bot chat (`internal/modules/builtin/bots/change.luau`): **Revert** on the newest change of a text, and **Open instructions**, **Open profile** or **Open routine**, which open the page there. The element keys end in `change.revert` and `change.open`; `bridge tree` gives them whole.
 - The page's Routines tab, `tab.routines` (`internal/modules/builtin/bots/routines.luau`, with `when.luau` for the schedule).
 - **Open run** on a failed run's line (`internal/modules/builtin/bots/run.luau`), on the line "From the routine …" (`native/crates/attn-app/src/chat/rows.rs`) and a row of a routine's Runs: each shows the routine chat beside the bot chat. Closing its tile only takes it off the desktop.
+- An empty bot chat says "Tell <name> what it is for." while the bot has no instructions, and **Or write instructions** (`tile.<pane>.bot.write_instructions`) opens the page.
+- A question card in the bot chat (`internal/modules/builtin/bots/question.luau`): a press on a choice answers. The element keys end in `question.ask/<ask>.asks.q.<key>.choice.<n>`; `bridge tree` gives them whole. The Asks panel and the phone answer the same ask ([asks.md](asks.md)).
 - The Bots page removes a bot (`attn.run("bot.remove")` in `internal/modules/builtin/bots/page.luau`).
 - Their own shell: the verbs below.
 
@@ -58,6 +62,7 @@ Preconditions:
 - **Message it.** Press the row, type into `tile.<pane>.chat.composer` with `bridge type` and press `Enter`. `./attn bot ls` and the row's subtitle show the reply's last line.
 - **Edit and read.** Run `./attn bot set "Audit bot" --description "probe"`, `printf 'Be brief.' | ./attn bot set "Audit bot" --instructions-file -` and `./attn bot show "Audit bot"`: it prints both.
 - **Change and revert.** After two `bot set --instructions-file` runs, the chat shows a card for each, and `./attn bot show "Audit bot"` lists the kept versions. Press the newer card's `change.revert`, or run `./attn bot revert "Audit bot" instructions`: a new card "Reverted instructions" shows, and the reverted card has the ↺ mark and no buttons. After an eleventh change, the oldest cards show their text line alone.
+- **Question and answer.** Save `:::question` with a prompt and two to four `- [ ]` choices to `ask.md` and run `./attn ask --session <chat> --file ask.md`, with the chat id from `./attn bot show`: the card shows in the chat. Press a choice: the choice is marked, the title bar's ask count falls, the bot gets `The user answered "<question>": <choice>`, and the chat shows no message of the user's for it. Ask again and answer in the Asks panel: the card shows that choice too. Ask again and run `./attn ask close <ask> --session <chat>`: the card goes back to its text line.
 - **The page.** Press `tile.<pane>.bot.page`, or pick "Show Bot in a tile" in the palette.
 - **A routine.** Run `./attn routine new --bot "Audit bot" --name "Rent check" --cron "0 9 * * *" --prompt "Say hello."` and `./attn routine run --bot "Audit bot" "Rent check"`. `./attn routine show --bot "Audit bot" "Rent check"` reads the run `answered` with the answer's first line, the bot chat shows "From the routine Rent check" once the bot replies, and `bridge tree` shows no row named "Rent check".
 - **A routine on the page.** Open the page, press `tab.routines`, then `routine.new`. Fill `routine.name.input`, press a `routine.kind.<every|days|monthly|once|cron>`, fill `routine.prompt.input` and press `routine.save`: the list and `./attn routine ls --bot "Audit bot"` show it, and the chat shows "Made the routine …". Press `routine.<id>.open`, then `routine.run`, `routine.shown.switch`, `routine.edit` or `routine.remove`. Change the routine with `./attn routine set` while its form is open, and `routine.save` is refused with the form's text kept.
@@ -73,7 +78,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `internal/daemon/bot_wire_test.go`, `internal/daemon/bot_turn_wire_test.go`, `internal/daemon/bot_change_wire_test.go`, `internal/daemon/bot_standing_text_wire_test.go`, `internal/daemon/routine_wire_test.go`, `internal/daemon/routine_zone_wire_test.go`, `internal/daemon/routine_cards_wire_test.go`, `internal/daemon/routine_changes_wire_test.go`, `internal/daemon/automation_states_wire_test.go`, `native/crates/attn-app/tests/wire/bots.rs`, `native/crates/attn-app/tests/wire/module_sidebar_bots.rs` (attn's own section and the Sessions module's, driven alike), `native/crates/attn-app/tests/wire/bot_change_cards.rs`, `native/crates/attn-app/tests/wire/bot_routines.rs`
+- Wire: `internal/daemon/bot_wire_test.go`, `internal/daemon/bot_turn_wire_test.go`, `internal/daemon/bot_change_wire_test.go`, `internal/daemon/bot_standing_text_wire_test.go`, `internal/daemon/bot_question_wire_test.go`, `internal/daemon/routine_wire_test.go`, `internal/daemon/routine_zone_wire_test.go`, `internal/daemon/routine_cards_wire_test.go`, `internal/daemon/routine_changes_wire_test.go`, `internal/daemon/automation_states_wire_test.go`, `native/crates/attn-app/tests/wire/bots.rs`, `native/crates/attn-app/tests/wire/module_sidebar_bots.rs` (attn's own section and the Sessions module's, driven alike), `native/crates/attn-app/tests/wire/bot_change_cards.rs`, `native/crates/attn-app/tests/wire/bot_routines.rs`, `native/crates/attn-app/tests/wire/ask_parts.rs`
 - Stack: `internal/daemon/bot_stack_test.go`
 - Kernel: `internal/textdiff/standing_test.go`
 
