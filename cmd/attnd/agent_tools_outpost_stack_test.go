@@ -218,7 +218,7 @@ func TestAClaudeOnAnOutpostRunsHomeToolsAtTheHomeAsItsSessionAndHereToolsWithout
 	full := strings.TrimSpace(string(head))
 	session, claude := o.spawn(fakeagent.Claude, shop)
 	tools := claudeToolEndpoint(t, claude)
-	if want := "http://" + o.outpost.WSAddr + "/mcp"; tools.url != want {
+	if want := "http://" + o.outpost.WSAddr + "/mcp?map=launch"; tools.url != want {
 		t.Fatalf("the outpost's claude was given the tools at %s, want %s, its own daemon's", tools.url, want)
 	}
 
