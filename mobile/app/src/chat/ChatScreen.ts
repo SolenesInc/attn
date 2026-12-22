@@ -4,7 +4,7 @@ import * as Command from '@effect/ui/Command'
 import * as Subscription from '@effect/ui/Subscription'
 import { ScrollTarget, ScrollTo } from '@effect/ui/Virtualizer'
 import type { ChatView } from 'attn-phone-core/chat/chat'
-import { canContinue, chatItems, type ChatItem } from 'attn-phone-core/chat/items'
+import { betweenTurns, canContinue, chatItems, type ChatItem } from 'attn-phone-core/chat/items'
 import { answerOf, answersWithRules, patternWords } from 'attn-phone-core/chat/rules'
 import type { ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted, tokensShort } from 'attn-phone-core/chat/words'
@@ -948,7 +948,7 @@ export const ChatScreen = Native.component({
                   })
                   .children(note)
               : null,
-            Composer(h, palette, open, owner, sends, view?.state?.status === 'idle'),
+            Composer(h, palette, open, owner, sends, view !== null && betweenTurns(view)),
             local.toast === null ? null : Toast(h, palette, local.toast),
             local.inboxOpen && queued.length > 0 ? Inbox(h, palette, queued) : null,
           ),

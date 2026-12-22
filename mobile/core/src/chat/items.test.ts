@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canContinue, chatItems, type ChatItem, type Shown } from './items'
+import { betweenTurns, canContinue, chatItems, type ChatItem, type Shown } from './items'
 import type { ChatRow } from './rows'
 import type { ChatState } from './rows.generated'
 
@@ -12,7 +12,8 @@ const user = (id: string, at?: number): ChatRow => ({
   text: id,
   ...(at === undefined ? {} : { at }),
 })
-const delivered = (id: string): ChatRow => ({ ...(user(id) as object), author: { id: 'attn', name: 'attn' } }) as ChatRow
+const delivered = (id: string): ChatRow =>
+  ({ ...(user(id) as object), author: { id: 'attn', name: 'attn' } }) as ChatRow
 const says = (id: string): ChatRow => ({ _tag: 'assistant', id, text: id })
 const thinks = (id: string, streaming?: boolean): ChatRow => ({
   _tag: 'reasoning',
@@ -266,4 +267,18 @@ it.each([
   ['a turn that runs again', [stopped('e')], 'working', false],
 ] as const)('offers Continue after %s: %s', (_, rows, status, expected) => {
   expect(canContinue(chat(rows, { status }))).toBe(expected)
+})
+
+it.each([
+  ['an idle chat', [user('u'), says('a'), turn('t')], 'idle', true],
+  [
+    'a chat that compacts after its turn',
+    [user('u'), says('a'), turn('t'), notice('n', 'compacting')],
+    'compacting',
+    true,
+  ],
+  ['a turn that compacts', [user('u'), call('c'), notice('n', 'compacting')], 'compacting', false],
+  ['a turn that runs', [user('u'), call('c')], 'working', false],
+] as const)('stands between turns or not: %s', (_, rows, status, expected) => {
+  expect(betweenTurns(chat(rows, { status }))).toBe(expected)
 })
