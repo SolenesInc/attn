@@ -237,6 +237,7 @@ export type ChatWorkRowTag = "work";
 export interface ChatState {
     readonly background?:       ChatBackgroundTask[];
     readonly commands?:         ChatSlashCommand[];
+    readonly compaction?:       Compaction;
     readonly compactThreshold?: number;
     readonly context?:          number;
     readonly contextWindow?:    number;
@@ -267,6 +268,8 @@ export interface ChatSlashCommand {
     readonly name:         string;
     [property: string]: unknown;
 }
+
+export type Compaction = "idle" | "full" | "request" | "return";
 
 export interface ChatQueuedInput {
     readonly author?:   Author;

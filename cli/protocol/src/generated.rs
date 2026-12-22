@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "f7e26ee80edd";
+pub const PROTOCOL_VERSION: &str = "fb4a662d0705";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3864,6 +3864,7 @@ impl ChatCardRow {
         Self::default()
     }
 }
+pub type ChatCompactionCause = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatContinueMessage {
     pub cmd: String,
@@ -4654,6 +4655,8 @@ pub struct ChatState {
     pub commands: Option<Vec<ChatSlashCommand>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compactThreshold: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compaction: Option<ChatCompactionCause>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
