@@ -1,0 +1,12 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A chat in a turn over 20 minutes stores inbox notifications for mail it then reads, and each one starts a turn",
+  "at": "2026-12-22T00:39:22.306Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "internal/harness/internal/chat/harness.go"
+  },
+  "culprit": "2bddff83daecce1deb2024b3a7a5e1ddf5308ff9"
+}
