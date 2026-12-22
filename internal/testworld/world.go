@@ -22,6 +22,7 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/unixsock"
 )
 
 type World struct {
@@ -37,6 +38,7 @@ type World struct {
 
 	unansweredTrust map[string]bool
 	outside         *outsideHolds
+	outsideDirs     []string
 	onPath          []string
 }
 
@@ -101,6 +103,11 @@ func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 	}
 	w := &World{T: t, Dir: dir, Socket: filepath.Join(dir, "attn.sock")}
 	t.Cleanup(func() { codenav.Reap(nil, filepath.Join(dir, "code-navigation", "servers")) })
+	t.Cleanup(func() {
+		for _, outside := range append(unixsock.SocketDirs(dir), w.outsideDirs...) {
+			_ = os.RemoveAll(outside)
+		}
+	})
 	if err := os.MkdirAll(filepath.Join(dir, "toolhome"), 0o700); err != nil {
 		t.Fatal(err)
 	}

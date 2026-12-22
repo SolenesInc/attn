@@ -1,12 +1,38 @@
 package unixsock
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"syscall"
 )
+
+type SocketDirKind string
+
+const (
+	ClaudeModSockets    SocketDirKind = "cm"
+	CodexServerSockets  SocketDirKind = "cx"
+	OpenCodeViewSockets SocketDirKind = "oc"
+)
+
+var socketDirKinds = []SocketDirKind{ClaudeModSockets, CodexServerSockets, OpenCodeViewSockets}
+
+func SocketDir(kind SocketDirKind, dataDir string) string {
+	sum := sha256.Sum256([]byte(dataDir))
+	return filepath.Join("/tmp", "attn-"+string(kind)+"-"+hex.EncodeToString(sum[:8]))
+}
+
+func SocketDirs(dataDir string) []string {
+	dirs := make([]string, 0, len(socketDirKinds))
+	for _, kind := range socketDirKinds {
+		dirs = append(dirs, SocketDir(kind, dataDir))
+	}
+	return dirs
+}
 
 func EnsurePrivateDir(dir string) error {
 	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {

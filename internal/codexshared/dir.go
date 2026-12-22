@@ -9,13 +9,13 @@ import (
 	"syscall"
 
 	"github.com/victorarias/attn/internal/stepclock"
+	"github.com/victorarias/attn/internal/unixsock"
 )
 
 const WorkingCheckTimer stepclock.Name = "codex-working-check"
 
 func SocketDir(dataDir string) string {
-	sum := sha256.Sum256([]byte(dataDir))
-	return filepath.Join("/tmp", "attn-cx-"+hex.EncodeToString(sum[:8]))
+	return unixsock.SocketDir(unixsock.CodexServerSockets, dataDir)
 }
 
 func socketBehindRemovedLink(link string) (string, bool) {

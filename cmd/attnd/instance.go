@@ -18,8 +18,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/victorarias/attn/internal/claudemod"
-	"github.com/victorarias/attn/internal/codexshared"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/daemonctl"
 	"github.com/victorarias/attn/internal/desktopentry"
@@ -31,6 +29,7 @@ import (
 	"github.com/victorarias/attn/internal/procreap"
 	"github.com/victorarias/attn/internal/ptyhost"
 	"github.com/victorarias/attn/internal/ptyworker"
+	"github.com/victorarias/attn/internal/unixsock"
 )
 
 func runInstance() {
@@ -275,20 +274,14 @@ func stopAndRemoveInstance(w io.Writer, r instanceResolved, removeApp func(io.Wr
 		fmt.Fprintf(w, "  keychain ! the browser's key was left behind: %v\n", err)
 	}
 
-	codexSockets := codexshared.SocketDir(r.DataDir)
-	if fileExists(codexSockets) {
-		if err := os.RemoveAll(codexSockets); err != nil {
-			return fmt.Errorf("remove shared Codex socket dir %s: %w", codexSockets, err)
+	for _, sockets := range unixsock.SocketDirs(r.DataDir) {
+		if !fileExists(sockets) {
+			continue
 		}
-		fmt.Fprintf(w, "  codex    removed %s\n", codexSockets)
-	}
-
-	claudeModSockets := claudemod.SocketDir(r.DataDir)
-	if fileExists(claudeModSockets) {
-		if err := os.RemoveAll(claudeModSockets); err != nil {
-			return fmt.Errorf("remove Claude mod socket dir %s: %w", claudeModSockets, err)
+		if err := os.RemoveAll(sockets); err != nil {
+			return fmt.Errorf("remove socket dir %s: %w", sockets, err)
 		}
-		fmt.Fprintf(w, "  claude   removed %s\n", claudeModSockets)
+		fmt.Fprintf(w, "  sockets  removed %s\n", sockets)
 	}
 
 	if fileExists(r.DataDir) {
@@ -922,7 +915,7 @@ Usage:
   attn instance resolve --instance agent7   resolve a different instance
   attn instance claim-port      give the instance a WebSocket port no other instance holds, keep it, and print it (--instance <name> for another)
   attn instance register-scheme Linux only: claim <scheme>:// for this instance's app in the desktop database
-  attn instance clean <name>    reap workers + plugin drivers, stop daemon, quit app, remove its app, app local data, data dir, default Notebook folder, shared Codex sockets, and scheme handler
+  attn instance clean <name>    reap workers + plugin drivers, stop daemon, quit app, remove its app, app local data, data dir, default Notebook folder, socket dirs in /tmp, and scheme handler
   attn instance clean <name> --keep-app
                                 the same, but keep the installed app and scheme handler
   attn instance stop-app        quit the active instance's app (--instance <name> for another)

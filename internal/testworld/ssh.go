@@ -164,6 +164,9 @@ func (s *SSH) Use(w *World) {
 		w.T.Fatal(err)
 	}
 	w.PutOnPath(bin)
+	if w.T == s.t {
+		w.outsideDirs = append(w.outsideDirs, s.Dir)
+	}
 	w.Vars = append(w.Vars, "ATTN_TESTWORLD_SSH_ROUTES="+filepath.Join(s.Dir, "routes.json"), "ATTN_TESTWORLD_SSH_CALLS="+filepath.Join(s.Dir, "calls.jsonl"), "ATTN_HARNESS_CONTROL_ROOT="+filepath.Join(s.Dir, "masters"))
 }
 func (s *SSH) Route(destination string, remote *Stack) {

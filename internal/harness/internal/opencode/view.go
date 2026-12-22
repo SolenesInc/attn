@@ -42,8 +42,7 @@ type view struct {
 }
 
 func (r *runtime) socketDir() string {
-	sum := sha256.Sum256([]byte(r.host.DataDir()))
-	return filepath.Join("/tmp", "attn-oc-"+hex.EncodeToString(sum[:8]))
+	return unixsock.SocketDir(unixsock.OpenCodeViewSockets, r.host.DataDir())
 }
 
 func viewKey(t harness.TerminalID) string {

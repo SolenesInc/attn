@@ -2,15 +2,14 @@ package claudemod
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"embed"
-	"encoding/hex"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 
 	"github.com/victorarias/attn/internal/stepclock"
+	"github.com/victorarias/attn/internal/unixsock"
 )
 
 //go:embed all:mod
@@ -28,10 +27,7 @@ const (
 
 func Dir(dataDir string) string { return filepath.Join(dataDir, "claude-mod") }
 
-func SocketDir(dataDir string) string {
-	sum := sha256.Sum256([]byte(dataDir))
-	return filepath.Join("/tmp", "attn-cm-"+hex.EncodeToString(sum[:8]))
-}
+func SocketDir(dataDir string) string { return unixsock.SocketDir(unixsock.ClaudeModSockets, dataDir) }
 
 func SocketPath(dataDir string) string { return filepath.Join(SocketDir(dataDir), socketName) }
 

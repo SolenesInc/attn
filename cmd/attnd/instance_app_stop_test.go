@@ -13,9 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/claudemod"
 	"github.com/victorarias/attn/internal/codexshared"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/unixsock"
 )
 
 func TestInstanceAppStopHelperProcess(t *testing.T) {
@@ -131,15 +133,24 @@ func sandboxedInstance(t *testing.T) instanceResolved {
 	if err := os.WriteFile(filepath.Join(r.AppLocalData, "debug.jsonl"), []byte("{}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	codexSockets := codexshared.SocketDir(r.DataDir)
-	if err := os.Mkdir(codexSockets, 0o700); err != nil {
-		t.Fatal(err)
+	for _, dir := range socketDirs(r) {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(codexSockets) })
-	if err := os.Symlink("codex-daemon.sock", filepath.Join(codexSockets, "app-server.sock")); err != nil {
+	if err := os.Symlink("codex-daemon.sock", filepath.Join(codexshared.SocketDir(r.DataDir), "app-server.sock")); err != nil {
 		t.Fatal(err)
 	}
 	return r
+}
+
+func socketDirs(r instanceResolved) []string {
+	return []string{
+		claudemod.SocketDir(r.DataDir),
+		codexshared.SocketDir(r.DataDir),
+		unixsock.SocketDir(unixsock.OpenCodeViewSockets, r.DataDir),
+	}
 }
 
 func stoppedInstance(t *testing.T) instanceResolved {
@@ -185,7 +196,7 @@ func TestCleanInstanceRemovesTheAppLocalDataOnlyAfterTheAppExits(t *testing.T) {
 	if !strings.Contains(out.String(), "force-killed") {
 		t.Fatalf("cleanInstance output = %q, want the slow shutdown reported", out.String())
 	}
-	for _, dir := range []string{r.DataDir, r.AppPath, r.AppLocalData, codexshared.SocketDir(r.DataDir)} {
+	for _, dir := range append(socketDirs(r), r.DataDir, r.AppPath, r.AppLocalData) {
 		if fileExists(dir) {
 			t.Fatalf("%s survived a clean that did stop the app", dir)
 		}
@@ -235,7 +246,7 @@ func TestStopInstanceAppFailsClosedOnAnUnidentifiablePID(t *testing.T) {
 	if processGone(pid) {
 		t.Fatalf("pid %d was signalled although it could not be identified", pid)
 	}
-	for _, dir := range []string{r.DataDir, r.AppPath, r.AppLocalData, codexshared.SocketDir(r.DataDir)} {
+	for _, dir := range append(socketDirs(r), r.DataDir, r.AppPath, r.AppLocalData) {
 		if !fileExists(dir) {
 			t.Fatalf("%s was removed while a live pid could not be identified", dir)
 		}
@@ -262,7 +273,7 @@ func TestCleanInstanceAbortsWhenTheAppRelaunchesWhileStopping(t *testing.T) {
 	if readErr != nil || strings.TrimSpace(string(raw)) != strconv.Itoa(relaunched) {
 		t.Fatalf("app.pid = %q (err %v), want the relaunched pid %d left alone", raw, readErr, relaunched)
 	}
-	for _, dir := range []string{r.DataDir, r.AppPath, r.AppLocalData, codexshared.SocketDir(r.DataDir)} {
+	for _, dir := range append(socketDirs(r), r.DataDir, r.AppPath, r.AppLocalData) {
 		if !fileExists(dir) {
 			t.Fatalf("%s was removed under a relaunched app", dir)
 		}
