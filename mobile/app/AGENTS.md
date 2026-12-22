@@ -75,11 +75,6 @@ appropriate for ASCII-8BIT` unless `LANG=en_US.UTF-8`.
   and unblurred removed inputs leaving the keyboard stuck open. The fourth is
   `VirtualList` leaving a followed end when the content grows or shrinks; it now
   leaves only when a scroll moves up, which `Chat.play.test.ts` covers.
-- Chats are off in every build until the chat screen can stop runs. Set
-  `ATTN_PHONE_CHATS=1` for the whole build to turn them on: `metro.config.ts`
-  writes the gitignored `src/chat/shows.generated.ts` from it. Before an Android
-  build that flips it, run `pnpm run chats` with the same value so Gradle does
-  not reuse the cached bundle.
 - `src/monospace.ios.ts` names Menlo because iOS has no `monospace` family and
   silently draws the text font instead.
 - `attn-turn` spins or rotates its children natively, so a spinner costs no JS

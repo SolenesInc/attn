@@ -76,6 +76,36 @@ stays in the section and shows **offline**.
 A computer that runs an older attn sends no crew data, so the phone lists its
 members with its other agents and shows no members between sessions.
 
+## Read and drive a chat
+
+An agent that you started as a chat opens on the phone as a conversation, not a
+terminal. Each turn's work folds into one line above its answer. Tap the line to
+read the steps, and tap a step to read what it did.
+
+The button beside the message field changes with the chat:
+
+- **Send** starts a turn while the agent is idle.
+- **Steer** shows while the agent works and the field has words. Tap it to add
+  them to the running turn. Touch and hold it to make them wait for the turn's
+  end. If the computer runs an older attn, only the tap works.
+- **Stop** shows while the agent works and the field is blank. The phone asks
+  before it stops the turn.
+- **Queue** shows while the agent compacts the conversation and the field has
+  words. They wait until it is done.
+
+The header counts the messages that wait. Tap the count to read them. When you
+stop a turn, your waiting messages return to the message field, ahead of anything
+you typed since. **Show start** goes to the first of them. Pictures that you
+attached on the computer do not return to the phone.
+
+After a turn that stopped or failed, **Continue** lets the agent go on. When the
+agent needs an approval, a panel above the message field shows the request and
+your answers.
+
+The phone keeps an unsent message for each chat until you close the app. If the
+connection drops while you send, the phone sends the message again when it is
+back, and the chat gets it once.
+
 ## Agents that are starting
 
 An agent that is starting is listed under **Other agents** with the step its
