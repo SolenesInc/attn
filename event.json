@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: PTY upgrade tests panic on stepped-clock greeting",
+  "at": "2026-12-22T06:23:57.167Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50983032099",
+  "repairs": "5c90dcb0b"
+}
