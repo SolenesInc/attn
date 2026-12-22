@@ -1,0 +1,1 @@
+attnx chats send a key that is set in attn only to OpenAI or Anthropic. Before, an `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL` in the login shell, such as one for a gateway, sent the key to that host. attnx chats are behind an experimental setting that is off by default.
