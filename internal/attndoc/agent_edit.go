@@ -303,96 +303,16 @@ func spliceKeepingReplacedMarks(blockID string, at, del int, ins string) []Op {
 }
 
 func planTopLevelSpanReplace(doc Doc, oldStr, newStr string, guard Guard) ([]Op, error) {
-	type segment struct {
-		start int
-		end   int
-		first int
-		last  int
-	}
-	var segs []segment
-	var buf strings.Builder
-	for _, exported := range exportTopLevelSegments(doc.Blocks) {
-		if buf.Len() > 0 {
-			buf.WriteString("\n\n")
-		}
-		segStart := buf.Len()
-		buf.WriteString(exported.text)
-		segs = append(segs, segment{start: segStart, end: buf.Len(), first: exported.first, last: exported.last})
-	}
-	full := buf.String()
-	count := strings.Count(full, oldStr)
-	if count == 0 {
+	segs := exportTopLevelSegments(doc.Blocks)
+	body := joinSegments(segs)
+	switch strings.Count(body, oldStr) {
+	case 0:
 		return nil, ErrPassageNotFound
-	}
-	if count > 1 {
+	case 1:
+		return planBodyDiff(doc, segs, body, strings.Replace(body, oldStr, newStr, 1), guard)
+	default:
 		return nil, ErrPassageNotUnique
 	}
-	mStart := strings.Index(full, oldStr)
-	mEnd := mStart + len(oldStr)
-
-	firstBlock := -1
-	lastBlock := -1
-	sliceStart := 0
-	sliceEnd := len(full)
-	for _, seg := range segs {
-		if seg.end <= mStart || seg.start >= mEnd {
-			continue
-		}
-		if firstBlock < 0 {
-			firstBlock = seg.first
-			sliceStart = seg.start
-		}
-		lastBlock = seg.last
-		sliceEnd = seg.end
-	}
-	if firstBlock < 0 {
-		return nil, ErrPassageNotFound
-	}
-
-	localStart := mStart - sliceStart
-	localEnd := mEnd - sliceStart
-	sliceMD := full[sliceStart:sliceEnd]
-	replacedMD := sliceMD[:localStart] + newStr + sliceMD[localEnd:]
-	newBlocks := importBlocks(replacedMD)
-
-	if !guard.AllowDelete {
-		if richType, dropped := droppedRichType(doc.Blocks[firstBlock:lastBlock+1], newBlocks); dropped {
-			return nil, fmt.Errorf("%w: %s", ErrRichBlockDeleteRefused, richType)
-		}
-	}
-
-	existingIDs := collectBlockIDs(doc.Blocks)
-	for idx := firstBlock; idx <= lastBlock; idx++ {
-		for id := range collectBlockIDs([]Block{doc.Blocks[idx]}) {
-			delete(existingIDs, id)
-		}
-	}
-	for i := range newBlocks {
-		if firstBlock+i <= lastBlock && newBlocks[i].T == doc.Blocks[firstBlock+i].T {
-			newBlocks[i].ID = doc.Blocks[firstBlock+i].ID
-			existingIDs[newBlocks[i].ID] = true
-		} else {
-			ensureFreshBlockIDs(&newBlocks[i], existingIDs, "edit")
-		}
-	}
-
-	var ops []Op
-	oldCount := lastBlock - firstBlock + 1
-	common := min(oldCount, len(newBlocks))
-	for i := range common {
-		targetID := doc.Blocks[firstBlock+i].ID
-		blk := CloneBlock(newBlocks[i])
-		blk.ID = targetID
-		ops = append(ops, Op{Op: OpReplace, BlockID: targetID, Block: &blk})
-	}
-	for i := oldCount - 1; i >= common; i-- {
-		ops = append(ops, Op{Op: OpDelete, BlockID: doc.Blocks[firstBlock+i].ID})
-	}
-	for i := common; i < len(newBlocks); i++ {
-		blk := CloneBlock(newBlocks[i])
-		ops = append(ops, Op{Op: OpInsert, ParentID: "", Index: firstBlock + i, Block: &blk})
-	}
-	return ops, nil
 }
 
 func bodyOfWholeDocText(text, frontmatter, oldBody string) (string, error) {
@@ -412,17 +332,16 @@ func bodyOfWholeDocText(text, frontmatter, oldBody string) (string, error) {
 
 func PlanWholeDocDiff(doc Doc, newMarkdown string, guard Guard) ([]Op, error) {
 	segs := exportTopLevelSegments(doc.Blocks)
-
-	newText := strings.TrimRight(strings.ReplaceAll(newMarkdown, "\r\n", "\n"), "\n")
-	oldParts := make([]string, len(segs))
-	for i, s := range segs {
-		oldParts[i] = s.text
-	}
-	oldBody := strings.Join(oldParts, "\n\n")
-	newText, err := bodyOfWholeDocText(newText, frontmatterOf(doc), oldBody)
+	oldBody := joinSegments(segs)
+	newBody, err := bodyOfWholeDocText(strings.ReplaceAll(newMarkdown, "\r\n", "\n"), frontmatterOf(doc), oldBody)
 	if err != nil {
 		return nil, err
 	}
+	return planBodyDiff(doc, segs, oldBody, newBody, guard)
+}
+
+func planBodyDiff(doc Doc, segs []topLevelSegment, oldBody, newBody string, guard Guard) ([]Op, error) {
+	newText := strings.TrimRight(newBody, "\n")
 	if oldBody == newText {
 		return nil, nil
 	}
@@ -955,6 +874,14 @@ func exportTopLevelSegments(blocks []Block) []topLevelSegment {
 		}
 	}
 	return out
+}
+
+func joinSegments(segs []topLevelSegment) string {
+	parts := make([]string, len(segs))
+	for i, s := range segs {
+		parts[i] = s.text
+	}
+	return strings.Join(parts, "\n\n")
 }
 
 func PlanDocDiff(from, to Doc) []Op {

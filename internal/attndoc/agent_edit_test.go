@@ -91,6 +91,58 @@ func TestStrReplaceKeepsMarksOfReplacedText(t *testing.T) {
 	}
 }
 
+func TestStrReplaceOfAPassageThatTakesABlankLineBetweenBlocks(t *testing.T) {
+	doc, err := attndoc.ParseStrict([]byte(`{"v":1,"blocks":[
+  {"id":"h","t":"h2","c":["Scope"]},
+  {"id":"a","t":"p","c":[["First.",[["color","red"]]]]},
+  {"id":"b","t":"p","c":[["Last.",[["color","blue"]]]]}
+]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := attndoc.BlockCanonicalValues(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name      string
+		old, new  string
+		want      string
+		untouched []string
+	}{
+		{"ends in one line end", "## Scope\n", "## Read first\n\nThe plan.\n\n## Scope\n", "## Read first\n\nThe plan.\n\n## Scope\n\nFirst.\n\nLast.\n", []string{"h", "a", "b"}},
+		{"ends in the whole blank line", "First.\n\n", "Changed.\n\n", "## Scope\n\nChanged.\n\nLast.\n", []string{"h", "b"}},
+		{"starts with one line end", "\nFirst.", "\nChanged.", "## Scope\n\nChanged.\n\nLast.\n", []string{"h", "b"}},
+		{"starts with the whole blank line", "\n\nLast.", "\n\nChanged.", "## Scope\n\nFirst.\n\nChanged.\n", []string{"h", "a"}},
+		{"removes a block with both blank lines", "\n\nFirst.\n\n", "\n\n", "## Scope\n\nLast.\n", []string{"h", "b"}},
+		{"joins two blocks", ".\n\nLast", ". Last", "## Scope\n\nFirst. Last.\n", []string{"h"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ops, err := attndoc.PlanStrReplace(doc, tc.old, tc.new, attndoc.Guard{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			next, _, err := attndoc.ApplyOps(doc, ops)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := attndoc.ExportMarkdown(next); got != tc.want {
+				t.Fatalf("got:\n%s\nwant:\n%s", got, tc.want)
+			}
+			after, err := attndoc.BlockCanonicalValues(next)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range tc.untouched {
+				if after[id] != before[id] {
+					t.Errorf("block %s changed from %s to %q", id, before[id], after[id])
+				}
+			}
+		})
+	}
+}
+
 func TestPlanWholeDocDiff(t *testing.T) {
 	fullRaw, err := os.ReadFile(filepath.Join("testdata", "golden", "full.attndoc"))
 	if err != nil {
