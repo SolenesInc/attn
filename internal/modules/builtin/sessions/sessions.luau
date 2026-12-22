@@ -149,21 +149,21 @@ local function mark_row(mark: string, was: string?, now: string?)
 		return
 	end
 	if was then
-		store.remove("peek", HERE, mark, was)
+		store.remove("peek", HERE, "rows", was, mark)
 	end
 	if now then
-		store.put("peek", HERE, mark, now, true)
+		store.put("peek", HERE, "rows", now, mark, true)
 	end
 end
 
 local function pick(id: string?)
-	mark_row("picked_row", view("peek", HERE, "picked"), id)
+	mark_row("picked", view("peek", HERE, "picked"), id)
 	set("peek", "picked", id)
 end
 
 local function show_peek(now: any?)
 	local was = peeked()
-	mark_row("opened_row", was and was.id, now and now.id)
+	mark_row("opened", was and was.id, now and now.id)
 	set("peek", "open", now)
 	pick(now and now.id)
 end
@@ -671,7 +671,7 @@ end
 
 local function row_of(id: string, read): string
 	local s = read.value("sessions", id)
-	local group = s and groups.of(s, read)
+	local group = s and groups.of(s, read, rules.band(s, read))
 	local list = if group == groups.TURN then "queue.turns"
 		elseif group == groups.RUNS or group == groups.FINISHED then "queue.runs.list"
 		else "queue.groups"
@@ -771,6 +771,9 @@ local does = {
 	actions = function(s, anchor: string)
 		open_menu("session", s, anchor)
 	end,
+	peeked = function(id: string): { opened: true?, picked: true? }?
+		return store.read.value("peek", HERE, "rows", id)
+	end,
 	peek = function(s, row_key: string, entered: boolean)
 		local peek = peeked()
 		if peek and peek.pinned then
@@ -799,9 +802,10 @@ local does = {
 local head: (string) -> any
 local agents = from_attn.list("sessions", {
 	order = function(s, read)
-		local group = groups.of(s, read)
+		local band = rules.band(s, read)
+		local group = groups.of(s, read, band)
 		local section = group and section_for(s, read, group)
-		return if section then { section, table.unpack(rules.sort(s, read)) } else nil
+		return if section then { section, table.unpack(rules.sort(s, read, band)) } else nil
 	end,
 	row = function(s, read, at)
 		if not on_desktop(read) then
@@ -814,10 +818,7 @@ local agents = from_attn.list("sessions", {
 				end,
 			}, { row.dot(s, read), ui.text(name, { size = 13, color = "text", truncate = true, shrink = true }) })
 		end
-		return row.agent(s, read, at, does, {
-			opened = store.read.value("peek", HERE, "opened_row", s.id) == true,
-			picked = store.read.value("peek", HERE, "picked_row", s.id) == true,
-		})
+		return row.agent(s, read, at, does)
 	end,
 	head = function(section)
 		if not on_desktop(from_attn.read) then

@@ -78,8 +78,7 @@ local function run_phase(s, read): number
 	return if LIVE[s.state] or (offline(s, read) and s.turn_owed) then 1 elseif active(s, read) then 2 else 3
 end
 
-local function sort(s, read): { any }
-	local is = band(s, read)
+local function sort(s, read, is: string?): { any }
 	if is == "turn" then
 		return { 0, if offline(s, read) then 1 else 0, if s.priority then 0 else 1, s.turn_opened_at or "", s.id }
 	elseif is == "snoozed" then
@@ -97,7 +96,7 @@ local function sort(s, read): { any }
 end
 
 local function finished(s, read): boolean
-	return band(s, read) == "run" and run_phase(s, read) == 3
+	return run_phase(s, read) == 3
 end
 
 local function role(s): string
@@ -137,8 +136,7 @@ local function age(seconds: number): string
 	return if seconds < 60 then "now" elseif minutes < 60 then minutes .. "m" elseif hours < 24 then hours .. "h" else round(hours, 24) .. "d"
 end
 
-local function controls(s, read)
-	local is = band(s, read)
+local function controls(s, read, is: string?)
 	local acts = not offline(s, read) and not snoozed(s, read)
 	local queued = setting(read, "queue_mode_enabled") and not s.command_terminal and not bot(s, read) and not s.automations_queue and (not crew(s) or setting(read, "queue_crew_enabled"))
 	local settles = s.turn_owed == true or (s.attention ~= nil and s.attention.verdict == "finished")

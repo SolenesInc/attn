@@ -47,7 +47,7 @@ local turns = from_attn.list("sessions", {
 		if rules.band(s, read) ~= "turn" then
 			return nil
 		end
-		return { "owed", table.unpack(rules.sort(s, read)) }
+		return { "owed", table.unpack(rules.sort(s, read, "turn")) }
 	end,
 	row = row,
 })

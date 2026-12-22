@@ -92,12 +92,12 @@ local function role_mark(role, color: string)
 		else ui.text(string.upper(string.sub(role.name, 1, 1)), { size = 11, weight = "semibold", color = color })
 end
 
-local function chain(s, read, key: string, does)
+local function chain(s, name: string, key: string, does)
 	local role = s.delegation_role
 	if role == nil and s.dispatcher_session_id == nil and not rules.party_dispatched(s) then
 		return nil
 	end
-	local label = (if role then role.name .. " · " else "") .. "Show delegation chain for " .. rules.name_of(s, read)
+	local label = (if role then role.name .. " · " else "") .. "Show delegation chain for " .. name
 	return ui.row({
 		key = key .. ".chain", role = "button", label = label, w = 20, h = 20, center = true, radius = 4, hover = "hover",
 		onPress = function()
@@ -106,12 +106,12 @@ local function chain(s, read, key: string, does)
 	}, { role_mark(role, "text-3") })
 end
 
-local function controls(s, read, key: string, does, right: number)
-	local can = rules.controls(s, read)
-	local name = rules.name_of(s, read)
+local function controls(s, read, band: string?, name: string, key: string, does, right: number)
+	local can = rules.controls(s, read, band)
 	local shown = {}
 	local function control(what: string, label: string, face, press)
-		table.insert(shown, ui.row({ key = key .. "." .. what, w = 24, h = 20, center = true, radius = 4, hover = "hover", role = "button", label = label .. " " .. name, help = label .. " " .. name, onPress = press }, { face }))
+		local said = label .. " " .. name
+		table.insert(shown, ui.row({ key = key .. "." .. what, w = 24, h = 20, center = true, radius = 4, hover = "hover", role = "button", label = said, help = said, onPress = press }, { face }))
 	end
 	if can.unsnooze then
 		control("unsnooze", "Unsnooze", ui.text("↩", { size = 12, color = "text-2" }), function()
@@ -134,13 +134,11 @@ local function controls(s, read, key: string, does, right: number)
 	return ui.row({ key = key .. ".controls", gap = 2, revealOnHover = true, pin = { right = right, top = 6 } }, shown)
 end
 
-local function agent(s, read, at, does, peeked: { opened: boolean, picked: boolean })
+local function agent(s, read, at, does)
 	local band = rules.band(s, read)
 	local key = (PREFIX[band or "working"] or "queue-settled") .. "." .. s.id
 	local name = rules.name_of(s, read)
 	local here = rules.active(s, read)
-	local tint = if peeked.picked then "accent" elseif rules.offline(s, read) then "error" else nil
-	local ground = if here and not tint then (if band == "turn" then "selected" else "elevated") else nil
 	local strong = here or rules.needs_you(s, read)
 	local identity = {}
 	add(identity, s.priority and ui.row({ key = key .. ".priority", role = "img", label = "Priority" }, { ui.icon("flag", { color = "brand" }) }))
@@ -149,6 +147,9 @@ local function agent(s, read, at, does, peeked: { opened: boolean, picked: boole
 		color = if strong or band == "turn" or s.state == "working" then "text" else "text-3",
 	}))
 	local parts = {}
+	local peeked = does.peeked(s.id)
+	local tint = if peeked and peeked.picked then "accent" elseif rules.offline(s, read) then "error" else nil
+	local ground = if here and not tint then (if band == "turn" then "selected" else "elevated") else nil
 	add(parts, tint and wash(tint, if here then 0.12 else 0.07, 6))
 	table.insert(parts, badged(s, read, key, band, ground or (if band == "turn" then "elevated" else "panel")))
 	table.insert(parts, ui.row({ key = key .. ".identity", gap = 4, align = "center", grow = 1, shrink = true, minW = 0 }, identity))
@@ -158,10 +159,10 @@ local function agent(s, read, at, does, peeked: { opened: boolean, picked: boole
 		else nil
 	add(parts, time and ui.text(time, { key = key .. ".age", size = 12, mono = true, color = "muted", hoverGroupColor = CLEAR }))
 	add(parts, band == "run" and run_badge(s, key))
-	local chained = chain(s, read, key, does)
-	table.insert(parts, controls(s, read, key, does, if chained then 30 else 6))
+	local chained = chain(s, name, key, does)
+	table.insert(parts, controls(s, read, band, name, key, does, if chained then 30 else 6))
 	add(parts, chained)
-	add(parts, peeked.opened and ui.box({ key = key .. ".ring", radius = 6, border = "accent", pin = { left = 0, right = 0, top = 0, bottom = 0 } }))
+	add(parts, peeked and peeked.opened and ui.box({ key = key .. ".ring", radius = 6, border = "accent", pin = { left = 0, right = 0, top = 0, bottom = 0 } }))
 	local settling = rules.settling(s, read)
 	add(parts, settling and ui.box({
 		key = key .. ".settling", role = "img", label = if settling == "counting" then "Settling" else "Settling paused",

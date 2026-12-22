@@ -14,8 +14,7 @@ for at, role in rules.ROLES do
 	ROLE[section] = role
 end
 
-local function of(s, read): string?
-	local band = rules.band(s, read)
+local function of(s, read, band: string?): string?
 	if band == nil then
 		return nil
 	end
