@@ -230,7 +230,7 @@ func (d *Daemon) openMarkdownTile(host, path string, callerSessionID protocol.Se
 		params:    d.storedTileParams(document),
 		sessionID: location.sessionID,
 	}
-	d.store.RecordFileActivity(store.FileActivity{ProfileID: location.profileID, Host: d.machineFor(host).ID(), Path: document.path, Source: store.FileActivitySourceOpened, SessionID: location.sessionID, At: time.Now()})
+	d.store.RecordFileActivity(store.FileActivity{ProfileID: location.profileID, Host: d.machineFor(host).ID(), Path: document.path, Source: store.FileActivitySourceOpened, SessionID: location.sessionID, At: d.clock.Wall()})
 	d.openTileMu.Lock()
 	defer d.openTileMu.Unlock()
 	desktop, tileID, err := d.openAgentTile(location, tile, focus)

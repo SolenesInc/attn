@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/command"
@@ -140,7 +139,7 @@ func (d *Daemon) crewLetterForHandoff(member crew.Member, sessionID protocol.Ses
 	if _, err := d.validateCrewHandoffsDir(member); err != nil {
 		return "", err
 	}
-	path, err := crew.FileHandoff(member.HomeDir(d.dataRoot), member.ID, note, time.Now(), sessionID)
+	path, err := crew.FileHandoff(member.HomeDir(d.dataRoot), member.ID, note, d.clock.Wall(), sessionID)
 	if err != nil {
 		return "", err
 	}

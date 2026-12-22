@@ -9,6 +9,7 @@ import (
 
 	"github.com/victorarias/attn/internal/analytics"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 var (
@@ -172,7 +173,7 @@ func (s *Store) SetVentKind(id string, kind protocol.VentKind, facts ...BusEvent
 		return false, err
 	}
 	if n > 0 {
-		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+		if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 			return false, err
 		}
 	}
@@ -199,7 +200,7 @@ func (s *Store) SetVentPlanted(id, seedID string, facts ...BusEvent) (bool, erro
 		return false, err
 	}
 	if n > 0 {
-		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+		if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 			return false, err
 		}
 	}
@@ -229,7 +230,7 @@ func (s *Store) ClearVentPlanted(id, seedID string, facts ...BusEvent) (bool, er
 		return false, err
 	}
 	if n > 0 {
-		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+		if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 			return false, err
 		}
 	}
@@ -298,7 +299,7 @@ func (s *Store) deleteVents(changedFact, where string, args ...any) ([]Vent, err
 		for i, vent := range vents {
 			ids[i] = vent.ID
 		}
-		if err := appendFactsForIDs(tx, changedFact, ids, time.Now()); err != nil {
+		if err := appendFactsForIDs(tx, changedFact, ids, stepclock.Process().Wall()); err != nil {
 			return nil, err
 		}
 	}
@@ -349,7 +350,7 @@ func (s *Store) QueueVentRecord(id string, record analytics.Record, build analyt
 	if _, err := tx.Exec("UPDATE vents SET outbox_seq = ? WHERE id = ?", seq, id); err != nil {
 		return false, err
 	}
-	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+	if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 		return false, err
 	}
 	return true, tx.Commit()
@@ -387,7 +388,7 @@ func (s *Store) UnqueueVentRecord(id string, facts ...BusEvent) (bool, error) {
 		return false, err
 	}
 	if n > 0 {
-		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+		if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 			return false, err
 		}
 	}

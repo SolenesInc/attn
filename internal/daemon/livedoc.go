@@ -764,7 +764,7 @@ func (ld *liveDoc) reconcile(content string) error {
 	op := livedoc.Op{ID: uuid.NewString(), Base: ld.fileRev, Client: liveDocDaemonClient, Splices: livedoc.Diff(ld.fileText, content)}
 	op = ld.transformed(op)
 	author := livedoc.Author{Kind: livedoc.AuthorUnknown}
-	edit := livedoc.Edit{ID: uuid.NewString(), Activity: "File write", At: time.Now()}
+	edit := livedoc.Edit{ID: uuid.NewString(), Activity: "File write", At: stepclock.Process().Wall()}
 	before := ld.reconciling
 	if ld.reconciling.Report != nil {
 		author, ld.reconciling.Report, ld.reconciling.Awaiting = *ld.reconciling.Report, nil, ""
@@ -1119,7 +1119,7 @@ func (d *Daemon) appendLiveJournal(root, rel, date, entry string, by livedoc.Aut
 			return err
 		}
 		op := livedoc.Op{ID: uuid.NewString(), Base: ld.rev, Client: liveDocDaemonClient, Splices: livedoc.Diff(ld.doc.Text, string(next))}
-		edit := livedoc.Edit{ID: uuid.NewString(), Author: by, Activity: "Journal entry", At: time.Now()}
+		edit := livedoc.Edit{ID: uuid.NewString(), Author: by, Activity: "Journal entry", At: d.clock.Wall()}
 		return ld.sequence(liveDocEntry{Kind: liveDocSplices, Op: &op, Edit: &edit}, liveDocDaemonClient)
 	})
 }

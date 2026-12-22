@@ -10,6 +10,7 @@ import (
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/who"
 )
 
@@ -224,7 +225,7 @@ func (s *Store) RestoreCrewMember(key string, facts ...BusEvent) (bool, error) {
 		}
 		restored = changed != 0
 		if restored {
-			_, err = appendBusEventsWith(tx, facts, time.Now())
+			_, err = appendBusEventsWith(tx, facts, stepclock.Process().Wall())
 		}
 		return err
 	})
@@ -237,7 +238,7 @@ func (s *Store) RenameCrewMember(key, name string, facts ...BusEvent) (previous 
 		if err != nil {
 			return err
 		}
-		_, err = appendBusEventsWith(tx, facts, time.Now())
+		_, err = appendBusEventsWith(tx, facts, stepclock.Process().Wall())
 		return err
 	})
 	return previous, err

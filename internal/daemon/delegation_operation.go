@@ -195,7 +195,7 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 	if err != nil {
 		return nil, err
 	}
-	record, claimed, err := d.store.ClaimDelegationOperationWithHandoverSnapshot(requestID, "op-"+uuid.NewString(), protocol.SessionID(uuid.NewString()), chiefSessionID, seedID, string(encoded), resolvedJSON, baseCommit, parentSeedID, handoverSnapshot, time.Now())
+	record, claimed, err := d.store.ClaimDelegationOperationWithHandoverSnapshot(requestID, "op-"+uuid.NewString(), protocol.SessionID(uuid.NewString()), chiefSessionID, seedID, string(encoded), resolvedJSON, baseCommit, parentSeedID, handoverSnapshot, d.clock.Wall())
 	if err != nil {
 		return nil, err
 	}
@@ -302,7 +302,7 @@ func (d *Daemon) waitForDelegationHost(homeCtx context.Context, id, host string)
 		}
 		if !reported {
 			if err := d.store.UpdateDelegationOperation(id, protocol.DelegationOperationStatePreparing,
-				fmt.Sprintf("waiting for outpost %q to reconnect", name), "", "", "", nil, nil, time.Now()); err != nil {
+				fmt.Sprintf("waiting for outpost %q to reconnect", name), "", "", "", nil, nil, d.clock.Wall()); err != nil {
 				return err
 			}
 			reported = true
@@ -323,7 +323,7 @@ func (d *Daemon) runDelegationOperationProtected(protection foregroundCleanupPro
 	ctx := protection.Context()
 	id := record.Operation.OperationID
 	_ = d.store.UpdateDelegationOperation(id, protocol.DelegationOperationStatePreparing,
-		"validating delegation request", "", "", "", nil, nil, time.Now())
+		"validating delegation request", "", "", "", nil, nil, d.clock.Wall())
 	var shape struct {
 		Assignment json.RawMessage `json:"assignment"`
 	}
@@ -406,7 +406,7 @@ func (d *Daemon) runDelegationOperationProtected(protection foregroundCleanupPro
 	if runtime.Handover != nil {
 		handoffNoteID = strings.TrimSpace(protocol.Deref(runtime.Handover.NoteID))
 	}
-	if err := d.store.RecordDelegationResolution(id, resolvedSeedID, runtime.Cwd, resolvedBranch, baseCommit, handoffNoteID, time.Now()); err != nil {
+	if err := d.store.RecordDelegationResolution(id, resolvedSeedID, runtime.Cwd, resolvedBranch, baseCommit, handoffNoteID, d.clock.Wall()); err != nil {
 		d.finishDelegationFailure(ctx, id, fmt.Errorf("record resolved delegation: %w", err))
 		return
 	}
@@ -443,7 +443,7 @@ func (d *Daemon) placeDelegationRepository(id string, target delegationTarget, c
 		want.ReuseBranch = strings.TrimSpace(checkout.Branch)
 	}
 	report := func(progress string) {
-		if err := d.store.UpdateDelegationOperation(id, protocol.DelegationOperationStatePreparing, progress, "", "", "", nil, nil, time.Now()); err != nil {
+		if err := d.store.UpdateDelegationOperation(id, protocol.DelegationOperationStatePreparing, progress, "", "", "", nil, nil, d.clock.Wall()); err != nil {
 			d.logf("delegate operation %s progress: %v", id, err)
 		}
 	}
@@ -524,7 +524,7 @@ const DelegationRecordRetryTimer stepclock.Name = "delegation-record-retry"
 func (d *Daemon) persistDelegationTerminal(ctx context.Context, id string, state protocol.DelegationOperationState, progress, profileID, worktreePath string, result *protocol.DelegateResult, operationErr error) {
 	delay := 100 * time.Millisecond
 	for {
-		if err := d.store.UpdateDelegationOperation(id, state, progress, profileID, "", worktreePath, result, operationErr, time.Now()); err == nil {
+		if err := d.store.UpdateDelegationOperation(id, state, progress, profileID, "", worktreePath, result, operationErr, d.clock.Wall()); err == nil {
 			return
 		} else {
 			d.logf("persist terminal delegation operation %s: %v", id, err)

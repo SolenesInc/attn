@@ -3,7 +3,6 @@ package daemon
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
 )
@@ -27,7 +26,7 @@ func (d *Daemon) keepApprovalRules(ctx context.Context, msg protocol.ApprovalRul
 	if session == nil {
 		return protocol.ApprovalRulesKeepResult{}, fmt.Errorf("session %s is not open", msg.SessionID)
 	}
-	kept, err := d.store.KeepApprovalRules(session.ProfileID, msg.SessionID, msg.Scope, msg.Tool, msg.Patterns, time.Now())
+	kept, err := d.store.KeepApprovalRules(session.ProfileID, msg.SessionID, msg.Scope, msg.Tool, msg.Patterns, d.clock.Wall())
 	return protocol.ApprovalRulesKeepResult{Rules: kept}, err
 }
 

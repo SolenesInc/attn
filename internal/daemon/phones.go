@@ -140,7 +140,7 @@ func (h phoneHome) AddPairing(p cloudlink.Pairing) error {
 	if name == "" {
 		name = "Phone " + p.PhoneID[:6]
 	}
-	if err := h.d.store.AddPhonePairing(store.PhonePairing{PhoneID: p.PhoneID, ProfileID: p.ProfileID, PhoneSignPub: p.PhoneSignPub, PhoneNoisePub: p.PhoneNoisePub, Name: name, CreatedAt: time.Now()}); err != nil {
+	if err := h.d.store.AddPhonePairing(store.PhonePairing{PhoneID: p.PhoneID, ProfileID: p.ProfileID, PhoneSignPub: p.PhoneSignPub, PhoneNoisePub: p.PhoneNoisePub, Name: name, CreatedAt: h.d.clock.Wall()}); err != nil {
 		return err
 	}
 	h.d.logf("phones: paired phone %s (%s) with profile %s", p.PhoneID, name, p.ProfileID)
@@ -162,7 +162,7 @@ func (h phoneHome) Serve(phone cloudlink.Phone, stream cloudlink.Stream, pushKey
 
 func (d *Daemon) touchPhonePairing(phone cloudlink.Phone) {
 	fact := busFact(FactPhonesChanged, phone.ProfileID)
-	if err := d.store.TouchPhonePairing(phone.ID, phone.ProfileID, time.Now(), fact); err != nil {
+	if err := d.store.TouchPhonePairing(phone.ID, phone.ProfileID, d.clock.Wall(), fact); err != nil {
 		d.logf("phones: recording when phone %s was last seen: %v", phone.ID, err)
 		d.publishFact(FactPhonesChanged, phone.ProfileID, nil)
 		return

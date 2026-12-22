@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 var ErrPairedSenderNameTaken = errors.New("a paired sender already has this name")
@@ -54,7 +55,7 @@ func (s *Store) AddPairedSender(sender PairedSender, tokenHash string, facts ...
 		}
 		return err
 	}
-	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+	if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -107,7 +108,7 @@ func (s *Store) RemovePairedSender(profileID, idOrName string, facts ...BusEvent
 		return false, err
 	}
 	if n > 0 {
-		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+		if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 			return false, err
 		}
 	}

@@ -46,7 +46,7 @@ func (d *Daemon) checkLatestRelease() {
 	latest, err := selfupdate.FindLatest(ctx, buildinfo.ReleaseSource)
 	r := &d.releases
 	r.mu.Lock()
-	r.checkedAt = time.Now()
+	r.checkedAt = d.clock.Wall()
 	if err != nil {
 		r.lastError = err.Error()
 	} else {
@@ -77,7 +77,7 @@ func (d *Daemon) offerRelease(offered string) {
 		if n.Kind != notificationKindReleaseAvailable || !(reached || replaced) {
 			continue
 		}
-		resolved, err := d.store.ResolveNotification(n.ID, time.Now(), FactNotificationRead)
+		resolved, err := d.store.ResolveNotification(n.ID, d.clock.Wall(), FactNotificationRead)
 		if err != nil {
 			d.logf("release offer: resolve the %s offer: %v", n.SourceID, err)
 			continue
@@ -101,7 +101,7 @@ func (d *Daemon) offerRelease(offered string) {
 		Actions:    []store.NotificationAction{{Kind: notificationActionUpdate, Label: "Update"}},
 		SourceKind: "update",
 		SourceID:   offered,
-	}, time.Now(), FactNotificationCreated)
+	}, d.clock.Wall(), FactNotificationCreated)
 	if err != nil {
 		d.logf("release offer: offer %s: %v", offered, err)
 		return

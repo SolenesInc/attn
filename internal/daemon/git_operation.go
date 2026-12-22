@@ -19,7 +19,7 @@ type gitOperationPayload struct {
 }
 
 func (d *Daemon) beginGitOperationFor(kind protocol.GitOperationKind, path string, profiles ...string) func(error) {
-	startedAt := time.Now()
+	startedAt := d.clock.Wall()
 	operation := protocol.GitOperation{
 		ID:        uuid.NewString(),
 		Kind:      kind,
@@ -34,7 +34,7 @@ func (d *Daemon) beginGitOperationFor(kind protocol.GitOperationKind, path strin
 	})
 
 	return func(err error) {
-		finishedAt := time.Now()
+		finishedAt := d.clock.Wall()
 		operation.Status = protocol.GitOperationStatusSucceeded
 		if err != nil {
 			failure, exitCode := gitFailureOf(err)

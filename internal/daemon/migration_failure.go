@@ -50,7 +50,7 @@ func (d *Daemon) openStore() error {
 			Error:             err.Error(),
 			BinaryVersion:     buildinfo.Version,
 			BinaryCommit:      buildinfo.GitCommit,
-			FailedAt:          time.Now().UTC().Format(time.RFC3339),
+			FailedAt:          d.clock.Wall().UTC().Format(time.RFC3339),
 		}
 		d.logf("database upgrade failed: %v", err)
 		if writeErr := writeMigrationFailure(markerPath, failure); writeErr != nil {

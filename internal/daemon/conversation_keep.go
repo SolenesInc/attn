@@ -54,7 +54,7 @@ func conversationKeepInterval() time.Duration {
 
 func (d *Daemon) registerConversationKeepCron(runner *jobs.Runner) {
 	handler := func(context.Context, *jobs.Job) (any, error) {
-		d.keepConversations(time.Now())
+		d.keepConversations(d.clock.Wall())
 		return nil, nil
 	}
 	if err := runner.RegisterWith(conversationKeepKind, handler, jobs.HandlerConfig{MaxConcurrent: 1}); err != nil {
@@ -396,7 +396,7 @@ func (d *Daemon) notifyConversationReferencesIncomplete(cause error) {
 		Cause:      cause.Error(),
 		SourceKind: "task",
 		SourceID:   conversationKeepKind,
-	}, time.Now(), FactNotificationCreated)
+	}, d.clock.Wall(), FactNotificationCreated)
 	if err != nil {
 		d.logf("notifications: add incomplete conversation references: %v", err)
 		return
@@ -633,7 +633,7 @@ func (d *Daemon) conversationReadyIn(agent string, resumable func(id string) boo
 	if !ok || !kept.DeletedAt.IsZero() || kept.Agent != agent {
 		return resumable(resumeID)
 	}
-	if err := d.restoreConversationArchive(conversationArchive(kept.Agent, kept.ResumeID), kept.Agent, kept.ResumeID, time.Now()); err != nil {
+	if err := d.restoreConversationArchive(conversationArchive(kept.Agent, kept.ResumeID), kept.Agent, kept.ResumeID, d.clock.Wall()); err != nil {
 		d.logf("conversation keep: restore %s/%s: %v", kept.Agent, kept.ResumeID, err)
 		return false
 	}

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/inbox"
@@ -95,7 +94,7 @@ func (d *Daemon) agentInboxEntry(recipient *protocol.Session, messageID string) 
 	}
 	result := &protocol.AgentInboxBatchResult{Items: []protocol.AgentInboxItem{}}
 	if found && storedItem.Kind == inbox.QuickCapture {
-		item, readNow, err := d.store.ReadInboxItem(messageID, string(recipient.ID), addresses, time.Now())
+		item, readNow, err := d.store.ReadInboxItem(messageID, string(recipient.ID), addresses, d.clock.Wall())
 		if err != nil {
 			return inboxRead{}, command.Refuse("message_not_found", "message %q was not found for this session", asked)
 		}
@@ -124,7 +123,7 @@ func (d *Daemon) agentInboxEntry(recipient *protocol.Session, messageID string) 
 			addresses = append(addresses, stored.To)
 		}
 	}
-	record, readNow, err := d.store.ReadPeerMessage(messageID, recipient.ID, addresses, time.Now())
+	record, readNow, err := d.store.ReadPeerMessage(messageID, recipient.ID, addresses, d.clock.Wall())
 	if err != nil {
 		return inboxRead{}, peerMessageRefusal(d, asked, err)
 	}
@@ -148,7 +147,7 @@ func (d *Daemon) agentInboxBatch(recipientSessionID protocol.SessionID, limit in
 	}
 	var batch store.InboxBatch
 	if err == nil {
-		batch, err = d.store.ReadInbox(addresses, recipientSessionID, limit, time.Now())
+		batch, err = d.store.ReadInbox(addresses, recipientSessionID, limit, d.clock.Wall())
 	}
 	d.unlockGardenRoles()
 	if err != nil {

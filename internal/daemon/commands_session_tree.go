@@ -63,7 +63,7 @@ func (d *Daemon) sessionTree(ctx context.Context, c command.Caller, profileID st
 		}
 		for _, seed := range waiting.(*protocol.SeedListResult).Seeds {
 			if seed.Wait != nil && seed.Wait.Tender != nil {
-				node := dormantTreeNode(profile.ID, seed, time.Now())
+				node := dormantTreeNode(profile.ID, seed, d.clock.Wall())
 				nodes = append(nodes, node)
 				byID[node.session.ID] = node
 			}

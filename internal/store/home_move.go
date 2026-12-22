@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 var ErrFenced = errors.New("the home is moving; this database takes no writes until the move ends")
@@ -76,7 +77,7 @@ func BuildMovedHome(ctx context.Context, m MovedHome, snapshot, targetOwnHomeDB,
 		}
 		var hostKey, daemonID, pairedAt any
 		if m.HomeHostKey != "" {
-			hostKey, daemonID, pairedAt = m.HomeHostKey, m.HomeDaemonID, time.Now().UTC().Format(time.RFC3339Nano)
+			hostKey, daemonID, pairedAt = m.HomeHostKey, m.HomeDaemonID, stepclock.Process().Wall().UTC().Format(time.RFC3339Nano)
 		}
 		if _, err := tx.Exec(`UPDATE main.machines SET transport = ?, destination = ?, host_key = ?, daemon_id = ?, paired_at = ? WHERE id = ?`, m.HomeTransport, m.HomeDial, hostKey, daemonID, pairedAt, m.Home); err != nil {
 			return err

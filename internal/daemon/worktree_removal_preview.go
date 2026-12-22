@@ -535,7 +535,7 @@ func (d *Daemon) handleWorktreeRemovalPreview(ctx context.Context, conn net.Conn
 	ctx, cancel := d.connectionContext(ctx, conn)
 	defer cancel()
 	encoder := json.NewEncoder(conn)
-	preview, err := d.previewWorktreeRemovals(ctx, time.Now(), d.worktreeAccessFor(ctx, profile), func(progress protocol.WorktreeRemovalPreviewProgress) {
+	preview, err := d.previewWorktreeRemovals(ctx, d.clock.Wall(), d.worktreeAccessFor(ctx, profile), func(progress protocol.WorktreeRemovalPreviewProgress) {
 		_ = encoder.Encode(protocol.Response{Ok: true, WorktreeRemovalPreviewProgress: &progress})
 	})
 	if err != nil {

@@ -38,7 +38,7 @@ func (d *Daemon) ensureGardenCollections() {
 		garden.DispatchesSchema(),
 		garden.BedsSchema(),
 	} {
-		redeclared, err := d.store.DefineDocumentCollection(schema, time.Now(), collectionRedeclaredFact(schema.Namespace, schema.Collection))
+		redeclared, err := d.store.DefineDocumentCollection(schema, d.clock.Wall(), collectionRedeclaredFact(schema.Namespace, schema.Collection))
 		if err != nil {
 			d.logf("garden: declaring %s/%s: %v", schema.Namespace, schema.Collection, err)
 			continue
@@ -1052,7 +1052,7 @@ func (d *Daemon) seedList(msg *seedListRequest) (*protocol.SeedListResult, error
 }
 
 func (d *Daemon) staleSeeds(read gardenRead, window time.Duration) ([]garden.Seed, error) {
-	now := time.Now()
+	now := d.clock.Wall()
 	lastMoved := make(map[string]time.Time, len(read.seeds))
 	for _, seed := range read.seeds {
 		if garden.Closed(seed.Status) {
@@ -2310,7 +2310,7 @@ func (d *Daemon) mintAndWriteNote(
 		if err != nil {
 			return note, docstore.Document{}, err
 		}
-		entry, now := log.commits[0], time.Now()
+		entry, now := log.commits[0], d.clock.Wall()
 		written, eventSeqs, err := commit(entry.Write, entry.Fact, log.events, now)
 		if err != nil {
 			if !docstore.IsConflict(err) {

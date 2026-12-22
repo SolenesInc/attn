@@ -5,7 +5,6 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/notebook"
@@ -26,7 +25,7 @@ func (d *Daemon) runJournalAppend(_ context.Context, c command.Caller, a command
 	}
 	date := strings.TrimSpace(a.Date)
 	if date == "" {
-		date = time.Now().Format("2006-01-02")
+		date = d.clock.Wall().Format("2006-01-02")
 	}
 	fail := func(err error) error { return errors.New("journal append: " + err.Error()) }
 	profileID, err := d.sessionNotebookProfile(c.Session)
@@ -48,7 +47,7 @@ func (d *Daemon) runJournalAppend(_ context.Context, c command.Caller, a command
 			Path:      filepath.Join(nbStore.Root(), filepath.FromSlash(rel)),
 			Source:    store.FileActivitySourceEdited,
 			SessionID: c.Session,
-			At:        time.Now(),
+			At:        d.clock.Wall(),
 		})
 	}
 	hash, live, err := d.appendLiveJournal(nbStore.Root(), rel, date, entry, d.sessionAuthor(c.Session))

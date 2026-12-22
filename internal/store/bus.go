@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 type BusEvent struct {
@@ -268,7 +269,7 @@ func appendBusEventsWith(x execer, events []BusEvent, now time.Time) ([]int64, e
 		return nil, nil
 	}
 	if now.IsZero() {
-		now = time.Now()
+		now = stepclock.Process().Wall()
 	}
 	seqs := make([]int64, len(events))
 	for i, e := range events {
@@ -290,7 +291,7 @@ func appendFactsForIDs(x execer, factName string, ids []string, now time.Time) e
 		return nil
 	}
 	if now.IsZero() {
-		now = time.Now()
+		now = stepclock.Process().Wall()
 	}
 	for _, id := range ids {
 		if _, err := appendBusEventWith(x, BusEvent{Name: factName, Subject: id}, now); err != nil {

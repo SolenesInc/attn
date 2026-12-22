@@ -5,7 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"time"
+
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 func (s *Store) ProfileSetting(profileID, key string) string {
@@ -79,7 +80,7 @@ func (s *Store) SetProfileSettings(profileID string, changes []ProfileSettingCha
 			return fmt.Errorf("set profile setting %q: %w", change.Key, err)
 		}
 	}
-	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+	if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 		return fmt.Errorf("set profile settings: %w", err)
 	}
 	return tx.Commit()

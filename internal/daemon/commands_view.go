@@ -14,6 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/viewlang"
 	"github.com/victorarias/attn/internal/views"
@@ -184,7 +185,7 @@ func viewMachine(files views.Files, runsOn, saver string) string {
 }
 
 func savedVersion(c command.Caller, note string) store.ViewVersion {
-	return store.ViewVersion{Note: strings.TrimSpace(note), SavedAt: time.Now(), SavedBy: string(c.Session)}
+	return store.ViewVersion{Note: strings.TrimSpace(note), SavedAt: stepclock.Process().Wall(), SavedBy: string(c.Session)}
 }
 
 func (d *Daemon) replaced(ctx context.Context, view store.KeptView) {
@@ -756,7 +757,7 @@ func (d *Daemon) runViewRead(ctx context.Context, c command.Caller, a command.Vi
 	if err != nil {
 		return nil, err
 	}
-	responses, _ := viewResponses(document.path, answer.View, answers, time.Now())
+	responses, _ := viewResponses(document.path, answer.View, answers, d.clock.Wall())
 	result.Answers, result.Rows = responses.Answers, protocol.RecordUnknown{}
 	for id, row := range responses.Rows {
 		result.Rows[id] = row

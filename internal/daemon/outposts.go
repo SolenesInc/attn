@@ -109,7 +109,7 @@ func (d *Daemon) startOutpostDial(row store.Machine) *outpostDial {
 	if row.Reverse() {
 		state = bridge.StateLost
 	}
-	run := &outpostDial{cancel: cancel, done: make(chan struct{}), state: state, since: time.Now().UTC().Format(time.RFC3339Nano), platform: row.Platform}
+	run := &outpostDial{cancel: cancel, done: make(chan struct{}), state: state, since: d.clock.Wall().UTC().Format(time.RFC3339Nano), platform: row.Platform}
 	r := &d.home.outposts
 	r.mu.Lock()
 	if r.dialers == nil {
@@ -274,7 +274,7 @@ func (d *Daemon) updateOutpost(id string, run *outpostDial, state bridge.State, 
 	run.connectable = connectable
 	connected := changed && state == bridge.StateConnected
 	if changed {
-		run.state, run.since = state, time.Now().UTC().Format(time.RFC3339Nano)
+		run.state, run.since = state, d.clock.Wall().UTC().Format(time.RFC3339Nano)
 	}
 	if build != "" && run.build != build {
 		run.build = build
@@ -286,7 +286,7 @@ func (d *Daemon) updateOutpost(id string, run *outpostDial, state bridge.State, 
 	}
 	if err != nil {
 		if bridge.ErrorKind(err) != bridge.ErrorKind(run.lastError) {
-			run.lastErrorAt = time.Now().UTC().Format(time.RFC3339Nano)
+			run.lastErrorAt = d.clock.Wall().UTC().Format(time.RFC3339Nano)
 			changed = true
 		}
 		run.lastError = err

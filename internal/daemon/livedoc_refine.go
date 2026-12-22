@@ -314,7 +314,7 @@ func (ld *liveDoc) accept(s livedoc.Suggestion, alternative int) error {
 	if s.Author.Kind != livedoc.AuthorAgent {
 		activity = cmp.Or(editorRefineActivities[protocol.LiveDocRefineAction(s.Action)], s.Action)
 	}
-	edit := livedoc.Edit{ID: s.Edit, Author: s.Author, Activity: activity, At: time.Now(), Reviewed: true}
+	edit := livedoc.Edit{ID: s.Edit, Author: s.Author, Activity: activity, At: stepclock.Process().Wall(), Reviewed: true}
 	op := livedoc.Op{ID: uuid.NewString(), Base: ld.rev, Client: liveDocDaemonClient, Splices: []livedoc.Splice{splice}}
 	return ld.sequence(liveDocEntry{Kind: liveDocSplices, Op: &op, Edit: &edit}, liveDocDaemonClient)
 }

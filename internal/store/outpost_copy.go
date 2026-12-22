@@ -7,9 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 type OutboxBatch struct {
@@ -131,7 +131,7 @@ func (s *Store) AdoptCopySource(from, to string) (bool, error) {
 
 func deleteMirroredSessionsTx(tx *sql.Tx, where string, args ...any) error {
 	selected := `SELECT id FROM sessions WHERE ` + where
-	if err := settleOwedTurnsTx(tx, time.Now().UTC().Format(sortableTimeFormat), selected, args...); err != nil {
+	if err := settleOwedTurnsTx(tx, stepclock.Process().Wall().UTC().Format(sortableTimeFormat), selected, args...); err != nil {
 		return fmt.Errorf("settle copied turns: %w", err)
 	}
 	if _, err := tx.Exec(`DELETE FROM terminal_bindings WHERE session_id IN (`+selected+`)`, args...); err != nil {

@@ -9,6 +9,7 @@ import (
 	"github.com/victorarias/attn/internal/bot"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 var (
@@ -132,7 +133,7 @@ func (s *Store) AddBotChat(session *protocol.Session, b bot.Bot, facts ...BusEve
 		b.ID, b.ProfileID, b.Name, b.Folder, string(session.ID), string(protocol.TimestampNow())); err != nil {
 		return err
 	}
-	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+	if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -186,7 +187,7 @@ func (s *Store) SetBot(id string, change BotChange, facts ...BusEvent) (BotSaved
 	if err := writeBot(tx, next); err != nil {
 		return BotSaved{}, err
 	}
-	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+	if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 		return BotSaved{}, err
 	}
 	return BotSaved{Bot: next, Written: true, Versions: versions}, tx.Commit()
@@ -210,7 +211,7 @@ func (s *Store) SetBotLastLine(session protocol.SessionID, line string, facts ..
 	if n, err := result.RowsAffected(); err != nil || n == 0 {
 		return false, err
 	}
-	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+	if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 		return false, err
 	}
 	return true, tx.Commit()

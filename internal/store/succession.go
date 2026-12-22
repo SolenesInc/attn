@@ -9,6 +9,7 @@ import (
 
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/who"
 )
 
@@ -53,7 +54,7 @@ func (s *Store) CommitSuccession(sc Succession, terminal protocol.TerminalID, fa
 		if sc.Close.By.IsZero() {
 			sc.Close.By = who.Attn()
 		}
-		at := time.Now().UTC().Format(time.RFC3339Nano)
+		at := stepclock.Process().Wall().UTC().Format(time.RFC3339Nano)
 		var exists int
 		err = tx.QueryRow(`SELECT 1 FROM sessions WHERE id = ?`, sc.To).Scan(&exists)
 		switch {
@@ -110,7 +111,7 @@ func (s *Store) CommitSuccession(sc Succession, terminal protocol.TerminalID, fa
 				return fmt.Errorf("move crew member %s's day to %s: %w", sc.Member, sc.To, err)
 			}
 			if outcome.MemberDay.Changed {
-				nowAt := time.Now()
+				nowAt := stepclock.Process().Wall()
 				var memberFacts []BusEvent
 				if factNames.MemberUpdated != "" {
 					memberFacts = append(memberFacts, BusEvent{Name: factNames.MemberUpdated, Subject: sc.Member})
@@ -124,7 +125,7 @@ func (s *Store) CommitSuccession(sc Succession, terminal protocol.TerminalID, fa
 			}
 		}
 		if factNames.Registered != "" {
-			if _, err := appendBusEventWith(tx, BusEvent{Name: factNames.Registered, Subject: string(sc.To)}, time.Now()); err != nil {
+			if _, err := appendBusEventWith(tx, BusEvent{Name: factNames.Registered, Subject: string(sc.To)}, stepclock.Process().Wall()); err != nil {
 				return fmt.Errorf("announce successor %s: %w", sc.To, err)
 			}
 		}
@@ -169,7 +170,7 @@ func moveMemberDayTx(tx *sql.Tx, written *documentWrites, key string, from, to p
 	}
 	write := DocumentWrite{Schema: schema, ID: key, Body: body, Expected: &doc.Rev}
 	fact := DocumentChangedFact(schema.Namespace, schema.Collection, key, false)
-	results, _, err := commitDocumentWritesWith(tx, written, []DocumentCommit{{Write: write, Fact: fact}}, []string{table}, time.Now())
+	results, _, err := commitDocumentWritesWith(tx, written, []DocumentCommit{{Write: write, Fact: fact}}, []string{table}, stepclock.Process().Wall())
 	if err != nil {
 		return DocumentWriteResult{}, err
 	}

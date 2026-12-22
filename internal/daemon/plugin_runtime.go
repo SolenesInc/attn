@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/victorarias/attn/internal/plugins"
 	"github.com/victorarias/attn/internal/procreap"
@@ -82,7 +81,7 @@ func (d *Daemon) notifyPluginParked(name string, snapshot pluginRuntimeSnapshot)
 		Detail:     detail,
 		SourceKind: "plugin",
 		SourceID:   name,
-	}, time.Now(), FactNotificationCreated)
+	}, d.clock.Wall(), FactNotificationCreated)
 	if err != nil {
 		d.logf("notifications: add plugin-parked notification for %s: %v", name, err)
 		return

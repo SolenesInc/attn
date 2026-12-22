@@ -86,7 +86,7 @@ func (d *Daemon) sessionActivityScanHandler(context.Context, *jobs.Job) (any, er
 		return nil, nil
 	}
 
-	now := time.Now()
+	now := d.clock.Wall()
 	live := make(map[protocol.SessionID]struct{})
 	var due []string
 	for _, session := range d.store.List("") {
@@ -199,7 +199,7 @@ func (d *Daemon) sessionActivityHandler(ctx context.Context, job *jobs.Job) (any
 	resumeID := strings.TrimSpace(carried.ResumeID)
 
 	d.noteSessionActivityRun(sessionID, func(run *sessionActivityRun) {
-		run.ObservedAt = time.Now()
+		run.ObservedAt = d.clock.Wall()
 	})
 
 	stored := d.store.GetSessionActivity(sessionID)
@@ -261,7 +261,7 @@ func (d *Daemon) sessionActivityHandler(ctx context.Context, job *jobs.Job) (any
 	}
 
 	d.noteSessionActivityRun(sessionID, func(record *sessionActivityRun) {
-		record.SpentAt = time.Now()
+		record.SpentAt = d.clock.Wall()
 	})
 	result, err := call.Run(ctx, harness.OneShotRequest{
 		Model:  config.Model,
@@ -295,7 +295,7 @@ func (d *Daemon) sessionActivityHandler(ctx context.Context, job *jobs.Job) (any
 	if !d.activityEnabled() {
 		return nil, nil
 	}
-	if !d.store.UpdateSessionActivityForConversation(sessionID, resumeID, line, time.Now(), window.NextCursor) {
+	if !d.store.UpdateSessionActivityForConversation(sessionID, resumeID, line, d.clock.Wall(), window.NextCursor) {
 		return nil, nil
 	}
 	d.publishFact(FactSessionActivityChanged, string(sessionID), nil)

@@ -3,10 +3,10 @@ package store
 import (
 	"database/sql"
 	"errors"
-	"time"
 
 	"github.com/victorarias/attn/internal/bot"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 const botVersionsKept = 10
@@ -104,7 +104,7 @@ func (s *Store) RevertBot(id, what string, only int, facts ...BusEvent) (bot.Bot
 	if err := writeBot(tx, b); err != nil {
 		return bot.Bot{}, bot.Version{}, err
 	}
-	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+	if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 		return bot.Bot{}, bot.Version{}, err
 	}
 	return b, saved, tx.Commit()

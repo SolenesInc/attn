@@ -312,7 +312,7 @@ func TestUnwatchedPullRequestPollingPausesUntilItsSessionIsRevived(t *testing.T)
 }
 
 func TestAFailingPullRequestClaimsNoStatusAndIsRetriedAtItsOwnPace(t *testing.T) {
-	inProcess(t, needsSteppedClock)
+	advancesInStepsOf(t, protocol.HeatColdInterval)
 	t.Run("failing_host_retried", func(t *testing.T) {
 		gh := serveRefreshedPullRequest(t)
 		gh.set(func(gh *refreshedPullRequest) { gh.snapshotFails = true })
@@ -411,7 +411,6 @@ func TestAWatchTellsTheAgentAboutAnOutageOnceItLastsAColdInterval(t *testing.T) 
 }
 
 func TestAWatchEndsOnceGitHubCannotFindThePullRequestForAColdIntervalAndOutlivesEveryOtherFailure(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	t.Run("watched_pr_not_found", func(t *testing.T) {
 		gh := serveRefreshedPullRequest(t)
 		inBubble(t, func(t *testing.T, w *world) {

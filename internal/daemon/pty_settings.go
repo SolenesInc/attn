@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/victorarias/attn/internal/ptybackend"
 	"github.com/victorarias/attn/internal/store"
@@ -45,7 +44,7 @@ func (d *Daemon) handleSharedArtifactRejected(rejection ptybackend.SharedArtifac
 		Cause:      rejection.Reason,
 		SourceKind: "pty_host",
 		SourceID:   rejection.ArtifactID,
-	}, time.Now(), FactNotificationCreated)
+	}, d.clock.Wall(), FactNotificationCreated)
 	if err != nil || !created {
 		return err
 	}

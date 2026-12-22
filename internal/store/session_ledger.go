@@ -13,6 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/faultpoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionref"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/who"
 )
 
@@ -172,7 +173,7 @@ func (s *Store) closeSessionTx(tx *sql.Tx, id protocol.SessionID, closed Session
 	if err := finalizeSessionCostTx(tx, id); err != nil {
 		return false, false, nil, fmt.Errorf("close session %s: %w", id, err)
 	}
-	unplacedAt := time.Now().UTC().Format(sortableTimeFormat)
+	unplacedAt := stepclock.Process().Wall().UTC().Format(sortableTimeFormat)
 	if err := unplaceClosingSession(tx, unplacedAt, id); err != nil {
 		return false, false, nil, fmt.Errorf("close session %s: %w", id, err)
 	}
@@ -195,10 +196,10 @@ func (s *Store) closeSessionTx(tx *sql.Tx, id protocol.SessionID, closed Session
 	if err != nil {
 		return false, false, nil, fmt.Errorf("close session %s asks: %w", id, err)
 	}
-	if err := appendFactsForIDs(tx, closedAskFact, asks, time.Now()); err != nil {
+	if err := appendFactsForIDs(tx, closedAskFact, asks, stepclock.Process().Wall()); err != nil {
 		return false, false, nil, fmt.Errorf("close session %s ask facts: %w", id, err)
 	}
-	if err := removeSessionBotTx(tx, id, closed.BotRemoved, time.Now()); err != nil {
+	if err := removeSessionBotTx(tx, id, closed.BotRemoved, stepclock.Process().Wall()); err != nil {
 		return false, false, nil, fmt.Errorf("close session %s bot: %w", id, err)
 	}
 	emptied, err := stampEmptyDesktops(tx, unplacedAt)
@@ -850,7 +851,7 @@ func ledgerEntryFromSession(session *protocol.Session, mark sessionCloseMark) pr
 		State:      session.State,
 		LastSeen:   session.LastSeen,
 	}
-	if until, err := time.Parse(time.RFC3339Nano, protocol.Deref(session.TurnSnoozedUntil)); err == nil && until.After(time.Now()) && mark.At == "" {
+	if until, err := time.Parse(time.RFC3339Nano, protocol.Deref(session.TurnSnoozedUntil)); err == nil && until.After(stepclock.Process().Wall()) && mark.At == "" {
 		entry.TurnSnoozedUntil = protocol.Ptr(until.UTC().Format(time.RFC3339Nano))
 	}
 	if mark.At != "" {
@@ -927,7 +928,7 @@ func (s *Store) scanLedgerEntry(row ledgerScanner) (protocol.SessionLedgerEntry,
 		entry.MemberKey = protocol.Ptr(memberKey)
 		entry.MemberName = protocol.Ptr(memberName)
 	}
-	if until, err := time.Parse(time.RFC3339Nano, snoozedUntil); err == nil && until.After(time.Now()) && closedAt == "" {
+	if until, err := time.Parse(time.RFC3339Nano, snoozedUntil); err == nil && until.After(stepclock.Process().Wall()) && closedAt == "" {
 		entry.TurnSnoozedUntil = protocol.Ptr(until.UTC().Format(time.RFC3339Nano))
 	}
 	if priority != 0 {

@@ -362,7 +362,7 @@ func (d *Daemon) listHomeNotebookFoldersLocked(listed []notebookFolder) error {
 		inList[folder.ID] = true
 		entry, known := disk.Folders[folder.ID]
 		if !known {
-			entry = notebookSyncFolderDisk{Root: folder.HomePath, Epoch: strconv.FormatInt(time.Now().UnixNano(), 10), Completed: map[string]bool{}}
+			entry = notebookSyncFolderDisk{Root: folder.HomePath, Epoch: strconv.FormatInt(d.clock.Wall().UnixNano(), 10), Completed: map[string]bool{}}
 		}
 		entry.Profiles = slices.Clone(folder.Profiles)
 		disk.Folders[folder.ID] = entry
@@ -435,7 +435,7 @@ func (d *Daemon) prepareNotebookFolder(id string, entry notebookSyncFolderDisk) 
 			return err
 		}
 		if len(entries) != 0 {
-			entry.PreviousRoot = entry.Root + ".before-sync-" + time.Now().UTC().Format("20060102T150405.000000000Z")
+			entry.PreviousRoot = entry.Root + ".before-sync-" + d.clock.Wall().UTC().Format("20060102T150405.000000000Z")
 			if err := d.updateNotebookFolderDisk(id, func(current *notebookSyncFolderDisk) { current.PreviousRoot = entry.PreviousRoot }); err != nil {
 				return err
 			}
@@ -792,7 +792,7 @@ func (d *Daemon) notifyNotebookConflict(folder, root, rel string) error {
 			Title:      "Notebook conflict copy",
 			Body:       fmt.Sprintf("Both versions were kept. Compare %s and %s, merge what you need, then remove the conflict copy.", notebookConflictOriginal(path), path),
 			SourceKind: "notebook", SourceID: rel, ProfileID: profileID,
-		}, time.Now(), FactNotificationCreated)
+		}, d.clock.Wall(), FactNotificationCreated)
 		if err != nil {
 			return err
 		}

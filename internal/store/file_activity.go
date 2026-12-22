@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 const FileActivitySourceOpened = "opened"
@@ -124,7 +125,7 @@ func (s *Store) GetRecentFiles(profileID string) []protocol.FileActivity {
 	}
 	defer rows.Close()
 
-	now := time.Now()
+	now := stepclock.Process().Wall()
 	type ranked struct {
 		file   protocol.FileActivity
 		use    float64

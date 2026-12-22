@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"time"
 
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/crashpoint"
@@ -13,6 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessioncost"
 	"github.com/victorarias/attn/internal/sessionmonitor"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -210,7 +210,7 @@ func (s storeSaver) SaveRuntime(session protocol.SessionID, saved, view sessionm
 			d.monitors().noteCommittedFacts(session, view.Epoch.V, view.Revision.V, facts, token)
 		}
 	}
-	_, _, err := d.store.SaveSessionRuntimeBundle(session, bundle, facts, time.Now(), onCommit)
+	_, _, err := d.store.SaveSessionRuntimeBundle(session, bundle, facts, stepclock.Process().Wall(), onCommit)
 	if err != nil {
 		if exitWrite != nil {
 			d.logf("exit screen not kept: session=%s err=%v", session, err)
@@ -266,7 +266,7 @@ func (h *monitorHome) recordPullRequests(session protocol.SessionID, previous, v
 		fact := busFactJSON(FactSessionPullRequestChanged, string(session), sessionPullRequestFact{PRID: id})
 		recorded, err := h.daemon.store.RecordSessionPullRequest(store.SessionPullRequestRecord{
 			SessionID: session, PRID: id, Repository: link.Repository, Number: link.Number, URL: link.URL,
-		}, time.Now(), fact)
+		}, stepclock.Process().Wall(), fact)
 		if err != nil {
 			return inserted, fmt.Errorf("pull request %s: %w", id, err)
 		}

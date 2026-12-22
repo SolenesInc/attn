@@ -61,7 +61,6 @@ const (
 	needsClosedStore   need = "a stop that closes the store"
 	needsFullSocket    need = "a connection that the test can fill"
 	needsOwnDataFolder need = "a data folder that the program harness cannot serve"
-	needsSteppedClock  need = "daemon timers and time readings on the stepped clock"
 )
 
 var inProcessNeeds sync.Map

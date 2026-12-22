@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/harness"
@@ -614,7 +613,7 @@ func (d *Daemon) reconcileDeletedProfileSavedCheckouts(deletedProfileID string) 
 			liveUses = append(liveUses, localUse{profile: session.ProfileID, directory: dir})
 		}
 	}
-	now := time.Now()
+	now := d.clock.Wall()
 	for _, row := range owned {
 		root := local.normalize(row.Path)
 		var survivors []string

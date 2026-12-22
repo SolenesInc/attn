@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"golang.org/x/text/unicode/norm"
 
@@ -565,7 +564,7 @@ func (d *Daemon) notifyNotebookAttnDocConflict(folder, root, origRel, conflictRe
 			SourceKind: "notebook",
 			SourceID:   origRel,
 			ProfileID:  profileID,
-		}, time.Now(), FactNotificationCreated)
+		}, d.clock.Wall(), FactNotificationCreated)
 		if err != nil {
 			return err
 		}

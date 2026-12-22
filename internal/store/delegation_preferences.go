@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/delegationprefs"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 func applyMigration153(tx *sql.Tx) error {
@@ -206,7 +207,7 @@ func (s *Store) appendDelegationPreferences(
 	if err != nil {
 		return DelegationPreferencesRevision{Config: cfg}, err
 	}
-	now := time.Now().UTC()
+	now := stepclock.Process().Wall().UTC()
 	if _, err := tx.Exec(`INSERT INTO delegation_preference_revisions (`+delegationPreferencesRowColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		cfg.Revision, parent, restores, string(raw), note.Origin, note.Message, now.Format(sortableTimeFormat)); err != nil {
 		return DelegationPreferencesRevision{Config: cfg}, err

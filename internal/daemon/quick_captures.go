@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net"
 	"strings"
-	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
@@ -113,7 +112,7 @@ func (d *Daemon) quickCaptureRequest(profileID string, msg any) (*protocol.Quick
 				seen[id] = true
 			}
 			d.home.attachmentMu.Lock()
-			err = ps.SaveQuickCapture(*m, to, time.Now())
+			err = ps.SaveQuickCapture(*m, to, d.clock.Wall())
 			d.home.attachmentMu.Unlock()
 			if err != nil {
 				return nil, err

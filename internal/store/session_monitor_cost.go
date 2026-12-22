@@ -12,6 +12,7 @@ import (
 
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessioncost"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 // sessionCostSaveInterval spaces saves of transcript-derived cost: each save is a consistent
@@ -226,7 +227,7 @@ func (s *Store) ApplySessionCostSnapshot(sessionID protocol.SessionID, state ses
 		return err
 	}
 	entry.state = state
-	now := time.Now()
+	now := stepclock.Process().Wall()
 	if !durable && now.Sub(entry.savedAt) < sessionCostSaveInterval {
 		entry.unsaved = true
 		return nil

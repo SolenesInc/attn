@@ -258,7 +258,7 @@ func (d *Daemon) keepConversation(id string, keep bool) error {
 		if key.resumeID == "" || !d.conversationResumable(harness.ConversationRef{Harness: harness.ID(key.agent), Session: protocol.SessionID(session), ID: key.resumeID}, d.kindOf(protocol.SessionID(session))).Resumable {
 			return fmt.Errorf("nothing left to keep: %s no longer has conversation %s and attn has no copy", key.agent, key.resumeID)
 		}
-		err = d.store.PinConversation(key.agent, key.resumeID, protocol.SessionID(session), time.Now())
+		err = d.store.PinConversation(key.agent, key.resumeID, protocol.SessionID(session), d.clock.Wall())
 	} else {
 		err = d.store.UnpinConversation(key.agent, key.resumeID)
 	}
@@ -339,7 +339,7 @@ func (d *Daemon) forgetConversation(id string, unlinkCrewLetters bool) (*protoco
 			}
 			result.UnlinkedCrewLetters = append(result.UnlinkedCrewLetters, letter)
 		}
-		if err := d.store.ForgetKeptConversation(key.agent, key.resumeID, time.Now()); err != nil {
+		if err := d.store.ForgetKeptConversation(key.agent, key.resumeID, d.clock.Wall()); err != nil {
 			return err
 		}
 		forgotten = true

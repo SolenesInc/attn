@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 //go:embed schema.sqlite.gz
@@ -249,7 +250,7 @@ func copySchemaImageWithIdentity(dst *sql.DB, image []byte, machineID, machineNa
 		machineName = shortHostname()
 	}
 	return withImage(image, func(src *sql.DB) error {
-		if err := stampIdentity(src, newProfileEntityID("profile"), machineID, machineName, time.Now(), homeTree); err != nil {
+		if err := stampIdentity(src, newProfileEntityID("profile"), machineID, machineName, stepclock.Process().Wall(), homeTree); err != nil {
 			return err
 		}
 		return backup(src, dst)

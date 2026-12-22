@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/profiles"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 type CommandUsage struct {
@@ -38,7 +39,7 @@ func (s *Store) RecordCommandUsage(profileID, commandID string) error {
 	var score float64
 	var stamp string
 	err = tx.QueryRow("SELECT score, last_used_at FROM command_usage WHERE profile_id = ? AND command_id = ?", profileID, commandID).Scan(&score, &stamp)
-	now := time.Now().UTC()
+	now := stepclock.Process().Wall().UTC()
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -73,7 +74,7 @@ func (s *Store) GetCommandUsage(profileID string) ([]CommandUsage, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	now := time.Now().UTC()
+	now := stepclock.Process().Wall().UTC()
 	entries := make([]CommandUsage, 0)
 	for rows.Next() {
 		var entry CommandUsage

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -113,7 +114,7 @@ func (h annotationDraftHandler[T]) save(operation, rawKey string, annotations []
 		h.send(result)
 		return
 	}
-	err = h.accessors.save(result.key, string(annotationsJSON), note, generation, time.Now())
+	err = h.accessors.save(result.key, string(annotationsJSON), note, generation, stepclock.Process().Wall())
 	if errors.Is(err, store.ErrStaleAnnotationSave) {
 		h.daemon.logf("%s: %s: stale save at generation %d rejected", operation, result.key, generation)
 		result.stale = protocol.Ptr(true)
@@ -140,7 +141,7 @@ func (h annotationDraftHandler[T]) clear(operation, rawKey string, generation in
 		h.send(result)
 		return
 	}
-	if err := h.accessors.clear(result.key, generation, time.Now()); err != nil {
+	if err := h.accessors.clear(result.key, generation, stepclock.Process().Wall()); err != nil {
 		h.daemon.logf("%s: %s: %v", operation, result.key, err)
 		result.err = protocol.Ptr(err.Error())
 		h.send(result)

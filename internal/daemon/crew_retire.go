@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/garden"
@@ -36,7 +35,7 @@ func (d *Daemon) retireCrewMember(member crew.Member) (*protocol.CrewRetireResul
 		return nil, err
 	}
 	d.home.crewStartMu.Lock()
-	retirement, err := d.store.RetireCrewMember(member.Key, time.Now(), store.CrewRetireFacts{
+	retirement, err := d.store.RetireCrewMember(member.Key, d.clock.Wall(), store.CrewRetireFacts{
 		Updated:   FactCrewUpdated,
 		AskClosed: FactAskClosed,
 	})

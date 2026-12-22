@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/git"
@@ -451,7 +450,7 @@ func (d *Daemon) removeDroppedLaunchWorktree(id protocol.SessionID, worktree *la
 		if failure := d.disposeUnstartedLaunch(protection, wt, branchMade, opts, lease); failure != nil {
 			return failure.err
 		}
-		d.recordWorktreeRemoval(wt, opts, time.Now())
+		d.recordWorktreeRemoval(wt, opts, d.clock.Wall())
 		return nil
 	})
 	if err != nil {

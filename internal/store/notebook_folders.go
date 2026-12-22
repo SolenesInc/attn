@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 type NotebookFolderKey struct {
@@ -24,7 +26,7 @@ func (s *Store) NotebookFolderKeys(roots []string, fresh func(root string) Noteb
 		switch err := tx.QueryRow(`SELECT id, folder_key, copy_name FROM notebook_folders WHERE root_path = ?`, root).Scan(&key.ID, &key.Key, &key.CopyName); {
 		case errors.Is(err, sql.ErrNoRows):
 			key = fresh(root)
-			if _, err := tx.Exec(`INSERT INTO notebook_folders (id, folder_key, copy_name, root_path, created_at) VALUES (?, ?, ?, ?, ?)`, key.ID, key.Key, key.CopyName, root, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+			if _, err := tx.Exec(`INSERT INTO notebook_folders (id, folder_key, copy_name, root_path, created_at) VALUES (?, ?, ?, ?, ?)`, key.ID, key.Key, key.CopyName, root, stepclock.Process().Wall().UTC().Format(time.RFC3339Nano)); err != nil {
 				return nil, err
 			}
 		case err != nil:

@@ -240,7 +240,7 @@ func (d *Daemon) createDelegationWorktree(protection foregroundCleanupProtection
 	expectedPath := msg.Inspection.WorktreePath
 	if operationID != "" {
 		if err := d.store.UpdateDelegationOperation(operationID, protocol.DelegationOperationStatePreparing,
-			"preparing worktree "+expectedPath, "", "", expectedPath, nil, nil, time.Now()); err != nil {
+			"preparing worktree "+expectedPath, "", "", expectedPath, nil, nil, d.clock.Wall()); err != nil {
 			return "", false, fmt.Errorf("record delegated worktree preparation: %w", err)
 		}
 		crashpoint.At(crashAfterWorktreeJournaled)
@@ -263,7 +263,7 @@ func (d *Daemon) createDelegationWorktree(protection foregroundCleanupProtection
 	if result.Error != nil {
 		return result.Path, result.Path != "", fmt.Errorf("create delegated worktree: %s", *result.Error)
 	}
-	if err := d.store.MarkDelegationWorktreeOwned(operationID, result.Path, owner.Token, time.Now()); err != nil {
+	if err := d.store.MarkDelegationWorktreeOwned(operationID, result.Path, owner.Token, d.clock.Wall()); err != nil {
 		return result.Path, true, fmt.Errorf("record delegated worktree ownership: %w", err)
 	}
 	crashpoint.At(crashAfterWorktreeOwned)
@@ -444,7 +444,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 		} else {
 			if operationID != "" {
 				_ = d.store.UpdateDelegationOperation(operationID, protocol.DelegationOperationStatePreparing,
-					"recovering delegated runtime", existing.ProfileID, "", existing.Directory, nil, nil, time.Now())
+					"recovering delegated runtime", existing.ProfileID, "", existing.Directory, nil, nil, d.clock.Wall())
 			}
 			watch = d.watchLaunch(sessionID)
 			var err error
@@ -466,7 +466,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 				worktreePath = existing.Directory
 			}
 			_ = d.store.UpdateDelegationOperation(operationID, protocol.DelegationOperationStatePreparing,
-				"recovered delegated session", existing.ProfileID, "", worktreePath, nil, nil, time.Now())
+				"recovered delegated session", existing.ProfileID, "", worktreePath, nil, nil, d.clock.Wall())
 		}
 		result := d.completedDelegationResult(existing, worktreeOwned)
 		result.SeedID, result.Agent, result.Model, result.Effort = seedID, agent, model, effort
@@ -499,7 +499,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 		if createErr != nil {
 			if operationID != "" && worktreePath != "" {
 				if recordErr := d.store.UpdateDelegationOperation(operationID, protocol.DelegationOperationStatePreparing,
-					"worktree creation failed after creating "+worktreePath, "", "", worktreePath, nil, nil, time.Now()); recordErr != nil {
+					"worktree creation failed after creating "+worktreePath, "", "", worktreePath, nil, nil, d.clock.Wall()); recordErr != nil {
 					return nil, fmt.Errorf("%w; record actual worktree path %s: %v", createErr, worktreePath, recordErr)
 				}
 			}
@@ -552,7 +552,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 	}
 	if operationID != "" {
 		if err := d.store.UpdateDelegationOperation(operationID, protocol.DelegationOperationStatePreparing,
-			"assembling the session", profile.ID, "", operationWorktreePath, nil, nil, time.Now()); err != nil {
+			"assembling the session", profile.ID, "", operationWorktreePath, nil, nil, d.clock.Wall()); err != nil {
 			return nil, err
 		}
 	}
@@ -573,7 +573,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 	checkoutLocked = false
 	if operationID != "" {
 		_ = d.store.UpdateDelegationOperation(operationID, protocol.DelegationOperationStatePreparing,
-			"delegated session bound", profile.ID, "", operationWorktreePath, nil, nil, time.Now())
+			"delegated session bound", profile.ID, "", operationWorktreePath, nil, nil, d.clock.Wall())
 	}
 	result := &protocol.DelegateResult{
 		SeedID:    seedID,
@@ -698,7 +698,7 @@ func (d *Daemon) delegationDestination(source *protocol.Session, desktopRef stri
 func (d *Daemon) confirmDelegatedLaunch(ctx context.Context, operationID string, sessionID protocol.SessionID, agent string, watch *launchWatch, result *protocol.DelegateResult) error {
 	if operationID != "" {
 		_ = d.store.UpdateDelegationOperation(operationID, protocol.DelegationOperationStatePreparing,
-			fmt.Sprintf("waiting for %s's first turn", agent), "", "", "", nil, nil, time.Now())
+			fmt.Sprintf("waiting for %s's first turn", agent), "", "", "", nil, nil, d.clock.Wall())
 	}
 	holdAgain := stepclock.LetGo(ctx)
 	outcome := d.awaitDelegatedLaunch(sessionID, watch)

@@ -3,7 +3,6 @@ package daemon
 import (
 	"fmt"
 	"sort"
-	"time"
 
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/garden"
@@ -89,7 +88,7 @@ func (d *Daemon) setSeedWatch(sessionID protocol.SessionID, seedID string, watch
 	}
 	d.lockGardenRoles()
 	defer d.unlockGardenRoles()
-	changed, err := d.store.SetGardenSeedWatch(watcher, seedID, watching, time.Now())
+	changed, err := d.store.SetGardenSeedWatch(watcher, seedID, watching, d.clock.Wall())
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +236,7 @@ func (d *Daemon) consumeSeedBell(sessionID protocol.SessionID, seedID string) {
 				}
 			}
 			var read bool
-			read, err = d.store.ReadGardenSeedInboxItems(address, sessionID, seedID, time.Now())
+			read, err = d.store.ReadGardenSeedInboxItems(address, sessionID, seedID, d.clock.Wall())
 			if read {
 				consumed = append(consumed, address)
 				for _, delivery := range unread {

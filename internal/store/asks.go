@@ -11,6 +11,7 @@ import (
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/who"
 )
 
@@ -104,7 +105,7 @@ func (s *Store) AddAsk(a Ask, defaultDueAt time.Time, facts ...BusEvent) error {
 		if err := addAskReferences(tx, a.ID, 0, a.References); err != nil {
 			return err
 		}
-		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+		if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -270,7 +271,7 @@ func (s *Store) AmendAsk(id string, amendment AskAmendment, facts ...BusEvent) e
 	if err := addAskReferences(tx, id, seq, amendment.References); err != nil {
 		return err
 	}
-	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+	if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -355,7 +356,7 @@ func (s *Store) CloseAsk(id string, facts ...BusEvent) error {
 	if err := expectOpenAsk(tx.Exec("DELETE FROM asks WHERE id = ? AND "+openAsk, id)); err != nil {
 		return err
 	}
-	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+	if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -479,7 +480,7 @@ func (s *Store) ForgetRepliesBefore(cutoff time.Time, closedFact ...string) ([]s
 		return nil, err
 	}
 	if len(closedFact) > 0 {
-		if err := appendFactsForIDs(tx, closedFact[0], ids, time.Now()); err != nil {
+		if err := appendFactsForIDs(tx, closedFact[0], ids, stepclock.Process().Wall()); err != nil {
 			return nil, err
 		}
 	}
@@ -505,7 +506,7 @@ func (s *Store) CloseAsks(ids []string, closedFact string) error {
 			return err
 		}
 	}
-	if err := appendFactsForIDs(tx, closedFact, ids, time.Now()); err != nil {
+	if err := appendFactsForIDs(tx, closedFact, ids, stepclock.Process().Wall()); err != nil {
 		return err
 	}
 	return tx.Commit()

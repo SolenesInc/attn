@@ -10,10 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"time"
 
 	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 type HomeStore struct {
@@ -65,7 +65,7 @@ func (h *HomeStore) appendBusEvents(facts []BusEvent) error {
 	if h == nil || h.db == nil || len(facts) == 0 {
 		return nil
 	}
-	_, err := appendBusEventsWith(h.db, facts, time.Now())
+	_, err := appendBusEventsWith(h.db, facts, stepclock.Process().Wall())
 	return err
 }
 
@@ -123,7 +123,7 @@ func (h *HomeStore) setSettingLocked(key, value string, facts ...BusEvent) error
 	if _, err := tx.Exec(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`, key, value); err != nil {
 		return fmt.Errorf("set setting %q: %w", key, err)
 	}
-	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+	if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 		return fmt.Errorf("set setting %q: %w", key, err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -337,7 +337,7 @@ func (h *HomeStore) BackupNow(ctx context.Context, dir string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("backup: %w", err)
 	}
-	next := rotatingBackup{taken: time.Now().UTC().Format(backupNameLayout), n: 1}
+	next := rotatingBackup{taken: stepclock.Process().Wall().UTC().Format(backupNameLayout), n: 1}
 	for _, b := range existing {
 		if b.taken == next.taken {
 			next.n = b.n + 1

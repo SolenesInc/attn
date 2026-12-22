@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 type SessionLaunch struct {
@@ -34,7 +35,7 @@ func (s *Store) AddWithLaunchUnlessTeardown(session *protocol.Session, userLabel
 	if err := s.addCheckedIn(tx, session, userLabel, true); err != nil {
 		return err
 	}
-	now := time.Now()
+	now := stepclock.Process().Wall()
 	stamp := now.UTC().Format(time.RFC3339Nano)
 	if _, err := tx.Exec(`
 		INSERT INTO session_launches (session_id, request, steps, created_at, updated_at)
@@ -118,7 +119,7 @@ func (s *Store) SetLaunchStep(id protocol.SessionID, index int, step protocol.La
 	if err != nil {
 		return err
 	}
-	now := time.Now()
+	now := stepclock.Process().Wall()
 	if _, err := tx.Exec(`UPDATE session_launches SET steps = ?, updated_at = ? WHERE session_id = ?`, string(steps), now.UTC().Format(time.RFC3339Nano), id); err != nil {
 		return err
 	}
@@ -134,7 +135,7 @@ func (s *Store) SetLaunchRequest(id protocol.SessionID, request json.RawMessage)
 	if s.home.db == nil {
 		return errors.New("store has no database")
 	}
-	result, err := s.home.db.Exec(`UPDATE session_launches SET request = ?, updated_at = ? WHERE session_id = ?`, string(request), time.Now().UTC().Format(time.RFC3339Nano), id)
+	result, err := s.home.db.Exec(`UPDATE session_launches SET request = ?, updated_at = ? WHERE session_id = ?`, string(request), stepclock.Process().Wall().UTC().Format(time.RFC3339Nano), id)
 	if err != nil {
 		return err
 	}
@@ -169,7 +170,7 @@ func (s *Store) RemoveSessionLaunch(id protocol.SessionID, facts ...BusEvent) (b
 	}
 	n, _ := res.RowsAffected()
 	if n > 0 {
-		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+		if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 			return false, err
 		}
 	}

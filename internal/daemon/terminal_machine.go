@@ -9,7 +9,6 @@ import (
 	"os"
 	"strconv"
 	"syscall"
-	"time"
 
 	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/harness"
@@ -498,7 +497,7 @@ func (d *Daemon) killTerminal(ctx context.Context, msg protocol.TerminalKillMess
 		d.markTerminalExitIntent(terminal, terminalExitStop)
 	}
 	if ending != "" {
-		d.terminals().noteEnding(terminal, ending, time.Now())
+		d.terminals().noteEnding(terminal, ending, d.clock.Wall())
 	}
 	err := d.ptyBackend.Kill(ctx, terminal, parseSignal(msg.Signal))
 	if ending != "" && (errors.Is(err, pty.ErrSessionNotFound) || errors.Is(err, os.ErrNotExist)) {

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
@@ -158,7 +157,7 @@ func (d *Daemon) handleMarkdownAnnotationsSave(client *wsClient, msg *protocol.M
 		d.sendToClient(client, result)
 		return
 	}
-	annotations, generation, err := d.store.ChangeMarkdownAnnotations(source.draftKey, msg.Upserts, msg.RemovedIds, time.Now())
+	annotations, generation, err := d.store.ChangeMarkdownAnnotations(source.draftKey, msg.Upserts, msg.RemovedIds, d.clock.Wall())
 	if err != nil {
 		d.logf("markdown_annotations_save: %s: %v", source.draftKey, err)
 		result.Error = protocol.Ptr(err.Error())

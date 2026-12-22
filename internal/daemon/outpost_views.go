@@ -217,7 +217,7 @@ func (d *Daemon) recoverSessionState(id protocol.SessionID) {
 		return
 	}
 	view, _ := d.sessionRuntimeView(id)
-	now := time.Now()
+	now := d.clock.Wall()
 	view.State.V = sessionmonitor.StateView{State: protocol.SessionStateRecoverable, Since: now, Updated: now, Sequence: view.State.V.Sequence + 1, Broadcast: true, Cause: "startup_recovery"}
 	view.Live.V = false
 	view.Epoch.V = "home:" + d.daemonInstanceID

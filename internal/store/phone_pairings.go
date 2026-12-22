@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"fmt"
 	"time"
+
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 type PhonePairing struct {
@@ -163,7 +165,7 @@ func (s *Store) SetPhonePairingPushPrefs(phoneID, profileID, defaultLevel string
 		return false, err
 	}
 	if n > 0 {
-		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+		if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 			return false, err
 		}
 	}
@@ -246,7 +248,7 @@ func (s *Store) RemovePhonePairing(phoneID, profileID string, facts ...BusEvent)
 		return false, err
 	}
 	if n > 0 {
-		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+		if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 			return false, err
 		}
 	}

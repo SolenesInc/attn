@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -19,6 +20,8 @@ const monitorDir = "internal/sessionmonitor"
 
 // bridgeDir holds a package whose goroutines end with their connection, so only its waits are checked.
 const bridgeDir = "internal/bridge"
+
+const storeDir = "internal/store"
 
 func main() {
 	violations, err := lifetimeViolations()
@@ -104,8 +107,90 @@ func lifetimeViolations() ([]string, error) {
 			})
 		}
 	}
+	stored, err := storedWallReadings(fset)
+	if err != nil {
+		return nil, err
+	}
+	violations = append(violations, stored...)
 	sort.Strings(violations)
 	return violations, nil
+}
+
+// storedWallReadings finds times read from the real clock that the store keeps or compares with what it keeps. The
+// daemon stamps the rest on its own clock, so on a stepped one the two would disagree. Migrations run before any step
+// and do not change once merged, and module_*.go stamps every module's times on the real clock alike.
+func storedWallReadings(fset *token.FileSet) ([]string, error) {
+	var violations []string
+	for _, dir := range []string{storeDir, daemonDir} {
+		paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
+		if err != nil {
+			return nil, err
+		}
+		for _, path := range paths {
+			base := filepath.Base(path)
+			if strings.HasSuffix(base, "_test.go") || strings.HasPrefix(base, "migration_") || strings.HasPrefix(base, "module_") {
+				continue
+			}
+			file, err := parser.ParseFile(fset, path, nil, 0)
+			if err != nil {
+				return nil, fmt.Errorf("parse %s: %w", path, err)
+			}
+			ast.Inspect(file, func(node ast.Node) bool {
+				if fn, ok := node.(*ast.FuncDecl); ok && mergedMigrations[fn.Name.Name] {
+					return false
+				}
+				call, ok := node.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				if dir == storeDir && isTimeNow(call) {
+					violations = append(violations, fset.Position(call.Pos()).String()+": time.Now: use stepclock.Process().Wall() so the store reads the daemon's clock")
+				}
+				if dir == daemonDir && callsStore(call) && slices.ContainsFunc(call.Args, isTimeNow) {
+					violations = append(violations, fset.Position(call.Pos()).String()+": time.Now passed to the store: use d.clock.Wall() so stored times agree on a stepped clock")
+				}
+				return true
+			})
+		}
+	}
+	return violations, nil
+}
+
+var mergedMigrations = map[string]bool{
+	"applyMigration126":            true,
+	"applyMigration140":            true,
+	"migrateGardenDispatchWatches": true,
+	"writeProfileConversion":       true,
+}
+
+func isTimeNow(expr ast.Expr) bool {
+	call, ok := expr.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "Now" {
+		return false
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	return ok && pkg.Name == "time"
+}
+
+func callsStore(call *ast.CallExpr) bool {
+	method, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	switch owner := method.X.(type) {
+	case *ast.SelectorExpr:
+		return owner.Sel.Name == "store"
+	case *ast.CallExpr:
+		of, ok := owner.Fun.(*ast.SelectorExpr)
+		return ok && of.Sel.Name == "profileStore"
+	case *ast.Ident:
+		return owner.Name == "ps"
+	}
+	return false
 }
 
 // boundsSomethingReal names the functions whose wait limits or polls a thing outside the daemon. On a stepped clock that

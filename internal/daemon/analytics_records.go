@@ -19,7 +19,7 @@ func (d *Daemon) recordAnalytics(stream analytics.Stream, name, subject string, 
 }
 
 func (d *Daemon) appendAnalytics(stream analytics.Stream, name, subject string, props any) error {
-	return d.appendAnalyticsAt(stream, name, subject, time.Now(), props)
+	return d.appendAnalyticsAt(stream, name, subject, d.clock.Wall(), props)
 }
 
 func (d *Daemon) appendAnalyticsAt(stream analytics.Stream, name, subject string, at time.Time, props any) error {

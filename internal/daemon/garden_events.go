@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/bus"
@@ -252,7 +251,7 @@ func (d *Daemon) handleGardenSeedEventWithoutRoleLock(_ context.Context, event b
 		deliveries[i] = store.GardenSeedBellDelivery{To: address, ItemID: uuid.NewString()}
 	}
 	rung, _, err := d.store.HandleGardenSeedEvent(
-		event.Seq, event.Subject, events.Change(event.Name), text, decision.BellName(), deliveries, time.Now(),
+		event.Seq, event.Subject, events.Change(event.Name), text, decision.BellName(), deliveries, d.clock.Wall(),
 	)
 	if err != nil {
 		return err

@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/layouttree"
@@ -585,7 +584,7 @@ func (d *Daemon) startView(client *wsClient, profileID, desktopID, tileID string
 	if len(commands) == 0 {
 		return fmt.Errorf("the tile shows no view with commands")
 	}
-	if err := d.profileStore(profileID).StartViewCommands(document.path, d.machineFor(document.host).ID(), commands, time.Now()); err != nil {
+	if err := d.profileStore(profileID).StartViewCommands(document.path, d.machineFor(document.host).ID(), commands, d.clock.Wall()); err != nil {
 		return err
 	}
 	delivery.mu.Lock()

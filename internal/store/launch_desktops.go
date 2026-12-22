@@ -13,6 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/profilemigration"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 type LaunchDesktopSetting struct {
@@ -271,7 +272,7 @@ func (s *Store) SetLaunchDesktop(kind, id string, setting LaunchDesktopSetting, 
 		if err := saveLaunchSetting(tx, now, kind, id, setting, true); err != nil {
 			return err
 		}
-		_, err := appendBusEventsWith(tx, facts, time.Now())
+		_, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall())
 		return err
 	})
 }
@@ -376,7 +377,7 @@ func rebindLaunchDesktop(tx *sql.Tx, written *documentWrites, oldID, newID strin
 			}
 			write := DocumentWrite{Schema: schema, ID: id, Body: doc.Body, Expected: &doc.Rev}
 			fact := DocumentChangedFact(schema.Namespace, schema.Collection, id, false)
-			if _, _, err := commitDocumentWritesWith(tx, written, []DocumentCommit{{Write: write, Fact: fact}}, []string{table}, time.Now()); err != nil {
+			if _, _, err := commitDocumentWritesWith(tx, written, []DocumentCommit{{Write: write, Fact: fact}}, []string{table}, stepclock.Process().Wall()); err != nil {
 				return err
 			}
 		}
@@ -735,7 +736,7 @@ func appendLaunchDesktopFacts(tx *sql.Tx, desktopID string) error {
 		if item[0] == "automation" {
 			name = "automation.changed"
 		}
-		if _, err := appendBusEventWith(tx, BusEvent{Name: name, Subject: item[1]}, time.Now()); err != nil {
+		if _, err := appendBusEventWith(tx, BusEvent{Name: name, Subject: item[1]}, stepclock.Process().Wall()); err != nil {
 			return err
 		}
 	}

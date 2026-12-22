@@ -57,7 +57,7 @@ func (d *Daemon) scheduleEmptyDesktopRemoval(due time.Time) {
 		r.timer.Stop()
 	}
 	r.due = due
-	r.timer = d.life.AfterFunc(wallClock, "removeEmptyDesktops", time.Until(due), d.removeEmptyDesktops)
+	r.timer = d.life.AfterFunc(d.clock, "removeEmptyDesktops", due.Sub(d.clock.Wall()), d.removeEmptyDesktops)
 }
 
 func (d *Daemon) removeEmptyDesktops() {

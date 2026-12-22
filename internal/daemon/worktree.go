@@ -213,7 +213,7 @@ func (d *Daemon) registerCreatedWorktree(_ foregroundCleanupProtection, mainRepo
 		Path:      path,
 		Branch:    branch,
 		MainRepo:  mainRepo,
-		CreatedAt: time.Now(),
+		CreatedAt: d.clock.Wall(),
 		Setup:     setup,
 	}
 	fact := busFactJSON(FactWorktreeCreated, wt.Path, protocol.Worktree{
@@ -356,7 +356,7 @@ func (d *Daemon) doDeleteWorktreeProtected(protection foregroundCleanupProtectio
 	if failure := d.saveAndRemoveCheckout(protection, wt, opts, lease); failure != nil {
 		return classifyDeleteWorktreeFailure(failure)
 	}
-	d.recordWorktreeRemoval(wt, opts, time.Now())
+	d.recordWorktreeRemoval(wt, opts, d.clock.Wall())
 	return nil
 }
 

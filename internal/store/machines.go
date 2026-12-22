@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 type Machine struct {
@@ -64,7 +65,7 @@ const TransportReverse = "reverse"
 func (m Machine) Reverse() bool { return m.Transport == TransportReverse }
 
 func (s *Store) AddOutpost(name, destination string, factForID ...func(string) BusEvent) (Machine, error) {
-	now := time.Now()
+	now := stepclock.Process().Wall()
 	row := Machine{ID: uuid.NewString(), Name: name, Transport: "ssh", Destination: destination, AddedAt: now.UTC().Format(time.RFC3339Nano)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -92,7 +93,7 @@ func (s *Store) AddOutpost(name, destination string, factForID ...func(string) B
 }
 
 func (s *Store) AddReverseMachine(id, name, hostKey, daemonID string, facts ...BusEvent) (Machine, error) {
-	now := time.Now()
+	now := stepclock.Process().Wall()
 	stamp := now.UTC().Format(time.RFC3339Nano)
 	row := Machine{ID: id, Name: name, Transport: TransportReverse, HostKey: hostKey, DaemonID: daemonID, AddedAt: stamp}
 	s.mu.Lock()
@@ -151,7 +152,7 @@ func (s *Store) SetMachineGroups(id string, groups []string, facts ...BusEvent) 
 	if err != nil {
 		return err
 	}
-	return s.updateOutpost(id, time.Now(), facts, func(tx *sql.Tx) (sql.Result, error) {
+	return s.updateOutpost(id, stepclock.Process().Wall(), facts, func(tx *sql.Tx) (sql.Result, error) {
 		return tx.Exec(`UPDATE machines SET groups=? WHERE id=?`, string(encoded), id)
 	})
 }
@@ -165,7 +166,7 @@ func readGroups(text string) ([]string, error) {
 }
 
 func (s *Store) PinOutpost(id, machineID, hostKey, daemonID string, facts ...BusEvent) (OutpostRekey, error) {
-	now := time.Now()
+	now := stepclock.Process().Wall()
 	if machineID == "" {
 		machineID = id
 	}
@@ -241,7 +242,7 @@ func (s *Store) SetOutpostIdentity(id, home, projectsDirectory string, facts ...
 	if _, err := tx.Exec(`UPDATE machines SET home=?, projects_directory=? WHERE id=? AND transport != 'self'`, nextHome, projectsDirectory, id); err != nil {
 		return false, err
 	}
-	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+	if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -251,7 +252,7 @@ func (s *Store) SetOutpostIdentity(id, home, projectsDirectory string, facts ...
 }
 
 func (s *Store) SetOutpostProjectsDirectory(id, folder string, facts ...BusEvent) error {
-	return s.updateOutpost(id, time.Now(), facts, func(tx *sql.Tx) (sql.Result, error) {
+	return s.updateOutpost(id, stepclock.Process().Wall(), facts, func(tx *sql.Tx) (sql.Result, error) {
 		return tx.Exec(`UPDATE machines SET projects_directory=? WHERE id=? AND transport != 'self'`, folder, id)
 	})
 }
@@ -262,7 +263,7 @@ func (s *Store) SetOutpostPlatform(id, platform string) error {
 }
 
 func (s *Store) ClearOutpostPins(id string, facts ...BusEvent) error {
-	return s.updateOutpost(id, time.Now(), facts, func(tx *sql.Tx) (sql.Result, error) {
+	return s.updateOutpost(id, stepclock.Process().Wall(), facts, func(tx *sql.Tx) (sql.Result, error) {
 		return tx.Exec(`UPDATE machines SET host_key=NULL,daemon_id=NULL,paired_at=NULL WHERE id=? AND transport != 'self'`, id)
 	})
 }
@@ -284,7 +285,7 @@ func (s *Store) DeleteOutpost(id string, facts ...BusEvent) error {
 			return err
 		}
 	}
-	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+	if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -121,7 +121,7 @@ func (d *Daemon) runSessionList(ctx context.Context, c command.Caller, a command
 	if a.Reopen {
 		msg.Reopen = protocol.Ptr(true)
 	}
-	since, until, err := sessionListWindow(a, time.Now())
+	since, until, err := sessionListWindow(a, d.clock.Wall())
 	if err != nil {
 		return nil, err
 	}

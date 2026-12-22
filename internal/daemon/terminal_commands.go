@@ -346,14 +346,14 @@ func (d *Daemon) runTerminalOpen(ctx context.Context, c command.Caller, a comman
 	}
 	terminal := d.primaryTerminal(id)
 	if line != "" && !a.WaitForShell {
-		if err := d.store.RecordTerminalOpenCommand(store.TerminalOpenCommand{Terminal: terminal, Opener: caller.ID, Command: line}, time.Now()); err != nil {
+		if err := d.store.RecordTerminalOpenCommand(store.TerminalOpenCommand{Terminal: terminal, Opener: caller.ID, Command: line}, d.clock.Wall()); err != nil {
 			return nil, fmt.Errorf("opened terminal %s, but could not keep its command, so nothing will be typed: %w", terminal, err)
 		}
 		opener := caller.ID
 		d.life.Go("type the command of an opened terminal", func() {
 			markSubmitting := func() error {
 				pausepoint.At(pausepoint.TerminalOpenCommandAtPrompt)
-				return d.store.MarkTerminalOpenCommandSubmitting(terminal, id, time.Now())
+				return d.store.MarkTerminalOpenCommandSubmitting(terminal, id, d.clock.Wall())
 			}
 			_, err := d.typeFirstCommand(d.life.Context(), terminal, id, line, markSubmitting)
 			switch {

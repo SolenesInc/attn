@@ -14,7 +14,6 @@ import (
 	"strings"
 	"sync"
 	"syscall"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -173,7 +172,7 @@ func (d *Daemon) handleUpdateRequest(conn net.Conn, msg *protocol.UpdateRequestM
 func (d *Daemon) requestUpdate(profileID, requester, reason string) (*protocol.UpdateRequestResult, error) {
 	d.updateRuns.mu.Lock()
 	defer d.updateRuns.mu.Unlock()
-	now := time.Now()
+	now := d.clock.Wall()
 	request := store.UpdateRequest{ID: uuid.NewString(), ProfileID: profileID, Requester: requester, Reason: reason}
 	if run := d.latestUpdateRun(); run != nil && run.Open() {
 		if err := d.store.AddUpdateRequest(request, store.UpdateRequestStarted, run.ID, now); err != nil {
@@ -334,7 +333,7 @@ func (d *Daemon) createUpdateRun(kind string) (store.UpdateRun, error) {
 		return store.UpdateRun{}, fmt.Errorf("create the update log folder %s: %w", logDir, err)
 	}
 	id := uuid.NewString()
-	return d.store.CreateUpdateRun(id, kind, string(protocol.UpdatePhasePreparing), filepath.Join(logDir, id+".log"), time.Now())
+	return d.store.CreateUpdateRun(id, kind, string(protocol.UpdatePhasePreparing), filepath.Join(logDir, id+".log"), d.clock.Wall())
 }
 
 func (d *Daemon) stagedPlan(stagedDir string) (selfupdate.Plan, error) {
@@ -371,7 +370,7 @@ func (d *Daemon) resolveRequestNotifications(requests []store.UpdateRequest) err
 			continue
 		}
 		seen[request.NotificationID] = true
-		resolved, err := d.store.ResolveNotification(request.NotificationID, time.Now(), FactNotificationRead)
+		resolved, err := d.store.ResolveNotification(request.NotificationID, d.clock.Wall(), FactNotificationRead)
 		if err != nil {
 			return err
 		}
@@ -435,7 +434,7 @@ func (d *Daemon) setUpdatePhase(run store.UpdateRun, phase protocol.UpdatePhase)
 
 func (d *Daemon) finishUpdateRunLocked(run store.UpdateRun, phase protocol.UpdatePhase, outcome string) (requesters []string, err error) {
 	d.logf("update run %s %s: %s", run.ID, phase, outcome)
-	err = d.store.FinishUpdateRun(run.ID, string(phase), outcome, time.Now())
+	err = d.store.FinishUpdateRun(run.ID, string(phase), outcome, d.clock.Wall())
 	requesters = run.Requesters
 	if latest := d.latestUpdateRun(); latest != nil && latest.ID == run.ID {
 		requesters = latest.Requesters

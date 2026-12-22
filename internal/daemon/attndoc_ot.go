@@ -208,7 +208,7 @@ func (d *Daemon) reloadBlockDocLocked(ctx context.Context, bd *blockDoc) error {
 				ID:       opID,
 				Author:   author,
 				Activity: "File write",
-				At:       time.Now().UTC(),
+				At:       d.clock.Wall().UTC(),
 			}
 			updateSidecarForOps(&bd.sidecar, diffOps, edit)
 			opsBytes, _ := json.Marshal(diffOps)
@@ -663,7 +663,7 @@ func (d *Daemon) handleDocBlockComment(client *wsClient, msg *protocol.DocBlockC
 				ID:        uuid.NewString(),
 				Author:    livedoc.Author{Kind: livedoc.AuthorUser},
 				Text:      text,
-				CreatedAt: time.Now().UTC(),
+				CreatedAt: d.clock.Wall().UTC(),
 			}},
 		}
 		bd.sidecar.Threads = append(bd.sidecar.Threads, thread)
@@ -721,7 +721,7 @@ func (d *Daemon) handleDocBlockReply(client *wsClient, msg *protocol.DocBlockRep
 			ID:        uuid.NewString(),
 			Author:    livedoc.Author{Kind: livedoc.AuthorUser},
 			Text:      text,
-			CreatedAt: time.Now().UTC(),
+			CreatedAt: d.clock.Wall().UTC(),
 		})
 		if protocol.Deref(msg.Resolve) {
 			bd.sidecar.Threads[idx].Resolved = true
@@ -968,7 +968,7 @@ func (d *Daemon) mutateAttnDoc(
 		ID:       "e-" + uuid.NewString()[:8],
 		Author:   author,
 		Activity: note,
-		At:       time.Now().UTC(),
+		At:       d.clock.Wall().UTC(),
 	}
 	if edit.Activity == "" {
 		edit.Activity = agentEditActivity
@@ -1126,7 +1126,7 @@ func (d *Daemon) runAttnDocEdit(ctx context.Context, c command.Caller, a command
 		Path:      backing.Path(),
 		Source:    store.FileActivitySourceEdited,
 		SessionID: c.Session,
-		At:        time.Now(),
+		At:        d.clock.Wall(),
 	})
 	return protocol.DocEditResult{
 		Path:           backing.Display(),
@@ -1171,7 +1171,7 @@ func (d *Daemon) runDocPatch(ctx context.Context, c command.Caller, a command.Do
 		Path:      backing.Path(),
 		Source:    store.FileActivitySourceEdited,
 		SessionID: c.Session,
-		At:        time.Now(),
+		At:        d.clock.Wall(),
 	})
 	return protocol.DocPatchResult{
 		Path:           backing.Display(),
@@ -1281,7 +1281,7 @@ func (d *Daemon) syncOpenSeedBlockDoc(profileID, seedID, expectedPreHash string,
 		ID:       opID,
 		Author:   author,
 		Activity: note,
-		At:       time.Now().UTC(),
+		At:       d.clock.Wall().UTC(),
 	}
 	if edit.Activity == "" {
 		edit.Activity = agentEditActivity

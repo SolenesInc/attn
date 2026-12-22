@@ -20,6 +20,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/prreadiness"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -460,7 +461,7 @@ func hostRateLimitReset(host sessionPRHost, resource string, err error) (time.Ti
 	if info := host.GetRateLimit(resource); info != nil {
 		return info.ResetAt, true
 	}
-	return time.Now().Add(time.Minute), true
+	return stepclock.Process().Wall().Add(time.Minute), true
 }
 
 func sessionPullRequestStateFromSnapshot(snapshot *github.PullRequestSnapshot) string {

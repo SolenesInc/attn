@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/mattn/go-sqlite3"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 const (
@@ -139,7 +140,7 @@ func backupPreMigration(db *sql.DB, dbPath string, version int) (string, error) 
 		return "", fmt.Errorf("chmod dir %s: %w", dir, err)
 	}
 
-	stamp := time.Now().UTC().Format(backupNameLayout)
+	stamp := stepclock.Process().Wall().UTC().Format(backupNameLayout)
 	target := filepath.Join(dir, fmt.Sprintf("%s%d-%s%s", premigrationNamePrefix, version, stamp, backupNameSuffix))
 	for attempt := 2; ; attempt++ {
 		_, err := os.Stat(target)

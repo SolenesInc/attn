@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/victorarias/attn/internal/automation"
 	"github.com/victorarias/attn/internal/crew"
@@ -48,7 +47,7 @@ func (d *Daemon) deliverAutomationMessage(run *store.AutomationRun, req automati
 	if _, err := d.store.PutInbox(item, d.clock.Wall()); err != nil {
 		return fmt.Errorf("put the message in %s's mailbox: %w", member.Name, err)
 	}
-	if err := d.store.MarkAutomationRunDelivered(run.ID, time.Now()); err != nil {
+	if err := d.store.MarkAutomationRunDelivered(run.ID, d.clock.Wall()); err != nil {
 		return err
 	}
 	d.broadcastAutomationsChanged(run.DefinitionID)

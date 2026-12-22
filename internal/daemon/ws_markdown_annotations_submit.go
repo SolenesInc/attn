@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
@@ -140,7 +139,7 @@ func (d *Daemon) handleMarkdownAnnotationsSubmit(client *wsClient, msg *protocol
 		d.sendToClient(client, result)
 		return
 	}
-	remaining, generation, err := d.store.SpendMarkdownAnnotations(source.draftKey, annotations, time.Now())
+	remaining, generation, err := d.store.SpendMarkdownAnnotations(source.draftKey, annotations, d.clock.Wall())
 	if err != nil {
 		verb := result.Status
 		d.logf("markdown_annotations_submit: %s: %s but clearing drafts failed: %v", source.draftKey, verb, err)

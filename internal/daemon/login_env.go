@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -227,7 +226,7 @@ func (d *Daemon) showLoginEnvFailure(latest *loginCapture, shown string) string 
 		if n.Kind != notificationKindLoginEnvFailed {
 			continue
 		}
-		resolved, err := d.store.ResolveNotification(n.ID, time.Now(), FactNotificationRead)
+		resolved, err := d.store.ResolveNotification(n.ID, d.clock.Wall(), FactNotificationRead)
 		if err != nil {
 			d.logf("notifications: resolve the login environment failure: %v", err)
 			continue
@@ -250,7 +249,7 @@ func (d *Daemon) showLoginEnvFailure(latest *loginCapture, shown string) string 
 		Cause:      failure,
 		SourceKind: "login_shell",
 		SourceID:   latest.shell,
-	}, time.Now(), FactNotificationCreated)
+	}, d.clock.Wall(), FactNotificationCreated)
 	if err != nil {
 		d.logf("notifications: add the login environment failure: %v", err)
 		return shown

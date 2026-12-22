@@ -513,7 +513,7 @@ func (d *Daemon) announceTenderResumeBlock(a who.Address, seed garden.Seed, reas
 		SourceKind: "seed",
 		SourceID:   seed.ID,
 		ProfileID:  seed.ProfileID,
-	}, time.Now(), FactNotificationCreated)
+	}, d.clock.Wall(), FactNotificationCreated)
 	if err != nil {
 		d.logf("tender resume: notify about %s: %v", seed.ID, err)
 		return detail

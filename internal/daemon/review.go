@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/victorarias/attn/internal/command"
 	attngit "github.com/victorarias/attn/internal/git"
@@ -147,7 +146,7 @@ func (d *Daemon) runReviewAnswer(ctx context.Context, c command.Caller, a comman
 		return nil, err
 	}
 	key := store.HostPath{Host: d.originPlace(ctx).ID(), Path: filepath.Clean(document)}
-	generation, err := d.store.AnswerMarkdownQuestion(key, a.Question, text, time.Now())
+	generation, err := d.store.AnswerMarkdownQuestion(key, a.Question, text, d.clock.Wall())
 	if errors.Is(err, store.ErrNoQuestion) {
 		return found.explain(nil, command.Refuse(command.CodeNoQuestion, "%s has no open question %s. The user may have removed it or sent the review", key.Path, a.Question))
 	}

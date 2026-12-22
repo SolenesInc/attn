@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/crew"
@@ -294,7 +293,7 @@ func (d *Daemon) dispatchesFollowingHome(previous, home string) ([]store.Documen
 }
 
 func (d *Daemon) commitCrewHomeMove(move store.CrewHomeMove, updated store.BusEvent) ([]store.DocumentWriteResult, error) {
-	return d.store.MoveCrewHome(move, time.Now(), updated)
+	return d.store.MoveCrewHome(move, d.clock.Wall(), updated)
 }
 
 func rebaseCrewPath(previous, home, path string) string {

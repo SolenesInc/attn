@@ -223,7 +223,7 @@ func (d *Daemon) recordVent(sessionID protocol.SessionID, kind protocol.VentKind
 		ID: id, ProfileID: session.ProfileID, SessionID: sessionID, Kind: kind, Text: text,
 		Turn:      fmt.Sprintf("%d:%d", d.startedAt.UnixNano(), d.monitorRun(sessionID)),
 		Context:   d.ventContext(session),
-		CreatedAt: time.Now(),
+		CreatedAt: d.clock.Wall(),
 	}}
 	var taken *store.VentTurnTakenError
 	switch err := d.store.AddVent(vent.Vent, busFact(FactVentChanged, vent.ID)); {
@@ -290,7 +290,7 @@ func (d *Daemon) withdrawVent(sessionID protocol.SessionID, id string) (protocol
 	id = strings.TrimSpace(id)
 	fact := busFact(FactVentChanged, id)
 	d.home.analyticsUpload.run.Lock()
-	withdrawn, err := d.store.WithdrawVent(sessionID, id, time.Now(), fact)
+	withdrawn, err := d.store.WithdrawVent(sessionID, id, d.clock.Wall(), fact)
 	d.home.analyticsUpload.run.Unlock()
 	if err != nil {
 		return protocol.VentWithdrawResult{}, err
@@ -326,7 +326,7 @@ func (d *Daemon) setVentDismissed(msg *protocol.SetVentDismissedMessage, profile
 		return err
 	}
 	fact := busFact(FactVentChanged, id)
-	changed, err := d.profileStore(profileID).SetVentDismissed(id, msg.Dismissed, time.Now(), fact)
+	changed, err := d.profileStore(profileID).SetVentDismissed(id, msg.Dismissed, d.clock.Wall(), fact)
 	if err != nil || !changed {
 		return err
 	}
@@ -440,7 +440,7 @@ func (d *Daemon) ventsSnapshot(profileID string) *protocol.VentsUpdatedMessage {
 }
 
 func (d *Daemon) ventsPruneHandler(_ context.Context, _ *jobs.Job) (any, error) {
-	pruned, err := d.store.PruneVents(time.Now().Add(-ventsRetention), FactVentChanged)
+	pruned, err := d.store.PruneVents(d.clock.Wall().Add(-ventsRetention), FactVentChanged)
 	if err != nil {
 		return nil, fmt.Errorf("pruning vents: %w", err)
 	}

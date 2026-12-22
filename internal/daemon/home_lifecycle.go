@@ -336,7 +336,7 @@ func (h *Home) Hold(d *Daemon, id string) {
 		return nil
 	})
 	d.logf("home move %s: home jobs ended after %s", id, time.Since(began).Round(time.Millisecond))
-	d.keepConversations(time.Now())
+	d.keepConversations(d.clock.Wall())
 	h.Fence(d.store)
 }
 

@@ -517,7 +517,7 @@ func (h hostNotifications) Ensure(n harness.Notification) error {
 		Actions:    actions,
 		SourceKind: n.SourceKind,
 		SourceID:   n.SourceID,
-	}, time.Now(), FactNotificationCreated)
+	}, h.d.clock.Wall(), FactNotificationCreated)
 	if err != nil {
 		return err
 	}
@@ -531,7 +531,7 @@ func (h hostNotifications) Resolve(id string) error {
 	if h.d.store == nil {
 		return nil
 	}
-	resolved, err := h.d.store.ResolveNotification(id, time.Now(), FactNotificationRead)
+	resolved, err := h.d.store.ResolveNotification(id, h.d.clock.Wall(), FactNotificationRead)
 	if err != nil {
 		return err
 	}

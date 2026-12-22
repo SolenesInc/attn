@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
+
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 // Tripwire above normal concurrent editing burst (measured max single-session ops < 50);
@@ -53,7 +55,7 @@ func (s *Store) SaveAttnDocSidecar(profileID, docKey string, rev int, state json
 	if len(state) == 0 {
 		state = json.RawMessage(`{}`)
 	}
-	now := time.Now().UTC().Format(time.RFC3339Nano)
+	now := stepclock.Process().Wall().UTC().Format(time.RFC3339Nano)
 	_, err := s.home.db.Exec(
 		`INSERT INTO attndoc_sidecar (profile_id, doc_key, rev, state, updated_at)
 		 VALUES (?, ?, ?, ?, ?)
@@ -72,7 +74,7 @@ func (s *Store) AppendAttnDocSidecarOp(profileID, docKey string, op AttnDocSidec
 	if len(op.Author) == 0 {
 		op.Author = json.RawMessage(`{}`)
 	}
-	now := time.Now().UTC().Format(time.RFC3339Nano)
+	now := stepclock.Process().Wall().UTC().Format(time.RFC3339Nano)
 	if op.CreatedAt == "" {
 		op.CreatedAt = now
 	}

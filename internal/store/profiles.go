@@ -20,6 +20,7 @@ import (
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/rankkey"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 var errNoTerminal = errors.New("no terminal named: a chat pane holds none")
@@ -98,7 +99,7 @@ func (s *Store) profilesTxSeq(fn func(tx *sql.Tx, now string) error) (int64, err
 		return 0, err
 	}
 	defer tx.Rollback()
-	at := time.Now().UTC()
+	at := stepclock.Process().Wall().UTC()
 	now := at.Format(sortableTimeFormat)
 	if err := fn(tx, now); err != nil {
 		return 0, err
@@ -412,7 +413,7 @@ func (s *Store) CreateProfile(name string, createdFact ...string) (profiles.Prof
 			return err
 		}
 		if fact := firstNonEmpty(createdFact); fact != "" {
-			if _, err := appendBusEventWith(tx, BusEvent{Name: fact, Subject: profile.ID}, time.Now()); err != nil {
+			if _, err := appendBusEventWith(tx, BusEvent{Name: fact, Subject: profile.ID}, stepclock.Process().Wall()); err != nil {
 				return err
 			}
 		}
@@ -500,7 +501,7 @@ func (s *Store) RenameProfile(id, name string, expectedRevision int64, facts ...
 		if err := bumpProfile(tx, &profile); err != nil {
 			return err
 		}
-		_, err = appendBusEventsWith(tx, facts, time.Now())
+		_, err = appendBusEventsWith(tx, facts, stepclock.Process().Wall())
 		return err
 	})
 	return profile, err
@@ -1032,7 +1033,7 @@ func (s *Store) DeleteProfile(id string, expectedRevision int64, members int, fa
 			return err
 		}
 		if len(facts) > 0 {
-			nowAt := time.Now()
+			nowAt := stepclock.Process().Wall()
 			f := facts[0]
 			if err := appendFactsForIDs(tx, f.AskClosed, closedAsks, nowAt); err != nil {
 				return err
@@ -2412,7 +2413,7 @@ func (s *Store) unplaceSessionsLocked(reason, where string, args ...any) {
 		log.Printf("[store] %s: listing placed sessions: %v", reason, err)
 		return
 	}
-	at := time.Now().UTC()
+	at := stepclock.Process().Wall().UTC()
 	for _, id := range sessionIDs {
 		if err := s.unplaceSessionLocked(at, protocol.SessionID(id)); err != nil {
 			log.Printf("[store] %s: removing the pane of session %s: %v", reason, id, err)

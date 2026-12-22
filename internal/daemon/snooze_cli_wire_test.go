@@ -13,7 +13,6 @@ import (
 )
 
 func TestSnoozeSocketRepliesAndLedgerVisibility(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		registerSessions(t, w, cli, "self", "other")

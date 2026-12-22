@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/victorarias/attn/internal/harness"
 
@@ -46,7 +45,7 @@ func (d *Daemon) handleAutomationDeliveryError(run *store.AutomationRun, deliver
 		return current, errors.Join(deliveryErr, err)
 	}
 	if !diskFull && errors.As(deliveryErr, &retryable) {
-		recordErr := d.store.RecordAutomationRunRetryableFailure(run.ID, deliveryErr.Error(), time.Now())
+		recordErr := d.store.RecordAutomationRunRetryableFailure(run.ID, deliveryErr.Error(), d.clock.Wall())
 		d.broadcastAutomationsChanged(run.DefinitionID)
 		current, err := d.store.GetAutomationRun(run.ID)
 		return current, errors.Join(deliveryErr, recordErr, err)
@@ -60,7 +59,7 @@ func (d *Daemon) handleAutomationDeliveryError(run *store.AutomationRun, deliver
 	if errors.As(deliveryErr, &fixable) {
 		fix = &store.AutomationRunFix{Agent: string(fixable.Fix.Harness), Directory: fixable.Fix.Dir}
 	}
-	if err := d.store.MarkAutomationRunFailed(run.ID, deliveryErr.Error(), fix, diskFull, time.Now()); err != nil {
+	if err := d.store.MarkAutomationRunFailed(run.ID, deliveryErr.Error(), fix, diskFull, d.clock.Wall()); err != nil {
 		persistErr = errors.Join(persistErr, fmt.Errorf("mark run failed: %w", err))
 	}
 	d.broadcastAutomationsChanged(run.DefinitionID)
@@ -108,7 +107,7 @@ func (d *Daemon) cancelAutomationRun(run *store.AutomationRun, reason, message s
 	if run.LaunchedAt != nil {
 		return d.store.GetAutomationRun(run.ID)
 	}
-	now := time.Now()
+	now := d.clock.Wall()
 	var persistErr error
 	if err := d.recordAutomationRunSeedOutcome(run, automationFailureComment(run, message)); err != nil {
 		persistErr = errors.Join(persistErr, err)
@@ -225,7 +224,7 @@ func (d *Daemon) deliverAutomationRun(ctx context.Context, run *store.Automation
 		return err
 	}
 	pausepoint.At(pausepoint.AutomationAgentStarted)
-	if err := d.store.SetAutomationRunLaunched(run.ID, time.Now()); err != nil {
+	if err := d.store.SetAutomationRunLaunched(run.ID, d.clock.Wall()); err != nil {
 		d.logf("automation run %s save launched: %v", run.ID, err)
 	}
 	if launch != nil {
@@ -342,7 +341,7 @@ func (d *Daemon) finalizeAutomationRun(run *store.AutomationRun, result automati
 		return err
 	}
 	seq, inserted, err := d.store.MarkAutomationRunDeliveredWithEvent(
-		run.ID, string(result.Resolved), log.events[0], time.Now(),
+		run.ID, string(result.Resolved), log.events[0], d.clock.Wall(),
 	)
 	if err != nil {
 		return err

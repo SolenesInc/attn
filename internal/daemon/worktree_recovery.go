@@ -447,7 +447,7 @@ func (d *Daemon) handleWorktreeRemovalPreviewWS(client *wsClient, msg *protocol.
 			}
 		})
 		event := protocol.WorktreeRemovalPreviewResultEvent{Event: protocol.EventWorktreeRemovalPreviewResult, RequestID: msg.RequestID, Success: true}
-		preview, err := d.previewWorktreeRemovals(ctx, time.Now(), d.worktreeAccessFor(ctx, client.selectedProfile()), func(progress protocol.WorktreeRemovalPreviewProgress) {
+		preview, err := d.previewWorktreeRemovals(ctx, d.clock.Wall(), d.worktreeAccessFor(ctx, client.selectedProfile()), func(progress protocol.WorktreeRemovalPreviewProgress) {
 			d.sendToClient(client, protocol.WorktreeRemovalPreviewProgressEvent{Event: protocol.EventWorktreeRemovalPreviewProgress, RequestID: msg.RequestID, Progress: progress})
 		})
 		if err != nil {

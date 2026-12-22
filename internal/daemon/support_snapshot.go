@@ -211,7 +211,7 @@ func (d *Daemon) handleSupportSnapshot(client *wsClient, msg *protocol.SupportSn
 		ProtocolVersion:       protocol.ProtocolVersion,
 		DaemonInstanceID:      d.daemonInstanceID,
 		DaemonStartedAtUnixMs: int(d.startedAt.UnixMilli()),
-		CapturedAtUnixMs:      int(time.Now().UnixMilli()),
+		CapturedAtUnixMs:      int(d.clock.Wall().UnixMilli()),
 		Backend:               "shared",
 		WarningCodes:          warningCodes,
 		TraceCapacity:         supportInputTraceCapacity,

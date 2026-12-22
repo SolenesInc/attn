@@ -312,7 +312,7 @@ func (d *Daemon) runLaunch(ctx context.Context, req *spawnRequest) (placementOut
 
 func (d *Daemon) markLaunchStep(req *spawnRequest, index int, state protocol.LaunchStepState, failure error) {
 	step := &req.launch.steps[index].LaunchStep
-	now := time.Now().UTC().Format(time.RFC3339Nano)
+	now := d.clock.Wall().UTC().Format(time.RFC3339Nano)
 	step.State, step.Error = state, nil
 	switch state {
 	case protocol.LaunchStepStateRunning:
@@ -372,7 +372,7 @@ func (d *Daemon) failLaunchBeforeItsStepsLocked(id protocol.SessionID, userStart
 		return
 	}
 	step := stored.Steps[index]
-	step.State, step.Error, step.FinishedAt = protocol.LaunchStepStateFailed, protocol.Ptr(failure.Error()), protocol.Ptr(time.Now().UTC().Format(time.RFC3339Nano))
+	step.State, step.Error, step.FinishedAt = protocol.LaunchStepStateFailed, protocol.Ptr(failure.Error()), protocol.Ptr(d.clock.Wall().UTC().Format(time.RFC3339Nano))
 	if err := d.store.SetLaunchStep(id, index, step, busFact(FactSessionLaunchChanged, string(id))); err != nil {
 		d.logf("launch %s: record step %s: %v", id, step.Kind, err)
 	} else {

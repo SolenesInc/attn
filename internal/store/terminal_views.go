@@ -7,6 +7,7 @@ import (
 
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 type TerminalView struct {
@@ -23,7 +24,7 @@ func (s *Store) SaveTerminalView(v TerminalView) error {
 	}
 	if _, err := s.home.db.Exec(`INSERT INTO terminal_views (terminal_id, link, profile_id, created_at) VALUES (?, ?, ?, ?)
 		ON CONFLICT(terminal_id) DO UPDATE SET link = excluded.link, profile_id = excluded.profile_id`,
-		v.TerminalID, v.Link, v.ProfileID, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+		v.TerminalID, v.Link, v.ProfileID, stepclock.Process().Wall().UTC().Format(time.RFC3339Nano)); err != nil {
 		return fmt.Errorf("save the %s view of terminal %s: %w", v.Link, v.TerminalID, err)
 	}
 	return nil

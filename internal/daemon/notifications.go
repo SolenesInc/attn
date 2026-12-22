@@ -100,12 +100,12 @@ func (d *Daemon) sendNotificationMarkReadWSResult(client *wsClient, requestID st
 	var markErr error
 	if notificationID != nil && *notificationID != "" {
 		var marked bool
-		marked, markErr = ps.MarkNotificationRead(*notificationID, time.Now(), FactNotificationRead)
+		marked, markErr = ps.MarkNotificationRead(*notificationID, d.clock.Wall(), FactNotificationRead)
 		if marked {
 			markedIDs = []string{*notificationID}
 		}
 	} else {
-		markedIDs, markErr = ps.MarkAllNotificationsRead(time.Now(), FactNotificationRead)
+		markedIDs, markErr = ps.MarkAllNotificationsRead(d.clock.Wall(), FactNotificationRead)
 	}
 	if markErr != nil {
 		fail(markErr.Error())
@@ -166,7 +166,7 @@ func (d *Daemon) notifyTaskTerminalFailure(t *jobs.Job) {
 	}
 	record := renderer(t)
 	record.ID = taskFailureNotificationID(t)
-	record, created, err := d.store.RaiseNotification(record, time.Now(), FactNotificationCreated)
+	record, created, err := d.store.RaiseNotification(record, d.clock.Wall(), FactNotificationCreated)
 	if err != nil {
 		d.logf("notifications: add task-failure notification for %s: %v", t.ID, err)
 		return
@@ -189,7 +189,7 @@ func (d *Daemon) resolveTaskFailure(t *jobs.Job) {
 		return
 	}
 	id := taskFailureNotificationID(t)
-	resolved, err := d.store.ResolveNotification(id, time.Now(), FactNotificationRead)
+	resolved, err := d.store.ResolveNotification(id, d.clock.Wall(), FactNotificationRead)
 	if err != nil {
 		d.logf("notifications: resolve task-failure notification for %s: %v", t.ID, err)
 		return

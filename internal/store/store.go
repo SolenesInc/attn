@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/sessioncost"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/who"
 
 	"github.com/victorarias/attn/internal/git"
@@ -703,7 +704,7 @@ func deleteSessionRows(db *sql.DB, id protocol.SessionID, closedAskFact string) 
 	if err != nil {
 		return nil, err
 	}
-	if err := appendFactsForIDs(tx, closedAskFact, asks, time.Now()); err != nil {
+	if err := appendFactsForIDs(tx, closedAskFact, asks, stepclock.Process().Wall()); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -993,7 +994,7 @@ func (s *Store) UpdateSessionLabel(id protocol.SessionID, label string, facts ..
 	if n, err := res.RowsAffected(); err != nil {
 		return err
 	} else if n > 0 {
-		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+		if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 			return err
 		}
 	}
@@ -1040,7 +1041,7 @@ func (s *Store) SetSessionAgent(id protocol.SessionID, to ChatHarness, facts ...
 	if _, err := tx.Exec(`UPDATE sessions SET agent = ?, launch_intent = ? WHERE id = ?`, to.Agent, string(replaced), id); err != nil {
 		return err
 	}
-	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+	if _, err := appendBusEventsWith(tx, facts, stepclock.Process().Wall()); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -1905,7 +1906,7 @@ func (s *Store) UpdatePRDetails(id string, mergeable *bool, mergeableState, ciSt
 		v := boolToInt(*mergeable)
 		mergeableVal = &v
 	}
-	now := time.Now().Format(time.RFC3339)
+	now := stepclock.Process().Wall().Format(time.RFC3339)
 
 	tx, err := s.home.db.Begin()
 	if err != nil {
@@ -2119,7 +2120,7 @@ func (s *Store) MarkPRVisited(prID string) {
 		return
 	}
 
-	now := time.Now().Format(time.RFC3339)
+	now := stepclock.Process().Wall().Format(time.RFC3339)
 	s.execLog(`
 		INSERT INTO pr_interactions (pr_id, last_visited_at, last_seen_sha, last_seen_comment_count, last_seen_ci_status)
 		VALUES (?, ?, ?, ?, ?)
@@ -2147,7 +2148,7 @@ func (s *Store) MarkPRApproved(prID string) {
 		return
 	}
 
-	now := time.Now().Format(time.RFC3339)
+	now := stepclock.Process().Wall().Format(time.RFC3339)
 	s.execLog(`
 		INSERT INTO pr_interactions (pr_id, last_visited_at, last_approved_at, last_seen_sha, last_seen_comment_count, last_seen_ci_status)
 		VALUES (?, ?, ?, ?, ?, ?)
@@ -2171,7 +2172,7 @@ func (s *Store) SetPRHot(prID string) {
 		return
 	}
 
-	now := time.Now().Format(time.RFC3339)
+	now := stepclock.Process().Wall().Format(time.RFC3339)
 	s.execLog(`UPDATE prs SET heat_state = ?, last_heat_activity_at = ? WHERE id = ?`,
 		protocol.HeatStateHot, now, prID)
 }
@@ -2184,7 +2185,7 @@ func (s *Store) DecayHeatStates() {
 		return
 	}
 
-	now := time.Now()
+	now := stepclock.Process().Wall()
 	warmThreshold := now.Add(-protocol.HeatHotDuration).Format(time.RFC3339)
 	coldThreshold := now.Add(-protocol.HeatWarmDuration).Format(time.RFC3339)
 
@@ -2219,7 +2220,7 @@ func (s *Store) GetPRsNeedingDetailRefresh() []*protocol.PR {
 		}
 	}
 
-	now := time.Now()
+	now := stepclock.Process().Wall()
 	var result []*protocol.PR
 
 	rows, err := s.home.db.Query(selectPRs + ` WHERE muted = 0`)
@@ -2428,7 +2429,7 @@ func (s *Store) UpsertRecentLocation(profileID, host, path, repoRoot string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	now := time.Now().Format(time.RFC3339)
+	now := stepclock.Process().Wall().Format(time.RFC3339)
 	if s.home.db == nil {
 		if s.recentLocations == nil {
 			s.recentLocations = make(map[recentLocationKey]*protocol.RecentLocation)
@@ -2555,7 +2556,7 @@ func (s *Store) getRecentLocations(profileID string, limit int, homeOnly bool) [
 	for _, loc := range merged {
 		result = append(result, loc)
 	}
-	now := time.Now()
+	now := stepclock.Process().Wall()
 	sort.Slice(result, func(i, j int) bool {
 		si := frecencyScore(result[i].UseCount, result[i].LastSeen, now)
 		sj := frecencyScore(result[j].UseCount, result[j].LastSeen, now)

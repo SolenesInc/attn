@@ -90,7 +90,7 @@ func (d *Daemon) handleSenderPair(conn net.Conn, msg *protocol.SenderPairMessage
 		return
 	}
 	pairing := &senderPairing{
-		request: protocol.SenderPairingRequest{ID: uuid.NewString(), Name: name, Code: fmt.Sprintf("%04d", code.Int64()), RequestedAt: time.Now().UTC().Format(time.RFC3339Nano)},
+		request: protocol.SenderPairingRequest{ID: uuid.NewString(), Name: name, Code: fmt.Sprintf("%04d", code.Int64()), RequestedAt: d.clock.Wall().UTC().Format(time.RFC3339Nano)},
 		allowed: make(chan senderPairingDecision, 1),
 	}
 	d.home.senders.mu.Lock()
@@ -131,7 +131,7 @@ func (d *Daemon) handleSenderPair(conn net.Conn, msg *protocol.SenderPairMessage
 			return
 		}
 		token := rand.Text() + rand.Text()
-		sender := store.PairedSender{PairedSender: protocol.PairedSender{ID: uuid.NewString(), Name: name, CreatedAt: time.Now().UTC().Format(time.RFC3339)}, ProfileID: decision.profileID}
+		sender := store.PairedSender{PairedSender: protocol.PairedSender{ID: uuid.NewString(), Name: name, CreatedAt: d.clock.Wall().UTC().Format(time.RFC3339)}, ProfileID: decision.profileID}
 		ps := d.profileStore(decision.profileID)
 		if err := ps.AddPairedSender(sender, senderTokenHash(token), busFact(FactSendersChanged, "")); err != nil {
 			d.sendError(conn, err.Error())
@@ -223,7 +223,7 @@ func (d *Daemon) requirePairedSender(token string) (*store.PairedSender, error) 
 	if strings.TrimSpace(token) == "" {
 		return nil, errors.New("sending as the user needs a paired sender's token; pair this program once with attn send pair --name <name>, which the user allows in the attn app")
 	}
-	sender, err := d.store.UsePairedSender(senderTokenHash(strings.TrimSpace(token)), time.Now())
+	sender, err := d.store.UsePairedSender(senderTokenHash(strings.TrimSpace(token)), d.clock.Wall())
 	if err != nil {
 		return nil, err
 	}
@@ -310,7 +310,7 @@ func (d *Daemon) noteTerminalFocus(terminal protocol.TerminalID) {
 	if err != nil {
 		return
 	}
-	if err := d.profileStore(profileID).RecordSessionFocus(session, time.Now()); err != nil {
+	if err := d.profileStore(profileID).RecordSessionFocus(session, d.clock.Wall()); err != nil {
 		d.logf("session focus: %s: %v", session, err)
 	}
 }

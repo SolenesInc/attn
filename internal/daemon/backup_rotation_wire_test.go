@@ -21,7 +21,7 @@ const (
 )
 
 func TestTheDaemonBacksUpOnStartKeepingTheNewestRotationAndPreMigrationSnapshots(t *testing.T) {
-	inProcess(t, needsSteppedClock)
+	startsIn2000(t)
 	t.Setenv("ATTN_INSTANCE", "backups")
 	var backups string
 	var rotating, premigration []string
@@ -56,7 +56,7 @@ func TestTheDaemonBacksUpOnStartKeepingTheNewestRotationAndPreMigrationSnapshots
 }
 
 func TestTheDaemonBacksUpInADataDirectoryWhosePathHoldsURICharacters(t *testing.T) {
-	inProcess(t, needsSteppedClock)
+	startsIn2000(t)
 	prepared := setWorldEnv(t, testworld.PrepareInDataDirNamed(t, "my data #1?100%25", ""))
 	preparedBackupStart(t, prepared, func(t *testing.T, w *world) {
 		w.advance(0)

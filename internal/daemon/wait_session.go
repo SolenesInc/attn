@@ -19,7 +19,7 @@ func (d *Daemon) handleWaitSession(msg *protocol.WaitSessionMessage) error {
 	if err != nil || ps.GetSession(sessionID) == nil {
 		return fmt.Errorf("unknown live session %s", sessionID)
 	}
-	if !msg.Until.After(time.Now()) {
+	if !msg.Until.After(d.clock.Wall()) {
 		return fmt.Errorf("session %s: a wait until %s is in the past; choose a future time", sessionID, msg.Until.Format(time.RFC3339))
 	}
 	request := prompts.RenderText("session", "wait-request", prompts.Values{

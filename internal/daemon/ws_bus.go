@@ -62,7 +62,7 @@ func (d *Daemon) handleBusSetConsumerEnabled(client *wsClient, msg *protocol.Bus
 		d.sendToClient(client, result)
 		return
 	}
-	if _, err := d.store.SetBusConsumerEnabled(name, msg.Enabled, time.Now()); err != nil {
+	if _, err := d.store.SetBusConsumerEnabled(name, msg.Enabled, d.clock.Wall()); err != nil {
 		result.Error = protocol.Ptr(err.Error())
 		d.sendToClient(client, result)
 		return

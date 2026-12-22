@@ -338,7 +338,7 @@ func (d *Daemon) releaseUnresumableSingleton(definitionID int, agent string) err
 	if d.automationSessionIsLive(binding.SessionID) || d.conversationReady(agent, strings.TrimSpace(d.store.GetResumeSessionID(binding.SessionID))) {
 		return nil
 	}
-	return d.store.ReleaseAutomationContinuityBindings(definitionID, store.AutomationBindingReleasedUnresumable, time.Now())
+	return d.store.ReleaseAutomationContinuityBindings(definitionID, store.AutomationBindingReleasedUnresumable, d.clock.Wall())
 }
 
 func (d *Daemon) releaseContinuityFromAnotherMachine(definitionID int, key string) error {
@@ -349,5 +349,5 @@ func (d *Daemon) releaseContinuityFromAnotherMachine(definitionID int, key strin
 	if entry := d.store.SessionLedgerEntry(binding.SessionID); entry == nil || protocol.Deref(entry.Host) == "" {
 		return nil
 	}
-	return d.store.ReleaseAutomationContinuityBinding(definitionID, key, store.AutomationBindingReleasedOtherMachine, time.Now())
+	return d.store.ReleaseAutomationContinuityBinding(definitionID, key, store.AutomationBindingReleasedOtherMachine, d.clock.Wall())
 }

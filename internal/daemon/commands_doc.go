@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -19,6 +18,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -266,7 +266,7 @@ func (d *Daemon) runDocEdit(ctx context.Context, c command.Caller, a command.Doc
 		Path:      backing.Path(),
 		Source:    store.FileActivitySourceEdited,
 		SessionID: c.Session,
-		At:        time.Now(),
+		At:        d.clock.Wall(),
 	})
 	return result, nil
 }
@@ -310,7 +310,7 @@ func (d *Daemon) runDocComment(_ context.Context, c command.Caller, a command.Do
 				ID:        uuid.NewString(),
 				Author:    author,
 				Text:      text,
-				CreatedAt: time.Now().UTC(),
+				CreatedAt: d.clock.Wall().UTC(),
 			}},
 		}
 		if seqErr := ld.sequence(liveDocEntry{Kind: liveDocThreadOpen, Thread: &thread}, liveDocDaemonClient); seqErr != nil {
@@ -344,7 +344,7 @@ func (d *Daemon) runDocReply(_ context.Context, c command.Caller, a command.DocR
 		ID:        uuid.NewString(),
 		Author:    author,
 		Text:      text,
-		CreatedAt: time.Now().UTC(),
+		CreatedAt: d.clock.Wall().UTC(),
 	}
 	result := protocol.DocReplyResult{Path: backing.Display(), ThreadID: threadID, MessageID: msg.ID}
 	_, _, err = d.changeLiveDocBackingForAgent(backing, true, false, func(ld *liveDoc) error {
@@ -483,7 +483,7 @@ func (ld *liveDoc) agentEdit(old, replacement, note string, author livedoc.Autho
 		splices[i].At += start
 	}
 	op := livedoc.Op{ID: uuid.NewString(), Base: ld.rev, Client: liveDocDaemonClient, Splices: splices}
-	edit := livedoc.Edit{ID: uuid.NewString(), Author: author, Activity: agentEditActivity, At: time.Now()}
+	edit := livedoc.Edit{ID: uuid.NewString(), Author: author, Activity: agentEditActivity, At: stepclock.Process().Wall()}
 	return "", ld.sequence(liveDocEntry{Kind: liveDocSplices, Op: &op, Edit: &edit}, liveDocDaemonClient)
 }
 
@@ -775,7 +775,7 @@ func (d *Daemon) handleDocThreadAct(client *wsClient, msg *protocol.DocThreadAct
 					ID:        openingID,
 					Author:    livedoc.Author{Kind: livedoc.AuthorUser},
 					Text:      text,
-					CreatedAt: time.Now().UTC(),
+					CreatedAt: d.clock.Wall().UTC(),
 					Pending:   pending,
 				}},
 			}
@@ -830,7 +830,7 @@ func (d *Daemon) handleDocThreadAct(client *wsClient, msg *protocol.DocThreadAct
 				ID:        uuid.NewString(),
 				Author:    livedoc.Author{Kind: livedoc.AuthorUser},
 				Text:      text,
-				CreatedAt: time.Now().UTC(),
+				CreatedAt: d.clock.Wall().UTC(),
 				Pending:   pending,
 			}
 			var seqErr error

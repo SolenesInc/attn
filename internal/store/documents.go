@@ -11,6 +11,7 @@ import (
 
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/who"
 )
 
@@ -202,7 +203,7 @@ func (s *Store) DeleteDocumentCollection(namespace, collection string, removedFa
 		if build == nil {
 			continue
 		}
-		if _, err := appendBusEventWith(tx, build(n), time.Now()); err != nil {
+		if _, err := appendBusEventWith(tx, build(n), stepclock.Process().Wall()); err != nil {
 			return 0, fmt.Errorf("store: recording deletion of %s/%s: %w", namespace, collection, err)
 		}
 	}

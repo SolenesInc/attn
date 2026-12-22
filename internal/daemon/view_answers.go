@@ -243,7 +243,7 @@ func (d *Daemon) sendView(client *wsClient, profileID string, msg *protocol.View
 	if err := d.profileStore(profileID).CommitViewFiles(answers.Owner, answers.Files); err != nil {
 		return protocol.ViewSent{}, err
 	}
-	now := time.Now().UTC()
+	now := d.clock.Wall().UTC()
 	responses, summary := viewResponses(tile.document.path, view, answers, now)
 	encoded, err := json.MarshalIndent(responses, "", "  ")
 	if err != nil {

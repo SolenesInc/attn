@@ -9,6 +9,7 @@ import (
 
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -160,7 +161,7 @@ func (r *terminalRegistry) sync(bindings []store.TerminalBinding) {
 		entry.copied = binding.Copied
 		entry.holder = terminalHolder{ask: binding.AskID, moveCheck: binding.MoveCheck, chatSignIn: binding.ChatSignIn}
 	}
-	now := time.Now()
+	now := stepclock.Process().Wall()
 	for id, entry := range r.byID {
 		if _, kept := bound[id]; !kept {
 			delete(r.byID, id)

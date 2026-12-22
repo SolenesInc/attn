@@ -85,7 +85,7 @@ func (d *Daemon) setWorktreeKeep(ctx context.Context, path string, keep bool) (*
 
 func (d *Daemon) setWorktreeKeepProtected(_ foregroundCleanupProtection, path string, keep bool) (*protocol.Worktree, error) {
 	path = localMachine().canonicalize(path).path
-	if !d.store.SetWorktreePin(path, keep, time.Now()) {
+	if !d.store.SetWorktreePin(path, keep, d.clock.Wall()) {
 		return nil, &worktreeNotFoundError{path: path}
 	}
 	wt := d.store.GetWorktree(path)

@@ -141,7 +141,7 @@ func (c *Client) conditionalGet(ctx context.Context, path string) ([]byte, error
 		return nil, err
 	}
 
-	now := time.Now()
+	now := stepclock.Process().Wall()
 	c.responsesMu.Lock()
 	defer c.responsesMu.Unlock()
 	switch etag := resp.Header.Get("ETag"); {
@@ -298,7 +298,7 @@ func (c *Client) IsRateLimited(resource string) (bool, time.Time) {
 		return false, time.Time{}
 	}
 
-	if info.Remaining < 5 && time.Now().Before(info.ResetAt) {
+	if info.Remaining < 5 && stepclock.Process().Wall().Before(info.ResetAt) {
 		return true, info.ResetAt
 	}
 

@@ -11,6 +11,7 @@ import (
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessioncost"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 type SessionRuntimeState struct {
@@ -142,7 +143,7 @@ func (s *Store) SaveSessionRuntimeBundle(
 	onCommit func(factSeqs []int64),
 ) (bool, []int64, error) {
 	if now.IsZero() {
-		now = time.Now()
+		now = stepclock.Process().Wall()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

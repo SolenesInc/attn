@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/protocol"
@@ -74,7 +73,7 @@ func (d *Daemon) renameCrewMember(key, name string) (crewRenaming, error) {
 	var previous string
 	moved, _, err := d.relocateCrewHome(member, doc.Rev, filepath.Dir(member.Home), name, func(move store.CrewHomeMove, updated store.BusEvent) ([]store.DocumentWriteResult, error) {
 		var written []store.DocumentWriteResult
-		previous, written, err = d.store.RenameCrewMemberMovingHome(member.ID, name, move, time.Now(), updated)
+		previous, written, err = d.store.RenameCrewMemberMovingHome(member.ID, name, move, d.clock.Wall(), updated)
 		return written, err
 	})
 	if err != nil {

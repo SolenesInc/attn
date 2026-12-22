@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/layouttree"
@@ -234,7 +233,7 @@ func (d *Daemon) reloadFollowed(ctx context.Context, view store.KeptView) (int, 
 		if sameViewFiles(newest, files) {
 			return view.Version, false, nil
 		}
-		saved := store.ViewVersion{Note: "from " + view.Follows, SavedAt: time.Now()}
+		saved := store.ViewVersion{Note: "from " + view.Follows, SavedAt: d.clock.Wall()}
 		version, err := d.store.SaveFollowedViewVersion(view.ProfileID, view.Name, view.Version, view.Follows, viewMachine(files, view.MachineID, d.machineFor("").ID()), saved, files)
 		if errors.Is(err, store.ErrStaleView) {
 			files, err = d.followedFiles(view.Follows)

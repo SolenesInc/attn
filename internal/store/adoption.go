@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 type Adoption struct {
@@ -121,7 +122,7 @@ func (s *Store) CommitAdoption(a Adoption) (AdoptionOutcome, error) {
 			return outcome, fmt.Errorf("adopt conversation %s: %w", a.Conversation, err)
 		}
 	}
-	at := time.Now().UTC().Format(time.RFC3339Nano)
+	at := stepclock.Process().Wall().UTC().Format(time.RFC3339Nano)
 	if _, err := tx.Exec(`
 		INSERT INTO sessions (
 			id, user_label, agent, kind, directory, profile_id, launched_at, context_window_cap,

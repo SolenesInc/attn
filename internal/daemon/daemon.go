@@ -476,7 +476,7 @@ func New(socketPath string) *Daemon {
 		pidPath:             pidPath,
 		dataRoot:            dataRoot,
 		wsHub:               newWSHub(),
-		startedAt:           time.Now(),
+		startedAt:           stepclock.Process().Wall(),
 		tileDocuments:       newTileDocumentWatch(),
 		viewRuns:            newViewRuns(),
 		logger:              logger,
@@ -659,7 +659,7 @@ func (d *Daemon) Start() error {
 	if d.enrollmentStatus().IsHome() {
 		d.configureOutposts()
 	}
-	run, previous, err := d.beginRun(time.Now())
+	run, previous, err := d.beginRun(d.clock.Wall())
 	if err != nil {
 		d.logf("daemon run: %v", err)
 	}
@@ -748,7 +748,7 @@ func (d *Daemon) Start() error {
 		d.life.Go("pollPRs", d.pollPRs)
 		d.life.Go("refreshGitHubHostsLoop", d.refreshGitHubHostsLoop)
 	})
-	recoveryStartedAt, moduleRunsEndBefore := d.clock.Wall(), time.Now()
+	recoveryStartedAt, moduleRunsEndBefore := d.clock.Wall(), d.clock.Now()
 
 	d.life.Go("monitorBranches", d.monitorBranches)
 
@@ -2018,7 +2018,7 @@ func (d *Daemon) terminateSession(sessionID protocol.SessionID, sig syscall.Sign
 		d.logf("session teardown failed for %s: requested=%s error=%v", sessionID, signalName(sig), err)
 		d.sessionMonitor(sessionID).MarkForcedStop()
 		if d.store != nil {
-			if markErr := d.store.MarkSessionIntentionalClose(sessionID, time.Now()); markErr != nil {
+			if markErr := d.store.MarkSessionIntentionalClose(sessionID, d.clock.Wall()); markErr != nil {
 				d.logf("session teardown intent failed for %s: %v", sessionID, markErr)
 			}
 		}
@@ -2037,7 +2037,7 @@ func (d *Daemon) markSessionTerminationIntent(sessionID protocol.SessionID) erro
 	}
 	d.sessionMonitor(sessionID).MarkForcedStop()
 	if d.store != nil {
-		if err := d.store.MarkSessionIntentionalClose(sessionID, time.Now()); err != nil {
+		if err := d.store.MarkSessionIntentionalClose(sessionID, d.clock.Wall()); err != nil {
 			return err
 		}
 	}
@@ -2117,7 +2117,7 @@ func (d *Daemon) prepareSessionTeardownLocked(sessionID protocol.SessionID, life
 			return nil, err
 		}
 	}
-	driverRun, err := d.store.PrepareSessionTeardown(sessionID, d.primaryTerminal(sessionID), store.AgentDriverReportCursor{PluginName: retired.Owner, RunID: retired.ID, Seq: retired.Sequence, Route: retired.Route}, time.Now())
+	driverRun, err := d.store.PrepareSessionTeardown(sessionID, d.primaryTerminal(sessionID), store.AgentDriverReportCursor{PluginName: retired.Owner, RunID: retired.ID, Seq: retired.Sequence, Route: retired.Route}, d.clock.Wall())
 	if err != nil {
 		_, _ = d.agentCloseCall(protocol.AgentLaunchCloseMessage{SessionID: sessionID, Phase: "cancel", Driver: prepared.Driver})
 		lifecycleLock.unlock()
@@ -2157,7 +2157,7 @@ func (d *Daemon) resumeSessionTeardown(sessionID protocol.SessionID) *sessionTea
 		lifecycleLock.unlock()
 		return nil
 	}
-	driverRun, found, err := d.store.PrepareExistingSessionTeardown(sessionID, time.Now())
+	driverRun, found, err := d.store.PrepareExistingSessionTeardown(sessionID, d.clock.Wall())
 	if err != nil {
 		lifecycleLock.unlock()
 		d.logf("session teardown recovery failed for %s: %v", sessionID, err)
@@ -2330,7 +2330,7 @@ func (d *Daemon) closeSessionRecord(sessionID protocol.SessionID, closed store.S
 		}
 	}
 	return d.recordSessionClose(sessionID, d.store.Get(sessionID), func() (store.SessionClosure, error) {
-		return d.store.CloseSession(sessionID, closed, time.Now(), FactAskClosed)
+		return d.store.CloseSession(sessionID, closed, d.clock.Wall(), FactAskClosed)
 	})
 }
 
@@ -3977,7 +3977,7 @@ func (d *Daemon) doPRPoll() {
 					}
 				} else {
 					d.logf("PR poll rate limited for %s (unknown reset time)", host)
-					resetAt := time.Now().Add(60 * time.Second)
+					resetAt := d.clock.Wall().Add(60 * time.Second)
 					if earliestReset.IsZero() || resetAt.Before(earliestReset) {
 						earliestReset = resetAt
 					}

@@ -20,7 +20,7 @@ import (
 )
 
 func TestBackupsTakenWithinOneSecondKeepTheLaterStateThroughRotation(t *testing.T) {
-	inProcess(t, needsSteppedClock)
+	startsIn2000(t)
 	var backups string
 	var earlier []string
 	preparedBackupUpgrade(t, func(dir string) {

@@ -6,7 +6,6 @@ import (
 	"net"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/docstore"
@@ -21,7 +20,7 @@ func (d *Daemon) ensureCrewCollections() {
 	}
 	schema := crew.MembersSchema()
 	fact := collectionRedeclaredFact(schema.Namespace, schema.Collection)
-	redeclared, err := d.store.DefineDocumentCollection(schema, time.Now(), fact)
+	redeclared, err := d.store.DefineDocumentCollection(schema, d.clock.Wall(), fact)
 	if err != nil {
 		d.logf("crew: declaring %s/%s: %v", schema.Namespace, schema.Collection, err)
 		return
@@ -145,9 +144,9 @@ func (d *Daemon) commitCrewMember(schema docstore.CollectionSchema, member crew.
 	write := store.DocumentWrite{Schema: schema, ID: member.ID, Body: body, Expected: &expected}
 	var written store.DocumentWriteResult
 	if setting == nil {
-		written, _, err = d.store.CommitDocumentWriteWithEvents(write, docFact, sideFacts, time.Now())
+		written, _, err = d.store.CommitDocumentWriteWithEvents(write, docFact, sideFacts, d.clock.Wall())
 	} else {
-		written, err = d.store.CommitCrewSettings(write, docFact, time.Now(), *setting, sideFacts...)
+		written, err = d.store.CommitCrewSettings(write, docFact, d.clock.Wall(), *setting, sideFacts...)
 	}
 	d.unlockGardenRoles()
 	if err != nil {

@@ -137,7 +137,7 @@ func failedRow(row store.UpdateRunOutpost, err error) store.UpdateRunOutpost {
 
 func (d *Daemon) homeBridged() {
 	status := d.enrollmentStatus()
-	d.recordSharedBuild(sharedBuild{HomeID: status.HomeID, Build: d.bridgeIdentity().Build, At: time.Now()})
+	d.recordSharedBuild(sharedBuild{HomeID: status.HomeID, Build: d.bridgeIdentity().Build, At: d.clock.Wall()})
 	defer pausepoint.At(pausepoint.HomeBridged)
 	r := &d.outpost
 	r.mu.Lock()

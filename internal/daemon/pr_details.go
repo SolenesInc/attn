@@ -112,9 +112,9 @@ func (d *Daemon) fetchPRDetailsOnConnect() {
 	if homeCtx.Err() != nil {
 		return
 	}
-	if !d.home.launchFetch.begin(time.Now()) {
+	if !d.home.launchFetch.begin(d.clock.Wall()) {
 		return
 	}
 	askedEveryPR := d.fetchAllPRDetails(homeCtx)
-	d.home.launchFetch.end(askedEveryPR, time.Now())
+	d.home.launchFetch.end(askedEveryPR, d.clock.Wall())
 }

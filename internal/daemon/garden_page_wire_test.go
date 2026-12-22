@@ -14,7 +14,6 @@ import (
 )
 
 func TestTheGardenIsReadWholePastOnePageOfSeedsAndNotes(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "gone", "tender", "closer")

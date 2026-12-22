@@ -99,7 +99,7 @@ func (d *Daemon) notifyBusPin(p bus.Pin) {
 		Detail:     fmt.Sprintf("oldest unread event: seq %d, %s", p.Cursor+1, p.OldestUnreadAt.UTC().Format(time.RFC3339)),
 		SourceKind: "bus_consumer",
 		SourceID:   p.Consumer,
-	}, time.Now(), FactNotificationCreated)
+	}, d.clock.Wall(), FactNotificationCreated)
 	if err != nil {
 		d.logf("notifications: add bus-pin notification for %s: %v", p.Consumer, err)
 		return

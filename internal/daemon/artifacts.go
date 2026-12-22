@@ -238,7 +238,7 @@ func (d *Daemon) publishArtifact(p artifactPublish, body []byte) (protocol.Artif
 	}
 	artifact, unchanged, err := d.store.PublishArtifact(store.ArtifactPublish{
 		NewID: id, ProfileID: d.profileOfSession(p.Session), Owner: owner, Name: p.Name, SHA256: sha, Bytes: len(body),
-		States: p.States, Width: p.Width, By: string(p.Session), At: time.Now(),
+		States: p.States, Width: p.Width, By: string(p.Session), At: d.clock.Wall(),
 	}, keep, artifactChangedFact)
 	if err != nil {
 		return protocol.ArtifactPublishResult{}, err
@@ -339,7 +339,7 @@ func (d *Daemon) runArtifactWithdraw(_ context.Context, c command.Caller, a comm
 	if !d.mayWithdrawArtifact(c.Session, artifact) {
 		return nil, command.Refuse(command.CodeNotYours, "artifact %s is not yours to withdraw: its publisher, the tender of its seed or the user may", artifact.Name)
 	}
-	withdrawn, err := d.store.WithdrawArtifact(artifact.ID, time.Now(), artifactChangedFact)
+	withdrawn, err := d.store.WithdrawArtifact(artifact.ID, d.clock.Wall(), artifactChangedFact)
 	if err != nil {
 		return nil, err
 	}

@@ -27,6 +27,7 @@ import (
 	attngit "github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/who"
 	"golang.org/x/sys/unix"
 )
@@ -295,7 +296,7 @@ func (d *Daemon) recordObservedSeedFiles(seedID string) error {
 		return err
 	}
 	seq, changed, err := d.store.AppendGardenSeedFileObservation(
-		checksum, log.events[0], time.Now(),
+		checksum, log.events[0], d.clock.Wall(),
 	)
 	if err != nil {
 		return err
@@ -603,7 +604,7 @@ func (d *Daemon) observeSeedFileTransfer(msg *protocol.SeedFileTransferMessage, 
 		return nil, err
 	}
 	seq, inserted, err := d.store.AppendGardenSeedFileTransferObservation(
-		receipt.eventSource(), receipt.ReplacesEventSource, checksum, log.events[0], time.Now(),
+		receipt.eventSource(), receipt.ReplacesEventSource, checksum, log.events[0], d.clock.Wall(),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("seed file transfer %s is complete but its Garden event is pending; retry the same command: %w", receipt.ID, err)
@@ -962,7 +963,7 @@ func writeSeedTransferReceipt(root string, receipt *seedFileTransferReceipt) err
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	receipt.UpdatedAt = time.Now().UTC()
+	receipt.UpdatedAt = stepclock.Process().Wall().UTC()
 	tmp, err := os.CreateTemp(dir, ".receipt-*")
 	if err != nil {
 		return err
