@@ -233,8 +233,8 @@ func runIn(ctx context.Context, dir string, env []string, log io.Writer, name st
 	cmd.Dir = dir
 	cmd.Env = env
 	var tail tailBuffer
-	cmd.Stdout = io.MultiWriter(log, &tail)
-	cmd.Stderr = io.MultiWriter(log, &tail)
+	output := io.MultiWriter(log, &tail)
+	cmd.Stdout, cmd.Stderr = output, output
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = killedBuildExitLimit
