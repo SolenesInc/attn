@@ -15,20 +15,17 @@ Each run moves the pin to the newest release, or checks the user's newer
 Claude Code against the pin, and lands what passes. The commands and tiers
 are in [SDK parity](../../../docs/internal/sdk-parity.md).
 
-Your stake is the seed named in the automation's opening message. Each run
-comes to you on the same stake, so leave it open between runs. Note every
-outcome on it, with the reports attached
-(`attn seed attach <stake> --path <file> --move`).
+The automation starts you on the home, a Mac, but a bump runs on ai-sandbox,
+so you delegate it to a Builder there. A bump needs Linux: `account-answers`
+reads the claude.ai sign-in from a file, and macOS keeps it in the Keychain
+instead. The corpus was also recorded on linux-amd64. You do the rest of the
+run yourself. The Builder follows [Move the pin](#move-the-pin) and the
+sections it links.
 
-There is one drift seed at a time, titled "SDK parity drift". Find it with
-`attn seed search "SDK parity drift"` and use the result that is planted or
-growing. It holds the work a bump left for a person or for port work, as one
-item per line, each with one check. A later run rewrites its body for the
-newest release (`attn seed export`, then `attn seed edit <id> -m -`) and
-adds a check for each new item (`attn seed check add`), so the work collects
-in one place. Plant it with
-`attn seed plant "SDK parity drift" -m <body> --check <item>...` only when
-none is open.
+Your stake is the seed named in the automation's opening message. Scheduled
+runs come to you on the same stake, so leave it open between runs. A run the
+user starts has a stake of its own. Note every outcome on your stake, and
+attach the reports you made (`attn seed attach <stake> --path <file> --move`).
 
 ## Start the run
 
@@ -40,7 +37,8 @@ none is open.
    `claude_chat_executable` resolves to on this machine, or
    `cli unknown: <reason>`.
 3. Compare it with `internal/sdkparity/corpus/pin.json` on `origin/main`:
-   - The newest SDK is above the pin's `sdk`: [move the pin](#move-the-pin).
+   - The newest SDK is above the pin's `sdk`:
+     [delegate the bump](#delegate-the-bump).
    - Otherwise, `cli` is a 2.1.N above the pin's `cli`:
      [check the user's Claude Code](#check-the-users-claude-code).
    - Otherwise nothing moved. Note the guard's line on your stake. When the
@@ -51,16 +49,49 @@ none is open.
    run a Claude Code that attn can check. Note that on your stake and decide
    on the `sdk` alone.
 
-## Move the pin
+## Delegate the bump
 
-1. Make a worktree for the bump, named for the release:
+1. Look for a bump an earlier run left open, under any stake, with
+   `seed_search({query: "Move the Agent SDK pin"})`. If one is planted,
+   growing or parked, do not delegate another: note it on your stake. Wait for
+   a growing one as in step 3, and tell the user about any other with
+   `attn tell`.
+2. Delegate the bump, with the newest SDK for `<sdk>`:
 
-   ```sh
-   git fetch origin main
-   git worktree add -b sdk-bump-<sdk> ../attn--sdk-bump-<sdk> origin/main
-   cd ../attn--sdk-bump-<sdk>
+   ```text
+   delegate({
+     brief: "# Move the Agent SDK pin to <sdk>\n\nRead .agents/skills/sdk-parity-sync/SKILL.md in this checkout and follow its section \"Move the pin\", and the sections it links, for SDK <sdk>. Your stake is this seed. Done when the bump is on main or the drift seed holds every failure, and this seed names the landed commit or the drift seed.",
+     role: "builder",
+     host: "ai-sandbox",
+     cwd: "/home/victor/projects/victor/attn",
+     new_worktree: true,
+     branch: "sdk-bump-<sdk>",
+     from: "origin/main",
+     authorization: "<the authorization you were given>"
+   })
    ```
 
+   Copy the authorization word for word from the automation's prompt, or from
+   what the user who asked for the bump allows. If `delegate` refuses
+   ai-sandbox as unreachable, note that on your stake, tell the user with
+   `attn tell`, and stop. Never run the bump on the Mac instead.
+3. End your turn. attn tells you when the Builder's seed moves. When it is
+   harvested, note the release and the landed commit or the drift seed on
+   your stake, then close the Builder with
+   `agent_close({target: "<its session>", reason: "<outcome>"})`. After any
+   other move, leave the Builder open and note why it stopped on your stake.
+
+## Move the pin
+
+You are the Builder on ai-sandbox, in a new worktree from `origin/main`, and
+your stake is the seed of this bump.
+
+1. Run `uptime` before the bump and again when it ends, and note both on your
+   stake. At load 30 to 105 on its 22 cores, 16 scenarios whose ten runs are
+   identical on an idle machine differed, so an item for a failed recording
+   names the load. Check too that `/tmp/.git` does not exist: the CLI would
+   take `/tmp` as every run's project root, and recordings would differ. If it
+   exists, find out what made it before you start.
 2. Run the bump in a background terminal, keep its report, and wait for it
    to end. It records every scenario ten times at the new pin, so expect
    over an hour on ai-sandbox. On SDK 0.3.353 there, `bump --verify` took
@@ -94,19 +125,17 @@ none is open.
    verification checks. `bump` never runs `account-answers`, so even a bump
    with no classification problems fails
    `TestTheStandInClaudeAnswersTheAccountsThePinnedCLIAnswered` until that file
-   matches the new pin:
-   - On Linux, where the claude.ai sign-in is a file, run
-     `go run ./scripts/sdk-parity account-answers`, then run:
+   matches the new pin. `account-answers` starts the CLI on a copy of this
+   machine's own claude.ai sign-in, because the test account signs in with a
+   token and answers no email or plan. It sends `initialize` and no prompt.
+   Run it only when your authorization allows that sign-in. Otherwise ask the
+   user with `ask` first, and go on when they allow it.
 
-     ```sh
-     set -o pipefail; go run ./scripts/sdk-parity bump --verify 2>&1 | tee verify.txt
-     ```
+   ```sh
+   go run ./scripts/sdk-parity account-answers
+   set -o pipefail; go run ./scripts/sdk-parity bump --verify 2>&1 | tee verify.txt
+   ```
 
-   - On macOS, the sign-in lives in Keychain, so `account-answers` cannot run
-     there. Run `bump --verify` if `bump` stopped for classification.
-     `TestTheStandInClaudeAnswersTheAccountsThePinnedCLIAnswered` will fail
-     until `claude.accounts.json` is refreshed on Linux, so treat that failure
-     under step 6.
 5. Read the reports. `bump.txt` names each recording or `sweep` step that
    failed, each recording the bump rewrote and its changed channels, the
    `identity:` count and any indented `identity:` differences, and the
@@ -115,7 +144,12 @@ none is open.
    CLI, the floor, `oldest-sdk` and the accounts tier. To list the `ported`
    rows whose hash changed, compare the manifest's changed rows with
    `go run ./scripts/sdk-parity status --rows`.
-6. Act on the outcome:
+6. Move both reports to your stake, because `land` refuses untracked files:
+   `attn seed attach <stake> --path bump.txt --move`, and the same for
+   `verify.txt`. Then act on the outcome.
+   [The drift seed](#the-drift-seed) says how to find, plant and update it,
+   and [Run the accounts tier](#run-the-accounts-tier) what to do when that
+   tier cannot sign in.
 
    | Outcome | What you do |
    |---|---|
@@ -125,8 +159,19 @@ none is open.
 
    A failed `oldest-sdk` means the new CLI no longer serves the pin. Put
    that on the drift seed first.
-7. Remove the worktree after the bump lands, or after the drift seed holds
-   its failures.
+7. Harvest your stake with the landed commit or the drift seed as the reason.
+
+## The drift seed
+
+There is one drift seed at a time, titled "SDK parity drift". Find it with
+`attn seed search "SDK parity drift"` and use the result that is planted or
+growing. It holds the work a bump left for a person or for port work, as one
+item per line, each with one check. A later run rewrites its body for the
+newest release (`attn seed export`, then `attn seed edit <id> -m -`) and
+adds a check for each new item (`attn seed check add`), so the work collects
+in one place. Plant it with
+`attn seed plant "SDK parity drift" -m <body> --check <item>...` only when
+none is open.
 
 ## Check the user's Claude Code
 
@@ -143,9 +188,9 @@ and check it against the pin:
    ```
 
 2. Attach both reports to your stake: they are the drift report.
-3. Put any failure on the drift seed. A scenario where `live` fails or where
-   the port differs from the reference is a port bug, and a failed `oldest-sdk`
-   means the user's CLI no longer serves the pin.
+3. Put any failure on [the drift seed](#the-drift-seed). A scenario where
+   `live` fails or where the port differs from the reference is a port bug, and
+   a failed `oldest-sdk` means the user's CLI no longer serves the pin.
 
 ## Run the accounts tier
 

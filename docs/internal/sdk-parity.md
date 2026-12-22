@@ -295,7 +295,7 @@ Each run gets its own root under the system temp folder (`/tmp/attn-sdk-parity/r
 
 ## The release automation
 
-The "Claude Agent SDK parity" automation moves the pin once a week and whenever the user starts it (D17), as `.agents/skills/sdk-parity-sync/SKILL.md` says. It runs on the home's machine in `~/projects/victor/attn-automations`, beside the weekly Rune sync, on Tuesdays at 10:00 Stockholm time. Its guard runs `git pull --ff-only` and `sdk-parity guard`, so a scheduled run starts only when the newest SDK or the Claude Code that chats run moves. A run the user starts skips the guard and runs the skill all the same. `attn automation show <id>` prints the definition.
+The "Claude Agent SDK parity" automation moves the pin once a week and whenever the user starts it (D17), as `.agents/skills/sdk-parity-sync/SKILL.md` says. It runs on the home's machine in `~/projects/victor/attn-automations`, beside the weekly Rune sync, on Tuesdays at 10:00 Stockholm time. Its guard runs `git pull --ff-only` and `sdk-parity guard`, so a scheduled run starts only when the newest SDK or the Claude Code that chats run moves. A run the user starts skips the guard and runs the skill all the same. A bump runs in a Builder on ai-sandbox. `attn automation show <id>` prints the definition.
 
 ## The nightly matrix
 
