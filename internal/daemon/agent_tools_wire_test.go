@@ -19,6 +19,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/script"
 	"github.com/victorarias/attn/internal/testworld"
@@ -557,10 +558,16 @@ func TestAClaudeAndEachSubagentItStartsGetTheWholeMapOnce(t *testing.T) {
 	first := w.HeadlessTask()
 	before := mapFrom(served)
 	requireMapOnce("a chat", before, first.Instructions, chatEndpoint(first), first.Argv)
+	ended := w.PauseAt(pausepoint.ChatRunEndReported)
 	first.Answer("hi")
+	ended.Await()
+	resting := w.PauseAt(pausepoint.StreamJSONBatchCommitted)
+	ended.Release()
 	turnEnded(app, chat, mark)
+	resting.Await()
 
 	setSetting(t, app, "bots_enabled", "true")
+	resting.Release()
 	first.AwaitExited()
 	mark = sendToChat(t, app, chat, "words-2", "and now?")
 	second := w.HeadlessTask()

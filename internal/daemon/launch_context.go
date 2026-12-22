@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -192,5 +193,5 @@ func instructionSettingKey(key string) bool {
 		setting.NotebookRoot.Key:
 		return true
 	}
-	return false
+	return slices.Contains(agentToolsCatalog().InstructionSettings, key)
 }
