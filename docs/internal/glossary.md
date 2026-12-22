@@ -128,8 +128,8 @@ attn doc                a structured document (.attndoc) stored as canonical
 ```
 
 ```text
-terminal                one PTY process, shown in a terminal tile or where
-                        something holds it, such as an ask
+terminal                one PTY process, shown in a terminal tile or
+                        inside something else, such as an ask
 ├─ runs 1 harness or 1 shell
 ├─ host (1)            the machine it runs on; stored as a machine id, and
 │                      omitted on the wire when it runs on the home's machine
@@ -158,8 +158,7 @@ model                   the AI model a harness runs
 └─ effort (at most 1)    how much reasoning the model uses
 link                    a connection attn holds to a harness besides its
                         terminal, such as the shared Codex app-server; a
-                        session runs over the link its conversation runs on
-                        now
+                        session uses the link of its current conversation
 harness host            the one process on a machine, beside the PTY host,
 │                       that runs every chat's harness command, keeps their
 │                       pipes open, and writes each one's journal. It holds no
@@ -204,9 +203,8 @@ session                 attn's record of one conversation in one profile; like
 │                       the terminal shows that conversation's session
 ├─ worktree (at most 1) the git worktree the agent works in; several
 │                       sessions can share one
-├─ launch (at most 1)   the daemon's run of the session's start, from when
-│  │                    its tile shows until its terminal starts; like a
-│  │                    build's progress
+├─ launch (at most 1)   the start of a session, from when its tile shows
+│  │                    until its terminal starts; like a build's progress
 │  └─ step (1..n)       one part of a launch, such as reaching a machine,
 │                       making the worktree or starting the terminal
 ├─ stake (at most 1)    the seed the delegation assigned to the session. The
@@ -277,7 +275,7 @@ address                 who an item is for: a session or a mailbox
    │                    the seed's tender
    ├─ question (0..n)   pick one, pick any, or write an answer
    ├─ default place (1) the asking session's machine and folder; a link in
-   │                    the ask that names no machine is there
+   │                    the ask that names no machine points there
    ├─ reference (0..n)  a file a link names, or a folder a code block names,
    │                    resolved to its machine when the ask opens; like a
    │                    resolved link. Written as a machine path
@@ -329,14 +327,14 @@ attention queue           agents outside the automations queue, in order of
                           the attention they are owed
 ├─ turn (at most 1 per agent)  attention that an agent is owed; opens at an
 │                              agent stop, or when the agent asks (attn turn open)
-└─ attention supervisor     looks after stopped and waiting agents for you:
+└─ attention supervisor     looks after stopped and waiting agents for the user:
    │                        judges whether an agent's turn opens now, from facts
    │                        and its last message, and messages the agent or its
    │                        dispatcher first when that can settle it
    ├─ checkpoint (0..n)     a moment the supervisor judges one agent
    ├─ facts (1 per checkpoint)  what attn knows of the agent at that moment:
-   │                        state, waits, wakes, delegates, seeds, PR watches
-   │                        and its automation
+   │                        state, what will start it again, delegates, seeds,
+   │                        PR watches and its automation
    ├─ verdict (1 per checkpoint)  open, quiet or finished, and the decider
    │                        (a rule or a model) that gave it
    └─ finished mark (at most 1 per agent)  the supervisor's mark that an agent
@@ -351,9 +349,8 @@ agent stop                the agent leaves working for waiting, idle or
 run                       one stretch of agent work, from the moment the
                           agent goes working to their agent stop or the close
                           of their session; an approval wait does not end it
-overtime                  the state of a run that will not end soon, because
-                          the run lasted past a time limit; ends with the
-                          run; like a long-running job
+overtime                  the state of a run that has lasted past a time
+                          limit; ends with the run; like a long-running job
 grace period              the start of a turn, in which a harness that can
                           hold the user's words holds them for the turn's
                           end; a refused agent stop ends it early
@@ -409,7 +406,7 @@ packet                  an epic template
 
 ```text
 crew member             an agent with a permanent identity
-├─ charter (1)          who the member is and what they live for
+├─ charter (1)          who the member is and what they are responsible for
 ├─ member home (1)      the folder with the charter and the letters
 ├─ launch desktop (1)   the desktop where their sessions start
 ├─ letter (0..n)        what one of the member's sessions leaves for their
@@ -567,8 +564,8 @@ window (1..n)           one macOS app window
 ├─ menu (0..1)          a short list of choices: snooze options
 ├─ palette (0..1)       search and run commands, agents and tiles; like the
 │                       VS Code command palette (⌘K, ⌘P)
-├─ asks view (0..1)     the asks and the ask you answer, holding the window
-│  │                    under the title bar; like a mail reader
+├─ asks view (0..1)     the list of asks and the ask you answer, filling the
+│  │                    window below the title bar; like a mail reader
 │  └─ panel (0..1)      the column beside the question that shows what the
 │                       ask names, one tab each: a seed, a markdown file, a
 │                       web page or one of the ask's terminals
