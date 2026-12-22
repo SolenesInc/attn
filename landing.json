@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "af6976d50d9fdaae1fd928a1e9d20e832923a5b4",
+  "head": "9a193ae4212845b1fbb32f623306d2d801856fe0",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 177.011,
+    "ranOn": "152b4f75865a45f6caa3665e612df9de9e553a4d"
+  },
+  "fixesBugs": [
+    "c9b35c3"
+  ],
+  "noMediaReason": "The pictures show the user's real sessions; they are attached to seed s-32mm8x",
+  "recordings": []
+}

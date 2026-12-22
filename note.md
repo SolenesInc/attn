@@ -1,0 +1,3 @@
+A module's screen can now keep data in the app's window or on its machine: `in = "window"` or `in = "machine"` under `[data.<name>]` in `module.toml`. The Sessions module uses it, so the text typed in its filter outlasts a restart of the home, and each app keeps its own filter and role choice.
+
+The home sends an app all its modules in one step when it connects, so a module that did not change keeps its running screens, and a tile closed after a reconnect lets its screen go. All of it is behind `modules_enabled`. The phone's Home Gateway API is now 33, and modules on a phone need an app that speaks it.
