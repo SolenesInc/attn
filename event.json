@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: rate_limited_host test margin under one second",
+  "at": "2026-12-22T22:53:59.061Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51152998558",
+  "repairs": "c9d4f8727"
+}
