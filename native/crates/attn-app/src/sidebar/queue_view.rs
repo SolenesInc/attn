@@ -252,11 +252,17 @@ fn sections(state: &State, bands: &Bands<'_>) -> QueueSections {
 
     let groups = if window.agent_list_open {
         let filter = window.agent_filter.text.to_lowercase();
+        let holds_filter = |text: &str| text.to_lowercase().contains(&filter);
+        let seeds_by_slug: HashSet<&str> = crate::garden::seeds(state)
+            .iter()
+            .filter(|seed| !filter.is_empty() && holds_filter(&seed.step_slug))
+            .map(|seed| seed.id.as_str())
+            .collect();
         let matches = |r: &&QueueRow<'_>| {
             filter.is_empty()
-                || display_name(r.session, &state.facts.harnesses)
-                    .to_lowercase()
-                    .contains(&filter)
+                || holds_filter(&display_name(r.session, &state.facts.harnesses))
+                || (r.session.seed_id.as_deref())
+                    .is_some_and(|id| holds_filter(id) || seeds_by_slug.contains(id))
         };
         let working = all_working
             .into_iter()

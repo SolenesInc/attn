@@ -11,6 +11,7 @@ use attn_protocol::{
 use attn_testkit::{Daemon, Target, WALL_START_MS, World};
 
 use super::sidebar::{chord, desktop, pane, session, state};
+use super::terminal_ids::slugged;
 
 /// An RFC 3339 instant `minutes` before every world starts.
 pub(super) fn ago(minutes: i64) -> String {
@@ -282,6 +283,42 @@ fn the_opened_list_shows_working_and_snoozed_agents_and_its_filter_narrows_them_
         lines(&world).contains(&"queue-settled.w1".to_owned()),
         "closing forgets the filter"
     );
+}
+
+#[test]
+fn the_opened_list_s_filter_finds_an_agent_by_its_name_its_seed_s_id_or_its_seed_s_slug() {
+    let mut initial = queue(one_desktop(vec![
+        tending("w1", "s-mzfdzj"),
+        tending("w2", "s-7k3f9m"),
+        session("w3", "working"),
+    ]));
+    initial.seeds = Some(vec![
+        slugged("s-mzfdzj", "retry-uploads", &ago(60)),
+        slugged("s-7k3f9m", "mermaid-grid", &ago(60)),
+    ]);
+    let mut world = World::start(Daemon::scripted().state(initial));
+
+    for (typed, found) in [
+        ("W3", "queue-settled.w3"),
+        ("s-MZF", "queue-settled.w1"),
+        ("Uploads", "queue-settled.w1"),
+        ("mermaid", "queue-settled.w2"),
+    ] {
+        world.gesture(|app| app.click(Target::key("queue.agents-toggle")));
+        world.gesture(|app| app.type_text(typed));
+        let shown: Vec<String> = (lines(&world).into_iter())
+            .filter(|line| line.starts_with("queue-settled."))
+            .collect();
+        assert_eq!(shown, [found], "typing {typed}");
+        world.gesture(|app| app.click(Target::key("queue.agents-toggle")));
+    }
+}
+
+pub(super) fn tending(id: &str, seed: &str) -> Session {
+    Session {
+        seed_id: Some(seed.into()),
+        ..session(id, "working")
+    }
 }
 
 fn with_role(id: &str, builtin: Option<&str>, name: &str) -> Session {

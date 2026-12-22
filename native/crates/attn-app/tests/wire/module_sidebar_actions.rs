@@ -18,8 +18,11 @@ use serde_json::{Value, json};
 
 use super::module_kept_data::every_module;
 use super::modules::the_sessions_module;
-use super::queue::{ago, crew, daemon_shows, one_desktop, plain, queue, slotted, snoozed, turn};
+use super::queue::{
+    ago, crew, daemon_shows, one_desktop, plain, queue, slotted, snoozed, tending, turn,
+};
 use super::sidebar::{chord, desktop, pane, session, state};
+use super::terminal_ids::slugged;
 
 const MODULE_SCREEN: &str = "sessions/sessions";
 const REFUSED: &str = "the home refused it";
@@ -182,6 +185,19 @@ fn with_roles() -> InitialStateMessage {
         },
         session("w1", "working"),
     ]))
+}
+
+fn with_seeds() -> InitialStateMessage {
+    let mut initial = queue(one_desktop(vec![
+        turn("a", 10),
+        tending("w", "s-mzfdzj"),
+        tending("x", "s-7k3f9m"),
+    ]));
+    initial.seeds = Some(vec![
+        slugged("s-mzfdzj", "retry-uploads", &ago(60)),
+        slugged("s-7k3f9m", "mermaid-grid", &ago(60)),
+    ]);
+    initial
 }
 
 fn with_a_muted_bell() -> InitialStateMessage {
@@ -656,6 +672,22 @@ const ACTS: &[Act] = &[
         world: with_roles,
         prepare: more_agents,
         press: |w| w.gesture(|app| app.type_text("w")),
+        seen: rows,
+        home: None,
+    },
+    Act {
+        name: "typing a seed's id lists the agent that tends it",
+        world: with_seeds,
+        prepare: more_agents,
+        press: |w| w.gesture(|app| app.type_text("S-MZF")),
+        seen: rows,
+        home: None,
+    },
+    Act {
+        name: "typing a word of a seed's slug lists the agent that tends it",
+        world: with_seeds,
+        prepare: more_agents,
+        press: |w| w.gesture(|app| app.type_text("Uploads")),
         seen: rows,
         home: None,
     },

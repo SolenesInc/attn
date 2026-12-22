@@ -15,7 +15,7 @@ attention queue bar, tool buttons, and the profile pill. The sidebar has no head
 - `collapsed-rail`: the desktop sidebar collapsed to a thin column with Home, user desktop chips, and a single ⚡ Automations chip when needed.
 - `queue-sidebar`: attention queue flow's sidebar with Home, crew pills, the waiting well, agent list, flat automation runs, and desktop chips.
 - `queue-bar`: the attention queue sidebar collapsed into the title bar as a waiting pill with peek, runs, desktop chips, and the shelf ([desktops.md](desktops.md)).
-- `agent-list`: filterable list of the profile's agents below the waiting well, grouped into collapsible role sections whose folded state persists across restarts.
+- `agent-list`: list of the profile's agents below the waiting well, filterable by name, seed id or seed slug, grouped into collapsible role sections whose folded state persists across restarts.
 - `role-chips`: multi-select role filter chips above the waiting well that scope the waiting list and sections and persist across restarts.
 - `collapse`: collapse the sidebar down to the rail or attention queue bar, and expand it again.
 - `title-bar`: the window toolbar holding New, Commands, flow switch, sidebar toggle, notifications, shelf or attention queue bar, tool buttons, machines, instance marker, and profile pill.

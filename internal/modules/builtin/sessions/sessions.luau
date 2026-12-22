@@ -116,10 +116,22 @@ local function chosen_roles(): any?
 	return store.read.value("view", "roles")
 end
 
+local function holds(text: string?, typed: string): boolean
+	return text ~= nil and string.find(string.lower(text), typed, 1, true) ~= nil
+end
+
+local function matches(s, read, typed: string): boolean
+	return holds(rules.name_of(s, read), typed)
+		or holds(s.seed_id, typed)
+		or (s.seed_id ~= nil and holds(read.value("seeds", s.seed_id, "step_slug"), typed))
+end
+
 local function section_for(s, read, group: string): string?
-	local typed = store.read.value("filter", HERE, "text")
-	if groups.holds_agents(group) and typed ~= nil and string.find(string.lower(rules.name_of(s, read)), string.lower(typed), 1, true) == nil then
-		return nil
+	if groups.holds_agents(group) then
+		local typed = store.read.value("filter", HERE, "text")
+		if typed ~= nil and not matches(s, read, string.lower(typed)) then
+			return nil
+		end
 	end
 	local roles = chosen_roles()
 	if group == groups.RUNS or group == groups.FINISHED or not roles or roles[rules.role(s)] then
