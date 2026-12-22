@@ -176,6 +176,11 @@ describe('a turn that runs', () => {
     expect(lines(chat(rows, { status: 'working' }))).toEqual(expected)
   })
 
+  it('keeps a compaction after the words it followed while the turn runs', () => {
+    const rows = [user('u'), says('a'), notice('n', 'compacting')]
+    expect(lines(chat(rows, { status: 'compacting' }))).toEqual(['user u', 'working', 'step a', 'step n'])
+  })
+
   it('shows an idle compaction as its one line', () => {
     const rows = [user('u'), says('a'), turn('t'), notice('n', 'compacting')]
     expect(lines(chat(rows, { status: 'compacting' }))).toEqual(['user u', 'answer a', 'compaction n'])
