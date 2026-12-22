@@ -34,8 +34,10 @@ type spawnTestSessions struct {
 func (s *spawnTestSessions) Get(id harness.SessionID) *protocol.Session {
 	return &protocol.Session{ID: id, Directory: s.dir, Agent: string(chatdef.ClaudeCode.ID()), Kind: harness.Chat}
 }
-func (s *spawnTestSessions) Instructions(harness.SessionID, bool) string { return s.instructions }
-func (s *spawnTestSessions) InstructionsVersion(harness.SessionID) int   { return s.version }
+func (s *spawnTestSessions) Instructions(harness.SessionID, bool) (string, int) {
+	return s.instructions, s.version
+}
+func (s *spawnTestSessions) InstructionsVersion(harness.SessionID) int { return s.version }
 
 type spawnTestHost struct {
 	harness.Host
@@ -182,5 +184,24 @@ func TestStreamJSONDeclarativeInstructionVersioningWithoutBotSpecialCase(t *test
 	}
 	if plan.Action != chat.RestartWhenIdle {
 		t.Fatalf("idle instruction drift reconcile plan = %+v, want RestartWhenIdle", plan)
+	}
+
+	sess.version = 202
+	sess.instructions = "Updated v2 instructions."
+	staleDesiredSpawn, err := current.Spawn(ctx, chat.Spawning{
+		Dir:        dir,
+		Agent:      "a3",
+		Desired:    chatlog.Desired{Harness: chatdef.ClaudeCode.ID(), InstructionsVersion: 0},
+		DesiredGen: 3,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendText, snapshot, _ = parseInit(t, staleDesiredSpawn.Out)
+	if appendText != "Updated v2 instructions." || snapshot == nil || *snapshot {
+		t.Fatalf("stale-Desired spawn init = (append=%q, snapshot=%v), want v2 text and snapshot=false", appendText, snapshot)
+	}
+	if staleDesiredSpawn.Applied == nil || staleDesiredSpawn.Applied.InstructionsVersion != 202 {
+		t.Fatalf("stale-Desired spawn Applied = %+v, want InstructionsVersion=202", staleDesiredSpawn.Applied)
 	}
 }

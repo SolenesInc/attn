@@ -36,8 +36,9 @@ func (d Drift) Any() bool {
 }
 
 type ReconcilePlan struct {
-	Action       Convergence
-	Instructions string
+	Action              Convergence
+	Instructions        string
+	InstructionsVersion int
 }
 
 func (s *Step) Reconcile(hasInput, isCompact bool, converge func(Drift) (ReconcilePlan, error)) (ReconcilePlan, error) {

@@ -38,10 +38,10 @@ type reconcileACPSessions struct {
 func (s *reconcileACPSessions) Get(id harness.SessionID) *protocol.Session {
 	return &protocol.Session{ID: id, Directory: "/work"}
 }
-func (s *reconcileACPSessions) Instructions(harness.SessionID, bool) string {
+func (s *reconcileACPSessions) Instructions(harness.SessionID, bool) (string, int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.instructions
+	return s.instructions, s.version
 }
 func (s *reconcileACPSessions) InstructionsVersion(harness.SessionID) int {
 	s.mu.Lock()
@@ -375,5 +375,119 @@ func TestACPInSessionInstructionsDriftAndClearReconcile(t *testing.T) {
 				t.Fatal("compactedInstructions kept Instructed=true after fallback prompt injection")
 			}
 		})
+	}
+}
+
+func TestACPSessionNewAndInjectStampVersionOfDeliveredInstructions(t *testing.T) {
+	capOn := func() *json.RawMessage {
+		raw := json.RawMessage("{}")
+		return &raw
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	dir := t.TempDir()
+	log, err := chatlog.Open(filepath.Join(dir, "chatlog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { log.Close() })
+
+	hosts := harnesshost.New(harnesshost.Config{DataRoot: dir, DaemonInstanceID: "test"})
+	hh, err := hosts.Find("inc-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	def := chatdef.Codex
+	sess := &reconcileACPSessions{version: 2, instructions: "Answer in rhymes."}
+	host := &reconcileACPHost{life: reconcileACPLife{ctx: ctx}, clock: stepclock.New(), sessions: sess}
+	var handler1 *handler
+	h := &Harness{def: def, host: host}
+	h.Harness = chat.New(def, host, chat.Deps{
+		Hosts: func() (*harnesshost.Hosts, error) { return hosts, nil },
+		Log:   func() (*chatlog.Log, error) { return log, nil },
+	}, func(c *chat.Chat) chat.Mapper {
+		handler1 = &handler{harness: h, c: c}
+		return handler1
+	})
+	cl := log.Chat("s-toctou")
+	if _, held, err := cl.Hold(ctx, def.ID()); err != nil || !held {
+		t.Fatalf("Hold: held=%v err=%v", held, err)
+	}
+	staleDesired := chatlog.Desired{Harness: def.ID(), InstructionsVersion: 1}
+	if _, err := cl.Commit(ctx, chatlog.Batch{
+		Desired: &staleDesired,
+		Journal: &chatlog.Mark{Host: "inc-1/a1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Model(ctx, "s-toctou", "", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	agent := chat.Agent{Host: hh, ID: "a1"}
+	caps := acpconn.AgentCapabilities{
+		SessionCapabilities: acpconn.SessionCapabilities{SystemPrompt: capOn()},
+	}
+	handler1.agent = agent
+	handler1.caps = caps
+
+	sNew := newStep(&chat.Step{Head: chatlog.Head{Desired: staleDesired}, Desired: staleDesired, Agent: agent}, nil)
+	params, openMetaRaw := handler1.newSession(sNew)
+	if params.SystemPrompt == nil || len(params.SystemPrompt.Content) != 1 || params.SystemPrompt.Content[0].Text != "Answer in rhymes." {
+		t.Fatalf("session/new SystemPrompt = %+v, want v2 instructions", params.SystemPrompt)
+	}
+	replyRaw, err := acpconn.Result(acpconn.NumberID(1), acpconn.NewSessionResult{SessionID: "sess-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stOpened := &chat.Step{
+		Head:    chatlog.Head{Desired: staleDesired},
+		Desired: staleDesired,
+		Agent:   agent,
+		Waiting: []chatlog.Wait{{RPC: 1, Method: acpconn.MethodSessionNew, Input: openMetaRaw}},
+		Got:     []chat.Received{{End: 1, At: 1, Line: []byte(replyRaw)}},
+	}
+	sOpened := newStep(stOpened, nil)
+	if err := handler1.take(sOpened, sOpened.lines[0]); err != nil {
+		t.Fatal(err)
+	}
+	if sOpened.Applied.InstructionsVersion != 2 || !sOpened.Applied.Instructed {
+		t.Fatalf("after session/new Applied = %+v, want InstructionsVersion=2 Instructed=true", sOpened.Applied)
+	}
+	desiredV2 := chatlog.Desired{Harness: def.ID(), InstructionsVersion: 2}
+	sNext := newStep(&chat.Step{
+		Head:    chatlog.Head{AgentSession: "sess-1", Desired: desiredV2, Applied: sOpened.Applied},
+		Desired: desiredV2,
+		Applied: sOpened.Applied,
+		Agent:   agent,
+	}, nil)
+	plan, err := handler1.reconcile(sNext, chat.Drift{Instructions: desiredV2.InstructionsVersion != sOpened.Applied.InstructionsVersion}, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.Action != chat.Converged {
+		t.Fatalf("after Desired catches up to v2, reconcile plan = %+v, want Converged without resending", plan)
+	}
+
+	promptOnly := &handler{harness: h, c: handler1.c, agent: agent}
+	sInject := newStep(&chat.Step{
+		Head:    chatlog.Head{AgentSession: "sess-1", Desired: staleDesired},
+		Desired: staleDesired,
+		Agent:   agent,
+	}, nil)
+	injectPlan, err := promptOnly.reconcile(sInject, chat.Drift{Instructions: true}, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if injectPlan.Action != chat.InjectPrompt || injectPlan.Instructions != "Answer in rhymes." || injectPlan.InstructionsVersion != 2 {
+		t.Fatalf("prompt-only reconcile with stale Desired = %+v, want InjectPrompt at version 2", injectPlan)
+	}
+	if err := promptOnly.sendInput(sInject, chatlog.Input{ID: "in-1", Text: "hello"}, injectPlan, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !sInject.Applied.Instructed || sInject.Applied.InstructionsVersion != 2 || sInject.Applied.InstructionsInSession {
+		t.Fatalf("prompt-only sendInput with stale Desired set Applied = %+v, want Instructed=true InstructionsVersion=2 InstructionsInSession=false", sInject.Applied)
 	}
 }

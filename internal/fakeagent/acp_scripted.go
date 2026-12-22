@@ -152,23 +152,30 @@ type ACPRead struct {
 	Session      string      `json:"session,omitempty"`
 }
 
-const acpCompactGate = "acp-compact-gate"
+const (
+	acpCompactGate    = "acp-compact-gate"
+	acpSessionNewGate = "acp-session-new-gate"
+)
 
-func acpCompactGatePath() string {
-	path := filepath.Join(programDir(), acpCompactGate)
+func acpGatePath(name string) string {
+	path := filepath.Join(programDir(), name)
 	if _, err := os.Stat(path); err == nil {
 		return path
 	}
 	return ""
 }
 
-func waitACPCompactGate() {
-	if gate := acpCompactGatePath(); gate != "" {
+func waitACPGate(name string) {
+	if gate := acpGatePath(name); gate != "" {
 		if f, err := os.Open(gate); err == nil {
 			f.Close()
 		}
 	}
 }
+
+func acpCompactGatePath() string { return acpGatePath(acpCompactGate) }
+
+func waitACPCompactGate() { waitACPGate(acpCompactGate) }
 
 // ACPServer is an MCP server an agent's session runs: one its session call named, or one its CODEX_CONFIG did, which
 // alone can carry Approved, the tools Codex runs without asking.
@@ -506,6 +513,7 @@ func (a *scriptedACP) handle(l acpLine) {
 	case l.Method == "session/new":
 		session := "fake-" + strconv.Itoa(os.Getpid())
 		a.session(l, session)
+		waitACPGate(acpSessionNewGate)
 		ex, recorded := a.recorded[l.Method]
 		switch {
 		case recorded && signedOut(a.name) && ex.refused():

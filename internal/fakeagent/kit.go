@@ -164,7 +164,19 @@ func (k *Kit) SignOutOfClaude() {
 // can observe the running compaction before it completes.
 func (k *Kit) HoldACPCompact() func() {
 	k.t.Helper()
-	path := filepath.Join(k.cfg.Bin, acpCompactGate)
+	return k.holdACPGate(acpCompactGate)
+}
+
+// HoldACPSessionNew holds the next session/new reply on any fake ACP agent until the returned opener is called, after
+// recording the session/new request in AwaitACPRead.
+func (k *Kit) HoldACPSessionNew() func() {
+	k.t.Helper()
+	return k.holdACPGate(acpSessionNewGate)
+}
+
+func (k *Kit) holdACPGate(name string) func() {
+	k.t.Helper()
+	path := filepath.Join(k.cfg.Bin, name)
 	_ = os.Remove(path)
 	if err := syscall.Mkfifo(path, 0o600); err != nil {
 		k.t.Fatal(err)

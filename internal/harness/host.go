@@ -96,7 +96,7 @@ type HostSessions interface {
 	Hidden(id SessionID) bool
 	MirrorLabel(id SessionID)
 	LaunchInfo(id SessionID, agent ID) SessionLaunchInfo
-	Instructions(id SessionID, agentTools bool) string
+	Instructions(id SessionID, agentTools bool) (string, int)
 	InstructionsVersion(id SessionID) int
 	Reload(id SessionID, cols, rows int) error
 	LaunchUnconfirmed(id SessionID, reason string)

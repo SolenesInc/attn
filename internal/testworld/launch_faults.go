@@ -66,6 +66,9 @@ func (w *World) SignInToACP(agent string) { w.kit.SignInToACP(agent) }
 // HoldACPCompact holds the next /compact prompt on any fake ACP agent until the returned opener is called.
 func (w *World) HoldACPCompact() func() { return w.kit.HoldACPCompact() }
 
+// HoldACPSessionNew holds the next session/new reply on any fake ACP agent until the returned opener is called.
+func (w *World) HoldACPSessionNew() func() { return w.kit.HoldACPSessionNew() }
+
 func (w *World) SetClaudeFolderTrust(dir string) {
 	w.kit.SetClaudeFolderTrust(dir)
 }

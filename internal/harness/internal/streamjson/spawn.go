@@ -31,7 +31,7 @@ func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error)
 	if err != nil {
 		return chat.Spawn{}, err
 	}
-	o, runs, err := m.options(s, head.AgentSession)
+	o, runs, instrVersion, err := m.options(s, head.AgentSession)
 	if err != nil {
 		return chat.Spawn{}, err
 	}
@@ -50,7 +50,7 @@ func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error)
 		Harness:               m.h.def.ID(),
 		Model:                 runs.ID,
 		Effort:                runs.Effort,
-		InstructionsVersion:   s.Desired.InstructionsVersion,
+		InstructionsVersion:   instrVersion,
 		Instructed:            true,
 		InstructionsInSession: true,
 		ToolsHash:             s.Desired.ToolsHash,
@@ -60,11 +60,11 @@ func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error)
 	return chat.Spawn{Argv: append([]string{l.Command}, l.Args...), Env: l.Env, Dir: l.Dir, Out: w.lines, State: state, Applied: applied}, nil
 }
 
-func (m *mapper) options(s chat.Spawning, session string) (claudesdk.Options, model, error) {
+func (m *mapper) options(s chat.Spawning, session string) (claudesdk.Options, model, int, error) {
 	def := m.h.def
 	executable, err := m.h.host.Executable(def.ID(), harness.Chat, def.Executable, "")
 	if err != nil {
-		return claudesdk.Options{}, model{}, err
+		return claudesdk.Options{}, model{}, 0, err
 	}
 	tools := m.c.Tools()
 	offered := tools.HasAttn()
@@ -88,16 +88,17 @@ func (m *mapper) options(s chat.Spawning, session string) (claudesdk.Options, mo
 		Type:   claudesdk.SystemPromptPreset,
 		Preset: systemPromptPreset,
 	}
-	if s.Desired.InstructionsVersion != 0 {
+	text, instrVersion := m.h.host.Sessions().Instructions(m.c.ID(), offered)
+	if instrVersion != 0 {
 		prompt.Snapshot = claudesdk.Value(false)
 	}
-	if text := m.h.host.Sessions().Instructions(m.c.ID(), offered); text != "" {
+	if text != "" {
 		prompt.Append = claudesdk.Value(text)
 	}
 	o.SystemPrompt = claudesdk.Value(prompt)
 	mcpServers, err := m.mcpServers(tools)
 	if err != nil {
-		return claudesdk.Options{}, model{}, err
+		return claudesdk.Options{}, model{}, 0, err
 	}
 	if offered {
 		o.AllowedTools = claudesdk.Value(def.ApprovedTools)
@@ -114,7 +115,7 @@ func (m *mapper) options(s chat.Spawning, session string) (claudesdk.Options, mo
 	} else {
 		o.Title = claudesdk.Value(chatTitle)
 	}
-	return o, runs, nil
+	return o, runs, instrVersion, nil
 }
 
 func (m *mapper) mcpServers(tools chat.Tools) (claudesdk.Record[claudesdk.McpServerConfig], error) {

@@ -284,6 +284,53 @@ func TestABotOnAnACPChatGetsItsInstructionsAndEachChangeWithTheNextMessageOnly(t
 	}
 }
 
+func TestABotOnAnACPChatGetsInstructionsOnceWhenBotSetRunsDuringSessionNew(t *testing.T) {
+	for _, tc := range []struct {
+		harness   fakeagent.Harness
+		inSession bool
+	}{
+		{harness: fakeagent.Codex, inSession: true},
+		{harness: fakeagent.OpenCode, inSession: false},
+	} {
+		t.Run(string(tc.harness), func(t *testing.T) {
+			w := newWorld(t, tc.harness)
+			app, cli := w.App(), w.Client()
+			turnBotsOn(t, app)
+			setSetting(t, app, "new_chat_harness", string(tc.harness))
+
+			release := w.HoldACPSessionNew()
+
+			made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+			session := string(made.SessionID)
+			initialSession := w.AwaitACPRead("session/new").Instructions
+			if strings.Contains(initialSession, "Answer in rhymes.") {
+				t.Fatalf("initial session/new already carried Answer in rhymes.: %q", initialSession)
+			}
+
+			runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("Answer in rhymes.")})
+			release()
+
+			talkUntilIdle(t, app, session, "words-1", "hello")
+			if tc.inSession {
+				resumed := w.AwaitACPRead("session/resume").Instructions
+				first := w.AwaitACPRead(acpPrompt).Text
+				if !strings.Contains(resumed, "Answer in rhymes.") || first != "hello" {
+					t.Fatalf("after bot set during session/new, session/resume = %q and first prompt = %q, want instructions once in session/resume and plain prompt", resumed, first)
+				}
+			} else {
+				first := w.AwaitACPRead(acpPrompt).Text
+				if !strings.Contains(first, "Answer in rhymes.") || !strings.HasSuffix(first, "hello") {
+					t.Fatalf("after bot set during session/new, first prompt = %q, want instructions once in front of hello", first)
+				}
+				talkUntilIdle(t, app, session, "words-2", "second")
+				if second := w.AwaitACPRead(acpPrompt).Text; second != "second" {
+					t.Fatalf("second prompt = %q, want plain second without repeating instructions", second)
+				}
+			}
+		})
+	}
+}
+
 func TestABotChatClosesOnceBotsAreTurnedOffAndTakesItsBotWithIt(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()

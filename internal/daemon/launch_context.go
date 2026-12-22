@@ -7,85 +7,80 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/victorarias/attn/internal/bot"
+	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/hooks"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 )
 
-func (d *Daemon) prepareLaunchContext(sessionID protocol.SessionID, selfReportPullRequests, agentTools bool) (hooks.Launch, []string, error) {
-	vents := d.launchVentIntent(sessionID)
-	gardenV2 := d.on(setting.GardenV2Enabled)
-	launch := hooks.Launch{
-		Garden:                 true,
-		GardenV2:               gardenV2,
-		Asks:                   d.launchedWithAsks(sessionID),
-		Vent:                   vents.Vent,
-		ToolVents:              vents.ToolVents,
-		Modules:                d.on(setting.ModulesEnabled),
-		Surfaces:               d.on(setting.SurfacesEnabled),
-		Artifacts:              d.on(setting.ArtifactsEnabled),
-		SelfReportPullRequests: selfReportPullRequests,
+type instructionSnapshot struct {
+	gardenV2            bool
+	asks                bool
+	vent                bool
+	toolVents           bool
+	modules             bool
+	surfaces            bool
+	artifacts           bool
+	gardenBeds          string
+	member              crew.Member
+	crewBound           bool
+	crewNotebookRoot    string
+	hasCrewNotebookRoot bool
+	crewCharter         string
+	bot                 bot.Bot
+	hasBot              bool
+	botFolder           string
+}
+
+func (d *Daemon) baseInstructionSnapshot(sessionID protocol.SessionID) instructionSnapshot {
+	snap := instructionSnapshot{
+		gardenV2:  d.on(setting.GardenV2Enabled),
+		modules:   d.on(setting.ModulesEnabled),
+		surfaces:  d.on(setting.SurfacesEnabled),
+		artifacts: d.on(setting.ArtifactsEnabled),
 	}
 	if d.store != nil {
-		_, kind, _ := d.store.SessionLifetime(sessionID)
-		launch.Chat = kind == protocol.SessionKindChat
+		vents := d.launchVentIntent(sessionID)
+		snap.asks = d.launchedWithAsks(sessionID)
+		snap.vent = vents.Vent
+		snap.toolVents = vents.ToolVents
+	} else {
+		snap.asks = d.asksSettingOn()
+		snap.vent = d.analyticsEnabled()
+		snap.toolVents = snap.vent && d.toolVentsEnabled()
 	}
-	if gardenV2 && d.store != nil {
+	if snap.gardenV2 && d.store != nil {
 		if profileID, err := d.store.SessionProfileID(sessionID); err == nil && profileID != "" {
 			if beds, _, _, err := d.bedsInProfile(profileID); err == nil && len(beds) > 0 {
 				names := make([]string, len(beds))
 				for i, bed := range beds {
 					names[i] = bed.Name
 				}
-				launch.GardenBeds = strings.Join(names, ", ")
+				snap.gardenBeds = strings.Join(names, ", ")
 			}
 		}
 	}
-	member, block, _, err := d.crewPrimeForSession(sessionID, agentTools)
-	if err != nil {
-		d.logf("crew: refusing launch priming for session %s: %v", sessionID, err)
-		return launch, nil, err
-	}
-	launch.Crew = block
-	if b, ok := d.botOfSession(sessionID); ok {
-		launch.Bot = hooks.LaunchBot{Name: b.Name, Folder: d.botFolder(b), Instructions: b.Instructions, Cleared: b.InstructionsVersion > 0 && strings.TrimSpace(b.Instructions) == ""}
-	}
-	return launch, member.AwarenessDirs, nil
+	return snap
 }
 
-func (d *Daemon) instructionsVersion(sessionID protocol.SessionID) int {
+func (d *Daemon) hashInstructions(snap instructionSnapshot) int {
 	h := sha256.New()
 	writeField := func(k, v string) {
 		fmt.Fprintf(h, "%s=%d:%s\n", k, len(v), v)
 	}
-	gardenV2 := d.on(setting.GardenV2Enabled)
-	writeField("garden_v2", strconv.FormatBool(gardenV2))
-	if d.store != nil {
-		vents := d.launchVentIntent(sessionID)
-		writeField("asks", strconv.FormatBool(d.launchedWithAsks(sessionID)))
-		writeField("vent", strconv.FormatBool(vents.Vent))
-		writeField("tool_vents", strconv.FormatBool(vents.ToolVents))
-	} else {
-		writeField("asks", strconv.FormatBool(d.asksSettingOn()))
-		vent := d.analyticsEnabled()
-		writeField("vent", strconv.FormatBool(vent))
-		writeField("tool_vents", strconv.FormatBool(vent && d.toolVentsEnabled()))
+	writeField("garden_v2", strconv.FormatBool(snap.gardenV2))
+	writeField("asks", strconv.FormatBool(snap.asks))
+	writeField("vent", strconv.FormatBool(snap.vent))
+	writeField("tool_vents", strconv.FormatBool(snap.toolVents))
+	writeField("modules", strconv.FormatBool(snap.modules))
+	writeField("surfaces", strconv.FormatBool(snap.surfaces))
+	writeField("artifacts", strconv.FormatBool(snap.artifacts))
+	if snap.gardenBeds != "" {
+		writeField("garden_beds", snap.gardenBeds)
 	}
-	writeField("modules", strconv.FormatBool(d.on(setting.ModulesEnabled)))
-	writeField("surfaces", strconv.FormatBool(d.on(setting.SurfacesEnabled)))
-	writeField("artifacts", strconv.FormatBool(d.on(setting.ArtifactsEnabled)))
-	if gardenV2 && d.store != nil {
-		if profileID, err := d.store.SessionProfileID(sessionID); err == nil && profileID != "" {
-			if beds, _, _, err := d.bedsInProfile(profileID); err == nil && len(beds) > 0 {
-				names := make([]string, len(beds))
-				for i, bed := range beds {
-					names[i] = bed.Name
-				}
-				writeField("garden_beds", strings.Join(names, ", "))
-			}
-		}
-	}
-	if member, bound := d.crewMemberForSession(sessionID); bound {
+	if snap.crewBound {
+		member := snap.member
 		writeField("crew.id", member.ID)
 		writeField("crew.name", member.Name)
 		writeField("crew.home", member.Home)
@@ -95,8 +90,8 @@ func (d *Daemon) instructionsVersion(sessionID protocol.SessionID) int {
 		}
 		writeField("crew.chief", strconv.FormatBool(member.Chief))
 		if member.Chief {
-			if root, err := d.notebookRoot(member.ProfileID); err == nil {
-				writeField("crew.notebook_root", root)
+			if snap.hasCrewNotebookRoot {
+				writeField("crew.notebook_root", snap.crewNotebookRoot)
 			}
 			if member.FirstDay != nil {
 				writeField("crew.previous_chief", string(member.FirstDay.PreviousChief))
@@ -105,12 +100,13 @@ func (d *Daemon) instructionsVersion(sessionID protocol.SessionID) int {
 				writeField("crew.onboarding", string(onboarding))
 			}
 		}
-		writeField("crew.charter", d.crewCharterText(member))
+		writeField("crew.charter", snap.crewCharter)
 	}
-	if b, ok := d.botOfSession(sessionID); ok {
+	if snap.hasBot {
+		b := snap.bot
 		writeField("bot.id", b.ID)
 		writeField("bot.name", b.Name)
-		writeField("bot.folder", d.botFolder(b))
+		writeField("bot.folder", snap.botFolder)
 		writeField("bot.instructions_version", strconv.Itoa(b.InstructionsVersion))
 		writeField("bot.instructions", b.Instructions)
 		writeField("bot.cleared", strconv.FormatBool(b.InstructionsVersion > 0 && strings.TrimSpace(b.Instructions) == ""))
@@ -121,6 +117,67 @@ func (d *Daemon) instructionsVersion(sessionID protocol.SessionID) int {
 		v = 1
 	}
 	return v
+}
+
+func (d *Daemon) prepareLaunchContext(sessionID protocol.SessionID, selfReportPullRequests, agentTools bool) (hooks.Launch, []string, error) {
+	launch, dirs, _, err := d.prepareLaunchContextWithVersion(sessionID, selfReportPullRequests, agentTools)
+	return launch, dirs, err
+}
+
+func (d *Daemon) prepareLaunchContextWithVersion(sessionID protocol.SessionID, selfReportPullRequests, agentTools bool) (hooks.Launch, []string, int, error) {
+	snap := d.baseInstructionSnapshot(sessionID)
+	launch := hooks.Launch{
+		Garden:                 true,
+		GardenV2:               snap.gardenV2,
+		Asks:                   snap.asks,
+		Vent:                   snap.vent,
+		ToolVents:              snap.toolVents,
+		Modules:                snap.modules,
+		Surfaces:               snap.surfaces,
+		Artifacts:              snap.artifacts,
+		SelfReportPullRequests: selfReportPullRequests,
+		GardenBeds:             snap.gardenBeds,
+	}
+	if d.store != nil {
+		_, kind, _ := d.store.SessionLifetime(sessionID)
+		launch.Chat = kind == protocol.SessionKindChat
+	}
+	member, priming, block, bound, err := d.crewPrimeForSession(sessionID, agentTools)
+	if err != nil {
+		d.logf("crew: refusing launch priming for session %s: %v", sessionID, err)
+		return launch, nil, 0, err
+	}
+	snap.member, snap.crewBound = member, bound
+	if bound {
+		snap.crewCharter = priming.Charter
+		if member.Chief {
+			snap.crewNotebookRoot, snap.hasCrewNotebookRoot = priming.NotebookRoot, true
+		}
+	}
+	launch.Crew = block
+	if b, ok := d.botOfSession(sessionID); ok {
+		folder := d.botFolder(b)
+		snap.bot, snap.hasBot, snap.botFolder = b, true, folder
+		launch.Bot = hooks.LaunchBot{Name: b.Name, Folder: folder, Instructions: b.Instructions, Cleared: b.InstructionsVersion > 0 && strings.TrimSpace(b.Instructions) == ""}
+	}
+	return launch, member.AwarenessDirs, d.hashInstructions(snap), nil
+}
+
+func (d *Daemon) instructionsVersion(sessionID protocol.SessionID) int {
+	snap := d.baseInstructionSnapshot(sessionID)
+	snap.member, snap.crewBound = d.crewMemberForSession(sessionID)
+	if snap.crewBound {
+		snap.crewCharter = d.crewCharterText(snap.member)
+		if snap.member.Chief {
+			if root, err := d.notebookRoot(snap.member.ProfileID); err == nil {
+				snap.crewNotebookRoot, snap.hasCrewNotebookRoot = root, true
+			}
+		}
+	}
+	if b, ok := d.botOfSession(sessionID); ok {
+		snap.bot, snap.hasBot, snap.botFolder = b, true, d.botFolder(b)
+	}
+	return d.hashInstructions(snap)
 }
 
 func instructionSettingKey(key string) bool {

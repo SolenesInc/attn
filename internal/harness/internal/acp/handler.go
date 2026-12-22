@@ -390,9 +390,9 @@ func (h *handler) instructions(s *step, hasAttn bool) (*acpconn.SystemPrompt, ma
 	if !openMeta.InstructionsInSess {
 		return nil, nil, openMeta
 	}
+	text, version := h.harness.host.Sessions().Instructions(h.c.ID(), hasAttn)
 	openMeta.Instructed = true
-	openMeta.InstructionsVersion = s.Desired.InstructionsVersion
-	text := h.harness.host.Sessions().Instructions(h.c.ID(), hasAttn)
+	openMeta.InstructionsVersion = version
 	if text == "" {
 		return nil, nil, openMeta
 	}
@@ -797,34 +797,38 @@ func (h *handler) pump(ctx context.Context, s *step) error {
 			return h.reconcile(s, drift, hasInput, isCompact)
 		},
 		Send: func(in chatlog.Input, plan chat.ReconcilePlan, catchUp string) error {
-			var prompt []acpconn.ContentBlock
-			if in.Compact != "" {
-				prompt = []acpconn.ContentBlock{acpconn.TextBlock(chat.CompactCommand)}
-			} else {
-				if plan.Action == chat.InjectPrompt {
-					prompt = append(prompt, acpconn.TextBlock(plan.Instructions))
-					applied := s.Applied
-					applied.Instructed = true
-					applied.InstructionsVersion = s.Desired.InstructionsVersion
-					applied.InstructionsInSession = false
-					applied.DesiredGen = s.Head.DesiredGen
-					s.SetApplied(applied)
-				}
-				if catchUp != "" {
-					prompt = append(prompt, acpconn.TextBlock(catchUp))
-				}
-				prompt = append(prompt, acpconn.TextBlock(in.Text))
-			}
-			if err := s.call(acpconn.MethodSessionPrompt, acpconn.PromptParams{SessionID: s.session, Prompt: prompt}, in.ID); err != nil {
-				return err
-			}
-			pausepoint.At(pausepoint.ACPPromptOwed)
-			return nil
+			return h.sendInput(s, in, plan, catchUp)
 		},
 		BeforeBegin: func(in chatlog.Input, at int64) { h.prepareRun(s, in, at) },
 		OnUserEntry: func(e chatlog.Entry) { h.tail.SetNewest(e) },
 		AfterSend:   func(chatlog.Input) { h.afterStop = false },
 	})
+}
+
+func (h *handler) sendInput(s *step, in chatlog.Input, plan chat.ReconcilePlan, catchUp string) error {
+	var prompt []acpconn.ContentBlock
+	if in.Compact != "" {
+		prompt = []acpconn.ContentBlock{acpconn.TextBlock(chat.CompactCommand)}
+	} else {
+		if plan.Action == chat.InjectPrompt {
+			prompt = append(prompt, acpconn.TextBlock(plan.Instructions))
+			applied := s.Applied
+			applied.Instructed = true
+			applied.InstructionsVersion = plan.InstructionsVersion
+			applied.InstructionsInSession = false
+			applied.DesiredGen = s.Head.DesiredGen
+			s.SetApplied(applied)
+		}
+		if catchUp != "" {
+			prompt = append(prompt, acpconn.TextBlock(catchUp))
+		}
+		prompt = append(prompt, acpconn.TextBlock(in.Text))
+	}
+	if err := s.call(acpconn.MethodSessionPrompt, acpconn.PromptParams{SessionID: s.session, Prompt: prompt}, in.ID); err != nil {
+		return err
+	}
+	pausepoint.At(pausepoint.ACPPromptOwed)
+	return nil
 }
 
 func (h *handler) prepareRun(s *step, in chatlog.Input, at int64) {
@@ -1089,12 +1093,13 @@ func (h *handler) reconcile(s *step, drift chat.Drift, hasInput, isCompact bool)
 		}
 	}
 	if drift.Instructions && hasInput && !isCompact {
-		if text := h.harness.host.Sessions().Instructions(h.c.ID(), h.c.Tools().HasAttn()); text != "" {
-			return chat.ReconcilePlan{Action: chat.InjectPrompt, Instructions: text}, nil
+		text, version := h.harness.host.Sessions().Instructions(h.c.ID(), h.c.Tools().HasAttn())
+		if text != "" {
+			return chat.ReconcilePlan{Action: chat.InjectPrompt, Instructions: text, InstructionsVersion: version}, nil
 		}
 		applied := s.Applied
 		applied.Instructed = true
-		applied.InstructionsVersion = s.Desired.InstructionsVersion
+		applied.InstructionsVersion = version
 		applied.InstructionsInSession = false
 		s.SetApplied(applied)
 	}

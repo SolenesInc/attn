@@ -387,16 +387,17 @@ func (d *Daemon) crewSessionActuallyLive(sessionID protocol.SessionID) (bool, er
 	return false, err
 }
 
-func (d *Daemon) crewPrimeForSession(sessionID protocol.SessionID, agentTools bool) (crew.Member, string, bool, error) {
+func (d *Daemon) crewPrimeForSession(sessionID protocol.SessionID, agentTools bool) (crew.Member, crew.Priming, string, bool, error) {
 	if sessionID == "" || d.store == nil {
-		return crew.Member{}, "", false, nil
+		return crew.Member{}, crew.Priming{}, "", false, nil
 	}
 	members, _, err := d.readCrewMembers()
 	if err != nil {
-		if !docstore.IsUndeclaredCollection(err) {
-			d.logf("crew: reading roster to prime %s: %v", sessionID, err)
+		if docstore.IsUndeclaredCollection(err) {
+			return crew.Member{}, crew.Priming{}, "", false, nil
 		}
-		return crew.Member{}, "", false, err
+		d.logf("crew: reading roster to prime %s: %v", sessionID, err)
+		return crew.Member{}, crew.Priming{}, "", false, err
 	}
 	for _, member := range members {
 		if member.BindingSession != sessionID {
@@ -404,7 +405,7 @@ func (d *Daemon) crewPrimeForSession(sessionID protocol.SessionID, agentTools bo
 		}
 		priming, err := d.crewPriming(member, agentTools)
 		if err != nil {
-			return crew.Member{}, "", false, err
+			return crew.Member{}, crew.Priming{}, "", false, err
 		}
 		block := priming.Block()
 		handoff := priming.HandoffName
@@ -415,9 +416,9 @@ func (d *Daemon) crewPrimeForSession(sessionID protocol.SessionID, agentTools bo
 			member.Name, sessionID, len(block), len(priming.Charter),
 			handoff, len(priming.Handoff), len(priming.OlderHandoffs),
 			len(priming.GardenSection()), len(priming.Held), priming.HeldTotal, len(priming.Plots))
-		return member, block, true, nil
+		return member, priming, block, true, nil
 	}
-	return crew.Member{}, "", false, nil
+	return crew.Member{}, crew.Priming{}, "", false, nil
 }
 
 func (d *Daemon) handleCrewSetWS(client *wsClient, msg *protocol.CrewSetMessage) {
