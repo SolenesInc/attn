@@ -73,8 +73,12 @@ appropriate for ASCII-8BIT` unless `LANG=en_US.UTF-8`.
   ships it). Three are invisible to the test host: `RCTVirtualText` zero-rect
   hits on inline links, missing `text` prop echo preventing iOS multiline growth,
   and unblurred removed inputs leaving the keyboard stuck open. The fourth is
-  `VirtualList` leaving a followed end when the content grows or shrinks; it now
-  leaves only when a scroll moves up, which `Chat.play.test.ts` covers.
+  `VirtualList` leaving a followed end when the content or the viewport changes
+  size; it now leaves only when a person scrolls up, which `Chat.play.test.ts`
+  covers. On Android a view command runs before the layout of its own frame, so
+  the scroll to the end after the keyboard opens waits a frame.
+- Gradle does not track `node_modules`, so it reuses the cached bundle after a
+  patch changes. Run `./gradlew :app:createBundleReleaseJsAndAssets --rerun` first.
 - `src/monospace.ios.ts` names Menlo because iOS has no `monospace` family and
   silently draws the text font instead.
 - `attn-turn` spins or rotates its children natively, so a spinner costs no JS

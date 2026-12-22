@@ -261,6 +261,32 @@ describe('a live chat', () => {
     ),
   )
 
+  it.effect('stays at the end when the phone moves the scroll up itself', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const scrolledTo = (y: number, contentHeight: number, height = 500) =>
+          w.fire(feed, 'scroll', { x: 0, y, width: 390, height, contentWidth: 390, contentHeight })
+        const laidOut = (height: number) =>
+          w.fire(feed, 'layout', { layout: { x: 0, y: 0, width: 390, height } })
+        yield* w.showChat(chatOf([asked('u', 'Why the gap?'), said('a', 'A margin.'), settled('t')]))
+        yield* laidOut(500)
+        yield* w.fire(feed, 'contentSizeChange', { width: 390, height: 2000 })
+        yield* scrolledTo(1500, 2000)
+        const opening = w.endScrolls()
+        yield* w.fire(feed, 'contentSizeChange', { width: 390, height: 1800 })
+        yield* scrolledTo(1200, 1800)
+        assert.isAbove(w.endScrolls(), opening)
+        yield* w.expect(fold('Scroll to end')).toBeAbsent()
+        yield* scrolledTo(1300, 1800)
+        const shrunk = w.endScrolls()
+        yield* laidOut(300)
+        yield* scrolledTo(1299.6, 1800, 300)
+        assert.isAbove(w.endScrolls(), shrunk)
+        yield* w.expect(fold('Scroll to end')).toBeAbsent()
+      }),
+    ),
+  )
+
   it.effect('shows the first messages when a tap on the status bar scrolls there without a drag', () =>
     opened((w) =>
       Effect.gen(function* () {
