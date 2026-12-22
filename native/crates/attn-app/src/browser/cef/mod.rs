@@ -21,6 +21,8 @@ mod pages;
 mod run;
 mod session;
 
+pub(super) use run::after;
+
 use std::path::{Path, PathBuf};
 
 use cef::rc::Rc as _;

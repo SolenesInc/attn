@@ -12,7 +12,7 @@ Use attn's persistent, user-visible browser tile when the user asks for the attn
 
 Use `attn browser snapshot` for state and locators. Use screenshots when visual layout matters. Do not request both by default.
 
-When the window has no room, the tile opens off screen and the user's screen stays as it is. The commands keep working there. If a screenshot reports that the tile is off screen, use `attn browser snapshot`, or ask the user to click the tile's entry on the shelf in the title bar.
+When the window has no room, the tile opens off screen and the user's screen stays as it is. The commands keep working there.
 
 The user can pin a tab to keep its page. While another tab is unpinned, commands act on it instead, also when the pinned one is on screen.
 

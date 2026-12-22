@@ -11,6 +11,8 @@ pub mod cef;
 #[cfg(target_os = "macos")]
 mod cookie_key;
 #[cfg(target_os = "macos")]
+mod drawing;
+#[cfg(target_os = "macos")]
 mod keychain;
 #[cfg(target_os = "macos")]
 pub mod mac;

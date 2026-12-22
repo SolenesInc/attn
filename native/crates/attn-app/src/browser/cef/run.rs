@@ -60,7 +60,7 @@ pub(super) fn start(
 }
 
 /// Runs `f` once on the main run loop's default mode, `seconds` from now.
-pub(super) fn after(seconds: f64, f: impl FnOnce() + 'static) {
+pub(in crate::browser) fn after(seconds: f64, f: impl FnOnce() + 'static) {
     let f: Box<Box<dyn FnOnce()>> = Box::new(Box::new(f));
     let mut context = CFRunLoopTimerContext {
         version: 0,

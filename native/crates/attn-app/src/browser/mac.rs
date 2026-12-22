@@ -30,12 +30,14 @@ use objc2_web_kit::{
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Map, Value, json};
 
+use super::drawing::{self, DRAW_WITHIN_SECONDS, NOT_DRAWN, SETTLED, TWO_FRAMES};
 use super::{Alert, AlertKind, BrowserHost, Control, Heard, PageId, PickLayer, Placement};
 use crate::keymap::Zoom;
 
 mod artifact;
 mod session_cookies;
 mod signature;
+mod stage;
 
 pub(super) use signature::rsa_signed;
 
@@ -48,7 +50,8 @@ const DATA_STORE_ID: [u8; 16] = *b"attn-browser-v1!";
 /// tile until then, or until its page finishes loading, so the tile shows attn's own background in
 /// place of WebKit's before the page draws. WebKit's first layout comes about 70 ms before its paint.
 const FIRST_MEANINGFUL_PAINT: usize = 1 << 8;
-pub(super) const OFF_SCREEN: &str = "browser screenshot is unavailable while the browser tile is off screen; ask the user to bring it on screen with its entry on the shelf or by selecting its desktop, then retry";
+const EMPTY_PICTURE: &str =
+    "the browser screenshot is empty: what it pictures has no size on the page";
 
 thread_local! {
     static WAKE: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
@@ -415,14 +418,14 @@ impl WebKitHost {
                 commenting: Cell::new(false),
                 painted_hidden: Cell::new(false),
                 committing: RefCell::new(None),
+                captures: Cell::new(0),
+                home: RefCell::new(None),
             },
             none,
             config,
         );
-        if self.unoccluded
-            && web.respondsToSelector(objc2::sel!(_setWindowOcclusionDetectionEnabled:))
-        {
-            let _: () = unsafe { msg_send![&*web, _setWindowOcclusionDetectionEnabled: false] };
+        if self.unoccluded {
+            stage::watch_occlusion(&web, false);
         }
         if web.respondsToSelector(objc2::sel!(_setObservedRenderingProgressEvents:)) {
             web.setAlphaValue(0.0);
@@ -455,6 +458,7 @@ impl WebKitHost {
                 loads.retain(|(queued, _)| !same(queued, web));
             }
         });
+        stage::go_home(web);
         self.focus_window_from(web);
         unsafe {
             for path in [ns_string!("URL"), ns_string!("title")] {
@@ -638,6 +642,11 @@ impl BrowserHost for WebKitHost {
             tabs.shown()
         };
         let to = self.loaded(shown, index);
+        shown
+            .tabs
+            .borrow()
+            .webs()
+            .for_each(|web| stage::go_home(web));
         shown.tabs.borrow_mut().shown = index;
         match (&from, &to) {
             (Some(from), Some(to)) => self.swap_shown(from, to),
@@ -675,6 +684,9 @@ impl BrowserHost for WebKitHost {
         };
         let abandoned = super::forget_tab(page, closed.acting_id);
         let now = was_shown.then(|| self.loaded(shown, next)).flatten();
+        for web in [&closed.web, &now].into_iter().flatten() {
+            stage::go_home(web);
+        }
         match (&closed.web, &now) {
             (Some(closed), Some(to)) => self.swap_shown(closed, to),
             (None, Some(to)) => to.setHidden(false),
@@ -803,6 +815,11 @@ impl BrowserHost for WebKitHost {
             web.setFrame(rect([fx - vx, fy - vy, fw, fh]));
         }
         shown.clip.setHidden(false);
+        if (content.window()).is_some_and(|to| stage::window_draws(&to, self.unoccluded))
+            && let Some(web) = shown.tabs.borrow().shown()
+        {
+            stage::go_home(&web);
+        }
         true
     }
 
@@ -855,19 +872,88 @@ impl BrowserHost for WebKitHost {
                 Err("browser webview is not mounted".into()),
             );
         };
-        let world = self.world.clone();
-        web.act_once_committed(move |web| act(web, &world, request));
+        let Some(clip) = self.pages.get(page).map(|shown| shown.clip.clone()) else {
+            return;
+        };
+        let (world, unoccluded) = (self.world.clone(), self.unoccluded);
+        web.act_once_committed(move |web| {
+            if !drawing::captures(&request.action) || stage::draws(web, unoccluded) {
+                return act(web, &world, request, None);
+            }
+            let view = web.retain();
+            let staged = stage::Staged::new(view.clone(), clip, unoccluded);
+            once_settled(web, &world.clone(), move |settled| match settled {
+                Ok(()) => act(&view, &world, request, Some(staged)),
+                Err(why) => reply(request.request_id, Err(why)),
+            });
+        });
     }
 }
 
-fn act(web: &WKWebView, world: &WKContentWorld, request: Control) {
+/// An agent's verb to answer, and the stage its page is on until then.
+struct Asked {
+    id: String,
+    _staged: Option<stage::Staged>,
+}
+
+/// Answers once a page that just came to draw has settled, or with an error when it draws too few
+/// frames in time.
+fn once_settled(
+    web: &WKWebView,
+    world: &WKContentWorld,
+    done: impl FnOnce(Result<(), String>) + 'static,
+) {
+    let (view, world_) = (web.retain(), world.retain());
+    once_drawn(web, world, TWO_FRAMES, move |drew| match drew {
+        Ok(()) => once_drawn(&view, &world_, SETTLED, done),
+        Err(why) => done(Err(why)),
+    });
+}
+
+fn once_drawn(
+    web: &WKWebView,
+    world: &WKContentWorld,
+    frames: &str,
+    done: impl FnOnce(Result<(), String>) + 'static,
+) {
+    let done = Rc::new(Cell::new(Some(done)));
+    let late = done.clone();
+    super::cef::after(DRAW_WITHIN_SECONDS, move || {
+        if let Some(done) = late.take() {
+            done(Err(NOT_DRAWN.into()));
+        }
+    });
+    let handler = RcBlock::new(move |_: *mut AnyObject, error: *mut NSError| {
+        if let Some(done) = done.take() {
+            done(match unsafe { error.as_ref() } {
+                Some(error) => Err(error.localizedDescription().to_string()),
+                None => Ok(()),
+            });
+        }
+    });
+    unsafe {
+        web.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(
+            &NSString::from_str(&format!("return await {frames}")),
+            None,
+            None,
+            world,
+            Some(&handler),
+        );
+    }
+}
+
+fn act(web: &WKWebView, world: &WKContentWorld, request: Control, staged: Option<stage::Staged>) {
     let Control {
         request_id: id,
         action,
         params,
     } = request;
+    let asked = Asked {
+        id: id.clone(),
+        _staged: staged,
+    };
     match action.as_str() {
-        "screenshot" => snapshot(web, None, id),
+        "screenshot" => snapshot(web, None, asked),
         "element_screenshot" => {
             let target = web.retain();
             run_page_action(
@@ -881,13 +967,13 @@ fn act(web: &WKWebView, world: &WKContentWorld, request: Control) {
                             .map_err(|why| format!("decode element screenshot rectangle: {why}"))
                     });
                     match rect {
-                        Ok(rect) => snapshot(&target, Some(rect), id),
-                        Err(why) => reply(id, Err(why)),
+                        Ok(rect) => snapshot(&target, Some(rect), asked),
+                        Err(why) => reply(asked.id, Err(why)),
                     }
                 },
             );
         }
-        "print_page" => print_page(web, &params, id),
+        "print_page" => print_page(web, &params, asked),
         "get_all_cookies" | "get_cookie" | "add_cookie" | "delete_cookie"
         | "delete_all_cookies" => cookies(web, &action, &params, id),
         _ => run_page_action(web, world, &action, &params, move |result| {
@@ -979,7 +1065,7 @@ pub(super) fn envelope(raw: &str) -> Result<String, String> {
     Ok(envelope.get("value").unwrap_or(&Value::Null).to_string())
 }
 
-fn snapshot(web: &WKWebView, rect: Option<Value>, id: String) {
+fn snapshot(web: &WKWebView, rect: Option<Value>, asked: Asked) {
     let mtm = MainThreadMarker::from(web);
     let config = rect.map(|rect| {
         let number = |key: &str| rect.get(key).and_then(Value::as_f64).unwrap_or(0.0);
@@ -992,15 +1078,15 @@ fn snapshot(web: &WKWebView, rect: Option<Value>, id: String) {
         }
         config
     });
-    let id = Cell::new(Some(id));
+    let asked = Cell::new(Some(asked));
     let handler = RcBlock::new(move |image: *mut NSImage, error: *mut NSError| {
-        let Some(id) = id.take() else { return };
+        let Some(asked) = asked.take() else { return };
         let result = match (unsafe { image.as_ref() }, unsafe { error.as_ref() }) {
             (_, Some(error)) => Err(error.localizedDescription().to_string()),
             (None, None) => Err("browser screenshot returned no image".to_owned()),
             (Some(image), None) => png(image),
         };
-        reply(id, result);
+        reply(asked.id, result);
     });
     unsafe { web.takeSnapshotWithConfiguration_completionHandler(config.as_deref(), &handler) };
 }
@@ -1008,14 +1094,14 @@ fn snapshot(web: &WKWebView, rect: Option<Value>, id: String) {
 fn png(image: &NSImage) -> Result<String, String> {
     let size = image.size();
     if size.width < 1.0 || size.height < 1.0 {
-        return Err(OFF_SCREEN.to_owned());
+        return Err(EMPTY_PICTURE.to_owned());
     }
     let bitmap = image
         .TIFFRepresentation()
         .and_then(|tiff| NSBitmapImageRep::imageRepWithData(&tiff))
         .ok_or("browser screenshot could not be encoded")?;
     if bitmap.pixelsWide() <= 1 || bitmap.pixelsHigh() <= 1 {
-        return Err(OFF_SCREEN.to_owned());
+        return Err(EMPTY_PICTURE.to_owned());
     }
     let data = unsafe {
         bitmap.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
@@ -1024,7 +1110,7 @@ fn png(image: &NSImage) -> Result<String, String> {
     Ok(base64::engine::general_purpose::STANDARD.encode(data.to_vec()))
 }
 
-fn print_page(web: &WKWebView, params: &Map<String, Value>, id: String) {
+fn print_page(web: &WKWebView, params: &Map<String, Value>, asked: Asked) {
     let number = |group: &str, key: &str, fallback: f64| {
         params
             .get(group)
@@ -1052,15 +1138,15 @@ fn print_page(web: &WKWebView, params: &Map<String, Value>, id: String) {
 }})()"#
     );
     let target = web.retain();
-    let id = Cell::new(Some(id));
+    let asked = Cell::new(Some(asked));
     let styled = RcBlock::new(move |_: *mut AnyObject, _: *mut NSError| {
-        let Some(id) = id.take() else { return };
+        let Some(asked) = asked.take() else { return };
         let mtm = MainThreadMarker::from(&*target);
         let config = unsafe { WKPDFConfiguration::new(mtm) };
         let unstyle = target.clone();
-        let id = Cell::new(Some(id));
+        let asked = Cell::new(Some(asked));
         let printed = RcBlock::new(move |data: *mut NSData, error: *mut NSError| {
-            let Some(id) = id.take() else { return };
+            let Some(asked) = asked.take() else { return };
             unsafe {
                 unstyle.evaluateJavaScript_completionHandler(
                     ns_string!("document.getElementById('__attn_print_style')?.remove()"),
@@ -1074,7 +1160,7 @@ fn print_page(web: &WKWebView, params: &Map<String, Value>, id: String) {
                     Ok(base64::engine::general_purpose::STANDARD.encode(data.to_vec()))
                 }
             };
-            reply(id, result);
+            reply(asked.id, result);
         });
         unsafe { target.createPDFWithConfiguration_completionHandler(Some(&config), &printed) };
     });
@@ -1406,7 +1492,7 @@ impl PageClip {
     }
 }
 
-type HeldVerb = Box<dyn FnOnce(&WKWebView)>;
+type HeldVerb = Box<dyn FnOnce(&PageView)>;
 
 struct Committing {
     navigation: Option<Retained<WKNavigation>>,
@@ -1420,6 +1506,8 @@ struct PageTab {
     commenting: Cell<bool>,
     painted_hidden: Cell<bool>,
     committing: RefCell<Option<Committing>>,
+    captures: Cell<u32>,
+    home: RefCell<Option<stage::Home>>,
 }
 
 define_class!(
@@ -1518,7 +1606,7 @@ define_class!(
 );
 
 impl PageView {
-    fn act_once_committed(&self, verb: impl FnOnce(&WKWebView) + 'static) {
+    fn act_once_committed(&self, verb: impl FnOnce(&PageView) + 'static) {
         if let Some(committing) = self.ivars().committing.borrow_mut().as_mut() {
             committing.held.push(Box::new(verb));
             return;

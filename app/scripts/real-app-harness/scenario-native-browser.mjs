@@ -40,6 +40,7 @@ const pages = {
   unpainted: '<title>unpainted</title><link rel="stylesheet" href="/held.css"><h1 id="unpainted">unpainted</h1>',
   'popup-frame': '<script>const click = () => { const a = document.createElement("a"); a.href = "/popped"; a.target = "_blank"; a.click() }; click(); parent.postMessage("tried", "*"); addEventListener("message", (event) => { if (event.data === "link") click(); else window.open("/popped"); parent.postMessage(event.data, "*") })</script>',
 };
+pages.fading = `<title>fading</title><style>body{margin:0;background:rgb(200,0,0)}div{position:fixed;top:0;bottom:0;width:50%;opacity:0;background:rgb(0,0,200)}#styled{left:0;transition:opacity .25s}#scripted{right:0}</style><div id="styled"></div><div id="scripted"></div><script>addEventListener('cover', () => { document.querySelector('#styled').style.opacity = 1; let began; requestAnimationFrame(function step(now) { began ??= now; const share = Math.min(1, (now - began) / 250); document.querySelector('#scripted').style.opacity = share; if (share < 1) requestAnimationFrame(step); }); })</script>`;
 const framed = (port) => `<title>framed</title><a id="blank" href="/other" target="_blank">Other</a><button id="press-link" onclick="document.querySelector('iframe').contentWindow.postMessage('link', '*')">Press the frame for its link</button><button id="press-window" onclick="document.querySelector('iframe').contentWindow.postMessage('window', '*')">Press the frame for a window</button><iframe sandbox="allow-scripts allow-popups" src="http://localhost:${port}/popup-frame"></iframe><script>addEventListener("message", (event) => document.body.insertAdjacentHTML("beforeend", "<p id=" + event.data + ">" + event.data + "</p>"))</script>`;
 const KEPT_TAKES_KEYS = 'const done = arguments[arguments.length - 1]; const ready = () => document.hasFocus() && document.activeElement?.id === "kept"; if (ready()) return done(true); addEventListener("focus", function check() { if (ready()) { removeEventListener("focus", check, true); done(true); } }, true)';
 const TYPING_STATE = 'const kept = document.querySelector("#kept"); return { hasFocus: document.hasFocus(), active: document.activeElement?.id || document.activeElement?.tagName || null, kept: kept?.value ?? null, heading: document.querySelector("h1")?.textContent ?? null, visibility: document.visibilityState }';
@@ -209,6 +210,38 @@ try {
     runner.assert(fs.readFileSync(pdf).subarray(0, 4).toString() === '%PDF', 'the PDF is a PDF', { pdf });
     const cookies = JSON.parse(await browser('cookies'));
     runner.assert(cookies.some((cookie) => cookie.name === 'drive' && cookie.value === '1'), 'the page\'s cookie reads back', cookies);
+  });
+
+  await runner.step('a_capture_of_a_page_on_another_desktop_shows_what_faded_in_there', async () => {
+    const run = (script) => browser('command', 'execute_script', '--params', JSON.stringify({ script, args: [] }));
+    await browser('open', at('fading'));
+    await browser('wait', '--using', 'css', '--value', '#scripted', '--state', 'attached');
+    const elsewhere = await observer.createDesktop();
+    runner.registerCleanup('close_other_desktop', () => observer.closeDesktop(elsewhere.id));
+    for (const verb of ['screenshot', 'pdf']) {
+      await driver.click({ key: `sidebar.desktop.${desktop.id}` });
+      await browser('reload');
+      await browser('wait', '--using', 'css', '--value', '#scripted', '--state', 'attached');
+      await driver.waitFor({ key: `tile.${TILE}.page.${desktop.id}` });
+      await driver.atRest();
+      await driver.click({ key: `sidebar.desktop.${elsewhere.id}` });
+      await driver.waitFor({ key: `tile.${TILE}.page.${desktop.id}` }, { gone: true });
+      const visibility = await run('dispatchEvent(new Event("cover")); return document.visibilityState');
+      runner.assert(visibility.includes('hidden'), 'the page is hidden when it changes', visibility);
+      const captured = path.join(runner.sessionDir, `faded-in.${verb === 'pdf' ? 'pdf' : 'png'}`);
+      await browser(verb, captured);
+      const picture = verb === 'pdf' ? `${captured}.png` : captured;
+      if (verb === 'pdf') await exec('sips', ['-s', 'format', 'png', captured, '--out', picture]);
+      const image = PNG.sync.read(fs.readFileSync(picture));
+      const colors = [0.25, 0.75].map((share) => {
+        const pixel = (Math.floor(image.height / 2) * image.width + Math.floor(image.width * share)) * 4;
+        return [...image.data.subarray(pixel, pixel + 3)];
+      });
+      runner.assert(colors.every(([red, , blue]) => blue > 150 && red < 80), `the ${verb} shows both faded-in halves`, { colors });
+    }
+    await driver.click({ key: `sidebar.desktop.${desktop.id}` });
+    await browser('open', at('page'));
+    await waitFor('#page');
   });
 
   const tabs = () => leafOf(observer.desktop(desktop.id), TILE)?.tabs ?? [];

@@ -210,18 +210,18 @@ impl Made {
 
 /// An off-screen tab's page, shown inside its clip, which has no size, so Chromium draws it for
 /// an agent's verb while the person sees nothing; hidden again when dropped, unless it came on
-/// screen. A page with no size takes the window's.
+/// screen. A page with no size there takes the tile's, or the window's when it was never on screen.
 pub(super) struct Drawn {
     page: Weak<RefCell<Page>>,
     acting_id: u64,
 }
 
 impl Drawn {
-    fn new(shared: &Shared, made: &Made, acting_id: u64, window: NSRect) -> Self {
+    fn new(shared: &Shared, made: &Made, acting_id: u64, size: NSSize) -> Self {
         let frame = made.view.frame();
         if frame.size.width < 1.0 || frame.size.height < 1.0 {
             made.view
-                .setFrame(NSRect::new(NSPoint::new(0.0, 0.0), window.size));
+                .setFrame(NSRect::new(NSPoint::new(0.0, 0.0), size));
         }
         made.drawing.set(made.drawing.get() + 1);
         made.hide(false);
@@ -255,6 +255,11 @@ fn run_on(shared: &Shared, index: usize, window: NSRect, request: Control) {
     let (tools, browser, drawn) = {
         let mut page = shared.borrow_mut();
         let off_screen = index != page.shown || !page.seen();
+        let size = if page.frame.size.width < 1.0 {
+            window.size
+        } else {
+            page.frame.size
+        };
         let Some(tab) = page.tabs.get_mut(index) else {
             return;
         };
@@ -262,7 +267,7 @@ fn run_on(shared: &Shared, index: usize, window: NSRect, request: Control) {
             return tab.waiting.push(request);
         };
         let drawn = (off_screen && agent::draws(&request.action))
-            .then(|| Drawn::new(shared, made, tab.acting_id, window));
+            .then(|| Drawn::new(shared, made, tab.acting_id, size));
         (made.tools.clone(), made.browser.clone(), drawn)
     };
     agent::run(&tools, &browser, request, drawn);

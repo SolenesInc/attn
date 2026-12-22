@@ -12,6 +12,7 @@ use cef::{
 use serde_json::{Map, Value, json};
 
 use super::super::Control;
+use super::super::drawing::{self, DRAW_WITHIN_SECONDS, NOT_DRAWN, SETTLED, TWO_FRAMES};
 use super::super::mac::{CONTROL_WORLD, action_script, domain_matches, envelope, reply, url_parts};
 use super::app;
 use super::input::{self, Step};
@@ -25,10 +26,6 @@ type Done = Box<dyn FnOnce(Result<Value, String>)>;
 type Answer = Box<dyn FnOnce(Result<String, String>)>;
 type Drew = Box<dyn FnOnce(Result<(), String>)>;
 
-/// Two frames, so a page shown for a verb has drawn before the verb.
-const TWO_FRAMES: &str =
-    "new Promise(drew => requestAnimationFrame(() => requestAnimationFrame(() => drew(true))))";
-
 /// Settles once the page has painted, or has loaded with nothing to paint, and has drawn it. An
 /// empty `about:blank` is where a restored tab or a popup starts, so only its paint counts.
 const PAINTED: &str = "new Promise(drew => {
@@ -38,14 +35,6 @@ const PAINTED: &str = "new Promise(drew => {
     if (document.readyState === 'complete') draw();
     else addEventListener('load', draw, { once: true });
 })";
-
-/// How long a page may take to draw two frames before an agent's input or capture. A page never
-/// on screen drew them, and its screenshot, in 0.37 s; a page in a window macOS hides, in 1.0 s,
-/// because Chromium waits 1 s before it draws there.
-const DRAW_WITHIN_SECONDS: f64 = 3.0;
-
-const NOT_DRAWN: &str =
-    "the page drew no frame within 3 s: its script keeps it too busy to draw or take input";
 
 thread_local! {
     static PENDING: RefCell<HashMap<i64, Done>> = RefCell::new(HashMap::new());
@@ -108,26 +97,25 @@ wrap_dev_tools_message_observer! {
     }
 }
 
-/// The verbs that need the page drawn: Chromium drops input to a page that is not drawing, and
-/// takes no screenshot of one.
+/// The verbs that need the page drawn: the captures, and input, which Chromium drops on a page
+/// that is not drawing.
 pub(super) fn draws(action: &str) -> bool {
-    matches!(
-        action,
-        "screenshot"
-            | "element_screenshot"
-            | "click"
-            | "click_element"
-            | "type"
-            | "send_keys_to_element"
-            | "clear_element"
-            | "perform_actions"
-    )
+    drawing::captures(action)
+        || matches!(
+            action,
+            "click"
+                | "click_element"
+                | "type"
+                | "send_keys_to_element"
+                | "clear_element"
+                | "perform_actions"
+        )
 }
 
 /// Runs an agent's verb on a page. A verb that needs the page drawn runs once it has drawn two
 /// frames, or fails when it draws none in time, so it never reports input the page dropped. With
-/// `drawn`, an off-screen page also draws for two frames after the verb, so what the verb changed
-/// reaches the page, as a scroll does on the frame after it.
+/// `drawn`, an off-screen page settles before a capture ([`SETTLED`]), and draws for two frames
+/// after input, so what the input changed reaches the page, as a scroll does on the frame after it.
 pub(super) fn run(tools: &Tools, browser: &Browser, request: Control, drawn: Option<Drawn>) {
     let Control {
         request_id,
@@ -143,11 +131,18 @@ pub(super) fn run(tools: &Tools, browser: &Browser, request: Control, drawn: Opt
         return verb(tools, browser, &action, &params, answer);
     }
     let (tools_, browser_) = (tools.clone(), browser.clone());
-    once_drawn(tools, browser, move |drew| match drew {
+    once_drawn(tools, browser, TWO_FRAMES, move |drew| match drew {
+        Ok(()) if off_screen && drawing::captures(&action) => {
+            let (tools, browser) = (tools_.clone(), browser_.clone());
+            once_drawn(&tools_, &browser_, SETTLED, move |settled| match settled {
+                Ok(()) => verb(&tools, &browser, &action, &params, answer),
+                Err(why) => answer(Err(why)),
+            });
+        }
         Ok(()) if off_screen => {
             let (tools, browser) = (tools_.clone(), browser_.clone());
             let settled: Answer = Box::new(move |result| {
-                once_drawn(&tools, &browser, move |_| answer(result));
+                once_drawn(&tools, &browser, TWO_FRAMES, move |_| answer(result));
             });
             verb(&tools_, &browser_, &action, &params, settled);
         }
@@ -167,9 +162,14 @@ pub(super) fn once_painted(
     });
 }
 
-/// Answers once the page has drawn two frames, or with an error when it draws none in time;
-/// frames that come after the error change nothing.
-fn once_drawn(tools: &Tools, browser: &Browser, done: impl FnOnce(Result<(), String>) + 'static) {
+/// Answers once the page has drawn `frames`, or with an error when it has not in time; frames that
+/// come after the error change nothing.
+fn once_drawn(
+    tools: &Tools,
+    browser: &Browser,
+    frames: &str,
+    done: impl FnOnce(Result<(), String>) + 'static,
+) {
     let done: Rc<Cell<Option<Drew>>> = Rc::new(Cell::new(Some(Box::new(done))));
     let late = done.clone();
     run::after(DRAW_WITHIN_SECONDS, move || {
@@ -177,7 +177,7 @@ fn once_drawn(tools: &Tools, browser: &Browser, done: impl FnOnce(Result<(), Str
             done(Err(NOT_DRAWN.into()));
         }
     });
-    in_world(tools, browser, TWO_FRAMES.into(), move |drew| {
+    in_world(tools, browser, frames.into(), move |drew| {
         if let Some(done) = done.take() {
             done(drew.map(drop));
         }
