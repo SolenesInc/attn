@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["AttnTurnModule"] },
+  "android": { "modules": ["codes.attn.turn.AttnTurnModule"] }
+}

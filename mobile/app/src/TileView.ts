@@ -1,5 +1,5 @@
 import * as Native from '@effect/ui-native/Native'
-import { tileViewName } from './native'
+import { viewName } from './native'
 
 export type TileScript = { readonly file: string; readonly source: string }
 
@@ -18,7 +18,7 @@ type TileEvents = Native.ViewEvents & { readonly ask: { readonly asks: string };
 export const tileView = Native.defineView(
   () => new Native.Element<any, never, TileEvents, 'attn-tile'>('attn-tile'),
   {
-    viewName: () => tileViewName(),
+    viewName: () => viewName('AttnTileView'),
     props: {
       script: (node, value, host) => {
         const script = value as TileScript

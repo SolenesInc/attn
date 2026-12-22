@@ -1,8 +1,10 @@
-import { ActivityIndicator, Image } from '@effect/ui-native/kit'
+import { Image } from '@effect/ui-native/kit'
+import * as Native from '@effect/ui-native/Native'
 import { harnessName } from 'attn-phone-core/chat/words'
 import type { Pairing } from 'attn-phone-core/pairing'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { chatIcons } from '../chatIcons.generated'
+import { viewName } from '../native'
 import type { ChatPalette, H } from '../ui'
 import { ApprovalMark } from './Clocks'
 
@@ -16,13 +18,23 @@ export const Icon = (h: H, icon: ChatIcon, size: number, color: string) =>
     flexShrink: 0,
   })
 
+export const turning = Native.defineView(
+  () => new Native.ViewElement<any, never, Native.ViewEvents, 'attn-turn'>('attn-turn'),
+  { viewName: () => viewName('AttnTurn') },
+)
+
 export const Spinner = (h: H, palette: ChatPalette, size: number) =>
-  h.view
-    .style({ width: size, height: size, alignItems: 'center', justifyContent: 'center' })
+  turning
+    .prop('spins', true)
+    .style({ width: size, height: size })
     .children(
-      h.view
-        .style({ width: 20, height: 20, transform: [{ scale: size / 20 }] })
-        .children(ActivityIndicator(h, { props: { size: 'small', color: palette.working } })),
+      h.view.style({
+        flex: 1,
+        borderRadius: size / 2,
+        borderWidth: 1.5,
+        borderColor: palette.line,
+        borderTopColor: palette.working,
+      }),
     )
 
 const markLabel = { working: 'Working', waiting: 'Waiting', idle: 'Idle' } as const

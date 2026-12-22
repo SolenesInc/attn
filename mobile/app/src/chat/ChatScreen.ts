@@ -426,7 +426,7 @@ const Older = (h: H, palette: ChatPalette, { older }: ChatView) =>
             ),
         )
 
-const Banner = (h: H, palette: ChatPalette, home: Home, view: ChatView | null) => {
+const Banner = (h: H, palette: ChatPalette, home: Home, session: QueueSession, view: ChatView | null) => {
   const { pairing, status, reason } = home
   const box = (text: string, color: string, border: string, reopens: boolean) =>
     h.view
@@ -453,9 +453,10 @@ const Banner = (h: H, palette: ChatPalette, home: Home, view: ChatView | null) =
   if (status === 'connecting')
     return box(`Connecting to ${pairing.homeName}…`, palette.muted, palette.line, false)
   if (status !== 'online') return notLive(reason || `${pairing.homeName} is not connected`)
+  if (session.offline || view?.status._tag === 'Away')
+    return notLive(`${session.host ?? 'the machine it runs on'} can’t be reached`)
   switch (view?.status._tag) {
     case 'Offline':
-    case 'Away':
       return notLive(view.status.reason)
     case 'Ended':
     case 'Failed':
@@ -935,7 +936,7 @@ export const ChatScreen = Native.component({
                 atEnd: local.atEnd || !view?.state,
               }),
             ),
-            Banner(h, palette, home, view),
+            Banner(h, palette, home, session, view),
             note
               ? h.text
                   .prop('accessibilityRole', 'alert')

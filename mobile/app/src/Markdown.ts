@@ -45,6 +45,7 @@ export type MarkdownLook = {
   }
   readonly listGap: number
   readonly listMarker: { readonly color?: string; readonly minWidth: number; readonly paddingRight: number }
+  readonly listDot?: { readonly size: number; readonly left: number; readonly color: string }
   readonly inlineCode: {
     readonly fontSize: number
     readonly color?: string
@@ -490,21 +491,37 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
                   .key(String(index))
                   .style({ flexDirection: 'row' })
                   .children(
-                    h.text
-                      .style({ ...body, color: palette.muted, ...look.listMarker })
-                      .prop(
-                        'accessibilityLabel',
-                        item.checked === true ? 'done' : item.checked === false ? 'open' : undefined,
-                      )
-                      .children(
-                        item.checked === true
-                          ? '☑'
-                          : item.checked === false
-                            ? '☐'
-                            : node.ordered
-                              ? `${(node.start ?? 1) + index}.`
-                              : '•',
-                      ),
+                    look.listDot && !node.ordered && typeof item.checked !== 'boolean'
+                      ? h.view
+                          .style({
+                            width: look.listMarker.minWidth,
+                            height: look.lineHeight,
+                            paddingLeft: look.listDot.left,
+                            justifyContent: 'center',
+                          })
+                          .children(
+                            h.view.style({
+                              width: look.listDot.size,
+                              height: look.listDot.size,
+                              borderRadius: look.listDot.size / 2,
+                              backgroundColor: look.listDot.color,
+                            }),
+                          )
+                      : h.text
+                          .style({ ...body, color: palette.muted, ...look.listMarker })
+                          .prop(
+                            'accessibilityLabel',
+                            item.checked === true ? 'done' : item.checked === false ? 'open' : undefined,
+                          )
+                          .children(
+                            item.checked === true
+                              ? '☑'
+                              : item.checked === false
+                                ? '☐'
+                                : node.ordered
+                                  ? `${(node.start ?? 1) + index}.`
+                                  : '•',
+                          ),
                     h.view
                       .style({ flex: 1, minWidth: 0, gap: 4 })
                       .children(...blocks(item, `${key}/${index}`)),

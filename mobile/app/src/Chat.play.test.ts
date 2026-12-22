@@ -286,6 +286,20 @@ describe('a live chat', () => {
     ),
   )
 
+  it.effect('names the outpost that cannot be reached, and keeps what it shows', () =>
+    opened(
+      (w) =>
+        Effect.gen(function* () {
+          const rows = [asked('u', 'Why the gap?'), said('a', 'A margin.'), settled('t')]
+          yield* shows(w, chatOf(rows))
+          yield* w.showChat(chatOf(rows, { status: { _tag: 'Away', reason: 'the bridge closed' } }))
+          yield* sees(w, 'A margin.')
+          yield* sees(w, 'Not live: ai-sandbox can’t be reached')
+        }),
+      { ...ordinary, host: 'ai-sandbox' },
+    ),
+  )
+
   it.effect('offers to try again when a chat ended or earlier messages could not be read', () =>
     opened((w) =>
       Effect.gen(function* () {
