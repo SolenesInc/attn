@@ -1,0 +1,1 @@
+A test-only fix, with one new pause point in the daemon and no change for users: the test that proves a phone which stops reading loses its link could hang a land gate until its timeout. It now waits for the moment the home gives up on the phone.
