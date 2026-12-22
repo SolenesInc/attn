@@ -374,6 +374,28 @@ func TestTheCallThatStartedASubagentCountsTheSubagentsCallsThatWaitOnAnAnswer(t 
 	s.matches()
 }
 
+func TestACallThatWaitsOnAnAnswerShowsOnceTheCallThatMadeItHasLeftTheWindow(t *testing.T) {
+	chat, s := openChat(t)
+	commit(t, chat, user("u1", "look at everything", 1000), call("c2", chatlog.ToolExecute, "a program", chatlog.CallRunning, 1100))
+	for i := range timeline.WindowMin {
+		commit(t, chat, chatlog.Add{ID: fmt.Sprint("r", i), Data: chatlog.Call{Tool: chatlog.ToolRead, Name: "read", Status: chatlog.CallDone, Started: 1200, Parent: "c2"}})
+	}
+	push := chatlog.Call{Tool: chatlog.ToolExecute, Name: "bash", Subject: "git push", Status: chatlog.CallRunning, Started: 1300, Parent: "c2",
+		Approval: &chatlog.Approval{State: chatlog.ApprovalWaiting}}
+	commit(t, chat, chatlog.Add{ID: "push", Data: push})
+	s.pull()
+	if got := tags(s.rows()); got != "call:push" {
+		t.Fatalf("a window that starts after the program shows %q, want the call that waits", got)
+	}
+	s.matches()
+	push.Approval = &chatlog.Approval{State: chatlog.ApprovalAllowed, Choice: chatlog.ChoiceNow}
+	commit(t, chat, chatlog.Set{ID: "push", Data: push})
+	s.pull()
+	if got := tags(s.rows()); got != "" {
+		t.Fatalf("once it is answered the window shows %q beside the program's own calls, want none of them", got)
+	}
+}
+
 func TestACallThatARunsEndLeftRunningReadsInterruptedAndACutShortRunSaysSo(t *testing.T) {
 	chat, s := openChat(t)
 	s.pull()

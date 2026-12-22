@@ -116,8 +116,9 @@ func Rows(entries []chatlog.Entry, o Options) []Row {
 	return out
 }
 
-// place makes each entry's row. A call a subagent made is never a row of its own: it is held under the call that
-// started the subagent, when that call is among the entries.
+// place makes each entry's row. A call that another call made, as a subagent's do, is held under that call when that
+// call is among the entries. Otherwise it is a row of its own while it waits on the person's answer, and no row at all
+// once it does not.
 func place(entries []chatlog.Entry, o Options) (items []placed, held map[string][]placed) {
 	lastEnd, newest := -1, -1
 	for i, e := range entries {
@@ -159,11 +160,12 @@ func place(entries []chatlog.Entry, o Options) (items []placed, held map[string]
 		case chatlog.Call:
 			row := callRow(e, d, runOver)
 			p.row, p.call, p.began, p.endedAt = &row, &d, d.Started, d.Ended
-			if d.Parent != "" {
-				if parent := parents[d.Parent]; parent != nil {
-					held[d.Parent] = append(held[d.Parent], p)
-					holdCall(parent, d, e.Seq)
-				}
+			if parent := parents[d.Parent]; parent != nil {
+				held[d.Parent] = append(held[d.Parent], p)
+				holdCall(parent, d, e.Seq)
+				continue
+			}
+			if d.Parent != "" && !waits(d) {
 				continue
 			}
 			p.folds = row.Status != protocol.ChatCallStatusRunning
@@ -205,6 +207,10 @@ func place(entries []chatlog.Entry, o Options) (items []placed, held map[string]
 	return items, held
 }
 
+func waits(d chatlog.Call) bool {
+	return d.Approval != nil && d.Approval.State == chatlog.ApprovalWaiting
+}
+
 func holdCall(parent *protocol.ChatCallRow, d chatlog.Call, seq int64) {
 	if parent.Calls == nil {
 		parent.Calls = protocol.RecordInt32{}
@@ -212,7 +218,7 @@ func holdCall(parent *protocol.ChatCallRow, d chatlog.Call, seq int64) {
 	n, _ := parent.Calls[string(d.Tool)].(int)
 	parent.Calls[string(d.Tool)] = n + 1
 	parent.To = nonzero(seq)
-	if d.Approval != nil && d.Approval.State == chatlog.ApprovalWaiting {
+	if waits(d) {
 		parent.Waiting = protocol.Ptr(protocol.Deref(parent.Waiting) + 1)
 	}
 }

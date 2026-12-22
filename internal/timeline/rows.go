@@ -147,7 +147,7 @@ func waitingRows(ctx context.Context, chat *chatlog.Chat) (Page, error) {
 			return Page{}, err
 		}
 		d, ok := e.Data.(chatlog.Call)
-		if !found || !ok || d.Approval == nil || d.Approval.State != chatlog.ApprovalWaiting {
+		if !found || !ok || !waits(d) {
 			continue
 		}
 		raw, err := json.Marshal(callRow(e, d, false))
