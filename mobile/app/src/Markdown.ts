@@ -44,6 +44,7 @@ export type MarkdownLook = {
     readonly fontWeight: '600' | '700'
   }
   readonly listGap: number
+  readonly listMarker: { readonly color?: string; readonly minWidth: number; readonly paddingRight: number }
   readonly inlineCode: {
     readonly fontSize: number
     readonly color?: string
@@ -131,6 +132,7 @@ const pageLook = (palette: Palette): MarkdownLook => ({
   color: palette.text,
   heading: (depth) => ({ fontSize: headingSizes[depth - 1]!, fontWeight: '700' }),
   listGap: 4,
+  listMarker: { minWidth: 24, paddingRight: 8 },
   inlineCode: { fontSize: 14, color: palette.code },
   wide: 'fits',
 })
@@ -485,10 +487,10 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
               ...node.children.map((item, index) =>
                 h.view
                   .key(String(index))
-                  .style({ flexDirection: 'row', gap: 8 })
+                  .style({ flexDirection: 'row' })
                   .children(
                     h.text
-                      .style({ ...body, color: palette.muted, minWidth: 16 })
+                      .style({ ...body, color: palette.muted, ...look.listMarker })
                       .prop(
                         'accessibilityLabel',
                         item.checked === true ? 'done' : item.checked === false ? 'open' : undefined,

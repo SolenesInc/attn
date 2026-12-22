@@ -6,3 +6,4 @@ src/diagram/mermaid.generated.ts
 src/terminal/page.generated.ts
 src/gallery/page.generated.ts
 src/tileProof/proof.generated.ts
+src/chat/shows.generated.ts

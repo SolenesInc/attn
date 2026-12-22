@@ -65,6 +65,7 @@ const lookOf = (palette: ChatPalette, size: 'answer' | 'work'): MarkdownLook => 
     fontWeight: '600',
   }),
   listGap: 3,
+  listMarker: { color: size === 'answer' ? palette.text : palette.muted, minWidth: 17, paddingRight: 4 },
   inlineCode: { fontSize: 13, backgroundColor: palette.sunken },
   wide: 'scrolls',
 })
@@ -117,6 +118,7 @@ const Fade = (h: H, color: string) =>
     )
 
 export const longMessage = 352
+const charactersPerLine = 60
 
 const Message = (h: H, shown: Shown, row: ChatUserRow) => {
   const { palette } = shown
@@ -482,15 +484,60 @@ const Step = (h: H, shown: Shown, item: Extract<ChatItem, { readonly kind: 'step
   }
 }
 
-const Nested = <E>(h: H, palette: ChatPalette, depth: number, element: E): any =>
+const depthOf = (item: ChatItem | undefined) => (item !== undefined && 'depth' in item ? item.depth : 0)
+
+const Nested = <E>(h: H, palette: ChatPalette, depth: number, closes: number, element: E): any =>
   depth === 0
     ? element
     : h.view
-        .style({ marginLeft: 3, paddingLeft: 10, borderLeftWidth: 1, borderLeftColor: palette.line })
-        .children(Nested(h, palette, depth - 1, element))
+        .style({
+          marginLeft: 3,
+          marginBottom: depth <= closes ? 8 : 0,
+          paddingLeft: 10,
+          borderLeftWidth: 1,
+          borderLeftColor: palette.line,
+        })
+        .children(Nested(h, palette, depth - 1, closes, element))
+
+const linesAtLeast = (text: string) => Math.max(1, Math.floor(text.length / charactersPerLine))
+
+export const leastHeight = (item: ChatItem): number => {
+  switch (item.kind) {
+    case 'day':
+      return 47
+    case 'user':
+      return Math.min(longMessage, 23 * linesAtLeast(item.row.text)) + 64
+    case 'notice':
+      return 22
+    case 'compaction':
+      return 43
+    case 'card':
+      return 21 * linesAtLeast(item.row.text) + 48
+    case 'worked':
+    case 'working':
+      return 40
+    case 'group':
+    case 'reading':
+      return 36
+    case 'workEnd':
+      return 5
+    case 'step':
+      return item.row._tag === 'assistant' || item.row._tag === 'notice'
+        ? 21 * linesAtLeast(item.row.text)
+        : 36
+    case 'answer':
+      return 23 * linesAtLeast(item.row.text) + 10 + (item.settled ? 36 : 0)
+    case 'end':
+      return 30
+    case 'turnEnd':
+      return 0
+  }
+}
 
 export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | undefined): any => {
   const { palette } = shown
+  const nested = (element: unknown) =>
+    Nested(h, palette, depthOf(item), depthOf(item) - depthOf(next), element)
   switch (item.kind) {
     case 'day':
       return h.text
@@ -543,14 +590,11 @@ export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | un
     case 'workEnd':
       return h.view.style({ height: 5, borderBottomWidth: 1, borderBottomColor: palette.line })
     case 'group':
-      return Nested(h, palette, item.depth, Group(h, palette, item))
+      return nested(Group(h, palette, item))
     case 'step':
-      return Nested(h, palette, item.depth, Step(h, shown, item))
+      return nested(Step(h, shown, item))
     case 'reading':
-      return Nested(
-        h,
-        palette,
-        item.depth,
+      return nested(
         item.failed === undefined
           ? h.view
               .style(lineLook)
