@@ -183,7 +183,7 @@ index 1946d78ef6ec8efe62266c913c6422d2b73c0952..9cb690c24b7bc5bd620c77f2f6feaf8d
  /**
   * Whether `x, y` is inside `rect` grown by the given points on each side,
 diff --git a/dist/kit/VirtualList.js b/dist/kit/VirtualList.js
-index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..0753dcb3a7410e8bd65f23a56220b5511fdd6ce1 100644
+index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..0f562ff792d3a5e347f9a24f46a1dcd9b421a9e8 100644
 --- a/dist/kit/VirtualList.js
 +++ b/dist/kit/VirtualList.js
 @@ -238,7 +238,7 @@ const startOf = (model, props, offset = model.scrollOffset, given) => {
@@ -204,7 +204,7 @@ index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..0753dcb3a7410e8bd65f23a56220b551
      overflowing: model.content > model.viewport + 0.5,
      length: Math.max(0, model.content - origin),
      scrolled: null
-@@ -369,20 +369,30 @@ export const VirtualList = /*#__PURE__*/Native.component({
+@@ -369,20 +369,36 @@ export const VirtualList = /*#__PURE__*/Native.component({
              const rendered = new Set(Virtualizer.plan(model, props).items.map(i => Virtualizer.sizeKey(props, i)));
              sizes = Object.fromEntries(Object.entries(sizes).filter(([key]) => rendered.has(key)));
            }
@@ -237,13 +237,19 @@ index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..0753dcb3a7410e8bd65f23a56220b551
 +          };
 +          // Only a scroll upwards leaves an end the list follows: any other
 +          // was on its way there when the content grew.
-+          const stays = following(model, props) && message.offset >= model.scrollOffset;
-+          return finish($, props, moved(next, props, false, stays), stays && !atEndOf(next, props));
++          const follows = following(model, props);
++          const stays = follows && message.offset >= model.scrollOffset;
++          // iOS scrolls up without a drag when the status bar is tapped.
++          const left = follows && !stays && !atEndOf(next, props);
++          return finish($, props, moved(left ? {
++            ...Virtualizer.update(next, props, Virtualizer.Message.ScrolledByUser()).model,
++            aimed: null
++          } : next, props, false, stays), stays && !atEndOf(next, props));
 +        }
        case "ResizedContent":
          {
            const next = {
-@@ -390,8 +400,13 @@ export const VirtualList = /*#__PURE__*/Native.component({
+@@ -390,8 +406,13 @@ export const VirtualList = /*#__PURE__*/Native.component({
              content: message.content
            };
            // Following the end, the list stays at it until the scroll gets there.
@@ -258,7 +264,7 @@ index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..0753dcb3a7410e8bd65f23a56220b551
              events: []
            }, true) : finish($, props, moved(next, props, true));
          }
-@@ -399,7 +414,7 @@ export const VirtualList = /*#__PURE__*/Native.component({
+@@ -399,7 +420,7 @@ export const VirtualList = /*#__PURE__*/Native.component({
          return finish($, props, moved({
            ...model,
            spacer: message.at
@@ -267,7 +273,7 @@ index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..0753dcb3a7410e8bd65f23a56220b551
        case "LaidOutItem":
          {
            const {
-@@ -500,7 +515,7 @@ export const VirtualList = /*#__PURE__*/Native.component({
+@@ -500,7 +521,7 @@ export const VirtualList = /*#__PURE__*/Native.component({
        // Most scroll events leave the same items visible and send nothing.
        // A waiting request's plan is around its target, not the viewport, so
        // the scroll that reaches the target is sent.
