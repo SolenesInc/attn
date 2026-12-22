@@ -44,6 +44,36 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "pull",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "module", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "to", cli: Cli::Flag("to"), value: Value::Text, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
+        name: "push",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "folder", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+        ],
+    },
+    Command {
+        name: "open",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "module", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "screen", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "desktop", cli: Cli::Flag("desktop"), value: Value::Text, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
         name: "edit",
         result: true,
         runs_without_daemon: false,

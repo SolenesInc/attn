@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/profiles"
@@ -575,28 +573,15 @@ func (d *Daemon) runViewShow(_ context.Context, c command.Caller, a command.View
 	if module, replaced := profiles.HomeModuleInPlaceOf(a.View); replaced && desktop.Kind == profiles.DesktopKindHome && d.homeDesktopUsesModules() {
 		return nil, command.Refuse(command.CodeBuiltIn, "Home shows the module %s in place of the view %s while modules_enabled is on", module, a.View)
 	}
-	result := protocol.ViewShowResult{View: a.View, DesktopID: desktop.ID, TileID: "tile-view-" + a.View, Added: true}
-	updated, err := d.profileStore(profile.ID).EditDesktopArrangement(desktop.ID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
-		for _, leaf := range layouttree.TileLeaves(desktop.Tree) {
-			if named, ok := profiles.ViewNamed(leaf.TileParams); ok && named == a.View {
-				result.TileID, result.Added = leaf.TileID, false
-				return desktop, nil
-			}
-		}
-		if layouttree.HasLeaf(desktop.Tree, result.TileID) {
-			result.TileID = "tile-view-" + a.View + "-" + uuid.NewString()[:8]
-		}
-		tile := layouttree.Node{Type: "tile", TileID: result.TileID, TileKind: string(layouttree.TileKindMarkdown), TileParams: profiles.ViewParams(a.View)}
-		desktop.Tree = layouttree.FromColumns(append(layouttree.Columns(desktop.Tree), tile), func() string { return "split-" + uuid.NewString() })
-		return desktop, nil
+	tile := layouttree.Node{Type: "tile", TileID: "tile-view-" + a.View, TileKind: string(layouttree.TileKindMarkdown), TileParams: profiles.ViewParams(a.View)}
+	tileID, added, err := d.showTile(profile.ID, desktop.ID, tile, func(leaf layouttree.TileLeaf) bool {
+		named, ok := profiles.ViewNamed(leaf.TileParams)
+		return ok && named == a.View
 	})
 	if err != nil {
 		return nil, err
 	}
-	if result.Added {
-		d.publishArrangementChanged(updated.ProfileID)
-	}
-	return result, nil
+	return protocol.ViewShowResult{View: a.View, DesktopID: desktop.ID, TileID: tileID, Added: added}, nil
 }
 
 func (d *Daemon) runViewHide(_ context.Context, c command.Caller, a command.ViewHideArgs) (any, error) {

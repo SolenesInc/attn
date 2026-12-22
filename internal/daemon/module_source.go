@@ -36,6 +36,9 @@ func (d *Daemon) moduleCommands() map[string]command.Handler {
 		"module new":         command.Typed(d.runModuleNew),
 		"module edit":        command.Typed(d.runModuleEdit),
 		"module apply":       command.Typed(d.runModuleApply),
+		"module pull":        command.Typed(d.runModulePull),
+		"module push":        command.Typed(d.runModulePush),
+		"module open":        command.Typed(d.runModuleOpen),
 		"module undo":        command.Typed(d.runModuleUndo),
 		"module restore":     command.Typed(d.runModuleRestore),
 		"module remove":      command.Typed(d.runModuleRemove),
@@ -189,8 +192,26 @@ func (d *Daemon) runModuleNew(_ context.Context, c command.Caller, a command.Mod
 	}
 	if _, err := d.takeModule(key, makerOf(c)); err != nil {
 		d.logf("new module %s: %v", a.Module, err)
+		return d.moduleResult(key)
 	}
-	return d.moduleResult(key)
+	made, err := d.moduleResult(key)
+	if err != nil || callerKind(c) != modules.CallerPerson {
+		return made, err
+	}
+	return d.openNewModule(key, made)
+}
+
+func (d *Daemon) openNewModule(key moduleKey, made protocol.ModuleResult) (any, error) {
+	profile, err := d.store.GetProfile(key.profile)
+	if err != nil {
+		return nil, err
+	}
+	opened, err := d.openModuleScreen(key.profile, profile.CurrentDesktopID, key.module, "")
+	if err != nil {
+		return nil, err
+	}
+	made.Opened = &opened
+	return made, nil
 }
 
 func starterModule(name string) modules.Files {
@@ -290,10 +311,10 @@ func (d *Daemon) runModuleRemove(_ context.Context, c command.Caller, a command.
 	return protocol.ModuleRemoveResult{Module: a.Module}, nil
 }
 
-func (d *Daemon) moduleResult(key moduleKey) (any, error) {
+func (d *Daemon) moduleResult(key moduleKey) (protocol.ModuleResult, error) {
 	m, err := d.home.modules.Get(key.profile, key.module)
 	if err != nil {
-		return nil, refusedModule(err)
+		return protocol.ModuleResult{}, refusedModule(err)
 	}
 	return protocol.ModuleResult{Module: d.moduleListing(key.profile, m)}, nil
 }

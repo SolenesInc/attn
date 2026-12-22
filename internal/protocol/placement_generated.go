@@ -155,6 +155,8 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"model_call_log":                 {Placement{LocatorHome, ""}},
 		"model_call_report":              {Placement{LocatorHome, ""}},
 		"model_costs":                    {Placement{LocatorHome, ""}},
+		"module_folder_read":             {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
+		"module_folder_write":            {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"module_picture_read":            {Placement{LocatorHome, ""}},
 		"module_program_set":             {Placement{LocatorHome, ""}},
 		"monitor_assistant_window":       {Placement{LocatorSession, "session_id"}},
@@ -1851,6 +1853,42 @@ func (m ModelCostsMessage) Placement() Placement {
 }
 
 func (m ModelCostsMessage) Locate() string {
+	return ""
+}
+
+func (ModuleFolderReadMessage) CommandName() string {
+	return "module_folder_read"
+}
+
+func (m ModuleFolderReadMessage) Placement() Placement {
+	if m.Host != nil {
+		return Placement{LocatorMachine, "host"}
+	}
+	return Placement{LocatorHere, ""}
+}
+
+func (m ModuleFolderReadMessage) Locate() string {
+	if m.Host != nil {
+		return string(*m.Host)
+	}
+	return ""
+}
+
+func (ModuleFolderWriteMessage) CommandName() string {
+	return "module_folder_write"
+}
+
+func (m ModuleFolderWriteMessage) Placement() Placement {
+	if m.Host != nil {
+		return Placement{LocatorMachine, "host"}
+	}
+	return Placement{LocatorHere, ""}
+}
+
+func (m ModuleFolderWriteMessage) Locate() string {
+	if m.Host != nil {
+		return string(*m.Host)
+	}
 	return ""
 }
 

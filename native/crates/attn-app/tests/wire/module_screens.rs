@@ -391,6 +391,56 @@ fn reply_beside_an_agent() -> World {
 }
 
 #[test]
+fn a_screen_the_home_opens_draws_in_its_tile_and_leaves_the_keyboard_and_the_palette_goes_to_it() {
+    let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
+    (message.settings.as_mut().expect("settings")).remove("sidebar.screen");
+    let mut desktop = (message.desktops.as_mut().and_then(|d| d.first_mut()))
+        .expect("one desktop")
+        .clone();
+    let mut world = World::start_sized(super::palette::daemon(message, vec![]), (1600.0, 1000.0));
+    world.daemon.emit(the_reply_module());
+    world.open_desktop();
+    world.settle();
+
+    let tile = json!({"type": "tile", "tile_id": "tile-module-reply-reply", "tile_kind": "module",
+        "tile_params": r#"{"module":"reply","screen":"reply"}"#});
+    desktop.tree_json = row([pane("p0"), tile]).to_string();
+    desktop.active_pane_id = "p0".into();
+    desktop.revision += 1;
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: attn_protocol::Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: desktop.id.clone(),
+            ..attn_protocol::Profile::default()
+        },
+        desktops: vec![desktop],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle_until("the opened screen draws", |world| {
+        says(world, "reply.said").as_deref() == Some("chat 1, browsing")
+    });
+    world.gesture(|app| app.press("down"));
+    assert_eq!(
+        says(&world, "reply.said").as_deref(),
+        Some("chat 1, browsing"),
+        "the agent keeps the keyboard"
+    );
+
+    press(&mut world, Action::UiCommandPalette);
+    world.gesture(|app| app.type_text("Show Reply in a tile"));
+    world.gesture(|app| app.press("enter"));
+    world.settle();
+    world.gesture(|app| app.press("down"));
+    assert_eq!(
+        says(&world, "reply.said").as_deref(),
+        Some("chat 2, browsing"),
+        "the palette went to the tile the home opened"
+    );
+    assert!(world.daemon.sent_of("desktop_dock_tile").is_empty());
+}
+
+#[test]
 fn attns_keys_move_into_a_module_screens_tile_and_its_keys_work_until_escape_and_again_after_enter()
 {
     let mut world = reply_beside_an_agent();

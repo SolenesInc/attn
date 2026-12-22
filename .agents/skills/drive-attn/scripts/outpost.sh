@@ -20,7 +20,9 @@ if [ ${#providers[@]} -gt 0 ]; then
 fi
 
 ssh -o BatchMode=yes "$destination" "mkdir -p $tool_home/bin && cat > $tool_home/bin/mockAgent.mjs" < "$mock/mockAgent.mjs"
-ssh -o BatchMode=yes "$destination" "cat > $tool_home/bin/mockCodexShared.mjs" < "$mock/mockCodexShared.mjs"
+for module in mockCodexShared.mjs goValues.generated.mjs; do
+  ssh -o BatchMode=yes "$destination" "cat > $tool_home/bin/$module" < "$mock/$module"
+done
 ssh -o BatchMode=yes "$destination" bash -s -- "$name" "$remote_attn" "$tool_home" "$claude" <<'EOF'
 set -euo pipefail
 export ATTN_INSTANCE=$1

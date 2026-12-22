@@ -9,9 +9,10 @@ use std::fmt::Write as _;
 
 use attn_protocol::{
     ModuleApplyResult, ModuleCommand, ModuleCommandRunResult, ModuleDataChangeResult,
-    ModuleDataResult, ModuleFilesResult, ModuleListResult, ModuleListing, ModuleProblem,
-    ModuleProgramListing, ModuleProgramsResult, ModuleRemoveResult, ModuleResult,
-    ModuleScreenShown, ModuleShowResult, ModuleUndoResult, ModuleVersion,
+    ModuleDataResult, ModuleFilesResult, ModuleListResult, ModuleListing, ModuleOpenResult,
+    ModuleProblem, ModuleProgramListing, ModuleProgramsResult, ModulePullResult, ModulePushResult,
+    ModuleRemoveResult, ModuleResult, ModuleScreenShown, ModuleShowResult, ModuleUndoResult,
+    ModuleVersion,
 };
 
 struct Module;
@@ -79,6 +80,21 @@ impl Family for Module {
                     )
                 }
             }
+            "pull" => {
+                let pulled: ModulePullResult = command::decode(run, self, cmd, &result)?;
+                format!(
+                    "{}: {} files in {}\nchange them, then: attn module push {}\n",
+                    pulled.module, pulled.files, pulled.folder, pulled.folder
+                )
+            }
+            "push" => {
+                let pushed: ModulePushResult = command::decode(run, self, cmd, &result)?;
+                pushed_module(&pushed)
+            }
+            "open" => {
+                let opened: ModuleOpenResult = command::decode(run, self, cmd, &result)?;
+                opened_screen(&opened)
+            }
             "undo" | "restore" => {
                 let undone: ModuleUndoResult = command::decode(run, self, cmd, &result)?;
                 undone_module(&undone)
@@ -116,37 +132,46 @@ impl Family for Module {
             }
             "data get" => {
                 let read: ModuleDataResult = command::decode(run, self, cmd, &result)?;
-                match read.value {
-                    Some(value) => format!(
-                        "{}\n",
-                        serde_json::to_string_pretty(&value).unwrap_or_default()
-                    ),
-                    None => format!(
-                        "{}: nothing at {}\n",
-                        read.module,
-                        serde_json::to_string(&read.path).unwrap_or_default()
-                    ),
-                }
+                read_data(&read)
             }
             "data put" | "data remove" => {
                 let changed: ModuleDataChangeResult = command::decode(run, self, cmd, &result)?;
-                let path = serde_json::to_string(&changed.path).unwrap_or_default();
-                match (changed.changed, cmd.name) {
-                    (true, "data put") => format!("{}: {path} set\n", changed.module),
-                    (true, _) => format!("{}: {path} removed\n", changed.module),
-                    (false, "data put") => {
-                        format!("{}: {path} already held that value\n", changed.module)
-                    }
-                    (false, _) => format!("{}: nothing at {path} to remove\n", changed.module),
-                }
+                changed_data(cmd.name, &changed)
             }
             _ => {
                 let changed: ModuleResult = command::decode(run, self, cmd, &result)?;
-                summary(&changed.module)
+                let opened = changed.opened.as_ref().map(opened_screen);
+                summary(&changed.module) + &opened.unwrap_or_default()
             }
         };
         print_stdout(&out);
         Ok(())
+    }
+}
+
+fn read_data(read: &ModuleDataResult) -> String {
+    match &read.value {
+        Some(value) => format!(
+            "{}\n",
+            serde_json::to_string_pretty(value).unwrap_or_default()
+        ),
+        None => format!(
+            "{}: nothing at {}\n",
+            read.module,
+            serde_json::to_string(&read.path).unwrap_or_default()
+        ),
+    }
+}
+
+fn changed_data(verb: &str, changed: &ModuleDataChangeResult) -> String {
+    let path = serde_json::to_string(&changed.path).unwrap_or_default();
+    match (changed.changed, verb) {
+        (true, "data put") => format!("{}: {path} set\n", changed.module),
+        (true, _) => format!("{}: {path} removed\n", changed.module),
+        (false, "data put") => {
+            format!("{}: {path} already held that value\n", changed.module)
+        }
+        (false, _) => format!("{}: nothing at {path} to remove\n", changed.module),
     }
 }
 
@@ -251,6 +276,44 @@ fn undone_module(undone: &ModuleUndoResult) -> String {
         );
     }
     out
+}
+
+fn pushed_module(pushed: &ModulePushResult) -> String {
+    let module = &pushed.module;
+    let version = match pushed.version {
+        0 => "the shipped module".to_string(),
+        version => format!("version {version}"),
+    };
+    let mut out = match (pushed.made, pushed.ran) {
+        (true, _) => format!("{module}: {version} runs now\n"),
+        (false, true) => format!("{module}: these files are {version}, which runs again\n"),
+        (false, false) => format!("{module}: these files are {version}, which runs already\n"),
+    };
+    if let Some(kept) = pushed.kept {
+        let _ = writeln!(
+            out,
+            "kept: the files the module's folder held, as version {kept}; attn module undo {module} --to {kept} puts them back"
+        );
+    }
+    if !pushed.started.is_empty() {
+        let _ = writeln!(out, "started again: {}", pushed.started.join(", "));
+    }
+    for program in &pushed.waiting {
+        let _ = writeln!(
+            out,
+            "waits for the person: attn module start {module} {program}"
+        );
+    }
+    out
+}
+
+fn opened_screen(opened: &ModuleOpenResult) -> String {
+    let (screen, desktop) = (&opened.screen, &opened.desktop_id);
+    if opened.added {
+        format!("put {screen} on desktop {desktop}\n")
+    } else {
+        format!("desktop {desktop} shows {screen} already\n")
+    }
 }
 
 fn maker(version: &ModuleVersion) -> String {

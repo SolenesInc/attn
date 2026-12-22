@@ -282,6 +282,8 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdBrowserControlResult:       commandMetadata(false, true),
 	protocol.CmdViewTileResult:             commandMetadata(false, false),
 	protocol.CmdViewShotWrite:              commandMetadata(false, false),
+	protocol.CmdModuleFolderRead:           commandMetadata(false, false),
+	protocol.CmdModuleFolderWrite:          commandMetadata(false, true),
 	protocol.CmdRenameSession:              commandMetadata(false, true),
 	protocol.CmdBotNew:                     commandMetadata(false, true),
 	protocol.CmdBotSet:                     commandMetadata(false, true),

@@ -11,10 +11,12 @@ import (
 
 // Taken is what a take or an undo did: Ran says that another version runs than before, and
 // ProblemsChanged that the folder's problems are others than the last take found. Kept is the
-// version an undo kept the folder's files as, when no version held them.
+// version an undo or a push kept the folder's files as, when no version held them. Made says that a
+// push made a version.
 type Taken struct {
 	Module          Module
 	Ran             bool
+	Made            bool
 	ProblemsChanged bool
 	Kept            int
 }
@@ -87,35 +89,50 @@ func (s *Store) Problems(profile, name string) []Problem {
 }
 
 func (s *Store) run(profile, name string, folder contents, version Version, check Check) (ran bool, err error) {
-	manifest, err := ParseManifest(name, folder.Files)
+	manifest, err := parseRunnable(name, folder.Files)
 	if err != nil {
-		return false, err
-	}
-	if err := manifest.refuseCallsToTimedPrograms(); err != nil {
 		return false, err
 	}
 	known, ran, err := s.runKnown(profile, name, version.Hash)
 	if known || err != nil {
 		return ran, err
 	}
+	if err := s.checkScripts(profile, name, folder, manifest, check); err != nil {
+		return false, err
+	}
+	return true, s.runChecked(profile, name, folder, version)
+}
+
+// parseRunnable reads module.toml as a folder that is to run must have it.
+func parseRunnable(name string, files Files) (Manifest, error) {
+	manifest, err := ParseManifest(name, files)
+	if err != nil {
+		return Manifest{}, err
+	}
+	return manifest, manifest.refuseCallsToTimedPrograms()
+}
+
+// checkScripts checks the scripts of files that are no version's yet, in a folder of their own.
+func (s *Store) checkScripts(profile, name string, folder contents, manifest Manifest, check Check) error {
+	if !folder.Files.HasScripts() {
+		return nil
+	}
 	staging := filepath.Join(s.root, profile, ".versions", ".staging-"+name)
 	if err := os.RemoveAll(staging); err != nil {
-		return false, err
+		return err
 	}
 	defer os.RemoveAll(staging)
 	if err := writeFolder(staging, contents{}, folder); err != nil {
-		return false, err
+		return err
 	}
-	if folder.Files.HasScripts() {
-		problems, err := check(staging, manifest)
-		if err != nil {
-			return false, err
-		}
-		if len(problems) > 0 {
-			return false, refusedFor(CodeBadScript, "a script failed its check, so the running version stays:\n", "\n", problems)
-		}
+	problems, err := check(staging, manifest)
+	if err != nil {
+		return err
 	}
-	return true, s.runChecked(profile, name, folder, version)
+	if len(problems) > 0 {
+		return refusedFor(CodeBadScript, "a script failed its check, so the running version stays:\n", "\n", problems)
+	}
+	return nil
 }
 
 // runKnown runs the shipped module or the version that ran before whose files hash to hash, when

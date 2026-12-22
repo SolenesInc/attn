@@ -2,7 +2,7 @@
 groups:
   - name: module
     usage: "<command>"
-    summary: "make, edit, apply, undo and restore a profile's modules"
+    summary: "make, pull, push, open, undo and restore a profile's modules"
     map:
       setting: modules_enabled
       rows:
@@ -16,7 +16,7 @@ groups:
       - title: Reading modules
         commands: [module guide, module ls, module show]
       - title: Changing modules
-        commands: [module new, module edit, module apply, module undo, module restore, module remove]
+        commands: [module new, module pull, module push, module open, module edit, module apply, module undo, module restore, module remove]
       - title: Programs and commands
         commands: [module programs, module start, module stop, module run, module files]
       - title: A module's data
@@ -63,13 +63,74 @@ commands:
     grant: full
     effect: act
     doc: |
-      Makes the folder of a new module in this profile, with a `module.toml` and one screen, `<module>.luau`, shown in a tile, and runs it as version 1. From then on each save in the folder runs. Returns the folder on the home's machine.
+      Makes the folder of a new module in this profile, with a `module.toml` and one screen, `<module>.luau`, shown in a tile, and runs it as version 1. From then on each save in the folder runs. Returns the folder on the home's machine. For a person it also opens the screen in a tile on the current desktop; an agent opens it with `module_open`.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>", doc: "the module's name: lowercase letters, digits and dashes, starting with a letter, and not attn"}
     result: ModuleResult
     errors:
       - {code: bad_name, fix: "Use lowercase letters, digits and dashes, starting with a letter, and not attn."}
-      - {code: exists, fix: "Pick another {module}, or change the module with module_edit."}
+      - {code: exists, fix: "Pick another {module}, or change the module with module_pull and module_push."}
+
+  - name: module pull
+    summary: copy a module's files to your machine, to change and push back
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Writes the files of the module's folder into a new folder on your machine, subfolders included, with executable files executable. A module whose folder was deleted gives the files of the version that runs. Beside them it writes `.attn-pull`, which is no part of the module: `module_push` reads it to tell whether the module changed since. Change the copy, then send it back with `module_push`. Pull never writes over a folder that holds files. Returns the folder.
+    args:
+      - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
+      - {name: to, type: path, cli: "--to", placeholder: "<folder>", doc: "the folder to write, new or empty; <module> in your folder by default"}
+    result: ModulePullResult
+    errors:
+      - {code: not_found, fix: "Name a module listed by module_ls."}
+      - {code: exists, fix: "Pull into another folder: pass one that is new or empty as {to}."}
+      - {code: too_large, fix: "Take the large files out of the module's folder and pull again."}
+      - {code: bad_folder, fix: "Ask the user to take what the message names out of the module's folder, or to make it readable."}
+      - {code: write_failed, fix: "Pass a {to} in a folder you can write to."}
+
+  - name: module push
+    summary: check a folder on your machine and make it the module that runs
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Sends a folder on your machine to the home, which checks it, makes the module's folder hold exactly its files, and runs them. The module is the one `name` in the folder's `module.toml` gives, whatever the folder is called; a name the profile does not have makes a new module, and a built-in's name makes this profile's own version of it. Nothing changes until the check passes: it reads `module.toml`, compiles every script and starts each screen once against empty data, and a push with problems is refused with each of them.
+
+      A folder that `module_pull` wrote is refused when the module changed since. After a push, the same folder can be pushed again without a new pull. A folder with no `.attn-pull`, such as one kept in a repository, replaces whatever the module holds. Nothing is lost: when no version holds the files the module's folder held, attn first keeps them as a version that did not run, and `kept` names it. Files the same as an earlier version run that version again.
+
+      A changed program stops. A person's push starts again the programs they had started; an agent's push leaves them stopped. `waiting` names each program that only the person can start.
+    args:
+      - {name: folder, type: path, required: true, cli: pos, placeholder: "<folder>", doc: "the folder that holds module.toml"}
+    result: ModulePushResult
+    errors:
+      - {code: not_found, fix: "Pass a folder that holds module.toml. When the message says this profile has no such module, delete .attn-pull from the folder to push it as a new module."}
+      - {code: stale_pull, fix: "Pull the module again into a new folder, make your change there, and push that folder."}
+      - {code: bad_name, fix: "Give module.toml a name of lowercase letters, digits and dashes, starting with a letter, and not attn."}
+      - {code: bad_manifest, fix: "Fix each problem the message names in module.toml and push again. The running version stays."}
+      - {code: bad_script, fix: "Fix the script the message names and push again. The running version stays."}
+      - {code: bad_folder, fix: "Remove or replace each file the message names. When it names .attn-pull, pull the module into a new folder, make your change there, and push that folder."}
+      - {code: too_large, fix: "Take the large files out of the folder and push again."}
+      - {code: no_checker, fix: "This attn has no attn-module-check beside attnd, so the running version stays. Install the attn app, which carries it."}
+      - {code: write_failed, fix: "The module runs your files. Make the folder writable, then push it again to record that: pushing the same files changes nothing."}
+
+  - name: module open
+    summary: show a module's screen in a tile
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Puts a tile that shows the module's screen at the end of the row of the desktop the user is on, or of `desktop`. When a tile there shows the screen already, nothing changes. It moves no focus and switches no desktop. Returns the screen as `<module>/<screen>`, which `surface_shot` and `surface_press` take as it is, with the desktop and the tile.
+    args:
+      - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
+      - {name: screen, type: name, cli: pos, placeholder: "<screen>", doc: "a screen whose place is tile or sidebar; the module's one such screen by default"}
+      - {name: desktop, type: desktop, cli: "--desktop", placeholder: "<desktop>", doc: "target desktop: its shortcut digit, name, or id (the current desktop by default)"}
+    result: ModuleOpenResult
+    receipt: [screen, desktop_id, tile_id, added]
+    errors:
+      - {code: not_found, fix: "Name a module listed by module_ls, a screen module_show lists for it, and a desktop in your profile."}
+      - {code: no_target, fix: "When the message lists screens, pass one of them as {screen}. Otherwise none of the module's screens opens in a tile."}
+      - {code: not_allowed, fix: "Pass a {screen} whose place is tile or sidebar."}
 
   - name: module edit
     summary: get a module's folder to edit

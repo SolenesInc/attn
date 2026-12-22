@@ -11918,6 +11918,17 @@ const ModuleEffectAct ModuleEffect = "act"
 const ModuleEffectRead ModuleEffect = "read"
 const ModuleEffectRecord ModuleEffect = "record"
 
+type ModuleFile struct {
+	// Content corresponds to the JSON schema field "content".
+	Content string `json:"content"`
+
+	// Executable corresponds to the JSON schema field "executable".
+	Executable bool `json:"executable"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
 type ModuleFilesResult struct {
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
@@ -11938,6 +11949,64 @@ type ModuleFolderEvent struct {
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID string `json:"profile_id"`
+}
+
+type ModuleFolderRead struct {
+	// Files corresponds to the JSON schema field "files".
+	Files []ModuleFile `json:"files"`
+
+	// Folder corresponds to the JSON schema field "folder".
+	Folder string `json:"folder"`
+
+	// Pulled corresponds to the JSON schema field "pulled".
+	Pulled *ModulePulled `json:"pulled,omitempty,omitzero"`
+
+	// Refused corresponds to the JSON schema field "refused".
+	Refused *ModuleFolderRefusal `json:"refused,omitempty,omitzero"`
+}
+
+type ModuleFolderReadMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Folder corresponds to the JSON schema field "folder".
+	Folder string `json:"folder"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host *string `json:"host,omitempty,omitzero"`
+}
+
+type ModuleFolderRefusal struct {
+	// Code corresponds to the JSON schema field "code".
+	Code string `json:"code"`
+
+	// Message corresponds to the JSON schema field "message".
+	Message string `json:"message"`
+}
+
+type ModuleFolderWriteMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Files corresponds to the JSON schema field "files".
+	Files []ModuleFile `json:"files,omitempty,omitzero"`
+
+	// Folder corresponds to the JSON schema field "folder".
+	Folder string `json:"folder"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host *string `json:"host,omitempty,omitzero"`
+
+	// Pulled corresponds to the JSON schema field "pulled".
+	Pulled ModulePulled `json:"pulled"`
+}
+
+type ModuleFolderWritten struct {
+	// Folder corresponds to the JSON schema field "folder".
+	Folder string `json:"folder"`
+
+	// Refused corresponds to the JSON schema field "refused".
+	Refused *ModuleFolderRefusal `json:"refused,omitempty,omitzero"`
 }
 
 type ModuleListResult struct {
@@ -12019,6 +12088,20 @@ type ModuleMakerKind string
 const ModuleMakerKindAgent ModuleMakerKind = "agent"
 const ModuleMakerKindFolder ModuleMakerKind = "folder"
 const ModuleMakerKindPerson ModuleMakerKind = "person"
+
+type ModuleOpenResult struct {
+	// Added corresponds to the JSON schema field "added".
+	Added bool `json:"added"`
+
+	// DesktopID corresponds to the JSON schema field "desktop_id".
+	DesktopID string `json:"desktop_id"`
+
+	// Screen corresponds to the JSON schema field "screen".
+	Screen string `json:"screen"`
+
+	// TileID corresponds to the JSON schema field "tile_id".
+	TileID string `json:"tile_id"`
+}
 
 type ModulePictureReadMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
@@ -12209,6 +12292,48 @@ type ModuleProgramsResult struct {
 	Programs []ModuleProgramListing `json:"programs"`
 }
 
+type ModulePullResult struct {
+	// Files corresponds to the JSON schema field "files".
+	Files int `json:"files"`
+
+	// Folder corresponds to the JSON schema field "folder".
+	Folder string `json:"folder"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+}
+
+type ModulePulled struct {
+	// Hash corresponds to the JSON schema field "hash".
+	Hash string `json:"hash"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+}
+
+type ModulePushResult struct {
+	// Kept corresponds to the JSON schema field "kept".
+	Kept *int `json:"kept,omitempty,omitzero"`
+
+	// Made corresponds to the JSON schema field "made".
+	Made bool `json:"made"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// Ran corresponds to the JSON schema field "ran".
+	Ran bool `json:"ran"`
+
+	// Started corresponds to the JSON schema field "started".
+	Started []string `json:"started"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+
+	// Waiting corresponds to the JSON schema field "waiting".
+	Waiting []string `json:"waiting"`
+}
+
 type ModuleRemoveResult struct {
 	// Module corresponds to the JSON schema field "module".
 	Module string `json:"module"`
@@ -12228,6 +12353,9 @@ type ModuleRemovedEvent struct {
 type ModuleResult struct {
 	// Module corresponds to the JSON schema field "module".
 	Module ModuleListing `json:"module"`
+
+	// Opened corresponds to the JSON schema field "opened".
+	Opened *ModuleOpenResult `json:"opened,omitempty,omitzero"`
 }
 
 type ModuleRunTile struct {

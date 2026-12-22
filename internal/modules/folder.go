@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -78,8 +79,12 @@ func isFolder(path string) bool {
 }
 
 // readFolder reads every file of a module's folder, or refuses it with each file it cannot take.
-func readFolder(dir string) (contents, error) {
+func readFolder(dir string) (contents, error) { return readFolderWithin(dir, math.MaxInt64) }
+
+// readFolderWithin refuses a folder whose files hold more than limit bytes, and reads none past it.
+func readFolderWithin(dir string, limit int64) (contents, error) {
 	read := contents{Files: Files{}, Executables: map[string]bool{}}
+	size := int64(0)
 	var problems []Problem
 	err := filepath.WalkDir(dir, func(at string, entry fs.DirEntry, err error) error {
 		rel, relErr := filepath.Rel(dir, at)
@@ -117,11 +122,14 @@ func readFolder(dir string) (contents, error) {
 			problems = append(problems, Problem{File: name, Text: "it is not a regular file: a module's folder holds files and folders only"})
 			return nil
 		}
-		content, err := os.ReadFile(at)
+		info, err := entry.Info()
 		if err != nil {
 			return unreadable(err)
 		}
-		info, err := entry.Info()
+		if size += info.Size(); size > limit {
+			return nil
+		}
+		content, err := os.ReadFile(at)
 		if err != nil {
 			return unreadable(err)
 		}
@@ -136,6 +144,9 @@ func readFolder(dir string) (contents, error) {
 	}
 	if len(problems) > 0 {
 		return contents{}, refusedFor(CodeBadFolder, "", "; ", problems)
+	}
+	if size > limit {
+		return contents{}, tooLarge(size, limit)
 	}
 	return read, nil
 }

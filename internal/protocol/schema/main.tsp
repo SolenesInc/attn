@@ -5072,6 +5072,79 @@ model ModuleListResult {
 
 model ModuleResult {
   module: ModuleListing;
+  opened?: ModuleOpenResult; // The new module's screen in a tile, when the person made the module
+}
+
+model ModuleOpenResult {
+  screen: string; // <module>/<screen>, as surface shot and surface press take it
+  desktop_id: string;
+  tile_id: string;
+  added: boolean; // False when a tile of the desktop showed the screen already
+}
+
+model ModulePullResult {
+  module: string;
+  folder: string; // On the caller's machine
+  files: int32;
+}
+
+model ModulePushResult {
+  module: string;
+  version: int32; // The version that runs, with the pushed files; 0 for the module as attn or its plugin ships it
+  made: boolean; // The pushed files are a new version; false when a version held them already
+  ran: boolean; // False when the version with the pushed files ran already
+  kept?: int32; // The version that now holds the files the folder held, when no version held them before
+  started: string[]; // The programs the push changed and, the person having pushed, started again
+  waiting: string[]; // The programs that wait for the person's start
+}
+
+// A file of a module on its way between the home and a folder on a caller's machine.
+model ModuleFile {
+  path: string; // In the module's folder, with slashes
+  content: string; // As base64
+  executable: boolean;
+}
+
+// What a pull records in the folder it writes, so a push knows whether the module changed since.
+model ModulePulled {
+  module: string;
+  hash: string; // Over the names, the content and the executable marks of the module's files
+}
+
+// Why a machine did not read or write a module's folder, as a command refuses it.
+model ModuleFolderRefusal {
+  code: string;
+  message: string;
+}
+
+// The home reads the folder a caller pushes, on the caller's machine.
+@extension("x-on", #[#{ machine: "host" }, #{ here: true }])
+model ModuleFolderReadMessage {
+  cmd: "module_folder_read";
+  host?: string;
+  folder: string;
+}
+
+model ModuleFolderRead {
+  folder: string;
+  files: ModuleFile[];
+  pulled?: ModulePulled; // Absent for a folder no pull wrote
+  refused?: ModuleFolderRefusal;
+}
+
+// The home writes a pulled module on the caller's machine, or records a push in the folder pushed.
+@extension("x-on", #[#{ machine: "host" }, #{ here: true }])
+model ModuleFolderWriteMessage {
+  cmd: "module_folder_write";
+  host?: string;
+  folder: string;
+  files?: ModuleFile[]; // A pull's, for a folder that is new or empty; absent after a push, whose folder holds them
+  pulled: ModulePulled;
+}
+
+model ModuleFolderWritten {
+  folder: string;
+  refused?: ModuleFolderRefusal;
 }
 
 model ModuleUndoResult {

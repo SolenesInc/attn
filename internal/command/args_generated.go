@@ -125,6 +125,7 @@ const (
 	CodeSinceAndBlocks              = "since_and_blocks"
 	CodeSinceAndSection             = "since_and_section"
 	CodeStaleExport                 = "stale_export"
+	CodeStalePull                   = "stale_pull"
 	CodeStaleStamp                  = "stale_stamp"
 	CodeSteerAndInterrupt           = "steer_and_interrupt"
 	CodeStepNeedsText               = "step_needs_text"
@@ -254,7 +255,10 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"module guide":            {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name luau, programs, types, or surface, or leave the part out."}},
 		"module ls":               {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"module show":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls."}},
-		"module new":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"bad_name": "Use lowercase letters, digits and dashes, starting with a letter, and not attn.", "exists": "Pick another {module}, or change the module with module_edit."}},
+		"module new":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"bad_name": "Use lowercase letters, digits and dashes, starting with a letter, and not attn.", "exists": "Pick another {module}, or change the module with module_pull and module_push."}},
+		"module pull":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "exists": "Pull into another folder: pass one that is new or empty as {to}.", "too_large": "Take the large files out of the module's folder and pull again.", "bad_folder": "Ask the user to take what the message names out of the module's folder, or to make it readable.", "write_failed": "Pass a {to} in a folder you can write to."}},
+		"module push":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Pass a folder that holds module.toml. When the message says this profile has no such module, delete .attn-pull from the folder to push it as a new module.", "stale_pull": "Pull the module again into a new folder, make your change there, and push that folder.", "bad_name": "Give module.toml a name of lowercase letters, digits and dashes, starting with a letter, and not attn.", "bad_manifest": "Fix each problem the message names in module.toml and push again. The running version stays.", "bad_script": "Fix the script the message names and push again. The running version stays.", "bad_folder": "Remove or replace each file the message names. When it names .attn-pull, pull the module into a new folder, make your change there, and push that folder.", "too_large": "Take the large files out of the folder and push again.", "no_checker": "This attn has no attn-module-check beside attnd, so the running version stays. Install the attn app, which carries it.", "write_failed": "The module runs your files. Make the folder writable, then push it again to record that: pushing the same files changes nothing."}},
+		"module open":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls, a screen module_show lists for it, and a desktop in your profile.", "no_target": "When the message lists screens, pass one of them as {screen}. Otherwise none of the module's screens opens in a tile.", "not_allowed": "Pass a {screen} whose place is tile or sidebar."}},
 		"module edit":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls."}},
 		"module apply":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls; when it has no folder, call module_edit first.", "bad_manifest": "Fix each problem the message names in module.toml and save it. The running version stays.", "bad_script": "Fix the script the message names and save it. The running version stays.", "bad_folder": "Keep only regular files and folders in the module's folder.", "no_checker": "This attn has no attn-module-check beside attnd, so the running version stays. Install the attn app, which carries it."}},
 		"module undo":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls, and a version module_show lists for it.", "nothing_to_undo": "No version ran before the running one. To run another version, pass one module_show lists as {to}.", "not_built_in": "Your own module has no version 0: pass a version module_show lists.", "bad_folder": "attn keeps the folder's files before it writes there. Take what the message names out of the folder, or make it readable, and call this again."}},
@@ -946,6 +950,21 @@ type ModuleShowArgs struct {
 
 type ModuleNewArgs struct {
 	Module string `json:"module,omitempty"`
+}
+
+type ModulePullArgs struct {
+	Module string `json:"module,omitempty"`
+	To     string `json:"to,omitempty"`
+}
+
+type ModulePushArgs struct {
+	Folder string `json:"folder,omitempty"`
+}
+
+type ModuleOpenArgs struct {
+	Module  string `json:"module,omitempty"`
+	Screen  string `json:"screen,omitempty"`
+	Desktop string `json:"desktop,omitempty"`
 }
 
 type ModuleEditArgs struct {

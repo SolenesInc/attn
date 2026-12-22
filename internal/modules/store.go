@@ -509,13 +509,20 @@ func (s *Store) RemoveProfile(profile string) error {
 	return os.RemoveAll(filepath.Join(s.root, profile))
 }
 
+func refuseBadName(name string) error {
+	switch {
+	case !ValidName(name):
+		return refused(CodeBadName, "%q is not a module name: use lowercase letters, digits and dashes, starting with a letter", name)
+	case name == ReservedName:
+		return refused(CodeBadName, "%q is where screens read attn's own data; name the module otherwise", name)
+	}
+	return nil
+}
+
 // New writes a new module's folder. A take of the folder runs it.
 func (s *Store) New(profile, name string, files Files) (Module, error) {
-	if !ValidName(name) {
-		return Module{}, refused(CodeBadName, "%q is not a module name: use lowercase letters, digits and dashes, starting with a letter", name)
-	}
-	if name == ReservedName {
-		return Module{}, refused(CodeBadName, "%q is where screens read attn's own data; name the module otherwise", name)
+	if err := refuseBadName(name); err != nil {
+		return Module{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

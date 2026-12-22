@@ -72,7 +72,7 @@ func TestAShotAndAPressOfAModuleScreenReachWhicheverOfItsTilesAWindowShows(t *te
 		setSetting(t, app, "modules_enabled", "true")
 		refused("nothing/sessions", "not_found", "nothing")
 		refused("sessions/nothing", "not_found", "has no screen nothing", "sessions")
-		refused(screen, "not_shown", "no tile shows", "ask the user to open it")
+		refused(screen, "not_shown", "no tile shows", "attn module open")
 
 		elsewhere := createDesktop(app, app.SelectedProfile())
 		params := protocol.Ptr(`{"module":"sessions","screen":"sessions"}`)

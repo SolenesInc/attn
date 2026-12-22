@@ -50,7 +50,7 @@ pub const TOP_LEVEL: &[TopLevel] = &[
     TopLevel { name: "list", usage: "list [--json]", summary: "list sessions and profiles", hidden: false },
     TopLevel { name: "machine", usage: "machine ls|ps [--json]", summary: "each machine of this home: capacity, vitals, health and processes", hidden: false },
     TopLevel { name: "model", usage: "model <command>", summary: "call a model through attn as a paired sender; list the model calls attn made and what they cost", hidden: false },
-    TopLevel { name: "module", usage: "module <command>", summary: "make, edit, apply, undo and restore a profile's modules", hidden: false },
+    TopLevel { name: "module", usage: "module <command>", summary: "make, pull, push, open, undo and restore a profile's modules", hidden: false },
     TopLevel { name: "nav", usage: "nav <command>", summary: "code navigation for a review", hidden: false },
     TopLevel { name: "onboarding", usage: "onboarding [done|again]", summary: "show, finish or restart the Chief's onboarding", hidden: false },
     TopLevel { name: "open", usage: "open", summary: "show the user a markdown document", hidden: false },

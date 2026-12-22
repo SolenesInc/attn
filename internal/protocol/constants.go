@@ -84,6 +84,8 @@ const (
 	CmdViewFolderRead             = "view_folder_read"
 	CmdViewFolderWrite            = "view_folder_write"
 	CmdViewShotWrite              = "view_shot_write"
+	CmdModuleFolderRead           = "module_folder_read"
+	CmdModuleFolderWrite          = "module_folder_write"
 	CmdViewTileResult             = "view_tile_result"
 	CmdViewRun                    = "view_run"
 	CmdViewCommandRun             = "view_command_run"

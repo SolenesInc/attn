@@ -6,9 +6,8 @@ import (
 )
 
 const (
-	// Measured 2026-12-22, with saves that run, surface shot, and window and machine data in the overview:
-	// Guide = 4,259 chars, LuauGuide = 11,499 chars.
-	// With the arguments and results of commands: ProgramsGuide = 4,870 chars.
+	// Measured 2026-12-22, with pull, push and open in the overview and warnings in luau:
+	// Guide = 5,027 chars, LuauGuide = 12,057 chars, ProgramsGuide = 4,897 chars.
 	maxOverviewGuideChars = 5400
 	maxLuauGuideChars     = 13800
 	maxProgramsGuideChars = 5600

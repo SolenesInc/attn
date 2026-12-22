@@ -83,6 +83,9 @@ type Screen struct {
 	Opens   []string
 }
 
+// OpensInATile says whether a tile may show the screen: a sidebar screen opens in one too.
+func (s Screen) OpensInATile() bool { return s.Place == PlaceTile || s.Place == PlaceSidebar }
+
 // DataIn is where a data name lives.
 type DataIn string
 
@@ -465,6 +468,8 @@ const (
 	CodeBadValue      = "bad_value"
 	CodeNotAllowed    = "not_allowed"
 	CodeNotRunning    = "not_running"
+	CodeTooLarge      = "too_large"
+	CodeStalePull     = "stale_pull"
 )
 
 type Refusal struct {

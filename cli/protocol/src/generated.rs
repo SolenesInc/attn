@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "7abe1d7ee5d9";
+pub const PROTOCOL_VERSION: &str = "0d131b5284c9";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -13947,6 +13947,12 @@ pub struct ModuleDataResult {
 }
 pub type ModuleEffect = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleFile {
+    pub content: String,
+    pub executable: bool,
+    pub path: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleFilesResult {
     pub path: String,
 }
@@ -13977,6 +13983,80 @@ impl ModuleFolderEvent {
     pub fn new() -> Self {
         Self::default()
     }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleFolderRead {
+    #[serde(deserialize_with = "null_as_default")]
+    pub files: Vec<ModuleFile>,
+    pub folder: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pulled: Option<ModulePulled>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<ModuleFolderRefusal>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModuleFolderReadMessage {
+    pub cmd: String,
+    pub folder: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+}
+
+impl Default for ModuleFolderReadMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "module_folder_read".to_string(),
+            folder: Default::default(),
+            host: Default::default(),
+        }
+    }
+}
+
+impl ModuleFolderReadMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleFolderRefusal {
+    pub code: String,
+    pub message: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModuleFolderWriteMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Vec<ModuleFile>>,
+    pub folder: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    pub pulled: ModulePulled,
+}
+
+impl Default for ModuleFolderWriteMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "module_folder_write".to_string(),
+            files: Default::default(),
+            folder: Default::default(),
+            host: Default::default(),
+            pulled: Default::default(),
+        }
+    }
+}
+
+impl ModuleFolderWriteMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleFolderWritten {
+    pub folder: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<ModuleFolderRefusal>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleListResult {
@@ -14025,6 +14105,13 @@ pub struct ModuleLocalData {
     pub name: String,
 }
 pub type ModuleMakerKind = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleOpenResult {
+    pub added: bool,
+    pub desktop_id: String,
+    pub screen: String,
+    pub tile_id: String,
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModulePictureReadMessage {
     pub cmd: String,
@@ -14220,6 +14307,30 @@ pub struct ModuleProgramsResult {
     pub programs: Vec<ModuleProgramListing>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModulePullResult {
+    pub files: i64,
+    pub folder: String,
+    pub module: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModulePulled {
+    pub hash: String,
+    pub module: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModulePushResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept: Option<i64>,
+    pub made: bool,
+    pub module: String,
+    pub ran: bool,
+    #[serde(deserialize_with = "null_as_default")]
+    pub started: Vec<String>,
+    pub version: i64,
+    #[serde(deserialize_with = "null_as_default")]
+    pub waiting: Vec<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleRemoveResult {
     pub module: String,
 }
@@ -14249,6 +14360,8 @@ impl ModuleRemovedEvent {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleResult {
     pub module: ModuleListing,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened: Option<ModuleOpenResult>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleRunTile {

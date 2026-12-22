@@ -443,10 +443,11 @@ func (d *Daemon) noSurfaceTile(profileID, target string) error {
 	if err != nil {
 		return err
 	}
-	if screen.Place == modules.PlaceTitleBar {
-		return command.Refuse(command.CodeNotShown, "%s draws in the title bar, so no tile shows it and attn cannot picture or press it. Check its problems with {attn module show} instead", target)
+	if !screen.OpensInATile() {
+		where := map[modules.Place]string{modules.PlaceTitleBar: "in the title bar", modules.PlaceChat: "in a chat card"}[screen.Place]
+		return command.Refuse(command.CodeNotShown, "%s draws %s, so no tile shows it and attn cannot picture or press it. Check its problems with {attn module show} instead", target, where)
 	}
-	return command.Refuse(command.CodeNotShown, "no tile shows %s; ask the user to open it from the command palette, then try again", target)
+	return command.Refuse(command.CodeNotShown, "no tile shows %s; put it in one with {attn module open}, then try again", target)
 }
 
 func (d *Daemon) askSurfaceTile(profileID, target string, request protocol.ViewTileRequestMessage) (protocol.ViewTileResultMessage, error) {
@@ -491,5 +492,9 @@ func (d *Daemon) askSurfaceTile(profileID, target string, request protocol.ViewT
 	if failed != nil {
 		return none, failed
 	}
-	return none, command.Refuse(command.CodeNotShown, "no window shows %s now: its tile is on %s. Ask the user to bring that tile into view, then try again; another desktop, a maximized tile, an open panel or a folded tile can hide it", target, strings.Join(desktops, " and "))
+	elsewhere := ""
+	if strings.Contains(target, "/") {
+		elsewhere = ". When the user is on another desktop, {attn module open} puts the screen there"
+	}
+	return none, command.Refuse(command.CodeNotShown, "no window shows %s now: its tile is on %s. Ask the user to bring that tile into view, then try again; another desktop, the tiles beside it, a maximized tile, an open panel or a folded tile can hide it%s", target, strings.Join(desktops, " and "), elsewhere)
 }
