@@ -15,7 +15,7 @@ func (s *Stack) Kill() {
 		s.T.Fatal("Kill: the stack's daemon is not running")
 	}
 	_ = s.daemon.Kill()
-	<-s.exited
+	s.failOnRace(<-s.exited)
 	s.ClosePeers()
 	s.daemon, s.exited = nil, nil
 }

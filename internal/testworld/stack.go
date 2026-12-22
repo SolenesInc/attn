@@ -328,13 +328,18 @@ func (s *Stack) failStart(reason string) {
 	s.T.Logf("attn daemon exited: %v", exit)
 	s.daemon, s.exited = nil, nil
 	s.LogDaemonTail()
-	stderr, _ := os.ReadFile(s.stderrPath())
-	s.T.Logf("daemon.stderr:\n%s", boundedDiagnostic(string(stderr)))
+	s.logStderr()
 	s.T.FailNow()
 }
 
 func (s *Stack) stderrPath() string {
 	return filepath.Join(s.Dir, "daemon.stderr")
+}
+
+func (s *Stack) logStderr() {
+	s.T.Helper()
+	stderr, _ := os.ReadFile(s.stderrPath())
+	s.T.Logf("daemon.stderr:\n%s", boundedDiagnostic(string(stderr)))
 }
 
 func (s *Stack) end() {
@@ -361,15 +366,32 @@ func (s *Stack) Stop() {
 	s.daemon, s.exited = nil, nil
 	if s.T.Failed() {
 		s.LogDaemonTail()
-		stderr, _ := os.ReadFile(s.stderrPath())
-		s.T.Logf("daemon.stderr:\n%s", boundedDiagnostic(string(stderr)))
+		s.logStderr()
+	}
+}
+
+// raceExitCode is what the race detector ends a program with, unless GORACE sets another.
+const raceExitCode = 66
+
+// RaceEnded reports whether the race detector ended the program whose Wait returned err.
+func RaceEnded(err error) bool {
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && exit.ExitCode() == raceExitCode
+}
+
+func (s *Stack) failOnRace(err error) {
+	s.T.Helper()
+	if RaceEnded(err) {
+		s.T.Errorf("the race detector ended the attn daemon (pid %d)", s.daemon.Pid)
+		s.logStderr()
 	}
 }
 
 func (s *Stack) terminate() {
 	_ = s.daemon.Signal(syscall.SIGTERM)
 	select {
-	case <-s.exited:
+	case err := <-s.exited:
+		s.failOnRace(err)
 	case <-time.After(fakeagent.HangGuard):
 		s.T.Errorf("attn daemon (pid %d) outlived SIGTERM by %s", s.daemon.Pid, fakeagent.HangGuard)
 		_ = s.daemon.Kill()
@@ -378,7 +400,7 @@ func (s *Stack) terminate() {
 }
 
 func (s *Stack) env() []string {
-	env := s.startingEnv()
+	env := append(s.startingEnv(), RaceEnv...)
 	if len(s.onPath) == 0 {
 		return env
 	}

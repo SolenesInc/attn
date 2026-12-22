@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -100,7 +101,7 @@ func provideAttnBinaries() (string, error) {
 	if os.Getenv("ATTN_E2E_BIN") != "" {
 		return provideBinary("ATTN_E2E_BIN", "attn", "")
 	}
-	if _, err := provideBinary("ATTN_E2E_BIN", "attnd", "github.com/victorarias/attn/cmd/attnd"); err != nil {
+	if _, err := provideBinary("ATTN_E2E_BIN", "attnd", "github.com/victorarias/attn/cmd/attnd", raceBuildFlags...); err != nil {
 		return "", err
 	}
 	return stageCLI(filepath.Join(processDir, "bin"))
@@ -169,7 +170,7 @@ func writePatchedPair(dir string, override buildinfo.Override) (string, error) {
 	return cliPath, nil
 }
 
-func provideBinary(envVar, name, pkg string) (string, error) {
+func provideBinary(envVar, name, pkg string, flags ...string) (string, error) {
 	if binary := os.Getenv(envVar); binary != "" {
 		info, err := os.Stat(binary)
 		if err != nil {
@@ -185,6 +186,7 @@ func provideBinary(envVar, name, pkg string) (string, error) {
 	}
 	binary := filepath.Join(processDir, "bin", name)
 	build := exec.Command("go", "build", "-ldflags", "-X github.com/victorarias/attn/internal/buildinfo.SnapshotFormat="+ptyhosttest.DefaultSnapshotFormat, "-o", binary, pkg)
+	build.Args = slices.Insert(build.Args, 2, flags...)
 	if output, err := build.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("build %s: %w\n%s", name, err, output)
 	}

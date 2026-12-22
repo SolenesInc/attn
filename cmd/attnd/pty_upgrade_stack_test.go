@@ -1019,6 +1019,7 @@ func startUpgradeDaemon(t *testing.T, root, binary, host string) *upgradeDaemon 
 		}
 	}
 	cmd.Env = append(cmd.Env, "ATTN_DATA_DIR="+root, "ATTN_WS_PORT=0", "ATTN_HEADLESS_TASKS=0", "ATTN_WRAPPER_PATH="+binary, "SHELL=/bin/sh", "DEBUG=debug")
+	cmd.Env = append(cmd.Env, testworld.RaceEnv...)
 	cmd.Env = append(cmd.Env, "PATH="+filepath.Join(root, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
 	cmd.Env = append(cmd.Env, "ATTN_TOOL_HOME="+filepath.Join(root, "tools"))
 	if host != "" {
@@ -1153,7 +1154,10 @@ func (d *upgradeDaemon) stop() {
 	}
 	_ = d.cmd.Process.Kill()
 	select {
-	case <-d.done:
+	case err := <-d.done:
+		if testworld.RaceEnded(err) {
+			d.t.Errorf("the race detector ended the test daemon:\n%s", d.cmd.Stderr)
+		}
 	case <-time.After(fakeagent.HangGuard):
 		d.t.Error("test daemon did not exit")
 	}

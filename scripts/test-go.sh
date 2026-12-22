@@ -122,7 +122,7 @@ start_attn_binaries_build() {
     fi
     return 0
   fi
-  "$go_bin" -C "$root" build -buildvcs=false -ldflags "-w -X github.com/victorarias/attn/internal/buildinfo.SnapshotFormat=$snapshot_format" -o "$test_root/attnd" ./cmd/attnd &
+  "$go_bin" -C "$root" build -buildvcs=false ${race_flag[@]+"${race_flag[@]}"} -ldflags "-w -X github.com/victorarias/attn/internal/buildinfo.SnapshotFormat=$snapshot_format" -o "$test_root/attnd" ./cmd/attnd &
   test_binary_builds+=("$!")
   bash "$root/scripts/rust-cli.sh" build --out "$test_root/attn" &
   test_binary_builds+=("$!")
@@ -231,16 +231,17 @@ start_module_checker_provide() {
 }
 
 provide_test_binaries() {
-  local arg build_pid compile_ahead=() test_binary_builds=() build_log
+  local arg build_pid compile_ahead=() test_binary_builds=() race_flag=() build_log
   while [ "$1" != -- ]; do
     compile_ahead+=("$1")
     shift
   done
   shift
   for arg in "$@"; do
-    if [ "$arg" = "-short" ] || [ "$arg" = "-short=true" ]; then
-      return 0
-    fi
+    case "$arg" in
+      -short | -short=true) return 0 ;;
+      -race | -race=true) race_flag=(-race) ;;
+    esac
   done
   bash "$root/scripts/lib/rust-build-store.sh" ensure-toolchain attn
   start_attn_binaries_build

@@ -42,7 +42,7 @@ func (s *Stack) ServeWS(handler http.Handler) {
 // From then on the replacement is stopped through the CLI.
 func (s *Stack) AwaitDaemonReplaced() {
 	s.T.Helper()
-	<-s.exited
+	s.failOnRace(<-s.exited)
 	s.daemon, s.exited = nil, nil
 	s.T.Cleanup(func() { s.Attn("daemon", "stop") })
 }
