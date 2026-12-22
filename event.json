@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "PTY upgrade tests: released daemons panic on the step clock greeting",
+  "at": "2026-12-22T06:24:01.321Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50983032099",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "5c90dcb0bb81457217381a541e1b2b630cd8b485"
+}
