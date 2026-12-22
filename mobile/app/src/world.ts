@@ -6,6 +6,7 @@ import * as Component from '@effect/ui/Component'
 import * as Renderer from '@effect/ui/Renderer'
 import { Locator, Play, TestHost } from '@effect/ui/testing'
 import type { PhoneAsk } from 'attn-phone-core/asks/ask'
+import type { ChatView } from 'attn-phone-core/chat/chat'
 import type { GardenSeed, SeedDetail } from 'attn-phone-core/garden/seed'
 import type { SeedWait } from 'attn-phone-core/garden/wait'
 import type {
@@ -27,6 +28,7 @@ import type {
   HomeGatewaySeedStatus,
   HomeGatewaySeedWait,
   HomeGatewaySession,
+  HomeGatewaySessionKind,
   HomeGatewaySessionState,
   HomeGatewayWaitWakes,
 } from 'attn-phone-core/homeGateway/generated'
@@ -88,6 +90,7 @@ export const session = (
   waitingSince: number | null = null,
 ): QueueSession => ({
   id,
+  kind: null,
   title,
   agent: 'mock-agent',
   state,
@@ -229,6 +232,7 @@ const gatewayDetail = (
 const gatewaySession = (session: QueueSession): HomeGatewaySession => ({
   id: session.id,
   title: session.title,
+  ...(session.kind === null ? {} : { kind: session.kind as HomeGatewaySessionKind }),
   agent: session.agent,
   state: session.state as HomeGatewaySessionState,
   offline: session.offline,
@@ -395,6 +399,8 @@ type Pending<A> = {
   readonly fail: (error: PhoneError | ImageRefusedError) => void
 }
 
+type ChatAsked = 'submit' | 'answer' | 'stop' | 'continue'
+
 export type Call =
   | ({ readonly kind: 'request'; readonly pairingId: string; readonly command: HomeCommand } & Pending<Reply>)
   | ({ readonly kind: 'loadPairings' } & Pending<ReadonlyArray<Pairing>>)
@@ -408,6 +414,7 @@ export type Call =
       readonly src: string
     } & Pending<string>)
   | ({ readonly kind: 'copy'; readonly text: string } & Pending<void>)
+  | ({ readonly kind: 'chat'; readonly sessionId: string; readonly asked: ChatAsked } & Pending<void>)
   | ({ readonly kind: 'timing'; readonly reps: number } & Pending<string>)
   | ({ readonly kind: 'moduleTiming'; readonly instance: string } & Pending<string>)
 
@@ -418,6 +425,14 @@ export type Terminal = {
   readonly sink: TerminalSink
   readonly input: Array<string>
   closed: boolean
+}
+
+export type FollowedChat = {
+  readonly pairingId: string
+  readonly sessionId: string
+  readonly told: Array<string>
+  readonly show: (view: ChatView) => void
+  open: boolean
 }
 
 type Options = {
@@ -449,6 +464,7 @@ const makeWorld = (options: Options) =>
     const posted: Array<{ readonly node: unknown; readonly message: unknown }> = []
     const injected: Array<string> = []
     const artifactWatches: Array<string> = []
+    const chats: Array<FollowedChat> = []
     const artifactChanges = new Map<string, Queue.Queue<ArtifactChange>>()
     const artifactChangesOf = (pairingId: string, artifactId: string) =>
       Effect.suspend(() => {
@@ -555,6 +571,52 @@ const makeWorld = (options: Options) =>
             )
           }),
         ),
+      followChat: (pairingId, sessionId) =>
+        Stream.callback<ChatView>(
+          (queue) =>
+            Effect.acquireRelease(
+              Effect.sync(() => {
+                const chat: FollowedChat = {
+                  pairingId,
+                  sessionId,
+                  told: [],
+                  show: (view) => Queue.offerUnsafe(queue, view),
+                  open: true,
+                }
+                chats.push(chat)
+                return chat
+              }),
+              (chat) =>
+                Effect.sync(() => {
+                  chat.open = false
+                }),
+            ).pipe(Effect.andThen(Effect.never)),
+          { bufferSize: 1, strategy: 'sliding' },
+        ),
+      followedChat: (pairingId, sessionId) =>
+        Effect.suspend(() => {
+          const chat = chats.findLast(
+            (candidate) =>
+              candidate.open && candidate.pairingId === pairingId && candidate.sessionId === sessionId,
+          )
+          if (chat === undefined) return Effect.fail(new PhoneError({ message: 'this chat is not open' }))
+          const ask = (asked: ChatAsked) =>
+            new Promise<void>((succeed, fail) => {
+              calls.push({ kind: 'chat', sessionId, asked, succeed, fail })
+            })
+          return Effect.succeed({
+            sessionId,
+            readOlder: () => void chat.told.push('readOlder'),
+            unfold: (rowId) => void chat.told.push(`unfold ${rowId}`),
+            fold: (rowId) => void chat.told.push(`fold ${rowId}`),
+            readWaiting: () => void chat.told.push('readWaiting'),
+            reopen: () => void chat.told.push('reopen'),
+            submit: () => ask('submit'),
+            answer: () => ask('answer'),
+            stop: () => ask('stop'),
+            continue: () => ask('continue'),
+          })
+        }),
       attachTerminal: (pairingId, terminalId, request, sink): OpenTerminal => {
         const terminal: Terminal = { pairingId, terminalId, request, sink, input: [], closed: false }
         terminals.push(terminal)
@@ -811,6 +873,16 @@ const makeWorld = (options: Options) =>
       posted: () => posted.map((entry) => entry.message),
       injected: () => injected,
       artifactWatches: () => artifactWatches,
+      chats: () => chats,
+      showChat: (view: ChatView) =>
+        Effect.andThen(
+          settle,
+          Effect.sync(() => {
+            const chat = chats.findLast(({ open }) => open)
+            if (chat === undefined) throw new Error('no chat is open')
+            chat.show(view)
+          }),
+        ).pipe(Effect.andThen(settle)),
     }
   })
 
@@ -829,6 +901,8 @@ const describeCall = (call: Call) => {
       return { kind: call.kind, pairingId: call.pairingId, askId: call.askId, src: call.src }
     case 'copy':
       return { kind: call.kind, text: call.text }
+    case 'chat':
+      return { kind: call.kind, sessionId: call.sessionId, asked: call.asked }
     case 'timing':
       return { kind: call.kind, reps: call.reps }
     case 'moduleTiming':

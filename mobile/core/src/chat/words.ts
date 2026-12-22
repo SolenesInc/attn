@@ -1,0 +1,163 @@
+import type { ChatCallRow, ChatEndRow, ChatWorkRow } from './rows.generated'
+
+const verbs: Partial<Record<ChatCallRow['kind'], { readonly running: string; readonly over: string }>> = {
+  read: { running: 'Reading', over: 'Read' },
+  edit: { running: 'Editing', over: 'Edited' },
+  execute: { running: 'Running', over: 'Ran' },
+  search: { running: 'Searching', over: 'Searched' },
+  fetch: { running: 'Fetching', over: 'Fetched' },
+  agent: { running: 'Starting an agent', over: 'Started an agent' },
+  plan: { running: 'Planning', over: 'Planned' },
+}
+
+const held: Partial<Record<ChatCallRow['kind'], string>> = {
+  read: 'Did not read',
+  edit: 'Did not edit',
+  execute: 'Did not run',
+  search: 'Did not search',
+  fetch: 'Did not fetch',
+  agent: 'Did not start an agent',
+  plan: 'Did not plan',
+}
+
+const asked: Partial<Record<ChatCallRow['kind'], string>> = {
+  read: 'Read a file',
+  edit: 'Edit a file',
+  execute: 'Run a command',
+  search: 'Search',
+  fetch: 'Fetch a page',
+  agent: 'Start an agent',
+  plan: 'Plan',
+}
+
+export const heldBack = ({ approval }: ChatCallRow): boolean =>
+  approval?.state === 'refused' || approval?.state === 'cancelled'
+
+export const callVerb = (call: ChatCallRow): string => {
+  if (heldBack(call)) return held[call.kind] ?? `Did not use ${call.name}`
+  if (call.server) return call.server
+  const verb =
+    call.kind === 'edit' && call.name.toLowerCase().startsWith('write')
+      ? { running: 'Writing', over: 'Wrote' }
+      : verbs[call.kind]
+  if (verb) return call.status === 'running' ? verb.running : verb.over
+  return call.name === '' || call.name.toLowerCase() === 'other' ? 'Tool' : call.name
+}
+
+export const callSubject = (call: ChatCallRow): string =>
+  (call.server ? call.summary || call.subject : call.subject || call.summary) ?? ''
+
+export const waitingFor = (call: ChatCallRow): string => asked[call.kind] ?? `Use ${call.server ?? call.name}`
+
+export const answered = ({ approval }: ChatCallRow): string | undefined => {
+  switch (approval?.state) {
+    case 'allowed':
+      switch (approval.choice) {
+        case 'session':
+          return 'You allowed it for this session'
+        case 'always':
+          return 'You allowed it always'
+        default:
+          return approval.choice === undefined && approval.rule
+            ? 'Allowed by your rule'
+            : 'You allowed it once'
+      }
+    case 'refused':
+      return 'You refused it'
+    case 'cancelled':
+      return 'Not answered: the run stopped'
+    default:
+      return undefined
+  }
+}
+
+const inSeconds = (seconds: number): string =>
+  seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+
+export const took = (ms: number): string =>
+  ms < 1000 ? `${Math.round(ms)}ms` : inSeconds(Math.round(ms / 1000))
+
+export const elapsed = (ms: number): string => inSeconds(Math.max(0, Math.floor(ms / 1000)))
+
+export const counted = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
+
+export const workDone = (works: ReadonlyArray<Pick<ChatWorkRow, 'calls' | 'files'>>): string => {
+  const count = (kind: ChatCallRow['kind']) => works.reduce((sum, work) => sum + (work.calls[kind] ?? 0), 0)
+  const files = works.reduce((sum, work) => sum + work.files, 0)
+  const edits = count('edit')
+  const others = count('plan') + count('other')
+  return [
+    edits > 0 &&
+      [counted(edits, 'edit', 'edits'), files > 0 && `in ${counted(files, 'file', 'files')}`]
+        .filter(Boolean)
+        .join(' '),
+    count('execute') > 0 && `ran ${counted(count('execute'), 'command', 'commands')}`,
+    count('agent') > 0 && `started ${counted(count('agent'), 'agent', 'agents')}`,
+    others > 0 && counted(others, 'other call', 'other calls'),
+    count('read') > 0 && `read ${counted(count('read'), 'file', 'files')}`,
+    count('search') > 0 && counted(count('search'), 'search', 'searches'),
+    count('fetch') > 0 && `fetched ${counted(count('fetch'), 'page', 'pages')}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+const harnessNames: Readonly<Record<string, string>> = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  opencode: 'OpenCode',
+  pi: 'Pi',
+}
+
+export const harnessName = (agent: string): string => harnessNames[agent] ?? agent
+
+export const tokensShort = (tokens: number): string =>
+  tokens >= 1_000_000 ? `${Number((tokens / 1_000_000).toFixed(1))}m` : `${Math.round(tokens / 1000)}k`
+
+export const clockTime = (at: number): string =>
+  new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+
+const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const months = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+]
+
+export const sameDay = (one: number, other: number): boolean =>
+  new Date(one).toDateString() === new Date(other).toDateString()
+
+export const dayName = (at: number, now: number): string => {
+  if (sameDay(at, now)) return 'Today'
+  const day = new Date(at)
+  const year = day.getFullYear() === new Date(now).getFullYear() ? '' : ` ${day.getFullYear()}`
+  return `${weekdays[day.getDay()]}, ${day.getDate()} ${months[day.getMonth()]}${year}`
+}
+
+const limitReset = ({ reason, rateLimit }: ChatEndRow, now: number): string | undefined => {
+  if (reason !== 'rate_limited' || !rateLimit) return undefined
+  const name = rateLimit.name || 'Usage limit'
+  if (rateLimit.resetsAt === undefined) return `${name} reached`
+  const at = rateLimit.resetsAt * 1000
+  const when = sameDay(at, now) ? clockTime(at) : `${dayName(at, now)}, ${clockTime(at)}`
+  return `${name} resets at ${when}`
+}
+
+export const endedWithout = (end: ChatEndRow, now: number): string =>
+  [
+    [end.outcome === 'interrupted' ? 'Stopped before it answered' : 'The run failed', end.message]
+      .filter(Boolean)
+      .join(': '),
+    limitReset(end, now),
+  ]
+    .filter(Boolean)
+    .join(' · ')

@@ -12,7 +12,7 @@
     "terminal": "node web/terminal-page.ts",
     "gallery": "node web/gallery-page.ts",
     "tile-proof": "node web/tile-proof.ts",
-    "role-icons": "node web/role-icons.ts",
+    "icons": "node web/icons.ts",
     "fmt": "prettier --write .",
     "fmt:check": "prettier --check .",
     "lint": "oxlint --deny-warnings --ignore-pattern src/diagram/mermaid.generated.ts --ignore-pattern src/terminal/page.generated.ts --ignore-pattern src/gallery/page.generated.ts --ignore-pattern src/tileProof/proof.generated.ts src modules web",

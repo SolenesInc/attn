@@ -1,6 +1,6 @@
 import AppKit
 
-let pixels = 48
+let pixels = Int(CommandLine.arguments[1])!
 let sources = try JSONDecoder().decode([String: String].self, from: FileHandle.standardInput.readDataToEndOfFile())
 var images: [String: String] = [:]
 for (name, svg) in sources {

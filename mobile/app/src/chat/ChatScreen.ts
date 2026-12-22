@@ -1,0 +1,882 @@
+import { KeyboardAvoidingView, Modal, Pressable, VirtualList } from '@effect/ui-native/kit'
+import * as Native from '@effect/ui-native/Native'
+import * as Command from '@effect/ui/Command'
+import * as Subscription from '@effect/ui/Subscription'
+import { ScrollTarget, ScrollTo } from '@effect/ui/Virtualizer'
+import type { ChatView } from 'attn-phone-core/chat/chat'
+import { canContinue, chatItems, type ChatItem } from 'attn-phone-core/chat/items'
+import type { ChatState } from 'attn-phone-core/chat/rows.generated'
+import { counted, tokensShort } from 'attn-phone-core/chat/words'
+import { homePushBellApi } from 'attn-phone-core/link'
+import { activePushBell, type Home, type QueueSession } from 'attn-phone-core/queue'
+import { Effect, Schema, Stream } from 'effect'
+import { CopyText } from '../AskScreen'
+import { BellLocal, BellPanel, bellAfter, bellSaid, closedBell } from '../Bell'
+import { AppMessage, FollowedChatView, isOwnerMessage, type OwnerModel } from '../model'
+import { Owner, composerKey, emptyComposer, replyFailure } from '../Owner'
+import { Phone, PhoneError } from '../Phone'
+import { launchText } from '../QueueScreen'
+import { navigationOf } from '../routes'
+import { Title, chatDark, chatLight, type ChatPalette, type H } from '../ui'
+import { days } from './Clocks'
+import { Icon, Spinner, StateMark, chatWhere, type ChatIcon } from './Marks'
+import { ItemView, Retry, fullKey, type Revoke, type Shown } from './Rows'
+
+const ChatAsk = Schema.Union([
+  Schema.Struct({ ask: Schema.Literals(['readOlder', 'reopen']) }),
+  Schema.Struct({ ask: Schema.Literals(['unfold', 'fold']), rowIds: Schema.Array(Schema.String) }),
+])
+
+export class TellChat extends Command.Service<TellChat>()('attn/TellChat', {
+  args: { pairingId: Schema.String, sessionId: Schema.String, told: ChatAsk },
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, sessionId, told }) =>
+        phone.followedChat(pairingId, sessionId).pipe(
+          Effect.map((chat) => {
+            if ('rowIds' in told) told.rowIds.forEach((id) => chat[told.ask](id))
+            else chat[told.ask]()
+          }),
+          Effect.ignore,
+        )
+    }),
+  )
+}
+
+export class ContinueChat extends Command.Service<ContinueChat>()('attn/ContinueChat', {
+  args: { pairingId: Schema.String, sessionId: Schema.String },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, sessionId }) =>
+        phone.followedChat(pairingId, sessionId).pipe(
+          Effect.flatMap((chat) =>
+            Effect.tryPromise({
+              try: () => chat.continue(),
+              catch: (error) =>
+                new PhoneError({ message: error instanceof Error ? error.message : String(error) }),
+            }),
+          ),
+          Effect.match({
+            onSuccess: () => AppMessage.SucceededContinueChat(),
+            onFailure: ({ message }) => AppMessage.FailedContinueChat({ message }),
+          }),
+        )
+    }),
+  )
+}
+
+export class RevokeRule extends Command.Service<RevokeRule>()('attn/RevokeRule', {
+  args: { pairingId: Schema.String, ruleId: Schema.String },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, ruleId }) =>
+        phone.request(pairingId, { cmd: 'approval_rule_revoke', id: ruleId }).pipe(
+          Effect.match({
+            onSuccess: (reply) => {
+              if (reply.event !== 'chat_result')
+                return AppMessage.FailedRevokeRule({ ruleId, message: replyFailure(reply.event) })
+              return reply.error
+                ? AppMessage.FailedRevokeRule({ ruleId, message: reply.error })
+                : AppMessage.SucceededRevokeRule({ ruleId })
+            },
+            onFailure: ({ message }) => AppMessage.FailedRevokeRule({ ruleId, message }),
+          }),
+        )
+    }),
+  )
+}
+
+const WaitBeforeCopyMarkEnds = Command.make('attn/WaitBeforeCopyMarkEnds', { args: {}, mode: 'switch' }, () =>
+  Effect.as(Effect.sleep('1500 millis'), AppMessage.CompletedCopyMark()),
+)
+const WaitBeforeCopyToastEnds = Command.make(
+  'attn/WaitBeforeCopyToastEnds',
+  { args: {}, mode: 'switch' },
+  () => Effect.as(Effect.sleep('2600 millis'), AppMessage.CompletedCopyToast()),
+)
+
+const RevokeState = Schema.Union([
+  Schema.Struct({ status: Schema.Literals(['sending', 'revoked']) }),
+  Schema.Struct({ status: Schema.Literal('failed'), message: Schema.String }),
+])
+
+const ChatLocal = Schema.Struct({
+  ...BellLocal.fields,
+  view: Schema.NullOr(FollowedChatView),
+  now: Schema.Finite,
+  opened: Schema.ReadonlySet(Schema.String),
+  long: Schema.ReadonlySet(Schema.String),
+  following: Schema.Boolean,
+  atEnd: Schema.Boolean,
+  reachedEnd: Schema.Boolean,
+  scrollTo: ScrollTo,
+  copying: Schema.NullOr(Schema.String),
+  copied: Schema.NullOr(Schema.String),
+  toast: Schema.NullOr(Schema.String),
+  revokes: Schema.Record(Schema.String, RevokeState),
+  continuing: Schema.Boolean,
+  note: Schema.String,
+  inboxOpen: Schema.Boolean,
+})
+type ChatLocal = typeof ChatLocal.Type
+
+const itemsShown = new WeakMap<
+  ChatView,
+  { readonly opened: ReadonlySet<string>; readonly items: ReadonlyArray<ChatItem> }
+>()
+
+const itemsOf = (view: ChatView, opened: ReadonlySet<string>): ReadonlyArray<ChatItem> => {
+  const known = itemsShown.get(view)
+  if (known?.opened === opened) return known.items
+  const items = chatItems(view, opened)
+  itemsShown.set(view, { opened, items })
+  return items
+}
+
+const unread = (view: ChatView, opened: ReadonlySet<string>): ReadonlyArray<string> =>
+  itemsOf(view, opened).flatMap((item) =>
+    item.kind === 'reading' && !view.unfolded.has(item.rowId) ? [item.rowId] : [],
+  )
+
+const foldedBy = (view: ChatView, opened: ReadonlySet<string>, key: string): ReadonlyArray<string> => {
+  const item = itemsOf(view, opened).find((candidate) => candidate.key === key)
+  if (item?.kind === 'group') return item.works.map(({ id }) => id)
+  return view.unfolded.has(key) ? [key] : []
+}
+
+const without = (opened: ReadonlySet<string>, keys: Iterable<string>): ReadonlySet<string> => {
+  const left = new Set(opened)
+  for (const key of keys) left.delete(key)
+  return left.size === opened.size ? opened : left
+}
+
+const toEnd = ({ scrollTo }: ChatLocal): ScrollTo => ({
+  target: ScrollTarget.End(),
+  id: Number(scrollTo.id) + 1,
+})
+
+const readsOlderWithin = 10
+
+const Header = (
+  h: H,
+  palette: ChatPalette,
+  owner: OwnerModel,
+  home: Home,
+  session: QueueSession,
+  state: ChatState | undefined,
+  live: boolean,
+) => {
+  const bell = activePushBell(session.pushBell, owner.now)
+  const button = (icon: ChatIcon, size: number, color: string, label: string, onPress: AppMessage) =>
+    Pressable(h, { onPress, props: { pressedStyle: { opacity: 0.6 } } })
+      .prop('accessibilityRole', 'button')
+      .prop('accessibilityLabel', label)
+      .style({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' })
+      .children(Icon(h, icon, size, color))
+  return h.view
+    .prop('testID', 'chat-header')
+    .style({
+      flexDirection: 'row',
+      alignItems: 'center',
+      minHeight: 56,
+      paddingHorizontal: 4,
+      borderBottomWidth: 1,
+      borderBottomColor: palette.line,
+    })
+    .children(
+      button('back', 24, palette.accent, 'Back', AppMessage.PressedBack()),
+      h.view.style({ flex: 1, minWidth: 0, paddingVertical: 7, paddingLeft: 2, paddingRight: 4 }).children(
+        h.view
+          .style({ flexDirection: 'row', alignItems: 'center', gap: 8 })
+          .children(
+            StateMark(h, palette, session.state, live),
+            Title(
+              h,
+              palette,
+              palette.text,
+              session.crewMemberName ?? (session.title || session.id),
+              session.chief,
+            ).style({ fontSize: 17, lineHeight: 22 }),
+          ),
+        h.view.style({ flexDirection: 'row', alignItems: 'center', gap: 10 }).children(
+          h.text
+            .prop('numberOfLines', 1)
+            .style({ flex: 1, fontSize: 12, lineHeight: 17, color: palette.muted })
+            .children(chatWhere(home.pairing, session, owner.homes.length)),
+          Meter(h, palette, state),
+        ),
+      ),
+      home.api >= homePushBellApi
+        ? button(
+            bell?.level === 'none' ? 'bellOff' : 'bell',
+            21,
+            palette.text,
+            bellSaid(bell),
+            AppMessage.PressedToggleBellMenu(),
+          ).prop('testID', 'session-bell-button')
+        : null,
+    )
+}
+
+const Meter = (h: H, palette: ChatPalette, state: ChatState | undefined) => {
+  if (!state?.context || !state.contextWindow) return null
+  const share = (tokens: number) => `${Math.min(100, (tokens / state.contextWindow!) * 100)}%` as const
+  const said = `${tokensShort(state.context)} / ${tokensShort(state.contextWindow)}`
+  return h.view
+    .prop('testID', 'chat-meter')
+    .prop('accessible', true)
+    .prop(
+      'accessibilityLabel',
+      `Context ${tokensShort(state.context)} of ${tokensShort(state.contextWindow)}`,
+    )
+    .style({ flexDirection: 'row', alignItems: 'center', gap: 6 })
+    .children(
+      h.view
+        .style({ width: 34, height: 4, borderRadius: 2, backgroundColor: palette.line, overflow: 'hidden' })
+        .children(
+          h.view.style({
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: share(state.context),
+            backgroundColor: palette.muted,
+          }),
+          state.compactThreshold
+            ? h.view.style({
+                position: 'absolute',
+                left: share(state.compactThreshold),
+                top: 0,
+                bottom: 0,
+                width: 1,
+                backgroundColor: palette.text,
+              })
+            : null,
+        ),
+      h.text
+        .style({ fontSize: 12, lineHeight: 17, color: palette.muted, fontVariant: ['tabular-nums'] })
+        .children(said),
+    )
+}
+
+const Middle = (h: H, palette: ChatPalette, text: string, spins: boolean) =>
+  h.view
+    .style({ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 })
+    .children(
+      spins ? Spinner(h, palette, 20) : null,
+      h.text.style({ fontSize: 15, color: palette.muted, textAlign: 'center' }).children(text),
+    )
+
+const liftOf = (dark: boolean) =>
+  ({
+    shadowColor: '#000000',
+    shadowOpacity: dark ? 0.45 : 0.14,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
+  }) as const
+
+const Floats = (
+  h: H,
+  palette: ChatPalette,
+  lift: ReturnType<typeof liftOf>,
+  options: { readonly queued: number; readonly continues: boolean; readonly atEnd: boolean },
+) => {
+  const pill = (label: string, onPress: AppMessage, ...icon: ReadonlyArray<ReturnType<typeof Icon>>) =>
+    Pressable(h, { onPress, props: { pressedStyle: { opacity: 0.7 } } })
+      .prop('accessibilityRole', 'button')
+      .prop('accessibilityLabel', label)
+      .style({
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        height: 44,
+        minWidth: 44,
+        borderRadius: 22,
+        borderWidth: 1,
+        borderColor: palette.line,
+        backgroundColor: palette.surface,
+        ...lift,
+      })
+      .children(...icon)
+  const words = (text: string) =>
+    h.text
+      .style({ fontSize: 14, fontWeight: '600', color: palette.text, fontVariant: ['tabular-nums'] })
+      .children(text)
+  return h.view
+    .prop('pointerEvents', 'box-none')
+    .style({
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 10,
+      flexDirection: 'row',
+      justifyContent: 'center',
+      gap: 12,
+    })
+    .children(
+      options.queued > 0
+        ? pill(
+            `Open queue, ${counted(options.queued, 'message', 'messages')}`,
+            AppMessage.PressedChatInbox(),
+            Icon(h, 'queue', 19, palette.text),
+          )
+            .style({ paddingHorizontal: 16 })
+            .children(words(`${options.queued} queued`))
+        : null,
+      options.continues
+        ? pill('Continue', AppMessage.PressedContinueChat(), Icon(h, 'play', 16, palette.text))
+            .style({ paddingHorizontal: 16 })
+            .children(words('Continue'))
+        : null,
+      options.atEnd
+        ? null
+        : pill('Scroll to end', AppMessage.PressedChatEnd(), Icon(h, 'down', 20, palette.text)),
+    )
+}
+
+const Older = (h: H, palette: ChatPalette, { older }: ChatView) =>
+  !older.reading && older.failed === undefined
+    ? null
+    : h.view
+        .prop('testID', 'chat-older')
+        .prop('pointerEvents', 'box-none')
+        .style({ position: 'absolute', top: 8, left: 16, right: 16, alignItems: 'center' })
+        .children(
+          h.view
+            .style({
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 12,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: older.failed === undefined ? palette.line : palette.approvalFill,
+              backgroundColor: palette.surface,
+            })
+            .children(
+              older.failed === undefined ? Spinner(h, palette, 12) : null,
+              h.text
+                .style({
+                  flexShrink: 1,
+                  fontSize: 13,
+                  color: older.failed === undefined ? palette.muted : palette.approval,
+                })
+                .children(
+                  older.failed === undefined
+                    ? 'Reading earlier messages…'
+                    : `Couldn’t read more messages: ${older.failed}`,
+                ),
+              older.failed === undefined ? null : Retry(h, palette, AppMessage.PressedReadOlder()),
+            ),
+        )
+
+const Banner = (h: H, palette: ChatPalette, home: Home, view: ChatView | null) => {
+  const { pairing, status, reason } = home
+  const box = (text: string, color: string, border: string, reopens: boolean) =>
+    h.view
+      .prop('testID', 'chat-offline')
+      .prop('accessibilityRole', 'alert')
+      .style({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        marginHorizontal: 12,
+        marginBottom: 6,
+        borderWidth: 1,
+        borderColor: border,
+        borderRadius: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+      })
+      .children(
+        h.text.style({ flex: 1, fontSize: 13, color }).children(text),
+        reopens ? Retry(h, palette, AppMessage.PressedReopenChat()) : null,
+      )
+  const notLive = (why: string, reopens = false) =>
+    box(`Not live: ${why}`, palette.approval, palette.approvalFill, reopens)
+  if (status === 'connecting')
+    return box(`Connecting to ${pairing.homeName}…`, palette.muted, palette.line, false)
+  if (status !== 'online') return notLive(reason || `${pairing.homeName} is not connected`)
+  switch (view?.status._tag) {
+    case 'Offline':
+    case 'Away':
+      return notLive(view.status.reason)
+    case 'Ended':
+    case 'Failed':
+      return notLive(view.status.reason, true)
+    default:
+      return null
+  }
+}
+
+const Composer = (
+  h: H,
+  palette: ChatPalette,
+  open: { readonly pairingId: string; readonly sessionId: string },
+  owner: OwnerModel,
+  sends: boolean,
+  idle: boolean,
+) => {
+  const composer = owner.composers[composerKey(open)] ?? emptyComposer
+  const disabled = !sends || composer.sending || composer.text.trim() === ''
+  return h.view.style({ paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10 }).children(
+    h.view
+      .style({
+        flexDirection: 'row',
+        alignItems: 'flex-end',
+        minHeight: 50,
+        borderWidth: 1,
+        borderColor: palette.line,
+        borderRadius: 25,
+        backgroundColor: palette.surface,
+        paddingVertical: 2,
+        paddingLeft: 16,
+        paddingRight: 2,
+      })
+      .children(
+        h.input
+          .value(composer.text)
+          .placeholder('Message the chat')
+          .prop('multiline', true)
+          .prop('accessibilityLabel', 'Message')
+          .prop('placeholderTextColor', palette.muted)
+          .style({
+            flex: 1,
+            minHeight: 44,
+            maxHeight: 120,
+            paddingVertical: 11,
+            paddingHorizontal: 0,
+            fontSize: 16,
+            lineHeight: 22,
+            color: palette.text,
+          })
+          .on('input', ({ value }) => AppMessage.ChangedComposer({ ...open, value })),
+        idle
+          ? Pressable(h, {
+              onPress: AppMessage.SubmittedComposer(open),
+              props: { disabled, pressedStyle: { opacity: 0.7 } },
+            })
+              .prop('accessibilityRole', 'button')
+              .prop('accessibilityLabel', 'Send')
+              .prop('accessibilityState', { disabled })
+              .style({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' })
+              .children(
+                h.view
+                  .style({
+                    width: 36,
+                    height: 36,
+                    borderRadius: 18,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: palette.accent,
+                    opacity: disabled ? 0.35 : 1,
+                  })
+                  .children(Icon(h, 'send', 20, palette.onAccent)),
+              )
+          : null,
+      ),
+  )
+}
+
+const Inbox = (h: H, palette: ChatPalette, inbox: NonNullable<ChatState['inbox']>) =>
+  Modal(h, {
+    onRequestClose: AppMessage.PressedCloseChatInbox(),
+    animationType: 'fade',
+    transparent: true,
+  }).children(
+    h.view.style({ flex: 1, justifyContent: 'flex-end' }).children(
+      Pressable(h, { onPress: AppMessage.PressedCloseChatInbox() })
+        .prop('accessibilityElementsHidden', true)
+        .prop('importantForAccessibility', 'no')
+        .style({
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: 0,
+          backgroundColor: palette.shade,
+        }),
+      h.view
+        .prop('testID', 'chat-inbox')
+        .prop('accessibilityViewIsModal', true)
+        .style({
+          maxHeight: '75%',
+          backgroundColor: palette.surface,
+          borderTopLeftRadius: 20,
+          borderTopRightRadius: 20,
+        })
+        .children(
+          h.view
+            .style({
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingTop: 4,
+              paddingRight: 4,
+              paddingLeft: 18,
+            })
+            .children(
+              h.text
+                .prop('accessibilityRole', 'header')
+                .style({ flex: 1, fontSize: 17, fontWeight: '600', color: palette.text })
+                .children(`${inbox.length} queued`),
+              Pressable(h, {
+                onPress: AppMessage.PressedCloseChatInbox(),
+                props: { pressedStyle: { opacity: 0.6 } },
+              })
+                .prop('accessibilityRole', 'button')
+                .prop('accessibilityLabel', 'Close')
+                .style({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' })
+                .children(Icon(h, 'close', 20, palette.text)),
+            ),
+          h.scroll
+            .style({ flexGrow: 0 })
+            .prop('contentContainerStyle', { paddingHorizontal: 18, paddingBottom: 22 })
+            .children(
+              ...inbox.map(({ author, text, pictures }, index) =>
+                h.view
+                  .key(String(index))
+                  .style({
+                    flexDirection: 'row',
+                    gap: 12,
+                    paddingVertical: 12,
+                    borderTopWidth: 1,
+                    borderTopColor: palette.line,
+                  })
+                  .children(
+                    h.text
+                      .style({
+                        fontSize: 15,
+                        lineHeight: 21,
+                        fontWeight: '500',
+                        color: palette.muted,
+                        fontVariant: ['tabular-nums'],
+                      })
+                      .children(String(index + 1)),
+                    h.view
+                      .style({ flex: 1 })
+                      .children(
+                        author?.id === 'attn'
+                          ? h.text.style({ fontSize: 13, color: palette.muted }).children(author.name)
+                          : null,
+                        text === ''
+                          ? null
+                          : h.text
+                              .style({ fontSize: 15, lineHeight: 21, color: palette.text })
+                              .children(text),
+                        pictures?.length
+                          ? h.text
+                              .style({ fontSize: 13, lineHeight: 21, color: palette.muted })
+                              .children(counted(pictures.length, 'picture', 'pictures'))
+                          : null,
+                      ),
+                  ),
+              ),
+            ),
+        ),
+    ),
+  )
+
+const Toast = (h: H, palette: ChatPalette, text: string) =>
+  h.view
+    .prop('pointerEvents', 'none')
+    .style({ position: 'absolute', top: 66, left: 0, right: 0, alignItems: 'center' })
+    .children(
+      h.text
+        .prop('accessibilityLiveRegion', 'polite')
+        .style({
+          maxWidth: '88%',
+          overflow: 'hidden',
+          borderRadius: 12,
+          paddingHorizontal: 14,
+          paddingVertical: 8,
+          fontSize: 14,
+          color: palette.page,
+          backgroundColor: palette.text,
+        })
+        .children(text),
+    )
+
+const rowSize = 60
+
+const Feed = (h: H, shown: Shown, local: ChatLocal, view: ChatView, pills: boolean) => {
+  const items = itemsOf(view, local.opened)
+  return VirtualList(h, {
+    props: {
+      keys: items.map(({ key }) => key),
+      itemSize: rowSize,
+      followEnd: local.following ? { threshold: 28 } : false,
+      scrollTo: local.scrollTo,
+    },
+    onEmit: {
+      Scrolled: ({ first, atEnd, scrolling }) => AppMessage.ScrolledChat({ first, atEnd, scrolling }),
+    },
+    view: (list) =>
+      list
+        .list(
+          h.scroll
+            .prop('testID', 'chat-feed')
+            .prop('keyboardShouldPersistTaps', 'handled')
+            .prop('contentContainerStyle', {
+              paddingHorizontal: 16,
+              paddingTop: 12,
+              paddingBottom: pills ? 66 : 14,
+            })
+            .style({ flex: 1 }),
+        )
+        .children(
+          ...list.items.map((index) => {
+            const item = items[index]!
+            return list.item({
+              element: h.view.key(item.key).children(ItemView(h, shown, item, items[index + 1])),
+              index,
+            })
+          }),
+        ),
+  })
+}
+
+const Body = (h: H, shown: Shown, local: ChatLocal, session: QueueSession, pills: boolean) => {
+  const { palette } = shown
+  const { view } = local
+  if (view?.status._tag === 'Unserved') return Middle(h, palette, view.status.reason, false)
+  if (view?.state === undefined) {
+    if (session.launch) return Middle(h, palette, launchText(session.launch), session.launch.error === null)
+    return view === null || view.status._tag === 'Opening'
+      ? Middle(h, palette, 'Opening the chat…', true)
+      : h.view.style({ flex: 1 })
+  }
+  return itemsOf(view, local.opened).length === 0 && !view.older.more
+    ? Middle(h, palette, 'No messages yet.', false)
+    : Feed(h, shown, local, view, pills)
+}
+
+export const ChatScreen = Native.component({
+  name: 'ChatScreen',
+  props: Schema.Struct({ pairingId: Schema.String, sessionId: Schema.String }),
+  model: ChatLocal,
+  message: AppMessage,
+  reads: { owner: Owner },
+  restore: false,
+}).make({
+  init: () => ({
+    ...closedBell,
+    view: null,
+    now: 0,
+    opened: new Set<string>(),
+    long: new Set<string>(),
+    following: true,
+    atEnd: true,
+    reachedEnd: false,
+    scrollTo: { target: ScrollTarget.End(), id: 0 },
+    copying: null,
+    copied: null,
+    toast: null,
+    revokes: {},
+    continuing: false,
+    note: '',
+    inboxOpen: false,
+  }),
+  update: ($, message) => {
+    const { model, props } = $
+    const tell = (told: typeof ChatAsk.Type) => TellChat.make({ ...props, told })
+    const readFolds = (view: ChatView | null, opened: ReadonlySet<string>) => {
+      const rowIds = view === null ? [] : unread(view, opened)
+      return rowIds.length === 0 ? [] : [tell({ ask: 'unfold', rowIds })]
+    }
+    switch (message._tag) {
+      case 'FollowedChat': {
+        const { view } = message
+        const { view: before } = model
+        const forgotten = [...(before?.unfolded.keys() ?? [])].filter((id) => !view.unfolded.has(id))
+        const opened = without(model.opened, forgotten)
+        const grew = view.rows.at(-1) !== before?.rows.at(-1)
+        return $.evolve({
+          view,
+          opened,
+          following: (following) => following || (model.atEnd && grew),
+        }).run(...readFolds(view, opened))
+      }
+      case 'ReachedDay':
+        return $.evolve({ now: message.now })
+      case 'ScrolledChat': {
+        const { first, atEnd, scrolling } = message
+        const reachedEnd = model.reachedEnd || atEnd
+        const older = model.view?.older
+        const reads =
+          reachedEnd &&
+          first <= readsOlderWithin &&
+          older?.more === true &&
+          !older.reading &&
+          older.failed === undefined
+        const lostEnd = model.following && !atEnd && !scrolling
+        return $.evolve({
+          atEnd,
+          reachedEnd,
+          following: atEnd || lostEnd,
+          scrollTo: lostEnd ? toEnd(model) : model.scrollTo,
+        }).run(...(reads ? [tell({ ask: 'readOlder' })] : []))
+      }
+      case 'PressedChatEnd':
+        return $.evolve({ following: true, scrollTo: toEnd(model) })
+      case 'PressedReadOlder':
+        return $.run(tell({ ask: 'readOlder' }))
+      case 'PressedReopenChat':
+        return $.run(tell({ ask: 'reopen' }))
+      case 'PressedReadFold':
+        return $.run(tell({ ask: 'unfold', rowIds: [message.rowId] }))
+      case 'PressedChatFold': {
+        const { key } = message
+        if (!model.opened.has(key)) {
+          const opened = new Set(model.opened).add(key)
+          return $.evolve({ opened, following: false }).run(...readFolds(model.view, opened))
+        }
+        const rowIds = model.view === null ? [] : foldedBy(model.view, model.opened, key)
+        const message_ = [...model.long].find((rowId) => fullKey(rowId) === key)
+        return $.evolve({
+          opened: without(model.opened, [key]),
+          following: false,
+          scrollTo:
+            message_ === undefined
+              ? model.scrollTo
+              : {
+                  target: ScrollTarget.Key({ key: message_ }),
+                  align: 'nearest',
+                  id: Number(model.scrollTo.id) + 1,
+                },
+        }).run(...(rowIds.length === 0 ? [] : [tell({ ask: 'fold', rowIds })]))
+      }
+      case 'MeasuredLongMessage':
+        return $.evolve({ long: new Set(model.long).add(message.rowId) })
+      case 'PressedCopyMessage':
+        return $.evolve({ copying: message.rowId }).run(CopyText.make({ text: message.text }))
+      case 'SucceededCopyText':
+        return $.evolve({ copied: model.copying, copying: null, toast: 'Copied!' }).run(
+          WaitBeforeCopyMarkEnds.make(),
+          WaitBeforeCopyToastEnds.make(),
+        )
+      case 'FailedCopyText':
+        return $.evolve({ copying: null, toast: `Not copied: ${message.message}` }).run(
+          WaitBeforeCopyToastEnds.make(),
+        )
+      case 'CompletedCopyMark':
+        return $.evolve({ copied: null })
+      case 'CompletedCopyToast':
+        return $.evolve({ toast: null })
+      case 'PressedContinueChat':
+        return model.continuing
+          ? model
+          : $.evolve({ continuing: true, note: '', following: true, scrollTo: toEnd(model) }).run(
+              ContinueChat.make(props),
+            )
+      case 'SucceededContinueChat':
+        return $.evolve({ continuing: false })
+      case 'FailedContinueChat':
+        return $.evolve({ continuing: false, note: message.message })
+      case 'PressedRevokeRule':
+        return $.evolve({
+          revokes: (revokes) => ({ ...revokes, [message.ruleId]: { status: 'sending' as const } }),
+        }).run(RevokeRule.make({ pairingId: props.pairingId, ruleId: message.ruleId }))
+      case 'SucceededRevokeRule':
+        return $.evolve({
+          revokes: (revokes) => ({ ...revokes, [message.ruleId]: { status: 'revoked' as const } }),
+        })
+      case 'FailedRevokeRule':
+        return $.evolve({
+          revokes: (revokes) => ({
+            ...revokes,
+            [message.ruleId]: { status: 'failed' as const, message: message.message },
+          }),
+        })
+      case 'PressedChatInbox':
+        return $.evolve({ inboxOpen: true })
+      case 'PressedCloseChatInbox':
+        return $.evolve({ inboxOpen: false })
+      case 'SubmittedComposer':
+        return $.evolve({ note: '', following: true, scrollTo: toEnd(model) }).send(Owner, message)
+      default: {
+        const bell = bellAfter(model, message)
+        if (bell) return $.evolve(bell)
+        const go = navigationOf(message)
+        return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : model
+      }
+    }
+  },
+  subscriptions: ({ props: { pairingId, sessionId } }) => [
+    Subscription.make('followed-chat', [pairingId, sessionId], () =>
+      Stream.unwrap(Effect.map(Phone, (phone) => phone.followChat(pairingId, sessionId))).pipe(
+        Stream.map((view) => AppMessage.FollowedChat({ view })),
+      ),
+    ),
+    Subscription.make('days', days.pipe(Stream.map((now) => AppMessage.ReachedDay({ now })))),
+  ],
+  view: (h, local) => {
+    const { owner } = h.reads
+    const open = h.props
+    const palette = owner.dark ? chatDark : chatLight
+    const home = owner.homes.find((candidate) => candidate.pairing.id === open.pairingId)
+    const session = home?.sessions.find((candidate) => candidate.id === open.sessionId)
+    if (!home || !session) return h.view
+    const { view } = local
+    const live = home.status === 'online' && !session.offline
+    const sends = live && view?.status._tag === 'Live'
+    const queued = view?.state?.inbox ?? []
+    const continues = sends && !local.continuing && canContinue(view)
+    const note = local.note || (owner.composers[composerKey(open)]?.note ?? '')
+    const shown: Shown = {
+      palette,
+      state: view?.state,
+      waits: (view?.waiting.calls.length ?? 0) > 0,
+      now: Math.max(local.now, owner.now),
+      opened: local.opened,
+      long: local.long,
+      copied: local.copied,
+      revokes: local.revokes as Readonly<Record<string, Revoke>>,
+    }
+    return KeyboardAvoidingView(h, {
+      view: (avoiding) =>
+        avoiding
+          .root(h.view.prop('testID', 'chat').style({ flex: 1, backgroundColor: palette.page }))
+          .children(
+            Header(h, palette, owner, home, session, view?.state, live),
+            local.bellOpen
+              ? BellPanel(h, palette, open, home, activePushBell(session.pushBell, owner.now), local, owner)
+              : null,
+            h.view.style({ flex: 1 }).children(
+              Body(h, shown, local, session, queued.length > 0 || continues),
+              view?.state ? Older(h, palette, view) : null,
+              Floats(h, palette, liftOf(owner.dark), {
+                queued: queued.length,
+                continues,
+                atEnd: local.atEnd || !view?.state,
+              }),
+            ),
+            Banner(h, palette, home, view),
+            note
+              ? h.text
+                  .prop('accessibilityRole', 'alert')
+                  .style({
+                    fontSize: 13,
+                    color: palette.error,
+                    paddingHorizontal: 16,
+                    paddingBottom: 6,
+                  })
+                  .children(note)
+              : null,
+            Composer(h, palette, open, owner, sends, view?.state?.status === 'idle'),
+            local.toast === null ? null : Toast(h, palette, local.toast),
+            local.inboxOpen && queued.length > 0 ? Inbox(h, palette, queued) : null,
+          ),
+    })
+  },
+})

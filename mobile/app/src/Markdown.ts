@@ -2,9 +2,16 @@ import type * as View from '@effect/ui/View'
 import { Image, Pressable } from '@effect/ui-native/kit'
 import type * as Native from '@effect/ui-native/Native'
 import type { CommandBlock, CommandRun } from 'attn-phone-core/asks/ask'
-import { SHELLS, htmlImages, onlyParagraph, parsedMarkdown, textOf } from 'attn-phone-core/asks/markdown'
+import {
+  SHELLS,
+  htmlImages,
+  onlyParagraph,
+  parsedMarkdown,
+  textOf,
+  type Parsed,
+} from 'attn-phone-core/asks/markdown'
 import type { SeedMentionIndex } from 'attn-phone-core/asks/seedMentions'
-import type { Code as CodeNode, Nodes, RootContent } from 'mdast'
+import type { Code as CodeNode, Nodes, RootContent, Table } from 'mdast'
 import { AppMessage, type DiagramState } from './model'
 import { monospace, type H, type Palette } from './ui'
 import { diagramPage, webView } from './WebView'
@@ -27,8 +34,27 @@ export type NumberedCommand = { readonly block: CommandBlock; readonly run: AppM
 
 export type NumberCommand = (node: CodeNode) => NumberedCommand | null
 
+export type MarkdownLook = {
+  readonly fontSize: number
+  readonly lineHeight: number
+  readonly color: string
+  readonly heading: (depth: number) => {
+    readonly fontSize: number
+    readonly lineHeight?: number
+    readonly fontWeight: '600' | '700'
+  }
+  readonly listGap: number
+  readonly inlineCode: {
+    readonly fontSize: number
+    readonly color?: string
+    readonly backgroundColor?: string
+  }
+  readonly wide: 'fits' | 'scrolls'
+}
+
 export type MarkdownContext = {
   readonly palette: Palette
+  readonly look?: MarkdownLook
   readonly image: (src: string) => ImageShown
   readonly diagram: (code: string) => DiagramState
   readonly mentions: SeedMentionIndex | null
@@ -99,9 +125,20 @@ const runTerms = (block: CommandBlock) => {
 
 const headingSizes = [22, 19, 17, 16, 15, 15]
 
+const pageLook = (palette: Palette): MarkdownLook => ({
+  fontSize: 15,
+  lineHeight: 21,
+  color: palette.text,
+  heading: (depth) => ({ fontSize: headingSizes[depth - 1]!, fontWeight: '700' }),
+  listGap: 4,
+  inlineCode: { fontSize: 14, color: palette.code },
+  wide: 'fits',
+})
+
 const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<string, string>) => {
-  const { palette } = context
-  const body = { fontSize: 15, lineHeight: 21, color: palette.text }
+  const { palette, look = pageLook(context.palette) } = context
+  const body = { fontSize: look.fontSize, lineHeight: look.lineHeight, color: look.color }
+  const CodeBlock = look.wide === 'scrolls' ? WideCode : Code
 
   const mentionText = (text: string): ReadonlyArray<Inline> => {
     const { mentions, openMention } = context
@@ -166,7 +203,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
       case 'inlineCode':
         return [
           h.text
-            .style({ ...monospace, fontSize: 14, ...(inLink ? {} : { color: palette.code }) })
+            .style({ ...monospace, ...look.inlineCode, ...(inLink ? { color: undefined } : {}) })
             .children(node.value),
         ]
       case 'break':
@@ -371,6 +408,42 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
     ]
   }
 
+  const wideTable = (key: string, node: Table): Block => {
+    const columns = Math.max(...node.children.map((row) => row.children.length))
+    return h.scroll
+      .key(key)
+      .horizontal()
+      .prop('nestedScrollEnabled', true)
+      .prop('contentContainerStyle', { minWidth: '100%' })
+      .style({ borderWidth: 1, borderColor: palette.line, borderRadius: 12, flexGrow: 0 })
+      .children(
+        ...Array.from({ length: columns }, (_, column) =>
+          h.view
+            .key(String(column))
+            .style({ flexGrow: 1 })
+            .children(
+              ...node.children.map((row, index) => {
+                const cell = row.children[column]
+                return h.text
+                  .key(String(index))
+                  .prop('numberOfLines', 1)
+                  .style({
+                    paddingHorizontal: 12,
+                    paddingVertical: 7,
+                    lineHeight: 20,
+                    borderTopWidth: index === 0 ? 0 : 1,
+                    borderTopColor: palette.line,
+                    ...(index === 0
+                      ? { fontSize: 13, fontWeight: '600', color: palette.muted }
+                      : { fontSize: 14, color: look.color }),
+                  })
+                  .children(...(cell ? inlineChildren(cell, false, 'alt') : []))
+              }),
+            ),
+        ),
+      )
+  }
+
   const blocks = (node: Nodes, key: string): ReadonlyArray<Block> =>
     'children' in node ? node.children.flatMap((child, index) => block(child, `${key}/${index}`)) : []
 
@@ -384,10 +457,8 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
             .key(key)
             .prop('accessibilityRole', 'header')
             .style({
-              ...body,
-              fontSize: headingSizes[node.depth - 1],
-              lineHeight: undefined,
-              fontWeight: '700',
+              color: look.color,
+              ...look.heading(node.depth),
             })
             .children(...inlineChildren(node, false, 'alt')),
         ]
@@ -395,7 +466,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
         if (node.lang === 'mermaid') return [diagram(key, node.value)]
         return context.commands && SHELLS.has(node.lang ?? '')
           ? [command(key, node)]
-          : [Code(h, palette, node.value).key(key)]
+          : [CodeBlock(h, palette, node.value).key(key)]
       case 'thematicBreak':
         return [h.view.key(key).style({ height: 1, backgroundColor: palette.line })]
       case 'blockquote':
@@ -409,7 +480,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
         return [
           h.view
             .key(key)
-            .style({ gap: 4 })
+            .style({ gap: look.listGap })
             .children(
               ...node.children.map((item, index) =>
                 h.view
@@ -439,6 +510,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
             ),
         ]
       case 'table':
+        if (look.wide === 'scrolls') return [wideTable(key, node)]
         return [
           h.view
             .key(key)
@@ -502,6 +574,22 @@ export const Code = (h: H, palette: Palette, text: string) =>
       padding: 10,
     })
     .children(text)
+
+const WideCode = (h: H, palette: Palette, text: string) =>
+  h.scroll
+    .horizontal()
+    .prop('nestedScrollEnabled', true)
+    .prop('contentContainerStyle', { paddingHorizontal: 13, paddingVertical: 11 })
+    .style({ backgroundColor: palette.sunken, borderRadius: 12, flexGrow: 0 })
+    .children(
+      h.text
+        .prop('selectable', true)
+        .style({ ...monospace, fontSize: 13, lineHeight: 19, color: palette.text })
+        .children(text),
+    )
+
+export const ParsedMarkdown = (h: H, context: MarkdownContext, { root, definitions }: Parsed) =>
+  h.view.style({ gap: 10 }).children(...renderer(h, context, definitions).blocks(root, 'md'))
 
 export const Markdown = (h: H, context: MarkdownContext, markdown: string, skipHeading = false) => {
   const { root, definitions } = parsedMarkdown(markdown)
