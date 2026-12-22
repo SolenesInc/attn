@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: chat switch and conversation ledger test races",
+  "at": "2026-12-22T00:56:41.297Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50925278126",
+  "repairs": "6207e0a4d2"
+}
