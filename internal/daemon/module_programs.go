@@ -165,6 +165,7 @@ func (d *Daemon) launchProgram(key programKey, source modules.Source, program mo
 	if err := procreap.WriteEntry(p.record, procreap.NewEntry(key.child(), pid, pid, cmd.Args)); err != nil {
 		d.logf("module %s program %s: recording process %d: %v", key.module, key.program, pid, err)
 	}
+	pausepoint.At(pausepoint.ModuleProgramLaunched)
 	ps := d.modulePrograms()
 	ps.mu.Lock()
 	ps.processes[key] = p
@@ -890,6 +891,7 @@ func (d *Daemon) programListing(profile string, source modules.Source, program m
 		listing.When = protocol.Ptr(protocol.ModuleProgramWhen(program.When))
 	}
 	ps := d.modulePrograms()
+	snapshot, _ := ps.sup.Snapshot(key.child())
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	if p := ps.processes[key]; p != nil {
@@ -916,7 +918,6 @@ func (d *Daemon) programListing(profile string, source modules.Source, program m
 			lastExit, next = e.lastExit, e.next
 		}
 	default:
-		snapshot, _ := ps.sup.Snapshot(key.child())
 		listing.State = map[supervise.Phase]protocol.ModuleProgramState{
 			supervise.PhaseStarting:  protocol.ModuleProgramStateStarting,
 			supervise.PhaseConnected: protocol.ModuleProgramStateRunning,

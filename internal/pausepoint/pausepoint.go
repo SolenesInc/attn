@@ -60,6 +60,7 @@ const (
 	PRPollSaving                   = "pr-poll-saving"
 	DaemonStartupRecovery          = "daemon-startup-recovery"
 	DaemonStoreClosing             = "daemon-store-closing"
+	ModuleProgramLaunched          = "module-program-launched"
 	ModuleProgramEnded             = "module-program-ended"
 	ModuleCallAwaitsEnd            = "module-call-awaits-end"
 	DaemonGitHubHostDiscovery      = "daemon-github-host-discovery"

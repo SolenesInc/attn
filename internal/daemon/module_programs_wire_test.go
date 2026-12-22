@@ -17,6 +17,7 @@ import (
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/procreap"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/stepclock"
@@ -158,6 +159,28 @@ func alivePIDs(t *testing.T, ctl string) []int {
 		}
 	}
 	return alive
+}
+
+func TestAnAppThatConnectsWhileAProgramStartsGetsWhatTheProgramPuts(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	newFeedModule(t, w, cli)
+
+	launched := w.PauseAt(pausepoint.ModuleProgramLaunched)
+	started := make(chan error, 1)
+	go func() {
+		started <- cli.RunCommand("module start", "", command.ModuleStartArgs{Module: "feed", Program: "adapter"}, &protocol.ModuleProgramsResult{})
+	}()
+	launched.Await()
+	connecting := w.App()
+	awaitModuleSource(connecting, 0, "feed", 1)
+	launched.Release()
+	awaitConnectedAdapterPID(connecting)
+	if err := <-started; err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestAModuleProgramRunsWithNoScreenIsRestartedParkedAndStaysStoppedAcrossRestarts(t *testing.T) {
