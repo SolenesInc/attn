@@ -25,6 +25,7 @@ export const turning = Native.defineView(
 export const Spinner = (h: H, palette: ChatPalette, size: number) =>
   turning
     .prop('spins', true)
+    .prop('testID', 'chat-spinner')
     .style({ width: size, height: size })
     .children(
       h.view.style({

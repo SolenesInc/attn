@@ -1,9 +1,11 @@
 import * as Native from '@effect/ui-native/Native'
+import * as Subscription from '@effect/ui/Subscription'
 import { clockTime, dayName } from 'attn-phone-core/chat/words'
 import type { Home } from 'attn-phone-core/queue'
-import { Schema } from 'effect'
+import { Schema, Stream } from 'effect'
 import { ReadRules, RevokeRule, RevokeState } from './chat/ChatScreen'
-import { AppMessage, HeldRule, isOwnerMessage, type OwnerModel } from './model'
+import { days } from './chat/Clocks'
+import { AppMessage, HeldRule, isOwnerMessage } from './model'
 import { monospace } from './monospace'
 import { Owner } from './Owner'
 import { Page, pageScroll, paletteOf } from './Page'
@@ -11,6 +13,7 @@ import { mounted, navigationOf } from './routes'
 import { Line, Main, QuietButton, where, type H, type Palette } from './ui'
 
 const ApprovalsLocal = Schema.Struct({
+  now: Schema.Finite,
   online: Schema.Boolean,
   rules: Schema.NullOr(Schema.Array(HeldRule)),
   failed: Schema.String,
@@ -23,14 +26,7 @@ const madeWhere = (home: Home, { madeIn }: HeldRule): string => {
   return session ? (session.crewMemberName ?? (session.title || session.id)) : 'a closed chat'
 }
 
-const Rule = (
-  h: H,
-  owner: OwnerModel,
-  home: Home,
-  local: ApprovalsLocal,
-  rule: HeldRule,
-  palette: Palette,
-) => {
+const Rule = (h: H, home: Home, local: ApprovalsLocal, rule: HeldRule, palette: Palette) => {
   const revoke = local.revokes[rule.id]
   return h.view
     .key(rule.id)
@@ -56,7 +52,7 @@ const Rule = (
               rule.tool,
               rule.scope === 'always' ? 'Always, in every chat' : 'This session',
               `made in ${madeWhere(home, rule)}`,
-              `${dayName(rule.madeAt, owner.now)}, ${clockTime(rule.madeAt)}`,
+              `${dayName(rule.madeAt, local.now)}, ${clockTime(rule.madeAt)}`,
             ].join(' · '),
           ),
           revoke?.status === 'failed'
@@ -73,7 +69,7 @@ const Rule = (
     )
 }
 
-const Body = (h: H, owner: OwnerModel, home: Home, local: ApprovalsLocal, palette: Palette) => {
+const Body = (h: H, home: Home, local: ApprovalsLocal, palette: Palette) => {
   const caption = (text: string) =>
     h.text.style({ fontSize: 13, color: palette.muted, marginHorizontal: 4 }).children(text)
   const { rules, failed, online } = local
@@ -104,7 +100,7 @@ const Body = (h: H, owner: OwnerModel, home: Home, local: ApprovalsLocal, palett
           ? caption('No rules. Answering a call with This session or Always makes one.')
           : h.view
               .style({ backgroundColor: palette.surface, borderRadius: 12, overflow: 'hidden' })
-              .children(...rules.map((rule) => Rule(h, owner, home, local, rule, palette))),
+              .children(...rules.map((rule) => Rule(h, home, local, rule, palette))),
     )
 }
 
@@ -115,7 +111,7 @@ export const Approvals = Native.component({
   message: AppMessage,
   reads: { owner: { owner: Owner, onChange: () => AppMessage.ChangedOwner() } },
 }).make({
-  init: ($) => $.set({ online: false, rules: null, failed: '', revokes: {} }).run(mounted),
+  init: ($) => $.set({ now: 0, online: false, rules: null, failed: '', revokes: {} }).run(mounted),
   update: ($, message) => {
     const { pairingId } = $.props
     const read = ReadRules.make({ pairingId, answers: [] })
@@ -127,6 +123,8 @@ export const Approvals = Native.component({
         if (online === $.model.online) return $.model
         return online ? $.evolve({ online, failed: '' }).run(read) : $.evolve({ online })
       }
+      case 'ReachedDay':
+        return $.evolve({ now: message.now })
       case 'PressedReadRules':
         return $.evolve({ failed: '' }).run(read)
       case 'SucceededReadRules':
@@ -156,6 +154,9 @@ export const Approvals = Native.component({
       }
     }
   },
+  subscriptions: () => [
+    Subscription.make('days', days.pipe(Stream.map((now) => AppMessage.ReachedDay({ now })))),
+  ],
   view: (h, local) => {
     const owner = h.reads.owner
     const palette = paletteOf(owner)
@@ -164,7 +165,7 @@ export const Approvals = Native.component({
       h,
       owner,
       { back: '‹ Pairings' },
-      pageScroll(h).children(home ? Body(h, owner, home, local, palette) : null),
+      pageScroll(h).children(home ? Body(h, home, local, palette) : null),
     )
   },
 })

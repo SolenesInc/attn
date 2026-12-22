@@ -700,6 +700,22 @@ describe('a call that needs the user’s OK', () => {
     ),
   )
 
+  it.effect('does not show a refused call as running while its agent goes on', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const [first, second] = [held('one'), held('two')]
+        const refused = {
+          ...first,
+          waiting: 0,
+          approval: { state: 'refused', choice: 'refuse' },
+        } as ChatCallRow
+        yield* shows(w, waitingOn([second], [refused]))
+        yield* sees(w, 'Did not run')
+        yield* w.expect(Locator.inside(testId('chat-call'), testId('chat-spinner'))).toBeAbsent()
+      }),
+    ),
+  )
+
   it.effect('selects the waiting call the user taps, and keeps it while others come and go', () =>
     opened((w) =>
       Effect.gen(function* () {
@@ -811,7 +827,7 @@ describe('the approval rules of a home', () => {
         yield* w.replyTo(w.home(personal).request('approval_rules'), { event: 'chat_result', rules })
         yield* sees(w, 'every Bash call')
         const shown = yield* w.texts(testId('approval-rule'))
-        assert.include(shown[0], 'Always, in every chat · made in Fix the gap')
+        assert.include(shown[0], 'Always, in every chat · made in Fix the gap · Today, ')
         assert.include(shown[1], 'This session · made in a closed chat')
         yield* w.press(nth(button('Revoke'), 0))
         const revoke = w.home(personal).request('approval_rule_revoke')
