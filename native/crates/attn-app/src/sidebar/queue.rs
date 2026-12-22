@@ -123,9 +123,9 @@ pub fn in_automations_queue(session: &Session) -> bool {
     session.automations_queue == Some(true)
 }
 
-pub fn participates(session: &Session, crew_in_queue: bool) -> bool {
+pub fn participates(session: &Session, crew_in_queue: bool, bots_enabled: bool) -> bool {
     session.command_terminal != Some(true)
-        && session.bot.as_deref().unwrap_or("").is_empty()
+        && (!bots_enabled || session.bot.as_deref().unwrap_or("").is_empty())
         && !in_automations_queue(session)
         && (session.crew_member.as_deref().unwrap_or("").is_empty() || crew_in_queue)
 }
@@ -133,12 +133,13 @@ pub fn participates(session: &Session, crew_in_queue: bool) -> bool {
 pub fn wanting(facts: &Facts) -> Vec<&Session> {
     let queue_flow = setting::on(&facts.settings, QUEUE_MODE);
     let crew_in_queue = setting::on(&facts.settings, QUEUE_CREW);
+    let bots_enabled = super::bots::enabled(facts);
     Places::of(facts)
         .agents()
         .filter(|s| !crate::outpost::offline(s, facts) && !in_automations_queue(s))
         .filter(|s| {
             if queue_flow {
-                participates(s, crew_in_queue) && s.turn_owed == Some(true)
+                participates(s, crew_in_queue, bots_enabled) && s.turn_owed == Some(true)
             } else {
                 matches!(
                     AgentState::parse(&s.state),
@@ -170,7 +171,11 @@ pub fn actions(facts: &Facts, session: &Session, now_ms: i64) -> QueueActions {
     }
     let settings = &facts.settings;
     let in_queue = setting::on(settings, QUEUE_MODE)
-        && participates(session, setting::on(settings, QUEUE_CREW));
+        && participates(
+            session,
+            setting::on(settings, QUEUE_CREW),
+            super::bots::enabled(facts),
+        );
     let settles = session.turn_owed == Some(true) || marked_finished(session);
     QueueActions {
         settle: settles && (in_queue || in_automations_queue(session)),
@@ -255,7 +260,7 @@ fn bands_of(facts: &Facts, now_ms: i64, automations_queue: bool) -> Bands<'_> {
     for (desktop, title, sessions) in &places {
         for &session in sessions {
             if session.command_terminal == Some(true)
-                || session.bot.as_deref().is_some_and(|b| !b.is_empty())
+                || super::bots::is_bot(facts, session)
                 || in_automations_queue(session) != automations_queue
             {
                 continue;

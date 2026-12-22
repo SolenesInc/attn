@@ -28,6 +28,13 @@ local function crew(s): boolean
 	return (s.crew_member or "") ~= ""
 end
 
+local function bot(s, read): boolean
+	return (s.bot or "") ~= ""
+		and setting(read, "bots_enabled")
+		and setting(read, "chat_agents_enabled")
+		and setting(read, "modules_enabled")
+end
+
 local function active(s, read): boolean
 	local shown = read.value("shown", s.id)
 	return shown ~= nil and shown.active == true
@@ -44,7 +51,7 @@ end
 
 local function band(s, read): string?
 	local here = read.value("placements", s.id)
-	if s.command_terminal or (s.bot or "") ~= "" or not (here or (s.hidden and setting(read, "queue_mode_enabled") and setting(read, "queue_show_hidden_sessions"))) then
+	if s.command_terminal or bot(s, read) or not (here or (s.hidden and setting(read, "queue_mode_enabled") and setting(read, "queue_show_hidden_sessions"))) then
 		return nil
 	end
 	local resting = snoozed(s, read)
@@ -133,7 +140,7 @@ end
 local function controls(s, read)
 	local is = band(s, read)
 	local acts = not offline(s, read) and not snoozed(s, read)
-	local queued = setting(read, "queue_mode_enabled") and not s.command_terminal and (s.bot or "") == "" and not s.automations_queue and (not crew(s) or setting(read, "queue_crew_enabled"))
+	local queued = setting(read, "queue_mode_enabled") and not s.command_terminal and not bot(s, read) and not s.automations_queue and (not crew(s) or setting(read, "queue_crew_enabled"))
 	local settles = s.turn_owed == true or (s.attention ~= nil and s.attention.verdict == "finished")
 	return {
 		unsnooze = is == "snoozed" and not offline(s, read),

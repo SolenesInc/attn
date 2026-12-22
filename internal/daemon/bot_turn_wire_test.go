@@ -185,6 +185,24 @@ func TestABotChatThatOwesATurnIsNeverInTheQueue(t *testing.T) {
 	if got := turns(shown.View); !slices.Equal(got, []string{string(ordinary)}) {
 		t.Fatalf("the queue's turns are %v, want only the ordinary agent %s and never the bot chat %s", got, ordinary, session)
 	}
+
+	mark := len(app.Log())
+	setSetting(t, app, "bots_enabled", "false")
+	afterOff := awaitRunTile(app, view, mark, func(v *protocol.ViewDocument) bool {
+		return slices.Contains(turns(v), session)
+	})
+	if got := turns(afterOff.View); !slices.Contains(got, string(ordinary)) || !slices.Contains(got, session) {
+		t.Fatalf("with bots_enabled off, the queue's turns are %v, want both %s and %s", got, ordinary, session)
+	}
+
+	mark = len(app.Log())
+	setSetting(t, app, "bots_enabled", "true")
+	afterOn := awaitRunTile(app, view, mark, func(v *protocol.ViewDocument) bool {
+		return !slices.Contains(turns(v), session)
+	})
+	if got := turns(afterOn.View); !slices.Equal(got, []string{string(ordinary)}) {
+		t.Fatalf("with bots_enabled back on, the queue's turns are %v, want only %s", got, ordinary)
+	}
 }
 
 func TestABotsLastLineIsItsReplysFirstLineAsPlainText(t *testing.T) {

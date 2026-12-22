@@ -1125,6 +1125,9 @@ fn typing_on_the_sessions_screen_s_agent_list_filters_it_as_attn_s_sidebar_does(
 #[test]
 fn bots_stay_out_of_the_sessions_screen_and_the_peek_seed_is_not_pressable() {
     let mut initial = with_a_chain();
+    let settings = initial.settings.get_or_insert_with(Default::default);
+    settings.insert("bots_enabled".into(), "true".into());
+    settings.insert("chat_agents_enabled".into(), "true".into());
     if let Some(sessions) = initial.sessions.as_mut() {
         for s in sessions.iter_mut() {
             if s.id == "tb" {

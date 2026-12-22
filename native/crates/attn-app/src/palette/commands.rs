@@ -1134,7 +1134,7 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
     }
     let snoozed = on_screen.filter(|s| {
         queue_on
-            && queue::participates(s, crew_on)
+            && queue::participates(s, crew_on, crate::sidebar::bots::enabled(facts))
             && queue::is_snoozed(s.turn_snoozed_until.as_deref(), state.window.now_ms)
     });
     if let Some(session) = snoozed {

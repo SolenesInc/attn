@@ -186,11 +186,12 @@ type queueBands struct {
 
 func bands(f *dataSetFacts, placed []placedSession, desktopOf map[protocol.SessionID]string, now time.Time) queueBands {
 	crewQueues := f.on(setting.QueueCrewEnabled)
+	botsOn := f.on(setting.BotsEnabled) && f.on(setting.ChatAgentsEnabled) && f.on(setting.ModulesEnabled)
 	var b queueBands
 	for _, p := range placed {
 		s := p.session
 		b.chief = b.chief || protocol.Deref(s.ChiefOfStaff)
-		if protocol.Deref(s.AutomationsQueue) || s.Bot != nil {
+		if protocol.Deref(s.AutomationsQueue) || (botsOn && s.Bot != nil) {
 			continue
 		}
 		if protocol.Deref(s.CrewMember) != "" && !crewQueues {

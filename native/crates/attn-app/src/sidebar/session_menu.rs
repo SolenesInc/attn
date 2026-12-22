@@ -1,3 +1,4 @@
+use attn_client::Facts;
 use attn_protocol::{
     PhonesGetMessage, ReloadSessionMessage, Session, SessionPushBell, SessionPushBellClearMessage,
     SessionPushBellSetMessage, UnregisterMessage,
@@ -149,8 +150,10 @@ pub(crate) fn reload_session(state: &mut State, session: &str, tx: &mut Tx) {
 
 /// Why the user cannot close `session`: a bot's chat closes only when the bot is removed, and
 /// a crew member closes itself.
-pub(crate) fn protected(session: &Session) -> Option<String> {
-    if let Some(bot_id) = session.bot.as_deref().filter(|b| !b.is_empty()) {
+pub(crate) fn protected(facts: &Facts, session: &Session) -> Option<String> {
+    if super::bots::enabled(facts)
+        && let Some(bot_id) = session.bot.as_deref().filter(|b| !b.is_empty())
+    {
         let name = if !session.label.is_empty() {
             session.label.as_str()
         } else {
@@ -195,7 +198,7 @@ fn close(state: &mut State, tx: &mut Tx) {
     if crate::outpost::refuse_unless_recoverable(state, &session.id, tx) {
         return;
     }
-    if let Some(why) = protected(&session) {
+    if let Some(why) = protected(&state.facts, &session) {
         state.window.notify(why, tx);
         return;
     }
@@ -394,7 +397,7 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
     }
     let priority = session.is_some_and(|s| s.priority == Some(true));
     let chief = session.is_some_and(|s| s.chief_of_staff == Some(true));
-    let is_bot = session.is_some_and(|s| s.bot.as_deref().is_some_and(|b| !b.is_empty()));
+    let is_bot = session.is_some_and(|s| super::bots::is_bot(&state.facts, s));
     let item = |id: &str, glyph: attn_ui::Glyph, label: &str| {
         MenuItem::new(label)
             .key(format!("{MENU}.{id}"))

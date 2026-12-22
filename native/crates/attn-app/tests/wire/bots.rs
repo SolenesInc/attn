@@ -211,6 +211,126 @@ fn bots_section_shows_only_while_bots_enabled_is_on() {
 }
 
 #[test]
+fn bot_sessions_are_queued_and_closable_while_bots_enabled_is_off() {
+    let mut s_ledger = bot_session("s-ledger", "ledger", "Ledger", "idle");
+    s_ledger.turn_owed = Some(true);
+    let waiting = turn("a1", 5);
+
+    let mut desktop = bot_desktop("s-ledger", "Ledger", &[], 1);
+    desktop.tree_json = row(vec![pane("p-bot"), pane("p-a1")]).to_string();
+    desktop.panes.push(DesktopPane {
+        desktop_id: "work/desktop_1".into(),
+        pane_id: "p-a1".into(),
+        session_id: "a1".into(),
+        title: "a1".into(),
+        ..DesktopPane::default()
+    });
+
+    let mut initial = with_bots(
+        InitialStateMessage {
+            selected_profile_id: Some("work".into()),
+            profiles: Some(vec![Profile {
+                id: "work".into(),
+                name: "Work".into(),
+                current_desktop_id: "work/desktop_1".into(),
+                ..Profile::default()
+            }]),
+            desktops: Some(vec![desktop]),
+            sessions: Some(vec![s_ledger, waiting]),
+            bots: Some(vec![bot("ledger", "Ledger", "s-ledger")]),
+            ..InitialStateMessage::new()
+        },
+        false,
+    );
+    initial
+        .settings
+        .as_mut()
+        .unwrap()
+        .insert("queue_mode_enabled".into(), "true".into());
+
+    let mut world = World::start_sized(Daemon::scripted().state(initial), (1400.0, 900.0));
+    assert!(
+        world
+            .screen()
+            .find(Target::key("sidebar.bots.section"))
+            .is_none(),
+        "BOTS section stays hidden while bots_enabled is off"
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("queue-turn.s-ledger"))
+            .is_some(),
+        "existing bot session appears in the queue while bots_enabled is off"
+    );
+
+    world.gesture(|app| app.click(Target::key("queue.desktop.1")));
+    world.settle();
+
+    world.gesture(|app| app.key(close_key()));
+    world.settle();
+    assert!(
+        world
+            .daemon
+            .sent_of("desktop_close_tile")
+            .iter()
+            .any(|m| m["tile_id"] == "p-bot"),
+        "SessionClose closes the bot pane while bots_enabled is off"
+    );
+
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(BTreeMap::from([
+            ("modules_enabled".into(), "true".into()),
+            ("chat_agents_enabled".into(), "true".into()),
+            ("bots_enabled".into(), "false".into()),
+            ("queue_mode_enabled".into(), "false".into()),
+        ])),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle_until(
+        "existing bot session shows as a regular session row while bots_enabled is off",
+        |world| {
+            world
+                .screen()
+                .find(Target::key("sidebar.session.s-ledger"))
+                .is_some()
+        },
+    );
+
+    world.gesture(|app| app.click(Target::role("button").name("Close Work")));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("close_desktop.confirm"))
+            .is_some(),
+        "closing a desktop containing an existing bot chat proceeds while bots_enabled is off"
+    );
+    world.gesture(|app| app.click(Target::key("close_desktop.cancel")));
+    world.settle();
+
+    world.gesture(|app| app.click(Target::key("sidebar.session.s-ledger.actions")));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("session.menu.close"))
+            .is_some(),
+        "session menu offers Close session while bots_enabled is off"
+    );
+    world.gesture(|app| app.click(Target::key("session.menu.close")));
+    world.settle();
+    assert!(
+        world
+            .daemon
+            .sent_of("unregister")
+            .iter()
+            .any(|m| m["id"] == "s-ledger"),
+        "Close session unregisters an existing bot chat while bots_enabled is off"
+    );
+}
+
+#[test]
 fn making_a_bot_from_sidebar_plus_validates_opens_empty_chat_and_refuses_duplicates() {
     let initial = with_bots(one_desktop(vec![session("a1", "idle")]), true);
     let mut world = World::start_sized(Daemon::scripted().state(initial), (1400.0, 900.0));

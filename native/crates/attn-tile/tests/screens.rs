@@ -318,6 +318,82 @@ fn the_shipped_sessions_screen_lists_a_hidden_session_only_in_queue_mode_with_hi
 }
 
 #[test]
+fn the_shipped_sessions_screen_lists_a_bot_session_only_while_bots_is_off() {
+    let setting = |key: &str, on: bool| {
+        Change::put(path(&["attn", "settings", key]), Data::from(on.to_string()))
+    };
+    let placed = |id: &str, order: i64| {
+        Change::put(
+            path(&["attn", "placements", id]),
+            Data::Map(
+                [
+                    ("desktop".to_owned(), Data::from("d1")),
+                    ("order".to_owned(), Data::Integer(order)),
+                ]
+                .into(),
+            ),
+        )
+    };
+    let mut window = Window::screen_beside("sessions", SESSIONS, &BESIDE);
+    window.update(|world| {
+        world.scripts.apply(vec![
+            session("regular", false),
+            Change::put(
+                path(&["attn", "sessions", "s-ledger"]),
+                Data::Map(
+                    [
+                        ("id".to_owned(), Data::from("s-ledger")),
+                        ("label".to_owned(), Data::from("Ledger")),
+                        ("agent".to_owned(), Data::from("claude")),
+                        ("state".to_owned(), Data::from("idle")),
+                        ("bot".to_owned(), Data::from("ledger")),
+                        ("turn_owed".to_owned(), Data::Bool(true)),
+                    ]
+                    .into(),
+                ),
+            ),
+            placed("regular", 0),
+            placed("s-ledger", 1),
+            Change::put(
+                path(&["attn", "desktops", "d1"]),
+                Data::Map(
+                    [
+                        ("order_key".to_owned(), Data::from("a0")),
+                        ("slot".to_owned(), Data::Integer(1)),
+                    ]
+                    .into(),
+                ),
+            ),
+            setting("queue_mode_enabled", true),
+            setting("modules_enabled", true),
+            setting("chat_agents_enabled", true),
+            setting("bots_enabled", false),
+        ])
+    });
+    window.frames(3);
+    let keys = |window: &Window| window.world().scripts.order(&"sessions".to_owned());
+    assert_eq!(
+        keys(&window).as_deref(),
+        Some(&["s-ledger".to_owned(), "regular".into()][..])
+    );
+
+    window.update(|world| world.scripts.apply(vec![setting("bots_enabled", true)]));
+    window.frames(3);
+    assert_eq!(keys(&window).as_deref(), Some(&["regular".to_owned()][..]));
+
+    window.update(|world| {
+        world
+            .scripts
+            .apply(vec![setting("chat_agents_enabled", false)])
+    });
+    window.frames(3);
+    assert_eq!(
+        keys(&window).as_deref(),
+        Some(&["s-ledger".to_owned(), "regular".into()][..])
+    );
+}
+
+#[test]
 fn the_shipped_sessions_screen_draws_simple_rows_without_desktop_data_and_opens_with_agent_open() {
     let mut window = Window::screen_beside("sessions", SESSIONS, &BESIDE);
     window.update(|world| {

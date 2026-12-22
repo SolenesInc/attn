@@ -254,7 +254,8 @@ func factAffectsDataSet(ev bus.Event, key dataSetKey) bool {
 			return key.name == "seeds" || key.name == "sessions" || key.name == "asks"
 		case setting.GardenTenderResume.Key:
 			return key.name == "asks" || key.name == "sessions"
-		case setting.QueueModeEnabled.Key, setting.QueueShowHiddenSessions.Key, setting.QueueCrewEnabled.Key, setting.ActivityIntervals.Key:
+		case setting.QueueModeEnabled.Key, setting.QueueShowHiddenSessions.Key, setting.QueueCrewEnabled.Key, setting.ActivityIntervals.Key,
+			setting.BotsEnabled.Key, setting.ChatAgentsEnabled.Key, setting.ModulesEnabled.Key:
 			return key.name == "sessions"
 		default:
 			return false

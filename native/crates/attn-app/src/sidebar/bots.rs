@@ -48,6 +48,10 @@ pub(crate) fn enabled(facts: &Facts) -> bool {
         && setting::on(&facts.settings, crate::module::ENABLED)
 }
 
+pub(crate) fn is_bot(facts: &Facts, session: &Session) -> bool {
+    enabled(facts) && session.bot.as_deref().is_some_and(|b| !b.is_empty())
+}
+
 pub(crate) fn bot_for_session<'a>(facts: &'a Facts, session: &Session) -> Option<&'a Bot> {
     if !enabled(facts) {
         return None;

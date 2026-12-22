@@ -817,7 +817,7 @@ fn on_agent(
             ),
             Err(why) => Err(why),
         },
-        "session.close" => match session_menu::protected(session) {
+        "session.close" => match session_menu::protected(&state.facts, session) {
             Some(why) => Err(why),
             None if state.facts.connection != attn_client::Connection::Connected => {
                 Err("attn is not connected to the daemon".into())

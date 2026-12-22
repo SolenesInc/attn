@@ -253,6 +253,7 @@ pub(crate) struct AttentionIndex<'a> {
     ask_sessions: HashSet<&'a str>,
     queue_mode: bool,
     crew_in_queue: bool,
+    bots_enabled: bool,
 }
 
 impl<'a> AttentionIndex<'a> {
@@ -278,6 +279,7 @@ impl<'a> AttentionIndex<'a> {
             ask_sessions,
             queue_mode: crate::setting::on(&facts.settings, queue::QUEUE_MODE),
             crew_in_queue: crate::setting::on(&facts.settings, queue::QUEUE_CREW),
+            bots_enabled: crate::sidebar::bots::enabled(facts),
         }
     }
 
@@ -300,7 +302,8 @@ impl<'a> AttentionIndex<'a> {
             if agent_state == AgentState::PendingApproval {
                 return Attention::Approval;
             }
-            let in_queue = self.queue_mode && queue::participates(session, self.crew_in_queue);
+            let in_queue = self.queue_mode
+                && queue::participates(session, self.crew_in_queue, self.bots_enabled);
             if self.ask_seeds.contains(seed.id.as_str())
                 || self.ask_sessions.contains(session.id.as_str())
                 || session.turn_owed == Some(true)
