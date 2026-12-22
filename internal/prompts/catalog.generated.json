@@ -948,9 +948,42 @@
                         "kind": "compose"
                       },
                       {
-                        "kind": "text",
-                        "id": "session.agent-reach",
-                        "source": "content/agent-reach.md"
+                        "kind": "trim",
+                        "children": [
+                          {
+                            "kind": "join",
+                            "separator": " ",
+                            "children": [
+                              {
+                                "kind": "text",
+                                "id": "session.agent-reach",
+                                "source": "content/agent-reach.md"
+                              },
+                              {
+                                "kind": "choose",
+                                "condition": {
+                                  "field": {
+                                    "name": "bot_name",
+                                    "kind": "text",
+                                    "description": "The bot whose bot chat this session is, by its name.",
+                                    "trim_space": true
+                                  },
+                                  "test": "present"
+                                },
+                                "children": [
+                                  {
+                                    "kind": "compose"
+                                  },
+                                  {
+                                    "kind": "text",
+                                    "id": "session.rename-session",
+                                    "source": "content/session/rename-session.md"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
                       }
                     ]
                   },
@@ -12898,5 +12931,5 @@
       ]
     }
   ],
-  "definitions_hash": "c69c600ff684eb8ad0925ac1137a2e1a90851ae7d3e84e0b294938a8598dbf33"
+  "definitions_hash": "b1062c75cee7fb72dd2692f7978b56d6a8295ec6a3e6b646d3647a35eb19036e"
 }

@@ -44,7 +44,7 @@ hidden under shared Codex).
   - Accepts short id (`ag-` + 6 chars), full id, unique prefix, or live session name (except in `reopen`, `--before`, and caller `--session`); ambiguous prefixes return `ambiguous_session`.
 - `attn conversation` (`cli/attn/src/commands/conversation.rs`): `list [--all] [--json]`, `keep`, `unkeep`, and `forget <session-or-conversation-id> [--unlink-crew-letters]` (accepting `session:<id>` or `conversation:<id>` to disambiguate; open seeds always block `forget`, and crew letters require `--unlink-crew-letters` to unlink metadata while keeping letter files).
 - `attn list` (`cli/attn/src/commands/list/`, `internal/catalog/content/list.yaml`, `/mcp` tool `list`): prints live sessions and profiles as JSON.
-- Prompts: launch instructions on renaming when work drifts (`internal/prompts/content/agent-reach.md`), and `attn skill --reference converse-and-observe` (`internal/prompts/content/skills/attn/references/converse-and-observe.md`).
+- Prompts: launch instructions on renaming when work drifts, for every session but a bot chat (`internal/prompts/content/session/rename-session.md`), and `attn skill --reference converse-and-observe` (`internal/prompts/content/skills/attn/references/converse-and-observe.md`).
 
 ### Triggers
 

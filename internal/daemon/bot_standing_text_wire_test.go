@@ -65,6 +65,8 @@ func TestEveryBotReadsTheStandingTextWithItsOwnNameIDAndFolderAndARenamedBotRead
 
 				if read := tc.reads(t, w, app, session, "words-1", opening); !strings.Contains(read, standingText(t, form, ledger)) || !strings.Contains(read, "Answer in rhymes.") {
 					t.Fatalf("the bot's agent reads %q, want the standing text for %s with its name, id and folder, and its instructions", read, form)
+				} else if strings.Contains(read, "attn session rename") {
+					t.Fatalf("the bot's agent reads %q, want no line that asks it to rename its session, which renames the bot", read)
 				}
 				atlas := runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Name: "Atlas"})
 				read := tc.reads(t, w, app, session, "words-2", acpResume)

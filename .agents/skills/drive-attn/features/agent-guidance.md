@@ -36,7 +36,7 @@ while people and maintainers can inspect the exact output with `attn skill` and
 - Launch prompt files (`internal/prompts/session.go`, `internal/prompts/content/`):
   - Crew priming and `session/quick-capture.md`.
   - Attn map: `session/attn-map.md` with `session/attn-map/{cli,skill,guide,table,review,nav}.md` (plus `artifact.md` when `artifacts_enabled` is on, `module.md` when `modules_enabled` is on, `surface.md` and `view.md` when `surfaces_enabled` is on), or `session/attn-map/tools.md` when attn's tools are present.
-  - Behavior: `agent-cli.md` and `agent-reach.md` (or `agent-tools.md`), `claude-code-peer-tools.md` (Claude Code), `agent-trust.md`, and `delegation-boundary.md` (`cli.md` or `tools.md`).
+  - Behavior: `agent-cli.md`, `agent-reach.md` and, except for a bot, `session/rename-session.md` (or `agent-tools.md`), `claude-code-peer-tools.md` (Claude Code), `agent-trust.md`, and `delegation-boundary.md` (`cli.md` or `tools.md`).
   - Garden: `garden.md` (`garden/{ids,guide,search,planting}-{cli,tools}.md`, plus `garden-cli.md` when attn's tools are absent), and `garden-v2.md`, `garden-v2-beds.md`, plus `garden-v2-cli.md` (when tools are absent) when `garden_v2_enabled` is on.
   - Feature blocks: `ask/{rules,visuals}.md` (always included when asks are enabled), and CLI-only blocks omitted when attn's tools are present: `session/queue.md`, `ask/{cli,example}.md`, `session/vent-guidance.md` (`vent-tools.md` / `vent-attn-only.md`, `vent-rules.md`), and `session/pull-request-guidance.md`.
   - Bundled references: `internal/prompts/content/skills/attn/references/`.

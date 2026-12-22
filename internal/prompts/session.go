@@ -151,7 +151,9 @@ var (
 		Use("delegation.boundary-cli", "content/delegation-boundary/cli.md"))))
 	agentGuidance = Compose(
 		forSurface("session.agent", "content/agent"),
-		cliTeaching(Use("session.agent-reach", "content/agent-reach.md"), "agent", "session"),
+		cliTeaching(Trim(Join(" ",
+			Use("session.agent-reach", "content/agent-reach.md"),
+			Choose(Present(botName), Compose(), Use("session.rename-session", "content/session/rename-session.md")))), "agent", "session"),
 		When(Enabled(claudeCodePeerTools), Use("session.claude-code-peer-tools", "content/claude-code-peer-tools.md")),
 		Use("session.agent-trust", "content/agent-trust.md"),
 		Choose(Enabled(chatSession), Compose(), Use("session.file-paths", "content/session/file-paths.md")),
