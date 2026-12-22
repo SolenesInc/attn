@@ -29,6 +29,10 @@ app). Platform-free code lives in `../core`.
 - Hermes lacks `Array.prototype.toSorted` and `crypto.getRandomValues`/`randomUUID`;
   `src/main.ts` installs polyfills first. Any new core API Hermes lacks fails
   only on device (`undefined is not a function`), never in vitest.
+- Effect UI matches unkeyed siblings by position, so a node that appears before
+  a text field remounts the field and closes its keyboard. Give the siblings of a
+  field a `.key(…)`, as `src/chat/ChatScreen.ts` does. Sibling components always
+  need their own `key`, or the render fails.
 - Tests are Plays on `src/world.ts` with a fake `Phone`. Compared to native,
   `world.ts` runs mount work and attaches `os`, fires `animationEnd` after
   actions (use `pressMidSlide` to inspect the sliding-out screen), and restricts
@@ -71,11 +75,11 @@ appropriate for ASCII-8BIT` unless `LANG=en_US.UTF-8`.
   and unblurred removed inputs leaving the keyboard stuck open. The fourth is
   `VirtualList` leaving a followed end when the content grows or shrinks; it now
   leaves only when a scroll moves up, which `Chat.play.test.ts` covers.
-- Chats are off in every build until the chat screen can answer calls and stop
-  runs. Set `ATTN_PHONE_CHATS=1` for the whole build to turn them on:
-  `metro.config.ts` writes the gitignored `src/chat/shows.generated.ts` from it.
-  Before an Android build that flips it, run `pnpm run chats` with the same value
-  so Gradle does not reuse the cached bundle.
+- Chats are off in every build until the chat screen can stop runs. Set
+  `ATTN_PHONE_CHATS=1` for the whole build to turn them on: `metro.config.ts`
+  writes the gitignored `src/chat/shows.generated.ts` from it. Before an Android
+  build that flips it, run `pnpm run chats` with the same value so Gradle does
+  not reuse the cached bundle.
 - `src/monospace.ios.ts` names Menlo because iOS has no `monospace` family and
   silently draws the text font instead.
 - `attn-turn` spins or rotates its children natively, so a spinner costs no JS
