@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"github.com/victorarias/attn/internal/bot"
 	"github.com/victorarias/attn/internal/bridge/memnet"
 	"github.com/victorarias/attn/internal/bus"
+	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/enrollment"
@@ -1510,11 +1512,7 @@ func VerifyConsumersEvaluateCarriedSnapshotAfterLiveMutation(t testing.TB, dir s
 	if err != nil {
 		t.Fatalf("CreateProfile: %v", err)
 	}
-	botSessionID := protocol.SessionID("bot-snap-session")
-	transcriptPath := filepath.Join(dir, "bot.jsonl")
-	if err := os.WriteFile(transcriptPath, []byte(`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Snapshot reply first line\nsecond line"}]}}`+"\n"), 0o600); err != nil {
-		t.Fatalf("write transcript: %v", err)
-	}
+	botSessionID := protocol.SessionID(rand.Text())
 	if err := st.AddBotChat(&protocol.Session{
 		ID:        botSessionID,
 		Label:     "SnapBot",
@@ -1522,7 +1520,7 @@ func VerifyConsumersEvaluateCarriedSnapshotAfterLiveMutation(t testing.TB, dir s
 		Agent:     "claude",
 		ProfileID: profile.ID,
 		State:     protocol.SessionStateWorking,
-		Kind:      protocol.SessionKindTerminal,
+		Kind:      protocol.SessionKindChat,
 	}, bot.Bot{
 		ID:        "bot-snap-1",
 		ProfileID: profile.ID,
@@ -1532,8 +1530,14 @@ func VerifyConsumersEvaluateCarriedSnapshotAfterLiveMutation(t testing.TB, dir s
 	}); err != nil {
 		t.Fatalf("AddBotChat: %v", err)
 	}
-	if _, err := st.TransitionSessionConversation(botSessionID, "conv-bot", transcriptPath); err != nil {
-		t.Fatalf("TransitionSessionConversation: %v", err)
+	log, err := d.chatLog()
+	if err != nil {
+		t.Fatalf("open the chat log: %v", err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	reply := chatlog.Add{ID: "reply-1", Data: chatlog.Assistant{Text: "Snapshot reply first line\nsecond line", At: waitingAt.UnixMilli()}}
+	if _, err := log.Chat(string(botSessionID)).Commit(context.Background(), chatlog.Batch{Entries: []chatlog.Change{reply}}); err != nil {
+		t.Fatalf("write the bot's reply: %v", err)
 	}
 	botIdleView := sessionmonitor.View{
 		Epoch:    sessionmonitor.Value[string]{V: "ep-bot"},
