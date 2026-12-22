@@ -13,6 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -137,6 +138,52 @@ func TestTheAnswerToAnAskFromAChatThatIsNoBotsNamesNoAskAndPlacesNoCard(t *testi
 	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: session}).Rows
 	if len(messagesNaming(rows, asked.ID)) != 0 || countRows(rows, "card") != 0 {
 		t.Errorf("the chat's rows are %q, want no card and no message naming %s", rowTexts(rows), asked.ID)
+	}
+}
+
+func TestAnAnswerFromThePhoneToABotsAskIsItsOneAnswer(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli, ledger := idleBot(t, w, fakeagent.Claude)
+	setSetting(t, app, "asks_enabled", "true")
+	setSetting(t, app, "phone_access_enabled", "true")
+	phone := connectPhone(t, w, "phone", app.SelectedProfile())
+	phone.welcomed()
+	asked := askFrom(t, cli, ledger.SessionID, "", firstJobAsk, "What first?", w.Path("shop"))
+	phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool { return len(asks) == 1 && asks[0].ID == asked.ID })
+
+	mark := len(app.Log())
+	if result := phone.answer(asked.ID, []homegateway.HomeGatewayAskAnswer{{Key: "q1", Picked: []string{"Find renewals"}}}, ""); result.Error != nil {
+		t.Fatalf("answering from the phone: %s", *result.Error)
+	}
+	if second := answerQuestions(app, asked.ID, protocol.AskAnswer{Key: "q1", Picked: []string{"List my subscriptions"}}); second.Success {
+		t.Errorf("after the phone's answer the app's answer to %s was taken too", asked.ID)
+	}
+	w.HeadlessTask().Answer("On it.")
+	turnEnded(app, string(ledger.SessionID), mark)
+	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: ledger.SessionID}).Rows
+	if got := messagesNaming(rows, asked.ID); !slices.Equal(got, []string{"The user answered \"What first?\": Find renewals"}) {
+		t.Errorf("the chat's messages for the ask are %q, want the phone's answer alone", got)
+	}
+}
+
+func TestAnAskABotWithdrewReadsAsNone(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli, ledger := idleBot(t, w, fakeagent.Claude)
+	setSetting(t, app, "asks_enabled", "true")
+	asked := askFrom(t, cli, ledger.SessionID, "", firstJobAsk, "What first?", w.Path("shop"))
+	if open := readAsk(app, asked.ID); open == nil {
+		t.Fatalf("the open ask %s reads as none", asked.ID)
+	}
+	mark := len(app.Log())
+	if err := cli.AskClose(ledger.SessionID, asked.ID, "The user wrote it in the chat."); err != nil {
+		t.Fatal(err)
+	}
+	testworld.AwaitSince(app, mark, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool { return len(m.Asks) == 0 })
+	if withdrawn := readAsk(app, asked.ID); withdrawn != nil {
+		t.Errorf("the withdrawn ask reads %+v, want none, so its card shows its text line", withdrawn)
+	}
+	if cards := questionCards(t, app, ledger.SessionID); len(cards) != 1 {
+		t.Errorf("after the withdrawal the chat's cards are %q, want the question's kept", cards)
 	}
 }
 

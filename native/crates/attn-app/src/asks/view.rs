@@ -1905,6 +1905,7 @@ fn replied_text(key: String, label: &str, value: &str, t: &Tokens) -> El {
         )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn written_field(
     at: &At,
     edit: Option<&rune::TextEdit>,

@@ -27,6 +27,7 @@ pub struct World {
     pub called: Vec<Called>,
     pub saved: Vec<Saved>,
     pub wakes: Arc<AtomicU32>,
+    pub asks: BTreeMap<String, String>,
     pub cell: (f32, f32),
     /// How many screens stand side by side before the next row.
     pub columns: usize,
@@ -152,6 +153,7 @@ impl Window {
             wakes: Arc::default(),
             cell,
             columns: COLUMNS,
+            asks: BTreeMap::new(),
             poll_ms: Default::default(),
             view_ms: Default::default(),
         };

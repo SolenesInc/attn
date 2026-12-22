@@ -1499,6 +1499,7 @@ impl Screen {
     /// scrolling viewport of their own or, without `scroll`, in the scrolling part around them,
     /// each built again only when its item, its reads or its cursor moved, or, for a row that
     /// shows a time relative to now, when the minute did.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn list_el<S: 'static>(
         self: &Rc<Self>,
         id: usize,
