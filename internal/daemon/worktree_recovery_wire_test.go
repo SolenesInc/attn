@@ -70,6 +70,13 @@ func TestEveryProfileSeesASavedWorktreeButOnlyTheProfileThatWorkedThereSeesItsRe
 	if theirs != nil {
 		t.Fatalf("the saved worktree as another profile lists it = %+v; want it hidden from another profile", theirs)
 	}
+	unscoped, err := w.Client().WorktreeList(repo, 0)
+	if err != nil {
+		t.Fatalf("unscoped worktree list failed: %v", err)
+	}
+	if listed := savedAt(*unscoped, path); listed == nil || listed.Phase != protocol.SavedWorktreePhaseSaved || listed.Branch != "feat-saved" || listed.Recovery != nil {
+		t.Fatalf("the saved worktree in an unscoped CLI list on a multi-profile home = %+v; want saved on feat-saved without profile recovery", listed)
+	}
 
 	if refused := restoreWorktree(side, path); refused.Success || refused.ReasonKind != "unauthorized" {
 		t.Fatalf("another profile restoring it = %+v; want an unauthorized refusal", refused)

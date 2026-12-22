@@ -190,7 +190,7 @@ func (d *Daemon) socketWorktreeProfile(caller protocol.SessionID, callerProfile,
 func (d *Daemon) savedWorktrees(mainRepo string, access worktreeAccess) []protocol.SavedWorktree {
 	var rows []store.SavedCheckout
 	var err error
-	if access.profile == "" && d.enrollmentStatus().IsOutpost() {
+	if access.profile == "" {
 		rows, err = d.store.SavedCheckouts(mainRepo)
 	} else {
 		rows, err = d.profileStore(access.profile).SavedCheckouts(mainRepo)
