@@ -24,7 +24,7 @@ func acpChatStack(t *testing.T, h fakeagent.Harness) (*testworld.Stack, *testwor
 	s := testworld.NewStack(t, testworld.WithAgents(h))
 	s.Start()
 	app := s.App()
-	setSetting(t, app, "chat_agents_enabled", "true")
+	turnChatsOn(t, app, h)
 	session := s.Spawn(app, h, s.Path("shop"), inChat)
 	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
 	return s, app, session
@@ -163,9 +163,7 @@ func TestARunWhoseAttnxDiedGoesOnThroughADaemonKilledBeforeItStartedTheNextOne(t
 			s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Attnx))
 			s.StartCrashingAt(pausepoint.ChatAgentEnded)
 			app := s.App()
-			setSetting(t, app, setting.ChatAgentsEnabled.Key, "true")
-			setSetting(t, app, setting.AttnxChatEnabled.Key, "true")
-			setSetting(t, app, setting.AttnxOpenAIKey.Key, "sk-attnx")
+			turnChatsOn(t, app, fakeagent.Attnx)
 			session := s.Spawn(app, fakeagent.Attnx, s.Path("shop"), inChat)
 			testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
 			before := len(talkUntilIdle(t, app, session, "words-1", "cut"))
@@ -255,6 +253,86 @@ func TestAChatWhoseAgentLeftACommandRunningKeepsItsAgentPastItsIdleTimeAndADaemo
 	}
 	if last := rows[len(rows)-1]; last.Text != "you said: last" {
 		t.Fatalf("the chat ends with %+v, want the answer to the last input", last)
+	}
+}
+
+func TestAnAttnxChatKeepsItsCommandInTheBackgroundPastItsIdleTimeAndADaemonRestartAndHearsOfItsEnd(t *testing.T) {
+	t.Parallel()
+	s, app, session := acpChatStack(t, fakeagent.Attnx)
+	path, ends := gate(t, "ends")
+	before := talkUntilIdle(t, app, session, "words-1", "hello")
+	mark := len(app.Log())
+	requireTalked(t, "a send", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "leave " + path}))
+	restsOnBackground(app, session, mark)
+	defer s.FireTimers(harness.ChatIdleTimer)()
+
+	s.Signal(syscall.SIGKILL)
+	s.AwaitCrash()
+	s.Start()
+	app = s.App()
+	testworld.AwaitSessionFromConnect(app, session, func(x protocol.Session) bool {
+		return x.State == protocol.SessionStateWorking && protocol.Deref(x.StateReason) == "background_parked"
+	})
+	screen := watchChat(t, app, session, "screen-1", nil)
+	running := screen.awaitBackground("wait " + path)
+	if first := running[0]; first.Kind != protocol.ChatBackgroundKindCommand || protocol.Deref(first.Since) == 0 {
+		t.Fatalf("the chat shows %+v, want a command and when it started", first)
+	}
+	if opened := s.ACPReadCount(fakeagent.AttnxOpen); opened != 1 {
+		t.Fatalf("attn started attnx %d times while its command ran, want once", opened)
+	}
+	ends()
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "the command ended: done" })
+	screen.awaitState(statusIs(protocol.ChatStatusIdle))
+	screen.awaitBackground()
+	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+	requireEachRowOnce(t, rows)
+	shown := rowTexts(rows[len(before):])
+	if want := []string{"user: leave " + path, "call: ", "assistant: it runs in the background", "notice: wait " + path + " finished", "assistant: the command ended: done"}; !slices.Equal(shown, want) {
+		t.Fatalf("the chat shows %q, want %q", shown, want)
+	}
+}
+
+func TestAnAttnxChatWhoseHarnessHostDiedHearsThatItsCommandInTheBackgroundWasInterrupted(t *testing.T) {
+	t.Parallel()
+	s, app, session := acpChatStack(t, fakeagent.Attnx)
+	path, _ := gate(t, "never")
+	mark := len(app.Log())
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "leave " + path}))
+	restsOnBackground(app, session, mark)
+	screen := watchChat(t, app, session, "screen-1", nil)
+
+	s.FireTimers(harness.ChatRetryTimer)
+	s.KillHarnessHosts()
+	screen.awaitRow(func(r chatRow) bool { return r.Event == "background" && r.Text == "wait "+path+" was interrupted" })
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "the command ended: interrupted" })
+	screen.awaitState(statusIs(protocol.ChatStatusIdle))
+	screen.awaitBackground()
+}
+
+func TestAnAttnxChatWhoseCommandWasInterruptedAndThatCannotStartAgainSaysSoAndGoesOnOnceItCan(t *testing.T) {
+	t.Parallel()
+	s, app, session := acpChatStack(t, fakeagent.Attnx)
+	path, _ := gate(t, "never")
+	mark := len(app.Log())
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "leave " + path}))
+	restsOnBackground(app, session, mark)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	setSetting(t, app, setting.AttnxOpenAIKey.Key, "")
+
+	s.FireTimers(harness.ChatRetryTimer)
+	s.KillHarnessHosts()
+	screen.awaitRow(func(r chatRow) bool { return r.Event == "background" && r.Text == "wait "+path+" was interrupted" })
+	screen.awaitBackground()
+	screen.awaitState(statusIs(protocol.ChatStatusIdle))
+
+	setSetting(t, app, setting.AttnxOpenAIKey.Key, "sk-attnx")
+	sendToChat(t, app, session, "words-2", "and now?")
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "you said: and now?" })
+	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+	requireEachRowOnce(t, rows)
+	if got := rowTexts(slices.DeleteFunc(rows, func(r chatRow) bool { return r.Event != "background" })); len(got) != 1 {
+		t.Fatalf("the chat says %q, want once that the command was interrupted", got)
 	}
 }
 

@@ -21,17 +21,22 @@ import (
 
 func acpChat(t *testing.T, w *world, app *testworld.Peer, h fakeagent.Harness, prompt string) string {
 	t.Helper()
-	setSetting(t, app, "chat_agents_enabled", "true")
-	if h == fakeagent.Attnx {
-		setSetting(t, app, "attnx_chat_enabled", "true")
-		setSetting(t, app, "attnx.openai_key", "sk-attnx")
-	}
+	turnChatsOn(t, app, h)
 	return w.Spawn(app, h, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
 		inChat(m)
 		if prompt != "" {
 			m.InitialPrompt = protocol.Ptr(prompt)
 		}
 	})
+}
+
+func turnChatsOn(t *testing.T, app *testworld.Peer, h fakeagent.Harness) {
+	t.Helper()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	if h == fakeagent.Attnx {
+		setSetting(t, app, "attnx_chat_enabled", "true")
+		setSetting(t, app, "attnx.openai_key", "sk-attnx")
+	}
 }
 
 func inChat(m *protocol.SpawnSessionMessage) { m.Kind = protocol.Ptr(protocol.SessionKindChat) }

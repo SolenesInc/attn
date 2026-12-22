@@ -123,6 +123,8 @@ type message struct {
 	Status  string `json:"status"`
 	Entry   int64  `json:"entry"`
 
+	Calls []string `json:"calls"`
+
 	Server string `json:"server"`
 	Why    string `json:"why"`
 
@@ -149,6 +151,7 @@ type item struct {
 	Text string `json:"text"`
 
 	Request string `json:"request"`
+	Call    string `json:"call"`
 
 	Tool      string          `json:"tool"`
 	Arguments json.RawMessage `json:"arguments"`

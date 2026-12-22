@@ -20,9 +20,13 @@ const (
 	edit  = "edit"
 
 	codemode = "codemode"
+	stopTool = "stop"
 )
 
-const everyTool = "*"
+const (
+	everyTool = "*"
+	answered  = "answered"
+)
 
 var fileTools = []string{read, write, edit}
 
@@ -46,6 +50,8 @@ func (fx *effects) item(id string, it item) {
 		fx.say(id, chatlog.KindReasoning, it.Text)
 	case "call":
 		fx.call(id, it)
+	case "background":
+		fx.commandEnded(chat.CallID(fx.s.Session, it.Call), statusOf(it.End))
 	case "compaction":
 		fx.compaction(id, it)
 	case "end":
@@ -72,6 +78,19 @@ func textOf(id string) (answer int64, n int, ok bool) {
 }
 
 func (fx *effects) began() { fx.m.turn.BeginOwn(false) }
+
+func (fx *effects) beganItself() {
+	if !fx.m.turn.Open {
+		id := fmt.Sprintf("own/%s/%d", fx.st.Agent.ID, fx.got.End)
+		fx.st.Change(chatlog.Add{ID: id, Data: chatlog.Assistant{At: fx.at()}})
+	}
+	fx.began()
+}
+
+func (fx *effects) goesOnWithWords(end string) bool {
+	goesOn := end == answered || end == compactDone || end == compactNone
+	return goesOn && slices.ContainsFunc(fx.s.Sending, func(s sending) bool { return s.Mode != steers })
+}
 
 func (fx *effects) answerIs(answer int64) {
 	if fx.s.Answer != answer {
@@ -223,6 +242,38 @@ func (fx *effects) newCall(it item) chatlog.Call {
 	return call
 }
 
+func (fx *effects) background(calls []string) {
+	fx.s.Background = nil
+	for _, id := range calls {
+		entry := chat.CallID(fx.s.Session, id)
+		task := chatlog.BackgroundTask{ID: entry, Kind: chatlog.BackgroundCommand}
+		if call, known := fx.known(entry); known {
+			task.Description, task.Started = call.Subject, call.Started
+		}
+		fx.s.Background = append(fx.s.Background, task)
+	}
+}
+
+func (fx *effects) commandEnded(entry string, status chatlog.CallStatus) {
+	id := "background/" + entry
+	if _, said, err := fx.m.c.Log().Entry(fx.m.h.host.Life().Context(), id); err != nil || said {
+		fx.fail(err)
+		return
+	}
+	what := "A command"
+	if call, known := fx.known(entry); known && call.Subject != "" {
+		what = call.Subject
+	}
+	how := "failed"
+	switch status {
+	case chatlog.CallDone:
+		how = "finished"
+	case chatlog.CallInterrupted:
+		how = "was interrupted"
+	}
+	fx.st.Change(chatlog.Add{ID: id, Data: chatlog.Notice{Event: chatlog.NoticeBackground, Text: what + " " + how, At: fx.at()}})
+}
+
 func statusOf(end string) chatlog.CallStatus {
 	switch end {
 	case "done":
@@ -313,7 +364,7 @@ func diffOf(patch string) *chatlog.Diff {
 
 func (fx *effects) runEnded(id string, it item) {
 	fx.s.Ended = entryOf(id)
-	if !fx.m.turn.Open {
+	if !fx.m.turn.Open || fx.goesOnWithWords(it.End) {
 		return
 	}
 	for _, h := range fx.st.Holds() {
@@ -321,7 +372,7 @@ func (fx *effects) runEnded(id string, it item) {
 	}
 	end := chatlog.End{Outcome: chatlog.Failed, StopReason: it.End, Message: it.Detail}
 	switch it.End {
-	case "answered", compactDone:
+	case answered, compactDone:
 		end.Outcome, end.StopReason, end.Message = chatlog.Answered, "", ""
 	case "aborted":
 		end.Outcome = chatlog.Interrupted
@@ -338,7 +389,7 @@ func (fx *effects) runEnded(id string, it item) {
 		end.Context = &chatlog.Context{Used: used, Size: size}
 	}
 	fx.end("end/"+fx.s.Session+"/"+id, end)
-	if it.End == "modelError" {
+	if it.End == "modelError" && len(fx.s.Background) == 0 {
 		fx.st.Stop()
 	}
 }

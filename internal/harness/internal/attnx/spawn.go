@@ -130,7 +130,7 @@ func (m *mapper) setup(d chatlog.Desired, tools chat.Tools, dir string, applied 
 	applied.AgentMode = m.h.def.Modes[m.h.def.PermissionMode(d.PermissionMode)]
 	s.FreeTools = []string{everyTool}
 	if applied.AgentMode != everyTool {
-		s.FreeTools = slices.Concat(fileTools, []string{codemode}, m.h.def.ApprovedTools())
+		s.FreeTools = slices.Concat(fileTools, []string{codemode, stopTool}, m.h.def.ApprovedTools())
 	}
 	if d.Harness == m.h.def.ID() && d.Model != "" {
 		ref, ok := refOf(d.Model)

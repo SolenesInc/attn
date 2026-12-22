@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -151,6 +152,163 @@ func TestAnAttnxChatRunsOnThePickedModelAndCallsAttnsTools(t *testing.T) {
 	if got := answerTo(t, app, session, "words-3", "record return presence()"); !strings.Contains(got, session) {
 		t.Fatalf("attn's tool answered %q, want the chat's own session", got)
 	}
+}
+
+// leavesACommand has the chat's attnx start a command in the background, and returns the command and its end.
+func leavesACommand(t *testing.T, app *testworld.Peer, session, request string) (command string, ends func()) {
+	t.Helper()
+	path, ends := gate(t, request)
+	restsOnBackground(app, session, sendToChat(t, app, session, request, "leave "+path))
+	return "wait " + path, ends
+}
+
+func TestAnAttnxChatKeepsItsAttnxThroughAFailedRunAndASettingChangeWhileACommandRunsInTheBackground(t *testing.T) {
+	w, app, session := attnxChat(t)
+	command, ends := leavesACommand(t, app, session, "words-1")
+	w.advance(24 * time.Hour)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	fails, release := gate(t, "fails")
+	mark := sendToChat(t, app, session, "words-2", "fail "+fails)
+	release()
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" && r.Outcome == "failed" })
+	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	setSetting(t, app, "bots_enabled", "true")
+	if got := answerTo(t, app, session, "words-3", "how is it going?"); got != "you said: how is it going?" {
+		t.Fatalf("with a command in the background the chat answered %q", got)
+	}
+	if opened := w.ACPReadCount(fakeagent.AttnxOpen); opened != 1 {
+		t.Fatalf("attn started attnx %d times while its command ran, want once", opened)
+	}
+	ends()
+	screen.awaitRow(func(r chatRow) bool { return r.Event == "background" && r.Text == command+" finished" })
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "the command ended: done" })
+	screen.awaitState(statusIs(protocol.ChatStatusIdle))
+	answerTo(t, app, session, "words-4", "and now?")
+	if opened := w.ACPReadCount(fakeagent.AttnxOpen); opened != 2 {
+		t.Fatalf("once its command had ended attn had started attnx %d times, want again with the new commands", opened)
+	}
+}
+
+func TestAnAttnxChatThatAsksForItsCommandsStopsOneInTheBackgroundUnasked(t *testing.T) {
+	_, app, session := attnxChat(t)
+	leavesACommand(t, app, session, "words-1")
+	setPermissionMode(t, app, session, protocol.ChatPermissionModeAcceptEdits)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	if got := answerTo(t, app, session, "words-2", "halt"); got != "nothing runs any more" {
+		t.Fatalf("a chat that stops its command answered %q", got)
+	}
+	screen.awaitState(statusIs(protocol.ChatStatusIdle))
+	screen.awaitBackground()
+}
+
+func TestAStopLeavesTheEndOfACommandInTheBackgroundForTheNextWords(t *testing.T) {
+	w, app, session := attnxChat(t)
+	command, ends := leavesACommand(t, app, session, "words-1")
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.awaitBackground(command)
+	held, _ := attnxChatFake().held(t)
+	sendToChat(t, app, session, "words-2", held)
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "before the gate" })
+	ends()
+	screen.awaitBackground()
+	requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: protocol.SessionID(session)}))
+	w.AwaitACPRead(fakeagent.AttnxStop)
+	screen.awaitRow(func(r chatRow) bool { return r.Event == "background" && r.Text == command+" finished" })
+	screen.awaitState(statusIs(protocol.ChatStatusIdle))
+	if got := answerTo(t, app, session, "words-3", "and now?"); got != "you said: and now?" {
+		t.Fatalf("after the stop the chat answered %q", got)
+	}
+}
+
+func TestAnAttnxChatThatSwitchesHarnessSaysThatItsCommandWasInterrupted(t *testing.T) {
+	w := newWorld(t, fakeagent.Attnx, fakeagent.Codex)
+	app := w.App()
+	session := attnxChatFake().idle(t, w, app)
+	command, _ := leavesACommand(t, app, session, "words-1")
+	screen := watchChat(t, app, session, "screen-1", nil)
+	switchTo(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra")
+	screen.awaitRow(func(r chatRow) bool { return r.Event == "background" && r.Text == command+" was interrupted" })
+	screen.awaitBackground()
+	switchTo(t, app, session, "model-2", fakeagent.Attnx, "openai/gpt-6-luna")
+	sendToChat(t, app, session, "words-2", "and now?")
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && strings.HasSuffix(r.Text, "and now?") })
+	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+	said := slices.DeleteFunc(rows, func(r chatRow) bool { return r.Event != "background" })
+	if len(said) != 1 {
+		t.Fatalf("the chat says %q, want once that the command was interrupted", rowTexts(said))
+	}
+}
+
+func TestARunThatAnAttnxStartsItselfCanBeStoppedAndOutlivesADaemonRestartBeforeItsFirstWords(t *testing.T) {
+	startsItself := func(t *testing.T) (w *world, app *testworld.Peer, session string, screen *chatScreen, fails func()) {
+		w, app, session = attnxChat(t)
+		path, ends := gate(t, "ends")
+		holds, fails := gate(t, "holds")
+		restsOnBackground(app, session, sendToChat(t, app, session, "words-1", "leave "+path+" fail "+holds))
+		screen = watchChat(t, app, session, "screen-1", nil)
+		ends()
+		screen.awaitState(statusIs(protocol.ChatStatusWorking))
+		return w, app, session, screen, fails
+	}
+	t.Run("stopped", func(t *testing.T) {
+		w, app, session, screen, _ := startsItself(t)
+		requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: protocol.SessionID(session)}))
+		w.AwaitACPRead(fakeagent.AttnxStop)
+		screen.awaitRow(func(r chatRow) bool { return r.Event == "interrupted" })
+		screen.awaitState(statusIs(protocol.ChatStatusIdle))
+	})
+	t.Run("under a restarted daemon", func(t *testing.T) {
+		w, _, session, _, fails := startsItself(t)
+		w.restart()
+		app := w.App()
+		screen := watchChat(t, app, session, "screen-2", nil)
+		screen.awaitState(statusIs(protocol.ChatStatusWorking))
+		fails()
+		screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" && r.Outcome == "failed" })
+		screen.awaitState(statusIs(protocol.ChatStatusIdle))
+		testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	})
+}
+
+func TestWordsThatCrossTheStartOfARunOfAttnxsOwnGetTheirOwnEnd(t *testing.T) {
+	t.Run("a message whose run fails", func(t *testing.T) {
+		_, app, session := attnxChat(t)
+		restsOnBackground(app, session, sendToChat(t, app, session, "words-1", "leave next"))
+		screen := watchChat(t, app, session, "screen-1", nil)
+		fails, release := gate(t, "fails")
+		sendToChat(t, app, session, "words-2", "fail "+fails)
+		screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "the command ended: done" })
+		release()
+		screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" && r.Outcome == "failed" })
+		screen.awaitState(statusIs(protocol.ChatStatusIdle))
+	})
+	t.Run("a message behind a run that fails", func(t *testing.T) {
+		_, app, session := attnxChat(t)
+		fails, release := gate(t, "fails")
+		restsOnBackground(app, session, sendToChat(t, app, session, "words-1", "leave next fail "+fails))
+		screen := watchChat(t, app, session, "screen-1", nil)
+		sendToChat(t, app, session, "words-2", "hello")
+		release()
+		screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" && r.Outcome == "failed" })
+		screen.awaitState(statusIs(protocol.ChatStatusIdle))
+		sendToChat(t, app, session, "words-3", "still there?")
+		screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "you said: still there?" })
+		screen.awaitState(statusIs(protocol.ChatStatusIdle))
+		shown := rowTexts(readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows)
+		want := []string{"user: hello", "notice: wait next finished", "end: ", "user: still there?", "assistant: you said: hello", "assistant: you said: still there?"}
+		if got := shown[max(0, len(shown)-len(want)):]; !slices.Equal(got, want) {
+			t.Fatalf("the chat ends with %q, want %q", got, want)
+		}
+	})
+	t.Run("a compaction", func(t *testing.T) {
+		_, app, session := attnxChat(t)
+		restsOnBackground(app, session, sendToChat(t, app, session, "words-1", "leave next"))
+		turnEnded(app, session, sendToChat(t, app, session, "compact-1", "/compact"))
+		rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+		if got, want := compactionLines(rows), []string{"Compacted on request · 272k → 20k tokens"}; !slices.Equal(got, want) {
+			t.Fatalf("a compaction asked for as attnx started a run shows as %q in %q, want %q", got, rowTexts(rows), want)
+		}
+	})
 }
 
 func TestAPermissionModeChosenAsAttnxNotesItsModelHoldsTheFirstCommand(t *testing.T) {

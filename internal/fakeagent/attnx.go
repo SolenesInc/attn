@@ -18,12 +18,17 @@ import (
 const Attnx = Harness("attnx")
 
 // The fake attnx speaks the protocol of `attnx serve`, whose messages it sends in the order that attnx 4009147 sent
-// them on 2026-12-22. It keeps its session in the file attn names, so a new process goes on with the run of the one
-// before. Its model answers each message by its words:
+// them on 2026-12-22, and 73f237f those about commands in the background. It keeps its session in the file attn names,
+// so a new process goes on with the run of the one before. Its model answers each message by its words:
 //
 //	gate <fifo>    says a line and starts a command, then holds the run until a writer opens fifo or attn stops it
 //	call <n>       reads n files
 //	ask <command>  runs command, for which it asks unless attn lets bash run freely, and answers with what came of it
+//	leave <fifo> <script>
+//	               starts a command in the background, which ends once a writer opens fifo, as interrupted when a new
+//	               process goes on, or, with "next" for fifo, just before attnx takes the next message, which so crosses
+//	               the start of the run that hears it. The model answers the end by script, and by how it ended with none
+//	halt           calls stop, which ends each command in the background, and asks as ask does
 //	fail <fifo>    holds the run until a writer opens fifo, and ends it because the model failed
 //	die            says a line and ends the process, and once a new one goes on with the run answers "went on"
 //	drop           ends the process before it takes the words, and a new one takes them as any others
@@ -89,6 +94,7 @@ type attnxAgent struct {
 	stopping chan struct{}
 	asking   map[string]chan string
 	unplaced bool
+	left     *attnxLeft
 }
 
 type attnxSetup struct {
@@ -113,7 +119,11 @@ type attnxSession struct {
 
 	Compacts bool `json:"compacts"`
 	Cuts     bool `json:"cuts"`
+
+	Background []string `json:"background"`
 }
+
+type attnxLeft struct{ call, script string }
 
 type attnxItem struct {
 	ID   string         `json:"id"`
@@ -128,6 +138,10 @@ type attnxMessage struct {
 	Steers  bool     `json:"steers"`
 
 	Compacts bool `json:"compacts"`
+
+	// Ended is the call in the background whose end this message tells the model, and End says how it ended.
+	Ended string `json:"ended"`
+	End   string `json:"end"`
 }
 
 type attnxCommand struct {
@@ -294,9 +308,13 @@ func (a *attnxAgent) open(c attnxCommand) bool {
 		}
 	}
 	a.say("status", map[string]any{"working": goesOn})
+	a.say("background", map[string]any{"calls": a.background()})
 	if goesOn {
 		a.stopping = make(chan struct{})
 		go a.work(a.stopping)
+	}
+	for _, call := range a.background() {
+		a.hears(call, "interrupted", "")
 	}
 	a.mu.Unlock()
 	read := ACPRead{Method: AttnxOpen, Text: a.runsOn(), Env: os.Environ(), Instructions: c.Setup.Instructions, Session: filepath.Base(a.path)}
@@ -401,6 +419,10 @@ func (a *attnxAgent) take(m attnxMessage, read ACPRead) {
 		a.save()
 		os.Exit(1)
 	}
+	if left := a.left; left != nil {
+		a.left = nil
+		a.hears(left.call, "done", left.script)
+	}
 	a.kept.Queue = append(a.kept.Queue, m)
 	a.became(m.Request, "queued")
 	if a.kept.Working {
@@ -419,6 +441,30 @@ func (a *attnxAgent) take(m attnxMessage, read ACPRead) {
 	a.tell(read)
 }
 
+func (a *attnxAgent) background() []string { return append([]string{}, a.kept.Background...) }
+
+// hears tells the model that call, which went on in the background, has ended.
+func (a *attnxAgent) hears(call, end, script string) {
+	if !slices.Contains(a.kept.Background, call) {
+		return
+	}
+	a.kept.Background = slices.DeleteFunc(a.kept.Background, func(id string) bool { return id == call })
+	a.kept.Queue = append(a.kept.Queue, attnxMessage{Ended: call, End: end, Text: script, Steers: true})
+	if a.kept.Working {
+		a.save()
+	} else {
+		a.kept.Working, a.stopping = true, make(chan struct{})
+		a.place(a.next())
+		a.say("status", map[string]any{"working": true})
+		go a.work(a.stopping)
+	}
+	a.say("background", map[string]any{"calls": a.background()})
+}
+
+func (m attnxMessage) told(entry int64) attnxItem {
+	return attnxItem{ID: strconv.FormatInt(entry, 10), Item: map[string]any{"kind": "background", "call": m.Ended, "end": m.End, "text": "The command has ended."}}
+}
+
 func (a *attnxAgent) became(request, status string) { a.kept.Taken[request] = status }
 
 // next takes the message whose turn it is: the first steer, or else the first message.
@@ -431,8 +477,13 @@ func (a *attnxAgent) next() attnxMessage {
 
 func (a *attnxAgent) place(m attnxMessage) {
 	a.kept.Words, a.kept.Compacts = m.Text, m.Compacts
-	a.became(m.Request, "placed")
 	entry := a.kept.Last + 1
+	if m.Ended != "" {
+		a.kept.Words = cmp.Or(m.Text, "heard "+m.End)
+		a.commit(m.told(entry))
+		return
+	}
+	a.became(m.Request, "placed")
 	a.say("submission", map[string]any{"request": m.Request, "status": "placed", "entry": entry})
 	if m.Compacts {
 		a.commit()
@@ -453,6 +504,15 @@ func (a *attnxAgent) work(stopping chan struct{}) {
 			end = a.answer(words, stopping)
 		}
 		a.mu.Lock()
+		var ended []attnxMessage
+		if end == attnxAborted || end == attnxFailed {
+			a.kept.Queue = slices.DeleteFunc(a.kept.Queue, func(m attnxMessage) bool {
+				if m.Ended != "" {
+					ended = append(ended, m)
+				}
+				return m.Ended != ""
+			})
+		}
 		if end == attnxAborted {
 			for _, m := range a.kept.Queue {
 				a.became(m.Request, "unanswered")
@@ -461,7 +521,7 @@ func (a *attnxAgent) work(stopping chan struct{}) {
 			a.kept.Queue = nil
 		}
 		if end == attnxAborted || end == attnxFailed || len(a.kept.Queue) == 0 {
-			a.end(end)
+			a.end(end, ended...)
 			a.mu.Unlock()
 			return
 		}
@@ -482,9 +542,13 @@ const (
 	attnxTooShort  = "nothingToCompact"
 )
 
-func (a *attnxAgent) end(how string) {
+// end ends the run and starts none for the commands that ended in it unheard.
+func (a *attnxAgent) end(how string, unheard ...attnxMessage) {
 	a.kept.Working, a.kept.Words, a.stopping = false, "", nil
 	a.commitEnd(how)
+	for _, m := range unheard {
+		a.commit(m.told(a.kept.Last + 1))
+	}
 	a.say("status", map[string]any{"working": false})
 }
 
@@ -625,6 +689,44 @@ func (a *attnxAgent) answer(words string, stopping chan struct{}) string {
 		if !steered {
 			a.speaks("after the gate")
 		}
+	case "leave":
+		fifo, script, _ := strings.Cut(arg, " ")
+		call := a.calls("", "bash", map[string]any{"command": "wait " + fifo, "background": true})
+		a.returns(call, "done", "The command runs in the background.")
+		a.mu.Lock()
+		a.kept.Background = append(a.kept.Background, call.id)
+		a.save()
+		a.say("background", map[string]any{"calls": a.background()})
+		a.mu.Unlock()
+		a.speaks("it runs in the background")
+		if fifo == "next" {
+			a.mu.Lock()
+			a.left = &attnxLeft{call.id, script}
+			a.mu.Unlock()
+			break
+		}
+		go func() {
+			<-attnxOpened(fifo)
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			a.hears(call.id, "done", script)
+		}()
+	case "halt":
+		call := a.calls("", "stop", map[string]any{"number": 7})
+		end, _, stopped := a.permitted(call, stopping)
+		if stopped {
+			a.returns(call, end, "")
+			return attnxAborted
+		}
+		a.mu.Lock()
+		a.kept.Background = nil
+		a.save()
+		a.say("background", map[string]any{"calls": a.background()})
+		a.mu.Unlock()
+		a.returns(call, end, "7 was stopped.")
+		a.speaks("nothing runs any more")
+	case "heard":
+		a.speaks("the command ended: " + arg)
 	case "call":
 		n, _ := strconv.Atoi(arg)
 		for i := range n {

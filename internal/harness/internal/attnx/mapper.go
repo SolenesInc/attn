@@ -67,8 +67,8 @@ func (m *mapper) Step(st *chat.Step) error {
 	if fx.err != nil {
 		return fx.err
 	}
-	st.Idle(fx.exit == nil && fx.s.Opened && !fx.s.Refused && !m.turn.Open && len(fx.stored) == 0)
-	st.SetBackground(nil)
+	st.Idle(fx.exit == nil && fx.s.Opened && !fx.s.Refused && !m.turn.Open && len(fx.stored) == 0 && len(fx.s.Background) == 0)
+	st.SetBackground(fx.s.Background)
 	m.turn.ReportActivity(st, m.turn.Open, fx.exit != nil, false, fx.stored)
 	st.Compacting(m.tail.Compaction())
 	return fx.save()
@@ -77,7 +77,7 @@ func (m *mapper) Step(st *chat.Step) error {
 func (m *mapper) state(ctx context.Context, journal string) (saved, error) {
 	if m.cached != nil && m.journal == journal {
 		s := *m.cached
-		s.Sending, s.Steering, s.Said = slices.Clone(s.Sending), slices.Clone(s.Steering), slices.Clone(s.Said)
+		s.Sending, s.Steering, s.Said, s.Background = slices.Clone(s.Sending), slices.Clone(s.Steering), slices.Clone(s.Said), slices.Clone(s.Background)
 		return s, nil
 	}
 	raw, err := m.c.Log().State(ctx)
@@ -90,6 +90,7 @@ func (m *mapper) state(ctx context.Context, journal string) (saved, error) {
 
 func (m *mapper) sync(ctx context.Context, session string, position int64) error {
 	err := m.tail.Sync(ctx, m.c, session, position, &m.turn, chat.TailOptions{
+		OpenOnOutput:     true,
 		TrackAllCalls:    true,
 		LoadRunningCalls: true,
 		OnObserve: func(e chatlog.Entry, _ bool) {
@@ -148,7 +149,7 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 			return true, nil
 		},
 		Reconcile: func(drift chat.Drift, _, _ bool) (chat.ReconcilePlan, error) {
-			if drift.Tools {
+			if drift.Tools && len(fx.s.Background) == 0 {
 				return chat.ReconcilePlan{Action: chat.RestartWhenIdle}, nil
 			}
 			return chat.ReconcilePlan{Action: chat.Converged}, nil
@@ -253,6 +254,8 @@ func (fx *effects) line(line []byte) {
 		fx.config.After, fx.s.Cut = m.After, 0
 	case "status":
 		fx.status(m)
+	case "background":
+		fx.background(m.Calls)
 	case "submission":
 		fx.submitted(m)
 	}
@@ -327,7 +330,10 @@ func (fx *effects) status(m message) {
 		fx.s.Retried = true
 		fx.note("retry/"+fx.st.Agent.ID+"/"+fmt.Sprint(fx.got.End), "Asking the model again: "+m.Retry.Error)
 	}
-	if !m.Working && !fx.st.Ending() {
+	switch {
+	case m.Working:
+		fx.beganItself()
+	case !fx.st.Ending():
 		fx.withdrawSteers()
 	}
 }
@@ -339,14 +345,25 @@ func (fx *effects) withdrawSteers() {
 }
 
 func (fx *effects) submitted(m message) {
-	fx.s.Sending = slices.DeleteFunc(fx.s.Sending, func(s sending) bool { return s.Request == m.Request })
+	if m.Status == "queued" {
+		for i := range fx.s.Sending {
+			fx.s.Sending[i].Taken = fx.s.Sending[i].Taken || fx.s.Sending[i].Request == m.Request
+		}
+		return
+	}
+	fx.placed(m.Request)
 	if m.Status != "unanswered" || m.Entry != 0 {
 		return
 	}
 	fx.s.Steering = slices.DeleteFunc(fx.s.Steering, func(in steering) bool { return in.Request == m.Request })
 }
 
+func (fx *effects) placed(request string) {
+	fx.s.Sending = slices.DeleteFunc(fx.s.Sending, func(s sending) bool { return s.Request == request })
+}
+
 func (fx *effects) read(request string) {
+	fx.placed(request)
 	var parts []steering
 	for _, in := range fx.s.Steering {
 		if in.Request == request {
@@ -364,6 +381,11 @@ func (fx *effects) read(request string) {
 
 func (fx *effects) exited(exit chat.Exit) {
 	fx.exit = &exit
+	interrupted := fx.s.Background
+	for _, task := range interrupted {
+		fx.commandEnded(task.ID, chatlog.CallInterrupted)
+	}
+	fx.s.Background = nil
 	reason := cmp.Or(exit.Stderr, fmt.Sprintf("attnx ended with %d", exit.Code))
 	if exit.HostGone {
 		reason = "the harness host is gone"
@@ -371,7 +393,8 @@ func (fx *effects) exited(exit chat.Exit) {
 	if fx.s.Refused {
 		return
 	}
-	left := fx.m.turn.Open || len(fx.s.Sending) > 0 || len(fx.stored) > 0
+	unsent := slices.ContainsFunc(fx.s.Sending, func(s sending) bool { return !s.Taken })
+	left := fx.m.turn.Open || unsent || len(fx.stored) > 0 || len(interrupted) > 0
 	if left || !fx.s.Opened {
 		fx.m.logf("agent %s exited: %s", fx.st.Agent.ID, reason)
 	}
@@ -399,7 +422,7 @@ func (fx *effects) refuse(reason string) {
 	if fx.m.turn.Open {
 		end := chatlog.End{Outcome: chatlog.CutShort, Message: message, Calls: fx.m.tail.Unreturned(fx.s.Session)}
 		for _, s := range fx.s.Sending {
-			if s.Mode == followUp {
+			if s.Mode == followUp && !s.Taken {
 				end = chatlog.End{Outcome: chatlog.Failed, StopReason: chat.StopUnsent, Message: message}
 				fx.st.Input(chatlog.MarkUnsent{ID: s.Request})
 			}

@@ -17,7 +17,7 @@ against a scripted OpenAI service on 2026-12-22.
   step to it before it says so, except the text that still streams
   `[4009147]`.
 - **After a crash:** attn starts attnx again with the last `position` it
-  stored, and sends again each message that attnx has not confirmed. attnx
+  stored, and sends again each message that the model has not got. attnx
   counts one `request` once, asks the model again for an answer that broke
   off, and never runs an interrupted command again `[4009147]`. It says
   again each item after that position. The number at the start of an item's ID
@@ -34,17 +34,35 @@ against a scripted OpenAI service on 2026-12-22.
   attnx's own process, as any program of the same user can. An outpost reads
   the key from the home each time it starts attnx, and stores it nowhere. attn
   stops attnx after a run that ended because the model failed, so the next run
-  starts with the key that is set then.
-- **Tools:** `read`, `write`, `edit` and `bash`, `codemode`, which runs a
-  program that calls the others `[283cc66]`, and those of the MCP servers in
+  starts with the key that is set then. It does not while a command runs in the
+  background, and that attnx keeps the old key, also after the command has ended,
+  until attn stops it for another reason.
+- **Tools:** `read`, `write`, `edit` and `bash`, `stop`, which ends a command
+  in the background `[73f237f]`, `codemode`, which runs a program that calls the
+  others `[283cc66]`, and those of the MCP servers in
   `ATTNX_MCP_SERVERS`, named `mcp__<server>__<tool>`. attn passes its own
   server there because its host journals stdin. A server that does not work
   delays each start by up to 30 seconds and is a `problem` `[4009147]`, which
   the chat shows once until it changes.
 - **Approvals:** attnx runs the tools in `freeTools` and asks about every
-  other call. Accept edits frees the three file tools, `codemode` and attn's
-  approved tools. A call that a program makes is asked about as any other
+  other call. Accept edits frees the three file tools, `stop`, `codemode` and
+  attn's approved tools. A call that a program makes is asked about as any other
   `[283cc66]`. YOLO frees `*`. attnx has no mode in which a model decides.
+- **Commands in the background:** a call of `bash` with `background` is done at
+  once, and its command goes on. When it ends the model hears of it, in the run
+  that goes on or in one that attnx starts by itself. When the run that goes on
+  is stopped or fails first, the model hears of it with the next message
+  `[73f237f]`. A stop leaves the commands running. attn shows them as the chat's
+  background work, and keeps the same attnx for as long as there are any, also
+  when the chat is idle or attn's tools change. They end with attnx
+  `[73f237f]`. When attnx dies, attn starts it again at once, and the model
+  hears that they were interrupted.
+- **A run that attnx starts by itself** says nothing until the model answers, so
+  attn begins it in the log with an entry without words. A message sent as it
+  starts waits in attnx, so that the next `end` is not of its run `[73f237f]`.
+  When that run ends well, attnx goes on with the message, and attn leaves the
+  chat's run open. After a run that failed, attnx answers the message only once
+  another comes `[73f237f]`.
 - **Steering:** a steer joins the run once the tools that run now have
   returned. A stop answers each message that the model has not read with
   `unanswered`, and a run that fails leaves them waiting in attnx until attn

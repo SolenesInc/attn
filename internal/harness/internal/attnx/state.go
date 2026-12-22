@@ -21,6 +21,8 @@ type saved struct {
 	Ended    int64      `json:"ended,omitzero"`
 	Retried  bool       `json:"retried,omitzero"`
 	Cut      int        `json:"cut,omitzero"`
+
+	Background []chatlog.BackgroundTask `json:"background,omitzero"`
 }
 
 type sending struct {
@@ -29,6 +31,7 @@ type sending struct {
 	Pictures []protocol.ChatPicture `json:"pictures,omitzero"`
 	Mode     mode                   `json:"mode"`
 	Compacts bool                   `json:"compacts,omitzero"`
+	Taken    bool                   `json:"taken,omitzero"`
 }
 
 type steering struct {

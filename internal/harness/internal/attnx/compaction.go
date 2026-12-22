@@ -2,6 +2,7 @@ package attnx
 
 import (
 	"cmp"
+	"slices"
 
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
@@ -10,9 +11,13 @@ import (
 const (
 	compactAsked = "manual"
 	compactDone  = "compacted"
+	compactNone  = "nothingToCompact"
 )
 
 func (fx *effects) compaction(id string, it item) {
+	if it.Reason == compactAsked {
+		fx.s.Sending = slices.DeleteFunc(fx.s.Sending, func(s sending) bool { return s.Compacts })
+	}
 	comp := fx.compactionOf(id, it)
 	if comp != nil && comp.Event() == chatlog.NoticeCompacted {
 		return
