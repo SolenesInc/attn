@@ -29,6 +29,7 @@ type Definition struct {
 	AttnServerInEnv   bool
 	MapAtLaunch       bool
 	ApprovedPrefix    string
+	MCPCaller         string
 	MarksBackground   bool
 	SteersByPrompt    bool
 	StopDropsSteers   bool
@@ -215,6 +216,7 @@ var Agy = Definition{
 	HTTPTools:        true,
 	MapAtLaunch:      true,
 	ApprovedPrefix:   "mcp_attn_",
+	MCPCaller:        "call_mcp_tool",
 	SteersByPrompt:   true,
 	InstructionsMeta: []string{"antigravity", "systemPrompt", "append"},
 	Models:           true,

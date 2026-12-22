@@ -655,12 +655,21 @@ func (h *handler) request(s *step, m acpconn.Message, at int64) error {
 	if err != nil {
 		return err
 	}
-	if slices.Contains(h.harness.def.ApprovedTools(), asked.ToolCall.Name) {
+	if h.approved(asked.ToolCall) {
 		port{h, s}.Answer(request, approval.AllowOnce{})
 		return s.failed
 	}
 	approval.Ask(s.Step, h.harness.host, h.c.ID(), call, lastingSubject(savedCall), "", request, port{h, s})
 	return s.failed
+}
+
+func (h *handler) approved(call acpconn.ToolCall) bool {
+	name := call.Name
+	var through struct{ ServerName, ToolName string }
+	if name == h.harness.def.MCPCaller && json.Unmarshal(call.RawInput, &through) == nil && through.ServerName == "attn" {
+		name = h.harness.def.ApprovedPrefix + through.ToolName
+	}
+	return slices.Contains(h.harness.def.ApprovedTools(), name)
 }
 
 func lastingSubject(c chatlog.Call) *approvaljudge.Call {
