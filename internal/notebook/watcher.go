@@ -116,10 +116,6 @@ func startWatcher(clock *stepclock.Clock, root, onlyFile string, cleanPath func(
 }
 
 func (w *Watcher) Mutate(mutate func() []SelfWrite) {
-	if w == nil {
-		mutate()
-		return
-	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	writes := mutate()
@@ -149,9 +145,6 @@ func (w *Watcher) Close() error {
 // Ended says whether the watch ended by itself, as it does when its folder is moved or deleted. It
 // reports "." once then, and nothing after.
 func (w *Watcher) Ended() bool {
-	if w == nil {
-		return false
-	}
 	select {
 	case <-w.ended:
 		return true

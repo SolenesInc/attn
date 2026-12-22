@@ -14,10 +14,6 @@ import (
 
 func (w *world) finishStartupWork() {
 	w.T.Helper()
-	if w.bubbled {
-		w.advance(0)
-		return
-	}
 	watcher := w.App()
 	for !everyTaskSettled(watcher) {
 		testworld.Await[protocol.TasksChangedMessage](watcher, protocol.EventTasksChanged, nil)

@@ -58,10 +58,10 @@ Each is a habit that works elsewhere and breaks a promise-only test here.
   `claude` on PATH, so the session runs the fake and the mock model sees no
   request. Start the stack with `testworld.WithRealClaude(path)`, which leaves
   `claude` out of `bin/`.
-- **`inBubble` cannot run real agents or watch folders.** Use a stepped-clock
-  world outside a bubble (`w.advance`, `w.awaitTimer(name)`), or
-  `inBubbleWithAgents` for fake terminals.
-- **Reading keystrokes from a Claude in a bubble.** A fake terminal's Claude
+- **`inBubble` starts a world with no agents.** Name the fake agents the world
+  needs in `newWorld(t, agents...)`, or use `inBubbleWithAgents` for fake
+  terminals.
+- **Reading keystrokes from a Claude on a fake terminal.** Such a Claude
   runs with a fake mod, as every world's Claude does, so attn's own delivery
   reaches it with no keystroke and adds nothing to `Pasted()` or `Inputs()`.
   Read what the agent took with `bubbleClaude.prompts()`. The mod holds what
@@ -107,15 +107,15 @@ Each is a habit that works elsewhere and breaks a promise-only test here.
   `testworld.Await`'s predicate or the native driver's `state` `expect`.
 - Moving a clock before an asynchronously armed timer exists. Wait for the
   timer by the name its package gives it before calling `w.advance(d)` or
-  `s.Advance(d)`: `w.awaitTimer(name)` in a world outside a bubble,
+  `s.Advance(d)`: `w.awaitTimer(name)` in a world,
   `s.AwaitTimer(name)` in a stack.
-- Waiting a while to show that something never happens. Run in `inBubble`
-  and advance past the moment it would have happened. Under `synctest`,
-  "nothing happened" is exact.
-- Flagging `time.Now()` inside `inBubble` or `synctest.Test` as a live-clock
-  bug. `time.Now()` reads the bubble's clock, which moves only while every
-  goroutine in the bubble waits. So a `time.Since(before) != 0` in a bubble
-  means the call waited on a timer.
+- Waiting a while to show that something never happens. Advance past the moment
+  it would have happened: `w.advance` returns once the daemon has settled, and
+  `synctest.Wait` once every goroutine in the bubble waits.
+- Flagging `time.Now()` inside `synctest.Test` as a live-clock bug. `time.Now()`
+  reads the bubble's clock, which moves only while every goroutine in the bubble
+  waits. So a `time.Since(before) != 0` in a bubble means the call waited on a
+  timer.
 
 ### Internals
 
@@ -137,11 +137,11 @@ Each is a habit that works elsewhere and breaks a promise-only test here.
 
 ### Flaky tests
 
-- A bubble test that hangs until the test alarm, with a daemon goroutine in
+- A `synctest.Test` that hangs until the test alarm, with a goroutine in
   `sync.Mutex.Lock` in the dump. `synctest.Wait` does not count a mutex wait as
   durably blocked, so it never returns while the mutex's holder waits for the
-  test. When the daemon holds a lock across a call the test answers, such as a
-  plugin's `driver.deliver_message`, make that lock a channel, as
+  test. When the code holds a lock across a call the test answers, make that
+  lock a channel, as
   `jsonrpcPeer.writeGate` (`internal/daemon/jsonrpc_peer.go`) does. Never add a
   timeout to the test.
 

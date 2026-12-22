@@ -134,10 +134,6 @@ type Manager struct {
 }
 
 func NewManager(logf LogFunc) *Manager {
-	return NewManagerWithClock(logf, stepclock.Process())
-}
-
-func NewManagerWithClock(logf LogFunc, clock *stepclock.Clock) *Manager {
 	if logf == nil {
 		logf = func(string, ...interface{}) {}
 	}
@@ -145,7 +141,7 @@ func NewManagerWithClock(logf LogFunc, clock *stepclock.Clock) *Manager {
 		sessions:      make(map[string]*Session),
 		pendingSpawns: make(map[string]struct{}),
 		logf:          logf,
-		clock:         clock,
+		clock:         stepclock.Process(),
 	}
 }
 

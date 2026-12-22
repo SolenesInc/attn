@@ -22,7 +22,7 @@ type rule struct {
 
 var rules = []rule{
 	{
-		problem: "tests waiting for real time; step a clock with synctest.Test / inBubble or wait on a signal with testworld.Await (docs/internal/testing.md)",
+		problem: "tests waiting for real time; step a clock with synctest.Test or a world's advance, or wait on a signal with testworld.Await (docs/internal/testing.md)",
 		find:    waitsIn,
 		allowed: allowedWaits,
 	},
@@ -83,7 +83,6 @@ var allowedInternalDaemonTests = map[string]string{
 }
 
 var allowedWaits = map[string]string{
-	"internal/daemon/world_test.go (*world).elapse":                                                              "moves the synctest clock of a world inBubble; refuses outside a bubble",
 	"internal/jobs/stores_test.go TestDueJobsRunByPriorityThenByScheduleWithinASecond":                           "runs in onTheJobDatabase's synctest bubble",
 	"internal/jobs/stores_test.go TestRetentionTrimsCompletedJobsBySubSecondAgeOnItsOwnIntervalAndKeepsDeadOnes": "runs in onTheJobDatabase's synctest bubble",
 	"internal/fakeagent/codex_remote.go (*codexRemote).stayConnected":                                            "the fake Codex's own reconnect backoff, which the real Codex has too",

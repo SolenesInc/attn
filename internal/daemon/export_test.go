@@ -29,24 +29,14 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/livedoc"
-	"github.com/victorarias/attn/internal/machinevitals"
-	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/pty"
-	"github.com/victorarias/attn/internal/ptybackend"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/sessionstate"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
-	"github.com/victorarias/attn/internal/testworld"
 	"github.com/victorarias/attn/internal/who"
 )
-
-type WireDaemon struct {
-	d       *Daemon
-	stopped chan error
-}
 
 func AgentAttributionSpans(ops []attndoc.Op) [][2]int {
 	var sidecar blockSidecarState
@@ -86,63 +76,7 @@ func RegisteredHarnesses(t testing.TB, socketPath, plugin, driver string) []harn
 
 const ModuleProgramLineMax = moduleProgramLineMax
 
-func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener, terminals *testworld.Terminals, nativeWatch bool, clock *stepclock.Clock) (*WireDaemon, error) {
-	d := New(socketPath)
-	d.outpost.listen = func(string, string) (net.Listener, error) { return memnet.Listen(), nil }
-	d.notebookSyncWatch = nativeWatch
-	d.clock = clock
-	d.vitals = machinevitals.New(clock)
-	d.harnessHostBinary = os.Getenv("ATTN_TEST_PTY_HOST")
-	switch onHost := os.Getenv("ATTN_TEST_WIRE_ON_PTY_HOST") != ""; {
-	case terminals != nil:
-		d.ptyBackend = terminals
-	case os.Getenv("ATTN_PTY_HOST_BINARY") != "":
-	case onHost && nativeWatch:
-		shared, err := ptybackend.NewSharedHost(ptybackend.WorkerBackendConfig{
-			DataRoot:         filepath.Dir(socketPath),
-			DaemonInstanceID: "wire-shared-host",
-			BinaryPath:       os.Getenv("ATTN_TEST_PTY_HOST"),
-			Logf:             d.logf,
-		})
-		if err != nil {
-			return nil, err
-		}
-		d.ptyBackend = shared
-	default:
-		d.ptyBackend = testworld.NewInProcessPTY(pty.NewManagerWithClock(d.logf, clock))
-	}
-	if terminals != nil || !nativeWatch {
-		d.listenAgentSocket = listenAgentSocketInMemory
-		if terminals != nil {
-			d.listenAgentSocket = terminals.ListenAgentSocket
-		}
-		d.fsWatch = func(*stepclock.Clock, string, string, func([]string)) (*notebook.Watcher, error) { return nil, nil }
-		d.folderWatch = func(*stepclock.Clock, string, func(), func(error)) *notebook.FolderWatcher { return nil }
-		d.moduleFolderWatch = func(*stepclock.Clock, string, func()) (*notebook.Watcher, error) { return nil, nil }
-	}
-	d.listener = unix
-	d.httpListener = ws
-	d.diagListener = diag
-	w := &WireDaemon{d: d, stopped: make(chan error, 1)}
-	go func() { w.stopped <- d.Start() }()
-	select {
-	case <-d.Started():
-		return w, nil
-	case err := <-w.stopped:
-		if d.store == nil {
-			return nil, err
-		}
-		return nil, errors.Join(err, d.store.Close())
-	}
-}
-
 func listenAgentSocketInMemory(string) (net.Listener, error) { return memnet.Listen(), nil }
-
-func (w *WireDaemon) Stop() error {
-	w.d.Stop()
-	w.d.modulePrograms().live.Wait()
-	return errors.Join(<-w.stopped, w.d.store.Close())
-}
 
 const BridgeCall = bridgeCall
 

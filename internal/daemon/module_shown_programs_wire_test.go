@@ -76,9 +76,6 @@ func (m *watchedModule) advance(d time.Duration) {
 func (m *watchedModule) settle() {
 	m.t.Helper()
 	m.w.settle()
-	if m.w.bubbled {
-		return
-	}
 	for armings := m.w.clock.Armings(); m.running(); armings = m.w.clock.Armings() {
 		m.w.awaitArmedSince("module-program-every", armings)
 	}

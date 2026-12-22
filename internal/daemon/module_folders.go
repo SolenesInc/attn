@@ -293,7 +293,7 @@ func (d *Daemon) watchModule(key moduleKey) {
 		}
 		return
 	}
-	watcher, err := d.moduleFolderWatch(d.clock, path, func() { d.moduleSaved(key) })
+	watcher, err := openModuleFolderWatch(d.clock, path, func() { d.moduleSaved(key) })
 	if err != nil {
 		_ = folder.Close()
 		d.logf("module %s: watching %s: %v", key.module, path, err)

@@ -41,7 +41,7 @@ func (w *World) UseKeychain() *Keychain {
 	return k
 }
 
-// StartKeychain starts a fake keychain that an in-process daemon finds once the test sets config.TestKeychainEnv to
+// StartKeychain starts a fake keychain that a daemon finds once the test sets config.TestKeychainEnv to
 // its URL. A read that never answers returns when the test ends.
 func StartKeychain(t testing.TB) *Keychain {
 	k := &Keychain{items: map[string]string{}, readSeen: make(chan struct{}), testEnding: make(chan struct{})}

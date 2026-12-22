@@ -90,7 +90,7 @@ func (ps *Pauses) Armed() []string {
 	return append([]string(nil), ps.order...)
 }
 
-// Hold is the in-process route: it blocks the caller at an armed point until the test releases it. A one-shot point
+// Hold blocks the caller at an armed point until the test releases it. A one-shot point
 // holds the first arrival of each daemon run.
 func (ps *Pauses) Hold(name string, failed error) {
 	released := ps.arrive(name, os.Getpid(), failed, true, func() {})

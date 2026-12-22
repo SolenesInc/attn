@@ -123,8 +123,7 @@ func StackOf(world *World, binary string) *Stack {
 	return s
 }
 
-// InheritEnvironment starts the daemon with the variables the test process set, as a daemon built inside the test process
-// reads them: TestMain's ATTN_ ones under the variables the stack adds, and every one of the test's own, the world's
+// InheritEnvironment starts the daemon with the variables the test process set: TestMain's ATTN_ ones under the variables the stack adds, and every one of the test's own, the world's
 // among them, over them.
 func (s *Stack) InheritEnvironment() {
 	s.inherit = true

@@ -54,11 +54,7 @@ func (a reverseArrival) close() {
 }
 
 func (d *Daemon) startReverseBridgeSocket() error {
-	listen := d.outpost.listen
-	if listen == nil {
-		listen = listenBridgeSocket
-	}
-	listener, err := listen("unix", filepath.Join(d.dataRoot, "reverse-bridge.sock"))
+	listener, err := listenBridgeSocket(filepath.Join(d.dataRoot, "reverse-bridge.sock"))
 	if err != nil {
 		return err
 	}

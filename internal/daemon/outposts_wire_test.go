@@ -310,61 +310,60 @@ func TestAnUnpairedOutpostShowsWhyItsInstallFailedAndDoesNotRepeatIt(t *testing.
 	builds := filepath.Join(t.TempDir(), "builds")
 	const version = "2.0.0-outpost-build-failure"
 	home := testworld.AttnSourceBinaryIn(t, version, checkoutWhoseOutpostBuildFails(t, version, cause, builds))
-	inWorldOf(t, prepareWorld(t), needOf(t), nil, func(t *testing.T, w *world) {
-		w.program().RunFrom(home)
-		w.Vars = append(w.Vars, "ATTN_HARNESS_OUTPOST_BINARY=")
-		tools := t.TempDir()
-		if err := fakeagent.WriteExecutable(filepath.Join(tools, "cargo"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
-			t.Fatal(err)
+	w := &world{World: prepareWorld(t)}
+	w.program().RunFrom(home)
+	w.Vars = append(w.Vars, "ATTN_HARNESS_OUTPOST_BINARY=")
+	tools := t.TempDir()
+	if err := fakeagent.WriteExecutable(filepath.Join(tools, "cargo"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	w.PutOnPath(tools)
+	probes := filepath.Join(t.TempDir(), "probes")
+	w.ssh.RouteScripted("outpost").Command("uname", "echo probed >> '"+probes+"'\necho Linux x86_64")
+	w.start()
+	app := w.App()
+	armings := w.clock.Armings()
+	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "outpost"})
+	var row protocol.OutpostInfo
+	testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+		if len(m.Outposts) != 1 {
+			return false
 		}
-		w.PutOnPath(tools)
-		probes := filepath.Join(t.TempDir(), "probes")
-		w.ssh.RouteScripted("outpost").Command("uname", "echo probed >> '"+probes+"'\necho Linux x86_64")
-		w.start()
-		app := w.App()
-		armings := w.clock.Armings()
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "outpost"})
-		var row protocol.OutpostInfo
-		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
-			if len(m.Outposts) != 1 {
-				return false
-			}
-			row = m.Outposts[0]
-			return row.State == protocol.OutpostStateRefused && row.Update != nil && row.Update.Phase == protocol.OutpostUpdatePhaseFailed
-		})
-		if got := protocol.Deref(row.Update.Cause); got != cause {
-			t.Fatalf("update cause = %q, want %q (outcome %q)", got, cause, protocol.Deref(row.Update.Outcome))
-		}
-		if outcome := protocol.Deref(row.Update.Outcome); !strings.Contains(outcome, cause) || !strings.Contains(outcome, "full output in ") {
-			t.Fatalf("outcome %q lost the cause or the log", outcome)
-		}
-		w.awaitArmedSince(bridge.RetryTimer, armings)
-		retries := func() {
-			t.Helper()
-			for _, delay := range []time.Duration{10 * time.Second, 20 * time.Second, 40 * time.Second} {
-				armings := w.clock.Armings()
-				w.advance(delay)
-				w.awaitArmedSince(bridge.RetryTimer, armings)
-			}
-		}
-		retries()
-		if built, probed := linesIn(t, builds), linesIn(t, probes); built != 1 || probed < 4 {
-			t.Fatalf("after retries: builds=%d probes=%d, want one build and continued probes", built, probed)
-		}
-		mark := app.EventCount()
-		armings = w.clock.Armings()
-		app.Send(protocol.UpdateOutpostMessage{Cmd: protocol.CmdUpdateOutpost, ID: row.ID})
-		testworld.AwaitSince(app, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
-			return len(m.Outposts) == 1 && m.Outposts[0].Update != nil && m.Outposts[0].Update.Phase == protocol.OutpostUpdatePhaseFailed
-		})
-		w.awaitArmedSince(bridge.RetryTimer, armings)
-		retries()
-		built, probed := linesIn(t, builds), linesIn(t, probes)
-		if built != 2 || probed < 8 {
-			t.Fatalf("explicit Update and later retries: builds=%d probes=%d, want two builds and continued probes", built, probed)
-		}
-		t.Logf("Add refused once, probes continued across retries, and explicit Update attempted once more: builds=%d probes=%d", built, probed)
+		row = m.Outposts[0]
+		return row.State == protocol.OutpostStateRefused && row.Update != nil && row.Update.Phase == protocol.OutpostUpdatePhaseFailed
 	})
+	if got := protocol.Deref(row.Update.Cause); got != cause {
+		t.Fatalf("update cause = %q, want %q (outcome %q)", got, cause, protocol.Deref(row.Update.Outcome))
+	}
+	if outcome := protocol.Deref(row.Update.Outcome); !strings.Contains(outcome, cause) || !strings.Contains(outcome, "full output in ") {
+		t.Fatalf("outcome %q lost the cause or the log", outcome)
+	}
+	w.awaitArmedSince(bridge.RetryTimer, armings)
+	retries := func() {
+		t.Helper()
+		for _, delay := range []time.Duration{10 * time.Second, 20 * time.Second, 40 * time.Second} {
+			armings := w.clock.Armings()
+			w.advance(delay)
+			w.awaitArmedSince(bridge.RetryTimer, armings)
+		}
+	}
+	retries()
+	if built, probed := linesIn(t, builds), linesIn(t, probes); built != 1 || probed < 4 {
+		t.Fatalf("after retries: builds=%d probes=%d, want one build and continued probes", built, probed)
+	}
+	mark := app.EventCount()
+	armings = w.clock.Armings()
+	app.Send(protocol.UpdateOutpostMessage{Cmd: protocol.CmdUpdateOutpost, ID: row.ID})
+	testworld.AwaitSince(app, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+		return len(m.Outposts) == 1 && m.Outposts[0].Update != nil && m.Outposts[0].Update.Phase == protocol.OutpostUpdatePhaseFailed
+	})
+	w.awaitArmedSince(bridge.RetryTimer, armings)
+	retries()
+	built, probed := linesIn(t, builds), linesIn(t, probes)
+	if built != 2 || probed < 8 {
+		t.Fatalf("explicit Update and later retries: builds=%d probes=%d, want two builds and continued probes", built, probed)
+	}
+	t.Logf("Add refused once, probes continued across retries, and explicit Update attempted once more: builds=%d probes=%d", built, probed)
 }
 
 // checkoutWhoseOutpostBuildFails is a home's source checkout, tagged tag, whose outpost build prints cause and fails,
@@ -480,96 +479,95 @@ func TestACallAnOutpostSendsAsItsBridgeOpensWaitsForTheHomeToRecordTheBridge(t *
 }
 
 func TestStageFleetFiltersWithoutOutpostsAndPersistsPlatformsAcrossRestart(t *testing.T) {
-	inWorldOf(t, prepareWorld(t), needOf(t), nil, func(t *testing.T, w *world) {
-		const armDest = "arm-box"
-		const amdDest = "amd-box"
-		startScriptedOutpost(t, w, armDest, "d-11111111111111111111111111111111").Command("uname", "echo Linux aarch64")
-		startScriptedOutpost(t, w, amdDest, "d-22222222222222222222222222222222")
-		w.Vars = append(w.Vars, "ATTN_HARNESS_OUTPOST_BINARY=")
-		w.start()
+	w := &world{World: prepareWorld(t)}
+	const armDest = "arm-box"
+	const amdDest = "amd-box"
+	startScriptedOutpost(t, w, armDest, "d-11111111111111111111111111111111").Command("uname", "echo Linux aarch64")
+	startScriptedOutpost(t, w, amdDest, "d-22222222222222222222222222222222")
+	w.Vars = append(w.Vars, "ATTN_HARNESS_OUTPOST_BINARY=")
+	w.start()
 
-		app := w.App()
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "arm-box", Destination: armDest})
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "amd-box", Destination: amdDest})
-		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
-			connected := 0
-			for _, row := range m.Outposts {
-				if row.State == protocol.OutpostStateConnected {
-					connected++
-				}
-			}
-			return connected == 2
-		})
-
-		target, err := json.Marshal(bridge.Build{Version: "2.0.0-fleet", SourceFingerprint: "git:2.0.0-fleet", ProtocolVersion: protocol.ProtocolVersion})
-		if err != nil {
-			t.Fatal(err)
-		}
-		withoutArm, err := w.Client().StageFleet(protocol.StageFleetMessage{
-			Build:           string(target),
-			FromMachine:     "m-laptop",
-			FromName:        "laptop",
-			WithoutOutposts: []string{"arm-box"},
-		})
-		if err != nil {
-			t.Fatalf("StageFleet --without arm-box: %v", err)
-		}
-		if !slices.Equal(withoutArm.MissingPlatforms, []string{"linux/amd64"}) {
-			t.Fatalf("missing platforms with --without arm-box = %v, want [linux/amd64]", withoutArm.MissingPlatforms)
-		}
-
-		w.ssh.Fail(armDest, "ssh: connect to host arm-box port 22: No route to host")
-		w.ssh.Fail(amdDest, "ssh: connect to host amd-box port 22: No route to host")
-		w.restart()
-
-		status, err := w.Client().UpdateStatus()
-		if err != nil {
-			t.Fatalf("UpdateStatus after restart: %v", err)
-		}
-		for _, want := range []string{"linux/amd64", "linux/arm64"} {
-			if !slices.Contains(status.FleetPlatforms, want) {
-				t.Fatalf("FleetPlatforms after restart = %v, missing persisted %s", status.FleetPlatforms, want)
+	app := w.App()
+	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "arm-box", Destination: armDest})
+	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "amd-box", Destination: amdDest})
+	testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+		connected := 0
+		for _, row := range m.Outposts {
+			if row.State == protocol.OutpostStateConnected {
+				connected++
 			}
 		}
-
-		allMissing, err := w.Client().StageFleet(protocol.StageFleetMessage{
-			Build:       string(target),
-			FromMachine: "m-laptop",
-			FromName:    "laptop",
-		})
-		if err != nil {
-			t.Fatalf("StageFleet after restart: %v", err)
-		}
-		if !slices.Equal(allMissing.MissingPlatforms, []string{"linux/amd64", "linux/arm64"}) {
-			t.Fatalf("missing platforms after restart = %v, want [linux/amd64 linux/arm64]", allMissing.MissingPlatforms)
-		}
-
-		withoutAmd, err := w.Client().StageFleet(protocol.StageFleetMessage{
-			Build:           string(target),
-			FromMachine:     "m-laptop",
-			FromName:        "laptop",
-			WithoutOutposts: []string{"amd-box"},
-		})
-		if err != nil {
-			t.Fatalf("StageFleet --without amd-box after restart: %v", err)
-		}
-		if !slices.Equal(withoutAmd.MissingPlatforms, []string{"linux/arm64"}) {
-			t.Fatalf("missing platforms with --without amd-box after restart = %v, want [linux/arm64]", withoutAmd.MissingPlatforms)
-		}
-
-		withoutBoth, err := w.Client().StageFleet(protocol.StageFleetMessage{
-			Build:           string(target),
-			FromMachine:     "m-laptop",
-			FromName:        "laptop",
-			WithoutOutposts: []string{"arm-box", "amd-box"},
-		})
-		if err != nil {
-			t.Fatalf("StageFleet --without both: %v", err)
-		}
-		if len(withoutBoth.MissingPlatforms) != 0 || withoutBoth.Run == nil || withoutBoth.Run.Phase != protocol.UpdatePhaseApplying {
-			t.Fatalf("StageFleet --without both = %+v, want applying run with no missing platforms", withoutBoth)
-		}
+		return connected == 2
 	})
+
+	target, err := json.Marshal(bridge.Build{Version: "2.0.0-fleet", SourceFingerprint: "git:2.0.0-fleet", ProtocolVersion: protocol.ProtocolVersion})
+	if err != nil {
+		t.Fatal(err)
+	}
+	withoutArm, err := w.Client().StageFleet(protocol.StageFleetMessage{
+		Build:           string(target),
+		FromMachine:     "m-laptop",
+		FromName:        "laptop",
+		WithoutOutposts: []string{"arm-box"},
+	})
+	if err != nil {
+		t.Fatalf("StageFleet --without arm-box: %v", err)
+	}
+	if !slices.Equal(withoutArm.MissingPlatforms, []string{"linux/amd64"}) {
+		t.Fatalf("missing platforms with --without arm-box = %v, want [linux/amd64]", withoutArm.MissingPlatforms)
+	}
+
+	w.ssh.Fail(armDest, "ssh: connect to host arm-box port 22: No route to host")
+	w.ssh.Fail(amdDest, "ssh: connect to host amd-box port 22: No route to host")
+	w.restart()
+
+	status, err := w.Client().UpdateStatus()
+	if err != nil {
+		t.Fatalf("UpdateStatus after restart: %v", err)
+	}
+	for _, want := range []string{"linux/amd64", "linux/arm64"} {
+		if !slices.Contains(status.FleetPlatforms, want) {
+			t.Fatalf("FleetPlatforms after restart = %v, missing persisted %s", status.FleetPlatforms, want)
+		}
+	}
+
+	allMissing, err := w.Client().StageFleet(protocol.StageFleetMessage{
+		Build:       string(target),
+		FromMachine: "m-laptop",
+		FromName:    "laptop",
+	})
+	if err != nil {
+		t.Fatalf("StageFleet after restart: %v", err)
+	}
+	if !slices.Equal(allMissing.MissingPlatforms, []string{"linux/amd64", "linux/arm64"}) {
+		t.Fatalf("missing platforms after restart = %v, want [linux/amd64 linux/arm64]", allMissing.MissingPlatforms)
+	}
+
+	withoutAmd, err := w.Client().StageFleet(protocol.StageFleetMessage{
+		Build:           string(target),
+		FromMachine:     "m-laptop",
+		FromName:        "laptop",
+		WithoutOutposts: []string{"amd-box"},
+	})
+	if err != nil {
+		t.Fatalf("StageFleet --without amd-box after restart: %v", err)
+	}
+	if !slices.Equal(withoutAmd.MissingPlatforms, []string{"linux/arm64"}) {
+		t.Fatalf("missing platforms with --without amd-box after restart = %v, want [linux/arm64]", withoutAmd.MissingPlatforms)
+	}
+
+	withoutBoth, err := w.Client().StageFleet(protocol.StageFleetMessage{
+		Build:           string(target),
+		FromMachine:     "m-laptop",
+		FromName:        "laptop",
+		WithoutOutposts: []string{"arm-box", "amd-box"},
+	})
+	if err != nil {
+		t.Fatalf("StageFleet --without both: %v", err)
+	}
+	if len(withoutBoth.MissingPlatforms) != 0 || withoutBoth.Run == nil || withoutBoth.Run.Phase != protocol.UpdatePhaseApplying {
+		t.Fatalf("StageFleet --without both = %+v, want applying run with no missing platforms", withoutBoth)
+	}
 }
 
 func TestAFleetStagedWhileTheHomeIsStillStartingKeepsApplyingOnceStartupEnds(t *testing.T) {

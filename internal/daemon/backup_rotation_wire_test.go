@@ -131,9 +131,8 @@ func preparedBackupUpgrade(t *testing.T, before func(dir string), script func(t 
 
 func preparedBackupStart(t *testing.T, prepared *testworld.World, script func(t *testing.T, w *world)) {
 	t.Helper()
-	inWorldOf(t, prepared, needOf(t), nil, func(t *testing.T, w *world) {
-		w.start()
-		w.finishStartupWork()
-		script(t, w)
-	})
+	w := &world{World: prepared}
+	w.start()
+	w.finishStartupWork()
+	script(t, w)
 }

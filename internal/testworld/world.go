@@ -599,9 +599,3 @@ func (w *World) FinishLaunches() {
 		w.kit.FinishLaunches()
 	}
 }
-
-func (w *World) StopCodexServers() {
-	if w.kit != nil {
-		w.kit.StopCodexServers()
-	}
-}

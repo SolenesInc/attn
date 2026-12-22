@@ -278,7 +278,7 @@ func (d *Daemon) ensureWatcher(key fsWatchKey) error {
 	} else {
 		onChange = func(paths []string) { d.fileChanged(key, paths) }
 	}
-	w, err := d.fsWatch(d.clock, key.root, key.path, onChange)
+	w, err := openFsWatch(d.clock, key.root, key.path, onChange)
 	if err != nil {
 		d.rootWatcherMu.Unlock()
 		return err
@@ -311,7 +311,7 @@ func (d *Daemon) mutateRoot(root string, mutate func() []notebook.SelfWrite) {
 	d.rootWatcherMu.Lock()
 	var matching []entry
 	for key, w := range d.rootWatchers {
-		if key.root == root && w != nil {
+		if key.root == root {
 			matching = append(matching, entry{path: key.path, w: w})
 		}
 	}

@@ -36,7 +36,6 @@ type outpostRuntime struct {
 	lastError   string
 	errorKind   string
 	refusal     string
-	listen      func(string, string) (net.Listener, error)
 	dial        *homeDial
 	changed     chan struct{}
 	refusedBy   *bridge.Identity
@@ -74,11 +73,7 @@ func (d *Daemon) startBridgeSocket() error {
 	r.mu.Lock()
 	r.listener = run
 	r.mu.Unlock()
-	listen := r.listen
-	if listen == nil {
-		listen = listenBridgeSocket
-	}
-	listener, err := listen("unix", filepath.Join(d.dataRoot, "bridge.sock"))
+	listener, err := listenBridgeSocket(filepath.Join(d.dataRoot, "bridge.sock"))
 	if err != nil {
 		cancel()
 		close(run.done)
@@ -378,11 +373,11 @@ func (d *Daemon) awayFromHome(sessionID protocol.SessionID) bool {
 	return r.state != "bridged"
 }
 
-func listenBridgeSocket(network, path string) (net.Listener, error) {
+func listenBridgeSocket(path string) (net.Listener, error) {
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
-	listener, err := net.Listen(network, path)
+	listener, err := net.Listen("unix", path)
 	if err != nil {
 		return nil, err
 	}

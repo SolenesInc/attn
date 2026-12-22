@@ -503,7 +503,7 @@ func (d *Daemon) notebookEngineConfig(peers []string, folders, paused map[string
 		folder := cfg.Defaults.Folder.Copy()
 		folder.ID, folder.Path, folder.Type, folder.Paused = folderID, root, syncconfig.FolderTypeSendReceive, isPaused
 		folder.RescanIntervalS = 3600
-		folder.FSWatcherEnabled = d.notebookSyncWatch
+		folder.FSWatcherEnabled = true
 		if delay, ok := notebookWatchDelaySeconds(); ok {
 			folder.FSWatcherDelayS = delay
 		}

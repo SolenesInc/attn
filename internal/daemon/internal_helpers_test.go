@@ -24,10 +24,6 @@ func newForTestingOn(t testing.TB, socketPath string, st *store.Store) *Daemon {
 	d := &Daemon{
 		recentFileStat:      os.Stat,
 		listenAgentSocket:   listenAgentSocketInMemory,
-		notebookSyncWatch:   true,
-		fsWatch:             openFsWatch,
-		folderWatch:         openFolderWatch,
-		moduleFolderWatch:   openModuleFolderWatch,
 		clock:               stepclock.Process(),
 		recentFilePruneGate: make(chan struct{}, 1),
 		ptyRecovered:        make(chan struct{}),
@@ -40,7 +36,7 @@ func newForTestingOn(t testing.TB, socketPath string, st *store.Store) *Daemon {
 		tileDocuments:       newTileDocumentWatch(),
 		logger:              nil,
 		ghRegistry:          github.NewClientRegistry(),
-		ptyBackend:          testworld.NewInProcessPTY(nil),
+		ptyBackend:          testworld.NewInProcessPTY(),
 
 		pendingInitialWS: make(map[*wsClient]struct{}),
 		startedCh:        make(chan struct{}),

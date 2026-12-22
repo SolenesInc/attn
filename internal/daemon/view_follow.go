@@ -72,7 +72,7 @@ func (d *Daemon) watchFollowedFolder(folder string, files []string) {
 	if follows.watchers == nil {
 		follows.watchers = map[string]*notebook.FolderWatcher{}
 	}
-	follows.watchers[folder] = d.folderWatch(d.clock, folder,
+	follows.watchers[folder] = openFolderWatch(d.clock, folder,
 		func() { d.scheduleFollowedFolderChange(folder) },
 		func(err error) { d.logf("follow %s: %v", folder, err) })
 	follows.watchers[folder].SetFiles(files)

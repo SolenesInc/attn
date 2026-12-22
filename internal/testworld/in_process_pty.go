@@ -20,11 +20,8 @@ func (b *InProcessPTY) SessionTerminalBuild(harness.TerminalID) (string, bool) {
 	return buildinfo.SnapshotFormat, true
 }
 
-func NewInProcessPTY(manager *pty.Manager) *InProcessPTY {
-	if manager == nil {
-		manager = pty.NewManager(nil)
-	}
-	return &InProcessPTY{manager: manager}
+func NewInProcessPTY() *InProcessPTY {
+	return &InProcessPTY{manager: pty.NewManager(nil)}
 }
 
 func (b *InProcessPTY) SetExitHandler(handler func(ptybackend.ExitInfo)) {

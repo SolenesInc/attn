@@ -53,7 +53,6 @@ func (b *Terminals) ServePTYHost(t testing.TB, clock HostClock) []string {
 	b.SetExitHandler(server.exited)
 	b.SetStateHandler(server.observed)
 	b.mu.Lock()
-	b.served = true
 	b.clock = clock
 	b.mu.Unlock()
 	server.serving.Add(1)

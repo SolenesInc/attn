@@ -91,10 +91,6 @@ func (d *Daemon) harnessHostArtifact() (ptyhost.Artifact, error) {
 	if d.sharedPTYHost != nil {
 		return d.sharedPTYHost.LaunchArtifact(d.life.Context())
 	}
-	if path := strings.TrimSpace(d.harnessHostBinary); path != "" {
-		id, err := ptyhost.HashArtifact(path)
-		return ptyhost.Artifact{ID: id, Path: path}, err
-	}
 	return ptyhost.Artifact{}, errors.New("no checked attn-pty-host build to run chats' agents in")
 }
 

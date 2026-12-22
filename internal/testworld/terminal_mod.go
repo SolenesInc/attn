@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"net"
 	"net/http"
 	"net/url"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/victorarias/attn/internal/bridge/memnet"
 	"github.com/victorarias/attn/internal/claudemod"
 	"github.com/victorarias/attn/internal/ptybackend"
 )
@@ -27,25 +25,11 @@ const (
 
 type terminalModSocket struct {
 	mu       sync.Mutex
-	listener *memnet.Listener
 	reopened chan struct{}
 }
 
-// ListenAgentSocket opens the in-memory socket on which the Claude mods of these terminals reach the daemon. A mod that
-// loses the socket polls again once the next daemon opens it.
-func (b *Terminals) ListenAgentSocket(string) (net.Listener, error) {
-	socket := &b.modSocket
-	socket.mu.Lock()
-	defer socket.mu.Unlock()
-	socket.listener = memnet.Listen()
-	close(socket.reopened)
-	socket.reopened = make(chan struct{})
-	return socket.listener, nil
-}
-
-// DaemonListening tells the Claude mods of terminals that serve a daemon program that the program listens on its agent
-// socket again, as ListenAgentSocket does for a daemon in the test's process. A mod that loses the socket polls again then,
-// and the terminals hold the clock whenever the daemon of process pid does not have a mod's poll waiting.
+// DaemonListening tells the Claude mods of these terminals that the daemon listens on its agent socket again. A mod that
+// loses the socket polls again then, and the terminals hold the clock whenever the daemon of process pid does not have a mod's poll waiting.
 func (b *Terminals) DaemonListening(pid int) {
 	b.mu.Lock()
 	b.daemonPID = pid
@@ -70,7 +54,7 @@ func (b *Terminals) holdWhileAwayLocked(mod *terminalMod) {
 	mod.stopHolding = b.clock.HoldBetweenReceipts("the Claude mod of terminal "+mod.terminal+" polling again", b.daemonPID, claudemod.AwayReceipt(mod.instance), claudemod.WaitingReceipt(mod.instance))
 }
 
-func (s *terminalModSocket) dialPath(ctx context.Context, path string) (net.Conn, error) {
+func (s *terminalModSocket) dial(ctx context.Context, path string) (net.Conn, error) {
 	for {
 		s.mu.Lock()
 		reopened := s.reopened
@@ -78,25 +62,6 @@ func (s *terminalModSocket) dialPath(ctx context.Context, path string) (net.Conn
 		conn, err := (&net.Dialer{}).DialContext(ctx, "unix", path)
 		if err == nil || ctx.Err() != nil {
 			return conn, err
-		}
-		select {
-		case <-reopened:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-	}
-}
-
-func (s *terminalModSocket) dial(ctx context.Context) (net.Conn, error) {
-	for {
-		s.mu.Lock()
-		listener, reopened := s.listener, s.reopened
-		s.mu.Unlock()
-		if listener != nil {
-			conn, err := listener.Dial(ctx)
-			if !errors.Is(err, net.ErrClosed) {
-				return conn, err
-			}
 		}
 		select {
 		case <-reopened:
@@ -150,11 +115,8 @@ func (b *Terminals) loadModLocked(term *Terminal) {
 	}
 	ctx, unload := context.WithCancel(context.Background())
 	mod := &terminalMod{ctx: ctx, unload: unload, stopHolding: func() {}, terminal: string(term.Options.ID), instance: uuid.NewString()}
-	dial := func(context.Context, string, string) (net.Conn, error) { return b.modSocket.dial(ctx) }
-	if b.served {
-		path := terminalModSocketOf(term.Options)
-		dial = func(context.Context, string, string) (net.Conn, error) { return b.modSocket.dialPath(ctx, path) }
-	}
+	path := terminalModSocketOf(term.Options)
+	dial := func(context.Context, string, string) (net.Conn, error) { return b.modSocket.dial(ctx, path) }
 	mod.client = &http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: dial}}
 	term.mod = mod
 	b.holdWhileAwayLocked(mod)

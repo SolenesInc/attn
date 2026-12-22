@@ -143,7 +143,6 @@ type Daemon struct {
 	httpListener          net.Listener
 	httpHandler           http.Handler
 	diagServer            *diag.Server
-	diagListener          net.Listener
 	harnessWSListenerFD   string
 	harnessDiagListenerFD string
 	startedByHomeUnit     bool
@@ -174,7 +173,6 @@ type Daemon struct {
 	warningsMu            sync.RWMutex
 	ptyBackend            ptybackend.Backend
 	sharedPTYHost         *ptybackend.WorkerBackend
-	harnessHostBinary     string
 	chatAgents            chatAgents
 	upgradingMu           sync.Mutex
 	upgradingWorkers      map[harness.TerminalID]chan struct{}
@@ -226,13 +224,9 @@ type Daemon struct {
 	recovering          bool
 	recoverySettled     chan struct{}
 	notebookSync        notebookSyncRuntime
-	notebookSyncWatch   bool
 	notebookMu          sync.Mutex
 	notebookStores      map[string]*notebook.Store
 	rootWatcherMu       sync.Mutex
-	fsWatch             func(*stepclock.Clock, string, string, func([]string)) (*notebook.Watcher, error)
-	folderWatch         func(*stepclock.Clock, string, func(), func(error)) *notebook.FolderWatcher
-	moduleFolderWatch   func(*stepclock.Clock, string, func()) (*notebook.Watcher, error)
 	clock               *stepclock.Clock
 	vitals              *machinevitals.Sampler
 	processes           *machinevitals.Processes
@@ -459,10 +453,6 @@ func New(socketPath string) *Daemon {
 
 	d := &Daemon{
 		recentFileStat:      os.Stat,
-		notebookSyncWatch:   true,
-		fsWatch:             openFsWatch,
-		folderWatch:         openFolderWatch,
-		moduleFolderWatch:   openModuleFolderWatch,
 		listenAgentSocket:   unixsock.ListenAtomically,
 		clock:               stepclock.Process(),
 		vitals:              machinevitals.New(stepclock.Process()),
@@ -597,10 +587,8 @@ func (d *Daemon) Start() error {
 	}
 	d.removeLegacyStateFile()
 	d.ensurePluginSupervisor()
-	if d.ptyBackend == nil {
-		if err := d.startPTYBackend(); err != nil {
-			return err
-		}
+	if err := d.startPTYBackend(); err != nil {
+		return err
 	}
 	d.loadTerminals()
 	if err := d.startEventBus(); err != nil {
@@ -676,13 +664,11 @@ func (d *Daemon) Start() error {
 	if d.home.IdleReason() == "" {
 		d.noticeCommandsCutByRestart()
 	}
-	if d.listener == nil {
-		unixListener, err := unixsock.ListenAtomically(d.socketPath)
-		if err != nil {
-			return err
-		}
-		d.listener = unixListener
+	unixListener, err := unixsock.ListenAtomically(d.socketPath)
+	if err != nil {
+		return err
 	}
+	d.listener = unixListener
 	if err := d.dropStaleCopy(); err != nil {
 		return fmt.Errorf("refresh enrollment before serving commands: %w", err)
 	}
@@ -2482,9 +2468,6 @@ func (d *Daemon) initHTTPServer() {
 }
 
 func (d *Daemon) listenHTTP() error {
-	if d.httpListener != nil {
-		return nil
-	}
 	addr := d.httpServer.Addr
 	var listener net.Listener
 	var err error
@@ -2566,21 +2549,18 @@ func harnessListener(env, rawFD string) (net.Listener, error) {
 }
 
 func (d *Daemon) startDiagServer(addr string) (*diag.Server, error) {
-	if d.diagListener == nil && d.harnessDiagListenerFD != "" {
-		listener, err := harnessListener("ATTN_HARNESS_DIAG_LISTENER_FD", d.harnessDiagListenerFD)
-		if err != nil {
-			return nil, err
-		}
-		d.diagListener = listener
-	}
-	if d.diagListener == nil {
+	if d.harnessDiagListenerFD == "" {
 		return diag.Start(addr, d.diagStats)
 	}
-	if got := d.diagListener.Addr().String(); got != addr {
-		_ = d.diagListener.Close()
+	listener, err := harnessListener("ATTN_HARNESS_DIAG_LISTENER_FD", d.harnessDiagListenerFD)
+	if err != nil {
+		return nil, err
+	}
+	if got := listener.Addr().String(); got != addr {
+		_ = listener.Close()
 		return nil, fmt.Errorf("diagnostics listener is %s, want %s", got, addr)
 	}
-	return diag.Serve(d.diagListener, d.diagStats), nil
+	return diag.Serve(listener, d.diagStats), nil
 }
 
 func (d *Daemon) diagStats() diag.Stats {

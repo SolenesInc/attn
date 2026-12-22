@@ -27,7 +27,6 @@ type Terminals struct {
 	holds          *outsideHolds
 	mu             sync.Mutex
 	clock          HostClock
-	now            func() time.Time
 	terminals      map[harness.TerminalID]*Terminal
 	onExit         func(ptybackend.ExitInfo)
 	onState        func(harness.TerminalID, pty.Observation)
@@ -35,7 +34,6 @@ type Terminals struct {
 	refuseNext     error
 	modSocket      terminalModSocket
 	nextClaudeLate bool
-	served         bool
 	namesNoRuns    bool
 	daemonPID      int
 }
@@ -75,7 +73,7 @@ type terminalStall struct {
 }
 
 func NewTerminals(t testing.TB) *Terminals {
-	b := &Terminals{holds: newOutsideHolds(t), now: time.Now, terminals: map[harness.TerminalID]*Terminal{}, modSocket: terminalModSocket{reopened: make(chan struct{})}}
+	b := &Terminals{holds: newOutsideHolds(t), terminals: map[harness.TerminalID]*Terminal{}, modSocket: terminalModSocket{reopened: make(chan struct{})}}
 	t.Cleanup(func() {
 		b.mu.Lock()
 		defer b.mu.Unlock()
@@ -84,13 +82,6 @@ func NewTerminals(t testing.TB) *Terminals {
 		}
 	})
 	return b
-}
-
-// StampWith has the terminals date what they report by now. They date it by real time otherwise, as a PTY host does.
-func (b *Terminals) StampWith(now func() time.Time) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.now = now
 }
 
 // NameNoRuns has the PTY host these terminals serve leave the run out of every event, as attn-pty-host did through
@@ -107,13 +98,6 @@ func (b *Terminals) nameRun(evt *ptyworker.EventEnvelope, lifecycleID string) {
 	if !b.namesNoRuns {
 		evt.LifecycleID = lifecycleID
 	}
-}
-
-func (b *Terminals) stamp() time.Time {
-	b.mu.Lock()
-	now := b.now
-	b.mu.Unlock()
-	return now()
 }
 
 // HostClock is the stepped clock of a daemon these terminals serve as its PTY host. The terminals hold it while the
@@ -287,10 +271,6 @@ func (b *Terminals) Resize(_ context.Context, id harness.TerminalID, cols, rows,
 	return ptybackend.ResizeResult{Changed: changed}, nil
 }
 
-func (b *Terminals) SetTheme(context.Context, harness.TerminalID, pty.TerminalTheme) error {
-	return nil
-}
-
 func (b *Terminals) Kill(_ context.Context, id harness.TerminalID, sig syscall.Signal) error {
 	b.mu.Lock()
 	term, err := b.lookup(id)
@@ -312,19 +292,7 @@ func (b *Terminals) Kill(_ context.Context, id harness.TerminalID, sig syscall.S
 
 func (b *Terminals) Remove(_ context.Context, id harness.TerminalID) error {
 	b.mu.Lock()
-	return b.removeLocked(id, b.terminals[id])
-}
-
-func (b *Terminals) RemoveRuntime(_ context.Context, id harness.TerminalID, lifecycleID string) error {
-	b.mu.Lock()
 	term := b.terminals[id]
-	if term != nil && term.Options.LifecycleID != lifecycleID {
-		term = nil
-	}
-	return b.removeLocked(id, term)
-}
-
-func (b *Terminals) removeLocked(id harness.TerminalID, term *Terminal) error {
 	if term == nil {
 		b.mu.Unlock()
 		return nil
@@ -362,43 +330,6 @@ func (b *Terminals) RuntimeLifecycle(id harness.TerminalID) (string, bool) {
 	return term.Options.LifecycleID, true
 }
 
-func (b *Terminals) TerminalIDs(context.Context) []harness.TerminalID {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	ids := make([]harness.TerminalID, 0, len(b.terminals))
-	for id, term := range b.terminals {
-		if term.running && term.stall == nil {
-			ids = append(ids, id)
-		}
-	}
-	return ids
-}
-
-func (b *Terminals) Recover(ctx context.Context) (ptybackend.RecoveryReport, error) {
-	b.mu.Lock()
-	var report ptybackend.RecoveryReport
-	replay := make(map[harness.TerminalID]pty.Observation)
-	for _, term := range b.terminals {
-		if term.stall != nil {
-			report.Missing++
-		} else if term.running && term.lastSignal != nil {
-			replay[term.Options.ID] = *term.lastSignal
-		}
-	}
-	notify := b.onState
-	b.mu.Unlock()
-	if notify != nil {
-		for id, signal := range replay {
-			notify(id, pty.Observation{Source: pty.SourceWorkerInfo, Claim: "working", Detail: "watch subscribe replay", At: b.stamp()})
-			notify(id, signal)
-		}
-	}
-	if report.Missing > 0 {
-		<-ctx.Done()
-	}
-	return report, nil
-}
-
 func (b *Terminals) stalled(id harness.TerminalID) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -428,8 +359,6 @@ func (b *Terminals) SessionLikelyAlive(_ context.Context, id harness.TerminalID)
 	}
 	return stall.alive, stall.err
 }
-
-func (b *Terminals) Shutdown(context.Context) error { return nil }
 
 func (b *Terminals) SetExitHandler(fn func(ptybackend.ExitInfo)) {
 	b.mu.Lock()
@@ -576,7 +505,7 @@ func (t *Terminal) WorkerReportsItsProcessRunning() {
 }
 
 func (t *Terminal) observe(source pty.Source, claim, detail string) {
-	t.report(pty.Observation{Source: source, Claim: claim, Detail: detail, At: t.owner.stamp()})
+	t.report(pty.Observation{Source: source, Claim: claim, Detail: detail, At: time.Now()})
 }
 
 func (t *Terminal) report(signal pty.Observation) {
