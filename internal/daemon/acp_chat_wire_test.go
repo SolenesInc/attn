@@ -366,7 +366,8 @@ type chatFake struct {
 	prompted     func(t *testing.T, w *world, session string) string
 	received     func(t *testing.T, w *world) (words string, images []string)
 	taken        func(w *world, session string) int
-	steered      func(t *testing.T, w *world, session, words string, release func())
+	steered      func(t *testing.T, w *world, session, words string, release func()) (images []string)
+	queued       func(t *testing.T, w *world, session, words string)
 	stopped      func(t *testing.T, w *world, session string)
 	continued    func(t *testing.T, w *world, session string)
 	activity     func(t *testing.T, w *world, sender *testworld.Peer, session string)
@@ -403,12 +404,23 @@ func claudeChatFake() chatFake {
 			return task.Prompt, task.Images
 		},
 		taken: func(*world, string) int { return taken },
-		steered: func(t *testing.T, w *world, _, words string, release func()) {
-			release()
-			if got := take(w).Prompt; got != words {
-				t.Fatalf("when its run ended the chat took %q next, want the words sent while it worked", got)
+		steered: func(t *testing.T, w *world, _, words string, release func()) []string {
+			if got := w.AwaitClaudeWaiting(); got != words {
+				t.Fatalf("Claude read %q while it worked, want the words that steer it", got)
 			}
-			current.Answer("steered")
+			release()
+			got := take(w)
+			if got.Prompt != words || got.Priority != "next" {
+				t.Fatalf("Claude took %q at priority %q into its run, want the words sent while it worked, at next", got.Prompt, got.Priority)
+			}
+			got.Answer("steered")
+			return got.Images
+		},
+		queued: func(t *testing.T, w *world, _, words string) {
+			if got := take(w); got.Prompt != words || got.Priority != "" {
+				t.Fatalf("after its run the chat took %q at priority %q, want the words that waited, as a prompt", got.Prompt, got.Priority)
+			}
+			current.Answer("done")
 		},
 		stopped:   func(*testing.T, *world, string) {},
 		continued: func(_ *testing.T, w *world, _ string) { take(w) },
@@ -452,10 +464,17 @@ func acpChatFake(h fakeagent.Harness) chatFake {
 			return read.Text, read.Images
 		},
 		taken: func(w *world, _ string) int { return w.ACPReadCount(acpPrompt) },
-		steered: func(t *testing.T, w *world, _, words string, release func()) {
+		steered: func(t *testing.T, w *world, _, words string, release func()) []string {
+			got := w.AwaitACPRead(acpSteer)
+			if got.Text != words {
+				t.Fatalf("the working agent was steered with %q, want the words sent while it worked", got.Text)
+			}
 			release()
+			return got.Images
+		},
+		queued: func(t *testing.T, w *world, _, words string) {
 			if got := w.AwaitACPRead(acpPrompt).Text; got != words {
-				t.Fatalf("when its run ended the chat took %q next, want the words sent while it worked", got)
+				t.Fatalf("when its run ended the chat took %q next, want the words that waited", got)
 			}
 		},
 		stopped:   func(_ *testing.T, w *world, _ string) { w.AwaitACPRead(acpCancel) },
@@ -475,6 +494,7 @@ func acpChatFake(h fakeagent.Harness) chatFake {
 const (
 	acpPrompt = "session/prompt"
 	acpCancel = "session/cancel"
+	acpSteer  = "_session/steering"
 )
 
 const acpSetConfig = "session/set_config_option"

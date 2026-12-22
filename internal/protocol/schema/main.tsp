@@ -12978,6 +12978,7 @@ model SessionPlaceMessage {
   compact?: boolean;
   ring?: InboxRingRecord;
   user_words?: boolean;
+  after_turn?: boolean;
   turn?: PeerTurn;
   expected_driver_run?: string;
   expected_conversation?: string;
@@ -13602,6 +13603,9 @@ model ChatSendMessage {
   text: string;
   // The ids of the attachments, owned by this chat, that go with the text.
   pictures?: string[];
+  // True makes the words wait for the end of the run that works. Without it
+  // they join that run.
+  after_turn?: boolean;
 }
 
 // Stops the run of a chat. What it said stays. The chat's interrupted row names

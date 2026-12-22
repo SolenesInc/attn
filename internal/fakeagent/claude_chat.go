@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,7 +21,9 @@ import (
 // turn as Claude Code 2.1.353 writes one (attn-chat/text): running and its init as it starts, then the assistant
 // message, the result and idle, all under one session id, the one --resume names when it resumes. An interrupt ends the open turn as the CLI ends an
 // interrupted one (attn-chat/interrupt-during-tool), an error_during_execution result. Each frame carries its own
-// uuid, as the CLI's do.
+// uuid, as the CLI's do. It says what became of each user message sent with a uuid (command_lifecycle): one sent at
+// priority next while a turn runs starts when the turn's words end, in the same run (turns/priority-next-during-text).
+// A message whose uuid it has read before it drops without a word, as 2.1.353 and 2.1.354 did in probes on 2026-12-22.
 func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []byte) int {
 	control, err := dialControl(cfg, nil)
 	if err != nil {
@@ -50,6 +53,7 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 				Instructions string          `json:"appendSystemPrompt"`
 				Snapshot     *bool           `json:"systemPromptSnapshot"`
 				McpServers   json.RawMessage `json:"mcpServers"`
+				CancelQueued bool            `json:"cancel_queued"`
 				Settings     struct {
 					Effort string `json:"effortLevel"`
 				} `json:"settings"`
@@ -57,6 +61,7 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 			Message struct {
 				Content json.RawMessage `json:"content"`
 			} `json:"message"`
+			UUID           string `json:"uuid"`
 			Priority       string `json:"priority"`
 			ClientComposed bool   `json:"client_composed"`
 		}
@@ -80,7 +85,11 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 				c.effort = cmp.Or(message.Request.Settings.Effort, c.effort)
 				c.mu.Unlock()
 			case "interrupt":
-				answer = map[string]any{"still_queued": []any{}}
+				if message.Request.CancelQueued {
+					answer = map[string]any{"still_queued": []any{}, "cancelled": c.cancelQueued()}
+				} else {
+					answer = map[string]any{"still_queued": c.stillQueued()}
+				}
 			}
 			c.write(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": message.RequestID, "response": answer}})
 			if message.Request.Subtype == "interrupt" {
@@ -89,7 +98,11 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 		case "control_response":
 			c.answeredAsk(line)
 		case "user":
-			c.queue(queuedUser{prompt: claudeText(message.Message.Content), images: claudeImages(message.Message.Content), composed: message.ClientComposed, priority: message.Priority})
+			if message.UUID != "" && slices.Contains(c.read, message.UUID) {
+				break
+			}
+			c.read = append(c.read, message.UUID)
+			c.queue(queuedUser{prompt: claudeText(message.Message.Content), images: claudeImages(message.Message.Content), uuid: message.UUID, composed: message.ClientComposed, priority: message.Priority})
 		}
 		line = nil
 	}
@@ -109,11 +122,16 @@ type chatClaude struct {
 	n            int
 	asks         map[string]chan json.RawMessage
 	asked        int
+	read         []string
 }
+
+// claudeWaiting is the method of the ACPRead each user message a stand-in claude keeps while its turn runs makes.
+const claudeWaiting = "claude waiting"
 
 type queuedUser struct {
 	prompt   string
 	images   []string
+	uuid     string
 	composed bool
 	priority string
 	steered  bool
@@ -137,16 +155,18 @@ func (c *chatClaude) write(lines ...any) {
 
 // queue takes a user message as the CLI does: the next turn when none is open, else one more message for the turn
 // after the open one, which takes every message queued by then (attn-chat/two-runs-one-batch).
-func (c *chatClaude) queue(user queuedUser) {
+func (c *chatClaude) queue(message queuedUser) {
+	c.lifecycle("queued", message)
 	c.mu.Lock()
 	if c.open != nil {
-		user.steered = true
-		c.queued = append(c.queued, user)
+		message.steered = true
+		c.queued = append(c.queued, message)
 		c.mu.Unlock()
+		_ = c.control.call(context.Background(), methodACPRead, ACPRead{Method: claudeWaiting, Text: message.prompt}, nil)
 		return
 	}
 	c.mu.Unlock()
-	c.turn(user)
+	c.turn(message)
 }
 
 func (c *chatClaude) next() {
@@ -155,21 +175,84 @@ func (c *chatClaude) next() {
 	c.queued = nil
 	c.mu.Unlock()
 	if len(queued) > 0 {
-		prompts := make([]string, len(queued))
-		var batch queuedUser
-		for i, q := range queued {
-			prompts[i] = q.prompt
-			batch.images = append(batch.images, q.images...)
-			batch.composed = batch.composed || q.composed
-			batch.priority = cmp.Or(batch.priority, q.priority)
-			batch.steered = batch.steered || q.steered
-		}
-		batch.prompt = strings.Join(prompts, "\n")
-		c.turn(batch)
+		c.turn(queued...)
 	}
 }
 
-func (c *chatClaude) turn(user queuedUser) {
+// batch is messages as the one the CLI makes of them.
+func batch(messages []queuedUser) queuedUser {
+	prompts := make([]string, len(messages))
+	var one queuedUser
+	for i, m := range messages {
+		prompts[i] = m.prompt
+		one.images = append(one.images, m.images...)
+		one.composed = one.composed || m.composed
+		one.priority = cmp.Or(one.priority, m.priority)
+		one.steered = one.steered || m.steered
+	}
+	one.prompt = strings.Join(prompts, "\n")
+	return one
+}
+
+// lifecycle writes what became of each of messages sent with a uuid.
+func (c *chatClaude) lifecycle(state string, messages ...queuedUser) {
+	for _, m := range messages {
+		if m.uuid != "" {
+			c.write(map[string]any{"type": "command_lifecycle", "command_uuid": m.uuid, "state": state, "session_id": c.session})
+		}
+	}
+}
+
+// cancelQueued drops the queued messages an interrupt cancels and returns their uuids.
+func (c *chatClaude) cancelQueued() []string {
+	c.mu.Lock()
+	queued := c.queued
+	c.queued = nil
+	c.mu.Unlock()
+	c.lifecycle("cancelled", queued...)
+	return uuidsOf(queued)
+}
+
+func (c *chatClaude) stillQueued() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return uuidsOf(c.queued)
+}
+
+func uuidsOf(messages []queuedUser) []string {
+	uuids := []string{}
+	for _, m := range messages {
+		if m.uuid != "" {
+			uuids = append(uuids, m.uuid)
+		}
+	}
+	return uuids
+}
+
+// ended closes turn, unless messages at priority next wait for its words to end: those it returns, and turn goes on.
+func (c *chatClaude) ended(turn *chatTurn) (steers []queuedUser, interrupted bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if turn.interrupted {
+		return nil, true
+	}
+	var rest []queuedUser
+	for _, m := range c.queued {
+		if m.priority == "next" {
+			steers = append(steers, m)
+		} else {
+			rest = append(rest, m)
+		}
+	}
+	c.queued = rest
+	if len(steers) == 0 {
+		c.open = nil
+	}
+	return steers, false
+}
+
+func (c *chatClaude) turn(messages ...queuedUser) {
+	first := batch(messages)
 	c.mu.Lock()
 	c.n++
 	turn := &chatTurn{n: c.n}
@@ -178,21 +261,30 @@ func (c *chatClaude) turn(user queuedUser) {
 	c.mu.Unlock()
 	init := map[string]any{"type": "system", "subtype": "init", "session_id": c.session, "model": cmp.Or(model, ClaudeDefaultModel), "tools": []string{}, "mcp_servers": []string{}}
 	c.write(map[string]any{"type": "system", "subtype": "session_state_changed", "state": "running", "sdk_host_only": true}, init)
+	c.lifecycle("started", messages...)
 	go func() {
 		dir, _ := os.Getwd()
-		asked := headlessTask{Harness: Claude, Chat: true, Prompt: user.prompt, Images: user.images, Composed: user.composed, Priority: user.priority, Steered: user.steered, Instructions: c.instructions, Snapshot: c.snapshot, MCPServers: c.mcpServers, Session: c.session, Model: model, Effort: effort, launchedAs: launchedAs{Argv: os.Args, Env: os.Environ(), Dir: dir}}
+		asked := headlessTask{Harness: Claude, Chat: true, Prompt: first.prompt, Images: first.images, Composed: first.composed, Priority: first.priority, Steered: first.steered, Instructions: c.instructions, Snapshot: c.snapshot, MCPServers: c.mcpServers, Session: c.session, Model: model, Effort: effort, launchedAs: launchedAs{Argv: os.Args, Env: os.Environ(), Dir: dir}}
 		answer, err := c.headless(asked)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "fake claude:", err)
 			return
 		}
-		c.mu.Lock()
-		ended := turn.interrupted
-		if c.open == turn {
-			c.open = nil
+		steers, interrupted := c.ended(turn)
+		for len(steers) > 0 {
+			c.write(c.said(turn, model, answer)...)
+			c.lifecycle("completed", messages...)
+			c.lifecycle("started", steers...)
+			messages = steers
+			steer := batch(steers)
+			asked.Prompt, asked.Images, asked.Composed, asked.Priority, asked.Steered = steer.prompt, steer.images, steer.composed, steer.priority, true
+			if answer, err = c.headless(asked); err != nil {
+				fmt.Fprintln(os.Stderr, "fake claude:", err)
+				return
+			}
+			steers, interrupted = c.ended(turn)
 		}
-		c.mu.Unlock()
-		if ended {
+		if interrupted {
 			return
 		}
 		defer c.next()
@@ -200,7 +292,9 @@ func (c *chatClaude) turn(user queuedUser) {
 			c.write(c.result(true, answer.Failure), claudeIdle())
 			return
 		}
-		c.answered(turn, model, answer)
+		c.write(c.said(turn, model, answer)...)
+		c.lifecycle("completed", messages...)
+		c.write(claudeIdle())
 		if answer.Idle {
 			asked.Prompt = IdlePrompt
 			idleAnswer, err := c.headless(asked)
@@ -295,7 +389,8 @@ func (c *chatClaude) answeredAsk(line []byte) {
 	}()
 }
 
-func (c *chatClaude) answered(turn *chatTurn, model string, answer headlessAnswer) {
+// said is the frames of the turn's words and its result.
+func (c *chatClaude) said(turn *chatTurn, model string, answer headlessAnswer) []any {
 	id := "msg_fake_" + strconv.Itoa(turn.n)
 	assistant := map[string]any{"type": "assistant", "session_id": c.session, "parent_tool_use_id": nil,
 		"message": map[string]any{"id": id, "role": "assistant", "type": "message", "model": model, "content": []any{map[string]any{"type": "text", "text": answer.Text}}}}
@@ -305,9 +400,7 @@ func (c *chatClaude) answered(turn *chatTurn, model string, answer headlessAnswe
 		if answer.BackgroundTasks != nil {
 			lines = append(lines, c.backgroundTasks(*answer.BackgroundTasks))
 		}
-		lines = append(lines, result, claudeIdle())
-		c.write(lines...)
-		return
+		return append(lines, result)
 	}
 	usage := map[string]any{"input_tokens": answer.Used}
 	if answer.CacheTTL > 0 {
@@ -335,8 +428,7 @@ func (c *chatClaude) answered(turn *chatTurn, model string, answer headlessAnswe
 	if answer.BackgroundTasks != nil {
 		lines = append(lines, c.backgroundTasks(*answer.BackgroundTasks))
 	}
-	lines = append(lines, result, claudeIdle())
-	c.write(lines...)
+	return append(lines, result)
 }
 
 func (c *chatClaude) backgroundTasks(ids []string) map[string]any {
@@ -347,6 +439,7 @@ func (c *chatClaude) backgroundTasks(ids []string) map[string]any {
 	return map[string]any{"type": "system", "subtype": "background_tasks_changed", "session_id": c.session, "tasks": tasks}
 }
 
+// interrupt ends the open turn, and a message still queued then runs as the next one (interrupt/with-queued-message).
 func (c *chatClaude) interrupt() {
 	c.mu.Lock()
 	turn := c.open
@@ -354,12 +447,12 @@ func (c *chatClaude) interrupt() {
 		turn.interrupted = true
 		c.open = nil
 	}
-	c.queued = nil
 	c.mu.Unlock()
 	if turn != nil {
 		result := c.result(true, "")
 		result["terminal_reason"] = "aborted_tools"
 		c.write(result, claudeIdle())
+		c.next()
 	}
 }
 

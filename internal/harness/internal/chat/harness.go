@@ -129,7 +129,20 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 	} else if refusal := c.startRefusal(); refusal != "" {
 		return harness.Custody{Outcome: harness.Deferred, Reason: refusal}
 	}
-	took, err := c.tookAs(ctx, in.Turn)
+	turn := in.Turn
+	if in.Voice == harness.VoiceUser && turn == harness.Queue && !in.AfterTurn {
+		turn = harness.Steer
+	}
+	if turn == harness.Steer {
+		command, err := c.namesCommand(ctx, in.Text)
+		if err != nil {
+			return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
+		}
+		if command {
+			turn = harness.Queue
+		}
+	}
+	took, err := c.tookAs(ctx, turn)
 	if err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}

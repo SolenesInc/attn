@@ -39,6 +39,7 @@ type Mapper interface {
 	Spawn(ctx context.Context, s Spawning) (Spawn, error)
 	Step(st *Step) error
 	Working(ctx context.Context) (bool, error)
+	Steers(ctx context.Context) (bool, error)
 	Offered(agentConfig string) (current string, offered []string)
 	ResolveModel(agentConfig, id string) string
 }
@@ -181,9 +182,8 @@ func (s *Step) Released(call string) bool { return slices.Contains(s.batch.Relea
 
 func (s *Step) Holds() []chatlog.Hold { return slices.Concat(s.Held, s.batch.Hold) }
 
-func (s *Step) Say(id, text string, turn harness.TurnUse) {
-	took, _ := s.chat.tookAs(s.chat.h.host.Life().Context(), turn)
-	s.batch.Inputs = append(s.batch.Inputs, chatlog.Take{Input: chatlog.Input{ID: id, Author: Person(), Text: text, Turn: took}})
+func (s *Step) Say(id, text string) {
+	s.batch.Inputs = append(s.batch.Inputs, chatlog.Take{Input: chatlog.Input{ID: id, Author: Person(), Text: text, Turn: harness.Queue}})
 }
 
 func (s *Step) waiting() bool {

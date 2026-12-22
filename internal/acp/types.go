@@ -16,6 +16,7 @@ const (
 	MethodSessionResume     = "session/resume"
 	MethodSessionPrompt     = "session/prompt"
 	MethodSessionCancel     = "session/cancel"
+	MethodSessionSteering   = "_session/steering"
 	MethodSetConfigOption   = "session/set_config_option"
 	MethodSessionUpdate     = "session/update"
 	MethodRequestPermission = "session/request_permission"
@@ -58,6 +59,15 @@ type InitializeResult struct {
 	AgentCapabilities AgentCapabilities `json:"agentCapabilities"`
 	AgentInfo         *Implementation   `json:"agentInfo,omitempty"`
 	AuthMethods       []AuthMethod      `json:"authMethods"`
+	Meta              InitializeMeta    `json:"_meta"`
+}
+
+type InitializeMeta struct {
+	Steering SteeringCapability `json:"steering"`
+}
+
+type SteeringCapability struct {
+	Supported bool `json:"supported"`
 }
 
 type AgentCapabilities struct {
@@ -284,6 +294,31 @@ type Usage struct {
 	CachedWriteTokens int64 `json:"cachedWriteTokens,omitempty"`
 	ThoughtTokens     int64 `json:"thoughtTokens,omitempty"`
 	TotalTokens       int64 `json:"totalTokens"`
+}
+
+// SteeringParams asks codex-acp 2.13.0, OpenCode 2.4.5 and pi-acp 0.0.36 to add a prompt to the turn that runs.
+type SteeringParams struct {
+	SessionID string         `json:"sessionId"`
+	Prompt    []ContentBlock `json:"prompt"`
+	Meta      SteeringMeta   `json:"_meta"`
+}
+
+type SteeringMeta struct {
+	Steering SteeringIdle `json:"steering"`
+}
+
+type SteeringIdle struct {
+	IdleBehavior string `json:"idleBehavior"`
+}
+
+// SteeringPromptRequired asks the agent to leave the prompt to the client when no turn runs.
+const SteeringPromptRequired = "promptRequired"
+
+const SteeringInjected = "injected"
+
+type SteeringResult struct {
+	Outcome string `json:"outcome"`
+	Reason  string `json:"reason,omitempty"`
 }
 
 type CancelParams struct {

@@ -537,7 +537,7 @@ func TestAnOpenCodeChatRestartedInItsFirstTurnSendsTheWordsQueuedBehindItWithout
 	s.Start()
 	app = s.App()
 	testworld.AwaitSessionFromConnect(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWorking })
-	requireTalked(t, "a send queued behind the first", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "again"}))
+	requireTalked(t, "a send queued behind the first", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "again", AfterTurn: protocol.Ptr(true)}))
 	release()
 	if next := s.AwaitACPRead(acpPrompt).Text; next != "again" {
 		t.Fatalf("after a daemon restart in the session's first turn, OpenCode's next prompt is %q, want the words alone", next)

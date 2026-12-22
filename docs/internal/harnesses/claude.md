@@ -517,9 +517,19 @@ recording or contract page it names.
   background finished" (`attn-chat/background-command`).
 - **Kept running:** attn does not stop an idle chat's claude while the CLI
   reports a background task, so the task's end can still start its turn.
-- **Input during a run:** attn holds a prompt until the run's `result`. When
-  background work then keeps the run open, attn sends the prompt at
-  `priority: "later"` and shows its reply in that run. The CLI starts it at
+- **Steering:** attn sends a steer at `priority: "next"` with a `uuid`, and
+  keeps it as waiting until `command_lifecycle` says `started`. It joins the
+  turn after the running tool. Sent while the turn's last reply streams, it
+  runs as the next turn before one `idle`, so attn shows its reply in the
+  same run (`attn-chat/steer`, `turns/priority-next-during-text`)
+  `[2.1.353]`. A `/compact` or an idle compaction has no run to join, so
+  words sent then wait for its end. Claude Code drops a `uuid` it has read
+  before and says nothing of it (probes on 2026-12-22 `[2.1.354]`), so attn
+  gives each send its own.
+- **Input that waits:** attn holds a queued prompt until the run's `result`.
+  When background work then keeps the run open, attn sends the prompt at
+  `priority: "later"` with a `uuid`, waits for its `started` as for a steer,
+  and shows its reply in that run. The CLI starts it at
   once as a turn of its own, without waiting for the background work
   ([turns](../sdk-contract/turns.md), `turns/priority-later-during-subagent`)
   `[2.1.353]`.
@@ -536,7 +546,10 @@ recording or contract page it names.
   `task_progress` and its status, report and duration from
   `task_notification` (`attn-chat/subagent`).
 - **Stopping:** attn sends `interrupt` once per run, and never before the
-  `initialize` answer. The stopped run's `result` carries a
+  `initialize` answer. It sets `cancel_queued`, because a steer Claude has
+  not started otherwise runs after the stop
+  (`interrupt/with-queued-message`, `interrupt/cancel-queued-message`)
+  `[2.1.353]`. The stopped run's `result` carries a
   `terminal_reason` such as `aborted_tools`, and the CLI exits 1 once its
   stdin ends ([Compaction and interrupt](../sdk-contract/attn-chat.md#compaction-and-interrupt))
   `[2.1.353]`. attn ends a run it stopped as interrupted when the reason

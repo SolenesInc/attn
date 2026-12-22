@@ -120,8 +120,10 @@ func (m *stubMapper) Step(st *Step) error {
 }
 
 func (m *stubMapper) Working(context.Context) (bool, error) { return false, nil }
-func (m *stubMapper) Offered(string) (string, []string)     { return "", nil }
-func (m *stubMapper) ResolveModel(_, id string) string      { return id }
+
+func (m *stubMapper) Steers(context.Context) (bool, error) { return false, nil }
+func (m *stubMapper) Offered(string) (string, []string)    { return "", nil }
+func (m *stubMapper) ResolveModel(_, id string) string     { return id }
 
 func TestConnRunDoesNotReSynthesizeHostGoneAfterJournalEnded(t *testing.T) {
 	dir := t.TempDir()

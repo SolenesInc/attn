@@ -18,6 +18,13 @@ two turns signed in to OpenAI with a ChatGPT account, on 2026-12-16
 - **Instructions:** pi-acp states no `sessionCapabilities.systemPrompt`
   `[0.0.36]`, so attn puts its launch instructions in front of the first
   prompt of each session, worded for the `attn` command.
+- **Steering:** `_session/steering` behaves as
+  [codex-acp's](codex.md#turns-and-sign-in) does. pi-acp answers
+  `injected` once pi has queued the steer, pi reads its queue between two
+  steps, and a cancel drops what it has not read. pi-acp does not say when pi
+  read one, so after a stop attn puts every steer of the stopped run in front
+  of the next prompt (`StopDropsSteers`), and pi can get one twice. Measured on 2026-12-22 against a scripted OpenAI server
+  `[0.0.36, pi 1.3.0]`.
 - **Compaction:** pi-acp sends no `compaction_update`. Its automatic
   compaction is only two `agent_message_chunk` texts, and a manual one
   sends nothing (`dist/index.js`) `[0.0.36]`. So attn logs no notice for

@@ -468,6 +468,17 @@ on spike seed `s-0f85xz`, and
 
 ### Turns and sign-in
 
+- **Steering:** `_session/steering` with `idleBehavior` `promptRequired` adds
+  a prompt to the turn that runs and answers `injected`, or answers
+  `promptRequired` when no turn runs. A `session/cancel` after a steer ends
+  the turn `cancelled`, runs nothing more, and the next prompt works, with
+  the steer's words still in the conversation (2 of 2). `reject_once` ends
+  the turn `cancelled` too, so the words of a refusal go as the next prompt
+  (3 of 3). Live turns on 2026-12-22 `[2.13.0]`. Steered while an approval waited, 8 of 9
+  turns went on after the answer; one hung until the probe's 150 s tripwire,
+  with no cause found, and did not recur in 8 further runs. 8 of 8 turns
+  without a steer went on.
+
 - **Signed out:** a prompt gets `session_info_update` with
   `_meta.codex.threadStatus` `active`, then `systemError`, then error -32000
   `Authentication required` `[2.13.0]`. The chat shows a failed run with
@@ -491,9 +502,9 @@ on spike seed `s-0f85xz`, and
   sandboxed command gets no card. `read-only`, the one stricter preset, asks
   before edits too. `agent` has Codex's reviewer answer `[2.13.0]` (read from
   the source).
-- **Not measured:** how a turn ends, a cancel, a second prompt during a turn,
-  usage and cost, permission options, what each mode asks about, and kills in
-  a turn. `test-accounts` holds no Codex sign-in (plot `s-02kyhc` F28).
+- **Not measured:** a second `session/prompt` during a turn, usage and cost,
+  permission options, what each mode asks about, and kills in a turn.
+  `test-accounts` holds no Codex sign-in (plot `s-02kyhc` F28).
 - **Idle cost:** two processes, 259 MB, and 590 ms of CPU in 20 idle seconds
   while signed out `[2.13.0]`. No journal shows how Codex marks a command it
   leaves running, so attn cannot tell an idle agent from one whose command

@@ -27,6 +27,7 @@ func (d *Daemon) registerChatParts(parts map[string]machinePart) {
 func (d *Daemon) handleChatSend(client *wsClient, msg *protocol.ChatSendMessage) {
 	d.inChatProfile(client, msg.SessionID, msg.RequestID, func(ctx context.Context) (chatAnswer, error) {
 		delivery := sessionmonitor.ComposedInput(msg.RequestID, msg.Text)
+		delivery.AfterTurn = protocol.Deref(msg.AfterTurn)
 		if strings.TrimSpace(msg.Text) == "/compact" {
 			if len(msg.Pictures) > 0 {
 				return chatAnswer{}, errors.New("/compact takes no pictures")

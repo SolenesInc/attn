@@ -23,8 +23,12 @@ var recordedJournals embed.FS
 
 // recordedACPAgents are the harness commands the fake plays attn's own journal of a real agent for, by the name it
 // runs under. A model switch the journal does not have next gets the efforts the agent offered on that model in its
-// sweep, journals/<agent>.efforts.json.
+// sweep, journals/<agent>.efforts.json. A prompt AgyHolds runs until the next prompt, which joins its turn: agy 1.5.25
+// then answers the first with end_turn at once and the second when the turn ends.
 var recordedACPAgents = map[string]string{"agy": "agy.journal", "antigravity": "agy.journal"}
+
+// AgyHolds is the prompt whose turn a fake agy holds until the next prompt.
+const AgyHolds = "hold for more"
 
 func runRecordedACP(journal string) int {
 	data, err := recordedJournals.ReadFile(path.Join("journals", journal))
@@ -53,6 +57,7 @@ func runRecordedACP(journal string) int {
 			a.tell(read)
 		}
 	}
+	var held json.RawMessage
 	switcher := sweepOf(strings.TrimSuffix(journal, ".journal")).switcher(script)
 	resumed := resumeAnswer(script)
 	return playACP(os.Stdin, os.Stdout, io.Discard, script, heard, func(l acpLine, matchesNext bool) ([]any, bool) {
@@ -63,7 +68,24 @@ func runRecordedACP(journal string) int {
 					Text string `json:"text"`
 				} `json:"prompt"`
 			}
-			if json.Unmarshal(l.Params, &p) == nil && len(p.Prompt) == 1 && p.Prompt[0].Text == "/compact" {
+			if json.Unmarshal(l.Params, &p) != nil || len(p.Prompt) != 1 {
+				return nil, false
+			}
+			switch {
+			case p.Prompt[0].Text == AgyHolds:
+				heard(l)
+				held = l.ID
+				return []any{}, true
+			case held != nil:
+				heard(l)
+				first := held
+				held = nil
+				return []any{
+					map[string]any{"jsonrpc": "2.0", "id": first, "result": map[string]any{"stopReason": "end_turn"}},
+					map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"sessionId": p.SessionID, "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "you added: " + p.Prompt[0].Text}}}},
+					map[string]any{"jsonrpc": "2.0", "id": l.ID, "result": map[string]any{"stopReason": "end_turn"}},
+				}, true
+			case p.Prompt[0].Text == "/compact":
 				heard(l)
 				waitACPCompactGate()
 				return []any{

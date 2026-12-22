@@ -532,6 +532,76 @@ func TestSlashCompactSentWhileARunWorksWaitsForItsEndInsteadOfSteeringIntoIt(t *
 	})
 }
 
+func TestWordsSentToACompactingChatJoinTheRunThatCompactsAndWaitOutACompactionOnRequest(t *testing.T) {
+	waits := func(t *testing.T, app *testworld.Peer, screen *chatScreen, session, words string) bool {
+		t.Helper()
+		requireTalked(t, "words while the chat compacts", talkToChat(app, words, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: words, SessionID: protocol.SessionID(session), Text: words}))
+		var queued protocol.ChatQueuedInput
+		screen.awaitState(func(s protocol.ChatState) bool {
+			i := slices.IndexFunc(s.Inbox, func(in protocol.ChatQueuedInput) bool { return in.Text == words })
+			if i >= 0 {
+				queued = s.Inbox[i]
+			}
+			return i >= 0
+		})
+		return !queued.Steer
+	}
+	t.Run("claude compacts when full", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		app := w.App()
+		session := claudeChatFake().idle(t, w, app)
+		screen := watchChat(t, app, session, "screen-1", nil)
+		screen.next()
+		mark := sendToChat(t, app, session, "words-1", "a long task")
+		w.HeadlessTask().StartCompacting()
+		testworld.AwaitSessionSince(app, mark, session, compactingSession)
+		if waits(t, app, screen, session, "only the payment step") {
+			t.Fatal("words sent while a run compacts wait for the run's end, want them in the run")
+		}
+		w.HeadlessTask().Compacted(980_009, 2_900)
+		w.HeadlessTask().Answer("")
+		joined := w.HeadlessTask()
+		if joined.Prompt != "only the payment step" || joined.Priority != "next" {
+			t.Fatalf("after the compaction Claude took %q at priority %q, want the words at next", joined.Prompt, joined.Priority)
+		}
+		joined.Answer("done")
+	})
+	t.Run("claude on request", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		app := w.App()
+		session := claudeChatFake().idle(t, w, app)
+		screen := watchChat(t, app, session, "screen-1", nil)
+		screen.next()
+		mark := sendToChat(t, app, session, "compact-1", "/compact")
+		w.HeadlessTask().StartCompacting()
+		testworld.AwaitSessionSince(app, mark, session, compactingSession)
+		if !waits(t, app, screen, session, "only the payment step") {
+			t.Fatal("words sent during /compact say they steer, want them queued: there is no run to join")
+		}
+		w.HeadlessTask().Compacted(400_000, 30_000)
+		w.HeadlessTask().Answer("")
+		next := w.HeadlessTask()
+		if next.Prompt != "only the payment step" || next.Priority != "" {
+			t.Fatalf("after /compact Claude took %q at priority %q, want the words as a plain prompt", next.Prompt, next.Priority)
+		}
+		next.Answer("done")
+	})
+	t.Run("opencode on request", func(t *testing.T) {
+		w := newWorld(t, fakeagent.OpenCode)
+		app := w.App()
+		session := acpChatFake(fakeagent.OpenCode).idle(t, w, app)
+		screen := watchChat(t, app, session, "screen-1", nil)
+		screen.next()
+		release := w.HoldACPCompact()
+		defer release()
+		mark := sendToChat(t, app, session, "compact-1", "/compact")
+		testworld.AwaitSessionSince(app, mark, session, compactingSession)
+		if !waits(t, app, screen, session, "only the payment step") {
+			t.Fatal("words sent during /compact say they steer, want them queued: there is no run to join")
+		}
+	})
+}
+
 func TestACompactingCloseOnAChatCompactsAndClosesCleanly(t *testing.T) {
 	t.Run("claude", func(t *testing.T) {
 		w := newWorld(t, fakeagent.Claude)

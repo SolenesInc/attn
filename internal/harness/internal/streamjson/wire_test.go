@@ -67,6 +67,11 @@ func backgroundTasks(ids ...string) step {
 	return emit(map[string]any{"type": "system", "subtype": "background_tasks_changed", "tasks": tasks})
 }
 
+// lifecycle says what became of the user message the script read last.
+func lifecycle(state string) step {
+	return emit(map[string]any{"type": "command_lifecycle", "command_uuid": "", "state": state})
+}
+
 func keepAlive() step { return step{"emit": map[string]any{"type": "keep_alive"}} }
 
 // scripted is a world whose claude runs a CLI script, gated so the test lets it write one line at a time.
@@ -154,28 +159,71 @@ func TestARestartBatchWithATurnClaudeStartedItselfEndsEachRunInOrder(t *testing.
 	}
 }
 
-func TestASteerWhileBackgroundWorkRunsGoesAtLaterAndTheRunEndsOnce(t *testing.T) {
+func TestWordsWhileBackgroundWorkRunsReachClaudeAndTheRunEndsOnce(t *testing.T) {
 	w := scripted(t,
 		expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"),
 		state("running"), systemInit(), assistant("started a subagent"), backgroundTasks("agent-1"), result("started a subagent", 0.01),
-		expect("user"), assistant("here is the answer"), result("here is the answer", 0.02), backgroundTasks(), state("idle"),
+		expect("user"), lifecycle("queued"), lifecycle("started"), assistant("here is the answer"), result("here is the answer", 0.02), backgroundTasks(), state("idle"),
 	)
 	w.deliver("first", "look around", harness.VoiceUser)
 	w.release(1)
 	w.passed(2)
-	w.deliver("steer", "and the tests too", harness.VoiceUser)
 	w.release(5)
+	w.until("Claude answers and its subagent works on", "", func(j journalRead) bool { return j.written >= 6 })
+	w.deliver("more", "and the tests too", harness.VoiceUser)
 	w.passed(3)
-	w.release(4)
-	w.until("the run ends", "", func(j journalRead) bool { return j.written >= 10 })
+	w.release(6)
+	w.until("the run ends", "", func(j journalRead) bool { return j.written >= 12 })
 	requireKinds(t, w, "user look around", "assistant", "user and the tests too", "assistant", "end answered completed")
-	lines := w.stdin()
-	var steer struct {
-		Priority string `json:"priority"`
+}
+
+func TestStopGivesBackWordsClaudeHasNotReadInATurnItsBackgroundWorkBegan(t *testing.T) {
+	w := scripted(t,
+		expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"),
+		state("running"), systemInit(), assistant("started two subagents"), backgroundTasks("agent-1", "agent-2"), result("started two subagents", 0.01),
+		backgroundTasks("agent-2"), systemInit(), toolUse("toolu_make", "Bash", map[string]any{"command": "make"}),
+		expect("user"), lifecycle("queued"),
+		expect("control_request/interrupt"), lifecycle("cancelled"), result("stopped", 0.02), backgroundTasks(), state("idle"),
+	)
+	w.deliver("first", "look around", harness.VoiceUser)
+	w.release(1)
+	w.passed(2)
+	w.release(8)
+	w.until("a subagent's end starts a turn of Claude's own", "", func(j journalRead) bool { return j.written >= 9 })
+	w.deliver("words", "do not push yet", harness.VoiceUser)
+	w.passed(3)
+	w.release(1)
+	w.until("Claude queues the words", "", func(j journalRead) bool { return j.written >= 10 })
+	if err := w.h.Interrupt(context.Background(), session, "stop"); err != nil {
+		t.Fatal(err)
 	}
-	if err := json.Unmarshal(lines[len(lines)-1], &steer); err != nil || steer.Priority != "later" {
-		t.Fatalf("the steer went to Claude as %s, want it at priority later", lines[len(lines)-1])
+	w.release(4)
+	w.until("the run ends", "", func(j journalRead) bool { return j.written >= 14 })
+	var back []string
+	for _, e := range w.entries() {
+		if n, ok := e.Data.(chatlog.Notice); ok && n.Event == chatlog.NoticeInterrupted {
+			for _, in := range n.Withdrawn {
+				back = append(back, in.Text)
+			}
+		}
 	}
+	if !slices.Equal(back, []string{"do not push yet"}) || slices.Contains(kinds(w.entries()), "user do not push yet") {
+		t.Fatalf("the stop gives back %q and the chat holds %q, want the words Claude never read given back and not shown as said", back, kinds(w.entries()))
+	}
+}
+
+func TestASteerClaudeDiedWithoutTakingReachesTheNextAgentOnce(t *testing.T) {
+	w := scripted(t, expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"),
+		state("running"), systemInit(), toolUse("toolu_make", "Bash", map[string]any{"command": "make"}), expect("user"), step{"exit": 1})
+	w.deliver("first", "build it", harness.VoiceUser)
+	w.release(4)
+	w.until("the command runs", "", func(j journalRead) bool { return j.written >= 4 })
+	w.deliver("steer", "and the tests too", harness.VoiceUser)
+	first := w.until("the agent exits", "", func(j journalRead) bool { return j.exited }).Journal.Host
+	w.release(1)
+	w.until("the next agent reads the words", first, func(j journalRead) bool { return j.written >= 1 })
+	w.passed(2)
+	requireKinds(t, w, "user build it", "call", "end cut_short", "user and the tests too")
 }
 
 func TestAPromptThatArrivesDuringAnIdleStopStartsTheNextAgent(t *testing.T) {

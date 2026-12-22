@@ -11,11 +11,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"golang.org/x/mod/semver"
 
 	"github.com/victorarias/attn/internal/approvaljudge"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/claudesdk"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/approval"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -24,6 +26,7 @@ import (
 
 const (
 	priorityLater        = "later"
+	priorityNext         = "next"
 	interruptRef         = "interrupt"
 	attnAuthor           = "attn"
 	resumeTargetNotFound = "resume_target_not_found"
@@ -174,6 +177,26 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 		Ready:            true,
 		ActiveTurn:       m.turn.Open,
 		CanSendWhileOpen: fx.s.Replied && len(fx.s.Core.Tasks()) > 0,
+		Steers:           m.turn.Compact == "",
+		Steer: func(in chatlog.Input) error {
+			pictures, err := imageBlocks(m.c.Log(), in.Pictures)
+			if err != nil {
+				return err
+			}
+			priority := priorityNext
+			if in.Turn != harness.Steer {
+				priority = priorityLater
+			}
+			id := steerUUID(in.ID, fx.st.Head.Position)
+			line, err := userLine(in.Text, pictures, in.Author.ID == attnAuthor, priority, id)
+			if err != nil {
+				return err
+			}
+			fx.feed(claudesdk.Send{At: m.now(), Message: claudesdk.UserMessage{Raw: line}})
+			fx.s.Steering, fx.dirty = append(slices.Clone(fx.s.Steering), steering{Input: in.ID, UUID: id}), true
+			return fx.err
+		},
+		Unanswered: fx.s.steeringInputs(),
 		CancelHolds: func() {
 			approval.Cancel(fx.st, port{fx})
 			fx.drain()
@@ -185,7 +208,7 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 			if !fx.s.Core.RunOpen() || fx.s.Interrupted {
 				return fx.s.Interrupted, nil
 			}
-			fx.feed(claudesdk.Call{At: m.now(), Ref: interruptRef + "/" + strconv.FormatInt(fx.st.Head.Position, 10), Request: claudesdk.InterruptRequest{}})
+			fx.feed(claudesdk.Call{At: m.now(), Ref: interruptRef + "/" + strconv.FormatInt(fx.st.Head.Position, 10), Request: claudesdk.InterruptRequest{CancelQueued: true}})
 			fx.s.Interrupted, fx.dirty = true, true
 			return true, fx.err
 		},
@@ -193,10 +216,6 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 			return fx.reconcile(drift, m.turn.Open)
 		},
 		Send: func(in chatlog.Input, _ chat.ReconcilePlan, catchUp string) error {
-			priority := ""
-			if m.turn.Open {
-				priority = priorityLater
-			}
 			var text string
 			var composed bool
 			if in.Compact != "" {
@@ -211,7 +230,7 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 			if err != nil {
 				return err
 			}
-			line, err := userLine(text, pictures, composed, priority)
+			line, err := userLine(text, pictures, composed, "", "")
 			if err != nil {
 				return err
 			}
@@ -236,6 +255,7 @@ type userMessage struct {
 	Type            string      `json:"type"`
 	Message         userContent `json:"message"`
 	ParentToolUseID *string     `json:"parent_tool_use_id"`
+	UUID            string      `json:"uuid,omitempty"`
 	Priority        string      `json:"priority,omitempty"`
 	ClientComposed  bool        `json:"client_composed,omitempty"`
 }
@@ -273,7 +293,7 @@ func imageBlocks(log *chatlog.Chat, pictures []protocol.ChatPicture) ([]any, err
 	return blocks, nil
 }
 
-func userLine(text string, pictures []any, composed bool, priority string) ([]byte, error) {
+func userLine(text string, pictures []any, composed bool, priority, id string) ([]byte, error) {
 	content := any(text)
 	if len(pictures) > 0 {
 		if text != "" {
@@ -281,7 +301,11 @@ func userLine(text string, pictures []any, composed bool, priority string) ([]by
 		}
 		content = pictures
 	}
-	return json.Marshal(userMessage{Type: "user", Message: userContent{Role: "user", Content: content}, Priority: priority, ClientComposed: composed})
+	return json.Marshal(userMessage{Type: "user", Message: userContent{Role: "user", Content: content}, UUID: id, Priority: priority, ClientComposed: composed})
+}
+
+func steerUUID(input string, position int64) string {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte(input+"/"+strconv.FormatInt(position, 10))).String()
 }
 
 func (m *mapper) end(st *chat.Step, id string, end chatlog.End, at int64, quiet bool) {
@@ -306,6 +330,8 @@ func (m *mapper) Working(ctx context.Context) (bool, error) {
 	s, err := decodeSaved(raw)
 	return err == nil && (s.Core.RunOpen() || s.Compact != ""), nil
 }
+
+func (m *mapper) Steers(ctx context.Context) (bool, error) { return m.Working(ctx) }
 
 func (m *mapper) Offered(agentConfig string) (string, []string) {
 	c := configOf(agentConfig)
@@ -428,6 +454,10 @@ func (fx *effects) Yield(y claudesdk.Yield) {
 		fx.systemInit(m.Raw)
 		return
 	}
+	if l, ok := m.CommandLifecycle(); ok {
+		fx.steered(l)
+		return
+	}
 	if fx.task(m) || fx.notice(m) || fx.rateLimit(m) {
 		return
 	}
@@ -452,6 +482,21 @@ func (fx *effects) Yield(y claudesdk.Yield) {
 	if m.Type == "result" {
 		fx.s.Replied, fx.dirty = true, true
 	}
+}
+
+func (fx *effects) steered(l claudesdk.CommandLifecycle) {
+	sent := slices.IndexFunc(fx.s.Steering, func(s steering) bool { return s.UUID == l.CommandUUID })
+	if sent < 0 || l.State == claudesdk.CommandQueued {
+		return
+	}
+	id := fx.s.Steering[sent].Input
+	fx.s.Steering, fx.dirty = slices.Delete(slices.Clone(fx.s.Steering), sent, sent+1), true
+	waits := slices.IndexFunc(fx.stored, func(in chatlog.Input) bool { return in.ID == id })
+	if waits < 0 || l.State == claudesdk.CommandCancelled {
+		return
+	}
+	fx.m.turn.Take(fx.st, &fx.stored, fx.stored[waits], fx.at())
+	fx.s.Replied = false
 }
 
 func (fx *effects) systemInit(raw json.RawMessage) {

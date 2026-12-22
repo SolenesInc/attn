@@ -128,8 +128,8 @@ describes.
 A message to a working agent waits until its turn ends, unless the sender
 chooses otherwise or the turn has run for 20 minutes. `--steer` puts the message into the running turn at the
 agent's next step, and `--interrupt` stops the turn and starts the next one
-with the message. Both reach Claude Code sessions with the Claude mod and shared
-Codex sessions. For other agents
+with the message. Both reach Claude Code sessions with the Claude mod, shared
+Codex sessions and chats on every harness. For other agents
 the message waits for the turn to end, and the sender is told why.
 
 A turn that has run for 20 minutes may not end soon, so Attn calls it in

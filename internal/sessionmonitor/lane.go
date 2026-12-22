@@ -79,6 +79,7 @@ type Delivery struct {
 	AllowUserComposer    bool
 	BypassInitialGate    bool
 	Compact              bool
+	AfterTurn            bool
 	Ring                 *protocol.InboxRingRecord
 }
 
@@ -347,7 +348,7 @@ func (m *Monitor) awaitPlacementLocked() {
 }
 
 func (m *Monitor) overtimeSteerLocked(delivery Delivery) (Delivery, bool) {
-	waitsForTurnEnd := delivery.Turn == harness.Queue && !delivery.Compact && !PromptReady(m.state.State, m.reason)
+	waitsForTurnEnd := delivery.Turn == harness.Queue && !delivery.AfterTurn && !delivery.Compact && !PromptReady(m.state.State, m.reason)
 	if !waitsForTurnEnd || !m.runs.overtime.Began() {
 		return delivery, false
 	}
@@ -474,7 +475,7 @@ func (l *lane) unlockedWhilePlacing(work func()) {
 }
 
 func (l *lane) placeOverConversationLocked(ctx context.Context, delivery Delivery, duringQuestion bool) (Attempt, bool) {
-	in := harness.Input{ID: delivery.ID.String(), Text: delivery.Text, Pictures: delivery.Pictures, Voice: delivery.voice, Ring: delivery.Ring, Turn: delivery.Turn, PendingApproval: duringQuestion, AskedInTurn: l.questionInTurn}
+	in := harness.Input{ID: delivery.ID.String(), Text: delivery.Text, Pictures: delivery.Pictures, Voice: delivery.voice, Ring: delivery.Ring, Turn: delivery.Turn, AfterTurn: delivery.AfterTurn, PendingApproval: duringQuestion, AskedInTurn: l.questionInTurn}
 	facts := l.monitor.sessionFactsLocked()
 	var custody harness.Custody
 	l.unlockedWhilePlacing(func() {

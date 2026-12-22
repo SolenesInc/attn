@@ -12,6 +12,9 @@ type PumpOptions struct {
 	Ready            bool
 	ActiveTurn       bool
 	CanSendWhileOpen bool
+	Steers           bool
+	Steer            func(in chatlog.Input) error
+	Unanswered       []string
 	StopOnSwitch     bool
 	CancelHolds      func()
 	SendCancel       func() (bool, error)
@@ -21,6 +24,8 @@ type PumpOptions struct {
 	OnUserEntry      func(entry chatlog.Entry)
 	AfterSend        func(in chatlog.Input)
 }
+
+func (o PumpOptions) unanswered(in chatlog.Input) bool { return slices.Contains(o.Unanswered, in.ID) }
 
 func NextInput(stored []chatlog.Input) (chatlog.Input, bool) {
 	if len(stored) == 0 {
@@ -42,9 +47,15 @@ func (t *Turn) Pump(ctx context.Context, st *Step, stored *[]chatlog.Input, opts
 		if err != nil {
 			return err
 		}
-		if !opts.CanSendWhileOpen || cancelled || t.Stopped {
+		if cancelled || t.Stopped {
 			return nil
 		}
+		if !opts.CanSendWhileOpen || slices.ContainsFunc(*stored, opts.unanswered) {
+			return t.steer(st, *stored, opts)
+		}
+	}
+	if slices.ContainsFunc(*stored, opts.unanswered) {
+		return nil
 	}
 	if opts.StopOnSwitch && st.Switching() {
 		if !st.Ending() {
@@ -69,6 +80,9 @@ func (t *Turn) Pump(ctx context.Context, st *Step, stored *[]chatlog.Input, opts
 	if t.Open && isCompact {
 		return nil
 	}
+	if opts.ActiveTurn {
+		return opts.Steer(in)
+	}
 	catchUp := ""
 	if !isCompact && st.Head.Owed != nil {
 		told, err := CatchUp(ctx, st.chat.Log(), *st.Head.Owed, st.chat.Tools().HasAttn())
@@ -81,22 +95,42 @@ func (t *Turn) Pump(ctx context.Context, st *Step, stored *[]chatlog.Input, opts
 	if err := opts.Send(in, plan, catchUp); err != nil {
 		return err
 	}
-	st.Input(chatlog.Move{ID: in.ID, To: chatlog.InputSent})
-	*stored = RemoveInput(*stored, in.ID)
 	now := st.Now()
 	if opts.BeforeBegin != nil {
 		opts.BeforeBegin(in, now)
 	}
-	if added, ok := t.Begin(st, in, now); ok && opts.OnUserEntry != nil {
+	if added, ok := t.Take(st, stored, in, now); ok && opts.OnUserEntry != nil {
 		opts.OnUserEntry(added)
 	}
 	if opts.AfterSend != nil {
 		opts.AfterSend(in)
 	}
-	if !isCompact && st.chat != nil {
-		st.chat.h.host.Events().Prompt(harness.FromSession(st.chat.ID()), st.chat.h.host.Clock().Now(), harness.Prompt{Text: in.Text, Live: true, Titles: true})
+	return nil
+}
+
+func (t *Turn) steer(st *Step, stored []chatlog.Input, opts PumpOptions) error {
+	if !opts.Ready || !opts.Steers || st.Ending() || st.Switching() {
+		return nil
+	}
+	for _, in := range stored {
+		if in.Turn != harness.Steer || opts.unanswered(in) {
+			continue
+		}
+		if err := opts.Steer(in); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+func (t *Turn) Take(st *Step, stored *[]chatlog.Input, in chatlog.Input, at int64) (chatlog.Entry, bool) {
+	st.Input(chatlog.Move{ID: in.ID, To: chatlog.InputSent})
+	*stored = RemoveInput(*stored, in.ID)
+	added, ok := t.Begin(st, in, at)
+	if in.Compact == "" && st.chat != nil {
+		st.chat.h.host.Events().Prompt(harness.FromSession(st.chat.ID()), st.chat.h.host.Clock().Now(), harness.Prompt{Text: in.Text, Live: true, Titles: true})
+	}
+	return added, ok
 }
 
 func (t *Turn) ReportActivity(st *Step, running, exited, quietCompact bool, stored []chatlog.Input) {

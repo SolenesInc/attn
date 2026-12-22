@@ -474,6 +474,12 @@ func (w *World) AwaitACPRead(method string) fakeagent.ACPRead {
 	return w.kit.AwaitACPRead(method)
 }
 
+// AwaitClaudeWaiting is the next user message that a stand-in claude of the world read while its turn ran.
+func (w *World) AwaitClaudeWaiting() string {
+	w.T.Helper()
+	return w.kit.AwaitClaudeWaiting()
+}
+
 // DropACPReads forgets the reads of method the world's scripted ACP agents read so far, such as a catalog probe's
 // model switches.
 func (w *World) DropACPReads(method string) { w.kit.DropACPReads(method) }

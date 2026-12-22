@@ -1,1 +1,1 @@
-{"call":"interrupt","result":{"still_queued":[]}}
+{"call":"interrupt","result":{"still_queued":[],"cancelled":[]}}

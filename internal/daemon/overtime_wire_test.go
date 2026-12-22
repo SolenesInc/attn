@@ -163,6 +163,27 @@ func TestASharedCodexRunPastTwentyMinutesTakesItsMailAndTheUsersWordsInItsRunnin
 	stayedWorkingOnOneTurn(t, app, session, before, func() { run.Reply("Rebased. <!-- attn:state=idle -->") })
 }
 
+func TestAChatsRunPastTwentyMinutesTakesItsMailInItsRunningTurn(t *testing.T) {
+	w, _, session, _ := workingACPChat(t)
+	cli := w.Client()
+	w.awaitArmed(sessionmonitor.OvertimeTimer)
+	early := sendAgentMessage(t, cli, "lead", session, "rebase onto main")
+	if early.Status != protocol.AgentMsgStatusQueued {
+		t.Fatalf("a message to a run under 20 minutes = %+v, want queued for the turn's end", early)
+	}
+	w.advance(sessionmonitor.OvertimeAfter)
+	if got := w.AwaitACPRead(acpSteer).Text; !strings.Contains(got, inboxDoorbell) || strings.Contains(got, "rebase") {
+		t.Fatalf("in overtime the working chat was steered with %q, want one inbox doorbell and no message body", got)
+	}
+	if got := inboxContents(readInbox(t, cli, session, 0).Items); got != "rebase onto main" {
+		t.Fatalf("the chat read %q from its inbox mid-turn, want the queued message", got)
+	}
+	late := sendAgentMessage(t, cli, "lead", session, "and run the linter")
+	if late.Status != protocol.AgentMsgStatusNotified || !strings.Contains(late.Detail, overtimeReceipt) {
+		t.Fatalf("a message to a run in overtime = %+v, want notified with %q", late, overtimeReceipt)
+	}
+}
+
 func TestAPluginDriverRunPastTwentyMinutesKeepsItsMailForTheTurnsEnd(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()

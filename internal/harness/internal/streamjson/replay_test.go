@@ -297,6 +297,7 @@ var runs = map[string][]string{
 	"attn-chat/refusal-retry":         {"user write the risky summary", "notice info", "end answered completed"},
 	"attn-chat/resume":                {"user remember the word kestrel", "end answered completed", "user which word did I give you", "end answered completed"},
 	"attn-chat/signed-out":            {"user answer while signed out", "end failed api_error signed_out"},
+	"attn-chat/steer":                 {"user run the build", "user and say the second line", "end answered completed"},
 	"attn-chat/subagent":              {"user ask a subagent about the readme", "end answered completed"},
 	"attn-chat/text":                  {"user say hello", "end answered completed"},
 	"attn-chat/thinking":              {"user think, then greet", "end answered completed"},

@@ -14,9 +14,9 @@ import (
 // ScriptClaude is the scripted CLI: each process it starts runs the scenario's cli script, for the failures and
 // frames the real CLI rarely shows. expect reads one stdin line and stops with exit 1 when its kind differs, a kind
 // without a subtype matching every subtype; emit_raw writes a line as given and logs it as the tap would; answer
-// writes a control_response to the last control request read, with that request's id; ask writes a CLI-to-SDK
-// control request, whose answer a later expect of a control_response reads; cancel cancels the last ask. ignore_eof
-// keeps the CLI running after stdin ends, and ignore_sigterm records SIGTERM and carries on. An expect of stdin_end
+// writes a control_response to the last control request read, with that request's id; an emitted
+// command_lifecycle names the last user message read that had a uuid; ask writes a CLI-to-SDK control request, whose
+// answer a later expect of a control_response reads; cancel cancels the last ask. ignore_eof keeps the CLI running after stdin ends, and ignore_sigterm records SIGTERM and carries on. An expect of stdin_end
 // waits for stdin to end, and sleep waits, on the bubble's clock in process. After the last step it reads stdin to
 // its end and exits 0. An exit step exits as the step before it writes, so the process log holds no stdin end or
 // signal that reaches the process after that write, though it still holds any stdin line. As the executable it records its own process log, and its exit observer records its
@@ -38,6 +38,7 @@ type scripted struct {
 	ignoreEOF     bool
 	ignoreSigterm bool
 	lastRequest   string
+	lastUser      string
 	asks          []string
 	asked         int
 	lastAsk       string
@@ -78,6 +79,9 @@ func (s *scripted) run(steps []sdkparity.CLIStep) cliEnd {
 			if id := requestID(line); id != "" {
 				s.lastRequest = id
 			}
+			if id := userUUID(line); id != "" {
+				s.lastUser = id
+			}
 			if id, ok := responseID(line); ok {
 				if !slices.Contains(s.asks, id) {
 					return s.diverge("step %d: the control_response answers %q, which no open ask has", i+1, id)
@@ -85,9 +89,13 @@ func (s *scripted) run(steps []sdkparity.CLIStep) cliEnd {
 				s.asks = slices.DeleteFunc(s.asks, func(a string) bool { return a == id })
 			}
 		case step.Answer != nil:
-			err = s.emit(withID(step.Answer, "response", s.lastRequest), false)
+			err = s.emit(withID(step.Answer, "response", "request_id", s.lastRequest), false)
 		case step.Emit != nil:
-			err = s.emit(step.Emit, step.Unterminated)
+			frame := step.Emit
+			if sdkparity.FrameKind(frame) == "command_lifecycle" && s.lastUser != "" {
+				frame = withID(frame, "", "command_uuid", s.lastUser)
+			}
+			err = s.emit(frame, step.Unterminated)
 		case step.EmitRaw != nil:
 			line := sdkparity.LineEvent(sdkparity.DirOut, []byte(*step.EmitRaw))
 			line.Unterminated = step.Unterminated
@@ -98,7 +106,7 @@ func (s *scripted) run(steps []sdkparity.CLIStep) cliEnd {
 			ask := step.Ask
 			if id == "" {
 				id = fmt.Sprintf("scripted-ask-%d", s.asked)
-				ask = withID(ask, "", id)
+				ask = withID(ask, "", "request_id", id)
 			}
 			s.asks = append(s.asks, id)
 			s.lastAsk = id
@@ -163,8 +171,8 @@ func (s *scripted) diverge(format string, args ...any) cliEnd {
 	return cliEnd{code: 1}
 }
 
-// withID sets request_id at the top of frame, or inside its field under.
-func withID(frame json.RawMessage, under, id string) json.RawMessage {
+// withID sets field at the top of frame, or inside its field under, to id.
+func withID(frame json.RawMessage, under, field, id string) json.RawMessage {
 	var v map[string]any
 	dec := json.NewDecoder(bytes.NewReader(frame))
 	dec.UseNumber()
@@ -179,7 +187,7 @@ func withID(frame json.RawMessage, under, id string) json.RawMessage {
 		}
 		target = inner
 	}
-	target["request_id"] = id
+	target[field] = id
 	return encodeLine(v)
 }
 

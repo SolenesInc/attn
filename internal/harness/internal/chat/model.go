@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
@@ -30,6 +31,16 @@ func fromModel(head chatlog.Head) *chatlog.Model {
 	default:
 		return nil
 	}
+}
+
+func (c *Chat) namesCommand(ctx context.Context, text string) (bool, error) {
+	name, slash := strings.CutPrefix(text, "/")
+	if !slash {
+		return false, nil
+	}
+	name, _, _ = strings.Cut(strings.Join(strings.Fields(name), " "), " ")
+	commands, err := CommandsOf(ctx, c.log, string(c.h.def.ID()))
+	return slices.ContainsFunc(commands, func(cmd chatlog.SlashCommand) bool { return cmd.Name == name }), err
 }
 
 func CommandsOf(ctx context.Context, log *chatlog.Chat, harnessID string) ([]chatlog.SlashCommand, error) {

@@ -35,6 +35,14 @@ Runs `agy acp` over stdio (versions are agy's; attn-side config lives in
   that was resumed before its first prompt (6 of 6, against 0 of 6), and its
   calls run as the chat's session, under the same approvals.
   `[1.5.25, 1.5.27]`
+- **Steering is a second prompt:** `initialize` states no steering. A second
+  `session/prompt` joins the running turn (`SteersByPrompt`): agy answers the
+  first `end_turn` at once and the second when the turn ends, in 4 of 4 live
+  turns on 2026-12-22 `[1.5.25]`. A cancel then answers the second
+  `cancelled`, runs nothing more, and keeps its words in the conversation (2 of
+  2). `reject_once` ends the turn, so the words of a refusal go as the next
+  prompt (3 of 3). A second prompt while a permission request waits was not
+  measured, so attn holds a steer until it is answered.
 - **No own turns:** agy runs a background command, and a one-time or
   recurring `/schedule`, inside the prompt that started it, and answers that
   prompt only when the work ends. Probe on 2026-12-08: no update arrived with

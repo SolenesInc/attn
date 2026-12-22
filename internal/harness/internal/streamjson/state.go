@@ -17,6 +17,7 @@ type saved struct {
 	SentInput    string
 	Replied      bool
 	Interrupted  bool
+	Steering     []steering
 	Compact      chatlog.CompactTrigger
 	CompactInput string
 	Model        model
@@ -31,6 +32,11 @@ type model struct {
 	Effort string `json:"effort,omitzero"`
 }
 
+type steering struct {
+	Input string `json:"input"`
+	UUID  string `json:"uuid"`
+}
+
 type savedJSON struct {
 	Schema       int                    `json:"schema"`
 	Core         json.RawMessage        `json:"core"`
@@ -38,6 +44,7 @@ type savedJSON struct {
 	SentInput    string                 `json:"sent_input,omitzero"`
 	Replied      bool                   `json:"replied,omitzero"`
 	Interrupted  bool                   `json:"interrupted,omitzero"`
+	Steering     []steering             `json:"steering,omitempty"`
 	Compact      chatlog.CompactTrigger `json:"compact,omitzero"`
 	CompactInput string                 `json:"compact_input,omitzero"`
 	Model        model                  `json:"model,omitzero"`
@@ -47,8 +54,16 @@ type savedJSON struct {
 	Limit        *limit                 `json:"limit,omitzero"`
 }
 
+func (s saved) steeringInputs() []string {
+	var inputs []string
+	for _, sent := range s.Steering {
+		inputs = append(inputs, sent.Input)
+	}
+	return inputs
+}
+
 func (s saved) encode() ([]byte, error) {
-	return json.Marshal(savedJSON{Schema: stateSchema, Core: s.Core.Encode(), Sent: s.Sent, SentInput: s.SentInput, Replied: s.Replied, Interrupted: s.Interrupted, Compact: s.Compact, CompactInput: s.CompactInput, Model: s.Model, Switching: s.Switching, Stream: s.Stream, Tokens: s.Tokens, Limit: s.Limit})
+	return json.Marshal(savedJSON{Schema: stateSchema, Core: s.Core.Encode(), Sent: s.Sent, SentInput: s.SentInput, Replied: s.Replied, Interrupted: s.Interrupted, Steering: s.Steering, Compact: s.Compact, CompactInput: s.CompactInput, Model: s.Model, Switching: s.Switching, Stream: s.Stream, Tokens: s.Tokens, Limit: s.Limit})
 }
 
 func decodeSaved(b []byte) (saved, error) {
@@ -65,5 +80,5 @@ func decodeSaved(b []byte) (saved, error) {
 	if err != nil {
 		return saved{}, err
 	}
-	return saved{Core: core, Sent: j.Sent, SentInput: j.SentInput, Replied: j.Replied, Interrupted: j.Interrupted, Compact: j.Compact, CompactInput: j.CompactInput, Model: j.Model, Switching: j.Switching, Stream: j.Stream, Tokens: j.Tokens, Limit: j.Limit}, nil
+	return saved{Core: core, Sent: j.Sent, SentInput: j.SentInput, Replied: j.Replied, Interrupted: j.Interrupted, Steering: j.Steering, Compact: j.Compact, CompactInput: j.CompactInput, Model: j.Model, Switching: j.Switching, Stream: j.Stream, Tokens: j.Tokens, Limit: j.Limit}, nil
 }

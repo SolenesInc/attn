@@ -50,6 +50,31 @@ func picturesOf(t *testing.T, app *testworld.Peer, session string) (sent, withdr
 	return sent, withdrawn
 }
 
+func TestAPictureSentWhileAChatWorksJoinsItsRun(t *testing.T) {
+	for _, fake := range chatFakes() {
+		t.Run(fake.name, func(t *testing.T) {
+			w := newWorld(t, fake.harness)
+			app := w.TrustedApp()
+			session := fake.idle(t, w, app)
+			held, release := fake.held(t)
+			requireTalked(t, "the first send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: held}))
+			fake.prompted(t, w, session)
+			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+
+			picture := testworld.NoisePNG(t, 1, 40, 30)
+			id, err := pasteIntoChat(app, session, picture)
+			if err != nil {
+				t.Fatalf("paste into the chat: %v", err)
+			}
+			const words = "match this layout"
+			requireTalked(t, "a send while the chat works", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: words, Pictures: []string{id}}))
+			if images := fake.steered(t, w, session, words, release); !slices.Equal(images, []string{base64.StdEncoding.EncodeToString(picture)}) {
+				t.Fatalf("the working agent took %d images, want the picture sent with the words", len(images))
+			}
+		})
+	}
+}
+
 func TestAPicturePastedIntoAChatReachesItsAgentWithTheWordsAndShowsInTheMessageUntilTheChatCloses(t *testing.T) {
 	for _, fake := range chatFakes() {
 		t.Run(fake.name, func(t *testing.T) {
@@ -69,7 +94,7 @@ func TestAPicturePastedIntoAChatReachesItsAgentWithTheWordsAndShowsInTheMessageU
 			}
 			send := func(request, text string, pictures ...string) protocol.ChatResultMessage {
 				t.Helper()
-				return talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: text, Pictures: pictures})
+				return talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: text, Pictures: pictures, AfterTurn: protocol.Ptr(true)})
 			}
 			readBack := func(id string) error {
 				got, err := app.Attachment(protocol.AttachmentGetMessage{Cmd: protocol.CmdAttachmentGet, AttachmentID: id})

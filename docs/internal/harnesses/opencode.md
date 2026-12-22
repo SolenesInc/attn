@@ -159,6 +159,10 @@ refusals only, on a free model (no test account sign-in).
   the server. When a resumed session finds other instructions, OpenCode adds
   the new ones to the conversation as a `<system-update>` and leaves the old
   ones there. A new subagent gets only the current ones. `[2.4.5]`
+- **Steering:** `_session/steering` behaves as
+  [codex-acp's](codex.md#turns-and-sign-in) does: `injected` into the running
+  turn, and a cancel after it runs nothing more and keeps the steer's words in
+  the conversation. Live turns on 2026-12-22 `[2.4.5]`.
 - **A refusal ends the turn:** by design, `reject_once` is the user stopping
   the turn (`packages/core/src/session/runner/step.ts`). OpenCode fails the
   call, "The user declined this tool call", and answers the prompt

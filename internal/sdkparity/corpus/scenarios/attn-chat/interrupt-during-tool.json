@@ -40,7 +40,12 @@
           "await": "message:system/task_started"
         },
         {
-          "call": "interrupt"
+          "call": "interrupt",
+          "args": [
+            {
+              "cancelQueued": true
+            }
+          ]
         },
         {
           "await": "result"

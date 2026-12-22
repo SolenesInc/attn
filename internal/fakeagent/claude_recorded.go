@@ -179,6 +179,9 @@ func (pl *player) read(want sdkparity.WireEvent) (cliEnd, bool) {
 			if recorded, used := requestID(want.Line), requestID(ev.line); recorded != "" {
 				pl.ids[recorded] = used
 			}
+			if recorded, used := userUUID(want.Line), userUUID(ev.line); recorded != "" {
+				pl.ids[recorded] = used
+			}
 			return cliEnd{}, false
 		}
 	}
@@ -222,9 +225,14 @@ func (pl *player) diverge(format string, args ...any) cliEnd {
 	return cliEnd{code: 1}
 }
 
-// mapped is a recorded stdout line with the request id of a control_response swapped for the one the caller used.
+// mapped is a recorded stdout line with the request id of a control_response, or the user message's uuid of a
+// command_lifecycle, swapped for the one the caller used.
 func (pl *player) mapped(e sdkparity.WireEvent) sdkparity.WireEvent {
-	if e.Line == nil || sdkparity.FrameKind(e.Line) != "control_response/success" && sdkparity.FrameKind(e.Line) != "control_response/error" {
+	if e.Line == nil {
+		return e
+	}
+	kind := sdkparity.FrameKind(e.Line)
+	if kind != "control_response/success" && kind != "control_response/error" && kind != "command_lifecycle" {
 		return e
 	}
 	var frame map[string]any
@@ -233,15 +241,30 @@ func (pl *player) mapped(e sdkparity.WireEvent) sdkparity.WireEvent {
 	if dec.Decode(&frame) != nil {
 		return e
 	}
-	response, _ := frame["response"].(map[string]any)
-	recorded, _ := response["request_id"].(string)
+	holder, field := frame, "command_uuid"
+	if kind != "command_lifecycle" {
+		holder, _ = frame["response"].(map[string]any)
+		field = "request_id"
+	}
+	recorded, _ := holder[field].(string)
 	used, ok := pl.ids[recorded]
 	if !ok {
 		return e
 	}
-	response["request_id"] = used
+	holder[field] = used
 	e.Line = encodeLine(frame)
 	return e
+}
+
+func userUUID(line json.RawMessage) string {
+	var frame struct {
+		Type string `json:"type"`
+		UUID string `json:"uuid"`
+	}
+	if json.Unmarshal(line, &frame) != nil || frame.Type != "user" {
+		return ""
+	}
+	return frame.UUID
 }
 
 func requestID(line json.RawMessage) string {

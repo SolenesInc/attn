@@ -579,8 +579,19 @@ func (c *Chat) runWorking(ctx context.Context) (bool, error) {
 }
 
 func (c *Chat) tookAs(ctx context.Context, turn harness.TurnUse) (harness.TurnUse, error) {
-	if turn != harness.Interrupt {
+	switch turn {
+	case harness.Queue:
 		return harness.Queue, nil
+	case harness.Steer:
+		joins, err := c.h.mapper(c).Steers(ctx)
+		if err != nil || !joins {
+			return harness.Queue, err
+		}
+		alone, err := c.compactsAlone(ctx)
+		if err != nil || alone {
+			return harness.Queue, err
+		}
+		return harness.Steer, nil
 	}
 	running, err := c.runWorking(ctx)
 	if err != nil {
@@ -594,6 +605,15 @@ func (c *Chat) tookAs(ctx context.Context, turn harness.TurnUse) (harness.TurnUs
 		return harness.Queue, nil
 	}
 	return harness.Interrupt, nil
+}
+
+func (c *Chat) compactsAlone(ctx context.Context) (bool, error) {
+	newest, err := c.log.Page(ctx, 0, 1)
+	if err != nil || len(newest.Entries) == 0 {
+		return false, err
+	}
+	n, ok := newest.Entries[0].Data.(chatlog.Notice)
+	return ok && n.Compacting() && n.Compaction.Trigger != chatlog.CompactFull, nil
 }
 
 func (c *Chat) interrupt(ctx context.Context, request string) error {

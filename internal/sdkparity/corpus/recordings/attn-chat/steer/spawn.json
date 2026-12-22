@@ -1,0 +1,28 @@
+[
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--effort=high",
+      "--model=opus",
+      "--permission-prompt-tool=stdio",
+      "--allowedTools=mcp__attn__attn_record,mcp__attn__skill,mcp__attn__ask,mcp__attn__tell",
+      "--disallowedTools=AskUserQuestion",
+      "--include-partial-messages",
+      "--await-initialize",
+      "--settings",
+      "{\"idleCompaction\":false}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+CLAUDE_CODE_SDK_READS_STARTUP_MARKS=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  }
+]

@@ -1,7 +1,6 @@
 package daemon_test
 
 import (
-	"cmp"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,6 +92,12 @@ func TestADelegationInARoleThatNamesClaudeChatStartsAChatOnTheBriefAndConfirmsIt
 // workingACPChat is a chat over ACP whose run holds at a gate until release, with a lead session to message it.
 func workingACPChat(t *testing.T) (w *world, app *testworld.Peer, session string, release func()) {
 	t.Helper()
+	return acpChatHeldBy(t, "gate")
+}
+
+// acpChatHeldBy is workingACPChat on the scripted agent's command that holds a run at a fifo.
+func acpChatHeldBy(t *testing.T, command string) (w *world, app *testworld.Peer, session string, release func()) {
+	t.Helper()
 	w = newWorld(t, fakeagent.Codex)
 	app = w.App()
 	registerSessions(t, w, w.Client(), "lead")
@@ -100,7 +105,7 @@ func workingACPChat(t *testing.T) (w *world, app *testworld.Peer, session string
 	if err := syscall.Mkfifo(gate, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	session = acpChat(t, w, app, fakeagent.Codex, "gate "+gate)
+	session = acpChat(t, w, app, fakeagent.Codex, command+" "+gate)
 	w.AwaitACPRead(acpPrompt)
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	return w, app, session, func() {
@@ -112,43 +117,86 @@ func workingACPChat(t *testing.T) (w *world, app *testworld.Peer, session string
 	}
 }
 
-func TestAnAgentsMessageToAWorkingACPChatWaitsForItsRunUnlessItInterrupts(t *testing.T) {
-	const words = "Leave the migration for tonight."
-	for _, tc := range []struct {
-		flag string
-		want protocol.AgentMsgStatus
-	}{{"", protocol.AgentMsgStatusQueued}, {"steer", protocol.AgentMsgStatusNotified}} {
-		flag := tc.flag
-		t.Run("taken as queue with "+cmp.Or(flag, "no turn use"), func(t *testing.T) {
-			w, app, session, release := workingACPChat(t)
-			cli := w.Client()
-			var flags []string
-			if flag != "" {
-				flags = append(flags, flag)
-			}
-			sent := sendPeerMessage(t, cli, "lead", session, words, flags...)
-			if sent.Status != tc.want {
-				t.Fatalf("a message with %q to a working chat = %+v, want %s: it waits for the run to end", flag, sent, tc.want)
-			}
-			if got := w.ACPReadCount(acpCancel); got != 0 {
-				t.Fatalf("a message with %q cancelled the chat's run %d times, want the run left to end", flag, got)
-			}
-			release()
-			if got := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(got, words) && !strings.Contains(got, "inbox") {
-				t.Fatalf("after its run the chat took %q, want the message", got)
-			}
-			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-			if status := peerMessageStatus(t, cli, "lead", sent.MessageID); status.DeliveredAs != nil {
-				t.Fatalf("the message's status = %+v, want no turn use: the chat took it after its run", status)
-			}
-		})
+func TestASteerAnInterruptPassedByReachesClaudeInTheNextRun(t *testing.T) {
+	fake := claudeChatFake()
+	w := newWorld(t, fake.harness)
+	app := w.App()
+	cli := w.Client()
+	registerSessions(t, w, cli, "lead")
+	session := fake.idle(t, w, app)
+	sendToChat(t, app, session, "words-1", "hold on")
+	fake.prompted(t, w, session)
+	const steer = "only the payment step"
+	sendToChat(t, app, session, "words-2", steer)
+	if got := w.AwaitClaudeWaiting(); got != steer {
+		t.Fatalf("the working Claude read %q, want the steer", got)
 	}
+	if sent := sendPeerMessage(t, cli, "lead", session, "Stop: the branch moved.", "interrupt"); sent.Status != protocol.AgentMsgStatusInterrupted {
+		t.Fatalf("an interrupt to a working chat = %+v, want interrupted", sent)
+	}
+	if got := fake.prompted(t, w, session); !strings.Contains(got, "the branch moved") {
+		t.Fatalf("after the interrupt Claude took %q, want the message", got)
+	}
+	if got := w.AwaitClaudeWaiting(); got != steer {
+		t.Fatalf("the interrupted Claude read %q next, want the steer the interrupt cancelled", got)
+	}
+}
+
+func TestTheUsersWordsAnAgentPassesOnJoinTheRunOfAWorkingChat(t *testing.T) {
+	w, _, session, _ := workingACPChat(t)
+	sendPeerMessage(t, w.Client(), "lead", session, "do not push yet", "as_user")
+	if got := w.AwaitACPRead(acpSteer).Text; got != "do not push yet" {
+		t.Fatalf("the working agent was steered with %q, want the user's words", got)
+	}
+}
+
+func TestAnAgentsMessageToAWorkingACPChatWaitsForItsRunUnlessItSteersOrInterrupts(t *testing.T) {
+	const words = "Leave the migration for tonight."
+	t.Run("taken as queue with no turn use", func(t *testing.T) {
+		w, app, session, release := workingACPChat(t)
+		cli := w.Client()
+		sent := sendPeerMessage(t, cli, "lead", session, words)
+		if sent.Status != protocol.AgentMsgStatusQueued {
+			t.Fatalf("a message to a working chat = %+v, want queued: it waits for the run to end", sent)
+		}
+		if cancels, steers := w.ACPReadCount(acpCancel), w.ACPReadCount(acpSteer); cancels != 0 || steers != 0 {
+			t.Fatalf("a message cancelled the chat's run %d times and steered it %d times, want the run left to end", cancels, steers)
+		}
+		release()
+		if got := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(got, words) && !strings.Contains(got, "inbox") {
+			t.Fatalf("after its run the chat took %q, want the message", got)
+		}
+		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+		if status := peerMessageStatus(t, cli, "lead", sent.MessageID); status.DeliveredAs != nil {
+			t.Fatalf("the message's status = %+v, want no turn use: the chat took it after its run", status)
+		}
+	})
+
+	t.Run("taken as steer into the run", func(t *testing.T) {
+		w, app, session, release := workingACPChat(t)
+		cli := w.Client()
+		sent := sendPeerMessage(t, cli, "lead", session, words, "steer")
+		if sent.Status != protocol.AgentMsgStatusSteered {
+			t.Fatalf("a steer to a working chat = %+v, want steered", sent)
+		}
+		if got := w.AwaitACPRead(acpSteer).Text; !strings.Contains(got, words) {
+			t.Fatalf("the working agent was steered with %q, want the message", got)
+		}
+		release()
+		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+		if prompts, cancels := w.ACPReadCount(acpPrompt), w.ACPReadCount(acpCancel); prompts != 1 || cancels != 0 {
+			t.Fatalf("the steered chat took %d prompts and %d cancels, want its first prompt alone", prompts, cancels)
+		}
+		if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnSteer {
+			t.Fatalf("the steer's status = %+v, want delivered as a steer", status)
+		}
+	})
 
 	t.Run("taken as interrupt ahead of the user's waiting words", func(t *testing.T) {
 		w, app, session, _ := workingACPChat(t)
 		cli := w.Client()
 		const waiting = "then bump the cache TTL"
-		requireTalked(t, "a send while the chat works", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: waiting}))
+		requireTalked(t, "a send while the chat works", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: waiting, AfterTurn: protocol.Ptr(true)}))
 		sent := sendPeerMessage(t, cli, "lead", session, words, "interrupt")
 		if sent.Status != protocol.AgentMsgStatusInterrupted {
 			t.Fatalf("an interrupt to a working chat = %+v, want interrupted", sent)
@@ -168,13 +216,14 @@ func TestAnAgentsMessageToAWorkingACPChatWaitsForItsRunUnlessItInterrupts(t *tes
 }
 
 func TestAnAgentsMessageTheUsersStopWithdrewFromAnACPChatGoesBackUnreadOnceAndReachesTheChatAfterTheirNextWords(t *testing.T) {
-	w, app, session, _ := workingACPChat(t)
+	w, app, session, _ := acpChatHeldBy(t, "deaf")
 	cli := w.Client()
 	chat := protocol.SessionID(session)
 	sent := sendPeerMessage(t, cli, "lead", session, "New code logs through slog, not log.Printf.", "steer")
-	if sent.Status != protocol.AgentMsgStatusNotified {
-		t.Fatalf("a steer to a working chat = %+v, want it notified for after the run", sent)
+	if sent.Status != protocol.AgentMsgStatusSteered {
+		t.Fatalf("a steer to a working chat = %+v, want steered", sent)
 	}
+	w.AwaitACPRead(acpSteer)
 
 	settled := w.PauseAt(pausepoint.InboxRingSettled)
 	stopping := len(app.Log())

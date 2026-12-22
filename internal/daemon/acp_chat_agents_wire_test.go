@@ -100,7 +100,7 @@ func TestAnOpenCodeChatGetsAttnsToolsOverHTTPAndAttnsInstructionsInFrontOfItsFir
 	if first := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(first, "attn_record") || !strings.HasSuffix(first, held) {
 		t.Fatalf("OpenCode's first prompt is %q, want attn's launch instructions in front of the words", first)
 	}
-	sendToChat(t, app, session, "words-2", "again")
+	requireTalked(t, "a send queued behind the first", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "again", AfterTurn: protocol.Ptr(true)}))
 	release()
 	if next := w.AwaitACPRead(acpPrompt).Text; next != "again" {
 		t.Fatalf("OpenCode's second prompt, queued behind its first, is %q, want the words alone, since its session took the instructions", next)

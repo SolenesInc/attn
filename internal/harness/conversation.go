@@ -48,12 +48,14 @@ const (
 )
 
 type Input struct {
-	ID              string
-	Text            string
-	Pictures        []protocol.SessionPlacePicture
-	Voice           Voice
-	Ring            *protocol.InboxRingRecord
-	Turn            TurnUse
+	ID       string
+	Text     string
+	Pictures []protocol.SessionPlacePicture
+	Voice    Voice
+	Ring     *protocol.InboxRingRecord
+	Turn     TurnUse
+	// AfterTurn: the person asked for these words to wait for the running turn's end.
+	AfterTurn       bool
 	PendingApproval bool
 	AskedInTurn     bool
 }

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "4f56d1334a8f";
+pub const PROTOCOL_VERSION: &str = "5413e373f44c";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -4168,6 +4168,8 @@ impl ChatRowsResultMessage {
 pub type ChatRunOutcome = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatSendMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_turn: Option<bool>,
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pictures: Option<Vec<String>>,
@@ -4179,6 +4181,7 @@ pub struct ChatSendMessage {
 impl Default for ChatSendMessage {
     fn default() -> Self {
         Self {
+            after_turn: Default::default(),
             cmd: "chat_send".to_string(),
             pictures: Default::default(),
             request_id: Default::default(),
@@ -20955,6 +20958,8 @@ pub type SessionPlaceErrorKind = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionPlaceMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_turn: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_user_composer: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bypass_initial_gate: Option<bool>,
@@ -20985,6 +20990,7 @@ pub struct SessionPlaceMessage {
 impl Default for SessionPlaceMessage {
     fn default() -> Self {
         Self {
+            after_turn: Default::default(),
             allow_user_composer: Default::default(),
             bypass_initial_gate: Default::default(),
             cmd: "session_place".to_string(),

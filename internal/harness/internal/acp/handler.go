@@ -18,6 +18,7 @@ import (
 	"github.com/victorarias/attn/internal/harness/internal/approval"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/protocol"
 )
 
 var setupMethods = []string{acpconn.MethodInitialize, acpconn.MethodSessionNew, acpconn.MethodSessionResume, acpconn.MethodSessionLoad}
@@ -30,15 +31,21 @@ type handler struct {
 	tail        chat.Tail
 	turn        chat.Turn
 	capsJournal string
-	caps        acpconn.AgentCapabilities
+	caps        agentCaps
 	message     string
 	usage       *acpconn.UsageUpdate
 
 	afterStop    bool
+	steerRefused bool
 	startup      string
 	created      string
 	awaitingSize bool
 	lastUsed     int64
+}
+
+type agentCaps struct {
+	acpconn.AgentCapabilities
+	Steering bool `json:"steering,omitempty"`
 }
 
 type sessionOpenMeta struct {
@@ -140,14 +147,23 @@ func (s *step) setConfig(options []acpconn.ConfigOption) {
 }
 
 func (s *step) waiting(methods ...string) *chatlog.Wait {
+	var newest *chatlog.Wait
 	for _, w := range s.waits {
-		for _, m := range methods {
-			if w.Method == m {
-				return &w
-			}
+		if slices.Contains(methods, w.Method) && (newest == nil || w.RPC > newest.RPC) {
+			newest = &w
 		}
 	}
-	return nil
+	return newest
+}
+
+func (s *step) steering() []string {
+	var inputs []string
+	for _, w := range s.waits {
+		if w.Method == acpconn.MethodSessionSteering {
+			inputs = append(inputs, w.Input)
+		}
+	}
+	return inputs
 }
 
 func (s *step) call(method string, params any, input string) error {
@@ -177,6 +193,22 @@ func (h *handler) Working(ctx context.Context) (bool, error) {
 	return slices.ContainsFunc(waiting, func(w chatlog.Wait) bool { return w.Method == acpconn.MethodSessionPrompt }), nil
 }
 
+func (h *handler) Steers(ctx context.Context) (bool, error) {
+	head, err := h.c.Log().Head(ctx)
+	if err != nil {
+		return false, err
+	}
+	if err := h.loadCaps(ctx, head.Journal.Host); err != nil {
+		return false, err
+	}
+	if !h.takesSteers() {
+		return false, nil
+	}
+	return h.Working(ctx)
+}
+
+func (h *handler) takesSteers() bool { return h.caps.Steering || h.harness.def.SteersByPrompt }
+
 func (h *handler) ResolveModel(_ string, id string) string { return id }
 
 func (h *handler) Offered(agentConfig string) (string, []string) {
@@ -196,7 +228,7 @@ func (h *handler) loadCaps(ctx context.Context, journal string) error {
 	if journal == "" || h.capsJournal == journal {
 		return nil
 	}
-	h.caps = acpconn.AgentCapabilities{}
+	h.caps = agentCaps{}
 	raw, err := h.c.Log().State(ctx)
 	if err != nil {
 		return err
@@ -296,7 +328,7 @@ func (h *handler) answered(s *step, got received, w chatlog.Wait) error {
 			h.setupFailed(s, got, err)
 			return nil
 		}
-		h.caps = init.AgentCapabilities
+		h.caps = agentCaps{AgentCapabilities: init.AgentCapabilities, Steering: init.Meta.Steering.Supported}
 		h.capsJournal = s.Head.Journal.Host
 		if raw, err := json.Marshal(h.caps); err == nil {
 			s.SetState(raw)
@@ -347,10 +379,52 @@ func (h *handler) answered(s *step, got received, w chatlog.Wait) error {
 		s.setConfig(set.ConfigOptions)
 		h.applyConfigModel(s)
 	case acpconn.MethodSessionPrompt:
-		if h.turn.Open {
+		if h.turn.Open && s.waiting(acpconn.MethodSessionPrompt) == nil {
 			h.endRun(s, got, h.promptEnd(s, m))
 		}
+	case acpconn.MethodSessionSteering:
+		h.steered(s, got, w.Input)
 	}
+	return nil
+}
+
+func (h *handler) steered(s *step, got received, input string) {
+	result, err := acpconn.DecodeResult[acpconn.SteeringResult](*got.Message)
+	if err != nil || result.Outcome != acpconn.SteeringInjected {
+		h.harness.host.Logf("%s: chat %s: a steer waits for the turn's end: outcome %q, reason %q, error %v", h.harness.def.ID(), h.c.ID(), result.Outcome, result.Reason, err)
+		h.steerRefused = h.turn.Open
+		return
+	}
+	i := slices.IndexFunc(s.stored, func(in chatlog.Input) bool { return in.ID == input })
+	if i < 0 {
+		return
+	}
+	ended := !h.turn.Open
+	h.takeSteer(s, s.stored[i], got.At)
+	if ended {
+		h.endRun(s, got, h.usageEnd(s, chatlog.End{Outcome: chatlog.Answered}))
+	}
+}
+
+func (h *handler) takeSteer(s *step, in chatlog.Input, at int64) {
+	if added, ok := h.turn.Take(s.Step, &s.stored, in, at); ok {
+		h.tail.SetNewest(added)
+	}
+}
+
+func (h *handler) steer(s *step, in chatlog.Input) error {
+	prompt, err := h.written(in.Text, in.Pictures)
+	if err != nil {
+		return err
+	}
+	if h.caps.Steering {
+		meta := acpconn.SteeringMeta{Steering: acpconn.SteeringIdle{IdleBehavior: acpconn.SteeringPromptRequired}}
+		return s.call(acpconn.MethodSessionSteering, acpconn.SteeringParams{SessionID: s.session, Prompt: prompt, Meta: meta}, in.ID)
+	}
+	if err := s.call(acpconn.MethodSessionPrompt, acpconn.PromptParams{SessionID: s.session, Prompt: prompt}, in.ID); err != nil {
+		return err
+	}
+	h.takeSteer(s, in, s.Now())
 	return nil
 }
 
@@ -643,7 +717,7 @@ func (p port) Answer(request json.RawMessage, d approval.Decision) {
 		outcome = allow(held.Options)
 	case approval.Refusal:
 		outcome = pick(held.Options, acpconn.RejectOnce, acpconn.RejectAlways)
-		p.s.Say("refused/"+p.h.agent.ID+"/"+held.ID.String(), d.Text, harness.Steer)
+		p.s.Say("refused/"+p.h.agent.ID+"/"+held.ID.String(), d.Text)
 	}
 	if err := p.s.Reply(held.ID, acpconn.RequestPermissionResult{Outcome: outcome}); err != nil {
 		p.s.failed = err
@@ -827,6 +901,9 @@ func (h *handler) pump(ctx context.Context, s *step) error {
 	return h.turn.Pump(ctx, s.Step, &s.stored, chat.PumpOptions{
 		Ready:        s.session != "" && s.waiting(setupMethods...) == nil,
 		ActiveTurn:   s.waiting(acpconn.MethodSessionPrompt) != nil || (h.turn.Open && h.turn.Own),
+		Steers:       h.takesSteers() && !h.steerRefused && h.turn.Compact == "" && s.waiting(acpconn.MethodSessionPrompt) != nil && (h.caps.Steering || len(s.Holds()) == 0),
+		Steer:        func(in chatlog.Input) error { return h.steer(s, in) },
+		Unanswered:   s.steering(),
 		StopOnSwitch: true,
 		CancelHolds:  func() { approval.Cancel(s.Step, port{h, s}) },
 		SendCancel: func() (bool, error) {
@@ -864,7 +941,18 @@ func (h *handler) sendInput(s *step, in chatlog.Input, plan chat.ReconcilePlan, 
 		if catchUp != "" {
 			prompt = append(prompt, acpconn.TextBlock(catchUp))
 		}
-		written, err := h.written(in)
+		dropped, err := h.steersTheStopDropped(h.harness.host.Life().Context())
+		if err != nil {
+			return err
+		}
+		for _, d := range dropped {
+			written, err := h.written(d.Text, d.Pictures)
+			if err != nil {
+				return err
+			}
+			prompt = append(prompt, written...)
+		}
+		written, err := h.written(in.Text, in.Pictures)
 		if err != nil {
 			return err
 		}
@@ -877,15 +965,15 @@ func (h *handler) sendInput(s *step, in chatlog.Input, plan chat.ReconcilePlan, 
 	return nil
 }
 
-func (h *handler) written(in chatlog.Input) ([]acpconn.ContentBlock, error) {
+func (h *handler) written(text string, pictures []protocol.ChatPicture) ([]acpconn.ContentBlock, error) {
 	if !h.caps.PromptCapabilities.Image {
-		return []acpconn.ContentBlock{acpconn.TextBlock(chat.Written(h.c.Log(), in.Text, in.Pictures))}, nil
+		return []acpconn.ContentBlock{acpconn.TextBlock(chat.Written(h.c.Log(), text, pictures))}, nil
 	}
 	var blocks []acpconn.ContentBlock
-	if in.Text != "" {
-		blocks = append(blocks, acpconn.TextBlock(in.Text))
+	if text != "" {
+		blocks = append(blocks, acpconn.TextBlock(text))
 	}
-	for _, picture := range in.Pictures {
+	for _, picture := range pictures {
 		data, err := h.c.Log().ReadPicture(picture.ID)
 		if err != nil {
 			return nil, err
@@ -925,6 +1013,7 @@ func (h *handler) endRun(s *step, got received, end chatlog.End) {
 	quiet := h.turn.Compact == chatlog.CompactIdle
 	h.tail.SetNewest(h.turn.Finish(s.Step, chat.EndID(h.agent.ID, got.Received), end, got.At, h.harness.def.ID(), quiet))
 	h.afterStop = end.Outcome == chatlog.Interrupted
+	h.steerRefused = false
 	h.tail.ForgetReturned()
 }
 

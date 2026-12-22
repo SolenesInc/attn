@@ -3756,6 +3756,9 @@ const ChatRunOutcomeFailed ChatRunOutcome = "failed"
 const ChatRunOutcomeInterrupted ChatRunOutcome = "interrupted"
 
 type ChatSendMessage struct {
+	// AfterTurn corresponds to the JSON schema field "after_turn".
+	AfterTurn *bool `json:"after_turn,omitempty,omitzero"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
@@ -18436,6 +18439,9 @@ const SessionPlaceErrorKindSessionStopped SessionPlaceErrorKind = "session_stopp
 const SessionPlaceErrorKindUserTyping SessionPlaceErrorKind = "user_typing"
 
 type SessionPlaceMessage struct {
+	// AfterTurn corresponds to the JSON schema field "after_turn".
+	AfterTurn *bool `json:"after_turn,omitempty,omitzero"`
+
 	// AllowUserComposer corresponds to the JSON schema field "allow_user_composer".
 	AllowUserComposer *bool `json:"allow_user_composer,omitempty,omitzero"`
 

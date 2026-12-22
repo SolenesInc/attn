@@ -315,7 +315,7 @@ func TestACPInSessionInstructionsDriftAndClearReconcile(t *testing.T) {
 				}
 
 				agent2 := chat.Agent{Host: hh, ID: "a2"}
-				handler2 := &handler{harness: h, c: handler1.c, agent: agent2, caps: tc.initCaps}
+				handler2 := &handler{harness: h, c: handler1.c, agent: agent2, caps: agentCaps{AgentCapabilities: tc.initCaps}}
 				stResumed := &chat.Step{
 					Head:    chatlog.Head{AgentSession: "sess-1", Desired: desiredV2, Applied: s2.Applied},
 					Desired: desiredV2,
@@ -353,7 +353,7 @@ func TestACPInSessionInstructionsDriftAndClearReconcile(t *testing.T) {
 				}
 
 				agent3 := chat.Agent{Host: hh, ID: "a3"}
-				handler3 := &handler{harness: h, c: handler1.c, agent: agent3, caps: tc.initCaps}
+				handler3 := &handler{harness: h, c: handler1.c, agent: agent3, caps: agentCaps{AgentCapabilities: tc.initCaps}}
 				stCleared := &chat.Step{
 					Head:    chatlog.Head{AgentSession: "sess-1", Desired: desiredV3, Applied: sResumed.Applied},
 					Desired: desiredV3,
@@ -465,7 +465,7 @@ func TestACPSessionNewAndInjectStampVersionOfDeliveredInstructions(t *testing.T)
 		SessionCapabilities: acpconn.SessionCapabilities{SystemPrompt: capOn()},
 	}
 	handler1.agent = agent
-	handler1.caps = caps
+	handler1.caps = agentCaps{AgentCapabilities: caps}
 
 	sNew := newStep(&chat.Step{Head: chatlog.Head{Desired: staleDesired}, Desired: staleDesired, Agent: agent}, nil)
 	params, openMetaRaw := handler1.newSession(sNew)

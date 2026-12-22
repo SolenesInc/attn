@@ -60,6 +60,10 @@ const RecordedPrompt = "recorded"
 //
 //	gate <fifo>      streams a line and starts a call, then holds the turn until a writer opens fifo, which ends
 //	                 both, or attn cancels it
+//	deaf <fifo>      as gate, in a turn that leaves each steer to attn, as an agent whose turn is ending does
+//	mute <fifo>      as gate, in a turn that leaves each steer to attn, but says so only once it has ended
+//	chatty <fifo>    as gate, in a turn that says a line after each steer it takes, as pi does when it streams on
+//	belated <fifo>   as gate, in a turn that takes each steer, but says so only once it has ended
 //	call <n>         makes n calls that each end at once
 //	warn <fifo>      answers, leaving a call running, and once a writer opens fifo sends ACPModelWarning with no run
 //	                 open, as codex-acp does after session/load, then ends the call
@@ -286,8 +290,18 @@ type scriptedACP struct {
 	effort   string
 	mode     string
 	turns    int
-	startup  [][]byte
-	efforts  sweep
+	// working is the id of the prompt whose turn runs.
+	working string
+	// deaf: the turn that runs takes no steer.
+	deaf bool
+	// chatty: the turn that runs says a line after each steer it takes.
+	chatty bool
+	// afterwards: the outcome with which the turn that runs answers its steers, which unanswered holds, once it has
+	// ended; "" answers each at once.
+	afterwards string
+	unanswered []json.RawMessage
+	startup    [][]byte
+	efforts    sweep
 }
 
 type acpLine struct {
@@ -398,7 +412,24 @@ func (a *scriptedACP) send(v any) {
 }
 
 func (a *scriptedACP) reply(id json.RawMessage, result any) {
+	unanswered, outcome := a.settled(id)
 	a.send(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
+	for _, steer := range unanswered {
+		a.send(map[string]any{"jsonrpc": "2.0", "id": steer, "result": map[string]any{"outcome": outcome}})
+	}
+}
+
+// settled ends the turn of the prompt id names, so a steer from then on finds none, and returns the steers it left
+// unanswered with the outcome to answer them.
+func (a *scriptedACP) settled(id json.RawMessage) (unanswered []json.RawMessage, outcome string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.working != string(id) {
+		return nil, ""
+	}
+	unanswered, outcome = a.unanswered, a.afterwards
+	a.working, a.deaf, a.chatty, a.afterwards, a.unanswered = "", false, false, "", nil
+	return unanswered, outcome
 }
 
 // replay answers request id with the lines the agent wrote after the recorded request, in session.
@@ -547,31 +578,66 @@ func (a *scriptedACP) handle(l acpLine) {
 		case a.cancel <- struct{}{}:
 		default:
 		}
+	case l.Method == "_session/steering":
+		a.steer(l)
 	case l.Method == "session/prompt":
-		var p struct {
-			SessionID string `json:"sessionId"`
-			Prompt    []struct {
-				Type string `json:"type"`
-				Text string `json:"text"`
-				Data string `json:"data"`
-			} `json:"prompt"`
-		}
-		_ = json.Unmarshal(l.Params, &p)
-		var words, images []string
-		last := ""
-		for _, block := range p.Prompt {
-			if block.Type == "image" {
-				images = append(images, block.Data)
-				continue
-			}
-			words, last = append(words, block.Text), block.Text
-		}
-		a.tell(ACPRead{Method: l.Method, Text: strings.Join(words, ""), Blocks: words, Images: images})
+		read, session, last := l.prompt()
+		a.tell(read)
 		a.sendStartup()
-		go a.turn(l.ID, p.SessionID, last)
+		a.mu.Lock()
+		a.working = string(l.ID)
+		a.mu.Unlock()
+		go a.turn(l.ID, session, last)
 	case l.ID != nil:
 		a.send(map[string]any{"jsonrpc": "2.0", "id": l.ID, "error": map[string]any{"code": -32601, "message": "no " + l.Method}})
 	}
+}
+
+// prompt is the read of a call that carries a prompt, the session it is for, and the last words of the prompt.
+func (l acpLine) prompt() (read ACPRead, session, last string) {
+	var p struct {
+		SessionID string `json:"sessionId"`
+		Prompt    []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+			Data string `json:"data"`
+		} `json:"prompt"`
+	}
+	_ = json.Unmarshal(l.Params, &p)
+	read.Method = l.Method
+	for _, block := range p.Prompt {
+		if block.Type == "image" {
+			read.Images = append(read.Images, block.Data)
+			continue
+		}
+		read.Blocks, last = append(read.Blocks, block.Text), block.Text
+	}
+	read.Text = strings.Join(read.Blocks, "")
+	return read, p.SessionID, last
+}
+
+// steer adds a prompt to the turn that runs, or leaves it to attn when none does, as codex-acp 2.13.0, OpenCode 2.4.5
+// and pi-acp 0.0.36 do for idleBehavior promptRequired.
+func (a *scriptedACP) steer(l acpLine) {
+	read, session, _ := l.prompt()
+	a.mu.Lock()
+	chatty := a.chatty
+	outcome := "injected"
+	if a.working == "" || a.deaf {
+		outcome = "promptRequired"
+	}
+	waits := a.afterwards != ""
+	if waits {
+		a.unanswered = append(a.unanswered, l.ID)
+	}
+	a.mu.Unlock()
+	if !waits {
+		a.reply(l.ID, map[string]any{"outcome": outcome})
+	}
+	if chatty {
+		a.say(session, "still at the gate")
+	}
+	a.tell(read)
 }
 
 // session tells the kit of a session call, naming the session it made or takes back, keeps its MCP servers, and
@@ -648,11 +714,16 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 	a.turns++
 	a.mu.Unlock()
 	if ex, ok := a.recorded["session/prompt"]; ok && words == RecordedPrompt {
+		a.settled(id)
 		a.replay(id, ex, session)
 		return
 	}
 	switch command {
-	case "gate":
+	case "gate", "deaf", "mute", "belated", "chatty":
+		a.mu.Lock()
+		a.chatty = command == "chatty"
+		a.deaf, a.afterwards = command == "deaf", map[string]string{"mute": "promptRequired", "belated": "injected"}[command]
+		a.mu.Unlock()
 		call := "gate-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 		a.say(session, "before the gate")
 		a.update(session, map[string]any{"sessionUpdate": "tool_call", "toolCallId": call, "title": "wait at the gate", "kind": "execute", "status": "in_progress", "rawInput": map[string]any{"command": "wait " + arg}})

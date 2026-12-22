@@ -30,6 +30,8 @@ type Definition struct {
 	MapAtLaunch       bool
 	ApprovedPrefix    string
 	MarksBackground   bool
+	SteersByPrompt    bool
+	StopDropsSteers   bool
 	InstructionsMeta  []string
 	StartupMeta       []string
 	Models            bool
@@ -196,6 +198,8 @@ func codexEnv(settingOf func(*setting.Setting) string, attn *harness.AgentTools)
 	return []string{"CODEX_CONFIG=" + string(raw)}
 }
 
+// Agy steers by a second session/prompt: agy 1.5.25 ended the first with end_turn at once and answered the second when
+// the whole turn ended, in 4 of 4 live runs.
 var Agy = Definition{
 	Protocol: ACP,
 	Harness: harness.Harness{
@@ -211,6 +215,7 @@ var Agy = Definition{
 	HTTPTools:        true,
 	MapAtLaunch:      true,
 	ApprovedPrefix:   "mcp_attn_",
+	SteersByPrompt:   true,
 	InstructionsMeta: []string{"antigravity", "systemPrompt", "append"},
 	Models:           true,
 	Efforts:          EffortsBySwitching,
@@ -267,15 +272,16 @@ var OpenCode = Definition{
 }
 
 var Pi = Definition{
-	Protocol:    ACP,
-	Harness:     harness.Harness{ID: "pi", DisplayName: "Pi", SkillDirs: agentsSkills},
-	Executable:  harness.Executable{Default: "pi-acp", Env: "ATTN_PI_CHAT_EXECUTABLE", Own: "node_modules/.bin/pi-acp"},
-	Download:    &piACP,
-	Models:      true,
-	Efforts:     EffortsBySwitching,
-	StartupMeta: []string{"piAcp", "startupInfo"},
-	Modes:       map[protocol.ChatPermissionMode]string{protocol.ChatPermissionModeYolo: ""},
-	AutoCompact: func(window int64, _ func(*setting.Setting) string) int64 { return window - piCompactReserve },
+	Protocol:        ACP,
+	Harness:         harness.Harness{ID: "pi", DisplayName: "Pi", SkillDirs: agentsSkills},
+	Executable:      harness.Executable{Default: "pi-acp", Env: "ATTN_PI_CHAT_EXECUTABLE", Own: "node_modules/.bin/pi-acp"},
+	Download:        &piACP,
+	Models:          true,
+	Efforts:         EffortsBySwitching,
+	StartupMeta:     []string{"piAcp", "startupInfo"},
+	StopDropsSteers: true,
+	Modes:           map[protocol.ChatPermissionMode]string{protocol.ChatPermissionModeYolo: ""},
+	AutoCompact:     func(window int64, _ func(*setting.Setting) string) int64 { return window - piCompactReserve },
 }
 
 var Definitions = []Definition{ClaudeCode, Codex, Agy, OpenCode, Pi}

@@ -218,6 +218,12 @@ func (k *Kit) AwaitACPRead(method string) ACPRead {
 	}
 }
 
+// AwaitClaudeWaiting is the next user message that a stand-in claude read while its turn ran, and so keeps for later.
+func (k *Kit) AwaitClaudeWaiting() string {
+	k.t.Helper()
+	return k.AwaitACPRead(claudeWaiting).Text
+}
+
 // DropACPReads forgets the reads of method the scripted ACP agents read so far, such as a catalog probe's model
 // switches, so AwaitACPRead waits for the next.
 func (k *Kit) DropACPReads(method string) {
