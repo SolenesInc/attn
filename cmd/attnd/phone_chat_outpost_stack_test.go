@@ -75,11 +75,17 @@ func (p *chatPhone) ackCourier(id string, applied int) {
 	p.socket.Send(homegateway.HomeGatewayCourierAck{Cmd: "courier_ack", Courier: id, Applied: applied})
 }
 
+// courierEnded awaits the end of courier id and drops what it sent that no screen applied, so a watch that resumes it
+// reads only what the resumed courier sends.
 func (p *chatPhone) courierEnded(id string) homegateway.HomeGatewayCourierEnded {
 	p.t.Helper()
 	var ended homegateway.HomeGatewayCourierEnded
 	p.take("the end of courier "+id, func(message []byte) bool {
 		return json.Unmarshal(message, &ended) == nil && ended.Event == "courier_ended" && ended.Courier == id
+	})
+	p.read = slices.DeleteFunc(p.read, func(message []byte) bool {
+		frame, err := protocol.DecodeCourierFrame(message)
+		return err == nil && frame.Courier == id
 	})
 	return ended
 }
