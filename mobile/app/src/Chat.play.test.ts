@@ -700,6 +700,24 @@ describe('a call that needs the user’s OK', () => {
     ),
   )
 
+  it.effect('leaves the message field in place, with its keyboard, as calls and notices come and go', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const field = Effect.map(w.all(Locator.tag('input')), ([node]) => node)
+        const view = waitingOn([held('test')])
+        yield* shows(w, waitingOn([]))
+        const before = yield* field
+        yield* w.showChat(view)
+        yield* roomy(w)
+        assert.strictEqual(yield* field, before)
+        yield* w.showChat({ ...view, status: { _tag: 'Offline', reason: 'gone' } })
+        assert.strictEqual(yield* field, before)
+        yield* w.showChat(waitingOn([]))
+        assert.strictEqual(yield* field, before)
+      }),
+    ),
+  )
+
   it.effect('takes no answer while the home is away', () =>
     opened((w) =>
       Effect.gen(function* () {
