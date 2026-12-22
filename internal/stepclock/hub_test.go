@@ -31,6 +31,7 @@ func connectProcess(t *testing.T, hub *stepclock.Hub, socket string) *steppedPro
 	t.Cleanup(func() { conn.Close() })
 	process := &steppedProcess{t: t, hub: hub, conn: conn, reader: bufio.NewReader(conn)}
 	process.send("ready 1")
+	process.receive("stepped 0s")
 	process.armAndAwait("booted")
 	return process
 }
@@ -99,6 +100,25 @@ func listenHub(t *testing.T) (*stepclock.Hub, string) {
 		}
 	})
 	return hub, socket
+}
+
+func TestAProcessThatJoinsAfterStepsIsToldTheirSum(t *testing.T) {
+	hub, socket := listenHub(t)
+	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+	defer cancel()
+	for _, step := range []time.Duration{time.Hour, 90 * time.Second} {
+		if err := hub.Advance(ctx, step); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conn, err := net.Dial("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	restarted := &steppedProcess{t: t, hub: hub, conn: conn, reader: bufio.NewReader(conn)}
+	restarted.send("ready 2")
+	restarted.receive("stepped 1h1m30s")
 }
 
 func TestAFireReachesAProcessWhoseArmedTimerTheHubHasNotReadYet(t *testing.T) {

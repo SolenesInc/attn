@@ -22,6 +22,7 @@ type Hub struct {
 	peers    map[*peer]struct{}
 	stopped  map[int]bool
 	stepping sync.Mutex
+	stepped  time.Duration
 	firing   sync.Mutex
 	settled  chan struct{}
 	holds    map[*hold]struct{}
@@ -114,7 +115,11 @@ func (h *Hub) admit(p *peer) {
 	}
 	h.mu.Lock()
 	p.ready = true
+	_, p.err = fmt.Fprintf(p.conn, "stepped %s\n", h.stepped)
 	h.mu.Unlock()
+	if p.err != nil {
+		return
+	}
 	for {
 		line, err := reader.ReadString('\n')
 		if err != nil {
@@ -231,14 +236,19 @@ func (h *Hub) Advance(ctx context.Context, d time.Duration) error {
 	defer h.stepping.Unlock()
 	h.mu.Lock()
 	h.pending.mark()
+	h.stepped += d
+	asked := h.askLocked("advanced")
 	h.mu.Unlock()
-	return h.command(ctx, fmt.Sprintf("advance %s", d), "advanced")
+	return command(ctx, asked, fmt.Sprintf("advance %s", d))
 }
 
 func (h *Hub) Fire(ctx context.Context, name Name) error {
 	h.firing.Lock()
 	defer h.firing.Unlock()
-	return h.command(ctx, fmt.Sprintf("fire %s", name), "fired")
+	h.mu.Lock()
+	asked := h.askLocked("fired")
+	h.mu.Unlock()
+	return command(ctx, asked, fmt.Sprintf("fire %s", name))
 }
 
 // Stopped marks the process pid as stopped, such as by SIGSTOP, so steps neither ask it nor wait for its answer until
@@ -253,19 +263,19 @@ func (h *Hub) Stopped(pid int, stopped bool) {
 	}
 }
 
-func (h *Hub) command(ctx context.Context, command, answer string) error {
-	h.mu.Lock()
-	peers := make([]*peer, 0, len(h.peers))
-	answers := make(map[*peer]chan struct{}, len(h.peers))
+func (h *Hub) askLocked(answer string) map[*peer]chan struct{} {
+	asked := make(map[*peer]chan struct{}, len(h.peers))
 	for p := range h.peers {
 		if p.ready && !h.stopped[p.pid] {
-			peers = append(peers, p)
-			answers[p] = make(chan struct{})
-			p.unanswered[answer] = append(p.unanswered[answer], answers[p])
+			asked[p] = make(chan struct{})
+			p.unanswered[answer] = append(p.unanswered[answer], asked[p])
 		}
 	}
-	h.mu.Unlock()
-	for _, p := range peers {
+	return asked
+}
+
+func command(ctx context.Context, asked map[*peer]chan struct{}, command string) error {
+	for p := range asked {
 		if _, err := fmt.Fprintln(p.conn, command); err != nil {
 			select {
 			case <-p.done:
@@ -275,9 +285,9 @@ func (h *Hub) command(ctx context.Context, command, answer string) error {
 			}
 		}
 	}
-	for _, p := range peers {
+	for p, answered := range asked {
 		select {
-		case <-answers[p]:
+		case <-answered:
 		case <-p.done:
 		case <-ctx.Done():
 			return fmt.Errorf("process %d did not answer %s", p.pid, command)

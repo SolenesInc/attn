@@ -388,9 +388,19 @@ func (c *Clock) serve(socket string) {
 		}
 	}
 	send(fmt.Sprintf("ready %d", os.Getpid()))
+	reader := bufio.NewReader(conn)
+	line, err := reader.ReadString('\n')
+	if err != nil {
+		panic(fmt.Sprintf("stepclock read the steps so far: %v", err))
+	}
+	steps, greeted := strings.CutPrefix(strings.TrimSpace(line), "stepped ")
+	stepped, err := time.ParseDuration(steps)
+	if !greeted || err != nil {
+		panic(fmt.Sprintf("stepclock invalid greeting %q", strings.TrimSpace(line)))
+	}
+	c.now = c.now.Add(stepped)
 	c.report = send
 	go func() {
-		reader := bufio.NewReader(conn)
 		for {
 			line, err := reader.ReadString('\n')
 			if err != nil {
