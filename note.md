@@ -1,0 +1,1 @@
+The eleven wire tests that compared exact times now check that a time falls within the span of the act that set it, so they run the daemon as a program. A pending auto-settle now dates its deadline on the same clock as every other shown time.
