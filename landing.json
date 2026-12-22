@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "1cdb3068c42648a3270deaa7062e2c33169a947f",
+  "head": "f8c6573afb22b3a1224005c912920815d560c62e",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 96.272,
+    "ranOn": "f8c6573afb22b3a1224005c912920815d560c62e"
+  },
+  "noMediaReason": "A lock order in the home; nothing on screen changes",
+  "recordings": []
+}
