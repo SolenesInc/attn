@@ -573,6 +573,13 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         })
     }
 
+    /// Whether the last render of the module screen drawn at `key` returned nil, so it draws
+    /// nothing.
+    pub fn returned_nil(&self, key: &K) -> bool {
+        (self.tiles.borrow().get(key))
+            .is_some_and(|tile| tile.running() && tile.doors.borrow().returned_nil)
+    }
+
     /// Sends a synthetic key press (such as from `attn surface press`) to the surface drawn at
     /// `key`.
     pub fn press_surface_key(&self, key: &K, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
@@ -1574,7 +1581,7 @@ pub(crate) fn options<S: 'static>(
                             "{file}: frame must be a function"
                         )));
                     }
-                    screen::exports(lua, module)
+                    screen::exports(lua, module, started_doors.clone())
                 }
                 false => Ok(()),
             }
@@ -1711,6 +1718,7 @@ pub(crate) fn render<S: 'static>(
         doors.popovers.clear();
         doors.menus_were = std::mem::take(&mut doors.menus);
         doors.drawing = true;
+        doors.returned_nil = false;
     }
     screen.rendering();
     let drawn = entered(doors, || script.render_uncached::<S>("render", dark));

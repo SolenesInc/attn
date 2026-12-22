@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 
 use attn_protocol::{
     Bot, BotVersionsMessage, BotsUpdatedMessage, GardenSeedsUpdatedMessage, InitialStateMessage,
-    ModuleLocalData, ModuleRemovedEvent, ModuleScreen, ModuleSourceEvent,
+    ModuleDataChange, ModuleDataChangedEvent, ModuleLocalData, ModuleRemovedEvent, ModuleScreen,
+    ModuleSourceEvent,
 };
 use attn_testkit::{Daemon, Node, Target, World};
 use rune::Key;
@@ -322,6 +323,91 @@ fn a_card_keeps_its_window_and_machine_data_and_its_screen_across_a_reconnect() 
     assert_eq!(
         drawn(&world).as_deref(),
         Some("pressed 1 window seen machine kept")
+    );
+}
+
+const SAID: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+return {
+	render = function()
+		local said = store.read.value("said")
+		if said == "break" then
+			error("the note is torn")
+		end
+		if said == "empty" then
+			return ui.col({})
+		end
+		return said and ui.col({}, { ui.text(said, { key = "pinned.seed" }) })
+	end,
+}
+"#;
+
+fn says_next(world: &mut World, said: Option<&str>) {
+    world.daemon.emit(ModuleDataChangedEvent {
+        module: "notes".into(),
+        profile_id: "work".into(),
+        changes: vec![ModuleDataChange {
+            path: vec!["said".into()],
+            value: said.map(Value::from),
+        }],
+        ..ModuleDataChangedEvent::new()
+    });
+}
+
+#[test]
+fn a_card_whose_render_returns_nil_shows_its_text_line_at_rest_and_its_screen_once_it_draws_again()
+{
+    let line = "Pinned Clean up the flaky tests";
+    let mut noted = notes();
+    noted.files = BTreeMap::from([("pinned.luau".to_owned(), SAID.to_owned())]);
+    let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
+    world.open_desktop();
+    world.daemon.emit(noted);
+    seed_arrives(&mut world);
+    says_next(&mut world, Some("first note"));
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    world.settle_until("the card draws its screen", |world| {
+        drawn(world).as_deref() == Some("first note") && !says(world, line)
+    });
+
+    says_next(&mut world, None);
+    world.settle_until("nil shows the text line", |world| {
+        drawn(world).is_none() && says(world, line)
+    });
+    world.settle();
+    let at_rest = (world.runtime().stats.commits, world.runtime().stats.paints);
+    world.settle();
+    assert_eq!(
+        (world.runtime().stats.commits, world.runtime().stats.paints),
+        at_rest,
+        "a card at its text line draws nothing while idle"
+    );
+
+    says_next(&mut world, Some("second note"));
+    world.settle_until("the screen comes back with its data", |world| {
+        drawn(world).as_deref() == Some("second note") && !says(world, line)
+    });
+
+    says_next(&mut world, Some("empty"));
+    world.settle_until("an empty element leaves an empty card", |world| {
+        drawn(world).is_none() && !says(world, line)
+    });
+
+    says_next(&mut world, Some("break"));
+    world.settle_until("an error in render shows on the card", |world| {
+        says(world, "the note is torn") && !says(world, line)
+    });
+    says_next(&mut world, None);
+    world.settle_until("nil after an error shows the text line", |world| {
+        says(world, line) && !says(world, "the note is torn")
+    });
+    assert_eq!(
+        (world.daemon.sent_of("module_screen_report").iter())
+            .rfind(|r| r["tile_id"] == "sess-chat/card/k1")
+            .map(|r| (r["runs"].clone(), r["problem"].clone())),
+        Some((json!(true), Value::Null)),
+        "the home hears no problem from a render that returned nil"
     );
 }
 

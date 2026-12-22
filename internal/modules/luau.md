@@ -1,6 +1,6 @@
 # Luau screens
 
-A screen script returns a table with `render`, which attn calls when drawing and again when any data it read changes, and optionally `frame(dt)` (called while `attn.everyFrame(true)` is on and the screen is shown) and `reappear(away)` (called when a hidden screen is shown again, with the seconds hidden). Run `attn module guide types` for all data fields, `ui.*` signatures, and the full list of `attn.run` actions.
+A screen script returns a table with `render`, which attn calls when drawing and again when any data it read changes, and optionally `frame(dt)` (called while `attn.everyFrame(true)` is on and the screen is shown) and `reappear(away)` (called when a hidden screen is shown again, with the seconds hidden). When `render` returns nil, a chat card shows the `text` it was placed with, and a screen in any other place draws nothing. Run `attn module guide types` for all data fields, `ui.*` signatures, and the full list of `attn.run` actions.
 
 ```luau
 --!strict

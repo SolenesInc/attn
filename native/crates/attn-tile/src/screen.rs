@@ -142,6 +142,17 @@ end
 return store, place, row, head
 "##;
 
+const TOLD_OF_NIL: &str = "
+local render, returned_nil = ...
+return function(view)
+	local drawn = render(view)
+	if drawn == nil then
+		returned_nil()
+	end
+	return drawn
+end
+";
+
 /// The names of the functions attn calls in a screen's VM, set on the table its script returns.
 pub(crate) const PLACE: &str = "__place";
 pub(crate) const ROW: &str = "__row";
@@ -1800,7 +1811,16 @@ pub(crate) fn bind(
 }
 
 /// Sets the functions attn calls on `module`, the table the screen's script returned.
-pub(crate) fn exports(lua: &Lua, module: &Table) -> mlua::Result<()> {
+pub(crate) fn exports(lua: &Lua, module: &Table, doors: SharedDoors) -> mlua::Result<()> {
+    let returned_nil = lua.create_function(move |_, ()| {
+        doors.borrow_mut().returned_nil = true;
+        Ok(())
+    })?;
+    let render: mlua::Function = lua
+        .load(TOLD_OF_NIL)
+        .set_name("=@attn/render")
+        .call((module.raw_get::<mlua::Function>("render")?, returned_nil))?;
+    module.raw_set("render", render)?;
     for name in [PLACE, ROW, HEAD] {
         module.raw_set(name, lua.named_registry_value::<mlua::Function>(name)?)?;
     }

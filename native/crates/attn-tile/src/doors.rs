@@ -55,6 +55,8 @@ pub(crate) struct Doors {
     pub(crate) fields: BTreeMap<String, crate::fields::Field>,
     pub(crate) drawing: bool,
     pub(crate) building_a_part: bool,
+    /// Whether the last render of a module's screen returned nil.
+    pub(crate) returned_nil: bool,
     /// What leads the key of each part a module screen draws, so a key names a part within its
     /// own drawing; empty for a view.
     pub(crate) lead: String,

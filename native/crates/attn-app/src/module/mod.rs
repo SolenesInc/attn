@@ -545,7 +545,8 @@ pub(crate) fn card_key(session: &str, card: &str) -> TileKey {
 }
 
 /// The screen `named` drawn as the card at `key` in the chat in `pane`, opened for `subject`:
-/// none while modules are off or no running module has that screen with place chat.
+/// none while modules are off, no running module has that screen with place chat, or the screen's
+/// render returned nil.
 pub(crate) fn card(
     state: &State,
     pane: &str,
@@ -556,6 +557,9 @@ pub(crate) fn card(
 ) -> Option<El> {
     let screen = screen(&state.facts, named).filter(|s| s.place == CHAT_PLACE)?;
     let drawn = screen.draw(state, key, &key.tile, subject, t);
+    if state.views.scripts.returned_nil(key) {
+        return None;
+    }
     Some(escape::order(
         drawn,
         key.clone(),
