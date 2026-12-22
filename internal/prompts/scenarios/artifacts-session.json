@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "artifacts-session",
-  "description": "Ordinary session that launched with artifacts_enabled on, so its ask rules offer an artifact and its map lists artifacts.",
+  "description": "Ordinary session that launched with artifacts_enabled on, so its ask rules offer an artifact.",
   "recipient": "session",
   "event": "launch",
   "values": {

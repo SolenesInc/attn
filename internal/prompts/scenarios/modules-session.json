@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "modules-session",
-  "description": "Ordinary session that launched with modules_enabled on, so its map lists modules.",
+  "description": "Ordinary session that launched with modules_enabled on, with the modules row among the generated rows of its map.",
   "recipient": "session",
   "event": "launch",
   "values": {
@@ -11,6 +11,6 @@
     "crew_priming": "",
     "self_report_pull_requests": "false",
     "tool_vents_enabled": "false",
-    "modules_enabled": "true"
+    "shell_hints": "- Build or change a module (sidebar, title bar, tile): `attn module <guide|edit|show>`"
   }
 }

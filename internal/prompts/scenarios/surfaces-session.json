@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "surfaces-session",
-  "description": "Ordinary session that launched with surfaces_enabled on, so its map lists surfaces and scripted views.",
+  "description": "Ordinary session that launched with surfaces_enabled on, so its ask rules offer a surface.",
   "recipient": "session",
   "event": "launch",
   "values": {

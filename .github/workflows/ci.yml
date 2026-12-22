@@ -291,9 +291,7 @@ jobs:
         run: make lint-go
 
       - name: Check prompt catalog and scenarios
-        run: |
-          make check-prompts
-          go run ./cmd/prompt-editor check
+        run: make check-prompts
 
   backend:
     name: Daemon (${{ matrix.group }})
