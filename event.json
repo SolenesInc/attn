@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A session-instructed ACP bot silently returns to its old instructions after compaction (internal/harness/internal/acp/compaction.go:97)",
+  "at": "2026-12-22T01:35:33.437Z",
+  "detail": "# Updated bot instructions dropped after compaction\n\nCommit 6207e0a4d2fdf0b89bf27e821690d6a07a3e91d2 (Add declarative Desired/Applied chat config model and Reconcile loop). acp/handler.go:828-835, acp/compaction.go:97-104. Found by unit D of Review main pass 179 (seed s-6eewcy), confirmed by an independent verifier.\n\nTrigger: a bot on codex or agy starts with instructions v1 in the session; attn bot set --instructions v2 is injected into the next prompt while Applied.InstructionsInSession stays true; after compaction erases that prompt, compactedInstructions returns early and v2 is never re-injected: the bot silently runs v1.\n\nFix: clear Applied.InstructionsInSession when instructions are injected into a prompt and drop the takesInstructionsInSession guard in compaction.go:98 (or restart the session on instruction drift); regression test. Verify against current main first (c5913fd23 restarts some ACP sessions on instruction drift)."
+}
