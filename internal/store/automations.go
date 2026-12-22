@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/automation"
+	"github.com/victorarias/attn/internal/bot"
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/protocol"
 )
@@ -35,6 +36,7 @@ const (
 	AutomationCancelReasonDefinitionDisabled = "definition_disabled"
 	AutomationCancelReasonDefinitionDeleted  = "definition_deleted"
 	AutomationCancelReasonHomeMoved          = "home_moved"
+	AutomationCancelReasonRoutineChatBusy    = "routine_chat_busy"
 )
 
 const (
@@ -74,6 +76,8 @@ type AutomationRun struct {
 	ResolvedLocationJSON              string
 	CreatedAt, UpdatedAt              time.Time
 	DeliveredAt, LaunchedAt           *time.Time
+	Outcome, Line                     string
+	EndedAt                           *time.Time
 }
 
 type AutomationRunFix struct {
@@ -284,17 +288,17 @@ func (s *Store) UpsertAutomationDefinitionWithLaunch(id int, name, specJSON, pro
 		}
 	}
 	stamp, itemID := now.UTC().Format(sortableTimeFormat), strconv.Itoa(id)
-	if spec.Member != "" {
+	if !spec.StartsAgent() {
 		_, err = tx.Exec(`DELETE FROM launch_desktops WHERE kind = 'automation' AND item_id = ?`, itemID)
 	} else if launch != nil {
 		err = saveLaunchSetting(tx, stamp, "automation", itemID, *launch, !activation && oldSpec == specJSON)
-	} else if activation || restored || previous.Member != "" {
+	} else if activation || restored || !previous.StartsAgent() {
 		err = startOnOwnDesktop(tx, "automation", itemID)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if !activation && spec.Member == "" {
+	if !activation && spec.StartsAgent() {
 		if err := renameEphemeralLaunchDesktop(tx, "automation", itemID, name); err != nil {
 			return nil, err
 		}
@@ -1095,13 +1099,14 @@ func (s *Store) ClaimGitHubReviewAutomationRun(definitionID int, subjectKey stri
 	return run, true, err
 }
 
-func scanAutomationRun(scanner interface{ Scan(...any) error }) (*AutomationRun, error) {
+func scanAutomationRun(scanner interface{ Scan(...any) error }, more ...any) (*AutomationRun, error) {
 	var r AutomationRun
-	var created, updated, delivered, launched, fixAgent, fixDirectory string
-	err := scanner.Scan(&r.ID, &r.DefinitionID, &r.OccurrenceID, &r.DefinitionRevision, &r.SnapshotJSON, &r.State, &r.CancelReason, &r.Attempts, &r.LastError, &r.SeedID, &r.SessionID, &r.ProfileID, &r.ResolvedLocationJSON, &created, &updated, &delivered, &launched, &fixAgent, &fixDirectory)
+	var created, updated, delivered, launched, fixAgent, fixDirectory, ended string
+	err := scanner.Scan(append([]any{&r.ID, &r.DefinitionID, &r.OccurrenceID, &r.DefinitionRevision, &r.SnapshotJSON, &r.State, &r.CancelReason, &r.Attempts, &r.LastError, &r.SeedID, &r.SessionID, &r.ProfileID, &r.ResolvedLocationJSON, &created, &updated, &delivered, &launched, &fixAgent, &fixDirectory, &r.Outcome, &r.Line, &ended}, more...)...)
 	if err != nil {
 		return nil, err
 	}
+	r.EndedAt = parseOptionalAutomationTime(ended)
 	r.Fix = automationRunFixFromColumns(fixAgent, fixDirectory)
 	r.CreatedAt = parseStoredTime(created)
 	r.UpdatedAt = parseStoredTime(updated)
@@ -1110,9 +1115,9 @@ func scanAutomationRun(scanner interface{ Scan(...any) error }) (*AutomationRun,
 	return &r, nil
 }
 
-const automationRunColumns = `id,definition_id,occurrence_id,definition_revision,snapshot_json,state,cancel_reason,attempts,last_error,seed_id,session_id,profile_id,resolved_location_json,created_at,updated_at,delivered_at,launched_at,fix_agent,fix_directory`
+const automationRunColumns = `id,definition_id,occurrence_id,definition_revision,snapshot_json,state,cancel_reason,attempts,last_error,seed_id,session_id,profile_id,resolved_location_json,created_at,updated_at,delivered_at,launched_at,fix_agent,fix_directory,outcome,line,ended_at`
 
-const automationRunColumnsQualified = `r.id,r.definition_id,r.occurrence_id,r.definition_revision,r.snapshot_json,r.state,r.cancel_reason,r.attempts,r.last_error,r.seed_id,r.session_id,r.profile_id,r.resolved_location_json,r.created_at,r.updated_at,r.delivered_at,r.launched_at,r.fix_agent,r.fix_directory`
+const automationRunColumnsQualified = `r.id,r.definition_id,r.occurrence_id,r.definition_revision,r.snapshot_json,r.state,r.cancel_reason,r.attempts,r.last_error,r.seed_id,r.session_id,r.profile_id,r.resolved_location_json,r.created_at,r.updated_at,r.delivered_at,r.launched_at,r.fix_agent,r.fix_directory,r.outcome,r.line,r.ended_at`
 
 func (s *Store) getAutomationRunUnlocked(id string) (*AutomationRun, error) {
 	r, e := scanAutomationRun(s.home.db.QueryRow(`SELECT `+automationRunColumns+` FROM automation_runs WHERE id=?`, id))
@@ -1173,6 +1178,17 @@ type AutomationRunWithOccurrenceKey struct {
 	Provenance    AutomationProvenanceRecord
 }
 
+func scanAutomationRunWithOccurrenceKey(scanner interface{ Scan(...any) error }) (AutomationRunWithOccurrenceKey, error) {
+	var occurrenceKey string
+	var p AutomationProvenanceRecord
+	r, err := scanAutomationRun(scanner, &occurrenceKey, &p.DefinitionName, &p.DefinitionSpecJSON, &p.Provider, &p.SubjectKey, &p.PayloadJSON, &p.SingletonSessionID)
+	if err != nil {
+		return AutomationRunWithOccurrenceKey{}, err
+	}
+	p.RunID, p.DefinitionID, p.SessionID, p.SeedID, p.CreatedAt = r.ID, r.DefinitionID, r.SessionID, r.SeedID, r.CreatedAt
+	return AutomationRunWithOccurrenceKey{AutomationRun: *r, OccurrenceKey: occurrenceKey, Provenance: p}, nil
+}
+
 func (s *Store) ListAutomationRunsWithOccurrenceKeys(definitionID int, limit int) ([]AutomationRunWithOccurrenceKey, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -1195,23 +1211,11 @@ func (s *Store) ListAutomationRunsWithOccurrenceKeys(definitionID int, limit int
 	defer rows.Close()
 	var out []AutomationRunWithOccurrenceKey
 	for rows.Next() {
-		var r AutomationRun
-		var created, updated, delivered, launched, fixAgent, fixDirectory, occurrenceKey string
-		var provenance AutomationProvenanceRecord
-		if err := rows.Scan(&r.ID, &r.DefinitionID, &r.OccurrenceID, &r.DefinitionRevision, &r.SnapshotJSON, &r.State, &r.CancelReason, &r.Attempts, &r.LastError, &r.SeedID, &r.SessionID, &r.ProfileID, &r.ResolvedLocationJSON, &created, &updated, &delivered, &launched, &fixAgent, &fixDirectory, &occurrenceKey, &provenance.DefinitionName, &provenance.DefinitionSpecJSON, &provenance.Provider, &provenance.SubjectKey, &provenance.PayloadJSON, &provenance.SingletonSessionID); err != nil {
+		r, err := scanAutomationRunWithOccurrenceKey(rows)
+		if err != nil {
 			return nil, err
 		}
-		r.Fix = automationRunFixFromColumns(fixAgent, fixDirectory)
-		r.CreatedAt = parseStoredTime(created)
-		r.UpdatedAt = parseStoredTime(updated)
-		r.DeliveredAt = parseOptionalAutomationTime(delivered)
-		r.LaunchedAt = parseOptionalAutomationTime(launched)
-		provenance.RunID = r.ID
-		provenance.DefinitionID = r.DefinitionID
-		provenance.SessionID = r.SessionID
-		provenance.SeedID = r.SeedID
-		provenance.CreatedAt = r.CreatedAt
-		out = append(out, AutomationRunWithOccurrenceKey{AutomationRun: r, OccurrenceKey: occurrenceKey, Provenance: provenance})
+		out = append(out, r)
 	}
 	return out, rows.Err()
 }
@@ -1242,23 +1246,11 @@ func (s *Store) LatestAutomationRunPerDefinition() (map[int]AutomationRunWithOcc
 	defer rows.Close()
 	out := make(map[int]AutomationRunWithOccurrenceKey)
 	for rows.Next() {
-		var r AutomationRun
-		var created, updated, delivered, launched, fixAgent, fixDirectory, occurrenceKey string
-		var provenance AutomationProvenanceRecord
-		if err := rows.Scan(&r.ID, &r.DefinitionID, &r.OccurrenceID, &r.DefinitionRevision, &r.SnapshotJSON, &r.State, &r.CancelReason, &r.Attempts, &r.LastError, &r.SeedID, &r.SessionID, &r.ProfileID, &r.ResolvedLocationJSON, &created, &updated, &delivered, &launched, &fixAgent, &fixDirectory, &occurrenceKey, &provenance.DefinitionName, &provenance.DefinitionSpecJSON, &provenance.Provider, &provenance.SubjectKey, &provenance.PayloadJSON, &provenance.SingletonSessionID); err != nil {
+		r, err := scanAutomationRunWithOccurrenceKey(rows)
+		if err != nil {
 			return nil, err
 		}
-		r.Fix = automationRunFixFromColumns(fixAgent, fixDirectory)
-		r.CreatedAt = parseStoredTime(created)
-		r.UpdatedAt = parseStoredTime(updated)
-		r.DeliveredAt = parseOptionalAutomationTime(delivered)
-		r.LaunchedAt = parseOptionalAutomationTime(launched)
-		provenance.RunID = r.ID
-		provenance.DefinitionID = r.DefinitionID
-		provenance.SessionID = r.SessionID
-		provenance.SeedID = r.SeedID
-		provenance.CreatedAt = r.CreatedAt
-		out[r.DefinitionID] = AutomationRunWithOccurrenceKey{AutomationRun: r, OccurrenceKey: occurrenceKey, Provenance: provenance}
+		out[r.DefinitionID] = r
 	}
 	return out, rows.Err()
 }
@@ -1522,6 +1514,9 @@ func (s *Store) MarkAutomationRunFailed(id, message string, fix *AutomationRunFi
 	if _, err := tx.Exec(`UPDATE automation_runs SET state=?,last_error=?,fix_agent=?,fix_directory=?,updated_at=? WHERE id=?`, AutomationRunStateFailed, message, fix.Agent, fix.Directory, stamp, id); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(`UPDATE automation_runs SET outcome=?,line=?,ended_at=? WHERE id=? AND json_extract(snapshot_json,'$.bot')<>''`, AutomationRunStateFailed, bot.FirstLine(message), now.UTC().Format(sortableTimeFormat), id); err != nil {
+		return err
+	}
 	if releaseUnstartedBinding {
 		if _, err := tx.Exec(`
 		UPDATE automation_continuity_bindings
@@ -1562,8 +1557,14 @@ func (s *Store) ListPrunableAutomationRuns(definitionID int, keep int, olderThan
 			SELECT origin_run_id FROM automation_continuity_bindings
 			WHERE status=? AND origin_run_id <> ''
 		  )
+		  AND id NOT IN (
+			SELECT id FROM (
+				SELECT id FROM automation_runs WHERE definition_id=? AND session_id<>'' ORDER BY created_at DESC LIMIT 1
+			)
+			WHERE EXISTS (SELECT 1 FROM automation_definitions WHERE id=? AND json_extract(spec_json,'$.bot')<>'')
+		  )
 		ORDER BY created_at
-	`, definitionID, AutomationRunStateDelivered, AutomationRunStateFailed, AutomationRunStateCancelled, formatStoredTime(olderThan), definitionID, keep, AutomationBindingStatusActive)
+	`, definitionID, AutomationRunStateDelivered, AutomationRunStateFailed, AutomationRunStateCancelled, formatStoredTime(olderThan), definitionID, keep, AutomationBindingStatusActive, definitionID, definitionID)
 	if err != nil {
 		return nil, err
 	}

@@ -203,6 +203,11 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"review_file":                    {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"review_search":                  {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"review_sent":                    {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
+		"routine_new":                    {Placement{LocatorHome, ""}},
+		"routine_remove":                 {Placement{LocatorHome, ""}},
+		"routine_revert":                 {Placement{LocatorHome, ""}},
+		"routine_run":                    {Placement{LocatorHome, ""}},
+		"routine_set":                    {Placement{LocatorHome, ""}},
 		"run_command":                    {Placement{LocatorCommand, "command"}},
 		"run_module_command":             {Placement{LocatorHome, ""}},
 		"seed_authorization":             {Placement{LocatorHome, ""}},
@@ -2479,6 +2484,66 @@ func (m ReviewSentMessage) Locate() string {
 	if m.Host != nil {
 		return string(*m.Host)
 	}
+	return ""
+}
+
+func (RoutineNewMessage) CommandName() string {
+	return "routine_new"
+}
+
+func (m RoutineNewMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m RoutineNewMessage) Locate() string {
+	return ""
+}
+
+func (RoutineRemoveMessage) CommandName() string {
+	return "routine_remove"
+}
+
+func (m RoutineRemoveMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m RoutineRemoveMessage) Locate() string {
+	return ""
+}
+
+func (RoutineRevertMessage) CommandName() string {
+	return "routine_revert"
+}
+
+func (m RoutineRevertMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m RoutineRevertMessage) Locate() string {
+	return ""
+}
+
+func (RoutineRunMessage) CommandName() string {
+	return "routine_run"
+}
+
+func (m RoutineRunMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m RoutineRunMessage) Locate() string {
+	return ""
+}
+
+func (RoutineSetMessage) CommandName() string {
+	return "routine_set"
+}
+
+func (m RoutineSetMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m RoutineSetMessage) Locate() string {
 	return ""
 }
 

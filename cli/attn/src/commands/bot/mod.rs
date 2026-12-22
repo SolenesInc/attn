@@ -124,7 +124,7 @@ fn table(bots: &[BotRecord]) -> String {
     aligned(HEADER, rows)
 }
 
-fn aligned<const N: usize>(header: [&str; N], rows: Vec<[String; N]>) -> String {
+pub(super) fn aligned<const N: usize>(header: [&str; N], rows: Vec<[String; N]>) -> String {
     let mut widths = header.map(str::len);
     for row in &rows {
         for (width, cell) in widths.iter_mut().zip(row) {

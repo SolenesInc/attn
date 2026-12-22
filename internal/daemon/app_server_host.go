@@ -216,6 +216,9 @@ func (h hostSessions) Get(id harness.SessionID) *protocol.Session {
 		if b, ok := h.d.botOfSession(session.ID); ok {
 			session.Bot = protocol.Ptr(b.ID)
 		}
+		if chat, ok := h.d.routineChatOfSession(session.ID); ok {
+			session.Routine = protocol.Ptr(chat.Routine)
+		}
 	}
 	return session
 }

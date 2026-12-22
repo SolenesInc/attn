@@ -843,6 +843,9 @@ func (d *Daemon) Start() error {
 		d.setRecovering(false)
 		d.startPermanentMaintenance()
 		maintenanceHeld()
+		if startupHomeActive() {
+			d.life.Go("settleAllRoutines", d.settleAllRoutines)
+		}
 		if d.home.IdleReason() == "" {
 			d.life.Go("reconcileUpdateRun", func() { d.reconcileUpdateRun(updateRunAtStart) })
 		}
@@ -3545,7 +3548,7 @@ func (d *Daemon) sessionForBroadcastWithView(session *protocol.Session, viewOver
 		d.profileChiefs(),
 		d.delegatedFromChiefSessionIDs(),
 		d.crewMembersBySession(),
-		d.botsBySession(),
+		d.botSessions(),
 		d.gardenDispatchSeedsBySession(),
 		dispatchers,
 		d.sessionRoutings(),
@@ -3581,7 +3584,7 @@ func (d *Daemon) sessionForBroadcastWithChiefOfStaff(
 	chiefs map[string]protocol.SessionID,
 	delegatedFromChief map[protocol.SessionID]bool,
 	crewBySession map[protocol.SessionID]crew.Member,
-	botBySession map[protocol.SessionID]string,
+	bots botSessions,
 	seedBySession map[protocol.SessionID]string,
 	dispatcherBySession map[protocol.SessionID]who.Actor,
 	routings map[protocol.SessionID]string,
@@ -3603,7 +3606,7 @@ func (d *Daemon) sessionForBroadcastWithChiefOfStaff(
 	d.decorateChiefOfStaff(clone, chiefs)
 	d.decorateDelegatedFromChief(clone, delegatedFromChief)
 	d.decorateCrewMember(clone, crewBySession)
-	d.decorateBot(clone, botBySession)
+	bots.decorate(clone)
 	d.decorateSessionSeed(clone, seedBySession)
 	d.decorateSessionDispatcher(clone, dispatcherBySession, parties)
 	d.decorateSessionRouting(clone, routings, dispatcherBySession)
@@ -3628,7 +3631,7 @@ func (d *Daemon) sessionsForBroadcast(sessions []*protocol.Session) []protocol.S
 	chiefs := d.profileChiefs()
 	delegatedFromChief := d.delegatedFromChiefSessionIDs()
 	crewBySession := d.crewMembersBySession()
-	botBySession := d.botsBySession()
+	bots := d.botSessions()
 	seedBySession := d.gardenDispatchSeedsBySession()
 	dispatcherBySession := d.gardenDispatchersBySession()
 	var parties parties
@@ -3649,7 +3652,7 @@ func (d *Daemon) sessionsForBroadcast(sessions []*protocol.Session) []protocol.S
 	pushBells, _ := d.store.LiveAllPhonesSessionBells(d.clock.Now())
 	out := make([]protocol.Session, 0, len(sessions))
 	for _, session := range sessions {
-		if decorated := d.sessionForBroadcastWithChiefOfStaff(session, nil, chiefs, delegatedFromChief, crewBySession, botBySession, seedBySession, dispatcherBySession, routings, parties); decorated != nil {
+		if decorated := d.sessionForBroadcastWithChiefOfStaff(session, nil, chiefs, delegatedFromChief, crewBySession, bots, seedBySession, dispatcherBySession, routings, parties); decorated != nil {
 			decorated.DelegationRole = rolesBySession[decorated.ID]
 			decorated.Automation = bySession[decorated.ID]
 			decorated.AutomationsQueue = automationsQueueField(inAutomationsQueue[dispatchRoot(decorated.ID, dispatcherBySession)])

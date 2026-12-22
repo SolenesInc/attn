@@ -30,6 +30,7 @@ type DefinitionSpec struct {
 	JoinQueue  *bool        `yaml:"join_queue,omitempty" json:"join_queue,omitempty"`
 	Trigger    TriggerSpec  `yaml:"trigger" json:"trigger"`
 	Member     string       `yaml:"member,omitempty" json:"member,omitempty"`
+	Bot        string       `yaml:"bot,omitempty" json:"bot,omitempty"`
 	Prompt     string       `yaml:"prompt" json:"prompt"`
 	Launch     LaunchSpec   `yaml:"launch,omitempty" json:"launch,omitzero"`
 	Location   LocationSpec `yaml:"location,omitempty" json:"location,omitzero"`
@@ -78,6 +79,7 @@ type Snapshot struct {
 	DefinitionRevision int             `json:"definition_revision,omitempty"`
 	Prompt             string          `json:"prompt"`
 	Member             string          `json:"member,omitempty"`
+	Bot                string          `json:"bot,omitempty"`
 	Launch             EffectiveLaunch `json:"launch,omitzero"`
 	Location           LocationSpec    `json:"location,omitzero"`
 	Continuity         string          `json:"continuity"`
@@ -203,7 +205,13 @@ func validateDefinition(s *DefinitionSpec, kept []string) error {
 	if strings.TrimSpace(s.Prompt) == "" {
 		return errors.New("prompt is required")
 	}
-	s.Member = strings.TrimSpace(s.Member)
+	s.Member, s.Bot = strings.TrimSpace(s.Member), strings.TrimSpace(s.Bot)
+	if s.Member != "" && s.Bot != "" {
+		return errors.New("an automation messages a member or runs as a bot, not both")
+	}
+	if s.Bot != "" {
+		return validateBotTarget(s)
+	}
 	if s.Member != "" {
 		if s.JoinQueue != nil {
 			return errors.New("an automation that messages a member starts no session, so it cannot configure join_queue")
@@ -316,6 +324,38 @@ func validateMemberTarget(s *DefinitionSpec) error {
 	}
 	return nil
 }
+
+func validateBotTarget(s *DefinitionSpec) error {
+	if s.JoinQueue != nil {
+		return errors.New("an automation that runs as a bot answers in the bot's chat, so it cannot configure join_queue")
+	}
+	if s.Trigger.Type != "scheduled" {
+		return fmt.Errorf("an automation that runs as a bot takes a scheduled trigger, not %s", s.Trigger.Type)
+	}
+	if s.Trigger.Guard != "" {
+		return errors.New("an automation that runs as a bot cannot configure trigger.guard")
+	}
+	if s.Launch != (LaunchSpec{}) {
+		return errors.New("an automation that runs as a bot cannot configure launch; the bot chat's harness, model and effort apply")
+	}
+	if !reflect.ValueOf(s.Location).IsZero() {
+		return errors.New("an automation that runs as a bot cannot configure location; the bot works in its bot folder")
+	}
+	if s.Trigger.Continuity != "" {
+		return errors.New("an automation that runs as a bot does not configure trigger.continuity; every run goes to its routine chat")
+	}
+	if s.Trigger.CatchUp == "" {
+		s.Trigger.CatchUp = "latest"
+	}
+	if s.Trigger.CatchUp != "skip" && s.Trigger.CatchUp != "latest" {
+		return errors.New("scheduled trigger requires trigger.catch_up skip or latest")
+	}
+	return nil
+}
+
+func (s DefinitionSpec) StartsAgent() bool { return s.Member == "" && s.Bot == "" }
+
+func (s Snapshot) StartsAgent() bool { return s.Member == "" && s.Bot == "" }
 
 func ResolvedTriggerPolicy(spec DefinitionSpec) (string, string) {
 	switch spec.Trigger.Type {
@@ -515,8 +555,8 @@ func ParsePullRequestURL(raw string) (host, owner, repository string, number int
 
 func Effective(spec DefinitionSpec, revision int) (Snapshot, error) {
 	continuity, catchUp := ResolvedTriggerPolicy(spec)
-	if spec.Member != "" {
-		return Snapshot{APIVersion: APIVersion, DefinitionRevision: revision, Prompt: spec.Prompt, Member: spec.Member, Continuity: continuity, CatchUp: catchUp}, nil
+	if !spec.StartsAgent() {
+		return Snapshot{APIVersion: APIVersion, DefinitionRevision: revision, Prompt: spec.Prompt, Member: spec.Member, Bot: spec.Bot, Continuity: continuity, CatchUp: catchUp}, nil
 	}
 	launch := EffectiveLaunch{
 		Agent:               spec.Launch.Driver,
@@ -578,7 +618,7 @@ type DeliveryIDs struct {
 type WorkRequest struct {
 	RunID, SubjectKey, ContinuityKey, Provider string
 	DefinitionID                               int
-	Prompt, Member                             string
+	Prompt, Member, Bot                        string
 	Context                                    json.RawMessage
 	Launch                                     EffectiveLaunch
 	Location                                   LocationSpec

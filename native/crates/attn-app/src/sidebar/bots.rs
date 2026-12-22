@@ -48,8 +48,16 @@ pub(crate) fn enabled(facts: &Facts) -> bool {
         && setting::on(&facts.settings, crate::module::ENABLED)
 }
 
-pub(crate) fn is_bot(facts: &Facts, session: &Session) -> bool {
-    enabled(facts) && session.bot.as_deref().is_some_and(|b| !b.is_empty())
+pub(crate) fn runs_as_a_bot(facts: &Facts, session: &Session) -> bool {
+    enabled(facts) && chat_of_a_bot(session)
+}
+
+pub(super) fn is_routine_chat(facts: &Facts, session: &Session) -> bool {
+    enabled(facts) && session.routine.is_some()
+}
+
+pub(super) fn chat_of_a_bot(session: &Session) -> bool {
+    session.bot.as_deref().is_some_and(|b| !b.is_empty()) || session.routine.is_some()
 }
 
 pub(crate) fn bot_for_session<'a>(facts: &'a Facts, session: &Session) -> Option<&'a Bot> {

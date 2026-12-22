@@ -451,13 +451,17 @@ fn an_ask_opened_from_homes_sessions_screen_hands_the_keys_to_the_agent_it_opens
 }
 
 #[test]
-fn a_bots_turn_waits_in_your_turn_on_homes_sessions_screen_only_while_bots_are_off() {
+fn a_bots_turn_and_its_routine_chat_show_on_homes_sessions_screen_only_while_bots_are_off() {
     let bot = Session {
         bot: Some("bot-1".into()),
         ..turn("helper", 5)
     };
-    let mut world = opened(vec![bot], vec![]);
-    says_in_order(&world, &["YOUR TURN", "helper"]);
+    let routine = Session {
+        routine: Some(7),
+        ..session("rent check", "idle")
+    };
+    let mut world = opened(vec![bot, routine], vec![]);
+    says_in_order(&world, &["YOUR TURN", "helper", "rent check"]);
     let mut settings = BTreeMap::new();
     for key in [
         "queue_mode_enabled",
@@ -475,6 +479,10 @@ fn a_bots_turn_waits_in_your_turn_on_homes_sessions_screen_only_while_bots_are_o
     world.settle();
     let shown = words(&world);
     assert!(!shown.contains("YOUR TURN"), "a bot takes a turn: {shown}");
+    assert!(
+        !shown.contains("rent check"),
+        "the routine chat is listed: {shown}"
+    );
 }
 
 #[test]

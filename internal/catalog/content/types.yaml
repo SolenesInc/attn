@@ -235,6 +235,34 @@ types:
     needs_doc: true
     doc: "JSON array of block patch operations."
     placeholder: "<json>"
+  routine:
+    json: {type: string, minLength: 1}
+    doc: "A routine: its name among its bot's routines, or its id."
+    placeholder: "<routine>"
+  routine_bot:
+    json: {type: string, minLength: 1}
+    doc: "The routine's bot, by its name in your profile or its id; a bot's own agent leaves it out."
+    placeholder: "<bot>"
+  cron:
+    json: {type: string, minLength: 1}
+    doc: "A schedule as five cron fields, such as 30 8 * * 1-5."
+    placeholder: "<cron>"
+  local_time:
+    json: {type: string, minLength: 1}
+    doc: "One local date and time, such as 2026-12-23T09:00."
+    placeholder: "<time>"
+  time_zone:
+    json: {type: string, minLength: 1}
+    doc: "An IANA time zone, such as Europe/Stockholm; the home machine's by default."
+    placeholder: "<zone>"
+  catch_up:
+    json: {type: string, enum: [latest, skip]}
+    doc: "What happens to runs that came due while attn was not running: latest, the default, runs once, and skip runs none."
+    placeholder: "<latest|skip>"
+  on_or_off:
+    json: {type: boolean}
+    clears: true
+    placeholder: "<true|false>"
   occurrence_input:
     json: {type: object}
     doc: "The occurrence's structured input, as JSON; empty by default."

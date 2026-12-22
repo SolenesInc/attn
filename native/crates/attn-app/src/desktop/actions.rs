@@ -1010,7 +1010,7 @@ fn close(state: &mut State, tx: &mut Tx) {
             if let Some(reason) = session
                 .as_deref()
                 .and_then(|id| state.facts.sessions.iter().find(|s| s.id == id))
-                .filter(|s| crate::sidebar::bots::is_bot(&state.facts, s))
+                .filter(|s| crate::sidebar::bots::runs_as_a_bot(&state.facts, s))
                 .and_then(|s| crate::sidebar::session_menu::protected(&state.facts, s))
             {
                 state.window.notify(reason, tx);

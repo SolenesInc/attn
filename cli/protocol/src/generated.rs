@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "9adbd791a325";
+pub const PROTOCOL_VERSION: &str = "600fce0b342c";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2018,6 +2018,8 @@ impl AutomationDefinitionResultMessage {
 pub struct AutomationDefinitionSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval_notice: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot: Option<String>,
     pub enabled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guard_check: Option<AutomationGuardCheck>,
@@ -2284,9 +2286,13 @@ pub struct AutomationRunSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub member: Option<PartyView>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occurrence_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -18514,6 +18520,206 @@ pub struct ReviewStop {
     pub rows: Vec<ReviewRow>,
     pub to: i64,
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Routine {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    pub bot: String,
+    pub catch_up: RoutineCatchUp,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cron: Option<String>,
+    pub enabled: bool,
+    pub id: i64,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_run_at: Option<String>,
+    pub prompt: String,
+    pub removed: bool,
+    pub revision: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs: Option<Vec<RoutineRun>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<SessionID>,
+    pub time_zone: String,
+    pub when: String,
+}
+pub type RoutineCatchUp = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RoutineListResult {
+    #[serde(deserialize_with = "null_as_default")]
+    pub routines: Vec<Routine>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RoutineNewMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    pub bot: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catch_up: Option<RoutineCatchUp>,
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cron: Option<String>,
+    pub name: String,
+    pub prompt: String,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_zone: Option<String>,
+}
+
+impl Default for RoutineNewMessage {
+    fn default() -> Self {
+        Self {
+            at: Default::default(),
+            bot: Default::default(),
+            catch_up: Default::default(),
+            cmd: "routine_new".to_string(),
+            cron: Default::default(),
+            name: Default::default(),
+            prompt: Default::default(),
+            request_id: Default::default(),
+            time_zone: Default::default(),
+        }
+    }
+}
+
+impl RoutineNewMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RoutineRemoveMessage {
+    pub cmd: String,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<i64>,
+    pub routine: i64,
+}
+
+impl Default for RoutineRemoveMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "routine_remove".to_string(),
+            request_id: Default::default(),
+            revision: Default::default(),
+            routine: Default::default(),
+        }
+    }
+}
+
+impl RoutineRemoveMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RoutineRevertMessage {
+    pub cmd: String,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<i64>,
+    pub routine: i64,
+}
+
+impl Default for RoutineRevertMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "routine_revert".to_string(),
+            request_id: Default::default(),
+            revision: Default::default(),
+            routine: Default::default(),
+        }
+    }
+}
+
+impl RoutineRevertMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RoutineRun {
+    pub at: String,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<String>,
+    pub state: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RoutineRunMessage {
+    pub cmd: String,
+    pub request_id: String,
+    pub routine: i64,
+}
+
+impl Default for RoutineRunMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "routine_run".to_string(),
+            request_id: Default::default(),
+            routine: Default::default(),
+        }
+    }
+}
+
+impl RoutineRunMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RoutineSetMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catch_up: Option<RoutineCatchUp>,
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cron: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<i64>,
+    pub routine: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_zone: Option<String>,
+}
+
+impl Default for RoutineSetMessage {
+    fn default() -> Self {
+        Self {
+            at: Default::default(),
+            catch_up: Default::default(),
+            cmd: "routine_set".to_string(),
+            cron: Default::default(),
+            enabled: Default::default(),
+            name: Default::default(),
+            prompt: Default::default(),
+            request_id: Default::default(),
+            revision: Default::default(),
+            routine: Default::default(),
+            time_zone: Default::default(),
+        }
+    }
+}
+
+impl RoutineSetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RoutingResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -20657,6 +20863,8 @@ pub struct Session {
     pub repository: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository_origin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routine: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed_id: Option<String>,
     pub state: SessionState,

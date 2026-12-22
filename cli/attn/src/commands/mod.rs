@@ -30,6 +30,7 @@ pub mod open;
 pub mod pr;
 pub mod presence;
 pub mod review;
+pub mod routine;
 pub mod seed;
 pub mod send;
 pub mod session;

@@ -437,16 +437,22 @@ bot                     a permanent agent the user can message at any time;
 │                       It lasts as long as the bot and cannot be closed
 ├─ bot page (1)         the page with their details and instructions, shown
 │                       beside the bot chat; like a contact card
+├─ routine (0..n)       an automation that runs as the bot, on a schedule or
+│  │                    once at a set time; like a scheduled task
+│  └─ routine chat (at most 1)  the chat where they run that routine, apart
+│                       from the bot chat; like a background job's log
 └─ bot folder (1)       the folder in the profile where they work; like a
                         working directory. It stays when they are removed
 ```
 
 ```text
-automation              a prompt that attn starts on its own, or sends to a crew member
+automation              a prompt that attn starts on its own, sends to a crew
+                        member, or runs as a bot
 ├─ trigger (1)          a schedule or an event, like a PR review request
 │  └─ guard (at most 1) a shell command that decides whether a due tick starts a run
 ├─ launch desktop (at most 1) the desktop where its sessions start
 ├─ member (at most 1)   the crew member whose mailbox gets each run's message
+├─ bot (at most 1)      the bot that runs each run in a routine chat
 ├─ continuity (1)       which session takes the next occurrence:
 │                       a new one each time, one per subject, or one only
 └─ occurrence (0..n)    one time the trigger fires

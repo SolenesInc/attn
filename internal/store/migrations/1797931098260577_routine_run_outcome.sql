@@ -1,0 +1,3 @@
+ALTER TABLE automation_runs ADD COLUMN outcome TEXT NOT NULL DEFAULT '';
+ALTER TABLE automation_runs ADD COLUMN line TEXT NOT NULL DEFAULT '';
+ALTER TABLE automation_runs ADD COLUMN ended_at TEXT NOT NULL DEFAULT '';

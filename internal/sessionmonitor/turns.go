@@ -11,8 +11,10 @@ import (
 	"github.com/victorarias/attn/internal/statetrace"
 )
 
+var errRoutineHasNoTurn = errors.New("a routine chat opens no turn; its result goes to the bot's chat")
+
 func (m *Monitor) openTurnLocked(now time.Time, quietStop bool) bool {
-	if !attention.OpensTurn(m.state.State) {
+	if m.policy.Routine || !attention.OpensTurn(m.state.State) {
 		return false
 	}
 	requested := !m.turn.RequestedAt.IsZero()
@@ -39,7 +41,7 @@ func (m *Monitor) OpenFailedLaunchTurn(now time.Time) {
 		return
 	}
 	m.mu.Lock()
-	opened := !m.turnOwedLocked()
+	opened := !m.policy.Routine && !m.turnOwedLocked()
 	if opened {
 		m.turn.OpenedAt = now.UTC()
 	}
@@ -119,6 +121,9 @@ func (m *Monitor) agentTurnLocked(action protocol.AgentTurnAction, now time.Time
 			return protocol.AgentTurnOutcomeWithdrawn, nil
 		}
 		return protocol.AgentTurnOutcomeNotOpen, nil
+	}
+	if m.policy.Routine {
+		return "", errRoutineHasNoTurn
 	}
 	m.turn.RequestedAt = now.UTC()
 	m.runAskedForTurnLocked(true)
@@ -231,6 +236,8 @@ func (m *Monitor) Surface(now time.Time) (time.Time, error) {
 
 func (m *Monitor) surfaceLocked(now time.Time) (time.Time, error) {
 	switch {
+	case m.policy.Routine:
+		return time.Time{}, errRoutineHasNoTurn
 	case m.turnOwedLocked():
 		return time.Time{}, fmt.Errorf("a turn is already owed: it opened at %s", m.turn.OpenedAt.Format(time.RFC3339Nano))
 	case m.snoozedLocked():

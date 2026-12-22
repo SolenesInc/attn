@@ -13,6 +13,7 @@ var (
 	hasTarget        = FlagField("has_target", "A local review has structured pull request identity.")
 	inputPath        = TextField("input_path", "Path to untrusted occurrence data.")
 	automationName   = TextField("definition", "Automation name.")
+	newestTalk       = TextField("newest", "What the user and the bot said in the bot chat since the routine last ran, oldest first; blank when nothing.")
 	occurrenceData   = Use("automation.data", "content/automation/data.md", Bind("input_path", Input(inputPath)))
 	requestID        = TextField("request_id", "The failed delegation's request id.")
 	failure          = TextField("failure", "Why the delegation failed, as the operation records it.")
@@ -106,6 +107,17 @@ func originRecipients() []Recipient {
 					Choose(Enabled(automationsQueue), closeWhenDone(openTurn), inQueue))),
 			On("member-message", "inbox_content", "A run of an automation addressed to a crew member, saved in the member's mailbox: names the automation, carries its configured message, then the untrusted-data contract.",
 				Join("", Use("automation.member-message", "content/automation/member-message.md", Bind("definition", Quoted(automationName)), Bind("brief", Input(brief))), occurrenceData)),
+			On("routine-run", "user_message", "A run of a bot's routine, as attn's prompt in its routine chat: what the run may do and what its answer becomes, the newest part of the bot chat, then the routine's prompt.",
+				Compose(
+					Use("automation.routine-run", "content/automation/routine-run.md", Bind("name", Quoted(automationName)), Bind("due", Input(TextField("due", "When the run was due, in the routine's time zone, such as Mon 21 Dec 2026 08:30 CET.")))),
+					When(Present(newestTalk), Use("automation.routine-run-newest", "content/automation/routine-run-newest.md", Bind("newest", Input(newestTalk)))),
+					Use("automation.routine-run-prompt", "content/automation/routine-run-prompt.md", Bind("prompt", Input(brief))))),
+			On("routine-result", "user_message", "What a run in a routine chat answered, handed to the bot in its bot chat as attn's note.",
+				Use("automation.routine-result", "content/automation/routine-result.md",
+					Bind("name", Quoted(automationName)),
+					Bind("at", Input(TextField("at", "When the run was due, as a clock time in the routine's time zone."))),
+					Bind("session", Input(TextField("session", "The routine chat's session id."))),
+					Bind("report", Input(TextField("report", "The run's answer."))))),
 			On("target", "message_fragment", "Authoritative pull request identity followed by the untrusted-data contract.", automationTarget),
 		}},
 		{ID: "session-instructions", Description: "Separate model answering questions about conversation evidence.", Events: []Event{

@@ -370,6 +370,11 @@ const (
 	CmdBotRevert                  = "bot_revert"
 	CmdBotVersionsGet             = "bot_versions_get"
 	CmdBotRemove                  = "bot_remove"
+	CmdRoutineNew                 = "routine_new"
+	CmdRoutineSet                 = "routine_set"
+	CmdRoutineRemove              = "routine_remove"
+	CmdRoutineRun                 = "routine_run"
+	CmdRoutineRevert              = "routine_revert"
 	CmdSetSessionContextWindowCap = "set_session_context_window_cap"
 )
 

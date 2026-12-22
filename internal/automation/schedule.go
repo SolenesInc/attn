@@ -19,7 +19,10 @@ type CompiledSchedule struct {
 const (
 	localMinute     = "2006-01-02T15:04"
 	giveATimeToCome = "Give a time that is still to come."
+	DueFormat       = "Mon 2 Jan 2006 15:04 MST"
 )
+
+var ErrTimePassed = errors.New("the one-time schedule's time has passed")
 
 type oneTime struct{ at time.Time }
 
@@ -117,8 +120,13 @@ func (s *ScheduleSpec) RefusePassedOneTime(now time.Time) error {
 	if err != nil {
 		return err
 	}
-	return fmt.Errorf("%s has passed. It is now %s. %s", s.At, now.In(loc).Format("Mon 2 Jan 2006 15:04 MST"), giveATimeToCome)
+	return passedError(fmt.Sprintf("%s has passed. It is now %s. %s", s.At, now.In(loc).Format(DueFormat), giveATimeToCome))
 }
+
+type passedError string
+
+func (e passedError) Error() string        { return string(e) }
+func (e passedError) Is(target error) bool { return target == ErrTimePassed }
 
 func (s CompiledSchedule) DueInstants(cursor, now time.Time, limit int) (instants []time.Time, ok bool) {
 	at := cursor.In(s.location)

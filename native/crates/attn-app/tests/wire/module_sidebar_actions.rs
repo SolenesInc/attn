@@ -1149,7 +1149,7 @@ fn typing_on_the_sessions_screen_s_agent_list_filters_it_as_attn_s_sidebar_does(
 }
 
 #[test]
-fn bots_stay_out_of_the_sessions_screen_and_the_peek_seed_is_not_pressable() {
+fn bots_and_their_routines_stay_out_of_the_sessions_screen_and_the_peek_seed_is_not_pressable() {
     let mut initial = with_a_chain();
     let settings = initial.settings.get_or_insert_with(Default::default);
     settings.insert("bots_enabled".into(), "true".into());
@@ -1165,17 +1165,23 @@ fn bots_stay_out_of_the_sessions_screen_and_the_peek_seed_is_not_pressable() {
         bot.kind = "chat".into();
         bot.bot = Some("ledger".into());
         bot.turn_owed = Some(true);
-        sessions.push(bot);
+        let mut routine = session("r", "idle");
+        routine.label = "Rent check".into();
+        routine.kind = "chat".into();
+        routine.routine = Some(7);
+        routine.turn_owed = Some(true);
+        sessions.extend([bot, routine]);
     }
     if let Some(desktop) = initial.desktops.as_mut().and_then(|d| d.first_mut()) {
         let did = desktop.id.clone();
         desktop.panes.push(pane(&did, "p-bot", "b"));
+        desktop.panes.push(pane(&did, "p-routine", "r"));
     }
     let mut world = started(initial, MODULE_SCREEN);
     assert_eq!(
         rows(&world),
         json!(["Open tb"]),
-        "bot chats stay out of the Sessions screen"
+        "bot chats and routine chats stay out of the Sessions screen"
     );
     let row = Target::role("list-item").name("Open tb");
     rest_on(&mut world, row);

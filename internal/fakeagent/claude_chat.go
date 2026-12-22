@@ -291,6 +291,9 @@ func (c *chatClaude) turn(messages ...queuedUser) {
 			return
 		}
 		defer c.next()
+		if answer.LimitResets != 0 {
+			c.write(map[string]any{"type": "rate_limit_event", "session_id": c.session, "rate_limit_info": map[string]any{"status": "rejected", "resetsAt": answer.LimitResets, "rateLimitType": "five_hour", "utilization": 1, "isUsingOverage": false}})
+		}
 		if answer.Failure != "" {
 			c.write(c.result(true, answer.Failure), claudeIdle())
 			return
@@ -355,14 +358,19 @@ func (c *chatClaude) askToUse(ask ToolAsk) json.RawMessage {
 	}
 	c.asks[id] = reply
 	c.mu.Unlock()
-	use := map[string]any{"type": "tool_use", "id": toolUse, "name": ask.Name, "input": ask.Input}
-	assistant := map[string]any{"type": "assistant", "session_id": c.session, "parent_tool_use_id": nil,
-		"message": map[string]any{"id": "msg_fake_ask_" + n, "role": "assistant", "type": "message", "content": []any{use}}}
+	assistant := func(message string, content map[string]any) map[string]any {
+		return map[string]any{"type": "assistant", "session_id": c.session, "parent_tool_use_id": nil,
+			"message": map[string]any{"id": message + n, "role": "assistant", "type": "message", "content": []any{content}}}
+	}
+	if ask.Says != "" {
+		c.write(assistant("msg_fake_says_", map[string]any{"type": "text", "text": ask.Says}))
+	}
 	asked := map[string]any{"subtype": "can_use_tool", "tool_name": ask.Name, "input": ask.Input, "tool_use_id": toolUse}
 	if ask.Reason != "" {
 		asked["decision_reason"] = ask.Reason
 	}
-	c.write(assistant, map[string]any{"type": "control_request", "request_id": id, "request": asked})
+	use := map[string]any{"type": "tool_use", "id": toolUse, "name": ask.Name, "input": ask.Input}
+	c.write(assistant("msg_fake_ask_", use), map[string]any{"type": "control_request", "request_id": id, "request": asked})
 	return <-reply
 }
 

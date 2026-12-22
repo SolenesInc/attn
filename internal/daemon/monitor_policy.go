@@ -14,6 +14,7 @@ type monitorPolicySources struct {
 	chiefs     map[string]protocol.SessionID
 	crewBound  map[protocol.SessionID]bool
 	bots       map[protocol.SessionID]bool
+	routines   map[protocol.SessionID]bool
 	autoSettle sessionmonitor.AutoSettleSettings
 	headless   bool
 	titles     bool
@@ -26,6 +27,7 @@ func (d *Daemon) monitorPolicySources() monitorPolicySources {
 		chiefs:     d.profileChiefs(),
 		crewBound:  map[protocol.SessionID]bool{},
 		bots:       map[protocol.SessionID]bool{},
+		routines:   map[protocol.SessionID]bool{},
 		autoSettle: d.autoSettleSettings(),
 		headless:   headless.Enabled(),
 		titles:     sessionAutoTitleEnabled() && d.sessionTitleExec != nil,
@@ -44,11 +46,16 @@ func (d *Daemon) monitorPolicySources() monitorPolicySources {
 			sources.bots[protocol.SessionID(b.SessionID)] = true
 		}
 	}
+	if chats, err := d.store.RoutineChats(); err == nil {
+		for _, chat := range chats {
+			sources.routines[chat.Session] = true
+		}
+	}
 	return sources
 }
 
 func (d *Daemon) monitorPolicyFrom(sources monitorPolicySources, sessionID protocol.SessionID) sessionmonitor.Policy {
-	policy := sessionmonitor.Policy{AutoSettle: sources.autoSettle, Headless: sources.headless, QuietNotifications: sources.quiet && !sources.bots[sessionID], ReplaysStates: sources.replays, CrewBound: sources.crewBound[sessionID], Bot: sources.bots[sessionID]}
+	policy := sessionmonitor.Policy{AutoSettle: sources.autoSettle, Headless: sources.headless, QuietNotifications: sources.quiet && !sources.bots[sessionID], ReplaysStates: sources.replays, CrewBound: sources.crewBound[sessionID], Bot: sources.bots[sessionID], Routine: sources.routines[sessionID]}
 	session := d.store.Get(sessionID)
 	if session == nil {
 		policy.Signals = d.signalsOf("", harness.Terminal)

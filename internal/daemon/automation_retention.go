@@ -88,6 +88,10 @@ func (d *Daemon) automationRetentionSweepPass(now time.Time) {
 	for _, defID := range ids {
 		var candidates []store.AutomationRun
 		if slices.Contains(expired, defID) {
+			if err := d.closeRemovedRoutineChat(defID); err != nil {
+				d.logf("automation retention sweep: close the routine chat of %d: %v", defID, err)
+				continue
+			}
 			candidates, err = d.store.ListTerminalAutomationRuns(defID)
 		} else {
 			candidates, err = d.store.ListPrunableAutomationRuns(defID, keep, cutoff)
@@ -178,6 +182,13 @@ func (d *Daemon) automationRunCleanupSafety(run store.AutomationRun) (automation
 
 func (d *Daemon) automationRunActivityBlock(run store.AutomationRun) (automationRunCleanupBlock, error) {
 	if run.SessionID == "" {
+		return automationRunCleanupOK, nil
+	}
+	var snapshot automation.Snapshot
+	if err := json.Unmarshal([]byte(run.SnapshotJSON), &snapshot); err != nil {
+		return automationRunCleanupOK, fmt.Errorf("automation run %s snapshot: %w", run.ID, err)
+	}
+	if snapshot.Bot != "" {
 		return automationRunCleanupOK, nil
 	}
 	if d.store.Get(run.SessionID) != nil {

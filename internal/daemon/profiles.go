@@ -944,6 +944,10 @@ func (d *Daemon) handleDesktopCloseTile(client *wsClient, msg *protocol.DesktopC
 			return profileActionOutcome{}, profiles.Errorf(profiles.CodeNotFound, "desktop %s has no terminal tile %s", msg.DesktopID, msg.TileID)
 		}
 		tile := desktop.Panes[i]
+		if _, ok := d.routineChatOfSession(tile.SessionID); ok && d.botsRefusal() == nil {
+			desktop, err := d.removeTile(ps, desktopTileKey{desktopID: msg.DesktopID, tileID: msg.TileID})
+			return d.desktopChanged(desktop), err
+		}
 		closeTile := func() (profileActionOutcome, error) {
 			closedSessionID, err := d.closeTile(client, tile)
 			if err != nil {

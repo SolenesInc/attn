@@ -609,6 +609,9 @@ func (d *Daemon) ringSessionLocked(ctx context.Context, session protocol.Session
 					paste.from = d.fromSeed(opening.tenderResume.seedID)
 				}
 			}
+			if _, isBot := d.botOfSession(session); isBot && paste.voice() == harness.VoiceAttn {
+				paste.text = prompts.RenderText("session", "inbox-note", prompts.Values{"text": paste.text})
+			}
 			input := sessionmonitor.InboxRingInput(uuid.NewString(), paste.text, paste.when(), paste.voice())
 			input.BypassInitialGate = !finishingStart || opening.memberID == ""
 			input.Turn = sessionmonitor.TurnUse(paste.turn)

@@ -106,9 +106,10 @@ fn comment_lines(text: &str) -> String {
 }
 
 fn show_header(definition: &AutomationDefinitionSummary) -> String {
-    let target = match &definition.member {
-        Some(member) => format!("# Messages: {} ({})", member.name, member.r#ref),
-        None => format!(
+    let target = match (&definition.member, &definition.bot) {
+        (Some(member), _) => format!("# Messages: {} ({})", member.name, member.r#ref),
+        (None, Some(bot)) => format!("# Runs as the bot: {bot}"),
+        (None, None) => format!(
             "# Launch desktop: {}",
             launch_desktop_text(definition.launch_desktop.as_ref())
         ),

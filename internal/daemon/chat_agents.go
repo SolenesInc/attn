@@ -170,7 +170,16 @@ func (d *Daemon) syncBotChatDesired(botID string) {
 	for _, b := range bots {
 		if b.ID == botID {
 			d.syncChatDesired(protocol.SessionID(b.SessionID))
-			return
+		}
+	}
+	chats, err := d.store.RoutineChats()
+	if err != nil {
+		d.logf("routines: read the routine chats of %s to sync: %v", botID, err)
+		return
+	}
+	for _, chat := range chats {
+		if chat.Bot == botID {
+			d.syncChatDesired(chat.Session)
 		}
 	}
 }

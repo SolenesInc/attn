@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// noReplyText is what an agent writes, and nothing else, when attn's input needs nothing from the person.
-const noReplyText = "NO_REPLY"
+// NoReplyText is what an agent writes, and nothing else, when attn's input needs nothing from the person.
+const NoReplyText = "NO_REPLY"
 
 // Speech is what a run has said so far to the person.
 type Speech struct {
@@ -33,10 +33,10 @@ func (s *Speech) Hear(d Data) {
 		s.shows = true
 	case Assistant:
 		said := strings.TrimSpace(d.Text)
-		if !strings.HasPrefix(noReplyText, said) {
+		if !strings.HasPrefix(NoReplyText, said) {
 			s.shows = true
 		}
-		if said != "" && said != noReplyText {
+		if said != "" && said != NoReplyText {
 			s.words = true
 		}
 	}
@@ -45,7 +45,7 @@ func (s *Speech) Hear(d Data) {
 // ByAttn holds for a run that attn's input started, and for one that continues such a run.
 func (s Speech) ByAttn() bool { return s.begun && s.byAttn }
 
-// HoldsWords holds while all the open run said could still become noReplyText.
+// HoldsWords holds while all the open run said could still become NoReplyText.
 func (s Speech) HoldsWords() bool { return s.ByAttn() && !s.shows }
 
 // Waits holds while the open run shows nothing. A run that the person continued shows from its start.

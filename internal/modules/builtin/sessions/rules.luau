@@ -28,11 +28,16 @@ local function crew(s): boolean
 	return (s.crew_member or "") ~= ""
 end
 
-local function bot(s, read): boolean
-	return (s.bot or "") ~= ""
-		and setting(read, "bots_enabled")
-		and setting(read, "chat_agents_enabled")
-		and setting(read, "modules_enabled")
+local function bots_on(read): boolean
+	return setting(read, "bots_enabled") and setting(read, "chat_agents_enabled") and setting(read, "modules_enabled")
+end
+
+local function routine_chat(s, read): boolean
+	return s.routine ~= nil and bots_on(read)
+end
+
+local function runs_as_a_bot(s, read): boolean
+	return ((s.bot or "") ~= "" and bots_on(read)) or routine_chat(s, read)
 end
 
 local function active(s, read): boolean
@@ -51,7 +56,7 @@ end
 
 local function band(s, read): string?
 	local here = read.value("placements", s.id)
-	if s.command_terminal or bot(s, read) or not (here or (s.hidden and setting(read, "queue_mode_enabled") and setting(read, "queue_show_hidden_sessions"))) then
+	if s.command_terminal or runs_as_a_bot(s, read) or not (here or (s.hidden and setting(read, "queue_mode_enabled") and setting(read, "queue_show_hidden_sessions"))) then
 		return nil
 	end
 	local resting = snoozed(s, read)
@@ -138,7 +143,7 @@ end
 
 local function controls(s, read, is: string?)
 	local acts = not offline(s, read) and not snoozed(s, read)
-	local queued = setting(read, "queue_mode_enabled") and not s.command_terminal and not bot(s, read) and not s.automations_queue and (not crew(s) or setting(read, "queue_crew_enabled"))
+	local queued = setting(read, "queue_mode_enabled") and not s.command_terminal and not runs_as_a_bot(s, read) and not s.automations_queue and (not crew(s) or setting(read, "queue_crew_enabled"))
 	local settles = s.turn_owed == true or (s.attention ~= nil and s.attention.verdict == "finished")
 	return {
 		unsnooze = is == "snoozed" and not offline(s, read),
@@ -187,7 +192,7 @@ local function owed(turns: { any }, read): (number, number)
 end
 
 return {
-	ROLES = ROLES, setting = setting, bot = bot, offline = offline, snoozed = snoozed, active = active, asks = asks,
+	ROLES = ROLES, setting = setting, routine_chat = routine_chat, runs_as_a_bot = runs_as_a_bot, offline = offline, snoozed = snoozed, active = active, asks = asks,
 	needs_you = needs_you, band = band, sort = sort, finished = finished, run_needs_you = run_needs_you, role = role,
 	harness = harness, name_of = name_of, age = age, controls = controls, settling = settling, chief = chief,
 	member_of = member_of, bell = bell, owed = owed, party_dispatched = party_dispatched,

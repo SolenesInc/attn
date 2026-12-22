@@ -42,7 +42,7 @@ func (d *Daemon) validateAutomationSpec(raw, scope string) (automation.Definitio
 	if err != nil {
 		return spec, nil, err
 	}
-	if spec.Member != "" {
+	if !spec.StartsAgent() {
 		return spec, canonical, nil
 	}
 	if _, err := d.resolveDelegationAgent(spec.Launch.Driver, harness.Terminal); err != nil {
@@ -185,6 +185,9 @@ func (d *Daemon) automationApplyLocked(ctx context.Context, spec automation.Defi
 			return nil, &automationRefusal{Code: automationErrCodeValidation, Err: err}
 		}
 	}
+	if spec, canonical, err = d.addressRoutine(spec, canonical, existing, owner, launch); err != nil {
+		return nil, &automationRefusal{Code: automationErrCodeValidation, Err: err}
+	}
 	var setting *store.LaunchDesktopSetting
 	if launch != nil {
 		setting = storeLaunchSetting(launch.setting)
@@ -210,6 +213,7 @@ func (d *Daemon) automationApplyLocked(ctx context.Context, spec automation.Defi
 		d.publishArrangementChanged(definition.ProfileID)
 	}
 	d.announceCommitted()
+	d.renameRoutineChat(*definition)
 	if err := d.redecorateSessionsOfDefinition(existing, spec, definition); err != nil {
 		return definition, err
 	}

@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use super::queue::{one_desktop, turn};
 use super::settings::harness_catalogs::{model as catalog_model, options, picker_open};
-use super::sidebar::session;
+use super::sidebar::{chord, session};
 
 const PAGE: &str = include_str!("../../../../../internal/modules/builtin/bots/page.luau");
 const CHANGE: &str = include_str!("../../../../../internal/modules/builtin/bots/change.luau");
@@ -89,6 +89,15 @@ pub(super) fn bot_session(id: &str, bot_id: &str, name: &str, state: &str) -> Se
         profile_id: "work".into(),
         state: state.into(),
         ..Session::default()
+    }
+}
+
+pub(super) fn routine_chat(id: &str, routine: i64, name: &str, state: &str) -> Session {
+    Session {
+        bot: None,
+        routine: Some(routine),
+        hidden: Some(true),
+        ..bot_session(id, "ledger", name, state)
     }
 }
 
@@ -1422,5 +1431,109 @@ return {
     assert!(
         !picker_open(&world),
         "Escape closes the unanchored model picker"
+    );
+}
+
+#[test]
+fn a_routine_chat_is_in_no_list_and_the_bots_row_opens_the_bot_chat() {
+    let mut asks = routine_chat("s-rent", 7, "Rent check", "waiting_input");
+    asks.turn_owed = Some(true);
+    let hidden = routine_chat("s-deposit", 8, "Deposit check", "idle");
+    let mut desktop = bot_desktop("s-ledger", "Ledger", &[], 1);
+    desktop.tree_json = row(vec![pane("p-bot"), pane("p-rent"), pane("p-a1")]).to_string();
+    for (pane_id, session_id) in [("p-rent", "s-rent"), ("p-a1", "a1")] {
+        desktop.panes.push(DesktopPane {
+            desktop_id: "work/desktop_1".into(),
+            pane_id: pane_id.into(),
+            session_id: session_id.into(),
+            kind: "chat".into(),
+            ..DesktopPane::default()
+        });
+    }
+    let mut initial = with_bots(
+        InitialStateMessage {
+            selected_profile_id: Some("work".into()),
+            profiles: Some(vec![Profile {
+                id: "work".into(),
+                name: "Work".into(),
+                current_desktop_id: "work/desktop_1".into(),
+                ..Profile::default()
+            }]),
+            desktops: Some(vec![desktop]),
+            sessions: Some(vec![
+                bot_session("s-ledger", "ledger", "Ledger", "idle"),
+                asks,
+                hidden,
+                turn("a1", 5),
+            ]),
+            bots: Some(vec![bot("ledger", "Ledger", "s-ledger")]),
+            ..InitialStateMessage::new()
+        },
+        true,
+    );
+    let settings = initial.settings.as_mut().unwrap();
+    settings.insert("queue_mode_enabled".into(), "true".into());
+    settings.insert("queue_show_hidden_sessions".into(), "true".into());
+
+    let mut world = World::start_sized(Daemon::scripted().state(initial), (1400.0, 900.0));
+    let requires_no_routine_chat = |world: &World, list: &str| {
+        let nodes = world.screen().descendants(Target::key("sidebar"));
+        assert!(
+            nodes
+                .iter()
+                .any(|n| n.name.as_deref().unwrap_or_default().contains("a1")),
+            "{list} shows the agent beside them"
+        );
+        for node in nodes {
+            for name in ["Rent check", "Deposit check"] {
+                assert!(
+                    !node.name.as_deref().unwrap_or_default().contains(name),
+                    "{list} shows the routine chat {name}: {node:?}"
+                );
+            }
+        }
+    };
+    assert!(world.screen().find(Target::key("queue-turn.a1")).is_some());
+    requires_no_routine_chat(&world, "the queue");
+    world.gesture(|app| app.click(Target::key("queue.desktop.1")));
+    world.settle();
+    requires_no_routine_chat(&world, "the queue's desktops list");
+
+    world.gesture(|app| app.click(Target::key("sidebar.bot.ledger")));
+    world.settle();
+    assert_eq!(
+        world
+            .daemon
+            .sent_of("desktop_show_session")
+            .last()
+            .map(|m| m["session_id"].clone()),
+        Some(json!("s-ledger")),
+        "the bot's row opens the bot chat"
+    );
+
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(BTreeMap::from([
+            ("modules_enabled".into(), "true".into()),
+            ("chat_agents_enabled".into(), "true".into()),
+            ("bots_enabled".into(), "true".into()),
+            ("queue_mode_enabled".into(), "false".into()),
+        ])),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle_until("the desktops list shows its agents", |world| {
+        world
+            .screen()
+            .find(Target::key("sidebar.session.a1"))
+            .is_some()
+    });
+    requires_no_routine_chat(&world, "the desktops list");
+
+    world.gesture(|app| app.key(chord(Action::SessionJumpToWaiting)));
+    world.settle();
+    let shown = world.daemon.sent_of("desktop_show_session");
+    assert_eq!(
+        shown.last().map(|m| m["session_id"].clone()),
+        Some(json!("a1")),
+        "the next waiting agent passes over the routine chat that waited longer: {shown:?}"
     );
 }

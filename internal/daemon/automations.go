@@ -115,7 +115,7 @@ func (d *Daemon) deliverClaimedAutomationRun(ctx context.Context, profileID stri
 }
 func (d *Daemon) newAutomationRunReservation(snapshot automation.Snapshot) (store.AutomationRunReservation, error) {
 	runID := uuid.NewString()
-	if snapshot.Member != "" {
+	if !snapshot.StartsAgent() {
 		return store.AutomationRunReservation{RunID: runID, OccurrenceID: uuid.NewString()}, nil
 	}
 	seedID, err := d.mintAutomationSeedID()

@@ -424,7 +424,7 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
     }
     let priority = session.is_some_and(|s| s.priority == Some(true));
     let chief = session.is_some_and(|s| s.chief_of_staff == Some(true));
-    let is_bot = session.is_some_and(|s| super::bots::is_bot(&state.facts, s));
+    let runs_as_a_bot = session.is_some_and(|s| super::bots::runs_as_a_bot(&state.facts, s));
     let item = |id: &str, glyph: attn_ui::Glyph, label: &str| {
         MenuItem::new(label)
             .key(format!("{MENU}.{id}"))
@@ -592,7 +592,7 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
                 }),
             );
         }
-        if !is_bot {
+        if !runs_as_a_bot {
             kit_menu = kit_menu.item(
                 item("close", attn_ui::glyph::TIMES.into(), "Close session").on_select_tx(close),
             );

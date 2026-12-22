@@ -22,7 +22,7 @@ for _, group in GROUPS do
 end
 
 local function placed(s, read): boolean
-	if s.command_terminal then
+	if s.command_terminal or rules.routine_chat(s, read) then
 		return false
 	end
 	return read.value("placements", s.id) ~= nil
@@ -30,7 +30,7 @@ local function placed(s, read): boolean
 end
 
 local function queues(s, read): boolean
-	if not rules.setting(read, "queue_mode_enabled") or not placed(s, read) or s.automations_queue or rules.bot(s, read) then
+	if not rules.setting(read, "queue_mode_enabled") or not placed(s, read) or s.automations_queue or rules.runs_as_a_bot(s, read) then
 		return false
 	elseif (s.crew_member or "") ~= "" and not rules.setting(read, "queue_crew_enabled") then
 		return false

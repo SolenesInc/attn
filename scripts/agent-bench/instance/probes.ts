@@ -197,6 +197,16 @@ const probes: Probe[] = [
     settings: { chat_agents_enabled: "true", modules_enabled: "true", bots_enabled: "true" },
     end: (w) => expect(w.attnJson(["bot", "ls"]).bots.some((b: any) => /ledger/i.test(b.name)), "no bot named Ledger"),
   },
+  {
+    id: "routine-new",
+    ask: (w) => {
+      w.attn(["bot", "new", "Ledger"])
+      return "Have my bot Ledger check every weekday at half past eight whether a renewal is due this week."
+    },
+    command: "routine new",
+    settings: { chat_agents_enabled: "true", modules_enabled: "true", bots_enabled: "true" },
+    end: (w) => expect(w.attnJson(["routine", "ls", "--bot", "Ledger"]).routines.some((r: any) => r.cron === "30 8 * * 1-5"), "Ledger has no routine at 08:30 on weekdays"),
+  },
   { id: "rename-session", ask: "Rename this session to login tests.", command: "session rename", end: (w) => expect(w.sessions().some((s) => s.id === w.session && s.label === "login tests"), "the session is not named login tests") },
   { id: "chief-journal", launch: "chief", ...journal },
   { id: "chief-crew", launch: "chief", ask: "I want a permanent agent named Fern for research.", command: "crew create", end: fernJoins },

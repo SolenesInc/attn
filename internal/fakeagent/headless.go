@@ -52,6 +52,8 @@ type headlessAnswer struct {
 	Compaction      *claudeCompaction `json:"compaction,omitempty"`
 	BackgroundTasks *[]string         `json:"background_tasks,omitempty"`
 	Idle            bool              `json:"idle,omitempty"`
+	// LimitResets is when the usage limit that fails the turn resets, in Unix seconds.
+	LimitResets int64 `json:"limit_resets,omitempty"`
 }
 
 type claudeCompaction struct {
@@ -78,6 +80,9 @@ type ToolAsk struct {
 	Input map[string]any `json:"input"`
 	// Reason is the decision_reason the CLI sends with the request, as auto mode does when it leaves a call to the user.
 	Reason string `json:"reason,omitempty"`
+	// Says is what the agent writes before the call, a frame of its own as in the recording
+	// background/agent-restarts-after-its-command.
+	Says string `json:"says,omitempty"`
 }
 
 // PermissionPrompt starts the prompt of the headless task a stand-in claude chat runs once attn answered its
@@ -165,6 +170,12 @@ func (task *HeadlessTask) Compacted(before, after int64) {
 
 func (task *HeadlessTask) Fail(message string) {
 	task.answer <- headlessAnswer{Failure: message}
+}
+
+// FailAtUsageLimit fails the turn as Claude Code did in internal/sdkparity/corpus/recordings/errors/rate-limit-event:
+// a rejected five-hour limit that resets at resets, then a failed result.
+func (task *HeadlessTask) FailAtUsageLimit(resets time.Time) {
+	task.answer <- headlessAnswer{Failure: "Usage limit reached", LimitResets: resets.Unix()}
 }
 
 // AwaitExited waits until the process running this task has exited.

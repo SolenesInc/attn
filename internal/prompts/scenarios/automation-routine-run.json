@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "automation-routine-run",
+  "description": "A routine's run with something new in the bot chat.",
+  "recipient": "automation",
+  "event": "routine-run",
+  "values": {
+    "definition": "Morning check-in",
+    "due": "Mon 21 Dec 2026 08:30 CET",
+    "newest": "User: Leave the invoices from Friday, I paid those.\nYou: Understood, I will not list them again.",
+    "brief": "Read bots/ledger/renewals.md and report each renewal due within 7 days. Stay silent when there is none."
+  }
+}

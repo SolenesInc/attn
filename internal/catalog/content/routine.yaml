@@ -1,0 +1,165 @@
+# The routine family: a bot's routines, automations that run as the bot.
+groups:
+  - name: routine
+    usage: "<command>"
+    summary: "give a bot routines, prompts they run on a schedule or once at a set time"
+    map:
+      setting: bots_enabled
+      rows:
+        - {need: "Give a bot a routine", tools: [routine_new]}
+    doc: |
+      A routine is an automation that runs as a bot. At each time its schedule gives, the bot runs the routine's prompt in the routine chat, apart from the bot chat, and tells the person the result in the bot chat when it matters.
+    flags:
+      - {name: profile, placeholder: "<name|id>", doc: "the profile whose routines these are; required outside attn when several profiles exist"}
+    sections:
+      - title: Commands
+        commands: [routine ls, routine show, routine new, routine set, routine remove, routine run, routine revert]
+
+commands:
+  - name: routine ls
+    summary: list a bot's routines
+    runs: home
+    grant: full
+    effect: read
+    doc: |
+      Lists the bot's routines, each with its schedule in words, whether it is on, when it next runs and how its last run ended.
+    args:
+      - {name: bot, type: routine_bot, cli: "--bot"}
+    result: RoutineListResult
+    errors:
+      - {code: no_bot, usage: true, fix: "Pass {bot}. Only a bot's own agent leaves it out."}
+      - {code: bot_not_found, fix: "Name a bot that bot_ls lists."}
+
+  - name: routine show
+    summary: read a routine, with its prompt and last runs
+    runs: home
+    grant: full
+    effect: read
+    doc: |
+      Reads one routine: its name, schedule and prompt, and its newest 10 runs, each with how it ended and the first line of its report.
+    args:
+      - {name: routine, type: routine, required: true, cli: pos}
+      - {name: bot, type: routine_bot, cli: "--bot"}
+    result: Routine
+    errors:
+      - {code: no_bot, usage: true, fix: "Pass {bot}. Only a bot's own agent leaves it out."}
+      - {code: bot_not_found, fix: "Name a bot that bot_ls lists."}
+      - {code: not_found, fix: "Name a routine that routine_ls lists."}
+
+  - name: routine new
+    summary: make a routine
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Makes a routine and prints it with its schedule in words and the time of its first run.
+
+      - `cron` is five fields. `at` is one local date and time, such as 2026-12-23T09:00: the routine runs once, and leaves the list once that time has passed. Both are in the home machine's time zone unless `time_zone` is given. Read the clock (`date`) before you work out a time or a date, because your sense of today is as old as your conversation.
+      - A routine runs only at times, so a watch is a check that repeats. Choose the slowest schedule that still does the job, and say how often it will check.
+      - List the bot's routines first (`routine_ls`). When one already covers the request, say that it already runs, and alter it (`routine_set`) only if the user asked for something different.
+      - A run gets only the newest part of the bot chat. Write a prompt that stands alone: what to do, the source to read each time (the pull request, the file, the seed) and not what it says today, what the user wants to hear, and when to stay silent.
+      - A watch for one event needs a stopping point. Write into its prompt the event, a date to give up, and that the run then removes the routine (`routine_remove`).
+      - `catch_up` says what happens to runs that came due while attn was not running: `latest`, the default, runs once, and `skip` runs none.
+    args:
+      - {name: name, type: text, required: true, cli: "--name", placeholder: "<name>", doc: "the routine's name, unique among the bot's routines"}
+      - {name: cron, type: cron, cli: "--cron", one_of: schedule}
+      - {name: at, type: local_time, cli: "--at", one_of: schedule}
+      - {name: prompt, type: text, required: true, cli: "--prompt", doc: "what a run does"}
+      - {name: time_zone, type: time_zone, cli: "--time-zone"}
+      - {name: catch_up, type: catch_up, cli: "--catch-up"}
+      - {name: bot, type: routine_bot, cli: "--bot"}
+    result: Routine
+    receipt: [id, name, when, next_run_at, time_zone]
+    errors:
+      - {code: no_bot, usage: true, fix: "Pass {bot}. Only a bot's own agent leaves it out."}
+      - {code: bot_not_found, fix: "Name a bot that bot_ls lists."}
+      - {code: exists, fix: "Pick another {name}, or change that routine with routine_set."}
+      - {code: bad_schedule, fix: "Give {cron} five fields, such as 30 8 * * 1-5, or {at} one local date and time, such as 2026-12-23T09:00."}
+    examples:
+      - {bot: ledger, name: "Morning check-in", cron: "30 8 * * 1-5", prompt: "Read bots/ledger/renewals.md and report each renewal due within 7 days. Stay silent when there is none."}
+
+  - name: routine set
+    summary: "change a routine: only the fields that change"
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Changes the fields given and keeps the rest. `enabled` turns the routine off or on without removing it. `cron` replaces `at`, and the reverse.
+    args:
+      - {name: routine, type: routine, required: true, cli: pos}
+      - {name: name, type: text, cli: "--name", placeholder: "<name>", doc: "the routine's new name, unique among the bot's routines"}
+      - {name: cron, type: cron, cli: "--cron", one_of: schedule}
+      - {name: at, type: local_time, cli: "--at", one_of: schedule}
+      - {name: prompt, type: text, cli: "--prompt", doc: "what a run does"}
+      - {name: time_zone, type: time_zone, cli: "--time-zone"}
+      - {name: catch_up, type: catch_up, cli: "--catch-up"}
+      - {name: enabled, type: on_or_off, cli: "--enabled", doc: "false turns the routine off, and true turns it on"}
+      - {name: bot, type: routine_bot, cli: "--bot"}
+    result: Routine
+    receipt: [id, name, when, next_run_at, enabled]
+    errors:
+      - {code: nothing_to_set, usage: true, fix: "Pass at least one of {name}, {cron}, {at}, {prompt}, {time_zone}, {catch_up} or {enabled}."}
+      - {code: no_bot, usage: true, fix: "Pass {bot}. Only a bot's own agent leaves it out."}
+      - {code: bot_not_found, fix: "Name a bot that bot_ls lists."}
+      - {code: not_found, fix: "Name a routine that routine_ls lists."}
+      - {code: exists, fix: "Pick a {name} no other routine of the bot has."}
+      - {code: bad_schedule, fix: "Give {cron} five fields, such as 30 8 * * 1-5, or {at} one local date and time, such as 2026-12-23T09:00."}
+      - {code: revision_conflict, fix: "Read the routine again with routine_show, then make your change to it."}
+    examples:
+      - {routine: "Morning check-in", bot: ledger, cron: "0 9 * * 1-5"}
+
+  - name: routine remove
+    summary: remove a routine
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Its runs stay readable for 14 days. `routine_revert`, with its id, brings it back.
+    args:
+      - {name: routine, type: routine, required: true, cli: pos}
+      - {name: bot, type: routine_bot, cli: "--bot"}
+    result: Routine
+    receipt: [id, name, removed]
+    errors:
+      - {code: no_bot, usage: true, fix: "Pass {bot}. Only a bot's own agent leaves it out."}
+      - {code: bot_not_found, fix: "Name a bot that bot_ls lists."}
+      - {code: not_found, fix: "Name a routine that routine_ls lists."}
+      - {code: revision_conflict, fix: "Read the routine again with routine_show, then remove it if you still want to."}
+
+  - name: routine run
+    summary: run a routine now
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Starts a run now and leaves the schedule as it is. Refused while the routine is off or its last run still works.
+    args:
+      - {name: routine, type: routine, required: true, cli: pos}
+      - {name: bot, type: routine_bot, cli: "--bot"}
+    result: RoutineRun
+    errors:
+      - {code: no_bot, usage: true, fix: "Pass {bot}. Only a bot's own agent leaves it out."}
+      - {code: bot_not_found, fix: "Name a bot that bot_ls lists."}
+      - {code: not_found, fix: "Name a routine that routine_ls lists."}
+      - {code: "off", fix: "Turn it on first with routine_set."}
+      - {code: working, fix: "Run it again once that run has ended."}
+
+  - name: routine revert
+    summary: undo the newest change to a routine
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Brings back the routine from before its newest change. A second revert restores the change. Reverting the change that made a routine removes it, and reverting a removal brings it back.
+    args:
+      - {name: routine, type: routine, required: true, cli: pos}
+      - {name: bot, type: routine_bot, cli: "--bot"}
+    result: Routine
+    receipt: [id, name, when, next_run_at, removed]
+    errors:
+      - {code: no_bot, usage: true, fix: "Pass {bot}. Only a bot's own agent leaves it out."}
+      - {code: bot_not_found, fix: "Name a bot that bot_ls lists."}
+      - {code: not_found, fix: "Name a routine that routine_ls lists. Name a removed one by its id."}
+      - {code: nothing_to_revert, fix: "Change the routine with routine_set."}
+      - {code: exists, fix: "Rename the bot's other routine with routine_set, then revert."}
+      - {code: revision_conflict, fix: "Read the routine again with routine_show, then revert it if you still want to."}

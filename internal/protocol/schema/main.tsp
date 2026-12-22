@@ -252,6 +252,7 @@ model Session {
   crew_member?: string;         // The crew member whose active binding this session is — "this session is trellis today". Stamped by the daemon at launch, judged live at broadcast, absent for every unbound session.
   crew_member_name?: string;    // That member's name, present with crew_member.
   bot?: string;                 // The bot whose bot chat this session is. Read from the bot's record at broadcast; absent for every other session.
+  routine?: int32;              // The routine whose routine chat this session is, by its automation's id. Such a session has no bot, and no list shows it.
   delegated_from_chief?: boolean; // True when this session was delegated from the chief of staff (recorded by the Garden dispatch)
   seed_id?: string;             // The seed this session reports to: the crown a delegation was dispatched at, or the seed planted for it. Read from the session's dispatch record at broadcast, never stored on the session — the record is the single answer to what a session reports to. Absent for a session no delegation bound.
   dispatcher_session_id?: SessionID; // The session for this session's dispatcher, resolved from its dispatch record at broadcast and never stored on the session: the live session, the closed session while that dispatcher is a waiting tender, or the first of closed_dispatchers. Absent when nothing resolves.
@@ -7098,6 +7099,62 @@ model BotRemoveMessage {
   bot: string;                  // The bot's id or name
 }
 
+// Give a bot of the selected profile a routine. One of cron and at is set.
+@extension("x-on", #{ home: true })
+model RoutineNewMessage {
+  cmd: "routine_new";
+  request_id: string;
+  bot: string;                  // The bot's id or name
+  name: string;
+  cron?: string;
+  at?: string;                  // One local date and time in time_zone
+  time_zone?: string;           // Absent is the home machine's
+  catch_up?: RoutineCatchUp;    // Absent is latest
+  prompt: string;
+}
+
+// Change a routine: only the fields that change. Given cron replaces at, and
+// given at replaces cron.
+@extension("x-on", #{ home: true })
+model RoutineSetMessage {
+  cmd: "routine_set";
+  request_id: string;
+  routine: int32;
+  revision?: int32;             // Set, the change is refused once the routine moved past it
+  name?: string;
+  cron?: string;
+  at?: string;
+  time_zone?: string;
+  catch_up?: RoutineCatchUp;
+  prompt?: string;
+  enabled?: boolean;
+}
+
+@extension("x-on", #{ home: true })
+model RoutineRemoveMessage {
+  cmd: "routine_remove";
+  request_id: string;
+  routine: int32;
+  revision?: int32;             // Set, the removal is refused once the routine moved past it
+}
+
+// Start a run of a routine now, leaving its schedule as it is.
+@extension("x-on", #{ home: true })
+model RoutineRunMessage {
+  cmd: "routine_run";
+  request_id: string;
+  routine: int32;
+}
+
+// Undo a routine's newest change, a removal among them.
+@extension("x-on", #{ home: true })
+model RoutineRevertMessage {
+  cmd: "routine_revert";
+  request_id: string;
+  routine: int32;
+  revision?: int32;             // Set, the revert is refused once the routine moved past it
+}
+
 // Pin or clear a per-session context-window cap (tokens). cap > 0 pins; cap 0
 // clears the pin so the launch falls back to the chief or per-agent default
 // settings. A changed pin on a live claude/codex session reloads the agent in
@@ -8295,6 +8352,8 @@ model AutomationDefinitionSummary {
   schedule_at?: string;
   schedule_time_zone?: string;
   next_run_at?: string;
+  // The id of the bot the automation runs as; such an automation is a routine.
+  bot?: string;
   location_type?: string;
   updated_at: string;
   last_run?: AutomationRunSummary;
@@ -8334,6 +8393,10 @@ model AutomationRunSummary {
   automation?: AutomationProvenance;
   // The crew member whose mailbox received the run's message; such a run has no seed or session.
   member?: PartyView;
+  // How a routine's run ended: answered, no_reply, interrupted, failed or cut_short. Absent while it works.
+  outcome?: string;
+  // The first line of a routine's run's answer, or why it failed.
+  line?: string;
 }
 
 // Per-action result messages for the automations surface (socket + WS share
@@ -10878,6 +10941,42 @@ model BotVersionsMessage {
 
 model BotRemoveResult {
   bot: string; // The removed bot's id
+}
+
+enum RoutineCatchUp {
+  latest: "latest",
+  skip: "skip",
+}
+
+// An automation that runs as a bot.
+model Routine {
+  id: int32;                    // The automation's id
+  bot: string;                  // The bot's id
+  name: string;                 // Unique among the bot's routines, compared without case
+  cron?: string;
+  at?: string;                  // One local date and time in time_zone
+  time_zone: string;
+  when: string;                 // The schedule in words
+  next_run_at?: string;
+  enabled: boolean;
+  catch_up: RoutineCatchUp;
+  prompt: string;
+  revision: int32;
+  removed: boolean;
+  session?: SessionID;          // The routine chat, once a run started one
+  runs?: RoutineRun[];          // The newest runs that started or failed, newest first
+}
+
+model RoutineRun {
+  id: string;
+  at: string;                   // When the run was due, or when it was asked for
+  state: string;
+  outcome?: string;
+  line?: string;
+}
+
+model RoutineListResult {
+  routines: Routine[]; // By name
 }
 
 // The selected profile's bots, pushed whenever one is made, changed or removed.

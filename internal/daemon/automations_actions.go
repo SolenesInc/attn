@@ -138,11 +138,14 @@ func (d *Daemon) actionAutomationValidate(msg *protocol.AutomationValidateMessag
 		RequestID: msg.RequestID,
 	}
 	spec, _, err := d.validateAutomationSpec(msg.DefinitionYaml, scope)
-	if err == nil && spec.Member != "" {
+	if err == nil && !spec.StartsAgent() {
 		profile, profileErr := d.requestedOrRecentProfile(scope)
-		err = profileErr
-		if err == nil {
+		switch err = profileErr; {
+		case err != nil:
+		case spec.Member != "":
 			_, _, err = d.addressAutomationMember(spec, profile.ID)
+		default:
+			_, _, _, err = d.addressAutomationBot(spec, profile.ID)
 		}
 	}
 	if err == nil {
@@ -327,6 +330,8 @@ func (d *Daemon) buildAutomationDefinitionSummary(def store.AutomationDefinition
 	summary.TriggerType = spec.Trigger.Type
 	if member := d.automationMemberView(spec.Member); member != nil {
 		summary.Member, summary.LaunchDesktop = member, nil
+	} else if spec.Bot != "" {
+		summary.Bot, summary.LaunchDesktop = protocol.Ptr(spec.Bot), nil
 	} else {
 		summary.LocationType = protocol.Ptr(spec.Location.Type)
 		summary.ApprovalNotice = d.automationApprovalNotice(spec.Launch.Driver)
@@ -397,6 +402,10 @@ func (d *Daemon) automationRunSummary(run store.AutomationRunWithOccurrenceKey) 
 	}
 	if member := d.automationMemberView(snapshot.Member); member != nil {
 		summary.Member, summary.SeedID, summary.SessionID = member, nil, nil
+	}
+	if snapshot.Bot != "" {
+		summary.SeedID = nil
+		summary.Outcome, summary.Line = optional(run.Outcome), optional(run.Line)
 	}
 	if run.LastError != "" {
 		summary.LastError = protocol.Ptr(run.LastError)

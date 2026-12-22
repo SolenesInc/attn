@@ -149,6 +149,10 @@ type placedSession struct {
 	desktop string
 }
 
+func (f *dataSetFacts) botsOn() bool {
+	return f.on(setting.BotsEnabled) && f.on(setting.ChatAgentsEnabled) && f.on(setting.ModulesEnabled)
+}
+
 func placedSessions(f *dataSetFacts) ([]placedSession, map[protocol.SessionID]string) {
 	desktops := slices.Clone(f.desktops)
 	slices.SortStableFunc(desktops, func(a, b protocol.Desktop) int { return cmp.Compare(a.OrderKey, b.OrderKey) })
@@ -174,7 +178,10 @@ func placedSessions(f *dataSetFacts) ([]placedSession, map[protocol.SessionID]st
 			}
 		}
 	}
-	placed = slices.DeleteFunc(placed, func(p placedSession) bool { return protocol.Deref(p.session.CommandTerminal) })
+	botsOn := f.botsOn()
+	placed = slices.DeleteFunc(placed, func(p placedSession) bool {
+		return protocol.Deref(p.session.CommandTerminal) || (botsOn && p.session.Routine != nil)
+	})
 	return placed, desktopOf
 }
 
@@ -187,7 +194,7 @@ type queueBands struct {
 
 func bands(f *dataSetFacts, placed []placedSession, desktopOf map[protocol.SessionID]string) queueBands {
 	crewQueues := f.on(setting.QueueCrewEnabled)
-	botsOn := f.on(setting.BotsEnabled) && f.on(setting.ChatAgentsEnabled) && f.on(setting.ModulesEnabled)
+	botsOn := f.botsOn()
 	var b queueBands
 	for _, p := range placed {
 		s := p.session

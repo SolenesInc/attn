@@ -23,6 +23,7 @@ func (d *Daemon) commandLayer() *command.Layer {
 			d.machineCommands(),
 			d.moduleCommands(),
 			d.botCommands(),
+			d.routineCommands(),
 			d.surfaceCommands(),
 			d.tileCommands(),
 			d.calloutCommands(),

@@ -167,7 +167,7 @@ func (d *Daemon) attentionWatches(session *protocol.Session) bool {
 		return false
 	}
 	policy := d.monitors().monitor(session.ID).Policy()
-	return !policy.CrewBound && !policy.Bot
+	return !policy.CrewBound && !policy.Bot && !policy.Routine
 }
 
 func (d *Daemon) stoppedWithNoTurn(view sessionmonitor.View) bool {

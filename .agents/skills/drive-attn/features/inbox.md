@@ -37,7 +37,7 @@ queue. `internal/inbox/` and `internal/daemon/inbox_delivery.go` own delivery.
   - `msg-status <message-id>` (`--session`, `--json`)
   - `inbox [message-id]` (`--limit`, `--session`, `--json`)
 - Prompts & references:
-  - Ring notice (`internal/prompts/content/session/inbox-notification.md`, `inbox-notification-tools.md`) and quiet-run note (`session/inbox-quiet.md`).
+  - Ring notice (`internal/prompts/content/session/inbox-notification.md`, `inbox-notification-tools.md`) quiet-run note (`session/inbox-quiet.md`), and the note that wraps a ring into a bot chat (`session/inbox-note.md`).
   - Inbox output templates (`session/inbox-item.md`, `inbox-more.md`, `inbox-empty.md`, `peer-message.md`, `peer-message-steer.md`, `peer-message-interrupt.md`, `peer-reply.md`, `peer-reply-tools.md`, `inbox-phone-silent.md`).
   - Guidance: `attn skill --reference converse-and-observe` (`internal/prompts/content/skills/attn/references/converse-and-observe.md`) and [using-claude-mod](../../../../docs/guide/reference/using-claude-mod.md).
 

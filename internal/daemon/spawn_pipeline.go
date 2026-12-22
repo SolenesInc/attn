@@ -45,6 +45,7 @@ type internalSpawnPolicy struct {
 	requester             *wsClient
 	opener                terminalClient
 	bot                   *bot.Bot
+	offDesktop            bool
 }
 
 type spawnRequest struct {
@@ -215,7 +216,7 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 	}
 	addsTerminal := d.addsTerminal(msg, policy)
 	placement := requestedLaunchPlacement(msg.Placement)
-	if policy.launchPlacement != nil || placement == nil {
+	if !policy.offDesktop && (policy.launchPlacement != nil || placement == nil) {
 		placed := false
 		if !addsTerminal {
 			if _, placed, err = d.store.SessionPlacement(msg.ID); err != nil {

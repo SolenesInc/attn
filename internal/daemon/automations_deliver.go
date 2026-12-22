@@ -214,6 +214,9 @@ func (d *Daemon) deliverAutomationRun(ctx context.Context, run *store.Automation
 	if req.Member != "" {
 		return d.deliverAutomationMessage(run, req)
 	}
+	if req.Bot != "" {
+		return d.deliverRoutineRun(ctx, run, req)
+	}
 	if err := d.validateAutomationContinuation(req); err != nil {
 		return err
 	}
@@ -237,7 +240,7 @@ func (d *Daemon) automationRunRequest(run *store.AutomationRun) (automation.Work
 	if err := json.Unmarshal([]byte(run.SnapshotJSON), &snapshot); err != nil {
 		return automation.WorkRequest{}, err
 	}
-	if snapshot.Member == "" {
+	if snapshot.StartsAgent() {
 		snapshot.Launch = snapshot.Launch.WithLegacyDefaults()
 		if err := snapshot.Launch.Validate(); err != nil {
 			return automation.WorkRequest{}, fmt.Errorf("invalid unattended launch contract: %w", err)
@@ -257,7 +260,7 @@ func (d *Daemon) automationRunRequest(run *store.AutomationRun) (automation.Work
 	case "singleton":
 		continuityKey = "singleton"
 	}
-	return automation.WorkRequest{RunID: run.ID, DefinitionID: run.DefinitionID, SubjectKey: occurrence.SubjectKey, ContinuityKey: continuityKey, Provider: occurrence.Provider, Prompt: snapshot.Prompt, Member: snapshot.Member, Context: json.RawMessage(occurrence.PayloadJSON), Launch: snapshot.Launch, Location: snapshot.Location, IDs: automation.DeliveryIDs{SeedID: run.SeedID, SessionID: run.SessionID, ProfileID: run.ProfileID}}, nil
+	return automation.WorkRequest{RunID: run.ID, DefinitionID: run.DefinitionID, SubjectKey: occurrence.SubjectKey, ContinuityKey: continuityKey, Provider: occurrence.Provider, Prompt: snapshot.Prompt, Member: snapshot.Member, Bot: snapshot.Bot, Context: json.RawMessage(occurrence.PayloadJSON), Launch: snapshot.Launch, Location: snapshot.Location, IDs: automation.DeliveryIDs{SeedID: run.SeedID, SessionID: run.SessionID, ProfileID: run.ProfileID}}, nil
 }
 
 func (d *Daemon) refuseDisabledAutomation(definitionID int) error {

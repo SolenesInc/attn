@@ -48,6 +48,13 @@ func (d *Daemon) renameSession(msg *protocol.RenameSessionMessage) error {
 		_, err := d.setBot(d.life.Context(), b.ProfileID, b.ID, botChange{BotChange: store.BotChange{Name: &label}})
 		return err
 	}
+	if chat, ok := d.routineChatOfSession(sessionID); ok {
+		routine, err := d.routineByID(chat.ProfileID, chat.Routine, false)
+		if err == nil {
+			_, err = d.setRoutine(d.life.Context(), chat.ProfileID, routine, routineChange{name: &label})
+		}
+		return err
+	}
 	if err := ps.UpdateSessionLabel(sessionID, label, busFact(FactSessionRenamed, string(sessionID))); err != nil {
 		return err
 	}

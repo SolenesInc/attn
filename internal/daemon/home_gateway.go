@@ -579,7 +579,7 @@ func (d *Daemon) homeGatewaySessions(phone HomeGatewayPhone, api int) homegatewa
 		}
 	}
 	for _, session := range ps.ListSessions("") {
-		if d.heldInPlaceOfPanes(session.ID) {
+		if d.heldInPlaceOfPanes(session.ID) || d.monitors().monitor(session.ID).Policy().Routine {
 			continue
 		}
 		d.decorateSessionWithMonitorState(session)

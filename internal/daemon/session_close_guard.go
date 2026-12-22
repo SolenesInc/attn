@@ -14,6 +14,14 @@ func (d *Daemon) sessionCloseError(sessionID protocol.SessionID) error {
 	if b, ok := d.botOfSession(sessionID); ok && d.botsRefusal() == nil {
 		return protocol.Refuse(protocol.RefusalWrongState, "%s's chat closes only when the bot is removed: {attn bot remove %s}", b.Name, b.ID)
 	}
+	if chat, ok := d.routineChatOfSession(sessionID); ok && d.botsRefusal() == nil {
+		if !chat.Removed {
+			return protocol.Refuse(protocol.RefusalWrongState, "%s's routine chat closes only after the routine is removed: {attn routine remove %d}", chat.Name, chat.Routine)
+		}
+		if d.chatWorks(sessionID) {
+			return protocol.Refuse(protocol.RefusalWrongState, "%s's routine chat closes only after its run has ended", chat.Name)
+		}
+	}
 	members, _, err := d.readCrewMembers()
 	if docstore.IsUndeclaredCollection(err) {
 		return nil

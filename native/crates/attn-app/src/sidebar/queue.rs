@@ -125,7 +125,7 @@ pub fn in_automations_queue(session: &Session) -> bool {
 
 pub fn participates(session: &Session, crew_in_queue: bool, bots_enabled: bool) -> bool {
     session.command_terminal != Some(true)
-        && (!bots_enabled || session.bot.as_deref().unwrap_or("").is_empty())
+        && !(bots_enabled && super::bots::chat_of_a_bot(session))
         && !in_automations_queue(session)
         && (session.crew_member.as_deref().unwrap_or("").is_empty() || crew_in_queue)
 }
@@ -213,7 +213,10 @@ impl<'a> Places<'a> {
                 let sessions = facts
                     .sessions
                     .iter()
-                    .filter(|s| desktop_of.get(s.id.as_str()) == Some(&d.id.as_str()))
+                    .filter(|s| {
+                        desktop_of.get(s.id.as_str()) == Some(&d.id.as_str())
+                            && !super::bots::is_routine_chat(facts, s)
+                    })
                     .collect();
                 (
                     Some(d.id.as_str()),
@@ -230,6 +233,7 @@ impl<'a> Places<'a> {
                     s.hidden == Some(true)
                         && s.profile_id == facts.profiles.selected
                         && !desktop_of.contains_key(s.id.as_str())
+                        && !super::bots::is_routine_chat(facts, s)
                 })
                 .collect();
             places.push((None, String::new(), hidden));
@@ -260,7 +264,7 @@ fn bands_of(facts: &Facts, now_ms: i64, automations_queue: bool) -> Bands<'_> {
     for (desktop, title, sessions) in &places {
         for &session in sessions {
             if session.command_terminal == Some(true)
-                || super::bots::is_bot(facts, session)
+                || super::bots::runs_as_a_bot(facts, session)
                 || in_automations_queue(session) != automations_queue
             {
                 continue;

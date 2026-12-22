@@ -42,6 +42,9 @@ func (g *generator) valueKind(a catalog.Arg) valueKind {
 	case "integer":
 		return valueInt
 	case "boolean":
+		if g.c.ArgType(a).Clears {
+			return valueJSON
+		}
 		return valueBool
 	case "object", "array":
 		return valueJSON
@@ -54,7 +57,10 @@ func (g *generator) goArgType(a catalog.Arg) string {
 	if a.List {
 		return "[]string"
 	}
-	if g.c.ArgType(a).Clears {
+	if t := g.c.ArgType(a); t.Clears {
+		if t.Schema["type"] == "boolean" {
+			return "*bool"
+		}
 		return "*string"
 	}
 	switch g.valueKind(a) {

@@ -23,12 +23,14 @@ const (
 	CodeBadMode                     = "bad_mode"
 	CodeBadName                     = "bad_name"
 	CodeBadPath                     = "bad_path"
+	CodeBadSchedule                 = "bad_schedule"
 	CodeBadScript                   = "bad_script"
 	CodeBadUntil                    = "bad_until"
 	CodeBadValue                    = "bad_value"
 	CodeBadWindow                   = "bad_window"
 	CodeBedAndClear                 = "bed_and_clear"
 	CodeBedWithPlot                 = "bed_with_plot"
+	CodeBotNotFound                 = "bot_not_found"
 	CodeBuiltIn                     = "built_in"
 	CodeClearWithPR                 = "clear_with_pr"
 	CodeClearWithReason             = "clear_with_reason"
@@ -71,6 +73,7 @@ const (
 	CodeNeedsScript                 = "needs_script"
 	CodeNeedsStatement              = "needs_statement"
 	CodeNoAlternative               = "no_alternative"
+	CodeNoBot                       = "no_bot"
 	CodeNoChecker                   = "no_checker"
 	CodeNoDocument                  = "no_document"
 	CodeNoEvent                     = "no_event"
@@ -108,6 +111,7 @@ const (
 	CodeNothingToRevert             = "nothing_to_revert"
 	CodeNothingToSet                = "nothing_to_set"
 	CodeNothingToUndo               = "nothing_to_undo"
+	CodeOff                         = "off"
 	CodeOldAndBody                  = "old_and_body"
 	CodeOtherSeed                   = "other_seed"
 	CodeOtherView                   = "other_view"
@@ -156,6 +160,7 @@ const (
 	CodeWakeNowWithWait             = "wake_now_with_wait"
 	CodeWindowWithoutStale          = "window_without_stale"
 	CodeWordsAndClear               = "words_and_clear"
+	CodeWorking                     = "working"
 	CodeWriteFailed                 = "write_failed"
 )
 
@@ -299,6 +304,13 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"review start":            {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"review check":            {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"review answer":           {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_question": "Answer a question that is still open on the document."}},
+		"routine ls":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists."}},
+		"routine show":            {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "not_found": "Name a routine that routine_ls lists."}},
+		"routine new":             {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "exists": "Pick another {name}, or change that routine with routine_set.", "bad_schedule": "Give {cron} five fields, such as 30 8 * * 1-5, or {at} one local date and time, such as 2026-12-23T09:00."}},
+		"routine set":             {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"nothing_to_set": "Pass at least one of {name}, {cron}, {at}, {prompt}, {time_zone}, {catch_up} or {enabled}.", "no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "not_found": "Name a routine that routine_ls lists.", "exists": "Pick a {name} no other routine of the bot has.", "bad_schedule": "Give {cron} five fields, such as 30 8 * * 1-5, or {at} one local date and time, such as 2026-12-23T09:00.", "revision_conflict": "Read the routine again with routine_show, then make your change to it."}},
+		"routine remove":          {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "not_found": "Name a routine that routine_ls lists.", "revision_conflict": "Read the routine again with routine_show, then remove it if you still want to."}},
+		"routine run":             {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "not_found": "Name a routine that routine_ls lists.", "off": "Turn it on first with routine_set.", "working": "Run it again once that run has ended."}},
+		"routine revert":          {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "not_found": "Name a routine that routine_ls lists. Name a removed one by its id.", "nothing_to_revert": "Change the routine with routine_set.", "exists": "Rename the bot's other routine with routine_set, then revert.", "revision_conflict": "Read the routine again with routine_show, then revert it if you still want to."}},
 		"seed search":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed plant":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed plot":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_a_plot": "Pass a plot payload: a JSON object with title, body, checks and children, as {attn seed guide} describes."}},
@@ -1157,6 +1169,52 @@ type ReviewAnswerArgs struct {
 	Question string `json:"question,omitempty"`
 	Document string `json:"document,omitempty"`
 	Text     string `json:"text,omitempty"`
+}
+
+type RoutineLsArgs struct {
+	Bot string `json:"bot,omitempty"`
+}
+
+type RoutineShowArgs struct {
+	Routine string `json:"routine,omitempty"`
+	Bot     string `json:"bot,omitempty"`
+}
+
+type RoutineNewArgs struct {
+	Name     string `json:"name,omitempty"`
+	Cron     string `json:"cron,omitempty"`
+	At       string `json:"at,omitempty"`
+	Prompt   string `json:"prompt,omitempty"`
+	TimeZone string `json:"time_zone,omitempty"`
+	CatchUp  string `json:"catch_up,omitempty"`
+	Bot      string `json:"bot,omitempty"`
+}
+
+type RoutineSetArgs struct {
+	Routine  string `json:"routine,omitempty"`
+	Name     string `json:"name,omitempty"`
+	Cron     string `json:"cron,omitempty"`
+	At       string `json:"at,omitempty"`
+	Prompt   string `json:"prompt,omitempty"`
+	TimeZone string `json:"time_zone,omitempty"`
+	CatchUp  string `json:"catch_up,omitempty"`
+	Enabled  *bool  `json:"enabled,omitempty"`
+	Bot      string `json:"bot,omitempty"`
+}
+
+type RoutineRemoveArgs struct {
+	Routine string `json:"routine,omitempty"`
+	Bot     string `json:"bot,omitempty"`
+}
+
+type RoutineRunArgs struct {
+	Routine string `json:"routine,omitempty"`
+	Bot     string `json:"bot,omitempty"`
+}
+
+type RoutineRevertArgs struct {
+	Routine string `json:"routine,omitempty"`
+	Bot     string `json:"bot,omitempty"`
 }
 
 type SeedSearchArgs struct {

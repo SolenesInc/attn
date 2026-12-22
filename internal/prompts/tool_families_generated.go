@@ -54,6 +54,7 @@ var catalogFamilies = map[string]bool{
 	"profile-env":        false,
 	"prompts":            false,
 	"review":             true,
+	"routine":            true,
 	"seed":               true,
 	"send":               false,
 	"session":            true,

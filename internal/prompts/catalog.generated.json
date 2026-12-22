@@ -2450,6 +2450,29 @@
           }
         },
         {
+          "id": "inbox-note",
+          "delivery": "user_message",
+          "description": "What the inbox rings into a bot chat in attn's own words, as a note.",
+          "body": {
+            "kind": "text",
+            "id": "session.inbox-note",
+            "source": "content/session/inbox-note.md",
+            "bindings": [
+              {
+                "name": "text",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "text",
+                    "kind": "text",
+                    "description": "The ring's own text."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
           "id": "inbox-empty",
           "delivery": "cli_output",
           "description": "No unread items remain.",
@@ -6682,6 +6705,152 @@
                     }
                   }
                 ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "routine-run",
+          "delivery": "user_message",
+          "description": "A run of a bot's routine, as attn's prompt in its routine chat: what the run may do and what its answer becomes, the newest part of the bot chat, then the routine's prompt.",
+          "body": {
+            "kind": "compose",
+            "children": [
+              {
+                "kind": "text",
+                "id": "automation.routine-run",
+                "source": "content/automation/routine-run.md",
+                "bindings": [
+                  {
+                    "name": "name",
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "definition",
+                        "kind": "text",
+                        "description": "Automation name."
+                      },
+                      "quote": true
+                    }
+                  },
+                  {
+                    "name": "due",
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "due",
+                        "kind": "text",
+                        "description": "When the run was due, in the routine's time zone, such as Mon 21 Dec 2026 08:30 CET."
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "newest",
+                    "kind": "text",
+                    "description": "What the user and the bot said in the bot chat since the routine last ran, oldest first; blank when nothing."
+                  },
+                  "test": "present"
+                },
+                "children": [
+                  {
+                    "kind": "text",
+                    "id": "automation.routine-run-newest",
+                    "source": "content/automation/routine-run-newest.md",
+                    "bindings": [
+                      {
+                        "name": "newest",
+                        "node": {
+                          "kind": "input",
+                          "field": {
+                            "name": "newest",
+                            "kind": "text",
+                            "description": "What the user and the bot said in the bot chat since the routine last ran, oldest first; blank when nothing."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "text",
+                "id": "automation.routine-run-prompt",
+                "source": "content/automation/routine-run-prompt.md",
+                "bindings": [
+                  {
+                    "name": "prompt",
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "brief",
+                        "kind": "text",
+                        "description": "Configured task or delegation brief."
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "routine-result",
+          "delivery": "user_message",
+          "description": "What a run in a routine chat answered, handed to the bot in its bot chat as attn's note.",
+          "body": {
+            "kind": "text",
+            "id": "automation.routine-result",
+            "source": "content/automation/routine-result.md",
+            "bindings": [
+              {
+                "name": "name",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "definition",
+                    "kind": "text",
+                    "description": "Automation name."
+                  },
+                  "quote": true
+                }
+              },
+              {
+                "name": "at",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "at",
+                    "kind": "text",
+                    "description": "When the run was due, as a clock time in the routine's time zone."
+                  }
+                }
+              },
+              {
+                "name": "session",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "session",
+                    "kind": "text",
+                    "description": "The routine chat's session id."
+                  }
+                }
+              },
+              {
+                "name": "report",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "report",
+                    "kind": "text",
+                    "description": "The run's answer."
+                  }
+                }
               }
             ]
           }
@@ -12971,5 +13140,5 @@
       ]
     }
   ],
-  "definitions_hash": "486d8982f17b73c2be66932031381214747de589f2589103b067d0b7e4beb6f5"
+  "definitions_hash": "19c3dd7994c4528a24a95609a0ab50eac42515377244f5c6edd3a5113dc03742"
 }

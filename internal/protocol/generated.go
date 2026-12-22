@@ -1934,6 +1934,9 @@ type AutomationDefinitionSummary struct {
 	// ApprovalNotice corresponds to the JSON schema field "approval_notice".
 	ApprovalNotice *string `json:"approval_notice,omitempty,omitzero"`
 
+	// Bot corresponds to the JSON schema field "bot".
+	Bot *string `json:"bot,omitempty,omitzero"`
+
 	// Enabled corresponds to the JSON schema field "enabled".
 	Enabled bool `json:"enabled"`
 
@@ -2179,11 +2182,17 @@ type AutomationRunSummary struct {
 	// LastError corresponds to the JSON schema field "last_error".
 	LastError *string `json:"last_error,omitempty,omitzero"`
 
+	// Line corresponds to the JSON schema field "line".
+	Line *string `json:"line,omitempty,omitzero"`
+
 	// Member corresponds to the JSON schema field "member".
 	Member *PartyView `json:"member,omitempty,omitzero"`
 
 	// OccurrenceKey corresponds to the JSON schema field "occurrence_key".
 	OccurrenceKey *string `json:"occurrence_key,omitempty,omitzero"`
+
+	// Outcome corresponds to the JSON schema field "outcome".
+	Outcome *string `json:"outcome,omitempty,omitzero"`
 
 	// SeedID corresponds to the JSON schema field "seed_id".
 	SeedID *string `json:"seed_id,omitempty,omitzero"`
@@ -15906,6 +15915,183 @@ type ReviewStop struct {
 	To int `json:"to"`
 }
 
+type Routine struct {
+	// At corresponds to the JSON schema field "at".
+	At *string `json:"at,omitempty,omitzero"`
+
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// CatchUp corresponds to the JSON schema field "catch_up".
+	CatchUp RoutineCatchUp `json:"catch_up"`
+
+	// Cron corresponds to the JSON schema field "cron".
+	Cron *string `json:"cron,omitempty,omitzero"`
+
+	// Enabled corresponds to the JSON schema field "enabled".
+	Enabled bool `json:"enabled"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID int `json:"id"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// NextRunAt corresponds to the JSON schema field "next_run_at".
+	NextRunAt *string `json:"next_run_at,omitempty,omitzero"`
+
+	// Prompt corresponds to the JSON schema field "prompt".
+	Prompt string `json:"prompt"`
+
+	// Removed corresponds to the JSON schema field "removed".
+	Removed bool `json:"removed"`
+
+	// Revision corresponds to the JSON schema field "revision".
+	Revision int `json:"revision"`
+
+	// Runs corresponds to the JSON schema field "runs".
+	Runs []RoutineRun `json:"runs,omitempty,omitzero"`
+
+	// Session corresponds to the JSON schema field "session".
+	Session *SessionID `json:"session,omitempty,omitzero"`
+
+	// TimeZone corresponds to the JSON schema field "time_zone".
+	TimeZone string `json:"time_zone"`
+
+	// When corresponds to the JSON schema field "when".
+	When string `json:"when"`
+}
+
+type RoutineCatchUp string
+
+const RoutineCatchUpLatest RoutineCatchUp = "latest"
+const RoutineCatchUpSkip RoutineCatchUp = "skip"
+
+type RoutineListResult struct {
+	// Routines corresponds to the JSON schema field "routines".
+	Routines []Routine `json:"routines"`
+}
+
+type RoutineNewMessage struct {
+	// At corresponds to the JSON schema field "at".
+	At *string `json:"at,omitempty,omitzero"`
+
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// CatchUp corresponds to the JSON schema field "catch_up".
+	CatchUp *RoutineCatchUp `json:"catch_up,omitempty,omitzero"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Cron corresponds to the JSON schema field "cron".
+	Cron *string `json:"cron,omitempty,omitzero"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Prompt corresponds to the JSON schema field "prompt".
+	Prompt string `json:"prompt"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// TimeZone corresponds to the JSON schema field "time_zone".
+	TimeZone *string `json:"time_zone,omitempty,omitzero"`
+}
+
+type RoutineRemoveMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Revision corresponds to the JSON schema field "revision".
+	Revision *int `json:"revision,omitempty,omitzero"`
+
+	// Routine corresponds to the JSON schema field "routine".
+	Routine int `json:"routine"`
+}
+
+type RoutineRevertMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Revision corresponds to the JSON schema field "revision".
+	Revision *int `json:"revision,omitempty,omitzero"`
+
+	// Routine corresponds to the JSON schema field "routine".
+	Routine int `json:"routine"`
+}
+
+type RoutineRun struct {
+	// At corresponds to the JSON schema field "at".
+	At string `json:"at"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Line corresponds to the JSON schema field "line".
+	Line *string `json:"line,omitempty,omitzero"`
+
+	// Outcome corresponds to the JSON schema field "outcome".
+	Outcome *string `json:"outcome,omitempty,omitzero"`
+
+	// State corresponds to the JSON schema field "state".
+	State string `json:"state"`
+}
+
+type RoutineRunMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Routine corresponds to the JSON schema field "routine".
+	Routine int `json:"routine"`
+}
+
+type RoutineSetMessage struct {
+	// At corresponds to the JSON schema field "at".
+	At *string `json:"at,omitempty,omitzero"`
+
+	// CatchUp corresponds to the JSON schema field "catch_up".
+	CatchUp *RoutineCatchUp `json:"catch_up,omitempty,omitzero"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Cron corresponds to the JSON schema field "cron".
+	Cron *string `json:"cron,omitempty,omitzero"`
+
+	// Enabled corresponds to the JSON schema field "enabled".
+	Enabled *bool `json:"enabled,omitempty,omitzero"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name *string `json:"name,omitempty,omitzero"`
+
+	// Prompt corresponds to the JSON schema field "prompt".
+	Prompt *string `json:"prompt,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Revision corresponds to the JSON schema field "revision".
+	Revision *int `json:"revision,omitempty,omitzero"`
+
+	// Routine corresponds to the JSON schema field "routine".
+	Routine int `json:"routine"`
+
+	// TimeZone corresponds to the JSON schema field "time_zone".
+	TimeZone *string `json:"time_zone,omitempty,omitzero"`
+}
+
 type RoutingResultMessage struct {
 	// Error corresponds to the JSON schema field "error".
 	Error *string `json:"error,omitempty,omitzero"`
@@ -18264,6 +18450,9 @@ type Session struct {
 
 	// RepositoryOrigin corresponds to the JSON schema field "repository_origin".
 	RepositoryOrigin *string `json:"repository_origin,omitempty,omitzero"`
+
+	// Routine corresponds to the JSON schema field "routine".
+	Routine *int `json:"routine,omitempty,omitzero"`
 
 	// SeedID corresponds to the JSON schema field "seed_id".
 	SeedID *string `json:"seed_id,omitempty,omitzero"`

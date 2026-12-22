@@ -1237,6 +1237,32 @@ func (c *Chat) Marks(ctx context.Context, before int64) (Read, error) {
 		c.id, before, KindEnd, KindNotice)
 }
 
+// Ends are the ends of the runs that ended after the entry at seq.
+func (c *Chat) Ends(ctx context.Context, after int64) (Read, error) {
+	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq > ? AND kind = ? ORDER BY seq`, c.id, after, KindEnd)
+}
+
+// Newest is past every entry of a chat.
+const Newest int64 = math.MaxInt64
+
+// EntryBefore is the newest entry before seq whose id starts with prefix.
+func (c *Chat) EntryBefore(ctx context.Context, before int64, prefix string) (Entry, bool, error) {
+	read, err := c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq < ? AND substr(id, 1, ?) = ? ORDER BY seq DESC LIMIT 1`, c.id, before, len(prefix), prefix)
+	if err != nil || len(read.Entries) == 0 {
+		return Entry{}, false, err
+	}
+	return read.Entries[0], true, nil
+}
+
+// InputsWithPrefix are the inputs whose id starts with prefix, in every state.
+func (c *Chat) InputsWithPrefix(ctx context.Context, prefix string) ([]Input, error) {
+	upper, bounded := prefixUpperBound(prefix)
+	if !bounded {
+		return nil, fmt.Errorf("no input id starts with %q", prefix)
+	}
+	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact, origin FROM input WHERE chat = ? AND id >= ? AND id < ? ORDER BY seq`, c.id, prefix, upper)
+}
+
 func (c *Chat) EndsAfter(ctx context.Context, after int64) (bool, error) {
 	var found int
 	err := c.log.read.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM entry WHERE chat = ? AND seq > ? AND kind = ? LIMIT 1)`, c.id, after, KindEnd).Scan(&found)

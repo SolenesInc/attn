@@ -578,6 +578,21 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdBotRemove: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
 			return d.requireBotInProfile(selected, msg.(*protocol.BotRemoveMessage).Bot)
 		}),
+		protocol.CmdRoutineNew: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
+			return d.requireBotInProfile(selected, msg.(*protocol.RoutineNewMessage).Bot)
+		}),
+		protocol.CmdRoutineSet: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
+			return d.requireRoutineInProfile(selected, msg.(*protocol.RoutineSetMessage).Routine)
+		}),
+		protocol.CmdRoutineRemove: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
+			return d.requireRoutineInProfile(selected, msg.(*protocol.RoutineRemoveMessage).Routine)
+		}),
+		protocol.CmdRoutineRun: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
+			return d.requireRoutineInProfile(selected, msg.(*protocol.RoutineRunMessage).Routine)
+		}),
+		protocol.CmdRoutineRevert: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
+			return d.requireRoutineInProfile(selected, msg.(*protocol.RoutineRevertMessage).Routine)
+		}),
 		protocol.CmdAutomationDefinitionsGet: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
 			m := msg.(*protocol.AutomationDefinitionsGetMessage)
 			if err := d.requireClientProfile(selected, protocol.Deref(m.ProfileID)); err != nil {
@@ -1985,6 +2000,16 @@ func (d *Daemon) sendWSProfileRefusal(client *wsClient, cmd string, msg any, err
 	case *protocol.BotRevertMessage:
 		d.answerCommand(client, &m.RequestID, err)
 	case *protocol.BotRemoveMessage:
+		d.answerCommand(client, &m.RequestID, err)
+	case *protocol.RoutineNewMessage:
+		d.answerCommand(client, &m.RequestID, err)
+	case *protocol.RoutineSetMessage:
+		d.answerCommand(client, &m.RequestID, err)
+	case *protocol.RoutineRemoveMessage:
+		d.answerCommand(client, &m.RequestID, err)
+	case *protocol.RoutineRunMessage:
+		d.answerCommand(client, &m.RequestID, err)
+	case *protocol.RoutineRevertMessage:
 		d.answerCommand(client, &m.RequestID, err)
 	case *protocol.DelegateMessage:
 		d.sendToClient(client, protocol.DelegateResultMessage{Event: protocol.EventDelegateResult, RequestID: protocol.Ptr(m.RequestID), Error: protocol.Ptr(reason)})

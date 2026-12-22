@@ -160,7 +160,7 @@ func (d *Daemon) automationTargetsMember(scope, id string) (bool, error) {
 	if err := json.Unmarshal([]byte(def.SpecJSON), &spec); err != nil {
 		return false, nil
 	}
-	return spec.Member != "", nil
+	return !spec.StartsAgent(), nil
 }
 
 func (d *Daemon) handleLaunchDesktopGet(client *wsClient, msg *protocol.LaunchDesktopGetMessage) {

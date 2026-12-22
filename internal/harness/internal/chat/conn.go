@@ -345,6 +345,10 @@ func (c *Conn) wait(ctx context.Context, watch *harnesshost.Watch, seen int64) (
 	return watch, false, nil
 }
 
+func stampedAt(l JournalLine) int64 {
+	return stepclock.Process().WallAt(time.UnixMilli(l.At)).UnixMilli()
+}
+
 func (c *Conn) step(ctx context.Context, lines []JournalLine, hostGone bool) (bool, error) {
 	if c.chat != nil {
 		if _, err := c.chat.syncDesired(ctx); err != nil {
@@ -367,7 +371,7 @@ func (c *Conn) step(ctx context.Context, lines []JournalLine, hostGone bool) (bo
 		case JournalToAgent:
 			passed = max(passed, l.Seq)
 		case JournalFromAgent, JournalUnterminated:
-			step.Got = append(step.Got, Received{End: l.End, At: l.At, Line: l.Text, Unterminated: l.Kind == JournalUnterminated})
+			step.Got = append(step.Got, Received{End: l.End, At: stampedAt(l), Line: l.Text, Unterminated: l.Kind == JournalUnterminated})
 		case JournalExited:
 			ended = true
 			read, err := c.read(ctx, head, passed)
@@ -378,7 +382,7 @@ func (c *Conn) step(ctx context.Context, lines []JournalLine, hostGone bool) (bo
 			if e, err := harnesshost.ReadExit(c.agent.dir()); err == nil {
 				exit.Stderr = e.Stderr
 			}
-			step.Got = append(step.Got, Received{End: l.End, At: l.At, Exited: exit})
+			step.Got = append(step.Got, Received{End: l.End, At: stampedAt(l), Exited: exit})
 		}
 	}
 	if err := c.mapper.Step(step); err != nil {

@@ -291,6 +291,9 @@ func (d *Daemon) removeBot(profile, ref string) (bot.Bot, error) {
 	if err != nil {
 		return bot.Bot{}, err
 	}
+	if err := d.removeRoutinesOf(b); err != nil {
+		return bot.Bot{}, err
+	}
 	session := protocol.SessionID(b.SessionID)
 	closing, err := d.beginSessionClose(session, store.SessionClose{Reason: "the bot " + b.Name + " was removed"}, nil)
 	if err != nil {
@@ -360,18 +363,23 @@ func (d *Daemon) botOfSession(id protocol.SessionID) (bot.Bot, bool) {
 	return b, ok
 }
 
-func (d *Daemon) decorateBot(session *protocol.Session, botBySession map[protocol.SessionID]string) {
-	if session == nil {
-		return
-	}
-	session.Bot = nil
-	if id, ok := botBySession[session.ID]; ok {
+type botSessions struct {
+	bots     map[protocol.SessionID]string
+	routines map[protocol.SessionID]int
+}
+
+func (s botSessions) decorate(session *protocol.Session) {
+	session.Bot, session.Routine = nil, nil
+	if id, ok := s.bots[session.ID]; ok {
 		session.Bot = protocol.Ptr(id)
+	}
+	if id, ok := s.routines[session.ID]; ok {
+		session.Routine = protocol.Ptr(id)
 	}
 }
 
-func (d *Daemon) botsBySession() map[protocol.SessionID]string {
-	bySession := map[protocol.SessionID]string{}
+func (d *Daemon) botSessions() botSessions {
+	bySession := botSessions{bots: map[protocol.SessionID]string{}, routines: map[protocol.SessionID]int{}}
 	if d.store == nil {
 		return bySession
 	}
@@ -380,7 +388,14 @@ func (d *Daemon) botsBySession() map[protocol.SessionID]string {
 		d.logf("bots: read every bot: %v", err)
 	}
 	for _, b := range bots {
-		bySession[protocol.SessionID(b.SessionID)] = b.ID
+		bySession.bots[protocol.SessionID(b.SessionID)] = b.ID
+	}
+	chats, err := d.store.RoutineChats()
+	if err != nil {
+		d.logf("routines: read the routine chats: %v", err)
+	}
+	for _, chat := range chats {
+		bySession.routines[chat.Session] = chat.Routine
 	}
 	return bySession
 }

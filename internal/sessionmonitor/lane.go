@@ -43,6 +43,8 @@ type Maintenance string
 const (
 	InboxRing       Maintenance = "inbox-ring"
 	CompactingClose Maintenance = "compacting-close"
+	RoutineRun      Maintenance = "routine-run"
+	RoutineResult   Maintenance = "routine-result"
 )
 
 type inputOrigin struct {
