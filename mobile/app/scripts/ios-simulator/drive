@@ -37,7 +37,7 @@ Steps, always run in this order (default: pair relaunch push asks garden termina
   chat-reply
             launches the app with no pairing, locks the screen, delivers the
             notification a chat's reply shows (category ATTN_TEXT_REPLY),
-            long-presses it, and sends words from its Reply field; the
+            opens it, and sends words from its Reply field; the
             unpaired app answers Not sent. simctl push never runs the
             extension, so the payload carries what it sets; not in the default
             steps
