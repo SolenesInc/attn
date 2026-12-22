@@ -3035,6 +3035,17 @@ fn a_screen_past_its_drawing_budget_draws_the_answer_to_its_command_and_nothing_
 }
 
 #[test]
+fn a_screen_past_its_drawing_budget_draws_an_answer_when_scripts_are_followed_twice_in_its_frame() {
+    let mut window = Window::screen("asks", ASKS);
+    window.frames(2);
+    past_its_budget(&mut window, 0..60, 2.0 * COSTLY_MS);
+    answer_all(&mut window);
+    window.update(|world| world.follows_twice = true);
+    past_its_budget(&mut window, 60..62, 2.0 * COSTLY_MS);
+    assert!(said(&window).contains("answers 1"), "{}", said(&window));
+}
+
+#[test]
 fn a_costly_screen_that_asks_again_on_every_answer_leaves_the_tile_beside_it_every_turn() {
     let mut window = Window::screens(&[("asks", ASKS), ("moves", MOVES)], world::CELL, |_| ());
     window.frames(2);

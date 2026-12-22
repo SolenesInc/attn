@@ -24,6 +24,8 @@ pub struct World {
     pub subjects: BTreeMap<String, Data>,
     pub shown: HashSet<String>,
     pub update_ms: f64,
+    /// Follows the scripts twice in the next frame, as the app's window sometimes does before it draws.
+    pub follows_twice: bool,
     pub asked: Vec<Asked>,
     pub called: Vec<Called>,
     pub saved: Vec<Saved>,
@@ -160,6 +162,9 @@ fn poll(world: &mut World, now: f64, tx: &mut Tx) -> bool {
     world.asked.extend(follow.asked);
     world.called.extend(follow.called);
     world.saved.extend(follow.saved);
+    if std::mem::take(&mut world.follows_twice) {
+        return poll(world, now, tx) || follow.changed;
+    }
     follow.changed
 }
 
@@ -196,6 +201,7 @@ impl Window {
             pictures: None,
             subjects: BTreeMap::new(),
             update_ms: 0.0,
+            follows_twice: false,
             asked: Vec::new(),
             called: Vec::new(),
             saved: Vec::new(),

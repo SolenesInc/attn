@@ -437,6 +437,7 @@ pub struct Scripts<S, K = String> {
     forgotten: Vec<K>,
     started: Cell<u64>,
     changes: u64,
+    followed_at: Option<f64>,
     times: RefCell<ChangeTimes>,
     shape: std::marker::PhantomData<S>,
 }
@@ -453,6 +454,7 @@ impl<S: 'static, K: Ord> Default for Scripts<S, K> {
             forgotten: Vec::new(),
             started: Cell::new(0),
             changes: 0,
+            followed_at: None,
             times: RefCell::default(),
             shape: std::marker::PhantomData,
         }
@@ -866,6 +868,10 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 self.start(tile);
                 follow.changed = true;
             }
+        }
+        let same_frame = self.followed_at.replace(now) == Some(now);
+        for tile in &tiles {
+            tile.account.borrow_mut().turn &= same_frame;
         }
         self.charge_update(&tiles, shown, update_ms, now, &mut follow);
         for tile in &tiles {
@@ -1372,7 +1378,6 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         for (tile, ms) in tiles.iter().zip(caused) {
             tile.script.borrow().begin_frame();
             let mut account = tile.account.borrow_mut();
-            account.turn = false;
             if shown.contains(&*tile.key.borrow()) {
                 let charged_ms = if script_ms > 0.0 {
                     (update_ms * ms / script_ms).min(fences::CHARGE_MS)
