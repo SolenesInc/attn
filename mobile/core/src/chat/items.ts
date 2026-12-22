@@ -230,6 +230,14 @@ export const chatItems = (shown: Shown, opened: ReadonlySet<string>): ReadonlyAr
   return items
 }
 
+const lastStep = (rows: ReadonlyArray<ChatRow>): ChatRow['_tag'] | undefined =>
+  rows.findLast((row) => row._tag !== 'card' && row._tag !== 'notice')?._tag
+
 export const canContinue = ({ rows, state }: Pick<ChatView, 'rows' | 'state'>): boolean =>
-  state?.status === 'idle' &&
-  rows.findLast((row) => row._tag !== 'card' && row._tag !== 'notice')?._tag === 'end'
+  state?.status === 'idle' && lastStep(rows) === 'end'
+
+export const betweenTurns = ({ rows, state }: Pick<ChatView, 'rows' | 'state'>): boolean => {
+  if (state?.status !== 'compacting') return state?.status === 'idle'
+  const last = lastStep(rows)
+  return last === undefined || last === 'turn' || last === 'end'
+}
