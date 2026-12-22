@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A strong Rc cycle in surface key handlers leaks Screen and Doors on every closed tile (native/crates/attn-tile/src/surface.rs:896)",
+  "at": "2026-12-22T02:46:01.980Z",
+  "detail": "# Screen leak in surface key handlers\n\nCommit f45e9deb32a6904dca7eda4c357491a1a242122c. Found by unit F of Review main pass 179 (seed s-mhcda8); already fixed on main by c2fc714191b6eb060d4bdd420da29d639d7f63b9 (attn-tile: break Rc<Screen> cycle).",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-tile/src/surface.rs",
+    "line": 896
+  },
+  "culprit": "f45e9deb32a6904dca7eda4c357491a1a242122c"
+}
