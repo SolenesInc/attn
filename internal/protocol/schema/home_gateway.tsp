@@ -22,6 +22,9 @@ using TypeSpec.JsonSchema;
 // Since api 34, the phone reads and drives chats: chat_watch, courier_ack,
 // courier_close, chat_rows, chat_stop, chat_continue, approval_rules and
 // approval_rule_revoke, beside submit_prompt and chat_approve.
+// Since api 34, the phone sends a message larger than one frame as part frames
+// too, joined at most 8 MiB. Other commands may come between two parts, and
+// parts whose last one has not come when the connection ends are dropped.
 @jsonSchema
 namespace HomeGateway;
 

@@ -303,12 +303,39 @@ func (s *PhoneSocket) handshakeReply() ([]byte, error) {
 	}
 }
 
+// sendsPartsAPI is the first phone api whose app sends a message larger than one frame as part frames.
+const sendsPartsAPI = 34
+
 func (s *PhoneSocket) Send(message any) {
 	s.t.Helper()
 	if hello, ok := message.(homegateway.HomeGatewayHello); ok {
 		s.api.Store(int64(hello.API))
 	}
-	plaintext := PhoneFrame(s.t, message)
+	if s.api.Load() < sendsPartsAPI {
+		s.sendFrame(PhoneFrame(s.t, message))
+		return
+	}
+	for _, frame := range phoneFrames(phoneMessage(s.t, message)) {
+		s.sendFrame(frame)
+	}
+}
+
+// SendAllButTheLastPart sends a message larger than one frame up to its last part, which finish sends.
+func (s *PhoneSocket) SendAllButTheLastPart(message any) (finish func()) {
+	s.t.Helper()
+	frames := phoneFrames(phoneMessage(s.t, message))
+	if len(frames) < 2 {
+		s.t.Fatalf("%T fits one frame, so it has no part to hold back", message)
+	}
+	last := len(frames) - 1
+	for _, frame := range frames[:last] {
+		s.sendFrame(frame)
+	}
+	return func() { s.sendFrame(frames[last]) }
+}
+
+func (s *PhoneSocket) sendFrame(plaintext []byte) {
+	s.t.Helper()
 	sealed, err := s.send.Encrypt(nil, nil, plaintext)
 	if err != nil {
 		s.t.Fatal(err)
@@ -316,9 +343,30 @@ func (s *PhoneSocket) Send(message any) {
 	s.write(encodeEnvelope(frameData, s.connID, sealed))
 }
 
+func phoneFrames(message []byte) [][]byte {
+	if len(message) <= cloudlink.MaxMessageBytes {
+		return [][]byte{message}
+	}
+	var frames [][]byte
+	for slice := range slices.Chunk(message, cloudlink.MaxMessageBytes-2) {
+		frames = append(frames, append([]byte{protocol.BinaryFrameTypePart, 0}, slice...))
+	}
+	frames[len(frames)-1][1] = 1
+	return frames
+}
+
 // PhoneFrame is message as the phone app frames a Home Gateway command: JSON without HTML escaping, no larger than the
 // frame the Cloud Relay carries to the home.
 func PhoneFrame(t testing.TB, message any) []byte {
+	t.Helper()
+	plaintext := phoneMessage(t, message)
+	if len(plaintext) > cloudlink.MaxMessageBytes {
+		t.Fatalf("a phone app never sends a %d-byte command in one frame, which carries at most cloudlink.MaxMessageBytes=%d", len(plaintext), cloudlink.MaxMessageBytes)
+	}
+	return plaintext
+}
+
+func phoneMessage(t testing.TB, message any) []byte {
 	t.Helper()
 	var frame bytes.Buffer
 	encoder := json.NewEncoder(&frame)
@@ -326,11 +374,7 @@ func PhoneFrame(t testing.TB, message any) []byte {
 	if err := encoder.Encode(message); err != nil {
 		t.Fatal(err)
 	}
-	plaintext := bytes.TrimSuffix(frame.Bytes(), []byte("\n"))
-	if len(plaintext) > cloudlink.MaxMessageBytes {
-		t.Fatalf("a phone app never sends a %d-byte command; a frame carries at most cloudlink.MaxMessageBytes=%d", len(plaintext), cloudlink.MaxMessageBytes)
-	}
-	return plaintext
+	return bytes.TrimSuffix(frame.Bytes(), []byte("\n"))
 }
 
 // PhoneDelivery is a message from the home, or HomeOnline: the Cloud Relay saying whether the home is online.

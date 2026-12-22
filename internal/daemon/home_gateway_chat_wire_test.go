@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -455,6 +456,67 @@ func TestAPhoneThatStopsReadingLosesItsLinkWhileADesktopWatchOfTheSameChatRunsOn
 		t.Fatalf("the phone came back to n %d fresh %v, want the gap as n %d", gap.N, gap.Fresh, screen.n+1)
 	}
 	back.awaitRow(func(r chatRow) bool { return strings.Contains(r.Text, "you said: while the phone reads nothing") })
+}
+
+func TestALongMessageCrossesInPartsBothWaysAndOneLostHalfwayLeavesNothingBehind(t *testing.T) {
+	fake := approvalFakeOf(fakeagent.Codex)
+	w, app := phoneWorld(t, fake.harness)
+	session, screen := approvingChat(t, w, app, fake)
+	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
+	submit := func(request, words string) homegateway.SubmitPrompt {
+		return homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: request, SessionID: session, Text: words}
+	}
+	taken := func(what, words string) {
+		t.Helper()
+		if got := w.AwaitACPRead(acpPrompt).Text; got != words {
+			t.Fatalf("%s: the agent took %d bytes, want the %d the phone sent, unchanged", what, len(got), len(words))
+		}
+	}
+
+	phone.socket.SendAllButTheLastPart(submit("lost", testworld.Incompressible(1, 150_000)))
+	phone.leave()
+	phone = phone.back()
+
+	envelope := len(testworld.PhoneFrame(t, submit("size-0", "")))
+	for i, frame := range []int{cloudlink.MaxMessageBytes, cloudlink.MaxMessageBytes + 1, 2*(cloudlink.MaxMessageBytes-2) + 1} {
+		mark := len(app.Log())
+		words := testworld.Incompressible(uint64(i), frame)[:frame-envelope]
+		if r := phone.submitToChat(session, "size-"+strconv.Itoa(i), words); !r.Delivered {
+			t.Fatalf("a command of %d bytes: %s", frame, protocol.Deref(r.Message))
+		}
+		taken("a command of "+strconv.Itoa(frame)+" bytes", words)
+		turnEnded(app, session, mark)
+		rows := phone.readChat(homegateway.HomeGatewayChatRows{SessionID: session, Limit: protocol.Ptr(1)}).Rows
+		if !slices.ContainsFunc(rows, func(r chatRow) bool { return r.Tag == "user" && r.Text == words }) {
+			t.Fatalf("the page after a command of %d bytes does not hold its words", frame)
+		}
+	}
+
+	mark := len(app.Log())
+	words := testworld.Incompressible(9, 150_000)
+	finish := phone.socket.SendAllButTheLastPart(submit("held", words))
+	phone.send(homegateway.HomeGatewayPing{Cmd: "ping"})
+	var pong homegateway.HomeGatewayPong
+	phone.next("pong", &pong)
+	finish()
+	taken("a message with a ping between its parts", words)
+	turnEnded(app, session, mark)
+
+	call := awaitHeld(t, w, app, fake, screen, session, "rm -rf build")
+	why := testworld.Incompressible(10, 100_000)
+	phone.send(homegateway.HomeGatewayChatApprove{Cmd: "chat_approve", RequestID: "refuse", SessionID: session, Call: call.ID, Choice: homegateway.HomeGatewayChatApprovalChoiceRefuse, Words: &why})
+	var refused homegateway.HomeGatewayChatApproveResult
+	phone.next("chat_approve_result", &refused)
+	if refused.Error != nil {
+		t.Fatalf("a refusal with %d bytes of words: %s", len(why), *refused.Error)
+	}
+	fake.heard(t, w)
+	if got := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(got, why) {
+		t.Fatalf("the agent read %d bytes with the refusal, want the phone's %d among them", len(got), len(why))
+	}
+
+	phone.socket.Send(submit("too-long", strings.Repeat("x", protocol.MaxSocketFrameBytes)))
+	phone.refusedWith("this phone sent a message larger than 8 MiB")
 }
 
 func TestAPhonesChatIDsAreRefusedWhenAFrameCannotCarryThem(t *testing.T) {

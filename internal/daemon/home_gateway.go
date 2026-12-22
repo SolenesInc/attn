@@ -163,6 +163,8 @@ type homeGatewayConn struct {
 	ctx       context.Context
 	chats     *chatWatches
 	chatQueue *homeGatewayQueue
+
+	parts []byte
 }
 
 func (g *homeGatewayConns) add(conn *homeGatewayConn) {
@@ -502,6 +504,13 @@ func (d *Daemon) homeGatewayReceive(conn *homeGatewayConn) error {
 		if err != nil {
 			return err
 		}
+		frame, whole, err := conn.join(frame)
+		if err != nil {
+			return d.homeGatewayRefuse(conn, err.Error())
+		}
+		if !whole {
+			continue
+		}
 		var message struct {
 			Cmd       string `json:"cmd"`
 			RequestID string `json:"request_id"`
@@ -714,6 +723,24 @@ func (c *homeGatewayConn) sendRaw(message []byte) error {
 		}
 	}
 	return nil
+}
+
+func (c *homeGatewayConn) join(frame []byte) (message []byte, whole bool, err error) {
+	if len(frame) == 0 || frame[0] != protocol.BinaryFrameTypePart {
+		return frame, true, nil
+	}
+	if len(frame) < 2 || frame[1] > 1 {
+		return nil, false, errors.New("this phone sent a malformed part of a message")
+	}
+	if len(c.parts)+len(frame)-2 > protocol.MaxSocketFrameBytes {
+		return nil, false, fmt.Errorf("this phone sent a message larger than %d MiB", protocol.MaxSocketFrameBytes>>20)
+	}
+	c.parts = append(c.parts, frame[2:]...)
+	if frame[1] == 0 {
+		return nil, false, nil
+	}
+	message, c.parts = c.parts, nil
+	return message, true, nil
 }
 
 func homeGatewayMarshal(message any) ([]byte, error) {
