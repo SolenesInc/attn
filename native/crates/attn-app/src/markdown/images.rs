@@ -293,9 +293,10 @@ pub(crate) fn follow(
     tx: &mut Tx,
 ) -> bool {
     let contents = state.facts.tile_contents.clone();
-    let shown_ask = crate::asks::is_open(state)
-        .then(|| state.window.asks.selected.clone())
-        .flatten();
+    let mut shown_asks = state.scripts.asks_named();
+    if crate::asks::is_open(state) {
+        shown_asks.extend(state.window.asks.selected.clone());
+    }
     let notebook = crate::notebook::images(state);
     let tile_notebook_key = crate::notebook::tile_images_key(state);
     let tile_surface_key = crate::surface::tile_images_key(state);
@@ -307,8 +308,11 @@ pub(crate) fn follow(
         &seeds,
         contents.revision,
         state.readings.reviews.widenings(),
-        std::sync::Arc::as_ptr(&state.facts.asks) as usize,
-        &shown_ask,
+        (
+            std::sync::Arc::as_ptr(&state.facts.asks) as usize,
+            std::sync::Arc::as_ptr(&state.facts.asks_read) as usize,
+            &shown_asks,
+        ),
         &notebook,
         tile_notebook_key,
         tile_surface_key,
@@ -387,7 +391,7 @@ pub(crate) fn follow(
                 want(source, Shows::Panel);
             }
         }
-        if let Some(ask) = shown_ask.and_then(|id| state.facts.asks.iter().find(|a| a.id == id)) {
+        for ask in shown_asks.iter().filter_map(|id| state.facts.ask(id)) {
             for (path, _) in pictures_of_ask(ask) {
                 let source = Source {
                     reader: Reader::Ask(ask.id.clone()),

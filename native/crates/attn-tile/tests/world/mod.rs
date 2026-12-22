@@ -83,6 +83,7 @@ fn grid(world: &World, _: &mut Cx<World>) -> El {
                 el().key(format!("cell.{key}"))
                     .size(world.cell.0, world.cell.1)
                     .child(world.scripts.draw_screen(
+                        world,
                         key,
                         key,
                         module,

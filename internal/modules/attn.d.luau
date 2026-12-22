@@ -470,6 +470,7 @@ declare ui: {
 	}) -> any, -- attn's menu of snooze times, counted from when it opened
 	drop: (props: Props, children: { Child }?) -> any, -- { key, desktop }: a tile let go over it moves to that desktop
 	dragFile: (props: Props, children: { Child }?) -> any, -- { key, path, onPress }: the person drags its children into another app as a copy of the file at path, a full path on the home's machine. A press on a child with an onPress of its own drags nothing, so give the press to dragFile
+	ask: (props: Props) -> any, -- { key, ask }: the open ask with that id, for the user to answer in place; an answered one only in the screen whose subject names it
 	logo: (props: {
 		harness: string,
 		state: string?, -- without it, no ring

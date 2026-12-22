@@ -260,6 +260,114 @@ impl Choice {
     }
 }
 
+/// One option of a short question as a capsule beside its others, in the group [`pills`] draws,
+/// where a press answers.
+pub struct ChoicePill {
+    key: String,
+    name: Said,
+    name_marks: Option<Marks>,
+    aside: Option<Said>,
+    chosen: bool,
+    disabled: bool,
+}
+
+impl ChoicePill {
+    pub fn new(key: impl Into<String>, name: impl Into<Said>) -> ChoicePill {
+        ChoicePill {
+            key: key.into(),
+            name: name.into(),
+            name_marks: None,
+            aside: None,
+            chosen: false,
+            disabled: false,
+        }
+    }
+
+    /// Draws on the words its name shows what marks them, as [`Choice::name_marks`] does.
+    pub fn name_marks(mut self, marks: impl FnOnce(El) -> El + 'static, links: bool) -> Self {
+        self.name_marks = Some(Marks {
+            draw: Box::new(marks),
+            links,
+        });
+        self
+    }
+
+    /// Words after its name, such as that it is the one recommended.
+    pub fn aside(mut self, aside: Option<impl Into<Said>>) -> Self {
+        self.aside = aside.map(Into::into);
+        self
+    }
+
+    pub fn chosen(mut self, chosen: bool) -> Self {
+        self.chosen = chosen;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Its capsule, the `i`th of `n`, which answers with `press`.
+    pub fn build<S: 'static>(
+        self,
+        (i, n): (usize, usize),
+        t: &Tokens,
+        press: impl Fn(&mut S, &mut Tx) + 'static,
+    ) -> El {
+        let (ink, edge) = match self.chosen {
+            true => (t.accent, t.accent),
+            false => (t.text_primary, t.border),
+        };
+        let name = Marks::drawn(
+            self.name_marks,
+            words(self.name.clone(), Type::Name, ink)
+                .key(format!("{}.name", self.key))
+                .wrap()
+                .shrink()
+                .min_w(0.0),
+        );
+        let pill = row()
+            .key(self.key)
+            .role("radio")
+            .label(self.name.text())
+            .checked(self.chosen)
+            .focusable(true)
+            .position_in_set(i + 1, n)
+            .min_h(Size::Regular.height())
+            .max_w_frac(1.0)
+            .min_w(0.0)
+            .items_center()
+            .border(1.0, edge)
+            .child(name);
+        let pill = match self.aside {
+            Some(aside) => pill
+                .description(aside.text())
+                .child(words(aside, Type::Small, t.accent).a11y_hidden()),
+            None => pill,
+        };
+        let pill = door::inset(door::gap(pill, Space::S8), INSET, Space::S4);
+        let pill = door::corner(pill, Radius::Round);
+        if self.disabled {
+            return pill.disabled(true);
+        }
+        focus::ring(layers::pressable(pill, t.bg_panel, t).on_press_tx(press), t)
+    }
+}
+
+/// The group that holds a question's [`ChoicePill`]s, each its own stop of Tab, side by side
+/// and wrapping where they run out of room.
+pub fn pills(key: impl Into<String>, label: &str) -> El {
+    let group = row()
+        .key(key.into())
+        .role("radiogroup")
+        .label(label.to_owned())
+        .w_full()
+        .flex_wrap()
+        .items_center();
+    door::gaps(group, Space::S8, Space::S8)
+}
+
 /// The group that holds a list of choices any number of which may be on: each is a stop of Tab
 /// of its own.
 pub fn checks(key: impl Into<String>, label: &str) -> El {

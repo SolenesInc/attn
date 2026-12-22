@@ -19,6 +19,10 @@ impl Default for Scripts {
         let mut scripts = attn_tile::Scripts::default();
         scripts.keep_fields(|state: &mut State| state.scripts.fields_mut());
         scripts.keep_pastes(crate::module::pasted);
+        scripts.draw_asks(attn_tile::AsksOf {
+            draw: crate::asks::part,
+            reads: crate::asks::reads,
+        });
         Scripts(scripts)
     }
 }
@@ -135,6 +139,9 @@ pub(crate) fn follow(
     }
     crate::module::machine::save(state, follow.saved);
     crate::markdown::images::follow_modules(state, &shown, tx);
+    if crate::module::asks_drawn_moved(state) {
+        crate::chat::follow(state, tx);
+    }
     report(state);
     fed || follow.changed || pressed
 }

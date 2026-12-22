@@ -4,24 +4,25 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use attn_protocol::{
-    AppPerformanceResultMessage, AsksUpdatedMessage, AttachResultMessage, AuthorsUpdatedMessage,
-    AutomationStatesMessage, AutomationVersionsMessage, AutomationsChangedMessage,
-    BotVersionsMessage, BotsUpdatedMessage, ClientHelloMessage, CommandErrorMessage,
-    CourierEndedEvent, CrewUpdatedMessage, FsChangedMessage, GardenBedsUpdatedMessage,
-    GardenSeedsChangedMessage, GardenSeedsUpdatedMessage, GetScreenSnapshotResultMessage,
-    GitHubHostsUpdatedMessage, GitOperationStartedMessage, HarnessCatalogMessage,
-    HarnessModelsChangedMessage, HomePathsResult, HomePathsResultMessage, HomeUnreachableMessage,
-    InitialStateMessage, InstallCodexUpdateResultMessage, KittyImageResultMessage,
-    KittyPlacementsMessage, ModuleDataChangedEvent, ModuleFolderEvent, ModuleProgramsEvent,
-    ModuleRemovedEvent, ModuleSourceEvent, ModuleSourcesEvent, NotificationListResultMessage,
-    NotificationsUpdatedMessage, OutpostsUpdatedMessage, PROTOCOL_VERSION, PRsUpdatedMessage,
-    PluginsUpdatedMessage, ProfileArrangementChangedMessage, ProfilesChangedMessage,
-    PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage, QuickCaptureUnreadMessage,
-    RateLimitedMessage, ReposUpdatedMessage, RuntimeRespawnedMessage, SessionClosedMessage,
-    SessionExitedMessage, SessionMessagesChangedMessage, SessionRegisteredMessage,
-    SessionUnregisteredMessage, SessionsUpdatedMessage, SettingsUpdatedMessage,
-    SharedCodexChangedMessage, TerminalBindingsUpdatedMessage, UpdateChangedMessage,
-    VentsUpdatedMessage, WorktreeStateChangedEvent, WorktreeSweptEvent, go_values,
+    AppPerformanceResultMessage, AskReadMessage, AsksUpdatedMessage, AttachResultMessage,
+    AuthorsUpdatedMessage, AutomationStatesMessage, AutomationVersionsMessage,
+    AutomationsChangedMessage, BotVersionsMessage, BotsUpdatedMessage, ClientHelloMessage,
+    CommandErrorMessage, CourierEndedEvent, CrewUpdatedMessage, FsChangedMessage,
+    GardenBedsUpdatedMessage, GardenSeedsChangedMessage, GardenSeedsUpdatedMessage,
+    GetScreenSnapshotResultMessage, GitHubHostsUpdatedMessage, GitOperationStartedMessage,
+    HarnessCatalogMessage, HarnessModelsChangedMessage, HomePathsResult, HomePathsResultMessage,
+    HomeUnreachableMessage, InitialStateMessage, InstallCodexUpdateResultMessage,
+    KittyImageResultMessage, KittyPlacementsMessage, ModuleDataChangedEvent, ModuleFolderEvent,
+    ModuleProgramsEvent, ModuleRemovedEvent, ModuleSourceEvent, ModuleSourcesEvent,
+    NotificationListResultMessage, NotificationsUpdatedMessage, OutpostsUpdatedMessage,
+    PROTOCOL_VERSION, PRsUpdatedMessage, PluginsUpdatedMessage, ProfileArrangementChangedMessage,
+    ProfilesChangedMessage, PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage,
+    QuickCaptureUnreadMessage, RateLimitedMessage, ReposUpdatedMessage, RuntimeRespawnedMessage,
+    SessionClosedMessage, SessionExitedMessage, SessionMessagesChangedMessage,
+    SessionRegisteredMessage, SessionUnregisteredMessage, SessionsUpdatedMessage,
+    SettingsUpdatedMessage, SharedCodexChangedMessage, TerminalBindingsUpdatedMessage,
+    UpdateChangedMessage, VentsUpdatedMessage, WorktreeStateChangedEvent, WorktreeSweptEvent,
+    go_values,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -1162,6 +1163,11 @@ impl Task {
             "bots_updated" => {
                 let message: BotsUpdatedMessage = parse(&header.event, text)?;
                 self.store.set_bots(&message.profile_id, message.bots);
+                None
+            }
+            "ask_read" => {
+                let message: AskReadMessage = parse(&header.event, text)?;
+                self.store.set_ask_read(message.ask_id, message.ask);
                 None
             }
             "bot_versions" => {

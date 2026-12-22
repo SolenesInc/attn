@@ -214,6 +214,9 @@ pub struct Facts {
     pub garden: Arc<Garden>,
     /// The selected profile's open asks, then the ones answered in the last day.
     pub asks: Arc<Vec<Ask>>,
+    /// The asks out of that list that the app read by id, such as one a chat's card names; none
+    /// for an id with no ask in the profile.
+    pub asks_read: Arc<BTreeMap<String, Option<Ask>>>,
     /// The terminals an ask or a home move's check holds in place of a pane, as the home last
     /// bound them.
     pub held_terminals: Arc<Vec<TerminalBinding>>,
@@ -571,6 +574,12 @@ pub struct TileKey {
 }
 
 impl Facts {
+    /// The ask with this id, listed or read by its id.
+    pub fn ask(&self, id: &str) -> Option<&Ask> {
+        (self.asks.iter().find(|ask| ask.id == id))
+            .or_else(|| self.asks_read.get(id).and_then(Option::as_ref))
+    }
+
     /// The selected profile's Home desktop, while the daemon lists it.
     pub fn home_desktop(&self) -> Option<&Desktop> {
         self.desktops
@@ -1328,7 +1337,21 @@ impl Store {
             if profile != facts.profiles.selected {
                 return Slices::NONE;
             }
+            if asks.iter().any(|ask| facts.asks_read.contains_key(&ask.id)) {
+                let read = Arc::make_mut(&mut facts.asks_read);
+                asks.iter().for_each(|ask| _ = read.remove(&ask.id));
+            }
             facts.asks = Arc::new(asks);
+            Slices::ASKS
+        });
+    }
+
+    pub(crate) fn set_ask_read(&self, id: String, ask: Option<Ask>) {
+        self.change(|facts| {
+            if facts.asks.iter().any(|listed| listed.id == id) {
+                return Slices::NONE;
+            }
+            Arc::make_mut(&mut facts.asks_read).insert(id, ask);
             Slices::ASKS
         });
     }
@@ -1759,6 +1782,7 @@ impl Store {
                     facts.settings = Arc::new(settings);
                 }
                 facts.asks = Arc::default();
+                facts.asks_read = Arc::default();
                 facts.held_terminals = Arc::default();
                 facts.vents = Arc::default();
                 facts.home_paths = Arc::default();

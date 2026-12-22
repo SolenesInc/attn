@@ -61,7 +61,7 @@ pub use chip::{
     face_pill, keycaps, keycaps_width, keys_hint, keys_hint_width, number_chip, pill_button,
     pill_surface, slot_badge, tonal_chip,
 };
-pub use choice::{Choice, answers, checks, choices, key_under_choices};
+pub use choice::{Choice, ChoicePill, answers, checks, choices, key_under_choices, pills};
 pub use composer::{composer, text_input};
 pub use control::Control;
 pub use disabled::dim;

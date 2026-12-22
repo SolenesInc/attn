@@ -2,18 +2,21 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use attn_protocol::{Ask, AskAnswer, AskQuestion, AskSeedMention, AskThread, Session};
-use attn_ui::blocks::{Block, Byline, Disclosure, Inline, List, Popover, Section, Sheet, Stack};
+use attn_ui::blocks::{
+    Block, Byline, Disclosure, Inline, List, Popover, Reader, Section, Sheet, Stack,
+};
 use attn_ui::system::{
-    AskChip, Button, Choice, DotShape, DotSize, FieldState, IconSize, ListRow, Look, Reading, Size,
-    Tone, Type, answers, area_box, attention, checks, count_badge, dot, drop_overlay, file_chip,
-    file_kind, file_size, icon_button, image_tile, keycaps, keys_hint, line_box, number_box,
-    read_as, tag, words,
+    AskChip, Button, Choice, ChoicePill, DotShape, DotSize, FieldState, IconSize, ListRow, Look,
+    Reading, Size, Tone, Type, answers, area_box, attention, checks, count_badge, dot,
+    drop_overlay, file_chip, file_kind, file_size, icon_button, image_tile, keycaps, keys_hint,
+    line_box, number_box, pills, read_as, tag, words,
 };
 use attn_ui::{Frame, Tokens, glyph};
 use rune::{El, Image, Key, KeyEvent, Side, SurfaceFit, Tx, col, row};
 use rune_kit::{CodeFrame, Markdown, TextInput};
 
 use super::inline::Line;
+use super::place::At;
 use super::{Chip, Item, Kind, Lists, Owner, Stop, attach, mentions, questions};
 use crate::State;
 use crate::browser::PageId;
@@ -26,6 +29,7 @@ use crate::terminal::{Known, Subject};
 pub(super) const SNOOZE: &str = "asks.snooze";
 const OPEN_SEED: &str = "asks.open-seed";
 const LIST: &str = "asks.list";
+const ASK_VIEW: &str = "asks.ask";
 
 /// The list rail's width and the reading column's measure, as the person chose them from the
 /// asks sheet's third prototype. The answers and a list's code run to the measure, and lines of
@@ -228,10 +232,11 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
                 .w(RAIL_W)
                 .min_w(RAIL_W)
                 .border_sides([0.0, 1.0, 0.0, 0.0], t.border_subtle);
-            let (blocks, has_commands) = article(state, item, Some(MEASURE), t);
+            let (blocks, has_commands) =
+                article(state, item, &At::panel(&item.ask.id), Some(MEASURE), t);
             let reading = Sheet::new("asks.reading", Line::plain(&item.ask.subject))
                 .head(header(state, item, t))
-                .article("asks.ask", Line::plain(&item.ask.subject))
+                .article(ASK_VIEW, Line::plain(&item.ask.subject))
                 .measure(MEASURE)
                 .push_all(blocks)
                 .footer(footer(state, item, items.len() > 1, has_commands, t))
@@ -255,12 +260,12 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
                 .scrolling_up_to(rows, t)
                 .shrink()
                 .min_h(floor);
-            let (blocks, has_commands) = article(state, item, None, t);
+            let (blocks, has_commands) = article(state, item, &At::panel(&item.ask.id), None, t);
             let stacked = rail
                 .top(list)
                 .top_floor(floor)
                 .keeps_room(rows)
-                .article("asks.ask", Line::plain(&item.ask.subject))
+                .article(ASK_VIEW, Line::plain(&item.ask.subject))
                 .push(Block::custom("asks.header.block", header(state, item, t)))
                 .push_all(blocks)
                 .footer(footer(state, item, items.len() > 1, has_commands, t))
@@ -580,13 +585,19 @@ struct Prose<'a> {
     pictures: Rc<HashMap<String, Option<Image>>>,
     pictures_revision: u64,
     readings: &'a markdown::Readings,
-    ask: &'a str,
+    at: &'a At,
     document: links::Document,
     t: &'a Tokens,
 }
 
 impl<'a> Prose<'a> {
-    fn of(state: &'a State, ask: &'a Ask, measure: Option<f32>, t: &'a Tokens) -> Prose<'a> {
+    fn of(
+        state: &'a State,
+        ask: &'a Ask,
+        at: &'a At,
+        measure: Option<f32>,
+        t: &'a Tokens,
+    ) -> Prose<'a> {
         use std::hash::{Hash, Hasher};
         let names = mentions::of(state, &ask.id);
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -602,8 +613,11 @@ impl<'a> Prose<'a> {
             pictures: state.pictures.of_ask(&ask.id),
             pictures_revision: state.pictures.revision,
             readings: &state.readings,
-            ask: &ask.id,
-            document: document(state, ask),
+            at,
+            document: links::Document {
+                view: at.key(ASK_VIEW),
+                ..document(state, ask)
+            },
             t,
         }
     }
@@ -643,8 +657,9 @@ impl<'a> Prose<'a> {
         extra: impl std::hash::Hash,
         framed: impl Fn(El, &CodeFrame<'_>) -> El + 'static,
     ) -> El {
-        let width = self.readings.width(place);
-        let view = format!("asks.ask/{}/{place}", self.ask);
+        let place = self.at.key(place);
+        let width = self.readings.width(&place);
+        let view = format!("{ASK_VIEW}/{}/{place}", self.at.ask);
         let copied = self.readings.copied_in(&view);
         let version = (
             source,
@@ -693,7 +708,7 @@ impl<'a> Prose<'a> {
                 })
                 .build(attn_ui::kit(self.t))
         });
-        let (place, shows) = (place.to_owned(), markdown::Shows::Ask(self.ask.to_owned()));
+        let shows = markdown::Shows::Ask(self.at.ask.to_string());
         col()
             .w_full()
             .on_layout_tx(move |state: &mut State, [_, _, w, _], tx: &mut Tx| {
@@ -706,7 +721,7 @@ impl<'a> Prose<'a> {
 fn part_reading(
     state: &State,
     ask: &Ask,
-    at: usize,
+    part: usize,
     source: &str,
     prose: &Prose<'_>,
     commands: &mut usize,
@@ -725,26 +740,26 @@ fn part_reading(
             (command.block, n, Bar::of(ask, n, place))
         })
         .collect();
-    let (id, open, t) = (ask.id.clone(), ask.reply.is_none(), *prose.t);
+    let (at, open, t) = (prose.at.clone(), ask.reply.is_none(), *prose.t);
     let extra = {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        (&id, open, &bars).hash(&mut hasher);
+        (&at.ask, open, &bars).hash(&mut hasher);
         hasher.finish()
     };
     prose.reading(
-        &format!("asks.part.{at}"),
+        &format!("asks.part.{part}"),
         source,
         extra,
         move |card, frame| match bars.iter().find(|(block, _, _)| *block == frame.index) {
             Some((_, n, bar)) => col().w_full().child(
                 col()
-                    .key(command_key(*n))
+                    .key(at.key(command_key(*n)))
                     .role("group")
                     .label("Command")
                     .w_full()
                     .child(card)
-                    .child(command_bar(&id, open, *n, bar, &t))
+                    .child(command_bar(&at, open, *n, bar, &t))
                     .children(command_runs(*n, bar, &t)),
             ),
             None => card,
@@ -841,20 +856,20 @@ fn command_runs(n: usize, bar: &Bar, t: &Tokens) -> Vec<El> {
         .collect()
 }
 
-fn command_bar(id: &str, open: bool, n: usize, bar: &Bar, t: &Tokens) -> El {
+fn command_bar(at: &At, open: bool, n: usize, bar: &Bar, t: &Tokens) -> El {
     let open = open.then(|| {
-        let id = id.to_owned();
+        let ask = at.ask.clone();
         let button = Button::new("Run")
             .size(Size::Compact)
             .look(Look::Quiet)
             .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                super::panel::open_command(state, &id, n, tx)
+                super::run_command(state, &ask, n, tx)
             });
         let button = match n {
-            0 => button.trailing(keycaps(["t"], t)),
+            0 if at.in_panel() => button.trailing(keycaps(["t"], t)),
             _ => button,
         };
-        El::from(button.build(t).key(open_command_key(n)))
+        El::from(button.build(t).key(at.key(open_command_key(n))))
     });
     let terms = open.is_some().then(|| {
         words(bar.terms.clone(), Type::Small, t.text_tertiary)
@@ -897,7 +912,7 @@ pub(crate) fn document(state: &State, ask: &Ask) -> links::Document {
         path: images::ask_document(ask),
         session: None,
         away: links::Away::of(&machines, None),
-        view: "asks.ask".into(),
+        view: ASK_VIEW.into(),
         opens_seed: None,
         seed: None,
         part: None,
@@ -919,14 +934,18 @@ pub(crate) fn follow_href(state: &mut State, ask_id: &str, href: &str, tx: &mut 
 
 fn follow_link(state: &mut State, document: &links::Document, href: &str, tx: &mut Tx) {
     match ids::subject(href) {
-        Some(Subject::Seed(seed)) => super::panel::open_seed(state, &seed, tx),
+        Some(Subject::Seed(seed)) if super::is_open(state) => {
+            super::panel::open_seed(state, &seed, tx)
+        }
         _ => links::follow(state, document, href, tx),
     }
 }
 
 fn follow_pressed_link(state: &mut State, document: &links::Document, href: &str, tx: &mut Tx) {
     match ids::subject(href) {
-        Some(Subject::Seed(seed)) => super::panel::open_seed(state, &seed, tx),
+        Some(Subject::Seed(seed)) if super::is_open(state) => {
+            super::panel::open_seed(state, &seed, tx)
+        }
         _ => links::follow_pressed(state, document, href, tx),
     }
 }
@@ -1038,9 +1057,16 @@ fn asker_state(state: &State, item: &Item<'_>) -> Option<String> {
     )
 }
 
-fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> (Vec<Block>, bool) {
+fn article(
+    state: &State,
+    item: &Item<'_>,
+    at: &At,
+    measure: Option<f32>,
+    t: &Tokens,
+) -> (Vec<Block>, bool) {
     let ask = item.ask;
-    let prose = Prose::of(state, ask, measure, t);
+    let prose = Prose::of(state, ask, at, measure, t);
+    let brief = !at.in_panel() && super::brief(state, ask);
     let mut blocks = Vec::new();
     if let Some(waiting) = item
         .waiting
@@ -1056,7 +1082,7 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
         blocks.push(follows(state, &ask.id, re, &prose, t));
     }
     let opening = super::opening(state, ask);
-    if let Some(subject) = opening.subject {
+    if let Some(subject) = opening.subject.filter(|_| !brief) {
         let (subject, _, marked) = prose.line(subject);
         blocks.push(Block::custom(
             "asks.subject.block",
@@ -1096,13 +1122,13 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
     let on_screen = super::proposals::on_screen(state, &ask.id);
     let mut index = 0;
     let mut commands = 0;
-    for (at, part) in ask.parts.iter().enumerate() {
+    for (n, part) in ask.parts.iter().enumerate() {
         if let Some(question) = &part.question
             && !active_set.contains(question.key.as_str())
         {
             continue;
         }
-        blocks.push(match (&part.question, opening.prose(at, part)) {
+        blocks.push(match (&part.question, opening.prose(n, part)) {
             (Some(question), _) => {
                 index += 1;
                 let answer = match reply_answers {
@@ -1110,24 +1136,32 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
                     None => Shown::Draft(draft.and_then(|d| d.answers.get(&question.key))),
                 };
                 let stop = Stop::Question(question.key.clone());
-                let active = ask.reply.is_none() && super::active(state, ask) == stop;
+                let active =
+                    at.in_panel() && ask.reply.is_none() && super::active(state, ask) == stop;
                 let files = match &ask.reply {
                     Some(reply) => Files::Sent(sent_on(reply, Some(&question.key))),
                     None => Files::Drafted(
                         draft.into_iter().flat_map(|d| d.files_on(&stop)).collect(),
-                        state.window.asks.dropping_on.as_ref() == Some(&question.key),
+                        (state.window.asks.dropping_on.as_ref())
+                            .is_some_and(|(on, key)| *on == ask.id && *key == question.key),
                     ),
                 };
                 let on_screen = on_screen.as_ref().map(|(a, v)| (a.as_str(), *v));
+                let ways = match brief {
+                    true => Ways::Pills {
+                        taken: super::taken(state, &ask.id),
+                    },
+                    false => Ways::List,
+                };
                 question_section(
-                    &ask.id, index, question, answer, files, active, on_screen, &prose, t,
+                    index, question, answer, files, active, on_screen, ways, &prose, t,
                 )
             }
             (None, None) => continue,
             (None, Some(source)) => Block::custom(
-                format!("asks.part.{at}.block"),
+                format!("asks.part.{n}.block"),
                 col()
-                    .key(format!("asks.part.{at}"))
+                    .key(format!("asks.part.{n}"))
                     .w_full()
                     .children(part.amended_at.as_deref().map(|amended| {
                         let age = queue::turn_age(Some(amended), state.window.now_ms);
@@ -1137,17 +1171,20 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
                             format!("Updated {age} ago")
                         };
                         let said = words(said.clone(), Type::Small, t.text_tertiary)
-                            .key(format!("asks.part.{at}.amended"))
+                            .key(format!("asks.part.{n}.amended"))
                             .label(said);
                         match prose.measure {
                             Some(points) => said.w_full().max_w(points).self_center(),
                             None => said,
                         }
                     }))
-                    .child(part_reading(state, ask, at, source, &prose, &mut commands)),
+                    .child(part_reading(state, ask, n, source, &prose, &mut commands)),
             )
             .wide(),
         });
+    }
+    if brief {
+        return (with_errors(state, ask, draft, blocks, t), commands > 0);
     }
     let note_placeholder = match (item.holder, &item.waiting, &ask.seed_id) {
         _ if item.to_chief => "Anything else for the Chief?".to_owned(),
@@ -1173,11 +1210,14 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
                     sent_files("asks.files", &on_note, t),
                 ));
             }
-            if let Some(draft) = state.window.asks.follow_ups.get(&ask.id) {
+            if at.in_panel()
+                && let Some(draft) = state.window.asks.follow_ups.get(&ask.id)
+            {
                 let id = ask.id.clone();
                 blocks.push(Block::custom(
                     "asks.follow-up.block",
                     written_field(
+                        at,
                         Some(&draft.edit),
                         FOLLOW_UP,
                         "Follow up",
@@ -1199,15 +1239,16 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
                 .flat_map(|d| d.files_on(&Stop::Note))
                 .collect();
             if !super::note_open(state, ask) {
-                blocks.push(Block::custom("asks.note.block", note_closed(&ask.id, t)));
+                blocks.push(Block::custom("asks.note.block", note_closed(at, t)));
                 return (with_errors(state, ask, draft, blocks, t), commands > 0);
             }
             let (id, pressed) = (ask.id.clone(), ask.id.clone());
             blocks.push(Block::custom(
                 "asks.note.block",
                 written_field(
+                    at,
                     draft.map(|d| &d.note),
-                    NOTE,
+                    &at.key(NOTE),
                     "Note",
                     &note_placeholder,
                     move |state: &mut State| state.note(&id),
@@ -1220,7 +1261,7 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
             ));
             blocks.push(Block::custom(
                 "asks.files.block",
-                drafted_files(&ask.id, &on_note, t),
+                drafted_files(at, &on_note, t),
             ));
         }
     }
@@ -1364,27 +1405,38 @@ impl Shown<'_> {
     }
 }
 
+/// How a question's choices show: a list to pick from and send, or pills one press answers with,
+/// until the answer is `taken`.
+#[derive(Clone, Copy)]
+enum Ways {
+    List,
+    Pills { taken: bool },
+}
+
 #[allow(clippy::too_many_arguments)]
 fn question_section(
-    ask: &str,
     index: usize,
     question: &AskQuestion,
     answer: Shown<'_>,
     files: Files<'_>,
     active: bool,
     on_screen: Option<(&str, u32)>,
+    ways: Ways,
     prose: &Prose<'_>,
     t: &Tokens,
 ) -> Block {
+    let at = prose.at;
     let kind = Kind::of(question);
     let number_ink = if active { t.accent } else { t.text_tertiary };
     let (prompt, _, marked) = prose.line(&question.prompt);
     let heading = Inline::top()
         .key(format!("asks.q.{}.prompt", question.key))
-        .child(read_as(
-            words(index.to_string(), Type::Name, number_ink),
-            Reading::Heading,
-        ))
+        .children(matches!(ways, Ways::List).then(|| {
+            read_as(
+                words(index.to_string(), Type::Name, number_ink),
+                Reading::Heading,
+            )
+        }))
         .child(marked(
             read_as(
                 words(prompt, Type::Heading, t.text_primary),
@@ -1409,11 +1461,14 @@ fn question_section(
             .wide()
         });
     let body = match kind {
-        Kind::Text => written(ask, question, &answer, t),
-        Kind::Number => numeric(ask, question, &answer, t),
-        Kind::One | Kind::Any => choice_list(ask, question, kind, &answer, active, prose, t),
+        Kind::Text => written(at, question, &answer, t),
+        Kind::Number => numeric(at, question, &answer, t),
+        Kind::One | Kind::Any => match ways {
+            Ways::List => choice_list(question, kind, &answer, active, prose, t),
+            Ways::Pills { taken } => choice_pills(question, &answer, taken, prose, t),
+        },
         Kind::File => match files {
-            Files::Drafted(files, dropping) => drop_zone(ask, &question.key, &files, dropping, t),
+            Files::Drafted(files, dropping) => drop_zone(at, &question.key, &files, dropping, t),
             Files::Sent(files) if files.is_empty() => {
                 words("Not answered", Type::Small, t.text_tertiary)
                     .key(format!("asks.q.{}.files", question.key))
@@ -1428,9 +1483,9 @@ fn question_section(
         .key(format!("asks.q.{}.unknown", question.key))
         .wrap(),
     };
-    let (ask_id, key) = (ask.to_owned(), question.key.clone());
+    let (ask_id, key) = (at.ask.clone(), question.key.clone());
     let section = Section::new(
-        format!("asks.q.{}", question.key),
+        at.key(format!("asks.q.{}", question.key)),
         Line::plain(&question.prompt),
     );
     let section = match prose.measure {
@@ -1445,7 +1500,7 @@ fn question_section(
             body,
         ))
         .push_all(
-            proposal_note(ask, question, kind, &answer, on_screen, t)
+            proposal_note(at, question, kind, &answer, on_screen, t)
                 .map(|note| Block::custom(format!("asks.q.{}.page", question.key), note)),
         )
         .build(t)
@@ -1460,7 +1515,7 @@ fn question_section(
 }
 
 fn proposal_note(
-    ask: &str,
+    at: &At,
     question: &AskQuestion,
     kind: Kind,
     answer: &Shown<'_>,
@@ -1470,7 +1525,7 @@ fn proposal_note(
     let Shown::Draft(Some(answer)) = answer else {
         return None;
     };
-    let (ask_id, key) = (ask.to_owned(), question.key.clone());
+    let (ask_id, key) = (at.ask.clone(), question.key.clone());
     let note = |said: String, key: String, pressed: fn(&mut State, &str, &str)| {
         let (ask_id, question) = (ask_id.clone(), question.key.clone());
         El::from(
@@ -1486,7 +1541,7 @@ fn proposal_note(
     if let Some(waiting) = answer.waiting(on_screen) {
         return Some(note(
             format!("The page proposes {}: take it", waiting.said()),
-            proposal_key(&key),
+            at.key(proposal_key(&key)),
             super::proposals::take,
         ));
     }
@@ -1495,7 +1550,7 @@ fn proposal_note(
     let restore = answer.replaced().map(|mine| {
         note(
             format!("Restore your answer: {}", mine.said()),
-            restore_key(&key),
+            at.key(restore_key(&key)),
             super::proposals::restore,
         )
     });
@@ -1512,7 +1567,7 @@ fn number_cap(n: usize, active: bool, t: &Tokens) -> Option<El> {
     })
 }
 
-fn written(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) -> El {
+fn written(at: &At, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) -> El {
     let key = question.key.clone();
     match answer {
         Shown::Replied(answer) => replied_text(
@@ -1528,11 +1583,12 @@ fn written(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) ->
                 Some(r) if !r.is_empty() => format!("Suggested: {r}"),
                 _ => "Your answer…".to_owned(),
             };
-            let (ask_id, q) = (ask.to_owned(), key.clone());
-            let (changed_in, changed_q) = (ask.to_owned(), key.clone());
+            let (ask_id, q) = (at.ask.clone(), key.clone());
+            let (changed_in, changed_q) = (at.ask.clone(), key.clone());
             let field = written_field(
+                at,
                 edit,
-                &text_key(&key),
+                &at.key(text_key(&key)),
                 &Line::plain(&question.prompt),
                 &placeholder,
                 move |state: &mut State| &mut state.answer(&ask_id, &q).text,
@@ -1546,7 +1602,7 @@ fn written(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) ->
                 .clone()
                 .filter(|r| !r.is_empty() && empty)
                 .map(|r| {
-                    let (ask_id, q) = (ask.to_owned(), key.clone());
+                    let (ask_id, q) = (at.ask.clone(), key.clone());
                     El::from(
                         Button::new("Use the suggestion")
                             .size(Size::Compact)
@@ -1557,7 +1613,7 @@ fn written(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) ->
                                 answer.changed_by_person();
                             })
                             .build(t)
-                            .key(suggestion_key(&key)),
+                            .key(at.key(suggestion_key(&key))),
                     )
                     .self_start()
                 });
@@ -1566,7 +1622,7 @@ fn written(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) ->
     }
 }
 
-fn numeric(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) -> El {
+fn numeric(at: &At, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) -> El {
     let key = question.key.clone();
     match answer {
         Shown::Replied(answer) => replied_text(
@@ -1585,19 +1641,19 @@ fn numeric(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) ->
                 Some(r) if !r.is_empty() => r.clone(),
                 _ => "Number".to_owned(),
             };
-            let (ask_id, q) = (ask.to_owned(), key.clone());
-            let (changed_in, changed_q) = (ask.to_owned(), key.clone());
-            let empty_edit = rune::TextEdit::default();
-            let input = TextInput::new(edit.unwrap_or(&empty_edit))
-                .key(number_key(&key))
+            let (ask_id, q) = (at.ask.clone(), key.clone());
+            let (changed_in, changed_q) = (at.ask.clone(), key.clone());
+            let edit = at.typed(edit);
+            let input = TextInput::new(&edit)
+                .key(at.key(number_key(&key)))
                 .label(Line::plain(&question.prompt))
                 .placeholder(placeholder)
-                .on_edit(move |state: &mut State| &mut state.answer(&ask_id, &q).text)
+                .on_edit(at.edits(move |state: &mut State| &mut state.answer(&ask_id, &q).text))
                 .on_change(move |state: &mut State, _: &mut Tx| {
                     state.answer(&changed_in, &changed_q).changed_by_person()
                 })
-                .on_key(field_key)
-                .on_input_paste(super::paste_into_field);
+                .on_key(at.keys())
+                .on_input_paste(at.pastes());
             let field = El::from(number_box(input, FieldState::failed_if(error.is_some()), t));
             let row = Inline::loose()
                 .w_full()
@@ -1619,7 +1675,7 @@ fn numeric(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) ->
                 .clone()
                 .filter(|r| !r.is_empty() && empty)
                 .map(|r| {
-                    let (ask_id, q) = (ask.to_owned(), key.clone());
+                    let (ask_id, q) = (at.ask.clone(), key.clone());
                     El::from(
                         Button::new("Use the suggestion")
                             .size(Size::Compact)
@@ -1630,7 +1686,7 @@ fn numeric(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) ->
                                 answer.changed_by_person();
                             })
                             .build(t)
-                            .key(suggestion_key(&key)),
+                            .key(at.key(suggestion_key(&key))),
                     )
                     .self_start()
                 });
@@ -1643,8 +1699,36 @@ fn numeric(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) ->
     }
 }
 
+fn choice_pills(
+    question: &AskQuestion,
+    answer: &Shown<'_>,
+    taken: bool,
+    prose: &Prose<'_>,
+    t: &Tokens,
+) -> El {
+    let at = prose.at;
+    let answers = matches!(answer, Shown::Draft(_)) && !taken;
+    let n = question.choices.len();
+    pills(
+        at.key(format!("asks.q.{}.choices", question.key)),
+        &Line::plain(&question.prompt),
+    )
+    .children(question.choices.iter().enumerate().map(|(i, choice)| {
+        let (ask, key, label) = (at.ask.clone(), question.key.clone(), choice.label.clone());
+        let (name, linked, marked) = prose.line(&choice.label);
+        let recommended = question.recommended.as_deref() == Some(choice.label.as_str());
+        ChoicePill::new(at.key(choice_key(&question.key, i)), name)
+            .name_marks(marked, linked)
+            .aside(recommended.then_some("Recommended"))
+            .chosen(answer.picked(&choice.label))
+            .disabled(!answers)
+            .build((i, n), t, move |state: &mut State, tx: &mut Tx| {
+                super::answer_with(state, &ask, &key, &label, tx)
+            })
+    }))
+}
+
 fn choice_list(
-    ask: &str,
     question: &AskQuestion,
     kind: Kind,
     answer: &Shown<'_>,
@@ -1652,14 +1736,15 @@ fn choice_list(
     prose: &Prose<'_>,
     t: &Tokens,
 ) -> El {
+    let at = prose.at;
     let replied = matches!(answer, Shown::Replied(_));
     let many = kind == Kind::Any;
     let n = question.choices.len();
     let options = question.choices.iter().enumerate().map(|(i, choice)| {
         let recommended = question.recommended.as_deref() == Some(choice.label.as_str());
-        let (ask_id, q, label) = (ask.to_owned(), question.key.clone(), choice.label.clone());
+        let (picked_at, q, label) = (at.clone(), question.key.clone(), choice.label.clone());
         let (name, linked, marked) = prose.line(&choice.label);
-        let mut shown = Choice::new(choice_key(&question.key, i), name)
+        let mut shown = Choice::new(at.key(choice_key(&question.key, i)), name)
             .name_marks(marked, linked)
             .many(many)
             .chosen(answer.picked(&choice.label))
@@ -1670,7 +1755,7 @@ fn choice_list(
             let (note, linked, marked) = prose.line(note);
             shown = shown.note(note).note_marks(marked, linked);
         }
-        if let Some(cap) = number_cap(i + 1, active, t).filter(|_| !replied) {
+        if let Some(cap) = (number_cap(i + 1, active, t)).filter(|_| !replied && at.in_panel()) {
             shown = shown.trailing(cap);
         }
         let proposed = matches!(answer, Shown::Draft(Some(a)) if a.taken().is_some_and(|p| p.answer == crate::browser::Proposed::Choice(choice.label.clone())));
@@ -1687,7 +1772,10 @@ fn choice_list(
         }
         El::from(
             shown.build((i, n), t, move |state: &mut State, tx: &mut Tx| {
-                super::pick(state, &ask_id, &q, kind, &label, tx)
+                match picked_at.in_panel() {
+                    true => super::pick(state, &picked_at.ask, &q, kind, &label, tx),
+                    false => super::choose(state, &picked_at.ask, &q, kind, &label),
+                }
             }),
         )
     });
@@ -1695,9 +1783,9 @@ fn choice_list(
         .choices
         .iter()
         .any(|choice| answer.picked(&choice.label))
-        .then(|| condition(ask, question, answer, t))
+        .then(|| condition(at, question, answer, t))
         .flatten();
-    let group_key = format!("asks.q.{}.choices", question.key);
+    let group_key = at.key(format!("asks.q.{}.choices", question.key));
     let group = if many {
         checks(group_key, &Line::plain(&question.prompt))
     } else {
@@ -1710,34 +1798,37 @@ fn choice_list(
             .filter(|o| !o.is_empty())
             .map(|o| replied_text(format!("asks.q.{}.other", question.key), &label, o, t)),
         Shown::Draft(draft) => {
-            let (ask_id, q) = (ask.to_owned(), question.key.clone());
+            let (ask_id, q) = (at.ask.clone(), question.key.clone());
             let edit_of = (ask_id.clone(), q.clone());
-            let empty = rune::TextEdit::default();
-            let input = TextInput::new(draft.map(|a| &a.other).unwrap_or(&empty))
-                .key(other_key(&question.key))
+            let edit = at.typed(draft.map(|a| &a.other));
+            let input = TextInput::new(&edit)
+                .key(at.key(other_key(&question.key)))
                 .label(label)
                 .placeholder("Other…")
-                .on_edit(move |state: &mut State| &mut state.answer(&edit_of.0, &edit_of.1).other)
+                .on_edit(at.edits(move |state: &mut State| {
+                    &mut state.answer(&edit_of.0, &edit_of.1).other
+                }))
                 .on_change(move |state: &mut State, _: &mut Tx| {
                     super::other_edited(state, &ask_id, &q, kind)
                 })
-                .on_key(field_key)
-                .on_input_paste(super::paste_into_field);
+                .on_key(at.keys())
+                .on_input_paste(at.pastes());
             let field = El::from(line_box(input, FieldState::Ready, t))
                 .grow(1.0)
                 .min_w(0.0);
             Some(
-                Inline::loose()
-                    .w_full()
-                    .child(field)
-                    .children(number_cap(n + 1, active, t).map(attn_ui::system::key_under_choices)),
+                Inline::loose().w_full().child(field).children(
+                    number_cap(n + 1, active, t)
+                        .filter(|_| at.in_panel())
+                        .map(attn_ui::system::key_under_choices),
+                ),
             )
         }
     };
     group.children(options).children(condition).children(other)
 }
 
-fn condition(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) -> Option<El> {
+fn condition(at: &At, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) -> Option<El> {
     let picked = question
         .choices
         .iter()
@@ -1746,38 +1837,40 @@ fn condition(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) 
         .collect::<Vec<_>>()
         .join(", ");
     let label = format!("Condition on {picked}");
-    let key = add_condition_key(&question.key);
+    let key = at.key(add_condition_key(&question.key));
     match answer {
         Shown::Replied(a) => a
             .and_then(|a| a.condition.as_deref())
             .map(|condition| replied_text(key, &label, &format!("Condition: {condition}"), t)),
         Shown::Draft(draft) => {
-            let (ask_id, q) = (ask.to_owned(), question.key.clone());
+            let (ask_id, q) = (at.ask.clone(), question.key.clone());
+            let field = at.key(condition_key(&question.key));
             Some(match draft.and_then(|a| a.condition.as_ref()) {
                 None => El::from(
                     Button::new("Add a condition")
                         .size(Size::Compact)
                         .look(Look::Plain)
                         .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                            super::add_condition(state, &ask_id, &q, tx)
+                            super::add_condition(state, &ask_id, &q, &field, tx)
                         })
                         .build(t)
                         .key(key),
                 )
                 .self_start(),
                 Some(edit) => {
-                    let input = TextInput::new(edit)
-                        .key(condition_key(&question.key))
+                    let edit = at.typed(Some(edit));
+                    let input = TextInput::new(&edit)
+                        .key(field)
                         .label(label)
                         .placeholder(format!("Your condition on {picked}…"))
-                        .on_edit(move |state: &mut State| {
+                        .on_edit(at.edits(move |state: &mut State| {
                             state
                                 .answer(&ask_id, &q)
                                 .condition
                                 .get_or_insert_with(rune::TextEdit::default)
-                        })
-                        .on_key(field_key)
-                        .on_input_paste(super::paste_into_field);
+                        }))
+                        .on_key(at.keys())
+                        .on_input_paste(at.pastes());
                     line_box(input, FieldState::Ready, t).into()
                 }
             })
@@ -1813,6 +1906,7 @@ fn replied_text(key: String, label: &str, value: &str, t: &Tokens) -> El {
 }
 
 fn written_field(
+    at: &At,
     edit: Option<&rune::TextEdit>,
     key: &str,
     label: &str,
@@ -1821,16 +1915,16 @@ fn written_field(
     changed: impl Fn(&mut State, &mut Tx) + 'static,
     t: &Tokens,
 ) -> El {
-    let empty = rune::TextEdit::default();
-    let area = attn_ui::system::text_area(edit.unwrap_or(&empty))
+    let edit = at.typed(edit);
+    let area = attn_ui::system::text_area(&edit)
         .key(key.to_owned())
         .label(label.to_owned())
         .placeholder(placeholder.to_owned())
         .resizable()
-        .on_edit(lens)
+        .on_edit(at.edits(lens))
         .on_change(changed)
-        .on_key(field_key)
-        .on_input_paste(super::paste_into_field);
+        .on_key(at.keys())
+        .on_input_paste(at.pastes());
     area_box(area, FieldState::Ready, t).into()
 }
 
@@ -1876,8 +1970,8 @@ fn drop_said(state: &State) -> String {
     }
 }
 
-fn drop_zone(ask: &str, question: &str, files: &[&attach::File], dropping: bool, t: &Tokens) -> El {
-    let (ask_id, key) = (ask.to_owned(), question.to_owned());
+fn drop_zone(at: &At, question: &str, files: &[&attach::File], dropping: bool, t: &Tokens) -> El {
+    let (ask_id, key) = (at.ask.clone(), question.to_owned());
     let pick = El::from(
         Button::new("Attach file")
             .size(Size::Compact)
@@ -1887,21 +1981,21 @@ fn drop_zone(ask: &str, question: &str, files: &[&attach::File], dropping: bool,
                 attach::pick(&ask_id, Stop::Question(key.clone()), tx)
             })
             .build(t)
-            .key(drop_key(question)),
+            .key(at.key(drop_key(question))),
     );
     let paste = if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
         "Drop a file here, or ⌘V pastes a screenshot"
     } else {
         "Drop a file here, or Ctrl+V pastes a screenshot"
     };
-    let (ask_id, key) = (ask.to_owned(), question.to_owned());
-    let hovered = question.to_owned();
+    let (ask_id, key) = (at.ask.clone(), question.to_owned());
+    let hovered = (at.ask.to_string(), question.to_owned());
     Inline::loose()
         .key(format!("asks.q.{question}.files"))
         .role("list")
         .label("Attached files")
         .w_full()
-        .children(file_tray(ask, files, t))
+        .children(file_tray(at, files, t))
         .child(pick)
         .child(words(paste, Type::Small, t.text_tertiary))
         .children(dropping.then(|| {
@@ -1924,41 +2018,53 @@ fn drop_zone(ask: &str, question: &str, files: &[&attach::File], dropping: bool,
         })
 }
 
-fn note_closed(ask: &str, t: &Tokens) -> El {
-    let add = El::from(
-        Button::new("Add a note")
-            .size(Size::Compact)
-            .look(Look::Quiet)
-            .trailing(keycaps(["n"], t))
-            .help("Add a note to your answer (n)")
-            .on_press_tx(|state: &mut State, tx: &mut Tx| {
-                super::open_note(state, tx);
-            })
-            .build(t)
-            .key(ADD_NOTE),
-    )
-    .label("Add a note n");
+fn note_closed(at: &At, t: &Tokens) -> El {
+    let add = Button::new("Add a note")
+        .size(Size::Compact)
+        .look(Look::Quiet);
+    let add = match at.in_panel() {
+        true => El::from(
+            add.trailing(keycaps(["n"], t))
+                .help("Add a note to your answer (n)")
+                .on_press_tx(|state: &mut State, tx: &mut Tx| {
+                    super::open_note(state, tx);
+                })
+                .build(t),
+        )
+        .label("Add a note n"),
+        false => {
+            let (ask, field) = (at.ask.clone(), at.key(NOTE));
+            El::from(
+                add.on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    super::press_note(state, &ask);
+                    tx.focus_when_shown(field.clone(), tx.by_keys() || tx.focus_visible());
+                })
+                .build(t),
+            )
+        }
+    }
+    .key(at.key(ADD_NOTE));
     Inline::loose()
         .key("asks.files")
         .w_full()
         .child(add)
-        .child(attach_button(ask, t))
+        .child(attach_button(at, t))
 }
 
-fn attach_button(ask: &str, t: &Tokens) -> El {
-    let id = ask.to_owned();
+fn attach_button(at: &At, t: &Tokens) -> El {
+    let id = at.ask.clone();
     El::from(
         Button::new("Attach file")
             .size(Size::Compact)
             .look(Look::Plain)
             .on_press_tx(move |_: &mut State, tx: &mut Tx| attach::pick(&id, Stop::Note, tx))
             .build(t)
-            .key(ATTACH),
+            .key(at.key(ATTACH)),
     )
 }
 
-fn drafted_files(ask: &str, files: &[&attach::File], t: &Tokens) -> El {
-    let pick = attach_button(ask, t);
+fn drafted_files(at: &At, files: &[&attach::File], t: &Tokens) -> El {
+    let pick = attach_button(at, t);
     let paste = if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
         "⌘V pastes a screenshot"
     } else {
@@ -1969,20 +2075,20 @@ fn drafted_files(ask: &str, files: &[&attach::File], t: &Tokens) -> El {
         .role("list")
         .label("Attached files")
         .w_full()
-        .children(file_tray(ask, files, t))
+        .children(file_tray(at, files, t))
         .child(pick)
         .child(words(paste, Type::Small, t.text_tertiary))
 }
 
 fn file_tray<'a>(
-    ask: &'a str,
+    at: &'a At,
     files: &'a [&'a attach::File],
     t: &'a Tokens,
 ) -> impl Iterator<Item = El> + 'a {
     files.iter().map(move |file| {
-        let (ask_id, file_id) = (ask.to_owned(), file.id.clone());
+        let (ask_id, file_id) = (at.ask.clone(), file.id.clone());
         let remove = icon_button(
-            remove_file_key(&file.id),
+            at.key(remove_file_key(&file.id)),
             format!("Remove {}", file.name),
             glyph::TIMES,
             IconSize::Small,
@@ -2042,7 +2148,7 @@ fn sent_files(key: &str, files: &[&attn_protocol::Attachment], t: &Tokens) -> El
         }))
 }
 
-fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+pub(super) fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let m = ev.mods;
     match ev.key {
         Key::Enter if m.cmd || m.ctrl => super::send(state, tx),
@@ -2115,21 +2221,22 @@ fn footer(state: &State, item: &Item<'_>, several: bool, has_commands: bool, t: 
     hints.push((&["c"], "copy"));
     hints.push((&["r"], "replied"));
     hints.push((&["esc"], "close"));
-    let sending = state.window.asks.sending.is_some();
-    let accept = (ask.reply.is_none() && super::recommended_plan(ask, draft).len() > 1 && !sending)
-        .then(|| {
-            let id = ask.id.clone();
-            El::from(
-                Button::new("Accept all recommended")
-                    .size(Size::Compact)
-                    .look(Look::Plain)
-                    .trailing(keycaps(["a"], t))
-                    .on_press(move |state: &mut State| super::accept_recommended(state, &id))
-                    .build(t)
-                    .key("asks.accept"),
-            )
-            .label("Accept all recommended a")
-        });
+    let accept = (ask.reply.is_none()
+        && super::recommended_plan(ask, draft).len() > 1
+        && state.window.asks.sending.is_none())
+    .then(|| {
+        let id = ask.id.clone();
+        El::from(
+            Button::new("Accept all recommended")
+                .size(Size::Compact)
+                .look(Look::Plain)
+                .trailing(keycaps(["a"], t))
+                .on_press(move |state: &mut State| super::accept_recommended(state, &id))
+                .build(t)
+                .key("asks.accept"),
+        )
+        .label("Accept all recommended a")
+    });
     let action = match &ask.reply {
         Some(reply) => {
             let age = queue::turn_age(Some(&reply.answered_at), state.window.now_ms);
@@ -2151,40 +2258,7 @@ fn footer(state: &State, item: &Item<'_>, several: bool, has_commands: bool, t: 
                 .child(when)
                 .child(follow_up_button(state, item, t))
         }
-        None => {
-            let sendable = !sending
-                && state
-                    .window
-                    .asks
-                    .drafts
-                    .get(&ask.id)
-                    .is_some_and(|d| d.sendable(ask));
-            let waiting = state
-                .window
-                .asks
-                .drafts
-                .get(&ask.id)
-                .is_some_and(|d| d.sends_after_upload.is_some());
-            let sendable = sendable && !waiting;
-            let stops = super::panel::runs_command(state, &ask.id);
-            if super::dismissible(ask, draft) {
-                let said = match (sending, stops) {
-                    (true, _) => "Dismissing…",
-                    (false, true) => "Dismiss and stop",
-                    (false, false) => "Dismiss",
-                };
-                primary_action("asks.dismiss", said, !sending, t)
-            } else {
-                let said = match (sending || waiting, item.to_chief, stops) {
-                    (true, ..) => "Sending…",
-                    (false, true, false) => "Send to Chief",
-                    (false, true, true) => "Send to Chief and stop",
-                    (false, false, false) => "Send",
-                    (false, false, true) => "Send and stop",
-                };
-                primary_action("asks.send", said, sendable, t)
-            }
-        }
+        None => send_control(state, item, &At::panel(&ask.id), t),
     };
     let showing_keys = state.window.asks.keys_shown;
     let keys = El::from(
@@ -2234,6 +2308,61 @@ fn footer(state: &State, item: &Item<'_>, several: bool, has_commands: bool, t: 
             .children(accept)
             .child(action),
     )
+}
+
+/// What sends the answer to an open ask, or dismisses one that asks nothing.
+fn send_control(state: &State, item: &Item<'_>, at: &At, t: &Tokens) -> El {
+    let ask = item.ask;
+    let draft = state.window.asks.drafts.get(&ask.id);
+    let sending = state.window.asks.sending.is_some();
+    let waiting = draft.is_some_and(|d| d.sends_after_upload.is_some());
+    let stops = super::panel::runs_command(state, &ask.id);
+    let (key, said, enabled) = if super::dismissible(ask, draft) {
+        let said = match (sending, stops) {
+            (true, _) => "Dismissing…",
+            (false, true) => "Dismiss and stop",
+            (false, false) => "Dismiss",
+        };
+        ("asks.dismiss", said, !sending)
+    } else {
+        let said = match (sending || waiting, item.to_chief, stops) {
+            (true, ..) => "Sending…",
+            (false, true, false) => "Send to Chief",
+            (false, true, true) => "Send to Chief and stop",
+            (false, false, false) => "Send",
+            (false, false, true) => "Send and stop",
+        };
+        let sendable = draft.is_some_and(|d| d.sendable(ask));
+        ("asks.send", said, sendable && !sending && !waiting)
+    };
+    if at.in_panel() {
+        return primary_action(key, said, enabled, t);
+    }
+    let id = at.ask.clone();
+    El::from(
+        Button::new(said)
+            .look(Look::Primary)
+            .size(Size::Compact)
+            .disabled(!enabled)
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| super::send_shown(state, &id, tx))
+            .build(t),
+    )
+    .key(at.key(key))
+}
+
+/// An ask drawn in a module screen, away from the Asks panel: open, or answered with its answer.
+pub(super) fn part(state: &State, ask: &Ask, at: &At, t: &Tokens) -> El {
+    let item = Item::of(ask, &state.facts);
+    let (blocks, _) = article(state, &item, at, None, t);
+    let sends = ask.reply.is_none() && !super::brief(state, ask);
+    let send = sends.then(|| Block::custom("asks.send.block", send_control(state, &item, at, t)));
+    Reader::new()
+        .push_all(blocks)
+        .push_all(send)
+        .bare(t)
+        .key(at.key(ASK_VIEW))
+        .role("group")
+        .label(Line::plain(&ask.subject))
 }
 
 fn primary_action(key: &'static str, said: &'static str, enabled: bool, t: &Tokens) -> El {

@@ -125,7 +125,7 @@ fn rollout() -> Ask {
     )
 }
 
-fn replied(mut ask: Ask, answers: Vec<AskAnswer>, note: Option<&str>) -> Ask {
+pub(super) fn replied(mut ask: Ask, answers: Vec<AskAnswer>, note: Option<&str>) -> Ask {
     ask.reply = Some(AskReply {
         answers,
         note: note.map(str::to_owned),
@@ -147,7 +147,7 @@ fn landed(id: &str, subject: &str, minutes_ago: i64) -> Ask {
     ask(id, "api", subject, minutes_ago, vec![prose(&said)])
 }
 
-fn picked(key: &str, labels: &[&str]) -> AskAnswer {
+pub(super) fn picked(key: &str, labels: &[&str]) -> AskAnswer {
     AskAnswer {
         key: key.into(),
         picked: labels.iter().map(|l| (*l).to_owned()).collect(),
@@ -308,7 +308,7 @@ pub(super) fn checked(world: &World, key: &str) -> bool {
         .any(|s| s == "checked")
 }
 
-fn disabled(world: &World, key: &str) -> bool {
+pub(super) fn disabled(world: &World, key: &str) -> bool {
     world
         .screen()
         .get(Target::key(key))
@@ -356,7 +356,7 @@ fn changes(world: &mut World, session: Session) {
     world.settle();
 }
 
-fn sent_answers(world: &World) -> Vec<serde_json::Value> {
+pub(super) fn sent_answers(world: &World) -> Vec<serde_json::Value> {
     world
         .daemon
         .sent_of("ask_answer")
