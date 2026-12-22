@@ -665,7 +665,7 @@ pub(crate) struct Feed {
     bots_at: (usize, usize),
     versions_asked: BTreeMap<String, (i64, i64)>,
     asks_asked: BTreeSet<String>,
-    asks_drawn: BTreeSet<String>,
+    asks_drawn: BTreeMap<TileKey, BTreeSet<String>>,
     bots_enabled: bool,
     automations_at: (usize, usize),
     /// What `Facts::automations_changed` was when the app last asked for automations.
@@ -1352,9 +1352,9 @@ fn ask_unlisted_asks(state: &mut State, vis: &crate::visibility::SurfaceVisibili
     }
 }
 
-/// Whether the running screens draw other asks than when this last said so.
+/// Whether a screen was drawn first, or draws other asks, since this last said so.
 pub(crate) fn asks_drawn_moved(state: &mut State) -> bool {
-    let drawn = state.scripts.asks_named();
+    let drawn = state.scripts.asks_by_screen();
     let moved = drawn != state.modules.asks_drawn;
     state.modules.asks_drawn = drawn;
     moved

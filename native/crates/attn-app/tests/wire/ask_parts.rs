@@ -88,6 +88,11 @@ fn pill(i: usize) -> String {
 
 /// A chat with `rows`, on a home that holds `asks` in its list and `kept` for who asks by id.
 fn open_chat(asks: Vec<Ask>, kept: Vec<Ask>, rows: Value) -> World {
+    open_chat_on(CARD, asks, kept, rows)
+}
+
+/// [`open_chat`] where `script` draws the cards.
+fn open_chat_on(script: &str, asks: Vec<Ask>, kept: Vec<Ask>, rows: Value) -> World {
     let daemon = Daemon::scripted();
     daemon.on("ask_get", move |request| {
         let id = request["ask_id"].as_str().unwrap().to_owned();
@@ -116,7 +121,7 @@ fn open_chat(asks: Vec<Ask>, kept: Vec<Ask>, rows: Value) -> World {
         },
     );
     world.open_desktop();
-    world.daemon.emit(helper(CARD));
+    world.daemon.emit(helper(script));
     world.settle();
     emit(&mut world, 1, true, timeline(rows, idle()));
     world
@@ -276,22 +281,56 @@ fn a_chat_with_no_card_for_an_ask_shows_its_answer_as_a_message() {
 
 #[test]
 fn a_card_whose_screen_does_not_draw_its_ask_leaves_the_answer_as_a_message() {
-    let mut world = open_chat(
-        vec![answered()],
-        vec![],
-        json!([card_for("a-warn"), answer_row()]),
-    );
     let silent = r#"
 local ui = require("@rune/ui")
 return { render = function() return ui.text("Thanks", { key = "thanks" }) end }
 "#;
+    let rows = || json!([card_for("a-warn"), answer_row()]);
+    let mut world = open_chat_on(silent, vec![answered()], vec![], rows());
+    world.settle();
+    assert!(
+        says(&world, "Thanks") && says(&world, "The user answered"),
+        "a screen that never drew the ask"
+    );
+
+    let mut world = open_chat(vec![answered()], vec![], rows());
+    world.settle_until("the card draws the answer", |world| has(world, &pill(1)));
     world.daemon.emit(ModuleSourceEvent {
         version: 2,
         ..helper(silent)
     });
-    world.settle_until("the answer stays a message", |world| {
+    world.settle_until("a screen that no longer draws the ask", |world| {
         says(world, "Thanks") && says(world, "The user answered")
     });
+}
+
+#[test]
+fn words_typed_in_the_panel_right_after_the_card_join_the_words_typed_in_the_card() {
+    let id = "a-cache1";
+    let field = "asks.q.q2.text.field";
+    let mut world = open_chat(vec![cache_store()], vec![], json!([card_for(id)]));
+    world.settle_until("the card draws the ask", |world| {
+        has(world, &part(id, field))
+    });
+    click(&mut world, &part(id, field));
+    world.gesture(|app| app.type_text("Back"));
+    world.settle();
+    open_sheet(&mut world);
+    world.settle();
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some(field),
+        "the panel opens on the field the person was typing in"
+    );
+    world.gesture(|app| app.type_text(" soon"));
+    world.settle();
+    world.gesture(|app| app.type_text(" again"));
+    world.settle();
+    assert!(
+        super::drawn_words(&world, "asks.ask").is_some_and(|w| w.contains("Back soon again")),
+        "{:?}",
+        super::drawn_words(&world, "asks.ask")
+    );
 }
 
 #[test]

@@ -322,6 +322,14 @@ impl<K> Tile<K> {
         matches!(*self.life.borrow(), Life::Running)
     }
 
+    /// The asks its last build named, none once it no longer runs.
+    fn asks_named(&self) -> BTreeSet<String> {
+        match self.running() {
+            true => self.screen.asks().named(),
+            false => BTreeSet::new(),
+        }
+    }
+
     /// Takes the paths a change of module data touched, and forgets what the person typed in the
     /// surface nodes that it took away.
     fn touched(&self, touched: &Touched) {
@@ -431,20 +439,19 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
 
     /// The asks that running screens named in their last builds.
     pub fn asks_named(&self) -> BTreeSet<String> {
-        (self.tiles.borrow().values())
-            .filter(|tile| tile.running())
-            .flat_map(|tile| tile.screen.asks().named())
+        self.asks_by_screen().into_values().flatten().collect()
+    }
+
+    /// The asks that each drawn screen named in its last build.
+    pub fn asks_by_screen(&self) -> BTreeMap<K, BTreeSet<String>> {
+        (self.tiles.borrow().iter())
+            .map(|(key, tile)| (key.clone(), tile.asks_named()))
             .collect()
     }
 
     /// The asks that the screen drawn at `key` named in its last build, once it was drawn there.
     pub fn asks_named_at(&self, key: &K) -> Option<BTreeSet<String>> {
-        let tiles = self.tiles.borrow();
-        let tile = tiles.get(key)?;
-        Some(match tile.running() {
-            true => tile.screen.asks().named(),
-            false => BTreeSet::new(),
-        })
+        Some(self.tiles.borrow().get(key)?.asks_named())
     }
 
     /// Lets module screens draw surfaces, `ui.surface`, and the kinds as `ui.<kind>`, from the
