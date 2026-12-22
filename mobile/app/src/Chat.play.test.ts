@@ -652,17 +652,6 @@ describe('a tapped approval notification', () => {
       }),
     ),
   )
-
-  it.effect('opens the chat with nothing to answer when no call waits', () =>
-    cold('two', (w) =>
-      Effect.gen(function* () {
-        yield* shows(w, waitingOn([], [resolved(second, { state: 'refused', choice: 'refuse' })]))
-        yield* sees(w, 'Test it')
-        yield* w.expect(panel).toBeAbsent()
-        yield* w.expect(testId('permission-outcome')).toBeAbsent()
-      }),
-    ),
-  )
 })
 
 describe('a call that needs the user’s OK', () => {

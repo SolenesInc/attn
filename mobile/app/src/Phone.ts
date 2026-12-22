@@ -264,7 +264,6 @@ export const handleInlineReply = async (
                 action,
                 {
                   ...(options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
-                  ...(replyId !== '' ? { requestId: replyId } : {}),
                   onPushKey: (pushKey) => {
                     pushKeyWrite = keepStoredPushKey(keychain, pairing.id, pushKey)
                   },

@@ -24,9 +24,9 @@ app). Platform-free code lives in `../core`.
   are dropped when Android recreates a killed activity before React Native has a
   context.
 - A notification tap reaches JS with only the fields that `tapInfo`
-  (`ios/AttnPushModule.swift`) and `Tap` (`AttnPushModule.kt`) list, and the
-  iOS extension must copy each one into `userInfo`. A field missing from one of
-  them is dropped without an error.
+  (`AttnPushModule.swift`) and `Tap` (`AttnPushModule.kt`) in
+  `modules/attn-push` list, and the iOS extension must copy each one into
+  `userInfo`. A field missing from one of them is dropped without an error.
 - iOS takes a reply field's placeholder from the notification's category, which
   the app registers at launch, so it cannot name the chat. Android sets it for
   each notification.

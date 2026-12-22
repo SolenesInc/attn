@@ -260,6 +260,7 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
   const forgetReads = () => {
     reading = undefined
     readFailed = undefined
+    if (waitingReading) waitingWanted = true
     waitingReading = undefined
     for (const unfolding of unfoldings.values()) {
       if (unfolding.reading) unfolding.readAs = undefined

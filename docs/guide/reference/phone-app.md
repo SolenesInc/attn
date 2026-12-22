@@ -140,7 +140,10 @@ A computer that runs an older attn sends no waits.
 The phone notifies you when an agent stops after your prompt or a
 [Quick Capture](quick-capture.md), when an agent needs an approval, when an
 agent that opened its turn with `attn turn open` stops, and when an agent sends
-you an ask.
+you an ask. A chat that finishes its reply notifies you only when its agent
+opened the turn, or when the reply leaves a background task running and attn
+judges that the agent needs your answer. A reply that only ends with a question
+sends nothing.
 
 When an agent only tells you something, the button under it in the app is
 **Dismiss** until you write a note, and then **Send**. If the text is a few
@@ -171,12 +174,10 @@ held.
 
 ### Answer from a notification
 
-When a bot replies, or a chat's agent waits for you after its reply, the
-notification shows the chat's title and the first line of the reply as plain
-text. Expand the notification, or touch and hold it, and tap **Reply** to answer
-without opening the app. The chat gets your words once. If they cannot be sent,
-the phone says **Not sent** with the reason. A reply of an ordinary chat whose
-agent is done and does not wait for you sends no notification.
+The notification for a chat's reply shows the chat's title and the first line of
+the reply as plain text. Expand the notification, or touch and hold it, and tap
+**Reply** to answer without opening the app. The chat gets your words once. If
+they cannot be sent, the phone says **Not sent** with the reason.
 
 When a chat's agent needs an approval, the notification shows the command with
 **Now**, **Refuse** and, for a command you can allow for good, **Always**. For a
@@ -184,8 +185,8 @@ command longer than the notification shows, it offers **Refuse** alone. On
 Android, you can write why you refuse, or tap **No reason**. On iOS, **Refuse**
 sends at once. To give a reason, open the chat.
 
-Tap a notification to open its ask, chat or terminal. An approval's notification
-opens the chat with that request selected. If the request was answered in the
+Tap a notification to open its ask, chat or terminal. The notification of a
+chat's approval opens the chat with that request selected. If the request was answered in the
 meantime, the chat selects no other. When more requests wait, **Review next**
 shows the next one.
 

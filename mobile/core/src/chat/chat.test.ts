@@ -514,6 +514,23 @@ describe('the history of a chat the phone follows', () => {
     await delivered()
     expect(waiting()).toEqual(['c2', 'c7'])
   })
+
+  it('does not take the calls that wait for known when the connection drops before the home names them', async () => {
+    const { home, chat } = await open()
+    home.waiting = [asks(2)]
+    home.holdPages = true
+    home.shows(timeline([user(4)], 3, working(4)))
+    await delivered()
+    home.socket.homeGoesAway()
+    await delivered()
+    expect(chat.view().waiting).toEqual({ calls: [], known: false })
+
+    home.holdPages = false
+    home.socket.homeComesBack()
+    await delivered()
+    expect(chat.view().waiting.calls.map((call) => call.id)).toEqual(['c2'])
+    expect(chat.view().waiting.known).toBe(true)
+  })
 })
 
 describe('a chat the phone drives', () => {
