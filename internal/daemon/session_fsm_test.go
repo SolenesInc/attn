@@ -685,3 +685,32 @@ func TestClosedAndFailedReopenedChatsResetRuntimeLiveAndNeverStrandAsAlreadyRunn
 		t.Fatal(err)
 	}
 }
+
+func TestAReopenWithoutItsOwnAdmissionLeavesTheSessionClosed(t *testing.T) {
+	h := daemon.NewCheckoutCoordHarness(t, t.TempDir())
+	profileID := h.DefaultProfileID(t)
+	const session, other = protocol.SessionID("reopen-unadmitted"), protocol.SessionID("reopen-other")
+	for _, id := range []protocol.SessionID{session, other} {
+		if err := h.AddSessionWithRuntime(&protocol.Session{
+			ID: id, Label: string(id), Agent: string(fakeagent.Codex), Kind: protocol.SessionKindTerminal,
+			Directory: t.TempDir(), ProfileID: profileID, State: protocol.SessionStateIdle,
+		}, true, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.CloseSession(id); err != nil {
+			t.Fatalf("CloseSession(%s): %v", id, err)
+		}
+	}
+
+	for proof, reopen := range map[string]func() error{
+		"no admission":                func() error { return h.ReopenWithZeroAdmission(session) },
+		"another session's admission": func() error { return h.ReopenWithAnotherSessionsAdmission(session, other) },
+	} {
+		if err := reopen(); err == nil {
+			t.Errorf("reopening with %s succeeded, want a refusal", proof)
+		}
+		if !h.SessionClosed(session) {
+			t.Errorf("after reopening with %s the ledger shows %s open, want it still closed", proof, session)
+		}
+	}
+}

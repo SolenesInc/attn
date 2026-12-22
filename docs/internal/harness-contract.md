@@ -64,7 +64,7 @@ unless the harness must ship built-in. For a built-in harness:
 3. If hook-based, add `cli/attn/src/hooks/<name>.rs` emitting existing neutral
    evidence messages.
 4. Add a fake in `internal/fakeagent/` and a conformance row per adapter in
-   `internal/daemon/harness_conformance_wire_test.go`.
+   `internal/daemon/harness_conformance_test.go`.
 5. Run `make generate-types` (updates `docs/guide/reference/harnesses.md` via
    `scripts/harnessdoc`).
 6. Record probed external behavior in `docs/internal/harnesses/<name>.md`, laid

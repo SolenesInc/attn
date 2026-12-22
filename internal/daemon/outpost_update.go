@@ -155,7 +155,7 @@ func (d *Daemon) finishOutpostPush(push *outpostPush, err error) {
 	close(push.done)
 }
 
-func (d *Daemon) prepareOutpost(ctx context.Context, row store.Machine, push *outpostPush, force bool) (outpostRemote, error) {
+func (d *Daemon) prepareOutpost(ctx context.Context, row store.Machine, push *outpostPush, force bool) (*outpostssh.Client, error) {
 	remote := d.outpostSSH(row)
 	if err := remote.EnsureMaster(ctx); err != nil {
 		return nil, err
@@ -277,7 +277,7 @@ func (d *Daemon) outpostBinaries(ctx context.Context, build bridge.Build, platfo
 	return outpostbuild.Acquire(ctx, outpostbuild.Request{Build: build, Channel: buildinfo.Channel, Repository: buildinfo.RepositoryPath, ReleaseSource: buildinfo.ReleaseSource, Cache: cache, Platform: platform}, phase)
 }
 
-func (d *Daemon) installOutpost(ctx context.Context, remote outpostRemote, probe outpostssh.Probe, phase func(string)) error {
+func (d *Daemon) installOutpost(ctx context.Context, remote *outpostssh.Client, probe outpostssh.Probe, phase func(string)) error {
 	self := d.bridgeIdentity().Build
 	binaries, err := d.outpostBinaries(ctx, self, probe.Platform, phase)
 	if err != nil {

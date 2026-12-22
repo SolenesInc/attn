@@ -16,7 +16,6 @@ import (
 	"github.com/victorarias/attn/internal/attention"
 	"github.com/victorarias/attn/internal/attndoc"
 	"github.com/victorarias/attn/internal/bot"
-	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/bridge/memnet"
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/command"
@@ -30,8 +29,6 @@ import (
 	"github.com/victorarias/attn/internal/livedoc"
 	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/notebook"
-	"github.com/victorarias/attn/internal/outpostbuild"
-	"github.com/victorarias/attn/internal/outpostssh"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/ptybackend"
@@ -59,24 +56,39 @@ func AgentAttributionSpans(ops []attndoc.Op) [][2]int {
 	return spans
 }
 
-func (w *WireDaemon) Harnesses() []harness.Harness { return w.d.harnesses() }
+// RegisteredHarnesses is every harness a daemon registers: the built-in ones, and one a plugin registers with driver,
+// its driver.register parameters.
+func RegisteredHarnesses(t testing.TB, socketPath, plugin, driver string) []harness.Harness {
+	t.Helper()
+	d := NewForTesting(t, socketPath)
+	d.installEnrollmentLocked(enrollment.Status{Role: enrollment.RoleHome})
+	d.store.SetSetting(setting.ChatAgentsEnabled.Key, "true")
+	d.store.SetSetting(setting.OpenCodeTerminalEnabled.Key, "true")
+	if _, err := d.loginEnv.Wait(d.life.Context()); err != nil {
+		t.Fatalf("capture the login environment: %v", err)
+	}
+	connection := &pluginConnection{name: plugin}
+	if err := d.plugins.register(connection); err != nil {
+		t.Fatal(err)
+	}
+	var params pluginDriverRegisterParams
+	if err := json.Unmarshal([]byte(driver), &params); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.plugins.registerDriver(connection, params); err != nil {
+		t.Fatal(err)
+	}
+	return d.harnesses()
+}
 
 const ModuleProgramLineMax = moduleProgramLineMax
 
-func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener, terminals *testworld.Terminals, nativeWatch bool, clock *stepclock.Clock, gardenClock func() time.Time, bridgeDialer func(context.Context, string, string) (net.Conn, error)) (*WireDaemon, error) {
+func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener, terminals *testworld.Terminals, nativeWatch bool, clock *stepclock.Clock) (*WireDaemon, error) {
 	d := New(socketPath)
 	d.outpost.listen = func(string, string) (net.Listener, error) { return memnet.Listen(), nil }
-	if bridgeDialer != nil {
-		d.home.outposts.remote = func(row store.Machine) outpostRemote {
-			return &wireOutpostSSH{Client: outpostssh.For(row.Destination, "", "default"), dial: bridgeDialer, build: d.bridgeIdentity().Build}
-		}
-	}
 	d.notebookSyncWatch = nativeWatch
 	d.clock = clock
 	d.vitals = machinevitals.New(clock)
-	if gardenClock != nil {
-		d.home.gardenNow = gardenClock
-	}
 	d.harnessHostBinary = os.Getenv("ATTN_TEST_PTY_HOST")
 	switch onHost := os.Getenv("ATTN_TEST_WIRE_ON_PTY_HOST") != ""; {
 	case terminals != nil:
@@ -123,28 +135,10 @@ func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener
 
 func listenAgentSocketInMemory(string) (net.Listener, error) { return memnet.Listen(), nil }
 
-func (w *WireDaemon) ReopenWithZeroAdmission(session protocol.SessionID) error {
-	_, err := w.d.reopenSessionRuntime(sessionReopenPlan{SessionID: session})
-	return err
-}
-
-func (w *WireDaemon) ReopenWithAnotherSessionsAdmission(session, other protocol.SessionID) error {
-	admission, err := w.d.admitSessionDirectory(context.Background(), other, "")
-	if err != nil {
-		return err
-	}
-	_, err = w.d.reopenSessionRuntime(sessionReopenPlan{SessionID: session, Start: admission})
-	return err
-}
-
 func (w *WireDaemon) Stop() error {
 	w.d.Stop()
 	w.d.modulePrograms().live.Wait()
 	return errors.Join(<-w.stopped, w.d.store.Close())
-}
-
-func (w *WireDaemon) UseOutpostSSH(remote outpostRemote) {
-	w.d.home.outposts.remote = func(store.Machine) outpostRemote { return remote }
 }
 
 const BridgeCall = bridgeCall
@@ -165,35 +159,6 @@ const (
 	BackupTimer    = backupTimer
 )
 
-func (w *WireDaemon) UseBridgeDialer(dial func(ctx context.Context, network, address string) (net.Conn, error)) {
-	w.d.home.outposts.remote = func(row store.Machine) outpostRemote {
-		return &wireOutpostSSH{Client: outpostssh.For(row.Destination, "", "default"), dial: dial, build: w.d.bridgeIdentity().Build}
-	}
-}
-
-type wireOutpostSSH struct {
-	*outpostssh.Client
-	dial  func(context.Context, string, string) (net.Conn, error)
-	build bridge.Build
-}
-
-func (s *wireOutpostSSH) EnsureMaster(context.Context) error { return nil }
-func (s *wireOutpostSSH) ExitMaster(context.Context) error   { return nil }
-func (s *wireOutpostSSH) Probe(context.Context) (outpostssh.Probe, error) {
-	return outpostssh.Probe{Platform: "linux/amd64", Build: &s.build}, nil
-}
-func (s *wireOutpostSSH) Bridge(ctx context.Context) (net.Conn, error) {
-	return s.dial(ctx, "ssh", s.Destination)
-}
-func (s *wireOutpostSSH) Stage(context.Context, outpostbuild.Binaries, bridge.Build, func(string)) error {
-	return nil
-}
-func (s *wireOutpostSSH) Switch(context.Context, outpostbuild.Binaries, bridge.Build, bool, *outpostssh.Pusher) error {
-	return nil
-}
-func (s *wireOutpostSSH) StopDaemon(context.Context) error              { return nil }
-func (s *wireOutpostSSH) Remove(context.Context, enrollment.Home) error { return nil }
-
 func UseShippedPasteGap(t testing.TB) {
 	sessionmonitor.SubmitDelay = shippedSessionInputSubmitDelay
 	t.Cleanup(func() { sessionmonitor.SubmitDelay = 0 })
@@ -203,18 +168,6 @@ func ShortenInputPlacementWindow(t testing.TB) {
 	shipped := sessionmonitor.InputPlacementWindow
 	sessionmonitor.InputPlacementWindow = 200 * time.Millisecond
 	t.Cleanup(func() { sessionmonitor.InputPlacementWindow = shipped })
-}
-
-func (w *WireDaemon) MonitorLastAssistant(ctx context.Context, session protocol.SessionID) (string, error) {
-	answer, err := Call[protocol.MonitorLastAssistantResult](ctx, w.d.router(), protocol.MonitorLastAssistantMessage{Cmd: protocol.CmdMonitorLastAssistant, SessionID: session})
-	return answer.Text, err
-}
-
-func (w *WireDaemon) SetPluginEnabledWithoutWSClients(name string, enabled bool) error {
-	if w.d.wsHub.hasClients() {
-		return errors.New("expected zero connected WebSocket clients")
-	}
-	return w.d.setPluginEnabled(name, enabled)
 }
 
 type CheckoutCoordHarness struct {
@@ -584,6 +537,25 @@ func (h *CheckoutCoordHarness) ReopenSessionRuntime(id protocol.SessionID, dir, 
 		alreadyRunning = outcome.AlreadyRunning
 	}
 	return alreadyRunning, err
+}
+
+func (h *CheckoutCoordHarness) ReopenWithZeroAdmission(session protocol.SessionID) error {
+	_, err := h.d.reopenSessionRuntime(sessionReopenPlan{SessionID: session})
+	return err
+}
+
+func (h *CheckoutCoordHarness) ReopenWithAnotherSessionsAdmission(session, other protocol.SessionID) error {
+	admission, err := h.d.admitSessionDirectory(context.Background(), other, "")
+	if err != nil {
+		return fmt.Errorf("admit the other session's directory: %w", err)
+	}
+	_, err = h.d.reopenSessionRuntime(sessionReopenPlan{SessionID: session, Start: admission})
+	return err
+}
+
+func (h *CheckoutCoordHarness) SessionClosed(id protocol.SessionID) bool {
+	entry := h.d.store.SessionLedgerEntry(id)
+	return entry != nil && protocol.Deref(entry.ClosedAt) != ""
 }
 
 func (h *CheckoutCoordHarness) AddWorktreeRow(mainRepo, path, branch string) {

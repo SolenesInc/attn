@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -11,20 +12,14 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/bridge"
-	"github.com/victorarias/attn/internal/bridge/memnet"
-	"github.com/victorarias/attn/internal/buildinfo"
 	"github.com/victorarias/attn/internal/daemon"
-	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/outpostbuild"
-	"github.com/victorarias/attn/internal/outpostssh"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -32,12 +27,10 @@ import (
 
 const farDestination = "far"
 
-// farOutpost is an outpost the test serves: the home reaches it over the world's fake ssh when the world starts its
-// daemon as a program, and through a dialer the daemon takes in process otherwise.
+// farOutpost is an outpost the test serves: the home reaches it over the world's fake ssh.
 type farOutpost struct {
-	network *memnet.Listener
-	ssh     *testworld.SSH
-	resume  func()
+	ssh    *testworld.SSH
+	resume func()
 }
 
 func startFarOutpost(t *testing.T, w *world, connected func(*bridge.Conn)) *farOutpost {
@@ -47,22 +40,9 @@ func startFarOutpost(t *testing.T, w *world, connected func(*bridge.Conn)) *farO
 
 func startFarOutpostWith(t *testing.T, w *world, connected func(*bridge.Conn), handlers bridge.Handlers) *farOutpost {
 	t.Helper()
-	o := &farOutpost{}
-	build := bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion}
-	var listener net.Listener
-	if w.asProgram() {
-		w.program()
-		o.ssh = w.ssh
-		listener = w.ssh.RouteScripted(farDestination).Bridges
-		build = testworld.AttnBuild(t)
-	} else {
-		o.network = memnet.Listen()
-		listener = o.network
-	}
-	serveOutpostBridge(t, listener, bridge.Identity{Instance: "default", DaemonID: "d-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Build: build}, handlers, connected)
-	if o.network != nil {
-		w.useBridgeDialer(o.dial)
-	}
+	w.program()
+	o := &farOutpost{ssh: w.ssh}
+	serveOutpostBridge(t, w.ssh.RouteScripted(farDestination).Bridges, bridge.Identity{Instance: "default", DaemonID: "d-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Build: testworld.AttnBuild(t)}, handlers, connected)
 	return o
 }
 
@@ -129,10 +109,6 @@ func (o *farOutpost) silence() {
 
 func (o *farOutpost) mend() {
 	o.resume()
-}
-
-func (o *farOutpost) dial(ctx context.Context, _, _ string) (net.Conn, error) {
-	return o.network.Dial(ctx)
 }
 
 func answerBridgeCall(_ *bridge.Conn, incoming bridge.NewChannel) {
@@ -503,35 +479,6 @@ func TestACallAnOutpostSendsAsItsBridgeOpensWaitsForTheHomeToRecordTheBridge(t *
 	})
 }
 
-type unprobedOutpostSSH struct {
-	*outpostssh.Client
-	build    bridge.Build
-	platform atomic.Pointer[string]
-	dial     func(context.Context) (net.Conn, error)
-}
-
-func (s *unprobedOutpostSSH) EnsureMaster(context.Context) error            { return nil }
-func (s *unprobedOutpostSSH) ExitMaster(context.Context) error              { return nil }
-func (s *unprobedOutpostSSH) Remove(context.Context, enrollment.Home) error { return nil }
-func (s *unprobedOutpostSSH) StopDaemon(context.Context) error              { return nil }
-func (s *unprobedOutpostSSH) Bridge(ctx context.Context) (net.Conn, error)  { return s.dial(ctx) }
-func (s *unprobedOutpostSSH) Probe(context.Context) (outpostssh.Probe, error) {
-	return outpostssh.Probe{Platform: *s.platform.Load(), Build: &s.build}, nil
-}
-func (s *unprobedOutpostSSH) Stage(context.Context, outpostbuild.Binaries, bridge.Build, func(string)) error {
-	return nil
-}
-func (s *unprobedOutpostSSH) Switch(context.Context, outpostbuild.Binaries, bridge.Build, bool, *outpostssh.Pusher) error {
-	return nil
-}
-
-func startNamedFarOutpost(t *testing.T, daemonID string) *farOutpost {
-	t.Helper()
-	o := &farOutpost{network: memnet.Listen()}
-	serveOutpostBridge(t, o.network, bridge.Identity{Instance: "default", DaemonID: daemonID, Build: bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion}}, bridge.Handlers{}, nil)
-	return o
-}
-
 func TestStageFleetFiltersWithoutOutpostsAndPersistsPlatformsAcrossRestart(t *testing.T) {
 	inWorldOf(t, prepareWorld(t), needOf(t), nil, func(t *testing.T, w *world) {
 		const armDest = "arm-box"
@@ -655,42 +602,56 @@ func TestAFleetStagedWhileTheHomeIsStillStartingKeepsApplyingOnceStartupEnds(t *
 }
 
 func TestStageFleetProbesOutpostWhosePlatformIsUnrecorded(t *testing.T) {
-	inProcess(t, needsDaemonHook)
-	inBubble(t, func(t *testing.T, w *world) {
-		box := startNamedFarOutpost(t, "d-44444444444444444444444444444444")
-		const dest = "100.64.0.10:19428"
-		remote := &unprobedOutpostSSH{
-			Client: outpostssh.For(dest, "", "default"),
-			build:  bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion},
-			dial:   func(ctx context.Context) (net.Conn, error) { return box.dial(ctx, "ssh", dest) },
-		}
-		empty := ""
-		remote.platform.Store(&empty)
-		w.daemon.UseOutpostSSH(remote)
-		app := w.App()
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "unprobed", Destination: dest})
-		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
-			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
-		})
-
-		arm := "linux/arm64"
-		remote.platform.Store(&arm)
-		target, err := json.Marshal(bridge.Build{Version: "2.0.0-probe", SourceFingerprint: "git:2.0.0-probe", ProtocolVersion: protocol.ProtocolVersion})
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := w.Client().StageFleet(protocol.StageFleetMessage{
-			Build:       string(target),
-			FromMachine: "m-laptop",
-			FromName:    "laptop",
-		})
-		if err != nil {
-			t.Fatalf("StageFleet on unprobed outpost: %v", err)
-		}
-		if !slices.Equal(got.MissingPlatforms, []string{"linux/arm64"}) {
-			t.Fatalf("missing platforms = %v, want [linux/arm64]", got.MissingPlatforms)
-		}
+	w := &world{World: prepareWorld(t)}
+	startScriptedOutpost(t, w, "arm-box", "d-44444444444444444444444444444444").Command("uname", "echo Linux aarch64")
+	w.Vars = append(w.Vars, "ATTN_HARNESS_OUTPOST_BINARY=")
+	w.start()
+	app := w.App()
+	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "arm-box", Destination: "arm-box"})
+	testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+		return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
 	})
+
+	w.ssh.Fail("arm-box", "ssh: connect to host arm-box port 22: No route to host")
+	w.stop()
+	forgetOutpostPlatforms(t, w)
+	w.start()
+	status, err := w.Client().UpdateStatus()
+	if err != nil {
+		t.Fatalf("UpdateStatus with the outpost's platform unrecorded: %v", err)
+	}
+	if slices.Contains(status.FleetPlatforms, "linux/arm64") {
+		t.Fatalf("FleetPlatforms before the probe = %v, want no linux/arm64", status.FleetPlatforms)
+	}
+
+	w.ssh.Restore("arm-box")
+	target, err := json.Marshal(bridge.Build{Version: "2.0.0-probe", SourceFingerprint: "git:2.0.0-probe", ProtocolVersion: protocol.ProtocolVersion})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := w.Client().StageFleet(protocol.StageFleetMessage{Build: string(target), FromMachine: "m-laptop", FromName: "laptop"})
+	if err != nil {
+		t.Fatalf("StageFleet with an unprobed outpost: %v", err)
+	}
+	if !slices.Equal(got.MissingPlatforms, []string{"linux/arm64"}) {
+		t.Fatalf("missing platforms = %v, want [linux/arm64]", got.MissingPlatforms)
+	}
+}
+
+// forgetOutpostPlatforms leaves the stopped world's outposts as a home that paired them before attn recorded platforms
+// left them.
+func forgetOutpostPlatforms(t *testing.T, w *world) {
+	t.Helper()
+	db, err := sql.Open("sqlite3", filepath.Join(w.Dir, "home.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("UPDATE machines SET platform = NULL"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestStageFleetRefusesASecondRequestWhileStaging(t *testing.T) {

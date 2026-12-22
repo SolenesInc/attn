@@ -411,26 +411,3 @@ func TestReopenTellsAGitFailureFromARefusal(t *testing.T) {
 		t.Errorf("with git failing, the session whose repository is gone = %+v, want the refusal naming the repository", verdict)
 	}
 }
-
-func TestAReopenWithoutItsOwnAdmissionLeavesTheSessionClosed(t *testing.T) {
-	inProcess(t, needsDaemonHook)
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	session := closedReopenCodex(t, w, app, cli, w.Path("api"))
-	other := closedReopenCodex(t, w, app, cli, w.Path("web"))
-
-	for proof, reopen := range map[string]func() error{
-		"no admission":                func() error { return w.ReopenWithZeroAdmission(session) },
-		"another session's admission": func() error { return w.ReopenWithAnotherSessionsAdmission(session, other) },
-	} {
-		if err := reopen(); err == nil {
-			t.Errorf("reopening with %s succeeded, want a refusal", proof)
-		}
-		if entry := showSession(t, cli, session); protocol.Deref(entry.ClosedAt) == "" {
-			t.Errorf("after reopening with %s the ledger shows %s open, want it still closed", proof, session)
-		}
-	}
-	if verdict := reopenVerdict(t, cli, session); !verdict.Reopenable {
-		t.Errorf("after the refused reopens the verdict is %+v, want the session still reopenable", verdict)
-	}
-}

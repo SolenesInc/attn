@@ -187,7 +187,6 @@ func TestAClientWhoseInitialStateRacesTheCaptureEndsUpWithTheAnswer(t *testing.T
 }
 
 func TestADelegationToAPluginHarnessWaitsForItsPluginAcrossARestartDuringTheCapture(t *testing.T) {
-	inProcess(t, needsDaemonHook)
 	for _, row := range []struct {
 		name   string
 		choose func(*protocol.DelegateMessage)
@@ -228,11 +227,10 @@ func TestADelegationToAPluginHarnessWaitsForItsPluginAcrossARestartDuringTheCapt
 			var launching driverLaunch
 			driver.asked("driver.spawn", &launching)
 
+			w.stopMidWork()
+			driver.hangUp()
 			waiting := w.PauseAt(pausepoint.LaunchAwaitsPluginHarness)
 			shell.block()
-			finishStop := w.beginStop(t)
-			driver.hangUp()
-			finishStop()
 			w.start()
 			w.App()
 			if _, err := w.Client().StartDelegation(request); err != nil {

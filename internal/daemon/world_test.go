@@ -31,24 +31,22 @@ import (
 // its pause points, unless its test is marked inProcess for one thing a program does not offer yet.
 type world struct {
 	*testworld.World
-	need         need
-	stack        *testworld.Stack
-	cloud        *testworld.Cloud
-	bubbled      bool
-	unix         net.Listener
-	ws           net.Listener
-	diag         net.Listener
-	daemon       *daemon.WireDaemon
-	terms        *testworld.Terminals
-	ptyHost      []string
-	gardenClock  func() time.Time
-	clock        daemonClock
-	pauses       *testworld.Pauses
-	ssh          *testworld.SSH
-	bridgeDialer func(context.Context, string, string) (net.Conn, error)
-	diagHost     string
-	diagPort     string
-	running      bool
+	need     need
+	stack    *testworld.Stack
+	cloud    *testworld.Cloud
+	bubbled  bool
+	unix     net.Listener
+	ws       net.Listener
+	diag     net.Listener
+	daemon   *daemon.WireDaemon
+	terms    *testworld.Terminals
+	ptyHost  []string
+	clock    daemonClock
+	pauses   *testworld.Pauses
+	ssh      *testworld.SSH
+	diagHost string
+	diagPort string
+	running  bool
 }
 
 // need is what a test still needs that a daemon started as a program does not offer, so its worlds start the daemon
@@ -56,8 +54,6 @@ type world struct {
 type need string
 
 const (
-	needsScriptedOutpost need = "an outpost link scripted inside the daemon"
-	needsDaemonHook      need = "a hook into the daemon object"
 	needsBubble          need = "the synctest bubble"
 	needsTrace           need = "a trace of why it fails as a program"
 	needsEndingTerminals need = "terminals that end with the daemon"
@@ -192,14 +188,6 @@ func inWorldOf(t *testing.T, prepared *testworld.World, n need, terminals func(t
 	})
 }
 
-// inProcessOnly fails a test whose world started its daemon as a program at once, naming what it reached for.
-func (w *world) inProcessOnly(what string, n need) {
-	w.T.Helper()
-	if w.stack != nil {
-		w.T.Fatalf("%s needs %s, which a daemon started as a program does not offer: mark the test inProcess(t, %q)", what, n, n)
-	}
-}
-
 func (w *world) asProgram() bool {
 	if w.need == "" {
 		w.need = needOf(w.T)
@@ -222,12 +210,7 @@ func (w *world) program() *testworld.Stack {
 
 func (w *world) startProgram() {
 	w.T.Helper()
-	switch {
-	case w.gardenClock != nil:
-		w.T.Fatalf("the world sets the daemon's garden clock: mark the test inProcess(t, %q)", needsDaemonHook)
-	case w.bridgeDialer != nil:
-		w.T.Fatalf("the world scripts the daemon's outpost links: mark the test inProcess(t, %q)", needsScriptedOutpost)
-	case w.diagHost != "":
+	if w.diagHost != "" {
 		w.program().ServeDiagnostics(w.diagHost)
 		w.diagPort = w.program().DiagnosticsPort()
 	}
@@ -346,21 +329,13 @@ func (w *world) start() {
 		})
 	}
 	stepped, _ := w.clock.(*stepclock.Clock)
-	started, err := daemon.StartWireDaemonWithTerminals(w.Socket, w.unix, w.ws, w.diag, w.terms, !w.bubbled, stepped, w.gardenClock, w.bridgeDialer)
+	started, err := daemon.StartWireDaemonWithTerminals(w.Socket, w.unix, w.ws, w.diag, w.terms, !w.bubbled, stepped)
 	if err != nil {
 		w.T.Fatalf("start daemon: %v", err)
 	}
 	w.daemon = started
 	w.running = true
 	w.T.Cleanup(w.end)
-}
-
-func (w *world) useBridgeDialer(dial func(context.Context, string, string) (net.Conn, error)) {
-	w.inProcessOnly("useBridgeDialer", needsScriptedOutpost)
-	w.bridgeDialer = dial
-	if w.daemon != nil {
-		w.daemon.UseBridgeDialer(dial)
-	}
 }
 
 // PauseAt holds the world's daemon the first time each run reaches the pause point name. A world can arm before
@@ -538,33 +513,11 @@ func (w *world) startHoldingRevives() *testworld.Pause {
 	return held
 }
 
-func (w *world) beginStop(t *testing.T) (finish func()) {
-	t.Helper()
-	w.inProcessOnly("beginStop", needsDaemonHook)
-	observer := transportConnectRaw(t, w)
-	stopped := make(chan error, 1)
-	d := w.daemon
-	go func() { stopped <- d.Stop() }()
-	deadline := time.NewTimer(fakeagent.HangGuard)
-	defer deadline.Stop()
-	for {
-		select {
-		case _, open := <-observer.frames:
-			if !open {
-				return func() {
-					w.T.Helper()
-					if err := <-stopped; err != nil {
-						w.T.Errorf("stop daemon: %v", err)
-					}
-					w.daemon = nil
-					w.running = false
-					w.ClosePeers()
-				}
-			}
-		case <-deadline.C:
-			w.T.Fatal("daemon did not close its transport during stop")
-		}
-	}
+// stopMidWork stops a daemon started as a program without settling first, while work it began still waits on the test.
+func (w *world) stopMidWork() {
+	w.T.Helper()
+	w.running = false
+	w.stack.Stop()
 }
 
 // advance moves the daemon clock by d. In a bubble, and for a daemon started as a program, the daemon settles before
@@ -797,14 +750,4 @@ func (w *world) RefuseDatabaseCommits() func() {
 
 func (w *world) RefuseSessionDirectoryReads() func() {
 	return w.stack.Refuse(faultpoint.SessionDirectoryReads)
-}
-
-func (w *world) ReopenWithZeroAdmission(session string) error {
-	w.inProcessOnly("ReopenWithZeroAdmission", needsDaemonHook)
-	return w.daemon.ReopenWithZeroAdmission(protocol.SessionID(session))
-}
-
-func (w *world) ReopenWithAnotherSessionsAdmission(session, other string) error {
-	w.inProcessOnly("ReopenWithAnotherSessionsAdmission", needsDaemonHook)
-	return w.daemon.ReopenWithAnotherSessionsAdmission(protocol.SessionID(session), protocol.SessionID(other))
 }

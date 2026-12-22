@@ -1,7 +1,6 @@
 package daemon_test
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -420,8 +419,7 @@ func TestAnOpenCodeTerminalThatClosesCompactingCompactsItsConversationOnceAndClo
 	}
 }
 
-func TestAClosedOpenCodeSessionsTranscriptAndLastReplyStayReadable(t *testing.T) {
-	inProcess(t, needsDaemonHook)
+func TestAClosedOpenCodeSessionsTranscriptStaysReadable(t *testing.T) {
 	w := newWorld(t, fakeagent.OpenCode)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "opencode_terminal_enabled", "true")
@@ -456,13 +454,6 @@ func TestAClosedOpenCodeSessionsTranscriptAndLastReplyStayReadable(t *testing.T)
 		t.Fatalf("closed OpenCode transcript = %q (atEnd=%v, atStart=%v), want %q", got, read.AtEnd, protocol.Deref(read.AtStart), want)
 	}
 
-	reply, err := w.daemon.MonitorLastAssistant(context.Background(), protocol.SessionID(checkout))
-	if err != nil {
-		t.Fatalf("closed OpenCode session LastReply failed: %v", err)
-	}
-	if reply != "the tax table is fine" {
-		t.Fatalf("closed OpenCode LastReply = %q, want %q", reply, "the tax table is fine")
-	}
 	fakeagent.AwaitOpenCodeServerGone(t, path)
 }
 

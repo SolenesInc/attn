@@ -73,7 +73,6 @@ type Home struct {
 	gardenBedsMu                   sync.Mutex
 	seedFileMu                     sync.Mutex
 	gardenMintNoteID               func() (string, error)
-	gardenNow                      func() time.Time
 	checkIDsMu                     sync.Mutex
 	gardenWatchMu                  sync.Mutex
 	gardenBellsResolvedThrough     int64

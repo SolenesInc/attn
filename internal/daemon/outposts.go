@@ -15,8 +15,6 @@ import (
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/config"
-	"github.com/victorarias/attn/internal/enrollment"
-	"github.com/victorarias/attn/internal/outpostbuild"
 	"github.com/victorarias/attn/internal/outpostssh"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -45,26 +43,12 @@ type outpostDial struct {
 // (2 s -> 128 s), keeping idle SSH retries infrequent while RepairOutpost resets the delay immediately.
 const maxOutpostRetryDelay = 128 * time.Second
 
-type outpostRemote interface {
-	EnsureMaster(context.Context) error
-	ExitMaster(context.Context) error
-	Probe(context.Context) (outpostssh.Probe, error)
-	Bridge(context.Context) (net.Conn, error)
-	Stage(context.Context, outpostbuild.Binaries, bridge.Build, func(string)) error
-	Switch(context.Context, outpostbuild.Binaries, bridge.Build, bool, *outpostssh.Pusher) error
-	StopDaemon(context.Context) error
-	Remove(context.Context, enrollment.Home) error
-	InstallPath() string
-	MasterCommand() []string
-}
-
 type outpostsRuntime struct {
 	actions  sync.Mutex
 	mu       sync.Mutex
 	dialers  map[string]*outpostDial
 	pushes   map[string]*outpostPush
 	changed  chan struct{}
-	remote   func(store.Machine) outpostRemote
 	arrivals map[string]chan reverseArrival
 }
 
@@ -768,10 +752,7 @@ func (d *Daemon) outpostConflict(id, hostKey, daemonID, machineID string) *bridg
 	return nil
 }
 
-func (d *Daemon) outpostSSH(row store.Machine) outpostRemote {
-	if d.home.outposts.remote != nil {
-		return d.home.outposts.remote(row)
-	}
+func (d *Daemon) outpostSSH(row store.Machine) *outpostssh.Client {
 	return outpostssh.For(row.Destination, outpostssh.ControlPath(config.InstanceLabel(), row.ID), config.InstanceLabel())
 }
 func (d *Daemon) openOutpostPipe(ctx context.Context, row store.Machine, push *outpostPush) (net.Conn, error) {

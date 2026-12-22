@@ -1700,7 +1700,6 @@ func (d *Daemon) stop() {
 	d.stopInbox()
 	d.stopAutoSettleTimers()
 	d.closeChatAgents()
-	pausepoint.At(pausepoint.DaemonStoreClosing)
 	if d.store != nil {
 		if err := d.store.Close(); err != nil {
 			d.logf("close database: %v", err)

@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
-	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/supervise"
@@ -100,7 +99,6 @@ func callsOf(t *testing.T, calls, runID string) int {
 }
 
 func TestAModuleCommandAnswersOkRefusedOrUnknownAndNeverRunsARunTwice(t *testing.T) {
-	inProcess(t, needsDaemonHook)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
@@ -142,12 +140,7 @@ func TestAModuleCommandAnswersOkRefusedOrUnknownAndNeverRunsARunTwice(t *testing
 	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
 		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/hanging" && m.Changes[0].Value == "r-hang"
 	})
-	storeClosing, programEnded := w.PauseAt(pausepoint.DaemonStoreClosing), w.PassesOf(pausepoint.ModuleProgramEnded)
-	stopped := w.beginStop(t)
-	storeClosing.Await()
-	<-programEnded
-	storeClosing.Release()
-	stopped()
+	w.stopMidWork()
 	w.start()
 	app = w.App()
 	ranAs(t, runReply(app, profile, "r-hang", "hang"), protocol.ModuleCommandOutcomeUnknown, "attn restarted while it ran")

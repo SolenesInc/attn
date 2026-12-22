@@ -5,38 +5,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/conformance"
 	"github.com/victorarias/attn/internal/modeltiers"
-	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/testworld"
 )
 
 func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
-	inProcess(t, needsDaemonHook)
-	t.Setenv(fakeagent.PlugAgentEnv, "house")
-	t.Setenv("ATTN_FAKE_PLUG_DISPLAY_NAME", "House")
-	t.Setenv(fakeagent.PlugCapabilitiesEnv, "resume,model_pin,effort_pin,yolo,launch_instructions,state_reporting,pull_request_reporting")
-	t.Setenv(fakeagent.PlugSkillDirsEnv, `[{"home_env":"HOUSE_HOME","default_home":".house"}]`)
-	w := newWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Plug, fakeagent.Agy, fakeagent.OpenCode, fakeagent.Pi)
-	app := w.App()
-	setSetting(t, app, "chat_agents_enabled", "true")
-	setSetting(t, app, "opencode_terminal_enabled", "true")
-	testworld.Await(app, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
-		for _, id := range []string{"claude", "codex", "house", "agy", "opencode", "pi"} {
-			h, ok := testworld.FindHarness(m.Harnesses, id)
-			if !ok || h.Terminal == nil && h.Chat == nil {
-				return false
-			}
-			for _, a := range []*protocol.HarnessAdapter{h.Terminal, h.Chat} {
-				if a != nil && (!a.Offered || a.Installation != protocol.HarnessInstallationInstalled) {
-					return false
-				}
-			}
-		}
-		return true
-	})
+	w := prepareWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Agy, fakeagent.OpenCode, fakeagent.Pi)
+	harnesses := daemon.RegisteredHarnesses(t, w.Socket, "attn-plug", `{
+		"agent": "house",
+		"display_name": "House",
+		"capabilities": {"resume": true, "model_pin": true, "effort_pin": true, "yolo": true, "initial_prompt": true, "launch_instructions": true, "state_reporting": true, "pull_request_reporting": true},
+		"skill_dirs": [{"home_env": "HOUSE_HOME", "default_home": ".house"}]
+	}`)
 
 	terminalOptions := harness.Options{Resume: true, Yolo: true, AutoApprove: true, AutomationExecutable: true, InitialPrompt: true, LaunchInstructions: true, ModelPin: true, EffortPin: true, ContextCap: true, Picker: true}
 	claudeOptions := terminalOptions
@@ -44,7 +27,7 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 	codexOptions := terminalOptions
 	codexOptions.AutomationExecutable = false
 	home := conformance.Home
-	conformance.Run(t, w.daemon.Harnesses(), []conformance.Row{
+	conformance.Run(t, harnesses, []conformance.Row{
 		{
 			Harness: harness.Harness{ID: "claude", DisplayName: "Claude Code", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg"), Provider: harness.Provider{ID: "claude", Name: "Claude", Logo: adapterLogo(t, 257, "../harness/internal/marks/claude.svg")}}, Kind: harness.Terminal, Facts: harness.AdapterFacts{Options: claudeOptions, Executable: harness.Executable{Default: "claude", Env: "ATTN_CLAUDE_EXECUTABLE"}, Tiers: map[modeltiers.Tier]harness.ModelChoice{modeltiers.Light: {Model: "haiku"}, modeltiers.Standard: {Model: "sonnet"}, modeltiers.Deep: {Model: "opus"}}, CrewModel: "fable", ModelDiscovery: true, Activity: true, AgentTools: true, ToolImages: true, ConversationIsSession: true, ScrollToBottom: "\x1b[1;5F", Signals: harness.Signals{TurnStarts: harness.TurnStartsReported, ReportsTools: true, ReportsBackgroundTasks: true, ReportsSteps: true, Heartbeat: 1500 * time.Millisecond, Titles: harness.TitlesClaude, StopsReadable: true, StopsClassified: true, ForkStart: "fork"}},
 			SkillDirs: []string{home + "/.claude/skills"},

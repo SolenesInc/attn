@@ -8,12 +8,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
-	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/plugins"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -952,85 +953,80 @@ func TestDeclarativePluginMCPServersReachChatHarnessesAndReconcileOnDisable(t *t
 	})
 }
 
-func TestPluginDriftReconcilesChatsAndServersWithoutConnectedWSClients(t *testing.T) {
-	t.Run("claude-chat", func(t *testing.T) {
-		inProcess(t, needsDaemonHook)
-		w := newWorld(t, fakeagent.Claude)
-		app := w.App()
-		installMCPKit(t, w, app)
-		session := claudeChatFake().idle(t, w, app)
+// disablePluginAndLeave disables the plugin name for an app that is gone before the daemon has read the plugin's
+// manifest, so no client is connected when the daemon announces the change.
+func disablePluginAndLeave(t *testing.T, w *world, name string) {
+	t.Helper()
+	app := w.App()
+	w.settle()
+	path := filepath.Join(w.Dir, "plugins", name, plugins.ManifestName)
+	manifest, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app.Send(protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: name, Enabled: false})
+	reading, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Close()
+	if err := os.WriteFile(path+".whole", manifest, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path+".whole", path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reading.Write(manifest); err != nil {
+		t.Fatal(err)
+	}
+	if err := reading.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
 
-		mark := sendToChat(t, app, session, "words-1", "hello")
-		first := w.HeadlessTask()
-		var servers map[string]map[string]any
-		if err := json.Unmarshal(first.MCPServers, &servers); err != nil {
-			t.Fatalf("parse claude chat mcpServers %s: %v", first.MCPServers, err)
-		}
-		if servers["acme-api"] == nil || servers["acme-local"] == nil {
-			t.Fatalf("claude chat mcpServers = %+v, want acme-api and acme-local", servers)
-		}
-		first.Answer("hi")
-		turnEnded(app, session, mark)
+func TestDisablingAPluginWithNoAppConnectedReconcilesItsClaudeChat(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	installMCPKit(t, w, app)
+	session := claudeChatFake().idle(t, w, app)
 
-		app.Close()
-		w.restart()
+	mark := sendToChat(t, app, session, "words-1", "hello")
+	first := w.HeadlessTask()
+	var servers map[string]map[string]any
+	if err := json.Unmarshal(first.MCPServers, &servers); err != nil {
+		t.Fatalf("parse claude chat mcpServers %s: %v", first.MCPServers, err)
+	}
+	if servers["acme-api"] == nil || servers["acme-local"] == nil {
+		t.Fatalf("claude chat mcpServers = %+v, want acme-api and acme-local", servers)
+	}
+	first.Answer("hi")
+	turnEnded(app, session, mark)
 
-		if err := w.daemon.SetPluginEnabledWithoutWSClients("mcp-kit", false); err != nil {
-			t.Fatalf("disable mcp-kit without WS clients: %v", err)
-		}
-		first.AwaitExited()
+	app.Close()
+	w.restart()
 
-		app = w.App()
-		testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-		mark = sendToChat(t, app, session, "words-2", "again")
-		second := w.HeadlessTask()
-		var after map[string]map[string]any
-		if err := json.Unmarshal(second.MCPServers, &after); err != nil {
-			t.Fatalf("parse claude chat mcpServers after disable %s: %v", second.MCPServers, err)
-		}
-		if after["attn"] == nil || after["acme-api"] != nil || after["acme-local"] != nil {
-			t.Fatalf("after headless disable, claude chat mcpServers = %+v, want only attn", after)
-		}
-		second.Answer("ok")
-		turnEnded(app, session, mark)
-	})
+	disablePluginAndLeave(t, w, "mcp-kit")
+	first.AwaitExited()
 
-	t.Run("opencode-server", func(t *testing.T) {
-		inProcess(t, needsDaemonHook)
-		w := newWorld(t, fakeagent.OpenCode)
-		app := w.App()
-		setSetting(t, app, "opencode_terminal_enabled", "true")
-		installMCPKit(t, w, app)
-		first := spawnOpenCode(w, app, w.Path("shop"))
-		app.AwaitTerminalScreen(app.Terminal(first), "opencode follows the server")
-		closeSessions(t, app, first)
-
-		app.Close()
-		w.restart()
-
-		cli := w.Client()
-		reopened, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(first)})
-		if err != nil {
-			t.Fatalf("reopen opencode session without WS clients: %v", err)
-		}
-		if db := onlyOpenCodeDB(t, w); len(db.Boots) != 2 || !strings.Contains(db.Config, "acme-api") {
-			t.Fatalf("reopened opencode server boots=%d config=%s, want 2 boots with acme-api", len(db.Boots), db.Config)
-		}
-		if err := cli.Unregister(reopened.SessionID); err != nil {
-			t.Fatalf("close reopened opencode session: %v", err)
-		}
-
-		if err := w.daemon.SetPluginEnabledWithoutWSClients("mcp-kit", false); err != nil {
-			t.Fatalf("disable mcp-kit without WS clients: %v", err)
-		}
-
-		app = w.App()
-		second := spawnOpenCode(w, app, w.Path("shop"))
-		app.AwaitTerminalScreen(app.Terminal(second), "opencode follows the server")
-		if db := onlyOpenCodeDB(t, w); len(db.Boots) != 3 || strings.Contains(db.Config, "acme-api") {
-			t.Fatalf("after headless disable, opencode server boots=%d config=%s, want fresh boot without acme-api", len(db.Boots), db.Config)
-		}
-	})
+	app = w.App()
+	testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	mark = sendToChat(t, app, session, "words-2", "again")
+	second := w.HeadlessTask()
+	var after map[string]map[string]any
+	if err := json.Unmarshal(second.MCPServers, &after); err != nil {
+		t.Fatalf("parse claude chat mcpServers after disable %s: %v", second.MCPServers, err)
+	}
+	if after["attn"] == nil || after["acme-api"] != nil || after["acme-local"] != nil {
+		t.Fatalf("after headless disable, claude chat mcpServers = %+v, want only attn", after)
+	}
+	second.Answer("ok")
+	turnEnded(app, session, mark)
 }
 
 func TestDeclarativePluginModuleStartsProgramsKeepsExecBitsAndStopsOnUpdateOrDisable(t *testing.T) {

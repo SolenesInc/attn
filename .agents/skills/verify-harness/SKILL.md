@@ -67,7 +67,7 @@ follow [the harness contract](../../../docs/internal/harness-contract.md).
    - When the change touches `Harness`, `AdapterFacts`, `Health`, `OneShot`,
      or unreached `Conversation` handles, confirm that
      `TestEveryHarnessAnswersTheContractWithItsFake`
-     (`internal/daemon/harness_conformance_wire_test.go`) exercises it,
+     (`internal/daemon/harness_conformance_test.go`) exercises it,
      including any changed meaning, across Claude Code, Codex, OpenCode, the
      chats (stream-json and ACP), and a terminal plugin (`house`).
    - For any other part of the contract, name the wire tests that cover each
