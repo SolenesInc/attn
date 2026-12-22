@@ -468,6 +468,11 @@ impl List {
 
 const HEAD_ROW: &str = "\u{1}head:";
 
+/// The path a head or a row reads when it asks list `id` for its order, such as a count of it.
+fn order_path(id: usize) -> Path {
+    vec!["\u{1}order".to_owned(), id.to_string()]
+}
+
 #[derive(Clone)]
 enum Row {
     Item(String),
@@ -894,6 +899,7 @@ impl Screen {
         let Some(script) = self.script.borrow().upgrade() else {
             return Placed::default();
         };
+        let before: Vec<u64> = self.lists.borrow().iter().map(|l| l.moved).collect();
         *self.placing.borrow_mut() = Some(Placing {
             mark: rune::thread_cpu_mark(),
             started: rune::time::now(),
@@ -909,11 +915,31 @@ impl Screen {
         }
         let items = self.placing.borrow_mut().take().map_or(0, |p| p.items);
         if items > 0 {
+            self.redraw_readers_of_moved_orders(&before);
             self.moved();
         }
         Placed {
             items,
             waiting: self.waiting(),
+        }
+    }
+
+    /// Draws again each head and row that asked a list for its order, once that list moved from
+    /// where `before` has it.
+    fn redraw_readers_of_moved_orders(&self, before: &[u64]) {
+        let mut lists = self.lists.borrow_mut();
+        let moved = Touched {
+            paths: (lists.iter().zip(before).enumerate())
+                .filter(|(_, (list, before))| list.moved != **before)
+                .map(|(id, _)| order_path(id))
+                .collect(),
+        };
+        for list in lists.iter_mut() {
+            let mut redraw = BTreeSet::new();
+            list.rows.of(&moved, &mut redraw);
+            for key in &redraw {
+                list.redraw(key);
+            }
         }
     }
 
@@ -1330,6 +1356,14 @@ impl Screen {
         self.reads.borrow_mut().push(path);
     }
 
+    /// Notes that the head or row being built asked list `id` for its order. The screen's render
+    /// runs again whenever any list moves, so it notes nothing.
+    fn reading_order(&self, id: usize) {
+        if self.building.borrow().is_some() || self.heading.borrow().is_some() {
+            self.reading(order_path(id));
+        }
+    }
+
     fn passed(&self, at: &str) -> bool {
         if at <= self.shared.now.borrow().as_str() {
             return true;
@@ -1555,10 +1589,14 @@ pub(crate) fn bind(
     })?;
     let s = screen.clone();
     let count = lua.create_function(move |_, (id, section): (i64, String)| {
+        s.reading_order(list_id(id));
         Ok(s.count(list_id(id), &section) as i64)
     })?;
     let s = screen.clone();
-    let len = lua.create_function(move |_, id: i64| Ok(s.len(list_id(id)) as i64))?;
+    let len = lua.create_function(move |_, id: i64| {
+        s.reading_order(list_id(id));
+        Ok(s.len(list_id(id)) as i64)
+    })?;
     let s = screen.clone();
     let next_item = lua.create_function(move |_, ()| {
         Ok(match s.next_item() {
@@ -1574,6 +1612,7 @@ pub(crate) fn bind(
     let s = screen.clone();
     let items = lua.create_function(
         move |lua, (id, section, n): (i64, Option<String>, Option<i64>)| {
+            s.reading_order(list_id(id));
             s.items(
                 lua,
                 list_id(id),
@@ -1592,10 +1631,14 @@ pub(crate) fn bind(
         Ok((id as i64 + 1, section))
     })?;
     let s = screen.clone();
-    let sections = lua.create_function(move |_, id: i64| Ok(s.sections_of(list_id(id))))?;
+    let sections = lua.create_function(move |_, id: i64| {
+        s.reading_order(list_id(id));
+        Ok(s.sections_of(list_id(id)))
+    })?;
     let s = screen.clone();
     let keys = lua.create_function(
         move |_, (id, section, n): (i64, Option<String>, Option<i64>)| {
+            s.reading_order(list_id(id));
             let keys = s.keys_of(list_id(id), section);
             let n = n.map_or(usize::MAX, |n| n.max(0) as usize);
             Ok(keys.iter().take(n).cloned().collect::<Vec<String>>())

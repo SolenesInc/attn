@@ -812,6 +812,46 @@ fn the_last_item_a_turn_places_is_drawn_though_nothing_else_changed() {
 }
 
 #[test]
+fn a_head_and_a_row_that_count_another_list_are_drawn_again_when_its_items_are_placed() {
+    let counted = HEADED
+        .replace(
+            "return {\n\trender",
+            r#"tally = store.of("t").list("items", {
+	order = function(it)
+		local t0 = os.clock()
+		while os.clock() - t0 < 0.006 do end
+		return { "all", it.id }
+	end,
+})
+
+return {
+	render"#,
+        )
+        .replace("local items\n", "local items, tally\n")
+        .replace("items:count(section)", "tally:count(\"all\")")
+        .replace(
+            "\"item \" .. it.name",
+            "\"item \" .. it.name .. \" of \" .. tally:len()",
+        );
+    let mut window = Window::screen("items", &counted);
+    window.update(|world| {
+        world
+            .scripts
+            .apply(vec![item("ash", 1), item("birch", 3), item("cedar", 5)])
+    });
+    window.frames(10);
+    assert_eq!(
+        lines(&window),
+        [
+            "head odd 3",
+            "item ash of 3",
+            "item birch of 3",
+            "item cedar of 3"
+        ]
+    );
+}
+
+#[test]
 fn a_head_that_reads_a_value_is_drawn_again_when_the_value_changes() {
     let named = HEADED.replace(
         "\"head \" .. section .. \" \" .. items:count(section)",
