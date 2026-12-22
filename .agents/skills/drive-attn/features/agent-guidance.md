@@ -91,7 +91,8 @@ Preconditions:
 
 ## Tests
 
-- Stack: `cmd/prompt-editor/test/sheet.mjs` (`make test-prompt-editor`).
+- Stack: `cmd/attnd/presence_stack_test.go`.
+- Editor: `cmd/prompt-editor/test/sheet.mjs` (`make test-prompt-editor`).
 - Kernel: `native/crates/attn-app/tests/prompts.rs`, `internal/prompts/*_test.go`, `cmd/prompt-editor/*_test.go`.
 
 ## Gotchas

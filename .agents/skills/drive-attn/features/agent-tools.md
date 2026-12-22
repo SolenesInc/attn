@@ -53,7 +53,7 @@ Preconditions:
 ```
 
 - The tool home holds the test account's Claude sign-in and the copy of your Codex sign-in. [Cleanup](../SKILL.md#cleanup) removes them with the tool home. On macOS, this Claude Code also reads your own Keychain sign-in.
-- Then, in a new command, start the daemon with `./attn daemon ensure`. Check its environment before the first launch: `tr '\0' '\n' < /proc/$(cat $(./attn instance resolve --field dataDir)/attn.pid)/environ | grep -E '^ATTN_(CLAUDE|CODEX)_EXECUTABLE='` prints both wrappers under `$ATTN_TOOL_HOME/bin`.
+- Then, in a new command, start the daemon with `./attn daemon ensure`. Check its environment before the first launch: `tr '\0' '\n' < /proc/$(cat $(./attn instance resolve --field dataDir)/attn.pid)/environ | grep -E '^ATTN_(CLAUDE|CODEX)_EXECUTABLE='` (on macOS, `ps -E -ww -o command= -p <pid> | tr ' ' '\n' | grep -E '^ATTN_(CLAUDE|CODEX)_EXECUTABLE='`) prints both wrappers under `$ATTN_TOOL_HOME/bin`.
 - Plant the seed the agents note on: `S=$(./attn seed plant "Agent tools drive" -m "Each harness notes here through the tools." --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])') && echo "export S=$S" >> $DRIVE_ENV`.
 - Write one prompt per harness, each naming the seed written out: `printf 'Use the attn MCP tools, not the shell or the attn CLI. Read seed %s with attn_record, then note "%s through the attn tools" on it with attn_do. Reply with the note id and stop.\n' $S Claude > $P/prompt-claude.txt`, and the same with `Codex` into `$P/prompt-codex.txt`.
 - "The call log" below is `./attn debug daemon-log --since 30m --grep 'agent tools:'`. Re-read it until the line you wait for appears, with a deadline of 3 minutes per call.

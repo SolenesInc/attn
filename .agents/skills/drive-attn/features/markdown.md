@@ -71,6 +71,7 @@ current while the user reads it. For review notes on a markdown tile, see
 
 ### Triggers
 
+- A file an agent sends with its harness's `SendUserFile` tool opens in a tile beside it while `open_sent_files_enabled` is on, its default (`internal/daemon/tilecontent.go`).
 - An open markdown tile re-reads its file when the file changes on disk, and shows an error when the file goes away or grows past 1 MiB (`internal/daemon/tilecontent.go`).
 - An open review document refreshes its bundle when a file shown by its stops changes (`internal/daemon/tile_documents.go`).
 - Showing a review document or running `attn review start` starts its language servers; closing all reviews releases them and arms the idle stop (`internal/daemon/code_nav.go`).

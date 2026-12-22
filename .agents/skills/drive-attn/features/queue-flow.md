@@ -6,7 +6,7 @@ Attention queue flow brings the user the next agent that needs them and moves th
 
 - `flow-switch`: turn attention queue flow on or off; the sidebar changes shape with the flow ([sidebar.md](sidebar.md)).
 - `turn-open`: a turn opens when an agent stops, or when it asks with `attn turn open`.
-- `queue-order`: priority turns first, then the oldest; shells and automations queue agents never join the attention queue, while crew members join when `queue_crew_enabled` is on.
+- `queue-order`: priority turns first, then the oldest; shells, automations queue agents and, while bots are on, bot chats never join the attention queue, while crew members join when `queue_crew_enabled` is on.
 - `jump-to-waiting`: open the turn at the head of the attention queue, with an off-screen agent-opened document coming first ([desktops.md](desktops.md)).
 - `close-jump`: closing the on-screen agent in attention queue flow advances like `jump-to-waiting` (or like `run-settle` for an automations queue agent), unless Triggers keeps focus put.
 - `walk`: step through the attention queue's agents in order: turns, then working agents, then snoozed ones.
@@ -66,7 +66,7 @@ Attention queue flow brings the user the next agent that needs them and moves th
 ### Triggers
 
 - A turn opens when an agent enters waiting, idle, needs approval, or unknown (shells never queue); with quiet notifications on, a notification run opens a turn only for approval, unknown, error, or `attn turn open` (`internal/attention/turn.go`).
-- With `attention_supervisor` on, the supervisor checks quietly stopped agents (15 min after stop), long background waits or working agents (20 min, 60 min, and 4 h), relevant seed/wait/delegate changes, and unjudged stops at daemon start, sending notices to the agent or live dispatcher before opening a turn or marking an agent finished; crew members are skipped, and singleton scheduled automations are never marked finished unless replaced (`internal/daemon/attention_checkpoints.go`). Inspect activity with `attn debug attention` and `attn debug daemon-log --grep attention`.
+- With `attention_supervisor` on, the supervisor checks quietly stopped agents (15 min after stop), long background waits or working agents (20 min, 60 min, and 4 h), relevant seed/wait/delegate changes, and unjudged stops at daemon start, sending notices to the agent or live dispatcher before opening a turn or marking an agent finished; crew members and bots are skipped, and singleton scheduled automations are never marked finished unless replaced (`internal/daemon/attention_checkpoints.go`). Inspect activity with `attn debug attention` and `attn debug daemon-log --grep attention`.
 - A snooze ends at its deadline (opening the turn again if stopped) or immediately when the agent exits or turns unknown (`internal/sessionmonitor/turns.go`).
 - Auto-settle arms after the arm delay once user input sets the agent working, counts down (pausing until five quiet seconds after typing or pointer movement), and settles the turn (`internal/sessionmonitor/autosettle.go`).
 - When the on-screen agent's turn closes (not by the agent itself or while offline) and no user navigation is under way, attention queue flow moves to the next owed turn (priority first, or the next automations queue turn first for automations runs) or home with "Take me to the next agent that needs you" checked (`native/crates/attn-app/src/sidebar/queue.rs`).

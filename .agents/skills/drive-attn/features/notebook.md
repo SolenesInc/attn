@@ -5,6 +5,7 @@ The notebook is the user's folder of plain markdown files—a dated daily journa
 ## Sub-features
 
 - `journal-append`: append a dated entry to the day's journal file (creating journal frontmatter as needed), merging live as the session's edit when the file is open in Collab.
+- `attn-docs`: with `attn_docs_enabled` (experimental, off by default), `.attndoc` block documents for Seeds, launcher notes and Notebook notes converted with `doc.convert-to-attndoc`, which `attn doc read|edit|patch` work on without a Collab session (`native/crates/attn-app/src/attndoc/`).
 - `doc-collab`: start a Collab session on any markdown file (Notebook, local folder, or outpost) to invite same-profile agents under an edit policy and hold anchored margin threads, batching user drafts until sent.
 - `notebook-fullscreen`: the notebook over the whole window: the open note on a page under a bar with its path, over a status line.
 - `notebook-files`: the files pane of the notebook or an editor tile, hidden until shown, listing the folder's files, "On this page" headings, and backlinks.
@@ -46,6 +47,7 @@ The notebook is the user's folder of plain markdown files—a dated daily journa
 ### Agents
 
 - `attn journal append (--entry <text> | --entry-file <path>) [--date YYYY-MM-DD] [--session <id>] [--json]` (`internal/catalog/content/journal.yaml`) and MCP tool `journal_append`.
+- `attn doc read <file> [--blocks] [--section <text>]` (markdown or attn doc) and `attn doc patch <file> --ops <json>` (attn docs only).
 - `attn doc edit <file> --old <text> --new <text> [--note <why>] [--mode policy|suggest] [--session <id>] [--json]` (`internal/catalog/content/doc.yaml`) and MCP tool `doc_edit`: replaces or suggests a passage during an active Collab session the caller was invited to (uninvited or cross-profile callers are refused with `not_collaborator`).
 - `attn doc comment <file> [--quote <text>] --text <text> [--kind comment|question] [--session <id>] [--json]` (`doc_comment`), `attn doc reply <file> --thread <id> --text <text> [--resolve] [--session <id>] [--json]` (`doc_reply`), and `attn doc threads <file> [--all] [--session <id>] [--json]` (`doc_threads`): manage anchored two-way discussion threads during an active Collab session.
 - `attn open <note.md>` and daemon tools `open`, `open_markdown`, `open_sent_files` (`internal/daemon/tilecontent.go`, `file-open` in [markdown.md](markdown.md)): opens a pinned markdown tile in Solo mode, or joins an active Collab session on that file.

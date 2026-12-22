@@ -15,7 +15,7 @@ with the mock agent and the mock GitHub, the doctor and the cleanup are in
 - `instance-select`: `attn instance-env <name>` selects an instance in a shell and clears inherited routing, and `--unset` returns to production.
 - `instance-status`: `attn instance` shows the selected instance's resources and state, and `attn instance list` lists every instance on the machine.
 - `instance-resolve`: `attn instance resolve` prints an instance's resources as JSON or one `--field`.
-- `instance-install`: `make install INSTANCE=<name>` builds and installs an instance's app, `make install-daemon INSTANCE=<name>` swaps only its daemon, `make run INSTANCE=<name>` installs and opens it, and `make dev` does all of it for `dev`.
+- `instance-install`: `make install INSTANCE=<name>` builds an instance's app and installs it (through `attn update start --staged` while its daemon runs), `make install-daemon INSTANCE=<name>` swaps only its daemon, `make run INSTANCE=<name>` installs and opens it, and `make dev` does all of it for `dev`.
 - `daemon-lifecycle`: `attn daemon ensure` starts or replaces the instance's daemon, and `attn daemon stop` stops it while keeping terminals alive unless `--terminals` is passed.
 - `instance-clean`: `attn instance clean <name>` removes an instance's processes, data and app (keeping the app with `--keep-app`), while `attn instance stop-app` only quits the app.
 - `build-identity`: `attn version` names the build and its source fingerprint, and the app refuses a daemon of another instance.
@@ -28,7 +28,7 @@ with the mock agent and the mock GitHub, the doctor and the cleanup are in
 
 ### People
 
-- A maintainer's shell: the verbs below.
+- Their own shell: the verbs below.
 - Make targets (`Makefile`): `build`, `install INSTANCE=<name>`, `install-daemon INSTANCE=<name>`, `run INSTANCE=<name>`, and for `dev` the aliases `dev`, `install-dev` and `install-daemon-dev`.
 - In the app: the instance marker `titlebar.instance` in the title bar, which reads `<name>` with the description `Instance: <name>` (`native/crates/attn-app/src/shell.rs`). The app also shows its refusal of a daemon from another instance, "This daemon serves another instance" (`native/crates/attn-app/src/connection.rs`), and why its daemon would not start, while the app retries.
 

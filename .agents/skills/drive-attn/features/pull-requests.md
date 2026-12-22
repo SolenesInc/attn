@@ -39,7 +39,7 @@ requests from GitHub, with approve, merge, and mute.
 ### Agents
 
 - `attn pr` (`cli/attn/src/commands/pr/`, `internal/catalog/content/pr.yaml`, `cmd/attnd/pr.go` for `wait-ready`): `record`, `forget`, `ls`, `watch` (`--mode green|codex|formal-review`, `--reviewer`), `unwatch`, `status`, and `wait-ready` (`--repo`, `--mode`, `--timeout`, `--interval`, `--since`, `--reset`, `--ignore-author`, `--json`; exits 0 ready, 1 checks failed, 2 usage, 3 changes requested, 4 new feedback, 5 merged/closed/error, 124 timeout). Uses the calling session (or `--session <id>` outside a session); `ls`, `watch`, `unwatch`, and `status` also take `--seed <id>` to address the seed's tender (working with `attn seed harvest --when-merged` and seed waits in [garden.md](garden.md)).
-- `/mcp` tools: `pr_record`, `pr_forget`, `pr_ls`, `pr_watch`, `pr_unwatch`, and `pr_status` (act as the calling session; `pr_watch` replaces `wait-ready`).
+- Agent script functions (`attn_record`, `attn_do`): `pr_record`, `pr_forget`, `pr_ls`, `pr_watch`, `pr_unwatch`, and `pr_status` (act as the calling session; `pr_watch` replaces `wait-ready`).
 - Profile setting: `attn settings get|set pull_requests.own_comments` (`quiet` or `ring`, [settings.md](settings.md)).
 - Prompts: session map (`internal/prompts/content/session/attn-map/pr.md`), delivery reference (`internal/prompts/content/skills/attn/references/delivery.md`), self-report guidance (`internal/prompts/content/session/pull-request-guidance.md`), and inbox watch notices (`Pull request monitor: <what happened> for <pull request>.`, `internal/daemon/session_pull_request_refresh.go`, [inbox.md](inbox.md)).
 
@@ -126,6 +126,7 @@ Preconditions:
 
 ## Tests
 
+- Stack: `internal/daemon/pr_poll_outpost_stack_test.go`.
 - Wire: `native/crates/attn-app/tests/wire/home_pull_requests.rs`, `native/crates/attn-app/tests/wire/module_pull_requests.rs`, `native/crates/attn-app/tests/wire/tile_header.rs`, `native/crates/attn-app/tests/wire/settings/hygiene.rs`, `native/crates/attn-app/tests/wire/settings/agents.rs`, `internal/daemon/launch_worktree_wire_test.go`, `internal/daemon/session_pull_request*_wire_test.go`, `internal/daemon/pr_*_wire_test.go`, `internal/daemon/pr_host_discovery_wire_test.go`, `internal/daemon/automation_review_origin_wire_test.go`.
 - Kernel: `internal/github/*_test.go`, `internal/prreadiness/*_test.go`, `cli/attn/src/hooks/detect.rs`.
 

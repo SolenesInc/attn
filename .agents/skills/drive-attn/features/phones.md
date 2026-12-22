@@ -52,7 +52,7 @@ it on.
   - "Hold notifications while I'm at the computer" (`settings.row.phone_hold_at_computer`, home setting `phone_hold_at_computer`, idle threshold `activity.presence_idle_seconds`).
 - **Sidebar session menu** (`native/crates/attn-app/src/sidebar/session_menu.rs`): `Phone notifications…` (`session.menu.phones`), shown when the session's profile has a paired phone or an active override, to set `All`, `Attention only`, `Mute 1h`, `Mute 4h`, `Mute`, or `Reset`.
 - **Phone app**:
-  - **Queue** (`mobile/app/src/QueueScreen.ts`): Crew (tap a between-sessions row to start it), Asks, Your turn, Waiting (**Wake now** / **Cancel**) and Ended today, Working, Offline, and home rows with **Forget**.
+  - **Queue** (`mobile/app/src/QueueScreen.ts`): Crew (tap a between-sessions row to start it), Asks, Your turn, Waiting (**Wake now** / **Cancel**) and Ended today, Working, on iOS **Module screens** (a row per home with a module sidebar), Offline, and home rows with **Forget**.
   - **Session** (`mobile/app/src/SessionScreen.ts`): live terminal (drag to scroll, double-tap to bottom, tap links, long-press to copy), keys bar (Hide, Esc, ↑, ↓, ⏎, 1, 2, 3, Tab, ^C, ⇧Tab), composer, and header bell button (`All` / `Attention` / `Muted`, scope `This phone` / `All phones`, expiry `15m` / `1h` / `4h` / `Forever`, `Reset to default`).
   - **Garden** (`mobile/app/src/GardenScreen.ts`): plots and seeds with markdown/Mermaid rendering, notes and move actions.
   - **Pairings** (`mobile/app/src/PairingsScreen.ts`) and **Notifications** (`mobile/app/src/NotificationsScreen.ts`): QR scan or pasted code, default level, `Pause`/`Resume`, `Forget`, and per-profile notification filters (`All agents` / `Chosen roles` / `None`, per-role switches, `Always notify asks`).

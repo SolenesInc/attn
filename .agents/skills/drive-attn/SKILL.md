@@ -118,7 +118,8 @@ your own environment: attn never sets it.
 
 `scripts/sign-in.sh` runs `$ATTN_TEST_ACCOUNTS install` for each provider and,
 for `claude`, writes `<tool home>/bin/claude` (point `ATTN_CLAUDE_EXECUTABLE`
-at it). For `agy`, still run from a wrapper per **agy, OpenCode and Pi over
+at it). The wrapper also hands the test account's token to runs that skip user
+settings, such as background tasks and model calls. For `agy`, still run from a wrapper per **agy, OpenCode and Pi over
 ACP** in [features/harnesses.md](features/harnesses.md), or `agy` reads and can
 overwrite your keyring sign-in. For an outpost's tool home, use
 `outpost.sh --sign-in <provider>` ([features/outposts.md](features/outposts.md)).

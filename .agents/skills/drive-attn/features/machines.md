@@ -36,6 +36,7 @@ setting (off by default): while off, the app hides all machine health UI and
 
 ### Agents
 
+- `attn delegate --host <machine|home>` picks where a delegation runs, and `attn session routing <session> [<here|auto|machine|group>] [--clear]` routes a whole delegation chain (while `delegation_routing_enabled` is on).
 - `attn machine ls [--json]` (`internal/catalog/content/machine.yaml`, `cli/attn/src/commands/machine/`, `internal/daemon/machines.go`; MCP tool `machine_ls`).
 - `attn machine ps <machine> [--filter <text>] [--sort cpu|memory] [--limit <n>] [--json]` (`internal/daemon/machine_processes.go`; MCP tool `machine_ps`). Stopping a process has no CLI verb; use the Machines tile.
 
@@ -72,7 +73,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/machines.rs`, `native/crates/attn-app/tests/wire/shortcut_editor.rs`, `native/crates/attn-app/tests/wire/settings/machines.rs`, `native/crates/attn-app/tests/wire/delegation_routing.rs`, `internal/daemon/delegation_routing_wire_test.go`, `internal/daemon/machine_processes_wire_test.go`.
+- Wire: `internal/daemon/machines_wire_test.go`, `native/crates/attn-app/tests/wire/machines.rs`, `native/crates/attn-app/tests/wire/shortcut_editor.rs`, `native/crates/attn-app/tests/wire/settings/machines.rs`, `native/crates/attn-app/tests/wire/delegation_routing.rs`, `internal/daemon/delegation_routing_wire_test.go`, `internal/daemon/machine_processes_wire_test.go`.
 - Stack: `cmd/attnd/machines_stack_test.go`.
 - Screenshot tour: `native/crates/attn-app/examples/screenshot_tour.rs`.
 

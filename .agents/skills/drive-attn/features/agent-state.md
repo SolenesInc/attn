@@ -5,14 +5,14 @@ states are launching, working, waiting for the user, needs approval,
 scheduled, idle, recoverable and unknown. attn reads the state from what the
 harness reports and, when a turn ends, from the last message. People see the
 state beside every agent in the sidebar, the home screen and the palette.
-Agents read the state of every session with `attn agent list` and
+Agents read the state of their profile's sessions with `attn agent list` and
 `attn agent peek`, and anyone can ask why a session has its state with
 `attn state explain`.
 
 ## Sub-features
 
 - `state-shown`: the state beside each agent in the sidebar, the home screen's groups and the palette.
-- `agent-list`: every session on the daemon with its harness, profile, state and whether a turn is owed.
+- `agent-list`: the caller's profile's sessions, or every session for a caller with no profile, with each harness, profile, state and whether a turn is owed.
 - `agent-peek`: a session's state, last reply and screen, read without interrupting it, with a label when a Claude composer holds a suggestion and not typed text.
 - `state-explain`: the claims behind a state, the source of each claim, and whether attn applied the claim.
 - `approval`: a permission prompt puts the agent in needs approval until someone answers it.
@@ -23,7 +23,7 @@ Agents read the state of every session with `attn agent list` and
 
 ### People
 
-- Sidebar, in desktop flow (`native/crates/attn-app/src/sidebar/mod.rs`): each agent's row carries its state in the image `sidebar.session.<session>.state`, its harness logo labelled "<Harness> · <state>", such as "Claude · working", with the wire state as its value. With harness logos off, a state dot takes the logo's place ([harnesses.md](harnesses.md)).
+- Sidebar, in desktop flow (`native/crates/attn-app/src/sidebar/mod.rs`): each agent's row carries its state in the image `sidebar.session.<session>.state`, its harness logo labelled "<Harness> · <state>", such as "Claude Code · working", with the wire state as its value. With harness logos off, a state dot takes the logo's place ([harnesses.md](harnesses.md)).
 - Home screen, ⌘⇧H (`session.goToDashboard`, `native/crates/attn-app/src/keymap.rs`): sessions grouped by state, "Waiting for input", "Pending approval", "Launching", "Working", "Scheduled", "Idle", "Recoverable" and "Unknown / error", each group a list keyed `home.group.<state>`, such as `home.group.waiting` and `home.group.pending`, with each agent's activity line (`native/crates/attn-app/src/home/`). The home screen itself is [home.md](home.md).
 - The agent palette, ⌘K (`ui.actionMenu`): each agent row shows whether the agent waits or needs approval (`native/crates/attn-app/src/palette/view.rs`).
 - **Settings → Background agents** (`native/crates/attn-app/src/settings/background.rs`): the "Generate activity lines" switch (`settings.activity.toggle`, setting `activity.enabled`) stays disabled until the user chooses a provider in "Session activity model" (setting `activity.config`, which stores the provider's runner and model). Two refresh fields, "Refresh on home (seconds)" and "Refresh elsewhere in the app (seconds)", set how often lines are written.
@@ -62,12 +62,12 @@ Preconditions:
 
 `<terminal>` is the `runtime_id` of the agent's tile in `wsctl list`. `wsctl input` takes that id, not the session id. Re-read a state with a deadline that fails the run, never after a fixed delay.
 
-- **Launch.** Run `wsctl add-session --cwd $S --agent claude --label state-agent --id state-agent --place`. `./attn agent list` may show `state-agent` as `launching` for a moment. Re-read `./attn agent list` until the state is something else, with a deadline. `bridge wait '{"target":{"key":"sidebar.session.state-agent.state"}}'` answers, an image named `Claude · idle`.
-- **Working, then waiting.** Run `wsctl input --id <terminal> --text "hello" --enter`. For at least 1.5 seconds `./attn agent list` shows `working`. Then `./attn agent list` shows `waiting_input` with TURN `owed`. `./attn agent peek state-agent` shows `state: waiting_input` and `turn: owed to this session`. In the app, `bridge wait '{"target":{"key":"sidebar.session.state-agent.state","name":"Claude · waiting input"}}'` answers.
-- **A silent turn ends idle.** Run `wsctl input --id <terminal> --text "quiet" --enter`. The state goes `working`, then `idle`, and the same wait with `Claude · idle` answers.
+- **Launch.** Run `wsctl add-session --cwd $S --agent claude --label state-agent --id state-agent --place`. `./attn agent list` may show `state-agent` as `launching` for a moment. Re-read `./attn agent list` until the state is something else, with a deadline. `bridge wait '{"target":{"key":"sidebar.session.state-agent.state"}}'` answers, an image named `Claude Code · idle`.
+- **Working, then waiting.** Run `wsctl input --id <terminal> --text "hello" --enter`. For at least 1.5 seconds `./attn agent list` shows `working`. Then `./attn agent list` shows `waiting_input` with TURN `owed`. `./attn agent peek state-agent` shows `state: waiting_input` and `turn: owed to this session`. In the app, `bridge wait '{"target":{"key":"sidebar.session.state-agent.state","name":"Claude Code · waiting input"}}'` answers.
+- **A silent turn ends idle.** Run `wsctl input --id <terminal> --text "quiet" --enter`. The state goes `working`, then `idle`, and the same wait with `Claude Code · idle` answers.
 - **An agent reads the list.** Run `wsctl input --id <terminal> --text "who" --enter`. `./attn agent peek state-agent` shows a table with the columns ID, NAME, AGENT, MEMBER, PROFILE, STATE and TURN, with `state-agent` as `working` while it ran the command.
 - **Needs approval.**
-  - With the agent idle at its prompt, report a permission prompt the way Claude Code's Notification hook does: run `echo '{"notification_type":"permission_prompt","message":"Allow edit?"}' | ./attn _hook-notification <terminal>`. It exits 0 and prints nothing. `./attn agent list` shows `pending_approval`, and the sidebar row reads `Claude · pending approval`.
+  - With the agent idle at its prompt, report a permission prompt the way Claude Code's Notification hook does: run `echo '{"notification_type":"permission_prompt","message":"Allow edit?"}' | ./attn _hook-notification <terminal>`. It exits 0 and prints nothing. `./attn agent list` shows `pending_approval`, and the sidebar row reads `Claude Code · pending approval`.
   - Press ⌘⇧H with `bridge key '{"chord":"mod+shift+h"}'`. `bridge tree` shows `home.session.state-agent` inside the list `home.group.pending`, named "Pending approval", with the value `pending_approval`.
   - Press ⌘K with `bridge key '{"chord":"mod+k"}'`. `palette.row.agent:state-agent.state` and `palette.row.agent:state-agent.status` read `approval`. Press `Escape`.
   - Answer the permission prompt by sending the agent a prompt, `wsctl input --id <terminal> --text "hello" --enter`. The state goes `working`, then `waiting_input`. `bridge wait '{"target":{"key":"home.group.waiting"}}'` answers, named "Waiting for input", with `home.session.state-agent` in it. Press ⌘K again: the palette row reads `waiting`.
@@ -75,11 +75,11 @@ Preconditions:
 - **Peek is passive.** Run `./attn agent peek state-agent` twice. The `since` time on the state line does not move, and the agent's screen shows no input.
 - **A Claude suggestion.** The mock agent has no suggestions. A labelled peek ends with `composer: the text on the ❯ line is Claude's suggestion, not typed by the user`, and `--json` has `screen.composer_suggestion: true`.
 - **A goal keeps the turn working.** The mock agent has no goals, so `./scripts/test-go.sh --packages -run 'TestRealClaude.*(Goal|Stops)|TestEscWhileRealClaudesGoal|TestAnAPIErrorAfterRealClaudesGoal' ./cmd/attnd` drives real `claude` against a mock API. The session stays `working` while a goal refuses each stop, and `./attn state explain` holds no `classifier` row until the turn ends: when the goal is met, or when Claude Code stops asking after 9 refusals in a row.
-- **Stopped.** Run `wsctl kill-session --id state-agent`. `./attn agent list` shows `idle`, peek shows `process exited with code`, `./attn state explain state-agent --json` holds an observation with source `resolver`, claim `idle` and detail `process_exited`, and the sidebar row reads `Claude · idle` again. See [agent-launch.md](agent-launch.md) for resuming the agent.
+- **Stopped.** Run `wsctl kill-session --id state-agent`. `./attn agent list` shows `idle`, peek shows `process exited with code`, `./attn state explain state-agent --json` holds an observation with source `resolver`, claim `idle` and detail `process_exited`, and the sidebar row reads `Claude Code · idle` again. See [agent-launch.md](agent-launch.md) for resuming the agent.
 - **Activity lines.**
   - Run `./attn activity`. It prints `presence:` and a tier, then `activity: off (Settings › Background agents › Session activity)`.
-  - Press ⌘, with `bridge key '{"chord":"mod+,"}'`, then `bridge press '{"target":{"key":"settings.nav.backgroundAgents"}}'`. `settings.activity.toggle` reads "Enable", disabled, with the description "Choose an agent first".
-  - Run `./attn settings set activity.enabled true`. `./attn activity` prints `activity: on, but not runnable: session activity has no agent selected: choose claude or codex`, and `bridge wait '{"target":{"key":"settings.activity.toggle","name":"Disable"}}'` answers.
+  - Press ⌘, with `bridge key '{"chord":"mod+,"}'`, then `bridge press '{"target":{"key":"settings.nav.backgroundAgents"}}'`. The switch `settings.activity.toggle` is named "Generate activity lines", disabled and unchecked, with the description "Choose an agent first".
+  - Run `./attn settings set activity.enabled true`. `./attn activity` prints `activity: on, but not runnable: session activity has no agent selected: choose claude or codex or opencode`, and `bridge tree` marks `settings.activity.toggle` `checked`.
   - Run `./attn activity clear state-agent`: it prints `cleared the activity line for state-agent`.
   - Put the setting back with `./attn settings set activity.enabled false`, and press `Escape`.
 - **Proof.** In `$P`, keep `./attn agent list --json` after each step, `./attn agent peek state-agent` after the reply, the approval and the stop, `./attn state explain state-agent --json`, `./attn activity` before and after the setting, `bridge tree` after the approval and after the answer, and `bridge shot '{"path":"<P>/state-home.png"}'` with the home screen showing the pending group, where `<P>` is the folder's path written out. Name each file for its way in, such as `state-approval-list.json`.
@@ -89,7 +89,7 @@ Preconditions:
 - **Durability across restarts**: after an app or daemon restart, each live agent's monitor reads the agent's state again on the machine where the agent runs. A machine restart marks the agents attn can bring back `recoverable`, and attn restarts them at once; a shell stays `recoverable` until it is opened.
 - **Linux**: `attn agent list`, `attn agent peek`, `attn state explain`, and `attn activity` work the same on Linux; in the app, `session.goToDashboard` is Ctrl+Alt+H, `ui.actionMenu` is Ctrl+Shift+K, and `ui.openSettings` is Ctrl+Shift+,.
 - **Outposts**: an agent on an outpost is watched by a monitor on that machine. While the agent's host is offline, the agent's row stays and attn marks it offline.
-- **Profiles**: `attn agent list` names every session on the daemon, across profiles, with a PROFILE column. The sidebar and home screen show the current profile's agents.
+- **Profiles**: `attn agent list` run inside a session names that session's profile only, and a plain shell names every profile, with a PROFILE column. The sidebar and home screen show the current profile's agents.
 - **Performance and idle cost**: the state dot and logo are drawn still, with no animation in any state. `internal/sessionmonitor/cost_bench_test.go` and `internal/transcript/parser_bench_test.go` measure reading transcripts. A change to the state indicator needs the repaint check in `docs/internal/perf-testing.md`.
 - **Harnesses**: Claude Code reports through hooks, attn's mod and its terminal title. Codex reports through hooks and its app-server. A plugin harness reports through its plugin's adapter. `docs/internal/harnesses.md` records each harness's facts.
 - **Compatibility across versions**: Claude Code sessions launched before todo tracking was removed still call `attn _hook-todo`, which exits 0. Older launches carry their terminal identity as `ATTN_SESSION_ID` instead of `ATTN_TERMINAL_ID`. A Claude Code session launched before its mod reported stops still calls `attn _hook-stop` at every Stop, a refused one included, and its mod reports none, until the session is reloaded.

@@ -32,6 +32,7 @@ plant a seed from it. The user can also send attn vents to attn's maintainers.
 
 - `attn vent --about attn|tools "<text>"` (or `--file <path>` or stdin), `attn vent withdraw <id>`, and the `/mcp` tools `vent` and `vent_withdraw` (`cli/attn/src/commands/vent`). `--session <id>` acts as another session.
 - Prompts: the vent guidance in the launch instructions, only when usage analytics was on at launch: `internal/prompts/content/session/vent-guidance.md`, then `vent-tools.md` when tool vents were on or `vent-attn-only.md`, then `vent-rules.md`. How launch instructions reach each harness is in [agent-guidance.md](agent-guidance.md).
+- The `a-reflect` skill proposes one `attn vent --about attn` for findings about skills attn installs, and sends it only once the user approves.
 
 ### Triggers
 
@@ -64,7 +65,7 @@ Preconditions:
 
 `<terminal>` below is the `runtime_id` of the agent's tile in `wsctl list`. `<vent>` is the first vent's id from the agent's reply. Send the prompts in this order: the list shows new vents newest first.
 
-- **Guidance at launch.** Run `wsctl add-session --cwd $A --agent claude --label vent-agent --id vent-agent --cols 200` and re-run `ls $A/.attn-mock-agent/` until it lists a `.jsonl` file, with a deadline that fails the run. `grep -c "attn vent --about attn" $A/.attn-mock-agent/*.jsonl` prints 1, and so does `grep -c "attn vent --about tools"` on the same file.
+- **Guidance at launch.** Run `wsctl add-session --cwd $A --agent claude --label vent-agent --id vent-agent --cols 200` and re-run `ls $A/.attn-mock-agent/` until it lists a `.jsonl` file, with a deadline that fails the run. A Claude launch gets attn's tools, which carry the vent guidance, so the launch record names the attn server (`grep -c -- "--mcp-config" $A/.attn-mock-agent/*.jsonl` prints 1) and carries no CLI vent lines (`grep -c "attn vent --about" $A/.attn-mock-agent/*.jsonl` prints 0). The same guidance, as a launch without the tools reads it, comes from `./attn prompts render session launch --set vent_enabled=true`, which holds `attn vent --about attn`; adding `--set agent_tools=true` leaves that line out.
 - **Send, and the one-per-turn limit.** Run `wsctl input --id <terminal> --text "vent twice" --enter`. `./attn agent peek vent-agent` shows `vent <vent> recorded. Keep working; nobody replies to vents.`, then a `mock agent error:` block that ends with `vent refused: the limit is 1 vent per turn, and this turn already has <vent>. Withdraw it (attn vent wit`. Match the refusal's first words (see Gotchas).
 - **Withdraw.** Run `wsctl input --id <terminal> --text "withdraw <vent>" --enter`. Peek shows `Withdrew <vent>.`
 - **A tool vent, then a new attn vent.** Run `wsctl input --id <terminal> --text "tools" --enter`, then `wsctl input --id <terminal> --text "settle" --enter`. Peek shows a `recorded` line with a new id after each prompt.

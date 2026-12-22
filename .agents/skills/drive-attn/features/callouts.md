@@ -17,7 +17,7 @@ ends the callout with Esc, once the card has the keyboard. Callouts are always o
 
 ### People
 
-- The callout card (`native/crates/attn-app/src/callouts.rs`), `callout`, is a dialog named "Callout from <agent>". It shows the pointing agent's name and the step count ("<i> of <n>", `callout.count`), the text (`callout.text`), and "↵ Next", or on the last step "↵ Done", or "↵ Go there" when that step names an agent or desktop (`callout.next`). It also shows "End callout" (`callout.end`). A step whose anchor is not on screen says "<anchor> isn't on screen" (`callout.unanchored`).
+- The callout card (`native/crates/attn-app/src/callouts.rs`), `callout`, is a dialog named "Callout from <agent>". It shows the pointing agent's name and the step count ("<i> of <n>", `callout.count`), the text (`callout.text`), and "Next", or on the last step "Done", or "Go there" when that step names an agent or desktop (`callout.next`), with "↵" while the card has the keyboard. It also shows "End callout" (`callout.end`). A step whose anchor is not on screen says "<anchor> isn't on screen" (`callout.unanchored`).
 - Where people see what agents do: the card names the agent that points, and the ring (`callout.ring`) marks what it points at.
 - Their own shell: `attn callout show --session <id>` to point from a session.
 
@@ -75,7 +75,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/callouts.rs`.
+- Wire: `native/crates/attn-app/tests/wire/callouts.rs`, and `native/crates/attn-app/tests/wire/sidebar.rs` for a callout on the sidebar.
 
 ## Gotchas
 

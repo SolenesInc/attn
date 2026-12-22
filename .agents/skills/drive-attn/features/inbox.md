@@ -33,7 +33,7 @@ queue. `internal/inbox/` and `internal/daemon/inbox_delivery.go` own delivery.
 ### Agents
 
 - `attn agent` (`cli/attn/src/commands/agent/`, `internal/catalog/content/agent.yaml`, `internal/daemon/commands_agent.go`; each verb is also the MCP tool `agent_<verb>`):
-  - `msg <session-or-member-or-seed> "text"` (`--source-session`, `--steer`, `--interrupt`, `--as-user`, `--json`)
+  - `msg <session-or-member-or-seed> "text"` (`--source-session`, `--steer`, `--interrupt`, `--as-user`, `--profile`, `--json`)
   - `msg-status <message-id>` (`--session`, `--json`)
   - `inbox [message-id]` (`--limit`, `--session`, `--json`)
 - Prompts & references:
@@ -46,7 +46,7 @@ queue. `internal/inbox/` and `internal/daemon/inbox_delivery.go` own delivery.
 - Item arrival, an ended ring, a safe prompt, or overtime rings the session reading the address, retrying up to 3 attempts 5 minutes apart (`internal/daemon/inbox_delivery.go`).
 - Mail for a crew member between sessions starts a session first ([crew.md](crew.md)).
 - Seed mail that ends a seed's wait resumes a closed session tender first when `garden.tender_resume` is on ([garden.md](garden.md) `seed-wait`); other seed updates wait in the seed's mailbox.
-- Seed updates ([garden.md](garden.md)), PR watch updates ([pull-requests.md](pull-requests.md)), answers ([asks.md](asks.md)), quick captures ([quick-capture.md](quick-capture.md)), authorization changes ([delegation.md](delegation.md)), crew notices ([crew.md](crew.md)), and attention supervisor notices ([queue-flow.md](queue-flow.md)) arrive through this inbox.
+- Seed updates ([garden.md](garden.md)), PR watch updates ([pull-requests.md](pull-requests.md)), answers ([asks.md](asks.md)), quick captures ([quick-capture.md](quick-capture.md)), authorization changes ([delegation.md](delegation.md)), artifact comments ([artifacts.md](artifacts.md)), view and surface answers, crew notices ([crew.md](crew.md)), and attention supervisor notices ([queue-flow.md](queue-flow.md)) arrive through this inbox.
 
 ## Driving it
 

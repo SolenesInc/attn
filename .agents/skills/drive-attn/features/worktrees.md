@@ -39,7 +39,7 @@ restore, discard, and inspect removed worktrees.
 
 ### Agents
 
-- `attn worktree` (`cli/attn/src/commands/worktree.rs`): `list` and `log` (`--repo`, `--limit`, `--json`), `keep`, `unkeep`, `delete` (`--save-changes <token>`, `--close-sessions`), `restore`, `discard` (`--confirm <token>`), `refresh`, and `preview` (`--json`). `list`, `delete`, `restore`, and `discard` take `--profile` (overridden inside a session); none needs a session.
+- `attn worktree` (`cli/attn/src/commands/worktree.rs`): `list` and `log` (`--repo`, `--limit`, `--json`), `keep`, `unkeep`, `delete` (`--save-changes <token>`, `--close-sessions`), `restore` (`--generation <id>`), `discard` (`--confirm <token>`, `--generation <id>`), `refresh`, and `preview` (`--json`). `list`, `delete`, `restore`, and `discard` take `--profile` (overridden inside a session); none needs a session.
 - `attn delegate --new-worktree` (`--branch` with `--from`, or `--existing-branch`, and `--worktree-path`) creates a worktree for a delegate ([delegation.md](delegation.md)).
 - What agents read: removing a worktree logs `attn <removed|deleted> the worktree <path> (branch <branch> of <repository>): <reason>.` on each seed that worked there (`internal/daemon/worktree_sweep.go`).
 
@@ -124,7 +124,7 @@ Preconditions:
 ## Tests
 
 - Wire: `native/crates/attn-app/tests/wire/ledger/worktrees.rs`, `native/crates/attn-app/tests/wire/launcher.rs`, `internal/daemon/launch_worktree_wire_test.go`, `internal/daemon/worktree_*_wire_test.go`, `internal/daemon/worktree_wire_test.go`, `internal/daemon/plugin_worktree_wire_test.go`, `internal/daemon/plugin_worktree_setup_wire_test.go`, `internal/daemon/delegate_checkout_wire_test.go`.
-- Stack: `cmd/attnd/session_reopen_outpost_stack_test.go`.
+- Stack: `cmd/attnd/session_reopen_outpost_stack_test.go`, `cmd/attnd/remote_worktree_delete_stack_test.go`, `cmd/attnd/remote_worktree_sweep_stack_test.go`, `internal/daemon/launch_worktree_stack_test.go`, `internal/daemon/worktree_*_stack_test.go`.
 - Kernel: `internal/git/worktree_test.go`.
 
 ## Gotchas

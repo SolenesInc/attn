@@ -27,7 +27,7 @@ a crew member that every profile has.
 - `crew-resume`: bring back a member's stopped session as the member while between sessions (via tile open, `attn session reopen`, seed Resume, or reload), refusing if another session is live or the member is retired.
 - `crew-clear`: keep a member in session across `/clear` (Claude Code) or `/clear` and `/new` (Codex) in its terminal, with `attn crew prime` re-reading its orientation.
 - `crew-letter`: file a shift-handoff letter with `attn handoff`, closing the session or starting a successor on the new harness when a harness switch is pending.
-- `crew-apply`: apply saved launch settings and charter to a running member — reloading in place on the same harness or requesting a letter to switch harnesses (cancelable by restoring the harness or closing).
+- `crew-apply`: apply saved launch settings and charter to a running member — reloading in place on the same harness and session kind, or requesting a letter to switch harness or between chat and terminal (cancelable by restoring the harness or closing).
 - `crew-mailbox`: deliver items addressed to a member to its current session, starting a session when the member is between sessions.
 - `chief-member`: give every profile a permanent Chief crew member (addressed as `chief` under any name) that cannot be retired, follows `queue_crew_enabled`, and carries chief privileges on its live session.
 - `chief-slot`: show the Chief's sidebar pill in both flows, opening a setup popover before a harness is configured and otherwise opening or starting the Chief with quick menu actions.

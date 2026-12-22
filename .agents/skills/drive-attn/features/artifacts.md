@@ -28,13 +28,14 @@ defaults.
 - Opening in a tile: ⌘-click on an `attn://artifact/<id>` link in a desktop terminal, or a click on one in a markdown, review or seed tile, docks the artifact tile to its right, one tile per artifact on a desktop; a link in an ask's own terminal opens the Asks panel tab instead, and without a web engine (Linux) the tile offers "Open in browser" (`native/crates/attn-app/src/artifact/tile.rs`, `internal/daemon/desktop_tiles.go`).
 - Direct browser view: `http://<id>.localhost:<daemon port>/` on the home or an outpost serves the artifact alone (`internal/daemon/artifacts.go`).
 - Commenting: in the Mac app, the tab's bar names who receives comments ("Comments go to `<name>`", or disables Comment beside "Nobody receives comments: `<why>`"), and its Comment button or ⌥⌘/ toggles comment mode (Enter or Add gathers a comment, Shift-Enter adds a line, Escape leaves; `native/crates/attn-app/src/artifact/bar.rs`, `artifact/comments.rs`); on the browser page, Comment stays visible only while someone receives comments, with Add/Enter, Shift-Enter, Cancel, Escape, and Send (`internal/daemon/artifact_page/`); on a paired phone, tap Comment on the artifact screen (`internal/daemon/home_gateway_artifacts.go`).
+- A newer version: the tab's bar offers "New version `<n>`" with the pull-request refresh key (⌘R, `session.refreshPrs`).
 - Their own shell: `attn artifact` verbs below; `artifacts_enabled` in Settings → Agents and models → Session defaults ([settings.md](settings.md)).
 
 ### Agents
 
 - `attn artifact`: `publish <file> [--name] [--states a,b] [--width <px>]`, `list`, `show <name|id>`, `withdraw <name|id>`, and the `/mcp` tools `artifact_publish`, `artifact_list`, `artifact_show`, and `artifact_withdraw` (`internal/catalog/content/artifact.yaml`, `cli/attn/src/commands/artifact`).
 - Page API: an artifact opened from an ask in the Mac app or on a phone proposes an answer via `window.attn.answer({question, choice})` or `{question, text}` (`native/crates/attn-app/src/asks/proposals.rs`).
-- Prompts: `attn skill --reference artifacts` (`internal/prompts/content/skills/attn/references/artifacts.md`), session map (`internal/prompts/content/session/attn-map/artifact.md`), ask rules (`internal/prompts/content/ask/visuals-artifact.md`), `attn ask --help`, and the view guide (`internal/viewlang/catalog/reference.go`).
+- Prompts: `attn skill --reference artifacts` (`internal/prompts/content/skills/attn/references/artifacts.md`), session map (`internal/prompts/content/session/attn-map/artifact.md`), the answer's artifact lines (`internal/prompts/content/ask/artifacts-seen.md`, `entry-artifact.md`), ask rules (`internal/prompts/content/ask/visuals-artifact.md`), `attn ask --help`, and the view guide (`internal/viewlang/catalog/reference.go`).
 
 ### Triggers
 
@@ -51,8 +52,18 @@ Preconditions: a named instance (`make install INSTANCE=<name>`) and an agent se
 5. `attn artifact withdraw <name>` makes both addresses answer 410, and an open page says "This artifact was withdrawn."
 6. To check the page's guards against a hostile artifact in headless Chromium, run `pnpm --dir internal/daemon/testdata/artifact-browser install` and `pnpm --dir internal/daemon/testdata/artifact-browser exec playwright install chromium`, then `ATTN_TEST_CHROMIUM=1 ./scripts/test-go.sh --packages -count=1 -v -run 'Chromium|TheArtifactsBrowserPage' ./internal/daemon`, which also checks that an open page hides Comment once nobody receives comments. Without `ATTN_TEST_CHROMIUM` the test skips. CI's Daemon (1) job sets it.
 
+## Contexts
+
+- **Outposts**: the home serves each artifact and an outpost proxies it.
+- **Profiles**: an artifact and its list belong to one profile.
+- **Linux**: the app has no web engine there, so a tile offers "Open in browser".
+
 ## Tests
 
 - Wire: `internal/daemon/artifacts_wire_test.go`, `internal/daemon/home_gateway_artifacts_wire_test.go`, `internal/daemon/artifact_comments_wire_test.go`, `internal/daemon/ask_artifact_answers_wire_test.go`, `internal/daemon/artifact_browser_wire_test.go`, `internal/daemon/artifact_tile_wire_test.go`, `native/crates/attn-app/tests/wire/artifacts.rs`, `native/crates/attn-app/tests/wire/artifact_tile.rs`.
 - Stack: `internal/daemon/artifacts_outpost_stack_test.go`.
 - Kernel: `internal/artifactsnap/artifactsnap_test.go`, `mobile/app/src/Artifacts.play.test.ts`, `mobile/app/src/artifactPage.test.ts`.
+
+## Gotchas
+
+- CI runs only the hostile-artifact Chromium test. The test that hides Comment runs only with its recipe's command, and the rest of the browser page is driven by hand.

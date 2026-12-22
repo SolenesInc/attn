@@ -29,6 +29,7 @@ delegate to, in the automations queue, which the user visits with ⌘⇧J.
 
 ### People
 
+- **Sessions module** (`internal/modules/builtin/sessions/sessions.luau`): runs `automations.toggle` and `session.nextRun` ([modules.md](modules.md)).
 - **Keys** (`native/crates/attn-app/src/keymap.rs`): ⌘⇧J (`session.nextRun`) opens the oldest automations queue turn; ⌘⇧E settles an automations queue turn in either flow ([queue-flow.md](queue-flow.md)).
 - **Palette** (`native/crates/attn-app/src/palette/commands.rs`): `automations` ("Show automations" / "Hide automations"), `next-run-needing-you` ("Jump to the oldest automation turn"), and "Settle this agent" ([queue-flow.md](queue-flow.md)).
 - **Title bar** (`native/crates/attn-app/src/title_bar.rs`): `titlebar.automations` ("Show Automations" / "Hide Automations").
@@ -43,7 +44,7 @@ delegate to, in the automations queue, which the user visits with ⌘⇧J.
 ### Agents
 
 - `attn automation` (`internal/catalog/content/automation.yaml`) and MCP tools `automation_<verb>`: `validate --file`, `apply --file` (`--launch-desktop`, `--desktop-name`), `list`, `show <id>` (YAML unless `--json`), `run <id>` (`--input-file`, `--pr-url`, `--request-id`), `runs <id>`, `enable <id>`, `disable <id>`, `delete <id>`, `cleanup <id>`, and `set <id>` (`--launch-desktop`, repeatable `--path <field>=<path>` for `location.path`, `repository_sources.default.path`, `repository_sources.overrides.<repository>.path`, `launch.executable`; see [outposts.md](outposts.md)), all taking `--profile`. `automation_run` returns once recorded (`pending`) while `automation_runs` tracks delivery; the CLI waits until the session launches. Launch desktops are in [desktops.md](desktops.md).
-- Prompts: a run's opening combines delegation identity, automation prompt, seed and checks, optional self-close guidance when `join_queue` is false, and PR untrusted-data rules (`internal/prompts/content/delegation/identity.md`, `seed.md`, `seed-checks.md`, `seed-no-checks.md`, `internal/prompts/content/automation/target.md`, `data.md`, `local-review.md`, `close-when-done.md`, `close-when-done-tools.md`, `end-turn.md`); later occurrences ringing a kept session include the matching `join_queue` and `attn turn open` instructions (`occurrence-note.md`, `in-queue.md`, `open-turn.md`, `open-turn-tools.md`).
+- Prompts: a run's opening combines delegation identity, automation prompt, seed and checks, optional self-close guidance when `join_queue` is false, and PR untrusted-data rules (`internal/prompts/content/delegation/identity.md`, `seed.md`, `seed-checks.md`, `seed-no-checks.md`, `internal/prompts/content/automation/target.md`, `data.md`, `local-review.md`, `close-when-done.md`, `close-when-done-tools.md`, `end-turn.md`, the session start cause `internal/prompts/content/session/start-cause-automation.md`, a member's run `automation/member-message.md`); later occurrences ringing a kept session include the matching `join_queue` and `attn turn open` instructions (`occurrence-note.md`, `in-queue.md`, `open-turn.md`, `open-turn-tools.md`).
 
 ### Triggers
 
@@ -227,7 +228,7 @@ EOF
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/automations.rs`, `native/crates/attn-app/tests/wire/automations/form.rs`, `native/crates/attn-app/tests/wire/automations/runs.rs`, `internal/daemon/automation_*_wire_test.go`, `internal/daemon/automations_queue_wire_test.go`, `internal/daemon/automation_wire_test.go`, `internal/daemon/garden_profile_automations_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/automations.rs`, `native/crates/attn-app/tests/wire/automations/form.rs`, `native/crates/attn-app/tests/wire/automations/runs.rs`, `native/crates/attn-app/tests/wire/sidebar_automation.rs`, `internal/daemon/automation_*_wire_test.go`, `internal/daemon/automations_queue_wire_test.go`, `internal/daemon/automation_wire_test.go`, `internal/daemon/garden_profile_automations_wire_test.go`.
 - Stack: `internal/daemon/automation_codex_launch_stack_test.go`.
 - Kernel: `internal/automation/automation_test.go`, `internal/automation/schedule_test.go`.
 

@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-Every action has a shortcut, listed in a cheat sheet and rebindable. The cheat
+Keyboard actions are listed in a cheat sheet and rebindable; many palette commands have no shortcut. The cheat
 sheet shows the keys by category. The editor lets the user rebind an action by
 recording a combination or a two-step chord, warns when the keys belong to
 another action, and resets or unbinds an action. It also lets the user choose which
@@ -11,8 +11,7 @@ restarts.
 ## Sub-features
 
 - `cheatsheet`: every shortcut by category, with its keys, and the vim keys documents read by and lists move by while `vim_mode_enabled` is on ([markdown.md](markdown.md)).
-- `shortcut-editor`: rebind by recording keys, reset one, unbind one, or restore every default.
-- `conflicts`: the editor asks to Reassign when another action holds the keys, and refuses keys that a required action holds.
+- `shortcut-editor`: rebind by recording keys, reset one, unbind one, or restore every default. On macOS it opens with the "Quick Capture · system-wide" section, whose global shortcut records there ([quick-capture.md](quick-capture.md)).- `conflicts`: the editor asks to Reassign when another action holds the keys, and refuses keys that a required action holds.
 - `protected`: Settings, Keyboard shortcuts and Quit can be rebound but never unbound.
 - `chords`: a leader combination, then one key, within 600 ms.
 - `dock`: the shortcuts the sidebar dock shows, in order, and the dock hidden or shown.
@@ -36,6 +35,8 @@ restarts.
 None as a verb. An agent can only read or reset `keybindings_config` as a setting, see [settings.md](settings.md). The Chief's onboarding prompt (`internal/prompts/content/skills/attn/references/onboarding.md`) names ⌘K, ⇧⌘K, ⌘, and ⌘/, points the user to "Customize keyboard shortcuts" and has the Chief read `attn settings get keybindings_config`.
 
 ## Driving it
+
+On macOS, recording reads physical keys, so drive it with system input in the macOS VM.
 
 Preconditions:
 

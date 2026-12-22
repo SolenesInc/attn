@@ -15,8 +15,15 @@ for provider in "$@"; do
   "$ATTN_TEST_ACCOUNTS" install "$provider" "$home"
   case $provider in
     claude)
+      command -v jq > /dev/null || { echo "drive-attn: jq is not on PATH on $(hostname)" >&2; exit 1; }
       claude=$(command -v claude) || { echo "drive-attn: claude is not on PATH on $(hostname)" >&2; exit 1; }
-      printf '#!/bin/sh\nexport CLAUDE_CONFIG_DIR=%s/.claude ANTHROPIC_CONFIG_DIR=%s/.config/anthropic\nexec %s "$@"\n' "$home" "$home" "$claude" > "$home/bin/claude"
+      cat > "$home/bin/claude" <<WRAPPER
+#!/bin/sh
+export CLAUDE_CONFIG_DIR=$home/.claude ANTHROPIC_CONFIG_DIR=$home/.config/anthropic
+token=\$(jq -r '.env.CLAUDE_CODE_OAUTH_TOKEN // empty' $home/.claude/settings.json 2>/dev/null)
+[ -z "\$token" ] || export CLAUDE_CODE_OAUTH_TOKEN="\$token"
+exec $claude "\$@"
+WRAPPER
       chmod +x "$home/bin/claude"
       ;;
   esac

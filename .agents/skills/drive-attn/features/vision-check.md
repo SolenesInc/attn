@@ -61,7 +61,7 @@ printf 'PNG pixels' > $P/shot.png
 
 ## Tests
 
-- Stack: `cmd/attnd/vision_check_stack_test.go` plays the reference's `headless/vision-check` recording as `claude`.
+- Stack: `cmd/attnd/vision_check_stack_test.go` plays the reference's `headless/vision-check` recording as `claude`, and `cmd/attnd/vision_check_real_claude_stack_test.go` runs a real Claude Code.
 
 ## Gotchas
 

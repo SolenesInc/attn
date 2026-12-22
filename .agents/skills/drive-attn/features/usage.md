@@ -15,7 +15,7 @@ the session compacts at a token budget they choose.
 - `ledger-usage`: the same usage on each ledger row and in `attn session show`.
 - `context-cap`: cap a Claude Code or Codex session's context window, relaunching the agent to compact at the cap.
 - `prices`: price overrides per model, and which model a usage is billed as.
-- `background-caps`: context window caps for the chief and for background model tasks.
+- `background-caps`: the context window cap for background model tasks (`headless_context_window_cap`), and a per-harness default for new terminal sessions (`default_terminal_context_window_cap_<harness>`).
 
 ## How to get to it
 
