@@ -1,0 +1,1 @@
+The glossary now names the **bot profile**: a bot's name and description, like a bio. The bot page's entry uses that name instead of "details", so agents have one word for it. No text in the app changes.
