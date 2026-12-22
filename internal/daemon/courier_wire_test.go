@@ -470,29 +470,87 @@ func TestAChatRowsReplyInFlightWhenTheClientLeavesTheChatsProfileIsNotSent(t *te
 }
 
 func TestAClientThatSwitchesProfileWhileACourierOpensGetsNothingMoreOfThatChat(t *testing.T) {
+	for _, after := range []struct {
+		name string
+		back bool
+	}{{"and stays away", false}, {"and comes back", true}} {
+		t.Run(after.name, func(t *testing.T) {
+			w := newWorld(t, fakeagent.Codex)
+			carried := w.PauseAt(pausepoint.ChatWatchCarried)
+			app := w.App()
+			sender := w.App()
+			home := app.SelectedProfile()
+			side := createProfile(app, "Side")
+			session := idleChat(t, w, app)
+			screen := watchChat(t, app, session, "screen-1", nil)
+			carried.Await()
+			screen.next()
+
+			selectProfile(app, side.ID)
+			if after.back {
+				selectProfile(app, home)
+			}
+			switched := app.EventCount()
+			chatTurn(t, sender, session, "words-1", "after the switch")
+			carried.Release()
+			courierEnded(app, "screen-1")
+			for _, raw := range app.Log()[switched:] {
+				var event struct {
+					Event   string `json:"event"`
+					Courier string
+				}
+				if json.Unmarshal(raw, &event) == nil && event.Event == testworld.EventCourierFrame && event.Courier == "screen-1" {
+					t.Errorf("the client got a courier message of the watch its switch ended: %s", raw)
+				}
+			}
+		})
+	}
+}
+
+func TestAnAcknowledgementSentWhileACourierOpensReachesIt(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	carried := w.PauseAt(pausepoint.ChatWatchCarried)
 	app := w.App()
+	session := idleChat(t, w, app)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	carried.Await()
+	unacknowledged := len(screen.next().Load)
+	for i := range 4 {
+		chatTurn(t, app, session, "words-"+strconv.Itoa(i), testworld.Incompressible(uint64(i), 9000))
+	}
+	for unacknowledged < courier.SendAhead {
+		unacknowledged += len(screen.next().Load)
+	}
+
+	held := screen.n
+	screen.ack(held)
+	want := allChatRows(t, app, session)
+	carried.Release()
+	if caughtUp := screen.next(); caughtUp.N != held+1 || len(screen.rows) != want {
+		t.Errorf("after an acknowledgement of %d sent before the courier opened it sent n %d holding %d rows, want n %d with all %d rows", held, caughtUp.N, len(screen.rows), held+1, want)
+	}
+}
+
+func TestACourierThatOpensAfterItsClientLeftWaitsTheGraceTimeForItToComeBack(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	carried := w.PauseAt(pausepoint.ChatWatchCarried)
+	disconnected := w.PassesOf(pausepoint.PtySizesReleased)
+	app := w.App()
 	sender := w.App()
-	side := createProfile(app, "Side")
 	session := idleChat(t, w, app)
 	screen := watchChat(t, app, session, "screen-1", nil)
 	carried.Await()
 	screen.next()
 
-	selectProfile(app, side.ID)
-	switched := app.EventCount()
-	chatTurn(t, sender, session, "words-1", "after the switch")
+	app.Close()
+	<-disconnected
 	carried.Release()
-	courierEnded(app, "screen-1")
-	for _, raw := range app.Log()[switched:] {
-		var event struct {
-			Event   string `json:"event"`
-			Courier string
-		}
-		if json.Unmarshal(raw, &event) == nil && event.Event == testworld.EventCourierFrame && event.Courier == "screen-1" {
-			t.Errorf("the client got a courier message of a chat in the profile it left: %s", raw)
-		}
+	w.awaitTimer(courier.GraceTimer)
+
+	chatTurn(t, sender, session, "words-1", "while away")
+	back := screen.resumeOn(w.App(), session)
+	if gap := back.next(); gap.N != screen.n+1 || gap.Fresh {
+		t.Errorf("the client came back to n %d fresh %v, want the gap as n %d", gap.N, gap.Fresh, screen.n+1)
 	}
 }
 
