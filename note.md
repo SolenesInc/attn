@@ -1,0 +1,1 @@
+The outpost tools stack test expects `?map=launch` on the address an outpost's Claude is given, as every Claude launch has had since 93c7b1a2b. No product change: a probe of the test's outpost launch showed the whole intent map in Claude's launch instructions, so the server rightly sends no second copy. This turns `Daemon (3)` green again.
