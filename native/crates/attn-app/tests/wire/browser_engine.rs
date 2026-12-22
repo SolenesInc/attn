@@ -400,6 +400,45 @@ fn chromium_never_starts_when_the_keychain_refuses_its_key() {
     );
 }
 
+/// What the browser tile says above its page about its engine.
+fn tile_notice(world: &World) -> Option<String> {
+    let key = format!("tile.{BROWSER}.engine.{DESKTOP}");
+    world.screen().find(Target::key(&key))?.name
+}
+
+#[test]
+fn a_browser_tile_that_falls_back_to_webkit_says_why_and_one_that_runs_as_chosen_says_nothing() {
+    let says = |world: &World, why: &str| {
+        let said = tile_notice(world).unwrap_or_default();
+        assert!(said.contains(why), "the tile says {said:?}, not {why:?}");
+    };
+
+    let (mut world, _engines) = start(&[ON], false);
+    press(&mut world, Action::DockAsks);
+    says(&world, "no Chromium engine");
+    drop(world);
+
+    let (mut world, engines) = start_in(
+        &[ON],
+        frameworks_folder(true),
+        tempfile::tempdir().expect("a temporary folder"),
+        row(vec![artifact_tile()]),
+    );
+    engines.unready.replace(Some("no key".into()));
+    lay_out(&mut world, both_tiles(), 2);
+    press(&mut world, Action::DockAsks);
+    says(&world, "no key");
+    drop(world);
+
+    let (world, engines) = start_on_desktop(&[ON]);
+    assert_eq!(tile_notice(&world), None, "Chromium runs");
+    let (mut world, _engines) = relaunch(&[ON], world, engines);
+    press(&mut world, Action::DockAsks);
+    says(&world, "failed when attn last started");
+    turn_off(&mut world);
+    assert_eq!(tile_notice(&world), None, "the person chose WebKit");
+}
+
 const DEVTOOLS: &str = "tile.tile-browser.devtools";
 
 fn devtools_asked(engine: &Engine, page: &PageId) -> usize {

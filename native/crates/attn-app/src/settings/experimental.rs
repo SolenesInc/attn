@@ -99,21 +99,14 @@ fn chromium_engine(state: &State, t: &Tokens) -> Vec<Block> {
                 .chain(extensions::blocks(state, t))
                 .collect();
         }
-        Some(TileEngine::Stopped) => Notice::error(
-            key,
-            "Chromium failed when attn last started, so browser tiles run on WebKit. Turn Chromium off and on, then restart attn, to try again.",
-        ),
-        Some(TileEngine::Failed(why)) => Notice::error(
-            key,
-            format!("Chromium did not start: {why}. Browser tiles run on WebKit."),
-        ),
-        Some(TileEngine::NoEngine) => Notice::info(
-            key,
-            "This build of attn has no Chromium engine, so browser tiles run on WebKit.",
-        ),
         Some(TileEngine::WebKit) => {
             Notice::info(key, "Browser tiles run on Chromium when attn next starts.")
         }
+        Some(fallen_back) => match fallen_back.why_not_chromium() {
+            Some(why) if fallen_back == TileEngine::NoEngine => Notice::info(key, why),
+            Some(why) => Notice::error(key, why),
+            None => return Vec::new(),
+        },
         None => return Vec::new(),
     };
     vec![notice.build(t)]

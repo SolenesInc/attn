@@ -1,6 +1,6 @@
 use attn_client::TileKey;
 use attn_ui::Tokens;
-use attn_ui::blocks::{LinkBar, Page, Prose, Tabs};
+use attn_ui::blocks::{LinkBar, Notice, Page, Prose, Tabs};
 use attn_ui::system::{IconButton, IconSize, Size, icon_button};
 use rune::{El, Tx, col};
 use rune_kit::TextInput;
@@ -62,6 +62,7 @@ pub(crate) fn page_area(state: &State, page: &TileKey, t: &Tokens) -> El {
             .min_h(0.0)
             .children(favorites_bar(state, page, t))
             .children(strip.map(|strip| tab_strip(page, &strip, t)))
+            .children(fallback_notice(state, page, t))
             .child(area);
     }
     let key = format!("tile.{}.unavailable", page.tile);
@@ -76,6 +77,20 @@ pub(crate) fn page_area(state: &State, page: &TileKey, t: &Tokens) -> El {
             )
             .build(key, t),
     )
+}
+
+/// Says why the tile runs on WebKit though the person turned Chromium on. Each engine keeps its own
+/// sign-ins, so the switch looks like being signed out.
+fn fallback_notice(state: &State, page: &TileKey, t: &Tokens) -> Option<El> {
+    if !attn_client::setting::on(&state.facts.settings, super::CHROMIUM) {
+        return None;
+    }
+    let why = super::tile_engine(&state.shared)?.why_not_chromium()?;
+    let said = format!("{why} Your Chromium sign-ins are kept, but do not work here.");
+    let key = format!("tile.{}.engine.{}", page.tile, page.desktop);
+    Some(attn_ui::finder::notices(vec![
+        Notice::warn(key, said).build(t),
+    ]))
 }
 
 pub(crate) fn pin_label(pinned: bool) -> &'static str {

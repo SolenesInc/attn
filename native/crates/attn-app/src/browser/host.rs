@@ -307,6 +307,24 @@ pub enum TileEngine {
     Failed(String),
 }
 
+impl TileEngine {
+    /// Why browser tiles run on WebKit though the person turned Chromium on, and what to do.
+    pub fn why_not_chromium(&self) -> Option<String> {
+        match self {
+            TileEngine::WebKit | TileEngine::Chromium => None,
+            TileEngine::NoEngine => Some(
+                "This build of attn has no Chromium engine, so browser tiles run on WebKit.".into(),
+            ),
+            TileEngine::Stopped => Some(
+                "Chromium failed when attn last started, so browser tiles run on WebKit. Turn Chromium off and on, then restart attn, to try again.".into(),
+            ),
+            TileEngine::Failed(why) => Some(format!(
+                "Chromium did not start: {why}. Browser tiles run on WebKit."
+            )),
+        }
+    }
+}
+
 struct Hosts {
     webkit: Box<dyn BrowserHost>,
     profiles: Option<PathBuf>,
