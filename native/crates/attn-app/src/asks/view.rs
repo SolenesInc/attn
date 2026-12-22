@@ -1082,6 +1082,18 @@ fn article(
         blocks.push(follows(state, &ask.id, re, &prose, t));
     }
     let opening = super::opening(state, ask);
+    if brief && let Some(subject) = opening.subject.filter(|_| super::subject_adds(ask)) {
+        let (subject, _, marked) = prose.line(subject);
+        blocks.push(Block::custom(
+            "asks.subject.block",
+            marked(
+                words(subject, Type::Small, t.text_secondary)
+                    .key("asks.subject")
+                    .selectable(true)
+                    .wrap(),
+            ),
+        ));
+    }
     if let Some(subject) = opening.subject.filter(|_| !brief) {
         let (subject, _, marked) = prose.line(subject);
         blocks.push(Block::custom(

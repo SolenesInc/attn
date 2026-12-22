@@ -166,6 +166,48 @@ func TestAnAnswerFromThePhoneToABotsAskIsItsOneAnswer(t *testing.T) {
 	}
 }
 
+func followUp(app *testworld.Peer, ask, text string) protocol.AskFollowUpResultMessage {
+	app.T.Helper()
+	request := uuid.NewString()
+	return testworld.Request(app, protocol.AskFollowUpMessage{Cmd: protocol.CmdAskFollowUp, RequestID: request, AskID: ask, Text: text},
+		protocol.EventAskFollowUpResult, func(r protocol.AskFollowUpResultMessage) bool { return r.RequestID == request })
+}
+
+func TestAFollowUpOnAnAnsweredAskReadsAsOneLineInABotsChatAndAsEveryFollowUpElsewhere(t *testing.T) {
+	const line = "The user followed up on \"What first?\": Leave out the yearly ones."
+	w := newWorld(t, fakeagent.Claude)
+	app, cli, ledger := idleBot(t, w, fakeagent.Claude)
+	setSetting(t, app, "asks_enabled", "true")
+	follow := func(session protocol.SessionID) (string, []chatRow) {
+		asked := askFrom(t, cli, session, "", firstJobAsk, "What first?", w.Path("shop"))
+		mark := len(app.Log())
+		requireAnswered(t, app, asked.ID, protocol.AskAnswer{Key: "q1", Picked: []string{"Find renewals"}})
+		w.HeadlessTask().Answer("On it.")
+		turnEnded(app, string(session), mark)
+		mark = len(app.Log())
+		if r := followUp(app, asked.ID, "Leave out the yearly ones."); !r.Success {
+			t.Fatalf("following up on %s: %s", asked.ID, protocol.Deref(r.Error))
+		}
+		task := w.HeadlessTask()
+		task.Answer("Left out.")
+		turnEnded(app, string(session), mark)
+		return task.Prompt, readChatRows(t, app, protocol.ChatRowsMessage{SessionID: session}).Rows
+	}
+
+	given, rows := follow(ledger.SessionID)
+	if !strings.HasSuffix(given, line) {
+		t.Errorf("the bot was given %q, want it to end with %q", given, line)
+	}
+	if !slices.Contains(rowTexts(rows), "user: "+line) {
+		t.Errorf("the bot's chat holds %q, want the follow-up %q as a message", rowTexts(rows), line)
+	}
+
+	given, _ = follow(protocol.SessionID(chatAtRest(t, w, app, fakeagent.Claude)))
+	if !strings.Contains(given, "They have likely moved on") || strings.Contains(given, line) {
+		t.Errorf("an agent that is no bot was given %q, want the follow-up every agent reads", given)
+	}
+}
+
 func TestAnAskABotWithdrewReadsAsNone(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli, ledger := idleBot(t, w, fakeagent.Claude)

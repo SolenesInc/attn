@@ -11,6 +11,7 @@ use attn_protocol::{Ask, AskReply};
 use attn_tile::{AskPart, Data};
 use rune::{ClipboardContent, El, Key, KeyEvent, TextEdit, Tx};
 
+use super::inline::Line;
 use super::{Draft, Kind, Stop, view};
 use crate::State;
 
@@ -211,6 +212,14 @@ pub(super) fn brief(state: &State, ask: &Ask) -> bool {
             Some(reply) => one_choice(reply),
             None => (state.window.asks.drafts.get(&ask.id)).is_none_or(Draft::only_picks),
         }
+}
+
+/// Whether the subject of `ask` says more than its first question does.
+pub(super) fn subject_adds(ask: &Ask) -> bool {
+    let subject = Line::plain(&ask.subject);
+    super::questions(ask)
+        .next()
+        .is_none_or(|question| Line::plain(&question.prompt).trim() != subject.trim())
 }
 
 fn one_choice(reply: &AskReply) -> bool {

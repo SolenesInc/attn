@@ -590,7 +590,7 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 		}
 	}
 	answer := inbox.Item{ID: itemID, To: to, Kind: inbox.AskAnswer, Source: stored.ID, Text: d.addressedText(stored, to, text)}
-	if _, bots := d.botOfSession(stored.SessionID); bots && to == stored.To && d.holdsInbox(stored.SessionID, to) {
+	if d.askedInBotChat(stored, to) {
 		answer.Key = askAnsweredKey + stored.ID
 		if answer.Text, err = ask.ReplyToBot(wire, msg.Answers, protocol.Deref(msg.Note), files, msg.ArtifactsSeen, names); err != nil {
 			return err
@@ -613,6 +613,12 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 		return fmt.Errorf("save the answer: %w", err)
 	}
 	return nil
+}
+
+// askedInBotChat reports whether a bot asked from its own chat and `to` is that chat.
+func (d *Daemon) askedInBotChat(asked store.Ask, to who.Address) bool {
+	_, bots := d.botOfSession(asked.SessionID)
+	return bots && to == asked.To && d.holdsInbox(asked.SessionID, to)
 }
 
 func (d *Daemon) answerArtifactNames(profileID string, msg *protocol.AskAnswerMessage) map[string]string {
@@ -854,6 +860,11 @@ func (d *Daemon) followUpAsk(msg *protocol.AskFollowUpMessage, profileID string)
 		return nil, err
 	}
 	followUp := inbox.Item{ID: itemID, To: to, Kind: inbox.AskAnswer, Source: stored.ID, Text: d.addressedText(stored, to, text)}
+	if d.askedInBotChat(stored, to) {
+		if followUp.Text, err = ask.FollowUpToBot(shown.wire, msg.Text); err != nil {
+			return nil, err
+		}
+	}
 	if seedID, seed := stored.To.TenderOf(); seed {
 		note := garden.Note{Seed: seedID, Kind: garden.NoteKindAnswer, Body: text}
 		_, _, err = d.mintAndWriteNote(note, false, "", func(write store.DocumentWrite, fact store.BusEvent, events []store.BusEvent, now time.Time) (store.DocumentWriteResult, []int64, error) {

@@ -24,7 +24,7 @@ use crate::State;
 use crate::shell::Layer;
 use crate::sidebar::queue;
 
-use place::{answer_with, brief, taken};
+use place::{answer_with, brief, subject_adds, taken};
 pub(crate) use place::{part, reads};
 pub(crate) use saving::poll as save_drafts;
 pub(crate) use view::{
