@@ -115,4 +115,13 @@ pub const COMMANDS: &[Command] = &[
             Arg { name: "id", cli: Cli::Pos, value: Value::Int, source: Source::Given, required: true, list: false },
         ],
     },
+    Command {
+        name: "revert",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "id", cli: Cli::Pos, value: Value::Int, source: Source::Given, required: true, list: false },
+        ],
+    },
 ];

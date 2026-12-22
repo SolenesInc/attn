@@ -30,6 +30,7 @@ func (d *Daemon) automationCommands() map[string]command.Handler {
 		"automation runs":    command.Typed(d.runAutomationRuns),
 		"automation cleanup": command.Typed(d.runAutomationCleanup),
 		"automation delete":  command.Typed(d.runAutomationDelete),
+		"automation revert":  command.Typed(d.runAutomationRevert),
 	}
 }
 
@@ -61,12 +62,8 @@ func (d *Daemon) runAutomationApply(_ context.Context, c command.Caller, args co
 		return nil, err
 	}
 	definition, err := d.automationApplyWithGuards(d.life.Context(), args.Definition, scope, scope, nil, nil, &launchDesktopWrite{ref: optional(args.LaunchDesktop), name: optional(args.DesktopName)})
-	var refusal *automationRefusal
-	if errors.As(err, &refusal) {
-		return nil, command.Refuse(refusal.Code, "%s", protocol.MentionedText(refusal.Err))
-	}
 	if err != nil {
-		return nil, err
+		return nil, automationCommandRefusal(err)
 	}
 	return d.buildAutomationDefinitionSummary(*definition, nil), nil
 }
@@ -252,6 +249,34 @@ func (d *Daemon) runAutomationDelete(_ context.Context, c command.Caller, args c
 		return nil, automationFailed(result.Error)
 	}
 	return protocol.AutomationDeleteResult{Deleted: id}, nil
+}
+
+func (d *Daemon) runAutomationRevert(_ context.Context, c command.Caller, args command.AutomationRevertArgs) (any, error) {
+	id, err := automationID(args.ID)
+	if err != nil {
+		return nil, err
+	}
+	scope, err := d.automationScope(c)
+	if err != nil {
+		return nil, err
+	}
+	definition, err := d.automationRevert(d.life.Context(), scope, id)
+	if err != nil {
+		return nil, automationCommandRefusal(err)
+	}
+	result := protocol.AutomationRevertResult{ID: id, Removed: definition.DeletedAt != nil}
+	if !result.Removed {
+		result.Definition = protocol.Ptr(d.buildAutomationDefinitionSummary(*definition, nil))
+	}
+	return result, nil
+}
+
+func automationCommandRefusal(err error) error {
+	var refusal *automationRefusal
+	if errors.As(err, &refusal) {
+		return command.Refuse(refusal.Code, "%s", protocol.MentionedText(refusal.Err))
+	}
+	return err
 }
 
 func nonNil(values []string) []string {

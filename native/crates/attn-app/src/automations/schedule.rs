@@ -37,14 +37,16 @@ pub(crate) enum Tab {
     Every,
     Days,
     Monthly,
+    Once,
     Cron,
 }
 
 impl Tab {
-    pub(crate) const ALL: [(Tab, &'static str, &'static str); 4] = [
+    pub(crate) const ALL: [(Tab, &'static str, &'static str); 5] = [
         (Tab::Every, "every", "Every"),
         (Tab::Days, "days", "On days"),
         (Tab::Monthly, "monthly", "Monthly"),
+        (Tab::Once, "once", "Once"),
         (Tab::Cron, "cron", "Cron"),
     ];
 }
@@ -114,7 +116,7 @@ impl Friendly {
                 hour,
                 minute,
             },
-            Tab::Every | Tab::Cron => Friendly::Every {
+            Tab::Every | Tab::Once | Tab::Cron => Friendly::Every {
                 unit: Unit::Minutes,
                 n: 30,
                 window: None,

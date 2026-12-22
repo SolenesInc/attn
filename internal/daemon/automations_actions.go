@@ -145,6 +145,9 @@ func (d *Daemon) actionAutomationValidate(msg *protocol.AutomationValidateMessag
 			_, _, err = d.addressAutomationMember(spec, profile.ID)
 		}
 	}
+	if err == nil {
+		err = spec.Trigger.Schedule.RefusePassedOneTime(d.clock.Now())
+	}
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
 		return result
@@ -160,12 +163,17 @@ func (d *Daemon) actionAutomationSchedulePreview(msg *protocol.AutomationSchedul
 		Event:     protocol.EventAutomationSchedulePreviewResult,
 		RequestID: msg.RequestID,
 	}
-	compiled, err := automation.CompileSchedule(automation.ScheduleSpec{Cron: msg.Cron, TimeZone: msg.TimeZone})
+	schedule := automation.ScheduleSpec{Cron: msg.Cron, At: protocol.Deref(msg.At), TimeZone: msg.TimeZone}
+	now := d.clock.Now()
+	compiled, err := automation.CompileSchedule(schedule)
+	if err == nil {
+		err = schedule.RefusePassedOneTime(now)
+	}
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
 		return result
 	}
-	upcoming := compiled.Upcoming(d.clock.Now(), automationSchedulePreviewRuns)
+	upcoming := compiled.Upcoming(now, automationSchedulePreviewRuns)
 	result.Success = true
 	result.Times = make([]string, len(upcoming))
 	for i, at := range upcoming {
@@ -324,7 +332,11 @@ func (d *Daemon) buildAutomationDefinitionSummary(def store.AutomationDefinition
 		summary.ApprovalNotice = d.automationApprovalNotice(spec.Launch.Driver)
 	}
 	if spec.Trigger.Schedule != nil {
-		summary.ScheduleCron = protocol.Ptr(spec.Trigger.Schedule.Cron)
+		if spec.Trigger.Schedule.OneTime() {
+			summary.ScheduleAt = protocol.Ptr(spec.Trigger.Schedule.At)
+		} else {
+			summary.ScheduleCron = protocol.Ptr(spec.Trigger.Schedule.Cron)
+		}
 		summary.ScheduleTimeZone = protocol.Ptr(spec.Trigger.Schedule.TimeZone)
 		if next, due := d.automationNextRun(def, *spec.Trigger.Schedule, d.clock.Now()); due {
 			summary.NextRunAt = protocol.Ptr(next.Format(time.RFC3339))

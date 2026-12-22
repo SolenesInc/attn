@@ -742,12 +742,7 @@ func deleteProfileAutomations(tx *sql.Tx, profileID string) error {
 			return err
 		}
 	}
-	for _, table := range []string{
-		"automation_occurrences",
-		"automation_guard_checks",
-		"automation_provider_cursors",
-		"automation_review_request_edges",
-	} {
+	for _, table := range automationDefinitionTables {
 		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE definition_id IN (SELECT id FROM automation_definitions WHERE profile_id = ?)`, profileID); err != nil {
 			return err
 		}

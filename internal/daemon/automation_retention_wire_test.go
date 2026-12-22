@@ -1,10 +1,12 @@
 package daemon_test
 
 import (
+	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,7 +73,7 @@ location: {type: directory, path: %q}
 			"failing":   {runs["failing"][4], runs["failing"][3]},
 			"cancelled": {runs["cancelled"][1]},
 			"pending":   {runs["pending"][1], runs["pending"][0]},
-			"deleted":   {runs["deleted"][1]},
+			"deleted":   {},
 		} {
 			if got := automationRunIDs(automationRuns(t, cli, definitions[id])); !slices.Equal(got, want) {
 				t.Errorf("%s keeps runs %v, want %v", id, got, want)
@@ -165,6 +167,79 @@ func TestRetentionRemovesFinishedCleanCheckoutsAndKeepsDirtyAndLiveOnes(t *testi
 	if _, err := os.Stat(filepath.Join(worktree("dirty"), "notes.txt")); err != nil {
 		t.Errorf("the sweep lost the dirty checkout's notes: %v", err)
 	}
+}
+
+func TestARemovedAutomationLeavesNothingBehindAfterFourteenDays(t *testing.T) {
+	inProcess(t, needsTrace)
+	inBubble(t, func(t *testing.T, w *world) {
+		cli := w.Client()
+		if err := os.MkdirAll(w.Path("check"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		ran := 0
+		automationUnreachableFolder(t, w, "gone", func() {
+			ran = applyAutomation(t, cli, automationScheduleSpec(w, "ran", "gone", "singleton", "latest")).ID
+		})
+		neverRan := applyAutomation(t, cli, manualAutomation(w, "Never run.")).ID
+		kept := applyAutomation(t, cli, manualAutomation(w, "Kept.")).ID
+		w.advance(3 * time.Minute)
+		if len(automationRuns(t, cli, ran)) == 0 {
+			t.Fatal("the scheduled automation has not run")
+		}
+		for _, id := range []int{ran, neverRan} {
+			if err := cli.AutomationDelete(id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		rows := func(id int) map[string]int {
+			t.Helper()
+			db, err := sql.Open("sqlite3", "file:"+filepath.Join(w.Dir, "home.db")+"?mode=ro")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			counts := map[string]int{}
+			for table, column := range map[string]string{"automation_definitions": "id", "automation_runs": "definition_id", "automation_definition_versions": "definition_id"} {
+				count := 0
+				if err := db.QueryRow("SELECT COUNT(*) FROM "+table+" WHERE "+column+" = ?", id).Scan(&count); err != nil {
+					t.Fatal(err)
+				}
+				counts[table] = count
+			}
+			return counts
+		}
+		sleepThenSweep := func(down time.Duration) {
+			w.stop()
+			w.elapse(down)
+			w.start()
+			cli = w.Client()
+			w.advance(time.Hour + time.Minute)
+		}
+
+		sleepThenSweep(13*24*time.Hour - 2*time.Hour)
+		for id, wantRuns := range map[int]bool{ran: true, neverRan: false} {
+			left := rows(id)
+			t.Logf("automation %d the day before: %v", id, left)
+			if left["automation_definitions"] != 1 || left["automation_definition_versions"] != 2 || (left["automation_runs"] > 0) != wantRuns {
+				t.Errorf("13 days after its removal automation %d keeps %v, want its row, two versions, runs=%t", id, left, wantRuns)
+			}
+		}
+
+		sleepThenSweep(24 * time.Hour)
+		for _, id := range []int{ran, neverRan} {
+			left := rows(id)
+			t.Logf("automation %d after 14 days: %v", id, left)
+			if left["automation_definitions"]+left["automation_definition_versions"]+left["automation_runs"] != 0 {
+				t.Errorf("14 days after its removal automation %d still keeps %v, want nothing", id, left)
+			}
+			if _, err := cli.AutomationRevert(id); err == nil || !strings.Contains(err.Error(), "not found") {
+				t.Errorf("reverting purged automation %d = %v, want it not found", id, err)
+			}
+		}
+		if !automationIsListed(t, cli, kept) {
+			t.Error("the sweep took an automation nobody removed")
+		}
+	})
 }
 
 func automationRunIDs(runs []protocol.AutomationRunSummary) []string {

@@ -3411,7 +3411,8 @@ model AutomationValidateMessage {
 model AutomationSchedulePreviewMessage {
   cmd: "automation_schedule_preview";
   request_id?: string;
-  cron: string;
+  cron: string; // Empty when at is given.
+  at?: string; // One local date and time in time_zone, such as 2026-12-23T09:00.
   time_zone: string;
 }
 
@@ -8079,6 +8080,8 @@ model AutomationDefinitionSummary {
   revision: int32;
   trigger_type: string;
   schedule_cron?: string;
+  // One local date and time in schedule_time_zone; the home removes the automation once it has passed.
+  schedule_at?: string;
   schedule_time_zone?: string;
   next_run_at?: string;
   location_type?: string;
@@ -8260,6 +8263,13 @@ model AutomationValidateResult {
 
 model AutomationDeleteResult {
   deleted: safeint;
+}
+
+model AutomationRevertResult {
+  id: safeint;
+  removed: boolean;
+  // The automation as the revert left it; absent when the revert removed it.
+  definition?: AutomationDefinitionSummary;
 }
 
 model AutomationCleanupResult {

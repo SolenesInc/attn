@@ -747,7 +747,7 @@ func (p ProfileStore) UpsertAutomationDefinition(id int, name, specJSON string, 
 	return p.store.UpsertAutomationDefinition(id, name, specJSON, p.profileID, now)
 }
 
-func (p ProfileStore) UpsertAutomationDefinitionWithLaunch(id int, name, specJSON string, now time.Time, launch *LaunchDesktopSetting, changedFact ...string) (*AutomationDefinition, error) {
+func (p ProfileStore) UpsertAutomationDefinitionWithLaunch(id int, name, specJSON string, now time.Time, launch *LaunchDesktopSetting, restore bool, changedFact ...string) (*AutomationDefinition, error) {
 	if !p.valid() {
 		return nil, ErrProfileRequired
 	}
@@ -771,7 +771,7 @@ func (p ProfileStore) UpsertAutomationDefinitionWithLaunch(id int, name, specJSO
 			return nil, err
 		}
 	}
-	return p.store.UpsertAutomationDefinitionWithLaunch(id, name, specJSON, p.profileID, now, launch, changedFact...)
+	return p.store.UpsertAutomationDefinitionWithLaunch(id, name, specJSON, p.profileID, now, launch, restore, changedFact...)
 }
 
 func (p ProfileStore) SetAutomationEnabled(id int, enabled bool, now time.Time, facts ...BusEvent) (*AutomationDefinition, bool, error) {

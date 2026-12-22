@@ -201,6 +201,13 @@ func TestTheAppsAutomationCommandsAnswerTheirRequestsAndAnnounceOnlyChanges(t *t
 	if left, err := cli.AutomationDefinitions(); err != nil || len(left.Definitions) != 0 {
 		t.Errorf("definitions after the delete = %+v (%v), want none", left, err)
 	}
+	gone := testworld.Request(app, protocol.AutomationApplyMessage{
+		Cmd: protocol.CmdAutomationApply, DefinitionYaml: automationEditSpec(1, manualAutomation(w, "Check from an editor left open.")),
+		ExpectedID: protocol.Ptr(1), ExpectedRevision: protocol.Ptr(2), RequestID: protocol.Ptr("gone"),
+	}, protocol.EventAutomationApplyResult, automationAnswer[protocol.AutomationApplyResultMessage]("gone"))
+	if gone.Success || protocol.Deref(gone.ErrorCode) != "deleted_elsewhere" {
+		t.Errorf("an app apply after the delete = %+v, want it refused as deleted elsewhere", gone)
+	}
 	if announced := automationEventCount(app, protocol.EventAutomationsChanged); announced != 5 {
 		t.Errorf("the app got %d automations_changed, want one per change and none for the toggles that changed nothing", announced)
 	}
@@ -225,6 +232,9 @@ location: {type: directory, path: %q}
 		return fmt.Sprintf("api_version: attn.dev/automations/v1alpha1\nname: Member case\ntrigger: %s\nmember: chief\nprompt: Check in.\n%s", trigger, extra)
 	}
 	scheduled := "{type: scheduled, schedule: {cron: '0 9 * * *', time_zone: UTC}, catch_up: latest"
+	timed := func(schedule string) string {
+		return member("{type: scheduled, schedule: {"+schedule+"}, catch_up: latest}", "")
+	}
 	for _, tc := range []struct {
 		name    string
 		spec    string
@@ -240,6 +250,13 @@ location: {type: directory, path: %q}
 		{"a member on a continuing schedule", member(scheduled+", continuity: singleton}", ""), "trigger.continuity"},
 		{"a member that names a queue", member("{type: manual}", "join_queue: false\n"), "starts no session, so it cannot configure join_queue"},
 		{"a member nobody has", strings.Replace(member("{type: manual}", ""), "member: chief", "member: nobody", 1), "no crew member"},
+		{"one time still to come", timed("at: '2036-03-30T03:30', time_zone: Europe/Stockholm"), ""},
+		{"one time already past", timed("at: '1999-12-21T09:00', time_zone: UTC"), "1999-12-21T09:00 has passed. It is now "},
+		{"one time with an offset", timed("at: '2036-03-30T03:30+02:00', time_zone: Europe/Stockholm"), "with no offset"},
+		{"one time the clock skips", timed("at: '2036-03-30T02:30', time_zone: Europe/Stockholm"), "the clock skips it"},
+		{"a day the calendar lacks", timed("at: '2036-02-30T09:00', time_zone: UTC"), "must be a local date and time"},
+		{"both a cron and one time", timed("cron: '0 9 * * *', at: '2036-03-30T03:30', time_zone: UTC"), "cron or at, not both"},
+		{"neither a cron nor one time", timed("time_zone: UTC"), "schedule.cron or schedule.at is required"},
 		{"claude", valid("corpus-claude", "claude"), ""},
 		{"a shell, which is no harness", valid("corpus-shell", "shell"), "not available"},
 		{"an unknown driver", valid("corpus-unknown", "totally-not-a-real-agent"), "not available"},

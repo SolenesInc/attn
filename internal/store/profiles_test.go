@@ -686,6 +686,14 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 				return countRows(`SELECT COUNT(*) FROM automation_guard_checks WHERE definition_id = ?`, f.defID)
 			},
 		},
+		"automation_definition_versions": {
+			seed: func(f profileFixture) {
+				mustExec(`INSERT INTO automation_definition_versions (definition_id, revision, spec_json, saved_at) VALUES (?, 1, '{}', ?)`, f.defID, now)
+			},
+			count: func(f profileFixture) int {
+				return countRows(`SELECT COUNT(*) FROM automation_definition_versions WHERE definition_id = ?`, f.defID)
+			},
+		},
 		"automation_provider_cursors": {
 			seed: func(f profileFixture) {
 				mustExec(`INSERT INTO automation_provider_cursors (definition_id, provider, scope, observed_at) VALUES (?, 'scheduled', 'global', ?)`, f.defID, now)

@@ -65,17 +65,18 @@ func (d *Daemon) observeDueSchedules(ctx context.Context, now time.Time) {
 		return
 	}
 	var due []*dueAutomationSchedule
+	var oneTime []int
 	for i := range definitions {
 		definition := definitions[i]
-		if !definition.Enabled {
-			continue
-		}
 		var spec automation.DefinitionSpec
 		if err := json.Unmarshal([]byte(definition.SpecJSON), &spec); err != nil {
 			d.logf("automation schedule observation parse %d: %v", definition.ID, err)
 			continue
 		}
-		if spec.Trigger.Type != "scheduled" {
+		if spec.Trigger.Schedule.OneTime() {
+			oneTime = append(oneTime, definition.ID)
+		}
+		if !definition.Enabled || spec.Trigger.Type != "scheduled" {
 			continue
 		}
 		if item := d.dueAutomationSchedule(definition, spec, now); item != nil {
@@ -128,6 +129,49 @@ func (d *Daemon) observeDueSchedules(ctx context.Context, now time.Time) {
 		}
 		d.advanceAutomationSchedule(item.definition.ID, now)
 	}
+	d.removeFinishedOneTimeAutomations(oneTime, now)
+}
+
+func (d *Daemon) removeFinishedOneTimeAutomations(definitionIDs []int, now time.Time) {
+	if len(definitionIDs) == 0 {
+		return
+	}
+	d.home.automationMu.Lock()
+	defer d.home.automationMu.Unlock()
+	for _, id := range definitionIDs {
+		finished, err := d.oneTimeAutomationFinished(id, now)
+		if err == nil && finished {
+			err = d.removeAutomationLocked(id, now)
+		}
+		if err != nil {
+			d.logf("automation schedule observation remove one-time %d: %v", id, err)
+		}
+	}
+}
+
+func (d *Daemon) oneTimeAutomationFinished(definitionID int, now time.Time) (bool, error) {
+	definition, err := d.store.GetAutomationDefinition(definitionID)
+	if err != nil || definition == nil {
+		return false, err
+	}
+	var spec automation.DefinitionSpec
+	if err := json.Unmarshal([]byte(definition.SpecJSON), &spec); err != nil {
+		return false, err
+	}
+	if passed, err := spec.Trigger.Schedule.OneTimePassed(now); err != nil || !passed {
+		return false, err
+	}
+	if definition.Enabled {
+		cursor, anchored, err := d.store.GetAutomationScheduleCursor(definitionID)
+		if err != nil || !anchored {
+			return false, err
+		}
+		if handled, err := spec.Trigger.Schedule.OneTimePassed(cursor); err != nil || !handled {
+			return false, err
+		}
+	}
+	pending, err := d.store.AutomationHasPendingRun(definitionID)
+	return !pending, err
 }
 
 type dueAutomationSchedule struct {

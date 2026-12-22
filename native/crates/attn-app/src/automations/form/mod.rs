@@ -16,13 +16,15 @@ use rune::{TextEdit, Tx};
 use super::DRAWER;
 use super::schedule::{self, Friendly, Tab};
 use crate::State;
+use crate::calendar;
 use crate::requests::Answer;
 use model::{CatchUp, Continuity, Field, Location, Override, Trigger, Values};
 
-pub(crate) use view::{overlay, view};
+pub(crate) use view::{long_date, overlay, view};
 
 pub(crate) const KEY: &str = "automations.form";
 const REVISION_CONFLICT: &str = "revision_conflict";
+const ONCE_TIME: (u32, u32) = (9, 0);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Load {
@@ -33,11 +35,18 @@ pub(crate) enum Load {
 
 #[derive(Default)]
 pub(crate) struct Preview {
-    asked: Option<(String, String)>,
+    asked: Option<PreviewOf>,
     pub(crate) times: Vec<String>,
     pub(crate) error: Option<String>,
     pub(crate) refused: bool,
     pub(crate) at_ms: i64,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct PreviewOf {
+    cron: String,
+    at: Option<String>,
+    time_zone: String,
 }
 
 pub(crate) struct Form {
@@ -80,6 +89,9 @@ pub(crate) struct Form {
     pub(crate) definition_shown: bool,
     pub(crate) copied: bool,
     pub(crate) cron_tab: bool,
+    pub(crate) once: bool,
+    pub(crate) once_date: TextEdit,
+    pub(crate) once_time: (u32, u32),
     pub(crate) replaced: Option<String>,
     pub(crate) preview: Preview,
     pub(crate) open_select: Option<String>,
@@ -248,6 +260,9 @@ impl Form {
             definition_shown: false,
             copied: false,
             cron_tab: false,
+            once: false,
+            once_date: TextEdit::default(),
+            once_time: ONCE_TIME,
             replaced: None,
             preview: Preview::default(),
             open_select: None,
@@ -287,7 +302,24 @@ impl Form {
             .collect();
         self.errors.clear();
         self.cron_tab = false;
+        self.once = values.at.is_some();
+        let (date, time) = values
+            .at
+            .as_deref()
+            .and_then(|at| at.split_once('T'))
+            .unwrap_or_default();
+        self.once_date = TextEdit::new(date);
+        self.once_time = time
+            .split_once(':')
+            .and_then(|(hour, minute)| Some((hour.parse().ok()?, minute.parse().ok()?)))
+            .unwrap_or(ONCE_TIME);
         self.replaced = None;
+    }
+
+    fn at(&self) -> Option<String> {
+        let (hour, minute) = self.once_time;
+        self.once
+            .then(|| format!("{}T{hour:02}:{minute:02}", self.once_date.text.trim()))
     }
 
     pub(crate) fn values(&self) -> Values {
@@ -297,6 +329,7 @@ impl Form {
             join_queue: self.join_queue,
             trigger: self.trigger,
             cron: self.cron.text.clone(),
+            at: self.at(),
             time_zone: self.time_zone.text.clone(),
             guard: self.guard.text.clone(),
             continuity: self.continuity,
@@ -341,6 +374,9 @@ impl Form {
     }
 
     pub(crate) fn schedule(&self) -> (Tab, Option<Friendly>) {
+        if self.once {
+            return (Tab::Once, None);
+        }
         let friendly = schedule::friendly(&self.cron.text);
         let tab = match &friendly {
             Some(f) if !self.cron_tab => f.tab(),
@@ -671,7 +707,15 @@ pub(crate) fn choose_trigger(state: &mut State, trigger: Trigger) {
 }
 
 pub(crate) fn choose_tab(state: &mut State, tab: Tab) {
+    let tomorrow = calendar::local_day(state.wall_ms()) + 1;
     let Some(f) = form_mut(state) else { return };
+    f.once = tab == Tab::Once;
+    if f.once {
+        if f.once_date.text.is_empty() {
+            f.once_date = TextEdit::new(calendar::date_of_day(tomorrow));
+        }
+        return;
+    }
     if tab == Tab::Cron {
         f.cron_tab = true;
         return;
@@ -796,8 +840,15 @@ pub(crate) fn follow_preview(state: &mut State, tx: &mut Tx) -> bool {
     let Some(f) = form_mut(state) else {
         return false;
     };
-    let wanted = (f.trigger == Trigger::Scheduled && f.load == Load::Ready)
-        .then(|| (f.cron.text.clone(), f.time_zone.text.clone()));
+    let wanted = (f.trigger == Trigger::Scheduled && f.load == Load::Ready).then(|| PreviewOf {
+        cron: if f.once {
+            String::new()
+        } else {
+            f.cron.text.clone()
+        },
+        at: f.at(),
+        time_zone: f.time_zone.text.clone(),
+    });
     let Some(asked) = wanted.filter(|w| f.preview.asked.as_ref() != Some(w)) else {
         return false;
     };
@@ -805,15 +856,16 @@ pub(crate) fn follow_preview(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-fn preview(state: &mut State, (cron, time_zone): (String, String), tx: &mut Tx) {
+fn preview(state: &mut State, of: PreviewOf, tx: &mut Tx) {
     let Some(f) = form_mut(state) else { return };
-    f.preview.asked = Some((cron.clone(), time_zone.clone()));
+    f.preview.asked = Some(of.clone());
     let asked = f.preview.asked.clone();
     state.ask(
         |request_id| AutomationSchedulePreviewMessage {
             request_id: Some(request_id),
-            cron,
-            time_zone,
+            cron: of.cron,
+            at: of.at,
+            time_zone: of.time_zone,
             ..AutomationSchedulePreviewMessage::new()
         },
         move |state, answer, _: &mut Tx| {

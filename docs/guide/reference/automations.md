@@ -43,11 +43,14 @@ For a **Manual** or **Scheduled** trigger, **Folder** is where the agent works.
   controls, or write it on the **Cron** tab. The cron field stays in sync under
   the controls. It takes a standard five-field expression or a descriptor such
   as `@daily` or `@every 90m`. A cron the controls can't write opens on the
-  **Cron** tab and is saved exactly as written. Choosing another tab replaces
-  it and offers **Undo**.
-- **Next runs** and **Time zone**. The next five times, from the scheduler
-  itself, in the time zone you pick. A new automation starts in your local time
-  zone. An invalid schedule shows the error here and holds **Save**.
+  **Cron** tab and is saved exactly as written. Choosing **Every**, **On days**
+  or **Monthly** then replaces it and offers **Undo**. **Once** takes a single
+  date and time instead of a cron. A one-time automation is removed once its
+  time has passed, whether it ran, was skipped or was off.
+- **Next runs** and **Time zone**. The next five times, or the one time of
+  **Once**, from the scheduler itself, in the time zone you pick. A new
+  automation starts in your local time zone. An invalid schedule shows the error
+  here and holds **Save**.
 - **Only run if**. An optional shell command, such as `git rev-parse HEAD`, that
   runs in the folder when the schedule is due. The agent starts only when the
   command succeeds and prints something different from the output of the last
@@ -79,7 +82,8 @@ the ones you changed:
 - **Missed runs**, for a schedule. What Attn does with a scheduled time that
   passed while Attn was off or the automation was disabled. **Run latest**, the
   default, starts one run for the most recent missed time. **Skip** starts a run
-  for a missed time only if Attn notices the miss within 5 minutes.
+  for a missed time only if Attn notices the miss within 5 minutes. A one-time
+  automation that is off at its time is removed without a run.
 - **Works in**, for a manual automation. **Folder**, or **Pull request worktree**.
   With a worktree, **Run now** asks for the pull request's URL.
 - **Local clones**, for a worktree. Repositories to fetch from one of your
@@ -201,7 +205,17 @@ stops, so Attn also tells it to open its turn when the result needs you.
 In the drawer, the checkbox on each row enables or disables the automation,
 and **Edit** opens the form again. When you disable an automation, Attn cancels
 runs that have not started yet. **Delete** in the form removes the
-automation, and its seeds and run history stay.
+automation. Its seeds stay, and its runs stay for 14 days.
+
+`attn automation revert <id>` undoes the newest change to an automation, a
+removal included, and a second revert restores the change. Turning an
+automation on or off is not a change it undoes. Attn keeps the newest 10
+versions of an automation. A removed automation can come back until Attn deletes
+it with its runs and versions, 14 days after its removal or its newest run,
+whichever is later. A one-time automation whose time has passed can't come back,
+so create it again with a new time and no `id`. An automation that comes back
+opens its agents on its own desktop, so choose its launch desktop again if you
+had set one.
 
 The CLI manages automations too. Definitions are YAML. `attn automation show <id>`
 prints a definition, and `--profile <name|id>` picks a profile other than the
@@ -218,7 +232,8 @@ current profile.
 | `attn automation enable <id>`, `disable <id>` | Turns it on or off. |
 | `attn automation set <id> --launch-desktop <own\|digit\|name\|id>` | Sets where its runs start. |
 | `attn automation set <id> --path <field>=<path>` | Points a path of the definition at another folder, such as `location.path`, `repository_sources.default.path` or `launch.executable`. Repeat it for several. |
-| `attn automation delete <id>` | Deletes the automation. Seeds and run history stay. |
+| `attn automation delete <id>` | Deletes the automation. Seeds stay, and runs stay for 14 days. |
+| `attn automation revert <id>` | Undoes the newest change to an automation, a removal included. |
 | `attn automation cleanup <id>` | Removes the worktrees of its finished runs, keeping any with uncommitted changes or a live agent. |
 
 A scheduled definition looks like this:
@@ -241,6 +256,8 @@ location:
   type: directory
   path: /Users/you/projects/api
 ```
+
+A schedule takes `cron` or `at`. `at` is one local date and time, such as 2026-12-23T09:00, in `time_zone`; the automation is removed once that time has passed.
 
 `join_queue` is `true` when the field is missing, as [Two queues](#two-queues)
 says. An automation with `member` starts no agent, so it refuses `join_queue`.
@@ -313,7 +330,7 @@ If the agent has not started yet, Attn cancels the run and notes why on its seed
 <details>
 <summary>Are old runs and worktrees cleaned up?</summary>
 
-Yes. Each hour, Attn keeps the newest 200 runs of each automation and removes any run outside the newest 200 that is more than 14 days old, with its worktree. It keeps any run whose worktree has uncommitted changes or whose agent is still live. `attn automation cleanup <id>` removes finished worktrees right away.
+Yes. Each hour, Attn keeps the newest 200 runs of each automation and removes any run outside the newest 200 that is more than 14 days old, with its worktree. It keeps any run whose worktree has uncommitted changes or whose agent is still live. `attn automation cleanup <id>` removes finished worktrees right away. A removed automation goes with all its runs after 14 days, with the same exceptions.
 </details>
 
 <details>

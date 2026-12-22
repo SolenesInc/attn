@@ -441,6 +441,7 @@ pub(crate) fn trigger_label(definition: &AutomationDefinitionSummary) -> String 
         "manual" => "Manual".into(),
         "github_review_requested" => "GitHub".into(),
         "scheduled" => match (&definition.schedule_cron, &definition.schedule_time_zone) {
+            _ if definition.schedule_at.is_some() => once_label(definition),
             (Some(cron), Some(zone)) if !cron.is_empty() && !zone.is_empty() => {
                 format!("Scheduled — {cron} ({zone})")
             }
@@ -448,6 +449,15 @@ pub(crate) fn trigger_label(definition: &AutomationDefinitionSummary) -> String 
             _ => "Scheduled".into(),
         },
         other => other.to_owned(),
+    }
+}
+
+fn once_label(definition: &AutomationDefinitionSummary) -> String {
+    let at = definition.schedule_at.as_deref().unwrap_or_default();
+    let when = form::long_date(at).unwrap_or_else(|| at.to_owned());
+    match definition.schedule_time_zone.as_deref() {
+        Some(zone) => format!("Once — {when} ({zone})"),
+        None => format!("Once — {when}"),
     }
 }
 

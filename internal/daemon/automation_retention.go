@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -78,9 +79,19 @@ func (d *Daemon) automationRetentionSweepPass(now time.Time) {
 	}
 	keep := automationRetentionKeep()
 	cutoff := now.Add(-automationRetentionMinAge())
+	expired, err := d.store.ListExpiredAutomationDefinitionIDs(cutoff)
+	if err != nil {
+		d.logf("automation retention sweep: list removed definitions: %v", err)
+		return
+	}
 	pruned, keptDirty, boundThread := 0, 0, 0
 	for _, defID := range ids {
-		candidates, err := d.store.ListPrunableAutomationRuns(defID, keep, cutoff)
+		var candidates []store.AutomationRun
+		if slices.Contains(expired, defID) {
+			candidates, err = d.store.ListTerminalAutomationRuns(defID)
+		} else {
+			candidates, err = d.store.ListPrunableAutomationRuns(defID, keep, cutoff)
+		}
 		if err != nil {
 			d.logf("automation retention sweep: list prunable runs for %d: %v", defID, err)
 			continue
@@ -115,6 +126,11 @@ func (d *Daemon) automationRetentionSweepPass(now time.Time) {
 				continue
 			}
 			pruned++
+		}
+	}
+	for _, defID := range expired {
+		if err := d.store.DeleteExpiredAutomationDefinition(defID, cutoff); err != nil {
+			d.logf("automation retention sweep: delete removed definition %d: %v", defID, err)
 		}
 	}
 	if pruned > 0 || keptDirty > 0 || boundThread > 0 {

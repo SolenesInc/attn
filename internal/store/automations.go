@@ -209,9 +209,10 @@ func githubReviewCycleStatus(q automationReviewQueryer, definitionID int, subjec
 }
 
 func (s *Store) UpsertAutomationDefinition(id int, name, specJSON, profileID string, now time.Time) (*AutomationDefinition, error) {
-	return s.UpsertAutomationDefinitionWithLaunch(id, name, specJSON, profileID, now, nil)
+	return s.UpsertAutomationDefinitionWithLaunch(id, name, specJSON, profileID, now, nil, false)
 }
-func (s *Store) UpsertAutomationDefinitionWithLaunch(id int, name, specJSON, profileID string, now time.Time, launch *LaunchDesktopSetting, changedFact ...string) (*AutomationDefinition, error) {
+
+func (s *Store) UpsertAutomationDefinitionWithLaunch(id int, name, specJSON, profileID string, now time.Time, launch *LaunchDesktopSetting, restore bool, changedFact ...string) (*AutomationDefinition, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.home.db == nil {
@@ -225,7 +226,7 @@ func (s *Store) UpsertAutomationDefinitionWithLaunch(id int, name, specJSON, pro
 	activation := id == 0
 	revision := 1
 	enabled := true
-	var oldSpec string
+	var oldSpec, deletedAt string
 	if activation {
 		if _, err := loadLiveProfile(tx, profileID); err != nil {
 			return nil, err
@@ -240,18 +241,23 @@ func (s *Store) UpsertAutomationDefinitionWithLaunch(id int, name, specJSON, pro
 		}
 		id = int(assigned)
 	} else {
-		err := tx.QueryRow(`SELECT revision, spec_json, enabled FROM automation_definitions WHERE id=? AND deleted_at=''`, id).Scan(&revision, &oldSpec, &enabled)
-		if errors.Is(err, sql.ErrNoRows) {
+		err := tx.QueryRow(`SELECT revision, spec_json, enabled, deleted_at FROM automation_definitions WHERE id=?`, id).Scan(&revision, &oldSpec, &enabled, &deletedAt)
+		if errors.Is(err, sql.ErrNoRows) || err == nil && deletedAt != "" && !restore {
 			return nil, fmt.Errorf("automation %d does not exist or was deleted; create a new automation without an id", id)
 		}
 		if err != nil {
 			return nil, err
 		}
-		if oldSpec != specJSON {
-			revision++
-		}
 	}
-	var spec automation.DefinitionSpec
+	restored := deletedAt != ""
+	changed := activation || restored || oldSpec != specJSON
+	if changed && !activation {
+		if err := keepUnversionedAutomationSpec(tx, id); err != nil {
+			return nil, err
+		}
+		revision++
+	}
+	var spec, previous automation.DefinitionSpec
 	if err := json.Unmarshal([]byte(specJSON), &spec); err != nil {
 		return nil, err
 	}
@@ -260,22 +266,30 @@ func (s *Store) UpsertAutomationDefinitionWithLaunch(id int, name, specJSON, pro
 	if err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(`UPDATE automation_definitions SET name=?,enabled=?,revision=?,spec_json=?,updated_at=? WHERE id=?`, name, enabled, revision, string(canonical), formatStoredTime(now), id); err != nil {
+	if _, err := tx.Exec(`UPDATE automation_definitions SET name=?,enabled=?,revision=?,spec_json=?,updated_at=?,deleted_at='' WHERE id=?`, name, enabled, revision, string(canonical), formatStoredTime(now), id); err != nil {
 		return nil, err
 	}
-	stamp, itemID := now.UTC().Format(sortableTimeFormat), strconv.Itoa(id)
-	oldHadMember := false
-	if !activation {
-		var prev automation.DefinitionSpec
-		if json.Unmarshal([]byte(oldSpec), &prev) == nil {
-			oldHadMember = prev.Member != ""
+	if changed {
+		if err := recordAutomationVersion(tx, id, now); err != nil {
+			return nil, err
 		}
 	}
+	if !activation && json.Unmarshal([]byte(oldSpec), &previous) != nil {
+		previous = automation.DefinitionSpec{}
+	}
+	schedule, before := spec.Trigger.Schedule, previous.Trigger.Schedule
+	newOneTime := schedule.OneTime() && (before == nil || *before != *schedule)
+	if newOneTime || restored && schedule != nil {
+		if err := setAutomationScheduleCursor(tx, id, now); err != nil {
+			return nil, err
+		}
+	}
+	stamp, itemID := now.UTC().Format(sortableTimeFormat), strconv.Itoa(id)
 	if spec.Member != "" {
 		_, err = tx.Exec(`DELETE FROM launch_desktops WHERE kind = 'automation' AND item_id = ?`, itemID)
 	} else if launch != nil {
 		err = saveLaunchSetting(tx, stamp, "automation", itemID, *launch, !activation && oldSpec == specJSON)
-	} else if activation || oldHadMember {
+	} else if activation || restored || previous.Member != "" {
 		err = startOnOwnDesktop(tx, "automation", itemID)
 	}
 	if err != nil {
@@ -286,7 +300,7 @@ func (s *Store) UpsertAutomationDefinitionWithLaunch(id int, name, specJSON, pro
 			return nil, err
 		}
 	}
-	if enabled && activation {
+	if enabled && (activation || restored) {
 		if err := activateAutomationReviewRequestsTx(tx, id, now); err != nil {
 			return nil, err
 		}
@@ -618,7 +632,10 @@ func (s *Store) DeleteAutomationDefinition(id int, now time.Time, facts ...BusEv
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec(`UPDATE automation_definitions SET deleted_at=?, updated_at=? WHERE id=? AND deleted_at=''`, formatStoredTime(now), formatStoredTime(now), id)
+	if err := keepUnversionedAutomationSpec(tx, id); err != nil {
+		return err
+	}
+	res, err := tx.Exec(`UPDATE automation_definitions SET deleted_at=?, updated_at=?, revision=revision+1 WHERE id=? AND deleted_at=''`, formatStoredTime(now), formatStoredTime(now), id)
 	if err != nil {
 		return err
 	}
@@ -628,6 +645,9 @@ func (s *Store) DeleteAutomationDefinition(id int, now time.Time, facts ...BusEv
 	}
 	if affected == 0 {
 		return fmt.Errorf("automation %d not found or already deleted", id)
+	}
+	if err := recordAutomationVersion(tx, id, now); err != nil {
+		return err
 	}
 	if _, err := appendBusEventsWith(tx, facts, now); err != nil {
 		return err
@@ -816,7 +836,11 @@ func (s *Store) SetAutomationScheduleCursor(definitionID int, at time.Time) erro
 	if s.home.db == nil {
 		return errors.New("automation persistence unavailable")
 	}
-	_, err := s.home.db.Exec(`INSERT INTO automation_provider_cursors(definition_id,provider,scope,observed_at) VALUES(?,'schedule','*',?) ON CONFLICT(definition_id,provider,scope) DO UPDATE SET observed_at=excluded.observed_at`, definitionID, at.UTC().Format(sortableTimeFormat))
+	return setAutomationScheduleCursor(s.home.db, definitionID, at)
+}
+
+func setAutomationScheduleCursor(db execer, definitionID int, at time.Time) error {
+	_, err := db.Exec(`INSERT INTO automation_provider_cursors(definition_id,provider,scope,observed_at) VALUES(?,'schedule','*',?) ON CONFLICT(definition_id,provider,scope) DO UPDATE SET observed_at=excluded.observed_at`, definitionID, at.UTC().Format(sortableTimeFormat))
 	return err
 }
 
@@ -1362,6 +1386,18 @@ func (s *Store) ListPendingAutomationRuns() ([]AutomationRun, error) {
 	}
 	return out, rows.Err()
 }
+
+func (s *Store) AutomationHasPendingRun(definitionID int) (bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.home.db == nil {
+		return false, errors.New("automation persistence unavailable")
+	}
+	var pending bool
+	err := s.home.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM automation_runs WHERE definition_id=? AND state=?)`, definitionID, AutomationRunStatePending).Scan(&pending)
+	return pending, err
+}
+
 func (s *Store) SetAutomationRunLaunched(id string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

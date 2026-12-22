@@ -16,10 +16,37 @@ type CompiledSchedule struct {
 	location *time.Location
 }
 
+const (
+	localMinute     = "2006-01-02T15:04"
+	giveATimeToCome = "Give a time that is still to come."
+)
+
+type oneTime struct{ at time.Time }
+
+func (o oneTime) Next(after time.Time) time.Time {
+	if after.Before(o.at) {
+		return o.at
+	}
+	return time.Time{}
+}
+
 func CompileSchedule(spec ScheduleSpec) (CompiledSchedule, error) {
-	cronExpr := strings.TrimSpace(spec.Cron)
-	if cronExpr == "" {
-		return CompiledSchedule{}, errors.New("schedule.cron is required")
+	cronExpr, at := strings.TrimSpace(spec.Cron), spec.At
+	switch {
+	case cronExpr == "" && at == "":
+		return CompiledSchedule{}, errors.New("schedule.cron or schedule.at is required")
+	case cronExpr != "" && at != "":
+		return CompiledSchedule{}, errors.New("schedule takes cron or at, not both")
+	case at != "":
+		loc, err := loadTimeZone(spec.TimeZone)
+		if err != nil {
+			return CompiledSchedule{}, err
+		}
+		instant, err := localInstant(at, loc)
+		if err != nil {
+			return CompiledSchedule{}, err
+		}
+		return CompiledSchedule{cron: oneTime{instant}, location: loc}, nil
 	}
 	if strings.HasPrefix(cronExpr, "TZ=") || strings.HasPrefix(cronExpr, "CRON_TZ=") {
 		return CompiledSchedule{}, errors.New("schedule.cron must not embed a TZ=/CRON_TZ= prefix; set schedule.time_zone instead")
@@ -28,18 +55,69 @@ func CompileSchedule(spec ScheduleSpec) (CompiledSchedule, error) {
 	if err != nil {
 		return CompiledSchedule{}, fmt.Errorf("schedule.cron must be a valid cron expression: %w", err)
 	}
-	tz := strings.TrimSpace(spec.TimeZone)
-	if tz == "" {
-		return CompiledSchedule{}, errors.New("schedule.time_zone is required")
-	}
-	loc, err := time.LoadLocation(tz)
+	loc, err := loadTimeZone(spec.TimeZone)
 	if err != nil {
-		return CompiledSchedule{}, fmt.Errorf("schedule.time_zone must be an IANA timezone: %w", err)
+		return CompiledSchedule{}, err
 	}
 	if sched.Next(scheduleValidationSample).IsZero() {
 		return CompiledSchedule{}, fmt.Errorf("schedule.cron %q describes a time that never occurs", cronExpr)
 	}
 	return CompiledSchedule{cron: sched, location: loc}, nil
+}
+
+func loadTimeZone(name string) (*time.Location, error) {
+	tz := strings.TrimSpace(name)
+	if tz == "" {
+		return nil, errors.New("schedule.time_zone is required")
+	}
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		return nil, fmt.Errorf("schedule.time_zone must be an IANA timezone: %w", err)
+	}
+	return loc, nil
+}
+
+func localInstant(at string, loc *time.Location) (time.Time, error) {
+	wall, err := time.Parse(localMinute, at)
+	if err != nil || wall.Format(localMinute) != at {
+		return time.Time{}, fmt.Errorf("schedule.at %q must be a local date and time with no offset, such as 2026-12-23T09:00", at)
+	}
+	_, offsetBefore := wall.Add(-24 * time.Hour).In(loc).Zone()
+	_, offsetAfter := wall.Add(24 * time.Hour).In(loc).Zone()
+	for _, offset := range []int{max(offsetBefore, offsetAfter), min(offsetBefore, offsetAfter)} {
+		instant := wall.Add(-time.Duration(offset) * time.Second).In(loc)
+		if instant.Format(localMinute) == at {
+			return instant, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("schedule.at %s does not exist in %s: the clock skips it", at, loc)
+}
+
+func (s *ScheduleSpec) OneTime() bool {
+	return s != nil && s.At != ""
+}
+
+func (s *ScheduleSpec) OneTimePassed(now time.Time) (bool, error) {
+	if !s.OneTime() {
+		return false, nil
+	}
+	compiled, err := CompileSchedule(*s)
+	if err != nil {
+		return false, err
+	}
+	return len(compiled.Upcoming(now, 1)) == 0, nil
+}
+
+func (s *ScheduleSpec) RefusePassedOneTime(now time.Time) error {
+	passed, err := s.OneTimePassed(now)
+	if err != nil || !passed {
+		return err
+	}
+	loc, err := loadTimeZone(s.TimeZone)
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("%s has passed. It is now %s. %s", s.At, now.In(loc).Format("Mon 2 Jan 2006 15:04 MST"), giveATimeToCome)
 }
 
 func (s CompiledSchedule) DueInstants(cursor, now time.Time, limit int) (instants []time.Time, ok bool) {

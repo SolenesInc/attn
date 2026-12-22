@@ -8,6 +8,7 @@ const REPOSITORY: &str = "Use host/owner/repository, e.g. github.com/SolenesInc/
 const BOTH_LISTS: &str = "This repository is both included and excluded.";
 const LISTED_TWICE: &str = "This repository is already listed.";
 const ABSOLUTE: &str = "Must be an absolute path.";
+const WEEKDAY_MORNINGS: &str = "0 9 * * 1-5";
 pub(crate) const UNEDITABLE_LOCATION: &str =
     "This automation uses a location the form cannot edit. Use the CLI for this definition.";
 
@@ -83,6 +84,7 @@ pub(crate) struct Values {
     pub(crate) join_queue: Option<bool>,
     pub(crate) trigger: Trigger,
     pub(crate) cron: String,
+    pub(crate) at: Option<String>,
     pub(crate) time_zone: String,
     pub(crate) guard: String,
     pub(crate) continuity: Continuity,
@@ -103,7 +105,7 @@ pub(crate) struct Values {
 impl Values {
     pub(crate) fn new(time_zone: &str) -> Values {
         Values {
-            cron: "0 9 * * 1-5".into(),
+            cron: WEEKDAY_MORNINGS.into(),
             time_zone: time_zone.into(),
             catch_up: CatchUp::Latest,
             ..Values::default()
@@ -254,7 +256,10 @@ fn trigger(values: &Values) -> Value {
             trigger.insert("type".into(), json!("scheduled"));
             trigger.insert(
                 "schedule".into(),
-                json!({"cron": values.cron.trim(), "time_zone": values.time_zone}),
+                match &values.at {
+                    Some(at) => json!({"at": at, "time_zone": values.time_zone}),
+                    None => json!({"cron": values.cron.trim(), "time_zone": values.time_zone}),
+                },
             );
             let guard = values.guard.trim();
             if !guard.is_empty() {
@@ -404,7 +409,11 @@ pub(crate) fn values_of(spec_json: &str, local_zone: &str) -> Result<Values, Str
             }
             values.trigger = Trigger::Scheduled;
             values.directory = string(&location["path"]);
-            values.cron = string(&trigger["schedule"]["cron"]);
+            values.at = trigger["schedule"]["at"].as_str().map(str::to_owned);
+            values.cron = match values.at {
+                Some(_) => WEEKDAY_MORNINGS.into(),
+                None => string(&trigger["schedule"]["cron"]),
+            };
             if let Some(zone) = trigger["schedule"]["time_zone"]
                 .as_str()
                 .filter(|z| !z.is_empty())

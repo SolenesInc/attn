@@ -44,6 +44,7 @@ type TriggerSpec struct {
 }
 type ScheduleSpec struct {
 	Cron     string `yaml:"cron,omitempty" json:"cron,omitempty"`
+	At       string `yaml:"at,omitempty" json:"at,omitempty"`
 	TimeZone string `yaml:"time_zone,omitempty" json:"time_zone,omitempty"`
 }
 type RepositoryFilterSpec struct {

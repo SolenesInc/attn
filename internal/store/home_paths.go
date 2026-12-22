@@ -125,20 +125,66 @@ func readAutomationHomeBoundFields(q homeBoundReader) ([]homeBoundField, error) 
 		if err := json.Unmarshal([]byte(body), &spec); err != nil {
 			return nil, fmt.Errorf("automation %d: %w", id, err)
 		}
-		add := func(field, jsonPath, path string) {
-			if path != "" {
-				fields = append(fields, homeBoundField{HomeBoundPath{HomeBoundAutomation, strconv.Itoa(id), name, field, path, profile}, "automation_definitions", jsonPath})
-			}
+		for _, named := range automationSpecPaths(spec) {
+			fields = append(fields, homeBoundField{HomeBoundPath{HomeBoundAutomation, strconv.Itoa(id), name, named.field, named.path, profile}, "automation_definitions", named.jsonPath})
 		}
-		sources := spec.Location.RepositorySources
-		add("location.path", "$.location.path", spec.Location.Path)
-		add("repository_sources.default.path", "$.location.repository_sources.default.path", sources.Default.Path)
-		for _, repo := range slices.Sorted(maps.Keys(sources.Overrides)) {
-			add("repository_sources.overrides."+repo+".path", "$.location.repository_sources.overrides."+strconv.Quote(repo)+".path", sources.Overrides[repo].Path)
-		}
-		add("launch.executable", "$.launch.executable", spec.Launch.Executable)
 	}
 	return fields, rows.Err()
+}
+
+type automationSpecPath struct{ field, jsonPath, path string }
+
+func automationSpecPaths(spec automation.DefinitionSpec) []automationSpecPath {
+	sources := spec.Location.RepositorySources
+	paths := []automationSpecPath{
+		{"location.path", "$.location.path", spec.Location.Path},
+		{"repository_sources.default.path", "$.location.repository_sources.default.path", sources.Default.Path},
+	}
+	for _, repo := range slices.Sorted(maps.Keys(sources.Overrides)) {
+		paths = append(paths, automationSpecPath{"repository_sources.overrides." + repo + ".path", "$.location.repository_sources.overrides." + strconv.Quote(repo) + ".path", sources.Overrides[repo].Path})
+	}
+	paths = append(paths, automationSpecPath{"launch.executable", "$.launch.executable", spec.Launch.Executable})
+	return slices.DeleteFunc(paths, func(p automationSpecPath) bool { return p.path == "" })
+}
+
+func rewriteAutomationVersionPaths(tx *sql.Tx, remaps []PathRemap, sourceHome string) error {
+	rows, err := tx.Query(`SELECT definition_id, revision, spec_json FROM automation_definition_versions`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type rewrite struct {
+		definitionID, revision int
+		jsonPath, moved        string
+	}
+	var rewrites []rewrite
+	for rows.Next() {
+		var (
+			at   rewrite
+			body string
+			spec automation.DefinitionSpec
+		)
+		if err := rows.Scan(&at.definitionID, &at.revision, &body); err != nil {
+			return err
+		}
+		if err := json.Unmarshal([]byte(body), &spec); err != nil {
+			return fmt.Errorf("automation %d version %d: %w", at.definitionID, at.revision, err)
+		}
+		for _, named := range automationSpecPaths(spec) {
+			if moved, ok := FollowNotebook(ExpandFromHome(named.path, sourceHome), remaps); ok {
+				rewrites = append(rewrites, rewrite{at.definitionID, at.revision, named.jsonPath, moved})
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, r := range rewrites {
+		if _, err := tx.Exec(`UPDATE automation_definition_versions SET spec_json = json_set(spec_json, ?, ?) WHERE definition_id = ? AND revision = ?`, r.jsonPath, r.moved, r.definitionID, r.revision); err != nil {
+			return fmt.Errorf("automation %d version %d: %w", r.definitionID, r.revision, err)
+		}
+	}
+	return nil
 }
 
 func rewriteHomeBoundPaths(tx *sql.Tx, remaps []PathRemap, sourceHome string) error {
@@ -164,7 +210,7 @@ func rewriteHomeBoundPaths(tx *sql.Tx, remaps []PathRemap, sourceHome string) er
 			return fmt.Errorf("%s %s %s: %w", field.Record, field.Name, field.Field, err)
 		}
 	}
-	return nil
+	return rewriteAutomationVersionPaths(tx, remaps, sourceHome)
 }
 
 func ExpandFromHome(path, homeDir string) string {

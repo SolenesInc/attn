@@ -13,7 +13,7 @@ groups:
       - {name: profile, placeholder: "<name|id>", doc: "the profile whose automations these are; required outside attn when several profiles exist"}
     sections:
       - title: Commands
-        commands: [automation apply, automation validate, automation list, automation show, automation set, automation enable, automation disable, automation run, automation runs, automation cleanup, automation delete]
+        commands: [automation apply, automation validate, automation list, automation show, automation set, automation enable, automation disable, automation run, automation runs, automation cleanup, automation delete, automation revert]
 
 commands:
   - name: automation apply
@@ -155,3 +155,18 @@ commands:
     args:
       - {name: id, type: automation_id, required: true, cli: pos}
     result: AutomationDeleteResult
+
+  - name: automation revert
+    summary: undo the newest change to an automation
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Brings back the automation from before its newest change. A second revert restores the change. Reverting the change that made an automation removes it, and reverting a removal brings it back. attn keeps the newest 10 versions.
+    args:
+      - {name: id, type: automation_id, required: true, cli: pos}
+    errors:
+      - {code: nothing_to_revert, fix: "Change the automation with {attn automation apply --file <file>}. If it was removed, leave the id out to create it again."}
+      - {code: validation, fix: "Save the definition you want with {attn automation apply --file <file>}. If the automation was removed, leave the id out to create it again."}
+      - {code: revision_conflict, fix: "Read the automation again with {attn automation show <id>}, then revert it if you still want to."}
+    result: AutomationRevertResult

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/automation"
@@ -72,7 +71,7 @@ func (d *Daemon) automationRun(ctx context.Context, scope string, definitionID i
 	if err != nil {
 		return nil, err
 	}
-	run, created, err := d.store.ClaimManualAutomationRun(definitionID, requestID, subjectKey, canonicalInput, def.Revision, string(snapshotJSON), time.Now(), ids)
+	run, created, err := d.store.ClaimManualAutomationRun(definitionID, requestID, subjectKey, canonicalInput, def.Revision, string(snapshotJSON), d.clock.Now(), ids)
 	if err != nil {
 		return nil, err
 	}

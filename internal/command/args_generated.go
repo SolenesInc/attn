@@ -102,6 +102,7 @@ const (
 	CodeNotYours                    = "not_yours"
 	CodeNoteAndClear                = "note_and_clear"
 	CodeNothingToChange             = "nothing_to_change"
+	CodeNothingToRevert             = "nothing_to_revert"
 	CodeNothingToSet                = "nothing_to_set"
 	CodeNothingToUndo               = "nothing_to_undo"
 	CodeOldAndBody                  = "old_and_body"
@@ -184,6 +185,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"automation runs":         {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"automation cleanup":      {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"automation delete":       {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"automation revert":       {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"nothing_to_revert": "Change the automation with {attn automation apply --file <file>}. If it was removed, leave the id out to create it again.", "validation": "Save the definition you want with {attn automation apply --file <file>}. If the automation was removed, leave the id out to create it again.", "revision_conflict": "Read the automation again with {attn automation show <id>}, then revert it if you still want to."}},
 		"bot ls":                  {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"bot show":                {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a bot that bot_ls lists."}},
 		"bot new":                 {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"bad_name": "Give the bot a name of one line that does not look like a bot id.", "exists": "Pick another {name}, or change that bot with bot_set."}},
@@ -539,6 +541,10 @@ type AutomationCleanupArgs struct {
 }
 
 type AutomationDeleteArgs struct {
+	ID *int64 `json:"id,omitempty"`
+}
+
+type AutomationRevertArgs struct {
 	ID *int64 `json:"id,omitempty"`
 }
 

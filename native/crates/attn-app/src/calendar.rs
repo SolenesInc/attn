@@ -95,6 +95,11 @@ pub(crate) fn local_instant(day: i64, seconds: i64) -> i64 {
     (local_s - i64::from(LocalTime::at(first).offset)) * 1000
 }
 
+pub(crate) fn date_of_day(day: i64) -> String {
+    let t = LocalTime::at_offset(day * DAY_S * 1000, 0);
+    format!("{:04}-{:02}-{:02}", t.year, t.month, t.day)
+}
+
 pub(crate) fn day_of_date(date: &str) -> Option<i64> {
     let b = date.trim().as_bytes();
     let digits = |r: std::ops::Range<usize>| {

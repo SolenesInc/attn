@@ -35,6 +35,7 @@ var CommandRuns = map[string]Locator{
 	"automation runs":         LocatorHome,
 	"automation cleanup":      LocatorHome,
 	"automation delete":       LocatorHome,
+	"automation revert":       LocatorHome,
 	"bot ls":                  LocatorHome,
 	"bot show":                LocatorHome,
 	"bot new":                 LocatorHome,

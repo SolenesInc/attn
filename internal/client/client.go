@@ -82,6 +82,10 @@ func (c *Client) AutomationDelete(id int) error {
 	return err
 }
 
+func (c *Client) AutomationRevert(id int) (*protocol.AutomationRevertResult, error) {
+	return commandResult[protocol.AutomationRevertResult](c, "automation revert", "", command.AutomationRevertArgs{ID: automationID(id)})
+}
+
 func (c *Client) AutomationCleanup(id int) (*protocol.AutomationCleanupResult, error) {
 	return commandResult[protocol.AutomationCleanupResult](c, "automation cleanup", "", command.AutomationCleanupArgs{ID: automationID(id)})
 }

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "5413e373f44c";
+pub const PROTOCOL_VERSION: &str = "6938733596a2";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2038,6 +2038,8 @@ pub struct AutomationDefinitionSummary {
     pub profile_name: Option<String>,
     pub revision: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule_cron: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule_time_zone: Option<String>,
@@ -2186,6 +2188,13 @@ pub struct AutomationProvenance {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub superseded: Option<bool>,
     pub trigger_type: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AutomationRevertResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<AutomationDefinitionSummary>,
+    pub id: i64,
+    pub removed: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AutomationRunFix {
@@ -2360,6 +2369,8 @@ impl AutomationRunsResultMessage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationSchedulePreviewMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
     pub cmd: String,
     pub cron: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2370,6 +2381,7 @@ pub struct AutomationSchedulePreviewMessage {
 impl Default for AutomationSchedulePreviewMessage {
     fn default() -> Self {
         Self {
+            at: Default::default(),
             cmd: "automation_schedule_preview".to_string(),
             cron: Default::default(),
             request_id: Default::default(),

@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/protocol"
@@ -72,6 +73,13 @@ func TestHomeMovePreservesMachineTablesOutpostHomeIDAndEachMachinesProjectsDirec
 	homeStore.SetSetting(setting.ProjectsDirectory.Key, "~/Notebook/projects")
 	homeStore.SetSetting("theme", "dark")
 	targetStore.SetSetting(setting.ProjectsDirectory.Key, "~/code")
+	made, err := homeStore.ForProfile(profile.ID).UpsertAutomationDefinition(0, "Site", `{"name":"Site","prompt":"Build.","location":{"path":"/Users/alice/Notebook/projects/site"}}`, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := homeStore.ForProfile(profile.ID).UpsertAutomationDefinition(made.ID, "Site", `{"name":"Site","prompt":"Build.","location":{"path":"/srv/site"}}`, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	if err := homeStore.Snapshot(snapshot); err != nil {
 		t.Fatal(err)
 	}
@@ -104,6 +112,10 @@ func TestHomeMovePreservesMachineTablesOutpostHomeIDAndEachMachinesProjectsDirec
 		t.Fatal(err)
 	}
 	defer reopenedTarget.Close()
+	if versions, err := reopenedTarget.ListAutomationVersions(made.ID); err != nil || len(versions) != 2 ||
+		!strings.Contains(versions[0].SpecJSON, `"/srv/site"`) || !strings.Contains(versions[1].SpecJSON, `"/home/alice/Notebook/projects/site"`) {
+		t.Errorf("the moved automation keeps versions %+v (%v), want the earlier one to follow the Notebook", versions, err)
+	}
 	if owner, ok, err := reopenedTarget.AdapterTerminalOwner("target-term"); err != nil || !ok || owner != "claude" {
 		t.Errorf("new home adapter_terminals target-term = %q, %v, %v; want claude", owner, ok, err)
 	}
@@ -360,6 +372,7 @@ func TestEverySchemaTableIsClassifiedForHomeMove(t *testing.T) {
 		"bots":                              true,
 		"authors":                           true,
 		"automation_continuity_bindings":    true,
+		"automation_definition_versions":    true,
 		"automation_definitions":            true,
 		"automation_guard_checks":           true,
 		"automation_occurrences":            true,

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/client"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -135,6 +137,116 @@ location: {type: directory, path: %q}
 				}
 			})
 		})
+	}
+}
+
+func automationOneTimeSpec(w *world, name, at, catchUp string) string {
+	return fmt.Sprintf(`api_version: attn.dev/automations/v1alpha1
+name: %s
+trigger: {type: scheduled, schedule: {at: %q, time_zone: UTC}, continuity: fresh, catch_up: %s}
+prompt: Remind me.
+launch: {driver: claude}
+location: {type: directory, path: %q}
+`, name, at, catchUp, w.Path("gone"))
+}
+
+func automationIsListed(t *testing.T, cli *client.Client, id int) bool {
+	t.Helper()
+	listed, err := cli.AutomationDefinitions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return slices.ContainsFunc(listed.Definitions, func(d protocol.AutomationDefinitionSummary) bool { return d.ID == id })
+}
+
+func TestAOneTimeAutomationRunsOnceAtItsTimeAndIsThenGoneWhateverHappened(t *testing.T) {
+	inProcess(t, needsTrace)
+	for _, tc := range []struct {
+		name    string
+		catchUp string
+		between func(t *testing.T, w *world, id int)
+		runs    []string
+	}{
+		{"on, saved less than a minute ahead", "latest", func(*testing.T, *world, int) {}, []string{"scheduled:2000-01-01T00:01:00Z"}},
+		{"off at its time", "latest", func(t *testing.T, w *world, id int) { setAutomationEnabled(t, w.Client(), id, false) }, nil},
+		{"home down at its time, latest", "latest", func(t *testing.T, w *world, _ int) { w.stop(); w.advance(time.Hour); w.start() }, []string{"scheduled:2000-01-01T00:01:00Z"}},
+		{"home down at its time, skip", "skip", func(t *testing.T, w *world, _ int) { w.stop(); w.advance(time.Hour); w.start() }, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, w *world) {
+				w.advance(30 * time.Second)
+				var saved protocol.AutomationDefinitionSummary
+				automationUnreachableFolder(t, w, "gone", func() {
+					saved = applyAutomation(t, w.Client(), automationOneTimeSpec(w, "Reminder", "2000-01-01T00:01", tc.catchUp))
+				})
+				if protocol.Deref(saved.ScheduleAt) != "2000-01-01T00:01" || protocol.Deref(saved.NextRunAt) != "2000-01-01T00:01:00Z" {
+					t.Fatalf("saved = %+v, want its one time and that time as its next run", saved)
+				}
+				tc.between(t, w, saved.ID)
+
+				w.advance(time.Minute)
+
+				if automationIsListed(t, w.Client(), saved.ID) {
+					t.Error("the automation is still listed after the tick in which its time had passed")
+				}
+				w.advance(5 * time.Minute)
+				if got := automationOccurrenceKeys(automationRuns(t, w.Client(), saved.ID)); !slices.Equal(got, tc.runs) {
+					t.Errorf("it ran %v, want %v", got, tc.runs)
+				}
+			})
+		})
+	}
+}
+
+func TestAOneTimeAutomationMovedToALaterTimeWaitsForThatTime(t *testing.T) {
+	inProcess(t, needsTrace)
+	inBubble(t, func(t *testing.T, w *world) {
+		cli := w.Client()
+		w.advance(30 * time.Second)
+		id := 0
+		automationUnreachableFolder(t, w, "gone", func() {
+			id = applyAutomation(t, cli, automationOneTimeSpec(w, "Reminder", "2000-01-01T00:01", "latest")).ID
+			applyAutomation(t, cli, automationEditSpec(id, automationOneTimeSpec(w, "Reminder", "2000-01-01T00:04", "latest")))
+		})
+
+		w.advance(3 * time.Minute)
+		if runs := automationRuns(t, cli, id); len(runs) != 0 || !automationIsListed(t, cli, id) {
+			t.Fatalf("before its new time it ran %v, listed=%t; want no run and still listed", automationOccurrenceKeys(runs), automationIsListed(t, cli, id))
+		}
+		w.advance(time.Minute)
+		if got := automationOccurrenceKeys(automationRuns(t, cli, id)); !slices.Equal(got, []string{"scheduled:2000-01-01T00:04:00Z"}) || automationIsListed(t, cli, id) {
+			t.Errorf("at its new time it ran %v, listed=%t; want one run and gone", got, automationIsListed(t, cli, id))
+		}
+	})
+}
+
+func TestAOneTimeAutomationStaysListedUntilItsPendingRunIsDelivered(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	if err := os.MkdirAll(w.Path("check"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w.SetCodexFolderTrust(w.Path("check"), "trusted")
+	at := w.now().UTC().Add(2 * time.Minute).Format("2006-01-02T15:04")
+	spec := strings.NewReplacer("driver: claude", "driver: codex", w.Path("gone"), w.Path("check")).Replace(automationOneTimeSpec(w, "Reminder", at, "latest"))
+	id := applyAutomation(t, cli, spec).ID
+	boot := w.HoldNextBoot()
+	w.tickSchedulesUntil("its one run starts", func() bool { return len(automationRuns(t, cli, id)) == 1 })
+	boot.Await()
+	oneTick := func() bool { return true }
+
+	w.tickSchedulesUntil("a tick after its time", oneTick)
+	if runs := automationRuns(t, cli, id); len(runs) != 1 || runs[0].State != "pending" || !automationIsListed(t, cli, id) {
+		t.Fatalf("while its run waits for the agent: runs %+v, listed=%t; want one pending run and still listed", runs, automationIsListed(t, cli, id))
+	}
+
+	boot.Release()
+	if run := awaitOnlyRunSettled(t, w, app); run.State != "delivered" {
+		t.Fatalf("the held run settled as %+v, want it delivered", run)
+	}
+	w.tickSchedulesUntil("the tick after the delivery", oneTick)
+	if automationIsListed(t, cli, id) || len(automationRuns(t, cli, id)) != 1 {
+		t.Errorf("after the delivery it is listed=%t with runs %+v, want it gone after its one run", automationIsListed(t, cli, id), automationRuns(t, cli, id))
 	}
 }
 

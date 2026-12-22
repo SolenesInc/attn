@@ -1970,6 +1970,9 @@ type AutomationDefinitionSummary struct {
 	// Revision corresponds to the JSON schema field "revision".
 	Revision int `json:"revision"`
 
+	// ScheduleAt corresponds to the JSON schema field "schedule_at".
+	ScheduleAt *string `json:"schedule_at,omitempty,omitzero"`
+
 	// ScheduleCron corresponds to the JSON schema field "schedule_cron".
 	ScheduleCron *string `json:"schedule_cron,omitempty,omitzero"`
 
@@ -2087,6 +2090,17 @@ type AutomationProvenance struct {
 
 	// TriggerType corresponds to the JSON schema field "trigger_type".
 	TriggerType string `json:"trigger_type"`
+}
+
+type AutomationRevertResult struct {
+	// Definition corresponds to the JSON schema field "definition".
+	Definition *AutomationDefinitionSummary `json:"definition,omitempty,omitzero"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID int `json:"id"`
+
+	// Removed corresponds to the JSON schema field "removed".
+	Removed bool `json:"removed"`
 }
 
 type AutomationRunFix struct {
@@ -2236,6 +2250,9 @@ type AutomationRunsResultMessage struct {
 }
 
 type AutomationSchedulePreviewMessage struct {
+	// At corresponds to the JSON schema field "at".
+	At *string `json:"at,omitempty,omitzero"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 

@@ -49,6 +49,34 @@ func TestScheduleSpringForwardSkipsNonexistentInstant(t *testing.T) {
 	}
 }
 
+func TestAOneTimeScheduleIsTheFirstInstantItsZoneShowsThatTime(t *testing.T) {
+	for _, tc := range []struct{ at, zone, want string }{
+		{"2026-12-23T09:00", "Europe/Stockholm", "2026-12-23T08:00:00Z"},
+		{"2026-10-25T02:30", "Europe/Stockholm", "2026-10-25T00:30:00Z"},
+		{"2026-11-01T01:30", "America/New_York", "2026-11-01T05:30:00Z"},
+		{"2026-04-05T01:45", "Australia/Lord_Howe", "2026-04-04T14:45:00Z"},
+		{"2026-03-29T03:00", "Europe/Stockholm", "2026-03-29T01:00:00Z"},
+		{"2026-03-29T02:30", "Europe/Stockholm", ""},
+		{"2026-10-04T02:15", "Australia/Lord_Howe", ""},
+		{"2011-12-30T12:00", "Pacific/Apia", ""},
+	} {
+		compiled, err := CompileSchedule(ScheduleSpec{At: tc.at, TimeZone: tc.zone})
+		if tc.want == "" {
+			if err == nil {
+				t.Errorf("%s in %s compiled to %v, want it refused: the clock skips it", tc.at, tc.zone, compiled.Upcoming(time.Time{}, 2))
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s in %s: %v", tc.at, tc.zone, err)
+			continue
+		}
+		if got := compiled.Upcoming(time.Time{}, 2); len(got) != 1 || got[0].UTC().Format(time.RFC3339) != tc.want {
+			t.Errorf("%s in %s is %v, want only %s", tc.at, tc.zone, got, tc.want)
+		}
+	}
+}
+
 func TestScheduleFallBackVisitsAmbiguousHourTwice(t *testing.T) {
 	loc := mustLocation(t, "America/New_York")
 	compiled, err := CompileSchedule(ScheduleSpec{Cron: "30 1 * * *", TimeZone: "America/New_York"})

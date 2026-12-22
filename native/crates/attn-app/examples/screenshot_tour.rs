@@ -8184,6 +8184,7 @@ fn scheduled_automation() -> AutomationDefinitionSummary {
         revision: 1,
         trigger_type: "scheduled".into(),
         schedule_cron: Some("0 9 * * 1-5".into()),
+        schedule_at: None,
         schedule_time_zone: Some("UTC".into()),
         launch_desktop: Some(LaunchDesktopSetting {
             label: Some("Morning digest (new)".into()),

@@ -534,6 +534,68 @@ fn on_a_12_hour_clock_the_schedule_s_time_reads_with_am_or_pm_and_writes_the_24_
     assert_eq!(shown(&world, "schedule-days-hour"), "12");
 }
 
+#[test]
+fn once_previews_and_saves_one_local_time_and_opens_again_on_it() {
+    let mut world = open_schedule("0 9 * * 1-5");
+    pick(&mut world, "Once");
+    assert!(!has(&world, &key("cron")), "one time has no cron");
+    fill(&mut world, "schedule-once-date", "2030-06-03");
+    choose(&mut world, "schedule-once-hour", "02");
+    choose(&mut world, "schedule-once-minute", "05");
+    let asked = last_preview(&world);
+    assert_eq!(
+        [&asked["at"], &asked["cron"], &asked["time_zone"]],
+        ["2030-06-03T02:05", "", "UTC"]
+    );
+    press(&mut world, "save");
+    let saved = applied(&world)[0].0.clone();
+    let once = json!({"at": "2030-06-03T02:05", "time_zone": "UTC"});
+    assert_eq!(saved["trigger"]["schedule"], once);
+
+    let stored = Stored::of(
+        AutomationDefinitionSummary {
+            trigger_type: "scheduled".into(),
+            schedule_at: Some("2030-06-03T02:05".into()),
+            schedule_time_zone: Some("UTC".into()),
+            ..definition(1, "PR reviewer")
+        },
+        saved.clone(),
+    );
+    let mut world = open_scene(&stored, |_| {});
+    let row = world.screen().get(Target::key("automations.select.1"));
+    assert_eq!(
+        row.description.as_deref(),
+        Some("Once — Mon 3 Jun at 02:05 (UTC)")
+    );
+    click(&mut world, "automations.edit.1");
+    assert_eq!(picked(&world, "schedule-tabs"), "Once");
+    assert_eq!(value(&world, "schedule-once-date"), "2030-06-03");
+    assert_eq!(shown(&world, "schedule-once-hour"), "02");
+    assert_eq!(shown(&world, "schedule-once-minute"), "05");
+    press(&mut world, "save");
+    assert_eq!(
+        applied(&world)[0].0,
+        saved,
+        "opening and saving changes nothing"
+    );
+}
+
+#[test]
+fn once_starts_on_tomorrow_morning_and_a_cron_tab_chosen_after_it_saves_a_cron() {
+    let mut world = open_new();
+    fill_new(&mut world);
+    press(&mut world, "trigger-scheduled");
+    pick(&mut world, "Once");
+    assert_eq!(value(&world, "schedule-once-date"), "2026-11-13");
+    assert_eq!(last_preview(&world)["at"], "2026-11-13T09:00");
+
+    pick(&mut world, "Monthly");
+    press(&mut world, "save");
+    let schedule = applied(&world)[0].0["trigger"]["schedule"].clone();
+    assert_eq!(schedule["cron"], "0 9 1 * *");
+    assert!(schedule.get("at").is_none());
+}
+
 fn suggested_zones(world: &World) -> Vec<String> {
     let suggestions = format!("{}-content", key("time-zones"));
     if !has(world, &suggestions) {

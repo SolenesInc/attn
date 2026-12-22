@@ -29,6 +29,7 @@ const (
 	automationErrCodeDeletedElsewhere = "deleted_elsewhere"
 	automationErrCodeIDMismatch       = "id_mismatch"
 	automationErrCodeValidation       = "validation"
+	automationErrCodeNothingToRevert  = "nothing_to_revert"
 )
 
 const wsAutomationMutationTimeout = 25 * time.Second
@@ -100,11 +101,11 @@ func (d *Daemon) automationApplyWithGuards(ctx context.Context, raw, profileID, 
 			}
 			return nil
 		}
-		if existing == nil || existing.Revision != *expectedRevision {
-			return &automationRefusal{Code: automationErrCodeRevisionConflict, Err: errors.New("automation definition changed elsewhere — reload before saving")}
-		}
-		if existing.DeletedAt != nil {
+		if existing == nil || existing.DeletedAt != nil {
 			return &automationRefusal{Code: automationErrCodeDeletedElsewhere, Err: fmt.Errorf("automation %d was deleted elsewhere while you were editing it — your changes were not saved; close this editor and create a new automation", spec.ID)}
+		}
+		if existing.Revision != *expectedRevision {
+			return &automationRefusal{Code: automationErrCodeRevisionConflict, Err: errors.New("automation definition changed elsewhere — reload before saving")}
 		}
 		return nil
 	}
@@ -115,10 +116,44 @@ func (d *Daemon) automationApplyWithGuards(ctx context.Context, raw, profileID, 
 		}
 		profileID = profile.ID
 	}
-	return d.automationApplyLocked(ctx, spec, canonical, profileID, guard, launch)
+	return d.automationApplyLocked(ctx, spec, canonical, profileID, guard, launch, false)
 }
 
-func (d *Daemon) automationApplyLocked(ctx context.Context, spec automation.DefinitionSpec, canonical []byte, profileID string, guard func(*store.AutomationDefinition) error, launch *launchDesktopWrite) (*store.AutomationDefinition, error) {
+func (d *Daemon) automationRevert(ctx context.Context, scope string, definitionID int) (*store.AutomationDefinition, error) {
+	definition, err := d.profileStore(scope).GetAutomationDefinitionIncludingDeleted(definitionID)
+	if err != nil {
+		return nil, err
+	}
+	if definition == nil {
+		return nil, fmt.Errorf("automation %d not found", definitionID)
+	}
+	versions, err := d.store.ListAutomationVersions(definitionID)
+	if err != nil {
+		return nil, err
+	}
+	if len(versions) == 0 {
+		return nil, &automationRefusal{Code: automationErrCodeNothingToRevert, Err: fmt.Errorf("automation %d has no kept version to go back to", definitionID)}
+	}
+	unmoved := func(existing *store.AutomationDefinition) error {
+		if existing == nil || existing.Revision != definition.Revision {
+			return &automationRefusal{Code: automationErrCodeRevisionConflict, Err: fmt.Errorf("automation %d changed elsewhere while it was being reverted", definitionID)}
+		}
+		return nil
+	}
+	if len(versions) == 1 || versions[1].Removed {
+		if err := d.automationRemove(ctx, scope, definitionID, unmoved); err != nil {
+			return nil, err
+		}
+		return d.profileStore(scope).GetAutomationDefinitionIncludingDeleted(definitionID)
+	}
+	spec, canonical, err := d.validateAutomationSpec(versions[1].SpecJSON, scope)
+	if err != nil {
+		return nil, &automationRefusal{Code: automationErrCodeValidation, Err: err}
+	}
+	return d.automationApplyLocked(ctx, spec, canonical, definition.ProfileID, unmoved, nil, definition.DeletedAt != nil)
+}
+
+func (d *Daemon) automationApplyLocked(ctx context.Context, spec automation.DefinitionSpec, canonical []byte, profileID string, guard func(*store.AutomationDefinition) error, launch *launchDesktopWrite, restore bool) (*store.AutomationDefinition, error) {
 	d.home.automationMu.Lock()
 	defer d.home.automationMu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -133,6 +168,10 @@ func (d *Daemon) automationApplyLocked(ctx context.Context, spec automation.Defi
 		if err := guard(existing); err != nil {
 			return nil, err
 		}
+	}
+	now := d.clock.Now()
+	if err := spec.Trigger.Schedule.RefusePassedOneTime(now); err != nil {
+		return nil, &automationRefusal{Code: automationErrCodeValidation, Err: err}
 	}
 	owner := profileID
 	if existing != nil {
@@ -157,7 +196,7 @@ func (d *Daemon) automationApplyLocked(ctx context.Context, spec automation.Defi
 		}
 		setting = &chosen
 	}
-	definition, err := d.profileStore(owner).UpsertAutomationDefinitionWithLaunch(spec.ID, spec.Name, string(canonical), time.Now(), setting, FactAutomationChanged)
+	definition, err := d.profileStore(owner).UpsertAutomationDefinitionWithLaunch(spec.ID, spec.Name, string(canonical), now, setting, restore, FactAutomationChanged)
 	if profiles.CodeOf(err) == profiles.CodeCrossProfile {
 		return nil, fmt.Errorf("automation %d does not exist or was deleted; create a new automation without an id", spec.ID)
 	}
@@ -167,7 +206,7 @@ func (d *Daemon) automationApplyLocked(ctx context.Context, spec automation.Defi
 	if err := d.rotateContinuityBindingsIfContractChanged(existing, spec, definition); err != nil {
 		return definition, err
 	}
-	if setting != nil || existing == nil {
+	if setting != nil || existing == nil || restore {
 		d.publishArrangementChanged(definition.ProfileID)
 	}
 	d.announceCommitted()
@@ -226,7 +265,7 @@ func (d *Daemon) rotateContinuityBindingsIfContractChanged(existing *store.Autom
 	if !rotate {
 		return nil
 	}
-	return d.store.ReleaseAutomationContinuityBindings(spec.ID, store.AutomationBindingReleasedContractRotated, time.Now())
+	return d.store.ReleaseAutomationContinuityBindings(spec.ID, store.AutomationBindingReleasedContractRotated, d.clock.Now())
 }
 
 func (d *Daemon) cancelPendingAutomationRuns(definitionID int, reason string) error {
@@ -257,7 +296,7 @@ func (d *Daemon) automationSetEnabled(ctx context.Context, scope string, definit
 		return nil, fmt.Errorf("deadline exceeded waiting for an in-flight automation delivery: %w", err)
 	}
 	fact := busFact(FactAutomationChanged, strconv.Itoa(definitionID))
-	definition, changed, err := d.profileStore(scope).SetAutomationEnabled(definitionID, enabled, time.Now(), fact)
+	definition, changed, err := d.profileStore(scope).SetAutomationEnabled(definitionID, enabled, d.clock.Now(), fact)
 	if profiles.CodeOf(err) == profiles.CodeCrossProfile {
 		return nil, fmt.Errorf("automation %d not found", definitionID)
 	}
@@ -278,20 +317,31 @@ func (d *Daemon) automationSetEnabled(ctx context.Context, scope string, definit
 }
 
 func (d *Daemon) automationDelete(ctx context.Context, scope string, definitionID int) error {
+	return d.automationRemove(ctx, scope, definitionID, nil)
+}
+
+func (d *Daemon) automationRemove(ctx context.Context, scope string, definitionID int, guard func(*store.AutomationDefinition) error) error {
 	d.home.automationMu.Lock()
 	defer d.home.automationMu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("deadline exceeded waiting for an in-flight automation delivery: %w", err)
 	}
-	ps := d.profileStore(scope)
-	definition, err := ps.GetAutomationDefinition(definitionID)
+	definition, err := d.profileStore(scope).GetAutomationDefinition(definitionID)
 	if err != nil {
 		return err
 	}
 	if definition == nil {
 		return fmt.Errorf("automation %d not found", definitionID)
 	}
-	now := time.Now()
+	if guard != nil {
+		if err := guard(definition); err != nil {
+			return err
+		}
+	}
+	return d.removeAutomationLocked(definitionID, d.clock.Now())
+}
+
+func (d *Daemon) removeAutomationLocked(definitionID int, now time.Time) error {
 	if err := d.cancelPendingAutomationRuns(definitionID, store.AutomationCancelReasonDefinitionDeleted); err != nil {
 		return err
 	}
@@ -305,7 +355,7 @@ func (d *Daemon) automationDelete(ctx context.Context, scope string, definitionI
 		return err
 	}
 	fact := busFact(FactAutomationChanged, strconv.Itoa(definitionID))
-	if err := ps.DeleteAutomationDefinition(definitionID, now, fact); err != nil {
+	if err := d.store.DeleteAutomationDefinition(definitionID, now, fact); err != nil {
 		return err
 	}
 	d.announceCommitted()

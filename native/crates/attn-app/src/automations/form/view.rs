@@ -37,6 +37,8 @@ const MONTHS: [&str; 12] = [
 const WEEKDAY_NAMES: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 /// The prompt's least height.
 const PROMPT_HEIGHT: f32 = 120.0;
+/// Fits `2026-12-23` in the body type.
+const ONCE_DATE_WIDTH: f32 = 120.0;
 /// attn checks schedules once a minute.
 const SCHEDULER_TICK_MS: i64 = 60_000;
 
@@ -899,7 +901,7 @@ fn footer(f: &Form, t: &Tokens) -> Vec<Block> {
         );
         if f.delete_armed {
             actions = actions.push(words(
-                "Existing seeds and run history are kept.",
+                "Existing seeds are kept, and run history for 14 days.",
                 Type::Small,
                 t.text_tertiary,
             ));
@@ -990,12 +992,12 @@ fn change(schedule: &Friendly, edit: impl Fn(&mut Friendly, usize) + 'static) ->
     })
 }
 
-fn time_choices(name: &str, schedule: &Friendly, hour: u32, minute: u32) -> Vec<Choice> {
-    let set_hour = |at: fn(u32, usize) -> u32| {
-        change(schedule, move |s, i| match s {
-            Friendly::Days { hour, .. } | Friendly::Monthly { hour, .. } => *hour = at(*hour, i),
-            Friendly::Every { .. } => {}
-        })
+type SetTime = Rc<dyn Fn(&mut State, u32, u32)>;
+
+fn time_choices(name: &str, hour: u32, minute: u32, set: SetTime) -> Vec<Choice> {
+    let set_hour = |at: fn(u32, usize) -> u32| -> Pick {
+        let set = set.clone();
+        Rc::new(move |state, i| set(state, at(hour, i), minute))
     };
     let twelve = crate::calendar::hour_cycle() == crate::calendar::HourCycle::Twelve;
     let hours = match twelve {
@@ -1019,12 +1021,10 @@ fn time_choices(name: &str, schedule: &Friendly, hour: u32, minute: u32) -> Vec<
         label: "Minute",
         options: (0..60).map(pad).collect(),
         current: minute as usize,
-        pick: change(schedule, |s, i| match s {
-            Friendly::Days { minute, .. } | Friendly::Monthly { minute, .. } => {
-                *minute = i as u32;
-            }
-            Friendly::Every { .. } => {}
-        }),
+        pick: {
+            let set = set.clone();
+            Rc::new(move |state, i| set(state, hour, i as u32))
+        },
     };
     let mut out = vec![hours, minutes];
     if twelve {
@@ -1037,6 +1037,29 @@ fn time_choices(name: &str, schedule: &Friendly, hour: u32, minute: u32) -> Vec<
         });
     }
     out
+}
+
+fn time_of(schedule: &Friendly) -> SetTime {
+    let schedule = schedule.clone();
+    Rc::new(move |state, to_hour, to_minute| {
+        let mut next = schedule.clone();
+        if let Friendly::Days { hour, minute, .. } | Friendly::Monthly { hour, minute, .. } =
+            &mut next
+        {
+            (*hour, *minute) = (to_hour, to_minute);
+        }
+        super::set_schedule(state, next);
+    })
+}
+
+fn once_choices(f: &Form) -> Vec<Choice> {
+    let (hour, minute) = f.once_time;
+    let set: SetTime = Rc::new(|state, hour, minute| {
+        if let Some(f) = form_mut(state) {
+            f.once_time = (hour, minute);
+        }
+    });
+    time_choices("once", hour, minute, set)
 }
 
 fn choices(schedule: &Friendly) -> Vec<Choice> {
@@ -1130,7 +1153,9 @@ fn choices(schedule: &Friendly) -> Vec<Choice> {
             }
             out
         }
-        Friendly::Days { hour, minute, .. } => time_choices("days", schedule, *hour, *minute),
+        Friendly::Days { hour, minute, .. } => {
+            time_choices("days", *hour, *minute, time_of(schedule))
+        }
         Friendly::Monthly { day, hour, minute } => {
             let mut out = vec![Choice {
                 key: key("schedule-month-day"),
@@ -1143,7 +1168,7 @@ fn choices(schedule: &Friendly) -> Vec<Choice> {
                     }
                 }),
             }];
-            out.extend(time_choices("monthly", schedule, *hour, *minute));
+            out.extend(time_choices("monthly", *hour, *minute, time_of(schedule)));
             out
         }
     }
@@ -1227,10 +1252,12 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
         select(f, advisor).build(kit(t), layers);
         return;
     }
-    let Some(schedule) = f.schedule().1 else {
-        return;
+    let offered = match f.schedule() {
+        (Tab::Once, _) => once_choices(f),
+        (_, Some(schedule)) => choices(&schedule),
+        _ => return,
     };
-    if let Some(choice) = choices(&schedule).into_iter().find(|c| &c.key == open) {
+    if let Some(choice) = offered.into_iter().find(|c| &c.key == open) {
         select(f, choice).build(kit(t), layers);
     }
 }
@@ -1337,17 +1364,10 @@ fn friendly_controls(f: &Form, schedule: &Friendly, t: &Tokens) -> Vec<El> {
         .map(|c| choice_trigger(f, &c, t))
         .collect::<Vec<_>>()
         .into_iter();
-    let mut next = || triggers.next().unwrap_or_else(rune::el);
     let said = |w: &str| words(w.to_owned(), Type::Body, t.text_secondary);
-    let twelve = crate::calendar::hour_cycle() == crate::calendar::HourCycle::Twelve;
-    let clock = |line: El, next: &mut dyn FnMut() -> El| {
-        line.child(next())
-            .child(said(":"))
-            .child(next())
-            .children(twelve.then(next))
-    };
     match schedule {
         Friendly::Every { unit, window, .. } => {
+            let mut next = || triggers.next().unwrap_or_else(rune::el);
             let mut first = Inline::loose()
                 .child(said("Every"))
                 .child(next())
@@ -1379,16 +1399,14 @@ fn friendly_controls(f: &Form, schedule: &Friendly, t: &Tokens) -> Vec<El> {
         }
         Friendly::Days { .. } => vec![
             day_buttons(schedule, t),
-            clock(Inline::loose().child(said("at")), &mut next),
+            clock_line(Inline::loose().child(said("at")), &mut triggers, t),
         ],
         Friendly::Monthly { day, .. } => {
-            let line = clock(
-                Inline::loose()
-                    .child(said("On day"))
-                    .child(next())
-                    .child(said("at")),
-                &mut next,
-            );
+            let line = Inline::loose()
+                .child(said("On day"))
+                .children(triggers.next())
+                .child(said("at"));
+            let line = clock_line(line, &mut triggers, t);
             let mut out = vec![line];
             if *day > 28 {
                 out.push(words(
@@ -1402,7 +1420,34 @@ fn friendly_controls(f: &Form, schedule: &Friendly, t: &Tokens) -> Vec<El> {
     }
 }
 
-fn long_date(time: &str) -> Option<String> {
+fn clock_line(line: El, triggers: &mut impl Iterator<Item = El>, t: &Tokens) -> El {
+    line.children(triggers.next())
+        .child(words(":", Type::Body, t.text_secondary))
+        .children(triggers)
+}
+
+fn once_controls(f: &Form, t: &Tokens) -> El {
+    let date = text_field(
+        f,
+        &f.once_date,
+        key("schedule-once-date"),
+        "Date",
+        "YYYY-MM-DD",
+        |s| field_of(s, |f| &mut f.once_date),
+        line_box,
+        t,
+    );
+    let mut triggers = once_choices(f)
+        .into_iter()
+        .map(|c| choice_trigger(f, &c, t));
+    let line = Inline::loose()
+        .child(words("On", Type::Body, t.text_secondary))
+        .child(date.w(ONCE_DATE_WIDTH))
+        .child(words("at", Type::Body, t.text_secondary));
+    clock_line(line, &mut triggers, t)
+}
+
+pub(crate) fn long_date(time: &str) -> Option<String> {
     let date = time.get(..10)?;
     let day = crate::calendar::day_of_date(date)?;
     let weekday = WEEKDAY_NAMES[crate::calendar::weekday(day) as usize];
@@ -1468,14 +1513,16 @@ fn next_runs(f: &Form, t: &Tokens) -> Vec<Block> {
         zone =
             zone.hint("attn checks schedules once a minute, so this runs at most once a minute.");
     }
+    let label = match (f.guard.text.trim().is_empty(), f.once) {
+        (true, false) => "Next runs",
+        (true, true) => "Next run",
+        (false, false) => "Next checks",
+        (false, true) => "Next check",
+    };
     let list = Stack::tight()
         .key(key("next-runs"))
         .role("list")
-        .label(if f.guard.text.trim().is_empty() {
-            "Next runs"
-        } else {
-            "Next checks"
-        })
+        .label(label)
         .w_full()
         .children(times.iter().map(|(time, ms)| {
             let mut when = long_date(time).unwrap_or_else(|| time.clone());
@@ -1492,15 +1539,7 @@ fn next_runs(f: &Form, t: &Tokens) -> Vec<Block> {
                     t.text_tertiary,
                 ))
         }));
-    let next = FieldBlock::new(
-        key("next-runs-field"),
-        if f.guard.text.trim().is_empty() {
-            "Next runs"
-        } else {
-            "Next checks"
-        },
-    )
-    .control(list);
+    let next = FieldBlock::new(key("next-runs-field"), label).control(list);
     vec![zone.build(t), next.build(t)]
 }
 
@@ -1522,6 +1561,7 @@ fn schedule(f: &Form, t: &Tokens) -> Vec<Block> {
         .self_start(),
     );
     match (&friendly, tab) {
+        (_, Tab::Once) => field = field.control(once_controls(f, t)),
         (Some(schedule), tab) if tab != Tab::Cron => {
             for line in friendly_controls(f, schedule, t) {
                 field = field.control(line);
@@ -1552,6 +1592,15 @@ fn schedule(f: &Form, t: &Tokens) -> Vec<Block> {
                 ),
         );
     }
+    let mut out = vec![field.error(f.preview.error.clone()).build(t)];
+    if tab != Tab::Once {
+        out.push(cron(f, t));
+    }
+    out.extend(next_runs(f, t));
+    out
+}
+
+fn cron(f: &Form, t: &Tokens) -> Block {
     let cron = TextInput::new(&f.cron)
         .key(key("cron"))
         .label("Cron")
@@ -1563,14 +1612,9 @@ fn schedule(f: &Form, t: &Tokens) -> Vec<Block> {
             }
             super::follow_preview(state, tx);
         });
-    let mut out = vec![
-        field.error(f.preview.error.clone()).build(t),
-        FieldBlock::new(key("cron"), "Cron")
-            .control(code_box(cron, state_of(f, f.preview.error.is_some()), t))
-            .build(t),
-    ];
-    out.extend(next_runs(f, t));
-    out
+    FieldBlock::new(key("cron"), "Cron")
+        .control(code_box(cron, state_of(f, f.preview.error.is_some()), t))
+        .build(t)
 }
 
 #[cfg(test)]
