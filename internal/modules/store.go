@@ -825,12 +825,34 @@ func writeFolder(dir string, files Files) error {
 	return nil
 }
 
-// ProgramHash names what a program runs from: every file of the version except module.toml and the
-// Luau files that only screens load, plus the program's own entry. A program the person started
-// runs while it is the same, so a version that changes only screens, data or commands leaves it
-// running.
+func isLuauFile(name string) bool {
+	return strings.HasSuffix(name, ".luau") || path.Base(name) == ".luaurc"
+}
+
+func (s Source) runsLuau() bool {
+	for _, declared := range s.Manifest.Programs {
+		for _, arg := range declared.Run {
+			if strings.Contains(strings.ToLower(arg), "luau") {
+				return true
+			}
+		}
+	}
+	for name, content := range s.Files {
+		if name == ManifestName || isLuauFile(name) {
+			continue
+		}
+		if bytes.Contains(bytes.ToLower(content), []byte("luau")) {
+			return true
+		}
+	}
+	return false
+}
+
+// ProgramHash names what a program runs from: every file of the version except module.toml (and the
+// module's Luau files unless a program's run line or another non-Luau file mentions luau), plus the
+// program's own entry.
 func (s Source) ProgramHash(program Program) string {
-	screenOnly := screenOnlyLuau(s)
+	countLuau := s.runsLuau()
 	sum := sha256.New()
 	field := func(text string) { fmt.Fprintf(sum, "%d:%s", len(text), text) }
 	for _, arg := range program.Run {
@@ -841,7 +863,7 @@ func (s Source) ProgramHash(program Program) string {
 		field("when=shown")
 	}
 	for _, name := range slices.Sorted(maps.Keys(s.Files)) {
-		if name == ManifestName || screenOnly[name] {
+		if name == ManifestName || (!countLuau && isLuauFile(name)) {
 			continue
 		}
 		field(name)

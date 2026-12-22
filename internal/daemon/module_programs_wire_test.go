@@ -633,7 +633,7 @@ func TestModulesLeaveProgramsRunningWhenAScreenChangesAndStopOnlyTheProgramWhose
 		}
 	}
 
-	luauManifest := `name  = "feed"
+	singleManifest := `name  = "feed"
 title = "Feed"
 
 [screen.feed]
@@ -643,50 +643,50 @@ place  = "tile"
 [data.inbox]
 
 [program.one]
-run  = ["./adapter", "adapter.luau"]
+run  = ["./adapter"]
 when = "always"
 `
 	applyPair(t, cli, folder, map[string]string{
-		"module.toml":        luauManifest,
-		"feed.luau":          "local ui = require(\"@rune/ui\")\nlocal helper = require(\"./screen_helper\")\nlocal shared = require(\"./shared\")\nreturn { render = function() return ui.text(helper.text .. shared.text) end }\n",
-		"screen_helper.luau": "return { text = \"v1\" }\n",
-		"shared.luau":        "return { text = \"s1\" }\n",
-		"adapter.luau":       "local lib = require(\"./lib\")\nlocal shared = require(\"./shared\")\nreturn { lib = lib, shared = shared }\n",
-		"lib.luau":           "return { version = 1 }\n",
+		"module.toml": singleManifest,
+		"adapter":     pairAdapter,
+		"feed.luau":   "local ui = require(\"@rune/ui\")\nlocal helper = require(\"./helper\")\nreturn { render = function() return ui.text(helper.text) end }\n",
+		"helper.luau": "return { text = \"v1\" }\n",
 	})
 	started = asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "one"}).Programs
 	pid1 := protocol.Deref(started[0].Pid)
 	if started[0].State != protocol.ModuleProgramStateRunning || pid1 == 0 {
-		t.Fatalf("start Luau-backed program = %+v, want running with pid", started[0])
+		t.Fatalf("start non-Luau program = %+v, want running with pid", started[0])
 	}
 
-	applyPair(t, cli, folder, map[string]string{"screen_helper.luau": "return { text = \"v2\" }\n"})
+	applyPair(t, cli, folder, map[string]string{"helper.luau": "return { text = \"v2\" }\n"})
 	if got := pairPrograms(t, cli)["one"]; got.State != protocol.ModuleProgramStateRunning || protocol.Deref(got.Pid) != pid1 {
-		t.Fatalf("after screen-only helper edit, one = %+v, want still running with pid %d", got, pid1)
+		t.Fatalf("when only module.toml names luau, helper.luau edit changed one = %+v, want still running with pid %d", got, pid1)
 	}
 
 	mark = len(app.Log())
-	applyPair(t, cli, folder, map[string]string{"lib.luau": "return { version = 2 }\n"})
+	applyPair(t, cli, folder, map[string]string{"adapter": pairAdapter + "# runs luau helper.luau\n"})
+	awaitProgramEnded(app, mark, "one")
+	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "one"})
+
+	mark = len(app.Log())
+	applyPair(t, cli, folder, map[string]string{"helper.luau": "return { text = \"v3\" }\n"})
 	awaitProgramEnded(app, mark, "one")
 	if got := pairPrograms(t, cli)["one"]; got.State != protocol.ModuleProgramStateChanged {
-		t.Fatalf("after lib.luau edit, one = %+v, want changed", got)
+		t.Fatalf("with wrapper mentioning luau, helper.luau edit left one = %+v, want changed", got)
 	}
 
+	luauRunManifest := strings.Replace(singleManifest, `run  = ["./adapter"]`, `run  = ["./adapter", "x.luau"]`, 1)
+	applyPair(t, cli, folder, map[string]string{
+		"module.toml": luauRunManifest,
+		"adapter":     pairAdapter,
+		"x.luau":      "return 1\n",
+	})
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "one"})
 	mark = len(app.Log())
-	applyPair(t, cli, folder, map[string]string{"shared.luau": "return { text = \"s2\" }\n"})
+	applyPair(t, cli, folder, map[string]string{"helper.luau": "return { text = \"v4\" }\n"})
 	awaitProgramEnded(app, mark, "one")
 	if got := pairPrograms(t, cli)["one"]; got.State != protocol.ModuleProgramStateChanged {
-		t.Fatalf("after shared.luau edit, one = %+v, want changed", got)
-	}
-
-	applyPair(t, cli, folder, map[string]string{"adapter.luau": "local target = \"./lib\"\nlocal lib = require(target)\nreturn lib\n"})
-	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "one"})
-	mark = len(app.Log())
-	applyPair(t, cli, folder, map[string]string{"screen_helper.luau": "return { text = \"v3\" }\n"})
-	awaitProgramEnded(app, mark, "one")
-	if got := pairPrograms(t, cli)["one"]; got.State != protocol.ModuleProgramStateChanged {
-		t.Fatalf("after screen_helper.luau edit with computed require, one = %+v, want changed", got)
+		t.Fatalf("with run line naming luau, helper.luau edit left one = %+v, want changed", got)
 	}
 }
 
