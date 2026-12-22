@@ -586,7 +586,6 @@ func TestADeadlineTickDoesNotClobberAPendingWakeNowNotice(t *testing.T) {
 }
 
 func TestReplacingAWaitWhoseWakeNoticeIsUnreadLetsTheReplacementDeadlineFire(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)

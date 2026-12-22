@@ -130,8 +130,8 @@ func TestCodexFastPricingSurvivesTogglesAndRestart(t *testing.T) {
 }
 
 func TestAWorkingAgentsUsageReachesTheAppAtOnceThenOncePerWindow(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		w.stack.KeepSessionCostWindows()
 		app := w.App()
 		agent := w.bubbleClaude(t, app, "shop")
 		facts := func() int { return producedBy(busStatus(t, app), "session.cost.changed") }

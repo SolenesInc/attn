@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/attention"
@@ -176,7 +175,6 @@ func TestTypeSafeDecidesAnUnsurePointBeforeTheHeadlessCall(t *testing.T) {
 }
 
 func TestATypeSafeFailureFallsBackToTheHeadlessCallAndSaysWhy(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	for _, c := range []struct {
 		name     string
 		fail     func(t *testing.T, w *world, typesafe *testworld.SystemOne)
@@ -209,8 +207,8 @@ func TestATypeSafeFailureFallsBackToTheHeadlessCallAndSaysWhy(t *testing.T) {
 					defer close(judging)
 					w.clock.Advance(attentionStopWait)
 				}()
-				w.awaitTimer(daemon.BroutAttemptTimer)
-				w.advance(4 * time.Second)
+				w.awaitArmed(daemon.BroutAttemptTimer)
+				w.stack.FirePending(daemon.BroutAttemptTimer)
 				<-judging
 			} else {
 				w.advance(attentionStopWait)

@@ -100,7 +100,6 @@ func TestASinceReadReturnsExactlyWhatWasSavedAfterItsBookmark(t *testing.T) {
 }
 
 func TestASinceReadOlderThanTheEventLogIsAFullRead(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	t.Setenv(bus.RetentionEnv, "1h")
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()

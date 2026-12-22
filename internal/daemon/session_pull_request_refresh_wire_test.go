@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/client"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -276,9 +278,9 @@ func TestAPullRequestIsAskedAboutLessAsItCoolsAndNotAtAllOnceMerged(t *testing.T
 }
 
 func TestUnwatchedPullRequestPollingPausesUntilItsSessionIsRevived(t *testing.T) {
-	inProcess(t, needsSteppedClock)
+	terminalsEndWithDaemon(t)
 	gh := serveRefreshedPullRequest(t)
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inBubbleWithFakeTerminals(t, prepareWorld(t, fakeagent.Claude), func(t *testing.T, w *world) {
 		app := w.App()
 		agent := w.bubbleClaude(t, app, "shop")
 		app.TypeLine(agent.id, "Check the change")
@@ -287,9 +289,9 @@ func TestUnwatchedPullRequestPollingPausesUntilItsSessionIsRevived(t *testing.T)
 		if fetched, _ := gh.fetchesDuring(w, protocol.HeatHotInterval); fetched != 1 {
 			t.Fatalf("live session fetched %d times, want once", fetched)
 		}
-		w.stop()
-		agent.term.Exit(1)
-		w.startHoldingRevives()
+		w.terms.RefuseNextSpawn(errors.New("the machine has no terminal left"))
+		w.restart()
+		w.settle()
 		app = w.App()
 		if session := queriedSession(t, w.Client(), agent.id); session.State != protocol.SessionStateRecoverable {
 			t.Fatalf("session after restart is %s, want recoverable", session.State)
@@ -300,7 +302,7 @@ func TestUnwatchedPullRequestPollingPausesUntilItsSessionIsRevived(t *testing.T)
 		reloaded := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(agent.id), Cols: 80, Rows: 24}, protocol.EventReloadSessionResult,
 			func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == agent.id })
 		if !reloaded.Success {
-			t.Fatalf("reload: %+v", reloaded)
+			t.Fatalf("reload: %s", protocol.Deref(reloaded.Error))
 		}
 		w.bootBubbleClaude(t, agent.id)
 		if fetched, _ := gh.fetchesDuring(w, protocol.HeatHotInterval); fetched != 1 {

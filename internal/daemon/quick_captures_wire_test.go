@@ -297,7 +297,6 @@ func TestAQuickCaptureWaitsForTheChiefToStartAndReadsAsTheUsers(t *testing.T) {
 }
 
 func TestQuickCapturesStartAMemberBetweenSessionsAndAreTypedOnce(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()

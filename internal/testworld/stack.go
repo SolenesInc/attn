@@ -44,6 +44,7 @@ type Stack struct {
 	clock               *stepclock.Hub
 	wsListener          *net.TCPListener
 	inherit             bool
+	costWindowsKept     func()
 }
 
 type stackSetup struct {
@@ -90,7 +91,7 @@ func StackOf(world *World, binary string) *Stack {
 	s.clock = listenForClock(t, s.Dir)
 	s.LaunchClaudesPolling(s.clock)
 	s.appClosed = s.holdUntilDropped
-	EndEachSessionCostWindow(t, s.clock)
+	s.costWindowsKept = EndEachSessionCostWindow(t, s.clock)
 	s.OnTranscriptWrite(s.readTranscripts)
 	s.StampWith(s.clock.Wall)
 	listener, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.ParseIP("127.0.0.1")})

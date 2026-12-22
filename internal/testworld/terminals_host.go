@@ -535,8 +535,12 @@ func (s *terminalsHost) spawn(ctx context.Context, host fakeptyhost.Host, params
 		hosted.probe = &probeChild{cols: params.Cols, rows: params.Rows}
 	}
 	s.mu.Lock()
+	previous := s.sessions[id]
 	s.sessions[id] = hosted
 	s.mu.Unlock()
+	if previous != nil && previous.host != host && syscall.Kill(previous.host.PID, 0) != nil {
+		s.terms.lose(id)
+	}
 	if hosted.probe != nil {
 		return nil
 	}

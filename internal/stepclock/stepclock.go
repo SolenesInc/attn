@@ -550,8 +550,10 @@ func (c *Clock) serve(socket string) {
 			if command != "advance" || err != nil || d < 0 {
 				panic(fmt.Sprintf("stepclock invalid command %q", strings.TrimSpace(line)))
 			}
-			c.Advance(d)
-			send("advanced " + d.String())
+			go func() {
+				c.Advance(d)
+				send("advanced " + d.String())
+			}()
 		}
 	}()
 }

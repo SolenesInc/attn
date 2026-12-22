@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -135,7 +136,6 @@ func TestAMergedWatchedPullRequestTellsItsAgentOnceAndEndsTheWatch(t *testing.T)
 }
 
 func TestAPullRequestWatchedOnASeedReportsToTheSeedsNextTender(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	gh := serveWatchedPullRequest(t, watchedPullRequestGitHub{state: "OPEN", mergeStateStatus: "BLOCKED"})
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -160,9 +160,12 @@ func TestAPullRequestWatchedOnASeedReportsToTheSeedsNextTender(t *testing.T) {
 		}
 
 		gone := w.terminal(first)
-		gone.HoldExitDelivery()
-		gone.Exit(0)
-		w.restart()
+		w.stop()
+		if err := w.terms.Remove(context.Background(), gone.Options.ID); err != nil {
+			t.Fatal(err)
+		}
+		w.start()
+		w.settle()
 		app, cli = w.App(), w.Client()
 		for _, s := range app.Initial.Sessions {
 			if string(s.ID) == first {

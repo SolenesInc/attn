@@ -161,6 +161,16 @@ func (b *Terminals) Spawn(_ context.Context, opts ptybackend.SpawnOptions) error
 	return nil
 }
 
+// lose ends the terminal id as the death of its PTY host does: nobody reports its exit.
+func (b *Terminals) lose(id harness.TerminalID) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if term := b.terminals[id]; term != nil && term.running {
+		term.running = false
+		term.unloadModLocked()
+	}
+}
+
 func (b *Terminals) lookup(id harness.TerminalID) (*Terminal, error) {
 	term := b.terminals[id]
 	if term == nil {
