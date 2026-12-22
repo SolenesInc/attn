@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/automation"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
@@ -141,7 +142,7 @@ func TestAfterDowntimeAScheduleCatchesUpOnlyAsItsPolicyAllows(t *testing.T) {
 		{"skip fires nothing long past its instant", "0 * * * *", "skip", 2*time.Hour + 33*time.Minute, nil},
 		{"skip fires an instant a minute or two old", "0 * * * *", "skip", time.Hour, []string{"scheduled:2000-01-01T01:00:00Z"}},
 		{"skip lets an instant several minutes past its grace go", "0 * * * *", "skip", time.Hour + 7*time.Minute, nil},
-		{"a gap of more instants than the cap fires nothing", "@every 1s", "latest", 12 * 24 * time.Hour, nil},
+		{"a gap of more instants than the cap fires none of them", "@every 1s", "latest", 12 * 24 * time.Hour, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			inBubble(t, func(t *testing.T, w *world) {
@@ -154,16 +155,15 @@ launch: {driver: claude}
 location: {type: directory, path: %q}
 `, tc.cron, tc.catchUp, w.Path("gone")))
 				})
-				setAutomationEnabled(t, w.Client(), 1, false)
+				back := automation.ScheduledOccurrenceKey(w.now().Add(tc.downtime))
 				w.stop()
 				w.advance(tc.downtime)
 				w.start()
-				w.advance(30 * time.Second)
-				setAutomationEnabled(t, w.Client(), 1, true)
-				w.advance(30 * time.Second)
+				w.advance(time.Minute)
 
-				if got := automationOccurrenceKeys(automationRuns(t, w.Client(), 1)); !slices.Equal(got, tc.want) {
-					t.Errorf("after %s down the schedule fired %v, want %v", tc.downtime, got, tc.want)
+				missed := slices.DeleteFunc(automationOccurrenceKeys(automationRuns(t, w.Client(), 1)), func(key string) bool { return key > back })
+				if !slices.Equal(missed, tc.want) {
+					t.Errorf("after %s down the schedule fired %v for the time it was down, want %v", tc.downtime, missed, tc.want)
 				}
 			})
 		})

@@ -57,6 +57,12 @@ func (r *routineWorld) hourly(name, prompt string) protocol.Routine {
 	return runBot[protocol.Routine](r.t, r.cli, "routine new", command.RoutineNewArgs{Bot: r.bot.ID, Name: name, Prompt: prompt, Cron: "0 * * * *", TimeZone: "Europe/Stockholm"})
 }
 
+func (r *routineWorld) set(name string, change command.RoutineSetArgs) protocol.Routine {
+	r.t.Helper()
+	change.Bot, change.Routine = r.bot.ID, name
+	return runBot[protocol.Routine](r.t, r.cli, "routine set", change)
+}
+
 func (r *routineWorld) routine(ref any) protocol.Routine {
 	r.t.Helper()
 	return runBot[protocol.Routine](r.t, r.cli, "routine show", command.RoutineShowArgs{Bot: r.bot.ID, Routine: fmt.Sprint(ref)})
@@ -229,6 +235,24 @@ func TestARoutinesScheduleCountsFromTheMomentItIsSet(t *testing.T) {
 	})
 	if due, err := time.Parse(time.RFC3339, next.At); err != nil || due.Minute() != 30 {
 		t.Errorf("the moved routine ran for %s (%v), want half past", next.At, err)
+	}
+}
+
+func TestARoutineSwitchedOffOverItsTimeRunsNextAtItsNextTime(t *testing.T) {
+	r := newRoutineWorld(t)
+	rent := r.hourly("Rent check", "Check the rent.")
+	r.set("Rent check", command.RoutineSetArgs{Enabled: protocol.Ptr(false)})
+	r.nextHour()
+	r.advance(10 * time.Minute)
+	on := r.set("Rent check", command.RoutineSetArgs{Enabled: protocol.Ptr(true)})
+	r.advance(2 * daemon.AutomationScheduleTick)
+	if runs := r.routine(rent.ID).Runs; len(runs) != 0 {
+		t.Fatalf("switched on after its hour had passed, the routine ran for %+v", runs)
+	}
+	r.nextHour()
+	r.HeadlessTask().Answer(noReply)
+	if run := r.awaitOutcome(rent.ID, "no_reply"); run.At != protocol.Deref(on.NextRunAt) {
+		t.Errorf("the routine ran next for %s, want the %s it showed when it was switched on", run.At, protocol.Deref(on.NextRunAt))
 	}
 }
 

@@ -80,10 +80,11 @@ the ones you changed:
   the old agent tends the seed again, later runs fail and name the old agent as
   the tender instead of taking the seed back.
 - **Missed runs**, for a schedule. What Attn does with a scheduled time that
-  passed while Attn was off or the automation was disabled. **Run latest**, the
-  default, starts one run for the most recent missed time. **Skip** starts a run
-  for a missed time only if Attn notices the miss within 5 minutes. A one-time
-  automation that is off at its time is removed without a run.
+  passed while Attn was off. **Run latest**, the default, starts one run for the
+  most recent missed time. **Skip** starts a run for a missed time only if Attn
+  notices the miss within 5 minutes. A schedule that was disabled and is enabled
+  again waits for its next time, and a one-time automation that is off at its
+  time is removed without a run.
 - **Works in**, for a manual automation. **Folder**, or **Pull request worktree**.
   With a worktree, **Run now** asks for the pull request's URL.
 - **Local clones**, for a worktree. Repositories to fetch from one of your

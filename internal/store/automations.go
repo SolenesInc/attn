@@ -382,6 +382,9 @@ func (s *Store) SetAutomationEnabled(id int, enabled bool, now time.Time, facts 
 		if err := activateAutomationReviewRequestsTx(tx, id, now); err != nil {
 			return nil, false, err
 		}
+		if err := restartAutomationScheduleCursor(tx, id, now); err != nil {
+			return nil, false, err
+		}
 	}
 	if _, err := appendBusEventsWith(tx, facts, now); err != nil {
 		return nil, false, err
@@ -840,6 +843,11 @@ func (s *Store) SetAutomationScheduleCursor(definitionID int, at time.Time) erro
 		return errors.New("automation persistence unavailable")
 	}
 	return setAutomationScheduleCursor(s.home.db, definitionID, at)
+}
+
+func restartAutomationScheduleCursor(tx *sql.Tx, definitionID int, at time.Time) error {
+	_, err := tx.Exec(`UPDATE automation_provider_cursors SET observed_at=? WHERE definition_id=? AND provider='schedule'`, at.UTC().Format(sortableTimeFormat), definitionID)
+	return err
 }
 
 func setAutomationScheduleCursor(db execer, definitionID int, at time.Time) error {
