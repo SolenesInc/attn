@@ -250,6 +250,7 @@ pub struct Notice {
     until: f64,
     seconds: f64,
     held: bool,
+    went_well: bool,
     offer: Option<Offer>,
 }
 
@@ -414,6 +415,20 @@ impl Window {
         self.show_notice(text, Some(profile), None, NOTICE_SECONDS, tx);
     }
 
+    /// A notice about `profile` that says how something the person started there ended.
+    pub(crate) fn notify_ended(
+        &mut self,
+        profile: String,
+        text: String,
+        went_well: bool,
+        tx: &mut Tx,
+    ) {
+        self.notify_for_profile(profile, text, tx);
+        if let Some(notice) = &mut self.ephemeral.notice {
+            notice.went_well = went_well;
+        }
+    }
+
     pub(crate) fn notify_offering(
         &mut self,
         text: String,
@@ -455,6 +470,7 @@ impl Window {
             until,
             seconds,
             held: false,
+            went_well: false,
             offer,
         });
         tx.wake_at(until);
@@ -1067,6 +1083,10 @@ pub(crate) fn show_desktop(state: &mut State, tx: &mut Tx) {
 fn shortcuts(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let [left, right] =
         crate::cheat_sheet::columns(&state.keymap, crate::vim::enabled(&state.facts.settings), t);
+    let right = right
+        .into_iter()
+        .chain(crate::cheat_sheet::modules(&state.keymap, &state.facts, t))
+        .collect();
     Dialog::new("shortcuts", "Keyboard Shortcuts")
         .size(DialogSize::Sheet)
         .body_key("shortcuts.list")
@@ -1097,7 +1117,14 @@ fn told(notice: &Notice, t: &Tokens) -> El {
         .min_w(0.0);
     at_foot(
         "notice",
-        toast_card(toast_glyph("!", t.error, t), said, t),
+        toast_card(
+            match notice.went_well {
+                true => toast_glyph("✓", t.text_secondary, t),
+                false => toast_glyph("!", t.error, t),
+            },
+            said,
+            t,
+        ),
         Foot::End,
     )
     .window_layer()

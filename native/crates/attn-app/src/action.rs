@@ -76,6 +76,8 @@ macro_rules! actions {
             ShowView { view: crate::home::BuiltInView },
             /// `subject`: what the screen is opened for, as JSON text.
             ShowModuleScreen { module: String, screen: String, subject: Option<String> },
+            /// A module's titled command, offered only in the profile that runs the module.
+            RunModuleCommand { profile: String, module: String, command: String },
             SortDesktops { profile: String },
             PutHomeBack { profile: String },
             SetDesktopOrder { profile: String, desktops: Vec<String> },
@@ -142,6 +144,7 @@ macro_rules! actions {
                     Action::UseDefaultTileWidth { .. } => "shelf.useDefaultTileWidth",
                     Action::ShowView { .. } => "view.show",
                     Action::ShowModuleScreen { .. } => "module.showScreen",
+                    Action::RunModuleCommand { .. } => "module.runCommand",
                     Action::SortDesktops { .. } => "desktop.sort",
                     Action::PutHomeBack { .. } => "desktop.putHomeBack",
                     Action::SetDesktopOrder { .. } => "desktop.setOrder",
@@ -211,6 +214,7 @@ macro_rules! actions {
                     Action::UseDefaultTileWidth { .. } => "Use the default tile width",
                     Action::ShowView { .. } => "Show a view",
                     Action::ShowModuleScreen { .. } => "Show a module screen",
+                    Action::RunModuleCommand { .. } => "Run a module's command",
                     Action::SortDesktops { .. } => "Sort desktops",
                     Action::PutHomeBack { .. } => "Put Home back to its default",
                     Action::SetDesktopOrder { .. } => "Restore an order of desktops",
@@ -364,6 +368,16 @@ actions! {
 }
 
 impl Action {
+    /// The name a module's command has in `module.keys`: `<module>/<command>`.
+    pub(crate) fn module_command(&self) -> Option<String> {
+        match self {
+            Action::RunModuleCommand {
+                module, command, ..
+            } => Some(format!("{module}/{command}")),
+            _ => None,
+        }
+    }
+
     pub fn is_protected(&self) -> bool {
         matches!(
             self,

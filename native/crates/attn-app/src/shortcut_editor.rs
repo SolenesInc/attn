@@ -15,6 +15,7 @@ use serde_json::{Map, Value, json};
 use crate::State;
 use crate::action::{Action, Category};
 use crate::keymap::{self, Binding, Keymap};
+use crate::module::offered::{self, Offer};
 use crate::shell::Layer;
 use crate::sidebar::dock;
 
@@ -28,7 +29,31 @@ pub(crate) struct Editor {
     then: ShortcutRecorderState,
     capture: ShortcutRecorderState,
     pending: Option<Pending>,
-    written: Option<String>,
+    written: BTreeMap<Stored, String>,
+}
+
+/// Where a shortcut is stored: a setting, in the profile that holds it when the setting is a
+/// profile's own.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Stored {
+    setting: &'static str,
+    profile: Option<String>,
+}
+
+impl Stored {
+    fn own() -> Stored {
+        Stored {
+            setting: keymap::SETTING,
+            profile: None,
+        }
+    }
+
+    fn modules(state: &State) -> Stored {
+        Stored {
+            setting: offered::KEYS,
+            profile: Some(state.facts.profiles.selected.clone()),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -51,7 +76,7 @@ pub(crate) fn is_open(state: &State) -> bool {
 }
 
 pub(crate) fn open(state: &mut State, tx: &mut Tx) {
-    let written = state.window.shortcut_editor.written.take();
+    let written = std::mem::take(&mut state.window.shortcut_editor.written);
     state.window.shortcut_editor = Editor {
         written,
         ..Editor::default()
@@ -70,26 +95,49 @@ fn close(state: &mut State, tx: &mut Tx) {
 }
 
 pub(crate) fn setting(state: &State) -> Option<&str> {
-    match &state.window.shortcut_editor.written {
-        Some(written) => Some(written),
-        None => state
-            .facts
-            .settings
-            .get(keymap::SETTING)
-            .map(String::as_str),
-    }
+    value_in(state, &Stored::own())
+}
+
+fn value_in<'a>(state: &'a State, stored: &Stored) -> Option<&'a str> {
+    (state.window.shortcut_editor.written.get(stored))
+        .or_else(|| state.facts.settings.get(stored.setting))
+        .map(String::as_str)
 }
 
 fn keymap(state: &State) -> Keymap {
-    Keymap::from_setting(setting(state), KeyPlatform::current())
+    let keys = value_in(state, &Stored::modules(state));
+    offered::keymap(&state.facts, setting(state), keys)
+}
+
+/// What the editor calls an action: a module's command by the title its module gives it.
+fn title_of(state: &State, action: &Action) -> String {
+    offer_of(state, action).map_or_else(|| action.label().to_owned(), |offer| offer.title)
+}
+
+/// What a sentence calls an action: a module's command with its module's title too.
+fn name_of(state: &State, action: &Action) -> String {
+    offer_of(state, action).map_or_else(|| action.label().to_owned(), |offer| offer.name())
+}
+
+fn offer_of(state: &State, action: &Action) -> Option<Offer> {
+    action.module_command()?;
+    offered::offers(&state.facts)
+        .into_iter()
+        .find(|offer| offer.action == *action)
+}
+
+fn id_of(action: &Action) -> String {
+    (action.module_command())
+        .map_or_else(|| action.id().to_owned(), |name| format!("module.{name}"))
 }
 
 pub(crate) fn follow(state: &mut State) {
-    let actual = state.facts.settings.get(keymap::SETTING).cloned();
-    let editor = &mut state.window.shortcut_editor;
-    if editor.written.is_some() && editor.written == actual {
-        editor.written = None;
-    }
+    let State { facts, window, .. } = state;
+    window.shortcut_editor.written.retain(|stored, written| {
+        let actual = facts.settings.get(stored.setting);
+        let elsewhere = (stored.profile.as_ref()).is_some_and(|p| *p != facts.profiles.selected);
+        !elsewhere && actual.map_or("", String::as_str) != written
+    });
     let keymap = keymap(state);
     state
         .window
@@ -157,7 +205,7 @@ fn recorded(
         if action.is_protected() {
             return Err(ShortcutError::Backend(format!(
                 "“{}” is required, so it can’t be unbound.",
-                action.label()
+                name_of(state, action)
             )));
         }
         write_overrides(state, vec![(action.clone(), Some(Value::Null))], tx);
@@ -254,7 +302,7 @@ fn apply(
         return Err(ShortcutError::Backend(format!(
             "{} is reserved by “{}” and can’t be reassigned.",
             keymap.label(binding),
-            protected.label()
+            name_of(state, protected)
         )));
     }
     if !holders.is_empty() {
@@ -333,10 +381,44 @@ fn restore_defaults(state: &mut State, tx: &mut Tx) {
     let mut config = config_of(setting(state));
     config.insert("overrides".into(), Value::Object(Map::new()));
     config.insert("dock".into(), dock::default_dock());
-    write(state, Value::Object(config).to_string(), tx);
+    write(state, Stored::own(), Value::Object(config).to_string(), tx);
+    let modules = Stored::modules(state);
+    if value_in(state, &modules).is_some_and(|keys| !keys.is_empty()) {
+        write(state, modules, String::new(), tx);
+    }
 }
 
 fn write_overrides(state: &mut State, changes: Vec<(Action, Option<Value>)>, tx: &mut Tx) {
+    let (modules, own): (Vec<_>, Vec<_>) =
+        (changes.into_iter()).partition(|(action, _)| action.module_command().is_some());
+    if !own.is_empty() {
+        write_own(state, own, tx);
+    }
+    if !modules.is_empty() {
+        write_module_keys(state, modules, tx);
+    }
+}
+
+fn write_module_keys(state: &mut State, changes: Vec<(Action, Option<Value>)>, tx: &mut Tx) {
+    let stored = Stored::modules(state);
+    let mut keys = object_of(value_in(state, &stored));
+    for (action, value) in changes {
+        let Some(name) = action.module_command() else {
+            continue;
+        };
+        match value.filter(|value| !value.is_null()) {
+            Some(value) => keys.insert(name, value),
+            None => keys.remove(&name),
+        };
+    }
+    let value = match keys.is_empty() {
+        true => String::new(),
+        false => Value::Object(keys).to_string(),
+    };
+    write(state, stored, value, tx);
+}
+
+fn write_own(state: &mut State, changes: Vec<(Action, Option<Value>)>, tx: &mut Tx) {
     let mut config = config_of(setting(state));
     let overrides = config
         .entry("overrides")
@@ -351,31 +433,37 @@ fn write_overrides(state: &mut State, changes: Vec<(Action, Option<Value>)>, tx:
             None => overrides.remove(action.id()),
         };
     }
-    write(state, Value::Object(config).to_string(), tx);
+    write(state, Stored::own(), Value::Object(config).to_string(), tx);
 }
 
 pub(crate) fn write_dock(state: &mut State, dock: Value, tx: &mut Tx) {
     let mut config = config_of(setting(state));
     config.insert("dock".into(), dock);
-    write(state, Value::Object(config).to_string(), tx);
+    write(state, Stored::own(), Value::Object(config).to_string(), tx);
 }
 
 fn config_of(setting: Option<&str>) -> Map<String, Value> {
-    let mut config = match setting.map(serde_json::from_str::<Value>) {
-        Some(Ok(Value::Object(config))) => config,
-        _ => Map::new(),
-    };
+    let mut config = object_of(setting);
     config.entry("version").or_insert(json!(1));
     config
 }
 
-fn write(state: &mut State, value: String, tx: &mut Tx) {
-    state.window.shortcut_editor.written = Some(value.clone());
-    let sent = value.clone();
+fn object_of(setting: Option<&str>) -> Map<String, Value> {
+    match setting.map(serde_json::from_str::<Value>) {
+        Some(Ok(Value::Object(object))) => object,
+        _ => Map::new(),
+    }
+}
+
+fn write(state: &mut State, stored: Stored, value: String, tx: &mut Tx) {
+    let editor = &mut state.window.shortcut_editor;
+    editor.written.insert(stored.clone(), value.clone());
+    let (key, profile_id, sent) = (stored.setting, stored.profile.clone(), value.clone());
     state.ask(
         move |id| SetSettingMessage {
-            key: keymap::SETTING.into(),
+            key: key.into(),
             value: sent,
+            profile_id,
             request_id: Some(id),
             ..SetSettingMessage::new()
         },
@@ -384,8 +472,8 @@ fn write(state: &mut State, value: String, tx: &mut Tx) {
                 return;
             };
             let editor = &mut state.window.shortcut_editor;
-            if editor.written.as_deref() == Some(value.as_str()) {
-                editor.written = None;
+            if editor.written.get(&stored) == Some(&value) {
+                editor.written.remove(&stored);
             }
             state
                 .window
@@ -483,7 +571,7 @@ fn function_key(name: &str) -> Option<DomKey> {
 }
 
 fn keys_key(action: &Action) -> String {
-    format!("shortcut-editor.keys.{}", action.id())
+    format!("shortcut-editor.keys.{}", id_of(action))
 }
 
 fn types_in_terminals(binding: &Binding, platform: KeyPlatform) -> bool {
@@ -517,7 +605,7 @@ pub(crate) fn view(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let query = editor.filter.text.trim().to_lowercase();
     let matches = |action: &Action| {
         query.is_empty()
-            || action.label().to_lowercase().contains(&query)
+            || name_of(state, action).to_lowercase().contains(&query)
             || keymap
                 .binding(action)
                 .is_some_and(|b| keymap.label(b).to_lowercase().contains(&query))
@@ -537,6 +625,7 @@ pub(crate) fn view(state: &State, t: &Tokens, layers: &mut Vec<El>) {
                     .build(t)
             })
         })
+        .chain(module_sections(state, &keymap, &matches, t, k))
         .collect();
     let capture = (state.capture.is_some()
         && (query.is_empty() || "quick capture system-wide".contains(&query)))
@@ -690,8 +779,42 @@ fn dock_section(state: &State, keymap: &Keymap, t: &Tokens) -> Block {
         .build(t)
 }
 
+/// A section for each module that offers commands, with the title of the module.
+fn module_sections(
+    state: &State,
+    keymap: &Keymap,
+    matches: &dyn Fn(&Action) -> bool,
+    t: &Tokens,
+    k: &Kit,
+) -> Vec<Block> {
+    let mut modules: Vec<(String, String, Vec<El>)> = Vec::new();
+    for offer in offered::offers(&state.facts) {
+        if !matches(&offer.action) {
+            continue;
+        }
+        if modules
+            .last()
+            .is_none_or(|(module, ..)| *module != offer.module)
+        {
+            modules.push((offer.module, offer.module_title, Vec::new()));
+        }
+        if let Some((.., rows)) = modules.last_mut() {
+            rows.push(action_row(state, keymap, &offer.action, t, k));
+        }
+    }
+    (modules.into_iter())
+        .map(|(module, title, rows)| {
+            let key = format!("shortcut-editor.module.{module}");
+            Section::new(format!("{key}.section"), title.clone())
+                .push(List::new(key, title).rows(rows).build(t))
+                .build(t)
+        })
+        .collect()
+}
+
 fn action_row(state: &State, keymap: &Keymap, action: &Action, t: &Tokens, k: &Kit) -> El {
-    let id = action.id();
+    let id = id_of(action);
+    let title = title_of(state, action);
     let badge = |name: &'static str, tone: Tone| -> El {
         El::from(tag(
             format!("shortcut-editor.badge.{id}.{}", name.to_lowercase()),
@@ -704,13 +827,15 @@ fn action_row(state: &State, keymap: &Keymap, action: &Action, t: &Tokens, k: &K
     };
     let editor = &state.window.shortcut_editor;
     let controls = match &editor.pending {
-        Some(pending) if pending.action == *action => vec![reassign_prompt(keymap, pending, t)],
+        Some(pending) if pending.action == *action => {
+            vec![reassign_prompt(state, keymap, pending, t)]
+        }
         _ => controls(state, keymap, action, t, k),
     };
-    let mut row = ListRow::new(format!("shortcut-editor.row.{id}"), action.label())
+    let mut row = ListRow::new(format!("shortcut-editor.row.{id}"), title.clone())
         .still()
         .role("group")
-        .title(action.label());
+        .title(title);
     if keymap.is_customized(action) {
         row = row.tag(badge("Customized", Tone::Warn));
     }
@@ -725,11 +850,11 @@ fn action_row(state: &State, keymap: &Keymap, action: &Action, t: &Tokens, k: &K
         .build(t)
 }
 
-fn reassign_prompt(keymap: &Keymap, pending: &Pending, t: &Tokens) -> El {
+fn reassign_prompt(state: &State, keymap: &Keymap, pending: &Pending, t: &Tokens) -> El {
     let said = format!(
         "{} is {}.",
         keymap.label(pending.binding),
-        quoted_list(&pending.holders)
+        quoted_list(state, &pending.holders)
     );
     Inline::tight()
         .key("shortcut-editor.pending")
@@ -755,10 +880,10 @@ fn reassign_prompt(keymap: &Keymap, pending: &Pending, t: &Tokens) -> El {
         )
 }
 
-fn quoted_list(actions: &[Action]) -> String {
+fn quoted_list(state: &State, actions: &[Action]) -> String {
     let quoted: Vec<String> = actions
         .iter()
-        .map(|action| format!("“{}”", action.label()))
+        .map(|action| format!("“{}”", name_of(state, action)))
         .collect();
     match quoted.split_last() {
         Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
@@ -766,7 +891,7 @@ fn quoted_list(actions: &[Action]) -> String {
     }
 }
 
-fn keys_button(keymap: &Keymap, action: &Action, t: &Tokens) -> El {
+fn keys_button(state: &State, keymap: &Keymap, action: &Action, t: &Tokens) -> El {
     let caps = shown_shortcut(keymap, action)
         .map(|shortcut| shortcut.keycaps())
         .unwrap_or_default();
@@ -781,7 +906,7 @@ fn keys_button(keymap: &Keymap, action: &Action, t: &Tokens) -> El {
     let action = action.clone();
     let button = chip_button(
         key.clone(),
-        action.label(),
+        name_of(state, &action),
         face.a11y_hidden(),
         false,
         attn_ui::system::Size::Small,
@@ -805,7 +930,7 @@ const RECORDER_W: f32 = 160.0;
 
 fn controls(state: &State, keymap: &Keymap, action: &Action, t: &Tokens, k: &Kit) -> Vec<El> {
     let editor = &state.window.shortcut_editor;
-    let id = action.id();
+    let id = id_of(action);
     let binding = keymap.binding(action);
     let then = match &editor.recording {
         Some((recording, Mode::Then { leader }))
@@ -839,7 +964,7 @@ fn controls(state: &State, keymap: &Keymap, action: &Action, t: &Tokens, k: &Kit
                 let action = action.clone();
                 move |state: &mut State| recorder_of(state, &action)
             })
-            .label(action.label())
+            .label(name_of(state, action))
             .width(RECORDER_W)
             .on_change({
                 let action = action.clone();
@@ -864,7 +989,7 @@ fn controls(state: &State, keymap: &Keymap, action: &Action, t: &Tokens, k: &Kit
             }
             recorder.build(k)
         }
-        None => keys_button(keymap, action, t),
+        None => keys_button(state, keymap, action, t),
     };
     let sequence_then = match binding {
         Some(Binding::Sequence { then, .. }) => Some(then.label_on(keymap.platform())),
@@ -914,7 +1039,8 @@ fn controls(state: &State, keymap: &Keymap, action: &Action, t: &Tokens, k: &Kit
                 .into(),
         );
     }
-    out.push({
+    let docks = action.module_command().is_none();
+    out.extend(docks.then(|| {
         let action = action.clone();
         El::from(
             icon_button(
@@ -930,7 +1056,7 @@ fn controls(state: &State, keymap: &Keymap, action: &Action, t: &Tokens, k: &Kit
             .build(t),
         )
         .a11y_value(if pinned { "pinned" } else { "not pinned" })
-    });
+    }));
     if keymap.is_customized(action) {
         let action = action.clone();
         let said = format!("Reset to {}", default.clone().unwrap_or_default());

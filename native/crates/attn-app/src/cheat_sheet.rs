@@ -351,6 +351,32 @@ pub(crate) fn columns(keymap: &Keymap, vim: bool, t: &Tokens) -> [Vec<Block>; 2]
     })
 }
 
+/// The module commands that have a key.
+pub(crate) fn modules(keymap: &Keymap, facts: &attn_client::Facts, t: &Tokens) -> Option<Block> {
+    let rows: Vec<El> = crate::module::offered::offers(facts)
+        .into_iter()
+        .filter_map(|offer| {
+            let caps = keymap.keycaps(keymap.binding(&offer.action)?);
+            let key = format!("shortcut.module.{}.{}", offer.module, offer.command);
+            let keys = keycap::Keys::raised(&caps)
+                .build(t)
+                .key(format!("{key}.keys"));
+            let row = ListRow::new(key, format!("{}, {}", offer.name(), spoken(keymap, &caps)))
+                .still()
+                .wrap()
+                .title(offer.name())
+                .aside(keys);
+            Some(row.build(t))
+        })
+        .collect();
+    (!rows.is_empty()).then(|| {
+        List::new("shortcuts.Modules", "Modules")
+            .heading()
+            .rows(rows)
+            .build(t)
+    })
+}
+
 fn section_of(keymap: &Keymap, section: &Section, t: &Tokens) -> Block {
     List::new(format!("shortcuts.{}", section.key), section.title)
         .heading()

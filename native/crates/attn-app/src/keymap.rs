@@ -572,6 +572,34 @@ impl Keymap {
         }
     }
 
+    /// This keymap with each command in `offered` on the key that `stored` gives it, unless a
+    /// shortcut already here has that key.
+    pub(crate) fn with_module_keys(
+        mut self,
+        stored: Option<&str>,
+        offered: impl IntoIterator<Item = Action>,
+    ) -> Keymap {
+        let Some(Ok(Value::Object(stored))) = stored.map(serde_json::from_str::<Value>) else {
+            return self;
+        };
+        for action in offered {
+            let binding = (action.module_command())
+                .and_then(|name| stored.get(&name))
+                .and_then(|value| parse_binding(value, self.platform));
+            let Some(binding) = binding else {
+                continue;
+            };
+            if self.holders(&binding, &action).is_empty() {
+                self.entries.push(Entry {
+                    action,
+                    binding,
+                    kept: Kept::Not,
+                });
+            }
+        }
+        self
+    }
+
     pub fn platform(&self) -> KeyPlatform {
         self.platform
     }

@@ -61,6 +61,13 @@ fn dispatch_surface(state: &mut State, action: &Action, tx: &mut Tx) -> Option<O
         return Some(Outcome::from_bool(ran));
     }
     match action {
+        Action::RunModuleCommand {
+            profile,
+            module,
+            command,
+        } => Some(Outcome::from_bool(crate::module::offered::run(
+            state, profile, module, command, tx,
+        ))),
         Action::NotebookNextReview => {
             Some(Outcome::from_bool(crate::notebook::review::next(state, tx)))
         }

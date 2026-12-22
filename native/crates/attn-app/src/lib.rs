@@ -91,7 +91,7 @@ mod warnings;
 pub mod whats_new;
 pub mod window_host;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 pub use attn_client::WallClock;
 use attn_client::{
@@ -367,12 +367,13 @@ pub fn bind(
         state.terminals.links.machine = machine;
         state.terminals.inbox = terminals;
     }));
+    let keyed_modules = Mutex::new(Arc::default());
     store.subscribe(READS, move |facts, changed| {
         let facts = Arc::new(cold::view(facts.clone(), &last_profile));
-        let keymap = changed.intersects(Slices::SETTINGS).then(|| {
-            let setting = facts.settings.get(keymap::SETTING).map(String::as_str);
-            Arc::new(Keymap::from_setting(setting, KeyPlatform::current()))
-        });
+        let modules = std::mem::replace(&mut *keyed_modules.lock().unwrap(), facts.modules.clone());
+        let rekeyed =
+            changed.intersects(Slices::SETTINGS) || !Arc::ptr_eq(&modules, &facts.modules);
+        let keymap = rekeyed.then(|| Arc::new(module::offered::stored_keymap(&facts)));
         shared_sub.publish_snapshot(facts.clone(), keymap.clone());
         deliver(Box::new(move |state, tx| {
             let connected = |facts: &Facts| facts.connection == attn_client::Connection::Connected;

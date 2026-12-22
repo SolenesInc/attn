@@ -19,6 +19,7 @@ use crate::shell::Holder;
 mod app_data;
 mod escape;
 pub(crate) mod machine;
+pub(crate) mod offered;
 mod problems;
 mod programs;
 
@@ -1405,40 +1406,71 @@ fn change_data(
     );
 }
 
-/// Runs a command the screen's module declares on the home, which answers with its outcome.
-/// Runs a module's own command on the home, which answers with its outcome: a screen's
-/// `attn.run` of its module's command, or the action of a node of the surface a module owns.
+/// How a module's command ended on the home.
+enum Ended {
+    Ok(Option<serde_json::Value>),
+    Refused(String),
+    Unknown(Option<String>),
+    /// The home gave no answer.
+    Lost(String),
+}
+
+/// Runs a module's own command on the home for a screen's `attn.run` or for the action of a node of
+/// the surface a module owns.
 fn run_command(
     state: &mut State,
     run: RunModuleCommandMessage,
     mut outcome: attn_tile::Outcome,
     tx: &mut Tx,
 ) {
-    let profile_id = state.facts.profiles.selected.clone();
     let run_id = state.next_request_id();
     outcome.run(&run_id);
+    let run = RunModuleCommandMessage { run_id, ..run };
+    ask_home(
+        state,
+        run,
+        move |_, ended, _| match ended {
+            Ended::Ok(Some(result)) => outcome.answered(crate::view::data_of(&result)),
+            Ended::Ok(None) => outcome.ok(),
+            Ended::Refused(why) => outcome.refused(why),
+            Ended::Unknown(why) => outcome.unknown(why),
+            Ended::Lost(_) => drop(outcome),
+        },
+        tx,
+    );
+}
+
+/// Runs a module's command of the selected profile on the home, which answers with how it ended.
+fn ask_home(
+    state: &mut State,
+    run: RunModuleCommandMessage,
+    then: impl FnOnce(&mut State, Ended, &mut Tx) + 'static,
+    tx: &mut Tx,
+) {
+    let profile_id = state.facts.profiles.selected.clone();
     state.ask(
         |request_id| RunModuleCommandMessage {
             profile_id,
-            run_id,
             request_id: Some(request_id),
             ..run
         },
-        move |_, answer, _| match answer.parse::<RunModuleCommandResultEvent>() {
-            Some(RunModuleCommandResultEvent {
-                result: Some(run), ..
-            }) => match (run.outcome.as_str(), &run.result) {
-                ("ok", Some(result)) => outcome.answered(crate::view::data_of(result)),
-                ("ok", None) => outcome.ok(),
-                ("refused", _) => outcome.refused(run.reason.unwrap_or_default()),
-                _ => outcome.unknown(run.reason),
-            },
-            Some(RunModuleCommandResultEvent {
-                success: false,
-                error,
-                ..
-            }) => outcome.refused(error.unwrap_or_default()),
-            _ => drop(outcome),
+        move |state, answer, tx| {
+            let ended = match answer.parse::<RunModuleCommandResultEvent>() {
+                Some(RunModuleCommandResultEvent {
+                    result: Some(run), ..
+                }) => match run.outcome.as_str() {
+                    "ok" => Ended::Ok(run.result),
+                    "refused" => Ended::Refused(run.reason.unwrap_or_default()),
+                    _ => Ended::Unknown(run.reason),
+                },
+                Some(RunModuleCommandResultEvent {
+                    success: false,
+                    error,
+                    ..
+                }) => Ended::Refused(error.unwrap_or_default()),
+                _ => Ended::Lost(answer.outcome().err().unwrap_or_default()),
+            };
+            then(state, ended, tx);
         },
         tx,
     );

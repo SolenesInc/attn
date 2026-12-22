@@ -551,6 +551,25 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             );
         }
     }
+    for offer in crate::module::offered::offers(facts) {
+        let acted = crate::module::offered::acted(state, &offer.module);
+        let described = match &acted {
+            Some(acted) if acted.active => format!("{}, in the active tile", offer.module_title),
+            Some(_) => format!("{}, in its tile on this desktop", offer.module_title),
+            None => offer.module_title.clone(),
+        };
+        let command = Command::new(
+            &format!("module-command-{}/{}", offer.module, offer.command),
+            &offer.title,
+            &["module", "command", &offer.module, &offer.module_title],
+            offer.action,
+        )
+        .describe(&described);
+        commands.push(match acted.is_some_and(|acted| acted.active) {
+            true => command.pin(),
+            false => command,
+        });
+    }
     commands.push(
         Command::new(
             "sessions",
