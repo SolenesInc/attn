@@ -23,7 +23,6 @@ func sessionTendingASeed(t *testing.T, w *world) (*bubbleClaude, string) {
 }
 
 func TestMailToACrewDaysSessionIDFollowsTheMemberAndRingsItsNextDayAtOnce(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
@@ -69,7 +68,6 @@ func TestAMemberWhoReadItsMailIsStartedAtOnceForTheNextMessage(t *testing.T) {
 }
 
 func TestAReopenedSessionWaitsOutTheDoorbellItHadBeforeItsClose(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		day := w.bubbleClaude(t, app, "shop")

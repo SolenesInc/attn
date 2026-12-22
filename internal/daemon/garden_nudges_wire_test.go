@@ -278,7 +278,6 @@ func TestAMembersClaimAndWatchShareOneMemberInboxItem(t *testing.T) {
 }
 
 func TestReadingAnEmptyInboxAcknowledgesAWithdrawnSeedRing(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		_, day := crewDayInBubble(t, w, nil)
 		cli := w.Client()

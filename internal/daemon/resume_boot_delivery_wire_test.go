@@ -81,7 +81,6 @@ func wantTypedOnlyOnceTheHarnessStarted(t *testing.T, w *world, session string) 
 }
 
 func TestAnAnswerDuringTheBootOfARestartedAgentIsTypedOnlyOnceItsHarnessHasStarted(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	for _, restart := range agentRestarts {
 		t.Run(restart.name, func(t *testing.T) {
 			inBubbleWithAgents(t, func(t *testing.T, w *world) {
@@ -102,7 +101,6 @@ func TestAnAnswerDuringTheBootOfARestartedAgentIsTypedOnlyOnceItsHarnessHasStart
 }
 
 func TestAnAnswerWaitingForAStoppedAgentIsTypedAsSoonAsItsHarnessHasStarted(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	for _, restart := range agentRestarts {
 		if restart.stop == nil {
 			continue

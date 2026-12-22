@@ -241,7 +241,6 @@ func TestACompactionThatIsNotIdleStillEndsInATurn(t *testing.T) {
 }
 
 func TestAParkedAgentGetsRingsWithoutWaitingForItsWindowToExpire(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		agent := w.labeledBubbleClaude(t, app)

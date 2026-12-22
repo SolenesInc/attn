@@ -265,7 +265,6 @@ func TestAQuickCaptureThatSteersANotificationRunOpensItsTurnAtTheStop(t *testing
 }
 
 func TestAQuickCaptureRungWithOtherItemsOpensItsTurn(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	for _, quiet := range []string{"true", "false"} {
 		t.Run("quiet_notifications="+quiet, func(t *testing.T) {
 			inBubbleWithAgents(t, func(t *testing.T, w *world) {

@@ -102,7 +102,6 @@ func TestAnOpenVerdictOnAQuietStopOpensATurnThatCarriesItsReason(t *testing.T) {
 }
 
 func TestARestartOpensNoTurnTheSupervisorAlreadyOpened(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
 		var judged atomic.Int32
 		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
@@ -320,7 +319,6 @@ func TestStartingWorkDuringJudgingDiscardsStaleVerdict(t *testing.T) {
 }
 
 func TestEnablingTheSupervisorJudgesQuietStopsRecordedWhileOff(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	for _, tc := range []struct {
 		name    string
 		restart bool

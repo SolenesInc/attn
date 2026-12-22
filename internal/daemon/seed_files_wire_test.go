@@ -361,7 +361,6 @@ func seedFilesNotebook(t *testing.T, w *world) string {
 }
 
 func TestSeedFileChangesMadeWhileTheDaemonWasDownReachTheGardenAtStart(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		root := seedFilesNotebook(t, w)

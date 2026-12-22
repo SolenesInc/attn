@@ -18,7 +18,6 @@ import (
 )
 
 func TestAGardenBellRetriesAfterACrewRosterPathFailureIsRepaired(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "sender")

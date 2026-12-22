@@ -443,7 +443,6 @@ func TestAPluginRingRejectionOrTargetChangeReleasesTheOriginalInput(t *testing.T
 }
 
 func TestAPluginRingAcceptedDuringATargetChangeIsNotSentAgain(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	for _, change := range []string{"first-conversation", "conversation", "run"} {
 		t.Run(change, func(t *testing.T) {
 			inBubbleWithAgents(t, func(t *testing.T, w *world) {

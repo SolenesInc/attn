@@ -45,7 +45,6 @@ func dismissAsk(app *testworld.Peer, askID string) protocol.AskDismissResultMess
 }
 
 func TestAnAskWithoutQuestionsIsDismissedAndTellsItsAgentNothing(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
@@ -207,7 +206,6 @@ func TestAnAnsweredAskIsTypedIntoTheAgentsConversationAndHandsItsTurnBack(t *tes
 }
 
 func TestAnAnswerRingsAloneAndTheDoorbellFollowsForTheItemsLeftUnread(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	t.Run("rings_alone_then_doorbell", func(t *testing.T) {
 		inBubbleWithAgents(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()

@@ -193,7 +193,6 @@ func TestAStayWaitWhoseTenderClosesResumesItAtTheDeadlineWithTheNote(t *testing.
 }
 
 func TestAWaitWhoseDeadlinePassedWhileTheDaemonWasDownWakesItsTenderOnceAfterTheRestart(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		id := w.Spawn(app, fakeagent.Claude, w.Path("tender"))
@@ -237,7 +236,6 @@ func TestAWaitWhoseDeadlinePassedWhileTheDaemonWasDownWakesItsTenderOnceAfterThe
 }
 
 func TestAWaitEndsEarlyWhenASeedItWaitsOnCloses(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
@@ -266,7 +264,6 @@ func TestAWaitEndsEarlyWhenASeedItWaitsOnCloses(t *testing.T) {
 }
 
 func TestAGrandchildsNewsStaysUnreadUntilSomethingEndsTheWait(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
@@ -364,7 +361,6 @@ func TestShowingTheSeedThatWokeATenderEndsItsWait(t *testing.T) {
 }
 
 func TestClearingAWaitEndsItWithoutAWake(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
@@ -645,7 +641,6 @@ func TestAnUnawaitedConditionNoticeFromAnEarlierWaitDoesNotEndAReplacementWait(t
 }
 
 func TestAWaitEndsEarlyOnAnAnswerToAnAskAboutItsSeed(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")

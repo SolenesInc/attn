@@ -14,3 +14,14 @@ func (d *Daemon) goHeld(name string, work func(ctx context.Context)) {
 		release()
 	}
 }
+
+// spawnHeld is goHeld for work that runs only while this daemon is the home, under the home's context.
+func (d *Daemon) spawnHeld(name string, work func(homeCtx context.Context)) {
+	release := d.clock.Hold()
+	if !d.home.Spawn(d, name, func(homeCtx context.Context) {
+		defer release()
+		work(homeCtx)
+	}) {
+		release()
+	}
+}

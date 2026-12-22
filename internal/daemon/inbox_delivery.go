@@ -1098,18 +1098,18 @@ func (d *Daemon) subscribeInboxFacts() {
 			} else {
 				d.kickInbox(address)
 			}
-			d.home.Spawn(d, "inbox-seed-holder-change", func(context.Context) { d.kickSeedInboxes() })
+			d.spawnHeld("inbox-seed-holder-change", func(context.Context) { d.kickSeedInboxes() })
 		case FactSessionLaunchChanged:
 			id := protocol.SessionID(ev.Subject)
 			if d.isSessionLaunching(id) {
 				return
 			}
-			d.home.Spawn(d, "inbox-holder-change", func(context.Context) {
+			d.spawnHeld("inbox-holder-change", func(context.Context) {
 				d.kickSessionInboxAddresses(id)
 				d.kickSeedInboxes()
 			})
 		default:
-			d.home.Spawn(d, "inbox-holder-change", func(context.Context) {
+			d.spawnHeld("inbox-holder-change", func(context.Context) {
 				d.kickSessionInboxAddresses(protocol.SessionID(ev.Subject))
 				d.kickSeedInboxes()
 			})

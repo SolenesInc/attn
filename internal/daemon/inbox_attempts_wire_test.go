@@ -11,7 +11,6 @@ import (
 )
 
 func TestUnreadInboxRingsAtMostThreeTimesFiveMinutesApart(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		recipient, seed := sessionTendingASeed(t, w)
@@ -101,7 +100,6 @@ func TestAReadReleasesTheOutstandingRingForNewMail(t *testing.T) {
 }
 
 func TestInboxDeliveryStartsAgainOnlyAfterDelayAndFollowsTheMember(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
@@ -145,7 +143,6 @@ func TestInboxDeliveryStartsAgainOnlyAfterDelayAndFollowsTheMember(t *testing.T)
 }
 
 func TestInboxAttemptsSurviveRestartWithoutAFreshBudget(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		recipient := w.bubbleClaude(t, app, "shop")
@@ -176,7 +173,6 @@ func TestInboxAttemptsSurviveRestartWithoutAFreshBudget(t *testing.T) {
 }
 
 func TestBusyAndApprovalBlockedInboxesKeepTheirFullAttemptBudget(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	for _, approval := range []string{"", "permission_prompt", "permission_request"} {
 		t.Run("approval="+approval, func(t *testing.T) {
 			inBubbleWithAgents(t, func(t *testing.T, w *world) {
@@ -232,7 +228,6 @@ func TestBusyAndApprovalBlockedInboxesKeepTheirFullAttemptBudget(t *testing.T) {
 }
 
 func TestMailForASeedWithoutALiveTenderWaitsForItsNextTender(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		registerSessions(t, w, cli, "sender", "tender", "heir")
@@ -276,7 +271,6 @@ func TestMailForASeedWithoutALiveTenderWaitsForItsNextTender(t *testing.T) {
 }
 
 func TestAGardenBellForACaseVariantTenderReachesTheRegisteredMember(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "sender")
@@ -340,7 +334,6 @@ func TestMailForAMemberTendedSeedResumesTheTender(t *testing.T) {
 }
 
 func TestTheThirdMailStartCompletesItsRingAndNeverStartsAFourthSession(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
@@ -396,7 +389,6 @@ func TestAQueuedInboxItemNeverReopensAClosedSession(t *testing.T) {
 }
 
 func TestMailArrivingDuringPrimingSharesTheRingAndItsThreeAttemptBudget(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
@@ -429,7 +421,6 @@ func TestMailArrivingDuringPrimingSharesTheRingAndItsThreeAttemptBudget(t *testi
 }
 
 func TestRestartDuringAMailStartWaitsAndSpendsAnotherAttempt(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()

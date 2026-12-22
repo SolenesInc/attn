@@ -788,7 +788,7 @@ func (d *Daemon) Start() error {
 
 	d.watchRecoveredLaunches()
 	leftovers := d.claimLeftoverSaves()
-	d.life.Go("startupRecovery", func() {
+	d.goHeld("startupRecovery", func(context.Context) {
 		pausepoint.At(pausepoint.DaemonStartupRecovery)
 		if d.stopping() {
 			d.logf("startup recovery skipped: the daemon is stopping; the next daemon recovers")
@@ -862,12 +862,16 @@ func (d *Daemon) Start() error {
 		d.settleEndedMove()
 	})
 
+	releaseClock := d.clock.Hold()
 	d.signalStarted()
-	d.home.Spawn(d, "reconcileSeedFileObservations", func(context.Context) {
+	if !d.home.Spawn(d, "reconcileSeedFileObservations", func(context.Context) {
+		defer releaseClock()
 		if err := d.reconcileSeedFileObservations(); err != nil {
 			d.logf("Garden seed file startup reconciliation incomplete: %v", err)
 		}
-	})
+	}) {
+		releaseClock()
+	}
 	startSucceeded = true
 
 	for {

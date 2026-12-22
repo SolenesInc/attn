@@ -1104,7 +1104,6 @@ func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *t
 }
 
 func TestAnAnswerResumesAWaitingTenderAtOnceAfterAnEarlierAnswerResumedIt(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")

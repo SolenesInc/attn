@@ -369,7 +369,6 @@ func TestABackgroundParkedWorkingAgentOpensATurnWhenUnansweredOrKeptWaiting(t *t
 }
 
 func TestNoNoticeGoesOutInTheFiveMinutesAfterADaemonStart(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
 		agent := waitingOnADeploy(t, w, true, quietWaitAnswer)
 		w.advance(57 * time.Minute)

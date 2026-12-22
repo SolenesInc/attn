@@ -335,7 +335,7 @@ func (d *Daemon) attentionFactChanged(event bus.Event) {
 	if len(touched) == 0 {
 		return
 	}
-	d.home.Spawn(d, "attentionFactChange", func(homeCtx context.Context) {
+	d.spawnHeld("attentionFactChange", func(homeCtx context.Context) {
 		for _, session := range touched {
 			if homeCtx.Err() != nil {
 				return
@@ -456,7 +456,7 @@ func (d *Daemon) attentionSupervisorSettingChanged(enabled bool) {
 		if !stoppedWithNoTurn(view, now) {
 			continue
 		}
-		d.home.Spawn(d, "attentionSupervisorEnabled", func(context.Context) {
+		d.spawnHeld("attentionSupervisorEnabled", func(context.Context) {
 			d.attentionCheckpoint(id, attention.CheckpointStop)
 		})
 	}
@@ -476,7 +476,7 @@ func (d *Daemon) startAttentionCheckpoints(homeCtx context.Context) {
 	if !d.loadAttentionLog(homeCtx) {
 		return
 	}
-	d.home.Spawn(d, "attentionDaemonStart", func(ctx context.Context) {
+	d.spawnHeld("attentionDaemonStart", func(ctx context.Context) {
 		if homeCtx.Err() != nil || ctx.Err() != nil {
 			return
 		}
