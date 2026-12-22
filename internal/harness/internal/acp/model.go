@@ -303,7 +303,7 @@ func (h *Harness) catalog(p probed) []protocol.HarnessModel {
 		list = append(list, protocol.HarnessModel{
 			Default:       optionalTrue(m.Value == current),
 			Harness:       h.def.ID(),
-			Provider:      h.providerID(),
+			Provider:      h.ProviderID(),
 			ID:            m.Value,
 			Family:        protocol.Ptr(m.Value),
 			Name:          m.Name,

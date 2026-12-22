@@ -1,15 +1,11 @@
 package acp
 
 import (
-	"cmp"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 
 	"github.com/victorarias/attn/internal/harness"
@@ -23,13 +19,11 @@ type accounts struct {
 	probed *probed
 }
 
-func (h *Harness) providerID() string { return cmp.Or(h.def.Harness.Provider.ID, string(h.def.ID())) }
-
 func (h *Harness) Provider(ctx context.Context, refresh bool) (protocol.ChatProvider, error) {
-	if !h.Enabled() {
-		return protocol.ChatProvider{}, chat.ErrOff
+	if err := h.Off(); err != nil {
+		return protocol.ChatProvider{}, err
 	}
-	p := protocol.ChatProvider{ID: h.providerID(), Name: h.def.Harness.DisplayName, Kind: string(h.def.ID()), SignIn: []string{}}
+	p := protocol.ChatProvider{ID: h.ProviderID(), Name: h.def.Harness.DisplayName, Kind: string(h.def.ID()), SignIn: []string{}}
 	if health := h.Health(ctx); health.Installation == harness.Missing {
 		p.Status, p.Message = protocol.ChatProviderStatusNotInstalled, optional(health.Reason)
 		if version, ok := h.downloadable(); ok {
@@ -95,13 +89,8 @@ func (h *Harness) login(said probed) (chatdef.Terminal, map[string]string, bool)
 	return chatdef.Terminal{}, nil, false
 }
 
-const (
-	signInFlow  = "sign-in/"
-	signOutFlow = "sign-out/"
-)
-
 func (h *Harness) SignIn(ctx context.Context) (protocol.ChatSignIn, error) {
-	if err := h.on(); err != nil {
+	if err := h.Off(); err != nil {
 		return protocol.ChatSignIn{}, err
 	}
 	said, err := h.said(ctx, true)
@@ -112,33 +101,32 @@ func (h *Harness) SignIn(ctx context.Context) (protocol.ChatSignIn, error) {
 	if !ok {
 		return protocol.ChatSignIn{}, fmt.Errorf("%s offers no sign-in attn can run in a terminal", h.def.Harness.DisplayName)
 	}
-	return h.inTerminal(signInFlow, login, env)
+	return h.inTerminal(h.SignInWith, login, env)
 }
 
 func (h *Harness) SignOut(_ context.Context) (*protocol.ChatSignIn, error) {
-	if err := h.on(); err != nil {
+	if err := h.Off(); err != nil {
 		return nil, err
 	}
 	if h.def.Logout == nil {
 		return nil, fmt.Errorf("%s has no sign-out attn can run", h.def.Harness.DisplayName)
 	}
-	out, err := h.inTerminal(signOutFlow, *h.def.Logout, nil)
+	out, err := h.inTerminal(h.SignOutWith, *h.def.Logout, nil)
 	if err != nil {
 		return nil, err
 	}
 	return &out, nil
 }
 
-func (h *Harness) inTerminal(kind string, command chatdef.Terminal, env map[string]string) (protocol.ChatSignIn, error) {
+func (h *Harness) inTerminal(with func(...string) (protocol.ChatSignIn, error), command chatdef.Terminal, env map[string]string) (protocol.ChatSignIn, error) {
 	executable, err := h.terminalExecutable(command)
 	if err != nil {
 		return protocol.ChatSignIn{}, err
 	}
-	flow, err := flowID(kind)
+	in, err := with(append([]string{executable}, command.Args...)...)
 	if err != nil {
 		return protocol.ChatSignIn{}, err
 	}
-	in := protocol.ChatSignIn{Provider: h.providerID(), Flow: flow, Phase: protocol.ChatSignInPhaseWaiting, Command: append([]string{executable}, command.Args...)}
 	if len(env) > 0 {
 		in.Env = protocol.RecordString{}
 		for k, v := range env {
@@ -170,54 +158,8 @@ func (h *Harness) terminalExecutable(command chatdef.Terminal) (string, error) {
 }
 
 func (h *Harness) SignInAnswer(ctx context.Context, flow string, answer harness.SignInAnswer) (protocol.ChatSignIn, error) {
-	if err := h.on(); err != nil {
-		return protocol.ChatSignIn{}, err
-	}
-	signingOut := strings.HasPrefix(flow, signOutFlow)
-	what := "sign-in"
-	if signingOut {
-		what = "sign-out"
-	}
-	ended := protocol.ChatSignIn{Provider: h.providerID(), Flow: flow}
-	switch {
-	case answer.Cancel:
-		ended.Phase = protocol.ChatSignInPhaseCancelled
-		return ended, nil
-	case answer.Exited == nil:
-		return protocol.ChatSignIn{}, fmt.Errorf("a %s in a terminal ends with how its command exited", what)
-	case !*answer.Exited:
-		ended.Phase, ended.Message = protocol.ChatSignInPhaseFailed, optional(h.def.Harness.DisplayName+"'s "+what+" ended with an error")
-		return ended, nil
-	}
-	said, err := h.said(ctx, true)
-	if err != nil {
-		return protocol.ChatSignIn{}, err
-	}
-	status := h.status(said)
-	switch {
-	case signingOut && status == protocol.ChatProviderStatusReady:
-		ended.Phase, ended.Message = protocol.ChatSignInPhaseFailed, optional(h.def.Harness.DisplayName+" still says you are signed in")
-	case signingOut:
-		ended.Phase = protocol.ChatSignInPhaseSignedOut
-	case status == protocol.ChatProviderStatusSignedOut:
-		ended.Phase, ended.Message = protocol.ChatSignInPhaseFailed, optional(h.def.Harness.DisplayName+" still asks you to sign in")
-	default:
-		ended.Phase, ended.Message = protocol.ChatSignInPhaseSucceeded, optional(said.signIn.account)
-	}
-	return ended, nil
-}
-
-func (h *Harness) on() error {
-	if !h.Enabled() {
-		return chat.ErrOff
-	}
-	return nil
-}
-
-func flowID(kind string) (string, error) {
-	b := make([]byte, 8)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return kind + hex.EncodeToString(b), nil
+	return h.TerminalEnded(ctx, flow, answer, func(ctx context.Context) (chat.Account, error) {
+		said, err := h.said(ctx, true)
+		return chat.Account{Status: h.status(said), Label: said.signIn.account}, err
+	})
 }

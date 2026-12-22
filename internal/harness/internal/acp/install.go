@@ -35,7 +35,7 @@ type install struct {
 }
 
 func (h *Harness) Install(ctx context.Context, cancel bool) (protocol.ChatInstallResult, error) {
-	if err := h.on(); err != nil {
+	if err := h.Off(); err != nil {
 		return protocol.ChatInstallResult{}, err
 	}
 	run, err := h.installRun(cancel)
@@ -79,7 +79,7 @@ func (h *Harness) installRun(cancel bool) (*install, error) {
 
 func (h *Harness) runInstall(ctx context.Context, run *install) {
 	defer run.stop()
-	ended := protocol.ChatInstall{Provider: h.providerID(), Phase: protocol.ChatInstallPhaseSucceeded}
+	ended := protocol.ChatInstall{Provider: h.ProviderID(), Phase: protocol.ChatInstallPhaseSucceeded}
 	if err := h.download(ctx); errors.Is(err, context.Canceled) {
 		ended.Phase = protocol.ChatInstallPhaseCancelled
 	} else if err != nil {
@@ -155,7 +155,7 @@ func (h *Harness) update() string {
 }
 
 func (h *Harness) Remove(context.Context) error {
-	if err := h.on(); err != nil {
+	if err := h.Off(); err != nil {
 		return err
 	}
 	h.installs.mu.Lock()
