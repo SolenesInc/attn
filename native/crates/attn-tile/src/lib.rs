@@ -7,6 +7,7 @@ mod fences;
 mod fields;
 mod files;
 mod host;
+mod inks;
 mod kinds;
 mod local;
 pub mod module;

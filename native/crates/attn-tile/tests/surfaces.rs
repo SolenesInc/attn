@@ -1269,3 +1269,21 @@ fn closing_a_surface_screen_with_key_handlers_frees_its_screen() {
         "closed surface screen stayed alive after forget"
     );
 }
+
+#[test]
+fn a_surface_draws_again_in_the_scheme_its_host_changes_to() {
+    let mut window = boards(&["a"]);
+    apply(&mut window, vec![text("said", "", "a", "Ship it")]);
+    let ink = |window: &Window| {
+        (window.rt.elements().into_iter())
+            .find(|e| e.text.as_deref() == Some("Ship it"))
+            .expect("the text is drawn")
+            .text_color
+    };
+    let tokyo = std::rc::Rc::new(attn_ui::colors::scheme_for(Some("tokyo-night")).clone());
+    let before = ink(&window);
+    window.update(|world| world.scripts.draw_in(&tokyo));
+    window.frames(2);
+    assert_ne!(ink(&window), before);
+    assert_eq!(ink(&window), Some(tokyo.colors(true).ui.text_primary));
+}

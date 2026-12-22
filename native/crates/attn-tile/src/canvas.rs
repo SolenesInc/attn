@@ -1,11 +1,11 @@
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Color, LineCap, Shape};
 use rune_luau::mlua::{self, UserData, UserDataMethods, Value};
 
 use crate::fences;
+use crate::inks::Inks;
 
 enum Op {
     Rect([f32; 4], f32, u32),
@@ -20,6 +20,7 @@ pub(crate) struct List {
     pub(crate) size: [f32; 2],
     pub(crate) pointer: (f32, f32, bool, bool),
     pub(crate) dark: bool,
+    inks: Rc<Inks>,
     area: f64,
     weight: usize,
     drawn: Rc<Cell<usize>>,
@@ -40,12 +41,13 @@ const UNPAINTED_SIDE: f32 = 4096.0;
 const REDRAW_WRAP: u32 = 1 << 24;
 
 impl List {
-    pub(crate) fn new(drawn: Rc<Cell<usize>>) -> List {
+    pub(crate) fn new(drawn: Rc<Cell<usize>>, inks: Rc<Inks>) -> List {
         List {
             ops: Vec::new(),
             size: [0.0, 0.0],
             pointer: (0.0, 0.0, false, false),
             dark: false,
+            inks,
             area: 0.0,
             weight: 0,
             drawn,
@@ -148,11 +150,7 @@ fn pack(c: Color) -> u32 {
 
 const UNKNOWN_INK: u32 = 0xff00_ffff;
 
-thread_local! {
-    static NAMED: RefCell<[HashMap<String, u32>; 2]> = RefCell::new([HashMap::new(), HashMap::new()]);
-}
-
-fn named(name: &str, dark: bool) -> u32 {
+fn named(name: &str, l: &List) -> u32 {
     if let Some(hex) = name.strip_prefix('#') {
         return match (u32::from_str_radix(hex, 16), hex.len()) {
             (Ok(v), 6) => v << 8 | 0xff,
@@ -160,24 +158,14 @@ fn named(name: &str, dark: bool) -> u32 {
             _ => UNKNOWN_INK,
         };
     }
-    NAMED.with_borrow_mut(|named| {
-        let cache = &mut named[usize::from(dark)];
-        if let Some(c) = cache.get(name) {
-            return *c;
-        }
-        let Some(c) = (crate::nodes::palette())(name, dark).map(pack) else {
-            return UNKNOWN_INK;
-        };
-        cache.insert(name.to_owned(), c);
-        c
-    })
+    l.inks.packed(name, l.dark, pack).unwrap_or(UNKNOWN_INK)
 }
 
-fn ink(v: &Value, dark: bool) -> u32 {
+fn ink(v: &Value, l: &List) -> u32 {
     match v {
         Value::Integer(i) => *i as u32,
         Value::Number(n) => *n as u32,
-        Value::String(s) => s.to_str().map_or(UNKNOWN_INK, |s| named(&s, dark)),
+        Value::String(s) => s.to_str().map_or(UNKNOWN_INK, |s| named(&s, l)),
         _ => 0xffff_ffff,
     }
 }
@@ -241,7 +229,7 @@ impl UserData for Canvas {
         m.add_method("pointer", |_, this, ()| Ok(this.0.borrow().pointer));
         m.add_method("count", |_, this, ()| Ok(this.0.borrow().ops.len()));
         m.add_method("color", |_, this, (name, alpha): (String, Option<f32>)| {
-            let c = named(&name, this.0.borrow().dark);
+            let c = named(&name, &this.0.borrow());
             let c = match alpha {
                 Some(a) => (c & 0xffff_ff00) | (((c & 0xff) as f32 * a.clamp(0.0, 1.0)) as u32),
                 None => c,
@@ -254,7 +242,7 @@ impl UserData for Canvas {
                 let mut l = this.0.borrow_mut();
                 let area = l.on_canvas(x, y, w, h);
                 l.room(1, area)?;
-                let c = ink(&c, l.dark);
+                let c = ink(&c, &l);
                 l.ops.push(Op::Rect([x, y, w, h], radius.unwrap_or(0.0), c));
                 Ok(())
             },
@@ -263,7 +251,7 @@ impl UserData for Canvas {
             let mut l = this.0.borrow_mut();
             let area = l.on_canvas(x - r, y - r, 2.0 * r, 2.0 * r);
             l.room(1, area)?;
-            let c = ink(&c, l.dark);
+            let c = ink(&c, &l);
             l.ops.push(Op::Rect([x - r, y - r, 2.0 * r, 2.0 * r], r, c));
             Ok(())
         });
@@ -273,7 +261,7 @@ impl UserData for Canvas {
                 let mut l = this.0.borrow_mut();
                 let length = ((x2 - x1).powi(2) + (y2 - y1).powi(2)).sqrt();
                 l.room(1, f64::from(length * w))?;
-                let c = ink(&c, l.dark);
+                let c = ink(&c, &l);
                 l.ops.push(Op::Line([x1, y1], [x2, y2], w, c));
                 Ok(())
             },
@@ -288,7 +276,7 @@ impl UserData for Canvas {
                     .map(|p| ((p[1][0] - p[0][0]).powi(2) + (p[1][1] - p[0][1]).powi(2)).sqrt())
                     .sum();
                 l.room(pts.len().max(1), f64::from(length * w))?;
-                let c = ink(&c, l.dark);
+                let c = ink(&c, &l);
                 l.ops.push(Op::Stroke(pts, w, c, closed.unwrap_or(false)));
                 Ok(())
             },
@@ -299,7 +287,7 @@ impl UserData for Canvas {
             let [x, y, w, h] = bounds(&pts);
             let area = l.on_canvas(x, y, w, h);
             l.room(pts.len().max(1), area)?;
-            let c = ink(&c, l.dark);
+            let c = ink(&c, &l);
             l.ops.push(Op::Fill(pts, c));
             Ok(())
         });

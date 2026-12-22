@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use std::borrow::Cow;
 
+use attn_ui::Tokens;
 use attn_ui::blocks::Stack;
 use attn_ui::system::{Type, words};
 
@@ -22,7 +23,6 @@ use crate::kinds::{
     self, ChoiceParts, Edit, FieldParts, Hook, Jump, KeyAction, Node, On, Pick, Props, StepVerdict,
     StepsParts,
 };
-use crate::nodes::tokens;
 use crate::screen::Screen;
 use crate::store::{Path, Store, Touched};
 
@@ -43,10 +43,14 @@ const ROW: f32 = 98.5;
 /// M5; at (0.5, 0.25) 1,073 nodes and 2.4 ms (`measure -- surface`, 2026-12-20).
 const OVERSCAN: (f32, f32) = (0.5, 0.25);
 
-fn drawn(version: u64, dark: bool, depth: usize) -> u64 {
-    debug_assert!(depth <= MAX_DEPTH);
-    (version << 8) | ((depth as u64) << 1) | u64::from(dark)
+fn drawn(version: u64, look: Look, depth: usize) -> u64 {
+    let mut h = DefaultHasher::new();
+    (version, look, depth).hash(&mut h);
+    h.finish()
 }
+
+/// The appearance a surface is drawn in, and which of the window's colour schemes.
+type Look = (bool, u64);
 
 /// One surface's nodes by parent, in order, and the version each node's drawing is at.
 struct Tree {
@@ -456,7 +460,8 @@ struct Place<S> {
     from: String,
     tile: String,
     carried: Arc<str>,
-    dark: bool,
+    look: Look,
+    t: Tokens,
 }
 
 impl<S: 'static> Place<S> {
@@ -489,7 +494,7 @@ impl<S: 'static> Walk<'_, S> {
         if depth > MAX_DEPTH {
             return rune::el();
         }
-        let drawn = drawn(self.tree.version(id), self.place.dark, depth);
+        let drawn = drawn(self.tree.version(id), self.place.look, depth);
         rune::memo::memo_with_hash(self.place.key(id), drawn, || self.build(id, depth))
     }
 
@@ -686,7 +691,7 @@ impl<S: 'static> Walk<'_, S> {
                 key,
                 props: Props::Data(props.as_ref()),
                 children,
-                dark: self.place.dark,
+                t: self.place.t,
                 on: &on,
                 busy: matches!(run, Some(Run::Busy(_))),
                 said: match run {
@@ -701,7 +706,7 @@ impl<S: 'static> Walk<'_, S> {
         );
         let el = match built {
             Ok(el) => el,
-            Err(error) => words(error, Type::Small, tokens(self.place.dark).error),
+            Err(error) => words(error, Type::Small, self.place.t.error),
         };
         let bound_key_handler = self.keys_handler(id, props.as_ref());
         let el = match &bound_key_handler {
@@ -1705,6 +1710,7 @@ fn draw<S: 'static>(
             screen.reading(tree.nodes.clone());
         }
     }
+    let look = (dark, screen.look_at().1);
     let place = Rc::new(Place {
         screen: screen.clone(),
         doors: doors.clone(),
@@ -1713,10 +1719,11 @@ fn draw<S: 'static>(
         from: from.clone(),
         carried: format!("{tile}/{from}").into(),
         tile,
-        dark,
+        look,
+        t: doors.borrow().tokens(dark),
     });
     let drawn = place.walk(|walk| {
-        let version = drawn(walk.tree.version(ROOT), dark, 0);
+        let version = drawn(walk.tree.version(ROOT), look, 0);
         rune::memo::memo_with_hash(place.key(ROOT), version, || {
             col().children(walk.children(ROOT).iter().map(|id| walk.node(id, 1)))
         })

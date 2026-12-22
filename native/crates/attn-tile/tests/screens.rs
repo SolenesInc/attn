@@ -3023,3 +3023,126 @@ fn a_costly_screen_that_asks_again_on_every_answer_leaves_the_tile_beside_it_eve
         "two seconds of answers earned {earned} turns"
     );
 }
+
+const COLOURED: &str = r##"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local items = store.of("t").list("items", {
+	order = function(it)
+		return { "shown", it.rank, it.id }
+	end,
+	head = function(section)
+		return ui.text("head", { key = "head", color = "accent" })
+	end,
+	row = function(it)
+		return ui.words("row " .. it.name, { key = "row", color = "accent" })
+	end,
+})
+return {
+	render = function()
+		return ui.col({ grow = 1 }, {
+			ui.text("own", { key = "own", color = "accent" }),
+			ui.col({}, ui.each({ { id = "kept", at = 1 } }, "id", "at", function()
+				return ui.text("kept", { color = "accent" })
+			end)),
+			ui.words("Said", { key = "said", type = "heading", color = "accent" }),
+			ui.list({ key = "items", from = items }),
+		})
+	end,
+}
+"##;
+
+fn inks_of(window: &Window, words: &[&str]) -> Vec<Option<rune::Color>> {
+    let elements = window.rt.elements();
+    (words.iter())
+        .map(|said| {
+            let drawn = elements.iter().find(|e| e.text.as_deref() == Some(said));
+            drawn
+                .unwrap_or_else(|| panic!("{said} is drawn"))
+                .text_color
+        })
+        .collect()
+}
+
+#[test]
+fn a_screen_draws_in_the_scheme_its_host_gives_and_all_of_it_again_when_that_changes() {
+    let mut window = Window::screen("coloured", COLOURED);
+    window.update(|world| world.scripts.apply(vec![item("ash", 1)]));
+    window.frames(3);
+    let everything = ["own", "kept", "Said", "head", "row ash"];
+    let accent = |scheme: &attn_ui::colors::ColorScheme| Some(scheme.colors(true).ui.accent);
+    let attn = attn_ui::colors::scheme_for(None);
+    let tokyo = std::rc::Rc::new(attn_ui::colors::scheme_for(Some("tokyo-night")).clone());
+    assert_ne!(accent(attn), accent(&tokyo), "the two schemes differ");
+    assert_eq!(inks_of(&window, &everything), [accent(attn); 5]);
+
+    window.update(|world| world.scripts.draw_in(&tokyo));
+    window.frames(2);
+    assert_eq!(inks_of(&window, &everything), [accent(&tokyo); 5]);
+}
+
+/// The problems a screen has whose render returns `part`.
+fn drawing(part: &str) -> Vec<String> {
+    let source = format!(
+        "local ui = require(\"@rune/ui\")\nlocal live = ui.live and ui.live(0)\nreturn {{ render = function() return ui.col({{}}, {{ {part} }}) end }}"
+    );
+    let mut window = Window::screen("part", &source);
+    window.update(|world| {
+        world
+            .scripts
+            .set_logos(1, attn_tile::screen::Logos::default)
+    });
+    window.frames(2);
+    problems(&mut window)
+}
+
+#[test]
+fn a_part_attn_draws_refuses_a_prop_that_sets_its_look_and_names_both() {
+    for (part, element, prop) in [
+        (r##"ui.words("Hi", { size = 20 })"##, "ui.words", "size"),
+        (r##"ui.well({ fill = "accent" }, {})"##, "ui.well", "fill"),
+        (
+            r##"ui.button("Go", { key = "go", px = 4 })"##,
+            "ui.button",
+            "px",
+        ),
+        (
+            r##"ui.switch({ label = "On", opacity = 0.5 })"##,
+            "ui.switch",
+            "opacity",
+        ),
+        (
+            r##"ui.field({ key = "f", radius = 9 })"##,
+            "ui.field",
+            "radius",
+        ),
+        (
+            r##"ui.popover({ anchor = "a", shadow = "md" }, {})"##,
+            "ui.popover",
+            "shadow",
+        ),
+        (
+            r##"ui.menu({ key = "m", anchor = "a", border = "accent" })"##,
+            "ui.menu",
+            "border",
+        ),
+        (
+            r##"ui.logo({ harness = "codex", pad = 2 })"##,
+            "ui.logo",
+            "pad",
+        ),
+    ] {
+        let problems = drawing(part);
+        assert!(
+            (problems.iter()).any(|p| p.contains(element) && p.contains(&format!("`{prop}`"))),
+            "{part}: {problems:?}"
+        );
+    }
+    for allowed in [
+        r##"ui.words("Hi", { key = "hi", type = "small", color = "dimmed", mt = 4, grow = 1 })"##,
+        r##"ui.button("Go", { key = "go", w = 90, help = "Goes" })"##,
+        r##"ui.words("Hi", { opacity = live })"##,
+    ] {
+        assert_eq!(drawing(allowed), Vec::<String>::new(), "{allowed}");
+    }
+}

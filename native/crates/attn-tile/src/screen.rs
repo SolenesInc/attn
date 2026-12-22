@@ -15,6 +15,7 @@ use rune_luau::{Data, Host, Press, Script};
 
 use crate::doors::{self, Failure, SharedDoors};
 use crate::fences;
+use crate::inks::Inks;
 use crate::local::{Kept, Local, Saved};
 use crate::order::{Ordered, Part, Position, Readers, Run};
 use crate::pictures::{self, Drawn, Pictures, Shown};
@@ -169,6 +170,7 @@ pub struct Shared {
     row_ms: Cell<f64>,
     logos: RefCell<Logos>,
     logos_at: Cell<Option<u64>>,
+    inks: Rc<Inks>,
     surfaces: Cell<bool>,
     files_out: Cell<bool>,
     drew: Cell<u64>,
@@ -191,6 +193,10 @@ impl Shared {
 
     pub(crate) fn logos_at(&self) -> Option<u64> {
         self.logos_at.get()
+    }
+
+    pub(crate) fn inks(&self) -> &Rc<Inks> {
+        &self.inks
     }
 
     pub(crate) fn logo(&self, harness: &str) -> Option<rune::IconSource> {
@@ -801,8 +807,11 @@ impl Screen {
         self.revision.get()
     }
 
-    pub(crate) fn logos_at(&self) -> Option<u64> {
-        self.shared.logos_at()
+    /// What moves when attn's logos or colours do, light and dark included: everything the screen
+    /// drew is drawn again.
+    pub(crate) fn look_at(&self) -> (Option<u64>, u64, bool) {
+        let dark = self.doors.borrow().dark;
+        (self.shared.logos_at(), self.shared.inks.given(), dark)
     }
 
     pub(crate) fn logo(&self, harness: &str) -> Option<rune::IconSource> {
@@ -1314,7 +1323,7 @@ impl Screen {
                 let list = &lists[id];
                 let selected = list.cursor.as_deref() == Some(key);
                 let mut h = DefaultHasher::new();
-                (list.versions.get(key), selected, screen.logos_at()).hash(&mut h);
+                (list.versions.get(key), selected, screen.look_at()).hash(&mut h);
                 if list.clocked.contains(key) {
                     minute.hash(&mut h);
                 }
@@ -1335,7 +1344,7 @@ impl Screen {
             let key = format!("{HEAD_ROW}{section}");
             let mut h = DefaultHasher::new();
             let versions = screen.lists.borrow()[id].versions.get(&key).copied();
-            (moved, versions, screen.logos_at()).hash(&mut h);
+            (moved, versions, screen.look_at()).hash(&mut h);
             let memo = format!("{head_prefix}{key}");
             rune::memo::memo_with_hash(memo.clone(), h.finish(), || {
                 screen.build_head::<S>(id, section).key(memo)

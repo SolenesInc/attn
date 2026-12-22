@@ -505,6 +505,7 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
     cx.controls_keep_focus();
     cx.focus_leaves_with_its_control();
     let t = crate::colors(&state.facts.settings, cx.system_dark()).ui;
+    (state.views.scripts).draw_in(&crate::color_scheme(&state.facts.settings));
     cx.zoom(crate::settings::text_scale(&state.facts.settings));
     let shown = state.window.tile.as_ref().and_then(|tile| {
         let desktop = state.facts.desktops.iter().find(|d| d.id == tile.desktop)?;

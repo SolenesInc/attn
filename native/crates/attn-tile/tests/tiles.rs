@@ -842,3 +842,36 @@ fn a_frame_that_says_its_tree_is_unchanged_moves_live_values_and_canvases_withou
         "a frame that returns anything else renders"
     );
 }
+
+#[test]
+fn a_views_script_still_sets_the_look_of_attns_button_and_switch() {
+    let mut window = Window::new(vec![(
+        "styled",
+        inline(
+            r#"
+local ui = require("@rune/ui")
+return {
+    render = function()
+        return ui.col({}, {
+            ui.button({ label = "Go", px = 24, opacity = 0.5 }),
+            ui.switch({ label = "On", on = true, opacity = 0.5 }),
+        })
+    end,
+}
+"#,
+        ),
+    )]);
+    window.frames(2);
+    let reports = window.world_mut().scripts.reports();
+    assert!(
+        matches!(
+            reports.as_slice(),
+            [Report {
+                runs: true,
+                problem: None,
+                ..
+            }]
+        ),
+        "{reports:?}"
+    );
+}

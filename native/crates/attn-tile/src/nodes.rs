@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
+use attn_ui::Frame;
 use attn_ui::blocks::{MemberState, Stack, state_mark};
-use attn_ui::system::{Beside, Button, FieldState, IconSize, ListRow, Look, switch};
-use attn_ui::{Frame, Tokens};
+use attn_ui::system::{Beside, Button, FieldState, IconSize, ListRow, Look, Type, switch};
 use rune::{Align, Drag, El, KeyEvent, Phase, PointerEvent, Side, Tx, canvas_with, col, el, row};
 use rune_kit::{MenuItem, Placement, TextArea, TextInput};
 use rune_luau::{Data, HostNode, NodeArgs, Press};
@@ -12,46 +12,69 @@ use crate::fields::{FieldsOf, Paste};
 use crate::pictures::Shown;
 use crate::screen::{Screen, Shows};
 
-pub(crate) fn tokens(dark: bool) -> Tokens {
-    attn_ui::colors::scheme_for(None).colors(dark).ui
-}
+/// The standard props that set how an element looks. A part that attn-ui draws refuses them, so
+/// it looks the same wherever a script draws it.
+const LOOKS: &[&str] = &[
+    "fill",
+    "hover",
+    "press",
+    "border",
+    "borderWidth",
+    "radius",
+    "outline",
+    "outlineWidth",
+    "selected",
+    "hoverGroup",
+    "hoverGroupColor",
+    "revealOnHover",
+    "shadow",
+    "opacity",
+    "corners",
+    "gradient",
+    "angle",
+    "radial",
+    "cx",
+    "cy",
+    "pressScale",
+    "pressOffset",
+    "hoverTransition",
+    "raise",
+    "pad",
+    "px",
+    "py",
+    "pt",
+    "pr",
+    "pb",
+    "pl",
+    "size",
+    "weight",
+    "color",
+    "mono",
+    "lineHeight",
+    "tracking",
+    "tabular",
+    "noWrap",
+    "textAlign",
+    "maxLines",
+    "fadeOut",
+];
 
-/// The colours a script names, by what they mean in attn.
-pub(crate) fn palette() -> rune_luau::Palette {
-    let fallback = rune_luau::default_palette();
-    Rc::new(move |name, dark| {
-        let t = tokens(dark);
-        Some(match name {
-            "bg" => t.bg_app,
-            "panel" => t.bg_panel,
-            "tile" => t.bg_tile,
-            "elevated" => t.bg_elevated,
-            "selected" => t.bg_selected,
-            "input" => t.bg_input,
-            "button" => t.bg_button,
-            "border" => t.border,
-            "border-hover" => t.border_hover,
-            "border-subtle" => t.border_subtle,
-            "focus" => t.focus,
-            "text" => t.text_primary,
-            "text-2" => t.text_secondary,
-            "text-3" => t.text_tertiary,
-            "muted" => t.text_muted,
-            "accent" => t.accent,
-            "brand" => t.brand,
-            "primary" => t.primary,
-            "on-primary" => t.on_primary,
-            "success" => t.success,
-            "warning" => t.warning,
-            "error" => t.error,
-            "working" => t.state_working,
-            "waiting" => t.state_waiting,
-            "idle" => t.state_idle,
-            "approval" => t.state_approval,
-            "scheduled" => t.state_scheduled,
-            "unknown" => t.state_unknown,
-            _ => return fallback(name, dark),
-        })
+/// `ui.<name>` for a part that attn-ui draws, which sets its own look: a prop of [`LOOKS`] that
+/// is not one of the part's `own` is an error. A value made with `ui.live` is motion, not look,
+/// and reaches the element.
+fn attn_part(
+    name: &'static str,
+    own: &'static [&'static str],
+    build: impl Fn(&mut NodeArgs) -> Result<El, String> + 'static,
+) -> HostNode {
+    HostNode::new(name, move |args| {
+        let set = (LOOKS.iter()).find(|look| args.get(look).is_some() && !own.contains(look));
+        match set {
+            Some(look) => Err(format!(
+                "attn sets how ui.{name} looks: take out `{look}`, or draw your own with ui.row"
+            )),
+            None => build(args),
+        }
     })
 }
 
@@ -105,12 +128,13 @@ pub(crate) fn nodes<S: 'static>(
         drag::<S>(doors.clone()),
         canvas::<S>(doors.clone(), screen.is_some()),
         button::<S>(doors.clone(), screen.is_some()),
-        toggle::<S>(),
+        toggle::<S>(doors.clone(), screen.is_some()),
     ];
     if let Some(screen) = screen {
         nodes.extend([
-            icon(),
-            image(screen.clone()),
+            words(doors.clone()),
+            icon(doors.clone()),
+            image(screen.clone(), doors.clone()),
             well(doors.clone()),
             steady(),
             list::<S>(screen.clone(), doors.clone()),
@@ -118,11 +142,64 @@ pub(crate) fn nodes<S: 'static>(
             menu::<S>(doors.clone()),
             drop_on(doors.clone()),
             drag_file::<S>(screen.clone(), doors.clone()),
-            logo(screen.clone()),
+            logo(screen.clone(), doors.clone()),
             field::<S>(doors.clone(), fields, pastes),
         ]);
     }
     nodes
+}
+
+/// [`attn_part`] in a module screen. A view's scripts may still set the part's look.
+fn part_in(
+    name: &'static str,
+    module_screen: bool,
+    build: impl Fn(&mut NodeArgs) -> Result<El, String> + 'static,
+) -> HostNode {
+    match module_screen {
+        true => attn_part(name, &[], build),
+        false => HostNode::new(name, build),
+    }
+}
+
+fn type_named(name: &str) -> Result<Type, String> {
+    Ok(match name {
+        "page-title" => Type::PageTitle,
+        "heading" => Type::Heading,
+        "name" => Type::Name,
+        "body" => Type::Body,
+        "small" => Type::Small,
+        "label" => Type::Label,
+        "tag" => Type::Tag,
+        "mono" => Type::Mono,
+        "control" => Type::Control,
+        "compose" => Type::Compose,
+        other => {
+            return Err(format!(
+                "type is page-title, heading, name, body, small, label, tag, mono, control or compose, not {other}"
+            ));
+        }
+    })
+}
+
+/// A script's `ui.words("Waiting", { type = "name", color = "warning", truncate = true })`: text
+/// set as attn sets its own, in one of its type roles, on one line that ends in an ellipsis with
+/// `truncate`.
+fn words(doors: SharedDoors) -> HostNode {
+    attn_part("words", &["color"], move |args| {
+        let said = (args.content().or(args.string("text")))
+            .ok_or("ui.words needs its text, such as ui.words(\"Waiting\", { type = \"name\" })")?
+            .to_owned();
+        let kind = type_named(args.string("type").unwrap_or("body"))?;
+        let ink = args
+            .color("color")
+            .unwrap_or_else(|| doors.borrow().tokens(args.dark()).text_primary);
+        let said = attn_ui::system::words(said, kind, ink);
+        Ok(match args.flag("truncate") {
+            true => said.single_line().truncate().shrink(),
+            false => said,
+        })
+    })
+    .props(|n| matches!(n, "text" | "type" | "color" | "truncate"))
 }
 
 fn glyph_named(name: &str) -> Result<&'static rune::Icon, String> {
@@ -134,8 +211,8 @@ fn glyph_named(name: &str) -> Result<&'static rune::Icon, String> {
 
 /// A script's `ui.icon("garden", { size = "small", color = "text-3" })`: one of attn's icons, in
 /// its element's colour.
-fn icon() -> HostNode {
-    HostNode::new("icon", |args| {
+fn icon(doors: SharedDoors) -> HostNode {
+    HostNode::new("icon", move |args| {
         let name = args
             .content()
             .or(args.string("name"))
@@ -147,7 +224,7 @@ fn icon() -> HostNode {
         };
         let ink = args
             .color("color")
-            .unwrap_or_else(|| tokens(args.dark()).text_secondary);
+            .unwrap_or_else(|| doors.borrow().tokens(args.dark()).text_secondary);
         Ok(attn_ui::system::glyph(drawn, size, ink))
     })
     .props(|n| matches!(n, "name" | "size" | "color"))
@@ -194,8 +271,8 @@ fn drag_file<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
 
 /// A script's `ui.logo({ harness, state, label })`: the logo of the harness `harness` names, as
 /// attn's sidebar marks an agent, ringed by the agent's `state` when one is given.
-fn logo(screen: Rc<Screen>) -> HostNode {
-    HostNode::new("logo", move |args| {
+fn logo(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
+    attn_part("logo", &[], move |args| {
         let harness = args
             .string("harness")
             .ok_or("ui.logo needs harness = a harness id, such as an agent's harness")?;
@@ -211,7 +288,7 @@ fn logo(screen: Rc<Screen>) -> HostNode {
             Some("idle" | "recoverable") => Some(MemberState::Idle),
             Some(_) => Some(MemberState::Unknown),
         };
-        let t = tokens(args.dark());
+        let t = doors.borrow().tokens(args.dark());
         let mark = state_mark(face, state, t.bg_panel, &t);
         let label = args.string("label").map(str::to_owned);
         let el = row().center().role("img").child(mark);
@@ -227,7 +304,7 @@ fn logo(screen: Rc<Screen>) -> HostNode {
 /// the picture at `src` in the module's files folder, `w` by `h` points, whole inside that box
 /// or, with `fit = "fill"`, covering it. A quiet box of its size while the picture comes, and the
 /// box with `alt` in it when attn cannot show it.
-fn image(screen: Rc<Screen>) -> HostNode {
+fn image(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
     HostNode::new("image", move |args| {
         let src = args.string("src").ok_or(
             "ui.image needs src = a picture's path in the module's files folder, such as photos/1.jpg",
@@ -242,7 +319,7 @@ fn image(screen: Rc<Screen>) -> HostNode {
         };
         let alt = args.string("alt").unwrap_or_default().to_owned();
         let (w, h) = (w as f32, h as f32);
-        let t = tokens(args.dark());
+        let t = doors.borrow().tokens(args.dark());
         let mut frame = el().w(w).h(h).min_w(w).min_h(h).role("image");
         if !alt.is_empty() {
             frame = frame.label(alt.clone());
@@ -261,9 +338,9 @@ fn image(screen: Rc<Screen>) -> HostNode {
 /// A script's `ui.well({ key }, { ... })`: its children held in the quiet tonal well attn's
 /// sidebar holds the agents that owe a turn in.
 fn well(doors: SharedDoors) -> HostNode {
-    HostNode::new("well", move |args| {
+    attn_part("well", &[], move |args| {
         let key = doors.borrow().part(args.string("key").unwrap_or("well"));
-        let t = tokens(args.dark());
+        let t = doors.borrow().tokens(args.dark());
         let children = std::mem::take(&mut args.children);
         Ok(ListRow::well(key, true, &t).children(children))
     })
@@ -309,7 +386,7 @@ fn align_of(align: Option<&str>) -> Result<Align, String> {
 /// hover region, so the pointer crosses it without leaving either. With `onDismiss` it holds the
 /// keyboard while open, and Escape or a press outside it runs `onDismiss`. In place it draws nothing.
 fn popover<S: 'static>(doors: SharedDoors) -> HostNode {
-    HostNode::new("popover", move |args| {
+    attn_part("popover", &[], move |args| {
         let anchor = args
             .string("anchor")
             .ok_or("ui.popover needs anchor = the key of the element it opens beside")?
@@ -325,7 +402,7 @@ fn popover<S: 'static>(doors: SharedDoors) -> HostNode {
         let gap = args.number("gap").unwrap_or(0.0) as f32;
         let label = args.string("label").map(str::to_owned);
         if args.flag("open") {
-            let t = tokens(args.dark());
+            let t = doors.borrow().tokens(args.dark());
             let panel = Frame::panel(&t).draw_clipped(
                 col()
                     .key(format!("{key}.panel"))
@@ -380,7 +457,7 @@ fn popover<S: 'static>(doors: SharedDoors) -> HostNode {
 /// `onPick` with the item's `key`; Escape or a press outside runs `onDismiss`. In place it
 /// draws nothing.
 fn menu<S: 'static>(doors: SharedDoors) -> HostNode {
-    HostNode::new("menu", move |args| {
+    attn_part("menu", &[], move |args| {
         let key = args
             .string("key")
             .ok_or("ui.menu needs key = a name for the menu, its own on the screen")?
@@ -392,7 +469,7 @@ fn menu<S: 'static>(doors: SharedDoors) -> HostNode {
         if !args.flag("open") {
             return Ok(el().absolute(0.0, 0.0));
         }
-        let t = tokens(args.dark());
+        let t = doors.borrow().tokens(args.dark());
         let placement = match args.string("align") {
             None | Some("end") => Placement::BottomEnd,
             Some("start") => Placement::BottomStart,
@@ -511,7 +588,7 @@ fn field<S: 'static>(
     fields: Option<FieldsOf<S>>,
     pastes: Option<Paste<S>>,
 ) -> HostNode {
-    HostNode::new("field", move |args| {
+    attn_part("field", &[], move |args| {
         let key = args
             .string("key")
             .ok_or("ui.field needs key = a name for the field, its own on the screen")?
@@ -521,7 +598,7 @@ fn field<S: 'static>(
         let focus_of = (name.clone(), key.clone());
         let edit = (doors.borrow().fields.get(&key))
             .map_or_else(rune::TextEdit::default, |f| f.edit.clone());
-        let t = tokens(args.dark());
+        let t = doors.borrow().tokens(args.dark());
         let label = args.string("label").unwrap_or(&key).to_owned();
         let placeholder = args.string("placeholder").unwrap_or_default().to_owned();
         let input_key = format!("{shown_as}.input");
@@ -1056,8 +1133,8 @@ fn canvas<S: 'static>(doors: SharedDoors, module_screen: bool) -> HostNode {
 }
 
 fn button<S: 'static>(doors: SharedDoors, icons: bool) -> HostNode {
-    let node = HostNode::new("button", move |args| {
-        let t = tokens(args.dark());
+    let node = part_in("button", icons, move |args| {
+        let t = doors.borrow().tokens(args.dark());
         let label = args
             .content()
             .or(args.string("label"))
@@ -1096,9 +1173,9 @@ fn button<S: 'static>(doors: SharedDoors, icons: bool) -> HostNode {
     }
 }
 
-fn toggle<S: 'static>() -> HostNode {
-    HostNode::new("switch", |args| {
-        let t = tokens(args.dark());
+fn toggle<S: 'static>(doors: SharedDoors, module_screen: bool) -> HostNode {
+    part_in("switch", module_screen, move |args| {
+        let t = doors.borrow().tokens(args.dark());
         let label = args.string("label").unwrap_or_default().to_owned();
         let on = args.flag("on");
         let p = args.press_later("onToggle");

@@ -365,8 +365,8 @@ declare attn: {
 	keyHeld: (name: string) -> boolean, -- true while a key listed in ui.keys is held and the screen has focus (case-insensitive)
 }
 
--- The props every element takes, such as w, grow, pad, fill and onPress, as the module guide's
--- "Draw with @rune/ui" names them.
+-- The standard props, such as w, grow, pad, fill and onPress, as the module guide's
+-- "Draw with @rune/ui" names them. A part attn draws refuses the ones that set its look.
 export type Props = { [string]: any }
 
 -- A child of a container: an element, a string or number drawn as text, or nil to skip.
@@ -380,6 +380,7 @@ declare ui: {
 	box: (props: Props?, children: { Child }?) -> any, -- a row whose pinned children sit on top, out of the flow
 	spacer: () -> any, -- takes the free room in a row or a column
 	text: (content: string | number, props: Props?) -> any, -- one run of text
+	words: (content: string, props: Props?) -> any, -- { type, color, truncate }: text in one of attn's type roles, "body" when absent; truncate keeps it on one line, cut with an ellipsis
 	rich: (items: { string | { [string]: any } }, props: Props?) -> any, -- runs of text mixed, each a string or { text, color, bold, href, ... }
 	virtualList: (props: Props) -> any, -- { count, renderRow = fn(i), estimatedRowHeight, rowKey = fn(i), version, ... }: builds only the rows in view
 	each: (items: { any }, key: string, version: string, build: (item: any) -> any) -> { any }, -- one child per item, rebuilt when its version field changes

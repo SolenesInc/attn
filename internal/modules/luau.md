@@ -55,6 +55,9 @@ return {
 
 `attn module guide types` lists every prop and signature; the non-obvious constraints are below:
 
+- `ui.words` sets text as attn sets its own, in a type role: `page-title`, `heading`, `name`, `body`, `small`, `label`, `tag`, `mono`, `control` or `compose`. `ui.text` sets text by `size` and `weight`.
+- `ui.words`, `ui.logo`, `ui.well`, `ui.menu`, `ui.popover`, `ui.button`, `ui.field` and `ui.switch` keep attn's look: a prop that sets their fill, border, radius, shadow, opacity, padding or text style is an error, except `color` on `ui.words` and an `opacity` made with `ui.live`. Size and place them with `w`, `h`, `grow` and margins.
+- Colours follow the person's colour scheme; the phone draws attn's default. The palette also names `separator` (the same as `border`, and what a border with no colour gets) and `dimmed` (ages and keys).
 - `ui.popover`: draws in attn's own panel, so give its child no fill, border, or shadow. Give a popover holding a `ui.field` an explicit `w`. Set `onDismiss` for menus/dialogs so Escape or an outside click closes it; omit `onDismiss` on hover peeks.
 - `ui.menu`: takes `width` (minimum width in points, 190 by default) and `items` of `{ key, label, detail, icon?, glyph? }` (`glyph` draws a text mark in place of `icon`) or `{ separator = true }`.
 - `ui.icon`: draws attn's icons by name, including delegation role marks `role-search`, `role-diamond`, `role-code`, `role-arrow`, `role-list`, `role-bug`, `role-spark`, `role-circle`, `role-layers`, and `role-chain`.

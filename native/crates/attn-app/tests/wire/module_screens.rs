@@ -5,7 +5,7 @@ use attn_protocol::{
     AttachmentPutResult, AttachmentResult, AttachmentResultMessage, ModuleCommandRunResult,
     ModuleDataChange, ModuleDataChangedEvent, ModuleProgramsEvent, ModuleRemovedEvent,
     ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, ProfileArrangementChangedMessage,
-    RunModuleCommandResultEvent,
+    RunModuleCommandResultEvent, SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Node, Target, World, message};
@@ -308,6 +308,90 @@ fn a_screen_hands_the_keyboard_to_a_field_its_handler_reveals_and_the_field_bind
         Some("chat 4, browsing"),
         "the screen's keys have the keyboard again"
     );
+}
+
+const INKED: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local agents = store.of("attn").list("sessions", {
+	order = function(s)
+		return { "all", s.id }
+	end,
+	head = function(section)
+		return ui.words("In accent", { key = "head", color = "accent" })
+	end,
+	row = function(s)
+		return ui.words("In accent", { key = "row", color = "accent" })
+	end,
+})
+return {
+	render = function()
+		return ui.col({ grow = 1 }, {
+			ui.words("In accent", { key = "inked", color = "accent" }),
+			ui.list({ key = "agents", from = agents }),
+		})
+	end,
+}
+"#;
+
+/// Whether the inked screen draws its own words, its list's head and its list's row in `ink`.
+fn inked(world: &World, ink: rune::Color) -> bool {
+    let drawn: Vec<_> = (world.runtime().elements().into_iter())
+        .filter(|e| e.text.as_deref() == Some("In accent"))
+        .map(|e| e.text_color)
+        .collect();
+    drawn == [Some(ink); 3]
+}
+
+#[test]
+fn a_module_screen_draws_in_the_persons_colour_scheme_and_its_overrides_and_follows_a_change() {
+    let mut message = in_queue_flow(with_modules(one_desktop(vec![session("a1", "working")])));
+    let settings = message.settings.as_mut().expect("settings");
+    settings.insert("sidebar.screen".into(), "inked/inked".into());
+    settings.insert("theme".into(), "dark".into());
+    settings.insert("color_scheme".into(), "catppuccin".into());
+    let settings = settings.clone();
+    let mut world = World::start(Daemon::scripted().state(message));
+    world.daemon.emit(ModuleSourceEvent {
+        module: "inked".into(),
+        title: "Inked".into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([("inked.luau".to_owned(), INKED.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "inked".into(),
+            place: "sidebar".into(),
+            script: Some("inked.luau".into()),
+            surface: None,
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    });
+    let accent = |id, own: &str, dark| {
+        let scheme = attn_ui::colors::scheme_for(Some(id)).with_overrides(own);
+        scheme.colors(dark).ui.accent
+    };
+    let first = accent("catppuccin", "", true);
+    world.settle_until("the screen draws in the chosen scheme", |world| {
+        inked(world, first)
+    });
+
+    let own = r##"{"dark":{"ui":{"accent":"#ff8800"}}}"##;
+    let mut before = first;
+    for (overrides, theme) in [("", "dark"), (own, "dark"), (own, "light")] {
+        let want = accent("tokyo-night", overrides, theme == "dark");
+        assert_ne!(before, want, "each change moves the accent");
+        before = want;
+        let mut settings = settings.clone();
+        settings.insert("theme".into(), theme.into());
+        settings.insert("color_scheme".into(), "tokyo-night".into());
+        settings.insert("color_overrides".into(), overrides.into());
+        world.daemon.emit(SettingsUpdatedMessage {
+            settings: Some(settings),
+            ..SettingsUpdatedMessage::new()
+        });
+        world.settle_until("the screen follows the change", |world| inked(world, want));
+    }
+    assert!(world.runtime_is_at_rest());
 }
 
 /// The reply screen in the tile that holds the keyboard as its desktop first shows, its module

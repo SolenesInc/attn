@@ -340,6 +340,7 @@ struct Tile<K> {
     givens: Cell<u64>,
     given_version: Cell<u64>,
     reduced_motion: Cell<bool>,
+    inks_given: Cell<u64>,
     quiet: Cell<u64>,
     heard_revision: Cell<u64>,
 }
@@ -485,6 +486,11 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         self.shared.let_files_out(out);
     }
 
+    /// Draws every script in `scheme` from its next drawing on: the one the host draws in.
+    pub fn draw_in(&self, scheme: &Rc<attn_ui::colors::ColorScheme>) {
+        self.shared.inks().give(scheme);
+    }
+
     /// What the person typed into screens' fields.
     pub fn fields_mut(&mut self) -> &mut Fields {
         &mut self.fields
@@ -612,6 +618,10 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let tile = self.tile(key, name, source, version, given);
         tile.screen.give_pictures(pictures);
         let (dark, reduced_motion) = (tile.doors.borrow().dark, tile.reduced_motion.get());
+        let inks_given = self.shared.inks().given();
+        if tile.inks_given.replace(inks_given) != inks_given {
+            forget_memos(&tile.script.borrow(), reduced_motion);
+        }
         tile.script.borrow().set_reduced_motion(reduced_motion);
         let was_animating = tile.doors.borrow().animate;
         let wake_before = tile.screen.render_wake_at();
@@ -682,6 +692,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             answers: given.answers.clone(),
             commands: given.commands.clone(),
             dark: given.dark,
+            inks: self.shared.inks().clone(),
             name: name.to_owned(),
             subject: given.subject.clone(),
             fields: self.fields.of(name),
@@ -724,6 +735,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             givens: Cell::new(0),
             given_version: Cell::new(version),
             reduced_motion: Cell::new(given.reduced_motion),
+            inks_given: Cell::new(self.shared.inks().given()),
             quiet: Cell::new(0),
             heard_revision: Cell::new(0),
         });
@@ -1544,7 +1556,7 @@ pub(crate) fn options<S: 'static>(
         .start_limit(fences::START)
         .node_limit(fences::NODES)
         .memory_limit(fences::MEMORY)
-        .palette(nodes::palette())
+        .palette(doors.borrow().inks.palette())
         .key_prefix(&lead)
         .setup(move |host| match &binds {
             Some(screen) => {
@@ -1631,7 +1643,7 @@ pub(crate) fn options<S: 'static>(
         options = options.node(node);
     }
     if let Some(screen) = screen.filter(|screen| screen.shows_surfaces()) {
-        for node in kinds::nodes::<S>() {
+        for node in kinds::nodes::<S>(doors) {
             options = options.node(node);
         }
         options = options.node(surface::node::<S>(screen.clone(), doors.clone(), fields));
@@ -1655,7 +1667,7 @@ fn surface<S: 'static, K>(
         reduced_motion,
         tile.account.borrow().strikes.len(),
         tile.screen.revision(),
-        tile.screen.logos_at(),
+        tile.screen.look_at(),
         tile.screen.shows_surfaces(),
         tile.screen.lets_files_out(),
         &typed,
@@ -1772,6 +1784,12 @@ pub(crate) fn flush_doors_focus(doors: &SharedDoors, screen: Option<&Screen>, tx
     focused
 }
 
+/// Builds again whatever a script keeps with `view:Memo` and `ui.each`, which know light from dark
+/// but not one scheme from another: a script drops them all when its motion setting moves.
+fn forget_memos(script: &Script, reduced_motion: bool) {
+    script.set_reduced_motion(!reduced_motion);
+}
+
 fn entered<T>(doors: &SharedDoors, f: impl FnOnce() -> T) -> (T, f64) {
     let (out, ms) = fences::cpu_ms(f);
     doors.borrow_mut().spent_ms += ms;
@@ -1779,7 +1797,7 @@ fn entered<T>(doors: &SharedDoors, f: impl FnOnce() -> T) -> (T, f64) {
 }
 
 fn card<S: 'static, K>(tile: &Tile<K>, title: &str, said: &str, again: &str, dark: bool) -> El {
-    let t = nodes::tokens(dark);
+    let t = tile.doors.borrow().tokens(dark);
     let restart = tile.restart.clone();
     let button = Button::new(again.to_owned())
         .look(Look::Primary)

@@ -8,6 +8,7 @@ use rune_luau::{Completer, Data, Host};
 use crate::Ask;
 use crate::canvas::{Canvas, List, Shared};
 use crate::fences;
+use crate::inks::Inks;
 use crate::screen::Screen;
 use crate::store::{Change, Path};
 
@@ -22,6 +23,7 @@ pub(crate) struct Doors {
     pub(crate) state_bytes: usize,
     pub(crate) size: [f32; 2],
     pub(crate) dark: bool,
+    pub(crate) inks: Rc<Inks>,
     pub(crate) user_event: bool,
     pub(crate) passive: bool,
     pub(crate) asks: Vec<Ask>,
@@ -107,6 +109,10 @@ pub(crate) enum Done {
 }
 
 impl Doors {
+    pub(crate) fn tokens(&self, dark: bool) -> attn_ui::Tokens {
+        self.inks.tokens(dark)
+    }
+
     /// The key of the element of the part the script keyed `key`.
     pub(crate) fn part(&self, key: &str) -> String {
         format!("{}{key}", self.lead)
@@ -116,11 +122,11 @@ impl Doors {
         if !self.canvases.contains_key(name) && self.canvases.len() >= fences::CANVASES {
             return None;
         }
-        let (dark, drawn) = (self.dark, self.drawn.clone());
+        let (dark, drawn, inks) = (self.dark, self.drawn.clone(), self.inks.clone());
         let list = self
             .canvases
             .entry(name.to_owned())
-            .or_insert_with(|| Rc::new(RefCell::new(List::new(drawn))))
+            .or_insert_with(|| Rc::new(RefCell::new(List::new(drawn, inks))))
             .clone();
         list.borrow_mut().dark = dark;
         Some(list)
@@ -151,6 +157,7 @@ impl Doors {
             commands: std::mem::take(&mut self.commands),
             size: self.size,
             dark: self.dark,
+            inks: self.inks.clone(),
             name: std::mem::take(&mut self.name),
             subject: std::mem::take(&mut self.subject),
             ..Doors::default()

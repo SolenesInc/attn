@@ -17,7 +17,7 @@ use rune_kit::TextInput;
 use rune_kit::markdown::Markdown;
 use rune_luau::{Data, HostNode, NodeArgs};
 
-use crate::nodes::tokens;
+use crate::doors::SharedDoors;
 use crate::pictures::Shown as MediaShown;
 pub(crate) use catalog_generated as catalog;
 
@@ -124,7 +124,7 @@ pub(crate) struct Node<'a, S> {
     pub(crate) key: String,
     pub(crate) props: Props<'a>,
     pub(crate) children: Vec<El>,
-    pub(crate) dark: bool,
+    pub(crate) t: Tokens,
     pub(crate) on: &'a dyn Fn(&str) -> Option<On<S>>,
     pub(crate) busy: bool,
     pub(crate) said: Option<String>,
@@ -177,8 +177,8 @@ fn press<S: 'static>(el: El, on: Option<On<S>>, busy: bool) -> El {
 
 /// The node `kind` names, built over attn's parts.
 pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String> {
-    let t = tokens(node.dark);
     let Node {
+        t,
         key,
         props,
         children,
@@ -748,11 +748,12 @@ fn known(spec: &'static catalog::KindSpec) -> impl Fn(&str) -> bool + 'static {
 }
 
 /// `ui.<kind>` for each kind a screen does not already draw as Rune's own.
-pub(crate) fn nodes<S: 'static>() -> Vec<HostNode> {
+pub(crate) fn nodes<S: 'static>(doors: &SharedDoors) -> Vec<HostNode> {
     catalog::KINDS
         .iter()
         .filter(|spec| !spec.rune)
         .map(|spec| {
+            let doors = doors.clone();
             HostNode::new(spec.name, move |args| {
                 let children = std::mem::take(&mut args.children);
                 let args = &*args;
@@ -764,7 +765,7 @@ pub(crate) fn nodes<S: 'static>() -> Vec<HostNode> {
                         key,
                         props: Props::Luau(args),
                         children,
-                        dark: args.dark(),
+                        t: doors.borrow().tokens(args.dark()),
                         on: &on,
                         busy: false,
                         said: None,
