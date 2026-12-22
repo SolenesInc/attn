@@ -95,6 +95,9 @@ func (b *notifyBackend) loop() {
 			if err != nil {
 				continue
 			}
+			if b.recursive && rel == "." && ev.Op&(fsnotify.Rename|fsnotify.Remove) != 0 {
+				return
+			}
 			change := treeEvent{Path: filepath.Join(b.root, rel)}
 			if b.recursive && ev.Op&(fsnotify.Create|fsnotify.Chmod) != 0 {
 				if info, err := os.Stat(ev.Name); err == nil && info.IsDir() {

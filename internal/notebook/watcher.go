@@ -42,6 +42,8 @@ type Watcher struct {
 	mu         sync.Mutex
 	selfWrites map[string]selfWriteRecord
 	closeOnce  sync.Once
+	closing    chan struct{}
+	ended      chan struct{}
 	loopDone   chan struct{}
 }
 
@@ -105,6 +107,8 @@ func startWatcher(clock *stepclock.Clock, root, onlyFile string, cleanPath func(
 		onChange:   onChange,
 		backend:    backend,
 		selfWrites: make(map[string]selfWriteRecord),
+		closing:    make(chan struct{}),
+		ended:      make(chan struct{}),
 		loopDone:   make(chan struct{}),
 	}
 	go w.loop()
@@ -135,10 +139,34 @@ func (w *Watcher) Close() error {
 	}
 	var err error
 	w.closeOnce.Do(func() {
+		close(w.closing)
 		err = w.backend.Close()
 	})
 	<-w.loopDone
 	return err
+}
+
+// Ended says whether the watch ended by itself, as it does when its folder is moved or deleted. It
+// reports "." once then, and nothing after.
+func (w *Watcher) Ended() bool {
+	if w == nil {
+		return false
+	}
+	select {
+	case <-w.ended:
+		return true
+	default:
+		return false
+	}
+}
+
+func (w *Watcher) endedByItself() {
+	select {
+	case <-w.closing:
+	default:
+		close(w.ended)
+		w.onChange([]string{"."})
+	}
 }
 
 func (w *Watcher) loop() {
@@ -155,6 +183,7 @@ func (w *Watcher) loop() {
 		select {
 		case ev, ok := <-w.backend.events():
 			if !ok {
+				w.endedByItself()
 				return
 			}
 			w.handleEvent(ev, pending)

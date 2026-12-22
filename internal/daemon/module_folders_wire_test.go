@@ -339,6 +339,68 @@ func TestAModuleFolderReplacedAtOnceIsTakenByItsNextCommandAndWatched(t *testing
 	awaitModuleSource(app, 0, "board", 3)
 }
 
+func TestAModuleFolderMovedAwayAndBackIsWatchedAgain(t *testing.T) {
+	useStandInChecker(t)
+	w, app, cli := newModulesWorld(t)
+	board := makeModule(t, cli, "board")
+	w.closeWatchWindows()
+	away := filepath.Join(t.TempDir(), "board")
+	for _, move := range [][2]string{{board, away}, {away, board}} {
+		if err := os.Rename(move[0], move[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if shown := shownModule(t, cli, "board"); shown.Running != 1 || protocol.Deref(shown.Folder) != board {
+		t.Fatalf("with its folder moved away and back module show says %s, want version 1 running from %s", jsonOf(t, shown), board)
+	}
+	writeModuleFiles(t, board, map[string]string{"board.luau": screenScript("saved since")})
+	awaitModuleSource(app, 0, "board", 2)
+}
+
+func TestASaveRightAfterARestoreRuns(t *testing.T) {
+	useStandInChecker(t)
+	w, app, cli := newModulesWorld(t)
+	folder := awaitModuleFolder(app, 0, "sessions", hasNoProblem).Folder
+	w.closeWatchWindows()
+	writeModuleFiles(t, folder, map[string]string{"sessions.luau": screenScript("the person's")})
+	awaitModuleSource(app, 0, "sessions", 1)
+	mark := len(app.Log())
+	runModule[protocol.ModuleResult](t, cli, "module restore", command.ModuleRestoreArgs{Module: "sessions"})
+	writeModuleFiles(t, folder, map[string]string{"sessions.luau": screenScript("saved since")})
+	testworld.AwaitSince(app, mark, protocol.EventModuleSource, func(m protocol.ModuleSourceEvent) bool {
+		return m.Module == "sessions" && m.Files["sessions.luau"] == screenScript("saved since")
+	})
+}
+
+func TestWhatWaitedForAModuleWhileModulesWereTurnedOffDoesNothing(t *testing.T) {
+	checker := useStandInChecker(t)
+	w, app, cli := newModulesWorld(t)
+	folder := makeModule(t, cli, "board")
+	w.closeWatchWindows()
+	awaitsTurn := w.PassesOf(pausepoint.ModuleAwaitsTurn)
+	writeModuleFiles(t, folder, map[string]string{"board.luau": screenScript(heldScript)})
+	checker.awaitHolding()
+	checked := checker.checks("board")
+	writeModuleFiles(t, folder, map[string]string{"board.luau": screenScript("saved meanwhile")})
+	awaitPass(t, awaitsTurn)
+	undone := make(chan error, 1)
+	go func() {
+		undone <- cli.RunCommand("module undo", "s1", command.ModuleUndoArgs{Module: "board"}, &protocol.ModuleResult{})
+	}()
+	awaitPass(t, awaitsTurn)
+
+	setSetting(t, app, "modules_enabled", "false")
+	checker.release()
+	if err := <-undone; err == nil {
+		t.Fatal("an undo that waited while modules were turned off was not refused")
+	} else if code, message := docRefusal(err); !strings.Contains(message, "modules_enabled") {
+		t.Fatalf("an undo that waited while modules were turned off was refused with %s: %s, want modules_enabled named", code, message)
+	}
+	if now := checker.checks("board"); now != checked {
+		t.Fatalf("with modules off the save that waited was checked: %d checks, want %d", now, checked)
+	}
+}
+
 // titledAdapter logs the title of the module.toml it was started beside, and puts inbox/up once it has.
 const titledAdapter = `#!/bin/sh
 grep '^title' module.toml >> %q

@@ -49,7 +49,7 @@ func openModuleFolderWatch(clock *stepclock.Clock, folder string, changed func()
 }
 
 func (w *moduleWatch) on(folder string) bool {
-	if w == nil {
+	if w == nil || w.watcher.Ended() {
 		return false
 	}
 	now, err := os.Stat(folder)
@@ -326,7 +326,9 @@ func (d *Daemon) moduleSaved(key moduleKey) {
 		defer leave()
 		wait()
 		began()
-		d.takeModuleLogged(key)
+		if d.takesModuleFolders() {
+			d.takeModuleLogged(key)
+		}
 	}) {
 		began()
 		leave()
@@ -352,13 +354,23 @@ func (d *Daemon) namedModule(c command.Caller, module string) (string, error) {
 
 // moduleTurn is the caller's turn to change the module it names.
 func (d *Daemon) moduleTurn(c command.Caller, module string) (key moduleKey, leave func(), err error) {
-	if err := d.requireActiveHomeModule(); err != nil {
+	if key, err = d.changedModule(c, module); err != nil {
 		return moduleKey{}, nil, err
+	}
+	leave = d.home.moduleFolders.enter(key)
+	if _, err := d.changedModule(c, module); err != nil {
+		leave()
+		return moduleKey{}, nil, err
+	}
+	return key, leave, nil
+}
+
+// changedModule is the module the caller may change now, or why it may not: modules may be turned
+// off, or the home held, while the caller waits for its turn.
+func (d *Daemon) changedModule(c command.Caller, module string) (moduleKey, error) {
+	if err := d.requireActiveHomeModule(); err != nil {
+		return moduleKey{}, err
 	}
 	profile, err := d.modulesProfile(c)
-	if err != nil {
-		return moduleKey{}, nil, err
-	}
-	key = moduleKey{profile, module}
-	return key, d.home.moduleFolders.enter(key), nil
+	return moduleKey{profile, module}, err
 }
