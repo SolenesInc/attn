@@ -1,0 +1,1 @@
+A test-only fix: the test that proves an "always" approval holds on an outpost could time out, because it sent its next words before the run before them had ended, and such words now join that run. It waits for the chat to be idle first. No change for users.
