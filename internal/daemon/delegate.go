@@ -434,17 +434,13 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 			return nil, fmt.Errorf("recover delegated session runtime: %w", err)
 		}
 		recovered := d.takeRecoveredLaunch(sessionID)
-		switch {
-		case recovered != nil && (runtimeSurvives || recovered.settled()):
+		if runtimeSurvives || recovered != nil && recovered.settled() {
 			watch = recovered
 			if err := tend(); err != nil {
 				return nil, err
 			}
-		case runtimeSurvives:
-			if err := tend(); err != nil {
-				return nil, err
-			}
-		default:
+			d.finishDelegatedLaunch(sessionID)
+		} else {
 			if operationID != "" {
 				_ = d.store.UpdateDelegationOperation(operationID, protocol.DelegationOperationStatePreparing,
 					"recovering delegated runtime", existing.ProfileID, "", existing.Directory, nil, nil, time.Now())
@@ -626,15 +622,21 @@ func (d *Daemon) tendDelegation(protection foregroundCleanupProtection, msg *res
 }
 
 func (d *Daemon) delegatedRuntimeSurvives(ctx context.Context, sessionID protocol.SessionID) (bool, error) {
-	if d.sessionHost(sessionID) == "" || d.chat(d.store.Get(sessionID)) {
+	if d.chat(d.store.Get(sessionID)) || d.sessionHost(sessionID) == "" && !d.isSessionLaunching(sessionID) {
 		return d.sessionHasLiveWorker(sessionID), nil
 	}
 	for _, terminal := range d.terminalsOf(sessionID) {
-		if running, err := d.outpostTerminalRunning(ctx, terminal); err != nil || running {
+		if running, err := d.launchedTerminalRunning(ctx, sessionID, terminal); err != nil || running {
 			return running, err
 		}
 	}
 	return false, nil
+}
+
+func (d *Daemon) finishDelegatedLaunch(sessionID protocol.SessionID) {
+	lease := d.lockSessionLifecycle(sessionID)
+	defer lease.unlock()
+	d.finishStartedLaunch(sessionID)
 }
 
 func (d *Daemon) resumeDelegatedLaunchProtected(protection foregroundCleanupProtection, sessionID protocol.SessionID, tend func() error) error {

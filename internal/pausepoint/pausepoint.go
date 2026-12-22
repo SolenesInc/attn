@@ -70,6 +70,7 @@ const (
 	LaunchAwaitsPluginHarness      = "launch-awaits-plugin-harness"
 	LaunchSessionStored            = "launch-session-stored"
 	LaunchStepRunning              = "launch-step-running"
+	LaunchTerminalStarted          = "launch-terminal-started"
 	LaunchCloseWaiting             = "launch-close-waiting"
 	DaemonInitialStateBuilt        = "daemon-initial-state-built"
 	SessionInputPlacing            = "session-input-placing"

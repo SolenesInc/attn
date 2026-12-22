@@ -330,12 +330,14 @@ func TestAnInterruptedDelegationKeepsItsOutpostAcrossAHomeRestart(t *testing.T) 
 			outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 			pair := testworld.PrepareOutpostPair(t, home, outpost)
 			views := outpost.PauseEvery(pausepoint.OutpostViewsSending)
+			home.AskAtEveryPoint()
 			pair.Start()
 			sendViews := views.Take()
 			awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
 			source := home.Spawn(pair.App, fakeagent.Claude, outpost.Path("source"), func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
 			outpost.LaunchedCarrying(pair.App.Terminal(source))
 			boot := outpost.HoldNextBoot()
+			started := home.PauseAt(pausepoint.LaunchTerminalStarted)
 			callerDirectory := home.Path("cli")
 			if err := os.MkdirAll(callerDirectory, 0o755); err != nil {
 				t.Fatal(err)
@@ -355,7 +357,8 @@ func TestAnInterruptedDelegationKeepsItsOutpostAcrossAHomeRestart(t *testing.T) 
 			if err != nil || prepared.SeedID == nil {
 				t.Fatalf("prepared delegation=%+v: %v", prepared, err)
 			}
-			home.Stop()
+			started.Await()
+			home.Kill()
 			pair.Disconnect()
 			sendViews()
 			home.Start()
@@ -408,7 +411,7 @@ func TestAnInterruptedDelegationKeepsItsOutpostAcrossAHomeRestart(t *testing.T) 
 			if result.SessionID != accepted.SessionID || result.SeedID != *prepared.SeedID || pair.App.Terminal(string(result.SessionID)) != terminal {
 				t.Fatalf("recovered delegation=%+v terminal=%s; want session %s terminal=%s", result, pair.App.Terminal(string(result.SessionID)), accepted.SessionID, terminal)
 			}
-			session := testworld.AwaitSession(pair.App, string(result.SessionID), func(s protocol.Session) bool { return true })
+			session := testworld.AwaitSession(pair.App, string(result.SessionID), func(s protocol.Session) bool { return s.Launch == nil })
 			if protocol.Deref(session.Host) != pair.Host {
 				t.Fatalf("recovered host=%q; want %q", protocol.Deref(session.Host), pair.Host)
 			}

@@ -57,6 +57,7 @@ func TestADelegateWhoseAgentOutlivesARestartStillFailsWhenItExitsBeforeItsFirstT
 func TestAHandoverInterruptedByARestartFinishesOnTheSuccessorThatOutlivedIt(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
+	s.AskAtEveryPoint()
 	s.Start()
 	cli := s.Client()
 	cwd := s.Path("api")
@@ -80,14 +81,15 @@ func TestAHandoverInterruptedByARestartFinishesOnTheSuccessorThatOutlivedIt(t *t
 		},
 	}
 	boot := s.HoldNextBoot()
+	started := s.PauseAt(pausepoint.LaunchTerminalStarted)
 	accepted, err := cli.StartDelegation(handover)
 	if err != nil {
 		t.Fatal(err)
 	}
+	started.Await()
 	boot.Await()
-	s.Terminal(string(accepted.SessionID))
 
-	s.Stop()
+	s.Kill()
 	s.Start()
 	boot.Release()
 	successor := s.Launched(string(accepted.SessionID))
@@ -111,8 +113,14 @@ func TestAHandoverInterruptedByARestartFinishesOnTheSuccessorThatOutlivedIt(t *t
 	if stackTenderSession(shown.Seed) != accepted.SessionID || handoffs != 1 {
 		t.Errorf("after the restart the seed is tended by %q with %d handoff notes, want %s with one", stackTenderSession(shown.Seed), handoffs, accepted.SessionID)
 	}
-	if sessions := s.App().Initial.Sessions; len(sessions) != 2 {
+	sessions := s.App().Initial.Sessions
+	if len(sessions) != 2 {
 		t.Errorf("after the restart there are %d sessions, want the predecessor and its one successor", len(sessions))
+	}
+	for _, session := range sessions {
+		if session.Launch != nil {
+			t.Errorf("after the handover finished, session %s still shows a launch: %+v", session.ID, session.Launch)
+		}
 	}
 }
 

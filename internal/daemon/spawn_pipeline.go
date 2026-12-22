@@ -481,7 +481,12 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 		return d.executeAddedTerminal(ctx, req, plan)
 	}
 	msg := req.msg
-	if (req.existingSession != nil || req.policy.resumesLaunch) && !req.policy.fromLedger && !req.chat() && d.sessionLive(context.Background(), msg.ID) {
+	running, err := d.spawnAlreadyRunning(ctx, req)
+	if err != nil {
+		plan.rollback(d, msg.ID)
+		return &spawnOutcome{err: err}
+	}
+	if running {
 		plan.rollback(d, msg.ID)
 		if req.launch.recorded && (ctx.Err() != nil || d.sessionLifecycles.launchClosing(msg.ID)) {
 			err := ctx.Err()
@@ -490,10 +495,7 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 			}
 			return &spawnOutcome{err: err}
 		}
-		if d.endLaunch(msg.ID, busFact(FactSessionLaunchChanged, string(msg.ID))) {
-			d.markSessionLive(msg.ID)
-			d.announceCommitted()
-		}
+		d.finishStartedLaunch(msg.ID)
 		return &spawnOutcome{alreadyLive: true}
 	}
 	terminal := req.terminal
@@ -539,7 +541,6 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 	if req.chat() {
 		start = d.startSessionChat
 	}
-	var err error
 	if before := req.policy.beforeTerminal; before != nil {
 		err = before()
 	}
@@ -550,6 +551,7 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 		d.abandonSpawn(req, plan, previousLifetime)
 		return &spawnOutcome{err: err}
 	}
+	pausepoint.At(pausepoint.LaunchTerminalStarted)
 	if req.launch.recorded && (ctx.Err() != nil || d.sessionLifecycles.launchClosing(msg.ID)) {
 		_ = d.cleanupSpawnedRuntime(req, plan)
 		d.abandonSpawn(req, plan, previousLifetime)
@@ -566,6 +568,17 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 		pausepoint.At(pausepoint.AgentTerminalStarted)
 	}
 	return &spawnOutcome{}
+}
+
+func (d *Daemon) spawnAlreadyRunning(ctx context.Context, req *spawnRequest) (bool, error) {
+	switch {
+	case req.policy.fromLedger || req.chat():
+		return false, nil
+	case req.policy.resumesLaunch:
+		return d.launchedTerminalRunning(ctx, req.msg.ID, req.terminal)
+	default:
+		return req.existingSession != nil && d.sessionLive(context.Background(), req.msg.ID), nil
+	}
 }
 
 func (d *Daemon) abandonSpawn(req *spawnRequest, plan *spawnPlan, previousLifetime harness.Lifetime) {

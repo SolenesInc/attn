@@ -423,6 +423,13 @@ func (d *Daemon) endLaunch(id protocol.SessionID, facts ...store.BusEvent) bool 
 	return removed
 }
 
+func (d *Daemon) finishStartedLaunch(id protocol.SessionID) {
+	if d.endLaunch(id, busFact(FactSessionLaunchChanged, string(id))) {
+		d.markSessionLive(id)
+		d.announceCommitted()
+	}
+}
+
 func (d *Daemon) dropLaunchSession(id protocol.SessionID) {
 	unregistered := d.sessionForBroadcast(d.store.Get(id))
 	_, request, _ := d.storedLaunchRequest(id)

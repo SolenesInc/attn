@@ -170,6 +170,14 @@ func (d *Daemon) reconcileRemoteTerminals(ctx context.Context, session protocol.
 	return nil
 }
 
+func (d *Daemon) launchedTerminalRunning(ctx context.Context, session protocol.SessionID, terminal harness.TerminalID) (bool, error) {
+	if d.sessionHost(session) != "" {
+		return d.outpostTerminalRunning(ctx, terminal)
+	}
+	_, live := d.localLiveTerminals(ctx)[terminal]
+	return live, nil
+}
+
 func (d *Daemon) outpostTerminalRunning(ctx context.Context, terminal harness.TerminalID) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, bridge.AnswerWithin)
 	defer cancel()
