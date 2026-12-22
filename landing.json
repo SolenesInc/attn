@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "97d68cd1fb35ccd1f07d27d698de06af266f31df",
+  "head": "501d902e0f3510eaf3b5a6f4f75c1e359f1246f5",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 447.509,
+    "ranOn": "501d902e0f3510eaf3b5a6f4f75c1e359f1246f5"
+  },
+  "acknowledgedFlake": {
+    "test": "land-linux.sh scenario dispatch (GH_HOST in the environment)",
+    "owner": "s-y2xy5v"
+  },
+  "recordings": [
+    {
+      "sha256": "ba9189030fda06560cca120855adac819544f205dd996b75d59e8cb6fce912c3",
+      "ext": "png",
+      "bytes": 307263
+    },
+    {
+      "sha256": "0e2ccc8e2ed6243b6ddee5ba7f5b28acf0f5bf51dcc7edc5e7478bfd3f392792",
+      "ext": "png",
+      "bytes": 303191
+    }
+  ]
+}
