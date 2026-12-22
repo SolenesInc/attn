@@ -433,37 +433,37 @@ pub(crate) fn keys_view(state: &State) -> Option<TileKey> {
         .or_else(|| shown_surface(state).map(|(place, _)| place))
 }
 
+pub(crate) fn keys_script(state: &State) -> Option<TileKey> {
+    let place = keys_view(state)?;
+    let has_script = crate::view::scripted_key(state, &place).is_some()
+        || (shown_surface(state).is_some() && crate::surface::enabled(&state.facts));
+    has_script.then_some(place)
+}
+
 pub(crate) fn give_view_keys(state: &mut State, tx: &mut Tx) -> bool {
-    let Some(ask) = shown_ask(state) else {
-        return false;
-    };
-    let Some(panel) = state.window.asks.panels.by_ask.get(&ask) else {
-        return false;
-    };
-    if !matches!(
-        panel.shown(),
-        Some(Reference::View { .. } | Reference::Surface { .. })
-    ) {
-        return false;
-    }
-    let Some(place) = shown_view(state)
-        .map(|(place, ..)| place)
-        .or_else(|| shown_surface(state).map(|(place, _)| place))
-    else {
+    let (place, script) = if let Some((place, ..)) = shown_view(state) {
+        let script = crate::view::scripted_key(state, &place);
+        (place, script)
+    } else if let Some((place, _)) = shown_surface(state) {
+        let script =
+            crate::surface::enabled(&state.facts).then(|| crate::view::script_key(&place.tile));
+        (place, script)
+    } else {
         return false;
     };
     state.window.ephemeral.focus.push_asks_panel(
         crate::focus::FocusScope::AsksView(place.clone()),
         crate::focus::FocusReturn::None,
     );
-    state
-        .window
-        .ephemeral
-        .focus
-        .set_scripted_inside(place.clone());
-    let script = crate::view::scripted_key(state, &place)
-        .or_else(|| Some(format!("tile.{}.script", place.tile)));
-    tx.focus(script.as_deref().unwrap_or(VIEW_KEYS), false);
+    if script.is_some() {
+        state.window.ephemeral.focus.set_scripted_inside(place);
+    } else {
+        state.window.ephemeral.focus.step_out_scripted();
+    }
+    let target = script.as_deref().unwrap_or(VIEW_KEYS);
+    if !tx.focus_within(target) {
+        tx.focus(target, false);
+    }
     true
 }
 

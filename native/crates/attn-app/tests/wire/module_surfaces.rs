@@ -230,10 +230,21 @@ fn a_session_surface_linked_from_an_ask_draws_beside_the_question() {
         changes: vec![ModuleDataChange {
             path: vec!["sf-ask001".into()],
             value: Some(json!({"nodes": {
-                "t": node("text", "", "a0", json!({"text": "Surface beside the ask"})),
+                "f": node("form", "", "a0", json!({"submit": "Send"})),
+                "t": node("text", "f", "a0", json!({"text": "Surface beside the ask"})),
+                "env": node("choice", "f", "a1", json!({"label": "Target", "options": ["staging", "prod"], "value": "staging"})),
+                "tag": node("field", "f", "a2", json!({"label": "Release tag", "placeholder": "v2.4.0"})),
             }})),
         }],
         ..ModuleDataChangedEvent::new()
+    });
+    world.daemon.on("surface_action", |request| {
+        message(attn_protocol::SurfaceActionResultEvent {
+            request_id: request["request_id"].as_str().map(str::to_owned),
+            success: true,
+            outcome: Some("ok".into()),
+            ..attn_protocol::SurfaceActionResultEvent::default()
+        })
     });
     super::asks::open_sheet(&mut world);
     world.settle();
@@ -244,5 +255,27 @@ fn a_session_surface_linked_from_an_ask_draws_beside_the_question() {
     assert!(
         super::asks::has(&world, "asks.ask"),
         "the question remains visible beside the surface"
+    );
+
+    let field_name = "a-surf-surface-sf-ask001/_surface.sf-ask001/tag";
+    world.gesture(|app| app.click(Target::role("text-input").name(field_name)));
+    world.settle();
+    world.gesture(|app| app.type_text("v2.4.0"));
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::role("text-input").name(field_name))
+            .and_then(|n| n.value),
+        Some("v2.4.0".to_owned()),
+        "clicking a field after another focusable node in an asks-panel surface keeps focus on the field"
+    );
+    world.gesture(|app| app.click(Target::role("button").name("Send")));
+    world.settle_until("the asks-panel surface submits its form", |world| {
+        !world.daemon.sent_of("surface_action").is_empty()
+    });
+    assert_eq!(
+        world.daemon.sent_of("surface_action")[0]["args"]["values"]["tag"],
+        "v2.4.0"
     );
 }

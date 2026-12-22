@@ -745,7 +745,8 @@ pub(crate) fn apply_pending_script_focus(state: &mut State, place: &TileKey, tx:
 }
 
 pub(crate) fn sync_tile_keyboard(state: &mut State, tx: &mut Tx) {
-    let target = crate::asks::panel::keys_view(state).or_else(|| crate::view::script_holder(state));
+    let target =
+        crate::asks::panel::keys_script(state).or_else(|| crate::view::script_holder(state));
     let in_front =
         state.window.tiles_in_front() || state.window.ephemeral.focus.asks_view().is_some();
     let commit = rune::commit_generation();

@@ -210,3 +210,57 @@ fn escape_leaves_the_views_script_then_gives_the_keyboard_back_to_the_question()
     );
     assert!(has(&world, "asks.ask"), "and Asks stays open");
 }
+
+#[test]
+fn a_non_scripted_view_beside_an_ask_takes_focus_and_returns_it_on_escape() {
+    let mut world = start(vec![switcher_ask()], vec![api_working(), web_waiting()]);
+    open_sheet(&mut world);
+    world.settle();
+    world.gesture(|app| app.click(Target::key(VIEW)));
+    world.settle();
+    let place = told(&world)
+        .last()
+        .cloned()
+        .expect("the app names the view's place");
+    let markdown: ViewPart = serde_json::from_value(json!({
+        "name": "markdown",
+        "line": 1,
+        "markdown": {"text": [{"text": "Plain view beside the ask"}]},
+    }))
+    .unwrap();
+    world.daemon.emit(DesktopTileContentMessage {
+        desktop_id: place["desktop_id"].as_str().unwrap().into(),
+        tile_id: place["tile_id"].as_str().unwrap().into(),
+        tile_kind: "markdown".into(),
+        path: VIEW.into(),
+        content: "Plain view beside the ask".into(),
+        view: Some(ViewDocument {
+            language: 1,
+            parts: vec![markdown],
+            ..ViewDocument::default()
+        }),
+        ..DesktopTileContentMessage::new()
+    });
+    world.settle();
+    assert!(
+        says(&world, "Plain view beside the ask"),
+        "the panel draws the non-scripted view"
+    );
+
+    press(&mut world, Action::TerminalFocusRight);
+    world.settle();
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some("asks.panel.view"),
+        "focusing a non-scripted view moves keyboard focus to asks.panel.view"
+    );
+
+    world.gesture(|app| app.press("escape"));
+    world.settle();
+    let back = focused(&world).unwrap_or_default();
+    assert!(
+        !back.starts_with("asks.panel") && !back.starts_with("tile."),
+        "Escape returns focus to the question, not {back}"
+    );
+    assert!(has(&world, "asks.ask"), "and Asks stays open");
+}
