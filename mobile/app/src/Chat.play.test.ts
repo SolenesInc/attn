@@ -48,7 +48,7 @@ const chatOf = (rows: ReadonlyArray<ChatRow>, more: Partial<ChatView> = {}): Cha
   rows,
   older: { more: false, reading: false },
   unfolded: new Map(),
-  waiting: { calls: [] },
+  waiting: { calls: [], known: true },
   ...more,
 })
 
@@ -483,7 +483,7 @@ describe('a live chat', () => {
         yield* w.expect(testId('chat-working')).toBeAbsent()
         yield* w.expect(role('button', 'Send')).toExist()
         const waits = call('c', { approval: { state: 'waiting' }, waiting: 1 }) as ChatCallRow
-        yield* w.showChat(chatOf([...rows, waits], { state, waiting: { calls: [waits] } }))
+        yield* w.showChat(chatOf([...rows, waits], { state, waiting: { calls: [waits], known: true } }))
         yield* w.expect(testId('chat-working')).toExist()
         yield* w.expect(testId('chat-waiting-call')).toExist()
         yield* w.expect(role('button', 'Send')).toBeAbsent()
@@ -569,7 +569,7 @@ const resolved = (row: ChatCallRow, approval: object): ChatCallRow =>
 const waitingOn = (calls: ReadonlyArray<ChatCallRow>, others: ReadonlyArray<ChatRow> = []): ChatView =>
   chatOf([asked('u', 'Test it'), ...others, ...calls], {
     state: { status: 'working', since: now },
-    waiting: { calls },
+    waiting: { calls, known: true },
   })
 
 const panel = testId('permission')
@@ -593,6 +593,77 @@ const disabled = (w: World, label: string) =>
   )
 
 const answersTaken = (w: World) => w.take('chat', ({ asked }) => asked === 'answer').answered
+
+const tapped = (w: World, call: string) =>
+  w.tap({ homeId: personal.homeId, profileId: personal.profileId, sessionId: ordinary.id, askId: '', call })
+
+const cold = <E>(call: string, body: (w: World) => Effect.Effect<void, E, any>) =>
+  phone({ pairings: [personal], pairingsLoad: 'pending' }, (w) =>
+    Effect.gen(function* () {
+      yield* tapped(w, call)
+      yield* w.answer(w.take('loadPairings'), [personal])
+      yield* w.home(personal).welcome(35)
+      yield* w.home(personal).sessions([ordinary])
+      yield* body(w)
+    }),
+  )
+
+describe('a tapped approval notification', () => {
+  const [first, second] = [held('one'), held('two')]
+  const asksAbout = (w: World, id: string) =>
+    w.expect(Locator.inside(panel, Locator.text(`pnpm ${id} --watch`))).toExist()
+
+  it.effect('selects the call it names once the home has said which calls wait, and answers that one', () =>
+    cold('two', (w) =>
+      Effect.gen(function* () {
+        const reading = waitingOn([first])
+        yield* shows(w, { ...reading, waiting: { calls: [first], known: false } })
+        yield* w.expect(panel).toBeAbsent()
+        yield* w.showChat(waitingOn([first, second]))
+        yield* asksAbout(w, 'two')
+        yield* roomy(w)
+        yield* pause
+        yield* w.press(button('Now'))
+        assert.strictEqual(answersTaken(w)?.call, 'two')
+      }),
+    ),
+  )
+
+  it.effect('selects the call it names in a chat that already shows another', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* shows(w, waitingOn([first, second]))
+        yield* asksAbout(w, 'one')
+        yield* tapped(w, 'two')
+        yield* shows(w, waitingOn([first, second]))
+        yield* asksAbout(w, 'two')
+      }),
+    ),
+  )
+
+  it.effect('offers no other call when the one it names was answered, until the user asks for the next', () =>
+    cold('two', (w) =>
+      Effect.gen(function* () {
+        yield* shows(w, waitingOn([first], [resolved(second, { state: 'allowed', choice: 'now' })]))
+        yield* sees(w, 'Answered on computer')
+        yield* w.expect(button('Now')).toBeAbsent()
+        yield* w.press(button('Review next'))
+        yield* w.expect(review).toExist()
+      }),
+    ),
+  )
+
+  it.effect('opens the chat with nothing to answer when no call waits', () =>
+    cold('two', (w) =>
+      Effect.gen(function* () {
+        yield* shows(w, waitingOn([], [resolved(second, { state: 'refused', choice: 'refuse' })]))
+        yield* sees(w, 'Test it')
+        yield* w.expect(panel).toBeAbsent()
+        yield* w.expect(testId('permission-outcome')).toBeAbsent()
+      }),
+    ),
+  )
+})
 
 describe('a call that needs the user’s OK', () => {
   it.effect('sends exactly the answer pressed, with the pattern shown', () =>
@@ -822,7 +893,7 @@ describe('a call that needs the user’s OK', () => {
         const inside = held('test', { entry: 5 })
         const view = (more: Partial<ChatView> = {}): ChatView => ({
           ...waitingOn([], [agent]),
-          waiting: { calls: [inside] },
+          waiting: { calls: [inside], known: true },
           ...more,
         })
         yield* shows(w, view())

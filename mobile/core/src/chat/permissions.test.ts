@@ -105,7 +105,7 @@ describe('the way to a waiting call', () => {
     rows,
     older: { more, reading: false },
     unfolded: new Map(Object.entries(folds).map(([id, held]) => [id, { rows: held, reading: false }])),
-    waiting: { calls: [waiting] },
+    waiting: { calls: [waiting], known: true },
   })
 
   it('opens each fold over it, outermost first, reading what each holds', () => {

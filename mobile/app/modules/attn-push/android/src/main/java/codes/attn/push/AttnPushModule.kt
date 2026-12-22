@@ -75,7 +75,7 @@ class AttnPushModule : Module() {
 private const val permissionRequest = 0x4174
 
 internal object Tap {
-  private val fields = listOf("home_id", "profile_id", "session_id", "ask_id")
+  private val fields = listOf("home_id", "profile_id", "session_id", "ask_id", "call")
   private const val marker = "codes.attn.push.tap"
   private var kept: Map<String, String>? = null
   private var listener: ((Map<String, String>) -> Unit)? = null
@@ -93,15 +93,16 @@ internal object Tap {
   @Synchronized fun takeKept() = kept.also { kept = null }
 
   fun put(intent: Intent, note: PushNote) {
-    put(intent, note.homeId, note.profileId, note.sessionId, note.askId)
+    put(intent, note.homeId, note.profileId, note.sessionId, note.askId, note.approval?.call ?: "")
   }
 
-  fun put(intent: Intent, homeId: String, profileId: String, sessionId: String, askId: String) {
+  fun put(intent: Intent, homeId: String, profileId: String, sessionId: String, askId: String, call: String) {
     intent.putExtra(marker, true)
     intent.putExtra("home_id", homeId)
     intent.putExtra("profile_id", profileId)
     intent.putExtra("session_id", sessionId)
     intent.putExtra("ask_id", askId)
+    intent.putExtra("call", call)
   }
 
   fun from(intent: Intent): Map<String, String>? {

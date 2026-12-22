@@ -18,6 +18,7 @@ export const AppRoute = Route.union({
   Approvals: Route.make('/approvals/:pairingId', { params: { pairingId: Schema.String } }),
   Session: Route.make('/session/:pairingId/:sessionId', {
     params: { pairingId: Schema.String, sessionId: Schema.String },
+    search: { call: Schema.optional(Schema.String) },
   }),
   AskCommand: Route.make('/ask-command/:pairingId/:askId/:index', {
     params: { pairingId: Schema.String, askId: Schema.String, index: Schema.String },
@@ -94,7 +95,10 @@ export const navigationOf = (message: AppMessage) => {
       return open(AppRoute.Approvals({ params: { pairingId: message.pairingId } }))
     case 'PressedSession':
       return open(
-        AppRoute.Session({ params: { pairingId: message.pairingId, sessionId: message.sessionId } }),
+        AppRoute.Session({
+          params: { pairingId: message.pairingId, sessionId: message.sessionId },
+          search: {},
+        }),
       )
     default:
       return undefined

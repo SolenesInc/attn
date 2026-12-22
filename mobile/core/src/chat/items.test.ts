@@ -65,7 +65,7 @@ const chat = (
   state: { status: more.status ?? 'idle' },
   older: { more: false, reading: false },
   unfolded: new Map(),
-  waiting: { calls: [] },
+  waiting: { calls: [], known: true },
   ...more,
 })
 
@@ -221,7 +221,7 @@ describe('a turn that runs', () => {
     expect(lines(chat(settledRows, { state }))).toEqual(['answer a'])
     expect(composerAction(chat(settledRows, { state }), false)).toBe('Send')
     const waits = call('c', { approval: { state: 'waiting' }, waiting: 1 }) as ChatCallRow
-    const asks = chat([...settledRows, waits], { state, waiting: { calls: [waits] } })
+    const asks = chat([...settledRows, waits], { state, waiting: { calls: [waits], known: true } })
     expect(lines(asks)).toEqual(['answer a', 'working', 'step c'])
     expect(composerAction(asks, false)).toBe('Stop')
   })

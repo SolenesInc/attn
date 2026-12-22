@@ -490,10 +490,13 @@ describe('the history of a chat the phone follows', () => {
   it('shows every call that waits: those in the window and those a subagent or an older run holds', async () => {
     const { home, chat } = await open()
     home.waiting = [asks(2)]
+    expect(chat.view().waiting.known).toBe(false)
     home.shows(timeline([user(4), asks(5)], 3, working(4)))
+    expect(chat.view().waiting.known).toBe(false)
     await delivered()
     const waiting = () => chat.view().waiting.calls.map((call) => call.id)
     expect(waiting()).toEqual(['c2', 'c5'])
+    expect(chat.view().waiting.known).toBe(true)
 
     home.waiting = [asks(2), asks(5), asks(7)]
     home.changes([

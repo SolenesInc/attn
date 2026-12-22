@@ -147,6 +147,8 @@ export type ChatDraft = typeof ChatDraft.Type
 export const OpenSession = Schema.Struct({ pairingId: Schema.String, sessionId: Schema.String })
 export type OpenSession = typeof OpenSession.Type
 
+export const TappedSession = Schema.Struct({ ...OpenSession.fields, call: Schema.optional(Schema.String) })
+
 export const PushSync = Schema.Struct({ sessions: Schema.Boolean, asks: Schema.Boolean })
 export type PushSync = typeof PushSync.Type
 
@@ -287,7 +289,12 @@ const ownerCases = {
   RefusedPush: { message: Schema.String },
   RegisteredPush: { homeKey: Schema.String },
   FailedPush: { homeKey: Schema.String, message: Schema.String },
-  TappedNotification: { pairingId: Schema.String, sessionId: Schema.String, askId: Schema.String },
+  TappedNotification: {
+    pairingId: Schema.String,
+    sessionId: Schema.String,
+    askId: Schema.String,
+    call: Schema.String,
+  },
   ChangedComposer: { ...Sessioned, value: Schema.String },
   SubmittedComposer: Sessioned,
   DeliveredPrompt: { key: Schema.String, text: Schema.String },

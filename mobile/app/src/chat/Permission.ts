@@ -96,6 +96,15 @@ export const permissionFollowing = (permission: Permission, view: ChatView): Fol
   }
 }
 
+export const permissionTapped = (
+  permission: Permission,
+  view: ChatView,
+  call: string,
+): Followed | undefined =>
+  view.waiting.known || view.waiting.calls.some(({ id }) => id === call)
+    ? permissionFollowing({ ...permission, face: { shows: 'panel', call } }, view)
+    : undefined
+
 export const showing = (
   permission: Permission,
   calls: ReadonlyArray<ChatCallRow>,

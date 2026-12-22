@@ -18,6 +18,7 @@ export const PushTap = Schema.Struct({
   profileId: Schema.String,
   sessionId: Schema.String,
   askId: Schema.String,
+  call: Schema.String,
 })
 export type PushTap = typeof PushTap.Type
 

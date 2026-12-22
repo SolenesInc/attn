@@ -1150,7 +1150,7 @@ describe("the app's place on the screen", () => {
       yield* w.settle
     })
   const tap = (w: World, sessionId: string) =>
-    w.tap({ homeId: personal.homeId, profileId: personal.profileId, sessionId, askId: '' })
+    w.tap({ homeId: personal.homeId, profileId: personal.profileId, sessionId, askId: '', call: '' })
   const expectConnecting = (w: World) =>
     Effect.gen(function* () {
       yield* w.expect(Locator.text('Connecting to Mac…')).toExist()
@@ -1300,7 +1300,13 @@ describe('push notifications', () => {
         yield* w
           .home(personal)
           .sessions([{ ...session('a', 'Land the fix', 'waiting', minutesAgo(2)), terminalId: 't-a' }])
-        yield* w.tap({ homeId: personal.homeId, profileId: personal.profileId, sessionId: 'a', askId: '' })
+        yield* w.tap({
+          homeId: personal.homeId,
+          profileId: personal.profileId,
+          sessionId: 'a',
+          askId: '',
+          call: '',
+        })
         yield* expectTerminal(w, personal, 't-a')
         yield* w.expect(Locator.text('Land the fix', { exact: true })).toExist()
       }),
@@ -1310,7 +1316,13 @@ describe('push notifications', () => {
   it.effect('shows the tapped session connecting when the tap launches the app', () =>
     phone({ pairings: [personal], pairingsLoad: 'pending' }, (w) =>
       Effect.gen(function* () {
-        yield* w.tap({ homeId: personal.homeId, profileId: personal.profileId, sessionId: 'a', askId: '' })
+        yield* w.tap({
+          homeId: personal.homeId,
+          profileId: personal.profileId,
+          sessionId: 'a',
+          askId: '',
+          call: '',
+        })
         yield* w.expect(Locator.text('Connecting…')).toExist()
         yield* w.answer(w.take('loadPairings'), [personal])
         yield* w.expect(Locator.text('Connecting to Mac…')).toExist()

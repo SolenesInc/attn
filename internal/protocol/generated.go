@@ -12898,6 +12898,9 @@ type MonitorLastAssistantMessage struct {
 }
 
 type MonitorLastAssistantResult struct {
+	// FirstLine corresponds to the JSON schema field "first_line".
+	FirstLine *string `json:"first_line,omitempty,omitzero"`
+
 	// Text corresponds to the JSON schema field "text".
 	Text string `json:"text"`
 }

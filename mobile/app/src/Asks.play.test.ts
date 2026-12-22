@@ -199,6 +199,7 @@ describe('asks on the phone', () => {
           profileId: personal.profileId,
           sessionId: 's1',
           askId: plain.id,
+          call: '',
         })
         yield* w.expect(role('button', '‹ Queue')).toExist()
         yield* w.expect(testId('ask-send')).toExist()

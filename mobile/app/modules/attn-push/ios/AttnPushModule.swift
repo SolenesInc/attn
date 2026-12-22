@@ -240,7 +240,7 @@ public class AttnPushAppDelegate: ExpoAppDelegateSubscriber, UNUserNotificationC
   }
 
   private func tapInfo(from info: [AnyHashable: Any]) -> [String: String] {
-    ["home_id", "profile_id", "session_id", "ask_id"].reduce(into: [String: String]()) { tap, field in
+    ["home_id", "profile_id", "session_id", "ask_id", "call"].reduce(into: [String: String]()) { tap, field in
       tap[field] = info[field] as? String ?? ""
     }
   }

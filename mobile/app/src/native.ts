@@ -32,7 +32,7 @@ type NativeSubscription = { readonly remove: () => void }
 export type PushTarget =
   { readonly platform: 'fcm' } | { readonly platform: 'apns'; readonly environment: 'sandbox' | 'production' }
 
-export type NativeTap = Readonly<Record<'home_id' | 'profile_id' | 'session_id' | 'ask_id', string>>
+export type NativeTap = Readonly<Record<'home_id' | 'profile_id' | 'session_id' | 'ask_id' | 'call', string>>
 
 export type NativeInlineReplyStatus = 'ok' | 'gone' | 'error'
 

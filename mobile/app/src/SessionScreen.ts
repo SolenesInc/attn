@@ -8,7 +8,7 @@ import { terminalKeys, type TerminalKey } from 'attn-phone-core/terminal/keys'
 import { Effect, Schema } from 'effect'
 import { BellLocal, BellPanel, bellAfter, bellButtonText, bellSaid, closedBell } from './Bell'
 import { ChatScreen } from './chat/ChatScreen'
-import { AppMessage, isOwnerMessage, type OpenSession, type OwnerModel } from './model'
+import { AppMessage, TappedSession, isOwnerMessage, type OpenSession, type OwnerModel } from './model'
 import { Owner, composerKey, emptyComposer, hideKeyboard, notConnected } from './Owner'
 import { paletteOf } from './Page'
 import { launchFailed, launchText, stateLabel } from './QueueScreen'
@@ -236,7 +236,7 @@ const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionL
 
 export const Session = Native.component({
   name: 'Session',
-  props: Schema.Struct({ pairingId: Schema.String, sessionId: Schema.String }),
+  props: TappedSession,
   model: SessionLocal,
   message: AppMessage,
   reads: { owner: Owner },
