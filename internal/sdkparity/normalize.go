@@ -317,7 +317,7 @@ func normalizeValue(v any, key string, ids ordinals, r rules) any {
 		sort.Strings(keys)
 		out := make(map[string]any, len(v))
 		for _, k := range keys {
-			if r.volatile && slices.Contains(volatileKeys, k) {
+			if r.volatile && (slices.Contains(volatileKeys, k) || key == "parts" && k == "length") {
 				out[k] = "<volatile>"
 				continue
 			}

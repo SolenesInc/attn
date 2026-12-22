@@ -68,7 +68,7 @@ JSON compares by meaning: key order is ignored, array order kept. A causal threa
 | Rule | Channels |
 | --- | --- |
 | UUIDs, `msg_` and `toolu_` ids, and the values of `request_id`, `task_id`, `parent_task_id`, `waiting_task_ids`, `backgroundTaskId`, `agent_id`, `agentId`, `agentID`, `run_id`, `runId` and the `x-claude-code-agent-id` header become ordinals per kind, by first appearance; the same value under any other key gets the same ordinal | all |
-| `written_at`, `timestamp`, `start_time`, `end_time`, `total_cost_usd`, `costUSD`, `fast_mode_state`, `pid`, `durationSeconds` and numbers under keys ending in `_ms` or `Ms` become `<volatile>`; ISO times become `<time>`; the messaging socket path becomes `<sock>` | stdout, yielded, callbacks, calls, errors |
+| `written_at`, `timestamp`, `start_time`, `end_time`, `total_cost_usd`, `costUSD`, `fast_mode_state`, `pid`, `durationSeconds`, numbers under keys ending in `_ms` or `Ms`, and the `length` of each entry in a `parts` list (the part's character count, which changes with the digits of a duration in its text) become `<volatile>`; ISO times become `<time>`; the messaging socket path becomes `<sock>` | stdout, yielded, callbacks, calls, errors |
 | 64-character hex digests in text become `<hex64>`; the number in a `<…_ms>` tag and the number after `…_ms: ` become `<volatile>`; the date in the CLI's `Today's date is <YYYY-MM-DD>.` becomes `<date>`, so a run on another day compares equal | stdout, stderr, yielded, callbacks, calls, errors, api |
 | `__CF_USER_TEXT_ENCODING` leaves the env delta | env |
 | `x-claude-code-session-id`, `x-stainless-retry-count`, `x-stainless-runtime-version` and `content-length` headers leave | api |

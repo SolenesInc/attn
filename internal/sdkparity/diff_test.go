@@ -72,7 +72,7 @@ group-kill      */*  lifecycle  signal-after-exit  -  reason
 
 func TestReferenceRunsAreIdenticalUnlessTheCLIsWordsDiffer(t *testing.T) {
 	notification := func(text string) sdkparity.Recording {
-		line := json.RawMessage(`{"type":"user","message":{"role":"user","content":[{"type":"text","text":` + strconv.Quote(text) + `}]}}`)
+		line := json.RawMessage(`{"type":"user","message":{"role":"user","content":[{"type":"text","text":` + strconv.Quote(text) + `}]},"tool_result_meta":[{"parts":[{"kind":"wording","length":` + strconv.Itoa(len(text)) + `}]}]}`)
 		request := json.RawMessage(`{"body":{"messages":[{"role":"user","content":` + strconv.Quote(text) + `}]}}`)
 		return sdkparity.Recording{Wire: []sdkparity.WireEvent{sdkparity.LineEvent(sdkparity.DirOut, line)}, Yielded: []json.RawMessage{line}, API: []json.RawMessage{request}}
 	}
@@ -85,7 +85,7 @@ func TestReferenceRunsAreIdenticalUnlessTheCLIsWordsDiffer(t *testing.T) {
 		differences int
 	}{
 		{"the same text", run, 0},
-		{"other durations and another digest", notification("<task-notification><usage><duration_ms>1203</duration_ms></usage> wrote " + digest("b") + "</task-notification> elapsed_ms: 7" + today), 0},
+		{"other durations and another digest", notification("<task-notification><usage><duration_ms>1203</duration_ms></usage> wrote " + digest("b") + "</task-notification> elapsed_ms: 70" + today), 0},
 		{"another day", notification("<task-notification><usage><duration_ms>812</duration_ms></usage> wrote " + digest("a") + "</task-notification> elapsed_ms: 40 Today's date is 2026-12-20."), 0},
 		{"other words", notification("<task-notification><usage><duration_ms>812</duration_ms></usage> read " + digest("a") + "</task-notification> elapsed_ms: 40" + today), 3},
 	}
