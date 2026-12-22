@@ -22,15 +22,20 @@ type steppedProcess struct {
 	reader *bufio.Reader
 }
 
-func connectProcess(t *testing.T, hub *stepclock.Hub, socket string) *steppedProcess {
+func dialHub(t *testing.T, hub *stepclock.Hub, socket string) *steppedProcess {
 	t.Helper()
 	conn, err := net.Dial("unix", socket)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	process := &steppedProcess{t: t, hub: hub, conn: conn, reader: bufio.NewReader(conn)}
-	process.send("ready 1")
+	return &steppedProcess{t: t, hub: hub, conn: conn, reader: bufio.NewReader(conn)}
+}
+
+func connectProcess(t *testing.T, hub *stepclock.Hub, socket string) *steppedProcess {
+	t.Helper()
+	process := dialHub(t, hub, socket)
+	process.send("ready 1 steps")
 	process.receive("stepped 0s")
 	process.armAndAwait("booted")
 	return process
@@ -111,14 +116,24 @@ func TestAProcessThatJoinsAfterStepsIsToldTheirSum(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	conn, err := net.Dial("unix", socket)
-	if err != nil {
+	restarted := dialHub(t, hub, socket)
+	restarted.send("ready 2 steps")
+	restarted.receive("stepped 1h1m30s")
+}
+
+func TestAProcessOfAnOlderReleaseThatJoinsAfterStepsIsSentOnlyTheNextStep(t *testing.T) {
+	hub, socket := listenHub(t)
+	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+	defer cancel()
+	if err := hub.Advance(ctx, time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
-	restarted := &steppedProcess{t: t, hub: hub, conn: conn, reader: bufio.NewReader(conn)}
-	restarted.send("ready 2")
-	restarted.receive("stepped 1h1m30s")
+	released := dialHub(t, hub, socket)
+	released.send("ready 2")
+	released.armAndAwait("booted")
+	if err := released.advanceCancelledUnanswered(); err == nil {
+		t.Fatal("the step returned before the process answered it")
+	}
 }
 
 func TestAFireReachesAProcessWhoseArmedTimerTheHubHasNotReadYet(t *testing.T) {

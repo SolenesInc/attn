@@ -14,6 +14,10 @@ import (
 
 const EnvSocket = "ATTN_STEP_CLOCK_SOCK"
 
+// askSteps ends the greeting of a process that wants the steps so far. attn v0.18.0 and older do not ask, and panic on
+// the answer.
+const askSteps = " steps"
+
 type Name string
 
 type Timer interface {
@@ -414,7 +418,7 @@ func (c *Clock) serve(socket string) {
 			panic(fmt.Sprintf("stepclock send %q: %v", line, err))
 		}
 	}
-	send(fmt.Sprintf("ready %d", os.Getpid()))
+	send(fmt.Sprintf("ready %d%s", os.Getpid(), askSteps))
 	reader := bufio.NewReader(conn)
 	line, err := reader.ReadString('\n')
 	if err != nil {

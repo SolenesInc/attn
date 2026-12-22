@@ -108,14 +108,17 @@ func (h *Hub) admit(p *peer) {
 		p.err = err
 		return
 	}
-	command, pid, _ := strings.Cut(strings.TrimSpace(line), " ")
+	greeting, asksSteps := strings.CutSuffix(strings.TrimSpace(line), askSteps)
+	command, pid, _ := strings.Cut(greeting, " ")
 	if p.pid, p.err = strconv.Atoi(pid); command != "ready" || p.err != nil {
 		p.err = fmt.Errorf("invalid stepped clock greeting %q", strings.TrimSpace(line))
 		return
 	}
 	h.mu.Lock()
 	p.ready = true
-	_, p.err = fmt.Fprintf(p.conn, "stepped %s\n", h.stepped)
+	if asksSteps {
+		_, p.err = fmt.Fprintf(p.conn, "stepped %s\n", h.stepped)
+	}
 	h.mu.Unlock()
 	if p.err != nil {
 		return

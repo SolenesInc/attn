@@ -65,7 +65,7 @@ export async function stepClock(socketPath, timeoutMs) {
           return;
         }
         peer.pid = Number(fields[1]);
-        socket.write(`stepped ${steppedMs}ms\n`);
+        if (fields[2] === 'steps') socket.write(`stepped ${steppedMs}ms\n`);
         return;
       }
       if (fields[0] === 'armed' && fields.length === 4) {
