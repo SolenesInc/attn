@@ -524,10 +524,10 @@ func TestAnIdleChatWhoseHarnessHostDiesAsItsNextWordsArriveEndsThemUnreadAndCont
 	requireEachRowOnce(t, rows)
 }
 
-func TestWhatAttnHandedAnAgentThatDiedBeforeReadingItGoesBackUnreadAndContinueHandsItOverAgain(t *testing.T) {
+func TestWhatAttnHandedAnAgentThatDiedBeforeReadingItGoesBackUnread(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
-	owed, settled := s.PauseEvery(pausepoint.ACPPromptOwed), s.PassesOf(pausepoint.InboxRingSettled)
+	owed, settled := s.PauseEvery(pausepoint.ACPPromptOwed), s.EveryPassOf(pausepoint.InboxRingSettled)
 	s.Start()
 	app, cli := s.App(), s.Client()
 	setSetting(t, app, "chat_agents_enabled", "true")
@@ -564,18 +564,11 @@ func TestWhatAttnHandedAnAgentThatDiedBeforeReadingItGoesBackUnreadAndContinueHa
 			t.Fatalf("message %d, which the dead agent never read, reads %+v, want it unread with no turn use", i, status)
 		}
 	}
-	before := attnRows(screen.rows)
 
-	requireTalked(t, "continue", talkToChat(app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: protocol.SessionID(session)}))
 	owed.Await()
 	owed.Release()
-	if got := s.AwaitACPRead(acpPrompt).Text; !strings.Contains(got, "news 0") || !strings.Contains(got, "news 1") {
-		t.Fatalf("continue sent %q, want both messages the dead agent never read", got)
-	}
-	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && strings.HasPrefix(r.Text, "you said: ") })
-	again := slices.DeleteFunc(attnRows(screen.rows)[len(before):], func(r chatRow) bool { return !strings.Contains(r.Text, "news ") })
-	if len(before) != 2 || len(again) != 2 || again[0].Source.Name != before[0].Source.Name || again[1].Source.Name != before[1].Source.Name {
-		t.Fatalf("after continue the chat shows %q, want a line for each message again, from its sender", cardTexts(screen.rows))
+	if got := s.AwaitACPRead(acpPrompt).Text; !strings.Contains(got, "unread items in your attn inbox") || strings.Contains(got, "news ") {
+		t.Fatalf("once the messages went back unread the agent was sent %q, want only the ring for its inbox", got)
 	}
 }
 

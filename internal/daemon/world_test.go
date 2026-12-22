@@ -425,6 +425,15 @@ func (w *world) PassesOf(name string) <-chan struct{} {
 	return w.routedPauses(name).ArmPasses(w.T, name)
 }
 
+// EveryPassOf is PassesOf for a test that counts arrivals which can come together.
+func (w *world) EveryPassOf(name string) <-chan struct{} {
+	w.T.Helper()
+	if w.asProgram() {
+		return w.program().EveryPassOf(name)
+	}
+	return w.routedPauses(name).ArmEveryPass(w.T, name)
+}
+
 func (w *world) armPause(name string, every bool) *testworld.Pause {
 	w.T.Helper()
 	switch {

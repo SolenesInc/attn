@@ -24,6 +24,8 @@ type Pause struct {
 	held   chan arrival
 	paused *arrival
 	passes chan struct{}
+	counts bool
+	full   bool
 }
 
 type arrival struct {
@@ -71,6 +73,17 @@ func (ps *Pauses) ArmPasses(t testing.TB, name string) <-chan struct{} {
 	return p.passes
 }
 
+// ArmEveryPass is ArmPasses for a test that counts arrivals which can come together: it keeps each one the test has not
+// read. An arrival that finds 64 unread fails the test and closes the channel, so no read waits for it.
+func (ps *Pauses) ArmEveryPass(t testing.TB, name string) <-chan struct{} {
+	p := ps.Arm(t, name, true)
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	p.passes = make(chan struct{}, 64)
+	p.counts = true
+	return p.passes
+}
+
 func (ps *Pauses) Armed() []string {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
@@ -95,10 +108,7 @@ func (ps *Pauses) arrive(name string, pid int, failed error, oneShot bool, resum
 	if p != nil && p.passes != nil {
 		ps.mu.Unlock()
 		resume()
-		select {
-		case p.passes <- struct{}{}:
-		default:
-		}
+		ps.tell(p)
 		return nil
 	}
 	if ps.closed || p == nil || (oneShot && !p.every && ps.consumed[name]) {
@@ -133,6 +143,23 @@ func (ps *Pauses) Close() {
 	ps.mu.Unlock()
 	for _, release := range outstanding {
 		release()
+	}
+}
+
+func (ps *Pauses) tell(p *Pause) {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	if p.full {
+		return
+	}
+	select {
+	case p.passes <- struct{}{}:
+	default:
+		if p.counts {
+			p.full = true
+			close(p.passes)
+			p.t.Errorf("pause point %q was passed with %d arrivals unread: the test cannot count them all", p.name, cap(p.passes))
+		}
 	}
 }
 
@@ -190,6 +217,15 @@ func (s *Stack) PassesOf(name string) <-chan struct{} {
 		s.T.Fatalf("PassesOf(%q): arm pause points before Start; the daemon and its workers read them once", name)
 	}
 	return s.pauses.ArmPasses(s.T, name)
+}
+
+// EveryPassOf is PassesOf for a test that counts arrivals which can come together.
+func (s *Stack) EveryPassOf(name string) <-chan struct{} {
+	s.T.Helper()
+	if s.daemon != nil && !s.pauses.asked.Load() {
+		s.T.Fatalf("EveryPassOf(%q): arm pause points before Start; the daemon and its workers read them once", name)
+	}
+	return s.pauses.ArmEveryPass(s.T, name)
 }
 
 // AskAtEveryPoint has the daemon ask the test at every pause point it reaches, so the test can arm one while the daemon

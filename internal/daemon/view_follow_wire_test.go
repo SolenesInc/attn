@@ -326,7 +326,7 @@ func TestDeletingAProfileStopsFollowingItsViewsAcrossRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	done := w.PassesOf(pausepoint.ViewFollowReloadDone)
+	done := w.EveryPassOf(pausepoint.ViewFollowReloadDone)
 	writeViewFolder(t, sideFolder, map[string]string{"view.md": followedViewText("SideBroken") + "\n:::list nowhere\ntitle: {name}\n:::\n"})
 	<-done
 
@@ -481,7 +481,7 @@ func TestReloadFollowedAfterStopOrFolderSwitchDoesNotCommitStaleState(t *testing
 		tile.shows("One")
 
 		read := w.PauseAt(pausepoint.ViewFollowRead)
-		done := w.PassesOf(pausepoint.ViewFollowReloadDone)
+		done := w.EveryPassOf(pausepoint.ViewFollowReloadDone)
 
 		writeFollowed(t, folder, "OlderA")
 		read.Await()
