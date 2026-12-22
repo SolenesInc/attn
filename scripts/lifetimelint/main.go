@@ -127,7 +127,6 @@ var boundsSomethingReal = map[string]bool{
 	"internal/harness/internal/server/supervisor.go (*Supervisor).PollReady":      true,
 	"internal/harness/internal/server/supervisor.go (*Supervisor).StopProcess":    true,
 	"internal/harness/internal/claude/trust.go lockClaudeConfig":                  true,
-	"internal/daemon/plugin_rpc.go (*Daemon).monitorPluginHealth":                 true,
 	"internal/daemon/surface_stream.go (*surfaceStream).writeLine":                true,
 	"internal/daemon/surface_stream.go writeSurfaceStreamAckError":                true,
 	"internal/daemon/websocket.go (*Daemon).wsPingLoop":                           true,

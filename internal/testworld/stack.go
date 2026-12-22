@@ -122,9 +122,9 @@ func StackOf(world *World, binary string) *Stack {
 	return s
 }
 
-// InheritEnvironment starts the daemon with the ATTN_ variables the test process set, as a daemon built inside the test
-// process reads them: TestMain's under the variables the stack adds, and the test's own, the world's among them, over
-// them.
+// InheritEnvironment starts the daemon with the variables the test process set, as a daemon built inside the test process
+// reads them: TestMain's ATTN_ ones under the variables the stack adds, and every one of the test's own, the world's
+// among them, over them.
 func (s *Stack) InheritEnvironment() {
 	s.inherit = true
 }
@@ -392,7 +392,11 @@ func (s *Stack) startingEnv() []string {
 		}
 	}
 	if s.inherit {
-		env = append(env, setBetween(startEnv, runEnv)...)
+		for _, pair := range setBetween(startEnv, runEnv) {
+			if strings.HasPrefix(pair, "ATTN_") {
+				env = append(env, pair)
+			}
+		}
 		env = append(env, s.Vars[s.prepared:]...)
 		return append(env, setBetween(runEnv, os.Environ())...)
 	}
@@ -401,11 +405,11 @@ func (s *Stack) startingEnv() []string {
 
 var startEnv, runEnv []string
 
-// setBetween is each ATTN_ variable in after that before does not hold with the same value.
+// setBetween is each variable in after that before does not hold with the same value.
 func setBetween(before, after []string) []string {
 	var set []string
 	for _, pair := range after {
-		if strings.HasPrefix(pair, "ATTN_") && !slices.Contains(before, pair) {
+		if !slices.Contains(before, pair) {
 			set = append(set, pair)
 		}
 	}
