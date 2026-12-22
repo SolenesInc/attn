@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "ae63f018770e6ebc352fb2ebb6b0f0ebc699baff",
+  "head": "274084c2947cd843eaec6b577c8b78004be7bf6c",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 427.179,
+    "ranOn": "973f0dffe77eb4c018bc935c39e39dd76d8e6e1b"
+  },
+  "fixesBugs": [
+    "680a5cb"
+  ],
+  "noMediaReason": "caret position fix; nothing new to see, the wire test shows the typed text",
+  "recordings": []
+}

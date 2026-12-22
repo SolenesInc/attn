@@ -1,0 +1,1 @@
+Fixes a bug from the plain code style: when a hyphenated name in inline code wrapped in the note editor, a press at the start of the drawn line put the caret in the middle of the name. The caret, presses, and Up and Down now follow the lines the editor draws.
