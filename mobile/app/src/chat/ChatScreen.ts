@@ -767,6 +767,7 @@ export const ChatScreen = Native.component({
         return $.evolve({
           view,
           opened,
+          inboxOpen: model.inboxOpen && (view.state?.inbox ?? []).length > 0,
           asked: unasked.length === 0 ? asked : new Set([...asked, ...unasked]),
           ...(follows ? toEnd(model) : {}),
         }).run(...readFolds(view, opened), ...readRules(unasked))
@@ -953,7 +954,7 @@ export const ChatScreen = Native.component({
               : null,
             Composer(h, palette, open, owner, sends, view !== null && betweenTurns(view)),
             local.toast === null ? null : Toast(h, palette, local.toast),
-            local.inboxOpen && queued.length > 0 ? Inbox(h, palette, queued) : null,
+            local.inboxOpen ? Inbox(h, palette, queued) : null,
           ),
     })
   },
