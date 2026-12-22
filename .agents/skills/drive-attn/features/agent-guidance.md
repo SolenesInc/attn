@@ -84,10 +84,10 @@ Preconditions:
 
 ## Contexts
 
-- **Durability across restarts**: Claude Code receives current launch instructions on every start or resume; a resumed shared Codex conversation keeps the developer instructions it started with. References always come from the running binary.
+- **Durability across restarts**: Claude Code receives current launch instructions on every start or resume; a resumed Codex conversation or chat reads them after its next compaction. References always come from the running binary.
 - **Linux**: `attn skill`, `attn prompts`, and `attn presence` work the same on Linux.
 - **Harnesses**: Claude Code receives appended system instructions, Codex receives developer instructions, and plugin harnesses receive instructions only when their adapter declares `launch_instructions`. Sessions attn did not launch have no attn map. Claude Code keeps its own tools, with launch instructions noting that `ListAgents` and `SendMessage` are not attn's (`attn agent msg` handles peer messaging, [inbox.md](inbox.md)).
-- **Compatibility across versions**: sessions started by an earlier build keep the text they launched with. `attn skill` prints the copy bundled with the running daemon (or local `attnd` when no daemon runs).
+- **Compatibility across versions**: sessions started by an earlier build keep the text they launched with, as the line above says. A Codex terminal conversation that holds no row of attn's intent map gets the map once, before its next prompt. `attn skill` prints the copy bundled with the running daemon (or local `attnd` when no daemon runs).
 
 ## Tests
 

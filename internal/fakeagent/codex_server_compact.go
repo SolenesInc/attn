@@ -77,6 +77,9 @@ func (s *codexAppServer) compact(t *codexServerThread) {
 		return
 	}
 	s.mu.Unlock()
+	if err := s.write(t, codexCompacted(t.instructions)); err != nil {
+		fmt.Fprintf(os.Stderr, "fake codex app-server: record compaction: %v\n", err)
+	}
 	if err := s.control.call(context.Background(), methodCompacted, compactedParams{Conversation: t.c.conversation}, nil); err != nil {
 		fmt.Fprintf(os.Stderr, "fake codex app-server: report compaction: %v\n", err)
 	}

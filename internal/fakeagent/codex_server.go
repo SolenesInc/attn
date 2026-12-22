@@ -42,6 +42,7 @@ const (
 	methodAskQuestion     = "ask_question"
 	methodWork            = "work"
 	methodInstructions    = "instructions"
+	methodDeveloperTexts  = "developer_texts"
 	methodCompactLimit    = "compact_limit"
 	methodMemoryConfig    = "memory_config"
 	methodWorkspaceRoots  = "workspace_roots"
@@ -110,6 +111,7 @@ type codexServerThread struct {
 	approvalID          string
 	question            bool
 	instructions        string
+	base                *codexHistoryBase
 	compactLimit        string
 	config              map[string]any
 	workspaceRoots      []string
@@ -629,6 +631,9 @@ func (s *codexAppServer) fork(conn *codexServerConn, p codexServerParams) (any, 
 	}
 	started := time.Now().UTC()
 	t := s.newThread(id.String(), parent.c.cwd, parent.c.model, codexRolloutPath(filepath.Join(s.cfg.CodexHome, "sessions"), id.String(), started), "fork", started, conn)
+	if t.base, err = codexForkedAt(parent); err != nil {
+		return nil, nil, err
+	}
 	t.instructions, t.compactLimit, t.workspaceRoots, t.c.approvals = p.DevInstruction, p.compactLimit(), p.WorkspaceRoots, p.CodexPermissions
 	t.config = p.Config
 	s.mu.Lock()
@@ -652,7 +657,7 @@ func (s *codexAppServer) forkSide(conn *codexServerConn, p codexServerParams) (a
 	}
 	t := s.newThread(id.String(), parent.c.cwd, parent.c.model, "", "fork", time.Now().UTC(), conn)
 	t.c.turnID = uuid.NewString()
-	t.shellEnv, t.config = map[string]string{}, p.Config
+	t.instructions, t.shellEnv, t.config = p.DevInstruction, map[string]string{}, p.Config
 	for key, value := range p.Config {
 		if name, ok := strings.CutPrefix(key, codexShellEnvPrefix); ok {
 			t.shellEnv[name] = fmt.Sprint(value)
@@ -675,7 +680,7 @@ func (s *codexAppServer) resume(conn *codexServerConn, p codexServerParams) (any
 		return nil, nil, fmt.Errorf("no rollout found for thread id %s", p.ThreadID)
 	}
 	loaded := t != nil
-	reloads := loaded && len(t.subscribers) == 0 && !t.active && t.c.approvals.overriddenBy(p.CodexPermissions)
+	reloads := loaded && len(t.subscribers) == 0 && !t.active && (t.c.approvals.overriddenBy(p.CodexPermissions) || t.instructions != p.DevInstruction)
 	if loaded {
 		t.subscribers[conn] = true
 	}
@@ -699,7 +704,7 @@ func (s *codexAppServer) resume(conn *codexServerConn, p codexServerParams) (any
 			return nil, nil, err
 		}
 		s.mu.Lock()
-		t.compactLimit, t.c.approvals = p.compactLimit(), approvals
+		t.instructions, t.compactLimit, t.c.approvals = p.DevInstruction, p.compactLimit(), approvals
 		t.config = p.Config
 		s.threads[p.ThreadID] = t
 		s.mu.Unlock()
@@ -759,7 +764,13 @@ func (s *codexAppServer) write(t *codexServerThread, lines ...any) error {
 		if t.parent != "" {
 			meta["payload"].(map[string]any)["parent_thread_id"] = t.parent
 		}
-		lines = append([]any{meta, codexTurnContext(t.c.approvals)}, lines...)
+		opening := []any{meta, codexTurnContext(t.c.approvals)}
+		if t.base != nil {
+			meta["payload"].(map[string]any)["history_base"] = t.base
+		} else if t.instructions != "" {
+			opening = append(opening, codexResponseItem(codexDeveloperMessage(t.instructions)))
+		}
+		lines = append(opening, lines...)
 	}
 	return appendLines(t.c.transcript, lines...)
 }
@@ -1262,6 +1273,9 @@ func (s *codexAppServer) handleKit(_ *rpcPeer, method string, raw json.RawMessag
 			return nil, fmt.Errorf("conversation %s was not started here", p.ThreadID)
 		}
 		return promptedResult{Text: t.instructions, ConversationID: p.ThreadID}, nil
+	case methodDeveloperTexts:
+		path, _ := s.findRollout(p.ThreadID)
+		return s.developerTexts(path, 0)
 	case methodMCPStartup:
 		thread, err := s.loaded(p.ThreadID)
 		if err != nil {

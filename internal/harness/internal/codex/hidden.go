@@ -121,6 +121,7 @@ func (r *codexShared) startTurn(ctx context.Context, s *codexServer, client *cod
 				return call("turn/steer", params, nil)
 			}
 		}
+		r.restoreMap(ctx, client, s.profile, conversation)
 		return call("turn/start", params, nil)
 	})
 	return took, err
@@ -214,12 +215,17 @@ func (r *codexShared) withResumed(ctx context.Context, client *codexshared.Clien
 	}
 	info := r.host.Sessions().LaunchInfo(sessionID, codexID)
 	config := make(map[string]any)
+	resume := map[string]any{"threadId": conversation, "excludeTurns": true, "config": config}
 	if session := r.host.Sessions().Get(sessionID); session != nil {
-		if err := r.loadConfig(ctx, config, info.ContextCap, string(session.ProfileID), session.Directory); err != nil {
+		profile := string(session.ProfileID)
+		hasTools, launchMap, err := r.loadConfig(ctx, config, info.ContextCap, profile, session.Directory)
+		if err != nil {
+			return err
+		}
+		if err := r.instruct(ctx, resume, sessionID, hasTools, launchMap, profile, session.Directory); err != nil {
 			return err
 		}
 	}
-	resume := map[string]any{"threadId": conversation, "excludeTurns": true, "config": config}
 	grantCodexApprovals(resume, info.ApprovalRoute)
 	if err := call("thread/resume", resume, &resumed); err != nil {
 		return err

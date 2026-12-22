@@ -410,6 +410,9 @@ func TestNonBotACPChatReconcilesInstructionDriftAcrossSettingChanges(t *testing.
 	setSetting(t, app, "surfaces_enabled", "true")
 	talkUntilIdle(t, app, session, "words-2", "after views")
 	resumed := w.AwaitACPRead("session/resume").Instructions
+	if !strings.Contains(resumed, "surface_open") {
+		t.Errorf("session/resume appended %q, want attn's intent map with the setting's rows", resumed)
+	}
 	if resumed == initial {
 		t.Fatalf("non-bot Codex ACP chat did not receive updated instructions on session/resume after surfaces_enabled changed")
 	}

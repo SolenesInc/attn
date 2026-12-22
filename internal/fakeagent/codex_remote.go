@@ -50,6 +50,9 @@ const (
 	codexConfiguredServer = "oven"
 )
 
+// CodexSideInstructions opens the developer instructions codex 0.179.0's TUI sends with a side conversation.
+const CodexSideInstructions = "You are in a side conversation, not the main thread."
+
 const codexTrustQuestion = "Trust this folder? Codex can read, edit, and run files here, subject to your permission settings.\r\n\r\n" +
 	"› 1. Trust and continue\r\n  2. Back to Agent Command Center\r\n\r\n  enter continue · esc back"
 
@@ -461,7 +464,7 @@ func (c *codexRemote) submit(prompt string) error {
 		return c.moveTo(forked.Thread.ID)
 	case command == "/side":
 		var side codexRemoteThread
-		if err := c.request("thread/fork", map[string]any{"threadId": c.current(), "ephemeral": true}, &side); err != nil {
+		if err := c.request("thread/fork", map[string]any{"threadId": c.current(), "ephemeral": true, "developerInstructions": CodexSideInstructions}, &side); err != nil {
 			return err
 		}
 		c.mu.Lock()

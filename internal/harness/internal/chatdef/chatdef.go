@@ -158,6 +158,7 @@ var Codex = Definition{
 	Download:        &codexACP,
 	HTTPTools:       true,
 	AttnServerInEnv: true,
+	MapAtLaunch:     true,
 	Models:          true,
 	Efforts:         EffortsBySwitching,
 	Login:           &Terminal{OfTerminal: true, Beside: "codex", Args: []string{"login", "--device-auth"}},

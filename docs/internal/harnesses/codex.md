@@ -225,8 +225,9 @@ service; measured with project skills in .agents/skills on gpt-6.2-sol]`
   app-server or a `codex resume` outside it gets `already has an active writer` until
   it unloads (~60 s after going idle with no subscribers) `[0.160.0]`.
 - **`thread/resume` settings traps:**
-  - Always ignores `developerInstructions` (a conversation keeps its initial
-    instructions) `[0.160.0]`.
+  - Applies `developerInstructions` only when loading, and the model first
+    reads them after the next compaction, which rebuilds the history from the
+    instructions the conversation is loaded with `[0.179.0]`.
   - Applies `approvalPolicy`, `approvalsReviewer`, `sandbox`, and `config`
     **only** when loading an unloaded or unsubscribed idle conversation;
     ignored if any connection is subscribed or a turn is running `[0.162.1]`.
@@ -234,6 +235,26 @@ service; measured with project skills in .agents/skills on gpt-6.2-sol]`
     sandbox only from a permission profile (otherwise falls back to the
     server's configured sandbox, e.g. `read-only`) `[0.162.1]`.
   - Rewrites any non-running in-progress turn as interrupted `[1ffa95e]`.
+- **`developerInstructions` replaces the user's `developer_instructions`** on
+  `thread/start`, `thread/fork` and `thread/resume`. The TUI sends none on
+  start and resume, the user's own on `thread/fork`, and its side text after
+  them for `/side` `[0.179.0]`. When the TUI sends none, attn reads the user's
+  text with `config/read` and sends it before its own.
+- **History the model reads:** the `replacement_history` of the rollout's last
+  `compacted` record, plus the `response_item` records after it. A fork's
+  rollout starts with `session_meta.history_base` (`thread_id`,
+  `end_byte_offset`) and holds none of the parent's records. A fork keeps the
+  parent's history, so it shows no new `developerInstructions` before its first
+  compaction. `thread/read` gives an ephemeral conversation no `path`
+  `[0.179.0]`.
+- **`thread/inject_items`:** the item survives reopening and
+  `thread/revert`, and a compaction drops it. During a turn it costs one more
+  model request when the turn ends `[0.179.0]`. attn uses it to add its intent
+  map to a conversation whose history holds none of the map's rows, just before
+  a `turn/start`, or before `/side` forks an idle conversation
+  (`internal/harness/internal/codex/thread_map.go`). After an automatic
+  compaction inside a turn, a conversation still loaded with instructions from
+  before the map lacks it until the next prompt.
 - **`--remote` TUI permission traps `[0.160.0–0.163.0]`:**
   - Refuses `--add-dir` (use experimental `runtimeWorkspaceRoots` on
     `thread/start`, which replaces `[cwd]`; `/tmp` stays writable).
@@ -388,7 +409,10 @@ on spike seed `s-0f85xz`, and
   `systemPrompt`, MCP over `http` and `acp` but not `sse`,
   `_meta.steering.supported`, and the auth methods `api-key` and `chat-gpt`
   `[2.13.0]`. attn sends its launch instructions with `systemPrompt` mode
-  `append`. Whether Codex honors them was not measured.
+  `append` on `session/new` and `session/resume`. Codex adds them after the
+  user's `developer_instructions`. After `session/resume` the model reads
+  changed instructions once the chat compacts, and one copy of them
+  `[2.13.0, codex 0.172.0]`.
 - **attn's MCP server goes in `CODEX_CONFIG`:** codex-acp keeps only the URL and
   headers of a server that `session/new` names, so an approval sent there is
   lost (`prepareMcpServer`). attn puts its server in `CODEX_CONFIG` with
@@ -424,9 +448,8 @@ on spike seed `s-0f85xz`, and
   `reasoning_effort` from each answer (`EffortsBySwitching`): 9 switches
   took 14 ms on 2026-12-15 and left `~/.codex/config.toml` unchanged. After
   a switch, codex-acp keeps the session's effort `[2.13.0]`.
-- **Resume:** attn sends `session/resume`, because Codex states it. Its
-  answer was not measured. `session/load` replays the user's messages, and
-  after its answer sends an `agent_message_chunk` that warns the session was
+- **Resume:** attn sends `session/resume`, because Codex states it.
+  `session/load` replays the user's messages, and after its answer sends an `agent_message_chunk` that warns the session was
   recorded on another model, then a `session_info_update` with
   `_meta.codex.threadStatus` `idle` `[2.13.0]`. attn takes Codex to start
   no work of its own, so it opens no run for what Codex sends with no prompt
@@ -469,9 +492,8 @@ on spike seed `s-0f85xz`, and
   before edits too. `agent` has Codex's reviewer answer `[2.13.0]` (read from
   the source).
 - **Not measured:** how a turn ends, a cancel, a second prompt during a turn,
-  usage and cost, launch instructions, permission options, what each mode
-  asks about, and kills in a
-  turn. `test-accounts` holds no Codex sign-in (plot `s-02kyhc` F28).
+  usage and cost, permission options, what each mode asks about, and kills in
+  a turn. `test-accounts` holds no Codex sign-in (plot `s-02kyhc` F28).
 - **Idle cost:** two processes, 259 MB, and 590 ms of CPU in 20 idle seconds
   while signed out `[2.13.0]`. No journal shows how Codex marks a command it
   leaves running, so attn cannot tell an idle agent from one whose command

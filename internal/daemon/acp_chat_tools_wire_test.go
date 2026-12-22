@@ -33,8 +33,12 @@ func TestAChatOverACPCallsAttnsToolsAsItsOwnSessionWithACredentialForItAlone(t *
 			first := acpChat(t, w, app, h, "presence")
 			opened := w.AwaitACPRead(acpNew)
 			firstTools := attnServerOf(t, opened)
-			if !strings.Contains(opened.Instructions, "attn_record") {
-				t.Fatalf("session/new appended the instructions %q, want attn's launch instructions, which teach its tools", opened.Instructions)
+			intentMap := intentMapServedTo(t, agentToolsCaller{w: w, bearer: bearerOf(firstTools)})
+			if strings.Count(opened.Instructions, intentMap) != 1 || !strings.Contains(opened.Instructions, "attn_record") {
+				t.Fatalf("session/new appended the instructions %q, want attn's launch instructions, with its intent map once", opened.Instructions)
+			}
+			if client, err := (agentToolsCaller{w: w, bearer: bearerOf(firstTools), endpoint: firstTools.URL}).connect(t); err != nil || client.InitializeResult().Instructions != "" {
+				t.Errorf("the server at %s answered %v or repeats the intent map the launch carries", firstTools.URL, err)
 			}
 			rows := idleRows(t, app, first, 0)
 			if answer := rows[len(rows)-1].Text; !strings.Contains(answer, first) {

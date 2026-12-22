@@ -90,7 +90,7 @@ func TestACodexLaunchCarriesOneAttnServerAndLeavesTheCLITeachingToIt(t *testing.
 		want = append(want, "mcp_servers.attn.tools."+tool+".approval_mode")
 	}
 	slices.Sort(want)
-	if !slices.Equal(keys, want) || !strings.HasSuffix(given["mcp_servers.attn.url"], "/mcp") {
+	if !slices.Equal(keys, want) || !strings.HasSuffix(given["mcp_servers.attn.url"], "/mcp?map=launch") {
 		t.Errorf("Codex was configured with %v, want one attn server %v that leaves attn_do to Codex's own approval", given, want)
 	}
 	for _, tool := range approved {
