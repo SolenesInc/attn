@@ -3,6 +3,7 @@ package main_test
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -685,6 +686,8 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 
 	commitChat(t, filepath.Join(home.Dir, chatlog.FileName), "c-moved", "the home's agent")
 	commitChat(t, filepath.Join(outpost.Dir, chatlog.FileName), "c-own", "the outpost's own agent")
+	sentPicture := testworld.NoisePNG(t, 1, 40, 30)
+	keepChatPicture(t, filepath.Join(home.Dir, chatlog.FileName), "c-moved", "p-sent", sentPicture)
 
 	move := homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome")
 	if move.Step != "committed" || move.Error != nil {
@@ -736,6 +739,11 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 		kept := filepath.Join(filepath.Dir(homemove.PreMoveDatabase(outpost.Dir, protocol.Deref(move.ID))), chatlog.FileName)
 		if got := chatAgentSession(t, kept, "c-own"); got != "the outpost's own agent" {
 			t.Errorf("the chat log the move replaced, kept at %s, holds c-own with agent %q, want the outpost's own", kept, got)
+		}
+	})
+	t.Run("a chat that stays on the old home keeps its pictures", func(t *testing.T) {
+		if got := chatPicture(t, filepath.Join(home.Dir, chatlog.FileName), "c-moved", "p-sent"); got != base64.StdEncoding.EncodeToString(sentPicture) {
+			t.Errorf("the old home holds %d characters of the chat's picture, want the picture", len(got))
 		}
 	})
 	t.Run("an edit of attn's view is read at the new home", func(t *testing.T) {
@@ -2022,6 +2030,32 @@ func commitChat(t *testing.T, path, chat, agentSession string) {
 	if _, err := log.Chat(chat).Commit(context.Background(), chatlog.Batch{AgentSession: agentSession}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func keepChatPicture(t *testing.T, path, chat, id string, picture []byte) {
+	t.Helper()
+	log, err := chatlog.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	if _, err := log.Chat(chat).KeepPictures([]protocol.SessionPlacePicture{{ID: id, MediaType: "image/png", DataBase64: base64.StdEncoding.EncodeToString(picture)}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func chatPicture(t *testing.T, path, chat, id string) string {
+	t.Helper()
+	log, err := chatlog.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	picture, err := log.Chat(chat).ReadPicture(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return picture
 }
 
 func chatAgentSession(t *testing.T, path, chat string) string {

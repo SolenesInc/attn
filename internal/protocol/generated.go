@@ -1654,6 +1654,7 @@ type AttachmentOwnerKind string
 
 const AttachmentOwnerKindAsk AttachmentOwnerKind = "ask"
 const AttachmentOwnerKindAskRun AttachmentOwnerKind = "ask_run"
+const AttachmentOwnerKindChat AttachmentOwnerKind = "chat"
 const AttachmentOwnerKindModule AttachmentOwnerKind = "module"
 const AttachmentOwnerKindQuickCapture AttachmentOwnerKind = "quick_capture"
 const AttachmentOwnerKindView AttachmentOwnerKind = "view"
@@ -3414,6 +3415,20 @@ type ChatPermissionModeMessage struct {
 
 const ChatPermissionModeYolo ChatPermissionMode = "yolo"
 
+type ChatPicture struct {
+	// Height corresponds to the JSON schema field "height".
+	Height int `json:"height"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// MediaType corresponds to the JSON schema field "media_type".
+	MediaType string `json:"media_type"`
+
+	// Width corresponds to the JSON schema field "width".
+	Width int `json:"width"`
+}
+
 type ChatProvider struct {
 	// Account corresponds to the JSON schema field "account".
 	Account *string `json:"account,omitempty,omitzero"`
@@ -3523,6 +3538,9 @@ type ChatQueuedInput struct {
 
 	// Input corresponds to the JSON schema field "input".
 	Input *string `json:"input,omitempty,omitzero"`
+
+	// Pictures corresponds to the JSON schema field "pictures".
+	Pictures []ChatPicture `json:"pictures,omitempty,omitzero"`
 
 	// Steer corresponds to the JSON schema field "steer".
 	Steer bool `json:"steer"`
@@ -3644,6 +3662,9 @@ const ChatRunOutcomeInterrupted ChatRunOutcome = "interrupted"
 type ChatSendMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
+
+	// Pictures corresponds to the JSON schema field "pictures".
+	Pictures []string `json:"pictures,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -3896,6 +3917,9 @@ type ChatUserRow struct {
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 
+	// Pictures corresponds to the JSON schema field "pictures".
+	Pictures []ChatPicture `json:"pictures,omitempty,omitzero"`
+
 	// Text corresponds to the JSON schema field "text".
 	Text string `json:"text"`
 }
@@ -3920,6 +3944,9 @@ type ChatWithdrawnInput struct {
 
 	// Input corresponds to the JSON schema field "input".
 	Input *string `json:"input,omitempty,omitzero"`
+
+	// Pictures corresponds to the JSON schema field "pictures".
+	Pictures []ChatPicture `json:"pictures,omitempty,omitzero"`
 
 	// Text corresponds to the JSON schema field "text".
 	Text string `json:"text"`
@@ -18292,6 +18319,9 @@ type SessionPlaceMessage struct {
 	// Phase corresponds to the JSON schema field "phase".
 	Phase SessionPlacePhase `json:"phase"`
 
+	// Pictures corresponds to the JSON schema field "pictures".
+	Pictures []SessionPlacePicture `json:"pictures,omitempty,omitzero"`
+
 	// Ring corresponds to the JSON schema field "ring".
 	Ring *InboxRingRecord `json:"ring,omitempty,omitzero"`
 
@@ -18321,6 +18351,23 @@ type SessionPlacePhase string
 const SessionPlacePhasePromptReady SessionPlacePhase = "prompt_ready"
 const SessionPlacePhaseTurnBoundary SessionPlacePhase = "turn_boundary"
 const SessionPlacePhaseWorkingOrPromptReady SessionPlacePhase = "working_or_prompt_ready"
+
+type SessionPlacePicture struct {
+	// DataBase64 corresponds to the JSON schema field "data_base64".
+	DataBase64 string `json:"data_base64"`
+
+	// Height corresponds to the JSON schema field "height".
+	Height int `json:"height"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// MediaType corresponds to the JSON schema field "media_type".
+	MediaType string `json:"media_type"`
+
+	// Width corresponds to the JSON schema field "width".
+	Width int `json:"width"`
+}
 
 type SessionPlaceResult struct {
 	// At corresponds to the JSON schema field "at".

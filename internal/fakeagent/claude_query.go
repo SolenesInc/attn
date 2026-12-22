@@ -154,6 +154,24 @@ func claudeIdle() map[string]any {
 	return map[string]any{"type": "system", "subtype": "session_state_changed", "state": "idle", "sdk_host_only": true}
 }
 
+// claudeImages is the base64 data of a user message's image blocks.
+func claudeImages(raw json.RawMessage) []string {
+	var blocks []struct {
+		Type   string `json:"type"`
+		Source struct {
+			Data string `json:"data"`
+		} `json:"source"`
+	}
+	_ = json.Unmarshal(raw, &blocks)
+	var images []string
+	for _, block := range blocks {
+		if block.Type == "image" {
+			images = append(images, block.Source.Data)
+		}
+	}
+	return images
+}
+
 // claudeText reads a system prompt or a message's content, either a string or a list of text blocks or strings.
 func claudeText(raw json.RawMessage) string {
 	var text string
@@ -169,7 +187,7 @@ func claudeText(raw json.RawMessage) string {
 		}
 		if json.Unmarshal(part, &text) == nil {
 			texts = append(texts, text)
-		} else if json.Unmarshal(part, &block) == nil {
+		} else if json.Unmarshal(part, &block) == nil && block.Text != "" {
 			texts = append(texts, block.Text)
 		}
 	}

@@ -21,6 +21,7 @@ type headlessTask struct {
 	Harness      Harness         `json:"harness"`
 	Chat         bool            `json:"chat,omitempty"`
 	Prompt       string          `json:"prompt"`
+	Images       []string        `json:"images,omitempty"`
 	Composed     bool            `json:"composed,omitempty"`
 	Priority     string          `json:"priority,omitempty"`
 	Steered      bool            `json:"steered,omitempty"`
@@ -84,8 +85,10 @@ type ToolAsk struct {
 const PermissionPrompt = "permission: "
 
 type HeadlessTask struct {
-	Harness      Harness
-	Prompt       string
+	Harness Harness
+	Prompt  string
+	// Images is the base64 data of the images a stand-in claude chat's user message carried.
+	Images       []string
 	Composed     bool
 	Priority     string
 	Steered      bool
@@ -197,7 +200,7 @@ func (k *Kit) receiveHeadlessTask(f *fake, params json.RawMessage) (headlessAnsw
 	if asked.Chat && lastLine(asked.Prompt) == ModelPrompt {
 		return headlessAnswer{Text: "on " + cmp.Or(asked.Model, "default") + " at " + cmp.Or(asked.Effort, "default")}, nil
 	}
-	task := &HeadlessTask{Harness: asked.Harness, Prompt: asked.Prompt, Composed: asked.Composed, Priority: asked.Priority, Steered: asked.Steered, Instructions: asked.Instructions, Snapshot: asked.Snapshot, MCPServers: asked.MCPServers, Session: asked.Session, Model: asked.Model, Effort: asked.Effort,
+	task := &HeadlessTask{Harness: asked.Harness, Prompt: asked.Prompt, Images: asked.Images, Composed: asked.Composed, Priority: asked.Priority, Steered: asked.Steered, Instructions: asked.Instructions, Snapshot: asked.Snapshot, MCPServers: asked.MCPServers, Session: asked.Session, Model: asked.Model, Effort: asked.Effort,
 		Argv: asked.Argv, Env: asked.Env, Dir: asked.Dir, answer: make(chan headlessAnswer, 1), exited: f.peer.done, t: k.t}
 	if answerer := k.headlessAnswerer(); answerer != nil {
 		answerer(task)

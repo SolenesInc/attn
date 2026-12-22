@@ -1183,6 +1183,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                     .find(|(session, _)| *session == pane.session_id)
                     .map(|(_, said)| said),
             ),
+            cx.pictures,
             cx.now_ms,
             t,
         ),

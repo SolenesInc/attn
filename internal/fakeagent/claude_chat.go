@@ -89,7 +89,7 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 		case "control_response":
 			c.answeredAsk(line)
 		case "user":
-			c.queue(claudeText(message.Message.Content), message.ClientComposed, message.Priority)
+			c.queue(queuedUser{prompt: claudeText(message.Message.Content), images: claudeImages(message.Message.Content), composed: message.ClientComposed, priority: message.Priority})
 		}
 		line = nil
 	}
@@ -113,6 +113,7 @@ type chatClaude struct {
 
 type queuedUser struct {
 	prompt   string
+	images   []string
 	composed bool
 	priority string
 	steered  bool
@@ -136,15 +137,16 @@ func (c *chatClaude) write(lines ...any) {
 
 // queue takes a user message as the CLI does: the next turn when none is open, else one more message for the turn
 // after the open one, which takes every message queued by then (attn-chat/two-runs-one-batch).
-func (c *chatClaude) queue(prompt string, composed bool, priority string) {
+func (c *chatClaude) queue(user queuedUser) {
 	c.mu.Lock()
 	if c.open != nil {
-		c.queued = append(c.queued, queuedUser{prompt: prompt, composed: composed, priority: priority, steered: true})
+		user.steered = true
+		c.queued = append(c.queued, user)
 		c.mu.Unlock()
 		return
 	}
 	c.mu.Unlock()
-	c.turn(prompt, composed, priority, false)
+	c.turn(user)
 }
 
 func (c *chatClaude) next() {
@@ -154,22 +156,20 @@ func (c *chatClaude) next() {
 	c.mu.Unlock()
 	if len(queued) > 0 {
 		prompts := make([]string, len(queued))
-		composed := false
-		priority := ""
-		steered := false
+		var batch queuedUser
 		for i, q := range queued {
 			prompts[i] = q.prompt
-			composed = composed || q.composed
-			if priority == "" {
-				priority = q.priority
-			}
-			steered = steered || q.steered
+			batch.images = append(batch.images, q.images...)
+			batch.composed = batch.composed || q.composed
+			batch.priority = cmp.Or(batch.priority, q.priority)
+			batch.steered = batch.steered || q.steered
 		}
-		c.turn(strings.Join(prompts, "\n"), composed, priority, steered)
+		batch.prompt = strings.Join(prompts, "\n")
+		c.turn(batch)
 	}
 }
 
-func (c *chatClaude) turn(prompt string, composed bool, priority string, steered bool) {
+func (c *chatClaude) turn(user queuedUser) {
 	c.mu.Lock()
 	c.n++
 	turn := &chatTurn{n: c.n}
@@ -180,7 +180,7 @@ func (c *chatClaude) turn(prompt string, composed bool, priority string, steered
 	c.write(map[string]any{"type": "system", "subtype": "session_state_changed", "state": "running", "sdk_host_only": true}, init)
 	go func() {
 		dir, _ := os.Getwd()
-		asked := headlessTask{Harness: Claude, Chat: true, Prompt: prompt, Composed: composed, Priority: priority, Steered: steered, Instructions: c.instructions, Snapshot: c.snapshot, MCPServers: c.mcpServers, Session: c.session, Model: model, Effort: effort, launchedAs: launchedAs{Argv: os.Args, Env: os.Environ(), Dir: dir}}
+		asked := headlessTask{Harness: Claude, Chat: true, Prompt: user.prompt, Images: user.images, Composed: user.composed, Priority: user.priority, Steered: user.steered, Instructions: c.instructions, Snapshot: c.snapshot, MCPServers: c.mcpServers, Session: c.session, Model: model, Effort: effort, launchedAs: launchedAs{Argv: os.Args, Env: os.Environ(), Dir: dir}}
 		answer, err := c.headless(asked)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "fake claude:", err)

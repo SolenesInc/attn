@@ -822,13 +822,35 @@ func (h *handler) sendInput(s *step, in chatlog.Input, plan chat.ReconcilePlan, 
 		if catchUp != "" {
 			prompt = append(prompt, acpconn.TextBlock(catchUp))
 		}
-		prompt = append(prompt, acpconn.TextBlock(in.Text))
+		written, err := h.written(in)
+		if err != nil {
+			return err
+		}
+		prompt = append(prompt, written...)
 	}
 	if err := s.call(acpconn.MethodSessionPrompt, acpconn.PromptParams{SessionID: s.session, Prompt: prompt}, in.ID); err != nil {
 		return err
 	}
 	pausepoint.At(pausepoint.ACPPromptOwed)
 	return nil
+}
+
+func (h *handler) written(in chatlog.Input) ([]acpconn.ContentBlock, error) {
+	if !h.caps.PromptCapabilities.Image {
+		return []acpconn.ContentBlock{acpconn.TextBlock(chat.Written(h.c.Log(), in.Text, in.Pictures))}, nil
+	}
+	var blocks []acpconn.ContentBlock
+	if in.Text != "" {
+		blocks = append(blocks, acpconn.TextBlock(in.Text))
+	}
+	for _, picture := range in.Pictures {
+		data, err := h.c.Log().ReadPicture(picture.ID)
+		if err != nil {
+			return nil, err
+		}
+		blocks = append(blocks, acpconn.ImageBlock(picture.MediaType, data))
+	}
+	return blocks, nil
 }
 
 func (h *handler) prepareRun(s *step, in chatlog.Input, at int64) {

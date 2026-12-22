@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"image/png"
 	"io"
 	"mime"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/crashpoint"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/profiles"
@@ -78,11 +80,11 @@ func (d *Daemon) forgetOldPastes(profileID string, owner protocol.AttachmentOwne
 	return nil
 }
 
-// forgetModulePastes removes every picture pasted into the module's fields, and their rows.
-func (d *Daemon) forgetModulePastes(profileID, module string) error {
+// forgetPastes removes every picture pasted for the owner, and their rows.
+func (d *Daemon) forgetPastes(profileID string, owner protocol.AttachmentOwner) error {
 	d.home.attachmentMu.Lock()
 	defer d.home.attachmentMu.Unlock()
-	pasted, err := d.profileStore(profileID).AttachmentsOwnedBy(protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindModule, ID: module})
+	pasted, err := d.profileStore(profileID).AttachmentsOwnedBy(owner)
 	if err != nil {
 		return err
 	}
@@ -95,6 +97,15 @@ func (d *Daemon) forgetModulePastes(profileID, module string) error {
 		}
 	}
 	return nil
+}
+
+func (d *Daemon) forgetChatPictures(closed *protocol.Session) {
+	if !d.chat(closed) {
+		return
+	}
+	if err := d.forgetPastes(closed.ProfileID, protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindChat, ID: string(closed.ID)}); err != nil {
+		d.logf("attachments: removing the pictures of the closed chat %s: %v", closed.ID, err)
+	}
 }
 
 func (d *Daemon) attachmentStorePaths(profileID, id string) (string, string) {
@@ -184,6 +195,11 @@ func (d *Daemon) checkAttachmentOwner(profileID string, owner protocol.Attachmen
 		}
 		if _, err := d.home.modules.Running(profileID, owner.ID); err != nil {
 			return err
+		}
+		return nil
+	case protocol.AttachmentOwnerKindChat:
+		if session := d.profileStore(profileID).GetSession(protocol.SessionID(owner.ID)); !d.chat(session) {
+			return harness.NoChat(protocol.SessionID(owner.ID))
 		}
 		return nil
 	}
@@ -393,6 +409,32 @@ func (d *Daemon) attachmentDownload(profileID string, msg *protocol.AttachmentGe
 	}
 	next := msg.Offset + size
 	return &protocol.AttachmentGetResult{DataBase64: base64.StdEncoding.EncodeToString(data), NextOffset: next, Eof: next == a.Attachment.Bytes}, nil
+}
+
+func (d *Daemon) chatPictures(profileID string, session protocol.SessionID, ids []string) ([]protocol.SessionPlacePicture, error) {
+	d.home.attachmentMu.Lock()
+	defer d.home.attachmentMu.Unlock()
+	var pictures []protocol.SessionPlacePicture
+	for _, id := range ids {
+		a, err := d.profileStore(profileID).Attachment(id)
+		if err != nil {
+			return nil, err
+		}
+		if a == nil || a.State != store.AttachmentReady || a.Owner != (protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindChat, ID: string(session)}) {
+			return nil, fmt.Errorf("the picture %s is not in this chat", id)
+		}
+		_, path := d.attachmentPaths(*a)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		size, err := png.DecodeConfig(bytes.NewReader(data))
+		if err != nil {
+			return nil, fmt.Errorf("the picture %s is not a PNG: %w", id, err)
+		}
+		pictures = append(pictures, protocol.SessionPlacePicture{ID: id, MediaType: a.Attachment.MediaType, Width: size.Width, Height: size.Height, DataBase64: base64.StdEncoding.EncodeToString(data)})
+	}
+	return pictures, nil
 }
 
 func (d *Daemon) attachmentDiscard(profileID string, msg *protocol.AttachmentDiscardMessage) error {

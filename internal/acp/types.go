@@ -300,6 +300,10 @@ type ContentBlock struct {
 
 func TextBlock(text string) ContentBlock { return ContentBlock{Type: "text", Text: text} }
 
+func ImageBlock(mimeType, data string) ContentBlock {
+	return ContentBlock{Type: "image", MimeType: mimeType, Data: data}
+}
+
 type SessionNotification struct {
 	SessionID string        `json:"sessionId"`
 	Update    SessionUpdate `json:"update"`

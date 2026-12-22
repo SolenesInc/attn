@@ -236,16 +236,16 @@ func readEvents(ctx context.Context, log *chatlog.Chat, e chatlog.Entry, newest 
 			return nil, false, err
 		}
 	}
-	events, open := entryEvents(e, newest, over)
+	events, open := entryEvents(log, e, newest, over)
 	return events, open, nil
 }
 
-func entryEvents(e chatlog.Entry, newest, over bool) ([]transcript.Event, bool) {
+func entryEvents(log *chatlog.Chat, e chatlog.Entry, newest, over bool) ([]transcript.Event, bool) {
 	var events []transcript.Event
 	open := false
 	switch d := e.Data.(type) {
 	case chatlog.User:
-		events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindUser, Role: "user", Text: d.Text})
+		events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindUser, Role: "user", Text: Written(log, d.Text, d.Pictures)})
 	case chatlog.Assistant:
 		if open = newest; !open {
 			events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindAssistant, Role: "assistant", Text: d.Text})
@@ -346,7 +346,7 @@ func (h *Harness) Window(ctx context.Context, ref harness.ConversationRef) (harn
 		entries = entries[1:]
 	}
 	for i, e := range entries {
-		events, _ := entryEvents(e, i == len(entries)-1, false)
+		events, _ := entryEvents(log, e, i == len(entries)-1, false)
 		window.Apply(events)
 	}
 	messages, report := window.Snapshot()

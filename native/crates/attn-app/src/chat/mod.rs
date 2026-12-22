@@ -21,6 +21,7 @@ mod approval;
 mod composer_md;
 mod minimap;
 mod permission;
+mod pictures;
 mod rows;
 pub(crate) mod rules;
 mod state_line;
@@ -797,6 +798,7 @@ pub(crate) fn body(
     tiles: &Tiles,
     (pane, session, held): (&str, &str, bool),
     (facts, chip): (&attn_client::Facts, Option<&ChipWords>),
+    pictures: &crate::markdown::images::Pictures,
     now_ms: i64,
     t: &Tokens,
 ) -> El {
@@ -963,7 +965,7 @@ pub(crate) fn body(
             (pane, session),
             chat,
             talk,
-            tiles,
+            (tiles, pictures),
             (chip, offline, meter),
             bot.map(|b| b.name.as_str()),
             t,
@@ -1080,15 +1082,7 @@ pub(crate) fn paste(state: &mut State, text: &str, tx: &mut Tx) -> bool {
     let Some((session, pane)) = held(state) else {
         return false;
     };
-    let chats = &mut state.window.desk.chats;
-    if chats
-        .stash_menu
-        .as_ref()
-        .is_some_and(|m| m.pane == pane && m.session == session)
-    {
-        chats.stash_menu = None;
-        state.window.leave_overlay(crate::focus::Overlay::ChatStash);
-    }
+    leave_stash_menu(state, &session, &pane);
     let talk = state.window.desk.chats.talks.entry(session).or_default();
     talk.writing = false;
     talk.history_nav = None;
@@ -1097,6 +1091,41 @@ pub(crate) fn paste(state: &mut State, text: &str, tx: &mut Tx) -> bool {
     tx.focus(talk::composer_key(&pane), false);
     state.tick(tx);
     true
+}
+
+pub(crate) fn paste_picture(
+    state: &mut State,
+    content: &rune::ClipboardContent,
+    tx: &mut Tx,
+) -> bool {
+    if !content.text().is_empty() || crate::held_shell::focused(tx.focused()) {
+        return false;
+    }
+    let (Some(image), Some((session, pane))) = (content.image(), held(state)) else {
+        return false;
+    };
+    leave_stash_menu(state, &session, &pane);
+    pictures::add(state, &session, image, tx);
+    tx.focus(talk::composer_key(&pane), false);
+    state.tick(tx);
+    true
+}
+
+pub(crate) fn shown(state: &State) -> std::collections::BTreeSet<String> {
+    state.window.desk.chats.tiles.keys().cloned().collect()
+}
+
+pub(crate) fn uploading(state: &State) -> std::collections::HashSet<String> {
+    talk::all_uploading(state)
+}
+
+fn leave_stash_menu(state: &mut State, session: &str, pane: &str) {
+    let chats = &mut state.window.desk.chats;
+    if (chats.stash_menu.as_ref()).is_some_and(|m| m.pane == pane && m.session == session) {
+        chats.stash_menu = None;
+        chats.revision += 1;
+        state.window.leave_overlay(crate::focus::Overlay::ChatStash);
+    }
 }
 
 pub(crate) fn is_held(state: &State) -> bool {

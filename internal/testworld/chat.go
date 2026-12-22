@@ -1,9 +1,13 @@
 package testworld
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/png"
 	"math/rand/v2"
+	"testing"
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/courier"
@@ -81,6 +85,24 @@ func ChatRows(p *Peer, msg protocol.ChatRowsMessage) (page json.RawMessage, fail
 		return false, nil
 	})
 	return page, failure
+}
+
+// NoisePNG is a PNG of random pixels, so it takes about 3 bytes a pixel however it is compressed.
+func NoisePNG(t testing.TB, seed uint64, width, height int) []byte {
+	t.Helper()
+	random := rand.New(rand.NewPCG(seed, seed))
+	picture := image.NewRGBA(image.Rect(0, 0, width, height))
+	for i := range picture.Pix {
+		picture.Pix[i] = byte(random.Uint32())
+	}
+	for alpha := 3; alpha < len(picture.Pix); alpha += 4 {
+		picture.Pix[alpha] = 0xff
+	}
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, picture); err != nil {
+		t.Fatal(err)
+	}
+	return encoded.Bytes()
 }
 
 // Incompressible is n bytes of text that deflate packs to about three quarters of its size, for a load that must

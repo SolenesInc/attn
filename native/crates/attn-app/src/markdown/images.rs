@@ -3,8 +3,9 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use attn_protocol::{
-    Ask, AskImageMessage, AskImageResultMessage, SeedFileTargetMessage,
-    SeedFileTargetResultMessage, TileAssetReadMessage, TileAssetReadResultMessage,
+    Ask, AskImageMessage, AskImageResultMessage, AttachmentGetMessage, AttachmentResultMessage,
+    SeedFileTargetMessage, SeedFileTargetResultMessage, TileAssetReadMessage,
+    TileAssetReadResultMessage,
 };
 use base64::Engine;
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
@@ -31,7 +32,11 @@ pub(super) enum Reader {
     Seed(String),
     Notebook { root: Option<String> },
     Module { profile: String, module: String },
+    Chat(String),
 }
+
+/// The widest a picture sent to a chat draws in its message, in points.
+pub(crate) const CHAT_PICTURE_WIDTH: f32 = 280.0;
 
 enum Load {
     Asked(Option<Image>),
@@ -202,6 +207,10 @@ impl Pictures {
         Rc::new(self.read_by(&Reader::Seed(seed.to_owned())))
     }
 
+    pub(crate) fn of_chat(&self, session: &str, id: &str) -> Option<Option<Image>> {
+        self.get_by(Reader::Chat(session.to_owned()), id)
+    }
+
     pub(crate) fn of_notebook(&self, root: Option<&str>) -> HashMap<String, Option<Image>> {
         self.read_by(&Reader::Notebook {
             root: root.map(str::to_owned),
@@ -307,6 +316,7 @@ pub(crate) fn follow(
         tile_notebook_key,
         &nb_root,
         state.views.scripts.pictures_drawn(),
+        crate::chat::shown(state),
     ));
     if state.pictures.followed != Some(followed) {
         state.pictures.followed = Some(followed);
@@ -439,8 +449,12 @@ pub(crate) fn follow(
                 .insert(Shows::Tile(tile));
         }
         state.pictures.notebook_changes = seen;
-        state.pictures.loads.retain(|source, _| {
-            wanted.contains_key(source) || matches!(source.reader, Reader::Module { .. })
+        let chats = crate::chat::shown(state);
+        let uploading = crate::chat::uploading(state);
+        (state.pictures.loads).retain(|source, _| match &source.reader {
+            Reader::Module { .. } => true,
+            Reader::Chat(session) => chats.contains(session) || uploading.contains(&source.path),
+            _ => wanted.contains_key(source),
         });
         let fetch: Vec<Source> = (wanted.keys())
             .filter(|s| !state.pictures.loads.contains_key(*s) || changed.contains(*s))
@@ -507,6 +521,7 @@ fn widest(state: &State, source: &Source, notes: &HashMap<Option<String>, f32>, 
                 .copied()
                 .unwrap_or(0.0),
         ),
+        Reader::Chat(_) => Some(CHAT_PICTURE_WIDTH),
         Reader::Tile { .. } | Reader::Seed(_) | Reader::Ask(_) => (state.pictures.shown_in)
             .get(source)
             .into_iter()
@@ -622,6 +637,7 @@ pub(super) fn fetch(
             },
             tx,
         ),
+        Reader::Chat(_) => download(state, source, 0, Vec::new(), then, tx),
         Reader::Ask(ask_id) => state.ask(
             |id| AskImageMessage {
                 ask_id,
@@ -644,6 +660,82 @@ pub(super) fn fetch(
     }
 }
 
+fn download(
+    state: &mut State,
+    source: Source,
+    offset: i64,
+    mut bytes: Vec<u8>,
+    then: fn(&mut State, Source, Option<Vec<u8>>),
+    tx: &mut Tx,
+) {
+    let attachment_id = source.path.clone();
+    state.ask(
+        |id| AttachmentGetMessage {
+            attachment_id,
+            offset,
+            request_id: Some(id),
+            ..AttachmentGetMessage::new()
+        },
+        move |state, answer: Answer, tx| {
+            let chunk = answer
+                .outcome()
+                .ok()
+                .and_then(|reply| reply.parse::<AttachmentResultMessage>())
+                .and_then(|result| result.result?.download)
+                .and_then(|chunk| {
+                    let data = base64::engine::general_purpose::STANDARD
+                        .decode(&chunk.data_base64)
+                        .ok()?;
+                    Some((data, chunk.next_offset, chunk.eof))
+                });
+            let Some((data, next, eof)) = chunk else {
+                return then(state, source, None);
+            };
+            bytes.extend(data);
+            match eof {
+                true => then(state, source, Some(bytes)),
+                false => download(state, source, next, bytes, then, tx),
+            }
+        },
+        tx,
+    );
+}
+
+fn of_chat(session: &str, id: &str) -> Source {
+    Source {
+        reader: Reader::Chat(session.to_owned()),
+        path: id.to_owned(),
+    }
+}
+
+/// Holds `png`, a picture pasted into the chat that the app sends to the home as attachment `id`,
+/// so the chat draws it from these bytes without asking the home.
+pub(crate) fn hold_chat(state: &mut State, session: &str, id: &str, png: std::sync::Arc<[u8]>) {
+    let zoom = crate::settings::text_scale(&state.facts.settings);
+    let Some(cache) = &state.pictures.cache else {
+        return;
+    };
+    let image = cache.load_across_still(png, CHAT_PICTURE_WIDTH * zoom, crate::PICTURE_SCALE);
+    (state.pictures.loads).insert(of_chat(session, id), Load::Decoding(image, None));
+}
+
+pub(crate) fn forget_chat(state: &mut State, session: &str, id: &str) {
+    state.pictures.loads.remove(&of_chat(session, id));
+}
+
+/// Asks the home for a picture a chat draws, once for as long as the chat shows.
+pub(crate) fn want_chat(state: &mut State, session: &str, id: &str, tx: &mut Tx) {
+    let source = of_chat(session, id);
+    match state.pictures.loads.contains_key(&source) {
+        true => tx.live_only(),
+        false => read(state, source, tx),
+    }
+}
+
+pub(crate) fn read_chat(state: &mut State, session: &str, id: &str, tx: &mut Tx) {
+    read(state, of_chat(session, id), tx);
+}
+
 fn arrived(state: &mut State, source: Source, bytes: Option<Vec<u8>>) {
     let Some(Load::Asked(previous)) = state.pictures.loads.get(&source) else {
         return;
@@ -654,7 +746,7 @@ fn arrived(state: &mut State, source: Source, bytes: Option<Vec<u8>>) {
     let load = match (bytes, &state.pictures.cache) {
         (Some(bytes), Some(cache)) => Load::Decoding(
             match source.reader {
-                Reader::Ask(_) | Reader::Module { .. } => {
+                Reader::Ask(_) | Reader::Module { .. } | Reader::Chat(_) => {
                     cache.load_across_still(bytes, width, crate::PICTURE_SCALE)
                 }
                 _ => cache.load_across(bytes, width, crate::PICTURE_SCALE),

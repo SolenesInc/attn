@@ -179,10 +179,11 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         ))
         .child(spaced_row(
             person_said(
-                folded_body(
+                None,
+                Some(folded_body(
                     said("The parser drops the last token. Can you fix it?"),
                     false,
-                ),
+                )),
                 UserRun {
                     above: false,
                     below: true,
@@ -195,7 +196,8 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         ))
         .child(spaced_row(
             person_said(
-                folded_body(said("Keep the existing tests green."), false),
+                None,
+                Some(folded_body(said("Keep the existing tests green."), false)),
                 UserRun {
                     above: true,
                     below: false,
@@ -431,6 +433,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
             stash,
             queued,
             chat_composer_card(
+                None,
                 chat_field(&rune::TextEdit::default(), "Message the chat", &t).key("chat.composer"),
                 vec![
                     words("Opus 5.5 · high".to_owned(), Type::Small, t.text_secondary)

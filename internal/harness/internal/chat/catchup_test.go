@@ -140,39 +140,39 @@ func TestACatchUpKeepsPreFirstEntriesInOrderAndReportsOmissionsWithOrWithoutAUse
 		if err != nil {
 			t.Fatal(err)
 		}
-		requireInOrder(t, whole, told(pre1), told(pre2), told(first), told(post1), told(post2))
-		if strings.Count(whole, told(first)) != 1 || strings.Contains(whole, "left out") || strings.Contains(whole, "seen before") {
+		requireInOrder(t, whole, told(chat, pre1), told(chat, pre2), told(chat, first), told(chat, post1), told(chat, post2))
+		if strings.Count(whole, told(chat, first)) != 1 || strings.Contains(whole, "left out") || strings.Contains(whole, "seen before") {
 			t.Fatalf("whole catch-up = %q, want pre-first entries before first once with no omissions", whole)
 		}
 
-		afterFirstOnlyBudget := len(told(first)) + len(told(post2))
+		afterFirstOnlyBudget := len(told(chat, first)) + len(told(chat, post2))
 		got, err := renderCatchUp(context.Background(), chat, owed, afterFirstOnlyBudget, false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		requireInOrder(t, got, "[2 entries left out here]", told(first), "[1 entries left out here]", told(post2))
+		requireInOrder(t, got, "[2 entries left out here]", told(chat, first), "[1 entries left out here]", told(chat, post2))
 		for _, absent := range []string{"pre-one", "pre-two", "post-one"} {
 			if strings.Contains(got, absent) {
 				t.Fatalf("over-budget after first catch-up = %q, want %q omitted", got, absent)
 			}
 		}
 
-		exactPostBudget := len(told(first)) + len(told(post1)) + len(told(post2))
+		exactPostBudget := len(told(chat, first)) + len(told(chat, post1)) + len(told(chat, post2))
 		got, err = renderCatchUp(context.Background(), chat, owed, exactPostBudget, false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		requireInOrder(t, got, "[2 entries left out here]", told(first), told(post1), told(post2))
+		requireInOrder(t, got, "[2 entries left out here]", told(chat, first), told(chat, post1), told(chat, post2))
 		if strings.Count(got, "left out") != 1 {
 			t.Fatalf("exact post-first budget catch-up = %q, want one omission banner before first only", got)
 		}
 
-		partialPreBudget := len(told(first)) + len(told(post1)) + len(told(post2)) + len(told(pre2))
+		partialPreBudget := len(told(chat, first)) + len(told(chat, post1)) + len(told(chat, post2)) + len(told(chat, pre2))
 		got, err = renderCatchUp(context.Background(), chat, owed, partialPreBudget, false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		requireInOrder(t, got, "[1 entries left out here]", told(pre2), told(first), told(post1), told(post2))
+		requireInOrder(t, got, "[1 entries left out here]", told(chat, pre2), told(chat, first), told(chat, post1), told(chat, post2))
 		if strings.Contains(got, "pre-one") || strings.Count(got, "left out") != 1 {
 			t.Fatalf("partial pre-first budget catch-up = %q, want pre-one omitted and pre-two kept before first", got)
 		}
@@ -195,16 +195,16 @@ func TestACatchUpKeepsPreFirstEntriesInOrderAndReportsOmissionsWithOrWithoutAUse
 		if err != nil {
 			t.Fatal(err)
 		}
-		requireInOrder(t, whole, told(a1), told(a2), told(a3))
+		requireInOrder(t, whole, told(chat, a1), told(chat, a2), told(chat, a3))
 		if strings.Contains(whole, "left out") || strings.Contains(whole, "seen before") || strings.Contains(whole, "internal") {
 			t.Fatalf("whole without user catch-up = %q, want all three assistant entries and no omissions", whole)
 		}
 
-		partial, err := renderCatchUp(context.Background(), chat, owed, len(told(a3)), false)
+		partial, err := renderCatchUp(context.Background(), chat, owed, len(told(chat, a3)), false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		requireInOrder(t, partial, "[2 entries left out here]", told(a3))
+		requireInOrder(t, partial, "[2 entries left out here]", told(chat, a3))
 		for _, absent := range []string{"first own", "second own"} {
 			if strings.Contains(partial, absent) {
 				t.Fatalf("partial without user catch-up = %q, want %q omitted", partial, absent)

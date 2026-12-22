@@ -19,6 +19,7 @@ import (
 	"github.com/victorarias/attn/internal/harness/internal/approval"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/protocol"
 )
 
 const (
@@ -206,7 +207,11 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 					text, composed = catchUp+"\n\n"+text, true
 				}
 			}
-			line, err := userLine(text, composed, priority)
+			pictures, err := imageBlocks(m.c.Log(), in.Pictures)
+			if err != nil {
+				return err
+			}
+			line, err := userLine(text, pictures, composed, priority)
 			if err != nil {
 				return err
 			}
@@ -237,11 +242,46 @@ type userMessage struct {
 
 type userContent struct {
 	Role    string `json:"role"`
-	Content string `json:"content"`
+	Content any    `json:"content"`
 }
 
-func userLine(text string, composed bool, priority string) ([]byte, error) {
-	return json.Marshal(userMessage{Type: "user", Message: userContent{Role: "user", Content: text}, Priority: priority, ClientComposed: composed})
+type textBlock struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+type imageBlock struct {
+	Type   string      `json:"type"`
+	Source imageSource `json:"source"`
+}
+
+type imageSource struct {
+	Type      string `json:"type"`
+	MediaType string `json:"media_type"`
+	Data      string `json:"data"`
+}
+
+func imageBlocks(log *chatlog.Chat, pictures []protocol.ChatPicture) ([]any, error) {
+	var blocks []any
+	for _, picture := range pictures {
+		data, err := log.ReadPicture(picture.ID)
+		if err != nil {
+			return nil, err
+		}
+		blocks = append(blocks, imageBlock{Type: "image", Source: imageSource{Type: "base64", MediaType: picture.MediaType, Data: data}})
+	}
+	return blocks, nil
+}
+
+func userLine(text string, pictures []any, composed bool, priority string) ([]byte, error) {
+	content := any(text)
+	if len(pictures) > 0 {
+		if text != "" {
+			pictures = append([]any{textBlock{Type: "text", Text: text}}, pictures...)
+		}
+		content = pictures
+	}
+	return json.Marshal(userMessage{Type: "user", Message: userContent{Role: "user", Content: content}, Priority: priority, ClientComposed: composed})
 }
 
 func (m *mapper) end(st *chat.Step, id string, end chatlog.End, at int64, quiet bool) {

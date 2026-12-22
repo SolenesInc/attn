@@ -108,8 +108,18 @@ pub(super) fn build(
     } else {
         None
     };
+    let sent = match item.row.kind() {
+        Some(RowKind::User) => super::pictures::of(item.row.value()),
+        _ => Vec::new(),
+    };
+    let sent_shown: Vec<_> = (sent.iter())
+        .map(|picture| {
+            let shown = state.pictures.of_chat(session, &picture.id).flatten();
+            shown.map(|image| image.id())
+        })
+        .collect();
     let version = (
-        item.revision,
+        (item.revision, sent_shown),
         (open, selected, reading, streaming_thought),
         (user_tall, user_expanded, is_anchor, item.within.is_some()),
         (card_selected, pick, can_go_yolo),
@@ -154,6 +164,8 @@ pub(super) fn build(
                 can_go_yolo,
                 made: made.as_ref(),
                 reason: reason.as_ref(),
+                sent,
+                pictures: &state.pictures,
             },
             t,
         );
@@ -268,6 +280,8 @@ struct RowCtx<'a> {
     can_go_yolo: bool,
     made: Option<&'a super::approval::Made>,
     reason: Option<&'a rune::TextEdit>,
+    sent: Vec<attn_protocol::ChatPicture>,
+    pictures: &'a crate::markdown::images::Pictures,
 }
 
 fn copy_icon_button(
@@ -308,7 +322,8 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
         Some(RowKind::User) => {
             let session_measure = ctx.session.to_owned();
             let key_measure = ctx.key.to_owned();
-            let body = note_markdown(text(value, "text"), false, t.text_primary, t).on_layout_tx(
+            let said = text(value, "text");
+            let body = note_markdown(said, false, t.text_primary, t).on_layout_tx(
                 move |s: &mut State, [_, _, _, h], tx: &mut Tx| {
                     super::record_user_height(s, &session_measure, &key_measure, h, tx)
                 },
@@ -329,7 +344,10 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
                 )
                 .key(format!("tile.{}.chat.fold.{}", ctx.pane, ctx.row.id()))
             });
-            person_said(folded_body(body, folded), ctx.user_run, toggle, t)
+            let pictures =
+                super::pictures::said((ctx.pane, ctx.session), &ctx.sent, ctx.pictures, t);
+            let body = (!said.trim().is_empty()).then(|| folded_body(body, folded));
+            person_said(pictures, body, ctx.user_run, toggle, t)
         }
         Some(RowKind::Assistant) => {
             let src = text(value, "text");

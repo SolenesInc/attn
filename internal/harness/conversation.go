@@ -50,6 +50,7 @@ const (
 type Input struct {
 	ID              string
 	Text            string
+	Pictures        []protocol.SessionPlacePicture
 	Voice           Voice
 	Ring            *protocol.InboxRingRecord
 	Turn            TurnUse

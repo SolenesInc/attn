@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/victorarias/attn/internal/chatlog"
+	"github.com/victorarias/attn/internal/protocol"
 )
 
 // catchUpChars bounds what a harness a chat switches to is told it missed. It keeps the first message the person sent
@@ -34,7 +35,7 @@ func renderCatchUp(ctx context.Context, log *chatlog.Chat, owed int64, budget in
 	}
 	firstText := ""
 	if hasFirst {
-		firstText = told(first.Data)
+		firstText = told(log, first.Data)
 		budget -= len(firstText)
 	}
 	var beforeFirst, afterFirst []string
@@ -55,7 +56,7 @@ func renderCatchUp(ctx context.Context, log *chatlog.Chat, owed int64, budget in
 			if hasFirst && e.Seq == first.Seq {
 				continue
 			}
-			text := told(e.Data)
+			text := told(log, e.Data)
 			if text == "" {
 				continue
 			}
@@ -150,10 +151,10 @@ func renderCatchUp(ctx context.Context, log *chatlog.Chat, owed int64, budget in
 	return header + "\n\n" + strings.Join(kept, "\n\n"), nil
 }
 
-func told(d chatlog.Data) string {
+func told(log *chatlog.Chat, d chatlog.Data) string {
 	switch d := d.(type) {
 	case chatlog.User:
-		return "<user>\n" + d.Text + "\n</user>"
+		return "<user>\n" + Written(log, d.Text, d.Pictures) + "\n</user>"
 	case chatlog.Assistant:
 		if strings.TrimSpace(d.Text) == "" {
 			return ""
@@ -176,6 +177,18 @@ func told(d chatlog.Data) string {
 		return b.String() + "\n</call>"
 	}
 	return ""
+}
+
+// Written is what the person wrote, naming the file of each picture sent with it, for a reader who takes only text.
+func Written(log *chatlog.Chat, text string, pictures []protocol.ChatPicture) string {
+	var parts []string
+	if text != "" {
+		parts = append(parts, text)
+	}
+	for _, picture := range pictures {
+		parts = append(parts, "[picture: "+log.PicturePath(picture.ID)+"]")
+	}
+	return strings.Join(parts, "\n")
 }
 
 func cutOutput(text string) string {

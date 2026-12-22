@@ -269,7 +269,7 @@ func (d *Daemon) runModuleRemove(_ context.Context, c command.Caller, a command.
 	}
 	d.syncModulePrograms(profile, a.Module)
 	d.forgetModuleData(profile, a.Module)
-	if err := d.forgetModulePastes(profile, a.Module); err != nil {
+	if err := d.forgetPastes(profile, protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindModule, ID: a.Module}); err != nil {
 		d.logf("module %s: removing its pasted pictures: %v", a.Module, err)
 	}
 	d.toProfileClients(profile, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: a.Module})

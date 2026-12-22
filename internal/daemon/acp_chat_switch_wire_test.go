@@ -1,7 +1,9 @@
 package daemon_test
 
 import (
+	"bytes"
 	"math"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -42,9 +44,21 @@ func requireTold(t *testing.T, who, prompt string, want, notWant []string, words
 	}
 }
 
+func requireToldOfPicture(t *testing.T, prompt string, picture []byte) {
+	t.Helper()
+	_, after, _ := strings.Cut(prompt, "<user>\nmodel\n[picture: ")
+	path, _, named := strings.Cut(after, "]\n</user>")
+	if !named {
+		t.Fatalf("the prompt is %q, want it to name the file of the picture sent with the words", prompt)
+	}
+	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, picture) {
+		t.Fatalf("the prompt names %s, which holds %d bytes (%v), want the picture", path, len(got), err)
+	}
+}
+
 func TestAChatSwitchesHarnessAndBackAndEachHarnessResumesItsOwnSessionToldOnlyWhatItMissed(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
-	app := w.App()
+	app := w.TrustedApp()
 	session := acpChat(t, w, app, fakeagent.Claude, "find the flaky test")
 	first := w.HeadlessTask()
 	if slices.ContainsFunc(first.Argv, func(arg string) bool { return strings.HasPrefix(arg, "--resume") }) || first.Prompt != "find the flaky test" {
@@ -54,7 +68,13 @@ func TestAChatSwitchesHarnessAndBackAndEachHarnessResumesItsOwnSessionToldOnlyWh
 	watchChat(t, app, session, "screen-0", nil).awaitRow(func(r chatRow) bool { return r.Tag == "assistant" })
 
 	switchTo(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra")
-	sending := sendToChat(t, app, session, "words-1", "model")
+	picture := testworld.NoisePNG(t, 1, 40, 30)
+	pasted, err := pasteIntoChat(app, session, picture)
+	if err != nil {
+		t.Fatalf("paste into the chat: %v", err)
+	}
+	sending := len(app.Log())
+	requireTalked(t, "words with a picture", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "model", Pictures: []string{pasted}}))
 	if codex := w.AwaitACPRead("session/new").Session; codex == "" {
 		t.Fatal("Codex opened no session of its own")
 	}
@@ -71,7 +91,8 @@ func TestAChatSwitchesHarnessAndBackAndEachHarnessResumesItsOwnSessionToldOnlyWh
 	if !slices.ContainsFunc(back.Argv, func(arg string) bool { return strings.HasPrefix(arg, "--resume=fake-claude-") }) {
 		t.Fatalf("Claude came back as %q, want it resuming its own session", back.Argv)
 	}
-	requireTold(t, "Claude", back.Prompt, []string{"<user>\nmodel\n</user>", "<assistant>\non gpt-6.2-astra at low\n</assistant>"}, []string{"find the flaky test"}, "and now?")
+	requireTold(t, "Claude", back.Prompt, []string{"<assistant>\non gpt-6.2-astra at low\n</assistant>"}, []string{"find the flaky test"}, "and now?")
+	requireToldOfPicture(t, back.Prompt, picture)
 	back.Answer("still flaky")
 }
 

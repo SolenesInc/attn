@@ -1,9 +1,13 @@
 package main_test
 
 import (
+	"encoding/base64"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -72,6 +76,42 @@ func TestEachWayOfTalkingToAChatReachesItsAgentOnAnOutpostAndANewChatThereOpensO
 	}
 	next := pair.Home.Spawn(app, "", pair.Outpost.Path("next"), onOutpost, inChat, func(m *protocol.SpawnSessionMessage) { m.InitialPrompt = protocol.Ptr("model") })
 	answered("a new chat that names no harness", next, "on gpt-6.2-astra at low")
+}
+
+func TestAPicturePastedIntoAChatOnAnOutpostReachesItsAgentThereAndReadsBackAtTheHome(t *testing.T) {
+	t.Parallel()
+	pair := acpChatOutpostPair(t)
+	app := pair.Home.TrustedApp()
+	session := pair.Home.Spawn(app, fakeagent.Codex, pair.Outpost.Path("agent"), inChat, func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	picture := testworld.NoisePNG(t, 1, 600, 400)
+	if len(picture) <= bridge.MaxCallRequest {
+		t.Fatalf("the picture is %d bytes, want more than one bridge request holds (%d)", len(picture), bridge.MaxCallRequest)
+	}
+	id := uuid.NewString()
+	for offset, chunk := 0, 512<<10; offset < len(picture); offset += chunk {
+		end := min(offset+chunk, len(picture))
+		put := protocol.AttachmentPutMessage{Cmd: protocol.CmdAttachmentPut, Owner: protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindChat, ID: session}, AttachmentID: id, Name: "Screenshot.png", Offset: offset, DataBase64: base64.StdEncoding.EncodeToString(picture[offset:end]), Final: end == len(picture)}
+		if _, err := app.Attachment(put); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sent := testworld.Request(app, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "what is this?", Pictures: []string{id}},
+		protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == "words-1" })
+	if !sent.Success {
+		t.Fatalf("sending a picture to the chat on the outpost: %s", protocol.Deref(sent.Error))
+	}
+	read := pair.Outpost.AwaitACPRead(acpPrompt)
+	if read.Text != "what is this?" || !slices.Equal(read.Images, []string{base64.StdEncoding.EncodeToString(picture)}) {
+		t.Fatalf("the outpost's agent took %q with %d images, want the words with the pasted picture", read.Text, len(read.Images))
+	}
+	answered, failure := testworld.ChatRows(app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)})
+	if failure != "" || !strings.Contains(string(answered), id) {
+		t.Fatalf("the chat on the outpost reads %s (%s) at the home, want its message to name the picture", answered, failure)
+	}
+	if _, err := app.Attachment(protocol.AttachmentGetMessage{Cmd: protocol.CmdAttachmentGet, AttachmentID: id}); err != nil {
+		t.Fatalf("read the sent picture at the home: %v", err)
+	}
 }
 
 const acpCancel = "session/cancel"

@@ -606,6 +606,9 @@ pub(crate) fn on_paste(state: &mut State, content: &ClipboardContent, tx: &mut T
     {
         return;
     }
+    if crate::chat::paste_picture(state, content, tx) {
+        return;
+    }
     if content.text().is_empty()
         && let Some(image) = content.image()
         && crate::view::paste_into_script(state, image, tx)

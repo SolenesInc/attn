@@ -82,7 +82,7 @@ pub use chat::{
     call_detail, call_diff_card, call_read_card, call_shell_card, call_tool_card,
     chat_command_drawer, chat_command_row, chat_compaction, chat_composer_card, chat_dock,
     chat_field, chat_icon_action, chat_live_status, chat_measure, chat_meter, chat_notice,
-    chat_offline_banner, chat_queue_tray, chat_row, chat_rows, chat_scroll_to_end,
+    chat_offline_banner, chat_pictures, chat_queue_tray, chat_row, chat_rows, chat_scroll_to_end,
     chat_stash_drawer, chat_stash_row, chat_stash_shoulder, folded_body, minimap_preview,
     minimap_tick, person_said, spaced_row, thought_row, within_work, work_line, work_rail,
 };

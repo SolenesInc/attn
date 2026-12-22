@@ -147,6 +147,7 @@ type ACPRead struct {
 	Text         string      `json:"text,omitempty"`
 	Env          []string    `json:"env,omitempty"`
 	Blocks       []string    `json:"blocks,omitempty"`
+	Images       []string    `json:"images,omitempty"`
 	Servers      []ACPServer `json:"servers,omitempty"`
 	Instructions string      `json:"instructions,omitempty"`
 	Session      string      `json:"session,omitempty"`
@@ -508,7 +509,7 @@ func (a *scriptedACP) handle(l acpLine) {
 			a.replay(l.ID, ex, "")
 			return
 		}
-		result := map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{"loadSession": true, "mcpCapabilities": map[string]any{"http": true}, "sessionCapabilities": map[string]any{"resume": map[string]any{}, "systemPrompt": map[string]any{}}}, "authMethods": authMethods(l.Params)}
+		result := map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{"loadSession": true, "promptCapabilities": map[string]any{"image": true}, "mcpCapabilities": map[string]any{"http": true}, "sessionCapabilities": map[string]any{"resume": map[string]any{}, "systemPrompt": map[string]any{}}}, "authMethods": authMethods(l.Params)}
 		a.reply(l.ID, result)
 	case l.Method == "session/new":
 		session := "fake-" + strconv.Itoa(os.Getpid())
@@ -549,17 +550,24 @@ func (a *scriptedACP) handle(l acpLine) {
 		var p struct {
 			SessionID string `json:"sessionId"`
 			Prompt    []struct {
+				Type string `json:"type"`
 				Text string `json:"text"`
+				Data string `json:"data"`
 			} `json:"prompt"`
 		}
 		_ = json.Unmarshal(l.Params, &p)
-		var words []string
+		var words, images []string
+		last := ""
 		for _, block := range p.Prompt {
-			words = append(words, block.Text)
+			if block.Type == "image" {
+				images = append(images, block.Data)
+				continue
+			}
+			words, last = append(words, block.Text), block.Text
 		}
-		a.tell(ACPRead{Method: l.Method, Text: strings.Join(words, ""), Blocks: words})
+		a.tell(ACPRead{Method: l.Method, Text: strings.Join(words, ""), Blocks: words, Images: images})
 		a.sendStartup()
-		go a.turn(l.ID, p.SessionID, words[len(words)-1])
+		go a.turn(l.ID, p.SessionID, last)
 	case l.ID != nil:
 		a.send(map[string]any{"jsonrpc": "2.0", "id": l.ID, "error": map[string]any{"code": -32601, "message": "no " + l.Method}})
 	}

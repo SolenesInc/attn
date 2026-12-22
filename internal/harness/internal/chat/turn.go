@@ -45,7 +45,7 @@ func (t *Turn) Begin(st *Step, in chatlog.Input, at int64) (chatlog.Entry, bool)
 	var added chatlog.Entry
 	var hasUser bool
 	if in.Compact == "" {
-		user := chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, At: at}
+		user := chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, Pictures: in.Pictures, At: at}
 		id := "u/" + in.ID
 		st.Change(chatlog.Add{ID: id, Data: user})
 		added, hasUser = chatlog.Entry{ID: id, Data: user}, true

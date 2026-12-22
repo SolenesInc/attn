@@ -364,6 +364,7 @@ type chatFake struct {
 	idle         func(t *testing.T, w *world, app *testworld.Peer) string
 	held         func(t *testing.T) (words string, release func())
 	prompted     func(t *testing.T, w *world, session string) string
+	received     func(t *testing.T, w *world) (words string, images []string)
 	taken        func(w *world, session string) int
 	steered      func(t *testing.T, w *world, session, words string, release func())
 	stopped      func(t *testing.T, w *world, session string)
@@ -397,7 +398,11 @@ func claudeChatFake() chatFake {
 			return "hold on", func() { current.Answer("held, then done") }
 		},
 		prompted: func(_ *testing.T, w *world, _ string) string { return take(w).Prompt },
-		taken:    func(*world, string) int { return taken },
+		received: func(_ *testing.T, w *world) (string, []string) {
+			task := take(w)
+			return task.Prompt, task.Images
+		},
+		taken: func(*world, string) int { return taken },
 		steered: func(t *testing.T, w *world, _, words string, release func()) {
 			release()
 			if got := take(w).Prompt; got != words {
@@ -442,7 +447,11 @@ func acpChatFake(h fakeagent.Harness) chatFake {
 			}
 		},
 		prompted: func(_ *testing.T, w *world, _ string) string { return w.AwaitACPRead(acpPrompt).Text },
-		taken:    func(w *world, _ string) int { return w.ACPReadCount(acpPrompt) },
+		received: func(_ *testing.T, w *world) (string, []string) {
+			read := w.AwaitACPRead(acpPrompt)
+			return read.Text, read.Images
+		},
+		taken: func(w *world, _ string) int { return w.ACPReadCount(acpPrompt) },
 		steered: func(t *testing.T, w *world, _, words string, release func()) {
 			release()
 			if got := w.AwaitACPRead(acpPrompt).Text; got != words {

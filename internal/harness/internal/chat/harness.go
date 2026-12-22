@@ -137,7 +137,11 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 	if thePersons && c.shouldCompactBeforeSend(ctx) {
 		changes = append(changes, chatlog.Take{Input: chatlog.Input{ID: "return/" + in.ID, Author: author(harness.VoiceAttn), Turn: harness.Queue, Compact: chatlog.CompactReturn}})
 	}
-	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: author(in.Voice), Text: in.Text, Turn: took, Ring: in.Ring}}
+	pictures, err := c.log.KeepPictures(in.Pictures)
+	if err != nil {
+		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
+	}
+	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: author(in.Voice), Text: in.Text, Pictures: pictures, Turn: took, Ring: in.Ring}}
 	changes = append(changes, taken)
 	batch := chatlog.Batch{
 		Inputs:      changes,

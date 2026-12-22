@@ -25,6 +25,7 @@ const MaxBatchLines = 512
 type Log struct {
 	write *sql.DB
 	read  *sql.DB
+	dir   string
 
 	mu    sync.Mutex
 	chats map[string]*Chat
@@ -59,7 +60,7 @@ func Open(path string) (*Log, error) {
 		write.Close()
 		return nil, err
 	}
-	return &Log{write: write, read: read, chats: map[string]*Chat{}}, nil
+	return &Log{write: write, read: read, dir: filepath.Dir(path), chats: map[string]*Chat{}}, nil
 }
 
 func dsn(path, txlock string) string {
@@ -132,7 +133,7 @@ func (l *Log) Remove(ctx context.Context, chat string) error {
 		removed.commit = make(chan struct{})
 		removed.mu.Unlock()
 	}
-	return nil
+	return os.RemoveAll(PicturesDir(l.dir, chat))
 }
 
 type Chat struct {
@@ -276,13 +277,14 @@ const (
 )
 
 type Input struct {
-	ID      string
-	Author  Author
-	Text    string
-	Turn    harness.TurnUse
-	State   InputState
-	Ring    *protocol.InboxRingRecord
-	Compact CompactTrigger
+	ID       string
+	Author   Author
+	Text     string
+	Pictures []protocol.ChatPicture
+	Turn     harness.TurnUse
+	State    InputState
+	Ring     *protocol.InboxRingRecord
+	Compact  CompactTrigger
 }
 
 type Wait struct {
@@ -650,14 +652,18 @@ func (w *writer) input(ch InputChange) (bool, error) {
 		if err != nil {
 			return false, err
 		}
+		pictures, err := picturesText(in.Pictures)
+		if err != nil {
+			return false, err
+		}
 		ringSettled := 0
 		if ring == "" {
 			ringSettled = 1
 		}
-		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO input (chat, id, seq, author_id, author_name, text, turn, state, ring, compact, ring_settled)
-			SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ? FROM input WHERE chat = ?
+		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO input (chat, id, seq, author_id, author_name, text, pictures, turn, state, ring, compact, ring_settled)
+			SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM input WHERE chat = ?
 			ON CONFLICT DO NOTHING`,
-			w.chat, in.ID, in.Author.ID, in.Author.Name, in.Text, turn, string(InputStored), ring, string(in.Compact), ringSettled, w.chat)
+			w.chat, in.ID, in.Author.ID, in.Author.Name, in.Text, pictures, turn, string(InputStored), ring, string(in.Compact), ringSettled, w.chat)
 		if err != nil {
 			return false, err
 		}
@@ -713,6 +719,21 @@ func ringText(ring *protocol.InboxRingRecord) (string, error) { return jsonText(
 
 func ringOf(text string) (*protocol.InboxRingRecord, error) {
 	return jsonOf[protocol.InboxRingRecord](text, "an input's ring")
+}
+
+func picturesText(pictures []protocol.ChatPicture) (string, error) {
+	if len(pictures) == 0 {
+		return "", nil
+	}
+	return jsonText(&pictures)
+}
+
+func picturesOf(text string) ([]protocol.ChatPicture, error) {
+	pictures, err := jsonOf[[]protocol.ChatPicture](text, "an input's pictures")
+	if err != nil || pictures == nil {
+		return nil, err
+	}
+	return *pictures, nil
 }
 
 func jsonText[T any](v *T) (string, error) {
@@ -1091,7 +1112,7 @@ func (c *Chat) ReadStep(ctx context.Context) (StepState, error) {
 	if err != nil {
 		return StepState{}, err
 	}
-	stored, err := readInputsFrom(ctx, tx, `SELECT id, author_id, author_name, text, turn, state, ring, compact FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
+	stored, err := readInputsFrom(ctx, tx, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
 	if err != nil {
 		return StepState{}, err
 	}
@@ -1107,11 +1128,11 @@ func (c *Chat) ReadStep(ctx context.Context) (StepState, error) {
 }
 
 func (c *Chat) Stored(ctx context.Context) ([]Input, error) {
-	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, turn, state, ring, compact FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
+	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
 }
 
 func (c *Chat) UnsettledRings(ctx context.Context) ([]Input, error) {
-	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, turn, state, ring, compact FROM input WHERE chat = ? AND ring != '' AND ring_settled = 0 AND state IN (?, ?) ORDER BY seq`, c.id, string(InputWithdrawn), string(InputUnsent))
+	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, pictures, turn, state, ring, compact FROM input WHERE chat = ? AND ring != '' AND ring_settled = 0 AND state IN (?, ?) ORDER BY seq`, c.id, string(InputWithdrawn), string(InputUnsent))
 }
 
 type queryRunner interface {
@@ -1127,14 +1148,17 @@ func readInputsFrom(ctx context.Context, q queryRunner, query string, args ...an
 	var inputs []Input
 	for rows.Next() {
 		var in Input
-		var turn, state, ring, compact string
-		if err := rows.Scan(&in.ID, &in.Author.ID, &in.Author.Name, &in.Text, &turn, &state, &ring, &compact); err != nil {
+		var pictures, turn, state, ring, compact string
+		if err := rows.Scan(&in.ID, &in.Author.ID, &in.Author.Name, &in.Text, &pictures, &turn, &state, &ring, &compact); err != nil {
 			return nil, err
 		}
 		if in.Turn, err = turnUse(turn); err != nil {
 			return nil, err
 		}
 		if in.Ring, err = ringOf(ring); err != nil {
+			return nil, err
+		}
+		if in.Pictures, err = picturesOf(pictures); err != nil {
 			return nil, err
 		}
 		in.State = InputState(state)

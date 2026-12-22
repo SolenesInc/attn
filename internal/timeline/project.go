@@ -65,7 +65,7 @@ func place(entries []chatlog.Entry, o Options) (items []placed, held map[string]
 		p := placed{id: e.ID, seq: e.Seq}
 		switch d := e.Data.(type) {
 		case chatlog.User:
-			p.row = protocol.ChatUserRow{Tag: "user", ID: e.ID, Entry: int(e.Seq), Author: author(&d.Author), Text: d.Text, At: nonzero(d.At)}
+			p.row = protocol.ChatUserRow{Tag: "user", ID: e.ID, Entry: int(e.Seq), Author: author(&d.Author), Text: d.Text, Pictures: d.Pictures, At: nonzero(d.At)}
 		case chatlog.Assistant:
 			p.row = protocol.ChatAssistantRow{Tag: "assistant", ID: e.ID, Entry: nonzero(e.Seq), Text: d.Text, Streaming: truthy(streaming), At: nonzero(d.At)}
 			p.began = d.At
@@ -188,7 +188,7 @@ func noticeRow(e chatlog.Entry, d chatlog.Notice) protocol.ChatNoticeRow {
 	}
 	row := protocol.ChatNoticeRow{Tag: "notice", ID: e.ID, Entry: int(e.Seq), Event: protocol.ChatNoticeEvent(d.Event), Author: author(d.Author), Text: text, At: nonzero(d.At), RequestID: optional(d.RequestID)}
 	for _, w := range d.Withdrawn {
-		row.Withdrawn = append(row.Withdrawn, protocol.ChatWithdrawnInput{Input: optional(w.Input), Author: protocol.ChatAuthor{ID: w.Author.ID, Name: w.Author.Name}, Text: w.Text})
+		row.Withdrawn = append(row.Withdrawn, protocol.ChatWithdrawnInput{Input: optional(w.Input), Author: protocol.ChatAuthor{ID: w.Author.ID, Name: w.Author.Name}, Text: w.Text, Pictures: w.Pictures})
 	}
 	return row
 }

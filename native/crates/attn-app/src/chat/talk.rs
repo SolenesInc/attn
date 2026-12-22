@@ -1,6 +1,9 @@
+use std::collections::{HashSet, VecDeque};
+
 use attn_client::{Chat, RowKind};
 use attn_protocol::{
-    ChatContinueMessage, ChatModelMessage, ChatResultMessage, ChatSendMessage, ChatStopMessage,
+    ChatContinueMessage, ChatModelMessage, ChatPicture, ChatResultMessage, ChatSendMessage,
+    ChatStopMessage,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{
@@ -16,6 +19,7 @@ use serde_json::Value;
 
 use super::{Tiles, composer_md};
 use crate::State;
+use crate::markdown::images;
 use crate::requests::{Answer, Refused};
 use crate::settings::route::ChipWords;
 use crate::settings::{Route, RouteHarness, RouteTarget, Rules};
@@ -54,9 +58,18 @@ pub(super) struct HistoryPopover {
     pub(super) highlighted: usize,
 }
 
+#[derive(Clone, Default)]
+struct Message {
+    text: String,
+    pictures: Vec<ChatPicture>,
+}
+
 pub(super) struct Talk {
     pub(super) draft: TextEdit,
-    pending_sends: PendingMutations<String>,
+    pub(super) pictures: Vec<ChatPicture>,
+    uploading: HashSet<String>,
+    awaiting_uploads: VecDeque<Message>,
+    pending_sends: PendingMutations<Message>,
     stops: Vec<String>,
     pub(super) writing: bool,
     set_up_on_open: bool,
@@ -72,6 +85,9 @@ impl Default for Talk {
     fn default() -> Self {
         Self {
             draft: composer_md::new_draft(),
+            pictures: Vec::new(),
+            uploading: HashSet::new(),
+            awaiting_uploads: VecDeque::new(),
             pending_sends: PendingMutations::new(0, 1),
             stops: Vec::new(),
             writing: false,
@@ -254,34 +270,100 @@ pub(super) fn send(state: &mut State, session: &str, tx: &mut Tx) {
     if set_up(state, session, tx) {
         return;
     }
-    let text = composer_md::to_markdown(&talk_of(state, session).draft);
-    if text.is_empty() {
-        return;
-    }
-    if super::approval::refuse_selected(state, session, &text, tx) {
-        let talk = talk_of(state, session);
-        record_history(talk, &text);
-        talk.history_nav = None;
-        talk.slash_index = 0;
-        talk.slash_dismissed = None;
-        talk.draft.clear();
-        changed(state);
-        state.tick(tx);
-        return;
-    }
-    if text != "/compact" {
-        super::arm_new_turn_anchor(state, session);
-    }
     let talk = talk_of(state, session);
-    record_history(talk, &text);
+    let mut message = Message {
+        text: composer_md::to_markdown(&talk.draft),
+        pictures: std::mem::take(&mut talk.pictures),
+    };
+    if message.text.is_empty() && message.pictures.is_empty() {
+        return;
+    }
+    if !message.text.is_empty() {
+        record_history(talk, &message.text);
+    }
     talk.history_nav = None;
     talk.slash_index = 0;
     talk.slash_dismissed = None;
     talk.draft.clear();
-    talk.pending_sends.enqueue(text);
     changed(state);
-    flush_sends(state, session, tx);
+    if !message.text.is_empty()
+        && super::approval::refuse_selected(state, session, &message.text, tx)
+    {
+        message.text.clear();
+    }
+    if !message.text.is_empty() || !message.pictures.is_empty() {
+        if message.text != "/compact" {
+            super::arm_new_turn_anchor(state, session);
+        }
+        talk_of(state, session).awaiting_uploads.push_back(message);
+        send_uploaded(state, session, tx);
+    }
     state.tick(tx);
+}
+
+fn send_uploaded(state: &mut State, session: &str, tx: &mut Tx) {
+    let talk = talk_of(state, session);
+    while let Some(message) = talk.awaiting_uploads.pop_front() {
+        if (message.pictures.iter()).any(|picture| talk.uploading.contains(&picture.id)) {
+            talk.awaiting_uploads.push_front(message);
+            break;
+        }
+        talk.pending_sends.enqueue(message);
+    }
+    flush_sends(state, session, tx);
+}
+
+pub(super) fn attach(state: &mut State, session: &str, picture: ChatPicture) {
+    let talk = talk_of(state, session);
+    talk.uploading.insert(picture.id.clone());
+    talk.pictures.push(picture);
+    changed(state);
+}
+
+pub(super) fn detach(state: &mut State, session: &str, id: &str, tx: &mut Tx) {
+    let talk = talk_of(state, session);
+    talk.pictures.retain(|picture| picture.id != id);
+    let still_uploading = talk.uploading.remove(id);
+    images::forget_chat(state, session, id);
+    changed(state);
+    if !still_uploading {
+        super::pictures::discard(state, id, tx);
+    }
+}
+
+pub(super) fn all_uploading(state: &State) -> HashSet<String> {
+    (state.window.desk.chats.talks.values())
+        .flat_map(|talk| talk.uploading.iter().cloned())
+        .collect()
+}
+
+pub(super) fn uploads(state: &State, session: &str, id: &str) -> bool {
+    (state.window.desk.chats.talks.get(session)).is_some_and(|talk| talk.uploading.contains(id))
+}
+
+pub(super) fn uploaded(
+    state: &mut State,
+    session: &str,
+    id: &str,
+    failed: Option<String>,
+    tx: &mut Tx,
+) {
+    let talk = talk_of(state, session);
+    talk.uploading.remove(id);
+    if let Some(why) = failed {
+        let goes_with = |message: &Message| message.pictures.iter().any(|p| p.id == id);
+        if let Some(at) = talk.awaiting_uploads.iter().position(goes_with)
+            && let Some(message) = talk.awaiting_uploads.remove(at)
+        {
+            give_back(talk, [message]);
+            super::cancel_pending_anchor(state, session);
+        }
+        talk_of(state, session).pictures.retain(|p| p.id != id);
+        images::forget_chat(state, session, id);
+        changed(state);
+        (state.window).notify(format!("Could not attach the picture: {why}"), tx);
+    }
+    send_uploaded(state, session, tx);
 }
 
 fn send_click(state: &mut State, session: &str, tx: &mut Tx) {
@@ -312,7 +394,7 @@ fn stop_guarded(state: &State, session: &str) -> bool {
 
 fn flush_sends(state: &mut State, session: &str, tx: &mut Tx) {
     let request_id = state.next_request_id();
-    let Some((request, text)) = talk_of(state, session)
+    let Some((request, message)) = talk_of(state, session)
         .pending_sends
         .begin_send_with_id(request_id)
         .map(|flight| (flight.id.clone(), flight.op.clone()))
@@ -325,10 +407,12 @@ fn flush_sends(state: &mut State, session: &str, tx: &mut Tx) {
             answered(state, &session, &request, answer, tx)
         }
     };
+    let pictures: Vec<String> = message.pictures.into_iter().map(|p| p.id).collect();
     let message = ChatSendMessage {
         request_id: request.clone(),
         session_id: session.to_owned(),
-        text,
+        text: message.text,
+        pictures: (!pictures.is_empty()).then_some(pictures),
         ..ChatSendMessage::new()
     };
     if !state.ask_as(request.clone(), &message, then, tx) {
@@ -364,13 +448,11 @@ fn answered(state: &mut State, session: &str, request: &str, answer: Answer, tx:
         }
         return;
     };
-    let Some(text) = talk_of(state, session)
-        .pending_sends
-        .take_in_flight(request)
-    else {
+    let talk = talk_of(state, session);
+    let Some(message) = talk.pending_sends.take_in_flight(request) else {
         return;
     };
-    give_back(&mut talk_of(state, session).draft, [text]);
+    give_back(talk, [message]);
     super::cancel_pending_anchor(state, session);
     changed(state);
     (state.window).notify(format!("Could not send to the chat: {why}"), tx);
@@ -382,6 +464,11 @@ pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
     let talk = talk_of(state, session);
     talk.stops.push(request.clone());
     talk.stop_pending = true;
+    let unsent = std::mem::take(&mut talk.awaiting_uploads);
+    if !unsent.is_empty() {
+        give_back(talk, unsent);
+        super::cancel_pending_anchor(state, session);
+    }
     changed(state);
     let message = ChatStopMessage {
         request_id: request.clone(),
@@ -397,7 +484,7 @@ pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
     );
 }
 
-fn taken_back(chat: &Chat, stops: &[String]) -> Vec<(String, Vec<String>)> {
+fn taken_back(chat: &Chat, stops: &[String]) -> Vec<(String, Vec<Message>)> {
     let author = |value: &Value| value.get("author")?.get("id")?.as_str().map(str::to_owned);
     chat.rows()
         .filter(|row| row.kind() == Some(RowKind::Notice))
@@ -408,15 +495,20 @@ fn taken_back(chat: &Chat, stops: &[String]) -> Vec<(String, Vec<String>)> {
                 return None;
             }
             let stopper = author(row);
-            let words = row
+            let messages = row
                 .get("withdrawn")
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
                 .filter(|input| author(input) == stopper)
-                .filter_map(|input| input.get("text")?.as_str().map(str::to_owned))
+                .filter_map(|input| {
+                    Some(Message {
+                        text: input.get("text")?.as_str()?.to_owned(),
+                        pictures: super::pictures::of(input),
+                    })
+                })
                 .collect();
-            Some((request.to_owned(), words))
+            Some((request.to_owned(), messages))
         })
         .collect()
 }
@@ -433,26 +525,37 @@ fn give_back_stopped(state: &mut State, session: &str) {
         return;
     }
     let talk = talk_of(state, session);
-    for (request, words) in taken {
+    for (request, messages) in taken {
         talk.stops.retain(|stop| *stop != request);
-        if !words.is_empty() {
-            give_back(&mut talk.draft, words);
+        if !messages.is_empty() {
+            give_back(talk, messages);
         }
     }
     changed(state);
 }
 
 pub(super) fn give_back_words(state: &mut State, session: &str, words: String) {
-    give_back(&mut talk_of(state, session).draft, [words]);
+    let message = Message {
+        text: words,
+        ..Message::default()
+    };
+    give_back(talk_of(state, session), [message]);
     changed(state);
 }
 
-fn give_back(draft: &mut TextEdit, words: impl IntoIterator<Item = String>) {
-    let typed = composer_md::to_markdown(draft);
-    let words = words
-        .into_iter()
-        .chain((!typed.is_empty()).then_some(typed));
-    draft.replace_text(words.collect::<Vec<_>>().join("\n\n"));
+fn give_back(talk: &mut Talk, messages: impl IntoIterator<Item = Message>) {
+    let composed = Message {
+        text: composer_md::to_markdown(&talk.draft),
+        pictures: std::mem::take(&mut talk.pictures),
+    };
+    let mut texts = Vec::new();
+    for message in messages.into_iter().chain([composed]) {
+        if !message.text.is_empty() {
+            texts.push(message.text);
+        }
+        talk.pictures.extend(message.pictures);
+    }
+    talk.draft.replace_text(texts.join("\n\n"));
 }
 
 fn set_up(state: &mut State, session: &str, tx: &mut Tx) -> bool {
@@ -593,7 +696,17 @@ pub(super) fn follow(state: &mut State, tx: &mut Tx) {
 fn inbox_items(chat: &Chat) -> Vec<String> {
     let inbox = chat.state().and_then(|s| s.get("inbox")?.as_array());
     (inbox.into_iter().flatten())
-        .filter_map(|item| item.get("text")?.as_str().map(one_line))
+        .filter_map(|item| {
+            let text = one_line(item.get("text")?.as_str()?);
+            let pictures = match super::pictures::of(item).len() {
+                0 => return Some(text),
+                count => super::pictures::counted(count),
+            };
+            Some(match text.is_empty() {
+                true => pictures,
+                false => format!("{text} · {pictures}"),
+            })
+        })
         .collect()
 }
 
@@ -615,7 +728,7 @@ pub(super) fn dock(
     (pane, session): (&str, &str),
     chat: &Chat,
     talk: &Talk,
-    tiles: &Tiles,
+    (tiles, pictures): (&Tiles, &crate::markdown::images::Pictures),
     (chip, offline, meter): (Option<&ChipWords>, Option<El>, Option<El>),
     bot_name: Option<&str>,
     t: &Tokens,
@@ -674,6 +787,7 @@ pub(super) fn dock(
     let permission = super::permission::chip((pane, session), chat, permission_open, t);
     let acts = composer_actions(pane, session, chat, talk, waits, t);
     let card = chat_composer_card(
+        super::pictures::tray((pane, session), &talk.pictures, pictures, t),
         field(pane, session, talk, waits, bot_name, t),
         model.into_iter().chain(permission).collect(),
         meter,
@@ -1047,6 +1161,7 @@ fn field(
         .description(placeholder)
         .return_breaks_line()
         .on_edit(move |state: &mut State| &mut talk_of(state, &edited).draft)
+        .on_input_paste(super::paste_picture)
         .on_input_change(move |state: &mut State, _: &mut Tx| {
             let talk = talk_of(state, &typed);
             talk.history_nav = None;
@@ -1579,7 +1694,7 @@ fn composer_actions(
     waits: bool,
     t: &Tokens,
 ) -> Vec<El> {
-    let has_text = !talk.draft.text.trim().is_empty();
+    let has_message = !talk.draft.text.trim().is_empty() || !talk.pictures.is_empty();
     let act = |glyph: &'static rune::Icon,
                label: &'static str,
                key: &str,
@@ -1605,7 +1720,7 @@ fn composer_actions(
                 &icon::QUEUE_ADD,
                 "Queue",
                 "Return".to_owned(),
-                if has_text {
+                if has_message {
                     ActionTone::Primary
                 } else {
                     ActionTone::Muted
@@ -1631,7 +1746,7 @@ fn composer_actions(
                     crate::keymap::ScopedCommand::ChatContinue,
                     rune::KeyPlatform::current(),
                 ),
-                if !has_text {
+                if !has_message {
                     ActionTone::Primary
                 } else {
                     ActionTone::Muted
@@ -1644,7 +1759,7 @@ fn composer_actions(
             "Send",
             "send",
             "Return".to_owned(),
-            if has_text {
+            if has_message {
                 ActionTone::Primary
             } else {
                 ActionTone::Muted

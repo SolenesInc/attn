@@ -55,10 +55,10 @@ fn collect_turns(items: &[Item]) -> Vec<Turn> {
         turns.push(Turn {
             row_index,
             row_key: item.key.clone(),
-            prompt: if prompt.is_empty() {
-                "User message".to_owned()
-            } else {
-                prompt
+            prompt: match super::pictures::of(item.row.value()).len() {
+                _ if !prompt.is_empty() => prompt,
+                0 => "User message".to_owned(),
+                count => super::pictures::counted(count),
             },
         });
     }

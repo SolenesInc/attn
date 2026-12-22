@@ -621,7 +621,7 @@ func (c *Chat) interrupt(ctx context.Context, request string) error {
 			if in.Compact != "" {
 				compacts = append(compacts, in.ID)
 			} else {
-				notice.Withdrawn = append(notice.Withdrawn, chatlog.Withdrawn{Input: in.ID, Author: in.Author, Text: in.Text})
+				notice.Withdrawn = append(notice.Withdrawn, chatlog.Withdrawn{Input: in.ID, Author: in.Author, Text: in.Text, Pictures: in.Pictures})
 			}
 		}
 		if !running && len(moved) == 0 {
@@ -708,7 +708,7 @@ func Unsent(stored []chatlog.Input, message string, at int64) ([]chatlog.InputCh
 			continue
 		}
 		entries = append(entries,
-			chatlog.Add{ID: "u/" + in.ID, Data: chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, At: at}},
+			chatlog.Add{ID: "u/" + in.ID, Data: chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, Pictures: in.Pictures, At: at}},
 			chatlog.Add{ID: "end/" + in.ID, Data: chatlog.End{Outcome: chatlog.Failed, StopReason: StopUnsent, Message: message, At: at}})
 	}
 	return inputs, entries
@@ -731,7 +731,7 @@ func (c *Chat) resume(ctx context.Context) error {
 	}
 	in := chatlog.Input{ID: "continue/" + run.endID, Author: author(harness.VoiceAttn), Turn: harness.Queue, Text: run.facts()}
 	if run.end.StopReason == StopUnsent && run.user != nil {
-		in.Author, in.Text = run.user.Author, run.user.Text
+		in.Author, in.Text, in.Pictures = run.user.Author, run.user.Text, run.user.Pictures
 	}
 	notice := chatlog.Add{ID: in.ID, Data: chatlog.Notice{Event: chatlog.NoticeContinued, Author: ptr(author(harness.VoiceUser)), At: c.Now()}}
 	_, err = c.log.Commit(ctx, chatlog.Batch{

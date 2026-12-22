@@ -2333,6 +2333,7 @@ func (d *Daemon) recordSessionClose(sessionID protocol.SessionID, closing *proto
 		return store.SessionClosure{}, err
 	}
 	d.home.forkOffers.end(sessionID)
+	d.forgetChatPictures(closing)
 	unregistered := d.sessionForBroadcast(closing)
 	if _, pending := d.sessionMonitor(sessionID).PendingConversation(); !pending {
 		d.forgetMonitor(sessionID)
@@ -2364,7 +2365,8 @@ func (d *Daemon) recordSessionClose(sessionID protocol.SessionID, closing *proto
 func (d *Daemon) removeReapedSession(sessionID protocol.SessionID) {
 	terminals := d.terminalsOf(sessionID)
 	defer d.announceUnplacement(sessionID)()
-	if session := d.store.Get(sessionID); session != nil {
+	session := d.store.Get(sessionID)
+	if session != nil {
 		if _, err := d.captureGardenSessionExecution(session); err != nil {
 			d.logf("garden: preserving execution %s before reaping: %v", sessionID, err)
 		}
@@ -2374,6 +2376,7 @@ func (d *Daemon) removeReapedSession(sessionID protocol.SessionID) {
 	d.home.forkOffers.end(sessionID)
 	d.sessionMonitor(sessionID).FenceInput()
 	closedAsks := d.store.Remove(sessionID, FactAskClosed)
+	d.forgetChatPictures(session)
 	for _, terminal := range terminals {
 		d.forgetTerminalTitle(terminal)
 	}

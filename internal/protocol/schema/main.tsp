@@ -1286,7 +1286,8 @@ model QuickCaptureResult {
 }
 // module: a picture the person pasted into a field of the module's screen, which lands as pasted/<attachment_id>.png in
 // the files folder of the module the id names, and stays a day.
-enum AttachmentOwnerKind { quick_capture, ask, ask_run, view, module }
+// chat: a picture the person pasted into the composer of the chat whose session the id names. It goes when the chat closes.
+enum AttachmentOwnerKind { quick_capture, ask, ask_run, view, module, chat }
 model AttachmentOwner {
   kind: AttachmentOwnerKind;
   id: string;
@@ -12919,6 +12920,12 @@ model SessionPlaceMessage {
   turn?: PeerTurn;
   expected_driver_run?: string;
   expected_conversation?: string;
+  // The pictures the person sent with the text to a chat.
+  pictures?: SessionPlacePicture[];
+}
+model SessionPlacePicture {
+  ...ChatPicture;
+  data_base64: string;
 }
 model SessionPlaceResult {
   stage: SessionPlaceStage;
@@ -13211,6 +13218,14 @@ model ChatAuthor {
   name: string;
 }
 
+// A picture the person sent to a chat. attachment_get reads it from the home by its id.
+model ChatPicture {
+  id: string;
+  media_type: string;
+  width: int32;
+  height: int32;
+}
+
 // What a person wrote.
 model ChatUserRow {
   _tag: "user";
@@ -13219,6 +13234,7 @@ model ChatUserRow {
   entry: safeint;
   author?: ChatAuthor;
   text: string;
+  pictures?: ChatPicture[];
   // When it was written, ms since the epoch.
   at?: safeint;
 }
@@ -13384,6 +13400,7 @@ model ChatWithdrawnInput {
   input?: string;
   author: ChatAuthor;
   text: string;
+  pictures?: ChatPicture[];
 }
 
 // Something that happened to the chat between its messages.
@@ -13441,6 +13458,7 @@ model ChatQueuedInput {
   input?: string;
   author?: ChatAuthor;
   text: string;
+  pictures?: ChatPicture[];
   // It enters the run that works; otherwise it waits for the run's end.
   steer: boolean;
 }
@@ -13497,7 +13515,10 @@ model ChatSendMessage {
   cmd: "chat_send";
   request_id: string;
   session_id: SessionID;
+  // Empty only beside pictures.
   text: string;
+  // The ids of the attachments, owned by this chat, that go with the text.
+  pictures?: string[];
 }
 
 // Stops the run of a chat. What it said stays. The chat's interrupted row names

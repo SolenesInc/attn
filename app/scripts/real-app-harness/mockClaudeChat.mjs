@@ -8,7 +8,8 @@
 //
 //   hold <name>     says "holding <name>", then holds the turn until attn interrupts it
 //   model           answers "on <model> at <effort>", the model and effort it runs the turn on
-//   anything else   answers "you said: <words>"
+//   anything else   answers "you said: <words>", then "[<n> images: <media type> <bytes> bytes, …]" when the
+//                   message came with images
 //
 // Words sent while a turn runs wait for it, and an interrupt drops them, as the CLI does.
 
@@ -43,6 +44,12 @@ function contentText(content) {
   return (content ?? []).map((block) => (typeof block === 'string' ? block : block?.text ?? '')).join('\n');
 }
 
+function contentImages(content) {
+  if (typeof content === 'string') return '';
+  const images = (content ?? []).filter((block) => block?.type === 'image').map(({ source }) => `${source.media_type} ${Buffer.from(source.data, 'base64').length} bytes`);
+  return images.length === 0 ? '' : ` [${images.length} images: ${images.join(', ')}]`;
+}
+
 export function serve(args = process.argv.slice(2)) {
   if (args.length === 1 && args[0] === '--version') {
     process.stdout.write(`${MOCK_CLAUDE_VERSION} (Claude Code)\n`);
@@ -63,7 +70,7 @@ export function serve(args = process.argv.slice(2)) {
     type: 'assistant', session_id: session, parent_tool_use_id: null,
     message: { id: `msg_mock_${turn}`, role: 'assistant', type: 'message', model: config.model, content: [{ type: 'text', text }] },
   });
-  const turn = (prompt) => {
+  const turn = ({ prompt, images }) => {
     turns += 1;
     const n = turns;
     send({ type: 'system', subtype: 'session_state_changed', state: 'running', sdk_host_only: true });
@@ -75,14 +82,14 @@ export function serve(args = process.argv.slice(2)) {
       say(n, `holding ${arg}`);
       return;
     }
-    const text = command === 'model' ? `on ${config.model} at ${config.effort}` : `you said: ${words}`;
+    const text = command === 'model' ? `on ${config.model} at ${config.effort}` : `you said: ${words}${images}`;
     say(n, text);
     send(result(false, text));
     idle();
     if (queued.length > 0) {
-      const next = queued.join('\n');
+      const next = queued;
       queued = [];
-      turn(next);
+      turn({ prompt: next.map(({ prompt }) => prompt).join('\n'), images: next.map(({ images }) => images).join('') });
     }
   };
   const answer = (requestId, response = {}) => send({ type: 'control_response', response: { subtype: 'success', request_id: requestId, response } });
@@ -96,9 +103,9 @@ export function serve(args = process.argv.slice(2)) {
       return;
     }
     if (message.type === 'user') {
-      const prompt = contentText(message.message?.content);
-      if (open !== null) queued.push(prompt);
-      else turn(prompt);
+      const said = { prompt: contentText(message.message?.content), images: contentImages(message.message?.content) };
+      if (open !== null) queued.push(said);
+      else turn(said);
       return;
     }
     if (message.type !== 'control_request') return;

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "a686102a3abb";
+pub const PROTOCOL_VERSION: &str = "2afc3f19048b";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3754,6 +3754,13 @@ impl ChatPermissionModeMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatPicture {
+    pub height: i64,
+    pub id: String,
+    pub media_type: String,
+    pub width: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatProvider {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
@@ -3857,6 +3864,8 @@ pub struct ChatQueuedInput {
     pub author: Option<ChatAuthor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures: Option<Vec<ChatPicture>>,
     pub steer: bool,
     pub text: String,
 }
@@ -4027,6 +4036,8 @@ pub type ChatRunOutcome = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatSendMessage {
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures: Option<Vec<String>>,
     pub request_id: String,
     pub session_id: SessionID,
     pub text: String,
@@ -4036,6 +4047,7 @@ impl Default for ChatSendMessage {
     fn default() -> Self {
         Self {
             cmd: "chat_send".to_string(),
+            pictures: Default::default(),
             request_id: Default::default(),
             session_id: Default::default(),
             text: Default::default(),
@@ -4328,6 +4340,8 @@ pub struct ChatUserRow {
     pub author: Option<ChatAuthor>,
     pub entry: i64,
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures: Option<Vec<ChatPicture>>,
     pub text: String,
 }
 
@@ -4339,6 +4353,7 @@ impl Default for ChatUserRow {
             author: Default::default(),
             entry: Default::default(),
             id: Default::default(),
+            pictures: Default::default(),
             text: Default::default(),
         }
     }
@@ -4381,6 +4396,8 @@ pub struct ChatWithdrawnInput {
     pub author: ChatAuthor,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures: Option<Vec<ChatPicture>>,
     pub text: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -20772,6 +20789,8 @@ pub struct SessionPlaceMessage {
     pub origin: SessionPlaceOrigin,
     pub phase: SessionPlacePhase,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures: Option<Vec<SessionPlacePicture>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ring: Option<InboxRingRecord>,
     pub session_id: SessionID,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -20795,6 +20814,7 @@ impl Default for SessionPlaceMessage {
             expected_driver_run: Default::default(),
             origin: Default::default(),
             phase: Default::default(),
+            pictures: Default::default(),
             ring: Default::default(),
             session_id: Default::default(),
             source: Default::default(),
@@ -20813,6 +20833,14 @@ impl SessionPlaceMessage {
 }
 pub type SessionPlaceOrigin = String;
 pub type SessionPlacePhase = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SessionPlacePicture {
+    pub data_base64: String,
+    pub height: i64,
+    pub id: String,
+    pub media_type: String,
+    pub width: i64,
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SessionPlaceResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -37,6 +37,8 @@ type User struct {
 	Author Author `json:"author"`
 	Text   string `json:"text"`
 	At     int64  `json:"at"`
+
+	Pictures []protocol.ChatPicture `json:"pictures,omitempty"`
 }
 
 type Assistant struct {
@@ -203,9 +205,10 @@ func (n Notice) Quiet() bool {
 }
 
 type Withdrawn struct {
-	Input  string `json:"input"`
-	Author Author `json:"author"`
-	Text   string `json:"text"`
+	Input    string                 `json:"input"`
+	Author   Author                 `json:"author"`
+	Text     string                 `json:"text"`
+	Pictures []protocol.ChatPicture `json:"pictures,omitempty"`
 }
 
 type Outcome string

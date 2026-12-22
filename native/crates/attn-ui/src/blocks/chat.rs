@@ -78,7 +78,20 @@ pub fn spaced_row(inner: El, gap: RowGap) -> El {
     }
 }
 
-pub fn person_said(body: El, run: UserRun, fold: Option<El>, t: &Tokens) -> El {
+/// Pictures sent to a chat, side by side while they fit.
+pub fn chat_pictures(tiles: Vec<El>) -> El {
+    door::gaps(row().flex_wrap(), Space::S8, Space::S8)
+        .max_w_frac(1.0)
+        .children(tiles)
+}
+
+pub fn person_said(
+    pictures: Option<El>,
+    body: Option<El>,
+    run: UserRun,
+    fold: Option<El>,
+    t: &Tokens,
+) -> El {
     let outer = Radius::Panel.pt();
     let inner = Radius::Tag.pt();
     let corners = [
@@ -95,7 +108,8 @@ pub fn person_said(body: El, run: UserRun, fold: Option<El>, t: &Tokens) -> El {
         ),
         Space::S6,
     )
-    .child(body)
+    .children(pictures)
+    .children(body)
     .children(fold);
     row()
         .w_full()
@@ -1159,7 +1173,9 @@ pub fn chat_icon_action(
 
 /// Unified T3-Code-style composer card: rich multiline input on top, model trigger + context
 /// meter + circular icon action buttons on the bottom toolbar inside the same rounded frame.
+/// The pictures that go with the message sit above the input.
 pub fn chat_composer_card(
+    pictures: Option<El>,
     field: El,
     chips: Vec<El>,
     meter: Option<El>,
@@ -1179,6 +1195,7 @@ pub fn chat_composer_card(
         ),
         Space::S8,
     )
+    .children(pictures)
     .child(field)
     .child(toolbar);
     door::corner(card, Radius::Panel)

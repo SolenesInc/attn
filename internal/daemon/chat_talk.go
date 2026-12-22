@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/victorarias/attn/internal/harness"
@@ -26,8 +27,16 @@ func (d *Daemon) handleChatSend(client *wsClient, msg *protocol.ChatSendMessage)
 	d.inChatProfile(client, msg.SessionID, msg.RequestID, func(ctx context.Context) (chatAnswer, error) {
 		delivery := sessionmonitor.ComposedInput(msg.RequestID, msg.Text)
 		if strings.TrimSpace(msg.Text) == "/compact" {
+			if len(msg.Pictures) > 0 {
+				return chatAnswer{}, errors.New("/compact takes no pictures")
+			}
 			delivery = sessionmonitor.ChatCompactInput(msg.RequestID)
 		}
+		pictures, err := d.chatPictures(client.selectedProfile(), msg.SessionID, msg.Pictures)
+		if err != nil {
+			return chatAnswer{}, err
+		}
+		delivery.Pictures = pictures
 		attempt := d.placeDelivery(ctx, msg.SessionID, delivery)
 		if attempt.Stage != sessionmonitor.Placed {
 			return chatAnswer{}, attempt.Err

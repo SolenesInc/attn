@@ -66,6 +66,7 @@ mod wire {
     mod chat;
     mod chat_approval;
     mod chat_permission;
+    mod chat_pictures;
     mod chat_sign_in;
     mod chat_tile;
     mod chief;

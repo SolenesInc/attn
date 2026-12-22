@@ -73,6 +73,7 @@ type Delivery struct {
 	ExpectedConversation string
 	ID                   AttemptID
 	Text                 string
+	Pictures             []protocol.SessionPlacePicture
 	origin               inputOrigin
 	Placement            Placement
 	AllowUserComposer    bool
@@ -295,8 +296,9 @@ func (m *Monitor) Place(ctx context.Context, delivery Delivery) Attempt {
 	if m == nil {
 		return Attempt{Stage: Deferred, Err: ErrLaneClosed}
 	}
-	if delivery.ID.String() == "" || (strings.TrimSpace(delivery.Text) == "") != delivery.Compact {
-		return Attempt{Stage: Failed, Err: errors.New("session input needs an attempt id, and text unless it is a compact")}
+	saysNothing := strings.TrimSpace(delivery.Text) == "" && len(delivery.Pictures) == 0
+	if delivery.ID.String() == "" || saysNothing != delivery.Compact {
+		return Attempt{Stage: Failed, Err: errors.New("session input needs an attempt id, and text or a picture unless it is a compact")}
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -472,7 +474,7 @@ func (l *lane) unlockedWhilePlacing(work func()) {
 }
 
 func (l *lane) placeOverConversationLocked(ctx context.Context, delivery Delivery, duringQuestion bool) (Attempt, bool) {
-	in := harness.Input{ID: delivery.ID.String(), Text: delivery.Text, Voice: delivery.voice, Ring: delivery.Ring, Turn: delivery.Turn, PendingApproval: duringQuestion, AskedInTurn: l.questionInTurn}
+	in := harness.Input{ID: delivery.ID.String(), Text: delivery.Text, Pictures: delivery.Pictures, Voice: delivery.voice, Ring: delivery.Ring, Turn: delivery.Turn, PendingApproval: duringQuestion, AskedInTurn: l.questionInTurn}
 	facts := l.monitor.sessionFactsLocked()
 	var custody harness.Custody
 	l.unlockedWhilePlacing(func() {

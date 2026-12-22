@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"slices"
@@ -246,7 +247,12 @@ func TestAChatWhoseAgentCannotStartShowsTheWordsFailedAndContinueSendsThemAgain(
 		t.Fatal(err)
 	}
 
-	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "hello"}))
+	picture := testworld.NoisePNG(t, 1, 40, 30)
+	pasted, err := pasteIntoChat(s.TrustedApp(), session, picture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "hello", Pictures: []string{pasted}}))
 	end := screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" && r.Outcome == "failed" })
 	if !strings.Contains(end.Message, "could not start the agent") {
 		t.Fatalf("the words an agent that could not start never took end as %+v, want a failed run that says why", end)
@@ -257,6 +263,9 @@ func TestAChatWhoseAgentCannotStartShowsTheWordsFailedAndContinueSendsThemAgain(
 	again := s.HeadlessTask()
 	if !strings.HasSuffix(again.Prompt, "hello") || !slices.ContainsFunc(again.Argv, func(arg string) bool { return strings.HasPrefix(arg, "--resume=fake-claude-") }) {
 		t.Fatalf("continue sent %q to a claude started as %q, want the words the failed start never sent, on the chat's session", again.Prompt, again.Argv)
+	}
+	if !slices.Equal(again.Images, []string{base64.StdEncoding.EncodeToString(picture)}) {
+		t.Fatalf("continue sent %d images, want the picture the failed start never sent", len(again.Images))
 	}
 	again.Answer("hello to you")
 }
