@@ -6,7 +6,7 @@ GitHub. Each time the trigger fires is an occurrence, and attn starts a run for
 it: a full session on the automation's launch desktop that the user can open,
 answer and steer like any agent. The automation's continuity setting picks
 which session takes the next occurrence: a new session each time, one session
-per pull request, or a single session. The user follows runs from a drawer.
+per pull request, or a single session. The user follows runs from a drawer, which leaves a bot's routines to the bot's page ([bots.md](bots.md)).
 Runs of an automation whose `join_queue` is off wait, with the agents they
 delegate to, in the automations queue, which the user visits with ⌘⇧J.
 
@@ -23,7 +23,7 @@ delegate to, in the automations queue, which the user visits with ⌘⇧J.
 - `automation-continuity`: reuse a `singleton` or per-PR session across runs (resuming if closed), starting a replacement session on prompt, launch, or location changes while keeping the seed.
 - `automation-runs`: each occurrence's run, state (`pending`, `delivered`, `failed`, `cancelled`), and session; a Codex run stays `pending` until its first turn starts and fails with its screen if the agent exits first.
 - `next-run`: open the oldest turn owed in the automations queue in either flow, doing nothing when none is owed (settling is in [queue-flow.md](queue-flow.md)).
-- `automation-enable`: turn an automation off and on; turning it off cancels runs whose agent has not started.
+- `automation-enable`: turn an automation off and on; turning it off cancels runs whose agent has not started, and a schedule turned on again waits for its next time.
 - `automation-cleanup`: remove worktrees of finished runs while keeping dirty and active ones, or delete an automation while keeping its seeds, and its runs and versions for 14 days.
 - `automation-guidance`: the opening attn sends a run's agent.
 

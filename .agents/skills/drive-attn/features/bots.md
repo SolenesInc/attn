@@ -14,6 +14,9 @@ commands.
 - `bot-remove`: remove a bot and its chat; its folder stays.
 - `bot-page`: the bot's page beside its chat.
 - `routine-edit`: make, list, read, change, remove or revert a bot's routine, on a cron or once at a set time.
+- `routine-page`: the page's Routines tab lists a bot's routines with their state, schedule and switch, and makes, changes, runs and removes them. A routine that was removed, or whose one time has passed, leaves the list.
+- `routine-change`: each change of a routine is a change card in the bot chat. Revert undoes the newest one, and on a removal brings the routine back.
+- `routine-failed`: a run that could not finish places one line in the bot chat with why and **Open run**. The bot's row reads unread and the phone rings, unless the user has the chat in front.
 - `routine-run`: when a routine is due, or on `routine run`, the bot runs its prompt in the routine chat, with the newest part of the bot chat. Its answer reaches the bot chat as a note, `NO_REPLY` hands over nothing, and `routine show` reads how each run ended.
 - `routine-hidden`: a routine chat is in no sidebar, queue, Sessions screen or phone list, and its turn never opens.
 - `bot-inbox-note`: what the inbox rings in a bot chat reaches the bot inside `<attn-note kind="inbox">` ([inbox.md](inbox.md)).
@@ -27,7 +30,9 @@ Needs `bots_enabled`, `chat_agents_enabled` and `modules_enabled`.
 - Sidebar, in both flows (`native/crates/attn-app/src/sidebar/bots.rs`): "Make a bot" (`sidebar.bots.add`, then `sidebar.bots.name` and `sidebar.bots.make` or `sidebar.bots.cancel`), and a row `sidebar.bot.<id>` that opens the bot chat.
 - The bot chat's page button, `tile.<pane>.bot.page` (`native/crates/attn-app/src/desktop/view.rs`).
 - Palette (`native/crates/attn-app/src/palette/commands.rs`): `module-tile-bots/page` ("Show Bot in a tile").
-- A change card in the bot chat (`internal/modules/builtin/bots/change.luau`): **Revert** on the newest change of a text, and **Open instructions** or **Open profile**, which open the page on that tab. The element keys end in `change.revert` and `change.open`; `bridge tree` gives them whole.
+- A change card in the bot chat (`internal/modules/builtin/bots/change.luau`): **Revert** on the newest change of a text, and **Open instructions**, **Open profile** or **Open routine**, which open the page there. The element keys end in `change.revert` and `change.open`; `bridge tree` gives them whole.
+- The page's Routines tab, `tab.routines` (`internal/modules/builtin/bots/routines.luau`, with `when.luau` for the schedule).
+- **Open run** on a failed run's line (`internal/modules/builtin/bots/run.luau`), on the line "From the routine …" (`native/crates/attn-app/src/chat/rows.rs`) and a row of a routine's Runs: each shows the routine chat beside the bot chat. Closing its tile only takes it off the desktop.
 - The Bots page removes a bot (`attn.run("bot.remove")` in `internal/modules/builtin/bots/page.luau`).
 - Their own shell: the verbs below.
 
@@ -55,6 +60,8 @@ Preconditions:
 - **Change and revert.** After two `bot set --instructions-file` runs, the chat shows a card for each, and `./attn bot show "Audit bot"` lists the kept versions. Press the newer card's `change.revert`, or run `./attn bot revert "Audit bot" instructions`: a new card "Reverted instructions" shows, and the reverted card has the ↺ mark and no buttons. After an eleventh change, the oldest cards show their text line alone.
 - **The page.** Press `tile.<pane>.bot.page`, or pick "Show Bot in a tile" in the palette.
 - **A routine.** Run `./attn routine new --bot "Audit bot" --name "Rent check" --cron "0 9 * * *" --prompt "Say hello."` and `./attn routine run --bot "Audit bot" "Rent check"`. `./attn routine show --bot "Audit bot" "Rent check"` reads the run `answered` with the answer's first line, the bot chat shows "From the routine Rent check" once the bot replies, and `bridge tree` shows no row named "Rent check".
+- **A routine on the page.** Open the page, press `tab.routines`, then `routine.new`. Fill `routine.name.input`, press a `routine.kind.<every|days|monthly|once|cron>`, fill `routine.prompt.input` and press `routine.save`: the list and `./attn routine ls --bot "Audit bot"` show it, and the chat shows "Made the routine …". Press `routine.<id>.open`, then `routine.run`, `routine.shown.switch`, `routine.edit` or `routine.remove`. Change the routine with `./attn routine set` while its form is open, and `routine.save` is refused with the form's text kept.
+- **A run that fails.** Give the stand-in an error for the routine's prompt, press `sidebar.home`, and run `./attn routine run --bot "Audit bot" "Rent check"`: the row reads `unread, idle` in `bridge tree` with the line. Open the chat and press the key ending in `run.open`.
 - **Remove.** Run `./attn bot remove "Audit bot"`: it prints that the bot folder stays, and the row leaves.
 - **Proof.** Keep each command's output and a `bridge shot` of the row and the chat.
 
@@ -65,9 +72,10 @@ Preconditions:
 
 ## Tests
 
-- Wire: `internal/daemon/bot_wire_test.go`, `internal/daemon/bot_turn_wire_test.go`, `internal/daemon/bot_change_wire_test.go`, `internal/daemon/bot_standing_text_wire_test.go`, `internal/daemon/routine_wire_test.go`, `native/crates/attn-app/tests/wire/bots.rs`, `native/crates/attn-app/tests/wire/bot_change_cards.rs`
+- Wire: `internal/daemon/bot_wire_test.go`, `internal/daemon/bot_turn_wire_test.go`, `internal/daemon/bot_change_wire_test.go`, `internal/daemon/bot_standing_text_wire_test.go`, `internal/daemon/routine_wire_test.go`, `internal/daemon/routine_cards_wire_test.go`, `internal/daemon/automation_states_wire_test.go`, `native/crates/attn-app/tests/wire/bots.rs`, `native/crates/attn-app/tests/wire/bot_change_cards.rs`, `native/crates/attn-app/tests/wire/bot_routines.rs`
 - Stack: `internal/daemon/bot_stack_test.go`
 
 ## Gotchas
 
+- `bridge type` puts every key into one frame. A long text redraws a module's screen past its node limit and the screen stops, so focus the field and use `bridge compose '{"text":"…"}'`.
 - With any of the three settings off, the sidebar section is gone and `attn bot` refuses, naming the setting.
