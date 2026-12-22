@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { betweenTurns, canContinue, chatItems, type ChatItem, type Shown } from './items'
 import type { ChatRow } from './rows'
-import type { ChatState } from './rows.generated'
+import type { ChatCallRow, ChatState } from './rows.generated'
 
 const day = (date: number, hour = 9) => new Date(2026, 10, date, hour).getTime()
 
@@ -14,6 +14,13 @@ const user = (id: string, at?: number): ChatRow => ({
 })
 const delivered = (id: string): ChatRow =>
   ({ ...(user(id) as object), author: { id: 'attn', name: 'attn' } }) as ChatRow
+const handed = (id: string, kind: 'attn' | 'automation' = 'automation'): ChatRow => ({
+  _tag: 'attn',
+  id,
+  entry: 1,
+  from: { kind, name: kind },
+  text: id,
+})
 const says = (id: string): ChatRow => ({ _tag: 'assistant', id, text: id })
 const thinks = (id: string, streaming?: boolean): ChatRow => ({
   _tag: 'reasoning',
@@ -58,6 +65,7 @@ const chat = (
   state: { status: more.status ?? 'idle' },
   older: { more: false, reading: false },
   unfolded: new Map(),
+  waiting: { calls: [] },
   ...more,
 })
 
@@ -141,6 +149,18 @@ describe('the turns of a chat', () => {
       ['notice n', 'user u/n', 'user d', 'answer a'],
     ],
     [
+      "attn's own entry that carries a stopped turn on is not shown either",
+      [notice('n', 'continued'), handed('u/n', 'attn'), handed('d', 'attn'), says('a'), turn('t')],
+      [],
+      ['notice n', 'handed d', 'answer a'],
+    ],
+    [
+      'what a routine handed over stays when it is sent again',
+      [notice('n', 'continued'), handed('u/n'), says('a'), turn('t')],
+      [],
+      ['notice n', 'handed u/n', 'answer a'],
+    ],
+    [
       'a card after its turn stands between two turns',
       [user('u1'), says('a1'), turn('t1'), card('k'), user('u2'), says('a2'), turn('t2')],
       [],
@@ -193,6 +213,17 @@ describe('a turn that runs', () => {
   it('keeps a compaction after the words it followed while the turn runs', () => {
     const rows = [user('u'), says('a'), notice('n', 'compacting')]
     expect(lines(chat(rows, { status: 'compacting' }))).toEqual(['user u', 'working', 'step a', 'step n'])
+  })
+
+  it('stays unseen while it has said nothing, until a call waits', () => {
+    const state = { status: 'working', silent: true } as const
+    const settledRows = [says('a'), turn('t')]
+    expect(lines(chat(settledRows, { state }))).toEqual(['answer a'])
+    expect(betweenTurns(chat(settledRows, { state }))).toBe(true)
+    const waits = call('c', { approval: { state: 'waiting' }, waiting: 1 }) as ChatCallRow
+    const asks = chat([...settledRows, waits], { state, waiting: { calls: [waits] } })
+    expect(lines(asks)).toEqual(['answer a', 'working', 'step c'])
+    expect(betweenTurns(asks)).toBe(false)
   })
 
   it('shows an idle compaction as its one line', () => {

@@ -1,4 +1,17 @@
-import type { ChatCallRow, ChatEndRow, ChatWorkRow } from './rows.generated'
+import type { ChatAttnRow, ChatCallRow, ChatEndRow, ChatWorkRow } from './rows.generated'
+
+export const cameFrom = ({ from }: ChatAttnRow): string => {
+  switch (from.kind) {
+    case 'automation':
+      return `From the routine ${from.name}`
+    case 'seed':
+      return `From the seed ${from.name}`
+    case 'ask':
+      return `From the ask ${from.name}`
+    default:
+      return `From ${from.name}`
+  }
+}
 
 const verbs: Partial<Record<ChatCallRow['kind'], { readonly running: string; readonly over: string }>> = {
   read: { running: 'Reading', over: 'Read' },

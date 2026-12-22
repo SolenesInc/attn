@@ -2,6 +2,7 @@ import type { ChatView } from './chat'
 import { holdsRows, type ChatRow, type FoldedRow } from './rows'
 import type {
   ChatAssistantRow,
+  ChatAttnRow,
   ChatCallRow,
   ChatCardRow,
   ChatEndRow,
@@ -18,6 +19,7 @@ type StepRow = ChatAssistantRow | ChatReasoningRow | ChatCallRow | ChatNoticeRow
 export type ChatItem = { readonly key: string } & (
   | { readonly kind: 'day'; readonly at: number }
   | { readonly kind: 'user'; readonly row: ChatUserRow }
+  | { readonly kind: 'handed'; readonly row: ChatAttnRow; readonly open: boolean }
   | { readonly kind: 'notice'; readonly row: ChatNoticeRow }
   | { readonly kind: 'compaction'; readonly row: ChatNoticeRow; readonly inTurn: boolean }
   | { readonly kind: 'card'; readonly row: ChatCardRow }
@@ -46,14 +48,17 @@ export type ChatItem = { readonly key: string } & (
 type Boundary = ChatTurnRow | ChatEndRow
 
 type Run = {
-  readonly before: ReadonlyArray<ChatUserRow | ChatNoticeRow | ChatCardRow>
+  readonly before: ReadonlyArray<ChatUserRow | ChatAttnRow | ChatNoticeRow | ChatCardRow>
   readonly work: ReadonlyArray<StepRow | ChatWorkRow>
   readonly compactions: ReadonlyArray<ChatNoticeRow>
   readonly answer: ChatAssistantRow | undefined
   readonly boundary: Boundary | undefined
 }
 
-export type Shown = Pick<ChatView, 'rows' | 'state' | 'older' | 'unfolded'>
+export type Shown = Pick<ChatView, 'rows' | 'state' | 'older' | 'unfolded' | 'waiting'>
+
+const worksUnseen = ({ state, waiting }: Pick<ChatView, 'state' | 'waiting'>): boolean =>
+  state?.silent === true && waiting.calls.length === 0
 
 export const isCompaction = (row: ChatNoticeRow): boolean =>
   row.event === 'compacting' || row.event === 'compacted' || row.event === 'compaction_failed'
@@ -65,13 +70,17 @@ const runOf = (rows: ReadonlyArray<ChatRow>, boundary: Boundary | undefined): Ru
   const continued = new Set(
     rows.flatMap((row) => (row._tag === 'notice' && row.event === 'continued' ? [`u/${row.id}`] : [])),
   )
-  const before: Array<ChatUserRow | ChatNoticeRow | ChatCardRow> = []
+  const before: Array<ChatUserRow | ChatAttnRow | ChatNoticeRow | ChatCardRow> = []
   const work: Array<StepRow | ChatWorkRow> = []
   const compactions: Array<ChatNoticeRow> = []
   for (const row of rows) {
     switch (row._tag) {
       case 'user':
         if (row.author?.id === 'attn' && continued.has(row.id)) break
+        before.push(row)
+        break
+      case 'attn':
+        if (row.from.kind === 'attn' && continued.has(row.id)) break
         before.push(row)
         break
       case 'card':
@@ -176,10 +185,12 @@ const runStart = ({ before }: Run): number | undefined =>
 const runItems = (run: Run, shown: Shown, opened: ReadonlySet<string>): ReadonlyArray<ChatItem> => {
   const { before, work, compactions, answer, boundary } = run
   const status = shown.state?.status ?? 'idle'
-  const live = !boundary && (status === 'working' || (status === 'compacting' && work.length > 0))
+  const live =
+    !boundary && !worksUnseen(shown) && (status === 'working' || (status === 'compacting' && work.length > 0))
   const key = boundary?.id ?? 'live'
   const items: Array<ChatItem> = before.map((row) => {
     if (row._tag === 'user') return { kind: 'user', key: row.id, row }
+    if (row._tag === 'attn') return { kind: 'handed', key: row.id, row, open: opened.has(row.id) }
     if (row._tag === 'card') return { kind: 'card', key: row.id, row }
     return isCompaction(row)
       ? { kind: 'compaction', key: row.id, row, inTurn: false }
@@ -225,7 +236,11 @@ export const chatItems = (shown: Shown, opened: ReadonlySet<string>): ReadonlyAr
     }
     items.push(...drawn)
   }
-  if (shown.state?.status === 'working' && (runs.length === 0 || runs.at(-1)!.boundary))
+  if (
+    shown.state?.status === 'working' &&
+    !worksUnseen(shown) &&
+    (runs.length === 0 || runs.at(-1)!.boundary)
+  )
     items.push({ kind: 'working', key: 'live/working' }, { kind: 'turnEnd', key: 'live/turnEnd' })
   return items
 }
@@ -236,7 +251,9 @@ const lastStep = (rows: ReadonlyArray<ChatRow>): ChatRow['_tag'] | undefined =>
 export const canContinue = ({ rows, state }: Pick<ChatView, 'rows' | 'state'>): boolean =>
   state?.status === 'idle' && lastStep(rows) === 'end'
 
-export const betweenTurns = ({ rows, state }: Pick<ChatView, 'rows' | 'state'>): boolean => {
+export const betweenTurns = (shown: Pick<ChatView, 'rows' | 'state' | 'waiting'>): boolean => {
+  const { rows, state } = shown
+  if (worksUnseen(shown)) return true
   if (state?.status !== 'compacting') return state?.status === 'idle'
   const last = lastStep(rows)
   return last === undefined || last === 'turn' || last === 'end'
