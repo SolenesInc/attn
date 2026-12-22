@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Reopening or resuming a hidden local Codex or OpenCode session fails: cannot transition from hidden to launching (internal/daemon/session_reopen.go:916)",
+  "at": "2026-12-22T00:04:16.969Z",
+  "detail": "# Hidden InServer sessions cannot be reopened\n\nCommit 8cc43186cab8c66a8708ec57f930b74c3d7c9ef6 (Close Stage 3 R1 review findings: reopen FSM/liveness ...), internal/daemon/session_reopen.go:916-920. Found by unit C of Review main pass 179 (seed s-8rq2pw), confirmed by an independent verifier with fakeagent.Codex at 5ba3604f2.\n\nTrigger: a local Codex or OpenCode terminal session becomes hidden (/new, /clear, conversation switch, background adoption). attn session reopen, attn seed resume and automation delivery then route into reopenSessionRuntimeProtected, sessionPhase observes hidden and beginLaunch rejects hidden -> launching. seed resume has already tended the seed by then.\n\nFix: when priorSession != nil and the observed phase is hidden (as spawn_pipeline.go:986-987), enter through beginAttachedRun or the showHidden path; wire test for reopen and seed resume of a hidden Codex session."
+}
