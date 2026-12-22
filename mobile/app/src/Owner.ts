@@ -58,6 +58,7 @@ import {
   OwnerModel,
   SeedVisuals,
   ownerTags,
+  type ChatDraft,
   type Composer,
   type DiagramState,
   type ImageState,
@@ -623,6 +624,44 @@ export class SendPrompt extends Command.Service<SendPrompt>()('attn/SendPrompt',
   )
 }
 
+export class SendWords extends Command.Service<SendWords>()('attn/SendWords', {
+  args: {
+    pairingId: Schema.String,
+    sessionId: Schema.String,
+    requestId: Schema.String,
+    text: Schema.String,
+    afterTurn: Schema.Boolean,
+  },
+  success: OwnerMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, sessionId, requestId, text, afterTurn }) => {
+        const sent = { pairingId, sessionId, requestId }
+        const refused = (message: string) => OwnerMessage.RefusedWords({ ...sent, message })
+        const command = {
+          cmd: 'submit_prompt',
+          session_id: sessionId,
+          text,
+          ...(afterTurn ? { after_turn: true } : {}),
+        }
+        return phone.request(pairingId, command, requestId).pipe(
+          Effect.match({
+            onSuccess: (reply) => {
+              if (reply.event !== 'submit_result') return refused(replyFailure(reply.event))
+              return reply.delivered
+                ? OwnerMessage.DeliveredWords(sent)
+                : refused(reply.message || 'Not sent.')
+            },
+            onFailure: () => OwnerMessage.LostWords(sent),
+          }),
+        )
+      }
+    }),
+  )
+}
+
 export const hideKeyboard = Keyboard.Dismiss.make().pipe(Command.asNoop)
 
 export const emptyComposer: Composer = { text: '', sending: false, note: '' }
@@ -636,6 +675,32 @@ const withComposer = (
 ): OwnerModel['composers'] => {
   const next = change(composers[key] ?? emptyComposer)
   return withKey(composers, key, next.text === '' && !next.sending && next.note === '' ? null : next)
+}
+
+export const emptyChatDraft: ChatDraft = { text: '', note: '', returned: 0, sending: null, stops: [] }
+
+const withChatDraft = (
+  drafts: OwnerModel['chatDrafts'],
+  open: OpenSession,
+  change: (draft: ChatDraft) => ChatDraft,
+): OwnerModel['chatDrafts'] => {
+  const key = composerKey(open)
+  const next = change(drafts[key] ?? emptyChatDraft)
+  const { text, note, sending, stops } = next
+  const blank = text === '' && note === '' && sending === null && stops.length === 0
+  return withKey(drafts, key, blank ? null : next)
+}
+
+const ahead = (texts: ReadonlyArray<string>, text: string): string =>
+  [...texts, ...(text.trim() === '' ? [] : [text])].join('\n\n')
+
+const unconfirmedIn = (drafts: OwnerModel['chatDrafts'], pairingId: string) => {
+  const prefix = composerKey({ pairingId, sessionId: '' })
+  return Object.entries(drafts).flatMap(([key, { sending }]) =>
+    key.startsWith(prefix) && sending?.unconfirmed
+      ? [{ open: { pairingId, sessionId: key.slice(prefix.length) }, sending }]
+      : [],
+  )
 }
 
 export const notConnected = (homeName: string) => `Not sent: ${homeName} is not connected.`
@@ -663,6 +728,7 @@ const forgotten = (model: OwnerModel, pairingId: string) => {
     seedChanges: withoutPrefix(model.seedChanges, seedKey(pairingId, '')),
     gardenChanges: withKey(model.gardenChanges, pairingId, null),
     composers: withoutPrefix(model.composers, composerKey({ pairingId, sessionId: '' })),
+    chatDrafts: withoutPrefix(model.chatDrafts, composerKey({ pairingId, sessionId: '' })),
     drafts: withoutPrefix(model.drafts, askKey(pairingId, '')),
     answering: withoutPrefix(model.answering, askKey(pairingId, '')),
   }
@@ -1048,6 +1114,7 @@ const detectPlatform = Command.make('attn/DetectPlatform', {}, () =>
 
 export const initialModel: OwnerModel = {
   composers: {},
+  chatDrafts: {},
   dark: false,
   os: 'unknown',
   loaded: false,
@@ -1139,8 +1206,18 @@ export const Owner = Native.component({
         attnData: {},
       }))
       const home = homes.find((candidate) => candidate.pairing.id === pairingId)
+      const unconfirmed = unconfirmedIn($.model.chatDrafts, pairingId)
       return $.evolve({
         homes,
+        chatDrafts: (drafts) =>
+          unconfirmed.reduce(
+            (sent, { open, sending }) =>
+              withChatDraft(sent, open, (draft) => ({
+                ...draft,
+                sending: { ...sending, unconfirmed: false },
+              })),
+            drafts,
+          ),
         forgets: (forgets) => withKey(forgets, pairingId, null),
         pushSync: (sync) => withKey(sync, pairingId, null),
         pushPrefsRequests: (requests) => withKey(requests, pairingId, null),
@@ -1148,6 +1225,9 @@ export const Owner = Native.component({
         ...(renamed ? [save(homes)] : []),
         ...(home && $.model.pushToken ? registerWith([home.pairing], $.model.pushToken) : []),
         feedModule(pairingId, { reset: true, changes: [] }),
+        ...unconfirmed.map(({ open, sending: { requestId, text, afterTurn } }) =>
+          SendWords.make({ ...open, requestId, text, afterTurn }),
+        ),
       )
     },
     ReceivedPushPrefs: ($, { pairingId, pushPrefs }) =>
@@ -1525,6 +1605,86 @@ export const Owner = Native.component({
       $.evolve({
         composers: (composers) =>
           withComposer(composers, key, (composer) => ({ ...composer, sending: false, note: message })),
+      }),
+    ChangedChatDraft: ($, { pairingId, sessionId, value }) =>
+      $.evolve({
+        chatDrafts: (drafts) =>
+          withChatDraft(drafts, { pairingId, sessionId }, (draft) =>
+            draft.text === value ? draft : { ...draft, text: value, returned: 0 },
+          ),
+      }),
+    SubmittedChatDraft: ($, { pairingId, sessionId, requestId, afterTurn }) => {
+      const open = { pairingId, sessionId }
+      const draft = $.model.chatDrafts[composerKey(open)] ?? emptyChatDraft
+      const { text } = draft
+      if (draft.sending !== null || text.trim() === '') return $.model
+      return $.evolve({
+        chatDrafts: (drafts) =>
+          withChatDraft(drafts, open, () => ({
+            ...draft,
+            text: '',
+            note: '',
+            returned: 0,
+            sending: { requestId, text, afterTurn, unconfirmed: false },
+          })),
+      }).run(SendWords.make({ ...open, requestId, text, afterTurn }))
+    },
+    DeliveredWords: ($, { requestId, ...open }) =>
+      $.evolve({
+        chatDrafts: (drafts) =>
+          withChatDraft(drafts, open, (draft) =>
+            draft.sending?.requestId === requestId ? { ...draft, sending: null } : draft,
+          ),
+      }),
+    RefusedWords: ($, { requestId, message, ...open }) =>
+      $.evolve({
+        chatDrafts: (drafts) =>
+          withChatDraft(drafts, open, (draft) =>
+            draft.sending?.requestId === requestId
+              ? {
+                  ...draft,
+                  text: ahead([draft.sending.text], draft.text),
+                  note: message,
+                  sending: null,
+                }
+              : draft,
+          ),
+      }),
+    LostWords: ($, { requestId, ...open }) =>
+      $.evolve({
+        chatDrafts: (drafts) =>
+          withChatDraft(drafts, open, (draft) =>
+            draft.sending?.requestId === requestId
+              ? { ...draft, sending: { ...draft.sending, unconfirmed: true } }
+              : draft,
+          ),
+      }),
+    StoppedChat: ($, { requestId, ...open }) =>
+      $.evolve({
+        chatDrafts: (drafts) =>
+          withChatDraft(drafts, open, (draft) => ({ ...draft, stops: [...draft.stops, requestId] })),
+      }),
+    RefusedStop: ($, { requestId, ...open }) =>
+      $.evolve({
+        chatDrafts: (drafts) =>
+          withChatDraft(drafts, open, (draft) => ({
+            ...draft,
+            stops: draft.stops.filter((stop) => stop !== requestId),
+          })),
+      }),
+    ReturnedWords: ($, { returned, ...open }) =>
+      $.evolve({
+        chatDrafts: (drafts) =>
+          withChatDraft(drafts, open, (draft) => {
+            const mine = returned.filter(({ requestId }) => draft.stops.includes(requestId))
+            const texts = mine.flatMap((stop) => stop.texts)
+            return {
+              ...draft,
+              text: texts.length === 0 ? draft.text : ahead(texts, draft.text),
+              returned: draft.returned + texts.length,
+              stops: draft.stops.filter((stop) => !mine.some(({ requestId }) => requestId === stop)),
+            }
+          }),
       }),
     PressedSetPushBell: ($, { pairingId, sessionId, level, scope, durationMs }) => {
       const key = composerKey({ pairingId, sessionId })

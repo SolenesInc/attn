@@ -8,7 +8,6 @@ import { terminalKeys, type TerminalKey } from 'attn-phone-core/terminal/keys'
 import { Effect, Schema } from 'effect'
 import { BellLocal, BellPanel, bellAfter, bellButtonText, bellSaid, closedBell } from './Bell'
 import { ChatScreen } from './chat/ChatScreen'
-import { showsChats } from './chat/shows.generated'
 import { AppMessage, isOwnerMessage, type OpenSession, type OwnerModel } from './model'
 import { Owner, composerKey, emptyComposer, hideKeyboard, notConnected } from './Owner'
 import { paletteOf } from './Page'
@@ -279,7 +278,7 @@ export const Session = Native.component({
     return h.view
       .style({ flex: 1, backgroundColor: palette.page })
       .children(
-        showsChats && session?.kind === 'chat'
+        session?.kind === 'chat'
           ? ChatScreen(h, { props: h.props })
           : SessionBody(h, owner, h.props, model, palette),
       )

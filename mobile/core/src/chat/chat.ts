@@ -65,7 +65,6 @@ export type Chat = {
   readonly fold: (rowId: string) => void
   readonly readWaiting: () => void
   readonly reopen: () => void
-  readonly submit: (text: string, requestId: string) => Promise<void>
   readonly answer: (call: string, answer: ChatAnswer) => Promise<void>
   readonly stop: (target: HomeGatewayChatStopTarget, requestId: string) => Promise<void>
   readonly continue: () => Promise<void>
@@ -90,8 +89,6 @@ const reasonOf = (error: unknown): string => (error instanceof Error ? error.mes
 
 const refusalIn = (reply: Reply): string | undefined => {
   switch (reply.event) {
-    case 'submit_result':
-      return reply.delivered ? undefined : (reply.message ?? 'the home did not deliver it')
     case 'chat_approve_result':
     case 'chat_result':
       return reply.error
@@ -398,7 +395,6 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
       watchAfresh()
       changed()
     },
-    submit: (text, requestId) => ask({ cmd: 'submit_prompt', text }, requestId),
     answer: (call, answer) => ask({ cmd: 'chat_approve', call, ...answer }).finally(refreshWaits),
     stop: (target, requestId) => ask({ cmd: 'chat_stop', target }, requestId),
     continue: () => ask({ cmd: 'chat_continue' }),

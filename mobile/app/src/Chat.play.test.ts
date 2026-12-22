@@ -1,6 +1,5 @@
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
-import { vi } from 'vitest'
 import type { ChatView } from 'attn-phone-core/chat/chat'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
 import type { ChatCallRow } from 'attn-phone-core/chat/rows.generated'
@@ -8,8 +7,6 @@ import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
 import { now, nth, minutesAgo, personal, phone, role, session, testId, type World } from './world'
-
-vi.mock(import('./chat/shows.generated'), () => ({ showsChats: true }))
 
 const ordinary: QueueSession = {
   ...session('s-1', 'Fix the gap', 'waiting', minutesAgo(4)),
@@ -802,6 +799,210 @@ describe('a call that needs the user’s OK', () => {
         assert.include(w.chats()[0]!.told, 'unfold a')
         yield* w.showChat(view({ unfolded: new Map([['a', { rows: [inside], reading: false }]]) }))
         yield* w.expect(testId('chat-waiting-call')).toExist()
+      }),
+    ),
+  )
+})
+
+const working = (entry = 1, more: object = {}): Partial<ChatView> => ({
+  state: {
+    status: 'working',
+    since: now,
+    stopTarget: { conversation: 'one', entry },
+    ...more,
+  },
+})
+const victor = { id: 'victor', name: 'victor' }
+const waits = (...texts: ReadonlyArray<string>) => ({
+  inbox: texts.map((text) => ({ text, steer: false, author: victor })),
+})
+const field = Locator.tag('input')
+const written = (w: World) => w.prop(field, 'value')
+const dialog = testId('chat-stop')
+const submitted = (w: World) => w.home(personal).request('submit_prompt')
+const stopSent = (w: World) => w.take('chat', ({ asked }) => asked === 'stop')
+const confirmStop = (w: World) =>
+  Effect.andThen(w.press(button('Stop')), w.press(Locator.inside(dialog, button('Stop'))))
+
+describe('the message field of a chat', () => {
+  it.effect('keeps its words for each chat through Back', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* shows(w, chatOf([settled('t')]))
+        yield* w.type(field, 'Then the header')
+        yield* w.press(button('Back'))
+        yield* w.press(Locator.text('Fix the gap'))
+        yield* shows(w, chatOf([settled('t')]))
+        assert.strictEqual(yield* written(w), 'Then the header')
+      }),
+    ),
+  )
+
+  it.effect('sends words again under the same request when their answer is lost, and keeps newer words', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* shows(w, chatOf([settled('t')]))
+        yield* w.type(field, 'Fix the gap')
+        yield* w.press(button('Send'))
+        assert.strictEqual(yield* written(w), '')
+        yield* w.type(field, 'And the docs')
+        const first = submitted(w)
+        yield* w.refuse(first, 'the connection closed')
+        yield* sees(w, '“Fix the gap” is not confirmed yet.')
+        assert.isTrue(yield* disabled(w, 'Send'))
+        yield* w.home(personal).welcome(35)
+        const again = submitted(w)
+        assert.isDefined(first.requestId)
+        assert.deepStrictEqual([again.requestId, again.command], [first.requestId, first.command])
+        yield* w.replyTo(again, { event: 'submit_result', delivered: true })
+        assert.strictEqual(yield* written(w), 'And the docs')
+        yield* w.home(personal).welcome(35)
+        assert.lengthOf(w.sent('submit_prompt'), 2)
+        yield* w.press(button('Send'))
+        assert.notStrictEqual(submitted(w).requestId, first.requestId)
+      }),
+    ),
+  )
+
+  it.effect('gives refused words back ahead of newer ones', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* shows(w, chatOf([settled('t')]))
+        yield* w.type(field, 'Fix the gap')
+        yield* w.press(button('Send'))
+        yield* w.type(field, 'And the docs')
+        yield* w.replyTo(submitted(w), {
+          event: 'submit_result',
+          delivered: false,
+          message: 'the chat is closing',
+        })
+        yield* sees(w, 'the chat is closing')
+        assert.strictEqual(yield* written(w), 'Fix the gap\n\nAnd the docs')
+      }),
+    ),
+  )
+
+  it.effect('stops with a blank field, steers with words, and holds them for the turn’s end', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* shows(w, chatOf([asked('u', 'Go on')], working()))
+        yield* w.type(field, '  \n')
+        yield* w.expect(button('Stop')).toExist()
+        yield* w.type(field, 'Only the header')
+        yield* w.expect(button('Stop')).toBeAbsent()
+        yield* w.press(button('Steer'))
+        const joins = submitted(w)
+        assert.notProperty(joins.command, 'after_turn')
+        yield* w.replyTo(joins, { event: 'submit_result', delivered: true })
+        yield* w.expect(button('Stop')).toExist()
+        for (const [event, payload] of [
+          ['longPress', { x: 0, y: 0 }],
+          ['accessibilityAction', { actionName: 'longpress' }],
+        ] as const) {
+          yield* w.type(field, 'Then the docs')
+          yield* w.fire(button('Steer'), event, payload)
+          const holds = submitted(w)
+          assert.propertyVal(holds.command, 'after_turn', true)
+          yield* w.replyTo(holds, { event: 'submit_result', delivered: true })
+        }
+      }),
+    ),
+  )
+
+  it.effect('offers a home that cannot hold words the tap alone', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).welcome(34)
+        yield* shows(w, chatOf([asked('u', 'Go on')], working()))
+        yield* w.type(field, 'Only the header')
+        assert.isUndefined(yield* w.prop(button('Steer'), 'accessibilityActions'))
+        yield* w.press(button('Steer'))
+        assert.notProperty(submitted(w).command, 'after_turn')
+      }),
+    ),
+  )
+})
+
+describe('stopping a chat', () => {
+  const interrupted = (requestId: string, ...texts: ReadonlyArray<string>): ChatRow => ({
+    _tag: 'notice',
+    id: `stop/${requestId}`,
+    entry: 2,
+    event: 'interrupted',
+    text: 'victor stopped the turn',
+    author: victor,
+    requestId,
+    withdrawn: texts.map((text) => ({ author: victor, text })),
+  })
+
+  it.effect('gives the queued messages back once, ahead of newer words, and shows where they start', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const rows = [asked('u', 'Go on')]
+        yield* shows(w, chatOf(rows, working(1, waits('First', 'Second'))))
+        yield* w.press(button('Stop'))
+        yield* sees(w, 'Your 2 queued messages return to the message field.')
+        yield* w.press(button('Keep working'))
+        yield* w.expect(dialog).toBeAbsent()
+        yield* confirmStop(w)
+        const { stopped: stop } = stopSent(w)
+        assert.deepStrictEqual(stop?.target, { conversation: 'one', entry: 1 })
+        yield* w.type(field, 'Newer')
+        const after = chatOf([...rows, interrupted(stop!.requestId, 'First', 'Second'), stopped])
+        yield* w.showChat(after)
+        yield* w.showChat({ ...after })
+        assert.strictEqual(yield* written(w), 'First\n\nSecond\n\nNewer')
+        yield* sees(w, '2 messages back in your draft')
+        yield* w.press(button('Show start'))
+        assert.strictEqual(yield* written(w), 'First\n\nSecond\n\nNewer')
+        assert.lengthOf(w.sent('submit_prompt'), 0)
+        yield* w.expect(button('Continue')).toExist()
+        yield* w.expect(button('Send')).toExist()
+        yield* w.type(field, 'First\n\nSecond')
+        yield* lacks(w, '2 messages back in your draft')
+      }),
+    ),
+  )
+
+  it.effect('returns the messages of a stop whose answer was lost, and never stops again by itself', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const rows = [asked('u', 'Go on')]
+        yield* shows(w, chatOf(rows, working(1, waits('First'))))
+        yield* confirmStop(w)
+        const stop = stopSent(w)
+        yield* w.refuse(stop, 'the connection closed')
+        yield* sees(w, 'Your stop may not have arrived: the connection closed')
+        yield* w.press(button('Back'))
+        yield* w.home(personal).welcome(35)
+        yield* w.press(Locator.text('Fix the gap'))
+        yield* shows(w, chatOf([...rows, interrupted(stop.stopped!.requestId, 'First'), stopped]))
+        assert.throws(() => stopSent(w))
+        assert.strictEqual(yield* written(w), 'First')
+      }),
+    ),
+  )
+
+  it.effect('leaves the words that another stop took back out of the message field', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* shows(w, chatOf([asked('u', 'Go on')], working(1, waits('First'))))
+        yield* w.showChat(chatOf([asked('u', 'Go on'), interrupted('desktop', 'First'), stopped]))
+        assert.strictEqual(yield* written(w), '')
+      }),
+    ),
+  )
+
+  it.effect('drops its question when the turn ends first, so it cannot stop the next one', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* shows(w, chatOf([asked('u', 'Go on')], working(1)))
+        yield* w.press(button('Stop'))
+        yield* w.showChat(chatOf([asked('u', 'Go on'), settled('t'), asked('u2', 'Next')], working(9)))
+        yield* w.expect(dialog).toBeAbsent()
+        yield* sees(w, 'That turn already ended')
+        yield* confirmStop(w)
+        assert.strictEqual(stopSent(w).stopped?.target.entry, 9)
       }),
     ),
   )

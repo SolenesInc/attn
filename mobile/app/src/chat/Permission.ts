@@ -127,6 +127,9 @@ export const withMeasure = (
 // a one-line message field takes 66 and the field's frame 22, and the smallest panel takes 182.
 const chatBesideFull = 160
 const chatBesideLeast = 28
+// After a stop the chat keeps 66 for Continue, and the row that names the returned messages takes 44.
+const chatBesideRecovery = 66
+const returnedRow = 44
 const oneLineField = 66
 const fieldFrame = 22
 const leastPanel = 182
@@ -136,10 +139,15 @@ const previewLines = 2
 // The approved command box is at most 160 tall, which holds 7 lines.
 const wholeLines = 7
 
-export const fieldHeight = ({ face, room }: Permission): number =>
-  face.shows === 'nothing'
-    ? 120
-    : Math.max(44, Math.min(120, room - fieldFrame - leastPanel - chatBesideLeast))
+export const fieldHeight = (
+  { face, room }: Permission,
+  recovery: { readonly continues: boolean; readonly returned: boolean },
+): number => {
+  const fits = (others: number) => Math.max(44, Math.min(120, room - fieldFrame - others))
+  if (face.shows !== 'nothing') return fits(leastPanel + chatBesideLeast)
+  if (room === 0 || (!recovery.continues && !recovery.returned)) return 120
+  return fits(chatBesideRecovery + (recovery.returned ? returnedRow : 0))
+}
 
 type Form = 'measuring' | 'full' | 'compact' | 'least'
 

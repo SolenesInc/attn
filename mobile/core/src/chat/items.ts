@@ -280,10 +280,36 @@ export const wasStopped = (rows: ReadonlyArray<ChatRow>): boolean => {
 export const canContinue = ({ rows, state }: Pick<ChatView, 'rows' | 'state'>): boolean =>
   state?.status === 'idle' && lastStep(rows)?._tag === 'end'
 
-export const betweenTurns = (shown: Pick<ChatView, 'rows' | 'state' | 'waiting'>): boolean => {
-  const { rows, state } = shown
-  if (worksUnseen(shown)) return true
-  if (state?.status !== 'compacting') return state?.status === 'idle'
-  const last = lastStep(rows)?._tag
-  return last === undefined || last === 'turn' || last === 'end'
+export type ComposerAction = 'Send' | 'Stop' | 'Steer' | 'Queue'
+
+export const composerAction = (
+  shown: Pick<ChatView, 'state' | 'waiting'>,
+  hasWords: boolean,
+): ComposerAction => {
+  const { status = 'idle', compaction } = shown.state ?? {}
+  if (status === 'idle' || worksUnseen(shown)) return 'Send'
+  if (!hasWords) return compaction === 'idle' ? 'Send' : 'Stop'
+  return status === 'working' || compaction === 'full' ? 'Steer' : 'Queue'
 }
+
+export type ReturnedWords = { readonly requestId: string; readonly texts: ReadonlyArray<string> }
+
+export const returnedBy = (
+  rows: ReadonlyArray<ChatRow>,
+  stops: ReadonlyArray<string>,
+): ReadonlyArray<ReturnedWords> =>
+  rows.flatMap((row) =>
+    row._tag === 'notice' &&
+    row.event === 'interrupted' &&
+    row.requestId !== undefined &&
+    stops.includes(row.requestId)
+      ? [
+          {
+            requestId: row.requestId,
+            texts: (row.withdrawn ?? []).flatMap(({ author, text }) =>
+              author.id === row.author?.id && text.trim() !== '' ? [text] : [],
+            ),
+          },
+        ]
+      : [],
+  )

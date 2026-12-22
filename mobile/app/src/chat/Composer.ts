@@ -1,0 +1,246 @@
+import { Modal, Pressable } from '@effect/ui-native/kit'
+import * as Native from '@effect/ui-native/Native'
+import * as Command from '@effect/ui/Command'
+import * as Renderer from '@effect/ui/Renderer'
+import type { ComposerAction } from 'attn-phone-core/chat/items'
+import type { ChatState } from 'attn-phone-core/chat/rows.generated'
+import { counted } from 'attn-phone-core/chat/words'
+import { Effect, Option } from 'effect'
+import { AppMessage, type ChatDraft, type OpenSession } from '../model'
+import type { ChatPalette, H } from '../ui'
+import { Icon } from './Marks'
+
+const Field = Native.ref('MessageField')
+
+const ShowStart = Command.make('attn/ShowStart', { args: {} }, () =>
+  Effect.flatMap(
+    Renderer.Refs.use((refs) => refs.lookup(Field)),
+    (field) =>
+      Native.Host.useSync((host) => {
+        if (Option.isSome(field)) Native.setSelection(host, field.value, 0)
+      }),
+  ),
+)
+export const showStart = ShowStart.make().pipe(Command.asNoop)
+
+const Returned = (h: H, palette: ChatPalette, count: number) =>
+  h.view
+    .key('returned')
+    .style({
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 6,
+      paddingHorizontal: 8,
+    })
+    .children(
+      h.text
+        .prop('accessibilityLiveRegion', 'polite')
+        .style({ flexShrink: 1, fontSize: 13, lineHeight: 17, color: palette.muted })
+        .children(`${counted(count, 'message', 'messages')} back in your draft`),
+      Pressable(h, { onPress: AppMessage.PressedShowStart(), props: { pressedStyle: { opacity: 0.6 } } })
+        .prop('accessibilityRole', 'button')
+        .prop('accessibilityLabel', 'Show start')
+        .style({ minHeight: 44, paddingHorizontal: 4, justifyContent: 'center' })
+        .children(
+          h.text
+            .style({ fontSize: 14, lineHeight: 18, fontWeight: '600', color: palette.accent })
+            .children('Show start'),
+        ),
+    )
+
+export const Composer = (
+  h: H,
+  palette: ChatPalette,
+  open: OpenSession,
+  draft: ChatDraft,
+  options: {
+    readonly action: ComposerAction
+    readonly live: boolean
+    readonly stops: boolean
+    readonly takesAfterTurn: boolean
+    readonly hidden: boolean
+    readonly fieldHeight: number
+  },
+) => {
+  const { action } = options
+  const enabled =
+    options.live && (action === 'Stop' ? options.stops : draft.sending === null && draft.text.trim() !== '')
+  const submit = (afterTurn: boolean) => () =>
+    AppMessage.SubmittedChatDraft({ ...open, requestId: crypto.randomUUID(), afterTurn })
+  const holds = action === 'Steer' && options.takesAfterTurn
+  const button = Pressable(h, {
+    onPress: action === 'Stop' ? AppMessage.PressedStopChat() : submit(false),
+    onLongPress: holds ? submit(true) : undefined,
+    props: { disabled: !enabled, pressedStyle: { opacity: 0.7 } },
+  })
+    .key(action)
+    .prop('accessibilityRole', 'button')
+    .prop('accessibilityLabel', action)
+    .prop('accessibilityState', { disabled: !enabled })
+    .style({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' })
+    .children(
+      h.view
+        .style({
+          width: 36,
+          height: 36,
+          borderRadius: 18,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: action === 'Stop' ? palette.text : palette.accent,
+          opacity: enabled ? 1 : 0.35,
+        })
+        .children(
+          action === 'Stop'
+            ? h.view.style({ width: 14, height: 14, borderRadius: 3, backgroundColor: palette.page })
+            : Icon(
+                h,
+                action === 'Send' ? 'send' : action === 'Steer' ? 'steer' : 'queue',
+                20,
+                palette.onAccent,
+              ),
+        ),
+    )
+  return h.view
+    .key('composer')
+    .style({
+      paddingHorizontal: 12,
+      paddingTop: 6,
+      paddingBottom: 10,
+      display: options.hidden ? 'none' : 'flex',
+    })
+    .children(
+      draft.returned > 0 ? Returned(h, palette, draft.returned) : null,
+      h.view
+        .key('field')
+        .style({
+          flexDirection: 'row',
+          alignItems: 'flex-end',
+          minHeight: 50,
+          borderWidth: 1,
+          borderColor: palette.line,
+          borderRadius: 25,
+          backgroundColor: palette.surface,
+          paddingVertical: 2,
+          paddingLeft: 16,
+          paddingRight: 2,
+        })
+        .children(
+          h.input
+            .key('message')
+            .ref(Field)
+            .value(draft.text)
+            .placeholder('Message the chat')
+            .prop('multiline', true)
+            .prop('accessibilityLabel', 'Message')
+            .prop('placeholderTextColor', palette.muted)
+            .style({
+              flex: 1,
+              minHeight: 44,
+              maxHeight: options.fieldHeight,
+              paddingVertical: 11,
+              paddingHorizontal: 0,
+              fontSize: 16,
+              lineHeight: 22,
+              color: palette.text,
+            })
+            .on('input', ({ value }) => AppMessage.ChangedChatDraft({ ...open, value })),
+          holds && enabled
+            ? button
+                .prop('accessibilityActions', [{ name: 'longpress', label: 'Queue' }])
+                .on('accessibilityAction', submit(true))
+            : button,
+        ),
+    )
+}
+
+const shortWords = (text: string): string => {
+  const line = text.trim().replace(/\s+/g, ' ')
+  return line.length > 40 ? `${line.slice(0, 40).trimEnd()}…` : line
+}
+
+export const draftNote = ({ note, sending }: ChatDraft, homeName: string): string =>
+  sending?.unconfirmed
+    ? `“${shortWords(sending.text)}” is not confirmed yet. It is sent again once ${homeName} is back.`
+    : note
+
+const stopSaid = (title: string, inbox: NonNullable<ChatState['inbox']>): string => {
+  const returning = inbox.filter(({ author }) => author?.id !== 'attn').length
+  if (returning === 0) return `“${title}” stops where it is.`
+  return returning === 1
+    ? 'Your queued message returns to the message field.'
+    : `Your ${returning} queued messages return to the message field.`
+}
+
+export const StopDialog = (
+  h: H,
+  palette: ChatPalette,
+  title: string,
+  inbox: NonNullable<ChatState['inbox']>,
+) => {
+  const button = (label: string, onPress: AppMessage | (() => AppMessage), stops: boolean) =>
+    Pressable(h, { onPress, props: { pressedStyle: { opacity: 0.7 } } })
+      .prop('accessibilityRole', 'button')
+      .prop('accessibilityLabel', label)
+      .style({
+        flex: 1,
+        minHeight: 44,
+        borderRadius: 13,
+        borderWidth: 1,
+        borderColor: stops ? palette.error : palette.line,
+        backgroundColor: stops ? palette.error : palette.sunken,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 4,
+        paddingHorizontal: 10,
+      })
+      .children(
+        h.text
+          .style({
+            fontSize: 15,
+            fontWeight: '600',
+            textAlign: 'center',
+            color: stops ? palette.page : palette.text,
+          })
+          .children(label),
+      )
+  return Modal(h, {
+    onRequestClose: AppMessage.PressedKeepWorking(),
+    animationType: 'fade',
+    transparent: true,
+  }).children(
+    h.view
+      .style({
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 24,
+        backgroundColor: palette.shade,
+      })
+      .children(
+        h.view
+          .prop('testID', 'chat-stop')
+          .prop('accessibilityViewIsModal', true)
+          .style({
+            width: '100%',
+            maxWidth: 320,
+            borderRadius: 22,
+            padding: 20,
+            backgroundColor: palette.surface,
+          })
+          .children(
+            h.text
+              .prop('accessibilityRole', 'header')
+              .style({ fontSize: 18, fontWeight: '700', color: palette.text, marginBottom: 6 })
+              .children('Stop this turn?'),
+            h.text
+              .style({ fontSize: 15, lineHeight: 21, color: palette.muted, marginBottom: 16 })
+              .children(stopSaid(title, inbox)),
+            h.view.style({ flexDirection: 'row', gap: 8 }).children(
+              button('Keep working', AppMessage.PressedKeepWorking(), false),
+              button('Stop', () => AppMessage.PressedConfirmStop({ requestId: crypto.randomUUID() }), true),
+            ),
+          ),
+      ),
+  )
+}

@@ -12,7 +12,6 @@ execFileSync(process.execPath, [Path.join(root, 'web/diagram.ts')], { stdio: 'in
 execFileSync(process.execPath, [Path.join(root, 'web/terminal-page.ts')], { stdio: 'inherit' })
 execFileSync(process.execPath, [Path.join(root, 'web/gallery-page.ts')], { stdio: 'inherit' })
 execFileSync(process.execPath, [Path.join(root, 'web/tile-proof.ts')], { stdio: 'inherit' })
-execFileSync(process.execPath, [Path.join(root, 'web/chats.ts')], { stdio: 'inherit' })
 
 const expo = ExpoMetro.getDefaultConfig(root)
 

@@ -342,7 +342,12 @@ export class Phone extends Context.Service<
     readonly scan: Effect.Effect<string | null, PhoneError>
     readonly pair: (code: string) => Effect.Effect<Pairing, PhoneError>
     readonly link: (target: LinkTarget) => Stream.Stream<LinkEvent>
-    readonly request: (pairingId: string, command: HomeCommand) => Effect.Effect<Reply, PhoneError>
+    /** The home takes a command once for each `requestId`. Left out, the request gets its own. */
+    readonly request: (
+      pairingId: string,
+      command: HomeCommand,
+      requestId?: string,
+    ) => Effect.Effect<Reply, PhoneError>
     readonly pushTokens: Stream.Stream<PushEvent>
     readonly notificationTaps: Stream.Stream<PushTap>
     readonly registerPush: (home: PushHome, token: PushToken) => Effect.Effect<void, PhoneError>
@@ -525,10 +530,10 @@ export class Phone extends Context.Service<
               Effect.andThen(Effect.never),
             ),
           ),
-        request: (pairingId, command) =>
+        request: (pairingId, command, requestId) =>
           linked(pairingId).pipe(
             Effect.flatMap((link) =>
-              Effect.tryPromise({ try: () => link.request(command), catch: phoneError }),
+              Effect.tryPromise({ try: () => link.request(command, requestId), catch: phoneError }),
             ),
           ),
         fetchImage: (pairingId, askId, src) =>
