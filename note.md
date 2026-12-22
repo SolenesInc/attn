@@ -1,0 +1,1 @@
+Settle stored inputs, write failed turn endings, and roll back unread peer inbox rings when an ACP chat exits before session setup (`293a4c6`) or a Claude chat loses its harness host or exits before initializing (`3175743`).
