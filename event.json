@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Closed module, surface and ask-panel tiles are never forgotten after a daemon reconnect (native/crates/attn-app/src/module/mod.rs:475)",
+  "at": "2026-12-22T03:17:45.993Z",
+  "detail": "# Held module places leak after reconnect\n\nCommit c4660dafa6e472c13b1c02aa7d30d81578248c20 (seed s-ps8xkx), native/crates/attn-app/src/module/mod.rs:475-512. Found by unit H of Review main pass 179 (seed s-r4dp11), confirmed by an independent verifier.\n\nTrigger: modules on, any module tile, surface tile or ask surface panel open when the app reconnects. held_places moves every held key to pending; retain keys by facts.modules.contains_key(key.tile.split('/').next()), but tile and panel keys are leaf ids, so retain always keeps them. Closing the tile later, views keep_only never drops it: Luau VM, canvases, surfaces and lists stay alive and update on every store change until a profile switch.\n\nFix: hold only sidebar and title-bar keys in pending, and drop pending entries once reconnect completes or a module is removed; wire test."
+}
