@@ -25,10 +25,11 @@ using TypeSpec.JsonSchema;
 // Since api 34, the phone sends a message larger than one frame as part frames
 // too, joined at most 8 MiB. Other commands may come between two parts, and
 // parts whose last one has not come when the connection ends are dropped.
+// Since api 35, submit_prompt says whether words wait for the running turn's end.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 34;
+const HOME_GATEWAY_API_VERSION = 35;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -1011,12 +1012,16 @@ model TerminalFocus {
 }
 
 // The home pastes text into the session's agent and presses Enter, when the
-// agent is at a turn boundary.
+// agent is at a turn boundary. A chat takes the text once for each request_id,
+// into the turn it runs, and compacts itself on a lone /compact.
 model SubmitPrompt {
   cmd: "submit_prompt";
   request_id: string;
   session_id: string;
   text: string;
+  // Since api 35: a working chat takes the text after its turn. Terminals
+  // ignore it.
+  after_turn?: boolean;
 }
 
 model SubmitResult {

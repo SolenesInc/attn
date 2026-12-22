@@ -3045,6 +3045,9 @@
   },
   "SubmitPrompt": {
     "properties": {
+      "after_turn": {
+        "type": "boolean"
+      },
       "cmd": {
         "const": "submit_prompt",
         "type": "string"

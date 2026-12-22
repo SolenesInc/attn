@@ -201,8 +201,11 @@ func (d *Daemon) homeGatewaySubmitPrompt(conn *homeGatewayConn, message homegate
 		result.Message = protocol.Ptr("there is no text to send")
 	default:
 		delivery := sessionmonitor.ComposedInput(message.RequestID, message.Text)
-		if session.Kind == protocol.SessionKindChat && strings.TrimSpace(message.Text) == "/compact" {
-			delivery = sessionmonitor.ChatCompactInput(message.RequestID)
+		if session.Kind == protocol.SessionKindChat {
+			delivery.AfterTurn = protocol.Deref(message.AfterTurn)
+			if strings.TrimSpace(message.Text) == "/compact" {
+				delivery = sessionmonitor.ChatCompactInput(message.RequestID)
+			}
 		}
 		attempt := d.placeDelivery(context.Background(), sessionID, delivery)
 		if attempt.Stage == sessionmonitor.Placed {

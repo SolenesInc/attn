@@ -129,11 +129,28 @@ func (p *testPhone) revokeRule(id string) homegateway.HomeGatewayChatResult {
 
 func (p *testPhone) submitToChat(session, request, words string) homegateway.SubmitResult {
 	p.t.Helper()
+	return p.submit(homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: request, SessionID: session, Text: words})
+}
+
+func (p *testPhone) submitAfterTurn(session, request, words string) homegateway.SubmitResult {
+	p.t.Helper()
+	return p.submit(homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: request, SessionID: session, Text: words, AfterTurn: protocol.Ptr(true)})
+}
+
+func (p *testPhone) submit(command homegateway.SubmitPrompt) homegateway.SubmitResult {
+	p.t.Helper()
 	var result homegateway.SubmitResult
-	if err := json.Unmarshal(p.request(homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: request, SessionID: session, Text: words}, request), &result); err != nil {
+	if err := json.Unmarshal(p.request(command, command.RequestID), &result); err != nil {
 		p.t.Fatal(err)
 	}
 	return result
+}
+
+func requireSubmitted(t *testing.T, what string, r homegateway.SubmitResult) {
+	t.Helper()
+	if !r.Delivered {
+		t.Fatalf("%s from the phone: %s", what, protocol.Deref(r.Message))
+	}
 }
 
 func (p *testPhone) answerCall(session, call string, choice homegateway.HomeGatewayChatApprovalChoice, patterns []string) homegateway.HomeGatewayChatApproveResult {
@@ -298,6 +315,82 @@ func TestAPhonesAnswersReachOnlyTheCallsTheyNameAndLeaveTheChatsModeAlone(t *tes
 	watchChat(t, app, session, "desktop-after", nil).awaitPermission(protocol.ChatPermissionModeAcceptEdits, everyPermissionMode...)
 }
 
+func TestAPhonesWordsJoinTheRunOrWaitForItsEndAndReachTheChatOnceWhenTheirReplyIsLost(t *testing.T) {
+	for _, fake := range chatFakes() {
+		t.Run(fake.name, func(t *testing.T) {
+			w, app := phoneWorld(t, fake.harness)
+			session := fake.idle(t, w, app)
+			phone, _ := welcomedPhone(t, w, app.SelectedProfile())
+			screen := watchChatOver(t, phone, session, "phone-1", nil)
+
+			held, release := fake.held(t)
+			phone.send(homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: "words-1", SessionID: session, Text: held})
+			if got := fake.prompted(t, w, session); got != held {
+				t.Fatalf("the chat got %q, want the phone's words", got)
+			}
+			phone.leave()
+			phone = phone.back()
+			screen = screen.resumeOver(phone, session)
+			requireSubmitted(t, "the words whose reply was lost, sent again", phone.submitToChat(session, "words-1", held))
+			if got := fake.taken(w, session); got != 1 {
+				t.Fatalf("words sent twice under one request reached the chat %d times, want once", got)
+			}
+
+			const waits, joins = "then update the docs", "only the payment step"
+			requireSubmitted(t, "words for after the turn", phone.submitAfterTurn(session, "words-2", waits))
+			requireSubmitted(t, "words for after the turn, sent again", phone.submitAfterTurn(session, "words-2", waits))
+			inbox := screen.awaitState(func(s protocol.ChatState) bool {
+				return slices.ContainsFunc(s.Inbox, func(in protocol.ChatQueuedInput) bool { return in.Text == waits })
+			}).Inbox
+			if len(inbox) != 1 || inbox[0].Steer {
+				t.Fatalf("the chat's waiting messages are %+v, want %q once, waiting for the turn's end", inbox, waits)
+			}
+			requireSubmitted(t, "words for the running turn", phone.submitToChat(session, "words-3", joins))
+			fake.steered(t, w, session, joins, release)
+			fake.queued(t, w, session, waits)
+			screen.awaitState(statusIs(protocol.ChatStatusIdle))
+
+			var said []string
+			for _, row := range idleRows(t, app, session, 0) {
+				if row.Tag == "user" {
+					said = append(said, row.Text)
+				}
+			}
+			if want := []string{held, joins, waits}; !slices.Equal(said, want) {
+				t.Fatalf("the chat shows the phone's words as %q, want %q", said, want)
+			}
+		})
+	}
+}
+
+func TestAPhonesLoneCompactWaitsForTheRunCompactsOnceAndStopsWhenThePhoneCancelsIt(t *testing.T) {
+	w, app := phoneWorld(t, fakeagent.OpenCode)
+	fake := acpChatFake(fakeagent.OpenCode)
+	session := fake.idle(t, w, app)
+	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
+	screen := watchChatOver(t, phone, session, "phone-1", nil)
+	held, release := fake.held(t)
+	requireSubmitted(t, "the first words", phone.submitToChat(session, "words-1", held))
+	fake.prompted(t, w, session)
+
+	finish := w.HoldACPCompact()
+	defer finish()
+	for _, what := range []string{"/compact while the chat works", "the same /compact again"} {
+		requireSubmitted(t, what, phone.submitToChat(session, "compact-1", " /compact "))
+	}
+	release()
+	if got := w.AwaitACPRead(acpPrompt).Blocks; !slices.Equal(got, []string{"/compact"}) {
+		t.Fatalf("after its run the agent read %q, want a lone /compact", got)
+	}
+	compacting := screen.awaitState(statusIs(protocol.ChatStatusCompacting))
+	if got := fake.taken(w, session); got != 2 {
+		t.Fatalf("the agent took %d prompts, want the first words and one /compact", got)
+	}
+	requirePhoneTalked(t, "stop", phone.stopChat(session, "stop-1", compacting.StopTarget))
+	w.AwaitACPRead(acpCancel)
+	requireNoCompactUserRow(t, readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows)
+}
+
 func TestAPhoneStopsTheRunItSeesAndContinuesItUntilTheChatCloses(t *testing.T) {
 	for _, fake := range chatFakes() {
 		t.Run(fake.name, func(t *testing.T) {
@@ -311,11 +404,15 @@ func TestAPhoneStopsTheRunItSeesAndContinuesItUntilTheChatCloses(t *testing.T) {
 			}
 			fake.prompted(t, w, session)
 			running := screen.awaitState(func(s protocol.ChatState) bool { return s.StopTarget != nil })
+			waiting := []string{"then update the docs", "and the changelog"}
+			for i, words := range waiting {
+				requireSubmitted(t, "words for after the turn", phone.submitAfterTurn(session, "waits-"+strconv.Itoa(i), words))
+			}
 
 			requirePhoneTalked(t, "stop", phone.stopChat(session, "stop-1", running.StopTarget))
 			fake.stopped(t, w, session)
-			if request, _ := stopOf(t, screen.awaitRow(func(r chatRow) bool { return r.Kind == "interrupted" || r.Event == "interrupted" })); request != "stop-1" {
-				t.Fatalf("the chat's stop row names request %q, want the phone's stop-1", request)
+			if request, withdrawn := stopOf(t, screen.awaitRow(func(r chatRow) bool { return r.Kind == "interrupted" || r.Event == "interrupted" })); request != "stop-1" || !slices.Equal(withdrawn, waiting) {
+				t.Fatalf("the chat's stop row names request %q and gives back %q, want the phone's stop-1 and %q", request, withdrawn, waiting)
 			}
 			screen.awaitState(statusIs(protocol.ChatStatusIdle))
 
