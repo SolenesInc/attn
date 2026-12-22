@@ -434,6 +434,8 @@ func (r *codexShared) restore(profile, conversation string) error {
 	if transcript.FindArchivedCodexTranscript(codexHome(harness.UserEnv(r.host)), conversation) == "" {
 		return nil
 	}
+	release := r.sup.AcquireLease(profile)
+	defer release()
 	ctx, cancel := context.WithTimeout(context.Background(), codexServerStartLimit)
 	defer cancel()
 	_, client, err := r.control(ctx, profile)
