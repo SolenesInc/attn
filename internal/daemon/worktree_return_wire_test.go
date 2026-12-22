@@ -365,7 +365,6 @@ func deleteThroughAttn(t *testing.T, app *testworld.Peer, path string) protocol.
 }
 
 func TestABlockedTenderResumeIsAnnouncedOnceAcrossADaemonRestart(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		repo := reopenRepoWithOrigin(t)

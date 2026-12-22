@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/client"
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -110,10 +111,10 @@ func delegateThatNeverStarts(t *testing.T, w *world, screen string) (protocol.De
 		}
 		answered <- result
 	}()
-	w.advance(60 * time.Second)
+	w.awaitArmed(daemon.DelegationFirstTurnTimer)
 	delegate := sessionLabeled(t, w, "hello")
 	w.terminal(string(delegate.ID)).PaintScreen(screen)
-	w.advance(30 * time.Second)
+	w.passFirstTurnLimit()
 	result := <-answered
 
 	notes, err := cli.SeedNotes("", protocol.Deref(delegate.SeedID), client.SeedNotesQuery{Limit: 5})
@@ -125,7 +126,6 @@ func delegateThatNeverStarts(t *testing.T, w *world, screen string) (protocol.De
 }
 
 func TestADelegationStoppedAtTheFolderTrustQuestionRingsItsSeedNamingTheQuestion(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		result, notes, inbox := delegateThatNeverStarts(t, w, "Quick safety check\r\n❯ No, exit\r\n  "+folderTrustChoice)
 		if said := protocol.Deref(result.FirstTurnUnconfirmed); !strings.Contains(said, "folder-trust question") {
@@ -141,7 +141,6 @@ func TestADelegationStoppedAtTheFolderTrustQuestionRingsItsSeedNamingTheQuestion
 }
 
 func TestADelegationWhoseFirstTurnNeverComesRingsItsSeedWithTheScreen(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		result, notes, inbox := delegateThatNeverStarts(t, w, "Please log in with your browser")
 		if said := protocol.Deref(result.FirstTurnUnconfirmed); strings.Contains(said, "folder-trust") {
