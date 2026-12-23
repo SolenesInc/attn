@@ -1,0 +1,1 @@
+Moving attn to a new Claude Agent SDK release runs a set of checks first. They left out the Claude chat tests that replay the same recordings, so stale expectations there showed up only at the landing gate. `sdk-parity bump --verify` now runs them. That adds about a minute to a check that takes over an hour.
