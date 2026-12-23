@@ -1,0 +1,1 @@
+When someone other than a bot changes the bot's instructions, such as the user with Revert, the bot's next message now starts with a note that names the lines taken out and put in. Before, a bot could keep following a rule that the user had just reverted, because the chat still held the request for it. Behind `bots_enabled`.
