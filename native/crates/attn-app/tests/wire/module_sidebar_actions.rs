@@ -1441,6 +1441,27 @@ fn typing_on_the_sessions_screen_s_agent_list_filters_it_as_attn_s_sidebar_does(
 }
 
 #[test]
+fn pressing_a_role_chip_takes_the_keyboard_out_of_the_filter_as_attn_s_sidebar_does() {
+    let steps = |screen: &str| {
+        let mut world = started(with_roles(), screen);
+        more_agents(&mut world);
+        let opened = typing_look(&world);
+        click(&mut world, "queue.chip.builders");
+        let chosen = typing_look(&world);
+        world.gesture(|app| app.type_text("t"));
+        json!([opened, chosen, typing_look(&world)])
+    };
+    let native = steps("");
+    assert_eq!(
+        [0, 1, 2].map(|at| native[at]["in_field"] == json!(true)),
+        [true, false, true],
+        "a chip takes the keyboard from the filter, and typing brings it back: {native}"
+    );
+    assert_eq!(native[2]["typed"], json!("t"));
+    assert_eq!(steps(MODULE_SCREEN), native);
+}
+
+#[test]
 fn bots_and_their_routines_stay_out_of_the_sessions_screen_and_the_peek_seed_is_not_pressable() {
     let mut initial = with_a_chain();
     let settings = initial.settings.get_or_insert_with(Default::default);

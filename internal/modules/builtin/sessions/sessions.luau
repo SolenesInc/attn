@@ -1195,6 +1195,15 @@ local function step_back()
 	keep("filter", "text", nil)
 end
 
+local function queue_key(turn_section: string)
+	return function(event)
+		if event.name ~= "Escape" then
+			return attn.focus(if agents:count(turn_section) > 0 then "queue.turns" else "queue.groups")
+		end
+		step_back()
+	end
+end
+
 local function filter_field(turn_section: string)
 	return ui.row({ key = "queue.filter", h = 32, mt = 4, align = "center" }, {
 		ui.field({
@@ -1202,12 +1211,7 @@ local function filter_field(turn_section: string)
 			onChange = function(event)
 				keep("filter", "text", event.text)
 			end,
-			onKey = function(event)
-				if event.name ~= "Escape" then
-					return attn.focus(if agents:count(turn_section) > 0 then "queue.turns" else "queue.groups")
-				end
-				step_back()
-			end,
+			onKey = queue_key(turn_section),
 		}),
 	})
 end
@@ -1216,14 +1220,14 @@ local function word_char(text: string): boolean
 	return utf8.len(text) == 1 and (text:byte() >= 128 or text:match("^%w") ~= nil)
 end
 
-local function typing(key: string, child, more_open: boolean)
+local function queue_part(queue, turn_section: string, more_open: boolean)
 	if not more_open then
-		return child
+		return ui.col({ key = "sidebar.queue", role = "list", label = "Queue" }, queue)
 	end
 	return ui.keys({
-		key = key .. ".typing",
-		keys = { { "Escape", "clear the filter or close the list" } },
-		onKey = step_back,
+		key = "sidebar.queue",
+		keys = { { "Down", "go to the agents" }, { "Escape", "clear the filter or close the list" } },
+		onKey = queue_key(turn_section),
 		onText = function(event)
 			if event.paste or not word_char(event.text) then
 				return
@@ -1232,7 +1236,7 @@ local function typing(key: string, child, more_open: boolean)
 			attn.focus("queue.filter.field")
 			keep("filter", "text", attn.text("queue.filter.field"))
 		end,
-	}, { child })
+	}, { ui.col({ role = "list", label = "Queue" }, queue) })
 end
 
 local function drop_on(desktop: string, from: string?, to: string?): string?
@@ -1550,7 +1554,7 @@ return {
 			table.insert(queue, ui.gap("section"))
 		end
 		if agents:count(turn_section) > 0 then
-			table.insert(queue, ui.well({ key = "queue.waiting-well" }, { typing("queue.turns", list("queue.turns", { turn_section }), more_open) }))
+			table.insert(queue, ui.well({ key = "queue.waiting-well" }, { list("queue.turns", { turn_section }) }))
 		else
 			table.insert(queue, waiting_head())
 		end
@@ -1570,7 +1574,7 @@ return {
 					table.insert(folded, prefix .. section)
 				end
 			end
-			table.insert(queue, typing("queue.groups", list("queue.groups", held, folded), more_open))
+			table.insert(queue, list("queue.groups", held, folded))
 		end
 		if agents:count(groups.RUNS) + agents:count(groups.FINISHED) > 0 then
 			table.insert(queue, ui.gap("section"))
@@ -1586,7 +1590,7 @@ return {
 			table.insert(scrolled, crew)
 			table.insert(scrolled, ui.gap("section"))
 		end
-		table.insert(scrolled, ui.col({ key = "sidebar.queue", role = "list", label = "Queue" }, queue))
+		table.insert(scrolled, queue_part(queue, turn_section, more_open))
 		local column = {}
 		add(column, critical())
 		table.insert(column, home_row())
