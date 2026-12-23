@@ -30,7 +30,7 @@ The claim does not cover:
 - CLI behaviour that only a subscription sign-in shows, such as the 1-hour cache TTL. No scripted run signs in to a subscription (D19).
 - CLI behaviour that remote feature flags turn on. Every run except the accounts tier sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, which turns the flags off. Every run sets `DISABLE_AUTOUPDATER=1`.
 - SDK behaviour that `sdk.d.ts` does not declare and no scenario reaches yet.
-- Surface the port leaves out (D6): the bridge, browser and extract entry points, the `@alpha` session store, the settings helpers, internal-only control subtypes, and the ten functions that read and write transcript files.
+- Surface the port leaves out (D6): the bridge, browser and extract entry points, the `@alpha` Remote Control host and session store, the settings helpers, internal-only control subtypes, and the ten functions that read and write transcript files.
 
 ## Tiers
 
