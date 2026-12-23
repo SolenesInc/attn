@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: stepped-clock held check race",
+  "at": "2026-12-23T06:55:11.406Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51222646170"
+}
