@@ -4,7 +4,6 @@ package daemon_test
 
 import (
 	"fmt"
-	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -20,7 +19,7 @@ func TestFsWatchDescriptorCountDoesNotGrowWithTreeSize(t *testing.T) {
 	}
 	count := func() int {
 		t.Helper()
-		output, err := exec.Command("lsof", "-nP", "-a", "-p", strconv.Itoa(os.Getpid()), "-F", "f").Output()
+		output, err := exec.Command("lsof", "-nP", "-a", "-p", strconv.Itoa(w.stack.DaemonPID()), "-F", "f").Output()
 		if err != nil {
 			t.Fatal(err)
 		}
