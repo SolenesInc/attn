@@ -1333,6 +1333,13 @@ impl World {
                 .is_none_or(crate::capture::CaptureRuntime::at_rest)
     }
 
+    /// [`World::runtime_is_at_rest`] once each list has filled the rows past its edges, which it
+    /// does one time, a tenth of a second after it came to rest.
+    pub fn comes_to_rest(&mut self) -> bool {
+        self.advance(Duration::from_millis(100));
+        self.runtime_is_at_rest()
+    }
+
     /// No frame requested and no wake deadline: an idle window that draws nothing.
     pub fn runtime_is_at_rest(&self) -> bool {
         !self.runtime.animating
@@ -1536,6 +1543,13 @@ impl World {
         self.reader.service(&mut self.runtime, "attn");
     }
 
+    /// What the listening screen reader was last told through `Tx::announce`. The window holds the
+    /// next announcement until the reader took this one.
+    pub fn said(&mut self) -> Option<String> {
+        self.reader.service(&mut self.runtime, "attn");
+        self.screen().announced()
+    }
+
     /// What the window sent a screen reader for the element keyed `key` since the last call:
     /// `None` when it sent nothing new for it.
     pub fn screen_reader_heard(&mut self, key: &str) -> Option<Heard> {
@@ -1561,6 +1575,7 @@ impl World {
     pub fn struck(&self) -> Vec<(String, Vec<[usize; 2]>)> {
         let rt = &self.runtime;
         let bars: Vec<[f32; 4]> = (rt.instances().iter())
+            .filter(|i| i.uv == [0.0; 4])
             .map(|i| i.rect.map(|px| px / rt.env.scale))
             .filter(|[_, _, w, h]| *h <= 2.5 && *w > *h)
             .collect();

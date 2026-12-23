@@ -649,7 +649,7 @@ fn shows_exact_folded_closed_counts_without_cap_banner_and_pages_expanded_closed
     assert_eq!(pages.len(), 1);
     assert!(pages[0].get("before").is_none());
     assert!(world.screen().find(Target::key("garden.more")).is_some());
-    assert!(world.runtime_is_at_rest());
+    assert!(world.comes_to_rest());
 
     let [cx, cy, cw, ch] = world
         .screen()
@@ -725,7 +725,7 @@ fn shows_exact_folded_closed_counts_without_cap_banner_and_pages_expanded_closed
             .iter()
             .any(|r| r["plot_id"] == "s-aplt01")
     );
-    assert!(world.runtime_is_at_rest());
+    assert!(world.comes_to_rest());
 }
 
 #[test]

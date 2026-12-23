@@ -57,6 +57,8 @@ pub struct Window {
     pub(crate) whats_new: crate::whats_new::Tour,
     pub(crate) diagnostic_report: Option<crate::diagnostic_report::Draft>,
     pub keyboard: Option<Holder>,
+    /// A control of this window has focus, so no tile reads as holding it.
+    pub(crate) control_focused: bool,
     pub(crate) desk: crate::desktop::Desk,
     pub(crate) search: crate::palette::Search,
     pub agent_list_open: bool,
@@ -604,6 +606,7 @@ pub(crate) fn expire(state: &mut State, _: f64, tx: &mut Tx) -> bool {
 
 pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
     cx.controls_keep_focus();
+    cx.labelled_buttons_keep_text();
     cx.no_focus_rescue();
     crate::told_whether_read_aloud(state, cx);
     let t = crate::colors(&state.facts.settings, cx.system_dark()).ui;
@@ -664,7 +667,8 @@ pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
         .h_full()
         .fill(t.bg_app)
         .on_window_focus(window_focused)
-        .on_focus_within_change(|state: &mut State, _, tx: &mut Tx| {
+        .on_focus_within_change(|state: &mut State, focused, tx: &mut Tx| {
+            state.window.control_focused = focused;
             crate::browser::sync_focus(state, tx);
         })
         .on_paste_content(crate::keys::on_paste)

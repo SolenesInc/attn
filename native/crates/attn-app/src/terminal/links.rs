@@ -344,7 +344,8 @@ pub(crate) fn open_path(
 
 fn open(opening: Open, tx: &mut Tx) {
     let _ = match opening {
-        Open::Url(uri) => crate::system_links::open(&uri, tx),
+        Open::Url(uri) if uri.starts_with("tel:") => crate::system_links::open(&uri, tx),
+        Open::Url(uri) => tx.open_url(&uri).map_err(|why| why.to_string()),
         Open::Path(path) | Open::Markdown(path) => {
             tx.open_path(path).map_err(|why| why.to_string())
         }

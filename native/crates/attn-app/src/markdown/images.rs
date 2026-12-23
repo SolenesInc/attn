@@ -595,7 +595,7 @@ fn sized_across(
     if is_drawing(&bytes) {
         return cache.load_with_limits(bytes, limits);
     }
-    let any_height = [width, f32::MAX];
+    let any_height = [width, f32::MAX / scale];
     cache.load_resized_with_limits(bytes, any_height, scale, SurfaceFit::Fit, limits)
 }
 
@@ -613,10 +613,18 @@ pub(crate) fn natural_size(image: &Image) -> Option<[f32; 2]> {
     Some([held[0].max(own[0]), held[1].max(own[1])])
 }
 
+/// The most pixels Rune holds along either side of a picture.
+const MOST_PIXELS: f32 = 8192.0;
+
+/// Whether `image` holds fewer pixels across than reading it again to draw `width` points wide
+/// would give it.
 fn holds_less(image: &Image, width: f32) -> bool {
     let need = (width * crate::PICTURE_SCALE).ceil();
     match (image.size(), image.intrinsic_size()) {
-        (Some([held, _]), Some([own, _])) => (held as f32) < own && (held as f32) < need,
+        (Some([held, _]), Some([own, own_h])) => {
+            let most = own * (MOST_PIXELS / own.max(own_h)).min(1.0);
+            held as f32 + 1.0 < need.min(most).floor()
+        }
         _ => false,
     }
 }

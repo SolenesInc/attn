@@ -227,7 +227,7 @@ pub(crate) fn view(
     let named = if read_aloud {
         col()
     } else {
-        col().role("textbox").label(label)
+        col().role("textbox").label(label).a11y_value(editor.text())
     };
     let textbox = named
         .key(key.to_owned())

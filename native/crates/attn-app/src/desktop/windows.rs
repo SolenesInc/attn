@@ -502,6 +502,7 @@ pub(crate) fn run_from(state: &mut State, desktop: &str, leaf: &str, action: Act
 
 pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
     cx.controls_keep_focus();
+    cx.labelled_buttons_keep_text();
     cx.no_focus_rescue();
     crate::told_whether_read_aloud(state, cx);
     let t = crate::colors(&state.facts.settings, cx.system_dark()).ui;
@@ -531,7 +532,8 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
             crate::terminal::window_focused(state, focused, tx);
             state.scripts.window_focused(focused);
         })
-        .on_focus_within_change(|state: &mut State, _, tx: &mut Tx| {
+        .on_focus_within_change(|state: &mut State, focused, tx: &mut Tx| {
+            state.window.control_focused = focused;
             crate::browser::sync_focus(state, tx);
         })
         .on_paste_content(crate::keys::on_paste)

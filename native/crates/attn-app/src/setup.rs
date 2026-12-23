@@ -145,7 +145,7 @@ fn shell(state: &State, owner: &Owner, key: &str, scale: f32, t: &Tokens) -> El 
                 .colors(t.dark)
                 .terminal;
             crate::desktop::embedded_terminal(
-                &state.terminals,
+                state,
                 &colors,
                 (&binding.terminal_id, &binding.session_id),
                 held_shell::holds_keys(state, owner),

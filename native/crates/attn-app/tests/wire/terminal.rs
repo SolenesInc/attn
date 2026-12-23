@@ -1330,6 +1330,7 @@ fn a_screen_reader_reads_the_terminal_that_holds_the_keys_with_its_screen_and_cu
         ..showing(vec![shell], "daemon-1")
     }));
     world.open_desktop();
+    world.listen_as_screen_reader();
     output(&world, 1, b"$ echo hello\r\nhello\r\n$ ");
     world.settle();
 
@@ -1403,24 +1404,28 @@ fn a_screen_reader_hears_the_rows_new_output_wrote_once_it_pauses_and_not_what_i
     world.settle();
     world.listen_as_screen_reader();
     world.settle();
-    let said = |world: &World| world.screen().announced();
+    let said = |world: &mut World| world.said();
 
     output(&world, 2, b"echo hello");
     world.settle();
     world.advance(Duration::from_secs(1));
-    assert_eq!(said(&world), None, "the reader echoes typing itself");
+    assert_eq!(said(&mut world), None, "the reader echoes typing itself");
 
     output(&world, 3, b"\r\nhello\r\n$ ");
     world.settle();
-    assert_eq!(said(&world), None, "output still arriving is not said yet");
+    assert_eq!(
+        said(&mut world),
+        None,
+        "output still arriving is not said yet"
+    );
     world.advance(Duration::from_secs(1));
-    assert_eq!(said(&world).as_deref(), Some("hello"));
+    assert_eq!(said(&mut world).as_deref(), Some("hello"));
 
     output(&world, 4, b"ls\r\nnotes.md\r\n$ ");
     world.settle();
     world.advance(Duration::from_secs(1));
     assert_eq!(
-        said(&world).as_deref(),
+        said(&mut world).as_deref(),
         Some("notes.md"),
         "a command typed and run before the output paused is not said again"
     );
@@ -1433,13 +1438,13 @@ fn a_screen_reader_hears_the_rows_new_output_wrote_once_it_pauses_and_not_what_i
         world.settle();
         world.advance(Duration::from_millis(20));
         assert_eq!(
-            said(&world).as_deref(),
+            said(&mut world).as_deref(),
             Some("notes.md"),
             "a stream is not said line by line"
         );
     }
     world.advance(Duration::from_secs(1));
-    let heard = said(&world).expect("the stream's last screen once it pauses");
+    let heard = said(&mut world).expect("the stream's last screen once it pauses");
     assert!(heard.ends_with("line 79\nline 80"), "{heard:?}");
     assert!(!heard.contains("notes.md"), "{heard:?}");
 }
@@ -1473,7 +1478,7 @@ fn listening_shell(world: &mut World) {
 fn a_screen_reader_hears_the_question_a_program_waits_on_and_not_the_command_or_answer_typed() {
     let mut world = World::start(one_terminal());
     listening_shell(&mut world);
-    let said = |world: &World| world.screen().announced();
+    let said = |world: &mut World| world.said();
 
     world.gesture(|app| app.type_text("echo cancelled"));
     world.gesture(|app| app.press("ctrl+c"));
@@ -1485,7 +1490,7 @@ fn a_screen_reader_hears_the_question_a_program_waits_on_and_not_the_command_or_
     world.settle();
     assert!(drew(&mut world, "$ echo cancelled^C"));
     world.advance(Duration::from_secs(1));
-    assert_eq!(said(&world), None, "a cancelled command line");
+    assert_eq!(said(&mut world), None, "a cancelled command line");
 
     world.gesture(|app| app.type_text("bash confirm.sh"));
     world.gesture(|app| app.press("Enter"));
@@ -1496,14 +1501,14 @@ fn a_screen_reader_hears_the_question_a_program_waits_on_and_not_the_command_or_
     );
     world.settle();
     world.advance(Duration::from_secs(1));
-    assert_eq!(said(&world).as_deref(), Some("Continue [y/N]?"));
+    assert_eq!(said(&mut world).as_deref(), Some("Continue [y/N]?"));
 
     world.gesture(|app| app.type_text("y"));
     output(&world, 4, b"y");
     world.settle();
     world.advance(Duration::from_secs(1));
     assert_eq!(
-        said(&world).as_deref(),
+        said(&mut world).as_deref(),
         Some("Continue [y/N]?"),
         "the reader echoes the answer itself"
     );
@@ -1512,13 +1517,13 @@ fn a_screen_reader_hears_the_question_a_program_waits_on_and_not_the_command_or_
     output(&world, 5, b"\r\nworking\r\n");
     world.settle();
     world.advance(Duration::from_secs(1));
-    assert_eq!(said(&world).as_deref(), Some("working"));
+    assert_eq!(said(&mut world).as_deref(), Some("working"));
 
     output(&world, 6, b"Overwrite notes.md? ");
     world.settle();
     world.advance(Duration::from_secs(1));
     assert_eq!(
-        said(&world).as_deref(),
+        said(&mut world).as_deref(),
         Some("Overwrite notes.md?"),
         "a question asked after a pause, on the row the cursor already waited on"
     );
@@ -1529,7 +1534,7 @@ fn a_screen_reader_hears_the_question_a_program_waits_on_and_not_the_command_or_
     world.settle();
     world.advance(Duration::from_secs(1));
     assert_eq!(
-        said(&world).as_deref(),
+        said(&mut world).as_deref(),
         Some("Keep both?"),
         "a question the program drew over the last one, after an answer it did not echo"
     );
@@ -1539,7 +1544,7 @@ fn a_screen_reader_hears_the_question_a_program_waits_on_and_not_the_command_or_
     world.settle();
     world.advance(Duration::from_secs(1));
     assert_eq!(
-        said(&world).as_deref(),
+        said(&mut world).as_deref(),
         Some("Keep both? Enter to confirm."),
         "the question redrawn longer after an answer it did not echo"
     );

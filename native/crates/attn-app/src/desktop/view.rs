@@ -87,7 +87,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
             version(&facts.settings),
             version(&facts.harnesses),
         ),
-        holder.clone(),
+        (holder.clone(), state.window.control_focused),
         desk.shown_row.clone(),
         composing,
         state.terminals.pointing_link().map(str::to_owned),
@@ -1011,6 +1011,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
     let desktop = cx.desktop;
     let active = leaf.id == desktop.active_pane_id;
     let held = cx.holder.is_some_and(|h| h.pane == leaf.id);
+    let read_here = held && !cx.state.window.control_focused;
     let title = leaf_title(
         desktop,
         cx.sessions,
@@ -1047,7 +1048,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             let slot = terminal_slot(
                 cx.terminals.slot(runtime, cx.scale),
                 (runtime, &pane.session_id),
-                (&terminal_name(&title, session), held),
+                (&terminal_name(&title, session), read_here),
                 holder.clone(),
                 caret,
                 pointing_link,
@@ -1147,7 +1148,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         }
         (LeafKind::Pane, Some(pane)) if pane.is_chat() => crate::chat::body(
             cx.chats,
-            (&pane.pane_id, &pane.session_id, held),
+            (&pane.pane_id, &pane.session_id, read_here),
             (
                 cx.facts,
                 (cx.chips.iter())
@@ -1213,7 +1214,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                                 .key(format!("tile.{}.document", leaf.id))
                                 .role("document")
                                 .label(&title),
-                            held,
+                            read_here,
                         )
                         .w_full()
                         .grow(1.0)
@@ -1222,7 +1223,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                     } else {
                         let machines = crate::machine::Machines::of(cx.facts);
                         crate::markdown::body(
-                            (&leaf.id, held),
+                            (&leaf.id, read_here),
                             &title,
                             session.as_deref(),
                             content,
@@ -2239,16 +2240,17 @@ pub(crate) fn ask_terminal(
     let colors = crate::color_scheme(&state.facts.settings)
         .colors(t.dark)
         .terminal;
-    embedded_terminal(&state.terminals, &colors, (runtime, session), held, scale)
+    embedded_terminal(state, &colors, (runtime, session), held, scale)
 }
 
 pub(crate) fn embedded_terminal(
-    terminals: &Terminals,
+    state: &State,
     colors: &TerminalColors,
     (runtime, session): (&str, &str),
     held: bool,
     scale: f32,
 ) -> El {
+    let terminals = &state.terminals;
     let caret = held
         .then(|| ime_caret(terminals, runtime, colors))
         .flatten();
@@ -2261,7 +2263,7 @@ pub(crate) fn embedded_terminal(
     terminal_slot(
         terminals.slot(runtime, scale),
         (runtime, session),
-        ("Terminal", held),
+        ("Terminal", held && !state.window.control_focused),
         nowhere,
         caret,
         pointing_link,
