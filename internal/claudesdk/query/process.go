@@ -6,10 +6,13 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"net"
 	"os"
 	"os/exec"
 	"sync"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/victorarias/attn/internal/claudesdk"
 )
@@ -36,16 +39,20 @@ func Exec(o claudesdk.SpawnOptions) (claudesdk.SpawnedProcess, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	p := &execProcess{cmd: cmd}
 	var err error
-	if p.stdin, err = cmd.StdinPipe(); err != nil {
-		return nil, err
-	}
 	if p.stdout, err = cmd.StdoutPipe(); err != nil {
 		return nil, err
 	}
 	if p.stderr, err = cmd.StderrPipe(); err != nil {
 		return nil, err
 	}
+	cliStdin, stdin, err := stdinSocket()
+	if err != nil {
+		return nil, err
+	}
+	defer cliStdin.Close()
+	cmd.Stdin, p.stdin = cliStdin, stdin
 	if err := cmd.Start(); err != nil {
+		_ = stdin.Close()
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, exec.ErrNotFound) {
 			return nil, &claudesdk.ExecutableNotFoundError{Path: o.Command}
 		}
@@ -54,6 +61,33 @@ func Exec(o claudesdk.SpawnOptions) (claudesdk.SpawnedProcess, error) {
 	p.exited = make(chan struct{})
 	go p.waitThenKillGroup()
 	return p, nil
+}
+
+func stdinSocket() (*os.File, *stdinWriter, error) {
+	syscall.ForkLock.RLock()
+	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err == nil {
+		syscall.CloseOnExec(fds[0])
+		syscall.CloseOnExec(fds[1])
+	}
+	syscall.ForkLock.RUnlock()
+	if err != nil {
+		return nil, nil, err
+	}
+	cli, ours := os.NewFile(uintptr(fds[0]), "stdin"), os.NewFile(uintptr(fds[1]), "stdin-writer")
+	defer ours.Close()
+	conn, err := net.FileConn(ours)
+	if err != nil {
+		_ = cli.Close()
+		return nil, nil, err
+	}
+	return cli, &stdinWriter{conn.(*net.UnixConn)}, nil
+}
+
+type stdinWriter struct{ *net.UnixConn }
+
+func (w *stdinWriter) Close() error {
+	return errors.Join(w.CloseWrite(), w.UnixConn.Close())
 }
 
 type execProcess struct {
