@@ -19,7 +19,7 @@ export CGO_CFLAGS
 export GOGC="${GOGC:-400}"
 
 base="${LAND_BASE:-origin/main}"
-native_paths='^native/|^internal/protocol/schema/|^cli/protocol/|^internal/chromium/engine\.lock$'
+native_paths='^native/|^internal/protocol/schema/|^cli/protocol/|^rust/attn-livedoc/|^internal/chromium/engine\.lock$'
 rust_paths="$(awk '$1 == "group" && $2 == "rust" { print $3 }' scripts/landing-tests)"
 
 script_test_words() {

@@ -97,7 +97,7 @@ go ./cmd/attnd TestAgentsOwedATurnAndAsksPushToEveryPhoneOfTheirProfileOnly
 group old-phones ^internal/daemon/home_gateway|^internal/daemon/testdata/old_phones/|^internal/protocol/(schema/home_gateway\.tsp|homegateway/)
 go ./internal/daemon TestAPhoneOfEveryHomeGatewayAPIKeepsWorkingAgainstThisHome
 
-group native ^native/|^internal/protocol/schema/|^cli/protocol/|^internal/colors/schemes/|^internal/livedoc/testdata/
+group native ^native/|^internal/protocol/schema/|^cli/protocol/|^rust/attn-livedoc/|^internal/colors/schemes/|^internal/livedoc/testdata/
 cargo .
 
 group attnd-linked ^rust/attnd-linked/
@@ -105,5 +105,5 @@ cargo rust/attnd-linked
 
 # Warm on ai-sandbox, 2026-12-24: 31 s with make check-rust. Every crate is attn-rt or uses it, so the
 # group runs the whole workspace.
-group rust ^rust/(Cargo\.(toml|lock)|clippy\.toml|attn-[^/]+/|attnd/)|^cli/protocol/|^internal/protocol/schema/|^internal/store/(schema\.sqlite\.gz|sqlite\.go|migration_[^/]*\.go|migrations/)|^internal/script/(prelude\.js|testdata/)|^internal/(git|github|prreadiness|foldertrust|daemon/internal/checkout)/testdata/|^internal/catalog/testdata/nearest_names\.json$
+group rust ^rust/(Cargo\.(toml|lock)|clippy\.toml|attn-[^/]+/|attnd/)|^cli/protocol/|^internal/protocol/schema/|^internal/store/(schema\.sqlite\.gz|sqlite\.go|migration_[^/]*\.go|migrations/)|^internal/script/(prelude\.js|testdata/)|^internal/(git|github|prreadiness|foldertrust|daemon/internal/checkout)/testdata/|^internal/catalog/testdata/nearest_names\.json$|^internal/livedoc/testdata/
 cargo rust
