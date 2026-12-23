@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "chromium_runs never used, Linux clippy fails",
+  "at": "2026-12-23T20:57:34.764Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51422079587",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "b96f9aa39451f44c788b5f99656c12c93319a6eb"
+}
