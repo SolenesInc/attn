@@ -1116,6 +1116,24 @@ describe('stopping a chat', () => {
     ),
   )
 
+  it.effect('keeps the answers to a waiting call in reach beside the pictures it gave back', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const rows = [asked('u', 'Go on')]
+        yield* shows(w, chatOf(rows, working()))
+        yield* confirmStop(w)
+        const notice = interrupted(stopSent(w).stopped!.requestId)
+        const withdrawn = [{ author: victor, text: 'Like this', pictures: [shot('a')] }]
+        yield* w.showChat(chatOf([...rows, { ...notice, withdrawn } as ChatRow, stopped]))
+        yield* w.showChat(waitingOn([held('test')]))
+        yield* roomy(w, { room: 600 })
+        yield* w.expect(button('More answers')).toExist()
+        yield* w.press(button('Remove picture'))
+        yield* w.expect(button('This session')).toExist()
+      }),
+    ),
+  )
+
   it.effect('gives pictures back in order, takes one off, and sends the rest with no words', () =>
     opened((w) =>
       Effect.gen(function* () {
