@@ -1,43 +1,53 @@
 name: Set up Linux app dependencies
-description: Install the packaged app's apt packages from a frozen layer in the GitHub cache. Only the jobs with build-on-miss, the ones that build the app and the Native job, may reach the Ubuntu mirror.
+description: Install the packaged app's apt packages from a frozen layer, a workflow artifact that later runs reuse. Only a job whose on-miss is build or publish may reach the Ubuntu mirror.
 inputs:
-  build-on-miss:
-    description: '"true" for a job that runs beside the build jobs and cannot wait for their layer. It builds the layer on a cache miss. Every other job fails on a miss.'
+  on-miss:
+    description: What to do when neither this run nor a run on main has published the layer. "fail" stops the job. "build" builds the layer for this job alone, for a job that runs beside the one that publishes. "publish" builds the layer and uploads it for later jobs and, from main, later runs, and uploads it again before it expires. Only one job in a run may publish.
     required: false
-    default: 'false'
+    default: fail
 runs:
   using: composite
   steps:
-    - name: Resolve layer key
-      id: key
+    - name: Resolve layer name
+      id: layer
       shell: bash
       env:
         LIST_HASH: ${{ hashFiles('.github/actions/setup-linux-app-deps/packages.txt', '.github/actions/setup-linux-app-deps/apt-layer.sh') }}
-      run: echo "key=apt-layer-$ImageOS-$RUNNER_ARCH-$LIST_HASH" >> "$GITHUB_OUTPUT"
+      run: echo "name=apt-layer-$ImageOS-$RUNNER_ARCH-$LIST_HASH" >> "$GITHUB_OUTPUT"
 
-    - name: Restore apt layer
-      id: restore
-      uses: actions/cache/restore@v4
-      with:
-        path: ${{ runner.temp }}/apt-layer
-        key: ${{ steps.key.outputs.key }}
-        fail-on-cache-miss: ${{ inputs.build-on-miss != 'true' }}
+    - name: Fetch apt layer
+      id: fetch
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: ${{ github.action_path }}/fetch-layer.sh "${{ steps.layer.outputs.name }}" "$RUNNER_TEMP/apt-layer" >> "$GITHUB_OUTPUT"
+
+    - name: Stop without an apt layer
+      if: steps.fetch.outputs.state == 'missing' && inputs.on-miss == 'fail'
+      shell: bash
+      run: |
+        echo "::error::no apt layer named ${{ steps.layer.outputs.name }}: the job that builds the app publishes it, and this job may not reach the Ubuntu mirror"
+        exit 1
 
     - name: Build apt layer from the Ubuntu mirror
-      if: steps.restore.outputs.cache-hit != 'true'
+      if: steps.fetch.outputs.state == 'missing'
       shell: bash
       working-directory: ${{ github.workspace }}
       run: ${{ github.action_path }}/apt-layer.sh build "$RUNNER_TEMP/apt-layer"
 
-    - name: Save apt layer
-      if: steps.restore.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
-      with:
-        path: ${{ runner.temp }}/apt-layer
-        key: ${{ steps.key.outputs.key }}
-
     - name: Install from apt layer
       shell: bash
       env:
-        APT_LAYER_KEY: ${{ steps.key.outputs.key }}
+        APT_LAYER_NAME: ${{ steps.layer.outputs.name }}
       run: ${{ github.action_path }}/apt-layer.sh install "$RUNNER_TEMP/apt-layer"
+
+    - name: Publish apt layer
+      if: steps.fetch.outputs.state != 'current' && inputs.on-miss == 'publish'
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ steps.layer.outputs.name }}
+        path: ${{ runner.temp }}/apt-layer
+        if-no-files-found: error
+        # GitHub's maximum for a public repository.
+        retention-days: 90
+        compression-level: 0

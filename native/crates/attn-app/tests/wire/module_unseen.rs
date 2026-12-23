@@ -1,0 +1,508 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use attn_protocol::{
+    BotsUpdatedMessage, GardenSeedsUpdatedMessage, HarnessCatalogMessage, ModuleScreen,
+    ModuleSourceEvent, PR, PRsUpdatedMessage, Session, TilePoint, TileRequestMessage,
+};
+use attn_testkit::tree::{below, pane, row, tile};
+use attn_testkit::{Daemon, Target, World, built_in_harnesses};
+use serde_json::{Value, json};
+
+use super::bots::{bot, with_bots};
+use super::chat_tile::{COMPOSER, arranged, chat_session, emit, idle, start_with, timeline};
+use super::module_screens::{in_a_window_beside_an_agent, says};
+use super::module_sessions_home::waiting;
+use super::module_shots::{ONE_TILE, arrange, unnoticed};
+
+/// The screen the person uses.
+const NEAR: &str = r#"
+local ui = require("@rune/ui")
+local presses = 0
+return {
+	render = function()
+		return ui.col({}, {
+			ui.button({ key = "near.add", label = "Add", onPress = function() presses += 1 end }),
+			ui.text(`{presses} presses`, { key = "near.said" }),
+		})
+	end,
+}
+"#;
+
+/// A screen whose one large button shows `PART`, which draws over the window or asks for the
+/// keyboard.
+const FAR: &str = r#"
+local ui = require("@rune/ui")
+local open = false
+local presses, picks, dismissals = 0, 0, 0
+local function pick()
+	picks += 1
+	open = false
+end
+local function dismiss()
+	dismissals += 1
+	open = false
+end
+return {
+	render = function()
+		return ui.col({ grow = 1, minH = 0 }, {
+			ui.col({ key = "far.opens", h = 200, role = "button", label = "Open", onPress = function()
+				presses += 1
+				open = true
+			end }, {}),
+			ui.text(`{presses} presses, {picks} picks, {dismissals} dismissals`, { key = "far.said" }),
+			PART,
+		})
+	end,
+}
+"#;
+
+/// What opens over the window from [`FAR`], and the part of it that takes the keyboard.
+const OVER_THE_WINDOW: [(&str, &str); 3] = [
+    (
+        r#"ui.menu({ key = "far.menu", anchor = "far.opens", open = open,
+			items = { { key = "one", label = "One" }, { key = "two", label = "Two" } }, onPick = pick, onDismiss = dismiss })"#,
+        "far.menu.one",
+    ),
+    (
+        r#"ui.snoozeMenu({ key = "far.menu", anchor = "far.opens", open = open, name = "Ash",
+			onPick = pick, onWait = pick, onDismiss = dismiss })"#,
+        "far.menu.snooze.30m",
+    ),
+    (
+        r#"ui.popover({ key = "far.menu", anchor = "far.opens", open = open, label = "Far", onDismiss = dismiss }, {
+			ui.button({ key = "far.inside", label = "Inside", onPress = pick }),
+		})"#,
+        "far.inside",
+    ),
+];
+
+/// A window that fits one column: the person's tile over an agent's terminal, and a tile that
+/// draws [`FAR`] with `part` beyond the edge.
+fn beside_the_view(part: &str) -> World {
+    beside_the_view_of(FAR.replace("PART", part))
+}
+
+fn beside_the_view_of(far: String) -> World {
+    let screen = |name: &str| ModuleScreen {
+        name: name.into(),
+        place: "tile".into(),
+        script: Some(format!("{name}.luau")),
+        ..ModuleScreen::default()
+    };
+    let module = ModuleSourceEvent {
+        module: "board".into(),
+        title: "Board".into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([
+            ("far.luau".to_owned(), far),
+            ("near.luau".to_owned(), NEAR.to_owned()),
+        ]),
+        screens: vec![screen("far"), screen("near")],
+        ..ModuleSourceEvent::new()
+    };
+    let bots = [("chat_agents_enabled", "true"), ("bots_enabled", "true")];
+    let mut world = in_a_window_beside_an_agent(module, &bots, ONE_TILE);
+    go_to(&mut world, "near-tile");
+    click_near(&mut world, 1);
+    world
+}
+
+fn tiles() -> Value {
+    let screen = |id: &str, screen: &str| {
+        json!({"type": "tile", "tile_id": id, "tile_kind": "module",
+            "tile_params": json!({"module": "board", "screen": screen}).to_string()})
+    };
+    row([
+        below(screen("near-tile", "near"), pane("p0")),
+        screen("module-tile", "far"),
+    ])
+}
+
+/// The person moves the desktop to `tile`, which takes the other column out of view.
+fn go_to(world: &mut World, tile: &str) {
+    arrange(world, &tiles(), tile);
+    let near = world.screen().find(Target::key("near.add")).is_some();
+    assert_eq!(near, tile == "near-tile", "{}", world.screen());
+}
+
+fn click_near(world: &mut World, presses: usize) {
+    world.gesture(|app| app.click(Target::key("near.add")));
+    let said = format!("{presses} presses");
+    assert_eq!(says(world, "near.said"), Some(said), "the click lands");
+}
+
+fn focus(world: &World) -> Option<String> {
+    world.screen().focused().and_then(|node| node.key)
+}
+
+fn far_part(key: &str) -> Option<String> {
+    Some(attn_tile::part_key("module-tile", key))
+}
+
+fn over_the_window(world: &World) -> bool {
+    let screen = world.screen();
+    OVER_THE_WINDOW
+        .iter()
+        .any(|(_, first)| screen.find(Target::key(*first)).is_some())
+}
+
+fn a_press() -> TileRequestMessage {
+    TileRequestMessage {
+        action: "press".into(),
+        desktop_id: "d1".into(),
+        at: Some(TilePoint { x: 100.0, y: 100.0 }),
+        ..TileRequestMessage::new()
+    }
+}
+
+fn a_shot() -> TileRequestMessage {
+    TileRequestMessage {
+        action: "shot".into(),
+        desktop_id: "d1".into(),
+        ..TileRequestMessage::new()
+    }
+}
+
+/// The lines of what the window `shows` that it did not show `before`.
+fn new_in(shows: &str, before: &str) -> String {
+    let before: BTreeSet<&str> = before.lines().collect();
+    let new: Vec<&str> = (shows.lines())
+        .filter(|line| !before.contains(line))
+        .collect();
+    new.join("\n")
+}
+
+/// Answers an agent's `request` for the far tile, and holds that no frame until the answer, nor
+/// the window at rest after it, shows the person anything of it.
+fn unnoticed_in_any_frame(world: &mut World, id: &str, request: TileRequestMessage) {
+    let answer = unnoticed(world, |world| {
+        let before = world.screen().to_string();
+        world.daemon.emit(TileRequestMessage {
+            request_id: id.into(),
+            tile_id: "module-tile".into(),
+            ..request
+        });
+        let answered = |world: &World| {
+            (world.daemon.sent_of("tile_result").into_iter()).find(|r| r["request_id"] == id)
+        };
+        for _ in 0..60 {
+            world.next_frame();
+            let shows = world.screen().to_string();
+            assert!(
+                shows == before,
+                "a frame of {id}: {}",
+                new_in(&shows, &before)
+            );
+            if answered(world).is_some() {
+                break;
+            }
+        }
+        world.settle();
+        world.settle();
+        answered(world).unwrap_or_else(|| panic!("the window never answered {id}"))
+    });
+    assert!(
+        answer["success"] == true || answer["png"].is_string(),
+        "{id}: {answer}"
+    );
+}
+
+/// Asks for a shot of the terminal in view, which attn refuses at once while anything covers the
+/// tiles and otherwise answers as the window paints.
+fn assert_nothing_covers_the_tiles(world: &mut World) {
+    let id = format!("terminal-{}", world.daemon.sent_of("tile_result").len());
+    world.daemon.emit(TileRequestMessage {
+        request_id: id.clone(),
+        desktop_id: "d1".into(),
+        tile_id: "p0".into(),
+        ..a_shot()
+    });
+    world.settle();
+    let refused =
+        (world.daemon.sent_of("tile_result").into_iter()).find(|r| r["request_id"] == id.as_str());
+    assert!(refused.is_none(), "{refused:?}");
+}
+
+#[test]
+fn what_an_agent_opens_in_a_tile_out_of_view_never_meets_the_person_until_they_go_there() {
+    for (part, first) in OVER_THE_WINDOW {
+        let mut world = beside_the_view(part);
+        let steps = [
+            ("opens", a_press()),
+            ("pictures", a_shot()),
+            ("presses again", a_press()),
+        ];
+        for (n, (id, request)) in steps.into_iter().enumerate() {
+            unnoticed_in_any_frame(&mut world, id, request);
+            click_near(&mut world, n + 2);
+            assert_nothing_covers_the_tiles(&mut world);
+        }
+
+        go_to(&mut world, "module-tile");
+        assert_eq!(focus(&world), far_part(first), "it opens as usual");
+        world.gesture(|app| app.click(Target::key(first)));
+        assert!(!over_the_window(&world), "a click picks its first part");
+        assert_eq!(
+            says(&world, "far.said").as_deref(),
+            Some("2 presses, 1 picks, 0 dismissals")
+        );
+    }
+}
+
+#[test]
+fn a_menu_goes_with_its_tile_out_of_view_and_is_back_with_the_keyboard_when_the_person_is() {
+    for (part, first) in OVER_THE_WINDOW {
+        let mut world = beside_the_view(part);
+        go_to(&mut world, "module-tile");
+        world.gesture(|app| app.click(Target::key("far.opens")));
+        assert_eq!(focus(&world), far_part(first), "the person opened it");
+
+        go_to(&mut world, "near-tile");
+        assert!(!over_the_window(&world), "{}", world.screen());
+        click_near(&mut world, 2);
+        for key in ["down", "enter", "escape"] {
+            world.gesture(|app| app.press(key));
+        }
+        assert_nothing_covers_the_tiles(&mut world);
+
+        go_to(&mut world, "module-tile");
+        assert_eq!(focus(&world), far_part(first), "it is back as it was");
+        world.gesture(|app| app.press("escape"));
+        assert_eq!(
+            says(&world, "far.said").as_deref(),
+            Some("1 presses, 0 picks, 1 dismissals"),
+            "the keys pressed elsewhere never reached it"
+        );
+    }
+}
+
+#[test]
+fn a_name_card_an_agent_opens_in_a_tile_out_of_view_takes_the_keyboard_once_the_person_goes_there()
+{
+    let mut world = beside_the_view(
+        r#"open and ui.nameCard({ key = "far.card", placeholder = "Name", action = "Make", onSubmit = pick, onCancel = dismiss })"#,
+    );
+    unnoticed_in_any_frame(&mut world, "opens", a_press());
+    unnoticed_in_any_frame(&mut world, "pictures", a_shot());
+
+    go_to(&mut world, "module-tile");
+    assert_eq!(focus(&world), far_part("far.card.name"));
+}
+
+/// A screen whose one large button runs attn's command `COMMAND` and says what came of it.
+const ASKS_ATTN: &str = r#"
+local attn = require("@attn/attn")
+local ui = require("@rune/ui")
+local said = "-"
+return {
+	render = function()
+		return ui.col({ grow = 1, minH = 0 }, {
+			ui.col({ key = "far.opens", h = 200, role = "button", label = "Open", onPress = function()
+				local came = attn.run(COMMAND)
+				said = `{came.outcome}: {came.reason or "-"}`
+			end }, {}),
+			ui.text(said, { key = "far.said" }),
+		})
+	end,
+}
+"#;
+
+fn a_pull_request() -> PRsUpdatedMessage {
+    PRsUpdatedMessage {
+        prs: Some(vec![PR {
+            id: "pr-1".into(),
+            repo: "acme/web".into(),
+            number: 42,
+            title: "Ship it".into(),
+            host: "github.com".into(),
+            role: "author".into(),
+            ..PR::default()
+        }]),
+        ..PRsUpdatedMessage::new()
+    }
+}
+
+#[test]
+fn a_command_that_confirms_is_refused_out_of_view_and_asks_the_person_who_sees_its_tile() {
+    for command in [
+        r#""pr.approve", { id = "pr-1" }"#,
+        r#""pr.merge", { id = "pr-1" }"#,
+        r#""seed.cancelWait", { id = "s-later" }"#,
+        r#""bot.remove", { bot = "ledger" }"#,
+    ] {
+        let mut world = beside_the_view_of(ASKS_ATTN.replace("COMMAND", command));
+        world.daemon.emit(a_pull_request());
+        world.daemon.emit(GardenSeedsUpdatedMessage {
+            profile_id: "work".into(),
+            total: 1,
+            seeds: vec![waiting("s-later", "Ship", "Land", 240)],
+            ..GardenSeedsUpdatedMessage::new()
+        });
+        world.daemon.emit(BotsUpdatedMessage {
+            profile_id: "work".into(),
+            bots: vec![bot("ledger", "Ledger", "chat-1")],
+            ..BotsUpdatedMessage::new()
+        });
+        world.settle();
+        unnoticed_in_any_frame(&mut world, "asks", a_press());
+
+        go_to(&mut world, "module-tile");
+        assert_eq!(
+            says(&world, "far.said").as_deref(),
+            Some(
+                "refused: The person does not see this screen, so it cannot ask them to confirm. Ask them to go to it."
+            ),
+            "{command}"
+        );
+        world.gesture(|app| app.click(Target::key("far.opens")));
+        world.settle();
+        let asks = world.screen().find(Target::role("dialog")).is_some();
+        assert!(asks, "{command}: {}", world.screen());
+    }
+}
+
+/// A chat that the person writes in under a folded tile whose button runs attn's `command`.
+fn over_a_chat(command: &str) -> World {
+    let chat = Session {
+        kind: "chat".into(),
+        ..chat_session(None)
+    };
+    let mut world = start_with(Daemon::scripted(), chat, |state| with_bots(state, false));
+    world.open_desktop();
+    world.daemon.emit(HarnessCatalogMessage {
+        harnesses: built_in_harnesses(),
+        ..HarnessCatalogMessage::new()
+    });
+    world.daemon.emit(a_pull_request());
+    world.daemon.emit(ModuleSourceEvent {
+        module: "board".into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([("far.luau".to_owned(), ASKS_ATTN.replace("COMMAND", command))]),
+        screens: vec![ModuleScreen {
+            name: "far".into(),
+            place: "tile".into(),
+            script: Some("far.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    });
+    unfold(&mut world, "c", 2);
+    emit(&mut world, 1, true, timeline(json!([]), idle()));
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world
+}
+
+fn unfold(world: &mut World, active: &str, revision: i64) {
+    let params = json!({"module": "board", "screen": "far"}).to_string();
+    let far = json!({"type": "tile", "tile_id": "module-tile", "tile_kind": "module", "tile_params": params});
+    let mut stack = below(far, pane("c"));
+    stack["children"][0]["accordion"] = true.into();
+    let mut arranged = arranged(stack, revision);
+    arranged.desktops[0].active_pane_id = active.into();
+    world.daemon.emit(arranged);
+    world.settle();
+}
+
+#[test]
+fn a_command_that_opens_attns_menu_beside_its_tile_is_refused_out_of_view() {
+    let press = || TileRequestMessage {
+        desktop_id: "work/desktop_1".into(),
+        ..a_press()
+    };
+    for (command, menu) in [
+        (
+            r#""pr.chooseHarness", { id = "pr-1", anchor = "far.opens" }"#,
+            "harness-menu.claude",
+        ),
+        (r#""pr.newSession", { id = "pr-1" }"#, "harness-menu.claude"),
+        (
+            r#""chat.model", { id = "sess-chat", anchor = "far.opens" }"#,
+            "settings.route-picker",
+        ),
+    ] {
+        let mut world = over_a_chat(command);
+        unnoticed_in_any_frame(&mut world, "opens", press());
+        assert_eq!(focus(&world).as_deref(), Some(COMPOSER), "{command}");
+
+        unfold(&mut world, "module-tile", 3);
+        assert_eq!(
+            says(&world, "far.said").as_deref(),
+            Some(
+                "refused: The person does not see this screen, so it cannot open a menu for them. Ask them to go to it."
+            ),
+            "{command}"
+        );
+        world.gesture(|app| app.click(Target::key("far.opens")));
+        world.settle();
+        let bounds = world.screen().bounds(Target::key(menu));
+        assert!(
+            bounds.is_some_and(|[_, _, w, h]| w > 0.0 && h > 0.0),
+            "{command}: {bounds:?}"
+        );
+    }
+
+    let with_a_model =
+        r#""chat.model", { id = "sess-chat", model = "claude-sonnet-4-6", anchor = "far.opens" }"#;
+    let mut world = over_a_chat(with_a_model);
+    unnoticed_in_any_frame(&mut world, "sets", press());
+    assert_eq!(world.daemon.sent_of("chat_model").len(), 1);
+}
+
+#[test]
+fn a_menu_of_a_card_goes_with_its_chat_out_of_view_and_stays_out_of_an_agents_picture_of_it() {
+    let stack = || {
+        let mut stack = below(tile("m1", "machines"), pane("c"));
+        stack["children"][0]["accordion"] = true.into();
+        stack
+    };
+    let mut world = start_with(Daemon::scripted(), chat_session(None), |state| {
+        with_bots(state, false)
+    });
+    world.open_desktop();
+    world.daemon.emit(ModuleSourceEvent {
+        module: "notes".into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([(
+            "card.luau".to_owned(),
+            FAR.replace("PART", OVER_THE_WINDOW[0].0),
+        )]),
+        screens: vec![ModuleScreen {
+            name: "card".into(),
+            place: "chat".into(),
+            script: Some("card.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    });
+    let card = json!([{"_tag": "card", "id": "card/k1", "entry": 1, "module": "notes", "screen": "card", "text": "A card"}]);
+    emit(&mut world, 1, true, timeline(card, idle()));
+    let go_to = |world: &mut World, tile: &str, revision: i64| {
+        let mut arranged = arranged(stack(), revision);
+        arranged.desktops[0].active_pane_id = tile.into();
+        world.daemon.emit(arranged);
+        world.settle();
+    };
+    go_to(&mut world, "c", 2);
+    world.gesture(|app| app.click(Target::key("far.opens")));
+    assert_eq!(
+        says(&world, "far.said").as_deref(),
+        Some("1 presses, 0 picks, 0 dismissals")
+    );
+
+    go_to(&mut world, "m1", 3);
+    assert!(!over_the_window(&world), "{}", world.screen());
+    world.daemon.emit(TileRequestMessage {
+        request_id: "chat".into(),
+        desktop_id: "work/desktop_1".into(),
+        tile_id: "c".into(),
+        ..a_shot()
+    });
+    world.settle();
+    world.present();
+    let answer = world.daemon.sent_of("tile_result").remove(0);
+    assert!(answer["png"].is_string(), "{answer}");
+    assert!(!over_the_window(&world), "{}", world.screen());
+
+    go_to(&mut world, "c", 4);
+    assert!(over_the_window(&world), "it is back with its chat");
+}

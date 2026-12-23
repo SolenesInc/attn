@@ -79,11 +79,11 @@ impl Panel {
     }
 }
 
-pub(super) fn follow(panel: &mut Panel) -> bool {
+pub(super) fn follow(panel: &mut Panel, tx: &mut Tx) -> bool {
     let arrived = panel.previews.files.arrived();
     let read = !arrived.is_empty();
     for (then, contents) in arrived {
-        then(panel, contents);
+        then(panel, contents, tx);
     }
     let wanted: Vec<PathBuf> = panel
         .draft
@@ -146,7 +146,7 @@ fn download(panel: &mut Panel, key: (String, String), media_type: String, tx: &m
     let generation = panel.history.generation;
     let address = files::attachment(key.1.clone());
     let show =
-        move |panel: &mut Panel, contents: files::Contents| {
+        move |panel: &mut Panel, contents: files::Contents, _: &mut Tx| {
             if generation != panel.history.generation {
                 return;
             }
@@ -168,13 +168,13 @@ fn download(panel: &mut Panel, key: (String, String), media_type: String, tx: &m
                 ..FileOpenMessage::new()
             })
         },
-        move |panel, answer, _| {
+        move |panel, answer, tx| {
             let file = replied(answer)
                 .map_err(|failure| failure.say())
                 .and_then(|reply| files::opened(Answer::Reply(reply), panel.daemon.daemon()));
             match file {
                 Ok(file) => panel.previews.files.download(file, show),
-                Err(why) => show(panel, Err(why)),
+                Err(why) => show(panel, Err(why), tx),
             }
         },
         tx,

@@ -1,0 +1,6 @@
+{"seq":1,"t":6.964,"dir":"in","line":{"request_id":"4fj028933me","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":8.216,"dir":"out","line":{"response":{"request_id":"4fj028933me","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":3,"t":8.341,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"say hello"}]},"parent_tool_use_id":null}}
+{"seq":4,"t":8.382,"dir":"in","line":{"request_id":"c88ptbop1dj","type":"control_request","request":{"subtype":"mcp_status"}}}
+{"seq":5,"t":8.447,"dir":"out","line":{"response":{"request_id":"c88ptbop1dj","response":{"mcpServers":[]},"subtype":"success"},"type":"control_response"}}
+{"seq":6,"t":8.473,"dir":"exit","code":0}

@@ -50,13 +50,15 @@ func (e *ExitError) Kind() ErrorKind {
 }
 
 func (s *State) exited(ev Exited, to Effects) {
+	ended := s.endError(ev)
+	unanswered := cmp.Or(ended, ErrClosed)
+	s.spareEnded(unanswered, to)
 	calls, asks := s.d.Calls, s.d.Asks
 	s.d.Calls, s.d.Asks = nil, nil
 	s.d.Ended = true
 	s.touch()
-	ended := s.endError(ev)
 	for _, c := range calls {
-		to.Resolve(Resolve{Ref: c.Ref, Err: cmp.Or(ended, ErrClosed)})
+		to.Resolve(Resolve{Ref: c.Ref, Err: unanswered})
 	}
 	for _, a := range asks {
 		to.Cancel(Cancel{ID: a.ID})

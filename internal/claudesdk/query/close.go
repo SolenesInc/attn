@@ -10,10 +10,14 @@ import (
 // Close ends the query as the SDK's close() does: it ends stdin, sends SIGTERM if the CLI still runs
 // claudesdk.CloseGrace later and SIGKILL claudesdk.KillAfter after that, and returns once the CLI is gone.
 func (q *Query) Close() error {
-	q.shutdown(claudesdk.Close{At: now()})
+	q.BeginClose()
 	<-q.done
 	return nil
 }
+
+// BeginClose is Close without the wait, as the SDK's close() returns at once. Until the CLI is gone, a Call that
+// needs the CLI's answer rejects with claudesdk.ErrClosed.
+func (q *Query) BeginClose() { q.shutdown(claudesdk.Close{At: now()}) }
 
 func (q *Query) abort() {
 	q.mu.Lock()

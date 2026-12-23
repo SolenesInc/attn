@@ -105,7 +105,7 @@ your stake is the seed of this bump.
    generator for a new field, in this bump. The report says
    `has no sweep generator` or `appears in no sweep case`. Then run
    `go run ./scripts/sdk-parity sweep`. When it passes, the failure in
-   `bump.txt` is settled and does not count under step 7. Any other `sweep`
+   `bump.txt` is settled and does not count under step 8. Any other `sweep`
    failure is a failed check there.
 4. When `bump` prints `problem:` lines, classify each row they
    name in `internal/sdkparity/corpus/classification/<family>.txt`,
@@ -132,7 +132,7 @@ your stake is the seed of this bump.
    with no classification problems fails
    `TestTheStandInClaudeAnswersTheAccountsThePinnedCLIAnswered` until that file
    matches the new pin. `account-answers` uses a made-up sign-in and
-   reaches no host. When it fails, treat that as a failed check under step 7.
+   reaches no host. When it fails, treat that as a failed check under step 8.
 
    ```sh
    go run ./scripts/sdk-parity account-answers
@@ -151,7 +151,11 @@ your stake is the seed of this bump.
    the floor and `oldest-sdk`. To list the `ported` rows whose hash changed,
    compare the manifest's changed rows with
    `go run ./scripts/sdk-parity status --rows`.
-7. Move both reports to your stake, because `land` refuses untracked files:
+7. If [the drift seed](#the-drift-seed) is open, check each item an earlier bump
+   left on it against the new recordings, and port nothing in this bump. Note
+   on the drift seed which items still differ and which ones no recording
+   shows.
+8. Move both reports to your stake, because `land` refuses untracked files:
    `attn seed attach <stake> --path bump.txt --move`, and the same for
    `verify.txt`. Then act on the outcome.
    [The drift seed](#the-drift-seed) says how to find, plant and update it.
@@ -167,17 +171,17 @@ your stake is the seed of this bump.
 
    A failed `oldest-sdk` means the new CLI no longer serves the pin. Put
    that on the drift seed first.
-8. Harvest your stake with the landed commit or the drift seed as the reason.
+9. Harvest your stake with the landed commit or the drift seed as the reason.
 
 ## The drift seed
 
-There is one drift seed at a time, titled "SDK parity drift". Find it with
-`attn seed search "SDK parity drift"` and use the result that is planted or
-growing. It holds the work a bump left for a person or for port work, as one
-item per line, each with one check. A later run rewrites its body for the
-newest release (`attn seed export`, then `attn seed edit <id> -m -`) and
-adds a check for each new item (`attn seed check add`), so the work collects
-in one place. Plant it with
+There is one drift seed at a time, and its title starts with "SDK parity
+drift". Find it with `attn seed search "SDK parity drift"` and use the result
+that is planted or growing. It holds the work a bump left for a person or for
+port work, as one item per line, each with one check. A later run rewrites its
+body for the newest release (`attn seed export`, then
+`attn seed edit <id> -m -`) and adds a check for each new item
+(`attn seed check add`), so the work collects in one place. Plant it with
 `attn seed plant "SDK parity drift" -m <body> --check <item>...` only when
 none is open.
 

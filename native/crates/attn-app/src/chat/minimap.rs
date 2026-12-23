@@ -51,11 +51,15 @@ fn collect_turns(items: &[Item]) -> Vec<Turn> {
             .get("text")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        let prompt = compact_markdown(text, PROMPT_MAX_CHARS);
+        let pictures = super::pictures::of(item.row.value()).len();
+        let prompt = compact_markdown(
+            &super::composer_md::by_label(text, pictures),
+            PROMPT_MAX_CHARS,
+        );
         turns.push(Turn {
             row_index,
             row_key: item.key.clone(),
-            prompt: match super::pictures::of(item.row.value()).len() {
+            prompt: match pictures {
                 _ if !prompt.is_empty() => prompt,
                 0 => "User message".to_owned(),
                 count => super::pictures::counted(count),

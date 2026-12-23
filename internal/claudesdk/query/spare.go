@@ -102,7 +102,7 @@ func (s *Spare) Claim(p Prompt, o claudesdk.ClaimOptions) (*Query, error) {
 	}
 	s.taken = true
 	s.q.step(claudesdk.Claim{At: now(), Options: o})
-	go s.q.feed(p)
+	s.q.send(p)
 	return s.q, nil
 }
 
@@ -116,7 +116,8 @@ func (s *Spare) gone() bool {
 }
 
 // Claimed waits until the CLI answered the claim and the settings sent with it, as SpareProcess.claimed settles: a
-// *claudesdk.ClaimError says why it rejected.
+// *claudesdk.ClaimError says why it rejected, or the query's own error or claudesdk.ErrClosed that the query ended with
+// the claim under way.
 func (s *Spare) Claimed() (claudesdk.Claimed, error) {
 	<-s.claimed
 	return s.result, s.err

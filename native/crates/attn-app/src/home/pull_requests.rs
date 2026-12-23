@@ -493,18 +493,30 @@ fn ask_harness(state: &mut State, pr: &PR, beside: String, tx: &mut Tx) {
     );
 }
 
-pub(crate) fn start_session(state: &mut State, id: &str, beside: &str, choose: bool, tx: &mut Tx) {
+/// Starts a session for the pull request `id` with the harness last picked. To `choose`, or
+/// before any pick, opens the menu that asks for one at what `beside` gives.
+pub(crate) fn start_session(
+    state: &mut State,
+    id: &str,
+    beside: impl FnOnce(&State) -> Result<String, String>,
+    choose: bool,
+    tx: &mut Tx,
+) -> Result<(), String> {
     let Some(pr) = (state.facts.pull_requests.prs.iter())
         .find(|pr| pr.id == id)
         .cloned()
     else {
-        return;
+        return Ok(());
     };
     let last = crate::harness_menu::last_pick(&state.facts.settings, &state.facts.harnesses);
     match last.filter(|_| !choose) {
         Some(agent) => crate::picker::pull_request::open_in_worktree(state, &pr, agent, tx),
-        None => ask_harness(state, &pr, beside.to_owned(), tx),
+        None => {
+            let beside = beside(state)?;
+            ask_harness(state, &pr, beside, tx);
+        }
     }
+    Ok(())
 }
 
 pub(crate) fn open(state: &mut State, id: &str, url: &str, tx: &mut Tx) {

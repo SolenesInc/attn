@@ -1261,6 +1261,26 @@ fn resting_on_a_row_shows_the_chain_peek_of_attn_s_sidebar_from_the_sessions_scr
     assert_eq!(peeked(MODULE_SCREEN), native);
 }
 
+#[test]
+fn the_chain_peek_goes_as_the_asks_screen_opens_over_the_sessions_screen() {
+    for screen in ["", MODULE_SCREEN] {
+        let mut initial = with_a_chain();
+        let settings = initial.settings.get_or_insert_with(BTreeMap::new);
+        settings.insert("asks_enabled".into(), "true".into());
+        initial.asks = Some(vec![ask("a-1", "tb", "Which?", 5, vec![prose("One.")])]);
+        let mut world = started(initial, screen);
+        rest_on(&mut world, Target::role("list-item").name("Open tb"));
+        assert!(has(&world, PEEK), "{screen:?}");
+
+        world.gesture(|app| app.key(chord(Action::DockAsks)));
+        world.advance(std::time::Duration::from_secs(1));
+        assert_eq!(name(&world, "asks.ask").as_deref(), Some("Which?"));
+        let drawn = (world.runtime().elements().iter())
+            .any(|e| (e.key.as_deref()).is_some_and(|key| key.ends_with(PEEK)));
+        assert!(!drawn, "{screen:?}");
+    }
+}
+
 /// Whether the chain peek of a row stands open, and the ask on screen, as the pointer rests on the
 /// row and after it presses the mark of the row's asks.
 fn asks_from_a_peeked_row(screen: &str) -> [(bool, Option<String>); 2] {

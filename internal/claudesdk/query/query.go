@@ -79,7 +79,7 @@ func Start(ctx context.Context, p Params) (*Query, error) {
 	if err != nil {
 		return nil, err
 	}
-	go q.feed(p.Prompt)
+	q.send(p.Prompt)
 	return q, nil
 }
 
@@ -123,7 +123,7 @@ type Warm struct {
 }
 
 func (w *Warm) Query(p Prompt) *Query {
-	w.once.Do(func() { go w.q.feed(p) })
+	w.once.Do(func() { w.q.send(p) })
 	return w.q
 }
 

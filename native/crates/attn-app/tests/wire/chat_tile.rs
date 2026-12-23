@@ -100,15 +100,6 @@ pub(super) fn start_with(
     session: Session,
     shape: impl FnOnce(InitialStateMessage) -> InitialStateMessage,
 ) -> World {
-    start_sized(daemon, session, (1400.0, 900.0), shape)
-}
-
-fn start_sized(
-    daemon: Daemon,
-    session: Session,
-    size: (f32, f32),
-    shape: impl FnOnce(InitialStateMessage) -> InitialStateMessage,
-) -> World {
     let daemon = daemon.state(shape(InitialStateMessage {
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![Profile {
@@ -121,7 +112,7 @@ fn start_sized(
         desktops: Some(vec![desktop(pane("c"), 1)]),
         ..InitialStateMessage::new()
     }));
-    World::start_sized(daemon, size)
+    World::start_sized(daemon, (1400.0, 900.0))
 }
 
 pub(super) fn emit(world: &mut World, n: i64, fresh: bool, load: Value) {
@@ -174,7 +165,7 @@ fn selected(world: &World) -> Option<String> {
     world.screen().get(Target::key(VIEW)).active_descendant
 }
 
-fn says(world: &World, words: &str) -> bool {
+pub(super) fn says(world: &World, words: &str) -> bool {
     world
         .screen()
         .descendants(Target::key("tile.c"))
@@ -1157,18 +1148,8 @@ fn words_being_written_stay_in_the_composer_while_the_chat_leaves_the_desktop() 
     assert_eq!(composed(&world), "half a thought");
 }
 
-/// Desktop 1 with the chat beside a second one whose pane `d` is active, after `shown` is the
-/// profile's current desktop.
+/// Makes `shown` the profile's current desktop, beside desktop 1 with its two chats and `d` active.
 fn beside_a_second_chat(world: &mut World, shown: &str, revision: i64) {
-    let mut first = desktop(split(vec![pane("c"), pane("d")]), revision);
-    first.active_pane_id = "d".into();
-    first.panes.push(DesktopPane {
-        desktop_id: DESKTOP.into(),
-        pane_id: "d".into(),
-        session_id: "sess-chat-2".into(),
-        kind: "chat".into(),
-        ..DesktopPane::default()
-    });
     let second = Desktop {
         id: "work/desktop_2".into(),
         profile_id: "work".into(),
@@ -1185,7 +1166,7 @@ fn beside_a_second_chat(world: &mut World, shown: &str, revision: i64) {
             current_desktop_id: shown.into(),
             ..Profile::default()
         },
-        desktops: vec![first, second],
+        desktops: vec![two_panes("d", revision), second],
         ..ProfileArrangementChangedMessage::new()
     });
     world.settle();
@@ -1193,17 +1174,8 @@ fn beside_a_second_chat(world: &mut World, shown: &str, revision: i64) {
 
 #[test]
 fn a_chat_left_while_writing_does_not_take_the_keyboard_back_from_the_chat_beside_it() {
-    let wide = (1800.0, 900.0);
-    let mut world = start_sized(Daemon::scripted(), chat_session(None), wide, |mut state| {
-        state.sessions.get_or_insert_default().push(Session {
-            id: "sess-chat-2".into(),
-            label: "Chat 2".into(),
-            ..chat_session(None)
-        });
-        state
-    });
-    world.open_desktop();
-    emit(&mut world, 1, true, timeline(rows(), idle()));
+    let mut world = two_chats(Daemon::scripted());
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
     world.gesture(|app| app.type_text("half a thought"));
     world.settle();
     assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
@@ -1963,19 +1935,18 @@ fn desktop_switch_preserves_open_work_selection_and_user_fold() {
     assert!(world.runtime_is_at_rest());
 }
 
-#[test]
-fn smart_stash_saves_pops_opens_menu_and_shares_across_chat_tiles() {
-    let daemon = Daemon::scripted();
-    let other_session = "sess-chat-2";
-    let other_courier = "wire-client/sess-chat-2";
-    let two_panes = Desktop {
+pub(super) const OTHER_SESSION: &str = "sess-chat-2";
+
+/// Desktop 1 with `SESSION`'s chat in pane `c` and `OTHER_SESSION`'s in pane `d`.
+fn two_panes(active: &str, revision: i64) -> Desktop {
+    Desktop {
         id: DESKTOP.into(),
         profile_id: "work".into(),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
         tree_json: split(vec![pane("c"), pane("d")]).to_string(),
-        active_pane_id: "c".into(),
+        active_pane_id: active.into(),
         panes: vec![
             DesktopPane {
                 desktop_id: DESKTOP.into(),
@@ -1987,14 +1958,18 @@ fn smart_stash_saves_pops_opens_menu_and_shares_across_chat_tiles() {
             DesktopPane {
                 desktop_id: DESKTOP.into(),
                 pane_id: "d".into(),
-                session_id: other_session.into(),
+                session_id: OTHER_SESSION.into(),
                 kind: "chat".into(),
                 ..DesktopPane::default()
             },
         ],
-        revision: 1,
+        revision,
         ..Desktop::default()
-    };
+    }
+}
+
+/// A desktop with two idle chats: `SESSION` in pane `c` and `OTHER_SESSION` in pane `d`.
+pub(super) fn two_chats(daemon: Daemon) -> World {
     let daemon = daemon.state(InitialStateMessage {
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![Profile {
@@ -2006,22 +1981,30 @@ fn smart_stash_saves_pops_opens_menu_and_shares_across_chat_tiles() {
         sessions: Some(vec![
             chat_session(None),
             Session {
-                id: other_session.into(),
+                id: OTHER_SESSION.into(),
                 label: "Chat 2".into(),
                 ..chat_session(None)
             },
         ]),
-        desktops: Some(vec![two_panes]),
+        desktops: Some(vec![two_panes("c", 1)]),
         ..InitialStateMessage::new()
     });
     let mut world = World::start_sized(daemon, (1800.0, 900.0));
     world.open_desktop();
     emit(&mut world, 1, true, timeline(rows(), idle()));
-    world
-        .daemon
-        .deliver(other_courier, 1, true, &timeline(rows(), idle()));
+    world.daemon.deliver(
+        "wire-client/sess-chat-2",
+        1,
+        true,
+        &timeline(rows(), idle()),
+    );
     world.settle();
+    world
+}
 
+#[test]
+fn smart_stash_saves_pops_opens_menu_and_shares_across_chat_tiles() {
+    let mut world = two_chats(Daemon::scripted());
     world.gesture(|app| app.click(Target::key(COMPOSER)));
     world.settle();
     world.gesture(|app| app.type_text("first draft"));
@@ -2233,11 +2216,14 @@ fn a_working_chat_steers_on_return_queues_on_mod_return_and_says_which_waits() {
         json!([["s", ["state", "inbox"], [
             {"input": "i1", "text": "use the other branch", "steer": true},
             {"input": "i2", "text": "then run clippy", "steer": false},
+            {"input": "i3", "text": "match [Picture 1]", "steer": false,
+             "pictures": [{"id": "p1", "media_type": "image/png", "width": 40, "height": 30}]},
         ]]]),
     );
     for (item, standing, words) in [
         (0, "Steering", "use the other branch"),
         (1, "Queued", "then run clippy"),
+        (2, "Queued", "match Picture 1"),
     ] {
         let said: Vec<String> = world
             .screen()

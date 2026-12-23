@@ -1076,6 +1076,21 @@ describe('the pictures of a message', () => {
       ),
   )
 
+  it.effect('are chips where the message names them, which open full screen', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const text = 'Is [Picture 2] like [Picture 1], or [Picture 3]?'
+        yield* shows(w, chatOf([asked('u', text, { pictures: [shot('a'), shot('b')] })]))
+        yield* sees(w, 'Is \u00a0Picture 2\u00a0 like \u00a0Picture 1\u00a0, or [Picture 3]?')
+        yield* draw(w, 'Picture 1', 'Picture 2')
+        yield* w.answer(loads(w, 'a'), 'shot:a')
+        yield* w.answer(loads(w, 'b'), 'shot:b')
+        yield* w.press(button('Picture 2'))
+        assert.deepInclude(yield* galleryIn(w), { at: 1 })
+      }),
+    ),
+  )
+
   it.effect('say why one is missing, and try again when asked or when the home is back', () =>
     opened((w) =>
       Effect.gen(function* () {

@@ -1,10 +1,12 @@
 import { Image, Pressable } from '@effect/ui-native/kit'
+import type * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
-import { counted } from 'attn-phone-core/chat/words'
+import { counted, pictureNames } from 'attn-phone-core/chat/words'
 import { Effect, Schema } from 'effect'
 import { AppMessage, type ChatPicture, type GalleryPicture, type OpenSession, type Zoom } from '../model'
 import { ImageRefusedError, Phone } from '../Phone'
 import type { ChatPalette, H } from '../ui'
+import { RoundedWords, roundedBackdrop } from '../roundedText'
 import { Icon, Spinner } from './Marks'
 
 export const PictureState = Schema.Union([
@@ -180,6 +182,33 @@ export const SentPictures = (
           .children(
             h.text.style({ fontSize: 13, fontWeight: '600', color: palette.accent }).children('Try again'),
           ),
+  )
+}
+
+export const SaidWithChips = (
+  h: H,
+  look: Native.TextElement<AppMessage, any, Native.TextEvents>,
+  said: string,
+  {
+    chip,
+    ids,
+    opens,
+  }: { readonly chip: string; readonly ids: ReadonlyArray<string>; readonly opens: boolean },
+) => {
+  const pieces = pictureNames(said, ids.length)
+  if (pieces.every((piece) => typeof piece === 'string')) return look.children(said)
+  const Chip = (at: number, label: string) => {
+    const name = h.text.style({ fontWeight: '500' })
+    const pressed = name
+      .prop('accessibilityRole', 'button')
+      .prop('accessibilityLabel', label)
+      .on('press', () => AppMessage.PressedPicture({ ids, id: ids[at]! }))
+    return RoundedWords(h, { color: chip, radius: 5, above: 1, sides: 8 }, opens ? pressed : name, label)
+  }
+  return roundedBackdrop.children(
+    look.children(
+      ...pieces.map((piece) => (typeof piece === 'string' ? piece : Chip(piece.at, piece.label))),
+    ),
   )
 }
 

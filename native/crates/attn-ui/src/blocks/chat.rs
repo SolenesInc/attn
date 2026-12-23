@@ -1,4 +1,6 @@
-use rune::{Color, El, TextHighlight, col, row};
+use std::ops::Range;
+
+use rune::{Color, El, PillStyle, Pixels, TextHighlight, col, row};
 use rune_kit::ScrollBar;
 
 use crate::Tokens;
@@ -1107,9 +1109,48 @@ pub enum WaitingAs {
     Sending,
 }
 
+/// A picture or file in a line of words, as the composer draws it.
+pub fn chat_chip(t: &Tokens) -> PillStyle {
+    PillStyle::new().bg(t.bg_elevated).fg(t.text_primary)
+}
+
+/// [`chat_chip`] in a message the person sent, whose bubble has the composer chip's colour.
+pub fn said_chip(t: &Tokens) -> PillStyle {
+    chat_chip(t).bg(t.bg_panel)
+}
+
+/// A line of words with a chip over each range, and the picture before the chip's label.
+#[derive(Clone, Default)]
+pub struct Chipped {
+    pub text: String,
+    pub chips: Vec<(Range<usize>, Option<Pixels>)>,
+}
+
+impl From<String> for Chipped {
+    fn from(text: String) -> Chipped {
+        Chipped {
+            text,
+            chips: Vec::new(),
+        }
+    }
+}
+
+fn chipped_line(line: Chipped, ink: rune::Color, t: &Tokens) -> El {
+    let chip = chat_chip(t);
+    let drawn = words(line.text, Type::Small, ink);
+    (line.chips.into_iter())
+        .fold(drawn, |drawn, (at, picture)| match picture {
+            Some(picture) => drawn.pill_with_image(at, chip, picture),
+            None => drawn.pill(at, chip),
+        })
+        .single_line()
+        .truncate()
+        .min_w(0.0)
+}
+
 pub struct Waiting {
     pub key: String,
-    pub text: String,
+    pub said: Chipped,
     pub standing: WaitingAs,
     pub act: Option<El>,
 }
@@ -1125,13 +1166,7 @@ pub fn chat_queue_tray(key: impl Into<String>, items: Vec<Waiting>, t: &Tokens) 
             .key(item.key)
             .child(icon(glyph, IconSize::Small, t.text_tertiary))
             .child(words(says, Type::Tag, t.text_tertiary).single_line())
-            .child(
-                words(item.text, Type::Small, t.text_secondary)
-                    .single_line()
-                    .truncate()
-                    .shrink()
-                    .min_w(0.0),
-            )
+            .child(chipped_line(item.said, t.text_secondary, t).shrink())
             .children(item.act)
     });
     let tray = door::gap(col().w_full(), Space::S2)
@@ -1199,7 +1234,7 @@ pub fn chat_stash_drawer(
 
 pub fn chat_stash_row(
     key: impl Into<String>,
-    snippet: String,
+    snippet: Chipped,
     highlighted: bool,
     delete: El,
     t: &Tokens,
@@ -1227,13 +1262,7 @@ pub fn chat_stash_row(
         ),
         Space::S8,
     )
-    .child(
-        words(snippet, Type::Small, ink)
-            .single_line()
-            .truncate()
-            .grow(1.0)
-            .min_w(0.0),
-    )
+    .child(chipped_line(snippet, ink, t).grow(1.0))
     .child(delete);
     door::corner(layers::pressable(line, ground, t), Radius::Control)
 }
@@ -1366,8 +1395,8 @@ pub fn chat_field(
     crate::system::text_input(edit, Type::Body)
         .rich_style(door::composer_rich_style(t))
         .pill_style({
-            let (bg, fg) = (t.bg_elevated, t.text_primary);
-            move |_| rune::PillStyle::new().bg(bg).fg(fg)
+            let chip = chat_chip(t);
+            move |_| chip
         })
         .w_full()
         .max_h(COMPOSER_MAX_H)

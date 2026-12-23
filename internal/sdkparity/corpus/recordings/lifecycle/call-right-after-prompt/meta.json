@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/call-right-after-prompt",
+  "scenario_sha256": "add2254ef1e8367ea24c782208142af7cb5945d143bf341029101a399d1763ea",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 631,
+  "identical_runs": 10
+}

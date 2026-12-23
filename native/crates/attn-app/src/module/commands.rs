@@ -48,6 +48,7 @@ enum Target {
 enum Confirm {
     None,
     UnlessBuiltIn,
+    InItsOwnDialog,
 }
 
 struct CommandSpec {
@@ -64,24 +65,28 @@ const fn cmd(name: &'static str, target: Target) -> CommandSpec {
     }
 }
 
+const fn cmd_that_confirms(name: &'static str, target: Target, confirm: Confirm) -> CommandSpec {
+    CommandSpec {
+        name,
+        target,
+        confirm,
+    }
+}
+
 const COMMANDS: &[CommandSpec] = &[
     cmd("pr.refresh", Target::PullRequest),
     cmd("pr.open", Target::PullRequest),
     cmd("pr.newSession", Target::PullRequest),
     cmd("pr.chooseHarness", Target::PullRequest),
-    CommandSpec {
-        name: "pr.approve",
-        target: Target::PullRequest,
-        confirm: Confirm::UnlessBuiltIn,
-    },
-    cmd("pr.merge", Target::PullRequest),
+    cmd_that_confirms("pr.approve", Target::PullRequest, Confirm::UnlessBuiltIn),
+    cmd_that_confirms("pr.merge", Target::PullRequest, Confirm::InItsOwnDialog),
     cmd("pr.mute", Target::PullRequest),
     cmd("pr.muteAuthor", Target::PullRequest),
     cmd("pr.muteRepo", Target::PullRequest),
     cmd("desktop.goTo", Target::Desktop),
     cmd("seed.open", Target::Seed),
     cmd("seed.wakeNow", Target::Seed),
-    cmd("seed.cancelWait", Target::Seed),
+    cmd_that_confirms("seed.cancelWait", Target::Seed, Confirm::InItsOwnDialog),
     cmd("seed.resumeHere", Target::Seed),
     cmd("seed.handOver", Target::Seed),
     cmd("asks.show", Target::Ask),
@@ -109,7 +114,7 @@ const COMMANDS: &[CommandSpec] = &[
     cmd("bot.cancel", Target::Bot),
     cmd("bot.set", Target::Bot),
     cmd("bot.revert", Target::Bot),
-    cmd("bot.remove", Target::Bot),
+    cmd_that_confirms("bot.remove", Target::Bot, Confirm::InItsOwnDialog),
     cmd("bot.page", Target::Bot),
     cmd("routine.new", Target::Routine),
     cmd("routine.set", Target::Routine),
@@ -121,6 +126,10 @@ const COMMANDS: &[CommandSpec] = &[
 const LINK_OPEN: &str = "link.open";
 const FILE_OPEN: &str = "file.open";
 const CANCELLED: &str = "Cancelled";
+const CONFIRMS_OUT_OF_VIEW: &str =
+    "The person does not see this screen, so it cannot ask them to confirm. Ask them to go to it.";
+const MENU_OUT_OF_VIEW: &str =
+    "The person does not see this screen, so it cannot open a menu for them. Ask them to go to it.";
 
 struct Prompt {
     title: String,
@@ -195,11 +204,21 @@ pub(super) fn run(
     tx: &mut Tx,
 ) {
     if let Some(spec) = COMMANDS.iter().find(|c| c.name == command) {
-        if spec.confirm == Confirm::UnlessBuiltIn && !super::is_shipped_builtin(&state.facts, tile)
-        {
-            return ask_confirm(state, tile, spec, args, outcome);
+        let confirm = match spec.confirm {
+            Confirm::UnlessBuiltIn if super::is_shipped_builtin(&state.facts, tile) => {
+                Confirm::None
+            }
+            confirm => confirm,
+        };
+        if confirm != Confirm::None && !super::seen(state).contains(tile) {
+            return outcome.refused(CONFIRMS_OUT_OF_VIEW);
         }
-        return execute(state, tile, spec, args, outcome, tx);
+        return match confirm {
+            Confirm::UnlessBuiltIn => ask_confirm(state, tile, spec, args, outcome),
+            Confirm::None | Confirm::InItsOwnDialog => {
+                execute(state, tile, spec, args, outcome, tx);
+            }
+        };
     }
     match (AS_KEYS.iter()).find(|action| action.id() == command) {
         Some(action) if crate::dispatch(state, action.clone(), tx) => outcome.ok(),
@@ -388,6 +407,19 @@ fn drawing_name(tile: &TileKey) -> String {
     }
 }
 
+/// What one of attn's own menus opens beside for a command run from `tile`: the part that its
+/// `anchor` names, else the whole tile. Refused where the person does not see the tile, because
+/// the menu would hold their keyboard beside a part that is gone.
+fn menu_anchor(state: &State, tile: &TileKey, args: &Args) -> Result<String, String> {
+    if !super::seen(state).contains(tile) {
+        return Err(MENU_OUT_OF_VIEW.into());
+    }
+    Ok(match args.text("anchor").filter(|key| !key.is_empty()) {
+        Some(key) => attn_tile::part_key(&drawing_name(tile), &key),
+        None => format!("tile.{}", tile.tile),
+    })
+}
+
 fn keyboard_of(tile: &TileKey) -> Option<String> {
     (tile.desktop != super::SIDEBAR && tile.desktop != super::TITLE_BAR)
         .then(|| format!("tile.{}.render", tile.tile))
@@ -545,11 +577,6 @@ fn on_pull_request(
     outcome: Outcome,
     tx: &mut Tx,
 ) {
-    let anchor = || {
-        args.text("anchor")
-            .map(|key| attn_tile::part_key(&tile.tile, &key))
-            .unwrap_or_else(|| format!("tile.{}", tile.tile))
-    };
     match command {
         "pr.refresh" => {
             let ran = at_home(REFRESH_PRS_ID.to_owned(), RefreshPRsMessage::new());
@@ -578,10 +605,12 @@ fn on_pull_request(
             if let Err(why) = find_pr(state, &id) {
                 return outcome.refused(why);
             }
-            let beside = anchor();
             let choose = command == "pr.chooseHarness";
-            crate::home::pull_requests::start_session(state, &id, &beside, choose, tx);
-            outcome.ok();
+            let beside = |state: &State| menu_anchor(state, tile, args);
+            match crate::home::pull_requests::start_session(state, &id, beside, choose, tx) {
+                Ok(()) => outcome.ok(),
+                Err(why) => outcome.refused(why),
+            }
         }
         "pr.approve" => {
             let Some(id) = args.text("id") else {
@@ -968,8 +997,9 @@ fn on_agent(
                     return Err(format!("open {name}'s chat before changing its model"));
                 }
                 let part = tile
-                    .zip(args.text("anchor").filter(|k| !k.is_empty()))
-                    .map(|(tile, key)| attn_tile::part_key(&drawing_name(tile), &key));
+                    .filter(|_| args.text("anchor").is_some_and(|key| !key.is_empty()))
+                    .map(|tile| menu_anchor(state, tile, args))
+                    .transpose()?;
                 let anchor = part
                     .or_else(|| crate::chat::chip_mounted(state, &id).then(|| target.chip_key()));
                 crate::settings::open_route_picker_at(state, target, anchor, None, tx);

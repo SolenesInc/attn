@@ -24,6 +24,7 @@ mod run;
 mod session;
 
 pub(super) use run::after;
+pub use run::stopped_by_a_panic;
 
 use std::path::{Path, PathBuf};
 

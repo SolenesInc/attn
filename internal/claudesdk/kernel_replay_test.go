@@ -109,6 +109,8 @@ type kernel struct {
 	// parked says a prewarmed spare has no claim yet: it has no query, so its yields wait in held and its end fails
 	// no one.
 	parked bool
+	// afterQueryError holds a claimed error the reference writes behind the query's.
+	afterQueryError []json.RawMessage
 	// methods names the Query method behind each call's Ref.
 	methods map[string]string
 }
@@ -645,7 +647,11 @@ func (k *kernel) Resolve(r claudesdk.Resolve) {
 	}
 	if r.Ref == claudesdk.ClaimedRef && r.Err != nil {
 		line, _ := json.Marshal(portdriver.ErrorLine("claimed", r.Err))
-		k.got.Errors = append(k.got.Errors, line)
+		if portdriver.ClaimedFollowsQueryError(r.Err) {
+			k.afterQueryError = append(k.afterQueryError, line)
+		} else {
+			k.got.Errors = append(k.got.Errors, line)
+		}
 	}
 	if method, ok := k.methods[r.Ref]; ok && r.Err != nil {
 		line, _ := json.Marshal(portdriver.ErrorLine("call:"+method, r.Err))
@@ -683,7 +689,7 @@ func (k *kernel) Ended(e claudesdk.Ended) {
 	}
 	if e.Err != nil && !(k.parked && k.state.Ready()) {
 		line, _ := json.Marshal(portdriver.ErrorLine(k.source, e.Err))
-		k.got.Errors = append(k.got.Errors, line)
+		k.got.Errors = append(append(k.got.Errors, line), k.afterQueryError...)
 		k.event("error")
 	}
 	k.event("end")

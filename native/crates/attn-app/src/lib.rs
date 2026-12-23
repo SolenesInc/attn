@@ -11,6 +11,7 @@ pub mod audio;
 pub mod automation;
 mod automations;
 pub mod browser;
+mod build;
 mod calendar;
 mod callouts;
 mod chat;
@@ -20,6 +21,7 @@ mod closing;
 mod cold;
 mod connection;
 mod context_cap;
+pub mod crash_log;
 mod crew;
 pub mod daemon;
 mod deep_link;
@@ -965,6 +967,7 @@ fn quit(state: &mut State, tx: &mut Tx) {
     browser::quit();
     instance::remove_app_pid();
     frame_recorder::stop();
+    crash_log::quits_in_order();
 }
 
 fn main_closed(state: &mut State, tx: &mut Tx) {

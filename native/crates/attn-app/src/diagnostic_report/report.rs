@@ -276,10 +276,10 @@ fn build_identity() -> Value {
         .filter(|f| !f.is_empty())
         .unwrap_or("unknown");
     json!({
-        "version": stamp(option_env!("ATTN_BUILD_VERSION")),
+        "version": crate::build::version(),
         "sourceFingerprint": fingerprint,
-        "gitCommit": stamp(option_env!("ATTN_BUILD_GIT_COMMIT")),
-        "buildTime": stamp(option_env!("ATTN_BUILD_TIME")),
+        "gitCommit": crate::build::commit(),
+        "buildTime": crate::build::time(),
         "instance": option_env!("ATTN_BUILD_INSTANCE").filter(|i| !i.is_empty()).unwrap_or("default"),
         "snapshotFormat": attn_term::SNAPSHOT_FORMAT,
         "sourceDirty": if fingerprint.starts_with("tree:") {
@@ -291,10 +291,6 @@ fn build_identity() -> Value {
         },
         "dirtyPaths": dirty_paths(option_env!("ATTN_BUILD_SOURCE_DIRTY_PATHS_BASE64").unwrap_or("")),
     })
-}
-
-fn stamp(value: Option<&str>) -> &str {
-    value.filter(|v| !v.is_empty()).unwrap_or("unknown")
 }
 
 fn dirty_paths(encoded: &str) -> Vec<String> {

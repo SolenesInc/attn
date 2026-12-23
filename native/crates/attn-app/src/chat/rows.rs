@@ -14,7 +14,7 @@ use rune_kit::Markdown;
 use serde_json::Value;
 
 use crate::State;
-use crate::markdown::images;
+use crate::markdown::{images, links};
 
 const MSG_COPY_INDEX: usize = usize::MAX;
 const CALL_COPY_INDEX: usize = usize::MAX - 1;
@@ -334,8 +334,8 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             let session_measure = ctx.session.to_owned();
             let key_measure = ctx.key.to_owned();
             let said = text(value, "text");
-            let named = super::files::linked_by_name(said);
-            let body = note_markdown(ctx, &named, false, t.text_primary, t).on_layout_tx(
+            let named = super::pictures::linked(&super::files::linked_by_name(said), &ctx.sent);
+            let body = said_markdown(ctx, &named, t).on_layout_tx(
                 move |s: &mut State, [_, _, _, h], tx: &mut Tx| {
                     super::record_user_height(s, &session_measure, &key_measure, h, tx)
                 },
@@ -546,6 +546,31 @@ fn first_paragraph(thought: &str) -> Said {
     }))
 }
 
+fn said_markdown(ctx: &RowCtx<'_>, source: &str, t: &Tokens) -> El {
+    let chips = super::pictures::link_chips(ctx.session, &ctx.sent, ctx.pictures, t);
+    let (session, pressed, menu) = (ctx.session.to_owned(), document(ctx), document(ctx));
+    let note = Markdown::new(source.to_owned())
+        .selectable(true)
+        .input_transform(attn_ui::markdown::typeset(source))
+        .style(attn_ui::system::note_style(t.text_primary, t));
+    let chipped = move |note: Markdown| {
+        note.link_pill(chips)
+            .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
+                match super::pictures::in_link(href) {
+                    Some(id) => super::pictures::open(state, &session, id, tx),
+                    None => links::follow_pressed(state, &pressed, href, tx),
+                }
+            })
+            .on_link_secondary(move |_: &mut State, href: &str, at, tx: &mut Tx| {
+                match super::pictures::in_link(href) {
+                    Some(_) => tx.live_only(),
+                    None => links::menu(&menu, href, at, links::follow, tx),
+                }
+            })
+    };
+    following(ctx, source, note, chipped, t)
+}
+
 fn note_markdown(
     ctx: &RowCtx<'_>,
     source: &str,
@@ -559,15 +584,22 @@ fn note_markdown(
         .selectable(true)
         .input_transform(attn_ui::markdown::typeset(source))
         .style(style);
-    following(ctx, source, note, t)
+    following(ctx, source, note, |note| note, t)
 }
 
-/// `markdown` with its links opening from the agent's machine, and its pictures read from there.
-fn following(ctx: &RowCtx<'_>, source: &str, markdown: Markdown, t: &Tokens) -> El {
+/// `markdown` with its links opening from the agent's machine, its pictures read from there, and
+/// what `own` changes of either.
+fn following(
+    ctx: &RowCtx<'_>,
+    source: &str,
+    markdown: Markdown,
+    own: impl FnOnce(Markdown) -> Markdown,
+    t: &Tokens,
+) -> El {
     let doc = document(ctx);
     let shown = images::in_message(source, &doc);
     let pictures = Rc::new(ctx.pictures.of_message(ctx.session, ctx.doc_host, &shown));
-    let markdown = crate::markdown::linked(markdown, doc, pictures, t);
+    let markdown = own(crate::markdown::linked(markdown, doc, pictures, t));
     let drawn = attn_ui::system::dress(markdown, t).build(attn_ui::kit(t));
     let copied = (ctx.pictures)
         .copied_in_message(ctx.session, ctx.doc_host, &shown)
@@ -627,7 +659,7 @@ fn assistant_markdown(ctx: &RowCtx<'_>, source: &str, streaming: bool, t: &Token
             crate::markdown::with_copy(card, frame, &view, copied, &tok)
         });
     let md = crate::markdown::diagrams(md, bars, &style, t);
-    following(ctx, source, md.style(style), t)
+    following(ctx, source, md.style(style), |md| md, t)
 }
 
 struct CallPresentation {

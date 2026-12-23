@@ -129,6 +129,7 @@ mod wire {
     mod module_subjects;
     mod module_surfaces;
     mod module_titled;
+    mod module_unseen;
     mod modules;
     mod new_agent;
     mod notebook;

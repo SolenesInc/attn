@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/startup-call-right-after-prompt",
+  "scenario_sha256": "3677548ff01077ffbc202e8836ef7b9b744776fa1898b6f63024710771ba1330",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 869,
+  "identical_runs": 10
+}

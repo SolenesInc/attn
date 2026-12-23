@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/spare-claim-open-at-abort",
+  "scenario_sha256": "b7616b4302b092b1b097a550880c935f6dcd9f02751edb616aefa0e0a277cadb",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 747,
+  "identical_runs": 10
+}

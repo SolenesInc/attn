@@ -28,6 +28,10 @@ const (
 	FakeCostUSD        = 0.0042
 )
 
+// SpareEndsAtClaim is a system instruction that ends a spare with exit 3 when a claim brings it, before it answers the
+// claim. A cold claude takes it as any other instruction.
+const SpareEndsAtClaim = "End the spare at its claim."
+
 // Spare is a stand-in claude started ahead of a model call, waiting on stdin.
 type Spare struct {
 	Argv   []string
@@ -122,6 +126,9 @@ func claudeSpare(cfg config) int {
 			case "initialize":
 				answer = map[string]any{"models": ClaudeModels, "claude_code_version": ClaudeVersion}
 			case "claim_session":
+				if message.Request.AppendSystemPrompt == SpareEndsAtClaim {
+					return 3
+				}
 				claimed = true
 				asked.Dir = message.Request.Cwd
 				asked.Prompt = message.Request.AppendSystemPrompt

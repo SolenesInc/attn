@@ -4,20 +4,23 @@ use std::sync::Arc;
 
 use attn_protocol::{AttachmentOwner, ChatPicture};
 use attn_ui::Tokens;
-use attn_ui::blocks::chat_pictures;
+use attn_ui::blocks::{chat_pictures, said_chip};
 use attn_ui::glyph;
 use attn_ui::system::{IconSize, icon_button, image_tile, tile_number};
-use rune::{ClipboardImage, El, SurfaceFit, Tx};
+use rune::{ClipboardImage, El, PillStyle, Pixels, SurfaceFit, Tx};
 use serde_json::Value;
 
-use super::composer_md::picture_label;
-use super::talk::{self, Attached};
+use super::composer_md::{self, picture_label};
+use super::talk::{self, Attached, Held};
 use crate::State;
 use crate::asks::attach::{Chunked, TILE, Uploaded, discard_upload, read_png, upload};
+use crate::files::brought_name;
 use crate::markdown::images::{self, CHAT_PICTURE_WIDTH, Pictures};
+use crate::markdown::links::{Target, resolve};
 
 const SAID_HEIGHT: f32 = 210.0;
 const SAID_LEAST: f32 = 24.0;
+const LINK: &str = "chat-picture:";
 
 pub(super) fn of(value: &Value) -> Vec<ChatPicture> {
     (value.get("pictures").and_then(Value::as_array))
@@ -45,16 +48,40 @@ pub(super) fn add(state: &mut State, session: &str, image: &ClipboardImage, tx: 
         state.window.notify(said, tx);
         return;
     }
+    let (width, height) = image.size();
+    let held = hold(state, session, png, (width.into(), height.into()));
+    talk::attach(state, session, held.clone());
+    send_up(state, session, &held, tx);
+}
+
+/// A new picture of the chat, drawn from `png`.
+pub(super) fn hold(
+    state: &mut State,
+    session: &str,
+    png: Arc<[u8]>,
+    (width, height): (i64, i64),
+) -> Held {
     let id = uuid::Uuid::new_v4().to_string();
     images::hold_chat(state, session, &id, png.clone());
-    let (width, height) = image.size();
     let picture = ChatPicture {
-        id: id.clone(),
+        id,
         media_type: "image/png".into(),
-        width: width.into(),
-        height: height.into(),
+        width,
+        height,
     };
-    talk::attach(state, session, picture);
+    Held {
+        picture,
+        png: Some(png),
+    }
+}
+
+/// Uploads a picture its chat's composer holds, so a message can name it.
+pub(super) fn send_up(state: &mut State, session: &str, held: &Held, tx: &mut Tx) {
+    let Some(png) = held.png.clone() else {
+        return;
+    };
+    let id = held.picture.id.clone();
+    talk::uploading(state, session, &id);
     let (wanting, wanted) = (session.to_owned(), id.clone());
     let (sender, sent) = (session.to_owned(), id.clone());
     let file = Chunked {
@@ -85,7 +112,8 @@ pub(super) fn tray(
     t: &Tokens,
 ) -> Option<El> {
     let tiles: Vec<El> = (attached.iter())
-        .map(|Attached { number, picture }| {
+        .map(|Attached { number, held }| {
+            let picture = &held.picture;
             let name = picture_label(*number);
             let (owner, id) = (session.to_owned(), picture.id.clone());
             let remove = icon_button(
@@ -143,13 +171,50 @@ pub(super) fn thumbnails(
     session: &str,
     attached: &[Attached],
     pictures: &Pictures,
-) -> HashMap<String, rune::Pixels> {
+) -> HashMap<String, Pixels> {
     (attached.iter())
-        .filter_map(|held| {
-            let shown = pictures.of_chat(session, &held.picture.id).flatten()?;
-            Some((held.picture.id.clone(), shown.pixels().clone()))
+        .filter_map(|attached| {
+            let id = &attached.held.picture.id;
+            Some((id.clone(), thumbnail(session, id, pictures)?))
         })
         .collect()
+}
+
+pub(super) fn thumbnail(session: &str, id: &str, pictures: &Pictures) -> Option<Pixels> {
+    let shown = pictures.of_chat(session, id).flatten()?;
+    Some(shown.pixels().clone())
+}
+
+/// A sent message's words, with a link where they name one of its pictures.
+pub(super) fn linked(text: &str, sent: &[ChatPicture]) -> String {
+    composer_md::link_pictures(text, sent.len(), |index| {
+        format!("{LINK}{}", sent[index].id)
+    })
+}
+
+pub(super) fn in_link(href: &str) -> Option<&str> {
+    href.strip_prefix(LINK)
+}
+
+/// Which links of a sent message draw as chips: its pictures and the files brought for it.
+pub(super) fn link_chips(
+    session: &str,
+    sent: &[ChatPicture],
+    pictures: &Pictures,
+    t: &Tokens,
+) -> impl Fn(&str) -> Option<(PillStyle, Option<Pixels>)> + 'static {
+    let chip = said_chip(t);
+    let shown: HashMap<String, Pixels> = (sent.iter())
+        .filter_map(|picture| {
+            let id = &picture.id;
+            Some((id.clone(), thumbnail(session, id, pictures)?))
+        })
+        .collect();
+    move |href| match (in_link(href), resolve("", href)) {
+        (Some(id), _) => Some((chip, shown.get(id).cloned())),
+        (None, Some(Target::Local(path))) => brought_name(&path).map(|_| (chip, None)),
+        _ => None,
+    }
 }
 
 pub(super) fn open(state: &mut State, session: &str, id: &str, tx: &mut Tx) {

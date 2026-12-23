@@ -391,7 +391,7 @@ pub(crate) fn follow(
     vis: &crate::visibility::SurfaceVisibility,
     tx: &mut Tx,
 ) -> bool {
-    let read_files = files::poll(state);
+    let read_files = files::poll(state, tx);
     let contents = state.facts.tile_contents.clone();
     let mut shown_asks = state.scripts.asks_named();
     if crate::asks::is_open(state) {
@@ -744,7 +744,7 @@ pub(super) fn fetch(
         state,
         address,
         shown_by,
-        move |state, contents, copy_made_at| {
+        move |state, contents, copy_made_at, _| {
             match copy_made_at.map(|at| files::copy_made(state, &at)) {
                 Some(made) => state.pictures.copied.insert(source.clone(), made),
                 None => state.pictures.copied.remove(&source),

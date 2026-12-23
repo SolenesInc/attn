@@ -121,6 +121,17 @@ fn main() -> ExitCode {
             eprintln!("attn-app: automation is off: {reason}");
             None
         });
+    attn_app::crash_log::watch(attn_app::crash_log::STILL_RUNNING_AFTER, {
+        let handle = handle.clone();
+        move |outlived| {
+            handle.update_if(move |_, _| {
+                if !stopped_by_a_panic() {
+                    outlived();
+                }
+                false
+            });
+        }
+    });
     let waker = handle.clone();
     let main = handle.clone();
     let logo_cache_dir = launch.instance.data_dir.join("cache").join("harness-logos");
@@ -192,6 +203,14 @@ fn main() -> ExitCode {
     attn_app::frame_recorder::stop();
     remove_app_pid();
     ExitCode::SUCCESS
+}
+
+#[cfg(target_os = "macos")]
+use attn_app::browser::cef::stopped_by_a_panic;
+
+#[cfg(not(target_os = "macos"))]
+fn stopped_by_a_panic() -> bool {
+    false
 }
 
 fn measure(performance: &Performance, frame: &FrameEncoded) {

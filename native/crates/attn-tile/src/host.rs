@@ -488,11 +488,12 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .unwrap_or_default()
     }
 
-    /// Whether the tile drawn at `key` currently holds an open popover.
-    pub fn has_popover(&self, key: &K) -> bool {
-        (self.tiles.borrow().get(key))
-            .filter(|tile| tile.running())
-            .is_some_and(|tile| !tile.doors.borrow().popovers.is_empty())
+    /// The screens that opened a popover in their last render, in view or not.
+    pub fn with_popovers(&self) -> Vec<K> {
+        (self.tiles.borrow().iter())
+            .filter(|(_, tile)| tile.running() && !tile.doors.borrow().popovers.is_empty())
+            .map(|(key, _)| key.clone())
+            .collect()
     }
 
     /// The body of `module`'s screen drawn at `key`, whose elements are keyed by `name`: the

@@ -1022,18 +1022,19 @@ func (h *handler) written(text string, pictures []protocol.ChatPicture) ([]acpco
 	if !h.caps.PromptCapabilities.Image {
 		return []acpconn.ContentBlock{acpconn.TextBlock(chat.Written(h.c.Log(), text, pictures))}, nil
 	}
-	var blocks []acpconn.ContentBlock
-	if text != "" {
-		blocks = append(blocks, acpconn.TextBlock(text))
+	blocks, err := chat.Blocks(h.c.Log(), text, pictures)
+	if err != nil {
+		return nil, err
 	}
-	for _, picture := range pictures {
-		data, err := h.c.Log().ReadPicture(picture.ID)
-		if err != nil {
-			return nil, err
+	var prompt []acpconn.ContentBlock
+	for _, block := range blocks {
+		if block.IsPicture() {
+			prompt = append(prompt, acpconn.ImageBlock(block.MediaType, block.Data))
+		} else {
+			prompt = append(prompt, acpconn.TextBlock(block.Text))
 		}
-		blocks = append(blocks, acpconn.ImageBlock(picture.MediaType, data))
 	}
-	return blocks, nil
+	return prompt, nil
 }
 
 func (h *handler) prepareRun(s *step, in chatlog.Input, at int64) {

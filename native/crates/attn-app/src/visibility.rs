@@ -1,6 +1,4 @@
-use std::collections::HashSet;
-
-use attn_client::{Desktop, Facts, TileKey};
+use attn_client::{Desktop, Facts};
 use rune::Tx;
 
 use crate::State;
@@ -68,14 +66,13 @@ impl SurfaceVisibility {
         Self::compute(state, true)
     }
 
-    pub(crate) fn unseen_places(&self) -> HashSet<TileKey> {
-        let desktop = self.desktop_id.as_deref().unwrap_or_default();
-        (self.unseen_leaves.iter())
-            .map(|tile| TileKey {
-                desktop: desktop.to_owned(),
-                tile: tile.clone(),
-            })
-            .collect()
+    pub(crate) fn seen_by_the_person(&self) -> Self {
+        let mut seen = self.clone();
+        for leaf in std::mem::take(&mut seen.unseen_leaves) {
+            seen.body_leaves.retain(|shown| *shown != leaf);
+            seen.drawn_tiles.retain(|drawn| *drawn != leaf);
+        }
+        seen
     }
 
     fn compute(state: &State, window_visible: bool) -> Self {

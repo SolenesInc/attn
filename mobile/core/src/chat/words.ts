@@ -165,3 +165,16 @@ export const endedWithout = (end: ChatEndRow, now: number): string =>
   ]
     .filter(Boolean)
     .join(' · ')
+
+/** The words of a message, split where they name one of its `count` pictures outside code, as `[Picture 2]`. */
+export const pictureNames = (
+  text: string,
+  count: number,
+): ReadonlyArray<string | { readonly at: number; readonly label: string }> =>
+  text
+    .split(/(`[^`]*`|\[Picture [1-9]\d*\](?!\())/)
+    .filter((piece) => piece !== '')
+    .map((piece) => {
+      const number = Number(/^\[Picture ([1-9]\d*)\]$/.exec(piece)?.[1] ?? 0)
+      return number >= 1 && number <= count ? { at: number - 1, label: `Picture ${number}` } : piece
+    })

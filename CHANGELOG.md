@@ -27,6 +27,11 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   copy of each file that an ask or an agent's chat message links. When the
   file's machine is off or the file was deleted, the link opens the copy and
   Attn says when the copy was made.
+- **A crash leaves its error message behind.** When the app crashes, it writes
+  what went wrong and where in the code to a `crash-` file, in the folder that
+  `attn debug ls` names. The last 10 crashes stay on your computer, readable only
+  by you, and Attn sends them nowhere. The message can quote a bit of the text
+  Attn was handling, so read a file before you share it.
 
 ### Changed
 - **A calmer top row in the browser tile.** The star now stands before the

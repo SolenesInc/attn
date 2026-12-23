@@ -543,7 +543,8 @@ recording or contract page it names.
   `[2.1.353]`.
 - **Pictures:** a prompt with pictures goes out as content blocks: the
   `text` block when there are words, then one base64 `image` block for each
-  picture. The CLI took PNGs of 3.9, 7.7 and 22.2 MB (5,120 by 2,880) in one
+  picture, after a `text` block with its name when the words name it, such as
+  `[Picture 1]`. The CLI took PNGs of 3.9, 7.7 and 22.2 MB (5,120 by 2,880) in one
   line of stdin each, and the model named what they showed (probe on
   2026-12-22) `[2.1.354]`.
 - **Subagents:** an `Agent` call runs its subagent in the background, and
@@ -626,8 +627,13 @@ recording or contract page it names.
   `[2.1.354]`.
 - **Modes:** a chat runs in `acceptEdits` for Accept edits, `auto` for Auto
   and `bypassPermissions` for YOLO. A switch goes out as
-  `set_permission_mode`, also during a turn. The settings files'
-  `defaultMode` does not apply to a chat.
+  `set_permission_mode`, also during a turn. Claude Code refuses `auto` on a
+  model without auto mode, such as `claude-haiku-4-5`, and under
+  `disableAutoMode`: a switch keeps the mode it has, and a start falls back to
+  `default`. A chat that leaves YOLO for Auto therefore asks for
+  `acceptEdits` first, so that a refusal leaves Claude in a mode that asks
+  (probe on 2026-12-23) `[2.1.356]`. The settings files' `defaultMode` does
+  not apply to a chat.
 - **Bypass:** in `acceptEdits` a call that needs permission runs the user's
   `PermissionRequest` hooks before attn sees its `can_use_tool`. In
   `bypassPermissions` a Bash call ran with no hook and no `can_use_tool`.

@@ -618,7 +618,7 @@ fn opened_at(doors: &SharedDoors, menu: &str, screen: &Screen) -> i64 {
 }
 
 /// Puts `built` over the window as the menu that a screen names `menu`, with the keyboard on the item
-/// `first` once it opens.
+/// `first` each time the menu comes into the person's view.
 fn show_menu<S: 'static>(
     built: Menu,
     menu: &str,
@@ -629,7 +629,7 @@ fn show_menu<S: 'static>(
     let mut layer = Vec::new();
     built.build(&mut layer);
     let mut d = doors.borrow_mut();
-    if let Some(item) = first.filter(|_| !d.menus_were.contains_key(menu))
+    if let Some(item) = first
         && let Some(surface) = layer.pop()
     {
         layer.push(surface.on_mount(move |_: &mut S, tx: &mut Tx| {
@@ -984,6 +984,13 @@ pub(crate) struct RefusedName {
     name: String,
 }
 
+/// What a name card that the last render drew carries into the next.
+#[derive(Clone, Default)]
+pub(crate) struct DrawnNameCard {
+    pub(crate) refused: Option<RefusedName>,
+    pub(crate) took_keyboard: bool,
+}
+
 /// A script's `ui.nameCard({ key, placeholder, action, error, busy, returnFocus, onSubmit,
 /// onCancel })`: a card in a list that asks for a name and makes something by it. Its field, keyed
 /// `<key>.name`, starts empty and takes the keyboard each time the card shows, and `onSubmit`
@@ -1017,17 +1024,22 @@ fn name_card<S: 'static>(doors: SharedDoors, fields: Option<FieldsOf<S>>) -> Hos
                     fields(s).edit(&focused_in, &focused_field).focused = focused;
                 });
         }
-        let refused = {
+        let (refused, took_keyboard) = {
             let mut d = doors.borrow_mut();
-            let was = d.name_cards_were.get(&field).cloned().flatten();
+            let was = (d.name_cards_were.get(&field).cloned()).unwrap_or_default();
             let refused = args.string("error").map(|why| {
-                was.filter(|was| was.why == why)
+                was.refused
+                    .filter(|was| was.why == why)
                     .unwrap_or_else(|| RefusedName {
                         why: why.to_owned(),
                         name: edit.text.trim().to_owned(),
                     })
             });
-            d.name_cards.insert(field.clone(), refused.clone());
+            let drawn = DrawnNameCard {
+                refused: refused.clone(),
+                took_keyboard: was.took_keyboard,
+            };
+            d.name_cards.insert(field.clone(), drawn);
             d.field_keys.push(FieldEscape {
                 at: Rc::from(shown_as.as_str()),
                 key: field.clone(),
@@ -1035,7 +1047,7 @@ fn name_card<S: 'static>(doors: SharedDoors, fields: Option<FieldsOf<S>>) -> Hos
                 escape_when_empty: false,
             });
             d.key_owners.insert(shown_as.clone());
-            refused
+            (refused, was.took_keyboard)
         };
         let busy = args.flag("busy");
         let submitted = doors.clone();
@@ -1064,10 +1076,21 @@ fn name_card<S: 'static>(doors: SharedDoors, fields: Option<FieldsOf<S>>) -> Hos
             move |s: &mut S, tx: &mut Tx| cancel.run(s, tx, vec![]),
             &doors.borrow().tokens(args.dark()),
         );
-        let opens = !(doors.borrow().name_cards_were).contains_key(&NameCard::field_key(&own));
-        let card = match opens {
-            true => card.on_mount(move |_: &mut S, tx: &mut Tx| tx.focus(shown_as.clone(), true)),
-            false => card,
+        let card = match took_keyboard {
+            false => {
+                let (doors, field) = (doors.clone(), NameCard::field_key(&own));
+                card.on_mount(move |_: &mut S, tx: &mut Tx| {
+                    let mut d = doors.borrow_mut();
+                    if d.unseen {
+                        return;
+                    }
+                    if let Some(drawn) = d.name_cards.get_mut(&field) {
+                        drawn.took_keyboard = true;
+                    }
+                    tx.focus(shown_as.clone(), true);
+                })
+            }
+            true => card,
         };
         Ok(match args.string("returnFocus") {
             Some(back) => card.focus_return(doors.borrow().part(back)),

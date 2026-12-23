@@ -264,9 +264,6 @@ branch initialize_answer.go McpServersNotAppliedError.Error: return "claudesdk: 
 branch initialize_answer.go State.refuse: to.Resolve(Resolve{Ref: ref, Err: err})
 	request: a scenario that calls initializationResult() before the initialize answer in a run whose answer the port refuses (mcpServers, settings or blocking hooks not confirmed)
 
-branch initialize_answer.go State.readAnswer: to.Resolve(Resolve{Ref: ref, Err: ErrClosed})
-	request: a scenario that calls initializationResult() after the query ended with no initialize answer
-
 branch initialize_answer.go State.takeReads: kept = append(kept, c)
 	request: a scenario that calls initializationResult() before the initialize answer while another outbound request is pending
 
@@ -677,12 +674,6 @@ branch spare.go claimRefusal: return &ClaimError{Reason: "settings_not_applied",
 
 branch spare.go claimRefusal: return &ClaimError{Reason: "option_not_applied", Message: err.Error()}
 	request: a prewarm scenario whose claim's set_model or set_max_thinking_tokens the CLI refuses, to pin claimed's reason; lifecycle/spare-claim-model-unknown shows set_model taking a model the CLI does not know
-
-branch spare.go State.spareExited: return isClaimRef(c.Ref) })
-	request: a prewarm scenario that kills or terminates the spare after claim() and before the CLI answers claim_session, to pin claimed's reason claim_failed; lifecycle/spare-killed-before-claim and spare-terminated-before-claim exit before any claim
-
-branch spare.go State.spareExited: sp.Refusal = &ClaimError{Reason: "claim_failed"}
-	request: a prewarm scenario that kills or terminates the spare after claim() and before the CLI answers claim_session, to pin claimed's reason claim_failed; lifecycle/spare-killed-before-claim and spare-terminated-before-claim exit before any claim
 
 branch state.go StateError.Error: return fmt.Sprintf("claudesdk: state schema %d: %s", e.Schema, e.Reason)
 	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
