@@ -1017,34 +1017,6 @@ type AskCommandCheckResult struct {
 	Shell string `json:"shell"`
 }
 
-type AskCommandFileReadMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Folder corresponds to the JSON schema field "folder".
-	Folder string `json:"folder"`
-
-	// Host corresponds to the JSON schema field "host".
-	Host *string `json:"host,omitempty,omitzero"`
-
-	// Offset corresponds to the JSON schema field "offset".
-	Offset int `json:"offset"`
-
-	// Path corresponds to the JSON schema field "path".
-	Path string `json:"path"`
-}
-
-type AskCommandFileReadResult struct {
-	// Bytes corresponds to the JSON schema field "bytes".
-	Bytes int `json:"bytes"`
-
-	// DataBase64 corresponds to the JSON schema field "data_base64".
-	DataBase64 string `json:"data_base64"`
-
-	// Eof corresponds to the JSON schema field "eof".
-	Eof bool `json:"eof"`
-}
-
 type AskCommandRun struct {
 	// DurationMs corresponds to the JSON schema field "duration_ms".
 	DurationMs *int `json:"duration_ms,omitempty,omitzero"`
@@ -1640,9 +1612,6 @@ type AttachmentGetMessage struct {
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID *string `json:"profile_id,omitempty,omitzero"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID *string `json:"request_id,omitempty,omitzero"`
 
 	// SourceSessionID corresponds to the JSON schema field "source_session_id".
 	SourceSessionID *SessionID `json:"source_session_id,omitempty,omitzero"`
@@ -8466,48 +8435,6 @@ type FsListResultMessage struct {
 	Success bool `json:"success"`
 }
 
-type FsReadAssetMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Path corresponds to the JSON schema field "path".
-	Path string `json:"path"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID *string `json:"request_id,omitempty,omitzero"`
-
-	// Root corresponds to the JSON schema field "root".
-	Root *string `json:"root,omitempty,omitzero"`
-}
-
-type FsReadAssetResult struct {
-	// DataBase64 corresponds to the JSON schema field "data_base64".
-	DataBase64 string `json:"data_base64"`
-
-	// MimeType corresponds to the JSON schema field "mime_type".
-	MimeType string `json:"mime_type"`
-
-	// Path corresponds to the JSON schema field "path".
-	Path string `json:"path"`
-}
-
-type FsReadAssetResultMessage struct {
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
-	// Event corresponds to the JSON schema field "event".
-	Event string `json:"event"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// Result corresponds to the JSON schema field "result".
-	Result *FsReadAssetResult `json:"result,omitempty,omitzero"`
-
-	// Success corresponds to the JSON schema field "success".
-	Success bool `json:"success"`
-}
-
 type FsReadMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -12453,40 +12380,6 @@ type ModulePersonCommand struct {
 
 	// Title corresponds to the JSON schema field "title".
 	Title string `json:"title"`
-}
-
-type ModulePictureReadMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Module corresponds to the JSON schema field "module".
-	Module string `json:"module"`
-
-	// Path corresponds to the JSON schema field "path".
-	Path string `json:"path"`
-
-	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID *string `json:"request_id,omitempty,omitzero"`
-}
-
-type ModulePictureReadResultEvent struct {
-	// DataUri corresponds to the JSON schema field "data_uri".
-	DataUri *string `json:"data_uri,omitempty,omitzero"`
-
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
-	// Event corresponds to the JSON schema field "event".
-	Event string `json:"event"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID *string `json:"request_id,omitempty,omitzero"`
-
-	// Success corresponds to the JSON schema field "success".
-	Success bool `json:"success"`
 }
 
 type ModulePlace string

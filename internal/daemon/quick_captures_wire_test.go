@@ -100,13 +100,8 @@ func TestQuickCaptureFilesRequireFinalizationPreserveBytesAndDiscardOnlyDrafts(t
 	if err := os.Remove(source); err != nil {
 		t.Fatal(err)
 	}
-	r, err := app.Attachment(protocol.AttachmentGetMessage{Cmd: protocol.CmdAttachmentGet, AttachmentID: id})
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoded, err := base64.StdEncoding.DecodeString(r.Download.DataBase64)
-	if err != nil || !bytes.Equal(decoded, data) || !r.Download.Eof {
-		t.Fatalf("saved pixels changed: %v", err)
+	if got := w.ReadFile(app, testworld.AttachmentOf(id)); !bytes.Equal(got, data) {
+		t.Fatalf("the saved picture opens as %d bytes, want the %d uploaded", len(got), len(data))
 	}
 	if _, err := app.Attachment(protocol.AttachmentDiscardMessage{Cmd: protocol.CmdAttachmentDiscard, AttachmentID: id}); err == nil {
 		t.Fatal("discard deleted committed asset")
@@ -125,8 +120,8 @@ func TestQuickCaptureFilesRequireFinalizationPreserveBytesAndDiscardOnlyDrafts(t
 	if err != nil || len(list.List.DraftAssets) != 0 {
 		t.Fatalf("discard leaves drafts %+v %v", list, err)
 	}
-	if _, err := app.Attachment(protocol.AttachmentGetMessage{Cmd: protocol.CmdAttachmentGet, AttachmentID: draftID}); err == nil {
-		t.Fatal("discarded asset retrieved")
+	if testworld.OpenFile(app, testworld.AttachmentOf(draftID)).Success {
+		t.Fatal("a discarded file still opens")
 	}
 }
 
@@ -239,9 +234,6 @@ func TestQuickCaptureAuthoringRequiresTheTrustedAppIdentity(t *testing.T) {
 				t.Fatalf("untrusted authoring %T: %v", msg, err)
 			}
 		}
-		if _, err := peer.Attachment(protocol.AttachmentGetMessage{Cmd: protocol.CmdAttachmentGet, AttachmentID: asset}); err != nil {
-			t.Fatalf("retrieval blocked: %v", err)
-		}
 	}
 	if _, err := trusted.QuickCapture(send); err != nil {
 		t.Fatal(err)
@@ -254,9 +246,6 @@ func TestQuickCaptureAuthoringRequiresTheTrustedAppIdentity(t *testing.T) {
 		if _, err := agent.QuickCapture(msg); err == nil || !strings.Contains(err.Error(), "app-only") {
 			t.Fatalf("agent history %T: %v", msg, err)
 		}
-	}
-	if _, err := agent.Attachment(protocol.AttachmentGetMessage{Cmd: protocol.CmdAttachmentGet, AttachmentID: asset}); err != nil {
-		t.Fatalf("agent retrieval refused: %v", err)
 	}
 	if r := quickCaptureRecord(t, trusted, quickCapture); r.ReadAt != nil {
 		t.Fatalf("untrusted quick capture mutation: %+v", r)
@@ -438,11 +427,19 @@ func TestQuickCapturesBelongToTheirProfileAcrossInboxReadsAndRestart(t *testing.
 		if _, err := b.QuickCapture(protocol.QuickCaptureGetMessage{Cmd: protocol.CmdQuickCaptureGet, CaptureID: quickCapture}); client.ErrorCode(err) != protocol.ErrorCodeQuickCaptureNotFound {
 			t.Fatalf("other-profile get: %v", err)
 		}
-		if _, err := b.Attachment(protocol.AttachmentGetMessage{Cmd: protocol.CmdAttachmentGet, AttachmentID: file}); err == nil {
-			t.Fatal("other profile downloaded file")
+		if testworld.OpenFile(b, testworld.AttachmentOf(file)).Success {
+			t.Fatal("another profile's app opens the file")
 		}
-		if _, err := cli.WithGardenProfile(profileB, chiefB).Attachment(protocol.AttachmentGetMessage{Cmd: protocol.CmdAttachmentGet, AttachmentID: file}); err == nil {
-			t.Fatal("other-profile CLI downloaded file")
+		saved := filepath.Join(t.TempDir(), "saved.txt")
+		save := func(by protocol.SessionID) error {
+			var said string
+			return cli.RunCommand("agent attachment", by, map[string]any{"attachment": file, "out": saved}, &said)
+		}
+		if err := save(chiefB); err == nil {
+			t.Fatal("another profile's agent saved the file")
+		}
+		if err := save(chiefA); err != nil {
+			t.Fatalf("the profile's own agent saves the file: %v", err)
 		}
 		if _, _, err := cli.AgentInboxEntry(quickCapture, chiefB); err == nil {
 			t.Fatal("other Chief read A quick capture")
@@ -457,8 +454,8 @@ func TestQuickCapturesBelongToTheirProfileAcrossInboxReadsAndRestart(t *testing.
 		if _, err := b.Attachment(protocol.AttachmentDiscardMessage{Cmd: protocol.CmdAttachmentDiscard, AttachmentID: file}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := a.Attachment(protocol.AttachmentGetMessage{Cmd: protocol.CmdAttachmentGet, AttachmentID: file}); err != nil {
-			t.Fatalf("other-profile discard deleted A file: %v", err)
+		if got := w.ReadFile(a, testworld.AttachmentOf(file)); !bytes.Equal(got, bytesA) {
+			t.Fatalf("after another profile's discard, A's file opens as %q", got)
 		}
 		w.settle()
 		for _, event := range b.Received() {
@@ -514,13 +511,8 @@ func TestQuickCapturesBelongToTheirProfileAcrossInboxReadsAndRestart(t *testing.
 			bytes   []byte
 		}{{profileA, file, bytesA}, {profileB, fileB, bytesB}} {
 			app := w.TrustedApp(owner.profile)
-			r, err := app.Attachment(protocol.AttachmentGetMessage{Cmd: protocol.CmdAttachmentGet, AttachmentID: owner.file})
-			if err != nil {
-				t.Fatal(err)
-			}
-			got, err := base64.StdEncoding.DecodeString(r.Download.DataBase64)
-			if err != nil || !bytes.Equal(got, owner.bytes) {
-				t.Fatalf("profile %s bytes=%q, %v", owner.profile, got, err)
+			if got := w.ReadFile(app, testworld.AttachmentOf(owner.file)); !bytes.Equal(got, owner.bytes) {
+				t.Fatalf("profile %s opens its file as %q", owner.profile, got)
 			}
 			if quickCaptureRecord(t, app, quickCapture).ReadAt == nil {
 				t.Fatal("read receipt lost on restart")

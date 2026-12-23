@@ -300,7 +300,7 @@ impl Panel {
             Message::List(m) => self.daemon.send(m),
             Message::Put(m) => self.daemon.send(m),
             Message::Discard(m) => self.daemon.send(m),
-            Message::Download(m) => self.daemon.send(m),
+            Message::Open(m) => self.daemon.send(m),
         };
         match sent {
             Ok(()) => self
@@ -359,7 +359,7 @@ enum Message {
     List(attn_protocol::QuickCaptureListMessage),
     Put(attn_protocol::AttachmentPutMessage),
     Discard(attn_protocol::AttachmentDiscardMessage),
-    Download(attn_protocol::AttachmentGetMessage),
+    Open(attn_protocol::FileOpenMessage),
 }
 
 impl Message {
@@ -370,7 +370,7 @@ impl Message {
             Message::List(m) => &mut m.profile_id,
             Message::Put(m) => &mut m.profile_id,
             Message::Discard(m) => &mut m.profile_id,
-            Message::Download(m) => &mut m.profile_id,
+            Message::Open(_) => return,
         };
         *field = Some(profile.to_owned());
     }
@@ -461,6 +461,7 @@ fn follow(panel: &mut Panel, tx: &mut Tx) {
 
 fn restore(panel: &mut Panel, profile: &str, tx: &mut Tx) {
     drop(panel.requests.unanswerable(attn_client::Reach::Home));
+    panel.previews.forget();
     panel.busy = Busy::Idle;
     panel.after_staging = None;
     panel.replace_draft(Draft::fresh(profile));

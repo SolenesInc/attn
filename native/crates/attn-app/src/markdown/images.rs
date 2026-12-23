@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use attn_protocol::{
-    Ask, AskPictureAddress, AttachmentGetMessage, AttachmentResultMessage, FileAddress,
+    Ask, AskPictureAddress, FileAddress, ModuleFileAddress, NotebookFileAddress,
     SeedFileTargetMessage, SeedFileTargetResultMessage,
 };
 use base64::Engine;
@@ -562,123 +562,56 @@ pub(super) fn fetch(
     tx: &mut Tx,
 ) {
     let path = source.path.clone();
-    match source.reader.clone() {
-        Reader::Tile { host } => files::read(
-            state,
-            files::on_machine(host, path),
-            move |state, bytes| then(state, source, bytes),
-            tx,
-        ),
-        Reader::Ask(ask_id) => files::read(
-            state,
-            FileAddress {
-                ask_picture: Some(AskPictureAddress { ask_id, path }),
-                ..FileAddress::default()
-            },
-            move |state, bytes| then(state, source, bytes),
-            tx,
-        ),
-        Reader::Notebook { root } => state.ask(
-            |id| attn_protocol::FsReadAssetMessage {
-                path,
-                root,
-                request_id: Some(id),
-                ..attn_protocol::FsReadAssetMessage::new()
-            },
-            move |state, answer: Answer, _| {
-                let bytes = answer
-                    .outcome()
-                    .ok()
-                    .and_then(|reply| reply.parse::<attn_protocol::FsReadAssetResultMessage>())
-                    .and_then(|result| result.result)
-                    .and_then(|r| {
-                        base64::engine::general_purpose::STANDARD
-                            .decode(r.data_base64)
-                            .ok()
-                    });
-                then(state, source, bytes);
-            },
-            tx,
-        ),
-        Reader::Seed(seed_id) => state.ask(
-            |id| SeedFileTargetMessage {
-                seed_id,
-                relative_target: path,
-                purpose: "image".into(),
-                request_id: id,
-                ..SeedFileTargetMessage::new()
-            },
-            move |state, answer: Answer, _| {
-                let bytes = answer
-                    .outcome()
-                    .ok()
-                    .and_then(|reply| reply.parse::<SeedFileTargetResultMessage>())
-                    .filter(|result| result.success)
-                    .and_then(|result| result.result?.data_base64)
-                    .and_then(|data| base64::engine::general_purpose::STANDARD.decode(data).ok());
-                then(state, source, bytes);
-            },
-            tx,
-        ),
-        Reader::Module { profile, module } => state.ask(
-            |id| attn_protocol::ModulePictureReadMessage {
-                profile_id: profile,
-                module,
-                path,
-                request_id: Some(id),
-                ..attn_protocol::ModulePictureReadMessage::new()
-            },
-            move |state, answer: Answer, _| {
-                let bytes = answer
-                    .outcome()
-                    .ok()
-                    .and_then(|reply| reply.parse::<attn_protocol::ModulePictureReadResultEvent>())
-                    .and_then(|result| result.data_uri)
-                    .and_then(|uri| decoded(&uri));
-                then(state, source, bytes);
-            },
-            tx,
-        ),
-        Reader::Chat(_) => download(state, source, 0, Vec::new(), then, tx),
-    }
+    let address = match source.reader.clone() {
+        Reader::Seed(seed_id) => return fetch_seed_picture(state, source, seed_id, then, tx),
+        Reader::Tile { host } => files::on_machine(host, path),
+        Reader::Ask(ask_id) => FileAddress {
+            ask_picture: Some(AskPictureAddress { ask_id, path }),
+            ..FileAddress::default()
+        },
+        Reader::Notebook { root } => FileAddress {
+            notebook_file: Some(NotebookFileAddress { root, path }),
+            ..FileAddress::default()
+        },
+        Reader::Module { module, .. } => FileAddress {
+            module_file: Some(ModuleFileAddress { module, path }),
+            ..FileAddress::default()
+        },
+        Reader::Chat(_) => files::attachment(path),
+    };
+    files::read(
+        state,
+        address,
+        move |state, contents| then(state, source, contents.ok()),
+        tx,
+    );
 }
 
-fn download(
+fn fetch_seed_picture(
     state: &mut State,
     source: Source,
-    offset: i64,
-    mut bytes: Vec<u8>,
+    seed_id: String,
     then: fn(&mut State, Source, Option<Vec<u8>>),
     tx: &mut Tx,
 ) {
-    let attachment_id = source.path.clone();
+    let path = source.path.clone();
     state.ask(
-        |id| AttachmentGetMessage {
-            attachment_id,
-            offset,
-            request_id: Some(id),
-            ..AttachmentGetMessage::new()
+        |id| SeedFileTargetMessage {
+            seed_id,
+            relative_target: path,
+            purpose: "image".into(),
+            request_id: id,
+            ..SeedFileTargetMessage::new()
         },
-        move |state, answer: Answer, tx| {
-            let chunk = answer
+        move |state, answer: Answer, _| {
+            let bytes = answer
                 .outcome()
                 .ok()
-                .and_then(|reply| reply.parse::<AttachmentResultMessage>())
-                .and_then(|result| result.result?.download)
-                .and_then(|chunk| {
-                    let data = base64::engine::general_purpose::STANDARD
-                        .decode(&chunk.data_base64)
-                        .ok()?;
-                    Some((data, chunk.next_offset, chunk.eof))
-                });
-            let Some((data, next, eof)) = chunk else {
-                return then(state, source, None);
-            };
-            bytes.extend(data);
-            match eof {
-                true => then(state, source, Some(bytes)),
-                false => download(state, source, next, bytes, then, tx),
-            }
+                .and_then(|reply| reply.parse::<SeedFileTargetResultMessage>())
+                .filter(|result| result.success)
+                .and_then(|result| result.result?.data_base64)
+                .and_then(|data| base64::engine::general_purpose::STANDARD.decode(data).ok());
+            then(state, source, bytes);
         },
         tx,
     );
@@ -929,11 +862,6 @@ pub(crate) fn automation_state(state: &State) -> serde_json::Value {
 fn hash(value: &impl std::hash::Hash) -> u64 {
     use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
     BuildHasherDefault::<DefaultHasher>::default().hash_one(value)
-}
-
-fn decoded(data_uri: &str) -> Option<Vec<u8>> {
-    let (_, data) = data_uri.split_once(";base64,")?;
-    base64::engine::general_purpose::STANDARD.decode(data).ok()
 }
 
 pub(crate) fn show(state: &mut State, image: Image, alt: &str, tx: &mut Tx) {

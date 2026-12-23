@@ -761,14 +761,8 @@ func TestSurfaceBuiltInModulesAppearOnlyWhileSurfacesAreOn(t *testing.T) {
 			t.Fatal("pull-requests is not listed while surfaces_enabled is on")
 		}
 
-		reqID := "about-logo"
-		pic := testworld.Request(app, protocol.ModulePictureReadMessage{
-			Cmd: protocol.CmdModulePictureRead, ProfileID: about.ProfileID, Module: "about", Path: "logo.png", RequestID: &reqID,
-		}, protocol.EventModulePictureReadResult, func(m protocol.ModulePictureReadResultEvent) bool {
-			return protocol.Deref(m.RequestID) == reqID
-		})
-		if !pic.Success || !strings.HasPrefix(protocol.Deref(pic.DataUri), "data:image/png;base64,") {
-			t.Fatalf("about logo.png read = %+v, want PNG data URI", pic)
+		if logo := openedFile(t, w.TrustedApp(), testworld.ModuleFile("about", "logo.png")); logo.MediaType != "image/png" {
+			t.Fatalf("about logo.png opens as %+v, want a PNG", logo)
 		}
 
 		setSetting(t, app, "whats_new.dismissed", "2026-12")

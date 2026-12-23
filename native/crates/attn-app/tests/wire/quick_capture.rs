@@ -5,11 +5,10 @@ use std::time::Duration;
 use attn_app::Action;
 use attn_app::quick_capture::DEFAULT_SHORTCUT;
 use attn_protocol::{
-    Attachment, AttachmentGetResult, AttachmentPutResult, AttachmentResult,
-    AttachmentResultMessage, CrewMember, InitialStateMessage, Profile,
-    ProfileArrangementChangedMessage, QuickCaptureDraftAsset, QuickCaptureListResult,
-    QuickCaptureReadMessage, QuickCaptureRecord, QuickCaptureResult, QuickCaptureResultMessage,
-    QuickCaptureUnreadMessage, SettingsUpdatedMessage,
+    Attachment, AttachmentPutResult, AttachmentResult, AttachmentResultMessage, CrewMember,
+    InitialStateMessage, Profile, ProfileArrangementChangedMessage, QuickCaptureDraftAsset,
+    QuickCaptureListResult, QuickCaptureReadMessage, QuickCaptureRecord, QuickCaptureResult,
+    QuickCaptureResultMessage, QuickCaptureUnreadMessage, SettingsUpdatedMessage,
 };
 use attn_testkit::{Answer, Daemon, Request, Target, World, message};
 use base64::Engine;
@@ -200,22 +199,6 @@ fn kept_put(kept: &Kept, request: &Request) -> Value {
     })
 }
 
-/// Hands back a sent file's bytes a byte at a time, so a download takes several chunks.
-fn kept_download(kept: &Kept, request: &Request) -> Value {
-    let kept = kept.lock().unwrap();
-    let bytes = &kept.bytes[request["attachment_id"].as_str().unwrap()];
-    let offset = request["offset"].as_u64().unwrap() as usize;
-    let end = (offset + 1).min(bytes.len());
-    attachment_answer(AttachmentResult {
-        download: Some(AttachmentGetResult {
-            data_base64: base64::engine::general_purpose::STANDARD.encode(&bytes[offset..end]),
-            next_offset: end as i64,
-            eof: end == bytes.len(),
-        }),
-        ..AttachmentResult::default()
-    })
-}
-
 fn kept_discard(kept: &Kept, request: &Request) -> Value {
     let mut kept = kept.lock().unwrap();
     kept.assets
@@ -239,7 +222,10 @@ fn home() -> (Daemon, Kept) {
     let k = kept.clone();
     daemon.on("attachment_put", move |r| kept_put(&k, r));
     let k = kept.clone();
-    daemon.on("attachment_get", move |r| kept_download(&k, r));
+    daemon.on_file_open(move |at| {
+        let id = at["attachment"]["id"].as_str().unwrap_or_default();
+        (k.lock().unwrap().bytes.get(id).cloned()).ok_or_else(|| "no such file".to_owned())
+    });
     let k = kept.clone();
     daemon.on("attachment_discard", move |r| kept_discard(&k, r));
     (daemon, kept)
@@ -616,6 +602,37 @@ fn reconciles_a_ready_file_after_a_restart_and_sends_without_uploading_it_again(
         "the daemon said it holds the file"
     );
     assert_eq!(kept.lock().unwrap().records[0].attachments.len(), 1);
+    rest(&mut world);
+}
+
+#[test]
+fn recent_draws_a_sent_picture_and_retries_one_the_home_could_not_open() {
+    let (daemon, kept) = home();
+    let mut world = World::start(daemon);
+    open(&mut world);
+    let image = ClipboardImage::from_png(png()).unwrap();
+    world.capture_gesture(|d| {
+        d.runtime
+            .paste_content(ClipboardContent::new("").with_image(image));
+    });
+    press(&mut world, "enter");
+    let held = std::mem::take(&mut kept.lock().unwrap().bytes);
+    let drawn = |world: &World| {
+        world
+            .capture_screen()
+            .find(Target::role("image").name("Pasted screenshot"))
+            .is_some()
+    };
+
+    open(&mut world);
+    world.capture_gesture(|d| d.click(Target::role("button").name("Recent messages")));
+    assert_eq!(alert(&world).as_deref(), Some("no such file"));
+    assert!(!drawn(&world));
+
+    kept.lock().unwrap().bytes = held;
+    world.capture_gesture(|d| d.click(Target::role("button").name("Retry Pasted screenshot")));
+    assert_eq!(alert(&world), None);
+    assert!(drawn(&world));
     rest(&mut world);
 }
 

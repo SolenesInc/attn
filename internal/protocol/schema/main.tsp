@@ -1306,12 +1306,13 @@ model AttachmentPutMessage {
   data_base64: string;
   final: boolean;
 }
+// Reads a chunk of a file that the person sent, from offset, for `attn agent attachment` on any machine.
+// An outpost cannot open the home's files, so its agents fetch such a file through this message.
 @extension("x-on", #{ home: true })
 model AttachmentGetMessage {
   source_session_id?: SessionID;
   profile_id?: string;
   cmd: "attachment_get";
-  request_id?: string;
   attachment_id: string;
   offset: safeint;
 }
@@ -2106,16 +2107,6 @@ model FsListMessage {
 
 model FsReadMessage {
   cmd: "fs_read";
-  path: string;
-  root?: string; // Absolute directory to operate under; omitted/empty = the notebook root.
-  request_id?: string; // set by the WS frontend to correlate the result event
-}
-
-// Read one image file's bytes as base64, for the notebook editor to render
-// ![alt](path) images. Only a fixed allowlist of image extensions is served;
-// anything else is an error.
-model FsReadAssetMessage {
-  cmd: "fs_read_asset";
   path: string;
   root?: string; // Absolute directory to operate under; omitted/empty = the notebook root.
   request_id?: string; // set by the WS frontend to correlate the result event
@@ -5385,25 +5376,6 @@ model ChangeModuleDataResultEvent {
   result?: ModuleDataChangeResult;
 }
 
-// An app reads a picture that a module's programs wrote into the module's files folder, for a screen that draws it:
-// path is inside that folder, slash-separated, such as photos/12-345.jpg.
-@extension("x-on", #{ home: true })
-model ModulePictureReadMessage {
-  cmd: "module_picture_read";
-  profile_id: string;
-  module: string;
-  path: string;
-  request_id?: string;
-}
-
-model ModulePictureReadResultEvent {
-  event: "module_picture_read_result";
-  request_id?: string;
-  success: boolean;
-  data_uri?: string;
-  error?: string;
-}
-
 model RunModuleCommandResultEvent {
   event: "run_module_command_result";
   request_id?: string;
@@ -6945,24 +6917,6 @@ model AskCommandCheckMessage {
 model AskCommandCheckResult {
   shell: string;
   refused?: string;
-}
-
-// Reads a chunk of the file a command block names, on the machine named by
-// host, from offset. path is relative to folder or starts at ~/. bytes is the
-// file's size when the chunk was read.
-@extension("x-on", #[#{ machine: "host" }, #{ here: true }])
-model AskCommandFileReadMessage {
-  cmd: "ask_command_file_read";
-  host?: string;
-  folder: string;
-  path: string;
-  offset: safeint;
-}
-
-model AskCommandFileReadResult {
-  bytes: safeint;
-  data_base64: string;
-  eof: boolean;
 }
 
 // An ask is about a seed its agent tends: the agent's stake, or the seed it
@@ -11701,12 +11655,6 @@ model FsReadResult {
   hash: string;
 }
 
-model FsReadAssetResult {
-  path: string;
-  mime_type: string;
-  data_base64: string;
-}
-
 // Result of fs_write. When conflict is true the write did not apply; current_hash
 // is the hash now on disk (empty if the target is gone).
 model FsWriteResult {
@@ -11730,14 +11678,6 @@ model FsReadResultMessage {
   success: boolean;
   error?: string;
   result?: FsReadResult;
-}
-
-model FsReadAssetResultMessage {
-  event: "fs_read_asset_result";
-  request_id: string;
-  success: boolean;
-  error?: string;
-  result?: FsReadAssetResult;
 }
 
 // Result of fs_write (hash-CAS). A conflict is a successful response the UI
@@ -12750,7 +12690,6 @@ alias DaemonEvent =
   | ModuleProgramSetResultEvent
   | RunModuleCommandResultEvent
   | ChangeModuleDataResultEvent
-  | ModulePictureReadResultEvent
   | ModelCostsResultEvent
   | WorktreeListResultEvent
   | WorktreeKeepResultEvent
@@ -12796,7 +12735,6 @@ alias DaemonEvent =
   | NotebookBacklinksResultMessage
   | FsListResultMessage
   | FsReadResultMessage
-  | FsReadAssetResultMessage
   | FsWriteResultMessage
   | FsExistsResultMessage
   | FsExistsManyResultMessage
@@ -13297,7 +13235,7 @@ model ChatAuthor {
   name: string;
 }
 
-// A picture the person sent to a chat. attachment_get reads it from the home by its id.
+// A picture the person sent to a chat. The home holds it as the attachment with this id.
 model ChatPicture {
   id: string;
   media_type: string;

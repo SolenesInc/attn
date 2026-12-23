@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/base64"
 	"os"
@@ -30,7 +31,7 @@ func TestAPicturePastedIntoAModuleLandsInItsFilesFolderForADayAndGoesWithTheModu
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
 	newFeedModule(t, w, cli)
-	profile := awaitModuleSource(app, 0, "feed", 1).ProfileID
+	awaitModuleSource(app, 0, "feed", 1)
 	mark := len(app.Log())
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
 	awaitAdapterPID(app, mark)
@@ -48,21 +49,15 @@ func TestAPicturePastedIntoAModuleLandsInItsFilesFolderForADayAndGoesWithTheModu
 		}
 		return id
 	}
-	read := func(path string) protocol.ModulePictureReadResultEvent {
+	opens := func(address protocol.FileAddress) bool {
 		t.Helper()
-		id := uuid.NewString()
-		return testworld.Request(app, protocol.ModulePictureReadMessage{Cmd: protocol.CmdModulePictureRead, ProfileID: profile, Module: "feed", Path: path, RequestID: &id},
-			protocol.EventModulePictureReadResult, func(m protocol.ModulePictureReadResultEvent) bool { return protocol.Deref(m.RequestID) == id })
+		return testworld.OpenFile(trusted, address).Success
 	}
-	kept := func(id string) bool {
-		t.Helper()
-		_, err := trusted.Attachment(protocol.AttachmentGetMessage{Cmd: protocol.CmdAttachmentGet, AttachmentID: id})
-		return err == nil
-	}
+	pasted := func(id string) protocol.FileAddress { return testworld.ModuleFile("feed", "pasted/"+id+".png") }
 
 	first := paste()
-	if got := read("pasted/" + first + ".png"); !got.Success || protocol.Deref(got.DataUri) != "data:image/png;base64,"+redPNG {
-		t.Fatalf("the pasted picture read back from the module = %+v, want the PNG", got)
+	if got := w.ReadFile(trusted, pasted(first)); !bytes.Equal(got, png) {
+		t.Fatalf("the pasted picture opens from the module as %d bytes, want the %d pasted", len(got), len(png))
 	}
 	if landed, err := os.ReadFile(filepath.Join(files, "pasted", first+".png")); err != nil || string(landed) != string(png) {
 		t.Fatalf("the program's files folder holds %d bytes at pasted/%s.png (%v), want the pasted PNG", len(landed), first, err)
@@ -75,18 +70,18 @@ func TestAPicturePastedIntoAModuleLandsInItsFilesFolderForADayAndGoesWithTheModu
 	second := paste()
 	w.advance(2 * time.Hour)
 	third := paste()
-	if read("pasted/"+first+".png").Success || kept(first) {
+	if opens(pasted(first)) || opens(testworld.AttachmentOf(first)) {
 		t.Fatalf("the paste 25 hours old is still kept after the module's next paste")
 	}
 	for _, id := range []string{second, third} {
-		if !read("pasted/"+id+".png").Success || !kept(id) {
+		if !opens(pasted(id)) || !opens(testworld.AttachmentOf(id)) {
 			t.Fatalf("paste %s, younger than a day, was removed", id)
 		}
 	}
 
 	runModule[protocol.ModuleRemoveResult](t, cli, "module remove", command.ModuleRemoveArgs{Module: "feed"})
 	for _, id := range []string{second, third} {
-		if kept(id) {
+		if opens(testworld.AttachmentOf(id)) {
 			t.Fatalf("paste %s outlived its module", id)
 		}
 	}

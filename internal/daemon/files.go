@@ -94,13 +94,13 @@ func (d *Daemon) openModuleFile(profileID string, at files.ModuleFile) (files.Fi
 	if err == nil {
 		return written, nil
 	}
-	clean, _ := cleanModuleAssetPath(at.Path)
-	if _, bundled := source.Files[clean]; !bundled {
+	shipped := path.Clean(at.Path)
+	if _, bundled := source.Files[shipped]; !bundled {
 		return nil, fmt.Errorf("%s is not a file in %s's files folder: %w", at.Path, at.Module, err)
 	}
-	return files.OpenBundled(path.Base(clean), func() ([]byte, error) {
+	return files.OpenBundled(path.Base(shipped), func() ([]byte, error) {
 		source, err := d.home.modules.Running(profile, at.Module)
-		return source.Files[clean], err
+		return source.Files[shipped], err
 	})
 }
 

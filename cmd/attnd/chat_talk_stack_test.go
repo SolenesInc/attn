@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"bytes"
 	"encoding/base64"
 	"slices"
 	"strings"
@@ -109,8 +110,8 @@ func TestAPicturePastedIntoAChatOnAnOutpostReachesItsAgentThereAndReadsBackAtThe
 	if failure != "" || !strings.Contains(string(answered), id) {
 		t.Fatalf("the chat on the outpost reads %s (%s) at the home, want its message to name the picture", answered, failure)
 	}
-	if _, err := app.Attachment(protocol.AttachmentGetMessage{Cmd: protocol.CmdAttachmentGet, AttachmentID: id}); err != nil {
-		t.Fatalf("read the sent picture at the home: %v", err)
+	if got := pair.Home.ReadFile(app, testworld.AttachmentOf(id)); !bytes.Equal(got, picture) {
+		t.Fatalf("the sent picture opens at the home as %d bytes, want the %d sent", len(got), len(picture))
 	}
 }
 

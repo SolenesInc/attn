@@ -1,9 +1,6 @@
 package daemon
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -18,18 +15,6 @@ const maxAssetMessageBytes = 8 << 20
 const assetEnvelopeSlack = 4 << 10
 
 const maxAssetBytes = (maxAssetMessageBytes - assetEnvelopeSlack) / 4 * 3
-
-var assetMimeTypes = map[string]string{
-	".png":  "image/png",
-	".jpg":  "image/jpeg",
-	".jpeg": "image/jpeg",
-	".gif":  "image/gif",
-	".webp": "image/webp",
-	".svg":  "image/svg+xml",
-	".avif": "image/avif",
-	".bmp":  "image/bmp",
-	".ico":  "image/x-icon",
-}
 
 func (d *Daemon) resolveFsRoot(client *wsClient, raw string) (string, error) {
 	if strings.TrimSpace(raw) != "" && !client.isTrustedAppClient() {
@@ -116,9 +101,6 @@ func (d *Daemon) registerFileCommands(commands *commandRegistry) {
 	onApp(commands, protocol.CmdFsRead, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsReadMessage) {
 		d.sendFsReadWSResult(client, protocol.Deref(msg.RequestID), msg.Path, protocol.Deref(msg.Root))
 	})
-	onApp(commands, protocol.CmdFsReadAsset, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsReadAssetMessage) {
-		d.sendFsReadAssetWSResult(client, protocol.Deref(msg.RequestID), msg.Path, protocol.Deref(msg.Root))
-	})
 	onApp(commands, protocol.CmdFsWrite, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsWriteMessage) {
 		d.sendFsWriteWSResult(client, protocol.Deref(msg.RequestID), msg.Path, msg.Content, protocol.Deref(msg.BaseHash), protocol.Deref(msg.Root))
 	})
@@ -183,65 +165,6 @@ func (d *Daemon) sendFsReadWSResult(client *wsClient, requestID, path, rawRoot s
 		msg.Error = protocol.Ptr(err.Error())
 	}
 	d.sendToClient(client, msg)
-}
-
-func (d *Daemon) sendFsReadAssetWSResult(client *wsClient, requestID, path, rawRoot string) {
-	var result *protocol.FsReadAssetResult
-	mimeType, err := assetMimeTypeFor(path)
-	if err == nil {
-		var store *fsdoc.Store
-		if store, _, err = d.fsStoreFor(client, rawRoot); err == nil {
-			var content []byte
-			if content, _, err = store.ReadWithLimit(path, maxAssetBytes); err == nil {
-				if len(content) > maxAssetBytes {
-					err = fmt.Errorf("asset exceeds the %d byte read cap", maxAssetBytes)
-				} else if fits, ferr := assetMessageFits(requestID, path, mimeType, len(content)); ferr != nil {
-					err = ferr
-				} else if !fits {
-					err = fmt.Errorf("asset response exceeds the %d byte message cap", maxAssetMessageBytes)
-				} else {
-					result = &protocol.FsReadAssetResult{
-						Path:       path,
-						MimeType:   mimeType,
-						DataBase64: base64.StdEncoding.EncodeToString(content),
-					}
-				}
-			}
-		}
-	}
-	msg := protocol.FsReadAssetResultMessage{
-		Event:     protocol.EventFsReadAssetResult,
-		RequestID: requestID,
-		Success:   err == nil,
-		Result:    result,
-	}
-	if err != nil {
-		msg.Error = protocol.Ptr(err.Error())
-	}
-	d.sendToClient(client, msg)
-}
-
-func assetMimeTypeFor(path string) (string, error) {
-	ext := strings.ToLower(filepath.Ext(path))
-	mimeType, ok := assetMimeTypes[ext]
-	if !ok {
-		return "", errors.New("not a picture attn shows")
-	}
-	return mimeType, nil
-}
-
-func assetMessageFits(requestID, path, mimeType string, rawLen int) (bool, error) {
-	probe := protocol.FsReadAssetResultMessage{
-		Event:     protocol.EventFsReadAssetResult,
-		RequestID: requestID,
-		Success:   true,
-		Result:    &protocol.FsReadAssetResult{Path: path, MimeType: mimeType},
-	}
-	envelope, err := json.Marshal(probe)
-	if err != nil {
-		return false, err
-	}
-	return len(envelope)+base64.StdEncoding.EncodedLen(rawLen) <= maxAssetMessageBytes, nil
 }
 
 func (d *Daemon) sendFsWriteWSResult(client *wsClient, requestID, path, content, baseHash, rawRoot string) {

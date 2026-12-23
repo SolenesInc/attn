@@ -3,26 +3,39 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::sync::{Arc, Mutex};
 
-use attn_protocol::{FileAddress, FileOpenMessage, FileOpenResultMessage, OpenedFile, PathAddress};
+use attn_protocol::{
+    AttachmentAddress, FileAddress, FileOpenMessage, FileOpenResultMessage, OpenedFile, PathAddress,
+};
 use rune::{Tx, Waker};
 
 use crate::State;
+use crate::requests::Answer;
 
 /// The largest file read whole into memory. An 8K screen's pixels are 133 MB (7680×4320×4).
 const WHOLE_BYTES: i64 = 256 << 20;
 
-type Arrived = Arc<Mutex<Vec<(u64, Option<Vec<u8>>)>>>;
-type Then = Box<dyn FnOnce(&mut State, Option<Vec<u8>>)>;
+pub(crate) type Contents = Result<Vec<u8>, String>;
+type Then<S> = Box<dyn FnOnce(&mut S, Contents)>;
 
-#[derive(Default)]
-pub(crate) struct Files {
+pub(crate) struct Files<S = State> {
     wake: Option<Waker>,
-    reading: HashMap<u64, Then>,
+    reading: HashMap<u64, Then<S>>,
     started: u64,
-    arrived: Arrived,
+    arrived: Arc<Mutex<Vec<(u64, Contents)>>>,
 }
 
-impl Files {
+impl<S> Default for Files<S> {
+    fn default() -> Self {
+        Files {
+            wake: None,
+            reading: HashMap::new(),
+            started: 0,
+            arrived: Arc::default(),
+        }
+    }
+}
+
+impl<S> Files<S> {
     pub(crate) fn start(&mut self, wake: Waker) {
         self.wake = Some(wake);
     }
@@ -31,18 +44,33 @@ impl Files {
         !self.reading.is_empty()
     }
 
-    fn download(&mut self, daemon: String, file: OpenedFile, then: Then) {
+    pub(crate) fn forget(&mut self) {
+        self.reading.clear();
+    }
+
+    pub(crate) fn download(
+        &mut self,
+        (daemon, file): (String, OpenedFile),
+        then: impl FnOnce(&mut S, Contents) + 'static,
+    ) {
         self.started += 1;
         let id = self.started;
-        self.reading.insert(id, then);
+        self.reading.insert(id, Box::new(then));
         let (arrived, wake) = (self.arrived.clone(), self.wake.clone());
         std::thread::spawn(move || {
-            let bytes = download(&daemon, &file);
-            arrived.lock().unwrap().push((id, bytes));
+            let contents = download(&daemon, &file);
+            arrived.lock().unwrap().push((id, contents));
             if let Some(wake) = wake {
                 wake();
             }
         });
+    }
+
+    pub(crate) fn arrived(&mut self) -> Vec<(Then<S>, Contents)> {
+        let arrived = std::mem::take(&mut *self.arrived.lock().unwrap());
+        (arrived.into_iter())
+            .filter_map(|(id, contents)| Some((self.reading.remove(&id)?, contents)))
+            .collect()
     }
 }
 
@@ -53,10 +81,33 @@ pub(crate) fn on_machine(host: Option<String>, path: String) -> FileAddress {
     }
 }
 
+pub(crate) fn attachment(id: String) -> FileAddress {
+    FileAddress {
+        attachment: Some(AttachmentAddress { id }),
+        ..FileAddress::default()
+    }
+}
+
+pub(crate) fn opened(answer: Answer, daemon: Option<&str>) -> Result<(String, OpenedFile), String> {
+    let file = (answer.outcome()?)
+        .parse::<FileOpenResultMessage>()
+        .and_then(|result| result.file)
+        .ok_or("the daemon did not say which file it opened")?;
+    if file.bytes > WHOLE_BYTES {
+        return Err(format!(
+            "{} is larger than the {} MiB attn shows",
+            file.name,
+            WHOLE_BYTES >> 20
+        ));
+    }
+    let daemon = daemon.ok_or("not connected to the daemon")?;
+    Ok((daemon.to_owned(), file))
+}
+
 pub(crate) fn read(
     state: &mut State,
     address: FileAddress,
-    then: impl FnOnce(&mut State, Option<Vec<u8>>) + 'static,
+    then: impl FnOnce(&mut State, Contents) + 'static,
     tx: &mut Tx,
 ) {
     state.ask(
@@ -65,54 +116,52 @@ pub(crate) fn read(
             request_id,
             ..FileOpenMessage::new()
         },
-        move |state, answer, _| {
-            let file = (answer.outcome().ok())
-                .and_then(|reply| reply.parse::<FileOpenResultMessage>())
-                .and_then(|result| result.file)
-                .filter(|file| file.bytes <= WHOLE_BYTES);
-            match (state.daemon.daemon().map(str::to_owned), file) {
-                (Some(daemon), Some(file)) => {
-                    state.pictures.files.download(daemon, file, Box::new(then));
-                }
-                _ => then(state, None),
-            }
+        move |state, answer, _| match opened(answer, state.daemon.daemon()) {
+            Ok(file) => state.pictures.files.download(file, then),
+            Err(why) => then(state, Err(why)),
         },
         tx,
     );
 }
 
 pub(crate) fn poll(state: &mut State) -> bool {
-    let arrived = std::mem::take(&mut *state.pictures.files.arrived.lock().unwrap());
+    let arrived = state.pictures.files.arrived();
     let any = !arrived.is_empty();
-    for (id, bytes) in arrived {
-        if let Some(then) = state.pictures.files.reading.remove(&id) {
-            then(state, bytes);
-        }
+    for (then, contents) in arrived {
+        then(state, contents);
     }
     any
 }
 
-fn download(daemon: &str, file: &OpenedFile) -> Option<Vec<u8>> {
-    let mut socket = TcpStream::connect(daemon).ok()?;
+fn download(daemon: &str, file: &OpenedFile) -> Contents {
+    fetch(daemon, file)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("the daemon did not send all of {}", file.name))
+}
+
+fn fetch(daemon: &str, file: &OpenedFile) -> std::io::Result<Option<Vec<u8>>> {
+    let mut socket = TcpStream::connect(daemon)?;
     let request = format!(
         "GET /file/{} HTTP/1.0\r\nHost: {daemon}\r\n\r\n",
         file.ticket
     );
-    socket.write_all(request.as_bytes()).ok()?;
+    socket.write_all(request.as_bytes())?;
     let mut answer = BufReader::new(socket);
     let mut line = String::new();
-    answer.read_line(&mut line).ok()?;
+    answer.read_line(&mut line)?;
     if line.split(' ').nth(1) != Some("200") {
-        return None;
+        return Ok(None);
     }
     while line != "\r\n" {
         line.clear();
-        if answer.read_line(&mut line).ok()? == 0 {
-            return None;
+        if answer.read_line(&mut line)? == 0 {
+            return Ok(None);
         }
     }
-    let size = usize::try_from(file.bytes).ok()?;
+    let Ok(size) = usize::try_from(file.bytes) else {
+        return Ok(None);
+    };
     let mut bytes = Vec::with_capacity(size);
-    answer.read_to_end(&mut bytes).ok()?;
-    (bytes.len() == size).then_some(bytes)
+    answer.read_to_end(&mut bytes)?;
+    Ok((bytes.len() == size).then_some(bytes))
 }

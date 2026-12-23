@@ -1036,7 +1036,7 @@ fn a_picture_pasted_into_a_module_field_shows_at_once_goes_to_the_home_and_holds
             .any(|[r, g, b, a]| *r > 200 && *g < 60 && *b < 60 && *a > 200)
     });
     assert!(
-        world.daemon.sent_of("module_picture_read").is_empty(),
+        world.daemon.sent_of("file_open").is_empty(),
         "the pasted picture draws from the bytes the app holds, with no read from the home"
     );
     let puts = world.daemon.sent_of("attachment_put");

@@ -383,7 +383,9 @@ func (d *Daemon) finalizedAttachment(profileID, id string) (store.StoredAttachme
 	return *a, nil
 }
 
-func (d *Daemon) attachmentDownload(profileID string, msg *protocol.AttachmentGetMessage, chunkBytes int) (*protocol.AttachmentGetResult, error) {
+const attachmentChunkBytes = 32 * 1024
+
+func (d *Daemon) attachmentDownload(profileID string, msg *protocol.AttachmentGetMessage) (*protocol.AttachmentGetResult, error) {
 	if err := requireCanonicalUUID(msg.AttachmentID); err != nil {
 		return nil, err
 	}
@@ -402,7 +404,7 @@ func (d *Daemon) attachmentDownload(profileID string, msg *protocol.AttachmentGe
 		return nil, err
 	}
 	defer f.Close()
-	size := min(chunkBytes, a.Attachment.Bytes-msg.Offset)
+	size := min(attachmentChunkBytes, a.Attachment.Bytes-msg.Offset)
 	data := make([]byte, int(size))
 	if _, err := f.ReadAt(data, int64(msg.Offset)); err != nil {
 		return nil, err

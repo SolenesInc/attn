@@ -2,13 +2,10 @@ package daemon_test
 
 import (
 	"bytes"
-	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -73,13 +70,6 @@ func fsAskExists(p *testworld.Peer, path string) protocol.FsExistsResultMessage 
 	p.T.Helper()
 	return fsRequest[protocol.FsExistsResultMessage](p, protocol.EventFsExistsResult, func(id *string) any {
 		return protocol.FsExistsMessage{Cmd: protocol.CmdFsExists, RequestID: id, Path: path}
-	})
-}
-
-func fsAskAsset(p *testworld.Peer, path string) protocol.FsReadAssetResultMessage {
-	p.T.Helper()
-	return fsRequest[protocol.FsReadAssetResultMessage](p, protocol.EventFsReadAssetResult, func(id *string) any {
-		return protocol.FsReadAssetMessage{Cmd: protocol.CmdFsReadAsset, RequestID: id, Path: path}
 	})
 }
 
@@ -221,67 +211,6 @@ func TestFsChangedTellsTheAppsWhoChangedAFileUnderWhichRoot(t *testing.T) {
 	fsAskWrite(app, elsewhere, "a.md", "x", "")
 	if moved := fsAwaitChanged(app, func(m protocol.FsChangedMessage) bool { return m.Root == elsewhere && slices.Contains(m.Paths, "a.md") }); moved.Origin != "ui" {
 		t.Fatalf("the write outside the notebook arrived as %+v, want origin ui", moved)
-	}
-}
-
-func TestNotebookImageAssetsAreServedWithinTheMessageCap(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	root := fsNotebookRoot(t, w)
-	png := []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D}
-	fsWriteFile(t, filepath.Join(root, "assets", "pic.png"), png)
-	fsWriteFile(t, filepath.Join(root, "assets", "doc.pdf"), []byte("not an image"))
-	const messageCap = 8 << 20
-	fsWriteFile(t, filepath.Join(root, "assets", "huge.png"), bytes.Repeat([]byte{0xFF}, messageCap))
-
-	served := fsAskAsset(app, "assets/pic.png")
-	if !served.Success || served.Result == nil || served.Result.MimeType != "image/png" {
-		t.Fatalf("reading a png = %+v (%s)", served.Result, protocol.Deref(served.Error))
-	}
-	if decoded, err := base64.StdEncoding.DecodeString(served.Result.DataBase64); err != nil || !bytes.Equal(decoded, png) {
-		t.Fatalf("the png arrived as %v (%v), want %v", decoded, err, png)
-	}
-
-	for _, c := range []struct {
-		path string
-		want string
-	}{
-		{"../outside.png", ""},
-		{"assets/nope.png", ""},
-		{"assets/doc.pdf", "not a picture attn shows"},
-		{"assets/huge.png", "cap"},
-	} {
-		if refused := fsAskAsset(app, c.path); refused.Success || refused.Error == nil || !strings.Contains(*refused.Error, c.want) {
-			t.Errorf("reading %s = %+v (%s), want a refusal mentioning %q", c.path, refused.Result, protocol.Deref(refused.Error), c.want)
-		}
-	}
-
-	refusal := protocol.Deref(fsAskAsset(app, "assets/huge.png").Error)
-	named := regexp.MustCompile(`exceeds (?:the )?(\d+) byte read cap`).FindStringSubmatch(refusal)
-	if named == nil {
-		t.Fatalf("the oversize refusal %q does not name the read cap", refusal)
-	}
-	readCap, _ := strconv.Atoi(named[1])
-	fsWriteFile(t, filepath.Join(root, "assets", "max.png"), bytes.Repeat([]byte{0xFF}, readCap))
-	largest := fsAskAsset(app, "assets/max.png")
-	if !largest.Success || largest.Result == nil {
-		t.Fatalf("reading an asset of exactly the read cap = %s", protocol.Deref(largest.Error))
-	}
-	if message, err := json.Marshal(largest); err != nil || len(message) > messageCap {
-		t.Fatalf("the largest asset took a %d byte message, over the %d byte cap", len(message), messageCap)
-	}
-
-	// 800 '&' escape to 4800 JSON bytes, past the 4 KiB slack, while the whole
-	// path stays under macOS's 1024-byte PATH_MAX.
-	escapedPastTheEnvelopeAllowance := strings.Repeat(strings.Repeat("&", 200)+"/", 4) + "max.png"
-	fsWriteFile(t, filepath.Join(root, filepath.FromSlash(escapedPastTheEnvelopeAllowance)), bytes.Repeat([]byte{0xFF}, readCap))
-	deep := fsAskAsset(app, escapedPastTheEnvelopeAllowance)
-	if deep.Success {
-		if message, err := json.Marshal(deep); err != nil || len(message) > messageCap {
-			t.Fatalf("the largest asset under a long nested path took a %d byte message, over the %d byte cap", len(message), messageCap)
-		}
-	} else if !strings.Contains(protocol.Deref(deep.Error), "message cap") {
-		t.Fatalf("reading the largest asset under a long nested path was refused with %q, want a refusal naming the message cap", protocol.Deref(deep.Error))
 	}
 }
 

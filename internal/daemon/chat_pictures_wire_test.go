@@ -103,13 +103,7 @@ func TestAPicturePastedIntoAChatReachesItsAgentWithTheWordsAndShowsInTheMessageU
 				t.Helper()
 				return talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: text, Pictures: pictures, AfterTurn: protocol.Ptr(true)})
 			}
-			readBack := func(id string) error {
-				got, err := app.Attachment(protocol.AttachmentGetMessage{Cmd: protocol.CmdAttachmentGet, AttachmentID: id})
-				if err == nil && got.Download.DataBase64 != encoded {
-					t.Fatalf("the picture %s reads back changed", id)
-				}
-				return err
-			}
+			opens := func(id string) bool { return testworld.OpenFile(app, testworld.AttachmentOf(id)).Success }
 
 			held, _ := fake.held(t)
 			first := paste(session)
@@ -148,23 +142,23 @@ func TestAPicturePastedIntoAChatReachesItsAgentWithTheWordsAndShowsInTheMessageU
 				t.Fatal("a picture for a chat that does not exist was kept")
 			}
 
-			if err := readBack(first); err != nil {
-				t.Fatalf("a sent picture does not read back: %v", err)
+			if got := w.ReadFile(app, testworld.AttachmentOf(first)); !bytes.Equal(got, picture) {
+				t.Fatalf("a sent picture opens as %d bytes, want the %d pasted", len(got), len(picture))
 			}
 			cleaned := w.PassesOf(pausepoint.ChatAgentEndHandled)
 			closeSession(t, w.Client(), session, "done")
 			awaitClosed(app, session)
 			<-cleaned
 			for _, id := range []string{first, second} {
-				if readBack(id) == nil {
+				if opens(id) {
 					t.Fatalf("the picture %s outlived its chat", id)
 				}
 			}
 			if left, err := filepath.Glob(filepath.Join(w.Dir, "chat-pictures", session, "*")); err != nil || len(left) != 0 {
 				t.Fatalf("the closed chat left %v (%v)", left, err)
 			}
-			if err := readBack(theirs); err != nil {
-				t.Fatalf("closing a chat removed another chat's picture: %v", err)
+			if !opens(theirs) {
+				t.Fatal("closing a chat removed another chat's picture")
 			}
 		})
 	}

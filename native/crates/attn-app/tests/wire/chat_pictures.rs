@@ -1,8 +1,4 @@
-use std::sync::{Arc, Mutex};
-
-use attn_protocol::{
-    AttachmentGetResult, AttachmentPutResult, AttachmentResult, AttachmentResultMessage,
-};
+use attn_protocol::{AttachmentPutResult, AttachmentResult, AttachmentResultMessage};
 use attn_testkit::{Answer, Daemon, Request, Target, World, message};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -173,7 +169,7 @@ fn a_pasted_picture_goes_with_the_words_once_it_is_uploaded_and_a_removed_one_do
     emit(&mut world, 1, true, timeline(Value::Array(after), idle()));
     assert!(draws(&world, &kept), "the sent message shows its picture");
     assert!(
-        world.daemon.sent_of("attachment_get").is_empty(),
+        world.daemon.sent_of("file_open").is_empty(),
         "drawn from the bytes the app pasted"
     );
 }
@@ -256,27 +252,9 @@ fn stashed_words_leave_their_pictures_in_the_composer_and_come_back_beside_them(
 }
 
 #[test]
-fn a_message_sent_before_the_app_started_shows_its_picture_read_from_the_home_in_chunks() {
+fn a_message_sent_before_the_app_started_shows_its_picture_read_once_from_the_home() {
     let daemon = Daemon::scripted();
-    let shot = Arc::new(png(600, 400));
-    let reads = Arc::new(Mutex::new(0));
-    let (held, counted) = (shot.clone(), reads.clone());
-    daemon.on("attachment_get", move |request| {
-        *counted.lock().unwrap() += 1;
-        let start = request["offset"].as_i64().unwrap() as usize;
-        let end = (start + held.len() / 2 + 1).min(held.len());
-        answered(
-            request,
-            AttachmentResult {
-                download: Some(AttachmentGetResult {
-                    data_base64: STANDARD.encode(&held[start..end]),
-                    next_offset: end as i64,
-                    eof: end == held.len(),
-                }),
-                ..AttachmentResult::default()
-            },
-        )
-    });
+    daemon.on_file_open(|_| Ok(png(600, 400)));
     let mut world = start_as(daemon, chat_session(None));
     let sent = json!([{"_tag": "user", "id": "u1", "entry": 1, "text": "", "pictures": [picture("p1", 600, 400)]}]);
     emit(&mut world, 1, true, timeline(sent, idle()));
@@ -286,7 +264,10 @@ fn a_message_sent_before_the_app_started_shows_its_picture_read_from_the_home_in
         draws(&world, "p1"),
         "the picture shows with no words beside it"
     );
-    assert_eq!(*reads.lock().unwrap(), 2, "read once, in two chunks");
+    let reads: Vec<Value> = (world.daemon.sent_of("file_open").iter())
+        .map(|r| r["address"].clone())
+        .collect();
+    assert_eq!(reads, [json!({"attachment": {"id": "p1"}})]);
     assert!(world.runtime_is_at_rest(), "a shown picture stops the app");
 }
 

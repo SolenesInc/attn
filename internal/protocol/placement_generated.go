@@ -39,7 +39,6 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"approval_rules_keep":            {Placement{LocatorHome, ""}},
 		"ask_amend":                      {Placement{LocatorHome, ""}},
 		"ask_command_check":              {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
-		"ask_command_file_read":          {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"ask_get":                        {Placement{LocatorHome, ""}},
 		"ask_open":                       {Placement{LocatorHome, ""}},
 		"attachment_discard":             {Placement{LocatorHome, ""}},
@@ -162,7 +161,6 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"model_costs":                    {Placement{LocatorHome, ""}},
 		"module_folder_read":             {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"module_folder_write":            {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
-		"module_picture_read":            {Placement{LocatorHome, ""}},
 		"module_program_set":             {Placement{LocatorHome, ""}},
 		"monitor_assistant_window":       {Placement{LocatorSession, "session_id"}},
 		"monitor_command":                {Placement{LocatorSession, "session_id"}},
@@ -398,24 +396,6 @@ func (m AskCommandCheckMessage) Placement() Placement {
 }
 
 func (m AskCommandCheckMessage) Locate() string {
-	if m.Host != nil {
-		return string(*m.Host)
-	}
-	return ""
-}
-
-func (AskCommandFileReadMessage) CommandName() string {
-	return "ask_command_file_read"
-}
-
-func (m AskCommandFileReadMessage) Placement() Placement {
-	if m.Host != nil {
-		return Placement{LocatorMachine, "host"}
-	}
-	return Placement{LocatorHere, ""}
-}
-
-func (m AskCommandFileReadMessage) Locate() string {
 	if m.Host != nil {
 		return string(*m.Host)
 	}
@@ -1955,18 +1935,6 @@ func (m ModuleFolderWriteMessage) Locate() string {
 	if m.Host != nil {
 		return string(*m.Host)
 	}
-	return ""
-}
-
-func (ModulePictureReadMessage) CommandName() string {
-	return "module_picture_read"
-}
-
-func (m ModulePictureReadMessage) Placement() Placement {
-	return Placement{LocatorHome, ""}
-}
-
-func (m ModulePictureReadMessage) Locate() string {
 	return ""
 }
 

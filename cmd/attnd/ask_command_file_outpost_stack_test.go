@@ -54,8 +54,8 @@ func TestAFileABlockMakesOnAnOutpostReachesTheAskingAgentWithTheSameBytes(t *tes
 	enableAsks(t, pair.App)
 	asker := home.Spawn(pair.App, fakeagent.Claude, home.Path("shop"))
 	agent := home.Launched(asker)
-	work := outpost.Path("work")
-	if err := os.MkdirAll(work, 0o755); err != nil {
+	work, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(work, "too-big.bin"), nil, 0o644); err != nil {
@@ -106,10 +106,10 @@ func TestAFileABlockMakesOnAnOutpostReachesTheAskingAgentWithTheSameBytes(t *tes
 	}
 
 	for block, want := range map[int]string{
-		2: "attn did not carry missing.bin, the file the block makes: " + filepath.Join(work, "missing.bin") + " does not exist.",
+		2: "attn did not carry missing.bin, the file the block makes: outpost: lstat " + filepath.Join(work, "missing.bin") + ": no such file or directory.",
 		3: "attn did not carry out/recording.bin, the file the block makes: the line did not exit 0.",
 		4: "attn did not carry too-big.bin, the file the block makes: it holds 65.0 MiB, and attn carries a file of at most 64 MiB.",
-		5: "attn did not carry pipe, the file the block makes: " + filepath.Join(work, "pipe") + " is not a file.",
+		5: "attn did not carry pipe, the file the block makes: outpost: not a regular file: " + filepath.Join(work, "pipe") + ".",
 	} {
 		if notice := told(block); !strings.Contains(notice, want) {
 			t.Errorf("block %d told the agent %q; want %q", block, notice, want)

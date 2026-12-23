@@ -142,10 +142,8 @@ func TestQuickCaptureInstalledFileRecoversAfterProcessCrash(t *testing.T) {
 	s.AwaitCrash()
 	s.Start()
 	quickCaptureCall(t, s.TrustedApp(), protocol.QuickCaptureSendMessage{Cmd: protocol.CmdQuickCaptureSend, CaptureID: quickCapture, Mailbox: protocol.QuickCaptureMailbox{Kind: protocol.QuickCaptureMailboxKindCrewMember, MemberID: protocol.Ptr("chief")}, AttachmentIds: []string{id}})
-	saved := attachmentCall(t, s.TrustedApp(), protocol.AttachmentGetMessage{Cmd: protocol.CmdAttachmentGet, AttachmentID: id})
-	data, err := base64.StdEncoding.DecodeString(saved.Download.DataBase64)
-	if err != nil || !bytes.Equal(data, b.Bytes()) {
-		t.Fatalf("recovered image differs %v", err)
+	if got := s.ReadFile(s.TrustedApp(), testworld.AttachmentOf(id)); !bytes.Equal(got, b.Bytes()) {
+		t.Fatalf("the recovered picture opens as %d bytes, want the %d uploaded", len(got), b.Len())
 	}
 }
 

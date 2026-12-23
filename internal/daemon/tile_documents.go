@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -300,28 +299,6 @@ func (d *Daemon) readTileDocument(ctx context.Context, msg protocol.TileDocument
 	}
 	answer.Review = &bundle
 	return answer, nil
-}
-
-// readAsset reads a regular file that one message can carry, named name in what it refuses.
-func readAsset(file *os.File, name string) ([]byte, error) {
-	info, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("not a regular file: %s", name)
-	}
-	if info.Size() > maxAssetBytes {
-		return nil, fmt.Errorf("%s is %d bytes; attn loads files up to %d bytes", name, info.Size(), maxAssetBytes)
-	}
-	content, err := io.ReadAll(io.LimitReader(file, maxAssetBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(content) > maxAssetBytes {
-		return nil, fmt.Errorf("%s is over %d bytes; attn loads files up to %d bytes", name, maxAssetBytes, maxAssetBytes)
-	}
-	return content, nil
 }
 
 func (d *Daemon) handleTileDocumentReadWS(client *wsClient, msg *protocol.TileDocumentReadMessage) {

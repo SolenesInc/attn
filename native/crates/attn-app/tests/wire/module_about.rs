@@ -1,9 +1,7 @@
 use std::collections::BTreeMap;
 
 use attn_protocol::go_values::{WHATS_NEW_BANNER, WHATS_NEW_RELEASE};
-use attn_protocol::{
-    ModulePictureReadResultEvent, ModuleScreen, ModuleSourceEvent, SettingsUpdatedMessage,
-};
+use attn_protocol::{ModuleScreen, ModuleSourceEvent, SettingsUpdatedMessage};
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World, message};
 use serde_json::json;
@@ -12,7 +10,6 @@ use super::queue::one_desktop;
 use super::sidebar::session;
 
 const ABOUT_LUAU: &str = include_str!("../../../../../internal/modules/builtin/about/attn.luau");
-const RED_PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAEklEQVR4nGP4z8DwHxkzEBQAAGHtF+mRbBMEAAAAAElFTkSuQmCC";
 
 pub(super) fn about_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
@@ -47,14 +44,9 @@ fn open_about() -> World {
     desktop.active_pane_id = "tile-about".into();
 
     let mut world = World::start_sized(Daemon::scripted().state(state), (1400.0, 900.0));
-    world.daemon.on("module_picture_read", |r| {
-        message(ModulePictureReadResultEvent {
-            request_id: r["request_id"].as_str().map(str::to_owned),
-            success: true,
-            data_uri: Some(RED_PNG.to_owned()),
-            ..ModulePictureReadResultEvent::new()
-        })
-    });
+    world
+        .daemon
+        .on_file_open(|_| Ok(include_bytes!("../../assets/icon.png").to_vec()));
     world.daemon.on("set_setting", |r| {
         let key = r["key"].as_str().unwrap_or_default().to_owned();
         let value = r["value"].as_str().unwrap_or_default().to_owned();
@@ -102,20 +94,11 @@ fn the_about_module_draws_attn_and_keeps_the_views_keys_and_commands() {
         "tile words missing What's new banner: {words}"
     );
 
-    let reads: Vec<(String, String)> = world
-        .daemon
-        .sent_of("module_picture_read")
-        .into_iter()
-        .map(|r| {
-            (
-                r["module"].as_str().unwrap_or("").to_owned(),
-                r["path"].as_str().unwrap_or("").to_owned(),
-            )
-        })
-        .collect();
+    let logo = json!({"module_file": {"module": "about", "path": "logo.png"}});
+    let reads = world.daemon.sent_of("file_open");
     assert!(
-        reads.contains(&("about".to_owned(), "logo.png".to_owned())),
-        "expected module_picture_read for about/logo.png, got {reads:?}"
+        reads.iter().any(|r| r["address"] == logo),
+        "the About screen asks the home for its logo: {reads:?}"
     );
 
     press_key(&mut world, "t");
