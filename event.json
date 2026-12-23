@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Switching a YOLO chat to Auto where auto mode is unavailable leaves Claude in bypassPermissions",
+  "at": "2026-12-23T19:14:12.843Z",
+  "detail": "Commit 0e2d0baa45b877a3624656ac82f27928b33d99b3 (s-q96m8t), review-main pass 223, confirmed by a fresh verifier against live Claude Code 2.1.357 with a mock API.\n\nWhere: internal/harness/internal/chatdef/chatdef.go:106, internal/harness/internal/chat/permission.go:68-77, internal/harness/internal/streamjson/mapper.go:171-177 and 636-637.\n\nTrigger: a Claude chat on a model without auto mode (such as claude-haiku-4-5) or with permissions.disableAutoMode set to \"disable\". Chats default to YOLO, so Claude starts with --permission-mode=bypassPermissions. Switch the chat from YOLO to Auto.\n\nWhy: Claude Code refuses set_permission_mode(\"auto\") (auto_mode_model or auto_mode_settings) and stays in bypassPermissions. SyncPermissionMode records Applied.AgentMode = \"auto\" before sending, and the error only appends a notice. The chip shows Auto while tool calls run with no can_use_tool, no approval card and no PermissionRequest hook. Before this commit YOLO started in acceptEdits, so a refused switch still asked.\n\nA fix needs: when the switch is refused and the desired mode is not YOLO, move Claude to an asking mode (acceptEdits or default) with a guard against retry loops, keep Applied.AgentMode equal to what Claude really entered, and cover it with a test.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/harness/internal/chat/permission.go",
+    "line": 68
+  },
+  "culprit": "0e2d0baa45b877a3624656ac82f27928b33d99b3"
+}
