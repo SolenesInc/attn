@@ -1,4 +1,7 @@
-use attn_protocol::{AttachmentPutResult, AttachmentResult, AttachmentResultMessage};
+use attn_protocol::{
+    AttachmentPutResult, AttachmentResult, AttachmentResultMessage, TileRequestMessage,
+};
+use attn_testkit::tree::{below, pane, tile};
 use attn_testkit::{Answer, Daemon, Request, Target, World, message};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -6,7 +9,8 @@ use rune::{ClipboardContent, ClipboardImage, Key};
 use serde_json::{Value, json};
 
 use super::chat_tile::{
-    SESSION, change, chat_session, emit, idle, press, press_chord, rows, start_as, talked, timeline,
+    SESSION, change, chat_session, emit, idle, press, press_chord, rows, start_as, start_with,
+    talked, timeline,
 };
 
 const COMPOSER: &str = "tile.c.chat.composer";
@@ -269,6 +273,49 @@ fn a_message_sent_before_the_app_started_shows_its_picture_read_once_from_the_ho
         .collect();
     assert_eq!(reads, [json!({"attachment": {"id": "p1"}})]);
     assert!(world.runtime_is_at_rest(), "a shown picture stops the app");
+}
+
+#[test]
+fn an_agents_shot_of_a_chat_out_of_view_waits_for_its_pictures() {
+    let daemon = Daemon::scripted();
+    let magenta: Vec<u8> = [255, 0, 255, 255].repeat(120 * 80);
+    let shot = ClipboardImage::from_rgba(120, 80, &magenta)
+        .unwrap()
+        .png()
+        .to_vec();
+    daemon.on_file_open(move |_| Ok(shot.clone()));
+    let mut world = start_with(daemon, chat_session(None), |mut state| {
+        let desktop = &mut state.desktops.as_mut().unwrap()[0];
+        let mut stack = below(tile("m1", "machines"), pane("c"));
+        stack["children"][0]["accordion"] = true.into();
+        desktop.tree_json = stack.to_string();
+        desktop.active_pane_id = "m1".into();
+        state
+    });
+    world.open_desktop();
+    world.daemon.emit(TileRequestMessage {
+        action: "shot".into(),
+        request_id: "chat".into(),
+        desktop_id: "work/desktop_1".into(),
+        tile_id: "c".into(),
+        ..TileRequestMessage::new()
+    });
+    world.settle();
+    let sent = json!([{"_tag": "user", "id": "u1", "entry": 1, "text": "", "pictures": [picture("p1", 120, 80)]}]);
+    emit(&mut world, 1, true, timeline(sent, idle()));
+    world.present();
+
+    let answer = world.daemon.sent_of("tile_result").remove(0);
+    let png = STANDARD
+        .decode(answer["png"].as_str().unwrap_or_else(|| panic!("{answer}")))
+        .unwrap();
+    let pictured = image::load_from_memory(&png).unwrap().to_rgba8();
+    assert!(
+        pictured
+            .pixels()
+            .any(|p| p.0[0] > 100 && p.0[1] < 50 && p.0[2] > 100),
+        "the chat's picture is missing"
+    );
 }
 
 #[test]

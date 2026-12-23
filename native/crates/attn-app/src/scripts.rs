@@ -130,6 +130,7 @@ pub(crate) fn follow(
     }
     let shown = crate::module::shown(state, vis);
     let update_ms = state.frame_cost.last_ms();
+    state.scripts.draw_unseen(vis.unseen_places());
     let follow = (state.scripts).follow(&shown, now, update_ms, tx);
     if !follow.called.is_empty() {
         tx.wake_after(std::time::Duration::ZERO);

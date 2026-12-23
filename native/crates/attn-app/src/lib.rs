@@ -222,6 +222,10 @@ impl State {
         self.scripts.placing()
     }
 
+    pub fn acting_in_an_unseen_tile(&self) -> bool {
+        self.window.tile_requests.acting()
+    }
+
     pub(crate) fn attach_shared(&mut self, shared: Arc<AppStore>) {
         if let Some(dir) = self.shared.logo_cache_dir()
             && shared.logo_cache_dir().is_none()
@@ -775,7 +779,8 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let launch_tiles = launch_tile::poll(state, now, &vis, tx);
     let lost_keyboard = focus::return_tile_keyboard(state, tx);
     let scripted = scripts::follow(state, now, &vis, tx);
-    pre_changed || lost_keyboard || scripted || browsed_pages || pictured || launch_tiles
+    let acted = tile_agent::follow(state, now, tx);
+    pre_changed || lost_keyboard || scripted || acted || browsed_pages || pictured || launch_tiles
 }
 
 fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
@@ -874,7 +879,8 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let launch_tiles = launch_tile::poll(state, now, &vis, tx);
     let lost_keyboard = focus::return_tile_keyboard(state, tx);
     let scripted = scripts::follow(state, now, &vis, tx);
-    pre_changed || lost_keyboard || scripted || browsed_pages || pictured || launch_tiles
+    let acted = tile_agent::follow(state, now, tx);
+    pre_changed || lost_keyboard || scripted || acted || browsed_pages || pictured || launch_tiles
 }
 
 fn build_app(init: fn() -> State) -> rune::App<State> {

@@ -269,13 +269,38 @@ impl Desk {
     }
 
     pub(crate) fn placement(&self, desktop: &str, rendered: &Node) -> layout::Placement {
+        self.placement_folding(rendered, &self.folded(desktop, rendered))
+    }
+
+    fn placement_folding(&self, rendered: &Node, folded: &[String]) -> layout::Placement {
         let (w, h) = self.area().map_or((0.0, 0.0), |a| (a.w, a.h));
         let mut placed = layout::place(rendered, (w, h), view::DIVIDER_PX, &|split| {
             self.shown_ratio(split)
         });
-        let folded = self.folded(desktop, rendered);
-        accordion::fold(&mut placed, rendered, &folded);
+        accordion::fold(&mut placed, rendered, folded);
         placed
+    }
+
+    /// The place `leaf` takes when the person goes to it.
+    pub(crate) fn place_once_active(
+        &self,
+        facts: &Facts,
+        desktop: &Desktop,
+        leaf: &str,
+    ) -> Option<[f32; 4]> {
+        let mut row = self.row(&desktop.id);
+        row.held.retain(|id| id != leaf);
+        row.focus_order.retain(|id| id != leaf);
+        row.focus_order.insert(0, leaf.to_owned());
+        if matches!(row.view, View::Focused(_)) {
+            row.view = View::Normal;
+        }
+        let (tree, plan) = self.plan_of(facts, desktop, leaf, &row)?;
+        let rendered = plan.rendered(&tree, &row.view, leaf);
+        let folded = accordion::folded(&rendered, &row.focus_order);
+        let placed = self.placement_folding(&rendered, &folded);
+        let (_, place) = placed.leaves.into_iter().find(|(id, _)| id == leaf)?;
+        Some(place)
     }
 
     pub(crate) fn folded(&self, desktop: &str, rendered: &Node) -> Vec<String> {
@@ -394,8 +419,18 @@ impl Desk {
     }
 
     pub(crate) fn plan(&self, facts: &Facts, desktop: &Desktop) -> Option<(Node, RowPlan)> {
-        let tree = desktop.tree()?.main()?;
         let row = self.row(&desktop.id);
+        self.plan_of(facts, desktop, &desktop.active_pane_id, &row)
+    }
+
+    fn plan_of(
+        &self,
+        facts: &Facts,
+        desktop: &Desktop,
+        active: &str,
+        row: &RowState,
+    ) -> Option<(Node, RowPlan)> {
+        let tree = desktop.tree()?.main()?;
         let measures = self.measures(facts, desktop).unwrap_or(Measures {
             area_px: f32::INFINITY,
             narrowest_px: 0.0,
@@ -403,7 +438,7 @@ impl Desk {
         });
         let plan = layout::resolve_row(&RowInput {
             tree: &tree,
-            active: &desktop.active_pane_id,
+            active,
             first_column: row.first_column.as_ref(),
             held: &row.held,
             pending: &row.pending_widths,

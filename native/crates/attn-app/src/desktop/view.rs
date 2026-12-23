@@ -138,7 +138,14 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
             }),
             desktop.map(|d| crate::review::setup::reads(facts, &d.id, state.window.now_ms)),
         ),
-        desk.held_split().map(str::to_owned),
+        (
+            desk.held_split().map(str::to_owned),
+            (crate::visibility::SurfaceVisibility::layout(state)
+                .unseen_leaves
+                .into_iter())
+            .map(|tile| (state.window.tile_requests.opening(&tile), tile))
+            .collect::<Vec<_>>(),
+        ),
         (
             super::arrival::keys(&desk.rings),
             (desk.refusals.keys(), desk.file_drops.revision()),
@@ -663,6 +670,7 @@ pub(super) fn lone(
         scale,
         now_ms: state.window.now_ms,
         chrome_leading,
+        unseen: false,
     };
     tile(leaf, &cx).w_full().h_full()
 }
@@ -774,6 +782,7 @@ fn screen(
                     now_ms,
                     chrome_leading: 0.0,
                     folded: &folded,
+                    unseen: false,
                 };
                 let placed = desk.placement(&desktop.id, &rendered);
                 let held = desk.held_divider(&placed);
@@ -782,6 +791,13 @@ fn screen(
                     &placed,
                     desk.area().map_or(0.0, |a| a.w),
                 );
+                let leaves = tree.leaves();
+                let asked = crate::visibility::SurfaceVisibility::layout(state).unseen_leaves;
+                let unseen = asked.iter().filter_map(|id| {
+                    let leaf = leaves.iter().find(|leaf| leaf.id == *id)?;
+                    let place = desk.place_once_active(facts, desktop, id)?;
+                    Some(unseen_tile(leaf, place, &cx))
+                });
                 laid_out(
                     &rendered,
                     &placed,
@@ -789,6 +805,7 @@ fn screen(
                     (desk.shown_row.as_ref(), shown),
                     &cx,
                 )
+                .children(unseen)
             }
         },
     }
@@ -830,6 +847,7 @@ fn empty(t: &Tokens, message: &str) -> El {
         ))
 }
 
+#[derive(Clone)]
 struct TileCx<'a> {
     state: &'a State,
     desktop: &'a Desktop,
@@ -871,6 +889,7 @@ struct TileCx<'a> {
     scale: f32,
     chrome_leading: f32,
     folded: &'a [String],
+    unseen: bool,
 }
 
 fn laid_out(
@@ -915,6 +934,57 @@ fn laid_out(
         return row;
     }
     row.child_exit(super::row_slide::leaving(slide, Shelf::row_spring()))
+}
+
+/// Tells the request `id` that a frame drew its tile open to the agent's pointer.
+fn open_mark(id: String) -> El {
+    el().key(format!("unseen.open.{id}"))
+        .absolute(0.0, 0.0)
+        .on_drawn_layout_tx(move |state: &mut State, _, tx| {
+            if !state.window.tile_requests.opened(&id) {
+                tx.live_only();
+            }
+        })
+}
+
+/// A tile an agent's shot or press waits on, laid out where the person would see it and drawn for
+/// nobody. It takes no input but an agent's press, for which it opens under a cover that keeps the
+/// person's pointer off it.
+fn unseen_tile(leaf: &Leaf, place: [f32; 4], cx: &TileCx) -> El {
+    let cx = TileCx {
+        folded: &[],
+        unseen: true,
+        ..cx.clone()
+    };
+    let drawn = col()
+        .key(crate::tile_agent::unseen_key(&leaf.id))
+        .w_full()
+        .h_full()
+        .fill(cx.screen.backdrop(cx.t))
+        .child(
+            tile(leaf, &cx)
+                .w_full()
+                .h_full()
+                .transition(rune::Transition::none()),
+        );
+    let cover = el()
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .hit()
+        .on_press(|_: &mut State| {});
+    let layer = el()
+        .a11y_hidden()
+        .paint_order(-1)
+        .child(el().w_full().h_full().layer_opacity(0.0).child(drawn))
+        .child(cover);
+    let opening = cx.state.window.tile_requests.opening(&leaf.id);
+    let layer = if opening.is_empty() {
+        layer.inert()
+    } else {
+        layer.children(opening.into_iter().map(open_mark))
+    };
+    pinned(layer, cx.screen.place(place))
 }
 
 fn pinned(child: El, [x, y, w, h]: [f32; 4]) -> El {
@@ -1303,13 +1373,14 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         cx.screen,
     );
     let recorded = format!("tile.{}", leaf.id);
+    let unseen = cx.unseen;
     let frame = col()
         .key(recorded.clone())
         .min_w(0.0)
         .min_h(0.0)
         .on_layout_tx(move |state: &mut State, rect, tx: &mut Tx| {
             let rects = &mut state.window.desk.rects;
-            if rects.get(&recorded) == Some(&rect) {
+            if unseen || rects.get(&recorded) == Some(&rect) {
                 tx.live_only();
                 return;
             }

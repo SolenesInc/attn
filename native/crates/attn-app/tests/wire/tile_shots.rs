@@ -9,21 +9,30 @@ use super::sidebar::session;
 
 /// An agent's terminal beside a Machines tile, which attn draws itself.
 fn a_terminal_beside_the_machines() -> World {
+    a_terminal_beside_the_machines_in((1600.0, 1000.0), "p0")
+}
+
+fn a_terminal_beside_the_machines_in(size: (f32, f32), active: &str) -> World {
     let mut message = one_desktop(vec![session("a1", "working")]);
     let desktop = (message.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
     desktop.tree_json = row([pane("p0"), tile("m1", "machines")]).to_string();
-    desktop.active_pane_id = "p0".into();
-    let mut world = World::start_sized(Daemon::scripted().state(message), (1600.0, 1000.0));
+    desktop.active_pane_id = active.into();
+    let mut world = World::start_sized(Daemon::scripted().state(message), size);
     world.settle();
     world.open_desktop();
     world
 }
 
 fn ask(world: &mut World, tile: &str, request: TileRequestMessage) -> Value {
+    let desktop_id = if request.desktop_id.is_empty() {
+        "d1".into()
+    } else {
+        request.desktop_id.clone()
+    };
     let id = format!("ask-{}", world.daemon.sent_of("tile_result").len());
     world.daemon.emit(TileRequestMessage {
         request_id: id.clone(),
-        desktop_id: "d1".into(),
+        desktop_id,
         tile_id: tile.into(),
         ..request
     });
@@ -106,38 +115,69 @@ fn a_press_in_a_tile_attn_draws_is_refused_and_presses_nothing() {
 }
 
 #[test]
-fn a_tile_under_a_dialog_is_refused_as_not_shown() {
-    let mut world = a_terminal_beside_the_machines();
-    world
-        .automate("run", serde_json::json!({"name": "ui.commandPalette"}))
+fn a_tile_attn_draws_that_is_out_of_view_is_pictured_whole() {
+    let mut world = a_terminal_beside_the_machines_in((900.0, 800.0), "p0");
+    assert!(world.screen().find(Target::key("tile.m1")).is_none());
+    let picture = shot(&mut world, "d1", "m1");
+    let png = (base64::engine::general_purpose::STANDARD)
+        .decode((picture["png"].as_str()).unwrap_or_else(|| panic!("{picture}")))
         .unwrap();
-    assert!(
-        world
-            .screen()
-            .bounds(Target::key("palette.field"))
-            .is_some()
+    let picture = image::load_from_memory(&png).unwrap().to_rgba8();
+
+    let there = a_terminal_beside_the_machines_in((900.0, 800.0), "m1");
+    let [_, _, width, height] = (there.screen()).bounds(Target::key("tile.m1")).unwrap();
+    assert_eq!(
+        picture.dimensions(),
+        (width.round() as u32, height.round() as u32)
     );
-    let answer = ask(
-        &mut world,
-        "p0",
+    assert!(picture.pixels().all(|pixel| pixel.0[3] == 255));
+    assert!(
+        picture.pixels().any(|pixel| pixel.0[0] > 100),
+        "the tile's words are not in the picture"
+    );
+}
+
+fn shot(world: &mut World, desktop: &str, tile: &str) -> Value {
+    ask(
+        world,
+        tile,
         TileRequestMessage {
             action: "shot".into(),
+            desktop_id: desktop.into(),
             ..TileRequestMessage::new()
         },
-    );
-    assert_eq!(answer["refused"], "not_shown", "{answer}");
+    )
 }
 
 #[test]
-fn a_tile_out_of_view_is_refused_as_not_shown() {
+fn a_tile_that_cannot_be_drawn_is_refused_with_the_reason() {
     let mut world = a_terminal_beside_the_machines();
-    let answer = ask(
-        &mut world,
-        "elsewhere",
-        TileRequestMessage {
-            action: "shot".into(),
-            ..TileRequestMessage::new()
-        },
-    );
-    assert_eq!(answer["refused"], "not_shown", "{answer}");
+    assert_eq!(shot(&mut world, "d2", "m1")["refused"], "other_desktop");
+    assert_eq!(shot(&mut world, "d1", "gone")["refused"], "not_shown");
+
+    world.cover(true);
+    assert_eq!(shot(&mut world, "d1", "m1")["refused"], "window_hidden");
+    assert_eq!(shot(&mut world, "d2", "m1")["refused"], "other_desktop");
+    world.cover(false);
+
+    world
+        .automate("run", serde_json::json!({"name": "ui.commandPalette"}))
+        .unwrap();
+    assert_eq!(shot(&mut world, "d1", "p0")["refused"], "covered");
+}
+
+#[test]
+fn a_tile_out_of_view_that_cannot_be_drawn_is_refused_with_the_reason() {
+    let mut narrow = a_terminal_beside_the_machines_in((900.0, 800.0), "m1");
+    assert_eq!(shot(&mut narrow, "d1", "p0")["refused"], "terminal");
+    narrow
+        .automate("run", serde_json::json!({"name": "ui.openSettings"}))
+        .unwrap();
+    assert_eq!(shot(&mut narrow, "d1", "p0")["refused"], "covered");
+
+    narrow.gesture(|app| app.press("escape"));
+    assert_eq!(shot(&mut narrow, "d1", "p0")["refused"], "terminal");
+    narrow.gesture(|app| app.click(attn_testkit::Target::key("sidebar.home")));
+    assert_eq!(shot(&mut narrow, "d1", "p0")["refused"], "covered");
+    assert_eq!(shot(&mut narrow, "d2", "m1")["refused"], "other_desktop");
 }

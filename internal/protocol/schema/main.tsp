@@ -6072,9 +6072,14 @@ model TileResultMessage {
   error?: string;
 }
 
-// Why the app did not act: no window of it draws the tile now.
+// Why a window of the app did not act on a tile. A tile that is only out of the
+// person's view on their desktop is no reason: the app draws it for the request.
 enum TileRefusal {
-  not_shown,
+  not_shown, // The window has no such tile to draw
+  other_desktop, // The person is not on the tile's desktop
+  window_hidden, // The window is hidden, minimized or wholly covered
+  covered, // Home, a panel or a dialog covers the desktop
+  terminal, // A terminal out of view, whose cells the app draws only in view
 }
 
 // The home puts a tile's picture on the machine of the agent that asked for it.

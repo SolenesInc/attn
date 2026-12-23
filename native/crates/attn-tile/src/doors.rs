@@ -19,6 +19,8 @@ pub(crate) struct Doors {
     pub(crate) inks: Rc<Inks>,
     pub(crate) user_event: bool,
     pub(crate) passive: bool,
+    /// Drawn for an agent alone: what the script asks for the keyboard goes unheard.
+    pub(crate) unseen: bool,
     /// The id the script's `action` is being called with.
     pub(crate) acting: Option<String>,
     pub(crate) calls: Vec<Call>,
@@ -196,6 +198,7 @@ impl Doors {
             size: self.size,
             dark: self.dark,
             inks: self.inks.clone(),
+            unseen: self.unseen,
             name: std::mem::take(&mut self.name),
             subject: std::mem::take(&mut self.subject),
             ..Doors::default()

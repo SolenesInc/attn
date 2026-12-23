@@ -322,7 +322,7 @@ func TestModulesOpenAScreenOnTheCurrentDesktopOnce(t *testing.T) {
 		if err := png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 3, 2))); err != nil {
 			t.Fatal(err)
 		}
-		windows := appShowingTile(app, base64.StdEncoding.EncodeToString(encoded.Bytes()))
+		windows := appShowingTile(app, base64.StdEncoding.EncodeToString(encoded.Bytes()), nil)
 		done := make(chan error, 1)
 		go func() {
 			done <- w.Client().RunCommand("surface shot", "s1", command.SurfaceShotArgs{Surface: first.Screen, To: filepath.Join(t.TempDir(), "one.png")}, &protocol.SurfaceShotResult{})

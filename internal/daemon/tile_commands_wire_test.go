@@ -192,7 +192,7 @@ func TestATileIsPicturedPressedAndClosedByItsName(t *testing.T) {
 		t.Fatal(err)
 	}
 	drawer := m.TrustedApp()
-	windows := appShowingTile(drawer, base64.StdEncoding.EncodeToString(encoded.Bytes()))
+	windows := appShowingTile(drawer, base64.StdEncoding.EncodeToString(encoded.Bytes()), map[string]protocol.TileRefusal{pane: protocol.TileRefusalTerminal})
 	out := m.Path("docs", "tile.png")
 	done := make(chan error, 1)
 	for _, tile := range []string{pane, "tile-machines"} {
@@ -207,6 +207,13 @@ func TestATileIsPicturedPressedAndClosedByItsName(t *testing.T) {
 		if written, err := os.ReadFile(out); err != nil || !bytes.Equal(written, encoded.Bytes()) || taken.Width != 3 || taken.Height != 2 {
 			t.Fatalf("tile shot %s saved %+v, %v, want the app's 3x2 picture", tile, taken, err)
 		}
+	}
+	go func() {
+		done <- m.Client().RunCommand("tile shot", "s1", command.TileShotArgs{Tile: pane, To: out}, &protocol.TileShotResult{})
+	}()
+	windows("", 1)
+	if code, message := docRefusal(<-done); code != command.CodeNotShown || !strings.Contains(message, "terminal read") {
+		t.Errorf("a shot of a terminal out of view: %s %q, want not_shown naming terminal read", code, message)
 	}
 	go func() {
 		done <- m.Client().RunCommand("tile press", "s1", command.TilePressArgs{Tile: "tile-mail", At: "1,1"}, &protocol.TilePressResult{})

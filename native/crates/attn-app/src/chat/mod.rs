@@ -855,6 +855,11 @@ pub(crate) fn body(
     )
 }
 
+pub(crate) fn opening(state: &State, session: &str) -> bool {
+    (state.facts.chats.get(session))
+        .is_none_or(|chat| !chat.held() && !matches!(chat.live(), Live::Ended(_)))
+}
+
 pub(crate) type Chip = (String, ChipWords);
 
 pub(crate) fn chips(state: &State) -> Vec<Chip> {

@@ -58,6 +58,7 @@ pub struct Window {
     pub(crate) diagnostic_report: Option<crate::diagnostic_report::Draft>,
     pub keyboard: Option<Holder>,
     pub(crate) desk: crate::desktop::Desk,
+    pub(crate) tile_requests: crate::tile_agent::Requests,
     pub(crate) search: crate::palette::Search,
     pub agent_list_open: bool,
     pub(crate) automations_finished_open: bool,

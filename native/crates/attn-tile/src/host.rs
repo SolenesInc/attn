@@ -390,6 +390,7 @@ pub struct Scripts<S, K = String> {
     shared: Rc<Shared>,
     waker: RefCell<Option<Waker>>,
     forgotten: Vec<K>,
+    unseen: HashSet<K>,
     started: Cell<u64>,
     changes: u64,
     followed_at: Option<f64>,
@@ -408,6 +409,7 @@ impl<S: 'static, K: Ord> Default for Scripts<S, K> {
             shared: Rc::default(),
             waker: RefCell::default(),
             forgotten: Vec::new(),
+            unseen: HashSet::new(),
             started: Cell::new(0),
             changes: 0,
             followed_at: None,
@@ -547,6 +549,27 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .is_some_and(|tile| tile.running() && tile.doors.borrow().returned_nil)
     }
 
+    /// Names the tiles drawn for an agent alone, which never take the keyboard.
+    pub fn draw_unseen(&mut self, unseen: HashSet<K>) {
+        for (key, tile) in self.tiles.borrow().iter() {
+            tile.doors.borrow_mut().unseen = unseen.contains(key);
+        }
+        self.unseen = unseen;
+    }
+
+    /// Whether the screen drawn at `key` has drawn what it has now at the size it has now. A
+    /// screen whose script stopped draws attn's card, which has nothing more to come.
+    pub fn caught_up(&self, key: &K) -> bool {
+        self.tiles.borrow().get(key).is_none_or(|tile| {
+            let size = tile.doors.borrow().size;
+            !tile.running()
+                || (size != [0.0, 0.0]
+                    && tile.told_size.get() == size
+                    && !tile.owes_draw.get()
+                    && !tile.screen.waiting())
+        })
+    }
+
     /// Sends a synthetic key press (such as from `attn surface press`) to the surface drawn at
     /// `key`.
     pub fn press_surface_key(&self, key: &K, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
@@ -669,6 +692,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             inks: self.shared.inks().clone(),
             name: name.to_owned(),
             subject: given.subject,
+            unseen: self.unseen.contains(key),
             fields: self.fields.of(name),
             ..Doors::default()
         }));
@@ -1699,7 +1723,7 @@ pub(crate) fn flush_doors_focus(doors: &SharedDoors, screen: &Screen, tx: &mut T
             d.reveal.take(),
         )
     };
-    let focused = if let Some((key, ring)) = asked {
+    let focused = if let Some((key, ring)) = asked.filter(|_| !doors.borrow().unseen) {
         let on_a_row = screen.cursor_into(&key);
         let target = if root.as_deref() == Some(key.as_str()) {
             rendered(&name)

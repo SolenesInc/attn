@@ -96,7 +96,7 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Saves a PNG of the tile as the user sees it now, and returns the file and its size. Through attn's tools it returns the picture too when your harness displays tool images. The picture is one pixel a point, matching the coordinates `tile_press` takes. A browser or artifact tile's picture is of its page. A tile that no window shows has no picture, and the refusal names its desktop. An open menu is not in the picture.
+      Saves a PNG of the tile as it is now, and returns the file and its size. Through attn's tools it returns the picture too when your harness displays tool images. The picture is one pixel a point, matching the coordinates `tile_press` takes. The tile can be out of the user's view on their desktop, unless it is a terminal. A browser or artifact tile's picture is of its page. Any other tile on another desktop has no picture, and the refusal names the desktop. An open menu is not in the picture.
     args:
       - {name: tile, type: name, required: true, cli: pos, placeholder: "<tile>", doc: "the tile, as tile_ls names it"}
       - {name: to, type: path, cli: "--to", placeholder: "<file.png>", doc: "where to save the PNG; <tile>.shot.png by default"}
@@ -105,7 +105,7 @@ commands:
     picture: file
     errors:
       - {code: not_shown, fix: "Do what the message says."}
-      - {code: app_unavailable, fix: "The app did not answer: ask the user to show the tile in a visible window, then try again."}
+      - {code: app_unavailable, fix: "Try again when the user has attn's window on screen."}
       - {code: refused, fix: "Do what the message says."}
       - {code: bad_capture, fix: "Take the picture again."}
       - {code: write_failed, fix: "Pass a {to} in a folder you can write to."}
@@ -129,7 +129,7 @@ commands:
     receipt: [missed]
     errors:
       - {code: not_shown, fix: "Do what the message says."}
-      - {code: app_unavailable, fix: "The app did not answer: ask the user to show the tile in a visible window, then try again."}
+      - {code: app_unavailable, fix: "Try again when the user has attn's window on screen."}
       - {code: unknown_key, fix: "Use a key name the message lists."}
       - {code: refused, fix: "Do what the message says."}
 

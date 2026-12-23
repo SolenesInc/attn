@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/base64"
 	"image"
 	"image/png"
@@ -17,7 +18,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func appShowingTile(app *testworld.Peer, picture string) func(shown string, tiles int) []string {
+func appShowingTile(app *testworld.Peer, picture string, refusals map[string]protocol.TileRefusal) func(shown string, tiles int) []string {
 	answered := map[string]bool{}
 	return func(shown string, tiles int) []string {
 		var asked []string
@@ -29,7 +30,7 @@ func appShowingTile(app *testworld.Peer, picture string) func(shown string, tile
 			asked = append(asked, request.TileID)
 			reply := protocol.TileResultMessage{Cmd: protocol.CmdTileResult, RequestID: request.RequestID}
 			if request.TileID != shown {
-				reply.Refused = protocol.Ptr(protocol.TileRefusalNotShown)
+				reply.Refused = protocol.Ptr(cmp.Or(refusals[request.TileID], protocol.TileRefusalNotShown))
 				app.Send(reply)
 				continue
 			}
@@ -93,7 +94,11 @@ func TestAShotAndAPressOfAModuleScreenReachWhicheverOfItsTilesAWindowShows(t *te
 		if err := png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 3, 2))); err != nil {
 			t.Fatal(err)
 		}
-		windows := appShowingTile(app, base64.StdEncoding.EncodeToString(encoded.Bytes()))
+		refusals := map[string]protocol.TileRefusal{
+			"tile-here":      protocol.TileRefusalOtherDesktop,
+			"tile-elsewhere": protocol.TileRefusalOtherDesktop,
+		}
+		windows := appShowingTile(app, base64.StdEncoding.EncodeToString(encoded.Bytes()), refusals)
 
 		for _, shown := range []string{"tile-here", "tile-elsewhere"} {
 			done := make(chan error, 1)
@@ -120,14 +125,24 @@ func TestAShotAndAPressOfAModuleScreenReachWhicheverOfItsTilesAWindowShows(t *te
 			}
 		}
 
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			refused(screen, "not_shown", "Desktop 1 and Desktop 2", "Ask the user to bring that tile into view")
-		}()
-		if asked := windows("", 2); len(asked) != 2 {
-			t.Fatalf("with no tile shown the app was asked about %v, want both tiles", asked)
+		for _, on := range []struct {
+			theUsersDesktop protocol.TileRefusal
+			said            []string
+		}{
+			{protocol.TileRefusalOtherDesktop, []string{"the desktop the user is on", "Desktop 1 and Desktop 2", "attn module open"}},
+			{protocol.TileRefusalWindowHidden, []string{"hidden, minimized or covered", "Try again"}},
+			{protocol.TileRefusalCovered, []string{"a panel or a dialog", "Try again"}},
+		} {
+			refusals["tile-here"] = on.theUsersDesktop
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				refused(screen, "not_shown", on.said...)
+			}()
+			if asked := windows("", 2); len(asked) != 2 {
+				t.Fatalf("with no tile shown the app was asked about %v, want both tiles", asked)
+			}
+			<-done
 		}
-		<-done
 	})
 }

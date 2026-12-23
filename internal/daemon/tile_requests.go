@@ -16,8 +16,10 @@ import (
 
 // tileTimeout bounds how long a shot or a press waits for the app. A shot
 // waits for the app's next frame (16 ms at 60 Hz) and a press for one turn of
-// its loop; 10 s is past both, and under pi-mcp's 30 s tool-call limit, the
-// shortest of the harnesses that call attn's tools.
+// its loop. A tile out of the user's view draws first, for at most 5 s
+// (DRAWS_WITHIN_S in tile_agent.rs). 10 s is past all three, and under
+// pi-mcp's 30 s tool-call limit, the shortest of the harnesses that call
+// attn's tools.
 const tileTimeout = 10 * time.Second
 
 type tileReply struct {
@@ -48,7 +50,7 @@ func (d *Daemon) askTile(app *wsClient, key desktopTileKey, request protocol.Til
 		request.RequestID = requestID
 		return d.sendToClient(app, request)
 	}, tileReply{err: command.Refuse(command.CodeAppUnavailable, "the attn app is unavailable")},
-		tileReply{err: command.Refuse(command.CodeAppUnavailable, "the attn app did not answer within %s; a covered or minimized window draws nothing. Ask the user to show the tile, then try again", tileTimeout)})
+		tileReply{err: command.Refuse(command.CodeAppUnavailable, "the attn app did not answer within %s; a covered or minimized window draws nothing", tileTimeout)})
 	if err == nil {
 		err = reply.err
 	}

@@ -339,6 +339,11 @@ pub(crate) fn poll(
     read(state, now, every, tx);
 }
 
+pub(crate) fn loading(state: &State) -> bool {
+    let machines = &state.window.machines;
+    enabled(&state.facts) && machines.cards.is_empty() && machines.refused.is_none()
+}
+
 fn read(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx) {
     let machines = &mut state.window.machines;
     if every != Some(TILE_EVERY) && machines.cards.iter().any(|card| !card.samples.is_empty()) {

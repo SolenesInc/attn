@@ -451,9 +451,10 @@ fn changes_of(state: &State, root: Option<&str>) -> u64 {
 
 fn shown_tiles(state: &State) -> Vec<(String, Params, bool, Option<String>)> {
     let vis = crate::visibility::SurfaceVisibility::layout(state);
-    let Some((desktop, leaves)) = vis.screen(&state.facts) else {
+    let Some((desktop, on_screen)) = vis.screen(&state.facts) else {
         return Vec::new();
     };
+    let leaves: Vec<&String> = on_screen.iter().chain(&vis.unseen_leaves).collect();
     if leaves.is_empty() {
         return Vec::new();
     }
@@ -461,7 +462,7 @@ fn shown_tiles(state: &State) -> Vec<(String, Params, bool, Option<String>)> {
         .leaves()
         .into_iter()
         .filter_map(|leaf| {
-            if !leaves.contains(&leaf.id) {
+            if !leaves.contains(&&leaf.id) {
                 return None;
             }
             match leaf.tile()? {
@@ -539,6 +540,11 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     changed |= agent::follow(state, now);
     state.notebook.revision = before + u64::from(changed);
     changed
+}
+
+pub(crate) fn tile_loading(state: &State, tile: &str) -> bool {
+    (state.notebook.tiles.get(tile))
+        .is_none_or(|surface| matches!(surface.doc, Doc::Loading { shown: None, .. }))
 }
 
 fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {

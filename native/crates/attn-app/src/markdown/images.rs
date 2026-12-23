@@ -146,6 +146,25 @@ impl Pictures {
         Some(cache.svg(svg.as_bytes(), side, crate::PICTURE_SCALE))
     }
 
+    /// Whether a picture among `drawn` is still on its way.
+    pub(crate) fn loading(&self, drawn: &attn_tile::Drawn) -> bool {
+        self.any_loading(|source| drawn.contains_key(&source.path))
+    }
+
+    pub(crate) fn loading_in(&self, shows: &Shows) -> bool {
+        self.any_loading(|source| (self.shown_in.get(source)).is_some_and(|at| at.contains(shows)))
+    }
+
+    pub(crate) fn loading_in_chat(&self, session: &str) -> bool {
+        self.any_loading(|source| matches!(&source.reader, Reader::Chat(of) if of == session))
+    }
+
+    fn any_loading(&self, ours: impl Fn(&Source) -> bool) -> bool {
+        self.loads.iter().any(|(source, load)| {
+            matches!(load, Load::Asked(None) | Load::Decoding(_, None)) && ours(source)
+        })
+    }
+
     pub fn decoding(&self) -> bool {
         self.loads
             .values()

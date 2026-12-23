@@ -21750,7 +21750,11 @@ type TilePressResult struct {
 
 type TileRefusal string
 
+const TileRefusalCovered TileRefusal = "covered"
 const TileRefusalNotShown TileRefusal = "not_shown"
+const TileRefusalOtherDesktop TileRefusal = "other_desktop"
+const TileRefusalTerminal TileRefusal = "terminal"
+const TileRefusalWindowHidden TileRefusal = "window_hidden"
 
 type TileRequestMessage struct {
 	// Action corresponds to the JSON schema field "action".

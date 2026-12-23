@@ -1,10 +1,87 @@
-use attn_client::{Reply, TileKey};
+use attn_client::{Desktop, Reply, TileKey};
 use attn_protocol::{TilePoint, TileRequestMessage, TileResultMessage};
 use base64::Engine as _;
 use rune::{Key, KeyEvent, Mods, Tx};
 
 use crate::State;
+use crate::markdown::Shows;
 use crate::scripts;
+use crate::shell::View;
+use crate::tile_kinds::TileKind;
+use crate::visibility::SurfaceVisibility;
+
+/// How long a tile out of view may take to draw before attn acts on it as it is: half of the
+/// daemon's `tileTimeout`, so the answer still reaches the agent.
+const DRAWS_WITHIN_S: f64 = 5.0;
+
+/// The shots and presses that wait on a tile the person does not see. The tile counts as shown,
+/// and is drawn unseen, until its request is answered.
+#[derive(Default)]
+pub(crate) struct Requests {
+    waiting: Vec<Waiting>,
+}
+
+struct Waiting {
+    place: TileKey,
+    request: TileRequestMessage,
+    since: f64,
+    stage: Stage,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Stage {
+    Drawing,
+    /// All that the tile waited on is there. A frame draws it, and may ask for more.
+    Looking,
+    Looked,
+    /// The tile is to take the pointer that the agent presses with, once a frame draws it so.
+    Opening,
+    Opened,
+    Acting,
+}
+
+impl Requests {
+    pub(crate) fn tiles_on<'a>(&'a self, desktop: &'a str) -> impl Iterator<Item = &'a str> {
+        (self.waiting.iter())
+            .filter(move |waiting| waiting.place.desktop == desktop)
+            .map(|waiting| waiting.place.tile.as_str())
+    }
+
+    /// The requests that `tile` takes an agent's pointer for.
+    pub(crate) fn opening(&self, tile: &str) -> Vec<String> {
+        (self.waiting.iter())
+            .filter(|w| w.place.tile == tile && w.stage >= Stage::Opening && points(&w.request))
+            .map(|w| w.request.request_id.clone())
+            .collect()
+    }
+
+    /// Whether `tile` took no pointer for request `id` yet.
+    pub(crate) fn opened(&mut self, id: &str) -> bool {
+        let opening =
+            (self.waiting.iter()).any(|w| w.request.request_id == id && w.stage == Stage::Opening);
+        if opening {
+            self.enter(id, Stage::Opened);
+        }
+        opening
+    }
+
+    /// Whether a request waits on nothing but the window's next frame.
+    pub(crate) fn acting(&self) -> bool {
+        (self.waiting.iter()).any(|w| w.stage != Stage::Drawing)
+    }
+
+    fn enter(&mut self, id: &str, stage: Stage) {
+        for waiting in &mut self.waiting {
+            if waiting.request.request_id == id {
+                waiting.stage = stage;
+            }
+        }
+    }
+
+    fn answered(&mut self, id: &str) {
+        (self.waiting).retain(|waiting| waiting.request.request_id != id);
+    }
+}
 
 pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> bool {
     if reply.event != "tile_request" {
@@ -20,8 +97,86 @@ pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> bool {
     if !holds(state, &place) {
         return false;
     }
-    act(state, place, request, tx);
+    match sight(state, &place, tx) {
+        Err(why) => answer(state, &request.request_id, refused(why)),
+        Ok(target) if target.unseen => {
+            state.window.tile_requests.waiting.push(Waiting {
+                place,
+                request,
+                since: tx.clock(),
+                stage: Stage::Drawing,
+            });
+        }
+        Ok(target) => act(state, target, &place, request, tx),
+    }
     true
+}
+
+/// Acts on each tile that a request waits on once the tile has drawn, and refuses the request
+/// when the tile can no longer be drawn.
+pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
+    let waiting: Vec<_> = (state.window.tile_requests.waiting.iter())
+        .map(|w| (w.place.clone(), w.request.clone(), w.since, w.stage))
+        .collect();
+    let mut changed = false;
+    for (place, request, since, stage) in waiting {
+        if stage == Stage::Acting {
+            continue;
+        }
+        let target = match sight(state, &place, tx) {
+            Ok(target) => target,
+            Err(why) => {
+                answer(state, &request.request_id, refused(why));
+                changed = true;
+                continue;
+            }
+        };
+        if target.unseen && matches!(stage, Stage::Looking | Stage::Opening) {
+            continue;
+        }
+        let latest = since + DRAWS_WITHIN_S;
+        if target.unseen && now < latest && stage < Stage::Opening {
+            if !caught_up(state, target.kind, &place) {
+                (state.window.tile_requests).enter(&request.request_id, Stage::Drawing);
+                tx.wake_at(latest);
+                continue;
+            }
+            if stage == Stage::Drawing {
+                look(state, &place.tile, request.request_id, tx);
+                continue;
+            }
+        }
+        let requests = &mut state.window.tile_requests;
+        changed = true;
+        if target.unseen && stage < Stage::Opening && points(&request) {
+            requests.enter(&request.request_id, Stage::Opening);
+            continue;
+        }
+        requests.enter(&request.request_id, Stage::Acting);
+        act(state, target, &place, request, tx);
+    }
+    changed
+}
+
+/// Has a frame draw `tile` with all it waited on. The first read answers before that frame, and a
+/// read asked for by a read answers after it.
+fn look(state: &mut State, tile: &str, id: String, tx: &mut Tx) {
+    (state.window.tile_requests).enter(&id, Stage::Looking);
+    let tile = unseen_key(tile);
+    tx.read_layout(tile.clone(), move |_: &mut State, _, tx: &mut Tx| {
+        tx.read_layout(tile, move |state: &mut State, rect, _| {
+            let seen = rect.map_or(Stage::Drawing, |_| Stage::Looked);
+            state.window.tile_requests.enter(&id, seen);
+        });
+    });
+}
+
+fn points(request: &TileRequestMessage) -> bool {
+    request.action == "press" && request.keys.is_none()
+}
+
+pub(crate) fn unseen_key(tile: &str) -> String {
+    format!("unseen.{tile}")
 }
 
 fn holds(state: &State, place: &TileKey) -> bool {
@@ -34,20 +189,29 @@ fn holds(state: &State, place: &TileKey) -> bool {
     }
 }
 
-fn act(state: &mut State, place: TileKey, request: TileRequestMessage, tx: &mut Tx) {
+fn act(
+    state: &mut State,
+    target: Target,
+    place: &TileKey,
+    request: TileRequestMessage,
+    tx: &mut Tx,
+) {
     let id = request.request_id.clone();
-    let Some(target) = target_kind(state, &place, tx) else {
-        return answer(state, id, refused("not_shown"));
-    };
     match request.action.as_str() {
-        "shot" => shoot(id, target, &place, tx),
-        "press" => press(state, id, target, &place, request, tx),
+        "shot" => shoot(id, target, place, tx),
+        "press" => press(state, id, target, place, request, tx),
         other => answer(
             state,
-            id,
+            &id,
             failed(format!("the app does not know the action {other}")),
         ),
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Target {
+    kind: TargetKind,
+    unseen: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -57,56 +221,141 @@ enum TargetKind {
     Drawn,
 }
 
-fn target_kind(state: &State, place: &TileKey, tx: &Tx) -> Option<TargetKind> {
-    let vis = crate::visibility::SurfaceVisibility::of(state, tx);
-    let on_screen = vis.bodies(&state.facts).is_some_and(|(desktop, leaves)| {
-        desktop.id == place.desktop && leaves.contains(&place.tile)
-    });
-    if !on_screen {
-        return None;
+/// How this window can act on the tile at `place`, or the `TileRefusal` that says why it cannot.
+fn sight(state: &State, place: &TileKey, tx: &Tx) -> Result<Target, &'static str> {
+    let vis = SurfaceVisibility::of(state, tx);
+    let shown = (vis.desktop(&state.facts)).filter(|desktop| desktop.id == place.desktop);
+    let Some(desktop) = shown else {
+        return Err(if behind_home(state, place) {
+            "covered"
+        } else {
+            "other_desktop"
+        });
+    };
+    if !vis.window_visible {
+        return Err("window_hidden");
     }
-    let desktop = state
-        .facts
-        .desktops
-        .iter()
-        .find(|d| d.id == place.desktop)?;
+    if vis.tiles_obscured {
+        return Err("covered");
+    }
     let leaves = desktop.leaves();
-    let leaf = leaves.iter().find(|leaf| leaf.id == place.tile)?;
-    match leaf.tile() {
-        Some((crate::surface::KIND, _)) => Some(TargetKind::Surface),
-        Some((crate::module::KIND, _)) => Some(TargetKind::Module),
-        _ => (!crate::visibility::covered(state, tx).tiles).then_some(TargetKind::Drawn),
+    let leaf = (leaves.iter())
+        .find(|leaf| leaf.id == place.tile)
+        .ok_or("not_shown")?;
+    let unseen = !vis.body_leaves.contains(&place.tile) || vis.unseen_leaves.contains(&place.tile);
+    let kind = leaf.tile().and_then(|(kind, _)| TileKind::parse(kind));
+    let target = match kind {
+        Some(TileKind::Surface) => TargetKind::Surface,
+        Some(TileKind::Module) => TargetKind::Module,
+        _ => TargetKind::Drawn,
+    };
+    if unseen {
+        match kind {
+            _ if !vis.has_area => return Err("not_shown"),
+            None if !is_chat(desktop, &place.tile) => return Err("terminal"),
+            _ => {}
+        }
+    } else if target == TargetKind::Drawn && crate::visibility::covered(state, tx).tiles {
+        return Err("covered");
+    }
+    Ok(Target {
+        kind: target,
+        unseen,
+    })
+}
+
+/// Whether the window shows Home in the place of the tile's desktop.
+fn behind_home(state: &State, place: &TileKey) -> bool {
+    state.window.tile.is_none()
+        && state.window.view == View::Home
+        && (state.facts.current_desktop()).is_some_and(|desktop| desktop.id == place.desktop)
+}
+
+fn is_chat(desktop: &Desktop, tile: &str) -> bool {
+    (desktop.panes.iter())
+        .find(|pane| pane.pane_id == tile)
+        .is_some_and(attn_client::Pane::is_chat)
+}
+
+fn caught_up(state: &State, target: TargetKind, place: &TileKey) -> bool {
+    match target {
+        TargetKind::Surface | TargetKind::Module => {
+            state.scripts.caught_up(place)
+                && !(state.pictures).loading(&state.scripts.pictures(place))
+        }
+        TargetKind::Drawn => !loading(state, place),
     }
 }
 
-fn picture_key(target: TargetKind, tile: &str) -> String {
-    match target {
+/// Whether what a document, a note, a seed, a chat or the machines show is still on its way.
+fn loading(state: &State, place: &TileKey) -> bool {
+    let tile = &place.tile;
+    let desktop = (state.facts.desktops.iter()).find(|d| d.id == place.desktop);
+    let Some(desktop) = desktop else {
+        return false;
+    };
+    let leaves = desktop.leaves();
+    let Some((kind, params)) = (leaves.iter())
+        .find(|leaf| leaf.id == *tile)
+        .and_then(|leaf| leaf.tile())
+    else {
+        return (desktop.panes.iter())
+            .find(|pane| pane.pane_id == *tile)
+            .is_some_and(|pane| {
+                crate::chat::opening(state, &pane.session_id)
+                    || state.pictures.loading_in_chat(&pane.session_id)
+            });
+    };
+    match TileKind::parse(kind) {
+        Some(TileKind::Markdown) => {
+            let content = state.facts.tile_contents.get(place);
+            let as_note = crate::markdown::plain_markdown_tile(params, content, false).is_some();
+            content.is_none()
+                || (as_note && crate::notebook::tile_loading(state, tile))
+                || state.pictures.loading_in(&Shows::Tile(tile.clone()))
+        }
+        Some(TileKind::Notebook) => {
+            crate::notebook::tile_loading(state, tile)
+                || state.pictures.loading_in(&Shows::Tile(tile.clone()))
+        }
+        Some(TileKind::Seed) => {
+            crate::garden::seed_loading(state, params)
+                || state.pictures.loading_in(&Shows::Seed(params.to_owned()))
+        }
+        Some(TileKind::Machines) => crate::machines::loading(state),
+        _ => false,
+    }
+}
+
+fn picture_key(target: Target, tile: &str) -> String {
+    match target.kind {
         TargetKind::Surface => scripts::key(tile),
         TargetKind::Module => crate::module::body_key(tile),
+        TargetKind::Drawn if target.unseen => unseen_key(tile),
         TargetKind::Drawn => format!("tile.{tile}"),
     }
 }
 
-fn pressable_key(target: TargetKind, tile: &str) -> Option<String> {
-    match target {
+fn pressable_key(target: Target, tile: &str) -> Option<String> {
+    match target.kind {
         TargetKind::Surface => Some(scripts::key(tile)),
         TargetKind::Module => Some(crate::module::body_key(tile)),
         TargetKind::Drawn => None,
     }
 }
 
-fn shoot(id: String, target: TargetKind, place: &TileKey, tx: &mut Tx) {
+fn shoot(id: String, target: Target, place: &TileKey, tx: &mut Tx) {
     tx.settle();
     let key = picture_key(target, &place.tile);
-    if target == TargetKind::Drawn {
+    if target.kind == TargetKind::Drawn && !target.unseen {
         return tx.read_layout(key, move |state: &mut State, rect, tx: &mut Tx| {
             let Some(rect) = rect else {
-                return answer(state, id, refused("not_shown"));
+                return answer(state, &id, refused("not_shown"));
             };
             tx.capture_frame_rect(rect, move |state: &mut State, taken, _| {
                 let reply = (taken.map_err(|why| why.to_string()))
                     .and_then(|f| picture(f.width, f.height, &f.rgba, f.scale));
-                answer(state, id, reply.unwrap_or_else(failed));
+                answer(state, &id, reply.unwrap_or_else(failed));
             });
         });
     }
@@ -118,7 +367,7 @@ fn shoot(id: String, target: TargetKind, place: &TileKey, tx: &mut Tx) {
                 .ok_or("the tile's picture holds no pixels")?;
             picture(width, height, &rgba, scale)
         });
-        answer(state, id, reply.unwrap_or_else(failed));
+        answer(state, &id, reply.unwrap_or_else(failed));
     });
 }
 
@@ -178,7 +427,7 @@ fn in_points(width: u32, height: u32, rgba: &[u8], scale: f32) -> (u32, u32, Vec
 fn press(
     state: &mut State,
     id: String,
-    target: TargetKind,
+    target: Target,
     place: &TileKey,
     request: TileRequestMessage,
     tx: &mut Tx,
@@ -186,7 +435,7 @@ fn press(
     let Some(within) = pressable_key(target, &place.tile) else {
         return answer(
             state,
-            id,
+            &id,
             failed("a press in this tile would count as the user's own".into()),
         );
     };
@@ -196,7 +445,7 @@ fn press(
             .collect();
         return answer(
             state,
-            id,
+            &id,
             TileResultMessage {
                 success: true,
                 missed: Some(missed),
@@ -211,7 +460,7 @@ fn press(
         (None, None, None) => {
             return answer(
                 state,
-                id,
+                &id,
                 failed("the press names no keys, point, hover or drag".into()),
             );
         }
@@ -219,7 +468,7 @@ fn press(
     let tile = picture_key(target, &place.tile);
     tx.read_layout(tile.clone(), move |state: &mut State, rect, tx: &mut Tx| {
         let Some([x, y, ..]) = rect else {
-            return answer(state, id, refused("not_shown"));
+            return answer(state, &id, refused("not_shown"));
         };
         let at = |p: &TilePoint| [x + p.x as f32, y + p.y as f32];
         match &pointer {
@@ -235,7 +484,7 @@ fn answer_once_given(id: String, tile: String, tx: &mut Tx) {
     tx.read_layout(tile, move |state: &mut State, _, _| {
         answer(
             state,
-            id,
+            &id,
             TileResultMessage {
                 success: true,
                 ..TileResultMessage::new()
@@ -306,9 +555,10 @@ fn failed(error: String) -> TileResultMessage {
     }
 }
 
-fn answer(state: &State, request_id: String, result: TileResultMessage) {
+fn answer(state: &mut State, request_id: &str, result: TileResultMessage) {
+    state.window.tile_requests.answered(request_id);
     let _ = state.daemon.send(&TileResultMessage {
-        request_id,
+        request_id: request_id.to_owned(),
         ..result
     });
 }

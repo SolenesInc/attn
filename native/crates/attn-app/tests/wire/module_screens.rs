@@ -461,6 +461,15 @@ pub(super) fn in_a_tile_beside_an_agent_with(
     module: ModuleSourceEvent,
     settings: &[(&str, &str)],
 ) -> World {
+    in_a_window_beside_an_agent(module, settings, (1600.0, 1000.0))
+}
+
+/// [`in_a_tile_beside_an_agent_with`], in a window of `size`.
+pub(super) fn in_a_window_beside_an_agent(
+    module: ModuleSourceEvent,
+    settings: &[(&str, &str)],
+    size: (f32, f32),
+) -> World {
     let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
     let all = message.settings.as_mut().expect("settings");
     all.remove("sidebar.screen");
@@ -475,7 +484,7 @@ pub(super) fn in_a_tile_beside_an_agent_with(
         "tile_params": named.to_string()});
     desktop.tree_json = row([pane("p0"), tile]).to_string();
     desktop.active_pane_id = "p0".into();
-    let mut world = World::start_sized(Daemon::scripted().state(message), (1600.0, 1000.0));
+    let mut world = World::start_sized(Daemon::scripted().state(message), size);
     world.daemon.emit(module);
     world.settle();
     world.open_desktop();

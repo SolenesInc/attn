@@ -1213,6 +1213,7 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
             .map(|(desktop, leaves)| {
                 (desktop.panes.iter())
                     .filter(|pane| leaves.contains(&pane.pane_id))
+                    .filter(|pane| !vis.unseen_leaves.contains(&pane.pane_id))
                     .map(|pane| pane.session_id.clone())
                     .collect()
             })
