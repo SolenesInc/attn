@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Linux clippy dead code in browser/downloads.rs breaks Native / ubuntu-24.04",
+  "at": "2026-12-23T10:43:40.279Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51299921116",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "0cc115ae16cd3c7f508de129cb33f5903098eee2"
+}
