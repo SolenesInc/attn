@@ -3,6 +3,7 @@ package claudesdk
 import (
 	"bytes"
 	"encoding/json"
+	"path"
 	"slices"
 	"strings"
 )
@@ -154,8 +155,8 @@ func withFailIfUnavailable(option, base Record[json.RawMessage]) Record[json.Raw
 
 var (
 	sandboxCombinedLists = map[string]bool{
-		"filesystem.deny": true, "filesystem.denyRead": true, "filesystem.denyWrite": true, "network.deniedDomains": true,
-		"network.ask": true, "network.deny": true, "credentials.files": true, "credentials.envVars": true,
+		"filesystem.ask": true, "filesystem.deny": true, "filesystem.denyRead": true, "filesystem.denyWrite": true,
+		"network.deniedDomains": true, "network.ask": true, "network.deny": true, "credentials.files": true, "credentials.envVars": true,
 	}
 	sandboxReplacedWhole = map[string]bool{"ripgrep": true, "network.tlsTerminate": true}
 )
@@ -216,19 +217,21 @@ func sandboxExceptions(merged, option Record[json.RawMessage]) Record[json.RawMe
 	})
 }
 
-// sandboxAllowRead drops each settings allowRead entry at or inside a path the option denies, an entry whose
-// wildcard's folder holds such a path, and, beside a denyRead, each relative entry.
+// sandboxAllowRead drops, when the option closes a path to reads, each settings allowRead entry at or inside such a
+// path, an entry whose wildcard's folder holds one, and each relative entry (settings/sandbox-merge-ask).
 func sandboxAllowRead(fs, optionFS Record[json.RawMessage]) Record[json.RawMessage] {
-	denyRead := sandboxStrings(sandboxField(optionFS, "denyRead"))
-	denied := append(slices.Clone(denyRead), sandboxStrings(sandboxField(optionFS, "deny"))...)
+	closed := sandboxStrings(sandboxField(optionFS, "denyRead"))
+	for _, list := range []string{"deny", "ask"} {
+		closed = append(closed, sandboxClosedToReads(sandboxField(optionFS, list))...)
+	}
 	allow, ok := fs.Get("allowRead")
-	if !ok || len(denied) == 0 {
+	if !ok || len(closed) == 0 {
 		return fs
 	}
 	var kept []json.RawMessage
 	for _, e := range sandboxEntries(allow) {
 		var p string
-		if json.Unmarshal(e, &p) == nil && allowReadDenied(p, denied, len(denyRead) > 0) {
+		if json.Unmarshal(e, &p) == nil && allowReadClosed(p, closed) {
 			continue
 		}
 		kept = append(kept, e)
@@ -236,22 +239,49 @@ func sandboxAllowRead(fs, optionFS Record[json.RawMessage]) Record[json.RawMessa
 	return sandboxSet(fs, "allowRead", sandboxList(kept))
 }
 
-func allowReadDenied(entry string, denied []string, deniesRead bool) bool {
+// sandboxClosedToReads lists the paths of a deny or ask list. An entry is a path or an object whose path is one or a
+// list, and one with access write leaves reads alone.
+func sandboxClosedToReads(raw json.RawMessage) []string {
+	var paths []string
+	for _, e := range sandboxEntries(raw) {
+		entry := struct {
+			Path   json.RawMessage `json:"path"`
+			Access string          `json:"access"`
+		}{Path: e}
+		_ = json.Unmarshal(e, &entry)
+		if entry.Access == "write" {
+			continue
+		}
+		var single string
+		if json.Unmarshal(entry.Path, &single) == nil {
+			paths = append(paths, single)
+			continue
+		}
+		paths = append(paths, sandboxStrings(entry.Path)...)
+	}
+	return paths
+}
+
+func allowReadClosed(entry string, closed []string) bool {
 	if !strings.HasPrefix(entry, "/") && !strings.HasPrefix(entry, "~") {
-		return deniesRead
+		return true
 	}
-	folder, wildcard := entry, false
-	if i := strings.Index(entry, "*"); i >= 0 {
-		folder, wildcard = entry[:max(strings.LastIndex(entry[:i], "/"), 0)], true
+	folder := path.Clean(entry)
+	wildcard := strings.IndexAny(folder, "*?[")
+	if wildcard >= 0 {
+		folder = folder[:max(strings.LastIndex(folder[:wildcard], "/"), 0)]
 	}
-	return slices.ContainsFunc(denied, func(d string) bool {
-		return pathWithin(folder, d) || wildcard && pathWithin(d, folder)
+	return slices.ContainsFunc(closed, func(c string) bool {
+		if tree, ok := strings.CutSuffix(c, "/**"); ok {
+			c = tree + "/"
+		}
+		c = path.Clean(c)
+		return pathWithin(folder, c) || wildcard >= 0 && pathWithin(c, folder)
 	})
 }
 
 func pathWithin(p, dir string) bool {
-	dir = strings.TrimSuffix(dir, "/")
-	return p == dir || strings.HasPrefix(p, dir+"/")
+	return p == dir || strings.HasPrefix(p, strings.TrimSuffix(dir, "/")+"/")
 }
 
 func sandboxEdit(r Record[json.RawMessage], key string, edit func(Record[json.RawMessage]) Record[json.RawMessage]) Record[json.RawMessage] {
@@ -325,12 +355,19 @@ func sandboxIsList(raw json.RawMessage) bool {
 	return len(trimmed) > 0 && trimmed[0] == '['
 }
 
+// sandboxCombine puts b's entries after a's and keeps the first of equal strings; equal objects all stay
+// (settings/sandbox-merge-ask).
 func sandboxCombine(a, b json.RawMessage) json.RawMessage {
-	var x, y []json.RawMessage
-	_ = json.Unmarshal(a, &x)
-	_ = json.Unmarshal(b, &y)
-	out, _ := json.Marshal(append(x, y...))
-	return out
+	seen := map[string]bool{}
+	return sandboxList(slices.DeleteFunc(append(sandboxEntries(a), sandboxEntries(b)...), func(e json.RawMessage) bool {
+		var text string
+		if json.Unmarshal(e, &text) != nil {
+			return false
+		}
+		again := seen[text]
+		seen[text] = true
+		return again
+	}))
 }
 
 func sandboxEncode(r Record[json.RawMessage]) json.RawMessage {

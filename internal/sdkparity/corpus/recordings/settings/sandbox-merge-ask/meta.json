@@ -1,0 +1,9 @@
+{
+  "scenario": "settings/sandbox-merge-ask",
+  "scenario_sha256": "6d216318c8c8e09e2525375122208d99b68d0f5d9255f53dabcc8f8adaaa9ecb",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 3653,
+  "identical_runs": 10
+}
