@@ -215,6 +215,7 @@ fn close(state: &mut State, tx: &mut Tx) {
 }
 
 fn field(state: &mut State) -> &mut LongText {
+    state.readings.revision += 1;
     &mut state.readings.reviews.composer_text
 }
 

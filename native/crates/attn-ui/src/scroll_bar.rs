@@ -1,18 +1,19 @@
-//! attn's scroll bars. A bar never overlays its content, so it shows whenever the content
-//! overflows, whatever the system "Show scroll bars" setting, and takes its width from the box
-//! while it does; the Markdown reader's thin bar is the system's own, and follows that setting.
+//! attn's scroll bars. A bar shows whenever the content overflows, whatever the system "Show
+//! scroll bars" setting, over the trailing edge of the box it scrolls; the Markdown reader's thin
+//! bar is the system's own, and follows that setting.
 
 use rune_kit::ScrollBarStyle;
 
 use crate::Tokens;
 
-/// How much width the bar of [`scroll_bar`] takes from the box it scrolls.
+/// How much of the trailing edge of the box it scrolls the bar of [`scroll_bar`] covers.
 pub(crate) const BAR: f32 = 8.0;
 
 pub fn scroll_bar(t: &Tokens) -> ScrollBarStyle {
     ScrollBarStyle::native(t.scrollbar_thumb, t.scrollbar_hover)
         .webkit_parts(BAR, 0.0, 0.0)
         .always_visible()
+        .inside()
 }
 
 /// A page's bar: the 8 point bar drawn over the page's side inset rather than in room taken
@@ -28,12 +29,14 @@ pub fn dialog_scroll_bar(t: &Tokens) -> ScrollBarStyle {
     ScrollBarStyle::native(t.border, t.border_hover)
         .webkit_parts(8.0, 2.0, 0.0)
         .always_visible()
+        .inside()
 }
 
 pub fn asks_scroll_bar(t: &Tokens) -> ScrollBarStyle {
     ScrollBarStyle::native(t.border, t.border_hover)
         .webkit_parts(6.0, 0.0, 0.0)
         .always_visible()
+        .inside()
 }
 
 pub fn thin_scroll_bar(t: &Tokens) -> ScrollBarStyle {

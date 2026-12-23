@@ -44,16 +44,26 @@ pub(crate) fn to_adjacent(view: &str, keys: Vec<String>, forward: bool, tx: &mut
 /// its start, and one that fits by the least movement.
 pub(crate) fn row_into_view(scope: impl Into<String>, key: impl Into<String>, tx: &mut Tx) {
     let (scope, key) = (scope.into(), key.into());
-    let row = format!("{scope}/{key}");
     let viewport: Rc<Cell<Option<ScrollPos>>> = Rc::default();
     let seen = viewport.clone();
-    tx.read_scroll_offset_erased(row.as_str(), move |_, at, _| seen.set(at));
+    tx.read_scroll_offset_erased(scope.as_str(), move |_, at, _| seen.set(at));
     tx.read_elements_erased(move |_, elements, tx| {
         let room = viewport.get().map(|at| at.viewport[1]);
-        let height = within(elements, &scope, &key).map(|row| row.rect[3]);
-        match (room, height) {
-            (Some(room), Some(height)) if height > room => tx.scroll_key_to(row, 0.0),
-            _ => tx.scroll_into_view_in(scope, key),
+        match within(elements, &scope, &key) {
+            Some(row) if room.is_some_and(|room| row.rect[3] > room) => {
+                tx.scroll_key_to(row.path.as_str(), 0.0);
+            }
+            Some(_) => tx.scroll_into_view_in(scope, key),
+            None => {
+                tx.scroll_into_view_in(scope.as_str(), key.as_str());
+                tx.read_elements_erased(move |_, elements, tx| {
+                    let row = within(elements, &scope, &key);
+                    if let Some(row) = row.filter(|row| room.is_some_and(|room| row.rect[3] > room))
+                    {
+                        tx.scroll_key_to(row.path.as_str(), 0.0);
+                    }
+                });
+            }
         }
     });
 }

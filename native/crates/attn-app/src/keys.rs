@@ -737,6 +737,38 @@ pub(crate) fn on_paste(state: &mut State, content: &ClipboardContent, tx: &mut T
 }
 
 pub(crate) fn on_field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if field_took(state, ev, tx) {
+        return true;
+    }
+    let Some(submit) = as_submit(ev, tx.key_platform()) else {
+        return false;
+    };
+    let ctx = context(state, tx, true);
+    if !matches!(state.keymap.resolve(&submit, tx, &ctx), Press::Unbound) {
+        return false;
+    }
+    tx.send_key(submit);
+    true
+}
+
+/// The chord that submits a text area on `platform`, for a Return held with ⌘ or ⌃ that Rune
+/// would ignore there: either one submits on every platform.
+fn as_submit(ev: &KeyEvent, platform: rune::KeyPlatform) -> Option<KeyEvent> {
+    let mac = platform == rune::KeyPlatform::Mac;
+    let submit = Mods {
+        cmd: mac,
+        ctrl: !mac,
+        ..Mods::default()
+    };
+    (ev.key == Key::Enter && (ev.mods.cmd || ev.mods.ctrl) && ev.mods != submit).then_some(
+        KeyEvent {
+            key: Key::Enter,
+            mods: submit,
+        },
+    )
+}
+
+fn field_took(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let target = Target::of(tx.focused(), true, false);
     let now = tx.clock();
     state

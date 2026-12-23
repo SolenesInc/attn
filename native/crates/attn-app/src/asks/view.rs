@@ -932,6 +932,7 @@ fn follow_link(state: &mut State, document: &links::Document, href: &str, tx: &m
 }
 
 fn follow_pressed_link(state: &mut State, document: &links::Document, href: &str, tx: &mut Tx) {
+    tx.focus(super::SHEET, false);
     match ids::subject(href) {
         Some(Subject::Seed(seed)) => super::panel::open_seed(state, &seed, tx),
         _ => links::follow_pressed(state, document, href, tx),

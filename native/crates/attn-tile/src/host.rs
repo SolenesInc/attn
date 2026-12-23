@@ -301,6 +301,7 @@ struct Tile<K> {
     reported: RefCell<Option<Told>>,
     restart: Rc<Cell<bool>>,
     drawn: Cell<u64>,
+    focused_in_drawing: RefCell<Option<String>>,
     owes_draw: Cell<bool>,
     answered: Rc<Cell<bool>>,
     shown: Cell<bool>,
@@ -652,6 +653,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             reported: RefCell::default(),
             restart: Rc::default(),
             drawn: Cell::new(0),
+            focused_in_drawing: RefCell::new(None),
             owes_draw: Cell::new(false),
             answered: Rc::default(),
             shown: Cell::new(true),
@@ -1525,7 +1527,15 @@ fn surface<S: 'static, K>(
     )
         .hash(&mut h);
     let mut hash = h.finish();
-    if tile.drawn.get() != 0 && tile.drawn.get() != hash && !tile.account.borrow().turn {
+    let focused = (typed.iter())
+        .find(|(_, field)| field.edit.focused)
+        .map(|(key, _)| key.clone());
+    let focus_moved = tile.focused_in_drawing.replace(focused.clone()) != focused;
+    if tile.drawn.get() != 0
+        && tile.drawn.get() != hash
+        && !focus_moved
+        && !tile.account.borrow().turn
+    {
         hash = tile.drawn.get();
         tile.owes_draw.set(true);
     }

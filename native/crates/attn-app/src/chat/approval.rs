@@ -252,8 +252,10 @@ fn reveal_card(
         tx.scroll_key_to(card, tile.viewport_h - h);
         return;
     }
-    crate::scroll::row_into_view(view, key.to_owned(), tx);
-    if laid.is_none() {
+    if laid.is_some() {
+        crate::scroll::row_into_view(view, key.to_owned(), tx);
+    } else {
+        tx.scroll_into_view_in(view, key.to_owned());
         let (session, card) = (session.to_owned(), card.to_owned());
         tx.read_layout(
             card.clone(),

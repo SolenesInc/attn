@@ -116,11 +116,13 @@ impl Menu {
         self
     }
 
+    /// Pushes the menu's layers. Closing it gives focus back to what had it before it opened.
     pub fn build(self, layer: &mut Vec<El>) {
         let surface_key = format!("{}-menu", self.key);
+        let gone_once_closed = surface_key.clone();
         let from = layer.len();
         self.menu
-            .focus_return(self.anchor.clone())
+            .focus_return(gone_once_closed)
             .build_overlay(self.kit, layer);
         let surface = layer[from..]
             .iter()
