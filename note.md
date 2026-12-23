@@ -1,0 +1,1 @@
+A routine's run now also reads what others changed in its bot's instructions, among the chat messages in its prompt and at the place of the change. Before, a run could follow a rule that the user had already taken out, because it read the request and not the change. Behind `bots_enabled`.
