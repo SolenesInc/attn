@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A file dropped on an inactive chat tile focuses its composer without activating it, so the next paste goes to the other tile",
+  "at": "2026-12-23T15:34:46.465Z",
+  "detail": "Commit 75a898d42c2cdde5dd1db4051b912cbf4a7fb07a (s-sgk6f0), review-main pass 221, confirmed by a fresh verifier with targeted wire tests.\n\nWhere: native/crates/attn-app/src/chat/files.rs:92-97, chat/mod.rs:992-1034, chat/talk.rs:1492.\n\nTrigger: two tiles side by side, A active and chat tile B inactive. Drop a file onto B, then paste a copied file or screenshot into B's now-focused composer.\n\nWhy: chat/files.rs calls talk::focus_composer without activating tile B (desktop/file_drop.rs:111-113 calls activate_pressed for terminals), so state.window.keyboard stays on A. The composer's paste resolves its target through chat::held(state). If A is a chat, the file or screenshot is attached to the wrong chat and focus jumps to A; if A is a terminal or another tile, a screenshot is dropped with no word and a file is neither attached nor brought to the agent's machine.\n\nA fix needs: pass the tile's holder into chat::body / files::drop_zone and call desktop::actions::activate_pressed on drop before focus_composer, and bind the composer's paste to its own pane and session instead of held(state), with a wire test.\n"
+}
