@@ -297,15 +297,15 @@ func TestAStateThisBuildCannotReadEndsTheAgentAndTheNextPromptResumes(t *testing
 	}
 }
 
-// A YOLO chat's Claude runs in acceptEdits, where it asks attn, and attn says yes: in auto a reviewer of its own could
-// refuse a call.
+// A YOLO chat's Claude bypasses permissions, so no call waits on the person's PermissionRequest hooks. Claude refuses a
+// later switch to YOLO unless every chat starts with --allow-dangerously-skip-permissions.
 func TestAChatsClaudeStartsInItsWordForTheChatsPermissionMode(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		picked protocol.ChatPermissionMode
 		flag   string
 	}{
-		{"no pick, so YOLO", "", "--permission-mode=acceptEdits"},
+		{"no pick, so YOLO", "", "--permission-mode=bypassPermissions"},
 		{"Accept edits", protocol.ChatPermissionModeAcceptEdits, "--permission-mode=acceptEdits"},
 		{"Auto", protocol.ChatPermissionModeAuto, "--permission-mode=auto"},
 	} {
@@ -324,29 +324,44 @@ func TestAChatsClaudeStartsInItsWordForTheChatsPermissionMode(t *testing.T) {
 			if err != nil || len(spawns) != 1 {
 				t.Fatalf("read %d spawns: %v", len(spawns), err)
 			}
-			if !slices.Contains(spawns[0].Argv, c.flag) {
-				t.Fatalf("Claude started as %q, want %s", spawns[0].Argv, c.flag)
+			for _, flag := range []string{c.flag, "--allow-dangerously-skip-permissions"} {
+				if !slices.Contains(spawns[0].Argv, flag) {
+					t.Fatalf("Claude started as %q, want %s", spawns[0].Argv, flag)
+				}
 			}
 		})
 	}
 }
 
 func TestAPickedPermissionModeReachesClaudeWhileItWorks(t *testing.T) {
-	w := scripted(t, expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"), state("running"),
-		expect("control_request/set_permission_mode"), switchAnswer(map[string]any{"subtype": "success", "response": map[string]any{"mode": "auto"}}))
-	w.deliver("first", "say hello", harness.VoiceUser)
-	w.release(2)
-	w.until("Claude works", "", func(j journalRead) bool { return j.written >= 2 })
-	if err := w.h.PermissionMode(context.Background(), session, protocol.ChatPermissionModeAuto); err != nil {
-		t.Fatal(err)
-	}
-	w.release(1)
-	w.until("Claude answers the switch", "", func(j journalRead) bool { return j.written >= 3 })
-	if got, want := stdinKinds(w), []string{"control_request/initialize", "user", "control_request/set_permission_mode"}; !slices.Equal(got, want) {
-		t.Fatalf("Claude read %v, want %v", got, want)
-	}
-	if line := string(w.stdin()[2]); !strings.Contains(line, `"mode":"auto"`) {
-		t.Fatalf("Claude was asked for %s, want auto", line)
+	for _, c := range []struct {
+		from, to protocol.ChatPermissionMode
+		word     string
+	}{
+		{protocol.ChatPermissionModeYolo, protocol.ChatPermissionModeAuto, "auto"},
+		{protocol.ChatPermissionModeAcceptEdits, protocol.ChatPermissionModeYolo, "bypassPermissions"},
+	} {
+		t.Run(string(c.from)+" to "+string(c.to), func(t *testing.T) {
+			w := scripted(t, expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"), state("running"),
+				expect("control_request/set_permission_mode"), switchAnswer(map[string]any{"subtype": "success", "response": map[string]any{"mode": c.word}}))
+			if err := w.h.PermissionMode(context.Background(), session, c.from); err != nil {
+				t.Fatal(err)
+			}
+			w.deliver("first", "say hello", harness.VoiceUser)
+			w.release(2)
+			w.until("Claude works", "", func(j journalRead) bool { return j.written >= 2 })
+			if err := w.h.PermissionMode(context.Background(), session, c.to); err != nil {
+				t.Fatal(err)
+			}
+			w.release(1)
+			w.until("Claude answers the switch", "", func(j journalRead) bool { return j.written >= 3 })
+			if got, want := stdinKinds(w), []string{"control_request/initialize", "user", "control_request/set_permission_mode"}; !slices.Equal(got, want) {
+				t.Fatalf("Claude read %v, want %v", got, want)
+			}
+			if line := string(w.stdin()[2]); !strings.Contains(line, `"mode":"`+c.word+`"`) {
+				t.Fatalf("Claude was asked for %s, want %s", line, c.word)
+			}
+		})
 	}
 }
 

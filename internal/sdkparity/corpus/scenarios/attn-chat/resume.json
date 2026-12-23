@@ -24,6 +24,7 @@
           "append": "You run inside attn, which keeps this chat. Use the attn tools to reach other agents."
         },
         "includePartialMessages": true,
+        "allowDangerouslySkipPermissions": true,
         "title": "attn chat",
         "permissionMode": "auto",
         "settings": {
@@ -66,6 +67,7 @@
           "append": "You run inside attn, which keeps this chat. Use the attn tools to reach other agents."
         },
         "includePartialMessages": true,
+        "allowDangerouslySkipPermissions": true,
         "resume": "$session:0",
         "permissionMode": "auto",
         "settings": {

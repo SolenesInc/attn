@@ -1,9 +1,9 @@
 {
   "scenario": "attn-chat/compaction",
-  "scenario_sha256": "19da3534d18f181bd21125f916881edd9d3e884fced5517fffa5e6658d4aa515",
+  "scenario_sha256": "45a5819412c529f90cb0f99f19e74148156afcd0e3eb74514d9d259bbcf0e65a",
   "sdk": "0.3.356",
   "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 395,
+  "duration_ms": 383,
   "identical_runs": 10
 }

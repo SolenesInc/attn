@@ -620,10 +620,17 @@ recording or contract page it names.
   `attn_do` sends a `can_use_tool` in `acceptEdits` and goes to the classifier
   in `auto`. Live turns on 2026-12-22, which called all of them but `tell`
   `[2.1.354]`.
-- **Modes:** a chat runs in `auto` for Auto, and in `acceptEdits` for Accept
-  edits and YOLO, because auto mode's classifier can refuse a call itself. A
-  switch goes out as `set_permission_mode`, also during a turn. The settings
-  files' `defaultMode` does not apply to a chat.
+- **Modes:** a chat runs in `acceptEdits` for Accept edits, `auto` for Auto
+  and `bypassPermissions` for YOLO. A switch goes out as
+  `set_permission_mode`, also during a turn. The settings files'
+  `defaultMode` does not apply to a chat.
+- **Bypass:** in `acceptEdits` a call that needs permission runs the user's
+  `PermissionRequest` hooks before attn sees its `can_use_tool`. In
+  `bypassPermissions` a Bash call ran with no hook and no `can_use_tool`.
+  Claude Code refuses a switch to `bypassPermissions` in a session started
+  without `--allow-dangerously-skip-permissions`, so attn starts every chat
+  with that flag. It refuses the flag as root, so a chat does not start there
+  (probes on 2026-12-22 and 2026-12-23) `[2.1.356]`.
 
 ### Model and sign-in
 

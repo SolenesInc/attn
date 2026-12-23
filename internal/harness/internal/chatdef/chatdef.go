@@ -102,7 +102,7 @@ var ClaudeCode = Definition{
 	Modes: map[protocol.ChatPermissionMode]string{
 		protocol.ChatPermissionModeAcceptEdits: string(claudesdk.PermissionModeAcceptEdits),
 		protocol.ChatPermissionModeAuto:        string(claudesdk.PermissionModeAuto),
-		protocol.ChatPermissionModeYolo:        string(claudesdk.PermissionModeAcceptEdits),
+		protocol.ChatPermissionModeYolo:        string(claudesdk.PermissionModeBypassPermissions),
 	},
 	AutoCompact: func(_ string, window int64, _ func(*setting.Setting) string) int64 {
 		return window - claudeCompactReserve

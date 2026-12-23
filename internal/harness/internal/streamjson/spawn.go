@@ -72,12 +72,13 @@ func (m *mapper) options(s chat.Spawning, session string) (claudesdk.Options, mo
 		inAttn.Own = []string{harness.AgentCredentialEnv + "=" + tools.Attn.Credential}
 	}
 	o := claudesdk.Options{
-		PathToClaudeCodeExecutable: claudesdk.Value(executable),
-		Env:                        append(claude.Identity(inAttn.Env(launchenv.MergeEnvironment(m.h.host.LoginEnv(), def.ExtraEnv(m.h.host.Setting, tools.Attn)))), inheritedEnvSDKAdds...),
-		CanUseTool:                 chatAnswersEveryCall,
-		DisallowedTools:            claudesdk.Value(disallowedTools),
-		IncludePartialMessages:     claudesdk.Value(true),
-		Settings:                   claudesdk.Value(chatSettings(tools.LaunchMap)),
+		PathToClaudeCodeExecutable:      claudesdk.Value(executable),
+		Env:                             append(claude.Identity(inAttn.Env(launchenv.MergeEnvironment(m.h.host.LoginEnv(), def.ExtraEnv(m.h.host.Setting, tools.Attn)))), inheritedEnvSDKAdds...),
+		CanUseTool:                      chatAnswersEveryCall,
+		AllowDangerouslySkipPermissions: claudesdk.Value(true),
+		DisallowedTools:                 claudesdk.Value(disallowedTools),
+		IncludePartialMessages:          claudesdk.Value(true),
+		Settings:                        claudesdk.Value(chatSettings(tools.LaunchMap)),
 	}
 	if s.Dir != "" {
 		o.Cwd = claudesdk.Value(s.Dir)
