@@ -17,16 +17,21 @@ fn title(world: &World) -> Option<String> {
         .name
 }
 
-/// Presses at the start of editor line `line`, where a link alone on its line begins.
-fn press_line(world: &mut World, line: usize, mods: Mods) {
+/// Presses at the start of line `line` in `editor`, where a link alone on its line begins.
+fn press_editor_line(world: &mut World, editor: &str, line: usize, mods: Mods) {
     let [x, y, _, height] = world
         .screen()
-        .bounds(Target::key(format!("notebook.tile.n.editor.line.{line}")))
+        .bounds(Target::key(format!("{editor}.line.{line}")))
         .expect("the line is on screen");
     world.gesture(|d| d.hold(mods));
     world.gesture(|d| d.click_at((x + 2.0, y + height / 2.0)));
     world.gesture(|d| d.hold(Mods::default()));
     world.settle();
+}
+
+/// Presses at the start of editor line `line`, where a link alone on its line begins.
+fn press_line(world: &mut World, line: usize, mods: Mods) {
+    press_editor_line(world, "notebook.tile.n.editor", line, mods);
 }
 
 /// `# Anchor`, a link to its own heading on line 2, then sixty lines, `## Down below` on line 64 and sixty more.
@@ -94,17 +99,45 @@ fn a_command_press_on_a_link_in_an_editor_tile_opens_the_note_it_names_or_scroll
 }
 
 #[test]
-fn a_command_press_on_a_file_url_of_a_markdown_file_opens_it_in_the_reader() {
+fn a_command_press_on_a_file_url_of_a_markdown_file_opens_it_in_the_reader_and_closes_fullscreen_notebook()
+ {
     let disk = Disk::with(&[(
-        "knowledge/start.md",
-        "# Start\n\n[plan](file:///repo/plan.md)\n",
+        "knowledge/index.md",
+        "# Index\n\n[plan](file:///repo/plan.md)\n",
     )]);
-    let params = r#"{"path":"knowledge/start.md"}"#;
+    let params = r#"{"path":"knowledge/index.md"}"#;
     let mut world = start_with(&disk, Some(row(vec![pane("a"), editor_tile("n", params)])));
+    world.daemon.on("open_markdown", |r| {
+        json!({
+            "event": "open_markdown_result",
+            "request_id": r["request_id"],
+            "path": r["path"],
+            "success": true,
+            "desktop_id": DESKTOP,
+            "tile_id": "tile-plan",
+        })
+    });
 
     press_line(&mut world, 2, command());
     let opened = world.daemon.sent_of("open_markdown");
     assert_eq!(opened.len(), 1, "{opened:?}");
     assert_eq!(opened[0]["path"], json!("/repo/plan.md"));
     assert!(world.opened_links().is_empty());
+
+    open_fullscreen(&mut world);
+    assert!(
+        world.screen().find(Target::key("notebook.title")).is_some(),
+        "fullscreen Notebook covers the desktop"
+    );
+    press_editor_line(&mut world, "notebook.editor", 2, command());
+    let opened = world.daemon.sent_of("open_markdown");
+    assert_eq!(opened.len(), 2, "{opened:?}");
+    assert_eq!(opened[1]["path"], json!("/repo/plan.md"));
+    assert!(
+        world.screen().find(Target::key("notebook.title")).is_none(),
+        "opening the markdown tile closes the fullscreen Notebook"
+    );
+    assert!(world.opened_links().is_empty());
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
 }

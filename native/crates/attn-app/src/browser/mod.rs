@@ -3084,7 +3084,6 @@ pub(crate) fn show_page(state: &mut State, page: &TileKey, tx: &mut Tx) {
         return;
     }
     crate::shell::uncover_tiles(state, tx);
-    crate::notebook::close_fullscreen(state, tx);
     crate::shell::show_desktop(state, tx);
     crate::desktop::show_leaf(state, &page.desktop, &page.tile, tx);
 }
