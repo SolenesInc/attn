@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "land gate took clippy's exit, not its written verdict",
+  "at": "2026-12-23T15:01:37.065Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51354684975",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "1c6d4647a137b063190e41886b4ae9b9a979d4b5"
+}
