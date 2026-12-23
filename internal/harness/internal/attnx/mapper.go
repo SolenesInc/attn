@@ -149,7 +149,7 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 			return true, nil
 		},
 		Reconcile: func(drift chat.Drift, _, _ bool) (chat.ReconcilePlan, error) {
-			if drift.Tools && len(fx.s.Background) == 0 || fx.startsAgainForAKey() {
+			if drift.Tools && len(fx.s.Background) == 0 || fx.startsAgainForAKey() || fx.startsAgainForARelease() {
 				return chat.ReconcilePlan{Action: chat.RestartWhenIdle}, nil
 			}
 			return chat.ReconcilePlan{Action: chat.Converged}, nil
@@ -336,6 +336,11 @@ func (fx *effects) configure() error {
 func (fx *effects) startsAgainForAKey() bool {
 	p, known := providerOf(fx.st.Desired.Model)
 	return known && !slices.Contains(fx.s.Keys, p.id) && len(fx.s.Background) == 0
+}
+
+func (fx *effects) startsAgainForARelease() bool {
+	kept := fx.m.h.program.Kept()
+	return kept != "" && kept != fx.s.Release && len(fx.s.Background) == 0
 }
 
 func (fx *effects) status(m message) {

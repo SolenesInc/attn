@@ -94,6 +94,9 @@ const attnxReleaseEnv = "ATTN_ATTNX_LATEST_RELEASE"
 // noAttnxRelease refuses the connection, so no world asks GitHub for attnx.
 const noAttnxRelease = "http://127.0.0.1:1/attnx.json"
 
+// AttnxReleaseEnv is what a program of AttnxReleases has in its environment: the version of its release.
+const AttnxReleaseEnv = "FAKE_ATTNX_RELEASE"
+
 // AttnxReleases fakes the releases of attnx on GitHub, whose programs run the world's fake attnx.
 type AttnxReleases struct {
 	t        testing.TB
@@ -131,7 +134,7 @@ func (w *World) ServeAttnxReleases(version string) *AttnxReleases {
 // Publish makes version the newest release, whose attnx speaks protocol.
 func (r *AttnxReleases) Publish(version string, protocol int) {
 	r.t.Helper()
-	archive := agentArchive(r.t, "attnx", "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'attnx "+version+"'; exit; fi\nexec '"+r.program+"' \"$@\"\n")
+	archive := agentArchive(r.t, "attnx", "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'attnx "+version+"'; exit; fi\n"+AttnxReleaseEnv+"="+version+" exec '"+r.program+"' \"$@\"\n")
 	sum := sha256.Sum256(archive)
 	path := "/" + version + ".tar.gz"
 	manifest, err := json.Marshal(map[string]any{

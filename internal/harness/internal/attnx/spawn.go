@@ -51,7 +51,7 @@ func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error)
 	if err != nil {
 		return chat.Spawn{}, err
 	}
-	state.Keys = of
+	state.Keys, state.Release = of, m.h.program.Kept()
 	env, err := m.env(keys, tools)
 	if err != nil {
 		return chat.Spawn{}, err

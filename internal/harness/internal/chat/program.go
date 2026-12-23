@@ -119,6 +119,13 @@ func (p *Program) dir() string {
 
 func (p *Program) version() string { return download.Version(p.dir()) }
 
+func (p *Program) Kept() string {
+	if !p.kept() {
+		return ""
+	}
+	return p.version()
+}
+
 func (p *Program) kept() bool {
 	runs, err := p.host.Executable(p.def.ID(), harness.Chat, p.def.Executable, "")
 	return err == nil && runs == p.Path() && !p.def.UpdatesItself

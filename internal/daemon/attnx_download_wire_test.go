@@ -34,7 +34,7 @@ func downloadAttnx(t *testing.T, app *testworld.Peer) *protocol.ChatInstall {
 	return ended.Install
 }
 
-func TestAttnDownloadsTheNewestAttnxAndMovesToTheNextReleaseByItselfWhileAChatGoesOn(t *testing.T) {
+func TestAttnMovesToTheNextAttnxByItselfAndAnOpenChatFollowsOnceItsRunHasEnded(t *testing.T) {
 	w, app, releases := machineWithoutAttnx(t, "1.0.0")
 	agent := string(fakeagent.Attnx)
 	if before := testworld.ChatProvider(app, "", agent); before.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(before.CanInstall) || protocol.Deref(before.Version) != "1.0.0" {
@@ -71,6 +71,37 @@ func TestAttnDownloadsTheNewestAttnxAndMovesToTheNextReleaseByItselfWhileAChatGo
 	}
 	if got := answerTo(t, app, session, "words-2", "and now?"); got != "you said: and now?" {
 		t.Fatalf("after the update the open chat answered %q", got)
+	}
+	if started := w.ACPReadCount(fakeagent.AttnxOpen); started != 2 {
+		t.Fatalf("attn started attnx %d times for the open chat, want once for each release", started)
+	}
+	for _, version := range []string{"1.0.0", "1.1.0"} {
+		if env := w.AwaitACPRead(fakeagent.AttnxOpen).Env; !slices.Contains(env, testworld.AttnxReleaseEnv+"="+version) {
+			t.Fatalf("the open chat did not run on attnx %s when it was the newest", version)
+		}
+	}
+}
+
+func TestAnOpenAttnxChatFollowsAnUpdateOnlyOnceItsCommandInTheBackgroundHasEnded(t *testing.T) {
+	w, app, releases := machineWithoutAttnx(t, "1.0.0")
+	downloadAttnx(t, app)
+	session := attnxChatFake().idle(t, w, app)
+	command, ends := leavesACommand(t, app, session, "words-1")
+
+	releases.Publish("1.1.0", 1)
+	downloadAttnx(t, app)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	answerTo(t, app, session, "words-2", "how is it going?")
+	if started := w.ACPReadCount(fakeagent.AttnxOpen); started != 1 {
+		t.Fatalf("attn started attnx %d times while its command ran, want once", started)
+	}
+	ends()
+	screen.awaitRow(func(r chatRow) bool { return r.Event == "background" && r.Text == command+" finished" })
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "the command ended: done" })
+	screen.awaitState(statusIs(protocol.ChatStatusIdle))
+	answerTo(t, app, session, "words-3", "and now?")
+	if started := w.ACPReadCount(fakeagent.AttnxOpen); started != 2 {
+		t.Fatalf("once its command had ended attn had started attnx %d times, want again for the new release", started)
 	}
 }
 

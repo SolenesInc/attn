@@ -17,11 +17,11 @@ against scripted services of OpenAI and Anthropic on 2026-12-22 and 23.
   `attnx.json`: the version, the protocol, and the address and digest of each
   archive. attn pins no version. While chats run the downloaded one, attn looks
   for another latest release when the daemon starts and every six hours, and
-  puts it in place. An open chat keeps the attnx that it runs until that one
-  ends. attn follows the latest release down too, so marking a bad release as a
-  pre-release on GitHub takes it back. It passes over a release that speaks
-  another protocol. `ATTN_ATTNX_LATEST_RELEASE` names another address for
-  `attnx.json`.
+  puts it in place. An open chat starts it with the next message that finds no
+  run and no background command going. attn follows the latest release down too,
+  so marking a bad release as a pre-release on GitHub takes it back. It passes
+  over a release that speaks another protocol. `ATTN_ATTNX_LATEST_RELEASE`
+  names another address for `attnx.json`.
 - **The session file:** `chats/<session>/<agent session>.db` in the data
   folder, a SQLite database that attnx locks while it runs. attnx commits each
   step to it before it says so, except the text that still streams
