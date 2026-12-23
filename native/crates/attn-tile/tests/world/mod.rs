@@ -289,6 +289,14 @@ impl Window {
         }
     }
 
+    /// Frames until every item has its place in its list. How many that takes depends on how busy
+    /// the machine is, because a frame places items only for a few milliseconds.
+    pub fn frames_until_placed(&mut self) {
+        while self.world().scripts.placing() {
+            self.frames(1);
+        }
+    }
+
     pub fn world(&self) -> &World {
         &self.rt.state
     }

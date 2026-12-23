@@ -3726,6 +3726,7 @@ fn a_list_alone_in_ui_keys_fills_the_room_left_and_scrolls_with_its_bar_at_the_e
                 )
             });
             window.frames(3);
+            window.frames_until_placed();
             assert_eq!(problems(&mut window), Vec::<String>::new());
             let elements = window.rt.elements();
             let rect = |key: &str| {
