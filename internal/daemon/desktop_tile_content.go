@@ -107,7 +107,7 @@ func (d *Daemon) documentOf(tile desktopDocumentTile) (tileDocument, error) {
 	if document, elsewhere := d.editorTileDocument(tile.profileID, tile.params); tile.kind == layouttree.TileKindNotebook && elsewhere {
 		return document, nil
 	}
-	document, err := d.markdownTileDocument(tile.params)
+	document, err := d.fileTileDocument(tile.params)
 	document.profileID = tile.profileID
 	return document, err
 }

@@ -1884,6 +1884,7 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
             Some(crate::markdown::links::Target::Local(abs)) => {
                 let link = crate::files::Link {
                     line: crate::markdown::links::line_of(href),
+                    start: crate::markdown::links::start_of(href),
                     session: agent::of(state, &id).map(|s| s.id.clone()),
                     beside: tile_key(state, &id),
                     ..crate::files::Link::to(crate::files::on_machine(host, abs))
@@ -1910,6 +1911,7 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
         let linked = crate::markdown::links::without_line(&linked).to_owned();
         let link = crate::files::Link {
             line: crate::markdown::links::line_of(href),
+            start: crate::markdown::links::start_of(href),
             beside: tile_key(state, &id),
             ..crate::files::Link::to(crate::files::on_machine(host, linked))
         };

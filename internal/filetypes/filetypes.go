@@ -45,6 +45,9 @@ var videoMIME = map[string]string{
 
 func Videos() []string { return slices.Sorted(maps.Keys(videoMIME)) }
 
+// Playable lists the videos the desktop app's own player plays. It has no WebM.
+func Playable() []string { return []string{"m4v", "mov", "mp4"} }
+
 func Images() []string { return slices.Sorted(maps.Keys(imageMIME)) }
 
 func ImageMIME(fileType string) (string, bool) {

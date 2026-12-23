@@ -2615,7 +2615,8 @@ pub(crate) fn panel_surface_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -
         crate::artifact::comments::leave(state, &PageId::Asks, tx);
         return true;
     }
-    super::panel::shown_surface(state).is_some() && surface_key(state, ev, tx)
+    (super::panel::shown_surface(state).is_some() && surface_key(state, ev, tx))
+        || (super::panel::shown_video(state).is_some() && video_key(state, ev, tx))
 }
 
 pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -2657,6 +2658,21 @@ fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Action::NotebookComment => crate::artifact::comments::toggle(state, &PageId::Asks, tx),
         action if crate::keymap::page_key(&action) == Some(crate::keymap::PageKey::Reload) => {
             crate::artifact::load_offered(state, &PageId::Asks)
+        }
+        _ => false,
+    }
+}
+
+fn video_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    use crate::action::Action;
+    let ctx = crate::keys::context(state, tx, false);
+    match state.keymap.resolve(ev, tx, &ctx) {
+        Press::Action(Action::TerminalFocusRight) | Press::Held(Action::TerminalFocusRight) => {
+            crate::files::player::give_panel_keys(state, tx)
+        }
+        Press::Action(Action::TerminalFocusLeft) | Press::Held(Action::TerminalFocusLeft) => {
+            super::focus_active(state, tx);
+            true
         }
         _ => false,
     }

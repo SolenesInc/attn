@@ -57,7 +57,7 @@ fn start_from(daemon: Daemon, tree: serde_json::Value, extra: InitialStateMessag
     world
 }
 
-fn desktop(tree: serde_json::Value, revision: i64) -> Desktop {
+pub(super) fn desktop(tree: serde_json::Value, revision: i64) -> Desktop {
     Desktop {
         id: DESKTOP.into(),
         profile_id: "work".into(),

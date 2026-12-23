@@ -72,6 +72,7 @@ impl Load {
 pub struct Pictures {
     pub(super) cache: Option<ImageCache>,
     pub(super) gallery: Option<super::gallery::Gallery>,
+    pub(crate) full_video: Option<files::player::Full>,
     loads: HashMap<Source, Load>,
     copied: HashMap<Source, String>,
     pub(crate) revision: u64,
@@ -92,6 +93,7 @@ impl Pictures {
     pub(crate) fn clear_overlays(&mut self) {
         self.shown = None;
         self.gallery = None;
+        self.full_video = None;
     }
 }
 
@@ -1036,6 +1038,7 @@ pub(crate) fn over(
         state.pictures.window = [w, h];
     });
     let preview = super::gallery::view(state, cx.chrome_insets().leading, t)
+        .or_else(|| files::player::full_screen(state, t))
         .or_else(|| preview(state, reduced_motion, t));
     let covered = crate::asks::is_open(state)
         || crate::garden::mode(state) == crate::garden::Mode::Full

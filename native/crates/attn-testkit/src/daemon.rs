@@ -171,7 +171,7 @@ struct Shared {
     log: Mutex<Log>,
     pulse: Pulse,
     rewrite: Mutex<Option<Rewrite>>,
-    files: Arc<Mutex<Vec<Vec<u8>>>>,
+    files: Arc<Mutex<Vec<ServedFile>>>,
     app_host: Arc<Mutex<String>>,
 }
 
@@ -395,14 +395,18 @@ impl Daemon {
                     let here = host_of(&place) == *app_host.lock().unwrap();
                     let mut files = files.lock().unwrap();
                     let text = std::str::from_utf8(&bytes).is_ok() && !bytes.contains(&0);
-                    files.push(bytes);
+                    let (media_type, size) = (media_type_of(&request["address"]), bytes.len());
+                    files.push(ServedFile {
+                        media_type: media_type.clone(),
+                        bytes,
+                    });
                     json!({
                         "event": "file_open_result", "success": true,
                         "file": {
                             "ticket": format!("ticket-{}", files.len() - 1),
                             "name": name_of(&place),
-                            "media_type": media_type_of(&request["address"]), "version": "1",
-                            "bytes": files[files.len() - 1].len(), "text": text,
+                            "media_type": media_type, "version": "1",
+                            "bytes": size, "text": text,
                             "path_here": here.then(|| place["path"].clone()),
                             "place": place,
                         },
@@ -439,12 +443,16 @@ impl Daemon {
                 let here = app_host.lock().unwrap().is_empty();
                 let mut files = files.lock().unwrap();
                 let text = std::str::from_utf8(&bytes).is_ok() && !bytes.contains(&0);
-                files.push(bytes.clone());
+                let media_type = media_type_of(&request["address"]);
+                files.push(ServedFile {
+                    media_type: media_type.clone(),
+                    bytes: bytes.clone(),
+                });
                 json!({
                     "event": "file_open_result", "success": true,
                     "file": {
                         "ticket": format!("ticket-{}", files.len() - 1), "name": name,
-                        "media_type": media_type_of(&request["address"]), "version": "1",
+                        "media_type": media_type, "version": "1",
                         "bytes": bytes.len(), "text": text, "path_here": here.then_some(&path), "place": {"path": path},
                         "copy_made_at": made,
                     },
@@ -858,15 +866,25 @@ async fn connection(shared: Arc<Shared>, mut stream: TcpStream) {
     }
     if head.starts_with(b"GET /file/") {
         shared.log.lock().unwrap().downloads += 1;
-        let bytes = asked_file(&shared, &head);
-        let status = if bytes.is_some() {
-            "200 OK"
-        } else {
-            "404 Not Found"
+        let Some(ServedFile { media_type, bytes }) = asked_file(&shared, &head) else {
+            let _ = stream
+                .write_all(b"HTTP/1.0 404 Not Found\r\nContent-Length: 0\r\n\r\n")
+                .await;
+            return;
         };
-        let bytes = bytes.unwrap_or_default();
+        let (status, bytes) = match asked_range(&head) {
+            Some((from, to)) if from < bytes.len() => {
+                let to = to.min(bytes.len() - 1);
+                let range = format!("Content-Range: bytes {from}-{to}/{}", bytes.len());
+                (
+                    format!("206 Partial Content\r\n{range}"),
+                    bytes[from..=to].to_vec(),
+                )
+            }
+            _ => ("200 OK".to_owned(), bytes),
+        };
         let answer = format!(
-            "HTTP/1.0 {status}\r\nContent-Length: {}\r\n\r\n",
+            "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Type: {media_type}\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\n\r\n",
             bytes.len()
         );
         if stream.write_all(answer.as_bytes()).await.is_ok() {
@@ -1202,11 +1220,24 @@ async fn artifact_events(shared: Arc<Shared>, id: String, head: &[u8], mut strea
     shared.pulse.beat();
 }
 
-fn asked_file(shared: &Shared, head: &[u8]) -> Option<Vec<u8>> {
+#[derive(Clone)]
+struct ServedFile {
+    media_type: String,
+    bytes: Vec<u8>,
+}
+
+fn asked_file(shared: &Shared, head: &[u8]) -> Option<ServedFile> {
     let head = String::from_utf8_lossy(head);
     let ticket = head.split(' ').nth(1)?.strip_prefix("/file/ticket-")?;
     let files = shared.files.lock().unwrap();
     files.get(ticket.parse::<usize>().ok()?).cloned()
+}
+
+fn asked_range(head: &[u8]) -> Option<(usize, usize)> {
+    let head = String::from_utf8_lossy(head).to_ascii_lowercase();
+    let range = (head.lines()).find_map(|line| line.strip_prefix("range: bytes="))?;
+    let (from, to) = range.trim().split_once('-')?;
+    Some((from.parse().ok()?, to.parse().unwrap_or(usize::MAX)))
 }
 
 async fn read_head(stream: &mut TcpStream) -> Option<Vec<u8>> {
@@ -1288,6 +1319,7 @@ fn media_type_of(address: &Value) -> String {
         {
             format!("image/{kind}")
         }
+        Some((_, "mp4")) => "video/mp4".into(),
         _ => "application/octet-stream".into(),
     }
 }

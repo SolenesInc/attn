@@ -3,6 +3,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use attn_client::TileKey;
+use attn_protocol::go_values::PLAYER_FILE_TYPES;
 use rune::Tx;
 use serde::Deserialize;
 
@@ -26,13 +27,15 @@ pub(crate) struct FileType {
 #[derive(Clone, Default, PartialEq, Eq, Hash)]
 pub(crate) struct Openers {
     told: String,
+    plays_video: bool,
     types: Rc<BTreeMap<String, FileType>>,
 }
 
 impl Openers {
-    fn of(told: &str) -> Openers {
+    fn of(told: &str, plays_video: bool) -> Openers {
         Openers {
             told: told.to_owned(),
+            plays_video,
             types: Rc::new(read(told)),
         }
     }
@@ -40,6 +43,10 @@ impl Openers {
     pub(crate) fn tile(&self, path: &str) -> Option<&str> {
         let opener = self.types.get(&file_type(path)?)?.opener.as_str();
         (!opener.is_empty()).then_some(opener)
+    }
+
+    pub(crate) fn plays(&self, path: &str) -> bool {
+        self.plays_video && crate::markdown::links::is_one_of(path, PLAYER_FILE_TYPES)
     }
 
     pub(crate) fn chose_system(&self, path: &str) -> bool {
@@ -78,10 +85,12 @@ pub(crate) fn follow(state: &mut State) {
     let told = (state.facts.settings.get(EFFECTIVE))
         .filter(|_| at_home)
         .map_or("", String::as_str);
-    if state.readings.openers.told == told {
+    let plays_video = crate::files::player::enabled(state);
+    let known = &state.readings.openers;
+    if known.told == told && known.plays_video == plays_video {
         return;
     }
-    state.readings.openers = Openers::of(told);
+    state.readings.openers = Openers::of(told, plays_video);
     state.readings.revision += 1;
 }
 

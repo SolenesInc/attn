@@ -405,6 +405,30 @@ outline!(
     r#"<path d="M5.2 3.2 12.8 8 5.2 12.8Z" fill="currentColor" stroke="none"/>"#
 );
 outline!(
+    PAUSE,
+    16.0,
+    "1.5",
+    r#"<g fill="currentColor" stroke="none"><rect x="4" y="3.2" width="2.8" height="9.6" rx=".6"/><rect x="9.2" y="3.2" width="2.8" height="9.6" rx=".6"/></g>"#
+);
+outline!(
+    FULL_SCREEN,
+    16.0,
+    "1.5",
+    r#"<path d="M9.6 2.8h3.6v3.6M13.2 2.8 9.2 6.8M6.4 13.2H2.8V9.6M2.8 13.2l4-4"/>"#
+);
+outline!(
+    LEAVE_FULL_SCREEN,
+    16.0,
+    "1.5",
+    r#"<path d="M12.8 6.8H9.2V3.2M9.2 6.8l4-4M3.2 9.2h3.6v3.6M6.8 9.2l-4 4"/>"#
+);
+outline!(
+    VIDEO,
+    16.0,
+    "1.4",
+    r#"<rect x="1.8" y="3" width="12.4" height="10" rx="1.6"/><path d="M6.6 5.9 10 8l-3.4 2.1Z" fill="currentColor"/>"#
+);
+outline!(
     QUEUE_ADD,
     16.0,
     "1.5",
@@ -751,6 +775,10 @@ pub fn named(name: &str) -> Option<&'static Icon> {
         "stop-solid" => &STOP_SOLID,
         "arrow-up" => &ARROW_UP,
         "play" => &PLAY,
+        "pause" => &PAUSE,
+        "full-screen" => &FULL_SCREEN,
+        "leave-full-screen" => &LEAVE_FULL_SCREEN,
+        "video" => &VIDEO,
         "queue-add" => &QUEUE_ADD,
         "steer" => &STEER,
         "brain" => &BRAIN,

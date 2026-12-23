@@ -72,6 +72,13 @@ pub(crate) fn line_of(href: &str) -> Option<u32> {
     }
 }
 
+/// The second a link to a recording starts at, as `#t=450` writes it.
+pub(crate) fn start_of(href: &str) -> Option<f64> {
+    let (_, fragment) = href.trim().split_once('#')?;
+    let start: f64 = fragment.strip_prefix("t=")?.parse().ok()?;
+    (start.is_finite() && start >= 0.0).then_some(start)
+}
+
 pub(crate) fn without_line(path: &str) -> &str {
     split_line_col(path).map_or(path, |(path, ..)| path)
 }
@@ -309,6 +316,7 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
     if let Some(address) = document.file(href) {
         let link = files::Link {
             line: line_of(href),
+            start: start_of(href),
             ask: document.ask.clone(),
             session: document.session.clone(),
             beside: document.tile.clone(),

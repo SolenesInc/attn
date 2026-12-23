@@ -39,17 +39,17 @@ type locatedTileDocument struct {
 	Path string `json:"path"`
 }
 
-func (d *Daemon) markdownTileDocument(params string) (tileDocument, error) {
+func (d *Daemon) fileTileDocument(params string) (tileDocument, error) {
 	params = strings.TrimSpace(params)
 	if params == "" {
-		return tileDocument{}, fmt.Errorf("a markdown tile needs the path of its file in tile_params")
+		return tileDocument{}, fmt.Errorf("the tile needs the path of its file in tile_params")
 	}
 	if !strings.HasPrefix(params, "{") {
 		return tileDocument{path: params}, nil
 	}
 	var located locatedTileDocument
 	if err := json.Unmarshal([]byte(params), &located); err != nil || located.Path == "" {
-		return tileDocument{}, fmt.Errorf("markdown tile_params %s are neither a path nor {\"path\", ...}", params)
+		return tileDocument{}, fmt.Errorf("tile_params %s are neither a path nor {\"path\", ...}", params)
 	}
 	host := ""
 	if located.Host != "" {
@@ -98,7 +98,7 @@ func (d *Daemon) moveFileTiles(profileID, from, to string) error {
 	moved := false
 	for _, desktop := range desktops {
 		for _, leaf := range layouttree.TileLeaves(desktop.Tree) {
-			if leaf.TileKind != string(layouttree.TileKindMarkdown) || !d.sameMarkdownFile(leaf.TileParams, from) {
+			if leaf.TileKind != string(layouttree.TileKindMarkdown) || !d.sameTileFile(leaf.TileParams, from) {
 				continue
 			}
 			if _, err := arranged.EditDesktopArrangement(desktop.ID, func(desktop profiles.Desktop) (profiles.Desktop, error) {

@@ -8,6 +8,15 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ## [2026-12-24]
 
+### Added
+- **Watch a recording in Attn, on the Mac.** Turn on **Video player** in
+  Settings → Experimental, and a link to an MP4, MOV or M4V plays beside the ask
+  that names it, or in a tile when the link is anywhere else. It starts before
+  the whole file has arrived, also from another machine. A link that ends in
+  `#t=450` starts at 7:30. Space plays and pauses, the arrow keys move 5 seconds,
+  `,` and `.` move one frame, `[` and `]` change the speed, and `f` fills the
+  window. A WebM file, and every video on Linux, still opens in its app.
+
 ### Fixed
 - **A profile's Notebook stays in its profile.** An editor tile, the files pane,
   the note finder, the file opener and the New Agent folder picker could reach

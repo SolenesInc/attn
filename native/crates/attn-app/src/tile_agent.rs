@@ -323,6 +323,7 @@ fn loading(state: &State, place: &TileKey) -> bool {
                 || state.pictures.loading_in(&Shows::Seed(params.to_owned()))
         }
         Some(TileKind::Machines) => crate::machines::loading(state),
+        Some(TileKind::Video) => crate::files::player::loading(state, place),
         _ => false,
     }
 }

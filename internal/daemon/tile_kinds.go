@@ -51,7 +51,7 @@ var paneKinds = []tileKindRules{
 
 var tileKinds = []tileKindRules{
 	{
-		kind: layouttree.TileKindMarkdown, params: (*Daemon).markdownTileParams, keepsContent: (*Daemon).keptMarkdownFile, sameContent: (*Daemon).sameMarkdownFile, opens: filetypes.Markdown,
+		kind: layouttree.TileKindMarkdown, params: (*Daemon).fileTileParams, keepsContent: (*Daemon).keptTileFile, sameContent: (*Daemon).sameTileFile, opens: filetypes.Markdown,
 		methods:      tileMethodFamily{family: "doc", filledArg: "path"},
 		refusesPress: pressCountsAsTheUsers,
 	},
@@ -78,6 +78,7 @@ var tileKinds = []tileKindRules{
 	},
 	{kind: layouttree.TileKindModule, params: (*Daemon).newModuleTileParams, keepsContent: (*Daemon).keptModuleScreen, sameContent: (*Daemon).sameModuleScreen},
 	{kind: layouttree.TileKindSurface, params: (*Daemon).surfaceTileParams, methods: tileMethodFamily{family: "surface", filledArg: "surface"}},
+	{kind: layouttree.TileKindVideo, params: (*Daemon).fileTileParams, keepsContent: (*Daemon).keptTileFile, sameContent: (*Daemon).sameTileFile},
 }
 
 func rulesOfTileKind(kind string) (tileKindRules, bool) {
@@ -129,25 +130,25 @@ func (d *Daemon) requireTileParamsInProfile(profileID, kind, params string) erro
 	return nil
 }
 
-func (d *Daemon) markdownTileParams(_, params string) (string, error) {
-	document, err := d.markdownTileDocument(params)
+func (d *Daemon) fileTileParams(_, params string) (string, error) {
+	document, err := d.fileTileDocument(params)
 	if err != nil {
 		return "", profiles.Errorf(profiles.CodeInvalid, "%v", err)
 	}
 	return d.storedTileParams(document), nil
 }
 
-func (d *Daemon) keptMarkdownFile(tile layouttree.TileLeaf, requested string) (string, error) {
-	shown, err := d.markdownTileDocument(tile.TileParams)
-	if err != nil || !d.sameMarkdownFile(tile.TileParams, requested) {
-		return "", profiles.Errorf(profiles.CodeInvalid, "markdown tile %s keeps its file %s; dock a new tile for another file", tile.TileID, tile.TileParams)
+func (d *Daemon) keptTileFile(tile layouttree.TileLeaf, requested string) (string, error) {
+	shown, err := d.fileTileDocument(tile.TileParams)
+	if err != nil || !d.sameTileFile(tile.TileParams, requested) {
+		return "", profiles.Errorf(profiles.CodeInvalid, "%s tile %s keeps its file %s; dock a new tile for another file", tile.TileKind, tile.TileID, tile.TileParams)
 	}
 	return d.storedTileParams(shown), nil
 }
 
-func (d *Daemon) sameMarkdownFile(shown, wanted string) bool {
-	shownDocument, shownErr := d.markdownTileDocument(shown)
-	wantedDocument, wantedErr := d.markdownTileDocument(wanted)
+func (d *Daemon) sameTileFile(shown, wanted string) bool {
+	shownDocument, shownErr := d.fileTileDocument(shown)
+	wantedDocument, wantedErr := d.fileTileDocument(wanted)
 	return shownErr == nil && wantedErr == nil && shownDocument == wantedDocument
 }
 

@@ -9,6 +9,7 @@ use attn_protocol::{
 };
 use rune::Tx;
 
+use super::player;
 use crate::State;
 use crate::file_openers::{EDITOR, Openers};
 use crate::machine::Machines;
@@ -19,6 +20,7 @@ use crate::requests::Failure;
 pub(crate) struct Link {
     pub(crate) address: FileAddress,
     pub(crate) line: Option<u32>,
+    pub(crate) start: Option<f64>,
     pub(crate) ask: Option<String>,
     pub(crate) session: Option<String>,
     pub(crate) beside: Option<TileKey>,
@@ -35,6 +37,7 @@ impl Link {
         Link {
             address,
             line: None,
+            start: None,
             ask: None,
             session: None,
             beside: None,
@@ -66,6 +69,7 @@ pub(crate) enum With {
     Tile,
     Reader,
     Gallery,
+    Player,
     Editor,
     SystemApp,
     ItsFolder,
@@ -81,6 +85,8 @@ impl With {
             With::SystemApp
         } else if links::is_image(name) {
             With::Gallery
+        } else if openers.plays(name) {
+            With::Player
         } else if matches!(file_kind(name), FileKind::Text | FileKind::AttnDoc) {
             With::Editor
         } else if links::is_one_of(name, DOCUMENT_FILE_TYPES)
@@ -172,6 +178,7 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
     let Link {
         address,
         line,
+        start,
         ask: _,
         session,
         beside,
@@ -228,6 +235,14 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
             say(state, from_copy, tx);
         }
         With::Gallery => gallery::open_file(state, place.host, place.path, copied, tx),
+        With::Player => {
+            let recording = player::Recording {
+                host: place.host,
+                path: place.path,
+            };
+            player::open(state, recording, start, beside, tx);
+            say(state, from_copy, tx);
+        }
         With::Tile => {
             let show = move |state: &mut State, path: String, tx: &mut Tx| match state
                 .readings

@@ -68,7 +68,7 @@ others, so the tile focus style applies only to flush tiles. With **Surfaces** o
 ## Tiles
 
 Tiles are the boxes on a desktop. Agents, shells, seeds, markdown files, the
-editor and browsers all appear in a tile.
+editor, recordings and browsers all appear in a tile.
 
 Cmd+N (Ctrl+Shift+N on Linux) opens a new agent or shell on the current desktop,
 and Cmd+T (Ctrl+Shift+T on Linux) starts with a shell picked. Cmd+D (Ctrl+Shift+D
@@ -192,6 +192,28 @@ window and saved position when Attn restarts. Showing a popped-out tile from
 another desktop leaves the main window where it is. What you open from an
 agent's or a seed's id in a popped-out terminal shows in the main window, which
 comes to the front.
+
+### Recordings
+
+With **Video player** on in **Settings → Experimental**, a link to an MP4, MOV or
+M4V file plays in Attn on the Mac. A link in an ask plays beside the question. Any
+other link plays in a tile, beside the tile with the link. The recording can be on
+the Mac or on an outpost, and it starts before all of it has arrived.
+
+A link that ends in `#t=` and a number of seconds starts there: `demo.mp4#t=450`
+starts at 7:30.
+
+| Key | What it does |
+|---|---|
+| Space | Plays or pauses |
+| ← and → | Move 5 seconds back or forward |
+| `,` and `.` | Pause, and move one frame back or forward |
+| `[` and `]` | Play slower or faster, from 0.25× to 2× |
+| `f` | Fills the window, and leaves it again, as Esc does |
+
+A recording pauses while you can't see it, and plays on when you see it again. A
+WebM file always opens in its app. On Linux, or while **Video player** is off,
+every recording does.
 
 ## Moving agents
 
@@ -390,5 +412,5 @@ Zoom stays on for its desktop while you switch desktops, and it applies to which
 <details>
 <summary>Why can't I delete a profile?</summary>
 
-Attn deletes only an empty profile, and never your last one. Empty means the profile holds no running agents or shells, no Chief in session, no crew members other than the Chief and retired members, no automations, no browser, markdown, seed or editor tiles, no open seeds (planted, growing or parked) and no pending delegations. [The Chief](chief.md) says how to close the Chief. When something is left, Attn refuses and counts each kind, so you can clean up or ask an agent to do it.
+Attn deletes only an empty profile, and never your last one. Empty means the profile holds no running agents or shells, no Chief in session, no crew members other than the Chief and retired members, no automations, no other tiles, such as a browser, a markdown file, a seed, an editor or a recording, no open seeds (planted, growing or parked) and no pending delegations. [The Chief](chief.md) says how to close the Chief. When something is left, Attn refuses and counts each kind, so you can clean up or ask an agent to do it.
 </details>

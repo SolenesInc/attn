@@ -10,6 +10,7 @@ pub(crate) enum TileKind {
     Artifact,
     Module,
     Surface,
+    Video,
 }
 
 impl TileKind {
@@ -23,6 +24,7 @@ impl TileKind {
             crate::artifact::tile::KIND => TileKind::Artifact,
             crate::module::KIND => TileKind::Module,
             crate::surface::KIND => TileKind::Surface,
+            crate::files::player::KIND => TileKind::Video,
             _ => return None,
         })
     }
@@ -37,6 +39,7 @@ impl TileKind {
             TileKind::Artifact => "Artifact",
             TileKind::Module => "Module",
             TileKind::Surface => "Surface",
+            TileKind::Video => "Video",
         }
     }
 
@@ -50,6 +53,7 @@ impl TileKind {
             TileKind::Artifact => "ART",
             TileKind::Module => "MOD",
             TileKind::Surface => "SRF",
+            TileKind::Video => "VIDEO",
         }
     }
 
@@ -62,6 +66,7 @@ impl TileKind {
             TileKind::Machines => &icon::MACHINES,
             TileKind::Artifact => &icon::ARTIFACT,
             TileKind::Module | TileKind::Surface => &icon::BOARD,
+            TileKind::Video => &icon::VIDEO,
         }
     }
 }

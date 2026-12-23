@@ -224,6 +224,7 @@ pub(crate) fn tile_title_with_draft(
         Some(TileKind::Notebook) => crate::notebook::Params::parse(params)
             .path
             .map_or_else(|| "Editor".into(), |path| basename(&path)),
+        Some(TileKind::Video) => basename(&path_in(params)),
         Some(TileKind::Markdown) => {
             let path = content
                 .map(|c| c.path.clone())

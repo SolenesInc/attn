@@ -32,8 +32,8 @@ folders, clipboard, Keychain, tokens, or signing identity (built on
 
 ## Guest quirks
 
-- The guest plays no sound (`afplay` hangs and AVPlayer never becomes ready);
-  check audio playback on the host.
+- The guest plays no sound (`afplay` hangs), so check audio playback on the
+  host. AVPlayer does show a video's picture in the guest.
 - Right after boot, captures can fail with `could not create image from display`;
   retry.
 - **Frozen guest display:** the guest window server can stop presenting new
