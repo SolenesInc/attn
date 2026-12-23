@@ -485,7 +485,7 @@ func TestACompactionWhoseAttnxCannotStartAgainFailsAndTheChatGoesOnOnceItCan(t *
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w, app, session := attnxChat(t)
-			answerTo(t, app, session, "words-1", "cut")
+			turnEnded(app, session, sendToChat(t, app, session, "words-1", "cut"))
 			setSetting(t, app, setting.AttnxOpenAIKey.Key, "")
 			turnEnded(app, session, sendToChat(t, app, session, "compact-1", tc.words))
 
