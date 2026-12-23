@@ -57,6 +57,19 @@ impl File {
         }
     }
 
+    pub(super) fn arrived(&mut self, held: &[AskDraftFile]) {
+        let ready = held
+            .iter()
+            .any(|file| file.ready && file.attachment.id == self.id);
+        if ready && !self.uploaded_here() {
+            self.upload = Upload::Done;
+        }
+    }
+
+    pub(super) fn uploaded_here(&self) -> bool {
+        !matches!(self.source, Source::Daemon)
+    }
+
     pub(crate) fn uploading(&self) -> bool {
         self.upload == Upload::Running
     }

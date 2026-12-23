@@ -66,6 +66,9 @@ pub(super) fn restore(state: &mut State) {
         };
         let held = ask.draft_files.as_deref().unwrap_or_default();
         if let Some(existing) = state.window.asks.drafts.get_mut(&ask.id) {
+            for file in &mut existing.files {
+                file.arrived(held);
+            }
             let current_form = existing.form();
             if !existing
                 .saving
@@ -73,9 +76,7 @@ pub(super) fn restore(state: &mut State) {
             {
                 continue;
             }
-            existing.answers = restored_answers(&stored.answers);
-            existing.note = TextEdit::new(stored.note.clone().unwrap_or_default());
-            existing.files = restored_files(stored, held);
+            existing.adopt(stored, held);
             let adopted_form = existing.form();
             existing.saving.set_synced(stored.generation, adopted_form);
             continue;
@@ -264,7 +265,51 @@ fn save(state: &mut State, id: &str, tx: &mut Tx) {
     );
 }
 
+fn adopt_text(edit: &mut TextEdit, text: &str) {
+    if edit.text != text {
+        edit.replace_text(text);
+    }
+}
+
 impl Draft {
+    fn adopt(&mut self, stored: &AskDraft, held: &[attn_protocol::AskDraftFile]) {
+        let mut answers = restored_answers(&stored.answers);
+        for key in self.answers.keys() {
+            answers.entry(key.clone()).or_default();
+        }
+        for (key, next) in answers {
+            let answer = self.answers.entry(key).or_default();
+            answer.picked = next.picked;
+            answer.from_page = next.from_page;
+            adopt_text(&mut answer.other, &next.other.text);
+            adopt_text(&mut answer.text, &next.text.text);
+            match (&mut answer.condition, next.condition) {
+                (Some(condition), next) => {
+                    adopt_text(condition, next.as_ref().map_or("", |next| &next.text));
+                }
+                (condition, next) => *condition = next,
+            }
+        }
+        adopt_text(&mut self.note, stored.note.as_deref().unwrap_or_default());
+        let mut before = std::mem::take(&mut self.files);
+        self.files = restored_files(stored, held)
+            .into_iter()
+            .map(|next| {
+                let own = before
+                    .iter()
+                    .position(|file| file.id == next.id && file.uploaded_here());
+                match own {
+                    Some(at) => {
+                        let mut file = before.swap_remove(at);
+                        file.stop = next.stop;
+                        file
+                    }
+                    None => next,
+                }
+            })
+            .collect();
+    }
+
     pub(super) fn refusal(&self) -> Option<&str> {
         self.saving.queue.last_error()
     }
