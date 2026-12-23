@@ -1,5 +1,3 @@
-use std::fs::File;
-use std::io;
 use std::path::{Path, PathBuf};
 
 use attn_client::TileKey;
@@ -18,10 +16,8 @@ use crate::visibility::SurfaceVisibility;
 const SAVED_SECONDS: f64 = 15.0;
 const SHELF_ROWS: usize = 3;
 const METER: f32 = 80.0;
-/// What a file that is still arriving ends in, so one cut short never passes for a whole one.
-const PARTIAL: &str = ".part";
 /// The downloads a Chromium profile has not finished, kept in its folder for the next launch.
-const UNFINISHED: &str = "attn-downloads.json";
+pub(super) const UNFINISHED: &str = "attn-downloads.json";
 
 /// A file a page is saving to the person's Downloads folder. Chromium numbers a profile's
 /// downloads across launches.
@@ -317,69 +313,6 @@ fn on_file(
     }
 }
 
-/// Where a file called `name` arrives: a path that no file has and that no other download was
-/// given. Chromium moves a finished download over whatever is at the path it was given.
-pub(super) fn partial(folder: &Path, name: &str, given: impl Fn(&Path) -> bool) -> PathBuf {
-    let mut number = 0;
-    loop {
-        let path = folder.join(match number {
-            0 => format!("{name}{PARTIAL}"),
-            n => format!("{name} ({n}){PARTIAL}"),
-        });
-        if path.symlink_metadata().is_err() && !given(&path) {
-            return path;
-        }
-        number += 1;
-    }
-}
-
-/// Gives a finished file its own name in its folder, or that name with the first free number, as
-/// Chrome does. An empty file claims the name first, so no file that is there is ever replaced.
-pub(super) fn finish(partial: &Path, name: &str) -> io::Result<PathBuf> {
-    let named = Path::new(name);
-    let stem = named.file_stem().unwrap_or_default().to_string_lossy();
-    let ending = (named.extension())
-        .map(|ending| format!(".{}", ending.to_string_lossy()))
-        .unwrap_or_default();
-    let mut number = 0;
-    let target = loop {
-        let target = partial.with_file_name(match number {
-            0 => name.to_owned(),
-            n => format!("{stem} ({n}){ending}"),
-        });
-        match File::create_new(&target) {
-            Ok(_) => break target,
-            Err(why) if why.kind() == io::ErrorKind::AlreadyExists => number += 1,
-            Err(why) => return Err(why),
-        }
-    };
-    if let Err(why) = std::fs::rename(partial, &target) {
-        let _ = std::fs::remove_file(&target);
-        return Err(why);
-    }
-    Ok(target)
-}
-
-/// Why Chromium stopped a download, by its interrupt reason.
-pub(super) fn interruption(reason: i32) -> String {
-    match reason {
-        2 => "macOS did not let attn save to Downloads. Allow it in System Settings, Privacy & Security, Files and Folders.",
-        3 => "the disk is full.",
-        5 => "its name is too long.",
-        6 => "it is too large for this disk.",
-        7 | 11 | 12 => "macOS or Chromium blocked it as unsafe.",
-        1 | 10 | 13 | 14 | 15 => "attn could not write the file.",
-        20..=22 => "the connection was lost.",
-        23 | 37 => "the site did not answer.",
-        33 => "the site has no such file.",
-        34 | 36 => "the site did not allow it. You may need to sign in.",
-        35 => "the site's certificate is not valid.",
-        24 | 30 | 31 | 38 | 39 => "the site stopped sending it.",
-        _ => return format!("Chromium stopped it (reason {reason})."),
-    }
-    .into()
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Unfinished {
     pub id: u32,
@@ -387,25 +320,6 @@ pub(super) struct Unfinished {
     pub tile: String,
     pub name: String,
     pub partial: PathBuf,
-}
-
-pub(super) fn note_unfinished(folder: &Path, unfinished: &[Unfinished]) {
-    let path = folder.join(UNFINISHED);
-    let noted = if unfinished.is_empty() {
-        std::fs::remove_file(&path)
-    } else {
-        serde_json::to_vec(unfinished)
-            .map_err(io::Error::from)
-            .and_then(|bytes| std::fs::write(&path, bytes))
-    };
-    if let Err(why) = noted
-        && why.kind() != io::ErrorKind::NotFound
-    {
-        eprintln!(
-            "attn-app: cannot note downloads in {}: {why}",
-            path.display()
-        );
-    }
 }
 
 /// The downloads the last run of attn ended before they did, in every profile under `root`,
@@ -437,43 +351,4 @@ pub(super) fn take_unfinished(root: &Path) -> Vec<Download> {
         }));
     }
     cut_short
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_finished_file_takes_the_first_free_name_and_replaces_nothing() {
-        let folder = tempfile::tempdir().unwrap();
-        let at = |name: &str| folder.path().join(name);
-        for (name, taken, want) in [
-            ("a.html", vec![], "a.html"),
-            ("b.html", vec!["b.html"], "b (1).html"),
-            ("c.html", vec!["c.html", "c (1).html"], "c (2).html"),
-            ("plain", vec!["plain"], "plain (1)"),
-        ] {
-            for name in &taken {
-                std::fs::write(at(name), "old").unwrap();
-            }
-            let partial = partial(folder.path(), name, |_| false);
-            std::fs::write(&partial, "new").unwrap();
-            assert_eq!(finish(&partial, name).unwrap(), at(want));
-            assert_eq!(std::fs::read(at(want)).unwrap(), b"new");
-            for name in &taken {
-                assert_eq!(std::fs::read(at(name)).unwrap(), b"old", "{name}");
-            }
-            assert!(!partial.exists());
-        }
-    }
-
-    #[test]
-    fn a_file_arrives_where_no_file_is_and_no_other_download_arrives() {
-        let folder = tempfile::tempdir().unwrap();
-        let at = |name: &str| folder.path().join(name);
-        std::fs::write(at("a.html.part"), "old").unwrap();
-        let given = at("a.html (1).part");
-        let partial = partial(folder.path(), "a.html", |path| path == given);
-        assert_eq!(partial, at("a.html (2).part"));
-    }
 }
