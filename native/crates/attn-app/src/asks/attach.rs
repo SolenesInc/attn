@@ -203,6 +203,26 @@ fn discard(state: &mut State, ask: String, id: String, tx: &mut Tx) {
     );
 }
 
+pub(crate) fn discard_upload(state: &mut State, id: &str, tx: &mut Tx) {
+    state.ask(
+        |request_id| AttachmentDiscardMessage {
+            request_id: Some(request_id),
+            attachment_id: id.to_owned(),
+            ..AttachmentDiscardMessage::new()
+        },
+        |_, _, _| {},
+        tx,
+    );
+}
+
+pub(crate) fn read_png(png: Arc<[u8]>) -> ReadChunk {
+    Box::new(move |_, offset| {
+        let start = (offset as usize).min(png.len());
+        let end = (start + CHUNK as usize).min(png.len());
+        Ok(png[start..end].to_vec())
+    })
+}
+
 pub(crate) type ReadChunk = Box<dyn Fn(&State, u64) -> Result<Vec<u8>, String>>;
 
 pub(crate) type Ended = Box<dyn Fn(&mut State, Uploaded, &mut Tx)>;

@@ -99,12 +99,20 @@ func (d *Daemon) forgetPastes(profileID string, owner protocol.AttachmentOwner) 
 	return nil
 }
 
-func (d *Daemon) forgetChatPictures(closed *protocol.Session) {
-	if !d.chat(closed) {
+func (d *Daemon) pastedInto(session *protocol.Session) protocol.AttachmentOwner {
+	kind := protocol.AttachmentOwnerKindTerminal
+	if d.chat(session) {
+		kind = protocol.AttachmentOwnerKindChat
+	}
+	return protocol.AttachmentOwner{Kind: kind, ID: string(session.ID)}
+}
+
+func (d *Daemon) forgetSessionPictures(closed *protocol.Session) {
+	if closed == nil {
 		return
 	}
-	if err := d.forgetPastes(closed.ProfileID, protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindChat, ID: string(closed.ID)}); err != nil {
-		d.logf("attachments: removing the pictures of the closed chat %s: %v", closed.ID, err)
+	if err := d.forgetPastes(closed.ProfileID, d.pastedInto(closed)); err != nil {
+		d.logf("attachments: removing the pictures pasted into the closed session %s: %v", closed.ID, err)
 	}
 }
 
@@ -195,6 +203,12 @@ func (d *Daemon) checkAttachmentOwner(profileID string, owner protocol.Attachmen
 	case protocol.AttachmentOwnerKindChat:
 		if session := d.profileStore(profileID).GetSession(protocol.SessionID(owner.ID)); !d.chat(session) {
 			return harness.NoChat(protocol.SessionID(owner.ID))
+		}
+		return nil
+	case protocol.AttachmentOwnerKindTerminal:
+		session := d.profileStore(profileID).GetSession(protocol.SessionID(owner.ID))
+		if session == nil || d.chat(session) {
+			return fmt.Errorf("no terminal of session %s takes a picture", owner.ID)
 		}
 		return nil
 	}

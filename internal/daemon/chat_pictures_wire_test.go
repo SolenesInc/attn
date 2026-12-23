@@ -22,9 +22,13 @@ import (
 )
 
 func pasteIntoChat(app *testworld.Peer, session string, picture []byte) (string, error) {
+	return pastePictureInto(app, protocol.AttachmentOwnerKindChat, session, picture)
+}
+
+func pastePictureInto(app *testworld.Peer, owner protocol.AttachmentOwnerKind, session string, picture []byte) (string, error) {
 	id := uuid.NewString()
 	_, err := app.Attachment(protocol.AttachmentPutMessage{
-		Cmd: protocol.CmdAttachmentPut, Owner: protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindChat, ID: session},
+		Cmd: protocol.CmdAttachmentPut, Owner: protocol.AttachmentOwner{Kind: owner, ID: session},
 		AttachmentID: id, Name: "Screenshot.png", DataBase64: base64.StdEncoding.EncodeToString(picture), Final: true,
 	})
 	return id, err

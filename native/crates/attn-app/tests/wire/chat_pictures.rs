@@ -12,7 +12,7 @@ use super::chat_tile::{
 const COMPOSER: &str = "tile.c.chat.composer";
 const TRAY: &str = "tile.c.chat.attached";
 
-fn png(width: u32, height: u32) -> Vec<u8> {
+pub(super) fn png(width: u32, height: u32) -> Vec<u8> {
     let pixels: Vec<u8> = (0..width * height)
         .flat_map(|i| [(i % 251) as u8, (i % 241) as u8, 90, 255])
         .collect();
@@ -32,7 +32,7 @@ fn answered(request: &Request, result: AttachmentResult) -> Value {
     })
 }
 
-fn taken(request: &Request) -> Value {
+pub(super) fn taken(request: &Request) -> Value {
     let chunk = STANDARD.decode(request["data_base64"].as_str().unwrap());
     let offset = request["offset"].as_i64().unwrap();
     answered(

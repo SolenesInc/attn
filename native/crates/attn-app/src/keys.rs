@@ -710,6 +710,11 @@ pub(crate) fn on_paste(state: &mut State, content: &ClipboardContent, tx: &mut T
         crate::desktop::file_drop::paste(state, &id, content.files(), tx);
         return;
     }
+    if let Some(image) = content.image()
+        && crate::desktop::file_drop::paste_picture(state, &id, image, tx)
+    {
+        return;
+    }
     let now = tx.clock();
     let trace = state.terminals.trace.lock().unwrap().window_heard(
         Heard::Paste,

@@ -12,7 +12,7 @@ use crate::State;
 use crate::requests::Answer;
 
 mod bring;
-pub(crate) use bring::{bring_from_here, percent, progressed};
+pub(crate) use bring::{bring, bring_from_here, percent, progressed};
 
 /// The largest file read whole into memory. An 8K screen's pixels are 133 MB (7680×4320×4).
 const WHOLE_BYTES: i64 = 256 << 20;

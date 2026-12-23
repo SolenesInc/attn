@@ -1643,6 +1643,7 @@ const AttachmentOwnerKindAskRun AttachmentOwnerKind = "ask_run"
 const AttachmentOwnerKindChat AttachmentOwnerKind = "chat"
 const AttachmentOwnerKindModule AttachmentOwnerKind = "module"
 const AttachmentOwnerKindQuickCapture AttachmentOwnerKind = "quick_capture"
+const AttachmentOwnerKindTerminal AttachmentOwnerKind = "terminal"
 
 type AttachmentPutMessage struct {
 	// AttachmentID corresponds to the JSON schema field "attachment_id".

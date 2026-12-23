@@ -6,9 +6,10 @@ use attn_protocol::{
 };
 use attn_testkit::tree::{pane, row as split};
 use attn_testkit::{Answer, Daemon, Request, Target, World};
-use rune::{ClipboardContent, Key};
+use rune::{ClipboardContent, ClipboardImage, Key};
 use serde_json::{Value, json};
 
+use super::chat_pictures::{png, taken};
 use super::chat_tile::{
     arrange, chat_session, emit, idle, press, rows, start_as, start_with, talked, timeline,
 };
@@ -309,6 +310,32 @@ fn a_file_that_arrives_while_its_terminal_is_hidden_is_typed_when_the_terminal_s
         typed(&world),
         [("r1".to_owned(), "/cache/1/report.pdf ".to_owned())]
     );
+}
+
+#[test]
+fn a_picture_pasted_into_a_terminal_on_another_machine_is_brought_there_and_its_path_typed() {
+    let mut world = remote_shell::start(vec![connected()]);
+    held_brings(&world.daemon);
+    world.daemon.on("attachment_put", taken);
+    world.open_desktop();
+    let image = ClipboardImage::from_png(png(40, 30)).unwrap();
+    let copied = ClipboardContent::new("").with_image(image);
+    world.gesture(|app| app.runtime.paste_content(copied));
+    world.settle();
+
+    let put = world.daemon.sent_of("attachment_put").remove(0);
+    assert_eq!(put["owner"], json!({"kind": "terminal", "id": "remote"}));
+    let bring = world.daemon.sent_of("file_bring").remove(0);
+    let stored = put["attachment_id"].clone();
+    assert_eq!(bring["host"], OUTPOST);
+    assert_eq!(bring["address"], json!({"attachment": {"id": stored}}));
+    assert!(typed(&world).is_empty());
+
+    arrived(&mut world, &bring, "/cache/1/pasted-screenshot.png");
+    let words = "/cache/1/pasted-screenshot.png ";
+    assert_eq!(typed(&world), [("r1".to_owned(), words.to_owned())]);
+    let discarded = world.daemon.sent_of("attachment_discard").remove(0);
+    assert_eq!(discarded["attachment_id"], stored);
 }
 
 #[test]

@@ -257,6 +257,41 @@ func TestAnAttachmentOpensOnlyInItsOwnProfileOnceItIsWhole(t *testing.T) {
 	refusesToOpen(t, other, testworld.AttachmentOf(id), "not finalized")
 }
 
+func TestAPicturePastedIntoATerminalOpensInItsOwnProfileUntilTheTerminalCloses(t *testing.T) {
+	fake := acpChatFake(fakeagent.Codex)
+	w := newWorld(t, fake.harness)
+	app := w.TrustedApp()
+	other := w.TrustedApp(createProfile(app, "Other").ID)
+	shell := w.Spawn(app, shellHarness, w.Path("shell"))
+	chat := fake.idle(t, w, app)
+	picture := quickCapturePNG(t)
+
+	id, err := pastePictureInto(app, protocol.AttachmentOwnerKindTerminal, shell, picture)
+	if err != nil {
+		t.Fatalf("paste into the terminal: %v", err)
+	}
+	if got := w.ReadFile(app, testworld.AttachmentOf(id)); !bytes.Equal(got, picture) {
+		t.Fatalf("the pasted picture holds %d bytes, want the %d pasted", len(got), len(picture))
+	}
+	refusesToOpen(t, other, testworld.AttachmentOf(id), "not finalized")
+	for name, refused := range map[string]struct {
+		app     *testworld.Peer
+		session string
+	}{
+		"another profile's terminal":    {other, shell},
+		"a chat":                        {app, chat},
+		"a session that does not exist": {app, uuid.NewString()},
+	} {
+		if _, err := pastePictureInto(refused.app, protocol.AttachmentOwnerKindTerminal, refused.session, picture); err == nil || !strings.Contains(err.Error(), "no terminal") {
+			t.Errorf("a picture for %s answered %v, want a refusal", name, err)
+		}
+	}
+
+	closeSession(t, w.Client(), shell, "done")
+	awaitClosed(app, shell)
+	refusesToOpen(t, app, testworld.AttachmentOf(id), "not finalized")
+}
+
 func TestANotebookFileOpensFromItsOwnProfilesNotebookOrTheFolderTheAppNames(t *testing.T) {
 	w := newWorld(t)
 	app := w.TrustedApp()

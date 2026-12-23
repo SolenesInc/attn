@@ -1287,7 +1287,9 @@ model QuickCaptureResult {
 // module: a picture the person pasted into a field of the module's screen, which lands as pasted/<attachment_id>.png in
 // the files folder of the module the id names, and stays a day.
 // chat: a picture the person pasted into the composer of the chat whose session the id names. It goes when the chat closes.
-enum AttachmentOwnerKind { quick_capture, ask, ask_run, module, chat }
+// terminal: a picture the person pasted into the terminal of the session the id names, on its way to that session's
+// machine. The app discards it once it is there, and what is left goes when the session closes.
+enum AttachmentOwnerKind { quick_capture, ask, ask_run, module, chat, terminal }
 model AttachmentOwner {
   kind: AttachmentOwnerKind;
   id: string;

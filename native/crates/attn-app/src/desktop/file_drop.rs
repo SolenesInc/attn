@@ -1,15 +1,23 @@
 use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
 
+use attn_protocol::AttachmentOwner;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Notice};
 use attn_ui::system::drop_overlay;
-use rune::{El, Tx};
+use rune::{ClipboardImage, El, Tx};
 
 use crate::State;
-use crate::asks::attach::file_name;
+use crate::asks::attach::{Chunked, Uploaded, discard_upload, file_name, read_png, upload};
 use crate::held_shell::quoted;
+use crate::machine::Machines;
 use crate::shell::Holder;
 use crate::terminal::{Heard, Target, Typed};
+
+const UNKNOWN_MACHINE: &str =
+    "Could not take the file: attn does not know which machine this terminal runs on.";
+const PASTED_PICTURE: &str = "pasted-screenshot.png";
 
 #[derive(Default)]
 pub(crate) struct FileDrops {
@@ -35,6 +43,30 @@ struct Coming {
 impl FileDrops {
     pub(crate) fn revision(&self) -> u64 {
         self.revision
+    }
+
+    fn expect(&mut self, terminal: &str, files: impl IntoIterator<Item = (String, u64)>) -> u64 {
+        self.started += 1;
+        self.revision += 1;
+        self.coming.push(Dropped {
+            id: self.started,
+            terminal: terminal.to_owned(),
+            files: (files.into_iter())
+                .map(|(name, total)| Coming {
+                    name,
+                    done: 0,
+                    total,
+                    ended: None,
+                })
+                .collect(),
+        });
+        self.started
+    }
+
+    fn heard(&mut self, id: u64, index: usize, done: u64, total: u64) {
+        if let Some(file) = self.file(id, index) {
+            (file.done, file.total) = (done, total);
+        }
     }
 
     fn file(&mut self, id: u64, index: usize) -> Option<&mut Coming> {
@@ -108,51 +140,96 @@ pub(crate) fn notice(drops: &FileDrops, runtime: &str, t: &Tokens) -> Option<Blo
 }
 
 pub(crate) fn paste(state: &mut State, terminal: &str, paths: &[PathBuf], tx: &mut Tx) {
-    let session = (super::held_terminals(&state.facts))
-        .find(|held| held.runtime == terminal)
-        .map(|held| held.session.to_owned());
-    match session {
+    match session_in(state, terminal) {
         Some(session) => type_paths(state, terminal, &session, paths, tx),
-        None => {
-            let said = "Could not paste the file: its terminal is closed.";
-            state.window.notify(said.to_owned(), tx);
-        }
+        None => refuse(state, UNKNOWN_MACHINE, tx),
     }
 }
 
-fn type_paths(state: &mut State, terminal: &str, session: &str, paths: &[PathBuf], tx: &mut Tx) {
-    let session = state.facts.sessions.iter().find(|s| s.id == session);
-    let Some(host) = session.map(|s| s.host.clone()) else {
-        let said = "Could not take the file: attn does not know this terminal's machine.";
-        state.window.notify(said.to_owned(), tx);
-        return;
+pub(crate) fn paste_picture(
+    state: &mut State,
+    terminal: &str,
+    image: &ClipboardImage,
+    tx: &mut Tx,
+) -> bool {
+    let Some(session) = session_in(state, terminal) else {
+        return false;
     };
-    let drops = &mut state.window.desk.file_drops;
-    drops.started += 1;
-    drops.revision += 1;
-    let id = drops.started;
-    drops.coming.push(Dropped {
-        id,
-        terminal: terminal.to_owned(),
-        files: (paths.iter())
-            .map(|path| Coming {
-                name: file_name(path),
-                done: 0,
-                total: path.metadata().map_or(0, |meta| meta.len()),
-                ended: None,
-            })
-            .collect(),
+    let host = host_of(state, &session).flatten();
+    if Machines::of(&state.facts).on_app_machine(host.as_deref()) {
+        return false;
+    }
+    let png: Arc<[u8]> = image.png().into();
+    let size = png.len() as u64;
+    let picture = uuid::Uuid::new_v4().to_string();
+    let coming = [(PASTED_PICTURE.to_owned(), size)];
+    let id = state.window.desk.file_drops.expect(terminal, coming);
+    let file = Chunked {
+        owner: AttachmentOwner {
+            kind: "terminal".into(),
+            id: session,
+        },
+        id: picture.clone(),
+        name: PASTED_PICTURE.into(),
+        size,
+        wanted: Box::new(|_| true),
+        read: read_png(png),
+        ended: Box::new(move |state, how, tx| {
+            if let Uploaded::Failed(why) = how {
+                return ended(state, id, 0, Err(why), tx);
+            }
+            let stored = picture.clone();
+            crate::files::bring(
+                state,
+                crate::files::attachment(picture.clone()),
+                host.clone().unwrap_or_default(),
+                move |state, done, total| state.window.desk.file_drops.heard(id, 0, done, total),
+                move |state, arrived, tx| {
+                    discard_upload(state, &stored, tx);
+                    ended(state, id, 0, arrived, tx);
+                },
+                tx,
+            );
+        }),
+    };
+    upload(state, Rc::new(file), 0, tx);
+    true
+}
+
+fn session_in(state: &State, terminal: &str) -> Option<String> {
+    (super::held_terminals(&state.facts))
+        .find(|held| held.runtime == terminal)
+        .map(|held| held.session.to_owned())
+        .filter(|session| host_of(state, session).is_some())
+}
+
+fn host_of(state: &State, session: &str) -> Option<Option<String>> {
+    (state.facts.sessions.iter())
+        .find(|s| s.id == session)
+        .map(|s| s.host.clone())
+}
+
+fn refuse(state: &mut State, said: &str, tx: &mut Tx) {
+    state.window.notify(said.to_owned(), tx);
+}
+
+fn type_paths(state: &mut State, terminal: &str, session: &str, paths: &[PathBuf], tx: &mut Tx) {
+    let Some(host) = host_of(state, session) else {
+        return refuse(state, UNKNOWN_MACHINE, tx);
+    };
+    let coming = (paths.iter()).map(|path| {
+        (
+            file_name(path),
+            path.metadata().map_or(0, |meta| meta.len()),
+        )
     });
+    let id = state.window.desk.file_drops.expect(terminal, coming);
     for (index, path) in paths.iter().enumerate() {
         crate::files::bring_from_here(
             state,
             path,
             host.as_deref(),
-            move |state, done, total| {
-                if let Some(file) = state.window.desk.file_drops.file(id, index) {
-                    (file.done, file.total) = (done, total);
-                }
-            },
+            move |state, done, total| state.window.desk.file_drops.heard(id, index, done, total),
             move |state, arrived, tx| ended(state, id, index, arrived, tx),
             tx,
         );

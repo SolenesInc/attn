@@ -2331,7 +2331,7 @@ func (d *Daemon) recordSessionClose(sessionID protocol.SessionID, closing *proto
 		return store.SessionClosure{}, err
 	}
 	d.home.forkOffers.end(sessionID)
-	d.forgetChatPictures(closing)
+	d.forgetSessionPictures(closing)
 	unregistered := d.sessionForBroadcast(closing)
 	if _, pending := d.sessionMonitor(sessionID).PendingConversation(); !pending {
 		d.forgetMonitor(sessionID)
@@ -2374,7 +2374,7 @@ func (d *Daemon) removeReapedSession(sessionID protocol.SessionID) {
 	d.home.forkOffers.end(sessionID)
 	d.sessionMonitor(sessionID).FenceInput()
 	closedAsks := d.store.Remove(sessionID, FactAskClosed)
-	d.forgetChatPictures(session)
+	d.forgetSessionPictures(session)
 	for _, terminal := range terminals {
 		d.forgetTerminalTitle(terminal)
 	}

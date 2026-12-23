@@ -564,7 +564,7 @@ fn let_go(state: &mut State, session: &str, id: &str, tx: &mut Tx) {
     let still_uploading = talk_of(state, session).uploading.remove(id);
     images::forget_chat(state, session, id);
     if !still_uploading {
-        super::pictures::discard(state, id, tx);
+        crate::asks::attach::discard_upload(state, id, tx);
     }
 }
 

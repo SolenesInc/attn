@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use attn_protocol::{AttachmentDiscardMessage, AttachmentOwner, ChatPicture};
+use attn_protocol::{AttachmentOwner, ChatPicture};
 use attn_ui::Tokens;
 use attn_ui::blocks::chat_pictures;
 use attn_ui::glyph;
@@ -13,7 +13,7 @@ use serde_json::Value;
 use super::composer_md::picture_label;
 use super::talk::{self, Attached};
 use crate::State;
-use crate::asks::attach::{self, Chunked, Uploaded, upload};
+use crate::asks::attach::{Chunked, TILE, Uploaded, discard_upload, read_png, upload};
 use crate::markdown::images::{self, CHAT_PICTURE_WIDTH, Pictures};
 
 const SAID_HEIGHT: f32 = 210.0;
@@ -66,30 +66,14 @@ pub(super) fn add(state: &mut State, session: &str, image: &ClipboardImage, tx: 
         name: "Pasted screenshot.png".into(),
         size: png.len() as u64,
         wanted: Box::new(move |state| talk::uploads(state, &wanting, &wanted)),
-        read: Box::new(move |_, offset| {
-            let start = (offset as usize).min(png.len());
-            let end = (start + attach::CHUNK as usize).min(png.len());
-            Ok(png[start..end].to_vec())
-        }),
+        read: read_png(png),
         ended: Box::new(move |state, how, tx| match how {
             Uploaded::Done => talk::uploaded(state, &sender, &sent, None, tx),
             Uploaded::Failed(why) => talk::uploaded(state, &sender, &sent, Some(why), tx),
-            Uploaded::Unwanted => discard(state, &sent, tx),
+            Uploaded::Unwanted => discard_upload(state, &sent, tx),
         }),
     };
     upload(state, Rc::new(file), 0, tx);
-}
-
-pub(super) fn discard(state: &mut State, id: &str, tx: &mut Tx) {
-    state.ask(
-        |request_id| AttachmentDiscardMessage {
-            request_id: Some(request_id),
-            attachment_id: id.to_owned(),
-            ..AttachmentDiscardMessage::new()
-        },
-        |_, _, _| {},
-        tx,
-    );
 }
 
 /// The pictures and files that go with the next message, each with the button that takes it off.
@@ -117,7 +101,7 @@ pub(super) fn tray(
                 picture,
                 (&name, (attached.len() > 1).then_some(*number)),
                 pictures,
-                attach::TILE,
+                TILE,
                 Some(remove.into()),
                 t,
             )
