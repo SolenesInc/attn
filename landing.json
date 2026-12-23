@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "a670035aa890a05514601fb9f0de9475c55b0b51",
+  "head": "f88a773cd13ce13b6db55b905d94affda2f51d45",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 968.475,
+    "ranOn": "f88a773cd13ce13b6db55b905d94affda2f51d45"
+  },
+  "noMediaReason": "The pictures show a copy of production data, so they are on seed s-z6e870 only",
+  "recordings": []
+}
