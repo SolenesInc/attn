@@ -1,0 +1,434 @@
+import * as Native from '@effect/ui-native/Native'
+import { Image } from '@effect/ui-native/kit'
+import * as Command from '@effect/ui/Command'
+import * as Subscription from '@effect/ui/Subscription'
+import { isFileLink } from 'attn-phone-core/files'
+import { clockTime, dayName, sameDay } from 'attn-phone-core/chat/words'
+import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
+import { homeFilesApi } from 'attn-phone-core/link'
+import { Effect, Schema, Stream } from 'effect'
+import { textBlocks } from './longText'
+import { AppMessage, FileNamed, isOwnerMessage, type OwnerModel } from './model'
+import { Markdown, plainContext } from './Markdown'
+import { monospace } from './monospace'
+import { Owner } from './Owner'
+import { Page, ZoomView, diagramShown, pageScroll, paletteOf, zoomWidths } from './Page'
+import { Phone, type FileNews } from './Phone'
+import { mounted, navigationOf } from './routes'
+import { OpenedFile, SavedFile } from './savedFiles'
+import { Alert, PrimaryButton, QuietButton, type H, type Palette } from './ui'
+
+// 256 KiB of code takes React Native about 1.5 s to lay out on an Android emulator, and 64 KiB under 0.5 s.
+export const shownTextBytes = 256 << 10
+
+const FileState = Schema.Union([
+  Schema.Struct({ status: Schema.Literal('opening') }),
+  Schema.Struct({ status: Schema.Literal('receiving'), file: OpenedFile, received: Schema.Finite }),
+  Schema.Struct({ status: Schema.Literal('saved'), file: SavedFile, text: Schema.NullOr(Schema.String) }),
+  Schema.Struct({ status: Schema.Literal('failed'), message: Schema.String, refused: Schema.Boolean }),
+])
+type FileState = typeof FileState.Type
+
+const ShownArgs = { path: Schema.String, mediaType: Schema.String }
+
+export class ReadFile extends Command.Service<ReadFile>()('attn/ReadFile', {
+  args: { path: Schema.String },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ path }) =>
+        phone.readFile(path, shownTextBytes).pipe(
+          Effect.match({
+            onSuccess: (text) => AppMessage.ReadFileText({ text }),
+            onFailure: ({ message }) => AppMessage.NotedOnFile({ note: message }),
+          }),
+        )
+    }),
+  )
+}
+
+const unshown = (os: string, { name, kind, mediaType }: SavedFile) => {
+  if (kind !== HomeGatewayFileKind.Video)
+    return `No app on this phone opens ${name}. Share it to one that does.`
+  if (os === 'ios' && mediaType === 'video/webm')
+    return 'iPhone plays no WebM video. Share this one to an app that does, or play it on your computer.'
+  return `This phone cannot play ${name}. Share it to an app that can, or play it on your computer.`
+}
+
+export class ShowFile extends Command.Service<ShowFile>()('attn/ShowFile', {
+  args: { how: Schema.Literals(['play', 'open']), ...ShownArgs, unshown: Schema.String },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ how, unshown, ...file }) =>
+        phone.showFile(how, file).pipe(
+          Effect.match({
+            onSuccess: (shown) => AppMessage.NotedOnFile({ note: shown ? '' : unshown }),
+            onFailure: ({ message }) => AppMessage.NotedOnFile({ note: message }),
+          }),
+        )
+    }),
+  )
+}
+
+export class ShareFile extends Command.Service<ShareFile>()('attn/ShareFile', {
+  args: ShownArgs,
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return (file) =>
+        phone.shareFile(file).pipe(
+          Effect.match({
+            onSuccess: () => AppMessage.NotedOnFile({ note: '' }),
+            onFailure: ({ message }) => AppMessage.NotedOnFile({ note: message }),
+          }),
+        )
+    }),
+  )
+}
+
+const howShown = ({ kind }: SavedFile) => (kind === HomeGatewayFileKind.Video ? 'play' : 'open')
+
+const show = (os: string, file: SavedFile) =>
+  ShowFile.make({
+    how: howShown(file),
+    path: file.path,
+    mediaType: file.mediaType,
+    unshown: unshown(os, file),
+  })
+
+const readsText = ({ kind }: SavedFile) =>
+  kind === HomeGatewayFileKind.Markdown || kind === HomeGatewayFileKind.Text
+
+const onceSaved = (os: string, file: SavedFile) => {
+  if (readsText(file)) return [ReadFile.make({ path: file.path })]
+  return file.kind === HomeGatewayFileKind.Video || file.kind === HomeGatewayFileKind.PDF
+    ? [show(os, file)]
+    : []
+}
+
+const heard = (news: FileNews): AppMessage => {
+  switch (news._tag) {
+    case 'Receiving':
+      return AppMessage.ReceivedFilePart({ file: news.file, received: news.received })
+    case 'Saved':
+      return AppMessage.SavedFile({ file: news.file })
+    case 'Failed':
+      return AppMessage.FailedFile({ message: news.message, refused: news.refused })
+  }
+}
+
+const fileNews = (named: FileNamed, attempt: number) => {
+  const { pairingId, target, askId, sessionId, entryId, seedId } = named
+  return Subscription.make('file', [JSON.stringify(named), attempt], () =>
+    Stream.unwrap(
+      Effect.map(Phone, (phone) =>
+        phone.openFile(pairingId, {
+          target,
+          shownBy: {
+            ...(askId === undefined ? {} : { ask_id: askId }),
+            ...(sessionId === undefined ? {} : { session_id: sessionId }),
+            ...(entryId === undefined ? {} : { entry_id: entryId }),
+            ...(seedId === undefined ? {} : { seed_id: seedId }),
+          },
+        }),
+      ),
+    ).pipe(Stream.map(heard)),
+  )
+}
+
+const homeOf = (owner: OwnerModel, pairingId: string) =>
+  owner.homes.find((home) => home.pairing.id === pairingId)
+
+const servedBy = (owner: OwnerModel, pairingId: string) => {
+  const home = homeOf(owner, pairingId)
+  return home?.status === 'online' && home.api >= homeFilesApi
+}
+
+export const sizeText = (bytes: number): string => {
+  if (bytes < 1000) return `${bytes} B`
+  if (bytes < 999_500) return `${Math.round(bytes / 1000)} KB`
+  return `${(bytes / 1_000_000).toFixed(1)} MB`
+}
+
+const Said = (h: H, palette: Palette, text: string) =>
+  h.text.style({ fontSize: 14, lineHeight: 20, color: palette.muted }).children(text)
+
+const Progress = (h: H, palette: Palette, file: OpenedFile, received: number) =>
+  h.view.style({ gap: 10 }).children(
+    h.view
+      .prop('testID', 'file-progress')
+      .prop('accessible', true)
+      .prop('accessibilityRole', 'progressbar')
+      .prop('accessibilityLabel', `Receiving ${file.name}`)
+      .prop('accessibilityValue', { min: 0, max: file.bytes, now: received })
+      .style({ height: 6, borderRadius: 3, backgroundColor: palette.sunken, overflow: 'hidden' })
+      .children(
+        h.view.style({
+          height: 6,
+          width: `${file.bytes === 0 ? 100 : (100 * received) / file.bytes}%`,
+          backgroundColor: palette.accent,
+        }),
+      ),
+    Said(h, palette, `${sizeText(received)} of ${sizeText(file.bytes)}`),
+  )
+
+const showLabel = (file: SavedFile) => {
+  switch (file.kind) {
+    case HomeGatewayFileKind.Video:
+      return 'Play'
+    case HomeGatewayFileKind.PDF:
+    case HomeGatewayFileKind.Picture:
+      return 'Open'
+    default:
+      return null
+  }
+}
+
+const Shown = (h: H, owner: OwnerModel, file: SavedFile, text: string | null) => {
+  const palette = paletteOf(owner)
+  switch (file.kind) {
+    case HomeGatewayFileKind.Picture:
+      return Image(h, { source: { uri: file.uri }, resizeMethod: 'resize' })
+        .prop('testID', 'file-picture')
+        .prop('accessibilityRole', 'image')
+        .prop('accessibilityLabel', file.name)
+        .style({ width: '100%', height: 420, resizeMode: 'contain' })
+    case HomeGatewayFileKind.Markdown:
+      return text === null
+        ? null
+        : h.view
+            .prop('testID', 'file-markdown')
+            .children(Markdown(h, plainContext(palette, diagramShown(owner)), text))
+    case HomeGatewayFileKind.Text:
+      return text === null
+        ? null
+        : h.view.prop('testID', 'file-text').children(
+            ...textBlocks(text).map((block, index) =>
+              h.text
+                .key(String(index))
+                .prop('selectable', true)
+                .style({ ...monospace, fontSize: 13, lineHeight: 19, color: palette.text })
+                .children(block),
+            ),
+          )
+    case HomeGatewayFileKind.Video:
+    case HomeGatewayFileKind.PDF:
+      return null
+    default:
+      return Said(h, palette, 'attn shows no file of this kind. Share it to an app that does.')
+  }
+}
+
+const Saved = (h: H, owner: OwnerModel, file: SavedFile, text: string | null, note: string) => {
+  const palette = paletteOf(owner)
+  const label = showLabel(file)
+  const made = file.copyMadeAt
+  const cut = text !== null && file.bytes > shownTextBytes
+  return h.view
+    .prop('testID', 'file-saved')
+    .style({ gap: 14 })
+    .children(
+      made === null
+        ? null
+        : Said(
+            h,
+            palette,
+            `${file.name} opened from the copy made ${sameDay(made, owner.now) ? '' : `${dayName(made, owner.now)}, `}${clockTime(made)}`,
+          ),
+      label === null ? null : PrimaryButton(h, palette, label, AppMessage.PressedShowFile(), false),
+      note === '' ? null : Alert(h, palette, note),
+      cut
+        ? Said(
+            h,
+            palette,
+            `The first ${sizeText(shownTextBytes)} of ${sizeText(file.bytes)}. Share the file to read all of it.`,
+          )
+        : null,
+      readsText(file) && text === null && note === '' ? Said(h, palette, 'Opening…') : null,
+      Shown(h, owner, file, text),
+      QuietButton(h, palette, 'Share…', AppMessage.PressedShareFile()),
+      Said(
+        h,
+        palette,
+        `This phone keeps the file until ${dayName(file.keptUntil, owner.now)}. attn then deletes it the next time you open the app.`,
+      ),
+    )
+}
+
+const Waiting = (h: H, owner: OwnerModel, named: FileNamed, state: FileState) => {
+  const palette = paletteOf(owner)
+  const home = homeOf(owner, named.pairingId)
+  if (home === undefined)
+    return Alert(h, palette, 'This phone is no longer paired with the home of this file.')
+  const { homeName } = home.pairing
+  if (home.api > 0 && home.api < homeFilesApi)
+    return Alert(
+      h,
+      palette,
+      `attn on ${homeName} is too old to open files on a phone. Update it to the latest attn.`,
+    )
+  const online = home.status === 'online'
+  if (state.status === 'failed' && (state.refused || online))
+    return h.view
+      .style({ gap: 12 })
+      .children(
+        Alert(h, palette, state.message),
+        QuietButton(h, palette, 'Try again', AppMessage.PressedRetryFile()),
+      )
+  return h.view
+    .style({ gap: 12 })
+    .children(
+      state.status === 'receiving' ? Progress(h, palette, state.file, state.received) : null,
+      online
+        ? state.status === 'opening'
+          ? Said(h, palette, 'Opening…')
+          : null
+        : Said(
+            h,
+            palette,
+            state.status === 'opening'
+              ? `The file opens when ${homeName} is connected.`
+              : `The connection to ${homeName} dropped. The file goes on from here when it is back.`,
+          ),
+    )
+}
+
+const lastPart = (target: string) => {
+  const path = target.replace(/[?#].*$/, '').replace(/(:[0-9]{1,7}){1,2}$/, '')
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  try {
+    return decodeURIComponent(name) || target
+  } catch {
+    return name || target
+  }
+}
+
+export const FileScreen = Native.component({
+  name: 'File',
+  props: FileNamed,
+  model: Schema.Struct({
+    state: FileState,
+    served: Schema.Boolean,
+    attempt: Schema.Finite,
+    note: Schema.String,
+    zoom: Schema.NullOr(Schema.Struct({ kind: Schema.Literal('diagram'), svg: Schema.String })),
+    zoomWidth: Schema.NullOr(Schema.Finite),
+  }),
+  message: AppMessage,
+  reads: {
+    owner: {
+      owner: Owner,
+      onChange: () => AppMessage.ChangedOwner(),
+      report: ({ state }) => ({
+        markdowns:
+          state.status === 'saved' && state.file.kind === HomeGatewayFileKind.Markdown && state.text !== null
+            ? [state.text]
+            : [],
+        diagrams: [],
+      }),
+    },
+  },
+}).make({
+  init: ($) =>
+    $.set({
+      state: { status: 'opening' },
+      served: false,
+      attempt: 0,
+      note: '',
+      zoom: null,
+      zoomWidth: null,
+    }).run(mounted),
+  update: ($, message) => {
+    const { state } = $.model
+    const { os } = $.reads.owner
+    switch (message._tag) {
+      case 'Mounted':
+      case 'ChangedOwner': {
+        const served = servedBy($.reads.owner, $.props.pairingId)
+        if (served === $.model.served) return $.model
+        return served && state.status === 'failed' && !state.refused
+          ? $.evolve({ served, state: { status: 'opening' }, attempt: (attempt) => attempt + 1 })
+          : $.evolve({ served })
+      }
+      case 'ReceivedFilePart':
+        return $.evolve({ state: { status: 'receiving', file: message.file, received: message.received } })
+      case 'SavedFile':
+        return $.evolve({ state: { status: 'saved', file: message.file, text: null } }).run(
+          ...onceSaved(os, message.file),
+        )
+      case 'FailedFile':
+        return $.evolve({ state: { status: 'failed', message: message.message, refused: message.refused } })
+      case 'PressedRetryFile':
+        return $.evolve({ state: { status: 'opening' }, attempt: (attempt) => attempt + 1 })
+      case 'ReadFileText':
+        return state.status === 'saved' ? $.evolve({ state: { ...state, text: message.text } }) : $.model
+      case 'NotedOnFile':
+        return $.evolve({ note: message.note })
+      case 'PressedShowFile':
+        return state.status === 'saved' ? $.evolve({ note: '' }).run(show(os, state.file)) : $.model
+      case 'PressedShareFile':
+        return state.status === 'saved'
+          ? $.evolve({ note: '' }).run(
+              ShareFile.make({ path: state.file.path, mediaType: state.file.mediaType }),
+            )
+          : $.model
+      case 'PressedLink':
+        return isFileLink(message.url)
+          ? $.evolve({
+              note: 'A phone opens the files that an ask, a chat or a seed links. Follow this link on your computer.',
+            })
+          : $.send(Owner, message)
+      case 'PressedDiagram':
+        return $.evolve({ zoom: { kind: 'diagram', svg: message.svg } })
+      case 'PressedCloseZoom':
+        return $.evolve({ zoom: null })
+      case 'MeasuredZoom':
+        return $.evolve({ zoomWidth: message.width })
+      default: {
+        const go = navigationOf(message)
+        return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : $.model
+      }
+    }
+  },
+  subscriptions: ({ model, props }) => [
+    model.served &&
+      (model.state.status === 'opening' || model.state.status === 'receiving') &&
+      fileNews(props, model.attempt),
+    model.zoom !== null && zoomWidths,
+  ],
+  view: (h, { state, note, zoom, zoomWidth }) => {
+    const owner = h.reads.owner
+    const palette = paletteOf(owner)
+    const name =
+      state.status === 'saved' || state.status === 'receiving' ? state.file.name : lastPart(h.props.target)
+    return h.view.style({ flex: 1 }).children(
+      Page(
+        h,
+        owner,
+        { back: '‹ Back' },
+        pageScroll(h).children(
+          h.view
+            .prop('testID', 'file-screen')
+            .style({ gap: 14 })
+            .children(
+              h.text
+                .prop('accessibilityRole', 'header')
+                .style({ fontSize: 20, fontWeight: '700', color: palette.text })
+                .children(name),
+              state.status === 'saved'
+                ? Saved(h, owner, state.file, state.text, note)
+                : Waiting(h, owner, h.props, state),
+            ),
+        ),
+      ),
+      ZoomView(h, owner, zoom, zoomWidth),
+    )
+  },
+})

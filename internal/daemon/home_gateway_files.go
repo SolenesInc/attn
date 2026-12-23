@@ -80,7 +80,7 @@ func (d *Daemon) homeGatewayFileOpen(conn *homeGatewayConn, command homegateway.
 	info := opened.file.Info()
 	answer := homegateway.HomeGatewayFileOpened{
 		Event: "file_opened", RequestID: command.RequestID, File: conn.files.add(opened.file),
-		Name: info.Name, Kind: kind, MediaType: info.MediaType, Bytes: int(info.Bytes), Version: info.Version,
+		Name: info.Name, Kind: kind, MediaType: phoneMediaType(info, kind), Bytes: int(info.Bytes), Version: info.Version,
 	}
 	if opened.kept != nil {
 		answer.CopyMadeAt = protocol.Ptr(opened.kept.Made.UTC())
@@ -256,6 +256,16 @@ func phoneFileKind(info files.Info) homegateway.HomeGatewayFileKind {
 		return homegateway.HomeGatewayFileKindMarkdown
 	}
 	return homegateway.HomeGatewayFileKindText
+}
+
+func phoneMediaType(info files.Info, kind homegateway.HomeGatewayFileKind) string {
+	switch kind {
+	case homegateway.HomeGatewayFileKindPdf:
+		return "application/pdf"
+	case homegateway.HomeGatewayFileKindMarkdown, homegateway.HomeGatewayFileKindText:
+		return "text/plain"
+	}
+	return info.MediaType
 }
 
 func (d *Daemon) phoneSizedPicture(ctx context.Context, file files.File) (files.File, homegateway.HomeGatewayFileKind, error) {

@@ -26,6 +26,7 @@ export type AttnDocContext = {
   readonly canToggleTodo: boolean
   readonly seeds: ReadonlyArray<GardenSeed>
   readonly diagram: (code: string) => DiagramState
+  readonly press: (href: string) => AppMessage
   readonly toggleOpen: (blockId: string, defaultCollapsed: boolean) => boolean
   readonly optimisticTodo: (blockId: string) => boolean | null
   readonly togglingTodo: boolean
@@ -416,7 +417,7 @@ export const AttnDoc = (h: H, context: AttnDocContext, detail: SeedDetail) => {
         .prop('accessibilityLabel', run.text)
         .prop('accessibilityHint', linkHref)
         .style(style)
-        .on('press', () => AppMessage.PressedLink({ url: linkHref }))
+        .on('press', () => context.press(linkHref))
         .children(run.text)
     }
     if (textColor) style['color'] = textColor
@@ -762,7 +763,8 @@ export const AttnDoc = (h: H, context: AttnDocContext, detail: SeedDetail) => {
       case 'image': {
         const alt = attrString(blk, 'alt') ?? ''
         const caption = attrString(blk, 'caption') ?? ''
-        const label = alt || caption || attrString(blk, 'src') || 'Image'
+        const src = attrString(blk, 'src') ?? ''
+        const label = alt || caption || src || 'Image'
         return h.view
           .key(key)
           .prop('testID', 'attndoc-image')
@@ -774,8 +776,11 @@ export const AttnDoc = (h: H, context: AttnDocContext, detail: SeedDetail) => {
           })
           .children(
             h.text
-              .style({ fontSize: 13, color: palette.muted })
-              .children(`Images in a seed open on your computer (${label}).`),
+              .prop('accessibilityRole', 'link')
+              .prop('accessibilityLabel', label)
+              .style({ fontSize: 15, color: palette.accent, textDecorationLine: 'underline' })
+              .on('press', () => context.press(src))
+              .children(label),
             caption && caption !== label
               ? h.text.style({ fontSize: 12, color: palette.muted }).children(caption)
               : null,

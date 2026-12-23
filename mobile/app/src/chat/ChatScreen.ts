@@ -1203,6 +1203,7 @@ export const ChatScreen = Native.component({
       pictures: pictured,
     })
     const shown: Shown = {
+      open,
       palette,
       state: view?.state,
       waits: calls.length > 0,

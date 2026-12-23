@@ -18,8 +18,9 @@ import {
   waitingFor,
   workDone,
 } from 'attn-phone-core/chat/words'
-import { ParsedMarkdown, plainContext, type MarkdownContext, type MarkdownLook } from '../Markdown'
-import { AppMessage, type HeldRule } from '../model'
+import { withBroughtNames } from 'attn-phone-core/files'
+import { ParsedMarkdown, plainContext, pressLink, type MarkdownContext, type MarkdownLook } from '../Markdown'
+import { AppMessage, type HeldRule, type OpenSession } from '../model'
 import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
 import { Elapsed } from './Clocks'
@@ -29,6 +30,7 @@ import { SaidWithChips, SentPictures, sentSize, type PictureStates } from './Pic
 export type Revoke = { readonly status: 'sending' } | { readonly status: 'failed'; readonly message: string }
 
 export type Shown = {
+  readonly open: OpenSession
   readonly palette: ChatPalette
   readonly state: ChatState | undefined
   readonly waits: boolean
@@ -74,9 +76,8 @@ const lookOf = (palette: ChatPalette, size: 'answer' | 'work'): MarkdownLook => 
   wide: 'scrolls',
 })
 
-const contextOf = (palette: ChatPalette, size: 'answer' | 'work'): MarkdownContext => ({
-  ...plainContext(palette, () => ({ status: 'loading' })),
-  image: () => ({ status: 'failed', message: 'Images in a chat open on your computer.' }),
+const contextOf = ({ palette, open }: Shown, entryId: string, size: 'answer' | 'work'): MarkdownContext => ({
+  ...plainContext(palette, () => ({ status: 'loading' }), pressLink({ ...open, entryId })),
   look: lookOf(palette, size),
 })
 
@@ -174,7 +175,7 @@ const Message = (h: H, shown: Shown, row: ChatUserRow) => {
                         ? AppMessage.MeasuredLongMessage({ rowId: row.id })
                         : undefined,
                     ),
-                  row.text,
+                  withBroughtNames(row.text),
                   { chip: palette.page, ids: pictures.map(({ id }) => id), opens: true },
                 ),
                 long && !full ? Fade(h, palette.sunken) : null,
@@ -495,7 +496,7 @@ const Step = (h: H, shown: Shown, item: Extract<ChatItem, { readonly kind: 'step
     case 'assistant':
       return h.view
         .style({ paddingBottom: 8 })
-        .children(ParsedMarkdown(h, contextOf(palette, 'work'), parsedRow(row)))
+        .children(ParsedMarkdown(h, contextOf(shown, row.id, 'work'), parsedRow(row)))
     case 'notice':
       return isCompaction(row)
         ? Compaction(h, palette, row, true)
@@ -522,7 +523,7 @@ const Step = (h: H, shown: Shown, item: Extract<ChatItem, { readonly kind: 'step
         item.open && row.text.trim() !== ''
           ? h.view
               .style({ paddingLeft: 24, paddingBottom: 8 })
-              .children(ParsedMarkdown(h, contextOf(palette, 'work'), parsedRow(row)))
+              .children(ParsedMarkdown(h, contextOf(shown, row.id, 'work'), parsedRow(row)))
           : null,
       )
     }
@@ -712,7 +713,7 @@ export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | un
         .prop('testID', 'chat-answer')
         .style({ paddingTop: 10 })
         .children(
-          ParsedMarkdown(h, contextOf(palette, 'answer'), parsedRow(item.row)),
+          ParsedMarkdown(h, contextOf(shown, item.row.id, 'answer'), parsedRow(item.row)),
           item.settled
             ? h.view
                 .style({ flexDirection: 'row', alignItems: 'center', minHeight: 36, marginLeft: -10 })

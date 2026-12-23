@@ -18,6 +18,7 @@ import { terminalKeys } from 'attn-phone-core/terminal/keys'
 import { artifactKeys } from './artifactPage'
 import { Schema } from 'effect'
 import { PushToken } from 'attn-phone-core/push'
+import { OpenedFile, SavedFile } from './savedFiles'
 
 export const FollowedChatView = Schema.declare((input): input is ChatView => typeof input === 'object')
 
@@ -205,6 +206,17 @@ export const OwnerModel = Schema.Struct({
 })
 export type OwnerModel = typeof OwnerModel.Type
 
+/** A file as the phone names it: the link, and the ask, chat message or seed that shows it. */
+export const FileNamed = Schema.Struct({
+  pairingId: Schema.String,
+  target: Schema.String,
+  askId: Schema.optional(Schema.String),
+  sessionId: Schema.optional(Schema.String),
+  entryId: Schema.optional(Schema.String),
+  seedId: Schema.optional(Schema.String),
+})
+export type FileNamed = typeof FileNamed.Type
+
 const Seeded = { pairingId: Schema.String, seedId: Schema.String }
 const Asked = { pairingId: Schema.String, askId: Schema.String }
 const Sessioned = { pairingId: Schema.String, sessionId: Schema.String }
@@ -356,6 +368,15 @@ const screenCases = {
   PressedSession: Sessioned,
   PressedNotifications: { pairingId: Schema.String },
   PressedSeed: Seeded,
+  PressedFile: FileNamed.fields,
+  ReceivedFilePart: { file: OpenedFile, received: Schema.Finite },
+  SavedFile: { file: SavedFile },
+  FailedFile: { message: Schema.String, refused: Schema.Boolean },
+  ReadFileText: { text: Schema.String },
+  NotedOnFile: { note: Schema.String },
+  PressedRetryFile: {},
+  PressedShowFile: {},
+  PressedShareFile: {},
   PressedRunCommand: { ...Asked, index: Schema.Finite },
   SucceededGetAskSeedMentions: {
     pairingId: Schema.String,

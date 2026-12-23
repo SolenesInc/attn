@@ -6,6 +6,7 @@ import {
   HomeGatewayAskQuestionKind,
   HomeGatewayAskWhenOp,
   HomeGatewayCheckState,
+  HomeGatewayFileKind,
   HomeGatewayPushBellScope,
   HomeGatewayPushLevel,
   HomeGatewaySeedStatus,
@@ -34,6 +35,8 @@ import {
   type HomeGatewayChatRowsResult,
   type HomeGatewayCourierEnded,
   type HomeGatewayCrewStartResult,
+  type HomeGatewayFileError,
+  type HomeGatewayFileOpened,
   type HomeGatewayGarden,
   type HomeGatewayGardenSeeds,
   type HomeGatewayPairingRevokeResult,
@@ -76,6 +79,8 @@ export type HomeGatewayEvent =
   | HomeGatewayChatPictureError
   | HomeGatewayAskSeedMentionsResult
   | HomeGatewayAskCommandOpenResult
+  | HomeGatewayFileOpened
+  | HomeGatewayFileError
   | HomeGatewayArtifactChunk
   | HomeGatewayArtifactError
   | HomeGatewayArtifactChanged
@@ -130,6 +135,8 @@ const waitEndCauses = new Set<string>(Object.values(HomeGatewayWaitEndCause))
 const waitConditionKinds = new Set<string>(Object.values(HomeGatewayWaitConditionKind))
 
 const pushLevels = new Set<string>(Object.values(HomeGatewayPushLevel))
+
+const fileKinds = new Set<string>(Object.values(HomeGatewayFileKind))
 
 const approvalRuleScopes = new Set<string>(Object.values(HomeGatewayApprovalRuleScope))
 
@@ -295,6 +302,12 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayChatPictureChunk(frame)
     case 'chat_picture_error':
       return Convert.toHomeGatewayChatPictureError(frame)
+    case 'file_opened':
+      return Convert.toHomeGatewayFileOpened(
+        JSON.stringify(withKnown(message, 'kind', fileKinds, HomeGatewayFileKind.Unknown)),
+      )
+    case 'file_error':
+      return Convert.toHomeGatewayFileError(frame)
     case 'artifact_chunk':
       return Convert.toHomeGatewayArtifactChunk(frame)
     case 'artifact_error':
@@ -368,7 +381,7 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
   }
 }
 
-export const FrameKind = { output: 0x01, courier: 0x03, chatRows: 0x04, part: 0x05 } as const
+export const FrameKind = { output: 0x01, courier: 0x03, chatRows: 0x04, part: 0x05, fileChunk: 0x06 } as const
 
 const frameId = (frame: Uint8Array, headerAfterId: number): { id: string; after: number } => {
   const after = 2 + (frame[1] ?? 0)
@@ -399,6 +412,17 @@ export type ChatPage = {
 export const decodeChatRowsFrame = (frame: Uint8Array): ChatPage => {
   const { id, after } = frameId(frame, 0)
   return { event: 'chat_rows_page', request_id: id, page: frame.subarray(after) }
+}
+
+export type FileBytes = {
+  readonly event: 'file_bytes'
+  readonly request_id: string
+  readonly bytes: Uint8Array
+}
+
+export const decodeFileChunkFrame = (frame: Uint8Array): FileBytes => {
+  const { id, after } = frameId(frame, 0)
+  return { event: 'file_bytes', request_id: id, bytes: frame.subarray(after) }
 }
 
 // The largest message one Cloud Relay frame carries: 64 KiB less its 6-byte header and the 16-byte Noise tag.

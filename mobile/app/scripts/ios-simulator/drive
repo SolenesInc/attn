@@ -3,13 +3,13 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-usage: scripts/ios-simulator/drive [--home SSH_HOST --profile PROFILE_ID] [--session TITLE] [--udid UDID] [--out DIR] [STEP...]
+usage: scripts/ios-simulator/drive [--home SSH_HOST --profile PROFILE_ID] [--session TITLE] [--files SUBJECT] [--udid UDID] [--out DIR] [STEP...]
        scripts/ios-simulator/drive [--udid UDID] [--out DIR] tile
 
 Builds mobile/app's iOS release build with a UI test bundle, runs it in an
 iOS Simulator without opening a window, and saves a screenshot after each step.
 
-Steps, always run in this order (default: pair relaunch push asks garden terminal type forget):
+Steps, always run in this order (default: pair relaunch push asks files garden terminal type forget):
   pair      pastes a pairing code into Pairings and waits for the live queue;
             it refuses a Simulator that is already paired
   relaunch  restarts the app and waits for the queue and an online pairing
@@ -20,6 +20,9 @@ Steps, always run in this order (default: pair relaunch push asks garden termina
             clear of the keyboard, and types five lines into it: the note
             must grow with each line, and must then hold what was typed;
             skipped when the profile has none
+  files     opens the queue's ask whose subject has SUBJECT (--files), then
+            each file it links, and prints how long each took to open;
+            skipped without --files
   garden    scrolls far down the Garden and opens a seed there, then that
             seed's first image or diagram full screen when it has one; after
             the swipe back, the Garden must show the same rows. Then it opens
@@ -93,21 +96,22 @@ EOF
 here=$(cd "$(dirname "$0")" && pwd)
 app_dir=$(cd "$here/../.." && pwd)
 ios=$app_dir/ios
-home='' profile='' session='' udid='' out=''
+home='' profile='' session='' files='' udid='' out=''
 steps=()
 while [ $# -gt 0 ]; do
   case $1 in
     --home) home=$2; shift 2 ;;
     --profile) profile=$2; shift 2 ;;
     --session) session=$2; shift 2 ;;
+    --files) files=$2; shift 2 ;;
     --udid) udid=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
     -h | --help) usage; exit 0 ;;
-    pair | relaunch | push | asks | garden | terminal | type | approval | chat-reply | notifications | forget | timing | tile) steps+=("$1"); shift ;;
+    pair | relaunch | push | asks | files | garden | terminal | type | approval | chat-reply | notifications | forget | timing | tile) steps+=("$1"); shift ;;
     *) usage >&2; exit 64 ;;
   esac
 done
-[ ${#steps[@]} -gt 0 ] || steps=(pair relaunch push asks garden terminal type forget)
+[ ${#steps[@]} -gt 0 ] || steps=(pair relaunch push asks files garden terminal type forget)
 if [[ " ${steps[*]} " == *' tile '* ]]; then
   [ ${#steps[@]} -eq 1 ] || { echo "tile runs alone: its build has no other screen" >&2; exit 64; }
   export ATTN_TILE_PROOF=1
@@ -179,7 +183,7 @@ if [[ " ${steps[*]} " == *' pair '* && -z "$code" ]]; then
 fi
 
 run_test() {
-  TEST_RUNNER_ATTN_PAIR_CODE=$code TEST_RUNNER_ATTN_PROOF_DIR=$out TEST_RUNNER_ATTN_PROOF_SESSION=$session TEST_RUNNER_ATTN_PROOF_MARKER=$marker \
+  TEST_RUNNER_ATTN_PAIR_CODE=$code TEST_RUNNER_ATTN_PROOF_DIR=$out TEST_RUNNER_ATTN_PROOF_SESSION=$session TEST_RUNNER_ATTN_PROOF_FILES=$files TEST_RUNNER_ATTN_PROOF_MARKER=$marker \
     xcodebuild test-without-building "${build[@]}" -only-testing:"attnProof/PhoneProof/$1" \
     -resultBundlePath "$out/$1-$(date +%s).xcresult" >"$out/$1.log" 2>&1 || status=$?
   grep -E 'error:|Test Case .*(passed|failed|skipped)' "$out/$1.log" || true
@@ -207,7 +211,7 @@ push_chat_reply() {
 
 marker=phone-proof-$(date +%s)
 status=0
-for step in pair relaunch push asks garden terminal type chat-reply approval notifications forget timing tile; do
+for step in pair relaunch push asks files garden terminal type chat-reply approval notifications forget timing tile; do
   [[ " ${steps[*]} " == *" $step "* ]] || continue
   case $step in
     pair) run_test test1Pair ;;
@@ -218,6 +222,11 @@ for step in pair relaunch push asks garden terminal type chat-reply approval not
       [ $status -ne 0 ] || run_test test4TapNotification
       ;;
     asks) run_test test5Ask ;;
+    files)
+      if [ -z "$files" ]; then echo "files: skipped, no --files"; continue; fi
+      run_test test18Files
+      grep -o 'ATTN_PROOF_TIME .*' "$out/test18Files.log" | sed 's/^ATTN_PROOF_TIME //' || true
+      ;;
     garden)
       run_test test6Garden
       [ $status -ne 0 ] || run_test test6Plot

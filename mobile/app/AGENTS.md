@@ -98,6 +98,10 @@ appropriate for ASCII-8BIT` unless `LANG=en_US.UTF-8`.
   frames, and stops while it is off screen. Its Android view overrides `onLayout`
   with nothing: an `ExpoView` is a `LinearLayout`, which would lay out again the
   children that React Native has placed.
+- iOS draws nothing for a text view that is thousands of rows tall.
+  `textBlocks` in `src/longText.ts` cuts a file's text into views it can draw.
+- The app is portrait on iOS, except while `attn-files` plays a video:
+  `PlayerOrientation` in `modules/attn-files` then allows landscape.
 - `attn-rounded-text` draws the rounded background behind inline code, which React
   Native text cannot. It rests on React Native's text effects, whose API is
   marked unstable: check inline code on both phones after a React Native upgrade.

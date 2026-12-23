@@ -174,20 +174,21 @@ func TestAPhoneOpensTheFilesAnAskLinksAndNoPathThatItDoesNot(t *testing.T) {
 	w := newAskingWorld(t)
 	picture, video := testworld.NoisePNG(t, 1, 40, 30), pictureBytes(5<<20)
 	files := []struct {
-		target  string
-		name    string
-		kind    homegateway.HomeGatewayFileKind
-		content []byte
+		target    string
+		name      string
+		kind      homegateway.HomeGatewayFileKind
+		mediaType string
+		content   []byte
 	}{
-		{"shot.png", "shot.png", homegateway.HomeGatewayFileKindPicture, picture},
-		{"run.mp4", "run.mp4", homegateway.HomeGatewayFileKindVideo, video},
-		{"report.pdf", "report.pdf", homegateway.HomeGatewayFileKindPdf, []byte("%PDF-1.7 the report")},
-		{"plan.md", "plan.md", homegateway.HomeGatewayFileKindMarkdown, []byte("# The plan\n")},
-		{"main.go:12", "main.go", homegateway.HomeGatewayFileKindText, []byte("package main\n")},
-		{"page.html", "page.html", homegateway.HomeGatewayFileKindText, []byte("<script>alert(1)</script>\n")},
-		{"logo.svg", "logo.svg", homegateway.HomeGatewayFileKindText, []byte("<svg onload='alert(1)'/>\n")},
-		{"data.bin", "data.bin", homegateway.HomeGatewayFileKindOther, []byte{0, 1, 2, 0xff}},
-		{"empty.txt", "empty.txt", homegateway.HomeGatewayFileKindText, nil},
+		{"shot.png", "shot.png", homegateway.HomeGatewayFileKindPicture, "image/png", picture},
+		{"run.mp4", "run.mp4", homegateway.HomeGatewayFileKindVideo, "video/mp4", video},
+		{"report.pdf", "report.pdf", homegateway.HomeGatewayFileKindPdf, "application/pdf", []byte("%PDF-1.7 the report")},
+		{"plan.md", "plan.md", homegateway.HomeGatewayFileKindMarkdown, "text/plain", []byte("# The plan\n")},
+		{"main.go:12", "main.go", homegateway.HomeGatewayFileKindText, "text/plain", []byte("package main\n")},
+		{"page.html", "page.html", homegateway.HomeGatewayFileKindText, "text/plain", []byte("<script>alert(1)</script>\n")},
+		{"logo.svg", "logo.svg", homegateway.HomeGatewayFileKindText, "text/plain", []byte("<svg onload='alert(1)'/>\n")},
+		{"data.bin", "data.bin", homegateway.HomeGatewayFileKindOther, "application/octet-stream", []byte{0, 1, 2, 0xff}},
+		{"empty.txt", "empty.txt", homegateway.HomeGatewayFileKindText, "text/plain", nil},
 	}
 	var body string
 	for _, file := range files {
@@ -201,8 +202,8 @@ func TestAPhoneOpensTheFilesAnAskLinksAndNoPathThatItDoesNot(t *testing.T) {
 
 	for _, file := range files {
 		opened := w.phone.opensFile(shownBy, file.target)
-		if opened.Name != file.name || opened.Kind != file.kind || opened.Bytes != len(file.content) || opened.CopyMadeAt != nil {
-			t.Errorf("%s opened as %+v, want the %s %s of %d bytes itself", file.target, opened, file.kind, file.name, len(file.content))
+		if opened.Name != file.name || opened.Kind != file.kind || opened.MediaType != file.mediaType || opened.Bytes != len(file.content) || opened.CopyMadeAt != nil {
+			t.Errorf("%s opened as %+v, want the %s %s (%s) of %d bytes itself", file.target, opened, file.kind, file.name, file.mediaType, len(file.content))
 		}
 		requireReads(t, w.phone, opened, file.content)
 	}

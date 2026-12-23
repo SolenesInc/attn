@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <activity
+      android:name="codes.attn.files.PlayerActivity"
+      android:exported="false"
+      android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+      android:screenOrientation="fullUser"
+      android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+    <provider
+      android:name="codes.attn.files.SavedFiles"
+      android:authorities="${applicationId}.files"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/attn_files" />
+    </provider>
+  </application>
+</manifest>

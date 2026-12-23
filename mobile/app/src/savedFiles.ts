@@ -1,0 +1,78 @@
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
+import { type FileLink, type SavedPart } from 'attn-phone-core/files'
+import { HomeGatewayFileKind, type HomeGatewayFileOpened } from 'attn-phone-core/homeGateway/generated'
+import { Schema } from 'effect'
+import type * as native from './native'
+
+type NativeFiles = ReturnType<typeof native.files>
+
+// The time that the user chose for the copies a home keeps (ask a-8qvc6n), so that a phone keeps none longer.
+export const fileKeptMs = 7 * 24 * 60 * 60 * 1000
+
+export const OpenedFile = Schema.Struct({
+  name: Schema.String,
+  kind: Schema.Enum(HomeGatewayFileKind),
+  mediaType: Schema.String,
+  bytes: Schema.Finite,
+  copyMadeAt: Schema.NullOr(Schema.Finite),
+})
+export type OpenedFile = typeof OpenedFile.Type
+
+export const SavedFile = Schema.Struct({
+  ...OpenedFile.fields,
+  path: Schema.String,
+  uri: Schema.String,
+  keptUntil: Schema.Finite,
+})
+export type SavedFile = typeof SavedFile.Type
+
+const hashed = (text: string) => bytesToHex(sha256(new TextEncoder().encode(text))).slice(0, 32)
+
+export const folderOf = (pairingId: string) => hashed(pairingId)
+
+const openedFile = (opened: HomeGatewayFileOpened): OpenedFile => ({
+  name: opened.name,
+  kind: opened.kind,
+  mediaType: opened.media_type,
+  bytes: opened.bytes,
+  copyMadeAt: opened.copy_made_at?.getTime() ?? null,
+})
+
+const savedName = ({ name, media_type }: HomeGatewayFileOpened) => {
+  const plain = name.replace(/[/\0]/g, '_').replace(/^\.+/, '') || 'file'
+  return media_type === 'image/jpeg' && /\.png$/i.test(plain) ? plain.replace(/\.png$/i, '.jpg') : plain
+}
+
+export type Saving = {
+  readonly file: OpenedFile
+  readonly part: SavedPart
+  readonly finish: (now: number) => SavedFile
+}
+
+export const saving = (
+  files: NativeFiles,
+  pairingId: string,
+  link: FileLink,
+  opened: HomeGatewayFileOpened,
+): Saving => {
+  const file = openedFile(opened)
+  const name = savedName(opened)
+  const folder = `${folderOf(pairingId)}/${hashed(JSON.stringify([link.shownBy, link.target, opened.version, name]))}`
+  const path = `${folder}/${name}`
+  const arriving = `${folder}.part`
+  const whole = files.held(path) === opened.bytes
+  if (!whole) files.append(arriving, new Uint8Array(0))
+  return {
+    file,
+    part: {
+      bytes: whole ? opened.bytes : files.held(arriving),
+      append: (bytes) => files.append(arriving, bytes),
+    },
+    finish: (now) => {
+      if (!whole) files.rename(arriving, path)
+      files.openedAt(folder, now)
+      return { ...file, path, uri: files.uri(path), keptUntil: now + fileKeptMs }
+    },
+  }
+}

@@ -252,6 +252,56 @@ final class PhoneProof: XCTestCase {
     XCTAssertTrue(element("identifier == 'ask-entry'").waitForExistence(timeout: 10), "the swipe did not return to the queue")
   }
 
+  func test18Files() throws {
+    let subject = try XCTUnwrap(env["ATTN_PROOF_FILES"], "no ask to open")
+    app.launch()
+    let entry = element("identifier == 'ask-entry' AND label CONTAINS '\(subject)'")
+    XCTAssertTrue(entry.waitForExistence(timeout: 60), "the queue has no ask \(subject)")
+    entry.tap()
+    let screen = element("identifier == 'ask-screen'")
+    XCTAssertTrue(screen.waitForExistence(timeout: 30), "the ask did not open")
+    shot("files-ask")
+    let labels = app.links.allElementsBoundByIndex.map(\.label)
+    if labels.isEmpty { print(app.debugDescription) }
+    XCTAssertFalse(labels.isEmpty, "the ask links nothing")
+    for label in labels {
+      let name = "files-" + label.replacingOccurrences(of: " ", with: "-")
+      app.links.matching(NSPredicate(format: "label == %@", label)).firstMatch.tap()
+      let from = Date()
+      let system = app.buttons.matching(NSPredicate(format: "label ==[c] 'close' OR label ==[c] 'done' OR identifier CONTAINS 'Done'")).firstMatch
+      let saved = element("identifier == 'file-saved'")
+      while !saved.exists && !system.exists && Date().timeIntervalSince(from) < 300 {
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+      }
+      XCTAssertTrue(saved.exists || system.exists, "\(label) did not open")
+      print("ATTN_PROOF_TIME \(label): \(Date().timeIntervalSince(from)) s")
+      shotAfterPaint(name)
+      if app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'plays no WebM'")).firstMatch.exists {
+        button("Share…").tap()
+        let sheet = app.otherElements["ActivityListView"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "\(label) did not reach the share sheet")
+        shotAfterPaint("\(name)-share")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 10), "the share sheet of \(label) did not close")
+      } else if !button("‹ Back").exists {
+        if !system.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        if !system.waitForExistence(timeout: 10) { print(app.debugDescription) }
+        XCTAssertTrue(system.exists, "the viewer of \(label) offers no way back")
+        shot("\(name)-controls")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        shotAfterPaint("\(name)-turned")
+        XCUIDevice.shared.orientation = .portrait
+        if !system.waitForExistence(timeout: 2) { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        XCTAssertTrue(system.waitForExistence(timeout: 10), "the viewer of \(label) lost its way back when it turned")
+        system.tap()
+        XCTAssertTrue(button("‹ Back").waitForExistence(timeout: 10), "the viewer of \(label) did not close")
+        shot("\(name)-closed")
+      }
+      button("‹ Back").tap()
+      XCTAssertTrue(screen.waitForExistence(timeout: 10), "\(label) did not go back to the ask")
+    }
+  }
+
   func shownSeeds() -> [String] {
     let window = app.windows.firstMatch.frame
     return app.buttons.matching(identifier: "seed-entry").allElementsBoundByIndex
@@ -310,7 +360,7 @@ final class PhoneProof: XCTestCase {
   }
 
   func shotAfterPaint(_ name: String) {
-    _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the terminal paints, which no element reports")], timeout: 5)
+    _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the view paints, which no element reports")], timeout: 5)
     shot(name)
   }
 

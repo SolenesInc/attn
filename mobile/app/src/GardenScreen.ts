@@ -32,7 +32,7 @@ import { homeGardenApi } from 'attn-phone-core/link'
 import type { LinkStatus } from 'attn-phone-core/queue'
 import { Effect, Schema } from 'effect'
 import { AttnDoc, parsedSeedAttnDoc, type AttnDocContext } from './AttnDoc'
-import { Markdown, plainContext, type MarkdownContext } from './Markdown'
+import { Markdown, plainContext, pressLink, type MarkdownContext } from './Markdown'
 import {
   AppMessage,
   MoveDraft,
@@ -437,6 +437,7 @@ export const SeedScreen = (
     canToggleTodo: detail.bodyDocSha256 !== null,
     seeds: open.gardenSeeds,
     diagram: context.diagram,
+    press: context.press,
     toggleOpen: (blockId, defaultCollapsed) => open.toggledBlocks[blockId] ?? !defaultCollapsed,
     optimisticTodo: (blockId) => (open.todoToggle.blockId === blockId ? open.todoToggle.checked : null),
     togglingTodo: open.todoToggle.blockId !== null,
@@ -1192,7 +1193,7 @@ export const Seed = Native.component({
             ? SeedScreen(
                 h,
                 palette,
-                plainContext(palette, diagramShown(owner)),
+                plainContext(palette, diagramShown(owner), pressLink({ pairingId, seedId: h.props.seedId })),
                 {
                   pairing: home.pairing,
                   live: home.status === 'online',

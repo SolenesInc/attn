@@ -1,0 +1,190 @@
+import AVKit
+import ExpoModulesCore
+import QuickLook
+
+public class AttnFilesModule: Module {
+  private var preview: Preview?
+
+  public func definition() -> ModuleDefinition {
+    Name("AttnFiles")
+
+    Function("held") { (path: String) throws -> Int in try Saved.bytes(path) ?? -1 }
+
+    Function("append") { (path: String, bytes: Data) throws in try Saved.append(path, bytes) }
+
+    Function("rename") { (path: String, to: String) throws in try Saved.rename(path, to) }
+
+    Function("uri") { (path: String) throws -> String in try Saved.url(path).absoluteString }
+
+    Function("openedAt") { (folder: String, at: Double) throws in try Saved.openedAt(folder, at) }
+
+    AsyncFunction("read") { (path: String, atMost: Int) throws -> Data in try Saved.read(path, atMost) }
+
+    AsyncFunction("prune") { (pairings: [String], openedBefore: Double) throws in
+      try Saved.prune(keeping: Set(pairings), openedBefore: openedBefore)
+    }
+
+    AsyncFunction("play") { (path: String, _: String) async throws -> Bool in
+      let asset = AVURLAsset(url: try Saved.url(path))
+      guard (try? await asset.load(.isPlayable)) == true else { return false }
+      try await self.present(asset)
+      return true
+    }
+
+    AsyncFunction("open") { (path: String, _: String) async throws -> Bool in
+      try await self.show(try Saved.url(path))
+    }
+
+    AsyncFunction("share") { (path: String, _: String) async throws in
+      try await self.offer(try Saved.url(path))
+    }
+  }
+
+  @MainActor
+  private func presenter() throws -> UIViewController {
+    guard let presenter = appContext?.utilities?.currentViewController() else {
+      throw FilesFailure("attn has no screen to show the file on")
+    }
+    return presenter
+  }
+
+  @MainActor
+  private func present(_ asset: AVURLAsset) throws {
+    try AVAudioSession.sharedInstance().setCategory(.playback)
+    let player = Player()
+    player.player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+    try presenter().present(player, animated: true) { player.player?.play() }
+  }
+
+  @MainActor
+  private func show(_ url: URL) throws -> Bool {
+    guard QLPreviewController.canPreview(url as NSURL) else { return false }
+    let preview = Preview(url)
+    self.preview = preview
+    let controller = QLPreviewController()
+    controller.dataSource = preview
+    try presenter().present(controller, animated: true)
+    return true
+  }
+
+  @MainActor
+  private func offer(_ url: URL) throws {
+    let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    let presenter = try presenter()
+    sheet.popoverPresentationController?.sourceView = presenter.view
+    sheet.popoverPresentationController?.sourceRect = CGRect(
+      x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
+    presenter.present(sheet, animated: true)
+  }
+}
+
+final class Player: AVPlayerViewController {
+  @MainActor static var showing = 0
+
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    if isBeingPresented { Player.showing += 1 }
+  }
+
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    if isBeingDismissed { Player.showing -= 1 }
+  }
+}
+
+public class PlayerOrientation: ExpoAppDelegateSubscriber {
+  public func application(
+    _ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?
+  ) -> UIInterfaceOrientationMask {
+    Player.showing > 0 ? .allButUpsideDown : .portrait
+  }
+}
+
+final class Preview: NSObject, QLPreviewControllerDataSource {
+  private let url: URL
+
+  init(_ url: URL) { self.url = url }
+
+  func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+
+  func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
+    url as NSURL
+  }
+}
+
+enum Saved {
+  private static let files = FileManager.default
+
+  private static func root() throws -> URL {
+    try files.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+      .appendingPathComponent("attn-files", isDirectory: true)
+  }
+
+  static func url(_ path: String) throws -> URL {
+    let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+    guard !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else {
+      throw FilesFailure("attn saves no file at \(path)")
+    }
+    return try root().appendingPathComponent(path)
+  }
+
+  static func bytes(_ path: String) throws -> Int? {
+    try? files.attributesOfItem(atPath: try url(path).path)[.size] as? Int
+  }
+
+  static func append(_ path: String, _ bytes: Data) throws {
+    let file = try url(path)
+    if !files.fileExists(atPath: file.path) {
+      try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try Data().write(to: file)
+    }
+    let handle = try FileHandle(forWritingTo: file)
+    defer { try? handle.close() }
+    try handle.seekToEnd()
+    try handle.write(contentsOf: bytes)
+  }
+
+  static func rename(_ path: String, _ to: String) throws {
+    let saved = try url(to)
+    try files.createDirectory(at: saved.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try files.moveItem(at: try url(path), to: saved)
+  }
+
+  static func read(_ path: String, _ atMost: Int) throws -> Data {
+    let handle = try FileHandle(forReadingFrom: try url(path))
+    defer { try? handle.close() }
+    return try handle.read(upToCount: atMost) ?? Data()
+  }
+
+  static func openedAt(_ folder: String, _ at: Double) throws {
+    try files.setAttributes(
+      [.modificationDate: Date(timeIntervalSince1970: at / 1000)], ofItemAtPath: try url(folder).path)
+  }
+
+  static func prune(keeping pairings: Set<String>, openedBefore: Double) throws {
+    let cutoff = Date(timeIntervalSince1970: openedBefore / 1000)
+    for pairing in folders(in: try root()) {
+      guard pairings.contains(pairing.lastPathComponent) else {
+        try files.removeItem(at: pairing)
+        continue
+      }
+      for held in folders(in: pairing) {
+        let opened = try held.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        if let opened, opened < cutoff { try files.removeItem(at: held) }
+      }
+    }
+  }
+
+  private static func folders(in folder: URL) -> [URL] {
+    (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+  }
+}
+
+final class FilesFailure: Exception {
+  private let text: String
+  init(_ text: String) {
+    self.text = text
+    super.init()
+  }
+  override var reason: String { text }
+}

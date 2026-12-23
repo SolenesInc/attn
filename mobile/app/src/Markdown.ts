@@ -11,8 +11,9 @@ import {
   type Parsed,
 } from 'attn-phone-core/asks/markdown'
 import type { SeedMentionIndex } from 'attn-phone-core/asks/seedMentions'
+import { broughtName, isFileLink } from 'attn-phone-core/files'
 import type { Code as CodeNode, Nodes, RootContent, Table } from 'mdast'
-import { AppMessage, type DiagramState } from './model'
+import { AppMessage, type DiagramState, type FileNamed } from './model'
 import { monospace } from './monospace'
 import { RoundedWords, roundedBackdrop, type RoundedLook } from './roundedText'
 import type { H, Palette } from './ui'
@@ -30,6 +31,7 @@ export type ImageShown =
       readonly height: number
     }
   | { readonly status: 'failed'; readonly message: string }
+  | { readonly status: 'link' }
 
 export type NumberedCommand = { readonly block: CommandBlock; readonly run: AppMessage | null }
 
@@ -63,6 +65,7 @@ export type MarkdownContext = {
   readonly mentions: SeedMentionIndex | null
   readonly openMention: ((seedId: string) => AppMessage) | null
   readonly files: ReadonlyMap<string, Place>
+  readonly press: (href: string) => AppMessage
   readonly commands: {
     readonly place: (address: string) => Place | null
     readonly copied: (text: string) => { readonly failure: string | null } | null
@@ -70,20 +73,36 @@ export type MarkdownContext = {
   } | null
 }
 
-export const plainContext = (palette: Palette, diagram: MarkdownContext['diagram']): MarkdownContext => ({
+export const pressLink =
+  (shownBy: Omit<FileNamed, 'target'>, files?: ReadonlyMap<string, Place>) =>
+  (href: string): AppMessage =>
+    files?.has(href) || isFileLink(href)
+      ? AppMessage.PressedFile({ ...shownBy, target: href })
+      : AppMessage.PressedLink({ url: href })
+
+export const plainContext = (
+  palette: Palette,
+  diagram: MarkdownContext['diagram'],
+  press: MarkdownContext['press'] = (url) => AppMessage.PressedLink({ url }),
+): MarkdownContext => ({
   palette,
-  image: () => ({ status: 'failed', message: 'Images in a seed open on your computer.' }),
+  image: (src) =>
+    src.startsWith('data:')
+      ? { status: 'failed', message: 'This image opens on your computer.' }
+      : { status: 'link' },
   diagram,
   mentions: null,
   openMention: null,
   files: new Map(),
+  press,
   commands: null,
 })
 
 type Inline = View.Content<AppMessage, any> | string
 type Block = Exclude<Native.NoTextInput<AppMessage, any>, ReadonlyArray<unknown> | false | null | undefined>
 
-export const placeText = (place: Place) => [place.machine, place.path].filter(Boolean).join(' · ')
+export const placeText = ({ machine, path }: Place) =>
+  broughtName(path) ?? [machine, path].filter(Boolean).join(' · ')
 
 export const runDuration = (ms: number): string => {
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`
@@ -185,22 +204,19 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
 
   const link = (href: string, node: Nodes, images: 'alt' | 'skip'): Inline => {
     const file = context.files.get(href)
-    if (file)
-      return h.text
-        .prop('testID', 'ask-file')
-        .children(
-          ...inlineChildren(node, true, images),
-          ' ',
-          h.text.style({ ...monospace, fontSize: 13 }).children(placeText(file)),
-        )
     const label = textOf(node)
-    return h.text
+    const pressed = h.text
       .prop('accessibilityRole', 'link')
       .prop('accessibilityLabel', label)
       .prop('accessibilityHint', href)
       .style({ color: palette.accent, textDecorationLine: 'underline' })
-      .on('press', () => AppMessage.PressedLink({ url: href }))
+      .on('press', () => context.press(href))
       .children(...inlineChildren(node, true, images))
+    return file
+      ? h.text
+          .prop('testID', 'ask-file')
+          .children(pressed, ' ', h.text.style({ ...monospace, fontSize: 13 }).children(placeText(file)))
+      : pressed
   }
 
   const inline = (node: RootContent, inLink: boolean, images: 'alt' | 'skip'): Array<Inline> => {
@@ -219,9 +235,10 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
         ]
       case 'inlineCode': {
         const { rounded, ...style } = look.inlineCode
+        const written = broughtName(node.value) ?? node.value
         const code = h.text.style({ ...monospace, ...style, ...(inLink ? { color: undefined } : {}) })
-        if (rounded === undefined) return [code.children(node.value)]
-        return [RoundedWords(h, rounded, code, node.value)]
+        if (rounded === undefined) return [code.children(written)]
+        return [RoundedWords(h, rounded, code, written)]
       }
       case 'break':
         return ['\n']
@@ -290,6 +307,16 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
           .key(key)
           .style({ ...body, color: palette.muted })
           .children(alt ? `Loading ${alt}…` : 'Loading image…')
+      case 'link': {
+        const label = alt || src
+        return h.text
+          .key(key)
+          .prop('accessibilityRole', 'link')
+          .prop('accessibilityLabel', label)
+          .style({ ...body, color: palette.accent, textDecorationLine: 'underline' })
+          .on('press', () => context.press(src))
+          .children(label)
+      }
       case 'failed':
         return h.text
           .key(key)
