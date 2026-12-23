@@ -42,6 +42,7 @@ make "build-linux-$arch" OUTPUT="$out/attn" \
   VERSION="$(field version)" SOURCE_FINGERPRINT="$(field sourceFingerprint)" \
   GIT_COMMIT="$(field gitCommit)" BUILD_TIME="$(field buildTime)" CHANNEL="$(field channel)"
 cp "dist/pty-host/linux_$arch/attn-pty-host" "$out/attn-pty-host"
+bash scripts/check-attnd-is-go.sh "$out/attnd"
 
 for name in attn attnd attn-pty-host; do
   binary="$out/$name"

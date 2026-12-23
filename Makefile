@@ -446,6 +446,7 @@ install-daemon: ensure-codesign-identity build build-pty-host
 	echo ">>> Updating $$label daemon at $$app_binary"; \
 	: "Rename, not overwrite: Linux refuses to write a running executable"; \
 	: "(ETXTBSY), while a rename leaves the running inode alone."; \
+	bash ./scripts/check-attnd-is-go.sh "$(DAEMON_OUTPUT)"; \
 	cp "$(DAEMON_OUTPUT)" "$$app_binary.new"; \
 	mv -f "$$app_binary.new" "$$app_binary"; \
 	cli_binary="$$(dirname "$$app_binary")/attn"; \
