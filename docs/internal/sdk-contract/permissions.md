@@ -1,6 +1,6 @@
 # Permissions
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) asks the caller before a tool runs, what each answer does, and how it answers the permission requests a CLI sends it. Each statement cites the scenario or probe that shows it.
+How the SDK at the pin asks the caller before a tool runs, what each answer does, and how it answers the permission requests a CLI sends it. Each statement cites the scenario or probe that shows it.
 
 ## The CLI asks through `can_use_tool`
 

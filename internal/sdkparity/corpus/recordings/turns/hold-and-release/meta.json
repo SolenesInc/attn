@@ -1,9 +1,9 @@
 {
   "scenario": "turns/hold-and-release",
   "scenario_sha256": "a2c986260212c6f283b3dbd3bc597127d57d6838c608cc20d96d71f743ef2038",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 339,
+  "duration_ms": 344,
   "identical_runs": 10
 }

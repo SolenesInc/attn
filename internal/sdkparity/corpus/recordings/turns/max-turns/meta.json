@@ -1,9 +1,9 @@
 {
   "scenario": "turns/max-turns",
   "scenario_sha256": "a6ee158e1416561936bd6ed473bbf3ab8c1705531c19bd7acadbaa04b00733d0",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 331,
+  "duration_ms": 347,
   "identical_runs": 10
 }

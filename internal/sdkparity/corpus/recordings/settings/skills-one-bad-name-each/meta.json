@@ -1,9 +1,9 @@
 {
   "scenario": "settings/skills-one-bad-name-each",
   "scenario_sha256": "7c4b600f6c62e0df960faad680eb702d5bf83d590d86a692e8ba638e206d2dd9",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 150,
+  "duration_ms": 157,
   "identical_runs": 10
 }

@@ -1,6 +1,6 @@
 # Settings
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) hands the CLI its setting layers, managed settings, plugins, skills and agents, and what the methods that change them on a running query send. It also answers the settings requests a CLI sends it. Each statement cites the scenario, the probe or the sweep case (`corpus/sweep.jsonl`) that shows it. The sweep holds every `Options` value alone and beside each other field.
+How the SDK at the pin hands the CLI its setting layers, managed settings, plugins, skills and agents, and what the methods that change them on a running query send. It also answers the settings requests a CLI sends it. Each statement cites the scenario, the probe or the sweep case (`corpus/sweep.jsonl`) that shows it. The sweep holds every `Options` value alone and beside each other field.
 
 ## Setting sources pick the files, and the flag layer wins
 

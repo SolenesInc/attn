@@ -1,9 +1,9 @@
 {
   "scenario": "interrupt/before-close-at-start-with-block-hook",
   "scenario_sha256": "a7ec424d5c90d59c76acb3a1c82dbd80e4c4c8f13394768246416765471c5794",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 252,
+  "duration_ms": 248,
   "identical_runs": 10
 }

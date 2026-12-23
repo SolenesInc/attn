@@ -1,9 +1,9 @@
 {
   "scenario": "headless/spare-cold-query",
   "scenario_sha256": "bc84c7564d69237291b465795024b73d6c5e526b548da79c82fe1f3e9fc4e07d",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 270,
+  "duration_ms": 259,
   "identical_runs": 10
 }

@@ -1,9 +1,9 @@
 {
   "scenario": "frames/self-started-turn",
   "scenario_sha256": "d5473fc3f041357f0477f8f4ab8d0d6bca6c4ccd949f8edd276133296c2bf215",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 2355,
+  "duration_ms": 2369,
   "identical_runs": 10
 }

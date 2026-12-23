@@ -1,9 +1,9 @@
 {
   "scenario": "spawn/system-prompt-forms",
   "scenario_sha256": "65b49741e8449f7dd5a317af0279451f87f671addb5750bb35eb2d81c9710ce0",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 857,
+  "duration_ms": 925,
   "identical_runs": 10
 }

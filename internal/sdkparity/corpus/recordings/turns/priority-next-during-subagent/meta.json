@@ -1,9 +1,9 @@
 {
   "scenario": "turns/priority-next-during-subagent",
   "scenario_sha256": "e00eea67f60fc6d9c1308095a7ff0b3c690cd6b22e22ec7e90b14158dc84901e",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 424,
+  "duration_ms": 406,
   "identical_runs": 10
 }

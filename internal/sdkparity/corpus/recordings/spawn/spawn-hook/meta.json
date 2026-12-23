@@ -1,9 +1,9 @@
 {
   "scenario": "spawn/spawn-hook",
   "scenario_sha256": "64fa13d4c1fd8f8513d4ad2fe8db12f7be2f4bf1b9f98a1c9500fc4dbf37f19a",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 297,
+  "duration_ms": 388,
   "identical_runs": 10
 }

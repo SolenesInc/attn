@@ -1,2 +1,2 @@
 {"call":"claim","threw":true}
-{"call":"claimed","result":{"cwd":"<root>/work","parkedMs":27,"sdkMcpSettled":true,"sessionId":"f2b8c9d7-0f8c-44b7-8737-8fd810820d3b"}}
+{"call":"claimed","result":{"cwd":"<root>/work","parkedMs":32,"sdkMcpSettled":true,"sessionId":"ea406b8c-99d6-4021-a676-65db5a1234d0"}}

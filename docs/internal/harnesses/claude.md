@@ -441,7 +441,7 @@ the vision check and the model call spare. Rules for adding claims:
 The chat adapter runs the `claude` installed on the chat's machine over
 stream-json. Its mapper, `internal/harness/internal/streamjson`, drives the
 CLI through attn's port of the Claude Agent SDK (`internal/claudesdk`), which
-mirrors Agent SDK 0.3.353 and the Claude Code it pairs with, 2.1.353
+mirrors one Agent SDK release and the Claude Code it pairs with, the pin
 (`claudesdk.Pinned`). [SDK parity](../sdk-parity.md) says how the port is checked
 against the SDK, and the [SDK contract](../sdk-contract/) pages say what the SDK at
 the pin does. [attn chat](../sdk-contract/attn-chat.md) covers the options attn

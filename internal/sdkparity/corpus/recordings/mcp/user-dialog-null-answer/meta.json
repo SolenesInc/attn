@@ -1,9 +1,9 @@
 {
   "scenario": "mcp/user-dialog-null-answer",
   "scenario_sha256": "08105e80139ea6b1b17ec118779b8dce75f40ee9ab2c0a74229a5c3a5060d406",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 324,
+  "duration_ms": 288,
   "identical_runs": 10
 }

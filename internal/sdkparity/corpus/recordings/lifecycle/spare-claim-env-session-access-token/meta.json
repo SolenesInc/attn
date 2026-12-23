@@ -1,9 +1,9 @@
 {
   "scenario": "lifecycle/spare-claim-env-session-access-token",
   "scenario_sha256": "fe3c5633149f10f15f90f35ecbda895fa6dad94ae679b26542454d53c53560a1",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 322,
+  "duration_ms": 310,
   "identical_runs": 10
 }

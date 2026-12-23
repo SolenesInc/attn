@@ -1,6 +1,6 @@
 # Lifecycle
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) starts, refuses and ends a CLI process, and how it reads the CLI's stdout. Each statement cites the scenario that shows it. Every `lifecycle` scenario except `close-mid-turn`, `return-mid-turn`, `startup-hook-time-uncounted` and the `spare-*` scenarios runs the scripted CLI. A `timing` scenario's lifecycle times compare within the window below: the spread of every reference run measured, doubled, from the fastest run minus half the spread to the slowest plus half. The runs come in batches taken at different hours and host loads, because a batch of 20 taken at another hour can land outside the first batch's window: `close-at-start`'s SIGTERM once came 41 ms past it.
+How the SDK at the pin starts, refuses and ends a CLI process, and how it reads the CLI's stdout. Each statement cites the scenario that shows it. Every `lifecycle` scenario except `close-mid-turn`, `return-mid-turn`, `startup-hook-time-uncounted` and the `spare-*` scenarios runs the scripted CLI. A `timing` scenario's lifecycle times compare within the window below: the spread of every reference run measured, doubled, from the fastest run minus half the spread to the slowest plus half. The runs come in batches taken at different hours and host loads, because a batch of 20 taken at another hour can land outside the first batch's window: `close-at-start`'s SIGTERM once came 41 ms past it.
 
 ## Close, abort and return end stdin, then signal after a grace
 

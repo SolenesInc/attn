@@ -1,9 +1,9 @@
 {
   "scenario": "interrupt/with-queued-message",
   "scenario_sha256": "bc2b56b1c73934f18449cf2c5f1da9b9e7acd7a274335f22bec1c0ed5f17d0de",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 3710,
+  "duration_ms": 3497,
   "identical_runs": 10
 }

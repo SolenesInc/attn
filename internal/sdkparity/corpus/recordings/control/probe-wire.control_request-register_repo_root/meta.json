@@ -1,9 +1,9 @@
 {
   "scenario": "control/probe-wire.control_request-register_repo_root",
   "scenario_sha256": "a8143d501a7174bff2f029efa4cdf97e0c125e505d9304a521dad73077bb7564",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 335,
+  "duration_ms": 150,
   "identical_runs": 10
 }

@@ -1,6 +1,6 @@
 # Errors
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) reports failed requests, refusals, fallbacks and a failing CLI. Each statement cites the scenario that shows it. A scenario marked scripted runs the scripted CLI, because the real CLI sent no such frame against the fake API; its frames copy the shapes of real recordings or cite their `sdk.d.ts` declaration.
+How the SDK at the pin reports failed requests, refusals, fallbacks and a failing CLI. Each statement cites the scenario that shows it. A scenario marked scripted runs the scripted CLI, because the real CLI sent no such frame against the fake API; its frames copy the shapes of real recordings or cite their `sdk.d.ts` declaration.
 
 ## Retried requests
 

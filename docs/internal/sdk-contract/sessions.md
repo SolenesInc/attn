@@ -1,6 +1,6 @@
 # Sessions
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) asks the CLI to resume, continue, fork, name and rewind a session, and what happens when the session is gone. It also answers the session requests a CLI sends it. Each statement cites the scenario, the probe or the sweep case (`corpus/sweep.jsonl`) that shows it. The sweep holds every `Options` value alone and beside each other field.
+How the SDK at the pin asks the CLI to resume, continue, fork, name and rewind a session, and what happens when the session is gone. It also answers the session requests a CLI sends it. Each statement cites the scenario, the probe or the sweep case (`corpus/sweep.jsonl`) that shows it. The sweep holds every `Options` value alone and beside each other field.
 
 ## Resume, continue and fork choose the history
 

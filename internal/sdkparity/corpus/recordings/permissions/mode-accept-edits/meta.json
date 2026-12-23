@@ -1,9 +1,9 @@
 {
   "scenario": "permissions/mode-accept-edits",
   "scenario_sha256": "7b8fb29ffea7c77be64892aa3f4bcf3af212d73482b6172e0339cb3e27e095da",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 314,
+  "duration_ms": 361,
   "identical_runs": 10
 }

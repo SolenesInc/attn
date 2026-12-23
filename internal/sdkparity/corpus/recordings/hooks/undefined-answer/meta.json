@@ -1,9 +1,9 @@
 {
   "scenario": "hooks/undefined-answer",
   "scenario_sha256": "0fa9e4ac0fbed51ae11ac401bb509c3206925b0fa75235be719b6ec1603f5ab3",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 226,
+  "duration_ms": 154,
   "identical_runs": 10
 }

@@ -1,9 +1,9 @@
 {
   "scenario": "control/probe-wire.control_request-set_has_subscribers",
   "scenario_sha256": "8296da5d9e60df0bc791c33ac5d5a8cb4357dccd6a9e3cdcea82efab11a9d833",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 266,
+  "duration_ms": 148,
   "identical_runs": 10
 }

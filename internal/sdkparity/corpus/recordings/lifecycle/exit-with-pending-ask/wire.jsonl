@@ -1,7 +1,7 @@
-{"seq":1,"t":5.252,"dir":"in","line":{"request_id":"4gusbu2wioq","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
-{"seq":2,"t":5.726,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"say hello"}]},"parent_tool_use_id":null}}
-{"seq":3,"t":5.778,"dir":"out","line":{"response":{"request_id":"4gusbu2wioq","response":{},"subtype":"success"},"type":"control_response"}}
-{"seq":4,"t":7.453,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"running","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000002"}}
-{"seq":5,"t":7.503,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"requires_action","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000003"}}
-{"seq":6,"t":7.522,"dir":"out","line":{"type":"control_request","request_id":"a1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"true"},"tool_use_id":"toolu_ask1"}}}
-{"seq":7,"t":7.536,"dir":"exit","code":1}
+{"seq":1,"t":1.272,"dir":"in","line":{"request_id":"f0lcoejnpwl","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":1.635,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"say hello"}]},"parent_tool_use_id":null}}
+{"seq":3,"t":1.677,"dir":"out","line":{"response":{"request_id":"f0lcoejnpwl","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":4,"t":1.73,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"running","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000002"}}
+{"seq":5,"t":1.754,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"requires_action","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000003"}}
+{"seq":6,"t":1.771,"dir":"out","line":{"type":"control_request","request_id":"a1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"true"},"tool_use_id":"toolu_ask1"}}}
+{"seq":7,"t":1.782,"dir":"exit","code":1}

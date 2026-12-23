@@ -11,7 +11,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -29,7 +29,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -47,7 +47,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -65,7 +65,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -83,7 +83,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -101,7 +101,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -119,7 +119,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -137,7 +137,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -155,7 +155,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -173,7 +173,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -191,7 +191,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -209,7 +209,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -227,7 +227,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -245,7 +245,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -263,7 +263,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -281,7 +281,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -299,7 +299,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -317,7 +317,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -335,7 +335,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -353,7 +353,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -371,7 +371,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -389,7 +389,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -407,7 +407,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -425,7 +425,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -443,7 +443,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -461,7 +461,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -479,7 +479,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -497,7 +497,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -515,7 +515,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -533,7 +533,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -551,7 +551,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -569,7 +569,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -587,7 +587,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -605,7 +605,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -623,7 +623,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -641,7 +641,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -659,7 +659,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -677,7 +677,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -695,7 +695,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -713,7 +713,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -731,7 +731,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -749,7 +749,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -767,7 +767,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -785,7 +785,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -803,7 +803,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -821,7 +821,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -839,7 +839,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -857,7 +857,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -875,7 +875,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -893,7 +893,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -911,7 +911,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -929,7 +929,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -947,7 +947,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -965,7 +965,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -983,7 +983,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -1001,7 +1001,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -1019,7 +1019,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -1037,7 +1037,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -1055,7 +1055,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -1073,7 +1073,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],

@@ -1,9 +1,9 @@
 {
   "scenario": "lifecycle/spare-claim-max-thinking-tokens",
   "scenario_sha256": "807ead7f009174d581c6c9efe053f44422f6c04cb46e6bedaf67c21b0052f3e3",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 307,
+  "duration_ms": 311,
   "identical_runs": 10
 }

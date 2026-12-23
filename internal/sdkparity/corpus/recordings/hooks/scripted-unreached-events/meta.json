@@ -1,9 +1,9 @@
 {
   "scenario": "hooks/scripted-unreached-events",
-  "scenario_sha256": "21c069d948ffdb03c4ce10d037d152dc5dc28487ed190b2b965b74b0476acdd3",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "scenario_sha256": "fb74dd482132c6e1e57a79ea37ca9621d1692485b9c87112a72302b0bc6ec5ee",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 247,
+  "duration_ms": 569,
   "identical_runs": 10
 }

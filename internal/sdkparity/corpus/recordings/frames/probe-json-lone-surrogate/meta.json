@@ -1,9 +1,9 @@
 {
   "scenario": "frames/probe-json-lone-surrogate",
   "scenario_sha256": "bb6a599caef2cd4dcccf91ee4e36a6b52a18f636532dd4ec39689a9ef7b49fc6",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 195,
+  "duration_ms": 146,
   "identical_runs": 10
 }

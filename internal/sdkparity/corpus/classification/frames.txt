@@ -44,5 +44,7 @@ member:SDKKeepAliveMessage.*                   passthrough     decoded raw: Mess
 member:SDKSessionStateChangedMessage.*         passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 
 # CHANGELOG from the floor (CLI 2.1.349) up to the pin, and each older entry a scenario names
+changelog:0.3.354#3  planned         a string-prompt run whose result comes while a background subagent it just woke has yet to report: when stdin ends, and that the subagent's answer is yielded
+changelog:0.3.354#4  planned         a string-prompt run with a scheduled wakeup pending past the run-end ceiling: with no hooks or SDK MCP server it goes on, and with either it ends at the ceiling
 
 # Recorded scenarios the port does not match yet; the port's fix deletes the line

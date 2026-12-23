@@ -1,9 +1,9 @@
 {
   "scenario": "frames/probe-json-carriage-return",
   "scenario_sha256": "ee04721c662379817e3ae660bb62c9f7dda8574196848de9b5ee6682df8674ce",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 286,
+  "duration_ms": 141,
   "identical_runs": 10
 }

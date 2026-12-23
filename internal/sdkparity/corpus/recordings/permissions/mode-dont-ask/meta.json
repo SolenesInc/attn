@@ -1,9 +1,9 @@
 {
   "scenario": "permissions/mode-dont-ask",
   "scenario_sha256": "f8ec0850b8b0a13a23087067e851fba521a6f6edd896d055e3338e227d1dea08",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 369,
+  "duration_ms": 328,
   "identical_runs": 10
 }

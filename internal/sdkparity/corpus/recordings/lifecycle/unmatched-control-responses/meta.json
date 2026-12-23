@@ -1,9 +1,9 @@
 {
   "scenario": "lifecycle/unmatched-control-responses",
   "scenario_sha256": "399f9023bd62862ca092144866de015449c4c4cf95b230def5c215a46ff1b3a6",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 564,
+  "duration_ms": 152,
   "identical_runs": 10
 }

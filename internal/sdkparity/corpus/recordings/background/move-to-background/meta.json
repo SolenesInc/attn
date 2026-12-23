@@ -1,9 +1,9 @@
 {
   "scenario": "background/move-to-background",
   "scenario_sha256": "b41af9369df689debb85c119c226699c1ff3697b76ffe6f15d5b22ebec32f740",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 5405,
+  "duration_ms": 5387,
   "identical_runs": 10
 }

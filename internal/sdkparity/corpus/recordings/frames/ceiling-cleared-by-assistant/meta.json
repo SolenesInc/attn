@@ -1,9 +1,9 @@
 {
   "scenario": "frames/ceiling-cleared-by-assistant",
   "scenario_sha256": "0b223897654a59f8637cf663fb641e8412702d82e072fbb1fefba5252b379b77",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 1916,
+  "duration_ms": 1650,
   "identical_runs": 10
 }

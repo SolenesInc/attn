@@ -1,9 +1,9 @@
 {
   "scenario": "spawn/question-preview-format-from-option-and-env",
   "scenario_sha256": "645bb68231e001c9256a8aed59de429cd56b7201efc853d51bec378fdb5af433",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 155,
+  "duration_ms": 162,
   "identical_runs": 10
 }

@@ -1,9 +1,9 @@
 {
   "scenario": "frames/probe-capture.stdout-system-ui_invalidate",
   "scenario_sha256": "d9502d0d50d7c94f4fff33bb1bc6381d8307ee914876aafb83aeaf1da427835c",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 157,
+  "duration_ms": 177,
   "identical_runs": 10
 }

@@ -1,9 +1,9 @@
 {
   "scenario": "permissions/ask-every-member",
   "scenario_sha256": "48cb6a3ac4759b998320cd72b1ec36e5c4ac9e1677abcbbb50bc60ee2aad0cd8",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 143,
+  "duration_ms": 158,
   "identical_runs": 10
 }

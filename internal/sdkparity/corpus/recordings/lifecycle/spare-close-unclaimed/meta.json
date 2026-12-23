@@ -1,9 +1,9 @@
 {
   "scenario": "lifecycle/spare-close-unclaimed",
   "scenario_sha256": "fd7505f3354eb6651124264161d62b02f1894edc786516954ca906cb4e45769d",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 273,
+  "duration_ms": 248,
   "identical_runs": 10
 }

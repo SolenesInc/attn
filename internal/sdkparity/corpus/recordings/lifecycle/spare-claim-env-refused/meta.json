@@ -1,9 +1,9 @@
 {
   "scenario": "lifecycle/spare-claim-env-refused",
   "scenario_sha256": "04b2bbabf969e8a2d6a93fe0e7e8e165e0e2472543b8c329cc56a871ffef25b3",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 254,
+  "duration_ms": 261,
   "identical_runs": 10
 }

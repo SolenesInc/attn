@@ -1,6 +1,6 @@
 # Turns
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) sends prompts and yields the frames of a turn. Each statement cites the scenario that shows it. A scenario runs the real CLI against the fake API unless it says it runs the scripted CLI.
+How the SDK at the pin sends prompts and yields the frames of a turn. Each statement cites the scenario that shows it. A scenario runs the real CLI against the fake API unless it says it runs the scripted CLI.
 
 ## Prompts on stdin
 

@@ -1,4 +1,4 @@
-{"seq":1,"t":6.144,"dir":"in","line":{"request_id":"iga6qxdr93i","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
-{"seq":2,"t":6.704,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"answer with a bad flag"}]},"parent_tool_use_id":null}}
-{"seq":3,"t":87.261,"dir":"stderr","raw":"error: unknown option '--no-such-flag'"}
-{"seq":4,"t":91.784,"dir":"exit","code":1}
+{"seq":1,"t":2.096,"dir":"in","line":{"request_id":"1y4pd0vexf4","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":2.307,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"answer with a bad flag"}]},"parent_tool_use_id":null}}
+{"seq":3,"t":38.595,"dir":"stderr","raw":"error: unknown option '--no-such-flag'"}
+{"seq":4,"t":41.957,"dir":"exit","code":1}

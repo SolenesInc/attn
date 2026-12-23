@@ -1,9 +1,9 @@
 {
   "scenario": "frames/keep-alive",
   "scenario_sha256": "2f2ea9d599c29a12c0b0cd90df4b6c30cef1bc4a1e5a75fa1f769c4bc1e2f323",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 312,
+  "duration_ms": 147,
   "identical_runs": 10
 }

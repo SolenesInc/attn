@@ -1,6 +1,6 @@
 # Frames
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) yields frames, ends a run and reads the lines a CLI writes. Each statement cites the scenario or probe that shows it.
+How the SDK at the pin yields frames, ends a run and reads the lines a CLI writes. Each statement cites the scenario or probe that shows it.
 
 ## The SDK yields every frame except its own
 

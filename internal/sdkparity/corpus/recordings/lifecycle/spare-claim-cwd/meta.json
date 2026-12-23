@@ -1,9 +1,9 @@
 {
   "scenario": "lifecycle/spare-claim-cwd",
   "scenario_sha256": "25f498d8ee23db7c8c7206d64bf1f9a405fb42c33ea7205be1a7783080604e19",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 314,
+  "duration_ms": 309,
   "identical_runs": 10
 }

@@ -1,9 +1,9 @@
 {
   "scenario": "control/probe-wire.control_request-cancel_async_message",
   "scenario_sha256": "d356f083d980bc95def3127c1c3cae34bd3df80ed9dc1e10530be4bd5f507412",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 220,
+  "duration_ms": 145,
   "identical_runs": 10
 }

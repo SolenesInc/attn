@@ -1,9 +1,9 @@
 {
   "scenario": "mcp/elicitation-no-handler",
   "scenario_sha256": "e2d554d81c8f6096820131c49a021e550a00ed02befbfed27c84f4f18e9fcb23",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 333,
+  "duration_ms": 322,
   "identical_runs": 10
 }

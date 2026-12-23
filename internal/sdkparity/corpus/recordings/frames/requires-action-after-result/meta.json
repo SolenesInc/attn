@@ -1,9 +1,9 @@
 {
   "scenario": "frames/requires-action-after-result",
   "scenario_sha256": "7a380588122169bf03a3320c937356ab99729a5214d7ddd86ba46fced474eae4",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 451,
+  "duration_ms": 492,
   "identical_runs": 10
 }

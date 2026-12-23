@@ -1,9 +1,9 @@
 {
   "scenario": "permissions/set-permission-mode",
   "scenario_sha256": "23558653baeb9675da066516b34df2d41dbb702df2e576472147e120ed706958",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 398,
+  "duration_ms": 337,
   "identical_runs": 10
 }

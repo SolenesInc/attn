@@ -1,9 +1,9 @@
 {
   "scenario": "interrupt/during-subagent",
   "scenario_sha256": "105887c154429e88ac865278b3e90719eb96358e3b1f448da0c4e3dec7298583",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 370,
+  "duration_ms": 381,
   "identical_runs": 10
 }

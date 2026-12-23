@@ -138,3 +138,4 @@ member:SlashCommand.*                                             passthrough   
 
 # CHANGELOG from the floor (CLI 2.1.349) up to the pin, and each older entry a scenario names
 changelog:0.3.352#12  not-applicable  a CLI change to a value in the account info, carried raw
+changelog:0.3.354#9  not-applicable  a CLI fix to /fast after set_model; the set_model request is unchanged

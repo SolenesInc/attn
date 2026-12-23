@@ -1,9 +1,9 @@
 {
   "scenario": "lifecycle/spare-claim-additional-directories",
   "scenario_sha256": "4c43c1437731cfc0d9ba9c4ee2f38cd8a33ee668365f9e2f0130f1b93e3a6061",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 337,
+  "duration_ms": 314,
   "identical_runs": 10
 }

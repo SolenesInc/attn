@@ -1,9 +1,9 @@
 {
   "scenario": "mcp/sdk-tool",
   "scenario_sha256": "1a8f1599cde610db90ab1e7e6c060b15545ceaad078149a183de76b16e3b74f2",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 327,
+  "duration_ms": 330,
   "identical_runs": 10
 }

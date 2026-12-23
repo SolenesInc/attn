@@ -960,7 +960,7 @@ func TestAClaudeChatThatCompactsByItselfNotesOneCompactionWithItsSizes(t *testin
 			compactions = append(compactions, n)
 		}
 	}
-	want := chatlog.Compaction{Trigger: chatlog.CompactFull, Before: 980009, After: 2900}
+	want := chatlog.Compaction{Trigger: chatlog.CompactFull, Before: 980009, After: 2901}
 	if len(compactions) != 1 || compactions[0].Event != chatlog.NoticeCompacted || *compactions[0].Compaction != want {
 		t.Fatalf("the chat notes the compactions %s, want one compacted with %+v", jsonOf(t, compactions), want)
 	}

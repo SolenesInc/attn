@@ -1,9 +1,9 @@
 {
   "scenario": "turns/one-word-reply",
   "scenario_sha256": "0560b7c336cae6cd9eaf422398dfb0646f8a085b239dd6c9ddcda04d7323abf3",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 335,
+  "duration_ms": 302,
   "identical_runs": 10
 }

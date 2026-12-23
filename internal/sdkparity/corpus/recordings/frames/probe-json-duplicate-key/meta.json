@@ -1,9 +1,9 @@
 {
   "scenario": "frames/probe-json-duplicate-key",
   "scenario_sha256": "2d17951469280da315527ce41ec808135d3b981876baf6c827b408e3fc4f14be",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 247,
+  "duration_ms": 152,
   "identical_runs": 10
 }

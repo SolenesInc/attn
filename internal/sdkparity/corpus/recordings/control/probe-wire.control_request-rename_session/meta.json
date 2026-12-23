@@ -1,9 +1,9 @@
 {
   "scenario": "control/probe-wire.control_request-rename_session",
   "scenario_sha256": "acc27d93e7085da3e108306a85be99a1dd06440798ea504eb5b2a8ab209637d4",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 184,
+  "duration_ms": 155,
   "identical_runs": 10
 }

@@ -1,9 +1,9 @@
 {
   "scenario": "sessions/resume-reply",
   "scenario_sha256": "24b3d4e7999fea19383dc94808b10a399ba9e5267049eb1cf9d9cf0ef14f818e",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 594,
+  "duration_ms": 470,
   "identical_runs": 10
 }

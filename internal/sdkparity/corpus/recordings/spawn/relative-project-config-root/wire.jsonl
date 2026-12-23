@@ -1,4 +1,4 @@
-{"seq":1,"t":13.028,"dir":"in","line":{"request_id":"nqjdtzorqep","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
-{"seq":2,"t":13.268,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"with a relative config root"}]},"parent_tool_use_id":null}}
-{"seq":3,"t":80.058,"dir":"stderr","raw":"Error: --project-config-root must be an absolute local path"}
-{"seq":4,"t":83.712,"dir":"exit","code":1}
+{"seq":1,"t":2.658,"dir":"in","line":{"request_id":"gsxsy4oymqt","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":2.802,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"with a relative config root"}]},"parent_tool_use_id":null}}
+{"seq":3,"t":32.033,"dir":"stderr","raw":"Error: --project-config-root must be an absolute local path"}
+{"seq":4,"t":35.386,"dir":"exit","code":1}

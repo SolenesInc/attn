@@ -1,4 +1,4 @@
-{"seq":1,"t":1.658,"dir":"in","line":{"request_id":"g9prbbxkoxw","type":"control_request","request":{"subtype":"initialize","hooks":{"PreToolUse":[{"matcher":"Bash","hookCallbackIds":["hook_0"],"onFailure":"block"}]},"systemPrompt":[""]}}}
-{"seq":2,"t":2.094,"dir":"out","line":{"response":{"request_id":"g9prbbxkoxw","response":{"claude_code_version":"2.1.353","hook_on_failure_supported":true,"hooks_applied":false},"subtype":"success"},"type":"control_response"}}
-{"seq":3,"t":5.947,"dir":"stdin_end"}
-{"seq":4,"t":5.968,"dir":"exit","code":0}
+{"seq":1,"t":1.603,"dir":"in","line":{"request_id":"49m4ouhhao2","type":"control_request","request":{"subtype":"initialize","hooks":{"PreToolUse":[{"matcher":"Bash","hookCallbackIds":["hook_0"],"onFailure":"block"}]},"systemPrompt":[""]}}}
+{"seq":2,"t":1.923,"dir":"out","line":{"response":{"request_id":"49m4ouhhao2","response":{"claude_code_version":"2.1.353","hook_on_failure_supported":true,"hooks_applied":false},"subtype":"success"},"type":"control_response"}}
+{"seq":3,"t":5.108,"dir":"stdin_end"}
+{"seq":4,"t":5.134,"dir":"exit","code":0}

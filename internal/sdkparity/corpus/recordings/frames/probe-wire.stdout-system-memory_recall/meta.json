@@ -1,9 +1,9 @@
 {
   "scenario": "frames/probe-wire.stdout-system-memory_recall",
   "scenario_sha256": "83ecd6476edab2c9534db7e2d7512035bb1b8d223953cb7622029e4b3c4494e4",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 263,
+  "duration_ms": 149,
   "identical_runs": 10
 }

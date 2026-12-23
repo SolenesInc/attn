@@ -1,9 +1,9 @@
 {
   "scenario": "mcp/elicitation-accepted",
   "scenario_sha256": "9a8732dac1ede75edf7911361a4607ac51f74d8fbf4154d153db21923c217ffc",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 344,
+  "duration_ms": 336,
   "identical_runs": 10
 }

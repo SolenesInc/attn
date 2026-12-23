@@ -1,9 +1,9 @@
 {
   "scenario": "errors/rate-limit-429",
   "scenario_sha256": "daea1c9632afe57782d3f65b27ee44109e79b256c04e5ce77bee6d7ba43c1962",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 902,
+  "duration_ms": 914,
   "identical_runs": 10
 }

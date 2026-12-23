@@ -1,9 +1,9 @@
 {
   "scenario": "control/usage",
   "scenario_sha256": "e2371ea076bd5a17732efefd5d917e87d2c33427970c2b1c2a8d1b6b1a9b3766",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 391,
+  "duration_ms": 302,
   "identical_runs": 10
 }

@@ -1,9 +1,9 @@
 {
   "scenario": "lifecycle/startup-hook-open-at-expiry",
   "scenario_sha256": "cc3516d47ba6c99274def2d5f02ccba5f2e99a31813843f8916d97f8561ede89",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 1159,
+  "duration_ms": 1141,
   "identical_runs": 10
 }

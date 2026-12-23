@@ -1,9 +1,9 @@
 {
   "scenario": "permissions/prompt-tool-name",
   "scenario_sha256": "1eefb2eb855abed5f35ebdfc650acde9d7ceaae91f8e6310c7fc9b6a0a622467",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 324,
+  "duration_ms": 327,
   "identical_runs": 10
 }

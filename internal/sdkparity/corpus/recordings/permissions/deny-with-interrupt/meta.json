@@ -1,9 +1,9 @@
 {
   "scenario": "permissions/deny-with-interrupt",
   "scenario_sha256": "96b135c5a911574a523e6718f7381506b2417bc434954a18c4bc069f62e767a9",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 340,
+  "duration_ms": 325,
   "identical_runs": 10
 }

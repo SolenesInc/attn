@@ -1,9 +1,9 @@
 {
   "scenario": "frames/probe-enum-SDKSessionStateChangedMessage.state-running",
   "scenario_sha256": "2c1021b9843ae68ae09201f28a978520abb1b5d17d025b482597b254648cbcda",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 161,
+  "duration_ms": 151,
   "identical_runs": 10
 }

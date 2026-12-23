@@ -1,6 +1,6 @@
 # Kinds
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) yields the stdout kinds that neither turns, frames nor context cover. Each statement cites the scenario that shows it. The SDK yields every kind on this page unchanged and in order, as `frames.md` states for every frame the SDK does not consume.
+How the SDK at the pin yields the stdout kinds that neither turns, frames nor context cover. Each statement cites the scenario that shows it. The SDK yields every kind on this page unchanged and in order, as `frames.md` states for every frame the SDK does not consume.
 
 ## Kinds the CLI wrote
 

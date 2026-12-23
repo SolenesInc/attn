@@ -1,11 +1,11 @@
-{"seq":1,"t":3.923,"dir":"in","line":{"request_id":"ubgnm9uvch","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
-{"seq":2,"t":6.75,"dir":"out","line":{"response":{"request_id":"ubgnm9uvch","response":{},"subtype":"success"},"type":"control_response"}}
-{"seq":3,"t":6.848,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"say hello"}]},"parent_tool_use_id":null}}
-{"seq":4,"t":7.854,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"running","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000002"}}
-{"seq":5,"t":7.915,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
-{"seq":6,"t":7.941,"dir":"out","line":{"type":"stream_event","event":{"type":"message_start","message":{"content":[],"id":"msg_scripted","model":"claude-opus-5-5","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"input_tokens":1,"output_tokens":1}}},"session_id":"00000000-0000-4000-8000-000000000001","parent_tool_use_id":null,"uuid":"00000000-0000-4000-8000-000000000004"}}
-{"seq":7,"t":1509.145,"dir":"out","line":{"type":"control_request","request_id":"a1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"true"},"tool_use_id":"toolu_ask1"}}}
-{"seq":8,"t":1512.087,"dir":"in","line":{"type":"control_response","response":{"subtype":"success","request_id":"a1","response":{"behavior":"allow","updatedInput":{"command":"true"},"toolUseID":"toolu_ask1"}}}}
-{"seq":9,"t":1513.545,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"idle","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000009"}}
-{"seq":10,"t":1516.841,"dir":"stdin_end"}
-{"seq":11,"t":1516.931,"dir":"exit","code":0}
+{"seq":1,"t":1.673,"dir":"in","line":{"request_id":"nhvyir0fe9","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":2.008,"dir":"out","line":{"response":{"request_id":"nhvyir0fe9","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":3,"t":2.057,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"say hello"}]},"parent_tool_use_id":null}}
+{"seq":4,"t":2.121,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"running","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000002"}}
+{"seq":5,"t":2.159,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
+{"seq":6,"t":2.175,"dir":"out","line":{"type":"stream_event","event":{"type":"message_start","message":{"content":[],"id":"msg_scripted","model":"claude-opus-5-5","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"input_tokens":1,"output_tokens":1}}},"session_id":"00000000-0000-4000-8000-000000000001","parent_tool_use_id":null,"uuid":"00000000-0000-4000-8000-000000000004"}}
+{"seq":7,"t":1502.58,"dir":"out","line":{"type":"control_request","request_id":"a1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"true"},"tool_use_id":"toolu_ask1"}}}
+{"seq":8,"t":1504.536,"dir":"in","line":{"type":"control_response","response":{"subtype":"success","request_id":"a1","response":{"behavior":"allow","updatedInput":{"command":"true"},"toolUseID":"toolu_ask1"}}}}
+{"seq":9,"t":1504.64,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"idle","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000009"}}
+{"seq":10,"t":1505.818,"dir":"stdin_end"}
+{"seq":11,"t":1505.865,"dir":"exit","code":0}

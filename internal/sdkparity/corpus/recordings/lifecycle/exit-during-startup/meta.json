@@ -1,9 +1,9 @@
 {
   "scenario": "lifecycle/exit-during-startup",
   "scenario_sha256": "94df474b5c6512e50c234e442cfa701ad451a0691a2aa9e43a6326d22eda3697",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 176,
+  "duration_ms": 146,
   "identical_runs": 10
 }
