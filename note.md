@@ -1,0 +1,1 @@
+Block mixed-content Chromium downloads when an HTTPS page opens an HTTP download in a new tab (Cmd-click, middle-click, background popup, or frame window) and when an HTTPS URL redirects to HTTP in a fresh or empty tab.
