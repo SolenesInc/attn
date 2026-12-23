@@ -291,6 +291,7 @@ func TestAPhoneGetsASmallerCopyOfALargePictureWhichLeavesWithItsChat(t *testing.
 	}
 	fake := acpChatFake(fakeagent.Codex)
 	w := newWorld(t, fake.harness)
+	copying := w.PauseEvery(pausepoint.ChatPictureCopying)
 	app := w.TrustedApp()
 	setSetting(t, app, "phone_access_enabled", "true")
 	session := fake.idle(t, w, app)
@@ -304,7 +305,7 @@ func TestAPhoneGetsASmallerCopyOfALargePictureWhichLeavesWithItsChat(t *testing.
 		height  int
 	}{
 		{"many bytes", testworld.NoisePNG(t, 1, 1200, 600), 1200, 600},
-		{"few bytes and many pixels", flat(6000, 3000), 6000, 3000},
+		{"few bytes and many pixels", flat(3600, 1800), 3600, 1800},
 	} {
 		id, err := pasteIntoChat(app, session, large.picture)
 		if err != nil {
@@ -313,7 +314,13 @@ func TestAPhoneGetsASmallerCopyOfALargePictureWhichLeavesWithItsChat(t *testing.
 		pasted = append(pasted, id)
 		first := homegateway.HomeGatewayChatPicture{Cmd: "chat_picture", RequestID: "first", SessionID: session, PictureID: id}
 		phone.send(first)
+		copying.Await()
 		other.send(first)
+		phone.send(homegateway.HomeGatewayPing{Cmd: "ping"})
+		var pong homegateway.HomeGatewayPong
+		phone.next("pong", &pong)
+		requireSubmitted(t, "words sent while the home makes the copy", phone.submitToChat(session, large.name, large.name))
+		copying.Release()
 		mimeType, data, refusal := phone.picture(session, id)
 		shown, format, err := image.DecodeConfig(bytes.NewReader(data))
 		if err != nil || mimeType != "image/"+format {

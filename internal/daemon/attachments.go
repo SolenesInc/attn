@@ -419,6 +419,9 @@ func (d *Daemon) chatPictureFile(profileID string, session protocol.SessionID, i
 }
 
 func (d *Daemon) chatPictures(profileID string, session protocol.SessionID, ids []string) ([]protocol.SessionPlacePicture, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
 	d.home.attachmentMu.Lock()
 	defer d.home.attachmentMu.Unlock()
 	var pictures []protocol.SessionPlacePicture

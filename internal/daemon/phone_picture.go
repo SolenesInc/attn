@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/victorarias/attn/internal/pausepoint"
 	"golang.org/x/image/draw"
 )
 
@@ -54,6 +55,7 @@ func phonePicture(mediaType, original string) (string, string, error) {
 }
 
 func writePhonePicture(source io.Reader, smaller string) error {
+	pausepoint.At(pausepoint.ChatPictureCopying)
 	full, err := png.Decode(source)
 	if err != nil {
 		return err

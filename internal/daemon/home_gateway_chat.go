@@ -130,6 +130,11 @@ func (d *Daemon) homeGatewayChatRows(conn *homeGatewayConn, command homegateway.
 	return nil
 }
 
+func (d *Daemon) homeGatewayChatPictureLater(conn *homeGatewayConn, command homegateway.HomeGatewayChatPicture) error {
+	d.life.Go("homeGatewayChatPicture", func() { _ = d.homeGatewayChatPicture(conn, command) })
+	return nil
+}
+
 func (d *Daemon) homeGatewayChatPicture(conn *homeGatewayConn, command homegateway.HomeGatewayChatPicture) error {
 	d.home.attachmentMu.Lock()
 	mediaType, file, err := d.chatPictureFile(conn.phone.ProfileID, protocol.SessionID(command.SessionID), command.PictureID)

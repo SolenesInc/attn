@@ -38,7 +38,7 @@ var homeGatewayCommands = map[string]homeGatewayCommand{
 	"ask_seed_mentions":    homeGatewayServes((*Daemon).homeGatewayAskSeedMentions, askSeedMentionsUnread),
 	"chat_approve":         homeGatewayServes((*Daemon).homeGatewayChatApproveLater, chatApproveUnread),
 	"chat_continue":        homeGatewayServes((*Daemon).homeGatewayChatContinue, chatResultUnread),
-	"chat_picture":         homeGatewayServes((*Daemon).homeGatewayChatPicture, chatPictureUnread),
+	"chat_picture":         homeGatewayServes((*Daemon).homeGatewayChatPictureLater, chatPictureUnread),
 	"chat_rows":            homeGatewayServes((*Daemon).homeGatewayChatRows, chatRowsUnread),
 	"chat_stop":            homeGatewayServes((*Daemon).homeGatewayChatStop, chatResultUnread),
 	"chat_watch":           homeGatewayServes((*Daemon).homeGatewayChatWatch, chatWatchUnread),

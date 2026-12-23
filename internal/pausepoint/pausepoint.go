@@ -218,6 +218,7 @@ const (
 	AskFilesDiscarding             = "ask-files-discarding"
 	ChatWatchCarried               = "chat-watch-carried"
 	ChatRowsRead                   = "chat-rows-read"
+	ChatPictureCopying             = "chat-picture-copying"
 	ChatBatchCommitting            = "chat-batch-committing"
 	ChatBatchCommitted             = "chat-batch-committed"
 	ChatLineWritten                = "chat-line-written"
