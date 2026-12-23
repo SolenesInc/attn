@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "5fd587c6acc754b5664077f01250293344ddd5ea",
+  "head": "eeda428b8634840fea254e2ab5650f9559a73145",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 340.881,
+    "ranOn": "eeda428b8634840fea254e2ab5650f9559a73145"
+  },
+  "noMediaReason": "No visible surface changes: CLI commands and guide text only",
+  "recordings": []
+}
