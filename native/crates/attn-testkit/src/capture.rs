@@ -216,9 +216,10 @@ impl CaptureRuntime {
         for update in updates {
             self.runtime.update(update);
         }
-        self.frame();
-        while self.runtime.has_pending_input() {
+        let mut draws = crate::frames::woken(&mut self.runtime);
+        while draws {
             self.frame();
+            draws = self.runtime.has_pending_input() || self.runtime.needs_commit();
         }
     }
 

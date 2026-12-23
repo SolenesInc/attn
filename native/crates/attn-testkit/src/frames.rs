@@ -4,7 +4,7 @@ use rune::render::{Instance, Kind};
 
 /// Wakes `rt` as the app wakes its window, and tells whether a frame follows. A window at rest
 /// polls first, and draws only when the poll changed the view or asked for the next frame.
-pub(crate) fn woken(rt: &mut Runtime<State>) -> bool {
+pub(crate) fn woken<S: 'static>(rt: &mut Runtime<S>) -> bool {
     let draws = rt.resting_wake();
     if let Some(draws) = draws {
         rt.resting_wake_frame(draws);
