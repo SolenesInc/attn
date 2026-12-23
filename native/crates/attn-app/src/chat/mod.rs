@@ -50,7 +50,7 @@ pub(crate) struct Tiles {
     tiles: HashMap<String, Tile>,
     remembered: VecDeque<(String, Remembered)>,
     talks: HashMap<String, talk::Talk>,
-    stash: Vec<talk::StashEntry>,
+    stashes: HashMap<String, Vec<talk::StashEntry>>,
     next_stash_id: u64,
     stash_menu: Option<talk::StashMenu>,
     history_popover: Option<talk::HistoryPopover>,
@@ -63,6 +63,10 @@ pub(crate) struct Tiles {
 }
 
 impl Tiles {
+    fn stash_of(&self, profile: &str) -> &[talk::StashEntry] {
+        self.stashes.get(profile).map_or(&[], Vec::as_slice)
+    }
+
     pub(crate) fn clear_overlays(&mut self) {
         if self.stash_menu.take().is_some()
             || self.history_popover.take().is_some()
@@ -846,7 +850,7 @@ pub(crate) fn body(
             (pane, session),
             chat,
             talk,
-            (tiles, pictures),
+            (tiles, tiles.stash_of(&facts.profiles.selected), pictures),
             (chip, offline, live_card, meter),
             bot.map(|b| b.name.as_str()),
             t,

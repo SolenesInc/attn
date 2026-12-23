@@ -1153,12 +1153,12 @@ pub(super) fn dock(
     (pane, session): (&str, &str),
     chat: &Chat,
     talk: &Talk,
-    (tiles, pictures): (&Tiles, &crate::markdown::images::Pictures),
+    (tiles, stash, pictures): (&Tiles, &[StashEntry], &crate::markdown::images::Pictures),
     (chip, offline, live, meter): (Option<&ChipWords>, Option<El>, Option<El>, Option<El>),
     bot_name: Option<&str>,
     t: &Tokens,
 ) -> El {
-    let stash_count = tiles.stash.len();
+    let stash_count = stash.len();
     let stash_menu_open = tiles
         .stash_menu
         .as_ref()
@@ -1181,8 +1181,7 @@ pub(super) fn dock(
         .key(format!("tile.{pane}.chat.stash_badge"));
         chat_stash_shoulder(badge)
     });
-    let stash_drawer =
-        stash_menu_open.map(|menu| stash_menu_view(pane, session, menu, &tiles.stash, t));
+    let stash_drawer = stash_menu_open.map(|menu| stash_menu_view(pane, session, menu, stash, t));
     let waits = tiles.tiles.get(session).is_some_and(super::approval::waits);
     let mut queued = Vec::new();
     let row_key = |i: usize| format!("tile.{pane}.chat.queue_tray.{i}");
@@ -1371,15 +1370,7 @@ fn stash_menu_key_event(
             return true;
         }
         Some(crate::keymap::ScopedCommand::ChatDeleteStash) => {
-            let entry_id = {
-                let chats = &state.window.desk.chats;
-                chats
-                    .stash_menu
-                    .as_ref()
-                    .and_then(|m| chats.stash.get(m.highlighted))
-                    .map(|e| e.id)
-            };
-            if let Some(id) = entry_id {
+            if let Some(id) = highlighted_in_stash(state) {
                 delete_stash_by_id(state, pane, session, id, tx);
             }
             return true;
@@ -1403,15 +1394,7 @@ fn stash_menu_key_event(
             true
         }
         Key::Enter => {
-            let entry_id = {
-                let chats = &state.window.desk.chats;
-                chats
-                    .stash_menu
-                    .as_ref()
-                    .and_then(|m| chats.stash.get(m.highlighted))
-                    .map(|e| e.id)
-            };
-            if let Some(id) = entry_id {
+            if let Some(id) = highlighted_in_stash(state) {
                 restore_stash_by_id(state, pane, session, id, tx);
             }
             true
@@ -1420,9 +1403,25 @@ fn stash_menu_key_event(
     }
 }
 
+fn stash(state: &State) -> &[StashEntry] {
+    (state.window.desk.chats).stash_of(&state.facts.profiles.selected)
+}
+
+fn take_stashed(state: &mut State, entry_id: u64) -> Option<StashEntry> {
+    let stashes = &mut state.window.desk.chats.stashes;
+    let entries = stashes.get_mut(&state.facts.profiles.selected)?;
+    let at = entries.iter().position(|entry| entry.id == entry_id)?;
+    Some(entries.remove(at))
+}
+
+fn highlighted_in_stash(state: &State) -> Option<u64> {
+    let menu = state.window.desk.chats.stash_menu.as_ref()?;
+    stash(state).get(menu.highlighted).map(|entry| entry.id)
+}
+
 fn step_stash_highlight(state: &mut State, delta: isize) {
+    let len = stash(state).len();
     let chats = &mut state.window.desk.chats;
-    let len = chats.stash.len();
     let Some(menu) = chats.stash_menu.as_mut() else {
         return;
     };
@@ -1460,7 +1459,7 @@ fn toggle_stash_menu_from_badge(state: &mut State, pane: &str, session: &str, tx
         close_stash_menu(state, tx);
         return;
     }
-    if state.window.desk.chats.stash.is_empty() {
+    if stash(state).is_empty() {
         return;
     }
     let ret = match tx.focused() {
@@ -1483,12 +1482,11 @@ fn toggle_stash_menu_from_badge(state: &mut State, pane: &str, session: &str, tx
 }
 
 fn restore_stash_by_id(state: &mut State, pane: &str, session: &str, entry_id: u64, tx: &mut Tx) {
-    let chats = &mut state.window.desk.chats;
-    let Some(pos) = chats.stash.iter().position(|e| e.id == entry_id) else {
+    let Some(entry) = take_stashed(state, entry_id) else {
         return;
     };
-    let mut stashed = chats.stash.remove(pos).message;
-    chats.stash_menu = None;
+    let mut stashed = entry.message;
+    state.window.desk.chats.stash_menu = None;
     for held in &mut stashed.pictures {
         let size = (held.picture.width, held.picture.height);
         if let Some(png) = held.png.take() {
@@ -1512,12 +1510,11 @@ fn restore_stash_by_id(state: &mut State, pane: &str, session: &str, entry_id: u
 }
 
 fn delete_stash_by_id(state: &mut State, pane: &str, _session: &str, entry_id: u64, tx: &mut Tx) {
-    let chats = &mut state.window.desk.chats;
-    let Some(pos) = chats.stash.iter().position(|e| e.id == entry_id) else {
+    if take_stashed(state, entry_id).is_none() {
         return;
-    };
-    chats.stash.remove(pos);
-    let remaining = chats.stash.len();
+    }
+    let remaining = stash(state).len();
+    let chats = &mut state.window.desk.chats;
     if remaining == 0 {
         chats.stash_menu = None;
         chats.revision += 1;
@@ -1534,7 +1531,7 @@ fn delete_stash_by_id(state: &mut State, pane: &str, _session: &str, entry_id: u
 
 /// Moves the draft's words and pictures to the stash and leaves its files, which are on the
 /// machine of this chat's agent. Answers whether there was anything to stash.
-fn stash_draft(state: &mut State, session: &str, tx: &mut Tx) -> bool {
+fn stash_draft(state: &mut State, (profile, session): (&str, &str), tx: &mut Tx) -> bool {
     let composed = talk_of(state, session).composed();
     let files: Vec<String> = (composed.files.iter())
         .map(|file| composer_md::file_named(&file.id))
@@ -1547,7 +1544,7 @@ fn stash_draft(state: &mut State, session: &str, tx: &mut Tx) -> bool {
     if stashed.says_nothing() {
         return false;
     }
-    if state.window.desk.chats.stash.len() >= MAX_STASH {
+    if (state.window.desk.chats).stash_of(profile).len() >= MAX_STASH {
         (state.window).notify(format!("Stash is full ({MAX_STASH} prompts)."), tx);
         return true;
     }
@@ -1557,7 +1554,7 @@ fn stash_draft(state: &mut State, session: &str, tx: &mut Tx) -> bool {
         .collect();
     if !unread.is_empty() {
         for id in unread {
-            read_to_stash(state, session, id, tx);
+            read_to_stash(state, (profile, session), id, tx);
         }
         return true;
     }
@@ -1575,20 +1572,25 @@ fn stash_draft(state: &mut State, session: &str, tx: &mut Tx) -> bool {
         message: stashed,
         thumbnails,
     };
-    chats.stash.insert(0, entry);
+    let entries = chats.stashes.entry(profile.to_owned()).or_default();
+    entries.insert(0, entry);
     let talk = chats.talks.entry(session.to_owned()).or_default();
     talk.compose([Message {
         files: composed.files,
         ..Message::default()
     }]);
     talk.history_nav = None;
+    let left = std::mem::take(&mut talk.pictures);
     chats.revision += 1;
+    for at in left {
+        let_go(state, session, &at.held.picture.id, tx);
+    }
     true
 }
 
 /// Reads a picture that a stop took back from the home, then stashes the draft that holds it.
-fn read_to_stash(state: &mut State, session: &str, id: String, tx: &mut Tx) {
-    let session = session.to_owned();
+fn read_to_stash(state: &mut State, (profile, session): (&str, &str), id: String, tx: &mut Tx) {
+    let (profile, session) = (profile.to_owned(), session.to_owned());
     crate::files::read_picture(
         state,
         crate::files::attachment(id.clone()),
@@ -1610,7 +1612,7 @@ fn read_to_stash(state: &mut State, session: &str, id: String, tx: &mut Tx) {
                 }
             }
             if talk.attached().iter().all(|at| at.held.png.is_some()) {
-                stash_draft(state, &session, tx);
+                stash_draft(state, (&profile, &session), tx);
             }
         },
         tx,
@@ -1629,14 +1631,15 @@ fn smart_stash(state: &mut State, pane: &str, session: &str, tx: &mut Tx) {
         close_stash_menu(state, tx);
         return;
     }
-    if stash_draft(state, session, tx) {
+    let profile = state.facts.profiles.selected.clone();
+    if stash_draft(state, (&profile, session), tx) {
         return;
     }
-    let count = state.window.desk.chats.stash.len();
+    let count = stash(state).len();
     match count {
         0 => {}
         1 => {
-            let entry_id = state.window.desk.chats.stash[0].id;
+            let entry_id = stash(state)[0].id;
             restore_stash_by_id(state, pane, session, entry_id, tx);
         }
         _ => {
