@@ -1,0 +1,1 @@
+When a chat's instructions change, a Codex agent now reads the new ones in front of its next message. Before, the change stayed unread until the chat compacted, so a Codex bot kept following instructions the user had already replaced.
