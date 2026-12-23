@@ -977,42 +977,41 @@ func (d *Daemon) runSeedPulse(_ context.Context, c command.Caller, args command.
 	return result, nil
 }
 
-func (d *Daemon) handleGardenBedSaveWS(client *wsClient, msg *protocol.GardenBedSaveMessage) {
+func (d *Daemon) handleGardenBedSaveWS(call appCall, msg *protocol.GardenBedSaveMessage) {
+	client := call.client
 	reply := protocol.GardenBedSaveResultMessage{
 		Event:     protocol.EventGardenBedSaveResult,
 		RequestID: msg.RequestID,
 	}
-	profileID := client.selectedProfile()
+	profileID := call.profile
 	if profileID == "" {
 		reply.Error = protocol.Ptr("no profile selected")
 		d.sendToClient(client, reply)
 		return
 	}
-	d.life.Go("gardenBedSave", func() {
-		ctx := d.life.Context()
-		var (
-			res *protocol.SeedBedResult
-			err error
-		)
-		if id := strings.TrimSpace(protocol.Deref(msg.ID)); id == "" {
-			res, err = d.seedBedAdd(ctx, command.Caller{}, profileID, msg.Name, protocol.Deref(msg.Note), msg.Repos)
-		} else {
-			res, err = d.seedBedSet(ctx, command.Caller{}, profileID, id, bedPatch{
-				name:     protocol.Ptr(msg.Name),
-				note:     protocol.Deref(msg.Note),
-				setNote:  true,
-				repos:    msg.Repos,
-				setRepos: true,
-			})
-		}
-		if err != nil {
-			reply.Error = protocol.Ptr(err.Error())
-		} else {
-			reply.Success = true
-			reply.Bed = &res.Bed
-		}
-		d.sendToClient(client, reply)
-	})
+	ctx := d.life.Context()
+	var (
+		res *protocol.SeedBedResult
+		err error
+	)
+	if id := strings.TrimSpace(protocol.Deref(msg.ID)); id == "" {
+		res, err = d.seedBedAdd(ctx, command.Caller{}, profileID, msg.Name, protocol.Deref(msg.Note), msg.Repos)
+	} else {
+		res, err = d.seedBedSet(ctx, command.Caller{}, profileID, id, bedPatch{
+			name:     protocol.Ptr(msg.Name),
+			note:     protocol.Deref(msg.Note),
+			setNote:  true,
+			repos:    msg.Repos,
+			setRepos: true,
+		})
+	}
+	if err != nil {
+		reply.Error = protocol.Ptr(err.Error())
+	} else {
+		reply.Success = true
+		reply.Bed = &res.Bed
+	}
+	d.sendToClient(client, reply)
 }
 
 func (d *Daemon) handleGardenBedDeleteWS(client *wsClient, msg *protocol.GardenBedDeleteMessage) {

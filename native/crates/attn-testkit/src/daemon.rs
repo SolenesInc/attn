@@ -8,6 +8,7 @@ use std::thread::JoinHandle;
 use attn_client::Pulse;
 
 use crate::courier::{Owners, rows_frame};
+use attn_protocol::go_values::IMAGE_FILE_TYPES;
 use attn_protocol::{
     Harness, HarnessAdapter, HarnessCatalogMessage, HarnessOptions, HarnessProvider,
     InitialStateMessage, PROTOCOL_VERSION,
@@ -145,6 +146,7 @@ struct Log {
     requests: Vec<(usize, Request)>,
     traffic: Traffic,
     attempts: usize,
+    downloads: usize,
     starts: usize,
     connections: Vec<Connection>,
     opened: usize,
@@ -160,6 +162,8 @@ struct Shared {
     log: Mutex<Log>,
     pulse: Pulse,
     rewrite: Mutex<Option<Rewrite>>,
+    files: Arc<Mutex<Vec<Vec<u8>>>>,
+    app_host: Arc<Mutex<String>>,
 }
 
 /// The `migration-failure.json` a daemon leaves when a data migration fails at start.
@@ -215,6 +219,8 @@ impl Daemon {
             log: Mutex::new(Log::default()),
             pulse,
             rewrite: Mutex::new(None),
+            files: Arc::default(),
+            app_host: Arc::default(),
         });
         let listener = std::net::TcpListener::bind("127.0.0.1:0")
             .expect("a loopback port for the scripted daemon");
@@ -245,6 +251,7 @@ impl Daemon {
         };
         let sizes: Arc<Mutex<HashMap<String, (Value, Value)>>> = Arc::default();
         let resized = sizes.clone();
+        daemon.on_file_open(|_| Ok(Vec::new()));
         daemon.on("pty_resize", move |request| {
             let id = request["id"].as_str().unwrap_or_default().to_owned();
             let size = (request["cols"].clone(), request["rows"].clone());
@@ -329,6 +336,7 @@ impl Daemon {
         let mut script = self.shared.script.lock().unwrap();
         machine_id.clone_into(&mut script.machine_id);
         script.home = Some(home.into());
+        machine_id.clone_into(&mut self.shared.app_host.lock().unwrap());
     }
 
     /// The token this daemon minted. The world's app presents `CLIENT_TOKEN`.
@@ -356,6 +364,56 @@ impl Daemon {
             Box::new(move |request| reply(request).into_replies()),
         );
         self
+    }
+
+    /// Opens the files the app asks for by address, as `file_open` does: `file` gives the bytes at
+    /// an address, which the app then reads with the ticket it was answered, or refuses with why.
+    /// A file brought to the machine that has it keeps its path, and one brought to another lands
+    /// in `/brought`. Until a test scripts this, every address opens an empty file.
+    pub fn on_file_open(
+        &self,
+        file: impl Fn(&Value) -> Result<Vec<u8>, String> + Send + 'static,
+    ) -> &Daemon {
+        let (files, app_host) = (self.shared.files.clone(), self.shared.app_host.clone());
+        let file = Arc::new(Mutex::new(file));
+        let brought = file.clone();
+        self.on("file_open", move |request| {
+            let read = file.lock().unwrap()(&request["address"]);
+            match read {
+                Ok(bytes) => {
+                    let place = place_of(&request["address"]);
+                    let here = host_of(&place) == *app_host.lock().unwrap();
+                    let mut files = files.lock().unwrap();
+                    files.push(bytes);
+                    json!({
+                        "event": "file_open_result", "success": true,
+                        "file": {
+                            "ticket": format!("ticket-{}", files.len() - 1),
+                            "name": name_of(&place),
+                            "media_type": media_type_of(&request["address"]), "version": "1",
+                            "bytes": files[files.len() - 1].len(),
+                            "path_here": here.then(|| place["path"].clone()),
+                            "place": place,
+                        },
+                    })
+                }
+                Err(why) => json!({"event": "file_open_result", "success": false, "error": why}),
+            }
+        })
+        .on("file_bring", move |request| {
+            let place = place_of(&request["address"]);
+            let read = brought.lock().unwrap()(&request["address"]);
+            match read {
+                Ok(_) if host_of(&place) == host_of(request) => {
+                    json!({"event": "file_bring_result", "success": true, "path": place["path"]})
+                }
+                Ok(_) => {
+                    let path = format!("/brought/{}", name_of(&place));
+                    json!({"event": "file_bring_result", "success": true, "path": path})
+                }
+                Err(why) => json!({"event": "file_bring_result", "success": false, "error": why}),
+            }
+        })
     }
 
     /// Answers successive `cmd` requests in order. `Answer::Hold` leaves one unanswered, for
@@ -624,6 +682,11 @@ impl Daemon {
         self.shared.log.lock().unwrap().attempts
     }
 
+    /// Files the app downloaded with the ticket of a `file_open`.
+    pub fn downloads(&self) -> usize {
+        self.shared.log.lock().unwrap().downloads
+    }
+
     pub fn traffic(&self) -> Traffic {
         self.shared.log.lock().unwrap().traffic
     }
@@ -750,6 +813,24 @@ async fn connection(shared: Arc<Shared>, mut stream: TcpStream) {
     }
     if let Some(id) = artifact_host(&head) {
         return artifact_events(shared, id, &head, stream).await;
+    }
+    if head.starts_with(b"GET /file/") {
+        shared.log.lock().unwrap().downloads += 1;
+        let bytes = asked_file(&shared, &head);
+        let status = if bytes.is_some() {
+            "200 OK"
+        } else {
+            "404 Not Found"
+        };
+        let bytes = bytes.unwrap_or_default();
+        let answer = format!(
+            "HTTP/1.0 {status}\r\nContent-Length: {}\r\n\r\n",
+            bytes.len()
+        );
+        if stream.write_all(answer.as_bytes()).await.is_ok() {
+            let _ = stream.write_all(&bytes).await;
+        }
+        return;
     }
     shared.log.lock().unwrap().attempts += 1;
     shared.pulse.beat();
@@ -1079,6 +1160,13 @@ async fn artifact_events(shared: Arc<Shared>, id: String, head: &[u8], mut strea
     shared.pulse.beat();
 }
 
+fn asked_file(shared: &Shared, head: &[u8]) -> Option<Vec<u8>> {
+    let head = String::from_utf8_lossy(head);
+    let ticket = head.split(' ').nth(1)?.strip_prefix("/file/ticket-")?;
+    let files = shared.files.lock().unwrap();
+    files.get(ticket.parse::<usize>().ok()?).cloned()
+}
+
 async fn read_head(stream: &mut TcpStream) -> Option<Vec<u8>> {
     let mut head = Vec::new();
     let mut chunk = [0u8; 1024];
@@ -1132,4 +1220,41 @@ impl AsyncWrite for Replay {
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
         Pin::new(&mut self.stream).poll_shutdown(cx)
     }
+}
+
+fn place_of(address: &Value) -> Value {
+    let seed = &address["seed_file"];
+    match (seed["seed_id"].as_str(), seed["filename"].as_str()) {
+        (Some(id), Some(name)) => json!({"path": format!("/notebook/seeds/{id}/{name}")}),
+        _ if address["path"].is_object() => address["path"].clone(),
+        _ => json!({"path": "/held/file"}),
+    }
+}
+
+/// The media type the home answers: by the file's name, and an attachment's own, here a picture.
+fn media_type_of(address: &Value) -> String {
+    if address["attachment"].is_object() {
+        return "image/png".into();
+    }
+    let kinds = ["path", "ask_picture", "notebook_file", "module_file"];
+    let path = (kinds.iter().find_map(|kind| address[kind]["path"].as_str()))
+        .or_else(|| address["seed_file"]["filename"].as_str())
+        .unwrap_or_default();
+    match path.rsplit_once('.') {
+        Some((_, kind))
+            if IMAGE_FILE_TYPES.contains(&kind) || ["avif", "ico", "svg"].contains(&kind) =>
+        {
+            format!("image/{kind}")
+        }
+        _ => "application/octet-stream".into(),
+    }
+}
+
+fn host_of(place: &Value) -> &str {
+    place["host"].as_str().unwrap_or_default()
+}
+
+fn name_of(place: &Value) -> &str {
+    let path = place["path"].as_str().unwrap_or_default();
+    path.rsplit('/').next().unwrap_or_default()
 }

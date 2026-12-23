@@ -14,7 +14,7 @@ import (
 )
 
 func TestSeedSearchMatchesWordsAndIdentifiers(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		cli := w.Client().WithGardenProfile(app.SelectedProfile(), "")
 		ids := map[string]string{}
@@ -117,7 +117,7 @@ func TestSeedSearchMatchesWordsAndIdentifiers(t *testing.T) {
 }
 
 func TestSeedSearchRanksCoverageAndKeepsClosedSeeds(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		cli := w.Client().WithGardenProfile(app.SelectedProfile(), "")
 		plant := func(title, body string) string {
@@ -182,7 +182,7 @@ func TestSeedSearchRanksCoverageAndKeepsClosedSeeds(t *testing.T) {
 }
 
 func TestSeedSearchFollowsWritesAndRestart(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		profile := app.SelectedProfile()
 		cli := w.Client().WithGardenProfile(profile, "")
@@ -243,7 +243,7 @@ func gardenSearch(t *testing.T, cli *client.Client, session, query string, limit
 }
 
 func TestGardenSearchWSFiltersSnippetsAndPaging(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		cli := w.Client().WithGardenProfile(app.SelectedProfile(), "")
 		registerSessions(t, w, cli, "hazel")

@@ -139,13 +139,17 @@ your stake is the seed of this bump.
    set -o pipefail; go run ./scripts/sdk-parity bump --verify 2>&1 | tee verify.txt
    ```
 
+   When a test fails only because it names a value of the old recordings, such
+   as the default model or a token count, give it the value the new recording
+   shows and run `bump --verify` again.
+
 6. Read the reports. `bump.txt` names each recording or `sweep` step that
    failed, each recording the bump rewrote and its changed channels, the
    `identity:` count and any indented `identity:` differences, and the
    manifest's added, removed, changed and doc-changed rows. `verify.txt` ends
-   with each check and whether it passed: the port's tests, `live` on the new
-   CLI, the floor and `oldest-sdk`. To list the `ported`
-   rows whose hash changed, compare the manifest's changed rows with
+   with each check and whether it passed: the tests, `live` on the new CLI,
+   the floor and `oldest-sdk`. To list the `ported` rows whose hash changed,
+   compare the manifest's changed rows with
    `go run ./scripts/sdk-parity status --rows`.
 7. Move both reports to your stake, because `land` refuses untracked files:
    `attn seed attach <stake> --path bump.txt --move`, and the same for
@@ -157,7 +161,7 @@ your stake is the seed of this bump.
 
    | Outcome | What you do |
    |---|---|
-   | Every check and the accounts tier pass, `identity:` reports 0 differences, and there is no new `planned` row, `ported` row with a changed hash, or CHANGELOG entry left `planned` | Land the bump with `land`, as `.agents/skills/land-on-main/SKILL.md` says: `pin.json`, `internal/claudesdk/version.go`, `internal/fakeagent/journals/claude.accounts.json`, the manifest, the classification, the recordings, the fixtures, the sweep, its generators when step 3 changed them, and the probes. Name the release in the commit, and the floor's move when `verify.txt` reports one. Note the landed commit on your stake. |
+   | Every check and the accounts tier pass, `identity:` reports 0 differences, and there is no new `planned` row, `ported` row with a changed hash, or CHANGELOG entry left `planned` | Land the bump with `land`, as `.agents/skills/land-on-main/SKILL.md` says: `pin.json`, `internal/claudesdk/version.go`, `internal/fakeagent/journals/claude.accounts.json`, the manifest, the classification, the recordings, the fixtures, the sweep, its generators when step 3 changed them, the tests step 5 changed, and the probes. Name the release in the commit, and the floor's move when `verify.txt` reports one. Note the landed commit on your stake. |
    | Every check and the accounts tier pass and `identity:` reports 0 differences, but there are new `planned` rows, `ported` rows with a changed hash, or CHANGELOG entries that need a scenario | Land the bump as above. Plant or update the drift seed with those items. |
    | A recording, `sweep`, a check or the accounts tier failed, or `identity:` reports env differences beyond the SDK version | Land nothing so the pin stays. Plant or update the drift seed with each failure. For an identity change, also send the user the `identity:` lines with `attn tell`, since attn names itself by those rules (plan s-q7pqgq, D5). |
 
@@ -198,9 +202,9 @@ and check it against the pin:
 
 ## Run the accounts tier
 
-The accounts tier runs against Anthropic's real API with an API key that only
-its GitHub job has. Never run it on a machine, and never sign a scripted run in
-to a subscription (plan s-q7pqgq, D19).
+The accounts tier runs against Anthropic's real API with a short-lived token
+that only its GitHub job can get. Never run it on a machine, and never sign a
+scripted run in to a subscription (plan s-q7pqgq, D19).
 
 1. For a bump, push its branch: `git push origin HEAD:sdk-bump-<sdk>`.
 2. Start the job from `main`, naming the branch to test, or `main` when nothing
@@ -218,11 +222,12 @@ to a subscription (plan s-q7pqgq, D19).
 5. Delete the pushed branch, whatever the outcome, so a later bump can push it
    again: `git push origin --delete sdk-bump-<sdk>`.
 
-When the job says it needs an API key, the repository secret
-`SDK_PARITY_ANTHROPIC_API_KEY` is missing: note that on your stake, tell the
-user with `attn tell`, and land nothing. A run that stops before the first
-prompt, because the CLI did not sign in with the API key alone, is a failure for
-the drift seed, not something to work around.
+When scenarios fail with `Token exchange failed`, the rule in the Claude
+Console does not accept the job: note the error on your stake, tell the user
+with `attn tell`, and land nothing. The Console's authentication history
+shows the user why. A run that stops before the first prompt, because the CLI
+did not sign in with the job's token alone, is a failure for the drift seed, not
+something to work around.
 
 ## Start a run by hand
 

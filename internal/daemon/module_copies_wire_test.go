@@ -34,6 +34,14 @@ func pushModule(t *testing.T, cli *client.Client, folder string) protocol.Module
 	return runModule[protocol.ModulePushResult](t, cli, "module push", command.ModulePushArgs{Folder: folder})
 }
 
+// copyShippedModule gives the profile a folder of its own for a module that a plugin ships, with the
+// files the plugin ships.
+func copyShippedModule(t *testing.T, w *world, cli *client.Client, name string) (folder string) {
+	t.Helper()
+	pushModule(t, cli, pullModule(t, cli, name, w.Path("copies", name)))
+	return moduleFolder(t, cli, name)
+}
+
 func pathsUnder(t *testing.T, dir string) []string {
 	t.Helper()
 	var paths []string
@@ -254,7 +262,7 @@ func TestModulesStartAProgramAgainOnlyWhenThePersonPushedItsChange(t *testing.T)
 }
 
 func TestModulesOpenAScreenOnTheCurrentDesktopOnce(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.TrustedApp(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		here, _ := placedPane(t, w, "s1")
@@ -314,7 +322,7 @@ func TestModulesOpenAScreenOnTheCurrentDesktopOnce(t *testing.T) {
 		if err := png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 3, 2))); err != nil {
 			t.Fatal(err)
 		}
-		windows := appShowingTile(app, base64.StdEncoding.EncodeToString(encoded.Bytes()))
+		windows := appShowingTile(app, base64.StdEncoding.EncodeToString(encoded.Bytes()), nil)
 		done := make(chan error, 1)
 		go func() {
 			done <- w.Client().RunCommand("surface shot", "s1", command.SurfaceShotArgs{Surface: first.Screen, To: filepath.Join(t.TempDir(), "one.png")}, &protocol.SurfaceShotResult{})

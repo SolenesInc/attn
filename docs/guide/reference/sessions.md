@@ -96,6 +96,10 @@ one forever from there.
 - Cmd+F (Ctrl+Shift+F on Linux) searches the whole scrollback.
 - Agents like Claude Code track the mouse, so a plain drag goes to the agent.
   Hold Option (Alt on Linux) while you drag to select text instead.
+- Drop a file on a terminal, or paste a copied one, to give it to the agent. Attn
+  types the file's path, and you press Enter. When the agent runs on another
+  machine, Attn first copies the file there, up to 2 GiB, and shows its progress
+  on the tile. A picture you paste goes to that machine the same way.
 - When an agent copies text for you, Attn honors the terminal's OSC 52
   clipboard sequence and puts the text on your clipboard, even from a remote machine.
 - Cmd-click (Ctrl-click on Linux) a path or URL to open it. A `.md` file opens
@@ -173,14 +177,18 @@ open the Conversations tab and click Forget….
 Reload restarts an agent in place with its saved conversation. "Reload this
 agent" in the command palette (Cmd+Shift+K, or Ctrl+Alt+K on Linux), and Reload
 session in the ••• menu on the agent's sidebar row, both run it. Reload
-interrupts running work, and non-persistent state may be lost.
+interrupts running work, and non-persistent state may be lost. In a chat,
+that includes background commands and pending approval requests. The
+exception is a chat whose folder is gone and that Attn can't restore:
+Attn keeps its running agent, so the chat can still answer.
 
 Agents can do the same with `attn agent reload <session-or-member>...`. An
 agent may reload itself and the agents it delegated to, including delegates
 of delegates, and the Chief may reload any agent in its profile, or
-every agent there with `--all`. A crew member's name resolves to the member's
-current session, and naming a member between sessions starts nothing. Attn never reloads shells. Run
-`attn agent reload --help` for the details.
+every agent there, chats included, with `--all`. A crew member's name resolves
+to the member's current session, and naming a member between sessions starts
+nothing. Attn never reloads shells. Run `attn agent reload --help` for the
+details.
 
 ## Forks
 

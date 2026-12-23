@@ -3,14 +3,16 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use attn_protocol::{
-    AutomationDefinitionSummary, AutomationDefinitionsResultMessage, AutomationState,
-    AutomationStateRun, AutomationStatesMessage, AutomationVersion, AutomationVersionsMessage,
-    AutomationsChangedMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent, Profile,
+    Ask, AskAnswerResultMessage, AutomationDefinitionSummary, AutomationDefinitionsResultMessage,
+    AutomationState, AutomationStateRun, AutomationStatesMessage, AutomationVersion,
+    AutomationVersionsMessage, AutomationsChangedMessage, InitialStateMessage, ModuleScreen,
+    ModuleSourceEvent, Profile,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World, message};
 use serde_json::{Value, json};
 
+use super::asks::{ask, checked, question, sent_answers, update_asks};
 use super::bots::{
     arrangement, bot, bot_desktop, bot_session, routine_chat, the_bots_module, with_bots,
 };
@@ -159,7 +161,7 @@ fn start(home: &Home, cards: Value) -> World {
         "wire-client/s-ledger",
         1,
         true,
-        &json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": cards, "state": {}}}]),
+        &json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": cards, "state": {"status": "idle"}}}]),
     );
     world.settle_until("the bot's page draws", |world| has(world, "tab.routines"));
     world
@@ -813,6 +815,75 @@ fn the_making_card_of_a_one_time_routine_whose_time_has_passed_has_no_buttons() 
     changed(&mut world, 1);
     world.settle_until("the buttons go", |world| offers(world, 1).is_empty());
     assert!(words_in(&world, &card(1)).contains(&"Made the routine Morning check-in".to_owned()));
+}
+
+const FIRST_CHOICE: &str = "question.ask/a-first.asks.q.q1.choice.0";
+
+fn what_first() -> Ask {
+    ask(
+        "a-first",
+        "s-ledger",
+        "What first?",
+        1,
+        vec![question(
+            "q1",
+            "one",
+            "What first?",
+            &["List my subscriptions", "Find renewals"],
+        )],
+    )
+}
+
+fn asked(entry: i64) -> Value {
+    json!({"_tag": "card", "id": format!("card/c{entry}"), "entry": entry, "module": "bots", "screen": "question",
+        "subject": {"ask": "a-first"}, "text": "Asked you: What first?"})
+}
+
+#[test]
+fn a_question_between_routine_cards_answers_with_one_press_and_leaves_them_their_buttons() {
+    let home = Home::default();
+    home.save(morning());
+    let failed = json!({"_tag": "card", "id": "card/c3", "entry": 3, "module": "bots", "screen": "run",
+        "subject": {"bot": "ledger", "routine": 1, "name": "Morning check-in", "run": "r1",
+                    "at": "2026-11-12T08:30:00+01:00", "line": "The network is down", "session": "s-routine-1"},
+        "text": "Morning check-in · 08:30 · The network is down"});
+    let made = change(1, "made", 1, "Made the routine Morning check-in");
+    let mut world = start(&home, json!([made, asked(2), failed]));
+    world.daemon.on("ask_answer", |request| {
+        message(AskAnswerResultMessage {
+            request_id: request["request_id"].as_str().unwrap().into(),
+            ask_id: request["ask_id"].as_str().unwrap().into(),
+            success: true,
+            ..AskAnswerResultMessage::new()
+        })
+    });
+    update_asks(&mut world, vec![what_first()]);
+    world.settle_until("the three cards draw", |world| {
+        !offers(world, 1).is_empty() && has(world, FIRST_CHOICE) && has(world, "run.open")
+    });
+
+    click(&mut world, FIRST_CHOICE);
+    assert_eq!(sent_answers(&world).len(), 1);
+    assert!(checked(&world, FIRST_CHOICE));
+    assert_eq!(offers(&world, 1), ["Revert", "Open routine"]);
+    click(&mut world, "run.open");
+    shows_the_run_beside_the_bot_chat(&mut world);
+}
+
+#[test]
+fn a_failed_message_goes_out_on_continue_also_after_a_card_came_below_it() {
+    let home = Home::default();
+    home.save(morning());
+    let said = json!({"_tag": "user", "id": "u1", "entry": 1, "author": {"id": "ana", "name": "Ana"},
+        "text": "Which receipts came in?"});
+    let failed = json!({"_tag": "end", "id": "end/u1", "entry": 2, "outcome": "failed", "at": 1794475860000_i64,
+        "message": "attn could not start the agent"});
+    let made = change(3, "made", 1, "Made the routine Morning check-in");
+    let mut world = start(&home, json!([said, failed, made]));
+    world.settle_until("the card draws", |world| !offers(world, 3).is_empty());
+
+    click(&mut world, "tile.p-bot.chat.continue");
+    assert_eq!(world.daemon.sent_of("chat_continue").len(), 1);
 }
 
 #[test]

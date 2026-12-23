@@ -1,9 +1,9 @@
 {
   "scenario": "control/probe-wire.control_request-get_task_output",
   "scenario_sha256": "31a67a861dbaf73d5e69298fc91451a75f364567ccee97fc7a9fd6b801e4ef46",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 297,
+  "duration_ms": 147,
   "identical_runs": 10
 }

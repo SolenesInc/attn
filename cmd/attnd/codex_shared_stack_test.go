@@ -192,9 +192,10 @@ func TestAHiddenSharedCodexSessionCutOffByAMachineRestartComesBackIdle(t *testin
 	s.Start()
 	app := s.App()
 	session, conversation := hiddenWaitingSharedCodex(t, s, app)
+	mark := len(app.Log())
 	submitFeedback(t, app, session, "Lock the tax table before the lookup.")
 	s.CodexServer().Prompted(conversation)
-	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWorking })
+	testworld.AwaitSessionSince(app, mark, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWorking })
 
 	s.Reboot()
 	s.Start()

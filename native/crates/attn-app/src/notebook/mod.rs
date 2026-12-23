@@ -3,7 +3,7 @@ mod block_docs;
 pub(crate) mod collab;
 pub(crate) mod convert;
 mod editor;
-mod file_kind;
+pub(crate) mod file_kind;
 mod finder;
 mod io;
 pub(crate) mod links;
@@ -222,7 +222,10 @@ pub(crate) fn open_tile(state: &mut State, tx: &mut Tx) {
     open_tile_at(state, Params { root, path: None }, tx);
 }
 
-pub(crate) fn open_file_tile(state: &mut State, path: &str, tx: &mut Tx) {
+pub(crate) fn open_file_tile(state: &mut State, path: &str, line: Option<u32>, tx: &mut Tx) {
+    if let Some(line) = line {
+        land_caret(state, path.to_owned(), line.max(1) as usize);
+    }
     let (root, name) = path.rsplit_once('/').unwrap_or(("", path));
     let params = Params {
         root: Some(if root.is_empty() { "/" } else { root }.to_owned()),
@@ -397,12 +400,19 @@ fn land_carets(state: &mut State, tx: &mut Tx) -> bool {
         .surfaces()
         .filter_map(|(id, surface)| {
             let open = surface.open()?;
-            let model::Draft::Note(editor) = &open.draft else {
-                return None;
+            let named = match &open.home {
+                model::Home::Notebook(_) => open.path.clone(),
+                model::Home::Folder(root) => model::join_posix(root, &open.path),
+                model::Home::Tile { .. } => return None,
             };
-            let line = *pending.get(&open.path)?;
-            (matches!(open.home, model::Home::Notebook(_)) && line <= editor.doc.len())
-                .then(|| (open.path.clone(), view::key(&id, "editor"), line))
+            let line = *pending.get(&named)?;
+            let here = matches!(open.home, model::Home::Folder(_));
+            let line = match &open.draft {
+                model::Draft::Note(editor) if here => line.min(editor.doc.len()),
+                model::Draft::Note(editor) if line > editor.doc.len() => return None,
+                _ => line,
+            };
+            Some((named, view::key(&id, "editor"), line))
         })
         .collect();
     if landed.is_empty() {
@@ -451,9 +461,10 @@ fn changes_of(state: &State, root: Option<&str>) -> u64 {
 
 fn shown_tiles(state: &State) -> Vec<(String, Params, bool, Option<String>)> {
     let vis = crate::visibility::SurfaceVisibility::layout(state);
-    let Some((desktop, leaves)) = vis.screen(&state.facts) else {
+    let Some((desktop, on_screen)) = vis.screen(&state.facts) else {
         return Vec::new();
     };
+    let leaves: Vec<&String> = on_screen.iter().chain(&vis.unseen_leaves).collect();
     if leaves.is_empty() {
         return Vec::new();
     }
@@ -461,7 +472,7 @@ fn shown_tiles(state: &State) -> Vec<(String, Params, bool, Option<String>)> {
         .leaves()
         .into_iter()
         .filter_map(|leaf| {
-            if !leaves.contains(&leaf.id) {
+            if !leaves.contains(&&leaf.id) {
                 return None;
             }
             match leaf.tile()? {
@@ -539,6 +550,11 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     changed |= agent::follow(state, now);
     state.notebook.revision = before + u64::from(changed);
     changed
+}
+
+pub(crate) fn tile_loading(state: &State, tile: &str) -> bool {
+    (state.notebook.tiles.get(tile))
+        .is_none_or(|surface| matches!(surface.doc, Doc::Loading { shown: None, .. }))
 }
 
 fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
@@ -1772,9 +1788,7 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
         None => return,
     };
     if pinned {
-        let Some(root) = root else {
-            return;
-        };
+        let root = root.unwrap_or_else(|| "/".to_owned());
         let doc_abs = model::join_posix(&root, &path);
         match crate::markdown::links::resolve_with_root(
             &doc_abs,
@@ -1802,51 +1816,35 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
                 crate::surface::open_beside(state, anchor.as_ref(), surface, tx);
             }
             Some(crate::markdown::links::Target::Local(abs)) => {
-                let session = agent::of(state, &id).map(|s| s.id.clone());
-                let machines = crate::machine::Machines::of(&state.facts);
-                let away = crate::markdown::links::Away::of(&machines, host.as_deref());
-                let beside = tile_key(state, &id);
-                if away.is_none()
-                    && crate::markdown::links::open_in_tile(state, &abs, beside.as_ref(), tx)
-                {
-                    return;
-                }
-                if crate::markdown::links::is_markdown(&abs) {
-                    if away.is_some() {
-                        crate::markdown::links::open_file(state, abs, away.as_ref(), session, tx);
-                    } else {
-                        crate::opener::open_markdown(state, abs, None, session, tx);
-                    }
-                } else if let Some(away) = away {
-                    state.window.notify(
-                        format!(
-                            "{abs} is on {}; only markdown files open from there",
-                            away.name
-                        ),
-                        tx,
-                    );
-                } else {
-                    crate::markdown::links::open_file(state, abs, None, session, tx);
-                }
+                let link = crate::files::Link {
+                    session: agent::of(state, &id).map(|s| s.id.clone()),
+                    beside: tile_key(state, &id),
+                    ..crate::files::Link::to(crate::files::on_machine(host, abs))
+                };
+                crate::files::open(state, link, tx);
             }
-            None => {}
+            None => state
+                .window
+                .notify(format!("attn cannot open {}", href.trim()), tx),
         }
         return;
     }
     let link = links::resolve(href, links::note_dir(&path));
     let linked = match &link {
-        links::NoteLink::Note { path: target, .. } if *target != path => {
+        links::NoteLink::Note { path: target, .. }
+            if *target != path && !is_a_note(state, target) =>
+        {
             root.map(|root| model::join_posix(&root, target))
         }
         links::NoteLink::External(url) => crate::markdown::links::file_url(url),
         _ => None,
     };
-    let beside = tile_key(state, &id);
-    if host.is_none()
-        && let Some(linked) = linked
-        && crate::markdown::links::open_in_tile(state, &linked, beside.as_ref(), tx)
-    {
-        return;
+    if let Some(linked) = linked {
+        let link = crate::files::Link {
+            beside: tile_key(state, &id),
+            ..crate::files::Link::to(crate::files::on_machine(host, linked))
+        };
+        return crate::files::open(state, link, tx);
     }
     match link {
         links::NoteLink::Note { path: target, .. } if target != path => {
@@ -1866,17 +1864,21 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
         {
             crate::markdown::links::open_external(state, &url, true, tx)
         }
-        links::NoteLink::External(url) if !url.is_empty() => {
-            let machines = crate::machine::Machines::of(&state.facts);
-            match crate::markdown::links::file_url(&url)
-                .and_then(|path| machines.refuse_open(&path, None))
-            {
-                Some(refusal) => state.window.notify(refusal, tx),
-                None => drop(crate::system_links::open(&url, tx)),
+        links::NoteLink::External(url) => {
+            if let Err(why) = crate::system_links::open(&url, tx) {
+                let said = format!("Could not open {}: {why}", href.trim());
+                state.window.notify(said, tx);
             }
         }
-        links::NoteLink::External(_) => {}
     }
+}
+
+fn is_a_note(state: &State, path: &str) -> bool {
+    use crate::files::With;
+    matches!(
+        With::of(path, &state.readings.openers),
+        With::Reader | With::Editor
+    )
 }
 
 fn tile_key(state: &State, id: &SurfaceId) -> Option<attn_client::TileKey> {
@@ -1903,19 +1905,6 @@ pub(crate) fn follow_document_link(
         crate::markdown::ids::open(state, target, tx);
         return;
     }
-    let is_notebook_note = surface_of_editor(&document.view)
-        .and_then(|id| state.notebook.surface(&id))
-        .filter(|s| !s.pinned)
-        .and_then(|s| s.open())
-        .is_some_and(|o| {
-            matches!(
-                links::resolve(href, links::note_dir(&o.path)),
-                links::NoteLink::Note { .. }
-            )
-        });
-    if !is_notebook_note && !document.verdict(href).follows {
-        return;
-    }
     follow_link(state, &document.view, href, tx);
 }
 
@@ -1934,17 +1923,17 @@ pub(crate) fn document_of_editor(
     };
     let path = model::join_posix(&root, &open.path);
     let machines = crate::machine::Machines::of(&state.facts);
-    let away = crate::markdown::links::Away::of(&machines, surface.host.as_deref());
+    let away = machines.away(surface.host.as_deref());
     let doc = crate::markdown::links::Document {
         path,
         session: None,
+        host: surface.host.clone(),
         away,
         view: key.to_owned(),
         opens_seed: None,
         seed: None,
         part: None,
         ids: state.readings.ids.clone(),
-        openers: state.readings.openers.clone(),
         placed: Vec::new(),
         notebook_root: on_notebook.then_some(root),
         tile: None,
@@ -2069,6 +2058,16 @@ pub(crate) fn reveal_heading(state: &mut State, id: &SurfaceId, index: usize, tx
 }
 
 fn reveal_line(state: &mut State, key: &str, line: Option<usize>, tx: &mut Tx) {
+    if let Some(line) = line
+        && let Some(id) = surface_of_editor(key)
+        && let Some(open) = state.notebook.surface_mut(&id).and_then(Surface::open_mut)
+        && let model::Draft::Field(field) = &mut open.draft
+    {
+        let above = field.text.split_inclusive('\n').take(line - 1);
+        field.set_caret(above.map(str::len).sum());
+        field.focused = true;
+        tx.focus(key.to_owned(), false);
+    }
     if let (Some(line), Some(editor)) = (line, editor_of_mut(state, key)) {
         let line = line - 1;
         editor.move_to(editor::Pos::new(line, 0), false);

@@ -264,7 +264,7 @@ func pluginUpdatesShowing(app *testworld.Peer, name string) int {
 }
 
 func TestAPluginHelloConnectsItUntilItHangsUp(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		for _, name := range []string{"worktree-provider", "old-provider", "unnumbered-provider", "typo-provider", "patient-provider", "impatient-provider", "unhandled-provider", "half-setup"} {
 			installPluginTheTestPlays(t, w, name)
@@ -333,7 +333,7 @@ func TestAPluginHelloConnectsItUntilItHangsUp(t *testing.T) {
 }
 
 func TestPluginHealthReachesTheAppOnlyWhenItChanges(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		installPluginTheTestPlays(t, w, "health-provider")
 		plugin := dialPlugin(t, w, "health-provider", false)
@@ -393,7 +393,7 @@ func TestPluginHealthReachesTheAppOnlyWhenItChanges(t *testing.T) {
 }
 
 func TestTheAppSeesBrokenPluginManifestsBesideThePluginsItAccepts(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		if err := os.MkdirAll(filepath.Join(w.Dir, "plugins", "bad-plugin"), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -421,7 +421,7 @@ func TestTheAppSeesBrokenPluginManifestsBesideThePluginsItAccepts(t *testing.T) 
 }
 
 func TestWorktreeCreateGoesToTheHighestPriorityProvider(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		repo := newRepo(t, "shop")
 		installPluginTheTestPlays(t, w, "beta-provider")

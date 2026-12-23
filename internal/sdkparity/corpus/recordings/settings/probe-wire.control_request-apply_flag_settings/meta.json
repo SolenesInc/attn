@@ -1,9 +1,9 @@
 {
   "scenario": "settings/probe-wire.control_request-apply_flag_settings",
   "scenario_sha256": "fbe3afdc0ef2b3af51c02a8ca827a48714e7898b05f34ee1a648d0e677067083",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 239,
+  "duration_ms": 152,
   "identical_runs": 10
 }

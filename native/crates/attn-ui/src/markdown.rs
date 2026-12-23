@@ -300,19 +300,46 @@ impl Rewrite<'_> {
             )
         });
         let written = self.source.get(range.clone()) == Some(words);
-        if !self.punctuate || automatic || in_code || !written {
+        if automatic || in_code || !written {
             self.before = words.chars().next_back().or(self.before);
             return;
         }
         let escaped = range.start > self.read_to
             && self.source.as_bytes().get(range.start - 1) == Some(&b'\\');
-        for (at, shown) in prose::pieces(words, self.before) {
+        let pieces = match self.punctuate {
+            true => prose::pieces(words, self.before),
+            false => vec![(0..words.len(), words)],
+        };
+        for (at, shown) in pieces {
             self.before = shown.chars().next_back().or(self.before);
+            let escaped = escaped && at.start == 0;
+            let from = range.start + at.start;
             if words.get(at.clone()) != Some(shown) {
-                let from = range.start + at.start - usize::from(escaped && at.start == 0);
+                let from = from - usize::from(escaped);
                 self.edits
                     .push(InputEdit::new(from..range.start + at.end, shown));
+            } else {
+                self.no_equation(from, shown, escaped);
             }
+        }
+    }
+
+    /// Rune reads `$…$`, `\(…\)` and `\[…\]` as equations, which attn does not draw: their marks
+    /// are written as the characters that Markdown reads them as.
+    fn no_equation(&mut self, from: usize, words: &str, escaped: bool) {
+        for (at, mark) in words.match_indices(['$', '(', ')', '[', ']']) {
+            let escaped = escaped && at == 0;
+            let written = match mark {
+                "$" => "&#36;",
+                _ if !escaped => continue,
+                "(" => "&#40;",
+                ")" => "&#41;",
+                "[" => "&#91;",
+                _ => "&#93;",
+            };
+            let at = from + at;
+            self.edits
+                .push(InputEdit::new(at - usize::from(escaped)..at + 1, written));
         }
     }
 
@@ -478,6 +505,33 @@ mod tests {
             assert_eq!(text, "it’s", "{source:?}");
             assert_eq!(styled, [("it’s".to_owned(), Style::Link)], "{source:?}");
         }
+    }
+
+    #[test]
+    fn the_marks_of_an_equation_read_as_markdown_reads_them() {
+        for (source, shown) in [
+            (r"my \[final\] report", "my [final] report"),
+            (r"see \(a\) and \[b\]", "see (a) and [b]"),
+            (r"$x$ and $$y$$", "$x$ and $$y$$"),
+            (r"$$x$$", "$$x$$"),
+            (r"\$x\$ and \\[z\\]", r"$x$ and \[z\]"),
+            (r"from $HOME to $USER", "from $HOME to $USER"),
+        ] {
+            assert_eq!(words(source), (shown.to_owned(), vec![]), "{source}");
+            let searched = parse_with_transform(source, Dialect::new(), &searched(source));
+            let [Block::Para(words)] = searched.as_slice() else {
+                panic!("one paragraph: {searched:?}");
+            };
+            assert_eq!(words.text, shown, "as a search reads {source}");
+        }
+        let (text, styled) = words(r"[my \[final\] report](</a/x y>) costs $a *b* c$");
+        assert_eq!(text, "my [final] report costs $a b c$");
+        let link = ("my [final] report".to_owned(), Style::Link);
+        assert_eq!(styled, vec![link, ("b".to_owned(), Style::Em)]);
+        let (text, styled) = words("`$x$` at https://x.dev/?a=$b&c=$d");
+        assert_eq!(text, "$x$ at https://x.dev/?a=$b&c=$d");
+        let link = ("https://x.dev/?a=$b&c=$d".to_owned(), Style::Link);
+        assert_eq!(styled, vec![("$x$".to_owned(), Style::Code), link]);
     }
 
     #[test]

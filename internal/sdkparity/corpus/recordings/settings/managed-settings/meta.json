@@ -1,9 +1,9 @@
 {
   "scenario": "settings/managed-settings",
   "scenario_sha256": "ba4d32fa3cb5ff175a2d1afaa279f002c876de0fd980835954974a003c9f722d",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 544,
+  "duration_ms": 500,
   "identical_runs": 10
 }

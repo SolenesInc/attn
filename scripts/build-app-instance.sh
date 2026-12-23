@@ -131,7 +131,8 @@ cat > "${bundle_dir}/Contents/Info.plist" <<PLIST
       <key>CFBundleURLSchemes</key><array><string>${deep_link_scheme}</string></array>
     </dict>
   </array>
-  <key>NSMicrophoneUsageDescription</key><string>Microphone access lets hosted coding agents receive voice input.</string>
+  <key>NSCameraUsageDescription</key><string>Pages that you allow in attn's browser use the camera, for example in a video call.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Pages that you allow in attn's browser use the microphone, for example in a call, and coding agents use it for voice input.</string>
 </dict>
 </plist>
 PLIST

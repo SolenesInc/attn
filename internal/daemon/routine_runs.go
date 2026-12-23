@@ -3,6 +3,7 @@ package daemon
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -28,7 +29,6 @@ import (
 )
 
 const (
-	handedEntry     = "u/"
 	routineClock    = "15:04"
 	limitResetClock = "Mon 2 Jan 15:04"
 	talkPage        = 64
@@ -103,7 +103,7 @@ func (d *Daemon) deliverRoutineRun(ctx context.Context, run *store.AutomationRun
 	if err != nil {
 		return err
 	}
-	talk, err := d.talkSinceLastRun(ctx, log, session, protocol.SessionID(b.SessionID), definition.ID)
+	talk, instructions, err := d.talkSinceLastRun(ctx, log, session, definition.ID)
 	if err != nil {
 		return err
 	}
@@ -111,7 +111,7 @@ func (d *Daemon) deliverRoutineRun(ctx context.Context, run *store.AutomationRun
 	prompt := sessionmonitor.MaintenanceInput(sessionmonitor.RoutineRun, run.ID, prompts.RenderText("automation", "routine-run", prompts.Values{
 		"definition": definition.Name, "due": due.Format(automation.DueFormat), "newest": talk, "brief": strings.TrimSpace(req.Prompt),
 	}), sessionmonitor.AtTurnBoundary)
-	prompt.From = routineSource(definition.ID, definition.Name)
+	prompt.From, prompt.BotInstructions = routineSource(definition.ID, definition.Name), &instructions
 	attempt := d.placeDelivery(ctx, session, prompt)
 	switch {
 	case attempt.Stage == sessionmonitor.Placed:
@@ -210,24 +210,54 @@ type talkPart struct {
 	text string
 }
 
-func (d *Daemon) talkSinceLastRun(ctx context.Context, log *chatlog.Log, routineChat, botChat protocol.SessionID, routine int) (string, error) {
-	last, ran, err := log.Chat(string(routineChat)).EntryBefore(ctx, chatlog.Newest, handedEntry+string(sessionmonitor.RoutineRun)+"/")
+// talkSinceLastRun is the newest part of the bot chat, with what others changed in the routine and in the bot's
+// instructions, and the version of the instructions that it tells of.
+func (d *Daemon) talkSinceLastRun(ctx context.Context, log *chatlog.Log, routineChat protocol.SessionID, routine int) (string, int, error) {
+	b, found := d.botRunning(routineChat)
+	if !found {
+		return "", 0, errors.New("the bot was removed")
+	}
+	runs, botChat := log.Chat(string(routineChat)), log.Chat(b.SessionID)
+	last, ran, err := runs.EntryBefore(ctx, chatlog.Newest, chatlog.HandedEntry+string(sessionmonitor.RoutineRun)+"/")
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	var since int64
+	var had *int
 	if ran {
 		since = saidAt(last.Data)
+		if had, err = runs.BotInstructionsSent(ctx, &last.Seq); err != nil {
+			return "", 0, err
+		}
 	}
-	talk, err := newestTalk(ctx, log.Chat(string(botChat)), since)
+	talk, instructions, err := newestTalk(ctx, botChat, since)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
-	changed, err := d.othersChangedRoutine(ctx, log.Chat(string(botChat)), routine, since)
+	routineChanged, err := d.othersChangedRoutine(ctx, botChat, routine, since)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
-	return inPlace(talk, changed), nil
+	if had == nil {
+		had = instructionsAtStart(talk, instructions)
+	}
+	note, newest, err := d.othersChangedInstructions(b, had)
+	if err != nil {
+		return "", 0, err
+	}
+	return inPlace(talk, routineChanged, talkPart{seq: instructions[newest], text: note}), b.InstructionsVersion, nil
+}
+
+// instructionsAtStart is the version of the bot's instructions when the oldest message of talk was said, nil when none
+// changed them after it. Changed holds the entry of each change's card by the version it made.
+func instructionsAtStart(talk []talkPart, changed map[int]int64) *int {
+	var before *int
+	for version, seq := range changed {
+		if len(talk) > 0 && seq > talk[len(talk)-1].seq && (before == nil || version <= *before) {
+			before = new(version - 1)
+		}
+	}
+	return before
 }
 
 func inPlace(talk []talkPart, notes ...talkPart) string {
@@ -240,17 +270,22 @@ func inPlace(talk []talkPart, notes ...talkPart) string {
 	return strings.Join(texts, "\n")
 }
 
-func newestTalk(ctx context.Context, botChat *chatlog.Chat, since int64) ([]talkPart, error) {
-	var talk []talkPart
+// newestTalk is what was said in the bot chat after since, newest first, as far as a run's prompt takes it, and the entry of
+// each change's card that it passes by the version of the instructions that the change made.
+func newestTalk(ctx context.Context, botChat *chatlog.Chat, since int64) (talk []talkPart, instructions map[int]int64, err error) {
+	instructions = map[int]int64{}
 	room, before := excerptChars, chatlog.Newest
 	for {
 		page, err := botChat.Page(ctx, before, talkPage)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, entry := range slices.Backward(page.Entries) {
 			if at := saidAt(entry.Data); at > 0 && at <= since {
-				return talk, nil
+				return talk, instructions, nil
+			}
+			if version, ok := instructionsVersion(entry.Data); ok {
+				instructions[version] = entry.Seq
 			}
 			line := talkLine(entry.Data)
 			if line == "" {
@@ -258,16 +293,29 @@ func newestTalk(ctx context.Context, botChat *chatlog.Chat, since int64) ([]talk
 			}
 			size := len([]rune(line)) + 1
 			if len(talk) == excerptMessages || size > room {
-				return talk, nil
+				return talk, instructions, nil
 			}
 			room -= size
 			talk = append(talk, talkPart{seq: entry.Seq, text: line})
 		}
 		if len(page.Entries) < talkPage {
-			return talk, nil
+			return talk, instructions, nil
 		}
 		before = page.Entries[0].Seq
 	}
+}
+
+func instructionsVersion(data chatlog.Data) (int, bool) {
+	card, ok := data.(chatlog.Card)
+	if !ok || card.Module != botsModule || card.Screen != botChangeScreen {
+		return 0, false
+	}
+	var change struct {
+		What    string `json:"what"`
+		Version int    `json:"version"`
+	}
+	err := json.Unmarshal(card.Subject, &change)
+	return change.Version, err == nil && change.What == bot.Instructions
 }
 
 func saidAt(data chatlog.Data) int64 {
@@ -427,7 +475,7 @@ func (d *Daemon) endedRunAt(ctx context.Context, record *chatlog.Chat, entry cha
 	if !ok {
 		return endedRun{}, false, nil
 	}
-	started := handedEntry + string(sessionmonitor.RoutineRun) + "/"
+	started := chatlog.HandedEntry + string(sessionmonitor.RoutineRun) + "/"
 	prompt, found, err := record.EntryBefore(ctx, entry.Seq, started)
 	if err != nil || !found {
 		return endedRun{}, false, err

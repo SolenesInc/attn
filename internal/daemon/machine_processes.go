@@ -193,6 +193,15 @@ func processOwners(processes []machinevitals.Process, roots map[int]*protocol.Ma
 	return ownerOf
 }
 
+func (d *Daemon) registerMachineCommands(commands *commandRegistry) {
+	onAppCall(commands, protocol.CmdAgentCatalog, besideClient, servedInRecovery, d.handleAgentCatalogWS)
+	onApp(commands, protocol.CmdMachinesRead, besideClient, servedInRecovery, d.handleMachinesRead).quiet()
+	onApp(commands, protocol.CmdMachineProcesses, besideClient, servedInRecovery, d.handleMachineProcesses).quiet()
+	onApp(commands, protocol.CmdMachineSignal, besideClient, servedInRecovery, d.handleMachineSignal)
+	onApp(commands, protocol.CmdHarnessLogo, holdsClient, servedInRecovery, d.handleHarnessLogo).quiet()
+	onApp(commands, protocol.CmdHarnessModels, besideClient, servedInRecovery, d.handleHarnessModels).quiet()
+}
+
 func (d *Daemon) handleMachineProcesses(client *wsClient, msg *protocol.MachineProcessesMessage) {
 	result := protocol.MachineProcessesResultMessage{Event: protocol.EventMachineProcessesResult, RequestID: protocol.Deref(msg.RequestID)}
 	processes, err := d.readProcesses(d.life.Context(), *msg, client.selectedProfile())

@@ -17,6 +17,7 @@ use rune_kit::ScrollBar;
 use rune_luau::mlua::{self, IntoLua, Lua, Table, Value};
 use rune_luau::{Data, Host, Press, Script};
 
+use crate::asks::{Asks, AsksOf};
 use crate::doors::{self, Failure, SharedDoors};
 use crate::fences;
 use crate::inks::Inks;
@@ -635,6 +636,7 @@ pub(crate) struct Screen {
     drew: RefCell<Drawn>,
     drew_before: RefCell<Drawn>,
     drawing: RefCell<Drawn>,
+    asks: Asks,
     countdowns: RefCell<HashMap<String, Settling>>,
     armed: RefCell<Armed>,
     /// A count that moves with the armed pill.
@@ -715,6 +717,7 @@ impl Screen {
             drew_before: RefCell::default(),
             drawing: RefCell::default(),
             countdowns: RefCell::default(),
+            asks: Asks::default(),
             armed: RefCell::default(),
             armed_turns: Cell::default(),
         })
@@ -722,6 +725,10 @@ impl Screen {
 
     pub(crate) fn module(&self) -> String {
         self.module.borrow().clone()
+    }
+
+    pub(crate) fn asks(&self) -> &Asks {
+        &self.asks
     }
 
     pub(crate) fn lets_files_out(&self) -> bool {
@@ -1401,6 +1408,21 @@ impl Screen {
         )
     }
 
+    fn with_asks<S>(
+        &self,
+        place: &str,
+        asks: Option<AsksOf<S>>,
+        state: &S,
+        build: impl Fn() -> El,
+    ) -> El {
+        let (subject, dark) = {
+            let doors = self.doors.borrow();
+            (doors.subject.clone(), doors.dark)
+        };
+        self.asks
+            .build(place, asks.map(|of| (of, state)), (&subject, dark), build)
+    }
+
     /// The row of `key` in list `id`, as its row function builds it, recording what it read.
     pub(crate) fn build_row<S: 'static>(&self, id: usize, key: &str, selected: bool) -> El {
         let Some(script) = self.script.borrow().upgrade() else {
@@ -1477,6 +1499,7 @@ impl Screen {
     /// scrolling viewport of their own or, without `scroll`, in the scrolling part around them,
     /// each built again only when its item, its reads or its cursor moved, or, for a row that
     /// shows a time relative to now, when the minute did.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn list_el<S: 'static>(
         self: &Rc<Self>,
         id: usize,
@@ -1485,6 +1508,7 @@ impl Screen {
         open: Option<Press>,
         shows: Shows,
         scroll: bool,
+        asks: Option<AsksOf<S>>,
     ) -> El {
         let prefix = (self.script.borrow().upgrade())
             .map(|script| script.memo_prefix().to_owned())
@@ -1509,21 +1533,26 @@ impl Screen {
         let open_row = open.clone();
         let list_key = key.clone();
         let head_prefix = format!("{prefix}{list_key}/");
-        let build = move |key: &str| {
+        let build = move |state: &S, key: &str| {
+            let memo = format!("{prefix}{list_key}/{key}");
             let (selected, version) = {
                 let lists = screen.lists.borrow();
                 let list = &lists[id];
                 let selected = list.cursor.as_deref() == Some(key);
                 let mut h = DefaultHasher::new();
                 (list.versions.get(key), selected, screen.look_at()).hash(&mut h);
+                (screen.asks)
+                    .reads(&memo, asks.map(|of| (of, state)))
+                    .hash(&mut h);
                 if list.clocked.contains(key) {
                     minute.hash(&mut h);
                 }
                 (selected, h.finish())
             };
-            let memo = format!("{prefix}{list_key}/{key}");
             rune::memo::memo_with_hash(memo.clone(), version, || {
-                let row = screen.build_row::<S>(id, key, selected);
+                let row = screen.with_asks(&memo, asks, state, || {
+                    screen.build_row::<S>(id, key, selected)
+                });
                 let row = match &open_row {
                     Some(open) => open.attach(row, vec![("key", Data::from(key))]),
                     None => row,
@@ -1538,14 +1567,19 @@ impl Screen {
             })
         };
         let screen = self.clone();
-        let head = move |section: &str| {
+        let head = move |state: &S, section: &str| {
             let key = format!("{HEAD_ROW}{section}");
             let mut h = DefaultHasher::new();
             let versions = screen.lists.borrow()[id].versions.get(&key).copied();
-            (moved, versions, screen.look_at()).hash(&mut h);
             let memo = format!("{head_prefix}{key}");
+            (moved, versions, screen.look_at()).hash(&mut h);
+            (screen.asks)
+                .reads(&memo, asks.map(|of| (of, state)))
+                .hash(&mut h);
             rune::memo::memo_with_hash(memo.clone(), h.finish(), || {
-                screen.build_head::<S>(id, section).key(memo)
+                screen
+                    .with_asks(&memo, asks, state, || screen.build_head::<S>(id, section))
+                    .key(memo)
             })
         };
         let count = rows.len();
@@ -1563,9 +1597,9 @@ impl Screen {
                     let row = row_keys.get(i).map(Row::key).unwrap_or_default();
                     Cow::Owned(row_key(&rows_of, &row))
                 },
-                move |_: &S, i| match rows.get(i) {
-                    Some(Row::Item(key)) => build(key),
-                    Some(Row::Head(section)) => head(section),
+                move |state: &S, i| match rows.get(i) {
+                    Some(Row::Item(key)) => build(state, key),
+                    Some(Row::Head(section)) => head(state, section),
                     None => rune::el(),
                 },
             )

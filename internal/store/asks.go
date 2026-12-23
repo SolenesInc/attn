@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"time"
 
 	"github.com/victorarias/attn/internal/garden"
@@ -58,7 +59,11 @@ const (
 	askColumns   = askedColumns + ", answered_at, answers, note, dismissed, COALESCE((SELECT draft FROM ask_drafts WHERE ask_id = asks.id), '')"
 )
 
-const openAsk = "answered_at = ''"
+const (
+	openAsk        = "answered_at = ''"
+	shownAsk       = "put_away = 0"
+	askedInBotChat = "session_id IN (SELECT session_id FROM bots)"
+)
 
 func (s *Store) AddAsk(a Ask, defaultDueAt time.Time, facts ...BusEvent) error {
 	s.mu.Lock()
@@ -121,15 +126,15 @@ func (s *Store) AddAsk(a Ask, defaultDueAt time.Time, facts ...BusEvent) error {
 }
 
 func (s *Store) Asks() ([]Ask, error) {
-	return s.queryAsks("SELECT " + askColumns + " FROM asks ORDER BY answered_at != '', created_at, id")
+	return s.queryAsks("SELECT " + askColumns + " FROM asks WHERE " + shownAsk + " ORDER BY answered_at != '', created_at, id")
 }
 
 func (s *Store) HasAsks() (bool, error) {
-	return s.askExists("SELECT EXISTS(SELECT 1 FROM asks)")
+	return s.askExists("SELECT EXISTS(SELECT 1 FROM asks WHERE " + shownAsk + ")")
 }
 
 func (s *Store) HasAsksTo(to who.Address) (bool, error) {
-	return s.askExists("SELECT EXISTS(SELECT 1 FROM asks WHERE address = ?)", to.String())
+	return s.askExists("SELECT EXISTS(SELECT 1 FROM asks WHERE address = ? AND "+shownAsk+")", to.String())
 }
 
 func (s *Store) askExists(query string, args ...any) (bool, error) {
@@ -464,7 +469,9 @@ func (s *Store) FireAskDefault(id string, notice inbox.Item, now time.Time) (boo
 	return true, tx.Commit()
 }
 
-func (s *Store) ForgetRepliesBefore(cutoff time.Time, closedFact ...string) ([]string, error) {
+// ForgetRepliesBefore deletes the asks answered before cutoff and returns their ids. It puts away those a
+// bot's own chat asked instead: they leave every list, and stay readable by id until the bot is removed.
+func (s *Store) ForgetRepliesBefore(cutoff time.Time, closedFact string) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.home.db == nil {
@@ -475,19 +482,20 @@ func (s *Store) ForgetRepliesBefore(cutoff time.Time, closedFact ...string) ([]s
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	ids, err := deleteAsks(tx, "DELETE FROM asks WHERE answered_at != '' AND answered_at < ? RETURNING id", cutoff.UTC().Format(sortableTimeFormat))
+	answeredBefore := "answered_at != '' AND answered_at < ? AND " + shownAsk
+	before := cutoff.UTC().Format(sortableTimeFormat)
+	putAway, err := changedAsks(tx, "UPDATE asks SET put_away = 1 WHERE "+answeredBefore+" AND "+askedInBotChat+" RETURNING id", before)
 	if err != nil {
 		return nil, err
 	}
-	if len(closedFact) > 0 {
-		if err := appendFactsForIDs(tx, closedFact[0], ids, stepclock.Process().Wall()); err != nil {
-			return nil, err
-		}
-	}
-	if err := tx.Commit(); err != nil {
+	forgotten, err := changedAsks(tx, "DELETE FROM asks WHERE "+answeredBefore+" RETURNING id", before)
+	if err != nil {
 		return nil, err
 	}
-	return ids, nil
+	if err := appendFactsForIDs(tx, closedFact, slices.Concat(putAway, forgotten), stepclock.Process().Wall()); err != nil {
+		return nil, err
+	}
+	return forgotten, tx.Commit()
 }
 
 func (s *Store) CloseAsks(ids []string, closedFact string) error {
@@ -513,10 +521,14 @@ func (s *Store) CloseAsks(ids []string, closedFact string) error {
 }
 
 func closeAsksTo(db rowsQuerier, to who.Address) ([]string, error) {
-	return deleteAsks(db, "DELETE FROM asks WHERE address = ? RETURNING id", to.String())
+	return changedAsks(db, "DELETE FROM asks WHERE address = ? RETURNING id", to.String())
 }
 
-func deleteAsks(db rowsQuerier, query string, args ...any) ([]string, error) {
+func closeSessionAsks(db rowsQuerier, id protocol.SessionID) ([]string, error) {
+	return changedAsks(db, "DELETE FROM asks WHERE address = ? OR (session_id = ? AND "+askedInBotChat+" AND NOT "+openAsk+") RETURNING id", who.ToSession(id).String(), id)
+}
+
+func changedAsks(db rowsQuerier, query string, args ...any) ([]string, error) {
 	rows, err := db.Query(query, args...)
 	if err != nil {
 		return nil, err

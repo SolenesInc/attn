@@ -1,9 +1,9 @@
 {
   "scenario": "mcp/set-servers-in-process",
   "scenario_sha256": "59cc6c44560b2095593dc70d2901c566afb897a44f35ee95583c5d6db038ade2",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 340,
+  "duration_ms": 1172,
   "identical_runs": 10
 }

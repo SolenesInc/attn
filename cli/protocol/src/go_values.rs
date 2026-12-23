@@ -2,6 +2,7 @@
 
 #![allow(clippy::all, clippy::pedantic)]
 
+pub const BROUGHT_FILES_FOLDER: &str = "file-cache/files";
 pub const EDGE_BLOCKS: &str = "blocks";
 pub const EDGE_PART_OF: &str = "part-of";
 pub const EDGE_SOWN_FROM: &str = "sown-from";
@@ -95,6 +96,7 @@ pub const MAX_TRUSTED_APP_WS_READ_BYTES: i64 = 33554432;
 pub const MAX_KITTY_IMAGE_BYTES: i64 = 419430400;
 pub const MAX_GARDEN_LOOKUP_IDS: i64 = 200;
 pub const MAX_ICON_SVG_BYTES: i64 = 32768;
+pub const MAX_EDITOR_TILE_FILE_BYTES: i64 = 2097152;
 pub const LIVE_DOC_WRITE_OUT_DELAY_MS: i64 = 700;
 pub const BINARY_FRAME_PTY_OUTPUT: i64 = 1;
 pub const BINARY_FRAME_KITTY_IMAGE: i64 = 2;
@@ -114,10 +116,12 @@ pub const GIT_REPOSITORY_ENV: &[&str] = &["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMO
 pub const ASK_SHELLS: &[&str] = &["sh", "bash", "zsh", "fish", "shell"];
 pub const OPENAI_BILLING_MODELS: &[&str] = &["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-luna", "gpt-6-sol", "gpt-6-astra", "gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol", "gpt-5.5", "gpt-5.4-mini", "gpt-5.3-codex", "gpt-5-codex"];
 pub const MARKDOWN_FILE_TYPES: &[&str] = &["attndoc", "markdown", "md"];
-pub const TEXT_FILE_TYPES: &[&str] = &["bash", "c", "cc", "cfg", "cjs", "conf", "cpp", "cs", "css", "csv", "cxx", "env", "fish", "go", "h", "hpp", "htm", "html", "ini", "java", "js", "json", "jsonc", "jsonl", "jsx", "kt", "kts", "less", "log", "mjs", "php", "ps1", "py", "rb", "rs", "sass", "scala", "scss", "sh", "sql", "swift", "text", "toml", "ts", "tsv", "tsx", "txt", "xml", "yaml", "yml", "zsh"];
+pub const TEXT_FILE_TYPES: &[&str] = &["bash", "c", "cc", "cfg", "cjs", "conf", "cpp", "cs", "css", "csv", "cxx", "env", "fish", "go", "h", "hpp", "htm", "html", "ini", "java", "js", "json", "jsonc", "jsonl", "jsx", "kt", "kts", "less", "log", "lua", "luau", "mjs", "php", "ps1", "py", "rb", "rs", "sass", "scala", "scss", "sh", "sql", "swift", "text", "toml", "ts", "tsv", "tsx", "txt", "xml", "yaml", "yml", "zsh"];
 pub const TEXT_FILE_NAMES: &[&str] = &["brewfile", "dockerfile", "license", "makefile", "readme"];
+pub const SCRIPT_FILE_TYPES: &[&str] = &["bash", "cjs", "fish", "js", "lua", "mjs", "php", "ps1", "py", "rb", "sh", "zsh"];
 pub const DOCUMENT_FILE_TYPES: &[&str] = &["pdf", "rst", "text", "txt"];
 pub const IMAGE_FILE_TYPES: &[&str] = &["bmp", "gif", "jpeg", "jpg", "png", "tif", "tiff", "webp"];
+pub const VIDEO_FILE_TYPES: &[&str] = &["m4v", "mov", "mp4", "webm"];
 pub const SERVER_CALLER_ENVS: &[(&str, &str)] = &[("ATTN_CODEX_SHARED_PROFILE", "CODEX_THREAD_ID"), ("ATTN_OPENCODE_PROFILE", "OPENCODE_SESSION_ID")];
 
 pub struct GardenLifecycleMove {
@@ -301,7 +305,7 @@ pub const FEATURES: &[Feature] = &[
     Feature { key: "delegation_routing_enabled", name: "Delegation routing", summary: "Send delegations to another machine, a group of machines or the least busy machine, for one call, one chain of agents or the whole home. Needs Repositories on every machine.", note: "", group: "Connections", timing: "", stage: "experimental", applies: "Now", search: "delegation routing machines outposts groups auto balance pool here" },
     Feature { key: "idle_worktree_cleanup_enabled", name: "Idle worktree cleanup", summary: "Let the hourly sweep remove idle worktrees whether or not their branch is merged, after saving each one to local Git. Resuming a session or seed puts the worktree back. attn worktree preview shows what the sweep would do.", note: "", group: "Data", timing: "", stage: "experimental", applies: "Now", search: "worktree sweep cleanup idle disk space remove restore saved checkout" },
     Feature { key: "attn_docs_enabled", name: "attn docs", summary: "Edit Seeds, Launcher notes, and converted Notebook docs as structured block documents (.attndoc) with resizable tables, columns, callouts, and native phone rendering.", note: "Existing .attndoc files stay openable when this is turned off.", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "attn docs attndoc block editor seeds launcher notes tables columns callouts" },
-    Feature { key: "modules_enabled", name: "Modules", summary: "Make and change modules, folders in your profile that add screens, data, commands and programs to attn, with attn module. In progress: attn checks, applies, undoes and sends a module's source to the app, and the desktop app draws a module's sidebar and tile screens, such as the built-in Sessions. With Surfaces on too, Home is a desktop of tiles that modules draw.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "modules module.toml screens sessions sidebar apply undo restore luau" },
+    Feature { key: "modules_enabled", name: "Modules", summary: "Make and change modules, folders in your profile that add screens, data, commands and programs to attn, with attn module. In progress: attn checks, runs, undoes and sends a module's source to the app, and the desktop app draws a module's sidebar and tile screens, such as the built-in Sessions. With Surfaces on too, Home is a desktop of tiles that modules draw.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "modules module.toml screens sessions sidebar pull push undo restore luau" },
     Feature { key: "surfaces_enabled", name: "Surfaces", summary: "Let agents and scripts show surfaces, such as forms, tables, steps and boards, drawn from attn's own parts in a tile. With Modules on, Home is a desktop of tiles that modules draw, and modules draw surfaces too, as the Kanban module draws its board. In progress: the desktop app draws surfaces; the phone does not yet.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "surfaces tiles home dashboard sessions pull requests asp kanban board program screen cards drag drop" },
     Feature { key: "bots_enabled", name: "Bots", summary: "Make bots, permanent agents you message at any time, each with one chat, its instructions and a folder in the Notebook, from the sidebar or with attn bot. In progress: the desktop app shows bots in the sidebar with their chat and page. Needs Chat agents and Modules.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "bots bot assistant permanent agent chat instructions" },
     Feature { key: "tile_calls_enabled", name: "Tile calls and file openers", summary: "Let agents, people and modules call tiles, and let tiles open files by their type. In progress: agents call tiles with attn tile, a module's screen can open the file types it declares, Settings → Files and locations picks the opener for each type, a module's titled commands are in the palette and take shortcuts, and files drag into and out of a screen. Needs Modules for module screens.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "tiles tile calls methods file openers file types open with csv modules" },

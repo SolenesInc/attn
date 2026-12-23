@@ -2,13 +2,17 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/claudesdk"
@@ -27,12 +31,13 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func TestAnAccountsRunStopsBeforeThePromptUnlessTheCLISignedInWithTheAPIKeyAlone(t *testing.T) {
+func TestAnAccountsRunStopsBeforeThePromptUnlessTheCLISignedInWithTheJobsTokenAlone(t *testing.T) {
 	for name, answer := range map[string]string{
-		"a claude.ai sign-in":                     `{"subtype":"success","response":{"account":` + string(fakeagent.RecordedClaudeAccounts().Accounts[fakeagent.SignedInThroughClaudeAI]) + `}}`,
-		"a subscription token":                    `{"subtype":"success","response":{"account":{"tokenSource":"CLAUDE_CODE_OAUTH_TOKEN","apiProvider":"firstParty"}}}`,
-		"a subscription token beside the API key": `{"subtype":"success","response":{"account":{"tokenSource":"CLAUDE_CODE_OAUTH_TOKEN","apiKeySource":"ANTHROPIC_API_KEY","apiProvider":"firstParty"}}}`,
-		"an error answer":                         `{"subtype":"error","error":"initialize failed"}`,
+		"a claude.ai sign-in":  `{"subtype":"success","response":{"account":` + string(fakeagent.RecordedClaudeAccounts().Accounts[fakeagent.SignedInThroughClaudeAI]) + `}}`,
+		"a subscription token": `{"subtype":"success","response":{"account":{"tokenSource":"CLAUDE_CODE_OAUTH_TOKEN","apiProvider":"firstParty"}}}`,
+		"no sign-in":           `{"subtype":"success","response":{"account":{"tokenSource":"none","apiProvider":"firstParty"}}}`,
+		"an API key":           `{"subtype":"success","response":{"account":{"tokenSource":"none","apiKeySource":"ANTHROPIC_API_KEY","apiProvider":"firstParty"}}}`,
+		"an error answer":      `{"subtype":"error","error":"initialize failed"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			cli := startSignedInCLI(t, signedInCLIConfig{Initialize: json.RawMessage(answer)})
@@ -43,22 +48,56 @@ func TestAnAccountsRunStopsBeforeThePromptUnlessTheCLISignedInWithTheAPIKeyAlone
 			if got := cli.received(t); !slices.Equal(got, []string{"control_request/initialize"}) {
 				t.Fatalf("the CLI received %v, want only the initialize request", got)
 			}
-			if _, err := accountsOutcome(cli.out, cli.config.Tripwire); !errors.As(err, new(notAPIKey)) {
-				t.Fatalf("the run ended with %v, want it stopped as not signed in with the API key alone", err)
+			if _, err := accountsOutcome(cli.out, cli.config.Tripwire, strings.Clone); !errors.As(err, new(notFederated)) {
+				t.Fatalf("the run ended with %v, want it stopped as not signed in with the job's token alone", err)
 			}
 		})
 	}
 }
 
+func TestTheAccountsJobProvesWhichJobItIsToClaudePlatform(t *testing.T) {
+	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer job-secret" || r.URL.Query().Get("audience") != "https://api.anthropic.com" || r.URL.Query().Get("api-version") != "2.0" {
+			http.Error(w, "not this job", http.StatusForbidden)
+			return
+		}
+		_, _ = w.Write([]byte(`{"value":"signed-identity"}`))
+	}))
+	defer github.Close()
+	signer := githubSigner{url: github.URL + "/sign?api-version=2.0", token: "job-secret"}
+	if identity, err := signer.identity(); err != nil || identity != "signed-identity" {
+		t.Fatalf("identity = %q, %v, want signed-identity", identity, err)
+	}
+	signer.token = "another-job"
+	if identity, err := signer.identity(); err == nil || identity != "" {
+		t.Fatalf("identity = %q, %v after GitHub refused, want an error", identity, err)
+	}
+}
+
+func TestAnAccountsRunFailsWithTheErrorATurnEndedIn(t *testing.T) {
+	cli := startSignedInCLI(t, signedInCLIConfig{
+		Initialize: json.RawMessage(`{"subtype":"success","response":{"account":{"apiProvider":"firstParty"}}}`),
+		ModelUsage: json.RawMessage(`{}`),
+		Error:      "API Error: Token exchange failed with status 401",
+	})
+	_, _ = cli.query(t, "say ok")
+	if _, err := accountsOutcome(cli.out, cli.config.Tripwire, strings.Clone); err == nil || !strings.Contains(err.Error(), "Token exchange failed with status 401") {
+		t.Fatalf("the run ended with %v, want the error the turn ended in", err)
+	}
+	if exit := cli.exit(t); exit.Signal != "SIGKILL" {
+		t.Fatalf("the CLI ended with %+v, want SIGKILL", exit)
+	}
+}
+
 func TestAnAccountsRunStopsTheCLIOncePastItsTokenTripwire(t *testing.T) {
-	withAPIKey := json.RawMessage(`{"subtype":"success","response":{"account":{"tokenSource":"none","apiKeySource":"ANTHROPIC_API_KEY","apiProvider":"firstParty"}}}`)
+	withToken := json.RawMessage(`{"subtype":"success","response":{"account":{"apiProvider":"firstParty"}}}`)
 	for name, run := range map[string]struct {
 		config signedInCLIConfig
 		tokens int
 	}{
 		"a turn whose result passes it": {
 			config: signedInCLIConfig{
-				Initialize: withAPIKey,
+				Initialize: withToken,
 				ModelUsage: json.RawMessage(`{"claude-haiku-5-5":{"inputTokens":2,"outputTokens":4,"cacheCreationInputTokens":15512,"cacheReadInputTokens":90000},"claude-sonnet-5-5":{"inputTokens":10,"outputTokens":20,"cacheCreationInputTokens":30}}`),
 				Tripwire:   15000,
 			},
@@ -66,7 +105,7 @@ func TestAnAccountsRunStopsTheCLIOncePastItsTokenTripwire(t *testing.T) {
 		},
 		"a turn that never ends": {
 			config: signedInCLIConfig{
-				Initialize: withAPIKey,
+				Initialize: withToken,
 				Streamed: []json.RawMessage{
 					json.RawMessage(`{"input_tokens":2,"output_tokens":3,"cache_creation_input_tokens":8681,"cache_read_input_tokens":28258}`),
 					json.RawMessage(`{"input_tokens":2,"output_tokens":3,"cache_creation_input_tokens":8681,"cache_read_input_tokens":28258}`),
@@ -82,7 +121,7 @@ func TestAnAccountsRunStopsTheCLIOncePastItsTokenTripwire(t *testing.T) {
 			if got := cli.received(t); !slices.Equal(got, []string{"control_request/initialize", "user"}) {
 				t.Fatalf("the CLI received %v, want the initialize request and the prompt", got)
 			}
-			if tokens, err := accountsOutcome(cli.out, cli.config.Tripwire); err == nil || tokens != run.tokens {
+			if tokens, err := accountsOutcome(cli.out, cli.config.Tripwire, strings.Clone); err == nil || tokens != run.tokens {
 				t.Fatalf("the run ended with %d tokens and %v, want it failed past the tripwire at %d tokens", tokens, err, run.tokens)
 			}
 			if exit := cli.exit(t); exit.Signal != "SIGKILL" {
@@ -94,12 +133,13 @@ func TestAnAccountsRunStopsTheCLIOncePastItsTokenTripwire(t *testing.T) {
 
 // signedInCLIConfig is the CLI behind the tap: it answers initialize with Initialize and each prompt with an
 // assistant message for each usage in Streamed, its usage repeated on two content blocks as the CLI does, then a
-// result carrying ModelUsage, or no result without ModelUsage. It appends the kind of each stdin line it reads to
+// result carrying ModelUsage, and Error when there is one, or no result without ModelUsage. It appends the kind of each stdin line it reads to
 // Received.
 type signedInCLIConfig struct {
 	Initialize json.RawMessage   `json:"initialize"`
 	Streamed   []json.RawMessage `json:"streamed,omitempty"`
 	ModelUsage json.RawMessage   `json:"modelUsage,omitempty"`
+	Error      string            `json:"error,omitempty"`
 	Received   string            `json:"received"`
 	Tripwire   int               `json:"-"`
 }
@@ -227,7 +267,7 @@ func signedInCLI() int {
 				continue
 			}
 			_ = out.Encode(map[string]any{
-				"type": "result", "subtype": "success", "is_error": false, "num_turns": 1, "result": "ok",
+				"type": "result", "subtype": "success", "is_error": config.Error != "", "num_turns": 1, "result": cmp.Or(config.Error, "ok"),
 				"session_id": "00000000-0000-4000-8000-000000000001", "uuid": "00000000-0000-4000-8000-000000000002",
 				"duration_ms": 1, "duration_api_ms": 1, "total_cost_usd": 0, "stop_reason": "end_turn",
 				"permission_denials": []any{}, "usage": map[string]any{"input_tokens": 1, "output_tokens": 1},

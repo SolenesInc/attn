@@ -11,7 +11,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -26,11 +26,11 @@
       "stream-json",
       "--max-turns=1",
       "--model=haiku",
-      "--resume=24b5b608-3bea-4ec0-869e-17aa85a12855"
+      "--resume=9c1ef759-c5f5-416d-b1c0-200b9a59d218"
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],

@@ -1,13 +1,15 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use attn_client::TileKey;
 use rune::{Chord, Key, KeyEvent, KeyPlatform};
 use serde_json::{Map, Value};
 
 use super::chrome::{Chrome, Copied, Site, SiteCookies};
+use super::downloads::Download;
 use super::extensions::{Added, ExtensionId};
+use super::permissions::{Capture, MacRefusal, Question};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum PageId {
@@ -18,6 +20,11 @@ pub enum PageId {
 pub trait BrowserHost {
     fn open(&mut self, page: &PageId, profile: &str, tabs: &[Tab], shown: usize);
     fn open_tab(&mut self, page: &PageId, tab: Tab);
+    /// Opens `tab` on `page` on behalf of an existing page at `opener_url`, when known.
+    fn open_tab_from(&mut self, page: &PageId, tab: Tab, opener_url: Option<&str>) {
+        let _ = opener_url;
+        self.open_tab(page, tab);
+    }
     fn tabs(&self, page: &PageId) -> Option<OpenTabs>;
     /// Pins or unpins a tab and moves it behind the pinned ones ([`move_behind_pinned`]).
     fn pin_tab(&mut self, page: &PageId, index: usize, pinned: bool);
@@ -31,6 +38,8 @@ pub trait BrowserHost {
     fn reload_behind(&mut self, page: &PageId);
     fn back(&mut self, page: &PageId);
     fn forward(&mut self, page: &PageId);
+    /// The address one step away in the shown tab's history.
+    fn address_at(&self, page: &PageId, step: Step) -> Option<String>;
     fn zoom(&mut self, page: &PageId, toward: crate::keymap::Zoom);
     fn close(&mut self, page: &PageId);
     /// Drops what closed pages of `profile` keep for their tile's next page, but for `tiles`, the
@@ -61,6 +70,36 @@ pub trait BrowserHost {
         let _ = (profile, sites);
         false
     }
+    /// The answer to a page's [`Question`].
+    fn answer_permission(&mut self, id: u64, allowed: bool) {
+        let _ = (id, allowed);
+    }
+    /// Opens a page of macOS's System Settings.
+    fn open_settings_page(&mut self, url: &str) {
+        let _ = url;
+    }
+    fn cancel_download(&mut self, profile: &str, id: u32) {
+        let _ = (profile, id);
+    }
+    /// Answers a download waiting for confirmation: saves it when `save`, discards it otherwise.
+    fn confirm_download(&mut self, profile: &str, id: u32, save: bool) {
+        let _ = (profile, id, save);
+    }
+    /// Marks the tile's next navigation to `url` as initiated by the person (address bar, link, or
+    /// favorite), not by an agent.
+    fn note_person_navigation(&mut self, page: &PageId, url: &str) {
+        let _ = (page, url);
+    }
+    /// Opens a downloaded file in the app macOS has for it; false when it could not.
+    fn open_file(&mut self, path: &Path) -> bool {
+        let _ = path;
+        false
+    }
+    /// Shows a downloaded file in Finder; false when it is not there.
+    fn show_file(&mut self, path: &Path) -> bool {
+        let _ = path;
+        false
+    }
     fn quit(&mut self) {}
 }
 
@@ -78,14 +117,59 @@ pub struct Control {
     pub params: Map<String, Value>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Back,
+    Forward,
+}
+
+/// Which ways the shown tab's page can step through its history.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct History {
+    pub back: bool,
+    pub forward: bool,
+}
+
+impl History {
+    pub fn allows(self, step: Step) -> bool {
+        match step {
+            Step::Back => self.back,
+            Step::Forward => self.forward,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Heard {
     Located {
         page: PageId,
         url: String,
     },
+    History {
+        page: PageId,
+        history: History,
+    },
     Focused {
         page: PageId,
+    },
+    /// The person, not an agent, pressed in the page or a key that acts on it.
+    Pressed {
+        tile: TileKey,
+        tab: String,
+    },
+    /// The tab begins to load another page.
+    Leaves {
+        tile: TileKey,
+        tab: String,
+    },
+    /// The tab shows `url`, which loaded, or its title changed there.
+    Arrived {
+        tile: TileKey,
+        tab: String,
+        url: String,
+        title: String,
+        /// Whether the page just loaded, rather than changed its title or address since.
+        just_loaded: bool,
     },
     Answered {
         request_id: String,
@@ -105,6 +189,7 @@ pub enum Heard {
     OpenTab {
         page: PageId,
         url: String,
+        opener_url: Option<String>,
     },
     /// A press in a pinned tab asked for a new window.
     OpenLink {
@@ -114,6 +199,7 @@ pub enum Heard {
     FrameWindow {
         tile: TileKey,
         url: String,
+        opener_url: Option<String>,
     },
     Tabs {
         page: PageId,
@@ -142,6 +228,13 @@ pub enum Heard {
     TileEngineFailed {
         why: String,
     },
+    Download(Download),
+    Asked(Question),
+    Unasked {
+        id: u64,
+    },
+    Captures(Capture),
+    MacRefused(MacRefusal),
     ExtensionsSettled {
         profile: String,
         result: Result<Vec<ExtensionId>, String>,
@@ -355,6 +448,9 @@ impl Hosts {
             return TileEngine::Stopped;
         }
         super::extensions::sweep(&chromium.profiles);
+        for download in super::downloads::take_unfinished(&chromium.profiles) {
+            hear(Heard::Download(download));
+        }
         self.chosen = Some(chromium);
         TileEngine::Chromium
     }
@@ -388,6 +484,10 @@ impl Hosts {
         }
     }
 
+    fn chromium(&mut self) -> &mut dyn BrowserHost {
+        self.tiles.as_mut().unwrap_or(&mut self.webkit).as_mut()
+    }
+
     fn on_tiles(&self, page: &PageId) -> bool {
         self.open.get(page).copied().unwrap_or(false)
     }
@@ -415,6 +515,9 @@ impl BrowserHost for Hosts {
     }
     fn open_tab(&mut self, page: &PageId, tab: Tab) {
         self.host(page).open_tab(page, tab);
+    }
+    fn open_tab_from(&mut self, page: &PageId, tab: Tab, opener_url: Option<&str>) {
+        self.host(page).open_tab_from(page, tab, opener_url);
     }
     fn tabs(&self, page: &PageId) -> Option<OpenTabs> {
         match &self.tiles {
@@ -448,6 +551,12 @@ impl BrowserHost for Hosts {
     }
     fn forward(&mut self, page: &PageId) {
         self.host(page).forward(page);
+    }
+    fn address_at(&self, page: &PageId, step: Step) -> Option<String> {
+        match &self.tiles {
+            Some(tiles) if self.on_tiles(page) => tiles.address_at(page, step),
+            _ => self.webkit.address_at(page, step),
+        }
     }
     fn zoom(&mut self, page: &PageId, toward: crate::keymap::Zoom) {
         self.host(page).zoom(page, toward);
@@ -496,6 +605,27 @@ impl BrowserHost for Hosts {
     fn add_cookies(&mut self, profile: &str, sites: Vec<SiteCookies>) -> bool {
         self.tiles_started()
             && (self.tiles.as_mut()).is_some_and(|tiles| tiles.add_cookies(profile, sites))
+    }
+    fn answer_permission(&mut self, id: u64, allowed: bool) {
+        self.chromium().answer_permission(id, allowed);
+    }
+    fn open_settings_page(&mut self, url: &str) {
+        self.chromium().open_settings_page(url);
+    }
+    fn cancel_download(&mut self, profile: &str, id: u32) {
+        self.chromium().cancel_download(profile, id);
+    }
+    fn confirm_download(&mut self, profile: &str, id: u32, save: bool) {
+        self.chromium().confirm_download(profile, id, save);
+    }
+    fn note_person_navigation(&mut self, page: &PageId, url: &str) {
+        self.chromium().note_person_navigation(page, url);
+    }
+    fn open_file(&mut self, path: &Path) -> bool {
+        self.chromium().open_file(path)
+    }
+    fn show_file(&mut self, path: &Path) -> bool {
+        self.chromium().show_file(path)
     }
     fn quit(&mut self) {
         self.webkit.quit();
@@ -643,17 +773,22 @@ pub fn hosts_pages() -> bool {
     HOST.with_borrow(Option::is_some)
 }
 
-/// A page's newest tabs replace the ones not taken yet, so tabs it no longer holds are never stored.
+/// A page's newest tabs replace the ones not taken yet, so tabs it no longer holds are never
+/// stored, and so does what a download last said.
 pub fn hear(heard: Heard) {
     HEARD.with_borrow_mut(|all| {
         if let Heard::Tabs { page: told, .. } = &heard {
             all.retain(|old| !matches!(old, Heard::Tabs { page, .. } if page == told));
+        }
+        if let Heard::Download(told) = &heard {
+            all.retain(|old| !matches!(old, Heard::Download(old) if old.same(told)));
         }
         all.push(heard);
     });
 }
 
 pub fn quit() {
+    super::visits::flush();
     with_host(|host| host.quit());
 }
 

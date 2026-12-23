@@ -67,7 +67,7 @@ func TestAPluginsPriorityOrdersTheListAndSurvivesARestart(t *testing.T) {
 
 func TestAPluginThatNeverStaysUpIsParkedWithACriticalNotificationThatSurvivesARestart(t *testing.T) {
 	advancesInStepsOf(t, time.Second)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		checkout := pluginsCheckout(t, w.Path("checkouts", "looper"), "looper", "0.1.0", pluginsCrash)
 		pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: checkout, Link: protocol.Ptr(true)}, "link", "looper")

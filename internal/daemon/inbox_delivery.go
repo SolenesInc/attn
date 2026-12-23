@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/ask"
 	"github.com/victorarias/attn/internal/bus"
 	seedEvents "github.com/victorarias/attn/internal/garden/events"
 	"github.com/victorarias/attn/internal/harness"
@@ -616,7 +617,7 @@ func (d *Daemon) ringSessionLocked(ctx context.Context, session protocol.Session
 			input := sessionmonitor.InboxRingInput(uuid.NewString(), paste.text, paste.when(), paste.voice())
 			input.BypassInitialGate = !finishingStart || opening.memberID == ""
 			input.Turn = sessionmonitor.TurnUse(paste.turn)
-			input.From = paste.from
+			input.From, input.Ask, input.Shown = paste.from, paste.ask, paste.shown
 			at := d.clock.Now()
 			input.Ring = &protocol.InboxRingRecord{Address: who.ToSession(session).String(), Addresses: inboxAddressStrings(addresses), SessionID: protocol.Ptr(session), ProfileID: holder.ProfileID, Stamp: store.InboxRingStamp(at), Typed: paste.typed, Notified: paste.notified, Captures: paste.captures, AuthorizedSeeds: paste.authorizedSeeds, Turn: paste.turn, Notice: paste.notice}
 			run := d.store.GetAgentDriverRun(session)
@@ -894,6 +895,8 @@ type inboxPaste struct {
 	turn            *protocol.PeerTurn
 	notice          *protocol.SupervisorNotice
 	from            *protocol.ChatFrom
+	ask             string
+	shown           string
 }
 
 func (p inboxPaste) voice() harness.Voice {
@@ -932,6 +935,18 @@ func (d *Daemon) inboxPaste(addresses []who.Address, profileID string, bell, wor
 	var untyped []store.InboxDelivery
 	for _, delivery := range deliveries {
 		item := delivery.Item
+		answered, answers := strings.CutPrefix(item.Key, askAnsweredKey)
+		followsUp := strings.HasPrefix(item.Key, askFollowUpKey)
+		if (answers || followsUp) && len(paste.typed) > 0 {
+			break
+		}
+		if answers {
+			return inboxPaste{text: item.Text, typed: []string{item.ID}, userWords: true, lapsedTurns: lapsed, ask: answered}, nil
+		}
+		if followsUp {
+			text, err := d.followUpToBot(item.Item)
+			return inboxPaste{text: text, typed: []string{item.ID}, userWords: true, lapsedTurns: lapsed, shown: item.Text}, err
+		}
 		if !inbox.UsersVoice(item.Kind, delivery.Peer) {
 			untyped = append(untyped, delivery)
 			continue
@@ -963,6 +978,14 @@ func (d *Daemon) inboxPaste(addresses []who.Address, profileID string, bell, wor
 	paste.text = strings.Join(texts, "\n\n")
 	paste.userWords = len(paste.typed) > 0
 	return paste, nil
+}
+
+func (d *Daemon) followUpToBot(item inbox.Item) (string, error) {
+	asked, err := d.store.GetAsk(item.Source)
+	if err != nil {
+		return "", fmt.Errorf("the ask %s that the user followed up on: %w", item.Source, err)
+	}
+	return ask.FollowUpToBot(asked.Subject, item.Text)
 }
 
 func onlySupervisorNotices(deliveries []store.InboxDelivery) *protocol.SupervisorNotice {

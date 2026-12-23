@@ -1,3 +1,3 @@
-{"seq":1,"t":5.549,"dir":"in","line":{"request":{"mcpServers":{"notes":{"type":"http","url":"http://127.0.0.1:\u003cport\u003e/mcp"}},"subtype":"initialize","systemPrompt":[""]},"request_id":"7nquge4qaz","type":"control_request"}}
-{"seq":2,"t":6.327,"dir":"out","line":{"response":{"request_id":"7nquge4qaz","response":{"claude_code_version":"2.1.353"},"subtype":"success"},"type":"control_response"}}
-{"seq":3,"t":6.361,"dir":"exit","code":0}
+{"seq":1,"t":1.182,"dir":"in","line":{"request":{"mcpServers":{"notes":{"type":"http","url":"http://127.0.0.1:\u003cport\u003e/mcp"}},"subtype":"initialize","systemPrompt":[""]},"request_id":"8zmr72p8b58","type":"control_request"}}
+{"seq":2,"t":1.455,"dir":"out","line":{"response":{"request_id":"8zmr72p8b58","response":{"claude_code_version":"2.1.353"},"subtype":"success"},"type":"control_response"}}
+{"seq":3,"t":1.48,"dir":"exit","code":0}

@@ -126,7 +126,7 @@ func delegateThatNeverStarts(t *testing.T, w *world, screen string) (protocol.De
 }
 
 func TestADelegationStoppedAtTheFolderTrustQuestionRingsItsSeedNamingTheQuestion(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		result, notes, inbox := delegateThatNeverStarts(t, w, "Quick safety check\r\n❯ No, exit\r\n  "+folderTrustChoice)
 		if said := protocol.Deref(result.FirstTurnUnconfirmed); !strings.Contains(said, "folder-trust question") {
 			t.Errorf("the delegate result says %q, want it to name the folder-trust question", said)
@@ -141,7 +141,7 @@ func TestADelegationStoppedAtTheFolderTrustQuestionRingsItsSeedNamingTheQuestion
 }
 
 func TestADelegationWhoseFirstTurnNeverComesRingsItsSeedWithTheScreen(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		result, notes, inbox := delegateThatNeverStarts(t, w, "Please log in with your browser")
 		if said := protocol.Deref(result.FirstTurnUnconfirmed); strings.Contains(said, "folder-trust") {
 			t.Errorf("the delegate result says %q, but the screen shows no folder-trust question", said)

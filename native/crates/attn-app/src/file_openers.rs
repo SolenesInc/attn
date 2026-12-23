@@ -42,6 +42,12 @@ impl Openers {
         (!opener.is_empty()).then_some(opener)
     }
 
+    pub(crate) fn chose_system(&self, path: &str) -> bool {
+        file_type(path)
+            .and_then(|file_type| self.types.get(&file_type))
+            .is_some_and(|known| known.chosen == SYSTEM && known.opener.is_empty())
+    }
+
     pub(crate) fn opens(&self, opener: &str, path: &str) -> bool {
         file_type(path)
             .and_then(|file_type| self.types.get(&file_type))
@@ -79,22 +85,6 @@ pub(crate) fn follow(state: &mut State) {
     state.readings.revision += 1;
 }
 
-pub(crate) fn open(
-    state: &mut State,
-    path: String,
-    host: Option<String>,
-    session: Option<String>,
-    tx: &mut Tx,
-) {
-    let at_home = host.as_deref().is_none_or(str::is_empty);
-    match state.readings.openers.tile(&path).map(str::to_owned) {
-        Some(opener) if at_home && Path::new(&path).is_file() => {
-            show(state, &opener, &path, None, tx)
-        }
-        _ => crate::opener::open_markdown(state, path, host, session, tx),
-    }
-}
-
 pub(crate) fn show(
     state: &mut State,
     opener: &str,
@@ -102,11 +92,9 @@ pub(crate) fn show(
     beside: Option<&TileKey>,
     tx: &mut Tx,
 ) {
-    if crate::asks::is_open(state) {
-        crate::asks::close(state, tx);
-    }
+    crate::shell::uncover_tiles(state, tx);
     if opener == EDITOR {
-        return crate::notebook::open_file_tile(state, path, tx);
+        return crate::notebook::open_file_tile(state, path, None, tx);
     }
     let (module, screen) = opener.split_once('/').unwrap_or((opener, ""));
     let subject = serde_json::json!({ "path": path }).to_string();

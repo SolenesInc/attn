@@ -153,8 +153,9 @@ func inspectPickerPath(ctx context.Context, client *git.Client, input string) (*
 	return inspection, nil
 }
 
-func (d *Daemon) handleBrowseDirectoryWS(client *wsClient, msg *protocol.BrowseDirectoryMessage) {
-	if len(msg.Extensions) > 0 && !client.isTrustedAppClient() {
+func (d *Daemon) handleBrowseDirectoryWS(call appCall, msg *protocol.BrowseDirectoryMessage) {
+	client := call.client
+	if len(msg.Extensions) > 0 && !call.trusted {
 		d.sendToClient(client, &protocol.BrowseDirectoryResultMessage{
 			Event:     protocol.EventBrowseDirectoryResult,
 			InputPath: msg.InputPath,
@@ -164,14 +165,12 @@ func (d *Daemon) handleBrowseDirectoryWS(client *wsClient, msg *protocol.BrowseD
 		})
 		return
 	}
-	d.life.Go("handleBrowseDirectoryWS", func() {
-		result, err := Call[protocol.BrowseDirectoryResultMessage](context.Background(), d.router(), *msg)
-		if err != nil {
-			result = protocol.BrowseDirectoryResultMessage{Event: protocol.EventBrowseDirectoryResult, InputPath: msg.InputPath, Error: protocol.Ptr(err.Error())}
-		}
-		result.RequestID = msg.RequestID
-		d.sendToClient(client, &result)
-	})
+	result, err := Call[protocol.BrowseDirectoryResultMessage](context.Background(), d.router(), *msg)
+	if err != nil {
+		result = protocol.BrowseDirectoryResultMessage{Event: protocol.EventBrowseDirectoryResult, InputPath: msg.InputPath, Error: protocol.Ptr(err.Error())}
+	}
+	result.RequestID = msg.RequestID
+	d.sendToClient(client, &result)
 }
 
 func (d *Daemon) browseDirectoryHere(_ context.Context, msg protocol.BrowseDirectoryMessage) (protocol.BrowseDirectoryResultMessage, error) {
@@ -199,14 +198,12 @@ func (d *Daemon) browseDirectoryHere(_ context.Context, msg protocol.BrowseDirec
 }
 
 func (d *Daemon) handleInspectPathWS(client *wsClient, msg *protocol.InspectPathMessage) {
-	d.life.Go("handleInspectPathWS", func() {
-		result, err := Call[protocol.InspectPathResultMessage](context.Background(), d.router(), *msg)
-		if err != nil {
-			result = protocol.InspectPathResultMessage{Event: protocol.EventInspectPathResult, Inspection: &protocol.PathInspection{InputPath: msg.Path}, Error: protocol.Ptr(err.Error())}
-		}
-		result.RequestID = msg.RequestID
-		d.sendToClient(client, &result)
-	})
+	result, err := Call[protocol.InspectPathResultMessage](context.Background(), d.router(), *msg)
+	if err != nil {
+		result = protocol.InspectPathResultMessage{Event: protocol.EventInspectPathResult, Inspection: &protocol.PathInspection{InputPath: msg.Path}, Error: protocol.Ptr(err.Error())}
+	}
+	result.RequestID = msg.RequestID
+	d.sendToClient(client, &result)
 }
 
 func (d *Daemon) inspectPathHere(ctx context.Context, msg protocol.InspectPathMessage) (protocol.InspectPathResultMessage, error) {

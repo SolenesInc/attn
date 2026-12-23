@@ -4,6 +4,7 @@ pub(crate) mod inline;
 mod mentions;
 pub(crate) mod motion;
 pub(crate) mod panel;
+mod place;
 pub(crate) mod proposals;
 mod saving;
 mod view;
@@ -17,13 +18,15 @@ use attn_protocol::{
 };
 use attn_ui::system::LongText;
 use pulldown_cmark::Parser;
-use rune::{TextEdit, Tx};
+use rune::Tx;
 use rune_kit::markdown::{Block, Style, parse_cached};
 
 use crate::State;
 use crate::shell::Layer;
 use crate::sidebar::queue;
 
+use place::{answer_with, brief, subject_adds, taken};
+pub(crate) use place::{part, reads};
 pub(crate) use saving::poll as save_drafts;
 pub(crate) use view::{
     ChipLevel, chip, chip_widths, document, follow_href, open_command_key, panel_surface_key,
@@ -51,7 +54,8 @@ pub struct Asks {
     pub(crate) follow_ups: HashMap<String, FollowUp>,
     pub(crate) sending: Option<Sending>,
     pub(crate) dropping: bool,
-    pub(crate) dropping_on: Option<String>,
+    pub(crate) dropping_on: Option<(String, String)>,
+    covered: LongText,
     pub(crate) error: Option<(String, String)>,
     focused_on: Option<(String, bool)>,
     mentions: Option<mentions::Mentions>,
@@ -138,6 +142,7 @@ pub(crate) struct Draft {
     pub active: Option<Stop>,
     pub files: Vec<attach::File>,
     pub sends_after_upload: Option<ToChief>,
+    taken: bool,
     saving: saving::DraftSync,
     answer_submission: Option<AnswerSubmission>,
 }
@@ -398,7 +403,29 @@ fn paste(
     let Some(ask) = shown_open(state) else {
         return false;
     };
-    let to = attach_target(state, &ask);
+    paste_to(state, &ask, content, into, tx)
+}
+
+fn paste_into_field_of(
+    state: &mut State,
+    ask: &str,
+    content: &rune::ClipboardContent,
+    tx: &mut Tx,
+) -> bool {
+    let Some(ask) = state.facts.asks.iter().find(|a| a.id == ask).cloned() else {
+        return false;
+    };
+    paste_to(state, &ask, content, attach::Into::Field, tx)
+}
+
+fn paste_to(
+    state: &mut State,
+    ask: &Ask,
+    content: &rune::ClipboardContent,
+    into: attach::Into,
+    tx: &mut Tx,
+) -> bool {
+    let to = attach_target(state, ask);
     attach::paste(state, &ask.id, &to, content, into, tx)
 }
 
@@ -743,7 +770,7 @@ pub(crate) struct Answer {
     pub picked: Vec<String>,
     pub other: LongText,
     pub text: LongText,
-    pub condition: Option<TextEdit>,
+    pub condition: Option<LongText>,
     pub from_page: proposals::FromPage,
 }
 
@@ -1334,7 +1361,12 @@ pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
     } else {
         Vec::new()
     };
-    wakes.into_iter().chain(ages).min()
+    let drawn = state.scripts.asks_named();
+    let drawn_ages = (drawn.iter())
+        .filter_map(|id| state.facts.ask(id))
+        .flat_map(amended_ats)
+        .filter_map(|at| queue::next_age_change(Some(at), now_ms));
+    wakes.into_iter().chain(ages).chain(drawn_ages).min()
 }
 
 fn amended_ats(ask: &Ask) -> impl Iterator<Item = &str> {
@@ -1403,6 +1435,9 @@ fn on_screen_ask(state: &State) -> Option<String> {
 
 pub(crate) fn show(state: &mut State, ask: Option<&str>, tx: &mut Tx) {
     let ask = ask.map(str::to_owned).or_else(|| on_screen_ask(state));
+    if state.window.tile.is_some() {
+        return open_main_then(state, move |state, tx| show(state, ask.as_deref(), tx));
+    }
     state
         .window
         .open_layer_with(Layer::Asks, crate::focus::FocusReturn::Blur);
@@ -1412,6 +1447,17 @@ pub(crate) fn show(state: &mut State, ask: Option<&str>, tx: &mut Tx) {
     }
     sync_store(state, tx);
     focus_active(state, tx);
+}
+
+fn open_main_then(state: &State, run: impl FnOnce(&mut State, &mut Tx) + Send + 'static) {
+    crate::desktop::to_main(
+        state,
+        Box::new(move |state: &mut State, tx: &mut Tx| {
+            state.window.desk.windows.main_hidden = false;
+            crate::frame::open_main();
+            run(state, tx);
+        }),
+    );
 }
 
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
@@ -1565,14 +1611,20 @@ pub(crate) fn other_edited(state: &mut State, ask: &str, question: &str, kind: K
     answer.changed_by_person();
 }
 
-pub(crate) fn add_condition(state: &mut State, ask: &str, question: &str, tx: &mut Tx) {
+pub(crate) fn add_condition(
+    state: &mut State,
+    ask: &str,
+    question: &str,
+    field: &str,
+    tx: &mut Tx,
+) {
     state
         .answer(ask, question)
         .condition
-        .get_or_insert_with(TextEdit::default);
+        .get_or_insert_with(LongText::default);
     activate(state, ask, Stop::Question(question.to_owned()));
     let ring = tx.by_keys() || tx.focus_visible();
-    tx.focus(view::condition_key(question), ring);
+    tx.focus(field, ring);
 }
 
 pub(crate) fn accept_recommended(state: &mut State, ask: &str) {
@@ -1604,19 +1656,34 @@ pub(crate) fn accept_recommended(state: &mut State, ask: &str) {
 
 pub(crate) fn send(state: &mut State, tx: &mut Tx) {
     match state.shown_ask() {
-        Some((id, false)) => {
-            let Some(ask) = state.facts.asks.iter().find(|a| a.id == id) else {
-                return;
-            };
-            if dismissible(ask, state.window.asks.drafts.get(&id)) {
-                return dismiss_ask(state, id, tx);
-            }
-            let to_chief = ToChief(to_chief(ask, &state.facts));
-            send_ask(state, id, to_chief, tx)
-        }
+        Some((id, false)) => send_shown(state, &id, tx),
         Some((id, true)) => send_follow_up(state, id, tx),
         None => {}
     }
+}
+
+/// Sends the answer in the draft of the open `ask`, or dismisses an ask that asks nothing.
+fn send_shown(state: &mut State, id: &str, tx: &mut Tx) {
+    let Some(ask) = state.facts.asks.iter().find(|a| a.id == id) else {
+        return;
+    };
+    if dismissible(ask, state.window.asks.drafts.get(id)) {
+        return dismiss_ask(state, id.to_owned(), tx);
+    }
+    let to_chief = ToChief(to_chief(ask, &state.facts));
+    send_ask(state, id.to_owned(), to_chief, tx)
+}
+
+/// Opens the `n`th command of `ask` in a terminal beside it in the Asks panel.
+fn run_command(state: &mut State, ask: &str, n: usize, tx: &mut Tx) {
+    if state.window.tile.is_some() {
+        let ask = ask.to_owned();
+        return open_main_then(state, move |state, tx| run_command(state, &ask, n, tx));
+    }
+    if !is_open(state) || state.shown_ask().is_none_or(|(shown, _)| shown != ask) {
+        show(state, Some(ask), tx);
+    }
+    panel::open_command(state, ask, n, tx);
 }
 
 fn dismiss_ask(state: &mut State, id: String, tx: &mut Tx) {
@@ -1739,6 +1806,7 @@ fn send_ask(state: &mut State, id: String, ToChief(chief): ToChief, tx: &mut Tx)
                             .is_some_and(|s| s.id == answer_id)
                     {
                         draft.answer_submission = None;
+                        draft.taken = true;
                     }
                     leave_closed(state, &ask.id, after, tx);
                 }

@@ -1,6 +1,6 @@
 # Control
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) runs the `Query` methods that read the `initialize` answer or send a control request, and answers the control requests a CLI sends it. Each statement cites the scenario, fixture or probe that shows it.
+How the SDK at the pin runs the `Query` methods that read the `initialize` answer or send a control request, and answers the control requests a CLI sends it. Each statement cites the scenario, fixture or probe that shows it.
 
 ## Read methods answer from the initialize response
 

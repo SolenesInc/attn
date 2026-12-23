@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -36,6 +37,7 @@ const pages = {
   page: '<title>page</title><h1 id="page">page</h1><input id="field" aria-label="Field" autofocus><input id="when" type="date"><button id="go" onclick="document.querySelector(\'h1\').textContent=\'Clicked \'+document.querySelector(\'input\').value">Go</button><button id="ask" onclick="document.querySelector(\'h1\').textContent=\'Asked \'+prompt(\'Your name?\',\'Ada\')">Ask</button><a id="next" href="/other">Other</a><script>document.cookie="drive=1; path=/"</script>',
   other: '<title>other</title><h1 id="other">Other heading</h1><input id="kept" autofocus oninput="if (this.value === \'kept\') document.querySelector(\'h1\').textContent=\'Typed kept\'">',
   chat: '<title>chat</title><h1 id="chat"></h1><script>document.querySelector("h1").textContent = "Chat " + location.hash</script>',
+  files: '<title>files</title><h1 id="files">files</h1><a id="file" href="/file">File</a><a id="file-in-a-tab" href="/file" target="_blank">File in a tab</a>',
   popped: '<title>popped</title><h1 id="popped">popped</h1>',
   unpainted: '<title>unpainted</title><link rel="stylesheet" href="/held.css"><h1 id="unpainted">unpainted</h1>',
   'popup-frame': '<script>const click = () => { const a = document.createElement("a"); a.href = "/popped"; a.target = "_blank"; a.click() }; click(); parent.postMessage("tried", "*"); addEventListener("message", (event) => { if (event.data === "link") click(); else window.open("/popped"); parent.postMessage(event.data, "*") })</script>',
@@ -45,11 +47,16 @@ const framed = (port) => `<title>framed</title><a id="blank" href="/other" targe
 const KEPT_TAKES_KEYS = 'const done = arguments[arguments.length - 1]; const ready = () => document.hasFocus() && document.activeElement?.id === "kept"; if (ready()) return done(true); addEventListener("focus", function check() { if (ready()) { removeEventListener("focus", check, true); done(true); } }, true)';
 const TYPING_STATE = 'const kept = document.querySelector("#kept"); return { hasFocus: document.hasFocus(), active: document.activeElement?.id || document.activeElement?.tagName || null, kept: kept?.value ?? null, heading: document.querySelector("h1")?.textContent ?? null, visibility: document.visibilityState }';
 const requested = [];
+const savedName = `attn-scenario-${crypto.randomUUID()}`;
 let heldStylesheetAsked;
 const heldStylesheet = new Promise((resolve) => { heldStylesheetAsked = resolve; });
 const server = http.createServer((request, response) => {
   requested.push(request.url);
   if (request.url === '/held.css') return heldStylesheetAsked(response);
+  if (request.url === '/file') {
+    response.setHeader('content-disposition', `attachment; filename="${savedName}.html"`);
+    return response.end('<title>saved</title>');
+  }
   response.setHeader('content-type', 'text/html');
   const page = request.url.slice(1);
   response.end((page === 'framed' ? framed(server.address().port) : pages[page]) ?? '<title>missing</title>');
@@ -437,6 +444,26 @@ try {
       await browser('click', '--selector', '#blank');
       await observer.waitFor(() => tabs().length === 2, 'the agent\'s click opens a tab in the tile');
       await waitFor('#kept');
+    });
+
+    await runner.step('a_clicked_file_is_saved_to_downloads_and_the_page_stays', async () => {
+      const folder = path.join(os.homedir(), 'Downloads');
+      const names = [`${savedName}.html`, `${savedName} (1).html`];
+      const saved = names.map((name) => path.join(folder, name));
+      runner.registerCleanup('remove_saved_files', () => saved.forEach((file) => fs.rmSync(file, { force: true })));
+      await browser('open', at('files'));
+      await waitFor('#files');
+      const tabsBefore = tabs().length;
+      for (const [index, link] of ['#file', '#file-in-a-tab'].entries()) {
+        await browser('click', '--selector', link);
+        await driver.waitFor({ role: 'button', name: `Dismiss ${names[index]}` });
+      }
+      const contents = saved.map((file) => fs.readFileSync(file, 'utf8'));
+      runner.assert(contents.every((content) => content === '<title>saved</title>'), 'both files are whole, and the second replaced nothing', { saved, contents });
+      const { stdout: quarantine } = await exec('xattr', ['-p', 'com.apple.quarantine', saved[0]]);
+      runner.assert(quarantine.trim(), 'macOS knows the file came from the web', quarantine);
+      runner.assert((await snapshot()).title === 'files', 'the page stays');
+      await driver.waitFor({ key: `tile.${TILE}.tabs.${desktop.id}.${tabsBefore}` }, { gone: true });
     });
 
     await runner.step('a_page_reopened_under_the_persons_keyboard_takes_their_typing', async () => {

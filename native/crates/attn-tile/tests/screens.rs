@@ -1,9 +1,11 @@
 #[allow(dead_code)]
 mod world;
 
+use std::collections::BTreeMap;
+
 use attn_tile::store::{Change, path};
 use attn_tile::{Data, Keep, Kept, Report, Saved, part_key};
-use world::Window;
+use world::{Window, World};
 
 const ITEMS: &str = r#"
 local ui = require("@rune/ui")
@@ -3194,6 +3196,102 @@ fn drawing(part: &str) -> Vec<String> {
     problems(&mut window)
 }
 
+const ASKS_NAMED: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local items = store.of("t").list("items", {
+	order = function(it)
+		return { "all", it.rank, it.id }
+	end,
+	row = function(it)
+		return ui.row({}, { ui.ask({ key = "row." .. it.id, ask = it.name }) })
+	end,
+})
+return {
+	render = function()
+		return ui.col({ grow = 1 }, {
+			ui.ask({ key = "top", ask = "a-top" }),
+			ui.list({ key = "items", from = items }),
+		})
+	end,
+}
+"#;
+
+fn draw_asks(window: &mut Window) {
+    window.update(|world| {
+        world.scripts.draw_asks(attn_tile::AsksOf {
+            draw: |world: &World, part| {
+                let said = world.asks.get(part.ask)?;
+                Some(rune::text(said.clone()).label(said.clone()).key(part.key))
+            },
+            reads: |world| {
+                use std::hash::{DefaultHasher, Hash, Hasher};
+                let mut h = DefaultHasher::new();
+                world.asks.hash(&mut h);
+                h.finish()
+            },
+        })
+    });
+}
+
+#[test]
+fn a_screen_and_its_list_rows_draw_the_asks_they_name_and_draw_them_again_when_they_move() {
+    let mut window = Window::screen("asks", ASKS_NAMED);
+    draw_asks(&mut window);
+    window.update(|world| {
+        world.asks = BTreeMap::from([
+            ("a-top".to_owned(), "Which store?".to_owned()),
+            ("a-ash".to_owned(), "Which tree?".to_owned()),
+        ]);
+        world
+            .scripts
+            .apply(vec![item("a-ash", 1), item("a-gone", 2)]);
+    });
+    window.frames(3);
+    assert!(
+        said(&window).contains("Which store?") && said(&window).contains("Which tree?"),
+        "{}",
+        said(&window)
+    );
+    assert_eq!(
+        window.rt.state.scripts.asks_named(),
+        ["a-ash", "a-gone", "a-top"].map(str::to_owned).into()
+    );
+
+    window.update(|world| {
+        world.asks.insert("a-ash".into(), "Ash it is".into());
+        world.asks.remove("a-top");
+        world.asks.insert("a-gone".into(), "Back again".into());
+    });
+    window.frames(3);
+    let now = said(&window);
+    assert!(
+        now.contains("Ash it is") && now.contains("Back again") && !now.contains("Which"),
+        "{now}"
+    );
+}
+
+#[test]
+fn an_ask_with_no_id_or_where_no_asks_are_given_says_so() {
+    let source = |part: &str| {
+        format!(
+            "local ui = require(\"@rune/ui\")\nreturn {{ render = function() return ui.col({{}}, {{ {part} }}) end }}"
+        )
+    };
+    let mut without = Window::screen("part", &source(r#"ui.ask({ ask = "a-1" })"#));
+    without.frames(2);
+    assert!(
+        (problems(&mut without).iter())
+            .any(|p| p.contains("ui.ask draws only where attn gives screens its asks"))
+    );
+    let mut nameless = Window::screen("part", &source(r#"ui.ask({ key = "it" })"#));
+    draw_asks(&mut nameless);
+    nameless.frames(2);
+    assert!(
+        (problems(&mut nameless).iter()).any(|p| p.contains("ui.ask needs ask = the id of an ask"))
+    );
+}
+
 #[test]
 fn a_part_attn_draws_refuses_a_prop_that_sets_its_look_and_names_both() {
     for (part, element, prop) in [
@@ -3304,6 +3402,11 @@ fn a_part_attn_draws_refuses_a_prop_that_sets_its_look_and_names_both() {
             r##"ui.refusal("Taken", { key = "why", color = "accent" })"##,
             "ui.refusal",
             "color",
+        ),
+        (
+            r##"ui.ask({ ask = "a-1", border = "accent" })"##,
+            "ui.ask",
+            "border",
         ),
     ] {
         let problems = drawing(part);

@@ -24,7 +24,7 @@ fn studio(state: &str, reach: &str) -> OutpostInfo {
     }
 }
 
-fn connected() -> OutpostInfo {
+pub(super) fn connected() -> OutpostInfo {
     studio("connected", "reachable")
 }
 
@@ -81,7 +81,7 @@ fn solo(desktop: &str, slot: i64, session: &str, runtime: &str) -> Desktop {
 
 /// The remote shell `remote` on desktop d1, with terminal r1, and the local shells beside it
 /// on desktops of their own: `local` with terminal r2, then `other` with r3.
-fn start(outposts: Vec<OutpostInfo>) -> World {
+pub(super) fn start(outposts: Vec<OutpostInfo>) -> World {
     start_as(outposts, "idle")
 }
 

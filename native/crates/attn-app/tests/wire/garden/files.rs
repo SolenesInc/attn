@@ -1,7 +1,6 @@
 use attn_protocol::{
-    FsExistsResult, FsExistsResultMessage, SeedFile, SeedFileTargetResult,
-    SeedFileTargetResultMessage, SeedFileTransferResult, SeedFileTransferResultMessage,
-    SeedLinkedDocument,
+    FsExistsResult, FsExistsResultMessage, SeedFile, SeedFileTransferResult,
+    SeedFileTransferResultMessage, SeedLinkedDocument, SettingsUpdatedMessage,
 };
 use attn_testkit::{Request, Target, World};
 use rune::FileDialogKind;
@@ -84,25 +83,6 @@ fn opened_on(
             ..FsExistsResultMessage::new()
         })
     });
-    daemon.on("seed_file_target", |r: &Request| {
-        let target = r["relative_target"].as_str().unwrap();
-        let notebook = match r["host"].as_str() {
-            Some("mac") => "/Users/me/attn-notebook",
-            _ => "/notebook",
-        };
-        let unsynced = r["host"].is_string() && target == "draft.pdf";
-        message(SeedFileTargetResultMessage {
-            request_id: r["request_id"].as_str().unwrap().into(),
-            success: !unsynced,
-            error: unsynced.then(|| "this outpost has not prepared its copy yet".into()),
-            result: (!unsynced).then(|| SeedFileTargetResult {
-                relative_target: target.into(),
-                path: Some(format!("{notebook}/seeds/s-ship11/{target}")),
-                ..SeedFileTargetResult::default()
-            }),
-            ..SeedFileTargetResultMessage::new()
-        })
-    });
     daemon.on("seed_file_transfer", move |r: &Request| {
         message(SeedFileTransferResultMessage {
             request_id: r["request_id"].as_str().unwrap().into(),
@@ -119,6 +99,32 @@ fn opened_on(
     let mut world = open_garden_with(daemon);
     open_row(&mut world, SEED);
     world
+}
+
+fn notice(world: &World) -> Option<String> {
+    let node = world.screen().find(Target::key("notice.text"))?;
+    node.name
+}
+
+/// Has the profile choose `opener` for files of `file_type`, as `file_openers` reads back.
+fn choose(world: &mut World, file_type: &str, opener: &str) {
+    let shown = if opener == "system" { "" } else { opener };
+    let openers = json!({file_type: {
+        "opener": shown,
+        "chosen": opener,
+        "options": ["notebook", "system"],
+    }});
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(
+            [
+                ("tile_calls_enabled".to_owned(), "true".to_owned()),
+                ("file_openers.effective".to_owned(), openers.to_string()),
+            ]
+            .into(),
+        ),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
 }
 
 fn row(world: &World, part: &str) -> Node {
@@ -169,8 +175,8 @@ fn opens_reveals_and_moves_out_a_kept_document_where_the_user_chooses_but_never_
 
     press(&mut world, "file.report.pdf", "open");
     assert_eq!(
-        world.daemon.sent_of("seed_file_target")[0]["purpose"],
-        "file"
+        world.daemon.sent_of("file_open")[0]["address"],
+        json!({"seed_file": {"seed_id": "s-ship11", "filename": "report.pdf"}})
     );
     assert_eq!(
         world.opened_links(),
@@ -207,6 +213,146 @@ fn opens_reveals_and_moves_out_a_kept_document_where_the_user_chooses_but_never_
         })]
     );
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_kept_markdown_file_opens_in_the_reader_and_a_failure_says_why_and_opens_nothing_else() {
+    let mut world = opened(
+        vec![
+            kept("review.md", 10),
+            kept("PLAN.markdown", 10),
+            kept("gone.md", 10),
+        ],
+        Vec::new(),
+        &[],
+        None,
+    );
+    for (n, name) in ["review.md", "PLAN.markdown"].into_iter().enumerate() {
+        press(&mut world, &format!("file.{name}"), "open");
+        assert_eq!(
+            world.daemon.sent_of("open_markdown")[n]["path"],
+            json!(format!("/notebook/seeds/s-ship11/{name}"))
+        );
+    }
+
+    world.daemon.on("open_markdown", |r: &Request| {
+        json!({
+            "event": "open_markdown_result",
+            "request_id": r["request_id"],
+            "path": r["path"],
+            "success": false,
+            "error": "the file is too large to show",
+        })
+    });
+    press(&mut world, "file.review.md", "open");
+    let why = notice(&world).unwrap_or_default();
+    assert!(why.contains("the file is too large to show"), "{why}");
+
+    world.daemon.on_file_open(|_| Err("no such file".into()));
+    press(&mut world, "file.gone.md", "open");
+    assert_eq!(
+        notice(&world).as_deref(),
+        Some("Could not open gone.md: no such file")
+    );
+    assert_eq!(world.opened_links(), Vec::<String>::new());
+}
+
+#[test]
+fn a_kept_file_opens_in_the_opener_chosen_for_its_type() {
+    let folder = "/notebook/seeds/s-ship11";
+    let mut world = opened_on(
+        |daemon| {
+            let mut state = initial(
+                vec![seed("s-ship11", SEED)],
+                vec![session("agent", "Agent a")],
+            );
+            state.profiles = Some(vec![super::tile::profile()]);
+            state.desktops = Some(vec![super::tile::desktop(attn_testkit::tree::pane("a"), 1)]);
+            daemon.state(state)
+        },
+        vec![kept("review.md", 8), kept("shot.png", 8)],
+        Vec::new(),
+        &[],
+        None,
+    );
+
+    choose(&mut world, "md", "notebook");
+    click(&mut world, "Expand the garden");
+    press(&mut world, "file.review.md", "open");
+    world.settle();
+    assert_eq!(shown(&world), "closed", "the tile it opens in is uncovered");
+    world.gesture(|app| app.key(super::board()));
+    let docked = &world.daemon.sent_of("desktop_dock_tile")[0];
+    let params: Value = serde_json::from_str(docked["tile_params"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        (&docked["tile_kind"], params),
+        (
+            &json!("notebook"),
+            json!({"root": folder, "path": "review.md"})
+        )
+    );
+    assert!(world.daemon.sent_of("open_markdown").is_empty());
+
+    choose(&mut world, "png", "system");
+    press(&mut world, "file.shot.png", "open");
+    assert_eq!(world.opened_links(), [format!("file://{folder}/shot.png")]);
+}
+
+#[test]
+fn a_kept_picture_opens_over_the_garden_and_the_button_of_any_other_type_names_the_default_app() {
+    let mut world = opened(
+        vec![kept("the shot.png", 8), kept("report.pdf", 8)],
+        Vec::new(),
+        &[],
+        None,
+    );
+    world
+        .daemon
+        .on_file_open(|_| Ok(include_bytes!("../../fixtures/square.png").to_vec()));
+    let label = |world: &World, file: &str| {
+        let key = format!("garden.file.{file}.open");
+        world.screen().get(Target::key(key)).name
+    };
+    assert_eq!(label(&world, "the shot.png").as_deref(), Some("Open"));
+    assert_eq!(
+        label(&world, "report.pdf").as_deref(),
+        Some("Open in default app")
+    );
+
+    press(&mut world, "file.the shot.png", "open");
+    world.settle_until("the picture draws", |world| {
+        world
+            .screen()
+            .find(Target::role("image").name("the shot.png"))
+            .is_some()
+    });
+    assert_eq!(world.opened_links(), Vec::<String>::new());
+    let status = |world: &World| world.screen().get(Target::key("gallery.status")).name;
+    let fitted = status(&world);
+    world.gesture(|app| {
+        app.key(KeyEvent {
+            key: Key::Text("+".into()),
+            mods: Mods::default(),
+        })
+    });
+    assert_ne!(status(&world), fitted, "the picture has the keyboard");
+    world.gesture(|app| app.press("escape"));
+    world.gesture(|app| app.press("escape"));
+    assert!(world.screen().find(Target::key("gallery")).is_none());
+    assert!(
+        focused(&world)
+            .and_then(|node| node.key)
+            .is_some_and(|key| key.starts_with("garden.")),
+        "the garden has the keyboard back"
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.file.the shot.png.open"))
+            .is_some(),
+        "Escape goes back to the seed"
+    );
+    assert!(sleeps_once_its_timers_run(&mut world));
 }
 
 #[test]
@@ -326,7 +472,7 @@ fn lists_linked_files_notebook_documents_and_pages_and_opens_each_where_it_belon
 fn with_the_home_on_another_machine_files_move_in_and_out_from_this_one_and_open_from_its_copy() {
     let mut world = opened_on(
         |daemon| daemon.relaying_to("mac", "oma"),
-        vec![kept("report.pdf", 1234), kept("draft.pdf", 10)],
+        vec![kept("report.pdf", 1234), kept("review.md", 10)],
         vec![file("docs/legacy.md"), file("/srv/notes.md")],
         &[],
         None,
@@ -335,36 +481,26 @@ fn with_the_home_on_another_machine_files_move_in_and_out_from_this_one_and_open
     press(&mut world, "file.report.pdf", "open");
     press(&mut world, "file.report.pdf", "reveal");
     assert!(
-        world
-            .daemon
-            .sent_of("seed_file_target")
-            .iter()
-            .all(|r| r["host"] == "mac")
+        (world.daemon.sent_of("file_bring").iter()).all(|r| r["host"] == "mac"),
+        "a file goes to the machine the app runs on"
     );
     assert_eq!(
         world.opened_links(),
-        vec!["file:///Users/me/attn-notebook/seeds/s-ship11/report.pdf".to_owned()]
+        vec!["file:///brought/report.pdf".to_owned()]
     );
     assert_eq!(
         world.revealed_paths(),
-        vec!["/Users/me/attn-notebook/seeds/s-ship11/report.pdf".to_owned()]
+        vec!["/brought/report.pdf".to_owned()]
     );
-    press(&mut world, "file.draft.pdf", "open");
+
+    press(&mut world, "file.review.md", "open");
+    let opened = &world.daemon.sent_of("open_markdown")[0];
+    assert_eq!(
+        (&opened["path"], opened.get("host")),
+        (&json!("/notebook/seeds/s-ship11/review.md"), None),
+        "markdown opens from the home, as every document of the home does"
+    );
     assert!(world.opened_links().is_empty());
-    assert_eq!(
-        world
-            .screen()
-            .find(Target::key("notice.text"))
-            .and_then(|n| n.name),
-        None
-    );
-    assert_eq!(
-        world
-            .screen()
-            .find(Target::key("garden.file.draft.pdf.open"))
-            .and_then(|n| n.description),
-        None
-    );
 
     press(&mut world, "file.report.pdf", "move-out");
     world.answer_file_dialog(Some("/Users/me/report.pdf"));
@@ -398,4 +534,45 @@ fn with_the_home_on_another_machine_files_move_in_and_out_from_this_one_and_open
     );
     world.advance(std::time::Duration::from_secs(6));
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn from_the_expanded_garden_a_picture_shows_over_it_and_a_markdown_file_closes_it_to_show_its_tile()
+{
+    let mut world = opened(
+        vec![kept("review.md", 8), kept("shot.png", 8)],
+        Vec::new(),
+        &[],
+        None,
+    );
+    world
+        .daemon
+        .on_file_open(|_| Ok(include_bytes!("../../fixtures/square.png").to_vec()));
+    world.daemon.on("open_markdown", |r: &Request| {
+        json!({
+            "event": "open_markdown_result",
+            "request_id": r["request_id"],
+            "path": r["path"],
+            "success": true,
+            "desktop_id": "work/desktop_1",
+            "tile_id": "tile-review",
+        })
+    });
+    click(&mut world, "Expand the garden");
+    assert_eq!(shown(&world), "full");
+
+    press(&mut world, "file.shot.png", "open");
+    world.settle_until("the picture draws", |world| {
+        world
+            .screen()
+            .find(Target::role("image").name("shot.png"))
+            .is_some()
+    });
+    world.gesture(|app| app.press("escape"));
+    assert!(world.screen().find(Target::key("gallery")).is_none());
+    assert_eq!(shown(&world), "full", "Escape closes the picture alone");
+
+    press(&mut world, "file.review.md", "open");
+    world.settle();
+    assert_eq!(shown(&world), "closed");
 }

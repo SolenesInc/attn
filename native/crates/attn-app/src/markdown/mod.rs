@@ -7,7 +7,7 @@ pub(crate) mod keys;
 pub(crate) use keys::{on_key as reading_key, open_find};
 mod front_matter;
 pub(crate) use front_matter::{card_keyed as front_matter_card, entries as front_matter_entries};
-mod gallery;
+pub(crate) mod gallery;
 pub(crate) mod ids;
 pub(crate) mod images;
 pub(crate) mod links;
@@ -36,7 +36,7 @@ pub(crate) use annotating::Shows;
 pub use drafts::Drafts;
 pub use images::Pictures;
 pub(crate) use images::{follow as follow_images, over as with_image_preview};
-pub(crate) use links::{Away, Document};
+pub(crate) use links::Document;
 
 /// How far a code block's Copy button sits in from the block's top right corner.
 pub(crate) const COPY_INSET: f32 = 8.0;
@@ -84,7 +84,7 @@ pub(crate) fn body(
     let view = format!("tile.{tile}.document");
     let gutter = format!("{view}.gutter");
     let host = content.host.as_deref().filter(|h| !h.is_empty());
-    let away = links::Away::of(&machines, host);
+    let away = machines.away(host);
     let uri = drafts::Source::File {
         path: content.path.clone(),
         host: host.map(str::to_owned),
@@ -146,13 +146,13 @@ pub(crate) fn body(
     let document = links::Document {
         path: content.path.clone(),
         session: session.map(str::to_owned),
+        host: host.map(str::to_owned),
         away: away.clone(),
         view: view.clone(),
         opens_seed: None,
         seed: None,
         part: None,
         ids: kept.ids.clone(),
-        openers: kept.openers.clone(),
         placed: Vec::new(),
         notebook_root,
         tile: Some(attn_client::TileKey {
@@ -253,13 +253,13 @@ pub(crate) fn still(
             links::Document {
                 path: message.path.clone(),
                 session: None,
+                host: None,
                 away: None,
                 view: view.clone(),
                 opens_seed: None,
                 seed: None,
                 part: None,
                 ids: ids.clone(),
-                openers: Default::default(),
                 placed: Vec::new(),
                 notebook_root: None,
                 tile: None,

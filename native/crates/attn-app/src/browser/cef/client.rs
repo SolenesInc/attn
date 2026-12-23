@@ -4,8 +4,10 @@ use cef::*;
 use objc2_app_kit::NSEvent;
 
 use super::super::AlertKind;
+use super::super::permissions::Devices;
 use super::pages::{Owner, pre_key};
 use super::session::BLANK;
+use super::{downloads, permissions};
 
 pub(super) fn new(owner: Owner) -> Client {
     TabClient::new(owner)
@@ -38,7 +40,19 @@ handler! { wrap_client!
         }
 
         fn keyboard_handler(&self) -> Option<KeyboardHandler> {
-            Some(TabKeys::new())
+            Some(TabKeys::new(self.owner))
+        }
+
+        fn input_handler(&self) -> Option<InputHandler> {
+            Some(TabInput::new(self.owner))
+        }
+
+        fn download_handler(&self) -> Option<DownloadHandler> {
+            Some(TabDownloads::new(self.owner))
+        }
+
+        fn permission_handler(&self) -> Option<PermissionHandler> {
+            Some(TabPermissions::new(self.owner))
         }
 
         fn request_handler(&self) -> Option<RequestHandler> {
@@ -66,6 +80,22 @@ handler! { wrap_display_handler!
 
         fn on_title_change(&self, _browser: Option<&mut Browser>, title: Option<&CefString>) {
             self.owner.titled(title.map(ToString::to_string).unwrap_or_default());
+        }
+
+        fn on_media_access_change(
+            &self,
+            browser: Option<&mut Browser>,
+            has_video_access: c_int,
+            has_audio_access: c_int,
+        ) {
+            if let Some(browser) = browser {
+                let devices = Devices {
+                    camera: has_video_access == 1,
+                    microphone: has_audio_access == 1,
+                };
+                let tile = self.owner.tile().map(|(_, _, tile)| tile);
+                permissions::capturing(browser, tile, devices);
+            }
         }
     }
 }
@@ -142,14 +172,34 @@ handler! { wrap_load_handler!
     }
 
     impl LoadHandler {
-        fn on_load_start(
+        fn on_loading_state_change(
             &self,
             _browser: Option<&mut Browser>,
+            is_loading: c_int,
+            _can_go_back: c_int,
+            _can_go_forward: c_int,
+        ) {
+            if is_loading == 0 {
+                self.owner.stopped();
+            }
+            self.owner.history_changed();
+        }
+
+        fn on_load_start(
+            &self,
+            browser: Option<&mut Browser>,
             frame: Option<&mut Frame>,
             _transition_type: TransitionType,
         ) {
             if let Some(frame) = frame.filter(|f| f.is_main() == 1) {
                 let url = CefString::from(&frame.url()).to_string();
+                if let Some(browser) = browser {
+                    permissions::left(browser);
+                    if !url.is_empty() && url != BLANK {
+                        downloads::navigated(browser);
+                    }
+                }
+                self.owner.committed();
                 self.owner.loading(&url);
                 self.owner.show_once_painted(false);
             }
@@ -159,11 +209,14 @@ handler! { wrap_load_handler!
             &self,
             _browser: Option<&mut Browser>,
             frame: Option<&mut Frame>,
-            _http_status_code: c_int,
+            http_status_code: c_int,
         ) {
             if let Some(frame) = frame.filter(|f| f.is_main() == 1) {
                 let blank = CefString::from(&frame.url()).to_string() == BLANK;
                 self.owner.show_once_painted(!blank);
+                if (200..400).contains(&http_status_code) {
+                    self.owner.loaded();
+                }
                 super::run::settled();
             }
         }
@@ -172,11 +225,14 @@ handler! { wrap_load_handler!
             &self,
             _browser: Option<&mut Browser>,
             frame: Option<&mut Frame>,
-            _error_code: Errorcode,
+            error_code: Errorcode,
             _error_text: Option<&CefString>,
             _failed_url: Option<&CefString>,
         ) {
             if frame.is_some_and(|f| f.is_main() == 1) {
+                if error_code.get_raw() != Errorcode::ABORTED.get_raw() {
+                    self.owner.committed();
+                }
                 super::run::settled();
             }
         }
@@ -184,7 +240,9 @@ handler! { wrap_load_handler!
 }
 
 wrap_keyboard_handler! {
-    struct TabKeys;
+    struct TabKeys {
+        owner: Owner,
+    }
 
     impl KeyboardHandler {
         fn on_pre_key_event(
@@ -204,7 +262,56 @@ wrap_keyboard_handler! {
             let Some(os_event) = (unsafe { os_event.cast::<NSEvent>().as_ref() }) else {
                 return 0;
             };
-            c_int::from(pre_key(browser, os_event))
+            if pre_key(browser, os_event) {
+                return 1;
+            }
+            if matches!(event.windows_key_code, 0x0D | 0x20) {
+                downloads::note_input(browser);
+                self.owner.pressed(browser);
+            }
+            0
+        }
+    }
+}
+
+wrap_input_handler! {
+    struct TabInput {
+        owner: Owner,
+    }
+
+    impl InputHandler {
+        fn on_pre_mouse_event(
+            &self,
+            browser: Option<&mut Browser>,
+            event: Option<&MouseInputEvent>,
+        ) -> c_int {
+            if let (Some(browser), Some(event)) = (browser, event) {
+                let kind = event.type_.get_raw();
+                let press = kind == MouseInputEventType::DOWN.get_raw()
+                    || kind == MouseInputEventType::UP.get_raw();
+                let button = event.button.get_raw();
+                let activates = button == MouseButtonType::LEFT.get_raw()
+                    || button == MouseButtonType::MIDDLE.get_raw();
+                if press && activates {
+                    downloads::note_input(browser);
+                    self.owner.pressed(browser);
+                }
+            }
+            0
+        }
+
+        fn on_pre_gesture_event(
+            &self,
+            browser: Option<&mut Browser>,
+            event: Option<&GestureInputEvent>,
+        ) -> c_int {
+            if let (Some(browser), Some(event)) = (browser, event)
+                && event.type_.get_raw() == GestureInputEventType::TAP.get_raw()
+            {
+                downloads::note_input(browser);
+                self.owner.pressed(browser);
+            }
+            0
         }
     }
 }
@@ -215,18 +322,63 @@ handler! { wrap_request_handler!
     }
 
     impl RequestHandler {
+        fn on_before_browse(
+            &self,
+            browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            user_gesture: c_int,
+            is_redirect: c_int,
+        ) -> c_int {
+            if let (Some(browser), Some(request)) = (browser, request) {
+                let url = CefString::from(&request.url()).to_string();
+                let tile = self.owner.tile().map(|(_, _, tile)| tile);
+                let main = frame.is_some_and(|f| f.is_main() == 1);
+                if main && is_redirect == 0 {
+                    self.owner.leaves();
+                }
+                downloads::note_browse(
+                    tile.as_ref(),
+                    browser,
+                    main,
+                    url,
+                    user_gesture == 1,
+                    is_redirect == 1,
+                );
+            }
+            0
+        }
+
         fn on_open_urlfrom_tab(
             &self,
             browser: Option<&mut Browser>,
             _frame: Option<&mut Frame>,
             target_url: Option<&CefString>,
             target_disposition: WindowOpenDisposition,
-            _user_gesture: c_int,
+            user_gesture: c_int,
         ) -> c_int {
             let (Some(browser), Some(url)) = (browser, target_url) else {
                 return 0;
             };
-            c_int::from(self.owner.link(browser, url.to_string(), &target_disposition))
+            c_int::from(self.owner.link(
+                browser,
+                url.to_string(),
+                &target_disposition,
+                user_gesture == 1,
+            ))
+        }
+
+        fn on_render_process_terminated(
+            &self,
+            browser: Option<&mut Browser>,
+            _status: TerminationStatus,
+            _error_code: c_int,
+            _error_string: Option<&CefString>,
+        ) {
+            if let Some(browser) = browser {
+                permissions::left(browser);
+                downloads::navigated(browser);
+            }
         }
     }
 }
@@ -285,6 +437,100 @@ handler! { wrap_life_span_handler!
                 self.owner.closing(browser);
             }
             1
+        }
+    }
+}
+
+handler! { wrap_download_handler!
+    struct TabDownloads {
+        owner: Owner,
+    }
+
+    impl DownloadHandler {
+        fn can_download(
+            &self,
+            _browser: Option<&mut Browser>,
+            _url: Option<&CefString>,
+            _request_method: Option<&CefString>,
+        ) -> c_int {
+            c_int::from(self.owner.tile().is_some())
+        }
+
+        fn on_before_download(
+            &self,
+            browser: Option<&mut Browser>,
+            download_item: Option<&mut DownloadItem>,
+            suggested_name: Option<&CefString>,
+            callback: Option<&mut BeforeDownloadCallback>,
+        ) -> c_int {
+            if let (Some(browser), Some(item), Some(callback)) = (browser, download_item, callback) {
+                let name = suggested_name.map(ToString::to_string).unwrap_or_default();
+                downloads::begin(self.owner, browser, item, &name, callback);
+            }
+            1
+        }
+
+        fn on_download_updated(
+            &self,
+            browser: Option<&mut Browser>,
+            download_item: Option<&mut DownloadItem>,
+            callback: Option<&mut DownloadItemCallback>,
+        ) {
+            if let (Some(browser), Some(item)) = (browser, download_item) {
+                downloads::updated(browser, item, callback.as_deref());
+            }
+        }
+    }
+}
+
+handler! { wrap_permission_handler!
+    struct TabPermissions {
+        owner: Owner,
+    }
+
+    impl PermissionHandler {
+        fn on_request_media_access_permission(
+            &self,
+            browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            requesting_origin: Option<&CefString>,
+            requested_permissions: u32,
+            callback: Option<&mut MediaAccessCallback>,
+        ) -> c_int {
+            if let (Some(browser), Some(callback)) = (browser, callback) {
+                let site = requesting_origin.map(ToString::to_string).unwrap_or_default();
+                let framed = frame.is_some_and(|frame| frame.is_main() == 0);
+                let (owner, wanted) = (self.owner, requested_permissions);
+                permissions::media(owner, browser, framed, &site, wanted, callback);
+            }
+            1
+        }
+
+        fn on_show_permission_prompt(
+            &self,
+            browser: Option<&mut Browser>,
+            prompt_id: u64,
+            requesting_origin: Option<&CefString>,
+            requested_permissions: u32,
+            callback: Option<&mut PermissionPromptCallback>,
+        ) -> c_int {
+            if let (Some(browser), Some(callback)) = (browser, callback) {
+                let site = requesting_origin.map(ToString::to_string).unwrap_or_default();
+                let (owner, wanted) = (self.owner, requested_permissions);
+                permissions::prompt(owner, browser, prompt_id, &site, wanted, callback);
+            }
+            1
+        }
+
+        fn on_dismiss_permission_prompt(
+            &self,
+            browser: Option<&mut Browser>,
+            prompt_id: u64,
+            _result: PermissionRequestResult,
+        ) {
+            if let Some(browser) = browser {
+                permissions::prompt_gone(browser, prompt_id);
+            }
         }
     }
 }

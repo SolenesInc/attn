@@ -18,6 +18,7 @@ use super::sidebar::{chord, session};
 
 const PAGE: &str = include_str!("../../../../../internal/modules/builtin/bots/page.luau");
 const CHANGE: &str = include_str!("../../../../../internal/modules/builtin/bots/change.luau");
+const QUESTION: &str = include_str!("../../../../../internal/modules/builtin/bots/question.luau");
 const DIFF: &str = include_str!("../../../../../internal/modules/builtin/bots/diff.luau");
 const ROUTINES: &str = include_str!("../../../../../internal/modules/builtin/bots/routines.luau");
 const WHEN: &str = include_str!("../../../../../internal/modules/builtin/bots/when.luau");
@@ -32,6 +33,7 @@ pub(super) fn the_bots_module() -> ModuleSourceEvent {
         files: BTreeMap::from([
             ("page.luau".to_owned(), PAGE.to_owned()),
             ("change.luau".to_owned(), CHANGE.to_owned()),
+            ("question.luau".to_owned(), QUESTION.to_owned()),
             ("diff.luau".to_owned(), DIFF.to_owned()),
             ("routines.luau".to_owned(), ROUTINES.to_owned()),
             ("when.luau".to_owned(), WHEN.to_owned()),
@@ -55,6 +57,12 @@ pub(super) fn the_bots_module() -> ModuleSourceEvent {
                 name: "run".into(),
                 place: "chat".into(),
                 script: Some("run.luau".into()),
+                ..ModuleScreen::default()
+            },
+            ModuleScreen {
+                name: "question".into(),
+                place: "chat".into(),
+                script: Some("question.luau".into()),
                 ..ModuleScreen::default()
             },
         ],
@@ -460,8 +468,8 @@ fn making_a_bot_from_sidebar_plus_opens_its_empty_chat() {
     );
     let empty_words = super::drawn_words(&world, "tile.p-bot.bot.empty").unwrap_or_default();
     assert!(
-        empty_words.contains("Ledger") && empty_words.contains("No instructions yet."),
-        "empty bot chat shows Ledger and No instructions yet., got {empty_words:?}"
+        empty_words.contains("Tell Ledger what it is for."),
+        "an empty chat of a bot with no instructions asks what it is for, got {empty_words:?}"
     );
 }
 

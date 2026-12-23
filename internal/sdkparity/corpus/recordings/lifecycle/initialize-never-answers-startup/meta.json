@@ -1,9 +1,9 @@
 {
   "scenario": "lifecycle/initialize-never-answers-startup",
   "scenario_sha256": "4eec69b52c503359180ab957dc1d934027cb71ff808e750010185524c733aabd",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 1185,
+  "duration_ms": 1157,
   "identical_runs": 10
 }

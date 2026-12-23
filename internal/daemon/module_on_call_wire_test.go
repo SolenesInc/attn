@@ -92,7 +92,7 @@ func TestAProgramThatStartsOnACallRunsOneProcessOnlyWhileACallIsOpen(t *testing.
 		t.Fatal(err)
 	}
 	mark := len(app.Log())
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "desk"})
+	runFolder(t, cli, "desk")
 	profile := awaitModuleSource(app, mark, "desk", 1).ProfileID
 	listed := func() protocol.ModuleProgramListing {
 		t.Helper()
@@ -201,7 +201,7 @@ func TestAProgramThatStartsOnACallRunsOneProcessOnlyWhileACallIsOpen(t *testing.
 	}
 
 	writeModuleFiles(t, folder, map[string]string{"module.toml": strings.Replace(callManifest, `when = "on-call"`, `every = "5m"`, 1)})
-	code, message := refusedModule(t, cli, "module apply", command.ModuleApplyArgs{Module: "desk"})
+	code, message := refusedFolder(t, cli, "desk")
 	if code != string(modules.CodeBadManifest) || !strings.Contains(message, `program "adapter" runs every 5m0s and takes no calls`) {
 		t.Fatalf("applying a command for a program that runs every 5m: refusal %s %q, want bad_manifest naming on-call", code, message)
 	}

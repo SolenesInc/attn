@@ -18,7 +18,7 @@ import (
 func TestAScheduledAutomationFiresOncePerDueInstantWhileEnabled(t *testing.T) {
 	startsIn2000(t)
 	advancesInStepsOf(t, time.Minute)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		definitions := map[string]int{}
 		schedules := map[string]string{
@@ -59,7 +59,7 @@ func TestAScheduledAutomationFiresOncePerDueInstantWhileEnabled(t *testing.T) {
 
 func TestAScheduleWithoutRunsPreviewsTheTimesTheSchedulerWouldUse(t *testing.T) {
 	startsIn2000(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		preview := func(cron, timeZone string) protocol.AutomationSchedulePreviewResultMessage {
 			t.Helper()
@@ -92,7 +92,7 @@ func TestSavingAnAutomationWithTheSameScheduleKeepsARunThatIsDueAndRunsItOnce(t 
 	startsIn2000(t)
 	advancesInStepsOf(t, time.Minute)
 	t.Setenv("ATTN_AUTOMATION_SCHEDULE_INTERVAL", "5m")
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli, id := w.Client(), 0
 		save := func(prompt string) {
 			automationUnreachableFolder(t, w, "gone", func() {
@@ -145,7 +145,7 @@ func TestAfterDowntimeAScheduleCatchesUpOnlyAsItsPolicyAllows(t *testing.T) {
 		{"a gap of more instants than the cap fires none of them", "@every 1s", "latest", 12 * 24 * time.Hour, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubble(t, func(t *testing.T, w *world) {
+			inWorld(t, func(t *testing.T, w *world) {
 				automationUnreachableFolder(t, w, "gone", func() {
 					applyAutomation(t, w.Client(), fmt.Sprintf(`api_version: attn.dev/automations/v1alpha1
 name: Sweep
@@ -203,7 +203,7 @@ func TestAOneTimeAutomationRunsOnceAtItsTimeAndIsThenGoneWhateverHappened(t *tes
 		{"home down at its time, skip", "skip", func(t *testing.T, w *world, _ int) { w.stop(); w.advance(time.Hour); w.start() }, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubble(t, func(t *testing.T, w *world) {
+			inWorld(t, func(t *testing.T, w *world) {
 				w.advance(30 * time.Second)
 				var saved protocol.AutomationDefinitionSummary
 				automationUnreachableFolder(t, w, "gone", func() {
@@ -230,7 +230,7 @@ func TestAOneTimeAutomationRunsOnceAtItsTimeAndIsThenGoneWhateverHappened(t *tes
 
 func TestAOneTimeAutomationMovedToALaterTimeWaitsForThatTime(t *testing.T) {
 	startsIn2000(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		w.advance(30 * time.Second)
 		id := 0
@@ -302,7 +302,7 @@ func automationOccurrenceKeys(runs []protocol.AutomationRunSummary) []string {
 func TestEditingAScheduledAutomationKeepsItsSeedAndReplacesItsSessionOnlyForAContractChange(t *testing.T) {
 	startsIn2000(t)
 	advancesInStepsOf(t, time.Minute)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		definitionID := 0
 		edit := func(name, catchUp, dir string) {
@@ -353,7 +353,7 @@ location: {type: directory, path: %q}
 func TestAutomationSummariesNameTheNextRunOnlyWhileAScheduleIsEnabled(t *testing.T) {
 	startsIn2000(t)
 	advancesInStepsOf(t, time.Minute)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		if err := os.MkdirAll(w.Path("check"), 0o755); err != nil {
 			t.Fatal(err)

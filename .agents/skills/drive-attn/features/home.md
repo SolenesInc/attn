@@ -38,7 +38,7 @@ attn itself needs the user to know. The app opens on home; with the experimental
 
 ### Agents
 
-`attn module open <module> <screen> --desktop <profile>/home` docks a screen on the Home desktop, and `attn module edit`, `undo` and `restore` change the built-in modules it shows ([modules.md](modules.md)). What agents do also shows here: Home groups agents by state ([agent-state.md](agent-state.md)), `attn ask` adds a row to Asks ([asks.md](asks.md)), and `attn turn open` puts the agent under "Your turn" ([queue-flow.md](queue-flow.md)). `attn callout` can point at the `home` and `settings-button` anchors ([callouts.md](callouts.md)).
+`attn module open <module> <screen> --desktop <profile>/home` docks a screen on the Home desktop, and `attn module push`, `undo` and `restore` change the built-in modules it shows ([modules.md](modules.md)). What agents do also shows here: Home groups agents by state ([agent-state.md](agent-state.md)), `attn ask` adds a row to Asks ([asks.md](asks.md)), and `attn turn open` puts the agent under "Your turn" ([queue-flow.md](queue-flow.md)). `attn callout` can point at the `home` and `settings-button` anchors ([callouts.md](callouts.md)).
 
 ### Triggers
 

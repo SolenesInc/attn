@@ -1,12 +1,8 @@
 use std::collections::BTreeMap;
 
 use attn_app::Action;
-use attn_protocol::{
-    ModulePictureReadResultEvent, ModuleRemovedEvent, ModuleScreen, ModuleSourceEvent,
-    SettingsUpdatedMessage,
-};
-use attn_testkit::{Daemon, Target, World, message};
-use base64::Engine;
+use attn_protocol::{ModuleRemovedEvent, ModuleScreen, ModuleSourceEvent, SettingsUpdatedMessage};
+use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
 
 use super::queue::one_desktop;
@@ -57,25 +53,24 @@ fn album(pages: &str) -> ModuleSourceEvent {
     }
 }
 
-/// A 4×3 red PNG.
-const RED: &str = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAEklEQVR4nGP4z8DwHxkzEBQAAGHtF+mRbBMEAAAAAElFTkSuQmCC";
+fn red_png() -> Vec<u8> {
+    rune::ClipboardImage::from_rgba(4, 3, &[255, 0, 0, 255].repeat(12))
+        .expect("a picture encodes")
+        .png()
+        .to_vec()
+}
 
-fn showing(pages: &str, files: BTreeMap<String, String>) -> World {
+fn showing(pages: &str, files: BTreeMap<String, Vec<u8>>) -> World {
     let mut state = one_desktop(vec![session("a1", "working")]);
     let settings = state.settings.get_or_insert_with(BTreeMap::new);
     settings.insert("modules_enabled".into(), "true".into());
     settings.insert("sidebar.screen".into(), "album/album".into());
     settings.insert("queue_mode_enabled".into(), "true".into());
     let world = World::start(Daemon::scripted().state(state));
-    world.daemon.on("module_picture_read", move |r| {
-        let found = files.get(r["path"].as_str().unwrap_or_default());
-        message(ModulePictureReadResultEvent {
-            request_id: r["request_id"].as_str().map(str::to_owned),
-            success: found.is_some(),
-            data_uri: found.cloned(),
-            error: found.is_none().then(|| "no such file".to_owned()),
-            ..ModulePictureReadResultEvent::new()
-        })
+    world.daemon.on_file_open(move |at| {
+        (at["module_file"]["path"].as_str())
+            .and_then(|path| files.get(path).cloned())
+            .ok_or_else(|| "no such file".to_owned())
     });
     world.daemon.emit(album(pages));
     world
@@ -91,11 +86,12 @@ fn tinted(pixels: &rune::Pixels, rgb: [u8; 3]) -> bool {
         .any(|[r, g, b, a]| near(*r, rgb[0]) && near(*g, rgb[1]) && near(*b, rgb[2]) && *a > 200)
 }
 
-fn read(world: &World) -> Vec<(String, String, String)> {
-    let mut read: Vec<_> = (world.daemon.sent_of("module_picture_read").iter())
+fn read(world: &World) -> Vec<(String, String)> {
+    let mut read: Vec<_> = (world.daemon.sent_of("file_open").iter())
         .map(|r| {
-            let field = |name: &str| r[name].as_str().unwrap_or_default().to_owned();
-            (field("profile_id"), field("module"), field("path"))
+            let at = &r["address"]["module_file"];
+            let field = |name: &str| at[name].as_str().unwrap_or_default().to_owned();
+            (field("module"), field("path"))
         })
         .collect();
     read.sort();
@@ -118,10 +114,9 @@ fn held_paths(world: &mut World, drawn: bool) -> Vec<String> {
 
 #[test]
 fn a_module_screen_draws_its_programs_pictures_from_the_home_and_their_alt_when_the_home_refuses() {
-    let png = format!("data:image/png;base64,{RED}");
     let files = BTreeMap::from([
-        ("photos/red.png".to_owned(), png.clone()),
-        ("photos/row-a1.png".to_owned(), png),
+        ("photos/red.png".to_owned(), red_png()),
+        ("photos/row-a1.png".to_owned(), red_png()),
     ]);
     let pages = r#"{
 		{ rows = true,
@@ -133,13 +128,13 @@ fn a_module_screen_draws_its_programs_pictures_from_the_home_and_their_alt_when_
 
     world.pixels_when("album.red", red);
     world.pixels_when("album.row.a1", red);
-    let work = |path: &str| ("work".to_owned(), "album".to_owned(), path.to_owned());
+    let album = |path: &str| ("album".to_owned(), path.to_owned());
     assert_eq!(
         read(&world),
         [
-            work("photos/gone.png"),
-            work("photos/red.png"),
-            work("photos/row-a1.png")
+            album("photos/gone.png"),
+            album("photos/red.png"),
+            album("photos/row-a1.png")
         ],
         "each picture the screen and its rows draw is asked of the home once"
     );
@@ -186,6 +181,44 @@ fn a_module_screen_draws_its_programs_pictures_from_the_home_and_their_alt_when_
     );
 }
 
+/// [`red_png`] as an ICO file, whose one entry is a PNG.
+fn red_ico() -> Vec<u8> {
+    let png = red_png();
+    let mut ico = vec![0, 0, 1, 0, 1, 0, 4, 3, 0, 0, 1, 0, 32, 0];
+    ico.extend((png.len() as u32).to_le_bytes());
+    ico.extend(22u32.to_le_bytes());
+    ico.extend(png);
+    ico
+}
+
+#[test]
+fn a_module_screens_src_that_is_no_picture_shows_its_alt_and_is_never_downloaded() {
+    let red_svg = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 30"><rect width="40" height="30" fill="#ff0000"/></svg>"##;
+    let files = BTreeMap::from([
+        ("photos/demo.mp4".to_owned(), red_png()),
+        ("photos/red.svg".to_owned(), red_svg.to_vec()),
+        ("photos/red.ico".to_owned(), red_ico()),
+    ]);
+    let pages = r#"{
+		{ { key = "demo", src = "photos/demo.mp4", w = 40, h = 30, alt = "Demo" },
+			{ key = "svg", src = "photos/red.svg", w = 40, h = 30, alt = "Drawing" },
+			{ key = "ico", src = "photos/red.ico", w = 40, h = 30, alt = "Icon" } },
+	}"#;
+    let mut world = showing(pages, files);
+    world.pixels_when("album.svg", red);
+    world.pixels_when("album.ico", red);
+    assert!(
+        world
+            .screen()
+            .find(Target::role("image").name("Demo"))
+            .is_some(),
+        "{}",
+        world.screen()
+    );
+    assert_eq!(read(&world).len(), 3, "each file is asked of the home");
+    assert_eq!(world.daemon.downloads(), 2, "only the pictures are read");
+}
+
 fn sidebar_screen(screen: &str) -> SettingsUpdatedMessage {
     SettingsUpdatedMessage {
         settings: Some(
@@ -201,7 +234,7 @@ fn sidebar_screen(screen: &str) -> SettingsUpdatedMessage {
 }
 
 /// A `side` × `side` GIF of one colour, which decodes to as many pixels.
-fn solid(side: u32, rgb: [u8; 3]) -> String {
+fn solid(side: u32, rgb: [u8; 3]) -> Vec<u8> {
     let mut gif = Vec::new();
     let pixels: Vec<u8> = (0..side * side)
         .flat_map(|_| [rgb[0], rgb[1], rgb[2], 255])
@@ -209,10 +242,7 @@ fn solid(side: u32, rgb: [u8; 3]) -> String {
     image::codecs::gif::GifEncoder::new(&mut gif)
         .encode(&pixels, side, side, image::ExtendedColorType::Rgba8)
         .expect("encode a GIF");
-    format!(
-        "data:image/gif;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(gif)
-    )
+    gif
 }
 
 #[test]
@@ -223,10 +253,7 @@ fn a_chat_shown_again_draws_its_kept_photos_at_once_and_the_least_recently_drawn
 		{ { key = "other", src = "photos/other.png", w = 40, h = 30, alt = "Other photo" } },
 	}"#;
     let files = BTreeMap::from([
-        (
-            "photos/red.png".to_owned(),
-            format!("data:image/png;base64,{RED}"),
-        ),
+        ("photos/red.png".to_owned(), red_png()),
         ("photos/other.png".to_owned(), solid(8, [0, 0, 255])),
     ]);
     let mut world = showing(pages, files);

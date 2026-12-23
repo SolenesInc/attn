@@ -329,7 +329,7 @@ func TestAMessageSentAsTheUserReachesAWorkingModdedClaudeBareAndAsTheUser(t *tes
 				stayedWorkingOnOneTurn(t, app, session, before, func() { run.Reply("Left staging alone and checked the totals. <!-- attn:state=idle -->") })
 			}},
 			{"a plugin driver is asked to deliver it in the user's voice", func(t *testing.T) {
-				inBubbleWithAgents(t, func(t *testing.T, w *world) {
+				inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 					w.finishStartupWork()
 					app, cli := w.App(), w.Client()
 					driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true, "message_delivery": true, "attributed_input": true})
@@ -352,7 +352,7 @@ func TestAMessageSentAsTheUserReachesAWorkingModdedClaudeBareAndAsTheUser(t *tes
 				})
 			}},
 			{"a terminal-only agent has it typed", func(t *testing.T) {
-				inBubbleWithAgents(t, func(t *testing.T, w *world) {
+				inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 					w.finishStartupWork()
 					app, cli := w.App(), w.Client()
 					agent := w.typedAgent(t, app)
@@ -465,7 +465,7 @@ func TestAnInterruptSentAfterTheUserStoppedClaudeNeverStopsTheUsersNextTurn(t *t
 func TestASteerOrInterruptToAWorkingPluginDriverQueuesWithTheReason(t *testing.T) {
 	for _, flag := range []string{"steer", "interrupt"} {
 		t.Run(flag, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				w.finishStartupWork()
 				app := w.App()
 				driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true, "message_delivery": true})

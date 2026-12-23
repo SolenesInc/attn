@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use attn_protocol::{AttachmentGetMessage, QuickCaptureRecord};
-use base64::Engine;
+use attn_protocol::{FileOpenMessage, QuickCaptureRecord};
 use rune::{Image, ImageCache, Tx};
 
-use super::{Message, Panel, attachment_result};
+use super::{Message, Panel, replied};
+use crate::files::{self, Files};
+use crate::requests::Answer;
 
 /// The largest an image draws in the panel, in points at the largest text size: each picture
 /// holds only the pixels that fill a square this size, however large the image.
@@ -14,6 +15,7 @@ const LARGEST: f32 = 132.0 * crate::settings::LARGEST_TEXT_SCALE;
 #[derive(Default)]
 pub(crate) struct Previews {
     cache: Option<ImageCache>,
+    files: Files<Panel>,
     drafted: HashMap<PathBuf, Picture>,
 }
 
@@ -47,7 +49,12 @@ impl Picture {
 
 impl Previews {
     pub(super) fn start(&mut self, wake: rune::Waker) {
-        self.cache = Some(ImageCache::new(wake));
+        self.cache = Some(ImageCache::new(wake.clone()));
+        self.files.start(wake);
+    }
+
+    pub(super) fn forget(&mut self) {
+        self.files.forget();
     }
 
     pub(crate) fn drafted(&self, path: &std::path::Path) -> Option<&Picture> {
@@ -57,6 +64,9 @@ impl Previews {
 
 impl Panel {
     pub fn decoding(&self) -> bool {
+        if self.previews.files.reading() {
+            return true;
+        }
         let sent = self.history.images.values().filter_map(|s| match s {
             Sent::Downloaded(picture) => Some(picture),
             _ => None,
@@ -70,6 +80,11 @@ impl Panel {
 }
 
 pub(super) fn follow(panel: &mut Panel) -> bool {
+    let arrived = panel.previews.files.arrived();
+    let read = !arrived.is_empty();
+    for (then, contents) in arrived {
+        then(panel, contents);
+    }
     let wanted: Vec<PathBuf> = panel
         .draft
         .files
@@ -94,7 +109,7 @@ pub(super) fn follow(panel: &mut Panel) -> bool {
         .drafted
         .values_mut()
         .chain(sent)
-        .fold(false, |seen, picture| picture.see() | seen)
+        .fold(read, |seen, picture| picture.see() | seen)
 }
 
 pub(super) fn fetch(panel: &mut Panel, tx: &mut Tx) {
@@ -110,13 +125,13 @@ pub(super) fn fetch(panel: &mut Panel, tx: &mut Tx) {
         .collect();
     for (key, media_type) in wanted {
         panel.history.images.insert(key.clone(), Sent::Loading);
-        download(panel, key, media_type, 0, Vec::new(), tx);
+        download(panel, key, media_type, tx);
     }
 }
 
 pub(crate) fn retry(panel: &mut Panel, key: (String, String), media_type: String, tx: &mut Tx) {
     panel.history.images.insert(key.clone(), Sent::Loading);
-    download(panel, key, media_type, 0, Vec::new(), tx);
+    download(panel, key, media_type, tx);
 }
 
 fn images_of(record: &QuickCaptureRecord) -> impl Iterator<Item = ((String, String), String)> + '_ {
@@ -127,60 +142,40 @@ fn images_of(record: &QuickCaptureRecord) -> impl Iterator<Item = ((String, Stri
         .map(|a| ((record.id.clone(), a.id.clone()), a.media_type.clone()))
 }
 
-fn download(
-    panel: &mut Panel,
-    key: (String, String),
-    media_type: String,
-    offset: i64,
-    mut bytes: Vec<u8>,
-    tx: &mut Tx,
-) {
+fn download(panel: &mut Panel, key: (String, String), media_type: String, tx: &mut Tx) {
     let generation = panel.history.generation;
-    let attachment_id = key.1.clone();
-    panel.ask(
-        |request_id| {
-            Message::Download(AttachmentGetMessage {
-                request_id: Some(request_id),
-                attachment_id,
-                offset,
-                ..AttachmentGetMessage::new()
-            })
-        },
-        move |panel, answer, tx| {
+    let address = files::attachment(key.1.clone());
+    let show =
+        move |panel: &mut Panel, contents: files::Contents| {
             if generation != panel.history.generation {
                 return;
             }
-            let chunk = attachment_result(answer)
-                .map_err(|failure| failure.say())
-                .and_then(|r| {
-                    r.download
-                        .ok_or_else(|| "The daemon did not return file bytes.".to_owned())
-                })
-                .and_then(|d| {
-                    let data = base64::engine::general_purpose::STANDARD
-                        .decode(&d.data_base64)
-                        .map_err(|e| format!("The daemon returned unreadable file bytes: {e}"))?;
-                    Ok((data, d.next_offset, d.eof))
-                });
-            let sent = match chunk {
-                Ok((data, next, eof)) => {
-                    bytes.extend(data);
-                    if !eof {
-                        return download(panel, key, media_type, next, bytes, tx);
-                    }
-                    match &panel.previews.cache {
-                        Some(cache) => Sent::Downloaded(Picture::Decoding(cache.load_mime(
-                            bytes,
-                            &media_type,
-                            LARGEST,
-                            crate::PICTURE_SCALE,
-                        ))),
-                        None => Sent::Failed("Images cannot be shown here.".to_owned()),
-                    }
-                }
-                Err(why) => Sent::Failed(why),
-            };
+            let sent =
+                match (contents, &panel.previews.cache) {
+                    (Ok(bytes), Some(cache)) => Sent::Downloaded(Picture::Decoding(
+                        cache.load_mime(bytes, &media_type, LARGEST, crate::PICTURE_SCALE),
+                    )),
+                    (Ok(_), None) => Sent::Failed("Images cannot be shown here.".to_owned()),
+                    (Err(why), _) => Sent::Failed(why),
+                };
             panel.history.images.insert(key, sent);
+        };
+    panel.ask(
+        |request_id| {
+            Message::Open(FileOpenMessage {
+                request_id,
+                address,
+                ..FileOpenMessage::new()
+            })
+        },
+        move |panel, answer, _| {
+            let file = replied(answer)
+                .map_err(|failure| failure.say())
+                .and_then(|reply| files::opened(Answer::Reply(reply), panel.daemon.daemon()));
+            match file {
+                Ok(file) => panel.previews.files.download(file, show),
+                Err(why) => show(panel, Err(why)),
+            }
         },
         tx,
     );

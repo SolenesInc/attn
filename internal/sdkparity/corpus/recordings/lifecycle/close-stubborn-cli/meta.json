@@ -1,9 +1,9 @@
 {
   "scenario": "lifecycle/close-stubborn-cli",
   "scenario_sha256": "6aeb54261aa80f8381c9ade9f4efb857999d9b0ce2dd706711e990f971e8adde",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 7383,
+  "duration_ms": 7151,
   "identical_runs": 10
 }

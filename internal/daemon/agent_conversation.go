@@ -3,7 +3,6 @@ package daemon
 import (
 	"context"
 	"errors"
-	"net"
 	"strings"
 
 	"github.com/victorarias/attn/internal/harness"
@@ -21,7 +20,8 @@ type agentConversationObservation struct {
 	Forked         bool               `json:"-"`
 }
 
-func (d *Daemon) handleObserveAgentConversation(ctx context.Context, conn net.Conn, msg *protocol.SetSessionResumeIDMessage) {
+func (d *Daemon) handleObserveAgentConversation(call socketCall, msg *protocol.SetSessionResumeIDMessage) {
+	ctx, conn := call.ctx, call.conn
 	terminal := protocol.TrimID(msg.ID)
 	observation := agentConversationObservation{
 		NativeID:       strings.TrimSpace(msg.ResumeSessionID),

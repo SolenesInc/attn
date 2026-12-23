@@ -1,9 +1,9 @@
 {
   "scenario": "turns/priority-next-during-text",
   "scenario_sha256": "72fd92eb4321b013f39a821d9de80fa33b490407be4ee786b34ca37ecfdd9ded",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 719,
+  "duration_ms": 354,
   "identical_runs": 10
 }

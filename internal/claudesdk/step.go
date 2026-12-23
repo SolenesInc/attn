@@ -166,10 +166,7 @@ func (s *State) line(ev Line, to Effects) {
 	case frameSkipped:
 		return
 	case frameScalar:
-		s.failWithTypeError(to)
-		return
-	}
-	if s.d.Errors.Failed != "" {
+		s.refuse(&TypeError{}, false, nil, to)
 		return
 	}
 	s.observeStartup(m, ev.At)

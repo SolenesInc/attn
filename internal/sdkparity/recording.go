@@ -267,6 +267,9 @@ func MaskRunIDsText(ids []string) func(string) string {
 	return strings.NewReplacer(pairs...).Replace
 }
 
+// anthropicSecret is any key or token Anthropic gives, such as one a CLI got by itself.
+var anthropicSecret = regexp.MustCompile(`sk-ant-[A-Za-z0-9_-]+`)
+
 func PortableText(root string, secrets ...string) func(string) string {
 	var pairs []string
 	for _, form := range rootForms(root) {
@@ -280,7 +283,7 @@ func PortableText(root string, secrets ...string) func(string) string {
 	}
 	replacer := strings.NewReplacer(pairs...)
 	return func(s string) string {
-		return loopbackPort.ReplaceAllString(replacer.Replace(s), "$1:<port>")
+		return loopbackPort.ReplaceAllString(anthropicSecret.ReplaceAllString(replacer.Replace(s), SecretPlaceholder), "$1:<port>")
 	}
 }
 

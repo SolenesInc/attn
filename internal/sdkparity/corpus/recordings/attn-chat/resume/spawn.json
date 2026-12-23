@@ -19,7 +19,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+CLAUDE_CODE_SDK_READS_STARTUP_MARKS=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
@@ -36,7 +36,7 @@
       "--effort=high",
       "--model=opus",
       "--permission-prompt-tool=stdio",
-      "--resume=d5e4ef88-1db6-48d7-9d34-928fa108ba6d",
+      "--resume=ae7b8ed5-0ad2-4fc1-84bd-d13de1700601",
       "--allowedTools=mcp__attn__attn_record,mcp__attn__skill,mcp__attn__ask,mcp__attn__tell",
       "--disallowedTools=AskUserQuestion",
       "--permission-mode=auto",
@@ -47,7 +47,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+CLAUDE_CODE_SDK_READS_STARTUP_MARKS=1",
       "+NoDefaultCurrentDirectoryInExePath=1"

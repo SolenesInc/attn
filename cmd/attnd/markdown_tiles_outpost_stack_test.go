@@ -1,14 +1,11 @@
 package main_test
 
 import (
-	"encoding/base64"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
-
-	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -31,10 +28,7 @@ func TestAMarkdownTileFromAnOutpostShowsTheOutpostsFile(t *testing.T) {
 	}
 	for stack, named := range files {
 		stack.Vars = append(stack.Vars, "SHELL=/bin/bash")
-		stack.DaemonDir = stack.Path("daemon-dir")
-		if err := os.MkdirAll(stack.DaemonDir, 0o755); err != nil {
-			t.Fatal(err)
-		}
+		stack.DaemonDir = t.TempDir()
 		for name, body := range named {
 			if err := os.WriteFile(filepath.Join(stack.DaemonDir, name), body, 0o644); err != nil {
 				t.Fatal(err)
@@ -54,11 +48,8 @@ func TestAMarkdownTileFromAnOutpostShowsTheOutpostsFile(t *testing.T) {
 		t.Fatalf("the tile shows %s, want %s", opened.Path, notes)
 	}
 
-	image := testworld.Request(app, protocol.TileAssetReadMessage{Cmd: protocol.CmdTileAssetRead, Host: protocol.Ptr(pair.Host), Path: "/proc/self/cwd/chart.png", RequestID: protocol.Ptr(uuid.NewString())},
-		protocol.EventTileAssetReadResult, func(r protocol.TileAssetReadResultMessage) bool { return r.RequestID != nil })
-	want := "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte("outpost image"))
-	if !image.Success || protocol.Deref(image.DataUri) != want {
-		t.Fatalf("the relative image loaded %+v, want the outpost's %s", image, want)
+	if image := home.ReadFile(home.TrustedApp(), testworld.PathOn(pair.Host, "/proc/self/cwd/chart.png")); string(image) != "outpost image" {
+		t.Fatalf("the relative image loaded %q, want the outpost's", image)
 	}
 
 	if err := os.WriteFile(filepath.Join(outpost.DaemonDir, "notes.md"), []byte("# outpost notes, edited\n"), 0o644); err != nil {

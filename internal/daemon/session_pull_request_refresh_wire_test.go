@@ -210,7 +210,7 @@ func onlyPullRequest(t *testing.T, cli *client.Client, session string) protocol.
 func TestAPullRequestsStatusFollowsGitHubAndOnlyRealChangesReachTheApp(t *testing.T) {
 	gh := serveRefreshedPullRequest(t)
 	gh.set(func(gh *refreshedPullRequest) { gh.mergeable, gh.reviews = "blocked", []string{"APPROVED"} })
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		registerSessions(t, w, cli, "s1")
 		recordPullRequest(t, cli, "s1", shopPull(71))
@@ -250,7 +250,7 @@ func TestAPullRequestIsAskedAboutLessAsItCoolsAndNotAtAllOnceMerged(t *testing.T
 	advancesInStepsOf(t, 15*time.Second)
 	gh := serveRefreshedPullRequest(t)
 	gh.set(func(gh *refreshedPullRequest) { gh.reviews = []string{"APPROVED"} })
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "s1")
 		recordPullRequest(t, cli, "s1", shopPull(71))
@@ -280,9 +280,9 @@ func TestAPullRequestIsAskedAboutLessAsItCoolsAndNotAtAllOnceMerged(t *testing.T
 func TestUnwatchedPullRequestPollingPausesUntilItsSessionIsRevived(t *testing.T) {
 	terminalsEndWithDaemon(t)
 	gh := serveRefreshedPullRequest(t)
-	inBubbleWithFakeTerminals(t, prepareWorld(t, fakeagent.Claude), func(t *testing.T, w *world) {
+	inPreparedWorldWithFakeTerminals(t, prepareWorld(t, fakeagent.Claude), func(t *testing.T, w *world) {
 		app := w.App()
-		agent := w.bubbleClaude(t, app, "shop")
+		agent := w.terminalClaude(t, app, "shop")
 		app.TypeLine(agent.id, "Check the change")
 		agent.reply("Checked. <!-- attn:state=idle -->")
 		recordPullRequest(t, w.Client(), agent.id, shopPull(71))
@@ -304,7 +304,7 @@ func TestUnwatchedPullRequestPollingPausesUntilItsSessionIsRevived(t *testing.T)
 		if !reloaded.Success {
 			t.Fatalf("reload: %s", protocol.Deref(reloaded.Error))
 		}
-		w.bootBubbleClaude(t, agent.id)
+		w.bootTerminalClaude(t, agent.id)
 		if fetched, _ := gh.fetchesDuring(w, protocol.HeatHotInterval); fetched != 1 {
 			t.Fatalf("revived session fetched %d times, want once", fetched)
 		}
@@ -316,7 +316,7 @@ func TestAFailingPullRequestClaimsNoStatusAndIsRetriedAtItsOwnPace(t *testing.T)
 	t.Run("failing_host_retried", func(t *testing.T) {
 		gh := serveRefreshedPullRequest(t)
 		gh.set(func(gh *refreshedPullRequest) { gh.snapshotFails = true })
-		inBubble(t, func(t *testing.T, w *world) {
+		inWorld(t, func(t *testing.T, w *world) {
 			cli := w.Client()
 			registerSessions(t, w, cli, "s1")
 			recordPullRequest(t, cli, "s1", shopPull(71))
@@ -332,7 +332,7 @@ func TestAFailingPullRequestClaimsNoStatusAndIsRetriedAtItsOwnPace(t *testing.T)
 	})
 	t.Run("no_client_for_host", func(t *testing.T) {
 		serveRefreshedPullRequest(t)
-		inBubble(t, func(t *testing.T, w *world) {
+		inWorld(t, func(t *testing.T, w *world) {
 			cli := w.Client()
 			registerSessions(t, w, cli, "s1")
 			recordPullRequest(t, cli, "s1", "https://ghe.example.test/acme/shop/pull/71")
@@ -345,7 +345,7 @@ func TestAFailingPullRequestClaimsNoStatusAndIsRetriedAtItsOwnPace(t *testing.T)
 	})
 	t.Run("rate_limited_host", func(t *testing.T) {
 		gh := serveRefreshedPullRequest(t)
-		inBubble(t, func(t *testing.T, w *world) {
+		inWorld(t, func(t *testing.T, w *world) {
 			cli := w.Client()
 			registerSessions(t, w, cli, "s1")
 			limit := 4 * time.Minute
@@ -369,7 +369,7 @@ func TestAFailingPullRequestClaimsNoStatusAndIsRetriedAtItsOwnPace(t *testing.T)
 func TestAWatchTellsTheAgentAboutAnOutageOnceItLastsAColdInterval(t *testing.T) {
 	gh := serveRefreshedPullRequest(t)
 	gh.set(func(gh *refreshedPullRequest) { gh.readinessFails = true })
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "s1")
 		watchPullRequestOn(t, cli, "s1", protocol.PullRequestWatchModeGreen)
@@ -413,7 +413,7 @@ func TestAWatchTellsTheAgentAboutAnOutageOnceItLastsAColdInterval(t *testing.T) 
 func TestAWatchEndsOnceGitHubCannotFindThePullRequestForAColdIntervalAndOutlivesEveryOtherFailure(t *testing.T) {
 	t.Run("watched_pr_not_found", func(t *testing.T) {
 		gh := serveRefreshedPullRequest(t)
-		inBubble(t, func(t *testing.T, w *world) {
+		inWorld(t, func(t *testing.T, w *world) {
 			cli := w.Client()
 			registerSessions(t, w, cli, "s1")
 			watchPullRequestOn(t, cli, "s1", protocol.PullRequestWatchModeGreen)
@@ -502,7 +502,7 @@ func TestAWatchEndsOnceGitHubCannotFindThePullRequestForAColdIntervalAndOutlives
 	t.Run("unwatched_pr_not_found", func(t *testing.T) {
 		gh := serveRefreshedPullRequest(t)
 		gh.set(func(gh *refreshedPullRequest) { gh.gone = true })
-		inBubble(t, func(t *testing.T, w *world) {
+		inWorld(t, func(t *testing.T, w *world) {
 			cli := w.Client()
 			registerSessions(t, w, cli, "s1")
 			recordPullRequest(t, cli, "s1", shopPull(71))
@@ -525,9 +525,9 @@ func TestAWatchEndsOnceGitHubCannotFindThePullRequestForAColdIntervalAndOutlives
 
 func TestAWatchedPullRequestTellsTheAppOnlyAboutRealChangesEvenInAnOutage(t *testing.T) {
 	gh := serveRefreshedPullRequest(t)
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		agent := w.bubbleClaude(t, app, "shop")
+		agent := w.terminalClaude(t, app, "shop")
 		session := agent.id
 		watchPullRequestOn(t, cli, session, protocol.PullRequestWatchModeGreen)
 		w.advance(time.Second)
@@ -571,11 +571,11 @@ func watchPullRequestOn(t *testing.T, cli *client.Client, session string, mode p
 func TestAMembersPullRequestWatchSurvivesItsCreatingDayAndCanBeStoppedFromTheNext(t *testing.T) {
 	t.Run("survives_day_and_stops", func(t *testing.T) {
 		gh := serveRefreshedPullRequest(t)
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			writeCrewCharter(t, w, "trellis")
 			w.restart()
 			cli := w.Client()
-			first := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
+			first := w.bootTerminalClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
 			first.reply("Ready. <!-- attn:state=idle -->")
 			watchPullRequestOn(t, cli, first.id, protocol.PullRequestWatchModeGreen)
 			recordPullRequest(t, cli, first.id, shopPull(72))
@@ -598,7 +598,7 @@ func TestAMembersPullRequestWatchSurvivesItsCreatingDayAndCanBeStoppedFromTheNex
 			if nextID == "" || string(nextID) == first.id {
 				t.Fatalf("watch did not wake next day: %q", nextID)
 			}
-			next := w.bootBubbleClaude(t, string(nextID))
+			next := w.bootTerminalClaude(t, string(nextID))
 			next.reply("Ready. <!-- attn:state=idle -->")
 			items := readInbox(t, cli, next.id, 0).Items
 			if len(items) != 2 {
@@ -654,11 +654,11 @@ func TestAMembersPullRequestWatchSurvivesItsCreatingDayAndCanBeStoppedFromTheNex
 	t.Run("mode_change_clears_readiness", func(t *testing.T) {
 		gh := serveRefreshedPullRequest(t)
 		gate := make(chan struct{})
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			writeCrewCharter(t, w, "trellis")
 			w.restart()
 			cli := w.Client()
-			first := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
+			first := w.bootTerminalClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
 			first.reply("Ready. <!-- attn:state=idle -->")
 			watchPullRequestOn(t, cli, first.id, protocol.PullRequestWatchModeGreen)
 			w.advance(time.Second)
@@ -669,7 +669,7 @@ func TestAMembersPullRequestWatchSurvivesItsCreatingDayAndCanBeStoppedFromTheNex
 			if _, err := cli.CrewHandoff(protocol.SessionID(first.id), "next day", false); err != nil {
 				t.Fatal(err)
 			}
-			next := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
+			next := w.bootTerminalClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
 			gh.set(func(gh *refreshedPullRequest) { gh.readinessGate = gate })
 			defer close(gate)
 			if err := cli.WatchSessionPullRequest(protocol.SessionID(next.id), "", shopPull(71), protocol.PullRequestWatchModeCodex, ""); err != nil {
@@ -686,7 +686,7 @@ func TestAMembersPullRequestWatchSurvivesItsCreatingDayAndCanBeStoppedFromTheNex
 func TestRewatchingAPullRequestKeepsOneWatchThatUnwatchAndForgetStop(t *testing.T) {
 	advancesInStepsOf(t, 15*time.Second)
 	gh := serveRefreshedPullRequest(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "watcher")
 		watchPullRequestOn(t, cli, "watcher", protocol.PullRequestWatchModeGreen)
@@ -779,7 +779,7 @@ func (gh *refreshedPullRequest) resolveThread(id string, resolved bool) {
 func TestAPullRequestAuthorsOwnCommentsRingItsWatchOnlyWhenTheProfileAsks(t *testing.T) {
 	gh := serveRefreshedPullRequest(t)
 	gh.set(func(gh *refreshedPullRequest) { gh.author, gh.viewer = "victor", "victor" })
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		if got := app.Initial.Settings["pull_requests.own_comments"]; got != "quiet" {
 			t.Fatalf("the app starts with pull_requests.own_comments = %v, want quiet", got)
@@ -851,7 +851,7 @@ func TestAReviewersWatchOnAnotherAuthorsPullRequestHearsThatAuthorAndStaysQuietO
 	gh.set(func(gh *refreshedPullRequest) { gh.author, gh.viewer = "alice", "bob" })
 	gh.thread("thread-bob", "bob", "This loop never ends")
 	gh.thread("thread-alice", "alice", "Is this the right name?")
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "reviewer")
 		watchPullRequestOn(t, cli, "reviewer", protocol.PullRequestWatchModeGreen)
@@ -901,7 +901,7 @@ func TestAReviewersWatchOnAnotherAuthorsPullRequestHearsThatAuthorAndStaysQuietO
 
 func TestAClosedSessionsWatchCanBeListedAndEndedByItsSessionID(t *testing.T) {
 	gh := serveRefreshedPullRequest(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "s1")
 		watchPullRequestOn(t, cli, "s1", protocol.PullRequestWatchModeGreen)
@@ -936,7 +936,7 @@ func TestAClosedSessionsWatchCanBeListedAndEndedByItsSessionID(t *testing.T) {
 
 func TestAnotherProfilesSessionsPullRequestsDoNotExistForACaller(t *testing.T) {
 	gh := serveRefreshedPullRequest(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "closed", "live", "neighbour")
 		side := createProfile(w.App(), "Side")

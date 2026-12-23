@@ -431,6 +431,12 @@ impl TextArea {
         self
     }
 
+    /// Brings the caret into view when the field takes focus.
+    pub fn reveal_caret_on_focus(mut self, on: bool) -> Self {
+        self.editor.input = self.editor.input.reveal_caret_on_focus(on);
+        self
+    }
+
     pub fn min_height(mut self, points: f32) -> Self {
         self.min_height = Some(points);
         self

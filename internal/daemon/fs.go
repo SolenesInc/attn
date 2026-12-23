@@ -1,9 +1,6 @@
 package daemon
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -13,30 +10,19 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-const maxAssetMessageBytes = 8 << 20
-
-const assetEnvelopeSlack = 4 << 10
-
-const maxAssetBytes = (maxAssetMessageBytes - assetEnvelopeSlack) / 4 * 3
-
-var assetMimeTypes = map[string]string{
-	".png":  "image/png",
-	".jpg":  "image/jpeg",
-	".jpeg": "image/jpeg",
-	".gif":  "image/gif",
-	".webp": "image/webp",
-	".svg":  "image/svg+xml",
-	".avif": "image/avif",
-	".bmp":  "image/bmp",
-	".ico":  "image/x-icon",
+func (d *Daemon) resolveFsRoot(client *wsClient, raw string) (string, error) {
+	if strings.TrimSpace(raw) != "" && !client.isTrustedAppClient() {
+		return "", fmt.Errorf("fs root requires the authenticated attn app client")
+	}
+	return d.fsRootIn(client.selectedProfile(), raw)
 }
 
-func (d *Daemon) resolveFsRoot(client *wsClient, raw string) (string, error) {
+func (d *Daemon) fsRootIn(profileID, raw string) (string, error) {
 	if strings.TrimSpace(raw) == "" {
-		return d.notebookRoot(client.selectedProfile())
+		return d.notebookRoot(profileID)
 	}
-	if !client.isTrustedAppClient() {
-		return "", fmt.Errorf("fs root requires the authenticated attn app client")
+	if d.fileCache.BroughtFor(profileID, raw) {
+		return filepath.Clean(raw), nil
 	}
 	resolved, err := normalizeExternalRoot(raw)
 	if err != nil {
@@ -103,6 +89,38 @@ func (d *Daemon) sendFsChangedToNotebookClients(root string, msg protocol.FsChan
 	})
 }
 
+func (d *Daemon) registerFileCommands(commands *commandRegistry) {
+	onAppCall(commands, protocol.CmdBrowseDirectory, besideClient, servedInRecovery, d.handleBrowseDirectoryWS)
+	onApp(commands, protocol.CmdInspectPath, besideClient, servedInRecovery, d.handleInspectPathWS)
+	onApp(commands, protocol.CmdFsList, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsListMessage) {
+		d.sendFsListWSResult(client, protocol.Deref(msg.RequestID), protocol.Deref(msg.Path), protocol.Deref(msg.Root))
+	})
+	onApp(commands, protocol.CmdFsRead, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsReadMessage) {
+		d.sendFsReadWSResult(client, protocol.Deref(msg.RequestID), msg.Path, protocol.Deref(msg.Root))
+	})
+	onApp(commands, protocol.CmdFsWrite, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsWriteMessage) {
+		d.sendFsWriteWSResult(client, protocol.Deref(msg.RequestID), msg.Path, msg.Content, protocol.Deref(msg.BaseHash), protocol.Deref(msg.Root))
+	})
+	onApp(commands, protocol.CmdFsExists, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsExistsMessage) {
+		d.sendFsExistsWSResult(client, protocol.Deref(msg.RequestID), msg.Path, protocol.Deref(msg.Root))
+	})
+	onApp(commands, protocol.CmdFsExistsMany, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsExistsManyMessage) {
+		d.sendFsExistsManyWSResult(client, protocol.Deref(msg.RequestID), msg.Paths, protocol.Deref(msg.Root))
+	})
+	onApp(commands, protocol.CmdFsWatch, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsWatchMessage) {
+		d.handleFsWatch(client, protocol.Deref(msg.RequestID), protocol.Deref(msg.Root), protocol.Deref(msg.Path))
+	})
+	onApp(commands, protocol.CmdFsUnwatch, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsUnwatchMessage) {
+		d.handleFsUnwatch(client, protocol.Deref(msg.RequestID), protocol.Deref(msg.Root), protocol.Deref(msg.Path))
+	})
+	onApp(commands, protocol.CmdFsIndex, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.FsIndexMessage) {
+		d.handleFsIndex(client, protocol.Deref(msg.RequestID), protocol.Deref(msg.Root), msg.Extensions)
+	})
+	onApp(commands, protocol.CmdNotebookBacklinks, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.NotebookBacklinksMessage) {
+		d.sendNotebookBacklinksWSResult(client, protocol.Deref(msg.RequestID), msg.Path)
+	})
+}
+
 func (d *Daemon) sendFsListWSResult(client *wsClient, requestID, path, rawRoot string) {
 	var entries []protocol.FsEntry
 	store, _, err := d.fsStoreFor(client, rawRoot)
@@ -146,68 +164,12 @@ func (d *Daemon) sendFsReadWSResult(client *wsClient, requestID, path, rawRoot s
 	d.sendToClient(client, msg)
 }
 
-func (d *Daemon) sendFsReadAssetWSResult(client *wsClient, requestID, path, rawRoot string) {
-	var result *protocol.FsReadAssetResult
-	mimeType, err := assetMimeTypeFor(path)
-	if err == nil {
-		var store *fsdoc.Store
-		if store, _, err = d.fsStoreFor(client, rawRoot); err == nil {
-			var content []byte
-			if content, _, err = store.ReadWithLimit(path, maxAssetBytes); err == nil {
-				if len(content) > maxAssetBytes {
-					err = fmt.Errorf("asset exceeds the %d byte read cap", maxAssetBytes)
-				} else if fits, ferr := assetMessageFits(requestID, path, mimeType, len(content)); ferr != nil {
-					err = ferr
-				} else if !fits {
-					err = fmt.Errorf("asset response exceeds the %d byte message cap", maxAssetMessageBytes)
-				} else {
-					result = &protocol.FsReadAssetResult{
-						Path:       path,
-						MimeType:   mimeType,
-						DataBase64: base64.StdEncoding.EncodeToString(content),
-					}
-				}
-			}
-		}
-	}
-	msg := protocol.FsReadAssetResultMessage{
-		Event:     protocol.EventFsReadAssetResult,
-		RequestID: requestID,
-		Success:   err == nil,
-		Result:    result,
-	}
-	if err != nil {
-		msg.Error = protocol.Ptr(err.Error())
-	}
-	d.sendToClient(client, msg)
-}
-
-func assetMimeTypeFor(path string) (string, error) {
-	ext := strings.ToLower(filepath.Ext(path))
-	mimeType, ok := assetMimeTypes[ext]
-	if !ok {
-		return "", errors.New("not a picture attn shows")
-	}
-	return mimeType, nil
-}
-
-func assetMessageFits(requestID, path, mimeType string, rawLen int) (bool, error) {
-	probe := protocol.FsReadAssetResultMessage{
-		Event:     protocol.EventFsReadAssetResult,
-		RequestID: requestID,
-		Success:   true,
-		Result:    &protocol.FsReadAssetResult{Path: path, MimeType: mimeType},
-	}
-	envelope, err := json.Marshal(probe)
-	if err != nil {
-		return false, err
-	}
-	return len(envelope)+base64.StdEncoding.EncodedLen(rawLen) <= maxAssetMessageBytes, nil
-}
-
 func (d *Daemon) sendFsWriteWSResult(client *wsClient, requestID, path, content, baseHash, rawRoot string) {
 	var result *protocol.FsWriteResult
 	store, root, err := d.fsStoreFor(client, rawRoot)
+	if err == nil && d.fileCache.Holds(filepath.Join(root, filepath.FromSlash(path))) {
+		err = fmt.Errorf("%s is a copy that attn brought from another machine; change it there", filepath.Base(path))
+	}
 	if err == nil {
 		changed := path
 		if rel, cerr := fsdoc.CleanPath(path); cerr == nil {

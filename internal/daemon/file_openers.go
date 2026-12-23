@@ -157,10 +157,6 @@ func (d *Daemon) openerOf(profileID, path string) string {
 	return d.fileOpenersOf(profileID)[filetypes.Of(path)].Opener
 }
 
-func (d *Daemon) linkOpens(profileID, path string) bool {
-	return filetypes.OpensFromLink(filetypes.Of(path)) || d.openerOf(profileID, path) != ""
-}
-
 func (d *Daemon) openInChosenTile(path string, callerSessionID protocol.SessionID, selectedProfile string) (opened bool, err error) {
 	location, err := d.currentAgentInProfile(callerSessionID, selectedProfile)
 	if err != nil {

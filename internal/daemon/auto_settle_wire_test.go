@@ -25,7 +25,7 @@ func TestAutoSettleArmsCountsDownAndSettlesTheTurn(t *testing.T) {
 		{"configured windows", "5", "3", 5 * time.Second, 3 * time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubble(t, func(t *testing.T, w *world) {
+			inWorld(t, func(t *testing.T, w *world) {
 				app, cli := autoSettleOwingSession(t, w)
 				setSetting(t, app, "auto_settle_arm_seconds", tc.arm)
 				setSetting(t, app, "auto_settle_countdown_seconds", tc.countdown)
@@ -90,7 +90,7 @@ func TestAutoSettleNeverArmsWithoutAnOwedTurnOrWithTheFeatureOff(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubble(t, func(t *testing.T, w *world) {
+			inWorld(t, func(t *testing.T, w *world) {
 				app, cli := tc.setup(t, w)
 				autoSettleSteer(t, w, app, cli, "fix the flaky test")
 				w.advance(autoSettleDefaultArm + autoSettleDefaultCountdown)
@@ -136,7 +136,7 @@ func TestAnInterruptedCountdownVanishesAndOnlyASettleClosesTheTurn(t *testing.T)
 		}, protocol.SessionStateWorking, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubble(t, func(t *testing.T, w *world) {
+			inWorld(t, func(t *testing.T, w *world) {
 				app, cli := autoSettleOwingSession(t, w)
 				steered := autoSettleSteer(t, w, app, cli, "fix the flaky test")
 				w.advance(autoSettleDefaultArm)
@@ -162,7 +162,7 @@ func TestAnInterruptedCountdownVanishesAndOnlyASettleClosesTheTurn(t *testing.T)
 
 func TestCancellingTheCountdownStandsForTheStretchItAnswers(t *testing.T) {
 	t.Run("a cancelled countdown does not come back until the next steer", func(t *testing.T) {
-		inBubble(t, func(t *testing.T, w *world) {
+		inWorld(t, func(t *testing.T, w *world) {
 			app, cli := autoSettleOwingSession(t, w)
 			steered := autoSettleSteer(t, w, app, cli, "fix the flaky test")
 			w.advance(autoSettleDefaultArm)
@@ -187,7 +187,7 @@ func TestCancellingTheCountdownStandsForTheStretchItAnswers(t *testing.T) {
 	})
 
 	t.Run("a cancel before the steer dismisses exactly the next stretch", func(t *testing.T) {
-		inBubble(t, func(t *testing.T, w *world) {
+		inWorld(t, func(t *testing.T, w *world) {
 			app, cli := autoSettleOwingSession(t, w)
 			autoSettleCancel(w, app)
 			if err := cli.UpdateState(protocol.TerminalID(app.Terminal("s1")), protocol.StateWaitingInput); err != nil {
@@ -211,7 +211,7 @@ func TestCancellingTheCountdownStandsForTheStretchItAnswers(t *testing.T) {
 	})
 
 	t.Run("pressing again disarms the dismissal", func(t *testing.T) {
-		inBubble(t, func(t *testing.T, w *world) {
+		inWorld(t, func(t *testing.T, w *world) {
 			app, cli := autoSettleOwingSession(t, w)
 			autoSettleCancel(w, app)
 			autoSettleCancel(w, app)
@@ -225,7 +225,7 @@ func TestCancellingTheCountdownStandsForTheStretchItAnswers(t *testing.T) {
 	})
 
 	t.Run("disarming mid-stretch restores the arm delay", func(t *testing.T) {
-		inBubble(t, func(t *testing.T, w *world) {
+		inWorld(t, func(t *testing.T, w *world) {
 			app, cli := autoSettleOwingSession(t, w)
 			autoSettleSteer(t, w, app, cli, "fix the flaky test")
 			w.advance(autoSettleDefaultArm)
@@ -248,7 +248,7 @@ func TestCancellingTheCountdownStandsForTheStretchItAnswers(t *testing.T) {
 	})
 
 	t.Run("turning auto-settle off clears a standing dismissal and later cancels arm none", func(t *testing.T) {
-		inBubble(t, func(t *testing.T, w *world) {
+		inWorld(t, func(t *testing.T, w *world) {
 			app, _ := autoSettleOwingSession(t, w)
 			autoSettleCancel(w, app)
 			testworld.AwaitSession(app, "s1", func(s protocol.Session) bool { return protocol.Deref(s.AutoSettleDismissArmed) })
@@ -300,7 +300,7 @@ func TestUserActivityHoldsTheCountdownUntilQuiet(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubble(t, func(t *testing.T, w *world) {
+			inWorld(t, func(t *testing.T, w *world) {
 				app, cli := autoSettleOwingSession(t, w)
 				steered := autoSettleSteer(t, w, app, cli, "fix the flaky test")
 				w.advance(autoSettleDefaultArm + time.Second)
@@ -343,7 +343,7 @@ func TestUserActivityHoldsTheCountdownUntilQuiet(t *testing.T) {
 	}
 
 	t.Run("activity during the arm delay restarts it without showing a hold", func(t *testing.T) {
-		inBubble(t, func(t *testing.T, w *world) {
+		inWorld(t, func(t *testing.T, w *world) {
 			app, cli := autoSettleOwingSession(t, w)
 			autoSettleSteer(t, w, app, cli, "fix the flaky test")
 			w.advance(10 * time.Second)
@@ -364,7 +364,7 @@ func TestUserActivityHoldsTheCountdownUntilQuiet(t *testing.T) {
 	})
 
 	t.Run("leaving working clears a hold and keeps the turn", func(t *testing.T) {
-		inBubble(t, func(t *testing.T, w *world) {
+		inWorld(t, func(t *testing.T, w *world) {
 			app, cli := autoSettleOwingSession(t, w)
 			autoSettleSteer(t, w, app, cli, "fix the flaky test")
 			w.advance(autoSettleDefaultArm)
@@ -384,7 +384,7 @@ func TestUserActivityHoldsTheCountdownUntilQuiet(t *testing.T) {
 	})
 
 	t.Run("input from automation or an attach replay does not hold", func(t *testing.T) {
-		inBubble(t, func(t *testing.T, w *world) {
+		inWorld(t, func(t *testing.T, w *world) {
 			app, cli := autoSettleOwingSession(t, w)
 			steered := autoSettleSteer(t, w, app, cli, "fix the flaky test")
 			w.advance(autoSettleDefaultArm)

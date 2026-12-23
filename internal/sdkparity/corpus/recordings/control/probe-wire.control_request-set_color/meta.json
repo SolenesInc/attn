@@ -1,9 +1,9 @@
 {
   "scenario": "control/probe-wire.control_request-set_color",
   "scenario_sha256": "2f670a5d6a3806f50ba77d6315545be8dbec6b53ccd73349b68bf49fc1755661",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 222,
+  "duration_ms": 158,
   "identical_runs": 10
 }

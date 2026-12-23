@@ -9,6 +9,23 @@ import (
 	"github.com/victorarias/attn/internal/sessionmonitor"
 )
 
+func (d *Daemon) registerAnnotationCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdSessionAnnotationsSubmit, func(_ *wsClient, msg *protocol.SessionAnnotationsSubmitMessage) way {
+		return besideClientInOrder(d.sessionOrder(protocol.TrimID(msg.SessionID)))
+	}, refusedInRecovery, d.handleSessionAnnotationsSubmit)
+	onApp(commands, protocol.CmdMarkdownAnnotationsSubmit, func(client *wsClient, msg *protocol.MarkdownAnnotationsSubmitMessage) way {
+		if target := protocol.TrimID(protocol.SessionID(protocol.Deref(msg.TargetSessionID))); target != "" {
+			return besideClientInOrder(d.sessionOrder(target))
+		}
+		return holdsClient(client, msg)
+	}, refusedInRecovery, d.handleMarkdownAnnotationsSubmit)
+	onApp(commands, protocol.CmdSessionAnnotationsGet, holdsClient, servedInRecovery, d.handleSessionAnnotationsGet)
+	onApp(commands, protocol.CmdSessionAnnotationsSave, holdsClient, servedInRecovery, d.handleSessionAnnotationsSave)
+	onApp(commands, protocol.CmdSessionAnnotationsClear, holdsClient, servedInRecovery, d.handleSessionAnnotationsClear)
+	onApp(commands, protocol.CmdMarkdownAnnotationsGet, holdsClient, refusedInRecovery, d.handleMarkdownAnnotationsGet)
+	onApp(commands, protocol.CmdMarkdownAnnotationsSave, holdsClient, refusedInRecovery, d.handleMarkdownAnnotationsSave)
+}
+
 func (d *Daemon) handleSessionAnnotationsGet(client *wsClient, msg *protocol.SessionAnnotationsGetMessage) {
 	handler := newAnnotationDraftHandler(d, client, sessionAnnotationDraftAccessors(d.store), "session_id",
 		func(result annotationDraftResult[protocol.SessionAnnotation]) protocol.SessionAnnotationsGetResultMessage {

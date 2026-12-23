@@ -1003,6 +1003,49 @@ return {
     );
 }
 
+#[test]
+fn a_nil_or_false_child_is_skipped_wherever_it_stands() {
+    for (children, drawn) in [
+        ("a, nil, nil, b, nil", "ab"),
+        ("a, nil, nil, nil, b, nil, nil", "ab"),
+        ("nil, a, nil", "a"),
+        ("nil, nil, a, nil, b, nil, false, c, nil, nil, nil", "abc"),
+        ("a, false, nil, b", "ab"),
+        ("nil, nil", ""),
+    ] {
+        let src = format!(
+            r#"local ui = require("@rune/ui")
+local function list(a, b, c) return {{ {children} }} end
+local function box(key) return ui.box({{ key = key, w = 10, h = 10 }}) end
+return {{ render = function()
+    return ui.col({{
+        ui.row({{ key = "row" }}, list(box("a"), box("b"), box("c"))),
+        ui.rich(list("a", "b", "c"), {{ key = "rich" }}),
+    }})
+end }}"#
+        );
+        let (rt, logged) = render_runtime(&src, (300.0, 200.0));
+        assert!(
+            logged.borrow().is_empty(),
+            "{children}: {:?}",
+            logged.borrow()
+        );
+        let mut placed: Vec<(String, f32)> = (rt.elements().into_iter())
+            .filter_map(|e| e.key.map(|key| key.to_string()))
+            .filter(|key| ["a", "b", "c"].contains(&key.as_str()))
+            .map(|key| (key.clone(), rect_of(&rt, &key)[0]))
+            .collect();
+        placed.sort_by(|one, other| one.1.total_cmp(&other.1));
+        let order: String = placed.into_iter().map(|(key, _)| key).collect();
+        assert_eq!(order, drawn, "children {{ {children} }}");
+        assert_eq!(
+            info(&rt, "rich").text.unwrap_or_default(),
+            drawn,
+            "rich {{ {children} }}"
+        );
+    }
+}
+
 fn info(rt: &Runtime<Script>, key: &str) -> rune::ElementInfo {
     rt.elements()
         .into_iter()

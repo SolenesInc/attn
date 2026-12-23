@@ -77,3 +77,5 @@ changelog:0.3.353#1                          not-applicable  a new field in a to
 capture.stdout:system/ui_invalidate          passthrough     yielded raw as frames/probe-capture.stdout-system-ui_invalidate shows; only prewarm reaches it (headless/spare-prewarm-claim, lifecycle/spare-*)
 
 # CHANGELOG from the floor (CLI 2.1.349) up to the pin, and each older entry a scenario names
+changelog:0.3.354#1  not-applicable  a new field in a tool result, carried raw inside the message
+changelog:0.3.354#8  not-applicable  a CLI fix to when it asks the model for a suggestion; the prompt_suggestion frame keeps its shape

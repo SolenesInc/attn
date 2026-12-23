@@ -88,6 +88,13 @@ func (d *Daemon) repositoryDefaultClone(id git.Identity, host string) string {
 	return ""
 }
 
+func (d *Daemon) registerRepositoryCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdRepositoryResolve, besideClient, servedInRecovery, d.handleRepositoryResolve)
+	onApp(commands, protocol.CmdRepositoriesRead, besideClient, servedInRecovery, d.handleRepositoriesRead).quiet()
+	onApp(commands, protocol.CmdRepositoryPin, holdsClient, servedInRecovery, d.handleRepositoryPin)
+	onApp(commands, protocol.CmdRepositoryDefaultClone, holdsClient, servedInRecovery, d.handleRepositoryDefaultClone)
+}
+
 func (d *Daemon) handleRepositoryPin(client *wsClient, msg *protocol.RepositoryPinMessage) {
 	d.sendToClient(client, repositoryChoiceResult(msg.RequestID, d.pinRepository(msg)))
 }

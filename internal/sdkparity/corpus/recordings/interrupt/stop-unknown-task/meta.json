@@ -1,9 +1,9 @@
 {
   "scenario": "interrupt/stop-unknown-task",
   "scenario_sha256": "9a3bd486038d17dee7ac30f6bc3a2bb8da488907f166ca8623fafa99d626b7f7",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 289,
+  "duration_ms": 298,
   "identical_runs": 10
 }

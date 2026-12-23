@@ -1,6 +1,6 @@
 # Turns
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) sends prompts and yields the frames of a turn. Each statement cites the scenario that shows it. A scenario runs the real CLI against the fake API unless it says it runs the scripted CLI.
+How the SDK at the pin sends prompts and yields the frames of a turn. Each statement cites the scenario that shows it. A scenario runs the real CLI against the fake API unless it says it runs the scripted CLI.
 
 ## Prompts on stdin
 
@@ -12,7 +12,7 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) sends prompts and yields the frame
 - `Query.streamInput` writes each message of its iterable and resolves to nothing. When its iterable ends, the SDK ends stdin, even though the query's own prompt stream is still open. The turn already sent still runs to its result. (`turns/stream-input-call`)
 - While a `canUseTool` ask is open, the end of `streamInput`'s iterable does not end stdin. The streamed message goes out at once, the ask's answer after it, and stdin ends only after the turn's `result`, under a string prompt and a stream alike. The scripted CLI asks. (`turns/stream-input-ends-during-ask`)
 - When `streamInput`'s iterable throws, the call rejects with that error. Stdin stays open and the query goes on: a message sent after it runs its own turn. The scripted CLI answers. (`turns/stream-input-throws`)
-- A `control_request` item in a prompt stream ends the query with a `TypeError`, with or without `canUseTool`. The SDK writes nothing for the item, yields nothing more, not even a `result` the CLI already wrote, and ends stdin with no signal. The same item given to `streamInput` rejects that call with a `TypeError`; nothing is written, and the query goes on to its result, though changelog 0.3.346#9 says the `TypeError` ends a `query()`. The scripted CLI answers. (`turns/control-item-in-prompt-stream`, `turns/control-item-in-prompt-stream-with-can-use-tool`, `turns/control-item-in-stream-input`)
+- A `control_request` item in a prompt stream ends the query with a `TypeError`, with or without `canUseTool`. The SDK writes nothing for the item, yields nothing more, not even a `result` the CLI already wrote, and stops the CLI as `close()` does (`turns/control-item-in-prompt-stream-stubborn-cli`). The same item given to `streamInput` rejects that call with a `TypeError`; nothing is written, and the query goes on to its result, though changelog 0.3.346#9 says the `TypeError` ends a `query()`. The scripted CLI answers. (`turns/control-item-in-prompt-stream`, `turns/control-item-in-prompt-stream-with-can-use-tool`, `turns/control-item-in-stream-input`)
 - An `update_environment_variables` item is skipped, in a prompt stream and in `streamInput`: nothing is written, the query goes on, and `streamInput` resolves. (`turns/update-environment-variables-item`)
 - An `assistant` or `system/compact_boundary` item in a prompt stream is written to stdin unchanged (changelog 0.3.345#10). (`turns/assistant-items-in-prompt-stream`)
 

@@ -1,9 +1,9 @@
-{"seq":1,"t":3.341,"dir":"in","line":{"request_id":"yxs9mrhwrz","type":"control_request","request":{"subtype":"initialize","hooks":{"PreToolUse":[{"hookCallbackIds":["hook_0"]}]},"systemPrompt":[""]}}}
-{"seq":2,"t":4.367,"dir":"out","line":{"response":{"request_id":"yxs9mrhwrz","response":{},"subtype":"success"},"type":"control_response"}}
-{"seq":3,"t":6.291,"dir":"in","line":{"type":"user","message":{"role":"user","content":"say hello"},"parent_tool_use_id":null}}
-{"seq":4,"t":6.741,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"running","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000002"}}
-{"seq":5,"t":6.795,"dir":"out","line":{"type":"assistant","message":{"content":[{"text":"Noted.","type":"text"}],"id":"msg_scripted","model":"claude-opus-5-5","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"input_tokens":1,"output_tokens":1}},"parent_tool_use_id":null,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000003"}}
-{"seq":6,"t":10.449,"dir":"stdin_end"}
-{"seq":7,"t":10.582,"dir":"out","line":{"type":"control_request","request_id":"a1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"true"},"tool_use_id":"toolu_ask1"}}}
-{"seq":8,"t":10.625,"dir":"out","line":{"type":"control_request","request_id":"h2","request":{"subtype":"hook_callback","callback_id":"hook_0","input":{"session_id":"00000000-0000-4000-8000-000000000001","transcript_path":"","cwd":"","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"true"},"tool_use_id":"toolu_hook1"},"tool_use_id":"toolu_hook1"}}}
-{"seq":9,"t":511.367,"dir":"exit","code":0}
+{"seq":1,"t":2.14,"dir":"in","line":{"request_id":"ly5lyryjdhd","type":"control_request","request":{"subtype":"initialize","hooks":{"PreToolUse":[{"hookCallbackIds":["hook_0"]}]},"systemPrompt":[""]}}}
+{"seq":2,"t":2.407,"dir":"out","line":{"response":{"request_id":"ly5lyryjdhd","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":3,"t":3.466,"dir":"in","line":{"type":"user","message":{"role":"user","content":"say hello"},"parent_tool_use_id":null}}
+{"seq":4,"t":3.52,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"running","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000002"}}
+{"seq":5,"t":3.547,"dir":"out","line":{"type":"assistant","message":{"content":[{"text":"Noted.","type":"text"}],"id":"msg_scripted","model":"claude-opus-5-5","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"input_tokens":1,"output_tokens":1}},"parent_tool_use_id":null,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000003"}}
+{"seq":6,"t":5.703,"dir":"stdin_end"}
+{"seq":7,"t":5.744,"dir":"out","line":{"type":"control_request","request_id":"a1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"true"},"tool_use_id":"toolu_ask1"}}}
+{"seq":8,"t":5.765,"dir":"out","line":{"type":"control_request","request_id":"h2","request":{"subtype":"hook_callback","callback_id":"hook_0","input":{"session_id":"00000000-0000-4000-8000-000000000001","transcript_path":"","cwd":"","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"true"},"tool_use_id":"toolu_hook1"},"tool_use_id":"toolu_hook1"}}}
+{"seq":9,"t":506.413,"dir":"exit","code":0}

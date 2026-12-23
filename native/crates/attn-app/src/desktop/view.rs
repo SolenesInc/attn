@@ -13,6 +13,7 @@ use super::fit::{Level, Piece, Row, Widths, fit};
 use super::header_pop::What;
 use super::layout::{Direction, Leaf, LeafKind, Node};
 use crate::State;
+use crate::browser::Step;
 use crate::shell::Holder;
 use crate::sidebar::queue;
 use crate::terminal::{Release, Terminals, accelerator};
@@ -137,10 +138,17 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
             }),
             desktop.map(|d| crate::review::setup::reads(facts, &d.id, state.window.now_ms)),
         ),
-        desk.held_split().map(str::to_owned),
+        (
+            desk.held_split().map(str::to_owned),
+            (crate::visibility::SurfaceVisibility::layout(state)
+                .unseen_leaves
+                .into_iter())
+            .map(|tile| (state.window.tile_requests.opening(&tile), tile))
+            .collect::<Vec<_>>(),
+        ),
         (
             super::arrival::keys(&desk.rings),
-            desk.refusals.keys(),
+            (desk.refusals.keys(), desk.file_drops.revision()),
             reaches(state, desktop),
         ),
         (
@@ -197,12 +205,21 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
             (
                 state.notebook.revision,
                 state.notebook.finder.as_ref().map(|f| f.query.focused),
-                state.browser.revision(&state.shared),
+                (
+                    state.browser.revision(&state.shared),
+                    desktop.map_or_else(Vec::new, |d| {
+                        (d.leaves().iter())
+                            .filter(|leaf| is_browser(leaf))
+                            .map(|leaf| browser_controls_room(desk, &leaf.id, 0.0))
+                            .collect()
+                    }),
+                ),
                 desk.launch_tiles.revision(),
                 desktop.map(|d| crate::launch_tile::reads(facts, d)),
             ),
             (
                 crate::chat::reads(state),
+                crate::asks::reads(state),
                 crate::machines::reads(state),
                 crate::artifact::tile::reads(state),
                 state.terminals.reads(),
@@ -536,6 +553,8 @@ struct HeaderKeys {
     keep: Option<String>,
     pop_out: Option<String>,
     new_tab: Option<String>,
+    back: Option<String>,
+    forward: Option<String>,
     pin: Option<String>,
     devtools: Option<String>,
     focus: Option<String>,
@@ -553,6 +572,8 @@ fn header_keys(state: &State) -> HeaderKeys {
         keep: key_of(&crate::action::Action::SessionCancelCountdown),
         pop_out: key_of(&crate::action::Action::TilePopOut),
         new_tab: key_of(&crate::action::Action::BrowserNewTab),
+        back: key_of(&crate::action::Action::SessionHistoryBack),
+        forward: key_of(&crate::action::Action::SessionHistoryForward),
         pin: key_of(&crate::action::Action::BrowserTogglePin),
         devtools: key_of(&crate::action::Action::BrowserDevTools),
         send_marks: key_of(&crate::action::Action::MarkdownSendAnnotations),
@@ -650,6 +671,7 @@ pub(super) fn lone(
         scale,
         now_ms: state.window.now_ms,
         chrome_leading,
+        unseen: false,
     };
     tile(leaf, &cx).w_full().h_full()
 }
@@ -761,6 +783,7 @@ fn screen(
                     now_ms,
                     chrome_leading: 0.0,
                     folded: &folded,
+                    unseen: false,
                 };
                 let placed = desk.placement(&desktop.id, &rendered);
                 let held = desk.held_divider(&placed);
@@ -769,6 +792,13 @@ fn screen(
                     &placed,
                     desk.area().map_or(0.0, |a| a.w),
                 );
+                let leaves = tree.leaves();
+                let asked = crate::visibility::SurfaceVisibility::layout(state).unseen_leaves;
+                let unseen = asked.iter().filter_map(|id| {
+                    let leaf = leaves.iter().find(|leaf| leaf.id == *id)?;
+                    let place = desk.place_once_active(facts, desktop, id)?;
+                    Some(unseen_tile(leaf, place, &cx))
+                });
                 laid_out(
                     &rendered,
                     &placed,
@@ -776,6 +806,7 @@ fn screen(
                     (desk.shown_row.as_ref(), shown),
                     &cx,
                 )
+                .children(unseen)
             }
         },
     }
@@ -817,6 +848,7 @@ fn empty(t: &Tokens, message: &str) -> El {
         ))
 }
 
+#[derive(Clone)]
 struct TileCx<'a> {
     state: &'a State,
     desktop: &'a Desktop,
@@ -858,6 +890,7 @@ struct TileCx<'a> {
     scale: f32,
     chrome_leading: f32,
     folded: &'a [String],
+    unseen: bool,
 }
 
 fn laid_out(
@@ -902,6 +935,57 @@ fn laid_out(
         return row;
     }
     row.child_exit(super::row_slide::leaving(slide, Shelf::row_spring()))
+}
+
+/// Tells the request `id` that a frame drew its tile open to the agent's pointer.
+fn open_mark(id: String) -> El {
+    el().key(format!("unseen.open.{id}"))
+        .absolute(0.0, 0.0)
+        .on_drawn_layout_tx(move |state: &mut State, _, tx| {
+            if !state.window.tile_requests.opened(&id) {
+                tx.live_only();
+            }
+        })
+}
+
+/// A tile an agent's shot or press waits on, laid out where the person would see it and drawn for
+/// nobody. It takes no input but an agent's press, for which it opens under a cover that keeps the
+/// person's pointer off it.
+fn unseen_tile(leaf: &Leaf, place: [f32; 4], cx: &TileCx) -> El {
+    let cx = TileCx {
+        folded: &[],
+        unseen: true,
+        ..cx.clone()
+    };
+    let drawn = col()
+        .key(crate::tile_agent::unseen_key(&leaf.id))
+        .w_full()
+        .h_full()
+        .fill(cx.screen.backdrop(cx.t))
+        .child(
+            tile(leaf, &cx)
+                .w_full()
+                .h_full()
+                .transition(rune::Transition::none()),
+        );
+    let cover = el()
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .hit()
+        .on_press(|_: &mut State| {});
+    let layer = el()
+        .a11y_hidden()
+        .paint_order(-1)
+        .child(el().w_full().h_full().layer_opacity(0.0).child(drawn))
+        .child(cover);
+    let opening = cx.state.window.tile_requests.opening(&leaf.id);
+    let layer = if opening.is_empty() {
+        layer.inert()
+    } else {
+        layer.children(opening.into_iter().map(open_mark))
+    };
+    pinned(layer, cx.screen.place(place))
 }
 
 fn pinned(child: El, [x, y, w, h]: [f32; 4]) -> El {
@@ -1054,6 +1138,9 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                 pointing_link,
                 (cx.terminal_colors, cx.scale),
             );
+            let drops = &cx.state.window.desk.file_drops;
+            let terminal = (runtime, pane.session_id.as_str());
+            let slot = super::file_drop::zone(slot, terminal, holder.clone(), drops, t);
             let slot = match cx.terminals.finding(runtime) {
                 Some(finding) => slot.child(super::find_bar::bar(runtime, finding, t)),
                 None => slot,
@@ -1081,19 +1168,13 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                 .iter()
                 .find(|(s, _)| *s == pane.session_id)
                 .map(|(s, named)| super::fork_offer::notice(s, named, t));
-            let notices: Vec<_> = shared.into_iter().chain(stale).chain(fork).collect();
-            let slot = if notices.is_empty() {
-                slot
-            } else {
-                let (_, slot_h) = cx.terminals.slot_size(runtime).unwrap_or_default();
-                let rows = ROWS_UNDER_NOTICES * cx.terminals.row_height().unwrap_or_default();
-                slot.child(attn_ui::blocks::terminal_notices(
-                    format!("terminal.{}.notices", runtime),
-                    notices,
-                    (slot_h - rows).max(0.0),
-                    t,
-                ))
-            };
+            let bringing = super::file_drop::notice(drops, runtime, t);
+            let notices = (bringing.into_iter())
+                .chain(shared)
+                .chain(stale)
+                .chain(fork)
+                .collect();
+            let slot = under_notices(slot, runtime, notices, cx.terminals, t);
             let slot = match cx.terminals.marking(runtime) {
                 Some(marking) => slot.children(super::annotating::layers(
                     runtime,
@@ -1148,7 +1229,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         }
         (LeafKind::Pane, Some(pane)) if pane.is_chat() => crate::chat::body(
             cx.chats,
-            (&pane.pane_id, &pane.session_id, read_here),
+            (&holder, &pane.session_id, read_here),
             (
                 cx.facts,
                 (cx.chips.iter())
@@ -1297,13 +1378,14 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         cx.screen,
     );
     let recorded = format!("tile.{}", leaf.id);
+    let unseen = cx.unseen;
     let frame = col()
         .key(recorded.clone())
         .min_w(0.0)
         .min_h(0.0)
         .on_layout_tx(move |state: &mut State, rect, tx: &mut Tx| {
             let rects = &mut state.window.desk.rects;
-            if rects.get(&recorded) == Some(&rect) {
+            if unseen || rects.get(&recorded) == Some(&rect) {
                 tx.live_only();
                 return;
             }
@@ -1572,15 +1654,21 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
         )),
         None => header,
     };
+    let browser = if is_browser(leaf) {
+        browser_controls(&key, leaf, focused, cx)
+    } else {
+        BrowserControls::default()
+    };
     let header = match &leaf.kind {
-        LeafKind::Tile { kind, params, .. } if kind == crate::browser::KIND => header.title_field(
-            crate::browser::address_input(
-                cx.state,
-                &browser_page(cx.desktop, leaf),
-                params.as_deref().unwrap_or(""),
-            ),
-            t,
-        ),
+        LeafKind::Tile { kind, params, .. } if kind == crate::browser::KIND => {
+            let page = browser_page(cx.desktop, leaf);
+            let stored = params.as_deref().unwrap_or("");
+            header.before_title(browser.before).title_field(
+                crate::browser::address_input(cx.state, &page, stored),
+                crate::browser::hosts_pages().then(|| new_tab_button(&key, page, cx)),
+                t,
+            )
+        }
         _ => header.title(title.to_owned(), look.title(t)),
     };
     let header = match pane {
@@ -1659,33 +1747,19 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
                 focused.then(|| return_to_row(&key, &cx.desktop.id, cx)),
                 (is_document && !focused && !popped)
                     .then(|| focus_document_button(&key, &cx.desktop.id, &leaf.id, cx)),
-                (crate::browser::hosts_pages()
-                    && matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND))
-                    .then(|| browser_page(cx.desktop, leaf))
-                    .and_then(|page| {
-                        let on = crate::browser::favorites::shown_is_one(cx.state, &page)?;
-                        Some(favorite_button(&key, page, on, cx.t))
-                    }),
-                (crate::browser::hosts_pages()
-                    && matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND))
-                .then(|| new_tab_button(&key, browser_page(cx.desktop, leaf), cx)),
-                (matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND))
-                    .then(|| browser_page(cx.desktop, leaf))
-                    .filter(|page| crate::browser::shows_one_page(cx.state, page))
-                    .map(|page| pin_tab_button(&key, page, cx)),
-                matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND)
-                    .then(|| reload_button(&key, browser_page(cx.desktop, leaf), cx.t)),
-                matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND)
-                    .then(|| browser_page(cx.desktop, leaf))
-                    .filter(crate::browser::inspectable)
-                    .map(|page| devtools_button(&key, page, cx)),
-                (is_tile
-                    && !crate::home::is_home_module(leaf))
-                .then(|| pop_out_button(&cx.desktop.id, &leaf.id, popped, Place::Tile, cx)),
-                is_tile.then(|| close_tile_button(&key, &cx.desktop.id, &leaf.id, cx.t)),
             ]
             .into_iter()
             .flatten()
+            .chain(browser.after)
+            .chain(
+                [
+                    (is_tile && !crate::home::is_home_module(leaf))
+                        .then(|| pop_out_button(&cx.desktop.id, &leaf.id, popped, Place::Tile, cx)),
+                    is_tile.then(|| close_tile_button(&key, &cx.desktop.id, &leaf.id, cx.t)),
+                ]
+                .into_iter()
+                .flatten(),
+            )
             .collect(),
         )
     } else {
@@ -1709,6 +1783,65 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
         _ => header,
     };
     look.header(header.build(), t)
+}
+
+fn is_browser(leaf: &Leaf) -> bool {
+    matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND)
+}
+
+/// How many controls a browser tile's header has room for beside Back, Forward and its address. A
+/// tile not laid out yet has room for all.
+fn browser_controls_room(desk: &super::Desk, leaf: &str, leading: f32) -> usize {
+    let address = super::fit::TITLE_MINIMUM + Size::Small.height();
+    (desk.rects.get(&format!("tile.{leaf}"))).map_or(BROWSER_CONTROLS, |[_, _, width, _]| {
+        TileHeader::actions_that_fit(width - leading, 2, address).min(BROWSER_CONTROLS)
+    })
+}
+
+/// The favorite, Return to row, a pin, Reload, DevTools, Pop out and Close.
+const BROWSER_CONTROLS: usize = 7;
+
+/// A browser tile's own controls on each side of its address.
+#[derive(Default)]
+struct BrowserControls {
+    before: Vec<El>,
+    after: Vec<El>,
+}
+
+/// In a tile too narrow for them all, Back, Forward and Reload stay and the others give way:
+/// DevTools first, then the pin and the favorite.
+fn browser_controls(key: &str, leaf: &Leaf, focused: bool, cx: &TileCx) -> BrowserControls {
+    let page = browser_page(cx.desktop, leaf);
+    let kept = 3 + usize::from(focused);
+    let mut spare = browser_controls_room(&cx.state.window.desk, &leaf.id, cx.chrome_leading)
+        .saturating_sub(kept);
+    let mut fits = |shown: bool| {
+        let fits = shown && spare > 0;
+        spare -= usize::from(fits);
+        fits
+    };
+    let favorite = crate::browser::favorites::shown_is_one(cx.state, &page)
+        .filter(|_| fits(crate::browser::hosts_pages()));
+    let pin = fits(crate::browser::shows_one_page(cx.state, &page));
+    let devtools = fits(crate::browser::inspectable(&page));
+    BrowserControls {
+        before: [
+            Some(step_button(key, &page, Step::Back, cx)),
+            Some(step_button(key, &page, Step::Forward, cx)),
+            favorite.map(|on| favorite_button(key, page.clone(), on, cx.t)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+        after: [
+            pin.then(|| pin_tab_button(key, page.clone(), cx)),
+            Some(reload_button(key, page.clone(), cx.t)),
+            devtools.then(|| devtools_button(key, page, cx)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+    }
 }
 
 fn bot_header(
@@ -2026,14 +2159,17 @@ fn header_button(
 }
 
 fn new_tab_button(key: &str, page: attn_client::TileKey, cx: &TileCx) -> El {
-    header_button(
+    icon_button(
         format!("{key}.new-tab"),
         with_key("New tab", cx.keys.new_tab.as_ref()),
         attn_ui::glyph::PLUS,
-        Place::Tile,
-        cx.t,
-        move |state, tx| crate::browser::new_tab(state, &page, tx),
+        IconSize::Small,
     )
+    .size(Size::Small)
+    .ink(cx.t.text_muted)
+    .on_press(move |state: &mut State, tx: &mut Tx| crate::browser::new_tab(state, &page, tx))
+    .build(cx.t)
+    .into()
 }
 
 fn favorite_button(key: &str, page: attn_client::TileKey, on: bool, t: &Tokens) -> El {
@@ -2064,6 +2200,38 @@ fn pin_tab_button(key: &str, page: attn_client::TileKey, cx: &TileCx) -> El {
         cx.t,
         move |state, tx| crate::browser::toggle_pin(state, &page, None, tx),
     )
+}
+
+fn step_button(key: &str, page: &attn_client::TileKey, step: Step, cx: &TileCx) -> El {
+    let (name, label, icon, chord) = match step {
+        Step::Back => ("back", "Back", &attn_ui::icon::BACK, &cx.keys.back),
+        Step::Forward => (
+            "forward",
+            "Forward",
+            &attn_ui::icon::FORWARD,
+            &cx.keys.forward,
+        ),
+    };
+    let allowed = crate::browser::history(cx.state, page).allows(step);
+    let (pressed, aside) = (page.clone(), page.clone());
+    let button: El = icon_button(
+        format!("{key}.{name}"),
+        with_key(label, chord.as_ref()),
+        icon,
+        IconSize::Regular,
+    )
+    .size(Size::Compact)
+    .ink(cx.t.text_muted)
+    .disabled(!allowed)
+    .on_press(move |_: &mut State, tx: &mut Tx| crate::browser::step(&pressed, step, tx))
+    .build(cx.t)
+    .into();
+    if !allowed {
+        return button;
+    }
+    button.on_middle_press(move |_: &mut State, _: &mut Tx| {
+        crate::browser::open_step_behind(&aside, step);
+    })
 }
 
 fn reload_button(key: &str, page: attn_client::TileKey, t: &Tokens) -> El {
@@ -2240,7 +2408,41 @@ pub(crate) fn ask_terminal(
     let colors = crate::color_scheme(&state.facts.settings)
         .colors(t.dark)
         .terminal;
-    embedded_terminal(state, &colors, (runtime, session), held, scale)
+    let slot = embedded_terminal(state, &colors, (runtime, session), held, scale);
+    let nowhere = Holder {
+        desktop: String::new(),
+        pane: String::new(),
+    };
+    let drops = &state.window.desk.file_drops;
+    let slot = super::file_drop::zone(slot, (runtime, session), nowhere, drops, t);
+    let bringing = super::file_drop::notice(drops, runtime, t);
+    under_notices(
+        slot,
+        runtime,
+        bringing.into_iter().collect(),
+        &state.terminals,
+        t,
+    )
+}
+
+fn under_notices(
+    slot: El,
+    runtime: &str,
+    notices: Vec<attn_ui::blocks::Block>,
+    terminals: &Terminals,
+    t: &Tokens,
+) -> El {
+    if notices.is_empty() {
+        return slot;
+    }
+    let (_, slot_h) = terminals.slot_size(runtime).unwrap_or_default();
+    let rows = ROWS_UNDER_NOTICES * terminals.row_height().unwrap_or_default();
+    slot.child(attn_ui::blocks::terminal_notices(
+        format!("terminal.{runtime}.notices"),
+        notices,
+        (slot_h - rows).max(0.0),
+        t,
+    ))
 }
 
 pub(crate) fn embedded_terminal(
@@ -2392,15 +2594,10 @@ fn terminal_slot(
                             let in_app = tx.mods().shift
                                 && !tile.desktop.is_empty()
                                 && crate::browser::hosts_pages();
-                            let in_editor = crate::editor::runs_in_terminal(state);
-                            let opened = state.terminals.open_link_at(
-                                &pressing,
-                                (d.x, d.y),
-                                in_app,
-                                in_editor,
-                                &state.readings.openers,
-                                tx,
-                            );
+                            let opened =
+                                state
+                                    .terminals
+                                    .open_link_at(&pressing, (d.x, d.y), in_app, tx);
                             crate::terminal::show_opened(state, opened, &tile, &reader, tx);
                         }
                         Release::Click if !d.cancelled() => {
@@ -2424,7 +2621,7 @@ fn terminal_slot(
     let screen = el().absolute(0.0, 0.0).w_full().h_full().on_wheel(
         move |state: &mut State, e, tx: &mut Tx| {
             tx.live_only();
-            state.terminals.wheel(&wheeling, e.dy, (e.x, e.y))
+            state.terminals.wheel(&wheeling, &e, tx.clock())
         },
     );
     slot.child(screen).children(caret)

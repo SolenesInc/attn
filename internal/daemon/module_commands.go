@@ -75,6 +75,15 @@ func argumentObject(raw []byte) (map[string]any, error) {
 	return given, nil
 }
 
+func (d *Daemon) registerModuleCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdSurfaceStream, servedInRecovery, d.handleSurfaceStream)
+	onApp(commands, protocol.CmdModuleProgramSet, besideClient, servedInRecovery, d.handleModuleProgramSet)
+	onApp(commands, protocol.CmdRunModuleCommand, besideClient, servedInRecovery, d.handleRunModuleCommand)
+	onApp(commands, protocol.CmdChangeModuleData, holdsClient, servedInRecovery, d.handleChangeModuleData)
+	onApp(commands, protocol.CmdModuleScreenReport, holdsClient, servedInRecovery, d.handleModuleScreenReport).quiet()
+	onApp(commands, protocol.CmdSurfaceAction, besideClient, servedInRecovery, d.handleSurfaceAction)
+}
+
 func (d *Daemon) handleRunModuleCommand(client *wsClient, msg *protocol.RunModuleCommandMessage) {
 	person := command.Caller{Profile: msg.ProfileID}
 	event := protocol.RunModuleCommandResultEvent{Event: protocol.EventRunModuleCommandResult, RequestID: msg.RequestID}

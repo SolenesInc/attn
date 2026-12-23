@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/victorarias/attn/internal/approvaljudge"
@@ -54,7 +56,6 @@ type Chat struct {
 	closing      bool
 	idle         bool
 	draining     map[string]bool
-	startRefused string
 	stopAsked    uint64
 	stopSent     uint64
 	resting      stepclock.Timer
@@ -62,6 +63,8 @@ type Chat struct {
 	compactGen   uint64
 	compactEnd   int64
 	compactAt    time.Time
+
+	startRefused atomic.Pointer[string]
 
 	reportMu sync.Mutex
 	reported int64
@@ -81,11 +84,11 @@ func (c *Chat) Log() *chatlog.Chat { return c.log }
 
 func (c *Chat) epoch() string { return string(c.id) }
 
-func (c *Chat) start(ctx context.Context, dir string, inputs []chatlog.InputChange) error {
-	return c.startBatch(ctx, dir, chatlog.Batch{Inputs: inputs})
+func (c *Chat) start(ctx context.Context) error {
+	return c.startBatch(ctx, nil, chatlog.Batch{})
 }
 
-func (c *Chat) startBatch(ctx context.Context, dir string, extra chatlog.Batch) error {
+func (c *Chat) startBatch(ctx context.Context, launch *harness.LaunchRequest, extra chatlog.Batch) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closing {
@@ -100,6 +103,16 @@ func (c *Chat) startBatch(ctx context.Context, dir string, extra chatlog.Batch) 
 				}
 			}
 			if _, err := c.log.Commit(ctx, extra); err != nil {
+				return err
+			}
+		}
+		if launch != nil {
+			_, err := os.Stat(launch.Dir)
+			switch {
+			case err == nil:
+				c.restartLocked(*c.agent, true)
+				return nil
+			case !errors.Is(err, os.ErrNotExist):
 				return err
 			}
 		}
@@ -133,6 +146,10 @@ func (c *Chat) startBatch(ctx context.Context, dir string, extra chatlog.Batch) 
 	hosts, err := c.h.deps.Hosts()
 	if err != nil {
 		return err
+	}
+	var dir string
+	if launch != nil {
+		dir = launch.Dir
 	}
 	if dir == "" {
 		if session := c.h.host.Sessions().Get(c.id); session != nil {
@@ -254,9 +271,11 @@ func (c *Chat) stopAgent(agent Agent) {
 func (c *Chat) restartAgent(agent Agent, again bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if again {
-		c.again = true
-	}
+	c.restartLocked(agent, again)
+}
+
+func (c *Chat) restartLocked(agent Agent, again bool) {
+	c.again = c.again || again
 	c.stopLocked(agent)
 }
 
@@ -368,7 +387,7 @@ func (c *Chat) goOn(ctx context.Context) error {
 	if err != nil || !working {
 		return err
 	}
-	return c.start(ctx, "", nil)
+	return c.start(ctx)
 }
 
 func (c *Chat) reportRested(ctx context.Context) error {
@@ -545,21 +564,18 @@ func (c *Chat) holding(ctx context.Context, thePersons bool) (stoppedAt time.Tim
 }
 
 func (c *Chat) startRefusal() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.startRefused
+	if reason := c.startRefused.Load(); reason != nil {
+		return *reason
+	}
+	return ""
 }
 
 func (c *Chat) setStartRefusal(reason string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.startRefused = reason
+	c.startRefused.Store(&reason)
 }
 
 func (c *Chat) clearStartRefusal() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.startRefused = ""
+	c.startRefused.Store(nil)
 }
 
 func (c *Chat) settleRingsOnRemove(ctx context.Context) {
@@ -709,7 +725,7 @@ func (c *Chat) interrupt(ctx context.Context, request string, target *protocol.C
 			if in.Compact != "" {
 				compacts = append(compacts, in.ID)
 			} else {
-				notice.Withdrawn = append(notice.Withdrawn, chatlog.Withdrawn{Input: in.ID, Author: in.Author, Text: in.Text, Pictures: in.Pictures})
+				notice.Withdrawn = append(notice.Withdrawn, chatlog.Withdrawn{Input: in.ID, Author: in.Author, Text: cmp.Or(in.Shown, in.Text), Pictures: in.Pictures})
 			}
 		}
 		batch := chatlog.Batch{
@@ -761,7 +777,7 @@ func (c *Chat) place(ctx context.Context, card harness.Card) (string, error) {
 }
 
 func (c *Chat) serve(ctx context.Context) error {
-	err := c.start(ctx, "", nil)
+	err := c.start(ctx)
 	if err != nil {
 		c.startFailed(ctx, err)
 	}

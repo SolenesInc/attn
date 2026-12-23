@@ -53,6 +53,11 @@ func (d *Daemon) endForkOffer(fork protocol.SessionID) {
 	}
 }
 
+func (d *Daemon) registerForkOfferCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdForkOfferOpen, holdsClientThenQueues, servedInRecovery, d.handleForkOfferOpen)
+	onApp(commands, protocol.CmdForkOfferDismiss, holdsClient, servedInRecovery, func(_ *wsClient, msg *protocol.ForkOfferDismissMessage) { d.handleForkOfferDismiss(msg) })
+}
+
 func (d *Daemon) handleForkOfferDismiss(msg *protocol.ForkOfferDismissMessage) {
 	d.endForkOffer(protocol.TrimID(msg.SessionID))
 }

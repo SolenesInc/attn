@@ -1,6 +1,6 @@
 # MCP
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) gives the CLI MCP servers and carries what they ask for. Each statement cites the scenario or probe that shows it.
+How the SDK at the pin gives the CLI MCP servers and carries what they ask for. Each statement cites the scenario or probe that shows it.
 
 ## Servers reach the CLI in `initialize`
 

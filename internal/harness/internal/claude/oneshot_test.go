@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/claudesdk"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/headless"
@@ -52,7 +53,7 @@ func TestOneShotsAnswerAsTheHeadlessRecordingsShow(t *testing.T) {
 			if !slices.Equal(spawn.Argv[1:], e.Recording.Spawns[0].Argv) {
 				t.Errorf("claude started as %q, want the reference's %q", spawn.Argv[1:], e.Recording.Spawns[0].Argv)
 			}
-			for _, pair := range []string{"CLAUDE_CODE_ENTRYPOINT=attn", "CLAUDE_AGENT_SDK_VERSION=0.3.353"} {
+			for _, pair := range []string{"CLAUDE_CODE_ENTRYPOINT=attn", "CLAUDE_AGENT_SDK_VERSION=" + claudesdk.Pinned.SDK} {
 				if !slices.Contains(spawn.Env, pair) {
 					t.Errorf("claude started without %s", pair)
 				}

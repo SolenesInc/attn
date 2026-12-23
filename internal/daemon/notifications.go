@@ -46,6 +46,15 @@ func notificationsToProtocol(recs []store.NotificationRecord) []protocol.Notific
 	return out
 }
 
+func (d *Daemon) registerNotificationCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdNotificationList, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.NotificationListMessage) {
+		d.sendNotificationListWSResult(client, protocol.Deref(msg.RequestID))
+	})
+	onApp(commands, protocol.CmdNotificationMarkRead, besideClient, servedInRecovery, func(client *wsClient, msg *protocol.NotificationMarkReadMessage) {
+		d.sendNotificationMarkReadWSResult(client, protocol.Deref(msg.RequestID), msg.NotificationID)
+	})
+}
+
 func (d *Daemon) sendNotificationListWSResult(client *wsClient, requestID string) {
 	if d.store == nil {
 		d.sendToClient(client, protocol.NotificationListResultMessage{

@@ -37,7 +37,7 @@ pub(super) fn question(key: &str, kind: &str, prompt: &str, choices: &[&str]) ->
     }
 }
 
-fn recommending(mut part: AskPart, recommended: &str) -> AskPart {
+pub(super) fn recommending(mut part: AskPart, recommended: &str) -> AskPart {
     part.question.as_mut().unwrap().recommended = Some(recommended.into());
     part
 }
@@ -125,7 +125,7 @@ fn rollout() -> Ask {
     )
 }
 
-fn replied(mut ask: Ask, answers: Vec<AskAnswer>, note: Option<&str>) -> Ask {
+pub(super) fn replied(mut ask: Ask, answers: Vec<AskAnswer>, note: Option<&str>) -> Ask {
     ask.reply = Some(AskReply {
         answers,
         note: note.map(str::to_owned),
@@ -147,7 +147,7 @@ fn landed(id: &str, subject: &str, minutes_ago: i64) -> Ask {
     ask(id, "api", subject, minutes_ago, vec![prose(&said)])
 }
 
-fn picked(key: &str, labels: &[&str]) -> AskAnswer {
+pub(super) fn picked(key: &str, labels: &[&str]) -> AskAnswer {
     AskAnswer {
         key: key.into(),
         picked: labels.iter().map(|l| (*l).to_owned()).collect(),
@@ -308,7 +308,7 @@ pub(super) fn checked(world: &World, key: &str) -> bool {
         .any(|s| s == "checked")
 }
 
-fn disabled(world: &World, key: &str) -> bool {
+pub(super) fn disabled(world: &World, key: &str) -> bool {
     world
         .screen()
         .get(Target::key(key))
@@ -356,7 +356,7 @@ fn changes(world: &mut World, session: Session) {
     world.settle();
 }
 
-fn sent_answers(world: &World) -> Vec<serde_json::Value> {
+pub(super) fn sent_answers(world: &World) -> Vec<serde_json::Value> {
     world
         .daemon
         .sent_of("ask_answer")
@@ -426,7 +426,7 @@ fn drag_across(world: &mut World, key: &str) {
     world.settle();
 }
 
-fn copied(world: &mut World) -> Option<String> {
+pub(super) fn copied(world: &mut World) -> Option<String> {
     world.clipboard.set_text("");
     world.gesture(|app| app.press("mod+c"));
     world.clipboard.text().map(|t| t.to_string())
@@ -1093,6 +1093,53 @@ fn an_asks_seed_opens_in_the_panel_beside_the_question_and_reveal_takes_it_to_th
 }
 
 #[test]
+fn a_seeds_markdown_files_open_in_the_panel_beside_the_question() {
+    let mut world = start_with_seeds(
+        vec![landing()],
+        vec![session("successor", "working")],
+        vec![migration(Some("successor"))],
+    );
+    world.daemon.on("seed_document_get", |r| {
+        message(SeedDocumentGetResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            success: true,
+            document: Some(SeedDocument {
+                seed: migration(Some("successor")),
+                files: vec![attn_protocol::SeedFile {
+                    filename: "review.md".into(),
+                    relative_target: "review.md".into(),
+                    size: 8,
+                    modified_at: "2026-11-13T09:00:00Z".into(),
+                }],
+                references: vec![attn_protocol::SeedLinkedDocument {
+                    kind: "markdown_file".into(),
+                    path: Some("/repo/plan.md".into()),
+                    ..attn_protocol::SeedLinkedDocument::default()
+                }],
+                ..SeedDocument::default()
+            }),
+            ..SeedDocumentGetResultMessage::new()
+        })
+    });
+    open_sheet(&mut world);
+
+    for (file, path) in [
+        ("file.review.md", "/notebook/seeds/s-cache1/review.md"),
+        ("reference.0", "/repo/plan.md"),
+    ] {
+        click(&mut world, "asks.open-seed");
+        let button = format!("asks.panel.seed.{file}.open");
+        click(&mut world, &button);
+        assert!(has(&world, "asks.sheet"), "Asks stays open");
+        assert!(!has(&world, "asks.panel.seed.head.title"), "{path} shows");
+        let read = world.daemon.sent_of("tile_document_read");
+        assert_eq!(read.last().unwrap()["path"], path);
+    }
+    assert!(world.daemon.sent_of("open_markdown").is_empty());
+    assert!(world.opened_links().is_empty());
+}
+
+#[test]
 fn the_sheet_opens_over_the_garden_and_escape_closes_the_sheet_before_the_garden() {
     let mut world = start_with_seeds(
         vec![landing()],
@@ -1643,14 +1690,11 @@ fn an_image_in_a_subject_prompt_or_choice_reads_as_its_alt_text_and_only_the_con
     );
     inline.base_dir = "/tmp/api".into();
     let mut world = start(vec![inline], vec![api_working()]);
-    world.daemon.on("ask_image", |r| {
-        serde_json::json!({
-            "event": "ask_image_result",
-            "request_id": r["request_id"],
-            "success": true,
-            "mime_type": "image/png",
-            "data_base64": PNG,
-        })
+    world.daemon.on_file_open(|_| {
+        use base64::Engine;
+        Ok(base64::engine::general_purpose::STANDARD
+            .decode(PNG)
+            .unwrap())
     });
     assert_eq!(
         drawn_text(&world, "home.ask.a-layout.subject"),
@@ -1696,8 +1740,7 @@ fn an_image_in_a_subject_prompt_or_choice_reads_as_its_alt_text_and_only_the_con
 }
 
 /// A `width` x `height` clip of `colors.len()` frames of 100 ms each, base64.
-fn clip(colors: &[[u8; 3]], width: u16, height: u16) -> String {
-    use base64::Engine;
+fn clip(colors: &[[u8; 3]], width: u16, height: u16) -> Vec<u8> {
     let mut bytes = Vec::new();
     {
         let palette: Vec<u8> = colors.iter().flatten().copied().collect();
@@ -1713,7 +1756,7 @@ fn clip(colors: &[[u8; 3]], width: u16, height: u16) -> String {
             encoder.write_frame(&frame).unwrap();
         }
     }
-    base64::engine::general_purpose::STANDARD.encode(bytes)
+    bytes
 }
 
 /// What the gallery says, its zoom level left out.
@@ -1760,19 +1803,13 @@ fn a_press_on_an_asks_picture_opens_all_its_pictures_to_step_pair_pause_slow_and
         clip(&[[9, 9, 9], [99, 99, 99], [199, 199, 199]], 1600, 900),
     );
     let frames = clip(&[[90, 90, 0]], 400, 1600);
-    world.daemon.on("ask_image", move |r| {
-        let (mime, data) = match r["path"].as_str().unwrap_or_default().rsplit('/').next() {
-            Some("before.gif") => ("image/gif", before.as_str()),
-            Some("after.gif") => ("image/gif", after.as_str()),
-            Some("frames.gif") => ("image/gif", frames.as_str()),
-            _ => ("image/png", "aGVsbG8="),
-        };
-        serde_json::json!({
-            "event": "ask_image_result",
-            "request_id": r["request_id"],
-            "success": true,
-            "mime_type": mime,
-            "data_base64": data,
+    world.daemon.on_file_open(move |at| {
+        let path = at["ask_picture"]["path"].as_str().unwrap_or_default();
+        Ok(match path.rsplit('/').next() {
+            Some("before.gif") => before.clone(),
+            Some("after.gif") => after.clone(),
+            Some("frames.gif") => frames.clone(),
+            _ => b"hello".to_vec(),
         })
     });
     open_sheet(&mut world);

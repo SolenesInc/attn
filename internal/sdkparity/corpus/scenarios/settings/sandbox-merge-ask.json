@@ -1,0 +1,1205 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "ask": [
+                "/srv/a"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/srv/b"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "filesystem ask lists"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "ask": [
+                {
+                  "path": "/srv/a",
+                  "access": "write",
+                  "reason": "r",
+                  "yesLasts": "session"
+                },
+                "/srv/same"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              {
+                "path": "/srv/b"
+              },
+              "/srv/same"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "filesystem ask lists of objects"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public",
+                "/srv/ok"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "allowRead inside the option ask"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public",
+                "/srv/ok"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              {
+                "path": "/srv/data",
+                "access": "write"
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "allowRead inside the option write ask"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "secrets/key"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "relative allowRead beside the option ask"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allow": [
+                "/srv/data/w"
+              ],
+              "allowWrite": [
+                "/srv/data/v"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "allow beside the option ask"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled beside the option ask"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside the option ask"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "ask": [
+                "/srv/data"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "allow": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "the option allow beside ask"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "network": {
+              "ask": [
+                {
+                  "domain": "a.example.test",
+                  "yesCovers": "*.a.example.test"
+                }
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "network": {
+            "ask": [
+              {
+                "domain": "b.example.test",
+                "yesCovers": [
+                  "b.example.test"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "network ask yesCovers"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public",
+                "/srv/ok",
+                "secrets/key"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              {
+                "path": [
+                  "/srv/x",
+                  "/srv/data"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "ask object path list"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public",
+                "/srv/ok",
+                "secrets/key"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              {
+                "path": "/srv/data",
+                "access": "write"
+              },
+              "/srv/x"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "ask write and string"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public",
+                "/srv/ok",
+                "secrets/key"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": []
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "ask empty"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public",
+                "/srv/ok",
+                "secrets/key"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "ask relative"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "~/.ssh/config",
+                "/srv/ok",
+                "~/keys"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "~/.ssh"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "ask tilde"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/*/public",
+                "/srv/ok/**",
+                "/srv/data/**",
+                "/srv/data",
+                "/srv/datum"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "ask wildcard allowRead"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public",
+                "/srv/ok",
+                "secrets/key"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/srv/data"
+            ],
+            "allowRead": [
+              "/srv/e"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "ask beside option allowRead"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public",
+                "/srv/ok",
+                "secrets/key"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "deny": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "deny string"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public",
+                "/srv/ok",
+                "secrets/key"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "deny": [
+              {
+                "path": "/srv/data"
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "deny object"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public",
+                "/srv/ok",
+                "secrets/key"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "deny": [
+              {
+                "path": [
+                  "/srv/x",
+                  "/srv/data"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "deny object path list"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public",
+                "/srv/ok",
+                "secrets/key"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "deny": [
+              {
+                "path": "/srv/data",
+                "access": "write"
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "deny write object"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public",
+                "/srv/ok",
+                "secrets/key"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "deny": [
+              {
+                "path": "/srv/x"
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "deny object elsewhere"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public",
+                "/srv/ok",
+                "/srv/data/**",
+                "/srv"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "denyRead": [
+              "/srv/data/**"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "denyRead wildcard"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public",
+                "/srv/ok",
+                "/srv/data/**",
+                "/srv"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/srv/*/public"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "ask wildcard mid"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public",
+                "/srv/ok",
+                "/srv/data/**",
+                "/srv"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "ask root"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data",
+                "/srv/data/public",
+                "/srv/ok"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/srv/data/*"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "closed /*"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data",
+                "/srv/data/public",
+                "/srv/ok"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/srv/x/../data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "closed dotdot"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data",
+                "/srv/data/public",
+                "/srv/ok"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/**"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "closed root glob"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv//data/x",
+                "//srv/data/x",
+                "/srv/data/./x",
+                "/srv/data/x/",
+                "/srv/data/../ok"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "allow double slash"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "~/a/../.ssh/x",
+                "~/.ssh/",
+                "~"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "~/.ssh"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "tilde dotdot"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/ok/../data/*",
+                "/srv/ok/*/../../data"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "glob dotdot allow"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/dat?/x",
+                "/srv/[d]ata/x",
+                "/srv/ok"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "allow question/bracket"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/{data,x}/y",
+                "/srv/ok",
+                "/*",
+                "/srv/data**"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "allow brace, root glob"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public",
+                "/srv/database"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/srv/data**"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "closed glob without a slash"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "ask": [
+                {
+                  "path": "/srv/a",
+                  "access": "write"
+                },
+                "/x",
+                "/x"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              {
+                "path": "/srv/a",
+                "access": "write"
+              },
+              {
+                "access": "write",
+                "path": "/srv/a"
+              },
+              "/y",
+              "/y"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "equal ask entries"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {}
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": [
+              "/y",
+              "/y"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "equal option entries beside no settings list"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "ask": [
+                "/x",
+                "/x"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "ask": []
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "equal settings entries beside an empty option list"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "denyRead": [
+                "/x",
+                "/s"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "denyRead": [
+              "/s",
+              "/y"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "denyRead lists that share a path"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "network": {
+              "deniedDomains": [
+                "x.test",
+                "s.test"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "network": {
+            "deniedDomains": [
+              "s.test",
+              "y.test"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "deniedDomains lists that share a domain"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "credentials": {
+              "files": [
+                {
+                  "path": "/s",
+                  "mode": "deny"
+                },
+                {
+                  "path": "/t",
+                  "mode": "deny"
+                }
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "credentials": {
+            "files": [
+              {
+                "path": "/s",
+                "mode": "deny"
+              },
+              {
+                "path": "/t",
+                "mode": "mask"
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "credentials files lists that share a path"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "emit": {
+        "duration_api_ms": 1,
+        "duration_ms": 1,
+        "is_error": false,
+        "num_turns": 1,
+        "permission_denials": [],
+        "result": "Noted.",
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "stop_reason": "end_turn",
+        "subtype": "success",
+        "total_cost_usd": 0,
+        "type": "result",
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "uuid": "00000000-0000-4000-8000-000000000003"
+      }
+    }
+  ]
+}

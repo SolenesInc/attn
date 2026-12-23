@@ -77,11 +77,11 @@ func (t *Turn) observeInput(text string) {
 }
 
 func handed(in chatlog.Input, at int64) chatlog.Add {
-	id := "u/" + in.ID
+	id := chatlog.HandedEntry + in.ID
 	if in.From != nil {
 		return chatlog.Add{ID: id, Data: chatlog.Attn{Input: in.ID, From: *in.From, Text: in.Text, At: at}}
 	}
-	return chatlog.Add{ID: id, Data: chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, Pictures: in.Pictures, At: at}}
+	return chatlog.Add{ID: id, Data: chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, Pictures: in.Pictures, Ask: in.Ask, Shown: in.Shown, At: at}}
 }
 
 func (t *Turn) Begin(st *Step, in chatlog.Input, at int64) (chatlog.Entry, bool) {

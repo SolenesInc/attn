@@ -1,0 +1,5 @@
+{"seq":1,"t":6.094,"dir":"in","line":{"request_id":"widf3uqxtt","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":6.859,"dir":"out","line":{"response":{"request_id":"widf3uqxtt","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":3,"t":307.487,"dir":"out","line":42}
+{"seq":4,"t":311.622,"dir":"stdin_end"}
+{"seq":5,"t":312.333,"dir":"exit","code":0}

@@ -1,9 +1,9 @@
 {
   "scenario": "spawn/startup-entry",
   "scenario_sha256": "654d65d6dccac551c5f8f0e4cb9b60a1b1a473ff537e56cc8bfc5922d92c4443",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 302,
+  "duration_ms": 290,
   "identical_runs": 10
 }

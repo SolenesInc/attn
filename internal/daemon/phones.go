@@ -248,7 +248,17 @@ func (d *Daemon) projectPhones() {
 	})
 }
 
-func (d *Daemon) handlePhonesGet(client *wsClient) {
+func (d *Daemon) registerPhoneCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdPhonesGet, besideClient, servedInRecovery, d.handlePhonesGet).quiet()
+	onApp(commands, protocol.CmdPhonePairBegin, besideClient, servedInRecovery, d.handlePhonePairBegin)
+	onApp(commands, protocol.CmdPhonePairCancel, besideClient, servedInRecovery, d.handlePhonePairCancel)
+	onApp(commands, protocol.CmdPhonePairingRevoke, besideClient, servedInRecovery, d.handlePhonePairingRevoke)
+	onApp(commands, protocol.CmdPhonePairingPushPrefsSet, besideClient, servedInRecovery, d.handlePhonePairingPushPrefsSet)
+	onApp(commands, protocol.CmdSessionPushBellSet, besideClient, servedInRecovery, d.handleSessionPushBellSet)
+	onApp(commands, protocol.CmdSessionPushBellClear, besideClient, servedInRecovery, d.handleSessionPushBellClear)
+}
+
+func (d *Daemon) handlePhonesGet(client *wsClient, _ *protocol.PhonesGetMessage) {
 	d.sendToClient(client, d.phonesSnapshot(client.selectedProfile()))
 }
 

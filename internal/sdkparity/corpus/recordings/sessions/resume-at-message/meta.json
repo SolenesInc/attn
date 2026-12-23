@@ -1,9 +1,9 @@
 {
   "scenario": "sessions/resume-at-message",
   "scenario_sha256": "8f069b2fa6ba4c668401751bc7d73d650925f26c9e9ec1e58699a769bff1a4a6",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 835,
+  "duration_ms": 817,
   "identical_runs": 10
 }

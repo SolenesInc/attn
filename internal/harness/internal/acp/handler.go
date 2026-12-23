@@ -433,7 +433,7 @@ func (h *handler) steered(s *step, got received, input string) {
 }
 
 func (h *handler) takeSteer(s *step, in chatlog.Input, at int64) {
-	if added, ok := h.turn.Take(s.Step, &s.stored, in, in.ID, at); ok {
+	if added, ok := h.turn.Take(s.Step, &s.stored, in, in.ID, nil, at); ok {
 		h.tail.SetNewest(added)
 	}
 }
@@ -970,8 +970,8 @@ func (h *handler) pump(ctx context.Context, s *step) error {
 		Reconcile: func(drift chat.Drift, hasInput, isCommand bool) (chat.ReconcilePlan, error) {
 			return h.reconcile(s, drift, hasInput, isCommand)
 		},
-		Send: func(in chatlog.Input, plan chat.ReconcilePlan, catchUp string) error {
-			return h.sendInput(s, in, plan, catchUp)
+		Send: func(in chatlog.Input, plan chat.ReconcilePlan, preface string) error {
+			return h.sendInput(s, in, plan, preface)
 		},
 		BeforeBegin:  func(in chatlog.Input, at int64) { h.prepareRun(s, in, at) },
 		OnInputEntry: func(e chatlog.Entry) { h.tail.SetNewest(e) },
@@ -979,7 +979,7 @@ func (h *handler) pump(ctx context.Context, s *step) error {
 	})
 }
 
-func (h *handler) sendInput(s *step, in chatlog.Input, plan chat.ReconcilePlan, catchUp string) error {
+func (h *handler) sendInput(s *step, in chatlog.Input, plan chat.ReconcilePlan, preface string) error {
 	var prompt []acpconn.ContentBlock
 	if in.Compact != "" {
 		prompt = []acpconn.ContentBlock{acpconn.TextBlock(chat.CompactCommand)}
@@ -991,8 +991,8 @@ func (h *handler) sendInput(s *step, in chatlog.Input, plan chat.ReconcilePlan, 
 			applied.DesiredGen = s.Head.DesiredGen
 			s.SetApplied(applied)
 		}
-		if catchUp != "" {
-			prompt = append(prompt, acpconn.TextBlock(catchUp))
+		if preface != "" {
+			prompt = append(prompt, acpconn.TextBlock(preface))
 		}
 		dropped, err := h.steersTheStopDropped(h.harness.host.Life().Context())
 		if err != nil {

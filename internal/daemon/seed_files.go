@@ -3,13 +3,11 @@ package daemon
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/url"
 	"os"
 	"os/exec"
@@ -21,7 +19,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/crashpoint"
-	"github.com/victorarias/attn/internal/filetypes"
 	"github.com/victorarias/attn/internal/garden"
 	seedEvents "github.com/victorarias/attn/internal/garden/events"
 	attngit "github.com/victorarias/attn/internal/git"
@@ -101,18 +98,6 @@ func seedFileName(raw string) (string, error) {
 		return "", fmt.Errorf("%q is not the name of a visible file directly in the seed's folder", raw)
 	}
 	return raw, nil
-}
-
-func seedFileTargetFilename(raw string) (string, error) {
-	trimmed := strings.TrimSpace(raw)
-	if strings.ContainsAny(trimmed, "?#") {
-		return "", fmt.Errorf("%q is not an encoded seed file target", raw)
-	}
-	decoded, err := url.PathUnescape(trimmed)
-	if err != nil {
-		return "", fmt.Errorf("decode seed file name %q: %w", raw, err)
-	}
-	return seedFileName(decoded)
 }
 
 func seedFileRelativeTarget(filename string) string {
@@ -1055,123 +1040,8 @@ func (d *Daemon) detachLegacyLinkedDocument(seedID string, authorSession protoco
 	return nil
 }
 
-func (d *Daemon) handleSeedFileTarget(client *wsClient, msg *protocol.SeedFileTargetMessage) {
-	result := protocol.SeedFileTargetResultMessage{
-		Event: protocol.EventSeedFileTargetResult, RequestID: msg.RequestID,
-	}
-	fail := func(err error) {
-		result.Error = protocol.Ptr(err.Error())
-		d.sendToClient(client, result)
-	}
-	filename, err := seedFileTargetFilename(msg.RelativeTarget)
-	if err != nil {
-		fail(err)
-		return
-	}
-	target := &protocol.SeedFileTargetResult{RelativeTarget: msg.RelativeTarget}
-	switch purpose := strings.TrimSpace(msg.Purpose); purpose {
-	case "file", "link":
-		if purpose == "link" && !d.linkOpens(client.selectedProfile(), filename) {
-			fail(fmt.Errorf("%q is not a safe Markdown document or image target", filename))
-			return
-		}
-		path, err := d.seedFilePathOn(protocol.Deref(msg.Host), msg.SeedID, filename)
-		if err != nil {
-			fail(err)
-			return
-		}
-		target.Path = protocol.Ptr(path)
-	case "image":
-		mimeType, ok := filetypes.ImageMIME(filetypes.Of(filename))
-		if !ok {
-			fail(fmt.Errorf("%q is not a supported image", filename))
-			return
-		}
-		_, dir, err := d.seedFileDir(msg.SeedID, false)
-		if err != nil {
-			fail(err)
-			return
-		}
-		path, info, err := managedSeedFile(dir, filename)
-		if err != nil {
-			fail(err)
-			return
-		}
-		file, openedInfo, openErr := openRegularNoFollow(path)
-		if openErr != nil {
-			fail(openErr)
-			return
-		}
-		if !os.SameFile(info, openedInfo) {
-			_ = file.Close()
-			fail(fmt.Errorf("%q changed before it could be read", filename))
-			return
-		}
-		content, readErr := io.ReadAll(io.LimitReader(file, maxAssetBytes+1))
-		closeErr := file.Close()
-		if err := errors.Join(readErr, closeErr); err != nil {
-			fail(err)
-			return
-		}
-		if len(content) > maxAssetBytes {
-			fail(fmt.Errorf("image exceeds the %d byte read cap", maxAssetBytes))
-			return
-		}
-		target.MimeType = protocol.Ptr(mimeType)
-		target.DataBase64 = protocol.Ptr(base64.StdEncoding.EncodeToString(content))
-	default:
-		fail(fmt.Errorf("seed file target purpose %q is not image, link, or file", msg.Purpose))
-		return
-	}
-	result.Success = true
-	result.Result = target
-	d.sendToClient(client, result)
-}
-
-func (d *Daemon) seedFilePathOn(host, seedID, filename string) (string, error) {
-	if host == "" || host == d.store.MachineID() {
-		_, dir, err := d.seedFileDir(seedID, false)
-		if err != nil {
-			return "", err
-		}
-		path, _, err := managedSeedFile(dir, filename)
-		return path, err
-	}
-	folder, _, err := d.seedNotebookFolder(seedID)
-	if err != nil {
-		return "", err
-	}
-	return Call[string](d.life.Context(), d.router(), protocol.SeedFilePathHereMessage{
-		Cmd: protocol.CmdSeedFilePathHere, Host: host, SeedID: seedID, NotebookFolder: folder, Filename: filename,
-	})
-}
-
-func (d *Daemon) seedFilePathHere(_ context.Context, msg protocol.SeedFilePathHereMessage) (string, error) {
-	root, err := d.outpostNotebookCopy(msg.NotebookFolder)
-	if err != nil {
-		return "", err
-	}
-	_, dir, err := d.seedFileDirIn(root, msg.SeedID, false)
-	if err != nil {
-		return "", err
-	}
-	path, _, err := managedSeedFile(dir, msg.Filename)
-	return path, err
-}
-
-func managedSeedFile(dir, filename string) (string, os.FileInfo, error) {
-	path := filepath.Join(dir, filename)
-	info, err := os.Lstat(path)
-	if err != nil {
-		return "", nil, err
-	}
-	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
-		return "", nil, fmt.Errorf("%q is not a regular seed file", filename)
-	}
-	return path, info, nil
-}
-
-func (d *Daemon) handleSeedFileTransfer(ctx context.Context, conn net.Conn, msg *protocol.SeedFileTransferMessage, by who.Actor) {
+func (d *Daemon) handleSeedFileTransfer(call socketCall, msg *protocol.SeedFileTransferMessage) {
+	ctx, conn, by := call.ctx, call.conn, call.by.Actor()
 	ctx, cancel := d.connectionContext(ctx, conn)
 	defer cancel()
 	result, err := d.submitSeedFileTransfer(ctx, msg, by)

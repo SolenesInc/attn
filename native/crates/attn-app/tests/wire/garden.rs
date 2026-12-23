@@ -27,6 +27,7 @@ mod seed_chip;
 mod state_menu;
 mod terminal_seeds;
 mod tile;
+pub(super) use tile::linking;
 mod v2;
 mod wait;
 

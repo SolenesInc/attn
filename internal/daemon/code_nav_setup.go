@@ -68,17 +68,15 @@ func (d *Daemon) withCodeNavSetups(host string, review *protocol.ReviewBundle) *
 	return &shown
 }
 
-func (d *Daemon) handleCodeNavSetupWS(client *wsClient, msg *protocol.CodeNavSetupMessage) {
-	profileID := client.selectedProfile()
-	d.life.Go("handleCodeNavSetupWS", func() {
-		result := protocol.CodeNavSetupResultMessage{Event: protocol.EventCodeNavSetupResult, RequestID: msg.RequestID}
-		if session, err := d.startCodeNavSetup(d.life.Context(), profileID, msg, client.caller); err != nil {
-			result.Error = protocol.Ptr(err.Error())
-		} else {
-			result.Success, result.SessionID = true, protocol.Ptr(session)
-		}
-		d.sendToClient(client, &result)
-	})
+func (d *Daemon) handleCodeNavSetupWS(call appCall, msg *protocol.CodeNavSetupMessage) {
+	client, profileID := call.client, call.profile
+	result := protocol.CodeNavSetupResultMessage{Event: protocol.EventCodeNavSetupResult, RequestID: msg.RequestID}
+	if session, err := d.startCodeNavSetup(d.life.Context(), profileID, msg, client.caller); err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	} else {
+		result.Success, result.SessionID = true, protocol.Ptr(session)
+	}
+	d.sendToClient(client, &result)
 }
 
 func (d *Daemon) startCodeNavSetup(ctx context.Context, profileID string, msg *protocol.CodeNavSetupMessage, by who.Actor) (protocol.SessionID, error) {

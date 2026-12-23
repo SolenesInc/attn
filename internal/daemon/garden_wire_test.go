@@ -18,7 +18,7 @@ import (
 )
 
 func TestEverySeedMoveReachesTheAppAsOneGardenPush(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		registerSessions(t, w, cli, "gardener")
 		w.advance(0)
@@ -294,7 +294,7 @@ func TestSeedRefusalsNameWhatIsWrongAndChangeNothing(t *testing.T) {
 }
 
 func TestASeedsStateClockMovesOnlyWithItsLifecycle(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "worker")
 		var planted *protocol.SeedPlantResult
@@ -418,11 +418,11 @@ func editSeedBody(t *testing.T, cli *client.Client, id, body string) (*protocol.
 }
 
 func TestSeedMovesFollowTheChainAndChiefStandingOfAgentCloseAndTellTheDelegate(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		parent := w.bubbleClaude(t, app, "parent").id
+		parent := w.terminalClaude(t, app, "parent").id
 		setCrew(t, cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude")})
-		chiefDay := w.bootBubbleClaude(t, string(startCrew(t, cli, "chief", "").SessionID))
+		chiefDay := w.bootTerminalClaude(t, string(startCrew(t, cli, "chief", "").SessionID))
 		chiefDay.reply("Ready. <!-- attn:state=idle -->")
 		chief := chiefDay.id
 		registerSessions(t, w, cli, "stranger")
@@ -439,7 +439,7 @@ func TestSeedMovesFollowTheChainAndChiefStandingOfAgentCloseAndTellTheDelegate(t
 				t.Fatal(err)
 			}
 			<-started
-			w.bootBubbleClaude(t, string(accepted.SessionID)).reply("Ready. <!-- attn:state=idle -->")
+			w.bootTerminalClaude(t, string(accepted.SessionID)).reply("Ready. <!-- attn:state=idle -->")
 			result, err := cli.Delegate(request)
 			if err != nil {
 				t.Fatal(err)

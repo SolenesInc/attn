@@ -2571,7 +2571,8 @@ func (d *Daemon) sendGardenResponse(conn net.Conn, resp protocol.Response) {
 	}
 }
 
-func (d *Daemon) handleSeedTransition(conn net.Conn, msg *protocol.SeedTransitionMessage, by who.Actor) {
+func (d *Daemon) handleSeedTransition(call socketCall, msg *protocol.SeedTransitionMessage) {
+	conn, by := call.conn, call.by.Actor()
 	result, err := d.seedTransition(msg, by)
 	if err != nil {
 		d.sendRefusal(conn, err.Error(), err)
@@ -2580,7 +2581,8 @@ func (d *Daemon) handleSeedTransition(conn net.Conn, msg *protocol.SeedTransitio
 	d.sendGardenResponse(conn, protocol.Response{Ok: true, SeedTransitionResult: result})
 }
 
-func (d *Daemon) handleSeedNote(conn net.Conn, msg *protocol.SeedNoteMessage, by who.Actor) {
+func (d *Daemon) handleSeedNote(call socketCall, msg *protocol.SeedNoteMessage) {
+	conn, by := call.conn, call.by.Actor()
 	result, err := d.seedNote(msg, by)
 	if err != nil {
 		d.sendRefusal(conn, err.Error(), err)

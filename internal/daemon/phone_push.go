@@ -830,7 +830,7 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, ev bus.Ev
 		if d.botChatSeen(sessionID) {
 			return phonePushNote{}, false
 		}
-		if said = d.botLastSaid(ctx, sessionID); said.line == "" && session.State == protocol.SessionStateIdle {
+		if said = d.botLastSaid(ctx, sessionID); (said.line == "" || said.asks) && session.State == protocol.SessionStateIdle {
 			return phonePushNote{}, false
 		}
 	}

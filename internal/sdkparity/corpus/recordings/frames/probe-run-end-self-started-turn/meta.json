@@ -1,9 +1,9 @@
 {
   "scenario": "frames/probe-run-end-self-started-turn",
   "scenario_sha256": "60a405971167c0d1a1a93b014d1ab24daa578f051493f09e4434e8bd1241ab88",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 493,
+  "duration_ms": 152,
   "identical_runs": 10
 }

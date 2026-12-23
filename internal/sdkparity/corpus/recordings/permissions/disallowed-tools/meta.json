@@ -1,9 +1,9 @@
 {
   "scenario": "permissions/disallowed-tools",
   "scenario_sha256": "3d2d1fbdc4adf27a5f4df5ee4d6d8131d412e20541fb58d4578b84161b720c89",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 296,
+  "duration_ms": 313,
   "identical_runs": 10
 }

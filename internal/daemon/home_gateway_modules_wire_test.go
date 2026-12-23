@@ -245,7 +245,7 @@ func TestModulesAndValuesLargerThanAFrameReachAPhoneWhole(t *testing.T) {
 
 	words := "-- " + strings.Repeat("x", cloudlink.MaxMessageBytes) + "\n"
 	writeModuleFiles(t, board, map[string]string{"words.luau": words})
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "board"})
+	runFolder(t, cli, "board")
 	modules := phone.moduleSources()
 	if len(modules) != 2 || modules[0].Name != "board" || modules[1].Name != "sessions" {
 		t.Fatalf("after applying a board past a frame the phone got modules %+v, want board beside sessions", modules)

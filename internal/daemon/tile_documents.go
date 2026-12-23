@@ -3,18 +3,15 @@ package daemon
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/victorarias/attn/internal/fsdoc"
@@ -304,68 +301,20 @@ func (d *Daemon) readTileDocument(ctx context.Context, msg protocol.TileDocument
 	return answer, nil
 }
 
-func (d *Daemon) readTileAsset(_ context.Context, msg protocol.TileAssetReadMessage) (protocol.TileAssetReadResultMessage, error) {
-	if !filepath.IsAbs(msg.Path) {
-		return protocol.TileAssetReadResultMessage{}, fmt.Errorf("the path must be absolute: %s", msg.Path)
-	}
-	mimeType, err := assetMimeTypeFor(msg.Path)
-	if err != nil {
-		return protocol.TileAssetReadResultMessage{}, fmt.Errorf("%s: %w", msg.Path, err)
-	}
-	file, err := os.OpenFile(msg.Path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return protocol.TileAssetReadResultMessage{}, err
-	}
-	defer file.Close()
-	content, err := readAsset(file, msg.Path)
-	if err != nil {
-		return protocol.TileAssetReadResultMessage{}, err
-	}
-	return protocol.TileAssetReadResultMessage{
-		Event:   protocol.EventTileAssetReadResult,
-		Success: true,
-		DataUri: protocol.Ptr("data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(content)),
-	}, nil
-}
-
-// readAsset reads a regular file that one message can carry, named name in what it refuses.
-func readAsset(file *os.File, name string) ([]byte, error) {
-	info, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("not a regular file: %s", name)
-	}
-	if info.Size() > maxAssetBytes {
-		return nil, fmt.Errorf("%s is %d bytes; attn loads files up to %d bytes", name, info.Size(), maxAssetBytes)
-	}
-	content, err := io.ReadAll(io.LimitReader(file, maxAssetBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(content) > maxAssetBytes {
-		return nil, fmt.Errorf("%s is over %d bytes; attn loads files up to %d bytes", name, maxAssetBytes, maxAssetBytes)
-	}
-	return content, nil
-}
-
 func (d *Daemon) handleTileDocumentReadWS(client *wsClient, msg *protocol.TileDocumentReadMessage) {
-	d.life.Go("handleTileDocumentReadWS", func() {
-		result := protocol.TileDocumentReadResultMessage{Event: protocol.EventTileDocumentReadResult, RequestID: msg.RequestID}
-		document, err := Call[protocol.TileDocument](d.life.Context(), d.router(), *msg)
-		switch {
-		case err != nil:
-			result.Error = protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())
-		case document.Error != nil:
-			result.Error = document.Error
-		default:
-			result.Success = true
-			result.Content = protocol.Ptr(document.Content)
-			result.Hash = document.Hash
-		}
-		d.sendToClient(client, &result)
-	})
+	result := protocol.TileDocumentReadResultMessage{Event: protocol.EventTileDocumentReadResult, RequestID: msg.RequestID}
+	document, err := Call[protocol.TileDocument](d.life.Context(), d.router(), *msg)
+	switch {
+	case err != nil:
+		result.Error = protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())
+	case document.Error != nil:
+		result.Error = document.Error
+	default:
+		result.Success = true
+		result.Content = protocol.Ptr(document.Content)
+		result.Hash = document.Hash
+	}
+	d.sendToClient(client, &result)
 }
 
 func (d *Daemon) allowedTileWriteDir(dir string) error {
@@ -449,8 +398,9 @@ func (d *Daemon) notifyWrittenTileDocument(changed []protocol.TileDocumentVersio
 	}
 }
 
-func (d *Daemon) handleTileDocumentWriteWS(client *wsClient, msg *protocol.TileDocumentWriteMessage) {
-	if !client.isTrustedAppClient() {
+func (d *Daemon) handleTileDocumentWriteWS(call appCall, msg *protocol.TileDocumentWriteMessage) {
+	client := call.client
+	if !call.trusted {
 		d.sendToClient(client, &protocol.TileDocumentWriteResultMessage{
 			Event:     protocol.EventTileDocumentWriteResult,
 			RequestID: msg.RequestID,
@@ -458,35 +408,22 @@ func (d *Daemon) handleTileDocumentWriteWS(client *wsClient, msg *protocol.TileD
 		})
 		return
 	}
-	d.life.Go("handleTileDocumentWriteWS", func() {
-		result, err := Call[protocol.TileDocumentWriteResultMessage](d.life.Context(), d.router(), *msg)
-		if err != nil {
-			result = protocol.TileDocumentWriteResultMessage{
-				Event: protocol.EventTileDocumentWriteResult,
-				Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error()),
-			}
-		} else if result.Success && !protocol.Deref(result.Conflict) && result.Version != nil {
-			host := protocol.Deref(msg.Host)
-			docPath := msg.Path
-			if host == "" {
-				docPath = filepath.Clean(docPath)
-			} else {
-				docPath = path.Clean(docPath)
-			}
-			d.recordWrittenTileDocument(tileDocument{host: host, path: docPath}, msg.Content, protocol.Deref(result.Hash), *result.Version)
+	result, err := Call[protocol.TileDocumentWriteResultMessage](d.life.Context(), d.router(), *msg)
+	if err != nil {
+		result = protocol.TileDocumentWriteResultMessage{
+			Event: protocol.EventTileDocumentWriteResult,
+			Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error()),
 		}
-		result.RequestID = msg.RequestID
-		d.sendToClient(client, &result)
-	})
-}
-
-func (d *Daemon) handleTileAssetReadWS(client *wsClient, msg *protocol.TileAssetReadMessage) {
-	d.life.Go("handleTileAssetReadWS", func() {
-		result, err := Call[protocol.TileAssetReadResultMessage](d.life.Context(), d.router(), *msg)
-		if err != nil {
-			result = protocol.TileAssetReadResultMessage{Event: protocol.EventTileAssetReadResult, Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())}
+	} else if result.Success && !protocol.Deref(result.Conflict) && result.Version != nil {
+		host := protocol.Deref(msg.Host)
+		docPath := msg.Path
+		if host == "" {
+			docPath = filepath.Clean(docPath)
+		} else {
+			docPath = path.Clean(docPath)
 		}
-		result.RequestID = msg.RequestID
-		d.sendToClient(client, &result)
-	})
+		d.recordWrittenTileDocument(tileDocument{host: host, path: docPath}, msg.Content, protocol.Deref(result.Hash), *result.Version)
+	}
+	result.RequestID = msg.RequestID
+	d.sendToClient(client, &result)
 }

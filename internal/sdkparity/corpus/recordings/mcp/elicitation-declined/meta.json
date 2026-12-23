@@ -1,9 +1,9 @@
 {
   "scenario": "mcp/elicitation-declined",
   "scenario_sha256": "80171ae29e036c6cb112eb8ae4e6f2f62cacfc184343a25fbf38b8019d367866",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 326,
+  "duration_ms": 323,
   "identical_runs": 10
 }

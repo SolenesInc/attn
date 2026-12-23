@@ -529,7 +529,6 @@ const (
 	CodeBuiltIn       = "built_in"
 	CodeNoChecker     = "no_checker"
 	CodeNotDeclared   = "not_declared"
-	CodeNotApplied    = "not_applied"
 	CodeBadPath       = "bad_path"
 	CodeBadValue      = "bad_value"
 	CodeNotAllowed    = "not_allowed"

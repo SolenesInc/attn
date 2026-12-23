@@ -34,8 +34,6 @@ func (d *Daemon) moduleCommands() map[string]command.Handler {
 		"module ls":          command.Typed(d.runModuleLs),
 		"module show":        command.Typed(d.runModuleShow),
 		"module new":         command.Typed(d.runModuleNew),
-		"module edit":        command.Typed(d.runModuleEdit),
-		"module apply":       command.Typed(d.runModuleApply),
 		"module pull":        command.Typed(d.runModulePull),
 		"module push":        command.Typed(d.runModulePush),
 		"module open":        command.Typed(d.runModuleOpen),
@@ -220,32 +218,6 @@ func starterModule(name string) modules.Files {
 		modules.ManifestName: fmt.Appendf(nil, "name  = %q\ntitle = %q\n\n[screen.%s]\nscript = %q\nplace  = \"tile\"\n", name, name, name, script),
 		script:               fmt.Appendf(nil, "local ui = require(\"@rune/ui\")\n\nreturn {\n\trender = function()\n\t\treturn ui.text(%q)\n\tend,\n}\n", name),
 	}
-}
-
-func (d *Daemon) runModuleEdit(_ context.Context, c command.Caller, a command.ModuleEditArgs) (any, error) {
-	key, leave, err := d.moduleTurn(c, a.Module)
-	if err != nil {
-		return nil, err
-	}
-	defer leave()
-	if _, err := d.home.modules.Edit(key.profile, a.Module, time.Now()); err != nil {
-		return nil, refusedModule(err)
-	}
-	d.settleModuleInTurn(key)
-	return d.moduleResult(key)
-}
-
-func (d *Daemon) runModuleApply(_ context.Context, c command.Caller, a command.ModuleApplyArgs) (any, error) {
-	key, leave, err := d.moduleTurn(c, a.Module)
-	if err != nil {
-		return nil, err
-	}
-	defer leave()
-	taken, err := d.takeModule(key, makerOf(c))
-	if err != nil {
-		return nil, refusedModule(err)
-	}
-	return protocol.ModuleApplyResult{Module: d.moduleListing(key.profile, taken.Module), Applied: taken.Ran}, nil
 }
 
 func (d *Daemon) runModuleUndo(_ context.Context, c command.Caller, a command.ModuleUndoArgs) (any, error) {

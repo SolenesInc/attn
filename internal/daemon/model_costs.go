@@ -3,7 +3,6 @@ package daemon
 import (
 	"encoding/json"
 	"fmt"
-	"net"
 	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
@@ -33,7 +32,8 @@ func (d *Daemon) modelCosts(profile string, days int) (*protocol.ModelCosts, err
 	return costs, nil
 }
 
-func (d *Daemon) handleModelCosts(conn net.Conn, msg *protocol.ModelCostsMessage, caller protocol.SessionID, callerProfile string) {
+func (d *Daemon) handleModelCosts(call socketCall, msg *protocol.ModelCostsMessage) {
+	conn, caller, callerProfile := call.conn, call.caller, call.profile
 	profile, err := d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), callerProfile)
 	var costs *protocol.ModelCosts
 	if err == nil {

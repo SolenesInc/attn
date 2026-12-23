@@ -15,7 +15,7 @@ import (
 )
 
 func TestAPlotPlantsItsCrownAndChildrenInOneStep(t *testing.T) {
-	inCrewBubble(t, func(t *testing.T, w *world) {
+	inCrewWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		registerSessions(t, w, cli, "sess-a")
 		w.advance(0)
@@ -182,7 +182,7 @@ func TestTheCrownCarriesItsPlotProgress(t *testing.T) {
 }
 
 func TestStaleListsOnlyTheQuietOpenSeeds(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "sess-a")
 		quiet := plantSeedAs(t, cli, "sess-a", "quiet for a while")
@@ -311,7 +311,7 @@ func gardenPlotDelegate(app *testworld.Peer, agent fakeagent.Harness, source, re
 }
 
 func TestTheLastChildCloseCapturesAndRingsItsPlotOnce(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "closer", "tender", "watcher")
 		plot := gardenNudgePlant(t, cli, "closer", "finish the plot", "")
@@ -367,7 +367,7 @@ func TestTheLastChildCloseCapturesAndRingsItsPlotOnce(t *testing.T) {
 }
 
 func TestConcurrentChildClosesCaptureOneEmptyPlot(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli, other := w.Client(), w.Client()
 		registerSessions(t, w, cli, "closer")
 		plot := gardenNudgePlant(t, cli, "closer", "concurrent completion", "")

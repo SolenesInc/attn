@@ -13,6 +13,9 @@ const lastSaidPage = 64
 // CardEntry starts the id of a card's entry. The card's key follows, when it has one.
 const CardEntry = "card/"
 
+// HandedEntry starts the id of the entry of an input that an agent took. The input's id follows.
+const HandedEntry = "u/"
+
 // NoReplyText is what an agent writes, and nothing else, when attn's input needs nothing from the person.
 const NoReplyText = "NO_REPLY"
 
@@ -61,9 +64,9 @@ func (s Speech) Waits() bool { return s.HoldsWords() && !s.continued }
 
 func (s Speech) silent() bool { return s.HoldsWords() && !s.words }
 
-// LastSaid is the newest entry with words for the person: a reply, or a card whose key starts with cards. A run that
-// showed nothing has no reply.
-func (c *Chat) LastSaid(ctx context.Context, cards string) (Entry, bool, error) {
+// LastSaid is the newest entry with words for the person: a reply, or a card whose key speaks. A run that showed
+// nothing has no reply.
+func (c *Chat) LastSaid(ctx context.Context, speaks func(key string) bool) (Entry, bool, error) {
 	speech, err := c.Speech(ctx)
 	if err != nil {
 		return Entry{}, false, err
@@ -79,7 +82,7 @@ func (c *Chat) LastSaid(ctx context.Context, cards string) (Entry, bool, error) 
 			case End:
 				silent = d.Outcome == NoReply
 			case Card:
-				if cards != "" && strings.HasPrefix(entry.ID, CardEntry+cards) {
+				if speaks(strings.TrimPrefix(entry.ID, CardEntry)) {
 					return entry, true, nil
 				}
 			case Assistant:

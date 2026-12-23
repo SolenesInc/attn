@@ -182,6 +182,50 @@ fn a_name_card_shows_that_it_is_busy_and_why_a_name_was_refused_then_closes_on_t
 }
 
 #[test]
+fn a_name_card_shows_a_refusal_again_for_the_next_name_refused_in_the_same_words() {
+    in_each_sidebar(bots, |world, place| {
+        let taken = "A bot has that name.";
+        world.daemon.on("bot_new", move |request| {
+            vec![json!({
+                "event": "command_outcome",
+                "request_id": request["request_id"],
+                "outcome": "refused",
+                "reason": taken
+            })]
+        });
+        press_the_plus(world);
+        for _ in 0..2 {
+            world.gesture(|app| app.type_text("x"));
+            assert_eq!(card(world)["refused"], json!(null), "{place}");
+            press(world, Key::Enter);
+            assert_eq!(card(world)["refused"], taken, "{place}");
+        }
+
+        world.daemon.disconnect();
+        world.settle();
+        world.gesture(|app| app.type_text("x"));
+        press(world, Key::Enter);
+        let away = card(world)["refused"].clone();
+        assert_ne!(away, json!(null), "{place}, away from the home");
+        world.gesture(|app| app.type_text("x"));
+        assert_eq!(card(world)["refused"], json!(null), "{place}");
+        press(world, Key::Enter);
+        assert_eq!(card(world)["refused"], away, "{place}, away from the home");
+    });
+}
+
+#[test]
+fn a_name_card_looks_busy_as_soon_as_its_name_is_sent() {
+    in_each_sidebar(bots, |world, place| {
+        world.daemon.answer_in_turn("bot_new", [Answer::Hold]);
+        press_the_plus(world);
+        world.gesture(|app| app.type_text("Atlas"));
+        world.input_at_rest(|app| app.key(plain(Key::Enter)));
+        assert_eq!(card(world)["busy"], true, "{place}");
+    });
+}
+
+#[test]
 fn the_rows_slide_to_make_room_for_the_name_card_and_back() {
     in_each_sidebar(bots, |world, place| {
         for act in ["open", "close"] {

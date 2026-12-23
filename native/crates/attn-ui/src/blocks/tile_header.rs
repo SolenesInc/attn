@@ -23,6 +23,7 @@ pub struct TileHeader {
     agent: bool,
     leading: f32,
     mark: Option<El>,
+    before: Vec<El>,
     title: Option<El>,
     hover: Vec<El>,
     hover_ground: Color,
@@ -49,6 +50,7 @@ impl TileHeader {
             agent,
             leading: 0.0,
             mark: None,
+            before: Vec::new(),
             title: None,
             hover: Vec::new(),
             hover_ground: Color::TRANSPARENT,
@@ -86,6 +88,15 @@ impl TileHeader {
         width - 2.0 * AGENT_INSET.pt() - Size::Small.height() - Space::S8.pt()
     }
 
+    /// How many actions fit a document's or a browser's header `width` wide, with `before`
+    /// controls before its title and the title kept `title` wide.
+    pub fn actions_that_fit(width: f32, before: usize, title: f32) -> usize {
+        let step = Size::Compact.height() + Space::S2.pt();
+        let gaps = 2.0 * Space::S8.pt() - 2.0 * Space::S2.pt();
+        let taken = TILE_START.pt() + TILE_END.pt() + before as f32 * step + gaps + title;
+        ((width - taken) / step).max(0.0) as usize
+    }
+
     /// The room a subline leaves its pieces in a tile `width` wide.
     pub fn subline_room(width: f32) -> f32 {
         width - subline_start() - AGENT_INSET.pt()
@@ -114,6 +125,12 @@ impl TileHeader {
         self
     }
 
+    /// Controls before the title, close together, such as a browser's Back, Forward and favorite.
+    pub fn before_title(mut self, controls: Vec<El>) -> Self {
+        self.before = controls;
+        self
+    }
+
     /// The tile's name in `ink`, cut short with an ellipsis where the header runs out of room.
     pub fn title(mut self, said: impl Into<String>, ink: Color) -> Self {
         self.title = Some(
@@ -132,25 +149,30 @@ impl TileHeader {
     }
 
     /// A field in the title's place that the title is edited in, such as a browser's address:
-    /// compact, its value in `Mono`, taking the title's room.
-    pub fn title_field(self, input: TextInput, t: &Tokens) -> Self {
+    /// compact, its value in `Mono`, taking the title's room. `end` stands inside the field after
+    /// its text, such as a browser's New tab, [`Size::Small`] so it fits the field's edge.
+    pub fn title_field(self, input: TextInput, end: Option<El>, t: &Tokens) -> Self {
         let size = Size::Compact;
         let field = door::line(input.plain(), Type::Mono)
             .width(None)
             .height(size.height())
             .build(crate::system::kit(t))
-            .grow(1.0);
+            .grow(1.0)
+            .min_w(0.0);
+        let after = if end.is_some() {
+            Space::S2
+        } else {
+            size.inset()
+        };
         let frame = row()
             .w_full()
             .h(size.height())
             .items_center()
             .fill(t.bg_input)
             .border(1.0, t.border)
-            .child(field);
-        let frame = door::corner(
-            door::sides(frame, size.inset(), size.inset()),
-            Radius::Control,
-        );
+            .child(field)
+            .children(end);
+        let frame = door::corner(door::sides(frame, size.inset(), after), Radius::Control);
         self.title_control(focus::ring_within(
             frame.hover(crate::system::layers::hover_layer(t.bg_input, t)),
             t,
@@ -226,8 +248,11 @@ impl TileHeader {
             .items_center()
             .children(self.title)
             .children(hover);
+        let before = (!self.before.is_empty())
+            .then(|| door::gap(row().items_center(), Space::S2).children(self.before));
         let headline = door::gap(headline, Space::S8)
             .children(self.mark)
+            .children(before)
             .child(title)
             .children(self.items);
         let subline = self.subline.map(|(key, pieces, opacity)| {

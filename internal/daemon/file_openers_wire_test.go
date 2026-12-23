@@ -78,7 +78,7 @@ func TestModulesOpenTheFileTypesTheirScreensDeclare(t *testing.T) {
 	folder := newModuleFolder(t, cli, "tables")
 	mark := len(app.Log())
 	writeModuleFiles(t, folder, map[string]string{"module.toml": tablesManifest})
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "tables"})
+	runFolder(t, cli, "tables")
 	testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
 		return m.Settings["file_openers.effective"] == `{"csv":{"opener":"tables/chart","default":"tables/chart","options":["tables/chart","tables/grid","notebook"]}}`
 	})
@@ -99,43 +99,22 @@ func TestModulesOpenTheFileTypesTheirScreensDeclare(t *testing.T) {
 	}
 
 	writeModuleFiles(t, folder, map[string]string{"module.toml": strings.ReplaceAll(tablesManifest, `["csv"]`, `[".CSV"]`)})
-	if code, message := refusedModule(t, cli, "module apply", command.ModuleApplyArgs{Module: "tables"}); code != "bad_manifest" || !strings.Contains(message, "screen.grid: opens") {
+	if code, message := refusedFolder(t, cli, "tables"); code != "bad_manifest" || !strings.Contains(message, "screen.grid: opens") {
 		t.Errorf("opens = [\".CSV\"] was refused with %s %q, want bad_manifest naming the screen", code, message)
 	}
 	writeModuleFiles(t, folder, map[string]string{"module.toml": strings.Replace(tablesManifest, `"tile"`, `"chat"`, 1)})
-	if code, message := refusedModule(t, cli, "module apply", command.ModuleApplyArgs{Module: "tables"}); code != "bad_manifest" || !strings.Contains(message, "opens is only for a tile or sidebar screen") {
+	if code, message := refusedFolder(t, cli, "tables"); code != "bad_manifest" || !strings.Contains(message, "opens is only for a tile or sidebar screen") {
 		t.Errorf("opens on a chat screen was refused with %s %q, want bad_manifest saying where opens goes", code, message)
 	}
 }
 
-func TestOneListDecidesWhichFilesOpen(t *testing.T) {
+func TestAFileOpensInTheTileThatFileOpenersNames(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	seed := plantDelegationSeed(t, cli, "s1", "Tables")
 	folder := t.TempDir()
 	script := writeWords(t, filepath.Join(folder, "setup.sh"))
 	setSetting(t, app, "tile_calls_enabled", "true")
-	linkRefused := func(name string) bool { return !seedFilesTarget(app, seed, name, "link").Success }
-	links := map[string]bool{"plan.md": false, "plan.pdf": false, "setup.sh": true, "setup.exe": true, "linked.pdf": true}
-	seedFolder := filepath.Join(fsNotebookRoot(t, w), "seeds", seed)
-	if err := os.MkdirAll(seedFolder, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for name := range links {
-		if name != "linked.pdf" {
-			writeWords(t, filepath.Join(seedFolder, name))
-		}
-	}
-	if err := os.Symlink(filepath.Join(seedFolder, "plan.pdf"), filepath.Join(seedFolder, "linked.pdf")); err != nil {
-		t.Fatal(err)
-	}
-
-	for name, refused := range links {
-		if got := linkRefused(name); got != refused {
-			t.Errorf("a link to a seed's %s is refused %t, want %t", name, got, refused)
-		}
-	}
 	for _, refused := range []string{`["csv"]`, `{"CSV":"notebook"}`, `{"exe":"system"}`, `{"exe":"notebook"}`, `{"csv":"browser"}`, `{"csv":"grid"}`} {
 		if result := trySetSetting(app, "file_openers", refused); protocol.Deref(result.Success) {
 			t.Errorf("file_openers took %s", refused)
@@ -143,14 +122,8 @@ func TestOneListDecidesWhichFilesOpen(t *testing.T) {
 	}
 
 	setSetting(t, app, "file_openers", `{"sh":"notebook"}`)
-	if linkRefused("setup.sh") {
-		t.Error("a link to a seed's setup.sh is refused while the Editor opens .sh files")
-	}
 	assertTile(t, w, cli, script, "notebook", map[string]any{"root": folder, "path": "setup.sh"})
 	setSetting(t, app, "tile_calls_enabled", "false")
-	if !linkRefused("setup.sh") {
-		t.Error("a link to a seed's setup.sh opens with tile_calls_enabled off")
-	}
 	if tile, docked := openedTile(t, w, cli, script); !docked || tile.TileKind != "markdown" {
 		t.Errorf("with tile_calls_enabled off, open docked %q, want a markdown tile", tile.TileKind)
 	}

@@ -20,6 +20,13 @@ macro_rules! outline {
 }
 
 outline!(CHEVRON_DOWN, 10.0, "1.5", r#"<path d="M2 3.5l3 3 3-3"/>"#);
+outline!(BACK, 16.0, "1.5", r#"<path d="M9.8 3.4 5.2 8l4.6 4.6"/>"#);
+outline!(
+    FORWARD,
+    16.0,
+    "1.5",
+    r#"<path d="M6.2 3.4 10.8 8l-4.6 4.6"/>"#
+);
 outline!(
     CHEVRON_UP_DOWN,
     16.0,
@@ -608,6 +615,8 @@ seed!(SEED_UNKNOWN, r#"<circle cx="16" cy="16" r="8"/>"#);
 pub fn named(name: &str) -> Option<&'static Icon> {
     Some(match name {
         "chevron-down" => &CHEVRON_DOWN,
+        "back" => &BACK,
+        "forward" => &FORWARD,
         "eye" => &EYE,
         "check" => &CHECK,
         "garden" => &GARDEN,

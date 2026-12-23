@@ -32,18 +32,18 @@ func feedScreen(t *testing.T, show protocol.ModuleShowResult) protocol.ModuleScr
 
 func TestModulesShowWhetherAnAppShowsEachScreenAndListItsProblemsUntilAFixedVersionRunsOrItsAppLeaves(t *testing.T) {
 	requireModuleChecker(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
 		folder := newModuleFolder(t, cli, "feed")
 		writeModuleFiles(t, folder, map[string]string{"feed.luau": brokenHandler})
 		mark := len(app.Log())
-		runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+		runFolder(t, cli, "feed")
 		awaitModuleSource(app, mark, "feed", 1)
 
 		failed := "runtime error: feed.luau:5: boom"
-		fix := "Fix the script in the module's folder and save it: each window runs the new version at once, and this problem goes once it runs well. attn module show feed says when a save has a problem and does not run."
+		fix := "Fix the script in a copy from attn module pull feed, then push the copy: each window runs the new version at once, and this problem goes once it runs well."
 		read := func(when string, shown bool, problems []protocol.ScreenProblem) {
 			t.Helper()
 			got := feedScreen(t, runModule[protocol.ModuleShowResult](t, cli, "module show", command.ModuleShowArgs{Module: "feed"}))
@@ -63,7 +63,7 @@ func TestModulesShowWhetherAnAppShowsEachScreenAndListItsProblemsUntilAFixedVers
 
 		writeModuleFiles(t, folder, map[string]string{"feed.luau": "local ui = require(\"@rune/ui\")\n\nreturn {\n\trender = function()\n\t\treturn ui.button({ label = \"Go\", onPress = function() end })\n\tend,\n}\n"})
 		mark = len(app.Log())
-		runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+		runFolder(t, cli, "feed")
 		awaitModuleSource(app, mark, "feed", 2)
 		read("once the corrected version is applied, before the app runs it", false, nil)
 		reportModuleScreen(w, app, 2, true, "", 0)
@@ -81,7 +81,7 @@ func TestModulesShowWhetherAnAppShowsEachScreenAndListItsProblemsUntilAFixedVers
 
 func TestModulesShowEachWarningOfTheRunningVersionOnceUntilAnotherVersionRunsOrItsAppLeaves(t *testing.T) {
 	requireModuleChecker(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
@@ -90,7 +90,7 @@ func TestModulesShowEachWarningOfTheRunningVersionOnceUntilAnotherVersionRunsOrI
 			t.Helper()
 			writeModuleFiles(t, folder, map[string]string{"feed.luau": "local ui = require(\"@rune/ui\")\n\nreturn {\n\trender = function()\n\t\treturn ui.text(\"" + label + "\")\n\tend,\n}\n"})
 			mark := len(app.Log())
-			runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+			runFolder(t, cli, "feed")
 			awaitModuleSource(app, mark, "feed", version)
 		}
 		warn := func(tile string, version int, warnings ...string) {
@@ -125,7 +125,7 @@ func TestModulesShowEachWarningOfTheRunningVersionOnceUntilAnotherVersionRunsOrI
 
 func TestModulesRefuseAScreenReportForAModuleOfAnotherProfile(t *testing.T) {
 	requireModuleChecker(t)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
@@ -142,7 +142,7 @@ func TestModulesRefuseAScreenReportForAModuleOfAnotherProfile(t *testing.T) {
 		var made protocol.ModuleResult
 		inOther("module new", command.ModuleNewArgs{Module: "feed"}, &made)
 		writeModuleFiles(t, protocol.Deref(made.Module.Folder), map[string]string{"feed.luau": brokenHandler})
-		inOther("module apply", command.ModuleApplyArgs{Module: "feed"}, &protocol.ModuleApplyResult{})
+		inOther("module push", command.ModulePushArgs{Folder: protocol.Deref(made.Module.Folder)}, &protocol.ModulePushResult{})
 		shownInOther := func() protocol.ModuleScreenShown {
 			t.Helper()
 			var show protocol.ModuleShowResult

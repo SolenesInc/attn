@@ -44,6 +44,27 @@
                             "source": "content/session/bot-tools.md",
                             "bindings": [
                               {
+                                "name": "card",
+                                "node": {
+                                  "kind": "when",
+                                  "condition": {
+                                    "field": {
+                                      "name": "bot_chat",
+                                      "kind": "flag",
+                                      "description": "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "session.bot-ask-card",
+                                      "source": "content/session/bot-ask-card.md"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
                                 "name": "name",
                                 "node": {
                                   "kind": "input",
@@ -87,6 +108,27 @@
                             "source": "content/session/bot-cli.md",
                             "bindings": [
                               {
+                                "name": "card",
+                                "node": {
+                                  "kind": "when",
+                                  "condition": {
+                                    "field": {
+                                      "name": "bot_chat",
+                                      "kind": "flag",
+                                      "description": "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "session.bot-ask-card-cli",
+                                      "source": "content/session/bot-ask-card-cli.md"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
                                 "name": "name",
                                 "node": {
                                   "kind": "input",
@@ -130,6 +172,24 @@
                         "kind": "when",
                         "condition": {
                           "field": {
+                            "name": "bot_instructions_cleared",
+                            "kind": "flag",
+                            "description": "That bot's instructions were cleared after it had some."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "text",
+                            "id": "session.bot-instructions-cleared",
+                            "source": "content/session/bot-instructions-cleared.md"
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "choose",
+                        "condition": {
+                          "field": {
                             "name": "bot_instructions",
                             "kind": "text",
                             "description": "That bot's instructions, as the bot or the user last wrote them.",
@@ -156,24 +216,94 @@
                                 }
                               }
                             ]
-                          }
-                        ]
-                      },
-                      {
-                        "kind": "when",
-                        "condition": {
-                          "field": {
-                            "name": "bot_instructions_cleared",
-                            "kind": "flag",
-                            "description": "That bot's instructions were cleared after it had some."
                           },
-                          "test": "enabled"
-                        },
-                        "children": [
                           {
-                            "kind": "text",
-                            "id": "session.bot-instructions-cleared",
-                            "source": "content/session/bot-instructions-cleared.md"
+                            "kind": "when",
+                            "condition": {
+                              "field": {
+                                "name": "bot_chat",
+                                "kind": "flag",
+                                "description": "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats."
+                              },
+                              "test": "enabled"
+                            },
+                            "children": [
+                              {
+                                "kind": "choose",
+                                "condition": {
+                                  "field": {
+                                    "name": "agent_tools",
+                                    "kind": "flag",
+                                    "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                  },
+                                  "test": "enabled"
+                                },
+                                "children": [
+                                  {
+                                    "kind": "text",
+                                    "id": "session.bot-interview-tools",
+                                    "source": "content/session/bot-interview-tools.md",
+                                    "bindings": [
+                                      {
+                                        "name": "id",
+                                        "node": {
+                                          "kind": "input",
+                                          "field": {
+                                            "name": "bot_id",
+                                            "kind": "text",
+                                            "description": "That bot's id, which stays through a rename.",
+                                            "trim_space": true
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "name": "folder",
+                                        "node": {
+                                          "kind": "input",
+                                          "field": {
+                                            "name": "bot_folder",
+                                            "kind": "text",
+                                            "description": "That bot's bot folder.",
+                                            "trim_space": true
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "kind": "text",
+                                    "id": "session.bot-interview-cli",
+                                    "source": "content/session/bot-interview-cli.md",
+                                    "bindings": [
+                                      {
+                                        "name": "id",
+                                        "node": {
+                                          "kind": "input",
+                                          "field": {
+                                            "name": "bot_id",
+                                            "kind": "text",
+                                            "description": "That bot's id, which stays through a rename.",
+                                            "trim_space": true
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "name": "folder",
+                                        "node": {
+                                          "kind": "input",
+                                          "field": {
+                                            "name": "bot_folder",
+                                            "kind": "text",
+                                            "description": "That bot's bot folder.",
+                                            "trim_space": true
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
                           }
                         ]
                       }
@@ -775,82 +905,98 @@
                     "kind": "compose",
                     "children": [
                       {
-                        "kind": "text",
-                        "id": "ask.rules",
-                        "source": "content/ask/rules.md",
-                        "bindings": [
+                        "kind": "choose",
+                        "condition": {
+                          "field": {
+                            "name": "bot_chat",
+                            "kind": "flag",
+                            "description": "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
                           {
-                            "name": "visuals",
-                            "node": {
-                              "kind": "text",
-                              "id": "ask.visuals",
-                              "source": "content/ask/visuals.md",
-                              "bindings": [
-                                {
-                                  "name": "artifact",
-                                  "node": {
-                                    "kind": "when",
-                                    "condition": {
-                                      "field": {
-                                        "name": "artifacts_enabled",
-                                        "kind": "flag",
-                                        "description": "Offer artifacts in the ask guidance when the session launched with artifacts_enabled on."
-                                      },
-                                      "test": "enabled"
-                                    },
-                                    "children": [
-                                      {
-                                        "kind": "text",
-                                        "id": "ask.visuals-artifact",
-                                        "source": "content/ask/visuals-artifact.md"
+                            "kind": "compose"
+                          },
+                          {
+                            "kind": "text",
+                            "id": "ask.rules",
+                            "source": "content/ask/rules.md",
+                            "bindings": [
+                              {
+                                "name": "visuals",
+                                "node": {
+                                  "kind": "text",
+                                  "id": "ask.visuals",
+                                  "source": "content/ask/visuals.md",
+                                  "bindings": [
+                                    {
+                                      "name": "artifact",
+                                      "node": {
+                                        "kind": "when",
+                                        "condition": {
+                                          "field": {
+                                            "name": "artifacts_enabled",
+                                            "kind": "flag",
+                                            "description": "Offer artifacts in the ask guidance when the session launched with artifacts_enabled on."
+                                          },
+                                          "test": "enabled"
+                                        },
+                                        "children": [
+                                          {
+                                            "kind": "text",
+                                            "id": "ask.visuals-artifact",
+                                            "source": "content/ask/visuals-artifact.md"
+                                          }
+                                        ]
                                       }
-                                    ]
-                                  }
-                                },
-                                {
-                                  "name": "module",
-                                  "node": {
-                                    "kind": "when",
-                                    "condition": {
-                                      "field": {
-                                        "name": "modules_enabled",
-                                        "kind": "flag",
-                                        "description": "Offer module screens in the ask guidance when the session launched with modules_enabled on."
-                                      },
-                                      "test": "enabled"
                                     },
-                                    "children": [
-                                      {
-                                        "kind": "text",
-                                        "id": "ask.visuals-module",
-                                        "source": "content/ask/visuals-module.md"
+                                    {
+                                      "name": "module",
+                                      "node": {
+                                        "kind": "when",
+                                        "condition": {
+                                          "field": {
+                                            "name": "modules_enabled",
+                                            "kind": "flag",
+                                            "description": "Offer module screens in the ask guidance when the session launched with modules_enabled on."
+                                          },
+                                          "test": "enabled"
+                                        },
+                                        "children": [
+                                          {
+                                            "kind": "text",
+                                            "id": "ask.visuals-module",
+                                            "source": "content/ask/visuals-module.md"
+                                          }
+                                        ]
                                       }
-                                    ]
-                                  }
-                                },
-                                {
-                                  "name": "surface",
-                                  "node": {
-                                    "kind": "when",
-                                    "condition": {
-                                      "field": {
-                                        "name": "surfaces_enabled",
-                                        "kind": "flag",
-                                        "description": "Offer surfaces in the ask guidance when the session launched with surfaces_enabled on."
-                                      },
-                                      "test": "enabled"
                                     },
-                                    "children": [
-                                      {
-                                        "kind": "text",
-                                        "id": "ask.visuals-surface",
-                                        "source": "content/ask/visuals-surface.md"
+                                    {
+                                      "name": "surface",
+                                      "node": {
+                                        "kind": "when",
+                                        "condition": {
+                                          "field": {
+                                            "name": "surfaces_enabled",
+                                            "kind": "flag",
+                                            "description": "Offer surfaces in the ask guidance when the session launched with surfaces_enabled on."
+                                          },
+                                          "test": "enabled"
+                                        },
+                                        "children": [
+                                          {
+                                            "kind": "text",
+                                            "id": "ask.visuals-surface",
+                                            "source": "content/ask/visuals-surface.md"
+                                          }
+                                        ]
                                       }
-                                    ]
-                                  }
+                                    }
+                                  ]
                                 }
-                              ]
-                            }
+                              }
+                            ]
                           }
                         ]
                       },
@@ -1664,6 +1810,178 @@
                     "kind": "text",
                     "description": "The ring's own text."
                   }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "instructions-note",
+          "delivery": "message_fragment",
+          "description": "In front of the next prompt of a bot's chat, after someone other than the bot changed the bot's instructions.",
+          "body": {
+            "kind": "text",
+            "id": "session.instructions-note",
+            "source": "content/session/instructions-note.md",
+            "bindings": [
+              {
+                "name": "text",
+                "node": {
+                  "kind": "choose",
+                  "condition": {
+                    "field": {
+                      "name": "unlisted",
+                      "kind": "flag",
+                      "description": "attn no longer keeps the version that the bot last read, so no lines can be named."
+                    },
+                    "test": "enabled"
+                  },
+                  "children": [
+                    {
+                      "kind": "text",
+                      "id": "session.instructions-changed-unlisted",
+                      "source": "content/session/instructions-changed-unlisted.md"
+                    },
+                    {
+                      "kind": "compose",
+                      "children": [
+                        {
+                          "kind": "choose",
+                          "condition": {
+                            "field": {
+                              "name": "reverted",
+                              "kind": "flag",
+                              "description": "The one change was the user's Revert of the bot's change."
+                            },
+                            "test": "enabled"
+                          },
+                          "children": [
+                            {
+                              "kind": "text",
+                              "id": "session.instructions-reverted",
+                              "source": "content/session/instructions-reverted.md"
+                            },
+                            {
+                              "kind": "text",
+                              "id": "session.instructions-changed",
+                              "source": "content/session/instructions-changed.md"
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "when",
+                          "condition": {
+                            "field": {
+                              "name": "taken_out",
+                              "kind": "text",
+                              "description": "The lines others took out that are still out, one per line; blank when none."
+                            },
+                            "test": "present"
+                          },
+                          "children": [
+                            {
+                              "kind": "text",
+                              "id": "automation.change-taken-out",
+                              "source": "content/automation/change-taken-out.md",
+                              "bindings": [
+                                {
+                                  "name": "taken_out",
+                                  "node": {
+                                    "kind": "input",
+                                    "field": {
+                                      "name": "taken_out",
+                                      "kind": "text",
+                                      "description": "The lines others took out that are still out, one per line; blank when none."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "when",
+                          "condition": {
+                            "field": {
+                              "name": "put_in",
+                              "kind": "text",
+                              "description": "The lines others put in that are still in, one per line; blank when none."
+                            },
+                            "test": "present"
+                          },
+                          "children": [
+                            {
+                              "kind": "choose",
+                              "condition": {
+                                "field": {
+                                  "name": "reverted",
+                                  "kind": "flag",
+                                  "description": "The one change was the user's Revert of the bot's change."
+                                },
+                                "test": "enabled"
+                              },
+                              "children": [
+                                {
+                                  "kind": "text",
+                                  "id": "automation.change-put-back",
+                                  "source": "content/automation/change-put-back.md",
+                                  "bindings": [
+                                    {
+                                      "name": "put_in",
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "put_in",
+                                          "kind": "text",
+                                          "description": "The lines others put in that are still in, one per line; blank when none."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "text",
+                                  "id": "automation.change-put-in",
+                                  "source": "content/automation/change-put-in.md",
+                                  "bindings": [
+                                    {
+                                      "name": "put_in",
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "put_in",
+                                          "kind": "text",
+                                          "description": "The lines others put in that are still in, one per line; blank when none."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "when",
+                          "condition": {
+                            "field": {
+                              "name": "taken_out",
+                              "kind": "text",
+                              "description": "The lines others took out that are still out, one per line; blank when none."
+                            },
+                            "test": "present"
+                          },
+                          "children": [
+                            {
+                              "kind": "text",
+                              "id": "automation.change-no-longer-applies",
+                              "source": "content/automation/change-no-longer-applies.md"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
                 }
               }
             ]
@@ -9362,128 +9680,133 @@
                       ]
                     },
                     {
-                      "kind": "when",
-                      "condition": {
-                        "field": {
-                          "name": "note",
-                          "kind": "text",
-                          "description": "The user's note, quoted by the adapter."
-                        },
-                        "test": "present"
-                      },
+                      "kind": "compose",
                       "children": [
                         {
-                          "kind": "text",
-                          "id": "ask.note",
-                          "source": "content/ask/note.md",
-                          "bindings": [
-                            {
+                          "kind": "when",
+                          "condition": {
+                            "field": {
                               "name": "note",
-                              "node": {
-                                "kind": "input",
-                                "field": {
+                              "kind": "text",
+                              "description": "The user's note, quoted by the adapter."
+                            },
+                            "test": "present"
+                          },
+                          "children": [
+                            {
+                              "kind": "text",
+                              "id": "ask.note",
+                              "source": "content/ask/note.md",
+                              "bindings": [
+                                {
                                   "name": "note",
-                                  "kind": "text",
-                                  "description": "The user's note, quoted by the adapter."
+                                  "node": {
+                                    "kind": "input",
+                                    "field": {
+                                      "name": "note",
+                                      "kind": "text",
+                                      "description": "The user's note, quoted by the adapter."
+                                    }
+                                  }
                                 }
-                              }
+                              ]
                             }
                           ]
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "when",
-                      "condition": {
-                        "field": {
-                          "name": "files",
-                          "kind": "text",
-                          "description": "The files the answer carried, one retrieval line each, rendered by the adapter.",
-                          "trim_space": true,
-                          "from": "session/quick-capture-file"
                         },
-                        "test": "present"
-                      },
-                      "children": [
                         {
-                          "kind": "text",
-                          "id": "ask.files",
-                          "source": "content/ask/files.md",
-                          "bindings": [
-                            {
+                          "kind": "when",
+                          "condition": {
+                            "field": {
                               "name": "files",
-                              "node": {
-                                "kind": "input",
-                                "field": {
+                              "kind": "text",
+                              "description": "The files the answer carried, one retrieval line each, rendered by the adapter.",
+                              "trim_space": true,
+                              "from": "session/quick-capture-file"
+                            },
+                            "test": "present"
+                          },
+                          "children": [
+                            {
+                              "kind": "text",
+                              "id": "ask.files",
+                              "source": "content/ask/files.md",
+                              "bindings": [
+                                {
                                   "name": "files",
-                                  "kind": "text",
-                                  "description": "The files the answer carried, one retrieval line each, rendered by the adapter.",
-                                  "trim_space": true,
-                                  "from": "session/quick-capture-file"
+                                  "node": {
+                                    "kind": "input",
+                                    "field": {
+                                      "name": "files",
+                                      "kind": "text",
+                                      "description": "The files the answer carried, one retrieval line each, rendered by the adapter.",
+                                      "trim_space": true,
+                                      "from": "session/quick-capture-file"
+                                    }
+                                  }
                                 }
-                              }
+                              ]
                             }
                           ]
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "when",
-                      "condition": {
-                        "field": {
-                          "name": "artifacts_seen",
-                          "kind": "text",
-                          "description": "One line per artifact of the ask the user opened in the app they answered from, with the version it showed when they sent, rendered by the adapter."
                         },
-                        "test": "present"
-                      },
-                      "children": [
                         {
-                          "kind": "text",
-                          "id": "ask.artifacts-seen",
-                          "source": "content/ask/artifacts-seen.md",
-                          "bindings": [
-                            {
+                          "kind": "when",
+                          "condition": {
+                            "field": {
                               "name": "artifacts_seen",
-                              "node": {
-                                "kind": "input",
-                                "field": {
+                              "kind": "text",
+                              "description": "One line per artifact of the ask the user opened in the app they answered from, with the version it showed when they sent, rendered by the adapter."
+                            },
+                            "test": "present"
+                          },
+                          "children": [
+                            {
+                              "kind": "text",
+                              "id": "ask.artifacts-seen",
+                              "source": "content/ask/artifacts-seen.md",
+                              "bindings": [
+                                {
                                   "name": "artifacts_seen",
-                                  "kind": "text",
-                                  "description": "One line per artifact of the ask the user opened in the app they answered from, with the version it showed when they sent, rendered by the adapter."
+                                  "node": {
+                                    "kind": "input",
+                                    "field": {
+                                      "name": "artifacts_seen",
+                                      "kind": "text",
+                                      "description": "One line per artifact of the ask the user opened in the app they answered from, with the version it showed when they sent, rendered by the adapter."
+                                    }
+                                  }
                                 }
-                              }
+                              ]
                             }
                           ]
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "when",
-                      "condition": {
-                        "field": {
-                          "name": "runs",
-                          "kind": "text",
-                          "description": "One line per run of the ask's command blocks, and one per block never opened, rendered by the adapter."
                         },
-                        "test": "present"
-                      },
-                      "children": [
                         {
-                          "kind": "text",
-                          "id": "ask.runs",
-                          "source": "content/ask/runs.md",
-                          "bindings": [
-                            {
+                          "kind": "when",
+                          "condition": {
+                            "field": {
                               "name": "runs",
-                              "node": {
-                                "kind": "input",
-                                "field": {
+                              "kind": "text",
+                              "description": "One line per run of the ask's command blocks, and one per block never opened, rendered by the adapter."
+                            },
+                            "test": "present"
+                          },
+                          "children": [
+                            {
+                              "kind": "text",
+                              "id": "ask.runs",
+                              "source": "content/ask/runs.md",
+                              "bindings": [
+                                {
                                   "name": "runs",
-                                  "kind": "text",
-                                  "description": "One line per run of the ask's command blocks, and one per block never opened, rendered by the adapter."
+                                  "node": {
+                                    "kind": "input",
+                                    "field": {
+                                      "name": "runs",
+                                      "kind": "text",
+                                      "description": "One line per run of the ask's command blocks, and one per block never opened, rendered by the adapter."
+                                    }
+                                  }
                                 }
-                              }
+                              ]
                             }
                           ]
                         }
@@ -9491,6 +9814,237 @@
                     }
                   ]
                 }
+              }
+            ]
+          }
+        },
+        {
+          "id": "answer-bot",
+          "delivery": "inbox_content",
+          "description": "The user's answer to an ask that a bot opened from its own chat, which reaches the bot as the user's message in that chat.",
+          "body": {
+            "kind": "compose",
+            "children": [
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "lines",
+                    "kind": "text",
+                    "description": "Each question's line in order, joined by the adapter.",
+                    "from": "ask/answer-bot-line"
+                  },
+                  "test": "present"
+                },
+                "children": [
+                  {
+                    "kind": "input",
+                    "field": {
+                      "name": "lines",
+                      "kind": "text",
+                      "description": "Each question's line in order, joined by the adapter.",
+                      "from": "ask/answer-bot-line"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "compose",
+                "children": [
+                  {
+                    "kind": "when",
+                    "condition": {
+                      "field": {
+                        "name": "note",
+                        "kind": "text",
+                        "description": "The user's note, quoted by the adapter."
+                      },
+                      "test": "present"
+                    },
+                    "children": [
+                      {
+                        "kind": "text",
+                        "id": "ask.note",
+                        "source": "content/ask/note.md",
+                        "bindings": [
+                          {
+                            "name": "note",
+                            "node": {
+                              "kind": "input",
+                              "field": {
+                                "name": "note",
+                                "kind": "text",
+                                "description": "The user's note, quoted by the adapter."
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "when",
+                    "condition": {
+                      "field": {
+                        "name": "files",
+                        "kind": "text",
+                        "description": "The files the answer carried, one retrieval line each, rendered by the adapter.",
+                        "trim_space": true,
+                        "from": "session/quick-capture-file"
+                      },
+                      "test": "present"
+                    },
+                    "children": [
+                      {
+                        "kind": "text",
+                        "id": "ask.files",
+                        "source": "content/ask/files.md",
+                        "bindings": [
+                          {
+                            "name": "files",
+                            "node": {
+                              "kind": "input",
+                              "field": {
+                                "name": "files",
+                                "kind": "text",
+                                "description": "The files the answer carried, one retrieval line each, rendered by the adapter.",
+                                "trim_space": true,
+                                "from": "session/quick-capture-file"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "when",
+                    "condition": {
+                      "field": {
+                        "name": "artifacts_seen",
+                        "kind": "text",
+                        "description": "One line per artifact of the ask the user opened in the app they answered from, with the version it showed when they sent, rendered by the adapter."
+                      },
+                      "test": "present"
+                    },
+                    "children": [
+                      {
+                        "kind": "text",
+                        "id": "ask.artifacts-seen",
+                        "source": "content/ask/artifacts-seen.md",
+                        "bindings": [
+                          {
+                            "name": "artifacts_seen",
+                            "node": {
+                              "kind": "input",
+                              "field": {
+                                "name": "artifacts_seen",
+                                "kind": "text",
+                                "description": "One line per artifact of the ask the user opened in the app they answered from, with the version it showed when they sent, rendered by the adapter."
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "when",
+                    "condition": {
+                      "field": {
+                        "name": "runs",
+                        "kind": "text",
+                        "description": "One line per run of the ask's command blocks, and one per block never opened, rendered by the adapter."
+                      },
+                      "test": "present"
+                    },
+                    "children": [
+                      {
+                        "kind": "text",
+                        "id": "ask.runs",
+                        "source": "content/ask/runs.md",
+                        "bindings": [
+                          {
+                            "name": "runs",
+                            "node": {
+                              "kind": "input",
+                              "field": {
+                                "name": "runs",
+                                "kind": "text",
+                                "description": "One line per run of the ask's command blocks, and one per block never opened, rendered by the adapter."
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "answer-bot-line",
+          "delivery": "message_fragment",
+          "description": "One question of a bot's own ask and the user's answer to it.",
+          "body": {
+            "kind": "choose",
+            "condition": {
+              "field": {
+                "name": "answer",
+                "kind": "text",
+                "description": "What the user picked, wrote and attached for the question, joined by the adapter."
+              },
+              "test": "present"
+            },
+            "children": [
+              {
+                "kind": "text",
+                "id": "ask.answer-bot",
+                "source": "content/ask/answer-bot.md",
+                "bindings": [
+                  {
+                    "name": "question",
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "question",
+                        "kind": "text",
+                        "description": "The question as the bot asked it, on one line."
+                      }
+                    }
+                  },
+                  {
+                    "name": "answer",
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "answer",
+                        "kind": "text",
+                        "description": "What the user picked, wrote and attached for the question, joined by the adapter."
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "text",
+                "id": "ask.answer-bot-unanswered",
+                "source": "content/ask/answer-bot-unanswered.md",
+                "bindings": [
+                  {
+                    "name": "question",
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "question",
+                        "kind": "text",
+                        "description": "The question as the bot asked it, on one line."
+                      }
+                    }
+                  }
+                ]
               }
             ]
           }
@@ -9568,6 +10122,40 @@
                     "name": "text",
                     "kind": "text",
                     "description": "The user's follow-up, quoted by the adapter."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "follow-up-bot",
+          "delivery": "inbox_content",
+          "description": "The user's follow-up on an answered ask that a bot opened from its own chat, which reaches the bot as the user's message in that chat.",
+          "body": {
+            "kind": "text",
+            "id": "ask.follow-up-bot",
+            "source": "content/ask/follow-up-bot.md",
+            "bindings": [
+              {
+                "name": "subject",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "subject",
+                    "kind": "text",
+                    "description": "The ask's subject, on one line."
+                  }
+                }
+              },
+              {
+                "name": "text",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "text",
+                    "kind": "text",
+                    "description": "The user's follow-up, as they wrote it."
                   }
                 }
               }
@@ -12431,5 +13019,5 @@
       ]
     }
   ],
-  "definitions_hash": "2d1c8ccdc2116d620e31cddf93ad7ff837e1cc90f2d3cb004013ba6dc517f699"
+  "definitions_hash": "7f86035d2376f12227b435ad8550ca07d9eaa13e825ba3cda499f061b997a8d4"
 }

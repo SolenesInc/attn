@@ -60,6 +60,7 @@ pub struct Window {
     /// A control of this window has focus, so no tile reads as holding it.
     pub(crate) control_focused: bool,
     pub(crate) desk: crate::desktop::Desk,
+    pub(crate) tile_requests: crate::tile_agent::Requests,
     pub(crate) search: crate::palette::Search,
     pub agent_list_open: bool,
     pub(crate) automations_finished_open: bool,
@@ -410,6 +411,13 @@ impl Window {
 
     pub(crate) fn notify(&mut self, text: String, tx: &mut Tx) {
         self.show_notice(text, None, None, NOTICE_SECONDS, tx);
+    }
+
+    pub(crate) fn end_notice(&mut self, saying: &str) {
+        let shown = self.ephemeral.notice.as_ref();
+        if shown.is_some_and(|notice| notice.text.starts_with(saying)) {
+            self.ephemeral.notice = None;
+        }
     }
 
     /// A notice about `profile`, cleared when the window moves to another profile.

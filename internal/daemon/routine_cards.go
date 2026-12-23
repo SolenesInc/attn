@@ -19,26 +19,18 @@ const (
 	routineRunCards    = "run/"
 )
 
-type changeAuthor string
-
-const (
-	changedByBot   changeAuthor = "bot"
-	changedByUser  changeAuthor = "user"
-	changedByAgent changeAuthor = "agent"
-)
-
 func routineChangeCardsOf(routine int) string {
 	return routineChangeCards + strconv.Itoa(routine) + "/"
 }
 
-func (d *Daemon) changeAuthorOf(b bot.Bot, session protocol.SessionID) changeAuthor {
+func (d *Daemon) changeAuthorOf(b bot.Bot, session protocol.SessionID) bot.Maker {
 	if session == "" {
-		return changedByUser
+		return bot.ByUser
 	}
 	if running, ok := d.botRunning(session); ok && running.ID == b.ID {
-		return changedByBot
+		return bot.ByBot
 	}
-	return changedByAgent
+	return bot.ByAgent
 }
 
 var routineChangeTitles = map[string]string{

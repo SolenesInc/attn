@@ -64,7 +64,7 @@ func TestAnIdleSessionStaysIdleHoweverLongItIsQuiet(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubble(t, func(t *testing.T, w *world) {
+			inWorld(t, func(t *testing.T, w *world) {
 				app, cli := w.App(), w.Client()
 				sessionStateEvidenceAtWork(t, w, app, cli)
 				atWork := len(sessionUpdatesOf(app, "s1"))
@@ -102,7 +102,7 @@ func TestAnIdleSessionStaysIdleHoweverLongItIsQuiet(t *testing.T) {
 }
 
 func TestAReasonChangeAloneReachesTheApp(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		working := sessionStateEvidenceAtWork(t, w, app, cli)
 
@@ -145,7 +145,7 @@ func TestAReasonChangeAloneReachesTheApp(t *testing.T) {
 }
 
 func TestAStopWithBackgroundWorkHoldsTheSessionUntilItClears(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		sessionStateEvidenceAtWork(t, w, app, cli)
 
@@ -171,10 +171,10 @@ func TestAStopWithBackgroundWorkHoldsTheSessionUntilItClears(t *testing.T) {
 }
 
 func TestTheChiefStopsWithoutWaitingOnItsBackgroundWork(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		setCrew(t, cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude")})
-		chief := w.bootBubbleClaude(t, string(startCrew(t, cli, "chief", "").SessionID))
+		chief := w.bootTerminalClaude(t, string(startCrew(t, cli, "chief", "").SessionID))
 		chief.reply("Ready. <!-- attn:state=idle -->")
 
 		chief.take("watch the deploy")
@@ -187,9 +187,9 @@ func TestTheChiefStopsWithoutWaitingOnItsBackgroundWork(t *testing.T) {
 }
 
 func TestClaudeInAutoModeSurfacesApprovalsWithoutADelay(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		claude := w.bubbleClaude(t, app, "shop")
+		claude := w.terminalClaude(t, app, "shop")
 		terminal := protocol.TerminalID(claude.self)
 		if err := cli.UpdateStateFromHook(terminal, protocol.StateWorking, "auto"); err != nil {
 			t.Fatalf("report working in auto mode: %v", err)

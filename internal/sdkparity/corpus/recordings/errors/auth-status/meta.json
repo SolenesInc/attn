@@ -1,9 +1,9 @@
 {
   "scenario": "errors/auth-status",
   "scenario_sha256": "fdb63565178c5343b955107a05124bacdc4868fad2e76478e2d1dd73db500d9f",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 169,
+  "duration_ms": 160,
   "identical_runs": 10
 }

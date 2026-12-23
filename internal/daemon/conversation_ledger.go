@@ -381,7 +381,8 @@ func conversationBelongsToProfile(entries []store.ConversationSession, profileID
 	return false
 }
 
-func (d *Daemon) handleKeptConversationList(conn net.Conn, msg *protocol.KeptConversationListMessage, callerProfile string) {
+func (d *Daemon) handleKeptConversationList(call socketCall, msg *protocol.KeptConversationListMessage) {
+	conn, callerProfile := call.conn, call.profile
 	result, err := d.keptConversationList(protocol.Deref(msg.IncludeDeleted), callerProfile)
 	if err != nil {
 		d.sendError(conn, err.Error())

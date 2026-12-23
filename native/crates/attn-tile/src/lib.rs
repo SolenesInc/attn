@@ -2,6 +2,7 @@
 //! inside the fences, and builds the tile from Rune elements, attn's nodes and a canvas.
 
 mod agents;
+mod asks;
 mod canvas;
 mod doors;
 mod fences;
@@ -23,6 +24,7 @@ mod surface;
 mod times;
 pub mod timing;
 
+pub use asks::{AskPart, AsksOf};
 pub use fields::{Fields, FieldsOf, PastesOf};
 pub use host::{
     Called, Follow, Given, Outcome, Raised, Report, Scripts, Stats, drags, part_key, screen_names,

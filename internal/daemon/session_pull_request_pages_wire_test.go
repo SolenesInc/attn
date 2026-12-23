@@ -124,7 +124,7 @@ func TestNewFeedbackOnEveryPageReachesTheWatchingAgent(t *testing.T) {
 	pages := pagedReadiness("head-a")
 	pages["PullRequestReviews"] = `{"data":{"repository":{"pullRequest":{"headRefOid":"head-a","reviews":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":""}}}}}}`
 	set := servePagedEnterpriseGitHub(t, pages)
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "s1")
 		watchPullRequestOn(t, cli, "s1", protocol.PullRequestWatchModeGreen)

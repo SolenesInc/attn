@@ -3,7 +3,6 @@ use super::terminal_view::copied;
 use attn_protocol::{
     Desktop, DesktopPane, DesktopTileContentMessage, InitialStateMessage,
     OpenMarkdownResultMessage, OutpostInfo, Profile, ProfileArrangementChangedMessage, Session,
-    TileAssetReadResultMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
@@ -13,7 +12,7 @@ use serde_json::json;
 const DESKTOP: &str = "work/desktop_1";
 const PLAN: &str = "/work/a/plan.md";
 
-fn document_tile(id: &str, path: &str) -> serde_json::Value {
+pub(super) fn document_tile(id: &str, path: &str) -> serde_json::Value {
     json!({
         "type": "tile",
         "tile_id": id,
@@ -30,7 +29,7 @@ fn start_with(tree: serde_json::Value) -> World {
     start_with_state(tree, InitialStateMessage::new())
 }
 
-fn start_with_state(tree: serde_json::Value, extra: InitialStateMessage) -> World {
+pub(super) fn start_with_state(tree: serde_json::Value, extra: InitialStateMessage) -> World {
     start_from(Daemon::scripted(), tree, extra)
 }
 
@@ -94,7 +93,7 @@ fn arrange(world: &mut World, tree: serde_json::Value, revision: i64) {
     world.settle();
 }
 
-fn content(text: &str) -> DesktopTileContentMessage {
+pub(super) fn content(text: &str) -> DesktopTileContentMessage {
     DesktopTileContentMessage {
         desktop_id: DESKTOP.into(),
         tile_id: "m".into(),
@@ -161,7 +160,7 @@ fn notice(world: &World) -> Option<String> {
 }
 
 #[test]
-fn a_documents_links_open_what_is_safe_to_open_and_leave_the_rest_as_text() {
+fn a_documents_links_each_open_and_a_script_is_shown_in_its_folder_and_never_run() {
     let project = tempfile::tempdir().unwrap();
     let root = project.path().canonicalize().unwrap();
     std::fs::create_dir_all(root.join("docs")).unwrap();
@@ -191,10 +190,18 @@ fn a_documents_links_open_what_is_safe_to_open_and_leave_the_rest_as_text() {
     world.gesture(|app| app.click(Target::key("https://example.test/docs")));
     assert_eq!(
         world.opened_links(),
-        [
-            format!("file://{}/docs/notes.txt", root.display()),
-            "https://example.test/docs".into()
-        ]
+        ["https://example.test/docs".to_owned()]
+    );
+    let editor: serde_json::Value = serde_json::from_str(
+        world.daemon.sent_of("desktop_dock_tile")[0]["tile_params"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        editor,
+        json!({"root": format!("{}/docs", root.display()), "path": "notes.txt"}),
+        "text opens in attn's editor"
     );
 
     let [x, y, w, h] = world
@@ -203,23 +210,24 @@ fn a_documents_links_open_what_is_safe_to_open_and_leave_the_rest_as_text() {
         .unwrap();
     world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
     world.advance(std::time::Duration::from_secs(2));
-    let blocked = format!(
-        "Blocked local target: {}/scripts/setup.command",
-        root.display()
-    );
+    let script = format!("{}/scripts/setup.command", root.display());
     assert!(
         world
             .screen()
-            .find(Target::role("tooltip").name(blocked.clone()))
+            .find(Target::role("tooltip").name(script.clone()))
             .is_some(),
-        "{blocked}:\n{}",
+        "{script}:\n{}",
         world.screen()
     );
-    world.gesture(|app| app.click(Target::key("scripts/setup.command")));
     world.gesture(|app| app.click(Target::key("javascript:alert(1)")));
-    assert!(world.opened_links().is_empty());
     assert_eq!(notice(&world), None);
+    world.gesture(|app| app.click(Target::key("scripts/setup.command")));
+    assert!(world.opened_links().is_empty(), "attn never runs a script");
+    assert_eq!(world.revealed_paths(), [script]);
 
+    world
+        .daemon
+        .on_file_open(|_| Err("no such file or directory".into()));
     world.gesture(|app| app.click(Target::key("docs/gone.txt")));
     assert!(world.opened_links().is_empty());
     let gone = root.join("docs/gone.txt");
@@ -286,15 +294,14 @@ fn a_link_in_a_document_on_an_outpost_opens_its_markdown_there_and_says_why_it_c
             ..InitialStateMessage::new()
         },
     );
-    world.daemon.on("open_markdown", |r| {
-        serde_json::to_value(OpenMarkdownResultMessage {
-            request_id: r["request_id"].as_str().map(str::to_owned),
-            path: r["path"].as_str().unwrap_or_default().into(),
-            success: false,
-            error: Some("far is unreachable; this needs it now".into()),
-            ..OpenMarkdownResultMessage::new()
-        })
-        .unwrap()
+    let reachable = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let reached = reachable.clone();
+    world.daemon.on_file_open(move |_| {
+        if reached.load(std::sync::atomic::Ordering::Relaxed) {
+            Ok(Vec::new())
+        } else {
+            Err("far is unreachable; this needs it now".into())
+        }
     });
     world.daemon.emit(DesktopTileContentMessage {
         host: Some("host-1".into()),
@@ -304,6 +311,10 @@ fn a_link_in_a_document_on_an_outpost_opens_its_markdown_there_and_says_why_it_c
     world.settle();
 
     world.gesture(|app| app.click(Target::key("/far/run.log")));
+    assert_eq!(
+        world.daemon.sent_of("file_bring")[0]["address"],
+        json!({"path": {"path": "/far/run.log", "host": "host-1"}})
+    );
     assert!(world.daemon.sent_of("open_markdown").is_empty());
 
     world.gesture(|app| app.click(Target::key("/far/next.md")));
@@ -313,6 +324,9 @@ fn a_link_in_a_document_on_an_outpost_opens_its_markdown_there_and_says_why_it_c
         (&sent[0]["path"], &sent[0]["host"], &sent[0]["session_id"]),
         (&json!("/far/next.md"), &json!("host-1"), &json!("s-a"))
     );
+
+    reachable.store(false, std::sync::atomic::Ordering::Relaxed);
+    world.gesture(|app| app.click(Target::key("/far/next.md")));
     assert_eq!(
         notice(&world).as_deref(),
         Some("Could not open /far/next.md from far: far is unreachable; this needs it now")
@@ -367,23 +381,23 @@ fn a_link_in_a_document_of_a_home_on_another_machine_opens_its_markdown_there_no
     rest(&mut world);
 }
 
+fn png(base64: &str) -> Vec<u8> {
+    use base64::Engine;
+    (base64::engine::general_purpose::STANDARD.decode(base64)).expect("a picture in base64")
+}
+
 /// A 4×3 red PNG.
 const RED: &str = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAEklEQVR4nGP4z8DwHxkzEBQAAGHtF+mRbBMEAAAAAElFTkSuQmCC";
 
 #[test]
 fn a_documents_local_images_show_through_the_daemon_and_open_larger() {
     let mut world = start();
-    world.daemon.on("tile_asset_read", |r| {
-        let found = r["path"] == "/work/a/img/chart.png";
-        serde_json::to_value(TileAssetReadResultMessage {
-            request_id: r["request_id"].as_str().map(str::to_owned),
-            success: found,
-            data_uri: found.then(|| format!("data:image/png;base64,{RED}")),
-            error: (!found).then(|| "no such file".to_owned()),
-            ..TileAssetReadResultMessage::new()
-        })
-        .unwrap()
-    });
+    world
+        .daemon
+        .on_file_open(|at| match at["path"]["path"].as_str() {
+            Some("/work/a/img/chart.png") => Ok(png(RED)),
+            _ => Err("no such file".to_owned()),
+        });
     world.daemon.emit(content(
         "![chart](img/chart.png)\n\n![gone](img/gone.png)\n\n![script](run.command)\n\n\
          ![remote](https://example.test/x.png)",
@@ -392,9 +406,14 @@ fn a_documents_local_images_show_through_the_daemon_and_open_larger() {
 
     let mut read: Vec<String> = world
         .daemon
-        .sent_of("tile_asset_read")
+        .sent_of("file_open")
         .iter()
-        .map(|r| r["path"].as_str().unwrap_or_default().to_owned())
+        .map(|r| {
+            r["address"]["path"]["path"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        })
         .collect();
     read.sort();
     assert_eq!(read, ["/work/a/img/chart.png", "/work/a/img/gone.png"]);
@@ -448,25 +467,16 @@ fn a_documents_local_images_show_through_the_daemon_and_open_larger() {
 
     world.daemon.emit(content("# No pictures now"));
     world.settle();
-    assert_eq!(world.daemon.sent_of("tile_asset_read").len(), 2);
+    assert_eq!(world.daemon.sent_of("file_open").len(), 2);
     rest(&mut world);
 }
 
 #[test]
 fn a_picture_wider_than_its_tile_fills_the_column_the_tile_grows_to() {
-    use base64::Engine;
-    let strip = base64::engine::general_purpose::STANDARD
-        .encode(include_bytes!("../fixtures/wide-strip.png"));
     let mut world = start();
-    world.daemon.on("tile_asset_read", move |r| {
-        serde_json::to_value(TileAssetReadResultMessage {
-            request_id: r["request_id"].as_str().map(str::to_owned),
-            success: true,
-            data_uri: Some(format!("data:image/png;base64,{strip}")),
-            ..TileAssetReadResultMessage::new()
-        })
-        .unwrap()
-    });
+    world
+        .daemon
+        .on_file_open(|_| Ok(include_bytes!("../fixtures/wide-strip.png").to_vec()));
     world.daemon.emit(content("![strip](strip.png)"));
     world.settle();
     for window in [1600.0, 4400.0] {
@@ -491,15 +501,9 @@ fn an_edited_or_reopened_document_shows_its_image_as_the_file_is_now_never_what_
     let mut world = start();
     let file = std::sync::Arc::new(std::sync::Mutex::new(RED));
     let on_disk = file.clone();
-    world.daemon.on("tile_asset_read", move |r| {
-        serde_json::to_value(TileAssetReadResultMessage {
-            request_id: r["request_id"].as_str().map(str::to_owned),
-            success: true,
-            data_uri: Some(format!("data:image/png;base64,{}", on_disk.lock().unwrap())),
-            ..TileAssetReadResultMessage::new()
-        })
-        .unwrap()
-    });
+    world
+        .daemon
+        .on_file_open(move |_| Ok(png(*on_disk.lock().unwrap())));
     let chart_shape = |world: &World| {
         let [_, _, w, h] = world
             .screen()
@@ -623,10 +627,9 @@ fn a_right_click_on_a_documents_link_offers_to_open_it_open_it_in_the_browser_or
     assert_eq!(
         link_menu(&world),
         [
-            ("Open link".to_owned(), false),
+            ("Open link".to_owned(), true),
             ("Copy link".to_owned(), true)
-        ],
-        "a link the reader does not follow still copies"
+        ]
     );
     pick(&mut world, "copy");
     assert_eq!(
@@ -639,25 +642,19 @@ fn a_right_click_on_a_documents_link_offers_to_open_it_open_it_in_the_browser_or
 #[test]
 fn an_image_that_failed_stays_missing_until_its_document_changes() {
     let mut world = start();
-    world.daemon.on("tile_asset_read", |r| {
-        serde_json::to_value(TileAssetReadResultMessage {
-            request_id: r["request_id"].as_str().map(str::to_owned),
-            success: false,
-            error: Some("no such file".to_owned()),
-            ..TileAssetReadResultMessage::new()
-        })
-        .unwrap()
-    });
+    world
+        .daemon
+        .on_file_open(|_| Err("no such file".to_owned()));
     world.daemon.emit(content("![gone](img/gone.png)\n"));
     world.settle();
     world.daemon.emit(content("![gone](img/gone.png)\n"));
     world.settle();
-    assert_eq!(world.daemon.sent_of("tile_asset_read").len(), 1);
+    assert_eq!(world.daemon.sent_of("file_open").len(), 1);
     assert!(shown(&world).iter().any(|t| t == "[missing image: gone]"));
 
     world
         .daemon
         .emit(content("![gone](img/gone.png)\n\nNow written.\n"));
     world.settle();
-    assert_eq!(world.daemon.sent_of("tile_asset_read").len(), 2);
+    assert_eq!(world.daemon.sent_of("file_open").len(), 2);
 }

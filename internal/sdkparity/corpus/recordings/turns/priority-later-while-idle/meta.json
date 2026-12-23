@@ -1,9 +1,9 @@
 {
   "scenario": "turns/priority-later-while-idle",
   "scenario_sha256": "e00524b5a1249700a643757fb3ee7be19b0fe722643536ca09a190cc92a67f92",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 302,
+  "duration_ms": 337,
   "identical_runs": 10
 }

@@ -1,9 +1,9 @@
 {
   "scenario": "frames/probe-json-integer-above-2-53",
   "scenario_sha256": "dda6c7be30bbd5af83162c393378340811b191c29cb4bd5a4ef535556935190d",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 221,
+  "duration_ms": 151,
   "identical_runs": 10
 }

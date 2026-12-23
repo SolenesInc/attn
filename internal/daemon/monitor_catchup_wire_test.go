@@ -13,9 +13,9 @@ import (
 )
 
 func TestConversationAndPullRequestReportsRetryAfterStorageRecovers(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		agent := w.bubbleClaude(t, app, "shop")
+		agent := w.terminalClaude(t, app, "shop")
 		transcript := fakeagent.WriteClaudeTranscript(t, w.wall, w.Path("moved"), agent.transcript.ConversationID)
 		transcript.Prompt("continue from the recovered transcript")
 		restore := w.RefuseDatabaseCommits()
@@ -56,7 +56,7 @@ func TestConversationAndPullRequestReportsRetryAfterStorageRecovers(t *testing.T
 }
 
 func TestASnoozeWakeRetriesAfterStorageRecovers(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := autoSettleOwingSession(t, w)
 		deadline := w.now().Add(time.Minute)
 		snoozeUntil(app, "s1", deadline)
@@ -79,7 +79,7 @@ func TestASnoozeWakeRetriesAfterStorageRecovers(t *testing.T) {
 }
 
 func TestUnsavedSnoozeCommandsReportPendingAndRetry(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		_, cli := autoSettleOwingSession(t, w)
 		deadline := w.now().Add(time.Hour)
 		for _, command := range []struct {

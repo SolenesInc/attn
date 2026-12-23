@@ -546,7 +546,7 @@ func TestOwnerlessSurfaceSubmitRefusesWhenNoStreamOrSessionListens(t *testing.T)
 }
 
 func TestOutpostSessionSurfaceKeepsHostAndTitleAcrossLinksAndReconnect(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		farConnCh := make(chan *bridge.Conn, 1)
 		doc := `{"title":"Outpost review","nodes":[{"id":"img","k":"media","p":{"src":"shot.png","alt":"Preview"}}]}`
 		startFarOutpostWith(t, w, func(conn *bridge.Conn) { farConnCh <- conn }, bridge.Handlers{

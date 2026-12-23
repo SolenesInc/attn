@@ -1,10 +1,11 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::os::raw::c_int;
+use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use attn_client::TileKey;
 use block2::RcBlock;
@@ -12,19 +13,22 @@ use block2::RcBlock;
 use cef::rc::Rc as _;
 use cef::{
     Browser, CefString, Client, CompletionCallback, ImplBrowser, ImplBrowserHost,
-    ImplCompletionCallback, ImplCookieManager, ImplFrame, ImplJsdialogCallback, ImplRequestContext,
-    JsdialogCallback, RequestContext, RequestContextSettings, RuntimeStyle, WindowInfo,
-    WindowOpenDisposition, WrapCompletionCallback, wrap_completion_callback,
+    ImplCompletionCallback, ImplCookieManager, ImplFrame, ImplJsdialogCallback,
+    ImplNavigationEntry, ImplNavigationEntryVisitor, ImplRequestContext, JsdialogCallback,
+    NavigationEntry, NavigationEntryVisitor, RequestContext, RequestContextSettings, RuntimeStyle,
+    WindowInfo, WindowOpenDisposition, WrapCompletionCallback, WrapNavigationEntryVisitor,
+    wrap_completion_callback, wrap_navigation_entry_visitor,
 };
 use objc2::rc::{Retained, Weak as WeakView};
 use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
 use objc2::{MainThreadMarker, msg_send, sel};
 use objc2_app_kit::{
     NSEvent, NSView, NSWindow, NSWindowDidChangeOcclusionStateNotification, NSWindowOcclusionState,
+    NSWorkspace,
 };
 use objc2_foundation::{
-    NSDate, NSDefaultRunLoopMode, NSNotification, NSNotificationCenter, NSPoint, NSRect, NSRunLoop,
-    NSSize,
+    NSArray, NSDate, NSDefaultRunLoopMode, NSNotification, NSNotificationCenter, NSPoint, NSRect,
+    NSRunLoop, NSSize, NSString, NSURL,
 };
 
 use super::super::chrome::SiteCookies;
@@ -34,12 +38,12 @@ use super::super::host::{
 };
 use super::super::mac::{PageClip, key_event, next_zoom, reply, same, tell, tile_window, wake};
 use super::super::{
-    Alert, AlertKind, BrowserHost, Control, Heard, LinkOpens, PageEdit, PageId, Placement, Tab,
-    chromium_claims_key, forget_tab, is_tracked_url, is_web_url, kept, page_alert_in_tab,
-    page_edit,
+    Alert, AlertKind, BrowserHost, Control, Heard, History, LinkOpens, PageEdit, PageId, Placement,
+    Step, Tab, chromium_claims_key, forget_tab, is_tracked_url, is_web_url, kept,
+    page_alert_in_tab, page_edit,
 };
 use super::session::{self, Kept};
-use super::{agent, client, cookies, extensions, run};
+use super::{agent, client, cookies, downloads, extensions, permissions, run};
 use crate::keymap::Zoom;
 
 /// The longest a quit without Chromium's shutdown waits for Chromium to write the profiles'
@@ -64,6 +68,9 @@ type Pages = Rc<RefCell<HashMap<PageId, Shared>>>;
 thread_local! {
     static LIVE: RefCell<HashMap<u64, Weak<RefCell<Page>>>> = RefCell::new(HashMap::new());
     static NEXT_SERIAL: Cell<u64> = const { Cell::new(0) };
+    /// Browsers of closed tabs that live on, out of sight on an empty page, until their downloads
+    /// end.
+    static LEFT: RefCell<Vec<Made>> = const { RefCell::new(Vec::new()) };
 }
 
 struct Contexts {
@@ -80,6 +87,28 @@ handler! { wrap_completion_callback!
     impl CompletionCallback {
         fn on_complete(&self) {
             self.left.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+}
+
+handler! { wrap_navigation_entry_visitor!
+    struct Entries {
+        seen: Arc<Mutex<Vec<(String, bool)>>>,
+    }
+
+    impl NavigationEntryVisitor {
+        fn visit(
+            &self,
+            entry: Option<&mut NavigationEntry>,
+            current: c_int,
+            _index: c_int,
+            _total: c_int,
+        ) -> c_int {
+            if let Some(entry) = entry {
+                let url = CefString::from(&entry.url()).to_string();
+                self.seen.lock().unwrap().push((url, current == 1));
+            }
+            1
         }
     }
 }
@@ -170,9 +199,22 @@ struct TabPage {
     pinned: bool,
     asked: bool,
     opener: Option<u64>,
+    opener_url: Option<String>,
     kept: Option<Kept>,
     made: Option<Made>,
     waiting: Vec<Control>,
+    document: Document,
+}
+
+/// Where a tab is with its page, for the visits it reports.
+#[derive(Default)]
+struct Document {
+    /// Another page has begun to load and has not come yet.
+    leaving: bool,
+    /// The page here loaded, and not as an error.
+    loaded: bool,
+    /// Where the page is. The tab's own address is already the next page's while that one loads.
+    url: String,
 }
 
 struct Made {
@@ -200,11 +242,31 @@ impl Made {
         }
     }
 
-    fn close(&self) {
+    fn close(self) {
+        permissions::left(&self.browser);
+        self.view.removeFromSuperview();
+        if downloads::busy(&self.browser) {
+            self.view.setHidden(true);
+            if let Some(frame) = self.browser.main_frame() {
+                frame.load_url(Some(&CefString::from(session::BLANK)));
+            }
+            return LEFT.with_borrow_mut(|left| left.push(self));
+        }
+        downloads::forget_browser(&self.browser);
         if let Some(host) = self.browser.host() {
             host.close_browser(1);
         }
-        self.view.removeFromSuperview();
+    }
+}
+
+/// Closes the browser a closed tab left to finish its downloads.
+pub(super) fn close_left(browser: i32) {
+    let gone = LEFT.with_borrow_mut(|left| {
+        let at = (left.iter()).position(|made| made.browser.identifier() == browser)?;
+        Some(left.remove(at))
+    });
+    if let Some(made) = gone {
+        made.close();
     }
 }
 
@@ -415,6 +477,38 @@ impl Page {
                 url: tab.url.clone(),
             });
         }
+    }
+
+    /// Says which page the tab shows, once that page has loaded. `just_loaded` is false when only
+    /// its title or address changed since.
+    fn tell_arrival(&self, index: usize, just_loaded: bool) {
+        let tab = &self.tabs[index];
+        if let PageId::Tile(tile) = &self.id
+            && tab.document.loaded
+            && !tab.document.leaving
+        {
+            tell(Heard::Arrived {
+                tile: tile.clone(),
+                tab: tab.id.clone(),
+                url: tab.document.url.clone(),
+                title: tab.title.clone(),
+                just_loaded,
+            });
+        }
+    }
+
+    /// A restored tab's blank start is no page to go back to, so until it is dropped from the
+    /// tab's history the tab has none.
+    fn tell_history(&self) {
+        let made = self.shown_made().filter(|made| !made.blank_behind.get());
+        let history = made.map_or_else(History::default, |made| History {
+            back: made.browser.can_go_back() == 1,
+            forward: made.browser.can_go_forward() == 1,
+        });
+        tell(Heard::History {
+            page: self.id.clone(),
+            history,
+        });
     }
 
     fn holds_keys(&self) -> bool {
@@ -633,6 +727,7 @@ fn show(shared: &Shared, from: Option<usize>) {
             page.take_keys();
         }
         page.tell_location();
+        page.tell_history();
         tell(page.told());
         page.shown
     };
@@ -663,6 +758,7 @@ fn navigate_tab(shared: &Shared, index: usize, url: &str) {
         };
         let was_empty = tab.url.is_empty();
         url.clone_into(&mut tab.url);
+        tab.opener_url = None;
         (
             was_empty,
             tab.made.as_ref().map(|made| made.browser.clone()),
@@ -699,7 +795,7 @@ fn remove_tab(shared: &Shared, index: usize) {
     if was_shown && shared.borrow().holds_keys() {
         shared.borrow().keep_keys();
     }
-    if let Some(made) = &closed.made {
+    if let Some(made) = closed.made {
         if close_devtools(&made.browser) {
             shared.borrow_mut().devtools_follow = true;
         }
@@ -721,17 +817,20 @@ fn reopen(shared: &Shared, index: usize) {
             return;
         };
         tab.asked = false;
+        tab.opener_url = None;
         if page.holds_keys() {
             page.keep_keys();
         }
         page.tabs[index].made.take()
     };
     if let Some(made) = made {
+        downloads::discard_browser(&made.browser);
         if close_devtools(&made.browser) {
             shared.borrow_mut().devtools_follow = true;
         }
         made.close();
     }
+    shared.borrow().tell_history();
     make(shared, index);
 }
 
@@ -813,15 +912,150 @@ impl Owner {
         }
     }
 
+    /// The attn profile of a tab in a tile, its Chromium profile's folder and the tile. None once
+    /// the tab closed.
+    pub(super) fn tile(&self) -> Option<(String, PathBuf, TileKey)> {
+        let shared = self.page()?;
+        let page = shared.try_borrow().ok()?;
+        page.index_of(self.acting_id)?;
+        let PageId::Tile(tile) = &page.id else {
+            return None;
+        };
+        let folder = page.contexts.folder(&page.profile)?;
+        Some((page.profile.clone(), folder, tile.clone()))
+    }
+
+    /// The page URL that initiated a download in this tab, falling back to the URL of the page
+    /// that opened this tab while no document has committed here.
+    pub(super) fn page_url(&self, browser: &Browser) -> Option<String> {
+        let main = browser
+            .main_frame()
+            .map(|frame| CefString::from(&frame.url()).to_string())
+            .filter(|url| is_tracked_url(url));
+        if main.is_some() {
+            return main;
+        }
+        let shared = self.page()?;
+        let page = shared.try_borrow().ok()?;
+        let index = page.index_of(self.acting_id)?;
+        page.tabs[index]
+            .opener_url
+            .as_deref()
+            .filter(|url| is_tracked_url(url))
+            .map(str::to_owned)
+    }
+
+    /// What a tab's page asked for turned out to be a file. A tab that never had a page goes, or
+    /// is empty when the tile has no other; any other tab names the page it still shows.
+    pub(super) fn became_download(&self, browser: &Browser) {
+        let (owner, browser) = (*self, browser.clone());
+        run::after(0.0, move || {
+            let at = (browser.main_frame())
+                .map(|frame| CefString::from(&frame.url()).to_string())
+                .filter(|url| is_tracked_url(url));
+            match at {
+                Some(url) => owner.moved(url),
+                None => owner.leave_unopened(),
+            }
+        });
+    }
+
+    fn leave_unopened(&self) {
+        let Some(shared) = self.page() else {
+            return;
+        };
+        let (index, alone, pinned) = {
+            let page = shared.borrow();
+            let Some(index) = page.index_of(self.acting_id) else {
+                return;
+            };
+            (index, page.tabs.len() < 2, page.tabs[index].pinned)
+        };
+        if pinned {
+            return;
+        }
+        if !alone {
+            return remove_tab(&shared, index);
+        }
+        let made = {
+            let mut page = shared.borrow_mut();
+            if page.holds_keys() {
+                page.keep_keys();
+            }
+            let tab = &mut page.tabs[index];
+            tab.url.clear();
+            tab.title.clear();
+            tab.asked = false;
+            tab.opener_url = None;
+            tab.kept = None;
+            tab.made.take()
+        };
+        if let Some(made) = made {
+            close_devtools(&made.browser);
+            made.close();
+        }
+        shared.borrow().tell_history();
+        tell(shared.borrow().told());
+    }
+
     pub(super) fn moved(&self, url: String) {
         self.with(|page, index| {
+            page.tabs[index].document.url.clone_from(&url);
             if is_tracked_url(&url) {
                 page.tabs[index].url = url;
             }
             if index == page.shown {
                 page.tell_location();
+                page.tell_history();
             }
             tell(page.told());
+            page.tell_arrival(index, false);
+        });
+    }
+
+    pub(super) fn pressed(&self, browser: &Browser) {
+        if agent::acts_on(browser) {
+            return;
+        }
+        self.tell_of_tab(|tile, tab| Heard::Pressed { tile, tab });
+    }
+
+    pub(super) fn leaves(&self) {
+        self.with(|page, index| page.tabs[index].document.leaving = true);
+        self.tell_of_tab(|tile, tab| Heard::Leaves { tile, tab });
+    }
+
+    pub(super) fn committed(&self) {
+        self.with(|page, index| {
+            let document = &mut page.tabs[index].document;
+            (document.leaving, document.loaded) = (false, false);
+        });
+    }
+
+    pub(super) fn loaded(&self) {
+        self.with(|page, index| {
+            page.tabs[index].document.loaded = true;
+            page.tell_arrival(index, true);
+        });
+    }
+
+    pub(super) fn stopped(&self) {
+        self.with(|page, index| page.tabs[index].document.leaving = false);
+    }
+
+    fn tell_of_tab(&self, says: impl FnOnce(TileKey, String) -> Heard) {
+        self.with(|page, index| {
+            if let PageId::Tile(tile) = &page.id {
+                tell(says(tile.clone(), page.tabs[index].id.clone()));
+            }
+        });
+    }
+
+    pub(super) fn history_changed(&self) {
+        self.with(|page, index| {
+            if index == page.shown {
+                page.tell_history();
+            }
         });
     }
 
@@ -831,6 +1065,7 @@ impl Owner {
             if page.lists_tabs() {
                 tell(page.told());
             }
+            page.tell_arrival(index, false);
         });
     }
 
@@ -848,23 +1083,39 @@ impl Owner {
         if url == session::BLANK {
             return;
         }
-        self.with(|page, index| {
-            let tab = &page.tabs[index];
-            let (Some(made), Some(kept)) = (&tab.made, &tab.kept) else {
-                return;
-            };
-            let owner = *self;
-            let after_blank = made.blank_behind.replace(false);
-            session::arrived(
-                &made.tools,
-                &made.browser,
-                &kept.origin,
-                after_blank,
-                move || {
-                    owner.with(|page, index| page.tabs[index].kept = None);
-                },
-            );
+        if is_tracked_url(url) {
+            self.with(|page, index| page.tabs[index].opener_url = None);
+        }
+        let restoring = self.page().and_then(|shared| {
+            let page = shared.try_borrow().ok()?;
+            let tab = &page.tabs[page.index_of(self.acting_id)?];
+            let (made, kept) = (tab.made.as_ref()?, tab.kept.as_ref()?);
+            Some((
+                made.tools.clone(),
+                made.browser.clone(),
+                kept.origin.clone(),
+                made.blank_behind.get(),
+            ))
         });
+        let Some((tools, browser, origin, after_blank)) = restoring else {
+            return;
+        };
+        let owner = *self;
+        session::arrived(
+            &tools,
+            &browser,
+            &origin,
+            after_blank,
+            move || {
+                owner.with(|page, index| {
+                    if let Some(made) = &page.tabs[index].made {
+                        made.blank_behind.set(false);
+                    }
+                });
+                owner.history_changed();
+            },
+            move || owner.with(|page, index| page.tabs[index].kept = None),
+        );
     }
 
     /// Shows a new tab's view once its page has painted. A page that has `loaded` shows even when
@@ -942,6 +1193,9 @@ impl Owner {
         made.hide(!(shown && page.seen()));
         let restore = (page.tabs[index].kept.clone())
             .map(|kept| (kept, made.tools.clone(), made.browser.clone()));
+        if page.tabs[index].opener.is_some() {
+            downloads::note_popup_navigation(&made.browser);
+        }
         made.blank_behind.set(restore.is_some());
         page.tabs[index].made = Some(made);
         let waiting = std::mem::take(&mut page.tabs[index].waiting);
@@ -1019,9 +1273,15 @@ impl Owner {
         browser: &Browser,
         url: String,
         disposition: &WindowOpenDisposition,
+        pressed: bool,
     ) -> bool {
         match opens(disposition) {
-            LinkOpens::InNewTab => self.open_tab(url),
+            LinkOpens::InNewTab => {
+                if pressed && let Some((_, _, tile)) = self.tile() {
+                    downloads::note_person_navigation(&tile, &url);
+                }
+                self.open_tab(browser, url);
+            }
             LinkOpens::InDefaultBrowser => open_external(url),
             LinkOpens::InPlace => {
                 if let Some(frame) = browser.main_frame() {
@@ -1044,24 +1304,28 @@ impl Owner {
     ) -> Option<(WindowInfo, Client)> {
         let foreground = is(disposition, WindowOpenDisposition::NEW_FOREGROUND_TAB);
         match opens(disposition) {
-            LinkOpens::InNewTab if !foreground => self.open_tab(url),
+            LinkOpens::InNewTab if !foreground => self.open_tab(browser, url),
             LinkOpens::InDefaultBrowser => open_external(url),
-            _ if pressed => return self.popup_tab(url),
+            _ if pressed => return self.popup_tab(browser, url),
             _ if from_page && !self.is_pinned() => {
                 if let Some(frame) = browser.main_frame() {
                     frame.load_url(Some(&CefString::from(url.as_str())));
                 }
             }
-            _ => self.with(|page, _| {
-                if let PageId::Tile(tile) = &page.id
-                    && is_web_url(&url)
-                {
-                    tell(Heard::FrameWindow {
-                        tile: tile.clone(),
-                        url,
-                    });
-                }
-            }),
+            _ => {
+                let opener_url = self.page_url(browser);
+                self.with(|page, _| {
+                    if let PageId::Tile(tile) = &page.id
+                        && is_web_url(&url)
+                    {
+                        tell(Heard::FrameWindow {
+                            tile: tile.clone(),
+                            url,
+                            opener_url,
+                        });
+                    }
+                });
+            }
         }
         None
     }
@@ -1074,7 +1338,8 @@ impl Owner {
         })
     }
 
-    fn popup_tab(&self, url: String) -> Option<(WindowInfo, Client)> {
+    fn popup_tab(&self, browser: &Browser, url: String) -> Option<(WindowInfo, Client)> {
+        let opener_url = self.page_url(browser);
         let url = if url.is_empty() {
             "about:blank".to_owned()
         } else {
@@ -1093,9 +1358,11 @@ impl Owner {
                 pinned: false,
                 asked: true,
                 opener: Some(self.acting_id),
+                opener_url,
                 kept: None,
                 made: None,
                 waiting: Vec::new(),
+                document: Document::default(),
             });
             let last = page.tabs.len() - 1;
             let from = if page.tabs[page.shown].url.is_empty() {
@@ -1110,12 +1377,14 @@ impl Owner {
         Some((info, client::new(Owner { page, acting_id })))
     }
 
-    fn open_tab(&self, url: String) {
+    fn open_tab(&self, browser: &Browser, url: String) {
+        let opener_url = self.page_url(browser);
         self.with(|page, _| {
             if is_web_url(&url) {
                 tell(Heard::OpenTab {
                     page: page.id.clone(),
                     url,
+                    opener_url,
                 });
             }
         });
@@ -1189,7 +1458,10 @@ impl ChromiumHost {
             }
             session::keep_all(keeping, then);
         };
-        move |then| session::once_all_left(Box::new(move || leave(then)))
+        move |then| {
+            downloads::stop_all();
+            session::once_all_left(Box::new(move || leave(then)));
+        }
     }
 }
 
@@ -1218,9 +1490,11 @@ impl BrowserHost for ChromiumHost {
                     pinned: tab.pinned,
                     asked: false,
                     opener: None,
+                    opener_url: None,
                     kept: None,
                     made: None,
                     waiting: Vec::new(),
+                    document: Document::default(),
                 })
                 .collect(),
             shown,
@@ -1249,6 +1523,10 @@ impl BrowserHost for ChromiumHost {
     }
 
     fn open_tab(&mut self, page: &PageId, tab: Tab) {
+        self.open_tab_from(page, tab, None);
+    }
+
+    fn open_tab_from(&mut self, page: &PageId, tab: Tab, opener_url: Option<&str>) {
         let Some(shared) = &self.page(page) else {
             return;
         };
@@ -1264,9 +1542,11 @@ impl BrowserHost for ChromiumHost {
                 pinned: tab.pinned,
                 asked: false,
                 opener: None,
+                opener_url: opener_url.map(str::to_owned),
                 kept: None,
                 made: None,
                 waiting: Vec::new(),
+                document: Document::default(),
             });
             page.tabs.len() - 1
         };
@@ -1315,6 +1595,16 @@ impl BrowserHost for ChromiumHost {
 
     fn close_tab(&mut self, page: &PageId, index: usize) {
         if let Some(shared) = &self.page(page) {
+            let browser = {
+                let page = shared.borrow();
+                page.tabs
+                    .get(index)
+                    .and_then(|tab| tab.made.as_ref())
+                    .map(|made| made.browser.clone())
+            };
+            if let Some(browser) = browser {
+                downloads::discard_browser(&browser);
+            }
             remove_tab(shared, index);
         }
     }
@@ -1363,6 +1653,19 @@ impl BrowserHost for ChromiumHost {
         }
     }
 
+    fn address_at(&self, page: &PageId, step: Step) -> Option<String> {
+        let host = self.shown_browser(page)?.host()?;
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        host.navigation_entries(Some(&mut Entries::new(seen.clone())), 0);
+        let entries = std::mem::take(&mut *seen.lock().unwrap());
+        let current = entries.iter().position(|(_, current)| *current)?;
+        let at = match step {
+            Step::Back => current.checked_sub(1)?,
+            Step::Forward => current + 1,
+        };
+        entries.into_iter().nth(at).map(|(url, _)| url)
+    }
+
     fn zoom(&mut self, page: &PageId, toward: Zoom) {
         if let Some(host) = self.shown_browser(page).and_then(|browser| browser.host()) {
             let factor = next_zoom(ZOOM_BASE.powf(host.zoom_level()), toward);
@@ -1390,10 +1693,11 @@ impl BrowserHost for ChromiumHost {
             (keeping, made, gone.clip.clone())
         };
         for made in &made {
+            downloads::discard_browser(&made.browser);
             close_devtools(&made.browser);
         }
         let close = move || {
-            for made in &made {
+            for made in made {
                 made.close();
             }
             clip.removeFromSuperview();
@@ -1522,6 +1826,45 @@ impl BrowserHost for ChromiumHost {
         {
             open_devtools(&browser);
         }
+    }
+
+    fn answer_permission(&mut self, id: u64, allowed: bool) {
+        permissions::answer(id, allowed);
+    }
+
+    fn open_settings_page(&mut self, url: &str) {
+        if let Some(url) = NSURL::URLWithString(&NSString::from_str(url)) {
+            NSWorkspace::sharedWorkspace().openURL(&url);
+        }
+    }
+
+    fn cancel_download(&mut self, profile: &str, id: u32) {
+        downloads::cancel(profile, id);
+    }
+
+    fn confirm_download(&mut self, profile: &str, id: u32, save: bool) {
+        downloads::confirm(profile, id, save);
+    }
+
+    fn note_person_navigation(&mut self, page: &PageId, url: &str) {
+        if let PageId::Tile(tile) = page {
+            downloads::note_person_navigation(tile, url);
+        }
+    }
+
+    fn open_file(&mut self, path: &Path) -> bool {
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+        path.exists() && NSWorkspace::sharedWorkspace().openURL(&url)
+    }
+
+    fn show_file(&mut self, path: &Path) -> bool {
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+        let there = path.exists();
+        if there {
+            NSWorkspace::sharedWorkspace()
+                .activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&[url]));
+        }
+        there
     }
 
     fn quit(&mut self) {

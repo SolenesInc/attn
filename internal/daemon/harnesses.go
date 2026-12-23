@@ -15,6 +15,8 @@ import (
 )
 
 func (d *Daemon) adapt() {
+	d.registerCommands()
+	d.fileCache = d.newFileCache()
 	d.couriers = courier.New(&d.life, hostClock{d: d})
 	d.builtins = builtin.All(d.host, d.chats())
 	d.pluginHarnesses = builtin.Plugins(d.host(""), pluginHost{d})

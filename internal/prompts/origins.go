@@ -72,6 +72,14 @@ func template(id, source string, fields ...Field) Node {
 	return Use(id, source, bindings...)
 }
 
+var (
+	changeTakenOut = template("automation.change-taken-out", "content/automation/change-taken-out.md", linesTakenOut)
+	changePutIn    = Choose(Enabled(reverted),
+		template("automation.change-put-back", "content/automation/change-put-back.md", linesPutIn),
+		template("automation.change-put-in", "content/automation/change-put-in.md", linesPutIn))
+	changeNoLongerApplies = Use("automation.change-no-longer-applies", "content/automation/change-no-longer-applies.md")
+)
+
 func onNextLine(node Node) Node { return Join("\n", Compose(), node) }
 
 func delegatedBrief(body Node) Node {
@@ -123,11 +131,9 @@ func originRecipients() []Recipient {
 					Choose(Enabled(reverted),
 						Use("automation.routine-reverted", "content/automation/routine-reverted.md"),
 						Use("automation.routine-changed", "content/automation/routine-changed.md")),
-					When(Present(linesTakenOut), onNextLine(template("automation.change-taken-out", "content/automation/change-taken-out.md", linesTakenOut))),
-					When(Present(linesPutIn), onNextLine(Choose(Enabled(reverted),
-						template("automation.change-put-back", "content/automation/change-put-back.md", linesPutIn),
-						template("automation.change-put-in", "content/automation/change-put-in.md", linesPutIn)))),
-					When(Enabled(somethingOut), onNextLine(Use("automation.change-no-longer-applies", "content/automation/change-no-longer-applies.md"))))),
+					When(Present(linesTakenOut), onNextLine(changeTakenOut)),
+					When(Present(linesPutIn), onNextLine(changePutIn)),
+					When(Enabled(somethingOut), onNextLine(changeNoLongerApplies)))),
 			On("routine-result", "user_message", "What a run in a routine chat answered, handed to the bot in its bot chat as attn's note.",
 				Use("automation.routine-result", "content/automation/routine-result.md",
 					Bind("name", Quoted(automationName)),

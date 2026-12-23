@@ -100,26 +100,30 @@ func (d *Daemon) searchReview(ctx context.Context, msg protocol.ReviewSearchMess
 	})
 }
 
+func (d *Daemon) registerReviewCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdReviewFile, besideClient, servedInRecovery, d.handleReviewFileWS).quiet()
+	onApp(commands, protocol.CmdReviewSearch, besideClient, servedInRecovery, d.handleReviewSearchWS).quiet()
+	onApp(commands, protocol.CmdReviewEdit, besideClient, servedInRecovery, d.handleReviewEditWS)
+	onApp(commands, protocol.CmdCodeNav, besideClient, servedInRecovery, d.handleCodeNavWS).quiet()
+	onAppCall(commands, protocol.CmdCodeNavSetup, besideClient, servedInRecovery, d.handleCodeNavSetupWS)
+}
+
 func (d *Daemon) handleReviewFileWS(client *wsClient, msg *protocol.ReviewFileMessage) {
-	d.life.Go("handleReviewFileWS", func() {
-		result, err := Call[protocol.ReviewFileResultMessage](d.life.Context(), d.router(), *msg)
-		if err != nil {
-			result = protocol.ReviewFileResultMessage{Event: protocol.EventReviewFileResult, Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())}
-		}
-		result.RequestID = msg.RequestID
-		d.sendToClient(client, &result)
-	})
+	result, err := Call[protocol.ReviewFileResultMessage](d.life.Context(), d.router(), *msg)
+	if err != nil {
+		result = protocol.ReviewFileResultMessage{Event: protocol.EventReviewFileResult, Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())}
+	}
+	result.RequestID = msg.RequestID
+	d.sendToClient(client, &result)
 }
 
 func (d *Daemon) handleReviewSearchWS(client *wsClient, msg *protocol.ReviewSearchMessage) {
-	d.life.Go("handleReviewSearchWS", func() {
-		result, err := Call[protocol.ReviewSearchResultMessage](d.life.Context(), d.router(), *msg)
-		if err != nil {
-			result = protocol.ReviewSearchResultMessage{Event: protocol.EventReviewSearchResult, Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())}
-		}
-		result.RequestID = msg.RequestID
-		d.sendToClient(client, &result)
-	})
+	result, err := Call[protocol.ReviewSearchResultMessage](d.life.Context(), d.router(), *msg)
+	if err != nil {
+		result = protocol.ReviewSearchResultMessage{Event: protocol.EventReviewSearchResult, Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())}
+	}
+	result.RequestID = msg.RequestID
+	d.sendToClient(client, &result)
 }
 
 func (d *Daemon) markReviewSent(ctx context.Context, msg protocol.ReviewSentMessage) (struct{}, error) {
@@ -166,12 +170,10 @@ func (d *Daemon) editReviewFile(_ context.Context, msg protocol.ReviewEditMessag
 }
 
 func (d *Daemon) handleReviewEditWS(client *wsClient, msg *protocol.ReviewEditMessage) {
-	d.life.Go("handleReviewEditWS", func() {
-		result, err := Call[protocol.ReviewEditResultMessage](d.life.Context(), d.router(), *msg)
-		if err != nil {
-			result = protocol.ReviewEditResultMessage{Event: protocol.EventReviewEditResult, Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())}
-		}
-		result.RequestID = msg.RequestID
-		d.sendToClient(client, &result)
-	})
+	result, err := Call[protocol.ReviewEditResultMessage](d.life.Context(), d.router(), *msg)
+	if err != nil {
+		result = protocol.ReviewEditResultMessage{Event: protocol.EventReviewEditResult, Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())}
+	}
+	result.RequestID = msg.RequestID
+	d.sendToClient(client, &result)
 }

@@ -131,5 +131,6 @@ changelog:0.3.346#10  ported          claudesdk.sandboxExceptions
 changelog:0.3.345#1   ported          claudesdk.SettingsNotAppliedError
 changelog:0.3.345#8   ported          claudesdk.sandboxExceptions
 changelog:0.3.330#7   ported          claudesdk.readFlagSettings
+changelog:0.3.354#12  not-applicable  a provider-side change for Google Cloud; the fake API never sees it
 
 # Recorded scenarios the port does not match yet; the port's fix deletes the line

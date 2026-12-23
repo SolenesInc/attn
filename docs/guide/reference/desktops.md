@@ -80,6 +80,22 @@ Cmd+Shift-click a web link in a markdown file, a seed, the Notebook, review pros
 tile, or right-click the link and choose **Open in browser tile**. Other clicks
 open links as before.
 
+Enter in the address field opens an address, such as `bliss.co`, `localhost:3000` or
+`192.168.1.1`, and searches Google for anything else, as Chrome does. To search for
+something that looks like an address, start with `?`. To open a one-word host, end it
+with `/`.
+
+While you type, a list under the field shows the pages you visited, favorites and
+pinned tabs that match. The arrow keys choose one, Enter opens it, and Esc closes
+the list and puts the page's address back. When you begin the address of a site you
+visit, the field fills in the rest; type on or press Delete to drop it. The row's
+**×** removes a page from your history, and so does Shift+Fn+Delete.
+
+attn keeps this history with browser tiles on Chromium, for each profile, on this
+Mac only. It leaves out pages an agent opens or drives, pages that fail to load, and
+addresses that look like they hold a sign-in code. Nothing you type is sent anywhere
+before you press Enter. To clear the history, open **Settings → Experimental**.
+
 In the browser tile's page, links open as in Safari. A click follows the link.
 Cmd+click or a middle-click opens it in a new tab behind the page, and
 Cmd+Shift+click opens it in your default browser. A link that asks for a new

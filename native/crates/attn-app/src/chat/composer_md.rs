@@ -26,7 +26,35 @@ pub(super) fn picture_label(number: usize) -> String {
     format!("Picture {number}")
 }
 
-pub(super) fn insert_picture(edit: &mut TextEdit, id: &str, number: usize) {
+pub(super) struct Chip {
+    pub(super) id: String,
+    pub(super) label: String,
+    pub(super) named: String,
+}
+
+impl Chip {
+    pub(super) fn picture(id: &str, sent: usize, number: usize) -> Chip {
+        Chip {
+            id: id.to_owned(),
+            label: picture_label(number),
+            named: picture_named(sent),
+        }
+    }
+
+    pub(super) fn file(id: &str, name: &str) -> Chip {
+        Chip {
+            id: id.to_owned(),
+            label: name.to_owned(),
+            named: file_named(id),
+        }
+    }
+}
+
+pub(super) fn file_named(id: &str) -> String {
+    format!("[file:{id}]")
+}
+
+pub(super) fn insert_chip(edit: &mut TextEdit, id: &str, label: &str) {
     edit.clear_extra_carets();
     edit.undo_group(|edit| {
         if edit.active_block() == Block::Code {
@@ -36,7 +64,7 @@ pub(super) fn insert_picture(edit: &mut TextEdit, id: &str, number: usize) {
         if (edit.text[..start].chars().next_back()).is_some_and(|c| !c.is_whitespace()) {
             edit.insert(" ");
         }
-        edit.insert_pill(id, &picture_label(number));
+        edit.insert_pill(id, label);
         if !edit.text[edit.focus..].starts_with(' ') {
             edit.insert(" ");
         }
@@ -54,7 +82,7 @@ fn open_line_below_code(edit: &mut TextEdit) {
     edit.set_block(Block::Paragraph);
 }
 
-pub(super) fn remove_picture(edit: &mut TextEdit, id: &str) {
+pub(super) fn remove_chip(edit: &mut TextEdit, id: &str) {
     let mut places: Vec<_> = (edit.pills())
         .filter(|(_, pill)| *pill == id)
         .map(|(range, _)| range)
@@ -78,9 +106,9 @@ fn cut(edit: &mut TextEdit, range: std::ops::Range<usize>) {
     edit.set_caret(caret);
 }
 
-/// Leaves the label of a picture this draft does not hold as plain words: a chip pasted from
-/// another chat, or one an undo brings back after its picture failed to upload.
-pub(super) fn keep_pictures(edit: &mut TextEdit, held: impl Fn(&str) -> bool) {
+/// Leaves the label of a chip this draft does not hold as plain words: one pasted from another
+/// chat, or one an undo brings back after its picture or file failed to arrive.
+pub(super) fn keep_chips(edit: &mut TextEdit, held: impl Fn(&str) -> bool) {
     if edit.pills().all(|(_, id)| held(id)) {
         return;
     }
@@ -91,10 +119,10 @@ pub(super) fn keep_pictures(edit: &mut TextEdit, held: impl Fn(&str) -> bool) {
     edit.set_marks(marks);
 }
 
-pub(super) fn holds_only_pictures(edit: &TextEdit) -> bool {
+pub(super) fn holds_only_pictures(edit: &TextEdit, picture: impl Fn(&str) -> bool) -> bool {
     let mut from = 0;
-    for (range, _) in edit.pills() {
-        if !edit.text[from..range.start].trim().is_empty() {
+    for (range, id) in edit.pills() {
+        if !picture(id) || !edit.text[from..range.start].trim().is_empty() {
             return false;
         }
         from = range.end;
@@ -110,37 +138,37 @@ pub(super) struct Rebuilt {
 }
 
 impl Rebuilt {
-    /// Adds a message's words, with a chip where they name one of its pictures, given as
-    /// their ids and the numbers they take in the draft. A picture the words do not name goes
-    /// after them.
-    pub(super) fn add(&mut self, said: &str, pictures: &[(String, usize)]) {
+    /// Adds a message's words, with a chip where they name one of `chips`. A chip the words do
+    /// not name goes after them.
+    pub(super) fn add(&mut self, said: &str, chips: &[Chip]) {
         if !self.text.is_empty() {
             self.text.push_str("\n\n");
         }
-        let mut unnamed: Vec<_> = pictures.iter().collect();
+        let names: Vec<&str> = chips.iter().map(|chip| chip.named.as_str()).collect();
+        let mut unnamed: Vec<_> = chips.iter().collect();
         let mut rest = said;
-        while let Some((at, index)) = next_named(rest, pictures.len()) {
+        while let Some((at, index)) = next_named(rest, &names) {
             self.text.push_str(&rest[..at.start]);
-            self.put(&pictures[index]);
-            unnamed.retain(|(id, _)| *id != pictures[index].0);
+            self.put(&chips[index]);
+            unnamed.retain(|chip| chip.id != chips[index].id);
             rest = &rest[at.end..];
         }
         self.text.push_str(rest);
-        for picture in unnamed {
+        for chip in unnamed {
             if (self.text.chars().next_back()).is_some_and(|c| !c.is_whitespace()) {
                 self.text.push(' ');
             }
-            self.put(picture);
+            self.put(chip);
         }
     }
 
-    fn put(&mut self, (id, number): &(String, usize)) {
+    fn put(&mut self, chip: &Chip) {
         let start = self.text.len();
-        self.text.push_str(&picture_label(*number));
+        self.text.push_str(&chip.label);
         self.marks.push(MarkRange {
             start,
             end: self.text.len(),
-            mark: Mark::Pill(id.clone()),
+            mark: Mark::Pill(chip.id.clone()),
         });
     }
 
@@ -150,24 +178,28 @@ impl Rebuilt {
     }
 }
 
-fn named(number: usize) -> String {
+pub(super) fn picture_named(number: usize) -> String {
     format!("[{}]", picture_label(number))
 }
 
-fn next_named(text: &str, count: usize) -> Option<(std::ops::Range<usize>, usize)> {
-    (0..count)
-        .filter_map(|index| {
-            let name = named(index + 1);
-            let start = text.find(&name)?;
+pub(super) fn picture_names(count: usize) -> Vec<String> {
+    (1..=count).map(picture_named).collect()
+}
+
+fn next_named(text: &str, names: &[impl AsRef<str>]) -> Option<(std::ops::Range<usize>, usize)> {
+    (names.iter().enumerate())
+        .filter_map(|(index, name)| {
+            let name = name.as_ref();
+            let start = text.find(name)?;
             Some((start..start + name.len(), index))
         })
         .min_by_key(|(at, _)| at.start)
 }
 
-pub(super) fn words_alone(text: &str, pictures: usize) -> String {
+pub(super) fn words_alone(text: &str, names: &[String]) -> String {
     let mut out = String::new();
     let mut rest = text;
-    while let Some((at, _)) = next_named(rest, pictures) {
+    while let Some((at, _)) = next_named(rest, names) {
         out.push_str(&rest[..at.start]);
         rest = &rest[at.end..];
         if out.is_empty() || out.ends_with(char::is_whitespace) {
@@ -340,9 +372,8 @@ fn match_inline_closing(before: &str) -> Option<(usize, usize, Mark)> {
     None
 }
 
-/// The draft as Markdown, with each chip as the name of its picture: `[Picture 1]` for the
-/// first of `pictures`, the ids in the order they are sent.
-pub(super) fn to_markdown(edit: &TextEdit, pictures: &[String]) -> String {
+/// The draft as Markdown, with each of `chips` as the name a message gives it.
+pub(super) fn to_markdown(edit: &TextEdit, chips: &[Chip]) -> String {
     if edit.text.trim().is_empty() {
         return String::new();
     }
@@ -373,7 +404,7 @@ pub(super) fn to_markdown(edit: &TextEdit, pictures: &[String]) -> String {
             continue;
         }
 
-        let inline = render_inline(&edit.text, p.range.clone(), marks, pictures);
+        let inline = render_inline(&edit.text, p.range.clone(), marks, chips);
         let formatted = match p.block {
             Block::Paragraph => {
                 ordered_counts.fill(0);
@@ -459,7 +490,7 @@ fn render_inline(
     text: &str,
     range: std::ops::Range<usize>,
     marks: &[MarkRange],
-    pictures: &[String],
+    chips: &[Chip],
 ) -> String {
     if range.is_empty() {
         return String::new();
@@ -470,7 +501,7 @@ fn render_inline(
         .filter(|m| m.mark.pill_id().is_none())
         .collect();
     if relevant.is_empty() {
-        return with_pictures_named(text, range, marks, pictures);
+        return with_chips_named(text, range, marks, chips);
     }
 
     let mut cuts = vec![range.start, range.end];
@@ -487,7 +518,7 @@ fn render_inline(
         if a >= b {
             continue;
         }
-        let slice = with_pictures_named(text, a..b, marks, pictures);
+        let slice = with_chips_named(text, a..b, marks, chips);
         let mut bold = false;
         let mut italic = false;
         let mut strike = false;
@@ -527,22 +558,22 @@ fn render_inline(
     out
 }
 
-fn with_pictures_named(
+fn with_chips_named(
     text: &str,
     range: std::ops::Range<usize>,
     marks: &[MarkRange],
-    pictures: &[String],
+    chips: &[Chip],
 ) -> String {
     let mut out = String::new();
     let mut from = range.start;
     for m in marks {
-        let index = (m.mark.pill_id()).and_then(|id| pictures.iter().position(|p| p == id));
-        if let Some(index) = index
+        let chip = (m.mark.pill_id()).and_then(|id| chips.iter().find(|chip| chip.id == id));
+        if let Some(chip) = chip
             && m.start >= from
             && m.end <= range.end
         {
             out.push_str(&text[from..m.start]);
-            out.push_str(&named(index + 1));
+            out.push_str(&chip.named);
             from = m.end;
         }
     }
@@ -550,7 +581,7 @@ fn with_pictures_named(
     out
 }
 
-fn wrap_inline_code(slice: &str) -> String {
+pub(super) fn wrap_inline_code(slice: &str) -> String {
     let mut max_run = 0usize;
     let mut run = 0usize;
     for b in slice.bytes() {

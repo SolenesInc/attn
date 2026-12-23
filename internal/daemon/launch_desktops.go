@@ -163,6 +163,11 @@ func (d *Daemon) automationTargetsMember(scope, id string) (bool, error) {
 	return !spec.StartsAgent(), nil
 }
 
+func (d *Daemon) registerLaunchDesktopCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdLaunchDesktopGet, holdsClient, servedInRecovery, d.handleLaunchDesktopGet).quiet()
+	onApp(commands, protocol.CmdLaunchDesktopSet, holdsClient, servedInRecovery, d.handleLaunchDesktopSet)
+}
+
 func (d *Daemon) handleLaunchDesktopGet(client *wsClient, msg *protocol.LaunchDesktopGetMessage) {
 	d.sendToClient(client, d.launchDesktopResult(client.selectedProfile(), msg.Cmd, msg.RequestID, string(msg.Kind), msg.ItemID, nil, nil, nil))
 }

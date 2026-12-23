@@ -73,8 +73,8 @@ func (r *routineWorld) givenTalk(routine protocol.Routine) string {
 	r.run(routine.Name)
 	asked := r.HeadlessTask()
 	before, _, found := strings.Cut(asked.Prompt, "\n\nThe routine:\n")
-	if !found {
-		r.t.Fatalf("the run was asked %q, want the routine named at the end", asked.Prompt)
+	if !found || !strings.HasPrefix(before, "Run your routine ") {
+		r.t.Fatalf("the run was asked %q, want what it is to do first and the routine named at the end", asked.Prompt)
 	}
 	_, talk, _ := strings.Cut(before, "oldest first:\n")
 	asked.Answer(noReply)

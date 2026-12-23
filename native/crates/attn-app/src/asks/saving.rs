@@ -122,7 +122,7 @@ fn restored_answers(answers: &[AskAnswer]) -> BTreeMap<String, Answer> {
                 picked: a.picked.clone(),
                 other: LongText::new(a.other.clone().unwrap_or_default()),
                 text: LongText::new(a.text.clone().unwrap_or_default()),
-                condition: a.condition.clone().map(TextEdit::new),
+                condition: a.condition.clone().map(LongText::new),
                 from_page: super::proposals::FromPage::default(),
             };
             (a.key.clone(), answer)
@@ -326,7 +326,7 @@ impl Answer {
             picked: self.picked.clone(),
             other: written(&self.other),
             text: written(&self.text),
-            condition: self.condition.as_ref().and_then(written),
+            condition: self.condition.as_ref().and_then(|c| written(c)),
             attachments: None,
             artifact: None,
         };

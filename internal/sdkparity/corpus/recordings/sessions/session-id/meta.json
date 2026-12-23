@@ -1,9 +1,9 @@
 {
   "scenario": "sessions/session-id",
   "scenario_sha256": "d9c243d70d056dd5b802415fa1919141ad1ef81567146f147596842dc3c07d5e",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 471,
+  "duration_ms": 492,
   "identical_runs": 10
 }

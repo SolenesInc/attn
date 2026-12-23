@@ -34,17 +34,15 @@ func (d *Daemon) artifactReceiver(a store.Artifact) (who.Address, bool) {
 	return d.workMailOf(publisher)
 }
 
-func (d *Daemon) handleArtifactComment(client *wsClient, msg *protocol.ArtifactCommentMessage) {
-	profileID := client.selectedProfile()
-	d.life.Go("handleArtifactComment", func() {
-		result := protocol.ArtifactCommentResultMessage{Event: protocol.EventArtifactCommentResult, RequestID: msg.RequestID}
-		if err := d.commentOnArtifact(profileID, *msg); err != nil {
-			result.Error = protocol.Ptr(err.Error())
-		} else {
-			result.Success = true
-		}
-		d.sendToClient(client, result)
-	})
+func (d *Daemon) handleArtifactComment(call appCall, msg *protocol.ArtifactCommentMessage) {
+	client, profileID := call.client, call.profile
+	result := protocol.ArtifactCommentResultMessage{Event: protocol.EventArtifactCommentResult, RequestID: msg.RequestID}
+	if err := d.commentOnArtifact(profileID, *msg); err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	} else {
+		result.Success = true
+	}
+	d.sendToClient(client, result)
 }
 
 func (d *Daemon) homeGatewayArtifactComment(conn *homeGatewayConn, command homegateway.HomeGatewayArtifactCommentCommand) error {

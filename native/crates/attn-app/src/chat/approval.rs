@@ -362,6 +362,12 @@ fn refuse_with_reason(state: &mut State, session: &str, tx: &mut Tx) {
     answer(state, session, &key, Choice::Refuse, words, tx);
 }
 
+pub(super) fn refuses_with_words(state: &State, session: &str) -> bool {
+    (state.window.desk.chats.tiles.get(session))
+        .and_then(selected)
+        .is_some()
+}
+
 /// Sends the message the person wrote while a call waits as their reason for refusing the
 /// selected call: true when one waits, and so the message went as the refusal.
 pub(super) fn refuse_selected(state: &mut State, session: &str, words: &str, tx: &mut Tx) -> bool {

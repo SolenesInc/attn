@@ -1,4 +1,6 @@
-use attn_client::{Desktop, Facts};
+use std::collections::HashSet;
+
+use attn_client::{Desktop, Facts, TileKey};
 use rune::Tx;
 
 use crate::State;
@@ -54,6 +56,7 @@ pub(crate) struct SurfaceVisibility {
     pub(crate) screen_leaves: Vec<String>,
     pub(crate) body_leaves: Vec<String>,
     pub(crate) drawn_tiles: Vec<String>,
+    pub(crate) unseen_leaves: Vec<String>,
 }
 
 impl SurfaceVisibility {
@@ -65,11 +68,28 @@ impl SurfaceVisibility {
         Self::compute(state, true)
     }
 
+    pub(crate) fn unseen_places(&self) -> HashSet<TileKey> {
+        let desktop = self.desktop_id.as_deref().unwrap_or_default();
+        (self.unseen_leaves.iter())
+            .map(|tile| TileKey {
+                desktop: desktop.to_owned(),
+                tile: tile.clone(),
+            })
+            .collect()
+    }
+
     fn compute(state: &State, window_visible: bool) -> Self {
         let held = window_held(state);
         let obscured = tiles_obscured(state);
-        let (desktop_id, has_area, screen_leaves, body_leaves, drawn_tiles) =
+        let (desktop_id, has_area, screen_leaves, mut body_leaves, mut drawn_tiles) =
             visible_leaves(state, window_visible, held, obscured);
+        let unseen_leaves = if window_visible && !obscured {
+            asked_for_out_of_view(state, desktop_id.as_deref(), &body_leaves)
+        } else {
+            Vec::new()
+        };
+        body_leaves.extend(unseen_leaves.iter().cloned());
+        drawn_tiles.extend(unseen_leaves.iter().cloned());
         Self {
             window_visible,
             window_held: held,
@@ -79,6 +99,7 @@ impl SurfaceVisibility {
             screen_leaves,
             body_leaves,
             drawn_tiles,
+            unseen_leaves,
         }
     }
 
@@ -336,6 +357,20 @@ fn pointer_visual_over_tiles(state: &State) -> bool {
         || desk.width_control.control
         || desk.width_label.is_some()
         || desk.drag.as_ref().is_some_and(|d| d.active)
+}
+
+/// The tiles of `desktop` that an agent's shot or press waits on, outside those `in_view`.
+fn asked_for_out_of_view(state: &State, desktop: Option<&str>, in_view: &[String]) -> Vec<String> {
+    let Some(desktop) = desktop else {
+        return Vec::new();
+    };
+    let mut asked: Vec<String> = Vec::new();
+    for tile in state.window.tile_requests.tiles_on(desktop) {
+        if !in_view.iter().chain(&asked).any(|shown| shown == tile) {
+            asked.push(tile.to_owned());
+        }
+    }
+    asked
 }
 
 fn visible_leaves(

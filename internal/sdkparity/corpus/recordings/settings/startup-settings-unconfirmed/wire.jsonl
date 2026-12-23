@@ -1,3 +1,3 @@
-{"seq":1,"t":2.288,"dir":"in","line":{"request_id":"1xm9vqohlyd","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""],"settings":{"model":"claude-from-settings"}}}}
-{"seq":2,"t":2.74,"dir":"out","line":{"response":{"request_id":"1xm9vqohlyd","response":{"claude_code_version":"2.1.353"},"subtype":"success"},"type":"control_response"}}
-{"seq":3,"t":2.778,"dir":"exit","code":0}
+{"seq":1,"t":3.27,"dir":"in","line":{"request_id":"kb5ccyh99m","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""],"settings":{"model":"claude-from-settings"}}}}
+{"seq":2,"t":3.564,"dir":"out","line":{"response":{"request_id":"kb5ccyh99m","response":{"claude_code_version":"2.1.353"},"subtype":"success"},"type":"control_response"}}
+{"seq":3,"t":3.59,"dir":"exit","code":0}

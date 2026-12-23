@@ -1,9 +1,9 @@
 {
   "scenario": "turns/write-and-read-tool-use",
   "scenario_sha256": "1271cb1541ce4b1c570f50e5bef007a618c8f48abde4d729f89b8960ce350750",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 333,
+  "duration_ms": 359,
   "identical_runs": 10
 }

@@ -1,9 +1,9 @@
 {
   "scenario": "lifecycle/input-stream-throws",
   "scenario_sha256": "4bbeb0240cac542ff6df328e491c5ae39e9e80cff6a5a9dcd23153b33ae63dc3",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 187,
+  "duration_ms": 143,
   "identical_runs": 10
 }

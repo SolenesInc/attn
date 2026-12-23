@@ -1,9 +1,9 @@
 {
   "scenario": "hooks/stop-failure",
   "scenario_sha256": "fb4a3c3cfb677d192f6d9691aafeb4de5ee9ff456b30e6e39b4723b78d436c70",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 339,
+  "duration_ms": 336,
   "identical_runs": 10
 }

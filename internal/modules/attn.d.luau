@@ -346,8 +346,8 @@ declare attn: {
 	--                                              where, as a document's link opens for the keys held; the
 	--                                              system browser where attn shows no web pages
 	--   file.open                { path }         opens the file at an absolute path as a document's link
-	--                                              does, in the tile that opens its type; refuses a symbolic
-	--                                              link and a type nothing opens; needs tile_calls_enabled
+	--                                              does; ok once attn asked, and attn shows why when the
+	--                                              file cannot open; needs tile_calls_enabled
 	--   module.showScreen        { screen, module?, subject? }  shows the screen in a tile opened for
 	--                                              subject; module: the screen's own when absent
 	--   session.follow           { on? }          sets whether this window goes to the next agent that needs
@@ -450,7 +450,7 @@ declare ui: {
 	each: (items: { any }, key: string, version: string, build: (item: any) -> any) -> { any }, -- one child per item, rebuilt when its version field changes
 	hex: (color: string) -> any, -- a colour outside the palette, "#rrggbb"
 	live: (...number) -> any, -- a value for offset (x, y) or scale, rotate or opacity (n); v:set(...) moves it at the next paint
-	keys: (props: Props, children: { Child }?) -> any, -- { keys = { { name, what it does } }, onKey, onText, onPaste, autofocus }: the screen's own keys
+	keys: (props: Props, children: { Child }?) -> any, -- { key, keys = { { "Down", "next row" }, ... }, onKey = fn({ name, shift }), onText, onPaste, autofocus }: the screen's own keys, each its name and what it does. A name is Up, Down, Left, Right, Enter, Escape, Home, End, PageUp, PageDown, Backspace, Delete, Space or one character, in lower case
 	button: (props: Props) -> any, -- { label, look, disabled, onPress }, or { icon, key, label } for an icon button
 	switch: (props: Props) -> any, -- { label, hideLabel, on, onToggle, name, disabled }; with hideLabel, only assistive technology reads the label
 	drag: (props: Props, children: { Child }?) -> any, -- { onDrag = fn(e) }: makes its child draggable
@@ -470,6 +470,7 @@ declare ui: {
 	}) -> any, -- attn's menu of snooze times, counted from when it opened
 	drop: (props: Props, children: { Child }?) -> any, -- { key, desktop }: a tile let go over it moves to that desktop
 	dragFile: (props: Props, children: { Child }?) -> any, -- { key, path, onPress }: the person drags its children into another app as a copy of the file at path, a full path on the home's machine. A press on a child with an onPress of its own drags nothing, so give the press to dragFile
+	ask: (props: Props) -> any, -- { key, ask }: the ask with that id, for the user to answer in place
 	logo: (props: {
 		harness: string,
 		state: string?, -- without it, no ring
@@ -484,7 +485,7 @@ declare ui: {
 	askMark: (props: Props) -> any, -- { key, count, onPress }: how many asks an agent has open, nothing at 0
 	refusal: (text: string, props: Props) -> any, -- { key }: why attn refused what a control holds, on the line under it
 	field: (props: Props) -> any, -- { key, label, placeholder, lines, look, clears, failed, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's text field, of one line or of lines = n; look = "search" draws the one that filters a list, and failed = true, which that one does not take, marks a field whose text was refused
-	icon: (name: string, props: Props?) -> any, -- one of attn's icons, { size, color }; a delegation role's is role-search, role-diamond, role-code, role-arrow, role-list, role-bug, role-spark, role-circle, role-layers or role-chain
+	icon: (name: string, props: Props?) -> any, -- one of attn's icons, { size = "small", color }: disclose-open and disclose-closed mark what folds; others include file, folder, search, refresh, copy, pencil, trash, plus, check, play, stop, star, pin, bell, eye, chevron-down and arrow-up; a delegation role's is role-search, role-diamond, role-code, role-arrow, role-list, role-bug, role-spark, role-circle, role-layers or role-chain
 	well: (props: Props, children: { Child }?) -> any, -- { key }: attn's tonal well
 	-- The parts of attn's lists. Each needs its key, except gap.
 	column: (props: Props, children: { Child }?) -> any, -- { key, scroll }: stacks rows, heads and notes with the insets of attn's lists; scroll = true takes the room left and scrolls
@@ -618,7 +619,7 @@ declare ui: {
 		label: string?, -- what a screen reader calls the field; the placeholder when absent
 		placeholder: string?,
 		action: string, -- the button that makes it, such as "Make"
-		error: string?, -- why the name was refused, shown until the person changes the name
+		error: string?, -- why the name last submitted was refused, shown until the person changes the name; clear it in onSubmit
 		busy: boolean?, -- it is being made: the buttons and Return do nothing
 		returnFocus: string?, -- the part that gets the keyboard when the card goes with the keyboard in it
 		onSubmit: (event: { text: string }) -> (),

@@ -29,7 +29,7 @@ var catalogHints = Hints{
 		{Family: "journal", Setting: "", Shell: "- Read the Notebook or add to its journal: `attn journal append` (notebook). Use your file tools to read the Notebook and to change its other `.md` files, such as knowledge.", Tool: "- Read the Notebook or add to its journal: journal_append (notebook)"},
 		{Family: "list", Setting: "", Shell: "- List every session and profile: `attn list`", Tool: "- List every session and profile: list"},
 		{Family: "machine", Setting: "", Shell: "- See machines and processes: `attn machine <ls|ps>`", Tool: "- See machines and processes: machine_ls, machine_ps"},
-		{Family: "module", Setting: "modules_enabled", Shell: "- Build or change a module (sidebar, title bar, tile): `attn module <guide|edit|show>`", Tool: "- Build or change a module (sidebar, title bar, tile): module_guide"},
+		{Family: "module", Setting: "modules_enabled", Shell: "- Build or change a module (sidebar, title bar, tile): `attn module <guide|pull|push|show>`", Tool: "- Build or change a module (sidebar, title bar, tile): module_guide"},
 		{Family: "nav", Setting: "", Shell: "- Set up code navigation: `attn nav <status|set>` (code-navigation)", Tool: "- Set up code navigation: nav_status, nav_set (code-navigation)"},
 		{Family: "onboarding", Setting: "", Shell: "- Show or finish the Chief's onboarding: `attn onboarding` (onboarding)", Tool: "- Show or finish the Chief's onboarding: onboarding (onboarding)"},
 		{Family: "open", Setting: "", Shell: "- Show the user a markdown file or a seed: `attn open` (markdown)", Tool: "- Show the user a markdown file or a seed: open (markdown)"},

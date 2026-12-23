@@ -20,7 +20,7 @@ func wokenWithDetail(t *testing.T, cli *client.Client, seed string, cause protoc
 }
 
 func TestAWaitEndsWhenAnotherAgentWithdrawsAnAskOfItsTender(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
 		_, delegated := pluginTender(t, w, pluginTenderCapabilities)

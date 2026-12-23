@@ -1,9 +1,9 @@
 {
   "scenario": "interrupt/cancel-queued-message",
   "scenario_sha256": "545c5fb7886ca8b9588b7bb550d731696af458ba1441a3b5693633dc33a101b1",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 3850,
+  "duration_ms": 3451,
   "identical_runs": 10
 }

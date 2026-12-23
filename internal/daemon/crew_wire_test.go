@@ -22,7 +22,7 @@ var crewHomeLetters = map[string]string{
 	"trellis": "2026-08-13T22-20Z-trellis.md",
 }
 
-func crewDayInBubble(t *testing.T, w *world, settings map[string]string) (*testworld.Peer, *bubbleClaude) {
+func startCrewDay(t *testing.T, w *world, settings map[string]string) (*testworld.Peer, *terminalClaude) {
 	t.Helper()
 	writeCrewCharter(t, w, "trellis")
 	w.restart()
@@ -30,7 +30,7 @@ func crewDayInBubble(t *testing.T, w *world, settings map[string]string) (*testw
 	for key, value := range settings {
 		setSetting(t, app, key, value)
 	}
-	day := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
+	day := w.bootTerminalClaude(t, string(startCrew(t, cli, "trellis", "").SessionID))
 	day.reply("Ready. <!-- attn:state=idle -->")
 	return app, day
 }
@@ -813,7 +813,7 @@ func crewPriming(t *testing.T, cli *client.Client, session string) string {
 }
 
 func TestCrewEditsFromTheAppAreRevisionChecked(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "alder")
 		w.restart()
 		app := w.App()

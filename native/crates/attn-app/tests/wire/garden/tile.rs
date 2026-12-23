@@ -99,6 +99,17 @@ pub(super) fn document(
     })
 }
 
+/// A desktop beside a tile of a seed whose body is `body`.
+pub(in crate::wire) fn linking(body: String) -> World {
+    let linked = move || with(seed("s-link13", "Links"), |s| s.body.clone_from(&body));
+    let held = linked();
+    let mut world = start("s-link13", vec![held], move |request| {
+        document(request, linked(), Vec::new(), &[])
+    });
+    world.settle();
+    world
+}
+
 /// What the tile shows, as assistive tech reads it, in reading order.
 fn shown(world: &World) -> Vec<String> {
     world
@@ -501,10 +512,11 @@ fn refreshes_a_seed_tile_on_garden_changes_that_carry_no_seed_with_one_read_at_a
 
 #[test]
 fn a_seed_tile_copies_and_opens_a_file_its_body_links_as_the_seeds_own_file() {
-    use attn_protocol::{SeedFileTargetResult, SeedFileTargetResultMessage};
     let linked = || {
         with(seed("s-link11", "Linked plan"), |s| {
-            s.body = "Read [the report](report.pdf), not [the script](run.command).\n".into()
+            s.body = "Read [the report](report.pdf), not [the script](run.command).\n\n\
+                      Then [the notes](notes.md) and [the plan](file:///repo/plan.md).\n"
+                .into()
         })
     };
     let daemon = Daemon::scripted().state(InitialStateMessage {
@@ -517,22 +529,6 @@ fn a_seed_tile_copies_and_opens_a_file_its_body_links_as_the_seeds_own_file() {
     });
     daemon.on("seed_document_get", move |r| {
         document(r, linked(), Vec::new(), &[])
-    });
-    daemon.on("seed_file_target", |r: &Request| {
-        let target = r["relative_target"].as_str().unwrap();
-        let refused = r["purpose"] == "link" && target.ends_with(".command");
-        message(SeedFileTargetResultMessage {
-            request_id: r["request_id"].as_str().unwrap().into(),
-            success: !refused,
-            error: refused
-                .then(|| format!("{target:?} is not a safe Markdown document or image target")),
-            result: (!refused).then(|| SeedFileTargetResult {
-                relative_target: target.into(),
-                path: Some(format!("/notebook/seeds/s-link11/{target}")),
-                ..SeedFileTargetResult::default()
-            }),
-            ..SeedFileTargetResultMessage::new()
-        })
     });
     let mut world = World::start_sized(daemon, (1600.0, 900.0));
     world.open_desktop();
@@ -554,35 +550,32 @@ fn a_seed_tile_copies_and_opens_a_file_its_body_links_as_the_seeds_own_file() {
     assert!(world.opened_links().is_empty(), "copying opens nothing");
     assert!(world.runtime_is_at_rest());
 
-    let copies = world.daemon.sent_of("seed_file_target").len();
     world.gesture(|app| app.click(Target::role("link").name("the report")));
     world.settle();
 
-    let asked: Vec<_> = world
-        .daemon
-        .sent_of("seed_file_target")
-        .into_iter()
-        .skip(copies)
-        .map(|r| {
-            (
-                r["seed_id"].clone(),
-                r["relative_target"].clone(),
-                r["purpose"].clone(),
-            )
-        })
-        .collect();
+    let opened = world.daemon.sent_of("file_bring");
     assert_eq!(
-        asked,
-        vec![(json!("s-link11"), json!("report.pdf"), json!("link"))]
+        opened[0]["address"],
+        json!({"seed_file": {"seed_id": "s-link11", "filename": "report.pdf"}})
     );
     assert_eq!(
         world.opened_links(),
         vec!["file:///notebook/seeds/s-link11/report.pdf".to_owned()]
     );
+
+    for link in ["the notes", "the plan"] {
+        world.gesture(|app| app.click(Target::role("link").name(link)));
+        world.settle();
+    }
+    let read: Vec<_> = (world.daemon.sent_of("open_markdown").iter())
+        .map(|sent| sent["path"].clone())
+        .collect();
+    assert_eq!(read, ["/notebook/seeds/s-link11/notes.md", "/repo/plan.md"]);
+    assert!(world.opened_links().is_empty());
 }
 
 #[test]
-fn a_seed_tile_open_before_its_machine_joins_a_home_stops_opening_file_links_here() {
+fn a_seed_tile_open_before_its_machine_joins_a_home_opens_the_homes_file_not_the_one_here() {
     let disk = tempfile::tempdir().unwrap();
     let report = disk.path().canonicalize().unwrap().join("report.pdf");
     std::fs::write(&report, "%PDF").unwrap();
@@ -615,7 +608,7 @@ fn a_seed_tile_open_before_its_machine_joins_a_home_stops_opening_file_links_her
     world.gesture(|app| app.click(Target::role("link").name("the report")));
     world.settle();
 
-    assert!(world.opened_links().is_empty());
+    assert_eq!(world.opened_links(), ["file:///brought/report.pdf"]);
 }
 
 #[test]

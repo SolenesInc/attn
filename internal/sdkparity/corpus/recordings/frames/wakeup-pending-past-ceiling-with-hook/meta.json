@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/wakeup-pending-past-ceiling-with-hook",
+  "scenario_sha256": "125a17bcf885b08b1e324c2905aa921c7b85d789a23e6afd7ddf5e4c6044c4b4",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 610892,
+  "identical_runs": 10
+}

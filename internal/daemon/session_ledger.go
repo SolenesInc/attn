@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"strings"
 	"time"
 
@@ -117,7 +116,8 @@ func (d *Daemon) sessionLedgerPage(msg *protocol.SessionListMessage, wantFacets 
 	return result, nil
 }
 
-func (d *Daemon) handleSessionList(conn net.Conn, msg *protocol.SessionListMessage, callerProfile string) {
+func (d *Daemon) handleSessionList(call socketCall, msg *protocol.SessionListMessage) {
+	conn, callerProfile := call.conn, call.profile
 	req := *msg
 	if strings.TrimSpace(protocol.Deref(req.ProfileID)) == "" && callerProfile != "" {
 		req.ProfileID = protocol.Ptr(callerProfile)
@@ -163,7 +163,8 @@ func (d *Daemon) reopenVerdictsForPage(entries []protocol.SessionLedgerEntry) []
 	return resolved
 }
 
-func (d *Daemon) handleSessionShow(conn net.Conn, msg *protocol.SessionShowMessage, callerProfile string) {
+func (d *Daemon) handleSessionShow(call socketCall, msg *protocol.SessionShowMessage) {
+	conn, callerProfile := call.conn, call.profile
 	match, err := d.resolveSession(string(msg.SessionID), callerProfile)
 	if err != nil {
 		d.sendError(conn, sessionRefusal(string(msg.SessionID), err, errSessionNotFound).Error())
@@ -190,6 +191,18 @@ func (d *Daemon) handleSessionShow(conn net.Conn, msg *protocol.SessionShowMessa
 		result.Reopen = verdict.toProtocol()
 	}
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, SessionShowResult: result})
+}
+
+func (d *Daemon) registerSessionLedgerCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdSessionList, servedInRecovery, d.handleSessionList)
+	onSocketCall(commands, protocol.CmdSessionShow, servedInRecovery, d.handleSessionShow)
+	onSocket(commands, protocol.CmdSessionReopen, servedInRecovery, d.handleSessionReopen)
+	onApp(commands, protocol.CmdRetryLaunch, besideClient, refusedInRecovery, d.handleRetryLaunchWS)
+	onApp(commands, protocol.CmdSessionList, besideClient, servedInRecovery, d.sendSessionListWSResult)
+	onApp(commands, protocol.CmdSessionShow, besideClient, servedInRecovery, d.sendSessionShowWSResult)
+	onApp(commands, protocol.CmdResolveSessions, besideClient, servedInRecovery, d.sendResolveSessionsWSResult)
+	onApp(commands, protocol.CmdSessionReopen, besideClient, servedInRecovery, d.sendSessionReopenWSResult)
+	onApp(commands, protocol.CmdTerminalReadText, besideClient, servedInRecovery, d.sendTerminalReadTextWSResult).quiet()
 }
 
 func (d *Daemon) sendSessionListWSResult(client *wsClient, msg *protocol.SessionListMessage) {

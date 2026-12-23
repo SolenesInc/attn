@@ -1,0 +1,99 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "say hello"
+        },
+        {
+          "await": "callback:canUseTool"
+        },
+        {
+          "call": "mcpServerStatus",
+          "as": "status"
+        },
+        {
+          "await": "call:status"
+        },
+        {
+          "await": "error"
+        },
+        {
+          "resolve": "late"
+        },
+        {
+          "call": "mcpServerStatus"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "Bash",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        },
+        "wait": "late"
+      }
+    ]
+  },
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "ask": {
+        "type": "control_request",
+        "request_id": "a1",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "Bash",
+          "input": {
+            "command": "true"
+          },
+          "tool_use_id": "toolu_ask1"
+        }
+      }
+    },
+    {
+      "expect": "control_request/mcp_status"
+    },
+    {
+      "emit_raw": "42"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {
+            "mcpServers": []
+          }
+        }
+      }
+    },
+    {
+      "ignore_eof": true
+    },
+    {
+      "ignore_sigterm": true
+    }
+  ]
+}

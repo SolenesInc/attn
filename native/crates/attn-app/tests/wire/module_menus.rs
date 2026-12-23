@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use attn_protocol::{
     InitialStateMessage, ModuleCommandRunResult, ModuleScreen, ModuleSourceEvent,
-    RunModuleCommandResultEvent,
+    RunModuleCommandResultEvent, SessionRegisteredMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
@@ -509,4 +509,97 @@ fn a_fields_onfocus_after_attn_focus_and_a_popovers_onhover_tell_the_home_no_pre
     world.settle_until("onHover's command reaches the home", |world| {
         sent_from(world) == [(json!("focus"), true), (json!("peek"), true)]
     });
+}
+
+/// A part whose hover runs the module's `send`, over room for each agent, a line below it, and the
+/// agents, which turn around while the window follows. A press on the part makes it follow.
+const RUNS_ON_HOVER: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local store = require("@attn/store")
+local agents = store.of("attn").list("sessions", {
+	order = function(s, read)
+		return { "all", if read.value("window", "following") == (s.id == "a1") then 1 else 0 }
+	end,
+	row = function(s)
+		return ui.text(s.id)
+	end,
+})
+return {
+	render = function()
+		return ui.col({ grow = 1, minH = 0 }, {
+			ui.row({ key = "h.pill", w = 60, h = 20, onHover = function()
+				attn.run("send", { from = "hover" })
+			end, onPress = function()
+				attn.run("session.follow", { on = true })
+			end }, { ui.text("pill") }),
+			ui.col({ key = "h.room", h = 40 * agents:count("all") }),
+			ui.row({ key = "h.below", h = 20 }, { ui.text("below") }),
+			ui.list({ key = "all", from = agents }),
+		})
+	end,
+}
+"#;
+
+fn with_the_hovers_sidebar(agents: &[&str]) -> World {
+    let agents = agents.iter().map(|id| session(id, "working")).collect();
+    let mut message = with_the_menus_sidebar(one_desktop(agents));
+    (message.settings.as_mut().expect("settings"))
+        .insert("sidebar.screen".into(), "hovers/hovers".into());
+    let mut world = World::start(Daemon::scripted().state(message));
+    world.daemon.emit(ModuleSourceEvent {
+        module: "hovers".into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([("hovers.luau".to_owned(), RUNS_ON_HOVER.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "hovers".into(),
+            place: "sidebar".into(),
+            script: Some("hovers.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    });
+    world.daemon.on("run_module_command", |_| Vec::new());
+    world.settle_until("the screen draws", |world| {
+        world.screen().find(Target::key("all/a1")).is_some()
+    });
+    world
+}
+
+/// The tops that the part keyed `key` passed through, each once in a row.
+fn tops_of(rec: &rune::motion_gate::Recording, key: &str) -> Vec<f32> {
+    let track = (rec.tracks.iter())
+        .find(|track| track.path.ends_with(key))
+        .unwrap_or_else(|| panic!("{key} is drawn"));
+    let mut tops: Vec<f32> = track.frames.iter().map(|(_, at)| at.rect[1]).collect();
+    tops.dedup();
+    tops
+}
+
+#[test]
+fn an_agent_that_starts_after_a_hover_ran_a_command_moves_the_screen_at_once() {
+    let mut world = with_the_hovers_sidebar(&["a1"]);
+    let [x, y, w, h] = (world.screen().bounds(Target::key("h.pill"))).expect("the pill");
+
+    let rec = world.record(60.0, 0.5, |daemon, app| {
+        app.move_to((x + w / 2.0, y + h / 2.0));
+        daemon.emit(SessionRegisteredMessage {
+            session: session("a2", "working"),
+            ..SessionRegisteredMessage::new()
+        });
+    });
+
+    assert_eq!(sent_from(&world), [(json!("hover"), true)]);
+    let tops = tops_of(&rec, "h.below");
+    assert_eq!(tops.len(), 2, "it moves once: {tops:?}");
+}
+
+#[test]
+fn the_rows_that_a_press_puts_in_another_order_slide_there() {
+    let mut world = with_the_hovers_sidebar(&["a1", "a2"]);
+
+    let rec = world.record(60.0, 0.5, |_, app| app.click(Target::key("h.pill")));
+
+    let tops = tops_of(&rec, "all%2Fa1");
+    assert!(tops.len() > 2, "it jumps: {tops:?}");
 }

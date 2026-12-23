@@ -301,7 +301,7 @@ struct Held {
     frame: Frame,
 }
 
-pub(crate) fn follow(state: &mut State) {
+pub(crate) fn follow(state: &mut State, tiles_moved: bool) {
     if state.window.tile.is_some() {
         return;
     }
@@ -347,18 +347,21 @@ pub(crate) fn follow(state: &mut State) {
         |desktop: &str, leaf: &str| (wanted.iter()).any(|w| w.desktop == desktop && w.leaf == leaf);
     let mut hidden_keys = Vec::new();
     for pooled in &mut pool.windows {
-        if let Some(held) = &mut pooled.held
-            && !is_wanted(&held.desktop, &held.leaf)
-            && let Some((_, to)) = (facts.moved_tiles.iter())
-                .find(|(from, _)| from.desktop == held.desktop && from.tile == held.leaf)
-            && is_wanted(&to.desktop, &to.tile)
-        {
-            held.desktop.clone_from(&to.desktop);
-            held.leaf.clone_from(&to.tile);
-            let (desktop, leaf) = (to.desktop.clone(), to.tile.clone());
-            pooled.window.update(changes(Box::new(move |state, tx| {
-                move_tile_window(state, desktop, leaf, tx);
-            })));
+        if tiles_moved && let Some(held) = &mut pooled.held {
+            let mut moved = false;
+            for (from, to) in facts.moved_tiles.iter() {
+                if from.desktop == held.desktop && from.tile == held.leaf {
+                    held.desktop.clone_from(&to.desktop);
+                    held.leaf.clone_from(&to.tile);
+                    moved = true;
+                }
+            }
+            if moved && is_wanted(&held.desktop, &held.leaf) {
+                let (desktop, leaf) = (held.desktop.clone(), held.leaf.clone());
+                pooled.window.update(changes(Box::new(move |state, tx| {
+                    move_tile_window(state, desktop, leaf, tx);
+                })));
+            }
         }
         let gone = (pooled.held.as_ref()).is_some_and(|held| !is_wanted(&held.desktop, &held.leaf));
         if gone && !pooled.closed {
@@ -433,7 +436,7 @@ fn forget(state: &mut State, key: &str) {
     if let Some(pooled) = pool.windows.iter_mut().find(|p| p.key == key) {
         pooled.closed = true;
     }
-    follow(state);
+    follow(state, false);
 }
 
 pub(crate) fn to_main(state: &State, update: Update) -> bool {

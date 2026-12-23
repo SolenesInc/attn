@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -13,10 +13,12 @@ use serde_json::Value;
 
 use crate::State;
 use crate::settings::route::{ChipSaid, ChipWords};
+use crate::shell::Holder;
 
 mod approval;
 mod cards;
 mod composer_md;
+mod files;
 mod minimap;
 mod permission;
 mod pictures;
@@ -26,7 +28,8 @@ mod state_line;
 mod talk;
 
 pub(crate) use cards::{
-    in_view as cards_in_view, screen_at as card_screen_at, shown as cards_shown, subjects_shown,
+    asks_named, in_view as cards_in_view, screen_at as card_screen_at, shown as cards_shown,
+    subjects_shown,
 };
 pub(crate) use state_line::{model_id, next_change};
 pub(crate) use talk::{composer_key, model_target, session_of_target};
@@ -51,6 +54,7 @@ pub(crate) struct Tiles {
     stash_menu: Option<talk::StashMenu>,
     history_popover: Option<talk::HistoryPopover>,
     permission_menu: Option<permission::PermissionMenu>,
+    dragged_over: Option<String>,
     rules: rules::Rules,
     covered: bool,
     revision: u64,
@@ -120,6 +124,8 @@ pub(crate) fn reads(state: &State) -> Reads<'_> {
 struct Tile {
     chat: Option<Arc<Chat>>,
     items: Vec<Item>,
+    answers_shown: HashSet<String>,
+    cards_draw: BTreeMap<String, bool>,
     live: LiveCalls,
     generation: u64,
     open: HashSet<String>,
@@ -320,13 +326,19 @@ impl Tile {
         row.holds_waiting() || self.open.contains(key)
     }
 
-    fn follow(&mut self, session: &str, chat: Option<&Arc<Chat>>) -> bool {
+    fn follow(
+        &mut self,
+        session: &str,
+        chat: Option<&Arc<Chat>>,
+        answers_shown: HashSet<String>,
+    ) -> bool {
         let same = match (&self.chat, chat) {
             (Some(held), Some(chat)) => Arc::ptr_eq(held, chat),
             (None, None) => true,
             _ => false,
-        };
+        } && self.answers_shown == answers_shown;
         if !same {
+            self.answers_shown = answers_shown;
             self.chat = chat.cloned();
             self.read(session);
         }
@@ -370,6 +382,9 @@ impl Tile {
         let mut raw: Vec<Item> = Vec::with_capacity(self.items.len().max(64));
         for (i, row) in chat.rows().enumerate() {
             if row.kind().is_none() || i >= live.from && !live.open && folds_into_live_line(row) {
+                continue;
+            }
+            if field_str(row.value(), "ask").is_some_and(|ask| self.answers_shown.contains(ask)) {
                 continue;
             }
             let id = row.id();
@@ -586,7 +601,17 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             chats.tiles.insert(session.clone(), tile);
         }
         let tile = chats.tiles.get_mut(&session).expect("inserted above");
-        if tile.follow(&session, state.facts.chats.get(&session)) {
+        let chat = state.facts.chats.get(&session);
+        let answers_shown = chat.map_or_else(HashSet::new, |chat| {
+            cards::answers_shown(
+                &state.facts,
+                &state.scripts,
+                &session,
+                chat,
+                &mut tile.cards_draw,
+            )
+        });
+        if tile.follow(&session, chat, answers_shown) {
             chats.revision += 1;
         }
         for work_id in tile.work_rows_needing_unfold(&session) {
@@ -663,12 +688,13 @@ fn list_key(pane: &str) -> String {
 
 pub(crate) fn body(
     tiles: &Tiles,
-    (pane, session, held): (&str, &str, bool),
+    (holder, session, held): (&Holder, &str, bool),
     (facts, chip): (&attn_client::Facts, Option<&ChipWords>),
     pictures: &crate::markdown::images::Pictures,
     now_ms: i64,
     t: &Tokens,
 ) -> El {
+    let pane = holder.pane.as_str();
     let chat = facts.chats.get(session);
     let (Some(chat), Some(tile), Some(talk)) = (
         chat.filter(|chat| chat.held()),
@@ -758,12 +784,17 @@ pub(crate) fn body(
                 ))
                 .child(words(bot.name.clone(), Type::PageTitle, t.text_primary).single_line())
                 .children(no_instructions.then(|| {
-                    words("No instructions yet.", Type::Body, t.text_secondary).single_line()
+                    words(
+                        format!("Tell {} what it is for.", bot.name),
+                        Type::Body,
+                        t.text_secondary,
+                    )
+                    .wrap()
                 }))
                 .children(no_instructions.then(|| {
                     El::from(
-                        attn_ui::system::Button::new("Write instructions")
-                            .look(attn_ui::system::Look::Primary)
+                        attn_ui::system::Button::new("Or write instructions")
+                            .look(attn_ui::system::Look::Quiet)
                             .size(attn_ui::system::Size::Regular)
                             .on_press(move |state: &mut State, tx: &mut Tx| {
                                 if let Err(why) =
@@ -799,7 +830,7 @@ pub(crate) fn body(
         .children(scroll_pill);
     let offline = state_line::offline_banner(pane, chat, facts, t);
     let meter = state_line::context_meter(pane, chat, t);
-    col()
+    let body = col()
         .key(format!("tile.{pane}.chat.body"))
         .w_full()
         .grow(1.0)
@@ -814,7 +845,18 @@ pub(crate) fn body(
             (chip, offline, live_card, meter),
             bot.map(|b| b.name.as_str()),
             t,
-        ))
+        ));
+    files::drop_zone(
+        body,
+        (holder.clone(), session),
+        tiles.dragged_over.as_deref() == Some(session),
+        t,
+    )
+}
+
+pub(crate) fn opening(state: &State, session: &str) -> bool {
+    (state.facts.chats.get(session))
+        .is_none_or(|chat| !chat.held() && !matches!(chat.live(), Live::Ended(_)))
 }
 
 pub(crate) type Chip = (String, ChipWords);
@@ -951,20 +993,67 @@ pub(crate) fn paste(state: &mut State, text: &str, tx: &mut Tx) -> bool {
     true
 }
 
+pub(crate) fn paste_attached(
+    state: &mut State,
+    (session, pane): (&str, &str),
+    content: &rune::ClipboardContent,
+    tx: &mut Tx,
+) -> bool {
+    attach_files(state, (session, pane), content, tx)
+        || attach_picture(state, (session, pane), content, tx)
+}
+
+pub(crate) fn paste_files(
+    state: &mut State,
+    content: &rune::ClipboardContent,
+    tx: &mut Tx,
+) -> bool {
+    !crate::held_shell::focused(tx.focused())
+        && held(state)
+            .is_some_and(|(session, pane)| attach_files(state, (&session, &pane), content, tx))
+}
+
 pub(crate) fn paste_picture(
     state: &mut State,
     content: &rune::ClipboardContent,
     tx: &mut Tx,
 ) -> bool {
-    if !content.text().is_empty() || crate::held_shell::focused(tx.focused()) {
+    !crate::held_shell::focused(tx.focused())
+        && held(state)
+            .is_some_and(|(session, pane)| attach_picture(state, (&session, &pane), content, tx))
+}
+
+fn attach_files(
+    state: &mut State,
+    (session, pane): (&str, &str),
+    content: &rune::ClipboardContent,
+    tx: &mut Tx,
+) -> bool {
+    if content.files().is_empty() {
         return false;
     }
-    let (Some(image), Some((session, pane))) = (content.image(), held(state)) else {
+    leave_stash_menu(state, session, pane);
+    files::add(state, session, content.files(), tx);
+    tx.focus(talk::composer_key(pane), false);
+    state.tick(tx);
+    true
+}
+
+fn attach_picture(
+    state: &mut State,
+    (session, pane): (&str, &str),
+    content: &rune::ClipboardContent,
+    tx: &mut Tx,
+) -> bool {
+    if !content.text().is_empty() {
+        return false;
+    }
+    let Some(image) = content.image() else {
         return false;
     };
-    leave_stash_menu(state, &session, &pane);
-    pictures::add(state, &session, image, tx);
-    tx.focus(talk::composer_key(&pane), false);
+    leave_stash_menu(state, session, pane);
+    pictures::add(state, session, image, tx);
+    tx.focus(talk::composer_key(pane), false);
     state.tick(tx);
     true
 }

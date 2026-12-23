@@ -85,7 +85,7 @@ commands:
     effect: act
     upfront: true
     doc: |
-      Saves a PNG of the tile showing the surface or module screen, in the state the user sees now, and returns the file and its size. Through attn's tools it returns the picture too when your harness displays tool images. The picture is one pixel a point, matching the coordinates `surface_press` takes. Pass a session surface id (such as `sf-7k3f9m`, needs `surfaces_enabled`) or `<module>/<screen>` (needs `modules_enabled`). An open menu is not in the picture.
+      Saves a PNG of the tile showing the surface or module screen, in its state now, and returns the file and its size. The tile can be out of the user's view on their desktop. Through attn's tools it returns the picture too when your harness displays tool images. The picture is one pixel a point, matching the coordinates `surface_press` takes. Pass a session surface id (such as `sf-7k3f9m`, needs `surfaces_enabled`) or `<module>/<screen>` (needs `modules_enabled`). An open menu is not in the picture.
     args:
       - {name: surface, type: name, required: true, cli: pos, placeholder: "<id|module/screen>", doc: "a session surface id or <module>/<screen>"}
       - {name: to, type: path, cli: "--to", placeholder: "<file.png>", doc: "where to save the PNG"}
@@ -95,7 +95,7 @@ commands:
     errors:
       - {code: not_found, fix: "Name a surface listed by surface_ls, or a module and one of its screens as <module>/<screen>."}
       - {code: not_shown, fix: "Do what the message says."}
-      - {code: app_unavailable, fix: "The app did not answer: ask the user to show the tile in a visible window, then try again."}
+      - {code: app_unavailable, fix: "Try again when the user has attn's window on screen."}
       - {code: bad_capture, fix: "Take the picture again."}
       - {code: write_failed, fix: "Pass a {to} in a folder you can write to."}
 
@@ -118,7 +118,7 @@ commands:
     errors:
       - {code: not_found, fix: "Name a surface listed by surface_ls, or a module and one of its screens as <module>/<screen>."}
       - {code: not_shown, fix: "Do what the message says."}
-      - {code: app_unavailable, fix: "The app did not answer: ask the user to show the tile in a visible window, then try again."}
+      - {code: app_unavailable, fix: "Try again when the user has attn's window on screen."}
       - {code: unknown_key, fix: "Use a key name the message lists."}
       - {code: refused, fix: "The tile refused the press; the message says why."}
 

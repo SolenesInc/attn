@@ -6,12 +6,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
 
+	"github.com/victorarias/attn/internal/ask"
 	"github.com/victorarias/attn/internal/bot"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
@@ -27,12 +31,15 @@ const (
 	botsModule      = "bots"
 	botChangeScreen = "change"
 	botRunScreen    = "run"
+	botAskScreen    = "question"
+	botAskCards     = "ask/"
 )
 
 type botChange struct {
 	store.BotChange
 	model  string
 	effort string
+	from   protocol.SessionID
 }
 
 func (d *Daemon) botCommands() map[string]command.Handler {
@@ -110,7 +117,7 @@ func (d *Daemon) runBotSet(ctx context.Context, c command.Caller, a command.BotS
 	if err != nil {
 		return nil, err
 	}
-	change := botChange{BotChange: store.BotChange{Description: a.Description, Instructions: a.Instructions}, model: a.Model, effort: a.Effort}
+	change := botChange{BotChange: store.BotChange{Description: a.Description, Instructions: a.Instructions}, model: a.Model, effort: a.Effort, from: c.Session}
 	if a.Name != "" {
 		change.Name = &a.Name
 	}
@@ -126,7 +133,7 @@ func (d *Daemon) runBotRevert(_ context.Context, c command.Caller, a command.Bot
 	if err != nil {
 		return nil, err
 	}
-	b, err := d.revertBot(profile, a.Bot, a.What, int(protocol.Deref(a.Version)))
+	b, err := d.revertBot(profile, a.Bot, a.What, int(protocol.Deref(a.Version)), c.Session)
 	if err != nil {
 		return nil, err
 	}
@@ -215,6 +222,7 @@ func (d *Daemon) setBot(ctx context.Context, profile, ref string, change botChan
 	if err != nil {
 		return bot.Bot{}, err
 	}
+	change.By = d.changeAuthorOf(current, change.from)
 	if change.Name != nil {
 		name, err := bot.ParseName(*change.Name)
 		if err != nil {
@@ -254,12 +262,12 @@ func (d *Daemon) setBot(ctx context.Context, profile, ref string, change botChan
 	return saved.Bot, nil
 }
 
-func (d *Daemon) revertBot(profile, ref, what string, only int) (bot.Bot, error) {
+func (d *Daemon) revertBot(profile, ref, what string, only int, from protocol.SessionID) (bot.Bot, error) {
 	current, err := d.botNamed(profile, ref)
 	if err != nil {
 		return bot.Bot{}, err
 	}
-	reverted, version, err := d.profileStore(profile).RevertBot(current.ID, what, only, busFact(FactBotChanged, current.ID))
+	reverted, version, err := d.profileStore(profile).RevertBot(current.ID, what, only, d.changeAuthorOf(current, from), busFact(FactBotChanged, current.ID))
 	switch {
 	case errors.Is(err, store.ErrBotNothingToRevert):
 		return bot.Bot{}, command.Refuse(botNoneBefore, "attn keeps no %s of %s from before the newest change", what, current.Name)
@@ -271,6 +279,49 @@ func (d *Daemon) revertBot(profile, ref, what string, only int) (bot.Bot, error)
 	d.announceCommitted()
 	d.placeBotChange(reverted, version)
 	return reverted, nil
+}
+
+func (d *Daemon) botInstructionsNote(session protocol.SessionID, sent *int) (string, *int) {
+	b, ok := d.botRunning(session)
+	if !ok {
+		return "", nil
+	}
+	note, _, err := d.othersChangedInstructions(b, sent)
+	if err != nil {
+		d.logf("bots: read what changed in the instructions of %s since version %d: %v", b.ID, *sent, err)
+		return "", nil
+	}
+	return note, &b.InstructionsVersion
+}
+
+// othersChangedInstructions is the note on what others changed in the bot's instructions since version had, "" for none,
+// and the version that their newest change made.
+func (d *Daemon) othersChangedInstructions(b bot.Bot, had *int) (note string, newest int, err error) {
+	if had == nil || *had == b.InstructionsVersion {
+		return "", 0, nil
+	}
+	versions, err := d.store.BotVersions(b.ID)
+	if err != nil {
+		return "", 0, err
+	}
+	kept := slices.DeleteFunc(versions, func(v bot.Version) bool { return v.What != bot.Instructions })
+	slices.Reverse(kept)
+	unread, ok := bot.UnreadChange(kept, *had)
+	if !ok {
+		return "", 0, nil
+	}
+	return prompts.RenderText("session", "instructions-note", prompts.Values{
+		"reverted": strconv.FormatBool(unread.Reverted), "unlisted": strconv.FormatBool(unread.Unlisted),
+		"taken_out": strings.Join(unread.TakenOut, "\n"), "put_in": strings.Join(unread.PutIn, "\n"),
+	}), unread.Newest, nil
+}
+
+func (d *Daemon) placeBotQuestion(b bot.Bot, asked protocol.Ask) {
+	if err := d.placeBotCard(b, botAskScreen, botAskCards+asked.ID, map[string]any{"ask": asked.ID}, "Asked you: "+ask.Plain(asked.Subject)); err != nil {
+		d.logf("bots: place the card of the ask %s of %s: %v", asked.ID, b.ID, err)
+		return
+	}
+	d.showOpenQuestion(b)
 }
 
 func (d *Daemon) placeBotCard(b bot.Bot, screen, key string, subject map[string]any, text string) error {
@@ -310,6 +361,19 @@ func (d *Daemon) removeBot(profile, ref string) (bot.Bot, error) {
 	return b, nil
 }
 
+func (d *Daemon) registerBotCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdBotVersionsGet, besideClient, servedInRecovery, d.handleBotVersionsGet).quiet()
+	onApp(commands, protocol.CmdBotNew, besideClient, servedInRecovery, d.handleBotMessage)
+	onApp(commands, protocol.CmdBotSet, besideClient, servedInRecovery, d.handleBotMessage)
+	onApp(commands, protocol.CmdBotRevert, besideClient, servedInRecovery, d.handleBotMessage)
+	onApp(commands, protocol.CmdBotRemove, besideClient, servedInRecovery, d.handleBotMessage)
+	onApp(commands, protocol.CmdRoutineNew, besideClient, servedInRecovery, d.handleRoutineMessage)
+	onApp(commands, protocol.CmdRoutineSet, besideClient, servedInRecovery, d.handleRoutineMessage)
+	onApp(commands, protocol.CmdRoutineRemove, besideClient, servedInRecovery, d.handleRoutineMessage)
+	onApp(commands, protocol.CmdRoutineRun, besideClient, servedInRecovery, d.handleRoutineMessage)
+	onApp(commands, protocol.CmdRoutineRevert, besideClient, servedInRecovery, d.handleRoutineMessage)
+}
+
 func (d *Daemon) handleBotMessage(client *wsClient, msg any) {
 	profile := client.selectedProfile()
 	var requestID string
@@ -325,7 +389,7 @@ func (d *Daemon) handleBotMessage(client *wsClient, msg any) {
 	case *protocol.BotRevertMessage:
 		requestID = m.RequestID
 		act = func() error {
-			_, err := d.revertBot(profile, m.Bot, string(m.What), protocol.Deref(m.Version))
+			_, err := d.revertBot(profile, m.Bot, string(m.What), protocol.Deref(m.Version), "")
 			return err
 		}
 	case *protocol.BotRemoveMessage:

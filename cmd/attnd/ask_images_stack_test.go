@@ -2,13 +2,11 @@ package main_test
 
 import (
 	"bytes"
-	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/ask"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
@@ -50,8 +48,9 @@ func TestAnAsksImagesFromAnOutpostAgentsToolOrCLIShowAtTheHomeAfterTheSourceIsGo
 	}
 
 	removeAll(t, shop)
+	viewer := o.pair.Home.TrustedApp()
 	for from, id := range asks {
-		if got := askImage(t, o.pair.App, id, filepath.Join(shop, "shots", "before.png")); !bytes.Equal(got, shot) {
+		if got := o.pair.Home.ReadFile(viewer, testworld.PictureOf(id, filepath.Join(shop, "shots", "before.png"))); !bytes.Equal(got, shot) {
 			t.Fatalf("%q: the home shows %d bytes for the outpost's image after it was deleted, want its %d", from, len(got), len(shot))
 		}
 	}
@@ -89,10 +88,10 @@ func TestAnImageCopyThatFailsPartwayIsNotShownAndIsRetriedOnTheNextStart(t *test
 
 	s.Stop()
 	s.StartWritingFilesOfAtMost(aboveTheDaemonsOwnFilesBelowTheLargeImage)
-	if partial := askImageResult(s.App(), earlier.ID, s.Path("work", "large.png")); partial.Success {
-		t.Fatalf("with the disk refusing the large copy partway, the ask shows %d base64 bytes for it, want no image", len(protocol.Deref(partial.DataBase64)))
+	if partial := testworld.OpenFile(s.TrustedApp(), testworld.PictureOf(earlier.ID, s.Path("work", "large.png"))); partial.Success {
+		t.Fatalf("with the disk refusing the large copy partway, the ask opens %d bytes for it, want no image", partial.File.Bytes)
 	}
-	if got := askImage(t, s.App(), earlier.ID, s.Path("work", "small.png")); !bytes.Equal(got, small) {
+	if got := s.ReadFile(s.TrustedApp(), testworld.PictureOf(earlier.ID, s.Path("work", "small.png"))); !bytes.Equal(got, small) {
 		t.Fatalf("the small image shows %d bytes, want its %d", len(got), len(small))
 	}
 	later := writeImage(t, s.Path("work", "later.png"), 512)
@@ -100,13 +99,13 @@ func TestAnImageCopyThatFailsPartwayIsNotShownAndIsRetriedOnTheNextStart(t *test
 	s.Stop()
 	s.Start()
 	removeAll(t, s.Path("work"))
-	if got := askImage(t, s.App(), earlier.ID, s.Path("work", "large.png")); !bytes.Equal(got, large) {
+	if got := s.ReadFile(s.TrustedApp(), testworld.PictureOf(earlier.ID, s.Path("work", "large.png"))); !bytes.Equal(got, large) {
 		t.Fatalf("on the next start the large image shows %d bytes, want its %d", len(got), len(large))
 	}
-	if got := askImage(t, s.App(), earlier.ID, s.Path("work", "small.png")); !bytes.Equal(got, small) {
+	if got := s.ReadFile(s.TrustedApp(), testworld.PictureOf(earlier.ID, s.Path("work", "small.png"))); !bytes.Equal(got, small) {
 		t.Fatalf("on the next start the small image shows %d bytes, want its %d", len(got), len(small))
 	}
-	if got := askImage(t, s.App(), earlier.ID, s.Path("work", "later.png")); !bytes.Equal(got, later) {
+	if got := s.ReadFile(s.TrustedApp(), testworld.PictureOf(earlier.ID, s.Path("work", "later.png"))); !bytes.Equal(got, later) {
 		t.Fatalf("an image that appeared after a start shows %d bytes after the next, want its %d", len(got), len(later))
 	}
 }
@@ -114,25 +113,6 @@ func TestAnImageCopyThatFailsPartwayIsNotShownAndIsRetriedOnTheNextStart(t *test
 func turnAsksOn(app *testworld.Peer) {
 	testworld.Request(app, protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: "asks_enabled", Value: "true", RequestID: protocol.Ptr("asks-on")},
 		protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return protocol.Deref(m.RequestID) == "asks-on" })
-}
-
-func askImageResult(app *testworld.Peer, askID, path string) protocol.AskImageResultMessage {
-	requestID := uuid.NewString()
-	return testworld.Request(app, protocol.AskImageMessage{Cmd: protocol.CmdAskImage, RequestID: requestID, AskID: askID, Path: path},
-		protocol.EventAskImageResult, func(r protocol.AskImageResultMessage) bool { return r.RequestID == requestID })
-}
-
-func askImage(t *testing.T, app *testworld.Peer, askID, path string) []byte {
-	t.Helper()
-	result := askImageResult(app, askID, path)
-	if !result.Success {
-		t.Fatalf("image %s of %s: %s", path, askID, protocol.Deref(result.Error))
-	}
-	data, err := base64.StdEncoding.DecodeString(protocol.Deref(result.DataBase64))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return data
 }
 
 func writeImage(t *testing.T, path string, size int) []byte {

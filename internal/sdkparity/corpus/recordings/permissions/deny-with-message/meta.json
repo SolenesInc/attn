@@ -1,9 +1,9 @@
 {
   "scenario": "permissions/deny-with-message",
   "scenario_sha256": "6e42c5d3127188ac5fe46e046ae773cf91bc1aa40a6dc3b59dfb4764639f2255",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 327,
+  "duration_ms": 345,
   "identical_runs": 10
 }

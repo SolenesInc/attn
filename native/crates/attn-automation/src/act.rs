@@ -66,6 +66,9 @@ struct Drag {
 struct Scroll {
     #[serde(flatten)]
     over: Aimed,
+    #[serde(default)]
+    dx: f32,
+    #[serde(default)]
     dy: f32,
 }
 
@@ -240,7 +243,7 @@ pub fn act<S: 'static>(
             pointer(rt, &scroll.over, |rt, (x, y)| {
                 hooks.acted();
                 rt.wheel_event(
-                    WheelEvent::new(0.0, -scroll.dy)
+                    WheelEvent::new(-scroll.dx, -scroll.dy)
                         .at(x, y)
                         .phase(GesturePhase::Ended),
                 );

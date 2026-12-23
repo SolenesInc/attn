@@ -210,6 +210,7 @@ export type ChatTurnRowTag = "turn";
 
 export interface ChatUserRow {
     readonly _tag:      ChatUserRowTag;
+    readonly ask?:      string;
     readonly at?:       number;
     readonly author?:   Author;
     readonly entry:     number;

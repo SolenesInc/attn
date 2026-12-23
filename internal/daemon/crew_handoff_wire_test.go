@@ -42,12 +42,12 @@ func crewLetters(t *testing.T, w *world, member string) []string {
 }
 
 func TestAPlainHandoffClosesTheSessionWithNoSuccessor(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		app, cli := w.App(), w.Client()
 		day := startCrew(t, cli, "trellis", "")
-		w.bootBubbleClaude(t, string(day.SessionID))
+		w.bootTerminalClaude(t, string(day.SessionID))
 		before := crewSessionCount(t, cli)
 		ended := crewHandoff(t, cli, string(day.SessionID), "The work is settled.", false)
 		if protocol.Deref(ended.Outcome) != protocol.CrewDayCloseClosed || ended.SessionID != nil || ended.SuccessorError != nil {
@@ -66,18 +66,18 @@ func TestAPlainHandoffClosesTheSessionWithNoSuccessor(t *testing.T) {
 }
 
 func TestCrewCanFileTwoLettersWithinTheSameMinute(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		legacy := time.Now().UTC().Format(crew.HandoffStampLayout) + "-trellis.md"
 		writeCrewHomeFile(t, w, "trellis", filepath.Join(crew.HandoffsDirName, legacy), "The old letter.\n")
 		w.restart()
 		cli, app := w.Client(), w.App()
 		first := startCrew(t, cli, "trellis", "")
-		w.bootBubbleClaude(t, string(first.SessionID))
+		w.bootTerminalClaude(t, string(first.SessionID))
 		one := crewHandoff(t, cli, string(first.SessionID), "The first letter.\n", false)
 		w.advance(time.Nanosecond)
 		second := startCrew(t, cli, "trellis", "")
-		w.bootBubbleClaude(t, string(second.SessionID))
+		w.bootTerminalClaude(t, string(second.SessionID))
 		two := crewHandoff(t, cli, string(second.SessionID), "The second letter.\n", false)
 		listed := testworld.Request(app, protocol.CrewHandoffsGetMessage{Cmd: protocol.CmdCrewHandoffsGet, Member: "trellis", RequestID: protocol.Ptr("letters")},
 			protocol.EventCrewHandoffsGetResult, func(r protocol.CrewHandoffsGetResultMessage) bool { return r.RequestID == "letters" })

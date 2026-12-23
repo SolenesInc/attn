@@ -1,9 +1,9 @@
 {
   "scenario": "hooks/user-prompt-block",
   "scenario_sha256": "488fab9a1f08e941619a1a9f7444b31dd617925d130e1abace5a3f1610119924",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 278,
+  "duration_ms": 280,
   "identical_runs": 10
 }

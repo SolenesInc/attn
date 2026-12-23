@@ -1,12 +1,14 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
 use attn_app::browser::chrome::SiteCookies;
 use attn_app::browser::{
-    self, Alert, AlertKind, BrowserHost, Control, Followed, Heard, LinkOpens, OpenTabs, PageId,
-    PickLayer, Placement, Tab,
+    self, Alert, AlertKind, BrowserHost, Capture, Control, Devices, Download, DownloadState,
+    Entered, Followed, Heard, History, LinkOpens, OpenTabs, PageId, PickLayer, Placement, Question,
+    Step, Tab, Wish,
 };
 use attn_app::{Action, Binding, Keymap, Zoom};
 use attn_client::TileKey;
@@ -59,6 +61,7 @@ pub(super) enum Asked {
 
 /// Cookies the window gave the web engine, each batch with its attn profile.
 type GivenCookies = Vec<(String, Vec<SiteCookies>)>;
+type TabOpeners = Vec<(String, Option<String>)>;
 
 /// What the window asked of the web engine, by page, in order.
 #[derive(Clone, Default)]
@@ -68,6 +71,21 @@ pub(super) struct Engine {
     extensions_changed: Rc<RefCell<Vec<String>>>,
     cookies: Rc<RefCell<GivenCookies>>,
     kept: Rc<RefCell<HashSet<TileKey>>>,
+    files: Rc<RefCell<Vec<FileAsked>>>,
+    person_navigations: Rc<RefCell<Vec<String>>>,
+    tab_openers: Rc<RefCell<TabOpeners>>,
+    answers: Rc<RefCell<Vec<(u64, bool)>>>,
+    /// The addresses one step back and one step forward in the shown tab's history.
+    beside: Rc<RefCell<[Option<String>; 2]>>,
+}
+
+/// What the window asked of the web engine about a download.
+#[derive(Clone, Debug, PartialEq)]
+enum FileAsked {
+    Cancel(String, u32),
+    Confirm(String, u32, bool),
+    Open(PathBuf),
+    Show(PathBuf),
 }
 
 impl Engine {
@@ -82,13 +100,22 @@ impl Engine {
         self.cookies.take()
     }
 
+    /// The answers to pages' questions the window gave the engine since the last call.
+    pub(super) fn take_answers(&self) -> Vec<(u64, bool)> {
+        self.answers.take()
+    }
+
     /// Whether the engine holds what the tile's closed page left for the tile's next one.
     pub(super) fn keeps(&self, page: &PageId) -> bool {
         matches!(page, PageId::Tile(tile) if self.kept.borrow().contains(tile))
     }
 
+    fn take_tab_openers(&self) -> TabOpeners {
+        self.tab_openers.take()
+    }
+
     /// What the window asked of the browser tile's page since the last call.
-    fn take(&self) -> Vec<Asked> {
+    pub(super) fn take(&self) -> Vec<Asked> {
         let mut all = self.asked.borrow_mut();
         let (tile, asks) = std::mem::take(&mut *all)
             .into_iter()
@@ -230,6 +257,13 @@ impl BrowserHost for Scripted {
         self.note(page, Asked::OpenTab(tab.url.clone()));
         with_open(page, |open| open.tabs.push(tab));
     }
+    fn open_tab_from(&mut self, page: &PageId, tab: Tab, opener_url: Option<&str>) {
+        self.0
+            .tab_openers
+            .borrow_mut()
+            .push((tab.url.clone(), opener_url.map(str::to_owned)));
+        self.open_tab(page, tab);
+    }
     fn tabs(&self, page: &PageId) -> Option<OpenTabs> {
         OPEN.with_borrow(|open| open.get(page).cloned())
     }
@@ -270,6 +304,13 @@ impl BrowserHost for Scripted {
     }
     fn forward(&mut self, page: &PageId) {
         self.note(page, Asked::Forward);
+    }
+    fn address_at(&self, _page: &PageId, step: Step) -> Option<String> {
+        let [back, forward] = self.0.beside.borrow().clone();
+        match step {
+            Step::Back => back,
+            Step::Forward => forward,
+        }
     }
     fn zoom(&mut self, page: &PageId, toward: Zoom) {
         self.note(page, Asked::Zoom(toward));
@@ -324,9 +365,32 @@ impl BrowserHost for Scripted {
             .push((profile.to_owned(), sites));
         true
     }
+    fn answer_permission(&mut self, id: u64, allowed: bool) {
+        self.0.answers.borrow_mut().push((id, allowed));
+    }
+    fn cancel_download(&mut self, profile: &str, id: u32) {
+        (self.0.files.borrow_mut()).push(FileAsked::Cancel(profile.to_owned(), id));
+    }
+    fn confirm_download(&mut self, profile: &str, id: u32, save: bool) {
+        (self.0.files.borrow_mut()).push(FileAsked::Confirm(profile.to_owned(), id, save));
+    }
+    fn note_person_navigation(&mut self, _page: &PageId, url: &str) {
+        self.0.person_navigations.borrow_mut().push(url.to_owned());
+    }
+    fn open_file(&mut self, path: &Path) -> bool {
+        (self.0.files.borrow_mut()).push(FileAsked::Open(path.to_owned()));
+        true
+    }
+    fn show_file(&mut self, path: &Path) -> bool {
+        self.0
+            .files
+            .borrow_mut()
+            .push(FileAsked::Show(path.to_owned()));
+        false
+    }
 }
 
-fn page_id() -> PageId {
+pub(super) fn page_id() -> PageId {
     PageId::Tile(TileKey {
         desktop: DESKTOP.into(),
         tile: TILE.into(),
@@ -458,6 +522,14 @@ fn arrange(world: &mut World, desktop: Desktop) {
 }
 
 /// The page tells the window something, as WebKit's callbacks do between frames.
+/// The id of the tab the browser tile shows.
+pub(super) fn shown_tab() -> String {
+    OPEN.with_borrow(|open| {
+        let open = &open[&page_id()];
+        open.tabs[open.shown].id.clone()
+    })
+}
+
 pub(super) fn page_says(world: &mut World, heard: Heard) {
     match &heard {
         Heard::Tabs {
@@ -480,7 +552,7 @@ pub(super) fn page_says(world: &mut World, heard: Heard) {
     world.gesture(|app| app.update(|_, _| {}));
 }
 
-fn ask(world: &mut World, id: &str, action: &str, params: Value) {
+pub(super) fn ask(world: &mut World, id: &str, action: &str, params: Value) {
     world.daemon.emit(BrowserControlRequestMessage {
         request_id: id.into(),
         desktop_id: DESKTOP.into(),
@@ -526,7 +598,7 @@ fn stored(world: &World) -> Vec<String> {
         .collect()
 }
 
-fn address(world: &World) -> String {
+pub(super) fn address(world: &World) -> String {
     let field = world
         .screen()
         .find(Target::key(format!("tile.{TILE}.address.{DESKTOP}")))
@@ -554,7 +626,7 @@ pub(super) fn rest(world: &mut World) {
 
 /// The window draws nothing while a page an agent used is kept: only the page's end, hours away,
 /// may wake it.
-fn idles(world: &mut World) {
+pub(super) fn idles(world: &mut World) {
     world.advance(Duration::from_secs(2));
     let commits = world.runtime().stats.commits;
     for _ in 0..5 {
@@ -584,7 +656,7 @@ pub(super) fn press(world: &mut World, action: Action) {
     world.gesture(|app| app.key(ev));
 }
 
-fn key(world: &mut World, key: Key, mods: Mods) {
+pub(super) fn key(world: &mut World, key: Key, mods: Mods) {
     world.gesture(|app| app.key(KeyEvent { key, mods }));
 }
 
@@ -1650,6 +1722,81 @@ fn a_leader_sequence_from_a_focused_page_acts_on_the_page_for_a_browser_key_and_
     rest(&mut world);
 }
 
+fn step_key(name: &str) -> String {
+    format!("tile.{TILE}.{name}")
+}
+
+/// Whether Back and Forward take a press in the window's screen.
+fn steps_offered(screen: &attn_testkit::Screen) -> [bool; 2] {
+    ["back", "forward"].map(|name| !screen.get(Target::key(step_key(name))).is("disabled"))
+}
+
+fn history(back: bool, forward: bool) -> Heard {
+    Heard::History {
+        page: page_id(),
+        history: History { back, forward },
+    }
+}
+
+#[test]
+fn back_and_forward_take_a_press_only_while_the_shown_page_has_somewhere_to_go() {
+    let (mut world, engine) = start(START);
+    assert_eq!(steps_offered(&world.screen()), [false, false]);
+    world.gesture(|app| app.click(Target::key(step_key("back"))));
+    assert!(!engine.take().contains(&Asked::Back));
+    let writes = world.daemon.sent_of("desktop_update_tile").len();
+
+    page_says(&mut world, history(true, false));
+    assert_eq!(steps_offered(&world.screen()), [true, false]);
+    world.gesture(|app| app.click(Target::key(step_key("back"))));
+    assert!(engine.take().contains(&Asked::Back));
+
+    page_says(&mut world, history(false, true));
+    assert_eq!(steps_offered(&world.screen()), [false, true]);
+    world.gesture(|app| app.click(Target::key(step_key("forward"))));
+    assert!(engine.take().contains(&Asked::Forward));
+    assert_eq!(
+        world.daemon.sent_of("desktop_update_tile").len(),
+        writes,
+        "a page's history is not the tile's to store"
+    );
+
+    rest(&mut world);
+}
+
+#[test]
+fn back_with_command_opens_the_earlier_page_in_a_tab_behind_even_from_a_pinned_one() {
+    let (mut world, engine) = start_pinned();
+    *engine.beside.borrow_mut() = [Some(DOCS.into()), None];
+    page_says(&mut world, history(true, false));
+    engine.take();
+
+    let command = Mods {
+        shift: false,
+        ..command_shift()
+    };
+    world.gesture(|app| app.hold(command));
+    world.gesture(|app| app.click(Target::key(step_key("back"))));
+    world.gesture(|app| app.hold(Mods::default()));
+    let asked = engine.take();
+    assert!(!asked.contains(&Asked::Back));
+    assert_eq!(tab_asks(asked), [Asked::OpenTab(DOCS.into())]);
+    assert_eq!(open_tabs(), holds(&[&format!("*{MAIL}"), DOCS], 0));
+}
+
+#[test]
+fn a_popped_out_tile_offers_the_steps_its_page_has_and_takes_them_in_its_window() {
+    let (mut world, engine, window) = start_popped_out(START);
+    assert_eq!(steps_offered(&world.tile_screen(&window)), [false, false]);
+    page_says(&mut world, history(true, false));
+    assert_eq!(steps_offered(&world.tile_screen(&window)), [true, false]);
+    engine.take();
+    world.tile_gesture(&window, |app| app.click(Target::key(step_key("back"))));
+    assert!(engine.take().contains(&Asked::Back));
+    world.advance(Duration::from_secs(2));
+    assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
+}
+
 #[test]
 fn close_from_a_focused_page_closes_the_browser_tile_it_targets() {
     let (mut world, _engine) = start(START);
@@ -1736,9 +1883,14 @@ fn a_tab_the_page_opens_shows_in_a_strip_whose_tabs_and_keys_switch_it_and_close
         Heard::OpenTab {
             page: page_id(),
             url: OTHER.into(),
+            opener_url: Some(START.into()),
         },
     );
     assert_eq!(engine.take(), vec![Asked::OpenTab(OTHER.into())]);
+    assert_eq!(
+        engine.take_tab_openers(),
+        vec![(OTHER.into(), Some(START.into()))]
+    );
     page_says(&mut world, tabs(&[START, OTHER], 0));
     assert!(world.screen().find(Target::key(strip_key())).is_some());
     let behind = world
@@ -2122,6 +2274,7 @@ fn a_tile_that_stores_three_tabs_opens_them_loading_only_the_shown_one_and_tells
         Heard::OpenTab {
             page: page_id(),
             url: "https://fourth.example/".into(),
+            opener_url: None,
         },
     );
     assert_eq!(
@@ -2355,6 +2508,71 @@ fn an_idle_window_with_a_page_of_restored_tabs_commits_nothing() {
         vec![],
         "the other tabs stay unloaded"
     );
+}
+
+#[test]
+fn a_page_in_a_call_says_so_and_stays_loaded_while_the_person_visits_other_desktops() {
+    let (mut world, engine) = start(START);
+    let capture = |microphone| {
+        Heard::Captures(Capture {
+            tab: 1,
+            tile: TileKey {
+                desktop: DESKTOP.into(),
+                tile: TILE.into(),
+            },
+            site: "https://calls.example".into(),
+            devices: Devices {
+                camera: false,
+                microphone,
+            },
+        })
+    };
+    page_says(&mut world, capture(true));
+    let using = format!("tile.{TILE}.capturing.{DESKTOP}.1.title");
+    let said = world.screen().find(Target::key(using)).and_then(|n| n.name);
+    assert_eq!(
+        said.as_deref(),
+        Some("calls.example is using your microphone")
+    );
+    rest(&mut world);
+    for current in ["work/desktop_2", "work/desktop_3"] {
+        switch_to(&mut world, current);
+    }
+    rest(&mut world);
+    assert_eq!(times(&engine, 1, &Asked::Close), 0);
+    page_says(&mut world, capture(false));
+    assert_eq!(times(&engine, 1, &Asked::Close), 1);
+}
+
+#[test]
+fn a_question_in_a_popped_out_tile_takes_its_answer_in_the_window_opened_long_after_the_app() {
+    let (mut world, engine) = start(START);
+    world.advance(Duration::from_secs(3600));
+    lay_out(&mut world, popped_out(START), 2);
+    let window = world.tile_windows()[0].key.clone();
+    page_says(
+        &mut world,
+        Heard::Asked(Question {
+            id: 1,
+            profile: "work".into(),
+            tile: TileKey {
+                desktop: DESKTOP.into(),
+                tile: TILE.into(),
+            },
+            site: "https://calls.example".into(),
+            inside: None,
+            wish: Wish::Capture(Devices {
+                camera: true,
+                microphone: true,
+            }),
+        }),
+    );
+    let allow = format!("tile.{TILE}.permission.{DESKTOP}.allow");
+    world.tile_gesture(&window, |app| app.click(Target::key(allow.clone())));
+    assert_eq!(engine.take_answers(), []);
+    world.advance(Duration::from_secs(1));
+    world.tile_gesture(&window, |app| app.click(Target::key(allow)));
+    assert_eq!(engine.take_answers(), [(1, true)]);
 }
 
 #[test]
@@ -3514,6 +3732,130 @@ fn step_tab_ignores_home_and_popped_out_tiles_in_the_main_window_and_steps_a_non
     rest(&mut world);
 }
 
+/// Types over the address field's text and presses Enter.
+pub(super) fn enter_address(world: &mut World, typed: &str) {
+    world.gesture(|app| app.click(Target::key(address_key())));
+    world.gesture(|app| app.press("mod+a"));
+    world.gesture(|app| app.type_text(typed));
+    key(world, Key::Enter, Mods::default());
+}
+
+fn google(words: &str) -> Entered {
+    Entered::Search(format!("https://www.google.com/search?q={words}"))
+}
+
+#[test]
+fn enter_in_the_address_field_opens_an_address_and_searches_for_anything_else() {
+    let (mut world, engine) = start(START);
+    engine.take();
+    for (typed, goes) in [
+        ("bliss.co", "https://bliss.co"),
+        (
+            "capital of peru & chile",
+            "https://www.google.com/search?q=capital%20of%20peru%20%26%20chile",
+        ),
+    ] {
+        enter_address(&mut world, typed);
+        let gone = (engine.take().into_iter())
+            .filter(|asked| matches!(asked, Asked::Navigate(_)))
+            .collect::<Vec<_>>();
+        assert_eq!(gone, [Asked::Navigate(goes.into())], "{typed}");
+        assert_eq!(address(&world), goes);
+    }
+
+    for (typed, url) in [
+        ("https://bliss.co/a?b=c#d", "https://bliss.co/a?b=c#d"),
+        ("HTTP://bliss.co", "http://bliss.co"),
+        ("http:foo", "http://foo"),
+        ("  bliss.co  ", "https://bliss.co"),
+        ("bliss.co.", "https://bliss.co."),
+        ("bliss.co/docs", "https://bliss.co/docs"),
+        ("bliss.co?q=1", "https://bliss.co?q=1"),
+        ("bliss.co:8443", "https://bliss.co:8443"),
+        ("münchen.de", "https://münchen.de"),
+        ("हिन्दी.com", "https://हिन्दी.com"),
+        ("github.io", "https://github.io"),
+        ("bbc.co.uk", "https://bbc.co.uk"),
+        ("readme.md", "https://readme.md"),
+        (
+            "en.wikipedia.org/wiki/Jim Beam",
+            "https://en.wikipedia.org/wiki/Jim%20Beam",
+        ),
+        ("http://foo/bar baz", "http://foo/bar%20baz"),
+        ("user:pass@foo.com", "https://user:pass@foo.com"),
+        ("localhost", "http://localhost"),
+        ("localhost:3000", "http://localhost:3000"),
+        ("app.localhost:3000/x", "http://app.localhost:3000/x"),
+        ("127.0.0.1", "http://127.0.0.1"),
+        ("192.168.1.1", "http://192.168.1.1"),
+        ("10.0.0.1:8080/admin", "http://10.0.0.1:8080/admin"),
+        ("[2001:db8::1]:3000", "http://[2001:db8::1]:3000"),
+        ("foo:81", "http://foo:81"),
+        ("foo/", "http://foo/"),
+        ("foo/bar/", "http://foo/bar/"),
+        ("foo/path?query", "http://foo/path?query"),
+        ("printer.local", "http://printer.local"),
+        ("foo.test", "http://foo.test"),
+    ] {
+        assert_eq!(
+            browser::entered(typed),
+            Entered::Open(url.into()),
+            "{typed}"
+        );
+    }
+    for (typed, words) in [
+        ("weather", "weather"),
+        ("test", "test"),
+        ("node.js", "node.js"),
+        ("browser.tabs.closeButtons", "browser.tabs.closeButtons"),
+        ("and/or", "and%2For"),
+        ("foo/bar baz", "foo%2Fbar%20baz"),
+        ("what is bliss.co", "what%20is%20bliss.co"),
+        ("bliss.co pricing", "bliss.co%20pricing"),
+        ("see https://bliss.co/a", "see%20https%3A%2F%2Fbliss.co%2Fa"),
+        (
+            "https://bliss.co is down",
+            "https%3A%2F%2Fbliss.co%20is%20down",
+        ),
+        ("site:bliss.co", "site%3Abliss.co"),
+        ("site:bliss.co @name", "site%3Abliss.co%20%40name"),
+        ("note: buy milk", "note%3A%20buy%20milk"),
+        ("data: what is it", "data%3A%20what%20is%20it"),
+        ("erika@bliss.co", "erika%40bliss.co"),
+        ("bliss.co:abc", "bliss.co%3Aabc"),
+        ("bliss.co:123456", "bliss.co%3A123456"),
+        ("co.uk", "co.uk"),
+        (".example", ".example"),
+        ("foo.invalid", "foo.invalid"),
+        ("c++", "c%2B%2B"),
+        ("3.14", "3.14"),
+        ("1.2/45", "1.2%2F45"),
+        ("10:30", "10%3A30"),
+        ("192.168.0.256", "192.168.0.256"),
+        ("l'été à Paris", "l%27%C3%A9t%C3%A9%20%C3%A0%20Paris"),
+        ("?bliss.co", "bliss.co"),
+    ] {
+        assert_eq!(browser::entered(typed), google(words), "{typed}");
+    }
+    for typed in [
+        "https://user:pa#ss@bliss.co",
+        "https://user:pass@bliss.co:99999",
+        "user:pass@bliss.co:99999",
+        "git clone https://user:pass@bliss.co/repo",
+        "DATABASE_URL=postgres://user:pass@db/app",
+        "?user:pass@bliss.co",
+        "/Users/someone/notes.txt",
+        "~/notes.txt",
+        "file:///etc/hosts",
+        "javascript:alert(1)",
+        "data:text/html,hi",
+        "https://",
+    ] {
+        let refused = matches!(browser::entered(typed), Entered::Refused(_));
+        assert!(refused, "{typed} is neither opened nor searched for");
+    }
+}
+
 #[test]
 fn go_to_address_refuses_non_web_schemes_and_hostless_urls_with_a_notice() {
     let (mut world, engine) = start(START);
@@ -3530,10 +3872,7 @@ fn go_to_address_refuses_non_web_schemes_and_hostless_urls_with_a_notice() {
         ),
         ("https://", "url host is required"),
     ] {
-        world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.address.{DESKTOP}"))));
-        world.gesture(|app| app.press("mod+a"));
-        world.gesture(|app| app.type_text(typed));
-        key(&mut world, Key::Enter, Mods::default());
+        enter_address(&mut world, typed);
 
         assert!(
             !engine
@@ -3579,6 +3918,7 @@ fn frame_window() -> Heard {
             tile: TILE.into(),
         },
         url: OTHER.into(),
+        opener_url: Some(START.into()),
     }
 }
 
@@ -3589,6 +3929,10 @@ fn a_frames_new_window_opens_a_tab_behind_the_page_and_a_flood_of_them_stops_at_
 
     page_says(&mut world, frame_window());
     assert_eq!(engine.take(), vec![Asked::OpenTab(OTHER.into())]);
+    assert_eq!(
+        engine.take_tab_openers(),
+        vec![(OTHER.into(), Some(START.into()))]
+    );
     page_says(&mut world, tabs(&[START, OTHER], 0));
     assert_eq!(address(&world), START, "the page stays where it is");
     engine.take();
@@ -3602,18 +3946,24 @@ fn a_frames_new_window_opens_a_tab_behind_the_page_and_a_flood_of_them_stops_at_
         vec![Asked::OpenTab(OTHER.into()); browser::FRAME_TAB_LIMIT - 2],
         "one press's worth of requests fills the tile up to the limit"
     );
+    engine.take_tab_openers();
 
     page_says(
         &mut world,
         Heard::OpenTab {
             page: page_id(),
             url: OTHER.into(),
+            opener_url: Some(START.into()),
         },
     );
     assert_eq!(
         engine.take(),
         vec![Asked::OpenTab(OTHER.into())],
         "the person's own command-click still opens a tab"
+    );
+    assert_eq!(
+        engine.take_tab_openers(),
+        vec![(OTHER.into(), Some(START.into()))]
     );
 }
 
@@ -3634,6 +3984,7 @@ fn a_newly_opened_background_tab_reports_its_requested_url_before_webkit_navigat
         Heard::OpenTab {
             page: page_id(),
             url: OTHER.into(),
+            opener_url: None,
         },
     );
     assert_eq!(engine.take(), vec![Asked::OpenTab(OTHER.into())]);
@@ -3694,7 +4045,7 @@ fn tabs_with_empty(urls: &[&str], shown: usize, agents: usize) -> Heard {
     }
 }
 
-fn address_key() -> String {
+pub(super) fn address_key() -> String {
     format!("tile.{TILE}.address.{DESKTOP}")
 }
 
@@ -4419,7 +4770,7 @@ fn favorites_shown(world: &World) -> Vec<String> {
         .collect()
 }
 
-fn click_favorite(world: &mut World, index: usize, mods: Mods) {
+pub(super) fn click_favorite(world: &mut World, index: usize, mods: Mods) {
     world.gesture(|app| app.hold(mods));
     world.gesture(|app| app.click(Target::key(favorite_key(index))));
     world.gesture(|app| app.hold(Mods::default()));
@@ -4631,4 +4982,219 @@ fn a_popped_out_tile_stars_its_page_and_opens_a_favorite_in_its_window() {
     assert!(set["value"].as_str().unwrap().contains(MAIL));
     world.tile_gesture(&window, |app| app.click(Target::key(favorite_key(0))));
     assert_eq!(tab_asks(engine.take()), [Asked::Navigate(DOCS.into())]);
+}
+
+fn download(profile: &str, id: u32, state: DownloadState) -> Heard {
+    Heard::Download(Download {
+        profile: profile.into(),
+        id,
+        tile: TileKey {
+            desktop: format!("{profile}/desktop_1"),
+            tile: TILE.into(),
+        },
+        name: format!("report-{id}.html"),
+        state,
+    })
+}
+
+fn arriving(received: i64) -> DownloadState {
+    DownloadState::Running {
+        received,
+        total: Some(8 << 20),
+    }
+}
+
+fn saved(id: u32) -> DownloadState {
+    DownloadState::Saved(format!("/downloads/report-{id}.html").into())
+}
+
+fn on_shelf(world: &World, id: u32) -> bool {
+    let row = format!("tile.{TILE}.downloads.{DESKTOP}.{id}");
+    world.screen().find(Target::key(row)).is_some()
+}
+
+fn press_on_shelf(world: &mut World, id: u32, button: &str) {
+    let key = format!("tile.{TILE}.downloads.{DESKTOP}.{id}.{button}");
+    world.gesture(|app| app.click(Target::key(key)));
+}
+
+#[test]
+fn a_download_shows_under_its_page_until_the_person_cancels_it_or_has_had_time_to_open_it() {
+    let (mut world, engine) = start(START);
+    let whole = page_rect(&world);
+
+    page_says(&mut world, download("work", 1, arriving(1 << 20)));
+    page_says(&mut world, download("work", 2, arriving(0)));
+    assert!(on_shelf(&world, 1) && on_shelf(&world, 2));
+    assert!(
+        page_rect(&world)[3] < whole[3],
+        "the shelf stands below the page"
+    );
+    press_on_shelf(&mut world, 1, "cancel");
+    page_says(&mut world, download("work", 1, DownloadState::Cancelled));
+    assert!(!on_shelf(&world, 1));
+
+    page_says(&mut world, download("work", 2, saved(2)));
+    press_on_shelf(&mut world, 2, "open");
+    assert_eq!(notice(&world), None);
+    press_on_shelf(&mut world, 2, "show");
+    let said = notice(&world).expect("a file that is gone is said to be");
+    assert!(said.contains("report-2.html"), "{said}");
+    let path = PathBuf::from("/downloads/report-2.html");
+    assert_eq!(
+        engine.files.take(),
+        [
+            FileAsked::Cancel("work".into(), 1),
+            FileAsked::Open(path.clone()),
+            FileAsked::Show(path),
+        ]
+    );
+
+    world.advance(Duration::from_secs(20));
+    assert!(!on_shelf(&world, 2));
+    assert_eq!(page_rect(&world), whole);
+
+    let failed = DownloadState::Failed("the connection was lost.".into());
+    page_says(&mut world, download("work", 3, failed));
+    world.advance(Duration::from_secs(60));
+    assert!(on_shelf(&world, 3), "a failure stays until it is dismissed");
+    press_on_shelf(&mut world, 3, "dismiss");
+    assert!(!on_shelf(&world, 3));
+    rest(&mut world);
+}
+
+#[test]
+fn a_download_out_of_sight_says_how_it_ended_once_and_only_in_its_own_profile() {
+    let (mut world, _engine) = start(START);
+    page_says(&mut world, download("work", 1, arriving(0)));
+    for current in ["work/desktop_2", "work/desktop_3"] {
+        switch_to(&mut world, current);
+    }
+    page_says(&mut world, download("home", 7, saved(7)));
+    assert_eq!(
+        notice(&world),
+        None,
+        "another profile's file is not told here"
+    );
+
+    page_says(&mut world, download("work", 1, saved(1)));
+    let said = notice(&world).expect("the window says the file is saved");
+    assert!(said.contains("report-1.html"), "{said}");
+    world.advance(Duration::from_secs(30));
+    assert_eq!(notice(&world), None);
+
+    switch_to(&mut world, DESKTOP);
+    assert!(on_shelf(&world, 1), "it waits on its shelf to be opened");
+    assert!(!on_shelf(&world, 7));
+    assert_eq!(notice(&world), None);
+    world.advance(Duration::from_secs(20));
+    assert!(!on_shelf(&world, 1));
+
+    page_says(&mut world, download("work", 2, arriving(0)));
+    lay_out(&mut world, pane("a"), 9);
+    let said = notice(&world).expect("closing the tile says the file goes on");
+    assert!(said.contains("report-2.html"), "{said}");
+    world.advance(Duration::from_secs(30));
+    page_says(&mut world, download("work", 2, saved(2)));
+    assert!(notice(&world).is_some_and(|said| said.contains("report-2.html")));
+    world.advance(Duration::from_secs(30));
+
+    show_profile_home(&mut world);
+    let said = notice(&world).expect("its own profile tells the file once it is shown");
+    assert!(said.contains("report-7.html"), "{said}");
+    world.advance(Duration::from_secs(30));
+    rest(&mut world);
+}
+
+#[test]
+fn an_unconfirmed_download_waits_for_a_settled_save_or_discards_without_notifying_saved() {
+    let (mut world, engine) = start(START);
+    let confirming = |why: &str| DownloadState::Confirming(why.into());
+
+    ask(
+        &mut world,
+        "nav-1",
+        "navigate",
+        json!({ "url": "https://agent.example/file.pdf" }),
+    );
+    assert_eq!(
+        engine.person_navigations.take(),
+        Vec::<String>::new(),
+        "an agent navigation is never marked as initiated by the person"
+    );
+    press(&mut world, Action::BrowserOpenTile);
+    world.gesture(|app| app.type_text("https://person.example/file.pdf"));
+    key(&mut world, Key::Enter, Mods::default());
+    assert_eq!(
+        engine.person_navigations.take(),
+        ["https://person.example/file.pdf"],
+        "a navigation entered in the address bar is marked as initiated by the person"
+    );
+
+    page_says(
+        &mut world,
+        download("work", 1, confirming("This file type can run on your Mac.")),
+    );
+    assert!(on_shelf(&world, 1));
+    press_on_shelf(&mut world, 1, "save");
+    assert_eq!(
+        engine.files.take(),
+        [],
+        "a press meant for what was there before the shelf saves nothing"
+    );
+    press_on_shelf(&mut world, 1, "discard");
+    assert_eq!(
+        engine.files.take(),
+        [FileAsked::Confirm("work".into(), 1, false)],
+        "discard takes a press at once"
+    );
+    page_says(&mut world, download("work", 1, DownloadState::Cancelled));
+    assert!(!on_shelf(&world, 1));
+
+    page_says(
+        &mut world,
+        download(
+            "work",
+            2,
+            confirming("Offered by the page without a click."),
+        ),
+    );
+    world.advance(Duration::from_secs(1));
+    press_on_shelf(&mut world, 2, "save");
+    assert_eq!(
+        engine.files.take(),
+        [FileAsked::Confirm("work".into(), 2, true)]
+    );
+    page_says(&mut world, download("work", 2, arriving(512)));
+    page_says(&mut world, download("work", 2, saved(2)));
+    assert!(on_shelf(&world, 2));
+    world.advance(Duration::from_secs(20));
+    assert!(!on_shelf(&world, 2));
+
+    page_says(
+        &mut world,
+        download("work", 3, confirming("This file type can run on your Mac.")),
+    );
+    switch_to(&mut world, "work/desktop_2");
+    world.advance(Duration::from_secs(30));
+    assert_eq!(
+        notice(&world),
+        None,
+        "an unconfirmed download out of sight is never reported as saved"
+    );
+    assert_eq!(engine.files.take(), []);
+
+    switch_to(&mut world, DESKTOP);
+    assert!(
+        on_shelf(&world, 3),
+        "it still waits for the person's decision"
+    );
+    lay_out(&mut world, pane("a"), 9);
+    assert_eq!(
+        engine.files.take(),
+        [FileAsked::Confirm("work".into(), 3, false)],
+        "closing the tile discards an unconfirmed download"
+    );
+    assert_eq!(notice(&world), None);
+    rest(&mut world);
 }

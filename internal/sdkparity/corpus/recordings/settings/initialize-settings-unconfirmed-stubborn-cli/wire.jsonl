@@ -1,0 +1,6 @@
+{"seq":1,"t":2.975,"dir":"in","line":{"request_id":"2d7n41b552b","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""],"settings":{"model":"claude-from-settings"}}}}
+{"seq":2,"t":3.329,"dir":"out","line":{"response":{"request_id":"2d7n41b552b","response":{"claude_code_version":"2.1.353"},"subtype":"success"},"type":"control_response"}}
+{"seq":3,"t":6.857,"dir":"stdin_end"}
+{"seq":4,"t":7.413,"dir":"signal","signal":"SIGTERM"}
+{"seq":5,"t":7.585,"dir":"signal","signal":"SIGTERM"}
+{"seq":6,"t":5011.379,"dir":"death"}

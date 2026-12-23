@@ -247,7 +247,7 @@ func carriesAll(carried []bool, indices []int) bool {
 	return true
 }
 
-func (d *Daemon) handleGardenSearch(client *wsClient, profileID string, msg *protocol.GardenSearchMessage) {
+func (d *Daemon) handleGardenSearch(call appCall, msg *protocol.GardenSearchMessage) {
 	reply := protocol.GardenSearchResultMessage{
 		Event:     protocol.EventGardenSearchResult,
 		RequestID: msg.RequestID,
@@ -255,7 +255,7 @@ func (d *Daemon) handleGardenSearch(client *wsClient, profileID string, msg *pro
 	}
 	fail := func(err error) {
 		reply.Error = protocol.Ptr(err.Error())
-		d.sendToClient(client, reply)
+		d.sendToClient(call.client, reply)
 	}
 	offset := protocol.Deref(msg.Offset)
 	if offset < 0 {
@@ -284,16 +284,16 @@ func (d *Daemon) handleGardenSearch(client *wsClient, profileID string, msg *pro
 	plotID := strings.TrimSpace(protocol.Deref(msg.PlotID))
 	wide := protocol.Deref(msg.Wide)
 
-	if profileID == "" {
+	if call.profile == "" {
 		reply.Success = true
-		d.sendToClient(client, reply)
+		d.sendToClient(call.client, reply)
 		return
 	}
-	read, err := d.readGarden(profileID)
+	read, err := d.readGarden(call.profile)
 	if err != nil {
 		if docstore.IsUndeclaredCollection(err) {
 			reply.Success = true
-			d.sendToClient(client, reply)
+			d.sendToClient(call.client, reply)
 			return
 		}
 		fail(err)
@@ -621,7 +621,7 @@ func (d *Daemon) handleGardenSearch(client *wsClient, profileID string, msg *pro
 	reply.Total = len(matched)
 	if offset >= len(matched) {
 		reply.Success = true
-		d.sendToClient(client, reply)
+		d.sendToClient(call.client, reply)
 		return
 	}
 	end := min(offset+limit, len(matched))
@@ -725,7 +725,7 @@ func (d *Daemon) handleGardenSearch(client *wsClient, profileID string, msg *pro
 		reply.Hits = append(reply.Hits, hit)
 	}
 	reply.Success = true
-	d.sendToClient(client, reply)
+	d.sendToClient(call.client, reply)
 }
 
 func rankSearchCandidates(candidates []gardenSearchCandidate) {

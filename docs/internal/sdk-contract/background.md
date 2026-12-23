@@ -1,6 +1,6 @@
 # Background tasks
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) reports subagents and background commands. Each statement cites the scenario or probe that shows it.
+How the SDK at the pin reports subagents and background commands. Each statement cites the scenario or probe that shows it.
 
 ## The task lifecycle
 

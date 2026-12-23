@@ -59,5 +59,8 @@ changelog:0.3.352#13  not-applicable  the release names its paired CLI, which pi
 changelog:0.3.351#1   not-applicable  the release names its paired CLI, which pin.json records
 changelog:0.3.350#1   not-applicable  the release names its paired CLI, which pin.json records
 changelog:0.3.349#11  ported          query.Query.stopAfterStdinEnds
+changelog:0.3.354#14  not-applicable  the release names its paired CLI, which pin.json records
+changelog:0.3.355#1   not-applicable  the release names its paired CLI, which pin.json records
+changelog:0.3.356#1   not-applicable  the release names its paired CLI, which pin.json records
 
 # Recorded scenarios the port does not match yet; the port's fix deletes the line

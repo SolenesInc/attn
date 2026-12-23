@@ -58,13 +58,13 @@ Each is a habit that works elsewhere and breaks a promise-only test here.
   `claude` on PATH, so the session runs the fake and the mock model sees no
   request. Start the stack with `testworld.WithRealClaude(path)`, which leaves
   `claude` out of `bin/`.
-- **`inBubble` starts a world with no agents.** Name the fake agents the world
-  needs in `newWorld(t, agents...)`, or use `inBubbleWithAgents` for fake
+- **`inWorld` starts a world with no agents.** Name the fake agents the world
+  needs in `newWorld(t, agents...)`, or use `inWorldWithFakeTerminals` for fake
   terminals.
 - **Reading keystrokes from a Claude on a fake terminal.** Such a Claude
   runs with a fake mod, as every world's Claude does, so attn's own delivery
   reaches it with no keystroke and adds nothing to `Pasted()` or `Inputs()`.
-  Read what the agent took with `bubbleClaude.prompts()`. The mod holds what
+  Read what the agent took with `terminalClaude.prompts()`. The mod holds what
   arrives during a turn until `reply` reports the Stop, so end the turn before
   expecting the next prompt, and assert that attn gave the agent nothing with
   `givenContaining`, which also counts what the mod holds. The mod runs from

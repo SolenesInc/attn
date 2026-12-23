@@ -1,9 +1,9 @@
 {
   "scenario": "settings/skills-and-agents",
   "scenario_sha256": "5721ddbb07f6ef6242c189acda9e6a1f2a95abddb27507ddd26c1d31f2bc5bf8",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 611,
+  "duration_ms": 647,
   "identical_runs": 10
 }

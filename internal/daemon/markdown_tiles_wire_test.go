@@ -77,7 +77,7 @@ func TestAMarkdownTileServesItsFileOrSaysWhyItCannot(t *testing.T) {
 }
 
 func TestEditsToAMarkdownFileReachItsTileAndStopWhenTheTileLeaves(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		watched, other, retargeted := markdownFile(t, w, "watched.md"), markdownFile(t, w, "other.md"), markdownFile(t, w, "retargeted.md")

@@ -3,12 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use attn_protocol::{
-    Ask, AskImageMessage, AskImageResultMessage, AttachmentGetMessage, AttachmentResultMessage,
-    SeedFileTargetMessage, SeedFileTargetResultMessage, TileAssetReadMessage,
-    TileAssetReadResultMessage,
-};
-use base64::Engine;
+use attn_protocol::{Ask, AskPictureAddress, FileAddress, ModuleFileAddress, NotebookFileAddress};
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use rune::{Cx, El, Icon, Image, ImageCache, ImageLimits, SurfaceFit, Tx, el};
 use rune_kit::mermaid::{self, Drawing};
@@ -19,7 +14,7 @@ use super::links::{self, Target};
 use attn_client::TileKey;
 
 use crate::State;
-use crate::requests::Answer;
+use crate::files;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) struct Source {
@@ -29,12 +24,23 @@ pub(super) struct Source {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Reader {
-    Tile { host: Option<String> },
+    Tile {
+        host: Option<String>,
+    },
     Ask(String),
     Seed(String),
-    Notebook { root: Option<String> },
-    Module { profile: String, module: String },
+    Notebook {
+        root: Option<String>,
+    },
+    Module {
+        profile: String,
+        module: String,
+    },
     Chat(String),
+    Message {
+        session: String,
+        host: Option<String>,
+    },
 }
 
 /// The widest a picture sent to a chat draws in its message, in points.
@@ -80,6 +86,7 @@ pub struct Pictures {
     zoom: ImageZoom,
     pub(crate) window: [f32; 2],
     modules: Modules,
+    pub(crate) files: files::Files,
 }
 
 impl Pictures {
@@ -166,6 +173,7 @@ static ZOOM_IN: Icon = Icon {
 
 impl Pictures {
     pub(crate) fn start(&mut self, wake: rune::Waker) {
+        self.files.start(wake.clone());
         let cache = ImageCache::new(wake);
         self.logo = Some(cache.load(crate::home::LOGO));
         self.cache = Some(cache);
@@ -185,11 +193,31 @@ impl Pictures {
         Some(cache.svg(svg.as_bytes(), side, crate::PICTURE_SCALE))
     }
 
+    /// Whether a picture among `drawn` is still on its way.
+    pub(crate) fn loading(&self, drawn: &attn_tile::Drawn) -> bool {
+        self.any_loading(|source| drawn.contains_key(&source.path))
+    }
+
+    pub(crate) fn loading_in(&self, shows: &Shows) -> bool {
+        self.any_loading(|source| (self.shown_in.get(source)).is_some_and(|at| at.contains(shows)))
+    }
+
+    pub(crate) fn loading_in_chat(&self, session: &str) -> bool {
+        self.any_loading(|source| matches!(&source.reader, Reader::Chat(of) if of == session))
+    }
+
+    fn any_loading(&self, ours: impl Fn(&Source) -> bool) -> bool {
+        self.loads.iter().any(|(source, load)| {
+            matches!(load, Load::Asked(None) | Load::Decoding(_, None)) && ours(source)
+        })
+    }
+
     pub fn decoding(&self) -> bool {
         self.loads
             .values()
             .chain(self.whole())
             .any(|l| matches!(l, Load::Decoding(..)))
+            || self.files.reading()
     }
 
     fn whole(&self) -> Option<&Load> {
@@ -246,6 +274,20 @@ impl Pictures {
 
     pub(crate) fn of_chat(&self, session: &str, id: &str) -> Option<Option<Image>> {
         self.get_by(Reader::Chat(session.to_owned()), id)
+    }
+
+    pub(crate) fn of_message(
+        &self,
+        session: &str,
+        host: Option<&str>,
+        paths: &[String],
+    ) -> HashMap<String, Option<Image>> {
+        (paths.iter())
+            .filter_map(|path| {
+                let source = of_message(session, host, path);
+                Some((path.clone(), self.get_by(source.reader, path)?))
+            })
+            .collect()
     }
 
     pub(crate) fn of_notebook(&self, root: Option<&str>) -> HashMap<String, Option<Image>> {
@@ -333,10 +375,12 @@ pub(crate) fn follow(
     vis: &crate::visibility::SurfaceVisibility,
     tx: &mut Tx,
 ) -> bool {
+    let read_files = files::poll(state);
     let contents = state.facts.tile_contents.clone();
-    let shown_ask = crate::asks::is_open(state)
-        .then(|| state.window.asks.selected.clone())
-        .flatten();
+    let mut shown_asks = state.scripts.asks_named();
+    if crate::asks::is_open(state) {
+        shown_asks.extend(state.window.asks.selected.clone());
+    }
     let notebook = crate::notebook::images(state);
     let tile_notebook_key = crate::notebook::tile_images_key(state);
     let tile_surface_key = crate::surface::tile_images_key(state);
@@ -348,8 +392,11 @@ pub(crate) fn follow(
         &seeds,
         contents.revision,
         state.readings.reviews.widenings(),
-        std::sync::Arc::as_ptr(&state.facts.asks) as usize,
-        &shown_ask,
+        (
+            std::sync::Arc::as_ptr(&state.facts.asks) as usize,
+            std::sync::Arc::as_ptr(&state.facts.asks_read) as usize,
+            &shown_asks,
+        ),
         &notebook,
         tile_notebook_key,
         tile_surface_key,
@@ -428,7 +475,7 @@ pub(crate) fn follow(
                 want(source, Shows::Panel);
             }
         }
-        if let Some(ask) = shown_ask.and_then(|id| state.facts.asks.iter().find(|a| a.id == id)) {
+        for ask in shown_asks.iter().filter_map(|id| state.facts.ask(id)) {
             for (path, _) in pictures_of_ask(ask) {
                 let source = Source {
                     reader: Reader::Ask(ask.id.clone()),
@@ -489,6 +536,7 @@ pub(crate) fn follow(
         (state.pictures.loads).retain(|source, _| match &source.reader {
             Reader::Module { .. } => true,
             Reader::Chat(session) => chats.contains(session) || uploading.contains(&source.path),
+            Reader::Message { session, .. } => chats.contains(session),
             _ => wanted.contains_key(source),
         });
         let fetch: Vec<Source> = (wanted.keys())
@@ -541,7 +589,10 @@ pub(crate) fn follow(
     if changed {
         state.pictures.revision += 1;
     }
-    changed | state.pictures.zoom.poll(now, tx) | super::gallery::poll(state, now, vis, tx)
+    read_files
+        | changed
+        | state.pictures.zoom.poll(now, tx)
+        | super::gallery::poll(state, now, vis, tx)
 }
 
 fn widest(state: &State, source: &Source, notes: &HashMap<Option<String>, f32>, zoom: f32) -> f32 {
@@ -557,6 +608,7 @@ fn widest(state: &State, source: &Source, notes: &HashMap<Option<String>, f32>, 
                 .unwrap_or(0.0),
         ),
         Reader::Chat(_) => Some(CHAT_PICTURE_WIDTH),
+        Reader::Message { .. } => Some(attn_ui::blocks::CHAT_MEASURE),
         Reader::Tile { .. } | Reader::Seed(_) | Reader::Ask(_) => (state.pictures.shown_in)
             .get(source)
             .into_iter()
@@ -646,148 +698,66 @@ pub(super) fn fetch(
     tx: &mut Tx,
 ) {
     let path = source.path.clone();
-    match source.reader.clone() {
-        Reader::Tile { host } => state.ask(
-            |id| TileAssetReadMessage {
-                host,
-                path,
-                request_id: Some(id),
-                ..TileAssetReadMessage::new()
-            },
-            move |state, answer: Answer, _| {
-                let bytes = answer
-                    .outcome()
-                    .ok()
-                    .and_then(|reply| reply.parse::<TileAssetReadResultMessage>())
-                    .and_then(|result| result.data_uri)
-                    .and_then(|uri| decoded(&uri));
-                then(state, source, bytes);
-            },
-            tx,
-        ),
-        Reader::Notebook { root } => state.ask(
-            |id| attn_protocol::FsReadAssetMessage {
-                path,
-                root,
-                request_id: Some(id),
-                ..attn_protocol::FsReadAssetMessage::new()
-            },
-            move |state, answer: Answer, _| {
-                let bytes = answer
-                    .outcome()
-                    .ok()
-                    .and_then(|reply| reply.parse::<attn_protocol::FsReadAssetResultMessage>())
-                    .and_then(|result| result.result)
-                    .and_then(|r| {
-                        base64::engine::general_purpose::STANDARD
-                            .decode(r.data_base64)
-                            .ok()
-                    });
-                then(state, source, bytes);
-            },
-            tx,
-        ),
-        Reader::Seed(seed_id) => state.ask(
-            |id| SeedFileTargetMessage {
-                seed_id,
-                relative_target: path,
-                purpose: "image".into(),
-                request_id: id,
-                ..SeedFileTargetMessage::new()
-            },
-            move |state, answer: Answer, _| {
-                let bytes = answer
-                    .outcome()
-                    .ok()
-                    .and_then(|reply| reply.parse::<SeedFileTargetResultMessage>())
-                    .filter(|result| result.success)
-                    .and_then(|result| result.result?.data_base64)
-                    .and_then(|data| base64::engine::general_purpose::STANDARD.decode(data).ok());
-                then(state, source, bytes);
-            },
-            tx,
-        ),
-        Reader::Module { profile, module } => state.ask(
-            |id| attn_protocol::ModulePictureReadMessage {
-                profile_id: profile,
-                module,
-                path,
-                request_id: Some(id),
-                ..attn_protocol::ModulePictureReadMessage::new()
-            },
-            move |state, answer: Answer, _| {
-                let bytes = answer
-                    .outcome()
-                    .ok()
-                    .and_then(|reply| reply.parse::<attn_protocol::ModulePictureReadResultEvent>())
-                    .and_then(|result| result.data_uri)
-                    .and_then(|uri| decoded(&uri));
-                then(state, source, bytes);
-            },
-            tx,
-        ),
-        Reader::Chat(_) => download(state, source, 0, Vec::new(), then, tx),
-        Reader::Ask(ask_id) => state.ask(
-            |id| AskImageMessage {
-                ask_id,
-                path,
-                request_id: id,
-                ..AskImageMessage::new()
-            },
-            move |state, answer: Answer, _| {
-                let bytes = answer
-                    .outcome()
-                    .ok()
-                    .and_then(|reply| reply.parse::<AskImageResultMessage>())
-                    .filter(|result| result.success)
-                    .and_then(|result| result.data_base64)
-                    .and_then(|data| base64::engine::general_purpose::STANDARD.decode(data).ok());
-                then(state, source, bytes);
-            },
-            tx,
-        ),
+    let address = match source.reader.clone() {
+        Reader::Seed(seed_id) => files::of_seed(seed_id, links::decoded(&path)),
+        Reader::Tile { host } | Reader::Message { host, .. } => files::on_machine(host, path),
+        Reader::Ask(ask_id) => FileAddress {
+            ask_picture: Some(AskPictureAddress { ask_id, path }),
+            ..FileAddress::default()
+        },
+        Reader::Notebook { root } => FileAddress {
+            notebook_file: Some(NotebookFileAddress { root, path }),
+            ..FileAddress::default()
+        },
+        Reader::Module { module, .. } => FileAddress {
+            module_file: Some(ModuleFileAddress { module, path }),
+            ..FileAddress::default()
+        },
+        Reader::Chat(_) => files::attachment(path),
+    };
+    files::read_picture(
+        state,
+        address,
+        move |state, contents| then(state, source, contents.ok()),
+        tx,
+    );
+}
+
+pub(crate) fn in_message(source: &str, document: &links::Document) -> Vec<String> {
+    if !source.contains("![") {
+        return Vec::new();
+    }
+    images_in(&document.path, document.notebook_root.as_deref(), source)
+}
+
+fn of_message(session: &str, host: Option<&str>, path: &str) -> Source {
+    Source {
+        reader: Reader::Message {
+            session: session.to_owned(),
+            host: host.map(str::to_owned),
+        },
+        path: path.to_owned(),
     }
 }
 
-fn download(
+/// Asks for the pictures a message of a chat names, each once for as long as the chat shows.
+pub(crate) fn want_message(
     state: &mut State,
-    source: Source,
-    offset: i64,
-    mut bytes: Vec<u8>,
-    then: fn(&mut State, Source, Option<Vec<u8>>),
+    session: &str,
+    host: Option<&str>,
+    paths: &[String],
     tx: &mut Tx,
 ) {
-    let attachment_id = source.path.clone();
-    state.ask(
-        |id| AttachmentGetMessage {
-            attachment_id,
-            offset,
-            request_id: Some(id),
-            ..AttachmentGetMessage::new()
-        },
-        move |state, answer: Answer, tx| {
-            let chunk = answer
-                .outcome()
-                .ok()
-                .and_then(|reply| reply.parse::<AttachmentResultMessage>())
-                .and_then(|result| result.result?.download)
-                .and_then(|chunk| {
-                    let data = base64::engine::general_purpose::STANDARD
-                        .decode(&chunk.data_base64)
-                        .ok()?;
-                    Some((data, chunk.next_offset, chunk.eof))
-                });
-            let Some((data, next, eof)) = chunk else {
-                return then(state, source, None);
-            };
-            bytes.extend(data);
-            match eof {
-                true => then(state, source, Some(bytes)),
-                false => download(state, source, next, bytes, then, tx),
-            }
-        },
-        tx,
-    );
+    let wanted: Vec<Source> = (paths.iter())
+        .map(|path| of_message(session, host, path))
+        .filter(|source| !state.pictures.loads.contains_key(source))
+        .collect();
+    if wanted.is_empty() {
+        tx.live_only();
+    }
+    for source in wanted {
+        read(state, source, tx);
+    }
 }
 
 fn of_chat(session: &str, id: &str) -> Source {
@@ -1037,11 +1007,6 @@ fn hash(value: &impl std::hash::Hash) -> u64 {
     BuildHasherDefault::<DefaultHasher>::default().hash_one(value)
 }
 
-fn decoded(data_uri: &str) -> Option<Vec<u8>> {
-    let (_, data) = data_uri.split_once(";base64,")?;
-    base64::engine::general_purpose::STANDARD.decode(data).ok()
-}
-
 pub(crate) fn show(state: &mut State, image: Image, alt: &str, tx: &mut Tx) {
     let source = state
         .pictures
@@ -1140,7 +1105,9 @@ pub(crate) fn over(
     });
     let preview = super::gallery::view(state, cx.chrome_insets().leading, t)
         .or_else(|| preview(state, reduced_motion, t));
-    if crate::asks::is_open(state) {
+    let covered =
+        crate::asks::is_open(state) || crate::garden::mode(state) == crate::garden::Mode::Full;
+    if covered {
         root.children(layers).children(preview)
     } else {
         root.children(preview).children(layers)
@@ -1200,7 +1167,7 @@ fn preview(state: &State, reduced_motion: bool, t: &attn_ui::Tokens) -> Option<E
             let kit = attn_ui::kit(t);
             let actual_size = rune_kit::Button::new("100%")
                 .variant(rune_kit::ButtonVariant::GhostMuted)
-                .size(rune_kit::ButtonSize::Small)
+                .control_size(rune_kit::ControlSize::Regular)
                 .help("Actual size")
                 .on_press(|s: &mut State, tx: &mut Tx| lens(s).actual_size(tx))
                 .build(kit)

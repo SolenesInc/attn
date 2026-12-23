@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -536,7 +535,8 @@ func reclaimableBytes(ctx context.Context, root string) (int64, error) {
 	return total, err
 }
 
-func (d *Daemon) handleWorktreeRemovalPreview(ctx context.Context, conn net.Conn, _ *protocol.WorktreeRemovalPreviewMessage, caller protocol.SessionID, callerProfile string) {
+func (d *Daemon) handleWorktreeRemovalPreview(call socketCall, _ *protocol.WorktreeRemovalPreviewMessage) {
+	ctx, conn, caller, callerProfile := call.ctx, call.conn, call.caller, call.profile
 	profile := callerProfile
 	if profile == "" && caller != "" {
 		profile, _ = d.store.SessionProfileID(caller)

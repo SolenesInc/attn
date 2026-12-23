@@ -70,9 +70,10 @@ func (s saved) steeringInputs() []string {
 }
 
 type config struct {
-	After    int64             `json:"after,omitzero"`
-	Models   []offered         `json:"models,omitzero"`
-	Problems map[string]string `json:"problems,omitzero"`
+	StopOnOpen bool              `json:"stopOnOpen,omitzero"`
+	After      int64             `json:"after,omitzero"`
+	Models     []offered         `json:"models,omitzero"`
+	Problems   map[string]string `json:"problems,omitzero"`
 }
 
 type offered struct {

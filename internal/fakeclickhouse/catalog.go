@@ -123,8 +123,12 @@ func (s *session) run(parsed statement) *result {
 		s.server.databases[parsed.name] = &database{relations: map[string]*stored{}}
 	case dropDatabase:
 		s.user.requireAdmin("DROP DATABASE ON " + parsed.name + ".*")
-		if s.server.databases[parsed.name] == nil && !parsed.ifExists {
+		dropped := s.server.databases[parsed.name]
+		if dropped == nil && !parsed.ifExists {
 			panic(failure(unknownDatabase, "Database %s does not exist", parsed.name))
+		}
+		if dropped != nil && !parsed.sync {
+			s.server.databasesDroppedWithoutSync[parsed.name] = dropped
 		}
 		delete(s.server.databases, parsed.name)
 	case createUser:
@@ -190,10 +194,12 @@ func (s *session) dropUser(parsed dropUser) {
 		panic(failure(unknownUser, "There is no user `%s` in `user directories`", parsed.name))
 	}
 	var defined []string
-	for databaseName, every := range s.server.databases {
-		for name, entry := range every.relations {
-			if entry.view != nil && entry.view.definer == parsed.name {
-				defined = append(defined, "'"+databaseName+"."+name+"'")
+	for _, databases := range []map[string]*database{s.server.databases, s.server.databasesDroppedWithoutSync} {
+		for databaseName, every := range databases {
+			for name, entry := range every.relations {
+				if entry.view != nil && entry.view.definer == parsed.name {
+					defined = append(defined, "'"+databaseName+"."+name+"'")
+				}
 			}
 		}
 	}

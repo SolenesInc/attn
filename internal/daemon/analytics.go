@@ -158,6 +158,23 @@ func (d *Daemon) analyticsPruneHandler(_ context.Context, _ *jobs.Job) (any, err
 
 const analyticsPageLimit = 1000
 
+func (d *Daemon) registerAnalyticsCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdRecordAnalytics, servedInRecovery, func(call socketCall, msg *protocol.RecordAnalyticsMessage) {
+		d.handleRecordAnalytics(msg, call.caller)
+	})
+	onApp(commands, protocol.CmdListAnalyticsRecords, besideClient, servedInRecovery, d.sendAnalyticsRecordsWSResult)
+	onApp(commands, protocol.CmdGetAnalyticsStatus, besideClient, servedInRecovery, d.sendAnalyticsStatusWSResult)
+	onApp(commands, protocol.CmdClearAnalyticsRecords, besideClient, servedInRecovery, d.sendClearAnalyticsRecordsWSResult)
+	onApp(commands, protocol.CmdForgetAnalyticsInstall, besideClient, servedInRecovery, d.handleForgetAnalyticsInstall)
+	onApp(commands, protocol.CmdRecordAnalytics, holdsClient, servedInRecovery, func(_ *wsClient, msg *protocol.RecordAnalyticsMessage) {
+		d.handleRecordAnalytics(msg, "")
+	})
+	onApp(commands, protocol.CmdAppPerformanceResult, holdsClient, servedInRecovery, d.handleAppPerformanceResult).quiet()
+	onApp(commands, protocol.CmdModelCosts, besideClient, servedInRecovery, d.handleModelCostsWS).quiet()
+	onApp(commands, protocol.CmdGetCommandUsage, holdsClient, servedInRecovery, d.handleGetCommandUsage)
+	onApp(commands, protocol.CmdRecordCommandUsage, holdsClient, servedInRecovery, d.handleRecordCommandUsage)
+}
+
 func (d *Daemon) sendAnalyticsRecordsWSResult(client *wsClient, msg *protocol.ListAnalyticsRecordsMessage) {
 	result := protocol.ListAnalyticsRecordsResultMessage{Event: protocol.EventListAnalyticsRecordsResult, RequestID: protocol.Deref(msg.RequestID)}
 	page, err := d.analyticsRecords(msg, client.selectedProfile())

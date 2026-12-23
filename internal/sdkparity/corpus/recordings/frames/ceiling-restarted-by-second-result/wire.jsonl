@@ -1,11 +1,11 @@
-{"seq":1,"t":1.125,"dir":"in","line":{"request_id":"4z9wy0la1k","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
-{"seq":2,"t":1.559,"dir":"out","line":{"response":{"request_id":"4z9wy0la1k","response":{},"subtype":"success"},"type":"control_response"}}
-{"seq":3,"t":1.618,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"say hello"}]},"parent_tool_use_id":null}}
-{"seq":4,"t":1.678,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"running","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000002"}}
-{"seq":5,"t":1.709,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
-{"seq":6,"t":1001.801,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000005"}}
-{"seq":7,"t":2502.42,"dir":"out","line":{"type":"control_request","request_id":"a1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"true"},"tool_use_id":"toolu_ask1"}}}
-{"seq":8,"t":2504.117,"dir":"in","line":{"type":"control_response","response":{"subtype":"success","request_id":"a1","response":{"behavior":"allow","updatedInput":{"command":"true"},"toolUseID":"toolu_ask1"}}}}
-{"seq":9,"t":3004.569,"dir":"stdin_end"}
-{"seq":10,"t":4004.321,"dir":"out","line":{"type":"control_request","request_id":"a2","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"true"},"tool_use_id":"toolu_ask2"}}}
-{"seq":11,"t":4004.448,"dir":"exit","code":1}
+{"seq":1,"t":2.245,"dir":"in","line":{"request_id":"rho730nmdc","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":2.682,"dir":"out","line":{"response":{"request_id":"rho730nmdc","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":3,"t":2.751,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"say hello"}]},"parent_tool_use_id":null}}
+{"seq":4,"t":2.855,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"running","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000002"}}
+{"seq":5,"t":2.902,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
+{"seq":6,"t":1003.993,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000005"}}
+{"seq":7,"t":2505.004,"dir":"out","line":{"type":"control_request","request_id":"a1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"true"},"tool_use_id":"toolu_ask1"}}}
+{"seq":8,"t":2506.557,"dir":"in","line":{"type":"control_response","response":{"subtype":"success","request_id":"a1","response":{"behavior":"allow","updatedInput":{"command":"true"},"toolUseID":"toolu_ask1"}}}}
+{"seq":9,"t":3005.787,"dir":"stdin_end"}
+{"seq":10,"t":4006.929,"dir":"out","line":{"type":"control_request","request_id":"a2","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"true"},"tool_use_id":"toolu_ask2"}}}
+{"seq":11,"t":4007.07,"dir":"exit","code":1}

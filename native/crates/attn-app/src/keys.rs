@@ -682,6 +682,9 @@ pub(crate) fn on_paste(state: &mut State, content: &ClipboardContent, tx: &mut T
     if state.window.ephemeral.hints.on() {
         return;
     }
+    if crate::chat::paste_files(state, content, tx) {
+        return;
+    }
     if !content.text().is_empty() && crate::notebook::paste(state, content.text(), tx) {
         return;
     }
@@ -703,6 +706,15 @@ pub(crate) fn on_paste(state: &mut State, content: &ClipboardContent, tx: &mut T
     let Some(id) = keyboard_terminal(state, tx) else {
         return;
     };
+    if !content.files().is_empty() {
+        crate::desktop::file_drop::paste(state, &id, content.files(), tx);
+        return;
+    }
+    if let Some(image) = content.image()
+        && crate::desktop::file_drop::paste_picture(state, &id, image, tx)
+    {
+        return;
+    }
     let now = tx.clock();
     let trace = state.terminals.trace.lock().unwrap().window_heard(
         Heard::Paste,

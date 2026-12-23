@@ -44,57 +44,42 @@ func protocolCmdConstants(t *testing.T) map[string]string {
 	return out
 }
 
-func dispatchedCommandsInFunc(t *testing.T, filename, funcName string, consts map[string]string) []string {
+func registeredCommands(t *testing.T, forms []string, consts map[string]string) []string {
 	t.Helper()
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, filename, nil, 0)
+	paths, err := filepath.Glob("*.go")
 	if err != nil {
-		t.Fatalf("parse %s: %v", filename, err)
+		t.Fatal(err)
 	}
-	seen := map[string]bool{}
+	fset := token.NewFileSet()
 	var out []string
-	for _, decl := range file.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Name.Name != funcName || fn.Body == nil {
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
 			continue
 		}
-		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			sw, ok := n.(*ast.SwitchStmt)
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) < 2 {
+				return true
+			}
+			if form, ok := call.Fun.(*ast.Ident); !ok || !slices.Contains(forms, form.Name) {
+				return true
+			}
+			sel, ok := call.Args[1].(*ast.SelectorExpr)
 			if !ok {
 				return true
 			}
-			ident, ok := sw.Tag.(*ast.Ident)
-			if !ok || ident.Name != "cmd" {
-				return true
+			cmd, exists := consts[sel.Sel.Name]
+			if !exists {
+				t.Fatalf("%s: a registration references unknown protocol constant %s", fset.Position(call.Pos()), sel.Sel.Name)
 			}
-			for _, stmt := range sw.Body.List {
-				cc, ok := stmt.(*ast.CaseClause)
-				if !ok {
-					continue
-				}
-				for _, expr := range cc.List {
-					sel, ok := expr.(*ast.SelectorExpr)
-					if !ok {
-						continue
-					}
-					pkg, ok := sel.X.(*ast.Ident)
-					if !ok || pkg.Name != "protocol" || !strings.HasPrefix(sel.Sel.Name, "Cmd") {
-						continue
-					}
-					val, exists := consts[sel.Sel.Name]
-					if !exists {
-						t.Fatalf("%s:%s references unknown protocol constant %s", filename, funcName, sel.Sel.Name)
-					}
-					if !seen[val] {
-						seen[val] = true
-						out = append(out, val)
-					}
-				}
-			}
+			out = append(out, cmd)
 			return true
 		})
 	}
-	slices.Sort(out)
 	return out
 }
 
@@ -208,12 +193,12 @@ func registeredCommandScopes(t *testing.T, funcName string, consts map[string]st
 func TestCommandScopeRegistryCoversEveryDispatchedWSAndSocketCommand(t *testing.T) {
 	consts := protocolCmdConstants(t)
 
-	wsDispatched := dispatchedCommandsInFunc(t, "websocket.go", "handleClientMessage", consts)
+	wsDispatched := registeredCommands(t, []string{"onApp", "onAppCall"}, consts)
 	wsDispatched = append(wsDispatched, adapterRegisteredCommands(t, "RegisterClientCommand", consts)...)
 	slices.Sort(wsDispatched)
 	wsDispatched = slices.Compact(wsDispatched)
 
-	sockDispatched := dispatchedCommandsInFunc(t, "daemon.go", "handleConnectionContext", consts)
+	sockDispatched := registeredCommands(t, []string{"onSocket", "onSocketCall"}, consts)
 	sockDispatched = append(sockDispatched, adapterRegisteredCommands(t, "RegisterSocketCommand", consts)...)
 	slices.Sort(sockDispatched)
 	sockDispatched = slices.Compact(sockDispatched)

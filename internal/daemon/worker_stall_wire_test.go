@@ -28,9 +28,9 @@ func TestARestartKeepsAWorkingAgentWhoseTerminalDoesNotAnswer(t *testing.T) {
 		{name: "it answers before recovery gives up", answers: true, says: recoveryIncomplete, retries: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app := w.App()
-				agent := w.bubbleClaude(t, app, "shop")
+				agent := w.terminalClaude(t, app, "shop")
 				app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(agent.self), Data: "migrate the schema\r"})
 				testworld.AwaitSession(app, agent.id, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 				agent.term.Heartbeat("busy", "Claude Code")

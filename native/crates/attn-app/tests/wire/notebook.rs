@@ -2324,9 +2324,35 @@ fn a_link_to_a_missing_note_is_marked_and_each_note_is_asked_about_once_in_one_r
 }
 
 #[test]
+fn an_image_that_names_a_video_says_so_and_is_never_downloaded_when_its_note_opens_or_its_folder_changes()
+ {
+    let disk = Disk::with(&[("knowledge/index.md", "# Demo\n\n![the demo](demo.mp4)\n")]);
+    let mut world = start(&disk);
+    world
+        .daemon
+        .on_file_open(|_| Ok(include_bytes!("../../assets/icon.png").to_vec()));
+    open_fullscreen(&mut world);
+    let unreadable = |world: &World| {
+        (world.screen())
+            .find(Target::role("image").name("the demo (not found)"))
+            .is_some()
+    };
+    assert!(unreadable(&world), "{}", world.screen());
+    world.daemon.emit(FsChangedMessage {
+        paths: vec!["knowledge/demo.mp4".into()],
+        origin: "agent".into(),
+        root: NOTEBOOK.into(),
+        ..FsChangedMessage::new()
+    });
+    world.settle();
+    assert!(unreadable(&world), "{}", world.screen());
+    assert_eq!(world.daemon.sent_of("file_open").len(), 2);
+    assert_eq!(world.daemon.downloads(), 0);
+}
+
+#[test]
 fn an_image_on_its_own_line_shows_the_picture_and_one_that_cannot_be_read_says_so_until_its_folder_changes()
  {
-    use base64::Engine;
     let disk = Disk::with(&[(
         "knowledge/index.md",
         "# Pictures\n\n![a cat](img/cat.png)\n\n![gone](missing.png)\n\n![badge](https://example.com/b.png)\n",
@@ -2334,28 +2360,33 @@ fn an_image_on_its_own_line_shows_the_picture_and_one_that_cannot_be_read_says_s
     let mut world = start(&disk);
     let written = Arc::new(Mutex::new(false));
     let there = written.clone();
-    let png =
-        base64::engine::general_purpose::STANDARD.encode(include_bytes!("../../assets/icon.png"));
-    world.daemon.on("fs_read_asset", move |req| {
-        if req["path"] == "knowledge/img/cat.png"
-            || (req["path"] == "knowledge/missing.png" && *there.lock().unwrap())
-        {
-            json!({ "event": "fs_read_asset_result", "success": true,
-                "result": { "path": req["path"], "mime_type": "image/png", "data_base64": png } })
-        } else {
-            json!({ "event": "fs_read_asset_result", "success": false, "error": "fsdoc: not found" })
-        }
-    });
+    world
+        .daemon
+        .on_file_open(move |at| match at["notebook_file"]["path"].as_str() {
+            Some("knowledge/img/cat.png") => Ok(include_bytes!("../../assets/icon.png").to_vec()),
+            Some("knowledge/missing.png") if *there.lock().unwrap() => {
+                Ok(include_bytes!("../../assets/icon.png").to_vec())
+            }
+            _ => Err("fsdoc: not found".to_owned()),
+        });
     open_fullscreen(&mut world);
     world.advance(Duration::from_millis(100));
-    let mut asked: Vec<String> = world
-        .daemon
-        .sent_of("fs_read_asset")
-        .iter()
-        .map(|r| r["path"].as_str().unwrap().to_owned())
-        .collect();
-    asked.sort();
-    assert_eq!(asked, ["knowledge/img/cat.png", "knowledge/missing.png"]);
+    let asked = |world: &World| {
+        let mut asked: Vec<String> = (world.daemon.sent_of("file_open").iter())
+            .map(|r| {
+                r["address"]["notebook_file"]["path"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+        asked.sort();
+        asked
+    };
+    assert_eq!(
+        asked(&world),
+        ["knowledge/img/cat.png", "knowledge/missing.png"]
+    );
     assert!(
         world
             .screen()
@@ -2395,13 +2426,8 @@ fn an_image_on_its_own_line_shows_the_picture_and_one_that_cannot_be_read_says_s
             .is_none(),
         "an image written after the note opened shows once its folder changes"
     );
-    let missing_reads = world
-        .daemon
-        .sent_of("fs_read_asset")
-        .iter()
-        .filter(|r| r["path"] == "knowledge/missing.png")
-        .count();
-    assert_eq!(missing_reads, 2);
+    let missing = |path: &&String| *path == "knowledge/missing.png";
+    assert_eq!(asked(&world).iter().filter(missing).count(), 2);
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
 }

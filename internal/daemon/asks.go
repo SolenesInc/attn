@@ -123,6 +123,11 @@ func (d *Daemon) askOpen(msg *protocol.AskOpenMessage) (protocol.Ask, error) {
 		return protocol.Ask{}, err
 	}
 	d.announceCommitted()
+	if ask.AwaitsAnswer(parts) {
+		if b, ok := d.botOfSession(session.ID); ok {
+			d.placeBotQuestion(b, opened.wire)
+		}
+	}
 	return opened.wire, nil
 }
 
@@ -348,6 +353,54 @@ func (d *Daemon) askerOf(a store.Ask) who.Party {
 	return who.Session(a.SessionID)
 }
 
+func (d *Daemon) registerAskCommands(commands *commandRegistry) {
+	onSocket(commands, protocol.CmdAskOpen, servedInRecovery, d.handleAskOpen)
+	onSocket(commands, protocol.CmdAskAmend, servedInRecovery, d.handleAskAmend)
+	onApp(commands, protocol.CmdAskAnswer, func(client *wsClient, msg *protocol.AskAnswerMessage) way {
+		if stored, err := d.clientStore(client).GetOpenAsk(strings.TrimSpace(msg.AskID)); err == nil {
+			if holder := d.inboxHolder(d.replyAddress(stored)); holder != nil {
+				return d.besideClientInOrderWhenRemote(holder.ID)
+			}
+		}
+		return holdsClient(client, msg)
+	}, servedInRecovery, d.handleAskAnswer)
+	onApp(commands, protocol.CmdAskFollowUp, func(client *wsClient, msg *protocol.AskFollowUpMessage) way {
+		if stored, err := d.clientStore(client).GetAsk(strings.TrimSpace(msg.AskID)); err == nil {
+			if holder := d.inboxHolder(d.replyAddress(stored)); holder != nil {
+				return d.besideClientInOrderWhenRemote(holder.ID)
+			}
+		}
+		return holdsClient(client, msg)
+	}, servedInRecovery, d.handleAskFollowUp)
+	onApp(commands, protocol.CmdAskDismiss, func(client *wsClient, msg *protocol.AskDismissMessage) way {
+		if stored, err := d.clientStore(client).GetOpenAsk(strings.TrimSpace(msg.AskID)); err == nil {
+			return d.besideClientInOrderWhenRemote(stored.SessionID)
+		}
+		return holdsClient(client, msg)
+	}, servedInRecovery, d.handleAskDismiss)
+	onApp(commands, protocol.CmdAskGet, besideClient, servedInRecovery, d.handleAskGet).quiet()
+	onApp(commands, protocol.CmdAskDraftSave, holdsClient, servedInRecovery, d.handleAskDraftSave).quiet()
+	onApp(commands, protocol.CmdFileOpen, besideClient, servedInRecovery, d.handleFileOpen).quiet()
+	onAppCall(commands, protocol.CmdFileBring, besideClient, servedInRecovery, d.handleFileBring).quiet()
+	onApp(commands, protocol.CmdAskSeedMentions, besideClient, servedInRecovery, d.handleAskSeedMentions).quiet()
+}
+
+func (d *Daemon) handleAskGet(client *wsClient, msg *protocol.AskGetMessage) {
+	profileID := client.selectedProfile()
+	read := protocol.AskReadMessage{Event: protocol.EventAskRead, AskID: msg.AskID}
+	stored, err := d.profileStore(profileID).GetAsk(msg.AskID)
+	if err == nil {
+		var shown shownAsk
+		if shown, err = d.readAsk(stored); err == nil && askShownIn(profileID, shown.profileID) {
+			read.Ask = &shown.wire
+		}
+	}
+	if err != nil && !errors.Is(err, store.ErrAskGone) {
+		d.logf("asks: read %s: %v", msg.AskID, err)
+	}
+	d.sendToClient(client, read)
+}
+
 func (d *Daemon) askList(sessionID protocol.SessionID) (*protocol.AskListResult, error) {
 	profileID, err := d.store.SessionProfileID(sessionID)
 	if err != nil || d.profileStore(profileID).GetSession(sessionID) == nil {
@@ -552,7 +605,8 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 	if err != nil {
 		return err
 	}
-	text, err := ask.Reply(wire, msg.Answers, protocol.Deref(msg.Note), files, msg.ArtifactsSeen, d.answerArtifactNames(profileID, msg))
+	names := d.answerArtifactNames(profileID, msg)
+	text, err := ask.Reply(wire, msg.Answers, protocol.Deref(msg.Note), files, msg.ArtifactsSeen, names)
 	if err != nil {
 		return err
 	}
@@ -568,6 +622,13 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 		}
 	}
 	answer := inbox.Item{ID: itemID, To: to, Kind: inbox.AskAnswer, Source: stored.ID, Text: d.addressedText(stored, to, text)}
+	inBotChat := d.askedInBotChat(stored, to)
+	if inBotChat {
+		answer.Key = askAnsweredKey + stored.ID
+		if answer.Text, err = ask.ReplyToBot(wire, msg.Answers, protocol.Deref(msg.Note), files, msg.ArtifactsSeen, names); err != nil {
+			return err
+		}
+	}
 	closedFact := busFact(FactAskClosed, stored.ID)
 	if seedID, seed := stored.To.TenderOf(); seed {
 		note := garden.Note{Seed: seedID, Kind: garden.NoteKindAnswer, Body: text}
@@ -584,7 +645,26 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 	if err != nil {
 		return fmt.Errorf("save the answer: %w", err)
 	}
+	if inBotChat {
+		d.userActedInChat(stored.SessionID)
+	}
 	return nil
+}
+
+func (d *Daemon) userActedInChat(session protocol.SessionID) {
+	chat, err := d.chatOf(session)
+	if err == nil {
+		err = chat.UserActed(d.life.Context(), session)
+	}
+	if err != nil {
+		d.logf("asks: end what waits for the user in chat %s: %v", session, err)
+	}
+}
+
+// askedInBotChat reports whether a bot asked from its own chat and `to` is that chat.
+func (d *Daemon) askedInBotChat(asked store.Ask, to who.Address) bool {
+	_, bots := d.botOfSession(asked.SessionID)
+	return bots && to == asked.To && d.holdsInbox(asked.SessionID, to)
 }
 
 func (d *Daemon) answerArtifactNames(profileID string, msg *protocol.AskAnswerMessage) map[string]string {
@@ -826,6 +906,13 @@ func (d *Daemon) followUpAsk(msg *protocol.AskFollowUpMessage, profileID string)
 		return nil, err
 	}
 	followUp := inbox.Item{ID: itemID, To: to, Kind: inbox.AskAnswer, Source: stored.ID, Text: d.addressedText(stored, to, text)}
+	inBotChat := d.askedInBotChat(stored, to)
+	if inBotChat {
+		if _, err := ask.FollowUpToBot(stored.Subject, msg.Text); err != nil {
+			return nil, err
+		}
+		followUp.Key, followUp.Text = askFollowUpKey+itemID, strings.TrimSpace(msg.Text)
+	}
 	if seedID, seed := stored.To.TenderOf(); seed {
 		note := garden.Note{Seed: seedID, Kind: garden.NoteKindAnswer, Body: text}
 		_, _, err = d.mintAndWriteNote(note, false, "", func(write store.DocumentWrite, fact store.BusEvent, events []store.BusEvent, now time.Time) (store.DocumentWriteResult, []int64, error) {
@@ -839,6 +926,9 @@ func (d *Daemon) followUpAsk(msg *protocol.AskFollowUpMessage, profileID string)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("save the follow-up: %w", err)
+	}
+	if inBotChat {
+		d.userActedInChat(stored.SessionID)
 	}
 	d.kickInboxAfterCommit(to)
 	holder := d.inboxHolder(to)
@@ -919,7 +1009,8 @@ func (d *Daemon) askRepliesForgetHandler(_ context.Context, _ *jobs.Job) (any, e
 	if err != nil {
 		return nil, fmt.Errorf("forgetting ask replies: %w", err)
 	}
-	d.announceClosedAsks(ids)
+	d.cleanupClosedAsks(ids)
+	d.announceCommitted()
 	return map[string]any{"forgotten": len(ids)}, nil
 }
 
@@ -1032,6 +1123,10 @@ func (d *Daemon) closeSeedAsks(seed garden.Seed, by who.Actor) []protocol.SeedCl
 	if seed.Status == garden.StatusHarvested {
 		asks = slices.DeleteFunc(asks, func(a store.Ask) bool { return !awaitsAnswer(a) })
 	}
+	asks = slices.DeleteFunc(asks, func(a store.Ask) bool {
+		_, bots := d.botOfSession(a.SessionID)
+		return bots && a.Reply != nil
+	})
 	ids := make([]string, len(asks))
 	for i, a := range asks {
 		ids[i] = a.ID

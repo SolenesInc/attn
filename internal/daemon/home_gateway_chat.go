@@ -123,10 +123,11 @@ func (d *Daemon) homeGatewayChatRows(conn *homeGatewayConn, command homegateway.
 		failed(errors.New("chat_rows needs a request_id"))
 		return nil
 	}
-	conn.chats.rows(conn.ctx, conn.phone.ProfileID, protocol.ChatRowsMessage{
+	asked := protocol.ChatRowsMessage{
 		Cmd: protocol.CmdChatRows, SessionID: protocol.SessionID(command.SessionID), RequestID: protocol.Ptr(command.RequestID),
 		From: command.From, To: command.To, Limit: command.Limit, Work: command.Work, Waiting: command.Waiting,
-	}, failed)
+	}
+	d.life.Go("chatRows", func() { conn.chats.rows(conn.ctx, conn.phone.ProfileID, asked, failed) })
 	return nil
 }
 

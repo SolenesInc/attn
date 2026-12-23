@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/scalar-line-stubborn-cli",
+  "scenario_sha256": "97e91f5756b41025e1df6959498f40b50f65bd959e08fb501947724f8a4cc8d5",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 7378,
+  "identical_runs": 10
+}

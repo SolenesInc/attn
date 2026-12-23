@@ -10,7 +10,7 @@ import (
 )
 
 func TestAPluginApprovalReportDoesNotWaitForAnotherSessionsInboxReply(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()
 		app, cli := w.App(), w.Client()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true, "message_delivery": true})
@@ -41,7 +41,7 @@ func TestAPluginApprovalReportDoesNotWaitForAnotherSessionsInboxReply(t *testing
 }
 
 func TestAnAnnotationSentWhileARingIsBeingPlacedArrivesAfterIt(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()
 		app, annotator, cli := w.App(), w.App(), w.Client()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true, "message_delivery": true})
@@ -78,7 +78,7 @@ func TestAnAnnotationSentWhileARingIsBeingPlacedArrivesAfterIt(t *testing.T) {
 }
 
 func TestAMessageSentWhileARingIsBeingPlacedIsAnsweredOnceTheRingIsPlaced(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()
 		app := w.App()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true, "message_delivery": true})
@@ -110,7 +110,7 @@ func TestAMessageSentWhileARingIsBeingPlacedIsAnsweredOnceTheRingIsPlaced(t *tes
 }
 
 func TestARingWhileAnAnnotationIsBeingPlacedArrivesAfterIt(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()
 		app, annotator, cli := w.App(), w.App(), w.Client()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true, "message_delivery": true})

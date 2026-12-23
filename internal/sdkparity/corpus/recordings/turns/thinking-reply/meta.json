@@ -1,9 +1,9 @@
 {
   "scenario": "turns/thinking-reply",
   "scenario_sha256": "98084a4bb8526e6b7f01360a38246a5b38ff04de8f8d51bbb2464637897d8151",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 340,
+  "duration_ms": 345,
   "identical_runs": 10
 }

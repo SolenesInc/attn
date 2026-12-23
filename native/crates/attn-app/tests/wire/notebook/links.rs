@@ -92,3 +92,19 @@ fn a_command_press_on_a_link_in_an_editor_tile_opens_the_note_it_names_or_scroll
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn a_command_press_on_a_file_url_of_a_markdown_file_opens_it_in_the_reader() {
+    let disk = Disk::with(&[(
+        "knowledge/start.md",
+        "# Start\n\n[plan](file:///repo/plan.md)\n",
+    )]);
+    let params = r#"{"path":"knowledge/start.md"}"#;
+    let mut world = start_with(&disk, Some(row(vec![pane("a"), editor_tile("n", params)])));
+
+    press_line(&mut world, 2, command());
+    let opened = world.daemon.sent_of("open_markdown");
+    assert_eq!(opened.len(), 1, "{opened:?}");
+    assert_eq!(opened[0]["path"], json!("/repo/plan.md"));
+    assert!(world.opened_links().is_empty());
+}

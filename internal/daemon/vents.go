@@ -110,6 +110,14 @@ func (d *Daemon) unqueueVentRecord(id string, facts ...store.BusEvent) (bool, er
 	return unqueued, err
 }
 
+func (d *Daemon) registerVentCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdSetVentSend, besideClient, servedInRecovery, d.handleSetVentSend)
+	onApp(commands, protocol.CmdSetVentKind, besideClient, servedInRecovery, d.handleSetVentKind)
+	onApp(commands, protocol.CmdSetVentDismissed, holdsClient, servedInRecovery, d.handleSetVentDismissed)
+	onApp(commands, protocol.CmdPlantVentSeed, holdsClient, servedInRecovery, d.handlePlantVentSeed)
+	onApp(commands, protocol.CmdUnplantVentSeed, holdsClient, servedInRecovery, d.handleUnplantVentSeed)
+}
+
 func (d *Daemon) handleSetVentSend(client *wsClient, msg *protocol.SetVentSendMessage) {
 	result := protocol.SetVentSendResultMessage{Event: protocol.EventSetVentSendResult, RequestID: msg.RequestID, VentID: msg.VentID}
 	if err := d.setVentSend(strings.TrimSpace(msg.VentID), msg.Send, client.selectedProfile()); err != nil {

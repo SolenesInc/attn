@@ -1,9 +1,9 @@
 {
   "scenario": "control/reinitialize-idle",
   "scenario_sha256": "f17cd9d7daabd98b13b820a58b2624c3a71a55ff6237070e2d608591312cdd50",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 304,
+  "duration_ms": 300,
   "identical_runs": 10
 }

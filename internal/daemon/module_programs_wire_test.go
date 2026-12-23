@@ -71,9 +71,7 @@ func newFeedModule(t *testing.T, w *world, cli *client.Client) (ctl string) {
 	if err := os.Chmod(filepath.Join(folder, "adapter"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if applied := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"}); !applied.Applied {
-		t.Fatalf("apply = %+v, want feed applied", applied)
-	}
+	runFolder(t, cli, "feed")
 	return ctl
 }
 
@@ -275,9 +273,9 @@ func TestAChangedFileStopsAProgramUntilThePersonStartsItAgain(t *testing.T) {
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
 	awaitAdapterPID(app, mark)
 
-	folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "feed"}).Module.Folder)
+	folder := moduleFolder(t, cli, "feed")
 	writeModuleFiles(t, folder, map[string]string{"settings.json": "{}"})
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+	runFolder(t, cli, "feed")
 	if got := feedProgram(t, cli); got.State != protocol.ModuleProgramStateChanged {
 		t.Fatalf("after a changed file was applied module programs shows %+v, want changed", got)
 	}
@@ -308,9 +306,9 @@ func TestAQuietProgramKeepsRunningPastTheStartDeadline(t *testing.T) {
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
 	ctl := newFeedModule(t, w, cli)
-	folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "feed"}).Module.Folder)
+	folder := moduleFolder(t, cli, "feed")
 	writeModuleFiles(t, folder, map[string]string{"adapter": fmt.Sprintf("#!/bin/sh\necho $$ >> %q/pids\ncat >/dev/null\n", ctl)})
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+	runFolder(t, cli, "feed")
 
 	started := asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"}).Programs[0]
 	w.advance(supervise.StartDeadline + time.Second)
@@ -325,12 +323,12 @@ func TestAProgramThatRunsEverySoOftenRunsAgainAfterItsInterval(t *testing.T) {
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
 	ctl := newFeedModule(t, w, cli)
-	folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "feed"}).Module.Folder)
+	folder := moduleFolder(t, cli, "feed")
 	writeModuleFiles(t, folder, map[string]string{
 		"module.toml": strings.Replace(feedManifest, `when = "always"`, `every = "1m"`, 1),
 		"adapter":     fmt.Sprintf("#!/bin/sh\necho $$ >> %q/pids\nprintf '{\"put\":[\"inbox\",\"pid\"],\"value\":%%s}\\n' \"$$\"\n", ctl),
 	})
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+	runFolder(t, cli, "feed")
 
 	armings := w.clock.Armings()
 	mark := len(app.Log())
@@ -357,7 +355,7 @@ func TestAProgramThatWritesALineOverTheCapIsEndedAndItsLogSaysWhy(t *testing.T) 
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
 	ctl := newFeedModule(t, w, cli)
-	folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "feed"}).Module.Folder)
+	folder := moduleFolder(t, cli, "feed")
 	writeModuleFiles(t, folder, map[string]string{"adapter": fmt.Sprintf(`#!/bin/sh
 echo $$ >> %q/pids
 printf '{"put":["inbox","big"],"value":"'
@@ -365,7 +363,7 @@ head -c %d /dev/zero | tr '\0' a
 printf '"}\n{"put":["inbox","after"],"value":1}\n'
 cat >/dev/null
 `, ctl, daemon.ModuleProgramLineMax)})
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+	runFolder(t, cli, "feed")
 
 	armings := w.clock.Armings()
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
@@ -486,7 +484,7 @@ func TestAProgramsPutReachesTheAppAsOneChangeAndSavedDataSurvivesARestart(t *tes
 
 	mark = len(app.Log())
 	writeModuleFiles(t, folder, map[string]string{"module.toml": strings.Replace(feedManifest, "[data.notes]\nsaved = true\nallow = [\"person\", \"agent\"]\n", "", 1)})
-	asPerson[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+	asPerson[protocol.ModulePushResult](t, cli, "module push", command.ModulePushArgs{Folder: folder})
 	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
 		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "notes" && m.Changes[0].Value == nil
 	})
@@ -503,7 +501,7 @@ func TestModuleDataReadWhileAProgramPutsIntoItIsWhole(t *testing.T) {
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
 	ctl := newFeedModule(t, w, cli)
-	folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "feed"}).Module.Folder)
+	folder := moduleFolder(t, cli, "feed")
 	writeModuleFiles(t, folder, map[string]string{"adapter": fmt.Sprintf(`#!/bin/sh
 echo $$ >> %q/pids
 i=0
@@ -514,7 +512,7 @@ done
 printf '{"put":["inbox","done"],"value":true}\n'
 cat >/dev/null
 `, ctl, chatsPut)})
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+	runFolder(t, cli, "feed")
 
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
 	for {
@@ -564,7 +562,7 @@ func newPairModule(t *testing.T, cli *client.Client) string {
 	if err := os.Chmod(filepath.Join(folder, "adapter"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+	runFolder(t, cli, "feed")
 	return folder
 }
 
@@ -587,9 +585,7 @@ func awaitProgramEnded(app *testworld.Peer, mark int, program string) {
 func applyPair(t *testing.T, cli *client.Client, folder string, files map[string]string) {
 	t.Helper()
 	writeModuleFiles(t, folder, files)
-	if applied := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"}); !applied.Applied {
-		t.Fatalf("apply = %+v, want a new version", applied)
-	}
+	runFolder(t, cli, "feed")
 }
 
 func TestModulesLeaveProgramsRunningWhenAScreenChangesAndStopOnlyTheProgramWhoseEntryChanges(t *testing.T) {

@@ -48,6 +48,7 @@ type createDatabase struct{ name string }
 type dropDatabase struct {
 	name     string
 	ifExists bool
+	sync     bool
 }
 
 type createTable struct {
@@ -382,7 +383,7 @@ func (p *parser) drop() statement {
 	switch {
 	case p.keyword("DATABASE"):
 		ifExists := p.ifExists()
-		return dropDatabase{name: p.word("a database name"), ifExists: ifExists}
+		return dropDatabase{name: p.word("a database name"), ifExists: ifExists, sync: p.keyword("SYNC")}
 	case p.keyword("USER"):
 		ifExists := p.ifExists()
 		return dropUser{name: p.word("a user name"), ifExists: ifExists}

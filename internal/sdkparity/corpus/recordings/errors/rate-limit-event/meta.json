@@ -1,9 +1,9 @@
 {
   "scenario": "errors/rate-limit-event",
   "scenario_sha256": "273cc52df7a78d74e2bd1907d9b38d5bfd2deb20543fe6a0bfb252835d9f1954",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 163,
+  "duration_ms": 151,
   "identical_runs": 10
 }

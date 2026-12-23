@@ -38,8 +38,8 @@ func TestSettingsReadsTheAppliedModelAndEffort(t *testing.T) {
 		if err != nil {
 			t.Errorf("Settings: %v", err)
 		}
-		if got.Model != "claude-opus-5-5" || got.Effort != "medium" {
-			t.Errorf("Settings = model %q effort %q, want claude-opus-5-5 and medium", got.Model, got.Effort)
+		if got.Model != "claude-opus-5-6" || got.Effort != "medium" {
+			t.Errorf("Settings = model %q effort %q, want claude-opus-5-6 and medium", got.Model, got.Effort)
 		}
 		if err := q.Err(); err != nil {
 			t.Errorf("the query ended with %v", err)

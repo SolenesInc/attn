@@ -71,8 +71,9 @@ pub struct ListRow {
     asides: Vec<El>,
     badges: Vec<El>,
     hover: Vec<IconButton>,
+    mark_control: Option<El>,
+    kept_asides: Vec<El>,
     inline: Vec<El>,
-    bare: bool,
     quiet: bool,
     grows: bool,
     mark: Mark,
@@ -135,8 +136,9 @@ impl ListRow {
             asides: Vec::new(),
             badges: Vec::new(),
             hover: Vec::new(),
+            mark_control: None,
+            kept_asides: Vec::new(),
             inline: Vec::new(),
-            bare: false,
             quiet: false,
             mark: Mark::None,
             current: false,
@@ -616,12 +618,20 @@ impl ListRow {
         self
     }
 
-    /// The first of the row's [`Self::controls`], always in view: a bare `mark` that takes a press.
+    /// A bare `mark` before the row's [`Self::controls`], always in view, which may take a press.
     /// It has no room of its own at its sides, so the hover controls stop short of it by the gap
     /// between controls.
     pub fn mark_control(mut self, mark: Option<El>) -> Self {
-        self.bare |= mark.is_some() && self.inline.is_empty();
-        self.controls(mark, Reveal::Always)
+        self.mark_control = mark;
+        self
+    }
+
+    /// An aside always in view, such as a time that belongs with [`Self::mark_control`]: after
+    /// the mark and before the row's [`Self::controls`], as far from them as the row's other
+    /// asides stand. The hover controls stop short of it as they do of the mark.
+    pub fn kept_aside(mut self, aside: impl Into<El>) -> Self {
+        self.kept_asides.push(aside.into());
+        self
     }
 
     /// The row is the one on screen: the selected surface and the brand bar at its start.
@@ -970,21 +980,23 @@ impl ListRow {
         let hovering = !self.hover.is_empty();
         let controls_width = self.hover.iter().map(IconButton::width).sum::<f32>();
         let controls_least = self.hover.iter().map(IconButton::least_width).sum::<f32>();
-        let beside = self.beside && hovering && !wraps && self.inline.is_empty();
+        let bare = self.mark_control.is_some() || !self.kept_asides.is_empty();
+        let keeps = bare || !self.inline.is_empty();
+        let beside = self.beside && hovering && !wraps && !keeps;
         let words_button = if beside { self.select.take() } else { None };
         let words_help = if words_button.is_some() {
             self.help.take()
         } else {
             None
         };
-        let apart = if self.bare { CONTROL_GAP.pt() } else { 0.0 };
-        let over_words = if self.inline.is_empty() {
-            controls_width
-        } else {
+        let apart = if bare { CONTROL_GAP.pt() } else { 0.0 };
+        let over_words = if keeps {
             (controls_width + apart - LINE_GAP.pt()).max(0.0)
+        } else {
+            controls_width
         };
         let tagged = !self.tags.is_empty();
-        let under_title = tagged && (hovering || (wraps && !self.inline.is_empty()));
+        let under_title = tagged && (hovering || (wraps && keeps));
         let title_line = door::gap(row(), Space::S6).w_full().min_w(0.0);
         let (title_line, under) = match (wraps, tagged, under_title) {
             (true, _, true) => (
@@ -1141,16 +1153,25 @@ impl ListRow {
         };
         let controls_key = format!("{}.controls", self.key);
         let grows = self.grows;
-        let inline = (!self.inline.is_empty()).then(|| {
+        let (mark, kept_asides) = if self.kept_asides.is_empty() {
+            (self.mark_control, None)
+        } else {
+            let asides = door::gap(row().items_center(), Space::S6)
+                .children(self.mark_control)
+                .children(self.kept_asides);
+            (None, Some(part(on_band(asides), "kept-asides")))
+        };
+        let always: Vec<El> = mark.into_iter().chain(self.inline).collect();
+        let controls = (!always.is_empty()).then(|| {
             let controls = door::gap(row(), CONTROL_GAP).key(controls_key.clone());
             let controls = if grows {
                 row().min_h(band).items_start().child(
                     controls
                         .items_start()
-                        .children(self.inline.into_iter().map(at_least_band)),
+                        .children(always.into_iter().map(at_least_band)),
                 )
             } else {
-                on_band(controls.items_center().children(self.inline))
+                on_band(controls.items_center().children(always))
             };
             let controls = if self.quiet && !lit {
                 controls.group_opacity(QUIET, 1.0)
@@ -1159,6 +1180,15 @@ impl ListRow {
             };
             part(controls, "kept-band")
         });
+        let inline = match kept_asides {
+            Some(asides) => Some(
+                door::gap(row(), LINE_GAP)
+                    .items_start()
+                    .child(asides)
+                    .children(controls),
+            ),
+            None => controls,
+        };
         let over = hovering.then(|| {
             let key = if inline.is_some() {
                 format!("{controls_key}.hover")

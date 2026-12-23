@@ -1,9 +1,9 @@
 {
   "scenario": "hooks/project-settings-events",
   "scenario_sha256": "76eb3654d47a78f9163e7cbeefd00720dd0eab4a4bfb5d022671d6830efe8e31",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 366,
+  "duration_ms": 341,
   "identical_runs": 10
 }

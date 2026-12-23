@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -21,7 +22,7 @@ type PumpOptions struct {
 	CancelHolds  func()
 	SendCancel   func() (bool, error)
 	Reconcile    func(drift Drift, hasInput, isCommand bool) (ReconcilePlan, error)
-	Send         func(prompt chatlog.Input, plan ReconcilePlan, catchUp string) error
+	Send         func(prompt chatlog.Input, plan ReconcilePlan, preface string) error
 	BeforeBegin  func(prompt chatlog.Input, at int64)
 	OnInputEntry func(entry chatlog.Entry)
 	AfterSend    func(prompt chatlog.Input)
@@ -107,16 +108,31 @@ func (t *Turn) Pump(ctx context.Context, st *Step, stored *[]chatlog.Input, opts
 	if opts.ActiveTurn {
 		return opts.Steer(prompt, parts)
 	}
-	catchUp := ""
+	var preface []string
+	owed := st.Head.Owed
 	if !isCompact && st.Head.Owed != nil {
 		told, err := CatchUp(ctx, st.chat.Log(), *st.Head.Owed, st.chat.Tools().HasAttn())
 		if err != nil {
 			return err
 		}
-		catchUp = told
+		if told != "" {
+			preface = append(preface, told)
+		}
 		st.SetCaughtUp()
 	}
-	if err := opts.Send(prompt, plan, catchUp); err != nil {
+	botInstructions, err := st.chat.log.BotInstructionsSent(ctx, owed)
+	if err != nil {
+		return err
+	}
+	if !isCompact && !isCommand && (plan.Action == InjectPrompt || st.Applied.InstructionsVersion == st.Desired.InstructionsVersion) {
+		if note, version := st.chat.h.host.Sessions().BotInstructionsNote(st.chat.ID(), cmp.Or(prompt.BotInstructions, botInstructions)); version != nil {
+			botInstructions = version
+			if note != "" {
+				preface = append(preface, note)
+			}
+		}
+	}
+	if err := opts.Send(prompt, plan, strings.Join(preface, "\n\n")); err != nil {
 		return err
 	}
 	now := st.Now()
@@ -124,7 +140,7 @@ func (t *Turn) Pump(ctx context.Context, st *Step, stored *[]chatlog.Input, opts
 		opts.BeforeBegin(prompt, now)
 	}
 	for _, part := range parts {
-		if added, ok := t.Take(st, stored, part, prompt.ID, now); ok && opts.OnInputEntry != nil {
+		if added, ok := t.Take(st, stored, part, prompt.ID, botInstructions, now); ok && opts.OnInputEntry != nil {
 			opts.OnInputEntry(added)
 		}
 	}
@@ -149,9 +165,9 @@ func (t *Turn) steer(st *Step, stored []chatlog.Input, opts PumpOptions) error {
 	return nil
 }
 
-// Take marks that the agent has in, which the prompt that goes by the id prompt carried.
-func (t *Turn) Take(st *Step, stored *[]chatlog.Input, in chatlog.Input, prompt string, at int64) (chatlog.Entry, bool) {
-	sent := chatlog.Move{ID: in.ID, To: chatlog.InputSent}
+// Take marks that the agent has in, which the prompt that goes by the id prompt carried, with its bot's instructions at botInstructions.
+func (t *Turn) Take(st *Step, stored *[]chatlog.Input, in chatlog.Input, prompt string, botInstructions *int, at int64) (chatlog.Entry, bool) {
+	sent := chatlog.Move{ID: in.ID, To: chatlog.InputSent, BotInstructions: botInstructions}
 	if prompt != in.ID {
 		sent.Prompt = prompt
 	}

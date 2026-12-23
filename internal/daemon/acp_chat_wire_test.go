@@ -136,6 +136,14 @@ func TestAChatOpenThroughADaemonRestartKeepsItsStatePastThePluginDriverSilenceGr
 	}
 }
 
+func reloadChat(t *testing.T, app *testworld.Peer, session string) {
+	t.Helper()
+	reloaded := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(session), Cols: 80, Rows: 24}, protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == session })
+	if !reloaded.Success {
+		t.Fatalf("reload the chat: %s", protocol.Deref(reloaded.Error))
+	}
+}
+
 func TestAChatWhoseDirectoryIsGoneReloadsAndKeepsAnswering(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
@@ -145,10 +153,7 @@ func TestAChatWhoseDirectoryIsGoneReloadsAndKeepsAnswering(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reloaded := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(session), Cols: 80, Rows: 24}, protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == session })
-	if !reloaded.Success {
-		t.Fatalf("reloading the chat whose directory is gone failed: %s", protocol.Deref(reloaded.Error))
-	}
+	reloadChat(t, app, session)
 	sending := len(app.Log())
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "and the tax test?"}))
 	if rows := rowTexts(turnRows(t, app, session, sending)); rows[len(rows)-1] != "assistant: you said: and the tax test?" {
@@ -639,10 +644,7 @@ func TestAChatReloadedAfterAPickKeepsThePickOverTheModelItLaunchedOn(t *testing.
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	requireTalked(t, "pick opus", pickModel(t, app, session, "model-1", "claude-opus-fake", ""))
 
-	reloaded := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(session), Cols: 80, Rows: 24}, protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == session })
-	if !reloaded.Success {
-		t.Fatalf("reloading the chat failed: %s", protocol.Deref(reloaded.Error))
-	}
+	reloadChat(t, app, session)
 	if got := answerTo(t, app, session, "words-1", "model"); got != "on claude-opus-fake at default" {
 		t.Fatalf("the reloaded chat answered %q, want its turn on the opus it was switched to", got)
 	}

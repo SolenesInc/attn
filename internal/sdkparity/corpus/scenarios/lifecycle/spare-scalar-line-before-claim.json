@@ -1,0 +1,42 @@
+{
+  "queries": [
+    {
+      "entry": "prewarm",
+      "prompt": "string",
+      "options": {},
+      "claim": {},
+      "steps": [
+        {
+          "send": "hello"
+        },
+        {
+          "await": "spare:exited"
+        },
+        {
+          "spare": "claim"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "emit_raw": "42"
+    }
+  ]
+}

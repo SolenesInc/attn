@@ -54,7 +54,7 @@ func (m *mapper) Step(st *chat.Step) error {
 		}
 	}
 	fx.got = chat.Received{}
-	if fx.exit == nil && s.Session != "" && fx.s.Opened && !fx.s.Refused {
+	if fx.exit == nil && s.Session != "" && fx.s.Opened && !fx.s.Refused && !fx.config.StopOnOpen {
 		approval.Answer(st, port{fx})
 		fx.settleModel()
 		if err := fx.configure(); err != nil {
@@ -154,14 +154,14 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 			}
 			return chat.ReconcilePlan{Action: chat.Converged}, nil
 		},
-		Send: func(prompt chatlog.Input, _ chat.ReconcilePlan, catchUp string) error {
+		Send: func(prompt chatlog.Input, _ chat.ReconcilePlan, preface string) error {
 			if prompt.Compact != "" {
 				m.tail.SetCompaction(fx.st.StartAskedCompaction(fx.s.Session, prompt, 0, fx.st.Now()))
 				return fx.submit(sending{Request: prompt.ID, Compacts: true})
 			}
 			text := prompt.Text
-			if catchUp != "" {
-				text = catchUp + "\n\n" + text
+			if preface != "" {
+				text = preface + "\n\n" + text
 			}
 			return fx.submit(sending{Request: prompt.ID, Text: text, Pictures: prompt.Pictures, Mode: followUp})
 		},
@@ -230,6 +230,15 @@ func (fx *effects) line(line []byte) {
 	if err := json.Unmarshal(line, &m); err != nil {
 		fx.m.logf("attnx wrote a line attn cannot read: %v", err)
 		return
+	}
+	if fx.config.StopOnOpen {
+		switch m.Type {
+		case "item", "text", "answer":
+			return
+		case "status":
+			fx.config.StopOnOpen = m.Working
+			return
+		}
 	}
 	switch m.Type {
 	case "problem":
@@ -392,7 +401,7 @@ func (fx *effects) read(request string) {
 	for _, part := range parts {
 		i := slices.IndexFunc(fx.stored, func(in chatlog.Input) bool { return in.ID == part.Input })
 		if i >= 0 {
-			fx.m.turn.Take(fx.st, &fx.stored, fx.stored[i], parts[0].Input, fx.at())
+			fx.m.turn.Take(fx.st, &fx.stored, fx.stored[i], parts[0].Input, nil, fx.at())
 		}
 	}
 }
@@ -404,6 +413,16 @@ func (fx *effects) exited(exit chat.Exit) {
 		fx.commandEnded(task.ID, chatlog.CallInterrupted)
 	}
 	fx.s.Background = nil
+	if fx.st.Ending() {
+		approval.Drop(fx.st, port{fx})
+		if fx.m.turn.Open && fx.st.Switching() {
+			fx.config.StopOnOpen = true
+			fx.end("end/"+fx.st.Agent.ID, chatlog.End{Outcome: chatlog.CutShort, Calls: fx.m.tail.Unreturned(fx.s.Session)})
+		} else {
+			fx.s.Stopping = fx.m.turn.Open
+		}
+		return
+	}
 	reason := cmp.Or(exit.Stderr, fmt.Sprintf("attnx ended with %d", exit.Code))
 	if exit.HostGone {
 		reason = "the harness host is gone"
@@ -418,7 +437,7 @@ func (fx *effects) exited(exit chat.Exit) {
 	}
 	switch {
 	case !left:
-	case fx.s.Opened || exit.HostGone || fx.st.Ending():
+	case fx.s.Opened || exit.HostGone:
 		if fx.s.Cut++; fx.s.Cut > maxCut {
 			fx.refuse(reason)
 			return
@@ -463,6 +482,7 @@ func (fx *effects) lost() {
 	pausepoint.At(pausepoint.AttnxSessionLost)
 	fx.st.ForgetAgentSession()
 	fx.config.After = 0
+	fx.config.StopOnOpen = false
 	fx.st.Change(chatlog.Add{ID: "reset/" + fx.st.Agent.ID, Data: chatlog.Notice{Event: chatlog.NoticeReset, Text: "attnx could not find its session, so the next prompt starts a new one", At: fx.at()}})
 	fx.refuse("attnx had no session to resume")
 }

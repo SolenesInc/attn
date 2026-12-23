@@ -555,7 +555,7 @@ func TestResumeToAConversationHeldInAnotherProfileOpensANewSessionHere(t *testin
 }
 
 func TestAClearReportedWhileItsConversationIsStillBindingIsAnswered(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		cwd := w.Path("shop")
 		first := w.Spawn(app, fakeagent.Claude, cwd)

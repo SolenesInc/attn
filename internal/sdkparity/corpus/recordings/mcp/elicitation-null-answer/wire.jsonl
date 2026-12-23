@@ -1,11 +1,11 @@
-{"seq":1,"t":2.661,"dir":"in","line":{"request_id":"fjly6j0qpp6","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
-{"seq":2,"t":2.843,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"say hello"}]},"parent_tool_use_id":null}}
-{"seq":3,"t":2.956,"dir":"out","line":{"response":{"request_id":"fjly6j0qpp6","response":{},"subtype":"success"},"type":"control_response"}}
-{"seq":4,"t":2.995,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"running","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000002"}}
-{"seq":5,"t":3.015,"dir":"out","line":{"type":"control_request","request_id":"e1","request":{"subtype":"elicitation","mcp_server_name":"forms","message":"Which name should the account use?","mode":"form","requested_schema":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]},"property_order":["name"]}}}
-{"seq":6,"t":3.034,"dir":"out","line":{"type":"control_request","request_id":"a2","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"true"},"tool_use_id":"toolu_ask1"}}}
-{"seq":7,"t":6.795,"dir":"in","line":{"type":"control_response","response":{"subtype":"success","request_id":"a2","response":{"behavior":"allow","updatedInput":{"command":"true"},"toolUseID":"toolu_ask1"}}}}
-{"seq":8,"t":6.98,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
-{"seq":9,"t":7.022,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"idle","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000004"}}
-{"seq":10,"t":9.449,"dir":"stdin_end"}
-{"seq":11,"t":9.551,"dir":"exit","code":0}
+{"seq":1,"t":1.193,"dir":"in","line":{"request_id":"gj5r9gvlo2a","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":1.477,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"say hello"}]},"parent_tool_use_id":null}}
+{"seq":3,"t":1.536,"dir":"out","line":{"response":{"request_id":"gj5r9gvlo2a","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":4,"t":1.589,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"running","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000002"}}
+{"seq":5,"t":1.611,"dir":"out","line":{"type":"control_request","request_id":"e1","request":{"subtype":"elicitation","mcp_server_name":"forms","message":"Which name should the account use?","mode":"form","requested_schema":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]},"property_order":["name"]}}}
+{"seq":6,"t":1.629,"dir":"out","line":{"type":"control_request","request_id":"a2","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"true"},"tool_use_id":"toolu_ask1"}}}
+{"seq":7,"t":3.798,"dir":"in","line":{"type":"control_response","response":{"subtype":"success","request_id":"a2","response":{"behavior":"allow","updatedInput":{"command":"true"},"toolUseID":"toolu_ask1"}}}}
+{"seq":8,"t":3.881,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
+{"seq":9,"t":3.912,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"idle","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000004"}}
+{"seq":10,"t":5.013,"dir":"stdin_end"}
+{"seq":11,"t":5.036,"dir":"exit","code":0}

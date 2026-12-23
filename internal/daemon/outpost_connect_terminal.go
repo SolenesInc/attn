@@ -17,15 +17,13 @@ import (
 )
 
 func (d *Daemon) handleConnectOutpostInTerminal(client *wsClient, msg *protocol.ConnectOutpostInTerminalMessage) {
-	d.life.Go("connectOutpostInTerminal", func() {
-		d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-			placed, err := d.connectOutpostInTerminal(client, msg.ID)
-			if err != nil {
-				return profileActionOutcome{}, err
-			}
-			desktop, err := d.clientStore(client).GetDesktop(placed.desktopID)
-			return profileActionOutcome{desktops: []profiles.Desktop{desktop}, paneID: placed.paneID, arranges: true}, err
-		})
+	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
+		placed, err := d.connectOutpostInTerminal(client, msg.ID)
+		if err != nil {
+			return profileActionOutcome{}, err
+		}
+		desktop, err := d.clientStore(client).GetDesktop(placed.desktopID)
+		return profileActionOutcome{desktops: []profiles.Desktop{desktop}, paneID: placed.paneID, arranges: true}, err
 	})
 }
 

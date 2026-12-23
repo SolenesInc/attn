@@ -45,10 +45,10 @@ func dismissAsk(app *testworld.Peer, askID string) protocol.AskDismissResultMess
 }
 
 func TestAnAskWithoutQuestionsIsDismissedAndTellsItsAgentNothing(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
-		asker := w.bubbleClaude(t, app, "shop")
+		asker := w.terminalClaude(t, app, "shop")
 		app.TypeLine(asker.id, "land unit 3")
 		w.settle()
 		told, err := cli.AskOpen(protocol.SessionID(asker.id), "", landedAsk, "", w.Path("shop"))
@@ -207,10 +207,10 @@ func TestAnAnsweredAskIsTypedIntoTheAgentsConversationAndHandsItsTurnBack(t *tes
 
 func TestAnAnswerRingsAloneAndTheDoorbellFollowsForTheItemsLeftUnread(t *testing.T) {
 	t.Run("rings_alone_then_doorbell", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
 			setSetting(t, app, "asks_enabled", "true")
-			asker := w.bubbleClaude(t, app, "shop")
+			asker := w.terminalClaude(t, app, "shop")
 			registerSessions(t, w, cli, "peer")
 			asked, err := cli.AskOpen(protocol.SessionID(asker.id), "", cacheAsk, "", w.Path("shop"))
 			if err != nil {
@@ -238,10 +238,10 @@ func TestAnAnswerRingsAloneAndTheDoorbellFollowsForTheItemsLeftUnread(t *testing
 		})
 	})
 	t.Run("skips_quiet_window", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
 			setSetting(t, app, "asks_enabled", "true")
-			asker := w.bubbleClaude(t, app, "shop")
+			asker := w.terminalClaude(t, app, "shop")
 			registerSessions(t, w, cli, "peer")
 			asked, err := cli.AskOpen(protocol.SessionID(asker.id), "", cacheAsk, "", w.Path("shop"))
 			if err != nil {
@@ -273,11 +273,11 @@ func TestAnAnswerRingsAloneAndTheDoorbellFollowsForTheItemsLeftUnread(t *testing
 		})
 	})
 	t.Run("waits_out_approval_and_inbox", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
 			setSetting(t, app, "asks_enabled", "true")
 			setSetting(t, app, "auto_approve_enabled", "false")
-			asker := w.bubbleClaude(t, app, "shop")
+			asker := w.terminalClaude(t, app, "shop")
 			registerSessions(t, w, cli, "peer")
 			asked, err := cli.AskOpen(protocol.SessionID(asker.id), "", cacheAsk, "", w.Path("shop"))
 			if err != nil {
@@ -317,11 +317,11 @@ func TestAnAnswerRingsAloneAndTheDoorbellFollowsForTheItemsLeftUnread(t *testing
 }
 
 func TestAnAnswerTypedIntoAWorkingAgentAfterARestartLeavesItsResultToTheUser(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
 		setSetting(t, app, "queue_mode_enabled", "true")
-		asker := w.bubbleClaude(t, app, "shop")
+		asker := w.terminalClaude(t, app, "shop")
 		asked, err := cli.AskOpen(protocol.SessionID(asker.id), "", cacheAsk, "", w.Path("shop"))
 		if err != nil {
 			t.Fatalf("ask: %v", err)
@@ -352,10 +352,10 @@ func TestAnAnswerTypedIntoAWorkingAgentAfterARestartLeavesItsResultToTheUser(t *
 }
 
 func TestAnAskStoredBeforeDefaultsReadsItsDefaultLineAsContext(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
-		asker := w.bubbleClaude(t, app, "shop")
+		asker := w.terminalClaude(t, app, "shop")
 		const storedBeforeDefaults = ":::question\nWhich store should keep the cache?\nDefault: Postgres\n- [ ] Postgres\n- [ ] Redis\n:::\n"
 		var asked []string
 		for range 2 {
@@ -411,12 +411,12 @@ func answerCacheAsk(t *testing.T, app *testworld.Peer, askID string) {
 }
 
 func TestARepliedAskStaysForADayUnlessItsSessionClosesAndAFollowUpKeepsItsQuestionAndAnswer(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app := w.App()
 		setSetting(t, app, "asks_enabled", "true")
-		kept, closed := w.bubbleClaude(t, app, "kept"), w.bubbleClaude(t, app, "closed")
+		kept, closed := w.terminalClaude(t, app, "kept"), w.terminalClaude(t, app, "closed")
 		replied := map[string]string{}
-		for _, agent := range []*bubbleClaude{kept, closed} {
+		for _, agent := range []*terminalClaude{kept, closed} {
 			asked, err := agent.cli.AskOpen(protocol.SessionID(agent.id), "", cacheAsk, "Cache store", w.Path("shop"))
 			if err != nil {
 				t.Fatalf("%s asks: %v", agent.id, err)
@@ -1010,7 +1010,7 @@ func TestAnAgentAmendsItsOpenAskAndTheUserSeesTheUpdateUnderTheSameQuestions(t *
 	})
 	t.Run("cannot_replace_existing_image", func(t *testing.T) {
 		w := newWorld(t, fakeagent.Claude)
-		app, cli := w.App(), w.Client()
+		app, cli := w.TrustedApp(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
 		asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 		w.Launched(asker)
@@ -1027,14 +1027,7 @@ func TestAnAgentAmendsItsOpenAskAndTheUserSeesTheUpdateUnderTheSameQuestions(t *
 		}
 		savedImage := func(imagePath string) []byte {
 			t.Helper()
-			requestID := "image-" + filepath.Base(imagePath)
-			image := testworld.Request(app, protocol.AskImageMessage{Cmd: protocol.CmdAskImage, RequestID: requestID, AskID: asked.ID, Path: imagePath},
-				protocol.EventAskImageResult, func(r protocol.AskImageResultMessage) bool { return r.RequestID == requestID })
-			if !image.Success {
-				t.Fatalf("the home shows no image at %s: %s", imagePath, protocol.Deref(image.Error))
-			}
-			data, _ := base64.StdEncoding.DecodeString(protocol.Deref(image.DataBase64))
-			return data
+			return w.ReadFile(app, testworld.PictureOf(asked.ID, imagePath))
 		}
 
 		if err := os.WriteFile(w.Path("shop", "shot.png"), replacement, 0o644); err != nil {
@@ -1245,10 +1238,10 @@ When: mode = Custom
 `
 
 func TestConditionalAndNumericAskValidationReplyAndHiddenAttachmentDiscard(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.TrustedApp(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
-		asker := w.bubbleClaude(t, app, "shop")
+		asker := w.terminalClaude(t, app, "shop")
 
 		asked, err := cli.AskOpen(protocol.SessionID(asker.id), "", conditionalNumericAsk, "Rollout settings", w.Path("shop"))
 		if err != nil {

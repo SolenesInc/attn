@@ -1,9 +1,9 @@
 {
   "scenario": "frames/probe-json-invalid-utf8-byte",
   "scenario_sha256": "bdec9252df6ee7d14bed475e7e4193b8ecc0cec3427a7427381d4a606b6cc41f",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 560,
+  "duration_ms": 146,
   "identical_runs": 10
 }

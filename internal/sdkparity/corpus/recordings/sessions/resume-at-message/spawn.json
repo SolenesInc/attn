@@ -9,7 +9,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -22,13 +22,13 @@
       "--verbose",
       "--input-format",
       "stream-json",
-      "--resume=1d52c1b7-1e64-4057-8c86-0741e64a8e61",
+      "--resume=c8da4123-2376-452a-a0c5-0643382908c4",
       "--fork-session",
       "--resume-session-at=a0000000-0000-4000-8000-00000000000a"
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -41,13 +41,13 @@
       "--verbose",
       "--input-format",
       "stream-json",
-      "--resume=1d52c1b7-1e64-4057-8c86-0741e64a8e61",
+      "--resume=c8da4123-2376-452a-a0c5-0643382908c4",
       "--fork-session",
       "--resume-session-at=b0000000-0000-4000-8000-00000000000b"
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -60,14 +60,14 @@
       "--verbose",
       "--input-format",
       "stream-json",
-      "--resume=1d52c1b7-1e64-4057-8c86-0741e64a8e61",
+      "--resume=c8da4123-2376-452a-a0c5-0643382908c4",
       "--fork-session",
       "--resume-session-at=b0000000-0000-4000-8000-00000000000b",
       "--resume-drops-turn=b0000000-0000-4000-8000-00000000000b"
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -80,14 +80,14 @@
       "--verbose",
       "--input-format",
       "stream-json",
-      "--resume=1d52c1b7-1e64-4057-8c86-0741e64a8e61",
+      "--resume=c8da4123-2376-452a-a0c5-0643382908c4",
       "--fork-session",
       "--resume-session-at=a0000000-0000-4000-8000-00000000000a",
       "--resume-drops-turn=b0000000-0000-4000-8000-00000000000b"
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],

@@ -188,4 +188,4 @@ Preconditions:
 - The bridge uses the user's OpenSSH configuration. Every background command uses BatchMode and shows ssh's stderr on failure. The master survives a lost bridge and a home restart. Remove and instance clean exit the master.
 - `attn enrollment` reads the data folder of the attn it runs as. Run it on the outpost to see the outpost's side. On the home it always says `home`.
 - Stalled and connecting notices appear only on tiles. Sidebar, attention queue and home screen offline marking still follows reachability. Connecting refuses typing, while stalled keeps sending typing.
-- Working but wrong: the ledger's "Reopen" and `attn session reopen` say Reopen where the glossary says resume. Files on an outpost do not open on the Mac yet: Open in editor and ⌘-clicked paths in an outpost shell fail and name the outpost.
+- Working but wrong: the ledger's "Reopen" and `attn session reopen` say Reopen where the glossary says resume. "Open in editor" on an outpost's folder fails and names the outpost.

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -458,6 +459,7 @@ func (d *Daemon) askPlacedTiles(profileID, target string, tiles []placedTile, re
 	}
 	var failed error
 	var desktops []string
+	why := protocol.TileRefusalNotShown
 	for _, tile := range tiles {
 		if !slices.Contains(desktops, tile.desktop) {
 			desktops = append(desktops, tile.desktop)
@@ -467,7 +469,10 @@ func (d *Daemon) askPlacedTiles(profileID, target string, tiles []placedTile, re
 			switch {
 			case err != nil:
 				failed = err
-			case result.Refused != nil && *result.Refused == protocol.TileRefusalNotShown:
+			case result.Refused != nil:
+				if slices.Index(tileRefusals, *result.Refused) > slices.Index(tileRefusals, why) {
+					why = *result.Refused
+				}
 			case !result.Success:
 				return result, command.Refuse(command.CodeRefused, "%s", cmp.Or(protocol.Deref(result.Error), "the app could not act on the tile"))
 			default:
@@ -478,9 +483,33 @@ func (d *Daemon) askPlacedTiles(profileID, target string, tiles []placedTile, re
 	if failed != nil {
 		return none, failed
 	}
-	elsewhere := ""
-	if strings.Contains(target, "/") {
-		elsewhere = ". When the user is on another desktop, {attn module open} puts the screen there"
+	return none, command.Refuse(command.CodeNotShown, "%s", notDrawn(target, strings.Join(desktops, " and "), why))
+}
+
+// tileRefusals puts the reasons in the order in which they say more about a
+// tile, because each window that is asked about it gives its own.
+var tileRefusals = []protocol.TileRefusal{
+	protocol.TileRefusalNotShown,
+	protocol.TileRefusalOtherDesktop,
+	protocol.TileRefusalWindowHidden,
+	protocol.TileRefusalCovered,
+	protocol.TileRefusalTerminal,
+}
+
+func notDrawn(target, desktops string, why protocol.TileRefusal) string {
+	switch why {
+	case protocol.TileRefusalOtherDesktop:
+		said := fmt.Sprintf("attn draws only the tiles of the desktop the user is on, and %s is on %s", target, desktops)
+		if strings.Contains(target, "/") {
+			said += ". {attn module open} puts the screen on the user's desktop"
+		}
+		return said
+	case protocol.TileRefusalWindowHidden:
+		return fmt.Sprintf("attn's window is hidden, minimized or covered, so it does not draw %s. Try again when the user has the window on screen", target)
+	case protocol.TileRefusalCovered:
+		return fmt.Sprintf("Home, a panel or a dialog covers the user's desktop in attn's window, so it does not draw %s. Try again when the user is back on the desktop", target)
+	case protocol.TileRefusalTerminal:
+		return fmt.Sprintf("%s is a terminal out of the user's view, and attn draws a terminal only in view. {attn terminal read} returns its text", target)
 	}
-	return none, command.Refuse(command.CodeNotShown, "no window shows %s now: its tile is on %s. Ask the user to bring that tile into view, then try again; another desktop, the tiles beside it, a maximized tile, an open panel or a folded tile can hide it%s", target, strings.Join(desktops, " and "), elsewhere)
+	return fmt.Sprintf("no window draws %s now: its tile is on %s. Try again when the user has that desktop on screen", target, desktops)
 }

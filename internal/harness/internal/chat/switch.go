@@ -56,7 +56,7 @@ func (h *Harness) Leave(ctx context.Context, s harness.SessionID, to harness.Cho
 		crashpoint.At(pausepoint.ChatSwitchLeaving)
 	}
 	c.disarmCompactTimer()
-	return c.start(ctx, "", nil)
+	return c.start(ctx)
 }
 
 func switching(s harness.SessionID, to harness.Choice) error {

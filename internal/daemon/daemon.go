@@ -40,6 +40,7 @@ import (
 	"github.com/victorarias/attn/internal/diag"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/faultpoint"
+	"github.com/victorarias/attn/internal/files"
 	"github.com/victorarias/attn/internal/fsdoc"
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/github"
@@ -205,8 +206,7 @@ type Daemon struct {
 	broutEndpoint            broutEndpoint
 	homeReports              homeReportQueue
 	returned                 returnedInputs
-	clientCommands           map[string]registeredClientCommand
-	socketCommands           map[string]func(ctx context.Context, msg any) protocol.Response
+	registry                 *commandRegistry
 	catalogCommands          map[string]command.Handler
 	profileSnapshots         []harness.ProfileSnapshot
 	couriers                 *courier.Couriers
@@ -260,6 +260,8 @@ type Daemon struct {
 	openTileMu sync.Mutex
 
 	tileDocuments  tileDocumentWatch
+	fileTickets    files.Tickets
+	fileCache      *files.Cache
 	codeNav        *codenav.Manager
 	codeNavOutside codeNavOutside
 	codeNavSetups  codeNavSetups
@@ -624,6 +626,7 @@ func (d *Daemon) Start() error {
 			d.logf("attachment recovery incomplete: %v", err)
 		}
 	}
+	d.startFileCache()
 	d.reapStrandedPluginRuntimes()
 	d.reapModulePrograms()
 	d.recoverInterruptedPluginSwaps()
@@ -2328,7 +2331,7 @@ func (d *Daemon) recordSessionClose(sessionID protocol.SessionID, closing *proto
 		return store.SessionClosure{}, err
 	}
 	d.home.forkOffers.end(sessionID)
-	d.forgetChatPictures(closing)
+	d.forgetSessionPictures(closing)
 	unregistered := d.sessionForBroadcast(closing)
 	if _, pending := d.sessionMonitor(sessionID).PendingConversation(); !pending {
 		d.forgetMonitor(sessionID)
@@ -2371,7 +2374,7 @@ func (d *Daemon) removeReapedSession(sessionID protocol.SessionID) {
 	d.home.forkOffers.end(sessionID)
 	d.sessionMonitor(sessionID).FenceInput()
 	closedAsks := d.store.Remove(sessionID, FactAskClosed)
-	d.forgetChatPictures(session)
+	d.forgetSessionPictures(session)
 	for _, terminal := range terminals {
 		d.forgetTerminalTitle(terminal)
 	}
@@ -2446,6 +2449,7 @@ func (d *Daemon) initHTTPServer() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", d.handleWS)
 	mux.HandleFunc(machineWSPath, d.handleWS)
+	mux.HandleFunc(fileTicketPath, d.handleFileTicket)
 	mux.HandleFunc("/health", d.handleHealth)
 	mux.HandleFunc("/agents", d.handleAgents)
 	mux.Handle("/mcp", d.agentToolsHandler())
@@ -3041,12 +3045,9 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	}
 
 	if origin, remote := OriginOf(ctx); remote {
-		switch cmd {
-		case protocol.CmdOpenSentFiles:
-			if msg.(*protocol.OpenSentFilesMessage).TerminalID == nil {
-				d.sendError(conn, fmt.Sprintf("open_sent_files is not supported from %s", origin.Name))
-				return
-			}
+		if sent, ok := msg.(*protocol.OpenSentFilesMessage); ok && sent.TerminalID == nil {
+			d.sendError(conn, fmt.Sprintf("open_sent_files is not supported from %s", origin.Name))
+			return
 		}
 	} else if cmd == protocol.CmdCodexMachine {
 		d.sendRefusal(conn, "codex_machine is an internal bridge command", profiles.Errorf(profiles.CodeCrossProfile, "codex_machine is an internal bridge command"))
@@ -3061,236 +3062,16 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 		return
 	}
 
-	switch cmd {
-	case protocol.CmdRecordAnalytics:
-		d.handleRecordAnalytics(msg.(*protocol.RecordAnalyticsMessage), caller)
-	case protocol.CmdDelegate:
-		d.handleDelegate(ctx, conn, msg.(*protocol.DelegateMessage), by.Actor(), callerProfile)
-	case protocol.CmdDelegateStatus:
-		d.handleDelegateStatus(conn, msg.(*protocol.DelegateStatusMessage), callerProfile)
-
-	case protocol.CmdDocDefine:
-		d.handleDocDefine(conn, msg.(*protocol.DocDefineMessage))
-	case protocol.CmdDocUndefine:
-		d.handleDocUndefine(conn, msg.(*protocol.DocUndefineMessage))
-	case protocol.CmdDocCollections:
-		d.handleDocCollections(conn, msg.(*protocol.DocCollectionsMessage))
-	case protocol.CmdDocPut:
-		d.handleDocPut(conn, msg.(*protocol.DocPutMessage))
-	case protocol.CmdDocGet:
-		d.handleDocGet(conn, msg.(*protocol.DocGetMessage))
-	case protocol.CmdDocDelete:
-		d.handleDocDelete(conn, msg.(*protocol.DocDeleteMessage))
-	case protocol.CmdDocQuery:
-		d.handleDocQuery(conn, msg.(*protocol.DocQueryMessage))
-	case protocol.CmdDocCount:
-		d.handleDocCount(conn, msg.(*protocol.DocCountMessage))
-	case protocol.CmdDocSubscribe:
-		d.handleDocSubscribe(conn, msg.(*protocol.DocSubscribeMessage))
-
-	case protocol.CmdAskOpen:
-		d.handleAskOpen(conn, msg.(*protocol.AskOpenMessage))
-	case protocol.CmdAskAmend:
-		d.handleAskAmend(conn, msg.(*protocol.AskAmendMessage))
-
-	case protocol.CmdUnregister:
-		d.handleUnregister(conn, msg.(*protocol.UnregisterMessage), by.Actor())
-	case protocol.CmdState:
-		d.handleState(conn, msg.(*protocol.StateMessage))
-	case protocol.CmdHookNotification:
-		d.handleHookNotification(conn, msg.(*protocol.HookNotificationMessage))
-	case protocol.CmdHookStopFailure:
-		d.handleHookStopFailure(conn, msg.(*protocol.HookStopFailureMessage))
-	case protocol.CmdHookCompaction:
-		d.handleHookCompaction(conn, msg.(*protocol.HookCompactionMessage))
-	case protocol.CmdSetSessionResumeID:
-		d.handleObserveAgentConversation(ctx, conn, msg.(*protocol.SetSessionResumeIDMessage))
-	case protocol.CmdSessionList:
-		d.handleSessionList(conn, msg.(*protocol.SessionListMessage), callerProfile)
-	case protocol.CmdSessionShow:
-		d.handleSessionShow(conn, msg.(*protocol.SessionShowMessage), callerProfile)
-	case protocol.CmdUpdateStatus:
-		d.handleUpdateStatus(ctx, conn)
-	case protocol.CmdUpdateRequest:
-		d.handleUpdateRequest(conn, msg.(*protocol.UpdateRequestMessage), callerProfile)
-	case protocol.CmdStartUpdate:
-		d.handleStartStagedUpdate(conn, msg.(*protocol.StartUpdateMessage))
-	case protocol.CmdStageFleet:
-		d.handleStageFleet(ctx, conn, msg.(*protocol.StageFleetMessage))
-	case protocol.CmdDeclineUpdate:
-		d.sendError(conn, "only the attn app can decline an update")
-	case protocol.CmdSessionReopen:
-		d.handleSessionReopen(conn, msg.(*protocol.SessionReopenMessage))
-	case protocol.CmdJoinHome:
-		d.handleJoinHome(ctx, conn, msg.(*protocol.JoinHomeMessage))
-	case protocol.CmdHomeDialStatus:
-		d.handleHomeDialStatus(conn)
-	case protocol.CmdHomeMove:
-		d.handleHomeMove(ctx, conn, msg.(*protocol.HomeMoveMessage), caller)
-	case protocol.CmdHomeMoveStatus:
-		d.handleHomeMoveStatus(conn)
-	case protocol.CmdHomeMoveRollback:
-		d.handleHomeMoveRollback(ctx, conn)
-	case protocol.CmdDropOutpostCopy:
-		if err := d.dropStaleCopy(); err != nil {
-			d.sendError(conn, err.Error())
-		} else {
-			d.sendOK(conn)
-		}
-	case protocol.CmdSetSessionPriority:
-		priority := msg.(*protocol.SetSessionPriorityMessage)
-		if err := d.setSessionPriority(priority); err != nil {
-			d.sendError(conn, err.Error())
-		} else {
-			d.sendOK(conn)
-		}
-	case protocol.CmdSnoozeTurn:
-		d.handleSnoozeTurnConn(conn, msg.(*protocol.SnoozeTurnMessage))
-	case protocol.CmdWakeTurn:
-		d.handleWakeTurnConn(conn, msg.(*protocol.WakeTurnMessage))
-	case protocol.CmdRenameSession:
-		d.handleRenameSessionConn(conn, msg.(*protocol.RenameSessionMessage))
-
-	case protocol.CmdQuickCaptureSend:
-		d.handleQuickCapture(conn, msg, callerProfile)
-	case protocol.CmdAttachmentPut, protocol.CmdAttachmentGet, protocol.CmdAttachmentDiscard:
-		d.handleAttachment(conn, msg, callerProfile)
-	case protocol.CmdSenderPair:
-		d.handleSenderPair(conn, msg.(*protocol.SenderPairMessage), caller, callerProfile)
-	case protocol.CmdSenderList:
-		d.handleSenderList(conn, msg.(*protocol.SenderListMessage), caller, callerProfile)
-	case protocol.CmdSenderUnpair:
-		d.handleSenderUnpair(conn, msg.(*protocol.SenderUnpairMessage), caller, callerProfile)
-	case protocol.CmdSenderSessions:
-		d.handleSenderSessions(conn, msg.(*protocol.SenderSessionsMessage))
-	case protocol.CmdModelCallLog:
-		d.handleModelCallLog(conn, msg.(*protocol.ModelCallLogMessage), caller, callerProfile)
-	case protocol.CmdModelCosts:
-		d.handleModelCosts(conn, msg.(*protocol.ModelCostsMessage), caller, callerProfile)
-	case protocol.CmdSenderModelCall:
-		d.handleSenderModelCall(conn, msg.(*protocol.SenderModelCallMessage))
-	case protocol.CmdQuickCaptureGet, protocol.CmdQuickCaptureList:
-		d.sendError(conn, "quick capture history is app-only; use the authenticated app WebSocket channel")
-	case protocol.CmdSeedFileTransfer:
-		d.handleSeedFileTransfer(ctx, conn, msg.(*protocol.SeedFileTransferMessage), by.Actor())
-	case protocol.CmdSeedAuthorization:
-		d.handleSeedAuthorization(conn, msg.(*protocol.SeedAuthorizationMessage), by.Actor())
-	case protocol.CmdSeedTransition:
-		d.handleSeedTransition(conn, msg.(*protocol.SeedTransitionMessage), by.Actor())
-	case protocol.CmdSeedNote:
-		d.handleSeedNote(conn, msg.(*protocol.SeedNoteMessage), by.Actor())
-	case protocol.CmdSeedCheck:
-		d.handleSeedCheck(ctx, conn, msg.(*protocol.SeedCheckMessage), by.Actor())
-	case protocol.CmdSeedSendToChief:
-		d.handleSeedSendToChief(conn, msg.(*protocol.SeedSendToChiefMessage), by.Actor())
-	case protocol.CmdCrewCharterGet:
-		d.handleCrewCharterGet(conn, msg.(*protocol.CrewCharterGetMessage), callerProfile)
-	case protocol.CmdCrewCharterSet:
-		d.handleCrewCharterSet(conn, msg.(*protocol.CrewCharterSetMessage), callerProfile)
-	case protocol.CmdCrewHandoffsGet:
-		d.handleCrewHandoffsGet(conn, msg.(*protocol.CrewHandoffsGetMessage), callerProfile)
-	case protocol.CmdCrewHandoffGet:
-		d.handleCrewHandoffGet(conn, msg.(*protocol.CrewHandoffGetMessage), callerProfile)
-	case protocol.CmdStop:
-		d.handleStop(conn, msg.(*protocol.StopMessage))
-	case protocol.CmdFilesEdited:
-		d.handleFilesEdited(conn, msg.(*protocol.FilesEditedMessage))
-	case protocol.CmdBackgroundTaskStarted:
-		d.handleBackgroundTaskStarted(conn, msg.(*protocol.BackgroundTaskStartedMessage))
-	case protocol.CmdPullRequestCreated:
-		d.handlePullRequestCreated(conn, msg.(*protocol.PullRequestCreatedMessage), caller)
-	case protocol.CmdQuery:
-		d.handleQuery(conn, msg.(*protocol.QueryMessage), callerProfile)
-	case protocol.CmdRunCommand:
-		d.serveRunCommand(ctx, conn, msg.(*protocol.RunCommandMessage), command.Caller{Session: caller, Profile: callerProfile})
-	case protocol.CmdCallerSession:
-		d.handleCallerSession(conn, caller)
-	case protocol.CmdQueryPRs:
-		d.handleQueryPRs(conn, msg.(*protocol.QueryPRsMessage))
-	case protocol.CmdMutePR:
-		d.handleMutePR(conn, msg.(*protocol.MutePRMessage))
-	case protocol.CmdMuteRepo:
-		d.handleMuteRepo(conn, msg.(*protocol.MuteRepoMessage))
-	case protocol.CmdSetSessionContextWindowCap:
-		m := msg.(*protocol.SetSessionContextWindowCapMessage)
-		if err := d.setSessionContextWindowCap(m.SessionID, m.Cap); err != nil {
-			d.sendError(conn, err.Error())
-			return
-		}
-		d.sendOK(conn)
-	case protocol.CmdCollapseRepo:
-		d.handleCollapseRepo(conn, msg.(*protocol.CollapseRepoMessage))
-	case protocol.CmdQueryRepos:
-		d.handleQueryRepos(conn, msg.(*protocol.QueryReposMessage))
-	case protocol.CmdQueryAuthors:
-		d.handleQueryAuthors(conn, msg.(*protocol.QueryAuthorsMessage))
-	case protocol.CmdFetchPRDetails:
-		d.handleFetchPRDetails(conn, msg.(*protocol.FetchPRDetailsMessage))
-	case protocol.CmdInjectTestPR:
-		d.handleInjectTestPR(conn, msg.(*protocol.InjectTestPRMessage))
-	case protocol.CmdInjectTestSession:
-		d.handleInjectTestSession(conn, msg.(*protocol.InjectTestSessionMessage))
-	case protocol.CmdOpenMarkdown:
-		d.handleOpenMarkdown(ctx, conn, msg.(*protocol.OpenMarkdownMessage), caller, callerProfile)
-	case protocol.CmdOpenSeed:
-		d.handleOpenSeed(conn, msg.(*protocol.OpenSeedMessage), callerProfile)
-	case protocol.CmdOpenSentFiles:
-		d.handleOpenSentFiles(conn, msg.(*protocol.OpenSentFilesMessage), caller, callerProfile)
-	case protocol.CmdCreateWorktree:
-		d.handleCreateWorktree(conn, msg.(*protocol.CreateWorktreeMessage), callerProfile)
-	case protocol.CmdDeleteWorktree:
-		d.handleDeleteWorktree(conn, msg.(*protocol.DeleteWorktreeMessage), caller, callerProfile)
-	case protocol.CmdKeptConversationList:
-		d.handleKeptConversationList(conn, msg.(*protocol.KeptConversationListMessage), callerProfile)
-	case protocol.CmdKeptConversationKeep:
-		d.handleKeptConversationKeep(conn, msg.(*protocol.KeptConversationKeepMessage))
-	case protocol.CmdKeptConversationForget:
-		d.handleKeptConversationForget(conn, msg.(*protocol.KeptConversationForgetMessage))
-	case protocol.CmdWorktreeList:
-		d.handleWorktreeList(conn, msg.(*protocol.WorktreeListMessage), caller, callerProfile)
-	case protocol.CmdWorktreeKeep:
-		d.handleWorktreeKeep(ctx, conn, msg.(*protocol.WorktreeKeepMessage))
-	case protocol.CmdWorktreeSweepLog:
-		d.handleWorktreeSweepLog(conn, msg.(*protocol.WorktreeSweepLogMessage), caller, callerProfile)
-	case protocol.CmdWorktreeRemovalPreview:
-		d.handleWorktreeRemovalPreview(ctx, conn, msg.(*protocol.WorktreeRemovalPreviewMessage), caller, callerProfile)
-	case protocol.CmdSurfaceStream:
-		d.handleSurfaceStream(ctx, conn, reader, msg.(*protocol.SurfaceStreamMessage), caller, callerProfile)
-	case protocol.CmdWorktreeRestore:
-		d.handleWorktreeRestore(ctx, conn, msg.(*protocol.WorktreeRestoreMessage), caller, callerProfile)
-	case protocol.CmdWorktreeDiscard:
-		d.handleWorktreeDiscard(ctx, conn, msg.(*protocol.WorktreeDiscardMessage), caller, callerProfile)
-	case protocol.CmdWorktreeRefresh:
-		d.handleWorktreeRefresh(conn, msg.(*protocol.WorktreeRefreshMessage))
-	default:
-		if h, ok := d.socketCommands[cmd]; ok {
-			if callerProfile != "" {
-				switch m := msg.(type) {
-				case *protocol.CodexStatusMessage:
-					if strings.TrimSpace(protocol.Deref(m.Profile)) == "" {
-						copied := *m
-						copied.Profile = protocol.Ptr(callerProfile)
-						msg = &copied
-					}
-				case *protocol.CodexMachinesMessage:
-					if strings.TrimSpace(protocol.Deref(m.Profile)) == "" {
-						copied := *m
-						copied.Profile = protocol.Ptr(callerProfile)
-						msg = &copied
-					}
-				case *protocol.RestartSharedCodexMessage:
-					if strings.TrimSpace(m.ProfileID) == "" {
-						copied := *m
-						copied.ProfileID = callerProfile
-						msg = &copied
-					}
-				}
-			}
-			_ = json.NewEncoder(conn).Encode(h(ctx, msg))
-			return
-		}
+	command := d.registry.socket[cmd]
+	if command == nil {
 		d.sendError(conn, "unknown command")
+		return
 	}
+	if command.recovery == refusedInRecovery && d.isRecovering() {
+		d.sendError(conn, "daemon_recovering")
+		return
+	}
+	command.run(socketCall{ctx: ctx, conn: conn, reader: reader, caller: caller, profile: callerProfile, by: by}, msg)
 }
 
 func (d *Daemon) projectSessionEvent(event string, sessionID protocol.SessionID) {
@@ -3315,7 +3096,8 @@ func (d *Daemon) projectSessionUnregistered(ev bus.Event) {
 	})
 }
 
-func (d *Daemon) handleUnregister(conn net.Conn, msg *protocol.UnregisterMessage, by who.Actor) {
+func (d *Daemon) handleUnregister(call socketCall, msg *protocol.UnregisterMessage) {
+	conn, by := call.conn, call.by.Actor()
 	lease, droppedLaunch := d.acquireSessionCloseLock(msg.ID)
 	if droppedLaunch {
 		d.sendOK(conn)
@@ -3737,7 +3519,8 @@ func (d *Daemon) handleFilesEdited(conn net.Conn, msg *protocol.FilesEditedMessa
 	d.sendOK(conn)
 }
 
-func (d *Daemon) handleCallerSession(conn net.Conn, caller protocol.SessionID) {
+func (d *Daemon) handleCallerSession(call socketCall, _ *protocol.CallerSessionMessage) {
+	conn, caller := call.conn, call.caller
 	resp := protocol.Response{Ok: true}
 	if caller != "" {
 		resp.CallerSessionID = protocol.Ptr(caller)
@@ -3745,7 +3528,8 @@ func (d *Daemon) handleCallerSession(conn net.Conn, caller protocol.SessionID) {
 	json.NewEncoder(conn).Encode(resp)
 }
 
-func (d *Daemon) handleQuery(conn net.Conn, msg *protocol.QueryMessage, callerProfile string) {
+func (d *Daemon) handleQuery(call socketCall, msg *protocol.QueryMessage) {
+	conn, callerProfile := call.conn, call.profile
 	var sessions []*protocol.Session
 	if callerProfile != "" {
 		sessions = d.profileStore(callerProfile).ListSessions(protocol.Deref(msg.Filter))
@@ -3878,6 +3662,14 @@ func (d *Daemon) handleFetchPRDetails(conn net.Conn, msg *protocol.FetchPRDetail
 func (d *Daemon) sendOK(conn net.Conn) {
 	resp := protocol.Response{Ok: true}
 	json.NewEncoder(conn).Encode(resp)
+}
+
+func (d *Daemon) sendOutcome(conn net.Conn, err error) {
+	if err != nil {
+		d.sendError(conn, err.Error())
+		return
+	}
+	d.sendOK(conn)
 }
 
 func (d *Daemon) sendError(conn net.Conn, errMsg string) {

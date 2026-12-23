@@ -296,21 +296,20 @@ func (d *Daemon) readAgentCatalog(ctx context.Context, msg protocol.AgentCatalog
 	return result, nil
 }
 
-func (d *Daemon) handleAgentCatalogWS(client *wsClient, msg *protocol.AgentCatalogMessage) {
+func (d *Daemon) handleAgentCatalogWS(call appCall, msg *protocol.AgentCatalogMessage) {
+	client := call.client
 	msg.ProfileID = nil
-	if profile := client.selectedProfile(); profile != "" && !protocol.Deref(msg.MachineModels) {
-		msg.ProfileID = &profile
+	if call.profile != "" && !protocol.Deref(msg.MachineModels) {
+		msg.ProfileID = &call.profile
 	}
-	d.life.Go("handleAgentCatalogWS", func() {
-		result := protocol.AgentCatalogResultMessage{Event: protocol.EventAgentCatalogResult, RequestID: msg.RequestID, Host: msg.Host}
-		catalog, err := Call[protocol.AgentCatalogResult](context.Background(), d.router(), *msg)
-		if err != nil {
-			result.Error = protocol.Ptr(err.Error())
-		} else {
-			result.Catalog, result.Success = &catalog, true
-		}
-		d.sendToClient(client, result)
-	})
+	result := protocol.AgentCatalogResultMessage{Event: protocol.EventAgentCatalogResult, RequestID: msg.RequestID, Host: msg.Host}
+	catalog, err := Call[protocol.AgentCatalogResult](context.Background(), d.router(), *msg)
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	} else {
+		result.Catalog, result.Success = &catalog, true
+	}
+	d.sendToClient(client, result)
 }
 
 func (d *Daemon) requireCatalogAgent(ctx context.Context, host, agent string, kind harness.Kind, explicit string, startsNew bool) error {

@@ -1521,6 +1521,11 @@ pub(crate) fn reading<'a>(
     )
 }
 
+pub(crate) fn seed_loading(state: &State, id: &str) -> bool {
+    (state.window.garden.readings.get(id))
+        .is_some_and(|reading| reading.document.is_none() && reading.error.is_none())
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct ReadingSeeds<'a> {
     pub(super) children: &'a [Arc<Seed>],

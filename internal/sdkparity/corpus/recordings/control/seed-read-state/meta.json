@@ -1,9 +1,9 @@
 {
   "scenario": "control/seed-read-state",
   "scenario_sha256": "acfa27632c3903e7de3fdfacece2c2d63d3eb2c1bc141c367c9308863c1504d5",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 431,
+  "duration_ms": 526,
   "identical_runs": 10
 }

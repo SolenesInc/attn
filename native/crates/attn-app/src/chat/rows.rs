@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use attn_client::{Row, RowKind};
@@ -15,6 +14,7 @@ use rune_kit::Markdown;
 use serde_json::Value;
 
 use crate::State;
+use crate::markdown::images;
 
 const MSG_COPY_INDEX: usize = usize::MAX;
 const CALL_COPY_INDEX: usize = usize::MAX - 1;
@@ -22,6 +22,7 @@ const CALL_COPY_INDEX: usize = usize::MAX - 1;
 pub(super) struct DocContext {
     pub(super) doc_path: String,
     pub(super) doc_host: Option<String>,
+    pub(super) doc_away: Option<String>,
     pub(super) notebook_root: Option<String>,
 }
 
@@ -39,6 +40,7 @@ impl DocContext {
         };
         Self {
             doc_path,
+            doc_away: crate::machine::Machines::of(facts).away(doc_host.as_deref()),
             doc_host,
             notebook_root,
         }
@@ -117,7 +119,8 @@ pub(super) fn build(
     } else {
         None
     };
-    let openers = is_assistant.then(|| state.readings.openers.clone());
+    let drawn_pictures =
+        (text(item.row.value(), "text").contains("![")).then_some(state.pictures.revision);
     let sent = match item.row.kind() {
         Some(RowKind::User) => super::pictures::of(item.row.value()),
         _ => Vec::new(),
@@ -135,7 +138,7 @@ pub(super) fn build(
         (card_selected, pick, can_go_yolo),
         made.clone(),
         (width_key, copied),
-        (ids.clone(), openers.clone()),
+        (ids.clone(), drawn_pictures),
         *t,
     );
     let draw = || {
@@ -156,9 +159,9 @@ pub(super) fn build(
                 view_id: &view_id,
                 doc_path: &doc.doc_path,
                 doc_host: doc.doc_host.as_deref(),
+                doc_away: doc.doc_away.as_deref(),
                 notebook_root: doc.notebook_root.as_deref(),
                 ids: ids.as_ref(),
-                openers: openers.as_ref(),
                 row: &item.row,
                 folded_in: within.is_some(),
                 open,
@@ -268,9 +271,9 @@ struct RowCtx<'a> {
     view_id: &'a str,
     doc_path: &'a str,
     doc_host: Option<&'a str>,
+    doc_away: Option<&'a str>,
     notebook_root: Option<&'a str>,
     ids: Option<&'a crate::terminal::Known>,
-    openers: Option<&'a crate::file_openers::Openers>,
     row: &'a Row,
     folded_in: bool,
     open: bool,
@@ -331,7 +334,8 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             let session_measure = ctx.session.to_owned();
             let key_measure = ctx.key.to_owned();
             let said = text(value, "text");
-            let body = note_markdown(said, false, t.text_primary, t).on_layout_tx(
+            let named = super::files::linked_by_name(said);
+            let body = note_markdown(ctx, &named, false, t.text_primary, t).on_layout_tx(
                 move |s: &mut State, [_, _, _, h], tx: &mut Tx| {
                     super::record_user_height(s, &session_measure, &key_measure, h, tx)
                 },
@@ -379,9 +383,7 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
                 col().w_full().hover_group().child(body).child(bar)
             }
         }
-        Some(RowKind::Reasoning) => {
-            reasoning(value, ctx.open, ctx.streaming_thought, ctx.folded_in, t)
-        }
+        Some(RowKind::Reasoning) => reasoning(ctx, value, t),
         Some(RowKind::Call) if ctx.row.waits() => super::approval::card(
             (ctx.pane, ctx.session, ctx.key),
             ctx.row,
@@ -499,11 +501,12 @@ pub(super) fn compaction(row: &Row) -> Option<Compaction> {
     }
 }
 
-fn reasoning(value: &Value, open: bool, streaming: bool, folded_in: bool, t: &Tokens) -> El {
+fn reasoning(ctx: &RowCtx<'_>, value: &Value, t: &Tokens) -> El {
+    let (open, streaming, folded_in) = (ctx.open, ctx.streaming_thought, ctx.folded_in);
     let thought = text(value, "text").trim();
     if !folded_in && !streaming && !thought.is_empty() {
         return match open {
-            true => note_markdown(thought, false, t.text_secondary, t),
+            true => note_markdown(ctx, thought, false, t.text_secondary, t),
             false => thought_said(first_paragraph(thought), t),
         };
     }
@@ -520,7 +523,7 @@ fn reasoning(value: &Value, open: bool, streaming: bool, folded_in: bool, t: &To
         .find(|line| !line.is_empty())
         .map(str::to_owned);
     let show_body = (open || streaming) && !thought.is_empty();
-    let body = show_body.then(|| note_markdown(thought, streaming, t.text_secondary, t));
+    let body = show_body.then(|| note_markdown(ctx, thought, streaming, t.text_secondary, t));
     thought_row(open, streaming, lead, preview, body, t)
 }
 
@@ -543,15 +546,55 @@ fn first_paragraph(thought: &str) -> Said {
     }))
 }
 
-fn note_markdown(source: &str, streaming: bool, ink: rune::Color, t: &Tokens) -> El {
+fn note_markdown(
+    ctx: &RowCtx<'_>,
+    source: &str,
+    streaming: bool,
+    ink: rune::Color,
+    t: &Tokens,
+) -> El {
     let style = attn_ui::system::note_style(ink, t);
     let note = Markdown::new(source.to_owned())
         .streaming(streaming)
         .selectable(true)
         .input_transform(attn_ui::markdown::typeset(source))
         .style(style);
-    let note = attn_ui::system::dress(note, t);
-    col().w_full().child(note.build(attn_ui::kit(t)))
+    following(ctx, source, note, t)
+}
+
+/// `markdown` with its links opening from the agent's machine, and its pictures read from there.
+fn following(ctx: &RowCtx<'_>, source: &str, markdown: Markdown, t: &Tokens) -> El {
+    let doc = document(ctx);
+    let shown = images::in_message(source, &doc);
+    let pictures = Rc::new(ctx.pictures.of_message(ctx.session, ctx.doc_host, &shown));
+    let markdown = crate::markdown::linked(markdown, doc, pictures, t);
+    let drawn = attn_ui::system::dress(markdown, t).build(attn_ui::kit(t));
+    let body = col().w_full().child(drawn);
+    if shown.is_empty() {
+        return body;
+    }
+    let (session, host) = (ctx.session.to_owned(), ctx.doc_host.map(str::to_owned));
+    let body = body.on_layout_tx(move |state: &mut State, _, tx: &mut Tx| {
+        images::want_message(state, &session, host.as_deref(), &shown, tx)
+    });
+    col().w_full().child(body)
+}
+
+fn document(ctx: &RowCtx<'_>) -> crate::markdown::Document {
+    crate::markdown::Document {
+        path: ctx.doc_path.to_owned(),
+        session: Some(ctx.session.to_owned()),
+        host: ctx.doc_host.map(str::to_owned),
+        away: ctx.doc_away.map(str::to_owned),
+        view: ctx.view_id.to_owned(),
+        opens_seed: None,
+        seed: None,
+        part: None,
+        ids: ctx.ids.cloned().unwrap_or_default(),
+        placed: Vec::new(),
+        notebook_root: ctx.notebook_root.map(str::to_owned),
+        tile: None,
+    }
 }
 
 fn assistant_markdown(ctx: &RowCtx<'_>, source: &str, streaming: bool, t: &Tokens) -> El {
@@ -560,23 +603,6 @@ fn assistant_markdown(ctx: &RowCtx<'_>, source: &str, streaming: bool, t: &Token
         Some(CHAT_MEASURE),
         Some(ctx.viewport_w),
     );
-    let doc = crate::markdown::Document {
-        path: ctx.doc_path.to_owned(),
-        session: Some(ctx.session.to_owned()),
-        away: ctx.doc_host.map(|h| crate::markdown::Away {
-            host: Some(h.to_owned()),
-            name: h.to_owned(),
-        }),
-        view: ctx.view_id.to_owned(),
-        opens_seed: None,
-        seed: None,
-        part: None,
-        ids: ctx.ids.cloned().unwrap_or_default(),
-        openers: ctx.openers.cloned().unwrap_or_default(),
-        placed: Vec::new(),
-        notebook_root: ctx.notebook_root.map(str::to_owned),
-        tile: None,
-    };
     let bars = format!("{}.", ctx.view_id.replace('/', "."));
     let view = ctx.view_id.to_owned();
     let copied = ctx.copied;
@@ -590,9 +616,7 @@ fn assistant_markdown(ctx: &RowCtx<'_>, source: &str, streaming: bool, t: &Token
             crate::markdown::with_copy(card, frame, &view, copied, &tok)
         });
     let md = crate::markdown::diagrams(md, bars, &style, t);
-    let md = crate::markdown::linked(md, doc, Rc::new(HashMap::new()), t);
-    let md = attn_ui::system::dress(md.style(style), t);
-    col().w_full().child(md.build(attn_ui::kit(t)))
+    following(ctx, source, md.style(style), t)
 }
 
 struct CallPresentation {

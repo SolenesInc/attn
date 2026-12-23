@@ -1,9 +1,9 @@
 {
   "scenario": "mcp/set-servers-empty-type",
   "scenario_sha256": "20804b74e739470ceb3c0d4f2632d941d21d3ccffd8c56913dd277a9c981b911",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 267,
+  "duration_ms": 246,
   "identical_runs": 10
 }

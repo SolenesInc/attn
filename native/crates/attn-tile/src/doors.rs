@@ -19,6 +19,8 @@ pub(crate) struct Doors {
     pub(crate) inks: Rc<Inks>,
     pub(crate) user_event: bool,
     pub(crate) passive: bool,
+    /// Drawn for an agent alone: what the script asks for the keyboard goes unheard.
+    pub(crate) unseen: bool,
     /// The id the script's `action` is being called with.
     pub(crate) acting: Option<String>,
     pub(crate) calls: Vec<Call>,
@@ -31,6 +33,8 @@ pub(crate) struct Doors {
     /// of why its name was refused.
     pub(crate) name_cards: BTreeMap<String, Option<crate::nodes::RefusedName>>,
     pub(crate) name_cards_were: BTreeMap<String, Option<crate::nodes::RefusedName>>,
+    /// The fields of the name cards submitted since the host last took the screen's calls.
+    pub(crate) names_submitted: Vec<String>,
     pub(crate) texts: Vec<(String, rune::TextEdit)>,
     pub(crate) root: Option<String>,
     pub(crate) canvases: BTreeMap<String, Shared>,
@@ -166,6 +170,23 @@ impl Doors {
         }
     }
 
+    /// Whether the screen asked for something that the host takes in its next poll.
+    pub(crate) fn asks(&self) -> bool {
+        !self.calls.is_empty() || !self.names_submitted.is_empty()
+    }
+
+    /// Forgets why each name card submitted since the last call was refused before, so that a
+    /// refusal in the same words shows for the new name. Says whether there was any.
+    pub(crate) fn forget_refusals(&mut self) -> bool {
+        let submitted = std::mem::take(&mut self.names_submitted);
+        for field in &submitted {
+            if let Some(refused) = self.name_cards.get_mut(field) {
+                *refused = None;
+            }
+        }
+        !submitted.is_empty()
+    }
+
     pub(crate) fn warn(&mut self, warning: &str) {
         if self.warnings.len() < fences::WARNINGS && !self.warnings.iter().any(|w| w == warning) {
             self.warnings.push(warning.to_owned());
@@ -177,6 +198,7 @@ impl Doors {
             size: self.size,
             dark: self.dark,
             inks: self.inks.clone(),
+            unseen: self.unseen,
             name: std::mem::take(&mut self.name),
             subject: std::mem::take(&mut self.subject),
             ..Doors::default()

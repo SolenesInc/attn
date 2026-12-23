@@ -631,7 +631,7 @@ func endsShown(r *replay) []chatlog.End {
 func TestTheAttnChatRecordingsShowTheirWorkAsTheACPChatShowedIt(t *testing.T) {
 	usd := func(amount float64) *chatlog.Cost { return &chatlog.Cost{Amount: amount, Currency: "USD"} }
 	opus := func(input, output int64, cost float64) chatlog.End {
-		return chatlog.End{Usage: &chatlog.Usage{Input: input, Output: output}, Cost: usd(cost), Context: &chatlog.Context{Used: 1202, Size: 1_000_000}, Model: "claude-opus-5-5"}
+		return chatlog.End{Usage: &chatlog.Usage{Input: input, Output: output}, Cost: usd(cost), Context: &chatlog.Context{Used: 1202, Size: 1_000_000}, Model: "claude-opus-5-6"}
 	}
 	checks := map[string]func(t *testing.T, r *replay){
 		"attn-chat/text": func(t *testing.T, r *replay) {
@@ -665,7 +665,7 @@ func TestTheAttnChatRecordingsShowTheirWorkAsTheACPChatShowedIt(t *testing.T) {
 			}
 		},
 		"attn-chat/compaction": func(t *testing.T, r *replay) {
-			compacted := chatlog.End{Usage: &chatlog.Usage{}, Cost: usd(0.00968), Model: "claude-opus-5-5"}
+			compacted := chatlog.End{Usage: &chatlog.Usage{}, Cost: usd(0.00968), Model: "claude-opus-5-6"}
 			if got, want := endsShown(r), []chatlog.End{opus(1200, 2, 0.00484), compacted}; !reflect.DeepEqual(got, want) {
 				t.Errorf("the runs end %s, want %s: /compact calls no model, so its end shows no context", jsonOf(t, got), jsonOf(t, want))
 			}
@@ -744,7 +744,7 @@ func TestTheAttnChatRecordingsShowWhatTheSDKAddsToAChat(t *testing.T) {
 			requireSaid(t, r, "assistant Hello from the scripted model.")
 		},
 		"attn-chat/refusal-retry": func(t *testing.T, r *replay) {
-			want := []string{"Opus 5.5's safeguards stopped the response above · continuing once with that noted"}
+			want := []string{"Opus 5.6's safeguards stopped the response above · continuing once with that noted"}
 			if got := noticesOf(r, chatlog.NoticeInfo); !slices.Equal(got, want) {
 				t.Errorf("the chat notes %q, want %q", got, want)
 			}

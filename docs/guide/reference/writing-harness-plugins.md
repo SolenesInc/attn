@@ -321,9 +321,9 @@ time.
   add up to at most 4 MiB. Attn's built-in module wins over a plugin's module of
   the same name. The modules of enabled plugins run while both **Surfaces** and
   **Modules** are on in **Settings → Experimental**. `attn module ls` lists
-  them, and `attn module open` shows a screen. `attn module edit` copies the
-  plugin's files into the profile. The copy follows plugin updates until it is
-  changed; from then on the profile's version runs, and
+  them, and `attn module open` shows a screen. A module follows plugin updates until
+  it is changed: an agent copies it with `attn module pull`, changes the copy and
+  runs it with `attn module push`. From then on the profile's version runs, and
   `attn module restore <name>` goes back to the plugin's files. An unmodified
   plugin module goes away when the plugin is disabled or uninstalled.
 - **Skills (`skills`)**: a list of relative directories inside the plugin, each

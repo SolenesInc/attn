@@ -199,7 +199,7 @@ func TestAMemberIsOneLedgerRow(t *testing.T) {
 }
 
 func TestAFailedCrewStartKeepsItsLastLedgerRow(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "keel")
 		w.restart()
 		cli := w.Client()

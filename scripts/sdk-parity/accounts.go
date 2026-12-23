@@ -10,7 +10,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
@@ -19,12 +18,8 @@ import (
 // largest 55,859 (background/subagent-reply); the first, with them off, 145,242 over 17, the largest 18,243.
 const accountsTokenTripwire = 250_000
 
-// accountsKeyVariable names the variable that holds the API key the accounts command spends from. A shell's own
-// ANTHROPIC_API_KEY never starts a paid run.
-const accountsKeyVariable = "SDK_PARITY_ANTHROPIC_API_KEY"
-
 // accountsCommand runs every scenario tagged live, or those named, with the reference and with the port on the
-// pinned CLI against Anthropic's API with an API key (D19), and compares argv, env, stdin and the kinds of the
+// pinned CLI against Anthropic's API with a short-lived token (D19), and compares argv, env, stdin and the kinds of the
 // yielded messages. It writes each run's recording and accounts.txt under --out.
 func accountsCommand(args []string) error {
 	flags := flag.NewFlagSet("accounts", flag.ContinueOnError)
@@ -32,9 +27,9 @@ func accountsCommand(args []string) error {
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	key := os.Getenv(accountsKeyVariable)
-	if key == "" {
-		return fmt.Errorf("accounts needs an Anthropic API key in %s", accountsKeyVariable)
+	signer, rule, err := readFederation()
+	if err != nil {
+		return err
 	}
 	p, err := readPin()
 	if err != nil {
@@ -66,15 +61,15 @@ func accountsCommand(args []string) error {
 	}
 	defer report.Close()
 	w := io.MultiWriter(os.Stdout, report)
-	run := accountsRun{f: f, versionDir: versionDir, batch: batch, out: *out, spec: accountsSpec{apiKey: key, tokenTripwire: accountsTokenTripwire}}
-	fmt.Fprintf(w, "accounts: SDK %s on CLI %s with an API key; token tripwire %d per run\n", f.SDK, f.CLI, accountsTokenTripwire)
+	run := accountsRun{f: f, versionDir: versionDir, batch: batch, out: *out, signer: signer, rule: rule}
+	fmt.Fprintf(w, "accounts: SDK %s on CLI %s with a short-lived token per run; token tripwire %d per run\n", f.SDK, f.CLI, accountsTokenTripwire)
 	failed, total, largest := 0, 0, 0
 	for _, name := range names {
 		reference, err := run.side(w, name, "reference")
 		total += reference.tokens
 		largest = max(largest, reference.tokens)
 		if err != nil {
-			if errors.As(err, new(interrupted)) || errors.As(err, new(notAPIKey)) {
+			if stopsAccounts(err) {
 				return err
 			}
 			fmt.Fprintf(w, "%s: FAILED: %v\n", name, err)
@@ -85,7 +80,7 @@ func accountsCommand(args []string) error {
 		total += port.tokens
 		largest = max(largest, port.tokens)
 		if err != nil {
-			if errors.As(err, new(interrupted)) || errors.As(err, new(notAPIKey)) {
+			if stopsAccounts(err) {
 				return err
 			}
 			fmt.Fprintf(w, "%s: FAILED: %v\n", name, err)
@@ -106,7 +101,7 @@ func accountsCommand(args []string) error {
 		total += paired.tokens
 		largest = max(largest, paired.tokens)
 		switch {
-		case errors.As(err, new(interrupted)) || errors.As(err, new(notAPIKey)):
+		case stopsAccounts(err):
 			return err
 		case err != nil:
 			fmt.Fprintf(w, "%s: paired reference run failed: %v\n", name, err)
@@ -132,7 +127,8 @@ type accountsRun struct {
 	versionDir string
 	batch      string
 	out        string
-	spec       accountsSpec
+	signer     githubSigner
+	rule       []string
 }
 
 // side runs one scenario once with the reference or the port, prints its tokens and writes its recording.
@@ -148,51 +144,77 @@ func (a accountsRun) side(w io.Writer, name, side string) (runResult, error) {
 	if !ok {
 		dir = side
 	}
-	spec := a.spec
+	identity, err := a.signer.identity()
+	if err != nil {
+		return runResult{}, noIdentity{err}
+	}
+	root := filepath.Join(a.batch, filepath.FromSlash(sc.Name), dir)
+	out := filepath.Join(a.out, filepath.FromSlash(sc.Name))
 	result, err := runReference(runSpec{
-		scenario: sc, scenarioPath: path, fetched: a.f, versionDir: a.versionDir,
-		root: filepath.Join(a.batch, filepath.FromSlash(sc.Name), dir), tripwire: firstRecordingTripwire,
-		port: side == "port", accounts: &spec,
+		scenario: sc, scenarioPath: path, fetched: a.f, versionDir: a.versionDir, root: root, tripwire: firstRecordingTripwire,
+		port: side == "port", accounts: &accountsSpec{identity: identity, rule: a.rule, tokenTripwire: accountsTokenTripwire},
 	})
 	fmt.Fprintf(w, "%s: %s: %d tokens\n", name, side, result.tokens)
 	if err != nil {
-		return result, fmt.Errorf("%s: %w", side, err)
+		err = errors.Join(fmt.Errorf("%s: %w", side, err), keepDriverLog(root, filepath.Join(out, side+"-driver.log"), identity))
+		if result.recording.Meta.Scenario != "" {
+			err = errors.Join(err, result.recording.Write(filepath.Join(out, side)))
+		}
+		return result, err
 	}
 	if bad := sdkparity.CheckYielded(result.recording); len(bad) > 0 {
 		return result, fmt.Errorf("the %s yielded what its stdout does not hold: %s", side, bad[0])
 	}
-	return result, result.recording.Write(filepath.Join(a.out, filepath.FromSlash(sc.Name), side))
+	return result, result.recording.Write(filepath.Join(out, side))
 }
 
-// notAPIKey stops the whole command: a CLI that signed in with anything but the API key would do so again.
-type notAPIKey struct{ reason string }
+// keepDriverLog copies a failed run's driver log beside the recordings with its tokens masked.
+func keepDriverLog(root, to, identity string) error {
+	data, err := os.ReadFile(filepath.Join(root, "driver.log"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(to, []byte(sdkparity.PortableText(root, identity)(string(data))), 0o644)
+}
 
-func (n notAPIKey) Error() string {
+// noIdentity stops the whole command: a job that GitHub did not identify once would not be for the next run.
+type noIdentity struct{ error }
+
+// stopsAccounts says whether a run's failure ends the whole command.
+func stopsAccounts(err error) bool {
+	return errors.As(err, new(interrupted)) || errors.As(err, new(notFederated)) || errors.As(err, new(noIdentity))
+}
+
+// notFederated stops the whole command: a CLI that signed in with anything but the job's token would do so again.
+type notFederated struct{ reason string }
+
+func (n notFederated) Error() string {
 	return "stopped before the first prompt: " + n.reason
 }
 
 // accountsOutcome reads what the tap recorded for each CLI process of a run: the run's tokens, and whether a process
-// was refused or stopped past the tripwire.
-func accountsOutcome(tapDir string, tripwire int) (int, error) {
+// was refused, stopped past the tripwire or stopped at an error, whose text it masks.
+func accountsOutcome(tapDir string, tripwire int, mask func(string) string) (int, error) {
 	tokens := 0
 	for _, a := range runAccounts(tapDir) {
 		tokens += a.Tokens
 		if a.Refused != "" {
-			return tokens, notAPIKey{reason: a.Refused}
+			return tokens, notFederated{reason: a.Refused}
 		}
 		if a.Tripped {
 			return tokens, fmt.Errorf("the run passed its token tripwire of %d and was stopped", tripwire)
 		}
+		if a.Failed != "" {
+			return tokens, fmt.Errorf("a turn ended in an error and the run was stopped: %s", mask(a.Failed))
+		}
 	}
 	return tokens, nil
-}
-
-// accountsEnv is the base environment with the API key in place of the fake API's, and without the fake API's URL, the
-// refusing proxy and the switch that turns remote feature flags off, so the CLI reaches Anthropic as a user's does. DISABLE_AUTOUPDATER stays, so a run never replaces
-// the pinned CLI.
-func accountsEnv(base []string, key string) []string {
-	env := launchenv.Without(base, "ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "NO_PROXY", "no_proxy", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC")
-	return append(env, "ANTHROPIC_API_KEY="+key)
 }
 
 // liveScenarios names every scenario tagged live.

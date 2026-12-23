@@ -1,8 +1,9 @@
 # The accounts tier of SDK parity: the reference and the Go port on the pinned
 # CLI against Anthropic's API (docs/internal/sdk-parity.md, The accounts tier).
-# Each run spends from the API key, so it starts only by hand. The artifact is
-# public: it holds the command's report and recordings, never its run folders,
-# whose process logs hold the key.
+# Each run costs money, so it starts only by hand. It stores no key: Claude
+# Platform gives it short-lived tokens because GitHub signs that this workflow
+# runs on main. A rule in the Claude Console names this file and main, so
+# renaming the file stops the tokens. The artifact is public.
 name: SDK parity accounts tier
 run-name: SDK parity accounts tier on ${{ inputs.ref }}
 
@@ -16,6 +17,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   accounts:
@@ -38,12 +40,11 @@ jobs:
 
       - name: Run the accounts tier
         env:
-          SDK_PARITY_ANTHROPIC_API_KEY: ${{ secrets.SDK_PARITY_ANTHROPIC_API_KEY }}
+          ANTHROPIC_FEDERATION_RULE_ID: fdrl_01VYe37zrxc98ZMhmQvonp5e
+          ANTHROPIC_ORGANIZATION_ID: e8602e39-31cb-4f23-bff2-2ef1f2aca6cc
+          ANTHROPIC_SERVICE_ACCOUNT_ID: svac_01WZbpzYoFNY4c6c9UUu44ou
+          ANTHROPIC_WORKSPACE_ID: wrkspc_01G2PxuLB5dpMKf44rVta5nz
         run: go run ./scripts/sdk-parity accounts --out "$RUNNER_TEMP/sdk-parity-accounts"
-
-      - name: Print the driver logs
-        if: failure()
-        run: find /tmp/attn-sdk-parity/runs -name driver.log -size +0 -print -exec cat {} \;
 
       - name: Upload the report and the recordings
         if: always()

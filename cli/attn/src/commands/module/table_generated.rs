@@ -74,24 +74,6 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
-        name: "edit",
-        result: true,
-        runs_without_daemon: false,
-        usage: &[],
-        args: &[
-            Arg { name: "module", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
-        ],
-    },
-    Command {
-        name: "apply",
-        result: true,
-        runs_without_daemon: false,
-        usage: &[],
-        args: &[
-            Arg { name: "module", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
-        ],
-    },
-    Command {
         name: "undo",
         result: true,
         runs_without_daemon: false,

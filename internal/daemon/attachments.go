@@ -99,12 +99,20 @@ func (d *Daemon) forgetPastes(profileID string, owner protocol.AttachmentOwner) 
 	return nil
 }
 
-func (d *Daemon) forgetChatPictures(closed *protocol.Session) {
-	if !d.chat(closed) {
+func (d *Daemon) pastedInto(session *protocol.Session) protocol.AttachmentOwner {
+	kind := protocol.AttachmentOwnerKindTerminal
+	if d.chat(session) {
+		kind = protocol.AttachmentOwnerKindChat
+	}
+	return protocol.AttachmentOwner{Kind: kind, ID: string(session.ID)}
+}
+
+func (d *Daemon) forgetSessionPictures(closed *protocol.Session) {
+	if closed == nil {
 		return
 	}
-	if err := d.forgetPastes(closed.ProfileID, protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindChat, ID: string(closed.ID)}); err != nil {
-		d.logf("attachments: removing the pictures of the closed chat %s: %v", closed.ID, err)
+	if err := d.forgetPastes(closed.ProfileID, d.pastedInto(closed)); err != nil {
+		d.logf("attachments: removing the pictures pasted into the closed session %s: %v", closed.ID, err)
 	}
 }
 
@@ -195,6 +203,12 @@ func (d *Daemon) checkAttachmentOwner(profileID string, owner protocol.Attachmen
 	case protocol.AttachmentOwnerKindChat:
 		if session := d.profileStore(profileID).GetSession(protocol.SessionID(owner.ID)); !d.chat(session) {
 			return harness.NoChat(protocol.SessionID(owner.ID))
+		}
+		return nil
+	case protocol.AttachmentOwnerKindTerminal:
+		session := d.profileStore(profileID).GetSession(protocol.SessionID(owner.ID))
+		if session == nil || d.chat(session) {
+			return fmt.Errorf("no terminal of session %s takes a picture", owner.ID)
 		}
 		return nil
 	}
@@ -372,32 +386,39 @@ func (d *Daemon) saveUploadedAttachment(a store.StoredAttachment) error {
 	return errAskGone
 }
 
-func (d *Daemon) attachmentDownload(profileID string, msg *protocol.AttachmentGetMessage, chunkBytes int) (*protocol.AttachmentGetResult, error) {
+func (d *Daemon) finalizedAttachment(profileID, id string) (store.StoredAttachment, error) {
+	a, err := d.profileStore(profileID).Attachment(id)
+	if err != nil && profiles.CodeOf(err) != profiles.CodeCrossProfile {
+		return store.StoredAttachment{}, err
+	}
+	if a == nil || (a.State != store.AttachmentReady && a.State != store.AttachmentCommitted) {
+		return store.StoredAttachment{}, fmt.Errorf("attachment %s is not finalized", id)
+	}
+	return *a, nil
+}
+
+const attachmentChunkBytes = 32 * 1024
+
+func (d *Daemon) attachmentDownload(profileID string, msg *protocol.AttachmentGetMessage) (*protocol.AttachmentGetResult, error) {
 	if err := requireCanonicalUUID(msg.AttachmentID); err != nil {
 		return nil, err
 	}
 	d.home.attachmentMu.Lock()
 	defer d.home.attachmentMu.Unlock()
-	a, err := d.profileStore(profileID).Attachment(msg.AttachmentID)
+	a, err := d.finalizedAttachment(profileID, msg.AttachmentID)
 	if err != nil {
-		if profiles.CodeOf(err) == profiles.CodeCrossProfile {
-			return nil, fmt.Errorf("attachment %s is not finalized", msg.AttachmentID)
-		}
 		return nil, err
-	}
-	if a == nil || (a.State != store.AttachmentReady && a.State != store.AttachmentCommitted) {
-		return nil, fmt.Errorf("attachment %s is not finalized", msg.AttachmentID)
 	}
 	if msg.Offset < 0 || msg.Offset > a.Attachment.Bytes {
 		return nil, fmt.Errorf("attachment bytes=%d, asked for offset %d", a.Attachment.Bytes, msg.Offset)
 	}
-	_, path := d.attachmentPaths(*a)
+	_, path := d.attachmentPaths(a)
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	size := min(chunkBytes, a.Attachment.Bytes-msg.Offset)
+	size := min(attachmentChunkBytes, a.Attachment.Bytes-msg.Offset)
 	data := make([]byte, int(size))
 	if _, err := f.ReadAt(data, int64(msg.Offset)); err != nil {
 		return nil, err

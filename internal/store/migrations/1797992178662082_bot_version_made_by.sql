@@ -1,0 +1,1 @@
+ALTER TABLE bot_versions ADD COLUMN made_by TEXT NOT NULL DEFAULT '';

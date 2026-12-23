@@ -496,13 +496,7 @@ struct RowMarks<'a> {
     doc: Option<&'a (std::rc::Rc<crate::markdown::links::Document>, bool)>,
 }
 
-type DocIdentity<'a> = (
-    &'a str,
-    Option<&'a str>,
-    Option<&'a str>,
-    &'a crate::file_openers::Openers,
-    bool,
-);
+type DocIdentity<'a> = (&'a str, Option<&'a str>, Option<&'a str>, bool);
 
 fn doc_identity(
     doc: Option<&(std::rc::Rc<crate::markdown::links::Document>, bool)>,
@@ -510,9 +504,8 @@ fn doc_identity(
     doc.map(|(d, pinned)| {
         (
             d.path.as_str(),
-            d.away.as_ref().and_then(|a| a.host.as_deref()),
+            d.host.as_deref(),
             d.notebook_root.as_deref(),
-            &d.openers,
             *pinned,
         )
     })

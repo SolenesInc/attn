@@ -11,14 +11,14 @@ import (
 )
 
 func TestATakeoverKeepsUnreadForkUsageAndItsDeduplicationAcrossRestart(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app := w.App()
-		original := w.bubbleClaude(t, app, "shop")
+		original := w.terminalClaude(t, app, "shop")
 		app.TypeLine(original.id, "original question")
 		firstReply := "original answer <!-- attn:state=idle -->"
 		original.reply(firstReply)
 		w.advance(time.Second)
-		forked := w.bubbleClaude(t, app, "shop")
+		forked := w.terminalClaude(t, app, "shop")
 		copied, err := os.ReadFile(original.transcript.Path)
 		if err != nil {
 			t.Fatal(err)

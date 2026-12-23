@@ -22,7 +22,7 @@ import (
 func (d *Daemon) machineParts() map[string]machinePart {
 	parts := map[string]machinePart{}
 	runs(parts, false, func(ctx context.Context, msg protocol.CodexMachineMessage) (protocol.Response, error) {
-		return d.socketCommands[msg.CommandName()](ctx, &msg), nil
+		return d.registry.socket[msg.CommandName()].answer(ctx, &msg), nil
 	})
 	runs(parts, false, d.applySetting)
 	runs(parts, true, d.readSettings)
@@ -51,16 +51,13 @@ func (d *Daemon) machineParts() map[string]machinePart {
 	runs(parts, false, d.writeTileShot)
 	runs(parts, true, d.readModuleFolder)
 	runs(parts, false, d.writeModuleFolder)
-	runs(parts, true, d.readTileAsset)
 	runs(parts, true, d.checkAskCommand)
-	runs(parts, true, d.readAskCommandFile)
 	runs(parts, true, d.readReviewFile)
 	runs(parts, true, d.searchReview)
 	runs(parts, false, d.editReviewFile)
 	runs(parts, false, d.markReviewSent)
 	runs(parts, true, d.answerCodeNav)
 	runs(parts, false, d.transferSeedFileHere)
-	runs(parts, true, d.seedFilePathHere)
 	runs(parts, false, d.startTerminal)
 	runs(parts, false, d.startChat)
 	runs(parts, false, d.restartTerminal)

@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"fmt"
-	"net"
 	"strconv"
 	"strings"
 
@@ -249,7 +248,8 @@ func (d *Daemon) authorizationSetterName(a garden.Authorization) string {
 	return d.actorView(a.SetBy).Name
 }
 
-func (d *Daemon) handleSeedAuthorization(conn net.Conn, msg *protocol.SeedAuthorizationMessage, by who.Actor) {
+func (d *Daemon) handleSeedAuthorization(call socketCall, msg *protocol.SeedAuthorizationMessage) {
+	conn, by := call.conn, call.by.Actor()
 	result, err := d.seedAuthorizationRequest(msg, by)
 	if err != nil {
 		d.sendGardenError(conn, "authorization", err)

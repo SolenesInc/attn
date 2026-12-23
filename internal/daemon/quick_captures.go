@@ -70,14 +70,12 @@ func scopeOf(msg any) requestScope {
 	case *protocol.AttachmentPutMessage:
 		return requestScope{protocol.Deref(m.ProfileID), "", protocol.Deref(m.RequestID)}
 	case *protocol.AttachmentGetMessage:
-		return requestScope{protocol.Deref(m.ProfileID), protocol.Deref(m.SourceSessionID), protocol.Deref(m.RequestID)}
+		return requestScope{protocol.Deref(m.ProfileID), protocol.Deref(m.SourceSessionID), ""}
 	case *protocol.AttachmentDiscardMessage:
 		return requestScope{protocol.Deref(m.ProfileID), "", protocol.Deref(m.RequestID)}
 	}
 	return requestScope{}
 }
-
-const socketDownloadBytes = 32 * 1024
 
 func (d *Daemon) quickCaptureRequest(profileID string, msg any) (*protocol.QuickCaptureResult, error) {
 	ps := d.profileStore(profileID)
@@ -135,14 +133,11 @@ func (d *Daemon) quickCaptureRequest(profileID string, msg any) (*protocol.Quick
 	return nil, fmt.Errorf("unknown quick capture operation")
 }
 
-func (d *Daemon) attachmentRequest(profileID string, msg any, downloadChunkBytes int) (*protocol.AttachmentResult, error) {
+func (d *Daemon) attachmentRequest(profileID string, msg any) (*protocol.AttachmentResult, error) {
 	switch m := msg.(type) {
 	case *protocol.AttachmentPutMessage:
 		upload, err := d.attachmentPut(profileID, m)
 		return &protocol.AttachmentResult{Upload: upload}, err
-	case *protocol.AttachmentGetMessage:
-		download, err := d.attachmentDownload(profileID, m, downloadChunkBytes)
-		return &protocol.AttachmentResult{Download: download}, err
 	case *protocol.AttachmentDiscardMessage:
 		err := d.attachmentDiscard(profileID, m)
 		return &protocol.AttachmentResult{Discarded: protocol.Ptr(err == nil)}, err
@@ -188,7 +183,8 @@ func refusal(err error) (*string, *string) {
 	return protocol.Ptr(err.Error()), nil
 }
 
-func (d *Daemon) handleQuickCapture(conn net.Conn, msg any, callerProfile string) {
+func (d *Daemon) handleQuickCapture(call socketCall, msg any) {
+	conn, callerProfile := call.conn, call.profile
 	profileID, err := d.socketRequestProfile(msg, callerProfile)
 	var result *protocol.QuickCaptureResult
 	if err == nil {
@@ -199,11 +195,12 @@ func (d *Daemon) handleQuickCapture(conn net.Conn, msg any, callerProfile string
 	_ = json.NewEncoder(conn).Encode(response)
 }
 
-func (d *Daemon) handleAttachment(conn net.Conn, msg any, callerProfile string) {
+func (d *Daemon) handleAttachment(call socketCall, msg any) {
+	conn, callerProfile := call.conn, call.profile
 	profileID, err := d.socketRequestProfile(msg, callerProfile)
 	var result *protocol.AttachmentResult
 	if err == nil {
-		result, err = d.attachmentRequest(profileID, msg, socketDownloadBytes)
+		result, err = d.attachmentRequest(profileID, msg)
 	}
 	response := protocol.Response{Ok: err == nil, AttachmentResult: result}
 	response.Error, response.ErrorCode = refusal(err)
@@ -215,45 +212,55 @@ func (d *Daemon) readAttachment(_ context.Context, msg protocol.AttachmentGetMes
 	if err != nil {
 		return protocol.AttachmentResult{}, err
 	}
-	result, err := d.attachmentRequest(profileID, &msg, socketDownloadBytes)
-	if err != nil {
-		return protocol.AttachmentResult{}, err
-	}
-	return *result, nil
+	download, err := d.attachmentDownload(profileID, &msg)
+	return protocol.AttachmentResult{Download: download}, err
 }
 
 const untrustedClientRefusal = "quick capture authoring, history and file uploads require the authenticated attn app"
 
-func (d *Daemon) handleQuickCaptureWS(client *wsClient, selected string, msg any) {
-	response := protocol.QuickCaptureResultMessage{ProfileID: selected, Event: protocol.EventQuickCaptureResult, RequestID: scopeOf(msg).requestID}
-	if !client.isTrustedAppClient() {
+func (d *Daemon) registerQuickCaptureCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdQuickCaptureSend, servedInRecovery, d.handleQuickCapture)
+	onSocketCall(commands, protocol.CmdAttachmentPut, servedInRecovery, d.handleAttachment)
+	onSocketCall(commands, protocol.CmdAttachmentDiscard, servedInRecovery, d.handleAttachment)
+	onSocket(commands, protocol.CmdQuickCaptureGet, servedInRecovery, d.refuseQuickCaptureHistory)
+	onSocket(commands, protocol.CmdQuickCaptureList, servedInRecovery, d.refuseQuickCaptureHistory)
+	onAppCall(commands, protocol.CmdQuickCaptureSend, besideClient, servedInRecovery, d.handleQuickCaptureWS).quiet()
+	onAppCall(commands, protocol.CmdQuickCaptureGet, besideClient, servedInRecovery, d.handleQuickCaptureWS).quiet()
+	onAppCall(commands, protocol.CmdQuickCaptureList, besideClient, servedInRecovery, d.handleQuickCaptureWS).quiet()
+	onAppCall(commands, protocol.CmdAttachmentPut, besideClient, servedInRecovery, d.handleAttachmentWS).quiet()
+	onAppCall(commands, protocol.CmdAttachmentDiscard, besideClient, servedInRecovery, d.handleAttachmentWS).quiet()
+}
+
+func (d *Daemon) handleQuickCaptureWS(call appCall, msg any) {
+	response := protocol.QuickCaptureResultMessage{ProfileID: call.profile, Event: protocol.EventQuickCaptureResult, RequestID: scopeOf(msg).requestID}
+	if !call.client.isTrustedAppClient() {
 		response.Error, response.ErrorCode = protocol.Ptr(untrustedClientRefusal), protocol.Ptr(protocol.ErrorCodeUnauthorizedClient)
-		d.sendToClient(client, response)
+		d.sendToClient(call.client, response)
 		return
 	}
-	profileID, err := d.requestProfile(msg, selected)
+	profileID, err := d.requestProfile(msg, call.profile)
 	if err == nil {
 		response.Result, err = d.quickCaptureRequest(profileID, msg)
 	}
 	response.Success = err == nil
 	response.Error, response.ErrorCode = refusal(err)
-	d.sendToClient(client, response)
+	d.sendToClient(call.client, response)
 }
 
-func (d *Daemon) handleAttachmentWS(client *wsClient, selected string, msg any) {
-	response := protocol.AttachmentResultMessage{ProfileID: selected, Event: protocol.EventAttachmentResult, RequestID: scopeOf(msg).requestID}
-	if _, download := msg.(*protocol.AttachmentGetMessage); !download && !client.isTrustedAppClient() {
+func (d *Daemon) handleAttachmentWS(call appCall, msg any) {
+	response := protocol.AttachmentResultMessage{ProfileID: call.profile, Event: protocol.EventAttachmentResult, RequestID: scopeOf(msg).requestID}
+	if !call.client.isTrustedAppClient() {
 		response.Error, response.ErrorCode = protocol.Ptr(untrustedClientRefusal), protocol.Ptr(protocol.ErrorCodeUnauthorizedClient)
-		d.sendToClient(client, response)
+		d.sendToClient(call.client, response)
 		return
 	}
-	profileID, err := d.requestProfile(msg, selected)
+	profileID, err := d.requestProfile(msg, call.profile)
 	if err == nil {
-		response.Result, err = d.attachmentRequest(profileID, msg, int(websocketReadLimit(client))/2)
+		response.Result, err = d.attachmentRequest(profileID, msg)
 	}
 	response.Success = err == nil
 	response.Error, response.ErrorCode = refusal(err)
-	d.sendToClient(client, response)
+	d.sendToClient(call.client, response)
 }
 
 func (d *Daemon) requestProfile(msg any, selected string) (string, error) {
@@ -272,4 +279,8 @@ func (d *Daemon) requestProfile(msg any, selected string) (string, error) {
 }
 func (d *Daemon) publishQuickCaptureRead(profileID, captureID, readAt string) {
 	d.publishFact(FactQuickCaptureRead, captureID, map[string]string{"profile_id": profileID, "read_at": readAt})
+}
+
+func (d *Daemon) refuseQuickCaptureHistory(conn net.Conn, _ any) {
+	d.sendError(conn, "quick capture history is app-only; use the authenticated app WebSocket channel")
 }

@@ -626,7 +626,8 @@ func (d *Daemon) homeDialState() protocol.HomeDial {
 	return result
 }
 
-func (d *Daemon) handleJoinHome(ctx context.Context, conn net.Conn, msg *protocol.JoinHomeMessage) {
+func (d *Daemon) handleJoinHome(call socketCall, msg *protocol.JoinHomeMessage) {
+	ctx, conn := call.ctx, call.conn
 	dial, err := d.joinHome(ctx, msg.Destination, protocol.Deref(msg.Name))
 	if err != nil {
 		d.sendError(conn, err.Error())
@@ -635,7 +636,7 @@ func (d *Daemon) handleJoinHome(ctx context.Context, conn net.Conn, msg *protoco
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, HomeDial: &dial})
 }
 
-func (d *Daemon) handleHomeDialStatus(conn net.Conn) {
+func (d *Daemon) handleHomeDialStatus(conn net.Conn, _ *protocol.HomeDialStatusMessage) {
 	dial := d.homeDialState()
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, HomeDial: &dial})
 }

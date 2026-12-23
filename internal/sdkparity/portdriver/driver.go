@@ -273,6 +273,9 @@ type run struct {
 	parked     bool
 	wake       func() bool
 	pending    []waiter
+	// claimRecorded closes once a prewarm run wrote how its claim settled, which the reference driver does before the
+	// query's error; the kernel replay checks that the port settles them in that order.
+	claimRecorded chan struct{}
 }
 
 func (r *run) stream(yield func(claudesdk.UserMessage, error) bool) {
@@ -337,6 +340,9 @@ func (r *run) read() {
 			break
 		}
 		if err != nil {
+			if r.claimRecorded != nil {
+				<-r.claimRecorded
+			}
 			r.d.record(&r.d.out.Errors, ErrorLine("query", err))
 			r.event("error")
 			return

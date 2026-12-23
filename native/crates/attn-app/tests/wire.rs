@@ -53,6 +53,7 @@ mod wire {
     mod artifacts;
     mod ask_drafts;
     mod ask_files;
+    mod ask_parts;
     mod ask_terminals;
     mod asks;
     mod audio;
@@ -63,6 +64,7 @@ mod wire {
     mod bots;
     mod browser;
     mod browser_engine;
+    mod browser_suggestions;
     mod callouts;
     mod chat;
     mod chat_approval;
@@ -86,7 +88,9 @@ mod wire {
     mod desktop_order;
     mod desktops;
     mod diagnostic_report;
+    mod dropped_files;
     mod field_keys;
+    mod file_links;
     mod file_openers;
     mod garden;
     mod home;

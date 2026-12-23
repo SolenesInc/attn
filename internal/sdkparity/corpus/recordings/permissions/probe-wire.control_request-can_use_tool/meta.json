@@ -1,9 +1,9 @@
 {
   "scenario": "permissions/probe-wire.control_request-can_use_tool",
   "scenario_sha256": "72c70408c47f1a71bfc883e5f7908c6aec8c523612422f54a1fbf7061949ad64",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 169,
+  "duration_ms": 150,
   "identical_runs": 10
 }

@@ -49,6 +49,35 @@ func (d *Daemon) handleSeedTransitionWS(client *wsClient, msg *protocol.SeedTran
 	d.sendToClient(client, result)
 }
 
+func (d *Daemon) registerSeedCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdSeedFileTransfer, servedInRecovery, d.handleSeedFileTransfer)
+	onSocketCall(commands, protocol.CmdSeedAuthorization, servedInRecovery, d.handleSeedAuthorization)
+	onSocketCall(commands, protocol.CmdSeedTransition, servedInRecovery, d.handleSeedTransition)
+	onSocketCall(commands, protocol.CmdSeedNote, servedInRecovery, d.handleSeedNote)
+	onSocketCall(commands, protocol.CmdSeedCheck, servedInRecovery, d.handleSeedCheck)
+	onSocketCall(commands, protocol.CmdSeedSendToChief, servedInRecovery, d.handleSeedSendToChief)
+	onApp(commands, protocol.CmdSeedTransition, func(client *wsClient, msg *protocol.SeedTransitionMessage) way {
+		if harvestWhenRequested(msg) {
+			return d.besideClientInOrderWhenRemote(protocol.Deref(msg.SourceSessionID))
+		}
+		return holdsClient(client, msg)
+	}, servedInRecovery, d.handleSeedTransitionWS)
+	onAppCall(commands, protocol.CmdGardenBedSave, besideClient, servedInRecovery, d.handleGardenBedSaveWS)
+	onApp(commands, protocol.CmdSeedFileTransfer, besideClient, servedInRecovery, d.handleSeedFileTransferWS)
+	onApp(commands, protocol.CmdSeedResume, besideClient, servedInRecovery, d.handleSeedResume)
+	onApp(commands, protocol.CmdSeedSendToChief, besideClient, servedInRecovery, d.handleSeedSendToChiefWS)
+	onApp(commands, protocol.CmdSeedNote, holdsClient, servedInRecovery, d.handleSeedNoteWS)
+	onApp(commands, protocol.CmdSeedAuthorization, holdsClient, servedInRecovery, d.handleSeedAuthorizationWS)
+	onApp(commands, protocol.CmdSeedCheck, holdsClient, servedInRecovery, d.handleSeedCheckWS)
+	onApp(commands, protocol.CmdSeedWaitEnd, besideClient, servedInRecovery, d.handleSeedWaitEndWS)
+	onApp(commands, protocol.CmdSeedDocumentGet, holdsClient, servedInRecovery, d.handleSeedDocumentGet)
+	onApp(commands, protocol.CmdGardenBedDelete, holdsClient, servedInRecovery, d.handleGardenBedDeleteWS)
+	onApp(commands, protocol.CmdSeedBedSet, holdsClient, servedInRecovery, d.handleSeedBedSetWS)
+	onAppCall(commands, protocol.CmdGardenSeedsPage, besideClient, servedInRecovery, d.handleGardenSeedsPage)
+	onAppCall(commands, protocol.CmdGardenSearch, besideClient, servedInRecovery, d.handleGardenSearch)
+	onAppCall(commands, protocol.CmdGardenSeedsLookup, besideClient, servedInRecovery, d.handleGardenSeedsLookup)
+}
+
 func (d *Daemon) handleSeedNoteWS(client *wsClient, msg *protocol.SeedNoteMessage) {
 	result := protocol.SeedNoteResultMessage{
 		Event:     protocol.EventSeedNoteResult,

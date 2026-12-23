@@ -48,13 +48,32 @@ fn click(world: &mut World, col: u16, row: u16) {
     });
 }
 
+fn notice(world: &World) -> Option<String> {
+    let node = world.screen().find(Target::key("notice.text"))?;
+    node.name
+}
+
+fn asked_for(world: &World) -> Vec<Value> {
+    (world.daemon.sent_of("file_open").iter())
+        .map(|sent| sent["address"]["path"].clone())
+        .collect()
+}
+
+/// The files that attn's editor tiles were docked for.
+fn edited(world: &World) -> Vec<Value> {
+    (world.daemon.sent_of("desktop_dock_tile").iter())
+        .filter(|sent| sent["tile_kind"] == "notebook")
+        .map(|sent| serde_json::from_str(sent["tile_params"].as_str().unwrap()).unwrap())
+        .collect()
+}
+
 fn opened(world: &mut World) -> Vec<String> {
     world.opened_links()
 }
 
 /// A terminal whose session works in `directory`, on a reachable outpost when `host` names
 /// one.
-fn in_directory(directory: &str, host: Option<&str>) -> Daemon {
+pub(super) fn in_directory(directory: &str, host: Option<&str>) -> Daemon {
     Daemon::scripted().state(state_in(directory, host))
 }
 
@@ -212,7 +231,11 @@ fn a_path_that_exists_under_the_sessions_directory_opens_and_one_that_does_not_i
 
     accelerator(&mut world, true);
     click(&mut world, 5, 0);
-    assert_eq!(opened(&mut world), [format!("file://{root}/src/main.go")]);
+    assert_eq!(
+        edited(&world),
+        [json!({"root": format!("{root}/src"), "path": "main.go"})]
+    );
+    assert!(opened(&mut world).is_empty());
     assert!(world.runtime_is_at_rest());
 }
 
@@ -245,8 +268,8 @@ fn with_the_editor_run_in_a_terminal_open_in_editor_and_a_click_on_a_text_file_s
     super::palette::run_command(&mut world, "Open in editor");
     accelerator(&mut world, true);
     click(&mut world, 1, 0);
-    click(&mut world, 13, 0);
     click(&mut world, 22, 0);
+    click(&mut world, 13, 0);
     accelerator(&mut world, false);
 
     let spawned: Vec<(Value, Value, Value, Value)> = world
@@ -271,7 +294,11 @@ fn with_the_editor_run_in_a_terminal_open_in_editor_and_a_click_on_a_text_file_s
         ]
         .map(|command| (json!("shell"), json!(root), json!(command), beside.clone()))
     );
-    assert_eq!(opened(&mut world), [format!("file://{root}/logo.png")]);
+    assert!(
+        world.screen().find(Target::key("gallery")).is_some(),
+        "a picture opens in the gallery"
+    );
+    assert!(opened(&mut world).is_empty());
     assert_eq!(
         world.daemon.sent_of("open_markdown")[0]["path"],
         json!(format!("{root}/plan.md"))
@@ -318,8 +345,7 @@ fn an_editor_setting_that_names_no_program_never_types_the_clicked_file_as_the_c
 }
 
 #[test]
-fn a_markdown_link_opens_in_a_tile_for_the_terminals_agent_and_with_the_system_when_the_daemon_cannot()
- {
+fn a_markdown_link_opens_in_a_tile_for_the_terminals_agent_and_says_why_when_the_daemon_cannot() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("my notes.md"), "").unwrap();
     std::fs::write(dir.path().join("plan.md"), "").unwrap();
@@ -373,7 +399,13 @@ fn a_markdown_link_opens_in_a_tile_for_the_terminals_agent_and_with_the_system_w
         world.daemon.sent_of("open_markdown")[1]["path"],
         json!(format!("{root}/plan.md"))
     );
-    assert_eq!(opened(&mut world), [format!("file://{root}/plan.md")]);
+    assert_eq!(opened(&mut world), Vec::<String>::new());
+    assert_eq!(
+        notice(&world),
+        Some(format!(
+            "Could not open {root}/plan.md: no desktop to show it on"
+        ))
+    );
 
     click(&mut world, 16, 0);
     assert_eq!(
@@ -382,24 +414,19 @@ fn a_markdown_link_opens_in_a_tile_for_the_terminals_agent_and_with_the_system_w
         "a hyperlink with no scheme names a file beside the session"
     );
     assert_eq!(opened(&mut world), Vec::<String>::new());
+    world.advance(Duration::from_secs(6));
     assert!(world.runtime_is_at_rest());
 }
 
 #[test]
-fn an_outpost_sessions_urls_underline_and_a_click_on_a_path_or_file_url_names_the_outpost() {
+fn an_outpost_sessions_paths_and_urls_underline_and_a_click_opens_the_file_on_the_outpost() {
     let mut world = World::start(in_directory("/srv/app", Some("box")));
     world.open_desktop();
     output(&world, 1, b"src/main.go:12:3 https://example.test\r\n");
     world.settle();
-    let notice = |world: &World| {
-        world
-            .screen()
-            .find(Target::key("notice.text"))
-            .and_then(|n| n.name)
-    };
 
     hover(&mut world, 2, 0);
-    assert_eq!(underlines(&mut world), Vec::<(u64, [u64; 2])>::new());
+    assert_eq!(underlines(&mut world), [(0, [0, 16])]);
     hover(&mut world, 20, 0);
     assert_eq!(underlines(&mut world), [(0, [17, 37])]);
     accelerator(&mut world, true);
@@ -407,10 +434,12 @@ fn an_outpost_sessions_urls_underline_and_a_click_on_a_path_or_file_url_names_th
     accelerator(&mut world, false);
     assert_eq!(opened(&mut world), Vec::<String>::new());
     assert_eq!(
-        notice(&world).as_deref(),
-        Some(
-            "/srv/app/src/main.go is on box; opening files on another machine isn't supported yet"
-        )
+        asked_for(&world),
+        [json!({"path": "/srv/app/src/main.go", "host": "box"})]
+    );
+    assert_eq!(
+        edited(&world),
+        [json!({"root": "/brought", "path": "main.go"})]
     );
 
     output(
@@ -425,16 +454,19 @@ fn an_outpost_sessions_urls_underline_and_a_click_on_a_path_or_file_url_names_th
     accelerator(&mut world, false);
     assert_eq!(opened(&mut world), Vec::<String>::new());
     assert_eq!(
-        notice(&world).as_deref(),
-        Some("/etc/passwd is on box; opening files on another machine isn't supported yet")
+        asked_for(&world)[1..],
+        [
+            json!({"path": "/etc/hosts", "host": "box"}),
+            json!({"path": "/etc/passwd", "host": "box"}),
+        ]
     );
     world.advance(Duration::from_secs(6));
     assert!(world.runtime_is_at_rest());
 }
 
 #[test]
-fn a_click_on_a_wrapped_or_home_relative_path_on_a_home_elsewhere_names_the_path_as_that_machine_has_it()
- {
+fn a_click_on_a_wrapped_or_home_relative_path_on_a_home_elsewhere_opens_the_file_that_machine_has()
+{
     let mut world = World::start(in_directory("/srv/app", None).relaying_to("mac", "oma"));
     world.open_desktop();
     output(
@@ -444,27 +476,20 @@ fn a_click_on_a_wrapped_or_home_relative_path_on_a_home_elsewhere_names_the_path
 ",
     );
     world.settle();
-    let notice = |world: &World| {
-        world
-            .screen()
-            .find(Target::key("notice.text"))
-            .and_then(|n| n.name)
-    };
 
     accelerator(&mut world, true);
     click(&mut world, 2, 0);
-    assert_eq!(
-        notice(&world).as_deref(),
-        Some("/srv/app/AGENTS.md is on oma; opening files on another machine isn't supported yet")
-    );
     click(&mut world, 30, 0);
     accelerator(&mut world, false);
     assert_eq!(
-        notice(&world).as_deref(),
-        Some("~/notes/plan.md is on oma; opening files on another machine isn't supported yet")
+        asked_for(&world),
+        [
+            json!({"path": "/srv/app/AGENTS.md"}),
+            json!({"path": "~/notes/plan.md"}),
+        ]
     );
+    assert_eq!(world.daemon.sent_of("open_markdown").len(), 2);
     assert_eq!(opened(&mut world), Vec::<String>::new());
-    assert!(world.daemon.sent_of("open_markdown").is_empty());
     world.advance(Duration::from_secs(6));
     assert!(world.runtime_is_at_rest());
 }
@@ -507,6 +532,13 @@ fn with_the_home_on_another_machine_a_markdown_link_in_a_terminal_on_this_one_op
         (&asked["path"], &asked["host"]),
         (&json!(format!("{root}/plan.md")), &json!("mac"))
     );
-    assert_eq!(opened(&mut world), [format!("file://{root}/plan.md")]);
+    assert_eq!(opened(&mut world), Vec::<String>::new());
+    assert_eq!(
+        notice(&world),
+        Some(format!(
+            "Could not open {root}/plan.md: no desktop to show it on"
+        ))
+    );
+    world.advance(Duration::from_secs(6));
     assert!(world.runtime_is_at_rest());
 }

@@ -530,10 +530,10 @@ func (s *Store) New(profile, name string, files Files) (Module, error) {
 		return Module{}, err
 	}
 	if s.isBuiltInLocked(name) {
-		return Module{}, refused(CodeExists, "%s is a built-in module: edit it to change it", name)
+		return Module{}, refused(CodeExists, "%s is a built-in module: to change it, pull it and push the changed copy", name)
 	}
 	if pm, ok := s.pluginModuleLocked(name); ok {
-		return Module{}, refused(CodeExists, "%s comes from plugin %s: edit it to change it", name, pm.plugin)
+		return Module{}, refused(CodeExists, "%s comes from plugin %s: to change it, pull it and push the changed copy", name, pm.plugin)
 	}
 	_, err := s.module(profile, name)
 	if err == nil {
@@ -543,27 +543,6 @@ func (s *Store) New(profile, name string, files Files) (Module, error) {
 		return Module{}, err
 	}
 	if err := writeFolder(s.Folder(profile, name), contents{}, contents{Files: files}); err != nil {
-		return Module{}, err
-	}
-	return s.module(profile, name)
-}
-
-// Edit gives the module's folder, writing what runs there when the profile has none.
-func (s *Store) Edit(profile, name string, now time.Time) (Module, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.access(name); err != nil {
-		return Module{}, err
-	}
-	module, err := s.module(profile, name)
-	if err != nil || module.Folder != "" {
-		return module, err
-	}
-	h, err := s.history(profile, name)
-	if err != nil {
-		return Module{}, err
-	}
-	if err := s.writeVersion(profile, name, &h, h.running(), now); err != nil {
 		return Module{}, err
 	}
 	return s.module(profile, name)

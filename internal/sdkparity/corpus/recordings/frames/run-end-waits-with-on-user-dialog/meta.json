@@ -1,9 +1,9 @@
 {
   "scenario": "frames/run-end-waits-with-on-user-dialog",
   "scenario_sha256": "7f4efca9d9c9c4c2fd6e0fb78556dde9edfac5962444f79b4e18360e3ee72599",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 337,
+  "duration_ms": 149,
   "identical_runs": 10
 }

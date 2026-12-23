@@ -63,7 +63,7 @@ func TestAnAgentOnAnOutpostReadsThroughAttnRecordAndActsOnlyThroughAttnDo(t *tes
 			t.Fatal(err)
 		}
 	}
-	person("module", "apply", "mail")
+	person("module", "push", *made.Module.Folder)
 	person("module", "start", "mail")
 	_, claude := o.spawn(fakeagent.Claude, o.outpost.Path("shop"))
 	tools := claudeToolEndpoint(t, claude)

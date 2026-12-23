@@ -195,8 +195,8 @@ func TestADueRoutineRunsInItsOwnChatAndItsAnswerReachesTheBotsChat(t *testing.T)
 	runBot[protocol.Bot](t, r.cli, "bot set", command.BotSetArgs{Bot: r.bot.ID, Instructions: protocol.Ptr("Answer in rhymes."), Model: "claude-sonnet-fake", Effort: "low"})
 	r.nextHour()
 	second := r.HeadlessTask()
-	if !strings.Contains(second.Prompt, "oldest first:\nYou: Told: **Paid** on the first.\nThe receipt is in the folder.\nUser: and the water bill?\nYou: Not due yet.\n\nThe routine:") {
-		t.Errorf("the second run was asked %q, want what was said in the bot's chat since the first", second.Prompt)
+	if !strings.Contains(second.Prompt, "oldest first:\nYou: Told: **Paid** on the first.\nThe receipt is in the folder.\nUser: and the water bill?\nYou: Not due yet.\n"+changedNote("", "Answer in rhymes.")+"\n\nThe routine:") {
+		t.Errorf("the second run was asked %q, want what was said in the bot's chat since the first, and its new instructions", second.Prompt)
 	}
 	if second.Model != "claude-sonnet-fake" || second.Effort != "low" || !strings.Contains(second.Instructions, "Answer in rhymes.") {
 		t.Errorf("the second run is on %s at %s with the instructions %q, want the bot's new model, effort and instructions", second.Model, second.Effort, second.Instructions)

@@ -10,7 +10,9 @@ import (
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/docstore"
+	"github.com/victorarias/attn/internal/files"
 	"github.com/victorarias/attn/internal/filetypes"
+	"github.com/victorarias/attn/internal/fsdoc"
 	"github.com/victorarias/attn/internal/garden"
 	attngit "github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/harness"
@@ -33,6 +35,7 @@ type named[T any] struct {
 
 func writeConstants(out *strings.Builder) {
 	for _, c := range []named[string]{
+		{"BROUGHT_FILES_FOLDER", files.FolderName + "/" + files.HeldName},
 		{"EDGE_BLOCKS", garden.EdgeBlocks},
 		{"EDGE_PART_OF", garden.EdgePartOf},
 		{"EDGE_SOWN_FROM", garden.EdgeSownFrom},
@@ -130,6 +133,7 @@ func writeConstants(out *strings.Builder) {
 		{"MAX_KITTY_IMAGE_BYTES", protocol.MaxKittyImageBytes},
 		{"MAX_GARDEN_LOOKUP_IDS", protocol.MaxGardenLookupIDs},
 		{"MAX_ICON_SVG_BYTES", crew.MaxIconSVGBytes},
+		{"MAX_EDITOR_TILE_FILE_BYTES", fsdoc.MaxFileSize},
 		{"LIVE_DOC_WRITE_OUT_DELAY_MS", livedoc.WriteOutDelay.Milliseconds()},
 		{"BINARY_FRAME_PTY_OUTPUT", int64(protocol.BinaryFrameTypePtyOutput)},
 		{"BINARY_FRAME_KITTY_IMAGE", int64(protocol.BinaryFrameTypeKittyImage)},
@@ -159,8 +163,10 @@ func writeConstants(out *strings.Builder) {
 		{"MARKDOWN_FILE_TYPES", filetypes.Markdown},
 		{"TEXT_FILE_TYPES", filetypes.Text},
 		{"TEXT_FILE_NAMES", filetypes.TextNames},
+		{"SCRIPT_FILE_TYPES", filetypes.Scripts},
 		{"DOCUMENT_FILE_TYPES", filetypes.SystemDocuments},
 		{"IMAGE_FILE_TYPES", filetypes.Images()},
+		{"VIDEO_FILE_TYPES", filetypes.Videos()},
 	} {
 		items := make([]string, len(c.value))
 		for i, item := range c.value {

@@ -1,6 +1,6 @@
 # Spawn
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) starts the CLI: its command line, its environment, its working directory, and the options it refuses before it starts one. Each statement cites the scenario or the sweep case (`corpus/sweep.jsonl`) that shows it. The sweep holds every `Options` value alone and beside each other field.
+How the SDK at the pin starts the CLI: its command line, its environment, its working directory, and the options it refuses before it starts one. Each statement cites the scenario or the sweep case (`corpus/sweep.jsonl`) that shows it. The sweep holds every `Options` value alone and beside each other field.
 
 ## Options become flags after the stream flags
 

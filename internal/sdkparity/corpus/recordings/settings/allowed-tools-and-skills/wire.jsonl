@@ -1,30 +1,30 @@
-{"seq":1,"t":2.301,"dir":"in","line":{"request_id":"nxg1k30nzl","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""],"skills":["pdf","docx"]}}}
-{"seq":2,"t":2.594,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"allowed tools and listed skills"}]},"parent_tool_use_id":null}}
-{"seq":3,"t":2.653,"dir":"out","line":{"response":{"request_id":"nxg1k30nzl","response":{},"subtype":"success"},"type":"control_response"}}
-{"seq":4,"t":2.704,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
-{"seq":5,"t":4.846,"dir":"stdin_end"}
-{"seq":6,"t":4.871,"dir":"exit","code":0}
-{"seq":7,"t":1.057,"proc":1,"dir":"in","line":{"request_id":"jyhcugqk40h","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""],"skills":["pdf"]}}}
-{"seq":8,"t":1.192,"proc":1,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"allowed tools naming Skill and listed skills"}]},"parent_tool_use_id":null}}
-{"seq":9,"t":1.334,"proc":1,"dir":"out","line":{"response":{"request_id":"jyhcugqk40h","response":{},"subtype":"success"},"type":"control_response"}}
-{"seq":10,"t":1.379,"proc":1,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
-{"seq":11,"t":1.856,"proc":1,"dir":"stdin_end"}
-{"seq":12,"t":1.886,"proc":1,"dir":"exit","code":0}
-{"seq":13,"t":0.886,"proc":2,"dir":"in","line":{"request_id":"3ry0ufmvowv","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
-{"seq":14,"t":1.033,"proc":2,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"allowed tools and every skill"}]},"parent_tool_use_id":null}}
-{"seq":15,"t":1.21,"proc":2,"dir":"out","line":{"response":{"request_id":"3ry0ufmvowv","response":{},"subtype":"success"},"type":"control_response"}}
-{"seq":16,"t":1.261,"proc":2,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
-{"seq":17,"t":1.786,"proc":2,"dir":"stdin_end"}
-{"seq":18,"t":1.801,"proc":2,"dir":"exit","code":0}
-{"seq":19,"t":1.775,"proc":3,"dir":"in","line":{"request_id":"bjsfif7381u","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""],"skills":["pdf","docx"]}}}
-{"seq":20,"t":2.215,"proc":3,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"allowed tools already naming a listed skill"}]},"parent_tool_use_id":null}}
-{"seq":21,"t":2.307,"proc":3,"dir":"out","line":{"response":{"request_id":"bjsfif7381u","response":{},"subtype":"success"},"type":"control_response"}}
-{"seq":22,"t":2.347,"proc":3,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
-{"seq":23,"t":2.761,"proc":3,"dir":"stdin_end"}
-{"seq":24,"t":2.775,"proc":3,"dir":"exit","code":0}
-{"seq":25,"t":0.913,"proc":4,"dir":"in","line":{"request_id":"bjbnlzfkfd","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
-{"seq":26,"t":1.092,"proc":4,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"allowed tools naming Skill and every skill"}]},"parent_tool_use_id":null}}
-{"seq":27,"t":1.222,"proc":4,"dir":"out","line":{"response":{"request_id":"bjbnlzfkfd","response":{},"subtype":"success"},"type":"control_response"}}
-{"seq":28,"t":1.27,"proc":4,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
-{"seq":29,"t":2.029,"proc":4,"dir":"stdin_end"}
-{"seq":30,"t":2.095,"proc":4,"dir":"exit","code":0}
+{"seq":1,"t":1.663,"dir":"in","line":{"request_id":"0uy7n5ph5pdo","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""],"skills":["pdf","docx"]}}}
+{"seq":2,"t":2.057,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"allowed tools and listed skills"}]},"parent_tool_use_id":null}}
+{"seq":3,"t":2.102,"dir":"out","line":{"response":{"request_id":"0uy7n5ph5pdo","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":4,"t":2.18,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
+{"seq":5,"t":4.427,"dir":"stdin_end"}
+{"seq":6,"t":4.466,"dir":"exit","code":0}
+{"seq":7,"t":1.135,"proc":1,"dir":"in","line":{"request_id":"wb48ei84qyd","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""],"skills":["pdf"]}}}
+{"seq":8,"t":1.318,"proc":1,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"allowed tools naming Skill and listed skills"}]},"parent_tool_use_id":null}}
+{"seq":9,"t":1.438,"proc":1,"dir":"out","line":{"response":{"request_id":"wb48ei84qyd","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":10,"t":1.487,"proc":1,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
+{"seq":11,"t":2.181,"proc":1,"dir":"stdin_end"}
+{"seq":12,"t":2.211,"proc":1,"dir":"exit","code":0}
+{"seq":13,"t":1.37,"proc":2,"dir":"in","line":{"request_id":"0otspnkooab","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":14,"t":1.642,"proc":2,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"allowed tools and every skill"}]},"parent_tool_use_id":null}}
+{"seq":15,"t":1.683,"proc":2,"dir":"out","line":{"response":{"request_id":"0otspnkooab","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":16,"t":1.762,"proc":2,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
+{"seq":17,"t":2.448,"proc":2,"dir":"stdin_end"}
+{"seq":18,"t":2.477,"proc":2,"dir":"exit","code":0}
+{"seq":19,"t":1.355,"proc":3,"dir":"in","line":{"request_id":"2nnh7y4osq8","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""],"skills":["pdf","docx"]}}}
+{"seq":20,"t":1.779,"proc":3,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"allowed tools already naming a listed skill"}]},"parent_tool_use_id":null}}
+{"seq":21,"t":1.847,"proc":3,"dir":"out","line":{"response":{"request_id":"2nnh7y4osq8","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":22,"t":1.914,"proc":3,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
+{"seq":23,"t":2.609,"proc":3,"dir":"stdin_end"}
+{"seq":24,"t":2.637,"proc":3,"dir":"exit","code":0}
+{"seq":25,"t":1.018,"proc":4,"dir":"in","line":{"request_id":"ke3c51pa7qn","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":26,"t":1.196,"proc":4,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"allowed tools naming Skill and every skill"}]},"parent_tool_use_id":null}}
+{"seq":27,"t":1.368,"proc":4,"dir":"out","line":{"response":{"request_id":"ke3c51pa7qn","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":28,"t":1.426,"proc":4,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
+{"seq":29,"t":2.05,"proc":4,"dir":"stdin_end"}
+{"seq":30,"t":2.077,"proc":4,"dir":"exit","code":0}

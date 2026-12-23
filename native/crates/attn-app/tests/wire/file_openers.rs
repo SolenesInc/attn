@@ -226,11 +226,9 @@ fn a_csv_opens_in_the_opener_of_its_type_from_a_document_a_terminal_and_a_module
 
 #[cfg(unix)]
 #[test]
-fn a_document_and_a_module_open_neither_an_executable_nor_a_symbolic_link() {
-    let files = ["setup.exe", "setup.command", "linked.csv"];
-    let (_held, folder) = folder_with(&["cities.csv", files[0], files[1]]);
-    let linked = format!("{folder}/linked.csv");
-    std::os::unix::fs::symlink(format!("{folder}/cities.csv"), linked).unwrap();
+fn a_document_and_a_module_show_an_executable_in_its_folder_and_never_run_it() {
+    let files = ["setup.exe", "setup.command"];
+    let (_held, folder) = folder_with(&files);
     let mut world = start(&folder, "tables/grid", &files);
     for file in files {
         for from in [From::Document, From::Module] {
@@ -238,8 +236,15 @@ fn a_document_and_a_module_open_neither_an_executable_nor_a_symbolic_link() {
             assert!(docked(&world).is_empty(), "{from:?} {file}");
             assert!(world.opened_links().is_empty(), "{from:?} {file}");
             assert!(world.daemon.sent_of("open_markdown").is_empty());
+            assert_eq!(
+                world.revealed_paths(),
+                [format!("{folder}/{file}")],
+                "{from:?}"
+            );
+            let why = text(&world, "notice.text").unwrap_or_default();
+            let sentence = format!("attn knows no app for {file}, so it is shown in its folder");
+            assert!(why.contains(&sentence), "{from:?} {file}: {why}");
         }
-        assert!(said(&world).contains("refused"), "{file}: {}", said(&world));
     }
 
     world.daemon.emit(SettingsUpdatedMessage {
@@ -437,18 +442,11 @@ fn files_dropped_on_a_screen_open_as_attn_open_opens_them_when_it_opens_the_type
 
 #[cfg(unix)]
 #[test]
-fn a_symbolic_link_neither_opens_by_a_drop_nor_leaves_by_a_drag() {
+fn a_symbolic_link_does_not_leave_by_a_drag() {
     let (_held, folder) = folder_with(&["cities.csv"]);
     let linked = format!("{folder}/linked.csv");
     std::os::unix::fs::symlink(format!("{folder}/cities.csv"), &linked).unwrap();
     let mut world = start_on_grid(&folder, "linked.csv", opening("csv", "tables/grid"));
-    let at = middle(&world, "said");
-    world.gesture(|app| app.runtime.drop_files(vec![linked.into()], Some(at)));
-    world.settle();
-    assert!(docked(&world).is_empty());
-    let why = text(&world, "notice.text").unwrap_or_default();
-    assert!(why.contains("symbolic link"), "{why}");
-
     assert!(!drags_out(&mut world));
 }
 

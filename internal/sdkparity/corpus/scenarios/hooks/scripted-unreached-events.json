@@ -526,7 +526,7 @@
           "fallback_credit": null
         },
         "modelUsage": {
-          "claude-opus-5-5": {
+          "claude-opus-5-6": {
             "inputTokens": 2400,
             "outputTokens": 4,
             "cacheReadInputTokens": 0,
@@ -538,7 +538,7 @@
             "thinkingTokens": 0,
             "cacheCreationEphemeral5mInputTokens": 0,
             "cacheCreationEphemeral1hInputTokens": 0,
-            "canonicalModel": "claude-opus-5-5",
+            "canonicalModel": "claude-opus-5-6",
             "provider": "firstParty",
             "costBasis": "list"
           }
@@ -587,7 +587,7 @@
         "queued_turn_count": 0,
         "result_index": 0,
         "model_usage_since_last_result": {
-          "claude-opus-5-5": {
+          "claude-opus-5-6": {
             "inputTokens": 2400,
             "outputTokens": 4,
             "cacheReadInputTokens": 0,
@@ -599,7 +599,7 @@
             "thinkingTokens": 0,
             "cacheCreationEphemeral5mInputTokens": 0,
             "cacheCreationEphemeral1hInputTokens": 0,
-            "canonicalModel": "claude-opus-5-5",
+            "canonicalModel": "claude-opus-5-6",
             "provider": "firstParty",
             "costBasis": "list"
           }

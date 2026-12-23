@@ -203,8 +203,8 @@ func checkClassification() ([]string, error) {
 	return problems, nil
 }
 
-// verifyPin updates rule probes for the current pin, then runs the port's tests and the live tier on the pinned CLI and
-// checks the floor and oldestDesktopSdk, and fails when any of them fails.
+// verifyPin updates rule probes for the current pin, then runs the tests that read the corpus and the live tier on the
+// pinned CLI and checks the floor and oldestDesktopSdk, and fails when any of them fails.
 func verifyPin() error {
 	if err := syncProbes(); err != nil {
 		return err
@@ -214,9 +214,10 @@ func verifyPin() error {
 		run  func() error
 	}{
 		{"tests", func() error {
-			cmd := exec.Command(filepath.Join(repoRoot(), "scripts", "test-go.sh"), "--packages", "./internal/claudesdk/...", "./internal/sdkparity/...", "./internal/fakeagent/...", "./scripts/sdk-parity/...")
-			cmd.Dir, cmd.Stdout, cmd.Stderr = repoRoot(), os.Stdout, os.Stderr
-			return cmd.Run()
+			return goTests("./internal/claudesdk/...", "./internal/sdkparity/...", "./internal/fakeagent/...", "./internal/harness/internal/claude/...", "./internal/harness/internal/streamjson/...", "./scripts/sdk-parity/...")
+		}},
+		{"vision check test", func() error {
+			return goTests("-run", "^TestVisionCheckAnswersAsTheHeadlessRecordingShows$", "./cmd/attnd")
 		}},
 		{"live on the pinned CLI", func() error { return liveCommand(nil) }},
 		{"floor", checkFloor},
@@ -241,6 +242,12 @@ func verifyPin() error {
 	}
 	fmt.Println("bump: every check passed")
 	return nil
+}
+
+func goTests(args ...string) error {
+	cmd := exec.Command(filepath.Join(repoRoot(), "scripts", "test-go.sh"), append([]string{"--packages"}, args...)...)
+	cmd.Dir, cmd.Stdout, cmd.Stderr = repoRoot(), os.Stdout, os.Stderr
+	return cmd.Run()
 }
 
 // settleAll moves each fresh recording into the committed folder, unless the committed one shows the same normalized

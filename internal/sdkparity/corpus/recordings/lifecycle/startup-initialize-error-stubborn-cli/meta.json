@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/startup-initialize-error-stubborn-cli",
+  "scenario_sha256": "52d4bbe34f265a8d6c3726703b4ee4609c7bb8529cabc282d03ea7e4f68f921c",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 7446,
+  "identical_runs": 10
+}

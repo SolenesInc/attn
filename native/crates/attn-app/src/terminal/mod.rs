@@ -12,10 +12,10 @@ use attn_protocol::{
     TerminalPointerActivityMessage,
 };
 use attn_term::attach::{self, Attached, Chunk, Output, Policy, Snapshot, Stream};
-use attn_term::mouse::{self, Action, WheelRows};
+use attn_term::mouse::{self, Action, WheelCells};
 use attn_term::{FONT_SIZE, Grid, KeyInput, Metrics, SNAPSHOT_FORMAT, Vt, responses};
 use attn_ui::colors::{TerminalColors, to_hex};
-use rune::{El, Live, Tx};
+use rune::{El, Live, Tx, WheelEvent};
 
 mod annotating;
 mod blocks;
@@ -29,6 +29,7 @@ mod links;
 mod selection;
 mod snapshots;
 mod spoken;
+mod wheel;
 
 pub(crate) use annotating::{
     Anchor, Annotation, Marking, Miss, Notice, Outcome, Popup, Transcript,
@@ -42,6 +43,7 @@ pub(crate) use latency::type_into;
 pub(crate) use links::{accelerator, open_path, show_opened};
 pub(crate) use selection::Release;
 pub(crate) use snapshots::miniature_mark;
+use wheel::{Turn, WheelGesture};
 
 /// How often a terminal tells the daemon its new size while its tile is being resized.
 const RESIZE_INTERVAL: f64 = 0.25;
@@ -202,14 +204,27 @@ pub(crate) enum Typed {
 #[derive(Clone, Default)]
 pub(crate) struct HeldInput(Arc<Mutex<HashMap<String, Keys>>>);
 
-type Keys = Vec<(Vec<u8>, TraceId)>;
+type Keys = Vec<(Held, TraceId)>;
+
+enum Held {
+    Bytes(Vec<u8>),
+    Paste(String),
+}
 
 impl HeldInput {
     fn hold(&self, id: &str, data: &[u8], trace: &TraceId) {
+        self.keep(id, Held::Bytes(data.to_vec()), trace);
+    }
+
+    pub(crate) fn hold_paste(&self, id: &str, text: &str, trace: &TraceId) {
+        self.keep(id, Held::Paste(text.to_owned()), trace);
+    }
+
+    fn keep(&self, id: &str, input: Held, trace: &TraceId) {
         let mut held = self.0.lock().unwrap();
         held.entry(id.to_owned())
             .or_default()
-            .push((data.to_vec(), trace.clone()));
+            .push((input, trace.clone()));
     }
 
     fn take(&self, id: &str) -> Keys {
@@ -287,7 +302,9 @@ struct Pointer {
     reported: Option<u8>,
     cell: Option<(u16, u16)>,
     at: Option<(f32, f32)>,
-    wheel: WheelRows,
+    wheel: WheelCells,
+    wheel_sideways: WheelCells,
+    gesture: WheelGesture,
     active_at: f64,
 }
 
@@ -297,7 +314,9 @@ impl Default for Pointer {
             reported: None,
             cell: None,
             at: None,
-            wheel: WheelRows::default(),
+            wheel: WheelCells::default(),
+            wheel_sideways: WheelCells::default(),
+            gesture: WheelGesture::default(),
             active_at: f64::NEG_INFINITY,
         }
     }
@@ -1203,7 +1222,11 @@ impl Terminals {
             return;
         }
         term.phase = Phase::Live;
-        for (data, trace) in self.held.take(&id) {
+        for (input, trace) in self.held.take(&id) {
+            let data = match input {
+                Held::Bytes(data) => data,
+                Held::Paste(text) => term.vt.encode_paste(&text),
+            };
             let left = input_trace::hop_time();
             let socket_open = send_input(&id, &data, "user", Some(&trace), daemon);
             let write = Write {
@@ -1287,6 +1310,10 @@ impl Terminals {
 
     pub(crate) fn encode_key(&mut self, id: &str, key: &KeyInput) -> Option<Vec<u8>> {
         Some(self.panes.get_mut(id)?.vt.encode_key(key))
+    }
+
+    pub(crate) fn stopped(&self, id: &str) -> bool {
+        (self.panes.get(id)).is_some_and(|term| term.phase == Phase::Stopped)
     }
 
     pub(crate) fn encode_paste(&mut self, id: &str, text: &str) -> Option<Vec<u8>> {
@@ -1388,34 +1415,43 @@ impl Terminals {
         release(id, term, cell, mods, &self.links.to(term.via));
     }
 
-    pub(crate) fn wheel(&mut self, id: &str, dy: f32, at: (f32, f32)) -> bool {
+    pub(crate) fn wheel(&mut self, id: &str, event: &WheelEvent, now: f64) -> bool {
         let metrics = self.metrics();
         let Some(term) = self.panes.get_mut(id) else {
             return false;
         };
-        let row_h = term
+        let (column_w, row_h) = term
             .layout
             .slot
-            .map_or(metrics.cell_h, |(_, scale)| metrics.cell_points(scale).1);
-        let lines = term.pointer.wheel.take(-dy / row_h);
+            .map_or((metrics.cell_w, metrics.cell_h), |(_, scale)| {
+                metrics.cell_points(scale)
+            });
         let modes = term.vt.mouse_modes();
-        if !modes.tracking && !modes.alternate_screen {
-            if lines != 0 && Terminals::scroll_view(term, lines) {
-                self.undrawn = true;
+        let turn = match term.pointer.gesture.turn(event, column_w, now) {
+            turn if modes.tracking => turn,
+            _ => Turn::Rows(event.dy),
+        };
+        let cell = cell_at(term, &metrics, (event.x, event.y)).unwrap_or((0, 0));
+        let input = match turn {
+            Turn::Rows(dy) => {
+                let lines = term.pointer.wheel.take(-dy / row_h);
+                if !modes.tracking && !modes.alternate_screen {
+                    if lines != 0 && Terminals::scroll_view(term, lines) {
+                        self.undrawn = true;
+                    }
+                    return true;
+                }
+                mouse::wheel(lines, cell, modes)
             }
-            return true;
-        }
-        if lines != 0 && term.phase != Phase::Away {
+            Turn::Columns(dx) => {
+                let columns = term.pointer.wheel_sideways.take(-dx / column_w);
+                mouse::wheel_sideways(columns, cell, modes.sgr)
+            }
+        };
+        if !input.is_empty() && term.phase != Phase::Away {
             Terminals::anchor_selection(term);
-            let cell = cell_at(term, &metrics, at).unwrap_or((0, 0));
             let source = if modes.tracking { "pointer" } else { "user" };
-            send_input(
-                id,
-                mouse::wheel(lines, cell, modes).as_bytes(),
-                source,
-                None,
-                &self.links.to(term.via),
-            );
+            send_input(id, input.as_bytes(), source, None, &self.links.to(term.via));
         }
         true
     }

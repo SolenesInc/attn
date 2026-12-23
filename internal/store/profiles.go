@@ -29,7 +29,29 @@ type LeafMove struct {
 	Source      profiles.Desktop
 	Target      profiles.Desktop
 	FinalLeafID string
-	Moved       []layouttree.MovedLeaf
+	Moved       []protocol.LeafMoved
+}
+
+type moveBatch struct {
+	leaves []protocol.LeafMoved
+	next   *moveBatch
+}
+
+type ArrangementCursor struct {
+	Seq       int64
+	profileID string
+	tail      *moveBatch
+}
+
+func (c ArrangementCursor) MovesSince(previous ArrangementCursor) []protocol.LeafMoved {
+	if previous.profileID != c.profileID || previous.Seq >= c.Seq {
+		return nil
+	}
+	var moved []protocol.LeafMoved
+	for batch := previous.tail; batch != c.tail; batch = batch.next {
+		moved = append(moved, batch.leaves...)
+	}
+	return moved
 }
 
 type LeafMoveRequest struct {
@@ -82,40 +104,46 @@ func newProfileEntityID(prefix string) string {
 }
 
 func (s *Store) profilesTx(fn func(tx *sql.Tx, now string) error) error {
-	_, err := s.profilesTxSeq(fn)
-	return err
+	return s.profilesMoveTx(nil, fn)
 }
 
-func (s *Store) profilesTxSeq(fn func(tx *sql.Tx, now string) error) (int64, error) {
+func (s *Store) profilesMoveTx(move *LeafMove, fn func(tx *sql.Tx, now string) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.home.db == nil {
-		return 0, profiles.Errorf(profiles.CodeUnavailable, "profiles need the SQLite store")
+		return profiles.Errorf(profiles.CodeUnavailable, "profiles need the SQLite store")
 	}
 	s.profilesSeq++
-	seq := s.profilesSeq
 	tx, err := s.home.db.Begin()
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer tx.Rollback()
 	at := stepclock.Process().Wall().UTC()
 	now := at.Format(sortableTimeFormat)
 	if err := fn(tx, now); err != nil {
-		return 0, err
+		return err
 	}
 	emptied, err := stampEmptyDesktops(tx, now)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	if err := tx.Commit(); err != nil {
-		return 0, err
+		return err
+	}
+	if move != nil && len(move.Moved) > 0 {
+		id := move.Source.ProfileID
+		if tail := s.profileMoves[id]; tail != nil {
+			tail.leaves = move.Moved
+			tail.next = &moveBatch{}
+			s.profileMoves[id] = tail.next
+		}
 	}
 	s.announceTerminalBindingsLocked()
 	if emptied {
 		s.announceEmptyDesktop(at)
 	}
-	return seq, nil
+	return nil
 }
 
 const profileColumns = `id, name, current_desktop_id, last_used_at, revision, deleted_at, chief_session_id`
@@ -524,10 +552,11 @@ func (s *Store) ProfileArrangement(id string) (profiles.Profile, []profiles.Desk
 	return profile, desktops, err
 }
 
-func (s *Store) ProfileArrangementSeq(id string) (profiles.Profile, []profiles.Desktop, int64, error) {
+func (s *Store) ProfileArrangementSeq(id string) (profiles.Profile, []profiles.Desktop, ArrangementCursor, error) {
 	var profile profiles.Profile
 	var desktops []profiles.Desktop
-	seq, err := s.profilesTxSeq(func(tx *sql.Tx, _ string) error {
+	var cursor ArrangementCursor
+	err := s.profilesTx(func(tx *sql.Tx, _ string) error {
 		var err error
 		if profile, err = loadProfile(tx, id); err != nil {
 			return err
@@ -536,9 +565,16 @@ func (s *Store) ProfileArrangementSeq(id string) (profiles.Profile, []profiles.D
 			return err
 		}
 		desktops = s.listedDesktops(desktops)
+		if s.profileMoves == nil {
+			s.profileMoves = make(map[string]*moveBatch)
+		}
+		if s.profileMoves[id] == nil {
+			s.profileMoves[id] = &moveBatch{}
+		}
+		cursor = ArrangementCursor{Seq: s.profilesSeq, profileID: id, tail: s.profileMoves[id]}
 		return markEphemeralDesktops(tx, id, desktops)
 	})
-	return profile, desktops, seq, err
+	return profile, desktops, cursor, err
 }
 
 func ensureNotLastProfile(tx *sql.Tx, profile profiles.Profile) error {
@@ -655,7 +691,7 @@ func collectProfileSeedIDs(tx *sql.Tx, profileID string) ([]string, error) {
 }
 
 func deleteProfileAsks(tx *sql.Tx, profileID, ownedAddressesJSON string) ([]string, error) {
-	closedAsks, err := deleteAsks(tx,
+	closedAsks, err := changedAsks(tx,
 		`DELETE FROM asks WHERE session_id IN (SELECT id FROM sessions WHERE profile_id = ?)
 		 OR address IN (SELECT value FROM json_each(?)) RETURNING id`,
 		profileID, ownedAddressesJSON)
@@ -2025,7 +2061,7 @@ func (s *Store) MoveLeafGroup(request LeafMoveRequest, dispatchers map[protocol.
 		return s.moveLeafWithinDesktop(request)
 	}
 	var result LeafMove
-	err := s.profilesTx(func(tx *sql.Tx, now string) error {
+	err := s.profilesMoveTx(&result, func(tx *sql.Tx, now string) error {
 		source, target, err := loadMoveEnds(tx, now, request)
 		if err != nil {
 			return err
@@ -2060,7 +2096,7 @@ func recordArrivingPane(tx *sql.Tx, arrivals map[string]string, sourceID, target
 func moveLeafGroupBetweenDesktops(tx *sql.Tx, now string, source, target profiles.Desktop, request LeafMoveRequest, followers []LeafFollower) (LeafMove, error) {
 	arrivals := map[string]string{}
 	movedIDs := map[string]string{}
-	var carried []layouttree.MovedLeaf
+	var carried []protocol.LeafMoved
 	arrange := func(source, target profiles.Desktop, request LeafMoveRequest) (LeafMove, error) {
 		move, moved, err := arrangeLeafBetweenDesktops(source, target, request)
 		if err != nil {
@@ -2071,7 +2107,7 @@ func moveLeafGroupBetweenDesktops(tx *sql.Tx, now string, source, target profile
 				return LeafMove{}, err
 			}
 			movedIDs[leaf.From] = leaf.To
-			carried = append(carried, leaf)
+			carried = append(carried, protocol.LeafMoved{FromDesktopID: source.ID, FromLeafID: leaf.From, ToDesktopID: target.ID, ToLeafID: leaf.To})
 		}
 		return move, nil
 	}
@@ -2149,7 +2185,7 @@ func (s *Store) MoveTerminalToDesktop(terminal protocol.TerminalID, sessionID pr
 		return SessionDesktopMove{}, errNoTerminal
 	}
 	var result SessionDesktopMove
-	err := s.profilesTx(func(tx *sql.Tx, now string) error {
+	err := s.profilesMoveTx(&result.Move, func(tx *sql.Tx, now string) error {
 		profileID, err := openSessionProfileID(tx, sessionID)
 		if err != nil {
 			return err

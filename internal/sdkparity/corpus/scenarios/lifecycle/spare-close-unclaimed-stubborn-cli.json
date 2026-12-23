@@ -1,0 +1,42 @@
+{
+  "queries": [
+    {
+      "entry": "prewarm",
+      "prompt": "stream",
+      "options": {},
+      "claim": {},
+      "steps": [
+        {
+          "spare": "close"
+        },
+        {
+          "await": "spare:exited"
+        }
+      ]
+    }
+  ],
+  "tags": [
+    "timing"
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "ignore_eof": true
+    },
+    {
+      "ignore_sigterm": true
+    }
+  ]
+}

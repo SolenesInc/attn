@@ -14,7 +14,7 @@ import (
 )
 
 func TestTheGardenIsReadWholePastOnePageOfSeedsAndNotes(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "gone", "tender", "closer")
 		archived := plantSeedAs(t, cli, "", "Shipped legacy sidebar layout")
@@ -176,7 +176,7 @@ func TestTheGardenIsReadWholePastOnePageOfSeedsAndNotes(t *testing.T) {
 }
 
 func TestGardenSeedsPageLookupAndClosedCounts(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		cli := w.Client().WithGardenProfile(app.SelectedProfile(), "")
 		setSetting(t, app, "garden_v2_enabled", "true")
@@ -323,7 +323,7 @@ func TestGardenSeedsPageLookupAndClosedCounts(t *testing.T) {
 }
 
 func TestGardenPlotPushCountsOnlyDirectHiddenClosedChildren(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		outer := plantSeedAs(t, cli, "", "Release")
 		inner := plantSeedAs(t, cli, "", "Packaging")

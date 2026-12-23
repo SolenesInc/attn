@@ -1,9 +1,9 @@
 {
   "scenario": "turns/priority-later-during-tool",
   "scenario_sha256": "1d3dcfba26ff129e22ee46535ea3075adcf4907a08eb8d2297acacbb1b300067",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 386,
+  "duration_ms": 417,
   "identical_runs": 10
 }

@@ -20,7 +20,7 @@ pub struct Notice {
     key: String,
     said: Said,
     tone: Tone,
-    action: Option<El>,
+    actions: Vec<El>,
     bare: bool,
     action_height: Option<f32>,
     mark: Option<crate::Glyph>,
@@ -50,7 +50,7 @@ impl Notice {
             key: key.into(),
             said: said.into(),
             tone,
-            action: None,
+            actions: Vec::new(),
             bare: false,
             action_height: None,
             mark: None,
@@ -64,9 +64,9 @@ impl Notice {
         self
     }
 
-    /// The button that deals with it, such as Retry, at the line's end.
+    /// A button that deals with it, such as Retry, at the line's end, after those given before it.
     pub fn action(mut self, button: impl Into<El>) -> Self {
-        self.action = Some(button.into());
+        self.actions.push(button.into());
         self
     }
 
@@ -99,9 +99,10 @@ impl Notice {
     /// How short a pinned notice goes: its sentence's first line and its action, as tall as it
     /// was laid out or one line of compact buttons, inside its inset.
     pub(crate) fn floor(&self) -> f32 {
-        let action = match self.action {
-            Some(_) => Space::S8.pt() + self.action_height.unwrap_or(Size::Compact.height()),
-            None => 0.0,
+        let action = if self.actions.is_empty() {
+            0.0
+        } else {
+            Space::S8.pt() + self.action_height.unwrap_or(Size::Compact.height())
         };
         2.0 * NOTICE_INSET_Y.pt() + Size::Regular.height() + action
     }
@@ -169,7 +170,7 @@ impl Notice {
                 .scroll_bar_styled(crate::scroll_bar(t));
             door::gap(col().grow(1.0).min_w(0.0).min_h(0.0), Space::S8)
                 .child(door::hang_right(sentence, NOTICE_INSET_X))
-                .children(self.action.map(|action| action.w_full()))
+                .children(self.actions.into_iter().map(|action| action.w_full()))
         } else {
             door::gaps(
                 row().grow(1.0).min_w(0.0).flex_wrap().items_start(),
@@ -177,7 +178,7 @@ impl Notice {
                 Space::S8,
             )
             .child(said.grow(1.0).flex_basis(COPY_FLOOR).min_w(0.0))
-            .children(self.action)
+            .children(self.actions)
         };
         let line = row()
             .key(self.key)

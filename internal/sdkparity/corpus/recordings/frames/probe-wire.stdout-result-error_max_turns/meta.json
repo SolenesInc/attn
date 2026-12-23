@@ -1,9 +1,9 @@
 {
   "scenario": "frames/probe-wire.stdout-result-error_max_turns",
   "scenario_sha256": "8a46109f4bc24243e53d058d529d97e9d73ee2559970bc20ee2ad03ba16cc05e",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 162,
+  "duration_ms": 149,
   "identical_runs": 10
 }

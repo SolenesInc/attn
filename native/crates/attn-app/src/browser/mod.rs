@@ -1,10 +1,16 @@
+mod address;
 pub mod chrome;
+mod downloads;
 pub mod engine;
 pub mod extensions;
 pub(crate) mod favorites;
 mod host;
 mod kept;
+pub(crate) mod permissions;
+mod suggest;
+mod suggestions;
 mod view;
+pub(crate) mod visits;
 
 #[cfg(target_os = "macos")]
 pub mod cef;
@@ -30,13 +36,16 @@ use attn_protocol::{
 use rune::{TextEdit, Tx};
 use serde_json::{Map, Value};
 
+pub use address::{Entered, entered};
+pub use downloads::{Download, DownloadState};
 pub use host::{
-    Alert, AlertKind, BrowserHost, Chromium, Control, Followed, Heard, OpenTabs, PageEdit, PageId,
-    Pick, PickLayer, Placement, Proposal, Proposed, Tab, TileEngine, add_extension,
+    Alert, AlertKind, BrowserHost, Chromium, Control, Followed, Heard, History, OpenTabs, PageEdit,
+    PageId, Pick, PickLayer, Placement, Proposal, Proposed, Step, Tab, TileEngine, add_extension,
     chromium_claims_key, chromium_profile, claims_key, follow_shown_tab, forget_tab, hear,
     hosts_pages, move_behind_pinned, page_alert, page_alert_in_tab, page_edit, quit,
     remove_extension, sends_comments, set_shown_tab, use_host, use_hosts,
 };
+pub use permissions::{Capture, Devices, MacRefusal, Question, Wish};
 pub(crate) use view::{address_input, page_area, page_key, page_slot, pin_label};
 
 use crate::State;
@@ -126,6 +135,11 @@ pub(crate) struct SharedBrowser {
     engine: Option<TileEngine>,
     extensions: HashMap<String, ProfileExtensions>,
     pending_reported: HashMap<TileKey, Option<Placement>>,
+    downloads: Vec<downloads::Listed>,
+    permissions: permissions::Permissions,
+    visits: visits::Visits,
+    /// The address the person opens in a tile whose page has not taken it yet.
+    person_opens: HashMap<TileKey, String>,
     pub(crate) revision: u64,
 }
 
@@ -136,6 +150,13 @@ pub struct Browsers {
     out: Option<Out>,
     placed_at: Option<u64>,
     local_revision: u64,
+    /// The question in front in each tile, and since when on this window's clock.
+    fronts: Vec<(u64, f64)>,
+    /// Each download waiting for confirmation, and since when on this window's clock.
+    confirming: Vec<(String, u32, f64)>,
+    suggestions: Option<suggestions::Suggestions>,
+    /// How far down the window the suggestions reach.
+    suggestions_end: f32,
     /// The desktops the host last heard the browser tiles of.
     tiles_told: Arc<Vec<Desktop>>,
 }
@@ -177,6 +198,8 @@ struct Page {
     empty: Option<String>,
     /// The id of the tab agents' verbs act on, once the engine has told the page's tabs.
     agents_tab: Option<String>,
+    history: History,
+    drivers: visits::Drivers,
 }
 
 #[derive(Default)]
@@ -431,6 +454,8 @@ pub(crate) fn follow(
         return false;
     }
     if state.window.tile.is_some() {
+        permissions::follow_fronts(state, tx.clock());
+        downloads::follow_confirming(state, tx.clock());
         return follow_out(state, vis, tx);
     }
     let mut changed = choose_tile_engine(state);
@@ -444,9 +469,12 @@ pub(crate) fn follow(
         place_again(state);
     }
     changed |= heard(state, tx);
+    permissions::follow_fronts(state, tx.clock());
+    downloads::follow_confirming(state, tx.clock());
     tell_due_tabs(state, tx);
     changed |= probe_waits(state, tx);
     place_pages(state, vis, tx);
+    changed |= downloads::keep(state, vis, tx);
     if asks_changed {
         sync_focus(state, tx);
     }
@@ -488,10 +516,13 @@ fn keep_pages(state: &mut State, tx: &mut Tx) -> bool {
     let selected = &state.facts.profiles.selected;
     {
         let mut shared = state.shared.browser.lock().unwrap();
+        let shared = &mut *shared;
         for (key, page) in &mut shared.pages {
-            if page.profile == *selected && wanted.iter().any(|(w, _, _)| w == key) {
+            let here = page.profile == *selected && wanted.iter().any(|(w, _, _)| w == key);
+            if here || shared.permissions.capturing(key) {
                 page.last_used = now;
-            } else {
+            }
+            if !here {
                 beyond.push(key.clone());
             }
         }
@@ -502,16 +533,22 @@ fn keep_pages(state: &mut State, tx: &mut Tx) -> bool {
         close_page(state, &key, "the browser tile closed");
         changed = true;
     }
-    let last_used: HashMap<TileKey, f64> = {
+    let (last_used, capturing): (HashMap<TileKey, f64>, HashSet<TileKey>) = {
         let shared = state.shared.browser.lock().unwrap();
-        kept.iter()
-            .filter_map(|key| Some((key.clone(), shared.pages.get(key)?.last_used)))
-            .collect()
+        (
+            (kept.iter())
+                .filter_map(|key| Some((key.clone(), shared.pages.get(key)?.last_used)))
+                .collect(),
+            (kept.iter())
+                .filter(|key| shared.permissions.capturing(key))
+                .cloned()
+                .collect(),
+        )
     };
     kept.sort_by(|a, b| {
         let use_of = |key| {
             (
-                host::acting(&PageId::Tile(TileKey::clone(key))),
+                host::acting(&PageId::Tile(TileKey::clone(key))) || capturing.contains(key),
                 last_used.get(key).copied().unwrap_or(0.0),
             )
         };
@@ -527,7 +564,9 @@ fn keep_pages(state: &mut State, tx: &mut Tx) -> bool {
         } else if now >= until {
             format!("no agent had used it for {KEPT_HOURS} hours")
         } else {
-            tx.wake_at(until);
+            if !capturing.contains(&key) {
+                tx.wake_at(until);
+            }
             if let Some(url) = stored_url(state, &key) {
                 wanted.push((key, url, false));
             }
@@ -642,28 +681,26 @@ fn mark_away(state: &mut State, window_visible: bool) {
     }
 }
 
-/// Whether an agent used the page and its tile is still there, as far as the app knows: it holds
-/// only the selected profile's desktops.
+/// Whether an agent used the page, or it is in a call, and its tile is still there, as far as the
+/// app knows: it holds only the selected profile's desktops.
 fn outlives_its_desktop(state: &State, key: &TileKey) -> bool {
-    let Some((agent_used, profile)) = state
-        .shared
-        .browser
-        .lock()
-        .unwrap()
-        .pages
-        .get(key)
-        .map(|page| (page.agent_used, page.profile.clone()))
-    else {
+    let used = {
+        let shared = state.shared.browser.lock().unwrap();
+        (shared.pages.get(key)).map(|page| {
+            let used = page.agent_used || shared.permissions.capturing(key);
+            (used, page.profile.clone())
+        })
+    };
+    let Some((used, profile)) = used else {
         return false;
     };
     let profiles = &state.facts.profiles;
-    agent_used
-        && if profile == profiles.selected {
-            holds_web_page(state, key)
-        } else {
-            profiles.all.iter().any(|known| known.id == profile)
-                && !state.facts.desktops.iter().any(|d| d.id == key.desktop)
-        }
+    used && if profile == profiles.selected {
+        holds_web_page(state, key)
+    } else {
+        profiles.all.iter().any(|known| known.id == profile)
+            && !state.facts.desktops.iter().any(|d| d.id == key.desktop)
+    }
 }
 
 /// The selected profile's browser tiles that hold a page's address, loaded or not.
@@ -703,6 +740,10 @@ fn open_page(state: &mut State, key: &TileKey, url: &str, now: f64) {
     {
         let mut shared = state.shared.browser.lock().unwrap();
         let reported = shared.pending_reported.remove(key).flatten();
+        let mut drivers = visits::Drivers::default();
+        if shared.person_opens.remove(key).as_deref() == Some(url) {
+            drivers.drove(&restored.tabs[restored.shown].id, By::Person);
+        }
         shared.revision += 1;
         shared.pages.insert(
             key.clone(),
@@ -724,6 +765,8 @@ fn open_page(state: &mut State, key: &TileKey, url: &str, now: f64) {
                 },
                 empty: None,
                 agents_tab: None,
+                history: History::default(),
+                drivers,
             },
         );
     }
@@ -750,6 +793,8 @@ fn close_page(state: &mut State, key: &TileKey, why: &str) -> bool {
         shared.addresses.remove(key);
         shared.tabs.remove(key);
         shared.pending_reported.remove(key);
+        shared.person_opens.remove(key);
+        shared.permissions.forget_refusal(key);
         shared.revision += 1;
     }
     state.browser.addresses.remove(key);
@@ -841,9 +886,21 @@ fn show_address(state: &mut State, page: &TileKey, url: &str) {
     entry.0 = rev;
     entry.1.replace_text(url);
     state.browser.local_revision += 1;
+    suggestions::close(state);
     state
         .shared
         .wake_peers(state.window.tile.as_ref().map(|t| t.key()));
+}
+
+/// Puts the page's address back in its field, selected.
+fn restore_address(state: &mut State, page: &TileKey) {
+    let shown = (state.shared.browser.lock().unwrap().addresses.get(page))
+        .map(|(_, url)| url.clone())
+        .or_else(|| stored_url(state, page))
+        .unwrap_or_default();
+    let edit = state.browser.edit_address(&state.shared, page);
+    edit.replace_text(&shown);
+    edit.set_selection(0, shown.len());
 }
 
 fn heard(state: &mut State, tx: &mut Tx) -> bool {
@@ -870,6 +927,13 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                 follow_asks_page(state);
                 changed = true;
             }
+            Heard::History {
+                page: PageId::Tile(page),
+                history,
+            } => changed |= history_heard(state, &page, history),
+            Heard::History {
+                page: PageId::Asks, ..
+            } => {}
             Heard::Served { page, url, version } => {
                 let took = crate::artifact::served(state, &page, &url, version);
                 match (&page, took) {
@@ -907,6 +971,19 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                 changed |= outcome.is_ok();
                 host::with_host(|h| h.proposed(&page, reply, outcome));
             }
+            Heard::Pressed { tile, tab } => with_drivers(state, &tile, |drivers| {
+                drivers.drove(&tab, By::Person);
+            }),
+            Heard::Leaves { tile, tab } => with_drivers(state, &tile, |drivers| {
+                drivers.leaves(&tab);
+            }),
+            Heard::Arrived {
+                tile,
+                tab,
+                url,
+                title,
+                just_loaded,
+            } => arrived(state, &tile, &tab, (&url, &title), just_loaded),
             Heard::Focused {
                 page: PageId::Tile(page),
             } => changed |= page_focused(state, page, tx),
@@ -937,22 +1014,32 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
             | Heard::OpenTab {
                 page: PageId::Asks,
                 url,
+                ..
             } => open_external(state, &url, tx),
             Heard::OpenTab {
                 page: PageId::Tile(page),
                 url,
+                ..
             } if holds_artifact(state, &page) => open_external(state, &url, tx),
-            Heard::OpenTab { page, url } => host::with_host(|h| h.open_tab(&page, Tab::at(&url))),
+            Heard::OpenTab {
+                page,
+                url,
+                opener_url,
+            } => host::with_host(|h| h.open_tab_from(&page, Tab::at(&url), opener_url.as_deref())),
             Heard::OpenLink { tile, url } => {
                 open_link_here(state, &tile, &url);
                 changed = true;
             }
-            Heard::FrameWindow { tile, url } => host::with_host(|h| {
+            Heard::FrameWindow {
+                tile,
+                url,
+                opener_url,
+            } => host::with_host(|h| {
                 let page = PageId::Tile(tile);
                 if h.tabs(&page)
                     .is_some_and(|open| open.tabs.len() < FRAME_TAB_LIMIT)
                 {
-                    h.open_tab(&page, Tab::at(&url));
+                    h.open_tab_from(&page, Tab::at(&url), opener_url.as_deref());
                 }
             }),
             Heard::Tabs {
@@ -994,6 +1081,26 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                 }
                 changed = true;
             }
+            Heard::Download(download) => {
+                downloads::heard(state, download);
+                changed = true;
+            }
+            Heard::Asked(question) => {
+                permissions::asked(state, question);
+                changed = true;
+            }
+            Heard::Unasked { id } => {
+                permissions::withdrawn(state, id);
+                changed = true;
+            }
+            Heard::Captures(capture) => {
+                permissions::captures(state, capture);
+                changed = true;
+            }
+            Heard::MacRefused(refusal) => {
+                permissions::mac_refused(state, refusal);
+                changed = true;
+            }
             Heard::ExtensionAdded { profile, result } => {
                 if result.is_ok() {
                     host::extensions_changed(&profile);
@@ -1016,6 +1123,36 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
         }
     }
     changed
+}
+
+fn with_drivers(state: &State, page: &TileKey, change: impl FnOnce(&mut visits::Drivers)) {
+    if let Some(known) = state.shared.browser.lock().unwrap().pages.get_mut(page) {
+        change(&mut known.drivers);
+    }
+}
+
+fn arrived(
+    state: &State,
+    page: &TileKey,
+    tab: &str,
+    (url, title): (&str, &str),
+    just_loaded: bool,
+) {
+    let (arrival, profile) = {
+        let mut shared = state.shared.browser.lock().unwrap();
+        let Some(known) = shared.pages.get_mut(page) else {
+            return;
+        };
+        (
+            known.drivers.arrived(tab, url, just_loaded),
+            known.profile.clone(),
+        )
+    };
+    match arrival {
+        visits::Arrival::New => visits::visited(state, &profile, url, title),
+        visits::Arrival::Same => visits::titled(state, &profile, url, title),
+        visits::Arrival::NotThePersons => {}
+    }
 }
 
 fn holds_artifact(state: &State, page: &TileKey) -> bool {
@@ -1044,6 +1181,9 @@ fn tabs_heard(state: &mut State, page: TileKey, heard: Tabs, agents: usize, tx: 
     let (became_empty, empty_changed) = {
         let mut shared = state.shared.browser.lock().unwrap();
         if let Some(known) = shared.pages.get_mut(&page) {
+            known
+                .drivers
+                .follow(heard.tabs.iter().map(|tab| tab.id.as_str()));
             let shown = heard.tabs.get(heard.shown).filter(|tab| tab.is_empty());
             let empty = shown.map(|tab| tab.id.clone());
             let agents_tab = heard.tabs.get(agents);
@@ -1079,6 +1219,24 @@ fn tabs_heard(state: &mut State, page: TileKey, heard: Tabs, agents: usize, tx: 
     let strip = heard.listed().then_some(heard);
     if !set_tabs(state, page, strip) {
         return false;
+    }
+    state
+        .shared
+        .wake_peers(state.window.tile.as_ref().map(|t| t.key()));
+    true
+}
+
+fn history_heard(state: &mut State, page: &TileKey, history: History) -> bool {
+    {
+        let mut shared = state.shared.browser.lock().unwrap();
+        let Some(known) = shared.pages.get_mut(page) else {
+            return false;
+        };
+        if known.history == history {
+            return false;
+        }
+        known.history = history;
+        shared.revision += 1;
     }
     state
         .shared
@@ -1793,7 +1951,8 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
     for key in keys {
         read_element(tx, view::page_key(&key), move |state, area, tx| {
             let covered = crate::visibility::covered(state, tx).tiles;
-            let at = placement(state, area, covered).filter(|_| !on_empty_tab(state, &key));
+            let at =
+                placement(state, Some(&key), area, covered).filter(|_| !on_empty_tab(state, &key));
             let moved = show(state, &key, at);
             shown(state, moved, tx);
         });
@@ -1803,7 +1962,8 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
             tx,
             crate::asks::panel::PAGE.to_owned(),
             |state, area, tx| {
-                let at = placement(state, area, crate::visibility::covered(state, tx).asks);
+                let covered = crate::visibility::covered(state, tx).asks;
+                let at = placement(state, None, area, covered);
                 let moved = show_asks(state, at);
                 shown(state, moved, tx);
             },
@@ -1825,6 +1985,7 @@ fn read_element(
 
 fn placement(
     state: &mut State,
+    tile: Option<&TileKey>,
     area: Option<rune::ElementInfo>,
     covered: bool,
 ) -> Option<Placement> {
@@ -1834,6 +1995,9 @@ fn placement(
     area.filter(|e| !covered && !e.inert && e.opacity > 0.0)
         .map(|mut e| {
             e.visible[2] = e.visible[2].min(dock_left - e.visible[0]);
+            if let Some(tile) = tile {
+                suggestions::cut(state, tile, &mut e.visible);
+            }
             e
         })
         .filter(|e| e.visible[2] >= 1.0 && e.visible[3] >= 1.0)
@@ -1997,6 +2161,10 @@ fn report_out(state: &mut State, page: TileKey, tx: &mut Tx) {
         let zoom = crate::settings::text_scale(&state.facts.settings);
         let at = area
             .filter(|e| !covered && !e.inert && e.opacity > 0.0)
+            .map(|mut e| {
+                suggestions::cut(state, &page, &mut e.visible);
+                e
+            })
             .filter(|e| e.visible[2] >= 1.0 && e.visible[3] >= 1.0)
             .map(|e| Placement {
                 window: window.clone(),
@@ -2073,6 +2241,9 @@ fn control(state: &mut State, request: BrowserControlRequestMessage, tx: &mut Tx
     let now = tx.clock();
     let (unloaded, page_info) = {
         let mut shared = state.shared.browser.lock().unwrap();
+        if !READS.contains(&request.action.as_str()) {
+            shared.person_opens.remove(&page);
+        }
         let unloaded = shared.unloaded.remove(&page);
         let page_info = shared.pages.get_mut(&page).map(|known| {
             known.agent_used = true;
@@ -2095,6 +2266,13 @@ fn control(state: &mut State, request: BrowserControlRequestMessage, tx: &mut Tx
     let pinned = open.as_ref().is_some_and(|open| open.agents_tab().pinned);
     if pinned && request.action != "navigate" && !READS.contains(&request.action.as_str()) {
         return answer(state, id, Err(PINNED_FROM_AGENTS.into()));
+    }
+    if request.action != "navigate"
+        && !READS.contains(&request.action.as_str())
+        && let Some(open) = &open
+    {
+        let tab = open.agents_tab().id.clone();
+        with_drivers(state, &page, |drivers| drivers.drove(&tab, By::Agent));
     }
     match request.action.as_str() {
         "navigate" => {
@@ -2596,14 +2774,16 @@ fn answer(state: &State, request_id: String, result: Result<String, String>) {
 }
 
 pub(crate) fn go_to_address(state: &mut State, page: &TileKey, tx: &mut Tx) {
+    if let Some(url) = suggestions::chosen(state, page) {
+        return navigate_to(state, page, &url, tx);
+    }
     let typed = state.browser.typed_address(&state.shared, page);
     if typed.is_empty() {
         return;
     }
-    let normalized = normalize_address(&typed);
-    let url = match validate_web_url(&normalized) {
-        Ok(url) => url,
-        Err(why) => {
+    let url = match entered(&typed) {
+        Entered::Open(url) | Entered::Search(url) => url,
+        Entered::Refused(why) => {
             let notice = format!("Could not open {typed}: {why}");
             state.window.notify(notice, tx);
             return;
@@ -2612,8 +2792,8 @@ pub(crate) fn go_to_address(state: &mut State, page: &TileKey, tx: &mut Tx) {
     navigate_to(state, page, &url, tx);
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum By {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum By {
     Person,
     Agent,
 }
@@ -2627,6 +2807,16 @@ fn open_link(state: &mut State, page: &TileKey, url: &str, by: By) -> bool {
         return false;
     };
     let (shown, agents) = (open.shown_tab(), open.agents_tab());
+    let drove = |state: &State, tab: &str| {
+        let mut shared = state.shared.browser.lock().unwrap();
+        let by = match shared.person_opens.remove(page) {
+            Some(opens) if opens == url => By::Person,
+            _ => by,
+        };
+        if let Some(known) = shared.pages.get_mut(page) {
+            known.drivers.drove(tab, by);
+        }
+    };
     let free = !agents.pinned && !agents.is_empty();
     let known_at = {
         let mut shared = state.shared.browser.lock().unwrap();
@@ -2639,18 +2829,31 @@ fn open_link(state: &mut State, page: &TileKey, url: &str, by: By) -> bool {
         if known_at && by == By::Agent {
             return false;
         }
-        host::with_host(|h| h.navigate(&id, url));
+        drove(state, &shown.id);
+        host::with_host(|h| {
+            if by == By::Person {
+                h.note_person_navigation(&id, url);
+            }
+            h.navigate(&id, url);
+        });
         return true;
     }
     if free && shown.is_empty() && by == By::Agent {
         if !known_at {
+            drove(state, &agents.id);
             host::with_host(|h| h.navigate_behind(&id, url));
         }
         return false;
     }
     if free && shown.pinned {
+        if agents.url != url {
+            drove(state, &agents.id);
+        }
         host::with_host(|h| {
             if agents.url != url {
+                if by == By::Person {
+                    h.note_person_navigation(&id, url);
+                }
                 h.navigate_behind(&id, url);
             }
             h.select_tab(&id, open.agents);
@@ -2660,14 +2863,21 @@ fn open_link(state: &mut State, page: &TileKey, url: &str, by: By) -> bool {
     fail_waits(state, page, TAB_CHANGED);
     let empty = (shown.is_empty().then_some(open.shown))
         .or_else(|| open.tabs.iter().position(Tab::is_empty));
-    host::with_host(|h| match empty {
-        Some(at) => {
-            if at != open.shown {
-                h.select_tab(&id, at);
-            }
-            h.navigate(&id, url);
+    let new = Tab::at(url);
+    drove(state, empty.map_or(&new.id, |at| &open.tabs[at].id));
+    host::with_host(|h| {
+        if by == By::Person {
+            h.note_person_navigation(&id, url);
         }
-        None => show_new_tab(h, &id, Tab::at(url)),
+        match empty {
+            Some(at) => {
+                if at != open.shown {
+                    h.select_tab(&id, at);
+                }
+                h.navigate(&id, url);
+            }
+            None => show_new_tab(h, &id, new),
+        }
     });
     true
 }
@@ -2686,12 +2896,26 @@ fn navigate_to(state: &mut State, page: &TileKey, url: &str, tx: &mut Tx) {
             None => false,
         }
     };
+    let id = PageId::Tile(page.clone());
     if existed {
-        host::with_host(|h| h.navigate(&PageId::Tile(page.clone()), url));
+        if let Some(open) = host::open_tabs(&id) {
+            let tab = &open.shown_tab().id;
+            with_drivers(state, page, |drivers| drivers.drove(tab, By::Person));
+        }
+        host::with_host(|h| h.note_person_navigation(&id, url));
+        host::with_host(|h| h.navigate(&id, url));
     } else {
+        note_person_opens(state, page, url);
         store_location(state, page.clone(), url.to_owned(), tx);
     }
     show_address(state, page, url);
+}
+
+/// The person opens `url` in a tile whose page takes it later, once the daemon has stored it.
+fn note_person_opens(state: &State, page: &TileKey, url: &str) {
+    host::with_host(|h| h.note_person_navigation(&PageId::Tile(page.clone()), url));
+    let mut shared = state.shared.browser.lock().unwrap();
+    shared.person_opens.insert(page.clone(), url.to_owned());
 }
 
 fn on_empty_tab(state: &State, page: &TileKey) -> bool {
@@ -2742,6 +2966,7 @@ pub(crate) fn open_beside(
     };
     let refused = Refused::Prefixed("Could not open the link");
     if !has_tile(state, &page) {
+        note_person_opens(state, &page, &url);
         state.act(
             |request_id| DesktopDockTileMessage {
                 request_id,
@@ -2763,6 +2988,7 @@ pub(crate) fn open_beside(
         open_link_here(state, &page, &url);
         return show_page(state, &page, tx);
     }
+    note_person_opens(state, &page, &url);
     let stored_already = stored_url(state, &page).as_ref() == Some(&url);
     let sent = url.clone();
     state.act(
@@ -2875,55 +3101,34 @@ pub(crate) fn show_page(state: &mut State, page: &TileKey, tx: &mut Tx) {
     crate::desktop::show_leaf(state, &page.desktop, &page.tile, tx);
 }
 
+pub(crate) fn history(state: &State, page: &TileKey) -> History {
+    let shared = state.shared.browser.lock().unwrap();
+    (shared.pages.get(page)).map_or_else(History::default, |known| known.history)
+}
+
+/// Steps the shown tab through its history, or with ⌘ opens the page there in a tab behind it.
+pub(crate) fn step(page: &TileKey, step: Step, tx: &mut Tx) {
+    if crate::terminal::accelerator(tx.mods()) {
+        return open_step_behind(page, step);
+    }
+    let page = PageId::Tile(page.clone());
+    host::with_host(|h| match step {
+        Step::Back => h.back(&page),
+        Step::Forward => h.forward(&page),
+    });
+}
+
+pub(crate) fn open_step_behind(page: &TileKey, step: Step) {
+    let page = PageId::Tile(page.clone());
+    host::with_host(|h| {
+        if let Some(url) = h.address_at(&page, step).filter(|url| web_page(url)) {
+            h.open_tab(&page, Tab::at(&url));
+        }
+    });
+}
+
 pub(crate) fn reload(page: &TileKey) {
     host::with_host(|h| h.reload(&PageId::Tile(page.clone())));
-}
-
-pub fn normalize_address(typed: &str) -> String {
-    let typed = typed.trim();
-    if has_scheme(typed) {
-        return typed.to_owned();
-    }
-    let host_end = typed.find(['/', '?', '#']).unwrap_or(typed.len());
-    let host = &typed[..host_end];
-    let name = match host.strip_prefix('[') {
-        Some(rest) => rest.split_once(']').map_or(host, |(inside, _)| inside),
-        None => host.rsplit_once(':').map_or(host, |(name, port)| {
-            if port.chars().all(|c| c.is_ascii_digit()) {
-                name
-            } else {
-                host
-            }
-        }),
-    };
-    let local = name.eq_ignore_ascii_case("localhost") || name == "::1" || is_loopback_v4(name);
-    format!("{}://{typed}", if local { "http" } else { "https" })
-}
-
-fn has_scheme(typed: &str) -> bool {
-    let Some((scheme, rest)) = typed.split_once(':') else {
-        return false;
-    };
-    let mut chars = scheme.chars();
-    let valid_scheme = chars.next().is_some_and(|c| c.is_ascii_alphabetic())
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'));
-    if !valid_scheme {
-        return false;
-    }
-    if rest.starts_with("//") {
-        return true;
-    }
-    let port_part = rest.split(['/', '?', '#']).next().unwrap_or("");
-    !port_part.is_empty() && !port_part.chars().all(|c| c.is_ascii_digit())
-}
-
-fn is_loopback_v4(name: &str) -> bool {
-    let parts: Vec<&str> = name.split('.').collect();
-    parts.len() == 4
-        && parts[0] == "127"
-        && parts[1..]
-            .iter()
-            .all(|p| (1..=3).contains(&p.len()) && p.chars().all(|c| c.is_ascii_digit()))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

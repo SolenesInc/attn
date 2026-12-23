@@ -1,9 +1,9 @@
 {
   "scenario": "interrupt/before-close-at-start-with-mcp",
   "scenario_sha256": "f712119265462c99a181dc6c7142ec593fdc443fd98f5ffac32b1fc610c9ab86",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 312,
+  "duration_ms": 311,
   "identical_runs": 10
 }

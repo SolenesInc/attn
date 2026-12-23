@@ -26,7 +26,18 @@ const (
 	pluginRuntimeStateParked    = "parked"
 )
 
-func (d *Daemon) handleListPluginsWS(client *wsClient) {
+func (d *Daemon) registerPluginCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdListPlugins, holdsClient, servedInRecovery, d.handleListPluginsWS)
+	onApp(commands, protocol.CmdInstallPlugin, besideClient, servedInRecovery, d.handleInstallPluginWS)
+	onApp(commands, protocol.CmdReloadPlugin, besideClient, servedInRecovery, d.handleReloadPluginWS)
+	onApp(commands, protocol.CmdUpdatePlugin, besideClient, servedInRecovery, d.handleUpdatePluginWS)
+	onApp(commands, protocol.CmdUninstallPlugin, besideClient, servedInRecovery, d.handleUninstallPluginWS)
+	onApp(commands, protocol.CmdRemovePlugin, besideClient, servedInRecovery, d.handleRemovePluginWS)
+	onApp(commands, protocol.CmdSetPluginPriority, besideClient, servedInRecovery, d.handleSetPluginPriorityWS)
+	onApp(commands, protocol.CmdSetPluginEnabled, besideClient, servedInRecovery, d.handleSetPluginEnabledWS)
+}
+
+func (d *Daemon) handleListPluginsWS(client *wsClient, _ *protocol.ListPluginsMessage) {
 	d.sendToClient(client, d.pluginsUpdatedMessage())
 }
 

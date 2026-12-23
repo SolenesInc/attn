@@ -421,7 +421,7 @@ func TestAModuleEditedWhileTheHomeWasStoppedIsTakenBeforeItsProgramsStart(t *tes
 	if err := os.Chmod(filepath.Join(folder, "adapter"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+	runFolder(t, cli, "feed")
 	up := func(app *testworld.Peer, mark int) {
 		t.Helper()
 		testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
@@ -581,7 +581,7 @@ func TestABuiltInModulesFolderFollowsAttnUntilItIsChanged(t *testing.T) {
 	mark = len(app.Log())
 	writeModuleFiles(t, folder, shipped)
 	awaitModuleSource(app, mark, "sessions", 0)
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "sessions"})
+	runFolder(t, cli, "sessions")
 	if shown := shownModule(t, cli, "sessions"); shown.Running != 0 || shown.Changed {
 		t.Fatalf("with the shipped files back module show says %s, want the built-in", jsonOf(t, shown))
 	}
@@ -647,7 +647,7 @@ func TestAnUntouchedCopyOfAPluginsModuleFollowsThePluginAndAChangedOneStays(t *t
 	mark := len(app.Log())
 	pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: checkout, Link: protocol.Ptr(true)}, "link", "acme-kit")
 	awaitModuleSource(app, mark, "acme", 0)
-	folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "acme"}).Module.Folder)
+	folder := copyShippedModule(t, w, cli, "acme")
 
 	update := func(title string) {
 		t.Helper()
@@ -661,7 +661,7 @@ func TestAnUntouchedCopyOfAPluginsModuleFollowsThePluginAndAChangedOneStays(t *t
 			t.Fatalf("%s module show says %s and the copy holds %q, want %s at version %d", when, jsonOf(t, shown), readModuleFiles(t, folder)["module.toml"], title, running)
 		}
 	}
-	expect("after module edit", "One", 0)
+	expect("with a copy of its own", "One", 0)
 	update("Two")
 	expect("after an update of the plugin", "Two", 0)
 
@@ -681,7 +681,7 @@ func TestAnUntouchedCopyOfAPluginsModuleFollowsThePluginAndAChangedOneStays(t *t
 	expect("with the plugin enabled again", "Two", 0)
 
 	writeModuleFiles(t, folder, map[string]string{"module.toml": manifest("Mine")})
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "acme"})
+	runFolder(t, cli, "acme")
 	update("Three")
 	expect("after an update beside a changed copy", "Mine", 1)
 	runModule[protocol.ModuleUndoResult](t, cli, "module restore", command.ModuleRestoreArgs{Module: "acme"})
@@ -749,7 +749,7 @@ func TestUndoWritesTheVersionsFilesAndGoesBackAndForth(t *testing.T) {
 	folder := makeModule(t, cli, "board")
 	first := readModuleFiles(t, folder)
 	writeModuleFiles(t, folder, map[string]string{"board.luau": screenScript("second"), "rows.luau": "return {}\n"})
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "board"})
+	runFolder(t, cli, "board")
 	w.closeWatchWindows()
 	second := readModuleFiles(t, folder)
 	versions := len(shownModule(t, cli, "board").Versions)
@@ -769,7 +769,7 @@ func TestUndoWritesTheVersionsFilesAndGoesBackAndForth(t *testing.T) {
 			t.Fatalf("undo to %v = %s and the folder holds %v, want version %d and its files", step.to, jsonOf(t, undone), readModuleFiles(t, folder), step.running)
 		}
 		awaitModuleSource(app, mark, "board", step.running)
-		if taken := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "board"}); taken.Applied || len(taken.Module.Versions) != versions {
+		if taken := runFolder(t, cli, "board"); taken.Running != step.running || len(taken.Versions) != versions {
 			t.Fatalf("a take after the undo = %s, want nothing new to run", jsonOf(t, taken))
 		}
 	}
@@ -784,7 +784,7 @@ func TestUndoWritesTheVersionsFilesAndGoesBackAndForth(t *testing.T) {
 	}
 }
 
-func TestUndoKeepsABrokenSaveAndPutsItBackWithItsProblem(t *testing.T) {
+func TestModulesKeepABrokenSaveThatUndoReplacesAndPutItBackWithItsProblem(t *testing.T) {
 	requireModuleChecker(t)
 	w, app, cli := newModulesWorld(t)
 	folder := makeModule(t, cli, "board")
@@ -851,7 +851,7 @@ func TestRestoreKeepsTheProfilesVersionsAndTheFolderFollowsAttnAgain(t *testing.
 	mine := maps.Clone(shipped)
 	mine["sessions.luau"] += "-- mine\n"
 	writeModuleFiles(t, folder, mine)
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "sessions"})
+	runFolder(t, cli, "sessions")
 
 	expect := func(when string, module protocol.ModuleListing, running int, files map[string]string) {
 		t.Helper()
@@ -908,7 +908,8 @@ func TestListingModulesReadsNoFolder(t *testing.T) {
 			t.Fatalf("module ls says %+v of %s, want what the last take found", listed, name)
 		}
 	}
-	if applied := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "board"}); !applied.Applied || !slices.Equal(madeBy(applied.Module), []string{"agent s1", "agent s1"}) {
-		t.Fatalf("module apply = %s, want version 2 made by the agent that asked", jsonOf(t, applied))
+	pushModule(t, cli, folder)
+	if pushed := shownModule(t, cli, "board"); pushed.Running != 2 || !slices.Equal(madeBy(pushed), []string{"agent s1", "agent s1"}) {
+		t.Fatalf("after a push of its folder module show = %s, want version 2 made by the agent that pushed", jsonOf(t, pushed))
 	}
 }

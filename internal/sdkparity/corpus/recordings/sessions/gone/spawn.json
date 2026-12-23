@@ -9,7 +9,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -22,12 +22,12 @@
       "--verbose",
       "--input-format",
       "stream-json",
-      "--resume=e7b46c0e-f9bd-4a92-9d8d-fc062fe5b73a",
+      "--resume=ff998c39-eae1-4e48-bea8-3667d93503d7",
       "--resume-session-at=9a9a9a9a-0000-4000-8000-000000000009"
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -44,7 +44,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -57,11 +57,11 @@
       "--verbose",
       "--input-format",
       "stream-json",
-      "--resume=b5135aff-dd99-4bad-9b5d-ff249de786a6"
+      "--resume=779689e4-69ab-4d1f-aa03-64ec7371baea"
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],
@@ -78,7 +78,7 @@
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
-      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.356",
       "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
       "+NoDefaultCurrentDirectoryInExePath=1"
     ],

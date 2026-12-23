@@ -1,3 +1,3 @@
-{"seq":1,"t":2.103,"dir":"in","line":{"request_id":"s7b651e17t","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
-{"seq":2,"t":305.599,"dir":"stdin_end"}
-{"seq":3,"t":305.704,"dir":"exit","code":0}
+{"seq":1,"t":1.633,"dir":"in","line":{"request_id":"sxe9tx306ib","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":304.228,"dir":"stdin_end"}
+{"seq":3,"t":304.332,"dir":"exit","code":0}

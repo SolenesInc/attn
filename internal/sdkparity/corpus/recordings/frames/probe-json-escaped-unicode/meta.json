@@ -1,9 +1,9 @@
 {
   "scenario": "frames/probe-json-escaped-unicode",
   "scenario_sha256": "dff3be188ff51bc8841c3ac410a7a8980e99635577771010829967cc455e662f",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 262,
+  "duration_ms": 159,
   "identical_runs": 10
 }

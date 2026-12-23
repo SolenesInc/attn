@@ -211,6 +211,49 @@ func (d *Daemon) crewStartAsked(msg *protocol.CrewStartMessage, request crewStar
 	return d.crewStartSessionLocked(member.ID, strings.TrimSpace(strings.ToLower(protocol.Deref(msg.Agent))), nil, request)
 }
 
+func (d *Daemon) registerCrewCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdCrewCharterGet, servedInRecovery, d.handleCrewCharterGet)
+	onSocketCall(commands, protocol.CmdCrewCharterSet, servedInRecovery, d.handleCrewCharterSet)
+	onSocketCall(commands, protocol.CmdCrewHandoffsGet, servedInRecovery, d.handleCrewHandoffsGet)
+	onSocketCall(commands, protocol.CmdCrewHandoffGet, servedInRecovery, d.handleCrewHandoffGet)
+	onAppCall(commands, protocol.CmdCrewStart, besideClient, servedInRecovery, func(call appCall, msg *protocol.CrewStartMessage) {
+		msg.ProfileID = protocol.Ptr(call.profile)
+		d.handleCrewStartWS(call.client, msg)
+	})
+	onAppCall(commands, protocol.CmdCrewCharterGet, besideClient, servedInRecovery, func(call appCall, msg *protocol.CrewCharterGetMessage) {
+		msg.ProfileID = protocol.Ptr(call.profile)
+		d.handleCrewCharterGetWS(call.client, msg)
+	})
+	onAppCall(commands, protocol.CmdCrewCharterSet, besideClient, servedInRecovery, func(call appCall, msg *protocol.CrewCharterSetMessage) {
+		msg.ProfileID = protocol.Ptr(call.profile)
+		d.handleCrewCharterSetWS(call.client, msg)
+	})
+	onAppCall(commands, protocol.CmdCrewHandoffsGet, besideClient, servedInRecovery, func(call appCall, msg *protocol.CrewHandoffsGetMessage) {
+		msg.ProfileID = protocol.Ptr(call.profile)
+		d.handleCrewHandoffsGetWS(call.client, msg)
+	})
+	onAppCall(commands, protocol.CmdCrewHandoffGet, besideClient, servedInRecovery, func(call appCall, msg *protocol.CrewHandoffGetMessage) {
+		msg.ProfileID = protocol.Ptr(call.profile)
+		d.handleCrewHandoffGetWS(call.client, msg)
+	})
+	onAppCall(commands, protocol.CmdCrewClose, besideClient, servedInRecovery, func(call appCall, msg *protocol.CrewCloseMessage) {
+		msg.ProfileID = protocol.Ptr(call.profile)
+		d.handleCrewCloseWS(call.client, msg)
+	})
+	onAppCall(commands, protocol.CmdCrewApply, besideClient, refusedInRecovery, func(call appCall, msg *protocol.CrewApplyMessage) {
+		msg.ProfileID = protocol.Ptr(call.profile)
+		d.handleCrewApplyWS(call.client, msg)
+	})
+	onAppCall(commands, protocol.CmdCrewRename, besideClient, servedInRecovery, func(call appCall, msg *protocol.CrewRenameMessage) {
+		msg.ProfileID = protocol.Ptr(call.profile)
+		d.handleCrewRenameWS(call.client, msg)
+	})
+	onAppCall(commands, protocol.CmdCrewSet, besideClient, servedInRecovery, func(call appCall, msg *protocol.CrewSetMessage) {
+		msg.ProfileID = protocol.Ptr(call.profile)
+		d.handleCrewSetWS(call.client, msg)
+	})
+}
+
 func (d *Daemon) handleCrewStartWS(client *wsClient, msg *protocol.CrewStartMessage) {
 	result, err := d.crewStartAsked(msg, crewStartRequest{UserStarted: true})
 	var showErr error

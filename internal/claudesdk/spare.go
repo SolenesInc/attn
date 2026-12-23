@@ -257,6 +257,19 @@ func (s *State) spareClosed(to Effects) {
 	}
 }
 
+// spareFailed settles a claim a query's failure left open: with the failure once one began
+// (lifecycle/spare-scalar-line-during-claim), and as an exit does before one (lifecycle/spare-scalar-line-before-claim).
+func (s *State) spareFailed(err error, to Effects) {
+	sp := &s.d.Lifecycle.Spare
+	if !sp.Claimed || sp.Settled {
+		s.spareExited(to)
+		return
+	}
+	s.d.Calls = slices.DeleteFunc(s.d.Calls, func(c pendingCall) bool { return isClaimRef(c.Ref) })
+	sp.Settled = true
+	to.Resolve(Resolve{Ref: ClaimedRef, Err: err})
+}
+
 // spareExited settles a claim the exit left open: spare_exited before a claim
 // (lifecycle/spare-killed-before-claim, spare-terminated-before-claim), claim_failed once one began.
 func (s *State) spareExited(to Effects) {

@@ -253,5 +253,6 @@ changelog:0.3.353#8                              not-applicable  a CLI fix to a 
 changelog:0.3.353#9                              not-applicable  a CLI fix to SubagentStop blocking; hook inputs keep their shape
 
 # CHANGELOG from the floor (CLI 2.1.349) up to the pin, and each older entry a scenario names
+changelog:0.3.354#11  not-applicable  the CLI takes back a SubagentStop change of 0.3.353; hook inputs keep their shape
 
 # Recorded scenarios the port does not match yet; the port's fix deletes the line

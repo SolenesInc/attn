@@ -76,7 +76,7 @@ func (h *Harness) Launch(ctx context.Context, req harness.LaunchRequest) (harnes
 	if strings.TrimSpace(req.InitialPrompt) != "" {
 		first = append(first, chatlog.Take{Input: chatlog.Input{ID: string(req.Session) + ":" + req.Lifecycle, Author: author(harness.VoiceUser), Text: req.InitialPrompt, Turn: harness.Queue}})
 	}
-	return harness.Command{}, c.start(ctx, req.Dir, first)
+	return harness.Command{}, c.startBatch(ctx, &req, chatlog.Batch{Inputs: first})
 }
 
 func (h *Harness) chat(s harness.SessionID) (*Chat, error) {
@@ -166,14 +166,14 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 		kept = harness.Steer
 	}
 	var changes []chatlog.InputChange
-	if thePersons && c.shouldCompactBeforeSend(ctx) {
+	if (thePersons || in.Ask != "") && c.shouldCompactBeforeSend(ctx) {
 		changes = append(changes, chatlog.Take{Input: chatlog.Input{ID: "return/" + in.ID, Author: author(harness.VoiceAttn), Turn: harness.Queue, Compact: chatlog.CompactReturn}})
 	}
 	pictures, err := c.log.KeepPictures(in.Pictures)
 	if err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}
-	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: author(in.Voice), Text: in.Text, Pictures: pictures, Turn: kept, Ring: in.Ring, From: cameFrom(in)}}
+	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: author(in.Voice), Text: in.Text, Pictures: pictures, Turn: kept, Ring: in.Ring, From: cameFrom(in), BotInstructions: in.BotInstructions, Ask: in.Ask, Shown: in.Shown}}
 	changes = append(changes, taken)
 	batch := chatlog.Batch{
 		Inputs:      changes,
@@ -183,7 +183,7 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 		batch.StoppedAt = ptr(int64(0))
 	}
 	if in.Ring != nil {
-		if err := c.startBatch(ctx, "", batch); err != nil {
+		if err := c.startBatch(ctx, nil, batch); err != nil {
 			return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 		}
 		c.disarmCompactTimer()
@@ -378,6 +378,18 @@ func (h *Harness) Continue(ctx context.Context, s harness.SessionID) error {
 		return err
 	}
 	return c.resume(ctx)
+}
+
+func (h *Harness) UserActed(ctx context.Context, s harness.SessionID) error {
+	c, err := h.heldChat(s)
+	if err != nil {
+		return err
+	}
+	if _, err := c.log.Commit(ctx, chatlog.Batch{StoppedAt: ptr(int64(0))}); err != nil {
+		return err
+	}
+	c.clearStartRefusal()
+	return nil
 }
 
 func deref(n *int) int {

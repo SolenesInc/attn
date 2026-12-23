@@ -1,9 +1,9 @@
 {
   "scenario": "mcp/set-servers-in-process-status-before-handshake",
   "scenario_sha256": "cc28015a24fe1f967bcfd6a69261e969c91a7861ea3545a9be48a88fe5a91a24",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 385,
+  "duration_ms": 535,
   "identical_runs": 10
 }

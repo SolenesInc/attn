@@ -1,9 +1,9 @@
 {
   "scenario": "interrupt/during-tool",
   "scenario_sha256": "afe51802f6bce4937fb37ed9c55b0ec2603c682c14e2c2bf9c6be3374a17be6f",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 3466,
+  "duration_ms": 3430,
   "identical_runs": 10
 }

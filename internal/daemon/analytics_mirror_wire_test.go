@@ -20,7 +20,7 @@ import (
 var hashedSubject = regexp.MustCompile(`^h:[0-9a-f]{12}$`)
 
 func TestTheMirrorShipsAFactsUnclassifiedStringsAsLengthsAndItsSubjectHashed(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli, app := w.Client(), w.App()
 		defineRequests(t, cli, gateNS)
 		setAnalyticsEnabled(app, "true")
@@ -54,7 +54,7 @@ func TestTheMirrorShipsAFactsUnclassifiedStringsAsLengthsAndItsSubjectHashed(t *
 }
 
 func TestAMirroredSettingChangeNamesTheSettingAndNotItsConcreteKey(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		setAnalyticsEnabled(app, "true")
 		setSetting(t, app, "new_session_destination_local_/Users/someone/shop", "main_repo")
@@ -76,7 +76,7 @@ func TestAMirroredSettingChangeNamesTheSettingAndNotItsConcreteKey(t *testing.T)
 }
 
 func TestTheChangeThatTurnsAnalyticsOnIsMirroredWhenAnotherFactIsAnnouncedFirst(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		committed := w.PauseAt(pausepoint.SettingCommitted)
 		enabled := make(chan error, 1)
@@ -106,7 +106,7 @@ func TestTheChangeThatTurnsAnalyticsOnIsMirroredWhenAnotherFactIsAnnouncedFirst(
 }
 
 func TestDisablingAnalyticsUnregistersTheMirrorAndReenablingStartsAtTheHead(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli, app := w.Client(), w.App()
 		defineRequests(t, cli, gateNS)
 		if listsConsumer(busStatus(t, app), "analytics-mirror") {
@@ -158,10 +158,10 @@ func mirroredDocumentChanges(t *testing.T, app *testworld.Peer) []analytics.Reco
 }
 
 func TestTheMirrorLeavesSessionCostFactsOutOfTheOutbox(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app := w.App()
 		setAnalyticsEnabled(app, "true")
-		agent := w.bubbleClaude(t, app, "shop")
+		agent := w.terminalClaude(t, app, "shop")
 		appendLegacyCostUsage(t, agent.transcript.Path, "call-1", "claude-opus-4-8", 3, 4)
 		w.advance(time.Second)
 		if producedBy(busStatus(t, app), "session.cost.changed") == 0 {
@@ -186,7 +186,7 @@ func TestTheMirrorLeavesSessionCostFactsOutOfTheOutbox(t *testing.T) {
 }
 
 func TestListAnalyticsRecordsPagesMirroredFactsNewestFirst(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli, app := w.Client(), w.App()
 		defineRequests(t, cli, gateNS)
 		setAnalyticsEnabled(app, "true")
@@ -223,7 +223,7 @@ func TestListAnalyticsRecordsPagesMirroredFactsNewestFirst(t *testing.T) {
 }
 
 func TestTheAnalyticsOutboxForgetsMirroredFactsAfterSevenDays(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		defineRequests(t, cli, gateNS)
 		setAnalyticsEnabled(w.App(), "true")
@@ -277,7 +277,7 @@ func recordSeqs(t *testing.T, rows []protocol.AnalyticsOutboxRow) []int64 {
 }
 
 func TestTheUserSeesTheOutboxSizeAndClearsIt(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		cli, app := w.Client(), w.App()
 		defineRequests(t, cli, gateNS)
 		setAnalyticsEnabled(app, "true")

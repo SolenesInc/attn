@@ -59,7 +59,8 @@ func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error)
 	if err := os.MkdirAll(m.c.Folder(), 0o700); err != nil {
 		return chat.Spawn{}, err
 	}
-	out := []string{string(encode(open{Protocol: protocolVersion, After: configOf(head.AgentConfig).After, Setup: setup}))}
+	config := configOf(head.AgentConfig)
+	out := []string{string(encode(open{Protocol: protocolVersion, After: config.After, Setup: setup}))}
 	for _, again := range state.Sending {
 		line, err := m.submission(again)
 		if err != nil {
@@ -67,7 +68,7 @@ func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error)
 		}
 		out = append(out, string(line))
 	}
-	if state.Stopping {
+	if state.Stopping || config.StopOnOpen {
 		out = append(out, string(encode(stop{})))
 	}
 	encoded, err := state.encode()

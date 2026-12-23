@@ -65,7 +65,7 @@ func (c *countedOutpostCalls) snapshot() map[string]int {
 }
 
 func TestAnUnchangedOutpostTileCostsTheHomeNoBridgeCallsAndTheOutpostStopsWatchingWhenTheLastAppLeaves(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		counted := &countedOutpostCalls{calls: map[string]int{}, watched: make(chan []string, 16)}
 		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: counted.answer})
 		app, cli := w.App(), w.Client()
@@ -90,7 +90,7 @@ func TestAnUnchangedOutpostTileCostsTheHomeNoBridgeCallsAndTheOutpostStopsWatchi
 		before := counted.snapshot()
 		w.advance(60 * time.Second)
 		after := counted.snapshot()
-		for _, cmd := range []string{protocol.CmdTileDocumentsWatch, protocol.CmdTileDocumentRead, protocol.CmdTileAssetRead} {
+		for _, cmd := range []string{protocol.CmdTileDocumentsWatch, protocol.CmdTileDocumentRead} {
 			if sent := after[cmd] - before[cmd]; sent != 0 {
 				t.Errorf("with the tile shown and its file unchanged for 60s the home sent %d %s calls, want none", sent, cmd)
 			}
@@ -149,7 +149,7 @@ func (f *editableOutpostFile) answer(_ *bridge.Conn, incoming bridge.NewChannel)
 }
 
 func TestAnOutpostTileSaysWhenItsOutpostIsUnreachableAndRecoversWithTheCurrentFile(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		file := &editableOutpostFile{content: "# before\n", version: 1}
 		far := startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: file.answer})
 		app, cli := w.App(), w.Client()
@@ -189,7 +189,7 @@ func TestAnOutpostTileSaysWhenItsOutpostIsUnreachableAndRecoversWithTheCurrentFi
 }
 
 func TestTheAppReadsAMarkdownFileFromTheMachineThatHoldsItWithoutATile(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		counted := &countedOutpostCalls{calls: map[string]int{}}
 		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: counted.answer})
 		app := w.App()
@@ -235,7 +235,7 @@ func TestTheAppReadsAMarkdownFileFromTheMachineThatHoldsItWithoutATile(t *testin
 
 func TestTheAppWritesTileDocumentsOnHomeAndOutpostWithHashCAS(t *testing.T) {
 	t.Setenv("ATTN_BROWSER_HOST_TOKEN", "fs-browser-host-token")
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		farDir := t.TempDir()
 		farPath := filepath.Join(farDir, "notes.md")
 		if err := os.WriteFile(farPath, []byte("# far v1\n"), 0o600); err != nil {

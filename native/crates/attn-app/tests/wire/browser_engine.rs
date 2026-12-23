@@ -4,11 +4,12 @@
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use attn_app::Action;
 use attn_app::browser::engine::FRAMEWORK;
 use attn_app::browser::extensions::ExtensionId;
-use attn_app::browser::{self, Chromium, Heard, PageId};
+use attn_app::browser::{self, Chromium, Devices, Heard, MacRefusal, PageId, Question, Wish};
 use attn_client::TileKey;
 use attn_protocol::SettingsUpdatedMessage;
 use attn_testkit::tree::row;
@@ -16,7 +17,7 @@ use attn_testkit::{Target, World};
 use serde_json::{Value, json};
 
 use super::browser::{
-    Asked, Engine, START, browser_at, chord_of, daemon_of, initial_state, lay_out, page_of,
+    Asked, Engine, START, browser_at, chord_of, daemon_of, idles, initial_state, lay_out, page_of,
     page_says, press, scripted_host, show_of_many, show_profile_home,
 };
 
@@ -26,17 +27,17 @@ const LATER: &str = "tile-browser-later";
 const ARTIFACT: &str = "tile-artifact-art-m0qake";
 const ID: &str = "art-m0qake";
 const LINK: &str = "attn://artifact/art-m0qake#b";
-const ON: (&str, &str) = ("browser_chromium_enabled", "true");
+pub(super) const ON: (&str, &str) = ("browser_chromium_enabled", "true");
 
-struct Engines {
+pub(super) struct Engines {
     webkit: Engine,
-    chromium: Engine,
+    pub(super) chromium: Engine,
     started: Rc<Cell<u32>>,
     refusal: Rc<RefCell<Option<String>>>,
     unready: Rc<RefCell<Option<String>>>,
-    guard: PathBuf,
-    _folder: tempfile::TempDir,
-    _profiles: tempfile::TempDir,
+    pub(super) guard: PathBuf,
+    pub(super) _folder: tempfile::TempDir,
+    pub(super) _profiles: tempfile::TempDir,
 }
 
 fn tile_page(tile: &str) -> PageId {
@@ -53,7 +54,7 @@ fn artifact_tile() -> Value {
 }
 
 /// A bundle's frameworks folder, holding the Chromium engine when `bundled`.
-fn frameworks_folder(bundled: bool) -> tempfile::TempDir {
+pub(super) fn frameworks_folder(bundled: bool) -> tempfile::TempDir {
     let folder = tempfile::tempdir().expect("a temporary folder");
     if bundled {
         std::fs::create_dir(folder.path().join(FRAMEWORK)).expect("make the engine's folder");
@@ -73,13 +74,13 @@ fn start(settings: &[(&str, &str)], bundled: bool) -> (World, Engines) {
     )
 }
 
-fn both_tiles() -> Value {
+pub(super) fn both_tiles() -> Value {
     row(vec![browser_at(START), artifact_tile()])
 }
 
 /// As `start`, with Chromium's profiles and launch guard in `profiles`, kept from a run before,
 /// and the desktop laid out as `tree`.
-fn start_in(
+pub(super) fn start_in(
     settings: &[(&str, &str)],
     folder: tempfile::TempDir,
     profiles: tempfile::TempDir,
@@ -163,7 +164,7 @@ fn turn_off(world: &mut World) {
     world.settle();
 }
 
-fn open_experimental(world: &mut World) {
+pub(super) fn open_experimental(world: &mut World) {
     world.gesture(|app| {
         app.update(|state, tx| {
             attn_app::dispatch(state, Action::UiOpenSettings, tx);
@@ -557,7 +558,7 @@ fn put_extension(profiles: &Path, profile: &str, id: &str, name: &str) {
         .expect("write the manifest");
 }
 
-fn said(world: &mut World, key: &str) -> Option<String> {
+pub(super) fn said(world: &mut World, key: &str) -> Option<String> {
     let found = world.screen().find(Target::key(key))?;
     found.name.or(found.value)
 }
@@ -641,4 +642,200 @@ fn settings_says_which_extensions_run_from_chromiums_next_start_and_why_chromium
         said(&mut world, "settings.chromium.extensions.settled").as_deref(),
         Some("Chromium did not take Work's extensions: Chromium refused extensions.settings")
     );
+}
+
+#[test]
+fn a_download_the_last_run_cut_short_is_told_at_launch_and_leaves_no_part_of_the_file() {
+    let (folder, profiles) = (frameworks_folder(true), tempfile::tempdir().unwrap());
+    let partial = profiles.path().join("report.html.part");
+    std::fs::write(&partial, "half").unwrap();
+    let work = profiles.path().join("work");
+    std::fs::create_dir(&work).unwrap();
+    let unfinished = json!([{
+        "id": 4,
+        "desktop": DESKTOP,
+        "tile": BROWSER,
+        "name": "report.html",
+        "partial": partial,
+    }]);
+    std::fs::write(work.join("attn-downloads.json"), unfinished.to_string()).unwrap();
+
+    let (world, _engines) = start_in(&[ON], folder, profiles, both_tiles());
+    let said = (world.screen().find(Target::key("notice.text"))).and_then(|notice| notice.name);
+    assert!(said.is_some_and(|said| said.contains("report.html did not download")));
+    assert!(!exists(&partial));
+}
+
+const CALLS: &str = "https://calls.example";
+const MICROPHONE: Devices = Devices {
+    camera: false,
+    microphone: true,
+};
+const BOTH: Devices = Devices {
+    camera: true,
+    microphone: true,
+};
+
+pub(super) fn show_tile(world: &mut World) {
+    world.gesture(|app| app.click(Target::key("asks.close")));
+    world.settle();
+}
+
+/// The app with the browser tile on Chromium and nothing over it.
+pub(super) fn start_on_tile() -> (World, Engines) {
+    let profiles = tempfile::tempdir().expect("a temporary folder");
+    for profile in ["work", "home"] {
+        std::fs::create_dir(profiles.path().join(profile)).expect("make the profile's folder");
+    }
+    let (mut world, engines) = start_in(&[ON], frameworks_folder(true), profiles, both_tiles());
+    show_tile(&mut world);
+    (world, engines)
+}
+
+fn asks_for(id: u64, devices: Devices) -> Question {
+    Question {
+        id,
+        profile: "work".into(),
+        tile: TileKey {
+            desktop: DESKTOP.into(),
+            tile: BROWSER.into(),
+        },
+        site: CALLS.into(),
+        inside: None,
+        wish: Wish::Capture(devices),
+    }
+}
+
+fn question(world: &mut World) -> Option<String> {
+    said(world, &format!("tile.{BROWSER}.permission.{DESKTOP}"))
+}
+
+/// The person reads the question and presses `button`.
+fn answers(world: &mut World, button: &str) {
+    world.advance(Duration::from_secs(1));
+    let key = format!("tile.{BROWSER}.permission.{DESKTOP}.{button}");
+    world.gesture(|app| app.click(Target::key(key)));
+}
+
+fn choice(world: &mut World, device: &str) -> Option<String> {
+    let key = format!("settings.chromium.permissions.{CALLS}.{device}.choice");
+    said(world, &key)
+}
+
+/// The person presses `button` in the site's microphone row in Settings.
+fn change(world: &mut World, button: &str) {
+    let key = format!("settings.chromium.permissions.{CALLS}.microphone.{button}");
+    world
+        .automate("press", json!({"target": {"key": key}}))
+        .expect("the row has the button");
+    world.settle();
+}
+
+#[test]
+fn a_page_uses_the_microphone_only_once_the_person_allows_it_and_their_choice_lasts_until_changed()
+{
+    let (mut world, engines) = start_on_tile();
+    assert_eq!(
+        question(&mut world),
+        None,
+        "a page that asks nothing shows nothing"
+    );
+    page_says(&mut world, Heard::Asked(asks_for(1, MICROPHONE)));
+    assert_eq!(
+        question(&mut world).as_deref(),
+        Some("calls.example wants to use your microphone.")
+    );
+    let allow = format!("tile.{BROWSER}.permission.{DESKTOP}.allow");
+    world.gesture(|app| app.click(Target::key(allow)));
+    assert_eq!(
+        engines.chromium.take_answers(),
+        [],
+        "a press meant for what was there before the question allows nothing"
+    );
+    answers(&mut world, "allow");
+    assert_eq!(engines.chromium.take_answers(), [(1, true)]);
+    assert_eq!(question(&mut world), None);
+
+    page_says(&mut world, Heard::Asked(asks_for(2, BOTH)));
+    assert_eq!(
+        question(&mut world).as_deref(),
+        Some("calls.example wants to use your camera and microphone.")
+    );
+    idles(&mut world);
+    assert_eq!(engines.chromium.take_answers(), []);
+    page_says(&mut world, Heard::Unasked { id: 2 });
+    assert_eq!(question(&mut world), None, "the page that asked is gone");
+
+    std::fs::remove_file(&engines.guard).expect("Chromium takes down its launch guard");
+    let (mut world, engines) = relaunch(&[ON], world, engines);
+    show_tile(&mut world);
+    page_says(&mut world, Heard::Asked(asks_for(3, MICROPHONE)));
+    assert_eq!(engines.chromium.take_answers(), [(3, true)]);
+    assert_eq!(question(&mut world), None);
+
+    open_experimental(&mut world);
+    assert_eq!(choice(&mut world, "microphone").as_deref(), Some("Allowed"));
+    assert_eq!(choice(&mut world, "camera"), None);
+    change(&mut world, "block");
+    page_says(&mut world, Heard::Asked(asks_for(4, MICROPHONE)));
+    assert_eq!(engines.chromium.take_answers(), [(4, false)]);
+    change(&mut world, "remove");
+    assert_eq!(choice(&mut world, "microphone"), None);
+    page_says(&mut world, Heard::Asked(asks_for(5, MICROPHONE)));
+    assert_eq!(engines.chromium.take_answers(), [], "the site asks again");
+}
+
+#[test]
+fn a_blocked_site_is_refused_without_a_question_and_a_frame_of_another_site_asks_each_time() {
+    let (mut world, engines) = start_on_tile();
+    let framed = |id| Question {
+        inside: Some("https://news.example".into()),
+        ..asks_for(id, MICROPHONE)
+    };
+    page_says(&mut world, Heard::Asked(framed(1)));
+    assert_eq!(
+        question(&mut world).as_deref(),
+        Some("calls.example, inside news.example, wants to use your microphone.")
+    );
+    answers(&mut world, "allow");
+    page_says(&mut world, Heard::Asked(asks_for(2, MICROPHONE)));
+    assert_eq!(engines.chromium.take_answers(), [(1, true)]);
+    answers(&mut world, "block");
+    page_says(&mut world, Heard::Asked(asks_for(3, BOTH)));
+    assert_eq!(engines.chromium.take_answers(), [(2, false), (3, false)]);
+    let elsewhere = Question {
+        profile: "home".into(),
+        ..asks_for(5, MICROPHONE)
+    };
+    page_says(&mut world, Heard::Asked(elsewhere));
+    assert_eq!(
+        engines.chromium.take_answers(),
+        [],
+        "another profile has its own choices"
+    );
+    page_says(&mut world, Heard::Unasked { id: 5 });
+    page_says(&mut world, Heard::Asked(framed(4)));
+    assert!(question(&mut world).is_some());
+    assert_eq!(engines.chromium.take_answers(), []);
+}
+
+#[test]
+fn a_tile_says_when_macos_refuses_what_the_person_allowed_until_they_dismiss_it() {
+    let (mut world, _engines) = start_on_tile();
+    page_says(
+        &mut world,
+        Heard::MacRefused(MacRefusal {
+            tile: asks_for(0, BOTH).tile,
+            site: CALLS.into(),
+            devices: MICROPHONE,
+        }),
+    );
+    let refusal = format!("tile.{BROWSER}.mac-refusal.{DESKTOP}");
+    let told = said(&mut world, &refusal).expect("the tile says macOS refused");
+    assert!(
+        told.contains("System Settings") && told.contains("microphone"),
+        "{told}"
+    );
+    world.gesture(|app| app.click(Target::key(format!("{refusal}.dismiss"))));
+    assert_eq!(said(&mut world, &refusal), None);
 }

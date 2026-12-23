@@ -1,9 +1,9 @@
 {
   "scenario": "background/agent-restarts-after-its-command",
   "scenario_sha256": "32b0a7138aa37e7cb5a474bd6297a0283d9a5268fcb03dfc2f0d22992c5d3468",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 2671,
+  "duration_ms": 2630,
   "identical_runs": 10
 }

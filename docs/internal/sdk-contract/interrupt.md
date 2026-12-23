@@ -1,6 +1,6 @@
 # Interrupt
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) stops a turn with `interrupt()` and a task with `stopTask()`, and answers the interrupt requests a CLI sends it. Each statement cites the scenario or probe that shows it.
+How the SDK at the pin stops a turn with `interrupt()` and a task with `stopTask()`, and answers the interrupt requests a CLI sends it. Each statement cites the scenario or probe that shows it.
 
 ## interrupt() stops the turn in every phase
 

@@ -1,9 +1,9 @@
 {
   "scenario": "frames/probe-wire.stdout-system-thinking_tokens",
   "scenario_sha256": "ed32de3436aae70cf8e31fd7cdd1bfcaae6fde0b815e67ea50e128785fceae7c",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 192,
+  "duration_ms": 144,
   "identical_runs": 10
 }

@@ -39,7 +39,7 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"approval_rules_keep":            {Placement{LocatorHome, ""}},
 		"ask_amend":                      {Placement{LocatorHome, ""}},
 		"ask_command_check":              {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
-		"ask_command_file_read":          {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
+		"ask_get":                        {Placement{LocatorHome, ""}},
 		"ask_open":                       {Placement{LocatorHome, ""}},
 		"attachment_discard":             {Placement{LocatorHome, ""}},
 		"attachment_get":                 {Placement{LocatorHome, ""}},
@@ -161,7 +161,6 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"model_costs":                    {Placement{LocatorHome, ""}},
 		"module_folder_read":             {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"module_folder_write":            {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
-		"module_picture_read":            {Placement{LocatorHome, ""}},
 		"module_program_set":             {Placement{LocatorHome, ""}},
 		"monitor_assistant_window":       {Placement{LocatorSession, "session_id"}},
 		"monitor_command":                {Placement{LocatorSession, "session_id"}},
@@ -215,7 +214,6 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"run_module_command":             {Placement{LocatorHome, ""}},
 		"seed_authorization":             {Placement{LocatorHome, ""}},
 		"seed_check":                     {Placement{LocatorHome, ""}},
-		"seed_file_path_here":            {Placement{LocatorMachine, "host"}},
 		"seed_file_transfer":             {Placement{LocatorHome, ""}},
 		"seed_file_transfer_here":        {Placement{LocatorMachine, "host"}},
 		"seed_note":                      {Placement{LocatorHome, ""}},
@@ -260,7 +258,6 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"terminal_theme":                 {Placement{LocatorMachine, "host"}},
 		"terminal_wait_block":            {Placement{LocatorTerminal, "terminal_id"}},
 		"terminal_write":                 {Placement{LocatorTerminal, "terminal_id"}},
-		"tile_asset_read":                {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"tile_document_changed":          {Placement{LocatorHome, ""}},
 		"tile_document_read":             {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"tile_document_write":            {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
@@ -404,21 +401,15 @@ func (m AskCommandCheckMessage) Locate() string {
 	return ""
 }
 
-func (AskCommandFileReadMessage) CommandName() string {
-	return "ask_command_file_read"
+func (AskGetMessage) CommandName() string {
+	return "ask_get"
 }
 
-func (m AskCommandFileReadMessage) Placement() Placement {
-	if m.Host != nil {
-		return Placement{LocatorMachine, "host"}
-	}
-	return Placement{LocatorHere, ""}
+func (m AskGetMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
 }
 
-func (m AskCommandFileReadMessage) Locate() string {
-	if m.Host != nil {
-		return string(*m.Host)
-	}
+func (m AskGetMessage) Locate() string {
 	return ""
 }
 
@@ -1946,18 +1937,6 @@ func (m ModuleFolderWriteMessage) Locate() string {
 	return ""
 }
 
-func (ModulePictureReadMessage) CommandName() string {
-	return "module_picture_read"
-}
-
-func (m ModulePictureReadMessage) Placement() Placement {
-	return Placement{LocatorHome, ""}
-}
-
-func (m ModulePictureReadMessage) Locate() string {
-	return ""
-}
-
 func (ModuleProgramSetMessage) CommandName() string {
 	return "module_program_set"
 }
@@ -2630,18 +2609,6 @@ func (m SeedCheckMessage) Locate() string {
 	return ""
 }
 
-func (SeedFilePathHereMessage) CommandName() string {
-	return "seed_file_path_here"
-}
-
-func (m SeedFilePathHereMessage) Placement() Placement {
-	return Placement{LocatorMachine, "host"}
-}
-
-func (m SeedFilePathHereMessage) Locate() string {
-	return string(m.Host)
-}
-
 func (SeedFileTransferMessage) CommandName() string {
 	return "seed_file_transfer"
 }
@@ -3168,24 +3135,6 @@ func (m TerminalWriteMessage) Placement() Placement {
 
 func (m TerminalWriteMessage) Locate() string {
 	return string(m.TerminalID)
-}
-
-func (TileAssetReadMessage) CommandName() string {
-	return "tile_asset_read"
-}
-
-func (m TileAssetReadMessage) Placement() Placement {
-	if m.Host != nil {
-		return Placement{LocatorMachine, "host"}
-	}
-	return Placement{LocatorHere, ""}
-}
-
-func (m TileAssetReadMessage) Locate() string {
-	if m.Host != nil {
-		return string(*m.Host)
-	}
-	return ""
 }
 
 func (TileDocumentChangedMessage) CommandName() string {

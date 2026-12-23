@@ -1,9 +1,9 @@
 {
   "scenario": "background/bash-in-background",
   "scenario_sha256": "d5b052830a5b78040b2d5fa7c0dd71b9d4bfba06ebfa3586e31c777336fb72fc",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 420,
+  "duration_ms": 624,
   "identical_runs": 10
 }

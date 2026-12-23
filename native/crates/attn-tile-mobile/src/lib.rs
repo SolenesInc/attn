@@ -225,6 +225,7 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
     cx.labelled_buttons_keep_text();
     let body = phone.module.as_ref().map(|module| {
         phone.scripts.draw_screen(
+            phone,
             &(),
             TILE,
             &module.name,

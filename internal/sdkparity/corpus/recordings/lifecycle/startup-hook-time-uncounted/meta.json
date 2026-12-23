@@ -1,9 +1,9 @@
 {
   "scenario": "lifecycle/startup-hook-time-uncounted",
   "scenario_sha256": "39287757a58608b4378cd8423512281982f139c86830e8bcabceb4d7d636997c",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 65416,
+  "duration_ms": 65422,
   "identical_runs": 10
 }

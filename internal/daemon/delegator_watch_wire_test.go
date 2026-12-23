@@ -12,9 +12,9 @@ import (
 func TestDelegatorsHearTheirDelegatesUntilTheyUnwatchAcrossRestarts(t *testing.T) {
 	for _, assignment := range []string{"new", "seed", "handover"} {
 		t.Run(assignment, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app, cli := w.App(), w.Client()
-				root := w.bubbleClaude(t, app, "root")
+				root := w.terminalClaude(t, app, "root")
 				if err := os.MkdirAll(w.Path("worker"), 0o755); err != nil {
 					t.Fatal(err)
 				}
@@ -39,7 +39,7 @@ func TestDelegatorsHearTheirDelegatesUntilTheyUnwatchAcrossRestarts(t *testing.T
 				if status.Error != nil {
 					t.Fatal(*status.Error)
 				}
-				worker := w.bootBubbleClaude(t, string(accepted.SessionID))
+				worker := w.bootTerminalClaude(t, string(accepted.SessionID))
 				worker.reply("Ready. <!-- attn:state=idle -->")
 				delegated, err := cli.Delegate(request)
 				if err != nil {
@@ -86,8 +86,8 @@ func TestDelegatorsHearTheirDelegatesUntilTheyUnwatchAcrossRestarts(t *testing.T
 }
 
 func TestACrewDelegatorsWatchStaysWithTheMemberAfterANap(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		_, first := crewDayInBubble(t, w, nil)
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
+		_, first := startCrewDay(t, w, nil)
 		cli := w.Client()
 		if err := os.MkdirAll(w.Path("worker"), 0o755); err != nil {
 			t.Fatal(err)
@@ -106,7 +106,7 @@ func TestACrewDelegatorsWatchStaysWithTheMemberAfterANap(t *testing.T) {
 		if status.Error != nil {
 			t.Fatal(*status.Error)
 		}
-		worker := w.bootBubbleClaude(t, string(accepted.SessionID))
+		worker := w.bootTerminalClaude(t, string(accepted.SessionID))
 		worker.reply("Ready. <!-- attn:state=idle -->")
 		delegated, err := cli.Delegate(request)
 		if err != nil {
@@ -117,7 +117,7 @@ func TestACrewDelegatorsWatchStaysWithTheMemberAfterANap(t *testing.T) {
 		}
 		gardenNudgeNote(t, cli, worker.id, delegated.SeedID, "ready for review", true)
 		w.advance(0)
-		next := w.bootBubbleClaude(t, string(protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)))
+		next := w.bootTerminalClaude(t, string(protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)))
 		next.reply("Ready. <!-- attn:state=idle -->")
 		items := readInbox(t, cli, next.id, 0).Items
 		if len(items) != 1 || items[0].Address != "member:trellis" || protocol.Deref(items[0].SourceID) != delegated.SeedID {

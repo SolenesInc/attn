@@ -39,6 +39,22 @@ const PAINTED: &str = "new Promise(drew => {
 thread_local! {
     static PENDING: RefCell<HashMap<i64, Done>> = RefCell::new(HashMap::new());
     static NEXT: Cell<i64> = const { Cell::new(1) };
+    /// The browsers that an agent's input is on its way to, one entry per step.
+    static ACTED_ON: RefCell<Vec<i32>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Whether an agent acts on `browser` now. Its clicks reach Chromium's input handlers as the
+/// person's do, before Chromium answers the call that made them.
+pub(super) fn acts_on(browser: &Browser) -> bool {
+    ACTED_ON.with_borrow(|acted_on| acted_on.contains(&browser.identifier()))
+}
+
+fn no_longer_acts_on(browser: &Browser) {
+    ACTED_ON.with_borrow_mut(|acted_on| {
+        if let Some(at) = acted_on.iter().position(|id| *id == browser.identifier()) {
+            acted_on.swap_remove(at);
+        }
+    });
 }
 
 /// A page's line to Chrome's DevTools protocol, opened at its first call.
@@ -341,9 +357,13 @@ fn next(
         }),
         Some(Step::Call(method, params)) => {
             let (tools_, browser_) = (tools.clone(), browser.clone());
-            tools.call(&browser, method, params, move |answer| match answer {
-                Ok(_) => next(tools_, browser_, steps, done),
-                Err(why) => done(Err(why)),
+            ACTED_ON.with_borrow_mut(|acted_on| acted_on.push(browser.identifier()));
+            tools.call(&browser, method, params, move |answer| {
+                no_longer_acts_on(&browser_);
+                match answer {
+                    Ok(_) => next(tools_, browser_, steps, done),
+                    Err(why) => done(Err(why)),
+                }
             });
         }
     }

@@ -1287,7 +1287,9 @@ model QuickCaptureResult {
 // module: a picture the person pasted into a field of the module's screen, which lands as pasted/<attachment_id>.png in
 // the files folder of the module the id names, and stays a day.
 // chat: a picture the person pasted into the composer of the chat whose session the id names. It goes when the chat closes.
-enum AttachmentOwnerKind { quick_capture, ask, ask_run, module, chat }
+// terminal: a picture the person pasted into the terminal of the session the id names, on its way to that session's
+// machine. The app discards it once it is there, and what is left goes when the session closes.
+enum AttachmentOwnerKind { quick_capture, ask, ask_run, module, chat, terminal }
 model AttachmentOwner {
   kind: AttachmentOwnerKind;
   id: string;
@@ -1306,12 +1308,13 @@ model AttachmentPutMessage {
   data_base64: string;
   final: boolean;
 }
+// Reads a chunk of a file that the person sent, from offset, for `attn agent attachment` on any machine.
+// An outpost cannot open the home's files, so its agents fetch such a file through this message.
 @extension("x-on", #{ home: true })
 model AttachmentGetMessage {
   source_session_id?: SessionID;
   profile_id?: string;
   cmd: "attachment_get";
-  request_id?: string;
   attachment_id: string;
   offset: safeint;
 }
@@ -2106,16 +2109,6 @@ model FsListMessage {
 
 model FsReadMessage {
   cmd: "fs_read";
-  path: string;
-  root?: string; // Absolute directory to operate under; omitted/empty = the notebook root.
-  request_id?: string; // set by the WS frontend to correlate the result event
-}
-
-// Read one image file's bytes as base64, for the notebook editor to render
-// ![alt](path) images. Only a fixed allowlist of image extensions is served;
-// anything else is an error.
-model FsReadAssetMessage {
-  cmd: "fs_read_asset";
   path: string;
   root?: string; // Absolute directory to operate under; omitted/empty = the notebook root.
   request_id?: string; // set by the WS frontend to correlate the result event
@@ -5042,7 +5035,7 @@ model ModuleListing {
   plugin?: string; // The enabled plugin that provides this module, when shipped by a plugin
   running: int32; // The version that runs; 0 for a shipped built-in or plugin module, and for a module no version of runs
   changed: boolean; // The folder held other files than the running version when the home last read it
-  folder?: string; // The folder to edit, on the home's machine; absent once it was deleted, and until the profile edits a plugin's module
+  folder?: string; // The folder to edit, on the home's machine; absent once it was deleted, and until the profile has a copy of a plugin's module
   versions: ModuleVersion[]; // Oldest first
   stored_bytes: safeint; // What the files of the versions hold on disk, each file once
 }
@@ -5154,11 +5147,6 @@ model ModuleUndoResult {
   module: ModuleListing;
   ran: boolean; // False when the version asked for ran already, or has a problem now, so the one before still runs
   kept?: int32; // The version that now holds the files the folder held, when no version held them before
-}
-
-model ModuleApplyResult {
-  module: ModuleListing;
-  applied: boolean; // False when the folder's version ran already, so nothing changed
 }
 
 model ModuleRemoveResult {
@@ -5388,25 +5376,6 @@ model ChangeModuleDataResultEvent {
   success: boolean;
   error?: string;
   result?: ModuleDataChangeResult;
-}
-
-// An app reads a picture that a module's programs wrote into the module's files folder, for a screen that draws it:
-// path is inside that folder, slash-separated, such as photos/12-345.jpg.
-@extension("x-on", #{ home: true })
-model ModulePictureReadMessage {
-  cmd: "module_picture_read";
-  profile_id: string;
-  module: string;
-  path: string;
-  request_id?: string;
-}
-
-model ModulePictureReadResultEvent {
-  event: "module_picture_read_result";
-  request_id?: string;
-  success: boolean;
-  data_uri?: string;
-  error?: string;
 }
 
 model RunModuleCommandResultEvent {
@@ -6103,9 +6072,14 @@ model TileResultMessage {
   error?: string;
 }
 
-// Why the app did not act: no window of it draws the tile now.
+// Why a window of the app did not act on a tile. A tile that is only out of the
+// person's view on their desktop is no reason: the app draws it for the request.
 enum TileRefusal {
-  not_shown,
+  not_shown, // The window has no such tile to draw
+  other_desktop, // The person is not on the tile's desktop
+  window_hidden, // The window is hidden, minimized or wholly covered
+  covered, // Home, a panel or a dialog covers the desktop
+  terminal, // A terminal out of view, whose cells the app draws only in view
 }
 
 // The home puts a tile's picture on the machine of the agent that asked for it.
@@ -6463,22 +6437,6 @@ model CodeNavSetupResultMessage {
   session_id?: SessionID;
 }
 
-@extension("x-on", #[#{ machine: "host" }, #{ here: true }])
-model TileAssetReadMessage {
-  cmd: "tile_asset_read";
-  host?: string;
-  path: string;
-  request_id?: string;
-}
-
-model TileAssetReadResultMessage {
-  event: "tile_asset_read_result";
-  request_id?: string;
-  success: boolean;
-  data_uri?: string;
-  error?: string;
-}
-
 model ProfileActionResultMessage {
   event: "profile_action_result";
   request_id: string;
@@ -6511,7 +6469,7 @@ model ProfileArrangementChangedMessage {
   event: "profile_arrangement_changed";
   profile: Profile;
   desktops: Desktop[];
-  moved_leaves?: LeafMoved[];   // Every leaf a move between desktops carried, only on the arrangement that move produced
+  moved_leaves?: LeafMoved[];   // Moves between desktops since this client's previous arrangement, in commit order. Apply each move in turn.
   request_id?: string;          // Only on the copy answering the receiving client's own request (a spawn's session id), sent before its result
 }
 
@@ -6621,6 +6579,13 @@ model AutomationStatesGetMessage {
 model AutomationVersionsGetMessage {
   cmd: "automation_versions_get";
   definition_id: safeint;
+}
+
+// Read an ask by its id, for the chat card that names it, answered with ask_read.
+@extension("x-on", #{ home: true })
+model AskGetMessage {
+  cmd: "ask_get";
+  ask_id: string;
 }
 
 // Remove a bot and its bot chat. Its bot folder stays.
@@ -6961,24 +6926,6 @@ model AskCommandCheckResult {
   refused?: string;
 }
 
-// Reads a chunk of the file a command block names, on the machine named by
-// host, from offset. path is relative to folder or starts at ~/. bytes is the
-// file's size when the chunk was read.
-@extension("x-on", #[#{ machine: "host" }, #{ here: true }])
-model AskCommandFileReadMessage {
-  cmd: "ask_command_file_read";
-  host?: string;
-  folder: string;
-  path: string;
-  offset: safeint;
-}
-
-model AskCommandFileReadResult {
-  bytes: safeint;
-  data_base64: string;
-  eof: boolean;
-}
-
 // An ask is about a seed its agent tends: the agent's stake, or the seed it
 // named. It is addressed to the seed's tender, so whoever tends the seed next
 // holds it. Wither closes it, and so does harvest when it has questions; an ask
@@ -7101,22 +7048,103 @@ model AskImage {
   data_base64: string;
 }
 
-// Read one image of an ask from the home's copy. path is the absolute path the
-// ask's markdown resolves the image to against its base_dir.
-model AskImageMessage {
-  cmd: "ask_image";
-  request_id: string;
+// Where a file is: exactly one of the fields is set.
+model FileAddress {
+  path?: PathAddress;
+  ask_picture?: AskPictureAddress;
+  attachment?: AttachmentAddress;
+  notebook_file?: NotebookFileAddress;
+  seed_file?: SeedFileAddress;
+  module_file?: ModuleFileAddress;
+}
+
+// A file on a machine. An absent host is the home.
+model PathAddress {
+  host?: string;
+  path: string;
+}
+
+// A picture of an ask, from the home's copy. path is the absolute path the
+// ask's markdown resolves the picture to against its base_dir.
+model AskPictureAddress {
   ask_id: string;
   path: string;
 }
 
-model AskImageResultMessage {
-  event: "ask_image_result";
+model AttachmentAddress {
+  id: string;
+}
+
+// An absent root is the profile's Notebook.
+model NotebookFileAddress {
+  root?: string;
+  path: string;
+}
+
+model SeedFileAddress {
+  seed_id: string;
+  filename: string;
+}
+
+model ModuleFileAddress {
+  module: string;
+  path: string;
+}
+
+// Open a file by its address. The ticket in the answer names one version of the
+// file: GET /file/<ticket> on the app's daemon streams it, with Range, until the
+// app disconnects or changes profile.
+model FileOpenMessage {
+  cmd: "file_open";
+  request_id: string;
+  address: FileAddress;
+}
+
+model OpenedFile {
+  ticket: string;
+  name: string;
+  media_type: string;
+  bytes: safeint;
+  version: string;
+  path_here?: string;            // set when the file is on the app's own machine
+  place?: PathAddress;           // the machine and path the file was read from; absent for a file inside a module's build
+}
+
+model FileOpenResultMessage {
+  event: "file_open_result";
   request_id: string;
   success: boolean;
   error?: string;
-  mime_type?: string;
-  data_base64?: string;
+  file?: OpenedFile;
+}
+
+// Put a file on a machine, so that a program there can open it by its path. An
+// absent host is the app's own machine. A file already there stays where it is;
+// any other goes to that machine's file cache, read-only and under its own name,
+// and older files leave the cache for it. file_bring_progress events come before
+// the result while the file is copied. It ends when the app disconnects or
+// changes profile.
+model FileBringMessage {
+  cmd: "file_bring";
+  request_id: string;
+  address: FileAddress;
+  host?: string;
+}
+
+// How much of the file has gone to the machine, out of total.
+model FileBringProgressMessage {
+  event: "file_bring_progress";
+  request_id: string;
+  bytes: safeint;
+  total: safeint;
+}
+
+model FileBringResultMessage {
+  event: "file_bring_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+  path?: string;                 // the file's path on the machine it was brought to
 }
 
 model AskSeedMention {
@@ -9564,49 +9592,6 @@ model SeedFileTransferResultMessage {
   "result"?: SeedFileTransferResult;
 }
 
-// Resolve or read one seed-relative target through the daemon. `image`
-// returns bounded bytes; `link` returns only safe document/image targets;
-// `file` accepts any regular seed file for explicit row actions.
-model SeedFileTargetMessage {
-  "profile_id"?: string;
-  "source_session_id"?: SessionID;
-
-  "cmd": "seed_file_target";
-  "request_id": string;
-  "seed_id": string;
-  "relative_target": string;
-  // image | link | file.
-  "purpose": string;
-  // The machine whose copy of the seed's files a link or file path names,
-  // such as the app's machine; absent for the home's machine. An image is
-  // always read on the home.
-  "host"?: string;
-}
-
-@extension("x-on", #{ machine: "host" })
-model SeedFilePathHereMessage {
-  cmd: "seed_file_path_here";
-  host: string;
-  "seed_id": string;
-  "notebook_folder": string;
-  filename: string;
-}
-
-model SeedFileTargetResult {
-  "relative_target": string;
-  "path"?: string;
-  "mime_type"?: string;
-  "data_base64"?: string;
-}
-
-model SeedFileTargetResultMessage {
-  "event": "seed_file_target_result";
-  "request_id": string;
-  "success": boolean;
-  "error"?: string;
-  "result"?: SeedFileTargetResult;
-}
-
 // One edge as it reads from one seed's point of view: `blocks` and `part-of`
 // outbound, `blocked-by` and `has-part` for the same edges seen from the other
 // end.
@@ -10468,6 +10453,13 @@ model BotVersionsMessage {
   event: "bot_versions";
   bot: string;
   versions: BotVersion[];       // The instructions, then the description, newest first
+}
+
+// The ask that ask_get names, open or answered.
+model AskReadMessage {
+  event: "ask_read";
+  ask_id: string;
+  ask?: Ask;                    // Absent when the profile has no such ask, as after its withdrawal
 }
 
 model BotRemoveResult {
@@ -11628,12 +11620,6 @@ model FsReadResult {
   hash: string;
 }
 
-model FsReadAssetResult {
-  path: string;
-  mime_type: string;
-  data_base64: string;
-}
-
 // Result of fs_write. When conflict is true the write did not apply; current_hash
 // is the hash now on disk (empty if the target is gone).
 model FsWriteResult {
@@ -11657,14 +11643,6 @@ model FsReadResultMessage {
   success: boolean;
   error?: string;
   result?: FsReadResult;
-}
-
-model FsReadAssetResultMessage {
-  event: "fs_read_asset_result";
-  request_id: string;
-  success: boolean;
-  error?: string;
-  result?: FsReadAssetResult;
 }
 
 // Result of fs_write (hash-CAS). A conflict is a successful response the UI
@@ -12639,7 +12617,6 @@ alias DaemonEvent =
   | SeedSendToChiefResultMessage
   | SeedDocumentGetResultMessage
   | SeedFileTransferResultMessage
-  | SeedFileTargetResultMessage
   | SeedAuthorizationResultMessage
   | SeedTransitionResultMessage
   | SeedNoteResultMessage
@@ -12677,7 +12654,6 @@ alias DaemonEvent =
   | ModuleProgramSetResultEvent
   | RunModuleCommandResultEvent
   | ChangeModuleDataResultEvent
-  | ModulePictureReadResultEvent
   | ModelCostsResultEvent
   | WorktreeListResultEvent
   | WorktreeKeepResultEvent
@@ -12723,7 +12699,6 @@ alias DaemonEvent =
   | NotebookBacklinksResultMessage
   | FsListResultMessage
   | FsReadResultMessage
-  | FsReadAssetResultMessage
   | FsWriteResultMessage
   | FsExistsResultMessage
   | FsExistsManyResultMessage
@@ -12788,7 +12763,9 @@ alias DaemonEvent =
   | AskFollowUpResultMessage
   | AskDraftSaveResultMessage
   | ArtifactCommentResultMessage
-  | AskImageResultMessage
+  | FileOpenResultMessage
+  | FileBringProgressMessage
+  | FileBringResultMessage
   | AskSeedMentionsResultMessage
   | AsksUpdatedMessage
   | SetVentDismissedResultMessage
@@ -12911,6 +12888,12 @@ model SessionPlaceMessage {
   pictures?: SessionPlacePicture[];
   // Where the text came from, when no person wrote it.
   from?: ChatFrom;
+  // The version of its bot's instructions up to which the text tells what others changed in them.
+  bot_instructions?: int32;
+  // The ask of the chat's own bot that the text answers.
+  ask?: string;
+  // The person's words, when the text the agent reads says more.
+  shown?: string;
 }
 model SessionPlacePicture {
   ...ChatPicture;
@@ -13216,7 +13199,7 @@ model ChatAuthor {
   name: string;
 }
 
-// A picture the person sent to a chat. attachment_get reads it from the home by its id.
+// A picture the person sent to a chat. The home holds it as the attachment with this id.
 model ChatPicture {
   id: string;
   media_type: string;
@@ -13233,6 +13216,8 @@ model ChatUserRow {
   author?: ChatAuthor;
   text: string;
   pictures?: ChatPicture[];
+  // The ask this message answers, whose card shows the answer.
+  ask?: string;
   // When it was written, ms since the epoch.
   at?: safeint;
 }

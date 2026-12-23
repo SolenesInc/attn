@@ -1,0 +1,5 @@
+{"seq":1,"t":1.512,"dir":"in","line":{"request_id":"dfzjyv8d5fg","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":1.873,"dir":"out","line":{"response":{"error":"initialize refused","request_id":"dfzjyv8d5fg","subtype":"error"},"type":"control_response"}}
+{"seq":3,"t":4.818,"dir":"stdin_end"}
+{"seq":4,"t":2006.707,"dir":"signal","signal":"SIGTERM"}
+{"seq":5,"t":7012.519,"dir":"death"}

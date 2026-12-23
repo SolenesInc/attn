@@ -583,6 +583,7 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdAutomationVersionsGet: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
 			return d.requireAutomationInProfile(selected, msg.(*protocol.AutomationVersionsGetMessage).DefinitionID)
 		}),
+		protocol.CmdAskGet: profileHandlerScoped(),
 		protocol.CmdBotRemove: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
 			return d.requireBotInProfile(selected, msg.(*protocol.BotRemoveMessage).Bot)
 		}),
@@ -717,9 +718,6 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdChangeModuleData: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			return d.requireClientProfile(selected, msg.(*protocol.ChangeModuleDataMessage).ProfileID)
 		}),
-		protocol.CmdModulePictureRead: profileAuthorized(func(d *Daemon, selected string, msg any) error {
-			return d.requireClientProfile(selected, msg.(*protocol.ModulePictureReadMessage).ProfileID)
-		}),
 		protocol.CmdModuleScreenReport: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			m := msg.(*protocol.ModuleScreenReportMessage)
 			if !m.Runs {
@@ -745,9 +743,6 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdAskDraftSave: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			return d.requireAskInProfile(selected, msg.(*protocol.AskDraftSaveMessage).AskID)
 		}),
-		protocol.CmdAskImage: profileAuthorized(func(d *Daemon, selected string, msg any) error {
-			return d.requireAskInProfile(selected, msg.(*protocol.AskImageMessage).AskID)
-		}),
 		protocol.CmdAskSeedMentions: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			return d.requireAskInProfile(selected, msg.(*protocol.AskSeedMentionsMessage).AskID)
 		}),
@@ -766,16 +761,6 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdAttachmentPut: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			m := msg.(*protocol.AttachmentPutMessage)
 			return d.requireClientProfile(selected, protocol.Deref(m.ProfileID))
-		}),
-		protocol.CmdAttachmentGet: profileAuthorized(func(d *Daemon, selected string, msg any) error {
-			m := msg.(*protocol.AttachmentGetMessage)
-			if err := d.requireClientProfile(selected, protocol.Deref(m.ProfileID)); err != nil {
-				return err
-			}
-			if err := d.requireSessionInProfile(selected, protocol.Deref(m.SourceSessionID)); err != nil {
-				return err
-			}
-			return d.requireAttachmentInProfile(selected, m.AttachmentID)
 		}),
 		protocol.CmdAttachmentDiscard: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
 			m := msg.(*protocol.AttachmentDiscardMessage)
@@ -801,7 +786,6 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdSeedAuthorization: profileHandlerScoped(),
 		protocol.CmdSeedCheck:         profileHandlerScoped(),
 		protocol.CmdSeedFileTransfer:  profileHandlerScoped(),
-		protocol.CmdSeedFileTarget:    profileHandlerScoped(),
 		protocol.CmdSeedResume:        profileHandlerScoped(),
 		protocol.CmdSeedSendToChief:   profileHandlerScoped(),
 		protocol.CmdSeedWaitEnd:       profileHandlerScoped(),
@@ -864,7 +848,6 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdNotebookBacklinks:  profileHandlerScoped(),
 		protocol.CmdFsList:             profileHandlerScoped(),
 		protocol.CmdFsRead:             profileHandlerScoped(),
-		protocol.CmdFsReadAsset:        profileHandlerScoped(),
 		protocol.CmdFsWrite:            profileHandlerScoped(),
 		protocol.CmdFsExists:           profileHandlerScoped(),
 		protocol.CmdFsExistsMany:       profileHandlerScoped(),
@@ -894,7 +877,8 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdDocConvert:        profileHandlerScoped(),
 		protocol.CmdDocCopyToNotebook: profileHandlerScoped(),
 		protocol.CmdDocExportMarkdown: profileHandlerScoped(),
-		protocol.CmdTileAssetRead:     profileHandlerScoped(),
+		protocol.CmdFileOpen:          profileHandlerScoped(),
+		protocol.CmdFileBring:         profileHandlerScoped(),
 		protocol.CmdTileDocumentRead:  profileHandlerScoped(),
 		protocol.CmdTileDocumentWrite: profileHandlerScoped(),
 		protocol.CmdReviewFile:        profileHandlerScoped(),
@@ -1079,16 +1063,6 @@ func buildSocketCommandScopes() map[string]commandScopeRule {
 		}),
 		protocol.CmdAttachmentPut: profileAuthorized(func(d *Daemon, callerProfile string, msg any) error {
 			return d.requireClientProfile(callerProfile, protocol.Deref(msg.(*protocol.AttachmentPutMessage).ProfileID))
-		}),
-		protocol.CmdAttachmentGet: profileAuthorized(func(d *Daemon, callerProfile string, msg any) error {
-			m := msg.(*protocol.AttachmentGetMessage)
-			if err := d.requireClientProfile(callerProfile, protocol.Deref(m.ProfileID)); err != nil {
-				return err
-			}
-			if err := d.requireSessionInProfile(callerProfile, protocol.Deref(m.SourceSessionID)); err != nil {
-				return err
-			}
-			return d.requireAttachmentInProfile(callerProfile, m.AttachmentID)
 		}),
 		protocol.CmdAttachmentDiscard: profileAuthorizedAndScoped(func(d *Daemon, callerProfile string, msg any) error {
 			m := msg.(*protocol.AttachmentDiscardMessage)
@@ -1275,8 +1249,6 @@ func (d *Daemon) socketMessageCallerProfile(msg any) string {
 	case *protocol.CrewHandoffsGetMessage:
 		return d.sessionProfileOwner(protocol.Deref(m.SourceSessionID))
 	case *protocol.CrewHandoffGetMessage:
-		return d.sessionProfileOwner(protocol.Deref(m.SourceSessionID))
-	case *protocol.AttachmentGetMessage:
 		return d.sessionProfileOwner(protocol.Deref(m.SourceSessionID))
 	case *protocol.CodexStatusMessage:
 		return d.sessionProfileOwner(protocol.Deref(m.CallerSessionID))
@@ -1580,21 +1552,6 @@ func (d *Daemon) requireArtifactInProfile(selected, artifactID string) error {
 		return nil
 	}
 	return profiles.Errorf(profiles.CodeNotFound, "no artifact %s", artifactID)
-}
-
-func (d *Daemon) requireAttachmentInProfile(selected, attachmentID string) error {
-	attachmentID = strings.TrimSpace(attachmentID)
-	if attachmentID == "" || d.store == nil {
-		return nil
-	}
-	att, err := d.store.Attachment(attachmentID)
-	if err != nil || att == nil {
-		return nil
-	}
-	if att.ProfileID == "" || att.ProfileID == selected {
-		return nil
-	}
-	return profiles.Errorf(profiles.CodeCrossProfile, "attachment %s belongs to another profile", attachmentID)
 }
 
 func (d *Daemon) requireDelegationOperationInProfile(selected, opID string) error {
@@ -2053,8 +2010,6 @@ func (d *Daemon) sendWSProfileRefusal(client *wsClient, cmd string, msg any, err
 		d.sendToClient(client, protocol.RunModuleCommandResultEvent{Event: protocol.EventRunModuleCommandResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
 	case *protocol.ChangeModuleDataMessage:
 		d.sendToClient(client, protocol.ChangeModuleDataResultEvent{Event: protocol.EventChangeModuleDataResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
-	case *protocol.ModulePictureReadMessage:
-		d.sendToClient(client, &protocol.ModulePictureReadResultEvent{Event: protocol.EventModulePictureReadResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
 	case *protocol.SurfaceActionMessage:
 		d.sendToClient(client, protocol.SurfaceActionResultEvent{Event: protocol.EventSurfaceActionResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
 	case *protocol.AskAnswerMessage:
@@ -2065,15 +2020,17 @@ func (d *Daemon) sendWSProfileRefusal(client *wsClient, cmd string, msg any, err
 		d.sendToClient(client, protocol.AskFollowUpResultMessage{Event: protocol.EventAskFollowUpResult, RequestID: m.RequestID, AskID: m.AskID, Error: protocol.Ptr(reason)})
 	case *protocol.AskDraftSaveMessage:
 		d.sendToClient(client, protocol.AskDraftSaveResultMessage{Event: protocol.EventAskDraftSaveResult, RequestID: m.RequestID, AskID: m.AskID, Error: protocol.Ptr(reason)})
-	case *protocol.AskImageMessage:
-		d.sendToClient(client, protocol.AskImageResultMessage{Event: protocol.EventAskImageResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
+	case *protocol.FileOpenMessage:
+		d.sendToClient(client, protocol.FileOpenResultMessage{Event: protocol.EventFileOpenResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
+	case *protocol.FileBringMessage:
+		d.sendToClient(client, protocol.FileBringResultMessage{Event: protocol.EventFileBringResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
 	case *protocol.AskSeedMentionsMessage:
 		d.sendToClient(client, protocol.AskSeedMentionsResultMessage{Event: protocol.EventAskSeedMentionsResult, RequestID: m.RequestID, Mentions: []protocol.AskSeedMention{}, Error: protocol.Ptr(reason)})
 	case *protocol.ArtifactCommentMessage:
 		d.sendToClient(client, protocol.ArtifactCommentResultMessage{Event: protocol.EventArtifactCommentResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
 	case *protocol.QuickCaptureSendMessage, *protocol.QuickCaptureGetMessage, *protocol.QuickCaptureListMessage:
 		d.sendToClient(client, protocol.QuickCaptureResultMessage{Event: protocol.EventQuickCaptureResult, ProfileID: client.selectedProfile(), RequestID: scopeOf(msg).requestID, Error: protocol.Ptr(reason)})
-	case *protocol.AttachmentPutMessage, *protocol.AttachmentGetMessage, *protocol.AttachmentDiscardMessage:
+	case *protocol.AttachmentPutMessage, *protocol.AttachmentDiscardMessage:
 		d.sendToClient(client, protocol.AttachmentResultMessage{Event: protocol.EventAttachmentResult, ProfileID: client.selectedProfile(), RequestID: scopeOf(msg).requestID, Error: protocol.Ptr(reason)})
 	case *protocol.OpenMarkdownMessage:
 		d.sendToClient(client, protocol.OpenMarkdownResultMessage{Event: protocol.EventOpenMarkdownResult, RequestID: m.RequestID, Path: m.Path, Error: protocol.Ptr(reason)})

@@ -11,6 +11,6 @@
     "crew_priming": "",
     "self_report_pull_requests": "false",
     "tool_vents_enabled": "false",
-    "shell_hints": "- Build or change a module (sidebar, title bar, tile): `attn module <guide|edit|show>`"
+    "shell_hints": "- Build or change a module (sidebar, title bar, tile): `attn module <guide|pull|push|show>`"
   }
 }

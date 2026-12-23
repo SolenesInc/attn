@@ -461,6 +461,15 @@ pub(super) fn in_a_tile_beside_an_agent_with(
     module: ModuleSourceEvent,
     settings: &[(&str, &str)],
 ) -> World {
+    in_a_window_beside_an_agent(module, settings, (1600.0, 1000.0))
+}
+
+/// [`in_a_tile_beside_an_agent_with`], in a window of `size`.
+pub(super) fn in_a_window_beside_an_agent(
+    module: ModuleSourceEvent,
+    settings: &[(&str, &str)],
+    size: (f32, f32),
+) -> World {
     let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
     let all = message.settings.as_mut().expect("settings");
     all.remove("sidebar.screen");
@@ -475,7 +484,7 @@ pub(super) fn in_a_tile_beside_an_agent_with(
         "tile_params": named.to_string()});
     desktop.tree_json = row([pane("p0"), tile]).to_string();
     desktop.active_pane_id = "p0".into();
-    let mut world = World::start_sized(Daemon::scripted().state(message), (1600.0, 1000.0));
+    let mut world = World::start_sized(Daemon::scripted().state(message), size);
     world.daemon.emit(module);
     world.settle();
     world.open_desktop();
@@ -1036,7 +1045,7 @@ fn a_picture_pasted_into_a_module_field_shows_at_once_goes_to_the_home_and_holds
             .any(|[r, g, b, a]| *r > 200 && *g < 60 && *b < 60 && *a > 200)
     });
     assert!(
-        world.daemon.sent_of("module_picture_read").is_empty(),
+        world.daemon.sent_of("file_open").is_empty(),
         "the pasted picture draws from the bytes the app holds, with no read from the home"
     );
     let puts = world.daemon.sent_of("attachment_put");

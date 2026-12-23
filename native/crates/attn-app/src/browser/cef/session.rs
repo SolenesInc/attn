@@ -264,17 +264,29 @@ pub(super) fn restore(
 
 /// As a restored tab's page commits: runs the script that gives it back what it kept, which
 /// Chromium otherwise runs only with the page's own first script, and, after the blank start,
-/// drops that start from the tab's history. When the page is of `origin`, it has its storage
-/// back: `given` runs, and the page's events go off, which ends the script.
+/// drops that start from the tab's history. Chromium drops it before this returns, so
+/// `start_dropped` runs inside the call. When the page is of `origin`, it has its storage back:
+/// `given` runs, and the page's events go off, which ends the script.
 pub(super) fn arrived(
     tools: &Tools,
     browser: &Browser,
     origin: &str,
     after_blank: bool,
+    start_dropped: impl FnOnce() + 'static,
     given: impl FnOnce() + 'static,
 ) {
     if after_blank {
-        say_failed(tools, browser, "Page.resetNavigationHistory", json!({}));
+        tools.call(
+            browser,
+            "Page.resetNavigationHistory",
+            json!({}),
+            move |done| {
+                if let Err(why) = done {
+                    eprintln!("attn-app: Chromium keeps a restored tab's blank start: {why}");
+                }
+                start_dropped();
+            },
+        );
     }
     let (origin, tools_, browser_) = (origin.to_owned(), tools.clone(), browser.clone());
     let at = json!({"expression": "location.origin", "returnByValue": true});

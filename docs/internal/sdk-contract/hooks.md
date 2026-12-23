@@ -1,6 +1,6 @@
 # Hooks
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) runs `hooks` callbacks, shows shell hooks and answers the hook requests a CLI sends it. Each statement cites the scenario or probe that shows it.
+How the SDK at the pin runs `hooks` callbacks, shows shell hooks and answers the hook requests a CLI sends it. Each statement cites the scenario or probe that shows it.
 
 ## The SDK registers callbacks in initialize
 
@@ -11,7 +11,7 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) runs `hooks` callbacks, shows shel
 - The real CLI takes neither as a hook output: for each it writes a line to stderr and `system/informational` with `tag` `hook_callback_failed`, and the tool still runs. (`hooks/null-and-undefined-answers-cli`)
 - A callback that throws makes the SDK write an `error` control response with the thrown message. The CLI writes `system/informational` with `tag` `hook_callback_failed`, and the tool still runs. (`hooks/callback-throws`)
 - A matcher group's `onFailure` goes in `initialize` beside its `hookCallbackIds`. With `onFailure: 'block'` the SDK holds the first user line until the `initialize` answer, where without it the line follows `initialize` at once (`hooks/callback-throws`). When that group's callback throws, the SDK answers `error` as above, and the CLI blocks the tool: an error `tool_result` refused by the hook, `hook_callback_failed`, and a `result` `success` listing the call in `permission_denials`. (`hooks/on-failure-block`)
-- With `onFailure: 'block'`, an `initialize` answer without `hook_on_failure_supported`, or with `hooks_applied: false`, makes the SDK refuse the session. It writes no prompt, ends stdin and sends no signal, and the query fails with an `Error` that has no `errorClass`. The scripted CLI answers. (`hooks/on-failure-block-unsupported`, `hooks/on-failure-block-not-applied`)
+- With `onFailure: 'block'`, an `initialize` answer without `hook_on_failure_supported`, or with `hooks_applied: false`, makes the SDK refuse the session. It writes no prompt, and the query fails with an `Error` that has no `errorClass`. The scripted CLI answers. (`hooks/on-failure-block-unsupported`, `hooks/on-failure-block-not-applied`) The SDK ends stdin and signals the CLI as after an [MCP refusal](lifecycle.md#start-fails-on-an-exit-a-timeout-or-a-refusal). (`hooks/on-failure-block-not-applied-stubborn-cli`)
 - Under `startup()` the same refusal rejects `startup()` with an `Error` that has no `errorClass`. (`hooks/startup-on-failure-block-unsupported`)
 
 ## Each HookEvent reaches a callback
@@ -22,7 +22,7 @@ The fake model and the real CLI reach these events:
 - `PostToolUseFailure`, in place of `PostToolUse`, when the tool fails; its input carries `error` and `is_interrupt`. (`hooks/post-tool-use-failure`)
 - `SubagentStart` and `SubagentStop` around a subagent, with its `agent_id` and `agent_type`. (`hooks/subagent-start-stop`)
 - `PreCompact`, then `SessionStart` with `source` `compact`, then `PostCompact` with `compact_summary`, for `/compact`. (`hooks/compact-events`)
-- `StopFailure` when the turn ends on an API error, with `error` and `last_assistant_message`. Before it, the CLI writes `system/model_fallback` with `trigger` `last_resort`, `original_model` and `fallback_model`, and sends the request again on the fallback model. (`hooks/stop-failure`)
+- `StopFailure` when the turn ends on an API error, with `error` and `last_assistant_message`. Before it, the CLI writes `system/model_fallback` with `trigger` `last_resort`, `original_model` and `fallback_model`, and sends the request again on the fallback model. A fallback model that fails too falls back in turn: Opus 5.6 to Opus 5.5, then to Opus 5. (`hooks/stop-failure`)
 - `PreModelSwitch` and `PostModelSwitch` around `setModel` during a turn, with `from_model` and `to_model`. (`hooks/model-switch`)
 - `UserPromptExpansion` for a project slash command, and `PreSkillShellCommand` before a skill's shell line, with `settingSources: ['project']`, which adds `--setting-sources=project`. (`hooks/project-settings-events`)
 - `Interrupt` after `interrupt()` stops a turn. (`interrupt/during-text`)

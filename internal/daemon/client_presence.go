@@ -82,12 +82,13 @@ func (c *wsClient) presenceReport() clientPresence {
 	return c.presence
 }
 
-func (d *Daemon) handleSetClientPresence(client *wsClient, msg *protocol.SetClientPresenceMessage) (stages commandStages) {
+func (d *Daemon) handleSetClientPresence(call appCall, msg *protocol.SetClientPresenceMessage) {
+	stages := call.stages
 	stages.finish("dispatch")
 	now := d.clock.Wall()
-	client.setPresence(msg, now)
+	call.client.setPresence(msg, now)
 	stages.finish("record_presence")
-	until := d.presentUntil(&stages)
+	until := d.presentUntil(stages)
 	stages.finish("read_presence")
 	if now.Before(until) {
 		d.modelCallSpare.used(d)
@@ -96,7 +97,6 @@ func (d *Daemon) handleSetClientPresence(client *wsClient, msg *protocol.SetClie
 	d.phoneHoldChanged()
 	stages.finish("notify_phone_hold")
 	d.settleSeenBotChats()
-	return stages
 }
 
 func (d *Daemon) presenceDeparted(client *wsClient) {

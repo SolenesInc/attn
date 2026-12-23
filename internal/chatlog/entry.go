@@ -55,7 +55,10 @@ type User struct {
 	Input  string `json:"input"`
 	Author Author `json:"author"`
 	Text   string `json:"text"`
-	At     int64  `json:"at"`
+	Ask    string `json:"ask,omitempty"`
+	// Shown is what a person wrote, when the agent read more than that as Text.
+	Shown string `json:"shown,omitempty"`
+	At    int64  `json:"at"`
 
 	Pictures []protocol.ChatPicture `json:"pictures,omitempty"`
 }

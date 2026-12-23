@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"strings"
@@ -24,6 +25,14 @@ func (d *Daemon) machineNames() ([]machinename.Machine, error) {
 		machines = append(machines, machinename.Machine{ID: row.ID, Name: row.Name})
 	}
 	return machines, nil
+}
+
+func (d *Daemon) nameOfThisMachine() string {
+	self, err := d.store.SelfMachine()
+	if err != nil {
+		d.logf("read this machine's name: %v", err)
+	}
+	return cmp.Or(self.Name, machinename.HomeName)
 }
 
 func (d *Daemon) readMachine(text string) (machine, error) {

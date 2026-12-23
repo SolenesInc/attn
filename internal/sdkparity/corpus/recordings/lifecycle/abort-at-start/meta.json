@@ -1,9 +1,9 @@
 {
   "scenario": "lifecycle/abort-at-start",
   "scenario_sha256": "ed72cc6d359c6cea7547832410961ee67243997e17957e8c92358dd383898b09",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 7189,
+  "duration_ms": 7154,
   "identical_runs": 10
 }

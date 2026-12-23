@@ -8,9 +8,9 @@ use crate::command::{self, Command, Family, Parsed};
 use std::fmt::Write as _;
 
 use attn_protocol::{
-    ModuleApplyResult, ModuleCommand, ModuleCommandRunResult, ModuleDataChangeResult,
-    ModuleDataResult, ModuleFilesResult, ModuleListResult, ModuleListing, ModuleOpenResult,
-    ModuleProblem, ModuleProgramListing, ModuleProgramsResult, ModulePullResult, ModulePushResult,
+    ModuleCommand, ModuleCommandRunResult, ModuleDataChangeResult, ModuleDataResult,
+    ModuleFilesResult, ModuleListResult, ModuleListing, ModuleOpenResult, ModuleProblem,
+    ModuleProgramListing, ModuleProgramsResult, ModulePullResult, ModulePushResult,
     ModuleRemoveResult, ModuleResult, ModuleScreenShown, ModuleShowResult, ModuleUndoResult,
     ModuleVersion,
 };
@@ -63,22 +63,6 @@ impl Family for Module {
             "show" => {
                 let shown: ModuleShowResult = command::decode(run, self, cmd, &result)?;
                 shown_module(&shown)
-            }
-            "apply" => {
-                let applied: ModuleApplyResult = command::decode(run, self, cmd, &result)?;
-                let module = &applied.module;
-                let version = match module.running {
-                    0 => "the shipped module".to_string(),
-                    version => format!("version {version}"),
-                };
-                if applied.applied {
-                    format!("{}: {version} runs now\n", module.name)
-                } else {
-                    format!(
-                        "{}: the folder is the same as {version}, which runs\n",
-                        module.name
-                    )
-                }
             }
             "pull" => {
                 let pulled: ModulePullResult = command::decode(run, self, cmd, &result)?;
@@ -183,7 +167,7 @@ fn schedule(every: Option<&str>, when: Option<&str>) -> String {
     }
 }
 
-const PROGRAMS_HEADER: [&str; 7] = [
+const PROGRAMS_HEADER: [&str; 8] = [
     "MODULE",
     "PROGRAM",
     "RUNS",
@@ -191,6 +175,7 @@ const PROGRAMS_HEADER: [&str; 7] = [
     "PID",
     "RESTARTS",
     "LAST EXIT",
+    "LOG",
 ];
 
 fn programs(listed: &[ModuleProgramListing]) -> String {
@@ -208,6 +193,7 @@ fn programs(listed: &[ModuleProgramListing]) -> String {
                 program.pid.map_or_default(|pid| pid.to_string()),
                 program.restarts.to_string(),
                 program.last_exit.clone().unwrap_or_default(),
+                program.log.clone(),
             ]
         })
         .collect();

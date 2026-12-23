@@ -1,9 +1,9 @@
 {
   "scenario": "mcp/sse-tool",
   "scenario_sha256": "24157276aa47ac17274387aca571cd99da9d2127a3ec8aa7b14126aa7b879677",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 325,
+  "duration_ms": 1086,
   "identical_runs": 10
 }

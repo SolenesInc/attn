@@ -34,7 +34,7 @@ func TestAnArbitraryPlugHarnessTakesDirectInputWithoutTerminalBytes(t *testing.T
 }
 
 func TestADirectRunKeepsItsRouteWhenItsPluginDisappearsOrChangesCapabilities(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app := w.App()
 		caps := map[string]bool{"state_reporting": true, "message_delivery": true}
 		driver := connectDriver(t, w, "independent-plugin", "independent", caps)
@@ -83,7 +83,7 @@ func TestADirectRunKeepsItsRouteWhenItsPluginDisappearsOrChangesCapabilities(t *
 }
 
 func TestATerminalRunKeepsTerminalDeliveryAfterItsDriverAddsDirectInput(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app := w.App()
 		driver := connectDriver(t, w, "independent-plugin", "independent", map[string]bool{"state_reporting": true})
 		session, run := spawnDriven(w, app, driver, w.Path("shop"))
@@ -108,7 +108,7 @@ func reportDriverConversation(driver *driverPeer, run driverLaunch, seq uint64, 
 func TestAnArbitraryDriverReceivesBothVoicesAndOnlyOptedInInputDuringApproval(t *testing.T) {
 	for _, safe := range []bool{false, true} {
 		t.Run(fmt.Sprint(safe), func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app, cli := w.App(), w.Client()
 				driver := connectDriver(t, w, "independent-plugin", "independent", map[string]bool{"state_reporting": true, "message_delivery": true, "attributed_input": true, "safe_during_question": safe})
 				session, run := spawnDriven(w, app, driver, w.Path("shop"))
@@ -169,7 +169,7 @@ func TestAnArbitraryDriverReceivesBothVoicesAndOnlyOptedInInputDuringApproval(t 
 func TestAPluginCompactingCloseUsesCorrelatedOutcomes(t *testing.T) {
 	for _, outcome := range []string{"completed", "busy", "failed", "unsupported"} {
 		t.Run(outcome, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app, cli := w.App(), w.Client()
 				driver := connectDriver(t, w, "independent-plugin", "independent", map[string]bool{"state_reporting": true, "message_delivery": true, "compaction": outcome != "unsupported"})
 				session, run := spawnDriven(w, app, driver, w.Path("shop"))
@@ -259,7 +259,7 @@ func TestOldDriverMessagesKeepTheirAPI7ShapeAndRejectionsNeverReachPTY(t *testin
 		{"declined", map[string]bool{"ok": false}, "declined message delivery"},
 	} {
 		t.Run(reply.status, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app := w.App()
 				driver := connectDriver(t, w, "independent-plugin", "independent", map[string]bool{"state_reporting": true, "message_delivery": true})
 				session, run := spawnDriven(w, app, driver, w.Path("shop"))
@@ -317,7 +317,7 @@ func TestAReplacementDriverRunRejectsTheRetiredRunsReports(t *testing.T) {
 func TestADirectDriversAvailabilityResumesQueuedMailWithoutAnotherStateChange(t *testing.T) {
 	for _, availability := range []string{"reconnect", "conversation"} {
 		t.Run(availability, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app, cli := w.App(), w.Client()
 				caps := map[string]bool{"state_reporting": true, "message_delivery": true, "attributed_input": true}
 				driver := connectDriver(t, w, "independent-plugin", "independent", caps)
@@ -350,7 +350,7 @@ func TestADirectDriversAvailabilityResumesQueuedMailWithoutAnotherStateChange(t 
 func TestAPluginCompactWaitsForItsConversationAndResumesWhenItsDriverReturns(t *testing.T) {
 	for _, availability := range []string{"reconnect", "conversation"} {
 		t.Run(availability, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app, cli := w.App(), w.Client()
 				caps := map[string]bool{"state_reporting": true, "message_delivery": true, "compaction": true}
 				driver := connectDriver(t, w, "independent-plugin", "independent", caps)
@@ -388,7 +388,7 @@ func TestAPluginCompactWaitsForItsConversationAndResumesWhenItsDriverReturns(t *
 func TestAPluginRingRejectionOrTargetChangeReleasesTheOriginalInput(t *testing.T) {
 	for _, change := range []string{"rejected", "target_ended", "conversation", "retired"} {
 		t.Run(change, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app := w.TrustedApp()
 				caps := map[string]bool{"resume": true, "state_reporting": true, "message_delivery": true, "attributed_input": true}
 				driver := connectDriver(t, w, "independent-plugin", "independent", caps)
@@ -445,7 +445,7 @@ func TestAPluginRingRejectionOrTargetChangeReleasesTheOriginalInput(t *testing.T
 func TestAPluginRingAcceptedDuringATargetChangeIsNotSentAgain(t *testing.T) {
 	for _, change := range []string{"first-conversation", "conversation", "run"} {
 		t.Run(change, func(t *testing.T) {
-			inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 				app := w.TrustedApp()
 				driver := connectDriver(t, w, "independent-plugin", "independent", map[string]bool{"resume": true, "state_reporting": true, "message_delivery": true, "attributed_input": change != "first-conversation"})
 				session, run := spawnDriven(w, app, driver, w.Path("shop"))
@@ -489,7 +489,7 @@ func TestAPluginRingAcceptedDuringATargetChangeIsNotSentAgain(t *testing.T) {
 }
 
 func TestADeferredPluginNoticeDoesNotHoldBackTheUsersInputDuringWork(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.TrustedApp(), w.Client()
 		driver := connectDriver(t, w, "independent-plugin", "independent", map[string]bool{"state_reporting": true, "message_delivery": true, "attributed_input": true})
 		author, _ := spawnDriven(w, app, driver, w.Path("author"))
@@ -516,7 +516,7 @@ func TestADeferredPluginNoticeDoesNotHoldBackTheUsersInputDuringWork(t *testing.
 }
 
 func TestAPluginGetsTheUsersTextAndAnInboxNoticeAsTwoRingsInTheirOwnVoices(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.TrustedApp(), w.Client()
 		driver := connectDriver(t, w, "independent-plugin", "independent", map[string]bool{"state_reporting": true, "message_delivery": true, "attributed_input": true})
 		author, _ := spawnDriven(w, app, driver, w.Path("author"))

@@ -3,7 +3,6 @@ package claudesdk
 import "fmt"
 
 type errorsState struct {
-	Failed               string `json:"failed,omitzero"`
 	ResultError          bool   `json:"result_error,omitzero"`
 	StartupFailureReason string `json:"startup_failure_reason,omitzero"`
 }
@@ -57,8 +56,6 @@ func (s *State) exited(ev Exited, to Effects) {
 
 func (s *State) endError(ev Exited) error {
 	switch {
-	case s.d.Errors.Failed == typeErrorName:
-		return &TypeError{}
 	case s.d.Lifecycle.Aborted:
 		return &AbortError{}
 	case s.d.Lifecycle.Closing:

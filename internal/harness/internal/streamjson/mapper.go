@@ -220,15 +220,15 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 		Reconcile: func(drift chat.Drift, _, _ bool) (chat.ReconcilePlan, error) {
 			return fx.reconcile(drift, m.turn.Open)
 		},
-		Send: func(in chatlog.Input, _ chat.ReconcilePlan, catchUp string) error {
+		Send: func(in chatlog.Input, _ chat.ReconcilePlan, preface string) error {
 			var text string
 			var composed bool
 			if in.Compact != "" {
 				text = chat.CompactCommand
 			} else {
 				text, composed = in.Text, in.Author.ID == attnAuthor
-				if catchUp != "" {
-					text, composed = catchUp+"\n\n"+text, true
+				if preface != "" {
+					text, composed = preface+"\n\n"+text, true
 				}
 			}
 			pictures, err := imageBlocks(m.c.Log(), in.Pictures)
@@ -442,7 +442,7 @@ func (fx *effects) exited(exit chat.Exit) {
 }
 
 func (fx *effects) exitEnd() chatlog.End {
-	if fx.s.Sent > fx.exit.Read {
+	if fx.exit != nil && fx.s.Sent > fx.exit.Read {
 		if fx.s.SentInput != "" {
 			fx.st.Input(chatlog.MarkUnsent{ID: fx.s.SentInput})
 		}
@@ -503,7 +503,7 @@ func (fx *effects) steered(l claudesdk.CommandLifecycle) {
 	for _, s := range sent[first:] {
 		waits := slices.IndexFunc(fx.stored, func(in chatlog.Input) bool { return in.ID == s.Input })
 		if carried(s) && waits >= 0 {
-			fx.m.turn.Take(fx.st, &fx.stored, fx.stored[waits], prompt, fx.at())
+			fx.m.turn.Take(fx.st, &fx.stored, fx.stored[waits], prompt, nil, fx.at())
 			fx.s.Replied = false
 		}
 	}

@@ -1,9 +1,9 @@
 {
   "scenario": "sessions/refused-combinations",
   "scenario_sha256": "3201860c407760a4fa857ab14694c10c3b9a06c76d959ea55bd4fb7078f39ea4",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 589,
+  "duration_ms": 759,
   "identical_runs": 10
 }

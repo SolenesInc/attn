@@ -1,5 +1,5 @@
 use attn_protocol::{Ask, AskAnswerArtifact, AskQuestion};
-use rune::TextEdit;
+use attn_ui::system::LongText;
 
 use super::{Answer, Kind, questions};
 use crate::State;
@@ -127,7 +127,7 @@ impl Answer {
 
     fn put_back(&mut self, kind: Kind, mine: Mine) {
         self.replace_picks(kind, mine.picked);
-        self.condition = mine.condition.map(TextEdit::new);
+        self.condition = mine.condition.map(LongText::new);
         self.other = super::rewritten(&self.other, mine.other);
         self.text = super::rewritten(&self.text, mine.text);
     }

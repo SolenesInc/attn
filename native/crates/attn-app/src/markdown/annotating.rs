@@ -60,7 +60,6 @@ pub(crate) struct Kept {
     pub(crate) copied: Option<usize>,
     pub(crate) width: Option<u32>,
     pub(crate) ids: crate::terminal::Known,
-    pub(crate) openers: crate::file_openers::Openers,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -135,7 +134,6 @@ impl Readings {
             copied: self.copied_in(view),
             width: self.width(view),
             ids: self.ids.clone(),
-            openers: self.openers.clone(),
         }
     }
 
@@ -212,7 +210,7 @@ fn open(state: &State) -> Option<String> {
         .peekable();
     open.peek()?;
     let vis = crate::visibility::SurfaceVisibility::layout(state);
-    open.find(|(tile, _)| vis.body_leaves.contains(tile))
+    open.find(|(tile, _)| vis.body_leaves.contains(tile) && !vis.unseen_leaves.contains(tile))
         .map(|(tile, _)| tile.clone())
 }
 

@@ -1,9 +1,9 @@
 {
   "scenario": "headless/one-shot-output-schema",
   "scenario_sha256": "f08f2bbf56f7c70e49c1fe572ae476bb30f14b0e9c951b9dfa3d3ab5913beb60",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 281,
+  "duration_ms": 267,
   "identical_runs": 10
 }

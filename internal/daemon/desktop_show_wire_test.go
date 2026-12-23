@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -192,7 +193,7 @@ func desktopIn(desktops []protocol.Desktop, id string) (protocol.Desktop, bool) 
 }
 
 func TestShowingAPlacedLeafSelectsItForEveryClientOfItsProfileAndSurvivesARestart(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		profileID := app.SelectedProfile()
 		injectAgent(t, w, "a")
@@ -287,7 +288,7 @@ func TestShowingAnUnplacedAgentPlacesItOnTheCurrentDesktop(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			inBubble(t, func(t *testing.T, w *world) {
+			inWorld(t, func(t *testing.T, w *world) {
 				app := w.App()
 				profileID := app.SelectedProfile()
 				injectAgent(t, w, "a")
@@ -330,7 +331,7 @@ func TestShowingAnUnplacedAgentPlacesItOnTheCurrentDesktop(t *testing.T) {
 }
 
 func TestShowingAnAgentOrLeafOfAnotherProfileIsRefused(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		home := app.SelectedProfile()
 		injectAgent(t, w, "a")
@@ -358,7 +359,7 @@ func TestShowingAnAgentOrLeafOfAnotherProfileIsRefused(t *testing.T) {
 }
 
 func TestAShowThatFailsChangesNothing(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		home := app.SelectedProfile()
 		injectAgent(t, w, "a")
@@ -412,7 +413,7 @@ func TestAShowThatFailsChangesNothing(t *testing.T) {
 }
 
 func TestAMoveTellsClientsWhereTheLeafWentEvenWhenItIsRenamed(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		profileID := app.SelectedProfile()
 		injectAgent(t, w, "a")
@@ -428,22 +429,45 @@ func TestAMoveTellsClientsWhereTheLeafWentEvenWhenItIsRenamed(t *testing.T) {
 		}
 		watcher := w.AppOn(profileID)
 
-		move := func(leafID string) (string, protocol.LeafMoved) {
+		move := func(leafID string, forceLateProjection bool) (string, protocol.LeafMoved) {
 			t.Helper()
-			counter := countArrangements(w, watcher)
+			counter := countArrangements(w, app, watcher)
+			var earlier *testworld.Pause
+			if forceLateProjection {
+				earlier = w.PauseAt(pausepoint.ArrangementProjection)
+				createDesktop(w.AppOn(profileID), profileID)
+				earlier.Await()
+			}
 			id := uuid.NewString()
 			moved := mustProfileRequest(app, protocol.DesktopMoveLeafMessage{
 				Cmd: protocol.CmdDesktopMoveLeaf, RequestID: id, SourceDesktopID: source.ID, TargetDesktopID: protocol.Ptr(target.ID), LeafID: leafID,
 				Edge: protocol.Ptr(protocol.LayoutDockEdgeRight),
 			}, id)
+			if earlier != nil {
+				earlier.Release()
+			}
 			change := testworld.Await(watcher, protocol.EventProfileArrangementChanged, func(e protocol.ProfileArrangementChangedMessage) bool {
-				return len(e.MovedLeaves) == 1 && e.MovedLeaves[0].FromLeafID == leafID
+				for _, desktop := range e.Desktops {
+					if desktop.ID == target.ID && slices.Contains(desktopTree(t, desktop).leafIDs(), protocol.Deref(moved.PaneID)) {
+						return true
+					}
+				}
+				return false
 			})
-			counter.want(t, "moving "+leafID, 1)
+			if len(change.MovedLeaves) != 1 || change.MovedLeaves[0].FromLeafID != leafID {
+				t.Fatalf("first arrangement showing %s at the destination carries moved_leaves %+v", leafID, change.MovedLeaves)
+			}
+			answer := testworld.Await(app, protocol.EventProfileArrangementChanged, func(e protocol.ProfileArrangementChangedMessage) bool {
+				return protocol.Deref(e.RequestID) == id
+			})
+			if !slices.Equal(answer.MovedLeaves, change.MovedLeaves) {
+				t.Fatalf("requester received moves %+v, watcher received %+v", answer.MovedLeaves, change.MovedLeaves)
+			}
+			counter.want(t, "moving "+leafID, 1, 1)
 			return protocol.Deref(moved.PaneID), change.MovedLeaves[0]
 		}
 
-		final, moved := move("tile-notes")
+		final, moved := move("tile-notes", true)
 		if final == "tile-notes" || !strings.HasPrefix(final, "tile-notes-") {
 			t.Fatalf("moving tile-notes onto a desktop that holds one answered %q, want a renamed leaf", final)
 		}
@@ -455,7 +479,7 @@ func TestAMoveTellsClientsWhereTheLeafWentEvenWhenItIsRenamed(t *testing.T) {
 			t.Fatalf("the target desktop holds %v, want its own tile-notes and the moved %s", leaves, final)
 		}
 
-		final, moved = move(paneA)
+		final, moved = move(paneA, false)
 		if want := (protocol.LeafMoved{FromDesktopID: source.ID, FromLeafID: paneA, ToDesktopID: target.ID, ToLeafID: paneA}); final != paneA || moved != want {
 			t.Fatalf("moving agent pane %s answered %q and arrived as %+v, want %+v", paneA, final, moved, want)
 		}

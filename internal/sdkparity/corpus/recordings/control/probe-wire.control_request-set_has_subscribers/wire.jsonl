@@ -1,12 +1,12 @@
-{"seq":1,"t":5.013,"dir":"in","line":{"request_id":"q67rl3whpu","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
-{"seq":2,"t":7.019,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"probe"}]},"parent_tool_use_id":null}}
-{"seq":3,"t":7.123,"dir":"out","line":{"response":{"request_id":"q67rl3whpu","response":{},"subtype":"success"},"type":"control_response"}}
-{"seq":4,"t":7.202,"dir":"out","line":{"sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","state":"running","subtype":"session_state_changed","type":"system","uuid":"00000000-0000-4000-8000-000000000002"}}
-{"seq":5,"t":7.236,"dir":"out","line":{"request":{"has_subscribers":null,"subtype":"set_has_subscribers"},"request_id":"scripted-ask-1","type":"control_request"}}
-{"seq":6,"t":7.26,"dir":"out","line":{"request":{"input":{"command":"true"},"subtype":"can_use_tool","tool_name":"Bash","tool_use_id":"toolu_probe1"},"request_id":"scripted-ask-2","type":"control_request"}}
-{"seq":7,"t":9.953,"dir":"in","line":{"type":"control_response","response":{"subtype":"error","request_id":"scripted-ask-1","error":"Unsupported control request subtype: set_has_subscribers","error_code":"unsupported_request"}}}
-{"seq":8,"t":10.156,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
-{"seq":9,"t":10.196,"dir":"out","line":{"sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","state":"idle","subtype":"session_state_changed","type":"system","uuid":"00000000-0000-4000-8000-000000000004"}}
-{"seq":10,"t":10.807,"dir":"in","line":{"type":"control_response","response":{"subtype":"success","request_id":"scripted-ask-2","response":{"behavior":"allow","updatedInput":{"command":"true"},"toolUseID":"toolu_probe1"}}}}
-{"seq":11,"t":12.701,"dir":"stdin_end"}
-{"seq":12,"t":12.761,"dir":"exit","code":0}
+{"seq":1,"t":1.183,"dir":"in","line":{"request_id":"awx5rettysw","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":1.454,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"probe"}]},"parent_tool_use_id":null}}
+{"seq":3,"t":1.487,"dir":"out","line":{"response":{"request_id":"awx5rettysw","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":4,"t":1.53,"dir":"out","line":{"sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","state":"running","subtype":"session_state_changed","type":"system","uuid":"00000000-0000-4000-8000-000000000002"}}
+{"seq":5,"t":1.57,"dir":"out","line":{"request":{"has_subscribers":null,"subtype":"set_has_subscribers"},"request_id":"scripted-ask-1","type":"control_request"}}
+{"seq":6,"t":1.596,"dir":"out","line":{"request":{"input":{"command":"true"},"subtype":"can_use_tool","tool_name":"Bash","tool_use_id":"toolu_probe1"},"request_id":"scripted-ask-2","type":"control_request"}}
+{"seq":7,"t":3.669,"dir":"in","line":{"type":"control_response","response":{"subtype":"error","request_id":"scripted-ask-1","error":"Unsupported control request subtype: set_has_subscribers","error_code":"unsupported_request"}}}
+{"seq":8,"t":3.767,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
+{"seq":9,"t":3.79,"dir":"out","line":{"sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","state":"idle","subtype":"session_state_changed","type":"system","uuid":"00000000-0000-4000-8000-000000000004"}}
+{"seq":10,"t":4.045,"dir":"in","line":{"type":"control_response","response":{"subtype":"success","request_id":"scripted-ask-2","response":{"behavior":"allow","updatedInput":{"command":"true"},"toolUseID":"toolu_probe1"}}}}
+{"seq":11,"t":5.068,"dir":"stdin_end"}
+{"seq":12,"t":5.136,"dir":"exit","code":0}

@@ -25,7 +25,11 @@ desktop                 one arrangement of tiles; like a macOS Space or a
 ├─ tile (0..n)          one rectangle on a desktop; like a tile in a tiling
 │  │                    window manager
 │  ├─ terminal tile     shows 1 terminal
-│  └─ browser, markdown, seed, editor or artifact tile
+│  ├─ browser, markdown, seed, editor or artifact tile
+│  ├─ tile method (0..n)  something an agent or a person can ask the tile to
+│  │                    do, such as going to a page; like an RPC method
+│  └─ tile event (0..n)  something the tile reports when it happens, such as
+│                       a file being picked; like a pub/sub event
 ├─ row (1)              the desktop's columns in order, left to right; like
 │  │                    the columns of a scrolling window manager
 │  └─ column (0..n)     one tile, or a stack of tiles one above the other
@@ -90,6 +94,9 @@ built-in module         a module that ships inside attn, such as Sessions; its
                         changed, and restore brings the shipped files back
 app                     a module screen whose screen place is a tile, opened
                         from Home or the palette
+file opener             what opens a file type, such as .csv, in a profile: a
+                        module screen, an editor tile or the system's app;
+                        like an OS file association
 ```
 
 ```text

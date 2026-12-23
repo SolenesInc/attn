@@ -53,8 +53,8 @@ func TestABotsAgentStartsWithItsInstructionsStartsAgainWithEachChangeKeepsThemTh
 	requireTalked(t, "a send after the change", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "and now?"}))
 	first.AwaitExited()
 	second := s.HeadlessTask()
-	if !resumes(second) || !strings.Contains(second.Instructions, "Answer in one word.") || strings.Contains(second.Instructions, "Answer in rhymes.") || second.Prompt != "and now?" {
-		t.Fatalf("after the change the agent started as %q with %q and was prompted with %q, want it resuming the chat with the new instructions and the words alone", second.Argv, second.Instructions, second.Prompt)
+	if !resumes(second) || !strings.Contains(second.Instructions, "Answer in one word.") || strings.Contains(second.Instructions, "Answer in rhymes.") || second.Prompt != changedNote("Answer in rhymes.", "Answer in one word.")+"\n\nand now?" {
+		t.Fatalf("after the change the agent started as %q with %q and was prompted with %q, want it resuming the chat with the new instructions, and what changed in front of the words", second.Argv, second.Instructions, second.Prompt)
 	}
 	second.Compacted(400_000, 30_000)
 	s.HeadlessTask().Answer("fine")
@@ -72,8 +72,8 @@ func TestABotsAgentStartsWithItsInstructionsStartsAgainWithEachChangeKeepsThemTh
 	requireTalked(t, "a send after the clear", talkToChat(app, "words-2b", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2b", SessionID: protocol.SessionID(session), Text: "plainly now?"}))
 	second.AwaitExited()
 	cleared := s.HeadlessTask()
-	if !resumes(cleared) || !strings.Contains(cleared.Instructions, "instructions were cleared") || strings.Contains(cleared.Instructions, "Answer in one word.") || cleared.Prompt != "plainly now?" {
-		t.Fatalf("after the instructions were cleared the agent started as %q with %q and was prompted with %q, want it resuming with word that they were cleared and the words alone", cleared.Argv, cleared.Instructions, cleared.Prompt)
+	if !resumes(cleared) || !strings.Contains(cleared.Instructions, "instructions were cleared") || strings.Contains(cleared.Instructions, "Answer in one word.") || cleared.Prompt != changedNote("Answer in one word.", "")+"\n\nplainly now?" {
+		t.Fatalf("after the instructions were cleared the agent started as %q with %q and was prompted with %q, want it resuming with word that they were cleared, and what was taken out in front of the words", cleared.Argv, cleared.Instructions, cleared.Prompt)
 	}
 	cleared.Answer("sure")
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "sure" })
@@ -98,8 +98,8 @@ func TestABotsAgentStartsWithItsInstructionsStartsAgainWithEachChangeKeepsThemTh
 	requireTalked(t, "a send after the change and restart", talkToChat(app, "words-3", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-3", SessionID: protocol.SessionID(session), Text: "still there?"}))
 	cleared.AwaitExited()
 	third := s.HeadlessTask()
-	if !resumes(third) || third.Session != cleared.Session || !strings.Contains(third.Instructions, "Answer in ALL CAPS.") || strings.Contains(third.Instructions, "instructions were cleared") || third.Prompt != "still there?" {
-		t.Fatalf("after the change and restart the next words reached %q in session %q with %q as %q, want the chat's session %q resumed with the updated instructions and the words alone", third.Argv, third.Session, third.Instructions, third.Prompt, cleared.Session)
+	if !resumes(third) || third.Session != cleared.Session || !strings.Contains(third.Instructions, "Answer in ALL CAPS.") || strings.Contains(third.Instructions, "instructions were cleared") || third.Prompt != changedNote("", "Answer in ALL CAPS.")+"\n\nstill there?" {
+		t.Fatalf("after the change and restart the next words reached %q in session %q with %q as %q, want the chat's session %q resumed with the updated instructions, and what changed in front of the words", third.Argv, third.Session, third.Instructions, third.Prompt, cleared.Session)
 	}
 	third.Answer("YES")
 	screen = watchChat(t, app, session, "screen-2", nil)

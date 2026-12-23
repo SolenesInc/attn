@@ -349,14 +349,12 @@ func codeNavLocations(repository string, locations []codenav.Location) []protoco
 }
 
 func (d *Daemon) handleCodeNavWS(client *wsClient, msg *protocol.CodeNavMessage) {
-	d.life.Go("handleCodeNavWS", func() {
-		result, err := Call[protocol.CodeNavResultMessage](d.life.Context(), d.router(), *msg)
-		if err != nil {
-			result = protocol.CodeNavResultMessage{Event: protocol.EventCodeNavResult, Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())}
-		}
-		result.RequestID = msg.RequestID
-		d.sendToClient(client, &result)
-	})
+	result, err := Call[protocol.CodeNavResultMessage](d.life.Context(), d.router(), *msg)
+	if err != nil {
+		result = protocol.CodeNavResultMessage{Event: protocol.EventCodeNavResult, Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error())}
+	}
+	result.RequestID = msg.RequestID
+	d.sendToClient(client, &result)
 }
 
 func (d *Daemon) repositoryRoot(ctx context.Context, dir string) (string, error) {

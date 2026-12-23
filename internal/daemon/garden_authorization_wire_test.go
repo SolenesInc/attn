@@ -13,7 +13,7 @@ import (
 const authorizationTyped = "authorization for seed"
 
 func TestADispatchersAuthorizationChangeIsTypedIntoTheTenderOnceItCanTakeInput(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "auto_approve_enabled", "false")
 		dispatcher := w.Spawn(app, fakeagent.Claude, w.Path("dispatcher"))
@@ -21,7 +21,7 @@ func TestADispatchersAuthorizationChangeIsTypedIntoTheTenderOnceItCanTakeInput(t
 		request := delegateAtSeed(dispatcher, w.Path("dispatcher"), seed)
 		request.Agent, request.Authorization = protocol.Ptr("claude"), protocol.Ptr("You may land on main.")
 		delegated := w.delegateWithoutFirstTurn(cli, request)
-		tender := w.bootBubbleClaude(t, string(delegated.SessionID))
+		tender := w.bootTerminalClaude(t, string(delegated.SessionID))
 		tender.reply("Started on the endpoint. <!-- attn:state=waiting_input -->")
 		terminal := protocol.TerminalID(w.Terminal(tender.id))
 		if err := cli.UpdateState(terminal, protocol.StatePendingApproval); err != nil {
@@ -125,7 +125,7 @@ If this applies to work you delegated, update those seeds with ` + "`attn_do({sc
 }
 
 func TestTheUserChangesATendedSeedsAuthorizationFromTheApp(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "auto_approve_enabled", "false")
 		dispatcher := w.Spawn(app, fakeagent.Claude, w.Path("dispatcher"))
@@ -133,7 +133,7 @@ func TestTheUserChangesATendedSeedsAuthorizationFromTheApp(t *testing.T) {
 		request := delegateAtSeed(dispatcher, w.Path("dispatcher"), seed)
 		request.Agent = protocol.Ptr("claude")
 		delegated := w.delegateWithoutFirstTurn(cli, request)
-		tender := w.bootBubbleClaude(t, string(delegated.SessionID))
+		tender := w.bootTerminalClaude(t, string(delegated.SessionID))
 		tender.reply("Started on the endpoint. <!-- attn:state=waiting_input -->")
 		terminal := protocol.TerminalID(w.Terminal(tender.id))
 		if err := cli.UpdateState(terminal, protocol.StatePendingApproval); err != nil {
@@ -198,7 +198,7 @@ If this applies to work you delegated, update those seeds with ` + "`attn_do({sc
 	})
 }
 
-func typedAuthorizations(agent *bubbleClaude) []string {
+func typedAuthorizations(agent *terminalClaude) []string {
 	agent.w.settle()
 	var typed []string
 	for _, prompt := range agent.prompts() {
@@ -233,8 +233,8 @@ func TestAnAuthorizationChangeNamesACallOnlyForAMemberWhoseSessionHasTheTools(t 
 		}
 	}
 	t.Run("a live member launched with the tools", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
-			app, day := crewDayInBubble(t, w, nil)
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
+			app, day := startCrewDay(t, w, nil)
 			seed := memberTendsASeed(t, w, protocol.SessionID(day.id))
 			want := day.takenCount() + 1
 			authorize(app, seed, "Ask before releasing.")
@@ -283,8 +283,8 @@ func TestAnAuthorizationChangeNamesACallOnlyForAMemberWhoseSessionHasTheTools(t 
 		judge(t, typed(2, "", "removed the authorization"), false, "cleared")
 	})
 	t.Run("a member the change starts", func(t *testing.T) {
-		inBubbleWithAgents(t, func(t *testing.T, w *world) {
-			app, day := crewDayInBubble(t, w, nil)
+		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
+			app, day := startCrewDay(t, w, nil)
 			cli := w.Client()
 			seed := memberTendsASeed(t, w, protocol.SessionID(day.id))
 			crewHandoff(t, cli, day.id, "Asleep until the user writes.", false)
@@ -296,7 +296,7 @@ func TestAnAuthorizationChangeNamesACallOnlyForAMemberWhoseSessionHasTheTools(t 
 				t.Fatalf("the authorization woke %q, want a new session", woken)
 			}
 			w.terminal(string(woken)).WorkerReportsItsProcessRunning()
-			started := w.bootBubbleClaude(t, string(woken))
+			started := w.bootTerminalClaude(t, string(woken))
 			want := started.takenCount() + 1
 			started.reply("Up. <!-- attn:state=idle -->")
 			started.awaitTaken(want, "the authorization change")

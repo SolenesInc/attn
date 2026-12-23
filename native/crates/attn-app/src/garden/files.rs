@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 
 use attn_protocol::{
-    SeedCheckEvidence, SeedDocument, SeedFile, SeedFileTargetMessage, SeedFileTargetResultMessage,
-    SeedFileTransferMessage, SeedLinkedDocument, SeedNoteMessage,
+    SeedCheckEvidence, SeedDocument, SeedFile, SeedFileTransferMessage, SeedLinkedDocument,
+    SeedNoteMessage,
 };
 use attn_ui::blocks::{Block, Inline, Refusal, Stack};
 use attn_ui::system::{Link, Type, words};
@@ -13,8 +13,7 @@ use super::spot::Spot;
 use super::view::quiet;
 use crate::State;
 use crate::file_openers::Openers;
-use crate::markdown::links::{open_in_tile, opens_here};
-use crate::requests::Refused;
+use crate::files::{self, With};
 
 struct Presented {
     kind: String,
@@ -153,26 +152,31 @@ impl Sheet<'_> {
         let spot = Spot::new(&self.prefix, id, &format!("file.{}", file.filename));
         let shown = self.garden.shown(&spot);
         let mut actions = Inline::tight();
-        let target = file.relative_target.clone();
-        if opens_here(&file.filename, &self.readings.openers) {
-            let (opened, target) = (spot.clone(), target.clone());
+        let with = With::of(&file.filename, &self.readings.openers);
+        if with != With::ItsFolder {
+            let (seed, filename) = (id.to_owned(), file.filename.clone());
+            let label = if with == With::SystemApp {
+                IN_DEFAULT_APP
+            } else {
+                "Open"
+            };
             actions = actions.child(
-                quiet("Open")
+                quiet(label)
                     .disabled(shown.busy)
                     .on_press(move |state: &mut State, tx: &mut Tx| {
-                        open_kept(&opened, state, &target, Show::Open, tx)
+                        open_kept(state, &seed, &filename, tx)
                     })
                     .build(t)
                     .key(spot.key("open"))
                     .into(),
             );
         }
-        let revealed = spot.clone();
+        let (seed, filename) = (id.to_owned(), file.filename.clone());
         actions = actions.child(
             quiet("Reveal")
                 .disabled(shown.busy)
                 .on_press(move |state: &mut State, tx: &mut Tx| {
-                    open_kept(&revealed, state, &target, Show::Reveal, tx)
+                    files::reveal(state, files::of_seed(seed.clone(), filename.clone()), tx)
                 })
                 .build(t)
                 .key(spot.key("reveal"))
@@ -238,9 +242,7 @@ impl Sheet<'_> {
                     .build(t),
             )
             .help(path.clone())
-            .on_press(move |state: &mut State, tx: &mut Tx| {
-                crate::file_openers::open(state, path.clone(), None, None, tx)
-            })
+            .on_press(move |state: &mut State, tx: &mut Tx| open_at_home(state, &path, tx))
         } else {
             words(shown_as.primary.clone(), Type::Body, t.text_primary)
         };
@@ -309,43 +311,37 @@ impl Sheet<'_> {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum Show {
-    Open,
-    Reveal,
+const IN_DEFAULT_APP: &str = "Open in default app";
+
+fn open_kept(state: &mut State, seed: &str, filename: &str, tx: &mut Tx) {
+    let address = files::of_seed(seed.to_owned(), filename.to_owned());
+    files::open(state, files::Link::to(address), tx);
 }
 
-fn open_kept(spot: &Spot, state: &mut State, target: &str, how: Show, tx: &mut Tx) {
-    let (seed_id, relative_target) = (spot.seed().to_owned(), target.to_owned());
-    let host = crate::machine::Machines::of(&state.facts).app_host();
-    let at = host.clone();
-    let home = spot.key(match how {
-        Show::Open => "open",
-        Show::Reveal => "reveal",
-    });
-    spot.send_as(
-        state,
-        None,
-        |request_id| target_of(seed_id, relative_target, host, request_id),
-        home,
-        move |state, answer, tx| {
-            let path = answer
-                .parse::<SeedFileTargetResultMessage>()
-                .filter(|r| r.success)
-                .and_then(|r| r.result)
-                .and_then(|r| r.path);
-            if let Some(path) = path {
-                show(state, &path, at.as_deref(), how, tx);
-            }
-        },
-        tx,
-    );
+fn open_at_home(state: &mut State, path: &str, tx: &mut Tx) {
+    let address = files::on_machine(None, path.to_owned());
+    files::open(state, files::Link::to(address), tx);
 }
 
 pub(super) enum Opens {
-    Kept { target: String, how: Show },
+    Kept {
+        filename: String,
+        in_default_app: bool,
+    },
     Page(String),
-    Markdown(String),
+    File(String),
+}
+
+impl Opens {
+    pub(super) fn help(&self) -> Option<&'static str> {
+        match self {
+            Opens::Kept {
+                in_default_app: true,
+                ..
+            } => Some(IN_DEFAULT_APP),
+            _ => None,
+        }
+    }
 }
 
 pub(super) fn opens(
@@ -359,20 +355,15 @@ pub(super) fn opens(
     let named = evidence.file.as_deref()?;
     let document = document?;
     if let Some(kept) = document.files.iter().find(|a| a.filename == named) {
-        let how = if opens_here(&kept.filename, openers) {
-            Show::Open
-        } else {
-            Show::Reveal
-        };
         return Some(Opens::Kept {
-            target: kept.relative_target.clone(),
-            how,
+            filename: kept.filename.clone(),
+            in_default_app: With::of(&kept.filename, openers) == With::SystemApp,
         });
     }
     let reference = document.references.iter().find(|r| label_of(r) == named)?;
     match (&reference.url, reference.kind.as_str(), &reference.path) {
         (Some(url), _, _) => Some(Opens::Page(url.clone())),
-        (None, "markdown_file", Some(path)) => Some(Opens::Markdown(path.clone())),
+        (None, "markdown_file", Some(path)) => Some(Opens::File(path.clone())),
         _ => None,
     }
 }
@@ -393,25 +384,7 @@ fn label_of(reference: &SeedLinkedDocument) -> &str {
 
 pub(super) fn open_evidence(state: &mut State, seed: &str, opens: &Opens, tx: &mut Tx) {
     match opens {
-        Opens::Kept { target, how } => {
-            let (seed_id, relative_target, how) = (seed.to_owned(), target.clone(), *how);
-            let host = crate::machine::Machines::of(&state.facts).app_host();
-            let at = host.clone();
-            state.act(
-                |request_id| target_of(seed_id, relative_target, host, request_id),
-                Refused::Prefixed("Could not open the evidence"),
-                move |state, reply, tx| {
-                    let path = reply
-                        .parse::<SeedFileTargetResultMessage>()
-                        .and_then(|r| r.result)
-                        .and_then(|r| r.path);
-                    if let Some(path) = path {
-                        show(state, &path, at.as_deref(), how, tx);
-                    }
-                },
-                tx,
-            );
-        }
+        Opens::Kept { filename, .. } => open_kept(state, seed, filename, tx),
         Opens::Page(url) => {
             if let Err(why) = tx.open_url(url) {
                 state
@@ -419,41 +392,7 @@ pub(super) fn open_evidence(state: &mut State, seed: &str, opens: &Opens, tx: &m
                     .notify(format!("Could not open {url}: {why}"), tx);
             }
         }
-        Opens::Markdown(path) => crate::file_openers::open(state, path.clone(), None, None, tx),
-    }
-}
-
-fn target_of(
-    seed_id: String,
-    relative_target: String,
-    host: Option<String>,
-    request_id: String,
-) -> SeedFileTargetMessage {
-    SeedFileTargetMessage {
-        seed_id,
-        relative_target,
-        purpose: "file".into(),
-        host,
-        request_id,
-        ..SeedFileTargetMessage::new()
-    }
-}
-
-fn show(state: &mut State, path: &str, host: Option<&str>, how: Show, tx: &mut Tx) {
-    if matches!(how, Show::Open) && host.is_none() && open_in_tile(state, path, None, tx) {
-        return;
-    }
-    if let Some(refusal) = crate::machine::Machines::of(&state.facts).refuse_open(path, host) {
-        return state.window.notify(refusal, tx);
-    }
-    let shown = match how {
-        Show::Open => tx.open_path(path).map_err(|e| e.to_string()),
-        Show::Reveal => tx.reveal_path(path).map_err(|e| e.to_string()),
-    };
-    if let Err(why) = shown {
-        state
-            .window
-            .notify(format!("Could not show {path}: {why}"), tx);
+        Opens::File(path) => open_at_home(state, path, tx),
     }
 }
 

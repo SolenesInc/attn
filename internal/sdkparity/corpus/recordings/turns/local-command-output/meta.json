@@ -1,9 +1,9 @@
 {
   "scenario": "turns/local-command-output",
   "scenario_sha256": "385c523140df001a4f41f730583b4d8be14ffc420e40f3fd9ec950aa0f0bf486",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 218,
+  "duration_ms": 160,
   "identical_runs": 10
 }

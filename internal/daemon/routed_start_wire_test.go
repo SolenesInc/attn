@@ -242,7 +242,7 @@ func TestARoutedStartGoesToTheLeastBusyMachineThatCanTakeIt(t *testing.T) {
 		{name: "a machine out of reach is left out", launchAtHome: true, want: "home"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			inBubble(t, func(t *testing.T, w *world) {
+			inWorld(t, func(t *testing.T, w *world) {
 				app := w.App()
 				resolverOn(t, app)
 				o := startRoutedOutpost(t, w, app, c.reachable)
@@ -286,7 +286,7 @@ func TestARoutedStartGoesToTheLeastBusyMachineThatCanTakeIt(t *testing.T) {
 }
 
 func TestAnAppThatConnectsOnceARoutedStartIsStoredSeesItLaunching(t *testing.T) {
-	inBubbleHeldAt(t, []string{pausepoint.LaunchSessionStored}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
+	inWorldHeldAt(t, []string{pausepoint.LaunchSessionStored}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
 		app := w.App()
 		resolverOn(t, app)
 		start := routedStart(app, routedRepository, "")
@@ -323,7 +323,7 @@ func TestARoutedStartOfAnAgentGoesOnlyToAMachineThatOffersIt(t *testing.T) {
 		{name: "the machine that holds a clone keeps the tie-break when it has the agent", farHas: true, want: "far"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			inPreparedBubble(t, prepareWorld(t, fakeagent.Claude), func(t *testing.T, w *world) {
+			inPreparedWorld(t, prepareWorld(t, fakeagent.Claude), func(t *testing.T, w *world) {
 				app := w.App()
 				resolverOn(t, app)
 				o := startRoutedOutpost(t, w, app, true)
@@ -344,7 +344,7 @@ func TestARoutedStartOfAnAgentGoesOnlyToAMachineThatOffersIt(t *testing.T) {
 }
 
 func TestAPinnedRepositoryStartsOnItsMachineWhileItIsTheBusiest(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		resolverOn(t, app)
 		o := startRoutedOutpost(t, w, app, true)
@@ -371,7 +371,7 @@ func TestAPinnedRepositoryStartsOnItsMachineWhileItIsTheBusiest(t *testing.T) {
 }
 
 func TestARetriedDelegationOfAPinnedRepositoryAnswersItsFirstOperation(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		resolverOn(t, app)
 		o := startRoutedOutpost(t, w, app, true)
@@ -390,7 +390,7 @@ func TestARetriedDelegationOfAPinnedRepositoryAnswersItsFirstOperation(t *testin
 }
 
 func TestADelegationByOwnerAndNameFollowsOnlyThePinOfTheRepositoryItResolvesTo(t *testing.T) {
-	inBubbleHeldAt(t, []string{pausepoint.LaunchStepRunning, pausepoint.LaunchCloseWaiting}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
+	inWorldHeldAt(t, []string{pausepoint.LaunchStepRunning, pausepoint.LaunchCloseWaiting}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
 		app, cli := w.App(), w.Client()
 		projects := resolverOn(t, app)
 		shop := cloneAt(t, filepath.Join(projects, "shop"), "https://other.test/acme/shop.git")
@@ -415,7 +415,7 @@ func TestADelegationByOwnerAndNameFollowsOnlyThePinOfTheRepositoryItResolvesTo(t
 }
 
 func TestADelegationOfAFullIdentityPinnedToTheHomeGoesThereWhileTheCallersMachineStalls(t *testing.T) {
-	inBubbleHeldAt(t, []string{pausepoint.LaunchStepRunning, pausepoint.LaunchCloseWaiting}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
+	inWorldHeldAt(t, []string{pausepoint.LaunchStepRunning, pausepoint.LaunchCloseWaiting}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
 		app, cli := w.App(), w.Client()
 		shop := cloneAt(t, filepath.Join(resolverOn(t, app), "shop"), "https://forge.test/acme/shop.git")
 		o := startRoutedOutpost(t, w, app, true)
@@ -505,7 +505,7 @@ func placeOn(repository protocol.Repository, machine string) protocol.Repository
 }
 
 func TestRepositoriesReadListsEachRepositoryOnceWithEveryMachineAsAPlace(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		projects := resolverOn(t, app)
 		shop := cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
@@ -536,7 +536,7 @@ func TestRepositoriesReadListsEachRepositoryOnceWithEveryMachineAsAPlace(t *test
 }
 
 func TestRepositoriesReadLeavesTheClonesOfAMachineThatDoesNotAnswerUnknown(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		projects := resolverOn(t, app)
 		cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
@@ -554,7 +554,7 @@ func TestRepositoriesReadLeavesTheClonesOfAMachineThatDoesNotAnswerUnknown(t *te
 }
 
 func TestAMachineThatListsItsClonesLateIsNamedThenItsRepositoriesArriveWithoutASecondScan(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		cloneAt(t, filepath.Join(resolverOn(t, app), "shop"), "git@forge.test:acme/shop.git")
 		setSetting(t, app, "machines_enabled", "true")
@@ -610,7 +610,7 @@ func TestAMachineThatListsItsClonesLateIsNamedThenItsRepositoriesArriveWithoutAS
 }
 
 func TestAPinAndADefaultCloneAreKeptUntilClearedOrTheirMachineIsForgotten(t *testing.T) {
-	inBubble(t, func(t *testing.T, w *world) {
+	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		projects := resolverOn(t, app)
 		shop := cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")

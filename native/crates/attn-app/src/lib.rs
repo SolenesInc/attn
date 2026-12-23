@@ -28,6 +28,7 @@ mod diagnostic_report;
 mod dispatch;
 mod editor;
 mod file_openers;
+mod files;
 mod focus;
 mod folders;
 mod frame;
@@ -223,6 +224,10 @@ impl State {
 
     pub fn module_screens_placing(&self) -> bool {
         self.scripts.placing()
+    }
+
+    pub fn acting_in_an_unseen_tile(&self) -> bool {
+        self.window.tile_requests.acting()
     }
 
     pub(crate) fn attach_shared(&mut self, shared: Arc<AppStore>) {
@@ -432,7 +437,7 @@ pub fn bind(
             }
             desktop::settle(state, tx);
             desktop::arrival::follow(state, on_screen, tx);
-            desktop::follow_windows(state);
+            desktop::follow_windows(state, tiles_moved);
             desktop::follow_window_title(state, tx);
             let _ = picker::follow(state, tx);
             launcher::follow(state, tx);
@@ -779,7 +784,8 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let launch_tiles = launch_tile::poll(state, now, &vis, tx);
     let lost_keyboard = focus::return_tile_keyboard(state, tx);
     let scripted = scripts::follow(state, now, &vis, tx);
-    pre_changed || lost_keyboard || scripted || browsed_pages || pictured || launch_tiles
+    let acted = tile_agent::follow(state, now, tx);
+    pre_changed || lost_keyboard || scripted || acted || browsed_pages || pictured || launch_tiles
 }
 
 fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
@@ -878,7 +884,8 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let launch_tiles = launch_tile::poll(state, now, &vis, tx);
     let lost_keyboard = focus::return_tile_keyboard(state, tx);
     let scripted = scripts::follow(state, now, &vis, tx);
-    pre_changed || lost_keyboard || scripted || browsed_pages || pictured || launch_tiles
+    let acted = tile_agent::follow(state, now, tx);
+    pre_changed || lost_keyboard || scripted || acted || browsed_pages || pictured || launch_tiles
 }
 
 fn build_app(init: fn() -> State) -> rune::App<State> {
@@ -941,7 +948,7 @@ pub fn tile_window_app(size: (f32, f32)) -> rune::App<State> {
 impl State {
     pub fn open_tile_windows(&mut self, opener: Arc<dyn desktop::Opener>) {
         self.window.desk.windows.opener = Some(opener);
-        desktop::follow_windows(self);
+        desktop::follow_windows(self, false);
     }
 
     pub fn follow_menus(&mut self, menus: Menus) {

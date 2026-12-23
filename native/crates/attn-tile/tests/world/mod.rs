@@ -27,6 +27,7 @@ pub struct World {
     pub called: Vec<Called>,
     pub saved: Vec<Saved>,
     pub wakes: Arc<AtomicU32>,
+    pub asks: BTreeMap<String, String>,
     pub cell: (f32, f32),
     /// How many screens stand side by side before the next row.
     pub columns: usize,
@@ -84,6 +85,7 @@ fn grid(world: &World, _: &mut Cx<World>) -> El {
                 el().key(format!("cell.{key}"))
                     .size(world.cell.0, world.cell.1)
                     .child(world.scripts.draw_screen(
+                        world,
                         key,
                         key,
                         module,
@@ -157,6 +159,7 @@ impl Window {
             wakes: Arc::default(),
             cell,
             columns: COLUMNS,
+            asks: BTreeMap::new(),
             poll_ms: Default::default(),
             view_ms: Default::default(),
         };

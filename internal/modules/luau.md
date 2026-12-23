@@ -1,6 +1,6 @@
 # Luau screens
 
-A screen script returns a table with `render`, which attn calls when drawing and again when any data it read changes, and optionally `frame(dt)` (called while `attn.everyFrame(true)` is on and the screen is shown), `reappear(away)` (called when a hidden screen is shown again, with the seconds hidden), and `action(id)` (below). When `render` returns nil, a chat card shows the `text` it was placed with, and a screen in any other place draws nothing. Run `attn module guide types` for all data fields, `ui.*` signatures, and the full list of `attn.run` actions.
+A screen script returns a table with `render`, which attn calls when drawing, and again when any data it read changes or after a handler or task of the script ran, and optionally `frame(dt)` (called while `attn.everyFrame(true)` is on and the screen is shown), `reappear(away)` (called when a hidden screen is shown again, with the seconds hidden), and `action(id)` (below). When `render` returns nil, a chat card shows the `text` it was placed with, and a screen in any other place draws nothing. Run `attn module guide types` for all data fields, `ui.*` signatures, and the full list of `attn.run` actions.
 
 ```luau
 --!strict
@@ -60,9 +60,9 @@ Containers take `(props, children)`: `ui.col` stacks its children, `ui.row` line
 
 Props every element takes, spelled as here:
 
-- Size: `w`, `h` (points, `"full"` or `"40%"`), `grow`, `shrink`, `minW`, `maxW`, `minH`, `maxH`, `aspect`.
-- Spacing: `pad`, `px`, `py`, `pt`, `pr`, `pb`, `pl`, the same with `m` for margins, `gap`, `align` (`start`, `center`, `end`, `stretch`), `justify` (`start`, `center`, `end`, `between`), `center`, `wrap`, `cols`.
-- Look: `fill`, `border`, `borderWidth`, `radius`, `clip`, `opacity`, `shadow`, `gradient`, `hover`, `press`, `cursor`, `selected`, `disabled`.
+- Size: `w`, `h` (points, `"full"` or `"40%"`), `grow` (a number), `shrink = true`, `minW`, `maxW`, `minH`, `maxH`, `aspect`.
+- Spacing: `pad`, `px`, `py`, `pt`, `pr`, `pb`, `pl`, the same with `m` for margins, `gap`, `align` (`start`, `center`, `end`, `stretch`), `justify` (`start`, `center`, `end`, `between`), `center = true`, `wrap = true`, `cols`.
+- Look: `fill`, `border`, `hover`, `press` (each a colour), `borderWidth`, `radius`, `clip`, `opacity`, `shadow`, `gradient`, `cursor`, `selected`, `disabled`.
 - Text, on `ui.text` and `ui.rich`: `size`, `weight` (`regular`, `medium`, `semibold`, `bold`), `color`, `mono`, `tabular`, `truncate`, `maxLines`, `noWrap`, `textAlign` (`start`, `center`, `end`), `lineHeight`.
 - Input: `key`, `onPress`, `onHover`, `focusable`, `role`, `label`, `help` (a tooltip).
 - Place and motion: `pin = { left, top, right, bottom }` (points from the edges of the parent `ui.box`; give two to place a label, all four to cover the box), `offset = { x, y }`, `scale`, `rotate` (degrees), `raise` (draw above siblings), `layout = true` (spring to a new place), `matched = "name"` (fly between two renders), `enter` and `exit` (such as `"fade slide-up:8 spring:0.25"`, or `"none"`).
@@ -76,7 +76,7 @@ Colours are attn's palette names: `bg`, `panel`, `tile`, `elevated`, `selected`,
 `attn module guide types` lists every prop; the rest is below:
 
 - `ui.words` sets text as attn sets its own, in a type role: `page-title`, `heading`, `name`, `body`, `small`, `label`, `tag`, `mono`, `control` or `compose`. `ui.text` sets text by `size` and `weight`.
-- The parts attn draws (`ui.words`, `ui.button`, `ui.field`, `ui.switch`, `ui.well`, `ui.menu`, `ui.popover` and the list, agent, crew, bot and desktop parts below) keep attn's look: a prop that sets their fill, border, radius, shadow, opacity, padding or text style is an error, except `color` on `ui.words` and an `opacity` made with `ui.live`. Size and place them with `w`, `h`, `grow` and margins.
+- The parts attn draws (`ui.words`, `ui.ask`, `ui.button`, `ui.field`, `ui.switch`, `ui.well`, `ui.menu`, `ui.popover` and the list, agent, crew, bot and desktop parts below) keep attn's look: a prop that sets their fill, border, radius, shadow, opacity, padding or text style is an error, except `color` on `ui.words` and an `opacity` made with `ui.live`. Size and place them with `w`, `h`, `grow` and margins.
 - Colours follow the person's colour scheme; the phone draws attn's default. The palette also names `separator` (a border with no colour gets it) and `dimmed` (ages and keys).
 - To look like attn's sidebar, build a list from `ui.listRow`, `ui.head`, `ui.foldRow`, `ui.note`, `ui.gap` and `ui.pill` in a `ui.column`. A `store.list`'s `row` returns a `ui.listRow` or `ui.agentRow`, and its `head` a `ui.head`.
 - `ui.listRow` and `ui.head`: `onControl` and `onAction` hear the control's `event.key` and, for a `ui.menu` or `ui.popover` beside it, `event.anchor`. In a `ui.list`, a row takes no `onPress` and passes `atCursor = at.selected`.
@@ -90,8 +90,9 @@ Colours are attn's palette names: `bg`, `panel`, `tile`, `elevated`, `selected`,
 - `ui.icon`: draws attn's icons by name, including the delegation role marks `role-*` that `attn module guide types` lists.
 - `ui.drop`: takes tile drops in a sidebar screen (`desktop` id). Read `store.of("attn").read.value("drag", "from")` and `"to"` while a drag is active to highlight source and target.
 - `ui.dragFile`: `{ key, path, onPress }` lets the person drag its children into another app, such as Finder, as a copy of the file at `path`: the full path of a regular file, not a folder or a symbolic link, on the home's machine. A child with an `onPress` of its own keeps the press and does not drag, so for a row that both opens and drags, put `onPress` on `ui.dragFile`. It drags only while `tile_calls_enabled` is on, in attn's desktop app on the home's machine; elsewhere the children draw and press as usual.
+- `ui.ask({ key, ask })`: draws the open ask with that id for the user to answer in place. It draws an answered ask, with its answer, only in the screen whose subject names it, and nothing for any other id.
 - `ui.field`: state persists across module reloads by `(screen, key)`. With `lines = n`, Return inserts a newline and Cmd/Ctrl+Return calls `onSubmit`. To keep a draft when a command is refused, omit `clears` and call `attn.setText(key, "")` only when `outcome == "ok"`. Show the refusal with `failed = true` and a `ui.refusal` under the field. Pasted images fire `onPaste` with `{ kind = "image", width, height, src }` (saved under `ATTN_MODULE_FILES`, or `{ error }` over 20 MB); pass `src` to `ui.image` or a module command (commands wait for pasted uploads before running).
-- `ui.image`: `w` and `h` are required in points so layout does not jump. `src` is a relative path in `ATTN_MODULE_FILES` or bundled inside the module folder (max ~6 MB; PNG/JPEG/GIF/WebP/AVIF/BMP/ICO/SVG; animations show frame 1). `alt` renders on missing/unsupported files and on the phone.
+- `ui.image`: `w` and `h` are required in points so layout does not jump. `src` is a relative path in `ATTN_MODULE_FILES` or bundled inside the module folder (PNG/JPEG/GIF/WebP/AVIF/BMP/ICO/SVG; animations show frame 1). `alt` renders on missing/unsupported files and on the phone.
 - `ui.well` groups a head and a `ui.list({ scrollY = false })`.
 - `ui.canvas`: `{ key, onPointer }` shows the drawing returned by `attn.canvas(key)` (key required, up to 16 canvases). `attn.keyHeld(name)` reports whether a key listed in `ui.keys` is currently held while the screen has focus.
 
@@ -105,8 +106,8 @@ Screens write their own module's data with `store.put(...parts, value)` and `sto
 
 ## When it goes wrong
 
-- A save runs with no command. One with a problem does not run: `attn module show <module>` lists each problem with its file and line.
+- A push with a problem changes nothing and lists each problem with its file and line. A save in the module's own folder with a problem does not run, and `attn module show <module>` lists its problems.
 - An error in a handler or an `order` function leaves the screen drawn. A tile and the sidebar show the error above the screen; the title bar and a chat card do not. `attn module show <module>` lists a script's errors and warnings only while a desktop window shows the screen. Phone screens report neither there.
 - An `order` function that errors omits its item and reports the error once.
 - A warning names a prop or colour that the screen ignored, such as ``unknown prop `p` (ignored)``, or holds text the script passed to `warn`. The screen still draws, and only `attn module show` lists warnings.
-- Scripts run under strict CPU and memory limits: keep heavy work out of `render`, `order`, and `row`.
+- Scripts run under strict CPU and memory limits: keep heavy work out of `render`, `order`, and `row`. A screen's script has 4 MB of memory, which a few thousand rows of data fill.

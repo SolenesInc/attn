@@ -79,6 +79,9 @@ func (d *Daemon) serveRunCommand(ctx context.Context, conn net.Conn, msg *protoc
 		return
 	}
 	reply, after := d.runCommand(ctx, caller, msg.Command, msg.Args)
+	if after != nil {
+		defer d.clock.Hold()()
+	}
 	if err := json.NewEncoder(conn).Encode(reply); err != nil {
 		d.logf("run_command %s: writing response: %v", msg.Command, err)
 	}
@@ -207,4 +210,10 @@ func (d *Daemon) runCommand(ctx context.Context, c command.Caller, name string, 
 		return response, then.After
 	}
 	return command.Response(result, refusal), nil
+}
+
+func (d *Daemon) registerCatalogCommands(commands *commandRegistry) {
+	onSocketCall(commands, protocol.CmdRunCommand, servedInRecovery, func(call socketCall, msg *protocol.RunCommandMessage) {
+		d.serveRunCommand(call.ctx, call.conn, msg, command.Caller{Session: call.caller, Profile: call.profile})
+	})
 }

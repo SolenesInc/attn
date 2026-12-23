@@ -248,7 +248,8 @@ func moveInfo(record homemove.Record) protocol.HomeMove {
 	return info
 }
 
-func (d *Daemon) handleHomeMove(ctx context.Context, conn net.Conn, msg *protocol.HomeMoveMessage, caller protocol.SessionID) {
+func (d *Daemon) handleHomeMove(call socketCall, msg *protocol.HomeMoveMessage) {
+	ctx, conn, caller := call.ctx, call.conn, call.caller
 	encoder := json.NewEncoder(conn)
 	answered := false
 	move, exit, err := d.homeMoveCommand(ctx, msg, func(progress protocol.HomeMoveProgress) {
@@ -285,7 +286,7 @@ func (d *Daemon) handleHomeMove(ctx context.Context, conn net.Conn, msg *protoco
 	}
 }
 
-func (d *Daemon) handleHomeMoveStatus(conn net.Conn) {
+func (d *Daemon) handleHomeMoveStatus(conn net.Conn, _ *protocol.HomeMoveStatusMessage) {
 	move, err := d.homeMoveStatus()
 	if err != nil {
 		d.sendError(conn, err.Error())
@@ -333,19 +334,41 @@ func (d *Daemon) homeMoveStatus() (protocol.HomeMove, error) {
 	return moveInfo(record), nil
 }
 
-func (d *Daemon) handleHomeMoveWS(client *wsClient, requestID string, run func(context.Context) (protocol.HomeMove, bool, error)) {
-	d.life.Go("homeMoveWS", func() {
-		move, exit, err := run(d.life.Context())
-		d.sendToClient(client, homeMoveResult(requestID, move, err))
-		if exit {
-			client.closeSendChannel()
-			<-client.written
-			exitForMove()
+func (d *Daemon) handleHomeMoveRequestWS(client *wsClient, msg *protocol.HomeMoveMessage) {
+	requestID := protocol.Deref(msg.RequestID)
+	report := func(progress protocol.HomeMoveProgress) {
+		d.sendToClient(client, protocol.HomeMoveProgressMessage{Event: protocol.EventHomeMoveProgress, RequestID: requestID, ID: progress.ID, Step: progress.Step, Bytes: progress.Bytes, Total: progress.Total, Waiting: progress.Waiting})
+	}
+	d.answerHomeMove(client, requestID, func(ctx context.Context) (protocol.HomeMove, bool, error) { return d.homeMoveCommand(ctx, msg, report) })
+}
+
+func (d *Daemon) handleHomeMoveStatusWS(client *wsClient, msg *protocol.HomeMoveStatusMessage) {
+	d.answerHomeMove(client, protocol.Deref(msg.RequestID), func(ctx context.Context) (protocol.HomeMove, bool, error) {
+		if protocol.Deref(msg.Wait) {
+			move, err := d.homeMoveStatusOnceEnded(ctx)
+			return move, false, err
 		}
+		move, err := d.homeMoveStatus()
+		return move, false, err
 	})
 }
 
-func (d *Daemon) handleHomeMoveRollback(ctx context.Context, conn net.Conn) {
+func (d *Daemon) handleHomeMoveRollbackWS(client *wsClient, msg *protocol.HomeMoveRollbackMessage) {
+	d.answerHomeMove(client, protocol.Deref(msg.RequestID), d.rollbackHomeMove)
+}
+
+func (d *Daemon) answerHomeMove(client *wsClient, requestID string, run func(context.Context) (protocol.HomeMove, bool, error)) {
+	move, exit, err := run(d.life.Context())
+	d.sendToClient(client, homeMoveResult(requestID, move, err))
+	if exit {
+		client.closeSendChannel()
+		<-client.written
+		exitForMove()
+	}
+}
+
+func (d *Daemon) handleHomeMoveRollback(call socketCall, _ *protocol.HomeMoveRollbackMessage) {
+	ctx, conn := call.ctx, call.conn
 	move, exit, err := d.rollbackHomeMove(ctx)
 	if err != nil {
 		d.sendError(conn, err.Error())

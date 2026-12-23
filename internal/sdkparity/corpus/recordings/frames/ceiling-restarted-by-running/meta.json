@@ -1,9 +1,9 @@
 {
   "scenario": "frames/ceiling-restarted-by-running",
   "scenario_sha256": "bd0624f01e3d002d330f08be4de9161d260113536ff74f54fc58be9372fe4a3e",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 3762,
+  "duration_ms": 3704,
   "identical_runs": 10
 }

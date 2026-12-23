@@ -1,8 +1,7 @@
-use std::sync::{Arc, Mutex};
-
 use attn_protocol::{
-    AttachmentGetResult, AttachmentPutResult, AttachmentResult, AttachmentResultMessage,
+    AttachmentPutResult, AttachmentResult, AttachmentResultMessage, TileRequestMessage,
 };
+use attn_testkit::tree::{below, pane, tile};
 use attn_testkit::{Answer, Daemon, Request, Target, World, message};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -10,13 +9,14 @@ use rune::{ClipboardContent, ClipboardImage, Key};
 use serde_json::{Value, json};
 
 use super::chat_tile::{
-    SESSION, change, chat_session, emit, idle, press, press_chord, rows, start_as, talked, timeline,
+    SESSION, change, chat_session, emit, idle, press, press_chord, rows, start_as, start_with,
+    talked, timeline,
 };
 
 const COMPOSER: &str = "tile.c.chat.composer";
-const TRAY: &str = "tile.c.chat.pictures";
+const TRAY: &str = "tile.c.chat.attached";
 
-fn png(width: u32, height: u32) -> Vec<u8> {
+pub(super) fn png(width: u32, height: u32) -> Vec<u8> {
     let pixels: Vec<u8> = (0..width * height)
         .flat_map(|i| [(i % 251) as u8, (i % 241) as u8, 90, 255])
         .collect();
@@ -36,7 +36,7 @@ fn answered(request: &Request, result: AttachmentResult) -> Value {
     })
 }
 
-fn taken(request: &Request) -> Value {
+pub(super) fn taken(request: &Request) -> Value {
     let chunk = STANDARD.decode(request["data_base64"].as_str().unwrap());
     let offset = request["offset"].as_i64().unwrap();
     answered(
@@ -173,7 +173,7 @@ fn a_pasted_picture_goes_with_the_words_once_it_is_uploaded_and_a_removed_one_do
     emit(&mut world, 1, true, timeline(Value::Array(after), idle()));
     assert!(draws(&world, &kept), "the sent message shows its picture");
     assert!(
-        world.daemon.sent_of("attachment_get").is_empty(),
+        world.daemon.sent_of("file_open").is_empty(),
         "drawn from the bytes the app pasted"
     );
 }
@@ -256,27 +256,9 @@ fn stashed_words_leave_their_pictures_in_the_composer_and_come_back_beside_them(
 }
 
 #[test]
-fn a_message_sent_before_the_app_started_shows_its_picture_read_from_the_home_in_chunks() {
+fn a_message_sent_before_the_app_started_shows_its_picture_read_once_from_the_home() {
     let daemon = Daemon::scripted();
-    let shot = Arc::new(png(600, 400));
-    let reads = Arc::new(Mutex::new(0));
-    let (held, counted) = (shot.clone(), reads.clone());
-    daemon.on("attachment_get", move |request| {
-        *counted.lock().unwrap() += 1;
-        let start = request["offset"].as_i64().unwrap() as usize;
-        let end = (start + held.len() / 2 + 1).min(held.len());
-        answered(
-            request,
-            AttachmentResult {
-                download: Some(AttachmentGetResult {
-                    data_base64: STANDARD.encode(&held[start..end]),
-                    next_offset: end as i64,
-                    eof: end == held.len(),
-                }),
-                ..AttachmentResult::default()
-            },
-        )
-    });
+    daemon.on_file_open(|_| Ok(png(600, 400)));
     let mut world = start_as(daemon, chat_session(None));
     let sent = json!([{"_tag": "user", "id": "u1", "entry": 1, "text": "", "pictures": [picture("p1", 600, 400)]}]);
     emit(&mut world, 1, true, timeline(sent, idle()));
@@ -286,8 +268,54 @@ fn a_message_sent_before_the_app_started_shows_its_picture_read_from_the_home_in
         draws(&world, "p1"),
         "the picture shows with no words beside it"
     );
-    assert_eq!(*reads.lock().unwrap(), 2, "read once, in two chunks");
+    let reads: Vec<Value> = (world.daemon.sent_of("file_open").iter())
+        .map(|r| r["address"].clone())
+        .collect();
+    assert_eq!(reads, [json!({"attachment": {"id": "p1"}})]);
     assert!(world.runtime_is_at_rest(), "a shown picture stops the app");
+}
+
+#[test]
+fn an_agents_shot_of_a_chat_out_of_view_waits_for_its_pictures() {
+    let daemon = Daemon::scripted();
+    let magenta: Vec<u8> = [255, 0, 255, 255].repeat(120 * 80);
+    let shot = ClipboardImage::from_rgba(120, 80, &magenta)
+        .unwrap()
+        .png()
+        .to_vec();
+    daemon.on_file_open(move |_| Ok(shot.clone()));
+    let mut world = start_with(daemon, chat_session(None), |mut state| {
+        let desktop = &mut state.desktops.as_mut().unwrap()[0];
+        let mut stack = below(tile("m1", "machines"), pane("c"));
+        stack["children"][0]["accordion"] = true.into();
+        desktop.tree_json = stack.to_string();
+        desktop.active_pane_id = "m1".into();
+        state
+    });
+    world.open_desktop();
+    world.daemon.emit(TileRequestMessage {
+        action: "shot".into(),
+        request_id: "chat".into(),
+        desktop_id: "work/desktop_1".into(),
+        tile_id: "c".into(),
+        ..TileRequestMessage::new()
+    });
+    world.settle();
+    let sent = json!([{"_tag": "user", "id": "u1", "entry": 1, "text": "", "pictures": [picture("p1", 120, 80)]}]);
+    emit(&mut world, 1, true, timeline(sent, idle()));
+    world.present();
+
+    let answer = world.daemon.sent_of("tile_result").remove(0);
+    let png = STANDARD
+        .decode(answer["png"].as_str().unwrap_or_else(|| panic!("{answer}")))
+        .unwrap();
+    let pictured = image::load_from_memory(&png).unwrap().to_rgba8();
+    assert!(
+        pictured
+            .pixels()
+            .any(|p| p.0[0] > 100 && p.0[1] < 50 && p.0[2] > 100),
+        "the chat's picture is missing"
+    );
 }
 
 #[test]

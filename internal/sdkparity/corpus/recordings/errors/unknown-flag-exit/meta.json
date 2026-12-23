@@ -1,9 +1,9 @@
 {
   "scenario": "errors/unknown-flag-exit",
   "scenario_sha256": "b54bc3510f96dadae2dfd08c911605d5fce5f53a13e3f14da4068ed961b8d758",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 306,
+  "duration_ms": 193,
   "identical_runs": 10
 }

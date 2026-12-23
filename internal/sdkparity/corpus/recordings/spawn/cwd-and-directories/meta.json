@@ -1,9 +1,9 @@
 {
   "scenario": "spawn/cwd-and-directories",
   "scenario_sha256": "e3bb37a827331aadfb7c1fc12d0b350b7a8949b53ce485c66ace9036de5ebbba",
-  "sdk": "0.3.353",
-  "cli": "2.1.353",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 435,
+  "duration_ms": 307,
   "identical_runs": 10
 }
