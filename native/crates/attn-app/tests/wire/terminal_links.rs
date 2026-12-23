@@ -48,6 +48,11 @@ fn click(world: &mut World, col: u16, row: u16) {
     });
 }
 
+fn notice(world: &World) -> Option<String> {
+    let node = world.screen().find(Target::key("notice.text"))?;
+    node.name
+}
+
 fn opened(world: &mut World) -> Vec<String> {
     world.opened_links()
 }
@@ -318,8 +323,7 @@ fn an_editor_setting_that_names_no_program_never_types_the_clicked_file_as_the_c
 }
 
 #[test]
-fn a_markdown_link_opens_in_a_tile_for_the_terminals_agent_and_with_the_system_when_the_daemon_cannot()
- {
+fn a_markdown_link_opens_in_a_tile_for_the_terminals_agent_and_says_why_when_the_daemon_cannot() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("my notes.md"), "").unwrap();
     std::fs::write(dir.path().join("plan.md"), "").unwrap();
@@ -373,7 +377,13 @@ fn a_markdown_link_opens_in_a_tile_for_the_terminals_agent_and_with_the_system_w
         world.daemon.sent_of("open_markdown")[1]["path"],
         json!(format!("{root}/plan.md"))
     );
-    assert_eq!(opened(&mut world), [format!("file://{root}/plan.md")]);
+    assert_eq!(opened(&mut world), Vec::<String>::new());
+    assert_eq!(
+        notice(&world),
+        Some(format!(
+            "Could not open {root}/plan.md: no desktop to show it on"
+        ))
+    );
 
     click(&mut world, 16, 0);
     assert_eq!(
@@ -382,6 +392,7 @@ fn a_markdown_link_opens_in_a_tile_for_the_terminals_agent_and_with_the_system_w
         "a hyperlink with no scheme names a file beside the session"
     );
     assert_eq!(opened(&mut world), Vec::<String>::new());
+    world.advance(Duration::from_secs(6));
     assert!(world.runtime_is_at_rest());
 }
 
@@ -391,12 +402,6 @@ fn an_outpost_sessions_urls_underline_and_a_click_on_a_path_or_file_url_names_th
     world.open_desktop();
     output(&world, 1, b"src/main.go:12:3 https://example.test\r\n");
     world.settle();
-    let notice = |world: &World| {
-        world
-            .screen()
-            .find(Target::key("notice.text"))
-            .and_then(|n| n.name)
-    };
 
     hover(&mut world, 2, 0);
     assert_eq!(underlines(&mut world), Vec::<(u64, [u64; 2])>::new());
@@ -444,12 +449,6 @@ fn a_click_on_a_wrapped_or_home_relative_path_on_a_home_elsewhere_names_the_path
 ",
     );
     world.settle();
-    let notice = |world: &World| {
-        world
-            .screen()
-            .find(Target::key("notice.text"))
-            .and_then(|n| n.name)
-    };
 
     accelerator(&mut world, true);
     click(&mut world, 2, 0);
@@ -507,6 +506,13 @@ fn with_the_home_on_another_machine_a_markdown_link_in_a_terminal_on_this_one_op
         (&asked["path"], &asked["host"]),
         (&json!(format!("{root}/plan.md")), &json!("mac"))
     );
-    assert_eq!(opened(&mut world), [format!("file://{root}/plan.md")]);
+    assert_eq!(opened(&mut world), Vec::<String>::new());
+    assert_eq!(
+        notice(&world),
+        Some(format!(
+            "Could not open {root}/plan.md: no desktop to show it on"
+        ))
+    );
+    world.advance(Duration::from_secs(6));
     assert!(world.runtime_is_at_rest());
 }

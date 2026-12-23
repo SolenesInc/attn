@@ -1866,6 +1866,14 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
         {
             crate::markdown::links::open_external(state, &url, true, tx)
         }
+        links::NoteLink::External(url)
+            if crate::markdown::links::file_url(&url)
+                .is_some_and(|path| crate::markdown::links::is_markdown(&path)) =>
+        {
+            if let Some(path) = crate::markdown::links::file_url(&url) {
+                crate::opener::open_markdown(state, path, host, None, tx);
+            }
+        }
         links::NoteLink::External(url) if !url.is_empty() => {
             let machines = crate::machine::Machines::of(&state.facts);
             match crate::markdown::links::file_url(&url)

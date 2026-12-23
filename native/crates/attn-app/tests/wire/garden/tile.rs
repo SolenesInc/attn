@@ -504,7 +504,9 @@ fn a_seed_tile_copies_and_opens_a_file_its_body_links_as_the_seeds_own_file() {
     use attn_protocol::{SeedFileTargetResult, SeedFileTargetResultMessage};
     let linked = || {
         with(seed("s-link11", "Linked plan"), |s| {
-            s.body = "Read [the report](report.pdf), not [the script](run.command).\n".into()
+            s.body = "Read [the report](report.pdf), not [the script](run.command).\n\n\
+                      Then [the notes](notes.md) and [the plan](file:///repo/plan.md).\n"
+                .into()
         })
     };
     let daemon = Daemon::scripted().state(InitialStateMessage {
@@ -579,6 +581,16 @@ fn a_seed_tile_copies_and_opens_a_file_its_body_links_as_the_seeds_own_file() {
         world.opened_links(),
         vec!["file:///notebook/seeds/s-link11/report.pdf".to_owned()]
     );
+
+    for link in ["the notes", "the plan"] {
+        world.gesture(|app| app.click(Target::role("link").name(link)));
+        world.settle();
+    }
+    let read: Vec<_> = (world.daemon.sent_of("open_markdown").iter())
+        .map(|sent| sent["path"].clone())
+        .collect();
+    assert_eq!(read, ["/notebook/seeds/s-link11/notes.md", "/repo/plan.md"]);
+    assert!(world.opened_links().is_empty());
 }
 
 #[test]

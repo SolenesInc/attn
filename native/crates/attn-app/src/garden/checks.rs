@@ -428,8 +428,12 @@ impl Sheet<'_> {
                 continue;
             };
             let seed = here.id.clone();
+            let mut button = quiet(evidence_label(piece));
+            if let Some(help) = opens.help() {
+                button = button.help(help);
+            }
             shown = shown.child(
-                quiet(evidence_label(piece))
+                button
                     .on_press_tx(move |state: &mut State, tx: &mut Tx| {
                         super::files::open_evidence(state, &seed, &opens, tx)
                     })

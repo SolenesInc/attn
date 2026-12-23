@@ -1093,6 +1093,61 @@ fn an_asks_seed_opens_in_the_panel_beside_the_question_and_reveal_takes_it_to_th
 }
 
 #[test]
+fn a_seeds_markdown_files_open_in_the_panel_beside_the_question() {
+    let mut world = start_with_seeds(
+        vec![landing()],
+        vec![session("successor", "working")],
+        vec![migration(Some("successor"))],
+    );
+    world.daemon.on("seed_document_get", |r| {
+        message(SeedDocumentGetResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            success: true,
+            document: Some(SeedDocument {
+                seed: migration(Some("successor")),
+                files: vec![attn_protocol::SeedFile {
+                    filename: "review.md".into(),
+                    relative_target: "review.md".into(),
+                    size: 8,
+                    modified_at: "2026-11-13T09:00:00Z".into(),
+                }],
+                references: vec![attn_protocol::SeedLinkedDocument {
+                    kind: "markdown_file".into(),
+                    path: Some("/repo/plan.md".into()),
+                    ..attn_protocol::SeedLinkedDocument::default()
+                }],
+                ..SeedDocument::default()
+            }),
+            ..SeedDocumentGetResultMessage::new()
+        })
+    });
+    world.daemon.on("seed_file_target", |r| {
+        serde_json::json!({
+            "event": "seed_file_target_result",
+            "request_id": r["request_id"],
+            "success": true,
+            "result": {"relative_target": "review.md", "path": "/notebook/seeds/s-cache1/review.md"},
+        })
+    });
+    open_sheet(&mut world);
+
+    for (file, path) in [
+        ("file.review.md", "/notebook/seeds/s-cache1/review.md"),
+        ("reference.0", "/repo/plan.md"),
+    ] {
+        click(&mut world, "asks.open-seed");
+        let button = format!("asks.panel.seed.{file}.open");
+        click(&mut world, &button);
+        assert!(has(&world, "asks.sheet"), "Asks stays open");
+        assert!(!has(&world, "asks.panel.seed.head.title"), "{path} shows");
+        let read = world.daemon.sent_of("tile_document_read");
+        assert_eq!(read.last().unwrap()["path"], path);
+    }
+    assert!(world.daemon.sent_of("open_markdown").is_empty());
+    assert!(world.opened_links().is_empty());
+}
+
+#[test]
 fn the_sheet_opens_over_the_garden_and_escape_closes_the_sheet_before_the_garden() {
     let mut world = start_with_seeds(
         vec![landing()],

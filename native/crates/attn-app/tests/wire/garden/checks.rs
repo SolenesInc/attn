@@ -399,16 +399,15 @@ fn opens_each_piece_of_evidence_where_the_seeds_files_open_it_and_leaves_unknown
     assert_eq!(
         world.opened_links(),
         [
-            "file:///notebook/seeds/s-judge1/notes.md",
             "https://ci.example.test/run/9",
             "https://github.com/acme/app/pull/12",
         ]
     );
     press(&mut world, 3);
-    assert_eq!(
-        world.daemon.sent_of("open_markdown")[0]["path"],
-        "/repo/plan.md"
-    );
+    let read: Vec<_> = (world.daemon.sent_of("open_markdown").iter())
+        .map(|sent| sent["path"].clone())
+        .collect();
+    assert_eq!(read, ["/notebook/seeds/s-judge1/notes.md", "/repo/plan.md"]);
     assert!(
         world
             .screen()

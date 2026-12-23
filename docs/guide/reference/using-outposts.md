@@ -92,9 +92,10 @@ That app names the home's machine where it would name This Mac: on tiles, in the
 launcher and in the palette (Cmd+P), and `home:` names it. Files on the home
 don't open on this machine. **Open in editor** and Cmd-clicked paths in a home
 shell name the home and open nothing here; a markdown link opens in a tile from
-the home. A seed's files are in this machine's copy of the Notebook, so **Open**
-and **Reveal** on them open that copy, and say so when the copy hasn't synced
-yet. **Move out** on a seed's file, and
+the home, and so do a seed's markdown files and pictures. This machine's copy of
+the Notebook holds the seed's files too: **Open in default app** on any other
+type, and **Reveal** on any file, use that copy, and say so when it hasn't
+synced yet. **Move out** on a seed's file, and
 **Move into seed** or **Copy into seed** with a file you choose, move the file
 between the seed and this machine's disk. **Browse** beside a folder the home
 reads, such as the projects folder, the Notebook folder, a plugin's source, an

@@ -13,7 +13,7 @@ use super::spot::Spot;
 use super::view::quiet;
 use crate::State;
 use crate::file_openers::Openers;
-use crate::markdown::links::{open_in_tile, opens_here};
+use crate::markdown::links::{SeedFileOpens, open_seed_path, opens_here};
 use crate::requests::Refused;
 
 struct Presented {
@@ -155,12 +155,18 @@ impl Sheet<'_> {
         let mut actions = Inline::tight();
         let target = file.relative_target.clone();
         if opens_here(&file.filename, &self.readings.openers) {
+            let how = SeedFileOpens::of(&file.filename, &self.readings.openers);
             let (opened, target) = (spot.clone(), target.clone());
+            let label = if how == SeedFileOpens::DefaultApp {
+                IN_DEFAULT_APP
+            } else {
+                "Open"
+            };
             actions = actions.child(
-                quiet("Open")
+                quiet(label)
                     .disabled(shown.busy)
                     .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                        open_kept(&opened, state, &target, Show::Open, tx)
+                        open_kept(&opened, state, &target, Show::Open(how), tx)
                     })
                     .build(t)
                     .key(spot.key("open"))
@@ -309,18 +315,29 @@ impl Sheet<'_> {
     }
 }
 
+const IN_DEFAULT_APP: &str = "Open in default app";
+
 #[derive(Clone, Copy)]
 pub(super) enum Show {
-    Open,
+    Open(SeedFileOpens),
     Reveal,
+}
+
+impl Show {
+    fn host(self, state: &State) -> Option<String> {
+        match self {
+            Show::Open(how) => how.host(state),
+            Show::Reveal => crate::machine::Machines::of(&state.facts).app_host(),
+        }
+    }
 }
 
 fn open_kept(spot: &Spot, state: &mut State, target: &str, how: Show, tx: &mut Tx) {
     let (seed_id, relative_target) = (spot.seed().to_owned(), target.to_owned());
-    let host = crate::machine::Machines::of(&state.facts).app_host();
+    let host = how.host(state);
     let at = host.clone();
     let home = spot.key(match how {
-        Show::Open => "open",
+        Show::Open(_) => "open",
         Show::Reveal => "reveal",
     });
     spot.send_as(
@@ -348,6 +365,18 @@ pub(super) enum Opens {
     Markdown(String),
 }
 
+impl Opens {
+    pub(super) fn help(&self) -> Option<&'static str> {
+        let Opens::Kept { how, .. } = self else {
+            return None;
+        };
+        match how {
+            Show::Open(SeedFileOpens::DefaultApp) => Some(IN_DEFAULT_APP),
+            _ => None,
+        }
+    }
+}
+
 pub(super) fn opens(
     evidence: &SeedCheckEvidence,
     document: Option<&SeedDocument>,
@@ -360,7 +389,7 @@ pub(super) fn opens(
     let document = document?;
     if let Some(kept) = document.files.iter().find(|a| a.filename == named) {
         let how = if opens_here(&kept.filename, openers) {
-            Show::Open
+            Show::Open(SeedFileOpens::of(&kept.filename, openers))
         } else {
             Show::Reveal
         };
@@ -395,7 +424,7 @@ pub(super) fn open_evidence(state: &mut State, seed: &str, opens: &Opens, tx: &m
     match opens {
         Opens::Kept { target, how } => {
             let (seed_id, relative_target, how) = (seed.to_owned(), target.clone(), *how);
-            let host = crate::machine::Machines::of(&state.facts).app_host();
+            let host = how.host(state);
             let at = host.clone();
             state.act(
                 |request_id| target_of(seed_id, relative_target, host, request_id),
@@ -440,22 +469,17 @@ fn target_of(
 }
 
 fn show(state: &mut State, path: &str, host: Option<&str>, how: Show, tx: &mut Tx) {
-    if matches!(how, Show::Open) && host.is_none() && open_in_tile(state, path, None, tx) {
-        return;
-    }
-    if let Some(refusal) = crate::machine::Machines::of(&state.facts).refuse_open(path, host) {
-        return state.window.notify(refusal, tx);
-    }
     let shown = match how {
-        Show::Open => tx
-            .open_uri(&attn_term::links::file_url(path))
-            .map_err(|e| e.to_string()),
-        Show::Reveal => tx.reveal_path(path).map_err(|e| e.to_string()),
+        Show::Open(how) => open_seed_path(state, how, path.to_owned(), host, None, tx),
+        Show::Reveal => match crate::machine::Machines::of(&state.facts).refuse_open(path, host) {
+            Some(refusal) => Err(refusal),
+            None => tx.reveal_path(path).map_err(|why| format!("{path}: {why}")),
+        },
     };
     if let Err(why) = shown {
         state
             .window
-            .notify(format!("Could not show {path}: {why}"), tx);
+            .notify(format!("Could not show the seed's file: {why}"), tx);
     }
 }
 

@@ -335,31 +335,20 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
         return;
     }
     if let (Some(seed_id), Some(relative_target)) = (&document.seed, document.seed_file(href)) {
-        let at = crate::machine::Machines::of(&state.facts).app_host();
+        let how = SeedFileOpens::of(&decoded(&relative_target), &state.readings.openers);
+        let host = how.host(state);
         let beside = document.tile.clone();
         let request = SeedFile {
             seed_id: seed_id.clone(),
             relative_target,
             purpose: "link",
             verb: "open",
+            host: host.clone(),
         };
         return request.ask(
             state,
             move |state, path, tx| {
-                if at.is_none() && open_in_tile(state, &path, beside.as_ref(), tx) {
-                    return Ok(());
-                }
-                let machines = crate::machine::Machines::of(&state.facts);
-                match machines.refuse_open(&path, at.as_deref()) {
-                    None => tx
-                        .open_uri(&attn_term::links::file_url(&path))
-                        .map_err(|why| format!("{path}: {why}")),
-                    Some(_) if is_markdown(&path) => {
-                        open_markdown(state, path, None, None, tx);
-                        Ok(())
-                    }
-                    Some(refusal) => Err(refusal),
-                }
+                open_seed_path(state, how, path, host.as_deref(), beside.as_ref(), tx)
             },
             tx,
         );
@@ -427,10 +416,7 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
         (Some(Target::External(url)), _) => {
             open_external(state, &url, browser == Browser::Tile, tx)
         }
-        (Some(Target::Local(path)), away)
-            if is_markdown(&path)
-                && (crate::asks::is_open(state) || document.notebook_root.is_some()) =>
-        {
+        (Some(Target::Local(path)), away) if is_markdown(&path) => {
             let host = match away {
                 Some(away) => away.host.clone(),
                 None if document.notebook_root.is_some() => None,
@@ -490,6 +476,7 @@ fn copy(state: &mut State, document: &Document, href: &str, tx: &mut Tx) {
         relative_target,
         purpose: "file",
         verb: "copy",
+        host: crate::machine::Machines::of(&state.facts).app_host(),
     };
     request.ask(
         state,
@@ -506,6 +493,67 @@ struct SeedFile {
     relative_target: String,
     purpose: &'static str,
     verb: &'static str,
+    host: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SeedFileOpens {
+    ChosenTile,
+    Reader,
+    Gallery,
+    DefaultApp,
+}
+
+impl SeedFileOpens {
+    pub(crate) fn of(name: &str, openers: &Openers) -> SeedFileOpens {
+        if openers.tile(name).is_some() {
+            SeedFileOpens::ChosenTile
+        } else if is_markdown(name) {
+            SeedFileOpens::Reader
+        } else if is_image(name) && !openers.chose_system(name) {
+            SeedFileOpens::Gallery
+        } else {
+            SeedFileOpens::DefaultApp
+        }
+    }
+
+    pub(crate) fn host(self, state: &State) -> Option<String> {
+        match self {
+            SeedFileOpens::Reader | SeedFileOpens::Gallery => None,
+            SeedFileOpens::ChosenTile | SeedFileOpens::DefaultApp => {
+                crate::machine::Machines::of(&state.facts).app_host()
+            }
+        }
+    }
+}
+
+pub(crate) fn open_seed_path(
+    state: &mut State,
+    how: SeedFileOpens,
+    path: String,
+    host: Option<&str>,
+    beside: Option<&attn_client::TileKey>,
+    tx: &mut Tx,
+) -> Result<(), String> {
+    match how {
+        SeedFileOpens::Reader => {
+            open_markdown(state, path, None, None, tx);
+            return Ok(());
+        }
+        SeedFileOpens::Gallery => {
+            super::gallery::open_file(state, path, tx);
+            return Ok(());
+        }
+        SeedFileOpens::ChosenTile | SeedFileOpens::DefaultApp => {}
+    }
+    if host.is_none() && open_in_tile(state, &path, beside, tx) {
+        return Ok(());
+    }
+    if let Some(refusal) = crate::machine::Machines::of(&state.facts).refuse_open(&path, host) {
+        return Err(refusal);
+    }
+    tx.open_uri(&attn_term::links::file_url(&path))
+        .map_err(|why| format!("{path}: {why}"))
 }
 
 impl SeedFile {
@@ -520,8 +568,8 @@ impl SeedFile {
             relative_target,
             purpose,
             verb,
+            host,
         } = self;
-        let host = crate::machine::Machines::of(&state.facts).app_host();
         state.ask(
             |request_id| SeedFileTargetMessage {
                 seed_id,
@@ -553,7 +601,7 @@ impl SeedFile {
     }
 }
 
-fn open_markdown(
+pub(crate) fn open_markdown(
     state: &mut State,
     path: String,
     host: Option<String>,

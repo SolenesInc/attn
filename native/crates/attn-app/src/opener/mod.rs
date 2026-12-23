@@ -461,11 +461,11 @@ pub(crate) fn open_markdown(
     session: Option<String>,
     tx: &mut Tx,
 ) {
-    let asked = (path.clone(), host.clone());
+    let asked = path.clone();
     state.ask(
         |id| OpenMarkdownMessage {
-            path: asked.0,
-            host: asked.1,
+            path: asked,
+            host,
             session_id: session,
             request_id: Some(id),
             ..OpenMarkdownMessage::new()
@@ -474,24 +474,17 @@ pub(crate) fn open_markdown(
             let opened = answer
                 .outcome()
                 .map(|reply| reply.parse::<OpenMarkdownResultMessage>());
-            let here = crate::machine::Machines::of(&state.facts).on_app_machine(host.as_deref());
-            match (opened, here) {
-                (Ok(Some(result)), _) => {
+            match opened {
+                Ok(Some(result)) => {
                     if let (Some(desktop), Some(tile)) = (result.desktop_id, result.tile_id) {
+                        crate::shell::uncover_tiles(state, tx);
                         crate::dispatch(state, crate::Action::OpenTile { desktop, tile }, tx);
                     }
                 }
-                (Ok(None), _) => {}
-                (Err(why), false) => state
+                Ok(None) => {}
+                Err(why) => state
                     .window
                     .notify(format!("Could not open {path}: {why}"), tx),
-                (Err(_), true) => {
-                    if let Err(why) = tx.open_uri(&attn_term::links::file_url(&path)) {
-                        state
-                            .window
-                            .notify(format!("Could not open {path}: {why}"), tx);
-                    }
-                }
             }
         },
         tx,

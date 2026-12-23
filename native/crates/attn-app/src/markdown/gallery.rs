@@ -392,13 +392,28 @@ pub(super) fn open(state: &mut State, ask: &str, path: &str, tx: &mut Tx) -> boo
     let Some(at) = pictures.iter().position(|(file, _)| file == path) else {
         return false;
     };
+    let pictures = pictures
+        .into_iter()
+        .map(|(path, alt)| {
+            let reader = Reader::Ask(ask.to_owned());
+            (Source { reader, path }, alt)
+        })
+        .collect();
+    show(state, pictures, at, tx);
+    true
+}
+
+pub(super) fn open_file(state: &mut State, path: String, tx: &mut Tx) {
+    let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
+    let reader = Reader::Tile { host: None };
+    show(state, vec![(Source { reader, path }, name)], 0, tx);
+}
+
+fn show(state: &mut State, pictures: Vec<(Source, String)>, at: usize, tx: &mut Tx) {
     let pictures: Vec<Picture> = pictures
         .into_iter()
-        .map(|(path, alt)| Picture {
-            source: Source {
-                reader: Reader::Ask(ask.to_owned()),
-                path,
-            },
+        .map(|(source, alt)| Picture {
+            source,
             alt,
             look: Look::Reading,
         })
@@ -427,7 +442,6 @@ pub(super) fn open(state: &mut State, ask: &str, path: &str, tx: &mut Tx) -> boo
     state
         .window
         .open_overlay_focus(crate::focus::Overlay::ImagePreview, KEY, false, ret, tx);
-    true
 }
 
 fn arrived(state: &mut State, source: Source, bytes: Option<Vec<u8>>) {
