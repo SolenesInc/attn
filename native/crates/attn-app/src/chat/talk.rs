@@ -166,6 +166,14 @@ impl Talk {
             .collect()
     }
 
+    fn load(&mut self, entry: &str) -> String {
+        self.compose([Message {
+            text: entry.to_owned(),
+            ..Message::default()
+        }]);
+        self.draft.text.clone()
+    }
+
     fn compose(&mut self, messages: impl IntoIterator<Item = Message>) {
         let mut rebuilt = composer_md::Rebuilt::default();
         let mut number = 0;
@@ -184,6 +192,18 @@ impl Talk {
                 chips.push(Chip::file(&file.id, &file.name));
                 self.files.retain(|held| held.id != file.id);
                 self.files.push(file);
+            }
+            for named in files::named_in(&message.text) {
+                let said = &message.text[named.at.clone()];
+                if chips.iter().all(|chip| chip.named != said) {
+                    let file = files::Attached::arrived(&named);
+                    chips.push(Chip {
+                        id: file.id.clone(),
+                        label: file.name.clone(),
+                        named: said.to_owned(),
+                    });
+                    self.files.push(file);
+                }
             }
             rebuilt.add(&message.text, &chips);
         }
@@ -994,7 +1014,7 @@ fn inbox_items(chat: &Chat) -> Vec<(String, bool)> {
             let steers = item.get("steer").and_then(Value::as_bool) == Some(true);
             let text = match item.get("from") {
                 Some(from) => super::rows::came_from(from),
-                None => one_line(item.get("text")?.as_str()?),
+                None => one_line(&files::by_name(item.get("text")?.as_str()?)),
             };
             let said = match super::pictures::of(item).len() {
                 0 => text,
@@ -1635,7 +1655,7 @@ fn step_history(state: &mut State, session: &str, up: bool) -> bool {
                 HistoryNav {
                     index: idx,
                     saved_draft: talk.draft.text.clone(),
-                    loaded: entries[idx].clone(),
+                    loaded: talk.load(&entries[idx]),
                 }
             }
             Some(nav) if nav.index > 0 => {
@@ -1643,12 +1663,11 @@ fn step_history(state: &mut State, session: &str, up: bool) -> bool {
                 HistoryNav {
                     index: idx,
                     saved_draft: nav.saved_draft.clone(),
-                    loaded: entries[idx].clone(),
+                    loaded: talk.load(&entries[idx]),
                 }
             }
             Some(_) => return true,
         };
-        talk.draft.replace_text(next_nav.loaded.clone());
         talk.history_nav = Some(next_nav);
         changed(state);
         true
@@ -1661,8 +1680,7 @@ fn step_history(state: &mut State, session: &str, up: bool) -> bool {
         }
         if nav.index + 1 < entries.len() {
             let idx = nav.index + 1;
-            let loaded = entries[idx].clone();
-            talk.draft.replace_text(loaded.clone());
+            let loaded = talk.load(&entries[idx]);
             talk.history_nav = Some(HistoryNav {
                 index: idx,
                 saved_draft: nav.saved_draft,
@@ -1728,7 +1746,7 @@ fn filtered_history(state: &State, pop: &HistoryPopover) -> Vec<String> {
     entries
         .into_iter()
         .filter(|entry| {
-            let lower = entry.to_lowercase();
+            let lower = files::by_name(entry).to_lowercase();
             terms.iter().all(|term| lower.contains(term))
         })
         .collect()
@@ -1783,13 +1801,14 @@ pub(super) fn history_popover_overlay(state: &State, pop: &HistoryPopover, t: &T
             .enumerate()
             .map(|(i, entry)| {
                 let chosen = entry.clone();
+                let said = files::by_name(entry);
                 ListRow::new(
                     format!("tile.{pane}.chat.history.item.{i}"),
-                    one_line(entry),
+                    one_line(&said),
                 )
                 .role("option")
                 .unfocusable()
-                .title(stash_snippet(entry))
+                .title(stash_snippet(&said))
                 .chosen(i == highlighted)
                 .cursor(i == highlighted)
                 .selected(i == highlighted)
@@ -1816,7 +1835,7 @@ pub(super) fn history_popover_overlay(state: &State, pop: &HistoryPopover, t: &T
                 .max_h(120.0)
                 .clip_fade_linear(0.0, 0.0, 0.0, 16.0)
                 .child(
-                    words(preview_text.clone(), Type::Body, t.text_primary)
+                    words(files::by_name(preview_text), Type::Body, t.text_primary)
                         .w_full()
                         .wrap(),
                 );

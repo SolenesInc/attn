@@ -110,12 +110,16 @@ func (s *Store) Read(p string) (content []byte, hash string, err error) {
 	return s.ReadWithLimit(p, MaxFileSize)
 }
 
-func (s *Store) File(p string) (abs string, info os.FileInfo, err error) {
+func (s *Store) Path(p string) (abs string, err error) {
 	rel, err := s.cleanRel(p, false)
 	if err != nil {
-		return "", nil, err
+		return "", err
 	}
-	abs, err = s.abs(rel)
+	return s.abs(rel)
+}
+
+func (s *Store) File(p string) (abs string, info os.FileInfo, err error) {
+	abs, err = s.Path(p)
 	if err != nil {
 		return "", nil, err
 	}

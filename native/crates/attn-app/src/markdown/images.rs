@@ -2,11 +2,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use attn_protocol::{
-    Ask, AskPictureAddress, FileAddress, ModuleFileAddress, NotebookFileAddress,
-    SeedFileTargetMessage, SeedFileTargetResultMessage,
-};
-use base64::Engine;
+use attn_protocol::{Ask, AskPictureAddress, FileAddress, ModuleFileAddress, NotebookFileAddress};
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use rune::{Cx, El, Icon, Image, ImageCache, Tx, el};
 use rune_kit::{ImageZoom, Preview, image_zoom};
@@ -17,7 +13,6 @@ use attn_client::TileKey;
 
 use crate::State;
 use crate::files;
-use crate::requests::Answer;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) struct Source {
@@ -27,12 +22,23 @@ pub(super) struct Source {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Reader {
-    Tile { host: Option<String> },
+    Tile {
+        host: Option<String>,
+    },
     Ask(String),
     Seed(String),
-    Notebook { root: Option<String> },
-    Module { profile: String, module: String },
+    Notebook {
+        root: Option<String>,
+    },
+    Module {
+        profile: String,
+        module: String,
+    },
     Chat(String),
+    Message {
+        session: String,
+        host: Option<String>,
+    },
 }
 
 /// The widest a picture sent to a chat draws in its message, in points.
@@ -227,6 +233,20 @@ impl Pictures {
 
     pub(crate) fn of_chat(&self, session: &str, id: &str) -> Option<Option<Image>> {
         self.get_by(Reader::Chat(session.to_owned()), id)
+    }
+
+    pub(crate) fn of_message(
+        &self,
+        session: &str,
+        host: Option<&str>,
+        paths: &[String],
+    ) -> HashMap<String, Option<Image>> {
+        (paths.iter())
+            .filter_map(|path| {
+                let source = of_message(session, host, path);
+                Some((path.clone(), self.get_by(source.reader, path)?))
+            })
+            .collect()
     }
 
     pub(crate) fn of_notebook(&self, root: Option<&str>) -> HashMap<String, Option<Image>> {
@@ -475,6 +495,7 @@ pub(crate) fn follow(
         (state.pictures.loads).retain(|source, _| match &source.reader {
             Reader::Module { .. } => true,
             Reader::Chat(session) => chats.contains(session) || uploading.contains(&source.path),
+            Reader::Message { session, .. } => chats.contains(session),
             _ => wanted.contains_key(source),
         });
         let fetch: Vec<Source> = (wanted.keys())
@@ -546,6 +567,7 @@ fn widest(state: &State, source: &Source, notes: &HashMap<Option<String>, f32>, 
                 .unwrap_or(0.0),
         ),
         Reader::Chat(_) => Some(CHAT_PICTURE_WIDTH),
+        Reader::Message { .. } => Some(attn_ui::blocks::CHAT_MEASURE),
         Reader::Tile { .. } | Reader::Seed(_) | Reader::Ask(_) => (state.pictures.shown_in)
             .get(source)
             .into_iter()
@@ -582,8 +604,8 @@ pub(super) fn fetch(
 ) {
     let path = source.path.clone();
     let address = match source.reader.clone() {
-        Reader::Seed(seed_id) => return fetch_seed_picture(state, source, seed_id, then, tx),
-        Reader::Tile { host } => files::on_machine(host, path),
+        Reader::Seed(seed_id) => files::of_seed(seed_id, links::decoded(&path)),
+        Reader::Tile { host } | Reader::Message { host, .. } => files::on_machine(host, path),
         Reader::Ask(ask_id) => FileAddress {
             ask_picture: Some(AskPictureAddress { ask_id, path }),
             ..FileAddress::default()
@@ -606,34 +628,41 @@ pub(super) fn fetch(
     );
 }
 
-fn fetch_seed_picture(
+pub(crate) fn in_message(source: &str, document: &links::Document) -> Vec<String> {
+    if !source.contains("![") {
+        return Vec::new();
+    }
+    images_in(&document.path, document.notebook_root.as_deref(), source)
+}
+
+fn of_message(session: &str, host: Option<&str>, path: &str) -> Source {
+    Source {
+        reader: Reader::Message {
+            session: session.to_owned(),
+            host: host.map(str::to_owned),
+        },
+        path: path.to_owned(),
+    }
+}
+
+/// Asks for the pictures a message of a chat names, each once for as long as the chat shows.
+pub(crate) fn want_message(
     state: &mut State,
-    source: Source,
-    seed_id: String,
-    then: fn(&mut State, Source, Option<Vec<u8>>),
+    session: &str,
+    host: Option<&str>,
+    paths: &[String],
     tx: &mut Tx,
 ) {
-    let path = source.path.clone();
-    state.ask(
-        |id| SeedFileTargetMessage {
-            seed_id,
-            relative_target: path,
-            purpose: "image".into(),
-            request_id: id,
-            ..SeedFileTargetMessage::new()
-        },
-        move |state, answer: Answer, _| {
-            let bytes = answer
-                .outcome()
-                .ok()
-                .and_then(|reply| reply.parse::<SeedFileTargetResultMessage>())
-                .filter(|result| result.success)
-                .and_then(|result| result.result?.data_base64)
-                .and_then(|data| base64::engine::general_purpose::STANDARD.decode(data).ok());
-            then(state, source, bytes);
-        },
-        tx,
-    );
+    let wanted: Vec<Source> = (paths.iter())
+        .map(|path| of_message(session, host, path))
+        .filter(|source| !state.pictures.loads.contains_key(source))
+        .collect();
+    if wanted.is_empty() {
+        tx.live_only();
+    }
+    for source in wanted {
+        read(state, source, tx);
+    }
 }
 
 fn of_chat(session: &str, id: &str) -> Source {

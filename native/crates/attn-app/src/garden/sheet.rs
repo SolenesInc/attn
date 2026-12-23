@@ -308,8 +308,8 @@ impl Sheet<'_> {
             .label(sentence)
     }
 
-    fn home_away(&self) -> Option<crate::markdown::Away> {
-        crate::markdown::Away::of(&crate::machine::Machines::of(self.facts), None)
+    fn home_away(&self) -> Option<String> {
+        crate::machine::Machines::of(self.facts).away(None)
     }
 
     fn log_body(&self, id: &str, body: &str) -> El {
@@ -327,13 +327,13 @@ impl Sheet<'_> {
                     crate::markdown::Document {
                         path: String::new(),
                         session: None,
+                        host: None,
                         away: away.clone(),
                         view,
                         opens_seed: None,
                         seed: None,
                         part: None,
                         ids: kept.ids.clone(),
-                        openers: kept.openers.clone(),
                         placed: Vec::new(),
                         notebook_root: None,
                         tile: self.go.tile(),
@@ -395,13 +395,13 @@ impl Sheet<'_> {
                     crate::markdown::Document {
                         path: String::new(),
                         session: None,
+                        host: None,
                         away: away.clone(),
                         view,
                         opens_seed: None,
                         seed: Some(seed.clone()),
                         part: None,
                         ids: kept.ids.clone(),
-                        openers: kept.openers.clone(),
                         placed: Vec::new(),
                         notebook_root: None,
                         tile: self.go.tile(),

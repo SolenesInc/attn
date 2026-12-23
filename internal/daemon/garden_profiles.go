@@ -119,7 +119,7 @@ func (d *Daemon) scopeGardenRequest(cmd string, msg any, selected string) error 
 		}
 		return protocol.Refuse(protocol.RefusalInvalidInput, "source session belongs to profile %q; app belongs to profile %q", profile.Name, owner.Name)
 	}
-	archive := cmd == cmdSeedShow || cmd == cmdSeedNotes || cmd == protocol.CmdSeedDocumentGet || cmd == protocol.CmdSeedFileTarget
+	archive := cmd == cmdSeedShow || cmd == cmdSeedNotes || cmd == protocol.CmdSeedDocumentGet
 	resolved := map[string]string{"profile_id": profile.ID}
 	for _, ref := range []struct {
 		field string

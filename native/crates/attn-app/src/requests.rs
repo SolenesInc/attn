@@ -295,7 +295,7 @@ pub(crate) fn drain(state: &mut State, tx: &mut Tx) -> bool {
         }
         if crate::settings::machines::progressed(state, &reply)
             || crate::ledger::worktrees::progressed(state, &reply)
-            || crate::files::progressed(state, &reply)
+            || crate::files::progressed(state, &reply, tx)
         {
             answered = true;
             continue;

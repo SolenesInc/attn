@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/google/uuid"
-
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -214,30 +212,33 @@ func TestSeedFileTransfersNeverClobberOutsideOrFollowLinks(t *testing.T) {
 	seedFilesListed(t, cli, seed, "after the refusals", "same.bin")
 }
 
-func TestASeedFolderServesOnlyTypedSafeFilesToItsDocument(t *testing.T) {
+func TestASeedsFileOpensByItsAddressOnlyInTheSeedsProfile(t *testing.T) {
 	w := newWorld(t)
-	app, cli := w.App(), w.Client()
+	app, cli := w.TrustedApp(), w.Client()
 	root := seedFilesNotebook(t, w)
 	seed := plantSeedAs(t, cli, "", "Durable files")
 	seedFilesTransfer(t, cli, seed, "copy", seedFilesWrite(t, t.TempDir(), "cover art.png", []byte("png")), "", "")
 	folder := filepath.Join(root, "seeds", seed)
-	seedFilesWrite(t, folder, "active.html", []byte("<script>"))
-	if err := os.Symlink(filepath.Join(folder, "cover art.png"), filepath.Join(folder, "linked.png")); err != nil {
+	picture := filepath.Join(folder, "cover art.png")
+	if err := os.Symlink(picture, filepath.Join(folder, "linked.png")); err != nil {
 		t.Fatal(err)
 	}
 
-	image := seedFilesTarget(app, seed, "cover%20art.png", "image")
-	if !image.Success || image.Result == nil || protocol.Deref(image.Result.MimeType) != "image/png" ||
-		protocol.Deref(image.Result.DataBase64) != "cG5n" || image.Result.RelativeTarget != "cover%20art.png" {
-		t.Errorf("the image target = %+v (%+v), want the PNG's bytes", image, image.Result)
+	opened := openedFile(t, app, testworld.SeedFileOf(seed, "cover art.png"))
+	if opened.MediaType != "image/png" || protocol.Deref(opened.PathHere) != picture || opened.Place.Host != nil || opened.Place.Path != picture {
+		t.Errorf("the seed's picture opened as %+v, want image/png at %s on this machine", opened, picture)
 	}
-	for _, target := range []string{"../cover%20art.png", "%2e%2e%2fcover.png", "linked.png"} {
-		if unsafe := seedFilesTarget(app, seed, target, "image"); unsafe.Success || protocol.Deref(unsafe.Error) == "" {
-			t.Errorf("the image target %s = %+v, want it refused", target, unsafe)
+	if got := w.ReadFile(app, testworld.SeedFileOf(seed, "cover art.png")); string(got) != "png" {
+		t.Errorf("the seed's picture holds %q, want the PNG's bytes", got)
+	}
+	for _, name := range []string{"../cover art.png", "linked.png", "gone.png", ""} {
+		if unsafe := testworld.OpenFile(app, testworld.SeedFileOf(seed, name)); unsafe.Success || protocol.Deref(unsafe.Error) == "" {
+			t.Errorf("the seed's file %q = %+v, want it refused with a reason", name, unsafe)
 		}
 	}
-	if active := seedFilesTarget(app, seed, "active.html", "link"); active.Success || !strings.Contains(protocol.Deref(active.Error), "not a safe Markdown") {
-		t.Errorf("a link to active content = %+v, want it refused", active)
+	outside := w.TrustedApp(createProfile(app, "Other").ID)
+	if opened := testworld.OpenFile(outside, testworld.SeedFileOf(seed, "cover art.png")); opened.Success || !strings.Contains(protocol.Deref(opened.Error), "belongs to profile") {
+		t.Errorf("another profile opening the seed's file answered success=%v %q, want it refused", opened.Success, protocol.Deref(opened.Error))
 	}
 }
 
@@ -341,14 +342,6 @@ func seedFilesAttach(t *testing.T, cli *client.Client, seedID, path string) {
 	}) {
 		t.Fatalf("after attaching %s the seed references %+v", path, references)
 	}
-}
-
-func seedFilesTarget(app *testworld.Peer, seedID, target, purpose string) protocol.SeedFileTargetResultMessage {
-	app.T.Helper()
-	requestID := uuid.NewString()
-	return testworld.Request(app, protocol.SeedFileTargetMessage{
-		Cmd: protocol.CmdSeedFileTarget, RequestID: requestID, SeedID: seedID, RelativeTarget: target, Purpose: purpose,
-	}, protocol.EventSeedFileTargetResult, func(r protocol.SeedFileTargetResultMessage) bool { return r.RequestID == requestID })
 }
 
 func seedFilesNotebook(t *testing.T, w *world) string {

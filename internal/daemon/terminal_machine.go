@@ -58,7 +58,6 @@ func (d *Daemon) machineParts() map[string]machinePart {
 	runs(parts, false, d.markReviewSent)
 	runs(parts, true, d.answerCodeNav)
 	runs(parts, false, d.transferSeedFileHere)
-	runs(parts, true, d.seedFilePathHere)
 	runs(parts, false, d.startTerminal)
 	runs(parts, false, d.startChat)
 	runs(parts, false, d.restartTerminal)

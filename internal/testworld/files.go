@@ -43,6 +43,11 @@ func ModuleFile(module, path string) protocol.FileAddress {
 	return protocol.FileAddress{ModuleFile: &protocol.ModuleFileAddress{Module: module, Path: path}}
 }
 
+// SeedFileOf is the address of a file kept with a seed.
+func SeedFileOf(seed, filename string) protocol.FileAddress {
+	return protocol.FileAddress{SeedFile: &protocol.SeedFileAddress{SeedID: seed, Filename: filename}}
+}
+
 func OpenFile(p *Peer, address protocol.FileAddress) protocol.FileOpenResultMessage {
 	id := uuid.NewString()
 	return Request(p, protocol.FileOpenMessage{Cmd: protocol.CmdFileOpen, RequestID: id, Address: address},

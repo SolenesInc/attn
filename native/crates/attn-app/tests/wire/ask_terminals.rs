@@ -695,7 +695,7 @@ fn closing_a_starting_ask_shell_unregisters_it_when_its_binding_arrives_later() 
 }
 
 #[test]
-fn cmd_clicking_a_markdown_link_in_an_ask_shell_sends_the_shells_host_and_session() {
+fn cmd_clicking_a_markdown_link_in_an_ask_shell_shows_the_shells_file_in_a_tab() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("NOTES.md"), "# Notes\n").unwrap();
     let root = dir.path().to_str().unwrap().to_owned();
@@ -743,16 +743,6 @@ fn cmd_clicking_a_markdown_link_in_an_ask_shell_sends_the_shells_host_and_sessio
     let daemon = attn_testkit::Daemon::scripted()
         .state(state)
         .relaying_to("mac", "oma");
-    daemon.on("open_markdown", |r| {
-        serde_json::json!({
-            "event": "open_markdown_result",
-            "request_id": r["request_id"],
-            "success": true,
-            "path": r["path"],
-            "desktop_id": "d1",
-            "tile_id": "tile-notes",
-        })
-    });
     let machine = attn_testkit::Daemon::of_this_machine(&daemon).state(InitialStateMessage {
         protocol_version: Some(attn_protocol::PROTOCOL_VERSION.into()),
         daemon_instance_id: Some("mac-daemon".into()),
@@ -817,25 +807,17 @@ fn cmd_clicking_a_markdown_link_in_an_ask_shell_sends_the_shells_host_and_sessio
     });
     world.settle();
 
-    let opened = world.daemon.sent_of("open_markdown");
-    let notice = world
-        .screen()
-        .find(Target::key("notice.text"))
-        .and_then(|n| n.name);
-    let view = world.terminal_view("rt-1");
-    let machine_sent = world.machine.as_ref().unwrap().sent();
+    let read = world.daemon.sent_of("tile_document_read");
+    assert_eq!(read.len(), 1, "the file shows in a tab beside the question");
     assert_eq!(
-        opened.len(),
-        1,
-        "expected open_markdown: {opened:?}, notice={notice:?}, opened_links={:?}, machine_sent={machine_sent:?}, view={view:?}",
-        world.opened_links()
+        (&read[0]["path"], &read[0]["host"]),
+        (
+            &serde_json::json!(format!("{root}/NOTES.md")),
+            &serde_json::json!("mac")
+        ),
+        "the file is the one on the shell's machine"
     );
-    assert_eq!(opened[0]["path"], format!("{root}/NOTES.md"));
-    assert_eq!(
-        opened[0]["host"], "mac",
-        "Cmd-clicking a link in an ask shell must use the shell's host, not home (None)"
-    );
-    assert_eq!(opened[0]["session_id"], session.as_str());
+    assert!(world.daemon.sent_of("open_markdown").is_empty());
     assert_asks_at_rest(&mut world);
 }
 

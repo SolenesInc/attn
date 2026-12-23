@@ -188,14 +188,11 @@ func TestAnAppOnAMachineThatDialsItsHomeMovesSeedFilesInAndOutOfItsOwnDiskAndOpe
 	if data, err := os.ReadFile(kept); err != nil || string(data) != "written on the laptop" {
 		t.Fatalf("the home's seed folder after the copy returned: %q, %v", data, err)
 	}
-	targetID := uuid.NewString()
-	located := testworld.Request(relayed, protocol.SeedFileTargetMessage{
-		Cmd: protocol.CmdSeedFileTarget, RequestID: targetID, SeedID: seed.ID, RelativeTarget: "from-laptop.md", Purpose: "file", Host: &row.ID,
-	}, protocol.EventSeedFileTargetResult, func(r protocol.SeedFileTargetResultMessage) bool { return r.RequestID == targetID })
+	located := testworld.OpenFile(relayed, testworld.SeedFileOf(seed.ID, "from-laptop.md"))
 	if !located.Success {
 		t.Fatalf("where the seed's file is on the laptop: %s", protocol.Deref(located.Error))
 	}
-	opens := protocol.Deref(located.Result.Path)
+	opens := protocol.Deref(located.File.PathHere)
 	if data, err := os.ReadFile(opens); !strings.HasPrefix(opens, w.laptop.Dir+string(filepath.Separator)) || err != nil || string(data) != "written on the laptop" {
 		t.Fatalf("the app on the laptop opens %s (%q, %v), want the file in the laptop's copy of the Notebook under %s", opens, data, err, w.laptop.Dir)
 	}

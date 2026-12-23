@@ -2588,15 +2588,10 @@ fn terminal_slot(
                             let in_app = tx.mods().shift
                                 && !tile.desktop.is_empty()
                                 && crate::browser::hosts_pages();
-                            let in_editor = crate::editor::runs_in_terminal(state);
-                            let opened = state.terminals.open_link_at(
-                                &pressing,
-                                (d.x, d.y),
-                                in_app,
-                                in_editor,
-                                &state.readings.openers,
-                                tx,
-                            );
+                            let opened =
+                                state
+                                    .terminals
+                                    .open_link_at(&pressing, (d.x, d.y), in_app, tx);
                             crate::terminal::show_opened(state, opened, &tile, &reader, tx);
                         }
                         Release::Click if !d.cancelled() => {

@@ -37,10 +37,7 @@ pub(super) fn taken(state: &State, body: El, key: TileKey, screen: &Screen, t: &
         .on_drop_files(move |state: &mut State, paths: &[PathBuf], tx: &mut Tx| {
             state.modules.dragged_over = None;
             for path in paths.iter().filter_map(|path| path.to_str()) {
-                let opened = crate::markdown::links::open_path(state, path, Some(&key), tx);
-                if let Err(why) = opened {
-                    state.window.notify(why, tx);
-                }
+                crate::markdown::links::open_path(state, path, Some(&key), tx);
             }
         })
 }

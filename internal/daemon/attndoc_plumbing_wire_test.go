@@ -124,16 +124,7 @@ func TestAttnDocPlumbingWorksAcrossF3SitesWithFlagOff(t *testing.T) {
 	}
 	seedFilePath := filepath.Join(root, "seeds", planted.ID, "spec.attndoc")
 	fsWriteFile(t, seedFilePath, []byte(docContent))
-	targetRes := testworld.Request(app, protocol.SeedFileTargetMessage{
-		Cmd:            protocol.CmdSeedFileTarget,
-		RequestID:      "sft-attndoc",
-		SeedID:         planted.ID,
-		RelativeTarget: "spec.attndoc",
-		Purpose:        "link",
-	}, protocol.EventSeedFileTargetResult, func(r protocol.SeedFileTargetResultMessage) bool {
-		return r.RequestID == "sft-attndoc"
-	})
-	if targetRes.Error != nil || targetRes.Result == nil || protocol.Deref(targetRes.Result.Path) != seedFilePath {
-		t.Fatalf("seed_file_target(spec.attndoc) = %+v, want path %s", targetRes, seedFilePath)
+	if opened := openedFile(t, w.TrustedApp(), testworld.SeedFileOf(planted.ID, "spec.attndoc")); protocol.Deref(opened.PathHere) != seedFilePath {
+		t.Fatalf("the seed's spec.attndoc opened as %+v, want path %s", opened, seedFilePath)
 	}
 }

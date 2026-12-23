@@ -667,7 +667,7 @@ impl<'a> Prose<'a> {
             &self.document.away,
             &self.document.placed,
             self.mentions_hash,
-            (self.ids, &self.document.openers),
+            self.ids,
             self.measure.map(f32::to_bits),
             self.pictures_revision,
             width,
@@ -901,7 +901,7 @@ fn placed_files(machines: &crate::machine::Machines, ask: &Ask) -> Vec<links::Pl
             href: r.text.clone(),
             path: r.path.clone(),
             host: r.host.clone(),
-            away: links::Away::of(machines, r.host.as_deref()),
+            away: machines.away(r.host.as_deref()),
         })
         .collect()
 }
@@ -911,13 +911,13 @@ pub(crate) fn document(state: &State, ask: &Ask) -> links::Document {
     links::Document {
         path: images::ask_document(ask),
         session: None,
-        away: links::Away::of(&machines, None),
+        host: None,
+        away: machines.away(None),
         view: ASK_VIEW.into(),
         opens_seed: None,
         seed: None,
         part: None,
         ids: state.readings.ids.clone(),
-        openers: state.readings.openers.clone(),
         placed: placed_files(&machines, ask),
         notebook_root: None,
         tile: None,

@@ -411,6 +411,13 @@ impl Window {
         self.show_notice(text, None, None, NOTICE_SECONDS, tx);
     }
 
+    pub(crate) fn end_notice(&mut self, saying: &str) {
+        let shown = self.ephemeral.notice.as_ref();
+        if shown.is_some_and(|notice| notice.text.starts_with(saying)) {
+            self.ephemeral.notice = None;
+        }
+    }
+
     /// A notice about `profile`, cleared when the window moves to another profile.
     pub(crate) fn notify_for_profile(&mut self, profile: String, text: String, tx: &mut Tx) {
         self.show_notice(text, Some(profile), None, NOTICE_SECONDS, tx);

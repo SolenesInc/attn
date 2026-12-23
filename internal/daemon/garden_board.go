@@ -64,7 +64,6 @@ func (d *Daemon) registerSeedCommands(commands *commandRegistry) {
 	}, servedInRecovery, d.handleSeedTransitionWS)
 	onAppCall(commands, protocol.CmdGardenBedSave, besideClient, servedInRecovery, d.handleGardenBedSaveWS)
 	onApp(commands, protocol.CmdSeedFileTransfer, besideClient, servedInRecovery, d.handleSeedFileTransferWS)
-	onApp(commands, protocol.CmdSeedFileTarget, besideClient, servedInRecovery, d.handleSeedFileTarget)
 	onApp(commands, protocol.CmdSeedResume, besideClient, servedInRecovery, d.handleSeedResume)
 	onApp(commands, protocol.CmdSeedSendToChief, besideClient, servedInRecovery, d.handleSeedSendToChiefWS)
 	onApp(commands, protocol.CmdSeedNote, holdsClient, servedInRecovery, d.handleSeedNoteWS)

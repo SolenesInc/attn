@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "0bffb5ec5cf7";
+pub const PROTOCOL_VERSION: &str = "66a5b9731389";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -15563,6 +15563,8 @@ pub struct OpenedFile {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path_here: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<PathAddress>,
     pub ticket: String,
     pub version: String,
 }
@@ -19639,33 +19641,6 @@ pub struct SeedFileAddress {
     pub filename: String,
     pub seed_id: String,
 }
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SeedFilePathHereMessage {
-    pub cmd: String,
-    pub filename: String,
-    pub host: String,
-    pub notebook_folder: String,
-    pub seed_id: String,
-}
-
-impl Default for SeedFilePathHereMessage {
-    fn default() -> Self {
-        Self {
-            cmd: "seed_file_path_here".to_string(),
-            filename: Default::default(),
-            host: Default::default(),
-            notebook_folder: Default::default(),
-            seed_id: Default::default(),
-        }
-    }
-}
-
-impl SeedFilePathHereMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedFileResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -19697,81 +19672,6 @@ pub struct SeedFileResult {
     pub seq: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_path: Option<String>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SeedFileTargetMessage {
-    pub cmd: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
-    pub purpose: String,
-    pub relative_target: String,
-    pub request_id: String,
-    pub seed_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_session_id: Option<SessionID>,
-}
-
-impl Default for SeedFileTargetMessage {
-    fn default() -> Self {
-        Self {
-            cmd: "seed_file_target".to_string(),
-            host: Default::default(),
-            profile_id: Default::default(),
-            purpose: Default::default(),
-            relative_target: Default::default(),
-            request_id: Default::default(),
-            seed_id: Default::default(),
-            source_session_id: Default::default(),
-        }
-    }
-}
-
-impl SeedFileTargetMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SeedFileTargetResult {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub data_base64: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mime_type: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
-    pub relative_target: String,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SeedFileTargetResultMessage {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    pub event: String,
-    pub request_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub result: Option<SeedFileTargetResult>,
-    pub success: bool,
-}
-
-impl Default for SeedFileTargetResultMessage {
-    fn default() -> Self {
-        Self {
-            error: Default::default(),
-            event: "seed_file_target_result".to_string(),
-            request_id: Default::default(),
-            result: Default::default(),
-            success: Default::default(),
-        }
-    }
-}
-
-impl SeedFileTargetResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedFileTransferHereMessage {

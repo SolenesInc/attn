@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/unix"
 
@@ -18,13 +19,23 @@ type local struct {
 	info Info
 }
 
+func FromHomeFolder(path string) string {
+	if rest, ok := strings.CutPrefix(path, "~/"); ok {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, rest)
+		}
+	}
+	return path
+}
+
 func OpenPath(path, dataFolder string) (File, error) {
+	path = FromHomeFolder(path)
 	if !filepath.IsAbs(path) {
 		return nil, fmt.Errorf("the path must be absolute: %s", path)
 	}
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return nil, err
+		return nil, noFile(path, err)
 	}
 	inside, err := isInside(filepath.Dir(resolved), dataFolder)
 	if err != nil {
@@ -44,7 +55,7 @@ func OpenInside(folder, path string) (File, error) {
 	path = filepath.Join(folder, path)
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return nil, err
+		return nil, noFile(path, err)
 	}
 	inside, err := isInside(filepath.Dir(resolved), folder)
 	if err != nil {
@@ -57,7 +68,7 @@ func OpenInside(folder, path string) (File, error) {
 }
 
 func OpenHeld(path, name, mediaType string) (File, error) {
-	return openHere(path, Info{Name: name, MediaType: mediaType})
+	return openHere(path, Info{Path: path, Name: name, MediaType: mediaType})
 }
 
 func openResolved(path, resolved string) (File, error) {
@@ -66,7 +77,7 @@ func openResolved(path, resolved string) (File, error) {
 		return nil, err
 	}
 	name := filepath.Base(path)
-	return openHere(resolved, Info{Name: name, MediaType: filetypes.MediaType(name), Linked: link.Mode()&os.ModeSymlink != 0})
+	return openHere(resolved, Info{Path: path, Name: name, MediaType: filetypes.MediaType(name), Linked: link.Mode()&os.ModeSymlink != 0})
 }
 
 func isInside(folder, parent string) (bool, error) {
@@ -93,11 +104,25 @@ func isInside(folder, parent string) (bool, error) {
 func openHere(path string, info Info) (File, error) {
 	opened, stat, err := openRegular(path)
 	if err != nil {
-		return nil, err
+		return nil, noFile(info.Path, err)
 	}
 	defer opened.Close()
 	info.Bytes, info.Version = stat.Size(), versionOf(stat)
 	return &local{path: path, info: info}, nil
+}
+
+var errIrregular = errors.New("not a regular file")
+
+// noFile is err, or the NoFile it amounts to. A file opened by the path it is at follows no
+// symbolic link, which the kernel says with ELOOP.
+func noFile(path string, err error) error {
+	switch {
+	case errors.Is(err, os.ErrNotExist), errors.Is(err, unix.ENOTDIR):
+		return &NoFile{Path: path}
+	case errors.Is(err, errIrregular), errors.Is(err, unix.ELOOP):
+		return &NoFile{Path: path, Irregular: true}
+	}
+	return err
 }
 
 func openRegular(path string) (*os.File, os.FileInfo, error) {
@@ -107,7 +132,7 @@ func openRegular(path string) (*os.File, os.FileInfo, error) {
 	}
 	stat, err := opened.Stat()
 	if err == nil && !stat.Mode().IsRegular() {
-		err = fmt.Errorf("not a regular file: %s", path)
+		err = errIrregular
 	}
 	if err != nil {
 		_ = opened.Close()

@@ -10,12 +10,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-const maxAssetMessageBytes = 8 << 20
-
-const assetEnvelopeSlack = 4 << 10
-
-const maxAssetBytes = (maxAssetMessageBytes - assetEnvelopeSlack) / 4 * 3
-
 func (d *Daemon) resolveFsRoot(client *wsClient, raw string) (string, error) {
 	if strings.TrimSpace(raw) != "" && !client.isTrustedAppClient() {
 		return "", fmt.Errorf("fs root requires the authenticated attn app client")
@@ -26,6 +20,9 @@ func (d *Daemon) resolveFsRoot(client *wsClient, raw string) (string, error) {
 func (d *Daemon) fsRootIn(profileID, raw string) (string, error) {
 	if strings.TrimSpace(raw) == "" {
 		return d.notebookRoot(profileID)
+	}
+	if d.fileCache.BroughtFor(profileID, raw) {
+		return filepath.Clean(raw), nil
 	}
 	resolved, err := normalizeExternalRoot(raw)
 	if err != nil {
@@ -170,6 +167,9 @@ func (d *Daemon) sendFsReadWSResult(client *wsClient, requestID, path, rawRoot s
 func (d *Daemon) sendFsWriteWSResult(client *wsClient, requestID, path, content, baseHash, rawRoot string) {
 	var result *protocol.FsWriteResult
 	store, root, err := d.fsStoreFor(client, rawRoot)
+	if err == nil && d.fileCache.Holds(filepath.Join(root, filepath.FromSlash(path))) {
+		err = fmt.Errorf("%s is a copy that attn brought from another machine; change it there", filepath.Base(path))
+	}
 	if err == nil {
 		changed := path
 		if rel, cerr := fsdoc.CleanPath(path); cerr == nil {

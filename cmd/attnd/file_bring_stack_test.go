@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -117,6 +118,66 @@ func TestAFileIsBroughtToAnotherMachineReadOnlyUnderItsName(t *testing.T) {
 	}
 }
 
+func TestTextBroughtToTheHomeIsReadInItsFolderAndNeverWritten(t *testing.T) {
+	t.Parallel()
+	pair := preparedPair(t)
+	pair.Start()
+	app, log := pair.Home.TrustedApp(), filepath.Join(t.TempDir(), "run.log")
+	writeAskFile(t, log, "line 1\n")
+	path := broughtTo(t, app, testworld.PathOn(pair.Host, log), nil)
+	folder := filepath.Dir(path)
+	read := func(root string) protocol.FsReadResultMessage {
+		id := uuid.NewString()
+		return testworld.Request(app, protocol.FsReadMessage{Cmd: protocol.CmdFsRead, RequestID: &id, Root: &root, Path: "run.log"},
+			protocol.EventFsReadResult, func(m protocol.FsReadResultMessage) bool { return m.RequestID == id })
+	}
+
+	if got := read(folder); !got.Success || got.Result == nil || got.Result.Content != "line 1\n" {
+		t.Errorf("the brought log reads as %+v (%s), want the outpost's text", got.Result, protocol.Deref(got.Error))
+	}
+	id := uuid.NewString()
+	written := testworld.Request(app, protocol.FsWriteMessage{Cmd: protocol.CmdFsWrite, RequestID: &id, Root: &folder, Path: "run.log", Content: "changed"},
+		protocol.EventFsWriteResult, func(m protocol.FsWriteResultMessage) bool { return m.RequestID == id })
+	if written.Success || !strings.Contains(protocol.Deref(written.Error), "change it there") {
+		t.Errorf("writing the brought log answered success=%v %q, want it refused", written.Success, protocol.Deref(written.Error))
+	}
+	otherProfiles := filepath.Join(filepath.Dir(filepath.Dir(folder)), "another-profile", filepath.Base(folder))
+	for _, root := range []string{filepath.Dir(folder), otherProfiles, pair.Home.Dir} {
+		if got := read(root); got.Success || !strings.Contains(protocol.Deref(got.Error), "data dir") {
+			t.Errorf("reading in %s answered success=%v %q, want the data folder refused", root, got.Success, protocol.Deref(got.Error))
+		}
+	}
+}
+
+func TestAFileBroughtToAnAgentsMachineOpensFromThereInItsOwnProfileOnly(t *testing.T) {
+	t.Parallel()
+	pair := preparedPair(t)
+	pair.Start()
+	app, report := pair.Home.TrustedApp(), filepath.Join(t.TempDir(), "report.pdf")
+	writeAskFile(t, report, "%PDF-1.7")
+
+	for machine, host := range map[string]string{"the outpost": pair.Host, "the home": ""} {
+		from := testworld.PathOn("", report)
+		if host == "" {
+			from = testworld.PathOn(pair.Host, report)
+		}
+		path := broughtTo(t, app, from, &host)
+		if got := pair.Home.ReadFile(app, testworld.PathOn(host, path)); string(got) != "%PDF-1.7" {
+			t.Errorf("the file brought to %s reads as %q", machine, got)
+		}
+		folder := filepath.Dir(path)
+		others := filepath.Join(filepath.Dir(filepath.Dir(folder)), "another-profile", filepath.Base(folder))
+		if err := os.MkdirAll(others, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		writeAskFile(t, filepath.Join(others, "report.pdf"), "another profile's")
+		opened := testworld.OpenFile(app, testworld.PathOn(host, filepath.Join(others, "report.pdf")))
+		if opened.Success || !strings.Contains(protocol.Deref(opened.Error), "data folder") {
+			t.Errorf("another profile's file on %s answered success=%v %q, want it refused", machine, opened.Success, protocol.Deref(opened.Error))
+		}
+	}
+}
+
 func TestAFileThatCannotBeBroughtIsRefusedAndLeavesNothing(t *testing.T) {
 	t.Parallel()
 	pair := preparedPair(t)
@@ -146,7 +207,7 @@ func TestAFileThatCannotBeBroughtIsRefusedAndLeavesNothing(t *testing.T) {
 		"a file larger than the home's cache": {testworld.PathOn(pair.Host, sized("huge.webm", 2<<30+1)), nil, "2 GiB"},
 		"a file larger than the outpost's":    {testworld.PathOn("", sized("huge.webm", 2<<30+1)), &pair.Host, "2 GiB"},
 		"a file the outpost cannot write":     {testworld.PathOn("", sized("wide.webm", 80<<20)), &pair.Host, "file too large"},
-		"a file that is not there":            {testworld.PathOn(pair.Host, filepath.Join(shop, "gone.pdf")), nil, "no such file"},
+		"a file that is not there":            {testworld.PathOn(pair.Host, filepath.Join(shop, "gone.pdf")), nil, "there is no file at " + filepath.Join(shop, "gone.pdf") + " on "},
 	} {
 		brought := testworld.BringFile(app, refused.from, refused.host)
 		if brought.Success || !strings.Contains(protocol.Deref(brought.Error), refused.reason) {

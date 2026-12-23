@@ -161,6 +161,7 @@ struct Shared {
     pulse: Pulse,
     rewrite: Mutex<Option<Rewrite>>,
     files: Arc<Mutex<Vec<Vec<u8>>>>,
+    app_host: Arc<Mutex<String>>,
 }
 
 /// The `migration-failure.json` a daemon leaves when a data migration fails at start.
@@ -217,6 +218,7 @@ impl Daemon {
             pulse,
             rewrite: Mutex::new(None),
             files: Arc::default(),
+            app_host: Arc::default(),
         });
         let listener = std::net::TcpListener::bind("127.0.0.1:0")
             .expect("a loopback port for the scripted daemon");
@@ -247,6 +249,7 @@ impl Daemon {
         };
         let sizes: Arc<Mutex<HashMap<String, (Value, Value)>>> = Arc::default();
         let resized = sizes.clone();
+        daemon.on_file_open(|_| Ok(Vec::new()));
         daemon.on("pty_resize", move |request| {
             let id = request["id"].as_str().unwrap_or_default().to_owned();
             let size = (request["cols"].clone(), request["rows"].clone());
@@ -331,6 +334,7 @@ impl Daemon {
         let mut script = self.shared.script.lock().unwrap();
         machine_id.clone_into(&mut script.machine_id);
         script.home = Some(home.into());
+        machine_id.clone_into(&mut self.shared.app_host.lock().unwrap());
     }
 
     /// The token this daemon minted. The world's app presents `CLIENT_TOKEN`.
@@ -362,26 +366,50 @@ impl Daemon {
 
     /// Opens the files the app asks for by address, as `file_open` does: `file` gives the bytes at
     /// an address, which the app then reads with the ticket it was answered, or refuses with why.
+    /// A file brought to the machine that has it keeps its path, and one brought to another lands
+    /// in `/brought`. Until a test scripts this, every address opens an empty file.
     pub fn on_file_open(
         &self,
         file: impl Fn(&Value) -> Result<Vec<u8>, String> + Send + 'static,
     ) -> &Daemon {
-        let files = self.shared.files.clone();
+        let (files, app_host) = (self.shared.files.clone(), self.shared.app_host.clone());
+        let file = Arc::new(Mutex::new(file));
+        let brought = file.clone();
         self.on("file_open", move |request| {
-            match file(&request["address"]) {
+            let read = file.lock().unwrap()(&request["address"]);
+            match read {
                 Ok(bytes) => {
+                    let place = place_of(&request["address"]);
+                    let here = host_of(&place) == *app_host.lock().unwrap();
                     let mut files = files.lock().unwrap();
                     files.push(bytes);
                     json!({
                         "event": "file_open_result", "success": true,
                         "file": {
-                            "ticket": format!("ticket-{}", files.len() - 1), "name": "file",
+                            "ticket": format!("ticket-{}", files.len() - 1),
+                            "name": name_of(&place),
                             "media_type": "application/octet-stream", "version": "1",
                             "bytes": files[files.len() - 1].len(),
+                            "path_here": here.then(|| place["path"].clone()),
+                            "place": place,
                         },
                     })
                 }
                 Err(why) => json!({"event": "file_open_result", "success": false, "error": why}),
+            }
+        })
+        .on("file_bring", move |request| {
+            let place = place_of(&request["address"]);
+            let read = brought.lock().unwrap()(&request["address"]);
+            match read {
+                Ok(_) if host_of(&place) == host_of(request) => {
+                    json!({"event": "file_bring_result", "success": true, "path": place["path"]})
+                }
+                Ok(_) => {
+                    let path = format!("/brought/{}", name_of(&place));
+                    json!({"event": "file_bring_result", "success": true, "path": path})
+                }
+                Err(why) => json!({"event": "file_bring_result", "success": false, "error": why}),
             }
         })
     }
@@ -1184,4 +1212,22 @@ impl AsyncWrite for Replay {
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
         Pin::new(&mut self.stream).poll_shutdown(cx)
     }
+}
+
+fn place_of(address: &Value) -> Value {
+    let seed = &address["seed_file"];
+    match (seed["seed_id"].as_str(), seed["filename"].as_str()) {
+        (Some(id), Some(name)) => json!({"path": format!("/notebook/seeds/{id}/{name}")}),
+        _ if address["path"].is_object() => address["path"].clone(),
+        _ => json!({"path": "/held/file"}),
+    }
+}
+
+fn host_of(place: &Value) -> &str {
+    place["host"].as_str().unwrap_or_default()
+}
+
+fn name_of(place: &Value) -> &str {
+    let path = place["path"].as_str().unwrap_or_default();
+    path.rsplit('/').next().unwrap_or_default()
 }

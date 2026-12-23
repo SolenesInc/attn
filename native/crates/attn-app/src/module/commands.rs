@@ -503,7 +503,8 @@ fn open_file(state: &mut State, tile: &TileKey, args: &Args, tx: &mut Tx) -> Res
         ));
     };
     let on_a_desktop = (state.facts.desktops.iter()).any(|d| d.id == tile.desktop);
-    crate::markdown::links::open_path(state, &path, on_a_desktop.then_some(tile), tx)
+    crate::markdown::links::open_path(state, &path, on_a_desktop.then_some(tile), tx);
+    Ok(())
 }
 
 enum Ran {

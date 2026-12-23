@@ -451,7 +451,11 @@ fn pick(state: &mut State, row: Row, tx: &mut Tx) {
     }
     close(state, tx);
     let session = state.opener.session.clone();
-    crate::file_openers::open(state, row.target, row.host, session, tx);
+    let link = crate::files::Link {
+        session,
+        ..crate::files::Link::to(crate::files::on_machine(row.host, row.target))
+    };
+    crate::files::open(state, link, tx);
 }
 
 pub(crate) fn open_markdown(

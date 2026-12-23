@@ -11,12 +11,15 @@ var Markdown = []string{"attndoc", "markdown", "md"}
 
 var Text = []string{
 	"bash", "c", "cc", "cfg", "cjs", "conf", "cpp", "cs", "css", "csv", "cxx", "env", "fish", "go", "h", "hpp", "htm",
-	"html", "ini", "java", "js", "json", "jsonc", "jsonl", "jsx", "kt", "kts", "less", "log", "mjs", "php", "ps1", "py",
+	"html", "ini", "java", "js", "json", "jsonc", "jsonl", "jsx", "kt", "kts", "less", "log", "lua", "luau", "mjs", "php", "ps1", "py",
 	"rb", "rs", "sass", "scala", "scss", "sh", "sql", "swift", "text", "toml", "ts", "tsv", "tsx", "txt", "xml", "yaml",
 	"yml", "zsh",
 }
 
 var TextNames = []string{"brewfile", "dockerfile", "license", "makefile", "readme"}
+
+// Scripts are the text types that a system may run when it opens one.
+var Scripts = []string{"bash", "cjs", "fish", "js", "lua", "mjs", "php", "ps1", "py", "rb", "sh", "zsh"}
 
 var SystemDocuments = []string{"pdf", "rst", "text", "txt"}
 
@@ -30,6 +33,15 @@ var imageMIME = map[string]string{
 	"tiff": "image/tiff",
 	"webp": "image/webp",
 }
+
+var videoMIME = map[string]string{
+	"m4v":  "video/x-m4v",
+	"mov":  "video/quicktime",
+	"mp4":  "video/mp4",
+	"webm": "video/webm",
+}
+
+func Videos() []string { return slices.Sorted(maps.Keys(videoMIME)) }
 
 func Images() []string { return slices.Sorted(maps.Keys(imageMIME)) }
 
@@ -52,6 +64,9 @@ func MediaType(path string) string {
 	if mime, ok := pictureMIMEWithoutSystemApp[fileType]; ok {
 		return mime
 	}
+	if mime, ok := videoMIME[fileType]; ok {
+		return mime
+	}
 	return "application/octet-stream"
 }
 
@@ -66,9 +81,6 @@ func Of(path string) string {
 
 func OpensInSystemApp(fileType string) bool {
 	_, image := imageMIME[fileType]
-	return image || slices.Contains(SystemDocuments, fileType)
-}
-
-func OpensFromLink(fileType string) bool {
-	return OpensInSystemApp(fileType) || slices.Contains(Markdown, fileType)
+	_, video := videoMIME[fileType]
+	return image || video || slices.Contains(SystemDocuments, fileType)
 }

@@ -11,7 +11,8 @@ use serde_json::{Value, json};
 
 use super::chat_pictures::{png, taken};
 use super::chat_tile::{
-    arrange, chat_session, emit, idle, press, rows, start_as, start_with, talked, timeline,
+    arrange, chat_session, emit, idle, press, press_chord, rows, start_as, start_with, talked,
+    timeline,
 };
 use super::keys::press as press_action;
 use super::remote_shell::{self, connected};
@@ -165,6 +166,79 @@ fn a_file_dropped_on_a_chat_is_brought_to_its_agent_and_the_message_waits_to_nam
     let row = Target::key("tile.c.chat.queue_tray.0");
     assert!(world.screen().find(row).is_none());
     assert!(world.runtime_is_at_rest());
+}
+
+/// A path in the file cache of the agent's machine, as a message names a dropped file.
+fn in_the_cache(name: &str) -> String {
+    let version = "0f".repeat(32);
+    format!("/home/me/.attn/file-cache/files/work/{version}/{name}")
+}
+
+fn sent(world: &mut World, text: &str, state: Value) {
+    let said = json!([{"_tag": "user", "id": "u1", "entry": 1, "text": text}]);
+    emit(world, 1, true, timeline(said, state));
+}
+
+#[test]
+fn a_sent_message_names_its_dropped_file_and_a_press_opens_it_from_the_agents_machine() {
+    let mut world = remote_chat(Daemon::scripted());
+    world.daemon.on_file_open(|_| Ok(b"%PDF-1.7".to_vec()));
+    let path = in_the_cache("my [final] report.pdf");
+    sent(&mut world, &format!("is `{path}` right?"), idle());
+
+    let screen = world.screen();
+    let said: Vec<_> = (screen.descendants(Target::key("tile.c.chat.rows")).iter())
+        .filter_map(|node| node.name.clone())
+        .collect();
+    assert!(
+        said.iter().any(|s| s == "is my [final] report.pdf right?"),
+        "{said:?}"
+    );
+    assert!(!said.iter().any(|s| s.contains("file-cache")), "{said:?}");
+    let link = Target::role("link").name("my [final] report.pdf");
+    let [x, y, w, h] = world.screen().bounds(link.clone()).unwrap();
+    world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
+    world.advance(std::time::Duration::from_secs(2));
+    let help = Target::role("tooltip").name("my [final] report.pdf on studio");
+    assert!(world.screen().find(help).is_some(), "{}", world.screen());
+    world.gesture(|app| app.click(link));
+    world.settle();
+    assert_eq!(
+        world.daemon.sent_of("file_open")[0]["address"],
+        json!({"path": {"path": path, "host": OUTPOST}})
+    );
+}
+
+#[test]
+fn a_dropped_file_waits_and_is_recalled_by_its_name_and_goes_again_by_its_path() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [talked(), talked()].map(Answer::Reply));
+    let mut world = remote_chat(daemon);
+    let words = format!("is `{}` right?", in_the_cache("report.pdf"));
+    let queued = json!([{"input": "i1", "text": words, "steer": false}]);
+    let working = json!({"status": "working", "since": 1, "inbox": queued});
+    sent(&mut world, &words, working);
+    assert_eq!(tray(&world, 0), ["Queued", "is report.pdf right?"]);
+
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    press_chord(&mut world, "ctrl+r");
+    write(&mut world, "report");
+    let screen = world.screen();
+    let popover = screen.descendants(Target::key("tile.c.chat.history.popover"));
+    let said: Vec<_> = (popover.iter())
+        .filter_map(|node| node.name.clone())
+        .collect();
+    assert!(said.iter().any(|s| s == "is report.pdf right?"), "{said:?}");
+    assert!(!said.iter().any(|s| s.contains("file-cache")), "{said:?}");
+    press(&mut world, Key::Enter);
+    assert_eq!(composed(&world), "is report.pdf right?");
+    press(&mut world, Key::Enter);
+    assert_eq!(sends(&world), [words.as_str()]);
+
+    press(&mut world, Key::Up);
+    assert_eq!(composed(&world), "is report.pdf right?");
+    press(&mut world, Key::Enter);
+    assert_eq!(sends(&world), [words.as_str(), words.as_str()]);
 }
 
 #[test]

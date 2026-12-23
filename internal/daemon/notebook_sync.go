@@ -80,6 +80,7 @@ type notebookSyncFolderDisk struct {
 	PreviousRoot string
 	Initialized  bool
 	Completed    map[string]bool
+	Copies       map[string]string `json:",omitempty"`
 	Profiles     []string
 }
 
@@ -87,6 +88,7 @@ func (disk notebookSyncDisk) clone() notebookSyncDisk {
 	copied := notebookSyncDisk{Home: disk.Home, HomeDevice: disk.HomeDevice, Folders: make(map[string]notebookSyncFolderDisk, len(disk.Folders))}
 	for id, entry := range disk.Folders {
 		entry.Completed = maps.Clone(entry.Completed)
+		entry.Copies = maps.Clone(entry.Copies)
 		entry.Profiles = slices.Clone(entry.Profiles)
 		copied.Folders[id] = entry
 	}
@@ -389,7 +391,7 @@ func (d *Daemon) stampNotebookFolderEpochsLocked(listed []notebookFolder) []note
 
 func notebookSyncDiskEqual(a, b notebookSyncDisk) bool {
 	return a.Home == b.Home && maps.EqualFunc(a.Folders, b.Folders, func(x, y notebookSyncFolderDisk) bool {
-		return x.Root == y.Root && x.Epoch == y.Epoch && x.PreviousRoot == y.PreviousRoot && x.Initialized == y.Initialized && maps.Equal(x.Completed, y.Completed) && slices.Equal(x.Profiles, y.Profiles)
+		return x.Root == y.Root && x.Epoch == y.Epoch && x.PreviousRoot == y.PreviousRoot && x.Initialized == y.Initialized && maps.Equal(x.Completed, y.Completed) && maps.Equal(x.Copies, y.Copies) && slices.Equal(x.Profiles, y.Profiles)
 	})
 }
 
@@ -1095,7 +1097,11 @@ func (d *Daemon) receiveNotebookSyncReport(ctx context.Context, msg protocol.Not
 		run.remote[row.DaemonID] = report
 		d.notebookSyncChangedLocked()
 	}
+	err = d.keepNotebookCopiesLocked(row.DaemonID, report)
 	d.notebookSync.mu.Unlock()
+	if err != nil {
+		d.logf("keep where %s has its Notebook copies: %v", row.Name, err)
+	}
 	d.refreshNotebookRows()
 	return struct{}{}, nil
 }
@@ -1509,6 +1515,7 @@ func (d *Daemon) forgetNotebookSyncPeer(peer string) {
 			disk := r.disk.clone()
 			for id, entry := range disk.Folders {
 				delete(entry.Completed, peer)
+				delete(entry.Copies, peer)
 				disk.Folders[id] = entry
 			}
 			if err := d.saveNotebookSyncDiskLocked(disk); err != nil {
@@ -1612,6 +1619,80 @@ func (d *Daemon) outpostNotebookCopy(folderID string) (string, error) {
 		return "", fmt.Errorf("this outpost has not prepared its copy %s yet", entry.Root)
 	}
 	return entry.Root, nil
+}
+
+func (d *Daemon) keepNotebookCopiesLocked(peer string, report notebookSyncReport) error {
+	r := &d.notebookSync
+	if !r.loaded {
+		return nil
+	}
+	disk := r.disk.clone()
+	for id, reported := range report.Folders {
+		entry, known := disk.Folders[id]
+		if !known || reported.Root == "" {
+			continue
+		}
+		if entry.Copies == nil {
+			entry.Copies = map[string]string{}
+		}
+		entry.Copies[peer] = reported.Root
+		disk.Folders[id] = entry
+	}
+	if notebookSyncDiskEqual(disk, r.disk) {
+		return nil
+	}
+	return d.saveNotebookSyncDiskLocked(disk)
+}
+
+type notebookCopy struct{ home, there string }
+
+func (d *Daemon) notebookCopiesOn(outpost, profileID string) []notebookCopy {
+	status := d.enrollmentStatus()
+	if outpost == "" || !status.IsHome() {
+		return nil
+	}
+	row, err := d.machineByID(outpost)
+	if err != nil {
+		return nil
+	}
+	r := &d.notebookSync
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var copies []notebookCopy
+	for _, entry := range d.loadedNotebookSyncDiskLocked(d.notebookHome(status)).Folders {
+		if there := entry.Copies[row.DaemonID]; there != "" && slices.Contains(entry.Profiles, profileID) {
+			copies = append(copies, notebookCopy{home: entry.Root, there: there})
+		}
+	}
+	return copies
+}
+
+func (d *Daemon) notebookPathAtHome(profileID, outpost, path string) (string, bool) {
+	for _, copied := range d.notebookCopiesOn(outpost, profileID) {
+		if own, inside := movedUnder(path, copied.there, copied.home); inside {
+			return own, true
+		}
+	}
+	return "", false
+}
+
+func (d *Daemon) notebookPathOn(profileID, outpost, homePath string) (string, bool) {
+	for _, copied := range d.notebookCopiesOn(outpost, profileID) {
+		if there, inside := movedUnder(homePath, copied.home, copied.there); inside {
+			return there, true
+		}
+	}
+	return "", false
+}
+
+func movedUnder(path, from, to string) (string, bool) {
+	rel, inside := pathUnder(from, path)
+	return filepath.Join(to, rel), inside
+}
+
+func pathUnder(folder, path string) (string, bool) {
+	rel, err := filepath.Rel(folder, path)
+	return rel, err == nil && rel != "." && filepath.IsLocal(rel)
 }
 
 func (d *Daemon) callerSeedFileDir(ctx context.Context, seed string) (string, error) {

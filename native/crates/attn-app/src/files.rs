@@ -3,6 +3,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::sync::{Arc, Mutex};
 
+use attn_protocol::go_values::BROUGHT_FILES_FOLDER;
 use attn_protocol::{
     AttachmentAddress, FileAddress, FileOpenMessage, FileOpenResultMessage, OpenedFile, PathAddress,
 };
@@ -12,10 +13,23 @@ use crate::State;
 use crate::requests::Answer;
 
 mod bring;
+mod open;
+
 pub(crate) use bring::{bring, bring_from_here, percent, progressed};
+pub(crate) use open::{Link, TerminalEditor, With, copy_path, of_seed, open, reveal};
 
 /// The largest file read whole into memory. An 8K screen's pixels are 133 MB (7680×4320×4).
 const WHOLE_BYTES: i64 = 256 << 20;
+
+/// The name of the file at `path`, if that is a place in a machine's cache of brought files.
+pub(crate) fn brought_name(path: &str) -> Option<&str> {
+    let (machine, held) = path.split_once(&format!("/{BROUGHT_FILES_FOLDER}/"))?;
+    let [_profile, version, name] = *held.split('/').collect::<Vec<_>>() else {
+        return None;
+    };
+    let hashed = version.len() == 64 && version.bytes().all(|b| b.is_ascii_hexdigit());
+    (machine.starts_with('/') && hashed && !name.is_empty()).then_some(name)
+}
 
 pub(crate) type Contents = Result<Vec<u8>, String>;
 type Then<S> = Box<dyn FnOnce(&mut S, Contents)>;
@@ -93,11 +107,15 @@ pub(crate) fn attachment(id: String) -> FileAddress {
     }
 }
 
-pub(crate) fn opened(answer: Answer, daemon: Option<&str>) -> Result<(String, OpenedFile), String> {
-    let file = (answer.outcome()?)
+pub(crate) fn found(answer: Answer) -> Result<OpenedFile, String> {
+    (answer.outcome()?)
         .parse::<FileOpenResultMessage>()
         .and_then(|result| result.file)
-        .ok_or("the daemon did not say which file it opened")?;
+        .ok_or_else(|| "the daemon did not say which file it opened".to_owned())
+}
+
+pub(crate) fn opened(answer: Answer, daemon: Option<&str>) -> Result<(String, OpenedFile), String> {
+    let file = found(answer)?;
     if file.bytes > WHOLE_BYTES {
         return Err(format!(
             "{} is larger than the {} MiB attn shows",

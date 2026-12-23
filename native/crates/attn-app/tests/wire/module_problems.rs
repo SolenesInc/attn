@@ -472,7 +472,7 @@ fn a_problem_s_button_opens_its_file_at_its_line_as_a_terminal_s_link_does() {
 }
 
 #[test]
-fn a_problem_s_button_opens_its_file_with_the_system_and_refuses_one_on_another_machine() {
+fn a_problem_s_button_opens_its_file_with_the_system_wherever_the_home_is() {
     let syntax = || problem(Some("side.luau"), Some(3), "expected 'end'");
     let mut world = probing(Daemon::scripted(), &[]);
     world.daemon.emit(folder("/modules/probe", vec![syntax()]));
@@ -488,11 +488,5 @@ fn a_problem_s_button_opens_its_file_with_the_system_and_refuses_one_on_another_
         label(world, SIDEBAR_FOLDER).is_some()
     });
     press_open(&mut world, SIDEBAR_FOLDER);
-    assert_eq!(
-        says(&world, "notice.text").as_deref(),
-        Some(
-            "/modules/probe/side.luau is on oma; opening files on another machine isn't supported yet"
-        )
-    );
-    assert_eq!(world.opened_links(), Vec::<String>::new());
+    assert_eq!(world.opened_links(), ["file:///brought/side.luau"]);
 }

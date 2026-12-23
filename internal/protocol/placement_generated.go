@@ -214,7 +214,6 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"run_module_command":             {Placement{LocatorHome, ""}},
 		"seed_authorization":             {Placement{LocatorHome, ""}},
 		"seed_check":                     {Placement{LocatorHome, ""}},
-		"seed_file_path_here":            {Placement{LocatorMachine, "host"}},
 		"seed_file_transfer":             {Placement{LocatorHome, ""}},
 		"seed_file_transfer_here":        {Placement{LocatorMachine, "host"}},
 		"seed_note":                      {Placement{LocatorHome, ""}},
@@ -2608,18 +2607,6 @@ func (m SeedCheckMessage) Placement() Placement {
 
 func (m SeedCheckMessage) Locate() string {
 	return ""
-}
-
-func (SeedFilePathHereMessage) CommandName() string {
-	return "seed_file_path_here"
-}
-
-func (m SeedFilePathHereMessage) Placement() Placement {
-	return Placement{LocatorMachine, "host"}
-}
-
-func (m SeedFilePathHereMessage) Locate() string {
-	return string(m.Host)
 }
 
 func (SeedFileTransferMessage) CommandName() string {

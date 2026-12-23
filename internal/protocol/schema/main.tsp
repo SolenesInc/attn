@@ -7107,6 +7107,7 @@ model OpenedFile {
   bytes: safeint;
   version: string;
   path_here?: string;            // set when the file is on the app's own machine
+  place?: PathAddress;           // the machine and path the file was read from; absent for a file inside a module's build
 }
 
 model FileOpenResultMessage {
@@ -9589,49 +9590,6 @@ model SeedFileTransferResultMessage {
   "success": boolean;
   "error"?: string;
   "result"?: SeedFileTransferResult;
-}
-
-// Resolve or read one seed-relative target through the daemon. `image`
-// returns bounded bytes; `link` returns only safe document/image targets;
-// `file` accepts any regular seed file for explicit row actions.
-model SeedFileTargetMessage {
-  "profile_id"?: string;
-  "source_session_id"?: SessionID;
-
-  "cmd": "seed_file_target";
-  "request_id": string;
-  "seed_id": string;
-  "relative_target": string;
-  // image | link | file.
-  "purpose": string;
-  // The machine whose copy of the seed's files a link or file path names,
-  // such as the app's machine; absent for the home's machine. An image is
-  // always read on the home.
-  "host"?: string;
-}
-
-@extension("x-on", #{ machine: "host" })
-model SeedFilePathHereMessage {
-  cmd: "seed_file_path_here";
-  host: string;
-  "seed_id": string;
-  "notebook_folder": string;
-  filename: string;
-}
-
-model SeedFileTargetResult {
-  "relative_target": string;
-  "path"?: string;
-  "mime_type"?: string;
-  "data_base64"?: string;
-}
-
-model SeedFileTargetResultMessage {
-  "event": "seed_file_target_result";
-  "request_id": string;
-  "success": boolean;
-  "error"?: string;
-  "result"?: SeedFileTargetResult;
 }
 
 // One edge as it reads from one seed's point of view: `blocks` and `part-of`
@@ -12659,7 +12617,6 @@ alias DaemonEvent =
   | SeedSendToChiefResultMessage
   | SeedDocumentGetResultMessage
   | SeedFileTransferResultMessage
-  | SeedFileTargetResultMessage
   | SeedAuthorizationResultMessage
   | SeedTransitionResultMessage
   | SeedNoteResultMessage

@@ -346,8 +346,8 @@ declare attn: {
 	--                                              where, as a document's link opens for the keys held; the
 	--                                              system browser where attn shows no web pages
 	--   file.open                { path }         opens the file at an absolute path as a document's link
-	--                                              does, in the tile that opens its type; refuses a symbolic
-	--                                              link and a type nothing opens; needs tile_calls_enabled
+	--                                              does; ok once attn asked, and attn shows why when the
+	--                                              file cannot open; needs tile_calls_enabled
 	--   module.showScreen        { screen, module?, subject? }  shows the screen in a tile opened for
 	--                                              subject; module: the screen's own when absent
 	--   session.follow           { on? }          sets whether this window goes to the next agent that needs

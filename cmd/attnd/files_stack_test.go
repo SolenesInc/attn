@@ -99,3 +99,83 @@ func TestAnOutpostRefusesItsOwnDataFolderAndAFileThatChanged(t *testing.T) {
 		t.Errorf("the ticket of the changed file answers %s, want 409", after.Status)
 	}
 }
+
+func TestAPathInAnOutpostsCopyOfTheNotebookOpensTheHomesOwnFile(t *testing.T) {
+	t.Parallel()
+	pair := preparedPair(t)
+	pair.Start()
+	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+	seed := plant(t, pair.Home, "Outpost report", "-m", "A file an agent on the outpost names by its path")
+	copied := filepath.Join(reportedCopy(t, pair.Outpost, seed.ID), "seeds", seed.ID, "report.pdf")
+	kept := notebookPath(pair.Home, "seeds", seed.ID, "report.pdf")
+	writeFileAt(t, kept, "the home's report")
+	writeFileAt(t, copied, "only on the outpost")
+	app, named := pair.Home.TrustedApp(), testworld.PathOn(pair.Host, copied)
+
+	requireHomesOwn := func(when string) {
+		t.Helper()
+		opened := testworld.OpenFile(app, named)
+		if !opened.Success {
+			t.Fatalf("%s: %s", when, protocol.Deref(opened.Error))
+		}
+		if opened.File.Place.Host != nil || opened.File.Place.Path != kept || protocol.Deref(opened.File.PathHere) != kept {
+			t.Errorf("%s: %s opened as %+v, want the home's own %s", when, copied, opened.File, kept)
+		}
+		if brought := testworld.BringFile(app, named, nil); protocol.Deref(brought.Path) != kept || len(brought.Progress) != 0 {
+			t.Errorf("%s: bringing it answered %q %q after %d progress events, want %s and nothing copied", when, protocol.Deref(brought.Path), protocol.Deref(brought.Error), len(brought.Progress), kept)
+		}
+	}
+	requireHomesOwn("while the outpost runs")
+	pair.Outpost.Stop()
+	requireHomesOwn("while the outpost is stopped")
+	pair.Home.Stop()
+	pair.Home.Start()
+	app = pair.Home.TrustedApp()
+	requireHomesOwn("after the home restarted without the outpost")
+}
+
+func TestAnOutpostsCopyOfANotebookOpensOnlyInTheProfilesThatUseIt(t *testing.T) {
+	t.Parallel()
+	pair := preparedPair(t)
+	pair.Outpost.Start()
+	pair.Home.Start()
+	created := testworld.Request(pair.Home.App(), protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: "side", Name: "Side"}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == "side" })
+	if !created.Success {
+		t.Fatalf("create Side: %+v", created)
+	}
+	sideNotebook := filepath.Join(pair.Home.Dir, "side-notebook")
+	requireStdout(t, pair.Home.Attn("settings", "set", "notebook.root", sideNotebook, "--profile", "Side"))
+	pair.Connect()
+	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+	userHome, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	apps := map[string]*testworld.Peer{"Default": pair.Home.TrustedApp(), "Side": pair.Home.TrustedApp(created.Profile.ID)}
+	notebooks := map[string]string{"Default": notebookPath(pair.Home), "Side": sideNotebook}
+	for owner, notebook := range notebooks {
+		seed := plant(t, pair.Home, owner+" report", "--profile", owner)
+		copied := filepath.Join(reportedCopy(t, pair.Outpost, seed.ID, "--profile", owner), "report.pdf")
+		writeFileAt(t, filepath.Join(notebook, "report.pdf"), owner+" at the home")
+		writeFileAt(t, copied, owner+" on the outpost")
+		fromUserHome, err := filepath.Rel(userHome, copied)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for asking, app := range apps {
+			for path, content := range map[string]string{copied: owner + " at the home", "~/" + fromUserHome: owner + " on the outpost"} {
+				named := testworld.PathOn(pair.Host, path)
+				if asking == owner {
+					if got := pair.Home.ReadFile(app, named); string(got) != content {
+						t.Errorf("%s reads its own %s as %q, want %q", asking, path, got, content)
+					}
+					continue
+				}
+				if opened := testworld.OpenFile(app, named); opened.Success || !strings.Contains(protocol.Deref(opened.Error), copied+" is in attn's own data folder") {
+					t.Errorf("%s opening %s of %s answered success=%v %q, want it refused", asking, path, owner, opened.Success, protocol.Deref(opened.Error))
+				}
+			}
+		}
+	}
+}

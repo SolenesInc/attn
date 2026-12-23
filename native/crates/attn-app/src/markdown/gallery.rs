@@ -403,9 +403,9 @@ pub(super) fn open(state: &mut State, ask: &str, path: &str, tx: &mut Tx) -> boo
     true
 }
 
-pub(super) fn open_file(state: &mut State, path: String, tx: &mut Tx) {
+pub(crate) fn open_file(state: &mut State, host: Option<String>, path: String, tx: &mut Tx) {
     let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
-    let reader = Reader::Tile { host: None };
+    let reader = Reader::Tile { host };
     show(state, vec![(Source { reader, path }, name)], 0, tx);
 }
 

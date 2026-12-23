@@ -786,7 +786,6 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdSeedAuthorization: profileHandlerScoped(),
 		protocol.CmdSeedCheck:         profileHandlerScoped(),
 		protocol.CmdSeedFileTransfer:  profileHandlerScoped(),
-		protocol.CmdSeedFileTarget:    profileHandlerScoped(),
 		protocol.CmdSeedResume:        profileHandlerScoped(),
 		protocol.CmdSeedSendToChief:   profileHandlerScoped(),
 		protocol.CmdSeedWaitEnd:       profileHandlerScoped(),

@@ -31,6 +31,7 @@ const (
 func (d *Daemon) addressedFiles() *files.Files {
 	return &files.Files{
 		DataFolder: config.DataDir(),
+		Here:       d.nameOfThisMachine,
 		Find:       d.findHeldFile,
 		Outpost:    func(host string) string { return d.machineFor(host).Outpost() },
 		OpenOn:     d.openFileOnOutpost,
@@ -54,9 +55,24 @@ func (d *Daemon) findHeldFile(by files.Viewer, at files.Address) (files.File, er
 		return d.openNotebookFile(by.ProfileID, at)
 	case files.ModuleFile:
 		return d.openModuleFile(by.ProfileID, at)
+	case files.ModuleSource:
+		profile, err := d.modulesProfile(command.Caller{Profile: by.ProfileID})
+		if err != nil {
+			return nil, err
+		}
+		return files.OpenInside(d.home.modules.Folder(profile, at.Module), at.Path)
+	case files.SeedFile:
+		return d.openSeedFile(by.ProfileID, at)
+	case files.Brought:
+		return openBrought(at.Path)
 	default:
 		return nil, errors.New("attn does not open this kind of file by its address yet")
 	}
+}
+
+func openBrought(path string) (files.File, error) {
+	name := filepath.Base(path)
+	return files.OpenHeld(path, name, filetypes.MediaType(name))
 }
 
 func (d *Daemon) openAttachment(profileID, id string) (files.File, error) {
@@ -73,7 +89,7 @@ func (d *Daemon) openNotebookFile(profileID string, at files.NotebookFile) (file
 	if err != nil {
 		return nil, err
 	}
-	found, _, err := d.fsStore(root).File(at.Path)
+	found, err := d.fsStore(root).Path(at.Path)
 	if err != nil {
 		return nil, err
 	}
@@ -104,6 +120,75 @@ func (d *Daemon) openModuleFile(profileID string, at files.ModuleFile) (files.Fi
 	})
 }
 
+func (d *Daemon) openSeedFile(profileID string, at files.SeedFile) (files.File, error) {
+	if err := d.requireSeedInProfile(at.SeedID, profileID, true); err != nil {
+		return nil, err
+	}
+	name, err := seedFileName(at.Filename)
+	if err != nil {
+		return nil, err
+	}
+	_, dir, err := d.seedFileDir(at.SeedID, false)
+	if err != nil {
+		return nil, err
+	}
+	return files.OpenHeld(filepath.Join(dir, name), name, filetypes.MediaType(name))
+}
+
+func (d *Daemon) fileAddress(profileID string, wire protocol.FileAddress) (files.Address, error) {
+	at, err := files.ParseAddress(wire)
+	named, isPath := at.(files.Path)
+	if err != nil || !isPath {
+		return at, err
+	}
+	path := named.Path
+	if outpost := d.machineFor(named.Host).Outpost(); outpost != "" {
+		own, copied := d.notebookPathAtHome(profileID, outpost, path)
+		if !copied {
+			return at, nil
+		}
+		path = own
+	}
+	root, err := d.notebookRoot(profileID)
+	if err != nil {
+		return nil, err
+	}
+	expanded := files.FromHomeFolder(path)
+	if inNotebook, inside := pathUnder(root, expanded); inside {
+		return files.NotebookFile{Path: filepath.ToSlash(inNotebook)}, nil
+	}
+	if d.fileCache.BroughtFor(profileID, filepath.Dir(expanded)) {
+		return files.Brought{Path: expanded}, nil
+	}
+	if inModules, inside := pathUnder(d.home.modules.Folder(profileID, ""), expanded); inside {
+		module, source, named := strings.Cut(filepath.ToSlash(inModules), "/")
+		if named && !strings.HasPrefix(module, ".") {
+			return files.ModuleSource{Module: module, Path: source}, nil
+		}
+	}
+	return files.Path{Path: path}, nil
+}
+
+func (d *Daemon) pathOn(ctx context.Context, by files.Viewer, outpost string, at files.Address, file files.File) string {
+	addressed := d.addressedFiles()
+	if here := addressed.HereOn(outpost, at, file); here != "" {
+		return here
+	}
+	source, path := addressed.Place(at, file)
+	if source != "" {
+		return ""
+	}
+	copied, found := d.notebookPathOn(by.ProfileID, outpost, path)
+	if !found {
+		return ""
+	}
+	there, err := d.openFileOnOutpost(ctx, by, outpost, copied)
+	if err != nil || there.Info().Linked || there.Info().Bytes != file.Info().Bytes {
+		return ""
+	}
+	return copied
+}
+
 func (d *Daemon) handleFileOpen(client *wsClient, msg *protocol.FileOpenMessage) {
 	scope, profileID := client.profileContext()
 	result := protocol.FileOpenResultMessage{Event: protocol.EventFileOpenResult, RequestID: msg.RequestID}
@@ -120,20 +205,25 @@ func (d *Daemon) openFileFor(scope context.Context, client *wsClient, profileID 
 	if !client.isTrustedAppClient() {
 		return protocol.OpenedFile{}, errors.New("opening a file requires the authenticated attn app client")
 	}
-	at, err := files.ParseAddress(address)
+	at, err := d.fileAddress(profileID, address)
 	if err != nil {
 		return protocol.OpenedFile{}, err
 	}
 	addressed := d.addressedFiles()
-	file, err := addressed.Open(scope, files.Viewer{ProfileID: profileID}, at)
+	by := files.Viewer{ProfileID: profileID}
+	file, err := addressed.Open(scope, by, at)
 	if err != nil {
 		return protocol.OpenedFile{}, err
 	}
 	info := file.Info()
+	outpost, place := addressed.Place(at, file)
 	opened := protocol.OpenedFile{
 		Ticket: d.fileTickets.Issue(scope, at, file), Name: info.Name, MediaType: info.MediaType, Bytes: int(info.Bytes), Version: info.Version,
 	}
-	if here := addressed.HereOn(client.relayedFrom(), at, file); here != "" {
+	if place != "" {
+		opened.Place = &protocol.PathAddress{Host: d.store.WireHost(outpost), Path: place}
+	}
+	if here := d.pathOn(scope, by, client.relayedFrom(), at, file); here != "" {
 		opened.PathHere = protocol.Ptr(here)
 	}
 	return opened, nil
@@ -245,6 +335,7 @@ type filePut struct {
 }
 
 type fileRead struct {
+	Profile string `json:"profile,omitempty"`
 	Path    string `json:"path"`
 	Version string `json:"version,omitempty"`
 	From    int64  `json:"from,omitempty"`
@@ -252,31 +343,33 @@ type fileRead struct {
 }
 
 type fileAnswer struct {
-	Info    files.Info `json:"info"`
-	Error   string     `json:"error,omitempty"`
-	Changed bool       `json:"changed,omitempty"`
-	Send    bool       `json:"send,omitempty"`
-	Path    string     `json:"path,omitempty"`
+	Info    files.Info    `json:"info"`
+	NoFile  *files.NoFile `json:"no_file,omitempty"`
+	Error   string        `json:"error,omitempty"`
+	Changed bool          `json:"changed,omitempty"`
+	Send    bool          `json:"send,omitempty"`
+	Path    string        `json:"path,omitempty"`
 }
 
 type outpostFile struct {
 	d          *Daemon
+	by         files.Viewer
 	host, path string
 	info       files.Info
 }
 
-func (d *Daemon) openFileOnOutpost(ctx context.Context, host, path string) (files.File, error) {
-	info, stream, err := d.readOnOutpost(ctx, host, fileRead{Path: path})
+func (d *Daemon) openFileOnOutpost(ctx context.Context, by files.Viewer, host, path string) (files.File, error) {
+	info, stream, err := d.readOnOutpost(ctx, host, fileRead{Profile: by.ProfileID, Path: path})
 	if err != nil {
 		return nil, err
 	}
-	return outpostFile{d: d, host: host, path: path, info: info}, stream.Close()
+	return outpostFile{d: d, by: by, host: host, path: path, info: info}, stream.Close()
 }
 
 func (f outpostFile) Info() files.Info { return f.info }
 
 func (f outpostFile) Read(ctx context.Context, from, length int64) (io.ReadCloser, error) {
-	_, stream, err := f.d.readOnOutpost(ctx, f.host, fileRead{Path: f.path, Version: f.info.Version, From: from, Length: length})
+	_, stream, err := f.d.readOnOutpost(ctx, f.host, fileRead{Profile: f.by.ProfileID, Path: f.path, Version: f.info.Version, From: from, Length: length})
 	return stream, err
 }
 
@@ -327,6 +420,9 @@ func (e *fileExchange) refusal(answer fileAnswer) error {
 	switch {
 	case answer.Changed:
 		return files.ErrChanged
+	case answer.NoFile != nil:
+		answer.NoFile.Machine = e.outpost
+		return answer.NoFile
 	case answer.Error != "":
 		return fmt.Errorf("%s: %s", e.outpost, answer.Error)
 	}
@@ -380,7 +476,7 @@ func (d *Daemon) serveFileChannel(ctx context.Context, conn *bridge.Conn, incomi
 	if request.Put != nil {
 		err = d.takeFile(ctx, stream, *request.Put)
 	} else {
-		err = sendFile(ctx, stream, *request.Read)
+		err = d.sendFile(ctx, stream, *request.Read)
 	}
 	if err != nil {
 		return
@@ -389,10 +485,10 @@ func (d *Daemon) serveFileChannel(ctx context.Context, conn *bridge.Conn, incomi
 	_, _ = io.Copy(io.Discard, stream)
 }
 
-func sendFile(ctx context.Context, stream io.Writer, read fileRead) error {
-	info, content, err := readPathHere(ctx, read)
+func (d *Daemon) sendFile(ctx context.Context, stream io.Writer, read fileRead) error {
+	info, content, err := d.readPathHere(ctx, read)
 	answer := fileAnswer{Info: info, Changed: errors.Is(err, files.ErrChanged)}
-	if err != nil {
+	if err != nil && !errors.As(err, &answer.NoFile) {
 		answer.Error = err.Error()
 	}
 	if content != nil {
@@ -405,8 +501,21 @@ func sendFile(ctx context.Context, stream io.Writer, read fileRead) error {
 	return err
 }
 
-func readPathHere(ctx context.Context, read fileRead) (files.Info, io.ReadCloser, error) {
-	file, err := files.OpenPath(read.Path, config.DataDir())
+func (d *Daemon) openPathHere(profileID, path string) (files.File, error) {
+	path = files.FromHomeFolder(path)
+	if d.fileCache.BroughtFor(profileID, filepath.Dir(path)) {
+		return openBrought(path)
+	}
+	if root, err := d.notebookRoot(profileID); err == nil {
+		if inNotebook, inside := pathUnder(root, path); inside {
+			return files.OpenInside(root, inNotebook)
+		}
+	}
+	return files.OpenPath(path, config.DataDir())
+}
+
+func (d *Daemon) readPathHere(ctx context.Context, read fileRead) (files.Info, io.ReadCloser, error) {
+	file, err := d.openPathHere(read.Profile, read.Path)
 	if err != nil {
 		return files.Info{}, nil, err
 	}

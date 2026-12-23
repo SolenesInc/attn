@@ -12,11 +12,27 @@ var ErrChanged = errors.New("the file changed since it was opened; open it again
 var ErrCutShort = errors.New("the file changed or its machine stopped answering while attn read it; open it again")
 
 type Info struct {
+	Path      string `json:"path,omitempty"`
 	Name      string `json:"name"`
 	MediaType string `json:"media_type"`
 	Bytes     int64  `json:"bytes"`
 	Version   string `json:"version"`
 	Linked    bool   `json:"linked,omitempty"`
+}
+
+// NoFile refuses a path that names no file attn can read. The machine whose files it looked at fills
+// in Machine.
+type NoFile struct {
+	Path      string `json:"path"`
+	Irregular bool   `json:"irregular,omitempty"`
+	Machine   string `json:"-"`
+}
+
+func (n *NoFile) Error() string {
+	if n.Irregular {
+		return fmt.Sprintf("%s on %s is not a regular file", n.Path, n.Machine)
+	}
+	return fmt.Sprintf("there is no file at %s on %s", n.Path, n.Machine)
 }
 
 type File interface {
@@ -28,30 +44,37 @@ type Viewer struct{ ProfileID string }
 
 type Files struct {
 	DataFolder string
+	Here       func() string
 	Find       func(by Viewer, at Address) (File, error)
 	Outpost    func(host string) string
-	OpenOn     func(ctx context.Context, outpost, path string) (File, error)
+	OpenOn     func(ctx context.Context, by Viewer, outpost, path string) (File, error)
 }
 
 func (f *Files) Open(ctx context.Context, by Viewer, at Address) (File, error) {
+	file, err := f.open(ctx, by, at)
+	var none *NoFile
+	if errors.As(err, &none) && none.Machine == "" {
+		none.Machine = f.Here()
+	}
+	return file, err
+}
+
+func (f *Files) open(ctx context.Context, by Viewer, at Address) (File, error) {
 	path, named := at.(Path)
 	if !named {
 		return f.Find(by, at)
 	}
 	if outpost := f.Outpost(path.Host); outpost != "" {
-		return f.OpenOn(ctx, outpost, path.Path)
+		return f.OpenOn(ctx, by, outpost, path.Path)
 	}
 	return OpenPath(path.Path, f.DataFolder)
 }
 
 func (f *Files) Place(at Address, file File) (outpost, path string) {
 	if named, ok := at.(Path); ok {
-		return f.Outpost(named.Host), named.Path
+		outpost = f.Outpost(named.Host)
 	}
-	if onDisk, ok := file.(*local); ok {
-		return "", onDisk.path
-	}
-	return "", ""
+	return outpost, file.Info().Path
 }
 
 func (f *Files) HereOn(machine string, at Address, file File) string {

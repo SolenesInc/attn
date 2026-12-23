@@ -2,6 +2,7 @@
 
 #![allow(clippy::all, clippy::pedantic)]
 
+pub const BROUGHT_FILES_FOLDER: &str = "file-cache/files";
 pub const EDGE_BLOCKS: &str = "blocks";
 pub const EDGE_PART_OF: &str = "part-of";
 pub const EDGE_SOWN_FROM: &str = "sown-from";
@@ -95,6 +96,7 @@ pub const MAX_TRUSTED_APP_WS_READ_BYTES: i64 = 33554432;
 pub const MAX_KITTY_IMAGE_BYTES: i64 = 419430400;
 pub const MAX_GARDEN_LOOKUP_IDS: i64 = 200;
 pub const MAX_ICON_SVG_BYTES: i64 = 32768;
+pub const MAX_EDITOR_TILE_FILE_BYTES: i64 = 2097152;
 pub const LIVE_DOC_WRITE_OUT_DELAY_MS: i64 = 700;
 pub const BINARY_FRAME_PTY_OUTPUT: i64 = 1;
 pub const BINARY_FRAME_KITTY_IMAGE: i64 = 2;
@@ -114,10 +116,12 @@ pub const GIT_REPOSITORY_ENV: &[&str] = &["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMO
 pub const ASK_SHELLS: &[&str] = &["sh", "bash", "zsh", "fish", "shell"];
 pub const OPENAI_BILLING_MODELS: &[&str] = &["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-luna", "gpt-6-sol", "gpt-6-astra", "gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol", "gpt-5.5", "gpt-5.4-mini", "gpt-5.3-codex", "gpt-5-codex"];
 pub const MARKDOWN_FILE_TYPES: &[&str] = &["attndoc", "markdown", "md"];
-pub const TEXT_FILE_TYPES: &[&str] = &["bash", "c", "cc", "cfg", "cjs", "conf", "cpp", "cs", "css", "csv", "cxx", "env", "fish", "go", "h", "hpp", "htm", "html", "ini", "java", "js", "json", "jsonc", "jsonl", "jsx", "kt", "kts", "less", "log", "mjs", "php", "ps1", "py", "rb", "rs", "sass", "scala", "scss", "sh", "sql", "swift", "text", "toml", "ts", "tsv", "tsx", "txt", "xml", "yaml", "yml", "zsh"];
+pub const TEXT_FILE_TYPES: &[&str] = &["bash", "c", "cc", "cfg", "cjs", "conf", "cpp", "cs", "css", "csv", "cxx", "env", "fish", "go", "h", "hpp", "htm", "html", "ini", "java", "js", "json", "jsonc", "jsonl", "jsx", "kt", "kts", "less", "log", "lua", "luau", "mjs", "php", "ps1", "py", "rb", "rs", "sass", "scala", "scss", "sh", "sql", "swift", "text", "toml", "ts", "tsv", "tsx", "txt", "xml", "yaml", "yml", "zsh"];
 pub const TEXT_FILE_NAMES: &[&str] = &["brewfile", "dockerfile", "license", "makefile", "readme"];
+pub const SCRIPT_FILE_TYPES: &[&str] = &["bash", "cjs", "fish", "js", "lua", "mjs", "php", "ps1", "py", "rb", "sh", "zsh"];
 pub const DOCUMENT_FILE_TYPES: &[&str] = &["pdf", "rst", "text", "txt"];
 pub const IMAGE_FILE_TYPES: &[&str] = &["bmp", "gif", "jpeg", "jpg", "png", "tif", "tiff", "webp"];
+pub const VIDEO_FILE_TYPES: &[&str] = &["m4v", "mov", "mp4", "webm"];
 pub const SERVER_CALLER_ENVS: &[(&str, &str)] = &[("ATTN_CODEX_SHARED_PROFILE", "CODEX_THREAD_ID"), ("ATTN_OPENCODE_PROFILE", "OPENCODE_SESSION_ID")];
 
 pub struct GardenLifecycleMove {

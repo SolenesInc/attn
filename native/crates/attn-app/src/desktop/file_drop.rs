@@ -183,7 +183,7 @@ pub(crate) fn paste_picture(
                 state,
                 crate::files::attachment(picture.clone()),
                 host.clone().unwrap_or_default(),
-                move |state, done, total| state.window.desk.file_drops.heard(id, 0, done, total),
+                move |state, done, total, _| state.window.desk.file_drops.heard(id, 0, done, total),
                 move |state, arrived, tx| {
                     discard_upload(state, &stored, tx);
                     ended(state, id, 0, arrived, tx);
@@ -229,7 +229,7 @@ fn type_paths(state: &mut State, terminal: &str, session: &str, paths: &[PathBuf
             state,
             path,
             host.as_deref(),
-            move |state, done, total| state.window.desk.file_drops.heard(id, index, done, total),
+            move |state, done, total, _| state.window.desk.file_drops.heard(id, index, done, total),
             move |state, arrived, tx| ended(state, id, index, arrived, tx),
             tx,
         );

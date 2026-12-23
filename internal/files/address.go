@@ -20,12 +20,20 @@ type SeedFile struct{ SeedID, Filename string }
 
 type ModuleFile struct{ Module, Path string }
 
+// Brought is a file in a machine's cache of files brought for the viewer's profile.
+type Brought struct{ Path string }
+
+// ModuleSource is a file in the folder a person edits a module in.
+type ModuleSource struct{ Module, Path string }
+
 func (Path) address()         {}
 func (AskPicture) address()   {}
 func (Attachment) address()   {}
 func (NotebookFile) address() {}
 func (SeedFile) address()     {}
 func (ModuleFile) address()   {}
+func (ModuleSource) address() {}
+func (Brought) address()      {}
 
 func ParseAddress(wire protocol.FileAddress) (Address, error) {
 	var named []Address

@@ -3,7 +3,6 @@ use attn_protocol::{
     SeedCheckTally, SeedCheckVerdict, SeedPlotProgress, SeedSharedCheck,
 };
 use attn_testkit::{Request, Target, World};
-use serde_json::json;
 
 use super::*;
 
@@ -371,17 +370,6 @@ fn opens_each_piece_of_evidence_where_the_seeds_files_open_it_and_leaves_unknown
             ..SeedDocumentGetResultMessage::new()
         })
     });
-    daemon.on("seed_file_target", |r: &Request| {
-        json!({
-            "event": "seed_file_target_result",
-            "request_id": r["request_id"],
-            "success": true,
-            "result": {
-                "relative_target": r["relative_target"],
-                "path": format!("/notebook/seeds/s-judge1/{}", r["relative_target"].as_str().unwrap()),
-            },
-        })
-    });
     let mut world = open_garden_with(daemon);
     open_row(&mut world, "Cache store migration");
 
@@ -414,6 +402,7 @@ fn opens_each_piece_of_evidence_where_the_seeds_files_open_it_and_leaves_unknown
             .find(Target::key("garden.check.C2.evidence.4"))
             .is_none()
     );
+    world.advance(std::time::Duration::from_secs(6));
     assert!(world.runtime_is_at_rest());
 }
 

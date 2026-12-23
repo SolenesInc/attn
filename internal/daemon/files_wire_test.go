@@ -55,6 +55,49 @@ func ticketStatus(w *world, ticket string, header map[string]string) int {
 	return answer.StatusCode
 }
 
+func TestAPathThatStartsAtTheHomeFolderOpensThere(t *testing.T) {
+	home := t.TempDir()
+	w := &world{World: prepareWorld(t)}
+	w.Vars = append(w.Vars, "HOME="+home)
+	w.start()
+	app := w.TrustedApp()
+	writeFileAt(t, filepath.Join(home, "notes", "plan.txt"), []byte("plan"))
+
+	opened := openedFile(t, app, testworld.PathOn("", "~/notes/plan.txt"))
+	if want := filepath.Join(home, "notes", "plan.txt"); protocol.Deref(opened.PathHere) != want || opened.Place == nil || opened.Place.Path != want {
+		t.Errorf("~/notes/plan.txt opened as %+v, want it at %s", opened, want)
+	}
+}
+
+func TestAFileInAModuleFolderOpensByItsPathOnlyInTheModulesProfile(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.TrustedApp(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	folder := newModuleFolder(t, cli, "notes")
+	manifest := filepath.Join(folder, "module.toml")
+	kept := filepath.Join(filepath.Dir(folder), ".files", "notes", "session.json")
+	writeFileAt(t, kept, []byte("{}"))
+	linked := filepath.Join(folder, "linked.json")
+	if err := os.Symlink(kept, linked); err != nil {
+		t.Fatal(err)
+	}
+
+	opened := openedFile(t, app, testworld.PathOn("", manifest))
+	if opened.Place == nil || opened.Place.Path != manifest || protocol.Deref(opened.PathHere) != manifest {
+		t.Errorf("the module's manifest opened as %+v, want it at %s, where a person edits it", opened, manifest)
+	}
+	for _, path := range []string{kept, linked} {
+		if opened := testworld.OpenFile(app, testworld.PathOn("", path)); opened.Success || protocol.Deref(opened.Error) == "" {
+			t.Errorf("%s, which the module's programs keep, opened as %+v, want it refused with a reason", path, opened)
+		}
+	}
+	outside := w.TrustedApp(createProfile(app, "Other").ID)
+	if opened := testworld.OpenFile(outside, testworld.PathOn("", manifest)); opened.Success || !strings.Contains(protocol.Deref(opened.Error), "data folder") {
+		t.Errorf("another profile opening it answered success=%v %q, want it refused", opened.Success, protocol.Deref(opened.Error))
+	}
+}
+
 func TestAFileLargerThanOneMessageOpensByItsAddressAndStreamsAnyRange(t *testing.T) {
 	w := newWorld(t)
 	app := w.TrustedApp()
@@ -196,7 +239,9 @@ func TestASymbolicLinkOpensTheFileItLeadsToUnlessThatIsInAttnsDataFolder(t *test
 		filepath.Join(shop, "folder", "asks", "a-1", "shot.png"): "data folder",
 		shop + "/folder/asks/../asks/a-1/shot.png":               "data folder",
 		filepath.Join(shop, "kept.png"):                          "data folder",
-		shop:                                                     "not a regular file",
+		shop:                                                     shop + " on " + machineHere(t) + " is not a regular file",
+		filepath.Join(shop, "gone.png"):                          "there is no file at " + filepath.Join(shop, "gone.png") + " on " + machineHere(t),
+		filepath.Join(shop, "real.png", "inside.png"):            "there is no file at ",
 		"shop/real.png":                                          "absolute",
 	} {
 		opened := testworld.OpenFile(app, testworld.PathOn("", path))
@@ -227,6 +272,16 @@ func TestAnAsksPictureOpensOnlyInItsOwnProfile(t *testing.T) {
 	if opened := testworld.OpenFile(outside, testworld.PictureOf(asked.ID, path)); opened.Success || !strings.Contains(protocol.Deref(opened.Error), "gone") {
 		t.Fatalf("another profile opening the ask's picture answered success=%v %q, want the ask gone", opened.Success, protocol.Deref(opened.Error))
 	}
+}
+
+func machineHere(t *testing.T) string {
+	t.Helper()
+	name, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	short, _, _ := strings.Cut(name, ".")
+	return short
 }
 
 func refusesToOpen(t *testing.T, app *testworld.Peer, address protocol.FileAddress, reason string) {
@@ -326,8 +381,8 @@ func TestANotebookFileOpensFromItsOwnProfilesNotebookOrTheFolderTheAppNames(t *t
 	if got := w.ReadFile(app, testworld.NotebookFile(elsewhere, "note.png")); string(got) != "beside a note" {
 		t.Fatalf("a file under a folder the app names holds %q, want %q", got, "beside a note")
 	}
-	refusesToOpen(t, other, testworld.NotebookFile("", "assets/ours.png"), "not found")
-	refusesToOpen(t, app, testworld.NotebookFile("", "../other-notebook/assets/both.png"), "not found")
+	refusesToOpen(t, other, testworld.NotebookFile("", "assets/ours.png"), "there is no file at "+filepath.Join(theirs, "assets", "ours.png")+" on "+machineHere(t))
+	refusesToOpen(t, app, testworld.NotebookFile("", "../other-notebook/assets/both.png"), "there is no file at ")
 	refusesToOpen(t, app, testworld.NotebookFile("", "assets/link.png"), "root")
 	refusesToOpen(t, app, testworld.NotebookFile("", ".attn/hidden.png"), "dotfile")
 	refusesToOpen(t, app, testworld.NotebookFile(config.DataDir(), "home.db"), "data dir")

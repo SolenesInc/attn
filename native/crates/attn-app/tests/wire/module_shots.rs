@@ -495,6 +495,7 @@ fn a_press_out_of_view_that_covers_the_desktop_is_answered_as_given() {
 #[test]
 fn a_tile_drawn_for_an_agent_shows_nothing_and_takes_no_click_drop_or_tab_of_the_persons() {
     let mut world = drawn_with(WAITS, (1600.0, 1000.0));
+    world.daemon.on("file_open", |_| Vec::<Value>::new());
     let mut islands = rune::prefs::Prefs::memory();
     (islands.set("attn.workspace.tileLook", &"islands".to_owned())).unwrap();
     attn_app::use_prefs(islands);

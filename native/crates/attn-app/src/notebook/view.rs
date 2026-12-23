@@ -695,6 +695,7 @@ fn page(
                 .key(key(id, "editor"))
                 .label("File contents")
                 .auto_grow(3, usize::MAX)
+                .reveal_caret_on_focus(true)
                 .on_edit(move |state: &mut State| draft_of(state, &field_id))
                 .on_change(move |state: &mut State, tx: &mut Tx| {
                     super::edited(state, &changed_id, tx)

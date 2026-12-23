@@ -13393,6 +13393,9 @@ type OpenedFile struct {
 	// PathHere corresponds to the JSON schema field "path_here".
 	PathHere *string `json:"path_here,omitempty,omitzero"`
 
+	// Place corresponds to the JSON schema field "place".
+	Place *PathAddress `json:"place,omitempty,omitzero"`
+
 	// Ticket corresponds to the JSON schema field "ticket".
 	Ticket string `json:"ticket"`
 
@@ -17106,23 +17109,6 @@ type SeedFileAddress struct {
 	SeedID string `json:"seed_id"`
 }
 
-type SeedFilePathHereMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Filename corresponds to the JSON schema field "filename".
-	Filename string `json:"filename"`
-
-	// Host corresponds to the JSON schema field "host".
-	Host string `json:"host"`
-
-	// NotebookFolder corresponds to the JSON schema field "notebook_folder".
-	NotebookFolder string `json:"notebook_folder"`
-
-	// SeedID corresponds to the JSON schema field "seed_id".
-	SeedID string `json:"seed_id"`
-}
-
 type SeedFileResult struct {
 	// Author corresponds to the JSON schema field "author".
 	Author *ActorView `json:"author,omitempty,omitzero"`
@@ -17168,63 +17154,6 @@ type SeedFileResult struct {
 
 	// SourcePath corresponds to the JSON schema field "source_path".
 	SourcePath *string `json:"source_path,omitempty,omitzero"`
-}
-
-type SeedFileTargetMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Host corresponds to the JSON schema field "host".
-	Host *string `json:"host,omitempty,omitzero"`
-
-	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID *string `json:"profile_id,omitempty,omitzero"`
-
-	// Purpose corresponds to the JSON schema field "purpose".
-	Purpose string `json:"purpose"`
-
-	// RelativeTarget corresponds to the JSON schema field "relative_target".
-	RelativeTarget string `json:"relative_target"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// SeedID corresponds to the JSON schema field "seed_id".
-	SeedID string `json:"seed_id"`
-
-	// SourceSessionID corresponds to the JSON schema field "source_session_id".
-	SourceSessionID *SessionID `json:"source_session_id,omitempty,omitzero"`
-}
-
-type SeedFileTargetResult struct {
-	// DataBase64 corresponds to the JSON schema field "data_base64".
-	DataBase64 *string `json:"data_base64,omitempty,omitzero"`
-
-	// MimeType corresponds to the JSON schema field "mime_type".
-	MimeType *string `json:"mime_type,omitempty,omitzero"`
-
-	// Path corresponds to the JSON schema field "path".
-	Path *string `json:"path,omitempty,omitzero"`
-
-	// RelativeTarget corresponds to the JSON schema field "relative_target".
-	RelativeTarget string `json:"relative_target"`
-}
-
-type SeedFileTargetResultMessage struct {
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
-	// Event corresponds to the JSON schema field "event".
-	Event string `json:"event"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// Result corresponds to the JSON schema field "result".
-	Result *SeedFileTargetResult `json:"result,omitempty,omitzero"`
-
-	// Success corresponds to the JSON schema field "success".
-	Success bool `json:"success"`
 }
 
 type SeedFileTransferHereMessage struct {

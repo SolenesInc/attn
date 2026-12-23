@@ -21,7 +21,7 @@ const FileCachePruneTimer stepclock.Name = "file-cache-prune"
 const fileCachePruneInterval = 24 * time.Hour
 
 func (d *Daemon) newFileCache() *files.Cache {
-	return &files.Cache{Folder: filepath.Join(d.dataRoot, "file-cache"), Limit: files.CacheLimit, Now: func() time.Time { return d.clock.Wall() }}
+	return &files.Cache{Folder: filepath.Join(d.dataRoot, files.FolderName), Limit: files.CacheLimit, Now: func() time.Time { return d.clock.Wall() }}
 }
 
 func (d *Daemon) startFileCache() {
@@ -52,7 +52,7 @@ func (d *Daemon) bringFileFor(call appCall, msg *protocol.FileBringMessage) (str
 	if !call.trusted {
 		return "", errors.New("bringing a file requires the authenticated attn app client")
 	}
-	at, err := files.ParseAddress(msg.Address)
+	at, err := d.fileAddress(call.profile, msg.Address)
 	if err != nil {
 		return "", err
 	}
@@ -81,7 +81,8 @@ func (d *Daemon) bringFile(ctx context.Context, profileID string, at files.Addre
 		return "", errors.New("only the machine that runs the home brings files")
 	}
 	addressed := d.addressedFiles()
-	file, err := addressed.Open(ctx, files.Viewer{ProfileID: profileID}, at)
+	by := files.Viewer{ProfileID: profileID}
+	file, err := addressed.Open(ctx, by, at)
 	if err != nil {
 		return "", err
 	}
@@ -90,7 +91,7 @@ func (d *Daemon) bringFile(ctx context.Context, profileID string, at files.Addre
 		return "", fmt.Errorf("%s is a symbolic link, and attn hands no symbolic link to another program", info.Name)
 	}
 	target := d.machineFor(host).Outpost()
-	if here := addressed.HereOn(target, at, file); filepath.Base(here) == info.Name {
+	if here := d.pathOn(ctx, by, target, at, file); filepath.Base(here) == info.Name {
 		return here, nil
 	}
 	source, path := addressed.Place(at, file)

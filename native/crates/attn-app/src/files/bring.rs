@@ -9,13 +9,13 @@ use super::on_machine;
 use crate::State;
 use crate::machine::Machines;
 
-pub(crate) type Heard<S> = Box<dyn Fn(&mut S, u64, u64)>;
+pub(crate) type Heard<S> = Box<dyn Fn(&mut S, u64, u64, &mut Tx)>;
 
 pub(crate) fn bring(
     state: &mut State,
     address: FileAddress,
     host: String,
-    heard: impl Fn(&mut State, u64, u64) + 'static,
+    heard: impl Fn(&mut State, u64, u64, &mut Tx) + 'static,
     then: impl FnOnce(&mut State, Result<String, String>, &mut Tx) + 'static,
     tx: &mut Tx,
 ) {
@@ -45,7 +45,7 @@ pub(crate) fn bring(
     );
 }
 
-pub(crate) fn progressed(state: &mut State, reply: &attn_client::Reply) -> bool {
+pub(crate) fn progressed(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx) -> bool {
     if reply.event != "file_bring_progress" {
         return false;
     }
@@ -54,7 +54,7 @@ pub(crate) fn progressed(state: &mut State, reply: &attn_client::Reply) -> bool 
     };
     if let Some(heard) = state.pictures.files.bringing.remove(&progress.request_id) {
         let bytes = |count: i64| count.max(0) as u64;
-        heard(state, bytes(progress.bytes), bytes(progress.total));
+        heard(state, bytes(progress.bytes), bytes(progress.total), tx);
         let brings = &mut state.pictures.files.bringing;
         brings.insert(progress.request_id, heard);
     }
@@ -65,7 +65,7 @@ pub(crate) fn bring_from_here(
     state: &mut State,
     path: &Path,
     host: Option<&str>,
-    heard: impl Fn(&mut State, u64, u64) + 'static,
+    heard: impl Fn(&mut State, u64, u64, &mut Tx) + 'static,
     then: impl FnOnce(&mut State, Result<String, String>, &mut Tx) + 'static,
     tx: &mut Tx,
 ) {

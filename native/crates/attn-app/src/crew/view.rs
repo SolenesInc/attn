@@ -1020,16 +1020,13 @@ fn handoffs_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
                 crate::markdown::Document {
                     path: String::new(),
                     session: None,
-                    away: crate::markdown::Away::of(
-                        &crate::machine::Machines::of(&state.facts),
-                        None,
-                    ),
+                    host: None,
+                    away: crate::machine::Machines::of(&state.facts).away(None),
                     view: view.clone(),
                     opens_seed: Some(super::open_seed),
                     seed: None,
                     part: None,
                     ids: state.readings.ids.clone(),
-                    openers: state.readings.openers.clone(),
                     placed: Vec::new(),
                     notebook_root: None,
                     tile: None,

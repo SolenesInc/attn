@@ -23,6 +23,13 @@ const CacheLimit = 2 << 30
 // The user chose 7 days (ask a-8qvc6n).
 const CacheKept = 7 * 24 * time.Hour
 
+// FolderName and HeldName are where a machine's data folder keeps brought files, and the app names
+// a file sent to an agent by them.
+const (
+	FolderName = "file-cache"
+	HeldName   = "files"
+)
+
 type Key struct {
 	Profile string `json:"profile"`
 	Machine string `json:"machine"`
@@ -103,7 +110,17 @@ func (c *Cache) BelongTo(home string) error {
 	return os.WriteFile(marker, []byte(home), 0o600)
 }
 
-func (c *Cache) held() string { return filepath.Join(c.Folder, "files") }
+func (c *Cache) Holds(path string) bool {
+	inside, err := isInside(filepath.Dir(path), c.Folder)
+	return err == nil && inside
+}
+
+// BroughtFor says whether folder is the one a file brought for profile is in.
+func (c *Cache) BroughtFor(profile, folder string) bool {
+	return profile != "" && filepath.Dir(filepath.Clean(folder)) == filepath.Join(c.held(), profile)
+}
+
+func (c *Cache) held() string { return filepath.Join(c.Folder, HeldName) }
 
 func (c *Cache) staging() string { return filepath.Join(c.Folder, "staging") }
 

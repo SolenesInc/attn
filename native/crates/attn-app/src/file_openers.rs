@@ -85,22 +85,6 @@ pub(crate) fn follow(state: &mut State) {
     state.readings.revision += 1;
 }
 
-pub(crate) fn open(
-    state: &mut State,
-    path: String,
-    host: Option<String>,
-    session: Option<String>,
-    tx: &mut Tx,
-) {
-    let at_home = host.as_deref().is_none_or(str::is_empty);
-    match state.readings.openers.tile(&path).map(str::to_owned) {
-        Some(opener) if at_home && Path::new(&path).is_file() => {
-            show(state, &opener, &path, None, tx)
-        }
-        _ => crate::markdown::links::open_markdown(state, path, host, session, tx),
-    }
-}
-
 pub(crate) fn show(
     state: &mut State,
     opener: &str,
@@ -110,7 +94,7 @@ pub(crate) fn show(
 ) {
     crate::shell::uncover_tiles(state, tx);
     if opener == EDITOR {
-        return crate::notebook::open_file_tile(state, path, tx);
+        return crate::notebook::open_file_tile(state, path, None, tx);
     }
     let (module, screen) = opener.split_once('/').unwrap_or((opener, ""));
     let subject = serde_json::json!({ "path": path }).to_string();

@@ -1121,14 +1121,6 @@ fn a_seeds_markdown_files_open_in_the_panel_beside_the_question() {
             ..SeedDocumentGetResultMessage::new()
         })
     });
-    world.daemon.on("seed_file_target", |r| {
-        serde_json::json!({
-            "event": "seed_file_target_result",
-            "request_id": r["request_id"],
-            "success": true,
-            "result": {"relative_target": "review.md", "path": "/notebook/seeds/s-cache1/review.md"},
-        })
-    });
     open_sheet(&mut world);
 
     for (file, path) in [
