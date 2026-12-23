@@ -270,13 +270,22 @@ fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'sta
                 listed
                     .and_then(|p| p.account.clone())
                     .unwrap_or_else(|| "Signed in".to_owned()),
-                Vec::new(),
+                listed
+                    .is_some_and(accounts::answers_without_its_sign_in)
+                    .then(|| sign_in(Look::Plain))
+                    .into_iter()
+                    .collect(),
             ),
             (_, Some("unconfirmed")) => (
                 "Does not say whether you are signed in".to_owned(),
                 vec![sign_in(Look::Plain)],
             ),
-            (_, Some("signed_out")) => ("Not signed in".to_owned(), vec![sign_in(Look::Primary)]),
+            (_, Some("signed_out")) => (
+                listed
+                    .and_then(|p| p.message.clone())
+                    .unwrap_or_else(|| "Not signed in".to_owned()),
+                vec![sign_in(Look::Primary)],
+            ),
             (_, Some("not_installed")) => {
                 let download = (
                     listed
@@ -322,7 +331,7 @@ fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'sta
             accounts::remove as Run,
         ));
     }
-    if listed.can_sign_out == Some(true) && listed.status != "signed_out" {
+    if listed.can_sign_out == Some(true) {
         actions.push((
             "Sign out".to_owned(),
             Look::Plain,

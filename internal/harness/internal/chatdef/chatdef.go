@@ -128,22 +128,27 @@ const (
 // piCompactReserve: pi 1.3.0 compacts 16,384 tokens short of the window (core/settings-defaults.js).
 const piCompactReserve = 16_384
 
-// attnx 5c1a765 sums up the older part of a chat before a request of more tokens than these (compactAt in attnx
-// models).
+// attnx dbaeb7b sums up the older part of a chat before a request of more tokens than these (compactAt in attnx
+// models). GPT has a window of 1,050,000 on an API key. On a ChatGPT account it has the window that OpenAI lists for
+// that account, and attnx compacts at 90% of it.
 const (
-	attnxCompactGPT    = 272_000
-	attnxCompactClaude = 872_000
-	attnxCompactHaiku  = 100_000
+	attnxWindowGPTOnKey    = 1_050_000
+	attnxCompactGPTOnKey   = 272_000
+	attnxCompactGPTPercent = 90
+	attnxCompactClaude     = 872_000
+	attnxCompactHaiku      = 100_000
 )
 
-func attnxCompactAt(model string) int64 {
+func attnxCompactAt(model string, window int64) int64 {
 	switch {
 	case strings.HasPrefix(model, "claude-haiku"):
 		return attnxCompactHaiku
 	case strings.HasPrefix(model, "claude-"):
 		return attnxCompactClaude
+	case window == attnxWindowGPTOnKey:
+		return attnxCompactGPTOnKey
 	}
-	return attnxCompactGPT
+	return window * attnxCompactGPTPercent / 100
 }
 
 func CompactThreshold(id, model string, window int64, settingOf func(*setting.Setting) string) int64 {
@@ -331,7 +336,7 @@ var Attnx = Definition{
 		protocol.ChatPermissionModeYolo:        "*",
 	},
 	AutoCompact: func(model string, window int64, _ func(*setting.Setting) string) int64 {
-		return min(window, attnxCompactAt(model))
+		return min(window, attnxCompactAt(model, window))
 	},
 }
 

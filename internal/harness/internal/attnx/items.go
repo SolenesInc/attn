@@ -26,6 +26,7 @@ const (
 const (
 	everyTool = "*"
 	answered  = "answered"
+	signedOut = "signedOut"
 )
 
 var fileTools = []string{read, write, edit}
@@ -388,6 +389,8 @@ func (fx *effects) runEnded(id string, it item) {
 		end.Outcome = chatlog.Interrupted
 	case "interrupted":
 		end.Outcome, end.Calls = chatlog.CutShort, fx.m.tail.Unreturned(fx.s.Session)
+	case signedOut:
+		end.Reason = chatlog.ReasonSignedOut
 	}
 	if end.Outcome == chatlog.Failed && end.Message == "" {
 		end.Message = fmt.Sprintf("attnx ended the run: %s", it.End)
@@ -399,7 +402,7 @@ func (fx *effects) runEnded(id string, it item) {
 		end.Context = &chatlog.Context{Used: used, Size: size}
 	}
 	fx.end("end/"+fx.s.Session+"/"+id, end)
-	if it.End == "modelError" && len(fx.s.Background) == 0 {
+	if (it.End == "modelError" || it.End == signedOut) && len(fx.s.Background) == 0 {
 		fx.st.Stop()
 	}
 }

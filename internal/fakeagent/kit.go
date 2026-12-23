@@ -163,6 +163,15 @@ func (k *Kit) SignOutOfClaude() {
 	}
 }
 
+// EndAttnxSignIn has OpenAI end the fake attnx's ChatGPT sign-in, as when the person disconnects attnx in ChatGPT's
+// settings.
+func (k *Kit) EndAttnxSignIn() {
+	k.t.Helper()
+	if err := keepAttnxSignIn(k.cfg.Bin, attnxSignIn{Email: AttnxAccount, Ended: true}); err != nil {
+		k.t.Fatal(err)
+	}
+}
+
 // HoldACPCompact holds the next /compact prompt on any fake ACP agent, and the next compaction on a fake attnx, until
 // the returned opener is called, so a test can observe the running compaction before it completes.
 func (k *Kit) HoldACPCompact() func() {

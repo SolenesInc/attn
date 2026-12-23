@@ -5,8 +5,8 @@
 
 use attn_protocol::{
     ChatInstall, ChatInstallResultMessage, ChatProvider, ChatProvidersResultMessage, ChatSignIn,
-    ChatSignInResultMessage, Harness, OutpostInfo, OutpostsUpdatedMessage, SettingEntry,
-    SettingsListResult, SettingsReadResultMessage,
+    ChatSignInResultMessage, Harness, HarnessModelsChangedMessage, OutpostInfo,
+    OutpostsUpdatedMessage, SettingEntry, SettingsListResult, SettingsReadResultMessage,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use serde_json::Value;
@@ -948,6 +948,94 @@ fn an_agent_that_never_says_whether_it_is_signed_in_offers_sign_in_and_sign_out(
         named(&world, &format!("{CLAUDE}.status")).as_deref(),
         Some("Does not say whether you are signed in"),
         "the row's name says whose account it is"
+    );
+    assert!(shows(&world, &format!("{CLAUDE}.sign_in")));
+    assert!(shows(&world, &format!("{CLAUDE}.sign_out")));
+}
+
+#[test]
+fn a_harness_that_answers_on_an_api_key_offers_the_sign_in_it_could_use_instead() {
+    let (daemon, stored) = home(&[ON]);
+    let world = with_claude(
+        daemon,
+        &stored,
+        ChatProvider {
+            can_sign_out: None,
+            ..account("claude", "ready", Some("OpenAI API key"))
+        },
+    );
+    assert_eq!(
+        named(&world, &format!("{CLAUDE}.status")).as_deref(),
+        Some("OpenAI API key")
+    );
+    assert!(shows(&world, &format!("{CLAUDE}.sign_in")));
+    assert!(!shows(&world, &format!("{CLAUDE}.sign_out")));
+}
+
+#[test]
+fn signing_in_from_a_row_that_answers_on_an_api_key_keeps_its_shell_until_the_sign_in_ends() {
+    let (daemon, stored) = home(&[ON]);
+    daemon.on("chat_sign_in", |_| waiting("codex", "codex-login"));
+    let mut accounts = home_accounts();
+    accounts[1].1 = ChatProvider {
+        can_sign_out: None,
+        ..account("codex", "ready", Some("OpenAI API key"))
+    };
+    answer_accounts(&daemon, &kept(accounts));
+    let mut world = chat_page_with(daemon, &stored);
+    click(&mut world, &format!("{CODEX}.sign_in"));
+    shell_bound_as(&mut world, None, "codex");
+    assert_eq!(
+        world.screen().all(Target::key("terminal.rt-sign")).len(),
+        1,
+        "the setup under the row draws the sign-in shell:\n{}",
+        world.screen()
+    );
+    assert!(sent(&world, "unregister").is_empty());
+}
+
+#[test]
+fn a_row_follows_an_account_that_changes_with_the_harness_s_models() {
+    let (daemon, stored) = home(&[ON]);
+    let accounts = kept(home_accounts());
+    answer_accounts(&daemon, &accounts);
+    let mut world = chat_page_with(daemon, &stored);
+    assert_eq!(
+        named(&world, &format!("{CODEX}.status")).as_deref(),
+        Some("Not signed in")
+    );
+    accounts.lock().unwrap().insert(
+        (String::new(), "codex".to_owned()),
+        account("codex", "ready", Some("OpenAI API key")),
+    );
+    world.daemon.emit(HarnessModelsChangedMessage {
+        harness: "codex".into(),
+        kind: "chat".into(),
+        ..HarnessModelsChangedMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        named(&world, &format!("{CODEX}.status")).as_deref(),
+        Some("OpenAI API key")
+    );
+}
+
+#[test]
+fn a_sign_in_that_ended_says_so_on_its_row_and_offers_the_next_one_and_the_sign_out() {
+    let (daemon, stored) = home(&[ON]);
+    let ended = "The sign-in with ChatGPT has ended";
+    let world = with_claude(
+        daemon,
+        &stored,
+        ChatProvider {
+            can_sign_out: Some(true),
+            message: Some(ended.into()),
+            ..account("claude", "signed_out", None)
+        },
+    );
+    assert_eq!(
+        named(&world, &format!("{CLAUDE}.status")).as_deref(),
+        Some(ended)
     );
     assert!(shows(&world, &format!("{CLAUDE}.sign_in")));
     assert!(shows(&world, &format!("{CLAUDE}.sign_out")));

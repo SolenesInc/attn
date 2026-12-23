@@ -63,6 +63,10 @@ func (w *World) SignOutOfClaude() { w.kit.SignOutOfClaude() }
 // SignInToACP signs the world's scripted ACP agent in, as a run of its own sign-in does.
 func (w *World) SignInToACP(agent string) { w.kit.SignInToACP(agent) }
 
+// EndAttnxSignIn has OpenAI end the fake attnx's ChatGPT sign-in, as when the person disconnects attnx in ChatGPT's
+// settings.
+func (w *World) EndAttnxSignIn() { w.kit.EndAttnxSignIn() }
+
 // HoldACPCompact holds the next /compact prompt on any fake ACP agent, and the next compaction on a fake attnx, until
 // the returned opener is called.
 func (w *World) HoldACPCompact() func() { return w.kit.HoldACPCompact() }

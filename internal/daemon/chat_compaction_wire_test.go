@@ -486,7 +486,7 @@ func TestACompactionWhoseAttnxCannotStartAgainFailsAndTheChatGoesOnOnceItCan(t *
 			setSetting(t, app, setting.AttnxOpenAIKey.Key, "")
 			turnEnded(app, session, sendToChat(t, app, session, "compact-1", tc.words))
 
-			why := "attn could not start the agent: it needs an API key of OpenAI: set " + setting.AttnxOpenAIKey.Key
+			why := "attn could not start the agent: OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in " + setting.AttnxOpenAIKey.Key
 			screen := watchChat(t, app, session, "screen-1", nil)
 			screen.awaitState(statusIs(protocol.ChatStatusIdle))
 			rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows

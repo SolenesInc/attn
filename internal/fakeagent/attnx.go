@@ -50,7 +50,9 @@ const Attnx = Harness("attnx")
 // A compaction fails while the model has said nothing, and otherwise leaves AttnxCompacted of AttnxFull tokens. It
 // waits at the gate of HoldACPCompact. Its messages come in the order that attnx e72328c sent them on 2026-12-22.
 //
-// With FakeAttnxRefusedKey as the key of its model's provider, or with none, every run ends because the model failed.
+// Like attnx it runs OpenAI's models on a ChatGPT sign-in, and only without one on a key. With FakeAttnxRefusedKey as
+// the key of its model's provider, or with none, or once EndAttnxSignIn ended the sign-in, every run ends signed out.
+// The commands sign-in and sign-out do so at once, as if a browser had.
 //
 // It tells the kit of each command it reads, by the names below, once it has acted on it.
 const (
@@ -71,22 +73,83 @@ const FakeAttnxRefusedKey = "sk-refused"
 // AttnxCancelled is the Text of the AttnxDecide with which a stop answers a call that waits.
 const AttnxCancelled = `{"decision":"cancelled"}`
 
+// AttnxAccount is whom a ChatGPT sign-in of the fake attnx signs in.
+const AttnxAccount = "ada@example.com"
+
 type attnxModel struct {
-	provider, id string
-	window       int
+	provider, id      string
+	window, compactAt int
 }
 
-// attnxModels are the models the fake attnx offers.
-var attnxModels = []attnxModel{
-	{"openai", "gpt-6.1-terra", 1_050_000},
-	{"openai", "gpt-6-luna", 1_050_000},
-	{"anthropic", "claude-opus-5-6", 1_000_000},
+var (
+	attnxOfKeys = []attnxModel{{"openai", "gpt-6.1-terra", 1_050_000, 272_000}, {"openai", "gpt-6-luna", 1_050_000, 272_000}}
+	attnxOfPlan = []attnxModel{{"openai", "gpt-6.2-sol", 272_000, 244_800}}
+	attnxClaude = attnxModel{"anthropic", "claude-opus-5-6", 1_000_000, 872_000}
+)
+
+// attnxModels are the models the fake attnx offers. OpenAI's are those of the account that is signed in, if any.
+func attnxModels() []attnxModel {
+	ofOpenAI := attnxOfKeys
+	if attnxSignedIn() != nil {
+		ofOpenAI = attnxOfPlan
+	}
+	return append(slices.Clone(ofOpenAI), attnxClaude)
 }
 
-// attnxServed has the models that the fake attnx has a key for first. It runs the first one when attn names none.
+// attnxServed has OpenAI's models first, unless only Anthropic has a key. The fake attnx runs the first one when attn
+// names none, also when its sign-in has ended.
 func attnxServed() []attnxModel {
-	works := func(m attnxModel) int { return min(1, len(m.key())) }
-	return slices.SortedStableFunc(slices.Values(attnxModels), func(a, b attnxModel) int { return works(b) - works(a) })
+	if attnxSignedIn() != nil || attnxOfKeys[0].key() != "" || attnxClaude.key() == "" {
+		return attnxModels()
+	}
+	return append([]attnxModel{attnxClaude}, attnxOfKeys...)
+}
+
+func (m attnxModel) answers() bool {
+	if in := attnxSignedIn(); in != nil && m.provider == "openai" {
+		return !in.Ended
+	}
+	key := m.key()
+	return key != "" && key != FakeAttnxRefusedKey
+}
+
+type attnxSignIn struct {
+	Email string `json:"email"`
+	Ended bool   `json:"ended"`
+}
+
+func attnxSignInFile(bin string) string { return filepath.Join(bin, "attnx-chatgpt.json") }
+
+// attnxSignedIn is nil when nobody signed in to ChatGPT, or once they signed out.
+func attnxSignedIn() *attnxSignIn {
+	kept, err := os.ReadFile(attnxSignInFile(programDir()))
+	if err != nil {
+		return nil
+	}
+	in := &attnxSignIn{}
+	if err := json.Unmarshal(kept, in); err != nil {
+		return nil
+	}
+	return in
+}
+
+func keepAttnxSignIn(bin string, in attnxSignIn) error {
+	kept, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(attnxSignInFile(bin), kept, 0o600)
+}
+
+func attnxAccount(command string) error {
+	switch command {
+	case "sign-in":
+		return keepAttnxSignIn(programDir(), attnxSignIn{Email: AttnxAccount})
+	case "sign-out":
+		return os.RemoveAll(attnxSignInFile(programDir()))
+	default:
+		return json.NewEncoder(os.Stdout).Encode(map[string]any{"chatgpt": attnxSignedIn()})
+	}
 }
 
 func (m attnxModel) key() string { return os.Getenv(strings.ToUpper(m.provider) + "_API_KEY") }
@@ -178,16 +241,28 @@ type attnxCommand struct {
 }
 
 func runAttnx() int {
-	if slices.Equal(os.Args[1:], []string{"models"}) {
-		_ = json.NewEncoder(os.Stdout).Encode(attnxOffers(attnxModels))
+	if len(os.Args) == 2 {
+		var err error
+		switch command := os.Args[1]; command {
+		case "models":
+			err = json.NewEncoder(os.Stdout).Encode(attnxOffers(attnxModels()))
+		case "account", "sign-in", "sign-out":
+			err = attnxAccount(command)
+		default:
+			err = fmt.Errorf("fake attnx has no command %q", command)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "attnx: %v\n", err)
+			return 1
+		}
 		return 0
 	}
 	if len(os.Args) != 5 || !slices.Equal(os.Args[1:4], []string{"serve", "--stdio", "--session"}) {
 		fmt.Fprintf(os.Stderr, "attnx: fake attnx started with %q\n", os.Args)
 		return 2
 	}
-	if attnxServed()[0].key() == "" {
-		fmt.Fprintln(os.Stderr, "attnx: OPENAI_API_KEY or ANTHROPIC_API_KEY must hold an API key")
+	if attnxSignedIn() == nil && !slices.ContainsFunc(attnxModels(), func(m attnxModel) bool { return m.key() != "" }) {
+		fmt.Fprintln(os.Stderr, "attnx: For OpenAI's models, sign in with ChatGPT (attnx sign-in) or set OPENAI_API_KEY. For Claude, set ANTHROPIC_API_KEY.")
 		return 1
 	}
 	cfg, err := loadConfig(programDir())
@@ -230,7 +305,7 @@ func runAttnx() int {
 func attnxOffers(models []attnxModel) []map[string]any {
 	var offers []map[string]any
 	for _, m := range models {
-		offers = append(offers, map[string]any{"provider": m.provider, "id": m.id, "name": strings.ToUpper(m.id), "contextWindow": m.window, "efforts": []string{"low", "medium", "high"}})
+		offers = append(offers, map[string]any{"provider": m.provider, "id": m.id, "name": strings.ToUpper(m.id), "contextWindow": m.window, "compactAt": m.compactAt, "efforts": []string{"low", "medium", "high"}})
 	}
 	return offers
 }
@@ -526,7 +601,7 @@ func (a *attnxAgent) work(stopping chan struct{}) {
 		}
 		a.mu.Lock()
 		var ended []attnxMessage
-		if end == attnxAborted || end == attnxFailed {
+		if attnxStops(end) {
 			a.kept.Queue = slices.DeleteFunc(a.kept.Queue, func(m attnxMessage) bool {
 				if m.Ended != "" {
 					ended = append(ended, m)
@@ -541,7 +616,7 @@ func (a *attnxAgent) work(stopping chan struct{}) {
 			}
 			a.kept.Queue = nil
 		}
-		if end == attnxAborted || end == attnxFailed || len(a.kept.Queue) == 0 {
+		if attnxStops(end) || len(a.kept.Queue) == 0 {
 			a.end(end, ended...)
 			a.mu.Unlock()
 			return
@@ -559,9 +634,15 @@ const (
 	attnxAnswered  = "answered"
 	attnxAborted   = "aborted"
 	attnxFailed    = "modelError"
+	attnxSignedOut = "signedOut"
 	attnxCompacted = "compacted"
 	attnxTooShort  = "nothingToCompact"
 )
+
+// attnxStops says whether what waits when a run ends so gets no run of its own.
+func attnxStops(end string) bool {
+	return end == attnxAborted || end == attnxFailed || end == attnxSignedOut
+}
 
 // end ends the run and starts none for the commands that ended in it unheard.
 func (a *attnxAgent) end(how string, unheard ...attnxMessage) {
@@ -579,6 +660,8 @@ func (a *attnxAgent) commitEnd(how string) {
 	switch how {
 	case attnxFailed:
 		item["detail"] = "The model failed."
+	case attnxSignedOut:
+		item["detail"] = "The provider does not know who asks."
 	case attnxCompacted:
 		item["context"] = map[string]any{"input": AttnxCompacted}
 	case attnxTooShort:
@@ -678,10 +761,10 @@ func attnxOpened(fifo string) chan struct{} {
 // answer runs the script of words, and says how the run ends when no message waits.
 func (a *attnxAgent) answer(words string, stopping chan struct{}) string {
 	a.mu.Lock()
-	key := a.model().key()
+	answers := a.model().answers()
 	a.mu.Unlock()
-	if key == "" || key == FakeAttnxRefusedKey {
-		return attnxFailed
+	if !answers {
+		return attnxSignedOut
 	}
 	command, arg, _ := strings.Cut(words, " ")
 	switch command {

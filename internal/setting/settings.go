@@ -61,14 +61,14 @@ var (
 		Since:   "2026-12-08",
 		Search:  "chat acp sdk harness agent courier",
 	})
-	AttnxChatEnabled = feature("attnx_chat_enabled", "Run attnx, attn's own coding agent, in attn chats: true or false. Needs chat_agents_enabled, attnx.openai_key or attnx.anthropic_key, and a build of SolenesInc/attnx on the PATH or in attnx_chat_executable, because attn does not install attnx yet. Experimental and in progress; off by default.", Info{
+	AttnxChatEnabled = feature("attnx_chat_enabled", "Run attnx, attn's own coding agent, in attn chats: true or false. Needs chat_agents_enabled, a build of SolenesInc/attnx on the PATH or in attnx_chat_executable, because attn does not install attnx yet, and a sign-in with ChatGPT in Settings → Chat, or a key in attnx.openai_key or attnx.anthropic_key. Experimental and in progress; off by default.", Info{
 		Name:    "attnx chats",
-		Summary: "Run attnx, attn's own coding agent, in attn chats on your own API key of OpenAI or Anthropic. attnx keeps each step of a chat on disk, so a chat goes on after a crash without doing a step twice. Needs Chat agents, a key in attnx.openai_key or attnx.anthropic_key, and a build of attnx, which attn does not install yet.",
+		Summary: "Run attnx, attn's own coding agent, in attn chats on your ChatGPT plan, or on your own API key of OpenAI or Anthropic. attnx keeps each step of a chat on disk, so a chat goes on after a crash without doing a step twice. Needs Chat agents, a build of attnx, which attn does not install yet, and a sign-in with ChatGPT in Settings → Chat, or a key in attnx.openai_key or attnx.anthropic_key.",
 		Group:   Agents,
 		Applies: Now,
 		Stage:   Experimental,
 		Since:   "2026-12-22",
-		Search:  "attnx coding agent openai anthropic claude api key own chat harness",
+		Search:  "attnx coding agent openai chatgpt anthropic claude sign in api key own chat harness",
 	})
 	CodexChatBackgroundCompactionEnabled = feature("codex_chat_background_compaction_enabled", "Let Codex compact a chat in the background once it reaches 85% of its context window: true or false. Needs chat_agents_enabled. Experimental and in progress; off by default.", Info{
 		Name:    "Codex background compaction",
@@ -324,7 +324,7 @@ var (
 	CodeNavSetupOffer            = add(&Setting{Key: "code_review_setup_offer_<repository>", Class: Home, Kind: Checked, Description: "Set to off to stop a review of this repository from offering to set up a language server. The s key in the review still starts setup. Use local_<absolute-path> as the suffix for this machine, or <outpost-id>_<absolute-path> for a repository on an outpost. Empty offers setup."})
 	BroutConfig                  = add(&Setting{Key: "brout.config", Class: Home, Kind: Free, SetBy: "attn brout apply", Description: "brout's providers and routing list at the home, as JSON with true in place of each secret. The attention supervisor asks the routing list's models before its headless call while attention_supervisor is on, and every machine serves brout's API on brout.listen while the list has an entry. attn brout show prints it as TOML."})
 	BroutSecrets                 = add(&Setting{Key: "brout.secrets", Class: Home, Kind: Secret, SetBy: "attn brout apply", Description: "The API keys and header values of brout.config's providers, kept together in the home machine's keychain when attn finds one, otherwise in attn's database; settings show only which."})
-	AttnxOpenAIKey               = add(&Setting{Key: "attnx.openai_key", Class: Home, Kind: Secret, Description: "The OpenAI API key that attnx's chats use for OpenAI's models, kept in the home machine's keychain when attn finds one, otherwise in attn's database; settings show only which. attn settings set attnx.openai_key - reads it from stdin. Empty removes it. Needs attnx_chat_enabled."})
+	AttnxOpenAIKey               = add(&Setting{Key: "attnx.openai_key", Class: Home, Kind: Secret, Description: "The OpenAI API key that attnx's chats use for OpenAI's models while nobody is signed in to attnx with ChatGPT, kept in the home machine's keychain when attn finds one, otherwise in attn's database; settings show only which. attn settings set attnx.openai_key - reads it from stdin. Empty removes it. Needs attnx_chat_enabled."})
 	AttnxAnthropicKey            = add(&Setting{Key: "attnx.anthropic_key", Class: Home, Kind: Secret, Description: "The Anthropic API key that attnx's chats use for Claude, kept in the home machine's keychain when attn finds one, otherwise in attn's database; settings show only which. attn settings set attnx.anthropic_key - reads it from stdin. Empty removes it. Needs attnx_chat_enabled."})
 	BroutListen                  = add(&Setting{Key: "brout.listen", Class: Machine, Kind: Checked, Default: "127.0.0.1:7979", Description: "Loopback address and port where this machine serves brout's API to its other programs while the home's brout.config has a routing entry; an outpost forwards each request to the home. 127.0.0.1:7979 by default; off turns it off."})
 	BroutState                   = add(&Setting{Key: "brout.state", Class: Machine, Kind: Computed, Description: "Whether this machine serves brout's API: serving and the address, with the home it forwards to on an outpost, or off and why."})

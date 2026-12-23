@@ -1,4 +1,5 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
 use attn_protocol::{
     ChatInstallMessage, ChatInstallResultMessage, ChatProvider, ChatProvidersMessage,
@@ -38,6 +39,7 @@ pub(crate) struct Accounts {
     installs: HashMap<Harness, Install>,
     signed_out: HashMap<String, String>,
     failed: HashMap<Harness, String>,
+    models_changed: Arc<BTreeMap<(String, String), u64>>,
     pub(crate) revision: u64,
 }
 
@@ -462,8 +464,30 @@ pub(crate) fn cancel_install(state: &mut State, harness: Harness, tx: &mut Tx) {
     );
 }
 
+fn follow_changed_models(state: &mut State, tx: &mut Tx) {
+    let now = state.facts.harness_models_changed.clone();
+    let seen = std::mem::replace(&mut accounts(state).models_changed, now.clone());
+    if seen == now {
+        return;
+    }
+    let changed: Vec<Harness> = (state.window.accounts.listed.keys())
+        .filter(|harness| {
+            let chat = (
+                harness.agent.clone(),
+                crate::harness::catalog::CHAT_KIND.to_owned(),
+            );
+            harness.host.is_empty() && seen.get(&chat) != now.get(&chat)
+        })
+        .cloned()
+        .collect();
+    for harness in changed {
+        list(state, harness, false, tx);
+    }
+}
+
 pub(crate) fn follow(state: &mut State, shown: &[String], tx: &mut Tx) {
     forget_refusals(state);
+    follow_changed_models(state, tx);
     for session in shown {
         let Some(harness) = of_chat(&state.facts, session) else {
             continue;
@@ -538,10 +562,18 @@ fn signed_out_row(state: &State, session: &str) -> Option<String> {
     .then(|| row.id().to_owned())
 }
 
+pub(crate) fn answers_without_its_sign_in(account: &ChatProvider) -> bool {
+    account.status == "ready" && !account.sign_in.is_empty() && account.can_sign_out != Some(true)
+}
+
 fn follow_ready(state: &mut State, tx: &mut Tx) {
     let accounts = &state.window.accounts;
     let ready: Vec<Harness> = (accounts.listed.iter())
-        .filter(|(harness, account)| account.status == "ready" && !accounts.signing_out(harness))
+        .filter(|(harness, account)| {
+            account.status == "ready"
+                && !answers_without_its_sign_in(account)
+                && !accounts.signing_out(harness)
+        })
         .map(|(harness, _)| harness.clone())
         .collect();
     held_shell::close(
