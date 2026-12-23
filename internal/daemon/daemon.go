@@ -40,6 +40,7 @@ import (
 	"github.com/victorarias/attn/internal/diag"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/faultpoint"
+	"github.com/victorarias/attn/internal/files"
 	"github.com/victorarias/attn/internal/fsdoc"
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/github"
@@ -260,6 +261,7 @@ type Daemon struct {
 	openTileMu sync.Mutex
 
 	tileDocuments  tileDocumentWatch
+	fileTickets    files.Tickets
 	codeNav        *codenav.Manager
 	codeNavOutside codeNavOutside
 	codeNavSetups  codeNavSetups
@@ -2446,6 +2448,7 @@ func (d *Daemon) initHTTPServer() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", d.handleWS)
 	mux.HandleFunc(machineWSPath, d.handleWS)
+	mux.HandleFunc(fileTicketPath, d.handleFileTicket)
 	mux.HandleFunc("/health", d.handleHealth)
 	mux.HandleFunc("/agents", d.handleAgents)
 	mux.Handle("/mcp", d.agentToolsHandler())

@@ -106,6 +106,7 @@ func (d *Daemon) outpostCopyHandlers() bridge.Handlers {
 				d.serveNotebookSync(ctx, conn, incoming)
 			})
 		},
+		fileChannel:         d.fileBridgeHandler,
 		bridgeCall:          d.callBridgeHandler(order, nil),
 		bridge.InputChannel: d.inputBridgeHandler(order),
 		bridgeCallRecovery: func(conn *bridge.Conn, incoming bridge.NewChannel) {

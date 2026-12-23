@@ -90,7 +90,7 @@ func TestAnUnchangedOutpostTileCostsTheHomeNoBridgeCallsAndTheOutpostStopsWatchi
 		before := counted.snapshot()
 		w.advance(60 * time.Second)
 		after := counted.snapshot()
-		for _, cmd := range []string{protocol.CmdTileDocumentsWatch, protocol.CmdTileDocumentRead, protocol.CmdTileAssetRead} {
+		for _, cmd := range []string{protocol.CmdTileDocumentsWatch, protocol.CmdTileDocumentRead} {
 			if sent := after[cmd] - before[cmd]; sent != 0 {
 				t.Errorf("with the tile shown and its file unchanged for 60s the home sent %d %s calls, want none", sent, cmd)
 			}

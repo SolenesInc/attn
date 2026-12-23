@@ -3,7 +3,6 @@ use super::terminal_view::copied;
 use attn_protocol::{
     Desktop, DesktopPane, DesktopTileContentMessage, InitialStateMessage,
     OpenMarkdownResultMessage, OutpostInfo, Profile, ProfileArrangementChangedMessage, Session,
-    TileAssetReadResultMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
@@ -367,23 +366,23 @@ fn a_link_in_a_document_of_a_home_on_another_machine_opens_its_markdown_there_no
     rest(&mut world);
 }
 
+fn png(base64: &str) -> Vec<u8> {
+    use base64::Engine;
+    (base64::engine::general_purpose::STANDARD.decode(base64)).expect("a picture in base64")
+}
+
 /// A 4×3 red PNG.
 const RED: &str = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAEklEQVR4nGP4z8DwHxkzEBQAAGHtF+mRbBMEAAAAAElFTkSuQmCC";
 
 #[test]
 fn a_documents_local_images_show_through_the_daemon_and_open_larger() {
     let mut world = start();
-    world.daemon.on("tile_asset_read", |r| {
-        let found = r["path"] == "/work/a/img/chart.png";
-        serde_json::to_value(TileAssetReadResultMessage {
-            request_id: r["request_id"].as_str().map(str::to_owned),
-            success: found,
-            data_uri: found.then(|| format!("data:image/png;base64,{RED}")),
-            error: (!found).then(|| "no such file".to_owned()),
-            ..TileAssetReadResultMessage::new()
-        })
-        .unwrap()
-    });
+    world
+        .daemon
+        .on_file_open(|at| match at["path"]["path"].as_str() {
+            Some("/work/a/img/chart.png") => Ok(png(RED)),
+            _ => Err("no such file".to_owned()),
+        });
     world.daemon.emit(content(
         "![chart](img/chart.png)\n\n![gone](img/gone.png)\n\n![script](run.command)\n\n\
          ![remote](https://example.test/x.png)",
@@ -392,9 +391,14 @@ fn a_documents_local_images_show_through_the_daemon_and_open_larger() {
 
     let mut read: Vec<String> = world
         .daemon
-        .sent_of("tile_asset_read")
+        .sent_of("file_open")
         .iter()
-        .map(|r| r["path"].as_str().unwrap_or_default().to_owned())
+        .map(|r| {
+            r["address"]["path"]["path"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        })
         .collect();
     read.sort();
     assert_eq!(read, ["/work/a/img/chart.png", "/work/a/img/gone.png"]);
@@ -448,25 +452,16 @@ fn a_documents_local_images_show_through_the_daemon_and_open_larger() {
 
     world.daemon.emit(content("# No pictures now"));
     world.settle();
-    assert_eq!(world.daemon.sent_of("tile_asset_read").len(), 2);
+    assert_eq!(world.daemon.sent_of("file_open").len(), 2);
     rest(&mut world);
 }
 
 #[test]
 fn a_picture_wider_than_its_tile_fills_the_column_the_tile_grows_to() {
-    use base64::Engine;
-    let strip = base64::engine::general_purpose::STANDARD
-        .encode(include_bytes!("../fixtures/wide-strip.png"));
     let mut world = start();
-    world.daemon.on("tile_asset_read", move |r| {
-        serde_json::to_value(TileAssetReadResultMessage {
-            request_id: r["request_id"].as_str().map(str::to_owned),
-            success: true,
-            data_uri: Some(format!("data:image/png;base64,{strip}")),
-            ..TileAssetReadResultMessage::new()
-        })
-        .unwrap()
-    });
+    world
+        .daemon
+        .on_file_open(|_| Ok(include_bytes!("../fixtures/wide-strip.png").to_vec()));
     world.daemon.emit(content("![strip](strip.png)"));
     world.settle();
     for window in [1600.0, 4400.0] {
@@ -491,15 +486,9 @@ fn an_edited_or_reopened_document_shows_its_image_as_the_file_is_now_never_what_
     let mut world = start();
     let file = std::sync::Arc::new(std::sync::Mutex::new(RED));
     let on_disk = file.clone();
-    world.daemon.on("tile_asset_read", move |r| {
-        serde_json::to_value(TileAssetReadResultMessage {
-            request_id: r["request_id"].as_str().map(str::to_owned),
-            success: true,
-            data_uri: Some(format!("data:image/png;base64,{}", on_disk.lock().unwrap())),
-            ..TileAssetReadResultMessage::new()
-        })
-        .unwrap()
-    });
+    world
+        .daemon
+        .on_file_open(move |_| Ok(png(*on_disk.lock().unwrap())));
     let chart_shape = |world: &World| {
         let [_, _, w, h] = world
             .screen()
@@ -639,25 +628,19 @@ fn a_right_click_on_a_documents_link_offers_to_open_it_open_it_in_the_browser_or
 #[test]
 fn an_image_that_failed_stays_missing_until_its_document_changes() {
     let mut world = start();
-    world.daemon.on("tile_asset_read", |r| {
-        serde_json::to_value(TileAssetReadResultMessage {
-            request_id: r["request_id"].as_str().map(str::to_owned),
-            success: false,
-            error: Some("no such file".to_owned()),
-            ..TileAssetReadResultMessage::new()
-        })
-        .unwrap()
-    });
+    world
+        .daemon
+        .on_file_open(|_| Err("no such file".to_owned()));
     world.daemon.emit(content("![gone](img/gone.png)\n"));
     world.settle();
     world.daemon.emit(content("![gone](img/gone.png)\n"));
     world.settle();
-    assert_eq!(world.daemon.sent_of("tile_asset_read").len(), 1);
+    assert_eq!(world.daemon.sent_of("file_open").len(), 1);
     assert!(shown(&world).iter().any(|t| t == "[missing image: gone]"));
 
     world
         .daemon
         .emit(content("![gone](img/gone.png)\n\nNow written.\n"));
     world.settle();
-    assert_eq!(world.daemon.sent_of("tile_asset_read").len(), 2);
+    assert_eq!(world.daemon.sent_of("file_open").len(), 2);
 }

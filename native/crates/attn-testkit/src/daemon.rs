@@ -160,6 +160,7 @@ struct Shared {
     log: Mutex<Log>,
     pulse: Pulse,
     rewrite: Mutex<Option<Rewrite>>,
+    files: Arc<Mutex<Vec<Vec<u8>>>>,
 }
 
 /// The `migration-failure.json` a daemon leaves when a data migration fails at start.
@@ -215,6 +216,7 @@ impl Daemon {
             log: Mutex::new(Log::default()),
             pulse,
             rewrite: Mutex::new(None),
+            files: Arc::default(),
         });
         let listener = std::net::TcpListener::bind("127.0.0.1:0")
             .expect("a loopback port for the scripted daemon");
@@ -356,6 +358,32 @@ impl Daemon {
             Box::new(move |request| reply(request).into_replies()),
         );
         self
+    }
+
+    /// Opens the files the app asks for by address, as `file_open` does: `file` gives the bytes at
+    /// an address, which the app then reads with the ticket it was answered, or refuses with why.
+    pub fn on_file_open(
+        &self,
+        file: impl Fn(&Value) -> Result<Vec<u8>, String> + Send + 'static,
+    ) -> &Daemon {
+        let files = self.shared.files.clone();
+        self.on("file_open", move |request| {
+            match file(&request["address"]) {
+                Ok(bytes) => {
+                    let mut files = files.lock().unwrap();
+                    files.push(bytes);
+                    json!({
+                        "event": "file_open_result", "success": true,
+                        "file": {
+                            "ticket": format!("ticket-{}", files.len() - 1), "name": "file",
+                            "media_type": "application/octet-stream", "version": "1",
+                            "bytes": files[files.len() - 1].len(),
+                        },
+                    })
+                }
+                Err(why) => json!({"event": "file_open_result", "success": false, "error": why}),
+            }
+        })
     }
 
     /// Answers successive `cmd` requests in order. `Answer::Hold` leaves one unanswered, for
@@ -751,6 +779,23 @@ async fn connection(shared: Arc<Shared>, mut stream: TcpStream) {
     if let Some(id) = artifact_host(&head) {
         return artifact_events(shared, id, &head, stream).await;
     }
+    if head.starts_with(b"GET /file/") {
+        let bytes = asked_file(&shared, &head);
+        let status = if bytes.is_some() {
+            "200 OK"
+        } else {
+            "404 Not Found"
+        };
+        let bytes = bytes.unwrap_or_default();
+        let answer = format!(
+            "HTTP/1.0 {status}\r\nContent-Length: {}\r\n\r\n",
+            bytes.len()
+        );
+        if stream.write_all(answer.as_bytes()).await.is_ok() {
+            let _ = stream.write_all(&bytes).await;
+        }
+        return;
+    }
     shared.log.lock().unwrap().attempts += 1;
     shared.pulse.beat();
     if refusing {
@@ -1077,6 +1122,13 @@ async fn artifact_events(shared: Arc<Shared>, id: String, head: &[u8], mut strea
     drop(events);
     let _ = stream.shutdown().await;
     shared.pulse.beat();
+}
+
+fn asked_file(shared: &Shared, head: &[u8]) -> Option<Vec<u8>> {
+    let head = String::from_utf8_lossy(head);
+    let ticket = head.split(' ').nth(1)?.strip_prefix("/file/ticket-")?;
+    let files = shared.files.lock().unwrap();
+    files.get(ticket.parse::<usize>().ok()?).cloned()
 }
 
 async fn read_head(stream: &mut TcpStream) -> Option<Vec<u8>> {

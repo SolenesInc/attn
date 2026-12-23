@@ -1643,14 +1643,11 @@ fn an_image_in_a_subject_prompt_or_choice_reads_as_its_alt_text_and_only_the_con
     );
     inline.base_dir = "/tmp/api".into();
     let mut world = start(vec![inline], vec![api_working()]);
-    world.daemon.on("ask_image", |r| {
-        serde_json::json!({
-            "event": "ask_image_result",
-            "request_id": r["request_id"],
-            "success": true,
-            "mime_type": "image/png",
-            "data_base64": PNG,
-        })
+    world.daemon.on_file_open(|_| {
+        use base64::Engine;
+        Ok(base64::engine::general_purpose::STANDARD
+            .decode(PNG)
+            .unwrap())
     });
     assert_eq!(
         drawn_text(&world, "home.ask.a-layout.subject"),
@@ -1696,8 +1693,7 @@ fn an_image_in_a_subject_prompt_or_choice_reads_as_its_alt_text_and_only_the_con
 }
 
 /// A `width` x `height` clip of `colors.len()` frames of 100 ms each, base64.
-fn clip(colors: &[[u8; 3]], width: u16, height: u16) -> String {
-    use base64::Engine;
+fn clip(colors: &[[u8; 3]], width: u16, height: u16) -> Vec<u8> {
     let mut bytes = Vec::new();
     {
         let palette: Vec<u8> = colors.iter().flatten().copied().collect();
@@ -1713,7 +1709,7 @@ fn clip(colors: &[[u8; 3]], width: u16, height: u16) -> String {
             encoder.write_frame(&frame).unwrap();
         }
     }
-    base64::engine::general_purpose::STANDARD.encode(bytes)
+    bytes
 }
 
 /// What the gallery says, its zoom level left out.
@@ -1760,19 +1756,13 @@ fn a_press_on_an_asks_picture_opens_all_its_pictures_to_step_pair_pause_slow_and
         clip(&[[9, 9, 9], [99, 99, 99], [199, 199, 199]], 1600, 900),
     );
     let frames = clip(&[[90, 90, 0]], 400, 1600);
-    world.daemon.on("ask_image", move |r| {
-        let (mime, data) = match r["path"].as_str().unwrap_or_default().rsplit('/').next() {
-            Some("before.gif") => ("image/gif", before.as_str()),
-            Some("after.gif") => ("image/gif", after.as_str()),
-            Some("frames.gif") => ("image/gif", frames.as_str()),
-            _ => ("image/png", "aGVsbG8="),
-        };
-        serde_json::json!({
-            "event": "ask_image_result",
-            "request_id": r["request_id"],
-            "success": true,
-            "mime_type": mime,
-            "data_base64": data,
+    world.daemon.on_file_open(move |at| {
+        let path = at["ask_picture"]["path"].as_str().unwrap_or_default();
+        Ok(match path.rsplit('/').next() {
+            Some("before.gif") => before.clone(),
+            Some("after.gif") => after.clone(),
+            Some("frames.gif") => frames.clone(),
+            _ => b"hello".to_vec(),
         })
     });
     open_sheet(&mut world);

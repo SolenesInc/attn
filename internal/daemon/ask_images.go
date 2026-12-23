@@ -122,31 +122,6 @@ func removeAskImages(askID string) error {
 	return os.RemoveAll(askImagesDir(askID))
 }
 
-func (d *Daemon) handleAskImage(client *wsClient, msg *protocol.AskImageMessage) {
-	result := protocol.AskImageResultMessage{Event: protocol.EventAskImageResult, RequestID: msg.RequestID}
-	mimeType, data, err := d.askImage(strings.TrimSpace(msg.AskID), msg.Path, client.selectedProfile())
-	if err != nil {
-		result.Error = protocol.Ptr(err.Error())
-	} else {
-		result.Success = true
-		result.MimeType = protocol.Ptr(mimeType)
-		result.DataBase64 = protocol.Ptr(base64.StdEncoding.EncodeToString(data))
-	}
-	d.sendToClient(client, result)
-}
-
-func (d *Daemon) askImage(askID, imagePath, profileID string) (string, []byte, error) {
-	if _, err := d.askShownTo(askID, profileID); err != nil {
-		return "", nil, err
-	}
-	mimeType, file, err := askImageCopy(askID, imagePath)
-	if err != nil {
-		return "", nil, err
-	}
-	data, err := os.ReadFile(file)
-	return mimeType, data, err
-}
-
 func (d *Daemon) askShownTo(askID, profileID string) (store.Ask, error) {
 	stored, err := d.profileStore(profileID).GetAsk(askID)
 	if errors.Is(err, store.ErrAskGone) || profiles.CodeOf(err) == profiles.CodeCrossProfile {

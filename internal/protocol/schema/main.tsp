@@ -6458,22 +6458,6 @@ model CodeNavSetupResultMessage {
   session_id?: SessionID;
 }
 
-@extension("x-on", #[#{ machine: "host" }, #{ here: true }])
-model TileAssetReadMessage {
-  cmd: "tile_asset_read";
-  host?: string;
-  path: string;
-  request_id?: string;
-}
-
-model TileAssetReadResultMessage {
-  event: "tile_asset_read_result";
-  request_id?: string;
-  success: boolean;
-  data_uri?: string;
-  error?: string;
-}
-
 model ProfileActionResultMessage {
   event: "profile_action_result";
   request_id: string;
@@ -7103,22 +7087,73 @@ model AskImage {
   data_base64: string;
 }
 
-// Read one image of an ask from the home's copy. path is the absolute path the
-// ask's markdown resolves the image to against its base_dir.
-model AskImageMessage {
-  cmd: "ask_image";
-  request_id: string;
+// Where a file is: exactly one of the fields is set.
+model FileAddress {
+  path?: PathAddress;
+  ask_picture?: AskPictureAddress;
+  attachment?: AttachmentAddress;
+  notebook_file?: NotebookFileAddress;
+  seed_file?: SeedFileAddress;
+  module_file?: ModuleFileAddress;
+}
+
+// A file on a machine. An absent host is the home.
+model PathAddress {
+  host?: string;
+  path: string;
+}
+
+// A picture of an ask, from the home's copy. path is the absolute path the
+// ask's markdown resolves the picture to against its base_dir.
+model AskPictureAddress {
   ask_id: string;
   path: string;
 }
 
-model AskImageResultMessage {
-  event: "ask_image_result";
+model AttachmentAddress {
+  id: string;
+}
+
+// An absent root is the profile's Notebook.
+model NotebookFileAddress {
+  root?: string;
+  path: string;
+}
+
+model SeedFileAddress {
+  seed_id: string;
+  filename: string;
+}
+
+model ModuleFileAddress {
+  module: string;
+  path: string;
+}
+
+// Open a file by its address. The ticket in the answer names one version of the
+// file: GET /file/<ticket> on the app's daemon streams it, with Range, until the
+// app disconnects or changes profile.
+model FileOpenMessage {
+  cmd: "file_open";
+  request_id: string;
+  address: FileAddress;
+}
+
+model OpenedFile {
+  ticket: string;
+  name: string;
+  media_type: string;
+  bytes: safeint;
+  version: string;
+  path_here?: string;            // set when the file is on the app's own machine
+}
+
+model FileOpenResultMessage {
+  event: "file_open_result";
   request_id: string;
   success: boolean;
   error?: string;
-  mime_type?: string;
-  data_base64?: string;
+  file?: OpenedFile;
 }
 
 model AskSeedMention {
@@ -12797,7 +12832,7 @@ alias DaemonEvent =
   | AskFollowUpResultMessage
   | AskDraftSaveResultMessage
   | ArtifactCommentResultMessage
-  | AskImageResultMessage
+  | FileOpenResultMessage
   | AskSeedMentionsResultMessage
   | AsksUpdatedMessage
   | SetVentDismissedResultMessage

@@ -38,6 +38,23 @@ func ImageMIME(fileType string) (string, bool) {
 	return mime, ok
 }
 
+var pictureMIMEWithoutSystemApp = map[string]string{
+	"avif": "image/avif",
+	"ico":  "image/x-icon",
+	"svg":  "image/svg+xml",
+}
+
+func MediaType(path string) string {
+	fileType := Of(path)
+	if mime, ok := imageMIME[fileType]; ok {
+		return mime
+	}
+	if mime, ok := pictureMIMEWithoutSystemApp[fileType]; ok {
+		return mime
+	}
+	return "application/octet-stream"
+}
+
 func Of(path string) string {
 	name := filepath.Base(path)
 	extension := filepath.Ext(name)

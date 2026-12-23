@@ -332,16 +332,12 @@ fn an_outpost_session_surface_in_the_asks_panel_reads_pictures_from_its_host_and
         settings: Some(BTreeMap::from([("surfaces_enabled".into(), "true".into())])),
         ..attn_protocol::SettingsUpdatedMessage::new()
     });
-    world.daemon.on("tile_asset_read", |r| {
-        let on_outpost = r.get("host").and_then(|v| v.as_str()) == Some("ai-sandbox")
-            && r["path"] == "/far/shot.png";
-        message(attn_protocol::TileAssetReadResultMessage {
-            request_id: r["request_id"].as_str().map(str::to_owned),
-            success: on_outpost,
-            data_uri: on_outpost.then(|| format!("data:image/png;base64,{PNG_4X3}")),
-            error: (!on_outpost).then(|| "wrong host".to_owned()),
-            ..attn_protocol::TileAssetReadResultMessage::new()
-        })
+    world.daemon.on_file_open(|at| {
+        use base64::Engine;
+        let on_outpost = at["path"] == json!({"host": "ai-sandbox", "path": "/far/shot.png"});
+        (on_outpost.then(|| base64::engine::general_purpose::STANDARD.decode(PNG_4X3)))
+            .and_then(Result::ok)
+            .ok_or_else(|| "wrong host".to_owned())
     });
     let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
     world.daemon.emit(ModuleDataChangedEvent {
@@ -365,15 +361,15 @@ fn an_outpost_session_surface_in_the_asks_panel_reads_pictures_from_its_host_and
     world.gesture(|app| app.click(Target::key(href)));
     world.settle_until(
         "the outpost surface requests its picture from ai-sandbox",
-        |world| !world.daemon.sent_of("tile_asset_read").is_empty(),
+        |world| !world.daemon.sent_of("file_open").is_empty(),
     );
     world.settle();
 
-    let reads = world.daemon.sent_of("tile_asset_read");
-    assert_eq!(reads.len(), 1, "expected one tile_asset_read: {reads:?}");
-    assert_eq!(reads[0]["path"], "/far/shot.png");
+    let reads = world.daemon.sent_of("file_open");
+    assert_eq!(reads.len(), 1, "expected one file_open: {reads:?}");
     assert_eq!(
-        reads[0]["host"], "ai-sandbox",
+        reads[0]["address"],
+        json!({"path": {"host": "ai-sandbox", "path": "/far/shot.png"}}),
         "asks-panel surface must read media from the surface's outpost host"
     );
     assert_eq!(

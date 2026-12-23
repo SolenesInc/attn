@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "97c51363f9fc";
+pub const PROTOCOL_VERSION: &str = "6738481463e5";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -1202,63 +1202,6 @@ pub struct AskImage {
     pub data_base64: String,
     pub path: String,
 }
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AskImageMessage {
-    pub ask_id: String,
-    pub cmd: String,
-    pub path: String,
-    pub request_id: String,
-}
-
-impl Default for AskImageMessage {
-    fn default() -> Self {
-        Self {
-            ask_id: Default::default(),
-            cmd: "ask_image".to_string(),
-            path: Default::default(),
-            request_id: Default::default(),
-        }
-    }
-}
-
-impl AskImageMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AskImageResultMessage {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub data_base64: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    pub event: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mime_type: Option<String>,
-    pub request_id: String,
-    pub success: bool,
-}
-
-impl Default for AskImageResultMessage {
-    fn default() -> Self {
-        Self {
-            data_base64: Default::default(),
-            error: Default::default(),
-            event: "ask_image_result".to_string(),
-            mime_type: Default::default(),
-            request_id: Default::default(),
-            success: Default::default(),
-        }
-    }
-}
-
-impl AskImageResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AskListResult {
     #[serde(deserialize_with = "null_as_default")]
@@ -1321,6 +1264,11 @@ pub struct AskPart {
     pub markdown: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub question: Option<AskQuestion>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AskPictureAddress {
+    pub ask_id: String,
+    pub path: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AskQuestion {
@@ -1617,6 +1565,10 @@ pub struct Attachment {
     pub id: String,
     pub media_type: String,
     pub name: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AttachmentAddress {
+    pub id: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AttachmentDiscardMessage {
@@ -9393,6 +9345,73 @@ pub struct FileActivity {
     pub session_id: Option<SessionID>,
     pub source: String,
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FileAddress {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask_picture: Option<AskPictureAddress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachment: Option<AttachmentAddress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module_file: Option<ModuleFileAddress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notebook_file: Option<NotebookFileAddress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<PathAddress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed_file: Option<SeedFileAddress>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FileOpenMessage {
+    pub address: FileAddress,
+    pub cmd: String,
+    pub request_id: String,
+}
+
+impl Default for FileOpenMessage {
+    fn default() -> Self {
+        Self {
+            address: Default::default(),
+            cmd: "file_open".to_string(),
+            request_id: Default::default(),
+        }
+    }
+}
+
+impl FileOpenMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FileOpenResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<OpenedFile>,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl Default for FileOpenResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "file_open_result".to_string(),
+            file: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
+impl FileOpenResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FilesEditedMessage {
     pub cmd: String,
@@ -14247,6 +14266,11 @@ pub struct ModuleFile {
     pub path: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleFileAddress {
+    pub module: String,
+    pub path: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleFilesResult {
     pub path: String,
 }
@@ -15146,6 +15170,12 @@ pub struct NotebookEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated: Option<String>,
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct NotebookFileAddress {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<String>,
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NotebookFoldersMessage {
     pub cmd: String,
@@ -15604,6 +15634,16 @@ impl OpenSentFilesMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct OpenedFile {
+    pub bytes: i64,
+    pub media_type: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path_here: Option<String>,
+    pub ticket: String,
+    pub version: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct OutpostInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build: Option<String>,
@@ -15830,6 +15870,12 @@ pub struct PartyView {
     pub r#ref: PartyRef,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<SessionID>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PathAddress {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    pub path: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PathInspection {
@@ -19664,6 +19710,11 @@ pub struct SeedFile {
     pub modified_at: String,
     pub relative_target: String,
     pub size: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeedFileAddress {
+    pub filename: String,
+    pub seed_id: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedFilePathHereMessage {
@@ -24376,63 +24427,6 @@ pub struct TierDefaults {
     pub standard: Option<String>,
 }
 pub type TileAction = String;
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TileAssetReadMessage {
-    pub cmd: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host: Option<String>,
-    pub path: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub request_id: Option<String>,
-}
-
-impl Default for TileAssetReadMessage {
-    fn default() -> Self {
-        Self {
-            cmd: "tile_asset_read".to_string(),
-            host: Default::default(),
-            path: Default::default(),
-            request_id: Default::default(),
-        }
-    }
-}
-
-impl TileAssetReadMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TileAssetReadResultMessage {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub data_uri: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    pub event: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub request_id: Option<String>,
-    pub success: bool,
-}
-
-impl Default for TileAssetReadResultMessage {
-    fn default() -> Self {
-        Self {
-            data_uri: Default::default(),
-            error: Default::default(),
-            event: "tile_asset_read_result".to_string(),
-            request_id: Default::default(),
-            success: Default::default(),
-        }
-    }
-}
-
-impl TileAssetReadResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TileCallResult {
 }

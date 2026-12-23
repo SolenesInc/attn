@@ -261,7 +261,6 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"terminal_theme":                 {Placement{LocatorMachine, "host"}},
 		"terminal_wait_block":            {Placement{LocatorTerminal, "terminal_id"}},
 		"terminal_write":                 {Placement{LocatorTerminal, "terminal_id"}},
-		"tile_asset_read":                {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"tile_document_changed":          {Placement{LocatorHome, ""}},
 		"tile_document_read":             {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"tile_document_write":            {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
@@ -3181,24 +3180,6 @@ func (m TerminalWriteMessage) Placement() Placement {
 
 func (m TerminalWriteMessage) Locate() string {
 	return string(m.TerminalID)
-}
-
-func (TileAssetReadMessage) CommandName() string {
-	return "tile_asset_read"
-}
-
-func (m TileAssetReadMessage) Placement() Placement {
-	if m.Host != nil {
-		return Placement{LocatorMachine, "host"}
-	}
-	return Placement{LocatorHere, ""}
-}
-
-func (m TileAssetReadMessage) Locate() string {
-	if m.Host != nil {
-		return string(*m.Host)
-	}
-	return ""
 }
 
 func (TileDocumentChangedMessage) CommandName() string {

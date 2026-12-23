@@ -1479,8 +1479,6 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleCreateWorktreeFromBranchWS(client, msg.(*protocol.CreateWorktreeFromBranchMessage))
 	case protocol.CmdGetRepoInfo:
 		d.handleGetRepoInfoWS(client, msg.(*protocol.GetRepoInfoMessage))
-	case protocol.CmdTileAssetRead:
-		d.handleTileAssetReadWS(client, msg.(*protocol.TileAssetReadMessage))
 	case protocol.CmdTileDocumentRead:
 		d.handleTileDocumentReadWS(client, msg.(*protocol.TileDocumentReadMessage))
 	case protocol.CmdTileDocumentWrite:
@@ -1501,8 +1499,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleReviewEditWS(client, msg.(*protocol.ReviewEditMessage))
 	case protocol.CmdAgentCatalog:
 		d.handleAgentCatalogWS(client, msg.(*protocol.AgentCatalogMessage))
-	case protocol.CmdAskImage:
-		d.life.Go("handleAskImage", func() { d.handleAskImage(client, msg.(*protocol.AskImageMessage)) })
+	case protocol.CmdFileOpen:
+		d.life.Go("handleFileOpen", func() { d.handleFileOpen(client, msg.(*protocol.FileOpenMessage)) })
 	case protocol.CmdAskSeedMentions:
 		d.life.Go("handleAskSeedMentions", func() { d.handleAskSeedMentions(client, msg.(*protocol.AskSeedMentionsMessage)) })
 	case protocol.CmdAskAnswer:

@@ -3,9 +3,8 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use attn_protocol::{
-    Ask, AskImageMessage, AskImageResultMessage, AttachmentGetMessage, AttachmentResultMessage,
-    SeedFileTargetMessage, SeedFileTargetResultMessage, TileAssetReadMessage,
-    TileAssetReadResultMessage,
+    Ask, AskPictureAddress, AttachmentGetMessage, AttachmentResultMessage, FileAddress,
+    SeedFileTargetMessage, SeedFileTargetResultMessage,
 };
 use base64::Engine;
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
@@ -17,6 +16,7 @@ use super::links::{self, Target};
 use attn_client::TileKey;
 
 use crate::State;
+use crate::files;
 use crate::requests::Answer;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -78,6 +78,7 @@ pub struct Pictures {
     zoom: ImageZoom,
     pub(crate) window: [f32; 2],
     modules: Modules,
+    pub(crate) files: files::Files,
 }
 
 impl Pictures {
@@ -125,6 +126,7 @@ static ZOOM_IN: Icon = Icon {
 
 impl Pictures {
     pub(crate) fn start(&mut self, wake: rune::Waker) {
+        self.files.start(wake.clone());
         let cache = ImageCache::new(wake);
         self.logo = Some(cache.load(crate::home::LOGO));
         self.cache = Some(cache);
@@ -149,6 +151,7 @@ impl Pictures {
             .values()
             .chain(self.whole())
             .any(|l| matches!(l, Load::Decoding(..)))
+            || self.files.reading()
     }
 
     fn whole(&self) -> Option<&Load> {
@@ -292,6 +295,7 @@ pub(crate) fn follow(
     vis: &crate::visibility::SurfaceVisibility,
     tx: &mut Tx,
 ) -> bool {
+    let read_files = files::poll(state);
     let contents = state.facts.tile_contents.clone();
     let mut shown_asks = state.scripts.asks_named();
     if crate::asks::is_open(state) {
@@ -504,7 +508,10 @@ pub(crate) fn follow(
     if changed {
         state.pictures.revision += 1;
     }
-    changed | state.pictures.zoom.poll(now, tx) | super::gallery::poll(state, now, vis, tx)
+    read_files
+        | changed
+        | state.pictures.zoom.poll(now, tx)
+        | super::gallery::poll(state, now, vis, tx)
 }
 
 fn widest(state: &State, source: &Source, notes: &HashMap<Option<String>, f32>, zoom: f32) -> f32 {
@@ -556,22 +563,19 @@ pub(super) fn fetch(
 ) {
     let path = source.path.clone();
     match source.reader.clone() {
-        Reader::Tile { host } => state.ask(
-            |id| TileAssetReadMessage {
-                host,
-                path,
-                request_id: Some(id),
-                ..TileAssetReadMessage::new()
+        Reader::Tile { host } => files::read(
+            state,
+            files::on_machine(host, path),
+            move |state, bytes| then(state, source, bytes),
+            tx,
+        ),
+        Reader::Ask(ask_id) => files::read(
+            state,
+            FileAddress {
+                ask_picture: Some(AskPictureAddress { ask_id, path }),
+                ..FileAddress::default()
             },
-            move |state, answer: Answer, _| {
-                let bytes = answer
-                    .outcome()
-                    .ok()
-                    .and_then(|reply| reply.parse::<TileAssetReadResultMessage>())
-                    .and_then(|result| result.data_uri)
-                    .and_then(|uri| decoded(&uri));
-                then(state, source, bytes);
-            },
+            move |state, bytes| then(state, source, bytes),
             tx,
         ),
         Reader::Notebook { root } => state.ask(
@@ -636,25 +640,6 @@ pub(super) fn fetch(
             tx,
         ),
         Reader::Chat(_) => download(state, source, 0, Vec::new(), then, tx),
-        Reader::Ask(ask_id) => state.ask(
-            |id| AskImageMessage {
-                ask_id,
-                path,
-                request_id: id,
-                ..AskImageMessage::new()
-            },
-            move |state, answer: Answer, _| {
-                let bytes = answer
-                    .outcome()
-                    .ok()
-                    .and_then(|reply| reply.parse::<AskImageResultMessage>())
-                    .filter(|result| result.success)
-                    .and_then(|result| result.data_base64)
-                    .and_then(|data| base64::engine::general_purpose::STANDARD.decode(data).ok());
-                then(state, source, bytes);
-            },
-            tx,
-        ),
     }
 }
 

@@ -1223,40 +1223,6 @@ type AskImage struct {
 	Path string `json:"path"`
 }
 
-type AskImageMessage struct {
-	// AskID corresponds to the JSON schema field "ask_id".
-	AskID string `json:"ask_id"`
-
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Path corresponds to the JSON schema field "path".
-	Path string `json:"path"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-}
-
-type AskImageResultMessage struct {
-	// DataBase64 corresponds to the JSON schema field "data_base64".
-	DataBase64 *string `json:"data_base64,omitempty,omitzero"`
-
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
-	// Event corresponds to the JSON schema field "event".
-	Event string `json:"event"`
-
-	// MimeType corresponds to the JSON schema field "mime_type".
-	MimeType *string `json:"mime_type,omitempty,omitzero"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// Success corresponds to the JSON schema field "success".
-	Success bool `json:"success"`
-}
-
 type AskListResult struct {
 	// Asks corresponds to the JSON schema field "asks".
 	Asks []Ask `json:"asks"`
@@ -1314,6 +1280,14 @@ type AskPart struct {
 
 	// Question corresponds to the JSON schema field "question".
 	Question *AskQuestion `json:"question,omitempty,omitzero"`
+}
+
+type AskPictureAddress struct {
+	// AskID corresponds to the JSON schema field "ask_id".
+	AskID string `json:"ask_id"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
 }
 
 type AskQuestion struct {
@@ -1630,6 +1604,11 @@ type Attachment struct {
 
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
+}
+
+type AttachmentAddress struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
 }
 
 type AttachmentDiscardMessage struct {
@@ -8134,6 +8113,54 @@ type FileActivity struct {
 	Source string `json:"source"`
 }
 
+type FileAddress struct {
+	// AskPicture corresponds to the JSON schema field "ask_picture".
+	AskPicture *AskPictureAddress `json:"ask_picture,omitempty,omitzero"`
+
+	// Attachment corresponds to the JSON schema field "attachment".
+	Attachment *AttachmentAddress `json:"attachment,omitempty,omitzero"`
+
+	// ModuleFile corresponds to the JSON schema field "module_file".
+	ModuleFile *ModuleFileAddress `json:"module_file,omitempty,omitzero"`
+
+	// NotebookFile corresponds to the JSON schema field "notebook_file".
+	NotebookFile *NotebookFileAddress `json:"notebook_file,omitempty,omitzero"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path *PathAddress `json:"path,omitempty,omitzero"`
+
+	// SeedFile corresponds to the JSON schema field "seed_file".
+	SeedFile *SeedFileAddress `json:"seed_file,omitempty,omitzero"`
+}
+
+type FileOpenMessage struct {
+	// Address corresponds to the JSON schema field "address".
+	Address FileAddress `json:"address"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type FileOpenResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// File corresponds to the JSON schema field "file".
+	File *OpenedFile `json:"file,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
 type FilesEditedMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -12190,6 +12217,14 @@ type ModuleFile struct {
 	Path string `json:"path"`
 }
 
+type ModuleFileAddress struct {
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
 type ModuleFilesResult struct {
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
@@ -13037,6 +13072,14 @@ type NotebookEntry struct {
 	Updated *string `json:"updated,omitempty,omitzero"`
 }
 
+type NotebookFileAddress struct {
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Root corresponds to the JSON schema field "root".
+	Root *string `json:"root,omitempty,omitzero"`
+}
+
 type NotebookFoldersMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -13398,6 +13441,26 @@ type OpenSentFilesMessage struct {
 	TerminalID *TerminalID `json:"terminal_id,omitempty,omitzero"`
 }
 
+type OpenedFile struct {
+	// Bytes corresponds to the JSON schema field "bytes".
+	Bytes int `json:"bytes"`
+
+	// MediaType corresponds to the JSON schema field "media_type".
+	MediaType string `json:"media_type"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// PathHere corresponds to the JSON schema field "path_here".
+	PathHere *string `json:"path_here,omitempty,omitzero"`
+
+	// Ticket corresponds to the JSON schema field "ticket".
+	Ticket string `json:"ticket"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version string `json:"version"`
+}
+
 type OutpostInfo struct {
 	// Build corresponds to the JSON schema field "build".
 	Build *string `json:"build,omitempty,omitzero"`
@@ -13694,6 +13757,14 @@ type PartyView struct {
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID *SessionID `json:"session_id,omitempty,omitzero"`
+}
+
+type PathAddress struct {
+	// Host corresponds to the JSON schema field "host".
+	Host *string `json:"host,omitempty,omitzero"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
 }
 
 type PathInspection struct {
@@ -17086,6 +17157,14 @@ type SeedFile struct {
 
 	// Size corresponds to the JSON schema field "size".
 	Size int `json:"size"`
+}
+
+type SeedFileAddress struct {
+	// Filename corresponds to the JSON schema field "filename".
+	Filename string `json:"filename"`
+
+	// SeedID corresponds to the JSON schema field "seed_id".
+	SeedID string `json:"seed_id"`
 }
 
 type SeedFilePathHereMessage struct {
@@ -21513,37 +21592,6 @@ type TileAction string
 
 const TileActionPress TileAction = "press"
 const TileActionShot TileAction = "shot"
-
-type TileAssetReadMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Host corresponds to the JSON schema field "host".
-	Host *string `json:"host,omitempty,omitzero"`
-
-	// Path corresponds to the JSON schema field "path".
-	Path string `json:"path"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID *string `json:"request_id,omitempty,omitzero"`
-}
-
-type TileAssetReadResultMessage struct {
-	// DataUri corresponds to the JSON schema field "data_uri".
-	DataUri *string `json:"data_uri,omitempty,omitzero"`
-
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
-	// Event corresponds to the JSON schema field "event".
-	Event string `json:"event"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID *string `json:"request_id,omitempty,omitzero"`
-
-	// Success corresponds to the JSON schema field "success".
-	Success bool `json:"success"`
-}
 
 type TileCallResult map[string]interface{}
 

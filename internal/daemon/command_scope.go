@@ -746,9 +746,6 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdAskDraftSave: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			return d.requireAskInProfile(selected, msg.(*protocol.AskDraftSaveMessage).AskID)
 		}),
-		protocol.CmdAskImage: profileAuthorized(func(d *Daemon, selected string, msg any) error {
-			return d.requireAskInProfile(selected, msg.(*protocol.AskImageMessage).AskID)
-		}),
 		protocol.CmdAskSeedMentions: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			return d.requireAskInProfile(selected, msg.(*protocol.AskSeedMentionsMessage).AskID)
 		}),
@@ -895,7 +892,7 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdDocConvert:        profileHandlerScoped(),
 		protocol.CmdDocCopyToNotebook: profileHandlerScoped(),
 		protocol.CmdDocExportMarkdown: profileHandlerScoped(),
-		protocol.CmdTileAssetRead:     profileHandlerScoped(),
+		protocol.CmdFileOpen:          profileHandlerScoped(),
 		protocol.CmdTileDocumentRead:  profileHandlerScoped(),
 		protocol.CmdTileDocumentWrite: profileHandlerScoped(),
 		protocol.CmdReviewFile:        profileHandlerScoped(),
@@ -2066,8 +2063,8 @@ func (d *Daemon) sendWSProfileRefusal(client *wsClient, cmd string, msg any, err
 		d.sendToClient(client, protocol.AskFollowUpResultMessage{Event: protocol.EventAskFollowUpResult, RequestID: m.RequestID, AskID: m.AskID, Error: protocol.Ptr(reason)})
 	case *protocol.AskDraftSaveMessage:
 		d.sendToClient(client, protocol.AskDraftSaveResultMessage{Event: protocol.EventAskDraftSaveResult, RequestID: m.RequestID, AskID: m.AskID, Error: protocol.Ptr(reason)})
-	case *protocol.AskImageMessage:
-		d.sendToClient(client, protocol.AskImageResultMessage{Event: protocol.EventAskImageResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
+	case *protocol.FileOpenMessage:
+		d.sendToClient(client, protocol.FileOpenResultMessage{Event: protocol.EventFileOpenResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
 	case *protocol.AskSeedMentionsMessage:
 		d.sendToClient(client, protocol.AskSeedMentionsResultMessage{Event: protocol.EventAskSeedMentionsResult, RequestID: m.RequestID, Mentions: []protocol.AskSeedMention{}, Error: protocol.Ptr(reason)})
 	case *protocol.ArtifactCommentMessage:

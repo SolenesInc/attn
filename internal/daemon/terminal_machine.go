@@ -51,7 +51,6 @@ func (d *Daemon) machineParts() map[string]machinePart {
 	runs(parts, false, d.writeTileShot)
 	runs(parts, true, d.readModuleFolder)
 	runs(parts, false, d.writeModuleFolder)
-	runs(parts, true, d.readTileAsset)
 	runs(parts, true, d.checkAskCommand)
 	runs(parts, true, d.readAskCommandFile)
 	runs(parts, true, d.readReviewFile)

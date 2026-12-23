@@ -27,6 +27,7 @@ mod diagnostic_report;
 mod dispatch;
 mod editor;
 mod file_openers;
+mod files;
 mod focus;
 mod folders;
 mod frame;

@@ -1010,7 +1010,7 @@ func TestAnAgentAmendsItsOpenAskAndTheUserSeesTheUpdateUnderTheSameQuestions(t *
 	})
 	t.Run("cannot_replace_existing_image", func(t *testing.T) {
 		w := newWorld(t, fakeagent.Claude)
-		app, cli := w.App(), w.Client()
+		app, cli := w.TrustedApp(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
 		asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 		w.Launched(asker)
@@ -1027,14 +1027,7 @@ func TestAnAgentAmendsItsOpenAskAndTheUserSeesTheUpdateUnderTheSameQuestions(t *
 		}
 		savedImage := func(imagePath string) []byte {
 			t.Helper()
-			requestID := "image-" + filepath.Base(imagePath)
-			image := testworld.Request(app, protocol.AskImageMessage{Cmd: protocol.CmdAskImage, RequestID: requestID, AskID: asked.ID, Path: imagePath},
-				protocol.EventAskImageResult, func(r protocol.AskImageResultMessage) bool { return r.RequestID == requestID })
-			if !image.Success {
-				t.Fatalf("the home shows no image at %s: %s", imagePath, protocol.Deref(image.Error))
-			}
-			data, _ := base64.StdEncoding.DecodeString(protocol.Deref(image.DataBase64))
-			return data
+			return w.ReadFile(app, testworld.PictureOf(asked.ID, imagePath))
 		}
 
 		if err := os.WriteFile(w.Path("shop", "shot.png"), replacement, 0o644); err != nil {
