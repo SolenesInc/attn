@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: CopySubagentsForFork follows symlinks the SDK refuses",
+  "at": "2026-12-23T23:25:53.797Z",
+  "detail": "Commit f19d6ed8e57423c048085c0ed90852caaf54a49f (s-fqf2ps), review-main pass 225, measured against pinned SDK 0.3.356 and confirmed by a fresh verifier.\n\nWhere: subagents.go:77, 166-168, 256-263.\n\nTrigger: a symlink at <source> or <source>/subagents, at ForkFile (when AgentIDs does not cover every subagent), or at a target <fork>/subagents/agent-<id>.jsonl or .meta.json.\n\nWhy: ReadDir and Lstat of the joined path follow the source folder links, so transcripts from outside it are copied; launchedIn opens ForkFile through a link (SDK: ELOOP and a warning); Chtimes in keepTime changes the mtime of a file outside the fork (SDK: lutimes).\n\nA fix needs: Lstat <source> and <source>/subagents and return silently on a link, open ForkFile with O_NOFOLLOW, set target times with AT_SYMLINK_NOFOLLOW, and test each path.\n"
+}
