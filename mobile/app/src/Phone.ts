@@ -1,5 +1,5 @@
 import * as Native from '@effect/ui-native/Native'
-import { FileRefused, fetchFile, type FileLink } from 'attn-phone-core/files'
+import { FileLeft, FileRefused, fetchFile, type FileLink } from 'attn-phone-core/files'
 import { ImageRefused, fetchImageData, type ImageSource } from 'attn-phone-core/images'
 import { fromBase64Url, toBase64, toBase64Url } from 'attn-phone-core/bytes'
 import { newChat, type Chat, type ChatView } from 'attn-phone-core/chat/chat'
@@ -357,7 +357,10 @@ export class Phone extends Context.Service<
       pairingId: string,
       source: ImageSource,
     ) => Effect.Effect<string, PhoneError | ImageRefusedError>
-    /** Saves the file behind a link on this phone, going on from what an earlier try saved. Its end closes the file. */
+    /**
+     * Saves the file behind a link on this phone, going on from what an earlier try saved. Its end closes the file.
+     * Opening a link again takes its transfer over from the stream that had it.
+     */
     readonly openFile: (pairingId: string, link: FileLink) => Stream.Stream<FileNews>
     readonly readFile: (path: string, atMost: number) => Effect.Effect<string, PhoneError>
     /** Answers false when nothing on this phone shows the file. */
@@ -388,6 +391,7 @@ export class Phone extends Context.Service<
       const noise = native.noiseCrypto(native.crypto())
       const deviceName = device.os === 'ios' ? 'iPhone' : 'Android'
       const links = new Map<string, Link>()
+      const transfers = new Map<string, AbortController>()
       const attachments = new Set<Attachment>()
       const attachOn = (link: Link, attachment: Attachment) => {
         attachment.open = link.openTerminal(attachment.terminalId, attachment.request, attachment.sink)
@@ -568,23 +572,36 @@ export class Phone extends Context.Service<
               Effect.gen(function* () {
                 const link = yield* linked(pairingId)
                 const now = yield* Clock.currentTimeMillis
-                let saved: Saving | undefined
-                yield* Effect.tryPromise({
-                  try: (left) =>
-                    fetchFile(
-                      link,
-                      fileLink,
-                      (opened) => (saved = saving(native.files(), pairingId, fileLink, opened)).part,
-                      (received) =>
-                        Queue.offerUnsafe(queue, { _tag: 'Receiving', file: saved!.file, received }),
-                      left,
-                    ),
-                  catch: (error) =>
-                    error instanceof FileRefused
-                      ? new FileRefusedError({ message: error.message })
-                      : phoneError(error),
+                const key = JSON.stringify([pairingId, fileLink])
+                const file = yield* Effect.tryPromise({
+                  try: async (left) => {
+                    const transfer = new AbortController()
+                    left.addEventListener('abort', () => transfer.abort())
+                    transfers.get(key)?.abort()
+                    transfers.set(key, transfer)
+                    let saved: Saving | undefined
+                    try {
+                      await fetchFile(
+                        link,
+                        fileLink,
+                        (opened) => (saved = saving(native.files(), pairingId, fileLink, opened)).part,
+                        (received) =>
+                          Queue.offerUnsafe(queue, { _tag: 'Receiving', file: saved!.file, received }),
+                        transfer.signal,
+                      )
+                      return saved!.finish(now)
+                    } finally {
+                      if (transfers.get(key) === transfer) transfers.delete(key)
+                    }
+                  },
+                  catch: (error) => {
+                    if (error instanceof FileRefused) return new FileRefusedError({ message: error.message })
+                    if (error instanceof FileLeft)
+                      return new FileRefusedError({ message: 'This file is arriving on another screen.' })
+                    return phoneError(error)
+                  },
                 })
-                Queue.offerUnsafe(queue, { _tag: 'Saved', file: saved!.finish(now) })
+                Queue.offerUnsafe(queue, { _tag: 'Saved', file })
               }).pipe(
                 Effect.catch((error) =>
                   Queue.offer(queue, {

@@ -14,6 +14,8 @@ public class AttnFilesModule: Module {
 
     Function("rename") { (path: String, to: String) throws in try Saved.rename(path, to) }
 
+    Function("remove") { (path: String) throws in try Saved.remove(path) }
+
     Function("uri") { (path: String) throws -> String in try Saved.url(path).absoluteString }
 
     Function("openedAt") { (folder: String, at: Double) throws in try Saved.openedAt(folder, at) }
@@ -148,6 +150,11 @@ enum Saved {
     let saved = try url(to)
     try files.createDirectory(at: saved.deletingLastPathComponent(), withIntermediateDirectories: true)
     try files.moveItem(at: try url(path), to: saved)
+  }
+
+  static func remove(_ path: String) throws {
+    let file = try url(path)
+    if files.fileExists(atPath: file.path) { try files.removeItem(at: file) }
   }
 
   static func read(_ path: String, _ atMost: Int) throws -> Data {
