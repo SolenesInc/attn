@@ -14,6 +14,7 @@ mod agent;
 mod app;
 mod client;
 mod cookies;
+mod downloads;
 mod extensions;
 mod input;
 mod library;

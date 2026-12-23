@@ -1,6 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -21,10 +21,11 @@ use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
 use objc2::{MainThreadMarker, msg_send, sel};
 use objc2_app_kit::{
     NSEvent, NSView, NSWindow, NSWindowDidChangeOcclusionStateNotification, NSWindowOcclusionState,
+    NSWorkspace,
 };
 use objc2_foundation::{
-    NSDate, NSDefaultRunLoopMode, NSNotification, NSNotificationCenter, NSPoint, NSRect, NSRunLoop,
-    NSSize,
+    NSArray, NSDate, NSDefaultRunLoopMode, NSNotification, NSNotificationCenter, NSPoint, NSRect,
+    NSRunLoop, NSSize, NSString, NSURL,
 };
 
 use super::super::chrome::SiteCookies;
@@ -39,7 +40,7 @@ use super::super::{
     page_edit,
 };
 use super::session::{self, Kept};
-use super::{agent, client, cookies, extensions, run};
+use super::{agent, client, cookies, downloads, extensions, run};
 use crate::keymap::Zoom;
 
 /// The longest a quit without Chromium's shutdown waits for Chromium to write the profiles'
@@ -64,6 +65,9 @@ type Pages = Rc<RefCell<HashMap<PageId, Shared>>>;
 thread_local! {
     static LIVE: RefCell<HashMap<u64, Weak<RefCell<Page>>>> = RefCell::new(HashMap::new());
     static NEXT_SERIAL: Cell<u64> = const { Cell::new(0) };
+    /// Browsers of closed tabs that live on, out of sight on an empty page, until their downloads
+    /// end.
+    static LEFT: RefCell<Vec<Made>> = const { RefCell::new(Vec::new()) };
 }
 
 struct Contexts {
@@ -200,11 +204,29 @@ impl Made {
         }
     }
 
-    fn close(&self) {
+    fn close(self) {
+        self.view.removeFromSuperview();
+        if downloads::busy(&self.browser) {
+            self.view.setHidden(true);
+            if let Some(frame) = self.browser.main_frame() {
+                frame.load_url(Some(&CefString::from(session::BLANK)));
+            }
+            return LEFT.with_borrow_mut(|left| left.push(self));
+        }
         if let Some(host) = self.browser.host() {
             host.close_browser(1);
         }
-        self.view.removeFromSuperview();
+    }
+}
+
+/// Closes the browser a closed tab left to finish its downloads.
+pub(super) fn close_left(browser: i32) {
+    let gone = LEFT.with_borrow_mut(|left| {
+        let at = (left.iter()).position(|made| made.browser.identifier() == browser)?;
+        Some(left.remove(at))
+    });
+    if let Some(made) = gone {
+        made.close();
     }
 }
 
@@ -699,7 +721,7 @@ fn remove_tab(shared: &Shared, index: usize) {
     if was_shown && shared.borrow().holds_keys() {
         shared.borrow().keep_keys();
     }
-    if let Some(made) = &closed.made {
+    if let Some(made) = closed.made {
         if close_devtools(&made.browser) {
             shared.borrow_mut().devtools_follow = true;
         }
@@ -811,6 +833,70 @@ impl Owner {
         if let Some(index) = page.index_of(self.acting_id) {
             f(&mut page, index);
         }
+    }
+
+    /// The attn profile of a tab in a tile, its Chromium profile's folder and the tile. None once
+    /// the tab closed.
+    pub(super) fn tile(&self) -> Option<(String, PathBuf, TileKey)> {
+        let shared = self.page()?;
+        let page = shared.try_borrow().ok()?;
+        page.index_of(self.acting_id)?;
+        let PageId::Tile(tile) = &page.id else {
+            return None;
+        };
+        let folder = page.contexts.folder(&page.profile)?;
+        Some((page.profile.clone(), folder, tile.clone()))
+    }
+
+    /// What a tab's page asked for turned out to be a file. A tab that never had a page goes, or
+    /// is empty when the tile has no other; any other tab names the page it still shows.
+    pub(super) fn became_download(&self, browser: &Browser) {
+        let (owner, browser) = (*self, browser.clone());
+        run::after(0.0, move || {
+            let at = (browser.main_frame())
+                .map(|frame| CefString::from(&frame.url()).to_string())
+                .filter(|url| is_tracked_url(url));
+            match at {
+                Some(url) => owner.moved(url),
+                None => owner.leave_unopened(),
+            }
+        });
+    }
+
+    fn leave_unopened(&self) {
+        let Some(shared) = self.page() else {
+            return;
+        };
+        let (index, alone, pinned) = {
+            let page = shared.borrow();
+            let Some(index) = page.index_of(self.acting_id) else {
+                return;
+            };
+            (index, page.tabs.len() < 2, page.tabs[index].pinned)
+        };
+        if pinned {
+            return;
+        }
+        if !alone {
+            return remove_tab(&shared, index);
+        }
+        let made = {
+            let mut page = shared.borrow_mut();
+            if page.holds_keys() {
+                page.keep_keys();
+            }
+            let tab = &mut page.tabs[index];
+            tab.url.clear();
+            tab.title.clear();
+            tab.asked = false;
+            tab.kept = None;
+            tab.made.take()
+        };
+        if let Some(made) = made {
+            close_devtools(&made.browser);
+            made.close();
+        }
+        tell(shared.borrow().told());
     }
 
     pub(super) fn moved(&self, url: String) {
@@ -1189,7 +1275,10 @@ impl ChromiumHost {
             }
             session::keep_all(keeping, then);
         };
-        move |then| session::once_all_left(Box::new(move || leave(then)))
+        move |then| {
+            downloads::stop_all();
+            session::once_all_left(Box::new(move || leave(then)));
+        }
     }
 }
 
@@ -1393,7 +1482,7 @@ impl BrowserHost for ChromiumHost {
             close_devtools(&made.browser);
         }
         let close = move || {
-            for made in &made {
+            for made in made {
                 made.close();
             }
             clip.removeFromSuperview();
@@ -1522,6 +1611,25 @@ impl BrowserHost for ChromiumHost {
         {
             open_devtools(&browser);
         }
+    }
+
+    fn cancel_download(&mut self, profile: &str, id: u32) {
+        downloads::cancel(profile, id);
+    }
+
+    fn open_file(&mut self, path: &Path) -> bool {
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+        path.exists() && NSWorkspace::sharedWorkspace().openURL(&url)
+    }
+
+    fn show_file(&mut self, path: &Path) -> bool {
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+        let there = path.exists();
+        if there {
+            NSWorkspace::sharedWorkspace()
+                .activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&[url]));
+        }
+        there
     }
 
     fn quit(&mut self) {

@@ -642,3 +642,25 @@ fn settings_says_which_extensions_run_from_chromiums_next_start_and_why_chromium
         Some("Chromium did not take Work's extensions: Chromium refused extensions.settings")
     );
 }
+
+#[test]
+fn a_download_the_last_run_cut_short_is_told_at_launch_and_leaves_no_part_of_the_file() {
+    let (folder, profiles) = (frameworks_folder(true), tempfile::tempdir().unwrap());
+    let partial = profiles.path().join("report.html.part");
+    std::fs::write(&partial, "half").unwrap();
+    let work = profiles.path().join("work");
+    std::fs::create_dir(&work).unwrap();
+    let unfinished = json!([{
+        "id": 4,
+        "desktop": DESKTOP,
+        "tile": BROWSER,
+        "name": "report.html",
+        "partial": partial,
+    }]);
+    std::fs::write(work.join("attn-downloads.json"), unfinished.to_string()).unwrap();
+
+    let (world, _engines) = start_in(&[ON], folder, profiles, both_tiles());
+    let said = (world.screen().find(Target::key("notice.text"))).and_then(|notice| notice.name);
+    assert!(said.is_some_and(|said| said.contains("report.html did not download")));
+    assert!(!exists(&partial));
+}

@@ -1,12 +1,13 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use attn_client::TileKey;
 use rune::{Chord, Key, KeyEvent, KeyPlatform};
 use serde_json::{Map, Value};
 
 use super::chrome::{Chrome, Copied, Site, SiteCookies};
+use super::downloads::Download;
 use super::extensions::{Added, ExtensionId};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -59,6 +60,19 @@ pub trait BrowserHost {
     /// each site's fared. False when no Chromium takes them.
     fn add_cookies(&mut self, profile: &str, sites: Vec<SiteCookies>) -> bool {
         let _ = (profile, sites);
+        false
+    }
+    fn cancel_download(&mut self, profile: &str, id: u32) {
+        let _ = (profile, id);
+    }
+    /// Opens a downloaded file in the app macOS has for it; false when it could not.
+    fn open_file(&mut self, path: &Path) -> bool {
+        let _ = path;
+        false
+    }
+    /// Shows a downloaded file in Finder; false when it is not there.
+    fn show_file(&mut self, path: &Path) -> bool {
+        let _ = path;
         false
     }
     fn quit(&mut self) {}
@@ -142,6 +156,7 @@ pub enum Heard {
     TileEngineFailed {
         why: String,
     },
+    Download(Download),
     ExtensionsSettled {
         profile: String,
         result: Result<Vec<ExtensionId>, String>,
@@ -355,6 +370,9 @@ impl Hosts {
             return TileEngine::Stopped;
         }
         super::extensions::sweep(&chromium.profiles);
+        for download in super::downloads::take_unfinished(&chromium.profiles) {
+            hear(Heard::Download(download));
+        }
         self.chosen = Some(chromium);
         TileEngine::Chromium
     }
@@ -386,6 +404,10 @@ impl Hosts {
                 false
             }
         }
+    }
+
+    fn downloader(&mut self) -> &mut dyn BrowserHost {
+        self.tiles.as_mut().unwrap_or(&mut self.webkit).as_mut()
     }
 
     fn on_tiles(&self, page: &PageId) -> bool {
@@ -496,6 +518,15 @@ impl BrowserHost for Hosts {
     fn add_cookies(&mut self, profile: &str, sites: Vec<SiteCookies>) -> bool {
         self.tiles_started()
             && (self.tiles.as_mut()).is_some_and(|tiles| tiles.add_cookies(profile, sites))
+    }
+    fn cancel_download(&mut self, profile: &str, id: u32) {
+        self.downloader().cancel_download(profile, id);
+    }
+    fn open_file(&mut self, path: &Path) -> bool {
+        self.downloader().open_file(path)
+    }
+    fn show_file(&mut self, path: &Path) -> bool {
+        self.downloader().show_file(path)
     }
     fn quit(&mut self) {
         self.webkit.quit();
@@ -643,11 +674,15 @@ pub fn hosts_pages() -> bool {
     HOST.with_borrow(Option::is_some)
 }
 
-/// A page's newest tabs replace the ones not taken yet, so tabs it no longer holds are never stored.
+/// A page's newest tabs replace the ones not taken yet, so tabs it no longer holds are never
+/// stored, and so does what a download last said.
 pub fn hear(heard: Heard) {
     HEARD.with_borrow_mut(|all| {
         if let Heard::Tabs { page: told, .. } = &heard {
             all.retain(|old| !matches!(old, Heard::Tabs { page, .. } if page == told));
+        }
+        if let Heard::Download(told) = &heard {
+            all.retain(|old| !matches!(old, Heard::Download(old) if old.same(told)));
         }
         all.push(heard);
     });

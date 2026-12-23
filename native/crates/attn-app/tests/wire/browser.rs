@@ -1,12 +1,13 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
 use attn_app::browser::chrome::SiteCookies;
 use attn_app::browser::{
-    self, Alert, AlertKind, BrowserHost, Control, Followed, Heard, LinkOpens, OpenTabs, PageId,
-    PickLayer, Placement, Tab,
+    self, Alert, AlertKind, BrowserHost, Control, Download, DownloadState, Followed, Heard,
+    LinkOpens, OpenTabs, PageId, PickLayer, Placement, Tab,
 };
 use attn_app::{Action, Binding, Keymap, Zoom};
 use attn_client::TileKey;
@@ -68,6 +69,15 @@ pub(super) struct Engine {
     extensions_changed: Rc<RefCell<Vec<String>>>,
     cookies: Rc<RefCell<GivenCookies>>,
     kept: Rc<RefCell<HashSet<TileKey>>>,
+    files: Rc<RefCell<Vec<FileAsked>>>,
+}
+
+/// What the window asked of the web engine about a download.
+#[derive(Clone, Debug, PartialEq)]
+enum FileAsked {
+    Cancel(String, u32),
+    Open(PathBuf),
+    Show(PathBuf),
 }
 
 impl Engine {
@@ -323,6 +333,20 @@ impl BrowserHost for Scripted {
             .borrow_mut()
             .push((profile.to_owned(), sites));
         true
+    }
+    fn cancel_download(&mut self, profile: &str, id: u32) {
+        (self.0.files.borrow_mut()).push(FileAsked::Cancel(profile.to_owned(), id));
+    }
+    fn open_file(&mut self, path: &Path) -> bool {
+        (self.0.files.borrow_mut()).push(FileAsked::Open(path.to_owned()));
+        true
+    }
+    fn show_file(&mut self, path: &Path) -> bool {
+        self.0
+            .files
+            .borrow_mut()
+            .push(FileAsked::Show(path.to_owned()));
+        false
     }
 }
 
@@ -4631,4 +4655,126 @@ fn a_popped_out_tile_stars_its_page_and_opens_a_favorite_in_its_window() {
     assert!(set["value"].as_str().unwrap().contains(MAIL));
     world.tile_gesture(&window, |app| app.click(Target::key(favorite_key(0))));
     assert_eq!(tab_asks(engine.take()), [Asked::Navigate(DOCS.into())]);
+}
+
+fn download(profile: &str, id: u32, state: DownloadState) -> Heard {
+    Heard::Download(Download {
+        profile: profile.into(),
+        id,
+        tile: TileKey {
+            desktop: format!("{profile}/desktop_1"),
+            tile: TILE.into(),
+        },
+        name: format!("report-{id}.html"),
+        state,
+    })
+}
+
+fn arriving(received: i64) -> DownloadState {
+    DownloadState::Running {
+        received,
+        total: Some(8 << 20),
+    }
+}
+
+fn saved(id: u32) -> DownloadState {
+    DownloadState::Saved(format!("/downloads/report-{id}.html").into())
+}
+
+fn on_shelf(world: &World, id: u32) -> bool {
+    let row = format!("tile.{TILE}.downloads.{DESKTOP}.{id}");
+    world.screen().find(Target::key(row)).is_some()
+}
+
+fn press_on_shelf(world: &mut World, id: u32, button: &str) {
+    let key = format!("tile.{TILE}.downloads.{DESKTOP}.{id}.{button}");
+    world.gesture(|app| app.click(Target::key(key)));
+}
+
+#[test]
+fn a_download_shows_under_its_page_until_the_person_cancels_it_or_has_had_time_to_open_it() {
+    let (mut world, engine) = start(START);
+    let whole = page_rect(&world);
+
+    page_says(&mut world, download("work", 1, arriving(1 << 20)));
+    page_says(&mut world, download("work", 2, arriving(0)));
+    assert!(on_shelf(&world, 1) && on_shelf(&world, 2));
+    assert!(
+        page_rect(&world)[3] < whole[3],
+        "the shelf stands below the page"
+    );
+    press_on_shelf(&mut world, 1, "cancel");
+    page_says(&mut world, download("work", 1, DownloadState::Cancelled));
+    assert!(!on_shelf(&world, 1));
+
+    page_says(&mut world, download("work", 2, saved(2)));
+    press_on_shelf(&mut world, 2, "open");
+    assert_eq!(notice(&world), None);
+    press_on_shelf(&mut world, 2, "show");
+    let said = notice(&world).expect("a file that is gone is said to be");
+    assert!(said.contains("report-2.html"), "{said}");
+    let path = PathBuf::from("/downloads/report-2.html");
+    assert_eq!(
+        engine.files.take(),
+        [
+            FileAsked::Cancel("work".into(), 1),
+            FileAsked::Open(path.clone()),
+            FileAsked::Show(path),
+        ]
+    );
+
+    world.advance(Duration::from_secs(20));
+    assert!(!on_shelf(&world, 2));
+    assert_eq!(page_rect(&world), whole);
+
+    let failed = DownloadState::Failed("the connection was lost.".into());
+    page_says(&mut world, download("work", 3, failed));
+    world.advance(Duration::from_secs(60));
+    assert!(on_shelf(&world, 3), "a failure stays until it is dismissed");
+    press_on_shelf(&mut world, 3, "dismiss");
+    assert!(!on_shelf(&world, 3));
+    rest(&mut world);
+}
+
+#[test]
+fn a_download_out_of_sight_says_how_it_ended_once_and_only_in_its_own_profile() {
+    let (mut world, _engine) = start(START);
+    page_says(&mut world, download("work", 1, arriving(0)));
+    for current in ["work/desktop_2", "work/desktop_3"] {
+        switch_to(&mut world, current);
+    }
+    page_says(&mut world, download("home", 7, saved(7)));
+    assert_eq!(
+        notice(&world),
+        None,
+        "another profile's file is not told here"
+    );
+
+    page_says(&mut world, download("work", 1, saved(1)));
+    let said = notice(&world).expect("the window says the file is saved");
+    assert!(said.contains("report-1.html"), "{said}");
+    world.advance(Duration::from_secs(30));
+    assert_eq!(notice(&world), None);
+
+    switch_to(&mut world, DESKTOP);
+    assert!(on_shelf(&world, 1), "it waits on its shelf to be opened");
+    assert!(!on_shelf(&world, 7));
+    assert_eq!(notice(&world), None);
+    world.advance(Duration::from_secs(20));
+    assert!(!on_shelf(&world, 1));
+
+    page_says(&mut world, download("work", 2, arriving(0)));
+    lay_out(&mut world, pane("a"), 9);
+    let said = notice(&world).expect("closing the tile says the file goes on");
+    assert!(said.contains("report-2.html"), "{said}");
+    world.advance(Duration::from_secs(30));
+    page_says(&mut world, download("work", 2, saved(2)));
+    assert!(notice(&world).is_some_and(|said| said.contains("report-2.html")));
+    world.advance(Duration::from_secs(30));
+
+    show_profile_home(&mut world);
+    let said = notice(&world).expect("its own profile tells the file once it is shown");
+    assert!(said.contains("report-7.html"), "{said}");
+    world.advance(Duration::from_secs(30));
+    rest(&mut world);
 }

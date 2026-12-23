@@ -4,6 +4,7 @@ use cef::*;
 use objc2_app_kit::NSEvent;
 
 use super::super::AlertKind;
+use super::downloads;
 use super::pages::{Owner, pre_key};
 use super::session::BLANK;
 
@@ -39,6 +40,10 @@ handler! { wrap_client!
 
         fn keyboard_handler(&self) -> Option<KeyboardHandler> {
             Some(TabKeys::new())
+        }
+
+        fn download_handler(&self) -> Option<DownloadHandler> {
+            Some(TabDownloads::new(self.owner))
         }
 
         fn request_handler(&self) -> Option<RequestHandler> {
@@ -285,6 +290,48 @@ handler! { wrap_life_span_handler!
                 self.owner.closing(browser);
             }
             1
+        }
+    }
+}
+
+handler! { wrap_download_handler!
+    struct TabDownloads {
+        owner: Owner,
+    }
+
+    impl DownloadHandler {
+        fn can_download(
+            &self,
+            _browser: Option<&mut Browser>,
+            _url: Option<&CefString>,
+            _request_method: Option<&CefString>,
+        ) -> c_int {
+            c_int::from(self.owner.tile().is_some())
+        }
+
+        fn on_before_download(
+            &self,
+            browser: Option<&mut Browser>,
+            download_item: Option<&mut DownloadItem>,
+            suggested_name: Option<&CefString>,
+            callback: Option<&mut BeforeDownloadCallback>,
+        ) -> c_int {
+            if let (Some(browser), Some(item), Some(callback)) = (browser, download_item, callback) {
+                let name = suggested_name.map(ToString::to_string).unwrap_or_default();
+                downloads::begin(self.owner, browser, item, &name, callback);
+            }
+            1
+        }
+
+        fn on_download_updated(
+            &self,
+            browser: Option<&mut Browser>,
+            download_item: Option<&mut DownloadItem>,
+            callback: Option<&mut DownloadItemCallback>,
+        ) {
+            if let (Some(browser), Some(item)) = (browser, download_item) {
+                downloads::updated(browser, item, callback.as_deref());
+            }
         }
     }
 }

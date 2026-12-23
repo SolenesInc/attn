@@ -63,7 +63,8 @@ pub(crate) fn page_area(state: &State, page: &TileKey, t: &Tokens) -> El {
             .children(favorites_bar(state, page, t))
             .children(strip.map(|strip| tab_strip(page, &strip, t)))
             .children(fallback_notice(state, page, t))
-            .child(area);
+            .child(area)
+            .children(super::downloads::shelf(state, page, t));
     }
     let key = format!("tile.{}.unavailable", page.tile);
     area.child(

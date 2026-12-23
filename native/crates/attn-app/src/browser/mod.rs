@@ -1,4 +1,5 @@
 pub mod chrome;
+mod downloads;
 pub mod engine;
 pub mod extensions;
 pub(crate) mod favorites;
@@ -30,6 +31,7 @@ use attn_protocol::{
 use rune::{TextEdit, Tx};
 use serde_json::{Map, Value};
 
+pub use downloads::{Download, DownloadState};
 pub use host::{
     Alert, AlertKind, BrowserHost, Chromium, Control, Followed, Heard, OpenTabs, PageEdit, PageId,
     Pick, PickLayer, Placement, Proposal, Proposed, Tab, TileEngine, add_extension,
@@ -126,6 +128,7 @@ pub(crate) struct SharedBrowser {
     engine: Option<TileEngine>,
     extensions: HashMap<String, ProfileExtensions>,
     pending_reported: HashMap<TileKey, Option<Placement>>,
+    downloads: Vec<downloads::Listed>,
     pub(crate) revision: u64,
 }
 
@@ -447,6 +450,7 @@ pub(crate) fn follow(
     tell_due_tabs(state, tx);
     changed |= probe_waits(state, tx);
     place_pages(state, vis, tx);
+    changed |= downloads::keep(state, vis, tx);
     if asks_changed {
         sync_focus(state, tx);
     }
@@ -992,6 +996,10 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                     }
                     shared.revision += 1;
                 }
+                changed = true;
+            }
+            Heard::Download(download) => {
+                downloads::heard(state, download);
                 changed = true;
             }
             Heard::ExtensionAdded { profile, result } => {
