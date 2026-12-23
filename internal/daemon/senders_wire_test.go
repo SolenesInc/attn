@@ -178,7 +178,9 @@ func TestAPairedSenderBelongsToTheProfileTheAppShowed(t *testing.T) {
 
 	side := createProfile(app, "Side")
 	selectProfile(app, side.ID)
-	if shown := testworld.Request(app, protocol.SendersGetMessage{Cmd: protocol.CmdSendersGet}, protocol.EventSendersUpdated, func(protocol.SendersUpdatedMessage) bool { return true }); len(shown.Senders) != 0 {
+	onSide := app.EventCount()
+	app.Send(protocol.SendersGetMessage{Cmd: protocol.CmdSendersGet})
+	if shown := testworld.AwaitSince(app, onSide, protocol.EventSendersUpdated, func(protocol.SendersUpdatedMessage) bool { return true }); len(shown.Senders) != 0 {
 		t.Fatalf("the app on Side shows Home's senders: %+v", shown.Senders)
 	}
 	sideSender := pairSenderInApp(t, cli, app, "Capture")
