@@ -1014,22 +1014,32 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
             | Heard::OpenTab {
                 page: PageId::Asks,
                 url,
+                ..
             } => open_external(state, &url, tx),
             Heard::OpenTab {
                 page: PageId::Tile(page),
                 url,
+                ..
             } if holds_artifact(state, &page) => open_external(state, &url, tx),
-            Heard::OpenTab { page, url } => host::with_host(|h| h.open_tab(&page, Tab::at(&url))),
+            Heard::OpenTab {
+                page,
+                url,
+                opener_url,
+            } => host::with_host(|h| h.open_tab_from(&page, Tab::at(&url), opener_url.as_deref())),
             Heard::OpenLink { tile, url } => {
                 open_link_here(state, &tile, &url);
                 changed = true;
             }
-            Heard::FrameWindow { tile, url } => host::with_host(|h| {
+            Heard::FrameWindow {
+                tile,
+                url,
+                opener_url,
+            } => host::with_host(|h| {
                 let page = PageId::Tile(tile);
                 if h.tabs(&page)
                     .is_some_and(|open| open.tabs.len() < FRAME_TAB_LIMIT)
                 {
-                    h.open_tab(&page, Tab::at(&url));
+                    h.open_tab_from(&page, Tab::at(&url), opener_url.as_deref());
                 }
             }),
             Heard::Tabs {

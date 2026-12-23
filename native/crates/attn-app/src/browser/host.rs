@@ -20,6 +20,11 @@ pub enum PageId {
 pub trait BrowserHost {
     fn open(&mut self, page: &PageId, profile: &str, tabs: &[Tab], shown: usize);
     fn open_tab(&mut self, page: &PageId, tab: Tab);
+    /// Opens `tab` on `page` on behalf of an existing page at `opener_url`, when known.
+    fn open_tab_from(&mut self, page: &PageId, tab: Tab, opener_url: Option<&str>) {
+        let _ = opener_url;
+        self.open_tab(page, tab);
+    }
     fn tabs(&self, page: &PageId) -> Option<OpenTabs>;
     /// Pins or unpins a tab and moves it behind the pinned ones ([`move_behind_pinned`]).
     fn pin_tab(&mut self, page: &PageId, index: usize, pinned: bool);
@@ -184,6 +189,7 @@ pub enum Heard {
     OpenTab {
         page: PageId,
         url: String,
+        opener_url: Option<String>,
     },
     /// A press in a pinned tab asked for a new window.
     OpenLink {
@@ -193,6 +199,7 @@ pub enum Heard {
     FrameWindow {
         tile: TileKey,
         url: String,
+        opener_url: Option<String>,
     },
     Tabs {
         page: PageId,
@@ -508,6 +515,9 @@ impl BrowserHost for Hosts {
     }
     fn open_tab(&mut self, page: &PageId, tab: Tab) {
         self.host(page).open_tab(page, tab);
+    }
+    fn open_tab_from(&mut self, page: &PageId, tab: Tab, opener_url: Option<&str>) {
+        self.host(page).open_tab_from(page, tab, opener_url);
     }
     fn tabs(&self, page: &PageId) -> Option<OpenTabs> {
         match &self.tiles {

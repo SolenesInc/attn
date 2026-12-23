@@ -199,6 +199,7 @@ struct TabPage {
     pinned: bool,
     asked: bool,
     opener: Option<u64>,
+    opener_url: Option<String>,
     kept: Option<Kept>,
     made: Option<Made>,
     waiting: Vec<Control>,
@@ -757,6 +758,7 @@ fn navigate_tab(shared: &Shared, index: usize, url: &str) {
         };
         let was_empty = tab.url.is_empty();
         url.clone_into(&mut tab.url);
+        tab.opener_url = None;
         (
             was_empty,
             tab.made.as_ref().map(|made| made.browser.clone()),
@@ -815,6 +817,7 @@ fn reopen(shared: &Shared, index: usize) {
             return;
         };
         tab.asked = false;
+        tab.opener_url = None;
         if page.holds_keys() {
             page.keep_keys();
         }
@@ -922,8 +925,8 @@ impl Owner {
         Some((page.profile.clone(), folder, tile.clone()))
     }
 
-    /// The page URL that initiated a download in this tab, falling back to its opener tab when a
-    /// popup tab never committed a document.
+    /// The page URL that initiated a download in this tab, falling back to the URL of the page
+    /// that opened this tab while no document has committed here.
     pub(super) fn page_url(&self, browser: &Browser) -> Option<String> {
         let main = browser
             .main_frame()
@@ -935,10 +938,11 @@ impl Owner {
         let shared = self.page()?;
         let page = shared.try_borrow().ok()?;
         let index = page.index_of(self.acting_id)?;
-        let opener = page.tabs[index].opener?;
-        let opener_index = page.index_of(opener)?;
-        let url = &page.tabs[opener_index].url;
-        is_tracked_url(url).then(|| url.clone())
+        page.tabs[index]
+            .opener_url
+            .as_deref()
+            .filter(|url| is_tracked_url(url))
+            .map(str::to_owned)
     }
 
     /// What a tab's page asked for turned out to be a file. A tab that never had a page goes, or
@@ -982,6 +986,7 @@ impl Owner {
             tab.url.clear();
             tab.title.clear();
             tab.asked = false;
+            tab.opener_url = None;
             tab.kept = None;
             tab.made.take()
         };
@@ -1077,6 +1082,9 @@ impl Owner {
     pub(super) fn loading(&self, url: &str) {
         if url == session::BLANK {
             return;
+        }
+        if is_tracked_url(url) {
+            self.with(|page, index| page.tabs[index].opener_url = None);
         }
         let restoring = self.page().and_then(|shared| {
             let page = shared.try_borrow().ok()?;
@@ -1272,7 +1280,7 @@ impl Owner {
                 if pressed && let Some((_, _, tile)) = self.tile() {
                     downloads::note_person_navigation(&tile, &url);
                 }
-                self.open_tab(url);
+                self.open_tab(browser, url);
             }
             LinkOpens::InDefaultBrowser => open_external(url),
             LinkOpens::InPlace => {
@@ -1296,24 +1304,28 @@ impl Owner {
     ) -> Option<(WindowInfo, Client)> {
         let foreground = is(disposition, WindowOpenDisposition::NEW_FOREGROUND_TAB);
         match opens(disposition) {
-            LinkOpens::InNewTab if !foreground => self.open_tab(url),
+            LinkOpens::InNewTab if !foreground => self.open_tab(browser, url),
             LinkOpens::InDefaultBrowser => open_external(url),
-            _ if pressed => return self.popup_tab(url),
+            _ if pressed => return self.popup_tab(browser, url),
             _ if from_page && !self.is_pinned() => {
                 if let Some(frame) = browser.main_frame() {
                     frame.load_url(Some(&CefString::from(url.as_str())));
                 }
             }
-            _ => self.with(|page, _| {
-                if let PageId::Tile(tile) = &page.id
-                    && is_web_url(&url)
-                {
-                    tell(Heard::FrameWindow {
-                        tile: tile.clone(),
-                        url,
-                    });
-                }
-            }),
+            _ => {
+                let opener_url = self.page_url(browser);
+                self.with(|page, _| {
+                    if let PageId::Tile(tile) = &page.id
+                        && is_web_url(&url)
+                    {
+                        tell(Heard::FrameWindow {
+                            tile: tile.clone(),
+                            url,
+                            opener_url,
+                        });
+                    }
+                });
+            }
         }
         None
     }
@@ -1326,7 +1338,8 @@ impl Owner {
         })
     }
 
-    fn popup_tab(&self, url: String) -> Option<(WindowInfo, Client)> {
+    fn popup_tab(&self, browser: &Browser, url: String) -> Option<(WindowInfo, Client)> {
+        let opener_url = self.page_url(browser);
         let url = if url.is_empty() {
             "about:blank".to_owned()
         } else {
@@ -1345,6 +1358,7 @@ impl Owner {
                 pinned: false,
                 asked: true,
                 opener: Some(self.acting_id),
+                opener_url,
                 kept: None,
                 made: None,
                 waiting: Vec::new(),
@@ -1363,12 +1377,14 @@ impl Owner {
         Some((info, client::new(Owner { page, acting_id })))
     }
 
-    fn open_tab(&self, url: String) {
+    fn open_tab(&self, browser: &Browser, url: String) {
+        let opener_url = self.page_url(browser);
         self.with(|page, _| {
             if is_web_url(&url) {
                 tell(Heard::OpenTab {
                     page: page.id.clone(),
                     url,
+                    opener_url,
                 });
             }
         });
@@ -1474,6 +1490,7 @@ impl BrowserHost for ChromiumHost {
                     pinned: tab.pinned,
                     asked: false,
                     opener: None,
+                    opener_url: None,
                     kept: None,
                     made: None,
                     waiting: Vec::new(),
@@ -1506,6 +1523,10 @@ impl BrowserHost for ChromiumHost {
     }
 
     fn open_tab(&mut self, page: &PageId, tab: Tab) {
+        self.open_tab_from(page, tab, None);
+    }
+
+    fn open_tab_from(&mut self, page: &PageId, tab: Tab, opener_url: Option<&str>) {
         let Some(shared) = &self.page(page) else {
             return;
         };
@@ -1521,6 +1542,7 @@ impl BrowserHost for ChromiumHost {
                 pinned: tab.pinned,
                 asked: false,
                 opener: None,
+                opener_url: opener_url.map(str::to_owned),
                 kept: None,
                 made: None,
                 waiting: Vec::new(),

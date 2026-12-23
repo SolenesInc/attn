@@ -262,7 +262,8 @@ pub(super) fn discard_browser(browser: &Browser) {
 }
 
 /// Starts a download in the person's Downloads folder, or holds it for confirmation when the file
-/// is dangerous or started without a user gesture. Blocks HTTP downloads from HTTPS pages.
+/// is dangerous or started without a user gesture. Blocks HTTP downloads from HTTPS pages and
+/// HTTPS redirects to HTTP.
 /// Chromium asks again, with the same number, when it starts one over that broke.
 pub(super) fn begin(
     owner: Owner,
@@ -276,14 +277,14 @@ pub(super) fn begin(
     let original_url = CefString::from(&item.original_url()).to_string();
     let page_url = owner.page_url(browser);
     let name = sanitize_name(suggested);
-    if is_mixed_content(page_url.as_deref(), &url, &original_url) {
+    if let Some(why) = mixed_content_reason(page_url.as_deref(), &url, &original_url) {
         if let Some((profile, _, tile)) = owner.tile() {
             tell(Heard::Download(Download {
                 profile,
                 id: key.1,
                 tile,
                 name,
-                state: DownloadState::Failed("an HTTPS page cannot download over HTTP.".into()),
+                state: DownloadState::Failed(why.into()),
             }));
         }
         owner.became_download(browser);
@@ -537,9 +538,20 @@ fn has_scheme(url: &str, scheme: &str) -> bool {
         .is_some_and(|prefix| prefix.eq_ignore_ascii_case(scheme))
 }
 
-fn is_mixed_content(page_url: Option<&str>, url: &str, original_url: &str) -> bool {
-    let secure_page = page_url.is_some_and(|page| has_scheme(page, "https://"));
-    secure_page && (has_scheme(url, "http://") || has_scheme(original_url, "http://"))
+fn mixed_content_reason(
+    page_url: Option<&str>,
+    url: &str,
+    original_url: &str,
+) -> Option<&'static str> {
+    if page_url.is_some_and(|page| has_scheme(page, "https://"))
+        && (has_scheme(url, "http://") || has_scheme(original_url, "http://"))
+    {
+        return Some("an HTTPS page cannot download over HTTP.");
+    }
+    if has_scheme(original_url, "https://") && has_scheme(url, "http://") {
+        return Some("an HTTPS download cannot redirect over HTTP.");
+    }
+    None
 }
 
 fn sanitize_name(suggested: &str) -> String {
@@ -862,7 +874,7 @@ mod tests {
     }
 
     #[test]
-    fn mixed_content_blocks_http_downloads_from_https_pages_only() {
+    fn mixed_content_blocks_http_downloads_from_https_pages_and_downgrade_redirects() {
         for (page, url, original, want) in [
             (
                 Some("https://site.example/files"),
@@ -889,6 +901,24 @@ mod tests {
                 true,
             ),
             (
+                None,
+                "http://cdn.example/a.zip",
+                "https://site.example/dl",
+                true,
+            ),
+            (
+                None,
+                "HTTP://cdn.example/a.zip",
+                "HTTPS://site.example/dl",
+                true,
+            ),
+            (
+                Some("http://site.example/files"),
+                "http://cdn.example/a.zip",
+                "https://other.example/dl",
+                true,
+            ),
+            (
                 Some("https://site.example/files"),
                 "https://cdn.example/a.zip",
                 "https://site.example/dl",
@@ -912,9 +942,15 @@ mod tests {
                 "http://example.com/a.zip",
                 false,
             ),
+            (
+                None,
+                "https://cdn.example/a.zip",
+                "http://site.example/dl",
+                false,
+            ),
         ] {
             assert_eq!(
-                is_mixed_content(page, url, original),
+                mixed_content_reason(page, url, original).is_some(),
                 want,
                 "{page:?} -> {original} -> {url}"
             );

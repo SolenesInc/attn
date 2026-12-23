@@ -61,6 +61,7 @@ pub(super) enum Asked {
 
 /// Cookies the window gave the web engine, each batch with its attn profile.
 type GivenCookies = Vec<(String, Vec<SiteCookies>)>;
+type TabOpeners = Vec<(String, Option<String>)>;
 
 /// What the window asked of the web engine, by page, in order.
 #[derive(Clone, Default)]
@@ -72,6 +73,7 @@ pub(super) struct Engine {
     kept: Rc<RefCell<HashSet<TileKey>>>,
     files: Rc<RefCell<Vec<FileAsked>>>,
     person_navigations: Rc<RefCell<Vec<String>>>,
+    tab_openers: Rc<RefCell<TabOpeners>>,
     answers: Rc<RefCell<Vec<(u64, bool)>>>,
     /// The addresses one step back and one step forward in the shown tab's history.
     beside: Rc<RefCell<[Option<String>; 2]>>,
@@ -106,6 +108,10 @@ impl Engine {
     /// Whether the engine holds what the tile's closed page left for the tile's next one.
     pub(super) fn keeps(&self, page: &PageId) -> bool {
         matches!(page, PageId::Tile(tile) if self.kept.borrow().contains(tile))
+    }
+
+    fn take_tab_openers(&self) -> TabOpeners {
+        self.tab_openers.take()
     }
 
     /// What the window asked of the browser tile's page since the last call.
@@ -250,6 +256,13 @@ impl BrowserHost for Scripted {
         assert!(!tab.id.is_empty(), "a new tab comes with its id");
         self.note(page, Asked::OpenTab(tab.url.clone()));
         with_open(page, |open| open.tabs.push(tab));
+    }
+    fn open_tab_from(&mut self, page: &PageId, tab: Tab, opener_url: Option<&str>) {
+        self.0
+            .tab_openers
+            .borrow_mut()
+            .push((tab.url.clone(), opener_url.map(str::to_owned)));
+        self.open_tab(page, tab);
     }
     fn tabs(&self, page: &PageId) -> Option<OpenTabs> {
         OPEN.with_borrow(|open| open.get(page).cloned())
@@ -1870,9 +1883,14 @@ fn a_tab_the_page_opens_shows_in_a_strip_whose_tabs_and_keys_switch_it_and_close
         Heard::OpenTab {
             page: page_id(),
             url: OTHER.into(),
+            opener_url: Some(START.into()),
         },
     );
     assert_eq!(engine.take(), vec![Asked::OpenTab(OTHER.into())]);
+    assert_eq!(
+        engine.take_tab_openers(),
+        vec![(OTHER.into(), Some(START.into()))]
+    );
     page_says(&mut world, tabs(&[START, OTHER], 0));
     assert!(world.screen().find(Target::key(strip_key())).is_some());
     let behind = world
@@ -2256,6 +2274,7 @@ fn a_tile_that_stores_three_tabs_opens_them_loading_only_the_shown_one_and_tells
         Heard::OpenTab {
             page: page_id(),
             url: "https://fourth.example/".into(),
+            opener_url: None,
         },
     );
     assert_eq!(
@@ -3899,6 +3918,7 @@ fn frame_window() -> Heard {
             tile: TILE.into(),
         },
         url: OTHER.into(),
+        opener_url: Some(START.into()),
     }
 }
 
@@ -3909,6 +3929,10 @@ fn a_frames_new_window_opens_a_tab_behind_the_page_and_a_flood_of_them_stops_at_
 
     page_says(&mut world, frame_window());
     assert_eq!(engine.take(), vec![Asked::OpenTab(OTHER.into())]);
+    assert_eq!(
+        engine.take_tab_openers(),
+        vec![(OTHER.into(), Some(START.into()))]
+    );
     page_says(&mut world, tabs(&[START, OTHER], 0));
     assert_eq!(address(&world), START, "the page stays where it is");
     engine.take();
@@ -3922,18 +3946,24 @@ fn a_frames_new_window_opens_a_tab_behind_the_page_and_a_flood_of_them_stops_at_
         vec![Asked::OpenTab(OTHER.into()); browser::FRAME_TAB_LIMIT - 2],
         "one press's worth of requests fills the tile up to the limit"
     );
+    engine.take_tab_openers();
 
     page_says(
         &mut world,
         Heard::OpenTab {
             page: page_id(),
             url: OTHER.into(),
+            opener_url: Some(START.into()),
         },
     );
     assert_eq!(
         engine.take(),
         vec![Asked::OpenTab(OTHER.into())],
         "the person's own command-click still opens a tab"
+    );
+    assert_eq!(
+        engine.take_tab_openers(),
+        vec![(OTHER.into(), Some(START.into()))]
     );
 }
 
@@ -3954,6 +3984,7 @@ fn a_newly_opened_background_tab_reports_its_requested_url_before_webkit_navigat
         Heard::OpenTab {
             page: page_id(),
             url: OTHER.into(),
+            opener_url: None,
         },
     );
     assert_eq!(engine.take(), vec![Asked::OpenTab(OTHER.into())]);

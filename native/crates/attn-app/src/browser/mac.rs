@@ -1857,6 +1857,7 @@ define_class!(
                     tell(Heard::FrameWindow {
                         tile: tile.clone(),
                         url,
+                        opener_url: None,
                     });
                 }
                 PageId::Tile(tile)
@@ -2088,6 +2089,7 @@ fn pressed_elsewhere(page: &PageId, action: &WKNavigationAction) -> Option<Heard
         super::LinkOpens::InNewTab => Heard::OpenTab {
             page: page.clone(),
             url,
+            opener_url: None,
         },
         _ => Heard::OpenExternal { url },
     })
