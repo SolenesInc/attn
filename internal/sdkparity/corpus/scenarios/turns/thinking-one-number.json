@@ -8,6 +8,9 @@
       "options": {
         "model": "haiku",
         "maxTurns": 1,
+        "tools": [
+          "Read"
+        ],
         "thinking": {
           "type": "enabled",
           "budgetTokens": 1024
@@ -15,7 +18,7 @@
       },
       "steps": [
         {
-          "send": "Think about what 17 times 3 is, then reply with only the number."
+          "send": "How many whole numbers from 1 to 60 can be divided by 3 or by 4, but not by both? Think it through, then reply with only the number."
         },
         {
           "await": "result"
@@ -29,11 +32,11 @@
   "model": [
     {
       "when": {
-        "prompt": "Think about what 17 times 3 is"
+        "prompt": "divided by 3 or by 4, but not by both"
       },
       "reply": {
-        "thinking": "17 times 3 is 51.",
-        "text": "51"
+        "thinking": "20 can be divided by 3, 15 by 4 and 5 by both, so 15 and 10 make 25.",
+        "text": "25"
       }
     }
   ]

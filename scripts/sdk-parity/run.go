@@ -74,6 +74,7 @@ type driverRun struct {
 	Zod        string         `json:"zod"`
 }
 
+// runReference returns the recording also when an accounts run was stopped, beside the error that says why.
 func runReference(spec runSpec) (_ runResult, err error) {
 	root := spec.root
 	rules, err := fakeclaudeapi.ScenarioScript(spec.scenario)
@@ -204,22 +205,22 @@ func runReference(spec runSpec) (_ runResult, err error) {
 	}
 	portable := sdkparity.PortableText(root, secret)
 	tokens := 0
+	var stopped error
 	if spec.accounts != nil {
-		var stopped error
 		if tokens, stopped = accountsOutcome(filepath.Join(root, "tap"), spec.accounts.tokenTripwire, portable); stopped != nil {
-			return runResult{tokens: tokens}, fmt.Errorf("%w; driver log: %s", stopped, filepath.Join(root, "driver.log"))
+			stopped = fmt.Errorf("%w; driver log: %s", stopped, filepath.Join(root, "driver.log"))
 		}
 	}
-	if runErr != nil {
+	if stopped == nil && runErr != nil {
 		return runResult{}, fmt.Errorf("%w; driver log: %s", runErr, filepath.Join(root, "driver.log"))
 	}
 	refused, err := refusedHosts(refusedLog)
 	if err != nil {
-		return runResult{}, err
+		return runResult{tokens: tokens}, errors.Join(stopped, err)
 	}
 	rec, err := assemble(spec, base)
 	if err != nil {
-		return runResult{}, err
+		return runResult{tokens: tokens}, errors.Join(stopped, err)
 	}
 	ids := sdkparity.RunIDs(rec)
 	mask := sdkparity.MaskRunIDsText(ids)
@@ -228,7 +229,7 @@ func runReference(spec runSpec) (_ runResult, err error) {
 	}
 	rec.Meta.DurationMS = float64(duration.Milliseconds())
 	rec = sdkparity.MaskRunIDs(sdkparity.Portable(rec, root, secret), ids)
-	return runResult{recording: rec, duration: duration, refused: refused, tokens: tokens}, nil
+	return runResult{recording: rec, duration: duration, refused: refused, tokens: tokens}, stopped
 }
 
 // driverCommand is the caller the run drives the CLI with: the reference's node driver, or this binary's port-driver.

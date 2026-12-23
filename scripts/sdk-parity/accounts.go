@@ -156,7 +156,11 @@ func (a accountsRun) side(w io.Writer, name, side string) (runResult, error) {
 	})
 	fmt.Fprintf(w, "%s: %s: %d tokens\n", name, side, result.tokens)
 	if err != nil {
-		return result, errors.Join(fmt.Errorf("%s: %w", side, err), keepDriverLog(root, filepath.Join(out, side+"-driver.log"), identity))
+		err = errors.Join(fmt.Errorf("%s: %w", side, err), keepDriverLog(root, filepath.Join(out, side+"-driver.log"), identity))
+		if result.recording.Meta.Scenario != "" {
+			err = errors.Join(err, result.recording.Write(filepath.Join(out, side)))
+		}
+		return result, err
 	}
 	if bad := sdkparity.CheckYielded(result.recording); len(bad) > 0 {
 		return result, fmt.Errorf("the %s yielded what its stdout does not hold: %s", side, bad[0])

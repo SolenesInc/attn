@@ -8,7 +8,8 @@
       "stream-json",
       "--max-thinking-tokens=1024",
       "--max-turns=1",
-      "--model=haiku"
+      "--model=haiku",
+      "--tools=Read"
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
