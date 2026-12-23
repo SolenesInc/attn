@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: TestAPairedSenderBelongsToTheProfileTheAppShowed read a push from before the switch",
+  "at": "2026-12-23T06:40:45.637Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51258494886"
+}
