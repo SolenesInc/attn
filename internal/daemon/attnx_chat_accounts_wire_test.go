@@ -74,7 +74,7 @@ func TestAnAttnxChatWhoseChatGPTSignInEndedSaysSoAndGoesOnAfterTheNextSignIn(t *
 	signInToAttnx(t, app)
 	setSetting(t, app, setting.AttnxOpenAIKey.Key, "sk-attnx")
 	session := w.Spawn(app, fakeagent.Attnx, w.Path("shop"), inChat)
-	answerTo(t, app, session, "words-1", "hello")
+	turnEnded(app, session, sendToChat(t, app, session, "words-1", "hello"))
 
 	w.EndAttnxSignIn()
 	rows := turnRows(t, app, session, sendToChat(t, app, session, "words-2", "still there?"))
