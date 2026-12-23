@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A linked Markdown file can run script and reach the network in the phone diagram WebView",
+  "at": "2026-12-23T23:32:04.130Z",
+  "detail": "Commit 1cd9418a584362b60ee5d86bbc2cacf90c8d96cd (s-tvzc9p), review-main pass 225, confirmed by a fresh verifier with targeted tests.\n\nWhere: mobile/app/src/FileScreen.ts:203-208 and 329-335, mobile/app/src/WebView.ts:55 and 59-80.\n\nTrigger: open a linked .md file whose mermaid block contains an uppercase `</SCRIPT>` followed by markup.\n\nWhy: this commit sends arbitrary linked files from disk (untrusted repos, downloads) into the diagram renderer. Only the lowercase closing script tag is escaped while HTML closes script in any case, the page has no Content-Security-Policy and JavaScript is on, so the file runs script, makes requests to the internet and the LAN and can post a forged svg message. The escaping is older and also reaches asks and seeds.\n\nA fix needs: escape every opening angle bracket in the string rendererPage embeds (as WebView.ts:119 does) and give page() a CSP that blocks all network access.\n"
+}
