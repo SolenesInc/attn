@@ -109,6 +109,13 @@ One selected scenario adds about five minutes, and 23 added about 17. The gate
 prints the run's URL while checks run, cancels the scenario run if checks fail,
 and skips any scenario that already passed for the same diff.
 
+When a native landing comes from a Mac, the gate also pushes it to a temporary
+`land-clippy/` branch, where GitHub runs the clippy of CI's Linux Native job
+(`scripts/native-clippy-on-linux`). The gate does not wait for it. It refuses
+the landing if clippy rejects the code before the other checks pass. If GitHub
+gives no verdict by then, the landing goes through and CI's Linux Native job
+checks it.
+
 A failing landing test stops the push like any other check, whether you touched
 the test or not. Never re-run `land` or the test blindly hoping it passes:
 `land` refuses a second run on an unchanged diff until you change the diff or

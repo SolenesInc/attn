@@ -27,37 +27,8 @@ jobs:
         working-directory: .
         run: ./scripts/ci-runner-class.sh
 
-      - name: Install Linux window and Vulkan libraries
-        if: runner.os == 'Linux'
-        uses: ./.github/actions/setup-linux-app-deps
-        with:
-          on-miss: build
-
-      - name: Set up Go
-        uses: ./.github/actions/setup-toolchains
-        with:
-          go: 'true'
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: '1.100.0'
-          components: clippy, rustfmt
-
-      - name: Ensure ghostty-vt artifacts
-        uses: ./.github/actions/cache-ghostty-vt
-
-      - name: Ensure native VT library
-        working-directory: .
-        run: ./scripts/build-libghostty-vt.sh
-
-      - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            native
-            rust/attnd-linked
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Cargo clippy
+        uses: ./.github/actions/native-clippy
 
       - name: Set up Node.js
         if: runner.os == 'Linux'
@@ -85,9 +56,6 @@ jobs:
 
       - name: Cargo fmt
         run: cargo fmt --all --check
-
-      - name: Cargo clippy
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
       - name: Cargo test
         run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace

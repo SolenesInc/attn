@@ -182,7 +182,6 @@ run_go_checks_beside_landing_tests() {
 
 run_checks() {
   local file dir script_tests packages="" targets=() go_checks=()
-  scripts/check-cloud-relay-privacy
   touches '(^|/)(AGENTS|CLAUDE)\.md$|^\.(agents|claude)/|^docs/internal/' && scripts/check-agent-docs
   if touches '\.go$|^go\.(mod|sum)$'; then
     packages='./...'
@@ -266,6 +265,7 @@ take_linux_clippy_verdict() {
   return "$status"
 }
 
+scripts/check-cloud-relay-privacy
 changed="$(git diff --name-only "$base...HEAD")"
 choose_landing_groups
 units_file="$(mktemp "${TMPDIR:-/tmp}/attn-land-units.XXXXXX")"

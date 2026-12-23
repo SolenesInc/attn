@@ -3,46 +3,56 @@ set -euo pipefail
 
 usage="usage: scripts/native-clippy-on-linux
 
-Runs the clippy of CI's Linux Native job on the last landing runner that
-attn.landRunner names. A Mac's own clippy also compiles the callers only macOS
-has, so it passes code that nothing calls on Linux. Fails only when Linux clippy
-rejects the code; when the runner cannot run clippy, it says why and leaves the
-check to CI. Prints nothing before its verdict: scripts/land-gate.sh runs it
-beside the other checks of a native landing from a Mac, and takes no output as
-no verdict yet."
+Runs the clippy of CI's Linux Native job on HEAD: it pushes HEAD to a temporary
+branch, which starts .github/workflows/native-clippy.yml, and deletes the branch
+when it ends. A Mac's own clippy also compiles the callers only macOS has, so it
+passes code that nothing calls on Linux. Fails only when Linux clippy rejects
+the code; when GitHub gives no verdict, it says why and leaves the check to CI.
+Prints nothing before its verdict: scripts/land-gate.sh runs it beside the other
+checks of a native landing from a Mac, and takes no output as no verdict yet."
 [ "${1:-}" != --help ] || { echo "$usage"; exit 0; }
 [ "$#" -eq 0 ] || { echo "$usage" >&2; exit 2; }
 
 cd "$(git rev-parse --show-toplevel)"
+source scripts/lib/github-run.sh
 
 leave_to_ci() {
   echo "native-clippy-on-linux: $1, so CI's Linux Native job runs clippy on this landing instead" >&2
   exit 0
 }
 
-runner="$({ git config --get-all attn.landRunner || true; } | sed -n 's/^ssh://p' | tail -1)"
-[ -n "$runner" ] || leave_to_ci "this clone has no landing runner"
+branch="land-clippy/$(git rev-parse --short HEAD)-$$"
+run_id=""
+log="$(mktemp "${TMPDIR:-/tmp}/attn-native-clippy-on-linux.XXXXXX")"
 
-TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/attn-native-clippy-on-linux.XXXXXX")"
-export TMPDIR
-log="$TMPDIR/clippy.log"
-trap 'rm -rf "$TMPDIR"' EXIT
+clean_up() {
+  [ -z "$run_id" ] || gh run cancel "$run_id" >/dev/null 2>&1 &
+  git push --quiet origin --delete "$branch" >/dev/null 2>&1 || true
+  wait
+  rm -f "$log"
+}
+trap clean_up EXIT
 trap 'exit 143' TERM
-guest=(--provider ssh --target "$runner" --checkout clippy)
 
-if pnpm --silent --dir app real-app:linux sync "${guest[@]}" >"$log" 2>&1 &&
-  pnpm --silent --dir app real-app:linux run "${guest[@]}" -- make -s clippy-native >"$log" 2>&1; then
-  echo "native-clippy-on-linux: Linux clippy passed on $runner"
+git push --quiet origin "HEAD:refs/heads/$branch" >"$log" 2>&1 || leave_to_ci "could not push $branch ($(tail -1 "$log"))"
+run_id="$(listed_run native-clippy.yml "$branch" 2>"$log")" || true
+[ -n "$run_id" ] || leave_to_ci "GitHub listed no native-clippy.yml run on $branch ($(tail -1 "$log"))"
+url="$(gh run view "$run_id" --json url --jq .url 2>/dev/null)" || url="run $run_id"
+
+# GitHub gave clippy's verdict 112 to 223 s after the job started, in 54 Native runs of 2026-12-23.
+if gh run watch "$run_id" --exit-status --interval 10 >/dev/null 2>&1; then
+  echo "native-clippy-on-linux: Linux clippy passed: $url"
   exit 0
 fi
 
-if grep -qE '^error: could not compile .* due to [0-9]+ previous error' "$log"; then
-  sed -n '/^error/,$p' "$log" >&2
+gh run view "$run_id" --log-failed >"$log" 2>&1 || leave_to_ci "$url gave no clippy verdict ($(tail -1 "$log"))"
+errors="$(cut -f3- "$log" | cut -d' ' -f2- | sed -n '/^error/,/^##\[/p' | grep -v '^##\[')" || true
+if grep -qE '^error: could not compile .* due to [0-9]+ previous error' <<<"$errors"; then
+  echo "$errors" >&2
   cat >&2 <<MESSAGE
-native-clippy-on-linux: Linux clippy rejects this landing, as CI's Linux Native job would.
+native-clippy-on-linux: Linux clippy rejects this landing, as CI's Linux Native job would: $url
 native-clippy-on-linux: an item that is "never used" here has callers only macOS compiles. Move it, with its tests, into the module that calls it, such as browser/cef, so each platform compiles only what it calls.
 MESSAGE
   exit 1
 fi
-tail -5 "$log" >&2
-leave_to_ci "$runner could not run Linux clippy"
+leave_to_ci "$url gave no clippy verdict"
