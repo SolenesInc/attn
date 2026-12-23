@@ -1,0 +1,1 @@
+Repairs a test that failed now and then on main: TestAHiddenSharedCodexSessionCutOffByAMachineRestartComesBackIdle. It waited for "working" but accepted the first turn's old update, so the reboot could come before the daemon saved the new turn. It now waits for an update that follows the feedback. No product change.
