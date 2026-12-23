@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: HTML and XML files the editor tile cannot read open in the system browser and run their scripts",
+  "at": "2026-12-23T17:16:51.028Z",
+  "detail": "Commit 286ec8a34e1fb57e7a80ba3dff15c2a59901c5e8 (s-8zgs0w), review-main pass 222, confirmed by a fresh verifier. Read from code, not reproduced in the app.\n\nWhere: internal/filetypes/filetypes.go:13-22, native/crates/attn-app/src/files/open.rs:68-69, 190-195, 218-224.\n\nTrigger: click a link in a chat, ask, document, seed or terminal (local or outpost) to an .html, .htm or .xml file that editor_tile_reads rejects: over 2 MiB, dot-prefixed on the home, inside a module folder, or a small file with a NUL byte or invalid UTF-8.\n\nWhy: the three extensions are in Text, so they map to With::Editor; when the editor cannot read one, only Scripts go to With::ItsFolder and the rest go to With::SystemApp, which brings the file over and opens file:// in the default browser, running its scripts. Before 286ec8a34 markdown, ask and seed links blocked .html.\n\nA fix needs: add htm, html and xml to filetypes.Scripts so they fall back to ItsFolder, run make generate-types, and add a case in native/crates/attn-app/tests/wire/file_links.rs.\n"
+}
