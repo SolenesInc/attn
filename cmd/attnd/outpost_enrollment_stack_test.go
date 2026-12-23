@@ -16,6 +16,13 @@ func desktopsIncludeHome(desktops []protocol.Desktop) bool {
 	})
 }
 
+func showHomeDesktop(t *testing.T, s *testworld.Stack) {
+	t.Helper()
+	for _, key := range []string{"surfaces_enabled", "modules_enabled"} {
+		requireStdout(t, s.Attn("settings", "set", key, "true"), "true")
+	}
+}
+
 func assertResetHomeDesktop(t *testing.T, app *testworld.Peer, profileID, requestID string) {
 	t.Helper()
 	reset := testworld.Request(app, protocol.DesktopResetHomeMessage{
@@ -43,13 +50,13 @@ func TestLeavingAnOutpostRoutesSocketCommandsLocally(t *testing.T) {
 			} else {
 				outpost.Start()
 				home.Start()
-				requireStdout(t, outpost.Attn("settings", "set", "surfaces_enabled", "true"), "true")
+				showHomeDesktop(t, outpost)
 				remote := outpost.App()
 				pair.Connect()
 				copied := remote.EventCount()
-				requireStdout(t, home.Attn("settings", "set", "surfaces_enabled", "true"), "true")
+				showHomeDesktop(t, home)
 				testworld.AwaitSince(remote, copied, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-					return m.Settings["surfaces_enabled"] == "true"
+					return m.Settings["surfaces_enabled"] == "true" && m.Settings["modules_enabled"] == "true"
 				})
 				remote.Close()
 			}

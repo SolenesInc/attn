@@ -443,7 +443,7 @@ func TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt(t *testing.T) {
 	healthyMachine(t, home)
 	healthyMachine(t, outpost)
 	pair.Start()
-	requireStdout(t, home.Attn("settings", "set", "surfaces_enabled", "true"), "true")
+	showHomeDesktop(t, home)
 	setPhoneAccess(t, pair.App, true)
 	testworld.Await(pair.App, protocol.EventPhonesUpdated, linkConnected)
 	requireApplied(t, applyBroutAt(home, typeSafeDocument(typesafe.URL, "ts-yield-key")))
@@ -669,7 +669,7 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 	const movedKey = "ts-moved-5c1e9a3b7f"
 	requireApplied(t, applyBroutAt(home, typeSafeDocument(typesafe.URL, movedKey)))
 	awaitBroutServing(t, app)
-	requireStdout(t, home.Attn("settings", "set", "surfaces_enabled", "true"), "true")
+	showHomeDesktop(t, home)
 
 	commitChat(t, filepath.Join(home.Dir, chatlog.FileName), "c-moved", "the home's agent")
 	commitChat(t, filepath.Join(outpost.Dir, chatlog.FileName), "c-own", "the outpost's own agent")
