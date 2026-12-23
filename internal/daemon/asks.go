@@ -622,7 +622,8 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 		}
 	}
 	answer := inbox.Item{ID: itemID, To: to, Kind: inbox.AskAnswer, Source: stored.ID, Text: d.addressedText(stored, to, text)}
-	if d.askedInBotChat(stored, to) {
+	inBotChat := d.askedInBotChat(stored, to)
+	if inBotChat {
 		answer.Key = askAnsweredKey + stored.ID
 		if answer.Text, err = ask.ReplyToBot(wire, msg.Answers, protocol.Deref(msg.Note), files, msg.ArtifactsSeen, names); err != nil {
 			return err
@@ -644,7 +645,20 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 	if err != nil {
 		return fmt.Errorf("save the answer: %w", err)
 	}
+	if inBotChat {
+		d.userActedInChat(stored.SessionID)
+	}
 	return nil
+}
+
+func (d *Daemon) userActedInChat(session protocol.SessionID) {
+	chat, err := d.chatOf(session)
+	if err == nil {
+		err = chat.UserActed(d.life.Context(), session)
+	}
+	if err != nil {
+		d.logf("asks: end what waits for the user in chat %s: %v", session, err)
+	}
 }
 
 // askedInBotChat reports whether a bot asked from its own chat and `to` is that chat.
@@ -892,7 +906,8 @@ func (d *Daemon) followUpAsk(msg *protocol.AskFollowUpMessage, profileID string)
 		return nil, err
 	}
 	followUp := inbox.Item{ID: itemID, To: to, Kind: inbox.AskAnswer, Source: stored.ID, Text: d.addressedText(stored, to, text)}
-	if d.askedInBotChat(stored, to) {
+	inBotChat := d.askedInBotChat(stored, to)
+	if inBotChat {
 		if _, err := ask.FollowUpToBot(stored.Subject, msg.Text); err != nil {
 			return nil, err
 		}
@@ -911,6 +926,9 @@ func (d *Daemon) followUpAsk(msg *protocol.AskFollowUpMessage, profileID string)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("save the follow-up: %w", err)
+	}
+	if inBotChat {
+		d.userActedInChat(stored.SessionID)
 	}
 	d.kickInboxAfterCommit(to)
 	holder := d.inboxHolder(to)

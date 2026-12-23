@@ -2,6 +2,8 @@ package daemon_test
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/testworld"
@@ -243,6 +246,128 @@ func TestTheAnswerToABotsAskReachesItAtOnceAfterTheUserStoppedItsRun(t *testing.
 	requireAnswered(t, app, asked.ID, protocol.AskAnswer{Key: "q1", Picked: []string{"Find renewals"}})
 	if task := w.HeadlessTask(); !strings.HasSuffix(task.Prompt, "The user answered \"What first?\": Find renewals") {
 		t.Fatalf("after a stop and an answer the bot was given %q, want the answer", task.Prompt)
+	}
+}
+
+func TestAnAnswerToABotWhoseAgentRefusesToStartTriesItOnceUntilTheUserActsAgain(t *testing.T) {
+	for _, tc := range []struct {
+		harness    fakeagent.Harness
+		executable string
+		answer     func(*world)
+	}{
+		{fakeagent.Claude, "claude_chat_executable", func(w *world) { w.HeadlessTask().Answer("On it.") }},
+		{fakeagent.Codex, "codex_chat_executable", func(w *world) { w.AwaitACPRead(acpPrompt) }},
+	} {
+		t.Run(string(tc.harness), func(t *testing.T) {
+			w := newWorld(t, tc.harness)
+			app, cli, ledger := idleBot(t, w, tc.harness)
+			setSetting(t, app, "asks_enabled", "true")
+			registerSessions(t, w, cli, "lead")
+			session := string(ledger.SessionID)
+			mark := sendToChat(t, app, session, "words-1", "track my subscriptions")
+			tc.answer(w)
+			turnEnded(app, session, mark)
+			first := askFrom(t, cli, ledger.SessionID, "", firstJobAsk, "What first?", w.Path("shop"))
+			second := askFrom(t, cli, ledger.SessionID, "", firstJobAsk, "What then?", w.Path("shop"))
+
+			ended := w.PassesOf(pausepoint.ChatAgentEndHandled)
+			spawns, broken := filepath.Join(t.TempDir(), "spawns"), filepath.Join(t.TempDir(), "broken")
+			script := "#!/bin/sh\nprintf 'x\\n' >> '" + spawns + "'\nexit 1\n"
+			if err := fakeagent.WriteExecutable(broken, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			setSetting(t, app, tc.executable, broken)
+			<-ended
+			starts := func() int {
+				t.Helper()
+				w.settle()
+				raw, err := os.ReadFile(spawns)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return strings.Count(string(raw), "x")
+			}
+
+			returned := w.PassesOf(pausepoint.InboxRingSettled)
+			requireAnswered(t, app, first.ID, protocol.AskAnswer{Key: "q1", Picked: []string{"Find renewals"}})
+			<-returned
+			if mail := sendAgentMessage(t, cli, "lead", session, "The rent went up."); mail.Status != protocol.AgentMsgStatusQueued {
+				t.Fatalf("mail for a bot whose agent refused to start = %+v, want it queued", mail)
+			}
+			if got := starts(); got != 1 {
+				t.Fatalf("after one answer the agent was started %d times, want once", got)
+			}
+			rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: ledger.SessionID}).Rows
+			failed := slices.DeleteFunc(slices.Clone(rows), func(r chatRow) bool { return r.Tag != "end" || r.Outcome != "failed" })
+			if len(failed) != 1 || len(messagesNaming(rows, first.ID)) != 1 {
+				t.Fatalf("after one answer the chat's rows are %q with %d failed runs, want the answer once and one failed run", rowTexts(rows), len(failed))
+			}
+
+			requireAnswered(t, app, second.ID, protocol.AskAnswer{Key: "q1", Picked: []string{"List my subscriptions"}})
+			<-returned
+			if got := starts(); got < 2 {
+				t.Fatalf("after a second answer the agent was started %d times, want it tried again", got)
+			}
+		})
+	}
+}
+
+func TestAnAnswerThatStopWithdrewWaitsForTheUsersNextActAlsoAcrossARestart(t *testing.T) {
+	for name, act := range map[string]func(t *testing.T, app *testworld.Peer, answered, open protocol.Ask){
+		"another-answer": func(t *testing.T, app *testworld.Peer, _, open protocol.Ask) {
+			requireAnswered(t, app, open.ID, protocol.AskAnswer{Key: "q1", Picked: []string{"List my subscriptions"}})
+		},
+		"a-follow-up": func(t *testing.T, app *testworld.Peer, answered, _ protocol.Ask) {
+			if r := followUp(app, answered.ID, "Leave out the yearly ones."); !r.Success {
+				t.Fatalf("following up on %s: %s", answered.ID, protocol.Deref(r.Error))
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, fakeagent.Claude)
+			app, cli, ledger := idleBot(t, w, fakeagent.Claude)
+			setSetting(t, app, "asks_enabled", "true")
+			registerSessions(t, w, cli, "lead")
+			session := string(ledger.SessionID)
+			sendToChat(t, app, session, "words-1", "track my subscriptions")
+			w.HeadlessTask()
+			first := askFrom(t, cli, ledger.SessionID, "", firstJobAsk, "What first?", w.Path("shop"))
+			second := askFrom(t, cli, ledger.SessionID, "", firstJobAsk, "What then?", w.Path("shop"))
+			requireAnswered(t, app, first.ID, protocol.AskAnswer{Key: "q1", Picked: []string{"Find renewals"}})
+			w.settle()
+
+			returned := w.PassesOf(pausepoint.InboxRingSettled)
+			requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: ledger.SessionID}))
+			<-returned
+			requireStopped := func(when string) {
+				t.Helper()
+				mail := sendAgentMessage(t, cli, "lead", session, "The rent went up "+when+".")
+				if want := "the user stopped the target"; !strings.Contains(mail.Detail, want) {
+					t.Fatalf("mail %s told its sender %q, want %q", when, mail.Detail, want)
+				}
+				w.settle()
+				rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: ledger.SessionID}).Rows
+				if n := countRows(rows, "user"); n != 1 || len(attnRows(rows)) != 0 {
+					t.Fatalf("%s the chat's rows are %q, want the user's first message alone", when, rowTexts(rows))
+				}
+			}
+			requireStopped("after the stop")
+			w.restart()
+			app, cli = w.App(), w.Client()
+			registerSessions(t, w, cli, "lead")
+			requireStopped("after a restart")
+
+			delivering := w.PauseAt(pausepoint.SessionInputDelivering)
+			act(t, app, first, second)
+			delivering.Await()
+			w.stopMidWork()
+			w.start()
+			delivering.Await()
+			delivering.Release()
+			if task := w.HeadlessTask(); !strings.HasSuffix(task.Prompt, "The user answered \"What first?\": Find renewals") {
+				t.Fatalf("after the user acted and attn restarted the bot was given %q, want the answer the stop withdrew", task.Prompt)
+			}
+		})
 	}
 }
 

@@ -131,7 +131,7 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 	if err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}
-	thePersons := in.Voice == harness.VoiceUser && (in.Ring == nil || in.Ask != "")
+	thePersons := in.Voice == harness.VoiceUser && in.Ring == nil
 	stoppedAt, holds, err := c.holding(ctx, thePersons)
 	if err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
@@ -166,7 +166,7 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 		kept = harness.Steer
 	}
 	var changes []chatlog.InputChange
-	if thePersons && c.shouldCompactBeforeSend(ctx) {
+	if (thePersons || in.Ask != "") && c.shouldCompactBeforeSend(ctx) {
 		changes = append(changes, chatlog.Take{Input: chatlog.Input{ID: "return/" + in.ID, Author: author(harness.VoiceAttn), Turn: harness.Queue, Compact: chatlog.CompactReturn}})
 	}
 	pictures, err := c.log.KeepPictures(in.Pictures)
@@ -378,6 +378,18 @@ func (h *Harness) Continue(ctx context.Context, s harness.SessionID) error {
 		return err
 	}
 	return c.resume(ctx)
+}
+
+func (h *Harness) UserActed(ctx context.Context, s harness.SessionID) error {
+	c, err := h.heldChat(s)
+	if err != nil {
+		return err
+	}
+	if _, err := c.log.Commit(ctx, chatlog.Batch{StoppedAt: ptr(int64(0))}); err != nil {
+		return err
+	}
+	c.clearStartRefusal()
+	return nil
 }
 
 func deref(n *int) int {

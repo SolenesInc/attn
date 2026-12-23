@@ -34,6 +34,8 @@ type ChatPart interface {
 	Rows(ctx context.Context, s SessionID, q RowsQuery) (json.RawMessage, error)
 	Interrupt(ctx context.Context, s SessionID, request string, target *protocol.ChatStopTarget) error
 	Continue(ctx context.Context, s SessionID) error
+	// UserActed ends what waits for the user's next act: the hold of their Stop, and a refused start.
+	UserActed(ctx context.Context, s SessionID) error
 	Model(ctx context.Context, s SessionID, model, effort string) (chosen string, err error)
 	PermissionMode(ctx context.Context, s SessionID, mode protocol.ChatPermissionMode) error
 	Leave(ctx context.Context, s SessionID, to Choice) error

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/victorarias/attn/internal/approvaljudge"
@@ -55,7 +56,6 @@ type Chat struct {
 	closing      bool
 	idle         bool
 	draining     map[string]bool
-	startRefused string
 	stopAsked    uint64
 	stopSent     uint64
 	resting      stepclock.Timer
@@ -63,6 +63,8 @@ type Chat struct {
 	compactGen   uint64
 	compactEnd   int64
 	compactAt    time.Time
+
+	startRefused atomic.Pointer[string]
 
 	reportMu sync.Mutex
 	reported int64
@@ -562,21 +564,18 @@ func (c *Chat) holding(ctx context.Context, thePersons bool) (stoppedAt time.Tim
 }
 
 func (c *Chat) startRefusal() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.startRefused
+	if reason := c.startRefused.Load(); reason != nil {
+		return *reason
+	}
+	return ""
 }
 
 func (c *Chat) setStartRefusal(reason string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.startRefused = reason
+	c.startRefused.Store(&reason)
 }
 
 func (c *Chat) clearStartRefusal() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.startRefused = ""
+	c.startRefused.Store(nil)
 }
 
 func (c *Chat) settleRingsOnRemove(ctx context.Context) {
