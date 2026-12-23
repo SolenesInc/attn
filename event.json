@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: Linux clippy dead code in browser/downloads.rs",
+  "at": "2026-12-23T10:43:35.974Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51299921116",
+  "repairs": "0cc115ae1"
+}
