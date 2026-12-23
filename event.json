@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Home stack tests timed out waiting for a Home desktop that needs modules on",
+  "at": "2026-12-23T06:55:26.979Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/51222646170",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "95a9b3f8e6bfff664af334cf4792c012805c4ec1"
+}
