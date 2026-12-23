@@ -121,7 +121,7 @@ jobs:
   retry:
     name: Retry a dropped upload
     needs: upload
-    if: always() && needs.upload.result == 'cancelled'
+    if: always() && !contains(fromJSON('["success", "skipped", "failure"]'), needs.upload.result)
     permissions:
       actions: write
       checks: read
@@ -131,6 +131,11 @@ jobs:
       gave_up: ${{ steps.retry.outputs.gave_up }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Show how GitHub ended the upload
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: echo "$NEEDS"
 
       - name: Start the build again when GitHub had no machine for it
         id: retry
@@ -143,7 +148,9 @@ jobs:
   alert:
     name: Alert Discord
     needs: [decide, upload, retry]
-    if: always() && (contains(needs.*.result, 'failure') || needs.retry.outputs.gave_up != '')
+    if: >-
+      always() && (contains(needs.*.result, 'failure') || needs.retry.outputs.gave_up != '' ||
+      needs.decide.result == 'abandoned' || needs.retry.result == 'abandoned')
     runs-on: ubuntu-latest
     environment: testflight
     steps:
@@ -156,9 +163,9 @@ jobs:
           COMMIT: ${{ needs.upload.outputs.commit || github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          if [ "$DECIDE_RESULT" = failure ]; then
+          if [ "$DECIDE_RESULT" != success ]; then
             what="TestFlight did not build ${COMMIT:0:9}: deciding whether to upload failed."
-          elif [ "$RETRY_RESULT" = failure ]; then
+          elif [ "$RETRY_RESULT" = failure ] || [ "$RETRY_RESULT" = abandoned ]; then
             what="TestFlight did not build ${COMMIT:0:9}: GitHub dropped the build, and starting it again failed."
           else
             what="TestFlight build of ${COMMIT:0:9} failed: ${REASON:-The build stopped before it gave a reason.}"

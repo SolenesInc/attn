@@ -163,9 +163,11 @@ uploads for team `VMGP8G85TK`.
 - **Runner:** `testflight.yml` pins `macos-26` + Xcode 26.6 via `DEVELOPER_DIR`.
   Ad-hoc archive fails locally under Xcode 26.3/26.6 ("requires a provisioning
   profile"); test archive changes on `macos-26`.
-- **Dropped builds:** when GitHub has no `macos-26` machine, it ends the upload
-  job as cancelled. `scripts/testflight-retry.sh` then starts the workflow again,
-  and the workflow alerts Discord when it gives up.
+- **Dropped builds:** when GitHub has no `macos-26` machine, it drops the upload
+  job. The jobs API then says `cancelled`, but `needs.upload.result` holds
+  `abandoned`, a word that GitHub's docs leave out.
+  `scripts/testflight-retry.sh` then starts the workflow again, and the workflow
+  alerts Discord when it gives up.
 - **App record:** `codes.attn.mobile` + `codes.attn.mobile.NotificationService`.
   `409 Upload limit reached` clears after 24 h.
 
