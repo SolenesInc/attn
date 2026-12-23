@@ -55,6 +55,9 @@ opt-level = 2
 [profile.dev.package.rune-luau]
 opt-level = 2
 
+[profile.dev.package.attn-tile]
+opt-level = 2
+
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 
