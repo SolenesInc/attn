@@ -13731,8 +13731,9 @@ enum ChatProviderStatus { ready, signed_out, unconfirmed, not_installed, unavail
 // A provider of a chat harness on one machine, which people see as name, as
 // the harness names it. sign_in lists the ways attn can sign in
 // to it there, the preferred first; empty when the provider signs in by
-// itself, as agy does, and message says how. logo is the hash harness_logo
-// answers with the provider's mark; absent, the app draws the generic mark.
+// itself, as agy does, and message says how. A provider with nothing for the
+// person to do or know has no message. logo is the hash harness_logo answers
+// with the provider's mark; absent, the app draws the generic mark.
 // can_sign_out says chat_sign_out can sign it out, also when its sign-in
 // ended, which message then says. A ready provider answers without the sign_in
 // it lists, as one on an API key does, when it cannot be signed out or has such

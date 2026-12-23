@@ -20,8 +20,8 @@ func TestAClaudeChatSignsInThroughClaudeAuthLoginInATerminalAndThenSaysWhoItIs(t
 	w.SignOutOfClaude()
 
 	claude := testworld.ChatProvider(app, "", string(fakeagent.Claude))
-	if claude.Status != protocol.ChatProviderStatusSignedOut || !slices.Equal(claude.SignIn, []string{"terminal"}) {
-		t.Fatalf("a signed-out Claude chat lists as %+v; want signed_out, signing in in a terminal", claude)
+	if claude.Status != protocol.ChatProviderStatusSignedOut || !slices.Equal(claude.SignIn, []string{"terminal"}) || claude.Message != nil {
+		t.Fatalf("a signed-out Claude chat lists as %+v %q; want signed_out, signing in in a terminal, with nothing wrong to say", claude, protocol.Deref(claude.Message))
 	}
 
 	started := testworld.StartChatSignIn(app, "", string(fakeagent.Claude))
@@ -38,8 +38,8 @@ func TestAClaudeChatSignsInThroughClaudeAuthLoginInATerminalAndThenSaysWhoItIs(t
 	}
 
 	claude = testworld.ChatProvider(app, "", string(fakeagent.Claude))
-	if claude.Status != protocol.ChatProviderStatusReady || protocol.Deref(claude.Account) != fakeagent.ClaudeAccount {
-		t.Fatalf("after the sign-in Claude lists as %+v; want ready as %q", claude, fakeagent.ClaudeAccount)
+	if claude.Status != protocol.ChatProviderStatusReady || protocol.Deref(claude.Account) != fakeagent.ClaudeAccount || claude.Message != nil {
+		t.Fatalf("after the sign-in Claude lists as %+v %q; want ready as %q, with nothing wrong to say", claude, protocol.Deref(claude.Message), fakeagent.ClaudeAccount)
 	}
 }
 

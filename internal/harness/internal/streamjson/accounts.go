@@ -1,6 +1,7 @@
 package streamjson
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -32,12 +33,9 @@ func (h *Harness) Provider(ctx context.Context, refresh bool) (protocol.ChatProv
 		return p, nil
 	}
 	found, err := h.found(ctx, health.Executable, refresh)
-	p.Version, p.Message = optional(found.Version), optional(found.Health())
+	p.Version = optional(found.Version)
 	if err != nil {
-		p.Status = protocol.ChatProviderStatusUnavailable
-		if p.Message == nil {
-			p.Message = optional(err.Error())
-		}
+		p.Status, p.Message = protocol.ChatProviderStatusUnavailable, protocol.Ptr(cmp.Or(found.Health(), err.Error()))
 		return p, nil
 	}
 	p.SignIn = []string{"terminal"}
