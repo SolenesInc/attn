@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "ac43d8e1070ffe3430db733a6a6b9b6491a7dc9f",
+  "head": "7b2a19719030f867fb37f5f6216ac17d92bbdefc",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 2043.202,
+    "ranOn": "dc7228273f7f98dd1123bfbd8793fcb88412a391"
+  },
+  "noMediaReason": "no visual change: a tile keeps what it showed, and a chat restarts",
+  "recordings": []
+}
