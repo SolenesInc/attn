@@ -27,20 +27,15 @@
 //!   `Once` and `Wait`; a `ScriptSignal` adds `Fire` and `Version`. Connections run as tasks.
 //! - **Errors never panic**: a failed render shows an error card, a failed task is logged, and a
 //!   watchdog stops any entry that uses more than 250 ms of its thread's CPU time.
-//! - **Hot reload**: [`Script::reload`] (or `Script::watch` with the `watch` feature) swaps the
-//!   VM, carrying `saveHotState()` into `loadHotState(state)`.
-//!
-//! Luau runs with native code generation on Windows and Linux (x86-64, arm64), and as its
-//! interpreter on macOS, iOS and the web. On `wasm32-unknown-unknown`, Luau's C++ builds with
-//! WASI SDK: `scripts/web-build.sh` sets that up when `WASI_SDK_PATH` is set.
+//! - **Hot reload**: [`Script::reload`] swaps the VM, carrying `saveHotState()` into `loadHotState(state)`.
 
 #![allow(clippy::disallowed_methods)]
 
 mod card;
 mod data;
 mod error;
-mod fork_keys;
 mod functions;
+mod keys;
 mod limits;
 mod options;
 mod require;
@@ -50,25 +45,21 @@ mod sources;
 mod task;
 mod ui;
 mod vm;
-#[cfg(all(feature = "watch", not(target_arch = "wasm32")))]
-mod watch;
 mod watchdog;
-#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-mod web;
 mod workers;
 
 #[cfg(test)]
-mod fork_around_tests;
+mod around_tests;
 #[cfg(test)]
-mod fork_hostile_tests;
+mod hostile_tests;
 #[cfg(test)]
-mod fork_keys_tests;
+mod keys_tests;
 #[cfg(test)]
-mod fork_limits_tests;
+mod limits_tests;
 #[cfg(test)]
-mod fork_live_tests;
+mod live_tests;
 #[cfg(test)]
-mod fork_syntax_tests;
+mod syntax_tests;
 
 pub use data::Data;
 pub use error::ErrorKind;
@@ -84,7 +75,6 @@ pub use script::Script;
 pub use sources::Compiled;
 pub use sources::ENTRY;
 pub use sources::Sources;
-pub use sources::precompiled;
 pub use ui::Palette;
 pub use ui::default_palette;
 pub use ui::host::Handler;
@@ -96,7 +86,3 @@ pub use ui::props::prop_names;
 pub use vm::Host;
 pub use workers::Completer;
 pub use workers::spawn_blocking;
-
-/// Whether this build compiles `--!native` modules to native code (the `native-code` feature, on
-/// Windows and Linux) rather than interpreting them.
-pub const NATIVE_CODE: bool = cfg!(luau_jit);

@@ -24,7 +24,7 @@ fn picked(rt: &Runtime<Script>, x: f32, y: f32) -> bool {
 }
 
 #[test]
-fn fork_a_live_offset_moves_the_widget_without_a_commit() {
+fn a_live_offset_moves_the_widget_without_a_commit() {
     let script = Script::new("chip", Sources::single(CHIP));
     assert!(script.error().is_none(), "start: {:?}", script.error());
     let mut rt = Runtime::new(
@@ -59,7 +59,7 @@ fn fork_a_live_offset_moves_the_widget_without_a_commit() {
 }
 
 #[test]
-fn fork_a_live_value_of_the_wrong_shape_is_an_error_that_names_the_prop() {
+fn a_live_value_of_the_wrong_shape_is_an_error_that_names_the_prop() {
     let src = r#"
 local ui = require("@rune/ui")
 local one, two = ui.live(1), ui.live(1, 2)

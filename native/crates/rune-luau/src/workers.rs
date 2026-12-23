@@ -1,10 +1,7 @@
 //! Work off the UI thread, and the handle that brings its result back to the script.
 //!
-//! Natively, [`spawn_blocking`] runs a job on a pool of four threads shared by every script,
-//! started on first use; idle threads block and cost nothing. The web has no threads by default,
-//! so there a job runs on the browser's main thread as a microtask, after the current frame's
-//! work: keep web jobs short, and finish browser-async work (a `fetch`) from its own callback
-//! through the [`Completer`] instead.
+//! [`spawn_blocking`] runs a job on a pool of four threads shared by every script, started on
+//! first use; idle threads block and cost nothing.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -95,8 +92,7 @@ impl Drop for Completer {
     }
 }
 
-/// Runs `job` off the UI thread (natively) or after the current frame's work (on the web).
-#[cfg(not(target_arch = "wasm32"))]
+/// Runs `job` off the UI thread.
 pub fn spawn_blocking(job: impl FnOnce() + Send + 'static) {
     use std::sync::OnceLock;
     use std::sync::mpsc::{Sender, channel};
@@ -128,11 +124,4 @@ pub fn spawn_blocking(job: impl FnOnce() + Send + 'static) {
     if let Ok(Err(failed)) = sent {
         (failed.0)();
     }
-}
-
-/// Runs `job` off the UI thread (natively) or as `rune::task` work (on the web), where a job that
-/// waits on the network doesn't hold the page.
-#[cfg(target_arch = "wasm32")]
-pub fn spawn_blocking(job: impl FnOnce() + Send + 'static) {
-    let _ = rune::task::spawn("rune-luau-worker", job);
 }

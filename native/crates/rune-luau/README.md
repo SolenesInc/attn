@@ -11,7 +11,6 @@ fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool { s.script.poll(now, tx) }
 fn setup(s: &mut State, waker: Waker) { s.script.set_waker(waker) }
 
 let script = Script::new("panel", Sources::from_dir("scripts/panel")?);
-script.watch("scripts/panel")?; // `watch` feature: save a file, the panel reloads
 ```
 
 ```luau
@@ -41,11 +40,11 @@ return {
 | `script.view(cx)`, `script.surface(cx, name)` | The module's `render(view)` (or `name(view)`), memoized on the script's version and `Cx::is_reduced_motion()`: a view rebuilt for other reasons reuses it without entering the VM, while toggling reduced motion rebuilds the surface and nested memos. Host nodes read the same flag via `NodeArgs::reduced_motion()`. |
 | `script.set_reduced_motion(on)`, `script.reduced_motion()` | Forces reduced motion for this script (ORed with `Cx::is_reduced_motion()`), dropping `enter`, `exit` other than `none`, and `layout` and rebuilding every memo when the effective reduced-motion state changes. |
 | `script.poll(now, tx)` | Runs finished host calls, due `task.wait`/`task.delay` deadlines and deferred tasks, then arms `Tx::wake_after` for the next deadline. With nothing due it never enters the VM. |
-| `script.reload(sources)`, `script.watch(dir)` | Hot reload: the new VM gets `loadHotState(saveHotState())`. A compile or start error keeps the running VM. |
+| `script.reload(sources)` | Hot reload: the new VM gets `loadHotState(saveHotState())`. A compile or start error keeps the running VM. |
 | `script.fire(name, data)`, `script.call(name, data)`, `script.query(name, data)` | Fires a host signal; runs an export as a task; calls an export and returns its result. |
 | `Host::signal`, `Host::script_signal`, `Host::async_function`, `Host::register_module`, `Host::global` | What `ScriptOptions::setup` binds. An async function hands the host a `Completer`, finished from any thread; `spawn_blocking` runs work off the UI thread. |
 | `script.error()`, `script.log()`, `script.metrics()`, `script.memory()` | Why it stopped, recent `print`/`warn`/error lines, VM entries and time, heap bytes. |
-| `Data`, `Data::decode` (`serde` feature) | Plain values across the VM boundary. Whole numbers are `Data::Integer` and decode into `i64` fields on every target; mlua's own serde path gives wasm32 a float for whole numbers past 32 bits. |
+| `Data`, `Data::decode` (`serde` feature) | Plain values across the VM boundary. Whole numbers are `Data::Integer` and decode into `i64` fields. |
 
 ## In Luau
 
@@ -89,8 +88,7 @@ return {
   `luau-lsp` agree. `init.luau` stands for its folder: from it, `require("@self/x")` is `x.luau`
   and `require("./x")` would be beside the folder. `.luaurc` aliases apply, including the one
   above the folder (`Sources::parent_config`). Nothing outside the folder resolves; a cycle is an
-  error naming the chain. A module that starts with `--!native` compiles to native code with
-  the `native-code` feature (Windows and Linux).
+  error naming the chain.
 
 ## Errors
 
@@ -99,28 +97,8 @@ a task error is logged; the watchdog stops any entry that uses more than 250 ms 
 CPU time (time spent waiting for a CPU or on a host call isn't charged; 20 times that in wall time
 bounds it), at a Luau safepoint, and that script carries on with its next call.
 
-## Platforms
+## Build
 
-Scripts run in Luau's interpreter. The `native-code` feature adds Luau's native code generation
-for modules that open with `--!native`, on Windows and Linux (x86-64, arm64) only: enable it for
-those targets alone. It costs every VM a 4 MiB committed code block as the VM starts, whether a
-native module ever loads or not. Native builds compile Luau's C++ sources via `mlua`
-(`luau0-src`/`cc`) and require a host C++ compiler (`c++`/`g++`/`clang++`, or Visual Studio C++
-build tools on Windows). On `wasm32-unknown-unknown`, Luau's C++ builds with
-[WASI SDK](https://github.com/WebAssembly/wasi-sdk) 33 or newer and WebAssembly exception
-handling: set `WASI_SDK_PATH` and `scripts/web-build.sh` sets the compilers up; this crate links
-the SDK's C runtime and defines the few WASI calls it makes, so the page needs nothing extra.
-On the web, `spawn_blocking` runs its job on the main thread after the current frame's work;
-finish browser-async work (a `fetch`) from its own callback through the `Completer`.
-
-`mlua` is pinned to a commit on its main branch: `wasm32-unknown-unknown` support landed after
-0.12.2.
-
-## Example
-
-`examples/luau-panel`: a header, a pulse driven by `task.wait`, a signal, a 1,000-row virtual
-list, and a **Props** showcase (`--scene props`) covering `maxLines`, `matched`/`matchedCrop`,
-transforms, `outline`, `raise`, rounded `clip`, `cols`, `aspect`, percentage `w`/`h`, ARIA
-roles, a coalesced `onScroll` indicator, and a `view.reducedMotion` readout. `cargo run -p luau-panel --bin luau-panel` (or `-- --scene props --snap target/luau-panel-props.png`);
-`cargo run -p luau-panel --bin luau-bench --profile perf` measures idle frames, memo hits, a 20-row
-rebuild, list scrolling and hot reload.
+Scripts run in Luau's interpreter. `mlua` and `luau0-src` compile Luau's C++ sources, so a build
+needs a C++ compiler. `native/Cargo.toml` replaces `luau0-src` with the Rune fork's patched copy, whose
+long built-ins, such as `table.sort`, stop for the watchdog too.

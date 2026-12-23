@@ -71,9 +71,7 @@ impl Data {
         }
     }
 
-    /// Decodes into a host record through serde. Whole numbers decode into integer fields on
-    /// every target: mlua's own serde path hands wasm32 hosts a float for any whole number past
-    /// 32 bits, which an `i64` field refuses.
+    /// Decodes into a host record through serde. Whole numbers decode into integer fields.
     #[cfg(feature = "serde")]
     pub fn decode<T: serde::de::DeserializeOwned>(&self) -> Result<T, serde_json::Error> {
         serde_json::from_value(self.to_json())
@@ -106,11 +104,7 @@ impl Data {
         *budget -= 1;
         match value {
             Value::Boolean(b) => Data::Bool(*b),
-            // `i32` on wasm32, `i64` elsewhere.
-            #[allow(clippy::useless_conversion)]
-            Value::Integer(i) => Data::Integer(i64::from(*i)),
-            // mlua's integers are isize: on wasm32 a whole number past 32 bits arrives as a
-            // float, so whole numbers are recognised here too.
+            Value::Integer(i) => Data::Integer(*i),
             Value::Number(n) if n.fract() == 0.0 && n.abs() <= MAX_SAFE => Data::Integer(*n as i64),
             Value::Number(n) => Data::Number(*n),
             Value::String(s) => Data::String(s.to_string_lossy()),

@@ -100,7 +100,7 @@ fn hostile(name: &str, setup: &str, call: &str) -> Script {
 }
 
 #[test]
-fn fork_each_long_builtin_stops_at_the_time_limit() {
+fn each_long_builtin_stops_at_the_time_limit() {
     let mut ran_through = Vec::new();
     for (name, setup, call) in LONG_BUILTINS {
         let script = hostile(name, setup, call);
@@ -122,7 +122,7 @@ fn fork_each_long_builtin_stops_at_the_time_limit() {
 }
 
 #[test]
-fn fork_an_endless_loop_stops_at_the_time_limit() {
+fn an_endless_loop_stops_at_the_time_limit() {
     let script = hostile("endless", "", "while true do end");
     assert_eq!(
         script.query("run", []).map_err(|e| e.kind),

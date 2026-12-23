@@ -7,8 +7,8 @@
 //! copied after that ([`Templates`]).
 
 pub(crate) mod effects;
-pub(crate) mod fork_live;
 pub(crate) mod host;
+pub(crate) mod live;
 pub(crate) mod motion;
 pub(crate) mod nodes;
 pub(crate) mod props;
@@ -550,7 +550,7 @@ pub(crate) fn next_render() -> u64 {
 }
 
 /// Handles are `generation << 20 | slot + 1`: a handle kept from an earlier render is refused,
-/// not taken for whatever sits in its slot now (44-bit generation on 64-bit, 12-bit on wasm32).
+/// not taken for whatever sits in its slot now (44-bit generation).
 const SLOT_BITS: u32 = 20;
 const SLOT_MASK: usize = (1 << SLOT_BITS) - 1;
 const GEN_MASK: usize = usize::MAX >> SLOT_BITS;

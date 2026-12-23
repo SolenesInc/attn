@@ -47,7 +47,7 @@ fn drawn(prefix: &str) -> (Runtime<Script>, Rc<RefCell<Vec<Data>>>) {
 }
 
 #[test]
-fn fork_a_key_prefix_leads_every_key_the_script_gives() {
+fn a_key_prefix_leads_every_key_the_script_gives() {
     let (rt, _) = drawn("one:");
     assert!(
         rt.presented("one:chip").is_some(),
@@ -66,7 +66,7 @@ fn fork_a_key_prefix_leads_every_key_the_script_gives() {
 }
 
 #[test]
-fn fork_a_press_hears_the_key_the_script_wrote() {
+fn a_press_hears_the_key_the_script_wrote() {
     let (mut rt, seen) = drawn("one:");
     let r = rt.presented("one:chip").expect("chip").0;
     let (x, y) = (r[0] + 5.0, r[1] + 5.0);
@@ -80,7 +80,7 @@ fn fork_a_press_hears_the_key_the_script_wrote() {
 }
 
 #[test]
-fn fork_without_a_key_prefix_keys_stay_as_written() {
+fn without_a_key_prefix_keys_stay_as_written() {
     let (rt, _) = drawn("");
     assert!(rt.presented("chip").is_some());
 }

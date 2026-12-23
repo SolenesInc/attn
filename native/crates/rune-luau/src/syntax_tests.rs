@@ -3,7 +3,7 @@
 use crate::{Script, Sources};
 
 #[test]
-fn fork_a_syntax_error_names_its_file_and_line() {
+fn a_syntax_error_names_its_file_and_line() {
     let script = Script::new(
         "broken",
         Sources::new()

@@ -55,7 +55,7 @@ pub struct Metrics {
 /// How long a reload took.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Reload {
-    /// Parsing and compiling every file to bytecode (off the UI thread when watching).
+    /// Parsing and compiling every file to bytecode (off the UI thread when the host compiles).
     pub compile: Duration,
     /// Saving hot state, starting the new VM, running `init.luau`, restoring hot state.
     pub swap: Duration,
@@ -104,8 +104,6 @@ pub(crate) struct Inner {
     scroll: RefCell<ScrollState>,
     /// A VM base built ahead of the next reload ([`Script::prewarm`]).
     spare: RefCell<Option<Base>>,
-    #[cfg(all(feature = "watch", not(target_arch = "wasm32")))]
-    pub(crate) watch: RefCell<Option<crate::watch::Watch>>,
 }
 
 impl Script {
@@ -142,8 +140,6 @@ impl Script {
             shared: Arc::default(),
             scroll: RefCell::new(ScrollState::default()),
             spare: RefCell::new(None),
-            #[cfg(all(feature = "watch", not(target_arch = "wasm32")))]
-            watch: RefCell::new(None),
         });
         let started = sources.compile().and_then(|c| inner.swap(c).map(|_| ()));
         if let Err(err) = started {
@@ -339,11 +335,6 @@ impl Script {
     pub fn with_lua<R>(&self, f: impl FnOnce(&mlua::Lua) -> R) -> Option<R> {
         self.inner.vm().map(|vm| f(&vm.lua))
     }
-
-    #[cfg(all(feature = "watch", not(target_arch = "wasm32")))]
-    pub(crate) fn inner(&self) -> &Rc<Inner> {
-        &self.inner
-    }
 }
 
 impl Inner {
@@ -517,10 +508,6 @@ impl Inner {
 
     fn poll(&self, now: f64, tx: &mut Tx) -> bool {
         self.clock.set(now);
-        #[cfg(all(feature = "watch", not(target_arch = "wasm32")))]
-        let reloaded = crate::watch::apply(self);
-        #[cfg(not(all(feature = "watch", not(target_arch = "wasm32"))))]
-        let reloaded = false;
         let arrived = self.shared.take_dirty();
         let pending_scroll = self.scroll.borrow_mut().take_pending();
         let task_due = arrived || now >= self.deadline.get();
@@ -530,9 +517,9 @@ impl Inner {
             {
                 s.set_clock(now);
             }
-            return reloaded;
+            return false;
         }
-        let Some(vm) = self.vm() else { return reloaded };
+        let Some(vm) = self.vm() else { return false };
         let scrolled = if pending_scroll.is_empty() {
             false
         } else {
@@ -552,7 +539,7 @@ impl Inner {
         } else {
             0
         };
-        reloaded || scrolled || resumed > 0
+        scrolled || resumed > 0
     }
 
     /// Runs a handler as a task with its `UiEvent`, so it may wait.
@@ -580,11 +567,6 @@ impl Inner {
             Ok(report) => self.note_reload(report),
             Err(err) => self.fail(err),
         }
-    }
-
-    #[cfg(all(feature = "watch", not(target_arch = "wasm32")))]
-    pub(crate) fn set_sources(&self, sources: Sources) {
-        *self.sources.borrow_mut() = sources;
     }
 
     pub(crate) fn note_reload(&self, report: Reload) {

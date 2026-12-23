@@ -22,7 +22,7 @@ pub(crate) const BUILTINS: &[(&str, ffi::lua_CFunction)] = &[
     ("virtualList", super::rows::ui_virtual_list),
     ("each", super::view::ui_each),
     ("hex", ui_hex),
-    ("live", super::fork_live::ui_live),
+    ("live", super::live::ui_live),
 ];
 
 /// `ui.hex("#RRGGBB")` or `ui.hex("#RRGGBBAA")`: a literal colour. It checks the string and

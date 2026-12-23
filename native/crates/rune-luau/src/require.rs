@@ -158,8 +158,7 @@ impl Requirer {
 }
 
 /// A function that runs module `path` once, refusing to start it again while it is still
-/// running (a `require` cycle). A module that opens with `--!native` compiles to native code
-/// with the `native-code` feature (Windows and Linux).
+/// running (a `require` cycle).
 pub(crate) fn module_loader(
     lua: &Lua,
     compiled: &Compiled,
@@ -169,18 +168,11 @@ pub(crate) fn module_loader(
     let module = compiled
         .module(path)
         .ok_or_else(|| mlua::Error::runtime(format!("no module {path}")))?;
-    #[cfg(luau_jit)]
-    lua.enable_jit(module.native);
-    #[cfg(not(luau_jit))]
-    let _ = module.native;
     let chunk = lua
         .load(&*module.code)
         .set_mode(ChunkMode::Binary)
         .set_name(format!("@{path}"))
-        .into_function();
-    #[cfg(luau_jit)]
-    lua.enable_jit(false);
-    let chunk = chunk?;
+        .into_function()?;
     let loading = loading.clone();
     let path = path.to_owned();
     lua.create_function(move |_, args: MultiValue| {

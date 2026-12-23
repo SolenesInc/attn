@@ -132,8 +132,6 @@ pub(crate) struct Base {
 
 impl Base {
     pub(crate) fn new(setup: Setup<'_>) -> Result<Base, ScriptError> {
-        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-        crate::web::init();
         let lua = Lua::new();
         // SAFETY: the callback table lives as long as the VM; `useratom` is a plain function.
         unsafe {
@@ -148,8 +146,6 @@ impl Base {
 
         let (task, forget) = task::install(&lua)?;
         let (wait, park, job) = task::tokens();
-        #[cfg(luau_jit)]
-        lua.enable_jit(false);
         let prelude: Table = lua
             .load(&*prelude_bytecode()?)
             .set_mode(ChunkMode::Binary)
@@ -188,7 +184,7 @@ impl Base {
             };
             ui.raw_set(node.name.as_str(), f)?;
         }
-        crate::ui::fork_live::install(&lua)?;
+        crate::ui::live::install(&lua)?;
         lua.register_module("@rune/ui", &ui)?;
         let view = lua.create_table()?;
         // SAFETY: as for the builtins.

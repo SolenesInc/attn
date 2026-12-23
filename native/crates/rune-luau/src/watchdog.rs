@@ -10,7 +10,7 @@
 //! (a plugin's start-up dying while a build ran, 22 Nov). A wall-clock backstop of
 //! [`WALL_BACKSTOP`] budgets still bounds an entry that a starved CPU stretches out, and says so on
 //! stderr when it is what stops a script (wall and CPU time, file and line). Where the
-//! thread has no CPU clock (the browser, Windows on ARM, the first 20 ms of a Windows process while
+//! thread has no CPU clock (Windows on ARM, the first 20 ms of a Windows process while
 //! the clock's rate is measured), or the clock can't be read mid-entry, the budget is wall time, as
 //! before.
 

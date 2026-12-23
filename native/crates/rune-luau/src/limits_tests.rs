@@ -10,7 +10,7 @@ fn spinning(options: ScriptOptions) -> Script {
 }
 
 #[test]
-fn fork_a_start_runs_under_its_own_limit_and_entries_under_the_time_limit() {
+fn a_start_runs_under_its_own_limit_and_entries_under_the_time_limit() {
     let options = ScriptOptions::new().time_limit(Duration::from_millis(1));
     let without = spinning(options.clone());
     assert_eq!(
@@ -28,7 +28,7 @@ fn fork_a_start_runs_under_its_own_limit_and_entries_under_the_time_limit() {
 }
 
 #[test]
-fn fork_set_time_limit_budgets_each_later_entry() {
+fn set_time_limit_budgets_each_later_entry() {
     let script = spinning(ScriptOptions::new().time_limit(Duration::from_secs(30)));
     assert!(script.error().is_none(), "start: {:?}", script.error());
     assert!(script.query("spin", []).is_ok());
@@ -70,7 +70,7 @@ fn renders_over_the_node_limit(script: &Script, count: i64, text: bool) -> bool 
 }
 
 #[test]
-fn fork_a_render_past_the_node_limit_fails_and_begin_frame_starts_a_new_count() {
+fn a_render_past_the_node_limit_fails_and_begin_frame_starts_a_new_count() {
     let script = Script::with_options(
         "nodes",
         Sources::single(NODES),

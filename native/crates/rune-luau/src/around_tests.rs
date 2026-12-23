@@ -22,7 +22,7 @@ return {
 "#;
 
 #[test]
-fn fork_the_around_hook_hears_the_kind_of_event_each_handler_runs_for() {
+fn the_around_hook_hears_the_kind_of_event_each_handler_runs_for() {
     let heard = Rc::new(RefCell::new(Vec::<String>::new()));
     let (hook, sink) = (heard.clone(), heard.clone());
     let options = ScriptOptions::new()

@@ -904,7 +904,7 @@ impl Props {
                 Value::Other("userdata"),
             ) => {
                 // SAFETY: the caller passes a valid slot.
-                unsafe { super::fork_live::bind(e, state, idx, atom, NAMES[atom as usize].0) }
+                unsafe { super::live::bind(e, state, idx, atom, NAMES[atom as usize].0) }
             }
             (Atom::Gradient, Value::Other("table")) => {
                 // SAFETY: slot `idx` holds a table.
