@@ -418,9 +418,17 @@ on spike seed `s-0f85xz`, and
   `_meta.steering.supported`, and the auth methods `api-key` and `chat-gpt`
   `[2.13.0]`. attn sends its launch instructions with `systemPrompt` mode
   `append` on `session/new` and `session/resume`. Codex adds them after the
-  user's `developer_instructions`. After `session/resume` the model reads
-  changed instructions once the chat compacts, and one copy of them
+  user's `developer_instructions`. Once a session has had a turn, the model
+  reads the instructions of a `session/resume` only after the next compaction,
+  which puts one copy of them in the history (`ReloadsAtCompaction`)
+  `[2.13.0, codex 0.172.0]`. So attn also puts changed instructions in front
+  of the next prompt, once per change. A compaction keeps that copy too, as it
+  keeps the user's messages, before the resumed instructions
   `[2.13.0, codex 0.172.0]`.
+- **Slash commands:** codex-acp runs a prompt as a command only when its first
+  text block starts with `/` (`parseCommand` in `src/CodexCommands.ts`)
+  `[2.13.0]`, so changed instructions wait for the next prompt that is no
+  command.
 - **attn's MCP server goes in `CODEX_CONFIG`:** codex-acp keeps only the URL and
   headers of a server that `session/new` names, so an approval sent there is
   lost (`prepareMcpServer`). attn puts its server in `CODEX_CONFIG` with

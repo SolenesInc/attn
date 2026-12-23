@@ -168,8 +168,13 @@ type Applied struct {
 	InstructionsVersion   int        `json:"instructions_version,omitempty"`
 	Instructed            bool       `json:"instructed,omitempty"`
 	InstructionsInSession bool       `json:"instructions_in_session,omitempty"`
-	ToolsHash             string     `json:"tools_hash,omitempty"`
-	DesiredGen            int64      `json:"desired_gen,omitempty"`
+	// InstructionsLoaded is the version that the agent's session was opened with, where the model can still read an
+	// earlier one.
+	InstructionsLoaded int `json:"instructions_loaded,omitempty"`
+	// InstructionsSent says that the prompt of the running turn carried the instructions.
+	InstructionsSent bool   `json:"instructions_sent,omitempty"`
+	ToolsHash        string `json:"tools_hash,omitempty"`
+	DesiredGen       int64  `json:"desired_gen,omitempty"`
 	// AgentMode is the agent's own word for the mode attn last put it in.
 	AgentMode string `json:"agent_mode,omitempty"`
 }

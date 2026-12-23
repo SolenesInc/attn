@@ -101,10 +101,14 @@ func (h *handler) compactedTo(s *step, used int64) {
 }
 
 func (h *handler) compactedInstructions(s *step) {
-	if s.Applied.InstructionsInSession {
-		return
-	}
 	applied := s.Applied
-	applied.Instructed = false
+	switch {
+	case h.reloadsAtCompaction():
+		applied.Instructed, applied.InstructionsVersion = true, applied.InstructionsLoaded
+	case applied.InstructionsInSession:
+		return
+	default:
+		applied.Instructed = false
+	}
 	s.SetApplied(applied)
 }

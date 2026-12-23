@@ -37,7 +37,11 @@ func TestEveryBotReadsTheStandingTextWithItsOwnNameIDAndFolderAndARenamedBotRead
 		}},
 		{fakeagent.Codex, func(t *testing.T, w *world, app *testworld.Peer, session, request, opening string) string {
 			talkUntilIdle(t, app, session, request, "hello")
-			return w.AwaitACPRead(opening).Instructions
+			loaded, prompt := w.AwaitACPRead(opening).Instructions, w.AwaitACPRead(acpPrompt).Text
+			if request != "words-1" && prompt != loaded+"hello" {
+				t.Fatalf("the bot's agent was loaded with %q and prompted with %q, want the same text in front of the words", loaded, prompt)
+			}
+			return loaded
 		}},
 		{fakeagent.OpenCode, func(t *testing.T, w *world, app *testworld.Peer, session, request, opening string) string {
 			talkUntilIdle(t, app, session, request, "hello")

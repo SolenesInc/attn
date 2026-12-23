@@ -648,6 +648,50 @@ func TestAnIdleChatWhoseHarnessHostDiesAsItsNextWordsArriveEndsThemUnreadAndCont
 	requireEachRowOnce(t, rows)
 }
 
+func TestChangedInstructionsAnAgentDiedBeforeReadingGoWithTheNextWordsAndOnlyThem(t *testing.T) {
+	t.Parallel()
+	for _, h := range []fakeagent.Harness{fakeagent.Codex, fakeagent.OpenCode} {
+		t.Run(string(h), func(t *testing.T) {
+			t.Parallel()
+			s := testworld.NewStack(t, testworld.WithAgents(h))
+			owed := s.PauseEvery(pausepoint.ACPPromptOwed)
+			s.Start()
+			app := s.App()
+			setSetting(t, app, "chat_agents_enabled", "true")
+			session := s.Spawn(app, h, s.Path("shop"), inChat)
+			testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+			s.FireTimers(harness.ChatRetryTimer)
+			say := func(request, words string) string {
+				sending := len(app.Log())
+				requireTalked(t, request, talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: words}))
+				owed.Await()
+				owed.Release()
+				got := s.AwaitACPRead(acpPrompt).Text
+				turnEnded(app, session, sending)
+				return got
+			}
+			say("words-1", "hello")
+
+			setSetting(t, app, "surfaces_enabled", "true")
+			dying := len(app.Log())
+			requireTalked(t, "a send as the host dies", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "are you there?"}))
+			owed.Await()
+			s.KillHarnessHosts()
+			owed.Release()
+			if rows := turnRows(t, app, session, dying); !strings.Contains(rows[len(rows)-1].Message, "before it read") {
+				t.Fatalf("the words sent to the dead agent end as %+v, want it said that the agent never read them", rows[len(rows)-1])
+			}
+
+			if got := say("words-3", "and now?"); strings.Count(got, "## Working with attn") != 1 || !strings.HasSuffix(got, "and now?") {
+				t.Fatalf("after the agent died before it read the changed instructions, the next prompt is %q, want them in front of the words", got)
+			}
+			if got := say("words-4", "still there?"); got != "still there?" {
+				t.Fatalf("once the agent read the changed instructions the next prompt is %q, want the words alone", got)
+			}
+		})
+	}
+}
+
 func TestWhatAttnHandedAnAgentThatDiedBeforeReadingItGoesBackUnread(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))

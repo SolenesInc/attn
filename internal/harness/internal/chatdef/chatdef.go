@@ -21,6 +21,9 @@ import (
 
 type Definition struct {
 	Protocol Protocol
+	// ReloadsAtCompaction: a session that takes instructions, has had a turn and is opened again with other ones shows
+	// them to the model only once it compacts, as codex-acp 2.13.0 with codex 0.172.0 did.
+	ReloadsAtCompaction bool
 	// Feature is the setting that offers the harness, besides chat_agents_enabled.
 	Feature           *setting.Setting
 	Close             *harnesshost.Finish
@@ -201,7 +204,8 @@ var Codex = Definition{
 		protocol.ChatPermissionModeAuto:        "agent",
 		protocol.ChatPermissionModeYolo:        "workspace-write",
 	},
-	Env: codexEnv,
+	Env:                 codexEnv,
+	ReloadsAtCompaction: true,
 	AutoCompact: func(_ string, window int64, settingOf func(*setting.Setting) string) int64 {
 		percent := int64(codexCompactPercent)
 		if codexBackgroundCompaction(settingOf) {

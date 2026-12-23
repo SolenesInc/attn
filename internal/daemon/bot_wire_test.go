@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -216,16 +217,23 @@ func TestABotsInstructionsAreSetFromTheCommandTheToolAndTheApp(t *testing.T) {
 
 func TestABotOnAnACPChatGetsItsInstructionsAndEachChangeWithTheNextMessageOnly(t *testing.T) {
 	for _, tc := range []struct {
+		name      string
 		harness   fakeagent.Harness
+		runs      string
 		inSession bool
+		commands  []string
 	}{
-		{harness: fakeagent.Codex, inSession: true},
-		{harness: fakeagent.OpenCode, inSession: false},
+		{name: "codex", harness: fakeagent.Codex, inSession: true},
+		{name: "opencode", harness: fakeagent.OpenCode, commands: []string{"/init"}},
+		{name: "codex-that-takes-no-system-prompt", harness: fakeagent.Codex, runs: fakeagent.OpenCodeACPAgentName, commands: []string{"/init"}},
 	} {
-		t.Run(string(tc.harness), func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(t, tc.harness)
 			app, cli := w.App(), w.Client()
 			turnBotsOn(t, app)
+			if tc.runs != "" {
+				setSetting(t, app, string(tc.harness)+"_chat_executable", filepath.Join(w.Dir, "bin", tc.runs))
+			}
 			setSetting(t, app, "new_chat_harness", string(tc.harness))
 			made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
 			session := string(made.SessionID)
@@ -240,53 +248,99 @@ func TestABotOnAnACPChatGetsItsInstructionsAndEachChangeWithTheNextMessageOnly(t
 			instruct := func(text string) {
 				runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr(text)})
 			}
+			said := 0
+			prompted := func(words string) string {
+				said++
+				talkUntilIdle(t, app, session, fmt.Sprint("words-", said), words)
+				return w.AwaitACPRead(acpPrompt).Text
+			}
+			readsOnce := func(prompt, words, want string, gone ...string) {
+				t.Helper()
+				if strings.Count(prompt, want) != 1 || !strings.HasSuffix(prompt, words) {
+					t.Fatalf("after the change the bot's prompt is %q, want %q once in front of %q", prompt, want, words)
+				}
+				texts := []string{prompt}
+				if tc.inSession {
+					texts = append(texts, w.AwaitACPRead("session/resume").Instructions)
+				}
+				for _, text := range texts {
+					if !strings.Contains(text, want) || slices.ContainsFunc(gone, func(old string) bool { return strings.Contains(text, old) }) {
+						t.Fatalf("after the change the bot's agent took %q, want %q and nothing of %q", text, want, gone)
+					}
+				}
+			}
 
 			instruct("Answer in rhymes.")
-			talkUntilIdle(t, app, session, "words-1", "hello")
+			first := prompted("hello")
 			if tc.inSession {
-				resumed := w.AwaitACPRead("session/resume").Instructions
-				first := w.AwaitACPRead(acpPrompt).Text
-				if !strings.Contains(resumed, "Answer in rhymes.") || first != "hello" {
+				if resumed := w.AwaitACPRead("session/resume").Instructions; !strings.Contains(resumed, "Answer in rhymes.") || first != "hello" {
 					t.Fatalf("session/resume took %q and first prompt = %q, want instructions in session and plain prompt", resumed, first)
 				}
 			} else {
-				first := w.AwaitACPRead(acpPrompt).Text
-				if !strings.Contains(first, "Answer in rhymes.") || !strings.HasSuffix(first, "hello") {
-					t.Fatalf("first prompt = %q, want instructions in front of first prompt", first)
-				}
+				readsOnce(first, "hello", "Answer in rhymes.")
 			}
 			instruct("Answer in one word.")
-			talkUntilIdle(t, app, session, "words-2", "and now?")
-			if tc.inSession {
-				resumed := w.AwaitACPRead("session/resume").Instructions
-				second := w.AwaitACPRead(acpPrompt).Text
-				if !strings.Contains(resumed, "Answer in one word.") || strings.Contains(resumed, "Answer in rhymes.") || second != "and now?" {
-					t.Fatalf("after change, session/resume = %q and prompt = %q, want updated instructions in session and plain prompt", resumed, second)
-				}
-			} else {
-				if second := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(second, "Answer in one word.") || !strings.HasSuffix(second, "and now?") {
-					t.Fatalf("after the change the bot's prompt is %q, want the new instructions in front of the message", second)
-				}
-			}
-			talkUntilIdle(t, app, session, "words-3", "still there?")
-			if third := w.AwaitACPRead(acpPrompt).Text; third != "still there?" {
+			readsOnce(prompted("and now?"), "and now?", "Answer in one word.", "Answer in rhymes.")
+			if third := prompted("still there?"); third != "still there?" {
 				t.Fatalf("with no change the bot's prompt is %q, want the message alone", third)
 			}
 			instruct("")
-			talkUntilIdle(t, app, session, "words-4", "plainly now?")
-			if tc.inSession {
-				resumed := w.AwaitACPRead("session/resume").Instructions
-				cleared := w.AwaitACPRead(acpPrompt).Text
-				if !strings.Contains(resumed, "instructions were cleared") || strings.Contains(resumed, "Answer in one word.") || cleared != "plainly now?" {
-					t.Fatalf("after clear, session/resume = %q and prompt = %q, want cleared notice in session and plain prompt", resumed, cleared)
+			readsOnce(prompted("plainly now?"), "plainly now?", "instructions were cleared", "Answer in one word.")
+			for _, command := range tc.commands {
+				instruct("Answer after " + command)
+				if got := prompted(command); got != command {
+					t.Fatalf("after a change the agent's command arrives as %q, want %q alone, as text in front makes it no command", got, command)
 				}
-			} else {
-				if cleared := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(cleared, "instructions were cleared") || strings.Contains(cleared, "Answer in one word.") || !strings.HasSuffix(cleared, "plainly now?") {
-					t.Fatalf("after the instructions were cleared the bot's prompt is %q, want word that they were cleared before the message", cleared)
-				}
+				readsOnce(prompted("and after it?"), "and after it?", "Answer after "+command)
 			}
 		})
 	}
+}
+
+func TestABotOnACodexChatReadsAChangeOnceAcrossRestartsAndACompaction(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, _, ledger := idleBot(t, w, fakeagent.Codex)
+	session := string(ledger.SessionID)
+	instruct := func(text string) {
+		runBot[protocol.Bot](t, w.Client(), "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr(text)})
+	}
+	said := 0
+	prompted := func(words string) string {
+		said++
+		talkUntilIdle(t, app, session, fmt.Sprint("words-", said), words)
+		return w.AwaitACPRead(acpPrompt).Text
+	}
+	plain := func(when, words string) {
+		t.Helper()
+		if got := prompted(words); got != words {
+			t.Fatalf("%s the agent's prompt is %q, want the words alone", when, got)
+		}
+	}
+	restart := func() {
+		w.restart()
+		app = w.App()
+		testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	}
+
+	plain("in a new chat", "hello")
+	restart()
+	plain("after a restart with no change", "still there?")
+
+	instruct("Answer in one word.")
+	restart()
+	if got := prompted("and now?"); strings.Count(got, "Answer in one word.") != 1 || !strings.HasSuffix(got, "and now?") {
+		t.Fatalf("after a change and a restart the agent's prompt is %q, want the new instructions once in front of the words", got)
+	}
+	restart()
+	plain("after a restart since it read the change", "and again?")
+
+	instruct("Answer in French.")
+	w.DropACPReads(acpResume)
+	plain("with a compaction next after a change", "/compact")
+	if resumed := w.AwaitACPRead(acpResume).Instructions; !strings.Contains(resumed, "Answer in French.") {
+		t.Fatalf("before the compaction the agent resumed with %q, want the changed instructions, which the compaction puts in the chat", resumed)
+	}
+	plain("after the compaction", "bonjour?")
 }
 
 func TestABotOnAnACPChatGetsInstructionsOnceWhenBotSetRunsDuringSessionNew(t *testing.T) {
@@ -419,15 +473,19 @@ func TestNonBotACPChatReconcilesInstructionDriftAcrossSettingChanges(t *testing.
 	if resumed == initial {
 		t.Fatalf("non-bot Codex ACP chat did not receive updated instructions on session/resume after surfaces_enabled changed")
 	}
-	if second := w.AwaitACPRead(acpPrompt).Text; second != "after views" {
-		t.Fatalf("second prompt = %q, want plain 'after views'", second)
+	if second := w.AwaitACPRead(acpPrompt).Text; second != resumed+"after views" {
+		t.Fatalf("second prompt = %q, want the updated instructions in front of 'after views'", second)
 	}
 
 	setSetting(t, app, "bots_enabled", "true")
 	talkUntilIdle(t, app, session, "words-3", "after bots")
-	w.AwaitACPRead("session/resume")
-	if third := w.AwaitACPRead(acpPrompt).Text; third != "after bots" {
-		t.Fatalf("third prompt = %q, want plain 'after bots'", third)
+	resumed = w.AwaitACPRead("session/resume").Instructions
+	if third := w.AwaitACPRead(acpPrompt).Text; third != resumed+"after bots" {
+		t.Fatalf("third prompt = %q, want the updated instructions in front of 'after bots'", third)
+	}
+	talkUntilIdle(t, app, session, "words-4", "after nothing")
+	if fourth := w.AwaitACPRead(acpPrompt).Text; fourth != "after nothing" {
+		t.Fatalf("fourth prompt = %q, want plain 'after nothing'", fourth)
 	}
 }
 
@@ -571,8 +629,8 @@ func TestABotsInstructionsReconcileOnContinueDuringARunAndAcrossRestartAfterComp
 			} else {
 				resumed := w.AwaitACPRead("session/resume").Instructions
 				afterChange := w.AwaitACPRead(acpPrompt).Text
-				if !strings.Contains(resumed, "Answer in ALL CAPS.") || strings.Contains(resumed, "Answer in rhymes.") || afterChange != "after change and restart" {
-					t.Fatalf("after instructions change + daemon restart, %s session/resume = %q and prompt = %q, want updated instructions in session and plain prompt", tc.harness, resumed, afterChange)
+				if !strings.Contains(resumed, "Answer in ALL CAPS.") || strings.Contains(resumed, "Answer in rhymes.") || afterChange != resumed+"after change and restart" {
+					t.Fatalf("after instructions change + daemon restart, %s session/resume = %q and prompt = %q, want updated instructions in session and in front of the message", tc.harness, resumed, afterChange)
 				}
 			}
 		})

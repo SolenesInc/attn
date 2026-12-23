@@ -20,7 +20,7 @@ type PumpOptions struct {
 	StopOnSwitch bool
 	CancelHolds  func()
 	SendCancel   func() (bool, error)
-	Reconcile    func(drift Drift, hasInput, isCompact bool) (ReconcilePlan, error)
+	Reconcile    func(drift Drift, hasInput, isCommand bool) (ReconcilePlan, error)
 	Send         func(prompt chatlog.Input, plan ReconcilePlan, catchUp string) error
 	BeforeBegin  func(prompt chatlog.Input, at int64)
 	OnInputEntry func(entry chatlog.Entry)
@@ -87,8 +87,12 @@ func (t *Turn) Pump(ctx context.Context, st *Step, stored *[]chatlog.Input, opts
 	}
 	in, hasInput := NextInput(*stored)
 	isCompact := hasInput && in.Compact != ""
+	isCommand, err := st.chat.namesCommand(ctx, in.Text)
+	if err != nil {
+		return err
+	}
 	plan, err := st.Reconcile(hasInput, isCompact, func(drift Drift) (ReconcilePlan, error) {
-		return opts.Reconcile(drift, hasInput, isCompact)
+		return opts.Reconcile(drift, hasInput, isCompact || isCommand)
 	})
 	if err != nil {
 		return err

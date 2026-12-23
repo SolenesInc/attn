@@ -379,7 +379,7 @@ func (h *handler) answered(s *step, got received, w chatlog.Wait) error {
 			if loaded, err := acpconn.DecodeResult[acpconn.LoadSessionResult](m); err == nil {
 				h.started(s, got, loaded.ConfigOptions, w.Input, false)
 			}
-			return nil
+			return s.failed
 		}
 		h.harness.host.Logf("%s: chat %s: %s refused: %v", h.harness.def.ID(), h.c.ID(), w.Method, m.Error)
 		if w.Method == acpconn.MethodSessionResume && h.caps.LoadSession {
@@ -532,6 +532,10 @@ func (h *handler) instructions(s *step, tools chat.Tools) (*acpconn.SystemPrompt
 
 func (h *handler) takesInstructionsInSession() bool {
 	return h.caps.SessionCapabilities.SystemPrompt != nil || len(h.harness.def.InstructionsMeta) > 0
+}
+
+func (h *handler) reloadsAtCompaction() bool {
+	return h.harness.def.ReloadsAtCompaction && h.takesInstructionsInSession()
 }
 
 func (h *handler) instructsByReopening() bool {
@@ -963,8 +967,8 @@ func (h *handler) pump(ctx context.Context, s *step) error {
 			}
 			return true, s.Notify(acpconn.MethodSessionCancel, acpconn.CancelParams{SessionID: s.session})
 		},
-		Reconcile: func(drift chat.Drift, hasInput, isCompact bool) (chat.ReconcilePlan, error) {
-			return h.reconcile(s, drift, hasInput, isCompact)
+		Reconcile: func(drift chat.Drift, hasInput, isCommand bool) (chat.ReconcilePlan, error) {
+			return h.reconcile(s, drift, hasInput, isCommand)
 		},
 		Send: func(in chatlog.Input, plan chat.ReconcilePlan, catchUp string) error {
 			return h.sendInput(s, in, plan, catchUp)
@@ -982,10 +986,8 @@ func (h *handler) sendInput(s *step, in chatlog.Input, plan chat.ReconcilePlan, 
 	} else {
 		if plan.Action == chat.InjectPrompt {
 			prompt = append(prompt, acpconn.TextBlock(plan.Instructions))
-			applied := s.Applied
-			applied.Instructed = true
-			applied.InstructionsVersion = plan.InstructionsVersion
-			applied.InstructionsInSession = false
+			applied := instructed(s.Applied, plan.InstructionsVersion)
+			applied.InstructionsSent = true
 			applied.DesiredGen = s.Head.DesiredGen
 			s.SetApplied(applied)
 		}
@@ -1056,6 +1058,12 @@ func (h *handler) openRun(s *step, in chatlog.Input, at int64) {
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
 func (h *handler) endRun(s *step, got received, end chatlog.End) {
+	if s.Applied.InstructionsSent {
+		applied := s.Applied
+		applied.InstructionsSent = false
+		applied.Instructed = applied.Instructed && (h.runSpoke || end.Outcome == chatlog.Answered)
+		s.SetApplied(applied)
+	}
 	if h.turn.Open && h.turn.Compact != "" {
 		h.finishCompactRun(s, &end)
 	} else {
@@ -1248,17 +1256,35 @@ func (h *handler) started(s *step, got received, options []acpconn.ConfigOption,
 		if meta.Instructed {
 			applied.InstructionsVersion = meta.InstructionsVersion
 		}
-	case meta.InstructionsInSess:
+	case meta.InstructionsInSess && !h.readsEarlierInstructions(s):
 		applied.Instructed = meta.Instructed
 		applied.InstructionsVersion = meta.InstructionsVersion
-	case s.Applied.Harness == h.harness.def.ID() && !s.Applied.InstructionsInSession:
+	case meta.InstructionsInSess, s.Applied.Harness == h.harness.def.ID() && !s.Applied.InstructionsInSession:
 		applied.Instructed = s.Applied.Instructed
 		applied.InstructionsVersion = s.Applied.InstructionsVersion
+	}
+	if h.reloadsAtCompaction() {
+		applied.InstructionsLoaded = meta.InstructionsVersion
 	}
 	s.SetApplied(applied)
 	if s.Desired.Model == "" && now.ID != "" {
 		s.SettleModel(h.harness.def.ID(), now.ID, cmp.Or(s.Desired.Effort, now.Effort), nil)
 	}
+}
+
+func (h *handler) readsEarlierInstructions(s *step) bool {
+	if !h.reloadsAtCompaction() || s.Applied.Harness != h.harness.def.ID() {
+		return false
+	}
+	ctx, log := h.harness.host.Life().Context(), h.c.Log()
+	_, prompted, err := log.First(ctx, 0, chatlog.KindUser)
+	if err == nil && !prompted {
+		_, prompted, err = log.First(ctx, 0, chatlog.KindAttn)
+	}
+	if err != nil {
+		s.failed = err
+	}
+	return prompted
 }
 
 func (h *handler) applyConfigModel(s *step) {
@@ -1271,13 +1297,16 @@ func (h *handler) applyConfigModel(s *step) {
 	s.SetApplied(applied)
 }
 
-func (h *handler) reconcile(s *step, drift chat.Drift, hasInput, isCompact bool) (chat.ReconcilePlan, error) {
+func (h *handler) reconcile(s *step, drift chat.Drift, hasInput, isCommand bool) (chat.ReconcilePlan, error) {
 	if s.waiting(acpconn.MethodSetConfigOption) != nil {
 		return chat.ReconcilePlan{Action: chat.Converging}, nil
 	}
 	canRestart := s.session == "" || h.caps.SessionCapabilities.Resume != nil || h.caps.LoadSession
-	takesInSession := s.Applied.InstructionsInSession || h.takesInstructionsInSession()
-	owesRestart := s.Applied.Agent == h.agent.ID && canRestart && (drift.Tools || (drift.Instructions && takesInSession))
+	owesInstructions := drift.Instructions && (s.Applied.InstructionsInSession || h.takesInstructionsInSession())
+	if h.reloadsAtCompaction() {
+		owesInstructions = s.Desired.InstructionsVersion != s.Applied.InstructionsLoaded
+	}
+	owesRestart := s.Applied.Agent == h.agent.ID && canRestart && (drift.Tools || owesInstructions)
 	if owesRestart && !h.tail.HasActiveBackground(h.agent.ID) {
 		return chat.ReconcilePlan{Action: chat.RestartWhenIdle}, nil
 	}
@@ -1300,19 +1329,20 @@ func (h *handler) reconcile(s *step, drift chat.Drift, hasInput, isCompact bool)
 			s.SettleModel(h.harness.def.ID(), cmp.Or(s.Desired.Model, now.ID), cmp.Or(s.Desired.Effort, now.Effort), nil)
 		}
 	}
-	if drift.Instructions && !owesRestart && hasInput && !isCompact {
+	if drift.Instructions && !owesRestart && hasInput && !isCommand {
 		tools := h.c.Tools()
 		text, version := h.harness.host.Sessions().Instructions(h.c.ID(), tools.HasAttn(), tools.LaunchMap)
 		if text != "" {
 			return chat.ReconcilePlan{Action: chat.InjectPrompt, Instructions: text, InstructionsVersion: version}, nil
 		}
-		applied := s.Applied
-		applied.Instructed = true
-		applied.InstructionsVersion = version
-		applied.InstructionsInSession = false
-		s.SetApplied(applied)
+		s.SetApplied(instructed(s.Applied, version))
 	}
 	return chat.ReconcilePlan{Action: chat.Converged}, nil
+}
+
+func instructed(applied chatlog.Applied, version int) chatlog.Applied {
+	applied.Instructed, applied.InstructionsVersion, applied.InstructionsInSession = true, version, false
+	return applied
 }
 
 func (h *handler) syncPermissionMode(s *step) error {

@@ -146,6 +146,33 @@ func TestDesiredAppliedMigrationBackfillsPreMigrationChats(t *testing.T) {
 	}
 }
 
+func TestAChatFromBeforeKnowsWhichInstructionsItsSessionWasOpenedWith(t *testing.T) {
+	path, db := logBefore(t, 1797991695810989)
+	if _, err := db.Exec(`INSERT INTO chat (id, position, agent_session, agent_config, journal_host, journal_offset, out_seq, applied) VALUES
+		('in-session', 1, 's', '', '', 0, 0, '{"harness":"codex","instructions_version":7,"instructed":true,"instructions_in_session":true}'),
+		('in-prompt', 1, 's', '', '', 0, 0, '{"harness":"opencode","instructions_version":7,"instructed":true}'),
+		('new', 0, '', '', '', 0, 0, '')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	log, err := chatlog.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	for id, want := range map[string]chatlog.Applied{
+		"in-session": {Harness: "codex", InstructionsVersion: 7, Instructed: true, InstructionsInSession: true, InstructionsLoaded: 7},
+		"in-prompt":  {Harness: "opencode", InstructionsVersion: 7, Instructed: true},
+		"new":        {},
+	} {
+		if head, err := log.Chat(id).Head(context.Background()); err != nil || head.Applied != want {
+			t.Fatalf("the chat %s holds %+v (%v), want %+v", id, head.Applied, err, want)
+		}
+	}
+}
+
 func TestWhatAttnHandedAChatBeforeItsOwnEntryKindReadsAsAttns(t *testing.T) {
 	path, db := logBefore(t, 1797918457035873)
 	if _, err := db.Exec(`INSERT INTO chat (id, position, agent_session, agent_config, journal_host, journal_offset, out_seq) VALUES ('c', 3, 's', '', '', 0, 0)`); err != nil {
