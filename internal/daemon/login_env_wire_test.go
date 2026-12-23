@@ -173,8 +173,11 @@ func TestAClientWhoseInitialStateRacesTheCaptureEndsUpWithTheAnswer(t *testing.T
 		h, ok := testworld.FindHarness(m.Harnesses, "claude")
 		return ok && h.Terminal != nil && h.Terminal.Installation == protocol.HarnessInstallationInstalled
 	}
+	other := w.App()
 	shell.release()
-	testworld.Await(app, protocol.EventHarnessCatalog, settled)
+	if spawned, _, _ := w.RequestSpawn(other, fakeagent.Claude, w.Path("work")); !spawned.Success {
+		t.Fatalf("a launch that waits for the capture: %s", protocol.Deref(spawned.Error))
+	}
 	mark := app.EventCount()
 	built.Release()
 

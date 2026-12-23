@@ -691,6 +691,13 @@ func (d *Daemon) handleWS(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *Daemon) sendInitialState(client *wsClient, stages *commandStages) {
+	d.coalesceSnapshots(func() { d.sendFirstScreen(client, stages) })
+	d.nudgeDesktopTileContent()
+
+	d.life.Go("fetchPRDetailsOnConnect", d.fetchPRDetailsOnConnect)
+}
+
+func (d *Daemon) sendFirstScreen(client *wsClient, stages *commandStages) {
 	selected := client.selectedProfile()
 	machineWide := client.machineLink || d.enrollmentStatus().IsOutpost()
 	state := d.currentStateProjection(selected, machineWide)
@@ -728,15 +735,6 @@ func (d *Daemon) sendInitialState(client *wsClient, stages *commandStages) {
 	d.sendInitialArrangement(client, event, stages)
 	d.sendModuleSources(client)
 	d.sendToClient(client, catalog)
-	if current := d.harnessCatalogMessage(); !wireEqual(catalog, current) {
-		d.sendToClient(client, current)
-	}
-	if !slices.Equal(state.GithubHosts, d.gitHubHosts()) {
-		d.sendToClient(client, d.gitHubHostsUpdatedMessage())
-	}
-	d.nudgeDesktopTileContent()
-
-	d.life.Go("fetchPRDetailsOnConnect", d.fetchPRDetailsOnConnect)
 }
 
 const defaultWSWriteTimeout = 10 * time.Second

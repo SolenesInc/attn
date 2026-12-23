@@ -134,6 +134,7 @@ func TestAnAppEndsWithTheNewestOutpostsListWhenTwoChangesOverlap(t *testing.T) {
 	w := newWorld(t)
 	app, other := w.App(), w.App()
 	routingOn(t, app)
+	testworld.Request(other, protocol.TaskListMessage{Cmd: protocol.CmdTaskList, RequestID: protocol.Ptr("connected")}, protocol.EventTaskListResult, func(r protocol.TaskListResultMessage) bool { return r.RequestID == "connected" })
 	built := w.PauseAt(pausepoint.OutpostsListBuilt)
 	mark, firstChange := len(app.Log()), uuid.NewString()
 	app.Send(protocol.SetMachineGroupsMessage{Cmd: protocol.CmdSetMachineGroups, RequestID: firstChange, Machine: "home", Groups: []string{"older"}})
@@ -146,16 +147,43 @@ func TestAnAppEndsWithTheNewestOutpostsListWhenTwoChangesOverlap(t *testing.T) {
 	testworld.AwaitSince(app, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 		return slices.Equal(m.HomeGroups, []string{"newer"})
 	})
+	requireLastHomeGroups(t, app, "newer")
+}
+
+func requireLastHomeGroups(t *testing.T, app *testworld.Peer, want string) {
+	t.Helper()
 	var shown [][]string
-	for _, raw := range app.Log()[mark:] {
-		var update protocol.OutpostsUpdatedMessage
-		if json.Unmarshal(raw, &update) == nil && update.Event == protocol.EventOutpostsUpdated {
-			shown = append(shown, update.HomeGroups)
+	for _, raw := range app.Log() {
+		var list protocol.OutpostsUpdatedMessage
+		if json.Unmarshal(raw, &list) == nil && (list.Event == protocol.EventOutpostsUpdated || list.Event == protocol.EventInitialState) {
+			shown = append(shown, list.HomeGroups)
 		}
 	}
-	if last := shown[len(shown)-1]; !slices.Equal(last, []string{"newer"}) {
-		t.Fatalf("the app was sent the home's groups %v in turn, so it keeps showing %v; want newer last", shown, last)
+	if last := shown[len(shown)-1]; !slices.Equal(last, []string{want}) {
+		t.Fatalf("the app was sent the home's groups %v in turn, so it keeps showing %v; want %s last", shown, last, want)
 	}
+}
+
+func TestAnAppThatConnectsDuringAChangeEndsWithTheNewestOutpostsList(t *testing.T) {
+	w := newWorld(t)
+	other := w.App()
+	routingOn(t, other)
+	built := w.PauseAt(pausepoint.DaemonInitialStateBuilt)
+	app := w.ConnectApp()
+	built.Await()
+	if set := setGroups(other, "home", "newer"); !set.Success {
+		t.Fatalf("grouping the home while an app connects: %s", protocol.Deref(set.Error))
+	}
+	mark := app.EventCount()
+	built.Release()
+	first := testworld.AwaitSince[protocol.InitialStateMessage](app, mark, protocol.EventInitialState, nil)
+	if len(first.HomeGroups) != 0 {
+		t.Fatalf("the held first screen shows groups %v, want the empty list it was built with", first.HomeGroups)
+	}
+	testworld.AwaitSince(app, 0, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+		return slices.Equal(m.HomeGroups, []string{"newer"})
+	})
+	requireLastHomeGroups(t, app, "newer")
 }
 
 func TestOutpostRedialsBackOffAndStartFreshAfterRecoveryOrAnExplicitRetry(t *testing.T) {

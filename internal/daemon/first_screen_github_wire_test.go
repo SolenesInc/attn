@@ -80,13 +80,14 @@ func TestAClientWhoseFirstScreenRacesHostDiscoveryEndsUpWithTheHosts(t *testing.
 	w := &world{World: prepareWorld(t)}
 	discovery := w.PauseAt(pausepoint.DaemonGitHubHostDiscovery)
 	built := w.PauseAt(pausepoint.DaemonInitialStateBuilt)
+	registered := w.PassesOf(pausepoint.DaemonGitHubHostRegistered)
 	w.start()
 	app := w.ConnectApp()
 	built.Await()
 	discovery.Await()
 	discovery.Release()
-	found := func(m protocol.GitHubHostsUpdatedMessage) bool { return len(m.GithubHosts) == 2 }
-	testworld.Await(app, protocol.EventGitHubHostsUpdated, found)
+	awaitPass(t, registered)
+	awaitPass(t, registered)
 	mark := app.EventCount()
 	built.Release()
 
@@ -94,7 +95,7 @@ func TestAClientWhoseFirstScreenRacesHostDiscoveryEndsUpWithTheHosts(t *testing.
 	if len(initial.GithubHosts) != 0 {
 		t.Fatalf("the paused initial_state names hosts %v, want the empty list it was built with", initial.GithubHosts)
 	}
-	testworld.AwaitSince(app, mark, protocol.EventGitHubHostsUpdated, found)
+	testworld.AwaitSince(app, mark, protocol.EventGitHubHostsUpdated, func(m protocol.GitHubHostsUpdatedMessage) bool { return len(m.GithubHosts) == 2 })
 }
 
 func TestAPendingRunThatNeedsNoGitHubIsRecoveredBeforeAFirstScreenThatDoesNotWaitForDiscovery(t *testing.T) {
