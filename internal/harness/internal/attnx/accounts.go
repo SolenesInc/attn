@@ -67,11 +67,10 @@ func (h *Harness) Provider(ctx context.Context, refresh bool) (protocol.ChatProv
 	if now.Label != "" {
 		p.Account = &now.Label
 	}
-	nothingButEnded := a.ended() && now.Status == protocol.ChatProviderStatusSignedOut
-	if nothingButEnded {
+	if a.ended() {
 		p.Message = protocol.Ptr(signInEnded)
 	}
-	if a.signedIn() || nothingButEnded {
+	if a.signedIn() || a.ended() {
 		p.CanSignOut = protocol.Ptr(true)
 	}
 	return p, nil
@@ -90,11 +89,7 @@ func (h *Harness) standing(a account) chat.Account {
 	if len(keys) == 0 {
 		return chat.Account{Status: protocol.ChatProviderStatusSignedOut}
 	}
-	label := strings.Join(keys, ", ")
-	if a.ended() {
-		label += ". " + signInEnded
-	}
-	return chat.Account{Status: protocol.ChatProviderStatusReady, Label: label}
+	return chat.Account{Status: protocol.ChatProviderStatusReady, Label: strings.Join(keys, ", ")}
 }
 
 func (h *Harness) SignIn(context.Context) (protocol.ChatSignIn, error) {

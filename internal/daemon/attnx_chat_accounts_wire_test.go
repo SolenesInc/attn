@@ -91,6 +91,26 @@ func TestAnAttnxChatWhoseChatGPTSignInEndedSaysSoAndGoesOnAfterTheNextSignIn(t *
 	}
 }
 
+func TestAnEndedChatGPTSignInCanBeSignedOutWhileClaudeAnswersOnAKeySoThatOpenAIAnswersOnItsKeyAgain(t *testing.T) {
+	w, app := attnxWithNoKey(t)
+	signInToAttnx(t, app)
+	w.EndAttnxSignIn()
+	agent := string(fakeagent.Attnx)
+	setSetting(t, app, setting.AttnxOpenAIKey.Key, "sk-attnx")
+	setSetting(t, app, setting.AttnxAnthropicKey.Key, "sk-attnx")
+	ended := testworld.ChatProvider(app, "", agent)
+	if ended.Status != protocol.ChatProviderStatusReady || protocol.Deref(ended.Account) != "Anthropic API key" || protocol.Deref(ended.Message) == "" || !protocol.Deref(ended.CanSignOut) || !slices.Equal(ended.SignIn, []string{"terminal"}) {
+		t.Fatalf("with an ended sign-in and a key of Anthropic attnx lists as %+v, want ready on that key, saying that the sign-in ended, with both a sign-in and a sign-out", ended)
+	}
+
+	if out := runInTerminal(t, app, agent, testworld.StartChatSignOut(app, "", agent).SignOut); out.Phase != protocol.ChatSignInPhaseSignedOut {
+		t.Fatalf("the sign-out ended as %+v", out)
+	}
+	if on := testworld.ChatProvider(app, "", agent); protocol.Deref(on.Account) != "OpenAI API key, Anthropic API key" || on.Message != nil || on.CanSignOut != nil {
+		t.Fatalf("after the sign-out attnx lists as %+v, want it on both keys", on)
+	}
+}
+
 func TestAttnxOnAnAPIKeyIsReadyAndOffersItsChatGPTSignInToo(t *testing.T) {
 	_, app := attnxWithNoKey(t)
 	setSetting(t, app, setting.AttnxOpenAIKey.Key, "sk-attnx")

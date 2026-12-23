@@ -973,25 +973,48 @@ fn a_harness_that_answers_on_an_api_key_offers_the_sign_in_it_could_use_instead(
 }
 
 #[test]
-fn signing_in_from_a_row_that_answers_on_an_api_key_keeps_its_shell_until_the_sign_in_ends() {
+fn a_harness_on_an_api_key_whose_own_sign_in_ended_says_so_and_offers_to_sign_in_and_out() {
     let (daemon, stored) = home(&[ON]);
-    daemon.on("chat_sign_in", |_| waiting("codex", "codex-login"));
-    let mut accounts = home_accounts();
-    accounts[1].1 = ChatProvider {
+    let world = with_claude(daemon, &stored, on_a_key_with_an_ended_sign_in("claude"));
+    assert_eq!(
+        named(&world, &format!("{CLAUDE}.status")).as_deref(),
+        Some("Anthropic API key. The sign-in with ChatGPT has ended")
+    );
+    assert!(shows(&world, &format!("{CLAUDE}.sign_in")));
+    assert!(shows(&world, &format!("{CLAUDE}.sign_out")));
+}
+
+fn on_a_key_with_an_ended_sign_in(agent: &str) -> ChatProvider {
+    ChatProvider {
+        can_sign_out: Some(true),
+        message: Some("The sign-in with ChatGPT has ended".into()),
+        ..account(agent, "ready", Some("Anthropic API key"))
+    }
+}
+
+#[test]
+fn signing_in_from_a_row_that_answers_on_an_api_key_keeps_its_shell_until_the_sign_in_ends() {
+    let never_signed_in = ChatProvider {
         can_sign_out: None,
         ..account("codex", "ready", Some("OpenAI API key"))
     };
-    answer_accounts(&daemon, &kept(accounts));
-    let mut world = chat_page_with(daemon, &stored);
-    click(&mut world, &format!("{CODEX}.sign_in"));
-    shell_bound_as(&mut world, None, "codex");
-    assert_eq!(
-        world.screen().all(Target::key("terminal.rt-sign")).len(),
-        1,
-        "the setup under the row draws the sign-in shell:\n{}",
-        world.screen()
-    );
-    assert!(sent(&world, "unregister").is_empty());
+    for on_a_key in [never_signed_in, on_a_key_with_an_ended_sign_in("codex")] {
+        let (daemon, stored) = home(&[ON]);
+        daemon.on("chat_sign_in", |_| waiting("codex", "codex-login"));
+        let mut accounts = home_accounts();
+        accounts[1].1 = on_a_key;
+        answer_accounts(&daemon, &kept(accounts));
+        let mut world = chat_page_with(daemon, &stored);
+        click(&mut world, &format!("{CODEX}.sign_in"));
+        shell_bound_as(&mut world, None, "codex");
+        assert_eq!(
+            world.screen().all(Target::key("terminal.rt-sign")).len(),
+            1,
+            "the setup under the row draws the sign-in shell:\n{}",
+            world.screen()
+        );
+        assert!(sent(&world, "unregister").is_empty());
+    }
 }
 
 #[test]

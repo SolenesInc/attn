@@ -267,9 +267,18 @@ fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'sta
             }
             _ if draws_setup(state, harness) => return (signing.to_owned(), Vec::new()),
             (_, Some("ready")) => (
-                listed
-                    .and_then(|p| p.account.clone())
-                    .unwrap_or_else(|| "Signed in".to_owned()),
+                [
+                    listed
+                        .and_then(|p| p.account.as_deref())
+                        .unwrap_or("Signed in"),
+                    listed
+                        .and_then(|p| p.message.as_deref())
+                        .unwrap_or_default(),
+                ]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(". "),
                 listed
                     .is_some_and(accounts::answers_without_its_sign_in)
                     .then(|| sign_in(Look::Plain))

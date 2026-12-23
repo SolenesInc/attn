@@ -13733,10 +13733,10 @@ enum ChatProviderStatus { ready, signed_out, unconfirmed, not_installed, unavail
 // to it there, the preferred first; empty when the provider signs in by
 // itself, as agy does, and message says how. logo is the hash harness_logo
 // answers with the provider's mark; absent, the app draws the generic mark.
-// can_sign_out says chat_sign_out can sign it out, also when it is signed_out
-// because its sign-in ended, which message then says. A ready provider that
-// cannot be signed out but has a sign_in answers without it, as one on an API
-// key does. can_remove says attn downloaded its program there, which
+// can_sign_out says chat_sign_out can sign it out, also when its sign-in
+// ended, which message then says. A ready provider answers without the sign_in
+// it lists, as one on an API key does, when it cannot be signed out or has such
+// a message. can_remove says attn downloaded its program there, which
 // chat_remove deletes.
 // update is the version chat_install downloads in place of the one attn
 // downloaded before.

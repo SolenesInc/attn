@@ -563,7 +563,9 @@ fn signed_out_row(state: &State, session: &str) -> Option<String> {
 }
 
 pub(crate) fn answers_without_its_sign_in(account: &ChatProvider) -> bool {
-    account.status == "ready" && !account.sign_in.is_empty() && account.can_sign_out != Some(true)
+    account.status == "ready"
+        && !account.sign_in.is_empty()
+        && (account.can_sign_out != Some(true) || account.message.is_some())
 }
 
 fn follow_ready(state: &mut State, tx: &mut Tx) {
