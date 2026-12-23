@@ -1,0 +1,1 @@
+Chromium browser tiles now block HTTP downloads from HTTPS pages and hold dangerous/launcher file types or downloads started without a user gesture behind an explicit Save/Discard confirmation on the download shelf (default no, 0.5 s settle guard before Save), matching the camera/microphone consent model. Fixes bug `733ddf2`.
