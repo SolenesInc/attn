@@ -42,26 +42,30 @@ pub(crate) struct File {
 }
 
 impl File {
-    pub(crate) fn restored(held: &AskDraftFile, stop: Stop) -> File {
-        File {
-            id: held.attachment.id.clone(),
-            name: held.attachment.name.clone(),
-            size: held.attachment.bytes.max(0) as u64,
+    pub(super) fn named_by_draft(id: &str, stop: Stop, held: &[AskDraftFile]) -> File {
+        let mut file = File {
+            id: id.to_owned(),
+            name: "File".into(),
+            size: 0,
             picture: None,
             stop,
             source: Source::Daemon,
-            upload: match held.ready {
-                true => Upload::Done,
-                false => Upload::Failed("it was still uploading when attn closed".into()),
-            },
-        }
+            upload: Upload::Failed("it has not finished uploading".into()),
+        };
+        file.arrived(held);
+        file
     }
 
     pub(super) fn arrived(&mut self, held: &[AskDraftFile]) {
-        let ready = held
-            .iter()
-            .any(|file| file.ready && file.attachment.id == self.id);
-        if ready && !self.uploaded_here() {
+        if self.uploaded_here() {
+            return;
+        }
+        let Some(held) = held.iter().find(|file| file.attachment.id == self.id) else {
+            return;
+        };
+        self.name.clone_from(&held.attachment.name);
+        self.size = held.attachment.bytes.max(0) as u64;
+        if held.ready {
             self.upload = Upload::Done;
         }
     }

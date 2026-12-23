@@ -107,10 +107,7 @@ fn restored_files(stored: &AskDraft, held: &[attn_protocol::AskDraftFile]) -> Ve
     });
     on_note
         .chain(on_questions)
-        .filter_map(|(id, stop)| {
-            let file = held.iter().find(|f| &f.attachment.id == id)?;
-            Some(attach::File::restored(file, stop))
-        })
+        .map(|(id, stop)| attach::File::named_by_draft(id, stop, held))
         .collect()
 }
 
