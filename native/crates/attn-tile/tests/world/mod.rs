@@ -5,8 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::AtomicU32;
 
-use attn_tile::OneFile;
-use attn_tile::{Asked, Called, Data, Given, Pictures, Saved, Scripts, Stats};
+use attn_tile::{Called, Data, Given, Pictures, Saved, Scripts, Stats};
 use rune::{App, AppSpec, Cx, El, Env, Runtime, Tx, Waker, col, el, row};
 
 pub const CELL: (f32, f32) = (300.0, 200.0);
@@ -18,7 +17,6 @@ pub type ScreenFiles = Arc<BTreeMap<String, String>>;
 
 pub struct World {
     pub scripts: Scripts<World>,
-    pub tiles: Vec<(String, OneFile)>,
     pub screens: Vec<(String, String, ScreenFiles)>,
     pub pictures: Option<Pictures>,
     pub subjects: BTreeMap<String, Data>,
@@ -26,13 +24,12 @@ pub struct World {
     pub update_ms: f64,
     /// Follows the scripts twice in the next frame, as the app's window sometimes does before it draws.
     pub follows_twice: bool,
-    pub asked: Vec<Asked>,
     pub called: Vec<Called>,
     pub saved: Vec<Saved>,
     pub wakes: Arc<AtomicU32>,
-    pub given: Given,
-    pub givens_taken: std::cell::Cell<u32>,
     pub cell: (f32, f32),
+    /// How many screens stand side by side before the next row.
+    pub columns: usize,
     pub poll_ms: std::cell::Cell<f64>,
     pub view_ms: std::cell::Cell<f64>,
 }
@@ -47,44 +44,23 @@ fn cpu_ms<T>(f: impl FnOnce() -> T) -> (T, f64) {
     )
 }
 
-/// The test tile `name` in `tiles/`.
-pub fn tile(name: &str) -> OneFile {
-    let path = format!("{}/tiles/{name}.luau", env!("CARGO_MANIFEST_DIR"));
-    let source = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    OneFile {
-        file: format!("{name}.luau"),
-        source,
-    }
+fn script(path: &str) -> String {
+    let path = format!("{}/{path}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
-/// Sixty cards in four columns, as a view's `board` source gives them.
-pub fn board() -> Data {
-    let text = |s: String| Data::String(s);
-    let columns = ["Backlog", "Doing", "Review", "Done"].map(|c| text(c.to_owned()));
-    let cards = (0..60).map(|i| {
-        Data::Map(
-            [
-                ("id".to_owned(), text(format!("c-{i}"))),
-                ("title".to_owned(), text(format!("Card {i}"))),
-                ("column".to_owned(), Data::Integer(i % 4 + 1)),
-            ]
-            .into(),
-        )
-    });
-    Data::Map(
-        [
-            ("columns".to_owned(), Data::List(columns.into())),
-            ("cards".to_owned(), Data::List(cards.collect())),
-        ]
-        .into(),
-    )
+/// The screen of the example module `name` in `examples/modules/`.
+pub fn example(name: &str) -> String {
+    script(&format!("../../../examples/modules/{name}/{name}.luau"))
 }
 
-pub fn inline(source: &str) -> OneFile {
-    OneFile {
-        file: "tile.luau".into(),
-        source: source.into(),
-    }
+/// The hostile screen `name` in `tiles/`.
+pub fn hostile(name: &str) -> String {
+    script(&format!("tiles/{name}.luau"))
+}
+
+pub fn files(source: &str) -> ScreenFiles {
+    Arc::new(BTreeMap::from([(SCREEN.to_owned(), source.to_owned())]))
 }
 
 fn view(world: &World, cx: &mut Cx<World>) -> El {
@@ -94,17 +70,16 @@ fn view(world: &World, cx: &mut Cx<World>) -> El {
 }
 
 fn grid(world: &World, _: &mut Cx<World>) -> El {
-    let shown: Vec<&(String, OneFile)> = world
-        .tiles
-        .iter()
-        .filter(|(key, _)| world.shown.contains(key))
+    let shown: Vec<_> = (world.screens.iter())
+        .filter(|(key, ..)| world.shown.contains(key))
         .collect();
     let mut grid = col()
         .key("root")
         .on_window_focus(|world: &mut World, focused, _| world.scripts.window_focused(focused));
-    for (key, module, files) in &world.screens {
-        if world.shown.contains(key) {
-            grid = grid.child(
+    for line in shown.chunks(world.columns) {
+        let mut cells = row();
+        for (key, module, files) in line {
+            cells = cells.child(
                 el().key(format!("cell.{key}"))
                     .size(world.cell.0, world.cell.1)
                     .child(world.scripts.draw_screen(
@@ -117,26 +92,8 @@ fn grid(world: &World, _: &mut Cx<World>) -> El {
                         Given {
                             dark: true,
                             subject: world.subjects.get(key).cloned().unwrap_or(Data::Nil),
-                            ..Given::default()
                         },
                     )),
-            );
-        }
-    }
-    for line in shown.chunks(COLUMNS) {
-        let mut cells = row();
-        for (key, part) in line {
-            cells = cells.child(
-                el().key(format!("cell.{key}"))
-                    .size(world.cell.0, world.cell.1)
-                    .child(
-                        world
-                            .scripts
-                            .draw(key, key, part, given_version(&world.given), || {
-                                world.givens_taken.set(world.givens_taken.get() + 1);
-                                world.given.clone()
-                            }),
-                    ),
             );
         }
         grid = grid.child(cells);
@@ -145,13 +102,8 @@ fn grid(world: &World, _: &mut Cx<World>) -> El {
 }
 
 fn poll(world: &mut World, now: f64, tx: &mut Tx) -> bool {
-    let version = given_version(&world.given);
-    for key in &world.shown {
-        (world.scripts).hear(key, version, || world.given.values.clone());
-    }
     let (follow, ms) = cpu_ms(|| world.scripts.follow(&world.shown, now, world.update_ms, tx));
     world.poll_ms.set(world.poll_ms.get() + ms);
-    world.asked.extend(follow.asked);
     world.called.extend(follow.called);
     world.saved.extend(follow.saved);
     if std::mem::take(&mut world.follows_twice) {
@@ -172,40 +124,35 @@ pub struct Window {
 }
 
 impl Window {
-    /// The tiles, all shown, laid out `COLUMNS` to a row, each in a `CELL`.
-    pub fn new(tiles: Vec<(&str, OneFile)>) -> Window {
-        Window::sized(tiles, CELL)
+    /// Module screens, each `(key, source)`, all shown, laid out `COLUMNS` to a row, each in a
+    /// `CELL`.
+    pub fn new(screens: &[(&str, &str)]) -> Window {
+        Window::sized(screens, CELL)
     }
 
-    pub fn sized(tiles: Vec<(&str, OneFile)>, cell: (f32, f32)) -> Window {
-        let tiles: Vec<(String, OneFile)> =
-            tiles.into_iter().map(|(k, p)| (k.to_owned(), p)).collect();
-        let rows = tiles.len().div_ceil(COLUMNS).max(1);
+    pub fn sized(screens: &[(&str, &str)], cell: (f32, f32)) -> Window {
+        let rows = screens.len().div_ceil(COLUMNS).max(1);
         let size = (
-            cell.0 * tiles.len().clamp(1, COLUMNS) as f32,
+            cell.0 * screens.len().clamp(1, COLUMNS) as f32,
             cell.1 * rows as f32,
         );
         let world = World {
             scripts: Scripts::default(),
-            shown: tiles.iter().map(|(k, _)| k.clone()).collect(),
-            tiles,
-            screens: Vec::new(),
+            shown: screens.iter().map(|(k, _)| (*k).to_owned()).collect(),
+            screens: (screens.iter())
+                .map(|(key, source)| ((*key).to_owned(), (*key).to_owned(), files(source)))
+                .collect(),
             pictures: None,
             subjects: BTreeMap::new(),
             update_ms: 0.0,
             follows_twice: false,
-            asked: Vec::new(),
             called: Vec::new(),
             saved: Vec::new(),
             wakes: Arc::default(),
             cell,
-            givens_taken: std::cell::Cell::new(0),
+            columns: COLUMNS,
             poll_ms: Default::default(),
             view_ms: Default::default(),
-            given: Given {
-                values: [("board".to_owned(), board())].into(),
-                ..Given::default()
-            },
         };
         let spec = AppSpec {
             poll: Some(poll),
@@ -225,15 +172,15 @@ impl Window {
         setup: impl FnOnce(&mut World),
     ) -> Window {
         let size = (cell.0, cell.1 * screens.len().max(1) as f32);
-        let mut window = Window::sized(Vec::new(), size);
+        let mut window = Window::sized(&[], size);
         window.update(|world| {
             world.cell = cell;
+            world.columns = 1;
             setup(world);
             for (key, source) in screens {
-                let files = Arc::new(BTreeMap::from([(SCREEN.to_owned(), (*source).to_owned())]));
                 world
                     .screens
-                    .push(((*key).to_owned(), (*key).to_owned(), files));
+                    .push(((*key).to_owned(), (*key).to_owned(), files(source)));
                 world.shown.insert((*key).to_owned());
             }
         });
@@ -248,15 +195,15 @@ impl Window {
         setup: impl FnOnce(&mut World),
     ) -> Window {
         let size = (cell.0, cell.1 * screens.len().max(1) as f32);
-        let mut window = Window::sized(Vec::new(), size);
+        let mut window = Window::sized(&[], size);
         window.update(|world| {
             world.cell = cell;
+            world.columns = 1;
             setup(world);
             for (key, source) in screens {
-                let files = Arc::new(BTreeMap::from([(SCREEN.to_owned(), (*source).to_owned())]));
                 world
                     .screens
-                    .push(((*key).to_owned(), module.to_owned(), files));
+                    .push(((*key).to_owned(), module.to_owned(), files(source)));
                 world.shown.insert((*key).to_owned());
             }
         });
@@ -270,7 +217,7 @@ impl Window {
 
     /// [`Window::screen`] in a module that also holds `beside`, files by name the script requires.
     pub fn screen_beside(key: &str, source: &str, beside: &[(&str, &str)]) -> Window {
-        let mut window = Window::new(Vec::new());
+        let mut window = Window::new(&[]);
         let files = (beside
             .iter()
             .map(|(name, text)| ((*name).to_owned(), (*text).to_owned())))
@@ -325,10 +272,4 @@ impl World {
     fn unused() -> World {
         unreachable!("the window's world comes from Window::new")
     }
-}
-
-fn given_version(given: &Given) -> u64 {
-    let mut hasher = std::hash::DefaultHasher::new();
-    std::hash::Hash::hash(&format!("{given:?}"), &mut hasher);
-    std::hash::Hasher::finish(&hasher)
 }

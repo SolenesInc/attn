@@ -26,8 +26,6 @@ var outpostHostTables = []string{
 	"file_activity",
 	"markdown_annotation_drafts",
 	"code_nav_setups",
-	"view_drafts",
-	"view_sends",
 	"repository_choices",
 }
 
@@ -94,19 +92,6 @@ func rekeyOutpostReferences(tx *sql.Tx, from, to, now string) (outpostRekeyTable
 		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE host = ?`, from); err != nil {
 			return moved, fmt.Errorf("%s cleanup: %w", table, err)
 		}
-	}
-
-	if _, err := tx.Exec(`UPDATE views SET machine_id = ?, folder_version = 0 WHERE machine_id = ?`, to, from); err != nil {
-		return moved, fmt.Errorf("views: %w", err)
-	}
-	if _, err := tx.Exec(`UPDATE OR IGNORE view_started SET machine_id = ? WHERE machine_id = ?`, to, from); err != nil {
-		return moved, fmt.Errorf("view_started: %w", err)
-	}
-	if _, err := tx.Exec(`DELETE FROM view_started WHERE machine_id = ?`, from); err != nil {
-		return moved, fmt.Errorf("view_started cleanup: %w", err)
-	}
-	if _, err := tx.Exec(`UPDATE attachments SET owner_id = profile_id || ':' || ?2 || ':' || substr(owner_id, length(profile_id) + length(?1) + 3) WHERE owner_kind = 'view' AND substr(owner_id, 1, length(profile_id) + length(?1) + 2) = profile_id || ':' || ?1 || ':'`, from, to); err != nil {
-		return moved, fmt.Errorf("view attachments: %w", err)
 	}
 
 	if _, err := tx.Exec(`UPDATE delegation_operations SET request_json = json_set(request_json, '$.resolved_host', ?) WHERE json_valid(request_json) AND json_extract(request_json, '$.resolved_host') = ?`, to, from); err != nil {

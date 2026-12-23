@@ -1,5 +1,4 @@
-//! Reruns the prototype's measurements on attn-tile, on a windowless runtime: script time a
-//! frame for each reference tile, an animated neighbor beside each hostile tile, 20 animated
+//! Measures attn-tile on a windowless runtime: script time a frame for each example module, an animated neighbor beside each hostile tile, 20 animated
 //! tiles with and without their accounts, canvas operations, and a hidden tile's CPU.
 //!
 //!     cargo run --release -p attn-tile --example measure -- [frames|hostile|twenty|desktop|ops|hidden|list|shipped|nested|surface|cards]... [--reps N]
@@ -24,7 +23,7 @@ mod surfaces;
 #[path = "measure/cards.rs"]
 mod cards;
 
-use world::{FRAME, Window, inline, tile};
+use world::{FRAME, Window, example, hostile};
 
 fn cpu_ms(f: impl FnOnce()) -> f64 {
     let mark = rune::thread_cpu_mark();
@@ -66,7 +65,7 @@ const FRAMES: usize = 600;
 
 fn frames() {
     println!(
-        "## Reference tiles, each open alone ({} x {}, {FRAMES} frames, a drag every second: on what it drags, else from its middle)\n",
+        "## Example modules, each open alone ({} x {}, {FRAMES} frames, a drag every second: on what it drags, else from its middle)\n",
         OPEN.0, OPEN.1
     );
     println!(
@@ -74,7 +73,7 @@ fn frames() {
     );
     println!("|---|---|---|---|---|---|---|---|");
     for name in ["board", "motion", "game", "paint"] {
-        let mut window = Window::sized(vec![(name, tile(name))], OPEN);
+        let mut window = Window::sized(&[(name, &example(name))], OPEN);
         frame(&mut window);
         let grab = drag_point(&window, OPEN);
         let press = grab.unwrap_or((OPEN.0 / 2.0, OPEN.1 / 2.0));
@@ -111,13 +110,12 @@ fn frames() {
     }
 }
 
-const HOSTILE: [&str; 14] = [
+const HOSTILE: [&str; 13] = [
     "hostile-loop",
     "hostile-slow",
     "hostile-nodes",
     "hostile-ops",
     "hostile-canvases",
-    "hostile-state",
     "builtin-clone",
     "builtin-concat",
     "builtin-fill",
@@ -128,14 +126,14 @@ const HOSTILE: [&str; 14] = [
     "builtin-sortonly",
 ];
 
-fn hostile() {
+fn beside_hostile() {
     println!("\n## Each hostile tile beside an animated Motion tile (240 frames)\n");
     println!(
         "| Hostile tile | Stopped at frame | Why | Its worst entry, ms | Neighbor's worst update, ms | Neighbor's turns of 240 / skipped |"
     );
     println!("|---|---|---|---|---|---|");
     for name in HOSTILE {
-        let mut window = Window::new(vec![(name, tile(name)), ("motion", tile("motion"))]);
+        let mut window = Window::new(&[(name, &hostile(name)), ("motion", &example("motion"))]);
         let (mut worst, mut stopped_at) = (0.0f64, None);
         frame(&mut window);
         let turns = window.stats("motion").turns;
@@ -164,13 +162,15 @@ fn twenty() {
     );
     println!("|---|---|---|---|");
     for (kind, script) in [
-        ("Motion", tile("motion")),
-        ("Swarm of 4,000 circles", inline(&circles(4_000))),
+        ("Motion", example("motion")),
+        ("Swarm of 4,000 circles", circles(4_000)),
     ] {
         for charged in [false, true] {
             let names: Vec<String> = (0..20).map(|i| format!("tile-{i}")).collect();
-            let mut window =
-                Window::new(names.iter().map(|n| (n.as_str(), script.clone())).collect());
+            let screens: Vec<_> = (names.iter())
+                .map(|n| (n.as_str(), script.as_str()))
+                .collect();
+            let mut window = Window::new(&screens);
             let run = |window: &mut Window| {
                 let ms = cpu_ms(|| {
                     window.rt.frame(FRAME);
@@ -223,19 +223,20 @@ fn desktop() {
     println!("|---|---|---|---|---|---|---|");
     for (kind, animated, idle) in DESKTOPS {
         let script = if kind == "Motion" {
-            tile("motion")
+            example("motion")
         } else {
-            inline(&circles(4_000))
+            circles(4_000)
         };
+        let board = example("board");
         let moving: Vec<String> = (0..animated).map(|i| format!("tile-{i}")).collect();
-        let mut tiles: Vec<(String, attn_tile::OneFile)> =
-            moving.iter().map(|n| (n.clone(), script.clone())).collect();
-        tiles.extend((0..idle).map(|i| (format!("idle-{i}"), tile("board"))));
+        let still: Vec<String> = (0..idle).map(|i| format!("idle-{i}")).collect();
+        let screens: Vec<_> = (moving.iter().map(|n| (n.as_str(), script.as_str())))
+            .chain(still.iter().map(|n| (n.as_str(), board.as_str())))
+            .collect();
         let mut cells = Vec::new();
         let mut rates = Vec::new();
         for charged in [false, true] {
-            let mut window =
-                Window::new(tiles.iter().map(|(n, s)| (n.as_str(), s.clone())).collect());
+            let mut window = Window::new(&screens);
             let run = |window: &mut Window| {
                 let ms = cpu_ms(|| {
                     window.rt.frame(FRAME);
@@ -288,12 +289,12 @@ fn circles(n: usize) -> String {
     format!(
         r#"
 local ui = require("@rune/ui")
-local tile = require("@attn/tile")
-local cv = tile.canvas("c")
+local attn = require("@attn/attn")
+local cv = attn.canvas("c")
 local N = {n}
 local buf = buffer.create(N * 16)
 local t = 0
-tile.animate(true)
+attn.everyFrame(true)
 return {{
     frame = function(dt)
         t += dt
@@ -307,7 +308,7 @@ return {{
         cv:circles(buf, N)
         return false
     end,
-    render = function() return ui.col({{ grow = 1, w = "full", h = "full" }}, {{ ui.canvas({{ draw = "c", grow = 1, w = "full" }}) }}) end,
+    render = function() return ui.col({{ grow = 1, w = "full", h = "full" }}, {{ ui.canvas({{ key = "c", grow = 1, w = "full" }}) }}) end,
 }}
 "#
     )
@@ -321,7 +322,7 @@ fn ops() {
     println!("| Circles | Script a frame, ms | Update p50 / p99, ms | Most memory, KB | Stopped |");
     println!("|---|---|---|---|---|");
     for n in [4_000, 20_000, 48_000, 50_001] {
-        let mut window = Window::sized(vec![("swarm", inline(&circles(n)))], OPEN);
+        let mut window = Window::sized(&[("swarm", &circles(n))], OPEN);
         frame(&mut window);
         let before = window.stats("swarm").script_ms;
         let mut memory = 0;
@@ -366,7 +367,7 @@ fn hidden() {
     println!("| Tile | Frames the app drew | Drawing thread CPU, ms | Tile entries |");
     println!("|---|---|---|---|");
     for shown in [true, false] {
-        let mut window = Window::new(vec![("hidden", tile("hidden"))]);
+        let mut window = Window::new(&[("hidden", &hostile("hidden"))]);
         window.frames(120);
         if !shown {
             window.update(|w| w.shown.clear());
@@ -419,7 +420,7 @@ fn main() {
         frames();
     }
     if run("hostile") {
-        hostile();
+        beside_hostile();
     }
     if run("twenty") {
         twenty();

@@ -565,22 +565,6 @@ func deleteProfileDesktops(tx *sql.Tx, profileID string) error {
 	return err
 }
 
-func deleteProfileViews(tx *sql.Tx, profileID string) error {
-	for _, statement := range []string{
-		`DELETE FROM view_files WHERE profile_id = ?`,
-		`DELETE FROM view_versions WHERE profile_id = ?`,
-		`DELETE FROM views WHERE profile_id = ?`,
-		`DELETE FROM view_started WHERE profile_id = ?`,
-		`DELETE FROM view_drafts WHERE profile_id = ?`,
-		`DELETE FROM view_sends WHERE profile_id = ?`,
-	} {
-		if _, err := tx.Exec(statement, profileID); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 var profileOwnedTables = []string{
 	"approval_rules",
 	"artifacts",
@@ -832,28 +816,11 @@ func deleteProfileDocuments(tx *sql.Tx, profileID, seedIDsJSON string) ([]string
 	rows.Close()
 
 	var touched []string
-	viewPrefix := "views/" + profileID
 	for _, col := range collections {
 		table := docstore.TableName(col.id)
 		var textFields []string
 		_ = json.Unmarshal([]byte(col.textJSON), &textFields)
 		hasText := len(textFields) > 0
-		if col.namespace == viewPrefix || strings.HasPrefix(col.namespace, viewPrefix+"/") {
-			if hasText {
-				if _, err := tx.Exec(`DROP TABLE IF EXISTS ` + table + `_text`); err != nil {
-					return nil, err
-				}
-			}
-			if _, err := tx.Exec(`DROP TABLE IF EXISTS ` + table); err != nil {
-				return nil, err
-			}
-			if _, err := tx.Exec(`DELETE FROM document_collections WHERE id = ?`, col.id); err != nil {
-				return nil, err
-			}
-			touched = append(touched, table)
-			continue
-		}
-
 		var changed bool
 		switch {
 		case col.namespace == garden.Namespace && col.collection == garden.CollectionSeedBodies:
@@ -996,9 +963,6 @@ func (s *Store) DeleteProfile(id string, expectedRevision int64, members int, fa
 		}
 
 		if err := deleteProfileDesktops(tx, id); err != nil {
-			return err
-		}
-		if err := deleteProfileViews(tx, id); err != nil {
 			return err
 		}
 		if closedAsks, err = deleteProfileAsks(tx, id, ownedAddressesJSON); err != nil {

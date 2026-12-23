@@ -450,12 +450,6 @@ func TestEverySchemaTableIsClassifiedForHomeMove(t *testing.T) {
 		"update_run_outposts":               true,
 		"update_runs":                       true,
 		"vents":                             true,
-		"view_drafts":                       true,
-		"view_files":                        true,
-		"view_sends":                        true,
-		"view_started":                      true,
-		"view_versions":                     true,
-		"views":                             true,
 	}
 
 	tableRe := regexp.MustCompile(`(?m)^CREATE TABLE "?([A-Za-z0-9_]+)"?`)

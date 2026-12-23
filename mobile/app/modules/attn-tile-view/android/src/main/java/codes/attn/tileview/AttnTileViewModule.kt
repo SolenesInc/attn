@@ -34,33 +34,44 @@ object TileNative {
   @JvmStatic external fun drags(handle: Long, x: Float, y: Float): Boolean
   @JvmStatic external fun shown(handle: Long, shown: Boolean)
   @JvmStatic external fun setDark(handle: Long, dark: Boolean)
-  @JvmStatic external fun setScript(handle: Long, file: String, source: String)
-  @JvmStatic external fun setGiven(handle: Long, given: String)
+  @JvmStatic external fun setModule(handle: Long, name: String, entry: String, files: String)
+  @JvmStatic external fun setKept(handle: Long, kept: String)
+  @JvmStatic external fun feed(handle: Long, fed: String)
   @JvmStatic external fun takeAsks(handle: Long): String?
+  @JvmStatic external fun takeSaves(handle: Long): String?
   @JvmStatic external fun free(handle: Long)
 }
 
 class AttnTileViewModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("AttnTileView")
+    Events("onSave")
+
+    OnCreate { TileHost.onSave = { instance, saves -> sendEvent("onSave", mapOf("instance" to instance, "saves" to saves)) } }
 
     Function("forget") { instance: String ->
       TileHost.all.remove(instance)?.close()
     }
 
+    Function("feed") { instance: String, fed: String ->
+      Handler(Looper.getMainLooper()).post { TileHost.all[instance]?.feed(fed) }
+    }
+
     View(AttnTileView::class) {
-      Events("onAsk")
+      Events("onAsk", "onReady")
       Prop("instance") { view: AttnTileView, instance: String -> view.instance = instance }
-      Prop("scriptFile") { view: AttnTileView, file: String -> view.scriptFile = file }
-      Prop("scriptSource") { view: AttnTileView, source: String -> view.scriptSource = source }
-      Prop("given") { view: AttnTileView, given: String -> view.given = given }
+      Prop("moduleName") { view: AttnTileView, name: String -> view.moduleName = name }
+      Prop("moduleEntry") { view: AttnTileView, entry: String -> view.moduleEntry = entry }
+      Prop("moduleFiles") { view: AttnTileView, files: String -> view.moduleFiles = files }
+      Prop("moduleKept") { view: AttnTileView, kept: String -> view.moduleKept = kept }
     }
   }
 }
 
-class TileHost : Choreographer.FrameCallback {
+class TileHost(private val instance: String) : Choreographer.FrameCallback {
   companion object {
     val all = HashMap<String, TileHost>()
+    var onSave: ((String, String) -> Unit)? = null
   }
 
   var handle = 0L
@@ -69,14 +80,18 @@ class TileHost : Choreographer.FrameCallback {
   private var posted = false
   private var wanted = true
   private var surface = false
-  private var script: Pair<String, String>? = null
-  private var given: String? = null
+  private var module: Triple<String, String, String>? = null
+  private var kept: String? = null
+  private val fed = mutableListOf<String>()
   var onAsk: ((String) -> Unit)? = null
   var shown = false
     set(value) {
       if (field != value) {
         field = value
-        if (handle != 0L) TileNative.shown(handle, value)
+        if (handle != 0L) {
+          TileNative.shown(handle, value)
+          giveSaves()
+        }
         if (value) want() else schedule()
       }
     }
@@ -87,8 +102,10 @@ class TileHost : Choreographer.FrameCallback {
       handle = TileNative.create(s, w, h, scale, dark, this)
       if (handle != 0L) {
         TileNative.shown(handle, shown)
-        script?.let { TileNative.setScript(handle, it.first, it.second) }
-        given?.let { TileNative.setGiven(handle, it) }
+        kept?.let { TileNative.setKept(handle, it) }
+        fed.forEach { TileNative.feed(handle, it) }
+        fed.clear()
+        module?.let { TileNative.setModule(handle, it.first, it.second, it.third) }
       }
       handle != 0L
     } else {
@@ -112,16 +129,28 @@ class TileHost : Choreographer.FrameCallback {
     }
   }
 
-  fun setScript(file: String, source: String) {
-    script = file to source
-    if (handle != 0L) TileNative.setScript(handle, file, source)
+  fun setModule(name: String, entry: String, files: String) {
+    module = Triple(name, entry, files)
+    if (handle != 0L) TileNative.setModule(handle, name, entry, files)
     want()
   }
 
-  fun setGiven(value: String) {
-    given = value
-    if (handle != 0L) TileNative.setGiven(handle, value)
+  fun setKept(value: String) {
+    kept = value
+    if (handle != 0L) {
+      TileNative.setKept(handle, value)
+      giveSaves()
+    }
     want()
+  }
+
+  fun feed(value: String) {
+    if (handle != 0L) TileNative.feed(handle, value) else fed.add(value)
+    want()
+  }
+
+  private fun giveSaves() {
+    TileNative.takeSaves(handle)?.let { saves -> onSave?.invoke(instance, saves) }
   }
 
   @Suppress("unused")
@@ -156,7 +185,10 @@ class TileHost : Choreographer.FrameCallback {
     wanted = false
     val out = TileNative.frame(handle)
     if (out and 2L != 0L) wanted = true
-    if (out and 4L != 0L) TileNative.takeAsks(handle)?.let { asks -> onAsk?.invoke(asks) }
+    if (out and 4L != 0L) {
+      TileNative.takeAsks(handle)?.let { asks -> onAsk?.invoke(asks) }
+      giveSaves()
+    }
     main.removeCallbacks(timer)
     val wake = out shr 3
     if (wake > 0) main.postDelayed(timer, wake - 1)
@@ -172,14 +204,17 @@ class TileHost : Choreographer.FrameCallback {
 
 class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context, appContext), SurfaceHolder.Callback {
   private val onAsk by EventDispatcher()
+  private val onReady by EventDispatcher<Map<String, String>>()
   var instance: String? = null
     set(value) { if (field != value) { field = value; attach() } }
-  var scriptFile = ""
-    set(value) { if (field != value) { field = value; giveScript() } }
-  var scriptSource = ""
-    set(value) { if (field != value) { field = value; giveScript() } }
-  var given = ""
-    set(value) { if (field != value) { field = value; giveGiven() } }
+  var moduleName = ""
+    set(value) { if (field != value) { field = value; giveModule() } }
+  var moduleEntry = ""
+    set(value) { if (field != value) { field = value; giveModule() } }
+  var moduleFiles = ""
+    set(value) { if (field != value) { field = value; giveModule() } }
+  var moduleKept = ""
+    set(value) { if (field != value) { field = value; giveKept() } }
 
   private val surfaceView = SurfaceView(context)
   private var host: TileHost? = null
@@ -204,23 +239,25 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
 
   private fun attach() {
     val key = instance ?: return
-    val next = TileHost.all.getOrPut(key) { TileHost() }
+    val next = TileHost.all.getOrPut(key) { TileHost(key) }
     if (next === host) return
     host?.let { it.shown = false; it.onAsk = null; it.surfaceGone() }
     host = next
     next.onAsk = { asks -> onAsk(mapOf("asks" to asks)) }
-    giveScript()
-    giveGiven()
+    giveKept()
+    giveModule()
     if (holderReady) giveSurface()
     look()
+    onReady(emptyMap())
   }
 
-  private fun giveScript() {
-    if (scriptSource.isNotEmpty()) host?.setScript(scriptFile, scriptSource)
+  private fun giveModule() {
+    if (moduleName.isEmpty() || moduleEntry.isEmpty() || moduleFiles.isEmpty()) return
+    host?.setModule(moduleName, moduleEntry, moduleFiles)
   }
 
-  private fun giveGiven() {
-    if (given.isNotEmpty()) host?.setGiven(given)
+  private fun giveKept() {
+    if (moduleKept.isNotEmpty()) host?.setKept(moduleKept)
   }
 
   private fun giveSurface() {

@@ -14,7 +14,7 @@ enum Op {
     Fill(Vec<[f32; 2]>, u32),
 }
 
-/// A display list a script fills and `ui.canvas{ draw = name }` paints.
+/// A display list a script fills and `ui.canvas({ key = name })` paints.
 pub(crate) struct List {
     ops: Vec<Op>,
     pub(crate) size: [f32; 2],
@@ -185,7 +185,7 @@ fn bounds(pts: &[[f32; 2]]) -> [f32; 4] {
     [x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)]
 }
 
-/// What `tile.canvas(name)` gives a script.
+/// What `attn.canvas(key)` gives a script.
 #[derive(Clone)]
 pub(crate) struct Canvas(pub(crate) Shared);
 

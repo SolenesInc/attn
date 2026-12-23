@@ -402,14 +402,14 @@ final class PhoneProof: XCTestCase {
     allowNotifications()
     let tile = element("identifier == 'tile-proof-view'")
     XCTAssertTrue(tile.waitForExistence(timeout: 60), "no tile proof view: was the app built with ATTN_TILE_PROOF=1?")
-    XCTAssertTrue(element("label == 'answers 0, last none'").waitForExistence(timeout: 10), "the proof screen shows answers before any touch")
+    XCTAssertTrue(element("label == 'saved order none'").waitForExistence(timeout: 10), "the board saved an order before any touch")
     shot("tile")
     shootDuringHold("tile-drag-hold")
-    let card = tile.coordinate(withNormalizedOffset: CGVector(dx: 0.135, dy: 0.15))
-    card.press(forDuration: 0.2, thenDragTo: tile.coordinate(withNormalizedOffset: CGVector(dx: 0.38, dy: 0.3)), withVelocity: .slow, thenHoldForDuration: 3)
-    let answered = element("label == 'answers 2, last moves 1'")
-    if !answered.waitForExistence(timeout: 10) { print(app.debugDescription) }
-    XCTAssertTrue(answered.exists, "the drag did not reach the script: it answered no move")
+    let card = tile.coordinate(withNormalizedOffset: CGVector(dx: 0.135, dy: 0.22))
+    card.press(forDuration: 0.2, thenDragTo: tile.coordinate(withNormalizedOffset: CGVector(dx: 0.38, dy: 0.22)), withVelocity: .slow, thenHoldForDuration: 3)
+    let saved = element("label == 'saved order c-2 c-3 | c-1 c-4 c-5 | c-6 c-7 | c-8'")
+    if !saved.waitForExistence(timeout: 10) { print(app.debugDescription) }
+    XCTAssertTrue(saved.exists, "the drag did not reach the script: it saved no move")
     shot("tile-moved")
 
     let pulse = element("identifier == 'tile-proof-pulse'")

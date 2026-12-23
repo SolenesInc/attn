@@ -164,7 +164,7 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 		"bus_consumers":                   "home-wide durable bus consumers",
 		"bus_events":                      "home-wide durable event log",
 		"delegation_preference_revisions": "home-wide delegation preferences",
-		"document_collections":            "collection catalog (verified separately for views/<profile> drops)",
+		"document_collections":            "collection catalog, shared by every profile",
 		"garden_seed_event_receipts":      "home-wide event receipts keyed by bus event seq",
 		"github_hosts":                    "home-wide GitHub hosts",
 		"kept_conversations":              "archive keyed by agent+resume_id (pins cleaned per profile)",
@@ -223,9 +223,6 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 		occID       string
 		runID       string
 		artifactID  string
-		viewNS      string
-		viewCol     string
-		viewDocID   string
 		customDocID string
 	}
 
@@ -283,9 +280,6 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 			occID:       "occ-" + tag,
 			runID:       "run-" + tag,
 			artifactID:  "art-" + tag,
-			viewNS:      "views/" + profileID,
-			viewCol:     "board_items",
-			viewDocID:   "vdoc-" + tag,
 			customDocID: "cdoc-" + tag,
 		}
 		mustExec(`INSERT INTO sessions (id, user_label, agent, directory, profile_id, closed_at, close_reason, host) VALUES (?, ?, 'claude', ?, ?, ?, 'done', ?)`,
@@ -328,13 +322,6 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 			Model:     "sonnet",
 		})
 		putDoc(customPluginSchema, f.customDocID, map[string]any{"profile_id": profileID, "title": "Plugin item " + tag})
-
-		viewSchema := defineSchema(docstore.CollectionSchema{
-			Namespace:  f.viewNS,
-			Collection: f.viewCol,
-			Text:       []string{"note"},
-		})
-		putDoc(viewSchema, f.viewDocID, map[string]any{"note": "View doc " + tag})
 
 		return f
 	}
@@ -424,24 +411,6 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 		},
 		"vents": func(f profileFixture) {
 			mustExec(`INSERT INTO vents (id, profile_id, session_id, turn, text, context, created_at) VALUES (?, ?, ?, '1:1', 'ouch', '{}', ?)`, "vent-"+f.tag, f.profileID, f.sessionID, now)
-		},
-		"view_drafts": func(f profileFixture) {
-			mustExec(`INSERT INTO view_drafts (host, path, row, part, answer_json, profile_id) VALUES (?, ?, 'r1', 'p1', '{}', ?)`, selfID, "/tmp/view-"+f.tag+".md", f.profileID)
-		},
-		"view_files": func(f profileFixture) {
-			mustExec(`INSERT INTO view_files (profile_id, name, version, file, content) VALUES (?, ?, 1, 'view.md', X'6869')`, f.profileID, "v-"+f.tag)
-		},
-		"view_sends": func(f profileFixture) {
-			mustExec(`INSERT INTO view_sends (host, path, sent_at, responses, told, profile_id) VALUES (?, ?, ?, '[]', 1, ?)`, selfID, "/tmp/view-"+f.tag+".md", now, f.profileID)
-		},
-		"view_started": func(f profileFixture) {
-			mustExec(`INSERT INTO view_started (profile_id, view, machine_id, line, script_sha256, started_at) VALUES (?, ?, ?, 'echo ok', 'abc', ?)`, f.profileID, "v-"+f.tag, selfID, now)
-		},
-		"view_versions": func(f profileFixture) {
-			mustExec(`INSERT INTO view_versions (profile_id, name, version, saved_at) VALUES (?, ?, 1, ?)`, f.profileID, "v-"+f.tag, now)
-		},
-		"views": func(f profileFixture) {
-			mustExec(`INSERT INTO views (profile_id, name, version, machine_id) VALUES (?, ?, 1, ?)`, f.profileID, "v-"+f.tag, selfID)
 		},
 	}
 
@@ -921,12 +890,6 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 		}
 	}
 
-	if _, found, err := s.DocumentCollection(sideFix.viewNS, sideFix.viewCol); err != nil || found {
-		t.Errorf("views/<side> collection survived DeleteProfile: found=%v err=%v", found, err)
-	}
-	if _, found, err := s.DocumentCollection(homeFix.viewNS, homeFix.viewCol); err != nil || !found {
-		t.Errorf("views/<home> collection missing after DeleteProfile: found=%v err=%v", found, err)
-	}
 	var unretiredCrew int
 	if err := s.home.db.QueryRow(`SELECT COUNT(*) FROM crew_members WHERE profile_id = ? AND (retired_at = '' OR latest_session != '')`, side.ID).Scan(&unretiredCrew); err != nil {
 		t.Fatal(err)
@@ -971,11 +934,11 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 	}
 	docRows.Close()
 
-	sideNeedles := []string{side.ID, sideFix.seedID, sideFix.sessionID, sideFix.memberKey, sideFix.viewDocID, sideFix.customDocID}
+	sideNeedles := []string{side.ID, sideFix.seedID, sideFix.sessionID, sideFix.memberKey, sideFix.customDocID}
 	for _, table := range remainingDocTables {
 		if strings.HasSuffix(table, "_text") {
 			var sideHits int
-			for _, needle := range []string{sideFix.seedID, "note-side", sideFix.customDocID, sideFix.viewDocID} {
+			for _, needle := range []string{sideFix.seedID, "note-side", sideFix.customDocID} {
 				if err := s.home.db.QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM "%s" WHERE id = ?`, table), needle).Scan(&sideHits); err != nil {
 					t.Fatalf("count %s for %s: %v", table, needle, err)
 				}

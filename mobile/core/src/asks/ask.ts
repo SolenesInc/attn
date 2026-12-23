@@ -127,9 +127,7 @@ export const PhoneAsk = Schema.Struct({
     }),
   ),
   tooLarge: Schema.NullOr(Schema.Struct({ bytes: Schema.Finite, limit: Schema.Finite })),
-  files: Schema.Array(
-    Schema.Struct({ text: Schema.String, machine: Schema.String, path: Schema.String, view: Schema.Boolean }),
-  ),
+  files: Schema.Array(Schema.Struct({ text: Schema.String, machine: Schema.String, path: Schema.String })),
   commands: Schema.Array(Schema.Struct({ text: Schema.String, machine: Schema.String, path: Schema.String })),
   runsAt: Schema.NullOr(Schema.Struct({ machine: Schema.String, path: Schema.String })),
   commandBlocks: Schema.NullOr(Schema.Array(CommandBlock)),
@@ -208,12 +206,7 @@ export const fromHomeGatewayAsk = (ask: HomeGatewayAsk): PhoneAsk => ({
     ask.too_large_bytes !== undefined
       ? { bytes: ask.too_large_bytes, limit: ask.max_frame_bytes ?? 0 }
       : null,
-  files: (ask.files ?? []).map(({ text, machine, path }) => ({
-    text,
-    machine,
-    path,
-    view: (ask.views ?? []).includes(text),
-  })),
+  files: (ask.files ?? []).map(({ text, machine, path }) => ({ text, machine, path })),
   commands: (ask.commands ?? []).map(({ text, machine, path }) => ({ text, machine, path })),
   runsAt: ask.runs_at ? { machine: ask.runs_at.machine, path: ask.runs_at.path } : null,
   commandBlocks: ask.command_blocks

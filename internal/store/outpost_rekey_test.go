@@ -73,12 +73,7 @@ func TestPinOutpostRekeyMovesEveryMachineReference(t *testing.T) {
 		mustExec(`INSERT INTO file_activity (profile_id, host, path, source, last_at, count, use_score) VALUES (?, ?, '/srv/app/a.go', 'opened', ?, 1, 1.0)`, home.ID, host, now)
 		mustExec(`INSERT INTO markdown_annotation_drafts (host, path, annotations_json, generation, updated_at) VALUES (?, '/srv/app/README.md', '[]', 1, ?)`, host, now)
 		mustExec(`INSERT INTO code_nav_setups (host, repository, language, session_id) VALUES (?, '/srv/app', 'go', ?)`, host, openSess)
-		mustExec(`INSERT INTO view_drafts (profile_id, host, path, row, part, answer_json) VALUES (?, ?, '/srv/app/view.md', 'r1', 'p1', '{}')`, home.ID, host)
-		mustExec(`INSERT INTO view_sends (profile_id, host, path, sent_at, responses, told) VALUES (?, ?, '/srv/app/view.md', ?, '{}', 1)`, home.ID, host, now)
 		mustExec(`INSERT INTO repository_choices (identity, host, pinned, default_clone) VALUES (?, ?, 1, '/srv/app')`, "repo-"+tag, host)
-		mustExec(`INSERT INTO views (profile_id, name, version, machine_id, folder, folder_version) VALUES (?, ?, 1, ?, '/srv/view', 1)`, home.ID, "view-"+tag, host)
-		mustExec(`INSERT INTO view_started (profile_id, view, machine_id, line, script_sha256, started_at) VALUES (?, ?, ?, 'echo 1', 'sha', ?)`, home.ID, "view-"+tag, host, now)
-		mustExec(`INSERT INTO attachments (attachment_id, profile_id, owner_kind, owner_id, name, state) VALUES (?, ?, 'view', ?, 'pic.png', 'ready')`, "att-"+tag, home.ID, home.ID+":"+host+":/srv/app/view.md")
 		mustExec(`INSERT INTO live_docs (path, written_rev, written) VALUES (?, 1, 'hello')`, docKey)
 		mustExec(`INSERT INTO live_doc_ops (path, rev, entry) VALUES (?, 1, '{}')`, docKey)
 		mustExec(`INSERT INTO attndoc_sidecar (profile_id, doc_key, rev, state, updated_at) VALUES (?, ?, 1, '{}', ?)`, home.ID, sidecarKey, now)
@@ -244,19 +239,8 @@ func TestPinOutpostRekeyMovesEveryMachineReference(t *testing.T) {
 			}
 		}
 	}
-	if checkedMachineCols < 13 {
-		t.Fatalf("checked only %d host/machine_id columns, expected at least 13", checkedMachineCols)
-	}
-
-	var rekeyedFolderVersion, otherFolderVersion int
-	if err := s.home.db.QueryRow(`SELECT folder_version FROM views WHERE profile_id = ? AND name = 'view-old'`, home.ID).Scan(&rekeyedFolderVersion); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.home.db.QueryRow(`SELECT folder_version FROM views WHERE profile_id = ? AND name = 'view-other'`, home.ID).Scan(&otherFolderVersion); err != nil {
-		t.Fatal(err)
-	}
-	if rekeyedFolderVersion != 0 || otherFolderVersion != 1 {
-		t.Fatalf("views folder_version after rekey: rekeyed=%d (want 0), other=%d (want 1)", rekeyedFolderVersion, otherFolderVersion)
+	if checkedMachineCols < 10 {
+		t.Fatalf("checked only %d host/machine_id columns, expected at least 10", checkedMachineCols)
 	}
 
 	if intent, ok := s.LaunchIntent(cmdSess); !ok || intent.Command == nil || intent.Command.OutpostID != newID {
@@ -288,13 +272,6 @@ func TestPinOutpostRekeyMovesEveryMachineReference(t *testing.T) {
 		}
 	}
 
-	var ownerID string
-	if err := s.home.db.QueryRow(`SELECT owner_id FROM attachments WHERE attachment_id = 'att-old'`).Scan(&ownerID); err != nil {
-		t.Fatal(err)
-	}
-	if want := home.ID + ":" + newID + ":/srv/app/view.md"; ownerID != want {
-		t.Fatalf("view attachment owner_id = %q, want %q", ownerID, want)
-	}
 	var resolvedHost string
 	if err := s.home.db.QueryRow(`SELECT json_extract(request_json, '$.resolved_host') FROM delegation_operations WHERE operation_id = 'op-old'`).Scan(&resolvedHost); err != nil {
 		t.Fatal(err)

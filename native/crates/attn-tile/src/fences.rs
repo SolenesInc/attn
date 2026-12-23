@@ -29,8 +29,6 @@ pub(crate) const OPS: usize = 50_000;
 /// The worst frame beside a cut entry was 9.1 ms. A frame past this was late for more than the
 /// tiles' doing, such as a first layout, a resize or waking from sleep, so no tile pays the rest.
 pub(crate) const CHARGE_MS: f64 = 16.0;
-/// Board keeps its column order and Game its best score: a few hundred bytes.
-pub(crate) const STATE_BYTES: usize = 64 << 10;
 /// The least time between two saves of what screens keep on the machine. A save rewrites the
 /// preferences file: 6 ms median and 60 ms p99 on an M5 Mac under load (2026-12-22), so a timer
 /// that writes every frame costs the window under 1% of its time.
@@ -59,7 +57,6 @@ pub(crate) fn is_fence(message: &str) -> bool {
         "(watchdog)",
         "(node limit)",
         "(draw limit)",
-        "(state limit)",
         "not enough memory",
     ]
     .iter()

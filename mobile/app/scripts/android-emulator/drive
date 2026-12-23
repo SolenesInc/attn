@@ -11,7 +11,7 @@ and saves a screenshot after each step.
 
   tile  screenshots the Board tile in the native tile view, drags its first
         card to the next column (tile-drag-hold.png is taken mid-drag) and
-        waits until the screen shows the script's answers for the move. Then
+        waits until the screen shows the card order the board saved. Then
         it scrolls the pulse tile, which animates, out of its scroll view, and
         later covers it with the Cover button. Each time, the pulse tile's
         frame count must stand still while it is hidden, and the tile must
@@ -97,12 +97,12 @@ tile() {
   adb shell am force-stop "$package"
   adb shell am start -W -n "$package/.MainActivity" >/dev/null
   wait_for 'resource-id="tile-proof-view"' 60 || { echo "tile: no tile proof view: was the app built with ATTN_TILE_PROOF=1?" >&2; return 1; }
-  wait_for 'content-desc="answers 0, last none"' 10 || { echo "tile: the proof screen shows answers before any touch" >&2; return 1; }
+  wait_for 'content-desc="saved order none"' 10 || { echo "tile: the board saved an order before any touch" >&2; return 1; }
   shot tile
   local view from to
   view=$(bounds_of tile-proof-view)
-  from=$(at "$view" 0.135 0.15)
-  to=$(at "$view" 0.38 0.3)
+  from=$(at "$view" 0.135 0.22)
+  to=$(at "$view" 0.38 0.22)
   adb shell input motionevent DOWN $from
   local x y tx ty i
   read -r x y <<<"$from"
@@ -112,8 +112,8 @@ tile() {
   done
   shot tile-drag-hold
   adb shell input motionevent UP $to
-  if ! wait_for 'content-desc="answers 2, last moves 1"' 10; then
-    echo "tile: the drag did not reach the script: it answered no move" >&2
+  if ! wait_for 'content-desc="saved order c-2 c-3 | c-1 c-4 c-5 | c-6 c-7 | c-8"' 10; then
+    echo "tile: the drag did not reach the script: it saved no move" >&2
     return 1
   fi
   shot tile-moved

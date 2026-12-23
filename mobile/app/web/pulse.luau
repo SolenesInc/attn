@@ -1,27 +1,27 @@
 local ui = require("@rune/ui")
-local tile = require("@attn/tile")
+local attn = require("@attn/attn")
+local store = require("@attn/store")
 
 local frames = 0
 local elapsed = 0
-local unanswered = 0
+local unsaid = 0
+local shown = 0
 local beat = ui.live(1)
 
-tile.changed:Connect(function(name, value)
-	if name == "shown" then
-		tile.answer("away", value.away)
-	end
-end)
-
-tile.animate(true)
+attn.everyFrame(true)
 
 return {
+	reappear = function(away: number)
+		shown += 1
+		store.put("shown", { times = shown, away = away })
+	end,
 	frame = function(dt: number)
 		frames += 1
 		elapsed += dt
-		unanswered += dt
-		if unanswered >= 2 then
-			unanswered = 0
-			tile.answer("frames", frames)
+		unsaid += dt
+		if unsaid >= 2 then
+			unsaid = 0
+			store.put("frames", frames)
 		end
 		beat:set(1 + 0.3 * math.sin(elapsed * 6))
 		return false

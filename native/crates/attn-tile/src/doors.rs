@@ -5,28 +5,20 @@ use std::rc::Rc;
 use rune_luau::mlua;
 use rune_luau::{Completer, Data, Host};
 
-use crate::Ask;
 use crate::canvas::{Canvas, List, Shared};
 use crate::fences;
 use crate::inks::Inks;
 use crate::screen::Screen;
 use crate::store::{Change, Path};
 
-/// What one tile's or module screen's script reaches: `@attn/tile` for a view's tile, `@attn/attn`
-/// for a module screen.
+/// What one module screen's script reaches through `@attn/attn`.
 #[derive(Default)]
 pub(crate) struct Doors {
-    pub(crate) values: BTreeMap<String, Data>,
-    pub(crate) answers: BTreeMap<String, Data>,
-    pub(crate) commands: Vec<String>,
-    pub(crate) state: BTreeMap<String, Data>,
-    pub(crate) state_bytes: usize,
     pub(crate) size: [f32; 2],
     pub(crate) dark: bool,
     pub(crate) inks: Rc<Inks>,
     pub(crate) user_event: bool,
     pub(crate) passive: bool,
-    pub(crate) asks: Vec<Ask>,
     pub(crate) calls: Vec<Call>,
     pub(crate) focus: Option<(String, bool)>,
     pub(crate) reveal: Option<String>,
@@ -60,7 +52,7 @@ pub(crate) struct Doors {
     /// Whether the last render of a module's screen returned nil.
     pub(crate) returned_nil: bool,
     /// What leads the key of each part a module screen draws, so a key names a part within its
-    /// own drawing; empty for a view.
+    /// own drawing.
     pub(crate) lead: String,
     pub(crate) fence_hits: Vec<String>,
     pub(crate) cleared: Vec<(String, String)>,
@@ -161,9 +153,6 @@ impl Doors {
 
     pub(crate) fn restart(&mut self) {
         *self = Doors {
-            values: std::mem::take(&mut self.values),
-            answers: std::mem::take(&mut self.answers),
-            commands: std::mem::take(&mut self.commands),
             size: self.size,
             dark: self.dark,
             inks: self.inks.clone(),
@@ -172,131 +161,6 @@ impl Doors {
             ..Doors::default()
         };
     }
-}
-
-pub(crate) fn bind(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
-    let lua = host.lua();
-    let m = lua.create_table()?;
-
-    let d = doors.clone();
-    m.set(
-        "value",
-        lua.create_function(move |_, name: String| {
-            Ok(d.borrow().values.get(&name).cloned().unwrap_or_default())
-        })?,
-    )?;
-    m.set("changed", host.signal("changed")?)?;
-
-    let d = doors.clone();
-    m.set(
-        "answer",
-        lua.create_function(move |_, (name, value): (String, Data)| {
-            let mut d = d.borrow_mut();
-            d.answers.insert(name.clone(), value.clone());
-            d.asks
-                .retain(|ask| !matches!(ask, Ask::Answer { name: had, .. } if *had == name));
-            d.asks.push(Ask::Answer { name, value });
-            Ok(())
-        })?,
-    )?;
-    let d = doors.clone();
-    m.set(
-        "answers",
-        lua.create_function(move |_, ()| Ok(Data::Map(d.borrow().answers.clone())))?,
-    )?;
-
-    let d = doors.clone();
-    m.set(
-        "state",
-        lua.create_function(move |_, key: String| {
-            Ok(d.borrow().state.get(&key).cloned().unwrap_or_default())
-        })?,
-    )?;
-    let d = doors.clone();
-    m.set(
-        "setState",
-        lua.create_function(move |_, (key, value): (String, Data)| {
-            let mut d = d.borrow_mut();
-            let had = d.state.get(&key).map_or(0, |v| key.len() + weight(v));
-            let bytes = d.state_bytes - had + key.len() + weight(&value);
-            if bytes > fences::STATE_BYTES {
-                return Err(mlua::Error::runtime(format!(
-                    "tile.setState: a tile keeps at most {} KB of state (state limit)",
-                    fences::STATE_BYTES >> 10
-                )));
-            }
-            d.state_bytes = bytes;
-            d.state.insert(key, value);
-            Ok(())
-        })?,
-    )?;
-
-    let d = doors.clone();
-    m.set(
-        "box",
-        lua.create_function(move |lua, ()| {
-            let [w, h] = d.borrow().size;
-            let t = lua.create_table()?;
-            t.set("w", w)?;
-            t.set("h", h)?;
-            Ok(t)
-        })?,
-    )?;
-
-    let d = doors.clone();
-    m.set(
-        "run",
-        lua.create_function(move |_, (command, args): (String, Option<Data>)| {
-            let mut d = d.borrow_mut();
-            if !d.user_event {
-                return Err(mlua::Error::runtime(format!(
-                    "tile.run(\"{command}\"): a command runs once, from the user's own press or key"
-                )));
-            }
-            if !d.commands.contains(&command) {
-                return Err(mlua::Error::runtime(format!(
-                    "tile.run: the view declares no command \"{command}\""
-                )));
-            }
-            d.user_event = false;
-            d.asks.push(Ask::Run {
-                command,
-                args: args.unwrap_or_default(),
-            });
-            Ok(())
-        })?,
-    )?;
-
-    let d = doors.clone();
-    m.set(
-        "canvas",
-        lua.create_function(move |_, name: Option<String>| {
-            let list = d.borrow_mut().canvas(name.as_deref().unwrap_or("canvas"));
-            list.map(Canvas).ok_or_else(|| {
-                crate::canvas::limit(&format!(
-                    "a tile draws on at most {} canvases",
-                    fences::CANVASES
-                ))
-            })
-        })?,
-    )?;
-    let d = doors.clone();
-    m.set(
-        "animate",
-        lua.create_function(move |_, on: bool| {
-            d.borrow_mut().animate = on;
-            Ok(())
-        })?,
-    )?;
-    let d = doors;
-    m.set(
-        "key",
-        lua.create_function(move |_, name: String| {
-            Ok(d.borrow().held.contains(&name.to_lowercase()))
-        })?,
-    )?;
-
-    host.register_module("@attn/tile", m)
 }
 
 /// Binds `@attn/attn`: `attn.run(command, args)` runs one of attn's own commands from the person's
@@ -310,7 +174,7 @@ pub(crate) fn bind(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
 /// after the handler waited on `attn.run` or a store write only if the person has not typed in that
 /// field since the press; `attn.text(key)` is the text of that field; `attn.subject()` is what the
 /// screen was opened for, or nil; `attn.drawing()` names the drawing, the same across versions.
-pub(crate) fn bind_attn(
+pub(crate) fn bind(
     host: &Host<'_>,
     doors: SharedDoors,
     screen: Rc<Screen>,
@@ -620,18 +484,4 @@ fn put_change(lua: &mlua::Lua, args: mlua::MultiValue) -> mlua::Result<Change> {
 fn remove_change(_: &mlua::Lua, args: mlua::MultiValue) -> mlua::Result<Change> {
     let values: Vec<mlua::Value> = args.into_iter().collect();
     Ok(Change::remove(parse_parts("store.remove", &values)?))
-}
-
-fn weight(value: &Data) -> usize {
-    match value {
-        Data::String(s) => 16 + s.len(),
-        Data::List(items) => 16 + items.iter().map(weight).sum::<usize>(),
-        Data::Map(fields) => {
-            16 + fields
-                .iter()
-                .map(|(k, v)| 16 + k.len() + weight(v))
-                .sum::<usize>()
-        }
-        _ => 16,
-    }
 }

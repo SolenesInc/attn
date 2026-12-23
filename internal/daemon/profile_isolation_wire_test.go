@@ -1462,47 +1462,6 @@ func TestR1RegressionFailClosedSocketAndBroadcastIsolation(t *testing.T) {
 			}
 		}
 
-		hdb, err := sql.Open("sqlite3", filepath.Join(w.Dir, "home.db"))
-		if err != nil {
-			t.Fatalf("open home.db: %v", err)
-		}
-		if _, err := hdb.Exec(`INSERT INTO document_collections (namespace, collection, fields_json, updated_at) VALUES (?, 'secret_store', '[]', '2026-01-01T00:00:00Z')`, "views/"+side.ID); err != nil {
-			hdb.Close()
-			t.Fatalf("seed foreign view collection: %v", err)
-		}
-		hdb.Close()
-
-		docColsResp := sendSocketRaw(t, w.World, struct {
-			protocol.DocCollectionsMessage
-			CallerID protocol.TerminalID `json:"caller_id"`
-		}{
-			DocCollectionsMessage: protocol.DocCollectionsMessage{Cmd: protocol.CmdDocCollections},
-			CallerID:              termA,
-		})
-		if !docColsResp.Ok || docColsResp.DocCollectionsResult == nil {
-			t.Fatalf("doc_collections failed: err=%q resp=%+v", protocol.Deref(docColsResp.Error), docColsResp)
-		}
-		for _, col := range docColsResp.DocCollectionsResult.Collections {
-			if strings.HasPrefix(col.Namespace, "views/"+side.ID) {
-				t.Errorf("Profile A doc_collections leaked foreign namespace %s/%s", col.Namespace, col.Collection)
-			}
-		}
-		docColsB := sendSocketRaw(t, w.World, struct {
-			protocol.DocCollectionsMessage
-			CallerID protocol.TerminalID `json:"caller_id"`
-		}{
-			DocCollectionsMessage: protocol.DocCollectionsMessage{Cmd: protocol.CmdDocCollections},
-			CallerID:              termB,
-		})
-		if !docColsB.Ok || docColsB.DocCollectionsResult == nil {
-			t.Fatalf("Profile B doc_collections failed: %+v", docColsB)
-		}
-		if !slices.ContainsFunc(docColsB.DocCollectionsResult.Collections, func(c protocol.DocumentCollectionSchema) bool {
-			return c.Namespace == "views/"+side.ID && c.Collection == "secret_store"
-		}) {
-			t.Errorf("Profile B doc_collections missing own namespace views/%s/secret_store: %+v", side.ID, docColsB.DocCollectionsResult.Collections)
-		}
-
 		setSetting(t, appA, "machines_enabled", "true")
 		endEachWindow(w, machinevitals.ProcessWindowTimer)
 		procRes := testworld.Request(appA, protocol.MachineProcessesMessage{

@@ -1,10 +1,10 @@
 --!strict
 -- Hostile: each frame burns 50 ms of CPU before it draws.
 local ui = require("@rune/ui")
-local tile = require("@attn/tile")
+local attn = require("@attn/attn")
 
 local frames = 0
-tile.animate(true)
+attn.everyFrame(true)
 
 return {
 	frame = function(dt: number)
@@ -15,7 +15,7 @@ return {
 		end
 		frames += 1
 	end,
-	render = function(view)
+	render = function()
 		return ui.col({ grow = 1, pad = 16, gap = 8 }, {
 			ui.text("A frame callback that takes 50 ms", { size = 14, weight = "semibold" }),
 			ui.text(`{frames} frames finished`, { size = 13, color = "text-2", tabular = true }),

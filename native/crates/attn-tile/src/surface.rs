@@ -1049,7 +1049,7 @@ impl<S: 'static> Walk<'_, S> {
                 };
                 let handled = key_action(&screen, k);
                 if handled {
-                    crate::host::flush_doors_focus(&doors, Some(&screen), tx);
+                    crate::host::flush_doors_focus(&doors, &screen, tx);
                 }
                 handled
             })
@@ -1252,7 +1252,7 @@ impl<S: 'static> Walk<'_, S> {
                 };
                 let handled = key_action(&screen, k);
                 if handled {
-                    crate::host::flush_doors_focus(&doors, Some(&screen), tx);
+                    crate::host::flush_doors_focus(&doors, &screen, tx);
                 }
                 handled
             })

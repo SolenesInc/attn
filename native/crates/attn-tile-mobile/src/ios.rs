@@ -151,28 +151,6 @@ pub unsafe extern "C" fn attn_tile_view_set_dark(v: *mut View, dark: bool) {
 }
 
 /// # Safety
-/// `v` is a live view from `attn_tile_view_new`; `file` and `source` are NUL-terminated.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn attn_tile_view_set_script(
-    v: *mut View,
-    file: *const c_char,
-    source: *const c_char,
-) {
-    // SAFETY: as the function's contract says.
-    view!(v).set_script(unsafe { text(file) }, unsafe { text(source) });
-}
-
-/// # Safety
-/// `v` is a live view from `attn_tile_view_new`; `given` is NUL-terminated JSON.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn attn_tile_view_set_given(v: *mut View, given: *const c_char) {
-    // SAFETY: as the function's contract says.
-    if let Err(e) = view!(v).set_given(unsafe { text(given) }) {
-        log(&format!("given is not JSON: {e}"));
-    }
-}
-
-/// # Safety
 /// `v` is a live view from `attn_tile_view_new`; `name` and `entry` are NUL-terminated and
 /// `files` is a NUL-terminated JSON object of each file's path and text.
 #[unsafe(no_mangle)]

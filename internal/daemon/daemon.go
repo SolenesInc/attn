@@ -3074,7 +3074,7 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	case protocol.CmdDocUndefine:
 		d.handleDocUndefine(conn, msg.(*protocol.DocUndefineMessage))
 	case protocol.CmdDocCollections:
-		d.handleDocCollections(conn, msg.(*protocol.DocCollectionsMessage), callerProfile)
+		d.handleDocCollections(conn, msg.(*protocol.DocCollectionsMessage))
 	case protocol.CmdDocPut:
 		d.handleDocPut(conn, msg.(*protocol.DocPutMessage))
 	case protocol.CmdDocGet:

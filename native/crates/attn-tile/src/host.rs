@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -22,34 +22,10 @@ use crate::store::{Change, Touched};
 use crate::surface;
 use crate::times::{ChangeSummary, ChangeTimes};
 
-/// A tile's script in one file.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct OneFile {
-    pub file: String,
-    pub source: String,
-}
-
-/// What a script asked of attn, which the app carries out as its other parts' doors do.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Ask {
-    Answer { name: String, value: Data },
-    Run { command: String, args: Data },
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Asked<K = String> {
-    pub tile: K,
-    pub ask: Ask,
-}
-
-/// What the view gives its script, which the host asks for again when its version moves.
+/// What a module screen is drawn with: the light or dark scheme, and what it was opened for.
 #[derive(Clone, Debug, Default)]
 pub struct Given {
-    pub values: BTreeMap<String, Data>,
-    pub answers: BTreeMap<String, Data>,
-    pub commands: Vec<String>,
     pub dark: bool,
-    pub reduced_motion: bool,
     pub subject: Data,
 }
 
@@ -78,7 +54,6 @@ pub struct Raised {
 #[derive(Debug)]
 pub struct Follow<K = String> {
     pub changed: bool,
-    pub asked: Vec<Asked<K>>,
     pub called: Vec<Called<K>>,
     /// The data screens keep on this machine that the host saves now.
     pub saved: Vec<Saved>,
@@ -88,7 +63,6 @@ impl<K> Default for Follow<K> {
     fn default() -> Follow<K> {
         Follow {
             changed: false,
-            asked: Vec::new(),
             called: Vec::new(),
             saved: Vec::new(),
         }
@@ -188,11 +162,10 @@ impl std::fmt::Debug for Outcome {
     }
 }
 
-/// A tile's script: a view's one file, a module's files and the screen that starts them, or the
+/// A tile's script: a module's files and the screen that starts them, or the
 /// one line a surface screen runs to draw the surface its module keeps under `from`.
 #[derive(Clone)]
 enum Source {
-    View(OneFile),
     Module {
         module: String,
         entry: String,
@@ -210,14 +183,12 @@ const PERSONS_ACTS: [&str; 3] = ["press", "middle-press", "link"];
 impl Source {
     fn module(&self) -> String {
         match self {
-            Source::View(_) => String::new(),
             Source::Module { module, .. } | Source::Surface { module, .. } => module.clone(),
         }
     }
 
     fn file(&self) -> &str {
         match self {
-            Source::View(part) => &part.file,
             Source::Module { entry, .. } => entry,
             Source::Surface { .. } => SURFACE_SCREEN,
         }
@@ -236,7 +207,6 @@ impl Source {
                 })
         };
         match self {
-            Source::View(part) => Some(part.file.clone()),
             Source::Module { entry, files, .. } => Some(
                 (files.keys().find(|path| names(path)))
                     .unwrap_or(entry)
@@ -248,7 +218,6 @@ impl Source {
 
     fn sources(&self) -> Sources {
         match self {
-            Source::View(part) => Sources::new().with(&part.file, part.source.as_str()),
             Source::Module { files, .. } => {
                 files.iter().fold(Sources::new(), |sources, (path, text)| {
                     sources.with(path, text.as_str())
@@ -267,7 +236,6 @@ impl Source {
 
     fn same(&self, other: &Source) -> bool {
         match (self, other) {
-            (Source::View(a), Source::View(b)) => a.source == b.source && a.file == b.file,
             (
                 Source::Module {
                     module: ma,
@@ -339,16 +307,11 @@ struct Tile<K> {
     hidden_at: Cell<f64>,
     away: Cell<Option<f64>>,
     last_frame: Cell<Option<f64>>,
-    missed: RefCell<BTreeSet<String>>,
     told_size: Cell<[f32; 2]>,
     start_ms: Cell<f64>,
     starts: Cell<u64>,
-    givens: Cell<u64>,
-    given_version: Cell<u64>,
-    reduced_motion: Cell<bool>,
     inks_given: Cell<u64>,
     quiet: Cell<u64>,
-    heard_revision: Cell<u64>,
 }
 
 impl<K> Tile<K> {
@@ -397,38 +360,12 @@ impl<K> Tile<K> {
         *self.life.borrow_mut() = life;
     }
 
-    /// Takes what the view gives the script.
-    fn take(&self, given: &Given) {
-        self.reduced_motion.set(given.reduced_motion);
-        self.hear(&given.values);
+    fn draw_dark(&self, dark: bool) {
         let mut d = self.doors.borrow_mut();
-        if d.answers != given.answers || d.commands != given.commands || d.dark != given.dark {
-            self.givens.set(self.givens.get().wrapping_add(1));
+        d.dark = dark;
+        for list in d.canvases.values() {
+            list.borrow_mut().dark = dark;
         }
-        d.answers.clone_from(&given.answers);
-        d.commands.clone_from(&given.commands);
-        if d.dark != given.dark {
-            d.dark = given.dark;
-            for list in d.canvases.values() {
-                list.borrow_mut().dark = given.dark;
-            }
-        }
-    }
-
-    /// Takes the view's values, keeping each that changed for its next turn to tell the script.
-    fn hear(&self, values: &BTreeMap<String, Data>) {
-        let mut d = self.doors.borrow_mut();
-        if d.values == *values {
-            return;
-        }
-        self.givens.set(self.givens.get().wrapping_add(1));
-        let mut missed = self.missed.borrow_mut();
-        for (name, value) in values {
-            if d.values.get(name) != Some(value) {
-                missed.insert(name.clone());
-            }
-        }
-        d.values.clone_from(values);
     }
 }
 
@@ -519,34 +456,11 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .is_some_and(|tile| !tile.doors.borrow().popovers.is_empty())
     }
 
-    /// The body of the tile drawn at `key`, whose elements are keyed by `name`: its script's
-    /// elements, or attn's card when the script failed or was stopped. Starts the script the
-    /// first time, and reloads it when its source changed.
-    ///
-    /// `given` is asked for only when `version` differs from the version it last gave, so a
-    /// tile that draws every frame converts the view's data only when it changes.
-    pub fn draw(
-        &self,
-        key: &K,
-        name: &str,
-        script: &OneFile,
-        version: u64,
-        given: impl FnOnce() -> Given,
-    ) -> El {
-        self.draw_source(
-            key,
-            name,
-            Source::View(script.clone()),
-            version,
-            None,
-            given,
-        )
-    }
-
-    /// The body of `module`'s screen drawn at `key`, its script `entry` among `files`, as
-    /// [`Scripts::draw`] draws a view's tile, its `ui.image` parts showing `pictures`: none
-    /// where the host shows no pictures. `given` holds the scheme and the subject the screen
-    /// was opened for, which the screen at `key` keeps for its life.
+    /// The body of `module`'s screen drawn at `key`, whose elements are keyed by `name`: the
+    /// elements of its script `entry` among `files`, or attn's card when the script failed or was
+    /// stopped. Starts the script the first time, and reloads it when its source changed. Its
+    /// `ui.image` parts show `pictures`: none where the host shows no pictures. The screen at
+    /// `key` keeps the subject it was first `given` for its life.
     #[allow(clippy::too_many_arguments)]
     pub fn draw_screen(
         &self,
@@ -563,7 +477,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             entry: entry.to_owned(),
             files: files.clone(),
         };
-        self.draw_source(key, name, source, u64::from(given.dark), pictures, || given)
+        self.draw_source(key, name, source, pictures, given)
     }
 
     /// The body of `module`'s surface screen drawn at `key`: the surface `module` keeps under
@@ -581,10 +495,11 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             module: module.to_owned(),
             from: data.to_owned(),
         };
-        self.draw_source(key, name, source, u64::from(dark), pictures, || Given {
+        let given = Given {
             dark,
-            ..Given::default()
-        })
+            subject: Data::Nil,
+        };
+        self.draw_source(key, name, source, pictures, given)
     }
 
     /// Whether the last render of the module screen drawn at `key` returned nil, so it draws
@@ -603,7 +518,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         };
         let handled = crate::surface::press_key(&tile.screen, &tile.doors, ev);
         if handled {
-            flush_doors_focus(&tile.doors, Some(&tile.screen), tx);
+            flush_doors_focus(&tile.doors, &tile.screen, tx);
         }
         handled
     }
@@ -611,7 +526,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     pub fn apply_pending_focus(&self, key: &K, tx: &mut Tx) -> bool {
         let tile = self.tiles.borrow().get(key).cloned();
         tile.filter(|t| t.running())
-            .is_some_and(|tile| flush_doors_focus(&tile.doors, Some(&tile.screen), tx))
+            .is_some_and(|tile| flush_doors_focus(&tile.doors, &tile.screen, tx))
     }
 
     fn draw_source(
@@ -619,18 +534,16 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         key: &K,
         name: &str,
         source: Source,
-        version: u64,
         pictures: Option<&Pictures>,
-        given: impl FnOnce() -> Given,
+        given: Given,
     ) -> El {
-        let tile = self.tile(key, name, source, version, given);
+        let tile = self.tile(key, name, source, given);
         tile.screen.give_pictures(pictures);
-        let (dark, reduced_motion) = (tile.doors.borrow().dark, tile.reduced_motion.get());
+        let dark = tile.doors.borrow().dark;
         let inks_given = self.shared.inks().given();
         if tile.inks_given.replace(inks_given) != inks_given {
-            forget_memos(&tile.script.borrow(), reduced_motion);
+            forget_memos(&tile.script.borrow());
         }
-        tile.script.borrow().set_reduced_motion(reduced_motion);
         let was_animating = tile.doors.borrow().animate;
         let wake_before = tile.screen.render_wake_at();
         let was_clocked = tile.screen.clocked();
@@ -643,7 +556,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             }
             Life::Running => {
                 let typed = self.fields.of(&tile.name.borrow());
-                surface::<S, K>(&tile, typed, dark, reduced_motion)
+                surface::<S, K>(&tile, typed, dark)
             }
         };
         let started_animating = !was_animating && tile.doors.borrow().animate;
@@ -665,28 +578,21 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .min_h(0.0)
             .clip_soft(0.0)
             .on_mount(move |_: &mut S, tx: &mut Tx| {
-                let _ = flush_doors_focus(&mount_doors, Some(&mount_screen), tx);
+                let _ = flush_doors_focus(&mount_doors, &mount_screen, tx);
             })
             .on_layout_any(move |rect, _| doors.borrow_mut().size = [rect[2], rect[3]])
             .child(body)
     }
 
-    fn tile(
-        &self,
-        key: &K,
-        name: &str,
-        script: Source,
-        version: u64,
-        given: impl FnOnce() -> Given,
-    ) -> Rc<Tile<K>> {
+    fn tile(&self, key: &K, name: &str, script: Source, given: Given) -> Rc<Tile<K>> {
         if let Some(tile) = self.tiles.borrow().get(key).cloned() {
             if *tile.name.borrow() != name {
                 name.clone_into(&mut tile.name.borrow_mut());
                 name.clone_into(&mut tile.doors.borrow_mut().name);
             }
             let changed = !tile.source.borrow().same(&script);
-            if tile.given_version.replace(version) != version {
-                tile.take(&given());
+            if tile.doors.borrow().dark != given.dark {
+                tile.draw_dark(given.dark);
             }
             if changed {
                 *tile.source.borrow_mut() = script;
@@ -694,15 +600,11 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             }
             return tile;
         }
-        let given = given();
         let doors = Rc::new(RefCell::new(Doors {
-            values: given.values.clone(),
-            answers: given.answers.clone(),
-            commands: given.commands.clone(),
             dark: given.dark,
             inks: self.shared.inks().clone(),
             name: name.to_owned(),
-            subject: given.subject.clone(),
+            subject: given.subject,
             fields: self.fields.of(name),
             ..Doors::default()
         }));
@@ -736,16 +638,11 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             hidden_at: Cell::new(0.0),
             away: Cell::new(None),
             last_frame: Cell::new(None),
-            missed: RefCell::default(),
             told_size: Cell::new([0.0, 0.0]),
             start_ms: Cell::new(0.0),
             starts: Cell::new(0),
-            givens: Cell::new(0),
-            given_version: Cell::new(version),
-            reduced_motion: Cell::new(given.reduced_motion),
             inks_given: Cell::new(self.shared.inks().given()),
             quiet: Cell::new(0),
-            heard_revision: Cell::new(0),
         });
         self.started(&tile);
         self.tiles.borrow_mut().insert(key.clone(), tile.clone());
@@ -785,7 +682,6 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         *tile.life.borrow_mut() = Life::Running;
         *tile.render_error.borrow_mut() = None;
         *tile.reported.borrow_mut() = None;
-        tile.missed.borrow_mut().clear();
         tile.drawn.set(0);
         tile.last_frame.set(None);
         tile.told_size.set([0.0, 0.0]);
@@ -810,7 +706,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                     "It went past a limit while starting: {}",
                     error.summary()
                 )),
-                false => Life::Failed(failed_start(error.summary())),
+                false => Life::Failed(error.summary().to_owned()),
             });
         }
         if let Some(waker) = self.waker.borrow().clone() {
@@ -841,17 +737,6 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             waker();
         }
         *self.waker.borrow_mut() = Some(waker);
-    }
-
-    /// Gives the tile at `key` the view's values whenever `revision` moves, before
-    /// [`Scripts::follow`], so its turn tells the script each value that changed and the view
-    /// that frame builds draws what the script made of it.
-    pub fn hear(&self, key: &K, revision: u64, values: impl FnOnce() -> BTreeMap<String, Data>) {
-        if let Some(tile) = self.tiles.borrow().get(key)
-            && tile.heard_revision.replace(revision) != revision
-        {
-            tile.hear(&values());
-        }
     }
 
     /// Once a display frame, before the view: charges the tiles that caused the last frame's
@@ -936,21 +821,6 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             let script = tile.script.borrow().clone();
             if let Some(away) = tile.away.take() {
                 match &*tile.source.borrow() {
-                    Source::View(_) => {
-                        entered(&tile.doors, || {
-                            script.fire(
-                                "changed",
-                                [
-                                    Data::from("shown"),
-                                    Data::Map(BTreeMap::from([(
-                                        "away".to_owned(),
-                                        Data::Number(away),
-                                    )])),
-                                ],
-                            )
-                        });
-                        follow.changed = true;
-                    }
                     Source::Module { .. } => {
                         if tile.doors.borrow().has_reappear {
                             let (result, cpu_ms) = entered(&tile.doors, || {
@@ -980,30 +850,9 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                     Source::Surface { .. } => {}
                 }
             }
-            let missed = std::mem::take(&mut *tile.missed.borrow_mut());
-            for name in missed {
-                let value = tile
-                    .doors
-                    .borrow()
-                    .values
-                    .get(&name)
-                    .cloned()
-                    .unwrap_or_default();
-                entered(&tile.doors, || {
-                    script.fire("changed", [Data::from(name), value])
-                });
-                follow.changed = true;
-            }
             let size = tile.doors.borrow().size;
             if size != tile.told_size.replace(size) {
-                match &*tile.source.borrow() {
-                    Source::View(_) => {
-                        entered(&tile.doors, || {
-                            script.fire("changed", [Data::from("box"), Data::Nil])
-                        });
-                    }
-                    Source::Module { .. } | Source::Surface { .. } => tile.screen.resized(),
-                }
+                tile.screen.resized();
                 follow.changed = true;
             }
             follow.changed |= entered(&tile.doors, || script.poll(now, tx)).0;
@@ -1015,13 +864,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 let version = script.version();
                 let (result, cpu_ms) =
                     entered(&tile.doors, || script.query("frame", [Data::Number(dt)]));
-                let is_view = matches!(&*tile.source.borrow(), Source::View(_));
-                let quiet = match &result {
-                    Ok(Data::Bool(false)) => true,
-                    Ok(Data::Bool(true)) | Err(_) => false,
-                    Ok(_) => !is_view,
-                };
-                if quiet {
+                if !matches!(&result, Ok(Data::Bool(true)) | Err(_)) {
                     tile.quiet
                         .set(tile.quiet.get() + script.version().wrapping_sub(version));
                 } else {
@@ -1108,13 +951,6 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             if let Some(key) = tile.doors.borrow_mut().reveal.take() {
                 reveal(&tile.name.borrow(), &key, tx);
             }
-        }
-        for tile in &tiles {
-            let asks = std::mem::take(&mut tile.doors.borrow_mut().asks);
-            follow.asked.extend(asks.into_iter().map(|ask| Asked {
-                tile: tile.key.borrow().clone(),
-                ask,
-            }));
         }
         if waiting {
             tx.wake_after(Duration::ZERO);
@@ -1334,7 +1170,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     }
 
     /// Moves whenever what a tile draws may have changed: a turn that changed it, a handler the
-    /// script ran, a restart, what the view gives it, or what the person typed into a field. A
+    /// script ran, a restart, its light or dark scheme, or what the person typed into a field. A
     /// host that keeps the tiles' elements between builds builds them again when it moves.
     pub fn revision(&self) -> u64 {
         let mut h = DefaultHasher::new();
@@ -1348,7 +1184,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                     .version()
                     .wrapping_sub(tile.quiet.get()),
                 tile.starts.get(),
-                tile.givens.get(),
+                tile.doors.borrow().dark,
                 tile.problem(),
                 tile.closed(),
                 tile.screen.revision(),
@@ -1514,17 +1350,6 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     }
 }
 
-/// Why a script failed to start, naming what a module screen uses in place of `@attn/tile`
-/// when it required it.
-pub(crate) fn failed_start(summary: &str) -> String {
-    match summary.contains("requiring module \"@attn/tile\"") {
-        true => format!(
-            "{summary}. @attn/tile is for views: a module screen reads its size with attn.size() and changes something later with task.delay"
-        ),
-        false => summary.to_owned(),
-    }
-}
-
 pub(crate) fn line_of(problem: &str) -> Option<u32> {
     let (_, rest) = problem.split_once(".luau:")?;
     rest.split(':').next()?.parse().ok()
@@ -1538,33 +1363,23 @@ fn start<S: 'static>(
     fields: Option<FieldsOf<S>>,
     pastes: Option<Paste<S>>,
 ) -> Script {
-    let screen = matches!(source, Source::Module { .. } | Source::Surface { .. }).then_some(screen);
     let options = options::<S>(source.file(), doors, screen, fields, pastes);
     Script::with_options(key, source.sources(), options)
 }
 
 /// A tile script's options: the fences, the palette, attn's nodes and bindings, and the check
-/// that the script returns a render function. A module's screen also gets its module data,
-/// `ui.list` and attn's commands.
+/// that the script returns a render function.
 pub(crate) fn options<S: 'static>(
     file: &str,
     doors: &SharedDoors,
-    screen: Option<&Rc<Screen>>,
+    screen: &Rc<Screen>,
     fields: Option<FieldsOf<S>>,
     pastes: Option<Paste<S>>,
 ) -> ScriptOptions {
     let (around, read, logged) = (doors.clone(), doors.clone(), doors.clone());
-    let around_screen = screen.cloned();
-    let (bound, started_doors, binds, exported) = (
-        doors.clone(),
-        doors.clone(),
-        screen.cloned(),
-        screen.is_some(),
-    );
-    let lead = match exported {
-        true => lead(&doors.borrow().name),
-        false => String::new(),
-    };
+    let (around_screen, binds) = (screen.clone(), screen.clone());
+    let (bound, started_doors) = (doors.clone(), doors.clone());
+    let lead = lead(&doors.borrow().name);
     doors.borrow_mut().lead.clone_from(&lead);
     let file = file.to_owned();
     let mut options = ScriptOptions::new()
@@ -1574,12 +1389,9 @@ pub(crate) fn options<S: 'static>(
         .memory_limit(fences::MEMORY)
         .palette(doors.borrow().inks.palette())
         .key_prefix(&lead)
-        .setup(move |host| match &binds {
-            Some(screen) => {
-                let at_press = doors::bind_attn(host, bound.clone(), screen.clone())?;
-                screen::bind(host, screen, bound.clone(), at_press)
-            }
-            None => doors::bind(host, bound.clone()),
+        .setup(move |host| {
+            let at_press = doors::bind(host, bound.clone(), binds.clone())?;
+            screen::bind(host, &binds, bound.clone(), at_press)
         })
         .start(move |lua, module, _| {
             if !matches!(
@@ -1590,48 +1402,39 @@ pub(crate) fn options<S: 'static>(
                     "{file} returns no render function"
                 )));
             }
-            match exported {
-                true => {
-                    match module.raw_get::<mlua::Value>("reappear")? {
-                        mlua::Value::Nil => {}
-                        mlua::Value::Function(_) => started_doors.borrow_mut().has_reappear = true,
-                        _ => {
-                            return Err(mlua::Error::runtime(format!(
-                                "{file}: reappear must be a function"
-                            )));
-                        }
-                    }
-                    if !matches!(
-                        module.raw_get::<mlua::Value>("frame")?,
-                        mlua::Value::Nil | mlua::Value::Function(_)
-                    ) {
-                        return Err(mlua::Error::runtime(format!(
-                            "{file}: frame must be a function"
-                        )));
-                    }
-                    screen::exports(lua, module, started_doors.clone())
+            match module.raw_get::<mlua::Value>("reappear")? {
+                mlua::Value::Nil => {}
+                mlua::Value::Function(_) => started_doors.borrow_mut().has_reappear = true,
+                _ => {
+                    return Err(mlua::Error::runtime(format!(
+                        "{file}: reappear must be a function"
+                    )));
                 }
-                false => Ok(()),
             }
+            if !matches!(
+                module.raw_get::<mlua::Value>("frame")?,
+                mlua::Value::Nil | mlua::Value::Function(_)
+            ) {
+                return Err(mlua::Error::runtime(format!(
+                    "{file}: frame must be a function"
+                )));
+            }
+            screen::exports(lua, module, started_doors.clone())
         })
         .around(move |_, mut tx, kind, run| {
-            let (asks, hits) = {
+            {
                 let mut d = around.borrow_mut();
                 d.user_event = PERSONS_ACTS.contains(&kind) && !d.passive;
-                (d.asks.len(), d.fence_hits.len())
-            };
+            }
             let ((), ms) = fences::cpu_ms(|| run(tx.as_deref_mut()));
             around.borrow().publish_canvases();
             {
                 let mut d = around.borrow_mut();
                 d.spent_ms += ms;
                 d.user_event = false;
-                if d.fence_hits.len() > hits {
-                    d.asks.truncate(asks);
-                }
             }
             if let Some(tx) = tx.as_deref_mut() {
-                flush_doors_focus(&around, around_screen.as_deref(), tx);
+                flush_doors_focus(&around, &around_screen, tx);
             }
         })
         .around_read(move |_, run| {
@@ -1658,7 +1461,7 @@ pub(crate) fn options<S: 'static>(
     for node in nodes::nodes::<S>(doors, screen, fields, pastes) {
         options = options.node(node);
     }
-    if let Some(screen) = screen.filter(|screen| screen.shows_surfaces()) {
+    if screen.shows_surfaces() {
         for node in kinds::nodes::<S>(doors) {
             options = options.node(node);
         }
@@ -1671,16 +1474,13 @@ fn surface<S: 'static, K>(
     tile: &Tile<K>,
     typed: BTreeMap<String, crate::fields::Field>,
     dark: bool,
-    reduced_motion: bool,
 ) -> El {
     let script = tile.script.borrow().clone();
     let mut h = DefaultHasher::new();
     (
         script.version().wrapping_sub(tile.quiet.get()),
         tile.starts.get(),
-        tile.givens.get(),
         dark,
-        reduced_motion,
         tile.account.borrow().strikes.len(),
         tile.screen.revision(),
         tile.screen.look_at(),
@@ -1770,7 +1570,7 @@ pub(crate) fn rendered(name: &str) -> String {
     format!("tile.{name}.render")
 }
 
-pub(crate) fn flush_doors_focus(doors: &SharedDoors, screen: Option<&Screen>, tx: &mut Tx) -> bool {
+pub(crate) fn flush_doors_focus(doors: &SharedDoors, screen: &Screen, tx: &mut Tx) -> bool {
     let (asked, root, name, asked_reveal) = {
         let mut d = doors.borrow_mut();
         (
@@ -1781,7 +1581,7 @@ pub(crate) fn flush_doors_focus(doors: &SharedDoors, screen: Option<&Screen>, tx
         )
     };
     let focused = if let Some((key, ring)) = asked {
-        let on_a_row = screen.is_some_and(|screen| screen.cursor_into(&key));
+        let on_a_row = screen.cursor_into(&key);
         let target = if root.as_deref() == Some(key.as_str()) {
             rendered(&name)
         } else {
@@ -1807,8 +1607,9 @@ fn reveal(name: &str, key: &str, tx: &mut Tx) {
 
 /// Builds again whatever a script keeps with `view:Memo` and `ui.each`, which know light from dark
 /// but not one scheme from another: a script drops them all when its motion setting moves.
-fn forget_memos(script: &Script, reduced_motion: bool) {
-    script.set_reduced_motion(!reduced_motion);
+fn forget_memos(script: &Script) {
+    script.set_reduced_motion(true);
+    script.set_reduced_motion(false);
 }
 
 fn entered<T>(doors: &SharedDoors, f: impl FnOnce() -> T) -> (T, f64) {
@@ -1840,18 +1641,6 @@ pub fn drags(picked: &rune::Picked) -> bool {
     picked.data::<Dragged>().is_some()
 }
 
-/// The names a tile script can use from `@rune/ui` and `@attn/tile`.
-pub fn names() -> Vec<String> {
-    let part = OneFile {
-        file: "names.luau".into(),
-        source: listing(&[
-            ("ui", "require(\"@rune/ui\")"),
-            ("tile", "require(\"@attn/tile\")"),
-        ]),
-    };
-    listed(&Source::View(part))
-}
-
 /// The names a module screen's script can use from `@rune/ui`, `@attn/store`, `@attn/attn` and
 /// the global `task`.
 pub fn screen_names() -> Vec<String> {
@@ -1862,11 +1651,21 @@ pub fn screen_names() -> Vec<String> {
         ("attn", "require(\"@attn/attn\")"),
         ("task", "task"),
     ]);
-    listed(&Source::Module {
+    let doors = SharedDoors::default();
+    let screen = Screen::new(Rc::default(), doors.clone(), "names".to_owned());
+    let source = Source::Module {
         module: "names".to_owned(),
         files: Arc::new(BTreeMap::from([(entry.clone(), source)])),
         entry,
-    })
+    };
+    let script = start::<()>("names", &source, &doors, &screen, None, None);
+    match script.query("names", []) {
+        Ok(Data::List(names)) => names
+            .iter()
+            .filter_map(|n| n.as_str().map(str::to_owned))
+            .collect(),
+        other => panic!("listing the names failed: {other:?}"),
+    }
 }
 
 /// A script that lists the names in each library, each as `<prefix>.<name>`.
@@ -1877,17 +1676,4 @@ fn listing(libraries: &[(&str, &str)]) -> String {
             &format!("for name in {library} do table.insert(names, \"{prefix}.\" .. name) end\n");
     }
     lua + "table.sort(names)\nreturn { names = function() return names end, render = function() return ui.col({}, {}) end }\n"
-}
-
-fn listed(source: &Source) -> Vec<String> {
-    let doors = SharedDoors::default();
-    let screen = Screen::new(Rc::default(), doors.clone(), source.module());
-    let script = start::<()>("names", source, &doors, &screen, None, None);
-    match script.query("names", []) {
-        Ok(Data::List(names)) => names
-            .iter()
-            .filter_map(|n| n.as_str().map(str::to_owned))
-            .collect(),
-        other => panic!("listing the names failed: {other:?}"),
-    }
 }

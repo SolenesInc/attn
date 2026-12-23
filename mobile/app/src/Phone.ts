@@ -568,22 +568,18 @@ export class Phone extends Context.Service<
         moduleSaves: Stream.callback<ModuleSaved>((queue) =>
           Effect.acquireRelease(
             Effect.sync(() =>
-              device.os === 'ios'
-                ? native.tileView().addListener('onSave', ({ instance, saves }) =>
-                    Queue.offerUnsafe(queue, {
-                      instance,
-                      saves: JSON.parse(saves) as ReadonlyArray<ModuleSave>,
-                    }),
-                  )
-                : undefined,
+              native.tileView().addListener('onSave', ({ instance, saves }) =>
+                Queue.offerUnsafe(queue, {
+                  instance,
+                  saves: JSON.parse(saves) as ReadonlyArray<ModuleSave>,
+                }),
+              ),
             ),
-            (listening) => Effect.sync(() => listening?.remove()),
+            (listening) => Effect.sync(() => listening.remove()),
           ).pipe(Effect.andThen(Effect.never)),
         ),
         feedModule: (instance, fed) =>
-          Effect.sync(() => {
-            if (device.os === 'ios') native.tileView().feed(instance, JSON.stringify(fed))
-          }),
+          Effect.sync(() => native.tileView().feed(instance, JSON.stringify(fed))),
         moduleTiming: (instance) =>
           Effect.tryPromise({ try: () => native.tileView().moduleTiming(instance), catch: phoneError }).pipe(
             Effect.filterOrFail(

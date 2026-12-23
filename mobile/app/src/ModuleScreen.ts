@@ -31,8 +31,7 @@ export class ModuleTiming extends Command.Service<ModuleTiming>()('attn/ModuleTi
 
 const opened = (pairingId: string, asks: string) =>
   readAsks({ asks }).flatMap((ask) => {
-    const id =
-      ask.kind === 'run' && ask.command === 'open' ? (ask.args as { readonly id?: unknown }).id : undefined
+    const id = ask.command === 'open' ? (ask.args as { readonly id?: unknown }).id : undefined
     return typeof id === 'string' ? [open(AppRoute.Session({ params: { pairingId, sessionId: id } }))] : []
   })
 

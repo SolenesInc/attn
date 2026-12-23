@@ -3,7 +3,7 @@
 local ui = require("@rune/ui")
 
 return {
-	render = function(view)
+	render = function()
 		local rows = {}
 		for r = 1, 1000 do
 			local cells = {}

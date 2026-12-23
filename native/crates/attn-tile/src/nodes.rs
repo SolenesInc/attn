@@ -120,47 +120,31 @@ fn number(v: f32) -> Data {
 
 pub(crate) fn nodes<S: 'static>(
     doors: &SharedDoors,
-    screen: Option<&Rc<Screen>>,
+    screen: &Rc<Screen>,
     fields: Option<FieldsOf<S>>,
     pastes: Option<Paste<S>>,
 ) -> Vec<HostNode> {
     let mut nodes = vec![
         keys::<S>(doors.clone()),
         drag::<S>(doors.clone()),
-        canvas::<S>(doors.clone(), screen.is_some()),
-        button::<S>(doors.clone(), screen.is_some()),
-        toggle::<S>(doors.clone(), screen.is_some()),
+        canvas::<S>(doors.clone()),
+        button::<S>(doors.clone()),
+        toggle::<S>(doors.clone()),
+        words(doors.clone()),
+        icon(doors.clone()),
+        image(screen.clone(), doors.clone()),
+        well(doors.clone()),
+        steady(),
+        list::<S>(screen.clone(), doors.clone()),
+        popover::<S>(screen.clone(), doors.clone()),
+        menu::<S>(screen.clone(), doors.clone()),
+        drop_on(doors.clone()),
+        drag_file::<S>(screen.clone(), doors.clone()),
+        field::<S>(doors.clone(), fields, pastes),
     ];
-    if let Some(screen) = screen {
-        nodes.extend([
-            words(doors.clone()),
-            icon(doors.clone()),
-            image(screen.clone(), doors.clone()),
-            well(doors.clone()),
-            steady(),
-            list::<S>(screen.clone(), doors.clone()),
-            popover::<S>(screen.clone(), doors.clone()),
-            menu::<S>(screen.clone(), doors.clone()),
-            drop_on(doors.clone()),
-            drag_file::<S>(screen.clone(), doors.clone()),
-            field::<S>(doors.clone(), fields, pastes),
-        ]);
-        nodes.extend(parts::nodes::<S>(doors, screen));
-        nodes.extend(agents::nodes::<S>(doors, screen));
-    }
+    nodes.extend(parts::nodes::<S>(doors, screen));
+    nodes.extend(agents::nodes::<S>(doors, screen));
     nodes
-}
-
-/// [`attn_part`] in a module screen. A view's scripts may still set the part's look.
-fn part_in(
-    name: &'static str,
-    module_screen: bool,
-    build: impl Fn(&mut NodeArgs) -> Result<El, String> + 'static,
-) -> HostNode {
-    match module_screen {
-        true => attn_part(name, &[], build),
-        false => HostNode::new(name, build),
-    }
 }
 
 pub(crate) fn type_named(name: &str) -> Result<Type, String> {
@@ -930,16 +914,10 @@ fn bound(keys: Option<Data>) -> Vec<String> {
 fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
     HostNode::new("keys", move |args| {
         let at = {
-            let d = doors.borrow();
-            match (args.string("key"), d.lead.is_empty()) {
-                (Some(key), _) => d.part(key),
-                (None, true) => String::new(),
-                (None, false) => {
-                    return Err(
-                        "ui.keys needs key = a name for its part, its own on the screen".into(),
-                    );
-                }
-            }
+            let key = args
+                .string("key")
+                .ok_or("ui.keys needs key = a name for its part, its own on the screen")?;
+            doors.borrow().part(key)
         };
         let keys = TileKeys {
             at: Rc::from(at.as_str()),
@@ -961,42 +939,38 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
         } else {
             false
         };
-        if !at.is_empty() {
-            doors.borrow_mut().key_owners.insert(at.clone());
-        }
+        doors.borrow_mut().key_owners.insert(at.clone());
         let el = match (children.len(), child_owner) {
             (1, false) => children.remove(0),
             (1, true) => col().w_full().min_h(0.0).child(children.remove(0)),
             _ => children.into_iter().fold(col(), El::child),
         };
-        let el = match at.is_empty() {
-            true => el,
-            false => el.key(at),
-        }
-        .focusable(true)
-        .on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
-            let Some(name) = keys.bound_name(k) else {
-                let presses =
-                    typed(k) == Some(" ") && !k.mods.shift && down.borrow().on_a_control(tx);
-                return !presses && typed(k).is_some_and(|text| keys.text(s, text, false, tx));
-            };
-            down.borrow_mut().held.insert(name.to_lowercase());
-            keys.run(s, name, k, tx);
-            true
-        })
-        .on_key_up(move |_: &mut S, k: &KeyEvent, tx: &mut Tx| {
-            let Some(name) = key_name(k).map(|n| n.to_lowercase()) else {
-                return false;
-            };
-            tx.live_only();
-            held.contains(&name) && up.borrow_mut().held.remove(&name)
-        })
-        .on_focus_lost(move |_: &mut S, _: &mut Tx| lost.borrow_mut().held.clear())
-        .on_focus_within_change_any(move |within, _| {
-            if !within {
-                left_within.borrow_mut().held.clear();
-            }
-        });
+        let el = el
+            .key(at)
+            .focusable(true)
+            .on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
+                let Some(name) = keys.bound_name(k) else {
+                    let presses =
+                        typed(k) == Some(" ") && !k.mods.shift && down.borrow().on_a_control(tx);
+                    return !presses && typed(k).is_some_and(|text| keys.text(s, text, false, tx));
+                };
+                down.borrow_mut().held.insert(name.to_lowercase());
+                keys.run(s, name, k, tx);
+                true
+            })
+            .on_key_up(move |_: &mut S, k: &KeyEvent, tx: &mut Tx| {
+                let Some(name) = key_name(k).map(|n| n.to_lowercase()) else {
+                    return false;
+                };
+                tx.live_only();
+                held.contains(&name) && up.borrow_mut().held.remove(&name)
+            })
+            .on_focus_lost(move |_: &mut S, _: &mut Tx| lost.borrow_mut().held.clear())
+            .on_focus_within_change_any(move |within, _| {
+                if !within {
+                    left_within.borrow_mut().held.clear();
+                }
+            });
         Ok(if autofocus { el.autofocus() } else { el })
     })
     .props(|n| matches!(n, "keys" | "onKey" | "onText" | "onPaste" | "autofocus"))
@@ -1038,18 +1012,13 @@ fn drag<S: 'static>(doors: SharedDoors) -> HostNode {
     .props(|n| n == "onDrag")
 }
 
-fn canvas<S: 'static>(doors: SharedDoors, module_screen: bool) -> HostNode {
-    let node = HostNode::new("canvas", move |args| {
-        let name = if module_screen {
-            args.string("key")
-                .filter(|k| !k.is_empty())
-                .ok_or("ui.canvas needs key = the name of an attn.canvas")?
-                .to_owned()
-        } else {
-            args.string("draw")
-                .ok_or("ui.canvas needs draw = the name of a tile.canvas")?
-                .to_owned()
-        };
+fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {
+    HostNode::new("canvas", move |args| {
+        let name = args
+            .string("key")
+            .filter(|k| !k.is_empty())
+            .ok_or("ui.canvas needs key = the name of an attn.canvas")?
+            .to_owned();
         let list = doors
             .borrow_mut()
             .canvas(&name)
@@ -1066,10 +1035,7 @@ fn canvas<S: 'static>(doors: SharedDoors, module_screen: bool) -> HostNode {
         .live_redraw(&redraw)
         .w_full()
         .h_full();
-        let mut container = el().clip_soft(0.0);
-        if module_screen {
-            container = container.key(doors.borrow().part(&name));
-        }
+        let container = el().clip_soft(0.0).key(doors.borrow().part(&name));
         Ok(container
             .child(drawing)
             .on_pointer_move_local(move |s: &mut S, e: PointerEvent, tx: &mut Tx| {
@@ -1099,23 +1065,19 @@ fn canvas<S: 'static>(doors: SharedDoors, module_screen: bool) -> HostNode {
                 }
                 tx.live_only();
             }))
-    });
-    if module_screen {
-        node.props(|n| n == "onPointer")
-    } else {
-        node.props(|n| matches!(n, "draw" | "onPointer"))
-    }
+    })
+    .props(|n| n == "onPointer")
 }
 
-fn button<S: 'static>(doors: SharedDoors, icons: bool) -> HostNode {
-    let node = part_in("button", icons, move |args| {
+fn button<S: 'static>(doors: SharedDoors) -> HostNode {
+    attn_part("button", &[], move |args| {
         let t = doors.borrow().tokens(args.dark());
         let label = args
             .content()
             .or(args.string("label"))
             .unwrap_or_default()
             .to_owned();
-        if let Some(name) = args.string("icon").filter(|_| icons) {
+        if let Some(name) = args.string("icon") {
             let key = args
                 .string("key")
                 .ok_or("ui.button with an icon needs key, as attn's own icon buttons have")?;
@@ -1141,15 +1103,12 @@ fn button<S: 'static>(doors: SharedDoors, icons: bool) -> HostNode {
             b = b.on_press_tx(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![]));
         }
         Ok(b.build(&t).into())
-    });
-    match icons {
-        true => node.props(|n| matches!(n, "label" | "look" | "disabled" | "onPress" | "icon")),
-        false => node.props(|n| matches!(n, "label" | "look" | "disabled" | "onPress")),
-    }
+    })
+    .props(|n| matches!(n, "label" | "look" | "disabled" | "onPress" | "icon"))
 }
 
-fn toggle<S: 'static>(doors: SharedDoors, module_screen: bool) -> HostNode {
-    part_in("switch", module_screen, move |args| {
+fn toggle<S: 'static>(doors: SharedDoors) -> HostNode {
+    attn_part("switch", &[], move |args| {
         let t = doors.borrow().tokens(args.dark());
         let label = args.string("label").unwrap_or_default().to_owned();
         let on = args.flag("on");

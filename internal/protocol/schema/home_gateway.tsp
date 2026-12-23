@@ -699,8 +699,8 @@ model HomeGatewayAsk {
   // command block that names a place runs, by that place as written after the
   // block's language.
   commands?: HomeGatewayAskFile[];
-  // Additive: the files among files written in the view language, by the link
-  // destination as written. A phone says each opens in attn on a computer.
+  // Retired: no home sends it. It stays because this API only grows; drop it
+  // when HOME_GATEWAY_API_VERSION next breaks older phones.
   views?: string[];
   // Since api 10 (additive; absent on earlier api 10 homes): where a shell
   // command block that names no place runs.

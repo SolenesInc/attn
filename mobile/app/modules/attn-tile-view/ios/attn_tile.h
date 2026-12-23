@@ -19,8 +19,6 @@ void attn_tile_view_key(AttnTileHandle *v, const char *name, bool down, bool shi
 bool attn_tile_view_drags(AttnTileHandle *v, float x, float y);
 void attn_tile_view_shown(AttnTileHandle *v, bool shown);
 void attn_tile_view_set_dark(AttnTileHandle *v, bool dark);
-void attn_tile_view_set_script(AttnTileHandle *v, const char *file, const char *source);
-void attn_tile_view_set_given(AttnTileHandle *v, const char *given);
 void attn_tile_view_set_module(AttnTileHandle *v, const char *name, const char *entry, const char *files);
 void attn_tile_view_set_kept(AttnTileHandle *v, const char *kept);
 void attn_tile_view_feed(AttnTileHandle *v, const char *fed);

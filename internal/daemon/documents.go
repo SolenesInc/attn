@@ -326,7 +326,7 @@ func (d *Daemon) handleDocUndefine(conn net.Conn, msg *protocol.DocUndefineMessa
 	})
 }
 
-func (d *Daemon) handleDocCollections(conn net.Conn, _ *protocol.DocCollectionsMessage, callerProfile string) {
+func (d *Daemon) handleDocCollections(conn net.Conn, _ *protocol.DocCollectionsMessage) {
 	if d.store == nil {
 		d.sendError(conn, "no database")
 		return
@@ -338,12 +338,6 @@ func (d *Daemon) handleDocCollections(conn net.Conn, _ *protocol.DocCollectionsM
 	}
 	out := make([]protocol.DocumentCollectionSchema, 0, len(schemas))
 	for _, s := range schemas {
-		if callerProfile != "" && strings.HasPrefix(s.Namespace, "views/") {
-			owner, _, _ := strings.Cut(strings.TrimPrefix(s.Namespace, "views/"), "/")
-			if owner != "" && owner != callerProfile {
-				continue
-			}
-		}
 		out = append(out, collectionSchemaToProtocol(s))
 	}
 	d.sendDocResponse(conn, protocol.Response{
@@ -460,8 +454,6 @@ func (d *Daemon) handleDocDelete(conn net.Conn, msg *protocol.DocDeleteMessage) 
 	})
 }
 
-const viewStoresNamespace = "views/"
-
 func rejectOwnedDocumentNamespace(namespace string) error {
 	namespace = strings.TrimSpace(namespace)
 	switch {
@@ -474,11 +466,6 @@ func rejectOwnedDocumentNamespace(namespace string) error {
 		return fmt.Errorf(
 			"the generic document API cannot access namespace %q; use attn crew commands to read or change crew in your profile",
 			crew.Namespace,
-		)
-	case strings.HasPrefix(namespace, viewStoresNamespace):
-		return fmt.Errorf(
-			"the generic document API cannot access namespace %q; it belongs to a profile",
-			namespace,
 		)
 	}
 	return nil

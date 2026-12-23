@@ -93,13 +93,10 @@ fn start(sources: &Sources, module: &str, screen: &str) -> Result<(), Problem> {
     let doors = SharedDoors::default();
     screen.clone_into(&mut doors.borrow_mut().name);
     let bound = Screen::new(Rc::default(), doors.clone(), module.to_owned());
-    let options = host::options::<()>(screen, &doors, Some(&bound), None, None);
+    let options = host::options::<()>(screen, &doors, &bound, None, None);
     let script = Script::with_options(screen, sources.clone().entry(screen), options);
     match script.error() {
-        Some(error) => {
-            let why = host::failed_start(error.summary());
-            Err(Problem::of(sources, Some(screen), &why))
-        }
+        Some(error) => Err(Problem::of(sources, Some(screen), error.summary())),
         None => Ok(()),
     }
 }

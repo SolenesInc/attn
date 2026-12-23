@@ -1712,25 +1712,6 @@ return {
     );
 }
 
-#[test]
-fn a_screen_that_requires_the_view_language_fails_to_start_and_names_what_to_use() {
-    let source = SIZED.replace(
-        "local attn = require(\"@attn/attn\")",
-        "local attn = require(\"@attn/attn\")\nlocal tile = require(\"@attn/tile\")",
-    );
-    let mut window = Window::screen("old", &source);
-    window.frames(2);
-    let reports = window.world_mut().scripts.reports();
-    assert!(
-        matches!(
-            reports.as_slice(),
-            [Report { problem: Some(problem), .. }]
-                if problem.contains("@attn/tile") && problem.contains("attn.size()") && problem.contains("task.delay")
-        ),
-        "{reports:?}"
-    );
-}
-
 const WRITES: &str = r#"
 local ui = require("@rune/ui")
 local attn = require("@attn/attn")
@@ -2039,7 +2020,7 @@ return {
         "true return from frame must rebuild parts: {rebuilt}"
     );
     assert!(
-        rebuilt.contains("renders=3 frames=13"),
+        rebuilt.contains("renders=2 frames=13"),
         "frames ran quietly before rebuild: {rebuilt}"
     );
     let after_rebuild = rebuilt;

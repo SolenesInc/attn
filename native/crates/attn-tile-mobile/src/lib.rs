@@ -8,9 +8,8 @@
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
-use attn_tile::OneFile;
 use attn_tile::store::Change;
-use attn_tile::{Ask, Called, Data, Given, Keep, Kept, Saved, Scripts};
+use attn_tile::{Called, Data, Given, Keep, Kept, Saved, Scripts};
 use attn_ui::colors::scheme_for;
 #[cfg(any(target_os = "ios", target_os = "android"))]
 use rune::embed::{EmbedFrame, LayerHost};
@@ -41,14 +40,18 @@ struct Module {
     files: Arc<BTreeMap<String, String>>,
 }
 
+/// What a screen asked of the phone app's own navigation.
+struct Ask {
+    command: &'static str,
+    args: Data,
+}
+
 pub struct Phone {
     scripts: Scripts<Phone, ()>,
-    script: Option<OneFile>,
     module: Option<Module>,
     fed: HashSet<Vec<String>>,
     now: String,
-    given: Given,
-    given_version: u64,
+    dark: bool,
     shown: bool,
     update_ms: f64,
     asked: Vec<Ask>,
@@ -59,15 +62,10 @@ impl Phone {
     fn new(dark: bool) -> Phone {
         Phone {
             scripts: Scripts::default(),
-            script: None,
             module: None,
             fed: HashSet::new(),
             now: String::new(),
-            given: Given {
-                dark,
-                ..Given::default()
-            },
-            given_version: 0,
+            dark,
             shown: false,
             update_ms: 0.0,
             asked: Vec::new(),
@@ -83,10 +81,7 @@ impl Phone {
         if self.module.is_some() {
             self.tell_time();
         }
-        (self.scripts).hear(&(), self.given_version, || self.given.values.clone());
         let follow = self.scripts.follow(&shown, now, self.update_ms, tx);
-        self.asked
-            .extend(follow.asked.into_iter().map(|asked| asked.ask));
         self.saves.extend(follow.saved);
         for called in follow.called {
             self.carry_out(called);
@@ -142,8 +137,8 @@ impl Phone {
         };
         match (command.as_str(), id) {
             (OPEN_AGENT, Some(id)) if self.fed.contains(&session_path(&id)) => {
-                self.asked.push(Ask::Run {
-                    command: PHONE_OPENS.into(),
+                self.asked.push(Ask {
+                    command: PHONE_OPENS,
                     args,
                 });
                 outcome.ok();
@@ -227,8 +222,8 @@ fn session_path(id: &str) -> Vec<String> {
 }
 
 fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
-    let body = match (&phone.module, &phone.script) {
-        (Some(module), _) => Some(phone.scripts.draw_screen(
+    let body = phone.module.as_ref().map(|module| {
+        phone.scripts.draw_screen(
             &(),
             TILE,
             &module.name,
@@ -236,19 +231,11 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
             &module.files,
             None,
             Given {
-                dark: phone.given.dark,
-                ..Given::default()
+                dark: phone.dark,
+                subject: Data::Nil,
             },
-        )),
-        (None, Some(script)) => Some(phone.scripts.draw(
-            &(),
-            TILE,
-            script,
-            phone.given_version,
-            || phone.given.clone(),
-        )),
-        (None, None) => None,
-    };
+        )
+    });
     let t = scheme_for(None).colors(cx.system_dark()).ui;
     col().w_full().h_full().fill(t.bg_tile).children(body)
 }
@@ -359,22 +346,11 @@ impl View {
         let rt = self.host.runtime_mut();
         rt.set_system_dark(dark);
         rt.update(move |phone, _| {
-            phone.given.dark = dark;
-            phone.given_version += 1;
+            phone.dark = dark;
         });
     }
 
-    pub fn set_script(&mut self, file: &str, source: &str) {
-        let script = OneFile {
-            file: file.to_owned(),
-            source: source.to_owned(),
-        };
-        self.host
-            .runtime_mut()
-            .update(move |phone, _| phone.script = Some(script));
-    }
-
-    /// A module's screen to run in place of a view's script: `name` is its module, `entry` is the
+    /// A module's screen to run: `name` is its module, `entry` is the
     /// screen's script among `files`, a JSON object of each file's path and text.
     pub fn set_module(&mut self, name: &str, entry: &str, files: &str) -> Result<(), String> {
         let files: BTreeMap<String, String> =
@@ -417,34 +393,6 @@ impl View {
         )
     }
 
-    /// `{"values": {...}, "answers": {...}, "commands": [...]}`, as the view's doors give them.
-    pub fn set_given(&mut self, given: &str) -> Result<(), String> {
-        let given: Value = serde_json::from_str(given).map_err(|e| e.to_string())?;
-        let map = |name: &str| -> BTreeMap<String, Data> {
-            given[name]
-                .as_object()
-                .map(|fields| fields.iter().map(|(k, v)| (k.clone(), data(v))).collect())
-                .unwrap_or_default()
-        };
-        let (values, answers) = (map("values"), map("answers"));
-        let commands: Vec<String> = given["commands"]
-            .as_array()
-            .map(|names| {
-                names
-                    .iter()
-                    .filter_map(|n| n.as_str().map(str::to_owned))
-                    .collect()
-            })
-            .unwrap_or_default();
-        self.host.runtime_mut().update(move |phone, _| {
-            phone.given.values = values;
-            phone.given.answers = answers;
-            phone.given.commands = commands;
-            phone.given_version += 1;
-        });
-        Ok(())
-    }
-
     /// What the script asked since the last call, as a JSON array, or none when it asked nothing.
     pub fn take_asks(&mut self) -> Option<String> {
         let asked = std::mem::take(&mut self.host.runtime_mut().state.asked);
@@ -452,14 +400,7 @@ impl View {
             Value::Array(
                 asked
                     .iter()
-                    .map(|ask| match ask {
-                        Ask::Answer { name, value } => {
-                            json!({ "kind": "answer", "name": name, "value": value.to_json() })
-                        }
-                        Ask::Run { command, args } => {
-                            json!({ "kind": "run", "command": command, "args": args.to_json() })
-                        }
-                    })
+                    .map(|ask| json!({ "command": ask.command, "args": ask.args.to_json() }))
                     .collect(),
             )
             .to_string()

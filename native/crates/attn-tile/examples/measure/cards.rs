@@ -158,7 +158,7 @@ fn run(entries: usize, form: Form) -> Run {
         Form::EveryCard => EVERY_CARD,
     };
     let files = Arc::new(BTreeMap::from([(SCREEN.to_owned(), script.to_owned())]));
-    let mut window = Window::sized(Vec::new(), VIEW);
+    let mut window = Window::sized(&[], VIEW);
     let height = (entries / 10) as f32 * (9.0 * ENTRY_H + CARD_H);
     let bottom = (height - VIEW.1).max(0.0);
     let mut cards = in_view(entries, bottom);

@@ -41,9 +41,6 @@ public class AttnTileViewModule: Module {
     View(AttnTileView.self) {
       Events("onAsk", "onReady")
       Prop("instance") { (view: AttnTileView, instance: String) in view.instance = instance }
-      Prop("scriptFile") { (view: AttnTileView, file: String) in view.scriptFile = file }
-      Prop("scriptSource") { (view: AttnTileView, source: String) in view.scriptSource = source }
-      Prop("given") { (view: AttnTileView, given: String) in view.given = given }
       Prop("moduleName") { (view: AttnTileView, name: String) in view.moduleName = name }
       Prop("moduleEntry") { (view: AttnTileView, entry: String) in view.moduleEntry = entry }
       Prop("moduleFiles") { (view: AttnTileView, files: String) in view.moduleFiles = files }
@@ -163,16 +160,6 @@ final class TileHost {
     want()
   }
 
-  func setScript(file: String, source: String) {
-    attn_tile_view_set_script(view, file, source)
-    want()
-  }
-
-  func setGiven(_ given: String) {
-    attn_tile_view_set_given(view, given)
-    want()
-  }
-
   func setModule(name: String, entry: String, files: String) {
     attn_tile_view_set_module(view, name, entry, files)
     want()
@@ -261,9 +248,6 @@ public final class AttnTileView: ExpoView {
   var moduleEntry = "" { didSet { if moduleEntry != oldValue { giveModule() } } }
   var moduleFiles = "" { didSet { if moduleFiles != oldValue { giveModule() } } }
   var moduleKept = "" { didSet { if moduleKept != oldValue { giveKept() } } }
-  var scriptFile = "" { didSet { if scriptFile != oldValue { giveScript() } } }
-  var scriptSource = "" { didSet { if scriptSource != oldValue { giveScript() } } }
-  var given = "" { didSet { if given != oldValue { giveGiven() } } }
   private var host: TileHost?
   private var placeWatches: [NSKeyValueObservation] = []
   private var appWatches: [NSObjectProtocol] = []
@@ -311,8 +295,6 @@ public final class AttnTileView: ExpoView {
     layer.addSublayer(host.layer)
     host.onAsk = { [weak self] asks in self?.onAsk(["asks": asks]) }
     host.resize(bounds.size, scale: scale)
-    giveScript()
-    giveGiven()
     giveKept()
     giveModule()
     look()
@@ -327,16 +309,6 @@ public final class AttnTileView: ExpoView {
   private func giveKept() {
     guard !moduleKept.isEmpty else { return }
     host?.setKept(moduleKept)
-  }
-
-  private func giveScript() {
-    guard !scriptSource.isEmpty else { return }
-    host?.setScript(file: scriptFile, source: scriptSource)
-  }
-
-  private func giveGiven() {
-    guard !given.isEmpty else { return }
-    host?.setGiven(given)
   }
 
   public override func layoutSubviews() {

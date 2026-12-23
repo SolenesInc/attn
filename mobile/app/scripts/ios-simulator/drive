@@ -59,8 +59,8 @@ Steps, always run in this order (default: pair relaunch push asks garden termina
             the tile proof screen: a Board tile and a pulse tile, which
             animates, in the native tile view. It screenshots the Board tile,
             drags its first card to the next column (tile-drag-hold.png is
-            taken mid-drag) and waits until the screen shows the script's
-            answers for the move. Then it scrolls the pulse tile out of its
+            taken mid-drag) and waits until the screen shows the card
+            order the board saved. Then it scrolls the pulse tile out of its
             scroll view, and later covers it with the Cover button. Each time,
             the pulse tile's frame count must stand still while it is hidden,
             and the tile must report that it was shown again, once, when it
