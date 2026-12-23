@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "a0d60beebb5e4eb0e33519f47e8e0de0ac72fe5b",
+  "head": "81cb35c450057704e3cbcf4ec06bb80c52f3b1aa",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 2504.961,
+    "ranOn": "81cb35c450057704e3cbcf4ec06bb80c52f3b1aa"
+  },
+  "acknowledgedFlake": {
+    "test": "clippy-native",
+    "owner": "a0d60beebb"
+  },
+  "fixesBugs": [
+    "4c47097"
+  ],
+  "noMediaReason": "one tray chip's state; the Wire test covers it",
+  "recordings": []
+}
