@@ -1,0 +1,15 @@
+{
+  "call": "copySubagentsForFork",
+  "options": {
+    "sourceFile": "<root>/src/S.jsonl",
+    "forkFile": "<root>/dst/F.jsonl",
+    "agentIds": [
+      "a1"
+    ]
+  },
+  "want": {
+    "warnings": [
+      "agent-a1.jsonl is unreadable or over the size limit"
+    ]
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "call": "copyTranscriptForFork",
+  "options": {
+    "sessionId": "99999999-9999-4999-8999-999999999999"
+  },
+  "source": [
+    {
+      "parentUuid": null,
+      "isSidechain": false,
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "message 1"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000001",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    "{\"type\": \"tools-used\", \"tools\": [\"\\ud800\", \"\\u00e9\", \"\\ud83d\\ude00\", \"\\ud800\\u00e9\", \"\\u0001\\u000a\\t\\/\\\"\\u0022\", null, true, [ ], { }], \"10\": 1.50, \"2\": 1e999, \"a\": 1, \"a\": -0, \"b\": [1e21, 1e-7, 123456789012345678901], \"sessionId\": \"11111111-1111-4111-8111-111111111111\"}",
+    {
+      "$bytes": "eyJ0eXBlIjoidG9vbHMtdXNlZCIsInRvb2xzIjpbIuKCIl0sInNlc3Npb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSJ9Cg=="
+    },
+    "\u0000{\"type\":\"api-request-route\",\"provider\":\"a\",\"credential\":\"key\",\"sessionId\":\"11111111-1111-4111-8111-111111111111\"}"
+  ],
+  "want": {
+    "result": {
+      "wasCut": false
+    },
+    "output": [
+      {
+        "parentUuid": null,
+        "isSidechain": false,
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": "message 1"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "11111111-1111-4111-8111-111111111111"
+      },
+      "{\"type\": \"tools-used\", \"tools\": [\"\\ud800\", \"\\u00e9\", \"\\ud83d\\ude00\", \"\\ud800\\u00e9\", \"\\u0001\\u000a\\t\\/\\\"\\u0022\", null, true, [ ], { }], \"10\": 1.50, \"2\": 1e999, \"a\": 1, \"a\": -0, \"b\": [1e21, 1e-7, 123456789012345678901], \"sessionId\": \"11111111-1111-4111-8111-111111111111\"}",
+      {
+        "$bytes": "eyJ0eXBlIjoidG9vbHMtdXNlZCIsInRvb2xzIjpbIuKCIl0sInNlc3Npb25JZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSJ9Cg=="
+      },
+      "\u0000{\"type\":\"api-request-route\",\"provider\":\"a\",\"credential\":\"key\",\"sessionId\":\"11111111-1111-4111-8111-111111111111\"}",
+      {
+        "2": null,
+        "10": 1.5,
+        "type": "tools-used",
+        "tools": [
+          "\ud800",
+          "é",
+          "😀",
+          "\ud800é",
+          "\u0001\n\t/\"\"",
+          null,
+          true,
+          [],
+          {}
+        ],
+        "a": 0,
+        "b": [
+          1e+21,
+          1e-7,
+          123456789012345680000
+        ],
+        "sessionId": "99999999-9999-4999-8999-999999999999"
+      },
+      {
+        "type": "tools-used",
+        "tools": [
+          "�"
+        ],
+        "sessionId": "99999999-9999-4999-8999-999999999999"
+      },
+      {
+        "type": "api-request-route",
+        "provider": "a",
+        "credential": "key",
+        "sessionId": "99999999-9999-4999-8999-999999999999"
+      }
+    ]
+  }
+}

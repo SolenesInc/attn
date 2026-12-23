@@ -72,6 +72,10 @@ internal/claudesdk/state.go frames
 internal/claudesdk/step.go frames
 internal/claudesdk/stringify.go spawn
 internal/claudesdk/tasks.go background
+internal/claudesdk/transcripts/entry.go sessions
+internal/claudesdk/transcripts/fork.go sessions
+internal/claudesdk/transcripts/rewrite.go sessions
+internal/claudesdk/transcripts/subagents.go sessions
 internal/claudesdk/user.go turns
 internal/claudesdk/version.go lifecycle
 internal/sdkparity/portdriver/call.go control
@@ -84,3 +88,4 @@ internal/sdkparity/portdriver/driver.go frames
 internal/sdkparity/portdriver/inprocess.go frames
 internal/sdkparity/portdriver/markers.go spawn
 internal/sdkparity/portdriver/spare.go lifecycle
+internal/sdkparity/portdriver/transcript.go sessions

@@ -1,0 +1,654 @@
+{
+  "call": "copyTranscriptForFork",
+  "options": {
+    "sessionId": "99999999-9999-4999-8999-999999999999",
+    "before": "00000000-0000-4000-8000-000000000005"
+  },
+  "source": [
+    {
+      "parentUuid": null,
+      "isSidechain": false,
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "message 1"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000001",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000001",
+      "isSidechain": false,
+      "type": "assistant",
+      "message": {
+        "role": "assistant",
+        "content": "message 2"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000002",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000002",
+      "isSidechain": false,
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "message 5"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000005",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000005",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "environment"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000010",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000010",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "model"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000011",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000011",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "deferred_tools_delta"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000012",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000012",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "agent_listing_delta"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000013",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000013",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "skill_listing"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000014",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000014",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "session_context"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000015",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000015",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "date"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000016",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000016",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "remote_session_change"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000017",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000017",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "prompt_snapshot"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000018",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000018",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "auto_mode"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000019",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000019",
+      "isSidechain": false,
+      "type": "system",
+      "subtype": "api_error",
+      "uuid": "00000000-0000-4000-8000-000000000020",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000020",
+      "isSidechain": false,
+      "type": "system",
+      "subtype": "informational",
+      "uuid": "00000000-0000-4000-8000-000000000021",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000021",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "queued_command"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000022",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000022",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "total_tokens_reminder"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000023",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000023",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "dynamic_skill"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000024",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000024",
+      "isSidechain": false,
+      "type": "system",
+      "subtype": "model_fallback",
+      "uuid": "00000000-0000-4000-8000-000000000025",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000025",
+      "isSidechain": false,
+      "type": "system",
+      "subtype": "model_refusal_fallback",
+      "uuid": "00000000-0000-4000-8000-000000000026",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000026",
+      "isSidechain": false,
+      "type": "system",
+      "subtype": "model_refusal_no_fallback",
+      "uuid": "00000000-0000-4000-8000-000000000027",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000027",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "hook_success"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000028",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000028",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "hook_additional_context"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000029",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000029",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "hook_stopped_continuation"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000030",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000030",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "hook_deferred_tool"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000031",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000031",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "command_permissions"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000032",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000032",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "hook_blocking_error"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000033",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000033",
+      "isSidechain": false,
+      "type": "system",
+      "subtype": "stop_hook_summary",
+      "uuid": "00000000-0000-4000-8000-000000000034",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000034",
+      "isSidechain": false,
+      "type": "system",
+      "subtype": "local_command",
+      "uuid": "00000000-0000-4000-8000-000000000035",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000035",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "goal_status"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000036",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000036",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "output_style_instructions"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000037",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000037",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "output_style"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000038",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000038",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "budget_usd"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000039",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000039",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "context_sections"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000040",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000040",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "structured_output"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000041",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000041",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "max_turns_reached"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000042",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000042",
+      "isSidechain": false,
+      "type": "attachment",
+      "attachment": {
+        "type": "deferred_tools_record"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000043",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "parentUuid": "00000000-0000-4000-8000-000000000043",
+      "isSidechain": false,
+      "type": "progress",
+      "data": {
+        "type": "hook_progress"
+      },
+      "uuid": "00000000-0000-4000-8000-000000000044",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "queue-operation",
+      "operation": "enqueue",
+      "content": "next",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "api-request-route",
+      "provider": "customEndpoint",
+      "credential": "key",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "api-request-blob",
+      "hash": "a2",
+      "message": {
+        "role": "user",
+        "content": "hi"
+      },
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "api-request-shape",
+      "shape": {
+        "tools": 1
+      },
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "api-request",
+      "requestId": "r1",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "atis-latch",
+      "atis": "x1",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "last-prompt",
+      "lastPrompt": "message 1",
+      "leafUuid": "00000000-0000-4000-8000-000000000002",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "cost-state",
+      "totalCostUSD": 0.5,
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "tools-used",
+      "tools": [
+        "Bash"
+      ],
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "relocated",
+      "relocatedCwd": "/work/b",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "call-started",
+      "callId": "c1",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "custom-title",
+      "customTitle": "Mine",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "ai-title",
+      "aiTitle": "Theirs",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "agent-name",
+      "agentName": "Ann",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "agent-color",
+      "agentColor": "red",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "agent-setting",
+      "agentSetting": "reviewer",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "tag",
+      "tag": "t",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "pr-link",
+      "prNumber": 1,
+      "prUrl": "https://example.com/1",
+      "prRepository": "x/y",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "mode",
+      "mode": "normal",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "permission-mode",
+      "permissionMode": "plan",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "worktree-state",
+      "worktreeSession": {
+        "originalCwd": "/work",
+        "worktreePath": "/work/wt"
+      },
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "content-replacement",
+      "replacements": [
+        {
+          "kind": "tool-result",
+          "toolUseId": "t1",
+          "replacement": "r"
+        }
+      ],
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "bridge-session",
+      "bridgeSessionId": "b1",
+      "lastSequenceNum": 3,
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "file-history-snapshot",
+      "messageId": "00000000-0000-4000-8000-000000000001",
+      "snapshot": {
+        "messageId": "00000000-0000-4000-8000-000000000001",
+        "trackedFileBackups": {
+          "/work/a": {
+            "version": 1
+          }
+        },
+        "timestamp": "2026-12-01T00:00:00.000Z"
+      },
+      "isSnapshotUpdate": false
+    },
+    {
+      "type": "file-history-delta",
+      "messageId": "00000000-0000-4000-8000-000000000001",
+      "delta": {}
+    },
+    {
+      "type": "summary",
+      "summary": "s",
+      "leafUuid": "00000000-0000-4000-8000-000000000002",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "task-summary",
+      "summary": "s",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "attribution-snapshot",
+      "messageId": "00000000-0000-4000-8000-000000000001",
+      "surface": "cli",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "speculation-accept",
+      "timeSavedMs": 5,
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "plan",
+      "plan": "p",
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "type": "no-such-kind",
+      "x": 1,
+      "sessionId": "11111111-1111-4111-8111-111111111111"
+    }
+  ],
+  "want": {
+    "result": {
+      "wasCut": true
+    },
+    "output": [
+      {
+        "parentUuid": null,
+        "isSidechain": false,
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": "message 1"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "11111111-1111-4111-8111-111111111111"
+      },
+      {
+        "parentUuid": "00000000-0000-4000-8000-000000000001",
+        "isSidechain": false,
+        "type": "assistant",
+        "message": {
+          "role": "assistant",
+          "content": "message 2"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000002",
+        "sessionId": "11111111-1111-4111-8111-111111111111"
+      },
+      {
+        "type": "api-request-route",
+        "provider": "customEndpoint",
+        "credential": "key",
+        "sessionId": "11111111-1111-4111-8111-111111111111"
+      },
+      {
+        "type": "atis-latch",
+        "atis": "x1",
+        "sessionId": "11111111-1111-4111-8111-111111111111"
+      },
+      {
+        "type": "tools-used",
+        "tools": [
+          "Bash"
+        ],
+        "sessionId": "11111111-1111-4111-8111-111111111111"
+      },
+      {
+        "type": "content-replacement",
+        "replacements": [
+          {
+            "kind": "tool-result",
+            "toolUseId": "t1",
+            "replacement": "r"
+          }
+        ],
+        "sessionId": "11111111-1111-4111-8111-111111111111"
+      },
+      {
+        "type": "api-request-route",
+        "provider": "customEndpoint",
+        "credential": "key",
+        "sessionId": "99999999-9999-4999-8999-999999999999"
+      },
+      {
+        "type": "atis-latch",
+        "atis": "x1",
+        "sessionId": "99999999-9999-4999-8999-999999999999"
+      },
+      {
+        "type": "tools-used",
+        "tools": [
+          "Bash"
+        ],
+        "sessionId": "99999999-9999-4999-8999-999999999999"
+      },
+      {
+        "type": "content-replacement",
+        "replacements": [
+          {
+            "kind": "tool-result",
+            "toolUseId": "t1",
+            "replacement": "r"
+          }
+        ],
+        "sessionId": "99999999-9999-4999-8999-999999999999"
+      }
+    ]
+  }
+}

@@ -1,0 +1,244 @@
+{
+  "call": "copySubagentsForFork",
+  "options": {
+    "sourceFile": "<root>/src/S.jsonl",
+    "forkFile": "<root>/dst/F.jsonl",
+    "agentIds": []
+  },
+  "files": {
+    "dst/F.jsonl": [
+      "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"t1\",\"content\":\"launched\"}]},\"toolUseResult\":{\"status\":\"async_launched\",\"agentId\" : \"spaced\"}}",
+      "\u0000{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"t1\",\"content\":\"launched\"}]},\"toolUseResult\":{\"status\":\"async_launched\",\"agentId\":\"nul\"}}",
+      "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"t1\",\"content\":\"launched\"}]},\"toolUseResult\":{\"status\":\"async_launched\",\"agentId\":\"torn\"}",
+      "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"t1\",\"content\":\"launched\"}]},\"toolUseResult\":{\"status\":\"async_launched\",\"agentId\":\"carriage\"}}\r",
+      {
+        "type": "user",
+        "agentId": "top"
+      },
+      {
+        "type": "user",
+        "toolUseResult": {
+          "result": {
+            "agentId": "deep"
+          }
+        }
+      },
+      {
+        "type": "user",
+        "toolUseResult": "agentId: text"
+      },
+      {
+        "type": "attachment",
+        "toolUseResult": {
+          "agentId": "attachment"
+        }
+      },
+      {
+        "$text": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"t1\",\"content\":\"launched\"}]},\"toolUseResult\":{\"status\":\"async_launched\",\"agentId\":\"last\"}}"
+      }
+    ],
+    "src/S/subagents/agent-attachment.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "attachment",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-carriage.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "carriage",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-deep.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "deep",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-last.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "last",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-nul.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "nul",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-spaced.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "spaced",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-text.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "text",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-top.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "top",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ],
+    "src/S/subagents/agent-torn.jsonl": [
+      {
+        "type": "user",
+        "isSidechain": true,
+        "agentId": "torn",
+        "message": {
+          "role": "user",
+          "content": "go"
+        }
+      }
+    ]
+  },
+  "want": {
+    "created": [
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-attachment.meta.json",
+        "content": [
+          {
+            "$text": "{\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ]
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-attachment.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "attachment",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-carriage.meta.json",
+        "content": [
+          {
+            "$text": "{\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ]
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-carriage.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "carriage",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-last.meta.json",
+        "content": [
+          {
+            "$text": "{\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ]
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-last.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "last",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-spaced.meta.json",
+        "content": [
+          {
+            "$text": "{\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ]
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-spaced.jsonl",
+        "content": [
+          {
+            "type": "user",
+            "isSidechain": true,
+            "agentId": "spaced",
+            "message": {
+              "role": "user",
+              "content": "go"
+            }
+          }
+        ],
+        "time": "2026-01-01T00:00:00.000Z"
+      }
+    ]
+  }
+}

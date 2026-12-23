@@ -4,6 +4,7 @@ package corpus
 
 import (
 	"embed"
+	"fmt"
 	"io/fs"
 	"path"
 	"sort"
@@ -13,7 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
-//go:embed pin.json deviations.txt manifest.json classification scenarios recordings fixtures
+//go:embed pin.json deviations.txt manifest.json classification scenarios recordings fixtures transcripts
 var FS embed.FS
 
 type Entry struct {
@@ -59,6 +60,27 @@ func FixtureNames() ([]string, error) {
 		names = append(names, strings.TrimSuffix(strings.TrimPrefix(p, "fixtures/"), ".json"))
 	}
 	return names, err
+}
+
+// TranscriptCases is every transcripts/<call>/<name>.json, by <call>/<name>.
+func TranscriptCases() (map[string]sdkparity.TranscriptCase, error) {
+	paths, err := fs.Glob(FS, "transcripts/*/*.json")
+	if err != nil {
+		return nil, err
+	}
+	cases := map[string]sdkparity.TranscriptCase{}
+	for _, p := range paths {
+		data, err := FS.ReadFile(p)
+		if err != nil {
+			return nil, err
+		}
+		c, err := sdkparity.ReadTranscriptCase(data)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		cases[strings.TrimSuffix(strings.TrimPrefix(p, "transcripts/"), ".json")] = c
+	}
+	return cases, nil
 }
 
 func Manifest() (sdkparity.Manifest, error) {

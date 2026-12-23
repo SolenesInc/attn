@@ -68,7 +68,7 @@ func argvMcpConfig(o *Options) []string {
 	if err != nil {
 		return nil
 	}
-	return []string{"--mcp-config", jsonStringify(config)}
+	return []string{"--mcp-config", JSONStringify(config)}
 }
 
 func argvStrictMcpConfig(o *Options) []string {

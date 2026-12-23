@@ -95,16 +95,24 @@ capture.argv:--session-id=                ported          claudesdk.argvSessionI
 capture.env:CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING  ported          claudesdk.envClaudeCodeEnableSdkFileCheckpointing
 capture.stdout:system/session_title_changed  ported          claudesdk.onSystemSessionTitleChanged
 
-export:ForkCopyOptions                    planned         the @alpha transcript copies for a fork: wanted, no date (Victor, 2026-12-23)
-export:ForkCopyResult                     planned         the @alpha transcript copies for a fork: wanted, no date (Victor, 2026-12-23)
+export:ForkCopyOptions                    ported          transcripts.ForkCopyOptions
+export:ForkCopyResult                     ported          transcripts.ForkCopyResult
+export:copySubagentsForFork               ported          transcripts.CopySubagentsForFork
+export:copyTranscriptForFork              ported          transcripts.CopyTranscriptForFork
+member:ForkCopyOptions.before             ported          transcripts.ForkCopyOptions.Before
+member:ForkCopyOptions.endAtCut           ported          transcripts.ForkCopyOptions.EndAtCut
+member:ForkCopyOptions.plan               ported          transcripts.ForkCopyOptions.Plan
+member:ForkCopyOptions.plan.from          ported          transcripts.ForkPlan.From
+member:ForkCopyOptions.plan.to            ported          transcripts.ForkPlan.To
+member:ForkCopyOptions.sessionId          ported          transcripts.ForkCopyOptions.SessionID
+member:ForkCopyOptions.withoutNames       ported          transcripts.ForkCopyOptions.WithoutNames
+member:ForkCopyResult.leftWorktree        ported          transcripts.ForkCopyResult.LeftWorktree
+member:ForkCopyResult.wasCut              ported          transcripts.ForkCopyResult.WasCut
+
 export:UsageStats                         planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
 export:UsageStatsOptions                  planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
 export:UsageStatsTokens                   planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
-export:copySubagentsForFork               planned         the @alpha transcript copies for a fork: wanted, no date (Victor, 2026-12-23)
-export:copyTranscriptForFork              planned         the @alpha transcript copies for a fork: wanted, no date (Victor, 2026-12-23)
 export:readUsageStats                     planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
-member:ForkCopyOptions.*                  planned         the @alpha transcript copies for a fork: wanted, no date (Victor, 2026-12-23)
-member:ForkCopyResult.*                   planned         the @alpha transcript copies for a fork: wanted, no date (Victor, 2026-12-23)
 member:UsageStats.*                       planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
 member:UsageStatsOptions.*                planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)
 member:UsageStatsTokens.*                 planned         the @alpha /stats counts from transcripts: wanted, no date (Victor, 2026-12-23)

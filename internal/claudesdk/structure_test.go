@@ -137,7 +137,7 @@ func TestCoreImportsNoIO(t *testing.T) {
 // TestEveryPortedRowNamesAGoIdentifier: each ported row names the Go identifier that ports it, and the identifier
 // exists, so a reader goes from a manifest row to its code.
 func TestEveryPortedRowNamesAGoIdentifier(t *testing.T) {
-	names := goIdentifiers(t, map[string]string{"claudesdk": "internal/claudesdk", "query": "internal/claudesdk/query"})
+	names := goIdentifiers(t, map[string]string{"claudesdk": "internal/claudesdk", "query": "internal/claudesdk/query", "transcripts": "internal/claudesdk/transcripts"})
 	for id, l := range classification(t).Rows {
 		if l.Status != sdkparity.Ported {
 			continue

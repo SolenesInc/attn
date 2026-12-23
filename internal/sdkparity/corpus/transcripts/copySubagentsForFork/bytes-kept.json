@@ -1,0 +1,66 @@
+{
+  "call": "copySubagentsForFork",
+  "options": {
+    "sourceFile": "<root>/src/S.jsonl",
+    "forkFile": "<root>/dst/F.jsonl",
+    "agentIds": [
+      "a1",
+      "b2"
+    ]
+  },
+  "files": {
+    "dst/F.jsonl": [],
+    "src/S/subagents/agent-a1.jsonl": [
+      "{\"a\": 1}\r",
+      "",
+      {
+        "$bytes": "4oIgeA=="
+      }
+    ],
+    "src/S/subagents/agent-b2.jsonl": []
+  },
+  "times": {
+    "src/S/subagents/agent-a1.jsonl": "2026-01-03T00:00:00.0006Z",
+    "src/S/subagents/agent-b2.jsonl": "2026-01-03T00:00:00.0004Z"
+  },
+  "want": {
+    "created": [
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-a1.meta.json",
+        "content": [
+          {
+            "$text": "{\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ]
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-a1.jsonl",
+        "content": [
+          "{\"a\": 1}\r",
+          "",
+          {
+            "$text": "� x"
+          }
+        ],
+        "time": "2026-01-03T00:00:00.001Z"
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-b2.meta.json",
+        "content": [
+          {
+            "$text": "{\"requireCanUseTool\":true,\"stoppedByUser\":true}"
+          }
+        ]
+      },
+      {
+        "folder": "<root>/dst/F/subagents",
+        "name": "agent-b2.jsonl",
+        "content": [],
+        "time": "2026-01-03T00:00:00.000Z"
+      }
+    ]
+  }
+}

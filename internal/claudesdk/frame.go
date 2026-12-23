@@ -34,7 +34,7 @@ const (
 // readFrame reads one stdout line the way the SDK's JSON.parse does: a line that is not JSON is skipped, a JSON
 // value that is not an object or an array fails the query, and anything else is a message.
 func readFrame(line []byte) (Message, frameShape) {
-	text := whatwgUTF8(line)
+	text := DecodeUTF8(line)
 	if !json.Valid(text) {
 		return Message{}, frameSkipped
 	}
@@ -63,9 +63,9 @@ func jsonString(raw json.RawMessage) string {
 	return s
 }
 
-// whatwgUTF8 replaces each maximal subpart of an invalid UTF-8 sequence with one U+FFFD, as the WHATWG decoder and
+// DecodeUTF8 replaces each maximal subpart of an invalid UTF-8 sequence with one U+FFFD, as the WHATWG decoder and
 // so the SDK do; Go's own decoder writes one U+FFFD per byte. A valid line comes back as the same slice.
-func whatwgUTF8(b []byte) []byte {
+func DecodeUTF8(b []byte) []byte {
 	if utf8.Valid(b) {
 		return b
 	}

@@ -173,7 +173,7 @@ func argvJsonSchema(o *Options) []string {
 	if !ok || format.Type != OutputFormatJSONSchema || len(format.Schema) == 0 {
 		return nil
 	}
-	return []string{"--json-schema=" + jsonStringify(format.Schema)}
+	return []string{"--json-schema=" + JSONStringify(format.Schema)}
 }
 
 func argvDebugFile(o *Options) []string { return valueFlag("--debug-file", o.DebugFile.Or("")) }

@@ -1,0 +1,90 @@
+package portdriver
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/victorarias/attn/internal/claudesdk/transcripts"
+	"github.com/victorarias/attn/internal/sdkparity"
+)
+
+// Transcript runs a transcript case on the port, with the case's files under root.
+func Transcript(c sdkparity.TranscriptCase, root string) (sdkparity.TranscriptAnswer, error) {
+	options, err := c.Place(root)
+	if err != nil {
+		return sdkparity.TranscriptAnswer{}, err
+	}
+	switch c.Call {
+	case "copyTranscriptForFork":
+		return transcriptCopy(c, options)
+	case "copySubagentsForFork":
+		return subagentsCopy(c, options, root)
+	default:
+		return sdkparity.TranscriptAnswer{}, fmt.Errorf("no transcript case calls %s", c.Call)
+	}
+}
+
+type closeBuffer struct{ bytes.Buffer }
+
+func (*closeBuffer) Close() error { return nil }
+
+func transcriptCopy(c sdkparity.TranscriptCase, options json.RawMessage) (sdkparity.TranscriptAnswer, error) {
+	var o transcripts.ForkCopyOptions
+	if err := json.Unmarshal(options, &o); err != nil {
+		return sdkparity.TranscriptAnswer{}, err
+	}
+	var out closeBuffer
+	result, err := transcripts.CopyTranscriptForFork(bytes.NewReader(c.Source), &out, o)
+	a := sdkparity.TranscriptAnswer{Output: out.Bytes()}
+	return settle(a, result, err)
+}
+
+func subagentsCopy(c sdkparity.TranscriptCase, options json.RawMessage, root string) (sdkparity.TranscriptAnswer, error) {
+	var o transcripts.SubagentCopyOptions
+	if err := json.Unmarshal(options, &o); err != nil {
+		return sdkparity.TranscriptAnswer{}, err
+	}
+	started := time.Now()
+	portable := func(s string) string { return strings.ReplaceAll(s, root, "<root>") }
+	var a sdkparity.TranscriptAnswer
+	var paths []string
+	o.CreateFile = func(folder, name, content string) error {
+		if slices.Contains(c.Refuse, name) {
+			return syscall.EACCES
+		}
+		a.Created = append(a.Created, sdkparity.CreatedFile{Folder: portable(folder), Name: name, Content: []byte(content)})
+		paths = append(paths, filepath.Join(folder, name))
+		if slices.Contains(c.Lose, name) {
+			return nil
+		}
+		if err := os.MkdirAll(folder, 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(folder, name), []byte(content), 0o600)
+	}
+	o.Warn = func(message string) { a.Warnings = append(a.Warnings, portable(message)) }
+	transcripts.CopySubagentsForFork(o)
+	for i, path := range paths {
+		if info, err := os.Stat(path); err == nil {
+			a.Created[i].Time = sdkparity.GivenTime(info.ModTime(), started)
+		}
+	}
+	return a, nil
+}
+
+func settle(a sdkparity.TranscriptAnswer, result any, err error) (sdkparity.TranscriptAnswer, error) {
+	if err != nil {
+		a.Error = json.RawMessage(`{"name":"Error"}`)
+		return a, nil
+	}
+	data, err := json.Marshal(result)
+	a.Result = data
+	return a, err
+}
