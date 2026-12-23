@@ -14,6 +14,53 @@ import (
 )
 
 func (d *Daemon) registerSessionCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdSettleTurn, func(_ *wsClient, msg *protocol.SettleTurnMessage) way {
+		return d.besideClientInOrderWhenRemote(msg.SessionID)
+	}, servedInRecovery, func(client *wsClient, msg *protocol.SettleTurnMessage) {
+		d.answerTurnCommand(client, msg.Cmd, "settle", msg.SessionID, msg.RequestID, d.handleSettleTurn(msg))
+	})
+	onApp(commands, protocol.CmdSnoozeTurn, func(_ *wsClient, msg *protocol.SnoozeTurnMessage) way {
+		return d.besideClientInOrderWhenRemote(msg.SessionID)
+	}, servedInRecovery, func(client *wsClient, msg *protocol.SnoozeTurnMessage) {
+		d.answerTurnCommand(client, msg.Cmd, "snooze", msg.SessionID, msg.RequestID, d.handleSnoozeTurn(msg))
+	})
+	onApp(commands, protocol.CmdWakeTurn, func(_ *wsClient, msg *protocol.WakeTurnMessage) way {
+		return d.besideClientInOrderWhenRemote(msg.SessionID)
+	}, servedInRecovery, func(client *wsClient, msg *protocol.WakeTurnMessage) {
+		d.answerTurnCommand(client, msg.Cmd, "unsnooze", msg.SessionID, msg.RequestID, d.handleWakeTurn(msg))
+	})
+	onApp(commands, protocol.CmdCancelCountdown, func(_ *wsClient, msg *protocol.CancelCountdownMessage) way {
+		return d.besideClientInOrderWhenRemote(msg.SessionID)
+	}, servedInRecovery, func(client *wsClient, msg *protocol.CancelCountdownMessage) {
+		d.answerTurnCommand(client, msg.Cmd, "cancel countdown", msg.SessionID, msg.RequestID, d.handleCancelCountdown(msg))
+	})
+	onApp(commands, protocol.CmdWaitSession, func(_ *wsClient, msg *protocol.WaitSessionMessage) way {
+		return besideClientInOrder(d.sessionOrder(protocol.TrimID(msg.SessionID)))
+	}, refusedInRecovery, d.handleWaitSessionWS)
+	onApp(commands, protocol.CmdRenameSession, func(_ *wsClient, msg *protocol.RenameSessionMessage) way {
+		return d.besideClientInOrderWhenRemote(msg.SessionID)
+	}, servedInRecovery, d.handleRenameSession)
+	onApp(commands, protocol.CmdSessionMessagesGet, func(_ *wsClient, msg *protocol.SessionMessagesGetMessage) way {
+		return d.besideClientInOrderWhenRemote(msg.SessionID)
+	}, servedInRecovery, d.handleSessionMessagesGet)
+	onApp(commands, protocol.CmdUnregister, func(client *wsClient, msg *protocol.UnregisterMessage) way {
+		if d.sessionHost(msg.ID) == "" {
+			return holdsClientThenQueues(client, msg)
+		}
+		return besideClientInOrder(d.primaryTerminal(msg.ID))
+	}, refusedInRecovery, d.handleUnregisterWS)
+	onApp(commands, protocol.CmdKillSession, func(client *wsClient, msg *protocol.KillSessionMessage) way {
+		if d.sessionHost(msg.ID) == "" {
+			return holdsClient(client, msg)
+		}
+		return besideClientInOrder(d.primaryTerminal(msg.ID))
+	}, refusedInRecovery, d.handleKillSession)
+	onApp(commands, protocol.CmdReloadSession, func(client *wsClient, msg *protocol.ReloadSessionMessage) way {
+		if d.sessionHost(msg.ID) == "" {
+			return besideClient(client, msg)
+		}
+		return besideClientInOrder(d.primaryTerminal(msg.ID))
+	}, refusedInRecovery, d.handleReloadSession)
 	onAppCall(commands, protocol.CmdSpawnSession, besideClient, refusedInRecovery, d.handleSpawnSession)
 	onApp(commands, protocol.CmdClearWarnings, holdsClient, servedInRecovery, d.handleClearWarningsWS)
 	onApp(commands, protocol.CmdGetRecentLocations, holdsClient, servedInRecovery, d.handleGetRecentLocationsWS)
@@ -25,6 +72,25 @@ func (d *Daemon) registerSessionCommands(commands *commandRegistry) {
 		}
 	})
 	onApp(commands, protocol.CmdSetSessionContextWindowCap, holdsClientThenQueues, servedInRecovery, d.handleSetSessionContextWindowCap)
+}
+
+func (d *Daemon) answerTurnCommand(client *wsClient, cmd, change string, session protocol.SessionID, requestID *string, err error) {
+	if err != nil {
+		d.logf("%s rejected: %v", change, err)
+	}
+	if !d.answerCommand(client, requestID, err) && err != nil && d.sessionHost(session) != "" {
+		d.sendCommandError(client, cmd, err.Error())
+	}
+}
+
+func (d *Daemon) handleWaitSessionWS(client *wsClient, msg *protocol.WaitSessionMessage) {
+	err := d.handleWaitSession(msg)
+	if err != nil {
+		d.logf("wait request rejected: %v", err)
+	}
+	if !d.answerCommand(client, msg.RequestID, err) && err != nil {
+		d.sendCommandError(client, protocol.CmdWaitSession, err.Error())
+	}
 }
 
 func (d *Daemon) handleClearWarningsWS(*wsClient, *protocol.ClearWarningsMessage) {

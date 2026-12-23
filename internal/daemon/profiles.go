@@ -844,7 +844,7 @@ func (d *Daemon) showSession(client *wsClient, sessionID protocol.SessionID, bes
 	}
 	if d.hidden(sessionID) && d.sessionHost(sessionID) != "" {
 		answer := make(chan error, 1)
-		d.inSessionOrder(client, sessionID, func() { answer <- d.showHidden(sessionID, beside) })
+		d.offPumpInTerminalOrder(client, d.sessionOrder(sessionID), func() { answer <- d.showHidden(sessionID, beside) })
 		return profileActionOutcome{finish: func() (profileActionOutcome, error) {
 			if err := <-answer; err != nil {
 				return profileActionOutcome{}, err

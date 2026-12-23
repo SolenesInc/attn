@@ -50,6 +50,12 @@ func (d *Daemon) handleSeedTransitionWS(client *wsClient, msg *protocol.SeedTran
 }
 
 func (d *Daemon) registerSeedCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdSeedTransition, func(client *wsClient, msg *protocol.SeedTransitionMessage) way {
+		if harvestWhenRequested(msg) {
+			return d.besideClientInOrderWhenRemote(protocol.Deref(msg.SourceSessionID))
+		}
+		return holdsClient(client, msg)
+	}, servedInRecovery, d.handleSeedTransitionWS)
 	onAppCall(commands, protocol.CmdGardenBedSave, besideClient, servedInRecovery, d.handleGardenBedSaveWS)
 	onApp(commands, protocol.CmdSeedFileTransfer, besideClient, servedInRecovery, d.handleSeedFileTransferWS)
 	onApp(commands, protocol.CmdSeedFileTarget, besideClient, servedInRecovery, d.handleSeedFileTarget)

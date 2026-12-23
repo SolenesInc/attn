@@ -72,11 +72,11 @@ func (d *Daemon) registerChatCommands(commands *commandRegistry) {
 		d.answerChat(call, msg.SessionID, msg.RequestID, *msg)
 	})
 	onApp(commands, protocol.CmdChatWatch, holdsClientThenQueues, servedInRecovery, d.handleChatWatch).quiet()
-	onApp(commands, protocol.CmdChatRows, holdsClient, servedInRecovery, d.handleChatRowsWS).quiet()
-	onApp(commands, protocol.CmdCourierAck, holdsClient, servedInRecovery, func(client *wsClient, msg *protocol.CourierAckMessage) {
+	onAppCall(commands, protocol.CmdChatRows, besideClient, servedInRecovery, d.handleChatRowsWS).quiet()
+	onApp(commands, protocol.CmdCourierAck, holdsClientThenQueues, servedInRecovery, func(client *wsClient, msg *protocol.CourierAckMessage) {
 		client.chats.ack(msg.Courier, msg.Applied)
 	}).quiet()
-	onApp(commands, protocol.CmdCourierClose, holdsClient, servedInRecovery, func(client *wsClient, msg *protocol.CourierCloseMessage) {
+	onApp(commands, protocol.CmdCourierClose, holdsClientThenQueues, servedInRecovery, func(client *wsClient, msg *protocol.CourierCloseMessage) {
 		client.chats.close(msg.Courier)
 	}).quiet()
 	onApp(commands, protocol.CmdApprovalRules, holdsClient, servedInRecovery, d.handleApprovalRules).quiet()
@@ -88,10 +88,9 @@ func (d *Daemon) handleChatWatch(client *wsClient, msg *protocol.ChatWatchMessag
 	client.chats.watch(profileCtx, selected, *msg)
 }
 
-func (d *Daemon) handleChatRowsWS(client *wsClient, msg *protocol.ChatRowsMessage) {
-	profileCtx, selected := client.profileContext()
-	client.chats.rows(profileCtx, selected, *msg, func(err error) {
-		d.sendToClient(client, &protocol.ChatRowsResultMessage{Event: protocol.EventChatRowsResult, RequestID: msg.RequestID, Error: err.Error()})
+func (d *Daemon) handleChatRowsWS(call appCall, msg *protocol.ChatRowsMessage) {
+	call.client.chats.rows(call.profileEnded, call.profile, *msg, func(err error) {
+		d.sendToClient(call.client, &protocol.ChatRowsResultMessage{Event: protocol.EventChatRowsResult, RequestID: msg.RequestID, Error: err.Error()})
 	})
 }
 

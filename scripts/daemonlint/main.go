@@ -244,7 +244,7 @@ func daemonViolations(dir string) ([]string, error) {
 				}
 				return true
 			})
-			if bareName == "handleClientMessage" || bareName == "handleConnectionContext" {
+			if bareName == "handleConnectionContext" {
 				ast.Inspect(fn.Body, func(n ast.Node) bool {
 					cc, ok := n.(*ast.CaseClause)
 					if !ok || len(cc.List) == 0 {
@@ -449,24 +449,17 @@ func daemonViolations(dir string) ([]string, error) {
 }
 
 func commandScopeViolations(dir string) ([]string, error) {
-	wsDispatched, err := extractSwitchCaseCommands(filepath.Join(dir, "websocket.go"), "handleClientMessage")
-	if err != nil {
-		return nil, err
-	}
 	socketDispatched, err := extractSwitchCaseCommands(filepath.Join(dir, "daemon.go"), "handleConnectionContext")
 	if err != nil {
 		return nil, err
 	}
-	wsRegistered, socketRegistered, err := extractHarnessRegisteredCommands("internal/harness")
+	wsDispatched, socketRegistered, err := extractHarnessRegisteredCommands("internal/harness")
 	if err != nil {
 		return nil, err
 	}
 	registered, violations, err := registeredCommands(dir)
 	if err != nil {
 		return nil, err
-	}
-	for cmd := range wsRegistered {
-		wsDispatched[cmd] = true
 	}
 	for cmd := range registered["WS"] {
 		if wsDispatched[cmd] {

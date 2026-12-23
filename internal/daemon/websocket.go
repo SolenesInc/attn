@@ -938,7 +938,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.sendCommandError(client, peek.Cmd, err.Error())
 		return
 	}
-	if d.shouldLogWSCommand(cmd) {
+	command := d.registry.app[cmd]
+	if command == nil || !command.unlogged {
 		d.logf("WebSocket parsed cmd: %s", cmd)
 	}
 	if cmd != protocol.CmdClientHello && !client.hasSaidHello() {
@@ -956,7 +957,7 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 			return
 		}
 	}
-	if d.isRecovering() && d.blocksDuringRecovery(cmd) {
+	if command != nil && command.recovery == refusedInRecovery && d.isRecovering() {
 		d.sendCommandError(client, cmd, "daemon_recovering")
 		if unregister, ok := msg.(*protocol.UnregisterMessage); ok {
 			d.answerSessionClose(client, unregister.ID, errors.New("daemon_recovering"))
@@ -972,181 +973,12 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		return
 	}
 
-	if command := d.registry.app[cmd]; command != nil {
-		command.run(client, msg, &stages)
+	if command == nil {
+		d.sendCommandError(client, cmd, "unsupported command")
 		return
 	}
-
-	switch cmd {
-	case protocol.CmdSettleTurn:
-		settle := msg.(*protocol.SettleTurnMessage)
-		d.inSessionOrder(client, settle.SessionID, func() {
-			err := d.handleSettleTurn(settle)
-			if err != nil {
-				d.logf("settle rejected: %v", err)
-			}
-			if !d.answerCommand(client, settle.RequestID, err) && err != nil && d.sessionHost(settle.SessionID) != "" {
-				d.sendCommandError(client, protocol.CmdSettleTurn, err.Error())
-			}
-		})
-	case protocol.CmdSnoozeTurn:
-		snooze := msg.(*protocol.SnoozeTurnMessage)
-		d.inSessionOrder(client, snooze.SessionID, func() {
-			err := d.handleSnoozeTurn(snooze)
-			if err != nil {
-				d.logf("snooze rejected: %v", err)
-			}
-			if !d.answerCommand(client, snooze.RequestID, err) && err != nil && d.sessionHost(snooze.SessionID) != "" {
-				d.sendCommandError(client, protocol.CmdSnoozeTurn, err.Error())
-			}
-		})
-	case protocol.CmdWakeTurn:
-		wake := msg.(*protocol.WakeTurnMessage)
-		d.inSessionOrder(client, wake.SessionID, func() {
-			err := d.handleWakeTurn(wake)
-			if err != nil {
-				d.logf("unsnooze rejected: %v", err)
-			}
-			if !d.answerCommand(client, wake.RequestID, err) && err != nil && d.sessionHost(wake.SessionID) != "" {
-				d.sendCommandError(client, protocol.CmdWakeTurn, err.Error())
-			}
-		})
-	case protocol.CmdWaitSession:
-		wait := msg.(*protocol.WaitSessionMessage)
-		d.offPumpInSessionOrder(client, protocol.TrimID(wait.SessionID), func() {
-			err := d.handleWaitSession(wait)
-			if err != nil {
-				d.logf("wait request rejected: %v", err)
-			}
-			if !d.answerCommand(client, wait.RequestID, err) && err != nil {
-				d.sendCommandError(client, protocol.CmdWaitSession, err.Error())
-			}
-		})
-	case protocol.CmdCancelCountdown:
-		cancel := msg.(*protocol.CancelCountdownMessage)
-		d.inSessionOrder(client, cancel.SessionID, func() {
-			err := d.handleCancelCountdown(cancel)
-			if err != nil {
-				d.logf("cancel countdown rejected: %v", err)
-			}
-			if !d.answerCommand(client, cancel.RequestID, err) && err != nil && d.sessionHost(cancel.SessionID) != "" {
-				d.sendCommandError(client, protocol.CmdCancelCountdown, err.Error())
-			}
-		})
-
-	case protocol.CmdGetSettings:
-		d.handleGetSettingsWS(client, msg.(*protocol.GetSettingsMessage))
-	case protocol.CmdUnregister:
-		close := msg.(*protocol.UnregisterMessage)
-		if d.sessionHost(close.ID) != "" {
-			d.offPumpInTerminalOrder(client, d.primaryTerminal(close.ID), func() { d.handleUnregisterWS(client, close) })
-		} else {
-			d.handleUnregisterWS(client, close)
-		}
-	case protocol.CmdAskAnswer:
-		answer := msg.(*protocol.AskAnswerMessage)
-		if stored, err := d.clientStore(client).GetOpenAsk(strings.TrimSpace(answer.AskID)); err == nil {
-			if holder := d.inboxHolder(d.replyAddress(stored)); holder != nil {
-				d.inSessionOrder(client, holder.ID, func() { d.handleAskAnswer(client, answer) })
-				return
-			}
-		}
-		d.handleAskAnswer(client, answer)
-	case protocol.CmdAskDismiss:
-		dismiss := msg.(*protocol.AskDismissMessage)
-		if stored, err := d.clientStore(client).GetOpenAsk(strings.TrimSpace(dismiss.AskID)); err == nil {
-			d.inSessionOrder(client, stored.SessionID, func() { d.handleAskDismiss(client, dismiss) })
-			return
-		}
-		d.handleAskDismiss(client, dismiss)
-	case protocol.CmdAskFollowUp:
-		followUp := msg.(*protocol.AskFollowUpMessage)
-		if stored, err := d.clientStore(client).GetAsk(strings.TrimSpace(followUp.AskID)); err == nil {
-			if holder := d.inboxHolder(d.replyAddress(stored)); holder != nil {
-				d.inSessionOrder(client, holder.ID, func() { d.handleAskFollowUp(client, followUp) })
-				return
-			}
-		}
-		d.handleAskFollowUp(client, followUp)
-	case protocol.CmdAttachSession:
-		attach := msg.(*protocol.AttachSessionMessage)
-		attachCtx := d.clientTerminalContext(client, attach.ID)
-		attachNow := func() { d.handleAttachSession(client, attach, attachCtx) }
-		if protocol.Deref(attach.AttachPolicy) == protocol.AttachPolicyRevive {
-			d.offPumpInTerminalOrder(client, attach.ID, attachNow)
-		} else {
-			d.inTerminalOrder(client, attach.ID, attachNow)
-		}
-	case protocol.CmdDetachSession:
-		detach := msg.(*protocol.DetachSessionMessage)
-		d.inTerminalOrder(client, detach.ID, func() { d.handleDetachSessionWS(client, detach) })
-	case protocol.CmdGetScreenSnapshot:
-		snapshot := msg.(*protocol.GetScreenSnapshotMessage)
-		d.inTerminalOrder(client, snapshot.ID, func() { d.handleGetScreenSnapshot(client, snapshot) })
-	case protocol.CmdGetKittyImage:
-		image := msg.(*protocol.GetKittyImageMessage)
-		d.inTerminalOrder(client, image.ID, func() { d.handleGetKittyImage(client, image) })
-	case protocol.CmdPtyInput:
-		d.handlePtyInput(client, msg.(*protocol.PtyInputMessage))
-	case protocol.CmdTerminalPointerActivity:
-		pointer := msg.(*protocol.TerminalPointerActivityMessage)
-		d.handleTerminalPointerActivity(client, pointer)
-	case protocol.CmdTerminalFocus:
-		d.handleTerminalFocus(client, msg.(*protocol.TerminalFocusMessage))
-	case protocol.CmdPtyResize:
-		resize := msg.(*protocol.PtyResizeMessage)
-		d.handlePtyResize(client, resize)
-	case protocol.CmdKillSession:
-		kill := msg.(*protocol.KillSessionMessage)
-		if d.sessionHost(kill.ID) != "" {
-			d.offPumpInTerminalOrder(client, d.primaryTerminal(kill.ID), func() { d.handleKillSession(client, kill) })
-		} else {
-			d.handleKillSession(client, kill)
-		}
-	case protocol.CmdReloadSession:
-		reload := msg.(*protocol.ReloadSessionMessage)
-		if d.sessionHost(reload.ID) != "" {
-			d.offPumpInTerminalOrder(client, d.primaryTerminal(reload.ID), func() { d.handleReloadSession(client, reload) })
-		} else {
-			d.life.Go("handleReloadSession", func() { d.handleReloadSession(client, reload) })
-		}
-	case protocol.CmdStartUpdate:
-		d.handleStartUpdate(client, msg.(*protocol.StartUpdateMessage))
-	case protocol.CmdSeedTransition:
-		transition := msg.(*protocol.SeedTransitionMessage)
-		if harvestWhenRequested(transition) {
-			d.inSessionOrder(client, protocol.Deref(transition.SourceSessionID), func() { d.handleSeedTransitionWS(client, transition) })
-		} else {
-			d.handleSeedTransitionWS(client, transition)
-		}
-	case protocol.CmdSessionMessagesGet:
-		messages := msg.(*protocol.SessionMessagesGetMessage)
-		d.inSessionOrder(client, messages.SessionID, func() { d.handleSessionMessagesGet(client, messages) })
-	case protocol.CmdSessionAnnotationsSubmit:
-		submit := msg.(*protocol.SessionAnnotationsSubmitMessage)
-		d.offPumpInSessionOrder(client, protocol.TrimID(submit.SessionID), func() { d.handleSessionAnnotationsSubmit(client, submit) })
-	case protocol.CmdMarkdownAnnotationsSubmit:
-		submit := msg.(*protocol.MarkdownAnnotationsSubmitMessage)
-		if target := protocol.TrimID(protocol.SessionID(protocol.Deref(submit.TargetSessionID))); target != "" {
-			d.offPumpInSessionOrder(client, target, func() { d.handleMarkdownAnnotationsSubmit(client, submit) })
-		} else {
-			d.handleMarkdownAnnotationsSubmit(client, submit)
-		}
-	case protocol.CmdRenameSession:
-		rename := msg.(*protocol.RenameSessionMessage)
-		d.inSessionOrder(client, rename.SessionID, func() { d.handleRenameSession(client, rename) })
-	default:
-		if h, ok := d.clientCommands[cmd]; ok {
-			d.life.Go("handleClientCommand:"+cmd, func() {
-				if reply := h.run(client.selectedProfile(), msg); reply != nil {
-					d.sendToClient(client, reply)
-				}
-			})
-			return
-		}
-		d.sendCommandError(client, cmd, "unsupported command")
-	}
-	return nil
+	command.run(client, msg, &stages)
+	return
 }
 
 // answerCommand tells the client that sent a command with a request_id how it

@@ -1,6 +1,10 @@
 package daemon
 
-import "context"
+import (
+	"context"
+
+	"github.com/victorarias/attn/internal/protocol"
+)
 
 type recoveryRule int
 
@@ -9,18 +13,41 @@ const (
 	refusedInRecovery
 )
 
-type way int
+type turn int
 
 const (
-	runsOnClient way = iota + 1
+	runsOnClient turn = iota + 1
 	runsBesideClient
+	runsInOrder
+	runsBesideClientInOrder
 )
 
-func holdsClient[M any](*wsClient, M) way { return runsOnClient }
+type way struct {
+	turn  turn
+	order protocol.TerminalID
+}
 
-func holdsClientThenQueues[M any](*wsClient, M) way { return runsOnClient }
+func holdsClient[M any](*wsClient, M) way { return way{turn: runsOnClient} }
 
-func besideClient[M any](*wsClient, M) way { return runsBesideClient }
+func holdsClientThenQueues[M any](*wsClient, M) way { return way{turn: runsOnClient} }
+
+func sendsAheadOfAnswers[M any](*wsClient, M) way { return way{turn: runsOnClient} }
+
+func besideClient[M any](*wsClient, M) way { return way{turn: runsBesideClient} }
+
+func inOrder(terminal protocol.TerminalID) way { return way{turn: runsInOrder, order: terminal} }
+
+func besideClientInOrder(terminal protocol.TerminalID) way {
+	return way{turn: runsBesideClientInOrder, order: terminal}
+}
+
+func (d *Daemon) besideClientInOrderWhenRemote(session protocol.SessionID) way {
+	session = protocol.TrimID(session)
+	if d.sessionHost(session) == "" {
+		return way{turn: runsOnClient}
+	}
+	return besideClientInOrder(d.sessionOrder(session))
+}
 
 type appCall struct {
 	client       *wsClient
@@ -52,18 +79,22 @@ func onAppCall[M any](commands *commandRegistry, cmd string, pick func(*wsClient
 		msg := raw.(M)
 		profileEnded, profile := client.profileContext()
 		call := appCall{client: client, profile: profile, profileEnded: profileEnded, trusted: client.isTrustedAppClient(), stages: stages}
-		commands.daemon.runAppCommand(cmd, pick(client, msg), func() { handle(call, msg) })
+		commands.daemon.runAppCommand(client, cmd, pick(client, msg), func() { handle(call, msg) })
 	}}
 	commands.app[cmd] = command
 	return command
 }
 
-func (d *Daemon) runAppCommand(cmd string, way way, run func()) {
-	switch way {
+func (d *Daemon) runAppCommand(client *wsClient, cmd string, way way, run func()) {
+	switch way.turn {
 	case runsOnClient:
 		run()
 	case runsBesideClient:
 		d.life.Go(cmd, run)
+	case runsInOrder:
+		d.inTerminalOrder(client, way.order, run)
+	case runsBesideClientInOrder:
+		d.offPumpInTerminalOrder(client, way.order, run)
 	}
 }
 

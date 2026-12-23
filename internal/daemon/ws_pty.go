@@ -191,21 +191,11 @@ func (d *Daemon) inTerminalOrder(client terminalClient, terminal protocol.Termin
 	}
 }
 
-func (d *Daemon) inSessionOrder(client terminalClient, session protocol.SessionID, command func()) {
-	session = protocol.TrimID(session)
-	if d.sessionHost(session) != "" {
-		d.offPumpInSessionOrder(client, session, command)
-		return
+func (d *Daemon) sessionOrder(session protocol.SessionID) protocol.TerminalID {
+	if terminal := d.primaryTerminal(session); terminal != "" {
+		return terminal
 	}
-	command()
-}
-
-func (d *Daemon) offPumpInSessionOrder(client terminalClient, session protocol.SessionID, command func()) {
-	key := d.primaryTerminal(session)
-	if key == "" {
-		key = protocol.TerminalID("session/" + string(session))
-	}
-	d.offPumpInTerminalOrder(client, key, command)
+	return protocol.TerminalID("session/" + string(session))
 }
 
 func (d *Daemon) offPumpInTerminalOrder(client terminalClient, terminal protocol.TerminalID, command func()) {
@@ -260,12 +250,11 @@ func (d *Daemon) detachProfileSessions(client *wsClient) {
 	}
 }
 
-func (d *Daemon) clientTerminalContext(client *wsClient, terminal protocol.TerminalID) context.Context {
-	if client.machineLink || d.enrollmentStatus().IsOutpost() || d.isMoveCheckTerminal(harness.TerminalID(terminal)) {
+func (d *Daemon) clientTerminalContext(call appCall, terminal protocol.TerminalID) context.Context {
+	if call.client.machineLink || d.enrollmentStatus().IsOutpost() || d.isMoveCheckTerminal(harness.TerminalID(terminal)) {
 		return d.daemonContext()
 	}
-	ctx, _ := client.profileContext()
-	return ctx
+	return call.profileEnded
 }
 
 func (d *Daemon) releasePtySizes(client terminalClient) {
@@ -536,7 +525,8 @@ func (d *Daemon) reviveRecoverableAgents(homeCtx context.Context, host string) {
 	}
 }
 
-func (d *Daemon) handleAttachSession(client *wsClient, msg *protocol.AttachSessionMessage, attachCtx context.Context) {
+func (d *Daemon) handleAttachSession(call appCall, msg *protocol.AttachSessionMessage) {
+	client, attachCtx := call.client, d.clientTerminalContext(call, msg.ID)
 	if attachCtx.Err() != nil {
 		return
 	}
@@ -1016,6 +1006,25 @@ func sanitizeANSIPalette(values []string) (palette [16]string, ok bool) {
 }
 
 func (d *Daemon) registerTerminalCommands(commands *commandRegistry) {
+	onAppCall(commands, protocol.CmdAttachSession, func(_ *wsClient, msg *protocol.AttachSessionMessage) way {
+		if protocol.Deref(msg.AttachPolicy) == protocol.AttachPolicyRevive {
+			return besideClientInOrder(msg.ID)
+		}
+		return inOrder(msg.ID)
+	}, refusedInRecovery, d.handleAttachSession)
+	onApp(commands, protocol.CmdDetachSession, func(_ *wsClient, msg *protocol.DetachSessionMessage) way {
+		return inOrder(msg.ID)
+	}, refusedInRecovery, d.handleDetachSessionWS)
+	onApp(commands, protocol.CmdGetScreenSnapshot, func(_ *wsClient, msg *protocol.GetScreenSnapshotMessage) way {
+		return inOrder(msg.ID)
+	}, servedInRecovery, d.handleGetScreenSnapshot)
+	onApp(commands, protocol.CmdGetKittyImage, func(_ *wsClient, msg *protocol.GetKittyImageMessage) way {
+		return inOrder(msg.ID)
+	}, servedInRecovery, d.handleGetKittyImage)
+	onApp(commands, protocol.CmdPtyInput, sendsAheadOfAnswers, refusedInRecovery, d.handlePtyInput).quiet()
+	onApp(commands, protocol.CmdTerminalPointerActivity, sendsAheadOfAnswers, servedInRecovery, d.handleTerminalPointerActivity).quiet()
+	onApp(commands, protocol.CmdTerminalFocus, sendsAheadOfAnswers, servedInRecovery, d.handleTerminalFocus).quiet()
+	onApp(commands, protocol.CmdPtyResize, sendsAheadOfAnswers, refusedInRecovery, d.handlePtyResize)
 	onApp(commands, protocol.CmdSetTerminalTheme, holdsClientThenQueues, servedInRecovery, d.handleSetTerminalTheme)
 	onApp(commands, protocol.CmdSupportSnapshot, holdsClient, servedInRecovery, d.handleSupportSnapshot).quiet()
 }

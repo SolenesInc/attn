@@ -33,11 +33,6 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
-type registeredClientCommand struct {
-	blocksDuringRecovery bool
-	run                  func(profile string, msg any) any
-}
-
 type adapterHost struct {
 	d     *Daemon
 	owner string
@@ -121,10 +116,15 @@ func (h adapterHost) RegisterCron(kind string, interval time.Duration, runOnStar
 }
 
 func (h adapterHost) RegisterClientCommand(cmd string, blocksDuringRecovery bool, fn func(profile string, msg any) any) {
-	if h.d.clientCommands == nil {
-		h.d.clientCommands = make(map[string]registeredClientCommand)
+	recovery := servedInRecovery
+	if blocksDuringRecovery {
+		recovery = refusedInRecovery
 	}
-	h.d.clientCommands[cmd] = registeredClientCommand{blocksDuringRecovery: blocksDuringRecovery, run: fn}
+	onApp(h.d.registry, cmd, besideClient, recovery, func(client *wsClient, msg any) {
+		if reply := fn(client.selectedProfile(), msg); reply != nil {
+			h.d.sendToClient(client, reply)
+		}
+	})
 }
 
 func (h adapterHost) RegisterSocketCommand(cmd string, fn func(ctx context.Context, msg any) protocol.Response) {

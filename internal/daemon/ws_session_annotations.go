@@ -10,6 +10,15 @@ import (
 )
 
 func (d *Daemon) registerAnnotationCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdSessionAnnotationsSubmit, func(_ *wsClient, msg *protocol.SessionAnnotationsSubmitMessage) way {
+		return besideClientInOrder(d.sessionOrder(protocol.TrimID(msg.SessionID)))
+	}, refusedInRecovery, d.handleSessionAnnotationsSubmit)
+	onApp(commands, protocol.CmdMarkdownAnnotationsSubmit, func(client *wsClient, msg *protocol.MarkdownAnnotationsSubmitMessage) way {
+		if target := protocol.TrimID(protocol.SessionID(protocol.Deref(msg.TargetSessionID))); target != "" {
+			return besideClientInOrder(d.sessionOrder(target))
+		}
+		return holdsClient(client, msg)
+	}, refusedInRecovery, d.handleMarkdownAnnotationsSubmit)
 	onApp(commands, protocol.CmdSessionAnnotationsGet, holdsClient, servedInRecovery, d.handleSessionAnnotationsGet)
 	onApp(commands, protocol.CmdSessionAnnotationsSave, holdsClient, servedInRecovery, d.handleSessionAnnotationsSave)
 	onApp(commands, protocol.CmdSessionAnnotationsClear, holdsClient, servedInRecovery, d.handleSessionAnnotationsClear)

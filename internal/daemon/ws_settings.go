@@ -24,16 +24,14 @@ import (
 
 func (d *Daemon) handleGetSettingsWS(client *wsClient, msg *protocol.GetSettingsMessage) {
 	if machine := protocol.Deref(msg.Machine); machine != "" {
-		d.life.Go("handleReadSettings", func() {
-			result := protocol.SettingsReadResultMessage{Event: protocol.EventSettingsReadResult, RequestID: protocol.Deref(msg.RequestID), Machine: machine}
-			settings, err := Call[protocol.SettingsListResult](d.life.Context(), d.router(), *msg)
-			if err != nil {
-				result.Error = protocol.Ptr(err.Error())
-			} else {
-				result.Settings, result.Success = &settings, true
-			}
-			d.sendToClient(client, result)
-		})
+		result := protocol.SettingsReadResultMessage{Event: protocol.EventSettingsReadResult, RequestID: protocol.Deref(msg.RequestID), Machine: machine}
+		settings, err := Call[protocol.SettingsListResult](d.life.Context(), d.router(), *msg)
+		if err != nil {
+			result.Error = protocol.Ptr(err.Error())
+		} else {
+			result.Settings, result.Success = &settings, true
+		}
+		d.sendToClient(client, result)
 		return
 	}
 	d.logf("Getting settings")
@@ -48,6 +46,12 @@ func (d *Daemon) handleGetSettingsWS(client *wsClient, msg *protocol.GetSettings
 }
 
 func (d *Daemon) registerSettingCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdGetSettings, func(client *wsClient, msg *protocol.GetSettingsMessage) way {
+		if protocol.Deref(msg.Machine) != "" {
+			return besideClient(client, msg)
+		}
+		return holdsClient(client, msg)
+	}, refusedInRecovery, d.handleGetSettingsWS)
 	onApp(commands, protocol.CmdBusStatusGet, besideClient, servedInRecovery, d.handleBusStatusGet).quiet()
 	onApp(commands, protocol.CmdSetSetting, holdsClient, refusedInRecovery, d.handleSetSettingWS)
 	onApp(commands, protocol.CmdBusSetConsumerEnabled, holdsClient, servedInRecovery, d.handleBusSetConsumerEnabled)

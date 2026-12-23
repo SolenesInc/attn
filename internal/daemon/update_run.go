@@ -249,7 +249,7 @@ func (d *Daemon) handleStartUpdate(client *wsClient, msg *protocol.StartUpdateMe
 		d.sendToClient(client, result)
 	}
 	if machine, _ := d.updateBuilder(client.relayedFrom()); machine != "" {
-		d.life.Go("updateFromSource", func() { answer(d.askToUpdateFromSource(machine, msg.WithoutOutposts)) })
+		answer(d.askToUpdateFromSource(machine, msg.WithoutOutposts))
 		return
 	}
 	run, err := d.startUpdate(msg.WithoutOutposts, protocol.Deref(msg.StagedDir))
@@ -382,6 +382,12 @@ func (d *Daemon) resolveRequestNotifications(requests []store.UpdateRequest) err
 }
 
 func (d *Daemon) registerUpdateCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdStartUpdate, func(client *wsClient, msg *protocol.StartUpdateMessage) way {
+		if machine, _ := d.updateBuilder(client.relayedFrom()); machine != "" {
+			return besideClient(client, msg)
+		}
+		return holdsClient(client, msg)
+	}, servedInRecovery, d.handleStartUpdate)
 	onApp(commands, protocol.CmdDeclineUpdate, holdsClient, servedInRecovery, d.handleDeclineUpdate)
 }
 

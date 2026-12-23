@@ -354,6 +354,28 @@ func (d *Daemon) askerOf(a store.Ask) who.Party {
 }
 
 func (d *Daemon) registerAskCommands(commands *commandRegistry) {
+	onApp(commands, protocol.CmdAskAnswer, func(client *wsClient, msg *protocol.AskAnswerMessage) way {
+		if stored, err := d.clientStore(client).GetOpenAsk(strings.TrimSpace(msg.AskID)); err == nil {
+			if holder := d.inboxHolder(d.replyAddress(stored)); holder != nil {
+				return d.besideClientInOrderWhenRemote(holder.ID)
+			}
+		}
+		return holdsClient(client, msg)
+	}, servedInRecovery, d.handleAskAnswer)
+	onApp(commands, protocol.CmdAskFollowUp, func(client *wsClient, msg *protocol.AskFollowUpMessage) way {
+		if stored, err := d.clientStore(client).GetAsk(strings.TrimSpace(msg.AskID)); err == nil {
+			if holder := d.inboxHolder(d.replyAddress(stored)); holder != nil {
+				return d.besideClientInOrderWhenRemote(holder.ID)
+			}
+		}
+		return holdsClient(client, msg)
+	}, servedInRecovery, d.handleAskFollowUp)
+	onApp(commands, protocol.CmdAskDismiss, func(client *wsClient, msg *protocol.AskDismissMessage) way {
+		if stored, err := d.clientStore(client).GetOpenAsk(strings.TrimSpace(msg.AskID)); err == nil {
+			return d.besideClientInOrderWhenRemote(stored.SessionID)
+		}
+		return holdsClient(client, msg)
+	}, servedInRecovery, d.handleAskDismiss)
 	onApp(commands, protocol.CmdAskGet, besideClient, servedInRecovery, d.handleAskGet).quiet()
 	onApp(commands, protocol.CmdAskDraftSave, holdsClient, servedInRecovery, d.handleAskDraftSave).quiet()
 	onApp(commands, protocol.CmdFileOpen, besideClient, servedInRecovery, d.handleFileOpen).quiet()

@@ -203,21 +203,19 @@ func (w *chatWatches) rows(ctx context.Context, profile string, msg protocol.Cha
 		failed(err)
 		return
 	}
-	w.daemon.life.Go("chatRows", func() {
-		rows, err := Call[chatRows](ctx, w.daemon.router(), msg)
-		pausepoint.At(pausepoint.ChatRowsRead)
-		if ctx.Err() != nil {
-			return
-		}
-		if err != nil {
-			failed(err)
-			return
-		}
-		frame, err := protocol.EncodeChatRowsFrame(protocol.ChatRowsFrame{RequestID: request, Page: rows.Page})
-		if err != nil {
-			failed(err)
-			return
-		}
-		w.sendFrame(frame)
-	})
+	rows, err := Call[chatRows](ctx, w.daemon.router(), msg)
+	pausepoint.At(pausepoint.ChatRowsRead)
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil {
+		failed(err)
+		return
+	}
+	frame, err := protocol.EncodeChatRowsFrame(protocol.ChatRowsFrame{RequestID: request, Page: rows.Page})
+	if err != nil {
+		failed(err)
+		return
+	}
+	w.sendFrame(frame)
 }

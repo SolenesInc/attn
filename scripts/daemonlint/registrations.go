@@ -23,6 +23,8 @@ var registrationForms = map[string]registrationForm{
 
 var recoveryRules = map[string]bool{"servedInRecovery": true, "refusedInRecovery": true}
 
+var registrationsMadeByHarnesses = map[string]bool{"RegisterClientCommand": true}
+
 type registration struct {
 	route    string
 	command  string
@@ -39,7 +41,7 @@ func registrationsIn(fset *token.FileSet, file *ast.File) []registration {
 		if !ok || fn.Body == nil {
 			continue
 		}
-		if _, registers := registrationForms[fn.Name.Name]; registers {
+		if _, registers := registrationForms[fn.Name.Name]; registers || registrationsMadeByHarnesses[fn.Name.Name] {
 			continue
 		}
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
