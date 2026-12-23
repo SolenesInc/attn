@@ -1,9 +1,12 @@
 package sessioncost
 
 var builtInRateCards = map[string]RateCard{
-	"claude-fable-5-2":          withCacheRead(anthropicRates(8, 40), 0.2),
-	"claude-fable-5-1":          withCacheRead(anthropicRates(10, 50), 0.25),
-	"claude-fable-5":            anthropicRates(10, 50),
+	"claude-fable-5-2": withCacheRead(anthropicRates(8, 40), 0.2),
+	"claude-fable-5-1": withCacheRead(anthropicRates(10, 50), 0.25),
+	"claude-fable-5":   anthropicRates(10, 50),
+	// https://platform.claude.com/docs/en/about-claude/pricing (2026-12-23).
+	"claude-opus-5-6":           withCacheRead(anthropicRates(4, 20), 0.2),
+	"claude-sonnet-5-6":         withCacheRead(anthropicRates(2, 10), 0.1),
 	"claude-opus-5-5":           withCacheRead(anthropicRates(4, 20), 0.2),
 	"claude-opus-5":             anthropicRates(5, 25),
 	"claude-opus-4-8":           anthropicRates(5, 25),
@@ -30,17 +33,24 @@ var builtInRateCards = map[string]RateCard{
 	"gpt-6.1-sol": openAIRates(2, 10, 0.1, 2.5),
 	// https://developers.openai.com/api/docs/models/gpt-6.1-terra (2026-12-07).
 	"gpt-6.1-terra": openAIRates(1, 5, 0.05, 1.25),
+	// https://developers.openai.com/api/docs/models/gpt-6.2-sol (2026-12-23).
+	"gpt-6.2-sol": openAIRates(2, 10, 0.1, 2.5),
+	// https://developers.openai.com/api/docs/models/gpt-6.3-astra (2026-12-23).
+	"gpt-6.3-astra": openAIRates(8, 40, 0.4, 10),
 }
 
 var fastRateMultipliers = map[string]float64{
-	// https://platform.claude.com/docs/en/about-claude/pricing (2026-11-09), Fast mode pricing.
+	// https://platform.claude.com/docs/en/about-claude/pricing (2026-12-23), Fast mode pricing.
+	"claude-opus-5-6":  2,
 	"claude-fable-5-2": 2,
 	"claude-opus-5-5":  2,
 	"claude-opus-5":    2,
 	"claude-opus-4-8":  2,
 	"claude-opus-4-6":  6,
 
-	// https://developers.openai.com/api/docs/pricing (2026-09-29), Fast table.
+	// https://developers.openai.com/api/docs/pricing (2026-12-23), Fast table.
+	"gpt-6.3-astra": 2,
+	"gpt-6.2-sol":   2,
 	"gpt-6.1-sol":   2,
 	"gpt-6.1-terra": 2,
 	"gpt-6-astra":   2,
@@ -67,6 +77,8 @@ func fastRates(card RateCard, multiplier float64) RateCard {
 const CodexAutoReviewAlias = "codex-auto-review"
 
 var OpenAIBillingModels = []string{
+	"gpt-6.3-astra",
+	"gpt-6.2-sol",
 	"gpt-6.1-terra",
 	"gpt-6.1-sol",
 	"gpt-6-luna",
@@ -105,6 +117,8 @@ var openAILongContextModels = map[string]bool{
 	"gpt-6-luna":    true,
 	"gpt-6.1-sol":   true,
 	"gpt-6.1-terra": true,
+	"gpt-6.2-sol":   true,
+	"gpt-6.3-astra": true,
 }
 
 func longContextRates(card RateCard) RateCard {
