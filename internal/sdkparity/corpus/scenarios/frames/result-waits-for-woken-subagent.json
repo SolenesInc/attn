@@ -1,0 +1,141 @@
+{
+  "changelog": [
+    "0.3.354#3"
+  ],
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "allowedTools": [
+          "Bash"
+        ]
+      },
+      "steps": [
+        {
+          "send": "start a helper that waits on a command"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "release": "helper"
+        },
+        {
+          "await": "message:system/task_started"
+        },
+        {
+          "await": "message:system/task_started"
+        },
+        {
+          "await": "message:system/task_started"
+        },
+        {
+          "release": "main"
+        },
+        {
+          "await": "message:assistant"
+        },
+        {
+          "await": "message:assistant"
+        },
+        {
+          "await": "message:assistant"
+        },
+        {
+          "await": "message:assistant"
+        },
+        {
+          "await": "message:assistant"
+        },
+        {
+          "release": "woken"
+        },
+        {
+          "await": "end"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "start a helper that waits on a command"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Agent",
+            "input": {
+              "description": "Waiting helper",
+              "prompt": "run the short command as the waiting helper",
+              "subagent_type": "general-purpose",
+              "run_in_background": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "run the short command as the waiting helper"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Bash",
+            "input": {
+              "command": "sleep 2; echo finished",
+              "description": "Short command",
+              "run_in_background": true
+            }
+          }
+        ],
+        "hold": {
+          "name": "helper",
+          "after": "message_start"
+        }
+      }
+    },
+    {
+      "when": {
+        "prompt": "Command running in background with ID"
+      },
+      "times": 1,
+      "reply": {
+        "text": "The command runs."
+      }
+    },
+    {
+      "when": {
+        "prompt": "Background command \"Short command\" completed"
+      },
+      "reply": {
+        "text": "The command finished.",
+        "hold": {
+          "name": "woken",
+          "after": "message_start"
+        }
+      }
+    },
+    {
+      "when": {
+        "prompt": "The command finished."
+      },
+      "reply": {
+        "text": "The helper reported."
+      }
+    },
+    {
+      "when": {
+        "prompt": "is waiting on its own background work"
+      },
+      "reply": {
+        "text": "Noted, waiting.",
+        "hold": {
+          "name": "main",
+          "after": "message_start"
+        }
+      }
+    }
+  ]
+}

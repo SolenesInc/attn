@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/result-waits-for-woken-subagent",
+  "scenario_sha256": "0ef5405a4d4b31f455d300af1cd9dbb23c205d4660be933079499797ef7702c4",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 3439,
+  "identical_runs": 10
+}
