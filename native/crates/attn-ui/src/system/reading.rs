@@ -287,7 +287,7 @@ pub fn laid_out(style: MarkdownStyle, measure: Option<f32>, column: Option<f32>)
         None => style,
     };
     match column {
-        Some(width) => style.text_width(width).diagram_max_width(f32::INFINITY),
+        Some(width) => style.text_width(width).diagram_max_width(width),
         None => style,
     }
 }

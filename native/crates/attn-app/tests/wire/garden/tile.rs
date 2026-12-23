@@ -120,6 +120,38 @@ pub(super) fn cache() -> Seed {
 }
 
 #[test]
+fn a_long_diagram_runs_left_to_right_across_a_wide_tile() {
+    let steps = [
+        "Read", "Parse", "Check", "Plan", "Build", "Test", "Pack", "Ship",
+    ];
+    let chain = steps.map(|s| format!("{s}[{s} the change]")).join(" --> ");
+    let planned = with(cache(), |s| {
+        s.body = format!("```mermaid\nflowchart LR\n  {chain}\n```\n");
+    });
+    let read = planned.clone();
+    let mut world = start("s-cache1", vec![planned], move |r| {
+        document(r, read.clone(), Vec::new(), &[])
+    });
+    world.resize((4400.0, 900.0));
+    world.settle();
+    let drawn = world.runtime().elements();
+    let at = |step: &str| {
+        let words = format!("{step} the change");
+        (drawn.iter())
+            .find(|e| e.text.as_deref() == Some(&*words))
+            .unwrap_or_else(|| panic!("no step {words:?}:\n{}", world.screen()))
+            .rect
+    };
+    let places = steps.map(at);
+    assert!(
+        places
+            .windows(2)
+            .all(|p| p[0][0] < p[1][0] && p[0][1] == p[1][1]),
+        "{places:?}"
+    );
+}
+
+#[test]
 fn a_seed_the_garden_does_not_hold_shows_once_the_daemon_reads_it_and_a_failed_read_says_why() {
     let archived_parent = closed(plot("s-aplt99", "Archived Parent", ""), "harvested");
     let archived_blocker = closed(seed("s-ablk99", "Archived Blocker"), "harvested");
