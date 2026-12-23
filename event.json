@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Single-part URL credentials (token@host, :password@host) are sent to Google as a search",
+  "at": "2026-12-23T15:24:43.755Z",
+  "detail": "Commit 933719095c15c3230ad92f39e8033919c5da794f (s-pdwpfp), review-main pass 221, confirmed by a fresh verifier. Read from code.\n\nWhere: native/crates/attn-app/src/browser/address.rs:90-97, also reached from browser/suggest.rs:153-161.\n\nTrigger: type or paste into the address field a credential with only one part, then press Return: `git clone https://ghp_EXAMPLE@github.com/org/repo`, `REDIS_URL=redis://:mysecret@redis.internal:6379`, `curl https://sk_live_EXAMPLE:@api.stripe.com/v1/charges`, or a mistyped URL such as `https://token:@bliss.co:99999`.\n\nWhy: holds_password needs both a non-empty user and a non-empty password, so these return false and go to https://www.google.com/search?q=... . suggest.rs calls address::search_for, so even a valid https://ghp_EXAMPLE@github.com/org/repo is offered as a Search Google row. The commit promises never to send a password in a pasted command or mistyped URL, and visits.rs:306-309 already refuses any @ in the authority.\n\nA fix needs: treat a word with :// and any userinfo before @ in its authority as a credential (including a broken password with # or /); without ://, match when either side of : before @ is non-empty. Keep plain emails, `site:x @name`, and URLs with @ only in the path searchable. Add cases to native/crates/attn-app/tests/wire/browser.rs.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/browser/address.rs",
+    "line": 90
+  },
+  "culprit": "933719095c15c3230ad92f39e8033919c5da794f"
+}
