@@ -95,7 +95,7 @@ impl Sched {
 
     /// The frame clock now: the last poll's reading plus the wall time since.
     fn now(&self) -> f64 {
-        self.clock + self.read_at.elapsed().as_secs_f64()
+        self.clock + wall_since(self.read_at)
     }
 
     fn park(&mut self, thread: Thread, at: f64, args: Option<MultiValue>) {
@@ -177,6 +177,18 @@ impl Sched {
     pub(crate) fn parked_len(&self) -> usize {
         self.parked.len()
     }
+}
+
+#[cfg(not(test))]
+fn wall_since(read_at: Instant) -> f64 {
+    read_at.elapsed().as_secs_f64()
+}
+
+/// The crate's tests move the frame clock alone, so how long a machine takes to run a script
+/// never moves a deadline.
+#[cfg(test)]
+fn wall_since(_: Instant) -> f64 {
+    0.0
 }
 
 /// Builds the `task` table (the prelude adds `wait` and `cancel`) and the host half of cancel.
