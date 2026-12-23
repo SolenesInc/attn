@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Answering a bot's ask loops spawn and failure when the chat agent refuses to start",
+  "at": "2026-12-23T13:29:13.768Z",
+  "detail": "Commit e075f3a5045d8dd244e364791473674ffcab9a90 (s-eny9pz), review-main pass 220, confirmed by a fresh verifier with targeted Go tests.\n\nWhere: internal/harness/internal/chat/harness.go:143.\n\nTrigger: a bot chat has no live agent process (idle-reaped or after a daemon restart), its agent fails before init (signed-out ACP harness, outdated Claude Code, broken executable, attnx refusal), and the user answers an open ask from that bot.\n\nWhy: thePersons := in.Voice == harness.VoiceUser && (in.Ring == nil || in.Ask != \"\") (harness.go:134). The refusal marks the input unsent and drains the ring, settleInboxRing returns the item to unread and kicks the doorbell (inbox_delivery.go:801-805), ringSessionLocked redelivers it with in.Ask set, and clearStartRefusal (harness.go:143) runs again instead of deferring. Reproduced by the verifier: 5 spawns and 5 failed rows in 0.58s on Claude, 6 and 5 in 0.77s on Codex, from one answer; it stops only at MaxPlacedDeliveries (65,536), locking out manual sends until reload, and resumes after a restart.\n\nA fix needs: a ring returned and retried must not count as a fresh user action. Either clear startRefusal and StoppedAt once when d.answerAsk commits a bot ask answer, or compare the inbox item's creation time with the refusal or stop time.\n"
+}
