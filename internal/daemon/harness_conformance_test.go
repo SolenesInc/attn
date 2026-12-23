@@ -74,7 +74,7 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 			Offered:   true,
 		},
 		{
-			Harness: harness.Harness{ID: "attnx", DisplayName: "attnx"}, Kind: harness.Chat, Facts: harness.AdapterFacts{Executable: harness.Executable{Default: "attnx", Env: "ATTN_ATTNX_CHAT_EXECUTABLE"}, Options: harness.Options{InitialPrompt: true, ModelPin: true, EffortPin: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, AgentTools: true},
+			Harness: harness.Harness{ID: "attnx", DisplayName: "attnx"}, Kind: harness.Chat, Facts: harness.AdapterFacts{Executable: harness.Executable{Default: "attnx", Env: "ATTN_ATTNX_CHAT_EXECUTABLE", Own: "attnx"}, Options: harness.Options{InitialPrompt: true, ModelPin: true, EffortPin: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, AgentTools: true},
 			SkillDirs: []string{home + "/.agents/skills"},
 			Offered:   true,
 		},
