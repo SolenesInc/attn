@@ -1,0 +1,1 @@
+Main's CI no longer fails now and then in the ingest tests with "user is used as a definer in views". ClickHouse was still dropping the test database's views when the cleanup dropped their user, so the cleanup now waits for the database drop to finish. The fake ClickHouse that landings use now refuses the same mistake every time.
