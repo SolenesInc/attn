@@ -1,0 +1,7 @@
+{"seq":1,"t":3.766,"dir":"in","line":{"request_id":"qk8492k7nqm","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":4.401,"dir":"out","line":{"response":{"request_id":"qk8492k7nqm","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":3,"t":8.487,"dir":"in","line":{"request":{"cwd":"\u003croot\u003e/work","include_initialize":true,"sdk_mcp_servers":[],"subtype":"claim_session"},"request_id":"u5tl4gdy3bi","type":"control_request"}}
+{"seq":4,"t":8.884,"dir":"out","line":42}
+{"seq":5,"t":9.086,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"hello"}]},"parent_tool_use_id":null}}
+{"seq":6,"t":14.119,"dir":"stdin_end"}
+{"seq":7,"t":14.212,"dir":"exit","code":0}

@@ -80,7 +80,8 @@ Receipt for `pin.json` `floor` 2.1.349, the oldest CLI attn drives: `sdk-parity 
 ## Stdout is read line by line as JSON.parse reads it
 
 - A line that is not JSON, an empty line, a line of spaces and a cut-off object are skipped. A JSON array and an object with no `type` are yielded as they are. (`lifecycle/malformed-lines`)
-- A line holding a JSON number ends the query with a `TypeError`, and the SDK then ends stdin. (`lifecycle/scalar-line`)
+- A line holding a JSON number fails the query with a `TypeError`, and the SDK stops the CLI as `close()` does. (`lifecycle/scalar-line`, `lifecycle/scalar-line-stubborn-cli`) At that line each call still waiting rejects with the same `TypeError`, even when the CLI answers it right after, and an open callback's signal aborts. A call made once the query failed rejects with `transportError` `query_closed`. (`lifecycle/scalar-line-open-call-and-ask`) A prewarmed spare whose CLI writes it rejects `claimed` with that `TypeError` once a claim began, and with `spare_exited` before one. (`lifecycle/spare-scalar-line-during-claim`, `lifecycle/spare-scalar-line-before-claim`)
+- The SDK holds the error that ends such a query, or one it refused, until the CLI exits or 2 s passed, whichever is first. The port gives it at once. No channel compares when an error comes. Receipt: `errors.jsonl` written 2,007 to 2,045 ms after the CLI started with a CLI that ignores the end of stdin, and 1,036 to 1,047 ms with one that exits 1,000 ms after it, SDK 0.3.356, ai-sandbox, 2026-12-23.
 - A final line with no newline after it is never yielded. (`lifecycle/unterminated-final-line`)
 - A 262,505-byte line, a text block of 262,144 characters, is yielded whole, the same text as its stdout line. (`lifecycle/long-line`)
 - An integer above 2^53 is read as the nearest double: `9007199254740993` is yielded as `9007199254740992`. (`lifecycle/integer-above-2-53`)

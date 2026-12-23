@@ -216,9 +216,6 @@ branch frame.go invalidSubpart: need, hi = 3, 0x8F
 branch frame.go TypeError.Error: return "claudesdk: Claude Code wrote a JSON line that is not an object"
 	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
 
-branch frame.go State.failWithTypeError: return
-	request: a probe-json case whose CLI writes two JSON lines that are not objects, so what the port does after the first one failed the run is pinned
-
 branch inbound_hooks.go HookCallbackRequest.Subtype: return "hook_callback" }
 	reason: Subtype names an inbound request for a driver that reads Ask.Request; the core dispatches inbound requests by the inbound table's own subtype, and neither the query driver nor the replay calls it
 

@@ -1,0 +1,3 @@
+{"source":"call:mcpServerStatus","name":"TypeError"}
+{"source":"query","name":"TypeError"}
+{"source":"call:mcpServerStatus","name":"Error","transportError":"query_closed"}

@@ -363,6 +363,15 @@ func TestAnAgentThatDiesMidTurnEndsTheRunCutShort(t *testing.T) {
 	}
 }
 
+func TestALineThatIsNoFrameEndsTheRunAndStopsClaude(t *testing.T) {
+	w := scripted(t, expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"),
+		state("running"), assistant("half an answer"), step{"emit_raw": "42"})
+	w.deliver("first", "say hello", harness.VoiceUser)
+	w.release(4)
+	w.until("Claude is stopped", "", func(j journalRead) bool { return j.exited })
+	requireKinds(t, w, "user say hello", "assistant", "end cut_short")
+}
+
 func TestAnInterruptBeforeTheInitializeAnswerSendsNoInterrupt(t *testing.T) {
 	w := scripted(t, expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI))
 	w.deliver("first", "say hello", harness.VoiceUser)

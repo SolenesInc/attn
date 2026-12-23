@@ -46,7 +46,7 @@ func withoutCallResults(r sdkparity.Recording) sdkparity.Recording {
 		var e struct {
 			Source string `json:"source"`
 		}
-		return json.Unmarshal(line, &e) == nil && (strings.HasPrefix(e.Source, "call:") || e.Source == "claim" || e.Source == "claimed")
+		return json.Unmarshal(line, &e) == nil && (strings.HasPrefix(e.Source, "call:") || e.Source == "claim")
 	})
 	return r
 }
@@ -625,6 +625,10 @@ func (k *kernel) Cancel(c claudesdk.Cancel) {
 func (k *kernel) Resolve(r claudesdk.Resolve) {
 	if r.Ref == claudesdk.InitializeRef && r.Err != nil && !errors.Is(r.Err, claudesdk.ErrClosed) {
 		k.initErr = r.Err
+	}
+	if r.Ref == claudesdk.ClaimedRef && r.Err != nil {
+		line, _ := json.Marshal(portdriver.ErrorLine("claimed", r.Err))
+		k.got.Errors = append(k.got.Errors, line)
 	}
 	k.event("call:" + r.Ref)
 }

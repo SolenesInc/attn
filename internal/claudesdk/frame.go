@@ -126,12 +126,3 @@ func (*TypeError) Error() string {
 }
 
 func (*TypeError) Kind() ErrorKind { return ErrorKind{Name: typeErrorName} }
-
-func (s *State) failWithTypeError(to Effects) {
-	if s.d.Errors.Failed != "" {
-		return
-	}
-	s.d.Errors.Failed = typeErrorName
-	s.touch()
-	s.closeInput(to)
-}

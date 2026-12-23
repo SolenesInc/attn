@@ -80,6 +80,7 @@ func (d *driver) prewarm(spec sdkparity.QuerySpec) error {
 		return nil
 	}
 	recorded := make(chan struct{})
+	r.claimRecorded = recorded
 	go func() {
 		defer close(recorded)
 		claimed, err := spare.Claimed()

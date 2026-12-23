@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/scalar-line-open-call-and-ask",
+  "scenario_sha256": "e6022819b21b4d106bfe888cd033633b12aa5cd8d486302490911d9d147e685a",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "linux-amd64",
+  "duration_ms": 7542,
+  "identical_runs": 10
+}

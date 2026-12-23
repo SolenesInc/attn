@@ -82,14 +82,21 @@ func serversApplied(answer json.RawMessage) bool {
 }
 
 func (s *State) refuse(err error, noGrace bool, reads []string, to Effects) {
-	calls := s.d.Calls
-	s.d.Calls, s.d.Held, s.d.Ended = nil, nil, true
+	s.spareFailed(err, to)
+	calls, asks := s.d.Calls, s.d.Asks
+	s.d.Calls, s.d.Asks, s.d.Held, s.d.Ended = nil, nil, nil, true
 	s.touch()
 	for _, ref := range reads {
 		to.Resolve(Resolve{Ref: ref, Err: err})
 	}
 	for _, c := range calls {
 		to.Resolve(Resolve{Ref: c.Ref, Err: err})
+	}
+	for _, a := range asks {
+		to.Cancel(Cancel{ID: a.ID})
+	}
+	if s.d.Frames.Open {
+		s.runEnded(RunEndExit, nil, to)
 	}
 	s.closeInput(to)
 	to.Ended(Ended{Err: err, NoGrace: noGrace})

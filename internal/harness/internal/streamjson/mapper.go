@@ -442,7 +442,7 @@ func (fx *effects) exited(exit chat.Exit) {
 }
 
 func (fx *effects) exitEnd() chatlog.End {
-	if fx.s.Sent > fx.exit.Read {
+	if fx.exit != nil && fx.s.Sent > fx.exit.Read {
 		if fx.s.SentInput != "" {
 			fx.st.Input(chatlog.MarkUnsent{ID: fx.s.SentInput})
 		}
