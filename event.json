@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Opening a transcript from Settings, Analytics opens its tile hidden behind Settings",
+  "at": "2026-12-23T17:17:05.080Z",
+  "detail": "Commit 286ec8a34e1fb57e7a80ba3dff15c2a59901c5e8 (s-8zgs0w), review-main pass 222, confirmed by a fresh verifier. Read from code, not reproduced in the app.\n\nWhere: native/crates/attn-app/src/settings/analytics/mod.rs:524-527, shell.rs:1057-1070.\n\nTrigger: in Settings, Analytics, select a vent with a harness transcript (.jsonl up to 2 MiB) and press t or click Transcript.\n\nWhy: open_transcript now calls files::open, which opens an editor tile; unlike open_session and open_seed it does not close Settings, and neither uncover_tiles nor show_desktop closes Layer::Settings. Nothing visible happens until Settings is closed by hand.\n\nA fix needs: close Settings in shell::uncover_tiles, so external opens and failures keep it open, with a wire test in tests/wire/settings/analytics.rs.\n"
+}
