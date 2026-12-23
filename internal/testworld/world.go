@@ -28,6 +28,7 @@ import (
 type World struct {
 	T         testing.TB
 	Dir       string
+	Notebook  string
 	Socket    string
 	Vars      []string
 	prepared  int
@@ -89,7 +90,11 @@ func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 	if resolved, err := config.CanonicalRuntimePath(dir); err != nil || strings.HasPrefix(resolved+"/", production+"/") {
 		t.Fatalf("world directory %s resolves under production %s (%v)", dir, production, err)
 	}
-	w := &World{T: t, Dir: dir, Socket: filepath.Join(dir, "attn.sock")}
+	harnessDir := dir
+	if setup.besideNotebooks {
+		harnessDir = filepath.Dir(dir)
+	}
+	w := &World{T: t, Dir: dir, Notebook: filepath.Join(harnessDir, "notebook"), Socket: filepath.Join(dir, "attn.sock")}
 	t.Cleanup(func() { codenav.Reap(nil, filepath.Join(dir, "code-navigation", "servers")) })
 	t.Cleanup(func() {
 		for _, outside := range append(unixsock.SocketDirs(dir), w.outsideDirs...) {
@@ -116,8 +121,8 @@ func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 	}
 	w.Vars = []string{
 		"ATTN_DATA_DIR=" + dir,
-		"ATTN_HARNESS_DATA_DIR=" + dir,
-		"ATTN_HARNESS_NOTEBOOK_ROOT=" + filepath.Join(dir, "notebook"),
+		"ATTN_HARNESS_DATA_DIR=" + harnessDir,
+		"ATTN_HARNESS_NOTEBOOK_ROOT=" + w.Notebook,
 		"ATTN_HARNESS_NOTEBOOK_WATCH_DELAY=20ms",
 		"ATTN_HARNESS_NOTEBOOK_PROGRESS_INTERVAL=20ms",
 		"ATTN_CLIENT_TOKEN=",

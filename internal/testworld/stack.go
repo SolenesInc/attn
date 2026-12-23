@@ -51,6 +51,7 @@ type stackSetup struct {
 	harnesses       []fakeagent.Harness
 	withoutAgentKit bool
 	realClaude      string
+	besideNotebooks bool
 }
 
 type StackOption func(*stackSetup)
@@ -68,6 +69,12 @@ func WithoutAgentKit() StackOption {
 	return func(s *stackSetup) { s.withoutAgentKit = true }
 }
 
+// WithNotebooksBesideTheDataFolder keeps the machine's Notebooks outside its data folder, where a real machine keeps
+// them. By default they lie inside it, where attn refuses every path anyway.
+func WithNotebooksBesideTheDataFolder() StackOption {
+	return func(s *stackSetup) { s.besideNotebooks = true }
+}
+
 func NewStack(t *testing.T, opts ...StackOption) *Stack {
 	t.Helper()
 	if testing.Short() {
@@ -79,7 +86,14 @@ func NewStack(t *testing.T, opts ...StackOption) *Stack {
 		opt(&setup)
 	}
 	binary := AttnBinary(t)
-	return StackOf(prepareIn(t, worldDir(t), binary, setup), binary)
+	dir := worldDir(t)
+	if setup.besideNotebooks {
+		dir = filepath.Join(dir, "data")
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return StackOf(prepareIn(t, dir, binary, setup), binary)
 }
 
 // StackOf runs the daemon of a prepared world as the attn binary, a program the test reaches only through its sockets,

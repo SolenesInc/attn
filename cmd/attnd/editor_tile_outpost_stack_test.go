@@ -141,7 +141,7 @@ func TestAnEditorTileNeitherReadsNorWritesAttnsOwnFilesOrAnotherProfilesNotebook
 	if !created.Success {
 		t.Fatalf("create Side: %+v", created)
 	}
-	requireStdout(t, pair.Home.Attn("settings", "set", "notebook.root", filepath.Join(pair.Home.Dir, "side-notebook"), "--profile", "Side"))
+	requireStdout(t, pair.Home.Attn("settings", "set", "notebook.root", pair.Home.Notebook+"-side", "--profile", "Side"))
 	pair.Connect()
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
 	apps := map[string]*testworld.Peer{"Default": pair.Home.TrustedApp(), "Side": pair.Home.TrustedApp(created.Profile.ID)}

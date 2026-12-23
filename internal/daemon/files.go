@@ -30,11 +30,11 @@ const (
 
 func (d *Daemon) addressedFiles() *files.Files {
 	return &files.Files{
-		DataFolder: config.DataDir(),
-		Here:       d.nameOfThisMachine,
-		Find:       d.findHeldFile,
-		Outpost:    func(host string) string { return d.machineFor(host).Outpost() },
-		OpenOn:     d.openFileOnOutpost,
+		Here:     d.nameOfThisMachine,
+		Find:     d.findHeldFile,
+		OpenHere: func(by files.Viewer, path string) (files.File, error) { return d.openPathHere(by.ProfileID, path) },
+		Outpost:  func(host string) string { return d.machineFor(host).Outpost() },
+		OpenOn:   d.openFileOnOutpost,
 	}
 }
 
@@ -154,7 +154,7 @@ func (d *Daemon) fileAddress(profileID string, wire protocol.FileAddress) (files
 		return nil, err
 	}
 	expanded := files.FromHomeFolder(path)
-	if inNotebook, inside := pathUnder(root, expanded); inside {
+	if inNotebook, inside := pathKeptUnder(root, expanded); inside {
 		return files.NotebookFile{Path: filepath.ToSlash(inNotebook)}, nil
 	}
 	if d.fileCache.BroughtFor(profileID, filepath.Dir(expanded)) {
@@ -507,11 +507,36 @@ func (d *Daemon) openPathHere(profileID, path string) (files.File, error) {
 		return openBrought(path)
 	}
 	if root, err := d.notebookRoot(profileID); err == nil {
-		if inNotebook, inside := pathUnder(root, path); inside {
+		if inNotebook, inside := pathKeptUnder(root, path); inside {
 			return files.OpenInside(root, inNotebook)
 		}
 	}
+	if err := d.refuseOtherProfilesNotebook(profileID, path); err != nil {
+		return nil, err
+	}
 	return files.OpenPath(path, config.DataDir())
+}
+
+func pathKeptUnder(folder, path string) (string, bool) {
+	rel, inside := pathUnder(folder, path)
+	return rel, inside && resolvesUnder(folder, path)
+}
+
+func resolvesUnder(folder, path string) bool {
+	_, inside := pathUnder(canonicalizeForComparison(folder), canonicalizeForComparison(path))
+	return inside
+}
+
+func (d *Daemon) refuseOtherProfilesNotebook(profileID, path string) error {
+	if own, err := d.notebookRoot(profileID); err == nil && resolvesUnder(own, path) {
+		return nil
+	}
+	for root := range d.notebookRoots() {
+		if resolvesUnder(root, path) {
+			return fmt.Errorf("%s is in another profile's Notebook", path)
+		}
+	}
+	return nil
 }
 
 func (d *Daemon) readPathHere(ctx context.Context, read fileRead) (files.Info, io.ReadCloser, error) {

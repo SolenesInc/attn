@@ -307,9 +307,6 @@ func (d *Daemon) readTileDocument(ctx context.Context, msg protocol.TileDocument
 
 func (d *Daemon) readEditorDocument(profileID, path string) (protocol.TileDocument, error) {
 	answer := protocol.TileDocument{Version: d.tileDocuments.version(path)}
-	if err := d.refuseOtherProfilesNotebook(profileID, path); err != nil {
-		return answer, err
-	}
 	if _, err := d.openPathHere(profileID, path); err != nil {
 		return answer, err
 	}
@@ -359,23 +356,6 @@ func (d *Daemon) handleTileDocumentReadWS(call appCall, msg *protocol.TileDocume
 
 func (d *Daemon) allowedTileWriteDir(dir string) error {
 	return requireWritableDir(dir, d.notebookRoots())
-}
-
-func (d *Daemon) refuseOtherProfilesNotebook(profileID, path string) error {
-	resolved := canonicalizeForComparison(path)
-	inside := func(root string) bool {
-		_, under := pathUnder(canonicalizeForComparison(root), resolved)
-		return under
-	}
-	if own, err := d.notebookRoot(profileID); err == nil && inside(own) {
-		return nil
-	}
-	for root := range d.notebookRoots() {
-		if inside(root) {
-			return fmt.Errorf("%s is in another profile's Notebook", path)
-		}
-	}
-	return nil
 }
 
 func (d *Daemon) allowedEditorWrite(profileID, path string) error {

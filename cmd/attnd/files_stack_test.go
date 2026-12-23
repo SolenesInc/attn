@@ -134,7 +134,7 @@ func TestAPathInAnOutpostsCopyOfTheNotebookOpensTheHomesOwnFile(t *testing.T) {
 	requireHomesOwn("after the home restarted without the outpost")
 }
 
-func TestAnOutpostsCopyOfANotebookOpensOnlyInTheProfilesThatUseIt(t *testing.T) {
+func TestANotebooksFilesOpenOnlyInTheProfilesThatUseItAtTheHomeAndOnAnOutpost(t *testing.T) {
 	t.Parallel()
 	pair := preparedPair(t)
 	pair.Outpost.Start()
@@ -143,7 +143,7 @@ func TestAnOutpostsCopyOfANotebookOpensOnlyInTheProfilesThatUseIt(t *testing.T) 
 	if !created.Success {
 		t.Fatalf("create Side: %+v", created)
 	}
-	sideNotebook := filepath.Join(pair.Home.Dir, "side-notebook")
+	sideNotebook := pair.Home.Notebook + "-side"
 	requireStdout(t, pair.Home.Attn("settings", "set", "notebook.root", sideNotebook, "--profile", "Side"))
 	pair.Connect()
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
@@ -153,28 +153,107 @@ func TestAnOutpostsCopyOfANotebookOpensOnlyInTheProfilesThatUseIt(t *testing.T) 
 	}
 
 	apps := map[string]*testworld.Peer{"Default": pair.Home.TrustedApp(), "Side": pair.Home.TrustedApp(created.Profile.ID)}
-	notebooks := map[string]string{"Default": notebookPath(pair.Home), "Side": sideNotebook}
-	for owner, notebook := range notebooks {
+	refused := func(asking string, named protocol.FileAddress) {
+		t.Helper()
+		if opened := testworld.OpenFile(apps[asking], named); opened.Success || !strings.Contains(protocol.Deref(opened.Error), "another profile's Notebook") {
+			t.Errorf("%s opening %s answered success=%v %q, want it refused", asking, named.Path.Path, opened.Success, protocol.Deref(opened.Error))
+		}
+		for _, to := range []*string{nil, &pair.Host} {
+			if brought := testworld.BringFile(apps[asking], named, to); brought.Success || !strings.Contains(protocol.Deref(brought.Error), "another profile's Notebook") {
+				t.Errorf("%s bringing %s to %q answered success=%v %q, want it refused", asking, named.Path.Path, protocol.Deref(to), brought.Success, protocol.Deref(brought.Error))
+			}
+		}
+	}
+	reads := func(asking string, named protocol.FileAddress, content string) {
+		t.Helper()
+		if got := pair.Home.ReadFile(apps[asking], named); string(got) != content {
+			t.Errorf("%s reads its own %s as %q, want %q", asking, named.Path.Path, got, content)
+		}
+	}
+	for owner, notebook := range map[string]string{"Default": pair.Home.Notebook, "Side": sideNotebook} {
 		seed := plant(t, pair.Home, owner+" report", "--profile", owner)
 		copied := filepath.Join(reportedCopy(t, pair.Outpost, seed.ID, "--profile", owner), "report.pdf")
-		writeFileAt(t, filepath.Join(notebook, "report.pdf"), owner+" at the home")
+		kept, linked := filepath.Join(notebook, "report.pdf"), filepath.Join(t.TempDir(), "report.pdf")
+		writeFileAt(t, kept, owner+" at the home")
 		writeFileAt(t, copied, owner+" on the outpost")
+		if err := os.Symlink(kept, linked); err != nil {
+			t.Fatal(err)
+		}
 		fromUserHome, err := filepath.Rel(userHome, copied)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for asking, app := range apps {
-			for path, content := range map[string]string{copied: owner + " at the home", "~/" + fromUserHome: owner + " on the outpost"} {
-				named := testworld.PathOn(pair.Host, path)
+		for _, place := range []struct {
+			named   protocol.FileAddress
+			content string
+		}{
+			{testworld.PathOn("", kept), owner + " at the home"},
+			{testworld.PathOn("", linked), owner + " at the home"},
+			{testworld.PathOn(pair.Host, copied), owner + " at the home"},
+			{testworld.PathOn(pair.Host, "~/"+fromUserHome), owner + " on the outpost"},
+		} {
+			for asking := range apps {
 				if asking == owner {
-					if got := pair.Home.ReadFile(app, named); string(got) != content {
-						t.Errorf("%s reads its own %s as %q, want %q", asking, path, got, content)
-					}
-					continue
+					reads(asking, place.named, place.content)
+				} else {
+					refused(asking, place.named)
 				}
-				if opened := testworld.OpenFile(app, named); opened.Success || !strings.Contains(protocol.Deref(opened.Error), copied+" is in attn's own data folder") {
-					t.Errorf("%s opening %s of %s answered success=%v %q, want it refused", asking, path, owner, opened.Success, protocol.Deref(opened.Error))
+			}
+		}
+	}
+}
+
+func TestALinkInTheProfilesOwnNotebookOpensWhereItLeadsButNotIntoAnotherNotebookOrAttnsData(t *testing.T) {
+	t.Parallel()
+	pair := preparedPair(t)
+	pair.Outpost.Start()
+	pair.Home.Start()
+	created := testworld.Request(pair.Home.App(), protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: "side", Name: "Side"}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == "side" })
+	if !created.Success {
+		t.Fatalf("create Side: %+v", created)
+	}
+	sideNotebook := pair.Home.Notebook + "-side"
+	requireStdout(t, pair.Home.Attn("settings", "set", "notebook.root", sideNotebook, "--profile", "Side"))
+	pair.Connect()
+	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+	userHome, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	copyOf := func(owner string) string {
+		return reportedCopy(t, pair.Outpost, plant(t, pair.Home, owner+" report", "--profile", owner).ID, "--profile", owner)
+	}
+
+	app := pair.Home.TrustedApp()
+	for machine, on := range map[string]struct{ host, own, others, data string }{
+		"the home":    {"", pair.Home.Notebook, sideNotebook, pair.Home.Dir},
+		"the outpost": {pair.Host, copyOf("Default"), copyOf("Side"), pair.Outpost.Dir},
+	} {
+		for name, leads := range map[string]struct{ to, refused string }{
+			"repository.pdf": {filepath.Join(t.TempDir(), "design.pdf"), ""},
+			"others.pdf":     {filepath.Join(on.others, "design.pdf"), "another profile's Notebook"},
+			"data.pdf":       {filepath.Join(on.data, "design.pdf"), "attn's own data folder"},
+		} {
+			writeFileAt(t, leads.to, name)
+			link := filepath.Join(on.own, name)
+			if err := os.Symlink(leads.to, link); err != nil {
+				t.Fatal(err)
+			}
+			fromUserHome, err := filepath.Rel(userHome, link)
+			if err != nil {
+				t.Fatal(err)
+			}
+			opened := testworld.OpenFile(app, testworld.PathOn(on.host, "~/"+fromUserHome))
+			if leads.refused == "" {
+				if !opened.Success {
+					t.Errorf("on %s, a link to a file in a repository answered %q, want the file", machine, protocol.Deref(opened.Error))
+				} else if got := pair.Home.ReadFile(app, testworld.PathOn(on.host, "~/"+fromUserHome)); string(got) != name {
+					t.Errorf("on %s, a link to a file in a repository read %q, want %q", machine, got, name)
 				}
+				continue
+			}
+			if opened.Success || !strings.Contains(protocol.Deref(opened.Error), leads.refused) {
+				t.Errorf("on %s, %s answered success=%v %q, want it refused as in %s", machine, name, opened.Success, protocol.Deref(opened.Error), leads.refused)
 			}
 		}
 	}

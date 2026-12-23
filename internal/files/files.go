@@ -44,11 +44,11 @@ type File interface {
 type Viewer struct{ ProfileID string }
 
 type Files struct {
-	DataFolder string
-	Here       func() string
-	Find       func(by Viewer, at Address) (File, error)
-	Outpost    func(host string) string
-	OpenOn     func(ctx context.Context, by Viewer, outpost, path string) (File, error)
+	Here     func() string
+	Find     func(by Viewer, at Address) (File, error)
+	OpenHere func(by Viewer, path string) (File, error)
+	Outpost  func(host string) string
+	OpenOn   func(ctx context.Context, by Viewer, outpost, path string) (File, error)
 }
 
 func (f *Files) Open(ctx context.Context, by Viewer, at Address) (File, error) {
@@ -68,7 +68,7 @@ func (f *Files) open(ctx context.Context, by Viewer, at Address) (File, error) {
 	if outpost := f.Outpost(path.Host); outpost != "" {
 		return f.OpenOn(ctx, by, outpost, path.Path)
 	}
-	return OpenPath(path.Path, f.DataFolder)
+	return f.OpenHere(by, path.Path)
 }
 
 func (f *Files) Place(at Address, file File) (outpost, path string) {
