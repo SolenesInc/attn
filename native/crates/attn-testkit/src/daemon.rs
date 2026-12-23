@@ -8,6 +8,7 @@ use std::thread::JoinHandle;
 use attn_client::Pulse;
 
 use crate::courier::{Owners, rows_frame};
+use attn_protocol::go_values::IMAGE_FILE_TYPES;
 use attn_protocol::{
     Harness, HarnessAdapter, HarnessCatalogMessage, HarnessOptions, HarnessProvider,
     InitialStateMessage, PROTOCOL_VERSION,
@@ -145,6 +146,7 @@ struct Log {
     requests: Vec<(usize, Request)>,
     traffic: Traffic,
     attempts: usize,
+    downloads: usize,
     starts: usize,
     connections: Vec<Connection>,
     opened: usize,
@@ -388,7 +390,7 @@ impl Daemon {
                         "file": {
                             "ticket": format!("ticket-{}", files.len() - 1),
                             "name": name_of(&place),
-                            "media_type": "application/octet-stream", "version": "1",
+                            "media_type": media_type_of(&request["address"]), "version": "1",
                             "bytes": files[files.len() - 1].len(),
                             "path_here": here.then(|| place["path"].clone()),
                             "place": place,
@@ -680,6 +682,11 @@ impl Daemon {
         self.shared.log.lock().unwrap().attempts
     }
 
+    /// Files the app downloaded with the ticket of a `file_open`.
+    pub fn downloads(&self) -> usize {
+        self.shared.log.lock().unwrap().downloads
+    }
+
     pub fn traffic(&self) -> Traffic {
         self.shared.log.lock().unwrap().traffic
     }
@@ -808,6 +815,7 @@ async fn connection(shared: Arc<Shared>, mut stream: TcpStream) {
         return artifact_events(shared, id, &head, stream).await;
     }
     if head.starts_with(b"GET /file/") {
+        shared.log.lock().unwrap().downloads += 1;
         let bytes = asked_file(&shared, &head);
         let status = if bytes.is_some() {
             "200 OK"
@@ -1220,6 +1228,25 @@ fn place_of(address: &Value) -> Value {
         (Some(id), Some(name)) => json!({"path": format!("/notebook/seeds/{id}/{name}")}),
         _ if address["path"].is_object() => address["path"].clone(),
         _ => json!({"path": "/held/file"}),
+    }
+}
+
+/// The media type the home answers: by the file's name, and an attachment's own, here a picture.
+fn media_type_of(address: &Value) -> String {
+    if address["attachment"].is_object() {
+        return "image/png".into();
+    }
+    let kinds = ["path", "ask_picture", "notebook_file", "module_file"];
+    let path = (kinds.iter().find_map(|kind| address[kind]["path"].as_str()))
+        .or_else(|| address["seed_file"]["filename"].as_str())
+        .unwrap_or_default();
+    match path.rsplit_once('.') {
+        Some((_, kind))
+            if IMAGE_FILE_TYPES.contains(&kind) || ["avif", "ico", "svg"].contains(&kind) =>
+        {
+            format!("image/{kind}")
+        }
+        _ => "application/octet-stream".into(),
     }
 }
 

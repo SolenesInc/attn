@@ -127,7 +127,7 @@ pub(crate) fn opened(answer: Answer, daemon: Option<&str>) -> Result<(String, Op
     Ok((daemon.to_owned(), file))
 }
 
-pub(crate) fn read(
+pub(crate) fn read_picture(
     state: &mut State,
     address: FileAddress,
     then: impl FnOnce(&mut State, Contents) + 'static,
@@ -140,6 +140,9 @@ pub(crate) fn read(
             ..FileOpenMessage::new()
         },
         move |state, answer, _| match opened(answer, state.daemon.daemon()) {
+            Ok((_, file)) if !file.media_type.starts_with("image/") => {
+                then(state, Err(format!("{} is not a picture", file.name)));
+            }
             Ok(file) => state.pictures.files.download(file, then),
             Err(why) => then(state, Err(why)),
         },

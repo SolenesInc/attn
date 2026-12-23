@@ -181,6 +181,44 @@ fn a_module_screen_draws_its_programs_pictures_from_the_home_and_their_alt_when_
     );
 }
 
+/// [`red_png`] as an ICO file, whose one entry is a PNG.
+fn red_ico() -> Vec<u8> {
+    let png = red_png();
+    let mut ico = vec![0, 0, 1, 0, 1, 0, 4, 3, 0, 0, 1, 0, 32, 0];
+    ico.extend((png.len() as u32).to_le_bytes());
+    ico.extend(22u32.to_le_bytes());
+    ico.extend(png);
+    ico
+}
+
+#[test]
+fn a_module_screens_src_that_is_no_picture_shows_its_alt_and_is_never_downloaded() {
+    let red_svg = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 30"><rect width="40" height="30" fill="#ff0000"/></svg>"##;
+    let files = BTreeMap::from([
+        ("photos/demo.mp4".to_owned(), red_png()),
+        ("photos/red.svg".to_owned(), red_svg.to_vec()),
+        ("photos/red.ico".to_owned(), red_ico()),
+    ]);
+    let pages = r#"{
+		{ { key = "demo", src = "photos/demo.mp4", w = 40, h = 30, alt = "Demo" },
+			{ key = "svg", src = "photos/red.svg", w = 40, h = 30, alt = "Drawing" },
+			{ key = "ico", src = "photos/red.ico", w = 40, h = 30, alt = "Icon" } },
+	}"#;
+    let mut world = showing(pages, files);
+    world.pixels_when("album.svg", red);
+    world.pixels_when("album.ico", red);
+    assert!(
+        world
+            .screen()
+            .find(Target::role("image").name("Demo"))
+            .is_some(),
+        "{}",
+        world.screen()
+    );
+    assert_eq!(read(&world).len(), 3, "each file is asked of the home");
+    assert_eq!(world.daemon.downloads(), 2, "only the pictures are read");
+}
+
 fn sidebar_screen(screen: &str) -> SettingsUpdatedMessage {
     SettingsUpdatedMessage {
         settings: Some(

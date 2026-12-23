@@ -620,7 +620,7 @@ pub(super) fn fetch(
         },
         Reader::Chat(_) => files::attachment(path),
     };
-    files::read(
+    files::read_picture(
         state,
         address,
         move |state, contents| then(state, source, contents.ok()),

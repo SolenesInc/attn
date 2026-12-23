@@ -2316,6 +2316,33 @@ fn a_link_to_a_missing_note_is_marked_and_each_note_is_asked_about_once_in_one_r
 }
 
 #[test]
+fn an_image_that_names_a_video_says_so_and_is_never_downloaded_when_its_note_opens_or_its_folder_changes()
+ {
+    let disk = Disk::with(&[("knowledge/index.md", "# Demo\n\n![the demo](demo.mp4)\n")]);
+    let mut world = start(&disk);
+    world
+        .daemon
+        .on_file_open(|_| Ok(include_bytes!("../../assets/icon.png").to_vec()));
+    open_fullscreen(&mut world);
+    let unreadable = |world: &World| {
+        (world.screen())
+            .find(Target::role("image").name("the demo (not found)"))
+            .is_some()
+    };
+    assert!(unreadable(&world), "{}", world.screen());
+    world.daemon.emit(FsChangedMessage {
+        paths: vec!["knowledge/demo.mp4".into()],
+        origin: "agent".into(),
+        root: NOTEBOOK.into(),
+        ..FsChangedMessage::new()
+    });
+    world.settle();
+    assert!(unreadable(&world), "{}", world.screen());
+    assert_eq!(world.daemon.sent_of("file_open").len(), 2);
+    assert_eq!(world.daemon.downloads(), 0);
+}
+
+#[test]
 fn an_image_on_its_own_line_shows_the_picture_and_one_that_cannot_be_read_says_so_until_its_folder_changes()
  {
     let disk = Disk::with(&[(
