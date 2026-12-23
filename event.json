@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: land gate took clippy's exit, not its written verdict",
+  "at": "2026-12-23T15:01:43.551Z",
+  "fixesBug": "335402c1b5b0e9ecc017a6b7e2e7e78e9414d04f"
+}
