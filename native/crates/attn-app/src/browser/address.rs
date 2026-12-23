@@ -87,13 +87,38 @@ fn search(words: &str) -> Entered {
     Entered::Search(format!("{SEARCH}{words}"))
 }
 
-/// Whether `word` holds a sign-in, such as `https://user:pass@host`, however broken the rest is.
+/// Whether `word` holds a sign-in, such as `https://user:pass@host` or `https://token@host`,
+/// however broken the rest is.
 fn holds_password(word: &str) -> bool {
-    let login = word.split_once("://").map_or(word, |(_, after)| after);
-    login.split_once(':').is_some_and(|(user, after)| {
-        let password = after.rsplit_once('@').map_or("", |(password, _)| password);
-        !user.is_empty() && !password.is_empty()
-    })
+    let (has_scheme, login) = strip_scheme(word);
+    let (authority, rest) = login.split_once('/').unwrap_or((login, ""));
+    if let Some((userinfo, _)) = authority.rsplit_once('@') {
+        return if has_scheme {
+            userinfo.chars().any(|c| c != ':')
+        } else {
+            userinfo
+                .split_once(':')
+                .is_some_and(|(user, password)| !user.is_empty() || !password.is_empty())
+        };
+    }
+    !authority.starts_with('[')
+        && authority
+            .split_once(':')
+            .is_some_and(|(_, port)| port.is_empty() || !port.chars().all(|c| c.is_ascii_digit()))
+        && rest.contains('@')
+        && (has_scheme || (!rest.starts_with('@') && !rest.contains("/@")))
+}
+
+fn strip_scheme(word: &str) -> (bool, &str) {
+    if let Some((_, after)) = word.split_once("://") {
+        return (true, after.trim_start_matches('/'));
+    }
+    if let Some((scheme, rest)) = scheme_of(word)
+        && (scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https"))
+    {
+        return (true, rest.trim_start_matches('/'));
+    }
+    (false, word)
 }
 
 /// The scheme `typed` starts with and what follows its colon. A host and its port have none.
