@@ -429,11 +429,11 @@ func TestAMoveTellsClientsWhereTheLeafWentEvenWhenItIsRenamed(t *testing.T) {
 		}
 		watcher := w.AppOn(profileID)
 
-		move := func(leafID string) (string, protocol.LeafMoved) {
+		move := func(leafID string, forceLateProjection bool) (string, protocol.LeafMoved) {
 			t.Helper()
 			counter := countArrangements(w, app, watcher)
 			var earlier *testworld.Pause
-			if leafID == "tile-notes" {
+			if forceLateProjection {
 				earlier = w.PauseAt(pausepoint.ArrangementProjection)
 				createDesktop(w.AppOn(profileID), profileID)
 				earlier.Await()
@@ -467,7 +467,7 @@ func TestAMoveTellsClientsWhereTheLeafWentEvenWhenItIsRenamed(t *testing.T) {
 			return protocol.Deref(moved.PaneID), change.MovedLeaves[0]
 		}
 
-		final, moved := move("tile-notes")
+		final, moved := move("tile-notes", true)
 		if final == "tile-notes" || !strings.HasPrefix(final, "tile-notes-") {
 			t.Fatalf("moving tile-notes onto a desktop that holds one answered %q, want a renamed leaf", final)
 		}
@@ -479,7 +479,7 @@ func TestAMoveTellsClientsWhereTheLeafWentEvenWhenItIsRenamed(t *testing.T) {
 			t.Fatalf("the target desktop holds %v, want its own tile-notes and the moved %s", leaves, final)
 		}
 
-		final, moved = move(paneA)
+		final, moved = move(paneA, false)
 		if want := (protocol.LeafMoved{FromDesktopID: source.ID, FromLeafID: paneA, ToDesktopID: target.ID, ToLeafID: paneA}); final != paneA || moved != want {
 			t.Fatalf("moving agent pane %s answered %q and arrived as %+v, want %+v", paneA, final, moved, want)
 		}

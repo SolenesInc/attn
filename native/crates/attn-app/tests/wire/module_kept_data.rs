@@ -330,36 +330,51 @@ fn a_popped_out_tile_moved_to_another_desktop_keeps_its_screen_and_window_data()
         .remove(0);
     left.tree_json = pane("p0").to_string();
     left.active_pane_id = "p0".into();
-    let mut to = left.clone();
-    to.id = "d-second".into();
-    to.tree_json = tile("tile-popped", true).to_string();
-    to.panes = Vec::new();
-    to.active_pane_id = "tile-popped".into();
-    let moved = LeafMoved {
-        from_desktop_id: left.id.clone(),
+    let moved = |from: &str, to: &str| LeafMoved {
+        from_desktop_id: from.into(),
         from_leaf_id: "tile-popped".into(),
-        to_desktop_id: to.id.clone(),
+        to_desktop_id: to.into(),
         to_leaf_id: "tile-popped".into(),
     };
-    world.daemon.emit(ProfileArrangementChangedMessage {
-        profile: Profile {
-            id: "work".into(),
-            name: "Work".into(),
-            current_desktop_id: left.id.clone(),
-            ..Profile::default()
-        },
-        desktops: vec![left, to],
-        moved_leaves: Some(vec![moved]),
-        ..ProfileArrangementChangedMessage::new()
-    });
-    world.settle();
+    for (destination, moves) in [
+        ("d-second", vec![moved(&left.id, "d-second")]),
+        (
+            "d-third",
+            vec![moved("d-second", "via"), moved("via", "d-third")],
+        ),
+        (
+            "d-third",
+            vec![moved("d-third", "via"), moved("via", "d-third")],
+        ),
+    ] {
+        let mut to = left.clone();
+        to.id = destination.into();
+        to.tree_json = tile("tile-popped", true).to_string();
+        to.panes = Vec::new();
+        to.active_pane_id = "tile-popped".into();
+        world.daemon.emit(ProfileArrangementChangedMessage {
+            profile: Profile {
+                id: "work".into(),
+                name: "Work".into(),
+                current_desktop_id: left.id.clone(),
+                ..Profile::default()
+            },
+            desktops: vec![left.clone(), to],
+            moved_leaves: Some(moves),
+            ..ProfileArrangementChangedMessage::new()
+        });
+        world.settle();
 
-    let said =
-        (world.tile_screen(&window).find(Target::key("same.said"))).and_then(|n| n.name.clone());
-    assert_eq!(
-        said.as_deref(),
-        Some("pressed 1 home - window seen machine kept")
-    );
+        let said = (world.tile_screen(&window).find(Target::key("same.said")))
+            .and_then(|n| n.name.clone());
+        assert_eq!(
+            said.as_deref(),
+            Some("pressed 1 home - window seen machine kept"),
+            "after moving to {destination}"
+        );
+    }
+    world.advance(std::time::Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
 }
 
 #[test]

@@ -1373,16 +1373,16 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     /// is, that it runs there, as of a tile that just started.
     pub fn moved(&mut self, moves: &[(K, K)]) {
         let mut tiles = self.tiles.borrow_mut();
-        let carried: Vec<(K, Rc<Tile<K>>)> = (moves.iter())
-            .filter_map(|(from, to)| tiles.remove(from).map(|tile| (to.clone(), tile)))
-            .collect();
-        for (to, tile) in carried {
+        for (from, to) in moves {
+            let Some(tile) = tiles.remove(from) else {
+                continue;
+            };
             let from = tile.key.replace(to.clone());
             let gone = Some((false, None, Vec::new()));
             if matches!(tile.reported.replace(gone), Some((true, ..))) {
                 self.forgotten.push(from);
             }
-            tiles.insert(to, tile);
+            tiles.insert(to.clone(), tile);
         }
     }
 

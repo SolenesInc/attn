@@ -6490,7 +6490,7 @@ model ProfileArrangementChangedMessage {
   event: "profile_arrangement_changed";
   profile: Profile;
   desktops: Desktop[];
-  moved_leaves?: LeafMoved[];   // Every leaf a move between desktops carried, only on the arrangement that move produced
+  moved_leaves?: LeafMoved[];   // Moves between desktops since this client's previous arrangement, in commit order. Apply each move in turn.
   request_id?: string;          // Only on the copy answering the receiving client's own request (a spawn's session id), sent before its result
 }
 

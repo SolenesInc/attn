@@ -428,7 +428,7 @@ pub fn bind(
             }
             desktop::settle(state, tx);
             desktop::arrival::follow(state, on_screen, tx);
-            desktop::follow_windows(state);
+            desktop::follow_windows(state, tiles_moved);
             desktop::follow_window_title(state, tx);
             let _ = picker::follow(state, tx);
             launcher::follow(state, tx);
@@ -928,7 +928,7 @@ pub fn tile_window_app(size: (f32, f32)) -> rune::App<State> {
 impl State {
     pub fn open_tile_windows(&mut self, opener: Arc<dyn desktop::Opener>) {
         self.window.desk.windows.opener = Some(opener);
-        desktop::follow_windows(self);
+        desktop::follow_windows(self, false);
     }
 
     pub fn follow_menus(&mut self, menus: Menus) {
